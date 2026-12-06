@@ -18,6 +18,11 @@ describe('prNumberFromUrl', () => {
     ).toBe(1343);
   });
 
+  it('reads a GitLab /-/merge_requests/<n> URL, under any depth of groups', () => {
+    expect(prNumberFromUrl('https://gitlab.com/group/sub/project/-/merge_requests/31')).toBe(31);
+    expect(prNumberFromUrl('https://gitlab.example.com/team/app/-/merge_requests/7/pipelines')).toBe(7);
+  });
+
   it('ignores a trailing path after the number', () => {
     expect(prNumberFromUrl('https://github.com/owner/repo/pull/42/files')).toBe(42);
   });

@@ -6,7 +6,7 @@
  * push it under another name, so `@{upstream}..HEAD` never clears. Every push
  * here goes to a bare repository on disk.
  */
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -14,6 +14,20 @@ import path from 'node:path';
 import { parsePorcelainStatus, readGitWorkDetail, readGitWorkState } from '../../src/main/git/work-state';
 import { invalidateRemoteUrlsCache } from '../../src/main/git/git-remotes';
 import { availableGitActions, commitFileCount, gitNextStep, gitWorkBadge, taskGitBase, type GitWorkState } from '../../src/shared/git-work-state';
+
+// The real registry answers unless a case sets a block, which a stand-in host connector would report.
+const availabilityOverride = vi.hoisted(() => ({
+  value: null as null | { canCreate: boolean; blocked: { kind: 'sign-in-read-only'; provider: string } | null },
+}));
+vi.mock('../../src/main/pr/pr-registry', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../src/main/pr/pr-registry')>();
+  return {
+    ...original,
+    createPullRequestAvailability: (repoCwd: string) => (
+      availabilityOverride.value ? Promise.resolve(availabilityOverride.value) : original.createPullRequestAvailability(repoCwd)
+    ),
+  };
+});
 
 let root: string;
 let checkout: string;
@@ -50,6 +64,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  availabilityOverride.value = null;
   fs.rmSync(root, { recursive: true, force: true });
 });
 
@@ -143,9 +158,21 @@ describe('readGitWorkDetail', () => {
     git(checkout, 'remote', 'add', 'fork', path.join(root, 'fork.git'));
     invalidateRemoteUrlsCache();
     commit('one');
-    expect((await read()).canCreatePullRequest).toBe(true);
+    expect(await read()).toMatchObject({ canCreatePullRequest: true, createPullRequestBlocked: null });
     git(checkout, 'push', '-q', '-u', 'fork', 'HEAD:topic');
-    expect(await read()).toMatchObject({ pushRemote: 'fork', pushTarget: 'topic', canCreatePullRequest: false });
+    expect(await read()).toMatchObject({ pushRemote: 'fork', pushTarget: 'topic', canCreatePullRequest: false, createPullRequestBlocked: null });
+  });
+
+  it('carries the host\'s create block only for a branch that pushes to the primary remote', async () => {
+    const block = { kind: 'sign-in-read-only', provider: 'GitLab' } as const;
+    availabilityOverride.value = { canCreate: true, blocked: block };
+    git(root, 'init', '-q', '--bare', '-b', 'main', 'fork.git');
+    git(checkout, 'remote', 'add', 'fork', path.join(root, 'fork.git'));
+    invalidateRemoteUrlsCache();
+    commit('one');
+    expect(await read()).toMatchObject({ pushRemote: 'origin', canCreatePullRequest: true, createPullRequestBlocked: block });
+    git(checkout, 'push', '-q', '-u', 'fork', 'HEAD:topic');
+    expect(await read()).toMatchObject({ pushRemote: 'fork', canCreatePullRequest: false, createPullRequestBlocked: null });
   });
 
   it('never takes a branch under another one\'s folder for it', async () => {
@@ -296,6 +323,7 @@ describe('parsePorcelainStatus', () => {
 const CLEAN: GitWorkState = {
   branch: 'topic', onBaseBranch: false, uncommittedFileCount: 0, stagedFileCount: 0, conflictedFileCount: 0,
   unpushedCommitCount: 0, aheadOfBaseCount: 0, addsNothingToBase: false, hasRemote: true, pushTarget: 'topic', canCreatePullRequest: true,
+  createPullRequestBlocked: null,
 };
 
 describe('taskGitBase', () => {
@@ -329,6 +357,8 @@ describe('gitNextStep', () => {
     ['nothing yet', {}, false, null],
     ['on the base branch', { onBaseBranch: true, aheadOfBaseCount: 0 }, false, null],
     ['a host that cannot create one', { aheadOfBaseCount: 1, canCreatePullRequest: false }, false, null],
+    // Still the step, so the line shows Create disabled with where to connect.
+    ['a host whose sign-in blocks the create', { aheadOfBaseCount: 1, createPullRequestBlocked: { kind: 'sign-in-read-only', provider: 'GitLab' } }, false, 'create-pull-request'],
     ['commits with no remote', { unpushedCommitCount: 1, hasRemote: false, pushTarget: null, canCreatePullRequest: false }, false, null],
     ['a never-published branch that adds nothing', { unpushedCommitCount: 3, aheadOfBaseCount: 3, pushTarget: null, addsNothingToBase: true }, false, null],
     ['a published branch that adds nothing', { aheadOfBaseCount: 3, addsNothingToBase: true }, false, null],

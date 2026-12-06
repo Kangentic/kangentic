@@ -13,7 +13,7 @@ import {
   GITLAB_COM_OAUTH_CLIENT_ID,
   GITLAB_OAUTH_REDIRECT_HOST,
   GITLAB_OAUTH_REDIRECT_PATH,
-  GITLAB_READ_SCOPE,
+  GITLAB_SCOPE,
   GITLAB_SIGN_IN_TIMEOUT_MS,
 } from './constants';
 import { exchangeGitLabAuthorizationCode, type GitLabTokenSet } from './oauth-tokens';
@@ -39,7 +39,7 @@ export function buildGitLabAuthorizeUrl(input: { redirectUri: string; challenge:
   url.searchParams.set('client_id', GITLAB_COM_OAUTH_CLIENT_ID);
   url.searchParams.set('redirect_uri', input.redirectUri);
   url.searchParams.set('response_type', 'code');
-  url.searchParams.set('scope', GITLAB_READ_SCOPE);
+  url.searchParams.set('scope', GITLAB_SCOPE);
   url.searchParams.set('state', input.state);
   url.searchParams.set('code_challenge', input.challenge);
   url.searchParams.set('code_challenge_method', 'S256');
@@ -83,7 +83,7 @@ const BROWSER_NOT_OPENED_MESSAGE = msg({
 
 /**
  * Run the browser sign-in on gitlab.com: open GitLab's approval page asking for
- * `read_api` only, wait for GitLab to redirect back to a loopback server on a
+ * `api` only, wait for GitLab to redirect back to a loopback server on a
  * free port, and trade the code for a token pair (PKCE, no client secret).
  */
 export async function signInWithGitLab(dependencies: GitLabSignInDependencies): Promise<GitLabSignInResult> {

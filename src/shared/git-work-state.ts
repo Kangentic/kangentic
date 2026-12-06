@@ -5,7 +5,7 @@
  * here, so they can never disagree about the same checkout.
  */
 
-import type { Task } from './types';
+import type { PRCreateBlock, Task } from './types';
 
 /**
  * The branch a task's work is measured against: the base the user chose, else the
@@ -55,6 +55,22 @@ export interface GitWorkState {
   pushTarget: string | null;
   /** The repository's host can have a pull request created for it. */
   canCreatePullRequest: boolean;
+  /**
+   * Why Create pull request is off although the host creates them: no sign-in
+   * for the server, or a read-only one. Create stays offered, disabled with this
+   * reason in its tooltip, so the user learns where to connect.
+   */
+  createPullRequestBlocked: PRCreateBlock | null;
+}
+
+/**
+ * The English line main refuses a blocked create with. The renderer shows its
+ * own translated words for the same block (`useGitActions`).
+ */
+export function createPullRequestBlockedText(block: PRCreateBlock): string {
+  return block.kind === 'sign-in-missing'
+    ? `Connect ${block.provider} in Backlog > Import Tasks`
+    : `${block.provider} sign-in is read-only. Reconnect it in Backlog > Import Tasks`;
 }
 
 /**

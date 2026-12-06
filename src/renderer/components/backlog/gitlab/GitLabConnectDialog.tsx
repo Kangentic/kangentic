@@ -30,7 +30,7 @@ function readableServer(server: string): string {
 
 /** The token page with the name and the one scope filled in, on the server's own base. */
 function tokenPageUrl(base: string): string {
-  return `${base}${TOKEN_PAGE_PATH}?name=Kangentic&scopes=read_api`;
+  return `${base}${TOKEN_PAGE_PATH}?name=Kangentic&scopes=api`;
 }
 
 /**
@@ -41,7 +41,7 @@ function tokenPageUrl(base: string): string {
  * a browser sign-in there needs an OAuth app that server's admin registers.
  * GitLab's own refusal text is shown as sent.
  */
-export function GitLabConnectDialog({ prefill, initialError, onClose, onSaved }: ProviderSetupDialogProps) {
+export function GitLabConnectDialog({ prefill, initialError, notice, onClose, onSaved }: ProviderSetupDialogProps) {
   const { t } = useLingui();
   const initialServer = readableServer(prefill?.site ?? '') || GITLAB_COM;
   const [server, setServer] = useState(initialServer);
@@ -191,8 +191,8 @@ export function GitLabConnectDialog({ prefill, initialError, onClose, onSaved }:
       title: <Trans>Create a personal access token</Trans>,
       content: (
         <ConnectStepText>
-          <Trans comment="read_api is GitLab's own name for the scope. Keep it as written.">
-            The name and <span className="text-fg">read_api</span> scope are filled in. Create it, then copy it.
+          <Trans comment="api is GitLab's own name for the scope. Keep it as written.">
+            The name and <span className="text-fg">api</span> scope are filled in. Create it, then copy it.
           </Trans>
         </ConnectStepText>
       ),
@@ -230,6 +230,9 @@ export function GitLabConnectDialog({ prefill, initialError, onClose, onSaved }:
     },
   ];
 
+  // Why Connect opened on a sign-in that works: muted, above the way in, never an error.
+  const noticeLine = notice ? <p className="text-xs text-fg-muted" data-testid="gitlab-connect-notice">{notice}</p> : null;
+
   const body = (() => {
     if (phase === 'detecting') {
       return (
@@ -257,6 +260,7 @@ export function GitLabConnectDialog({ prefill, initialError, onClose, onSaved }:
     if (phase === 'choices') {
       return (
         <div className="flex flex-col gap-2.5">
+          {noticeLine}
           <ConnectChoices
             onChoose={(choice) => {
               setFailure(null);
@@ -289,7 +293,12 @@ export function GitLabConnectDialog({ prefill, initialError, onClose, onSaved }:
         </div>
       );
     }
-    return <ConnectSteps steps={tokenSteps} />;
+    return noticeLine ? (
+      <div className="flex flex-col gap-2.5">
+        {noticeLine}
+        <ConnectSteps steps={tokenSteps} />
+      </div>
+    ) : <ConnectSteps steps={tokenSteps} />;
   })();
 
   const footer = phase === 'waiting'

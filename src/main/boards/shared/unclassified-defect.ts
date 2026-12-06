@@ -29,7 +29,7 @@
 import { isRuntimeDefect } from '../../../shared/handled-error-copy';
 import { prReporter } from '../../pr/pr-report';
 
-export type PrReadProvider = 'github' | 'azure_devops';
+export type PrReadProvider = 'github' | 'azure_devops' | 'gitlab';
 
 /** Why a CLI's output did not parse, as one fixed word. */
 export type CliOutputShape =

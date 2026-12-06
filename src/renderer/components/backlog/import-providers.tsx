@@ -22,6 +22,8 @@ export interface ProviderSetupDialogProps {
   initialError?: string | null;
   /** What to fill in again when reopened for a sign-in that stopped working (Jira's site and email). */
   prefill?: BoardConnectPrefill;
+  /** Why Connect opened on a sign-in that works, shown muted above the choices (a read-only sign-in). */
+  notice?: string | null;
 }
 
 /** A provider's answer to `getStatus`. Only a per-site provider (Jira) fills the optional fields. */
@@ -30,6 +32,8 @@ export interface ProviderAuthStatus {
   /** `ambiguous-site`: typed text names no site and several are connected, so a link is needed. */
   reason?: 'none' | 'ambiguous-site';
   prefill?: BoardConnectPrefill;
+  /** The saved sign-in can read but not write (GitLab's read_api), so it imports but cannot create a merge request. */
+  readOnly?: boolean;
 }
 
 /**
@@ -52,6 +56,11 @@ export interface ProviderAuth {
    * the add once the dialog saves.
    */
   checksPastedLink?: boolean;
+  /**
+   * Each saved source's row menu offers Reconnect, which opens Connect for that
+   * source's site to replace its sign-in (an expired one, or one granted too little).
+   */
+  reconnect?: boolean;
 }
 
 /** What a source picker takes: it replaces the URL field for a provider that lists its sources. */
@@ -239,6 +248,7 @@ export const PROVIDERS: Provider[] = [
       getStatus: (target) => window.electronAPI.backlog.gitlab.authStatus(target),
       SetupDialog: GitLabConnectDialog,
       checksPastedLink: true,
+      reconnect: true,
     },
     sourceTypes: [
       {

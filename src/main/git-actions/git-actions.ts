@@ -16,6 +16,7 @@ import type {
   GitCreatePullRequestInput,
   GitWorkState,
 } from '../../shared/git-work-state';
+import { createPullRequestBlockedText } from '../../shared/git-work-state';
 import { getProjectRepos } from '../ipc/helpers/project-repos';
 import { withTaskLock } from '../ipc/task-lifecycle-lock';
 import { remoteGitRunnerFor, RemoteGitUnavailableError } from '../git/remote-git';
@@ -153,6 +154,7 @@ export function createPullRequestForTarget(
     const head = destination.branch;
     if (head === input.baseBranch) throw new RefusalError('The branch is the one it would merge into');
     if (!work.canCreatePullRequest) throw new RefusalError('No pull request can be created on the remote this branch pushes to');
+    if (work.createPullRequestBlocked) throw new RefusalError(createPullRequestBlockedText(work.createPullRequestBlocked));
     const asked: AskedGitAction = { step: 'create-pull-request', pullRequest: request, head };
 
     if (needsPush(work)) {

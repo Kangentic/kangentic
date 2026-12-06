@@ -46,6 +46,7 @@ import type {
 import { PRCreateError, PRResolverUnavailableError, PRResolverTransientError } from '../../shared/pr-errors';
 import { withTempTextFile } from '../../../shared/temp-text-file';
 import { stripLogTimestamp, tailRawLog } from '../../shared/ci-log-tail';
+import { disambiguatePRCandidates } from '../../shared/pr-disambiguate';
 import {
   AzureDevOpsImporter,
   AzUnavailableError,
@@ -277,49 +278,15 @@ function toResolvedPR(
 }
 
 /**
- * Pick the best PR from a candidate list for inferred (branch- or commit-based)
- * resolution, guarding against mislinks. Ported from the GitHub connector so
- * both providers disambiguate identically.
- *
- * The `else if` below looks like a bug and is not. When `branchHint` matches no
- * candidate, a pool of MORE than one returns null (refuse to guess), but a pool
- * of exactly one FALLS THROUGH and that lone candidate wins. That is the anchor
- * for a task whose stored branch is not the PR's source branch - the case this
- * was written against is exactly that shape, with a worktree slug of
- * `rework-dev-database-011d9fab` against a PR source branch of
- * `bugfix/7927-dev-database-managed-identity`. A
- * "cleaner" port that requires a hint match leaves such a task unlinked forever.
+ * Pick the best PR from a candidate list for inferred resolution
+ * (`disambiguatePRCandidates`, shared with the GitHub and GitLab connectors). `active`
+ * covers both open and draft, as GitHub's `OPEN` does.
  */
 function disambiguate(
   items: AzurePrItem[],
   options: { baseBranch?: string; branchHint?: string } = {},
 ): AzurePrItem | null {
-  const { baseBranch, branchHint } = options;
-  let pool = items.filter((item) => !item.isCrossRepository);
-  if (pool.length === 0) return null;
-
-  if (branchHint) {
-    const matching = pool.filter((item) => item.headRefName === branchHint);
-    if (matching.length > 0) {
-      pool = matching;
-    } else if (pool.length > 1) {
-      // Several PRs and none is on this task's branch -> don't guess.
-      return null;
-    }
-  }
-
-  const score = (item: AzurePrItem): number => {
-    let value = 0;
-    // `active` covers both open and draft, as GitHub's `OPEN` does.
-    if (item.state === 'active') value += 100;
-    if (baseBranch && item.baseRefName === baseBranch) value += 10;
-    return value;
-  };
-  return [...pool].sort((left, right) => {
-    const scoreDelta = score(right) - score(left);
-    if (scoreDelta !== 0) return scoreDelta;
-    return (right.updatedAt ?? '').localeCompare(left.updatedAt ?? '');
-  })[0];
+  return disambiguatePRCandidates(items, { ...options, isOpen: (item) => item.state === 'active' });
 }
 
 /**

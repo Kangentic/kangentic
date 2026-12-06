@@ -71,6 +71,9 @@ export async function freshCredential(
       secret: tokens.accessToken,
       refreshToken: tokens.refreshToken,
       expiresAt: tokens.expiresAt,
+      // A renewal keeps the grant's scopes. GitLab repeats them, and a response
+      // that leaves them out keeps the ones spread in from `credential`.
+      ...(tokens.scopes ? { scopes: tokens.scopes } : {}),
       savedAt: new Date().toISOString(),
     };
     // Kept before the save, so a save that fails still leaves this run the pair

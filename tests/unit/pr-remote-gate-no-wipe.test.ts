@@ -104,7 +104,7 @@ describe('the remote gate never lets a degraded resolve clear a link', () => {
   });
 
   it('keeps the link when NO connector owns the remote', async () => {
-    remotes.urls = ['https://gitlab.com/group/project.git'];
+    remotes.urls = ['https://bitbucket.org/owner/repo.git'];
     const updateSpy = vi.fn();
     const task = makeTask();
     const result = await linkPRForTask(task.id, depsFor(task, updateSpy));

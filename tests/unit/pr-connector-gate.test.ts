@@ -3,6 +3,8 @@ import { registeredPRConnectors, commitAnchorSelfVerifies, commitWebLinks, type 
 import { PR_MERGE_READINESS_VALUES } from '../../src/shared/types';
 import { GitHubImporter } from '../../src/main/boards/adapters/github-common/gh-client';
 import { AzureDevOpsImporter } from '../../src/main/boards/adapters/azure-devops/client';
+import { GitLabClient } from '../../src/main/boards/adapters/gitlab/client';
+import type { GitLabCredential } from '../../src/main/boards/adapters/gitlab/credential-store';
 
 // The registry's only git touch. Stubbed so `commitAnchorSelfVerifies` can be
 // driven over the REAL connectors with a chosen remote set and no repo on disk.
@@ -15,6 +17,17 @@ vi.mock('../../src/main/git/git-remotes', () => ({
   // answer the composed chain does not actually give.
   readRemoteUrls: async (repoCwd: string) => (repoCwd ? remotes.urls : null),
   invalidateRemoteUrlsCache: () => {},
+}));
+
+// The GitLab connector reads Import's saved sign-ins. One gitlab.com token, with
+// its scopes known, so the readiness rows below reach the merge request read.
+const GITLAB_TOKEN: GitLabCredential = {
+  site: 'https://gitlab.com', method: 'token', secret: 'glpat-test', account: 'dev',
+  savedAt: '2026-12-06T00:00:00.000Z', scopes: ['api'],
+};
+vi.mock('../../src/main/boards/adapters/gitlab/credential-store', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/main/boards/adapters/gitlab/credential-store')>()),
+  cachedGitLabCredentials: async () => ({ [GITLAB_TOKEN.site]: GITLAB_TOKEN }),
 }));
 
 /**
@@ -39,12 +52,18 @@ const PROVIDER_REMOTES: Record<string, string[]> = {
     'git@ssh.dev.azure.com:v3/my-org/My%20Project/my-repo',
     'https://dev.azure.com/my-org/My%20Project/_git/my-repo',
   ],
+  gitlab: [
+    'https://gitlab.com/group/project.git',
+    'git@gitlab.com:group/sub/project.git',
+    'https://gitlab.example.com/group/project.git',
+  ],
 };
 
 /** Remotes no registered connector should ever claim. */
 const FOREIGN_REMOTES = [
-  'https://gitlab.com/group/project.git',
   'git@bitbucket.org:owner/repo.git',
+  // A self-managed GitLab whose host does not say so, with no sign-in saved for it.
+  'https://git.example.com/group/project.git',
   'https://git.sr.ht/~owner/repo',
   'C:\\Users\\dev\\some\\local\\repo',
   '/home/dev/some/local/repo',
@@ -171,7 +190,7 @@ describe('commitAnchorSelfVerifies', () => {
   // that refused the fallback would answer false for a repo the commit tier
   // would still dispatch to: safe, but silently drifted.
   it('follows the secondary remote when the primary is unrecognized, as the commit dispatch does', async () => {
-    remotes.urls = ['https://gitlab.com/group/project.git', 'https://github.com/owner/repo.git'];
+    remotes.urls = ['https://bitbucket.org/owner/repo.git', 'https://github.com/owner/repo.git'];
     await expect(commitAnchorSelfVerifies('C:/repo')).resolves.toBe(true);
   });
 
@@ -219,6 +238,8 @@ describe('commit web links stay with the connector that owns the remote', () => 
     expect(github?.commitWebUrl?.(['git@github.com:owner/repo.git'], SHA)).toBe(`https://github.com/owner/repo/commit/${SHA}`);
     expect(azure?.commitWebUrl?.(['https://dev.azure.com/my-org/My%20Project/_git/my-repo'], SHA))
       .toBe(`https://dev.azure.com/my-org/My%20Project/_git/my-repo/commit/${SHA}`);
+    const gitlab = registeredPRConnectors.find((connector) => connector.name === 'GitLab');
+    expect(gitlab?.commitWebUrl?.(['git@gitlab.com:group/sub/project.git'], SHA)).toBe(`https://gitlab.com/group/sub/project/-/commit/${SHA}`);
   });
 
   it('commitWebLinks names the owner of the primary remote and builds from it', async () => {
@@ -231,7 +252,7 @@ describe('commit web links stay with the connector that owns the remote', () => 
   // Unlike the commit-anchor gate, links never follow a secondary remote: a
   // repo whose own `origin` no connector owns must not link to an upstream.
   it('commitWebLinks is null when only a secondary remote is owned', async () => {
-    remotes.urls = ['https://gitlab.com/group/project.git', 'https://github.com/owner/repo.git'];
+    remotes.urls = ['https://bitbucket.org/owner/repo.git', 'https://github.com/owner/repo.git'];
     await expect(commitWebLinks('C:/repo')).resolves.toBeNull();
   });
 
@@ -432,9 +453,39 @@ function azureRows(): ReadinessRow[] {
   });
 }
 
+/** Every `detailed_merge_status` GitLab documents that the fold names, plus none, an unknown one and an absent one. */
+const GL_MERGE_STATUSES = [
+  'mergeable', 'conflict', 'ci_must_pass', 'ci_still_running', 'not_approved', 'discussions_not_resolved',
+  'draft_status', 'need_rebase', 'blocked_status', 'checking', 'unchecked', 'not_open', null, 'something_new', undefined,
+];
+const GL_PIPELINES = [undefined, null, 'running', 'pending', 'failed', 'canceled', 'success', 'manual'];
+
+function gitLabRows(): ReadinessRow[] {
+  return cartesian<unknown>(GL_MERGE_STATUSES, GL_PIPELINES, [false, true]).map(([status, pipeline, hasConflicts]) => {
+    const item = {
+      iid: 1, state: 'opened', source_branch: 'feature', target_branch: 'main',
+      web_url: 'https://gitlab.com/group/project/-/merge_requests/1',
+      has_conflicts: hasConflicts,
+      ...(status === undefined ? {} : { detailed_merge_status: status }),
+      ...(pipeline === undefined ? {} : { head_pipeline: pipeline === null ? null : { id: 7, status: pipeline } }),
+    };
+    return {
+      item,
+      options: undefined,
+      stub: () => {
+        // The project read, then the merge request: the only two calls a number resolve makes.
+        vi.spyOn(GitLabClient.prototype, 'request').mockImplementation(async (route: string) => (
+          { data: route.includes('/merge_requests/') ? item : { id: 1 } } as never
+        ));
+      },
+    };
+  });
+}
+
 const READINESS_DRIVERS: Record<string, ReadinessDriver> = {
   GitHub: { remoteUrls: PROVIDER_REMOTES.github, rows: gitHubRows() },
   'Azure DevOps': { remoteUrls: PROVIDER_REMOTES.azure, rows: azureRows() },
+  GitLab: { remoteUrls: PROVIDER_REMOTES.gitlab.slice(0, 1), rows: gitLabRows() },
 };
 
 describe('every registered connector reports merge readiness from the normalized enum', () => {

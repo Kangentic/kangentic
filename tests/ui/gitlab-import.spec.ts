@@ -257,3 +257,126 @@ test.describe('Saved GitLab sources and the Import dialog', () => {
     await browser.close();
   });
 });
+
+/** One saved GitLab project source on git.example.com, with the server's sign-in as given. */
+async function seedGitLabSource(page: Page, server: { account: string; readOnly?: boolean }): Promise<void> {
+  await page.evaluate((saved) => {
+    const host = window as unknown as Record<string, unknown>;
+    host.__mockImportSourcesPreset = [{
+      id: 'gitlab-src',
+      source: 'gitlab',
+      label: 'platform/api',
+      repository: 'https://git.example.com|platform/api',
+      url: 'https://git.example.com/platform/api',
+      createdAt: new Date().toISOString(),
+      scopeKind: 'project',
+      host: 'git.example.com',
+    }];
+    host.__mockGitLabPreset = { servers: { 'git.example.com': saved } };
+  }, server);
+  await page.locator('[data-testid="view-toggle-backlog"]').click();
+  await page.locator('[data-testid="import-sources-btn"]').first().click();
+}
+
+const READ_ONLY_NOTICE = 'This sign-in can only read. Connect again to create merge requests.';
+
+test.describe('GitLab sign-in that can create merge requests', () => {
+  // Every connection asks for full permissions, so the token page opens with api ticked.
+  test('the access tokens page opens with the api scope ticked', async () => {
+    const { browser, page } = await launchPage();
+    await createProject(page, 'gitlab-api-scope');
+    await openGitLabLinkStep(page);
+    await pasteAndConnect(page, 'https://git.example.com/platform/api');
+    await page.locator('[data-testid="gitlab-connect-open-tokens-btn"]').click();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __openedExternalUrls?: string[] }).__openedExternalUrls ?? []))
+      .toEqual(['https://git.example.com/-/user_settings/personal_access_tokens?name=Kangentic&scopes=api']);
+    await browser.close();
+  });
+
+  // A read-only sign-in is fixed from the source's own menu, without removing the source.
+  test('Reconnect GitLab sits between Edit source and Remove, opens Connect on the server, and returns to the list', async () => {
+    const { browser, page } = await launchPage();
+    await createProject(page, 'gitlab-reconnect-menu');
+    await seedGitLabSource(page, { account: 'dana' });
+
+    await page.locator('[data-testid="import-source-menu-btn-gitlab-src"]').click();
+    const items = page.locator('[data-testid="import-source-menu"] button');
+    await expect(items).toHaveText(['Edit source', 'Reconnect GitLab', 'Remove']);
+    await page.locator('[data-testid="reconnect-source-gitlab-src"]').click();
+
+    const dialog = page.locator('[data-testid="gitlab-connect-dialog"]');
+    await expect(dialog).toBeVisible();
+    await expect(page.locator('[data-testid="gitlab-connect-server-input"]')).toHaveValue('git.example.com');
+    // A sign-in that can write needs no reason to reconnect.
+    await expect(page.locator('[data-testid="gitlab-connect-notice"]')).toHaveCount(0);
+    await page.locator('[data-testid="gitlab-connect-token-input"]').fill('glpat-new');
+    await page.locator('[data-testid="gitlab-connect-connect-btn"]').click();
+    await expect(dialog).toBeHidden();
+    await expect(page.locator('[data-testid="import-source-gitlab-src"]')).toBeVisible();
+    await expect(page.locator('[data-testid="import-dialog"]')).toHaveCount(0);
+    await browser.close();
+  });
+
+  test('Reconnect GitLab on a read-only sign-in says why, and closing it returns to the list', async () => {
+    const { browser, page } = await launchPage();
+    await createProject(page, 'gitlab-reconnect-read-only');
+    await seedGitLabSource(page, { account: 'dana', readOnly: true });
+
+    await page.locator('[data-testid="import-source-menu-btn-gitlab-src"]').click();
+    await page.locator('[data-testid="reconnect-source-gitlab-src"]').click();
+    await expect(page.locator('[data-testid="gitlab-connect-notice"]')).toHaveText(READ_ONLY_NOTICE);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('[data-testid="gitlab-connect-dialog"]')).toBeHidden();
+    await expect(page.locator('[data-testid="import-source-gitlab-src"]')).toBeVisible();
+    await browser.close();
+  });
+
+  test('adding a source on a server whose sign-in is read-only offers Connect with the reason, and closing it still adds', async () => {
+    const { browser, page } = await launchPage();
+    await createProject(page, 'gitlab-add-read-only');
+    await openGitLabLinkStep(page);
+    await setGitLabPreset(page, { servers: { 'git.example.com': { account: 'dana', readOnly: true } } });
+    await pasteAndConnect(page, 'https://git.example.com/platform/api');
+
+    await expect(page.locator('[data-testid="gitlab-connect-notice"]')).toHaveText(READ_ONLY_NOTICE);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('[data-testid="gitlab-connect-dialog"]')).toBeHidden();
+    // A read-only sign-in still imports, so the add goes on.
+    await expect(page.locator('[data-testid="import-dialog"]')).toBeVisible();
+    await browser.close();
+  });
+
+  test('replacing the token inside the read-only notice closes Connect and carries the add on with the pasted link', async () => {
+    const { browser, page } = await launchPage();
+    await createProject(page, 'gitlab-add-read-only-replace');
+    await openGitLabLinkStep(page);
+    await setGitLabPreset(page, { servers: { 'git.example.com': { account: 'dana', readOnly: true } } });
+    await pasteAndConnect(page, 'https://git.example.com/platform/api');
+
+    const dialog = page.locator('[data-testid="gitlab-connect-dialog"]');
+    await expect(page.locator('[data-testid="gitlab-connect-notice"]')).toHaveText(READ_ONLY_NOTICE);
+    await page.locator('[data-testid="gitlab-connect-token-input"]').fill('glpat-writable');
+    await page.locator('[data-testid="gitlab-connect-connect-btn"]').click();
+
+    await expect(dialog).toBeHidden();
+    // The add carries on with the pasted link, and the new sign-in can write, so no second notice.
+    await expect(page.locator('[data-testid="import-dialog"]')).toBeVisible();
+    await expect(page.locator('[data-testid="gitlab-connect-notice"]')).toHaveCount(0);
+    const sent = await page.evaluate(() => (window as unknown as { __lastGitLabConnectInput?: unknown }).__lastGitLabConnectInput);
+    expect(sent).toEqual({ site: 'git.example.com', token: 'glpat-writable' });
+    await browser.close();
+  });
+
+  test('on gitlab.com with browser sign-in, a read-only sign-in shows the notice above the choices', async () => {
+    const { browser, page } = await launchPage();
+    await createProject(page, 'gitlab-com-read-only');
+    await openGitLabLinkStep(page);
+    await setGitLabPreset(page, { signInAvailable: true, servers: { 'gitlab.com': { account: 'dana', readOnly: true } } });
+    await pasteAndConnect(page, 'https://gitlab.com/acme/web');
+
+    await expect(page.locator('[data-testid="gitlab-connect-notice"]')).toHaveText(READ_ONLY_NOTICE);
+    await expect(page.locator('[data-testid="gitlab-connect-choice-sign-in"]')).toBeVisible();
+    await expect(page.locator('[data-testid="gitlab-connect-choice-token"]')).toBeVisible();
+    await browser.close();
+  });
+});

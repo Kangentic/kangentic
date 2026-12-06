@@ -6,7 +6,7 @@ import type { GitActions } from './useGitActions';
 /** The git actions that apply now, as menu items, for the task window and the Command Terminal alike. */
 export function GitMenuItems({ git, close }: { git: GitActions; close: () => void }) {
   const { t } = useLingui();
-  const { available, disabledReason, commitDisabledReason } = git;
+  const { available, disabledReason, commitDisabledReason, createPullRequestDisabledReason } = git;
   return (
     <>
       {available.commit && (
@@ -34,8 +34,8 @@ export function GitMenuItems({ git, close }: { git: GitActions; close: () => voi
           icon={<GitPullRequestCreate size={14} />}
           label={t`Create pull request...`}
           onClick={() => { close(); git.openCreatePullRequest(); }}
-          disabled={disabledReason !== null}
-          disabledReason={disabledReason}
+          disabled={createPullRequestDisabledReason !== null}
+          disabledReason={createPullRequestDisabledReason}
           data-testid="kebab-git-create-pr"
         />
       )}

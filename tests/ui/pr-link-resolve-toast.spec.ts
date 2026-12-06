@@ -214,7 +214,7 @@ test.describe('Refresh pull request: the degrade toast uses the resolver message
       hasText: 'Azure CLI unavailable for PR lookup. Check: az login, az extension add --name azure-devops',
     });
     await expect(toast).toBeVisible({ timeout: 5000 });
-    await expect(toast.getByTestId('toast-title')).toHaveText('No PR resolver');
+    await expect(toast.getByTestId('toast-title')).toHaveText("Couldn't refresh pull request");
     // The resolver's message, made a sentence (a period added).
     await expect(toast.getByTestId('toast-body')).toHaveText(
       'Azure CLI unavailable for PR lookup. Check: az login, az extension add --name azure-devops.',
@@ -249,7 +249,7 @@ test.describe('Refresh pull request: the degrade toast uses the resolver message
 
     const toast = page.getByTestId('toast').filter({ hasText: 'None is available for this repository.' });
     await expect(toast).toBeVisible({ timeout: 5000 });
-    await expect(toast.getByTestId('toast-title')).toHaveText('No PR resolver');
+    await expect(toast.getByTestId('toast-title')).toHaveText("Couldn't refresh pull request");
     await expect(toast).not.toContainText('gh auth login');
 
     await page.keyboard.press('Control+Shift+W');

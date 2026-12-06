@@ -2,6 +2,7 @@ import path from 'node:path';
 import { PATHS } from '../../../config/paths';
 import type { EncryptedSecretFile } from '../../shared/encrypted-secret-file';
 import { createSiteCredentialStore } from '../../shared/site-credential-store';
+import { GITLAB_SCOPE } from './constants';
 
 /**
  * One saved GitLab sign-in. A token or a sign-in is good on one server only
@@ -22,6 +23,21 @@ export interface GitLabCredential {
   /** Who signed in: a GitLab username, shown in the UI. */
   account: string;
   savedAt: string;
+  /**
+   * The scopes GitLab granted (`api`, `read_api`, ...), when known. A sign-in
+   * saved before Kangentic asked has none until `scopes.ts` reads them.
+   */
+  scopes?: string[];
+}
+
+/**
+ * True when GitLab is known to have granted this sign-in less than `api` (the
+ * scope a merge request is created with): a `read_api` token from before
+ * Kangentic asked for `api`. Unknown scopes are never read-only, because
+ * GitLab's own refusal at Create covers that case.
+ */
+export function isReadOnlyGitLabCredential(credential: Pick<GitLabCredential, 'scopes'>): boolean {
+  return credential.scopes !== undefined && !credential.scopes.includes(GITLAB_SCOPE);
 }
 
 const STORE_FILENAME = 'gitlab-credentials.json';
@@ -50,9 +66,80 @@ export function loadGitLabCredentials(): Promise<Record<string, GitLabCredential
   return store.load();
 }
 
+/**
+ * The saved sign-ins, read once and kept until a save. The merge request
+ * connector reads them on every git state read, which runs every few seconds,
+ * so it must not decrypt the file each time. Import keeps reading the file
+ * through `loadGitLabCredentials`.
+ */
+let cachedCredentials: Promise<Record<string, GitLabCredential>> | null = null;
+
+/**
+ * The host names (no port) of every server with a saved sign-in, as of the last
+ * read. The merge request connector's `matchesRemote` is synchronous and must
+ * not read a file, so it asks this. Empty until the first read: main warms it
+ * at boot (`warmGitLabCredentialCache`).
+ */
+let connectedHosts: ReadonlySet<string> = new Set();
+
 /** Save or replace the sign-in for one server. */
-export function saveGitLabCredential(credential: GitLabCredential): Promise<void> {
-  return store.save(credential);
+export async function saveGitLabCredential(credential: GitLabCredential): Promise<void> {
+  try {
+    await store.save(credential);
+    // A save only adds or replaces a server, so its host joins the set at once.
+    const host = hostNameOf(credential.site);
+    if (host) connectedHosts = new Set([...connectedHosts, host]);
+  } finally {
+    // A failed save may still have written; the next read decides.
+    forgetCachedGitLabCredentials();
+  }
+}
+
+/** A saved site's host name, lowercased and without its port, or null when it is not a URL. */
+export function hostNameOf(site: string): string | null {
+  try {
+    return new URL(site).hostname.toLowerCase();
+  } catch { // report-ok: a saved site that is not a URL names no host, so no remote can match it
+    return null;
+  }
+}
+
+export function cachedGitLabCredentials(): Promise<Record<string, GitLabCredential>> {
+  if (!cachedCredentials) {
+    const loading = loadGitLabCredentials().then((credentials) => {
+      const loadedHosts = Object.values(credentials)
+        .map((credential) => hostNameOf(credential.site))
+        .filter((host): host is string => host !== null);
+      // A save while this read was in flight already added its host and dropped
+      // this read from the cache. The snapshot predates that save, so it adds to
+      // the set rather than replacing it, or the new host would drop out.
+      connectedHosts = cachedCredentials === loading
+        ? new Set(loadedHosts)
+        : new Set([...connectedHosts, ...loadedHosts]);
+      return credentials;
+    });
+    cachedCredentials = loading;
+    // A failed read is not kept, so the next call tries the file again.
+    loading.catch(() => { // report-ok: the caller's own promise carries the failure; this only drops the cache entry
+      if (cachedCredentials === loading) cachedCredentials = null;
+    });
+  }
+  return cachedCredentials;
+}
+
+/** Drop the cached sign-ins, so the next read is from the file. Saves call it; so do tests. */
+export function forgetCachedGitLabCredentials(): void {
+  cachedCredentials = null;
+}
+
+/** Read the saved sign-ins into the cache, at boot. */
+export function warmGitLabCredentialCache(): Promise<void> {
+  return cachedGitLabCredentials().then(() => undefined);
+}
+
+/** Host names of the servers with a saved sign-in. See `connectedHosts`. */
+export function connectedGitLabHosts(): ReadonlySet<string> {
+  return connectedHosts;
 }
 
 /**

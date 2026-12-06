@@ -134,6 +134,10 @@ export function ChangesPullRequestSection({ task, checks, open, onToggle, sendin
   const pending = all.filter((check) => check.status === 'pending');
   const passedCount = all.filter((check) => check.status === 'passed').length;
   const conflicting = task.pr_merge_readiness === 'conflicting';
+  // The host needs a connection made in Import before it can read this PR.
+  const signInHost = checks?.signInRequired?.host ?? null;
+  // Null for a host with no sign-in, which has no checks page to open.
+  const checksPageUrl = checks?.checksPageUrl ?? null;
   const base = task.base_branch;
   const canSend = failed.length > 0 || conflicting;
   // The Changes button's own count, so the two can never disagree.
@@ -170,7 +174,7 @@ export function ChangesPullRequestSection({ task, checks, open, onToggle, sendin
           className="h-full w-7 flex-shrink-0 justify-end pr-3"
         />
       ) : undefined}
-      collapsible={all.length > 0 || conflicting}
+      collapsible={all.length > 0 || conflicting || signInHost !== null}
       testIdPrefix="changes-pr"
       bodyHeight="content"
       maxBodyHeight={BODY_MAX_PX}
@@ -214,12 +218,17 @@ export function ChangesPullRequestSection({ task, checks, open, onToggle, sendin
           </div>
         )}
         {pending.map((check) => <CheckRow key={check.id} check={check} glyph={pendingGlyph} />)}
-        {passedCount > 0 && checks && (
+        {signInHost && (
+          <p className="px-2 py-1 text-xs text-fg-muted" data-testid="changes-pr-sign-in">
+            <Trans>Connect {signInHost} in Backlog &gt; Import Tasks</Trans>
+          </p>
+        )}
+        {passedCount > 0 && checksPageUrl && (
           <Tooltip label={t`Open all checks in browser`}>
             <button
               type="button"
               className={PASSED_ROW_CLASS}
-              onClick={() => openExternal(checks.checksPageUrl)}
+              onClick={() => openExternal(checksPageUrl)}
               data-testid="changes-pr-passed"
             >
               <Check size={12} className="flex-shrink-0 text-green-400" aria-hidden="true" />

@@ -873,7 +873,7 @@ function TaskDetailKebabItems({
         // hardcoded gh wording told an Azure DevOps user to run `gh auth login`
         // when gh was installed and working. Mirrors task-commands.ts.
         useToastStore.getState().addToast({
-          title: t`No PR resolver`,
+          title: t`Couldn't refresh pull request`,
           // result.message is the resolver's own text, shown as main wrote it.
           message: result.message ? asSentence(result.message) : t`None is available for this repository.`,
           variant: 'error',

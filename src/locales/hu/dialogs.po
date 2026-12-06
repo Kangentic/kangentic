@@ -94,6 +94,11 @@ msgstr "{automationCount, plural, one {# automatizálás fut itt} other {# autom
 msgid "{behind} behind base branch"
 msgstr "{behind} lemaradva az alapághoz képest"
 
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
+msgid "{blockProvider} sign-in is read-only"
+msgstr "A(z) {blockProvider} bejelentkezés csak olvasási jogot ad"
+
 #: src/renderer/components/dialogs/task-detail/changes/ImageDiffView.tsx
 #, fuzzy
 msgid "{changedCount} of {totalPixels, plural, one {# pixel differs} other {# pixels differ}}"
@@ -1230,6 +1235,16 @@ msgstr "Ütközik ezzel: {base}"
 msgid "Conflicts with the base branch"
 msgstr "Ütközik az alapággal"
 
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
+msgid "Connect {blockProvider} in Backlog > Import Tasks"
+msgstr "Csatlakoztassa a(z) {blockProvider} szolgáltatást itt: Backlog > Feladatok importálása"
+
+#: src/renderer/components/dialogs/task-detail/changes/ChangesPullRequestSection.tsx
+#, fuzzy
+msgid "Connect {signInHost} in Backlog > Import Tasks"
+msgstr "{signInHost} csatlakoztatása itt: Backlog > Feladatok importálása"
+
 #: src/renderer/components/dialogs/AddProjectDialogs.tsx
 #, fuzzy
 msgid "Connected"
@@ -1396,6 +1411,11 @@ msgstr "Nem sikerült a pull"
 #, fuzzy
 msgid "Couldn't push"
 msgstr "Nem sikerült a push"
+
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
+msgid "Couldn't refresh pull request"
+msgstr "Nem sikerült frissíteni a pull requestet"
 
 #: src/renderer/components/dialogs/ProjectPathMissingDialog.tsx
 #, fuzzy
@@ -2506,11 +2526,6 @@ msgstr "Nincs képpontváltozás"
 msgid "No PR found"
 msgstr "Nem található PR"
 
-#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
-#, fuzzy
-msgid "No PR resolver"
-msgstr "Nincs PR-feloldó"
-
 #: src/renderer/components/dialogs/AdvancedOverridesSection.tsx
 #, fuzzy
 msgid "No profiles yet - create one in Edit Columns"
@@ -3038,6 +3053,11 @@ msgstr "Az ügynök minden körének végén egyszer olvassuk be, a záró üzen
 #, fuzzy
 msgid "Rebase or merge it in the session instead."
 msgstr "Inkább a munkamenetben végezzen rebase-t vagy merge-et."
+
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
+msgid "Reconnect it in Backlog > Import Tasks"
+msgstr "Csatlakoztassa újra itt: Backlog > Feladatok importálása"
 
 #: src/renderer/components/dialogs/AddProjectDialogs.tsx
 #, fuzzy

@@ -19,6 +19,20 @@ export class PRResolverUnavailableError extends Error {
 }
 
 /**
+ * The resolver cannot run because Kangentic holds no sign-in for the server the
+ * repository lives on, or the server refused the one it holds. A connector that
+ * signs in with a connection made in Backlog > Import throws this, so the
+ * Changes panel can name the server to connect instead of showing no checks.
+ * `host` is the server's host name as people read it (`gitlab.com`).
+ */
+export class PRSignInRequiredError extends PRResolverUnavailableError {
+  constructor(readonly host: string) {
+    super(`Connect ${host} in Backlog > Import Tasks.`);
+    this.name = 'PRSignInRequiredError';
+  }
+}
+
+/**
  * Thrown when the platform answered and refused to create a pull request (no
  * commits between the branches, a branch policy, a malformed base). `output` is
  * what its CLI printed, for the agent that fixes it.

@@ -115,6 +115,8 @@ import { isProcessAlive } from './shared/process-liveness';
 import { prRefreshScheduler } from './pr/pr-refresh-scheduler';
 import { gitFetchScheduler } from './git/git-fetch-scheduler';
 import { signInKeepAlive } from './boards/sign-in-keep-alive';
+import { warmGitLabCredentialCache } from './boards/adapters/gitlab/credential-store';
+import { prReporter } from './pr/pr-report';
 import { retrievalService } from './retrieval/retrieval-service';
 import { lineCountClient } from './git/line-count/line-count-client';
 import { worktreeCopyClient } from './git/worktree-copy/worktree-copy-client';
@@ -2679,6 +2681,11 @@ app.whenReady().then(async () => {
   // Renew board sign-ins that would lapse unused (Linear, Jira, GitLab). The first
   // pass is two minutes out and reads three small files for a user with none.
   signInKeepAlive.start();
+
+  // The GitLab merge request connector recognizes a self-managed server by its
+  // saved sign-in, and its remote check is synchronous, so the sign-ins are read
+  // into its cache once here. Until then such a server's PR link degrades, never clears.
+  warmGitLabCredentialCache().catch((error: unknown) => prReporter.report(error, { tags: { stage: 'gitlab_credential_warm' } }));
 
   // Load React DevTools extension in development (fire-and-forget, after window is visible)
   if (!app.isPackaged) {

@@ -23,6 +23,7 @@ const mocks = vi.hoisted(() => ({
   resolvePRForBranch: vi.fn(async (): Promise<unknown> => null),
   createPullRequest: vi.fn(async (): Promise<unknown> => ({ number: 12, url: 'https://github.com/example/repo/pull/12' })),
   canCreate: vi.fn(async (): Promise<boolean> => true),
+  createBlocked: null as { kind: 'sign-in-missing' | 'sign-in-read-only'; provider: string } | null,
   report: vi.fn(),
   announce: vi.fn(),
   handlers: new Map<string, (...args: unknown[]) => Promise<unknown>>(),
@@ -51,7 +52,7 @@ vi.mock('../../src/main/ipc/task-lifecycle-lock', () => ({ withTaskLock: (_id: s
 vi.mock('../../src/main/pr/pr-linking', () => ({ linkPR: mocks.linkPR }));
 vi.mock('../../src/main/pr/pr-registry', async () => ({
   ...(await import('../../src/main/pr/shared/pr-errors')),
-  canCreatePullRequest: () => mocks.canCreate(),
+  createPullRequestAvailability: async () => ({ canCreate: await mocks.canCreate(), blocked: mocks.createBlocked }),
   createPullRequest: mocks.createPullRequest,
   resolvePRForBranch: mocks.resolvePRForBranch,
 }));
@@ -118,6 +119,7 @@ function useRepository(): void {
     mocks.resolvePRForBranch.mockResolvedValue(null);
     mocks.createPullRequest.mockResolvedValue({ number: 12, url: 'https://github.com/example/repo/pull/12' });
     mocks.canCreate.mockResolvedValue(true);
+    mocks.createBlocked = null;
     mocks.laneRole = 'custom';
     session = null;
     activity = {};
@@ -303,6 +305,15 @@ describe('createPullRequestForTarget refusals and edges', () => {
     mocks.canCreate.mockResolvedValue(false);
     await expect(create()).rejects.toThrow('No pull request can be created');
     expect(git(path.join(root, 'origin.git'), 'branch', '--list', 'task-branch')).toBe('');
+  });
+
+  it('refuses a create the host blocks for its sign-in, naming where to connect, before pushing anything', async () => {
+    mocks.createBlocked = { kind: 'sign-in-missing', provider: 'GitLab' };
+    await expect(create()).rejects.toThrow('Connect GitLab in Backlog > Import Tasks');
+    mocks.createBlocked = { kind: 'sign-in-read-only', provider: 'GitLab' };
+    await expect(create()).rejects.toThrow('GitLab sign-in is read-only. Reconnect it in Backlog > Import Tasks');
+    expect(git(path.join(root, 'origin.git'), 'branch', '--list', 'task-branch')).toBe('');
+    expect(mocks.createPullRequest).not.toHaveBeenCalled();
   });
 
   it('creates anyway when the lookup before it was only transient', async () => {

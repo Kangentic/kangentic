@@ -856,6 +856,11 @@ msgstr "Projeler"
 msgid "Put on every task it imports."
 msgstr "İçe aktarılan her göreve eklenir."
 
+#: src/renderer/components/backlog/ImportPopover.tsx
+#, fuzzy
+msgid "Reconnect {providerName}"
+msgstr "{providerName} ile yeniden bağlan"
+
 #: src/renderer/components/backlog/ImportDialog.tsx
 #, fuzzy
 msgid "Refresh to check for new items"
@@ -961,11 +966,11 @@ msgctxt "import source type"
 msgid "Team"
 msgstr "Ekip"
 
-#. read_api is GitLab's own name for the scope. Keep it as written.
+#. api is GitLab's own name for the scope. Keep it as written.
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy
-msgid "The name and <0>read_api</0> scope are filled in. Create it, then copy it."
-msgstr "Ad ve <0>read_api</0> kapsamı dolduruldu. Belirteci oluşturun, ardından kopyalayın."
+msgid "The name and <0>api</0> scope are filled in. Create it, then copy it."
+msgstr "Ad ve <0>api</0> kapsamı dolduruldu. Belirteci oluşturun, ardından kopyalayın."
 
 #: src/renderer/components/backlog/BacklogDialogs.tsx
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx
@@ -977,6 +982,11 @@ msgstr "Bu işlem geri alınamaz."
 #, fuzzy
 msgid "This label is not assigned to any items."
 msgstr "Bu etiket hiçbir öğeye atanmamış."
+
+#: src/renderer/components/backlog/ImportPopover.tsx
+#, fuzzy
+msgid "This sign-in can only read. Connect again to create merge requests."
+msgstr "Bu oturum yalnızca okuma yapabilir. Birleştirme istekleri oluşturmak için yeniden bağlanın."
 
 #: src/renderer/components/backlog/BacklogDialogs.tsx
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx

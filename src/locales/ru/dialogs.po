@@ -94,6 +94,11 @@ msgstr "{automationCount, plural, one {Здесь выполняется # ав�
 msgid "{behind} behind base branch"
 msgstr "Отстаёт от базовой ветви на {behind}"
 
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
+msgid "{blockProvider} sign-in is read-only"
+msgstr "Вход в {blockProvider} только для чтения"
+
 #: src/renderer/components/dialogs/task-detail/changes/ImageDiffView.tsx
 #, fuzzy
 msgid "{changedCount} of {totalPixels, plural, one {# pixel differs} other {# pixels differ}}"
@@ -1230,6 +1235,16 @@ msgstr "Конфликты с {base}"
 msgid "Conflicts with the base branch"
 msgstr "Конфликты с базовой ветвью"
 
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
+msgid "Connect {blockProvider} in Backlog > Import Tasks"
+msgstr "Подключите {blockProvider} в разделе Бэклог > Импорт задач"
+
+#: src/renderer/components/dialogs/task-detail/changes/ChangesPullRequestSection.tsx
+#, fuzzy
+msgid "Connect {signInHost} in Backlog > Import Tasks"
+msgstr "Подключите {signInHost} в разделе Бэклог > Импорт задач"
+
 #: src/renderer/components/dialogs/AddProjectDialogs.tsx
 #, fuzzy
 msgid "Connected"
@@ -1396,6 +1411,11 @@ msgstr "Не удалось выполнить pull"
 #, fuzzy
 msgid "Couldn't push"
 msgstr "Не удалось выполнить push"
+
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
+msgid "Couldn't refresh pull request"
+msgstr "Не удалось обновить pull request"
 
 #: src/renderer/components/dialogs/ProjectPathMissingDialog.tsx
 #, fuzzy
@@ -2506,11 +2526,6 @@ msgstr "Пиксели не изменены"
 msgid "No PR found"
 msgstr "PR не найден"
 
-#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
-#, fuzzy
-msgid "No PR resolver"
-msgstr "Нет средства поиска PR"
-
 #: src/renderer/components/dialogs/AdvancedOverridesSection.tsx
 #, fuzzy
 msgid "No profiles yet - create one in Edit Columns"
@@ -3038,6 +3053,11 @@ msgstr "Проверяется один раз в конце каждого хо
 #, fuzzy
 msgid "Rebase or merge it in the session instead."
 msgstr "Выполните rebase или merge в сеансе."
+
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
+msgid "Reconnect it in Backlog > Import Tasks"
+msgstr "Переподключите его в разделе Бэклог > Импорт задач"
 
 #: src/renderer/components/dialogs/AddProjectDialogs.tsx
 #, fuzzy

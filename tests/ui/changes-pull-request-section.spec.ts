@@ -57,6 +57,8 @@ const preConfig = `
       checksPageUrl: 'https://github.com/o/r/pull/40/checks',
       checks: [${check('7', 'Lint', 'passed')}],
     },
+    // main's answer for a merge request whose server has no saved sign-in.
+    'task-sign-in': { checks: [], checksPageUrl: null, signInRequired: { host: 'gitlab.com' } },
   };
 
   window.__mockPreConfigure(function (state) {
@@ -89,6 +91,7 @@ const preConfig = `
     task('task-no-pr', 'No PR Task', 4, {});
     task('task-swap', 'Swap PR Task', 5, { pr_number: 42, pr_url: 'https://github.com/o/r/pull/42', pr_state: 'open', pr_merge_readiness: 'failing' });
     task('task-reset', 'Reset PR Task', 6, { pr_number: 43, pr_url: 'https://github.com/o/r/pull/43', pr_state: 'open', pr_merge_readiness: 'failing' });
+    task('task-sign-in', 'Sign In PR Task', 7, { pr_number: 31, pr_url: 'https://gitlab.com/group/project/-/merge_requests/31', pr_state: 'open', pr_merge_readiness: null });
     return { currentProjectId: '${PROJECT_ID}' };
   });
 `;
@@ -300,6 +303,20 @@ test.describe('Changes panel: the pull request section', () => {
 
     await openTask('No PR Task');
     await expect(page.locator('[data-testid="changes-pr-section"]')).toHaveCount(0);
+    await closeTask();
+  });
+
+  // A linked merge request whose server has no sign-in says where to connect, in place of checks.
+  test('a PR whose server has no sign-in names where to connect it, and offers no Send', async () => {
+    await setRememberedOpen(false);
+    await openTask('Sign In PR Task');
+    const toggle = page.locator('[data-testid="changes-pr-toggle"]');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await toggle.click();
+    await expect(page.locator('[data-testid="changes-pr-sign-in"]')).toHaveText('Connect gitlab.com in Backlog > Import Tasks');
+    await expect(page.locator('[data-testid="changes-pr-row"]')).toHaveCount(0);
+    await expect(page.locator('[data-testid="changes-pr-send"]')).toHaveCount(0);
+    await toggle.click();
     await closeTask();
   });
 

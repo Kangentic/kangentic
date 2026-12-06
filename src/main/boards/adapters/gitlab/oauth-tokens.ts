@@ -12,12 +12,15 @@ export interface GitLabTokenSet {
   refreshToken: string;
   /** ISO 8601 UTC time the access token stops working. */
   expiresAt: string;
+  /** The scopes GitLab granted, from the response's space-separated `scope`. Absent when it sent none. */
+  scopes?: string[];
 }
 
 interface TokenResponseBody {
   access_token?: unknown;
   refresh_token?: unknown;
   expires_in?: unknown;
+  scope?: unknown;
   error?: unknown;
   error_description?: unknown;
 }
@@ -40,10 +43,12 @@ async function postTokenForm(form: URLSearchParams, fetchImpl: typeof fetch): Pr
   const expiresInSeconds = typeof body.expires_in === 'number' && body.expires_in > 0
     ? body.expires_in
     : DEFAULT_ACCESS_TOKEN_LIFETIME_SECONDS;
+  const scopes = typeof body.scope === 'string' ? body.scope.split(/\s+/).filter((scope) => scope.length > 0) : [];
   return {
     accessToken: body.access_token,
     refreshToken: body.refresh_token,
     expiresAt: new Date(Date.now() + expiresInSeconds * 1000).toISOString(),
+    ...(scopes.length > 0 ? { scopes } : {}),
   };
 }
 
