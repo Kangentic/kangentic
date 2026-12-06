@@ -121,7 +121,10 @@ export const WorkflowTaskNode = React.memo(function WorkflowTaskNode({ id, data,
   const portTop = PORT_OFFSET_Y;
   return (
     // `workflow-node` carries the lift while React Flow drags the card (index.css).
-    <div className="workflow-node relative rounded-md" style={{ width: 256 }}>
+    // data-no-dismiss: a port's crosshair cursor is not `pointer`, so light dismiss
+    // would read a click on it as dead space. The card root opts out the whole
+    // card, ports included, whether or not the canvas is editable.
+    <div className="workflow-node relative rounded-md" style={{ width: 256 }} data-no-dismiss>
       <Handle
         type="target"
         position={Position.Left}

@@ -4,7 +4,8 @@
  *
  * The feature (`useClickOutsideToClose`, mounted once per LAYER) listens for a
  * "clean click" on dead (non-action) space anywhere in the app shell - a
- * pointerdown + pointerup pair, < 4px travel, with no dismissable-layer open at
+ * pointerdown + pointerup pair whose pointer never strays more than 4px from
+ * where it went down, in a straight line, with no dismissable-layer open at
  * pointerdown - and then closes windows per the `windowLightDismiss` policy.
  * Closing routes through each window's unsaved-edits guard (`closeWithGuard`)
  * without touching the underlying PTY/session.
@@ -41,6 +42,7 @@ import { test, expect } from '@playwright/test';
 import { chromium, type Browser, type Page } from '@playwright/test';
 import path from 'node:path';
 import { waitForViteReady, gotoVite } from './helpers';
+import { setLightDismissPolicy as setPolicy } from './helpers/light-dismiss';
 
 // Each describe is isolated per worker (separate process; per-test page launch / goto reset),
 // so the file's tests can fan out across the UI workers safely.
@@ -226,19 +228,6 @@ async function closeAllWindows(page: Page): Promise<void> {
   }
 }
 
-/** Set the `windowLightDismiss` policy via the config store. */
-async function setPolicy(
-  page: Page,
-  policy: 'off' | 'single' | 'focused' | 'all',
-): Promise<void> {
-  await page.evaluate((pol) => {
-    const stores = (window as unknown as {
-      __zustandStores?: { config: { getState: () => { updateConfig: (patch: Record<string, unknown>) => void } } };
-    }).__zustandStores;
-    stores?.config.getState().updateConfig({ windowLightDismiss: pol });
-  }, policy);
-}
-
 /**
  * Dispatch a "clean click" onto a swimlane COLUMN body via `dispatchEvent`. This is
  * the realistic empty-board target: the columns fill the board, so a real user
@@ -256,7 +245,7 @@ async function setPolicy(
  * makes `event.target` deterministic - no dependence on viewport width, column
  * count, or window position. The hook listens at `document` level, so a dispatched
  * event that bubbles reaches it. pointerdown + pointerup share a pointerId and
- * identical clientX/Y (0px travel < the 4px clean-click radius).
+ * identical clientX/Y (0px travel, inside the 4px clean-click radius).
  */
 async function clickEmptyBoard(page: Page): Promise<void> {
   await page.locator('[data-swimlane-name]').first().waitFor({ state: 'visible', timeout: 3000 });
@@ -522,7 +511,7 @@ test.describe('window light-dismiss (click-outside-to-close)', () => {
 
     // Simulate a drag that starts and ends on a dead board area (a column body).
     // Pointerdown at (200, 700), pointerup at (210, 700) = 10px travel, which exceeds
-    // CLEAN_CLICK_MAX_PX (4) and must be ignored.
+    // CLICK_DRAG_THRESHOLD_PX (4) and must be ignored.
     await page.evaluate(() => {
       const deadArea = document.querySelector('[data-swimlane-name]');
       if (!deadArea) throw new Error('[data-swimlane-name] not found');
@@ -541,6 +530,73 @@ test.describe('window light-dismiss (click-outside-to-close)', () => {
     // Intentional fixed wait - cannot poll for non-occurrence.
     await page.waitForTimeout(400);
     await pollWindowCount(page, 1);
+  });
+
+  test('a press is a click up to 4px of straight travel and a drag past it, however the pointer got there', async () => {
+    type PointerStep = { type: 'pointerdown' | 'pointermove' | 'pointerup'; x: number; y: number; pointerId?: number };
+    const dispatchPointerPath = async (steps: PointerStep[]) => {
+      await page.evaluate((pathSteps) => {
+        const deadArea = document.querySelector('[data-swimlane-name]');
+        if (!deadArea) throw new Error('[data-swimlane-name] not found');
+        for (const step of pathSteps) {
+          deadArea.dispatchEvent(new PointerEvent(step.type, {
+            bubbles: true, cancelable: true, button: 0,
+            buttons: step.type === 'pointerup' ? 0 : 1,
+            pointerId: step.pointerId ?? 1, clientX: step.x, clientY: step.y,
+          }));
+        }
+      }, steps);
+    };
+    const startWithOneWindow = async () => {
+      await closeAllWindows(page);
+      await setPolicy(page, 'single');
+      await openWindow(page, 'Task Alpha');
+      await pollWindowCount(page, 1);
+    };
+    const expectStillOpen = async () => {
+      // Intentional fixed wait - cannot poll for non-occurrence.
+      await page.waitForTimeout(400);
+      await pollWindowCount(page, 1);
+    };
+
+    await test.step('exactly 4px of straight travel at release is still a click', async () => {
+      await startWithOneWindow();
+      await dispatchPointerPath([
+        { type: 'pointerdown', x: 200, y: 700 },
+        { type: 'pointerup', x: 204, y: 700 },
+      ]);
+      await pollWindowCount(page, 0);
+    });
+
+    await test.step('a (3,3) release is 4.24px in a straight line, so a drag', async () => {
+      await startWithOneWindow();
+      await dispatchPointerPath([
+        { type: 'pointerdown', x: 200, y: 700 },
+        { type: 'pointerup', x: 203, y: 703 },
+      ]);
+      await expectStillOpen();
+    });
+
+    await test.step('a press that moves away and back before release is still a drag', async () => {
+      await startWithOneWindow();
+      await dispatchPointerPath([
+        { type: 'pointerdown', x: 200, y: 700 },
+        { type: 'pointermove', x: 210, y: 700 },
+        { type: 'pointermove', x: 200, y: 700 },
+        { type: 'pointerup', x: 200, y: 700 },
+      ]);
+      await expectStillOpen();
+    });
+
+    await test.step('a move by a different pointer does not spoil the press', async () => {
+      await startWithOneWindow();
+      await dispatchPointerPath([
+        { type: 'pointerdown', x: 200, y: 700 },
+        { type: 'pointermove', x: 210, y: 700, pointerId: 2 },
+        { type: 'pointerup', x: 200, y: 700 },
+      ]);
+      await pollWindowCount(page, 0);
+    });
   });
 
   // -------------------------------------------------------------------------

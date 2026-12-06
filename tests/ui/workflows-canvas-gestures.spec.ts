@@ -2,7 +2,8 @@
  * UI tests for the Workflows canvas's gestures (#732 boards 10, 10b): drawing
  * a link (which ports stay, the line, the hints, the ring on a target, the
  * refused pointer, the link just made), moving a card (the lift, arrow keys
- * and their save), and the double-click that selects and opens a card.
+ * and their save), the double-click that selects and opens a card, and a click
+ * on empty canvas closing the page's task windows (light-dismiss-denylist.md).
  *
  * Assertions read state: visibility, attributes, counts, classes React Flow
  * sets, and computed styles of a single element. Pointer positions are read
@@ -13,6 +14,7 @@ import { test, expect, chromium, type Browser, type Page } from '@playwright/tes
 import path from 'node:path';
 import { waitForViteReady, gotoVite, computedColor, settleFrames, pressPortToStartLink } from './helpers';
 import { openWorkflowOnPage, switchWorkflowOnPage } from './helpers/workflows-page';
+import { setLightDismissPolicy } from './helpers/light-dismiss';
 
 // Each test launches its own browser, which is slow under a full gate's load.
 test.describe.configure({ mode: 'parallel', timeout: 30_000 });
@@ -102,17 +104,26 @@ function seedScript(seed: Seed): string {
  * `fakeClock`: the page's timers are Playwright's, which run at real speed until
  * the test pauses them (`page.clock.pauseAt`), so a test can hold a timed
  * window open for as long as its assertions need.
+ * `detached`: the Workflows page in its own window (`PopOutWorkflowsRoot`),
+ * booted on the seed's workflow as the main window's Open in new window would
+ * send it, so there is no board to open the workflow from.
  */
-async function launch(seed: Seed, options: { fakeClock?: boolean } = {}): Promise<{ browser: Browser; page: Page }> {
+async function launch(seed: Seed, options: { fakeClock?: boolean; detached?: boolean } = {}): Promise<{ browser: Browser; page: Page }> {
   await waitForViteReady(VITE_URL);
   const browser = await chromium.launch({ headless: true });
   const page = await (await browser.newContext({ viewport: { width: 1600, height: 950 } })).newPage();
   if (options.fakeClock) await page.clock.install();
   await page.addInitScript({ path: MOCK_SCRIPT });
   await page.addInitScript(seedScript(seed));
+  const workflowId = seed === 'started' ? 'wf-running' : 'wf-draft';
+  if (options.detached) {
+    await page.addInitScript(`window.electronAPI.popOut.descriptor = { kind: 'workflows', params: { homeProjectId: '${PROJECT_ID}', workflowId: '${workflowId}' } };`);
+  }
   await gotoVite(page, VITE_URL);
-  await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
-  await openWorkflowOnPage(page, seed === 'started' ? 'Relay reconnect' : 'Theme tokens');
+  if (!options.detached) {
+    await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
+    await openWorkflowOnPage(page, seed === 'started' ? 'Relay reconnect' : 'Theme tokens');
+  }
   await page.locator('[data-testid="workflow-canvas-card"]').first().waitFor({ state: 'visible', timeout: 15000 });
   return { browser, page };
 }
@@ -299,6 +310,52 @@ async function workflowSelection(page: Page): Promise<{ selectedWorkflowId: stri
     }).__zustandStores;
     const { selectedWorkflowId, selectedTaskKey } = stores.workflow.getState();
     return { selectedWorkflowId, selectedTaskKey };
+  });
+}
+
+/**
+ * A point on empty canvas: the topmost element there is the pane itself, so no
+ * card, edge, tool or task window covers it. Read from the live layout, since a
+ * pan moves the cards and the task window sits wherever it opened.
+ */
+async function emptyCanvasPoint(page: Page): Promise<{ x: number; y: number }> {
+  const point = await page.evaluate(() => {
+    const pane = document.querySelector('.workflow-canvas .react-flow__pane');
+    if (!pane) return null;
+    const box = pane.getBoundingClientRect();
+    // A margin past the wander case's 20px reach, so every press starts and ends on the pane.
+    // Whole pixels, so an offset's straight-line length is the travel the hook and React Flow see.
+    const margin = 40;
+    for (let y = Math.round(box.top + margin); y < box.bottom - margin; y += 30) {
+      for (let x = Math.round(box.left + margin); x < box.right - margin; x += 30) {
+        if (document.elementFromPoint(x, y) === pane) return { x, y };
+      }
+    }
+    return null;
+  });
+  if (!point) throw new Error('no empty canvas in view');
+  return point;
+}
+
+/** Press on empty canvas, move through `offsets` (from the press), and release at the last one. */
+async function pressOnCanvas(page: Page, offsets: Array<{ offsetX: number; offsetY: number }>): Promise<void> {
+  const start = await emptyCanvasPoint(page);
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  for (const offset of offsets) await page.mouse.move(start.x + offset.offsetX, start.y + offset.offsetY, { steps: 3 });
+  await page.mouse.up();
+}
+
+/** A clean press (no travel) dispatched on an element, for a target something else covers. */
+async function dispatchCleanPress(target: ReturnType<Page['locator']>): Promise<void> {
+  await target.evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    const pointerEventInit: PointerEventInit = {
+      bubbles: true, cancelable: true, button: 0, buttons: 1, pointerId: 1,
+      clientX: box.left + box.width / 2, clientY: box.top + box.height / 2,
+    };
+    element.dispatchEvent(new PointerEvent('pointerdown', pointerEventInit));
+    element.dispatchEvent(new PointerEvent('pointerup', { ...pointerEventInit, buttons: 0 }));
   });
 }
 
@@ -820,6 +877,45 @@ test.describe('Workflows canvas gestures', () => {
     }
   });
 
+  test('a 3.6px press on empty canvas is a click for React Flow and for light dismiss alike', async () => {
+    // Between the old threshold (3) and the shared one (4): at 3 React Flow
+    // panned while light dismiss read a click, so the canvas moved and the
+    // window closed on the same press.
+    const { browser, page } = await launch('started');
+    try {
+      await setLightDismissPolicy(page, 'single');
+      await card(page, 'run-task-1').dblclick();
+      await expect(byTestId(page, 'task-detail-dialog')).toBeVisible();
+      const resting = await viewportTransform(page);
+      await pressOnCanvas(page, [{ offsetX: 2, offsetY: 3 }]);
+      await expect(byTestId(page, 'task-detail-dialog')).toHaveCount(0);
+      await settleFrames(page, 3);
+      expect(await viewportTransform(page)).toBe(resting);
+    } finally {
+      await browser.close();
+    }
+  });
+
+  test('a card moves once dragged past 4px and not before', async () => {
+    // nodeDragThreshold is the shared 4px: a 3.6px drag leaves the card where it
+    // was (at the old 3 it moved), a 10px drag moves it.
+    const { browser, page } = await launch('draft');
+    try {
+      const resting = await translateOf(page, 'task-3');
+      await pressAndMoveCard(page, 'task-3', 2, 3, 3);
+      await page.mouse.up();
+      await settleFrames(page, 3);
+      expect(await translateOf(page, 'task-3')).toEqual(resting);
+      await expect(byTestId(page, 'workflow-auto-layout')).toBeDisabled();
+
+      await pressAndMoveCard(page, 'task-3', 10, 0, 3);
+      await page.mouse.up();
+      await expect.poll(() => translateOf(page, 'task-3')).not.toEqual(resting);
+    } finally {
+      await browser.close();
+    }
+  });
+
   test('a card focused from the keyboard wears the app\'s accent ring, never the browser\'s', async () => {
     // The browser's ring is the OS accent on Windows, which read as a second
     // selection, on a card that was not the selected one.
@@ -891,6 +987,99 @@ test.describe('Workflows canvas gestures', () => {
       await expect(byTestId(page, 'new-task-dialog')).toContainText('Edit Task');
       await expect(card(page, 'task-2')).toHaveAttribute('data-selected', 'true');
       await expect(byTestId(page, 'workflow-inspector-title')).toContainText('Token picker');
+    } finally {
+      await browser.close();
+    }
+  });
+
+  test('a clean click on empty canvas closes the task window, and a pan, a card or a port does not', async () => {
+    // Close on outside click reads a clean click on the pane as dead space, and
+    // React Flow and light dismiss split a press at the same threshold, so every
+    // press on empty canvas is a click that closes or a pan that does not.
+    const { browser, page } = await launch('started');
+    const taskWindow = byTestId(page, 'task-detail-dialog');
+    // A close takes effect at the release and then animates out, so a window
+    // still open this long after a press was not closed by it. A non-occurrence
+    // cannot be polled for.
+    const expectStillOpen = async () => {
+      await page.waitForTimeout(400);
+      await expect(taskWindow).toHaveCount(1);
+    };
+    try {
+      await setLightDismissPolicy(page, 'single');
+      await card(page, 'run-task-1').dblclick();
+      await expect(taskWindow).toBeVisible();
+      await expect(card(page, 'run-task-1')).toHaveAttribute('data-selected', 'true');
+
+      await test.step('a diagonal press past the threshold is a pan, not a click', async () => {
+        // 4.24px straight-line, 3px on each axis: React Flow pans, so nothing closes.
+        const resting = await viewportTransform(page);
+        await pressOnCanvas(page, [{ offsetX: 3, offsetY: 3 }]);
+        await expect.poll(() => viewportTransform(page)).not.toBe(resting);
+        await expectStillOpen();
+        await expect(card(page, 'run-task-1')).toHaveAttribute('data-selected', 'true');
+      });
+
+      await test.step('a press that wanders out and comes back is still a pan', async () => {
+        await pressOnCanvas(page, [{ offsetX: 20, offsetY: 0 }, { offsetX: 0, offsetY: 0 }]);
+        await expectStillOpen();
+        // React Flow fires no pane click after a pan, so the selection stays.
+        await expect(card(page, 'run-task-1')).toHaveAttribute('data-selected', 'true');
+      });
+
+      await test.step('a pan moves the canvas and leaves the window open', async () => {
+        const resting = await viewportTransform(page);
+        await pressOnCanvas(page, [{ offsetX: 60, offsetY: 0 }]);
+        await expect.poll(() => viewportTransform(page)).not.toBe(resting);
+        await expectStillOpen();
+      });
+
+      // The open window covers the cards, so these two presses are dispatched on
+      // the element: what is under test is how light dismiss reads the target.
+      await test.step('a press on a card leaves the window open', async () => {
+        await dispatchCleanPress(card(page, 'run-task-2'));
+        await expectStillOpen();
+      });
+
+      await test.step('a press on a port leaves the window open', async () => {
+        // A port's cursor is a crosshair, not a pointer, so only the card's marker excludes it.
+        const port = outgoingPort(page, 'run-task-2');
+        await expect(port).toHaveCSS('pointer-events', 'all');
+        await expect(port).toHaveCSS('cursor', 'crosshair');
+        await dispatchCleanPress(port);
+        await expectStillOpen();
+      });
+
+      await test.step('a clean click on empty canvas closes the window and clears the selection', async () => {
+        await pressOnCanvas(page, []);
+        await expect(taskWindow).toHaveCount(0);
+        expect((await workflowSelection(page)).selectedTaskKey).toBeNull();
+      });
+
+      await test.step('with the setting off the same click leaves the window open', async () => {
+        await setLightDismissPolicy(page, 'off');
+        await card(page, 'run-task-1').dblclick();
+        await expect(taskWindow).toBeVisible();
+        await pressOnCanvas(page, []);
+        await expectStillOpen();
+        // The click still clears the inspector's task, as it does with no window open.
+        await expect.poll(async () => (await workflowSelection(page)).selectedTaskKey).toBeNull();
+      });
+    } finally {
+      await browser.close();
+    }
+  });
+
+  test('in the detached Workflows window a clean click on empty canvas closes the task window too', async () => {
+    // The detached window is a second host with its own scope root and its own
+    // window layer, so the canvas click must reach light dismiss there as well.
+    const { browser, page } = await launch('started', { detached: true });
+    try {
+      await setLightDismissPolicy(page, 'single');
+      await card(page, 'run-task-1').dblclick();
+      await expect(page.locator('#workflows-detail-layer-root [data-testid="task-detail-dialog"]')).toBeVisible();
+      await pressOnCanvas(page, []);
+      await expect(byTestId(page, 'task-detail-dialog')).toHaveCount(0);
     } finally {
       await browser.close();
     }
