@@ -3032,6 +3032,12 @@
         if (task) {
           task.session_id = newSession.id;
           task.updated_at = now();
+          // Main's session refresh tells the Workflows view here too: the
+          // paused row's removal and the new row can end a shown Paused.
+          if (task.workflow_id && typeof window !== 'undefined' && window.__mockFireWorkflowChanged) {
+            var resumedEvent = { projectId: task.workflow_project_id || projectId || currentProjectId || '', workflowId: task.workflow_id };
+            setTimeout(function () { window.__mockFireWorkflowChanged(resumedEvent); }, 0);
+          }
         }
         return newSession;
       },
@@ -8048,7 +8054,9 @@
         var rows = sessions.filter(function (row) { return row.taskId === task.id && !row.transient; });
         var live = rows.some(function (row) { return row.status === 'running' || row.status === 'queued'; });
         if (live) return null;
-        var paused = rows.find(function (row) { return row.status === 'suspended'; });
+        // The last paused row, as taskSessionStatesOf keeps it.
+        var suspendedRows = rows.filter(function (row) { return row.status === 'suspended'; });
+        var paused = suspendedRows[suspendedRows.length - 1];
         if (!paused || (paused.suspendedBy !== 'user' && paused.suspendedBy !== 'auto')) return null;
         var lane = laneOf(task.swimlane_id);
         return { taskId: task.id, displayId: task.display_id, columnName: lane ? lane.name : '', suspendedBy: paused.suspendedBy, pausedAt: paused.mockPausedAt || null };

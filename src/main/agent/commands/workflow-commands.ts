@@ -153,15 +153,17 @@ export const handleListWorkflows: CommandHandler = (params, context) => {
       return { success: true, message: includeFinished ? 'This project has no workflows.' : 'This project has no unfinished workflows.', data: [] };
     }
     const runtime = requireWorkflowRuntimeContext();
-    const shownStates = workflows.map((workflow) => workflowShownState(summarizeWorkflow(runtime, context.projectId, workflow)));
-    const lines = workflows.map((workflow, index) => {
+    const listed = workflows.map((workflow) => {
       const view = readWorkflow(runtime, context.projectId, workflow.id);
+      const shownState = workflowShownState(summarizeWorkflow(runtime, context.projectId, workflow));
       const done = view.tasks.filter((task) => task.place === 'done').length;
       const progress = workflow.state === 'draft' ? `${view.tasks.length} planned tasks` : `${done} of ${view.tasks.length} done`;
-      return `- "${workflow.title}" (id ${workflow.id}): ${describeState(workflow, shownStates[index])}, ${progress}, revision ${workflow.revision}.`;
+      return {
+        line: `- "${workflow.title}" (id ${workflow.id}): ${describeState(workflow, shownState)}, ${progress}, revision ${workflow.revision}.`,
+        data: { id: workflow.id, title: workflow.title, state: workflow.state, shownState },
+      };
     });
-    const data = workflows.map((workflow, index) => ({ id: workflow.id, title: workflow.title, state: workflow.state, shownState: shownStates[index] }));
-    return { success: true, message: lines.join('\n'), data };
+    return { success: true, message: listed.map((entry) => entry.line).join('\n'), data: listed.map((entry) => entry.data) };
   } catch (error) {
     return reportWorkflowCommandFailure('list_workflows', error);
   }

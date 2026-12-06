@@ -61,15 +61,17 @@ workflow loads React Flow (`LazyWorkflowsView`), so `@xyflow/react` stays out of
   stored `running` workflow as Paused when it has working tasks and every one has an agent a
   person or the idle timeout paused (`WorkflowSummary.pausedTasks`, `workflow-paused-tasks.ts`,
   from one session registry scan; a `'system'` pause from a quit or a move is left out). The stored
-  state is never rewritten, so card locks, the engine's gates, the rail mark and the phone read it
-  unchanged. The list, the header (whose Resume then carries a tip naming what is paused,
-  `resumeTipSubject`) and the task panel's chip read the shown state. A member session's status
-  change or removal pushes `workflow:changed` (`workflow-session-refresh.ts`), so the row moves
+  state is never rewritten, so card locks, the engine's gates and the phone read it unchanged.
+  The list, the header (whose Resume then carries a tip naming what is paused,
+  `resumeTipSubject`), the task panel's chip, the rail mark and the MCP workflow reads
+  (`shownState`) read the shown state. A member session's status change, a change of who paused
+  it, or its removal pushes `workflow:changed` (`workflow-session-refresh.ts`), so the row moves
   live. Duration stops at the latest of the paused tasks' pause times (`WorkflowPausedTask.pausedAt`,
   each read from its session record's `suspended_at`, `workflow-run-span.ts`), and keeps counting
   when one is unknown.
 - **The rail item** is always an `ActivityMark`: `workflow-working` in `text-active` while a
-  workflow runs, `workflow-idle` in `text-attention` when a running or paused one has
+  workflow runs (shown state, so one whose every working task is paused does not count),
+  `workflow-idle` in `text-attention` when a running or paused one has
   `stalledTasks`, else muted. A click, or `view.toggleWorkflows` (Mod+Shift+L, global), runs
   `toggleFromRail`: from elsewhere it restores the page's last view, on the page it shows the list.
 - **Two stores.** `workflows-page-store.ts` (Pattern E) holds whether the page shows and its view

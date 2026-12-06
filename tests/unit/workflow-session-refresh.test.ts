@@ -43,6 +43,18 @@ describe('registerWorkflowSessionRefresh', () => {
     stop();
   });
 
+  it('tells it when a paused session\'s pauser changes, since only a person\'s or the idle timeout\'s pause shows Paused', () => {
+    const sessionManager = new EventEmitter();
+    const stop = registerWorkflowSessionRefresh(sessionManager, () => memberTask);
+
+    // A quit's pause, then a person's Pause on the same suspended row (SessionManager.suspend keeps the status).
+    sessionManager.emit('session-changed', 'session-1', session({ status: 'suspended', suspendedBy: 'system' }));
+    sessionManager.emit('session-changed', 'session-1', session({ status: 'suspended', suspendedBy: 'user' }));
+
+    expect(vi.mocked(notifyWorkflowOfTask).mock.calls).toEqual([[memberTask, 'home'], [memberTask, 'home']]);
+    stop();
+  });
+
   it('tells it when the session goes away, since a card\'s Resume drops the paused row', () => {
     const sessionManager = new EventEmitter();
     const stop = registerWorkflowSessionRefresh(sessionManager, () => memberTask);

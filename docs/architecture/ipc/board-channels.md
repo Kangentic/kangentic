@@ -214,7 +214,7 @@ The Workflows page and the board's workflow cards. Every call but `workflow:list
 | `workflow:agentOpen` | invoke | The pane shows the workflow agent: an existing session as it is (a paused one stays paused), else a start that resumes its conversation by id, or continues from the saved plan when one is saved (`buildWorkflowAgentContinueMessage`), or sends the first message (`src/main/workflows/workflow-agent.ts`). A workflow with tasks and no agent ever recorded is checked first, before the setting. A start with the Workflow agent setting incomplete spawns nothing and answers `setupNeeded`, and the pane asks for the setting. A workflow with tasks and no agent ever recorded (another session created it over MCP) spawns nothing and answers `startsOnRequest`, and the pane offers Ask for changes |
 | `workflow:agentResume` | invoke | The pane's Resume: start the paused agent again on its own conversation, on the Workflow agent's current model and effort, for a conversation on the chosen agent (`setupNeeded` as for an open). Also the pane's Ask for changes, which starts the agent on a saved plan no agent has seen |
 | `workflow:agentPause` | invoke | The pane's Pause: suspend the agent, keeping its conversation (its spend is captured first) |
-| `workflow:changed` | on | A workflow or its tasks changed, whoever changed it, or a member task's session changed status or went away (`workflow-session-refresh.ts`); an open view reloads it |
+| `workflow:changed` | on | A workflow or its tasks changed, whoever changed it, or a member task's session changed status or pauser, or went away (`workflow-session-refresh.ts`); an open view reloads it |
 
 ## Swimlanes (6 channels)
 | Channel | Pattern | Purpose |

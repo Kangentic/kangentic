@@ -251,7 +251,7 @@ export function listAllWorkflowSummaries(context: IpcContext): WorkflowListEntry
   return entries;
 }
 
-/** One workflow's summary, as its list row reads it. What an agent's workflow reads ask for its shown state. */
+/** One workflow's list summary. The MCP workflow reads use it for the shown state. */
 export function summarizeWorkflow(context: IpcContext, homeProjectId: string, workflow: Workflow): WorkflowSummary {
   return summarize(context, homeProjectId, workflow).summary;
 }

@@ -26,15 +26,25 @@ const OTHER_PROJECT_ID = 'wf-page-mobile';
 
 const HOURS = 60 * 60 * 1000;
 
-function seedScript(): string {
+interface SeedExtras {
+  /** Workflow seeds added after the standard three. */
+  extraWorkflows?: unknown[];
+  /** Further projects on the machine, as [id, name]. */
+  extraProjects?: Array<[string, string]>;
+}
+
+function seedScript(extras: SeedExtras = {}): string {
   const now = Date.now();
-  const at = (hoursAgo: number) => new Date(now - hoursAgo * HOURS).toISOString();
-  const workflows = [
+  const extraProjectLines = (extras.extraProjects ?? []).map(([id, name], index) =>
+    `state.projects.push({ id: ${JSON.stringify(id)}, name: ${JSON.stringify(name)}, path: '/mock/extra-${index}', github_url: null, default_agent: 'claude', group_id: null, position: ${2 + index}, last_opened: dayAgoIso, created_at: dayAgoIso });`,
+  ).join('\n      ');
+  const hoursBefore = (hoursAgo: number) => new Date(now - hoursAgo * HOURS).toISOString();
+  const workflows: unknown[] = [
     // Newest active: a draft on the other project, with a task planned on this one.
     {
       projectId: OTHER_PROJECT_ID,
       workflow: {
-        id: 'wf-tokens', title: 'Theme tokens', state: 'draft', color_slot: 2, created_at: at(1),
+        id: 'wf-tokens', title: 'Theme tokens', state: 'draft', color_slot: 2, created_at: hoursBefore(1),
         draft: {
           tasks: [{
             key: 'task-1', title: 'Token table', description: '', project_id: HOME_PROJECT_ID, existing_task_id: null,
@@ -45,31 +55,33 @@ function seedScript(): string {
         },
       },
     },
-    { projectId: HOME_PROJECT_ID, workflow: { id: 'wf-api', title: 'Harden the API', state: 'running', color_slot: 3, created_at: at(5), started_at: at(4) } },
-    { projectId: HOME_PROJECT_ID, workflow: { id: 'wf-invoices', title: 'Ship invoices', state: 'done', color_slot: 4, created_at: at(30), started_at: at(29), finished_at: at(27) } },
+    { projectId: HOME_PROJECT_ID, workflow: { id: 'wf-api', title: 'Harden the API', state: 'running', color_slot: 3, created_at: hoursBefore(5), started_at: hoursBefore(4) } },
+    { projectId: HOME_PROJECT_ID, workflow: { id: 'wf-invoices', title: 'Ship invoices', state: 'done', color_slot: 4, created_at: hoursBefore(30), started_at: hoursBefore(29), finished_at: hoursBefore(27) } },
   ];
+  workflows.push(...(extras.extraWorkflows ?? []));
   return `
     window.__mockWorkflows = ${JSON.stringify(workflows)};
     window.__mockPreConfigure(function (state) {
-      var ts = new Date().toISOString();
-      var older = new Date(Date.now() - 86400000).toISOString();
+      var nowIso = new Date().toISOString();
+      var dayAgoIso = new Date(Date.now() - 86400000).toISOString();
       state.config.workflows = { agent: 'claude', model: 'haiku', effort: null };
-      state.projects.push({ id: '${HOME_PROJECT_ID}', name: 'kangentic', path: '/mock/kangentic', github_url: null, default_agent: 'claude', group_id: null, position: 0, last_opened: older, created_at: older });
-      state.projects.push({ id: '${OTHER_PROJECT_ID}', name: 'kangentic-mobile', path: '/mock/kangentic-mobile', github_url: null, default_agent: 'claude', group_id: null, position: 1, last_opened: ts, created_at: older });
+      state.projects.push({ id: '${HOME_PROJECT_ID}', name: 'kangentic', path: '/mock/kangentic', github_url: null, default_agent: 'claude', group_id: null, position: 0, last_opened: dayAgoIso, created_at: dayAgoIso });
+      state.projects.push({ id: '${OTHER_PROJECT_ID}', name: 'kangentic-mobile', path: '/mock/kangentic-mobile', github_url: null, default_agent: 'claude', group_id: null, position: 1, last_opened: nowIso, created_at: dayAgoIso });
+      ${extraProjectLines}
       state.DEFAULT_SWIMLANES.forEach(function (swimlane, index) {
-        state.swimlanes.push(Object.assign({}, swimlane, { id: 'lane-' + index, position: index, created_at: ts }));
+        state.swimlanes.push(Object.assign({}, swimlane, { id: 'lane-' + index, position: index, created_at: nowIso }));
       });
       return { currentProjectId: '${HOME_PROJECT_ID}' };
     });
   `;
 }
 
-async function launch(): Promise<{ browser: Browser; page: Page }> {
+async function launch(extras: SeedExtras = {}, width = 1600): Promise<{ browser: Browser; page: Page }> {
   await waitForViteReady(VITE_URL);
   const browser = await chromium.launch({ headless: true });
-  const page = await (await browser.newContext({ viewport: { width: 1600, height: 950 } })).newPage();
+  const page = await (await browser.newContext({ viewport: { width, height: 950 } })).newPage();
   await page.addInitScript({ path: MOCK_SCRIPT });
-  await page.addInitScript(seedScript());
+  await page.addInitScript(seedScript(extras));
   await gotoVite(page, VITE_URL);
   await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
   return { browser, page };
@@ -329,6 +341,89 @@ test('Open in new window lands on the workflow it detached from, and on the list
       await expect(chip).toBeVisible();
       expect(await chip.evaluate((element) => element.tagName)).toBe('SPAN');
     });
+  } finally {
+    await browser.close();
+  }
+});
+
+// A workflow the engine stopped (stored paused) fills the Paused section, so each
+// section but Finished (which the first test folds) can be folded here.
+const STORED_PAUSED = {
+  projectId: HOME_PROJECT_ID,
+  workflow: {
+    id: 'wf-paused', title: 'Paused rollout', state: 'paused', color_slot: 5,
+    created_at: new Date(Date.now() - 8 * HOURS).toISOString(),
+    started_at: new Date(Date.now() - 7 * HOURS).toISOString(),
+    paused_at: new Date(Date.now() - 6 * HOURS).toISOString(),
+  },
+};
+
+test('each section\'s fold is remembered: Running, Paused and Draft hide their rows and write their own key', async () => {
+  const { browser, page } = await launch({ extraWorkflows: [STORED_PAUSED] });
+  const configValue = (key: string) => page.evaluate((configKey) => (window as unknown as {
+    __zustandStores: { config: { getState: () => { config: Record<string, unknown> } } };
+  }).__zustandStores.config.getState().config[configKey], key);
+  try {
+    await openWorkflowsPage(page);
+    const sections = [
+      { testId: 'workflows-running', key: 'workflowsRunningFolded', row: 'Harden the API' },
+      { testId: 'workflows-paused', key: 'workflowsPausedFolded', row: 'Paused rollout' },
+      { testId: 'workflows-draft', key: 'workflowsDraftFolded', row: 'Theme tokens' },
+    ];
+    for (const { testId, key, row } of sections) {
+      await test.step(`${testId} folds, is remembered across a close, and unfolds`, async () => {
+        const section = page.locator(`[data-testid="${testId}"]`);
+        await expect(rowNames(page, testId)).toHaveText([row]);
+        await page.locator(`[data-testid="${testId}-toggle"]`).click();
+        await expect(section).toHaveAttribute('data-folded', 'true');
+        await expect(rowNames(page, testId)).toHaveCount(0);
+        await expect.poll(() => configValue(key)).toBe(true);
+        // The other sections keep their own fold.
+        for (const other of sections.filter((candidate) => candidate.testId !== testId)) {
+          await expect(page.locator(`[data-testid="${other.testId}"]`)).toHaveAttribute('data-folded', 'false');
+        }
+
+        await closeWorkflowsPage(page);
+        await openWorkflowsPage(page);
+        await expect(section).toHaveAttribute('data-folded', 'true');
+
+        await page.locator(`[data-testid="${testId}-toggle"]`).click();
+        await expect(rowNames(page, testId)).toHaveText([row]);
+        await expect.poll(() => configValue(key)).toBe(false);
+      });
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
+test('a row on three projects shows two chips and +N for the rest when its column is too narrow', async () => {
+  const longName = 'a-deliberately-long-third-project-name-for-the-chip-cell';
+  const spread = {
+    projectId: HOME_PROJECT_ID,
+    workflow: {
+      id: 'wf-spread', title: 'Spread across boards', state: 'draft', color_slot: 6,
+      created_at: new Date().toISOString(),
+      draft: {
+        tasks: [OTHER_PROJECT_ID, 'wf-page-third'].map((projectId, index) => ({
+          key: `task-${index}`, title: `Task ${index}`, description: '', project_id: projectId, existing_task_id: null,
+          route_start_swimlane_id: null, route_last_swimlane_id: null, skipped_swimlane_ids: [],
+          labels: [], priority: 0, canvas_x: null, canvas_y: null,
+        })),
+        links: [],
+      },
+    },
+  };
+  // 1300 is the narrowest width that still shows the Projects column.
+  const { browser, page } = await launch({ extraWorkflows: [spread], extraProjects: [['wf-page-third', longName]] }, 1300);
+  try {
+    await openWorkflowsPage(page);
+    const row = workflowRow(page, 'Spread across boards');
+    const more = row.locator('[data-testid="workflows-row-projects-more"]');
+    await expect(more).toHaveText('+1');
+    await expect(row.locator('[data-testid="workflows-row-project"]')).toHaveText(['kangentic', 'kangentic-mobile']);
+    // The row with only two projects never collapses.
+    await expect(workflowRow(page, 'Theme tokens').locator('[data-testid="workflows-row-projects-more"]')).toHaveCount(0);
   } finally {
     await browser.close();
   }

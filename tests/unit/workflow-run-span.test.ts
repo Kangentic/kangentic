@@ -8,7 +8,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { WorkflowPausedTask, WorkflowState } from '../../src/shared/types';
-import { rowClock, runSpanMs, shownPauseAt, type RunSpanSummary } from '../../src/renderer/components/workflows/workflow-run-span';
+import type { ShownStateSummary } from '../../src/shared/workflow-shown-state';
+import { isRunSpanCounting, rowClock, runSpanMs, shownPauseAt } from '../../src/renderer/components/workflows/workflow-run-span';
 
 const HOUR_MS = 60 * 60 * 1000;
 const STARTED = '2026-12-06T00:00:00.000Z';
@@ -19,9 +20,9 @@ function pausedTask(taskId: string, pausedAt: string | null): WorkflowPausedTask
   return { taskId, displayId: 1, columnName: 'Executing', suspendedBy: 'auto', pausedAt };
 }
 
-function summaryOf(state: WorkflowState, inProgressCount: number, pausedTasks: WorkflowPausedTask[], pausedAt: string | null = null): RunSpanSummary {
+function summaryOf(state: WorkflowState, inProgressCount: number, pausedTasks: WorkflowPausedTask[], pausedAt: string | null = null): ShownStateSummary {
   return {
-    workflow: { state, started_at: STARTED, finished_at: null, paused_at: pausedAt } as RunSpanSummary['workflow'],
+    workflow: { state, started_at: STARTED, finished_at: null, paused_at: pausedAt } as ShownStateSummary['workflow'],
     inProgressCount,
     pausedTasks,
   };
@@ -33,6 +34,8 @@ describe('a list row\'s Duration', () => {
     expect(shownPauseAt(summary)).toBe(hoursIn(3));
     expect(runSpanMs(summary, NOW)).toBe(3 * HOUR_MS);
     expect(rowClock(summary, NOW)).toBe(0);
+    // The list's clock stops too when no row is still counting.
+    expect(isRunSpanCounting(summary)).toBe(false);
   });
 
   it('keeps counting while one working task still works', () => {
@@ -40,6 +43,7 @@ describe('a list row\'s Duration', () => {
     expect(shownPauseAt(summary)).toBeNull();
     expect(runSpanMs(summary, NOW)).toBe(5 * HOUR_MS);
     expect(rowClock(summary, NOW)).toBe(NOW);
+    expect(isRunSpanCounting(summary)).toBe(true);
   });
 
   it('keeps counting when a paused task\'s pause time is unknown, rather than stop at the wrong one', () => {
