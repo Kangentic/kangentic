@@ -491,7 +491,7 @@ describe('the startup gate is wired into src/main/index.ts', () => {
 
     expect(
       span.includes('await'),
-      'nothing may await between createWindow() and markStartupComplete(): createWindow calls loadURL, so an await here lets the renderer mount and invoke announcements:get / announcements:getHistory before initAnnouncements registers them - exactly the DESKTOP-3/4 rejection, reintroduced from the whenReady path itself',
+      'nothing may await between createWindow() and markStartupComplete(): createWindow calls loadURL, so an await here lets the renderer mount and invoke announcements:getHistory before initAnnouncements registers them - exactly the DESKTOP-3/4 rejection, reintroduced from the whenReady path itself',
     ).toBe(false);
   });
 

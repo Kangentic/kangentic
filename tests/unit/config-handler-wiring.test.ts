@@ -317,7 +317,7 @@ describe('config write handlers - report whether the write reached disk', () => 
   // Sentry DESKTOP-1C. The boolean ConfigManager.save() already returned was
   // discarded here, so the settings panel could not tell a stored setting from a
   // dropped one. It cannot be decided in the handler - config:set also carries
-  // window layouts, model caches and announcement dismissals - so it is returned
+  // window layouts and model caches - so it is returned
   // and the ONE caller that represents a user gesture acts on it.
   beforeEach(() => {
     capturedHandlers.clear();

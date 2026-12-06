@@ -205,7 +205,7 @@ export function registerSystemHandlers(context: IpcContext): void {
     // `persisted` is returned rather than discarded so the ONE caller that represents a
     // deliberate user gesture - the settings panel's `updateSetting` - can say "this
     // setting did not save". It cannot be decided here: this channel also carries the
-    // window-layout blobs, the discovered-model caches, and announcement dismissals, so
+    // window-layout blobs and the discovered-model caches, so
     // treating every CONFIG_SET as user-initiated would just move the bounds-timer spam
     // up a layer. The machine-level condition is reported separately and once, through
     // config:writeFailed (see write-failure-notice.ts).
