@@ -90,9 +90,9 @@ describe('placeTip', () => {
   });
 
   it('puts a tip that asks for the right beside the trigger, centred on its height', () => {
-    // A rail tile: 56 by 48, 4px in from the window's left edge.
-    const placement = placeTip(anchorAt(4, 200, 56, 48), { width: 160, height: 28 }, VIEWPORT, 'right');
-    expect(placement).toEqual({ left: 4 + 56 + TIP_OFFSET, top: 200 + 24 - 14, side: 'right' });
+    // A rail item: 63 by 48, flush with the window's left edge.
+    const placement = placeTip(anchorAt(0, 200, 63, 48), { width: 160, height: 28 }, VIEWPORT, 'right');
+    expect(placement).toEqual({ left: 0 + 63 + TIP_OFFSET, top: 200 + 24 - 14, side: 'right' });
   });
 
   it('keeps a tip beside its trigger inside the window at the top and the foot', () => {
