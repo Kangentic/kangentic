@@ -120,7 +120,7 @@
     "eslint-plugin-react-hooks": "^7.1.1",
     "fast-check": "^4.11.0",
     "fflate": "^0.8.3",
-    "globals": "^17.14.0",
+    "globals": "^17.15.0",
     "husky": "^9.1.7",
     "lucide-react": "^1.84.0",
     "monaco-editor": "^0.58.0",
