@@ -70,7 +70,7 @@ would be silent for the rest of the session. So `config:set`, `config:setProject
 `config:setProjectByPath` also resolve `{ persisted }`, and the settings panel
 (`AppSettingsPanel.tsx`) raises its own "This setting did not save" toast when a write the user
 just asked for did not land. That check lives in the panel rather than the IPC handler because
-those channels also carry window layouts, model caches and announcement dismissals, none of which
+those channels also carry window layouts and model caches, neither of which
 is a user gesture. It is collapsed per setting, keyed by the leaf dot-path it writes
 (`git.initScript`), on a 60 second cooldown. The bucket has to be the leaf rather than the
 top-level key, or a failed `git.worktreesEnabled` would silence `git.initScript` failing moments

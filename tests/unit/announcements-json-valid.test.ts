@@ -8,8 +8,8 @@
  * the unit tier in CI.
  *
  * Publishing contract reminder (docs/releases/announcements.md): edits to this file on
- * main reach every released client within one poll cycle. Ids are dismissal
- * keys - never reuse or rename one.
+ * main reach every released client within one poll cycle. Ids key each
+ * client's archive and its read state - never reuse or rename one.
  */
 import { describe, it, expect } from 'vitest';
 import * as fs from 'fs';

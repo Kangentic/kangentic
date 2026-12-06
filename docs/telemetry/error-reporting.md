@@ -1602,7 +1602,7 @@ in one Sentry org, one triage surface.
     `unarchive`, `archived_delete`, `archived_bulk_delete`, `bulk_unarchive`, `archived_refresh`,
     `shortcuts`), `task_detail` (`view_state_parse`), `projects` (`open_missing_row`,
     `open_not_found_listed`), `workflows` (`action`, `agent_open`, `agent_resume`, `agent_pause`,
-    `create`, `home_summaries`), `config` (`dismiss_announcement`, `seen_update_version`,
+    `create`, `home_summaries`), `config` (`seen_update_version`,
     `updated_toast_version`, `auto_update`), `updater` (`load_status`, `load_history`, `check`, `install`,
     `cancel_install`, `online_check`, `open_release_link`, `copy_install_command`), `monitor` (`subscribe`, `snapshot`), `knowledge_graph` (`snapshot`, `scope_snapshot`),
     `backlog` (`load`), `session_sync` (`reconcile_after_refused_suspend`) and
