@@ -260,7 +260,7 @@ async function uploadNativeDebugFiles() {
     const uploadResult = await sentrySdk.run(
       'debug-files', 'upload', '--org', SENTRY_ORG, '--project', SENTRY_PROJECT, ...debugFileDirs,
     );
-    if (!uploadResult || typeof uploadResult !== 'object' || uploadResult.uploaded !== true) {
+    if (uploadResult?.uploaded !== true) {
       throw new Error(
         '[build] node-pty debug-file upload found no debug files in '
         + `${debugFileDirs.join(', ')}, so nothing reached Sentry.`,

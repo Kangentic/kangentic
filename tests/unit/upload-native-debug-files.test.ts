@@ -21,8 +21,8 @@
  * @sentry/cli: a probing `vi.mock` that threw on load was never reached, and
  * the real constructor ran, attempting an actual network call to Sentry's API).
  * The working technique instead pre-seeds Node's OWN `require.cache` at the
- * resolved absolute path of our top-level `sentry` (4.x, the copy build.js
- * resolves, not the 0.50 copy nested under @sentry/bundler-plugins) with a fake
+ * resolved absolute path of our top-level `sentry` (the copy build.js
+ * resolves, not the copy nested under @sentry/bundler-plugins) with a fake
  * module before importing build.js, so build.js's `require('sentry')` finds the
  * cache hit and returns the fake export without ever touching the real package.
  * EVERY scenario below installs the fake, including the three that expect the
@@ -56,8 +56,14 @@ function setPlatform(platform: string): void {
   Object.defineProperty(process, 'platform', { value: platform, configurable: true });
 }
 
-/** What a real `debug-files upload` resolves once files reached Sentry. */
-const UPLOADED_RESULT = { uploaded: true, files: [{ name: 'conpty.pdb', debugId: 'abc' }], filesUploaded: 1 };
+/** What a real `debug-files upload` resolves once files reached Sentry (the shape the installed CLI yields). */
+const UPLOADED_RESULT = {
+  org: 'kangentic',
+  project: 'desktop',
+  uploaded: true,
+  files: [{ name: 'conpty.pdb', debugId: 'abc', state: 'ok' }],
+  filesUploaded: 1,
+};
 
 /**
  * Installs a fake `sentry` export at its real resolved path in Node's require
@@ -275,6 +281,10 @@ describe('uploadNativeDebugFiles', () => {
   it('(4) uploads with the org/project/prebuild-dir args and logs success once run resolves an upload', async () => {
     setPlatform('win32');
     vi.stubEnv('KANGENTIC_SENTRY_TOKEN', 'fake-token');
+    // The SDK's `env` option REPLACES process.env as the child's start
+    // environment, so build.js must spread process.env into it or the CLI loses
+    // PATH and everything else. A sentinel proves the spread.
+    vi.stubEnv('KANGENTIC_TEST_ENV_PASSTHROUGH', 'passthrough');
     vi.spyOn(fs, 'existsSync').mockReturnValue(true);
     const fakeSentrySdk = installFakeSentrySdk();
 
@@ -290,7 +300,10 @@ describe('uploadNativeDebugFiles', () => {
         {
           token: 'fake-token',
           limitToTarget: false,
-          env: expect.objectContaining({ SENTRY_CLI_NO_TELEMETRY: '1' }),
+          env: expect.objectContaining({
+            SENTRY_CLI_NO_TELEMETRY: '1',
+            KANGENTIC_TEST_ENV_PASSTHROUGH: 'passthrough',
+          }),
         },
       ]);
       expect(fakeSentrySdk.runCalls).toEqual([
@@ -347,11 +360,19 @@ describe('uploadNativeDebugFiles', () => {
   // The sentry CLI exits 0 when a scan finds no debug files, resolving
   // `{ uploaded: false }` behind a warning. That is the "green build, no
   // symbols" outcome the release gate exists to stop, so it fails like (5).
-  it('(6) THROWS when run resolves without uploading anything', async () => {
+  //
+  // A result with no `uploaded` field at all (undefined, null) is the same outcome and
+  // must reach the "found no debug files" error, not a TypeError from reading a property
+  // off nothing.
+  it.each([
+    ['uploaded: false', { uploaded: false, files: [], filesUploaded: 0 }],
+    ['undefined', undefined],
+    ['null', null],
+  ])('(6) THROWS when run resolves without uploading anything (%s)', async (_label, resolvedResult) => {
     setPlatform('win32');
     vi.stubEnv('KANGENTIC_SENTRY_TOKEN', 'fake-token');
     vi.spyOn(fs, 'existsSync').mockReturnValue(true);
-    const fakeSentrySdk = installFakeSentrySdk(async () => ({ uploaded: false, files: [], filesUploaded: 0 }));
+    const fakeSentrySdk = installFakeSentrySdk(async () => resolvedResult);
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
     try {
