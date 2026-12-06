@@ -6934,6 +6934,28 @@
         'board-tool-write', 'register-push', 'start-session', 'pause-session',
         'command-terminal', 'upload-attachment',
       ];
+      // Mirrors src/shared/mobile-permission-levels.ts's MOBILE_VIEW_VERBS.
+      var VIEW_CAPABILITY_SET = ['read-stream', 'read-board', 'read-diff', 'board-tool-read', 'register-push'];
+
+      // Mirrors levelForCapabilities: an exact preset set is that preset, any other set is custom.
+      function levelForCapabilities(capabilities) {
+        function sameSet(preset) {
+          if (capabilities.length !== preset.length) return false;
+          return preset.every(function (verb) { return capabilities.indexOf(verb) !== -1; });
+        }
+        if (sameSet(FULL_CAPABILITY_SET)) return 'full';
+        if (sameSet(VIEW_CAPABILITY_SET)) return 'view';
+        return 'custom';
+      }
+
+      // A seeded device that predates the level fields reads the way main reads
+      // a legacy roster entry: its level follows its grant, and it is not the rig's.
+      function withAccessFields(device) {
+        return Object.assign({
+          accessLevel: levelForCapabilities(device.capabilities || []),
+          addedByDevRig: false,
+        }, device);
+      }
 
       if (typeof window !== 'undefined') {
         window.__mockFireMobilePairingSas = function (payload) {
@@ -6973,6 +6995,8 @@
             deviceId: deviceIdHex,
             displayName: displayName || 'Paired Device',
             capabilities: FULL_CAPABILITY_SET.slice(),
+            accessLevel: 'full',
+            addedByDevRig: false,
             pairedAt: new Date().toISOString(),
             connectionState: 'connected',
             connectionStateSince: new Date().toISOString(),
@@ -7029,7 +7053,8 @@
           }
         },
         listDevices: async function () {
-          return (typeof window !== 'undefined' && window.__mockMobileDevices) || state.devices;
+          var devices = (typeof window !== 'undefined' && window.__mockMobileDevices) || state.devices;
+          return devices.map(withAccessFields);
         },
         revokeDevice: async function (deviceId) {
           state.devices = state.devices.filter(function (device) { return device.deviceId !== deviceId; });
@@ -7049,7 +7074,9 @@
           // keeping the same array reference would silently skip the
           // re-render even though loadDevices() re-fetched "fresh" data.
           state.devices = state.devices.map(function (device) {
-            return device.deviceId === deviceId ? Object.assign({}, device, { capabilities: capabilities }) : device;
+            return device.deviceId === deviceId
+              ? Object.assign({}, device, { capabilities: capabilities, accessLevel: levelForCapabilities(capabilities) })
+              : device;
           });
         },
         // Tests can set window.__mockTestRelay = function (relayUrl) { ... }

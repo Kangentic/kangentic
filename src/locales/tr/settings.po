@@ -32,6 +32,10 @@ msgstr "{agentName} oturum açma"
 msgid "{agentName} uses this variable, set where Kangentic started, ahead of any account here."
 msgstr "{agentName}, Kangentic'in başlatıldığı ortamda ayarlanan bu değişkeni buradaki tüm hesaplardan önce kullanır."
 
+#: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
+msgid "{allowedCount} of {totalCount} permissions allowed"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/McpServerTab.tsx
 #, fuzzy
 msgid "{blurb}. Opens the docs page."
@@ -305,6 +309,10 @@ msgstr "Hesap değiştirme"
 msgid "Accounts"
 msgstr "Hesaplar"
 
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Act on agents, tasks and this computer"
+msgstr ""
+
 #: src/renderer/components/settings/accounts/AccountRow.tsx
 #, fuzzy
 msgctxt "the account new sessions start on"
@@ -330,6 +338,10 @@ msgstr "Ana bilgisayar ekle"
 #, fuzzy
 msgid "Add shortcut"
 msgstr "Kısayol ekle"
+
+#: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
+msgid "Added by the mobile dev rig from a dev build."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
@@ -391,6 +403,10 @@ msgstr "Ajan varsayılanı"
 msgid "Agent idle"
 msgstr "Ajan boşta"
 
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Agent output"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
 msgid "Agent session starts, exit codes, and duration"
@@ -401,6 +417,10 @@ msgstr "Ajan oturumu başlatmaları, çıkış kodları ve süre"
 msgctxt "close on outside click"
 msgid "All"
 msgstr "Tümü"
+
+#: src/renderer/components/settings/tabs/EditPhoneDialog.tsx
+msgid "All {groupName} permissions"
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -416,6 +436,10 @@ msgstr "Etkileşime izin ver"
 #, fuzzy
 msgid "Allow navigation"
 msgstr "Gezinmeye izin ver"
+
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Allow or deny what an agent asks to run"
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -554,6 +578,10 @@ msgstr "Yapıtlar"
 msgid "Ask us anything about what Kangentic collects."
 msgstr "Kangentic'in ne topladığıyla ilgili her şeyi bize sorun."
 
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Attach a photo or file to a task or agent"
+msgstr ""
+
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Authentication"
@@ -678,6 +706,10 @@ msgstr "Pano"
 msgid "Board layout"
 msgstr "Pano düzeni"
 
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Boards"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/ShortcutsTab.tsx
 #, fuzzy
 msgctxt "shortcut display"
@@ -760,6 +792,7 @@ msgid "Change foreground"
 msgstr "Ön planı değiştir"
 
 #: src/renderer/components/settings/settings-tabs.ts
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
 #, fuzzy
 msgid "Changes"
 msgstr "Değişiklikler"
@@ -795,6 +828,10 @@ msgstr "Model seçin"
 #, fuzzy
 msgid "Choose an agent"
 msgstr "Ajan seçin"
+
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Choose each permission"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
@@ -950,6 +987,11 @@ msgctxt "noun"
 msgid "Command"
 msgstr "Komut"
 
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
+msgid "Command Terminals"
+msgstr "Komut terminalleri"
+
 #: src/renderer/components/settings/tabs/KnowledgeGraphTab.tsx
 #, fuzzy
 msgid "Commits"
@@ -1010,6 +1052,11 @@ msgstr "Bağlam penceresi"
 #, fuzzy
 msgid "Continue"
 msgstr "Devam et"
+
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgctxt "phone permission group"
+msgid "Control"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/KnowledgeGraphTab.tsx
 #, fuzzy
@@ -1087,6 +1134,10 @@ msgstr "Eşleştirme başlatılamadı."
 msgid "Couldn't add account"
 msgstr "Hesap eklenemedi"
 
+#: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
+msgid "Couldn't change permissions"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/BrowserTab.tsx
 #, fuzzy
 msgid "Couldn't clear browser data"
@@ -1106,6 +1157,10 @@ msgstr "Yeniden başlatılamadı"
 #, fuzzy
 msgid "Couldn't save base branch"
 msgstr "Temel dal kaydedilemedi"
+
+#: src/renderer/components/settings/tabs/EditPhoneDialog.tsx
+msgid "Couldn't save phone"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/ShortcutsTab.tsx
 #, fuzzy
@@ -1136,6 +1191,10 @@ msgstr "Hataların teşhis edilip düzeltilebilmesi için çökme ve hata raporl
 #, fuzzy
 msgid "Crash reports"
 msgstr "Çökme raporları"
+
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Create, edit and delete tasks; pause workflows"
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -1168,6 +1227,11 @@ msgstr "Özel"
 msgctxt "hotkey state"
 msgid "Custom"
 msgstr "Özel"
+
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgctxt "phone permissions"
+msgid "Custom"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 #, fuzzy
@@ -1286,6 +1350,10 @@ msgstr "Algılandı"
 msgid "Detected shell name"
 msgstr "Algılanan kabuk adı"
 
+#: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
+msgid "Dev"
+msgstr ""
+
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Dev inspection bridge"
@@ -1382,6 +1450,15 @@ msgctxt "host row action"
 msgid "Edit"
 msgstr "Düzenle"
 
+#: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
+msgid "Edit name and permissions"
+msgstr ""
+
+#: src/renderer/components/settings/tabs/EditPhoneDialog.tsx
+#: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
+msgid "Edit phone"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/ShortcutsTab.tsx
 #, fuzzy
 msgid "Editors"
@@ -1428,6 +1505,10 @@ msgstr "Her çökme, kaynak eşlemeli yığın izini içeren bir kaydı .kangent
 #, fuzzy
 msgid "Every hotkey is at its default"
 msgstr "Tüm kısayollar varsayılan değerinde"
+
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Everything, including what later updates add"
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -1481,6 +1562,10 @@ msgstr "Dosya yolları, proje adları veya kod"
 #, fuzzy
 msgid "File sort"
 msgstr "Dosya sıralama"
+
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "File uploads"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/ShortcutsTab.tsx
 #, fuzzy
@@ -1594,11 +1679,19 @@ msgstr "Ön plan"
 msgid "Forwards encrypted traffic and never holds your keys."
 msgstr "Şifreli trafiği iletir ve anahtarlarınızı asla tutmaz."
 
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Full control"
+msgstr ""
+
 #: src/renderer/components/settings/settings-tabs.ts
 #: src/renderer/components/settings/tabs/HotkeysTab.tsx
 #, fuzzy
 msgid "General"
 msgstr "Genel"
+
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Get a push when an agent needs you"
+msgstr ""
 
 #: src/renderer/components/settings/settings-tabs.ts
 #: src/renderer/components/settings/tabs/ShortcutsTab.tsx
@@ -2167,6 +2260,10 @@ msgctxt "shortcut display"
 msgid "Menu"
 msgstr "Menü"
 
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Messages"
+msgstr ""
+
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Minutes idle"
@@ -2212,6 +2309,10 @@ msgstr "Sütun veya görev için geçersiz kılma ayarlanmadığında yeni oturu
 msgid "More agents"
 msgstr "Diğer ajanlar"
 
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Move a task to another column"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/GeneralTab.tsx
 #, fuzzy
 msgid "Move..."
@@ -2221,6 +2322,10 @@ msgstr "Taşı..."
 #, fuzzy
 msgid "Moving between task windows and arranging them."
 msgstr "Görev pencereleri arasında geçiş ve düzenleme."
+
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Moving tasks"
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -2232,6 +2337,7 @@ msgstr "Bildirimleri sessize al"
 msgid "My SSH config"
 msgstr "SSH yapılandırmam"
 
+#: src/renderer/components/settings/tabs/EditPhoneDialog.tsx
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
 msgid "Name"
@@ -2400,6 +2506,7 @@ msgid "Nothing committed yet"
 msgstr "Henüz commit yapılmadı"
 
 #: src/renderer/components/settings/settings-tabs.ts
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
 #, fuzzy
 msgid "Notifications"
 msgstr "Bildirimler"
@@ -2545,12 +2652,17 @@ msgstr "Bu projenin görevleri için sunucudaki yol. Sunucunun kendi varsayılan
 msgid "Path to the private key"
 msgstr "Özel anahtarın yolu"
 
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Pause a task's agent, keeping its conversation"
+msgstr ""
+
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Pause an agent waiting on you this long, unless its task is open."
 msgstr "Görevi açık değilse sizi bu kadar süre bekleyen bir ajanı duraklat."
 
 #: src/renderer/components/settings/settings-registry.ts
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
 #: src/renderer/components/settings/tabs/PerformanceTab.tsx
 #, fuzzy
 msgid "Pausing agents"
@@ -2561,7 +2673,13 @@ msgstr "Ajanları duraklatma"
 msgid "Performance"
 msgstr "Performans"
 
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Permission prompts"
+msgstr ""
+
 #: src/renderer/components/settings/settings-registry.ts
+#: src/renderer/components/settings/tabs/EditPhoneDialog.tsx
+#: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 #, fuzzy
 msgid "Permissions"
 msgstr "İzinler"
@@ -2759,6 +2877,10 @@ msgstr "Erişilebilir"
 msgid "Reachable, {relayLatencyMs} ms"
 msgstr "Erişilebilir, {relayLatencyMs} ms"
 
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Read a task's diff"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
 #, fuzzy
 msgid "Reading usage"
@@ -2934,11 +3056,6 @@ msgstr "\"{removeName}\" kaldırıldığında bağlantı unutulur ve hiçbir şe
 msgid "Removing \"{removeName}\" hides its projects and suspends their agents until it is added again, and nothing is deleted."
 msgstr "\"{removeName}\" kaldırıldığında projeleri gizlenir ve yeniden eklenene kadar ajanları askıya alınır; hiçbir şey silinmez."
 
-#: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
-#, fuzzy
-msgid "Rename"
-msgstr "Yeniden adlandır"
-
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Render a narrow diff pane inline (unified) even when Side by side is selected, instead of squeezing two columns."
@@ -3068,16 +3185,12 @@ msgstr "Bulut iyileştirmesi seçmezseniz bu makinede çalışır."
 msgid "Runs one short turn to see if {agentName} takes this account again"
 msgstr "{agentName} ajanının bu hesabı yeniden kabul edip etmediğini görmek için kısa bir tur çalıştırır"
 
+#: src/renderer/components/settings/tabs/EditPhoneDialog.tsx
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
 #, fuzzy
 msgid "Save"
 msgstr "Kaydet"
-
-#: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
-#, fuzzy
-msgid "Save name"
-msgstr "Adı kaydet"
 
 #: src/renderer/components/settings/tabs/BrowserTab.tsx
 #, fuzzy
@@ -3099,6 +3212,10 @@ msgstr "Bu kodu telefonunuzdaki Kangentic uygulamasıyla tarayın."
 msgid "Scope"
 msgstr "Kapsam"
 
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Search and read tasks, workflows and stats"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/KnowledgeGraphTab.tsx
 #, fuzzy
 msgid "Search model downloaded"
@@ -3119,10 +3236,18 @@ msgstr "Ayarlarda ara..."
 msgid "Secure storage is unavailable on this system, so a device identity cannot be created."
 msgstr "Bu sistemde güvenli depolama kullanılamıyor, bu nedenle cihaz kimliği oluşturulamıyor."
 
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "See columns, tasks and the backlog"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/LanguageTab.tsx
 #, fuzzy
 msgid "Select display language"
 msgstr "Görüntüleme dilini seçin"
+
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Send an agent a message"
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -3381,6 +3506,18 @@ msgstr "ssh bulunamadı"
 msgid "Stall profiler"
 msgstr "Takılma profil oluşturucu"
 
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Start and stop a project's Command Terminal"
+msgstr ""
+
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Start or resume a task's agent"
+msgstr ""
+
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Starting agents"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/ChangesTab.tsx
 #, fuzzy
 msgctxt "sort files by"
@@ -3475,6 +3612,14 @@ msgstr "Görev ve proje oluşturma sayıları"
 msgid "Task detail"
 msgstr "Görev ayrıntısı"
 
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Task details"
+msgstr ""
+
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Task edits"
+msgstr ""
+
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Task summaries"
@@ -3513,6 +3658,10 @@ msgstr "Terminal"
 #, fuzzy
 msgid "Terminal cursor appearance"
 msgstr "Terminal imlecinin görünümü"
+
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Terminal input"
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -3850,6 +3999,10 @@ msgstr "Ses duymak için Toast veya Masaüstü seçeneğini açın"
 msgid "Type"
 msgstr "Tür"
 
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Type keys into an agent's terminal"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/TerminalTab.tsx
 #, fuzzy
 msgctxt "cursor style"
@@ -3947,6 +4100,15 @@ msgstr "Vektör araması bu platformda kullanılamıyor - anahtar sözcük eşle
 msgid "Version"
 msgstr "Sürüm"
 
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgctxt "phone permission group"
+msgid "View"
+msgstr ""
+
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "View only"
+msgstr ""
+
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Voice dictation"
@@ -3956,6 +4118,18 @@ msgstr "Sesle dikte"
 #, fuzzy
 msgid "Waiting for your phone…"
 msgstr "Telefonunuz bekleniyor…"
+
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Watch a task's conversation and terminal live"
+msgstr ""
+
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Watch agents and get notifications, nothing more"
+msgstr ""
+
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Watch agents, boards and changes"
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy

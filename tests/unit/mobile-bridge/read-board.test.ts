@@ -296,6 +296,8 @@ describe('handleReadBoard', () => {
       attachmentsOffered: false,
       // No scale in the config: the default one the desktop's own reader falls back to.
       priorities: DEFAULT_PRIORITY_CONFIG,
+      // What the phone may do, so it can hide what it was not granted.
+      grantedCapabilities: ['read-board', 'command-terminal'],
     });
     const snapshot = response.payload as { columns: object[]; tasks: object[]; backlog: object[] };
     expect(snapshot.tasks[0]).not.toHaveProperty('detail_view_state');

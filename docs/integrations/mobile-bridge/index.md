@@ -6,7 +6,7 @@
 
 ## Pairing and security
 
-* [Pairing and device roster](pairing-and-roster.md) - How a phone pairs: the QR payload, single-use token and derived relay slot, the token-bound Noise PSK chosen over SPAKE2, SAS comparison and the pairing-confirm frame, the Ed25519-signed device roster, drop-plus-rekey revocation, and the full-access grant re-applied at each launch.
+* [Pairing and device roster](pairing-and-roster.md) - How a phone pairs: the QR payload, single-use token and derived relay slot, the token-bound Noise PSK chosen over SPAKE2, SAS comparison and the pairing-confirm frame, the Ed25519-signed device roster, drop-plus-rekey revocation, and the permission levels a phone keeps across launches.
 * [Session encryption and connection state](session-encryption.md) - How an ongoing phone session is secured and reported: the desktop-initiated Noise KK handshake, the two-minute rekey, frames held across a rekey, replies read oldest first, secretstream framing, and the connection states, probe budget and reconnect hold behind the Offline badge.
 
 ## What a phone can do

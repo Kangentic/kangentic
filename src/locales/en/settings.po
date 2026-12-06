@@ -27,6 +27,10 @@ msgstr "{agentName} sign-in"
 msgid "{agentName} uses this variable, set where Kangentic started, ahead of any account here."
 msgstr "{agentName} uses this variable, set where Kangentic started, ahead of any account here."
 
+#: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
+msgid "{allowedCount} of {totalCount} permissions allowed"
+msgstr "{allowedCount} of {totalCount} permissions allowed"
+
 #: src/renderer/components/settings/tabs/McpServerTab.tsx
 msgid "{blurb}. Opens the docs page."
 msgstr "{blurb}. Opens the docs page."
@@ -246,6 +250,10 @@ msgstr "Account switching"
 msgid "Accounts"
 msgstr "Accounts"
 
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Act on agents, tasks and this computer"
+msgstr "Act on agents, tasks and this computer"
+
 #: src/renderer/components/settings/accounts/AccountRow.tsx
 msgctxt "the account new sessions start on"
 msgid "Active"
@@ -266,6 +274,10 @@ msgstr "Add host"
 #: src/renderer/components/settings/tabs/ShortcutsTab.tsx
 msgid "Add shortcut"
 msgstr "Add shortcut"
+
+#: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
+msgid "Added by the mobile dev rig from a dev build."
+msgstr "Added by the mobile dev rig from a dev build."
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
 msgid "Address"
@@ -316,6 +328,10 @@ msgstr "Agent default"
 msgid "Agent idle"
 msgstr "Agent idle"
 
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Agent output"
+msgstr "Agent output"
+
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 msgid "Agent session starts, exit codes, and duration"
 msgstr "Agent session starts, exit codes, and duration"
@@ -324,6 +340,10 @@ msgstr "Agent session starts, exit codes, and duration"
 msgctxt "close on outside click"
 msgid "All"
 msgstr "All"
+
+#: src/renderer/components/settings/tabs/EditPhoneDialog.tsx
+msgid "All {groupName} permissions"
+msgstr "All {groupName} permissions"
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Allow eval"
@@ -336,6 +356,10 @@ msgstr "Allow interaction"
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Allow navigation"
 msgstr "Allow navigation"
+
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Allow or deny what an agent asks to run"
+msgstr "Allow or deny what an agent asks to run"
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Allow unsafe operations"
@@ -447,6 +471,10 @@ msgstr "Artifacts"
 msgid "Ask us anything about what Kangentic collects."
 msgstr "Ask us anything about what Kangentic collects."
 
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Attach a photo or file to a task or agent"
+msgstr "Attach a photo or file to a task or agent"
+
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Authentication"
 msgstr "Authentication"
@@ -547,6 +575,10 @@ msgstr "Board"
 msgid "Board layout"
 msgstr "Board layout"
 
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Boards"
+msgstr "Boards"
+
 #: src/renderer/components/settings/tabs/ShortcutsTab.tsx
 msgctxt "shortcut display"
 msgid "Both"
@@ -614,6 +646,7 @@ msgid "Change foreground"
 msgstr "Change foreground"
 
 #: src/renderer/components/settings/settings-tabs.ts
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
 msgid "Changes"
 msgstr "Changes"
 
@@ -642,6 +675,10 @@ msgstr "Choose a model"
 #: src/renderer/components/settings/tabs/answer-agent-rows.tsx
 msgid "Choose an agent"
 msgstr "Choose an agent"
+
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Choose each permission"
+msgstr "Choose each permission"
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
 msgid "Choose…"
@@ -767,6 +804,10 @@ msgctxt "noun"
 msgid "Command"
 msgstr "Command"
 
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Command Terminals"
+msgstr "Command Terminals"
+
 #: src/renderer/components/settings/tabs/KnowledgeGraphTab.tsx
 msgid "Commits"
 msgstr "Commits"
@@ -816,6 +857,11 @@ msgstr "Context window"
 #: src/renderer/components/settings/tabs/SshTab.tsx
 msgid "Continue"
 msgstr "Continue"
+
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgctxt "phone permission group"
+msgid "Control"
+msgstr "Control"
 
 #: src/renderer/components/settings/tabs/KnowledgeGraphTab.tsx
 msgid "Conversations"
@@ -878,6 +924,10 @@ msgstr "Could not start pairing."
 msgid "Couldn't add account"
 msgstr "Couldn't add account"
 
+#: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
+msgid "Couldn't change permissions"
+msgstr "Couldn't change permissions"
+
 #: src/renderer/components/settings/tabs/BrowserTab.tsx
 msgid "Couldn't clear browser data"
 msgstr "Couldn't clear browser data"
@@ -893,6 +943,10 @@ msgstr "Couldn't restart"
 #: src/renderer/components/settings/tabs/GitTab.tsx
 msgid "Couldn't save base branch"
 msgstr "Couldn't save base branch"
+
+#: src/renderer/components/settings/tabs/EditPhoneDialog.tsx
+msgid "Couldn't save phone"
+msgstr "Couldn't save phone"
 
 #: src/renderer/components/settings/tabs/ShortcutsTab.tsx
 msgid "Couldn't save shortcuts"
@@ -918,6 +972,10 @@ msgstr "Crash and error reports go to Sentry so bugs can be diagnosed and fixed.
 msgid "Crash reports"
 msgstr "Crash reports"
 
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Create, edit and delete tasks; pause workflows"
+msgstr "Create, edit and delete tasks; pause workflows"
+
 #: src/renderer/components/settings/settings-registry.ts
 msgid "CSS font-family for the terminal"
 msgstr "CSS font-family for the terminal"
@@ -941,6 +999,11 @@ msgstr "Custom"
 
 #: src/renderer/components/settings/keybindings/HotkeyRow.tsx
 msgctxt "hotkey state"
+msgid "Custom"
+msgstr "Custom"
+
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgctxt "phone permissions"
 msgid "Custom"
 msgstr "Custom"
 
@@ -1039,6 +1102,10 @@ msgstr "Detected"
 msgid "Detected shell name"
 msgstr "Detected shell name"
 
+#: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
+msgid "Dev"
+msgstr "Dev"
+
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Dev inspection bridge"
 msgstr "Dev inspection bridge"
@@ -1117,6 +1184,15 @@ msgctxt "host row action"
 msgid "Edit"
 msgstr "Edit"
 
+#: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
+msgid "Edit name and permissions"
+msgstr "Edit name and permissions"
+
+#: src/renderer/components/settings/tabs/EditPhoneDialog.tsx
+#: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
+msgid "Edit phone"
+msgstr "Edit phone"
+
 #: src/renderer/components/settings/tabs/ShortcutsTab.tsx
 msgid "Editors"
 msgstr "Editors"
@@ -1154,6 +1230,10 @@ msgstr "Every crash writes a record with its source-mapped stack to .kangentic/l
 #: src/renderer/components/settings/tabs/HotkeysTab.tsx
 msgid "Every hotkey is at its default"
 msgstr "Every hotkey is at its default"
+
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Everything, including what later updates add"
+msgstr "Everything, including what later updates add"
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Execution"
@@ -1197,6 +1277,10 @@ msgstr "File paths, project names, or code"
 #: src/renderer/components/settings/settings-registry.ts
 msgid "File sort"
 msgstr "File sort"
+
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "File uploads"
+msgstr "File uploads"
 
 #: src/renderer/components/settings/tabs/ShortcutsTab.tsx
 msgid "Files & Terminal"
@@ -1288,10 +1372,18 @@ msgstr "Foreground"
 msgid "Forwards encrypted traffic and never holds your keys."
 msgstr "Forwards encrypted traffic and never holds your keys."
 
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Full control"
+msgstr "Full control"
+
 #: src/renderer/components/settings/settings-tabs.ts
 #: src/renderer/components/settings/tabs/HotkeysTab.tsx
 msgid "General"
 msgstr "General"
+
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Get a push when an agent needs you"
+msgstr "Get a push when an agent needs you"
 
 #: src/renderer/components/settings/settings-tabs.ts
 #: src/renderer/components/settings/tabs/ShortcutsTab.tsx
@@ -1752,6 +1844,10 @@ msgctxt "shortcut display"
 msgid "Menu"
 msgstr "Menu"
 
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Messages"
+msgstr "Messages"
+
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Minutes idle"
 msgstr "Minutes idle"
@@ -1788,6 +1884,10 @@ msgstr "Model used for new sessions when no column or task override is set"
 msgid "More agents"
 msgstr "More agents"
 
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Move a task to another column"
+msgstr "Move a task to another column"
+
 #: src/renderer/components/settings/tabs/GeneralTab.tsx
 msgid "Move..."
 msgstr "Move..."
@@ -1795,6 +1895,10 @@ msgstr "Move..."
 #: src/renderer/components/settings/tabs/HotkeysTab.tsx
 msgid "Moving between task windows and arranging them."
 msgstr "Moving between task windows and arranging them."
+
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Moving tasks"
+msgstr "Moving tasks"
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Mute notifications"
@@ -1804,6 +1908,7 @@ msgstr "Mute notifications"
 msgid "My SSH config"
 msgstr "My SSH config"
 
+#: src/renderer/components/settings/tabs/EditPhoneDialog.tsx
 #: src/renderer/components/settings/tabs/SshTab.tsx
 msgid "Name"
 msgstr "Name"
@@ -1940,6 +2045,7 @@ msgid "Nothing committed yet"
 msgstr "Nothing committed yet"
 
 #: src/renderer/components/settings/settings-tabs.ts
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
 msgid "Notifications"
 msgstr "Notifications"
 
@@ -2057,11 +2163,16 @@ msgstr "Path on the server for this project's tasks. Leave blank to use the serv
 msgid "Path to the private key"
 msgstr "Path to the private key"
 
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Pause a task's agent, keeping its conversation"
+msgstr "Pause a task's agent, keeping its conversation"
+
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Pause an agent waiting on you this long, unless its task is open."
 msgstr "Pause an agent waiting on you this long, unless its task is open."
 
 #: src/renderer/components/settings/settings-registry.ts
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
 #: src/renderer/components/settings/tabs/PerformanceTab.tsx
 msgid "Pausing agents"
 msgstr "Pausing agents"
@@ -2070,7 +2181,13 @@ msgstr "Pausing agents"
 msgid "Performance"
 msgstr "Performance"
 
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Permission prompts"
+msgstr "Permission prompts"
+
 #: src/renderer/components/settings/settings-registry.ts
+#: src/renderer/components/settings/tabs/EditPhoneDialog.tsx
+#: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 msgid "Permissions"
 msgstr "Permissions"
 
@@ -2230,6 +2347,10 @@ msgstr "Reachable"
 msgid "Reachable, {relayLatencyMs} ms"
 msgstr "Reachable, {relayLatencyMs} ms"
 
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Read a task's diff"
+msgstr "Read a task's diff"
+
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
 msgid "Reading usage"
 msgstr "Reading usage"
@@ -2372,10 +2493,6 @@ msgstr "Removing \"{removeName}\" forgets the connection, and nothing is deleted
 msgid "Removing \"{removeName}\" hides its projects and suspends their agents until it is added again, and nothing is deleted."
 msgstr "Removing \"{removeName}\" hides its projects and suspends their agents until it is added again, and nothing is deleted."
 
-#: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
-msgid "Rename"
-msgstr "Rename"
-
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Render a narrow diff pane inline (unified) even when Side by side is selected, instead of squeezing two columns."
 msgstr "Render a narrow diff pane inline (unified) even when Side by side is selected, instead of squeezing two columns."
@@ -2480,14 +2597,11 @@ msgstr "Runs on this machine unless you choose a cloud refinement."
 msgid "Runs one short turn to see if {agentName} takes this account again"
 msgstr "Runs one short turn to see if {agentName} takes this account again"
 
+#: src/renderer/components/settings/tabs/EditPhoneDialog.tsx
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
 msgid "Save"
 msgstr "Save"
-
-#: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
-msgid "Save name"
-msgstr "Save name"
 
 #: src/renderer/components/settings/tabs/BrowserTab.tsx
 msgid "Saved URLs (per-task overrides and the project default) are kept."
@@ -2505,6 +2619,10 @@ msgstr "Scan this code with the Kangentic app on your phone."
 msgid "Scope"
 msgstr "Scope"
 
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Search and read tasks, workflows and stats"
+msgstr "Search and read tasks, workflows and stats"
+
 #: src/renderer/components/settings/tabs/KnowledgeGraphTab.tsx
 msgid "Search model downloaded"
 msgstr "Search model downloaded"
@@ -2521,9 +2639,17 @@ msgstr "Search settings..."
 msgid "Secure storage is unavailable on this system, so a device identity cannot be created."
 msgstr "Secure storage is unavailable on this system, so a device identity cannot be created."
 
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "See columns, tasks and the backlog"
+msgstr "See columns, tasks and the backlog"
+
 #: src/renderer/components/settings/tabs/LanguageTab.tsx
 msgid "Select display language"
 msgstr "Select display language"
+
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Send an agent a message"
+msgstr "Send an agent a message"
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Server URL"
@@ -2732,6 +2858,18 @@ msgstr "ssh not found"
 msgid "Stall profiler"
 msgstr "Stall profiler"
 
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Start and stop a project's Command Terminal"
+msgstr "Start and stop a project's Command Terminal"
+
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Start or resume a task's agent"
+msgstr "Start or resume a task's agent"
+
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Starting agents"
+msgstr "Starting agents"
+
 #: src/renderer/components/settings/tabs/ChangesTab.tsx
 msgctxt "sort files by"
 msgid "Status"
@@ -2808,6 +2946,14 @@ msgstr "Task and project creation counts"
 msgid "Task detail"
 msgstr "Task detail"
 
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Task details"
+msgstr "Task details"
+
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Task edits"
+msgstr "Task edits"
+
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Task summaries"
 msgstr "Task summaries"
@@ -2839,6 +2985,10 @@ msgstr "Terminal"
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Terminal cursor appearance"
 msgstr "Terminal cursor appearance"
+
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Terminal input"
+msgstr "Terminal input"
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Terminal links, the PR pill and a task's artifacts open here, and Ctrl or Cmd click opens the other browser."
@@ -3111,6 +3261,10 @@ msgstr "Turn on Toast or Desktop to hear a sound"
 msgid "Type"
 msgstr "Type"
 
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Type keys into an agent's terminal"
+msgstr "Type keys into an agent's terminal"
+
 #: src/renderer/components/settings/tabs/TerminalTab.tsx
 msgctxt "cursor style"
 msgid "Underline"
@@ -3189,6 +3343,15 @@ msgstr "Vector search is unavailable on this platform - showing keyword matches.
 msgid "Version"
 msgstr "Version"
 
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgctxt "phone permission group"
+msgid "View"
+msgstr "View"
+
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "View only"
+msgstr "View only"
+
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Voice dictation"
 msgstr "Voice dictation"
@@ -3196,6 +3359,18 @@ msgstr "Voice dictation"
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 msgid "Waiting for your phone…"
 msgstr "Waiting for your phone…"
+
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Watch a task's conversation and terminal live"
+msgstr "Watch a task's conversation and terminal live"
+
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Watch agents and get notifications, nothing more"
+msgstr "Watch agents and get notifications, nothing more"
+
+#: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+msgid "Watch agents, boards and changes"
+msgstr "Watch agents, boards and changes"
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "What each card shows under its title: the agent's latest message, its recent messages, or the task description."

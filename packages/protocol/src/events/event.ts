@@ -219,11 +219,23 @@ export interface TerminalResizeEvent {
  * `read-stream` activity events, as a task agent's do, and the snapshot's
  * `CommandTerminalWire.activity` covers the first paint.
  *
+ * `grant-changed`: the user changed what this phone may do on the desktop
+ * (View only, Full control, or a Custom set). The phone re-reads the snapshot
+ * for `grantedCapabilities`. `ids` is empty and the envelope carries no
+ * `taskId`. The desktop has already closed the streams the phone lost.
+ *
  * The union is closed, so a phone built before a kind existed drops that event
  * (`isBridgeEvent` returns false) and keeps the rest of its feed.
  */
 export interface BoardEventPayload {
-  change: 'task-created' | 'task-updated' | 'task-deleted' | 'swimlane-updated' | 'backlog-changed' | 'command-terminals-changed';
+  change:
+    | 'task-created'
+    | 'task-updated'
+    | 'task-deleted'
+    | 'swimlane-updated'
+    | 'backlog-changed'
+    | 'command-terminals-changed'
+    | 'grant-changed';
   ids: string[];
 }
 
@@ -255,6 +267,7 @@ const BOARD_CHANGES: readonly string[] = [
   'swimlane-updated',
   'backlog-changed',
   'command-terminals-changed',
+  'grant-changed',
 ];
 
 /**

@@ -134,7 +134,7 @@ function createLoopbackTransportPair(): [Transport, Transport] {
 }
 
 interface ParsedRosterFile {
-  devices: Array<{ deviceId: string; staticPublicKeyHex: string; displayName: string; capabilities: string[] }>;
+  devices: Array<{ deviceId: string; staticPublicKeyHex: string; displayName: string; capabilities: string[]; accessLevel?: string }>;
 }
 
 /**
@@ -511,6 +511,9 @@ describe('PairingService default capability grant', () => {
     const writtenRoster = JSON.parse(writtenJson) as ParsedRosterFile;
     const persistedDevice = writtenRoster.devices.find((device) => device.deviceId === deviceId);
     expect(persistedDevice?.capabilities).toEqual(CAPABILITY_VERBS);
+    // A new phone is Full control, so the launch grant keeps giving it the
+    // verbs later updates add.
+    expect(persistedDevice?.accessLevel).toBe('full');
   });
 });
 

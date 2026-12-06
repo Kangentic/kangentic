@@ -5,16 +5,18 @@ import { reportSyncWriteFailure } from '../config/write-failure-notice';
 import { safeWriteJson } from '../safe-write';
 import {
   bytesToHex,
+  ed25519Sign,
+  ed25519Verify,
   hexToBytes,
   signRosterEntry,
   verifyRosterEntry,
   type CapabilityVerb,
-  type DeviceRoster,
   type RosterDeviceEntry,
 } from '@kangentic/protocol';
 import type { BridgeIdentity } from './identity';
 import { mobileBridgeReporter } from './mobile-bridge-report';
 import { RefusalError } from '../../shared/refusal';
+import type { MobileAccessLevel } from '../../shared/types';
 
 /**
  * Persists the signed device roster to a global JSON file (like the
@@ -30,6 +32,43 @@ const ROSTER_FILENAME = 'mobile-bridge-roster.json';
 /** The write-failure latch's name for the roster: one notice per outage, whichever step failed. */
 const ROSTER_WRITE_SOURCE = 'mobile_bridge_roster';
 
+/**
+ * What the desktop alone knows about a paired phone: its permission level and
+ * whether the mobile dev rig added it.
+ *
+ * Kept BESIDE the protocol's signed entry, under a signature of its own, and
+ * never inside `encodeRosterEntryForSigning`. The roster file lives in the
+ * shared config directory, so a dev build, an installed release and an older
+ * build all read it. Had these fields joined the protocol signature, an older
+ * build would fail every entry's check, drop the phone, and save the shorter
+ * roster on its next write, which unpairs the phone for good. As it is, an
+ * older build reads past the extra fields, drops them on its next write, and
+ * the phone stays paired and reads as Full control here, as it did before.
+ *
+ * The gap this leaves: a local process that strips the fields turns a
+ * narrowed phone back into Full control. It still cannot add a device, which
+ * is what the roster signature is there to stop. A level whose own signature
+ * fails reads as Custom, so a hand-edited level never widens at launch.
+ */
+export interface DeviceAccess {
+  accessLevel: MobileAccessLevel;
+  addedByDevRig: boolean;
+}
+
+/** A verified roster entry together with its desktop-side access fields. */
+export type PairedRosterDevice = RosterDeviceEntry & DeviceAccess;
+
+/** The protocol's DeviceRoster with each entry's access fields attached. */
+export interface PairedDeviceRoster {
+  masterSigningPublicKey: Uint8Array;
+  devices: PairedRosterDevice[];
+}
+
+const LEGACY_ACCESS: DeviceAccess = { accessLevel: 'full', addedByDevRig: false };
+const TAMPERED_ACCESS: DeviceAccess = { accessLevel: 'custom', addedByDevRig: false };
+const ACCESS_SIGNATURE_DOMAIN = 'kangentic-roster-access-v1';
+const DEV_RIG_MARK = 'dev-rig';
+
 interface StoredRosterEntry {
   deviceId: string;
   staticPublicKeyHex: string;
@@ -38,6 +77,10 @@ interface StoredRosterEntry {
   pairedAt: string;
   expiresAt: string | null;
   signatureHex: string;
+  /** Absent on an entry written before levels, or rewritten by an older build: reads as Full control. */
+  accessLevel?: MobileAccessLevel;
+  addedBy?: typeof DEV_RIG_MARK;
+  accessSignatureHex?: string;
 }
 
 interface StoredRoster {
@@ -49,7 +92,39 @@ function rosterPath(): string {
   return path.join(PATHS.configDir, ROSTER_FILENAME);
 }
 
-function toStoredEntry(entry: RosterDeviceEntry): StoredRosterEntry {
+function lengthPrefixed(bytes: Uint8Array): Uint8Array {
+  const out = new Uint8Array(4 + bytes.length);
+  new DataView(out.buffer).setUint32(0, bytes.length, false);
+  out.set(bytes, 4);
+  return out;
+}
+
+/** The bytes an access signature covers. The domain tag keeps it from ever passing as a roster entry signature, and the key binds it to this one phone. */
+function encodeAccessForSigning(deviceId: string, staticPublicKey: Uint8Array, access: DeviceAccess): Uint8Array {
+  const encoder = new TextEncoder();
+  const parts = [
+    lengthPrefixed(encoder.encode(ACCESS_SIGNATURE_DOMAIN)),
+    lengthPrefixed(encoder.encode(deviceId)),
+    lengthPrefixed(staticPublicKey),
+    lengthPrefixed(encoder.encode(access.accessLevel)),
+    lengthPrefixed(encoder.encode(access.addedByDevRig ? DEV_RIG_MARK : '')),
+  ];
+  const total = parts.reduce((sum, part) => sum + part.length, 0);
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const part of parts) {
+    out.set(part, offset);
+    offset += part.length;
+  }
+  return out;
+}
+
+function isAccessLevel(value: unknown): value is MobileAccessLevel {
+  return value === 'full' || value === 'view' || value === 'custom';
+}
+
+function toStoredEntry(entry: PairedRosterDevice, masterSigningSecretKey: Uint8Array): StoredRosterEntry {
+  const access: DeviceAccess = { accessLevel: entry.accessLevel, addedByDevRig: entry.addedByDevRig };
   return {
     deviceId: entry.deviceId,
     staticPublicKeyHex: bytesToHex(entry.staticPublicKey),
@@ -58,6 +133,11 @@ function toStoredEntry(entry: RosterDeviceEntry): StoredRosterEntry {
     pairedAt: entry.pairedAt,
     expiresAt: entry.expiresAt,
     signatureHex: bytesToHex(entry.signature),
+    accessLevel: entry.accessLevel,
+    ...(entry.addedByDevRig ? { addedBy: DEV_RIG_MARK } : {}),
+    accessSignatureHex: bytesToHex(
+      ed25519Sign(encodeAccessForSigning(entry.deviceId, entry.staticPublicKey, access), masterSigningSecretKey),
+    ),
   };
 }
 
@@ -73,7 +153,23 @@ function fromStoredEntry(stored: StoredRosterEntry): RosterDeviceEntry {
   };
 }
 
-function emptyRoster(identity: BridgeIdentity): DeviceRoster {
+/** The access fields a stored entry carries, checked against its own signature. */
+function readStoredAccess(stored: StoredRosterEntry, entry: RosterDeviceEntry, masterSigningPublicKey: Uint8Array): DeviceAccess {
+  if (stored.accessLevel === undefined && stored.addedBy === undefined && stored.accessSignatureHex === undefined) return LEGACY_ACCESS;
+  if (!isAccessLevel(stored.accessLevel) || typeof stored.accessSignatureHex !== 'string') return TAMPERED_ACCESS;
+  const access: DeviceAccess = { accessLevel: stored.accessLevel, addedByDevRig: stored.addedBy === DEV_RIG_MARK };
+  try {
+    const signature = hexToBytes(stored.accessSignatureHex);
+    const valid = ed25519Verify(signature, encodeAccessForSigning(entry.deviceId, entry.staticPublicKey, access), masterSigningPublicKey);
+    return valid ? access : TAMPERED_ACCESS;
+  } catch {
+    // report-ok: a malformed signature is a hand-edited file, the same outcome as a failed check,
+    // and it reads as Custom so nothing widens. The roster entry itself verified above.
+    return TAMPERED_ACCESS;
+  }
+}
+
+function emptyRoster(identity: BridgeIdentity): PairedDeviceRoster {
   return { masterSigningPublicKey: identity.masterSigningKeyPair.publicKey, devices: [] };
 }
 
@@ -91,7 +187,7 @@ export function isAbsentFile(error: unknown): boolean {
  * to keep, and is an empty roster like a missing one.
  */
 interface RosterRead {
-  roster: DeviceRoster;
+  roster: PairedDeviceRoster;
   unreadable: unknown;
 }
 
@@ -111,9 +207,12 @@ function readRoster(identity: BridgeIdentity, reportUnreadable: boolean): Roster
   try {
     const stored = JSON.parse(raw) as StoredRoster;
     const masterSigningPublicKey = hexToBytes(stored.masterSigningPublicKeyHex);
-    const devices = stored.devices
-      .map(fromStoredEntry)
-      .filter((entry) => verifyRosterEntry(masterSigningPublicKey, entry));
+    const devices: PairedRosterDevice[] = [];
+    for (const storedEntry of stored.devices) {
+      const entry = fromStoredEntry(storedEntry);
+      if (!verifyRosterEntry(masterSigningPublicKey, entry)) continue;
+      devices.push({ ...entry, ...readStoredAccess(storedEntry, entry, masterSigningPublicKey) });
+    }
     return { roster: { masterSigningPublicKey, devices }, unreadable: null };
   } catch (error) {
     // The file is there and will not parse, so every paired phone is unpaired
@@ -124,7 +223,7 @@ function readRoster(identity: BridgeIdentity, reportUnreadable: boolean): Roster
   }
 }
 
-export function loadRoster(identity: BridgeIdentity): DeviceRoster {
+export function loadRoster(identity: BridgeIdentity): PairedDeviceRoster {
   return readRoster(identity, true).roster;
 }
 
@@ -137,17 +236,18 @@ export function loadRoster(identity: BridgeIdentity): DeviceRoster {
  * failed write tells them (`reportSyncWriteFailure`): to them it is the same
  * thing, a pairing or a revoke that did not reach the disk.
  */
-function rosterToChange(identity: BridgeIdentity): { roster: DeviceRoster; maySave: boolean } {
+function rosterToChange(identity: BridgeIdentity): { roster: PairedDeviceRoster; maySave: boolean } {
   const { roster, unreadable } = readRoster(identity, false);
   if (unreadable === null) return { roster, maySave: true };
   reportSyncWriteFailure(unreadable, ROSTER_WRITE_SOURCE, { stage: 'read_before_write' });
   return { roster, maySave: false };
 }
 
-function saveRoster(roster: DeviceRoster): void {
+function saveRoster(identity: BridgeIdentity, roster: PairedDeviceRoster): void {
+  const masterSigningSecretKey = identity.masterSigningKeyPair.secretKey;
   const stored: StoredRoster = {
     masterSigningPublicKeyHex: bytesToHex(roster.masterSigningPublicKey),
-    devices: roster.devices.map(toStoredEntry),
+    devices: roster.devices.map((device) => toStoredEntry(device, masterSigningSecretKey)),
   };
   // Degrades rather than throws: a pair/rename/revoke must not reject on an
   // unwritable config directory. The shared write-failure-notice latch tells
@@ -161,29 +261,53 @@ export interface AddDeviceInput {
   displayName: string;
   capabilities: CapabilityVerb[];
   expiresAt: string | null;
+  /** Defaults to Full control, what pairing grants. */
+  accessLevel?: MobileAccessLevel;
+  /** True only for the phone the mobile dev rig adds. */
+  addedByDevRig?: boolean;
 }
 
-/** Signs `entryInput` and splices it into the roster in place of any existing entry for the same deviceId. The shared tail of addOrReplaceDevice/setDeviceCapabilities/setDeviceDisplayName - what differs between them is only which fields change and whether pairedAt gets restamped. */
-function replaceDeviceEntry(identity: BridgeIdentity, entryInput: Omit<RosterDeviceEntry, 'signature'>): DeviceRoster {
+/** Signs `entryInput` and splices it into the roster in place of any existing entry for the same deviceId. The shared tail of addOrReplaceDevice/setDeviceCapabilities/setDeviceDisplayName/markDevRigDevice - what differs between them is only which fields change and whether pairedAt gets restamped. */
+function replaceDeviceEntry(
+  identity: BridgeIdentity,
+  entryInput: Omit<RosterDeviceEntry, 'signature'>,
+  access: DeviceAccess,
+): PairedDeviceRoster {
   const { roster, maySave } = rosterToChange(identity);
-  const entry = signRosterEntry(identity.masterSigningKeyPair.secretKey, entryInput);
-  const nextRoster: DeviceRoster = {
+  const entry: PairedRosterDevice = { ...signRosterEntry(identity.masterSigningKeyPair.secretKey, entryInput), ...access };
+  const nextRoster: PairedDeviceRoster = {
     ...roster,
     devices: [...roster.devices.filter((device) => device.deviceId !== entryInput.deviceId), entry],
   };
-  if (maySave) saveRoster(nextRoster);
+  if (maySave) saveRoster(identity, nextRoster);
   return nextRoster;
 }
 
-export function addOrReplaceDevice(identity: BridgeIdentity, input: AddDeviceInput): DeviceRoster {
-  return replaceDeviceEntry(identity, {
-    deviceId: input.deviceId,
-    staticPublicKey: input.staticPublicKey,
-    displayName: input.displayName,
-    capabilities: input.capabilities,
-    pairedAt: new Date().toISOString(),
-    expiresAt: input.expiresAt,
-  });
+export function addOrReplaceDevice(identity: BridgeIdentity, input: AddDeviceInput): PairedDeviceRoster {
+  return replaceDeviceEntry(
+    identity,
+    {
+      deviceId: input.deviceId,
+      staticPublicKey: input.staticPublicKey,
+      displayName: input.displayName,
+      capabilities: input.capabilities,
+      pairedAt: new Date().toISOString(),
+      expiresAt: input.expiresAt,
+    },
+    { accessLevel: input.accessLevel ?? 'full', addedByDevRig: input.addedByDevRig ?? false },
+  );
+}
+
+/** The signed fields of an existing entry, ready to be signed again with one of them changed. */
+function entryFields(existing: RosterDeviceEntry): Omit<RosterDeviceEntry, 'signature'> {
+  return {
+    deviceId: existing.deviceId,
+    staticPublicKey: existing.staticPublicKey,
+    displayName: existing.displayName,
+    capabilities: existing.capabilities,
+    pairedAt: existing.pairedAt,
+    expiresAt: existing.expiresAt,
+  };
 }
 
 /**
@@ -194,7 +318,7 @@ export function addOrReplaceDevice(identity: BridgeIdentity, input: AddDeviceInp
  * the disk (`rosterToChange`). Only a roster that did read can say a device is
  * not paired, which is the refusal.
  */
-function deviceToChange(identity: BridgeIdentity, deviceId: string): { roster: DeviceRoster; existing: RosterDeviceEntry | null } {
+function deviceToChange(identity: BridgeIdentity, deviceId: string): { roster: PairedDeviceRoster; existing: PairedRosterDevice | null } {
   const { roster, maySave } = rosterToChange(identity);
   if (!maySave) return { roster, existing: null };
   const existing = roster.devices.find((device) => device.deviceId === deviceId);
@@ -202,32 +326,34 @@ function deviceToChange(identity: BridgeIdentity, deviceId: string): { roster: D
   return { roster, existing };
 }
 
-/** Capabilities are part of the signed payload, so changing them re-signs the entry. Preserves the original pairedAt - a capability change (including the one-shot full-grant migration) is not a re-pairing. */
-export function setDeviceCapabilities(identity: BridgeIdentity, deviceId: string, capabilities: CapabilityVerb[]): DeviceRoster {
+/** Capabilities are part of the signed payload, so changing them re-signs the entry, and the level is saved with them. Preserves the original pairedAt - a capability change (including the launch grant) is not a re-pairing. */
+export function setDeviceCapabilities(
+  identity: BridgeIdentity,
+  deviceId: string,
+  capabilities: CapabilityVerb[],
+  accessLevel: MobileAccessLevel,
+): PairedDeviceRoster {
   const { roster, existing } = deviceToChange(identity, deviceId);
   if (!existing) return roster;
-  return replaceDeviceEntry(identity, {
-    deviceId: existing.deviceId,
-    staticPublicKey: existing.staticPublicKey,
-    displayName: existing.displayName,
-    capabilities,
-    pairedAt: existing.pairedAt,
-    expiresAt: existing.expiresAt,
-  });
+  return replaceDeviceEntry(identity, { ...entryFields(existing), capabilities }, { accessLevel, addedByDevRig: existing.addedByDevRig });
 }
 
 /** Display name is part of the signed payload too, so renaming re-signs the entry. Preserves the original pairedAt - a rename is not a re-pairing. */
-export function setDeviceDisplayName(identity: BridgeIdentity, deviceId: string, displayName: string): DeviceRoster {
+export function setDeviceDisplayName(identity: BridgeIdentity, deviceId: string, displayName: string): PairedDeviceRoster {
   const { roster, existing } = deviceToChange(identity, deviceId);
   if (!existing) return roster;
-  return replaceDeviceEntry(identity, {
-    deviceId: existing.deviceId,
-    staticPublicKey: existing.staticPublicKey,
-    displayName,
-    capabilities: existing.capabilities,
-    pairedAt: existing.pairedAt,
-    expiresAt: existing.expiresAt,
-  });
+  return replaceDeviceEntry(
+    identity,
+    { ...entryFields(existing), displayName },
+    { accessLevel: existing.accessLevel, addedByDevRig: existing.addedByDevRig },
+  );
+}
+
+/** Marks an entry the mobile dev rig owns, for one written before the mark existed, and sets its name. Its permissions and level stay as they are. */
+export function markDevRigDevice(identity: BridgeIdentity, deviceId: string, displayName: string): PairedDeviceRoster {
+  const { roster, existing } = deviceToChange(identity, deviceId);
+  if (!existing) return roster;
+  return replaceDeviceEntry(identity, { ...entryFields(existing), displayName }, { accessLevel: existing.accessLevel, addedByDevRig: true });
 }
 
 /**
@@ -241,10 +367,10 @@ export function setDeviceDisplayName(identity: BridgeIdentity, deviceId: string,
  * side; the caller (mobile-bridge-service) is responsible for rotating
  * and re-persisting the identity and restarting the relay connection.
  */
-export function revokeDevice(identity: BridgeIdentity, deviceId: string): DeviceRoster {
+export function revokeDevice(identity: BridgeIdentity, deviceId: string): PairedDeviceRoster {
   const { roster, maySave } = rosterToChange(identity);
-  const nextRoster: DeviceRoster = { ...roster, devices: roster.devices.filter((device) => device.deviceId !== deviceId) };
-  if (maySave) saveRoster(nextRoster);
+  const nextRoster: PairedDeviceRoster = { ...roster, devices: roster.devices.filter((device) => device.deviceId !== deviceId) };
+  if (maySave) saveRoster(identity, nextRoster);
   return nextRoster;
 }
 

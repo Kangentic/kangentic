@@ -5,6 +5,8 @@ export {
   generateX25519KeyPair,
   x25519PublicKeyFrom,
   generateEd25519KeyPair,
+  ed25519Sign,
+  ed25519Verify,
   hexToBytes,
   bytesToHex,
   X25519_KEY_LENGTH,

@@ -872,6 +872,22 @@ describe('read-* response parsers', () => {
     ).toThrow(/showTicketNumbers/);
   });
 
+  it('carries grantedCapabilities when present, drops verbs it does not know, and tolerates absence (pre-0.33.0 desktop)', () => {
+    const snapshot = parseReadBoardResponsePayload({
+      projectId: 'p-1', columns: [], tasks: [], backlog: [],
+      grantedCapabilities: ['read-board', 'a-verb-from-a-later-desktop', 'move-task'],
+    }) as { grantedCapabilities?: string[] };
+    expect(snapshot.grantedCapabilities).toEqual(['read-board', 'move-task']);
+    const bareSnapshot = parseReadBoardResponsePayload({ projectId: 'p-1', columns: [], tasks: [], backlog: [] });
+    expect('grantedCapabilities' in bareSnapshot).toBe(false);
+    expect(() =>
+      parseReadBoardResponsePayload({ projectId: 'p-1', columns: [], tasks: [], backlog: [], grantedCapabilities: 'read-board' }),
+    ).toThrow(/grantedCapabilities/);
+    expect(() =>
+      parseReadBoardResponsePayload({ projectId: 'p-1', columns: [], tasks: [], backlog: [], grantedCapabilities: [7] }),
+    ).toThrow(/grantedCapabilities/);
+  });
+
   it('carries the card Priority and Labels switches when present, tolerating absence (pre-0.29.0 desktop)', () => {
     const snapshot = parseReadBoardResponsePayload({ projectId: 'p-1', columns: [], tasks: [], showTaskPriority: false, showTaskLabels: false });
     expect(snapshot).toEqual({ projectId: 'p-1', columns: [], tasks: [], showTaskPriority: false, showTaskLabels: false });
@@ -1175,6 +1191,8 @@ describe('isBridgeEvent', () => {
     expect(isBridgeEvent({ kind: 'terminal-resize', sessionId: 's', taskId: 't', payload: { cols: 48, rows: 26 } })).toBe(true);
     expect(isBridgeEvent({ kind: 'board', projectId: 'p', payload: { change: 'task-updated', ids: ['t-1'] } })).toBe(true);
     expect(isBridgeEvent({ kind: 'board', projectId: 'p', payload: { change: 'command-terminals-changed', ids: ['s-1'] } })).toBe(true);
+    // Protocol 0.33.0: the desktop changed this phone's grant, so re-read the snapshot.
+    expect(isBridgeEvent({ kind: 'board', projectId: 'p', payload: { change: 'grant-changed', ids: [] } })).toBe(true);
     expect(isBridgeEvent({ kind: 'diff', taskId: 't', payload: null })).toBe(true);
     // A project-folder diff (protocol 0.20.0) names the project instead.
     expect(isBridgeEvent({ kind: 'diff', projectId: 'p', payload: null })).toBe(true);

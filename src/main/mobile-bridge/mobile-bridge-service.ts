@@ -2,7 +2,6 @@ import { EventEmitter } from 'node:events';
 import {
   bytesToHex,
   capabilitySetFromArray,
-  CAPABILITY_VERBS,
   derivePairingSlotId,
   deriveSessionSlotId,
   encodePairingQrPayload,
@@ -22,7 +21,9 @@ import { validateRelayUrl } from '../../shared/relay';
 import { englishText } from '../../shared/i18n/english';
 import { commandTerminalDisplayName } from '../../shared/command-terminal-name';
 import { isCommandTerminalSession, isWorkflowAgentSession } from '../../shared/session-owner';
-import type { MobileBridgeStatus, MobileBridgeTransportState, MobileDeviceConnectionState } from '../../shared/types';
+import type { MobileAccessLevel, MobileBridgeStatus, MobileBridgeTransportState, MobileDeviceConnectionState } from '../../shared/types';
+import { capabilitiesForLevel, levelForCapabilities } from '../../shared/mobile-permission-levels';
+import { sendEvent } from './handlers/send-event';
 import { DevQuickPair } from './dev-quick-pair';
 import { DiffWatcher } from '../git/diff-watcher';
 import { loadBridgeIdentity, loadOrCreateBridgeIdentity, type BridgeIdentity } from './identity';
@@ -71,6 +72,27 @@ export interface MobileBridgeConfig {
  * the CHANGE NOTIFICATION is throttled, not the value itself.
  */
 const RELAY_STATE_EMIT_WINDOW_MS = 500;
+
+const BOARD_SUBSCRIPTION_KEY_PREFIX = 'board:';
+
+/**
+ * The subscription keys each verb opens (see each handler's key function:
+ * read-stream.ts, read-board.ts, read-diff.ts, terminal-size-guard.ts), so a
+ * narrowed grant can close what the lost verb left open. Removing a
+ * `stream:` key also clears its `stream-terminal:` marker. A verb that opens
+ * no subscription has no entry. A new subscribing verb adds its prefix here,
+ * or narrowing leaves its stream running.
+ */
+const SUBSCRIPTION_KEY_PREFIXES_BY_VERB: Partial<Record<CapabilityVerb, readonly string[]>> = {
+  'read-stream': ['stream:'],
+  'read-board': [BOARD_SUBSCRIPTION_KEY_PREFIX],
+  'read-diff': ['diff:'],
+  'interactive-terminal': ['terminal-size:'],
+};
+
+function sameCapabilitySet(left: ReadonlySet<CapabilityVerb>, right: ReadonlySet<CapabilityVerb>): boolean {
+  return left.size === right.size && [...left].every((verb) => right.has(verb));
+}
 
 /**
  * A frame the session could not open is a diagnostic edge worth a line, but
@@ -139,6 +161,10 @@ export interface PairedDeviceSummary {
   deviceId: string;
   displayName: string;
   capabilities: CapabilityVerb[];
+  /** Persisted beside the roster entry (roster-store.ts `DeviceAccess`). */
+  accessLevel: MobileAccessLevel;
+  /** The phone the mobile dev rig added (the Dev badge). */
+  addedByDevRig: boolean;
   pairedAt: string;
   /** Live, not persisted - per-device connection state, sourced from its open BridgeSession (or 'idle' if none is open yet). Replaces a panel-wide relay indicator with one that answers "is THIS device reachable". */
   connectionState: MobileDeviceConnectionState;
@@ -381,7 +407,7 @@ export class MobileBridgeService extends EventEmitter {
     });
     this.spawnStallWatcher.start();
     // Loads the identity and runs this launch's capability migration
-    // (migrateDevicesToFullCapabilityGrant) before any BridgeSession opens:
+    // (grantNewVerbsByLevel) before any BridgeSession opens:
     // runSyncSessions() awaits the same warm-up before it opens one.
     void this.whenStorageReady();
   }
@@ -434,7 +460,7 @@ export class MobileBridgeService extends EventEmitter {
       this.capabilityMigrationDone = true;
       // See the method's own doc comment for why this cannot be a plain roster
       // field mutation.
-      this.migrateDevicesToFullCapabilityGrant();
+      this.grantNewVerbsByLevel();
     }
     // A settings tab that rendered before the warm-up re-reads now.
     this.emitStateChanged();
@@ -473,30 +499,30 @@ export class MobileBridgeService extends EventEmitter {
   }
 
   /**
-   * Re-grants the full verb set to every paired device missing any verb:
-   * devices paired before pairing granted everything, and every device once a
-   * new verb ships. Runs once per launch (`capabilityMigrationDone` is not
-   * persisted), so a narrower grant set through setDeviceCapabilities does
-   * not survive a restart; a future narrower preset must change this to grant
-   * only newly added verbs.
+   * Brings each paired phone's grant up to its level, once per launch, so a
+   * verb an update adds reaches the phones that should have it:
+   * - Full control gets every verb.
+   * - View only gets exactly the view verbs, a new view verb included.
+   * - Custom is left alone. The owner picked each switch, so a new verb stays
+   *   off until they turn it on.
+   * A phone saved before levels existed reads as Full control (roster-store.ts
+   * `DeviceAccess`), which is what every phone held then.
    *
    * Capabilities live inside the Ed25519-signed roster payload
    * (roster-store.ts), so mutating them without re-signing would fail
    * verifyRosterEntry and silently drop the device from the roster on the
    * next load. Routing through the public setDeviceCapabilities (which
-   * re-signs) is what makes this safe, and it also updates any
-   * already-open BridgeSession's live capability set - though at
-   * attachContext() time no session has opened yet, so in practice this
-   * only rewrites the on-disk roster before syncSessions() reads it.
+   * re-signs) is what makes this safe. At this point no session has opened
+   * yet, so in practice this only rewrites the on-disk roster before
+   * syncSessions() reads it.
    */
-  private migrateDevicesToFullCapabilityGrant(): void {
+  private grantNewVerbsByLevel(): void {
     const identity = this.loadedIdentity();
     if (!identity) return;
-    const fullGrant = new Set<CapabilityVerb>(CAPABILITY_VERBS);
     for (const device of loadRoster(identity).devices) {
-      const currentGrant = new Set(device.capabilities);
-      const hasFullGrant = currentGrant.size === fullGrant.size && CAPABILITY_VERBS.every((verb) => currentGrant.has(verb));
-      if (!hasFullGrant) this.setDeviceCapabilities(device.deviceId, [...CAPABILITY_VERBS]);
+      if (device.accessLevel === 'custom') continue;
+      const target = new Set<CapabilityVerb>(capabilitiesForLevel(device.accessLevel));
+      if (!sameCapabilitySet(new Set(device.capabilities), target)) this.setDeviceCapabilities(device.deviceId, [...target]);
     }
   }
 
@@ -1076,6 +1102,8 @@ export class MobileBridgeService extends EventEmitter {
       deviceId: device.deviceId,
       displayName: device.displayName,
       capabilities: device.capabilities,
+      accessLevel: device.accessLevel,
+      addedByDevRig: device.addedByDevRig,
       pairedAt: device.pairedAt,
       connectionState: this.sessions.get(device.deviceId)?.connectionState ?? 'idle',
       connectionStateSince: this.connectionStateSinceByDevice.get(device.deviceId) ?? null,
@@ -1127,13 +1155,57 @@ export class MobileBridgeService extends EventEmitter {
     this.emitStateChanged();
   }
 
+  /**
+   * Saves a phone's permissions and the level they read as: an exact preset
+   * set is that preset, anything else is Custom. The level decides what each
+   * launch grants (`grantNewVerbsByLevel`).
+   *
+   * A connected phone feels the change at once. Every request is checked
+   * against `session.capabilities`, but a subscription opened before the
+   * change keeps flowing on its own, so the ones a lost verb opened are
+   * closed here, and a lost `register-push` drops the push registration (the
+   * notifier never consults the grant). A phone still watching a board is
+   * told `grant-changed`, so it re-reads `grantedCapabilities`.
+   */
   setDeviceCapabilities(deviceId: string, capabilities: CapabilityVerb[]): void {
     const identity = this.loadedIdentity();
     if (!identity) throw new RefusalError(`No such paired device: ${deviceId}`);
-    setDeviceCapabilitiesInRoster(identity, deviceId, capabilities);
+    const nextCapabilities = capabilitySetFromArray(capabilities);
+    const grant = [...nextCapabilities];
     const session = this.sessions.get(deviceId);
-    if (session) session.capabilities = capabilitySetFromArray(capabilities);
+    // The session's live set when the phone has one, else the saved grant: a
+    // phone that is not connected can still hold a push registration.
+    const savedDevice = loadRoster(identity).devices.find((device) => device.deviceId === deviceId);
+    const previousCapabilities = session?.capabilities ?? capabilitySetFromArray(savedDevice?.capabilities ?? []);
+    setDeviceCapabilitiesInRoster(identity, deviceId, grant, levelForCapabilities(grant));
+    if (session) session.capabilities = nextCapabilities;
+    const lostVerbs = [...previousCapabilities].filter((verb) => !nextCapabilities.has(verb));
+    this.closeSubscriptionsForLostVerbs(deviceId, lostVerbs);
+    if (lostVerbs.includes('register-push')) this.pushRegistrations.remove(deviceId);
+    if (session && !sameCapabilitySet(previousCapabilities, nextCapabilities)) this.announceGrantChanged(session, deviceId);
     this.emitStateChanged();
+  }
+
+  /** Tears down every open subscription a verb the phone just lost had opened. */
+  private closeSubscriptionsForLostVerbs(deviceId: string, lostVerbs: readonly CapabilityVerb[]): void {
+    const subscriptions = this.subscriptionsByDevice.get(deviceId);
+    if (!subscriptions || lostVerbs.length === 0) return;
+    const lostPrefixes = lostVerbs.flatMap((verb) => SUBSCRIPTION_KEY_PREFIXES_BY_VERB[verb] ?? []);
+    if (lostPrefixes.length === 0) return;
+    for (const key of subscriptions.keys()) {
+      if (lostPrefixes.some((prefix) => key.startsWith(prefix))) subscriptions.remove(key);
+    }
+  }
+
+  /** Tells a phone watching a board that its grant changed, once per board it watches. */
+  private announceGrantChanged(session: BridgeSession, deviceId: string): void {
+    const subscriptions = this.subscriptionsByDevice.get(deviceId);
+    if (!subscriptions) return;
+    for (const key of subscriptions.keys()) {
+      if (!key.startsWith(BOARD_SUBSCRIPTION_KEY_PREFIX)) continue;
+      const projectId = key.slice(BOARD_SUBSCRIPTION_KEY_PREFIX.length);
+      sendEvent(session, { kind: 'board', projectId, payload: { change: 'grant-changed', ids: [] } });
+    }
   }
 
   async startPairing(): Promise<{ qrPayload: PairingQrPayload; qrUri: string }> {

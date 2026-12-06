@@ -6861,6 +6861,14 @@ export const MOBILE_CAPABILITY_VERBS = [
 ] as const;
 export type MobileCapabilityVerb = (typeof MOBILE_CAPABILITY_VERBS)[number];
 
+/**
+ * A paired phone's permission level. Full control and View only are presets
+ * (`src/shared/mobile-permission-levels.ts`); Custom is any other set. The
+ * level decides what a launch grants when an update adds a verb: Full gets
+ * every new verb, View only gets new view verbs, Custom gets none.
+ */
+export type MobileAccessLevel = 'full' | 'view' | 'custom';
+
 export interface MobileBridgeStatus {
   enabled: boolean;
   /** False when Electron safeStorage can't genuinely encrypt (no Linux secret store, or safeStorage disabled). The bridge refuses to create or use an identity in that state. */
@@ -6908,6 +6916,10 @@ export interface MobilePairedDevice {
   deviceId: string;
   displayName: string;
   capabilities: MobileCapabilityVerb[];
+  /** Persisted beside the roster entry; a phone paired before levels existed reads as 'full'. */
+  accessLevel: MobileAccessLevel;
+  /** True for the phone the mobile dev rig added from a dev build (the Dev badge). Survives a rename. */
+  addedByDevRig: boolean;
   /** ISO 8601. */
   pairedAt: string;
   /** Live, not persisted - this device's own connection state (transport refined by whether the phone is actually attached), not the panel-wide aggregate. */

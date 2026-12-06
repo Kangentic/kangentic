@@ -1,16 +1,17 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Check, CircleExclamationPoint, Copy, LoaderCircle, Pencil, QrCode, Shield, Signal, Smartphone, Trash2, WifiOff, X } from 'lucide-react';
+import { Check, CircleExclamationPoint, Code, Copy, LoaderCircle, Pencil, QrCode, Shield, Signal, Smartphone, Trash2, WifiOff } from 'lucide-react';
 import type { I18n } from '@lingui/core';
 import { msg } from '@lingui/core/macro';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { formatKeyFingerprint } from '@kangentic/protocol/roster/fingerprint';
-import type { AppConfig, MobileDeviceConnectionState, MobilePairedDevice, RemoteServerStatus } from '../../../../shared/types';
+import { MOBILE_CAPABILITY_VERBS, type AppConfig, type MobileAccessLevel, type MobileDeviceConnectionState, type MobilePairedDevice, type RemoteServerStatus } from '../../../../shared/types';
+import { capabilitiesForLevel } from '../../../../shared/mobile-permission-levels';
 import { DOCS_URLS } from '../../../../shared/docs-links';
 import { resolveRelayMode, resolveRelayUrl, validateRelayUrl } from '../../../../shared/relay';
 import { translateText } from '../../../i18n/translate';
 import { formatDate, formatDateTime, formatShortDateTime } from '../../../lib/datetime';
 import { describeIpcError } from '../../../lib/ipc-error';
-import { INPUT_CLASS, useScopedUpdate } from '../shared';
+import { useScopedUpdate } from '../shared';
 import { SettingsCard, CardTile } from '../settings-card';
 import { SegmentedControl } from '../../SegmentedControl';
 import type { SegmentedControlOption } from '../../SegmentedControl';
@@ -21,6 +22,9 @@ import { ConfirmDialog } from '../../dialogs/ConfirmDialog';
 import { QrImage } from '../../QrImage';
 import { ExternalLinkButton } from '../../ExternalLinkButton';
 import { useMobileStore } from '../../../stores/mobile-store';
+import { useToastStore } from '../../../stores/toast-store';
+import { ipcFailureToastFields } from '../../../lib/ipc-error';
+import { EditPhoneDialog, PhoneAccessControl } from './EditPhoneDialog';
 
 /** The docs page owns the install instructions, so the launch phase (closed
  *  test, open beta, public release, and the iOS status) can change on the
@@ -160,7 +164,7 @@ export function MobileDevicesTab({ globalConfig }: { globalConfig: AppConfig }) 
   const startPairing = useMobileStore((state) => state.startPairing);
   const cancelPairing = useMobileStore((state) => state.cancelPairing);
   const revokeDevice = useMobileStore((state) => state.revokeDevice);
-  const renameDevice = useMobileStore((state) => state.renameDevice);
+  const setDeviceCapabilities = useMobileStore((state) => state.setDeviceCapabilities);
   const setPairingSas = useMobileStore((state) => state.setPairingSas);
   const setPairingConfirmed = useMobileStore((state) => state.setPairingConfirmed);
   const clearPairingConfirmed = useMobileStore((state) => state.clearPairingConfirmed);
@@ -170,8 +174,9 @@ export function MobileDevicesTab({ globalConfig }: { globalConfig: AppConfig }) 
   const [qrUri, setQrUri] = useState<string | null>(null);
   const [linkCopied, setLinkCopied] = useState(false);
   const [revokeTarget, setRevokeTarget] = useState<{ deviceId: string; displayName: string } | null>(null);
-  const [renamingDeviceId, setRenamingDeviceId] = useState<string | null>(null);
-  const [renameDraft, setRenameDraft] = useState('');
+  /** The phone the Edit phone dialog is open for, and whether its tile's Custom segment opened it. */
+  const [editTarget, setEditTarget] = useState<{ deviceId: string; openedAsCustom: boolean } | null>(null);
+  const editTargetDevice = editTarget ? devices.find((device) => device.deviceId === editTarget.deviceId) ?? null : null;
 
   useEffect(() => {
     void loadStatus();
@@ -267,16 +272,26 @@ export function MobileDevicesTab({ globalConfig }: { globalConfig: AppConfig }) 
     setQrUri(null);
   };
 
-  const startRename = (device: MobilePairedDevice) => {
-    setRenamingDeviceId(device.deviceId);
-    setRenameDraft(device.displayName);
-  };
-
-  const commitRename = async (deviceId: string) => {
-    const trimmed = renameDraft.trim();
-    setRenamingDeviceId(null);
-    if (!trimmed) return;
-    await renameDevice(deviceId, trimmed);
+  /**
+   * A tile's level choice. View only and Full control apply at once; Custom
+   * changes nothing until the dialog it opens is saved.
+   */
+  const handlePickAccessLevel = async (device: MobilePairedDevice, level: MobileAccessLevel) => {
+    if (level === 'custom') {
+      setEditTarget({ deviceId: device.deviceId, openedAsCustom: true });
+      return;
+    }
+    if (level === device.accessLevel) return;
+    try {
+      await setDeviceCapabilities(device.deviceId, capabilitiesForLevel(level));
+    } catch (error) {
+      // report-ok: main's IPC wrap reports a handler's rejection, and the toast shows the reason.
+      useToastStore.getState().addToast({
+        title: t`Couldn't change permissions`,
+        ...ipcFailureToastFields(error),
+        variant: 'error',
+      });
+    }
   };
 
   const commitRelayDraft = () => {
@@ -669,92 +684,54 @@ export function MobileDevicesTab({ globalConfig }: { globalConfig: AppConfig }) 
               const connectionStateSince = device.connectionStateSince;
               const sinceTime = connectionStateSince ? formatShortDateTime(connectionStateSince) : '';
               const pairedDate = formatDate(device.pairedAt);
+              const allowedCount = device.capabilities.length;
+              const totalCount = MOBILE_CAPABILITY_VERBS.length;
               return (
                 <li
                   key={device.deviceId}
-                  className="rounded-md border border-edge bg-surface-hover/30 px-3 py-2 space-y-1.5"
+                  className="rounded-md bg-surface-hover/40 px-3 py-2 space-y-1.5"
                   data-testid="mobile-device-row"
+                  data-access-level={device.accessLevel}
                 >
                   <div className="flex items-center justify-between gap-3">
-                    {renamingDeviceId === device.deviceId ? (
-                      <div className="flex-1 flex items-center gap-1">
-                        <input
-                          type="text"
-                          autoFocus
-                          // Matches the main process's own clamp on the way
-                          // into the signed roster, so the field cannot accept
-                          // a name that would be silently truncated on save.
-                          maxLength={64}
-                          className={`${INPUT_CLASS} flex-1`}
-                          value={renameDraft}
-                          onChange={(event) => setRenameDraft(event.target.value)}
-                          onKeyDown={(event) => {
-                            // Settings' dismiss listener is a bubble-phase
-                            // document keydown (shared.tsx), so without this
-                            // the Escape that cancels the rename ALSO closes
-                            // the whole panel - the same reason the other two
-                            // inline-edit fields stop propagation first thing
-                            // (ProjectListItem.tsx, KeyCaptureInput.tsx).
-                            event.stopPropagation();
-                            if (event.key === 'Enter') void commitRename(device.deviceId);
-                            if (event.key === 'Escape') setRenamingDeviceId(null);
-                          }}
-                        />
-                        <Tooltip label={t`Save name`}>
-                          <button
-                            type="button"
-                            className="shrink-0 rounded p-1.5 text-fg-faint hover:text-fg hover:bg-surface-hover transition-colors"
-                            aria-label={t`Save name`}
-                            onClick={() => void commitRename(device.deviceId)}
-                          >
-                            <Check size={14} />
-                          </button>
-                        </Tooltip>
-                        <Tooltip label={t`Cancel`}>
-                          <button
-                            type="button"
-                            className="shrink-0 rounded p-1.5 text-fg-faint hover:text-fg hover:bg-surface-hover transition-colors"
-                            aria-label={t`Cancel`}
-                            onClick={() => setRenamingDeviceId(null)}
-                          >
-                            <X size={14} />
-                          </button>
-                        </Tooltip>
-                      </div>
-                    ) : (
-                      <>
-                        <div className="min-w-0 flex items-center gap-2">
-                          <span className="text-sm text-fg-secondary truncate">{device.displayName}</span>
-                          <Pill size="sm" className="shrink-0 bg-surface-hover/60 text-fg-faint font-mono" data-testid="mobile-device-fingerprint">
-                            {fingerprint}
+                    <div className="min-w-0 flex items-center gap-2">
+                      <span className="text-sm text-fg-secondary truncate" data-testid="mobile-device-name">{device.displayName}</span>
+                      <Pill size="sm" className="shrink-0 bg-surface-hover/60 text-fg-faint font-mono" data-testid="mobile-device-fingerprint">
+                        {fingerprint}
+                      </Pill>
+                      {device.addedByDevRig && (
+                        <Tooltip label={t`Added by the mobile dev rig from a dev build.`}>
+                          <Pill size="sm" className="shrink-0 bg-warning/15 text-warning" data-testid="mobile-device-dev-badge">
+                            <Code size={12} />
+                            <Trans>Dev</Trans>
                           </Pill>
-                        </div>
-                        <div className="shrink-0 flex items-center gap-1">
-                          <Tooltip label={t`Rename`}>
-                            <button
-                              type="button"
-                              className="rounded p-1.5 text-fg-faint hover:text-fg hover:bg-surface-hover transition-colors"
-                              aria-label={t`Rename`}
-                              data-testid="mobile-device-rename"
-                              onClick={() => startRename(device)}
-                            >
-                              <Pencil size={14} />
-                            </button>
-                          </Tooltip>
-                          <Tooltip label={t`Revoke`}>
-                            <button
-                              type="button"
-                              className="rounded p-1.5 text-fg-faint hover:text-danger hover:bg-danger/10 transition-colors"
-                              aria-label={t`Revoke`}
-                              data-testid="mobile-device-revoke"
-                              onClick={() => setRevokeTarget({ deviceId: device.deviceId, displayName: device.displayName })}
-                            >
-                              <Trash2 size={14} />
-                            </button>
-                          </Tooltip>
-                        </div>
-                      </>
-                    )}
+                        </Tooltip>
+                      )}
+                    </div>
+                    <div className="shrink-0 flex items-center gap-1">
+                      <Tooltip label={t`Edit name and permissions`}>
+                        <button
+                          type="button"
+                          className="rounded p-1.5 text-fg-faint hover:text-fg hover:bg-surface-hover transition-colors"
+                          aria-label={t`Edit phone`}
+                          data-testid="mobile-device-edit"
+                          onClick={() => setEditTarget({ deviceId: device.deviceId, openedAsCustom: false })}
+                        >
+                          <Pencil size={14} />
+                        </button>
+                      </Tooltip>
+                      <Tooltip label={t`Revoke`}>
+                        <button
+                          type="button"
+                          className="rounded p-1.5 text-fg-faint hover:text-danger hover:bg-danger/10 transition-colors"
+                          aria-label={t`Revoke`}
+                          data-testid="mobile-device-revoke"
+                          onClick={() => setRevokeTarget({ deviceId: device.deviceId, displayName: device.displayName })}
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </Tooltip>
+                    </div>
                   </div>
                   <div className="flex items-center gap-2 text-xs text-fg-faint">
                     {connection && (
@@ -779,6 +756,23 @@ export function MobileDevicesTab({ globalConfig }: { globalConfig: AppConfig }) 
                       </>
                     )}
                     <span><Trans>Paired {pairedDate}</Trans></span>
+                  </div>
+                  <div className="flex items-center justify-between gap-3 pt-0.5">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs text-fg-muted"><Trans>Permissions</Trans></span>
+                      {device.accessLevel === 'custom' && (
+                        <Tooltip label={t`${allowedCount} of ${totalCount} permissions allowed`}>
+                          <Pill size="sm" className="bg-surface-hover/60 text-fg-faint tabular-nums" data-testid="mobile-device-permission-count">
+                            {allowedCount}/{totalCount}
+                          </Pill>
+                        </Tooltip>
+                      )}
+                    </div>
+                    <PhoneAccessControl
+                      value={device.accessLevel}
+                      onChange={(level) => void handlePickAccessLevel(device, level)}
+                      testId="mobile-device-access"
+                    />
                   </div>
                 </li>
               );
@@ -861,6 +855,15 @@ export function MobileDevicesTab({ globalConfig }: { globalConfig: AppConfig }) 
           </CardTile>
         </SettingsCard>
       ) : null}
+
+      {editTargetDevice && editTarget && (
+        <EditPhoneDialog
+          key={editTargetDevice.deviceId}
+          device={editTargetDevice}
+          openedAsCustom={editTarget.openedAsCustom}
+          onClose={() => setEditTarget(null)}
+        />
+      )}
 
       {revokeTarget && (
         <ConfirmDialog

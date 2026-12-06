@@ -24,8 +24,10 @@ import { isPairingTokenValid, mintPairingToken, type PairingToken } from './pair
  * needs to give. Note what stays true regardless: the protocol defines no
  * shell, file, or arbitrary-command verb at all (see capabilities/verbs.ts),
  * so "full access" means that list, never more, and unpair remains the
- * kill switch. A verb added to the list reaches every already-paired device
- * on the next bridge start (`migrateDevicesToFullCapabilityGrant`).
+ * kill switch. A new phone is saved at the Full control level, so a verb
+ * added to the list reaches it on the next bridge start
+ * (`grantNewVerbsByLevel`); the owner can narrow it from Settings > Mobile
+ * Devices afterwards.
  */
 export const DEFAULT_PAIRING_CAPABILITIES: CapabilityVerb[] = [...CAPABILITY_VERBS];
 
@@ -299,6 +301,7 @@ export class PairingService extends EventEmitter {
       staticPublicKey: phoneStaticPublicKey,
       displayName: this.phoneDeviceName,
       capabilities: DEFAULT_PAIRING_CAPABILITIES,
+      accessLevel: 'full',
       expiresAt: null,
     });
 
