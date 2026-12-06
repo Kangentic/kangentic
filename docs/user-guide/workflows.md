@@ -19,10 +19,12 @@ opens on a list of every workflow on every project in four sections: Running, Pa
 Finished, each newest first. A section with no workflows is not shown. Each section's heading folds
 it, and the fold is remembered. Each row shows the workflow's name, the projects its tasks are on
 (its home first), its state, its progress, when it was made, and how long it has run. A row opens
-its workflow, and a project chip on it opens that project's board instead. In a narrow window the
-projects and the run time are left out. The toolbar narrows the list to some projects,
+its workflow, and a project chip on it opens that project's board instead (in a Workflows window of
+its own a chip is a plain tag, since that window has no board). When the list is narrower than
+about 1140px, the projects and the run time are left out. The toolbar narrows the list to some projects,
 searches it by name (a match shows even inside a folded section), and holds New workflow. The rail
-item's mark is green while a workflow runs and amber when a running or paused one has a stalled
+item's mark is green while a workflow runs (one whose every working task is paused reads Paused and
+does not count) and amber when a running or paused one has a stalled
 task. From anywhere else the rail item, or the shortcut, brings the page back where you left it;
 on the page it goes back to the list.
 

@@ -81,6 +81,9 @@ on the desktop (see [Capability verbs](../mobile-bridge/capability-verbs.md#boar
 ## kangentic_list_workflows
 
 The project's workflows with their state (not started, running, paused) and progress, newest first.
+A running workflow whose every working task has an agent paused reads `running, every working task
+paused (kangentic_resume_workflow wakes them)`, with `shownState: "paused"` in `data` beside the
+stored `state`.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
@@ -89,7 +92,8 @@ The project's workflows with their state (not started, running, paused) and prog
 
 ## kangentic_get_workflow
 
-One workflow: its state, its `revision`, and each task with its column, route and what it waits
+One workflow: its state (a running one whose every working task is paused reads as the list does,
+with `shownState` in `data`), its `revision`, and each task with its column, route and what it waits
 for. A workflow not started lists its planned tasks by key, each with any run setting that is not
 the default, in `kangentic_save_workflow`'s own names (`project "API", baseBranch "develop",
 useWorktree false, profile "Heavy"`), so a plan read and sent back keeps them. A planned task
