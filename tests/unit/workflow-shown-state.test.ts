@@ -17,8 +17,8 @@ function summaryOf(state: WorkflowState, inProgressCount: number, pausedTasks: W
   return { workflow: { state } as WorkflowSummary['workflow'], inProgressCount, pausedTasks };
 }
 
-const idle16: WorkflowPausedTask = { taskId: 't16', displayId: 16, columnName: 'Design', suspendedBy: 'auto' };
-const user209: WorkflowPausedTask = { taskId: 't209', displayId: 209, columnName: 'Executing', suspendedBy: 'user' };
+const idle16: WorkflowPausedTask = { taskId: 't16', displayId: 16, columnName: 'Design', suspendedBy: 'auto', pausedAt: null };
+const user209: WorkflowPausedTask = { taskId: 't209', displayId: 209, columnName: 'Executing', suspendedBy: 'user', pausedAt: null };
 
 describe('workflowShownState', () => {
   it('reads Paused once every working task is paused', () => {

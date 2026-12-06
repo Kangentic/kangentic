@@ -65,7 +65,9 @@ workflow loads React Flow (`LazyWorkflowsView`), so `@xyflow/react` stays out of
   unchanged. The list, the header (whose Resume then carries a tip naming what is paused,
   `resumeTipSubject`) and the task panel's chip read the shown state. A member session's status
   change or removal pushes `workflow:changed` (`workflow-session-refresh.ts`), so the row moves
-  live. Duration keeps counting under a shown pause, since there is no Pause time to stop at.
+  live. Duration stops at the latest of the paused tasks' pause times (`WorkflowPausedTask.pausedAt`,
+  each read from its session record's `suspended_at`, `workflow-run-span.ts`), and keeps counting
+  when one is unknown.
 - **The rail item** is always an `ActivityMark`: `workflow-working` in `text-active` while a
   workflow runs, `workflow-idle` in `text-attention` when a running or paused one has
   `stalledTasks`, else muted. A click, or `view.toggleWorkflows` (Mod+Shift+L, global), runs

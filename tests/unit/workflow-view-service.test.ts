@@ -25,6 +25,7 @@ const { runProjectMigrations } = await import('../../src/main/db/migrations/proj
 const { TaskRepository } = await import('../../src/main/db/repositories/task-repository');
 const { SwimlaneRepository } = await import('../../src/main/db/repositories/swimlane-repository');
 const { WorkflowRepository } = await import('../../src/main/db/repositories/workflow-repository');
+const { SessionRepository } = await import('../../src/main/db/repositories/session-repository');
 const { AutomationRunRepository } = await import('../../src/main/db/repositories/automation-run-repository');
 const { AutomationRepository } = await import('../../src/main/db/repositories/automation-repository');
 const service = await import('../../src/main/workflows/workflow-service');
@@ -532,7 +533,16 @@ describe('the Workflows view operations', () => {
       const pausedOf = () => view.listWorkflowSummaries(context, 'home')[0].pausedTasks;
 
       taskRows.push({ id: 'paused-api', taskId: api.id, status: 'suspended', suspendedBy: 'auto' });
-      expect(pausedOf()).toEqual([{ taskId: api.id, displayId: api.display_id, columnName: 'Executing', suspendedBy: 'auto' }]);
+      expect(pausedOf()).toEqual([{ taskId: api.id, displayId: api.display_id, columnName: 'Executing', suspendedBy: 'auto', pausedAt: null }]);
+
+      // The pause time is the session record's, which the registry row does not carry.
+      new SessionRepository(homeDb()).insert({
+        id: 'paused-api', task_id: api.id, session_type: 'claude_agent', isolated_swimlane_id: null,
+        agent_session_id: 'agent-paused-api', command: 'claude', cwd: '/mock/worktree', permission_mode: null,
+        prompt: null, status: 'suspended', exit_code: null, started_at: '2026-12-06T01:00:00.000Z',
+        suspended_at: '2026-12-06T03:00:00.000Z', exited_at: null, suspended_by: 'auto',
+      });
+      expect(pausedOf()[0].pausedAt).toBe('2026-12-06T03:00:00.000Z');
 
       // A pause the app made (a quit, a move) is not one a person made.
       taskRows[0].suspendedBy = 'system';

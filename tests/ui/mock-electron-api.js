@@ -2970,8 +2970,10 @@
         var session = sessions.find(function (s) { return s.taskId === taskId; });
         if (session) {
           session.status = 'suspended';
-          // Main records the Pause button's pause as the user's.
+          // Main records the Pause button's pause as the user's, and its time
+          // on the session record (suspended_at), which the registry row lacks.
           session.suspendedBy = 'user';
+          session.mockPausedAt = new Date().toISOString();
         }
         var task = tasks.find(function (t) { return t.id === taskId; });
         if (task) {
@@ -8049,7 +8051,7 @@
         var paused = rows.find(function (row) { return row.status === 'suspended'; });
         if (!paused || (paused.suspendedBy !== 'user' && paused.suspendedBy !== 'auto')) return null;
         var lane = laneOf(task.swimlane_id);
-        return { taskId: task.id, displayId: task.display_id, columnName: lane ? lane.name : '', suspendedBy: paused.suspendedBy };
+        return { taskId: task.id, displayId: task.display_id, columnName: lane ? lane.name : '', suspendedBy: paused.suspendedBy, pausedAt: paused.mockPausedAt || null };
       }
 
       function summary(entry) {
