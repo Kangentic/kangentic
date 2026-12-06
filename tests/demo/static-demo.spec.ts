@@ -27,7 +27,8 @@ import { transformSync } from 'esbuild';
 import { parsePoFile } from '@lingui/format-po';
 import { startDemoServer } from '../../demo/static-server.mjs';
 import { isBenignRendererError } from '../ui/helpers';
-import { PLANNED_BILLING_PAGE, SCENES, playsCycle, type SceneDefinition } from '../captures/scenes';
+import { PLANNED_BILLING_PAGE, PLANNED_HEADER_TOGGLE, SCENES, WORKFLOW_DARK_MODE, WORKFLOW_DARK_MODE_REQUEST, WORKFLOW_AGENT_TERMINAL, playsCycle, type SceneDefinition } from '../captures/scenes';
+import { SEND_TURN_TIMEOUT_MS } from '../../demo/send-turn';
 import INVOICE_PDF_PLAN from '../captures/fixtures/demo/workflow-plans/wf-cw-invoice-pdf.json';
 import DEMO_MANIFEST from '../captures/fixtures/demo/manifest.json';
 import { NO_GPU_FALLBACKS, waitForSettled } from '../captures/helpers/scene-page';
@@ -3121,6 +3122,15 @@ test('workflows: the middleware step finishes its route, the engine starts Add u
 /** The pacing divisor the choreography reads; set before any script runs. */
 const CHOREOGRAPHY_TEST_RATE = 8;
 
+/**
+ * How long a scene's first cycle may take at the test pacing. A `send` waits out a recorded agent
+ * turn on the recording's own clock, which the pacing rate never shortens, so its scene gets the
+ * player's own allowance for that turn on top.
+ */
+function firstCycleTimeoutMs(scene: SceneDefinition): number {
+  return (scene.choreography ?? []).some((step) => 'send' in step) ? 60_000 + SEND_TURN_TIMEOUT_MS : 60_000;
+}
+
 /** The scenes that carry a choreography, and whether each plays a cycle (steps after its pose, or no pose). */
 const CHOREOGRAPHED_SCENES = Object.values(SCENES)
   .filter((scene) => (scene.choreography ?? []).length > 0)
@@ -3152,7 +3162,7 @@ function endsOnHeldDrag(scene: (typeof CHOREOGRAPHED_SCENES)[number]['scene']): 
 
 for (const { scene, cycles } of CHOREOGRAPHED_SCENES) {
   test(`view=${scene.name} under loop=1 ${cycles ? 'plays a cycle back to rest' : 'holds its pose'} with a clean console`, async ({ page }) => {
-    test.setTimeout(90_000);
+    test.setTimeout(firstCycleTimeoutMs(scene) + 30_000);
     const getUnexpectedErrors = collectUnexpectedErrors(page);
     await setChoreographyRate(page, CHOREOGRAPHY_TEST_RATE);
     const readAtCycleEnd = cycles && endsOnHeldDrag(scene);
@@ -3182,7 +3192,7 @@ for (const { scene, cycles } of CHOREOGRAPHED_SCENES) {
     if (cycles) {
       // A cycle that ends anywhere but rest logs an error and stops, which the console check catches.
       await expect(root).toHaveAttribute('data-demo-choreography', 'playing', { timeout: 15_000 });
-      await expect(root).toHaveAttribute('data-demo-cycles', '1', { timeout: 60_000 });
+      await expect(root).toHaveAttribute('data-demo-cycles', '1', { timeout: firstCycleTimeoutMs(scene) });
       await expect(root).not.toHaveAttribute('data-demo-choreography', 'stopped');
     } else {
       await expect(root).toHaveAttribute('data-demo-choreography', 'rest', { timeout: 15_000 });
@@ -3402,7 +3412,6 @@ type CutChange = { what: string; phase: string; veil: string; cursor: string; ma
 
 /** The scenes whose choreography ends its story on a cut. */
 const CUT_SCENES = Object.values(SCENES).filter((scene) => (scene.choreography ?? []).some((step) => 'cut' in step));
-
 test('the registry carries cuts to check', () => {
   // Vacuity guard for the loop below.
   expect(CUT_SCENES.length).toBeGreaterThan(1);
@@ -3414,7 +3423,7 @@ for (const scene of CUT_SCENES) {
     // control, a card or a dialog coming or going) is logged with the cut's phase and what covered
     // the frame when it landed. The reset's changes belong under the landed veil with no pointer
     // drawn, and nothing changes while the frame fades back in.
-    test.setTimeout(90_000);
+    test.setTimeout(firstCycleTimeoutMs(scene) + 30_000);
     const getUnexpectedErrors = collectUnexpectedErrors(page);
     await page.addInitScript((rate) => {
       (window as { __demoChoreographyRate?: number }).__demoChoreographyRate = rate;
@@ -3480,7 +3489,7 @@ for (const scene of CUT_SCENES) {
     }, CHOREOGRAPHY_TEST_RATE);
     await gotoScene(page, { view: scene.name, embed: '1', loop: '1' });
     const root = page.locator('html');
-    await expect(root).toHaveAttribute('data-demo-cycles', '1', { timeout: 60_000 });
+    await expect(root).toHaveAttribute('data-demo-cycles', '1', { timeout: firstCycleTimeoutMs(scene) });
     const { changes, phases } = await page.evaluate(() => ({
       changes: (window as unknown as { __cutChanges: CutChange[] }).__cutChanges,
       phases: (window as unknown as { __cutPhases: CutChange[] }).__cutPhases,
@@ -3546,6 +3555,117 @@ test('view=browser sends its recorded note: the payload reaches the agent, it go
   expect(rewound.length, 'the reset repaints the terminal').toBeGreaterThan(0);
   expect(withoutEscapes(rewound.map((entry) => entry.bytes).join('')), 'onto the frame from before the note').not.toContain('browser_context');
   expect(bytes.filter((entry) => entry.phase === 'in'), 'nothing reaches the terminal while the frame fades back in').toEqual([]);
+  expect(getUnexpectedErrors()).toEqual([]);
+});
+
+test('view=workflow-create types its recorded request: the agent asks, plans, the plan lands, and the cut deletes the draft', async ({ page }) => {
+  // The loop's New workflow gets the recorded workflow's id (__mockNewWorkflowId), so its agent
+  // plays the matrix's recording of exactly this request (workflow-wf-cw-dark-mode.json): it rests
+  // waiting on its question, the typed keys bring in the recorded echo, Enter turns it to working,
+  // and the end of the turn lands the plan it saved on the canvas. The cut deletes the draft behind
+  // the veil, which ends the agent and leaves the list as the frame opened on it.
+  test.setTimeout(firstCycleTimeoutMs(SCENES['workflow-create']) + 30_000);
+  const getUnexpectedErrors = collectUnexpectedErrors(page);
+  await page.addInitScript((rate) => {
+    (window as { __demoChoreographyRate?: number }).__demoChoreographyRate = rate;
+    const phase = (): string => document.documentElement.getAttribute('data-demo-cut') ?? 'none';
+    const bytes: Array<{ phase: string; bytes: string }> = [];
+    const states: Array<{ phase: string; state: string }> = [];
+    Object.assign(window, { __requestBytes: bytes, __agentStates: states });
+    // The agent's session id is the mock's own, so every session's bytes are kept; only this one
+    // streams while the scene is on the canvas.
+    (window as unknown as { __mockDataListeners: Array<(id: string, data: string) => void> }).__mockDataListeners = [
+      (_id, data) => { bytes.push({ phase: phase(), bytes: data }); },
+    ];
+    new MutationObserver((records) => {
+      for (const record of records) {
+        const target = record.target as Element;
+        if (record.type === 'attributes' && target.getAttribute('data-testid') === 'workflow-agent-pane') {
+          states.push({ phase: phase(), state: target.getAttribute('data-agent-state') ?? '' });
+        }
+      }
+    }).observe(document, { subtree: true, attributes: true, attributeFilter: ['data-agent-state'] });
+  }, CHOREOGRAPHY_TEST_RATE);
+  await gotoScene(page, { view: 'workflow-create', embed: '1', loop: '1' });
+  const plannedCards = page.locator('[data-testid="workflow-canvas-card"]');
+  await expect(plannedCards, 'the plan the recorded turn saved lands on the canvas').toHaveCount(3, { timeout: firstCycleTimeoutMs(SCENES['workflow-create']) });
+  await expect(page.locator(`[data-workflow-task-key="${PLANNED_HEADER_TOGGLE}"][data-selected="true"]`)).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator('html')).toHaveAttribute('data-demo-cycles', '1', { timeout: 30_000 });
+  // The finished workflow's tasks sit on two projects (the mock reads each started task's projectId),
+  // so its row carries one chip per project: the home project and the other. Read first, while the
+  // list is up: the next cycle's New workflow click leaves it.
+  await expect(
+    page.locator('[data-testid="workflows-finished"] [data-testid="workflows-row"]').filter({ hasText: 'Bump the language toolchains' }).locator('[data-testid="workflows-row-project"]'),
+    'the finished workflow spanning two projects shows two project chips',
+  ).toHaveText(['spring-petclinic', 'online-boutique']);
+  await expect(page.locator('[data-testid="workflows-row"]'), 'the cut leaves the list the frame opened on').toHaveCount(4);
+  await expect(plannedCards).toHaveCount(0);
+  const { bytes, states } = await page.evaluate(() => ({
+    bytes: (window as unknown as { __requestBytes: Array<{ phase: string; bytes: string }> }).__requestBytes,
+    states: (window as unknown as { __agentStates: Array<{ phase: string; state: string }> }).__agentStates,
+  }));
+  const shown = states.filter((entry) => entry.phase === 'none').map((entry) => entry.state);
+  const waiting = shown.indexOf('waiting');
+  expect(waiting, `the agent rests waiting on its question (states: ${shown.join(', ')})`).toBeGreaterThanOrEqual(0);
+  expect(shown.indexOf('working', waiting), 'and goes to work once the request is sent').toBeGreaterThan(waiting);
+  const streamed = withoutEscapes(bytes.filter((entry) => entry.phase === 'none').map((entry) => entry.bytes).join(''));
+  // Frames move the cursor for spaces, so single words: the request's last one, echoed as typed,
+  // and the planning tool the turn calls.
+  expect(WORKFLOW_DARK_MODE_REQUEST).toContain('account.');
+  expect(streamed, 'the request echoed in the agent\'s terminal').toContain('account.');
+  // The apostrophe goes in as keyCode 186 plus a keypress (legacyKeyCode), the one key of the
+  // request that is not a letter, a space or a plain mark. The question, the plan and the turn's
+  // reply all print "the user's" too, so the echo is read from the raw bytes: the recording's input
+  // box repaints each typed word with a one-column cursor move for every space, which no other
+  // text does ("choice", "to", "the", "user's" and the typed start of "account" in one frame).
+  expect(WORKFLOW_DARK_MODE_REQUEST).toContain('choice to the user\'s account.');
+  const rawStream = bytes.filter((entry) => entry.phase === 'none').map((entry) => entry.bytes).join('');
+  expect(rawStream, 'the apostrophe typed into the request is echoed in the input box').toMatch(/choice\x1b\[1Cto\x1b\[1Cthe\x1b\[1Cuser's\x1b\[1Cac/);
+  expect(streamed, 'the recorded turn saves its plan').toContain('kangentic_save_workflow');
+  expect(bytes.filter((entry) => entry.phase === 'in'), 'nothing reaches a terminal while the frame fades back in').toEqual([]);
+  await expect(page.locator('[data-testid="workflows-row"]').filter({ hasText: 'Dark mode' }), `the deleted draft ${WORKFLOW_DARK_MODE} is gone from the list`).toHaveCount(0);
+  expect(getUnexpectedErrors()).toEqual([]);
+});
+
+test('view=workflow-create plays nothing for a key that is not the request\'s next one, or an Enter before the whole request is typed', async ({ page }) => {
+  // The seed plays the recording only for the exact request (no loop here: a visitor typing by hand).
+  // A wrong first key and an early Enter reach the mock and nothing else, so the agent keeps waiting
+  // on its question; the request's own first key then plays its echo, which is what keeps the first
+  // half from passing against a terminal that never echoes anything.
+  test.setTimeout(120_000);
+  const getUnexpectedErrors = collectUnexpectedErrors(page);
+  await page.addInitScript(() => {
+    const bytes: string[] = [];
+    Object.assign(window, { __lateBytes: bytes });
+    (window as unknown as { __mockDataListeners: Array<(id: string, data: string) => void> }).__mockDataListeners = [
+      (_id, data) => { bytes.push(data); },
+    ];
+  });
+  await gotoScene(page, { view: 'workflow-create', embed: '1' });
+  await page.locator('[data-testid="app-rail-workflows"]').click();
+  await page.locator('[data-testid="workflows-new"]').click();
+  await page.locator(`[data-testid="workflows-new-menu-project"][data-project-id="${PROJECT_CONTOSO}"]`).click();
+  const pane = page.locator('[data-testid="workflow-agent-pane"]');
+  await expect(pane, 'the agent rests on its question').toHaveAttribute('data-agent-state', 'waiting', { timeout: 60_000 });
+  const arrived = () => page.evaluate(() => (window as unknown as { __lateBytes: string[] }).__lateBytes.join('').length);
+  // The question is on screen, so its chunks have all arrived once the pane waits.
+  const askedLength = await arrived();
+  expect(askedLength, 'the question reached the terminal').toBeGreaterThan(0);
+
+  const firstKey = WORKFLOW_DARK_MODE_REQUEST.charAt(0);
+  const wrongKey = firstKey === 'z' ? 'q' : 'z';
+  const input = page.locator(`${WORKFLOW_AGENT_TERMINAL} .xterm-helper-textarea`);
+  await input.focus();
+  await page.keyboard.type(wrongKey);
+  await page.keyboard.press('Enter');
+  // Nothing to poll for a non-event: a latent echo would land within a couple of frames.
+  await page.waitForTimeout(1_500);
+  expect(await arrived(), 'a key that is not the request\'s next one and an early Enter play nothing').toBe(askedLength);
+  await expect(pane, 'and the agent is still waiting on its question').toHaveAttribute('data-agent-state', 'waiting');
+
+  await page.keyboard.type(firstKey);
+  await expect.poll(arrived, { message: 'the request\'s own first key plays its echo' }).toBeGreaterThan(askedLength);
+  await expect(pane).toHaveAttribute('data-agent-state', 'waiting');
   expect(getUnexpectedErrors()).toEqual([]);
 });
 

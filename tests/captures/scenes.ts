@@ -30,7 +30,7 @@
  * completed-task report reaches main's assembler, whose import chain is Node-safe and side-effect
  * free. tests/unit/scene-registry.test.ts pins the shape.
  */
-import { DEMO_AGENT_OVERRIDES, DEMO_COLUMN_MODELS, DEMO_COMMAND_TERMINAL_EARLIER, DEMO_KNOWLEDGE_GRAPH, DEMO_LANES_BY_PROJECT, DEMO_KNOWLEDGE_GRAPH_NODE_TOTAL, DEMO_KNOWLEDGE_GRAPH_STATUS, DEMO_PROJECTS, DEMO_REDIS_ROWS, PROJECT_CONTOSO, PROJECT_PETCLINIC, PROJECT_REDIS, SESSION_REDIS_EXPIRE, TASK_REDIS_EXPIRE, TASK_REDIS_SLOWLOG, SAMPLE_INSTALL_RAIL_WIDTH_PX, SESSION_API_CLIENT, SESSION_CONTOSO_TERMINAL, SESSION_EMPTY_STATES, SESSION_INTEGRATION, SESSION_MIDDLEWARE, SESSION_RATE_LIMIT, SESSION_VALIDATE, SESSION_WEBSOCKET, TASK_API_CLIENT, TASK_API_ERRORS, TASK_AUTH, TASK_INTEGRATION, TASK_LOGGING, TASK_MIDDLEWARE, TASK_RATE_LIMIT, TASK_SCHEMA, TASK_VALIDATE, TASK_WEBSOCKET, demoLaneId } from './helpers/demo-dataset';
+import { DEMO_AGENT_OVERRIDES, DEMO_COLUMN_MODELS, DEMO_COMMAND_TERMINAL_EARLIER, DEMO_KNOWLEDGE_GRAPH, DEMO_LANES_BY_PROJECT, DEMO_KNOWLEDGE_GRAPH_NODE_TOTAL, DEMO_KNOWLEDGE_GRAPH_STATUS, DEMO_PROJECTS, DEMO_REDIS_ROWS, PROJECT_BOUTIQUE, PROJECT_CONTOSO, PROJECT_PETCLINIC, PROJECT_REDIS, SESSION_REDIS_EXPIRE, TASK_REDIS_EXPIRE, TASK_REDIS_SLOWLOG, SAMPLE_INSTALL_RAIL_WIDTH_PX, SESSION_API_CLIENT, SESSION_CONTOSO_TERMINAL, SESSION_EMPTY_STATES, SESSION_INTEGRATION, SESSION_MIDDLEWARE, SESSION_RATE_LIMIT, SESSION_VALIDATE, SESSION_WEBSOCKET, TASK_API_CLIENT, TASK_API_ERRORS, TASK_AUTH, TASK_INTEGRATION, TASK_LOGGING, TASK_MIDDLEWARE, TASK_RATE_LIMIT, TASK_SCHEMA, TASK_VALIDATE, TASK_WEBSOCKET, demoLaneId } from './helpers/demo-dataset';
 import { DEMO_COMPLETED_TASK_CHANGES, DEMO_COMPLETED_TASK_ID, DEMO_COMPLETED_TASK_REPORT } from './helpers/demo-task-report';
 import { DEMO_BROWSER_ANNOTATION_DRAFT } from './helpers/demo-browser-annotations';
 import { DEFAULT_CONFIG } from '../../src/shared/types';
@@ -39,6 +39,7 @@ import { commandTerminalTitle } from '../../src/shared/command-terminal-name';
 import announcementsFeed from '../../announcements.json';
 import contosoHistory from './fixtures/demo/history/contoso-web.json';
 import invoicePdfPlan from './fixtures/demo/workflow-plans/wf-cw-invoice-pdf.json';
+import darkModePlan from './fixtures/demo/workflow-plans/wf-cw-dark-mode.json';
 
 export type SceneReach = 'state' | 'boot';
 
@@ -73,7 +74,10 @@ export type DemoBootStep =
  */
 export type ChoreographyTarget = string | { x: number; y: number };
 
-/** The keys a choreography may press: moving a selection. Never Escape, which a host reads as "leave", and never Enter, which submits. */
+/**
+ * The keys a choreography may press: moving a selection. Never Escape, which a host reads as
+ * "leave", and never Enter, which submits. A `send` is the one Enter, into a recorded request.
+ */
 export const CHOREOGRAPHY_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'] as const;
 
 /** What one choreography step does with the pointer or the keyboard (demo/choreography.ts plays it). */
@@ -96,6 +100,10 @@ export type ChoreographyGesture =
   | { type: { into: string; text: string } }
   /** One key, pressed and released on whatever has the focus. */
   | { key: (typeof CHOREOGRAPHY_KEYS)[number] }
+  /** A recorded request typed into an agent's terminal, a keystroke at a time, and sent with Enter:
+   *  the one press besides a Browser pane Send. `into` is the terminal's host element; the pointer
+   *  clicks into it first. `text` is a recording's `followUp`, so the agent's answer is recorded. */
+  | { send: { into: string; text: string } }
   /** An option of a native select picked: the pointer clicks the field and its value changes, with
    *  the input and change events a pick sends. A page cannot draw the browser's own option list. */
   | { choose: { in: string; value: string } }
@@ -132,15 +140,21 @@ export type ChoreographyStep = ChoreographyGesture & { waitFor?: string; ms?: nu
 export type SceneTimelineAction = { move: { task: string; to: string; origin: 'agent' | 'workflow' } };
 
 /**
+ * A workflow agent's recorded `kangentic_save_workflow` landing on a draft, as main's savePlan
+ * stores it: the draft replaced whole and the title set, from the plan the recording saved
+ * (`workflow-plans/<id>.json`, through draftOfRecordedPlan), never written by hand.
+ */
+export type SceneWorkflowPlanAction = { plan: { workflow: string; title: string; draft: Record<string, unknown> } };
+
+/**
  * One timeline event. `at: 'end'` is the moment the session's recording ends, which is where the
  * capture cut it (`stopWhen`), so no offset is typed by hand. `loop=1` puts the frame back when
- * the session starts over.
+ * the session starts over. A `workflowAgent` event rides the recorded agent of that workflow, whose
+ * session is new on every start, and the scene's cut takes it back by deleting the workflow.
  */
-export interface SceneTimelineEvent {
-  session: string;
-  at: 'end';
-  do: SceneTimelineAction;
-}
+export type SceneTimelineEvent =
+  | { session: string; at: 'end'; do: SceneTimelineAction }
+  | { workflowAgent: string; at: 'end'; do: SceneWorkflowPlanAction };
 
 export interface DemoState {
   /** Merged into `window.__mockConfigOverrides`. Nested objects replace the demo defaults whole. */
@@ -223,6 +237,11 @@ interface SceneBase extends Omit<DemoState, 'steps'> {
 export type SceneDefinition =
   | (SceneBase & { reach: 'state'; steps?: never })
   | (SceneBase & { reach: 'boot'; steps?: DemoBootStep[] });
+
+/** The id a scene has the mock give the next new workflow (`__mockNewWorkflowId`), or undefined when it names none. */
+export function newWorkflowIdOf(scene: SceneDefinition): string | undefined {
+  return (scene.seeds as { __mockNewWorkflowId?: string } | undefined)?.__mockNewWorkflowId;
+}
 
 /** Whether a choreography has a pose: the still plays up to it, so the frame takes input before it reveals. */
 export function hasPose(choreography: ChoreographyStep[] | undefined): boolean {
@@ -709,9 +728,10 @@ const COMPLETED_TASK_STEPS: DemoBootStep[] = [
  * patch (the mock lists a started workflow's tasks by `workflow_id`): two done, two mid-route,
  * and two waiting in To Do, so the canvas shows both a met link and an open one.
  *
- * `started_at` stays unset: nothing in the view renders it, and a date written here would drift.
- * The agent's conversation id is the mock's to fill in when the pane first opens, as main
- * records it on every start.
+ * `started_at` stays unset here: the canvas renders no date. The Workflows page list does (Created
+ * and the run time), so the workflow-create scene adds dates of its own, fixed against the frame's
+ * clock (WORKFLOW_LIST_SEEDS). The agent's conversation id is the mock's to fill in when the pane
+ * first opens, as main records it on every start.
  */
 const WORKFLOW_HARDEN_API = 'wf-cw-harden-api';
 /** The slot main gives a project's first workflow. Each scene seeds only one. */
@@ -884,6 +904,94 @@ const WORKFLOW_VIEW_ROUND_TRIP: DemoBootStep[] = [
   { click: '[data-testid="workflow-agent-pane-collapse"]', waitFor: '[data-testid="workflow-agent-pane"][data-collapsed="true"]' },
   { click: '[data-testid="workflows-back"]', waitFor: FIRST_WORKFLOW_ROW },
   { click: FIRST_WORKFLOW_ROW, waitFor: '[data-testid="workflow-inspector-title"]' },
+];
+
+/**
+ * The instant every frame opens at (DEMO_CLOCK_START in demo/boot.js; scene-registry.test.ts holds
+ * the two equal). A date a scene seeds is written against it, so the poster and the live frame
+ * print the same Created time and run time.
+ */
+export const DEMO_FRAME_CLOCK_MS = Date.UTC(2026, 10, 9, 12, 0, 0);
+function beforeFrameClock(hours: number, minutes = 0): string {
+  return new Date(DEMO_FRAME_CLOCK_MS - (hours * 60 + minutes) * 60_000).toISOString();
+}
+
+/** The workflow-create scene's Workflows page rows that are not the contoso two. */
+const WORKFLOW_CART_TTL = 'wf-ob-cart-ttl';
+const WORKFLOW_TOOLCHAINS = 'wf-pc-toolchains';
+const TASK_REDIS_TTL = 'task-ob-redis-ttl';
+const TASK_LOCUST = 'task-ob-locust';
+const TASK_JAVA21_DONE = 'task-pc-done-java21';
+const TASK_GO124_DONE = 'task-ob-done-go124';
+
+/**
+ * The Workflows page list the workflow-create scene starts and ends on: every state the list
+ * sorts, on all three projects. Harden the API (running) and Invoice PDF export (its recorded
+ * draft, a second color so the two contoso marks differ) are the other workflow scenes' seeds.
+ * Expire abandoned carts runs on online-boutique: the Redis TTL card in Executing, and the Locust
+ * profile in To Do waiting for it, whose description says it is there to measure the Redis change.
+ * Bump the language toolchains finished before either of its cards was archived (Java 21 five days
+ * ago, Go 1.24 three), homed on spring-petclinic with a task on online-boutique, so its row carries
+ * two project chips. A scene seed like the others, so no figure already placed changes.
+ */
+const WORKFLOW_LIST_SEEDS = {
+  __mockWorkflows: [
+    { ...WORKFLOW_HARDEN_API_SEEDS.__mockWorkflows[0], workflow: { ...WORKFLOW_HARDEN_API_SEEDS.__mockWorkflows[0].workflow, created_at: beforeFrameClock(18, 40), started_at: beforeFrameClock(18, 15) } },
+    { ...WORKFLOW_INVOICE_DRAFT_SEEDS.__mockWorkflows[0], workflow: { ...WORKFLOW_INVOICE_DRAFT_SEEDS.__mockWorkflows[0].workflow, color_slot: FIRST_WORKFLOW_COLOR_SLOT + 1, created_at: beforeFrameClock(0, 40) } },
+    {
+      projectId: PROJECT_BOUTIQUE,
+      workflow: { id: WORKFLOW_CART_TTL, title: 'Expire abandoned carts', brief: null, state: 'running', draft: null, color_slot: FIRST_WORKFLOW_COLOR_SLOT, agent_name: 'claude', created_at: beforeFrameClock(3, 50), started_at: beforeFrameClock(3, 30) },
+    },
+    {
+      projectId: PROJECT_PETCLINIC,
+      workflow: { id: WORKFLOW_TOOLCHAINS, title: 'Bump the language toolchains', brief: null, state: 'done', draft: null, color_slot: FIRST_WORKFLOW_COLOR_SLOT, agent_name: 'claude', created_at: beforeFrameClock(127, 40), started_at: beforeFrameClock(127, 30), finished_at: beforeFrameClock(120, 15) },
+    },
+  ],
+  __mockWorkflowLinks: [
+    ...WORKFLOW_HARDEN_API_SEEDS.__mockWorkflowLinks,
+    { workflow_id: WORKFLOW_CART_TTL, blocker_project_id: PROJECT_BOUTIQUE, blocker_task_id: TASK_REDIS_TTL, blocked_task_id: TASK_LOCUST },
+    { workflow_id: WORKFLOW_TOOLCHAINS, blocker_project_id: PROJECT_PETCLINIC, blocker_task_id: TASK_JAVA21_DONE, blocked_task_id: TASK_GO124_DONE },
+  ],
+};
+/** A member patch that follows its board's columns, for the list's two other-project workflows. */
+function plainMember(id: string, workflowId: string, home: string) {
+  return { id, workflow_id: workflowId, workflow_project_id: home, route_start_swimlane_id: null, route_last_swimlane_id: null, skipped_swimlane_ids: [], wait_swimlane_ids: [], canvas_x: null, canvas_y: null };
+}
+const WORKFLOW_LIST_MEMBERS = [
+  ...WORKFLOW_HARDEN_API_MEMBERS,
+  plainMember(TASK_REDIS_TTL, WORKFLOW_CART_TTL, PROJECT_BOUTIQUE),
+  plainMember(TASK_LOCUST, WORKFLOW_CART_TTL, PROJECT_BOUTIQUE),
+  plainMember(TASK_JAVA21_DONE, WORKFLOW_TOOLCHAINS, PROJECT_PETCLINIC),
+  plainMember(TASK_GO124_DONE, WORKFLOW_TOOLCHAINS, PROJECT_PETCLINIC),
+];
+/** The list's last row, so `ready` waits for the whole list. */
+const FINISHED_WORKFLOW_ROW = '[data-testid="workflows-finished"] [data-testid="workflows-row"]';
+
+/**
+ * The workflow the workflow-create scene makes with New workflow on contoso-web. The mock gives the
+ * new workflow this id (`__mockNewWorkflowId`), which is the one the capture matrix recorded its
+ * agent under (workflow-wf-cw-dark-mode.json), so the seed plays that agent in its pane.
+ */
+export const WORKFLOW_DARK_MODE = 'wf-cw-dark-mode';
+/**
+ * What the scene types to the agent's question: the recording's `followUp`, typed and sent at the
+ * same key gap the capture used, so each key plays the echo the agent drew for it.
+ * scene-registry.test.ts holds the two equal.
+ */
+export const WORKFLOW_DARK_MODE_REQUEST = 'Add dark mode in three tasks: the theme colors, a header toggle, and saving the choice to the user\'s account.';
+const DARK_MODE_PLAN: RecordedWorkflowPlan = darkModePlan;
+/** The planned task the scene selects once the plan lands: the middle one, linked both ways. */
+export const PLANNED_HEADER_TOGGLE = 'toggle';
+/** The workflow agent pane's terminal, the one a `send` types into. */
+export const WORKFLOW_AGENT_TERMINAL = '[data-testid="workflow-agent-terminal"]';
+/** The agent resting on the question it asked, waiting for the request. */
+const WORKFLOW_AGENT_WAITING = '[data-testid="workflow-agent-pane"][data-agent-state="waiting"]';
+/**
+ * What the agent's recorded turn does when it ends: the plan it saved with kangentic_save_workflow
+ * lands on the draft, as main's savePlan stores it.
+ */
+const DARK_MODE_PLAN_TIMELINE: SceneTimelineEvent[] = [
+  { workflowAgent: WORKFLOW_DARK_MODE, at: 'end', do: { plan: { workflow: WORKFLOW_DARK_MODE, title: DARK_MODE_PLAN.title, draft: draftOfRecordedPlan(DARK_MODE_PLAN) } } },
 ];
 
 /**
@@ -2496,7 +2604,7 @@ export const SCENES: Record<string, SceneDefinition> = {
   'workflows': {
     name: 'workflows',
     reach: 'boot',
-    description: 'The Workflows page open on a running workflow, for the landing page\'s Workflows tab and the Workflows docs page. Six existing contoso cards joined by task patches. The steps open the workflow from the page\'s list, collapse the agent pane, go back to the list and open it again: the canvas fits its cards only when a workflow opens, never on a resize, so this is how it opens at its full width. The pane is collapsed because the mock\'s workflow agent has no recording. The last click, on empty canvas, clears the task the canvas selects on open, so every link shows its own state and the inspector shows the run order. The cards sit at their own size with room around them because the canvas never fits past 1:1 (FIT_VIEW_OPTIONS in WorkflowCanvas.tsx). Live, a card is dragged out and Auto layout slides it home while the middleware agent works; when its recorded turn ends, about 90 s in, the timeline moves it to Done and starts Add user auth flow in Planning (HARDEN_API_STEP_TIMELINE), and loop=1 undoes both six seconds later.',
+    description: 'The Workflows page open on a running workflow, for the Workflows docs page (the landing page\'s Workflows tab shows workflow-create). Six existing contoso cards joined by task patches. The steps open the workflow from the page\'s list, collapse the agent pane, go back to the list and open it again: the canvas fits its cards only when a workflow opens, never on a resize, so this is how it opens at its full width. The pane is collapsed because the mock\'s workflow agent has no recording. The last click, on empty canvas, clears the task the canvas selects on open, so every link shows its own state and the inspector shows the run order. The cards sit at their own size with room around them because the canvas never fits past 1:1 (FIT_VIEW_OPTIONS in WorkflowCanvas.tsx). Live, a card is dragged out and Auto layout slides it home while the middleware agent works; when its recorded turn ends, about 90 s in, the timeline moves it to Done and starts Add user auth flow in Planning (HARDEN_API_STEP_TIMELINE), and loop=1 undoes both six seconds later.',
     alt: 'The Workflows page open on Harden the API, a running workflow of six linked cards: two done, two in progress, and two waiting in To Do. Green links run from the done cards and grey links into the waiting ones, beside the run order.',
     config: DEMO_AUTOMATION_AGENT,
     seeds: WORKFLOW_HARDEN_API_SEEDS,
@@ -2564,6 +2672,33 @@ export const SCENES: Record<string, SceneDefinition> = {
       { click: PLANNED_ROUTE_PLANNING, waitFor: `${PLANNED_ROUTE_PLANNING}[aria-checked="false"]`, ms: 2600 },
       { cut: true },
       { click: PLANNED_ROUTE_PLANNING, waitFor: `${PLANNED_ROUTE_PLANNING}[aria-checked="true"]` },
+    ],
+  },
+  'workflow-create': {
+    name: 'workflow-create',
+    reach: 'boot',
+    description: 'The Workflows page list, for the landing page\'s Workflows tab and the Workflows docs page: every project\'s workflows in one list, a draft and two running workflows above a finished one whose tasks span two projects. Live, it shows a workflow made from nothing: New workflow on contoso-web, the workflow agent asking what to build, the request typed and sent, the agent\'s recorded planning turn, and the three linked tasks it saved landing on the canvas, one of them selected. Then the cut deletes the draft and the frame is back on the list. Start is never pressed.',
+    alt: 'The Workflows page listing every project\'s workflows, with a draft and two running workflows above a finished one that spans two projects.',
+    config: WORKFLOW_AGENT_CHOICE,
+    seeds: { ...WORKFLOW_LIST_SEEDS, __mockNewWorkflowId: WORKFLOW_DARK_MODE },
+    tasks: WORKFLOW_LIST_MEMBERS,
+    ready: FINISHED_WORKFLOW_ROW,
+    focus: '[data-testid="workflows-toolbar"], [data-testid="workflows-active"], [data-testid="workflows-finished"]',
+    steps: [{ click: '[data-testid="app-rail-workflows"]', waitFor: FINISHED_WORKFLOW_ROW }],
+    timeline: DARK_MODE_PLAN_TIMELINE,
+    // New workflow, contoso-web, and the agent's question; the request typed into its terminal and
+    // sent; its recorded turn, until the plan it saved lands; the header toggle task looked over in
+    // the inspector. Behind the cut the draft is deleted, which ends its agent, and the page goes
+    // back to the list.
+    choreography: [
+      { click: '[data-testid="workflows-new"]', waitFor: '[data-testid="workflows-new-menu"]', ms: 700 },
+      { click: `[data-testid="workflows-new-menu-project"][data-project-id="${PROJECT_CONTOSO}"]`, waitFor: WORKFLOW_AGENT_WAITING, ms: 1400 },
+      { send: { into: WORKFLOW_AGENT_TERMINAL, text: WORKFLOW_DARK_MODE_REQUEST }, waitFor: draftCard(PLANNED_HEADER_TOGGLE), ms: 2400 },
+      { click: draftCard(PLANNED_HEADER_TOGGLE), waitFor: `${draftCard(PLANNED_HEADER_TOGGLE)}[data-selected="true"]`, ms: 5000 },
+      { cut: true },
+      { click: '[data-testid="workflow-name"]', waitFor: '[data-testid="workflow-delete"]' },
+      { click: '[data-testid="workflow-delete"]', waitFor: '[data-testid="workflow-delete-confirm-confirm"]' },
+      { click: '[data-testid="workflow-delete-confirm-confirm"]', waitFor: FINISHED_WORKFLOW_ROW },
     ],
   },
 

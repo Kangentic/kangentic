@@ -35,9 +35,11 @@
  *              build plays it when the browser scene presses Send. Like a resume, it records against
  *              the conversation's history file and puts it back afterwards.
  *   workflows  the manifest's `workflowAgents`: a workflow's own agent planning a workflow made
- *              from a backlog item, against a running /preview the capture seeds, as `mcp`
- *              entries are (scripts/lib/demo-mcp-capture.mjs). Recorded at the Workflows view's
- *              agent pane, with the plan the agent saved written to workflow-plans/<workflowId>.json.
+ *              from a backlog item, or one made with New workflow when the entry names no backlog
+ *              item (its followUp is then the request the user types after the agent asks), against a
+ *              running /preview the capture seeds, as `mcp` entries are
+ *              (scripts/lib/demo-mcp-capture.mjs). Recorded at the Workflows view's agent pane, with
+ *              the plan the agent saved written to workflow-plans/<workflowId>.json.
  *
  * Prepares one scratch repo per project under a SHORT temp path (Windows path limits bite under a
  * deep one): a shallow clone for the two upstream samples, a copy of scripts/demo-repos/contoso-web

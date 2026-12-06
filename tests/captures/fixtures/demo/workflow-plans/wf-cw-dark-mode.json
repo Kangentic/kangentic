@@ -1,0 +1,79 @@
+{
+  "title": "Dark mode",
+  "brief": null,
+  "tasks": [
+    {
+      "key": "colors",
+      "title": "Dark mode theme colors",
+      "description": "## What\nGive the app a light and a dark color theme driven by CSS custom properties.\n\n- The client has no stylesheet today (`src/App.tsx` renders bare `<main>`, `<h1>`, `<p>`, `<ul>`; `src/main.tsx` imports no CSS). Add a global stylesheet (e.g. `src/theme.css`, imported from `src/main.tsx`) that defines semantic color tokens such as `--color-bg`, `--color-surface`, `--color-text`, `--color-text-muted`, `--color-border`, `--color-accent`.\n- Define the light values on `:root` and the dark values under `:root[data-theme=\"dark\"]`.\n- When no `data-theme` attribute is set, follow the OS with `@media (prefers-color-scheme: dark)`. Set `color-scheme` so native controls and scrollbars match.\n- Apply the tokens to the existing markup (page background, text, list) so both themes are visible.\n- Add a small theme module (e.g. `src/lib/theme.ts`) exporting a `Theme` type (`'light' | 'dark'`), `getSystemTheme()` and `applyTheme(theme)` that sets `data-theme` on `document.documentElement`. The toggle task builds on this.\n\n## Why\nFirst of three dark mode tasks. The header toggle and the saved account preference both need the tokens and `applyTheme` to exist first.\n\n## Scope\nColors and the mechanism for switching them only. No toggle UI, no persistence, no server changes. Do not restyle layout beyond what is needed to apply the tokens.\n\n## Done when\n- Setting `data-theme=\"dark\"` or `\"light\"` on `<html>` switches every color in the app, with no hard-coded colors left outside the token definitions.\n- With no attribute set, the app follows the OS preference.\n- Text and accent colors meet WCAG AA contrast against their backgrounds in both themes.\n- Unit tests cover `applyTheme` and `getSystemTheme` (vitest, in `tests/`), and the existing tests still pass.",
+      "labels": [
+        "feature"
+      ],
+      "priority": 0,
+      "routeStart": null,
+      "routeLast": null,
+      "skipped": [],
+      "runSettings": {
+        "base_branch": null,
+        "use_worktree": null,
+        "run_mode": "column_settings",
+        "agent_override": null,
+        "model_override": null,
+        "effort_override": null,
+        "permission_mode": null
+      }
+    },
+    {
+      "key": "toggle",
+      "title": "Header dark mode toggle",
+      "description": "## What\nAdd a header with a control that switches between light and dark.\n\n- `src/App.tsx` has no header today: the `<h1>Contoso</h1>` sits directly in `<main>`. Add a `<header>` holding the app title and a theme toggle button, styled with the theme tokens from the theme colors task.\n- The toggle calls `applyTheme` from `src/lib/theme.ts` and reflects the current theme. Initial state is the OS preference (`getSystemTheme()`).\n- Keep the current theme in one place (a small `useTheme` hook or equivalent returning `[theme, setTheme]`) so the persistence task can load and save through it without reworking the component.\n- Make it accessible: a real `<button>`, an `aria-label` that names the action, `aria-pressed` or equivalent state, keyboard operable, visible focus ring in both themes.\n\n## Why\nSecond of three dark mode tasks: gives users a way to choose the theme instead of only following the OS.\n\n## Scope\nThe header, the toggle and the in-memory theme state. No saving of the choice (not localStorage, not the server): that is the next task. No changes to the color tokens beyond what the header itself needs.\n\n## Done when\n- A header with the title and the toggle shows on the page in both themes.\n- Clicking the toggle, or pressing Enter or Space on it, switches the theme immediately, and the control shows which theme is active.\n- On first load the theme matches the OS preference.\n- Tests cover the toggle's state logic, and the existing tests still pass.",
+      "labels": [
+        "feature"
+      ],
+      "priority": 0,
+      "routeStart": null,
+      "routeLast": null,
+      "skipped": [],
+      "runSettings": {
+        "base_branch": null,
+        "use_worktree": null,
+        "run_mode": "column_settings",
+        "agent_override": null,
+        "model_override": null,
+        "effort_override": null,
+        "permission_mode": null
+      }
+    },
+    {
+      "key": "persist",
+      "title": "Save theme choice to the user's account",
+      "description": "## What\nStore the chosen theme on the user's account and restore it on load.\n\nServer:\n- Add an optional `theme?: 'light' | 'dark'` to `User` in `server/store.ts`, plus `getUserTheme(userId)` and `setUserTheme(userId, theme)` (the store is in memory; follow its existing style).\n- In `server/routes.ts`, return `theme` from `GET /me` and add an authenticated write route (e.g. `PUT /me/theme` with body `{ theme }`). Reject any value other than `light` or `dark` with a 400. Apply `checkRateLimit(userId, 'write')` as the cancel route does.\n- Authenticate these routes the way the other routes do at the time you start. Auth is repeated inline in each handler on main today; task #4 (Extract auth middleware) is in flight and may have landed, in which case use its middleware.\n\nClient:\n- On load, read the saved theme from `GET /me` and apply it through the theme state added by the header toggle task. When the toggle changes, save the new value with `apiFetch`.\n- The client has no login flow yet: `src/App.tsx` calls `apiFetch` with no `Authorization` header, and task #1 (Add user auth flow) is still in To Do. So send the token when one is available, and when the user is signed out or the request fails, fall back to `localStorage` so the choice still survives a reload. A failed save must not revert or block the toggle.\n- Apply the saved theme before first paint where possible, to avoid a flash of the wrong theme.\n\n## Why\nThird of three dark mode tasks: the choice should follow the user across sessions and devices instead of resetting to the OS preference each load.\n\n## Scope\nThe theme preference only, not a general preferences system. Do not build the login flow (#1) or the auth middleware (#4). Do not change the color tokens or the toggle's look.\n\n## Done when\n- A signed-in user's toggle choice is stored on their user record, returned by `GET /me`, and applied on the next load.\n- The write route returns 401 without a valid token and 400 for an invalid theme value.\n- Signed out, the choice persists across reloads through `localStorage`, and the OS preference applies when nothing is saved.\n- Tests cover the store functions, the route's 200, 400 and 401 cases, and the client's load and save fallback. The existing tests still pass.",
+      "labels": [
+        "feature"
+      ],
+      "priority": 0,
+      "routeStart": null,
+      "routeLast": null,
+      "skipped": [],
+      "runSettings": {
+        "base_branch": null,
+        "use_worktree": null,
+        "run_mode": "column_settings",
+        "agent_override": null,
+        "model_override": null,
+        "effort_override": null,
+        "permission_mode": null
+      }
+    }
+  ],
+  "links": [
+    {
+      "blocker": "colors",
+      "blocked": "toggle"
+    },
+    {
+      "blocker": "toggle",
+      "blocked": "persist"
+    }
+  ]
+}

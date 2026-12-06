@@ -237,6 +237,24 @@ const PASTE_TIMINGS = {
 };
 
 /**
+ * The gap between the follow-up's keys. The web build maps a scene's Nth typed key to the
+ * recording's output up to `followUp.atMs + N * keyMs`, so the recording carries this value.
+ */
+const FOLLOW_UP_KEY_MS = 30;
+
+/**
+ * How long the agent has printed nothing when the follow-up's first key goes in. The web build
+ * rests the terminal on the frame at `followUp.atMs` as the agent waiting, so output still
+ * arriving inside this span would be a question that had not finished drawing.
+ */
+const FOLLOW_UP_QUIET_MS = 100;
+
+/** Whether any output landed in the quiet span just before `atMs`, on the stream's own clock. */
+function outputJustBefore(stream, atMs) {
+  return stream.some((window) => window.t <= atMs && window.t > atMs - FOLLOW_UP_QUIET_MS);
+}
+
+/**
  * Why a capture that asked for a second turn ends without one, or null when it had it. A recording
  * the manifest gave a follow-up or a browser note carries it, or it is not the session it names.
  */
@@ -326,6 +344,55 @@ function buildCommand(agent, cwd, prompt, mode, model, resume, mcp) {
 }
 
 // ---------------------------------------------------------------- trust pre-seeding
+/**
+ * Marks the installed Claude's release notes as seen in the state file a capture launches with.
+ * Claude prints an "Updated" notice on every launch whose version is past `lastReleaseNotesSeen`,
+ * and the sanitizer refuses a recording that shows it. A recording machine whose own sessions run
+ * under an account folder (CLAUDE_CONFIG_DIR) never launches Claude on the default state file
+ * itself, so nothing else ever moves that value, and every capture after an update was refused.
+ * Written through the adapter's own ~/.claude.json writer (`trust`, trust-manager.ts), as the trust
+ * write is: Claude's lock, a file that does not parse left alone, its mode and a symlink kept, and
+ * no temp copy left behind. A probe that fails leaves the file as it was, and the capture goes on.
+ */
+async function markClaudeReleaseNotesSeen(trust) {
+  const { execFileSync } = require('node:child_process');
+  const probe = toSpawnable('claude', ['--version']);
+  let output;
+  try {
+    output = execFileSync(probe.file, probe.args, { encoding: 'utf-8', env: buildEnv(), timeout: 20000 });
+  } catch (error) {
+    console.error(`[capture] claude --version failed (${error.message}), so its release notes were left as they were`);
+    return;
+  }
+  const version = claudeVersionOf(output);
+  if (!version) {
+    console.error('[capture] claude --version printed no version, so its release notes were left as they were');
+    return;
+  }
+  let outcome = 'unread';
+  await trust.updateClaudeJson('release notes', (state) => {
+    if (state.lastReleaseNotesSeen === version) {
+      outcome = 'seen';
+      return false;
+    }
+    state.lastReleaseNotesSeen = version;
+    outcome = 'marked';
+    return true;
+  });
+  if (outcome === 'marked') console.error(`[capture] marked Claude ${version}'s release notes seen in ~/.claude.json`);
+  else if (outcome === 'seen') console.error(`[capture] Claude ${version}'s release notes were already marked seen`);
+  else console.error(`[capture] ~/.claude.json could not be read, so Claude ${version}'s release notes were left as they were`);
+}
+
+/**
+ * The version `claude --version` prints, spelled as `lastReleaseNotesSeen` stores it: the leading
+ * `x.y.z` of a line like `2.1.337 (Claude Code)`. Null when the output opens with none.
+ */
+function claudeVersionOf(output) {
+  const match = /^(\d+\.\d+\.\d+)/.exec(String(output).trim());
+  return match ? match[1] : null;
+}
+
 async function seedTrust(agent, cwd, place = null) {
   const resolved = forwardSlash(path.resolve(cwd));
   if (agent === 'claude') {
@@ -336,6 +403,9 @@ async function seedTrust(agent, cwd, place = null) {
     const trust = await importTsModule(path.join(__dirname, '..', 'src', 'main', 'agent', 'adapters', 'claude', 'trust-manager.ts'));
     await trust.ensureWorktreeTrust(cwd, place);
     console.error(`[capture] trusted the scratch repo in ${place ? `the ${place.distro} distro's` : ''} ~/.claude.json`);
+    // A distro's Claude keeps its own ~/.claude.json and its own version, which `claude --version`
+    // here does not read, so a distro capture's release notes are left alone.
+    if (!place) await markClaudeReleaseNotesSeen(trust);
   } else if (agent === 'codex') {
     const configPath = path.join(os.homedir(), '.codex', 'config.toml');
     let toml = '';
@@ -673,6 +743,10 @@ async function main() {
   const pasteText = options.pasteFile ? fs.readFileSync(options.pasteFile, 'utf-8') : null;
   let pasteSent = false;
   const paste = { atMs: null, enterAtMs: null };
+  // When the follow-up's first key and its Enter went in, on the recording's clock. The web build
+  // rests the terminal just before `atMs`, plays the echo of each key the scene types (one every
+  // FOLLOW_UP_KEY_MS), and plays on from `enterAtMs` when the scene sends Enter.
+  const followUpTiming = { atMs: null, enterAtMs: null };
   for (;;) {
     await sleep(500);
     const elapsed = Date.now() - startedAt;
@@ -699,11 +773,13 @@ async function main() {
         // sent with Enter once the last key has landed.
         followUpSent = true;
         console.error(`[capture] the first turn went quiet; typing the follow-up: ${options.followUp}`);
+        followUpTiming.atMs = Date.now() - startedAt;
         for (const character of options.followUp) {
           child.write(character);
-          await sleep(30);
+          await sleep(FOLLOW_UP_KEY_MS);
         }
         await sleep(500);
+        followUpTiming.enterAtMs = Date.now() - startedAt;
         child.write('\r');
         lastOutputAt = Date.now();
         continue;
@@ -942,6 +1018,20 @@ async function main() {
     record.paste = { atMs: paste.atMs, enterAtMs: paste.enterAtMs, text: pastedText, frame: beforePaste.serialized };
     console.error(`[capture] frame before the paste: ${beforePaste.serialized.length} bytes`);
   }
+  if (followUpSent) {
+    // The follow-up as the user typed it, when its keys and its Enter went in, and the screen just
+    // before the first key: the agent's question, waiting. The web build rests the terminal on that
+    // frame until the scene types the same text.
+    const typedText = sanitizer.apply(options.followUp);
+    sanitizer.assertClean(typedText, 'follow-up');
+    if (outputJustBefore(cleanStream, followUpTiming.atMs)) {
+      throw new Error('[capture] output arrived just before the follow-up, so the frame before it is not the waiting question; nothing was written');
+    }
+    const beforeFollowUp = await serializeThroughXterm(cleanStream.filter((window) => window.t <= followUpTiming.atMs).map((window) => window.data).join(''), options.cols, options.rows);
+    sanitizer.assertClean(beforeFollowUp.serialized, 'frame before the follow-up');
+    record.followUp = { atMs: followUpTiming.atMs, enterAtMs: followUpTiming.enterAtMs, keyMs: FOLLOW_UP_KEY_MS, text: typedText, frame: beforeFollowUp.serialized };
+    console.error(`[capture] follow-up typed at ${followUpTiming.atMs} ms, sent at ${followUpTiming.enterAtMs} ms`);
+  }
   fs.mkdirSync(path.dirname(options.out), { recursive: true });
   fs.writeFileSync(options.out, JSON.stringify(record, null, 2), 'utf-8');
   console.error(`[capture] wrote ${options.out} (raw ${raw.length} bytes recorded, serialized ${cleanSerialized.length} bytes kept, alt screen: ${altScreen})`);
@@ -976,4 +1066,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { parseArgs, buildCommand, endsOnPermissionQuestion, pastePacket, missedSecondTurn, serializeThroughXterm, wslSpawnArgs, withoutDriveMounts, settleWslLeftovers, collectChanges, PASTE_TIMINGS, CLAUDE_READ_ONLY_TOOLS, WSL_AGENT_ENV };
+module.exports = { parseArgs, buildCommand, endsOnPermissionQuestion, pastePacket, missedSecondTurn, serializeThroughXterm, wslSpawnArgs, withoutDriveMounts, settleWslLeftovers, collectChanges, claudeVersionOf, outputJustBefore, PASTE_TIMINGS, CLAUDE_READ_ONLY_TOOLS, WSL_AGENT_ENV, FOLLOW_UP_QUIET_MS };

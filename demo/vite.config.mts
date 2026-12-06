@@ -161,7 +161,15 @@ function planDemoAssets(version: string, base: string): { scripts: string[]; fil
     spawns: Object.fromEntries(Object.entries(recordings.spawns).map(([key, entry]) => [key, indexEntryOf(entry)])),
     terminals: Object.fromEntries(Object.entries(recordings.terminals).map(([id, entry]) => [id, indexEntryOf(entry)])),
     resumes: Object.fromEntries(Object.entries(recordings.resumes).map(([id, entry]) => [id, indexEntryOf(entry)])),
-    workflowAgents: Object.fromEntries(Object.entries(recordings.workflowAgents).map(([id, entry]) => [id, indexEntryOf(entry)])),
+    // A workflow agent that asked what to build carries the request a scene types back, and when
+    // on its clock the keys and the Enter went in (demo-dataset.ts, the workflow request). The
+    // frame before the request stays in the recording file, for the tests.
+    workflowAgents: Object.fromEntries(Object.entries(recordings.workflowAgents).map(([id, entry]) => {
+      const indexed = indexEntryOf(entry);
+      if (!entry.followUp) return [id, indexed];
+      const { atMs, enterAtMs, keyMs, text } = entry.followUp;
+      return [id, { ...indexed, followUp: { atMs, enterAtMs, keyMs, text } }];
+    })),
     sends: Object.fromEntries(Object.entries(recordings.sends).map(([id, entry]) => [id, emitSend(entry)])),
     geometry: recordings.geometry,
     transcriptsBase: `${base}transcripts/`,

@@ -7508,6 +7508,9 @@
     // window.__mockHoldNextWorkflowGet = true holds the next get() until
     // window.__mockReleaseWorkflowGet() runs; window.__mockWorkflowSetPositionsRejectOnce
     // = 'message' makes the next setPositions() throw before it writes anything.
+    // window.__mockNewWorkflowId = 'wf-...' is the id create() gives a new workflow while no
+    // workflow holds it, so a recording made against that id (a web demo scene's New workflow)
+    // can name the workflow the page creates; once taken, create() falls back to a random id.
     workflows: (function () {
       var entries = [];
       var links = [];
@@ -7683,6 +7686,22 @@
         fireMockWorkflowAgentStatus(session);
         emit(homeOf(entry), workflowId, false);
         return session.id;
+      };
+      // The workflow's agent saves a plan (kangentic_save_workflow on a draft), as main's savePlan
+      // stores it: the draft replaced whole, the title when a non-blank one is given (trimmed, as
+      // the repository's saveDraft keeps the old one otherwise), the revision moved on, and a
+      // change pushed. Returns what it replaced, so a caller can put it back. A seed hook: the
+      // plans it gets are the ones a recording saved, so it runs none of savePlan's validation.
+      window.__mockSaveWorkflowPlan = function (workflowId, plan) {
+        var entry = requireEntry(null, workflowId);
+        if (entry.workflow.state !== 'draft') throw new Error('"' + entry.workflow.title + '" has started, so its plan is its tasks now.');
+        var replaced = { title: entry.workflow.title, draft: entry.workflow.draft };
+        entry.workflow.draft = JSON.parse(JSON.stringify(plan.draft));
+        var nextTitle = typeof plan.title === 'string' ? plan.title.trim() : '';
+        if (nextTitle) entry.workflow.title = nextTitle;
+        entry.workflow.revision += 1;
+        emit(homeOf(entry), workflowId, false);
+        return replaced;
       };
       // The agent's CLI ends on its own (the user typed /exit): its session
       // exits and nothing starts in its place. Main resumes the conversation on
@@ -8170,7 +8189,9 @@
             if (entry.workflow.state === 'draft') {
               ((entry.workflow.draft || { tasks: [] }).tasks || []).forEach(function (planned) { note(planned.project_id); });
             } else {
-              createdTasks(entry.workflow.id).forEach(function (task) { note(task.project_id); });
+              // A UI spec's fixture names its board project_id, and the web demo's rows name it
+              // projectId, as the boardOf lookups above read both.
+              createdTasks(entry.workflow.id).forEach(function (task) { note(task.projectId || task.project_id); });
             }
             return { homeProjectId: home, projectIds: projectIds, summary: summary(entry) };
           });
@@ -8224,8 +8245,10 @@
           var held = entries.filter(function (entry) { return entry.workflow.state !== 'done'; }).map(function (entry) { return entry.workflow.color_slot; });
           var slot = 1;
           while (held.indexOf(slot) !== -1 && slot < 6) slot += 1;
+          var namedId = typeof window.__mockNewWorkflowId === 'string' ? window.__mockNewWorkflowId : null;
+          var namedIdFree = namedId && !entries.some(function (entry) { return entry.workflow.id === namedId; });
           var workflow = {
-            id: uuid(), title: 'Untitled workflow',
+            id: namedIdFree ? namedId : uuid(), title: 'Untitled workflow',
             brief: source ? [source.title, source.description].filter(Boolean).join('\n\n') : null,
             source_task_id: source ? source.id : null, state: 'draft', draft: { tasks: [], links: [] },
             color_slot: slot, revision: 1, created_at: now(), started_at: null, finished_at: null, paused_at: null, reopened_tasks: null,
@@ -8293,6 +8316,15 @@
           // Main deletes each through the board's own task delete (deleteNeverStartedTasks).
           tasks = tasks.filter(function (task) { return doomedIds.indexOf(task.id) === -1; });
           attachments = attachments.filter(function (attachment) { return doomedIds.indexOf(attachment.task_id) === -1; });
+          // Main ends the workflow's agent for good (endWorkflowAgent): killed, then its row
+          // removed, which the renderer hears as its own push. Left running here, a new workflow
+          // given the same id (__mockNewWorkflowId) would reopen the deleted one's agent.
+          var endedAgents = sessions.filter(function (session) { return session.workflowId === workflowId; });
+          sessions = sessions.filter(function (session) { return session.workflowId !== workflowId; });
+          endedAgents.forEach(function (session) {
+            session.status = 'exited';
+            if (window.__mockFireRemoved) window.__mockFireRemoved(session.id, Object.assign({}, session), session.projectId);
+          });
           emit(homeOf(entry), workflowId, true);
           return { deleted: doomedIds.length, failed: [] };
         },

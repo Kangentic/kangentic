@@ -2481,6 +2481,10 @@ export function buildDemoPreConfig(options: {
         }
         return recordingCache[file];
       }
+      // The rejection handler for a later then on a cached recording. The load that failed was
+      // logged by the call that first fetched it, and a cached rejection would otherwise surface
+      // again, unhandled, on every key, Enter and cycle that reads it. The terminal keeps what it shows.
+      function recordingNotLoaded() {}
       function emitBytes(sessionId, bytes, projectId) {
         var listeners = (window.__mockDataListeners || []).slice();
         for (var index = 0; index < listeners.length; index++) listeners[index](sessionId, bytes, projectId);
@@ -2579,6 +2583,8 @@ export function buildDemoPreConfig(options: {
         if (!replayTimers[sessionId]) replayTimers[sessionId] = [];
         // A Send playing has its own clock: the note's recording, not the session's.
         if (entry.sending) { scheduleSendClock(sessionId, entry); return; }
+        // So does a workflow agent waiting on its request: nothing ends until it is sent.
+        if (entry.request) { scheduleRequestClock(sessionId, entry); return; }
         // Kept so the clock can be armed again when a held session is released at ready.
         entry.clock = clock;
         if (entry.clockHeld) return;
@@ -2647,7 +2653,7 @@ export function buildDemoPreConfig(options: {
               scheduleStreamBytes(sessionId, entry, recording);
             }
             scheduleSessionClock(sessionId, entry, clock);
-          });
+          }, recordingNotLoaded);
           return;
         }
         scheduleSessionClock(sessionId, entry, clock);
@@ -2698,17 +2704,23 @@ export function buildDemoPreConfig(options: {
        * the terminal already shows: every chunk after it is queued, the ones already due at once,
        * so the moments between the held opening and now are written rather than skipped.
        */
+      // A workflow agent resting on the question it asked (the workflow request, beside agentOpen)
+      // plays its recording only up to its cap until the request's typed keys raise it, and Enter
+      // lifts it. Every other session has no cap and plays its whole clock.
+      function capOf(entry) { return typeof entry.capMs === 'number' ? entry.capMs : Infinity; }
+      function shownElapsed(entry) { return Math.min(Date.now() - entry.startedAt, capOf(entry)); }
       function scheduleStreamBytes(sessionId, entry, recording, paintedThroughMs) {
         if (!replayTimers[sessionId]) replayTimers[sessionId] = [];
-        var elapsed = Date.now() - entry.startedAt;
+        var elapsed = shownElapsed(entry);
         var releasing = typeof paintedThroughMs === 'number';
         if (!releasing && playedEndMs(sessionId, recording) <= elapsed && typeof recording.serialized === 'string') return recording.serialized;
         var shownThrough = releasing ? paintedThroughMs : elapsed;
         var head = '';
         recording.stream.forEach(function (chunk) {
           if (chunk.t <= shownThrough) { head += chunk.data; return; }
-          // A held clock queues nothing: releaseHeldClocks queues these at ready.
-          if (entry.clockHeld) return;
+          // A held clock queues nothing: releaseHeldClocks queues these at ready. A capped one
+          // queues nothing past its cap: the typed request plays that part.
+          if (entry.clockHeld || chunk.t > capOf(entry)) return;
           replayTimers[sessionId].push(setTimeout(function () { emitBytes(sessionId, chunk.data, entry.projectId); }, Math.max(0, entry.startedAt + chunk.t - Date.now())));
         });
         return head;
@@ -2836,7 +2848,7 @@ export function buildDemoPreConfig(options: {
           if (emulatorGenerations[sessionId] !== generation) return null;
           var state = { emulator: module.createReplayEmulator(recording.cols, recording.rows), recording: recording, file: entry.file, grid: grid, projectId: entry.projectId, pending: null };
           emulators[sessionId] = state;
-          var elapsed = Date.now() - entry.startedAt;
+          var elapsed = shownElapsed(entry);
           var head = '';
           recording.stream.forEach(function (chunk) {
             if (chunk.t <= elapsed) head += chunk.data;
@@ -2851,7 +2863,7 @@ export function buildDemoPreConfig(options: {
         if (entry.clockHeld) return;
         if (!replayTimers[sessionId]) replayTimers[sessionId] = [];
         state.recording.stream.forEach(function (chunk) {
-          if (chunk.t <= elapsed) return;
+          if (chunk.t <= elapsed || chunk.t > capOf(entry)) return;
           replayTimers[sessionId].push(setTimeout(function () {
             if (emulators[sessionId] !== state) return;
             state.emulator.write(chunk.data).then(function () { repaintSoon(sessionId, state); });
@@ -2901,7 +2913,7 @@ export function buildDemoPreConfig(options: {
         }
         clearReplayTimers(sessionId);
         scheduleSessionClock(sessionId, entry, { durationMs: duration, endPeek: recording.peek, endedOnItsOwn: endedOnItsOwn(recording) });
-        if (playedEndMs(sessionId, recording) <= Date.now() - entry.startedAt) {
+        if (playedEndMs(sessionId, recording) <= shownElapsed(entry)) {
           stopEmulator(sessionId);
           return Promise.resolve(notePainted(sessionId, grid, REPAINT + fitFrameToGrid(recording.serialized, grid, recording)));
         }
@@ -2968,7 +2980,7 @@ export function buildDemoPreConfig(options: {
             } else {
               scheduleStreamBytes(sessionId, entry, recording, held.openingMs);
             }
-          });
+          }, recordingNotLoaded);
         });
         heldClocks = [];
       }
@@ -4270,10 +4282,33 @@ export function buildDemoPreConfig(options: {
           });
         };
       }
+      // A workflow agent's recorded kangentic_save_workflow landing: main's savePlan replaces the
+      // draft and title, moves the revision on and pushes the change, which the mock's own save
+      // does. Nothing undoes it: the scene's cut deletes the whole workflow, as the visitor would.
+      function savePlanOnTimeline(plan) {
+        try {
+          window.__mockSaveWorkflowPlan(plan.workflow, { title: plan.title, draft: plan.draft });
+        } catch (error) {
+          console.error('[demo] the timeline saves a plan to "' + plan.workflow + '", which this install does not hold', error);
+        }
+        return null;
+      }
       function runTimelineAction(action) {
         if (action.move && (action.move.origin === 'agent' || action.move.origin === 'workflow')) return moveTaskOnTimeline(action.move);
+        if (action.plan) return savePlanOnTimeline(action.plan);
         console.error('[demo] the timeline names an action this seed does not run', action);
         return null;
+      }
+      // A workflow agent's moments, keyed by its workflow, since its session id is new on every
+      // start. Each runs once a cycle; the cut's reset opens the next.
+      var workflowAgentMomentsRun = {};
+      function runWorkflowAgentTimeline(workflowId, moment) {
+        var run = workflowAgentMomentsRun[workflowId] = workflowAgentMomentsRun[workflowId] || {};
+        if (run[moment]) return;
+        run[moment] = true;
+        sceneTimeline.forEach(function (event) {
+          if (event.workflowAgent === workflowId && event.at === moment) runTimelineAction(event.do);
+        });
       }
       // Each session's moments that have run this cycle. A terminal mounted after the session's end
       // schedules its clock again, and the end lands at once; main moved the card once, so the
@@ -4432,6 +4467,10 @@ export function buildDemoPreConfig(options: {
           var indexed = recordings && recordings.workflowAgents ? recordings.workflowAgents[workflowId] || null : null;
           var session = status ? status.session : null;
           if (!indexed || !session || replays[session.id]) return status;
+          if (live && indexed.followUp) {
+            bootWorkflowRequest(session.id, indexed, projectId, workflowId);
+            return status;
+          }
           replays[session.id] = { file: indexed.file, grid: gridOf(indexed), startedAt: null, tail: 0, projectId: projectId };
           mockState.activityCache[session.id] = 'idle';
           if (window.__mockFireActivity) window.__mockFireActivity(session.id, 'idle', null, projectId, workflowId);
@@ -4439,6 +4478,137 @@ export function buildDemoPreConfig(options: {
           return status;
         });
       };
+
+      // ---- a request typed to a workflow agent -----------------------------------------------
+      // A workflow made with New workflow has no brief, so its agent's first turn asks what to
+      // build, and the user's answer is the brief (workflow-agent-prompt.ts). The matrix records
+      // exactly that: the question, the request typed at a fixed key gap, and the planning turn
+      // (the recording's followUp). Here the agent starts from its first byte, as main's start
+      // does, and rests once its question is out. Each key the scene types that matches the
+      // recorded request plays the recording's echo up to that key, the Enter plays the rest on
+      // the recording's own clock, and the plan it saved lands at its end (the scene's timeline).
+      // Anything else typed goes to the mock alone: what the agent would answer it was never
+      // recorded. The cut's reset forgets the replay, and the cut deletes the workflow, which
+      // ends its agent.
+      function setWorkflowAgentActivity(sessionId, entry, activity) {
+        mockState.activityCache[sessionId] = activity;
+        if (window.__mockFireActivity) window.__mockFireActivity(sessionId, activity, null, entry.projectId, entry.request.workflowId);
+      }
+      function bootWorkflowRequest(sessionId, indexed, projectId, workflowId) {
+        var followUp = indexed.followUp;
+        var entry = {
+          file: indexed.file, grid: gridOf(indexed), startedAt: Date.now(), tail: 0, projectId: projectId,
+          capMs: followUp.atMs,
+          request: { workflowId: workflowId, followUp: followUp, typed: 0, sent: false, timers: [] },
+        };
+        replays[sessionId] = entry;
+        setWorkflowAgentActivity(sessionId, entry, 'thinking');
+        scheduleFirstOutput(sessionId);
+        // The question ends the agent's first turn: it waits for the user from its last byte.
+        fetchRecording(entry.file).then(function (recording) {
+          if (replays[sessionId] !== entry) return;
+          var asked = recording.stream.filter(function (chunk) { return chunk.t <= followUp.atMs; }).pop();
+          entry.request.timers.push(setTimeout(function () {
+            if (replays[sessionId] === entry && !entry.request.sent) setWorkflowAgentActivity(sessionId, entry, 'idle');
+          }, Math.max(0, entry.startedAt + (asked ? asked.t : 0) - Date.now())));
+        }, function (error) {
+          console.error('[demo] the workflow agent recording for ' + workflowId + ' did not load', error);
+        });
+      }
+      // The recording's output between two moments, into the terminal the way it is being fed:
+      // the bytes, or the emulator that repaints it for another grid.
+      function playRecordingBetween(sessionId, entry, fromMs, toMs) {
+        var cached = recordingCache[entry.file];
+        if (!cached || !entry.mounted) return;
+        cached.then(function (recording) {
+          if (replays[sessionId] !== entry) return;
+          var bytes = recording.stream.filter(function (chunk) { return chunk.t > fromMs && chunk.t <= toMs; })
+            .map(function (chunk) { return chunk.data; }).join('');
+          if (!bytes) return;
+          if (!entry.frameOnly) { emitBytes(sessionId, bytes, entry.projectId); return; }
+          var state = emulators[sessionId];
+          if (state) state.emulator.write(bytes).then(function () { repaintSoon(sessionId, state); });
+        }, recordingNotLoaded);
+      }
+      function raiseRequestCap(sessionId, entry, throughMs) {
+        var from = capOf(entry);
+        if (throughMs <= from) return;
+        entry.capMs = throughMs;
+        playRecordingBetween(sessionId, entry, from, throughMs);
+      }
+      function takeRequestKeys(sessionId, entry, data) {
+        var request = entry.request;
+        var text = request.followUp.text;
+        // A sequence the terminal reports (focus, a mouse report) is not a typed key.
+        if (data.charAt(0) === '\\x1b') return;
+        for (var index = 0; index < data.length; index++) {
+          var key = data.charAt(index);
+          if (key === '\\r') {
+            if (request.typed === text.length) { sendWorkflowRequest(sessionId, entry); return; }
+            continue;
+          }
+          if (request.typed < text.length && key === text.charAt(request.typed)) request.typed += 1;
+        }
+        var followUp = request.followUp;
+        raiseRequestCap(sessionId, entry, Math.min(followUp.enterAtMs, followUp.atMs + followUp.keyMs * request.typed));
+      }
+      // Enter, once the whole request is typed: the agent takes it and works on the recording's
+      // clock from where the capture pressed Enter.
+      function sendWorkflowRequest(sessionId, entry) {
+        var request = entry.request;
+        var followUp = request.followUp;
+        request.sent = true;
+        raiseRequestCap(sessionId, entry, followUp.enterAtMs);
+        entry.capMs = null;
+        entry.startedAt = Date.now() - followUp.enterAtMs;
+        setWorkflowAgentActivity(sessionId, entry, 'thinking');
+        var cached = recordingCache[entry.file];
+        if (!cached) return;
+        cached.then(function (recording) {
+          if (replays[sessionId] !== entry) return;
+          clearReplayTimers(sessionId);
+          if (entry.frameOnly) {
+            var state = emulators[sessionId];
+            if (state) queueEmulatorChunks(sessionId, entry, state, followUp.enterAtMs);
+          } else if (entry.mounted) {
+            scheduleStreamBytes(sessionId, entry, recording, followUp.enterAtMs);
+          }
+          scheduleRequestClock(sessionId, entry);
+        }, recordingNotLoaded);
+      }
+      // The request's own clock, armed by a mount, a resize, or the Enter: nothing ends before the
+      // request is sent, and after it the turn ends where the recording does.
+      function scheduleRequestClock(sessionId, entry) {
+        if (!entry.request.sent) return;
+        var cached = recordingCache[entry.file];
+        if (!cached) return;
+        cached.then(function (recording) {
+          if (replays[sessionId] !== entry) return;
+          if (!replayTimers[sessionId]) replayTimers[sessionId] = [];
+          replayTimers[sessionId].push(setTimeout(function () {
+            if (replays[sessionId] !== entry) return;
+            if (endedOnItsOwn(recording)) setWorkflowAgentActivity(sessionId, entry, 'idle');
+            runWorkflowAgentTimeline(entry.request.workflowId, 'end');
+          }, Math.max(0, entry.startedAt + recordingEndMs(recording) - Date.now())));
+        }, recordingNotLoaded);
+      }
+      var originalSessionWrite = window.electronAPI.sessions.write;
+      window.electronAPI.sessions.write = function (sessionId, data) {
+        var entry = replays[sessionId];
+        if (live && entry && entry.request && !entry.request.sent && typeof data === 'string') takeRequestKeys(sessionId, entry, data);
+        return originalSessionWrite.apply(this, arguments);
+      };
+      function rewindWorkflowRequests() {
+        Object.keys(replays).forEach(function (sessionId) {
+          var entry = replays[sessionId];
+          if (!entry || !entry.request) return;
+          entry.request.timers.forEach(function (timer) { clearTimeout(timer); });
+          clearReplayTimers(sessionId);
+          stopEmulator(sessionId);
+          delete replays[sessionId];
+          delete workflowAgentMomentsRun[entry.request.workflowId];
+        });
+      }
 
       // A Command Terminal window that tiles beside a new one, or stands alone again when that
       // one stops, changes width, and the desktop's PTY resize has the CLI repaint at the new
@@ -4675,7 +4845,9 @@ export function buildDemoPreConfig(options: {
       }
       if (live) {
         new MutationObserver(function () {
-          if (document.documentElement.getAttribute('data-demo-cut') === 'reset') rewindSends();
+          if (document.documentElement.getAttribute('data-demo-cut') !== 'reset') return;
+          rewindSends();
+          rewindWorkflowRequests();
         }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-demo-cut'] });
       }
 
