@@ -3648,8 +3648,18 @@ test('view=workflow-create plays nothing for a key that is not the request\'s ne
   const pane = page.locator('[data-testid="workflow-agent-pane"]');
   await expect(pane, 'the agent rests on its question').toHaveAttribute('data-agent-state', 'waiting', { timeout: 60_000 });
   const arrived = () => page.evaluate(() => (window as unknown as { __lateBytes: string[] }).__lateBytes.join('').length);
-  // The question is on screen, so its chunks have all arrived once the pane waits.
-  const askedLength = await arrived();
+  // The pane reads waiting from the session's activity, which can flip before the last chunk of the
+  // question's recording has played, so waiting alone does not say the question is whole (a loaded
+  // runner read 6.8 kB short). Take its length once the output has not grown across three samples.
+  let previousLength = -1;
+  let steadySamples = 0;
+  await expect.poll(async () => {
+    const currentLength = await arrived();
+    steadySamples = currentLength === previousLength ? steadySamples + 1 : 0;
+    previousLength = currentLength;
+    return steadySamples;
+  }, { message: 'the question finishes arriving', intervals: [500], timeout: 30_000 }).toBeGreaterThanOrEqual(3);
+  const askedLength = previousLength;
   expect(askedLength, 'the question reached the terminal').toBeGreaterThan(0);
 
   const firstKey = WORKFLOW_DARK_MODE_REQUEST.charAt(0);
