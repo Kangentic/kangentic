@@ -67,9 +67,9 @@ at the start of a session, and when it is behind run `npm install -g sentry@late
 programs can answer to `sentry`. `(Get-Command sentry).Source` in PowerShell, or `command -v sentry`
 elsewhere, says which one runs:
 
-- Inside this repo, `node_modules/.bin/sentry`. The repo declares `sentry` 4.x as a devDependency
+- Inside this repo, `node_modules/.bin/sentry`. The repo declares `sentry` as a devDependency
   (the native debug file upload in `scripts/build.js` uses it), so its version follows
-  `package.json`, not this skill. The bundler plugins keep their own 0.50.x copy nested under
+  `package.json`, not this skill. The bundler plugins keep their own older copy nested under
   `@sentry/bundler-plugins`. A shell with `node_modules/.bin` on PATH finds the repo's copy before
   the global one.
 - The older upload tool `sentry-cli` (scoop, Homebrew), which prints `sentry-cli 3.x`.

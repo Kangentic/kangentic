@@ -361,6 +361,9 @@ describe('the icon registry', () => {
   });
 
   describe('names lucide has renamed', () => {
+    const toPascalCase = (kebabName: string): string =>
+      kebabName.split('-').map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join('');
+
     // A rename leaves the old name out of lucide's `icons` map with nothing thrown, so a saved column
     // quietly loses its glyph. This fails the next time lucide renames one of these targets.
     it('sends every legacy name to a real catalog entry', async () => {
@@ -377,8 +380,6 @@ describe('the icon registry', () => {
     // The catalog never had `link-2`, canonicalIconName sends both spellings to the target, and the
     // alias check builds `Link2` from either. A misspelled key would match no saved name at all.
     it('writes every legacy key the way toKebabCase writes the React export name', () => {
-      const toPascalCase = (kebabName: string): string =>
-        kebabName.split('-').map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join('');
       for (const legacyName of registry.LEGACY_ICON_NAMES.keys()) {
         expect(registry.toKebabCase(toPascalCase(legacyName)), `"${legacyName}"`).toBe(legacyName);
       }
@@ -400,8 +401,6 @@ describe('the icon registry', () => {
     it('sends every legacy name to the glyph lucide aliases it to', async () => {
       await registry.loadIconCatalog();
       const lucideExports = lucide as unknown as Record<string, unknown>;
-      const toPascalCase = (kebabName: string): string =>
-        kebabName.split('-').map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join('');
       const checked: string[] = [];
       const skipped: string[] = [];
       for (const legacyName of registry.LEGACY_ICON_NAMES.keys()) {
