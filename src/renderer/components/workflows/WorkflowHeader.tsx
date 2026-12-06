@@ -161,6 +161,7 @@ export function WorkflowHeader({
   const state = summary ? workflowShownState(summary) : null;
   const tipSubject = summary ? resumeTipSubject(summary) : null;
   let resumeTip = '';
+  // activity-state-ok: 'idle' here is a ResumeTipSubject kind (a task paused by the idle timeout), not an ActivityState bucket
   if (tipSubject?.kind === 'idle') {
     const { displayId, columnName } = tipSubject;
     resumeTip = t`#${displayId} paused while idle in ${columnName}. Resume wakes it.`;

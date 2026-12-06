@@ -83,6 +83,8 @@ describe('the wait list on the workflow command handlers', () => {
       },
       boardEvents: { emitBoardChanged: vi.fn() },
       mainWindow: { isDestroyed: () => false, webContents: { send: vi.fn() } },
+      // A workflow read lists the live sessions to find the paused tasks.
+      sessionManager: { listSessions: () => [] },
     } as unknown as IpcContext;
     harness.runtime = ipcContext;
   });
