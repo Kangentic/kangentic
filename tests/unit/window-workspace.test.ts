@@ -2,10 +2,10 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   serializeWorkspace,
   deserializeWorkspace,
-  WORKSPACE_SCHEMA_VERSION,
   type RestoreContext,
 } from '../../src/renderer/window-manager/persistence/workspace';
 import { createWorkspaceSaver } from '../../src/renderer/window-manager/persistence/workspace-saver';
+import { WORKSPACE_SCHEMA_VERSION } from '../../src/shared/types';
 import type { SerializedWorkspace } from '../../src/shared/types';
 import type { ManagedWindow, TileNode, FractionalRect, WindowState } from '../../src/renderer/window-manager/store/types';
 
