@@ -8,4 +8,4 @@
 
 ## User-facing notices
 
-* [In-app announcements](announcements.md) - How the desktop app polls announcements.json every 4 hours, filters entries by version, platform and expiry, shows a banner and an Announcements page, keeps a 50-entry local archive with separate dismissed and read state, and how to publish or retract an entry safely.
+* [In-app announcements](announcements.md) - How the desktop app polls announcements.json every 4 hours, filters entries by version, platform and expiry, counts unread ones on News in the app rail, shows them on an Announcements page, keeps a 50-entry local archive with per-entry read state, and how to publish or retract an entry safely.

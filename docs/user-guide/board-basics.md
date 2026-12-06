@@ -160,19 +160,15 @@ Command Terminals keep running when you hide the layer and when you switch proje
 
 ### Announcements
 
-Occasionally Kangentic shows a product announcement (for example, a call for mobile-app beta
-testers) as a slim banner above the board. **Learn more** opens the Announcements page on that
-announcement, with its links and QR codes; the **X** hides that banner for good on this machine.
-
-Dismissing does not lose the announcement. **News** on the app rail is always there and opens the
-Announcements page. **Latest** shows the newest announcement in full. **Earlier** lists the rest
-as cards, newest first, so anything you dismissed or that has since expired stays readable. Click
-a card to open it in place. A card you have not opened has a blue edge and a **New** chip, and one
-you have says **Read**. `Escape` closes the page.
+Occasionally Kangentic has a product announcement (for example, a call for mobile-app beta
+testers). A new one shows as a count on **News** on the app rail, and nothing is drawn over the
+board. News opens the Announcements page. **Latest** shows the newest announcement in full, with
+its links and QR codes. **Earlier** lists the rest as cards, newest first, so one that has since
+expired stays readable. Click a card to open it in place. A card you have not opened has a blue
+edge and a **New** chip, and one you have says **Read**. `Escape` closes the page.
 
 The badge on News counts announcements you have not read. The latest counts as read once the page
-shows it, and an earlier one when you open its card. Dismissing is not reading, so an announcement
-you waved away still shows in the count until you read it.
+shows it, and an earlier one when you open its card.
 
 Announcements are fetched from a static file on the public GitHub repo - no account, no tracking,
 and if the feed is unreachable (offline or self-hosted setups) no new ones appear, though your

@@ -1022,8 +1022,8 @@ const DICTATION_ON = { ...DEFAULT_CONFIG.dictation, enabled: true };
  * The app's own announcement feed (announcements.json at the repo root), not a line written for
  * the demo, in the shape main's parser hands the renderer: `links` is always an array, on the
  * announcement and on each section (the feed leaves it out where there are none). The
- * publication window is dropped from the copy the scene seeds: the frame must show the banner
- * on any day it is opened, and the feed's dates are the desktop's concern.
+ * publication window is dropped from the copy the scene seeds: the frame must show the same
+ * announcements on any day it is opened, and the feed's dates are the desktop's concern.
  */
 const ANNOUNCEMENTS = announcementsFeed.announcements.map((announcement) => {
   const { publishedAt: _publishedAt, expiresAt: _expiresAt, ...timeless } = announcement as typeof announcement & { links?: unknown[] };
@@ -1712,7 +1712,7 @@ export const SCENES: Record<string, SceneDefinition> = {
   'notification-toast': {
     name: 'notification-toast',
     reach: 'state',
-    description: 'An in-app toast over the board, for the Notifications page, which can otherwise show only the announcement banner because an OS notification cannot appear in a browser. This is the session-ended toast, which the app raises off the exit push seeded below. The idle toast the Notifications tab also offers is edge-triggered off an activity TRANSITION, and a scene can seed only a static activity value into the mock cache, so there is still no push here for it to fire on.',
+    description: 'An in-app toast over the board, for the Notifications page, which has no other in-app notice to show because an OS notification cannot appear in a browser. This is the session-ended toast, which the app raises off the exit push seeded below. The idle toast the Notifications tab also offers is edge-triggered off an activity TRANSITION, and a scene can seed only a static activity value into the mock cache, so there is still no push here for it to fire on.',
     alt: 'The board with an in-app toast in its bottom right corner titled Session ended, saying Integration test coverage exited with code 0, with its age, a control to dismiss it, and a countdown line along its bottom edge.',
     // The app raises this itself off the exit push, gated on notifications.toasts.onAgentCrash;
     // the scene seeds the push, never the toast store.
@@ -1764,29 +1764,26 @@ export const SCENES: Record<string, SceneDefinition> = {
   announcements: {
     name: 'announcements',
     reach: 'state',
-    description: 'The board with the app\'s own announcement feed active: the banner strip across the top of the content column and the unread badge on the News item of the app rail. OS notifications cannot show in a browser; this is the in-app half of the notifications page.',
-    alt: 'The board with an announcement banner across the top of the content area, a Learn more link and a dismiss control on it, and the News item on the app rail carrying an unread badge.',
-    seeds: { __mockActiveAnnouncements: ANNOUNCEMENTS, __mockAnnouncementHistory: ANNOUNCEMENT_HISTORY },
-    ready: '[data-testid="announcement-banner"]',
-    focus: '[data-testid="announcement-banner"]',
-    // The pointer over Learn more, the banner's dismiss control, and News on the app rail, each
-    // showing its own hover and tip. Nothing is pressed: dismissing the banner and opening the page
-    // both mark the announcement read, which no cycle could take back.
+    description: 'The board with the app\'s own announcement feed archived and unread: the unread badge on the News item of the app rail, which is the only notice a new announcement gets. OS notifications cannot show in a browser; this is the in-app half of the notifications page.',
+    alt: 'The board with the News item on the app rail carrying an unread badge.',
+    seeds: { __mockAnnouncementHistory: ANNOUNCEMENT_HISTORY },
+    ready: '[data-testid="announcements-unread-badge"]',
+    focus: '[data-testid="announcements-button"]',
+    // The pointer over News on the app rail, showing its hover and tip. Nothing is pressed:
+    // opening the page marks the announcement read, which no cycle could take back.
     choreography: [
-      { hover: '[data-testid="announcement-learn-more"]', ms: 1600 },
-      { hover: '[data-testid="announcement-dismiss"]', ms: 1600 },
       { hover: '[data-testid="announcements-button"]', ms: 1800 },
     ],
   },
   'announcement-dialog': {
     name: 'announcement-dialog',
     reach: 'boot',
-    description: 'The Announcements page, opened from the banner\'s Learn more: the latest announcement written out in full, sections and QR-coded links included, beside the app rail.',
+    description: 'The Announcements page, opened from News on the app rail: the latest announcement written out in full, sections and QR-coded links included, beside the app rail.',
     alt: 'The Announcements page beside the app rail: the latest announcement with an intro, titled sections for each platform, and QR codes beside the links meant to be opened on a phone.',
-    seeds: { __mockActiveAnnouncements: ANNOUNCEMENTS, __mockAnnouncementHistory: ANNOUNCEMENT_HISTORY },
+    seeds: { __mockAnnouncementHistory: ANNOUNCEMENT_HISTORY },
     ready: '[data-testid="announcement-latest"]',
     focus: '[data-testid="announcements-page"]',
-    steps: [{ click: '[data-testid="announcement-learn-more"]', waitFor: '[data-testid="announcement-latest"]' }],
+    steps: [{ click: '[data-testid="announcements-button"]', waitFor: '[data-testid="announcement-latest"]' }],
     // The pointer goes over a store link, the QR code and the last section's link, each with
     // its hover. A link is never pressed, since it opens a browser.
     choreography: [

@@ -7,6 +7,7 @@ import {
   parseAnnouncementsFeed,
   selectActiveAnnouncements,
   type Announcement,
+  type AnnouncementsChangedPayload,
 } from '../shared/announcements';
 import { readAnnouncementArchive, writeAnnouncementArchive } from './announcements-archive';
 
@@ -21,8 +22,8 @@ let cachedActive: Announcement[] = [];
 
 /**
  * Fetch the announcements feed, filter it for this client, fold the result
- * into the local archive, and push both to the renderer when the active list
- * changed. Never throws: every failure
+ * into the local archive, and push the archive to the renderer when the active
+ * list changed. Never throws: every failure
  * mode (offline, DNS, timeout, non-200, malformed JSON, unusable feed) is a
  * silent skip that keeps the last-known list, following the attempt/catch/
  * degrade convention (see the relay probe in ipc/handlers/mobile-bridge.ts).
@@ -73,9 +74,10 @@ export async function checkAnnouncements(): Promise<void> {
   writeAnnouncementArchive(history);
 
   if (announcementsWindow && !announcementsWindow.isDestroyed()) {
-    // One push carrying both: active and history derive from this same poll
-    // and change at the same instant, so two channels would only race.
-    announcementsWindow.webContents.send(IPC.ANNOUNCEMENTS_CHANGED, { active, history });
+    // The archive only: the News badge and the page read nothing else. The
+    // active set stays in main, where the change check above uses it.
+    const payload: AnnouncementsChangedPayload = { history };
+    announcementsWindow.webContents.send(IPC.ANNOUNCEMENTS_CHANGED, payload);
   }
 }
 
@@ -94,9 +96,8 @@ export async function checkAnnouncements(): Promise<void> {
  * helpers) nothing is scheduled, so no test run ever touches the network.
  */
 export function initAnnouncements(mainWindow: BrowserWindow): void {
-  ipcMain.handle(IPC.ANNOUNCEMENTS_GET, () => cachedActive);
-  // Both archive handlers register above the test bail-out too, or every
-  // test-tier invoke would reject with "No handler registered".
+  // Both handlers register above the test bail-out, or every test-tier invoke
+  // would reject with "No handler registered".
   ipcMain.handle(IPC.ANNOUNCEMENTS_GET_HISTORY, () => readAnnouncementArchive());
   ipcMain.handle(IPC.ANNOUNCEMENTS_MARK_READ, (_event, announcementId: string) => {
     const entries = readAnnouncementArchive();

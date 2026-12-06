@@ -12,11 +12,6 @@ msgstr ""
 msgid "Announcements"
 msgstr "お知らせ"
 
-#: src/renderer/components/announcements/AnnouncementBanner.tsx
-#, fuzzy
-msgid "Dismiss announcement"
-msgstr "お知らせを閉じる"
-
 #: src/renderer/components/announcements/AnnouncementsPage.tsx
 #, fuzzy
 msgctxt "announcements heading"
@@ -28,11 +23,6 @@ msgstr "以前"
 msgctxt "announcements heading"
 msgid "Latest"
 msgstr "最新"
-
-#: src/renderer/components/announcements/AnnouncementBanner.tsx
-#, fuzzy
-msgid "Learn more"
-msgstr "詳細を表示"
 
 #: src/renderer/components/announcements/AnnouncementsPage.tsx
 #, fuzzy

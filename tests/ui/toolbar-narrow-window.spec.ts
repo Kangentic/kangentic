@@ -14,9 +14,11 @@
  * They are also relative rather than absolute, per
  * .claude/rules/cross-platform-parity.md:
  *
- *   1. Row-height invariance. The same row, on the same machine, measured wide and
- *      then narrow. Any label that wraps to a second line grows the row, so this
- *      catches the reported defect with no font-metric dependence at all.
+ *   1. Control-height invariance. The row's tallest control, on the same machine,
+ *      measured wide and then narrow. Any label that wraps to a second line grows
+ *      its control, so this catches the reported defect with no font-metric
+ *      dependence at all. The row itself is held to 51px, so its own height
+ *      cannot show a wrap.
  *   2. Right-edge containment. Each control's right edge against the row's own
  *      content edge, rounded, with 1px of slack (the tolerance
  *      combobox-portal-clipping.spec.ts uses).
@@ -279,13 +281,20 @@ async function readSearchWidth(page: Page): Promise<number> {
   });
 }
 
-/** Re-read until the row height stops moving, so no fixed wait is needed. */
+/**
+ * The height of the row's tallest control, re-read until it stops moving, so no
+ * fixed wait is needed. Not the row's own height: the row is held to the toolbar
+ * line's 51px, so a wrapped label overflows it rather than growing it, and only
+ * the control that holds the label gets taller (34px to 52px measured with "Add
+ * column" forced to wrap).
+ */
 async function settledHeight(page: Page): Promise<number> {
   let previous = -1;
   await expect.poll(async () => {
-    const current = await page.evaluate(
-      () => document.querySelector('[data-testid="view-toggle"]')!.getBoundingClientRect().height,
-    );
+    const current = await page.evaluate(() => {
+      const row = document.querySelector('[data-testid="view-toggle"]')!;
+      return Math.max(0, ...Array.from(row.children, (child) => child.getBoundingClientRect().height));
+    });
     const stable = current === previous;
     previous = current;
     return stable;
@@ -465,11 +474,11 @@ async function expectRowSurvivesTheFloor(
   await page.setViewportSize(FLOOR);
   const narrowHeight = await settledHeight(page);
 
-  // 1. Row-height invariance. A wrapped label is the only thing that can grow
-  //    this row, so this is the reported defect stated directly.
+  // 1. Control-height invariance. A wrapped label is the only thing that can grow
+  //    a control in this row, so this is the reported defect stated directly.
   expect(
     Math.abs(narrowHeight - wideHeight),
-    `toolbar row grew from ${wideHeight}px to ${narrowHeight}px at ${FLOOR.width}x${FLOOR.height}, which means a label wrapped`,
+    `the tallest toolbar control grew from ${wideHeight}px to ${narrowHeight}px at ${FLOOR.width}x${FLOOR.height}, which means a label wrapped`,
   ).toBeLessThanOrEqual(1);
 
   // 2. The search still has to be a search box. It is the only child that flexes
@@ -626,7 +635,7 @@ test.describe('Chrome rows at the 964x600 floor', () => {
           await page.setViewportSize({ width, height: FLOOR.height });
           const height = await settledHeight(page);
           if (Math.abs(height - baseline) > 1) {
-            broken.push(`${width}px: row is ${height}px, baseline ${baseline}px`);
+            broken.push(`${width}px: tallest control is ${height}px, baseline ${baseline}px`);
             continue;
           }
           const searchWidth = await readSearchWidth(page);

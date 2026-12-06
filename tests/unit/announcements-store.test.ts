@@ -2,7 +2,7 @@
  * Unit tests for the announcements store (`src/renderer/stores/announcements-store.ts`).
  *
  * tests/ui/announcements.spec.ts exercises this store end to end through the
- * real rail, banner and Announcements page over a headless mock-electron-api,
+ * real rail and Announcements page over a headless mock-electron-api,
  * including markRead firing over IPC. Two things stay out of that tier's reach:
  *
  *   - `markRead`'s `.catch(() => undefined)` swallow of a rejected IPC call.
@@ -12,9 +12,8 @@
  *     can observe that.
  *   - Which announcement `openPage` and `toggleExpanded` open and mark read.
  *     The page draws the result, but the rule itself (the latest is never the
- *     expanded card, the banner's announcement is read even before the archive
- *     loads, a poll never closes the page) is store logic, and here it runs
- *     without a browser.
+ *     expanded card, opening the page reads nothing by itself, a poll never
+ *     closes the page) is store logic, and here it runs without a browser.
  *
  * window.electronAPI.announcements is stubbed globally before importing the
  * store (Node, non-jsdom unit tier), following the same
@@ -27,7 +26,6 @@ const markReadMock = vi.fn();
 (globalThis as Record<string, unknown>).window = {
   electronAPI: {
     announcements: {
-      getActive: vi.fn(),
       getHistory: vi.fn(),
       markRead: markReadMock,
     },
@@ -64,7 +62,6 @@ function makeEntry(
 
 function resetStore(): void {
   useAnnouncementsStore.setState({
-    active: [],
     history: [],
     pageOpen: false,
     expandedId: null,
@@ -135,7 +132,7 @@ describe('openPage()', () => {
   const latest = makeAnnouncement({ id: 'latest' });
   const earlier = makeAnnouncement({ id: 'earlier' });
 
-  it('opens the page with no card expanded and reads nothing when no announcement is named', () => {
+  it('opens the page with no card expanded and reads nothing by itself', () => {
     useAnnouncementsStore.setState({ history: [makeEntry(latest), makeEntry(earlier)] });
 
     useAnnouncementsStore.getState().openPage();
@@ -146,33 +143,6 @@ describe('openPage()', () => {
     expect(markReadMock).not.toHaveBeenCalled();
   });
 
-  it('expands and reads the named announcement when it is an earlier one', () => {
-    useAnnouncementsStore.setState({ history: [makeEntry(latest), makeEntry(earlier)] });
-
-    useAnnouncementsStore.getState().openPage('earlier');
-
-    expect(useAnnouncementsStore.getState().expandedId).toBe('earlier');
-    expect(readAtOf('earlier')).not.toBeNull();
-    expect(readAtOf('latest')).toBeNull();
-    expect(markReadMock).toHaveBeenCalledWith('earlier');
-  });
-
-  it('never expands the latest, which the page already writes out in full', () => {
-    useAnnouncementsStore.setState({ history: [makeEntry(latest), makeEntry(earlier)] });
-
-    useAnnouncementsStore.getState().openPage('latest');
-
-    expect(useAnnouncementsStore.getState().pageOpen).toBe(true);
-    expect(useAnnouncementsStore.getState().expandedId).toBeNull();
-    expect(readAtOf('latest')).not.toBeNull();
-  });
-
-  it('sends the read to main for a banner announcement the archive has not loaded yet', () => {
-    useAnnouncementsStore.getState().openPage('not-archived-yet');
-
-    expect(useAnnouncementsStore.getState().pageOpen).toBe(true);
-    expect(markReadMock).toHaveBeenCalledWith('not-archived-yet');
-  });
 });
 
 describe('receiveHistory() and the expanded card', () => {
@@ -180,8 +150,8 @@ describe('receiveHistory() and the expanded card', () => {
   const earlier = makeAnnouncement({ id: 'earlier' });
 
   it('lets go of an expanded id that the loaded archive shows is the latest, and keeps the page open', () => {
-    useAnnouncementsStore.getState().openPage('latest');
-    expect(useAnnouncementsStore.getState().expandedId).toBe('latest');
+    // An Earlier card is open when a newer poll moves it to the top.
+    useAnnouncementsStore.setState({ pageOpen: true, expandedId: 'latest' });
 
     useAnnouncementsStore.getState().receiveHistory([makeEntry(latest), makeEntry(earlier)]);
 
@@ -245,21 +215,16 @@ describe('closing and polling', () => {
     expect(useAnnouncementsStore.getState().pageOpen).toBe(false);
   });
 
-  it('receiveActive() leaves the page and its open card alone when the feed withdraws an announcement', () => {
+  it('receiveHistory() leaves the page and its open card alone when the feed withdraws an announcement', () => {
     const withdrawn = makeAnnouncement({ id: 'withdrawn' });
-    useAnnouncementsStore.setState({
-      active: [withdrawn],
-      history: [makeEntry(makeAnnouncement({ id: 'latest' })), makeEntry(withdrawn)],
-      pageOpen: true,
-      expandedId: 'withdrawn',
-    });
+    const archive = [makeEntry(makeAnnouncement({ id: 'latest' })), makeEntry(withdrawn)];
+    useAnnouncementsStore.setState({ history: archive, pageOpen: true, expandedId: 'withdrawn' });
 
-    // The page reads the archive, which keeps what the feed drops. This path
-    // also runs on every HMR re-sync, so closing here would close the page
-    // under a developer on every renderer edit.
-    useAnnouncementsStore.getState().receiveActive([]);
+    // The archive keeps what the feed drops, so the push after the withdrawal
+    // lists it still. This path also runs on every HMR re-sync, so closing here
+    // would close the page under a developer on every renderer edit.
+    useAnnouncementsStore.getState().receiveHistory(archive);
 
-    expect(useAnnouncementsStore.getState().active).toEqual([]);
     expect(useAnnouncementsStore.getState().pageOpen).toBe(true);
     expect(useAnnouncementsStore.getState().expandedId).toBe('withdrawn');
   });

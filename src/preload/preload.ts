@@ -811,7 +811,6 @@ const api: ElectronAPI = {
   },
 
   announcements: {
-    getActive: () => ipcRenderer.invoke(IPC.ANNOUNCEMENTS_GET),
     getHistory: () => ipcRenderer.invoke(IPC.ANNOUNCEMENTS_GET_HISTORY),
     markRead: (announcementId: string) => ipcRenderer.invoke(IPC.ANNOUNCEMENTS_MARK_READ, announcementId),
     onChanged: (callback) => {

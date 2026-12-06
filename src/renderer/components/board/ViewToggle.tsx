@@ -14,6 +14,7 @@ import { useBacklogStore } from '../../stores/backlog-store';
 import { useConfigStore } from '../../stores/config-store';
 import { useProjectStore } from '../../stores/project-store';
 import { useWorkflowStore } from '../../stores/workflow-store';
+import { BOARD_TOOLBAR_HEIGHT_PX } from '../layout/app-chrome';
 import {
   BACKLOG_TOOLBAR_COLLAPSE,
   TOOLBAR_COLLAPSE,
@@ -138,10 +139,13 @@ export const ViewToggle = React.memo(function ViewToggle() {
   return (
     // Every control below sheds its text on the step this row measured for its
     // own width (sidebar already subtracted), not the window's. The whole ladder
-    // is in toolbar-collapse.ts.
+    // is in toolbar-collapse.ts. The row is held to the header row's height, which
+    // the project panel's header, the rail's Projects item and the rail pages'
+    // headers share, so all of their lines are this row's line.
     <div
       ref={rowRef}
       className={`flex items-center px-4 pt-2 pb-2 border-b border-edge min-w-0 ${TOOLBAR_ROW_CLASS}`}
+      style={{ height: BOARD_TOOLBAR_HEIGHT_PX }}
       data-testid="view-toggle"
       {...collapseStepAttributes(collapseStep)}
     >

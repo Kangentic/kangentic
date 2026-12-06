@@ -62,7 +62,7 @@ export function KnowledgeGraphPage() {
       data-testid="knowledge-graph-page"
       data-dismiss-layer="knowledge-graph"
     >
-      <div className="h-full bg-surface border-t border-edge flex flex-col">
+      <div className="h-full bg-surface flex flex-col">
         <DetachableSurfaceHeader kind="knowledge-graph" params={{}} className={PAGE_HEADER_CLASS} popOutLabeled>
           {/* A plain lucide glyph, not a branding activity mark: those all mean
               a STATE, so one here would read as "the graph is idle" rather

@@ -4,6 +4,7 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import { OverlayPopover } from '../../OverlayPopover';
 import { Tooltip } from '../../Tooltip';
 import { usePopoverPosition } from '../../../hooks/usePopoverPosition';
+import { PANEL_FOOTER_HEIGHT_PX } from '../../layout/app-chrome';
 
 export interface SidebarFooterActionsProps {
   onAddProject: () => void;
@@ -62,7 +63,9 @@ export function SidebarFooterActions({ onAddProject, onNewGroup }: SidebarFooter
   }, [menuOpen]);
 
   return (
-    <div className="px-3 py-2 border-t border-edge">
+    // Held to one height, which the rail's Settings item beside it shares, so
+    // Settings starts on this row's line and the two cannot step apart.
+    <div className="px-3 py-2 border-t border-edge" style={{ height: PANEL_FOOTER_HEIGHT_PX }} data-testid="sidebar-footer">
       <div
         ref={containerRef}
         className="flex items-stretch rounded-md border border-edge/60 overflow-hidden focus-within:border-edge"

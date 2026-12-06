@@ -4,7 +4,6 @@ import type { EmbeddingTier } from './embedding-models';
 import type { DictationMode } from './dictation-presets';
 import type { BackgroundCommandSupport } from './background-command-spec';
 import type {
-  Announcement,
   AnnouncementArchiveEntry,
   AnnouncementsChangedPayload,
 } from './announcements';
@@ -5586,13 +5585,6 @@ export interface AppConfig {
    *  first-time user is not told about an update they never had. (The name
    *  predates the Updates page, when it recorded the What's New dialog.) */
   lastWhatsNewShownVersion: string;
-  /** Ids of in-app announcements the user has dismissed from the banner
-   *  (src/shared/announcements.ts). Auto-set on dismissal, not shown in the
-   *  settings UI. Pruned on write to ids still present in the active feed so
-   *  the array stays bounded (computeDismissedIdsAfterDismiss). Optional
-   *  because configs written before this key existed lack it until their next
-   *  save; readers guard with `?? []`. */
-  dismissedAnnouncementIds?: string[];
   /** Project ids whose onboarding checklist the user has dismissed. Global (per-machine)
    *  memory keyed by project id, like `lastActiveTaskByProject`. `undefined` means the
    *  one-time upgrade backfill (App.tsx, on first hydration) has not run yet; `[]` means
@@ -5887,7 +5879,7 @@ export type SerializedTileNode =
  * setting from a dropped one.
  *
  * Only the settings panel acts on it, and deliberately so: these channels also carry
- * window-layout blobs, model caches and announcement dismissals, none of which
+ * window-layout blobs and model caches, none of which
  * represent something a user just asked for. Sentry DESKTOP-1C.
  */
 export interface ConfigSetResult {
@@ -6074,7 +6066,6 @@ export const DEFAULT_CONFIG: AppConfig = {
   hasCompletedFirstRun: false,
   lastSeenReleaseNotesVersion: '',
   lastWhatsNewShownVersion: '',
-  dismissedAnnouncementIds: [],
   skipDeleteConfirm: false,
   skipBoardConfigConfirm: true,
   autoFocusIdleSession: false,
@@ -10905,10 +10896,9 @@ export interface ElectronAPI {
     setLanguageAndRestart: (locale: AppLocale) => Promise<void>;
   };
 
-  // Announcements (remote feed; active = filtered for this client in main.
-  // history = the local archive sidecar, which also owns per-entry read-state)
+  // Announcements (remote feed, filtered for this client in main; history = the
+  // local archive sidecar, which also owns per-entry read-state)
   announcements: {
-    getActive: () => Promise<Announcement[]>;
     getHistory: () => Promise<AnnouncementArchiveEntry[]>;
     markRead: (announcementId: string) => Promise<void>;
     onChanged: (callback: (payload: AnnouncementsChangedPayload) => void) => () => void;

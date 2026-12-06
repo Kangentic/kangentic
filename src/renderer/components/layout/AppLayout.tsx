@@ -30,7 +30,6 @@ import { AddProjectDialogs } from '../dialogs/AddProjectDialogs';
 import { HostDegradedStrip } from '../board/HostDegradedStrip';
 import { LeftoverProcessesDialog } from '../dialogs/LeftoverProcessesDialog';
 import { LanguageSuggestion } from '../language/LanguageSuggestion';
-import { AnnouncementBanner } from '../announcements/AnnouncementBanner';
 import { AnnouncementsPage } from '../announcements/AnnouncementsPage';
 import { UpdatesPage } from '../updates/UpdatesPage';
 import { useUpdaterStore } from '../../stores/updater-store';
@@ -43,7 +42,6 @@ import { ToastContainer } from './ToastContainer';
 import { DevRestartController } from './DevRestartController';
 import { WindowLayer, isWindowDormant, useWindowStore } from '../../window-manager';
 import { useSidebarResize } from '../../hooks/useSidebarResize';
-import { useElementHeight } from '../../hooks/useElementHeight';
 import { useTerminalResize, COLLAPSED_HEIGHT } from '../../hooks/useTerminalResize';
 import { forceCollapseTakesNoHeight, resolveTerminalForceCollapse } from '../../utils/terminal-force-collapse';
 import { derivePanelSessions } from '../../utils/panel-sessions';
@@ -194,11 +192,6 @@ export function AppLayout() {
   // attached below, rather than returned by the hook (see its docblock).
   const terminalContentColRef = useRef<HTMLDivElement>(null);
   const terminalPanelContainerRef = useRef<HTMLDivElement>(null);
-  // What sits above the board toolbar's line (an announcement banner, then the
-  // toolbar). The project panel's header row takes this height, so its line and
-  // the toolbar's meet even while a banner pushes the toolbar down (#1251, 5A).
-  const boardHeadRef = useRef<HTMLDivElement>(null);
-  const boardHeadHeight = useElementHeight(boardHeadRef);
   const terminalForceCollapsed = terminalForceCollapse !== null;
   const terminal = useTerminalResize(
     terminalLayout,
@@ -637,14 +630,8 @@ export function AppLayout() {
                 style={{ width: sidebar.width }}
                 inert={!sidebar.open}
               >
-                {/* A measured 0 is an empty wrapper (no project was open, so no
-                    toolbar yet), not a height: passed on, the header collapsed in
-                    the commit that mounted the toolbar and the list jumped. */}
                 <SurfaceBoundary surface="sidebar">
-                  <ProjectSidebar
-                    onToggleSidebar={sidebar.toggle}
-                    headerHeight={currentProject && boardHeadHeight ? boardHeadHeight : undefined}
-                  />
+                  <ProjectSidebar onToggleSidebar={sidebar.toggle} />
                 </SurfaceBoundary>
               </div>
             </div>
@@ -688,10 +675,7 @@ export function AppLayout() {
         )}
 
         <div className="flex-1 flex flex-col min-w-0" ref={terminalContentColRef}>
-          <div ref={boardHeadRef} className="flex-shrink-0">
-            <AnnouncementBanner />
-            {currentProject && <ViewToggle />}
-          </div>
+          {currentProject && <ViewToggle />}
           {currentProject ? (
             <>
               <HostDegradedStrip project={currentProject} />

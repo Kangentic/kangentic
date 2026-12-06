@@ -44,7 +44,7 @@ Build-excluded from production via `__KANGENTIC_DEV__` (esbuild dead-code elimin
 |---------|---------|---------|
 | `config:get` | invoke | Fetch effective AppConfig (global merged with project overrides, and the board's team-shared default base branch). An optional `projectId` reads another registered project's |
 | `config:getGlobal` | invoke | Fetch global-only AppConfig (no project overrides) |
-| `config:set` | invoke | Update global config (partial merge). Resolves `ConfigSetResult` (`{ persisted }`), which says whether the write reached disk. Only the settings panel acts on it: this channel also carries window layouts, model caches and announcement dismissals, so a failure here is not necessarily something a user asked for (Sentry DESKTOP-1C) |
+| `config:set` | invoke | Update global config (partial merge). Resolves `ConfigSetResult` (`{ persisted }`), which says whether the write reached disk. Only the settings panel acts on it: this channel also carries window layouts and model caches, so a failure here is not necessarily something a user asked for (Sentry DESKTOP-1C) |
 | `config:setSync` | sendSync | Update global config synchronously (blocks the renderer until the fs write completes); used on window close to persist the workspace layout before the renderer tears down. Puts the same boolean on `event.returnValue`, which the preload bridge discards: there is no renderer left to tell |
 | `config:getProject` | invoke | Fetch project-level config overrides |
 | `config:setProject` | invoke | Update project-level overrides; resolves `ConfigSetResult` |
@@ -318,13 +318,12 @@ Machine-global (like Config), never project-scoped. Backs Settings > Accounts an
 | `language:getInfo` | invoke | The session's language, the languages the picker offers (`SHIPPED_LOCALES`), and the OS language to offer once in the first-launch toast or null, via `ElectronAPI.language.getInfo()`. The suggestion is computed from config on every call (`computeLanguageSuggestion`), so a renderer reload after the user answered does not bring the toast back. The session's language also reaches each window synchronously on its command line (`--kangentic-locale=`, read by `language.getBootLocale()`), since the renderer loads its catalog before the first render. See [Display language and i18n](../i18n.md) |
 | `language:setAndRestart` | invoke | Save `displayLanguage`, mark the suggestion answered, and restart Kangentic, via `ElectronAPI.language.setLanguageAndRestart(locale)`. One call for the reason Graphics acceleration's is one: the language is loaded once at startup, so a save without the restart would leave the setting disagreeing with the UI. Rejects, and keeps the app up, when the language does not ship or the save does not reach disk. Restarts through the same path as `gpuHealth:setAccelerationAndRestart`. See `src/main/i18n/language-handlers.ts` |
 
-## Announcements (4 channels)
+## Announcements (3 channels)
 | Channel | Pattern | Purpose |
 |---------|---------|---------|
-| `announcements:get` | invoke | Current active announcements (remote feed, already filtered for this client's version/platform in main) |
 | `announcements:getHistory` | invoke | The local announcement archive (every announcement ever active for this client, plus read-state) |
 | `announcements:markRead` | invoke | Stamp `readAt` on one archive entry, clearing it from the unread badge on the app rail's News item |
-| `announcements:changed` | on | Event: the filtered active announcement list changed since the last poll. Carries `{ active, history }`, since both derive from the same poll |
+| `announcements:changed` | on | Event: the filtered active announcement list changed since the last poll. Carries `{ history }`, the archive after that poll; the active list stays in main |
 
 ## MCP server (2 channels)
 | Channel | Pattern | Purpose |

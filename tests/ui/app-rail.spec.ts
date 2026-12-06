@@ -14,7 +14,9 @@
  * title bar shows the open project's running terminals. The Update item appears
  * only with a pending update.
  *
- * Assertions read state and attributes, never pixels.
+ * Assertions read state and attributes. The one geometry they read is which line
+ * a row starts and ends on: Projects with the panel header and the toolbar,
+ * Settings with the panel footer, and every rail page's header with Projects.
  */
 import { test, expect, chromium, type Browser, type Page } from '@playwright/test';
 import path from 'node:path';
@@ -164,54 +166,34 @@ test('with no project registered Projects is disabled until a page shows, where 
   }
 });
 
-test('with no project open the project panel header keeps the height it has over a board', async () => {
-  // With no toolbar to measure, the header falls back to a constant copied from the
-  // toolbar's height. A toolbar change that misses it steps the header line.
+test('the project panel header is the toolbar row\'s height with and without a project open', async () => {
+  // Both are held to one constant (BOARD_TOOLBAR_HEIGHT_PX), so neither is measured
+  // from the other. A change that gives one its own height steps the header line.
   const { browser, page } = await launch(noneOpenPreConfig);
   try {
     const header = page.locator('[data-testid="project-sidebar-header"]');
     const toolbar = page.locator('[data-testid="view-toggle"]');
-    const headerHeight = () => header.evaluate((element) => element.getBoundingClientRect().height);
+    const box = (testId: string) => page.evaluate((id) => {
+      const rect = document.querySelector(`[data-testid="${id}"]`)?.getBoundingClientRect();
+      return rect ? { top: rect.top, bottom: rect.bottom, height: rect.height } : null;
+    }, testId);
 
     await expect(header).toBeVisible();
     await expect(toolbar).toHaveCount(0);
-    const heightWithNoneOpen = await headerHeight();
-
-    // Every height the header is given while the project opens. The empty wrapper
-    // measures 0, and passing that on collapsed the header for a frame, which the
-    // settled-state poll below cannot see.
-    await header.evaluate((element) => {
-      const heights: number[] = [];
-      (window as unknown as { __headerHeights: number[] }).__headerHeights = heights;
-      const record = (style: string | null) => {
-        const match = style?.match(/height:\s*([\d.]+)px/);
-        if (match) heights.push(Number(match[1]));
-      };
-      new MutationObserver((mutations) => {
-        for (const mutation of mutations) record(mutation.oldValue);
-        record(element.getAttribute('style'));
-      }).observe(element, { attributes: true, attributeFilter: ['style'], attributeOldValue: true });
-      record(element.getAttribute('style'));
-    });
+    const headerWithNoneOpen = await box('project-sidebar-header');
+    expect(Math.abs((headerWithNoneOpen?.height ?? 0) - 51), 'the header is 51px with no board').toBeLessThanOrEqual(1);
 
     await item(page, `project-row-${PROJECT_ID}`).click();
     await expect(toolbar).toBeVisible();
-    // The header takes the measured height a frame after the toolbar mounts.
-    await expect.poll(() => page.evaluate(() => {
-      const headerBox = document.querySelector('[data-testid="project-sidebar-header"]')?.getBoundingClientRect();
-      const toolbarBox = document.querySelector('[data-testid="view-toggle"]')?.getBoundingClientRect();
-      return headerBox && toolbarBox ? Math.abs(headerBox.bottom - toolbarBox.bottom) : null;
-    })).toBeLessThanOrEqual(1);
-    expect(Math.abs((await headerHeight()) - heightWithNoneOpen)).toBeLessThanOrEqual(1);
-    const heightsGiven = await page.evaluate(
-      () => (window as unknown as { __headerHeights: number[] }).__headerHeights,
-    );
-    expect(Math.min(...heightsGiven)).toBeGreaterThanOrEqual(heightWithNoneOpen - 1);
+    const headerOverBoard = await box('project-sidebar-header');
+    const toolbarBox = await box('view-toggle');
+    expect(Math.abs((toolbarBox?.height ?? 0) - 51), 'the toolbar is 51px').toBeLessThanOrEqual(1);
+    expect(Math.abs((headerOverBoard?.height ?? 0) - (headerWithNoneOpen?.height ?? 0)), 'opening a project does not change the header').toBeLessThanOrEqual(1);
+    expect(Math.abs((headerOverBoard?.bottom ?? 0) - (toolbarBox?.bottom ?? 0)), 'the header and the toolbar end on one line').toBeLessThanOrEqual(1);
   } finally {
     await browser.close();
   }
 });
-
 test('the app rail names every feature, opens each, stays in reach, and goes back to the board', async () => {
   // One boot carries every step, so the run is longer than the 15 s a single-case test gets.
   test.setTimeout(60000);
@@ -272,6 +254,52 @@ test('the app rail names every feature, opens each, stays in reach, and goes bac
       await expect(page.locator('[data-testid="titlebar-actions"] [data-testid="settings-button"]')).toHaveCount(0);
     });
 
+    await test.step('Projects and Settings start and end on the lines beside them, and every page header ends on Projects\' line', async () => {
+      const box = (selector: string) => page.evaluate((query) => {
+        const rect = document.querySelector(query)?.getBoundingClientRect();
+        return rect ? { top: rect.top, bottom: rect.bottom } : null;
+      }, selector);
+      const boxOf = async (selector: string) => {
+        const found = await box(selector);
+        if (found === null) throw new Error(`${selector} has no box`);
+        return found;
+      };
+      // Half a pixel: these rows are whole pixels on every platform, and a 1px
+      // tolerance would pass the doubled line under the title bar this step exists for.
+      const TOLERANCE = 0.5;
+      const railBox = await boxOf('[data-testid="app-rail"]');
+      const projectsBox = await boxOf('[data-testid="app-rail-projects"]');
+      const settingsBox = await boxOf('[data-testid="settings-button"]');
+      const headerBox = await boxOf('[data-testid="project-sidebar-header"]');
+      const toolbarBox = await boxOf('[data-testid="view-toggle"]');
+      const footerBox = await boxOf('[data-testid="sidebar-footer"]');
+
+      expect(Math.abs(projectsBox.top - railBox.top), 'Projects starts on the title bar\'s line').toBeLessThanOrEqual(TOLERANCE);
+      expect(Math.abs(projectsBox.bottom - headerBox.bottom), 'Projects ends on the panel header\'s line').toBeLessThanOrEqual(TOLERANCE);
+      expect(Math.abs(projectsBox.bottom - toolbarBox.bottom), 'Projects ends on the toolbar\'s line').toBeLessThanOrEqual(TOLERANCE);
+      expect(Math.abs(settingsBox.top - footerBox.top), 'Settings starts on the panel footer\'s line').toBeLessThanOrEqual(TOLERANCE);
+      expect(Math.abs(settingsBox.bottom - railBox.bottom), 'Settings ends at the rail\'s foot').toBeLessThanOrEqual(TOLERANCE);
+
+      // Every rail page sits on the title bar with no line of its own, so its
+      // header ends where Projects does. Update is always on the rail, so it is here too.
+      const railPages = [
+        { testId: 'agent-monitor-button', pageId: 'monitor-page', headerId: 'surface-header-monitor' },
+        { testId: 'knowledge-graph-button', pageId: 'knowledge-graph-page', headerId: 'surface-header-knowledge-graph' },
+        { testId: 'usage-stats-button', pageId: 'stats-page', headerId: 'surface-header-stats' },
+        { testId: 'app-rail-workflows', pageId: 'workflows-page', headerId: 'surface-header-workflows' },
+        { testId: 'announcements-button', pageId: 'announcements-page', headerId: 'announcements-header' },
+        { testId: 'update-available-button', pageId: 'updates-page', headerId: 'updates-header' },
+      ];
+      for (const { testId, pageId, headerId } of railPages) {
+        await item(page, testId).click();
+        await expect(page.locator(`[data-testid="${pageId}"]`)).toBeVisible();
+        const pageHeader = await boxOf(`[data-testid="${headerId}"]`);
+        expect(Math.abs(pageHeader.top - railBox.top), `${headerId} starts on the title bar's line`).toBeLessThanOrEqual(TOLERANCE);
+        expect(Math.abs(pageHeader.bottom - projectsBox.bottom), `${headerId} ends on Projects' line`).toBeLessThanOrEqual(TOLERANCE);
+      }
+      await item(page, 'app-rail-projects').click();
+      await expect(page.locator('[data-testid="updates-page"]')).toHaveCount(0);
+    });
     await test.step('every item fits the rail at the 964x600 window floor', async () => {
       // The rail is a column, so its floor is the height: an item past the rail's
       // bottom is cut off with no scrollbar to reach it.

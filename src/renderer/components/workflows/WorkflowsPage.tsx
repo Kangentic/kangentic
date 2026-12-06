@@ -51,7 +51,7 @@ export function WorkflowsPage() {
       data-testid="workflows-page"
       data-dismiss-layer="workflows"
     >
-      <div className="h-full bg-surface border-t border-edge flex flex-col">
+      <div className="h-full bg-surface flex flex-col">
         <WorkflowsPageBody />
       </div>
       {/* Task windows over the open workflow. The inset matches this page's own. */}

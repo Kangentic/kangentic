@@ -258,15 +258,12 @@ export function App() {
     });
     void showWaitingCrashNotice();
 
-    // Announcements: hydrate the active list (the first poll may have landed
-    // before this renderer mounted) and the local archive (which, unlike the
-    // in-memory active list, is non-empty before the first poll and offline),
-    // then stay live via the changed push.
-    void useAnnouncementsStore.getState().loadActive();
+    // Announcements: hydrate the local archive (the first poll may have landed
+    // before this renderer mounted, and the archive is non-empty before the
+    // first poll and offline), then stay live via the changed push.
     void useAnnouncementsStore.getState().loadHistory();
     const cleanupAnnouncementsChanged = window.electronAPI.announcements?.onChanged(
-      ({ active, history }) => {
-        useAnnouncementsStore.getState().receiveActive(active);
+      ({ history }) => {
         useAnnouncementsStore.getState().receiveHistory(history);
       },
     );
@@ -1694,9 +1691,7 @@ if (import.meta.hot) {
       void useSessionStore.getState().loadBrowserOffscreenTasks();
       // Stopped browser pages Pattern B: the same reason, for the red marks.
       void useSessionStore.getState().loadBrowserCrashedTasks();
-      // Announcements Pattern B: re-pull the active list and the archive from
-      // main-process truth.
-      void useAnnouncementsStore.getState().loadActive();
+      // Announcements Pattern B: re-pull the archive from main-process truth.
       void useAnnouncementsStore.getState().loadHistory();
       // Accounts Pattern B: re-pull the cards from main-process truth.
       void useAccountsStore.getState().loadAccounts();

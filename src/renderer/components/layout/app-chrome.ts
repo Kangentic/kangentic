@@ -20,14 +20,29 @@ export const APP_RAIL_WIDTH_CLASS = 'w-16';
 export const BESIDE_RAIL_CLASS = 'left-16';
 
 /**
- * The header row of a page the rail opens (Agent Monitor, Knowledge Graph, Usage,
- * Announcements). These pages open and close in place, with no motion and no
- * close button: the rail, Escape and the page's own lit rail item close them.
- *
- * 49px is the height the old 28px close button gave the row (`py-2.5` around it
- * plus the 1px bottom border; Tailwind's preflight makes it border-box). Without
- * the button the rows fell to 47px (the 26px pop-out pill) and 41px (News, title
- * only), so the header edge moved as the rail switched pages. The Changes panel's
- * header shares `DetachableSurfaceHeader` and keeps its own default.
+ * The height of the header row under the title bar, its 1px bottom line included:
+ * the board toolbar, the project panel's header, the rail's Projects item and every
+ * rail page's header. One number, so the toolbar's line runs from the rail to the
+ * window's edge, and the lit Projects fill ends on it (#1363).
  */
-export const PAGE_HEADER_CLASS = 'h-[49px] px-4';
+export const BOARD_TOOLBAR_HEIGHT_PX = 51;
+
+/**
+ * The height of the project panel's footer row (Add project), its 1px top line
+ * included, and of the rail's Settings item beside it. Settings starts on the
+ * footer's line and ends on the status bar's, as Projects does at the top.
+ */
+export const PANEL_FOOTER_HEIGHT_PX = 47;
+
+/**
+ * The header row of a page the rail opens (Agent Monitor, Knowledge Graph, Usage,
+ * Workflows, News, Update). These pages open and close in place, with no motion and
+ * no close button: the rail, Escape and the page's own lit rail item close them.
+ *
+ * `BOARD_TOOLBAR_HEIGHT_PX` tall, so a page's header line is the board toolbar's
+ * line and the switch between the board and a page never moves it. The class
+ * spells the number out because Tailwind reads source text. A page draws no top
+ * line of its own: the title bar's line is the only one above the header. The
+ * Changes panel's header shares `DetachableSurfaceHeader` and keeps its own default.
+ */
+export const PAGE_HEADER_CLASS = 'h-[51px] px-4';

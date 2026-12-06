@@ -11,10 +11,6 @@ msgstr ""
 msgid "Announcements"
 msgstr "公告"
 
-#: src/renderer/components/announcements/AnnouncementBanner.tsx
-msgid "Dismiss announcement"
-msgstr "關閉公告"
-
 #: src/renderer/components/announcements/AnnouncementsPage.tsx
 #, fuzzy
 msgctxt "announcements heading"
@@ -26,10 +22,6 @@ msgstr "較早"
 msgctxt "announcements heading"
 msgid "Latest"
 msgstr "最新"
-
-#: src/renderer/components/announcements/AnnouncementBanner.tsx
-msgid "Learn more"
-msgstr "深入了解"
 
 #: src/renderer/components/announcements/AnnouncementsPage.tsx
 #, fuzzy

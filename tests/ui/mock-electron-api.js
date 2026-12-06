@@ -1178,12 +1178,11 @@
 
   // Announcements test hooks: installed eagerly for the same reason as the
   // update-downloaded hooks above. `__mockFireAnnouncementsChanged(active,
-  // history)` also updates `__mockActiveAnnouncements` /
-  // `__mockAnnouncementHistory` so a later getActive() / getHistory() (e.g. an
-  // HMR resync) returns the same lists. History defaults to one unread archive
-  // entry per active announcement, which is what a real poll produces, so a
-  // spec only passes it explicitly to test expired or already-read entries.
-  window.__mockActiveAnnouncements = [];
+  // history)` pushes `{ history }`, as main does, and updates
+  // `__mockAnnouncementHistory` so a later getHistory() (e.g. an HMR resync)
+  // returns the same list. History defaults to one unread archive entry per
+  // active announcement, which is what a real poll produces, so a spec only
+  // passes it explicitly to test expired or already-read entries.
   window.__mockAnnouncementHistory = [];
   // Every announcements.markRead(id) call, in order. Lets a spec assert the
   // durable write was attempted even when the renderer's local history copy
@@ -1191,14 +1190,10 @@
   window.__mockAnnouncementMarkReadCalls = [];
   window.__mockAnnouncementsChangedListeners = [];
   window.__mockFireAnnouncementsChanged = function (active, history) {
-    window.__mockActiveAnnouncements = active;
     window.__mockAnnouncementHistory = history || active.map(function (announcement) {
       return { announcement: announcement, firstSeenAt: new Date().toISOString(), readAt: null };
     });
-    var payload = {
-      active: window.__mockActiveAnnouncements,
-      history: window.__mockAnnouncementHistory,
-    };
+    var payload = { history: window.__mockAnnouncementHistory };
     var listeners = window.__mockAnnouncementsChangedListeners.slice();
     listeners.forEach(function (fn) { fn(payload); });
   };
@@ -7346,9 +7341,6 @@
     },
 
     announcements: {
-      getActive: async function () {
-        return window.__mockActiveAnnouncements || [];
-      },
       getHistory: async function () {
         return window.__mockAnnouncementHistory || [];
       },
@@ -7370,7 +7362,7 @@
       onChanged: function (callback) {
         // Tests fire the changed push via
         // `window.__mockFireAnnouncementsChanged([announcement, ...])`, which
-        // delivers `{ active, history }`. The listener array and the fire hook
+        // delivers `{ history }`. The listener array and the fire hook
         // itself are installed eagerly at mock-bootstrap time (see top of
         // file), not lazily here.
         window.__mockAnnouncementsChangedListeners.push(callback);

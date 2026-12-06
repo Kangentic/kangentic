@@ -1,16 +1,13 @@
 /**
- * UI tests for the in-app announcements surface: the dismissible banner strip
- * above the board content, the Announcements page beside the app rail (the
- * latest announcement written out in full, an Earlier grid of cards that open
- * in place), the News item's unread badge, and dismissal persistence into
- * global config (dismissedAnnouncementIds).
+ * UI tests for the in-app announcements surface: the News item's unread badge
+ * on the app rail, which is the only notice a new announcement gets, and the
+ * Announcements page beside the rail (the latest announcement written out in
+ * full, an Earlier grid of cards that open in place).
  *
- * The active list is driven through the mock's eager
- * `__mockFireAnnouncementsChanged(active)` hook, which feeds the same
- * `announcements.onChanged` push App.tsx subscribes to at mount. Each test
- * seeds its own announcements with UNIQUE ids: dismissals persist in the
- * mock's global config for the life of the worker's page, so reusing an id
- * across tests would leak a dismissal into a later test.
+ * The archive is driven through the mock's eager
+ * `__mockFireAnnouncementsChanged(active, history)` hook, which feeds the same
+ * `announcements.onChanged` push App.tsx subscribes to at mount. Each fire
+ * replaces the archive wholesale, so no test inherits another's unread count.
  *
  * The page's open flag is one global boolean on the worker's shared page, so
  * every test that opens it closes it again before it ends.
@@ -19,7 +16,6 @@ import { test, expect, chromium } from '@playwright/test';
 import path from 'node:path';
 import { launchPage, createProject, waitForViteReady, gotoVite } from './helpers';
 import type { Browser, Page } from '@playwright/test';
-import type { AppConfig } from '../../src/shared/types';
 import type { Announcement } from '../../src/shared/announcements';
 
 const MOCK_SCRIPT = path.join(__dirname, 'mock-electron-api.js');
@@ -76,8 +72,8 @@ function makeHistoryEntry(
  * Firing before the mount-effect subscription registers would be a silent
  * no-op (the eager mock hook tolerates zero listeners), so wait for it.
  *
- * The push carries `{ active, history }`. Omitting `history` lets the mock
- * derive one unread entry per active announcement, which is what a real poll
+ * The push carries `{ history }`, as main's does. Omitting `history` lets the
+ * mock derive one unread entry per active announcement, which is what a real poll
  * produces; pass it explicitly to model already-read or no-longer-active
  * entries. Each fire REPLACES the history wholesale, so a test's badge count
  * never inherits from an earlier test on the same worker page.
@@ -101,10 +97,6 @@ async function fireAnnouncements(
   });
 }
 
-async function getGlobalConfig(): Promise<AppConfig> {
-  return page.evaluate(async () => window.electronAPI.config.getGlobal());
-}
-
 const announcementsPage = () => page.locator('[data-testid="announcements-page"]');
 const newsItem = () => page.locator('[data-testid="announcements-button"]');
 const badge = () => page.locator('[data-testid="announcements-unread-badge"]');
@@ -119,54 +111,29 @@ async function closeAnnouncementsPage(): Promise<void> {
   await expect(announcementsPage()).toHaveCount(0);
 }
 
-test.describe('Announcements banner and page', () => {
-  test('banner shows the pushed announcement title and clears when the feed empties', async () => {
-    const announcement = makeAnnouncement({ id: `banner-basic-${Date.now()}` });
+test.describe('Announcements page, opened from News', () => {
+  test('a pushed announcement shows only as the News badge, with nothing drawn above the toolbar', async () => {
+    const announcement = makeAnnouncement({ id: `badge-only-${Date.now()}` });
     await fireAnnouncements([announcement]);
 
-    const banner = page.locator('[data-testid="announcement-banner"]');
-    await expect(banner).toBeVisible();
-    await expect(banner).toContainText(announcement.title);
-
-    // A retracted feed (announcement removed or expired upstream) clears the
-    // banner without any user action.
-    await fireAnnouncements([]);
-    await expect(banner).toHaveCount(0);
-  });
-
-  test('the project panel header line meets the toolbar line, with and without a banner above the toolbar', async () => {
-    // The header row takes the height of the banner plus the toolbar, so the two
-    // bottom lines are one line from the rail to the window's edge (#1251, 5A).
-    // A banner pushes the toolbar down, and the header has to follow it.
-    const lineGap = () => page.evaluate(() => {
+    await expect(badge()).toContainText('1');
+    // The toolbar starts right under the title bar, on the same line as the
+    // project panel's header: there is no strip above it.
+    const topGap = await page.evaluate(() => {
       const header = document.querySelector('[data-testid="project-sidebar-header"]');
       const toolbar = document.querySelector('[data-testid="view-toggle"]');
       if (!header || !toolbar) return null;
-      return Math.abs(header.getBoundingClientRect().bottom - toolbar.getBoundingClientRect().bottom);
+      return Math.abs(header.getBoundingClientRect().top - toolbar.getBoundingClientRect().top);
     });
+    expect(topGap).not.toBeNull();
+    expect(topGap ?? Infinity).toBeLessThanOrEqual(1);
 
-    await expect.poll(lineGap).toBeLessThanOrEqual(1);
-
-    const announcement = makeAnnouncement({ id: `banner-header-line-${Date.now()}` });
-    await fireAnnouncements([announcement]);
-    const banner = page.locator('[data-testid="announcement-banner"]');
-    await expect(banner).toBeVisible();
-    // Non-vacuous: the banner really moved the toolbar down past the header's own
-    // fallback height, so a header that ignored it would leave a gap.
-    // The toolbar's parent is AppLayout's wrapper around the banner and the toolbar, which
-    // always renders, so the assertion is safe.
-    const toolbarBottom = await page.locator('[data-testid="view-toggle"]').evaluate(
-      (element) => element.getBoundingClientRect().bottom - element.parentElement!.getBoundingClientRect().top,
-    );
-    expect(toolbarBottom).toBeGreaterThan(60);
-    await expect.poll(lineGap).toBeLessThanOrEqual(1);
-
+    // A retracted feed with an emptied archive leaves nothing to count.
     await fireAnnouncements([]);
-    await expect(banner).toHaveCount(0);
-    await expect.poll(lineGap).toBeLessThanOrEqual(1);
+    await expect(badge()).toHaveCount(0);
   });
 
-  test('Learn more opens the page on that announcement with markdown, sections, per-link QR, and recorded external link', async () => {
+  test('News opens the page on that announcement with markdown, sections, per-link QR, and recorded external link', async () => {
     const id = `page-${Date.now()}`;
     const announcement = makeAnnouncement({
       id,
@@ -184,7 +151,7 @@ test.describe('Announcements banner and page', () => {
     });
     await fireAnnouncements([announcement]);
 
-    await page.locator('[data-testid="announcement-learn-more"]').click();
+    await newsItem().click();
     await expect(announcementsPage()).toBeVisible();
 
     // The only archive entry is the latest, so it is the one written out in full.
@@ -221,22 +188,22 @@ test.describe('Announcements banner and page', () => {
         .toEqual(['https://play.google.com/apps/testing/com.kangentic.mobile']);
     });
 
-    await test.step('the close button closes the page', async () => {
+    await test.step('Projects closes the page', async () => {
       await closeAnnouncementsPage();
     });
 
-    // Leave no banner behind for tests sharing this worker's page.
+    // Leave no unread entry behind for tests sharing this worker's page.
     await fireAnnouncements([]);
   });
 
-  test('a banner-opened page survives the feed dropping its announcement', async () => {
+  test('an open page survives the feed dropping its announcement', async () => {
     // The page reads the archive, which keeps an announcement after the feed
     // withdraws it, so a poll that drops it (in dev, every renderer edit) must
     // not close the page.
     const announcement = makeAnnouncement({ id: `page-retract-${Date.now()}`, title: 'Withdrawn while open' });
     await fireAnnouncements([announcement]);
 
-    await page.locator('[data-testid="announcement-learn-more"]').click();
+    await newsItem().click();
     await expect(announcementsPage()).toBeVisible();
 
     await fireAnnouncements([], [makeHistoryEntry(announcement, { readAt: new Date().toISOString() })]);
@@ -245,37 +212,6 @@ test.describe('Announcements banner and page', () => {
 
     await closeAnnouncementsPage();
     await fireAnnouncements([]);
-  });
-
-  test('dismiss persists the id to global config and promotes the next announcement', async () => {
-    const stamp = Date.now();
-    const first = makeAnnouncement({ id: `dismiss-first-${stamp}`, priority: 5 });
-    const second = makeAnnouncement({ id: `dismiss-second-${stamp}` });
-    await fireAnnouncements([first, second]);
-
-    const banner = page.locator('[data-testid="announcement-banner"]');
-    await expect(banner).toContainText(first.title);
-
-    await page.locator('[data-testid="announcement-dismiss"]').click();
-
-    // The next non-dismissed announcement takes the single banner slot.
-    await expect(banner).toContainText(second.title);
-    await expect
-      .poll(async () => (await getGlobalConfig()).dismissedAnnouncementIds)
-      .toContain(first.id);
-
-    await page.locator('[data-testid="announcement-dismiss"]').click();
-    await expect(banner).toHaveCount(0);
-    await expect
-      .poll(async () => (await getGlobalConfig()).dismissedAnnouncementIds)
-      .toContain(second.id);
-
-    // The prune-on-write in computeDismissedIdsAfterDismiss must RETAIN a
-    // previously-dismissed id whose announcement is still in the active set
-    // (only ids that dropped out of the active feed get pruned). Both `first`
-    // and `second` are still active, so both dismissed ids should survive
-    // the second dismissal's write.
-    expect((await getGlobalConfig()).dismissedAnnouncementIds).toContain(first.id);
   });
 });
 
@@ -400,7 +336,7 @@ test.describe('Announcements page and the News item', () => {
     await fireAnnouncements([]);
   });
 
-  test('the page lists announcements that are no longer active, and the banner never showed', async () => {
+  test('the page lists announcements that are no longer active', async () => {
     const stamp = Date.now();
     const retired = makeAnnouncement({ id: `history-retired-${stamp}`, title: 'Retired announcement' });
     const older = makeAnnouncement({ id: `history-older-${stamp}`, title: 'Older retired announcement' });
@@ -410,8 +346,6 @@ test.describe('Announcements page and the News item', () => {
       makeHistoryEntry(retired, { readAt: new Date().toISOString() }),
       makeHistoryEntry(older, { readAt: new Date().toISOString() }),
     ]);
-
-    await expect(page.locator('[data-testid="announcement-banner"]')).toHaveCount(0);
 
     await newsItem().click();
     await expect(latestCard()).toContainText('Retired announcement');
@@ -423,56 +357,29 @@ test.describe('Announcements page and the News item', () => {
     await fireAnnouncements([]);
   });
 
-  test('a dismissed announcement stays unread, so the badge keeps counting it', async () => {
-    // Dismissed hides the banner; read silences the badge. They are separate
-    // states in separate stores, and dismissing must not imply reading.
-    const stamp = Date.now();
-    const first = makeAnnouncement({ id: `badge-dismissed-${stamp}`, priority: 5 });
-    const second = makeAnnouncement({ id: `badge-dismissed-2-${stamp}` });
-    await fireAnnouncements([first, second]);
-    await expect(badge()).toContainText('2');
-
-    await page.locator('[data-testid="announcement-dismiss"]').click();
-    await expect(page.locator('[data-testid="announcement-banner"]')).toContainText(second.title);
-    // Banner moved on, badge did not: the first is dismissed but still unread.
-    await expect(badge()).toContainText('2');
-
-    await page.locator('[data-testid="announcement-dismiss"]').click();
-    await expect(page.locator('[data-testid="announcement-banner"]')).toHaveCount(0);
-    // Both dismissed, neither opened. News is now the ONLY way to reach them,
-    // and it still says there are two unread.
-    await expect(badge()).toContainText('2');
-
-    await newsItem().click();
-    await expect(latestCard()).toBeVisible();
-    await expect(cards()).toHaveCount(1);
-    await closeAnnouncementsPage();
-    await fireAnnouncements([]);
-  });
-
-  test('the banner marks read durably even before the local archive has loaded', async () => {
-    // Mount fires loadActive() and loadHistory() together without awaiting, so
-    // after a renderer reload the banner (served from main's already-warm
-    // cachedActive) can render and be clicked while the archive read is still
-    // in flight. Modelled here as active-with-empty-history. The mark-read IPC
-    // must still go out, or that read is silently lost forever: main owns the
-    // durable archive and the renderer's copy is only a cache.
-    const announcement = makeAnnouncement({ id: `read-before-history-${Date.now()}` });
+  test('opening the page sends the read to main even when the local copy already has it', async () => {
+    // The renderer's archive is a cache of main's, and the push that carries a
+    // new announcement races the mount-time loadHistory(), so the local copy
+    // can disagree with main's. markRead fires the IPC whatever the local copy
+    // says, or a read the cache thought it had is lost for good.
+    const announcement = makeAnnouncement({ id: `read-ahead-of-main-${Date.now()}` });
+    await fireAnnouncements([announcement], [makeHistoryEntry(announcement, { readAt: new Date().toISOString() })]);
+    await expect(badge()).toHaveCount(0);
     await page.evaluate(() => {
       (window as unknown as { __mockAnnouncementMarkReadCalls: string[] })
         .__mockAnnouncementMarkReadCalls = [];
     });
-    await fireAnnouncements([announcement], []);
-    await expect(badge()).toHaveCount(0);
 
-    await page.locator('[data-testid="announcement-learn-more"]').click();
-    await expect(announcementsPage()).toBeVisible();
+    await newsItem().click();
+    await expect(latestCard()).toHaveAttribute('data-announcement-id', announcement.id);
 
+    // At least once: main's handler is idempotent, and the dev build's double
+    // effect run sends it twice.
     await expect
       .poll(() => page.evaluate(() =>
         (window as unknown as { __mockAnnouncementMarkReadCalls: string[] })
           .__mockAnnouncementMarkReadCalls))
-      .toEqual([announcement.id]);
+      .toContain(announcement.id);
 
     await closeAnnouncementsPage();
     await fireAnnouncements([]);
@@ -525,10 +432,7 @@ test.describe('Announcements page and the News item', () => {
     await page.keyboard.press('Escape');
     await page.locator('h2:has-text("Settings")').waitFor({ state: 'hidden', timeout: 3000 });
 
-    // Two active announcements: the banner takes the higher-priority one...
-    await expect(page.locator('[data-testid="announcement-banner"]'))
-      .toContainText('Kangentic Mobile is live on iOS and Android');
-    // ...both are unread, so the badge counts exactly those two...
+    // Two unread announcements, so the badge counts exactly those two...
     await expect(badge()).toContainText('2');
 
     // ...and the archive carries a third that is NOT active, which only the
@@ -559,47 +463,14 @@ test.describe('Announcements page and the News item', () => {
 
 test.describe('Announcements mount-time pull', () => {
   // This test manages its own browser/page (not the shared per-worker one
-  // above): it needs window.__mockActiveAnnouncements seeded BEFORE React
-  // mounts, which requires a SECOND addInitScript registered after the
-  // mock's own (the mock sets __mockActiveAnnouncements = [] eagerly at
-  // bootstrap; addInitScript calls run in registration order, so registering
-  // the seed after the mock script lets it overwrite that default before
-  // page.goto ever runs the app bundle). Never fires
-  // __mockFireAnnouncementsChanged: the whole point is proving the PULL path
-  // (App.tsx's mount-effect loadActive()) works with no push at all.
-  test('the banner shows an announcement that was already active before the renderer mounted, with no push', async () => {
-    const announcement = makeAnnouncement({ id: `mount-pull-${Date.now()}`, title: 'Seeded before mount' });
-
-    await waitForViteReady(VITE_URL);
-    const isolatedBrowser = await chromium.launch({ headless: true });
-    try {
-      const context = await isolatedBrowser.newContext({ viewport: { width: 1920, height: 1080 } });
-      const isolatedPage = await context.newPage();
-
-      await isolatedPage.addInitScript({ path: MOCK_SCRIPT });
-      await isolatedPage.addInitScript((seeded) => {
-        (window as unknown as { __mockActiveAnnouncements: unknown[] }).__mockActiveAnnouncements = [seeded];
-      }, announcement as unknown as Record<string, unknown>);
-
-      await gotoVite(isolatedPage, VITE_URL);
-      await isolatedPage.waitForLoadState('load');
-      await isolatedPage.waitForSelector('text=Kangentic', { timeout: 15000 });
-
-      const banner = isolatedPage.locator('[data-testid="announcement-banner"]');
-      await expect(banner).toBeVisible();
-      await expect(banner).toContainText(announcement.title);
-    } finally {
-      await isolatedBrowser.close();
-    }
-  });
-
-  // Sibling to the banner test above, proving the OTHER half of mount-time
-  // Pattern B: the local ARCHIVE pull (loadHistory()), not the active-list pull
-  // (loadActive()). This is what keeps the News badge correct at boot and
-  // while offline, before any poll (and therefore any announcements:changed
-  // push) has ever landed - seed window.__mockAnnouncementHistory only, never
-  // fire __mockFireAnnouncementsChanged, and confirm the badge still counts the
-  // seeded unread entries.
+  // above): it needs window.__mockAnnouncementHistory seeded BEFORE React
+  // mounts, which requires a SECOND addInitScript registered after the mock's
+  // own (the mock sets __mockAnnouncementHistory = [] eagerly at bootstrap;
+  // addInitScript calls run in registration order, so the seed overwrites that
+  // default before page.goto runs the app bundle). It never fires
+  // __mockFireAnnouncementsChanged: the point is proving the mount-time archive
+  // pull (App.tsx's loadHistory(), Pattern B) keeps the News badge right at
+  // boot and offline, before any poll has pushed anything.
   test('News badges an archive that was already recorded before the renderer mounted, with no push', async () => {
     const stamp = Date.now();
     const firstUnread = makeAnnouncement({ id: `mount-pull-history-1-${stamp}` });

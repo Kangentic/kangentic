@@ -622,35 +622,6 @@ describe('store report sites', () => {
     });
   });
 
-  describe('incidental config writes whose refresh throws', () => {
-    /** The write lands, and the config read back after it is one the store cannot merge. */
-    function stubConfigWithUnreadableRefresh(failure: Error) {
-      const set = vi.fn(async () => ({ persisted: true }));
-      vi.stubGlobal('window', {
-        electronAPI: {
-          config: {
-            set,
-            get: async () => unreadableRow({ ...DEFAULT_CONFIG }, 'theme', failure),
-            getGlobal: async () => DEFAULT_CONFIG,
-          },
-        },
-      });
-      // Seeded, as after the app's first config load: the refresh then merges what it read.
-      useConfigStore.setState({ workspaceSeeded: true });
-      return set;
-    }
-
-    it('reports a dismissed announcement whose refresh throws as config/dismiss_announcement', async () => {
-      const failure = rendererDefect();
-      const set = stubConfigWithUnreadableRefresh(failure);
-
-      useConfigStore.getState().dismissAnnouncement('announcement-acme');
-
-      await vi.waitFor(() => expectReported('config', 'dismiss_announcement', failure));
-      expect(set).toHaveBeenCalledTimes(1);
-    });
-  });
-
   describe('Agent Monitor snapshots it cannot apply', () => {
     function unreadableSnapshot(failure: Error): Record<string, unknown> {
       return unreadableRow({ rows: [], generatedAt: STAMP }, 'rows', failure);

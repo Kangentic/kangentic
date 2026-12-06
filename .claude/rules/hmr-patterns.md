@@ -261,8 +261,8 @@ editing `AppLayout.tsx` did NOT remount (the memoized frame skipped the render e
 Renderer code under `src/renderer/`. Main-process state is not subject to HMR (esbuild does not
 Fast-Refresh the main process).
 
-`config-store.ts` IS pinned and self-accepts. It sits in no cycle: its only store imports are
-`announcements-store` and `project-cache`, and neither imports it back. Before the pin, any update
+`config-store.ts` IS pinned and self-accepts. It sits in no cycle: its only store import is
+`project-cache`, which does not import it back. Before the pin, any update
 that re-evaluated it (an edit to it or to anything it imports) built a second store whose
 `appVersion` was never loaded. The status bar lost its version pill, and the devtools mirror plus
 the pinned stores that import it kept reading the first instance. Its session-only values (the

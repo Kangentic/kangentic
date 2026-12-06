@@ -12,11 +12,6 @@ msgstr ""
 msgid "Announcements"
 msgstr "Annonces"
 
-#: src/renderer/components/announcements/AnnouncementBanner.tsx
-#, fuzzy
-msgid "Dismiss announcement"
-msgstr "Ignorer l'annonce"
-
 #: src/renderer/components/announcements/AnnouncementsPage.tsx
 #, fuzzy
 msgctxt "announcements heading"
@@ -28,11 +23,6 @@ msgstr "Plus anciennes"
 msgctxt "announcements heading"
 msgid "Latest"
 msgstr "Dernières"
-
-#: src/renderer/components/announcements/AnnouncementBanner.tsx
-#, fuzzy
-msgid "Learn more"
-msgstr "En savoir plus"
 
 #: src/renderer/components/announcements/AnnouncementsPage.tsx
 #, fuzzy

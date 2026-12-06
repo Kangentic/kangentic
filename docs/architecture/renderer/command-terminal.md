@@ -1114,8 +1114,9 @@ close in place, with no motion and no close button. The rail is how you leave th
 second click on the page's own lit item, or Escape. They first slid in from the window's right,
 then from the rail's edge, and the owner asked for neither. On Monitor, Graph, Usage and Workflows the
 header's top-right control is a pill that reads "Open in new window", in the Command Terminal
-pill's look at rest. Every rail page's header is 49px (`PAGE_HEADER_CLASS`, `app-chrome.ts`), so
-switching pages on the rail does not move the header edge.
+pill's look at rest. Every rail page's header is 51px (`PAGE_HEADER_CLASS`, `app-chrome.ts`), the
+board toolbar's height, so switching pages on the rail does not move the header edge, and it ends
+on the line the rail's Projects item ends on.
 
 The panel's layer starts at the app rail's right edge (`BESIDE_RAIL_CLASS`,
 `components/layout/app-chrome.ts`), as every layer under the title bar does: the pages the rail opens,
