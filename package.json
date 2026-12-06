@@ -111,7 +111,7 @@
     "@xterm/xterm": "6.1.0-beta.340",
     "@xyflow/react": "^13.0.3",
     "camera-controls": "^3.1.2",
-    "electron": "45.5.0",
+    "electron": "45.6.1",
     "electron-builder": "^26.18.1",
     "electron-updater": "^6.8.12",
     "esbuild": "^0.28.0",
