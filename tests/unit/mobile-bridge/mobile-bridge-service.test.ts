@@ -135,6 +135,7 @@ const { loadBridgeIdentity } = await import('../../../src/main/mobile-bridge/ide
 const { addOrReplaceDevice } = await import('../../../src/main/mobile-bridge/roster-store');
 const { createTransport } = await import('../../../src/main/mobile-bridge/transport/transport-factory');
 const { PushNotifier } = await import('../../../src/main/mobile-bridge/push/push-notifier');
+const { SubscriptionRegistry } = await import('../../../src/main/mobile-bridge/session/subscription-registry');
 
 /**
  * Creates and persists a real identity via the actual startPairing()
@@ -639,6 +640,61 @@ describe('MobileBridgeService.setDeviceCapabilities() stores the level and drops
 
     expect(service.listDevices()[0].accessLevel).toBe('custom');
     expect(service.pushRegistrations.list()).toEqual([]);
+    service.dispose();
+  });
+
+  it('on a connected phone, closes the feeds a lost verb opened, keeps the rest, and tells each watched board', async () => {
+    // A subscription opened before the change keeps flowing on its own, since
+    // only a new request meets the grant. So a narrowed phone that was
+    // watching agent output would keep receiving it until it reconnected.
+    const service = new MobileBridgeService({ enabled: true, relayUrl: 'wss://relay.example.com' });
+    const { deviceId } = await seedServiceWithOnePairedDevice(service);
+
+    // Stand in for an established session and its live subscriptions. The
+    // handshake and the handlers that open these are covered elsewhere; what
+    // is under test is what setDeviceCapabilities does to them.
+    const sentEvents: unknown[] = [];
+    const connectedSession = {
+      capabilities: new Set<CapabilityVerb>(CAPABILITY_VERBS),
+      isEstablished: true,
+      sendMessage: (message: unknown) => { sentEvents.push(message); },
+    };
+    const subscriptions = new SubscriptionRegistry();
+    const teardowns = {
+      stream: vi.fn(),
+      board: vi.fn(),
+      diff: vi.fn(),
+      terminalSize: vi.fn(),
+    };
+    subscriptions.set('stream:session-1', teardowns.stream);
+    subscriptions.set('board:project-1', teardowns.board);
+    subscriptions.set('diff:task-1', teardowns.diff);
+    subscriptions.set('terminal-size:session-1', teardowns.terminalSize);
+    const internals = service as unknown as {
+      sessions: Map<string, unknown>;
+      subscriptionsByDevice: Map<string, InstanceType<typeof SubscriptionRegistry>>;
+    };
+    internals.sessions.set(deviceId, connectedSession);
+    internals.subscriptionsByDevice.set(deviceId, subscriptions);
+
+    // Boards only: agent output, changes and terminal input are gone.
+    service.setDeviceCapabilities(deviceId, ['read-board']);
+
+    expect([...connectedSession.capabilities]).toEqual(['read-board']);
+    expect(subscriptions.keys()).toEqual(['board:project-1']);
+    expect(teardowns.stream).toHaveBeenCalledTimes(1);
+    expect(teardowns.diff).toHaveBeenCalledTimes(1);
+    expect(teardowns.terminalSize).toHaveBeenCalledTimes(1);
+    expect(teardowns.board).not.toHaveBeenCalled();
+    expect(sentEvents).toEqual([
+      { type: 'event', event: { kind: 'board', projectId: 'project-1', payload: { change: 'grant-changed', ids: [] } } },
+    ]);
+
+    // Saving the same set again changes nothing, so the phone is not told twice.
+    service.setDeviceCapabilities(deviceId, ['read-board']);
+    expect(sentEvents).toHaveLength(1);
+
+    internals.sessions.delete(deviceId);
     service.dispose();
   });
 });
