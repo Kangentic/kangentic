@@ -137,8 +137,56 @@ export interface PopOutDescriptor<K extends PopOutKind = PopOutKind> {
   params: PopOutParamsByKind[K];
 }
 
+/**
+ * What a warm window's page hears when an open adopts its window
+ * (`popOut:adopt`): who it now is, and the seed that open carried, if any.
+ */
+export interface PopOutAdoption {
+  descriptor: PopOutDescriptor;
+  /**
+   * Content the opener already held and handed to `popOut.open`, so the window
+   * can draw before its own first read answers. Main relays it unread, to the
+   * page that was loading at adoption only, so a reload starts from its own read. The
+   * surface checks its shape and still does its own read: a seed is what the
+   * opener showed a moment ago, never the window's source of truth.
+   */
+  seed?: unknown;
+}
+
+/**
+ * The seed a 'changes-file' open carries: the file's two sides as the Changes
+ * panel is showing them. Text only. An image, and a file past
+ * `CHANGES_FILE_SEED_MAX_CHARS`, go without one and the window reads as before.
+ */
+export interface PopOutChangesFileSeed {
+  /** The file the text belongs to. A seed for another path is ignored. */
+  filePath: string;
+  original: string;
+  modified: string;
+  language: string;
+}
+
+/**
+ * The most text, both sides together, a 'changes-file' seed carries across two
+ * IPC hops. Every open of the kind copies it, including one that only focuses
+ * an open window or builds a cold one that drops it, so it stays well under
+ * the file sizes the panel shows.
+ */
+export const CHANGES_FILE_SEED_MAX_CHARS = 256_000;
+
+/** Whether `seed` is a 'changes-file' seed for `filePath`. It crossed IPC untyped, so it is checked here. */
+export function isChangesFileSeedFor(seed: unknown, filePath: string): seed is PopOutChangesFileSeed {
+  if (typeof seed !== 'object' || seed === null) return false;
+  const candidate = seed as Partial<PopOutChangesFileSeed>;
+  return candidate.filePath === filePath
+    && typeof candidate.original === 'string'
+    && typeof candidate.modified === 'string'
+    && typeof candidate.language === 'string'
+    && candidate.original.length + candidate.modified.length <= CHANGES_FILE_SEED_MAX_CHARS;
+}
+
 // Re-exported for main and tests. The preload imports it from `pop-out-arg`.
-export { POPOUT_ARG_PREFIX } from './pop-out-arg';
+export { POPOUT_ARG_PREFIX, POPOUT_WARM_ARG_PREFIX } from './pop-out-arg';
 
 /**
  * Stable identity for one pop-out window instance. Global surfaces (no task/project)
@@ -229,6 +277,12 @@ export interface PopOutSurfaceMeta {
    *  user resize/move/maximize persists via popOutBounds as usual and wins
    *  from then on - this governs only the out-of-box open. */
   openMaximized?: boolean;
+  /** Keep ONE hidden window of this kind booted while a renderer says an open
+   *  is likely (`popOut:prewarm`), and adopt it on the open instead of building
+   *  a window then. The warm window is outside `maxInstances`. Only for a kind
+   *  with `needsWebview: false`: the webview switch is fixed when the window is
+   *  built, before its params exist. */
+  prewarm?: boolean;
 }
 
 /** The one place a surface's per-instance title is derived, shared by main and
@@ -304,6 +358,9 @@ export const POP_OUT_SURFACES: Readonly<Record<PopOutKind, PopOutSurfaceMeta>> =
     needsWebview: false,
     maxInstances: 8,
     openMaximized: true,
+    // A double-click on a file row should feel instant, so one window waits
+    // booted while a Changes panel that can open one is on screen.
+    prewarm: true,
     // "basename - #N task title": the file first so multiple diff windows stay
     // distinguishable when the taskbar truncates, the task anchor after so the
     // user never loses which task a window belongs to. The frame's header shows

@@ -2,7 +2,7 @@ import { init as sentryInit, captureException } from '@sentry/electron/renderer'
 import { filterBreadcrumb } from '../shared/sentry-breadcrumbs';
 import { SENTRY_DATA_COLLECTION } from '../shared/sentry-data-collection';
 import { errorNameOf, pathFreeCopy } from '../shared/handled-error-copy';
-import { readPopOutDescriptor } from './pop-out/read-descriptor';
+import { readPopOutDescriptor, readWarmPopOutKind } from './pop-out/read-descriptor';
 import { setRendererFailureSink } from './utils/renderer-failure';
 
 /**
@@ -37,12 +37,14 @@ export function initRendererErrorReporting(): void {
     // a scope tag set here rode every MAIN-process event too, as whichever window
     // started last. Measured in a preview: an `ipc_handler` event from main
     // carried `window_kind: main`.
-    const kind = windowKind();
+    //
+    // Read for each event, never once at init: a warm pop-out has no
+    // descriptor when this runs, and gets one when an open adopts it.
     sentryInit({
       beforeBreadcrumb: filterBreadcrumb,
       dataCollection: SENTRY_DATA_COLLECTION,
       beforeSend: (event) => {
-        event.tags = { ...event.tags, window_kind: kind };
+        event.tags = { ...event.tags, window_kind: windowKind() };
         return event;
       },
     });
@@ -54,10 +56,15 @@ export function initRendererErrorReporting(): void {
   }
 }
 
-/** `main`, or the kind of pop-out surface this window was opened for. `unknown` when it cannot be read. */
+/**
+ * `main`, or the kind of pop-out surface this window was opened for. A warm
+ * pop-out reports the kind it was built for, before and after it is adopted, so
+ * a failure in a hidden window does not read as a main-window bug. `unknown`
+ * when it cannot be read.
+ */
 export function windowKind(): string {
   try {
-    return readPopOutDescriptor()?.kind ?? 'main';
+    return readPopOutDescriptor()?.kind ?? readWarmPopOutKind() ?? 'main';
   } catch {
     // report-ok: the tag is diagnostic only; a window whose descriptor cannot be read still reports, as unknown.
     return 'unknown';

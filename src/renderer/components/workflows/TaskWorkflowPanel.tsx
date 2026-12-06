@@ -11,6 +11,7 @@ import { useToastStore } from '../../stores/toast-store';
 import { useMonitorStore } from '../../stores/monitor-store';
 import { useKnowledgeGraphStore } from '../../stores/knowledge-graph-store';
 import { useUsageDashboardStore } from '../../stores/usage-dashboard-store';
+import { isPopOutWindow } from '../../pop-out/read-descriptor';
 import { WorkflowInspector } from './WorkflowInspector';
 import { RemoveTaskDialog } from './WorkflowDialogs';
 import { DONE_COLOR_FALLBACK, findTask } from './workflow-graph';
@@ -51,7 +52,7 @@ export function TaskWorkflowPanel({ task, taskProjectId, onClose }: TaskWorkflow
     ?? (homeProjectId ? detail?.boardEnds[homeProjectId]?.done?.color : null)
     ?? DONE_COLOR_FALLBACK;
   const [removing, setRemoving] = useState(false);
-  const inPopOut = !!window.electronAPI.popOut?.descriptor;
+  const inPopOut = isPopOutWindow();
 
   useEffect(() => {
     if (!workflowId || !homeProjectId) return undefined;

@@ -103,8 +103,11 @@ describe('initRendererErrorReporting', () => {
   // say which window sent it reads like a main-window bug.
   it.each([
     ['the main window', { analytics: { errorReportingEnabled: true } }, 'main'],
-    ['a stats pop-out', { analytics: { errorReportingEnabled: true }, popOut: { descriptor: { kind: 'stats', params: {} } } }, 'stats'],
-    ['a pop-out whose kind is not one', { analytics: { errorReportingEnabled: true }, popOut: { descriptor: { kind: 'Fix Acme billing', params: {} } } }, 'main'],
+    ['a stats pop-out', { analytics: { errorReportingEnabled: true }, popOut: { getDescriptor: () => ({ kind: 'stats', params: {} }) } }, 'stats'],
+    ['a pop-out whose kind is not one', { analytics: { errorReportingEnabled: true }, popOut: { getDescriptor: () => ({ kind: 'Fix Acme billing', params: {} }) } }, 'main'],
+    // A warm window is hidden and has no descriptor yet. Its failures are its kind's, never the main window's.
+    ['a warm pop-out nobody has opened', { analytics: { errorReportingEnabled: true }, popOut: { getDescriptor: () => null, warmKind: 'changes-file' } }, 'changes-file'],
+    ['a warm pop-out whose kind is not one', { analytics: { errorReportingEnabled: true }, popOut: { getDescriptor: () => null, warmKind: 'Fix Acme billing' } }, 'main'],
   ])('tags every event from %s with its window kind', (_label, electronAPI, expected) => {
     vi.stubGlobal('window', { electronAPI, location: { hash: '' } });
 
@@ -113,6 +116,25 @@ describe('initRendererErrorReporting', () => {
     // An event that carries tags of its own keeps them, and one with none gets the tag.
     expect(stampedByBeforeSend({ tags: { source: 'renderer' } }).tags).toEqual({ source: 'renderer', window_kind: expected });
     expect(stampedByBeforeSend({}).tags).toEqual({ window_kind: expected });
+  });
+
+  // A warm window is adopted after init, so the kind is read for each event: an event
+  // sent before adoption names the warm kind, and one sent after names the adopted one.
+  it('reads the window kind per event, so adoption changes it without a second init', () => {
+    let descriptor: { kind: string; params: Record<string, never> } | null = null;
+    vi.stubGlobal('window', {
+      electronAPI: {
+        analytics: { errorReportingEnabled: true },
+        popOut: { getDescriptor: () => descriptor, warmKind: 'changes-file' },
+      },
+      location: { hash: '' },
+    });
+
+    initRendererErrorReporting();
+
+    expect(stampedByBeforeSend({}).tags).toEqual({ window_kind: 'changes-file' });
+    descriptor = { kind: 'stats', params: {} };
+    expect(stampedByBeforeSend({}).tags).toEqual({ window_kind: 'stats' });
   });
 
   // The SDK copies a renderer's scope into main's, so a tag set on the scope here

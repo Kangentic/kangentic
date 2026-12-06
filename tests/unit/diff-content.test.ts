@@ -12,7 +12,9 @@ import {
   DiffContentCache,
   EMPTY_DIFF_CONTENT,
   EMPTY_DIFF_TEXT,
+  changesFileSeedFrom,
   diffContentEqual,
+  diffContentFromSeed,
   diffContentImageBytes,
   fetchDiffContent,
   imageCompareState,
@@ -21,6 +23,7 @@ import {
   type DiffImageContent,
   type DiffImageSide,
 } from '../../src/renderer/components/dialogs/task-detail/changes/diff-content';
+import { CHANGES_FILE_SEED_MAX_CHARS } from '../../src/shared/pop-out';
 import type {
   GitDiffStatus,
   GitFileContentInput,
@@ -40,6 +43,35 @@ function tooLargeSide(size: number): DiffImageSide {
 function imageContent(original: DiffImageSide | null, modified: DiffImageSide | null, fingerprints: DiffImageContent['fingerprints'] = {}): DiffContent {
   return { text: EMPTY_DIFF_TEXT, image: { original, modified, fingerprints } };
 }
+
+// The seed is what the panel hands a file window so it can draw before its own
+// read answers. It crosses two IPC hops untyped, and the window draws it as
+// the file's diff, so a seed for another file, a malformed one, or one main
+// would have to copy megabytes of must never reach the pane.
+describe('the file window seed', () => {
+  const text: GitFileContentResult = { original: 'before\n', modified: 'after\n', language: 'typescript' };
+
+  it('round-trips a text diff from the panel\'s copy to the window\'s first content', () => {
+    const seed = changesFileSeedFrom('src/app.ts', { text, image: null });
+    expect(diffContentFromSeed(seed, 'src/app.ts')).toEqual({ text, image: null });
+  });
+
+  it('carries no image and no text past the size limit', () => {
+    expect(changesFileSeedFrom('logo.png', imageContent(imageSide('data:a'), imageSide('data:b')))).toBeUndefined();
+    const half = 'x'.repeat(CHANGES_FILE_SEED_MAX_CHARS / 2);
+    expect(changesFileSeedFrom('big.txt', { text: { original: half, modified: half, language: 'plaintext' }, image: null })).toBeDefined();
+    expect(changesFileSeedFrom('big.txt', { text: { original: half, modified: `${half}x`, language: 'plaintext' }, image: null })).toBeUndefined();
+  });
+
+  it('gives the window nothing for another file\'s seed, a malformed one, or an oversized one', () => {
+    const seed = changesFileSeedFrom('src/app.ts', { text, image: null });
+    expect(diffContentFromSeed(seed, 'src/other.ts')).toBeNull();
+    expect(diffContentFromSeed(undefined, 'src/app.ts')).toBeNull();
+    expect(diffContentFromSeed('src/app.ts', 'src/app.ts')).toBeNull();
+    expect(diffContentFromSeed({ filePath: 'src/app.ts', original: 'before', modified: 7, language: 'typescript' }, 'src/app.ts')).toBeNull();
+    expect(diffContentFromSeed({ filePath: 'src/app.ts', original: 'x'.repeat(CHANGES_FILE_SEED_MAX_CHARS), modified: 'x', language: 'plaintext' }, 'src/app.ts')).toBeNull();
+  });
+});
 
 describe('diffContentEqual', () => {
   it('treats identical text and images as equal', () => {

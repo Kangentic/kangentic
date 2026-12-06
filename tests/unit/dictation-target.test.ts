@@ -441,7 +441,7 @@ describe('resolveDictationTarget - Command Terminal priority (real stores)', () 
     expect(resolveDictationTarget()).toEqual({ kind: 'terminal', sessionId: panelSessionId });
 
     vi.stubGlobal('window', {
-      electronAPI: { popOut: { descriptor: { kind: 'browser', params: { taskId: 'task-panel', projectId } } } },
+      electronAPI: { popOut: { getDescriptor: () => ({ kind: 'browser', params: { taskId: 'task-panel', projectId } }) } },
       location: { hash: '' },
     });
     expect(resolveDictationTarget()).toBeNull();

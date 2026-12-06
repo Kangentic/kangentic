@@ -6,8 +6,8 @@ import { App } from './App';
 import { activateLocale } from './i18n';
 import { SOURCE_LOCALE } from '../shared/i18n/locales';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { readPopOutDescriptor } from './pop-out/read-descriptor';
-import { PopOutSurfaceRoot } from './pop-out/PopOutSurfaceRoot';
+import { readPopOutDescriptor, readWarmPopOutKind } from './pop-out/read-descriptor';
+import { PopOutSurfaceRoot, PopOutWarmShell } from './pop-out/PopOutSurfaceRoot';
 import { initRendererErrorReporting, reportCaughtRenderError } from './error-reporting';
 // From the shared leaf, never from './lib/ipc-error': this file has no HMR boundary
 // above it, so an edit to any plain module it imports reloads the whole dev app and
@@ -45,6 +45,9 @@ if (!document.querySelector('link[rel="icon"]')) {
 // descriptor via additionalArguments / URL hash; mount its minimal root instead of
 // the full app. See src/renderer/pop-out/ and src/shared/pop-out.ts.
 const popOutDescriptor = readPopOutDescriptor();
+// A warm pop-out window: built hidden for a kind, with no descriptor until an
+// open adopts it. Its shell waits for one, then mounts the same root.
+const warmPopOutKind = popOutDescriptor ? null : readWarmPopOutKind();
 
 function render(): void {
   const root = createRoot(document.getElementById('root')!, {
@@ -60,7 +63,11 @@ function render(): void {
   root.render(
     <React.StrictMode>
       <I18nProvider i18n={i18n}>
-        {popOutDescriptor ? (
+        {warmPopOutKind ? (
+          <ErrorBoundary>
+            <PopOutWarmShell kind={warmPopOutKind} />
+          </ErrorBoundary>
+        ) : popOutDescriptor ? (
           // Wrapped like the <App/> branch: PopOutSurfaceRoot resolves its surface and runs
           // its bootstrap at the top of render (outside its own inner ErrorBoundary), so an
           // unexpected descriptor would otherwise blank the window with no recovery UI.

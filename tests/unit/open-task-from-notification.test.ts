@@ -5,7 +5,7 @@
  *
  * Strategy: replace the project and session stores with `getState()` stubs and
  * stand in for the two `window.electronAPI` members the function reads
- * (`popOut.descriptor` and `monitor.revealTask`). The node test env has no
+ * (`popOut.getDescriptor` and `monitor.revealTask`). The node test env has no
  * `window`, so each test attaches one to `globalThis` and `afterEach` removes it.
  *
  * The cross-project branch is the part with a rule worth pinning: the pending
@@ -38,17 +38,19 @@ const revealTask = vi.fn<(projectId: string, taskId: string) => Promise<void>>()
 
 type TestWindow = {
   electronAPI: {
-    popOut: { descriptor: { kind: string; params: Record<string, never> } | null };
+    popOut: { getDescriptor: () => { kind: string; params: Record<string, never> } | null };
     monitor: { revealTask: typeof revealTask };
   };
+  location: { hash: string };
 };
 
 function installWindow(options: { inPopOut: boolean }): void {
   const testWindow: TestWindow = {
     electronAPI: {
-      popOut: { descriptor: options.inPopOut ? { kind: 'monitor', params: {} } : null },
+      popOut: { getDescriptor: () => (options.inPopOut ? { kind: 'monitor', params: {} } : null) },
       monitor: { revealTask },
     },
+    location: { hash: '' },
   };
   (globalThis as unknown as { window: TestWindow }).window = testWindow;
 }

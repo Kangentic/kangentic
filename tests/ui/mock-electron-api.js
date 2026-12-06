@@ -268,6 +268,16 @@
   // real push path (App.tsx subscribes onChanged at mount).
   let popOutOpenKeys = [];
   let popOutChangedSubscribers = [];
+  // A warm pop-out page's pending popOut.awaitAdoption() asks, and the
+  // descriptor __mockPopOut.adopt() answered them with. The seed of that
+  // adoption goes to every ask of this page, pending then or made after, as
+  // main answers every ask of the page that was loading at adoption.
+  let popOutAdoptionWaiters = [];
+  let popOutAdoptedDescriptor = null;
+  let popOutLoadedPageSeed;
+  // Every popOut.setPrewarmDemand(kind, wanted) ask, in order. Its own list:
+  // the call log above is asserted whole by specs that count opens.
+  let popOutPrewarmCalls = [];
 
   /**
    * Mirror of shared/pop-out.ts popOutInstanceKey, for the mock's isOpen(). This file is
@@ -7445,7 +7455,8 @@
     popOut: {
       // Resolves the seedable boolean (window.__mockPopOut.setOpenResult): false
       // simulates the main-side maxInstances cap refusing the open.
-      open: function (kind, params) { popOutCalls.push({ type: 'open', kind: kind, params: params }); return Promise.resolve(popOutOpenResult); },
+      // The seed is logged with the open: no window here receives it.
+      open: function (kind, params, seed) { popOutCalls.push({ type: 'open', kind: kind, params: params, seed: seed }); return Promise.resolve(popOutOpenResult); },
       close: function (kind, params) { popOutCalls.push({ type: 'close', kind: kind, params: params }); return Promise.resolve(); },
       focus: function (kind, params) { popOutCalls.push({ type: 'focus', kind: kind, params: params }); return Promise.resolve(); },
       isOpen: function (kind, params) { return Promise.resolve(popOutOpenKeys.indexOf(popOutKeyOf(kind, params)) !== -1); },
@@ -7460,7 +7471,27 @@
           if (index !== -1) popOutChangedSubscribers.splice(index, 1);
         };
       },
+      // Not on the real bridge: the slot a spec assigns to make this page a
+      // pop-out (window.electronAPI.popOut.descriptor = { kind, params }), which
+      // getDescriptor() below answers from, as the preload answers from its own.
       descriptor: null,
+      getDescriptor: function () { return window.electronAPI.popOut.descriptor; },
+      // A spec makes this page a WARM pop-out by assigning the kind
+      // (window.electronAPI.popOut.warmKind = 'changes-file'), then adopts it
+      // with window.__mockPopOut.adopt(descriptor).
+      warmKind: null,
+      // Pending until __mockPopOut.adopt() runs, as main's answer is until an
+      // open adopts the window. Stores the descriptor first, as the preload does.
+      awaitAdoption: function () {
+        if (popOutAdoptedDescriptor) {
+          return Promise.resolve({ descriptor: popOutAdoptedDescriptor, seed: popOutLoadedPageSeed });
+        }
+        return new Promise(function (resolve) { popOutAdoptionWaiters.push(resolve); });
+      },
+      setPrewarmDemand: function (kind, wanted) {
+        popOutPrewarmCalls.push({ kind: kind, wanted: wanted });
+        return Promise.resolve();
+      },
     },
 
     // Workflows. In-memory, on each task's own board's swimlanes (boardLanes:
@@ -9611,6 +9642,7 @@
   window.__mockPopOut = {
     reset: function () {
       popOutCalls = [];
+      popOutPrewarmCalls = [];
       popOutOpenResult = true;
       // The open SET is reset too, not just the call log: a shared-page suite
       // that fires a push would otherwise leave a surface reported as detached
@@ -9622,9 +9654,28 @@
     getCalls: function () {
       return popOutCalls.slice();
     },
+    /** What the page asked main to keep warm, as { kind, wanted } in order. */
+    getPrewarmCalls: function () {
+      return popOutPrewarmCalls.slice();
+    },
     /** Seed what popOut.open resolves: false = the maxInstances cap refused. */
     setOpenResult: function (value) {
       popOutOpenResult = value;
+    },
+    /**
+     * Adopt this page as main adopts a warm pop-out window: store the
+     * descriptor where getDescriptor() reads it, then answer every pending
+     * awaitAdoption() with it and the seed the adopting open carried, if any.
+     * A later ask of this page resolves with the same descriptor and seed, as
+     * main answers every ask of the page that was loading at adoption.
+     */
+    adopt: function (descriptor, seed) {
+      popOutAdoptedDescriptor = descriptor;
+      window.electronAPI.popOut.descriptor = descriptor;
+      var waiters = popOutAdoptionWaiters;
+      popOutAdoptionWaiters = [];
+      popOutLoadedPageSeed = seed;
+      waiters.forEach(function (resolve) { resolve({ descriptor: descriptor, seed: seed }); });
     },
   };
 

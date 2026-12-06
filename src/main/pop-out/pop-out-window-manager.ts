@@ -1,9 +1,9 @@
 import { BrowserWindow, nativeImage, screen } from 'electron';
 import type { ConfigManager } from '../config/config-manager';
 import { applyDevTaskbarIdentity, resolveBackgroundColor, resolveIconPath, resolveRendererIndexPath, resolvePopOutBounds, savePopOutBounds } from '../window-utils';
-import { POP_OUT_SURFACES, POPOUT_ARG_PREFIX, popOutInstanceKey, resolveSurfaceTitle } from '../../shared/pop-out';
+import { POP_OUT_SURFACES, POPOUT_ARG_PREFIX, POPOUT_WARM_ARG_PREFIX, popOutInstanceKey, resolveSurfaceTitle } from '../../shared/pop-out';
 import { translateText } from '../i18n/main-i18n';
-import type { PopOutChangesFileParams, PopOutDescriptor, PopOutKind, PopOutParams, PopOutProjectParams, PopOutTaskParams } from '../../shared/pop-out';
+import type { PopOutAdoption, PopOutChangesFileParams, PopOutDescriptor, PopOutKind, PopOutParams, PopOutProjectParams, PopOutTaskParams } from '../../shared/pop-out';
 import { cascadePopOutPosition } from './cascade';
 import { trackFeatureUsed } from '../analytics/usage';
 import { isErrorReportingActive } from '../analytics/error-reporting';
@@ -24,6 +24,21 @@ const BOUNDS_SAVE_DEBOUNCE_MS = 500;
  *  again, once an agent resize has finished. See `suppressBoundsSave`. */
 const BOUNDS_SAVE_SETTLE_MS = 250;
 
+/**
+ * How long a warm window waits to be built once one is wanted. It is the
+ * debounce for a Changes pane that opens and closes at once, and the gap that
+ * keeps a new warm boot from competing with the window just opened.
+ */
+export const PREWARM_BUILD_DELAY_MS = 400;
+
+/** How long an unwanted warm window is kept, so toggling a pane does not start
+ *  and end a renderer process each time. */
+export const PREWARM_LINGER_MS = 30_000;
+
+/** Warm windows that may fail in a row (a crashed renderer, a page that did not
+ *  load) before warming stops until demand starts over or a warm window is adopted. */
+export const PREWARM_FAILURE_LIMIT = 2;
+
 interface PopOutOpenContext {
   /** MAIN_WINDOW_VITE_DEV_SERVER_URL, or null in a production build. */
   devServerUrl: string | null;
@@ -40,18 +55,54 @@ interface PopOutOpenContext {
    *  save(), so a private instance would clobber unrelated settings written meanwhile.
    *  Resolved lazily (called at save time) because the context is built after configure(). */
   getConfigManager: () => ConfigManager;
+  /** False once the main window is gone or the app is quitting. Asked when a
+   *  warm window is about to be built, never when the build is scheduled: a
+   *  hidden window built after the main window's sweep would hold the window
+   *  count above zero, and the app could not quit. */
+  canPrewarm: () => boolean;
+}
+
+type SavedPopOutBounds = NonNullable<ReturnType<typeof resolvePopOutBounds>>;
+
+/** One constructed window and what decides when it is shown. */
+interface BuiltPopOut {
+  kind: PopOutKind;
+  window: BrowserWindow;
+  /** Read at construction: a destroyed window's `webContents` cannot be asked. */
+  webContentsId: number;
+  /** The saved bounds the constructor was given, or null when it took the kind's defaults. */
+  builtWithBounds: SavedPopOutBounds | null;
+  /** Main-frame loads started. Past the first, the page is reloading. */
+  navigationsStarted: number;
+  /** The page has something to show: it painted or finished loading, and no reload has started since. */
+  pageReady: boolean;
+  /** Set once the window has an identity and may be shown. */
+  revealRequest: { takeFocus: boolean; maximize: boolean } | null;
+  revealed: boolean;
 }
 
 interface TrackedPopOut {
   kind: PopOutKind;
   params: PopOutParams;
   window: BrowserWindow;
+  webContentsId: number;
   boundsTimer: ReturnType<typeof setTimeout> | null;
   /** How many agent-driven resizes are in flight against this window. */
   agentResizeDepth: number;
   /** Epoch ms until which a bounds save is still attributed to an agent
    *  resize that has just finished. See `suppressBoundsSave`. */
   agentResizeSettledUntil: number;
+  /** The seed of the open that adopted this window, for every ask the page
+   *  that was loading then makes. Dropped when a reload starts, so the page a
+   *  reload loads gets none. */
+  loadedPageSeed?: unknown;
+}
+
+/** The one hidden window kept booted ahead of an open. It is in no other list. */
+interface WarmPopOut {
+  built: BuiltPopOut;
+  /** The page's pending `popOut:adopt` asks, answered when the window is adopted. */
+  adoptionWaiters: Array<(adoption: PopOutAdoption | null) => void>;
 }
 
 function isTaskParams(params: PopOutParams): params is PopOutTaskParams {
@@ -66,11 +117,23 @@ function isProjectParams(params: PopOutParams): params is PopOutProjectParams {
     && typeof candidate.projectName === 'string';
 }
 
+function sameBounds(first: SavedPopOutBounds, second: SavedPopOutBounds | null): boolean {
+  return second !== null
+    && first.x === second.x && first.y === second.y
+    && first.width === second.width && first.height === second.height;
+}
+
 /**
  * Opens, tracks, focuses, and closes OS-level pop-out BrowserWindows for detachable UI
  * surfaces (usage stats, git changes, the task Browser pane). This is the ONLY other
  * place in the app (besides createWindow() in src/main/index.ts) that constructs a
  * BrowserWindow - see .claude/rules/pop-out-surface-registry.md.
+ *
+ * A window gets its identity in one of two ways. A cold open builds the window
+ * with its descriptor on the command line. A kind marked `prewarm` may instead
+ * have ONE hidden window built ahead of time with only its kind, which `open()`
+ * adopts: the window is already booted, so it shows at once and its page takes
+ * the descriptor through `popOut:adopt`.
  *
  * A module singleton (mirroring browserPaneRegistry / the updater module) so it is
  * reachable from the broadcast helper and the synchronous shutdown path without
@@ -80,10 +143,19 @@ export class PopOutWindowManager {
   private readonly windows = new Map<string, TrackedPopOut>();
   private openContext: PopOutOpenContext | null = null;
 
+  private warm: WarmPopOut | null = null;
+  /** Who wants a warm window: sender webContents id, then kind, then how many
+   *  of that sender's panels asked. A count, because one renderer can show
+   *  several Changes panels and each reports for itself. */
+  private readonly prewarmDemand = new Map<number, Map<PopOutKind, number>>();
+  private warmTimer: { purpose: 'build' | 'release'; handle: ReturnType<typeof setTimeout> } | null = null;
+  private warmFailures = 0;
+
   /** Called once from createWindow() after the Vite build constants and __dirname are
    *  in scope. Safe to call again (e.g. on macOS re-activate); simply replaces the context. */
   configure(openContext: PopOutOpenContext): void {
     this.openContext = openContext;
+    this.reconcileWarm();
   }
 
   /** Open a surface's pop-out window, or focus it if already open. Returns null (no
@@ -96,11 +168,16 @@ export class PopOutWindowManager {
    *  keyboard. That is required, not cosmetic, for an AGENT-initiated open: an
    *  agent action must never move the user's focus, and a window appearing over
    *  what someone is typing into is the loudest possible version of that. See
-   *  `.claude/rules/agent-driven-focus.md`. */
+   *  `.claude/rules/agent-driven-focus.md`.
+   *
+   *  `options.seed` is content the opener already holds for the window to draw
+   *  first (see `PopOutAdoption`). It is never read here. A window adopted warm
+   *  gets it with its descriptor; a window built cold has its descriptor on the
+   *  command line and asks for nothing, so its seed is dropped. */
   open<K extends PopOutKind>(
     kind: K,
     params: PopOutParams<K>,
-    options: { focus?: boolean } = {},
+    options: { focus?: boolean; seed?: unknown } = {},
   ): BrowserWindow | null {
     const takeFocus = options.focus !== false;
     const key = popOutInstanceKey(kind, params);
@@ -133,130 +210,68 @@ export class PopOutWindowManager {
     // Kind-wide window cap, enforced here because this is the only place that can
     // see every live window (a pop-out renderer never receives POPOUT_CHANGED, so
     // a renderer-side count cannot hold). Focusing an existing instance above
-    // never counts against the cap.
-    const liveOfKind = [...this.windows.values()]
-      .filter((tracked) => tracked.kind === kind && !tracked.window.isDestroyed()).length;
+    // never counts against the cap, and neither does the warm window, which is
+    // not open until it is adopted.
+    const liveOfKind = this.liveCountOfKind(kind);
     if (meta.maxInstances !== undefined && liveOfKind >= meta.maxInstances) return null;
 
-    const savedBounds = resolvePopOutBounds(kind);
-    const iconImage = nativeImage.createFromPath(resolveIconPath());
     const descriptor: PopOutDescriptor<K> = { kind, params };
-    const encodedDescriptor = Buffer.from(JSON.stringify(descriptor), 'utf-8').toString('base64');
+    // The OS title, in the session language: main resolves it with its own
+    // translator, and the renderer gives document.title the same value.
+    const title = translateText(resolveSurfaceTitle(meta, params));
 
-    const win = new BrowserWindow({
-      icon: iconImage,
-      ...(savedBounds ?? meta.defaultBounds),
-      minWidth: meta.minSize.width,
-      minHeight: meta.minSize.height,
-      // The OS title, in the session language: main resolves it with its own
-      // translator, and the renderer gives document.title the same value.
-      title: translateText(resolveSurfaceTitle(meta, params)),
-      backgroundColor: resolveBackgroundColor(),
-      show: false,
-      titleBarStyle: 'hidden',
-      ...(process.platform === 'darwin' ? { trafficLightPosition: { x: 12, y: 12 } } : {}),
-      webPreferences: {
-        preload: openContext.preloadPath,
-        contextIsolation: true,
-        nodeIntegration: false,
-        webviewTag: meta.needsWebview,
-        additionalArguments: [
-          `${POPOUT_ARG_PREFIX}${encodedDescriptor}`,
-          // Mirrors createWindow() in index.ts: preload derives
-          // analytics.errorReportingEnabled per-window from this flag, so a
-          // window factory that omits it silently disables renderer Sentry
-          // for every window it creates.
-          ...(isErrorReportingActive() ? ['--kangentic-error-reporting'] : []),
-          // Mirrors createWindow() too: the pop-out renders in the session's
-          // language from its first frame.
-          localeArgument(),
-        ],
-      },
-    });
+    const warm = this.takeWarm(kind);
+    let built: BuiltPopOut;
+    let savedBounds: SavedPopOutBounds | null;
+    if (warm) {
+      built = warm.built;
+    } else {
+      const encodedDescriptor = Buffer.from(JSON.stringify(descriptor), 'utf-8').toString('base64');
+      built = this.constructWindow(kind, `${POPOUT_ARG_PREFIX}${encodedDescriptor}`, title, openContext);
+    }
+    const win = built.window;
 
-    // Mirrors createWindow() in index.ts: a window's console output reaches the
-    // log file only through this.
-    mirrorRendererConsole(win.webContents);
+    // Until the window is tracked below, nothing else can reach it: not
+    // destroyAll(), and for an adopted window not the warm slot either. A
+    // throw here would leave a hidden window that keeps the app from quitting,
+    // so it is destroyed before the throw goes on.
+    try {
+      savedBounds = warm ? this.updateAdoptedWindow(built, title) : built.builtWithBounds;
 
-    // Windows/Linux taskbar icon: the constructor `icon:` option alone is not always
-    // sufficient (createWindow() in index.ts sets it explicitly for the same reason).
-    // macOS uses the app bundle / dock icon, so it is skipped there.
-    if (process.platform !== 'darwin') win.setIcon(iconImage);
-    applyDevTaskbarIdentity(win);
-
-    // Adoption signal on genuine creation only (the focus/cap early returns
-    // above never reach here); trackFeatureUsed dedups to once per day.
-    trackFeatureUsed('popout_window');
-
-    // Saved bounds are keyed by KIND, so every additional live window of this kind
-    // would restore exactly stacked on the first. Cascade it down-right instead.
-    // Done post-construction (the window is still `show: false`, so no flicker)
-    // because meta.defaultBounds carries no x/y - Electron centers the window,
-    // and getBounds() is the first place the resolved position exists.
-    if (liveOfKind > 0) {
-      const currentBounds = win.getBounds();
-      const workArea = screen.getDisplayMatching(currentBounds).workArea;
-      const cascaded = cascadePopOutPosition(currentBounds, liveOfKind, workArea);
-      win.setPosition(cascaded.x, cascaded.y);
+      // Saved bounds are keyed by KIND, so every additional live window of this kind
+      // would restore exactly stacked on the first. Cascade it down-right instead.
+      // Done post-construction (the window is still hidden, so no flicker)
+      // because meta.defaultBounds carries no x/y - Electron centers the window,
+      // and getBounds() is the first place the resolved position exists.
+      if (liveOfKind > 0) {
+        const currentBounds = win.getBounds();
+        const workArea = screen.getDisplayMatching(currentBounds).workArea;
+        const cascaded = cascadePopOutPosition(currentBounds, liveOfKind, workArea);
+        win.setPosition(cascaded.x, cascaded.y);
+      }
+    } catch (error) {
+      if (warm) this.settleAdoptionWaiters(warm, null);
+      if (!win.isDestroyed()) win.destroy();
+      if (warm) this.reconcileWarm();
+      throw error;
     }
 
-    // Reveal the window exactly once. `ready-to-show` is the preferred (no-flash)
-    // trigger, but a second BrowserWindow does not reliably emit it in every
-    // Electron/dev-server setup - a window created with `show: false` whose
-    // ready-to-show is missed would stay invisible forever (and focus()/restore()
-    // cannot rescue a never-shown window). So we also reveal on load completion,
-    // and even on load FAILURE (surfacing the error) so the window is never
-    // created-but-invisible. `backgroundColor` above prevents a white flash if
-    // did-finish-load wins the race before first paint.
-    let hasShown = false;
-    const reveal = () => {
-      if (hasShown || win.isDestroyed()) return;
-      hasShown = true;
-      // Saved state wins; with none saved yet, an openMaximized kind starts
-      // maximized out of the box (un-maximize restores the defaultBounds float,
-      // cascade offset included - the constructor bounds are the restore rect).
-      if (savedBounds ? savedBounds.maximized : meta.openMaximized) win.maximize();
-      // `showInactive` rather than `show` for an agent-initiated open: it puts
-      // the window on screen without raising it over what the user is doing or
-      // moving the keyboard into it.
-      if (takeFocus) {
-        win.show();
-        win.focus();
-      } else {
-        win.showInactive();
-      }
-    };
-    win.once('ready-to-show', reveal);
-    win.webContents.once('did-finish-load', reveal);
-    // `on`, not `once`: a subframe's failure or an aborted load (-3, the window closed
-    // mid-load or a dev reload superseding it) must not use up the main frame's report.
-    win.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
-      if (!isMainFrame || errorCode === CHROMIUM_ERR_ABORTED) return;
-      console.error(`[pop-out] ${kind} failed to load ${validatedURL}: ${errorCode} ${errorDescription}`);
-      // A packaging defect when it fires: the window's own page did not load.
-      // The kind and Chromium's code only, never the URL.
-      const failed = new Error(`A pop-out window failed to load (${errorCode})`);
-      failed.name = 'PopOutLoadFailedError';
-      popOutLoadReporter.report(failed, { tags: { kind, error_code: String(errorCode) } });
-      reveal();
-    });
-
-    // A failed load also rejects these. `did-fail-load` above reports it, so the
-    // rejection is answered here rather than left unhandled with the URL in it.
-    const loading = openContext.devServerUrl
-      ? win.loadURL(`${openContext.devServerUrl}#${kind}`)
-      : win.loadFile(resolveRendererIndexPath(openContext.viteName), { hash: kind });
-    // report-ok: did-fail-load above reports the same failure by kind and code.
-    void Promise.resolve(loading).catch(() => undefined);
+    // Adoption signal on a genuine open only (the focus/cap early returns above
+    // never reach here, and a warm window nobody opened never does either);
+    // trackFeatureUsed dedups to once per day.
+    trackFeatureUsed('popout_window');
 
     const tracked: TrackedPopOut = {
       kind,
       params,
       window: win,
+      webContentsId: built.webContentsId,
       boundsTimer: null,
       agentResizeDepth: 0,
       agentResizeSettledUntil: 0,
     };
+    // Attached after the bounds and cascade above, so placing an adopted window
+    // is never saved as the user's own move.
     const scheduleBoundsSave = () => {
       if (tracked.boundsTimer) clearTimeout(tracked.boundsTimer);
       tracked.boundsTimer = setTimeout(() => {
@@ -285,10 +300,29 @@ export class PopOutWindowManager {
       if (tracked.boundsTimer) clearTimeout(tracked.boundsTimer);
       this.windows.delete(key);
       this.emitOpenSetChanged();
+      // A kind that was at its cap has room for a warm window again.
+      this.reconcileWarm();
     });
 
     this.windows.set(key, tracked);
     this.emitOpenSetChanged();
+
+    // Saved state wins; with none saved yet, an openMaximized kind starts
+    // maximized out of the box (un-maximize restores the defaultBounds float,
+    // cascade offset included - the constructor bounds are the restore rect).
+    this.requestReveal(built, takeFocus, savedBounds ? savedBounds.maximized : meta.openMaximized === true);
+
+    // The page was told nothing until now. Its pending asks hear now; one that
+    // has not asked yet (still booting) is answered from the tracked window
+    // when it does. The seed stays for every ask of the page loading now,
+    // because StrictMode's effect asks twice and listens to its last ask only.
+    if (warm) {
+      tracked.loadedPageSeed = options.seed;
+      this.settleAdoptionWaiters(warm, { descriptor, seed: options.seed });
+    }
+    // Restart the build delay, so the next warm boot does not compete with the
+    // window that just opened.
+    this.reconcileWarm({ restartBuildDelay: true });
     return win;
   }
 
@@ -373,7 +407,8 @@ export class PopOutWindowManager {
     };
   }
 
-  /** Instance keys of every currently-open (non-destroyed) pop-out window. */
+  /** Instance keys of every currently-open (non-destroyed) pop-out window. The
+   *  warm window is not open, so it is never listed. */
   listOpenKeys(): string[] {
     const keys: string[] = [];
     for (const [key, tracked] of this.windows) {
@@ -382,7 +417,11 @@ export class PopOutWindowManager {
     return keys;
   }
 
-  /** Live pop-out windows whose surface declared `channel` in its fan-out list. */
+  /** Live pop-out windows whose surface declared `channel` in its fan-out list.
+   *  Of this fan-out the warm window hears a config change only, which keeps
+   *  its theme current. Every other fan-out push (a diff watcher's tick, model
+   *  progress) would wake a hidden renderer for a page that shows nothing. A
+   *  push sent to every window (`BrowserWindow.getAllWindows()`) still reaches it. */
   windowsForChannel(channel: string): BrowserWindow[] {
     const result: BrowserWindow[] = [];
     for (const tracked of this.windows.values()) {
@@ -391,14 +430,75 @@ export class PopOutWindowManager {
         result.push(tracked.window);
       }
     }
+    const warm = this.warm;
+    if (
+      warm
+      && channel === IPC.CONFIG_CHANGED
+      && !warm.built.window.isDestroyed()
+      && POP_OUT_SURFACES[warm.built.kind].channels.includes(channel)
+    ) {
+      result.push(warm.built.window);
+    }
     return result;
   }
 
-  /** Synchronous, idempotent teardown of every tracked pop-out window. Used on main
-   *  window close and during the synchronous shutdown path - no await, per
-   *  .claude/rules/synchronous-shutdown.md. Snapshots the map before iterating because
-   *  destroy() fires 'closed' synchronously, which mutates this.windows mid-iteration. */
+  /**
+   * A page's ask for its descriptor (`popOut:adopt`). The warm window's page
+   * waits until `open()` adopts the window, and hears the seed that open
+   * carried. A page whose window is already open is answered at once: that is
+   * an adopted window whose page asks after the adoption, which gets the seed
+   * kept for it, or one that reloaded, whose command line still names only its
+   * kind and which gets no seed. Any other page gets null.
+   */
+  awaitAdoption(webContentsId: number): Promise<PopOutAdoption | null> {
+    const warm = this.warm;
+    if (warm && warm.built.webContentsId === webContentsId) {
+      return new Promise((resolve) => {
+        warm.adoptionWaiters.push(resolve);
+      });
+    }
+    const tracked = this.trackedForWebContents(webContentsId);
+    if (!tracked) return Promise.resolve(null);
+    return Promise.resolve({ descriptor: { kind: tracked.kind, params: tracked.params }, seed: tracked.loadedPageSeed });
+  }
+
+  /**
+   * One panel of the renderer `webContentsId` says an open of `kind` became
+   * likely (`wanted`) or stopped being so. Ignored for a kind that is not
+   * `prewarm`. The warm window is built after `PREWARM_BUILD_DELAY_MS` of
+   * standing demand and kept `PREWARM_LINGER_MS` past the last of it.
+   */
+  setPrewarmDemand(webContentsId: number, kind: PopOutKind, wanted: boolean): void {
+    if (POP_OUT_SURFACES[kind]?.prewarm !== true) return;
+    const hadDemand = this.prewarmDemand.size > 0;
+    const kinds = this.prewarmDemand.get(webContentsId) ?? new Map<PopOutKind, number>();
+    const count = (kinds.get(kind) ?? 0) + (wanted ? 1 : -1);
+    if (count > 0) kinds.set(kind, count);
+    else kinds.delete(kind);
+    if (kinds.size > 0) this.prewarmDemand.set(webContentsId, kinds);
+    else this.prewarmDemand.delete(webContentsId);
+    // Demand starting over is a new chance for a kind whose warm windows failed.
+    if (!hadDemand && this.prewarmDemand.size > 0) this.warmFailures = 0;
+    this.reconcileWarm();
+  }
+
+  /** Drop everything a renderer asked for. Called when its page navigates
+   *  away, crashes or is destroyed: a reload runs no effect cleanup, so the
+   *  page never withdraws its own asks. */
+  clearPrewarmDemand(webContentsId: number): void {
+    if (!this.prewarmDemand.delete(webContentsId)) return;
+    this.reconcileWarm();
+  }
+
+  /** Synchronous, idempotent teardown of every pop-out window, the warm one
+   *  included. Used when the main window closes and during the synchronous
+   *  shutdown path - no await, per .claude/rules/synchronous-shutdown.md.
+   *  Snapshots the map before iterating because destroy() fires 'closed'
+   *  synchronously, which mutates this.windows mid-iteration. */
   destroyAll(): void {
+    // First, so nothing a closing window does below can ask for a new warm one.
+    this.prewarmDemand.clear();
+    this.clearWarmTimer();
     const tracked = [...this.windows.values()];
     for (const entry of tracked) {
       if (entry.boundsTimer) {
@@ -408,6 +508,322 @@ export class PopOutWindowManager {
       if (!entry.window.isDestroyed()) entry.window.destroy();
     }
     this.windows.clear();
+    // The hidden window is as much a window as the rest: left alive it holds
+    // the window count above zero, the app never quits, and on Windows the
+    // next launch finds the single-instance lock taken.
+    this.releaseWarm();
+    // A window closing above may have armed the linger for the warm window.
+    this.clearWarmTimer();
+  }
+
+  /**
+   * Build one window and start its page. `bootArgument` is what tells the
+   * page who it is: a descriptor for a cold open, or the kind alone for a warm
+   * window. Everything here is fixed by the kind, the title aside, so a warm
+   * window needs only its title and placement brought up to date when adopted.
+   */
+  private constructWindow(kind: PopOutKind, bootArgument: string, title: string, openContext: PopOutOpenContext): BuiltPopOut {
+    const meta = POP_OUT_SURFACES[kind];
+    const savedBounds = resolvePopOutBounds(kind);
+    const iconImage = nativeImage.createFromPath(resolveIconPath());
+
+    const win = new BrowserWindow({
+      icon: iconImage,
+      ...(savedBounds ?? meta.defaultBounds),
+      minWidth: meta.minSize.width,
+      minHeight: meta.minSize.height,
+      title,
+      backgroundColor: resolveBackgroundColor(),
+      show: false,
+      titleBarStyle: 'hidden',
+      ...(process.platform === 'darwin' ? { trafficLightPosition: { x: 12, y: 12 } } : {}),
+      webPreferences: {
+        preload: openContext.preloadPath,
+        contextIsolation: true,
+        nodeIntegration: false,
+        webviewTag: meta.needsWebview,
+        additionalArguments: [
+          bootArgument,
+          // Mirrors createWindow() in index.ts: preload derives
+          // analytics.errorReportingEnabled per-window from this flag, so a
+          // window factory that omits it silently disables renderer Sentry
+          // for every window it creates.
+          ...(isErrorReportingActive() ? ['--kangentic-error-reporting'] : []),
+          // Mirrors createWindow() too: the pop-out renders in the session's
+          // language from its first frame.
+          localeArgument(),
+        ],
+      },
+    });
+
+    const built: BuiltPopOut = {
+      kind,
+      window: win,
+      webContentsId: win.webContents.id,
+      builtWithBounds: savedBounds,
+      navigationsStarted: 0,
+      pageReady: false,
+      revealRequest: null,
+      revealed: false,
+    };
+
+    // Mirrors createWindow() in index.ts: a window's console output reaches the
+    // log file only through this.
+    mirrorRendererConsole(win.webContents);
+
+    // Windows/Linux taskbar icon: the constructor `icon:` option alone is not always
+    // sufficient (createWindow() in index.ts sets it explicitly for the same reason).
+    // macOS uses the app bundle / dock icon, so it is skipped there.
+    if (process.platform !== 'darwin') win.setIcon(iconImage);
+    applyDevTaskbarIdentity(win);
+
+    // The page is ready on its first paint or when it finishes loading.
+    // `ready-to-show` is the preferred (no-flash) signal, but a second
+    // BrowserWindow does not reliably emit it in every Electron/dev-server
+    // setup - a window created with `show: false` whose ready-to-show is missed
+    // would stay invisible forever (and focus()/restore() cannot rescue a
+    // never-shown window). So load completion counts too, and so does a load
+    // FAILURE below (surfacing the error), so an open window is never
+    // created-but-invisible. `backgroundColor` above prevents a white flash if
+    // did-finish-load wins the race before first paint.
+    win.once('ready-to-show', () => {
+      // A first paint that lands after a reload began says nothing about the
+      // page now loading.
+      if (built.navigationsStarted <= 1) this.markPageReady(built);
+    });
+    win.webContents.on('did-finish-load', () => {
+      this.markPageReady(built);
+    });
+    win.webContents.on('did-start-navigation', (details) => {
+      if (!details.isMainFrame || details.isSameDocument) return;
+      built.navigationsStarted += 1;
+      // A warm page that reloads (a dev server's full reload reaches every
+      // page) is blank until it loads again, so an adoption meanwhile waits for
+      // it instead of showing an empty frame. A window already shown stays shown.
+      built.pageReady = false;
+      // The asks belonged to the page that is going away. The new one asks again.
+      const warm = this.warm;
+      if (warm && warm.built === built) this.settleAdoptionWaiters(warm, null);
+      // A seed is for the page that was loading when the window was adopted.
+      // The page a reload loads starts from its own read. The first load is
+      // that page, so an adoption that lands before its event keeps the seed.
+      if (built.navigationsStarted > 1) {
+        const tracked = this.trackedForWebContents(built.webContentsId);
+        if (tracked) tracked.loadedPageSeed = undefined;
+      }
+    });
+    // `on`, not `once`: a subframe's failure or an aborted load (-3, the window closed
+    // mid-load or a dev reload superseding it) must not use up the main frame's report.
+    win.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
+      if (!isMainFrame || errorCode === CHROMIUM_ERR_ABORTED) return;
+      const isWarm = this.warm?.built === built;
+      console.error(`[pop-out] ${kind} failed to load ${validatedURL}: ${errorCode} ${errorDescription}`);
+      // A packaging defect when it fires: the window's own page did not load.
+      // The kind, Chromium's code and whether anyone was waiting to see it,
+      // never the URL.
+      const failed = new Error(`A pop-out window failed to load (${errorCode})`);
+      failed.name = 'PopOutLoadFailedError';
+      popOutLoadReporter.report(failed, { tags: { kind, error_code: String(errorCode), stage: isWarm ? 'warm' : 'open' } });
+      // Nobody is looking at a warm window, so a failed one is thrown away.
+      if (isWarm) this.failWarm();
+      else this.markPageReady(built);
+    });
+    // A window outlives its renderer, so a warm window whose renderer died is
+    // destroyed, never just forgotten: forgotten, it would be the hidden
+    // window nothing sweeps.
+    win.webContents.on('render-process-gone', () => {
+      if (this.warm?.built === built) this.failWarm();
+    });
+    // The warm window closed some way this class did not ask for.
+    win.on('closed', () => {
+      const warm = this.warm;
+      if (!warm || warm.built !== built) return;
+      this.warm = null;
+      this.settleAdoptionWaiters(warm, null);
+      this.reconcileWarm();
+    });
+
+    // A failed load also rejects these. `did-fail-load` above reports it, so the
+    // rejection is answered here rather than left unhandled with the URL in it.
+    const loading = openContext.devServerUrl
+      ? win.loadURL(`${openContext.devServerUrl}#${kind}`)
+      : win.loadFile(resolveRendererIndexPath(openContext.viteName), { hash: kind });
+    // report-ok: did-fail-load above reports the same failure by kind and code.
+    void Promise.resolve(loading).catch(() => undefined);
+
+    return built;
+  }
+
+  /**
+   * Bring a warm window up to date for the open adopting it: its title, the
+   * theme's background (the theme may have changed since it was built), and the
+   * saved bounds when they moved since. Returns the bounds saved now.
+   */
+  private updateAdoptedWindow(built: BuiltPopOut, title: string): SavedPopOutBounds | null {
+    const win = built.window;
+    win.setTitle(title);
+    win.setBackgroundColor(resolveBackgroundColor());
+    const savedBounds = resolvePopOutBounds(built.kind);
+    if (savedBounds && !sameBounds(savedBounds, built.builtWithBounds)) {
+      win.setBounds({ x: savedBounds.x, y: savedBounds.y, width: savedBounds.width, height: savedBounds.height });
+    }
+    return savedBounds;
+  }
+
+  private markPageReady(built: BuiltPopOut): void {
+    built.pageReady = true;
+    this.revealIfReady(built);
+  }
+
+  private requestReveal(built: BuiltPopOut, takeFocus: boolean, maximize: boolean): void {
+    built.revealRequest = { takeFocus, maximize };
+    this.revealIfReady(built);
+  }
+
+  /** Show a window exactly once, when it has both an identity and a page. */
+  private revealIfReady(built: BuiltPopOut): void {
+    const request = built.revealRequest;
+    const win = built.window;
+    if (built.revealed || !request || !built.pageReady || win.isDestroyed()) return;
+    built.revealed = true;
+    if (request.maximize) win.maximize();
+    // `showInactive` rather than `show` for an agent-initiated open: it puts
+    // the window on screen without raising it over what the user is doing or
+    // moving the keyboard into it.
+    if (request.takeFocus) {
+      win.show();
+      win.focus();
+    } else {
+      win.showInactive();
+    }
+  }
+
+  /** The open window whose page is `webContentsId`, or null. Never the warm window, which is not open. */
+  private trackedForWebContents(webContentsId: number): TrackedPopOut | null {
+    for (const tracked of this.windows.values()) {
+      if (tracked.webContentsId === webContentsId && !tracked.window.isDestroyed()) return tracked;
+    }
+    return null;
+  }
+
+  private liveCountOfKind(kind: PopOutKind): number {
+    let count = 0;
+    for (const tracked of this.windows.values()) {
+      if (tracked.kind === kind && !tracked.window.isDestroyed()) count += 1;
+    }
+    return count;
+  }
+
+  /** Take the warm window for an open of `kind`, or null when there is none to take. */
+  private takeWarm(kind: PopOutKind): WarmPopOut | null {
+    const warm = this.warm;
+    if (!warm || warm.built.kind !== kind || warm.built.window.isDestroyed()) return null;
+    this.warm = null;
+    this.warmFailures = 0;
+    return warm;
+  }
+
+  /**
+   * The kind a warm window is wanted for now, or null. One slot serves the
+   * first kind found with demand: one kind is `prewarm` today, and a second
+   * would share the slot, not double it.
+   */
+  private wantedWarmKind(): PopOutKind | null {
+    if (this.prewarmDemand.size === 0) return null;
+    if (this.warmFailures >= PREWARM_FAILURE_LIMIT) return null;
+    if (!this.openContext || !this.openContext.canPrewarm()) return null;
+    for (const kinds of this.prewarmDemand.values()) {
+      for (const kind of kinds.keys()) {
+        const cap = POP_OUT_SURFACES[kind].maxInstances;
+        // At the cap an open is refused, so a warm window could never be used.
+        if (cap !== undefined && this.liveCountOfKind(kind) >= cap) continue;
+        return kind;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * The one place that decides whether a warm window should exist, called on
+   * every change that could move the answer: demand, an open, a window
+   * closing, the warm window failing, a new context. It only arms timers, so a
+   * burst of changes builds and destroys nothing.
+   */
+  private reconcileWarm(options: { restartBuildDelay?: boolean } = {}): void {
+    const wanted = this.wantedWarmKind();
+    if (this.warm && wanted !== null && this.warm.built.kind !== wanted) this.releaseWarm();
+    if (this.warm) {
+      if (wanted !== null) this.clearWarmTimer();
+      else this.armWarmTimer('release', PREWARM_LINGER_MS);
+      return;
+    }
+    if (wanted === null) {
+      this.clearWarmTimer();
+      return;
+    }
+    this.armWarmTimer('build', PREWARM_BUILD_DELAY_MS, { restart: options.restartBuildDelay === true });
+  }
+
+  /** Arm the warm timer, leaving one already armed for the same purpose unless `restart`. */
+  private armWarmTimer(purpose: 'build' | 'release', delayMs: number, options: { restart?: boolean } = {}): void {
+    if (this.warmTimer && this.warmTimer.purpose === purpose && options.restart !== true) return;
+    this.clearWarmTimer();
+    const handle = setTimeout(() => {
+      this.warmTimer = null;
+      if (purpose === 'build') this.buildWarmIfWanted();
+      else if (this.wantedWarmKind() === null) this.releaseWarm();
+    }, delayMs);
+    this.warmTimer = { purpose, handle };
+  }
+
+  private clearWarmTimer(): void {
+    if (!this.warmTimer) return;
+    clearTimeout(this.warmTimer.handle);
+    this.warmTimer = null;
+  }
+
+  /** Asked again here, when the delay is over: the answer when it was armed is stale by now. */
+  private buildWarmIfWanted(): void {
+    const kind = this.wantedWarmKind();
+    const openContext = this.openContext;
+    if (kind === null || this.warm || !openContext) return;
+    try {
+      const built = this.constructWindow(
+        kind,
+        `${POPOUT_WARM_ARG_PREFIX}${kind}`,
+        translateText(POP_OUT_SURFACES[kind].title),
+        openContext,
+      );
+      this.warm = { built, adoptionWaiters: [] };
+    } catch (error) {
+      // Runs from a timer, so a throw here would be an uncaught exception. An
+      // open still builds its own window, so only the head start is lost.
+      this.warmFailures += 1;
+      popOutLoadReporter.report(error, { tags: { kind, stage: 'warm_build' } });
+    }
+  }
+
+  /** The warm window crashed or did not load: destroy it, and try again unless it keeps failing. */
+  private failWarm(): void {
+    this.warmFailures += 1;
+    this.releaseWarm();
+    this.reconcileWarm();
+  }
+
+  /** Destroy the warm window. Its slot is emptied first, so its own `closed` does nothing more. */
+  private releaseWarm(): void {
+    const warm = this.warm;
+    if (!warm) return;
+    this.warm = null;
+    this.settleAdoptionWaiters(warm, null);
+    if (!warm.built.window.isDestroyed()) warm.built.window.destroy();
+  }
+
+  /** Every pending ask hears the same answer: a page's effect can ask twice, and only its last ask is listened to. */
+  private settleAdoptionWaiters(warm: WarmPopOut, adoption: PopOutAdoption | null): void {
+    const waiters = warm.adoptionWaiters;
+    warm.adoptionWaiters = [];
+    for (const answer of waiters) answer(adoption);
   }
 
   private emitOpenSetChanged(): void {

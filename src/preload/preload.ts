@@ -4,9 +4,9 @@ import type { BrowserPaneOpenPurpose, QueueSnapshot, StopScriptFailedEvent } fro
 import type { ElectronAPI, WorkflowChangedEvent, WorkflowCompletedEvent, WorkflowStalledEvent, WorkflowReopenNoticeEvent, LeftoverProcessReport, LeftoverStopSettled, AutomationInterruptedSummary, AutomationRunFailure, NotificationEventKey, NotificationInput, Project, PtyResizeOrigin, Session, SessionUsage, ActivityState, ActivityReason, AssistantMessageTrailEntry, SessionEvent, UpdateStatus, UsageTimePeriod, UsageStatsScope, UsageDayDrill, UsageCustomWindow, TaskBulkDeleteProgress, ProjectMoveProgress, DictationModelProgress, MobilePairingSasPayload, MobilePairingConfirmedPayload, MobilePairingEndedPayload, MonitorSnapshot, TaskDetailHost, TaskDetailRemoteOwner, AutoCommandResultNotice, ConversationExpiredNotice, BrowserDownloadDone, BrowserViewportOverride, GuestMouseButtonEvent, RendererErrorContext, KnowledgeGraphAnswerStreamPush, KnowledgeGraphBuildProgress, KnowledgeGraphAnswerContext, DevSeedKnowledgeGraphDemoPlan, McpConnectionFailure, SpawnWarningKind } from '../shared/types';
 import type { AnnouncementsChangedPayload } from '../shared/announcements';
 import type { BrowserCrashKind } from '../shared/browser-crash';
-import { POPOUT_ARG_PREFIX } from '../shared/pop-out-arg';
+import { POPOUT_ARG_PREFIX, POPOUT_WARM_ARG_PREFIX } from '../shared/pop-out-arg';
 import { readLocaleArgument, type AppLocale } from '../shared/i18n/locales';
-import type { PopOutDescriptor, PopOutKind, PopOutParamsByKind } from '../shared/pop-out';
+import type { PopOutAdoption, PopOutDescriptor, PopOutKind, PopOutParamsByKind } from '../shared/pop-out';
 import { installRendererCrashCapture, reportPushCallbackFailure } from './diagnostics/renderer-crash-capture';
 import { guardPushCallbacks } from './push-callback-guard';
 import { createBufferedPush } from './buffered-push';
@@ -43,6 +43,18 @@ function readPopOutDescriptor(): PopOutDescriptor | null {
   }
 }
 const popOutDescriptor = readPopOutDescriptor();
+
+// A WARM pop-out is built hidden, ahead of the open it will serve, so its
+// command line names its kind (`--kangentic-popout-warm=<kind>`) and no
+// descriptor. The kind is passed on as written; the renderer validates it.
+const warmPopOutArgument = process.argv.find((value) => value.startsWith(POPOUT_WARM_ARG_PREFIX));
+const warmPopOutKind = warmPopOutArgument ? warmPopOutArgument.slice(POPOUT_WARM_ARG_PREFIX.length) : null;
+
+// What `popOut.getDescriptor()` answers: the boot descriptor, or the one a
+// warm window was adopted with. Kept here, not in the page, so a Fast Refresh
+// of the renderer cannot turn an adopted window back into one with no
+// identity. A page reload runs this file again, and the page asks again.
+let currentPopOutDescriptor = popOutDescriptor;
 
 // The session's display language: `--kangentic-locale=<code>` is appended by both
 // window factories (createWindow in index.ts, pop-out-window-manager.ts) from the
@@ -660,8 +672,8 @@ const api: ElectronAPI = {
   },
 
   popOut: {
-    open: <K extends PopOutKind>(kind: K, params: PopOutParamsByKind[K]) =>
-      ipcRenderer.invoke(IPC.POPOUT_OPEN, kind, params),
+    open: <K extends PopOutKind>(kind: K, params: PopOutParamsByKind[K], seed?: unknown) =>
+      ipcRenderer.invoke(IPC.POPOUT_OPEN, kind, params, seed),
     close: <K extends PopOutKind>(kind: K, params: PopOutParamsByKind[K]) =>
       ipcRenderer.invoke(IPC.POPOUT_CLOSE, kind, params),
     focus: <K extends PopOutKind>(kind: K, params: PopOutParamsByKind[K]) =>
@@ -674,7 +686,17 @@ const api: ElectronAPI = {
       ipcRenderer.on(IPC.POPOUT_CHANGED, handler);
       return () => ipcRenderer.removeListener(IPC.POPOUT_CHANGED, handler);
     },
-    descriptor: popOutDescriptor,
+    getDescriptor: () => currentPopOutDescriptor,
+    warmKind: warmPopOutKind,
+    awaitAdoption: async () => {
+      const adoption = await ipcRenderer.invoke(IPC.POPOUT_ADOPT) as PopOutAdoption | null;
+      // Stored before the caller hears, so everything that asks who this
+      // window is after the adoption gets the same answer.
+      if (adoption) currentPopOutDescriptor = adoption.descriptor;
+      return adoption;
+    },
+    setPrewarmDemand: (kind: PopOutKind, wanted: boolean) =>
+      ipcRenderer.invoke(IPC.POPOUT_PREWARM, kind, wanted),
   },
 
   // Agent Monitor. Machine-global: no projectId is forwarded, because the snapshot

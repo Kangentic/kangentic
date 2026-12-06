@@ -54,13 +54,26 @@ const { MOCK_WORK_AREA, MOCK_DEFAULT_POSITION } = vi.hoisted(() => ({
 vi.mock('electron', () => {
   const { EventEmitter } = require('node:events');
 
+  let nextWebContentsId = 1;
+
   class MockWebContents extends EventEmitter {
+    id = nextWebContentsId++;
     send = vi.fn();
   }
 
   class MockBrowserWindow extends EventEmitter {
+    /** Every window constructed, in order, so a test can reach the warm one,
+     *  which open() never returns. Emptied by the tests that read it. */
+    static instances: MockBrowserWindow[] = [];
     options: Record<string, unknown>;
     webContents: MockWebContents;
+    setTitle = vi.fn();
+    setBackgroundColor = vi.fn();
+    // Electron tells the window's own listeners about a programmatic resize too.
+    setBounds = vi.fn((bounds: { x: number; y: number; width: number; height: number }) => {
+      this.bounds = { ...bounds };
+      this.emit('resize');
+    });
     setIcon = vi.fn();
     loadURL = vi.fn();
     loadFile = vi.fn();
@@ -83,6 +96,7 @@ vi.mock('electron', () => {
       super();
       this.options = options;
       this.webContents = new MockWebContents();
+      MockBrowserWindow.instances.push(this);
       this.bounds = {
         x: typeof options.x === 'number' ? options.x : MOCK_DEFAULT_POSITION.x,
         y: typeof options.y === 'number' ? options.y : MOCK_DEFAULT_POSITION.y,
@@ -120,8 +134,14 @@ vi.mock('electron', () => {
   };
 });
 
-import { PopOutWindowManager } from '../../src/main/pop-out/pop-out-window-manager';
-import { POP_OUT_SURFACES, POPOUT_ARG_PREFIX, resolveSurfaceTitle } from '../../src/shared/pop-out';
+import { BrowserWindow, screen } from 'electron';
+import {
+  PopOutWindowManager,
+  PREWARM_BUILD_DELAY_MS,
+  PREWARM_FAILURE_LIMIT,
+  PREWARM_LINGER_MS,
+} from '../../src/main/pop-out/pop-out-window-manager';
+import { POP_OUT_SURFACES, POPOUT_ARG_PREFIX, POPOUT_WARM_ARG_PREFIX, resolveSurfaceTitle } from '../../src/shared/pop-out';
 import { cascadePopOutPosition } from '../../src/main/pop-out/cascade';
 import { initMainI18n } from '../../src/main/i18n/main-i18n';
 import { readLocaleArgument } from '../../src/shared/i18n/locales';
@@ -433,6 +453,7 @@ function createConfiguredManager(): PopOutWindowManager {
     preloadPath: '/mock/preload.js',
     onOpenSetChanged: vi.fn(),
     getConfigManager: vi.fn(),
+    canPrewarm: () => true,
   } as unknown as Parameters<typeof manager.configure>[0];
   manager.configure(openContext);
   return manager;
@@ -765,5 +786,621 @@ describe('PopOutWindowManager.suppressBoundsSave()', () => {
   it('returns a no-op disposer for an instance that is not currently open', () => {
     const params = makeChangesFileParams({ filePath: 'src/not-open.tsx' });
     expect(() => manager.suppressBoundsSave('changes-file', params)()).not.toThrow();
+  });
+});
+
+/** The mocked window, with what the warm-window cases read beyond `MockBrowserWindowLike`. */
+interface MockWarmWindowLike extends MockBrowserWindowLike {
+  webContents: {
+    id: number;
+    send: ReturnType<typeof vi.fn>;
+    emit: (event: string, ...args: unknown[]) => boolean;
+  };
+  setTitle: ReturnType<typeof vi.fn>;
+  setBackgroundColor: ReturnType<typeof vi.fn>;
+  setBounds: ReturnType<typeof vi.fn>;
+  showInactive: ReturnType<typeof vi.fn>;
+  focus: ReturnType<typeof vi.fn>;
+  isDestroyed: () => boolean;
+  close: () => void;
+}
+
+const constructedWindows = (BrowserWindow as unknown as { instances: MockWarmWindowLike[] }).instances;
+
+/**
+ * The warm window: ONE hidden 'changes-file' window built ahead of an open, so
+ * a double-click on a file row adopts a booted renderer instead of starting one
+ * (GitHub #1087). What a user loses if this goes wrong is in each case's name:
+ * a window that opens blank or late, a hidden renderer that never goes away, or
+ * an app that cannot quit because a window nobody can see is still open.
+ */
+describe('PopOutWindowManager warm window', () => {
+  const SENDER = 101;
+  const OTHER_SENDER = 202;
+  let manager: PopOutWindowManager;
+  let onOpenSetChanged: ReturnType<typeof vi.fn>;
+  let mayPrewarm: boolean;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.useFakeTimers();
+    mockResolvePopOutBounds.mockReturnValue(null);
+    mockIsErrorReportingActive.mockReturnValue(false);
+    constructedWindows.length = 0;
+    mayPrewarm = true;
+    manager = new PopOutWindowManager();
+    onOpenSetChanged = vi.fn();
+    manager.configure({
+      devServerUrl: null,
+      viteName: 'main_window',
+      preloadPath: '/mock/preload.js',
+      onOpenSetChanged,
+      getConfigManager: vi.fn(),
+      canPrewarm: () => mayPrewarm,
+    } as unknown as Parameters<typeof manager.configure>[0]);
+  });
+
+  afterEach(() => {
+    manager.destroyAll();
+    vi.useRealTimers();
+  });
+
+  /** Ask for a warm window and wait out the build delay. Returns the window built. */
+  function warmUp(): MockWarmWindowLike {
+    manager.setPrewarmDemand(SENDER, 'changes-file', true);
+    vi.advanceTimersByTime(PREWARM_BUILD_DELAY_MS);
+    const warm = constructedWindows.at(-1);
+    if (!warm) throw new Error('No warm window was built');
+    return warm;
+  }
+
+  function bootArgumentsOf(win: MockBrowserWindowLike): string[] {
+    const options = win.options as { webPreferences?: { additionalArguments?: string[] } };
+    return options.webPreferences?.additionalArguments ?? [];
+  }
+
+  const mainFrameLoad = { isMainFrame: true, isSameDocument: false };
+
+  describe('building', () => {
+    it('builds one hidden window that names only its kind, and only after the delay', () => {
+      manager.setPrewarmDemand(SENDER, 'changes-file', true);
+      vi.advanceTimersByTime(PREWARM_BUILD_DELAY_MS - 1);
+      expect(constructedWindows).toHaveLength(0);
+
+      vi.advanceTimersByTime(1);
+      expect(constructedWindows).toHaveLength(1);
+      const warm = constructedWindows[0];
+      expect(warm.options.show).toBe(false);
+      expect(bootArgumentsOf(warm)).toContain(`${POPOUT_WARM_ARG_PREFIX}changes-file`);
+      expect(bootArgumentsOf(warm).some((argument) => argument.startsWith(POPOUT_ARG_PREFIX))).toBe(false);
+
+      // A page that painted is still nobody's window.
+      warm.emit('ready-to-show');
+      warm.webContents.emit('did-finish-load');
+      expect(warm.show).not.toHaveBeenCalled();
+      expect(warm.showInactive).not.toHaveBeenCalled();
+
+      // More demand, from anywhere, is still one window.
+      manager.setPrewarmDemand(OTHER_SENDER, 'changes-file', true);
+      vi.advanceTimersByTime(PREWARM_LINGER_MS);
+      expect(constructedWindows).toHaveLength(1);
+    });
+
+    it('builds nothing for a pane that opens and closes inside the delay', () => {
+      manager.setPrewarmDemand(SENDER, 'changes-file', true);
+      vi.advanceTimersByTime(PREWARM_BUILD_DELAY_MS - 1);
+      manager.setPrewarmDemand(SENDER, 'changes-file', false);
+      vi.advanceTimersByTime(PREWARM_LINGER_MS);
+
+      expect(constructedWindows).toHaveLength(0);
+    });
+
+    it('builds nothing for a kind that is not marked prewarm, and never hands its warm window to another kind', () => {
+      manager.setPrewarmDemand(SENDER, 'browser', true);
+      vi.advanceTimersByTime(PREWARM_LINGER_MS);
+      expect(constructedWindows).toHaveLength(0);
+
+      const warm = warmUp();
+      const browserWindow = manager.open('browser', { taskId: 'task-1', projectId: 'project-1' });
+      expect(browserWindow).not.toBe(warm);
+      expect(constructedWindows).toHaveLength(2);
+      expect(warm.isDestroyed()).toBe(false);
+    });
+
+    it('builds nothing once the main window is going, asked when the build is due and not when it was scheduled', () => {
+      manager.setPrewarmDemand(SENDER, 'changes-file', true);
+      mayPrewarm = false;
+      vi.advanceTimersByTime(PREWARM_LINGER_MS);
+
+      expect(constructedWindows).toHaveLength(0);
+    });
+
+    it('hears a config change and no other push', () => {
+      const warm = warmUp();
+
+      expect(manager.windowsForChannel(IPC.CONFIG_CHANGED)).toEqual([warm]);
+      expect(manager.windowsForChannel(IPC.GIT_DIFF_CHANGED)).toEqual([]);
+    });
+  });
+
+  describe('not an open window until adopted', () => {
+    it('has no key, sends no open-set push, and is closed by no task', () => {
+      const warm = warmUp();
+
+      expect(manager.listOpenKeys()).toEqual([]);
+      expect(onOpenSetChanged).not.toHaveBeenCalled();
+      expect(manager.closeForTask({ projectId: 'project-1', taskId: 'task-1' })).toBe(0);
+      expect(warm.isDestroyed()).toBe(false);
+    });
+
+    it('does not count against maxInstances', () => {
+      warmUp();
+
+      for (let fileIndex = 0; fileIndex < 8; fileIndex += 1) {
+        const opened = manager.open('changes-file', makeChangesFileParams({ filePath: `src/file-${fileIndex}.tsx` }));
+        expect(opened, `open #${fileIndex + 1}`).not.toBeNull();
+      }
+      expect(manager.open('changes-file', makeChangesFileParams({ filePath: 'src/file-8.tsx' }))).toBeNull();
+    });
+  });
+
+  describe('adoption', () => {
+    it('gives an open the warm window, dressed for it and shown at once, without building another', () => {
+      const warm = warmUp();
+      warm.emit('ready-to-show');
+      const params = makeChangesFileParams({ filePath: 'src/adopted.tsx', taskDisplayId: 7, taskTitle: 'Adopt me' });
+
+      const opened = manager.open('changes-file', params);
+
+      expect(opened).toBe(warm);
+      expect(constructedWindows).toHaveLength(1);
+      expect(warm.setTitle).toHaveBeenCalledWith(resolveSurfaceTitle(POP_OUT_SURFACES['changes-file'], params));
+      // The theme may have changed since the window was built.
+      expect(warm.setBackgroundColor).toHaveBeenCalledWith('#18181b');
+      expect(warm.maximize).toHaveBeenCalledTimes(1);
+      expect(warm.show).toHaveBeenCalledTimes(1);
+      expect(warm.focus).toHaveBeenCalledTimes(1);
+      const key = 'changes-file:project-1:task-1:src/adopted.tsx';
+      expect(manager.listOpenKeys()).toEqual([key]);
+      expect(onOpenSetChanged).toHaveBeenLastCalledWith([key]);
+      expect(mockTrackFeatureUsed).toHaveBeenCalledWith('popout_window');
+      // From here it is an ordinary pop-out.
+      expect(manager.windowFor('changes-file', params)).toBe(warm);
+      expect(manager.windowsForChannel(IPC.GIT_DIFF_CHANGED)).toEqual([warm]);
+    });
+
+    it('shows an adopted window without focus for an agent open', () => {
+      const warm = warmUp();
+      warm.emit('ready-to-show');
+
+      manager.open('changes-file', makeChangesFileParams({ filePath: 'src/agent-adopted.tsx' }), { focus: false });
+
+      expect(warm.showInactive).toHaveBeenCalledTimes(1);
+      expect(warm.show).not.toHaveBeenCalled();
+      expect(warm.focus).not.toHaveBeenCalled();
+    });
+
+    it('waits for the page when the open comes before it has loaded', () => {
+      const warm = warmUp();
+
+      manager.open('changes-file', makeChangesFileParams({ filePath: 'src/early.tsx' }));
+      expect(warm.show).not.toHaveBeenCalled();
+
+      warm.webContents.emit('did-finish-load');
+      expect(warm.show).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not show a warm page that is reloading until it loads again', () => {
+      const warm = warmUp();
+      warm.webContents.emit('did-start-navigation', mainFrameLoad);
+      warm.emit('ready-to-show');
+      // Neither of these is the page going away.
+      warm.webContents.emit('did-start-navigation', { isMainFrame: false, isSameDocument: false });
+      warm.webContents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: true });
+      // This one is: a dev server's full reload reaches every page.
+      warm.webContents.emit('did-start-navigation', mainFrameLoad);
+
+      manager.open('changes-file', makeChangesFileParams({ filePath: 'src/reloading.tsx' }));
+      expect(warm.show).not.toHaveBeenCalled();
+
+      warm.webContents.emit('did-finish-load');
+      expect(warm.show).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves the window where it was built when the saved bounds have not changed', () => {
+      mockResolvePopOutBounds.mockReturnValue({ x: 10, y: 20, width: 800, height: 600, maximized: false });
+      const warm = warmUp();
+      warm.emit('ready-to-show');
+
+      manager.open('changes-file', makeChangesFileParams({ filePath: 'src/same-bounds.tsx' }));
+
+      expect(warm.setBounds).not.toHaveBeenCalled();
+      expect(warm.maximize).not.toHaveBeenCalled();
+    });
+
+    it('moves the window to bounds saved after it was built, and does not save that move as the user\'s', () => {
+      const warm = warmUp();
+      warm.emit('ready-to-show');
+      mockResolvePopOutBounds.mockReturnValue({ x: 40, y: 50, width: 1000, height: 640, maximized: true });
+
+      manager.open('changes-file', makeChangesFileParams({ filePath: 'src/moved-bounds.tsx' }));
+
+      expect(warm.setBounds).toHaveBeenCalledWith({ x: 40, y: 50, width: 1000, height: 640 });
+      expect(warm.maximize).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(600); // past BOUNDS_SAVE_DEBOUNCE_MS (500ms)
+      expect(mockSavePopOutBounds).not.toHaveBeenCalled();
+      // The user's own resize afterwards is theirs.
+      warm.emit('resize');
+      vi.advanceTimersByTime(600);
+      expect(mockSavePopOutBounds).toHaveBeenCalledTimes(1);
+    });
+
+    it('cascades an adopted window off the one already open', () => {
+      manager.open('changes-file', makeChangesFileParams({ filePath: 'src/first.tsx' }));
+      const warm = warmUp();
+
+      manager.open('changes-file', makeChangesFileParams({ filePath: 'src/second.tsx' }));
+
+      const expectedPosition = cascadePopOutPosition(
+        { ...MOCK_DEFAULT_POSITION, width: 900, height: 700 },
+        1,
+        MOCK_WORK_AREA,
+      );
+      expect(warm.setPosition).toHaveBeenCalledWith(expectedPosition.x, expectedPosition.y);
+    });
+  });
+
+  describe('the page\'s ask for its descriptor (awaitAdoption)', () => {
+    it('stays pending for a warm window and is answered with the descriptor at adoption', async () => {
+      const warm = warmUp();
+      const params = makeChangesFileParams({ filePath: 'src/asked-first.tsx' });
+      let answer: unknown = 'pending';
+      const asked = manager.awaitAdoption(warm.webContents.id);
+      void asked.then((descriptor) => {
+        answer = descriptor;
+      });
+      await Promise.resolve();
+      expect(answer).toBe('pending');
+
+      manager.open('changes-file', params);
+
+      await expect(asked).resolves.toEqual({ descriptor: { kind: 'changes-file', params } });
+    });
+
+    it('answers an adopted window that asks again at once, which is how a reload keeps its file', async () => {
+      const warm = warmUp();
+      const params = makeChangesFileParams({ filePath: 'src/asked-after.tsx' });
+      manager.open('changes-file', params);
+
+      await expect(manager.awaitAdoption(warm.webContents.id)).resolves.toEqual({ descriptor: { kind: 'changes-file', params } });
+    });
+
+    // The seed is the opener's copy of the file, for the window's first paint.
+    // A page's effect can ask twice and listen only to its last ask (StrictMode
+    // runs it twice), so every ask of the page loading at adoption gets it; and
+    // a seed handed out after a reload would draw text from before the reload
+    // over a fresh read.
+    it('hands the open\'s seed to every ask pending at adoption, and to a later ask of the same page', async () => {
+      const warm = warmUp();
+      const params = makeChangesFileParams({ filePath: 'src/seeded.tsx' });
+      const seed = { filePath: 'src/seeded.tsx', original: 'before', modified: 'after', language: 'typescript' };
+      const firstAsk = manager.awaitAdoption(warm.webContents.id);
+      const secondAsk = manager.awaitAdoption(warm.webContents.id);
+
+      manager.open('changes-file', params, { seed });
+
+      const descriptor = { kind: 'changes-file', params };
+      expect(await firstAsk).toStrictEqual({ descriptor, seed });
+      expect(await secondAsk).toStrictEqual({ descriptor, seed });
+      expect(await manager.awaitAdoption(warm.webContents.id)).toStrictEqual({ descriptor, seed });
+    });
+
+    it('keeps the seed for every ask of a page that had not asked yet', async () => {
+      const warm = warmUp();
+      const params = makeChangesFileParams({ filePath: 'src/seeded-late.tsx' });
+      const seed = { filePath: 'src/seeded-late.tsx', original: 'before', modified: 'after', language: 'typescript' };
+
+      manager.open('changes-file', params, { seed });
+
+      // Both asks of a StrictMode double effect land after the adoption. The
+      // first one's answer is dropped by the page, so the second needs the seed too.
+      const descriptor = { kind: 'changes-file', params };
+      expect(await manager.awaitAdoption(warm.webContents.id)).toStrictEqual({ descriptor, seed });
+      expect(await manager.awaitAdoption(warm.webContents.id)).toStrictEqual({ descriptor, seed });
+    });
+
+    it('keeps the seed when the adoption lands before the warm page\'s first load event', async () => {
+      const warm = warmUp();
+      const params = makeChangesFileParams({ filePath: 'src/seeded-first-load.tsx' });
+      const seed = { filePath: 'src/seeded-first-load.tsx', original: 'before', modified: 'after', language: 'typescript' };
+      manager.open('changes-file', params, { seed });
+
+      // The page loading at adoption, not a reload.
+      warm.webContents.emit('did-start-navigation', mainFrameLoad);
+
+      expect(await manager.awaitAdoption(warm.webContents.id)).toStrictEqual({
+        descriptor: { kind: 'changes-file', params },
+        seed,
+      });
+    });
+
+    it('gives no seed to a page that loads after the adopted window reloads', async () => {
+      const warm = warmUp();
+      const params = makeChangesFileParams({ filePath: 'src/seeded-reloaded.tsx' });
+      const seed = { filePath: 'src/seeded-reloaded.tsx', original: 'before', modified: 'after', language: 'typescript' };
+      warm.webContents.emit('did-start-navigation', mainFrameLoad);
+      manager.open('changes-file', params, { seed });
+
+      warm.webContents.emit('did-start-navigation', mainFrameLoad);
+
+      expect(await manager.awaitAdoption(warm.webContents.id)).toStrictEqual({
+        descriptor: { kind: 'changes-file', params },
+        seed: undefined,
+      });
+    });
+
+    it('drops the seed of an open that builds its window cold', async () => {
+      const params = makeChangesFileParams({ filePath: 'src/seeded-cold.tsx' });
+      const seed = { filePath: 'src/seeded-cold.tsx', original: 'before', modified: 'after', language: 'typescript' };
+
+      manager.open('changes-file', params, { seed });
+
+      const cold = constructedWindows[constructedWindows.length - 1];
+      expect(await manager.awaitAdoption(cold.webContents.id)).toStrictEqual({
+        descriptor: { kind: 'changes-file', params },
+        seed: undefined,
+      });
+    });
+
+    it('answers null to a window it does not know, and to a warm page that went away', async () => {
+      await expect(manager.awaitAdoption(9999)).resolves.toBeNull();
+
+      const reloaded = warmUp();
+      const askedBeforeReload = manager.awaitAdoption(reloaded.webContents.id);
+      reloaded.webContents.emit('did-start-navigation', mainFrameLoad);
+      await expect(askedBeforeReload).resolves.toBeNull();
+
+      const askedBeforeTeardown = manager.awaitAdoption(reloaded.webContents.id);
+      manager.destroyAll();
+      await expect(askedBeforeTeardown).resolves.toBeNull();
+    });
+  });
+
+  describe('keeping one ready', () => {
+    it('builds the next warm window after an adoption, once the delay has passed again', () => {
+      warmUp();
+      manager.open('changes-file', makeChangesFileParams({ filePath: 'src/rewarm.tsx' }));
+      expect(constructedWindows).toHaveLength(1);
+
+      vi.advanceTimersByTime(PREWARM_BUILD_DELAY_MS - 1);
+      expect(constructedWindows).toHaveLength(1);
+      vi.advanceTimersByTime(1);
+      expect(constructedWindows).toHaveLength(2);
+      expect(bootArgumentsOf(constructedWindows[1])).toContain(`${POPOUT_WARM_ARG_PREFIX}changes-file`);
+    });
+
+    it('builds none while the kind is at its cap, and one again when a window closes', () => {
+      manager.setPrewarmDemand(SENDER, 'changes-file', true);
+      const opened = [];
+      for (let fileIndex = 0; fileIndex < 8; fileIndex += 1) {
+        opened.push(manager.open('changes-file', makeChangesFileParams({ filePath: `src/capped-${fileIndex}.tsx` })));
+      }
+      vi.advanceTimersByTime(PREWARM_LINGER_MS);
+      expect(constructedWindows).toHaveLength(8);
+
+      asMockWindow(opened[0]).emit('closed');
+      vi.advanceTimersByTime(PREWARM_BUILD_DELAY_MS);
+      expect(constructedWindows).toHaveLength(9);
+    });
+
+    it('replaces a warm window that closed some other way', () => {
+      const warm = warmUp();
+      warm.close();
+
+      vi.advanceTimersByTime(PREWARM_BUILD_DELAY_MS);
+      expect(constructedWindows).toHaveLength(2);
+    });
+  });
+
+  describe('letting it go', () => {
+    it('keeps an unwanted warm window for the linger, then destroys it', () => {
+      const warm = warmUp();
+      manager.setPrewarmDemand(SENDER, 'changes-file', false);
+
+      vi.advanceTimersByTime(PREWARM_LINGER_MS - 1);
+      expect(warm.isDestroyed()).toBe(false);
+      vi.advanceTimersByTime(1);
+      expect(warm.isDestroyed()).toBe(true);
+      // And builds no other.
+      vi.advanceTimersByTime(PREWARM_LINGER_MS);
+      expect(constructedWindows).toHaveLength(1);
+    });
+
+    it('keeps the same window when it is wanted again inside the linger', () => {
+      const warm = warmUp();
+      manager.setPrewarmDemand(SENDER, 'changes-file', false);
+      vi.advanceTimersByTime(PREWARM_LINGER_MS / 2);
+      manager.setPrewarmDemand(SENDER, 'changes-file', true);
+      vi.advanceTimersByTime(PREWARM_LINGER_MS);
+
+      expect(warm.isDestroyed()).toBe(false);
+      expect(constructedWindows).toHaveLength(1);
+    });
+
+    it('counts the panels of one window: closing one of two keeps it warm', () => {
+      manager.setPrewarmDemand(SENDER, 'changes-file', true);
+      const warm = warmUp();
+      manager.setPrewarmDemand(SENDER, 'changes-file', false);
+      vi.advanceTimersByTime(PREWARM_LINGER_MS);
+      expect(warm.isDestroyed()).toBe(false);
+
+      manager.setPrewarmDemand(SENDER, 'changes-file', false);
+      vi.advanceTimersByTime(PREWARM_LINGER_MS);
+      expect(warm.isDestroyed()).toBe(true);
+    });
+
+    it('never counts below zero: a stray withdrawal does not cancel the next ask', () => {
+      manager.setPrewarmDemand(SENDER, 'changes-file', false);
+
+      const warm = warmUp();
+
+      expect(warm.isDestroyed()).toBe(false);
+    });
+
+    it('drops everything a window asked for when its page goes away', () => {
+      manager.setPrewarmDemand(SENDER, 'changes-file', true);
+      const warm = warmUp();
+
+      manager.clearPrewarmDemand(SENDER);
+      vi.advanceTimersByTime(PREWARM_LINGER_MS);
+
+      expect(warm.isDestroyed()).toBe(true);
+    });
+  });
+
+  describe('a warm window that fails', () => {
+    it('destroys one whose renderer died, and stops rebuilding at the failure limit until demand starts over', () => {
+      let warm = warmUp();
+      for (let failure = 1; failure <= PREWARM_FAILURE_LIMIT; failure += 1) {
+        warm.webContents.emit('render-process-gone', {}, { reason: 'crashed' });
+        // Destroyed, never just forgotten: a window outlives its renderer.
+        expect(warm.isDestroyed()).toBe(true);
+        vi.advanceTimersByTime(PREWARM_BUILD_DELAY_MS);
+        warm = constructedWindows.at(-1) as MockWarmWindowLike;
+      }
+      expect(constructedWindows).toHaveLength(PREWARM_FAILURE_LIMIT);
+      vi.advanceTimersByTime(PREWARM_LINGER_MS);
+      expect(constructedWindows).toHaveLength(PREWARM_FAILURE_LIMIT);
+
+      manager.setPrewarmDemand(SENDER, 'changes-file', false);
+      manager.setPrewarmDemand(SENDER, 'changes-file', true);
+      vi.advanceTimersByTime(PREWARM_BUILD_DELAY_MS);
+      expect(constructedWindows).toHaveLength(PREWARM_FAILURE_LIMIT + 1);
+    });
+
+    it('destroys one whose page did not load, reports it as a warm failure, and never shows it', () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const warm = warmUp();
+
+      warm.webContents.emit('did-fail-load', {}, -7, 'ERR_TIMED_OUT', 'file:///mock/renderer/index.html', true);
+
+      expect(warm.isDestroyed()).toBe(true);
+      expect(warm.show).not.toHaveBeenCalled();
+      const warmReports = mockReportHandledError.mock.calls
+        .map((call) => call[1] as Record<string, string>)
+        .filter((tags) => tags.stage === 'warm');
+      expect(warmReports).toHaveLength(1);
+      expect(warmReports[0]).toMatchObject({ kind: 'changes-file', error_code: '-7' });
+    });
+
+    it('leaves an adopted window alone when its renderer dies: that one is the user\'s to close', () => {
+      const warm = warmUp();
+      manager.open('changes-file', makeChangesFileParams({ filePath: 'src/crashed-open.tsx' }));
+
+      warm.webContents.emit('render-process-gone', {}, { reason: 'crashed' });
+
+      expect(warm.isDestroyed()).toBe(false);
+    });
+  });
+
+  // A throw between taking the warm window and tracking it would leave a
+  // hidden window nothing sweeps, which keeps the app from quitting.
+  describe('a throw while setting up an open', () => {
+    it('destroys the adopted window, answers its pending ask null, tracks nothing, and warms a new one, when the cascade throws', async () => {
+      const firstParams = makeChangesFileParams({ filePath: 'src/first.tsx' });
+      manager.open('changes-file', firstParams);
+      manager.setPrewarmDemand(SENDER, 'changes-file', true);
+      vi.advanceTimersByTime(PREWARM_BUILD_DELAY_MS);
+      const warm = constructedWindows.at(-1) as MockWarmWindowLike;
+      const pendingAsk = manager.awaitAdoption(warm.webContents.id);
+      vi.mocked(screen.getDisplayMatching).mockImplementationOnce(() => {
+        throw new Error('display lookup failed');
+      });
+      const failingParams = makeChangesFileParams({ filePath: 'src/failing.tsx' });
+
+      expect(() => manager.open('changes-file', failingParams)).toThrow('display lookup failed');
+
+      expect(warm.isDestroyed()).toBe(true);
+      await expect(pendingAsk).resolves.toBeNull();
+      expect(manager.has('changes-file', failingParams)).toBe(false);
+      expect(manager.listOpenKeys()).toEqual(['changes-file:project-1:task-1:src/first.tsx']);
+      expect(mockTrackFeatureUsed).toHaveBeenCalledTimes(1);
+
+      // Demand still stands, so the next open has a warm window again.
+      const builtBefore = constructedWindows.length;
+      vi.advanceTimersByTime(PREWARM_BUILD_DELAY_MS - 1);
+      expect(constructedWindows).toHaveLength(builtBefore);
+      vi.advanceTimersByTime(1);
+      expect(constructedWindows).toHaveLength(builtBefore + 1);
+      expect(constructedWindows.at(-1)?.isDestroyed()).toBe(false);
+    });
+
+    it('destroys the adopted window and warms a new one when dressing it for the open throws', async () => {
+      manager.setPrewarmDemand(SENDER, 'changes-file', true);
+      vi.advanceTimersByTime(PREWARM_BUILD_DELAY_MS);
+      const warm = constructedWindows.at(-1) as MockWarmWindowLike;
+      warm.setTitle.mockImplementationOnce(() => {
+        throw new Error('title failed');
+      });
+      const pendingAsk = manager.awaitAdoption(warm.webContents.id);
+      const params = makeChangesFileParams({ filePath: 'src/dress-fails.tsx' });
+
+      expect(() => manager.open('changes-file', params)).toThrow('title failed');
+
+      expect(warm.isDestroyed()).toBe(true);
+      expect(warm.show).not.toHaveBeenCalled();
+      await expect(pendingAsk).resolves.toBeNull();
+      expect(manager.has('changes-file', params)).toBe(false);
+      expect(manager.listOpenKeys()).toEqual([]);
+      expect(onOpenSetChanged).not.toHaveBeenCalled();
+
+      vi.advanceTimersByTime(PREWARM_BUILD_DELAY_MS);
+      expect(constructedWindows).toHaveLength(2);
+      expect(constructedWindows[1].isDestroyed()).toBe(false);
+    });
+
+    it('destroys a window built cold for the open, and tracks nothing, when the cascade throws', () => {
+      manager.open('changes-file', makeChangesFileParams({ filePath: 'src/first-cold.tsx' }));
+      vi.mocked(screen.getDisplayMatching).mockImplementationOnce(() => {
+        throw new Error('display lookup failed');
+      });
+      const failingParams = makeChangesFileParams({ filePath: 'src/failing-cold.tsx' });
+
+      expect(() => manager.open('changes-file', failingParams)).toThrow('display lookup failed');
+
+      expect(constructedWindows).toHaveLength(2);
+      expect(constructedWindows[1].isDestroyed()).toBe(true);
+      expect(constructedWindows[0].isDestroyed()).toBe(false);
+      expect(manager.has('changes-file', failingParams)).toBe(false);
+      expect(manager.listOpenKeys()).toEqual(['changes-file:project-1:task-1:src/first-cold.tsx']);
+    });
+  });
+
+  describe('destroyAll()', () => {
+    it('destroys the open windows and the warm one, and builds nothing afterwards', () => {
+      const adopted = warmUp();
+      manager.open('changes-file', makeChangesFileParams({ filePath: 'src/swept.tsx' }));
+      vi.advanceTimersByTime(PREWARM_BUILD_DELAY_MS);
+      const warm = constructedWindows[1];
+      expect(warm.isDestroyed()).toBe(false);
+
+      manager.destroyAll();
+
+      // The hidden one above all: left alive, it is the window that stops the app from quitting.
+      expect(warm.isDestroyed()).toBe(true);
+      expect(adopted.isDestroyed()).toBe(true);
+      expect(manager.listOpenKeys()).toEqual([]);
+      vi.advanceTimersByTime(PREWARM_LINGER_MS);
+      expect(constructedWindows).toHaveLength(2);
+    });
+
+    it('cancels a build that was only scheduled', () => {
+      manager.setPrewarmDemand(SENDER, 'changes-file', true);
+
+      manager.destroyAll();
+      vi.advanceTimersByTime(PREWARM_LINGER_MS);
+
+      expect(constructedWindows).toHaveLength(0);
+    });
   });
 });

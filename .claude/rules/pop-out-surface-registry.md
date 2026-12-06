@@ -30,10 +30,56 @@ pop-outs, and do not conflate the two layers.
   zero, so any surviving window silently prevents `app.quit()`, which means `before-quit` never
   fires and `syncShutdownCleanup` never runs - PTYs unkilled, session records unsuspended, DBs
   unclosed, and on Windows the invisible orphan keeps the single-instance lock so the next launch
-  exits at once. Pop-outs are swept in the main window's `close` handler; lanes in its `closed`
-  handler, because destroying the window tears down its `<webview>` guests, which can trigger the
-  lane hand-off and construct a NEW lane after `close` handlers have already returned. A fourth
-  construction site needs a teardown of its own, in whichever of the two the same reasoning picks.
+  exits at once. Pop-outs are swept in the main window's `close` handler and again in `closed`;
+  lanes in its `closed` handler, because destroying the window tears down its `<webview>` guests,
+  which can trigger the lane hand-off and construct a NEW lane after `close` handlers have already
+  returned. The second pop-out sweep is for the warm window below: the main window's renderer is
+  still alive between `close` and `closed`, and an ask from it in that gap could have one built
+  after the first sweep. A fourth construction site needs a teardown of its own, in whichever of
+  the two the same reasoning picks.
+- **A window learns which pop-out it is in one of two ways, and the renderer reads it one way.**
+  A cold window is built with its descriptor on the command line (`POPOUT_ARG_PREFIX`). A warm
+  window is built with only its kind (`POPOUT_WARM_ARG_PREFIX`) and gets its descriptor when an
+  open adopts it, through `popOut:adopt`. The preload holds the current one, so the answer
+  changes during a warm window's life. Renderer code reads it only through
+  `src/renderer/pop-out/read-descriptor.ts`: `readPopOutDescriptor()`, `readWarmPopOutKind()`, and
+  `isPopOutWindow()` for "am I the main window". Read it when it is needed. A descriptor latched
+  at boot is null for an adopted window's whole life; only the entry may read once, to pick which
+  root to mount.
+- **The warm window is one hidden window, kept only while an open is likely.** A kind marked
+  `prewarm` in `POP_OUT_SURFACES` has one window built ahead of its open, and `open()` adopts it
+  (GitHub #1087). The rules that keep it safe:
+  - It is built at the same `new BrowserWindow(` site as every pop-out (`constructWindow`), and
+    it is not an open window until adopted: no instance key, no `popOut:changed`, no count toward
+    `maxInstances`, and of the pop-out fan-out it hears `config:changed` only. A push sent to
+    every window (`BrowserWindow.getAllWindows()`) still reaches it.
+  - Only `reconcileWarm()` decides to build or destroy it. It builds while a renderer's
+    `popOut:prewarm` ask is outstanding, the kind is under its cap, and `canPrewarm()` holds (the
+    main window is alive and the app is not shutting down). Never build one from anywhere else.
+  - A renderer reports its ask with `usePopOutPrewarm(kind, wanted)`, passing the same condition
+    that makes the open possible on screen. Main counts asks per sender and drops a sender's asks
+    when its page navigates, its renderer dies or it is destroyed, since a reload runs no effect
+    cleanup.
+  - A warm window whose renderer died or whose page failed to load is destroyed, not forgotten: a
+    `BrowserWindow` outlives its renderer. `PREWARM_FAILURE_LIMIT` failures in a row stop the
+    rebuilds until demand starts over.
+  - `destroyAll()` destroys it with the open windows.
+  - A `prewarm` kind has `needsWebview: false`, because the webview switch is fixed when a window
+    is built, and its renderer `SurfaceDescriptor` has a `prewarm` step, the work its hidden page
+    does while it waits. That step keeps Monaco behind a dynamic import, as `bootstrap` does.
+  - An open may carry a seed: content the opener already shows, for the adopted window to draw
+    before its own read answers (`PopOutAdoption`). Main relays it unread to every ask of the page
+    that was loading at adoption, and a reload gets none. A root that takes one checks its shape, treats it as a first paint
+    only, and still does its own read. Never make a seed the window's source of truth, and never
+    put one on a cold window's command line.
+  - What a `prewarm` step loads, the adopted root renders on its first commit. A root never puts
+    that chunk behind `React.lazy` and a Suspense boundary: a lazy component suspends once even
+    when its chunk is loaded, and React holds the content up to 300 ms behind the fallback it
+    committed. The step and the root share one loader (`changes-file-diff-pane-loader.ts`), and
+    the root keeps the loaded component in state.
+  - Bounds, maximize, cascade, title, background color and focus are decided at the open, for a
+    warm window as for a cold one. A window is shown once it has been asked to show and its page
+    has loaded, whichever comes second.
 - **A task-scoped window closes when its task's work ends.** Done, a To Do reset, a backlog demote,
   a delete (single, bulk, MCP, `move_task_to_project`) and a project delete call
   `closeTaskWindows` (`src/main/ipc/helpers/task-windows.ts`). It closes the task's windows through
@@ -111,6 +157,22 @@ pop-outs, and do not conflate the two layers.
 - **Test:** `tests/unit/pop-out.test.ts` round-trips `popOutInstanceKey` against
   `parsePopOutInstanceKey` for every task-scoped kind, so the key a close path reads back
   cannot drift from the one the open path wrote.
+- **Test (warm window):** `tests/unit/pop-out-window-manager.test.ts` drives the real manager on
+  fake timers: the build delay and a demand flap inside it, the ask count per sender, the warm
+  window's absence from the open set and the cap, adoption without a second construction, the
+  show that waits for a page still loading, the `popOut:adopt` answers before and after adoption
+  and after a reload, the seed reaching every pending ask once and no cold window, the linger and
+  its cancel, a failed warm window destroyed and the failure
+  limit, `canPrewarm`, and `destroyAll`. `tests/unit/pop-out-surface-registry.test.ts` fails when
+  the main window's `closed` handler stops calling `destroyAll()`, when `configure()` loses
+  `canPrewarm`, and when a `prewarm` kind needs a webview or has no renderer `prewarm` step.
+  `tests/unit/pop-out-read-descriptor.test.ts` pins the live read and fails a renderer file
+  outside `read-descriptor.ts` that asks the preload which window it is.
+  `tests/ui/changes-file-popout.spec.ts` boots a page as a warm shell, adopts it and sees the
+  diff, pins the Changes panel's ask and its withdrawal, and holds a seeded window's own read to
+  see the seed drawn first and replaced after. That case also fails when the adopted window
+  commits its loading spinner before the pane. `tests/unit/diff-content.test.ts` pins what the
+  panel sends as a seed and what the window refuses.
 - **Test:** `tests/unit/pop-out-window-manager.test.ts` pins `closeForTask`: every task-scoped
   window of that task in that project closes through `close()`, and nothing else does.
   `tests/unit/task-windows.test.ts` pins the helper. `tests/unit/session-leftover-reap-wiring.test.ts`
@@ -124,5 +186,5 @@ pop-outs, and do not conflate the two layers.
 
 The pop-out window engine: `src/main/pop-out/**`, `src/shared/pop-out.ts`,
 `src/renderer/pop-out/**`, and the pop-out-specific edits to `src/main/index.ts`
-(`createWindow()`'s `configure()` call and the main-window `close` handler). Does not cover the
+(`createWindow()`'s `configure()` call and the main-window `close` and `closed` handlers). Does not cover the
 in-app DOM window manager (`src/renderer/window-manager/`), which is a separate, unrelated system.

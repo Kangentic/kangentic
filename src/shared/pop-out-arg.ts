@@ -6,3 +6,11 @@
  * preload imports may reach `@lingui` (`tests/unit/i18n-boundaries.test.ts`).
  */
 export const POPOUT_ARG_PREFIX = '--kangentic-popout=';
+
+/**
+ * The additionalArguments flag of a WARM pop-out window: one built hidden, ahead
+ * of the open it will serve, so it carries a kind and no descriptor yet. The
+ * value is the kind. The window learns its descriptor when main adopts it for a
+ * real open (`popOut:adopt`).
+ */
+export const POPOUT_WARM_ARG_PREFIX = '--kangentic-popout-warm=';

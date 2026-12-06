@@ -27,6 +27,7 @@ import { KEEPS_PANE_FOCUS_ATTRIBUTE } from '../../utils/pane-focus';
 import { useAgentDriveStore, useAgentDriveReason } from '../../stores/agent-drive-store';
 import { useAgentDriveVeil } from '../../hooks/useAgentDriveVeil';
 import { PopOutButton } from '../../pop-out/PopOutButton';
+import { isPopOutWindow } from '../../pop-out/read-descriptor';
 import { Tooltip } from '../Tooltip';
 import { tipLabel } from '../../utils/tooltip';
 import { browserPartitionForOwner } from '../../../shared/browser-partition';
@@ -1224,7 +1225,7 @@ function BrowserPaneActive({
             the guest stayed mounted and its memory stayed spent: the worst of
             both. The pop-out's OS close button already unmounts the pane, which
             unregisters the guest properly. */}
-        {!window.electronAPI.popOut?.descriptor && (
+        {!isPopOutWindow() && (
         <Tooltip label={i18n._(msg`Close the browser and free its memory. Show reopens the page.`)}>
           <button
             type="button"
@@ -1238,7 +1239,7 @@ function BrowserPaneActive({
           </button>
         </Tooltip>
         )}
-        {!window.electronAPI.popOut?.descriptor && (
+        {!isPopOutWindow() && (
           <div className="w-px h-5 bg-edge mx-1 flex-shrink-0" aria-hidden="true" />
         )}
         <Tooltip label={tipLabel({ disabled: !canGoBack, disabledReason: i18n._(msg`No earlier page`), tip: i18n._(msg`Back`) })}>
@@ -1461,7 +1462,7 @@ function BrowserPaneActive({
         )}
         {/* Pop-out in its predictable top-right slot. Hidden inside a pop-out
             window (descriptor set); shown only for the in-app embed. */}
-        {!window.electronAPI.popOut?.descriptor && projectId && (
+        {!isPopOutWindow() && projectId && (
           <>
             <div className="w-px h-5 bg-edge mx-1 flex-shrink-0" aria-hidden="true" />
             <PopOutButton kind="browser" params={{ taskId, projectId }} label={i18n._(msg`Open in new window`)} />

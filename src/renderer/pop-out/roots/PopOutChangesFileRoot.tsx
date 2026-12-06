@@ -1,18 +1,15 @@
-import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { PanelErrorBoundary } from '../../components/PanelErrorBoundary';
 import type { PopOutChangesFileParams } from '../../../shared/pop-out';
 import type { GitDiffFileEntry } from '../../../shared/types';
 // No Monaco in this module's graph, so the root chunk stays light.
-import { fetchDiffContent, type DiffContent, type DiffContentScope } from '../../components/dialogs/task-detail/changes/diff-content';
+import { diffContentEqual, diffContentFromSeed, fetchDiffContent, type DiffContent, type DiffContentScope } from '../../components/dialogs/task-detail/changes/diff-content';
 import { openChangesFileWindow } from '../../components/dialogs/task-detail/changes/open-file-window';
 import type { DiffLinkedFiles } from '../../components/dialogs/task-detail/changes/DiffViewer';
 import { describeIpcError } from '../../lib/ipc-error';
-
-const ChangesFileDiffPane = lazy(() =>
-  import('./ChangesFileDiffPane').then((module) => ({ default: module.ChangesFileDiffPane })),
-);
+import { loadChangesFileDiffPane, peekChangesFileDiffPane, type ChangesFileDiffPaneComponent } from './changes-file-diff-pane-loader';
 
 /** Displayed file content paired with the path it was fetched for, mirroring
  *  ChangesPanel's DisplayedFileContent (DiffViewer's stale-content contract). */
@@ -23,10 +20,46 @@ export interface DisplayedFileDiffContent {
 
 function CenteredSpinner() {
   return (
-    <div className="flex items-center justify-center h-full">
+    <div className="flex items-center justify-center h-full" data-testid="changes-file-popout-loading">
       <LoaderCircle size={20} className="animate-spin text-fg-muted" />
     </div>
   );
+}
+
+/**
+ * The window's body under its error boundary: one spinner until both the
+ * content and the pane's chunk are here, then the pane. A window adopted warm
+ * has the chunk already (the surface's prewarm loaded it), so with a seed its
+ * first render is the pane. The chunk is read from the loader, not through
+ * lazy() and Suspense: see changes-file-diff-pane-loader.ts for what that cost.
+ */
+function ChangesFileDiffBody({ content, ...paneProps }: Omit<ComponentProps<ChangesFileDiffPaneComponent>, 'content'> & {
+  content: DisplayedFileDiffContent | null;
+}) {
+  const [DiffPane, setDiffPane] = useState<ChangesFileDiffPaneComponent | null>(peekChangesFileDiffPane);
+  const [paneLoadFailure, setPaneLoadFailure] = useState<{ error: unknown } | null>(null);
+  useEffect(() => {
+    if (DiffPane !== null) return undefined;
+    let cancelled = false;
+    loadChangesFileDiffPane().then(
+      (pane) => {
+        if (!cancelled) setDiffPane(() => pane);
+      },
+      // report-ok: thrown again in the render below, where PanelErrorBoundary
+      // takes it and the root's onCaughtError (index.tsx) reports it.
+      (error: unknown) => {
+        if (!cancelled) setPaneLoadFailure({ error });
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [DiffPane]);
+
+  // A chunk that failed to load, as lazy() would have thrown it.
+  if (paneLoadFailure !== null) throw paneLoadFailure.error;
+  if (content === null || DiffPane === null) return <CenteredSpinner />;
+  return <DiffPane content={content} {...paneProps} />;
 }
 
 /** The file's list entry as known at open time. insertions/deletions are type
@@ -54,8 +87,13 @@ function buildSeedEntry(params: PopOutChangesFileParams): GitDiffFileEntry {
  * runs alongside instead of ahead. One spinner element covers the whole load;
  * the pane mounts only once content exists, so the loading surface never
  * shifts.
+ *
+ * A window adopted warm may also be handed a `seed`: the file's text as the
+ * panel that opened it was showing it. The window starts on that, with no
+ * spinner, and the first fetch still runs and replaces it if the file reads
+ * differently by then.
  */
-export function PopOutChangesFileRoot({ params }: { params: PopOutChangesFileParams }) {
+export function PopOutChangesFileRoot({ params, seed }: { params: PopOutChangesFileParams; seed?: unknown }) {
   const { t } = useLingui();
   const { filePath, scope, commitOid, range, projectPath, worktreePath, baseBranch } = params;
   // A completed task's file window reads a fixed range, which no edit changes.
@@ -66,7 +104,12 @@ export function PopOutChangesFileRoot({ params }: { params: PopOutChangesFilePar
   // no longer finds the file = the change was reverted (empty state; the window
   // never auto-closes).
   const [entry, setEntry] = useState<GitDiffFileEntry | null>(() => buildSeedEntry(params));
-  const [content, setContent] = useState<DisplayedFileDiffContent | null>(null);
+  // Read once, at mount: the seed is for the first paint only.
+  const [seededContent] = useState<DisplayedFileDiffContent | null>(() => {
+    const result = diffContentFromSeed(seed, params.filePath);
+    return result ? { result, filePath: params.filePath } : null;
+  });
+  const [content, setContent] = useState<DisplayedFileDiffContent | null>(seededContent);
   const [loadError, setLoadError] = useState<string | null>(null);
   // The whole file list from the latest reconcile: the files a link in this
   // window's markdown preview can open, each in a window of its own.
@@ -76,8 +119,13 @@ export function PopOutChangesFileRoot({ params }: { params: PopOutChangesFilePar
   const fetchGenerationRef = useRef(0);
   // The last content shown. This window shows one file at one scope, so it is
   // always the same file the next fetch asks for, and its image fingerprints
-  // let main skip resending an image that did not change.
-  const lastResultRef = useRef<DiffContent | null>(null);
+  // let main skip resending an image that did not change. It starts as the
+  // seed, so a first fetch that reads the same text leaves the pane alone.
+  const lastResultRef = useRef<DiffContent | null>(seededContent?.result ?? null);
+  // Whether a read has answered yet. Until one does, what is on screen is the
+  // opener's seed, which a failed first read must not leave standing as if it
+  // were the file: the window would show stale text with no error.
+  const readAnsweredRef = useRef(false);
   const runFetch = useCallback(async (seedEntry: GitDiffFileEntry | null) => {
     const generation = ++fetchGenerationRef.current;
     const fetchRange = rangeBase && rangeHead ? { base: rangeBase, head: rangeHead } : undefined;
@@ -94,22 +142,27 @@ export function PopOutChangesFileRoot({ params }: { params: PopOutChangesFilePar
         range: fetchRange,
       }, fileEntry.binary, lastResultRef.current);
       if (generation !== fetchGenerationRef.current) return;
+      const shown = lastResultRef.current;
       lastResultRef.current = result;
-      setContent({ result, filePath });
+      // A read that draws the same as what is on screen (the seed confirmed,
+      // or a watcher tick for another file) changes nothing, as in the panel.
+      if (shown === null || !diffContentEqual(shown, result)) setContent({ result, filePath });
+      readAnsweredRef.current = true;
       setLoadError(null);
     };
     try {
-      // Seeded (first) load: content straight off the seed while the list
+      // Seeded (first) load: content straight off the seed entry while the list
       // reconciles in parallel. Unseeded (watcher) refetch: list first, content
       // from the fresh entry.
       let seedContentFailed = false;
-      const seededContent = seedEntry
+      const seedEntryFetch = seedEntry
         ? applyContent(seedEntry).catch(() => {
+            // report-ok: the read is tried again against the matched entry below, and that failure shows its error line.
             seedContentFailed = true;
           })
         : null;
       const filesResult = await window.electronAPI.git.diffFiles({ worktreePath, projectPath, baseBranch, scope, commitOid, range: fetchRange });
-      if (seededContent) await seededContent;
+      if (seedEntryFetch) await seedEntryFetch;
       if (generation !== fetchGenerationRef.current) return;
       setListedFiles(filesResult.files);
       const matched = filesResult.files.find((file) => file.path === filePath) ?? null;
@@ -117,6 +170,7 @@ export function PopOutChangesFileRoot({ params }: { params: PopOutChangesFilePar
       if (!matched) {
         // Reverted / no longer changed: the empty state below. Window stays open.
         lastResultRef.current = null;
+        readAnsweredRef.current = true;
         setContent(null);
         setLoadError(null);
         return;
@@ -127,7 +181,12 @@ export function PopOutChangesFileRoot({ params }: { params: PopOutChangesFilePar
       if (generation !== fetchGenerationRef.current) return;
       // A watcher-triggered refetch failure keeps the last displayed content
       // (ChangesPanel's transient-failure policy); the error line only renders
-      // while nothing is displayed yet.
+      // while nothing is displayed yet. A seed no read has answered is not
+      // content the window read, so it gives way to the error line.
+      if (!readAnsweredRef.current) {
+        lastResultRef.current = null;
+        setContent(null);
+      }
       // Main's own sentence, without Electron's channel and class prefix.
       setLoadError(describeIpcError(error));
     }
@@ -216,24 +275,19 @@ export function PopOutChangesFileRoot({ params }: { params: PopOutChangesFilePar
 
   return (
     <PanelErrorBoundary panel="File diff" message={t`Failed to load the File diff`}>
-      {content === null && <CenteredSpinner />}
-      <Suspense fallback={content === null ? null : <CenteredSpinner />}>
-        {content !== null && (
-          <ChangesFileDiffPane
-            filePath={filePath}
-            entry={entry}
-            content={content}
-            scope={scope}
-            commitOid={commitOid}
-            isRange={isRange}
-            projectPath={projectPath}
-            worktreePath={worktreePath}
-            scrollKey={params.taskId}
-            contentScope={contentScope}
-            linkedFiles={linkedFiles}
-          />
-        )}
-      </Suspense>
+      <ChangesFileDiffBody
+        filePath={filePath}
+        entry={entry}
+        content={content}
+        scope={scope}
+        commitOid={commitOid}
+        isRange={isRange}
+        projectPath={projectPath}
+        worktreePath={worktreePath}
+        scrollKey={params.taskId}
+        contentScope={contentScope}
+        linkedFiles={linkedFiles}
+      />
     </PanelErrorBoundary>
   );
 }

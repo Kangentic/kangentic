@@ -310,6 +310,10 @@ export const IPC = {
   POPOUT_IS_OPEN: 'popOut:isOpen',
   POPOUT_LIST_OPEN: 'popOut:listOpen',
   POPOUT_CHANGED: 'popOut:changed',
+  // A warm (pre-built, hidden) pop-out asks for its descriptor and is answered
+  // when main adopts it for an open; a renderer says an open of a kind is likely.
+  POPOUT_ADOPT: 'popOut:adopt',
+  POPOUT_PREWARM: 'popOut:prewarm',
 
   // Analytics
   TRACK_RENDERER_ERROR: 'analytics:trackRendererError',

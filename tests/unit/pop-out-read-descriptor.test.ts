@@ -5,8 +5,10 @@
  *
  * Two contracts are pinned here:
  *  1. src/renderer/pop-out/read-descriptor.ts's readPopOutDescriptor() -- the
- *     renderer-side reader: prefer the argv-sourced electronAPI.popOut.descriptor,
- *     fall back to a bare `#stats` URL hash, else null.
+ *     renderer-side reader: prefer the preload's electronAPI.popOut.getDescriptor()
+ *     (the argv descriptor, or the one a warm window was adopted with), fall back
+ *     to a bare `#stats` URL hash, else null. With it, readWarmPopOutKind() and
+ *     isPopOutWindow(), the other two ways a renderer asks which window it is.
  *  2. The base64 descriptor codec that crosses the main <-> preload process boundary:
  *     main's pop-out-window-manager.ts encodes
  *     `Buffer.from(JSON.stringify(descriptor), 'utf-8').toString('base64')` as a
@@ -31,22 +33,108 @@ import type { PopOutDescriptor } from '../../src/shared/pop-out';
 // single import at top level is fine; each test mutates the window stub.
 // ---------------------------------------------------------------------------
 
+// `descriptor` is this fake's own slot, as the preload keeps its own: the bridge
+// exposes only `getDescriptor()`, which answers from it each time it is asked.
 const fakeWindow: {
-  electronAPI: { popOut: { descriptor: PopOutDescriptor | null } };
+  electronAPI: { popOut: { descriptor: PopOutDescriptor | null; getDescriptor: () => PopOutDescriptor | null; warmKind: string | null } };
   location: { hash: string };
 } = {
-  electronAPI: { popOut: { descriptor: null } },
+  electronAPI: {
+    popOut: {
+      descriptor: null,
+      getDescriptor: () => fakeWindow.electronAPI.popOut.descriptor,
+      warmKind: null,
+    },
+  },
   location: { hash: '' },
 };
 
 (globalThis as Record<string, unknown>).window = fakeWindow;
 
-import { readPopOutDescriptor } from '../../src/renderer/pop-out/read-descriptor';
+import { isPopOutWindow, readPopOutDescriptor, readWarmPopOutKind } from '../../src/renderer/pop-out/read-descriptor';
 
 describe('readPopOutDescriptor (renderer)', () => {
   beforeEach(() => {
     fakeWindow.electronAPI.popOut.descriptor = null;
+    fakeWindow.electronAPI.popOut.warmKind = null;
     fakeWindow.location.hash = '';
+  });
+
+  // A warm window has no descriptor when its page boots and gets one when an
+  // open adopts it, so a reader that kept the first answer would treat an
+  // adopted file window as the main window for the rest of its life.
+  it('reads the descriptor live: null in a warm window, then the one it was adopted with', () => {
+    fakeWindow.electronAPI.popOut.warmKind = 'changes-file';
+    fakeWindow.location.hash = '#changes-file';
+    expect(readPopOutDescriptor()).toBeNull();
+    expect(readWarmPopOutKind()).toBe('changes-file');
+    // Not the main window at any point, descriptor or not.
+    expect(isPopOutWindow()).toBe(true);
+
+    const adopted: PopOutDescriptor = { kind: 'changes', params: { taskId: 't1', projectId: 'p1' } };
+    fakeWindow.electronAPI.popOut.descriptor = adopted;
+    expect(readPopOutDescriptor()).toEqual(adopted);
+    expect(isPopOutWindow()).toBe(true);
+  });
+
+  it('counts a warm window nobody has adopted yet as a pop-out, with no descriptor to read', () => {
+    fakeWindow.electronAPI.popOut.warmKind = 'changes-file';
+    expect(fakeWindow.electronAPI.popOut.getDescriptor()).toBeNull();
+    expect(isPopOutWindow()).toBe(true);
+    expect(readPopOutDescriptor()).toBeNull();
+  });
+
+  it('does not take a warm stats window\'s "#stats" hash for a descriptor', () => {
+    // No kind is warm with a hash fallback today. Were stats ever made one, its
+    // warm shell must still wait for adoption, not mount the surface at boot.
+    fakeWindow.electronAPI.popOut.warmKind = 'stats';
+    fakeWindow.location.hash = '#stats';
+    expect(readPopOutDescriptor()).toBeNull();
+  });
+
+  it('ignores a warm kind that is not a pop-out kind: the preload passes the command line on as written', () => {
+    fakeWindow.electronAPI.popOut.warmKind = 'not-a-real-surface';
+    expect(readWarmPopOutKind()).toBeNull();
+    expect(isPopOutWindow()).toBe(false);
+  });
+
+  it('says the main window is not a pop-out, and a window with a descriptor is', () => {
+    expect(isPopOutWindow()).toBe(false);
+    fakeWindow.electronAPI.popOut.descriptor = { kind: 'stats', params: {} };
+    expect(isPopOutWindow()).toBe(true);
+  });
+
+  // One reader, so "which window am I" cannot be answered two ways. The type
+  // already removed the old `popOut.descriptor` value; this keeps a new file
+  // from asking the preload itself and missing the warm case.
+  it('is the only renderer module that asks the preload who this window is, and only the shell waits for adoption', () => {
+    const rendererRoot = path.resolve(__dirname, '../../src/renderer');
+    const readersByFile: Record<string, string[]> = {};
+    const visit = (directory: string): void => {
+      for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+        const entryPath = path.join(directory, entry.name);
+        if (entry.isDirectory()) {
+          visit(entryPath);
+        } else if (/\.tsx?$/.test(entry.name)) {
+          const members = new Set<string>();
+          for (const match of fs.readFileSync(entryPath, 'utf8').matchAll(/popOut\??\.(getDescriptor|descriptor|warmKind|awaitAdoption)\b/g)) {
+            members.add(match[1]);
+          }
+          if (members.size > 0) {
+            readersByFile[path.relative(rendererRoot, entryPath).split(path.sep).join('/')] = [...members].sort();
+          }
+        }
+      }
+    };
+    visit(rendererRoot);
+    // The reader asks who the window is. The surface root is the one place that awaits adoption.
+    expect(
+      readersByFile,
+      'Read through readPopOutDescriptor(), readWarmPopOutKind() or isPopOutWindow(). Only PopOutSurfaceRoot awaits adoption.',
+    ).toEqual({
+      'pop-out/read-descriptor.ts': ['getDescriptor', 'warmKind'],
+      'pop-out/PopOutSurfaceRoot.tsx': ['awaitAdoption'],
+    });
   });
 
   it('returns the argv-sourced descriptor when present, regardless of the URL hash', () => {

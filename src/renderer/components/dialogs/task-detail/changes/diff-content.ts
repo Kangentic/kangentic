@@ -1,5 +1,6 @@
 import type { GitFileContentInput, GitFileContentResult, GitImageSide } from '../../../../../shared/types';
 import { imageKindForPath, imageMimeTypeForPath } from '../../../../../shared/image-preview';
+import { CHANGES_FILE_SEED_MAX_CHARS, isChangesFileSeedFor, type PopOutChangesFileSeed } from '../../../../../shared/pop-out';
 import { readAsDataUrl } from '../../../../lib/read-as-data-url';
 
 /**
@@ -86,6 +87,26 @@ export async function fetchDocumentImage(scope: DiffContentScope, filePath: stri
   const read = side === 'original' ? result.original : result.modified;
   if (read === null || read.kind !== 'bytes') return null;
   return readAsDataUrl(new Blob([arrayBufferBacked(read.bytes)], { type: mimeType }));
+}
+
+/**
+ * What the panel hands a file window it opens for content it already shows
+ * (`popOut.open`'s seed), or undefined when the content does not travel: an
+ * image, whose prepared sides are large and would skip the fingerprint
+ * exchange, and text past the seed's size limit. The window then reads as it
+ * does with no seed.
+ */
+export function changesFileSeedFrom(filePath: string, content: DiffContent): PopOutChangesFileSeed | undefined {
+  if (content.image !== null) return undefined;
+  const { original, modified, language } = content.text;
+  if (original.length + modified.length > CHANGES_FILE_SEED_MAX_CHARS) return undefined;
+  return { filePath, original, modified, language };
+}
+
+/** The content a file window starts on, from the seed its open carried, or null when there is none for this file. */
+export function diffContentFromSeed(seed: unknown, filePath: string): DiffContent | null {
+  if (!isChangesFileSeedFor(seed, filePath)) return null;
+  return { text: { original: seed.original, modified: seed.modified, language: seed.language }, image: null };
 }
 
 export const EMPTY_DIFF_TEXT: GitFileContentResult = { original: '', modified: '', language: 'plaintext' };
