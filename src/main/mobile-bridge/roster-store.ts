@@ -44,6 +44,8 @@ const ROSTER_WRITE_SOURCE = 'mobile_bridge_roster';
  * roster on its next write, which unpairs the phone for good. As it is, an
  * older build reads past the extra fields, drops them on its next write, and
  * the phone stays paired and reads as Full control here, as it did before.
+ * An older build's launch also grants every phone every verb again, so a
+ * narrowed phone that build opens comes back here as Full control.
  *
  * The gap this leaves: a local process that strips the fields turns a
  * narrowed phone back into Full control. It still cannot add a device, which

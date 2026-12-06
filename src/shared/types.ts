@@ -6912,6 +6912,9 @@ export interface MobileStartPairingResult {
   expiresAt: string;
 }
 
+/** The longest name a paired phone keeps, in characters: main clamps to it, and the Edit phone field stops at it. */
+export const MAX_DEVICE_NAME_LENGTH = 64;
+
 export interface MobilePairedDevice {
   deviceId: string;
   displayName: string;

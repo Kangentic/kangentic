@@ -6934,7 +6934,7 @@
         'board-tool-write', 'register-push', 'start-session', 'pause-session',
         'command-terminal', 'upload-attachment',
       ];
-      // Mirrors src/shared/mobile-permission-levels.ts's MOBILE_VIEW_VERBS.
+      // Mirrors src/shared/mobile-permission-levels.ts's MOBILE_VIEW_VERBS; the parity test reads it as text.
       var VIEW_CAPABILITY_SET = ['read-stream', 'read-board', 'read-diff', 'board-tool-read', 'register-push'];
 
       // Mirrors levelForCapabilities: an exact preset set is that preset, any other set is custom.

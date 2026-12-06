@@ -50,7 +50,10 @@
 import { test, expect } from '@playwright/test';
 import { launchPage, createProject } from './helpers';
 import type { Browser, Page } from '@playwright/test';
-import type { AppConfig, MobilePairedDevice } from '../../src/shared/types';
+import { MOBILE_CAPABILITY_VERBS, type AppConfig, type MobilePairedDevice } from '../../src/shared/types';
+
+/** Every verb, so a verb the protocol adds never breaks a count here. */
+const FULL_GRANT_SIZE = MOBILE_CAPABILITY_VERBS.length;
 
 // Each describe is isolated per worker (separate process; per-test page launch / goto reset),
 // so the file's tests can fan out across the UI workers safely.
@@ -1393,7 +1396,7 @@ test.describe('Mobile Devices settings tab', () => {
       const device = devices.find((candidate) => candidate.displayName === 'Escape Target Device');
       return device ? { capabilityCount: device.capabilities.length, accessLevel: device.accessLevel } : null;
     });
-    expect(saved).toEqual({ capabilityCount: 14, accessLevel: 'full' });
+    expect(saved).toEqual({ capabilityCount: FULL_GRANT_SIZE, accessLevel: 'full' });
 
     await revokeDevice('Escape Target Device');
     await closeSettings();
@@ -1443,6 +1446,180 @@ test.describe('Mobile Devices settings tab', () => {
     await closeSettings();
   });
 
+  test('clicking the already-lit tile segment makes no setDeviceCapabilities call', async () => {
+    await openMobileTab();
+    await pairDevice('Lit Segment Device');
+
+    await page.evaluate(() => {
+      const spyWindow = window as unknown as {
+        __capabilityCalls: string[];
+        __capabilitiesOriginal: typeof window.electronAPI.mobile.setDeviceCapabilities;
+      };
+      spyWindow.__capabilityCalls = [];
+      spyWindow.__capabilitiesOriginal = window.electronAPI.mobile.setDeviceCapabilities;
+      window.electronAPI.mobile.setDeviceCapabilities = (deviceId, capabilities) => {
+        spyWindow.__capabilityCalls.push(deviceId);
+        return spyWindow.__capabilitiesOriginal(deviceId, capabilities);
+      };
+    });
+
+    const deviceRow = page.locator('li', { hasText: 'Lit Segment Device' });
+    await expect(deviceRow).toHaveAttribute('data-access-level', 'full');
+    const fullSegment = deviceRow.getByTestId('mobile-device-access-full');
+    await expect(fullSegment).toHaveAttribute('data-selected', 'true');
+    await fullSegment.click();
+
+    // Control: a real change on the same tile does reach the spy, so a spy
+    // that never fires cannot make the no-call assertion pass vacuously.
+    await deviceRow.getByTestId('mobile-device-access-view').click();
+    await expect(deviceRow).toHaveAttribute('data-access-level', 'view');
+    const calledDeviceIds = await page.evaluate(
+      () => (window as unknown as { __capabilityCalls: string[] }).__capabilityCalls.length,
+    );
+    expect(calledDeviceIds).toBe(1);
+
+    await page.evaluate(() => {
+      const spyWindow = window as unknown as {
+        __capabilitiesOriginal: typeof window.electronAPI.mobile.setDeviceCapabilities;
+      };
+      window.electronAPI.mobile.setDeviceCapabilities = spyWindow.__capabilitiesOriginal;
+    });
+
+    await revokeDevice('Lit Segment Device');
+    await closeSettings();
+  });
+
+  test('a rejected tile permission change toasts and leaves the level where it was', async () => {
+    await openMobileTab();
+    await pairDevice('Tile Reject Device');
+
+    await page.evaluate(() => {
+      const spyWindow = window as unknown as {
+        __capabilitiesOriginal: typeof window.electronAPI.mobile.setDeviceCapabilities;
+      };
+      spyWindow.__capabilitiesOriginal = window.electronAPI.mobile.setDeviceCapabilities;
+      window.electronAPI.mobile.setDeviceCapabilities = () => Promise.reject(new Error('stub rejection'));
+    });
+
+    const deviceRow = page.locator('li', { hasText: 'Tile Reject Device' });
+    await deviceRow.getByTestId('mobile-device-access-view').click();
+
+    await expect(page.getByText("Couldn't change permissions")).toBeVisible();
+    await expect(deviceRow).toHaveAttribute('data-access-level', 'full');
+
+    await page.evaluate(() => {
+      const spyWindow = window as unknown as {
+        __capabilitiesOriginal: typeof window.electronAPI.mobile.setDeviceCapabilities;
+      };
+      window.electronAPI.mobile.setDeviceCapabilities = spyWindow.__capabilitiesOriginal;
+    });
+
+    await revokeDevice('Tile Reject Device');
+    await closeSettings();
+  });
+
+  test('a rejected Edit phone save toasts, keeps the dialog open and re-enables Save', async () => {
+    await openMobileTab();
+    await pairDevice('Save Reject Device');
+
+    await page.evaluate(() => {
+      const spyWindow = window as unknown as {
+        __renameOriginal: typeof window.electronAPI.mobile.renameDevice;
+      };
+      spyWindow.__renameOriginal = window.electronAPI.mobile.renameDevice;
+      window.electronAPI.mobile.renameDevice = () => Promise.reject(new Error('stub rejection'));
+    });
+
+    await page.locator('li', { hasText: 'Save Reject Device' }).getByTestId('mobile-device-edit').click();
+    const dialog = page.getByTestId('edit-phone-dialog');
+    await dialog.getByTestId('edit-phone-name').fill('Renamed Reject Device');
+    await dialog.getByTestId('edit-phone-save').click();
+
+    await expect(page.getByText("Couldn't save phone")).toBeVisible();
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByTestId('edit-phone-save')).toBeEnabled();
+
+    await page.evaluate(() => {
+      const spyWindow = window as unknown as {
+        __renameOriginal: typeof window.electronAPI.mobile.renameDevice;
+      };
+      window.electronAPI.mobile.renameDevice = spyWindow.__renameOriginal;
+    });
+
+    await dialog.getByTestId('edit-phone-cancel').click();
+    await expect(dialog).toHaveCount(0);
+    await revokeDevice('Save Reject Device');
+    await closeSettings();
+  });
+
+  test('a rename-only save calls renameDevice once and setDeviceCapabilities never', async () => {
+    await openMobileTab();
+    await pairDevice('Rename Only Device');
+
+    await page.evaluate(() => {
+      const spyWindow = window as unknown as {
+        __renameCalls: string[];
+        __capabilityCalls: string[];
+        __renameOriginal: typeof window.electronAPI.mobile.renameDevice;
+        __capabilitiesOriginal: typeof window.electronAPI.mobile.setDeviceCapabilities;
+      };
+      spyWindow.__renameCalls = [];
+      spyWindow.__capabilityCalls = [];
+      spyWindow.__renameOriginal = window.electronAPI.mobile.renameDevice;
+      spyWindow.__capabilitiesOriginal = window.electronAPI.mobile.setDeviceCapabilities;
+      window.electronAPI.mobile.renameDevice = (deviceId, displayName) => {
+        spyWindow.__renameCalls.push(displayName);
+        return spyWindow.__renameOriginal(deviceId, displayName);
+      };
+      window.electronAPI.mobile.setDeviceCapabilities = (deviceId, capabilities) => {
+        spyWindow.__capabilityCalls.push(deviceId);
+        return spyWindow.__capabilitiesOriginal(deviceId, capabilities);
+      };
+    });
+
+    await page.locator('li', { hasText: 'Rename Only Device' }).getByTestId('mobile-device-edit').click();
+    const dialog = page.getByTestId('edit-phone-dialog');
+    await dialog.getByTestId('edit-phone-name').fill('Rename Only Device Two');
+    await dialog.getByTestId('edit-phone-save').click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.locator('li', { hasText: 'Rename Only Device Two' })).toBeVisible();
+
+    const calls = await page.evaluate(() => {
+      const spyWindow = window as unknown as { __renameCalls: string[]; __capabilityCalls: string[] };
+      return { renames: spyWindow.__renameCalls, capabilityCalls: spyWindow.__capabilityCalls.length };
+    });
+    expect(calls).toEqual({ renames: ['Rename Only Device Two'], capabilityCalls: 0 });
+
+    await page.evaluate(() => {
+      const spyWindow = window as unknown as {
+        __renameOriginal: typeof window.electronAPI.mobile.renameDevice;
+        __capabilitiesOriginal: typeof window.electronAPI.mobile.setDeviceCapabilities;
+      };
+      window.electronAPI.mobile.renameDevice = spyWindow.__renameOriginal;
+      window.electronAPI.mobile.setDeviceCapabilities = spyWindow.__capabilitiesOriginal;
+    });
+
+    await revokeDevice('Rename Only Device Two');
+    await closeSettings();
+  });
+
+  test('pressing Enter in the Edit phone name field saves and closes', async () => {
+    await openMobileTab();
+    await pairDevice('Enter Save Device');
+
+    await page.locator('li', { hasText: 'Enter Save Device' }).getByTestId('mobile-device-edit').click();
+    const dialog = page.getByTestId('edit-phone-dialog');
+    const nameField = dialog.getByTestId('edit-phone-name');
+    await nameField.fill('Enter Saved Device');
+    await nameField.press('Enter');
+
+    await expect(dialog).toHaveCount(0);
+    await expect(page.locator('li', { hasText: 'Enter Saved Device' })).toBeVisible();
+
+    await revokeDevice('Enter Saved Device');
+    await closeSettings();
+  });
+
   test('View only and Full control on the tile apply at once', async () => {
     await openMobileTab();
     await pairDevice('Preset Target Device');
@@ -1467,7 +1644,7 @@ test.describe('Mobile Devices settings tab', () => {
         const devices = await window.electronAPI.mobile.listDevices();
         return devices.find((device) => device.displayName === 'Preset Target Device')?.capabilities.length;
       }),
-    ).toBe(14);
+    ).toBe(FULL_GRANT_SIZE);
 
     await revokeDevice('Preset Target Device');
     await closeSettings();
@@ -1520,7 +1697,7 @@ test.describe('Mobile Devices settings tab', () => {
     await dialog.getByTestId('edit-phone-save').click();
     await expect(dialog).toHaveCount(0);
     await expect(deviceRow).toHaveAttribute('data-access-level', 'custom');
-    await expect(deviceRow.getByTestId('mobile-device-permission-count')).toHaveText('4/14');
+    await expect(deviceRow.getByTestId('mobile-device-permission-count')).toHaveText(`4/${FULL_GRANT_SIZE}`);
 
     // Custom on a phone that is already Custom still opens the dialog, on its saved switches.
     await deviceRow.getByTestId('mobile-device-access-custom').click();
@@ -1546,7 +1723,7 @@ test.describe('Mobile Devices settings tab', () => {
       const saveBox = await dialog.getByTestId('edit-phone-save').boundingBox();
       expect(saveBox).not.toBeNull();
       expect((saveBox?.y ?? 0) + (saveBox?.height ?? 0)).toBeLessThanOrEqual(600);
-      // The fourteen switches do not fit, so the body scrolls rather than pushing the footer off.
+      // Every switch does not fit, so the body scrolls rather than pushing the footer off.
       const bodyScrolls = await dialog.getByTestId('edit-phone-section-control').evaluate((section) => {
         const body = section.parentElement;
         return body !== null && body.scrollHeight > body.clientHeight;
@@ -1563,19 +1740,13 @@ test.describe('Mobile Devices settings tab', () => {
   });
 
   test('a phone the dev rig added shows the Dev badge, and a paired one does not', async () => {
-    await page.evaluate(() => {
+    await page.evaluate((fullGrant) => {
       const now = new Date().toISOString();
-      const fullGrant = [
-        'read-stream', 'read-board', 'read-diff', 'send-user-message', 'move-task',
-        'answer-permission-prompt', 'interactive-terminal', 'board-tool-read',
-        'board-tool-write', 'register-push', 'start-session', 'pause-session',
-        'command-terminal', 'upload-attachment',
-      ] as MobilePairedDevice['capabilities'];
       (window as unknown as { __mockMobileDevices: MobilePairedDevice[] }).__mockMobileDevices = [
         { deviceId: 'a'.repeat(64), displayName: 'Dev phone', capabilities: fullGrant, accessLevel: 'full', addedByDevRig: true, pairedAt: now, connectionState: 'connected', connectionStateSince: null },
         { deviceId: 'b'.repeat(64), displayName: 'Pixel 9', capabilities: fullGrant, accessLevel: 'full', addedByDevRig: false, pairedAt: now, connectionState: 'offline', connectionStateSince: null },
       ];
-    });
+    }, [...MOBILE_CAPABILITY_VERBS]);
     await openMobileTab();
 
     await expect(page.locator('li', { hasText: 'Dev phone' }).getByTestId('mobile-device-dev-badge')).toBeVisible();

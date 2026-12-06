@@ -6,7 +6,7 @@ import type { MobileAccessLevel, MobileCapabilityVerb } from '../../../../shared
  * What each phone permission is called in Settings > Mobile Devices, and the
  * one line under it in the Edit phone dialog. The verbs themselves are
  * protocol tokens and never reach the UI. Descriptors, resolved with
- * translateText where they render.
+ * `i18n._` where they render.
  */
 export interface MobilePermissionLabel {
   name: MessageDescriptor;
