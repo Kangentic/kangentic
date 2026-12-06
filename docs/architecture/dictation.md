@@ -121,7 +121,7 @@ streaming are licensed by NVIDIA Corporation under the NVIDIA Open Model License
 Each window is its own renderer: the main window, and every pop-out (a Browser pane, the Command
 Terminal, the Agent Monitor, the Knowledge Graph). So each mounts its own `useDictation` and chip
 through `WindowDictation`: `AppLayout` in the main window, and `PopOutSurfaceRoot` beside the frame
-in each pop-out. The hook sits in a null-rendering leaf (`DictationHost`), so a change to its hook
+in each pop-out. A warm pop-out that no open has adopted yet mounts neither. The hook sits in a null-rendering leaf (`DictationHost`), so a change to its hook
 list remounts only that leaf and never a window holding a Browser pane guest. A press is read, and
 its target resolved, in the window that has focus. Only the main window warms the engine, since
 every window reads the same config. A pop-out never falls back to the bottom

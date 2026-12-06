@@ -9,6 +9,7 @@ import { useMonitorStore } from '../../stores/monitor-store';
 import { useConfigStore } from '../../stores/config-store';
 import { useProjectStore } from '../../stores/project-store';
 import { useSessionStore } from '../../stores/session-store';
+import { isPopOutWindow } from '../../pop-out/read-descriptor';
 import { trailModeFor } from '../board/CardMessageTrail';
 import { MonitorToolbar } from './MonitorToolbar';
 import { MonitorSummaryCards } from './MonitorSummaryCards';
@@ -229,7 +230,7 @@ export function MonitorBody() {
     // Reuses the sentinel taskId the desktop notifier already uses for exactly
     // this, so both paths stay in step.
     if (row.isCommandTerminal) {
-      if (window.electronAPI?.popOut?.descriptor) {
+      if (isPopOutWindow()) {
         void window.electronAPI.monitor.revealTask(
           row.projectId,
           COMMAND_TERMINAL_NOTIFICATION_TASK_ID,
@@ -264,7 +265,7 @@ export function MonitorBody() {
       ? COMMAND_TERMINAL_NOTIFICATION_TASK_ID
       : row.taskId;
 
-    if (window.electronAPI?.popOut?.descriptor) {
+    if (isPopOutWindow()) {
       void window.electronAPI.monitor.revealTask(row.projectId, targetTaskId);
       return;
     }

@@ -473,7 +473,9 @@ in one Sentry org, one triage surface.
   since a throwing `beforeSend` drops the event. Each renderer also stamps `window_kind` on the
   events it captures (`src/renderer/error-reporting.ts`): `main`, the pop-out's `PopOutKind`, or
   `unknown`. A pop-out is its own process with its own stores, so an event that cannot say which
-  window sent it reads like a main-window bug. It is stamped in the renderer's own `beforeSend`
+  window sent it reads like a main-window bug. The kind is read for each event, not once at
+  start: a warm pop-out (a hidden window built before anyone opens it) has no descriptor until an
+  open adopts it, and reports its kind from its command line until then. It is stamped in the renderer's own `beforeSend`
   and never set on the scope: the SDK's ScopeToMain integration copies a renderer's scope into
   main's, so a scope tag set in a renderer rode every main-process event as whichever window
   started last. A preview showed exactly that, `window_kind: main` on an `ipc_handler` event
@@ -1021,7 +1023,9 @@ in one Sentry org, one triage surface.
     `polling` when it could not and a 10 s poll keeps the panel current instead; no path is sent),
     `worktree_removal` (tags `profile`,
     `timed_out`, `holders`, `refused`, `platform`, `caller`, `path_class` and `syscall`, below), `preload` (our own windows only),
-    `pop_out_load` (tags `kind`, `error_code`), `dictation` (tag `stage`: `download` and `prepare`
+    `pop_out_load` (tags `kind`, `error_code` and `stage`: `open` for a window a user opened,
+    `warm` for a hidden warm window whose page did not load, `warm_build` for one that could not
+    be built), `dictation` (tag `stage`: `download` and `prepare`
     for an engine that failed to get ready, and `finalize` for a stop the worker did not answer
     within 30 s, reported when the late watch ends and not at the 30 s mark, Sentry DESKTOP-6T,
     below), `owner_turn` (the read of whether an

@@ -30,7 +30,7 @@
  *   this same policy (`useAgentDrivenInvalidation`).
  */
 
-import { readPopOutDescriptor } from '../../pop-out/read-descriptor';
+import { isPopOutWindow } from '../../pop-out/read-descriptor';
 import { enqueueReload } from '../../lib/session-update-coalescer';
 import { useBoardStore } from '../../stores/board-store';
 import { useBacklogStore } from '../../stores/backlog-store';
@@ -38,7 +38,7 @@ import { useProjectStore } from '../../stores/project-store';
 import { invalidateProject } from '../../stores/project-cache';
 
 export function resyncBoardAfterMonitorWrite(projectId: string): void {
-  if (readPopOutDescriptor() !== null) return;
+  if (isPopOutWindow()) return;
   if (projectId === useProjectStore.getState().currentProject?.id) {
     enqueueReload('board', () => useBoardStore.getState().loadBoard());
     enqueueReload('backlog', () => useBacklogStore.getState().loadBacklog());

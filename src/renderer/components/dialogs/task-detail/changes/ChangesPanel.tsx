@@ -31,12 +31,13 @@ import { useSessionStore } from '../../../../stores/session-store';
 import { useConfigStore } from '../../../../stores/config-store';
 import { escapeOwnedElsewhere } from '../../../../utils/escape-ownership';
 import { openChangesFileWindow } from './open-file-window';
+import { usePopOutPrewarm } from '../../../../pop-out/usePopOutPrewarm';
 import { useKeybinding, useFormattedCombo } from '../../../../hooks/useKeybinding';
 import { MousePointerClick } from 'lucide-react';
 import { shortRefLabel, useBaseRefKind } from '../../../../hooks/useBaseRefKind';
 import { BaseKindIcon } from './BaseKindIcon';
 import type { ChangesCommentView, ChangesFileGroup, GitBranchSummaryResult, GitCommitGraphCommit, GitDiffFileEntry, GitDiffFilesResult, GitDiffScope, GitFileHistoryCommit, GitTaskChangesResult, Task } from '../../../../../shared/types';
-import { DiffContentCache, EMPTY_DIFF_CONTENT, diffContentEqual, fetchDiffContent, type DiffContent, type DiffContentScope } from './diff-content';
+import { DiffContentCache, EMPTY_DIFF_CONTENT, changesFileSeedFrom, diffContentEqual, fetchDiffContent, type DiffContent, type DiffContentScope } from './diff-content';
 
 // Stable empty set so a task with no viewed files keeps a referentially-constant
 // prop (avoids re-rendering the file tree every render).
@@ -387,14 +388,20 @@ export function ChangesPanel({ entityId, isFocused = false, scrollKey, projectPa
     range: contentRange,
   }), [worktreePath, projectPath, baseBranch, fileScope, changesSelectedCommit, contentRange]);
 
-  const fetchFileContent = useCallback(async (filePath: string) => {
-    // Key the cache by selection (commit OID, range or scope) so a file's diffs
-    // never bleed across a scope switch or a different commit selection.
-    const cacheKey = changesSelectedCommit
+  // Key the cache by selection (commit OID, range or scope) so a file's diffs
+  // never bleed across a scope switch or a different commit selection.
+  const contentRangeBase = contentRange?.base;
+  const contentRangeHead = contentRange?.head;
+  const contentCacheKeyFor = useCallback((filePath: string) => (
+    changesSelectedCommit
       ? `commit:${changesSelectedCommit}:${filePath}`
-      : contentRange
-        ? `range:${contentRange.base}..${contentRange.head}:${filePath}`
-        : `scope:${fileScope}:${filePath}`;
+      : contentRangeBase && contentRangeHead
+        ? `range:${contentRangeBase}..${contentRangeHead}:${filePath}`
+        : `scope:${fileScope}:${filePath}`
+  ), [changesSelectedCommit, contentRangeBase, contentRangeHead, fileScope]);
+
+  const fetchFileContent = useCallback(async (filePath: string) => {
+    const cacheKey = contentCacheKeyFor(filePath);
     // The open file's scope at the ask. A reply for the same path in the other
     // Working group (the user switched groups meanwhile) is not shown.
     const requestScope = fileScope;
@@ -456,7 +463,7 @@ export function ChangesPanel({ entityId, isFocused = false, scrollKey, projectPa
         setFileContent({ result: EMPTY_DIFF_CONTENT, filePath });
       }
     }
-  }, [changesSelectedCommit, contentCache, contentRange, contentScope, fileScope]);
+  }, [contentCache, contentCacheKeyFor, contentScope, fileScope]);
 
   // Lightweight, local-only branch context for the header (name, ahead/behind).
   // Cheap enough to re-run on every fs.watch fire and manual refresh, unlike
@@ -744,6 +751,13 @@ export function ChangesPanel({ entityId, isFocused = false, scrollKey, projectPa
     if (!filePopOutTaskId || !filePopOutProjectId || !currentTask) return;
     const entry = filesRef.current.find((file) => file.path === filePath);
     if (!entry) return;
+    // The file's content, when the panel already holds a current copy of it
+    // (a double-click selects the row first, so it usually does). A stale
+    // entry is left out: the window would draw it and then swap it.
+    const cached = contentCache.get(contentCacheKeyFor(filePath));
+    const seed = cached && cached.generation === cacheGenerationRef.current
+      ? changesFileSeedFrom(filePath, cached.result)
+      : undefined;
     void openChangesFileWindow({
       taskId: filePopOutTaskId,
       projectId: filePopOutProjectId,
@@ -759,8 +773,14 @@ export function ChangesPanel({ entityId, isFocused = false, scrollKey, projectPa
       binary: entry.binary,
       taskDisplayId: currentTask.display_id,
       taskTitle: currentTask.title,
-    });
-  }, [filePopOutTaskId, filePopOutProjectId, changesSelectedCommit, fileScope, projectPath, worktreePath, baseBranch, contentRange]);
+    }, seed);
+  }, [filePopOutTaskId, filePopOutProjectId, changesSelectedCommit, fileScope, projectPath, worktreePath, baseBranch, contentRange, contentCache, contentCacheKeyFor]);
+
+  // While a double-click on a file row can open its window, main keeps one
+  // hidden 'changes-file' window booted for it. The condition is the one that
+  // hands the rows `onOpenInNewWindow` below, and only while the panel is on
+  // screen: a parked, retained or concealed window's panel warms nothing.
+  usePopOutPrewarm('changes-file', showing && Boolean(filePopOutTaskId && filePopOutProjectId && task) && !noRangeRest);
 
   const markChangesFileViewed = useSessionStore((state) => state.markChangesFileViewed);
 

@@ -1494,6 +1494,10 @@ const createWindow = () => {
         mainWindow.webContents.send(IPC.POPOUT_CHANGED, openInstanceKeys);
       }
     },
+    // A warm (hidden, pre-built) pop-out is a window like any other, so none
+    // is built once this window is going: built after the sweeps below, it
+    // would be the invisible window that stops the app from quitting.
+    canPrewarm: () => !!mainWindow && !mainWindow.isDestroyed() && !isShuttingDown(),
   });
 
   // Electron only fires window-all-closed at window-count zero, so closing the main
@@ -1565,6 +1569,10 @@ const createWindow = () => {
     // freshly built window if that ever stopped holding.
     if (mainWindow === createdWindow) mainWindow = null;
     destroyAllLanes();
+    // Again, after the 'close' sweep above: this window's renderer was still
+    // alive between the two, and an ask from it in that gap could have had a
+    // warm pop-out built. Nothing can ask now.
+    popOutWindowManager.destroyAll();
   });
 
   // Windows has no powerMonitor 'shutdown' event (Linux/macOS only). An OS

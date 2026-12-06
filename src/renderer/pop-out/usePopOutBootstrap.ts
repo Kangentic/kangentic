@@ -28,7 +28,7 @@ import type { PopOutDescriptor } from '../../shared/pop-out';
  * exactly one live subscription and at most one harmless extra fetch.
  */
 /** Re-read the config; a read that fails keeps the config this window has. */
-function reloadConfig(): void {
+export function reloadConfig(): void {
   useConfigStore.getState().loadConfig().catch((error: unknown) => {
     console.error('[usePopOutBootstrap] could not load the config', error);
     reportRendererFailure('pop_out', 'config', error);

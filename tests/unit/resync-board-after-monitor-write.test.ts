@@ -21,7 +21,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('../../src/renderer/pop-out/read-descriptor', () => ({
-  readPopOutDescriptor: () => mocks.descriptor,
+  isPopOutWindow: () => mocks.descriptor !== null,
 }));
 vi.mock('../../src/renderer/lib/session-update-coalescer', () => ({
   enqueueReload: mocks.enqueueReload,

@@ -19,7 +19,7 @@ import {
   resolveBrowserNavigationTarget,
   resolveBrowserNavigationTargetForGuest,
 } from '../utils/browser-navigation-registry';
-import { readPopOutDescriptor } from '../pop-out/read-descriptor';
+import { isPopOutWindow } from '../pop-out/read-descriptor';
 import {
   PUSH_TO_TALK_ACTION_ID as ACTION_ID,
   usePushToTalkCombo,
@@ -725,7 +725,7 @@ export function useDictation(): void {
   // pop-out opening would re-run it for an engine that is already warm.
   useEffect(() => {
     if (!configLoaded) return;
-    if (readPopOutDescriptor() !== null) return;
+    if (isPopOutWindow()) return;
     if (!enabled) {
       window.electronAPI.dictation.prewarm(null);
       return;

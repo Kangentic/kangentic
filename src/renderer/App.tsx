@@ -59,6 +59,7 @@ import * as imageCompressModule from './components/dialogs/image-compress';
 import * as projectCacheModule from './stores/project-cache';
 import * as iconRegistryModule from './utils/icon-registry';
 import * as rendererFailureModule from './utils/renderer-failure';
+import * as changesFileDiffPaneLoaderModule from './pop-out/roots/changes-file-diff-pane-loader';
 import { reportRendererFailure } from './utils/renderer-failure';
 import {
   autoNameTimers,
@@ -1760,5 +1761,7 @@ if (import.meta.env.DEV) {
     projectCache: projectCacheModule,
     iconRegistry: iconRegistryModule,
     rendererFailure: rendererFailureModule,
+    // So a UI test can wait for a warm file window's pane chunk before it adopts the window.
+    changesFileDiffPaneLoader: changesFileDiffPaneLoaderModule,
   };
 }

@@ -1,6 +1,6 @@
 import { i18n } from '@lingui/core';
 import { msg, plural } from '@lingui/core/runtime-macro';
-import { POP_OUT_SURFACES, type PopOutChangesFileParams } from '../../../../../shared/pop-out';
+import { POP_OUT_SURFACES, type PopOutChangesFileParams, type PopOutChangesFileSeed } from '../../../../../shared/pop-out';
 import { useToastStore } from '../../../../stores/toast-store';
 import { ipcFailureToastFields } from '../../../../lib/ipc-error';
 
@@ -10,10 +10,13 @@ import { ipcFailureToastFields } from '../../../../lib/ipc-error';
  * at it; a refused open and a failed one are reported as toasts. Shared by the
  * Changes panel's "Open in new window" and a file window's markdown preview
  * following a link to another file, so both report the same way.
+ *
+ * `seed` is the file's text when the caller is already showing it. A window
+ * adopted warm draws it at once and then does its own read.
  */
-export async function openChangesFileWindow(params: PopOutChangesFileParams): Promise<void> {
+export async function openChangesFileWindow(params: PopOutChangesFileParams, seed?: PopOutChangesFileSeed): Promise<void> {
   try {
-    const opened = await window.electronAPI.popOut.open('changes-file', params);
+    const opened = await window.electronAPI.popOut.open('changes-file', params, seed);
     if (opened) return;
     // changes-file always declares a cap; the fallback only satisfies the type.
     const maxInstances = POP_OUT_SURFACES['changes-file'].maxInstances ?? 0;

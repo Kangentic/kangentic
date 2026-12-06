@@ -207,10 +207,15 @@ export function ImageDiffView({ image, layout, mode, onModeChange, scalable }: I
                     disabled={disabled}
                     onClick={() => onModeChange(option.value)}
                     data-testid={`diff-image-mode-${option.value}`}
-                    className={`flex flex-1 flex-col items-center justify-center gap-0.5 rounded px-0.5 py-1.5 text-[11px] transition-colors disabled:cursor-default disabled:opacity-40 @[300px]/image-diff:py-1 ${
+                    // The current mode wears the header toggles' tint
+                    // (HeaderActionButton's ACTIVE). A solid accent fill made this
+                    // row a second primary control beside the panel's Working /
+                    // Branch switch. Every option carries the border, transparent
+                    // at rest, so selecting one moves nothing.
+                    className={`flex flex-1 flex-col items-center justify-center gap-0.5 rounded border px-0.5 py-1.5 text-[11px] transition-colors disabled:cursor-default disabled:opacity-40 @[300px]/image-diff:py-1 ${
                       active
-                        ? 'bg-accent-emphasis font-medium text-accent-on'
-                        : 'text-fg-muted enabled:hover:bg-surface-raised/60 enabled:hover:text-fg'
+                        ? 'border-accent/30 bg-accent/15 font-medium text-accent-fg'
+                        : 'border-transparent text-fg-muted enabled:hover:bg-surface-raised/60 enabled:hover:text-fg'
                     }`}
                   >
                     <Icon size={16} aria-hidden="true" />

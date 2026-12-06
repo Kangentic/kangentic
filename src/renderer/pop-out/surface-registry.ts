@@ -16,8 +16,11 @@ export interface SurfaceBootstrapContext {
  */
 export interface SurfaceDescriptor<K extends PopOutKind = PopOutKind> {
   kind: K;
-  /** Root mounted inside the shared PopOutWindowFrame chrome. */
-  Root: ComponentType<{ params: PopOutParamsByKind[K] }>;
+  /** Root mounted inside the shared PopOutWindowFrame chrome. `seed` is what
+   *  the open that adopted a warm window carried (see `PopOutAdoption`),
+   *  untyped: a root that uses one checks its shape, and every other root
+   *  ignores it. A window built cold gets none. */
+  Root: ComponentType<{ params: PopOutParamsByKind[K]; seed?: unknown }>;
   /** Load ONLY the stores/subscriptions this surface consumes (not the full App
    *  bootstrap). Called once per window lifetime; StrictMode-safe by construction
    *  (idempotent loads, signal-scoped subscription teardown). */
@@ -27,6 +30,12 @@ export interface SurfaceDescriptor<K extends PopOutKind = PopOutKind> {
    *  pop-out too, since the entry imports App whether or not it mounts it, and
    *  re-fetches the main window's stores; this covers what the surface owns. */
   hmrResync: () => void;
+  /** Required for a kind marked `prewarm` in the shared list, and unused
+   *  otherwise. Called once in a WARM window (built hidden, before any open),
+   *  with no params: do the work every open of this kind repeats, so the window
+   *  that is adopted later has it done. It runs in a window nobody sees, so it
+   *  starts nothing that keeps running. */
+  prewarm?: () => void;
   /** The in-app surface this pop-out is mutually exclusive with, or null for an
    *  ADDITIVE surface with no exclusive in-app counterpart (a 'changes-file'
    *  window must never unmount the inline diff pane it was opened from). See the

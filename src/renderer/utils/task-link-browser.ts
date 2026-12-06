@@ -34,6 +34,7 @@ import { useConfigStore } from '../stores/config-store';
 import { usePopOutStore } from '../stores/pop-out-store';
 import { useProjectStore } from '../stores/project-store';
 import { useSessionStore } from '../stores/session-store';
+import { isPopOutWindow } from '../pop-out/read-descriptor';
 import type { TerminalLinkBrowser } from './terminal-links/link-targets';
 import { popOutLinkBrowser } from './pop-out-link-browser';
 
@@ -111,7 +112,7 @@ export function taskLinkBrowser(taskId: string | null | undefined): TerminalLink
  * own, so a Browser window is found by the key it was opened under.
  */
 function reachableTaskBrowserProject(taskId: string): string | null {
-  if (window.electronAPI?.popOut?.descriptor) return null;
+  if (isPopOutWindow()) return null;
   if (useConfigStore.getState().config.browser?.enabled === false) return null;
   if (!useProjectStore.getState().currentProject) return null;
   const session = useSessionStore.getState()._sessionByTaskId.get(taskId);

@@ -21,7 +21,7 @@ import {
   type TextTargetElement,
 } from './text-target';
 import type { WebviewElement } from '../components/browser/webview-types';
-import { readPopOutDescriptor } from '../pop-out/read-descriptor';
+import { isPopOutWindow as rendererIsPopOutWindow } from '../pop-out/read-descriptor';
 
 /**
  * Resolving the ONE place dictated text should be injected into. The renderer
@@ -186,7 +186,7 @@ export function resolveFocusedCommandSessionId(input: {
 
 /** Whether this renderer is a pop-out window rather than the main window. */
 function isPopOutWindow(): boolean {
-  return typeof window !== 'undefined' && readPopOutDescriptor() !== null;
+  return typeof window !== 'undefined' && rendererIsPopOutWindow();
 }
 
 /**

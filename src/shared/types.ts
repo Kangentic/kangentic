@@ -1,4 +1,4 @@
-import type { PopOutDescriptor, PopOutKind, PopOutParamsByKind } from './pop-out';
+import type { PopOutAdoption, PopOutDescriptor, PopOutKind, PopOutParamsByKind } from './pop-out';
 import type { ModelLicenseId } from './model-licenses';
 import type { EmbeddingTier } from './embedding-models';
 import type { DictationMode } from './dictation-presets';
@@ -10778,17 +10778,35 @@ export interface ElectronAPI {
   // file's diff) into its own OS-level BrowserWindow. See src/shared/pop-out.ts.
   popOut: {
     /** Resolves false when the kind's `maxInstances` cap refused the open (no
-     *  window was created or focused); true otherwise. */
-    open: <K extends PopOutKind>(kind: K, params: PopOutParamsByKind[K]) => Promise<boolean>;
+     *  window was created or focused); true otherwise. `seed` is content the
+     *  caller already holds for the window to draw first (see `PopOutAdoption`).
+     *  Only a window adopted warm receives it; any other open drops it. */
+    open: <K extends PopOutKind>(kind: K, params: PopOutParamsByKind[K], seed?: unknown) => Promise<boolean>;
     close: <K extends PopOutKind>(kind: K, params: PopOutParamsByKind[K]) => Promise<void>;
     focus: <K extends PopOutKind>(kind: K, params: PopOutParamsByKind[K]) => Promise<void>;
     isOpen: <K extends PopOutKind>(kind: K, params: PopOutParamsByKind[K]) => Promise<boolean>;
     /** instanceKeys (popOutInstanceKey) of every currently-open pop-out window. */
     listOpen: () => Promise<string[]>;
     onChanged: (callback: (openInstanceKeys: string[]) => void) => () => void;
-    /** Synchronous boot value: this window's own descriptor if it was opened as a
-     *  pop-out (read from additionalArguments in preload), else null for the main window. */
-    descriptor: PopOutDescriptor | null;
+    /** This window's own descriptor: the one it was built with (read from
+     *  additionalArguments in preload), or the one it was adopted with. Null for
+     *  the main window and for a warm window not adopted yet. A function, not a
+     *  value, because adoption changes the answer after the page has loaded.
+     *  Renderer code reads it through `pop-out/read-descriptor.ts` only. */
+    getDescriptor: () => PopOutDescriptor | null;
+    /** The kind this window was built warm for, unvalidated, or null for any
+     *  other window. Stays set after adoption. */
+    warmKind: string | null;
+    /** A warm window's wait for its descriptor. Resolves when main adopts the
+     *  window for an open, with the seed that open carried; at once for a
+     *  window already adopted (a reload), with no seed; and null for a window
+     *  that is neither or that is torn down unadopted. */
+    awaitAdoption: () => Promise<PopOutAdoption | null>;
+    /** Say that an open of `kind` from this window became likely (`wanted`) or
+     *  stopped being so. Counted per caller, so each `true` is paired with one
+     *  `false`. Main keeps one hidden window of a `prewarm` kind booted while
+     *  any caller wants it. */
+    setPrewarmDemand: (kind: PopOutKind, wanted: boolean) => Promise<void>;
   };
 
   // Analytics

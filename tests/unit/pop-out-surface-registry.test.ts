@@ -228,6 +228,54 @@ describe('pop-out surface registry', () => {
   });
 
   /**
+   * A warm pop-out is a hidden window, so it is the same hazard as a lane: left
+   * alive after the main window, it holds the window count above zero and the
+   * app cannot quit. The 'close' sweep alone leaves a gap. The main window's
+   * renderer is still alive between 'close' and 'closed', and an ask from it in
+   * that gap could have a warm window built after the first sweep. So the
+   * manager is swept in both, and told through `canPrewarm` never to build one
+   * once the main window is going. src/main/index.ts cannot be imported, so
+   * this reads its text.
+   */
+  it('sweeps the pop-out manager from mainWindow "close" and "closed", and tells it when a warm window may be built', () => {
+    const indexSource = stripLineComments(fs.readFileSync(path.join(REPO_ROOT, 'src/main/index.ts'), 'utf-8'));
+
+    const closeHandlerMatch = indexSource.match(/mainWindow\.on\('close',\s*\(\)\s*=>\s*\{([^}]*)\}\)/);
+    expect(closeHandlerMatch?.[1] ?? '').toContain('popOutWindowManager.destroyAll()');
+    const closedHandlerMatch = indexSource.match(/mainWindow\.on\('closed',\s*\(\)\s*=>\s*\{([^}]*)\}\)/);
+    expect(
+      closedHandlerMatch?.[1] ?? '',
+      `mainWindow.on('closed') must call popOutWindowManager.destroyAll() too: a warm window built after the 'close' sweep is swept only there`,
+    ).toContain('popOutWindowManager.destroyAll()');
+
+    const configureCall = indexSource.match(/popOutWindowManager\.configure\(\{[\s\S]*?\n {2}\}\);/);
+    expect(configureCall, 'Expected a popOutWindowManager.configure({ ... }) call in src/main/index.ts').not.toBeNull();
+    expect(configureCall?.[0] ?? '').toMatch(/canPrewarm:[^\n]*isShuttingDown\(\)/);
+  });
+
+  /**
+   * A kind marked `prewarm` has one window built before its params exist. Two
+   * things follow. The webview switch is fixed when a window is built, so a
+   * kind that needs a webview cannot be built ahead. And the warm window's page
+   * has nothing to do but the kind's `prewarm`, so a kind without one would keep
+   * a renderer alive that prepared nothing.
+   */
+  it('every prewarm kind needs no webview and has a renderer prewarm step', () => {
+    const prewarmKinds = Object.entries(POP_OUT_SURFACES).filter(([, meta]) => meta.prewarm === true);
+    // The scan below proves nothing if no kind is warm.
+    expect(prewarmKinds.map(([kind]) => kind)).toContain('changes-file');
+
+    for (const [kind, meta] of prewarmKinds) {
+      expect(meta.needsWebview, `${kind} is prewarm, so it cannot need a webview`).toBe(false);
+      const surfaceSource = stripLineComments(fs.readFileSync(
+        path.join(REPO_ROOT, 'src/renderer/pop-out/surfaces', `${kind}-surface.tsx`),
+        'utf-8',
+      ));
+      expect(surfaceSource, `${kind}-surface.tsx must declare a prewarm step`).toMatch(/^\s*prewarm:/m);
+    }
+  });
+
+  /**
    * On Windows a dev window shown before `applyDevTaskbarIdentity` runs gets a
    * separate Electron-logo taskbar button. So every window that is shown to the
    * user must take the identity before its first show. src/main/index.ts cannot

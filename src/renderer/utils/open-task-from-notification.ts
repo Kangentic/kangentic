@@ -1,5 +1,6 @@
 import { useProjectStore } from '../stores/project-store';
 import { useSessionStore } from '../stores/session-store';
+import { isPopOutWindow } from '../pop-out/read-descriptor';
 
 /**
  * Open a task's detail because the user acted on a notification about it: an
@@ -15,7 +16,7 @@ import { useSessionStore } from '../stores/session-store';
  * monitor's own "Open on board" does.
  */
 export function openTaskFromNotification(notifyProjectId: string, notifyTaskId: string): void {
-  if (window.electronAPI?.popOut?.descriptor) {
+  if (isPopOutWindow()) {
     void window.electronAPI.monitor.revealTask(notifyProjectId, notifyTaskId);
     return;
   }
