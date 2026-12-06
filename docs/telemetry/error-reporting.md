@@ -530,8 +530,9 @@ in one Sentry org, one triage surface.
     and a crumb with any field out of shape, is dropped. A dial id is random per attempt, not
     derived from the slot, and the relay's own log records the same id for about a week, so an
     event can be joined to the relay's record of a recent dial ([relay
-    transport](../integrations/mobile-bridge/relay-transport.md)). A parked device recycles once a
-    minute, so each paired device whose phone is away adds about one crumb a minute to the ring.
+    transport](../integrations/mobile-bridge/relay-transport.md)). A parked device recycles once per
+    relay park timeout (a minute on the hosted relay today), so each paired device whose phone is
+    away adds about one crumb per park timeout to the ring.
     That crumb stays: a returning phone lands on the recycled socket, and its `opened` crumb is
     the only record on a later event that names that dial.
   - Anything else, `sentry.event` and `navigation` included, is dropped, so a category a new SDK
