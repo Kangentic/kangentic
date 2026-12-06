@@ -119,6 +119,7 @@ import { retrievalService } from './retrieval/retrieval-service';
 import { lineCountClient } from './git/line-count/line-count-client';
 import { worktreeCopyClient } from './git/worktree-copy/worktree-copy-client';
 import { requestRetrievalWorkerAppNapCheck, retrievalClient } from './retrieval/retrieval-client';
+import { anotherConnectionHoldsWriteLock } from './db/write-lock-probe';
 import { attachCheckpointDriver } from './retrieval/checkpoint-driver';
 import { softly, setGlobalDbFailureNotifier } from './db/soft-db';
 import { setDbOpenFailureNotifier } from './db/database';
@@ -1631,6 +1632,8 @@ const createWindow = () => {
   if (!appNapHolder) {
     // The retrieval worker holds its own on main's edges (Sentry DESKTOP-63).
     const heldActivity = mirrorAppNapHold(appNapActivity, (held) => retrievalClient.setAppNapHeld(held));
+    // A slow worker in a background app is left running unless the write lock is held (DESKTOP-63).
+    retrievalClient.setWriteLockProbe(anotherConnectionHoldsWriteLock);
     appNapHolder = new AppNapHolder({ activity: heldActivity, reporter: appNapReporter });
     attachToSessionManager(appNapHolder, getSessionManager());
     // One begin and end in main, the pty host and the retrieval worker, which the packaged smoke reads.

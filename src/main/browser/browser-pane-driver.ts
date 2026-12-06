@@ -35,8 +35,8 @@ import { readDisplayServer } from './display-server';
 import { isRuntimeDefect } from '../../shared/handled-error-copy';
 import { browserCrashKind } from '../../shared/browser-crash';
 import { guestCrashReason, isGuestCrashed } from './guest-crash-state';
-import { runStateTags } from '../analytics/run-state-tags';
 import { hostSchedulingGap, type HostSchedulingGap, type HostSchedulingGapMark } from '../pty/host/host-scheduling-gap';
+import { appMayBeDescheduled } from '../pty/host/pty-host-report';
 
 /**
  * The single chokepoint every `kangentic_browser_*` MCP tool routes through to
@@ -138,14 +138,31 @@ function isScreenshotTimeout(error: unknown): error is ScreenshotTimeoutShape {
  * A capture the computer stopped, so it is counted and never sent to Sentry
  * (decision 44 says what was measured). The agent still gets the error's own
  * answer. `cpu_limited` names its cause there. `not_scheduled` is a timeout
- * inside which the pty host's own watchdog says the OS did not run it, which is
- * known only once the host runs again, after the agent has its answer.
+ * the OS did not run the work for. Either the hold was armed and no call on
+ * either renderer returned in the whole window, with the app in the background
+ * and main's activity held (`renderersNotRun`), or the pty host's own watchdog
+ * says the OS did not run it, which is known only once the host runs again,
+ * after the agent has its answer.
  */
 type UnavailableCaptureShape = 'cpu_limited' | 'not_scheduled';
 
 function unavailableCaptureShape(error: unknown): UnavailableCaptureShape | null {
-  if (isScreenshotTimeout(error) && isCpuLimitedTimeout(error.hostState, error.cpuSpeedLimit)) return 'cpu_limited';
+  if (!isScreenshotTimeout(error)) return null;
+  if (isCpuLimitedTimeout(error.hostState, error.cpuSpeedLimit)) return 'cpu_limited';
+  if (renderersNotRun(error)) return 'not_scheduled';
   return null;
+}
+
+/**
+ * An armed hold that neither side settled, in a background app holding its
+ * activity: no `capturePage` call returned on the host renderer or on the
+ * guest for the whole capture, so neither renderer ran (Sentry DESKTOP-46 on
+ * 0.70.0, a hidden Mac). The pty host's gap mark cannot say this: it watches a
+ * process that does not draw, and in that event it ran. A side that settled,
+ * or a focused app, still reports.
+ */
+function renderersNotRun(error: ScreenshotTimeoutShape): boolean {
+  return error.hold === 'armed' && error.hostHold === 'none' && error.guestHold === 'none' && appMayBeDescheduled();
 }
 
 /**
@@ -179,16 +196,6 @@ function hostGapMarkOf(error: object): HostSchedulingGapMark | null {
   if (typeof mark !== 'object' || mark === null) return null;
   const fields = mark as Partial<Record<keyof HostSchedulingGapMark, unknown>>;
   return typeof fields.seen === 'number' && typeof fields.tail === 'object' ? (mark as HostSchedulingGapMark) : null;
-}
-
-/**
- * Main is in the background holding its App Nap activity: when a Mac left the
- * app unrun for seconds at a time. Reads main's activity, where the retrieval
- * client's `workerMayBeDescheduled` reads the worker's.
- */
-function appMayBeDescheduled(): boolean {
-  const tags = runStateTags();
-  return tags.app_focused === 'no' && tags.app_nap_activity === 'held';
 }
 
 /** `failureTags` are read when the capture failed, so a report sent after the wait still names that surface. */

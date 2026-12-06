@@ -21,13 +21,18 @@
  *   keeps sticking latches off rather than looping. A call or ready timer whose
  *   window measured something else gets its budget once more first: main's own
  *   loop not running (the timer fired late), or the OS not running the worker
- *   (its watchdog wrote `process not scheduled`). With the app in the
- *   background and the worker's App Nap activity held, a call with no such line
- *   yet waits a bounded time for one, since the worker writes it only once the
- *   OS runs it again (`awaitGapLine`). The one exception is a
- *   worker its watchdog says is held in a WAL checkpoint, which holds no write
- *   lock: that call fails and the worker is left to finish, for up to
- *   `CHECKPOINT_HOLD_MAX_MS` (`heldInCheckpoint`).
+ *   (its watchdog wrote `process not scheduled`). Two cases fail the call and
+ *   leave the worker running, since neither holds a write lock: the app in the
+ *   background with the worker's App Nap activity held and no other connection
+ *   holding a project database's write lock (`writeLockHeld`, which asks
+ *   SQLite), and a worker its watchdog says is held in a WAL checkpoint, for up
+ *   to `CHECKPOINT_HOLD_MAX_MS` (`heldInCheckpoint`). A hidden Mac used up
+ *   every bounded re-arm, one release each (Sentry DESKTOP-63), so the
+ *   background case waits for the app to come to the front instead of a count.
+ * - A fork that has not said ready is bounded the same way: in the background,
+ *   with evidence the OS is not running it, it waits until the app is in front
+ *   and then gets one budget (`onReadyTimer`). A call queued on it fails after
+ *   its own budget instead of waiting with it (`awaitReady`).
  * - Worker events (`graph-changed`, `graph-progress`) and, after a crash, a
  *   `respawned` event, so the retrieval service can replay what a new worker
  *   has not seen.
@@ -56,6 +61,7 @@ import {
 import { isRuntimeDefect } from '../../shared/handled-error-copy';
 import { noteAppNapProcessFailure, runStateTags } from '../analytics/run-state-tags';
 import { firstRunAfterUpdate } from '../analytics/usage';
+import { appMayBeDescheduled } from '../pty/host/pty-host-report';
 import { isProcessAppNapState, type AppNapCheckResult, type ProcessAppNapState } from '../platform/app-nap-activity';
 import { RETRIEVAL_APP_NAP_FAILURE_CODES } from './worker/protocol';
 import type {
@@ -90,14 +96,6 @@ export const READY_TIMEOUT_MS = 30_000;
  *  still ends. Time, not a count of calls: calls that were pending together
  *  all time out within one budget. */
 export const CHECKPOINT_HOLD_MAX_MS = 60_000;
-/** How long a call that timed out with the app in the background and the
- *  worker's App Nap activity held waits for the worker's watchdog to say it was
- *  not scheduled. The descheduled worker writes that line itself, once the OS
- *  runs it again, so it can land after main's timer. The longest gap seen on
- *  the Mac that sent Sentry DESKTOP-63 was 15 s. */
-export const WORKER_GAP_LINE_WAIT_MS = 15_000;
-/** How often that wait looks at the worker's stderr. */
-const WORKER_GAP_LINE_POLL_MS = 1_000;
 
 /** The worker is not available: latched off after crashes, disposed, or it
  *  died or stuck mid-call. Callers answer with their degraded result. */
@@ -123,8 +121,6 @@ interface CallTimerState {
   rearmed: boolean;
   /** Re-armed once already because the worker reported a gap the OS gave it. */
   gapRearmed: boolean;
-  /** Waited once already for a gap line the worker had not written yet (`awaitGapLine`). */
-  gapWaited: boolean;
   /** The latest firing that re-armed it, so the crash record never reads on time after a late one. */
   lateBeforeRearmMs: number;
   /** `StderrTail.notScheduledLinesSeen` when the call was sent, so only a gap inside its window counts. */
@@ -174,10 +170,17 @@ export class RetrievalClient extends EventEmitter<RetrievalClientEvents> {
    *  a worker that is not answering cannot be asked. `unreported` from each
    *  fork until the worker says, so one that never ran reads apart from `none`. */
   private workerAppNapState: ProcessAppNapState = 'unreported';
-  /** The last worker to go wrote a `process not scheduled` line. A new fork's
-   *  tail starts empty, so this is what tells its ready timer the OS was already
-   *  leaving the worker unrun. Cleared when a worker says ready. */
+  /** A worker that went since the last one said ready wrote a `process not
+   *  scheduled` line. A new fork's tail starts empty, so this is what tells its
+   *  ready timer the OS was already leaving the worker unrun. Cleared when a
+   *  worker says ready (`carryNotScheduled`). */
   private previousWorkerNotScheduled = false;
+  /** Asks SQLite whether another connection holds a project database's write
+   *  lock (`db/write-lock-probe.ts`), set at startup. With none set the lock
+   *  reads held, which keeps every kill. */
+  private writeLockProbe: (() => boolean) | null = null;
+  /** Calls failed this run with the worker left running in the background, for the log. */
+  private backgroundTimeoutsLeftRunning = 0;
 
   constructor(restartPolicy?: UtilityRestartPolicy) {
     super();
@@ -209,16 +212,17 @@ export class RetrievalClient extends EventEmitter<RetrievalClientEvents> {
   ): Promise<MethodResult<Method>> {
     const child = this.ensureSpawned();
     if (!child || !this.ready) throw new RetrievalUnavailableError(this.unavailableReason ?? 'The retrieval worker is unavailable');
-    await this.ready;
-    if (child !== this.child) throw new RetrievalUnavailableError('The retrieval worker exited');
     const timeoutMs = options.timeoutMs === undefined ? INTERACTIVE_TIMEOUT_MS : options.timeoutMs;
+    // A worker that is up answers at once; only a call queued on a starting one waits.
+    if (this.workerUp || timeoutMs === null) await this.ready;
+    else await awaitReady(this.ready, timeoutMs);
+    if (child !== this.child) throw new RetrievalUnavailableError('The retrieval worker exited');
     const requestId = this.nextRequestId++;
     return new Promise<MethodResult<Method>>((resolve, reject) => {
       const timer = timeoutMs === null ? null : this.armCallTimer(child, requestId, method, {
         timeoutMs,
         rearmed: false,
         gapRearmed: false,
-        gapWaited: false,
         lateBeforeRearmMs: 0,
         notScheduledLinesBefore: this.childStderr?.notScheduledLinesSeen() ?? 0,
       });
@@ -250,6 +254,11 @@ export class RetrievalClient extends EventEmitter<RetrievalClientEvents> {
     }
   }
 
+  /** How to ask whether another connection holds a project database's write lock; `index.ts` sets it. */
+  setWriteLockProbe(probe: (() => boolean) | null): void {
+    this.writeLockProbe = probe;
+  }
+
   /**
    * A call's timer. It runs on main, so a firing over `MAIN_TIMER_LATE_MS`
    * late measured main's loop (held, or the app not scheduled), not the worker,
@@ -275,7 +284,8 @@ export class RetrievalClient extends EventEmitter<RetrievalClientEvents> {
       // No turn before deciding, unlike the ready timer. A stderr chunk can be
       // queued behind this timer only if main was held, and a hold over
       // MAIN_TIMER_LATE_MS re-arms below, which lets the chunk land. In the
-      // background with the worker held, awaitGapLine polls for a late line.
+      // background with the worker held, no line is needed: the call fails and
+      // the worker is left running unless it holds the write lock.
       this.onTimeout(child, requestId, method, state, lateMs);
     }, state.timeoutMs);
     timer.unref();
@@ -350,23 +360,28 @@ export class RetrievalClient extends EventEmitter<RetrievalClientEvents> {
     // scheduled` line. A window that holds one measured the OS, not the worker
     // (Sentry DESKTOP-63 on 0.67.0: every process held its App Nap activity, and
     // a worker that wrote `process not scheduled for 4 s` was still killed as a
-    // failed start). So it is re-armed once too, on a budget of its own, since a
-    // main that was late may already have used the first. The fork's tail is
-    // new, so any such line in it was written inside this window. On Windows a
-    // wake from sleep can write the line too, which costs a stuck worker one
-    // more budget there.
+    // failed start). With the app in front it is re-armed once, on a budget of
+    // its own, since a main that was late may already have used the first. The
+    // fork's tail is new, so any such line in it was written inside this window.
+    // On Windows a wake from sleep can write the line too, which costs a stuck
+    // worker one more budget there.
     //
-    // A fork the OS never ran far enough to start its watchdog writes nothing:
-    // the silent `ready_timeout spawned=yes worker_gap=no app_nap=unreported`
-    // shape (DESKTOP-63, three of six crashes on 0.67.0). Its own state always
-    // reads `unreported`, so the evidence comes from around it: main holds its
-    // App Nap activity, the app is in the background, and the worker before it
-    // wrote a gap line. Then it waits once more too (`forkGapRearmed`). A
-    // native load that hangs looks the same and still counts, a budget later.
+    // In the background, one more budget was never enough: a hidden Mac used up
+    // every such re-arm (Sentry DESKTOP-63, rounds 0.65.0 to 0.70.0). So with the
+    // app in the background, main holding its App Nap activity, and a gap line
+    // from this fork or from the forks before it that never said ready
+    // (`notScheduledBeforeThisFork`), the fork waits for as long as the app stays
+    // behind. A fork the OS never ran far enough to start its watchdog writes
+    // nothing and reads `unreported`, so the evidence has to come from around
+    // it. Once a firing finds the app in front, the fork gets one full budget
+    // counted from there, and then it counts. Calls do not wait with it: each
+    // has its own budget for the wait on ready (`awaitReady`). A native load
+    // that hangs in the background counts once the app is in front.
     let readyTimer: ReturnType<typeof setTimeout> | null = null;
     let rearmed = false;
     let gapRearmed = false;
-    let forkGapRearmed = false;
+    let waitedInBackground = false;
+    let frontBudgetGiven = false;
     // How late the firing that re-armed it was. The report keeps the later of
     // the two, so a first firing that measured a held main is never lost to an
     // on-time second one (DESKTOP-63 is triaged on this field).
@@ -392,18 +407,33 @@ export class RetrievalClient extends EventEmitter<RetrievalClientEvents> {
         return;
       }
       const workerNotScheduled = stderrTail.notScheduledLinesSeen() > 0;
-      if (workerNotScheduled && !gapRearmed) {
-        gapRearmed = true;
+      const rearm = (): void => {
         lateBeforeRearmMs = Math.max(lateBeforeRearmMs, lateMs);
-        console.info('[retrieval] the retrieval worker was not scheduled during its start; waiting again');
         armReadyTimer();
+      };
+      // Main's own activity, which reads `unsupported` off macOS: `appNapHeld`
+      // is set on every platform, and there no OS leaves the worker unrun.
+      const osLeftItUnrun = (workerNotScheduled || notScheduledBeforeThisFork) && appMayBeDescheduled();
+      if (osLeftItUnrun) {
+        if (!waitedInBackground) console.info('[retrieval] the retrieval worker has not started, in the background with the OS not running it; waiting until the app is in front');
+        waitedInBackground = true;
+        // A return to the background earns the next return to the front its own budget.
+        frontBudgetGiven = false;
+        rearm();
         return;
       }
-      if (!workerNotScheduled && !forkGapRearmed && notScheduledBeforeThisFork && this.appNapHeld && runStateTags().app_focused === 'no') {
-        forkGapRearmed = true;
-        lateBeforeRearmMs = Math.max(lateBeforeRearmMs, lateMs);
-        console.info('[retrieval] the retrieval worker has not started, in the background after a worker the OS did not run; waiting again');
-        armReadyTimer();
+      if (waitedInBackground && !frontBudgetGiven) {
+        frontBudgetGiven = true;
+        // The one budget in front covers this fork's own gap line too.
+        gapRearmed = true;
+        console.info('[retrieval] the app is in front and the retrieval worker has not started; waiting one more budget');
+        rearm();
+        return;
+      }
+      if (workerNotScheduled && !gapRearmed) {
+        gapRearmed = true;
+        console.info('[retrieval] the retrieval worker was not scheduled during its start; waiting again');
+        rearm();
         return;
       }
       console.warn('[retrieval] the retrieval worker did not start in time; restarting it');
@@ -515,6 +545,19 @@ export class RetrievalClient extends EventEmitter<RetrievalClientEvents> {
       });
       return;
     }
+    if (this.workerMayBeDescheduled() && !this.writeLockHeld()) {
+      // The app is in the background with the worker's activity held, which is
+      // when a hidden Mac ran the worker in slices of seconds: on 0.70.0 one
+      // working through a backlog used every re-arm and was killed, and its
+      // replacement met the same queue (Sentry DESKTOP-63). A held write lock is
+      // why a stuck worker is killed, and none is held. So fail this call, its
+      // caller degrades, and the worker keeps its work. With the app in front the
+      // next call that times out kills as before.
+      this.backgroundTimeoutsLeftRunning += 1;
+      console.info(`[retrieval] ${method} did not answer in time with the app in the background; the retrieval worker holds no write lock, left running (${this.backgroundTimeoutsLeftRunning} this run)`);
+      this.settle(requestId, new RetrievalUnavailableError('The retrieval worker is behind'));
+      return;
+    }
     const workerNotScheduled = (this.childStderr?.notScheduledLinesSeen() ?? 0) > state.notScheduledLinesBefore;
     if (workerNotScheduled && !state.gapRearmed) {
       // The worker's watchdog says the OS did not run it inside this window. A
@@ -524,19 +567,6 @@ export class RetrievalClient extends EventEmitter<RetrievalClientEvents> {
       entry.timer = this.armCallTimer(child, requestId, method, {
         ...state,
         gapRearmed: true,
-        lateBeforeRearmMs: Math.max(state.lateBeforeRearmMs, lateMs),
-      });
-      return;
-    }
-    if (!workerNotScheduled && !state.gapWaited && this.workerMayBeDescheduled()) {
-      // The app is in the background with the worker's activity held, which is
-      // when the OS left a worker unrun for 4 to 15 s at a time (Sentry
-      // DESKTOP-63 on 0.69.0). Its watchdog writes the line once the OS runs it
-      // again, which can be after this timer. So wait a bounded time for it.
-      console.info(`[retrieval] ${method} did not answer in time with the app in the background; waiting for the retrieval worker's watchdog`);
-      entry.timer = this.awaitGapLine(child, requestId, method, {
-        ...state,
-        gapWaited: true,
         lateBeforeRearmMs: Math.max(state.lateBeforeRearmMs, lateMs),
       });
       return;
@@ -576,44 +606,27 @@ export class RetrievalClient extends EventEmitter<RetrievalClientEvents> {
    * Whether the OS may be leaving the worker unrun: the app is in the
    * background and the worker said it holds its App Nap activity. A focused
    * app, or a worker with no activity, keeps today's kill. Reads the worker's
-   * own activity, where the browser pane driver's `appMayBeDescheduled` reads main's.
+   * own activity, where `appMayBeDescheduled` (`pty-host-report.ts`) reads main's.
    */
   private workerMayBeDescheduled(): boolean {
     return this.workerAppNapState === 'held' && runStateTags().app_focused === 'no';
   }
 
   /**
-   * Look at the worker's stderr every `WORKER_GAP_LINE_POLL_MS`, for up to
-   * `WORKER_GAP_LINE_WAIT_MS`. A reply settles the call as usual. A new
-   * not-scheduled line, a new held line, or the bound hands the call back to
-   * `onTimeout`, which re-arms for the gap or kills as before. Returns the timer
-   * `settle` clears.
+   * Whether another connection holds a project database's write lock, by the
+   * probe `index.ts` set. No probe, or one that fails, reads held, which keeps
+   * the kill: a worker left holding the lock would make every write on main
+   * wait out its busy timeout.
    */
-  private awaitGapLine(
-    child: UtilityProcess,
-    requestId: number,
-    method: RetrievalMethod,
-    state: CallTimerState,
-  ): ReturnType<typeof setTimeout> {
-    const startedAt = Date.now();
-    const heldLinesBefore = this.childStderr?.watchdogLinesSeen() ?? 0;
-    const poll = (): ReturnType<typeof setTimeout> => {
-      const timer = setTimeout(() => {
-        const entry = this.pending.get(requestId);
-        if (!entry || child !== this.child) return;
-        const stderr = this.childStderr;
-        const lineArrived = (stderr?.notScheduledLinesSeen() ?? 0) > state.notScheduledLinesBefore;
-        const heldLineArrived = (stderr?.watchdogLinesSeen() ?? 0) > heldLinesBefore;
-        if (lineArrived || heldLineArrived || Date.now() - startedAt >= WORKER_GAP_LINE_WAIT_MS) {
-          this.onTimeout(child, requestId, method, state, 0);
-          return;
-        }
-        entry.timer = poll();
-      }, WORKER_GAP_LINE_POLL_MS);
-      timer.unref();
-      return timer;
-    };
-    return poll();
+  private writeLockHeld(): boolean {
+    const probe = this.writeLockProbe;
+    if (!probe) return true;
+    try {
+      return probe();
+    } catch (error) {
+      writeLockProbeReporter.report(error, { tags: { stage: 'call_timeout' } });
+      return true;
+    }
   }
 
   /**
@@ -640,7 +653,7 @@ export class RetrievalClient extends EventEmitter<RetrievalClientEvents> {
     // never the current child's, whether it lands before or after a
     // replacement was forked.
     if (child !== this.child) return;
-    this.previousWorkerNotScheduled = stderrTail.notScheduledLinesSeen() > 0;
+    this.carryNotScheduled(stderrTail);
     this.child = null;
     this.ready = null;
     this.failReady = null;
@@ -648,6 +661,15 @@ export class RetrievalClient extends EventEmitter<RetrievalClientEvents> {
     for (const requestId of [...this.pending.keys()]) this.settle(requestId, exited);
     this.markDown();
     if (!this.disposed) this.restartPolicy.recordCrash(exitCode, stderrTail, { cause: 'exit', appNapActivity: this.workerAppNapState });
+  }
+
+  /**
+   * OR-ed, never overwritten: a fork the OS never ran writes nothing, and its
+   * empty tail must not clear the gap line a fork before it wrote. `markReady`
+   * clears the flag, so it carries only across forks that never started.
+   */
+  private carryNotScheduled(stderrTail: StderrTail): void {
+    this.previousWorkerNotScheduled ||= stderrTail.notScheduledLinesSeen() > 0;
   }
 
   private markDown(): void {
@@ -660,7 +682,7 @@ export class RetrievalClient extends EventEmitter<RetrievalClientEvents> {
    *  `error`, and its exit, whenever it lands, is not read as a crash. */
   private drop(error: RetrievalUnavailableError): void {
     const child = this.child;
-    if (child) this.previousWorkerNotScheduled = (this.childStderr?.notScheduledLinesSeen() ?? 0) > 0;
+    if (child && this.childStderr) this.carryNotScheduled(this.childStderr);
     this.child = null;
     this.ready = null;
     this.failReady?.(error);
@@ -725,6 +747,27 @@ export class RetrievalClient extends EventEmitter<RetrievalClientEvents> {
   }
 }
 
+/**
+ * Wait for a starting worker for at most `timeoutMs`. A fork in the background
+ * may wait for as long as the app stays behind (`onReadyTimer`), and a call
+ * with a budget must not wait with it: the call fails, its caller degrades, and
+ * the fork is left starting. Not `failReady`, which rejects every caller and the
+ * fork's own readiness with it.
+ */
+function awaitReady(ready: Promise<void>, timeoutMs: number): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new RetrievalUnavailableError('The retrieval worker has not started')), timeoutMs);
+    timer.unref();
+    ready.then(() => {
+      clearTimeout(timer);
+      resolve();
+    }, (error: unknown) => {
+      clearTimeout(timer);
+      reject(error);
+    });
+  });
+}
+
 /** The error a failed reply rejects with, its class and errno restored so a caller can classify it. */
 function workerFailure(reply: Extract<FromWorkerMessage, { type: 'reply'; ok: false }>): Error {
   const error = new Error(reply.error) as NodeJS.ErrnoException;
@@ -757,6 +800,13 @@ function workerFailure(reply: Extract<FromWorkerMessage, { type: 'reply'; ok: fa
 const retrievalCallReporter: ChokepointReporter = createChokepointReporter('retrieval_call', {
   shouldReport: (error) => isRuntimeDefect(error) || (errorCodeOf(error)?.startsWith('SQLITE_') ?? false),
 });
+
+/**
+ * The write-lock probe failed with something other than `SQLITE_BUSY` (a closed
+ * or broken connection). The worker is killed as if the lock were held, so the
+ * cost is a restart; the report says the probe could not answer.
+ */
+const writeLockProbeReporter: ChokepointReporter = createChokepointReporter('retrieval_write_lock_probe');
 
 function reportFailedCall(method: RetrievalMethod, error: Error): void {
   retrievalCallReporter.report(error, {

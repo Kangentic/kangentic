@@ -7,6 +7,7 @@ sources:
   - resource: src/main/db/database.ts
   - resource: src/main/db/global-db-dialog.ts
   - resource: src/main/db/soft-db.ts
+  - resource: src/main/db/write-lock-probe.ts
   - resource: src/main/config/data-dir-failure.ts
   - resource: src/main/db/migrations/global-schema.ts
   - resource: src/main/db/migrations/default-data.ts
@@ -96,7 +97,10 @@ it fails to start or dies. The checkpoints then run on the loop again, under the
 labels (`db:checkpoint-tick` for main's request, `db:checkpoint-after-write` for the pacer). Main
 does not kill a worker whose watchdog names one of those labels for up to a minute
 (`CHECKPOINT_HOLD_MAX_MS` in `retrieval-client.ts`). A PASSIVE checkpoint holds no write lock, and a held write lock is why a
-stuck worker is killed.
+stuck worker is killed. For the same reason, a call that times out in a background app whose
+worker holds its App Nap activity fails without a kill, unless `anotherConnectionHoldsWriteLock`
+(`src/main/db/write-lock-probe.ts`) finds another connection holding a project database's write
+lock. It tries `BEGIN IMMEDIATE` with a zero busy timeout and rolls back, so it never waits.
 
 The order matters. `busy_timeout` is a connection setting that covers only the statements after
 it, and `journal_mode = WAL` takes a lock: it creates the `-wal` and `-shm` sidecars. Setting the

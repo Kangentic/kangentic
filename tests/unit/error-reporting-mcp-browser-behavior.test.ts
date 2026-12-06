@@ -425,17 +425,18 @@ describe('withGuest reports a driver failure', () => {
      * nothing useful, which the capture path already tolerates, so the real
      * `captureScreenshotWithBudget` runs the whole way to the 5 s bound.
      */
-    function uncompositedGuest(withHost: boolean, hostAnswers = true) {
+    function uncompositedGuest(withHost: boolean, hostAnswers = true, guestAnswers = true) {
       const sendCommand = (method: string): Promise<unknown> => (
         method === 'Page.captureScreenshot' ? new Promise(() => undefined) : Promise.resolve({ result: {} })
       );
-      // A host whose compositor stopped never answers the hold's own calls.
-      const hostCapturePage = hostAnswers ? async () => ({}) : () => new Promise(() => undefined);
+      // A renderer whose compositor stopped, or that the OS did not run, never answers the hold's own calls.
+      const neverAnswers = (): Promise<unknown> => new Promise(() => undefined);
+      const hostCapturePage = hostAnswers ? async () => ({}) : neverAnswers;
       const host = { isDestroyed: () => false, capturePage: hostCapturePage };
       return {
         id: 7,
         isDestroyed: () => false,
-        capturePage: async () => ({}),
+        capturePage: guestAnswers ? async () => ({}) : neverAnswers,
         debugger: { sendCommand },
         ...(withHost ? { hostWebContents: host } : {}),
       };
@@ -733,6 +734,103 @@ describe('withGuest reports a driver failure', () => {
 
         expect(reportHandledError).toHaveBeenCalledTimes(1);
         expect(reportedTags()).toMatchObject({ error_name: 'ScreenshotNotComposited', host_gap: 'unknown' });
+      });
+    });
+
+    // DESKTOP-46 on 0.70.0: a parked pane on a visible host, the hold armed, and no hold call on
+    // either renderer returned (`host_hold=none guest_hold=none`), with the app in the background
+    // holding its App Nap activity. Neither renderer ran. The pty host's gap mark read `no`: it
+    // ran in that window, and it is not the process that draws.
+    describe('routes an armed timeout neither renderer answered, in the background, as not run', () => {
+      let appFocused: boolean;
+
+      function unavailableCaptureEvents(): unknown[] {
+        return trackEvent.mock.calls
+          .filter((call) => call[0] === 'browser_capture_unavailable')
+          .map((call) => call[1]);
+      }
+
+      async function timeOutParkedCapture(sides: { hostAnswers: boolean; guestAnswers: boolean }): Promise<DriverResult<unknown>> {
+        browserPaneRegistry.detachAll();
+        browserPaneRegistry.register({
+          handle: 'pane_s', ownerSessionId: 's', taskId: 't', projectId: 'p', webContentsId: 7, url: null, visibility: 'parked',
+        });
+        vi.mocked(webContents.fromId).mockReturnValue(uncompositedGuest(true, sides.hostAnswers, sides.guestAnswers) as never);
+        vi.mocked(BrowserWindow.fromWebContents).mockReturnValue({ isMinimized: () => false, isVisible: () => true } as never);
+        return captureUntilTimeout();
+      }
+
+      beforeEach(() => {
+        appFocused = false;
+        // The pty host ran through the capture: its mark reads no gap, as on the Mac.
+        setHostSchedulingGapSource({ mark: () => ({ tail: {}, seen: 0 }), since: () => 'no' });
+        setRunStateSource({ mainWindow: () => null, appFocused: () => appFocused });
+        setAppNapActivitySource(() => 'held');
+      });
+
+      afterEach(() => {
+        setHostSchedulingGapSource(null);
+        setRunStateSource(null);
+        setAppNapActivitySource(null);
+      });
+
+      // Red-green: before the renderer check this waited on the pty host's gap line, which never
+      // came, and reported with host_gap=no.
+      it('counts it as not_scheduled at once, and sends nothing', async () => {
+        const result = await timeOutParkedCapture({ hostAnswers: false, guestAnswers: false });
+        expect(result).toMatchObject({ ok: false, error: { kind: 'driver-error' } });
+        await vi.advanceTimersByTimeAsync(CAPTURE_HOST_GAP_WAIT_MS);
+
+        expect(reportHandledError).not.toHaveBeenCalled();
+        expect(unavailableCaptureEvents()).toEqual([{ shape: 'not_scheduled', surface: 'parked' }]);
+      });
+
+      it.each([
+        { label: 'the host side settled', sides: { hostAnswers: true, guestAnswers: false } },
+        { label: 'the guest side settled', sides: { hostAnswers: false, guestAnswers: true } },
+      ])('still reports when $label', async ({ sides }) => {
+        await timeOutParkedCapture(sides);
+        await vi.advanceTimersByTimeAsync(CAPTURE_HOST_GAP_WAIT_MS);
+
+        expect(unavailableCaptureEvents()).toEqual([]);
+        expect(reportHandledError).toHaveBeenCalledTimes(1);
+        expect(reportedTags()).toMatchObject({ error_name: 'ScreenshotNotComposited', hold: 'armed', host_gap: 'no' });
+      });
+
+      it('still reports with the app in front', async () => {
+        appFocused = true;
+
+        await timeOutParkedCapture({ hostAnswers: false, guestAnswers: false });
+
+        expect(unavailableCaptureEvents()).toEqual([]);
+        expect(reportHandledError).toHaveBeenCalledTimes(1);
+        expect(reportedTags()).toMatchObject({ error_name: 'ScreenshotNotComposited', host_hold: 'none', guest_hold: 'none' });
+      });
+
+      // Red-green: a lane takes no hold, so both sides read `none` for a reason the OS has no part
+      // in. Dropping the `armed` check counts it as not run, behind and held.
+      it('still reports a capture whose hold is not armed, with the app behind and activity held', async () => {
+        browserPaneRegistry.detachAll();
+        browserPaneRegistry.register({
+          handle: 'lane_s', kind: 'lane', ownerSessionId: 's', taskId: 't', projectId: 'p', webContentsId: 7, url: null,
+        });
+        vi.mocked(webContents.fromId).mockReturnValue(uncompositedGuest(false) as never);
+
+        await captureUntilTimeout();
+        await vi.advanceTimersByTimeAsync(CAPTURE_HOST_GAP_WAIT_MS);
+
+        expect(unavailableCaptureEvents()).toEqual([]);
+        expect(reportHandledError).toHaveBeenCalledTimes(1);
+        expect(reportedTags()).toMatchObject({ hold: 'no_host', host_hold: 'none', guest_hold: 'none' });
+      });
+
+      it('still reports with the app behind but no App Nap activity held', async () => {
+        setAppNapActivitySource(() => 'none');
+
+        await timeOutParkedCapture({ hostAnswers: false, guestAnswers: false });
+
+        expect(unavailableCaptureEvents()).toEqual([]);
+        expect(reportHandledError).toHaveBeenCalledTimes(1);
       });
     });
 
