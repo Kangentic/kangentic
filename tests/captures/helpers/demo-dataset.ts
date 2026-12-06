@@ -19,6 +19,7 @@ import { buildModelCapabilityFields, humanizeClaudeModelId } from '../../../src/
 import { buildDictationInfo } from '../../../src/main/transcription/dictation-info';
 import { selectEngine } from '../../../src/main/transcription/engines/engine-selection';
 import { DEFAULT_CONFIG } from '../../../src/shared/types';
+import type { PRChecks } from '../../../src/shared/types';
 import type {
   KnowledgeGraphClustering, KnowledgeGraphCoverageSummary, KnowledgeGraphEdge, KnowledgeGraphGranularity,
   KnowledgeGraphIndexSummary, KnowledgeGraphStatus, MonitorRowTrack, PerToolStat, ProjectRemote, SshHostConnectionState,
@@ -1002,7 +1003,7 @@ export const DEMO_DICTATION_INFO = buildDictationInfo(
  * are in the shape a real Actions run carries, so the GitHub connector's log path would take
  * them.
  */
-export const DEMO_PR_CHECKS: Record<string, { checks: Array<{ id: string; name: string; group: string | null; url: string; status: 'passed' | 'failed' | 'pending' | 'skipped'; hasLog: boolean }>; checksPageUrl: string }> = {
+export const DEMO_PR_CHECKS: Record<string, PRChecks> = {
   [TASK_INTEGRATION]: {
     checksPageUrl: 'https://github.com/contoso/contoso-web/pull/38/checks',
     checks: [

@@ -26,6 +26,8 @@ const { clearGitLabProbeCache } = await import('../../src/main/boards/adapters/g
 const { freshCredential, clearGitLabRenewals } = await import('../../src/main/boards/adapters/gitlab/fresh-credential');
 const { GitLabHttpError } = await import('../../src/main/boards/adapters/gitlab/gitlab-error');
 const { normalizeServerBase } = await import('../../src/main/boards/adapters/gitlab/ipc-handlers');
+const { buildGitLabAuthorizeUrl } = await import('../../src/main/boards/adapters/gitlab/oauth');
+const { prReporter } = await import('../../src/main/pr/pr-report');
 type GitLabCredential = import('../../src/main/boards/adapters/gitlab/credential-store').GitLabCredential;
 
 function fakeServer(answers: Record<string, { status: number; body: unknown }>) {
@@ -129,10 +131,81 @@ describe('connectGitLabToken', () => {
     expect(save).not.toHaveBeenCalled();
   });
 
+  it('saves the scopes GitLab reports for the token it accepted', async () => {
+    const saved: GitLabCredential[] = [];
+    const { fetchImpl } = fakeServer({
+      'https://gitlab.com/api/v4/user': { status: 200, body: { id: 1, username: 'dev' } },
+      'https://gitlab.com/api/v4/personal_access_tokens/self': { status: 200, body: { scopes: ['api'] } },
+    });
+    await connectGitLabToken({ site: 'gitlab.com', token: 'glpat-good' }, fetchImpl, async (credential) => { saved.push(credential); });
+    expect(saved[0].scopes).toEqual(['api']);
+  });
+
+  it('still connects, saving no scopes key, when the server cannot describe its tokens', async () => {
+    const saved: GitLabCredential[] = [];
+    const { fetchImpl } = fakeServer({
+      'https://gitlab.com/api/v4/user': { status: 200, body: { id: 1, username: 'dev' } },
+      'https://gitlab.com/api/v4/personal_access_tokens/self': { status: 404, body: { message: '404 Not Found' } },
+    });
+    const result = await connectGitLabToken({ site: 'gitlab.com', token: 'glpat-good' }, fetchImpl, async (credential) => { saved.push(credential); });
+    expect(result).toMatchObject({ ok: true, account: 'dev' });
+    expect(saved).toHaveLength(1);
+    expect('scopes' in saved[0]).toBe(false);
+  });
+
+  it('still connects and reports a defect on the scopes read with the connect_scopes stage', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const reportSpy = vi.spyOn(prReporter, 'report').mockImplementation(() => {});
+    const saved: GitLabCredential[] = [];
+    const fetchImpl = (async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.endsWith('/personal_access_tokens/self')) throw new TypeError('fetchImpl is broken');
+      return new Response(JSON.stringify(
+        url === 'https://gitlab.com/api/v4/user' ? { id: 1, username: 'dev' } : { message: '404 Not found' },
+      ), { status: url === 'https://gitlab.com/api/v4/user' ? 200 : 404 });
+    }) as typeof fetch;
+    const result = await connectGitLabToken({ site: 'gitlab.com', token: 'glpat-good' }, fetchImpl, async (credential) => { saved.push(credential); });
+    expect(result).toMatchObject({ ok: true, account: 'dev' });
+    expect(saved).toHaveLength(1);
+    expect('scopes' in saved[0]).toBe(false);
+    expect(reportSpy).toHaveBeenCalledTimes(1);
+    expect(reportSpy.mock.calls[0][0]).toBeInstanceOf(TypeError);
+    expect(reportSpy.mock.calls[0][1]).toMatchObject({ tags: { provider: 'gitlab', stage: 'connect_scopes' } });
+    reportSpy.mockRestore();
+  });
+
+  it('does not report a lost connection on the scopes read', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const reportSpy = vi.spyOn(prReporter, 'report').mockImplementation(() => {});
+    const fetchImpl = (async (input: string | URL | Request) => {
+      if (String(input).endsWith('/personal_access_tokens/self')) {
+        throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNRESET' } });
+      }
+      return new Response(JSON.stringify(
+        String(input) === 'https://gitlab.com/api/v4/user' ? { id: 1, username: 'dev' } : {},
+      ), { status: String(input) === 'https://gitlab.com/api/v4/user' ? 200 : 404 });
+    }) as typeof fetch;
+    const result = await connectGitLabToken({ site: 'gitlab.com', token: 'glpat-good' }, fetchImpl, async () => {});
+    expect(result).toMatchObject({ ok: true });
+    expect(reportSpy).not.toHaveBeenCalled();
+    reportSpy.mockRestore();
+  });
+
   it('refuses an empty token before asking anyone', async () => {
     const { fetchImpl, asked } = fakeServer({});
     expect(await connectGitLabToken({ site: 'gitlab.com', token: '  ' }, fetchImpl)).toEqual({ ok: false, code: 'invalid' });
     expect(asked).toEqual([]);
+  });
+});
+
+describe('buildGitLabAuthorizeUrl', () => {
+  it('requests the api scope, so a merge request can be created', () => {
+    constants.clientId = 'registered-client-id';
+    const url = new URL(buildGitLabAuthorizeUrl({ redirectUri: 'http://127.0.0.1/callback', challenge: 'challenge', state: 'state' }));
+    expect(url.origin + url.pathname).toBe('https://gitlab.com/oauth/authorize');
+    expect(url.searchParams.get('scope')).toBe('api');
+    expect(url.searchParams.get('client_id')).toBe('registered-client-id');
+    expect(url.searchParams.get('code_challenge_method')).toBe('S256');
   });
 });
 
@@ -221,6 +294,19 @@ describe('freshCredential', () => {
     expect((failure as InstanceType<typeof GitLabHttpError>).status).toBe(401);
     expect((failure as InstanceType<typeof GitLabHttpError>).providerMessage).toBe('The provided authorization grant is invalid, expired, or revoked.');
     expect(save).not.toHaveBeenCalled();
+  });
+
+  it('keeps the scopes a renewal response leaves out, and replaces them when it names some', async () => {
+    const withScopes: GitLabCredential = { ...OAUTH, scopes: ['api'] };
+    const respond = (body: Record<string, unknown>) => (async () =>
+      new Response(JSON.stringify({ access_token: 'new-access', refresh_token: 'new-refresh', expires_in: 7200, ...body }), { status: 200 })) as typeof fetch;
+
+    const kept = await freshCredential(withScopes, { fetchImpl: respond({}), save: async () => {}, now });
+    expect(kept.scopes).toEqual(['api']);
+
+    clearGitLabRenewals();
+    const replaced = await freshCredential(withScopes, { fetchImpl: respond({ scope: 'read_api' }), save: async () => {}, now });
+    expect(replaced.scopes).toEqual(['read_api']);
   });
 
   it('leaves a token, and a sign-in with time left, as they are', async () => {

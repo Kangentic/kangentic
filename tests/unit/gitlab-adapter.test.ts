@@ -15,6 +15,7 @@ vi.mock('../../src/main/boards/shared/download-file', async (importOriginal) => 
 
 const { GitLabAdapter } = await import('../../src/main/boards/adapters/gitlab/adapter');
 const { clearGitLabProbeCache } = await import('../../src/main/boards/adapters/gitlab/instance');
+const { clearAskedGitLabScopes } = await import('../../src/main/boards/adapters/gitlab/credential-scopes');
 const { clearGitLabRenewals } = await import('../../src/main/boards/adapters/gitlab/fresh-credential');
 const { encodeGitLabRepository } = await import('../../src/main/boards/adapters/gitlab/url-parser');
 const { RefusalError, SignInRefusedError } = await import('../../src/shared/refusal');
@@ -48,6 +49,7 @@ function adapterWith(credentials: Record<string, GitLabCredential>, handler: Han
 }
 
 beforeEach(() => {
+  clearAskedGitLabScopes();
   clearGitLabProbeCache();
   clearGitLabRenewals();
   downloadFileSpy.mockReset();
@@ -57,6 +59,22 @@ describe('getAuthStatus', () => {
   it('is connected for a link on a server with a saved sign-in', async () => {
     const { adapter } = adapterWith({ [GITLAB_COM.site]: GITLAB_COM }, () => undefined);
     expect(await adapter.getAuthStatus('https://gitlab.com/acme/web/-/issues')).toMatchObject({ connected: true, site: 'https://gitlab.com', account: 'dev' });
+  });
+
+  it('marks a sign-in saved with read_api only as read-only, and one with api as not', async () => {
+    const readOnly = adapterWith({ [GITLAB_COM.site]: { ...GITLAB_COM, scopes: ['read_api'] } }, () => undefined);
+    expect(await readOnly.adapter.getAuthStatus('https://gitlab.com/acme/web')).toMatchObject({ connected: true, readOnly: true });
+    const full = adapterWith({ [GITLAB_COM.site]: { ...GITLAB_COM, scopes: ['api'] } }, () => undefined);
+    expect(await full.adapter.getAuthStatus('https://gitlab.com/acme/web')).toMatchObject({ connected: true, readOnly: false });
+    // Scopes already saved are never asked about again.
+    expect(readOnly.requests).toEqual([]);
+    expect(full.requests).toEqual([]);
+  });
+
+  it('does not read a sign-in as read-only when the server cannot describe its tokens', async () => {
+    const { adapter, requests } = adapterWith({ [GITLAB_COM.site]: GITLAB_COM }, () => undefined);
+    expect(await adapter.getAuthStatus('https://gitlab.com/acme/web')).toMatchObject({ connected: true, readOnly: false });
+    expect(requests.map((request) => new URL(request.url).pathname)).toContain('/api/v4/personal_access_tokens/self');
   });
 
   it('opens Connect with the server a GitLab link names', async () => {

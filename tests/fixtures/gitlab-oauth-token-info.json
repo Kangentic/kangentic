@@ -1,0 +1,11 @@
+{
+  "resource_owner_id": 1,
+  "scope": ["api"],
+  "expires_in": null,
+  "application": {
+    "uid": "2a7f1c9e4b6d8035f1e2a4c6b8d0e3f5a7c9b1d3e5f7091a2b4c6d8e0f1a3b5c"
+  },
+  "created_at": 1575890427,
+  "scopes": ["api"],
+  "expires_in_seconds": null
+}
