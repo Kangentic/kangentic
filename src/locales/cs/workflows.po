@@ -18,6 +18,11 @@ msgstr "„{taskTitle}“ je nyní v: {targetName}."
 msgid "\"{taskTitle}\": {reason}"
 msgstr "„{taskTitle}“: {reason}"
 
+#. placeholder {0}: tipSubject.count
+#: src/renderer/components/workflows/WorkflowHeader.tsx
+msgid "{0, plural, one {# task is paused. Resume starts it again.} other {# tasks are paused. Resume starts them again.}}"
+msgstr ""
+
 #: src/renderer/components/workflows/workflow-text.ts
 #, fuzzy
 msgid "{blockedCount} blocked"
@@ -34,9 +39,8 @@ msgid "{doneCount} of {taskCount} done"
 msgstr "Hotovo {doneCount} z {taskCount}"
 
 #: src/renderer/components/workflows/WorkflowProgressPill.tsx
-#, fuzzy
-msgid "{doneCount} of {taskCount} tasks done, {inProgressCount} working"
-msgstr "Hotovo {doneCount} z {taskCount} úloh, rozpracováno {inProgressCount}"
+msgid "{doneCount} of {taskCount} tasks done, {workingCount} working"
+msgstr ""
 
 #: src/renderer/components/workflows/workflow-text.ts
 #, fuzzy
@@ -118,6 +122,10 @@ msgstr "{unfinished, plural, one {Zůstane pozastavený, dokud ho neobnovíte.} 
 msgid "{workflowTitle} is complete."
 msgstr "{workflowTitle} – dokončeno."
 
+#: src/renderer/components/workflows/WorkflowHeader.tsx
+msgid "#{displayId} paused while idle in {columnName}. Resume wakes it."
+msgstr ""
+
 #: src/renderer/components/workflows/workflow-text.ts
 #, fuzzy
 msgid "#{displayId}: {reason}"
@@ -131,12 +139,6 @@ msgstr "O projektu"
 #: src/renderer/components/workflows/WorkflowInspector.tsx
 #, fuzzy
 msgctxt "task activity"
-msgid "Active"
-msgstr "Aktivní"
-
-#: src/renderer/components/workflows/WorkflowsListBody.tsx
-#, fuzzy
-msgctxt "workflow list section"
 msgid "Active"
 msgstr "Aktivní"
 
@@ -274,6 +276,11 @@ msgctxt "column role"
 msgid "Done"
 msgstr "Hotovo"
 
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+msgctxt "workflow list section"
+msgid "Draft"
+msgstr ""
+
 #: src/renderer/components/workflows/WorkflowStateChip.tsx
 #, fuzzy
 msgctxt "workflow state"
@@ -284,6 +291,11 @@ msgstr "Koncept"
 #, fuzzy
 msgid "Drag to resize"
 msgstr "Přetažením změníte velikost"
+
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+msgctxt "workflow list column"
+msgid "Duration"
+msgstr ""
 
 #: src/renderer/components/workflows/WorkflowsView.tsx
 #, fuzzy
@@ -502,6 +514,11 @@ msgstr "Nebo klikněte pravým tlačítkem na úlohu a zvolte Nový pracovní po
 msgid "Pause session"
 msgstr "Pozastavit relaci"
 
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+msgctxt "workflow list section"
+msgid "Paused"
+msgstr ""
+
 #: src/renderer/components/workflows/WorkflowStateChip.tsx
 #, fuzzy
 msgctxt "workflow state"
@@ -633,6 +650,11 @@ msgstr "Spustit"
 #, fuzzy
 msgid "Run order"
 msgstr "Pořadí spuštění"
+
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+msgctxt "workflow list section"
+msgid "Running"
+msgstr ""
 
 #: src/renderer/components/workflows/WorkflowHeader.tsx
 #: src/renderer/components/workflows/WorkflowStateChip.tsx
@@ -872,3 +894,7 @@ msgstr "Pracovní postupy"
 msgctxt "agent pane state"
 msgid "Working"
 msgstr "Pracuje"
+
+#: src/renderer/components/workflows/WorkflowHeader.tsx
+msgid "You paused #{displayId}. Resume starts it again."
+msgstr ""

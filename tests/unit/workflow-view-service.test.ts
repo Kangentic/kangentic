@@ -524,6 +524,26 @@ describe('the Workflows view operations', () => {
       expect(view.listWorkflowSummaries(context, 'home')[0].boardTasks[api.id].stallReason).toBeNull();
     });
 
+    // #1358: what workflowShownState reads to show a running workflow Paused.
+    it('lists a working task whose agent a person or the idle timeout paused, with its column, and no other', async () => {
+      const { api } = await started();
+      new TaskRepository(homeDb()).move({ taskId: api.id, targetSwimlaneId: laneId('home', 'Executing'), targetPosition: 0 }, { origin: 'workflow' });
+      const taskRows = agentSessions as unknown as Array<Record<string, unknown>>;
+      const pausedOf = () => view.listWorkflowSummaries(context, 'home')[0].pausedTasks;
+
+      taskRows.push({ id: 'paused-api', taskId: api.id, status: 'suspended', suspendedBy: 'auto' });
+      expect(pausedOf()).toEqual([{ taskId: api.id, displayId: api.display_id, columnName: 'Executing', suspendedBy: 'auto' }]);
+
+      // A pause the app made (a quit, a move) is not one a person made.
+      taskRows[0].suspendedBy = 'system';
+      expect(pausedOf()).toEqual([]);
+
+      // A live agent beside the paused row is working.
+      taskRows[0].suspendedBy = 'user';
+      taskRows.push({ id: 'live-api', taskId: api.id, status: 'running' });
+      expect(pausedOf()).toEqual([]);
+    });
+
     describe('when a blocker on another board is missing from the read', () => {
       /** Budgets UI waits for Budgets API, which is on the mobile board. */
       async function startedAcrossBoards() {

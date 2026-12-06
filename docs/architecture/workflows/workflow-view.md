@@ -37,13 +37,35 @@ workflow loads React Flow (`LazyWorkflowsView`), so `@xyflow/react` stays out of
   (`view_list_all`), and so is a workflow that cannot be summarized, which alone is left out
   (`view_list_all_summary`). Each read is a full recompute in main, so `loadAllWorkflows` runs one
   at a time: a call made meanwhile joins one trailing read, and its promise resolves after that
-  read, so `createWorkflow` can open a row that is there. Active (draft, running, paused) and Finished are newest first; each folds by
-  its chevron into `AppConfig.workflowsActiveFolded` / `workflowsFinishedFolded`, and a search
-  shows its matches through a fold without changing it. The project filter is the shared
-  `ProjectsPicker` (the Knowledge Graph's, made generic), and New workflow's
-  `NewWorkflowMenu` asks which project the workflow agent starts in. `WorkflowProgressPill`
-  (`workflow-progress.ts`: a bar per task up to 12, then one shared bar) draws on each row and in
-  the open header.
+  read, so `createWorkflow` can open a row that is there. Rows sit in four outlined sections by
+  the state each is shown in (`workflowShownState`, below): Running, Paused, Draft and Finished,
+  each newest first, and a section with no rows is not drawn. Each section's band folds it into
+  `AppConfig.workflowsRunningFolded` / `workflowsPausedFolded` / `workflowsDraftFolded` /
+  `workflowsFinishedFolded`, and a search shows its matches through a fold without changing it.
+  The project filter is the shared `ProjectsPicker` (the Knowledge Graph's, made generic), and
+  New workflow's `NewWorkflowMenu` asks which project the workflow agent starts in.
+  `WorkflowProgressPill` (`workflow-progress.ts`: a bar per task up to 12, then one shared bar)
+  draws on each row and in the open header, and counts as working only the tasks whose agent is
+  not paused (`workingTaskCount`).
+- **A row** is one 40px line: name, project chips, state chip, progress, Created, Duration and a
+  chevron. The whole row opens the workflow, and its name is the button Tab reaches. A project
+  chip is a link pill (`CARD_REST_CLASS`) that leaves the page for that project's board
+  (`show-project-board.ts`, which Open on board shares), switching projects when another is open.
+  In the detached window a chip is a plain tag, since that window has no board. Chips that do not
+  fit their column collapse to two and "+N". The columns follow the list's own width, a container
+  query on the list: below 1140px Projects and Duration go and Progress comes before State; past
+  1350px the gaps grow to 40px and each Progress pill stretches to its column (`stretch`).
+  The state chip is Running's activity mark, Paused's `CirclePause`, Draft's `PencilSparkles`
+  and Finished's `CircleCheckBig`.
+- **The shown state.** `workflowShownState` (`src/shared/workflow-shown-state.ts`) reads a
+  stored `running` workflow as Paused when it has working tasks and every one has an agent a
+  person or the idle timeout paused (`WorkflowSummary.pausedTasks`, `workflow-paused-tasks.ts`,
+  from one session registry scan; a `'system'` pause from a quit or a move is left out). The stored
+  state is never rewritten, so card locks, the engine's gates, the rail mark and the phone read it
+  unchanged. The list, the header (whose Resume then carries a tip naming what is paused,
+  `resumeTipSubject`) and the task panel's chip read the shown state. A member session's status
+  change or removal pushes `workflow:changed` (`workflow-session-refresh.ts`), so the row moves
+  live. Duration keeps counting under a shown pause, since there is no Pause time to stop at.
 - **The rail item** is always an `ActivityMark`: `workflow-working` in `text-active` while a
   workflow runs, `workflow-idle` in `text-attention` when a running or paused one has
   `stalledTasks`, else muted. A click, or `view.toggleWorkflows` (Mod+Shift+L, global), runs

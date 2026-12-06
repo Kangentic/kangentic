@@ -3,6 +3,8 @@ import { resolveEffortSelector, resolveSpacedModelName } from '../../../shared/m
 import { PERMISSION_MODES, RUN_MODES, isPermissionMode, isRunMode } from '../../../shared/workflow-run-settings';
 import { isPlanApproval, taskPlanApprovalSentence } from '../../../shared/plan-approval';
 import { WORKFLOW_REFUSALS } from '../../../shared/workflow-refusals';
+import { workflowShownState } from '../../../shared/workflow-shown-state';
+import { summarizeWorkflow } from '../../workflows/workflow-view-service';
 import { WorkflowRepository } from '../../db/repositories/workflow-repository';
 import { TaskRepository } from '../../db/repositories/task-repository';
 import { requireWorkflowRuntimeContext } from '../../workflows/workflow-runtime';
@@ -151,13 +153,15 @@ export const handleListWorkflows: CommandHandler = (params, context) => {
       return { success: true, message: includeFinished ? 'This project has no workflows.' : 'This project has no unfinished workflows.', data: [] };
     }
     const runtime = requireWorkflowRuntimeContext();
-    const lines = workflows.map((workflow) => {
+    const shownStates = workflows.map((workflow) => workflowShownState(summarizeWorkflow(runtime, context.projectId, workflow)));
+    const lines = workflows.map((workflow, index) => {
       const view = readWorkflow(runtime, context.projectId, workflow.id);
       const done = view.tasks.filter((task) => task.place === 'done').length;
       const progress = workflow.state === 'draft' ? `${view.tasks.length} planned tasks` : `${done} of ${view.tasks.length} done`;
-      return `- "${workflow.title}" (id ${workflow.id}): ${describeState(workflow)}, ${progress}, revision ${workflow.revision}.`;
+      return `- "${workflow.title}" (id ${workflow.id}): ${describeState(workflow, shownStates[index])}, ${progress}, revision ${workflow.revision}.`;
     });
-    return { success: true, message: lines.join('\n'), data: workflows.map((workflow) => ({ id: workflow.id, title: workflow.title, state: workflow.state })) };
+    const data = workflows.map((workflow, index) => ({ id: workflow.id, title: workflow.title, state: workflow.state, shownState: shownStates[index] }));
+    return { success: true, message: lines.join('\n'), data };
   } catch (error) {
     return reportWorkflowCommandFailure('list_workflows', error);
   }
@@ -166,8 +170,10 @@ export const handleListWorkflows: CommandHandler = (params, context) => {
 export const handleGetWorkflow: CommandHandler = (params, context) => {
   try {
     const workflow = workflowParam(params, context);
-    const view = readWorkflow(requireWorkflowRuntimeContext(), context.projectId, workflow.id);
-    return { success: true, message: formatWorkflow(view), data: view };
+    const runtime = requireWorkflowRuntimeContext();
+    const view = readWorkflow(runtime, context.projectId, workflow.id);
+    const shownState = workflowShownState(summarizeWorkflow(runtime, context.projectId, workflow));
+    return { success: true, message: formatWorkflow(view, shownState), data: { ...view, shownState } };
   } catch (error) {
     return reportWorkflowCommandFailure('get_workflow', error);
   }

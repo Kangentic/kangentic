@@ -16,6 +16,11 @@ msgstr "\"{taskTitle}\" is now in {targetName}."
 msgid "\"{taskTitle}\": {reason}"
 msgstr "\"{taskTitle}\": {reason}"
 
+#. placeholder {0}: tipSubject.count
+#: src/renderer/components/workflows/WorkflowHeader.tsx
+msgid "{0, plural, one {# task is paused. Resume starts it again.} other {# tasks are paused. Resume starts them again.}}"
+msgstr "{0, plural, one {# task is paused. Resume starts it again.} other {# tasks are paused. Resume starts them again.}}"
+
 #: src/renderer/components/workflows/workflow-text.ts
 msgid "{blockedCount} blocked"
 msgstr "{blockedCount} blocked"
@@ -29,8 +34,8 @@ msgid "{doneCount} of {taskCount} done"
 msgstr "{doneCount} of {taskCount} done"
 
 #: src/renderer/components/workflows/WorkflowProgressPill.tsx
-msgid "{doneCount} of {taskCount} tasks done, {inProgressCount} working"
-msgstr "{doneCount} of {taskCount} tasks done, {inProgressCount} working"
+msgid "{doneCount} of {taskCount} tasks done, {workingCount} working"
+msgstr "{doneCount} of {taskCount} tasks done, {workingCount} working"
 
 #: src/renderer/components/workflows/workflow-text.ts
 msgid "{inProgressCount} in progress"
@@ -96,6 +101,10 @@ msgstr "{unfinished, plural, one {It stays paused until you resume it.} other {T
 msgid "{workflowTitle} is complete."
 msgstr "{workflowTitle} is complete."
 
+#: src/renderer/components/workflows/WorkflowHeader.tsx
+msgid "#{displayId} paused while idle in {columnName}. Resume wakes it."
+msgstr "#{displayId} paused while idle in {columnName}. Resume wakes it."
+
 #: src/renderer/components/workflows/workflow-text.ts
 msgid "#{displayId}: {reason}"
 msgstr "#{displayId}: {reason}"
@@ -106,11 +115,6 @@ msgstr "About the project"
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
 msgctxt "task activity"
-msgid "Active"
-msgstr "Active"
-
-#: src/renderer/components/workflows/WorkflowsListBody.tsx
-msgctxt "workflow list section"
 msgid "Active"
 msgstr "Active"
 
@@ -222,6 +226,11 @@ msgctxt "column role"
 msgid "Done"
 msgstr "Done"
 
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+msgctxt "workflow list section"
+msgid "Draft"
+msgstr "Draft"
+
 #: src/renderer/components/workflows/WorkflowStateChip.tsx
 msgctxt "workflow state"
 msgid "Draft"
@@ -230,6 +239,11 @@ msgstr "Draft"
 #: src/renderer/components/workflows/WorkflowAgentPane.tsx
 msgid "Drag to resize"
 msgstr "Drag to resize"
+
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+msgctxt "workflow list column"
+msgid "Duration"
+msgstr "Duration"
 
 #: src/renderer/components/workflows/WorkflowsView.tsx
 msgid "Edit Task"
@@ -406,6 +420,11 @@ msgstr "Or right-click a task and choose New workflow."
 msgid "Pause session"
 msgstr "Pause session"
 
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+msgctxt "workflow list section"
+msgid "Paused"
+msgstr "Paused"
+
 #: src/renderer/components/workflows/WorkflowStateChip.tsx
 msgctxt "workflow state"
 msgid "Paused"
@@ -512,6 +531,11 @@ msgstr "Run"
 #: src/renderer/components/workflows/WorkflowInspector.tsx
 msgid "Run order"
 msgstr "Run order"
+
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+msgctxt "workflow list section"
+msgid "Running"
+msgstr "Running"
 
 #: src/renderer/components/workflows/WorkflowHeader.tsx
 #: src/renderer/components/workflows/WorkflowStateChip.tsx
@@ -705,3 +729,7 @@ msgstr "Workflows"
 msgctxt "agent pane state"
 msgid "Working"
 msgstr "Working"
+
+#: src/renderer/components/workflows/WorkflowHeader.tsx
+msgid "You paused #{displayId}. Resume starts it again."
+msgstr "You paused #{displayId}. Resume starts it again."

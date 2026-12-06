@@ -23,7 +23,7 @@ import type {
   WorkflowTaskRunSettings,
 } from '../../shared/types';
 import { isTaskPaused, resumeBlockReasonForTask } from '../../shared/session-resume-eligibility';
-import { routeCandidates, routeColumns, todoColumn, doneColumn, type RouteFields } from '../../shared/workflow-route';
+import { routeCandidates, routeColumns, taskPlace, todoColumn, doneColumn, type RouteFields } from '../../shared/workflow-route';
 import { WORKFLOW_REFUSALS } from '../../shared/workflow-refusals';
 import { DEFAULT_RUN_SETTINGS, PERMISSION_MODES, RUN_MODES, hasRunSettings, isPermissionMode, isRunMode } from '../../shared/workflow-run-settings';
 import { isValidGitBranchName } from '../../shared/git-utils';
@@ -64,6 +64,7 @@ import { hiddenBoardsOf, linkEndState, readWorkflowTasks, workflowTasks } from '
 import { isInWorkflow } from './workflow-home';
 import { safeLanes } from './workflow-lanes';
 import { isNeverStarted } from './workflow-never-started';
+import { pausedWorkflowTasks } from './workflow-paused-tasks';
 import { deleteTaskWithCleanup } from '../ipc/helpers/task-delete';
 import { resolveProjectContext } from '../ipc/helpers/project-repos';
 import { announceTaskBoardChange } from '../ipc/helpers/task-write-announce';
@@ -1311,6 +1312,27 @@ function pauseOwnSessionAfterTurn(
 type ResumeOutcome = 'resumed' | 'started' | 'alreadyRunning' | 'skipped';
 
 /**
+ * Whether a running workflow is shown Paused (`workflowShownState`): at least
+ * one working task, and every one of them has an agent a person or the idle
+ * timeout paused. Read the way the list's summary reads it.
+ */
+function isEveryWorkingTaskPaused(context: IpcContext, homeProjectId: string, workflowId: string): boolean {
+  const members = workflowTasks(context, homeProjectId, workflowId);
+  const lanesByProject = new Map<string, Swimlane[]>();
+  const lanesOf = (projectId: string): Swimlane[] => {
+    let lanes = lanesByProject.get(projectId);
+    if (!lanes) {
+      lanes = safeLanes(projectId);
+      lanesByProject.set(projectId, lanes);
+    }
+    return lanes;
+  };
+  const inProgressCount = members.filter(({ projectId, task }) => taskPlace(lanesOf(projectId), task) === 'working').length;
+  const pausedCount = pausedWorkflowTasks(context, members, lanesOf).length;
+  return pausedCount > 0 && pausedCount >= inProgressCount;
+}
+
+/**
  * Bring back every agent its Pause stopped, each in the column it is in now,
  * and start one for a task in an agent column that has none: the workflow
  * reads the board as it is, so a card a person moved on or finished while it
@@ -1325,11 +1347,14 @@ export async function resumeWorkflow(
   source: string,
 ): Promise<{ workflow: Workflow } & WorkflowResumeReport> {
   const workflow = requireWorkflow(homeProjectId, workflowId);
-  if (workflow.state !== 'paused') throw new WorkflowRequestError(`"${workflow.title}" is ${describeState(workflow)}, not paused.`);
+  // A running workflow whose every working task a person or the idle timeout
+  // paused is shown Paused, and its Resume wakes those agents.
+  const shownPaused = workflow.state === 'running' && isEveryWorkingTaskPaused(context, homeProjectId, workflowId);
+  if (workflow.state !== 'paused' && !shownPaused) throw new WorkflowRequestError(`"${workflow.title}" is ${describeState(workflow)}, not paused.`);
   // Its tasks there cannot run, and running without them could finish it with them undone.
   const hiddenBoards = hiddenBoardsOf(readWorkflowTasks(context, homeProjectId, workflowId).hiddenTasks);
   if (hiddenBoards.length > 0) throw new WorkflowRequestError(WORKFLOW_REFUSALS.hiddenBoard(workflow.title, hiddenBoards.join(', ')));
-  new WorkflowRepository(getProjectDb(homeProjectId)).setState(workflowId, 'running');
+  if (!shownPaused) new WorkflowRepository(getProjectDb(homeProjectId)).setState(workflowId, 'running');
   notifyWorkflowChanged(homeProjectId, workflowId);
   announceWorkflowBoards(context, homeProjectId, workflowId);
   const members = workflowTasks(context, homeProjectId, workflowId);

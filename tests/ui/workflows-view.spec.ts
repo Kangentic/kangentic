@@ -79,6 +79,8 @@ interface SeedExtras {
   outsideTasks?: boolean;
   /** This column's only turn-end row sends a task back to Executing, so a person moves a card out of it (a Board Wait). */
   sendBackOnlyLane?: string;
+  /** A paused agent session on each of these tasks, with who paused it, as a card's Pause or the idle timeout leaves one. */
+  pausedSessions?: Array<{ taskId: string; suspendedBy: 'user' | 'auto' }>;
 }
 
 function seedScript(seed: Seed, sidebarWidth: number, iconlessColumn: string | null = null, extras: SeedExtras = {}): string {
@@ -135,6 +137,11 @@ function seedScript(seed: Seed, sidebarWidth: number, iconlessColumn: string | n
          pid: 9414, status: 'running', shell: 'bash', cwd: '/mock/kangentic', startedAt: seededAt, exitCode: null,
        });`
     : '';
+  const pausedSessions = (extras.pausedSessions ?? []).map(({ taskId, suspendedBy }) =>
+    `state.sessions.push({
+       id: 'paused-${taskId}', taskId: '${taskId}', projectId: '${PROJECT_ID}',
+       pid: null, status: 'suspended', suspendedBy: '${suspendedBy}', shell: 'bash', cwd: '/mock/kangentic', startedAt: seededAt, exitCode: null,
+     });`).join('\n');
   const outsideTasks = extras.outsideTasks
     ? `[[1208, 'Fix the release notes link', 3], [1209, 'Bump the protocol', 6], [1212, 'Tidy the changelog', 0]].forEach(function (row, index) {
          state.tasks.push({
@@ -183,6 +190,7 @@ function seedScript(seed: Seed, sidebarWidth: number, iconlessColumn: string | n
       ${otherBoard}
       ${outsideTasks}
       ${sessionSeed}
+      ${pausedSessions}
       return { currentProjectId: '${PROJECT_ID}' };
     });
   `;
@@ -199,6 +207,7 @@ async function launch(seed: Seed, options: { width?: number; sidebarWidth?: numb
     missingBlocker: options.missingBlocker,
     outsideTasks: options.outsideTasks,
     sendBackOnlyLane: options.sendBackOnlyLane,
+    pausedSessions: options.pausedSessions,
   }));
   await gotoVite(page, VITE_URL);
   await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
@@ -266,8 +275,9 @@ test.describe('Workflows header', () => {
     try {
       await expect(byTestId(page, 'app-rail-workflows-mark')).toHaveAttribute('data-tone', 'working');
       await byTestId(page, 'workflows-back').click();
-      await expect(page.locator('[data-testid="workflows-active"] [data-testid="workflows-row"]')).toHaveCount(2);
-      await expect(byTestId(page, 'workflows-active-count')).toHaveText('2');
+      await expect(page.locator('[data-testid="workflows-row"]')).toHaveCount(2);
+      await expect(byTestId(page, 'workflows-running-count')).toHaveText('1');
+      await expect(byTestId(page, 'workflows-draft-count')).toHaveText('1');
     } finally {
       await browser.close();
     }
@@ -647,13 +657,13 @@ test.describe('Workflows header', () => {
     const { browser, page } = await launch('two');
     try {
       await byTestId(page, 'workflows-back').click();
-      const rows = page.locator('[data-testid="workflows-active"] [data-testid="workflows-row"]');
+      const rows = page.locator('[data-testid="workflows-row"]');
       await expect(rows).toHaveCount(2);
       // Workflows draw two linked cards, on the rail item and on every row.
       await expect(byTestId(page, 'app-rail-workflows').locator('svg')).toHaveCount(1);
       await expect(rows.filter({ hasText: 'Usage budgets' }).locator('[data-testid="workflow-state-chip"]')).toHaveAttribute('data-state', 'running');
       await expect(rows.filter({ hasText: 'Theme tokens' }).locator('[data-testid="workflow-state-chip"]')).toHaveAttribute('data-state', 'draft');
-      await workflowRow(page, 'Theme tokens').click();
+      await workflowRow(page, 'Theme tokens').locator('[data-testid="workflows-row-name"]').click();
       await expect(page.locator('[data-testid="workflow-canvas-card"]')).toHaveCount(3);
       await expect(byTestId(page, 'workflow-name')).toContainText('Theme tokens');
       // Another workflow opens on its own first task (Final 4).
@@ -683,16 +693,51 @@ test.describe('Workflows header', () => {
         expect(style.color).toBe(await computedColor(page, 'var(--color-fg-muted)'));
       }
 
-      await workflowRow(page, 'Usage budgets').click();
+      await workflowRow(page, 'Usage budgets').locator('[data-testid="workflows-row-name"]').click();
       await byTestId(page, 'workflow-resume').click();
       await expect(byTestId(page, 'workflow-pause')).toBeVisible();
       await byTestId(page, 'workflows-back').click();
       await expect(pausedChip()).toHaveAttribute('data-state', 'running');
-      await workflowRow(page, 'Usage budgets').click();
+      await workflowRow(page, 'Usage budgets').locator('[data-testid="workflows-row-name"]').click();
       await byTestId(page, 'workflow-pause').click();
       await expect(byTestId(page, 'workflow-resume')).toBeVisible();
       await byTestId(page, 'workflows-back').click();
       await expect(pausedChip()).toHaveAttribute('data-state', 'paused');
+    } finally {
+      await browser.close();
+    }
+  });
+
+  test('a running workflow whose every working task is paused reads Paused, and Resume wakes them', async () => {
+    // #413 (Code Review) and #414 (Executing) are the running workflow's two
+    // working tasks: one paused from its card, one by the idle timeout.
+    const { browser, page } = await launch('running', {
+      pausedSessions: [{ taskId: 't413', suspendedBy: 'user' }, { taskId: 't414', suspendedBy: 'auto' }],
+    });
+    try {
+      await test.step('the header offers Resume, and its tip says what is paused', async () => {
+        const resume = byTestId(page, 'workflow-resume');
+        await expect(resume).toBeVisible();
+        await expect(byTestId(page, 'workflow-pause')).toHaveCount(0);
+        await expect(resume).toHaveAccessibleDescription('2 tasks are paused. Resume starts them again.');
+        // Nothing works, so the pill counts no task working and draws no blue bar.
+        await expect(byTestId(page, 'workflow-progress-pill')).toHaveAccessibleName('2 of 9 tasks done, 0 working');
+        await expect(byTestId(page, 'workflow-progress-pill').locator('[data-bar="working"]')).toHaveCount(0);
+      });
+      await test.step('the list puts it under Paused', async () => {
+        await byTestId(page, 'workflows-back').click();
+        await expect(page.locator('[data-testid="workflows-paused"] [data-testid="workflows-row-name"]')).toHaveText(['Usage budgets']);
+        await expect(byTestId(page, 'workflows-running')).toHaveCount(0);
+        await expect(workflowRow(page, 'Usage budgets').locator('[data-testid="workflow-state-chip"]')).toHaveAttribute('data-state', 'paused');
+      });
+      await test.step('Resume wakes both agents, and the workflow reads Running again', async () => {
+        await workflowRow(page, 'Usage budgets').locator('[data-testid="workflows-row-name"]').click();
+        await byTestId(page, 'workflow-resume').click();
+        await expect(byTestId(page, 'workflow-pause')).toBeVisible();
+        await byTestId(page, 'workflows-back').click();
+        await expect(page.locator('[data-testid="workflows-running"] [data-testid="workflows-row-name"]')).toHaveText(['Usage budgets']);
+        await expect(byTestId(page, 'workflows-paused')).toHaveCount(0);
+      });
     } finally {
       await browser.close();
     }

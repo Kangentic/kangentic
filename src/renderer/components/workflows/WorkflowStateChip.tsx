@@ -1,5 +1,5 @@
 import { Trans } from '@lingui/react/macro';
-import { CircleCheckBig, CircleDashed, Pause } from 'lucide-react';
+import { CircleCheckBig, CirclePause, PencilSparkles } from 'lucide-react';
 import type { WorkflowState } from '../../../shared/types';
 import { ActivityMark } from '../ActivityMark';
 
@@ -21,10 +21,10 @@ export function WorkflowStateChip({ state }: { state: WorkflowState }) {
   // Paused and Draft: the Running chip's tint and ring, in grey.
   const grey = `${shape} text-fg-muted bg-fg-muted/10 ring-1 ring-inset ring-fg-muted/25`;
   if (state === 'paused') {
-    return <span className={grey} data-testid="workflow-state-chip" data-state={state}><Pause size={11} /><Trans context="workflow state">Paused</Trans></span>;
+    return <span className={grey} data-testid="workflow-state-chip" data-state={state}><CirclePause size={12} /><Trans context="workflow state">Paused</Trans></span>;
   }
   if (state === 'done') {
-    return <span className={`${shape} text-fg-muted bg-surface-hover/60`} data-testid="workflow-state-chip" data-state={state}><CircleCheckBig size={11} /><Trans context="workflow state">Finished</Trans></span>;
+    return <span className={`${shape} text-fg-muted bg-surface-hover/60`} data-testid="workflow-state-chip" data-state={state}><CircleCheckBig size={12} /><Trans context="workflow state">Finished</Trans></span>;
   }
-  return <span className={grey} data-testid="workflow-state-chip" data-state={state}><CircleDashed size={11} /><Trans context="workflow state">Draft</Trans></span>;
+  return <span className={grey} data-testid="workflow-state-chip" data-state={state}><PencilSparkles size={12} /><Trans context="workflow state">Draft</Trans></span>;
 }

@@ -848,7 +848,7 @@ async function runWorkflowScenario(id, count, perColumn) {
   // workflow, then this scenario's workflow by its row.
   await page.locator('[data-testid="app-rail-workflows"]').click();
   if (await page.locator('[data-testid="workflows-back"]').count()) await page.locator('[data-testid="workflows-back"]').click();
-  await page.locator(`[data-testid="workflows-row"][data-workflow-id="${lastWorkflow.workflowId}"]`).click();
+  await page.locator(`[data-testid="workflows-row"][data-workflow-id="${lastWorkflow.workflowId}"] [data-testid="workflows-row-name"]`).click();
   await pollUntil(async () => (await page.locator('[data-testid="workflow-canvas-card"]').count()) >= count, 30000, 250);
   await waitRunningCount(Math.min(4, perColumn), 90000);
   // Let the start burst finish (every free slot spawning an agent) before

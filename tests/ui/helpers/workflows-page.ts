@@ -31,15 +31,17 @@ export function workflowRow(page: Page, title: string): Locator {
 }
 
 /**
- * Open one workflow on the page, by title, or the newest active one when no
- * title is given (the one the old board view opened on). Waits for the canvas.
+ * Open one workflow on the page, by title, or the first one listed when no
+ * title is given (Running, then Paused, then Draft, each newest first). Waits
+ * for the canvas. A row opens from its name: at a wide window the middle of a
+ * row is the Projects column, whose chips open a board.
  */
 export async function openWorkflowOnPage(page: Page, title?: string): Promise<void> {
   await openWorkflowsPage(page);
   const row = title
     ? workflowRow(page, title)
-    : page.locator('[data-testid="workflows-active"] [data-testid="workflows-row"]').first();
-  await row.click();
+    : page.locator('[data-testid="workflows-row"]').first();
+  await row.locator('[data-testid="workflows-row-name"]').click();
   await expect(page.locator('[data-testid="workflows-view"]')).toBeVisible();
 }
 
@@ -52,7 +54,7 @@ export async function restoreWorkflowsPage(page: Page): Promise<void> {
 /** Switch the open workflow to another: back to the list, then that row. */
 export async function switchWorkflowOnPage(page: Page, title: string): Promise<void> {
   await page.locator('[data-testid="workflows-back"]').click();
-  await workflowRow(page, title).click();
+  await workflowRow(page, title).locator('[data-testid="workflows-row-name"]').click();
   await expect(page.locator('[data-testid="workflow-name"]')).toContainText(title);
 }
 

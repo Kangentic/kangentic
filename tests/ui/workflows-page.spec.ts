@@ -1,6 +1,7 @@
 /**
- * The Workflows page (#1351, canvas v46): an app rail page that lists every
- * project's workflows, Active above Finished, and opens one full width.
+ * The Workflows page (#1351, canvas v46; #1358): an app rail page that lists
+ * every project's workflows in Running, Paused, Draft and Finished sections,
+ * and opens one full width.
  *
  * What a user loses if these go: the page as the one place every workflow is
  * found (another project's, a finished one), the fold that is remembered, a
@@ -94,11 +95,19 @@ test('the list shows every project\'s workflows and keeps the page\'s place', as
       await expect(page.locator('[data-testid="app-rail-workflows-mark"]')).toHaveAttribute('data-tone', 'working');
     });
 
-    await test.step('Active lists both projects\' open workflows newest first, Finished the done one', async () => {
+    await test.step('one section per state, Running then Draft then Finished, and none for a state no workflow is in', async () => {
       await openWorkflowsPage(page);
-      await expect(rowNames(page, 'workflows-active')).toHaveText(['Theme tokens', 'Harden the API']);
+      const sectionIds = await page.locator('[data-testid="workflows-sections"] > section').evaluateAll(
+        (sections) => sections.map((section) => section.getAttribute('data-testid')),
+      );
+      expect(sectionIds).toEqual(['workflows-running', 'workflows-draft', 'workflows-finished']);
+      await expect(rowNames(page, 'workflows-running')).toHaveText(['Harden the API']);
+      await expect(rowNames(page, 'workflows-draft')).toHaveText(['Theme tokens']);
       await expect(rowNames(page, 'workflows-finished')).toHaveText(['Ship invoices']);
-      await expect(page.locator('[data-testid="workflows-active-count"]')).toHaveText('2');
+      await expect(page.locator('[data-testid="workflows-running-count"]')).toHaveText('1');
+      // Every row ends in a chevron, and one header row names the columns once.
+      await expect(page.locator('[data-testid="workflows-row-chevron"]')).toHaveCount(3);
+      await expect(page.locator('[data-testid="workflows-column-headers"]')).toContainText('Duration');
       // Home first, then the board a planned task goes on.
       await expect(workflowRow(page, 'Theme tokens').locator('[data-testid="workflows-row-project"]')).toHaveText(['kangentic-mobile', 'kangentic']);
       await expect(workflowRow(page, 'Theme tokens').locator('[data-testid="workflow-state-chip"]')).toHaveAttribute('data-state', 'draft');
@@ -114,7 +123,7 @@ test('the list shows every project\'s workflows and keeps the page\'s place', as
       await expect(rowNames(page, 'workflows-finished')).toHaveCount(0);
       await page.locator('[data-testid="workflows-search"]').fill('invoices');
       await expect(rowNames(page, 'workflows-finished')).toHaveText(['Ship invoices']);
-      await expect(rowNames(page, 'workflows-active')).toHaveCount(0);
+      await expect(page.locator('[data-testid="workflows-running"]')).toHaveCount(0);
       await expect(page.locator('[data-testid="workflows-finished"]')).toHaveAttribute('data-folded', 'true');
       await page.locator('[data-testid="workflows-search"]').fill('');
       await expect(rowNames(page, 'workflows-finished')).toHaveCount(0);
@@ -135,16 +144,17 @@ test('the list shows every project\'s workflows and keeps the page\'s place', as
       await page.locator(`[data-testid="workflows-projects-row"][data-project-id="${HOME_PROJECT_ID}"]`).click();
       await page.keyboard.press('Escape');
       // Theme tokens is the one on the phone's board; the selection always holds at least one project.
-      await expect(rowNames(page, 'workflows-active')).toHaveText(['Theme tokens']);
-      await expect(rowNames(page, 'workflows-finished')).toHaveCount(0);
+      await expect(rowNames(page, 'workflows-draft')).toHaveText(['Theme tokens']);
+      await expect(page.locator('[data-testid="workflows-running"]')).toHaveCount(0);
+      await expect(page.locator('[data-testid="workflows-finished"]')).toHaveCount(0);
       await page.locator('[data-testid="workflows-projects"]').click();
       await page.locator('[data-testid="workflows-projects-all"]').click();
       await page.keyboard.press('Escape');
-      await expect(rowNames(page, 'workflows-active')).toHaveCount(2);
+      await expect(page.locator('[data-testid="workflows-row"]')).toHaveCount(3);
     });
 
     await test.step('a row opens its workflow, and Back returns to the list', async () => {
-      await workflowRow(page, 'Harden the API').click();
+      await workflowRow(page, 'Harden the API').locator('[data-testid="workflows-row-name"]').click();
       await expect(page.locator('[data-testid="workflows-view"]')).toBeVisible();
       await expect(page.locator('[data-testid="workflow-name-text"]')).toHaveText('Harden the API');
       await page.locator('[data-testid="workflows-back"]').click();
@@ -152,7 +162,7 @@ test('the list shows every project\'s workflows and keeps the page\'s place', as
     });
 
     await test.step('from the board the rail restores the open workflow; on the page it goes to the list', async () => {
-      await workflowRow(page, 'Harden the API').click();
+      await workflowRow(page, 'Harden the API').locator('[data-testid="workflows-row-name"]').click();
       await expect(page.locator('[data-testid="workflows-view"]')).toBeVisible();
       await closeWorkflowsPage(page);
       await page.locator('[data-testid="app-rail-workflows"]').click();
@@ -168,6 +178,72 @@ test('the list shows every project\'s workflows and keeps the page\'s place', as
       await expect(page.locator('[data-testid="workflows-list"]')).toBeVisible();
       await page.keyboard.press('ControlOrMeta+Shift+L');
       await expect(page.locator('[data-testid="workflows-list"]')).toBeVisible();
+    });
+  } finally {
+    await browser.close();
+  }
+});
+
+test('a project chip leaves the page for that project\'s board, and the rest of the row opens the workflow', async () => {
+  const { browser, page } = await launch();
+  try {
+    await openWorkflowsPage(page);
+    // The other project: the press switches to it, as the rail's project list does.
+    await workflowRow(page, 'Theme tokens').locator(`[data-testid="workflows-row-project"][data-project-id="${OTHER_PROJECT_ID}"]`).click();
+    await expect(page.locator('[data-testid="workflows-page"]')).toHaveCount(0);
+    await expect.poll(() => page.evaluate(() => (window as unknown as {
+      __zustandStores: { project: { getState: () => { currentProject: { id: string } | null } } };
+    }).__zustandStores.project.getState().currentProject?.id)).toBe(OTHER_PROJECT_ID);
+
+    // A press on the row outside its chips opens the workflow, not a board.
+    await openWorkflowsPage(page);
+    const row = workflowRow(page, 'Harden the API');
+    const createdBox = await row.locator('[data-testid="workflows-row-created"]').boundingBox();
+    if (!createdBox || createdBox.width === 0) throw new Error('the Created cell is not laid out');
+    await page.mouse.click(createdBox.x + createdBox.width / 2, createdBox.y + createdBox.height / 2);
+    await expect(page.locator('[data-testid="workflow-name-text"]')).toHaveText('Harden the API');
+  } finally {
+    await browser.close();
+  }
+});
+
+test('the columns follow the list\'s width: wide gaps past 1440, Progress first and no Projects when narrow', async () => {
+  // The list is a container: full from 1140px of list, wide from 1350px. The rail and the
+  // page's padding take the rest of the window, so 1300 is full, 2000 wide and 1100 narrow.
+  const { browser, page } = await launch();
+  try {
+    await openWorkflowsPage(page);
+    const columnGap = () => page.locator('[data-testid="workflows-column-headers"]').evaluate((element) => parseFloat(getComputedStyle(element).columnGap));
+    const projectsShown = () => workflowRow(page, 'Harden the API').locator('[data-testid="workflows-row-projects"]').isVisible();
+
+    await test.step('at 1300 the full layout: 16px gaps, Projects and Duration shown, State before Progress', async () => {
+      await page.setViewportSize({ width: 1300, height: 950 });
+      await expect.poll(columnGap).toBe(16);
+      expect(await projectsShown()).toBe(true);
+      const row = workflowRow(page, 'Harden the API');
+      const stateBox = await row.locator('[data-testid="workflow-state-chip"]').boundingBox();
+      const progressBox = await row.locator('[data-testid="workflow-progress-pill"]').boundingBox();
+      expect(stateBox && progressBox && stateBox.x < progressBox.x).toBe(true);
+    });
+
+    await test.step('at 2000 the gaps grow to 40px and the progress pills fill one shared width', async () => {
+      await page.setViewportSize({ width: 2000, height: 950 });
+      await expect.poll(columnGap).toBe(40);
+      const widths = await page.locator('[data-testid="workflows-row"] [data-testid="workflow-progress-pill"]').evaluateAll(
+        (pills) => pills.map((pill) => pill.getBoundingClientRect().width),
+      );
+      expect(widths.length).toBe(3);
+      for (const width of widths) expect(Math.abs(width - widths[0])).toBeLessThan(2);
+    });
+
+    await test.step('narrow, as the detached window can be, Projects goes and Progress comes before State', async () => {
+      await page.setViewportSize({ width: 1100, height: 950 });
+      await expect.poll(projectsShown).toBe(false);
+      await expect(workflowRow(page, 'Ship invoices').locator('[data-testid="workflows-row-duration"]')).toBeHidden();
+      const row = workflowRow(page, 'Harden the API');
+      const stateBox = await row.locator('[data-testid="workflow-state-chip"]').boundingBox();
+      const progressBox = await row.locator('[data-testid="workflow-progress-pill"]').boundingBox();
+      expect(stateBox && progressBox && progressBox.x < stateBox.x).toBe(true);
     });
   } finally {
     await browser.close();
@@ -190,7 +266,7 @@ test('New workflow asks for a project, then opens the new workflow there', async
     await expect(page.locator('[data-testid="workflow-start"]')).toBeVisible();
     // Made on the picked project, and listed with the others.
     await page.locator('[data-testid="workflows-back"]').click();
-    await expect(page.locator('[data-testid="workflows-active-count"]')).toHaveText('3');
+    await expect(page.locator('[data-testid="workflows-draft-count"]')).toHaveText('2');
     const homes = await page.evaluate(async () => (await (window as unknown as {
       electronAPI: { workflows: { listAll: () => Promise<Array<{ homeProjectId: string }>> } };
     }).electronAPI.workflows.listAll()).map((entry) => entry.homeProjectId));
@@ -214,7 +290,9 @@ test('the name menu renames the workflow, and Delete goes back to the list', asy
     await page.locator('[data-testid="workflow-delete"]').click();
     await page.locator('[data-testid="workflow-delete-confirm-confirm"]').click();
     await expect(page.locator('[data-testid="workflows-list"]')).toBeVisible();
-    await expect(rowNames(page, 'workflows-active')).toHaveText(['Harden the API']);
+    await expect(rowNames(page, 'workflows-running')).toHaveText(['Harden the API']);
+    // The draft was the section's only row, so the section goes with it.
+    await expect(page.locator('[data-testid="workflows-draft"]')).toHaveCount(0);
   } finally {
     await browser.close();
   }
@@ -240,6 +318,10 @@ test('Open in new window lands on the workflow it detached from, and on the list
       const page = await openDetached(browser, {});
       await expect(page.locator('[data-testid="workflows-list"]')).toBeVisible({ timeout: 10000 });
       await expect(page.locator('[data-testid="workflows-view"]')).toHaveCount(0);
+      // No board beside it, so a project chip is a plain tag there.
+      const chip = page.locator('[data-testid="workflows-row-project"]').first();
+      await expect(chip).toBeVisible();
+      expect(await chip.evaluate((element) => element.tagName)).toBe('SPAN');
     });
   } finally {
     await browser.close();

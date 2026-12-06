@@ -10,7 +10,8 @@ chrome unless these are stated.
 
 ## The rule
 
-- **Icons:** use Lucide React icons. No inline SVGs. Exactly five files are exempt. Three
+- **Icons:** use Lucide React icons, never `CircleDashed` (the owner rejected it for every state
+  it was tried on). No inline SVGs. Exactly five files are exempt. Three
   consume a shipped `@kangentic/branding` asset that cannot be a lucide glyph:
   `components/BrandMark.tsx` (the brandmark lockup), `components/ActivityMark.tsx` (the fourteen
   activity marks, shared with the website and mobile app), and
@@ -230,6 +231,10 @@ chrome unless these are stated.
   known-bad source. It cannot see a selected state kept in a lookup table or built from several
   expressions, so those are review's. `tests/ui/app-rail.spec.ts` hovers an unlit rail item and
   asserts its settled look differs from the lit item's. Runs in CI via `npm run test:unit`.
+- **Test (no CircleDashed):** `tests/unit/no-circle-dashed.test.ts` reads every renderer `.ts` and
+  `.tsx` and fails on a `lucide-react` import of `CircleDashed` (or its `Icon` and `Lucide`
+  aliases) and on the registry name `circle-dashed`. It drives its detector over known source
+  first. Runs in CI via `npm run test:unit`.
 - **Test (no edge stripes):** `tests/unit/no-edge-stripes.test.ts` parses every renderer `.ts`
   and `.tsx` and fails on a string or template literal that pairs a left or right border 2px or
   wider with a border color, on a one-side inset shadow bar (inline or `shadow-[inset_...]`), and

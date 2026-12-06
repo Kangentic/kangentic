@@ -486,6 +486,49 @@ describe('workflow operations', () => {
       }]);
     });
 
+    /** The registry as the shown-pause read sees it: each task's paused row, with who paused it. */
+    function withPausedRows(rows: Array<{ taskId: string; suspendedBy: 'user' | 'auto' | 'system' }>): IpcContext {
+      const base = withSessions(rows.map((row) => row.taskId), new Set());
+      return {
+        ...base,
+        sessionManager: {
+          ...base.sessionManager,
+          listSessions: () => rows.map((row) => ({ id: `paused-${row.taskId}`, taskId: row.taskId, status: 'suspended', transient: false, suspendedBy: row.suspendedBy })),
+        },
+      } as unknown as IpcContext;
+    }
+
+    it('resumes a running workflow whose every working task is paused, waking them and leaving it running', async () => {
+      const { workflowId, taskIdOf } = await startedWith(['idle', 'held', 'waiting']);
+      place(taskIdOf('idle'), 'Executing');
+      place(taskIdOf('held'), 'Code Review');
+      const runtime = withPausedRows([{ taskId: taskIdOf('idle'), suspendedBy: 'auto' }, { taskId: taskIdOf('held'), suspendedBy: 'user' }]);
+      reconcileToCurrentRows();
+      vi.mocked(resumeTaskSession).mockImplementation(async (_context, taskId) => ({ id: `resumed-${taskId}` }) as never);
+      const stateWrites = vi.spyOn(WorkflowRepository.prototype, 'setState');
+
+      const result = await service.resumeWorkflow(runtime, 'home', workflowId, 'a test');
+
+      expect(vi.mocked(resumeTaskSession).mock.calls.map(([, taskId]) => taskId).sort()).toEqual([taskIdOf('idle'), taskIdOf('held')].sort());
+      expect(result).toMatchObject({ resumed: 2, failed: [] });
+      expect(result.workflow.state).toBe('running');
+      // The stored state was never paused, so the Resume writes none.
+      expect(stateWrites).not.toHaveBeenCalled();
+    });
+
+    it('refuses Resume on a running workflow while a working task still works, or when only the app paused it', async () => {
+      const { workflowId, taskIdOf } = await startedWith(['paused', 'working']);
+      place(taskIdOf('paused'), 'Executing');
+      place(taskIdOf('working'), 'Executing');
+      const onePaused = withPausedRows([{ taskId: taskIdOf('paused'), suspendedBy: 'user' }]);
+      await expect(service.resumeWorkflow(onePaused, 'home', workflowId, 'a test')).rejects.toThrow(/not paused/);
+
+      // A quit or a move pauses as 'system', which is no pause a person made.
+      const appPaused = withPausedRows([{ taskId: taskIdOf('paused'), suspendedBy: 'system' }, { taskId: taskIdOf('working'), suspendedBy: 'system' }]);
+      await expect(service.resumeWorkflow(appPaused, 'home', workflowId, 'a test')).rejects.toThrow(/not paused/);
+      expect(resumeTaskSession).not.toHaveBeenCalled();
+    });
+
     it('counts no resume another action cancelled, and reports one that failed', async () => {
       const { workflowId, taskIdOf } = await startedWith(['cancelled', 'broken']);
       place(taskIdOf('cancelled'), 'Executing');

@@ -25,6 +25,7 @@ import { DeleteTaskDialog } from '../board/DeleteTaskDialog';
 import { findTask, firstInRunOrder } from './workflow-graph';
 import { NoWorkflowsIllustration } from './NoWorkflowsIllustration';
 import { requestWorkflowsDetail } from './useWorkflowsDetailOwnership';
+import { showProjectBoard } from './show-project-board';
 import { readPopOutDescriptor } from '../../pop-out/read-descriptor';
 import {
   useWorkflowAgentWorking,
@@ -269,18 +270,7 @@ export function WorkflowsView() {
    */
   const openOnBoard = useCallback((viewTask: WorkflowViewTask) => {
     if (!viewTask.task) return;
-    const taskId = viewTask.task.id;
-    useWorkflowsPageStore.getState().close();
-    useBoardStore.getState().setActiveView('board');
-    if (viewTask.projectId === useProjectStore.getState().currentProject?.id) {
-      useSessionStore.getState().setDetailTaskId(taskId);
-      return;
-    }
-    const sessionStore = useSessionStore.getState();
-    sessionStore.setPendingOpenTaskId(taskId);
-    void useProjectStore.getState().openProject(viewTask.projectId).then((outcome) => {
-      if (outcome !== 'opened') sessionStore.setPendingOpenTaskId(null);
-    });
+    showProjectBoard(viewTask.projectId, viewTask.task.id);
   }, []);
   const detached = readPopOutDescriptor() !== null;
 

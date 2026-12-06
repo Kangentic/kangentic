@@ -634,6 +634,10 @@ src/main/workflows/
     pause that fails partway (`pauseWorkflow` throwing after its write) takes back the pauses that
     call made before it rethrows. A restore re-asks the workflow lock under each task's lock, as a
     move does.
+- **Resume on a shown pause.** `resumeWorkflow` also takes a stored `running` workflow that
+  `isEveryWorkingTaskPaused` finds shown Paused (`workflowShownState`: every working task has a
+  `'user'` or `'auto'` paused agent). It skips the `setState` write, since the engine never
+  stopped, and runs the same pass below. Any other running workflow is refused as not paused.
 - **Resume** (`resumeWorkflow`) decides each task in a working column under its lock. A live agent
   is left running, and its last reply goes to the turn-end catch-up (`requestWorkflowCatchUp`,
   which the runner registers with `setWorkflowCatchUp`): a person may have worked it to the end of

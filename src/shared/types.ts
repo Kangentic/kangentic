@@ -5069,9 +5069,11 @@ export interface AppConfig {
    *  persisted key keeps that name). A PR with something to fix opens the section without it. */
   changesChecksOpen: boolean;
   changesHistoryOpen: boolean;
-  /** The Workflows page list's sections the user folded, Active and Finished.
+  /** The Workflows page list's sections the user folded: Running, Paused, Draft and Finished.
    *  Pure UI state, written from the section headers, not a Settings row. */
-  workflowsActiveFolded: boolean;
+  workflowsRunningFolded: boolean;
+  workflowsPausedFolded: boolean;
+  workflowsDraftFolded: boolean;
   workflowsFinishedFolded: boolean;
   /** The Commit dialog's "Push after committing", as last left. */
   gitPushAfterCommit: boolean;
@@ -5933,7 +5935,9 @@ export const DEFAULT_CONFIG: AppConfig = {
   diffFlatList: false,
   changesChecksOpen: false,
   changesHistoryOpen: false,
-  workflowsActiveFolded: false,
+  workflowsRunningFolded: false,
+  workflowsPausedFolded: false,
+  workflowsDraftFolded: false,
   workflowsFinishedFolded: false,
   gitPushAfterCommit: false,
   gitCreatePrAsDraft: false,
@@ -7207,6 +7211,9 @@ export interface TaskMoveProvenance {
  * A workflow's lifecycle. A `draft` holds its planned tasks in `draft` and has
  * created nothing on any board; Start creates them and makes it `running`.
  * `paused` holds every task's session suspended; `done` is every task in Done.
+ * This is the stored state. A running workflow whose every working task a
+ * person or the idle timeout paused is SHOWN as paused (`workflowShownState`,
+ * `src/shared/workflow-shown-state.ts`) without its stored state changing.
  */
 export type WorkflowState = 'draft' | 'running' | 'paused' | 'done';
 
@@ -7618,6 +7625,23 @@ export interface WorkflowSummary {
   stalledTasks: WorkflowStalledTask[];
   /** Projects holding its tasks that are hidden because their SSH host was removed: why it is paused and cannot resume. */
   hiddenBoards: string[];
+  /**
+   * The started tasks past To Do whose agent a person or the idle timeout
+   * paused, and that have no live agent. When they are every such task, the
+   * workflow reads Paused though its stored state is running
+   * (`workflowShownState`). Empty for a draft.
+   */
+  pausedTasks: WorkflowPausedTask[];
+}
+
+/** A workflow task whose agent is paused, and who paused it. */
+export interface WorkflowPausedTask {
+  taskId: string;
+  displayId: number;
+  /** The column the task sits in. */
+  columnName: string;
+  /** `user` for a Pause, `auto` for the idle timeout. */
+  suspendedBy: Extract<SuspendedBy, 'user' | 'auto'>;
 }
 
 /** One row of the Workflows page's list: a workflow of any project, finished ones included. */
