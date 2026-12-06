@@ -240,7 +240,21 @@ test('the app rail names every feature, opens each, stays in reach, and goes bac
       const hoveredLook = await look('agent-monitor-button');
       expect(hoveredLook, 'hover changes the item').not.toBe(restingLook);
       expect(hoveredLook, 'a hovered item has a look of its own, never the lit one').not.toBe(await look('app-rail-projects'));
-      // Its tip opens beside the tile, clear of the rail: above it, the tip covered
+      // The lit item spans the rail's content width and has square corners.
+      const litShape = await page.evaluate(() => {
+        const railElement = document.querySelector('[data-testid="app-rail"]');
+        const litItem = document.querySelector('[data-testid="app-rail-projects"]');
+        if (railElement === null || litItem === null) return null;
+        return {
+          railContentWidth: railElement.clientWidth,
+          itemWidth: litItem.getBoundingClientRect().width,
+          radius: getComputedStyle(litItem).borderTopLeftRadius,
+        };
+      });
+      expect(litShape).not.toBeNull();
+      expect(Math.abs((litShape?.itemWidth ?? 0) - (litShape?.railContentWidth ?? 0)), 'the lit fill spans the rail').toBeLessThanOrEqual(1);
+      expect(litShape?.radius, 'the fill has square edges').toBe('0px');
+      // Its tip opens beside the item, clear of the rail: above it, the tip covered
       // the item over the one pointed at.
       const tip = page.locator('[data-tooltip]');
       await expect(tip).toBeVisible();
