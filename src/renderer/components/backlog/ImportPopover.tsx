@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Download, Plus, Trash2, ChevronRight, Ellipsis, Pencil } from 'lucide-react';
+import { Download, Plus, Trash2, ChevronRight, Ellipsis, Pencil, KeyRound } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { translateText } from '../../i18n/translate';
 import { usePopoverPosition } from '../../hooks/usePopoverPosition';
@@ -7,7 +7,7 @@ import { OverlayPopover } from '../OverlayPopover';
 import { Tooltip } from '../Tooltip';
 import { KebabMenu, KebabMenuItem } from '../KebabMenu';
 import { PROVIDERS, getProviderForSource, getSavedSourceLabel, getSourceIcon, getSourceTypeOption } from './import-providers';
-import type { Provider, SourceTypeOption } from './import-providers';
+import type { Provider, ProviderAuthStatus, SourceTypeOption } from './import-providers';
 import { ImportSourceForm } from './ImportSourceForm';
 import { ImportSubmenuBack, ImportSubmenuHeader } from './ImportSubmenu';
 import { labelFromSourceText } from './import-source-label';
@@ -84,8 +84,15 @@ export function ImportPopover({ onOpenImportDialog, collapse, labelHidden = fals
   const [setupDialogProviderId, setSetupDialogProviderId] = useState<string | null>(null);
   const [setupDialogError, setSetupDialogError] = useState<string | null>(null);
   const [setupDialogPrefill, setSetupDialogPrefill] = useState<BoardConnectPrefill | undefined>(undefined);
+  // Why Connect opened on a sign-in that works (a read-only one), shown muted in the dialog.
+  const [setupDialogNotice, setSetupDialogNotice] = useState<string | null>(null);
   // True when Connect opened the dialog for a pasted link: once it saves, the add continues.
   const connectAfterSignInRef = useRef(false);
+  // The link whose add stopped on a read-only sign-in. A read-only sign-in still
+  // imports, so closing Connect without replacing it carries the add on.
+  const readOnlyAddUrlRef = useRef<string | null>(null);
+  // True when a saved source's Reconnect opened the dialog: saved or closed, it returns to the list.
+  const reconnectingSourceRef = useRef(false);
   // The provider most recently picked, so a slow sign-in check for an earlier
   // pick cannot open a dialog or advance a step the user has left.
   const latestPickRef = useRef<string | null>(null);
@@ -132,13 +139,34 @@ export function ImportPopover({ onOpenImportDialog, collapse, labelHidden = fals
     setError(null);
   };
 
+  /** The line Connect shows over a sign-in that can read but not create merge requests. */
+  const readOnlyNotice = (): string => t`This sign-in can only read. Connect again to create merge requests.`;
+
+  /** The "Reconnect <provider>" menu item for a saved source whose provider offers it, else null. */
+  const reconnectItemFor = (saved: ImportSource, closeMenu: () => void) => {
+    const provider = getProviderForSource(saved.source);
+    if (!provider?.auth?.reconnect) return null;
+    const providerName = translateText(provider.label);
+    return (
+      <KebabMenuItem
+        icon={<KeyRound size={12} />}
+        label={t`Reconnect ${providerName}`}
+        onClick={() => { closeMenu(); void handleReconnectSource(saved); }}
+        data-testid={`reconnect-source-${saved.id}`}
+      />
+    );
+  };
+
   // Setters and a ref only, so the effects below that reach it through
   // `resetAddFlow` stay stable.
   const clearSetupDialog = () => {
     setSetupDialogProviderId(null);
     setSetupDialogError(null);
     setSetupDialogPrefill(undefined);
+    setSetupDialogNotice(null);
     connectAfterSignInRef.current = false;
+    readOnlyAddUrlRef.current = null;
+    reconnectingSourceRef.current = false;
   };
 
   // Back to the bare provider list. The pick ref is cleared with the selection,
@@ -299,10 +327,18 @@ export function ImportPopover({ onOpenImportDialog, collapse, labelHidden = fals
   const handleSetupDialogSaved = () => {
     setSetupDialogProviderId(null);
     setSetupDialogError(null);
+    setSetupDialogNotice(null);
+    if (reconnectingSourceRef.current) {
+      // A saved source's sign-in was replaced: back to the source list.
+      resetAddFlow();
+      return;
+    }
     if (connectAfterSignInRef.current) {
       // Signed in for the pasted link's site: carry on adding that source.
+      const pendingUrl = readOnlyAddUrlRef.current ?? undefined;
       connectAfterSignInRef.current = false;
-      void handleConnect();
+      readOnlyAddUrlRef.current = null;
+      void handleConnect(pendingUrl);
       return;
     }
     if (addPhase === 'url') {
@@ -316,6 +352,19 @@ export function ImportPopover({ onOpenImportDialog, collapse, labelHidden = fals
   const handleSetupDialogClosed = () => {
     setSetupDialogProviderId(null);
     setSetupDialogError(null);
+    setSetupDialogNotice(null);
+    if (reconnectingSourceRef.current) {
+      resetAddFlow();
+      return;
+    }
+    const readOnlyAddUrl = readOnlyAddUrlRef.current;
+    if (readOnlyAddUrl !== null) {
+      // Kept the read-only sign-in: it still imports, so the add goes on with it.
+      connectAfterSignInRef.current = false;
+      readOnlyAddUrlRef.current = null;
+      void handleConnect(readOnlyAddUrl, { readOnlyAccepted: true });
+      return;
+    }
     if (connectAfterSignInRef.current) {
       // Opened from a pasted link: stay on the link so the user can try again.
       connectAfterSignInRef.current = false;
@@ -370,8 +419,12 @@ export function ImportPopover({ onOpenImportDialog, collapse, labelHidden = fals
     setTaskLabelEdited(true);
   };
 
-  /** Add the source at `url`: the form's link or folder, or the one a source picker hands over. */
-  const handleConnect = async (pickedUrl?: string) => {
+  /**
+   * Add the source at `url`: the form's link or folder, or the one a source
+   * picker hands over. `readOnlyAccepted`: the user already saw a read-only
+   * sign-in's notice and kept it.
+   */
+  const handleConnect = async (pickedUrl?: string, { readOnlyAccepted = false }: { readOnlyAccepted?: boolean } = {}) => {
     const sourceUrl = (pickedUrl ?? newSourceUrl).trim();
     const sourceType = selectedSourceType;
     if (!sourceUrl || !sourceType || loading) return;
@@ -396,6 +449,15 @@ export function ImportPopover({ onOpenImportDialog, collapse, labelHidden = fals
         if (!status.connected) {
           connectAfterSignInRef.current = true;
           setSetupDialogError(null);
+          setSetupDialogPrefill(status.prefill);
+          setSetupDialogProviderId(provider.id);
+          return;
+        }
+        if (status.readOnly && !readOnlyAccepted) {
+          connectAfterSignInRef.current = true;
+          readOnlyAddUrlRef.current = sourceUrl;
+          setSetupDialogError(null);
+          setSetupDialogNotice(readOnlyNotice());
           setSetupDialogPrefill(status.prefill);
           setSetupDialogProviderId(provider.id);
           return;
@@ -441,6 +503,26 @@ export function ImportPopover({ onOpenImportDialog, collapse, labelHidden = fals
     } finally {
       setLoading(false);
     }
+  };
+
+  /** Open Connect for a saved source's site, to replace its sign-in. */
+  const handleReconnectSource = async (source: ImportSource) => {
+    const provider = getProviderForSource(source.source);
+    const auth = provider?.auth;
+    if (!provider || !auth?.reconnect) return;
+    let status: ProviderAuthStatus | null = null;
+    try {
+      status = await auth.getStatus(source.url);
+    } catch (statusError) {
+      reportRendererFailure('backlog', 'import-reconnect-status', statusError);
+    }
+    resetAddFlow();
+    setSelectedProvider(provider);
+    latestPickRef.current = provider.id;
+    reconnectingSourceRef.current = true;
+    setSetupDialogNotice(status?.readOnly ? readOnlyNotice() : null);
+    setSetupDialogPrefill(status?.prefill);
+    setSetupDialogProviderId(provider.id);
   };
 
   const handleRemoveSource = async (sourceId: string) => {
@@ -574,6 +656,7 @@ export function ImportPopover({ onOpenImportDialog, collapse, labelHidden = fals
                             onClick={() => { close(); handleEditSource(source); }}
                             data-testid={`edit-source-${source.id}`}
                           />
+                          {reconnectItemFor(source, close)}
                           <KebabMenuItem
                             icon={<Trash2 size={12} />}
                             label={t({ message: 'Remove', context: 'import source menu' })}
@@ -725,6 +808,7 @@ export function ImportPopover({ onOpenImportDialog, collapse, labelHidden = fals
           onSaved={handleSetupDialogSaved}
           initialError={setupDialogError}
           prefill={setupDialogPrefill}
+          notice={setupDialogNotice}
         />
       )}
     </div>

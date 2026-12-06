@@ -856,6 +856,11 @@ msgstr "Projekty"
 msgid "Put on every task it imports."
 msgstr "Přidá se ke každé importované úloze."
 
+#: src/renderer/components/backlog/ImportPopover.tsx
+#, fuzzy
+msgid "Reconnect {providerName}"
+msgstr "Znovu připojit {providerName}"
+
 #: src/renderer/components/backlog/ImportDialog.tsx
 #, fuzzy
 msgid "Refresh to check for new items"
@@ -961,11 +966,11 @@ msgctxt "import source type"
 msgid "Team"
 msgstr "Tým"
 
-#. read_api is GitLab's own name for the scope. Keep it as written.
+#. api is GitLab's own name for the scope. Keep it as written.
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy
-msgid "The name and <0>read_api</0> scope are filled in. Create it, then copy it."
-msgstr "Název a obor <0>read_api</0> jsou vyplněné. Token vytvořte a pak ho zkopírujte."
+msgid "The name and <0>api</0> scope are filled in. Create it, then copy it."
+msgstr "Název a obor <0>api</0> jsou vyplněné. Token vytvořte a pak ho zkopírujte."
 
 #: src/renderer/components/backlog/BacklogDialogs.tsx
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx
@@ -977,6 +982,11 @@ msgstr "Tuto akci nelze vrátit zpět."
 #, fuzzy
 msgid "This label is not assigned to any items."
 msgstr "Tento štítek není přiřazen k žádné položce."
+
+#: src/renderer/components/backlog/ImportPopover.tsx
+#, fuzzy
+msgid "This sign-in can only read. Connect again to create merge requests."
+msgstr "Toto přihlášení umožňuje pouze čtení. Pro vytváření merge requestů se připojte znovu."
 
 #: src/renderer/components/backlog/BacklogDialogs.tsx
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx

@@ -701,6 +701,10 @@ msgstr "Projects"
 msgid "Put on every task it imports."
 msgstr "Put on every task it imports."
 
+#: src/renderer/components/backlog/ImportPopover.tsx
+msgid "Reconnect {providerName}"
+msgstr "Reconnect {providerName}"
+
 #: src/renderer/components/backlog/ImportDialog.tsx
 msgid "Refresh to check for new items"
 msgstr "Refresh to check for new items"
@@ -787,10 +791,10 @@ msgctxt "import source type"
 msgid "Team"
 msgstr "Team"
 
-#. read_api is GitLab's own name for the scope. Keep it as written.
+#. api is GitLab's own name for the scope. Keep it as written.
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
-msgid "The name and <0>read_api</0> scope are filled in. Create it, then copy it."
-msgstr "The name and <0>read_api</0> scope are filled in. Create it, then copy it."
+msgid "The name and <0>api</0> scope are filled in. Create it, then copy it."
+msgstr "The name and <0>api</0> scope are filled in. Create it, then copy it."
 
 #: src/renderer/components/backlog/BacklogDialogs.tsx
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx
@@ -800,6 +804,10 @@ msgstr "This action cannot be undone."
 #: src/renderer/components/backlog/manage-labels/LabelsPopover.tsx
 msgid "This label is not assigned to any items."
 msgstr "This label is not assigned to any items."
+
+#: src/renderer/components/backlog/ImportPopover.tsx
+msgid "This sign-in can only read. Connect again to create merge requests."
+msgstr "This sign-in can only read. Connect again to create merge requests."
 
 #: src/renderer/components/backlog/BacklogDialogs.tsx
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx

@@ -94,6 +94,11 @@ msgstr "{automationCount, plural, other {여기서 자동화 #개 실행}}"
 msgid "{behind} behind base branch"
 msgstr "기본 분기보다 {behind}개 뒤처짐"
 
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
+msgid "{blockProvider} sign-in is read-only"
+msgstr "{blockProvider} 로그인이 읽기 전용입니다"
+
 #: src/renderer/components/dialogs/task-detail/changes/ImageDiffView.tsx
 #, fuzzy
 msgid "{changedCount} of {totalPixels, plural, one {# pixel differs} other {# pixels differ}}"
@@ -1230,6 +1235,16 @@ msgstr "{base}과(와) 충돌"
 msgid "Conflicts with the base branch"
 msgstr "기본 분기와 충돌"
 
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
+msgid "Connect {blockProvider} in Backlog > Import Tasks"
+msgstr "백로그 > 작업 가져오기에서 {blockProvider}을(를) 연결하세요"
+
+#: src/renderer/components/dialogs/task-detail/changes/ChangesPullRequestSection.tsx
+#, fuzzy
+msgid "Connect {signInHost} in Backlog > Import Tasks"
+msgstr "백로그 > 작업 가져오기에서 {signInHost} 연결"
+
 #: src/renderer/components/dialogs/AddProjectDialogs.tsx
 #, fuzzy
 msgid "Connected"
@@ -1396,6 +1411,11 @@ msgstr "끌어올 수 없음"
 #, fuzzy
 msgid "Couldn't push"
 msgstr "푸시할 수 없습니다"
+
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
+msgid "Couldn't refresh pull request"
+msgstr "끌어오기 요청을 새로 고칠 수 없음"
 
 #: src/renderer/components/dialogs/ProjectPathMissingDialog.tsx
 #, fuzzy
@@ -2506,11 +2526,6 @@ msgstr "픽셀 변경 없음"
 msgid "No PR found"
 msgstr "PR을 찾을 수 없음"
 
-#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
-#, fuzzy
-msgid "No PR resolver"
-msgstr "PR 확인 도구 없음"
-
 #: src/renderer/components/dialogs/AdvancedOverridesSection.tsx
 #, fuzzy
 msgid "No profiles yet - create one in Edit Columns"
@@ -3038,6 +3053,11 @@ msgstr "에이전트가 턴을 마칠 때마다 최종 메시지에서 한 번 �
 #, fuzzy
 msgid "Rebase or merge it in the session instead."
 msgstr "대신 세션에서 리베이스하거나 병합하세요."
+
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
+msgid "Reconnect it in Backlog > Import Tasks"
+msgstr "백로그 > 작업 가져오기에서 다시 연결하세요"
 
 #: src/renderer/components/dialogs/AddProjectDialogs.tsx
 #, fuzzy

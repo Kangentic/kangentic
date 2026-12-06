@@ -20,22 +20,25 @@
  * changing them.
  */
 
-import type { PRConnector, DetectedPR, ResolvedPR, PRResolveOptions, PRCheck, PRChecks, PRCreateInput, PRCreated } from './shared/pr-connector';
+import type { PRConnector, DetectedPR, ResolvedPR, PRResolveOptions, PRCheck, PRChecks, PRCreateInput, PRCreated, PRCreateBlock } from './shared/pr-connector';
+import { prReporter } from './pr-report';
 import { PRResolverUnavailableError } from './shared/pr-errors';
 import { dispatchResolve, selectOwningConnectors, type ResolveKind } from './shared/pr-dispatch';
 import { readRemoteUrls } from '../git/git-remotes';
 import { gitHubPRConnector } from './adapters/github/github-connector';
 import { azureDevOpsPRConnector } from './adapters/azure-devops/azure-devops-connector';
+import { gitLabMRConnector } from './adapters/gitlab/gitlab-connector';
 
 // Re-export the contract + errors so consumers have a single import surface.
 export type { PRConnector, DetectedPR, ResolvedPR, PRState, PRMergeReadiness, PRResolveOptions } from './shared/pr-connector';
-export { PRCreateError, PRResolverUnavailableError, PRResolverTransientError } from './shared/pr-errors';
+export { PRCreateError, PRResolverUnavailableError, PRResolverTransientError, PRSignInRequiredError } from './shared/pr-errors';
 
 // --- Registry: add new providers here ---
 const connectors: PRConnector[] = [
   gitHubPRConnector,
   azureDevOpsPRConnector,
-  // Future: gitLabMRConnector, bitbucketPRConnector
+  gitLabMRConnector,
+  // Future: bitbucketPRConnector
 ];
 
 /**
@@ -230,9 +233,30 @@ async function createConnector(repoCwd: string): Promise<PRConnector | null> {
     .find((connector) => connector.createPullRequest) ?? null;
 }
 
-/** Whether Create pull request can be offered for this repository. Reads remotes only, never a CLI. */
-export async function canCreatePullRequest(repoCwd: string): Promise<boolean> {
-  return (await createConnector(repoCwd)) !== null;
+/** Whether Create pull request can be offered for a repository, and why it is off when it is. */
+export interface CreatePullRequestAvailability {
+  /** A connector that owns the primary remote creates pull requests. */
+  canCreate: boolean;
+  /** Set when `canCreate` is true but the owner cannot create one now (see `PRConnector.createBlockedReason`). */
+  blocked: PRCreateBlock | null;
+}
+
+/**
+ * Whether Create pull request can be offered for this repository, and the
+ * reason it is off when the owner cannot create one now. Reads remotes and the
+ * owner's saved state only, never a CLI or the network. NEVER THROWS: a reason
+ * that cannot be read leaves Create on, and the create's own refusal answers.
+ */
+export async function createPullRequestAvailability(repoCwd: string): Promise<CreatePullRequestAvailability> {
+  const connector = await createConnector(repoCwd);
+  if (!connector) return { canCreate: false, blocked: null };
+  if (!connector.createBlockedReason) return { canCreate: true, blocked: null };
+  try {
+    return { canCreate: true, blocked: await connector.createBlockedReason(repoCwd) };
+  } catch (error) {
+    prReporter.report(error, { tags: { stage: 'create_blocked_reason' } });
+    return { canCreate: true, blocked: null };
+  }
 }
 
 /** Create a pull request (see `PRConnector.createPullRequest`). Throws the connector's errors. */

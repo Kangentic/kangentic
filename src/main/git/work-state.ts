@@ -15,7 +15,7 @@ import { readRemotes, type GitRemote } from './git-remotes';
 import { remoteGitRunnerFor, RemoteGitUnavailableError } from './remote-git';
 import { isOptionShapedRef } from './base-ref';
 import { branchAddsNothing } from './branch-adds-nothing';
-import { canCreatePullRequest } from '../pr/pr-registry';
+import { createPullRequestAvailability } from '../pr/pr-registry';
 import type { GitWorkState, GitWorkStateInput } from '../../shared/git-work-state';
 
 const READ_TIMEOUT_MS = 20_000;
@@ -172,7 +172,7 @@ export async function readGitWorkDetail(input: GitWorkStateInput): Promise<GitWo
   const onBaseBranch = branch !== null
     && (branch === input.baseBranch || remotes.some((remote) => namesBranch(input.baseBranch, remote.name, branch)));
   const isRemoteProject = remoteGitRunnerFor(directory) !== null;
-  const [unpushed, aheadOfBaseCount, pushTarget, creatable] = await Promise.all([
+  const [unpushed, aheadOfBaseCount, pushTarget, availability] = await Promise.all([
     // A merged PR's commits can be on no remote branch once its branch is deleted.
     status.hasCommit && remotes.length > 0 && !input.prMerged
       ? tryGit(directory, ['rev-list', '--count', 'HEAD', '--not', '--remotes'])
@@ -180,13 +180,15 @@ export async function readGitWorkDetail(input: GitWorkStateInput): Promise<GitWo
     status.hasCommit && !onBaseBranch ? countAheadOfBase(directory, input.baseBranch) : 0,
     status.hasCommit ? readPushTarget(directory, input, status, remotes, onBaseBranch) : { remote: remotes[0]?.name ?? null, branch: null },
     // PR linking is local-only for a project on a host (docs/platforms/ssh-remote.md).
-    isRemoteProject ? false : canCreatePullRequest(directory),
+    isRemoteProject ? { canCreate: false, blocked: null } : createPullRequestAvailability(directory),
   ]);
   const unpushedCommitCount = parseCount(unpushed);
   // Asked only of a branch with commits to offer, so a clean checkout pays no extra git calls.
   const addsNothingToBase = status.hasCommit && !onBaseBranch && (unpushedCommitCount > 0 || aheadOfBaseCount > 0)
     ? await branchAddsNothing((args) => tryGit(directory, args), input.baseBranch)
     : false;
+  // A pull request is created on the primary remote, so a branch that pushes to another has none to offer.
+  const canCreatePullRequest = availability.canCreate && pushTarget.remote === (remotes[0]?.name ?? null);
   return {
     branch: status.branch,
     onBaseBranch,
@@ -199,8 +201,9 @@ export async function readGitWorkDetail(input: GitWorkStateInput): Promise<GitWo
     hasRemote: remotes.length > 0,
     pushTarget: pushTarget.branch,
     pushRemote: pushTarget.remote,
-    // A pull request is created on the primary remote, so a branch that pushes to another has none to offer.
-    canCreatePullRequest: creatable && pushTarget.remote === (remotes[0]?.name ?? null),
+    canCreatePullRequest,
+    // Why the host's Create is off (no sign-in, a read-only one), shown on the button rather than hiding it.
+    createPullRequestBlocked: canCreatePullRequest ? availability.blocked : null,
   };
 }
 

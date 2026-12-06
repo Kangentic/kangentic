@@ -78,6 +78,10 @@ msgstr "{automationCount, plural, one {# automation runs here} other {# automati
 msgid "{behind} behind base branch"
 msgstr "{behind} behind base branch"
 
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+msgid "{blockProvider} sign-in is read-only"
+msgstr "{blockProvider} sign-in is read-only"
+
 #: src/renderer/components/dialogs/task-detail/changes/ImageDiffView.tsx
 msgid "{changedCount} of {totalPixels, plural, one {# pixel differs} other {# pixels differ}}"
 msgstr "{changedCount} of {totalPixels, plural, one {# pixel differs} other {# pixels differ}}"
@@ -998,6 +1002,14 @@ msgstr "Conflicts with {base}"
 msgid "Conflicts with the base branch"
 msgstr "Conflicts with the base branch"
 
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+msgid "Connect {blockProvider} in Backlog > Import Tasks"
+msgstr "Connect {blockProvider} in Backlog > Import Tasks"
+
+#: src/renderer/components/dialogs/task-detail/changes/ChangesPullRequestSection.tsx
+msgid "Connect {signInHost} in Backlog > Import Tasks"
+msgstr "Connect {signInHost} in Backlog > Import Tasks"
+
 #: src/renderer/components/dialogs/AddProjectDialogs.tsx
 msgid "Connected"
 msgstr "Connected"
@@ -1132,6 +1144,10 @@ msgstr "Couldn't pull"
 #: src/renderer/components/dialogs/git/useGitActions.tsx
 msgid "Couldn't push"
 msgstr "Couldn't push"
+
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+msgid "Couldn't refresh pull request"
+msgstr "Couldn't refresh pull request"
 
 #: src/renderer/components/dialogs/ProjectPathMissingDialog.tsx
 msgid "Couldn't relocate project"
@@ -2034,10 +2050,6 @@ msgstr "No pixel changes"
 msgid "No PR found"
 msgstr "No PR found"
 
-#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
-msgid "No PR resolver"
-msgstr "No PR resolver"
-
 #: src/renderer/components/dialogs/AdvancedOverridesSection.tsx
 msgid "No profiles yet - create one in Edit Columns"
 msgstr "No profiles yet - create one in Edit Columns"
@@ -2464,6 +2476,10 @@ msgstr "Read once each time the agent ends its turn, from its final message."
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 msgid "Rebase or merge it in the session instead."
 msgstr "Rebase or merge it in the session instead."
+
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+msgid "Reconnect it in Backlog > Import Tasks"
+msgstr "Reconnect it in Backlog > Import Tasks"
 
 #: src/renderer/components/dialogs/AddProjectDialogs.tsx
 msgid "Reconnecting…"

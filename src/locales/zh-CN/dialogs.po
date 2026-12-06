@@ -82,6 +82,11 @@ msgstr "{automationCount, plural, other {此处运行 # 个自动化}}"
 msgid "{behind} behind base branch"
 msgstr "落后基础分支 {behind} 个提交"
 
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
+msgid "{blockProvider} sign-in is read-only"
+msgstr "{blockProvider} 登录为只读权限"
+
 #: src/renderer/components/dialogs/task-detail/changes/ImageDiffView.tsx
 msgid "{changedCount} of {totalPixels, plural, one {# pixel differs} other {# pixels differ}}"
 msgstr "{totalPixels, plural, other {# 个像素中有 {changedCount} 个不同}}"
@@ -1046,6 +1051,16 @@ msgstr "与 {base} 冲突"
 msgid "Conflicts with the base branch"
 msgstr "与基础分支冲突"
 
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
+msgid "Connect {blockProvider} in Backlog > Import Tasks"
+msgstr "请在“待办事项 > 导入任务”中连接 {blockProvider}"
+
+#: src/renderer/components/dialogs/task-detail/changes/ChangesPullRequestSection.tsx
+#, fuzzy
+msgid "Connect {signInHost} in Backlog > Import Tasks"
+msgstr "在“待办 > 导入任务”中连接 {signInHost}"
+
 #: src/renderer/components/dialogs/AddProjectDialogs.tsx
 #, fuzzy
 msgid "Connected"
@@ -1189,6 +1204,11 @@ msgstr "无法拉取"
 #, fuzzy
 msgid "Couldn't push"
 msgstr "无法推送"
+
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
+msgid "Couldn't refresh pull request"
+msgstr "无法刷新拉取请求"
 
 #: src/renderer/components/dialogs/ProjectPathMissingDialog.tsx
 msgid "Couldn't relocate project"
@@ -2113,10 +2133,6 @@ msgstr "无像素更改"
 msgid "No PR found"
 msgstr "未找到 PR"
 
-#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
-msgid "No PR resolver"
-msgstr "没有 PR 解析器"
-
 #: src/renderer/components/dialogs/AdvancedOverridesSection.tsx
 msgid "No profiles yet - create one in Edit Columns"
 msgstr "暂无配置方案，请在「编辑列」中创建"
@@ -2559,6 +2575,11 @@ msgstr "每次智能体结束轮次时，从其最后一条消息读取一次。
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 msgid "Rebase or merge it in the session instead."
 msgstr "请改为在会话中变基或合并。"
+
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
+msgid "Reconnect it in Backlog > Import Tasks"
+msgstr "请在“待办事项 > 导入任务”中重新连接"
 
 #: src/renderer/components/dialogs/AddProjectDialogs.tsx
 #, fuzzy

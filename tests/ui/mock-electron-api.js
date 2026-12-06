@@ -2520,7 +2520,8 @@
       },
       // The Changes panel's Pull request section. Specs and the web demo seed
       // `window.__mockPrChecks[taskId]` with a PRChecks object; an unseeded task
-      // has no checks (null), like a PR whose host lists none.
+      // has no checks (null), like a PR whose host lists none. A seed of
+      // { checks: [], checksPageUrl: null, signInRequired: { host } } is a server with no sign-in.
       listPrChecks: async function (taskId, projectId) {
         if (typeof window !== 'undefined') {
           window.__mockListPrChecksCalls = window.__mockListPrChecksCalls || [];
@@ -5659,6 +5660,7 @@
           branch: 'task-branch', onBaseBranch: false, uncommittedFileCount: 0, stagedFileCount: 0,
           conflictedFileCount: 0, unpushedCommitCount: 0, aheadOfBaseCount: 0, addsNothingToBase: false,
           hasRemote: true, pushTarget: 'task-branch', canCreatePullRequest: false,
+          createPullRequestBlocked: null,
         }, seeded || {});
       },
       // Git actions. Test hooks: window.__mockGitActionResult = a GitActionResult for
@@ -6583,7 +6585,7 @@
       })(),
       gitlab: (function () {
         // Stateful mock. Tests override via window.__mockGitLabPreset, read on every
-        // call: { servers: { 'gitlab.com': { account } }, notGitLab: [hosts],
+        // call: { servers: { 'gitlab.com': { account, readOnly } }, notGitLab: [hosts],
         // unreachable: [hosts], rejectToken, rejectMessage, signInAvailable,
         // signInResult }. A host is GitLab unless listed. signInAvailable defaults to
         // false, as in a build with no OAuth client id (GITLAB_COM_OAUTH_CLIENT_ID),
@@ -6624,7 +6626,7 @@
             if (isListed(preset().notGitLab, host)) throw new Error(host + ' is not a GitLab instance.');
             if (isListed(preset().unreachable, host)) throw new Error("Couldn't reach " + host + '.');
             if (saved[host]) {
-              return { connected: true, site: 'https://' + host, account: saved[host].account, prefill: { site: host } };
+              return { connected: true, site: 'https://' + host, account: saved[host].account, readOnly: saved[host].readOnly === true, prefill: { site: host } };
             }
             return { connected: false, reason: 'none', site: 'https://' + host, prefill: { site: host } };
           },

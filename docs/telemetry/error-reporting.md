@@ -766,9 +766,14 @@ in one Sentry org, one triage surface.
     arrived on, so the event can be joined to the relay's log of that dial. It goes in as a
     `correlationTags` entry, which is sent but kept out of the latch key. In the key, one defect
     would report again on every dial until the cap was spent.
-  - A `pr` report from a provider CLI read carries `provider` (`github`, `azure_devops`) and the
+  - A `pr` report from a provider read carries `provider` (`github`, `azure_devops`, `gitlab`) and the
     read as `stage` (`pr_by_branch`, `pr_by_number`, `pr_checks`, `job_log`, `pr_by_commit`,
-    `build_read`). Each read ends in a catch that sorts what the CLI said: missing or signed out,
+    `build_read`, and GitLab's `mr_branch`, `mr_number`, `mr_commit`, `mr_checks`, `mr_log`,
+    `mr_create`, `mr_scopes`, and `connect_scopes` for the scope read at GitLab's Connect). GitLab
+    reads over REST rather than a CLI, and its defects take the same path. Two `pr` reports carry
+    `stage` alone: `create_blocked_reason`, when a connector could not say why Create pull request
+    is off, and `gitlab_credential_warm`, when the boot read of the saved GitLab sign-ins failed.
+    Each read ends in a catch that sorts what the host said: missing or signed out,
     a transient failure that keeps the link, and everything else, which reads as "no PR here" and
     returns empty. That last branch also held what the CLI never said, output that will not parse
     and a throw of the client's own, and read as "no PR" those unlink a PR the task has. The scan

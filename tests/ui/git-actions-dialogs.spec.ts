@@ -305,6 +305,56 @@ test('a closed pull request does not stop Create pull request being offered', as
 });
 
 test.describe('when an action is off', () => {
+  // A host whose sign-in cannot create keeps Create pull request on screen, off, with the way to fix it.
+  for (const blocked of [
+    { kind: 'sign-in-missing', reason: 'Connect GitLab in Backlog > Import Tasks' },
+    { kind: 'sign-in-read-only', reason: 'GitLab sign-in is read-only\nReconnect it in Backlog > Import Tasks' },
+  ]) {
+    test(`a ${blocked.kind} create stays offered, off, with where to fix it`, async () => {
+      const page = await boot({
+        workState: { aheadOfBaseCount: 1, canCreatePullRequest: true, createPullRequestBlocked: { kind: blocked.kind, provider: 'GitLab' } },
+      });
+      const dialog = await openTask(page);
+      await test.step('the window menu', async () => {
+        const menu = await openMenu(dialog);
+        const create = menu.getByTestId('kebab-git-create-pr');
+        await expect(create).toBeDisabled();
+        await expect(create).toHaveAccessibleDescription(blocked.reason.replace('\n', ' '));
+        await page.keyboard.press('Escape');
+        await expect(menu).toBeHidden();
+      });
+      await test.step('the panel line', async () => {
+        await dialog.getByTestId('changes-toggle').click();
+        const button = dialog.getByTestId('changes-next-step-button');
+        await expect(button).toHaveText('Create pull request');
+        await expect(button).toBeDisabled();
+        await expect(button).toHaveAccessibleDescription(blocked.reason.replace('\n', ' '));
+      });
+      expect((await actionCalls(page)).filter((call) => call.action === 'create-pull-request')).toEqual([]);
+      await page.context().close();
+    });
+  }
+
+  test('mid-turn, a blocked Create pull request gives the turn reason, not the sign-in text', async () => {
+    const page = await boot({
+      workState: { aheadOfBaseCount: 1, canCreatePullRequest: true, createPullRequestBlocked: { kind: 'sign-in-missing', provider: 'GitLab' } },
+    });
+    const dialog = await openTask(page);
+    const menu = await openMenu(dialog);
+    const create = menu.getByTestId('kebab-git-create-pr');
+    await expect(create).toBeDisabled();
+    await expect(create).toHaveAccessibleDescription('Connect GitLab in Backlog > Import Tasks');
+    // A permission prompt is inside the turn (the same shape the test below uses).
+    await page.evaluate(() => {
+      const session = (window as unknown as {
+        __zustandStores: { session: { getState: () => { updateActivity: (id: string, state: string, reason: unknown) => void } } };
+      }).__zustandStores.session;
+      session.getState().updateActivity('sess-git', 'idle', { kind: 'permission', since: Date.now() });
+    });
+    await expect(create).toHaveAccessibleDescription('Available when the agent finishes its turn');
+    await page.context().close();
+  });
+
   test('mid-turn, with conflicts, and for a background shell', async () => {
     const page = await boot({ workState: { uncommittedFileCount: 1, unpushedCommitCount: 1, conflictedFileCount: 1 } });
     const dialog = await openTask(page);

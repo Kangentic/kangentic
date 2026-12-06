@@ -16,7 +16,7 @@ import { PasteSubmitError } from '../pty/terminal-submit';
 import { agentRegistry } from '../agent/agent-registry';
 import { holdTaskMessage } from '../held-messages/held-messages';
 import { MOVE_MESSAGE_MAX_CHARS } from '../agent/commands/move-message-limit';
-import { listPRChecks, fetchPRCheckLog } from './pr-registry';
+import { listPRChecks, fetchPRCheckLog, PRSignInRequiredError } from './pr-registry';
 import { RefusalError } from '../../shared/refusal';
 
 /** The most one check's log may take, however few checks failed. */
@@ -95,8 +95,10 @@ function repoCwdFor(task: Task, projectPath: string): string {
 
 /**
  * The checks of a task's linked PR, for the Changes panel. Null when the task
- * or its PR is gone, or its host lists no checks. Throws the connector's
- * resolver errors (gh or az unavailable), which the renderer shows.
+ * or its PR is gone, or its host lists no checks. A host that needs a
+ * connection made in Backlog > Import Tasks answers `signInRequired` with no
+ * checks, so the panel names the server to connect. Throws the connector's other
+ * resolver errors (gh or az unavailable).
  */
 export async function listTaskPrChecks(
   context: IpcContext,
@@ -107,7 +109,14 @@ export async function listTaskPrChecks(
   if (!resolvedProjectId || !projectPath) return null;
   const task = getProjectRepos(context, resolvedProjectId).tasks.getById(taskId);
   if (!task || task.pr_number === null) return null;
-  return listPRChecks(repoCwdFor(task, projectPath), task.pr_number);
+  try {
+    return await listPRChecks(repoCwdFor(task, projectPath), task.pr_number);
+  } catch (error) {
+    if (error instanceof PRSignInRequiredError) {
+      return { checks: [], checksPageUrl: null, signInRequired: { host: error.host } };
+    }
+    throw error;
+  }
 }
 
 /**

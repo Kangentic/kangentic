@@ -45,7 +45,8 @@ import {
   type GhStatusCheckRollupItem,
   type GhRulesetBypassMode,
 } from '../../../boards/adapters/github-common/gh-client';
-import { isShaContainedInRef } from '../../../git/worktree-head';
+import { dropCandidatesSharingBaseHistory as dropSharingBaseHistory } from '../../shared/pr-base-history';
+import { disambiguatePRCandidates } from '../../shared/pr-disambiguate';
 import { remoteGitRunnerFor } from '../../../git/remote-git';
 import { firstGitHubRemote, buildGitHubCommitWebUrl, githubRepositorySpec, type GitHubRemote } from './github-remote';
 
@@ -693,110 +694,28 @@ function toResolvedPR(item: GhPrListItem, bypass: ViewerBypass | null, requiredC
 }
 
 /**
- * Pick the best PR from a candidate list for inferred (branch- or commit-based)
- * resolution, guarding against mislinks:
- *   - drop fork (cross-repository) PRs - an inferred match on a shared branch name
- *     or commit is never reliably this task's PR (resolveByNumber bypasses this
- *     guard, since an explicit number is unambiguous),
- *   - when a `branchHint` is given, restrict to PRs whose head ref matches it;
- *     if none match and the list is ambiguous (>1), return null rather than guess,
- *   - then prefer open/draft over merged/closed, then a matching base branch,
- *     then the most recently updated.
+ * Pick the best PR from gh's candidate list for inferred (branch- or
+ * commit-based) resolution, through the rules every connector shares
+ * (`disambiguatePRCandidates`). `OPEN` covers a draft too.
  */
-function disambiguate(items: GhPrListItem[], opts: { baseBranch?: string; branchHint?: string } = {}): GhPrListItem | null {
-  const { baseBranch, branchHint } = opts;
-  let pool = items.filter((item) => !item.isCrossRepository);
-  if (pool.length === 0) return null;
-
-  if (branchHint) {
-    const matching = pool.filter((item) => item.headRefName === branchHint);
-    if (matching.length > 0) {
-      pool = matching;
-    } else if (pool.length > 1) {
-      // Multiple PRs contain the commit and none is on this task's branch -> don't guess.
-      return null;
-    }
-  }
-
-  const score = (item: GhPrListItem): number => {
-    let value = 0;
-    if (item.state === 'OPEN') value += 100;
-    if (baseBranch && item.baseRefName === baseBranch) value += 10;
-    return value;
-  };
-  return [...pool].sort((left, right) => {
-    const scoreDelta = score(right) - score(left);
-    if (scoreDelta !== 0) return scoreDelta;
-    return (right.updatedAt ?? '').localeCompare(left.updatedAt ?? '');
-  })[0];
+function disambiguate(items: GhPrListItem[], options: { baseBranch?: string; branchHint?: string } = {}): GhPrListItem | null {
+  return disambiguatePRCandidates(items, { ...options, isOpen: (item) => item.state === 'OPEN' });
 }
 
 /**
- * Drop every candidate whose OWN base branch already contains the commit we
- * resolved from. `gh api commits/<sha>/pulls` returns every PR whose head branch
- * contains the commit, which includes a sibling PR that merely branched off the
- * same base tip: its head contains the commit only as inherited base history,
- * never as its own work. That is the mislink - a task whose worktree has no
- * commits of its own sits on the base tip and magnets onto whichever open
- * sibling shares it.
- *
- * This generalizes the `mergeCommitOid` filter below from the last-merged PR to
- * any PR sharing base history, and asks the question against the CANDIDATE's
- * known base rather than the task's often-unknown one (a worktree cut from a
- * non-default branch never records a base, which is what made the linker's
- * commits-ahead-of-base guard unsound). `baseRefName` already rides along on the
- * REST response, so there is no extra API call.
- *
- * Two candidates are deliberately kept:
- *
- * - **MERGED.** A merged PR's own commits ARE in its base afterwards, so
- *   containment cannot tell "this task's work, now merged" from "inherited base
- *   history", and rejecting would clear a correct link (a task on a non-default
- *   base whose own PR landed via a real merge commit). The merged shape is
- *   already covered by the `mergeCommitOid` filter. Every other state has at
- *   least one commit between base and head, so containment there proves the
- *   commit is not that PR's work.
- * - **Undetermined** (`null`: the base ref was never fetched locally). Fall back
- *   to the `branchHint` rule in `disambiguate`, so an unfetched ref costs a
- *   mislink guard rather than an existing badge.
- *
- *   KNOWN GAP, not a settled trade-off: because this filter runs before
- *   `disambiguate`, dropping a proven-contained sibling can leave a
- *   kept-undetermined candidate as the LONE survivor, which then slips past the
- *   hint rule's ambiguity guard (it only returns null when MORE than one
- *   non-matching candidate remains). A candidate never verified as its own work
- *   can therefore win a comparison that previously returned null. Deciding
- *   whether an undetermined survivor should still count toward that threshold is
- *   open; see docs/integrations/pull-requests/github.md.
- *
- * The probes are memoized per base ref and awaited sequentially on purpose: this
- * runs inside a `ghQueue` slot, so the cost is throughput, not a deadlock. The
- * git read queue caps EXECUTION at 2 whatever we do here, so a `Promise.all`
- * could not defeat that cap; what it would do is submit every probe at once and
- * deepen that shared queue (up to `GH_CONCURRENCY` resolves can be in flight),
- * delaying the other USER-priority readers on it such as the Done-move confirm
- * probe. Awaiting sequentially holds this call to one slot at a time.
+ * The commit tier's base-history filter (`pr-base-history.ts`), over gh's items.
+ * It generalizes the `mergeCommitOid` filter in `resolveByCommit` from the
+ * last-merged PR to any PR sharing base history.
  */
-async function dropCandidatesSharingBaseHistory(
+function dropCandidatesSharingBaseHistory(
   repoCwd: string,
   commitSha: string,
   items: GhPrListItem[],
 ): Promise<GhPrListItem[]> {
-  const containmentByBaseRef = new Map<string, Promise<boolean | null>>();
-  const survivors: GhPrListItem[] = [];
-  for (const item of items) {
-    if (item.state === 'MERGED' || !item.baseRefName) {
-      survivors.push(item);
-      continue;
-    }
-    let containment = containmentByBaseRef.get(item.baseRefName);
-    if (!containment) {
-      containment = isShaContainedInRef(repoCwd, item.baseRefName, commitSha);
-      containmentByBaseRef.set(item.baseRefName, containment);
-    }
-    if ((await containment) !== true) survivors.push(item);
-  }
-  return survivors;
+  return dropSharingBaseHistory(repoCwd, commitSha, items, {
+    isMerged: (item) => item.state === 'MERGED',
+    baseRefOf: (item) => item.baseRefName,
+  });
 }
 
 /**

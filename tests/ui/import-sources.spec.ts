@@ -65,6 +65,8 @@ test.describe('A saved source row', () => {
       await expect(menuButton).toBeVisible();
       await menuButton.click();
       await expect(menu).toBeVisible();
+      // Reconnect is offered only by a provider that declares it (GitLab), never on a GitHub row.
+      await expect(menu.locator('button')).toHaveText(['Edit source', 'Remove']);
       await page.keyboard.press('Escape');
       await expect(menu).toHaveCount(0);
       await expect(page.locator('[data-testid="import-popover"]')).toBeVisible();

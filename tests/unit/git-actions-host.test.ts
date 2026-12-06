@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-vi.mock('../../src/main/pr/pr-registry', () => ({ canCreatePullRequest: async () => true }));
+vi.mock('../../src/main/pr/pr-registry', () => ({ createPullRequestAvailability: async () => ({ canCreate: true, blocked: null }) }));
 
 import { commitChanges, pushCommits } from '../../src/main/git-actions/commit-and-push';
 import { readGitWorkDetail } from '../../src/main/git/work-state';

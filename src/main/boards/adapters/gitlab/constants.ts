@@ -9,8 +9,12 @@ export const GITLAB_COM_BASE = 'https://gitlab.com';
  */
 export const GITLAB_COM_OAUTH_CLIENT_ID = '1e2a6e0a14da5d8c8eaeff00263fa26fa8243ba1580d5653d38bd6ad83607e50';
 
-/** Read access to the API. The only scope Kangentic asks for, by token or sign-in. */
-export const GITLAB_READ_SCOPE = 'read_api';
+/**
+ * Full access to the API, the one scope Kangentic asks for, by token or sign-in.
+ * Import reads with it, and the merge request connector creates merge requests
+ * with it: GitLab has no narrower scope that can write a merge request.
+ */
+export const GITLAB_SCOPE = 'api';
 
 /**
  * The browser hands back to a loopback IP, never `localhost`: GitLab's OAuth

@@ -10,6 +10,8 @@ import { GitLabAdapter } from './adapter';
 import { GitLabClient } from './client';
 import { GITLAB_COM_BASE } from './constants';
 import { saveGitLabCredential, type GitLabCredential } from './credential-store';
+import { isExpectedScopesFailure } from './credential-scopes';
+import { prReporter } from '../../../pr/pr-report';
 import { GitLabHttpError } from './gitlab-error';
 import { networkCode } from '../../shared/network-error';
 import { probeGitLabBase } from './instance';
@@ -79,8 +81,9 @@ async function verifyAndSave(
 ): Promise<GitLabConnectResult> {
   const label = serverLabel(credential.site);
   let account: string;
+  const client = new GitLabClient(credential, fetchImpl);
   try {
-    const user = await new GitLabClient(credential, fetchImpl).currentUser();
+    const user = await client.currentUser();
     account = user.username;
   } catch (error) {
     const code = networkCode(error);
@@ -91,8 +94,28 @@ async function verifyAndSave(
     }
     return { ok: false, code: 'unreachable', site: label, detail: String(error.status) };
   }
-  await save({ ...credential, account, savedAt: new Date().toISOString() });
+  const scopes = credential.scopes ?? await scopesOf(client, credential.method);
+  await save({ ...credential, account, savedAt: new Date().toISOString(), ...(scopes ? { scopes } : {}) });
   return { ok: true, site: label, account };
+}
+
+/**
+ * The scopes a credential GitLab just accepted was granted, or undefined when
+ * the server would not say. A failure here never fails the Connect: an unknown
+ * scope is never read-only, and GitLab's own refusal at Create covers it. A
+ * failure that is not GitLab's answer or a lost connection is a defect, and is
+ * reported before the Connect goes on without the scopes.
+ */
+async function scopesOf(client: GitLabClient, method: GitLabCredential['method']): Promise<string[] | undefined> {
+  try {
+    return await client.tokenScopes(method);
+  } catch (error) {
+    if (!isExpectedScopesFailure(error)) {
+      prReporter.report(error, { tags: { provider: 'gitlab', stage: 'connect_scopes' } });
+    }
+    console.warn('[gitlab/connect] token scopes unavailable', error instanceof Error ? error.name : 'unknown');
+    return undefined;
+  }
 }
 
 /** Check a personal access token against the server and save it when GitLab accepts it. Exported for tests. */
@@ -133,5 +156,6 @@ export async function signInToGitLab(
     secret: result.tokens.accessToken,
     refreshToken: result.tokens.refreshToken,
     expiresAt: result.tokens.expiresAt,
+    ...(result.tokens.scopes ? { scopes: result.tokens.scopes } : {}),
   }, dependencies.fetchImpl ?? fetch, dependencies.save ?? saveGitLabCredential);
 }

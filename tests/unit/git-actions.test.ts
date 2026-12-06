@@ -37,7 +37,7 @@ vi.mock('../../src/main/ipc/task-lifecycle-lock', () => ({ withTaskLock: (_id: s
 vi.mock('../../src/main/pr/pr-linking', () => ({ linkPR: mocks.linkPR }));
 vi.mock('../../src/main/pr/pr-registry', async () => ({
   ...(await import('../../src/main/pr/shared/pr-errors')),
-  canCreatePullRequest: async () => true,
+  createPullRequestAvailability: async () => ({ canCreate: true, blocked: null }),
   createPullRequest: mocks.createPullRequest,
   resolvePRForBranch: mocks.resolvePRForBranch,
 }));

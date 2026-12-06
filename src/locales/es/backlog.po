@@ -856,6 +856,11 @@ msgstr "Proyectos"
 msgid "Put on every task it imports."
 msgstr "Se aplica a cada tarea que importa."
 
+#: src/renderer/components/backlog/ImportPopover.tsx
+#, fuzzy
+msgid "Reconnect {providerName}"
+msgstr "Volver a conectar {providerName}"
+
 #: src/renderer/components/backlog/ImportDialog.tsx
 #, fuzzy
 msgid "Refresh to check for new items"
@@ -961,11 +966,11 @@ msgctxt "import source type"
 msgid "Team"
 msgstr "Equipo"
 
-#. read_api is GitLab's own name for the scope. Keep it as written.
+#. api is GitLab's own name for the scope. Keep it as written.
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy
-msgid "The name and <0>read_api</0> scope are filled in. Create it, then copy it."
-msgstr "El nombre y el ámbito <0>read_api</0> ya están rellenados. Créelo y luego cópielo."
+msgid "The name and <0>api</0> scope are filled in. Create it, then copy it."
+msgstr "El nombre y el ámbito <0>api</0> ya están rellenados. Créelo y luego cópielo."
 
 #: src/renderer/components/backlog/BacklogDialogs.tsx
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx
@@ -977,6 +982,11 @@ msgstr "Esta acción no se puede deshacer."
 #, fuzzy
 msgid "This label is not assigned to any items."
 msgstr "Esta etiqueta no está asignada a ningún elemento."
+
+#: src/renderer/components/backlog/ImportPopover.tsx
+#, fuzzy
+msgid "This sign-in can only read. Connect again to create merge requests."
+msgstr "Este inicio de sesión solo tiene permiso de lectura. Vuelva a conectarse para crear solicitudes de fusión."
 
 #: src/renderer/components/backlog/BacklogDialogs.tsx
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx

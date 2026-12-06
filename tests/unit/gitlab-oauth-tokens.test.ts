@@ -42,7 +42,7 @@ const TOKEN_RESPONSE = JSON.stringify({
   token_type: 'Bearer',
   expires_in: 7200,
   refresh_token: 'refresh-token-value',
-  scope: 'read_api',
+  scope: 'api',
   created_at: 1700000000,
 });
 
@@ -50,7 +50,6 @@ const TOKEN_RESPONSE_WITHOUT_EXPIRY = JSON.stringify({
   access_token: 'access-token-value',
   token_type: 'Bearer',
   refresh_token: 'refresh-token-value',
-  scope: 'read_api',
   created_at: 1700000000,
 });
 
@@ -87,6 +86,20 @@ describe('exchangeGitLabAuthorizationCode', () => {
     });
     expect(tokens.accessToken).toBe('access-token-value');
     expect(tokens.refreshToken).toBe('refresh-token-value');
+  });
+
+  // Create pull request reads them to tell a sign-in that can write from a read-only one.
+  it('keeps the scopes GitLab granted, and none when it names none', async () => {
+    const granted = await exchangeGitLabAuthorizationCode(
+      { code: 'c', codeVerifier: 'v', redirectUri: 'http://127.0.0.1:1/callback' },
+      fakeFetch(200, JSON.stringify({ ...JSON.parse(TOKEN_RESPONSE), scope: 'api read_user' })).fetchImpl,
+    );
+    expect(granted.scopes).toEqual(['api', 'read_user']);
+    const unnamed = await exchangeGitLabAuthorizationCode(
+      { code: 'c', codeVerifier: 'v', redirectUri: 'http://127.0.0.1:1/callback' },
+      fakeFetch(200, TOKEN_RESPONSE_WITHOUT_EXPIRY).fetchImpl,
+    );
+    expect(unnamed.scopes).toBeUndefined();
   });
 
   it('computes expiresAt from expires_in', async () => {

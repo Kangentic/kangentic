@@ -740,10 +740,26 @@ export interface PRCheck {
   hasLog: boolean;
 }
 
-/** A PR's checks, with the page that lists them all (opened by "N passed"). */
+/**
+ * A PR's checks, with the page that lists them all (opened by "N passed").
+ * `signInRequired` is set, with no checks and no page, when the PR's host needs
+ * a connection made in Backlog > Import Tasks before its checks can be read.
+ */
 export interface PRChecks {
   checks: PRCheck[];
-  checksPageUrl: string;
+  checksPageUrl: string | null;
+  signInRequired?: { host: string };
+}
+
+/**
+ * Why Create pull request is off although the repository's host can create one:
+ * Kangentic holds no sign-in for the server (`sign-in-missing`), or the one it
+ * holds can only read (`sign-in-read-only`). `provider` is the host's name as
+ * people read it ("GitLab"). The renderer turns it into the button's tooltip.
+ */
+export interface PRCreateBlock {
+  kind: 'sign-in-missing' | 'sign-in-read-only';
+  provider: string;
 }
 
 /**
@@ -6777,6 +6793,12 @@ export interface GitLabAuthStatus {
   site?: string;
   /** Who the saved sign-in belongs to (a GitLab username), when known. */
   account?: string;
+  /**
+   * True when GitLab granted the saved sign-in less than the `api` scope (a
+   * `read_api` token from before Kangentic asked for `api`). It still imports, but
+   * cannot create a merge request. Absent or false when the scopes are unknown.
+   */
+  readOnly?: boolean;
   /** What Connect fills in: the server. Never a secret. */
   prefill?: BoardConnectPrefill;
 }

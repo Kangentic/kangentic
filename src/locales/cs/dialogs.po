@@ -94,6 +94,11 @@ msgstr "{automationCount, plural, one {Běží zde # automatizace} few {Běží 
 msgid "{behind} behind base branch"
 msgstr "{behind} za základní větví"
 
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
+msgid "{blockProvider} sign-in is read-only"
+msgstr "Přihlášení k {blockProvider} je jen pro čtení"
+
 #: src/renderer/components/dialogs/task-detail/changes/ImageDiffView.tsx
 #, fuzzy
 msgid "{changedCount} of {totalPixels, plural, one {# pixel differs} other {# pixels differ}}"
@@ -1230,6 +1235,16 @@ msgstr "Konflikty s {base}"
 msgid "Conflicts with the base branch"
 msgstr "Konflikty se základní větví"
 
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
+msgid "Connect {blockProvider} in Backlog > Import Tasks"
+msgstr "Připojte {blockProvider} v Backlog > Importovat úkoly"
+
+#: src/renderer/components/dialogs/task-detail/changes/ChangesPullRequestSection.tsx
+#, fuzzy
+msgid "Connect {signInHost} in Backlog > Import Tasks"
+msgstr "Připojte {signInHost} v Backlog > Importovat úkoly"
+
 #: src/renderer/components/dialogs/AddProjectDialogs.tsx
 #, fuzzy
 msgid "Connected"
@@ -1396,6 +1411,11 @@ msgstr "Pull se nezdařil"
 #, fuzzy
 msgid "Couldn't push"
 msgstr "Push se nezdařil"
+
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
+msgid "Couldn't refresh pull request"
+msgstr "Pull request se nepodařilo obnovit"
 
 #: src/renderer/components/dialogs/ProjectPathMissingDialog.tsx
 #, fuzzy
@@ -2506,11 +2526,6 @@ msgstr "Žádné změny pixelů"
 msgid "No PR found"
 msgstr "Nenalezen žádný PR"
 
-#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
-#, fuzzy
-msgid "No PR resolver"
-msgstr "Chybí nástroj pro dohledání PR"
-
 #: src/renderer/components/dialogs/AdvancedOverridesSection.tsx
 #, fuzzy
 msgid "No profiles yet - create one in Edit Columns"
@@ -3038,6 +3053,11 @@ msgstr "Načte se jednou pokaždé, když agent ukončí svůj tah, z jeho posle
 #, fuzzy
 msgid "Rebase or merge it in the session instead."
 msgstr "Proveďte místo toho rebase nebo merge v relaci."
+
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
+msgid "Reconnect it in Backlog > Import Tasks"
+msgstr "Znovu ho připojte v Backlog > Importovat úkoly"
 
 #: src/renderer/components/dialogs/AddProjectDialogs.tsx
 #, fuzzy

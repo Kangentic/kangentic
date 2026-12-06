@@ -12,15 +12,16 @@
  * The pull-request number a hosting-provider PR URL names, or null when it
  * carries none.
  *
- * Covers GitHub / GitLab (`/pull/<n>`) and Azure DevOps, whose PR URLs are
- * `/_git/<repo>/pullrequest/<n>`. Keeping both shapes here is what lets a
- * pasted Azure PR URL land a `pr_number`; without it the linker's Tier 1 could
- * never anchor that link and `pr_url` / `pr_number` would disagree.
+ * Covers GitHub (`/pull/<n>`), Azure DevOps (`/_git/<repo>/pullrequest/<n>`)
+ * and GitLab (`/-/merge_requests/<n>`). Keeping every shape here is what lets a
+ * pasted PR URL land a `pr_number`; without it the linker's Tier 1 could never
+ * anchor that link and `pr_url` / `pr_number` would disagree.
  *
- * Deliberately does NOT match `git push`'s `/pull/new/<branch>` output, which
- * names no PR: the digits must follow the segment immediately.
+ * Deliberately does NOT match `git push`'s `/pull/new/<branch>` output, or
+ * GitLab's `/-/merge_requests/new` page, which name no PR: the digits must
+ * follow the segment immediately.
  */
 export function prNumberFromUrl(prUrl: string): number | null {
-  const match = prUrl.match(/\/pull(?:request)?\/(\d+)/);
+  const match = prUrl.match(/\/(?:pull(?:request)?|-\/merge_requests)\/(\d+)/);
   return match ? Number.parseInt(match[1], 10) : null;
 }

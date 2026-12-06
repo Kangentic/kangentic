@@ -94,6 +94,11 @@ msgstr "{automationCount, plural, one {# automação é executada aqui} many {# 
 msgid "{behind} behind base branch"
 msgstr "{behind} atrás do branch base"
 
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
+msgid "{blockProvider} sign-in is read-only"
+msgstr "O login do {blockProvider} é somente leitura"
+
 #: src/renderer/components/dialogs/task-detail/changes/ImageDiffView.tsx
 #, fuzzy
 msgid "{changedCount} of {totalPixels, plural, one {# pixel differs} other {# pixels differ}}"
@@ -1230,6 +1235,16 @@ msgstr "Conflitos com {base}"
 msgid "Conflicts with the base branch"
 msgstr "Conflitos com o branch base"
 
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
+msgid "Connect {blockProvider} in Backlog > Import Tasks"
+msgstr "Conecte o {blockProvider} em Backlog > Importar tarefas"
+
+#: src/renderer/components/dialogs/task-detail/changes/ChangesPullRequestSection.tsx
+#, fuzzy
+msgid "Connect {signInHost} in Backlog > Import Tasks"
+msgstr "Conecte {signInHost} em Backlog > Importar tarefas"
+
 #: src/renderer/components/dialogs/AddProjectDialogs.tsx
 #, fuzzy
 msgid "Connected"
@@ -1396,6 +1411,11 @@ msgstr "Não foi possível fazer pull"
 #, fuzzy
 msgid "Couldn't push"
 msgstr "Não foi possível fazer o push"
+
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
+msgid "Couldn't refresh pull request"
+msgstr "Não foi possível atualizar o pull request"
 
 #: src/renderer/components/dialogs/ProjectPathMissingDialog.tsx
 #, fuzzy
@@ -2506,11 +2526,6 @@ msgstr "Nenhum pixel alterado"
 msgid "No PR found"
 msgstr "Nenhum PR encontrado"
 
-#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
-#, fuzzy
-msgid "No PR resolver"
-msgstr "Nenhum resolvedor de PR"
-
 #: src/renderer/components/dialogs/AdvancedOverridesSection.tsx
 #, fuzzy
 msgid "No profiles yet - create one in Edit Columns"
@@ -3038,6 +3053,11 @@ msgstr "Lido uma vez sempre que o agente encerra o turno, a partir da mensagem f
 #, fuzzy
 msgid "Rebase or merge it in the session instead."
 msgstr "Faça rebase ou merge na sessão."
+
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
+msgid "Reconnect it in Backlog > Import Tasks"
+msgstr "Reconecte-o em Backlog > Importar tarefas"
 
 #: src/renderer/components/dialogs/AddProjectDialogs.tsx
 #, fuzzy

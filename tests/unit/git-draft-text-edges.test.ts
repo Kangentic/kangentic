@@ -31,7 +31,7 @@ vi.mock('../../src/main/agent/shared/answer-run-directory', () => ({
   ensureAnswerHomeDirectory: async () => '/answer-home',
   withAnswerRunDirectory: (run: (directory: string) => Promise<string>) => run('/answer-run'),
 }));
-vi.mock('../../src/main/pr/pr-registry', () => ({ canCreatePullRequest: async () => false }));
+vi.mock('../../src/main/pr/pr-registry', () => ({ createPullRequestAvailability: async () => ({ canCreate: false, blocked: null }) }));
 
 import { draftGitText, resetGitDraftsForTests } from '../../src/main/git-actions/draft-text';
 import type { ResolvedGitTarget } from '../../src/main/git-actions/action-target';

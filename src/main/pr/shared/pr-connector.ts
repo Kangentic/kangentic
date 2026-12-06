@@ -11,9 +11,9 @@
  *   refresh* - bulk re-link across a project (see pr-refresh.ts)
  */
 
-import type { PRState, PRMergeReadiness, PRCheck, PRChecks } from '../../../shared/types';
+import type { PRState, PRMergeReadiness, PRCheck, PRChecks, PRCreateBlock } from '../../../shared/types';
 
-export type { PRState, PRMergeReadiness, PRCheck, PRChecks };
+export type { PRState, PRMergeReadiness, PRCheck, PRChecks, PRCreateBlock };
 
 export interface DetectedPR {
   url: string;
@@ -199,6 +199,17 @@ export interface PRConnector {
    * platform refused. Optional: a host without it offers no Create pull request.
    */
   createPullRequest?(repoCwd: string, input: PRCreateInput): Promise<PRCreated>;
+
+  /**
+   * Why Create pull request is off on this repository although this connector
+   * creates them, or null when it is on: Kangentic holds no sign-in for the
+   * server, or the one it holds can only read. The Changes panel keeps Create
+   * visible but off with this reason, rather than hiding it. Read on every git
+   * state read, so it must be cheap: saved state only, never a network wait.
+   * Optional: a connector that signs in through a CLI's own login (`gh`, `az`)
+   * learns of a missing sign-in only when the create runs.
+   */
+  createBlockedReason?(repoCwd: string): Promise<PRCreateBlock | null>;
 }
 
 export interface PRCreateInput {

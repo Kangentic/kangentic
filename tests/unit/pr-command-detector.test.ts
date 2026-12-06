@@ -41,6 +41,15 @@ describe('PRCommandDetector', () => {
     expect(detector.hasPending(SID)).toBe(true);
   });
 
+  it('flips pending on a GitLab merge request command', () => {
+    detector.detect(SID, event({
+      type: EventType.ToolStart,
+      tool: AgentTool.Bash,
+      detail: 'glab mr create --fill --yes',
+    }));
+    expect(detector.hasPending(SID)).toBe(true);
+  });
+
   it('does not flip pending on a non-PR Bash command', () => {
     detector.detect(SID, event({
       type: EventType.ToolStart,

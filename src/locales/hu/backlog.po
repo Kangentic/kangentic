@@ -856,6 +856,11 @@ msgstr "Projektek"
 msgid "Put on every task it imports."
 msgstr "Minden importált feladatra rákerül."
 
+#: src/renderer/components/backlog/ImportPopover.tsx
+#, fuzzy
+msgid "Reconnect {providerName}"
+msgstr "{providerName} újracsatlakoztatása"
+
 #: src/renderer/components/backlog/ImportDialog.tsx
 #, fuzzy
 msgid "Refresh to check for new items"
@@ -961,11 +966,11 @@ msgctxt "import source type"
 msgid "Team"
 msgstr "Csapat"
 
-#. read_api is GitLab's own name for the scope. Keep it as written.
+#. api is GitLab's own name for the scope. Keep it as written.
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy
-msgid "The name and <0>read_api</0> scope are filled in. Create it, then copy it."
-msgstr "A név és a <0>read_api</0> hatókör ki van töltve. Hozza létre, majd másolja ki."
+msgid "The name and <0>api</0> scope are filled in. Create it, then copy it."
+msgstr "A név és az <0>api</0> hatókör ki van töltve. Hozza létre, majd másolja ki."
 
 #: src/renderer/components/backlog/BacklogDialogs.tsx
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx
@@ -977,6 +982,11 @@ msgstr "Ez a művelet nem vonható vissza."
 #, fuzzy
 msgid "This label is not assigned to any items."
 msgstr "Ez a címke egyetlen elemhez sincs hozzárendelve."
+
+#: src/renderer/components/backlog/ImportPopover.tsx
+#, fuzzy
+msgid "This sign-in can only read. Connect again to create merge requests."
+msgstr "Ez a bejelentkezés csak olvasási jogú. Csatlakozzon újra egyesítési kérelmek létrehozásához."
 
 #: src/renderer/components/backlog/BacklogDialogs.tsx
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx

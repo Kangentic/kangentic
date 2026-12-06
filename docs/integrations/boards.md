@@ -343,7 +343,7 @@ app that is lost or revoked can be made again from it.
 |---|---|---|---|
 | Trello | An app at `trello.com/apps/admin`, made as an app and not a Power-Up, then **Generate a new API key** on its Trello Auth tab | Allowed origins: `https://kangentic.com`. With no allowed origin Trello refuses every `return_url`. The app belongs to one Trello Workspace, and Trello documents no way to move it | `TRELLO_API_KEY` in `trello/constants.ts`. The secret beside the key is not used |
 | Linear | An OAuth application (Settings, API) | Callback URLs `http://127.0.0.1:37421/callback`, `http://127.0.0.1:37422/callback` and `http://127.0.0.1:37423/callback`, which Linear matches exactly. Public on, or only the workspace that made it can sign in | `LINEAR_OAUTH_CLIENT_ID` in `linear/constants.ts`. Linear also shows a client secret, which nothing uses: the exchange is PKCE |
-| GitLab | An application on gitlab.com under a group (Settings, Applications, which only a group Owner sees), so the owners can change without a new id | Redirect URI `http://127.0.0.1/callback`, Confidential off, scope `read_api` | `GITLAB_COM_OAUTH_CLIENT_ID` in `gitlab/constants.ts`. Its secret is not used either |
+| GitLab | An application on gitlab.com under a group (Settings, Applications, which only a group Owner sees), so the owners can change without a new id | Redirect URI `http://127.0.0.1/callback`, Confidential off, scopes `api` and `read_api`. The merge request connector creates merge requests with this sign-in, and `read_api` cannot. An application that does not allow `api` fails the gitlab.com browser sign-in with `invalid_scope`, and a token still works. Keep `read_api` while builds that ask for it are in use | `GITLAB_COM_OAUTH_CLIENT_ID` in `gitlab/constants.ts`. Its secret is not used either |
 | Jira | An OAuth 2.0 integration in the Atlassian developer console, access type Resource-level, so a grant covers the one site the user picks | Under Permissions, Jira API: the classic scopes `read:jira-work` and `read:jira-user`, and the granular scopes `read:board-scope:jira-software`, `read:board-scope.admin:jira-software`, `read:issue-details:jira` and `read:project:jira`. The list must equal `JIRA_OAUTH_SCOPES`, less `offline_access`. Under Authorization: callback URL `https://kangentic.com/oauth/jira/callback`. Under Distribution: Sharing with anyone, because a new app is private and only its owner can sign in. Sharing needs a vendor name and a privacy policy URL (`https://kangentic.com/privacy/`), and asks whether the app stores personal data | The client id and secret as the `JIRA_OAUTH_CLIENT_ID` and `JIRA_OAUTH_CLIENT_SECRET` Pages secrets on kangentic.com, then a redeploy of the site, then `JIRA_OAUTH_CLIENT_ID` in `jira/constants.ts`. Until the secrets are live the callback answers `error=server_error` |
 
 Where each one stands, as of 2026-11-17:
@@ -353,7 +353,7 @@ Where each one stands, as of 2026-11-17:
 | Trello | Yes, key live and `https://kangentic.com` allowed | The team account's Trello Workspace |
 | Linear | Yes, Public on | The team's Linear workspace |
 | Jira | Yes, shared with anyone, declared as storing no personal data, both Pages secrets live | The team account's Atlassian developer console |
-| GitLab | Yes | The private `kangentic` group on gitlab.com, so its owners can change without a new id |
+| GitLab | Yes, scopes `api` and `read_api`. `api` was allowed on 2026-12-06 and `read_api` stays for builds that still ask for it | The private `kangentic` group on gitlab.com, so its owners can change without a new id |
 
 After each registration, run one real sign-in in the system browser. That is the only run of the hop
 from the public site to `127.0.0.1`, which no test reaches. Where the token expires (Jira, Linear,
@@ -499,10 +499,13 @@ link. Import is read-only; nothing is written back.
   server that is not GitLab is refused with "<host> is not a GitLab instance." in the popover. An
   instance served under a path prefix is found by trying each prefix from the left. gitlab.com is
   never asked.
-- **Two ways in on gitlab.com, one elsewhere.** A personal access token (`read_api`) works on every
-  server; Connect's step 1 opens `<base>/-/user_settings/personal_access_tokens?name=Kangentic&scopes=read_api`.
+- **Two ways in on gitlab.com, one elsewhere.** A personal access token (`api`) works on every
+  server; Connect's step 1 opens `<base>/-/user_settings/personal_access_tokens?name=Kangentic&scopes=api`.
+  Every connection asks for `api`, the full scope, because the same sign-in serves the
+  [GitLab merge request connector](pull-requests/gitlab.md), which creates merge requests. There is
+  no read-only choice.
   The browser sign-in is gitlab.com only, since a self-managed server would need an OAuth app its own
-  admin registers: OAuth with PKCE (`read_api`), handed back to `http://127.0.0.1:<free port>/callback`
+  admin registers: OAuth with PKCE (`api`), handed back to `http://127.0.0.1:<free port>/callback`
   through `shared/loopback-sign-in.ts`. Doorkeeper, GitLab's OAuth server, drops the port of a
   loopback IP redirect on both sides before comparing (RFC 8252 section 7.3), but not of `localhost`.
   This is read from Doorkeeper's `uri_checker.rb`, and gitlab.com bore it out on 2026-11-17: it
@@ -511,12 +514,22 @@ link. Import is read-only; nothing is written back.
   renews one five minutes before expiry, once for overlapping callers, and saves the new pair before
   using it, because GitLab revokes the old refresh token. Every personal access token expires (365
   days at most), so a token user reaches the Import dialog's Connect banner when it does.
+- **Scopes and Reconnect.** A connection records the scopes GitLab granted (`GitLabCredential.scopes`):
+  a token's from `personal_access_tokens/self`, a browser sign-in's from the token response. A sign-in
+  saved before that is asked once and the answer saved (`credential-scopes.ts`). One without `api`
+  is read-only: it still imports, and `getAuthStatus` reports `readOnly`. Each GitLab source's row
+  menu has **Reconnect GitLab**, between Edit source and Remove, which opens Connect on the source's
+  server and returns to the source list. On a read-only sign-in Connect says "This sign-in can only
+  read. Connect again to create merge requests." above the choices, and Add Source shows the same line
+  for a server whose sign-in is read-only, then goes on to the source when it is closed. The menu item
+  comes from the provider's `auth.reconnect` flag, so another provider can offer it without a name
+  check.
 - **Sign-in header.** Both a token and a sign-in go as `Authorization: Bearer`, not `PRIVATE-TOKEN`:
   `fetch` and the shared download drop `Authorization` on a redirect to another host, and would carry
   a custom header along.
 - **Errors.** GitLab's own text is shown as sent: `401 Unauthorized` for a wrong or revoked token, the
   `invalid_token` description for an expired one, the `insufficient_scope` description for a token
-  without `read_api`. A 429 waits out its `Retry-After`; a 429 or 5xx is tried three times.
+  without the scope the call needs. A 429 waits out its `Retry-After`; a 429 or 5xx is tried three times.
 - **Status.** A source's board is the one a board link named, else GitLab's default (first by name,
   then id). A closed issue is Closed; an open one sits on the leftmost label list it carries, else
   Open. `stateOrder` puts Open first, the lists by `position`, Closed last. Assignee, milestone and

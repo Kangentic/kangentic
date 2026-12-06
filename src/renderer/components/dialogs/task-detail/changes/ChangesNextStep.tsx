@@ -35,7 +35,7 @@ export interface ChangesNextStepStaging {
  */
 export function ChangesNextStep({ git, staging = null }: { git: GitActions; staging?: ChangesNextStepStaging | null }) {
   const { t } = useLingui();
-  const { state, nextStep, busy, disabledReason, commitDisabledReason } = git;
+  const { state, nextStep, busy, disabledReason, commitDisabledReason, createPullRequestDisabledReason } = git;
   if (!state || nextStep === null) return null;
 
   const fileCount = state.uncommittedFileCount;
@@ -76,6 +76,7 @@ export function ChangesNextStep({ git, staging = null }: { git: GitActions; stag
       label = t`Create pull request`;
       icon = <GitPullRequest size={12} />;
       onClick = git.openCreatePullRequest;
+      reason = createPullRequestDisabledReason;
       break;
   }
 

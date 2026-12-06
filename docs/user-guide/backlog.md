@@ -106,8 +106,10 @@ Click **Import** in the backlog toolbar to pull tasks from external project mana
   browser and the dialog closes on its own. A declined approval goes back to the two choices with
   the reason.
 - **GitLab:** a sign-in for the server, asked for the first time a link names it. **Connect GitLab**
-  takes a personal access token with the `read_api` scope: its first step opens your server's access
-  token page with the name and scope filled in. On gitlab.com, a build that carries Kangentic's
+  takes a personal access token with the `api` scope: its first step opens your server's access
+  token page with the name and scope filled in (GitLab calls it a legacy token). The same sign-in links and creates merge requests for
+  your tasks, which is why it asks for `api`. A sign-in made with only `read_api` still imports;
+  **Reconnect GitLab** in the source's menu connects it again with `api`. On gitlab.com, a build that carries Kangentic's
   GitLab OAuth client id also offers **Sign in with GitLab** beside the token, which approves
   Kangentic in your browser and renews itself. A self-managed server offers the token only. The
   sign-in is checked against GitLab and stored encrypted on this machine, one per server. GitLab

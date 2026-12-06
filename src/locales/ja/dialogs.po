@@ -94,6 +94,11 @@ msgstr "{automationCount, plural, other {ここで # 件のオートメーショ
 msgid "{behind} behind base branch"
 msgstr "ベースブランチより {behind} 件遅延"
 
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
+msgid "{blockProvider} sign-in is read-only"
+msgstr "{blockProvider} のサインインは読み取り専用です"
+
 #: src/renderer/components/dialogs/task-detail/changes/ImageDiffView.tsx
 #, fuzzy
 msgid "{changedCount} of {totalPixels, plural, one {# pixel differs} other {# pixels differ}}"
@@ -1230,6 +1235,16 @@ msgstr "{base} との競合"
 msgid "Conflicts with the base branch"
 msgstr "ベースブランチとの競合"
 
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
+msgid "Connect {blockProvider} in Backlog > Import Tasks"
+msgstr "バックログ > タスクのインポートで {blockProvider} を接続してください"
+
+#: src/renderer/components/dialogs/task-detail/changes/ChangesPullRequestSection.tsx
+#, fuzzy
+msgid "Connect {signInHost} in Backlog > Import Tasks"
+msgstr "バックログ > タスクのインポート で {signInHost} に接続してください"
+
 #: src/renderer/components/dialogs/AddProjectDialogs.tsx
 #, fuzzy
 msgid "Connected"
@@ -1396,6 +1411,11 @@ msgstr "プルできませんでした"
 #, fuzzy
 msgid "Couldn't push"
 msgstr "プッシュできませんでした"
+
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
+msgid "Couldn't refresh pull request"
+msgstr "pull request を更新できませんでした"
 
 #: src/renderer/components/dialogs/ProjectPathMissingDialog.tsx
 #, fuzzy
@@ -2506,11 +2526,6 @@ msgstr "ピクセルの変更なし"
 msgid "No PR found"
 msgstr "PR が見つかりません"
 
-#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
-#, fuzzy
-msgid "No PR resolver"
-msgstr "PR リゾルバーがありません"
-
 #: src/renderer/components/dialogs/AdvancedOverridesSection.tsx
 #, fuzzy
 msgid "No profiles yet - create one in Edit Columns"
@@ -3038,6 +3053,11 @@ msgstr "エージェントがターンを終えるたびに、最終メッセー
 #, fuzzy
 msgid "Rebase or merge it in the session instead."
 msgstr "代わりにセッション内でリベースまたはマージしてください。"
+
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
+msgid "Reconnect it in Backlog > Import Tasks"
+msgstr "バックログ > タスクのインポートで再接続してください"
 
 #: src/renderer/components/dialogs/AddProjectDialogs.tsx
 #, fuzzy

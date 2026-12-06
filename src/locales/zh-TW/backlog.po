@@ -745,6 +745,11 @@ msgstr "專案"
 msgid "Put on every task it imports."
 msgstr "加到它匯入的每張任務上。"
 
+#: src/renderer/components/backlog/ImportPopover.tsx
+#, fuzzy
+msgid "Reconnect {providerName}"
+msgstr "重新連線 {providerName}"
+
 #: src/renderer/components/backlog/ImportDialog.tsx
 msgid "Refresh to check for new items"
 msgstr "重新整理以檢查新項目"
@@ -836,11 +841,11 @@ msgctxt "import source type"
 msgid "Team"
 msgstr "團隊"
 
-#. read_api is GitLab's own name for the scope. Keep it as written.
+#. api is GitLab's own name for the scope. Keep it as written.
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy
-msgid "The name and <0>read_api</0> scope are filled in. Create it, then copy it."
-msgstr "名稱和 <0>read_api</0> 範圍已填妥。請建立後複製權杖。"
+msgid "The name and <0>api</0> scope are filled in. Create it, then copy it."
+msgstr "名稱和 <0>api</0> 範圍已填妥。請建立後複製權杖。"
 
 #: src/renderer/components/backlog/BacklogDialogs.tsx
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx
@@ -850,6 +855,11 @@ msgstr "此動作無法復原。"
 #: src/renderer/components/backlog/manage-labels/LabelsPopover.tsx
 msgid "This label is not assigned to any items."
 msgstr "此標籤未指派給任何項目。"
+
+#: src/renderer/components/backlog/ImportPopover.tsx
+#, fuzzy
+msgid "This sign-in can only read. Connect again to create merge requests."
+msgstr "此登入僅能讀取。請重新連線以建立合併請求。"
 
 #: src/renderer/components/backlog/BacklogDialogs.tsx
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx

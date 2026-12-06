@@ -856,6 +856,11 @@ msgstr "Проекты"
 msgid "Put on every task it imports."
 msgstr "Добавляется ко всем импортируемым задачам."
 
+#: src/renderer/components/backlog/ImportPopover.tsx
+#, fuzzy
+msgid "Reconnect {providerName}"
+msgstr "Переподключить {providerName}"
+
 #: src/renderer/components/backlog/ImportDialog.tsx
 #, fuzzy
 msgid "Refresh to check for new items"
@@ -961,11 +966,11 @@ msgctxt "import source type"
 msgid "Team"
 msgstr "Команда"
 
-#. read_api is GitLab's own name for the scope. Keep it as written.
+#. api is GitLab's own name for the scope. Keep it as written.
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy
-msgid "The name and <0>read_api</0> scope are filled in. Create it, then copy it."
-msgstr "Имя и область <0>read_api</0> уже заполнены. Создайте токен и скопируйте его."
+msgid "The name and <0>api</0> scope are filled in. Create it, then copy it."
+msgstr "Имя и область <0>api</0> уже заполнены. Создайте токен и скопируйте его."
 
 #: src/renderer/components/backlog/BacklogDialogs.tsx
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx
@@ -977,6 +982,11 @@ msgstr "Это действие нельзя отменить."
 #, fuzzy
 msgid "This label is not assigned to any items."
 msgstr "Эта метка не назначена ни одному элементу."
+
+#: src/renderer/components/backlog/ImportPopover.tsx
+#, fuzzy
+msgid "This sign-in can only read. Connect again to create merge requests."
+msgstr "Этот вход даёт доступ только для чтения. Подключитесь снова, чтобы создавать merge request."
 
 #: src/renderer/components/backlog/BacklogDialogs.tsx
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx

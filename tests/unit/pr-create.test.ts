@@ -161,10 +161,10 @@ describe('where a pull request can be created', () => {
   it('is the primary remote only, since that is where the branch was pushed', async () => {
     const { registry, errors } = await load();
     state.remotes = ['https://git.example.com/team/repo.git', GITHUB];
-    await expect(registry.canCreatePullRequest('/repo')).resolves.toBe(false);
+    await expect(registry.createPullRequestAvailability('/repo')).resolves.toEqual({ canCreate: false, blocked: null });
     await expect(registry.createPullRequest('/repo', INPUT)).rejects.toBeInstanceOf(errors.PRResolverUnavailableError);
     state.remotes = [GITHUB];
-    await expect(registry.canCreatePullRequest('/repo')).resolves.toBe(true);
+    await expect(registry.createPullRequestAvailability('/repo')).resolves.toEqual({ canCreate: true, blocked: null });
     expect(state.calls).toEqual([]);
   });
 });

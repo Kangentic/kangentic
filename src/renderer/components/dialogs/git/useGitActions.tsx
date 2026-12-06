@@ -80,6 +80,8 @@ export interface GitActions {
   disabledReason: string | null;
   /** Why commit alone is off (unresolved conflicts), or null. */
   commitDisabledReason: string | null;
+  /** Why create alone is off (no sign-in for the host, or a read-only one), or null. */
+  createPullRequestDisabledReason: string | null;
   openCommit: () => void;
   push: () => void;
   openCreatePullRequest: () => void;
@@ -188,6 +190,12 @@ export function useGitActions(checkout: GitCheckout | null, enabled: boolean): G
     : busy !== null ? t`A git action is running`
       : midTurn ? t`Available when the agent finishes its turn` : null;
   const commitDisabledReason = disabledReason ?? (state && state.conflictedFileCount > 0 ? t`Resolve the conflicts first` : null);
+  const block = state?.createPullRequestBlocked ?? null;
+  const blockProvider = block?.provider ?? '';
+  // Two lines for a read-only sign-in: what is wrong, then where to fix it.
+  const createPullRequestDisabledReason = disabledReason ?? (!block ? null
+    : block.kind === 'sign-in-missing' ? t`Connect ${blockProvider} in Backlog > Import Tasks`
+      : [t`${blockProvider} sign-in is read-only`, t`Reconnect it in Backlog > Import Tasks`].join('\n'));
 
   const pullRequestExists = hasPullRequest(task);
   const openDialog = (kind: OpenDialog['kind']): void => {
@@ -228,6 +236,7 @@ export function useGitActions(checkout: GitCheckout | null, enabled: boolean): G
     busy,
     disabledReason,
     commitDisabledReason,
+    createPullRequestDisabledReason,
     openCommit: () => openDialog('commit'),
     push: () => {
       // Read live: a second click can land before the button repaints as busy.

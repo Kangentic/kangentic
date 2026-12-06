@@ -26,10 +26,12 @@ import { GITLAB_MAX_PER_PAGE } from './constants';
 import { GitLabClient, type GitLabNamespace } from './client';
 import {
   credentialForUrl,
+  isReadOnlyGitLabCredential,
   loadGitLabCredentials,
   saveGitLabCredential,
   type GitLabCredential,
 } from './credential-store';
+import { withKnownScopes } from './credential-scopes';
 import { freshCredential } from './fresh-credential';
 import { GitLabHttpError, isAuthRefusal } from './gitlab-error';
 import { probeGitLabServer } from './instance';
@@ -127,7 +129,18 @@ export class GitLabAdapter implements BoardAdapter {
     const ref = decodeGitLabRepository(isGitLabRepository(target) ? target : parseGitLabUrl(target).repository);
     const credential = credentialForUrl(credentials, `${ref.base}/${ref.path}`);
     if (credential) {
-      return { connected: true, site: credential.site, account: credential.account, prefill: { site: serverLabel(credential.site) } };
+      const described = await withKnownScopes(credential, {
+        fetchImpl: this.dependencies.fetchImpl,
+        load: this.dependencies.loadCredentials,
+        save: this.dependencies.saveCredential,
+      });
+      return {
+        connected: true,
+        site: credential.site,
+        account: credential.account,
+        readOnly: isReadOnlyGitLabCredential(described),
+        prefill: { site: serverLabel(credential.site) },
+      };
     }
 
     const probe = await probeGitLabServer(ref.base, ref.path.split('/'), this.dependencies.fetchImpl);

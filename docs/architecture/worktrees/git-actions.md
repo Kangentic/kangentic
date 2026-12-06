@@ -109,6 +109,13 @@ worktree on another branch than its task's, and a folder where any agent is mid-
   After a failed create it looks once more, since a create that timed out may have landed. A branch
   that pushes to another remote than the primary one is offered none, because that is where the
   connector creates it.
+- **A host that would refuse the create keeps it on screen, off.** `createPullRequestBlocked` on the
+  work state is the owning connector's `createBlockedReason`: no sign-in for the server, or a
+  read-only one (a sign-in GitLab granted without `api`, such as `read_api`). The Changes panel's next step and the Create pull request menu
+  item stay visible but disabled, and their tooltip names the fix: "Connect GitLab in Backlog > Import
+  Tasks", or "GitLab sign-in is read-only" over "Reconnect it in Backlog > Import Tasks". Main refuses
+  the create with the same English text if one is sent anyway. A sign-in whose scopes are unknown is
+  not blocked, and a 403 at create shows GitLab's text plus where to reconnect in the failure toast.
 
 ## Staging
 
@@ -147,7 +154,7 @@ that is parked under it, does not close it or lose what the user wrote.
 | For | What | Where it goes |
 |-----|------|---------------|
 | The agent | A hook that refused, a rejected push, a pull request the platform refused | A message to the task's running agent, a held message for its next one, or the Command Terminal's own agent |
-| The user | No network, not signed in, a timeout, no name or email set, another git process holding the index, no remote, a missing `gh` or `az`, nothing to commit | An error toast. The dialog stays open with what was written |
+| The user | No network, not signed in, a timeout, no name or email set, another git process holding the index, no remote, a missing `gh` or `az`, a GitLab sign-in that cannot create, nothing to commit | An error toast. The dialog stays open with what was written |
 
 A commit that failed is the agent's unless git could not run, since a commit never reaches the
 network and a hook's output can say anything. The message to the agent names the step, carries the
