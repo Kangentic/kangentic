@@ -1,5 +1,5 @@
 import { createElement, type ReactNode } from 'react';
-import { Bot, Link2 } from 'lucide-react';
+import { Bot, LinkHorizontal } from 'lucide-react';
 import { AGENT_MARKS, type VendorMark } from './agent-marks';
 import { ARTIFACT_PLATFORM_MARKS } from './artifact-platform-marks';
 
@@ -61,7 +61,7 @@ export function ArtifactPlatformLogo({ platformId, size = 14, label }: { platfor
       mark={platformId ? ARTIFACT_PLATFORM_MARKS[platformId] : undefined}
       size={size}
       label={label}
-      fallback={<Link2 size={size} className="flex-shrink-0" aria-hidden={label ? undefined : true} aria-label={label} />}
+      fallback={<LinkHorizontal size={size} className="flex-shrink-0" aria-hidden={label ? undefined : true} aria-label={label} />}
     />
   );
 }

@@ -74,17 +74,22 @@ export const CORE_ICONS: ReadonlyMap<string, IconComponent> = new Map<string, Ic
  * Zap. A stored name is never rewritten: this is read at lookup time, so a name stays as saved and
  * an older build sharing a `kangentic.json` still reads it.
  *
- * Twelve of these point at a redrawn glyph rather than the same drawing: `bold`, `heading`, `copyright`,
- * `square-m`, and the four parking icons became letter icons, and the four fold and unfold icons became
- * the axis arrows. Lucide's own aliases do the same, and a slightly different glyph beats a dot. The
- * centerline square and triangle pairs keep their drawing under an axis name; the square pair's
- * orientation word flips, as lucide's alias does. The two `flip-*2` names are the triangle pair's
- * name before lucide called it centerline, a catalog name as late as lucide 1.17.
+ * Fifteen of these point at a redrawn glyph rather than the same drawing: `bold`, `heading`, `copyright`,
+ * `square-m`, and the four parking icons became letter icons, the four fold and unfold icons became
+ * the axis arrows, and `accessibility`, `bike` and `person-standing` became the person icons. Lucide's
+ * own aliases do the same, and a slightly different glyph beats a dot. The centerline square and
+ * triangle pairs keep their drawing under an axis name; the square pair's orientation word flips, as
+ * lucide's alias does, and so does the square-split pair's. The two `flip-*2` names are the triangle
+ * pair's name before lucide called it centerline, a catalog name as late as lucide 1.17. The link,
+ * unlink and navigation pairs keep their drawing under a new name. A key keeps a digit attached
+ * (`link2`, not lucide's `link-2` file name), because that is what `toKebabCase` makes of `Link2`.
  */
 export const LEGACY_ICON_NAMES: ReadonlyMap<string, string> = new Map<string, string>([
+  ['accessibility', 'person-wheelchair-mobility'],
   ['archive-restore', 'archive-arrow-up'],
   ['badge-alert', 'badge-exclamation-point'],
   ['battery-warning', 'battery-exclamation-point'],
+  ['bike', 'person-cycling'],
   ['bold', 'letter-b'],
   ['book-alert', 'book-exclamation-point'],
   ['circle-alert', 'circle-exclamation-point'],
@@ -102,10 +107,15 @@ export const LEGACY_ICON_NAMES: ReadonlyMap<string, string> = new Map<string, st
   ['fold-horizontal', 'arrows-to-axis-dashed-vertical'],
   ['fold-vertical', 'arrows-to-axis-dashed-horizontal'],
   ['heading', 'letter-h'],
+  ['link2', 'link-horizontal'],
+  ['link2-off', 'link-horizontal-off'],
   ['mail-warning', 'mail-exclamation-point'],
   ['message-circle-warning', 'message-circle-exclamation-point'],
   ['message-square-warning', 'message-square-exclamation-point'],
+  ['navigation2', 'navigation-vertical'],
+  ['navigation2-off', 'navigation-vertical-off'],
   ['octagon-alert', 'octagon-exclamation-point'],
+  ['person-standing', 'person-arms-spread'],
   ['rectangle-landscape-play', 'rectangle-horizontal-play'],
   ['search-alert', 'search-exclamation-point'],
   ['shield-alert', 'shield-exclamation-point'],
@@ -118,11 +128,15 @@ export const LEGACY_ICON_NAMES: ReadonlyMap<string, string> = new Map<string, st
   ['square-m', 'square-letter-m'],
   ['square-parking', 'square-letter-p'],
   ['square-parking-off', 'square-letter-poff'],
+  ['square-split-horizontal', 'square-axis-vertical'],
+  ['square-split-vertical', 'square-axis-horizontal'],
   ['triangle-alert', 'triangle-exclamation-point'],
   ['triangles-centerline-dashed-horizontal', 'carets-to-axis-dashed-horizontal'],
   ['triangles-centerline-dashed-vertical', 'carets-to-axis-dashed-vertical'],
   ['unfold-horizontal', 'arrows-from-axis-dashed-vertical'],
   ['unfold-vertical', 'arrows-from-axis-dashed-horizontal'],
+  ['unlink', 'link-broken'],
+  ['unlink2', 'link-horizontal-broken'],
 ]);
 
 /** The name a persisted icon goes by now. Every lookup and comparison against the catalog uses this. */
