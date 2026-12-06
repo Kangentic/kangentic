@@ -1235,8 +1235,9 @@ in one Sentry org, one triage surface.
 
     A late id whose window held a pty host scheduling gap sends nothing either. The window runs
     from the spawn, where `noteSessionIdCaptureWindowOpened` takes `hostSchedulingGap.mark()`, to
-    the capture, plus `HOST_STDERR_SETTLE_MS` (1 s), since the host writes its `process not
-    scheduled` line only once it runs again. Such an id is counted as `app_error` (`source:
+    the outcome, plus `HOST_STDERR_SETTLE_MS` (1 s), since the host writes its `process not
+    scheduled` line only once it runs again. The outcome is the capture for a late id, and the
+    removal or the ceiling for an id never captured, which has no capture. Such an id is counted as `app_error` (`source:
     agent_session_id`, `reason: late_id_host_not_scheduled`, `agent`, `platform`) once per agent
     per run, logged as a local `console.warn` each time, and spends no late report. An agent that
     already sent its late report this run sends and logs nothing more for a late id. Every
@@ -1263,7 +1264,9 @@ in one Sentry org, one triage surface.
     `agent_life_s`: a seconds bucket from the first sign the agent ran to when it ended by
     `agentEndedAt`, which for a shell the sweep retired is its last output, with `not_run`,
     `running` and `unknown` as for `agent_ran_for_s`. When its output was read (below), it adds
-    `output_class` (with `other_from` and `clear_shape` for `other`), `exit_code` and `exit_by`. A
+    `output_class` (with `other_from` and `clear_shape` for `other`). Only a session the minute
+    missed, whose output is read at the outcome (`output_read` `at_outcome`), adds `exit_code` and
+    `exit_by` too, as the launch report does. A
     session that was no death at start instead adds `output_class` and its detail tags from the
     window's read (above). An agent that
     exited seconds after it started had no conversation to capture, and one still running had one
@@ -1392,7 +1395,7 @@ in one Sentry org, one triage surface.
     and `present` at the settle, from a rollout nobody in this run had claimed. So a Command
     Terminal nobody typed into, with no opening prompt and no prompt seen, is now explained whatever
     its store says, for an agent that makes its conversation at its first prompt
-    (`sessionId.conversationStartsAtFirstPrompt`, which Codex, OpenCode, Antigravity and Kimi declare).
+    (`sessionId.conversationStartsAtFirstPrompt`, which Codex, OpenCode, Antigravity, Kimi and Kilo declare).
     The direct fact is the row's `hasUserInput`: any key or paste sets it, and a resumed
     terminal starts with it. It is never read for an agent that makes its conversation at launch
     (Claude), whose `present` store is a real miss. A terminal someone typed into still reports,
@@ -1862,7 +1865,7 @@ in one Sentry org, one triage surface.
   | `pty_spawn` | The shell did not spawn, or a spawn on an SSH host failed at its registration or its PTY spawn there (`remote_step`). Its `source` stays `pty_spawn` | `PtyOutputNotConnectedError`, `PtyHostTimeoutError`, `PtyHostExitedError`, `RemoteSpawnRefusedLiveError` or `RemoteSpawnRefusedRetiringError` (below), or the plain `Error` every earlier issue was grouped on |
   | `shell_exit` | The shell exited on its own with no sign the agent ran | `AgentLaunchShellExitError` |
   | `never_started` | The sweep, or a timer where the sweep cannot judge, found no agent and no sign one ran; or a launch on an SSH host whose adapter reports its start and whose output named its cause; or a never-captured launch whose shell never ran the typed line, whose agent showed no sign of its own and that is still running at the ceiling (`judge` `id_ceiling`, sent from the `agent_session_id` report) | `AgentLaunchNeverStartedError` |
-  | `agent_exited` | A CLI named its own startup failure (`describeStartupFailure`), or a never-captured session's agent ran, then ended on its own under a minute later, or later with output that names a failure, with no prompt, no session store and no deliberate kill (cause `no_conversation`, sent from the `agent_session_id` report with its tags, the launch tags below, `output_class`, `other_from`, `exit_code` and `exit_by`). For a shell the agent-absence sweep retired, the agent's end is the shell's last output, since the sweep can kill it minutes later. A session whose launch already reported sends no capture report | `AgentLaunchAgentExitedError` |
+  | `agent_exited` | A CLI named its own startup failure (`describeStartupFailure`), or a never-captured session's agent ran, then ended on its own under a minute later, or later with output that names a failure, with no prompt, no session store and no deliberate kill, or a never-captured session's settled print, read before any stop, showed its agent exited (`other_from` `agent_exited`) with no prompt, nothing typed into it and no session store (cause `no_conversation`, sent from the `agent_session_id` report with its tags, the launch tags below, `output_class`, `other_from`, `exit_code` and `exit_by`). For a shell the agent-absence sweep retired, the agent's end is the shell's last output, since the sweep can kill it minutes later. A session whose launch already reported sends no capture report | `AgentLaunchAgentExitedError` |
   | `abandoned` | A person, or a quit an update or the OS began, ended a launch that had shown nothing for 15 s | `AgentLaunchAbandonedError` |
   | `pty_port` | A renderer that stays open never got its terminal port | `PtyPortDeliveryError` |
 
@@ -2521,8 +2524,8 @@ in one Sentry org, one triage surface.
     holds, a Command Terminal's or a workflow agent's own id included. The comparison stays within
     the parent-gone sum. A pile-up whose first copy is still linked, or runs under the live PTY, is
     undercounted by one. A plain label with no script name (`cmd`, `node`) can repeat inside one
-    launch chain, and its size tells that apart from a pile-up of servers. These tags decide the
-    next step on Sentry DESKTOP-62 in the release after 0.69.0. A repeat size near the parent-gone
+    launch chain, and its size tells that apart from a pile-up of servers. These tags say which
+    next step Sentry DESKTOP-62 needs. A repeat size near the parent-gone
     size means the same program piles up, and the next step is to steer agents to
     `kangentic_check_dev_ports` before they start a server, still ending nothing. A repeat of `0`
     with nothing unlabeled means no pile-up among the orphans, and the event drops to a usage count
@@ -2543,10 +2546,10 @@ in one Sentry org, one triage surface.
     the labels without pids. It labels every earlier-session process too, for the agent count above,
     and every parent-gone process of a live task, for the repeat count, and answers none of those
     labels. The untagged groups get no detail: the Windows reader reads a command
-    line only for a tagged process, so their rows would all read unnamed. Each row says
-    whether a live task's earlier session started it (created before the task's newest live PTY
-    root) and whether its parent is gone (the parent pid names no listed process, or a younger
-    one). Main writes them as `[host-memory] census detail` lines, with an 8-character task prefix,
+    line only for a tagged process, so their rows would all read unnamed. Each row notes
+    `earlier session` when a live task's earlier session started it (created before the task's
+    newest live PTY root), `this session` when it started after that root, and `parent gone` when
+    its parent is gone (the parent pid names no listed process, or a younger one). Main writes them as `[host-memory] census detail` lines, with an 8-character task prefix,
     to this computer's log only. `[host-memory]` is no breadcrumb tag, and nothing of the detail
     reaches Sentry or the event. The installs on DESKTOP-62 reported 20 to 99 processes in that
     group, which five rows cannot stand in for, so the host also sums every tagged process by the

@@ -50,10 +50,10 @@ Important shape constraints (verified against /anomalyco/opencode docs):
 
 ## OpenCode 2
 
-OpenCode 2 (`@opencode/cli`, 2.x) installs as `opencode` too, and its TUI command rejects `--agent` and `--model` ("Unrecognized flag: --agent", GitHub #720). Both majors are supported, picked by the detected version (`version.ts`: `opencode --version` prints `opencode v2.2.5` on V2). A version that cannot be read is treated as OpenCode 1. Checked against 2.2.5:
+OpenCode 2 (`@opencode/cli`, 2.x) installs as `opencode` too, and its TUI command rejects `--agent` and `--model` ("Unrecognized flag: --agent", GitHub #720). Both majors are supported, picked by the detected version (`version.ts`: `opencode --version` prints `opencode v2.2.5` on V2). A version that cannot be read is treated as OpenCode 1. Checked against 2.4.5:
 
 ```
-opencode --standalone [--session <id> | --prompt <text>]
+opencode --standalone [--auto] [--session <id>] [--prompt <text>]
 ```
 
 - **`--standalone`.** Without it the V2 TUI joins or starts one background service per user account. That service reads `OPENCODE_CONFIG_CONTENT` only when it starts, so a TUI that joins it never gets the Kangentic MCP entry, and one that starts it leaves a detached service carrying the task's env. With it, the TUI runs a private `opencode serve --stdio` child that inherits the spawn's env and exits with the TUI. Measured: Ctrl+C ends both in about 1.7 s, and `opencode service status` stays `stopped`.

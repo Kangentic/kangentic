@@ -1,5 +1,5 @@
-<!-- readme-translation source-blob=ded000bed8af5253da7d62f8cafb9a8369f243a4 -->
-> Bu belge, [README.md](../README.md) dosyasının `ded000b` revizyonundaki halinin makine çevirisidir. Esas sürüm İngilizce olandır.
+<!-- readme-translation source-blob=873fa7fd14c4ff954f602df4b28b0f7add338476 -->
+> Bu, [README.md](../README.md) belgesinin `873fa7f` sürümünün makine çevirisidir. Esas alınan sürüm İngilizce sürümdür.
 
 <p align="center">
   <a href="https://www.kangentic.com"><img src="https://raw.githubusercontent.com/Kangentic/branding/main/resources/web/logo.png" alt="Kangentic logosu" width="96" /></a>
@@ -8,8 +8,8 @@
 <h1 align="center">Kangentic</h1>
 
 <p align="center">
-  <strong>Bir kartı sürükleyin. Bir ajan başlasın.</strong><br />
-  Yapay zeka kodlama ajanları için ajan tabanlı bir geliştirme ortamı.
+  <strong>Bir kart sürükleyin. Bir ajan başlasın.</strong><br />
+  Yapay zekâ kodlama ajanları için ajan tabanlı bir geliştirme ortamı.
 </p>
 
 <p align="center">
@@ -23,7 +23,7 @@
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="https://kangentic.github.io/kangentic/readme/board-dark.png" />
       <source media="(prefers-color-scheme: light)" srcset="https://kangentic.github.io/kangentic/readme/board-light.png" />
-      <img src="https://kangentic.github.io/kangentic/readme/board-dark.png" alt="Yapılacaklar, Planlama, Yürütülüyor ve Kod İncelemesi sütunlarında görevler bulunan Kangentic panosu. Çalışan her kart, ajanının son mesajını gösterir ve seçili ajanın terminali panonun altında açıktır. Canlı demoyu açar." width="900" />
+      <img src="https://kangentic.github.io/kangentic/readme/board-dark.png" alt="Yapılacaklar, Planlama, Yürütme ve Kod İnceleme sütunlarında görevler bulunan Kangentic panosu. Çalışan her kart, ajanının son mesajını gösterir ve seçili ajanın terminali panonun altında açıktır. Canlı demoyu açar." width="900" />
     </picture>
   </a>
 </p>
@@ -54,46 +54,46 @@
 </p>
 <!-- /language-switcher -->
 
-## Ne yapar
+## Ne işe yarar
 
-Bir kodlama ajanı bir görevi tek başına yürütebilir ve git çalışma ağaçları birkaç ajanın aynı anda çalışmasını sağlar. Bu durumda sınır siz olursunuz: hangi ajan bir istemde bekliyor, hangisi bitirdi ve her dal nereye gitti. Kangentic her oturumu tek bir panoya yerleştirir ve size ihtiyaç duyanları işaretler.
+Bir kodlama ajanı bir görevi kendi başına yürütebilir ve git çalışma ağaçları birkaç ajanın aynı anda çalışmasını sağlar. Bu durumda sınır siz olursunuz: hangi ajan bir istem bekliyor, hangisi bitirdi ve her dal nereye gitti. Kangentic her oturumu tek bir panoya koyar ve size ihtiyaç duyanları işaretler.
 
 ### Ajanlarınızı tek bir panodan çalıştırın
 
-- **Tek pano, tüm ajanlar.** Her kart; modelini, bağlam penceresinin ne kadarının kullanıldığını ve ajanın en son ne söylediğini gösterir. Size ihtiyaç duyan kartlarda bir işaret bulunur.
-- **Kangentic Mobile.** Telefonunuzu bir kez eşleştirin; ardından masanızdan uzaktayken ajanları kontrol edin, bir ajanın takıldığı soruyu yanıtlayın ve diff'ini inceleyin. Bağlantı, Kangentic'in aktarma sunucusu veya sizin barındırdığınız bir aktarma sunucusu üzerinden uçtan uca şifrelenir. [App Store](https://apps.apple.com/app/kangentic/id6794952339) veya [Google Play](https://play.google.com/store/apps/details?id=com.kangentic.mobile) üzerinden edinin.
-- **On beş ajan CLI'ı.** Claude Code ile planlayıp Codex ile geliştirin ya da her yerde tek bir CLI kullanın. Kangentic, zaten sahip olduğunuz CLI'ları zaten yapılandırdığınız kimlik bilgileriyle çalıştırır. API anahtarı, proxy veya Kangentic hesabı gerekmez.
-- **Uzak sunucudaki ajanlar.** Bir projeyi SSH ile eriştiğiniz bir Linux makinesine koyun; deposu, ajanları, derlemeleri ve testleri orada çalışır. Pano bilgisayarınızda kalır ve ajanlar bağlantı koptuğunda ya da uygulamadan çıktığınızda da çalışmaya devam eder. Kurulum ve sınırlamalar için [SSH uzak sunucuları](https://www.kangentic.com/features/ssh-remote-hosts/) sayfasına bakın.
-- **Tüm projeler tek yerde.** Her deponun kendi panosu olur ve Ajan İzleyicisi tüm projelerde çalışan ajanları gösterir.
+- **Tek pano, tüm ajanlar.** Her kart modelini, bağlam penceresinin ne kadarının kullanıldığını ve ajanın en son ne söylediğini gösterir; size ihtiyaç duyanlar işaretlenir.
+- **Kangentic Mobile.** Telefonunuzu bir kez eşleştirin, ardından masanızdan uzaktayken ajanları kontrol edin, bir ajanın takıldığı soruyu yanıtlayın ve diff'ini inceleyin. Bağlantı, Kangentic'in aktarma sunucusu veya sizin barındırdığınız bir sunucu üzerinden uçtan uca şifrelenir. [App Store](https://apps.apple.com/app/kangentic/id6794952339) veya [Google Play](https://play.google.com/store/apps/details?id=com.kangentic.mobile) üzerinden edinin.
+- **On altı ajan CLI'ı.** Claude Code ile planlayın ve Codex ile geliştirin ya da her yerde tek bir CLI kullanın. Kangentic, zaten sahip olduğunuz CLI'ları zaten yapılandırdığınız kimlik bilgileriyle çalıştırır. API anahtarı yok, proxy yok, Kangentic hesabı yok.
+- **Uzak sunucudaki ajanlar.** Bir projeyi SSH ile eriştiğiniz bir Linux makinesine koyun; deposu, ajanları, derlemeleri ve testleri orada çalışır. Pano bilgisayarınızda kalır ve ajanlar bağlantı kopsa da uygulamadan çıksanız da çalışmaya devam eder. Kurulum ve sınırlamalar için [SSH uzak sunucuları](https://www.kangentic.com/features/ssh-remote-hosts/) sayfasına bakın.
+- **Tüm projeler tek yerde.** Her depo kendi panosunu alır ve Ajan İzleyici hepsinde çalışan ajanları gösterir.
 - **Panoda inceleme.** Değişiklikler paneli her görevin diff'ini ve commit geçmişini gösterir. GitHub veya Azure DevOps üzerindeki bağlı bir pull request, durumunu ve birleştirmeye hazır olup olmadığını gösterir.
-- **Ücretsiz ve açık kaynak.** AGPL-3.0 lisanslıdır; tüm özellikler dahildir ve ücretli katman yoktur.
+- **Ücretsiz ve açık kaynak.** AGPL-3.0; tüm özellikler dahil, ücretli katman yok.
 
 ### İş akışını şekillendirin
 
-- **Sütunlar.** Pano, işi nasıl teslim ettiğinize uyana kadar sütunları yeniden adlandırın, ekleyin ve yeniden bağlayın. Her sütunun kendi ajanı, modeli, efor düzeyi ve izin modu vardır. Yapılandırma `kangentic.json` içinde depoyla birlikte commit edilir; böylece ekip arkadaşlarınız aynı panoyu alırken görevler ve ajan oturumları herkesin kendi makinesinde kalır.
-- **Otomasyonlar.** Bir görev bir sütuna girdiğinde, ajanı bir turu bitirdiğinde veya görev sütundan ayrıldığında, sütun ajana bir mesaj ya da eğik çizgi komutu gönderebilir, bir betik çalıştırabilir, bir webhook çağırabilir, size bildirim gönderebilir veya görevi sonraki sütuna taşıyabilir. Sade sözcüklerle yazılan ve bir ajan tarafından denetlenen bir koşul, bir adımın çalışıp çalışmayacağına karar verir.
-- **İş akışları.** İş akışı ajanına bir özet verin, planladığı bağlantılı görevleri inceleyin ve Başlat'a basın. Her görev, beklediği görevler Tamamlandı'ya ulaştığında başlar ve tek bir iş akışı birden fazla projeyi kapsayabilir.
-- **Panoyu kullanan ajanlar.** Kangentic'in MCP sunucusu, çalışan bir ajanın görev oluşturmasını, kendi kartını taşımasını, geçmiş konuşmalarda arama yapmasını ve başka bir görevin ajanına mesaj göndermesini sağlar; böylece bir istemde yazılan bir kural işi ilerletebilir.
+- **Sütunlar.** Pano sizin yayınlama biçiminize uyana kadar sütunları yeniden adlandırın, ekleyin ve yeniden bağlayın. Her sütun kendi ajanını, modelini, efor düzeyini ve izin modunu taşır. Kurulum `kangentic.json` içinde depoyla birlikte commit edilir; böylece takım arkadaşlarınız aynı panoyu alırken görevler ve ajan oturumları herkesin kendi makinesinde kalır.
+- **Otomasyonlar.** Bir görev bir sütuna girdiğinde, ajanı bir turu bitirdiğinde veya görev sütundan çıktığında, sütun ajana bir mesaj ya da eğik çizgi komutu gönderebilir, bir betik çalıştırabilir, bir webhook çağırabilir, sizi bilgilendirebilir veya görevi sonraki sütuna taşıyabilir. Düz sözcüklerle yazılan ve bir ajan tarafından denetlenen bir koşul, bir adımın çalışıp çalışmayacağına karar verir.
+- **İş akışları.** İş akışı ajanına kısa bir açıklama verin, planladığı bağlantılı görevleri inceleyin ve Başlat'a basın. Her görev, beklediği görevler Tamamlandı'ya ulaştığında başlar ve bir iş akışı birden fazla projeye yayılabilir.
+- **Panoda çalışan ajanlar.** Kangentic'in MCP sunucusu, çalışan bir ajanın görev oluşturmasını, kendi kartını taşımasını, geçmiş konuşmalarda arama yapmasını ve başka bir görevin ajanına mesaj göndermesini sağlar; böylece bir isteme yazılmış bir kural işi ilerletebilir.
 
 ## Size uygun mu?
 
 **Şu durumlarda iyi bir seçimdir:**
 
 - aynı anda birkaç kodlama ajanı çalıştırıyor ve hangisinin sizi beklediğini takip edemiyorsanız.
-- birkaç proje veya müşteri arasında görevlerle uğraşıyor ve tüm ajanları tek bir görünümde görmek istiyorsanız.
-- Claude Code, Codex ve diğer CLI'ları zaten ödediğiniz planlarla birlikte kullanmak istiyorsanız.
-- çok adımlı bir iş akışınız varsa ve bu akışın ajanlarını ve otomasyonlarını proje bazında özelleştirmek istiyorsanız.
-- uzaklaştığınızda ajanlarınıza telefonunuzdan yanıt vermek istiyorsanız.
+- görevleri birkaç proje veya müşteri arasında yürütüyor ve tüm ajanları tek bir görünümde görmek istiyorsanız.
+- zaten ödediğiniz planlarda Claude Code, Codex ve diğer CLI'ları bir arada kullanmak istiyorsanız.
+- çok adımlı bir iş akışınız varsa ve ajanlarını ve otomasyonlarını proje bazında özelleştirmek istiyorsanız.
+- başından ayrıldığınızda ajanlarınızı telefonunuzdan yanıtlamak istiyorsanız.
 
 **Şu durumlarda muhtemelen size göre değildir:**
 
-- bir seferde tek bir görev üzerinde, baştan sona çalışmayı tercih ediyorsanız.
-- tek bir projede çalışıyor ve nadiren geçiş yapıyorsanız.
+- aynı anda tek bir görev üzerinde, baştan sona çalışmayı tercih ediyorsanız.
+- tek bir projede çalışıyor ve nadiren proje değiştiriyorsanız.
 - ajan CLI'ları kullanmıyorsanız veya Cursor ya da Claude Desktop gibi uygulamaları tercih ediyorsanız.
-- geliştirme sürecinizde iş akışlarına veya otomasyonlara ihtiyacınız yoksa.
-- ajanlarınızı, uygulama kurmanıza gerek kalmadan barındırılan bir hizmetin çalıştırmasını istiyorsanız.
+- geliştirme biçiminizde iş akışlarına veya otomasyonlara ihtiyacınız yoksa.
+- ajanlarınızı çalıştıracak, kurulum gerektirmeyen barındırılan bir hizmet istiyorsanız.
 
-Bu size yararlı görünüyorsa, bir ⭐ diğer geliştiricilerin Kangentic'i bulmasına yardımcı olur.
+Bu size faydalı görünüyorsa, bir ⭐ diğer geliştiricilerin Kangentic'i bulmasına yardımcı olur.
 
 ## Kurulum
 
@@ -105,35 +105,35 @@ Bu komut, platformunuz için en son sürümü [GitHub Releases](https://github.c
 
 **Gereksinimler**
 
-- Windows x64, Apple Silicon veya Intel üzerinde macOS 13 ya da sonrası veya Linux x64 ya da arm64 (`.deb` veya `.rpm`).
-- `npx` için Node.js 20 veya sonrası ve Git 2.26 veya sonrası.
+- Windows x64, Apple Silicon veya Intel üzerinde macOS 13 ya da üstü veya Linux x64 ya da arm64 (`.deb` veya `.rpm`).
+- `npx` için Node.js 20 veya üstü ve Git 2.26 veya üstü.
 - Kurulu ve oturum açılmış en az bir [desteklenen ajan CLI'ı](#supported-agents).
 
-WSL kullanıcıları Windows sürümünü kurar ve terminal kabuğu olarak bir WSL dağıtımı seçebilir. Bir dağıtımın içine kurulmuş ajan CLI'ı, yolunu dağıtımdaki kopyaya ayarladığınızda orada çalışır. Projenin kendisini bir Windows sürücüsünde tutun. [Kurulum kılavuzu](https://www.kangentic.com/guide/installation/) her platformu ayrı ayrı ele alır.
+WSL kullanıcıları Windows sürümünü kurar ve terminal kabuğu olarak bir WSL dağıtımı seçebilir. Bir dağıtımın içine kurulmuş bir ajan CLI'ı, yolunu dağıtımdaki kopyaya ayarladığınızda orada çalışır. Projenin kendisini bir Windows sürücüsünde tutun. [Kurulum kılavuzu](https://www.kangentic.com/guide/installation/) her platformu ayrı ayrı ele alır.
 
 ## Nasıl çalışır
 
-1. **Panonuzu yapılandırın.** Varsayılan sütunları koruyun veya yeniden şekillendirin ve her sütunun çalıştıracağı ajanı ve izin modunu seçin.
-2. **Bir görev oluşturun.** Göreve bir başlık ve bir istem verin ya da GitHub Issues, GitHub Projects, Azure DevOps, Asana, Jira, Linear, Trello, GitLab veya bir Obsidian kasasından içe aktarın.
+1. **Panonuzu yapılandırın.** Varsayılan sütunları koruyun veya yeniden şekillendirin ve her birinin çalıştıracağı ajanı ve izin modunu seçin.
+2. **Bir görev oluşturun.** Ona bir başlık ve bir istem verin ya da GitHub Issues, GitHub Projects, Azure DevOps, Asana, Jira, Linear, Trello, GitLab veya bir Obsidian kasasından bir görev içe aktarın.
 3. **Çalıştırmak için sürükleyin.** Kangentic çalışma ağacını oluşturur, sütunun izin modunu uygular ve ajanı başlatır.
-4. **Kod yazışını izleyin.** Ajanı canlı terminalinde takip edin, bir şey sorduğunda yanıtlayın ve iş bittiğinde kartı sonraki sütuna sürükleyin.
+4. **Kod yazmasını izleyin.** Ajanı canlı terminalinde takip edin, bir şey sorduğunda yanıtlayın ve işi bittiğinde kartı bir sonraki sütuna sürükleyin.
 
 <a name="supported-agents"></a>
 ## Desteklenen ajanlar
 
-[Claude Code](https://docs.anthropic.com/en/docs/claude-code), [Codex CLI](https://developers.openai.com/codex/cli), [Gemini CLI](https://github.com/google-gemini/gemini-cli), [Cursor CLI](https://cursor.com/docs/cli/overview), [GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/cli-getting-started), [Grok Build](https://github.com/xai-org/grok-build), [Antigravity CLI](https://antigravity.google/docs/cli/getting-started), [Goose CLI](https://github.com/aaif-goose/goose), [OpenCode](https://opencode.ai/docs), [Aider](https://aider.chat/), [Qwen Code](https://github.com/QwenLM/qwen-code), [Kimi Code](https://github.com/MoonshotAI/kimi-code), [Factory Droid](https://docs.factory.ai/cli/getting-started/overview), [Warp (Oz CLI)](https://docs.warp.dev/reference/cli/cli) ve yerel modeller için tek turlu sohbet olarak [Ollama](https://ollama.com).
+[Claude Code](https://docs.anthropic.com/en/docs/claude-code), [Codex CLI](https://developers.openai.com/codex/cli), [Gemini CLI](https://github.com/google-gemini/gemini-cli), [Cursor CLI](https://cursor.com/docs/cli/overview), [GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/cli-getting-started), [Grok Build](https://github.com/xai-org/grok-build), [Antigravity CLI](https://antigravity.google/docs/cli/getting-started), [Goose CLI](https://github.com/aaif-goose/goose), [OpenCode](https://opencode.ai/docs), [Kilo CLI](https://kilo.ai/docs/cli), [Aider](https://aider.chat/), [Qwen Code](https://github.com/QwenLM/qwen-code), [Kimi Code](https://github.com/MoonshotAI/kimi-code), [Factory Droid](https://docs.factory.ai/cli/getting-started/overview), [Warp (Oz CLI)](https://docs.warp.dev/reference/cli/cli) ve yerel modeller için tek turlu sohbet olarak [Ollama](https://ollama.com).
 
-Yeniden başlatmadan sonra kaldığı yerden devam etme, MCP pano araçları ve geçmişi sonraki ajana aktarma özellikleri CLI'a bağlıdır. [Her ajanın neleri desteklediğine](https://www.kangentic.com/features/agent-orchestration/#supported-agents) bakın.
+Yeniden başlatmanın ardından kaldığı yerden devam etme, MCP pano araçları ve geçmişi bir sonraki ajana aktarma CLI'a göre değişir. [Her ajanın neleri desteklediğine](https://www.kangentic.com/features/agent-orchestration/#supported-agents) bakın.
 
 ## Diller
 
-Kangentic'in arayüzü bu sayfanın üst kısmında listelenen tüm dillerde sunulur. Dili Settings > Language altından değiştirin; Kangentic seçilen dilde yeniden başlar. Çeviriler makine tarafından yapılmıştır ve incelemeye açıktır; bir çevirinin nasıl düzeltileceği [Çeviriler](../docs/contributing/translations.md) sayfasında açıklanır.
+Kangentic'in arayüzü bu sayfanın üst kısmında listelenen tüm dillerde sunulur. Dili Settings > Language altından değiştirin; Kangentic o dilde yeniden başlar. Çeviriler makine tarafından yapılmıştır ve incelemeye açıktır; bir çevirinin nasıl düzeltileceği [Çeviriler](../docs/contributing/translations.md) sayfasında açıklanır.
 
 ## Veriler ve gizlilik
 
-Panolarınız, görevleriniz ve konuşma dökümleriniz yerel bir SQLite veritabanında kalır. Ajan CLI'ları, terminalinizde olduğu gibi kendi sağlayıcılarına sizin hesaplarınızla bağlanır.
+Panolarınız, görevleriniz ve dökümleriniz yerel bir SQLite veritabanında kalır. Ajan CLI'ları, terminalinizde olduğu gibi kendi sağlayıcılarına sizin hesaplarınız üzerinden erişir.
 
-Sürüm derlemeleri varsayılan olarak anonim kullanım olayları (Umami) ve hata raporları (Sentry) gönderir. Kullanım olayları hiçbir zaman görev metni, istem veya kod içermez. İkisini birden kapatmak için `KANGENTIC_TELEMETRY=0`, yalnızca hata raporlarını kapatmak için `KANGENTIC_ERROR_REPORTING=0` ayarlayın. Uygulama içinde bu ayar için bir anahtar yoktur. Uygulama ayrıca güncellemeler ve duyurular için GitHub'ı denetler. Tam liste için [gizlilik politikasına](https://www.kangentic.com/privacy/) bakın.
+Sürüm derlemeleri varsayılan olarak anonim kullanım olayları (Umami) ve hata raporları (Sentry) gönderir. Kullanım olayları hiçbir zaman görev metni, istem veya kod içermez. İkisini birden kapatmak için `KANGENTIC_TELEMETRY=0`, yalnızca hata raporlarını kapatmak için `KANGENTIC_ERROR_REPORTING=0` ayarlayın. Uygulama içinde bunun için bir ayar yoktur. Uygulama ayrıca güncellemeler ve duyurular için GitHub'ı kontrol eder. Tam liste için [gizlilik politikasına](https://www.kangentic.com/privacy/) bakın.
 
 ## Belgeler
 
@@ -141,7 +141,7 @@ Sürüm derlemeleri varsayılan olarak anonim kullanım olayları (Umami) ve hat
 
 ## Geliştirme
 
-Kaynaktan derlemek için Node.js 22.14 veya sonrası ya da 24 veya sonrası gerekir.
+Kaynaktan derlemek için Node.js 22.14 veya üstü ya da 24 veya üstü gerekir.
 
 ```bash
 git clone https://github.com/Kangentic/kangentic.git
@@ -160,7 +160,7 @@ Proje yapısı, testler ve kurallar için [CONTRIBUTING.md](../CONTRIBUTING.md) 
 - Hata raporları için [GitHub Issues](https://github.com/Kangentic/kangentic/issues)
 - Herkese açık paylaşmak istemiyorsanız [support@kangentic.com](mailto:support@kangentic.com)
 
-Bir güvenlik sorunu bildirmek için [SECURITY.md](../SECURITY.md) dosyasına bakın.
+Bir güvenlik sorununu bildirmek için [SECURITY.md](../SECURITY.md) dosyasına bakın.
 
 ## Lisans
 

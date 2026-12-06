@@ -108,7 +108,7 @@ the embed client rebuilds its policy on every model change and project switch.
 `gpu_process_gone` follows the same shape for the GPU process (`src/main/diagnostics/gpu-health.ts`),
 mirroring Chromium's own judgment of GPU health: three deaths inside five minutes is also the point
 at which Chromium falls back to software compositing on its own
-(`GpuProcessHost::RecordProcessCrash`). `first` fires on the first death, `latched` on the third,
+(`GpuProcessHost::RecordProcessCrash`). `first` fires on the first fault death, `latched` on the third,
 counting FAULT deaths only (`isGpuFaultDeath`, see [Counted, not reported](error-reporting.md#counted-not-reported)): a kill, a Windows
 session-teardown exit or a death after the quit began is written to the record but never ticks, or every shutdown with the app open
 would read as a GPU death on the dashboard. Neither fires again for the rest of the RUN, even across a later decay reset and a fresh escalation -

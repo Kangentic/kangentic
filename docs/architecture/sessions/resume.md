@@ -443,7 +443,9 @@ session manager announces it (`'transcript-path'`) and `persistHookTranscriptPat
   The guard asks only when the agent reported a path, unless the adapter sets
   `provesConversationGoneWithoutReportedPath`. The Kilo CLI does: it keeps every conversation in
   `kilo.db` and reports no path, and its proof is a read-only lookup that finds no session row
-  for the id (`adapters/kilo/kilo-adapter.ts`).
+  for the id (`adapters/kilo/kilo-adapter.ts`). A `kilo.db` that is missing or will not open
+  read-only proves nothing, and neither does a WSL or SSH place or a folder that runs on a
+  `kilo serve` server.
 - **`unknown`** is everything else, and resumes exactly as before. Mocked CLIs write no status and
   no row path, so they land here structurally, which is what keeps the E2E resume specs passing.
 
@@ -614,9 +616,10 @@ The task therefore shows the `preparing` launch overlay from about 100ms after t
 The same mechanism generalizes to a **same-column respawn**: a live session forced to suspend and
 restart in place, not because the task moved to Done and back but because the destination column
 needs new CLI flags on a resumed process. `suspendLiveSessionForRespawn`
-(`src/main/ipc/handlers/task-move.ts`) is the shared helper behind all four triggers - a model
-change, a cross-agent handoff, an effort change to a concrete value, and a session-track
-switch (isolated-column entry/exit, or `always_spawn_new`) - and it emits its phase label
+(`src/main/ipc/handlers/task-move.ts`) is the shared helper behind all five triggers - a model
+change, a cross-agent handoff, an effort change to a concrete value, a move across the plan
+boundary from the mode the session reported, and a session-track switch (isolated-column
+entry/exit, or `always_spawn_new`) - and it emits its phase label
 (`switching-model` / `switching-agent` / `applying-settings` / `new-session`) as its first
 statement, before the record is even marked suspended. Without this, the suspend that begins the
 respawn left the card reading "Paused" and the detail offering a manual "Resume session" for the

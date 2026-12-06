@@ -337,8 +337,9 @@ it is paused you can move any card anywhere, so a task that started too early ca
 When the reopened card is back in Done, whoever moved it there, the workflow resumes by itself and
 a toast says "Workflow resumed". With several cards reopened, it resumes when the last one is back.
 Only a pause a reopen made resumes by itself: a workflow you paused by hand stays paused until you
-press Resume, and a Resume you press first just runs. A phone's drag counts as yours. An agent still
-cannot move a card out of Done.
+press Resume, and a Resume you press first just runs. A move that fails, or that a newer move of the
+card replaces, leaves the card in Done, and the workflow takes its pause back. A phone's drag counts
+as yours. An agent still cannot move a card out of Done.
 
 Resume brings back every agent the Pause stopped, each in the column its task is in now, and starts
 one, with the column's message, for a task in an agent column that has none. An agent already

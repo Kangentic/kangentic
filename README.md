@@ -59,7 +59,7 @@ A coding agent can carry a task on its own, and git worktrees let several run at
 
 - **One board, every agent.** Each card shows its model, how much of the context window is used, and what the agent last said, with a mark on the ones that need you.
 - **Kangentic Mobile.** Pair your phone once, then check on agents, answer the question one stopped on, and review its diff away from your desk. The connection is end-to-end encrypted, through Kangentic's relay or one you host. Get it on the [App Store](https://apps.apple.com/app/kangentic/id6794952339) or [Google Play](https://play.google.com/store/apps/details?id=com.kangentic.mobile).
-- **Fifteen agent CLIs.** Plan with Claude Code and build with Codex, or use one CLI everywhere. Kangentic runs the CLIs you already have with the credentials you already configured. No API key, no proxy, no Kangentic account.
+- **Sixteen agent CLIs.** Plan with Claude Code and build with Codex, or use one CLI everywhere. Kangentic runs the CLIs you already have with the credentials you already configured. No API key, no proxy, no Kangentic account.
 - **Agents on a remote host.** Put a project on a Linux machine you reach over SSH, and its repo, agents, builds, and tests run there. The board stays on your computer, and agents keep working through a dropped connection or after you quit the app. See [SSH remote hosts](https://www.kangentic.com/features/ssh-remote-hosts/) for setup and limits.
 - **Every project in one place.** Each repo gets its own board, and the Agent Monitor shows the agents running across all of them.
 - **Review on the board.** The Changes panel shows each task's diff and commit history. A linked pull request on GitHub or Azure DevOps shows its state and whether it is ready to merge.

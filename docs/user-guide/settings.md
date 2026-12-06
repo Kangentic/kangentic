@@ -397,3 +397,12 @@ The Developer tab exposes power-user diagnostics for the activity-detection subs
 | Setting | Description |
 |---------|-------------|
 | Activity Engine Debug Overlay | Show a floating overlay with live activity-engine state for every running session: current `ActivityReason`, raw counters (pending tools, subagent depth, background shells), and a ring buffer of recent state transitions. Toggle from anywhere with Ctrl+Alt+Shift+D. Polls every 2 seconds while open; lazy-disables the IPC when closed. |
+| Persistent console logs | Also saves info, debug and log output to `.kangentic/logs`, beside the errors and warnings always kept. |
+| Crash reports | Every crash writes a record with its source-mapped stack to `.kangentic/logs/crashes`. Always on, so it has no switch. |
+| Record IPC traffic | Logs each IPC call to `.kangentic/logs` with mutating channels redacted. On by default only in `/preview`. |
+
+A development build adds four more rows, which a release build does not show: Inspection bridge
+(serves the devtools MCP tools on a localhost port with no auth), Allow unsafe operations (lets those
+tools run JavaScript in the renderer, inject activity events and send raw terminal input), Stall
+profiler (names the heaviest functions of each main-process stall), and Dev triggers (buttons that
+open surfaces a dev session cannot reach on its own).

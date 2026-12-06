@@ -16,6 +16,7 @@ sources:
   - resource: src/main/remote/link/link-hub.ts
   - resource: src/main/remote/host-router.ts
   - resource: src/main/remote/remote-launch.ts
+  - resource: src/main/pty/spawn/remote-spawn.ts
   - resource: src/main/remote/remote-session-relay.ts
   - resource: src/main/remote/host-paths.ts
   - resource: src/main/remote/host-transfer.ts

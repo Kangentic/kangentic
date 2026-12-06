@@ -89,9 +89,9 @@ Ollama, for the same reason.
 
 It never pauses an agent whose task is open, however long it waits on you. A task is open while its
 window is, on the board or in the Agent Monitor, or while a paired phone has its screen open. The
-minutes start over when you close it. A task shown only in the bottom panel is not open. Neither is
-a window in a project you switched away from: its agent can pause, and it resumes when you switch
-back. A window you leave open overnight keeps its agent running, and a project's Stop script does
+minutes start over when you close it. A task shown only in the bottom panel is not open. A window
+you left open in a project you switched away from still counts, so its agent keeps running: close
+the window to let the agent pause. A window you leave open overnight keeps its agent running, and a project's Stop script does
 not run for it.
 
 The agent stays paused until you come back to it, and a restart does not bring it back. Open the

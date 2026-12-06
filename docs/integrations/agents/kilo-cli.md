@@ -40,7 +40,7 @@ kilo [--auto] --session <id> [--agent plan|code] [--model <provider/model>]
 - A resume states the column's agent and model, as a fresh spawn does (see Permission Modes for why).
 - `--model` takes the id whole. Gateway ids carry more than one slash (`kilo/aion-labs/aion-2.0`).
 - Every local spawn sets `KILO_NO_DAEMON=1`. With a `kilo daemon` running, plain `kilo` joins the daemon instead of starting its own server, and the daemon never reads the spawn's `KILO_CONFIG_CONTENT`, so the activity plugin did not load (zero events). With the variable set, it did.
-- `KILO_CONFIG_CONTENT` carries the activity plugin, the `kangentic` MCP entry, and the allow rule below.
+- `KILO_CONFIG_CONTENT` carries the activity plugin, the `kangentic` MCP entry, and the allow rule below. The plugin goes in only when the spawn has an events output path and the packaged plugin script exists. The MCP entry and the allow rule go in only when the MCP server is enabled with a URL and token. A read-only launch sets the allow rule either way.
 
 ## Permission Modes
 
@@ -81,7 +81,7 @@ A typed answer stays in Plan and approves nothing too. The question waits as a p
 
 `kangenticMcp` is `per-session`: each spawn names Kangentic's server in `KILO_CONFIG_CONTENT.mcp.kangentic` with its own URL and token. Kilo registers an MCP tool as `<server>_<tool>`, so Kangentic's tools are `kangentic_kangentic_*`.
 
-Kilo adds an `ask` rule for every MCP server's tools in its `plan` and `ask` agents. In Plan a `kangentic_*` call stopped on an approval prompt; in Code it ran. A top-level `permission: {"kangentic_*": "allow"}` did not lift it, because Plan applies its MCP rule after the user's rules. `agent.plan.permission` and `agent.ask.permission` with `{"kangentic_*": "allow"}` did, since Kilo merges an agent's own permission last. The spawn sets both. This is the Kilo version of the Claude adapter's `mcp__kangentic` allow rule: it lets Kangentic's own tools through and changes no other permission.
+Kilo adds an `ask` rule for every MCP server's tools in its `plan` and `ask` agents. In Plan a `kangentic_*` call stopped on an approval prompt; in Code it ran. A top-level `permission: {"kangentic_*": "allow"}` did not lift it, because Plan applies its MCP rule after the user's rules. `agent.plan.permission` and `agent.ask.permission` with `{"kangentic_*": "allow"}` did, since Kilo merges an agent's own permission last. The spawn sets both when it names Kangentic's MCP server. This is the Kilo version of the Claude adapter's `mcp__kangentic` allow rule: it lets Kangentic's own tools through and changes no other permission.
 
 ## Read-only launch
 
@@ -136,14 +136,14 @@ There is no `identifyUserSetupFailure`. Kilo ships as a compiled binary whose st
 
 ## Answer runs
 
-`kilo run --agent plan --format json --pure [--model <m>] "<prompt>"` with `KILO_NO_DAEMON=1` and an inline MCP entry and the `agent.plan` allow rule, then `kilo session delete <id>`. `--pure` still loads an MCP server named in `KILO_CONFIG_CONTENT`.
+`kilo run --agent plan --format json --pure [--model <m>] "<prompt>"` with `KILO_NO_DAEMON=1`, then `kilo session delete <id>` (`kiloAnswerEnv`). When the run has a search server, `KILO_CONFIG_CONTENT` adds an inline MCP entry and `KILO_KANGENTIC_TOOL_ALLOW`, the `kangentic_*` allow rule for both the `plan` and `ask` agents. `--pure` still loads an MCP server named in `KILO_CONFIG_CONTENT`.
 
 ## Remote Execution
 
 A project can run Kilo against a `kilo serve` server instead of on this computer.
 
 - **Auth.** Basic auth, username `kilo` by default (the server answered 401 to `opencode`). A different username goes on the command line as `-u`. The password goes in `KILO_SERVER_PASSWORD`, never on the command line, so it stays out of the scrollback and the process list.
-- **Fresh start.** `createSessionId` makes the session on the server before launch:
+- **Fresh start.** The adapter's `createSessionId`, through `createKiloServerSession`, makes the session on the server before launch:
   1. `GET /file?path=.&directory=<folder>`: 200 means the folder exists. The server accepts a session in a folder that does not exist and fails only at the first tool call, so this check comes first.
   2. `POST /session?directory=<folder>`.
   3. With a prompt, `POST /session/<id>/prompt_async?directory=<folder>` with the column's agent and the prompt, and no model, so the server's own model runs.
@@ -151,7 +151,7 @@ A project can run Kilo against a `kilo serve` server instead of on this computer
 
   When a step fails, the spawn stops with the reason (folder not found, username or password refused, server unreachable) as a configuration error the user can fix.
 
-  A spawn that stops after step 3 and before `attach` starts (a move aborted it, or a launch step threw) calls `abandonFreshSession`, which sends `POST /session/<id>/abort` and `DELETE /session/<id>`, so the first turn does not run on with no terminal attached.
+  A spawn that stops after step 3 and before `attach` starts (a move aborted it, or a launch step threw) calls the adapter's `abandonFreshSession`, which through `abandonKiloServerSession` sends `POST /session/<id>/abort` and `DELETE /session/<id>`, so the first turn does not run on with no terminal attached. It never throws: a request that fails leaves the session on the server.
 - **Resume.** `kilo attach ... --session <id>`, with the message typed. `attach` takes no `--agent`, so a remote session resumes in the agent it last used, and with no plugin it reports no plan mode, so a move across the plan boundary does not restart it. The plan follow-up still shows in the attached TUI, but with no plugin Kangentic does not see the answer, so the card does not move on its own.
 - **Transcript.** `GET /session/<id>/message` through OpenCode's remote reader.
 - **What the server owns.** Providers, models and MCP tools. No activity plugin and no Kangentic MCP reach it, so activity comes from PTY output.
