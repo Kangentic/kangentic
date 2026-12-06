@@ -65,6 +65,14 @@
  *   1.2.0-beta.18  churn     survived 1500 rounds, rss 37 MB to 77 MB
  *   1.2.0-beta.18  churn     --no-release, 100 rounds: rss 37 MB to 702 MB
  *   1.2.0-beta.18  pid       0 at the return, set at 42 ms, first output at 51 ms
+ *
+ * Measured 2026-12-05 on the same machine, Electron 45.6.1, 16 children, one
+ * worker per mode:
+ *   1.2.0-beta.19  kill      survived 500 rounds, rss 37 MB to 491 MB
+ *   1.2.0-beta.19  natural   survived 200 rounds, rss 40 MB to 247 MB
+ *   1.2.0-beta.19  churn     survived 1500 rounds, rss 37 MB to 73 MB
+ *   1.2.0-beta.19  churn     --no-release, 100 rounds: rss 37 MB to 704 MB
+ *   1.2.0-beta.19  pid       0 at the return, set at 47 ms, first output at 56 ms
  */
 const path = require('node:path');
 const fs = require('node:fs');
