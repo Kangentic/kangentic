@@ -51,6 +51,21 @@ describe('refreshIssueLinkTitles', () => {
     expect(lookUp).toHaveBeenCalledTimes(1);
   });
 
+  it('fills the title of a pull request linked as an issue (#1369)', async () => {
+    const { database, links, makeTask } = freshProject();
+    const url = 'https://github.com/microsoft/winget-pkgs/pull/474339';
+    const task = makeTask('Winget', [{
+      url, tracker: 'github', issue_id: '474339', display_id: '#474339', repository: 'microsoft/winget-pkgs', title: null,
+    }]);
+    const lookUp = vi.fn().mockResolvedValue({ status: 'found', title: 'New package' });
+
+    const touched = await refreshIssueLinkTitles(nextProjectId(), database, { lookUp });
+
+    expect(lookUp).toHaveBeenCalledWith(expect.objectContaining({ url, pullRequest: true }));
+    expect(touched).toEqual([task.id]);
+    expect(links.list({ taskId: task.id })[0].title).toBe('New package');
+  });
+
   it('asks once per url across tasks and titles every task that holds it', async () => {
     const { database, links, makeTask } = freshProject();
     const first = makeTask('First', [issueLink(1)]);

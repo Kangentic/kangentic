@@ -49,6 +49,8 @@ function makePreConfig(options: {
   // move keeps the branch. The dialog then states the branch is kept and never
   // warns about only-local commits. Defaults to the mock global (true).
   autoCleanup?: boolean;
+  // The task's linked pull request. Unlinked by default.
+  pullRequest?: { number: number; url: string };
 } = {}): string {
   // Project-config override applied via projectConfigs so config.get() (which
   // merges the current project's overrides) returns the desired autoCleanup.
@@ -117,8 +119,8 @@ function makePreConfig(options: {
         session_id: null,
         worktree_path: '/mock/worktrees/ready-to-ship',
         branch_name: ${branchNameLiteral},
-        pr_number: null,
-        pr_url: null,
+        pr_number: ${JSON.stringify(options.pullRequest?.number ?? null)},
+        pr_url: ${JSON.stringify(options.pullRequest?.url ?? null)},
         base_branch: 'main',
         use_worktree: 1,
         labels: [],
@@ -477,9 +479,13 @@ test.describe('Move to Done - Delete Worktree Confirmation', () => {
   // For every worktree task dropped on Done, the probe must fire. A future
   // short-circuit that skips the probe based on any config flag or clean-state
   // assumption would silently remove the safety net.
+  //
+  // It also carries the PR URL beside the number (#1369), so main never reads a
+  // PR in another repository as this repository's PR of that number.
   // ---------------------------------------------------------------------------
   test('the probe always fires for worktree tasks', async () => {
-    const { browser, page } = await launchWithState(makePreConfig());
+    const pullRequest = { number: 42, url: 'https://github.com/other-org/other-repo/pull/42' };
+    const { browser, page } = await launchWithState(makePreConfig({ pullRequest }));
 
     try {
       await page.locator('[data-swimlane-name="Done"]').waitFor({ state: 'visible', timeout: 15000 });
@@ -501,6 +507,7 @@ test.describe('Move to Done - Delete Worktree Confirmation', () => {
           electronAPI: { git: { checkPendingChanges: () => Promise<{ hasPendingChanges: boolean; uncommittedFileCount: number; unpushedCommitCount: number; currentBranch: string | null }> } };
         }).electronAPI.git.checkPendingChanges = async function (...args) {
           (window as unknown as { __checkPendingChangesCalled: boolean }).__checkPendingChangesCalled = true;
+          (window as unknown as { __checkPendingChangesInput: unknown }).__checkPendingChangesInput = (args as unknown[])[0];
           return originalFn.apply(this, args as []);
         };
       });
@@ -516,6 +523,9 @@ test.describe('Move to Done - Delete Worktree Confirmation', () => {
       await expect.poll(async () => page.evaluate(
         () => (window as unknown as { __checkPendingChangesCalled: boolean }).__checkPendingChangesCalled,
       ), { timeout: 2000 }).toBe(true);
+      expect(await page.evaluate(
+        () => (window as unknown as { __checkPendingChangesInput: unknown }).__checkPendingChangesInput,
+      )).toMatchObject({ prNumber: pullRequest.number, prUrl: pullRequest.url });
     } finally {
       await browser.close();
     }

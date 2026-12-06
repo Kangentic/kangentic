@@ -42,12 +42,17 @@ vi.mock('../../src/main/git/local-only-commits', () => ({
 }));
 
 // git-diff.ts imports these at module scope; stub them so the import resolves
-// without Electron or real git wiring (the handler registration is unused here).
+// without Electron or real git wiring. One case reads a registered handler off
+// the ipcMain stub.
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn(), on: vi.fn() } }));
 vi.mock('../../src/main/git/diff-service', () => ({ DiffService: class {} }));
 vi.mock('../../src/main/git/diff-watcher', () => ({ DiffWatcher: class {} }));
 
-import { probePendingChanges } from '../../src/main/ipc/handlers/git-diff';
+import { ipcMain } from 'electron';
+import { probePendingChanges, registerGitDiffHandlers } from '../../src/main/ipc/handlers/git-diff';
+import { IPC } from '../../src/shared/ipc-channels';
+import type { IpcContext } from '../../src/main/ipc/ipc-context';
+import type { GitPendingChangesInput } from '../../src/shared/types';
 import type { PrMergeContext } from '../../src/main/git/local-only-commits';
 import { setRemoteWorktreeResolver } from '../../src/main/git/remote-worktree';
 import type { RemoteWorktreeBackend } from '../../src/main/git/remote-worktree';
@@ -217,6 +222,20 @@ describe('probePendingChanges', () => {
     await probePendingChanges('/mock/worktree', { autoCleanup: true, prNumber: 7, prState: 'open' });
 
     expect(mockCountLocalOnlyCommits).toHaveBeenCalledWith('/mock/worktree', { prNumber: 7, prState: 'open' });
+  });
+
+  // #1369: without the URL, a PR in another repository has its number looked up
+  // here, and an unrelated merged PR would hide commits the Done move deletes.
+  it('the pending-changes handler hands the PR URL through to the count', async () => {
+    mockGit.raw.mockResolvedValue('origin\n');
+    registerGitDiffHandlers({ diffWatcher: { subscribe: vi.fn() }, mainWindow: null } as unknown as IpcContext);
+    const registration = vi.mocked(ipcMain.handle).mock.calls.find(([channel]) => channel === IPC.GIT_CHECK_PENDING_CHANGES);
+    const handler = registration?.[1] as (event: unknown, input: GitPendingChangesInput) => Promise<unknown>;
+    const prUrl = 'https://github.com/other-org/other-repo/pull/7';
+
+    await handler({}, { checkPath: '/mock/worktree', autoCleanup: true, prNumber: 7, prState: 'open', prUrl });
+
+    expect(mockCountLocalOnlyCommits).toHaveBeenCalledWith('/mock/worktree', { prNumber: 7, prState: 'open', prUrl });
   });
 
   it('refreshes remote-tracking refs before counting', async () => {
