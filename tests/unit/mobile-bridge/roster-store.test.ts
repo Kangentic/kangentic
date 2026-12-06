@@ -561,6 +561,34 @@ describe('revokeDevice', () => {
     const secondPersisted = JSON.parse(secondPersistedJson) as { devices: unknown[] };
     expect(secondPersisted.devices).toEqual([]);
   });
+
+  it('leaves each remaining phone at its own level and dev-rig mark, signed so it still reads back', () => {
+    // A revoke rewrites every survivor's entry. A survivor whose access fields
+    // were dropped or signed wrong would read back as Full (no fields) or
+    // Custom (bad signature), and a narrowed phone would silently widen.
+    const identity = testIdentity();
+    // No roster file yet, then each write becomes what the next read returns, as the real file does.
+    readFileSyncSpy.mockImplementation(() => {
+      throw Object.assign(new Error('ENOENT: no such file or directory'), { code: 'ENOENT' });
+    });
+    writeFileSyncSpy.mockImplementation((_filePath, data) => {
+      readFileSyncSpy.mockReturnValue(data);
+    });
+    addOrReplaceDevice(identity, { ...fakeDeviceInput({ deviceId: 'view-phone' }), accessLevel: 'view', addedByDevRig: true });
+    addOrReplaceDevice(identity, { ...fakeDeviceInput({ deviceId: 'custom-phone' }), accessLevel: 'custom' });
+    addOrReplaceDevice(identity, { ...fakeDeviceInput({ deviceId: 'full-phone' }), accessLevel: 'full' });
+
+    revokeDevice(identity, 'full-phone');
+
+    const survivors = loadRoster(identity).devices;
+    expect(survivors.map((device) => [device.deviceId, device.accessLevel, device.addedByDevRig])).toEqual([
+      ['view-phone', 'view', true],
+      ['custom-phone', 'custom', false],
+    ]);
+    for (const survivor of survivors) {
+      expect(verifyRosterEntry(identity.masterSigningKeyPair.publicKey, survivor)).toBe(true);
+    }
+  });
 });
 
 describe('clearRoster', () => {
