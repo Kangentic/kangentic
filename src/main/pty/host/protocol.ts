@@ -109,7 +109,7 @@ export type PtyHostHandledErrorCode =
   | 'spawn_worker_fallback'
   /** A Stop script's process scan failed, so the script never runs after a pause. */
   | 'task_tree_probe'
-  /** The low-memory census's scan failed, so the spell's census event carries nothing. */
+  /** The low-memory census's scan failed, so the census reads `failed`, sent once per run. */
   | 'host_memory_census'
   /** The Toolhelp process listing failed, and the PowerShell probe stands in for the host's life. */
   | 'process_table_fallback'
