@@ -189,6 +189,35 @@ test('opening a workflow opens its agent in the pane, and Pause and Resume stop 
   }
 });
 
+test('deleting a workflow ends its agent: the session leaves the list and the renderer hears the removal', async () => {
+  const { browser, page } = await launch();
+  try {
+    const sessionId = await agentSessionId(page);
+    const agentSessionIds = () => page.evaluate(async (workflowId) => (await window.electronAPI.sessions.list())
+      .filter((session) => session.workflowId === workflowId).map((session) => session.id), WORKFLOW_ID);
+    expect(await agentSessionIds(), 'the open pane started the workflow\'s agent').toContain(sessionId);
+    // The push main sends when endWorkflowAgent removes the row (a second listener beside the store's own).
+    await page.evaluate(() => {
+      const removedIds: string[] = [];
+      (window as unknown as { __removedIds: string[] }).__removedIds = removedIds;
+      window.electronAPI.sessions.onRemoved((removedId: string) => { removedIds.push(removedId); });
+    });
+
+    await byTestId(page, 'workflow-name').click();
+    await byTestId(page, 'workflow-delete').click();
+    await byTestId(page, 'workflow-delete-confirm-confirm').click();
+    await expect(byTestId(page, 'workflows-list')).toBeVisible();
+
+    await expect.poll(agentSessionIds, { message: 'the deleted workflow\'s agent is gone from the session list' }).toEqual([]);
+    expect(
+      await page.evaluate(() => (window as unknown as { __removedIds: string[] }).__removedIds),
+      'and the removal was pushed to the renderer',
+    ).toContain(sessionId);
+  } finally {
+    await browser.close();
+  }
+});
+
 test('the pane\'s header sits on the raised fill, and its collapse control is named Collapse agent', async () => {
   const { browser, page } = await launch();
   try {
