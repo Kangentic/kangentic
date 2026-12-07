@@ -53,7 +53,7 @@ export interface TransientSessionEntry {
 export type TransientKillOutcome = 'killed' | 'no-session' | 'failed';
 
 /** What a rail row's menu can ask a terminal's window to open once it is expanded. */
-export type CommandTerminalWindowAction = 'commands' | 'switch-branch' | 'toggle-changes' | 'toggle-browser' | 'rename';
+export type CommandTerminalWindowAction = 'commands' | 'switch-branch' | 'toggle-changes' | 'toggle-browser' | 'toggle-shell' | 'rename';
 
 /** Composite map key. One Command Terminal window owns one (project, slot) PTY. */
 export function transientKey(projectId: string, slot: string): string {

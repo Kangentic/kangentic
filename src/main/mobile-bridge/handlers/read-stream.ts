@@ -1,3 +1,4 @@
+import { isShellPaneSession } from '../../../shared/session-owner';
 import {
   encodeMessageFailure,
   MAX_DECODED_LENGTH,
@@ -782,7 +783,8 @@ export async function handleReadStream(
   }
 
   const liveSession = context.sessionManager.getSession(payload.sessionId);
-  if (!liveSession) {
+  // A phone never sees a shell pane (#1302): its id is no session to a phone.
+  if (!liveSession || isShellPaneSession(liveSession)) {
     return unknownSessionRefusal(request, payload.sessionId);
   }
 

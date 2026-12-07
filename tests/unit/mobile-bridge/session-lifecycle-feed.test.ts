@@ -166,6 +166,20 @@ describe('SessionLifecycleBoardFeed', () => {
       expect(eventsEmitted()).toEqual([]);
     });
 
+    it('says nothing about a shell pane (#1302): a phone never sees one, as a task or as a terminal', () => {
+      // Transient with no workflow, so without its own check it would read as a Command Terminal.
+      const taskShell = terminalFixture({ id: 'shell-1', taskId: 'shell-made-up', commandTerminalSlot: null, shellFor: { kind: 'task', taskId: 'task-1' } });
+      const terminalShell = terminalFixture({ id: 'shell-2', taskId: 'shell-made-up-2', commandTerminalSlot: null, shellFor: { kind: 'command-terminal', slot: 'slot-1' } });
+      for (const shell of [taskShell, terminalShell]) {
+        sessionManager.getSession.mockReturnValue(shell);
+        sessionManager.emit('session-changed', shell.id, shell);
+        sessionManager.emit('exit', shell.id, 0, false);
+        sessionManager.emit('session-removed', shell.id, { ...shell, status: 'exited' });
+      }
+      vi.advanceTimersByTime(5000);
+      expect(eventsEmitted()).toEqual([]);
+    });
+
     it('announces a start once, with the session id, and stays quiet on a status-only change', () => {
       sessionManager.emit('session-changed', 'term-1', terminalFixture());
       // An agent session id captured, say: same label, no news for the phone.

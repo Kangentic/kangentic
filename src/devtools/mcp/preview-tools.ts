@@ -35,6 +35,12 @@ import {
  */
 
 const DEFAULT_TIMEOUT_MS = 5000;
+/**
+ * A screenshot of the preview's own window. Each capture is bounded at 5 s, and
+ * the bridge tries a minimized window twice (`captureOwnWindow`, #1302), so two
+ * misses take just over 10 s. This lets that case answer with its own error.
+ */
+const OWN_WINDOW_CAPTURE_TIMEOUT_MS = 16_000;
 /** The longest window `/scroll-latency` records; the route caps a drive to fit it. */
 const SCROLL_LATENCY_MAX_WINDOW_MS = 110_000;
 
@@ -691,7 +697,7 @@ export function registerDevtoolsPreviewTools(
             maxKb,
           },
           instanceId,
-          timeoutMs: 10000,
+          timeoutMs: OWN_WINDOW_CAPTURE_TIMEOUT_MS,
         }),
         'screenshot',
       ),
@@ -719,7 +725,7 @@ export function registerDevtoolsPreviewTools(
           path: '/screenshot-element',
           query: { selector, format, quality, maxBytes, maxKb },
           instanceId,
-          timeoutMs: 10000,
+          timeoutMs: OWN_WINDOW_CAPTURE_TIMEOUT_MS,
         }),
         'element',
       ),

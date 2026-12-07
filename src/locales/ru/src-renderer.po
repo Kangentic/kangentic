@@ -998,6 +998,11 @@ msgstr "Не удалось сохранить задачу"
 msgid "Couldn't show file"
 msgstr "Не удалось показать файл"
 
+#: src/renderer/stores/session-store/shell-pane-slice.ts
+#, fuzzy
+msgid "Couldn't start shell"
+msgstr "Не удалось запустить оболочку"
+
 #: src/renderer/stores/workflow-store.ts
 #, fuzzy
 msgid "Couldn't start the workflow"
@@ -1913,6 +1918,10 @@ msgstr "Настройки"
 msgid "Setup script failed"
 msgstr "Ошибка скрипта настройки"
 
+#: src/renderer/hooks/useProjectRelocation.tsx
+msgid "Shell"
+msgstr "Оболочка"
+
 #: src/renderer/components/DataTable.tsx
 #, fuzzy
 msgid "Shift+Click adds a secondary sort"
@@ -2112,6 +2121,16 @@ msgstr "Работающий агент применит его при след�
 #, fuzzy
 msgid "The session was already running."
 msgstr "Сеанс уже был запущен."
+
+#: src/renderer/pop-out/roots/PopOutShellRoot.tsx
+#, fuzzy
+msgid "The shell could not be read"
+msgstr "Не удалось прочитать оболочку"
+
+#: src/renderer/pop-out/roots/PopOutShellRoot.tsx
+#, fuzzy
+msgid "The shell has ended"
+msgstr "Оболочка завершила работу"
 
 #: src/renderer/pop-out/roots/PopOutChangesRoot.tsx
 #, fuzzy

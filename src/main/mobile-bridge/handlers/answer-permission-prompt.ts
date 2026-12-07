@@ -1,3 +1,4 @@
+import { isShellPaneSession } from '../../../shared/session-owner';
 import { parseCapabilityRequestPayload, type AnswerPermissionPromptResponsePayload, type CapabilityRequestMessage, type CapabilityResponseMessage, type JsonValue } from '@kangentic/protocol';
 import type { IpcContext } from '../../ipc/ipc-context';
 import { buildPermissionPromptId } from './permission-prompt-id';
@@ -20,7 +21,8 @@ export function handleAnswerPermissionPrompt(
   const payload = parseCapabilityRequestPayload('answer-permission-prompt', request.payload);
 
   const session = context.sessionManager.getSession(payload.sessionId);
-  if (!session) {
+  // A phone never sees a shell pane (#1302): its id is no session to a phone.
+  if (!session || isShellPaneSession(session)) {
     return unknownSessionRefusal(request, payload.sessionId);
   }
 

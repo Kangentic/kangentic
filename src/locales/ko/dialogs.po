@@ -2020,6 +2020,11 @@ msgstr "설명 숨기기"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
+msgid "Hide shell"
+msgstr "셸 숨기기"
+
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "Hide workflow"
 msgstr "워크플로 숨기기"
 
@@ -3495,6 +3500,11 @@ msgstr "폴더에 표시"
 msgid "Show less"
 msgstr "간단히 표시"
 
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
+msgid "Show shell"
+msgstr "셸 표시"
+
 #: src/renderer/components/dialogs/task-detail/changes/DiffViewer.tsx
 #, fuzzy
 msgid "Show text diff"
@@ -4009,6 +4019,11 @@ msgstr "브라우저 전환"
 #, fuzzy
 msgid "Toggle changes"
 msgstr "변경 내용 전환"
+
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
+msgid "Toggle shell"
+msgstr "셸 전환"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy

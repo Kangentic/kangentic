@@ -454,6 +454,25 @@ export const KEYBINDINGS: readonly KeybindingDefinition[] = [
     rebindable: true,
   },
   {
+    id: 'taskDetail.toggleShell',
+    label: msg`Toggle shell`,
+    description: msg`Show or hide a shell in the task's folder, beside its agent.`,
+    group: 'Task Detail',
+    scope: 'task-dialog',
+    defaultCombo: 'Mod+Shift+T',
+    rebindable: true,
+  },
+  {
+    // Same default as the task window's: the two scopes never hold the keyboard at once.
+    id: 'commandTerminal.toggleShell',
+    label: msg`Toggle Command Terminal shell`,
+    description: msg`Show or hide a shell in the project folder, beside the focused Command Terminal.`,
+    group: 'General',
+    scope: 'command-bar',
+    defaultCombo: 'Mod+Shift+T',
+    rebindable: true,
+  },
+  {
     id: 'taskDetail.toggleChanges',
     label: msg`Toggle Changes panel`,
     description: msg`Show or hide the changes (diff) panel inside the task detail dialog.`,

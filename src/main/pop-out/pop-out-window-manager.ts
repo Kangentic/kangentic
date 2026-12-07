@@ -11,6 +11,7 @@ import { createChokepointReporter } from '../analytics/handled-report';
 import { mirrorRendererConsole } from '../diagnostics/log-mirror';
 import { localeArgument } from '../i18n/main-i18n';
 import { IPC } from '../../shared/ipc-channels';
+import { showMinimizedInactive } from '../platform/show-minimized-inactive';
 
 /** A pop-out whose own page failed to load (`did-fail-load`), by kind and Chromium's code. */
 const popOutLoadReporter = createChokepointReporter('pop_out_load');
@@ -60,6 +61,11 @@ interface PopOutOpenContext {
    *  hidden window built after the main window's sweep would hold the window
    *  count above zero, and the app could not quit. */
   canPrewarm: () => boolean;
+  /** Dev only: true while a background-launched preview's main window is
+   *  minimized (#1302). A pop-out then opens minimized, and a reopen or focus
+   *  never restores it, so a click an agent drives through the dev bridge cannot
+   *  put a window over what the user is doing. Absent in production. */
+  stayInBackground?: () => boolean;
 }
 
 type SavedPopOutBounds = NonNullable<ReturnType<typeof resolvePopOutBounds>>;
@@ -183,6 +189,7 @@ export class PopOutWindowManager {
     const key = popOutInstanceKey(kind, params);
     const existing = this.windows.get(key);
     if (existing && !existing.window.isDestroyed()) {
+      if (__KANGENTIC_DEV__ && this.staysInBackground()) return existing.window;
       if (existing.window.isMinimized()) existing.window.restore();
       if (takeFocus) existing.window.focus();
       return existing.window;
@@ -329,8 +336,14 @@ export class PopOutWindowManager {
   focus<K extends PopOutKind>(kind: K, params: PopOutParams<K>): void {
     const tracked = this.windows.get(popOutInstanceKey(kind, params));
     if (!tracked || tracked.window.isDestroyed()) return;
+    if (__KANGENTIC_DEV__ && this.staysInBackground()) return;
     if (tracked.window.isMinimized()) tracked.window.restore();
     tracked.window.focus();
+  }
+
+  /** A background dev preview's check; `__KANGENTIC_DEV__` drops it, and every branch on it, from production. */
+  private staysInBackground(): boolean {
+    return __KANGENTIC_DEV__ && (this.openContext?.stayInBackground?.() ?? false);
   }
 
   close<K extends PopOutKind>(kind: K, params: PopOutParams<K>): void {
@@ -686,6 +699,12 @@ export class PopOutWindowManager {
     const win = built.window;
     if (built.revealed || !request || !built.pageReady || win.isDestroyed()) return;
     built.revealed = true;
+    // A background preview (#1302): shown minimized and never activated, where
+    // show() would take the user's foreground.
+    if (__KANGENTIC_DEV__ && this.staysInBackground()) {
+      void showMinimizedInactive(win);
+      return;
+    }
     if (request.maximize) win.maximize();
     // `showInactive` rather than `show` for an agent-initiated open: it puts
     // the window on screen without raising it over what the user is doing or

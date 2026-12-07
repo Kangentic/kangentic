@@ -635,7 +635,7 @@ describe('TASK_MOVE AbortError cleanup', () => {
     expect(taskIdArg).toBeDefined();
 
     // removeByTaskId must have been called inside the locked micro-step cleanup.
-    expect(context.sessionManager.removeByTaskId).toHaveBeenCalledWith('task-abort');
+    expect(context.sessionManager.removeByTaskId).toHaveBeenCalledWith('task-abort', { keepShellPanes: true });
 
     // session_id must have been nulled in the locked micro-step. The rollback's
     // getById sees the partial session_id (sess-partial) injected by the

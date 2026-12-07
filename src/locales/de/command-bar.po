@@ -201,6 +201,12 @@ msgstr "Panel ausblenden"
 msgid "Hide rail"
 msgstr "Leiste ausblenden"
 
+#: src/renderer/components/command-bar/CommandTerminalMenuItems.tsx
+#: src/renderer/components/command-bar/CommandTerminalWindow.tsx
+#, fuzzy
+msgid "Hide shell"
+msgstr "Shell ausblenden"
+
 #: src/renderer/components/command-bar/CommandTerminalRail.tsx
 #, fuzzy
 msgid "In conversations"
@@ -361,6 +367,12 @@ msgstr "Änderungen anzeigen"
 msgid "Show rail"
 msgstr "Leiste einblenden"
 
+#: src/renderer/components/command-bar/CommandTerminalMenuItems.tsx
+#: src/renderer/components/command-bar/CommandTerminalWindow.tsx
+#, fuzzy
+msgid "Show shell"
+msgstr "Shell anzeigen"
+
 #: src/renderer/components/command-bar/CommandTerminalWindow.tsx
 #, fuzzy
 msgid "Starting Command Terminal..."
@@ -416,6 +428,11 @@ msgstr "Browser umschalten"
 #, fuzzy
 msgid "Toggle changes"
 msgstr "Änderungen umschalten"
+
+#: src/renderer/components/command-bar/CommandTerminalWindow.tsx
+#, fuzzy
+msgid "Toggle shell"
+msgstr "Shell umschalten"
 
 #: src/renderer/components/command-bar/CommandTerminalRail.tsx
 #, fuzzy

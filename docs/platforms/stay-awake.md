@@ -34,6 +34,9 @@ Two consequences follow, and both are intended:
 - A Command Terminal is never paused (`.claude/rules/command-terminal.md`), so an open one holds
   until it is closed.
 
+A shell pane never holds. It runs no agent and is never paused, so a hidden one left open beside
+its task would keep the computer awake until the task reached Done.
+
 `StayAwakeHolder` keeps the set of running session ids from the session manager's
 `session-changed` events, and rebuilds it from `listSessions()` when it attaches, on every `exit`
 and `session-removed`, and whenever the pty host is lost or restarted. An exit rebuilds rather than

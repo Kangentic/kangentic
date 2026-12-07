@@ -331,6 +331,8 @@ interface MockSessionManager {
   getSession: ReturnType<typeof vi.fn>;
   findLiveSessionByTaskId: ReturnType<typeof vi.fn>;
   reapTaskProcesses: ReturnType<typeof vi.fn>;
+  listShellPanesOfTask: ReturnType<typeof vi.fn>;
+  endShellPane: ReturnType<typeof vi.fn>;
 }
 
 function makeSessionManager(): MockSessionManager {
@@ -343,6 +345,9 @@ function makeSessionManager(): MockSessionManager {
     killByTaskId: vi.fn(),
     listSessions: vi.fn(() => []),
     suspend: vi.fn(async () => { callOrder.push('suspend'); }),
+    // The task's shell pane (#1302): one per test that sets it, ended at Done before the reap.
+    listShellPanesOfTask: vi.fn(() => []),
+    endShellPane: vi.fn(async () => { callOrder.push('endShellPane'); }),
     drainQueue: vi.fn(),
     columnBlocks: vi.fn(() => false),
     isResuming: vi.fn(() => false),
@@ -785,7 +790,7 @@ describe('Stop script wiring (static scans)', () => {
     const calls = moveSource.match(/await cleanupTaskResources\([^;]*\);/g) ?? [];
 
     expect(calls.length).toBeGreaterThan(0);
-    for (const call of calls) expect(call).toMatch(/\{ signal \}\)/);
+    for (const call of calls) expect(call).toMatch(/\{\s*signal\b/);
     // And the Done move's own reap carries it too.
     const doneReaps = moveSource.match(/await reapTaskLeftovers\([^;]*\);/g) ?? [];
     expect(doneReaps.length).toBeGreaterThan(0);
@@ -1481,6 +1486,31 @@ describe('handleTaskMove Done branch: suspend -> close windows -> reap -> delete
     // The move's signal goes with it, so a second move of the task cancels the
     // project's Stop script rather than waiting out its bound in the task lock.
     expect(mockReapTaskLeftovers).toHaveBeenCalledWith(context, '/mock/project', [expect.objectContaining({ id: 'task-done-1', worktree_path: '/mock/project/.kangentic/worktrees/task-done-1' })], { signal: expect.any(AbortSignal) });
+  });
+
+  it('ends the task\'s shell pane before the reap, which a live shell would shield from it (#1302)', async () => {
+    const sourceLane = makeSwimlane(SOURCE_LANE_ID, { role: null });
+    const doneLane = makeSwimlane(DONE_LANE_ID, { role: 'done', auto_spawn: false });
+    const task = makeTask({
+      id: 'task-done-shell',
+      swimlane_id: SOURCE_LANE_ID,
+      session_id: 'pty-active-done-shell',
+      worktree_path: '/mock/project/.kangentic/worktrees/task-done-shell',
+    });
+    const taskRepo = makeTaskRepo(task);
+    const swimlaneRepo = makeSwimlaneRepo([sourceLane, doneLane]);
+    const context = makeTaskMoveContext(taskRepo, swimlaneRepo);
+    context.sessionManager.listShellPanesOfTask.mockReturnValue([{ id: 'shell-of-task-done' }]);
+
+    await handleTaskMove(
+      context as never,
+      { taskId: task.id, targetSwimlaneId: DONE_LANE_ID, targetPosition: 0 },
+      'renderer',
+    );
+
+    expect(context.sessionManager.listShellPanesOfTask).toHaveBeenCalledWith('task-done-shell');
+    expect(context.sessionManager.endShellPane).toHaveBeenCalledWith('shell-of-task-done');
+    expect(callOrder).toEqual(['suspend', 'closeWindows', 'endShellPane', 'reap', 'deleteWorktree']);
   });
 
   it('closes the windows and reaps on Done even when the session ended before the move (a Code Review entry suspended it)', async () => {

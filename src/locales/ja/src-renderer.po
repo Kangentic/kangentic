@@ -998,6 +998,11 @@ msgstr "タスクを保存できませんでした"
 msgid "Couldn't show file"
 msgstr "ファイルを表示できませんでした"
 
+#: src/renderer/stores/session-store/shell-pane-slice.ts
+#, fuzzy
+msgid "Couldn't start shell"
+msgstr "シェルを起動できませんでした"
+
 #: src/renderer/stores/workflow-store.ts
 #, fuzzy
 msgid "Couldn't start the workflow"
@@ -1913,6 +1918,10 @@ msgstr "設定"
 msgid "Setup script failed"
 msgstr "セットアップスクリプトが失敗しました"
 
+#: src/renderer/hooks/useProjectRelocation.tsx
+msgid "Shell"
+msgstr "シェル"
+
 #: src/renderer/components/DataTable.tsx
 #, fuzzy
 msgid "Shift+Click adds a secondary sort"
@@ -2112,6 +2121,16 @@ msgstr "実行中のエージェントには、次回の再開時に反映され
 #, fuzzy
 msgid "The session was already running."
 msgstr "セッションはすでに実行中でした。"
+
+#: src/renderer/pop-out/roots/PopOutShellRoot.tsx
+#, fuzzy
+msgid "The shell could not be read"
+msgstr "シェルを読み取れませんでした"
+
+#: src/renderer/pop-out/roots/PopOutShellRoot.tsx
+#, fuzzy
+msgid "The shell has ended"
+msgstr "シェルは終了しました"
 
 #: src/renderer/pop-out/roots/PopOutChangesRoot.tsx
 #, fuzzy

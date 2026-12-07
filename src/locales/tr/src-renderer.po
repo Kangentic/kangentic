@@ -998,6 +998,11 @@ msgstr "Görev kaydedilemedi"
 msgid "Couldn't show file"
 msgstr "Dosya gösterilemedi"
 
+#: src/renderer/stores/session-store/shell-pane-slice.ts
+#, fuzzy
+msgid "Couldn't start shell"
+msgstr "Kabuk başlatılamadı"
+
 #: src/renderer/stores/workflow-store.ts
 #, fuzzy
 msgid "Couldn't start the workflow"
@@ -1913,6 +1918,10 @@ msgstr "Ayarlar"
 msgid "Setup script failed"
 msgstr "Kurulum betiği başarısız oldu"
 
+#: src/renderer/hooks/useProjectRelocation.tsx
+msgid "Shell"
+msgstr "Kabuk"
+
 #: src/renderer/components/DataTable.tsx
 #, fuzzy
 msgid "Shift+Click adds a secondary sort"
@@ -2112,6 +2121,16 @@ msgstr "Çalışan ajan, bir sonraki devam edişinde bunu uygular."
 #, fuzzy
 msgid "The session was already running."
 msgstr "Oturum zaten çalışıyordu."
+
+#: src/renderer/pop-out/roots/PopOutShellRoot.tsx
+#, fuzzy
+msgid "The shell could not be read"
+msgstr "Kabuk okunamadı"
+
+#: src/renderer/pop-out/roots/PopOutShellRoot.tsx
+#, fuzzy
+msgid "The shell has ended"
+msgstr "Kabuk sona erdi"
 
 #: src/renderer/pop-out/roots/PopOutChangesRoot.tsx
 #, fuzzy

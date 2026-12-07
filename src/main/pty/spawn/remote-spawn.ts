@@ -37,8 +37,8 @@ export interface RemoteSpawnPlan {
 /** The platform a host runs. Only Linux hosts are supported. */
 export const REMOTE_HOST_PLATFORM: NodeJS.Platform = 'linux';
 
-export function planRemoteSpawn(input: Pick<SpawnSessionInput, 'taskId' | 'env' | 'agentParser'>, remote: SpawnRemote): RemoteSpawnPlan {
-  const taggedEnv = addTaskProcessTag({ ...(input.env ?? {}) }, input.taskId, { wslShell: false });
+export function planRemoteSpawn(input: Pick<SpawnSessionInput, 'taskId' | 'processTag' | 'env' | 'agentParser'>, remote: SpawnRemote): RemoteSpawnPlan {
+  const taggedEnv = addTaskProcessTag({ ...(input.env ?? {}) }, input.processTag ?? input.taskId, { wslShell: false });
   const env = taggedEnv.TERM === undefined || taggedEnv.TERM === '' ? { ...taggedEnv, TERM: 'xterm-256color' } : taggedEnv;
   return {
     hostId: remote.hostId,

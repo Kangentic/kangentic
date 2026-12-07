@@ -2020,6 +2020,11 @@ msgstr "Açıklamayı gizle"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
+msgid "Hide shell"
+msgstr "Kabuğu gizle"
+
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "Hide workflow"
 msgstr "İş akışını gizle"
 
@@ -3495,6 +3500,11 @@ msgstr "Klasörde göster"
 msgid "Show less"
 msgstr "Daha az göster"
 
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
+msgid "Show shell"
+msgstr "Kabuğu göster"
+
 #: src/renderer/components/dialogs/task-detail/changes/DiffViewer.tsx
 #, fuzzy
 msgid "Show text diff"
@@ -4009,6 +4019,11 @@ msgstr "Tarayıcıyı aç/kapat"
 #, fuzzy
 msgid "Toggle changes"
 msgstr "Değişiklikleri aç/kapat"
+
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
+msgid "Toggle shell"
+msgstr "Kabuğu aç/kapat"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy

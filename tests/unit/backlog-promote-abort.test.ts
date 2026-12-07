@@ -309,7 +309,7 @@ describe('BACKLOG_PROMOTE AbortError cleanup', () => {
     });
 
     // Cleanup of the partial PTY mapping must have run.
-    expect(context.sessionManager.removeByTaskId).toHaveBeenCalledWith('task-promoted');
+    expect(context.sessionManager.removeByTaskId).toHaveBeenCalledWith('task-promoted', { keepShellPanes: true });
 
     // The abort must NOT have propagated downstream: spawn never ran and the
     // post-worktree branch checkout never ran.

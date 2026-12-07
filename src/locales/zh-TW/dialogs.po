@@ -1716,6 +1716,11 @@ msgid "Hide description"
 msgstr "隱藏描述"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
+msgid "Hide shell"
+msgstr "隱藏殼層"
+
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 msgid "Hide workflow"
 msgstr "隱藏工作流程"
 
@@ -2944,6 +2949,11 @@ msgstr "在資料夾中顯示"
 msgid "Show less"
 msgstr "顯示較少"
 
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
+msgid "Show shell"
+msgstr "顯示殼層"
+
 #: src/renderer/components/dialogs/task-detail/changes/DiffViewer.tsx
 msgid "Show text diff"
 msgstr "顯示文字差異"
@@ -3372,6 +3382,11 @@ msgstr "切換瀏覽器"
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 msgid "Toggle changes"
 msgstr "切換變更"
+
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
+msgid "Toggle shell"
+msgstr "切換殼層"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 msgid "Toggle workflow"

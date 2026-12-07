@@ -17,6 +17,7 @@ import { useProjectStore } from '../../stores/project-store';
 import { useSessionStore } from '../../stores/session-store';
 import { transientKey, type CommandTerminalWindowAction } from '../../stores/session-store/transient-session-slice';
 import { commandTerminalChangesEntityId } from '../../stores/session-store/task-changes-panel-slice';
+import { selectShellPaneOpen } from '../../stores/session-store/shell-pane-slice';
 import { resolveProjectRoot } from '../../../shared/git-utils';
 import type { CommandTerminalMenuActions } from './CommandTerminalMenuItems';
 import { rowMenuShortcuts, runCommandTerminalShortcut } from './command-terminal-shortcuts';
@@ -50,6 +51,8 @@ export function useRailTerminalMenuActions(
   const browserOpen = useSessionStore((state) =>
     projectId !== null && state.browserOpenTasks.has(commandTerminalBrowserOwner(projectId, terminal.slot)));
   const browserAlive = useCommandTerminalBrowserAlive(projectId, terminal.slot);
+  const shellOpen = useSessionStore((state) =>
+    selectShellPaneOpen(state, projectId, { kind: 'command-terminal', slot: terminal.slot }));
   const branch = useSessionStore((state) =>
     projectId ? state.transientSessions[transientKey(projectId, terminal.slot)]?.branch ?? null : null);
   const { onBringToFront, onStop, stopping, onRename, renameDisabledReason } = handlers;
@@ -69,6 +72,8 @@ export function useRailTerminalMenuActions(
     onSwitchBranch: () => bringUpAnd('switch-branch'),
     changesOpen,
     onToggleChanges: () => bringUpAnd('toggle-changes'),
+    shellOpen,
+    onToggleShell: () => bringUpAnd('toggle-shell'),
     browserOpen,
     onToggleBrowser: () => bringUpAnd('toggle-browser'),
     browserAlive,

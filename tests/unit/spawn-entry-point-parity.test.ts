@@ -109,6 +109,9 @@ const PTY_SINK_FILES: Record<string, string> = {
     'a workflow\'s own agent: no task, so no override lock or column resolution; it runs the Workflow '
     + 'agent setting\'s agent (read-only where the adapter can enforce it), and runs ensureTrust and '
     + 'resolveShimLaunch before buildCommand (scanned below)',
+  'src/main/shell-pane/shell-pane-service.ts':
+    'the shell pane (#1302): the user\'s configured shell and no agent, so it builds no command, '
+    + 'resolves no agent, permission or override, and starts nothing a chokepoint governs',
 };
 
 function collectSourceFiles(directory: string): string[] {

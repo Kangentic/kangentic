@@ -1281,6 +1281,20 @@ msgstr "Hazır olduğunda o sütundaki ajana gönderilir."
 msgid "Sent to the task's agent as if you typed it yourself."
 msgstr "Kendiniz yazmışsınız gibi görevin ajanına gönderilir."
 
+#: src/shared/pop-out.ts
+msgid "Shell"
+msgstr "Kabuk"
+
+#: src/shared/keybindings.ts
+#, fuzzy
+msgid "Show or hide a shell in the project folder, beside the focused Command Terminal."
+msgstr "Odaklanılan Komut Terminali'nin yanında, proje klasöründe bir kabuğu gösterir veya gizler."
+
+#: src/shared/keybindings.ts
+#, fuzzy
+msgid "Show or hide a shell in the task's folder, beside its agent."
+msgstr "Görevin klasöründe, ajanının yanında bir kabuğu gösterir veya gizler."
+
 #: src/shared/keybindings.ts
 #, fuzzy
 msgid "Show or hide the activity-engine debug overlay."
@@ -1585,6 +1599,11 @@ msgstr "Komut Terminali tarayıcısını aç/kapat"
 
 #: src/shared/keybindings.ts
 #, fuzzy
+msgid "Toggle Command Terminal shell"
+msgstr "Komut Terminali kabuğunu aç/kapat"
+
+#: src/shared/keybindings.ts
+#, fuzzy
 msgid "Toggle debug overlay"
 msgstr "Hata ayıklama katmanını aç/kapat"
 
@@ -1607,6 +1626,11 @@ msgstr "Bilgi Grafiği'ni aç/kapat"
 #, fuzzy
 msgid "Toggle settings"
 msgstr "Ayarları aç/kapat"
+
+#: src/shared/keybindings.ts
+#, fuzzy
+msgid "Toggle shell"
+msgstr "Kabuğu aç/kapat"
 
 #: src/shared/keybindings.ts
 #, fuzzy

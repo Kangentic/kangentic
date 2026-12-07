@@ -3,7 +3,7 @@ import { useLingui } from '@lingui/react/macro';
 import { plural } from '@lingui/core/macro';
 import { useCopyDisplayId } from './useCopyDisplayId';
 import type { BrowserCrashKind } from '../../../../shared/browser-crash';
-import { X, Trash2, Pencil, LoaderCircle, ArrowDown, FolderGit2, FolderGit, GitPullRequest, GitCompare, ArrowRightLeft, ChevronRight, ChevronLeft, CirclePause, CirclePlay, CircleStop, Clock, SquareChevronRight, Archive, Inbox, Copy, Check, Globe, RefreshCw, PictureInPicture2, MessageSquare, AlignLeft, Search, Workflow as WorkflowIcon } from 'lucide-react';
+import { X, Trash2, Pencil, LoaderCircle, ArrowDown, FolderGit2, FolderGit, GitPullRequest, GitCompare, ArrowRightLeft, ChevronRight, ChevronLeft, CirclePause, CirclePlay, CircleStop, Clock, SquareChevronRight, Archive, Inbox, Copy, Check, Globe, RefreshCw, PictureInPicture2, MessageSquare, AlignLeft, Search, Terminal, Workflow as WorkflowIcon } from 'lucide-react';
 import { usePopoverPosition } from '../../../hooks/usePopoverPosition';
 import { ShortcutGlyph, SwimlaneIcon, shortcutIcon } from '../../../utils/swimlane-icons';
 import { ActivityMark } from '../../ActivityMark';
@@ -146,6 +146,11 @@ interface TaskDetailHeaderProps {
   windowShowing: boolean;
   changesOpen: boolean;
   onToggleChanges: () => void;
+  /** The task can have a shell beside its agent (#1302): not Done, not archived. */
+  canShowShell: boolean;
+  /** The shell pane is showing, which needs its shell to be live. */
+  shellOpen: boolean;
+  onToggleShell: () => void;
   canShowBrowser: boolean;
   browserOpen: boolean;
   onToggleBrowser: () => void;
@@ -198,6 +203,9 @@ export function TaskDetailHeader({
   windowShowing,
   changesOpen,
   onToggleChanges,
+  canShowShell,
+  shellOpen,
+  onToggleShell,
   canShowBrowser,
   browserOpen,
   onToggleBrowser,
@@ -300,6 +308,7 @@ export function TaskDetailHeader({
     // view a blocked task in To Do has to offer.
     if (canShowWorkflow && onToggleWorkflow) specs.push({ id: 'workflow', priority: 35 });
     if (canShowChanges) specs.push({ id: 'changes', priority: 30 });
+    if (canShowShell) specs.push({ id: 'shell', priority: 25 });
     if (canShowBrowser) specs.push({ id: 'browser', priority: 20 });
     // The task's artifacts: folds after Conversation, into the menu's own Artifacts item.
     if (hasArtifacts) specs.push({ id: 'artifacts', priority: 19 });
@@ -310,7 +319,7 @@ export function TaskDetailHeader({
       specs.push({ id: `shortcut:${action.id ?? action.label}`, priority: 10 });
     }
     return specs;
-  }, [terminalFind.available, task.worktree_path, projectPath, canShowWorkflow, onToggleWorkflow, canShowChanges, canShowBrowser, hasArtifacts, hasIssues, canOpenConversation, headerShortcuts]);
+  }, [terminalFind.available, task.worktree_path, projectPath, canShowWorkflow, onToggleWorkflow, canShowChanges, canShowShell, canShowBrowser, hasArtifacts, hasIssues, canOpenConversation, headerShortcuts]);
 
   const hiddenPillIds = useHeaderPillOverflow(headerRef, leadingRef, trailingRef, titleSpanRef, pillsRef, pillSpecs);
   const showPill = (id: string) => !hiddenPillIds.has(id);
@@ -465,6 +474,21 @@ export function TaskDetailHeader({
             </div>
           )}
 
+          {/* Shell toggle pill (#1302). No badge: the shell is always attached. */}
+          {showPill('shell') && canShowShell && (
+            <div data-pill-id="shell" className="relative flex-shrink-0">
+              <HeaderActionButton
+                icon={Terminal}
+                onClick={onToggleShell}
+                active={shellOpen}
+                tip={shellOpen ? t`Hide shell` : t`Show shell`}
+                keys="taskDetail.toggleShell"
+                ariaLabel={t`Toggle shell`}
+                testId="shell-toggle"
+              />
+            </div>
+          )}
+
           {/* Browser toggle pill */}
           {showPill('browser') && canShowBrowser && (
             <div data-pill-id="browser" className="relative flex-shrink-0">
@@ -613,6 +637,9 @@ export function TaskDetailHeader({
               canShowChanges={canShowChanges}
               changesOpen={changesOpen}
               onToggleChanges={onToggleChanges}
+              canShowShell={canShowShell}
+              shellOpen={shellOpen}
+              onToggleShell={onToggleShell}
               canShowBrowser={canShowBrowser}
               browserOpen={browserOpen}
               onToggleBrowser={onToggleBrowser}
@@ -694,6 +721,9 @@ interface TaskDetailKebabItemsProps {
   canShowChanges: boolean;
   changesOpen: boolean;
   onToggleChanges: () => void;
+  canShowShell: boolean;
+  shellOpen: boolean;
+  onToggleShell: () => void;
   canShowBrowser: boolean;
   browserOpen: boolean;
   onToggleBrowser: () => void;
@@ -738,6 +768,9 @@ function TaskDetailKebabItems({
   canShowChanges,
   changesOpen,
   onToggleChanges,
+  canShowShell,
+  shellOpen,
+  onToggleShell,
   conversationAvailable,
   terminalFindAvailable,
   terminalFindOpen,
@@ -1107,6 +1140,16 @@ function TaskDetailKebabItems({
           label={t`Close browser`}
           onClick={() => { closeAll(); onCloseBrowser(); }}
           data-testid="kebab-close-browser"
+        />
+      )}
+
+      {/* Shell (parity with the header Shell pill) */}
+      {canShowShell && (
+        <KebabMenuItem
+          icon={<Terminal size={14} />}
+          label={shellOpen ? t`Hide shell` : t`Show shell`}
+          onClick={() => { closeAll(); onToggleShell(); }}
+          data-testid="kebab-toggle-shell"
         />
       )}
 

@@ -2020,6 +2020,11 @@ msgstr "Skrýt popis"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
+msgid "Hide shell"
+msgstr "Skrýt shell"
+
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "Hide workflow"
 msgstr "Skrýt pracovní postup"
 
@@ -3495,6 +3500,11 @@ msgstr "Zobrazit ve složce"
 msgid "Show less"
 msgstr "Zobrazit méně"
 
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
+msgid "Show shell"
+msgstr "Zobrazit shell"
+
 #: src/renderer/components/dialogs/task-detail/changes/DiffViewer.tsx
 #, fuzzy
 msgid "Show text diff"
@@ -4009,6 +4019,11 @@ msgstr "Přepnout prohlížeč"
 #, fuzzy
 msgid "Toggle changes"
 msgstr "Přepnout změny"
+
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
+msgid "Toggle shell"
+msgstr "Přepnout shell"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy

@@ -41,8 +41,19 @@ import { BrowserWindow, type WebContents } from 'electron';
  * unsettled one keeps its count until the window comes back, so the hold would
  * only leak. The capture's own bound answers that case.
  *
- * Only a guest has a `hostWebContents`, so a lane, which composites by itself,
- * and Kangentic's own window under the dev bridge pass straight through.
+ * Only a guest has a `hostWebContents`. A surface with none is a window's own
+ * page: a lane, which composites by itself, or Kangentic's own window under the
+ * dev bridge. Such a page is held only while its window is MINIMIZED, and then on
+ * itself with `stayHidden: true`, the host half of the pair above. That is the
+ * case a background preview lives in (#1302, `--kangentic-background-launch`),
+ * where the window opens minimized so it never takes the user's foreground.
+ * Measured on Electron 45, Windows, on a probe window minimized before it was
+ * ever shown: `Page.captureScreenshot` timed out at 4 s with no hold and
+ * returned an image with it on every one of 18 launches, minimized through
+ * Electron or Win32 `SW_SHOWMINNOACTIVE`. The real app's first capture missed
+ * on three launches of five in its first seconds of boot, which the dev bridge
+ * retries. A visible or never-shown page
+ * passes straight through, as before.
  *
  * Each side records whether any of its calls returned, for the report a capture
  * that timed out sends. DESKTOP-46's 0.60.0 event armed the hold on a visible
@@ -144,10 +155,27 @@ function repeatCapture(contents: WebContents, options: typeof GUEST_HOLD_OPTIONS
 const NOTHING_HELD = (): void => undefined;
 const NOTHING_SETTLED = (): HoldSettlements => ({ host: 'none', guest: 'none' });
 
+/**
+ * Hold a window's own page while that window is minimized (see the header). Any
+ * other state, a lane's never-shown window included, holds nothing.
+ */
+function holdOwnWindow(page: WebContents): GuestCaptureHold {
+  if (readHostState(page) !== 'minimized') {
+    return { outcome: 'no_host', hostState: 'none', settlement: NOTHING_SETTLED, end: NOTHING_HELD };
+  }
+  const selfHold = repeatCapture(page, HOST_HOLD_OPTIONS);
+  return {
+    outcome: 'armed',
+    hostState: 'minimized',
+    settlement: () => ({ host: selfHold.state(), guest: 'none' }),
+    end: () => selfHold.stop(),
+  };
+}
+
 /** Start holding the guest visible for a capture. Its `end` stops the hold. */
 export function holdGuestRendering(guest: WebContents): GuestCaptureHold {
   const host = guest.hostWebContents;
-  if (!host) return { outcome: 'no_host', hostState: 'none', settlement: NOTHING_SETTLED, end: NOTHING_HELD };
+  if (!host) return holdOwnWindow(guest);
   const hostState = readHostState(host);
   // A host with no window reads as hidden: nothing says its calls would settle.
   if (hostState === 'hidden' || hostState === 'none') {

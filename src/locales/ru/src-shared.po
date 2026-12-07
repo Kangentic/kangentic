@@ -1281,6 +1281,20 @@ msgstr "Отправляется агенту в этом столбце, ког
 msgid "Sent to the task's agent as if you typed it yourself."
 msgstr "Отправляется агенту задачи так, будто вы ввели это сами."
 
+#: src/shared/pop-out.ts
+msgid "Shell"
+msgstr "Оболочка"
+
+#: src/shared/keybindings.ts
+#, fuzzy
+msgid "Show or hide a shell in the project folder, beside the focused Command Terminal."
+msgstr "Показать или скрыть оболочку в папке проекта рядом с активным командным терминалом."
+
+#: src/shared/keybindings.ts
+#, fuzzy
+msgid "Show or hide a shell in the task's folder, beside its agent."
+msgstr "Показать или скрыть оболочку в папке задачи рядом с её агентом."
+
 #: src/shared/keybindings.ts
 #, fuzzy
 msgid "Show or hide the activity-engine debug overlay."
@@ -1585,6 +1599,11 @@ msgstr "Показать или скрыть браузер командного
 
 #: src/shared/keybindings.ts
 #, fuzzy
+msgid "Toggle Command Terminal shell"
+msgstr "Показать или скрыть оболочку командного терминала"
+
+#: src/shared/keybindings.ts
+#, fuzzy
 msgid "Toggle debug overlay"
 msgstr "Показать или скрыть отладочный оверлей"
 
@@ -1607,6 +1626,11 @@ msgstr "Показать или скрыть граф знаний"
 #, fuzzy
 msgid "Toggle settings"
 msgstr "Показать или скрыть настройки"
+
+#: src/shared/keybindings.ts
+#, fuzzy
+msgid "Toggle shell"
+msgstr "Переключить терминал"
 
 #: src/shared/keybindings.ts
 #, fuzzy

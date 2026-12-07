@@ -3,7 +3,7 @@ import { promises as fsPromises } from 'node:fs';
 import path from 'node:path';
 import { v4 as uuidv4 } from 'uuid';
 import { isAbortError } from '../../shared/abort-utils';
-import { findLiveCommandTerminalSession, isCommandTerminalSession, isWorkflowAgentSession } from '../../shared/session-owner';
+import { findLiveCommandTerminalSession, findLiveShellPaneSession, isCommandTerminalSession, isShellPaneSession, isWorkflowAgentSession, shellPaneOwnerMatches } from '../../shared/session-owner';
 import { commandTerminalDisplayName, normalizeCommandTerminalName } from '../../shared/command-terminal-name';
 
 /**
@@ -65,7 +65,7 @@ import type {
 import { isShuttingDown } from '../shutdown-state';
 import type { QuitBy } from '../quit-cause';
 import { DEFAULT_CONFIG, EventType, PromptReason } from '../../shared/types';
-import type { HistoryViewOpenResult, SuspendedBy } from '../../shared/types';
+import type { HistoryViewOpenResult, ShellPaneOwner, SuspendedBy } from '../../shared/types';
 import { reportUnrecognizedHistoryView } from './history-view-report';
 import { isActive } from '../../shared/activity-state';
 import type {
@@ -1407,7 +1407,8 @@ export class SessionManager extends EventEmitter {
   private noteLinkRestored(hostId: string): void {
     const sessionIds: string[] = [];
     for (const session of this.registry.values()) {
-      if (session.hostId === hostId && session.status === 'running') sessionIds.push(session.id);
+      // A shell pane runs no agent, so the activity engine holds no state for it (`tracksActivity`).
+      if (session.hostId === hostId && session.status === 'running' && !isShellPaneSession(session)) sessionIds.push(session.id);
     }
     this.telemetry.noteLinkRestored(sessionIds);
     // A host launch whose output named a cause while its link went down was
@@ -1537,10 +1538,10 @@ export class SessionManager extends EventEmitter {
       // The rest re-create per-session state, so each is dropped for a
       // session no longer in the registry (removed while its PTY exits).
       case 'ptyIdle':
-        if (this.registry.has(event.sessionId)) this.telemetry.notifyPtyIdle(event.sessionId);
+        if (this.tracksActivity(event.sessionId)) this.telemetry.notifyPtyIdle(event.sessionId);
         return;
       case 'ptyData':
-        if (this.registry.has(event.sessionId)) this.telemetry.notifyPtyData(event.sessionId);
+        if (this.tracksActivity(event.sessionId)) this.telemetry.notifyPtyData(event.sessionId);
         return;
       case 'agentSessionId':
         if (!this.registry.has(event.sessionId)) return;
@@ -3291,6 +3292,7 @@ export class SessionManager extends EventEmitter {
         resuming: input.resuming ?? false,
         transient: input.transient ?? false,
         workflowId: input.workflowId ?? null,
+        shellFor: input.shellFor ?? null,
         commandTerminalSlot: input.commandTerminalSlot ?? null,
         commandTerminalBranch: input.commandTerminalBranch ?? null,
         isolatedSwimlaneId: input.isolatedSwimlaneId,
@@ -3304,8 +3306,10 @@ export class SessionManager extends EventEmitter {
       return toSession(session);
     }
 
-    // Reserve a slot so concurrent spawn() calls see the correct count
-    this.spawningCount++;
+    // Reserve a slot so concurrent spawn() calls see the correct count. A shell
+    // pane takes no agent slot (`shouldQueue` exempts it), so it reserves none.
+    const reservesSlot = !isShellPaneSession(input);
+    if (reservesSlot) this.spawningCount++;
     try {
       return await this.doSpawn(input);
     } catch (error) {
@@ -3316,7 +3320,7 @@ export class SessionManager extends EventEmitter {
       }
       throw error;
     } finally {
-      this.spawningCount--;
+      if (reservesSlot) this.spawningCount--;
       // Essential on failure path (doSpawn throws before onExit is registered).
       // On success path this is a no-op absorbed by the reentrancy guard -
       // the real promotion happens later in onExit when the PTY exits.
@@ -3528,7 +3532,8 @@ export class SessionManager extends EventEmitter {
       // park, as on any switch).
       if (session.status === 'running') this.reconsiderRestingGrid(id);
       // A rejoined agent is long past its launch: no overlay to lift, no first output to wait for.
-      if (session.status === 'running' && !rejoin) {
+      // A shell pane runs no agent: there is no launch to watch.
+      if (session.status === 'running' && !rejoin && !isShellPaneSession(input)) {
         const spawned = this.registry.get(id);
         if (spawned) logLaunchStep(spawned, 'spawned');
         this.armAgentReadyCeiling(id);
@@ -3632,6 +3637,7 @@ export class SessionManager extends EventEmitter {
         // backstop has nothing left to do, and must not mark a dead row.
         this.firstOutputTracker.disarmCeiling(sessionId);
         this.endCommandTerminalAfterPtyExit(sessionId);
+        this.endShellPaneAfterPtyExit(sessionId);
       },
       ...(this.remoteSessionRelay ? { remoteSessions: this.remoteSessionRelay } : {}),
       ...(this.liveSpawnRefusalSettler ? { liveSpawnRefusal: this.liveSpawnRefusalSettler } : {}),
@@ -4254,6 +4260,45 @@ export class SessionManager extends EventEmitter {
   }
 
   /**
+   * Every shell pane an owner has, in any status (#1302). A Command Terminal's
+   * slot names a terminal only within its project, so that owner needs the
+   * project; a task id is unique on its own.
+   */
+  listShellPanes(owner: ShellPaneOwner, projectId?: string): ManagedSession[] {
+    const shells: ManagedSession[] = [];
+    for (const session of this.registry.values()) {
+      if (!session.shellFor || !shellPaneOwnerMatches(session.shellFor, owner)) continue;
+      if (projectId !== undefined && session.projectId !== projectId) continue;
+      shells.push(session);
+    }
+    return shells;
+  }
+
+  /** Every shell pane a task owns, in any status (#1302). */
+  listShellPanesOfTask(taskId: string): ManagedSession[] {
+    return this.listShellPanes({ kind: 'task', taskId });
+  }
+
+  /** The live shell pane of an owner in a project, if one runs (#1302). */
+  findLiveShellPane(projectId: string, owner: ShellPaneOwner): Session | undefined {
+    const live = findLiveShellPaneSession([...this.registry.values()], projectId, owner);
+    return live ? toSession(live) : undefined;
+  }
+
+  /**
+   * End a shell pane: killed at once (it runs no agent, so there is no exit to
+   * wait out), its exit awaited, and its row removed, which pushes
+   * `session-removed` and closes its pane. Resolves once the PTY has exited.
+   */
+  endShellPane(sessionId: string): Promise<void> {
+    const session = this.registry.get(sessionId);
+    if (!session || !isShellPaneSession(session)) return Promise.resolve();
+    const exited = this.awaitRowExit(sessionId);
+    this.remove(sessionId);
+    return exited;
+  }
+
+  /**
    * Kill every PTY session belonging to a task, regardless of whether the
    * task's session_id field has been written to the DB yet. This handles
    * the race where a concurrent handleTaskMove spawned a session but
@@ -4280,7 +4325,7 @@ export class SessionManager extends EventEmitter {
    * on. A caller about to remove that directory awaits it; one that is not can
    * ignore it. It never rejects (each wait is bounded by a safety timeout).
    */
-  removeByTaskId(taskId: string): Promise<void> {
+  removeByTaskId(taskId: string, options: { keepShellPanes?: boolean } = {}): Promise<void> {
     this.cancelTaskSpawnsInFlight(taskId);
     this.stoppedTasks.delete(taskId);
     // Each row's exit, captured while the row still exists (an exit wait made
@@ -4291,6 +4336,17 @@ export class SessionManager extends EventEmitter {
     for (const session of this.registry.listByTaskId(taskId)) {
       rowExits.push(this.awaitRowExit(session.id));
       this.remove(session.id);
+    }
+    // The task's shell pane registers under its own id, so it is found by its
+    // owner. It ends here by default, because most callers end the task's
+    // working folder too (a To Do move removes the worktree, a delete removes
+    // the task) and a live shell would hold that folder open. A caller that
+    // clears only the agent (a reset, a move's rollback, a To Do move of a task
+    // with no worktree) keeps it running (#1302).
+    const shells = options.keepShellPanes ? [] : this.listShellPanesOfTask(taskId);
+    for (const shell of shells) {
+      rowExits.push(this.awaitRowExit(shell.id));
+      this.remove(shell.id);
     }
     // Read after the loop, and cancelled again: each remove frees a slot, and
     // the queue can start a promotion of this task's next row inside it. A
@@ -4400,6 +4456,29 @@ export class SessionManager extends EventEmitter {
     const sessionDirectory = commandTerminalSessionDirectory(session);
     this.remove(sessionId);
     void removeCommandTerminalDirectory(sessionDirectory);
+  }
+
+  /**
+   * A shell pane (#1302) ends with its PTY: `exit`, a kill, or a crash. Nothing
+   * resumes a shell, so its row goes at once and the `session-removed` push
+   * closes its pane; the next Show starts a new shell. Skipped during quit, as
+   * above.
+   */
+  private endShellPaneAfterPtyExit(sessionId: string): void {
+    if (isShuttingDown()) return;
+    const session = this.registry.get(sessionId);
+    if (!session || !isShellPaneSession(session)) return;
+    this.remove(sessionId);
+  }
+
+  /**
+   * Whether the activity engine hears this session's PTY signals: every
+   * registered session but a shell pane, which runs no agent and so is never
+   * thinking or idle (its spawn skips `initSession` too).
+   */
+  private tracksActivity(sessionId: string): boolean {
+    const session = this.registry.get(sessionId);
+    return session !== undefined && !isShellPaneSession(session);
   }
 
   /**
@@ -5331,7 +5410,8 @@ export class SessionManager extends EventEmitter {
       // by a busy turn and as an answer by an open permission prompt.
       // awaitExit() and the reap wait for its own exit after the close
       // (host/exited-root-wait.ts).
-      if (options?.immediate !== true && session.consoleCloseIsGraceful !== true && isYoungSession(session)) {
+      // A shell pane runs no agent: there is nothing to type an exit into.
+      if (options?.immediate !== true && !isShellPaneSession(session) && session.consoleCloseIsGraceful !== true && isYoungSession(session)) {
         // Written straight to the PTY, not through the write queue, which the
         // seal above disposed in the host. The onData / onExit disposables move to the parked entry so the
         // quit path can still detach them after remove() has deleted this row;

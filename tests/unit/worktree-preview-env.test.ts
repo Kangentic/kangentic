@@ -1,5 +1,15 @@
 import { describe, it, expect } from 'vitest';
-import { buildCommand, envPrefix, parseEnvArgs, buildAppleScriptCommand } from '../../scripts/worktree-preview.js';
+import os from 'node:os';
+import path from 'node:path';
+import {
+  buildCommand,
+  buildBackgroundLaunch,
+  previewLogPath,
+  envPrefix,
+  parseEnvArgs,
+  buildAppleScriptCommand,
+} from '../../scripts/worktree-preview.js';
+import { exitRecordPath } from '../../scripts/preview-exit-record.js';
 
 /**
  * `worktree-preview.js --env KEY=VALUE` splices a variable into the terminal
@@ -93,6 +103,34 @@ describe('buildCommand', () => {
  *    decodes back to itself byte-for-byte, it just also ends the AppleScript
  *    string early when osascript parses it for real.
  */
+describe('buildBackgroundLaunch', () => {
+  // The default launch (#1302): no terminal, so the user's foreground is never
+  // taken. A variable must still reach dev.js, and the window must open
+  // minimized, which only `--background` asks for.
+  it('runs dev.js under this node with --background and the variables in its environment', () => {
+    const launch = buildBackgroundLaunch(WORKTREE, 5180, {
+      env: [{ key: 'KANGENTIC_TASK_ID', value: 'task 1' }],
+      baseEnv: { PATH: 'bin' },
+    });
+    expect(launch.command).toBe(process.execPath);
+    expect(launch.args).toEqual([path.join(WORKTREE, 'scripts', 'dev.js'), '--port=5180', '--ephemeral', '--background']);
+    expect(launch.env).toEqual({ PATH: 'bin', KANGENTIC_TASK_ID: 'task 1' });
+  });
+
+  it('adds --fresh when asked', () => {
+    expect(buildBackgroundLaunch(WORKTREE, 5180, { fresh: true, baseEnv: {} }).args).toContain('--fresh');
+  });
+});
+
+describe('previewLogPath', () => {
+  it('sits beside the exit record in the temp folder, which outlives ephemeral cleanup of .kangentic/', () => {
+    const logPath = previewLogPath(WORKTREE, 5180);
+    expect(path.dirname(logPath)).toBe(path.dirname(exitRecordPath(WORKTREE, 5180)));
+    expect(logPath.startsWith(os.tmpdir())).toBe(true);
+    expect(logPath.endsWith('-5180.log')).toBe(true);
+  });
+});
+
 describe('buildAppleScriptCommand', () => {
   /** POSIX shell single-quote escaping: the documented, unchanged inner layer. */
   function posixSingleQuote(value: string): string {

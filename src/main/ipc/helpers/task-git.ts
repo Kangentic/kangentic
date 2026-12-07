@@ -34,6 +34,7 @@ import { handlerStepReporter } from './handler-step-report';
 import { applyProfileToLane } from '../../transition-engine/column-strategy';
 import { loadTaskProfile } from './task-profile';
 import type { IpcContext } from '../ipc-context';
+import { isShellPaneSession } from '../../../shared/session-owner';
 
 /**
  * Resolution of the agent that will run this task, for the worktree-skip
@@ -117,6 +118,10 @@ function isSameDirectory(first: string, second: string): boolean {
  * root for as long as its workflow is open, so counting it would block every
  * branch switch there for that whole time, and a checkout under it loses no
  * work of its own.
+ *
+ * A shell pane (#1302) is no occupant either. It is the user's own terminal,
+ * like one open outside Kangentic in the same folder, and runs nothing a
+ * checkout could cut short without the user seeing it.
  */
 export function findLiveSessionInDirectory(
   context: IpcContext,
@@ -126,6 +131,7 @@ export function findLiveSessionInDirectory(
   return context.sessionManager.listSessions().find((session) =>
     (options?.excludeTaskId === undefined || session.taskId !== options.excludeTaskId)
     && !session.workflowId
+    && !isShellPaneSession(session)
     && (session.status === 'running' || session.status === 'queued')
     && Boolean(session.cwd)
     && isSameDirectory(session.cwd, directory));

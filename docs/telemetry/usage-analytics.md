@@ -380,9 +380,8 @@ node scripts/umami-sink.mjs
 Then start Kangentic with `KANGENTIC_TELEMETRY=1`, `KANGENTIC_UMAMI_URL=http://localhost:3000`,
 and `KANGENTIC_ERROR_REPORTING=0` in its environment (the last one because error reporting
 inherits the telemetry switch, and a dev build should not start sending real errors to Sentry just
-to watch analytics). For a worktree preview, pass them through the launcher, which splices them
-into the terminal command it opens (a new terminal tab does not inherit the calling shell's
-environment, so setting them on the launcher's own process is not enough):
+to watch analytics). For a worktree preview, pass them through the launcher, which merges them
+into the dev server's environment:
 
 ```
 node scripts/worktree-preview.js --env KANGENTIC_TELEMETRY=1 --env KANGENTIC_UMAMI_URL=http://localhost:3000 --env KANGENTIC_ERROR_REPORTING=0

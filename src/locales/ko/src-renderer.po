@@ -998,6 +998,11 @@ msgstr "작업을 저장할 수 없음"
 msgid "Couldn't show file"
 msgstr "파일을 표시할 수 없음"
 
+#: src/renderer/stores/session-store/shell-pane-slice.ts
+#, fuzzy
+msgid "Couldn't start shell"
+msgstr "셸을 시작할 수 없음"
+
 #: src/renderer/stores/workflow-store.ts
 #, fuzzy
 msgid "Couldn't start the workflow"
@@ -1913,6 +1918,10 @@ msgstr "설정"
 msgid "Setup script failed"
 msgstr "설정 스크립트 실패"
 
+#: src/renderer/hooks/useProjectRelocation.tsx
+msgid "Shell"
+msgstr "셸"
+
 #: src/renderer/components/DataTable.tsx
 #, fuzzy
 msgid "Shift+Click adds a secondary sort"
@@ -2112,6 +2121,16 @@ msgstr "실행 중인 에이전트가 다음에 재개될 때 적용됩니다."
 #, fuzzy
 msgid "The session was already running."
 msgstr "세션이 이미 실행 중입니다."
+
+#: src/renderer/pop-out/roots/PopOutShellRoot.tsx
+#, fuzzy
+msgid "The shell could not be read"
+msgstr "셸을 읽을 수 없습니다"
+
+#: src/renderer/pop-out/roots/PopOutShellRoot.tsx
+#, fuzzy
+msgid "The shell has ended"
+msgstr "셸이 종료되었습니다"
 
 #: src/renderer/pop-out/roots/PopOutChangesRoot.tsx
 #, fuzzy

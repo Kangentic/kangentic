@@ -90,6 +90,9 @@ const ALLOWLIST_CHANNELS = new Set([
   // history row it updates is found through the session's OWN projectId, never
   // the ambient current project.
   'SESSION_RENAME_TRANSIENT',
+  // Starts a shell pane beside a task or a Command Terminal (#1302). It writes no task row and
+  // no DB record, and it already routes by the projectId it is given, never the ambient one.
+  'SESSION_SHELL_START',
 ]);
 
 interface InvokeCall {

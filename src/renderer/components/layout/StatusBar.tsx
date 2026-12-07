@@ -7,6 +7,7 @@ import { useBoardStore } from '../../stores/board-store';
 import { useProjectStore } from '../../stores/project-store';
 import { useUpdaterStore } from '../../stores/updater-store';
 import { DEFAULT_AGENT } from '../../../shared/types';
+import { isShellPaneSession } from '../../../shared/session-owner';
 import { Pill } from '../Pill';
 import { Tooltip } from '../Tooltip';
 
@@ -28,7 +29,8 @@ export function StatusBar() {
   const openUpdatesPage = useUpdaterStore((s) => s.openPage);
 
   // A workflow's own agent lives only in the Workflows view, so it is not counted here.
-  const projectSessions = allSessions.filter((s) => s.projectId === currentProject?.id && !s.workflowId);
+  // A shell pane runs no agent at all.
+  const projectSessions = allSessions.filter((s) => s.projectId === currentProject?.id && !s.workflowId && !isShellPaneSession(s));
   const activeSessions = projectSessions.filter((s) => s.status === 'running').length;
   const queued = projectSessions.filter((s) => s.status === 'queued').length;
 

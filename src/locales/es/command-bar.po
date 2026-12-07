@@ -201,6 +201,12 @@ msgstr "Ocultar panel"
 msgid "Hide rail"
 msgstr "Ocultar panel lateral"
 
+#: src/renderer/components/command-bar/CommandTerminalMenuItems.tsx
+#: src/renderer/components/command-bar/CommandTerminalWindow.tsx
+#, fuzzy
+msgid "Hide shell"
+msgstr "Ocultar shell"
+
 #: src/renderer/components/command-bar/CommandTerminalRail.tsx
 #, fuzzy
 msgid "In conversations"
@@ -361,6 +367,12 @@ msgstr "Mostrar cambios"
 msgid "Show rail"
 msgstr "Mostrar panel lateral"
 
+#: src/renderer/components/command-bar/CommandTerminalMenuItems.tsx
+#: src/renderer/components/command-bar/CommandTerminalWindow.tsx
+#, fuzzy
+msgid "Show shell"
+msgstr "Mostrar shell"
+
 #: src/renderer/components/command-bar/CommandTerminalWindow.tsx
 #, fuzzy
 msgid "Starting Command Terminal..."
@@ -416,6 +428,11 @@ msgstr "Alternar navegador"
 #, fuzzy
 msgid "Toggle changes"
 msgstr "Alternar cambios"
+
+#: src/renderer/components/command-bar/CommandTerminalWindow.tsx
+#, fuzzy
+msgid "Toggle shell"
+msgstr "Alternar shell"
 
 #: src/renderer/components/command-bar/CommandTerminalRail.tsx
 #, fuzzy

@@ -1,3 +1,4 @@
+import { isShellPaneSession } from '../../../shared/session-owner';
 import { parseCapabilityRequestPayload, type CapabilityRequestMessage, type CapabilityResponseMessage, type InteractiveTerminalResponsePayload } from '@kangentic/protocol';
 import type { IpcContext } from '../../ipc/ipc-context';
 import type { SubscriptionRegistry } from '../session/subscription-registry';
@@ -26,7 +27,8 @@ export function handleInteractiveTerminal(
   const payload = parseCapabilityRequestPayload('interactive-terminal', request.payload);
 
   const session = context.sessionManager.getSession(payload.sessionId);
-  if (!session) {
+  // A phone never sees a shell pane (#1302): its id is no session to a phone.
+  if (!session || isShellPaneSession(session)) {
     return unknownSessionRefusal(request, payload.sessionId);
   }
 

@@ -9,6 +9,9 @@ import { readLanguageInfo, saveLanguageForRestart } from './i18n/language-handle
 import path from 'node:path';
 import fs from 'node:fs';
 import { relaunchApp, devRestartFileFrom, isRestartRequested } from './app-relaunch';
+import { BACKGROUND_LAUNCH_ARG } from '../shared/background-launch';
+import { installBackgroundPreviewCheck, previewStaysInBackground } from './background-preview';
+import { showMinimizedInactive } from './platform/show-minimized-inactive';
 import { registerAllIpc, getSessionManager, getTerminalSubmitScheduler, getBoardConfigManager, getCurrentProjectId, getOptionalIpcContext, openProjectByPath, deleteProjectFromIndex, pruneStaleWorktreeProjects, activateAllProjects, getLastOpenedProject } from './ipc/register-all';
 import { installDiagnostics } from './diagnostics/install';
 import { mirrorRendererConsole } from './diagnostics/log-mirror';
@@ -629,6 +632,9 @@ function restartApp(): void {
   relaunchApp({
     isTest: process.env.NODE_ENV === 'test',
     devRestartFile: __KANGENTIC_DEV__ ? devRestartFileFrom(process.argv) : null,
+    // A minimized dev window comes back minimized (#1302): restoring it would
+    // take the user's foreground for a restart an agent asked for.
+    devRestartInBackground: __KANGENTIC_DEV__ && Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isMinimized()),
     installPendingUpdateAndRelaunch: quitAndInstallIfUpdatePending,
     relaunch: () => app.relaunch(),
     quit: () => app.quit(),
@@ -1456,6 +1462,19 @@ const createWindow = () => {
 
   mainWindow.once('ready-to-show', () => {
     mark('ready_to_show');
+    // Dev-only: a preview an agent launched opens minimized and never activated,
+    // so it cannot take the foreground from whatever the user is doing (#1302).
+    // `showMinimizedInactive` explains why this is not Electron's `minimize()`.
+    // CDP input and the dev bridge's captures (held by `holdGuestRendering`)
+    // still work on it. The user's first restore shows it at its saved bounds.
+    // dev.js passes the flag on a background launch, and on a restart asked
+    // for while the window was minimized
+    // (`devRestartInBackground` in restartApp); a restart of a window the user
+    // restored shows normally.
+    if (__KANGENTIC_DEV__ && process.argv.includes(BACKGROUND_LAUNCH_ARG)) {
+      void showMinimizedInactive(createdWindow);
+      return;
+    }
     if (!isTest && (!savedBounds || savedBounds.maximized)) {
       createdWindow.maximize();
     }
@@ -1511,7 +1530,16 @@ const createWindow = () => {
     // is built once this window is going: built after the sweeps below, it
     // would be the invisible window that stops the app from quitting.
     canPrewarm: () => !!mainWindow && !mainWindow.isDestroyed() && !isShuttingDown(),
+    // Dev only: a background-launched preview keeps its pop-outs minimized while
+    // its main window is (#1302). A dogfood `npm start` never has the flag, so
+    // a detached Command Terminal there still opens pop-outs normally.
+    ...(__KANGENTIC_DEV__ && process.argv.includes(BACKGROUND_LAUNCH_ARG)
+      ? { stayInBackground: previewStaysInBackground }
+      : {}),
   });
+  if (__KANGENTIC_DEV__ && process.argv.includes(BACKGROUND_LAUNCH_ARG)) {
+    installBackgroundPreviewCheck(() => !!mainWindow && !mainWindow.isDestroyed() && mainWindow.isMinimized());
+  }
 
   // Electron only fires window-all-closed at window-count zero, so closing the main
   // window while a pop-out is open would leave an orphan pop-out and never quit. Destroy

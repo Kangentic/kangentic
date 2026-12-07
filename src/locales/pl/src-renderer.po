@@ -998,6 +998,11 @@ msgstr "Nie udało się zapisać zadania"
 msgid "Couldn't show file"
 msgstr "Nie można wyświetlić pliku"
 
+#: src/renderer/stores/session-store/shell-pane-slice.ts
+#, fuzzy
+msgid "Couldn't start shell"
+msgstr "Nie można uruchomić powłoki"
+
 #: src/renderer/stores/workflow-store.ts
 #, fuzzy
 msgid "Couldn't start the workflow"
@@ -1913,6 +1918,10 @@ msgstr "Ustawienia"
 msgid "Setup script failed"
 msgstr "Skrypt konfiguracji nie powiódł się"
 
+#: src/renderer/hooks/useProjectRelocation.tsx
+msgid "Shell"
+msgstr "Powłoka"
+
 #: src/renderer/components/DataTable.tsx
 #, fuzzy
 msgid "Shift+Click adds a secondary sort"
@@ -2112,6 +2121,16 @@ msgstr "Działający agent zastosuje ją przy następnym wznowieniu."
 #, fuzzy
 msgid "The session was already running."
 msgstr "Sesja była już uruchomiona."
+
+#: src/renderer/pop-out/roots/PopOutShellRoot.tsx
+#, fuzzy
+msgid "The shell could not be read"
+msgstr "Nie można odczytać powłoki"
+
+#: src/renderer/pop-out/roots/PopOutShellRoot.tsx
+#, fuzzy
+msgid "The shell has ended"
+msgstr "Powłoka zakończyła działanie"
 
 #: src/renderer/pop-out/roots/PopOutChangesRoot.tsx
 #, fuzzy

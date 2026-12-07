@@ -9,6 +9,7 @@ import type {
 } from '../../../shared/types';
 import type { TaskChangesPanelSlice } from './task-changes-panel-slice';
 import type { TransientSessionSlice } from './transient-session-slice';
+import type { ShellPaneSlice } from './shell-pane-slice';
 import type { RateLimitSnapshot } from '../../utils/rate-limit-window';
 import type { ConversationTabRequest, QueueSnapshot } from '../../../shared/types';
 
@@ -275,4 +276,4 @@ export interface CoreSessionSlice {
   syncQueueSnapshot: () => Promise<void>;
 }
 
-export type SessionStore = CoreSessionSlice & TaskChangesPanelSlice & TransientSessionSlice;
+export type SessionStore = CoreSessionSlice & TaskChangesPanelSlice & TransientSessionSlice & ShellPaneSlice;

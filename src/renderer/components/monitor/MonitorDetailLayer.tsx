@@ -28,6 +28,7 @@ import type { Task } from '../../../shared/types';
 import { DEFAULT_MIN_WIDTH_PX, DEFAULT_MIN_HEIGHT_PX } from '../../window-manager/dnd/useWindowResize';
 import { MonitorTaskDetailHost } from './MonitorTaskDetailHost';
 import { useSessionStore } from '../../stores/session-store';
+import { selectMountedShellPaneKey, shellPaneSessionIdsFromKey } from '../../stores/session-store/shell-pane-slice';
 import { findSessionForTask } from '../../stores/session-store/session-index';
 import { useClickOutsideToClose } from '../../window-manager/bridge/useClickOutsideToClose';
 import { monitorDetailAnchor, parseMonitorAnchor } from '../../window-manager/store/monitor-anchor';
@@ -321,6 +322,8 @@ function MonitorDetailBridge(): null {
    */
   const windows = monitorWindowManager.store((state) => state.windows);
   const sessions = useSessionStore((state) => state.sessions);
+  // A task window's shell pane (#1302) is its own session, so it is named too.
+  const shellKey = useSessionStore((state) => selectMountedShellPaneKey(state.mountedShellPanes));
   const isDetachedWindow = readPopOutDescriptor() !== null;
   useEffect(() => {
     if (!isDetachedWindow) return;
@@ -331,10 +334,13 @@ function MonitorDetailBridge(): null {
       const session = findSessionForTask(sessions, parsed.taskId);
       if (session && !focusedIds.includes(session.id)) focusedIds.push(session.id);
     }
+    for (const shellSessionId of shellPaneSessionIdsFromKey(shellKey)) {
+      if (!focusedIds.includes(shellSessionId)) focusedIds.push(shellSessionId);
+    }
     void window.electronAPI?.sessions?.setFocused(focusedIds);
     // No cleanup: the window's `ErrorBoundary` releases the focus when its
     // tree is gone (see useFocusedSessionsSync for why not an unmount effect).
-  }, [windows, sessions, isDetachedWindow]);
+  }, [windows, sessions, shellKey, isDetachedWindow]);
 
   return null;
 }

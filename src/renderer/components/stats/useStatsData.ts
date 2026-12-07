@@ -4,13 +4,14 @@ import { msg } from '@lingui/core/runtime-macro';
 import type {
   CostSeriesPoint,
   SessionStatus,
+  ShellPaneOwner,
   TokenSeriesPoint,
   UsageDashboardStats,
   UsageKpis,
   UsageStatsScopeKind,
 } from '../../../shared/types';
 import { isLiveSessionStatus } from '../../../shared/session-liveness';
-import { isCommandTerminalSession } from '../../../shared/session-owner';
+import { isCommandTerminalSession, isShellPaneSession } from '../../../shared/session-owner';
 import { useUsageDashboardStore, type UsageMetricMode } from '../../stores/usage-dashboard-store';
 import { agentShortName } from '../../utils/agent-display-name';
 
@@ -468,6 +469,7 @@ export function selectLiveSessionIds(
     status: SessionStatus;
     transient?: boolean;
     workflowId?: string | null;
+    shellFor?: ShellPaneOwner | null;
   }>,
   options: { includeLive: boolean; scopeKind: UsageStatsScopeKind; effectiveProjectId: string | null },
 ): Set<string> {
@@ -477,6 +479,8 @@ export function selectLiveSessionIds(
     sessions
       .filter((session) => isLiveSessionStatus(session.status))
       .filter((session) => !isCommandTerminalSession(session))
+      // A shell pane (#1302) runs no agent and spends nothing.
+      .filter((session) => !isShellPaneSession(session))
       .filter((session) => !scopedToProject || session.projectId === options.effectiveProjectId)
       .map((session) => session.id),
   );

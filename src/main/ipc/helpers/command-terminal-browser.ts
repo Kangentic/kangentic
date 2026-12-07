@@ -32,6 +32,7 @@ import { releaseViewportOverridesForSession } from '../../browser/viewport-overr
 import { popOutWindowManager } from '../../pop-out/pop-out-window-manager';
 import { broadcast } from '../../pop-out/window-broadcast';
 import { isShuttingDown } from '../../shutdown-state';
+import { endCommandTerminalShellPane } from '../../shell-pane/shell-pane-service';
 import type { IpcContext } from '../ipc-context';
 import { resolveProjectContext } from './project-repos';
 import { handlerStepReporter } from './handler-step-report';
@@ -148,6 +149,14 @@ function awaitRespawnedSlot(
 }
 
 function endCommandTerminalBrowserSafely(context: IpcContext, projectId: string, slot: string, sessionId: string): void {
+  // The slot's shell pane (#1302) ends with its terminal, at the same moments
+  // as its browser: never on a respawn or a crash restore, and never at a quit.
+  if (!isShuttingDown()) {
+    endCommandTerminalShellPane(context, projectId, slot).catch((error: unknown) => {
+      // The shell stays open until the user exits it or the app quits.
+      handlerStepReporter.report(error, { tags: { area: 'command_terminal', step: 'shell_end' } });
+    });
+  }
   try {
     endCommandTerminalBrowser(context, projectId, slot, sessionId);
   } catch (error) {

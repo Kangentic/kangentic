@@ -410,7 +410,7 @@ describe('handleTaskMove outer-catch rollback', () => {
     ).rejects.toThrow('Worktree setup failed');
 
     // removeByTaskId must run regardless (cleans up any partial PTY).
-    expect(context.sessionManager.removeByTaskId).toHaveBeenCalledWith(task.id);
+    expect(context.sessionManager.removeByTaskId).toHaveBeenCalledWith(task.id, { keepShellPanes: true });
     // session_id is null so update must NOT be called.
     expect(taskRepo.update).not.toHaveBeenCalled();
     // tasks.move called exactly once: the Phase 1 forward move.
@@ -453,7 +453,7 @@ describe('handleTaskMove outer-catch rollback', () => {
     ).resolves.toBeUndefined();
 
     // PTY map cleanup must still run on abort.
-    expect(context.sessionManager.removeByTaskId).toHaveBeenCalledWith(task.id);
+    expect(context.sessionManager.removeByTaskId).toHaveBeenCalledWith(task.id, { keepShellPanes: true });
     // DB row must be cleared because current.session_id was non-null.
     expect(taskRepo.update).toHaveBeenCalledWith({ id: task.id, session_id: null });
     // tasks.move called once only (Phase 1 forward). Rollback skips the revert
@@ -484,7 +484,7 @@ describe('handleTaskMove outer-catch rollback', () => {
     ).rejects.toThrow('Worktree setup failed');
 
     // removeByTaskId runs before the getById check.
-    expect(context.sessionManager.removeByTaskId).toHaveBeenCalledWith(task.id);
+    expect(context.sessionManager.removeByTaskId).toHaveBeenCalledWith(task.id, { keepShellPanes: true });
     // No update or additional move calls after early return.
     expect(taskRepo.update).not.toHaveBeenCalled();
     // Phase 1 forward move only. Rollback bailed before move.
@@ -515,7 +515,7 @@ describe('handleTaskMove outer-catch rollback', () => {
     ).rejects.toThrow('Worktree setup failed');
 
     // PTY map cleanup.
-    expect(context.sessionManager.removeByTaskId).toHaveBeenCalledWith(task.id);
+    expect(context.sessionManager.removeByTaskId).toHaveBeenCalledWith(task.id, { keepShellPanes: true });
     // DB row session_id cleared.
     expect(taskRepo.update).toHaveBeenCalledWith({ id: task.id, session_id: null });
     // Column revert: Phase 1 forward + rollback reverse = 2 calls.
@@ -593,7 +593,7 @@ describe('handleTaskMove outer-catch rollback', () => {
     ).rejects.toThrow('Worktree setup failed');
 
     // removeByTaskId ran before the failing move.
-    expect(context.sessionManager.removeByTaskId).toHaveBeenCalledWith(task.id);
+    expect(context.sessionManager.removeByTaskId).toHaveBeenCalledWith(task.id, { keepShellPanes: true });
     // Both move calls were attempted.
     expect(taskRepo.move).toHaveBeenCalledTimes(2);
   });

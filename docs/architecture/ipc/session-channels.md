@@ -9,7 +9,7 @@ sources:
 ---
 # Session IPC channels
 
-## Sessions (59 channels)
+## Sessions (60 channels)
 | Channel | Pattern | Purpose |
 |---------|---------|---------|
 | `session:spawn` | invoke | Spawn PTY session (may queue) |
@@ -18,6 +18,7 @@ sources:
 | `session:resume` | invoke | Resume suspended session. Resolves null when a newer resume, a suspend, a reset or a project relocation cancelled it. |
 | `session:reconcile` | invoke | Targeted self-heal probe: returns the live registry session for a task (or null) and clears stale `task.session_id`. Used by the task detail dialog to heal a renderer cache that drifted to `suspended`. |
 | `session:reset` | invoke | Reset unrecoverable session (kill PTY, mark DB exited, clear task reference) |
+| `session:shellStart` | invoke | Start the shell pane of a task or a Command Terminal slot (`ShellPaneOwner`), or return the one already running. The shell is a transient session with `shellFor` set and a registry task id of its own, so it never collides with the task's agent. It starts in the task's worktree, else the project folder, and on the host for a remote project. It never counts toward the concurrency cap. Its PTY exit removes the row, which pushes `session-removed` and closes the pane. Routed by the explicit project id |
 | `pty:portRequest` | send | The preload asks, once per page load, for its own port to the pty host. Keystrokes, the output of the sessions this renderer shows, and its acks all ride that port, so typing never waits on main's event loop |
 | `pty:port` | on | Main's answer: one end of a `MessageChannelMain` whose other end went to the pty host (`attachRendererPort`). Sent again with a new port after a pty host restart |
 | `session:resize` | invoke | Resize PTY (cols/rows) |

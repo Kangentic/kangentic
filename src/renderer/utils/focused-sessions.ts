@@ -28,6 +28,8 @@ export interface DeriveFocusedSessionIdsInput {
   remotelyOwnedSessionIds?: ReadonlySet<string>;
   /** The workflow agent whose terminal the Workflows view's pane has mounted, if any. */
   workflowAgentSessionId?: string | null;
+  /** Shell panes (#1302) whose terminal is mounted in this renderer. */
+  shellPaneSessionIds?: readonly string[];
 }
 
 /**
@@ -97,6 +99,13 @@ export function deriveFocusedSessionIds(input: DeriveFocusedSessionIdsInput): st
     && !focusedIds.includes(input.workflowAgentSessionId)
   ) {
     focusedIds.push(input.workflowAgentSessionId);
+  }
+
+  // 6. Every mounted shell pane, unless its window is parked off-view. A shell
+  // is its own session, so no rule above names it.
+  for (const sessionId of input.shellPaneSessionIds ?? []) {
+    if (isParked(sessionId)) continue;
+    if (!focusedIds.includes(sessionId)) focusedIds.push(sessionId);
   }
 
   return focusedIds;

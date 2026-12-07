@@ -683,6 +683,16 @@ describe('handleTaskMove to To Do: the PR link', () => {
     expect(mockClearHeldMessages.mock.invocationCallOrder[0]).toBeLessThan(mockCleanupTaskResources.mock.invocationCallOrder[0]);
   });
 
+  it.each([
+    ['keeps the shell pane of a task with no worktree, whose folder the reset leaves in place', null, true],
+    ['ends the shell pane of a task whose worktree the reset removes', '/mock/todo-pr-reset-project/.kangentic/worktrees/7', false],
+  ])('%s (#1302)', async (_name, worktreePath, keepShellPanes) => {
+    await moveToTodo(makeTask({ worktree_path: worktreePath }));
+
+    expect(mockCleanupTaskResources).toHaveBeenCalledTimes(1);
+    expect(mockCleanupTaskResources.mock.calls[0][5]).toEqual(expect.objectContaining({ keepShellPanes }));
+  });
+
   it('keeps held messages when a task is only reordered within To Do', async () => {
     await moveToTodo(makeTask({ swimlane_id: TODO_LANE_ID }));
 

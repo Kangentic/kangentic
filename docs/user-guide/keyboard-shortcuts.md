@@ -27,6 +27,7 @@ General:
 - **Mod+Shift+J** - Toggle the bottom terminal panel. It does nothing while the project has no session
 - **Mod+Shift+P** - Toggle the Command Terminal window
 - **Mod+Shift+B** inside the Command Terminal - Show or hide the focused terminal's Kangentic browser (a separate binding from the task window's, listed under General in Hotkeys, beside Toggle Command Terminal)
+- **Mod+Shift+T** inside the Command Terminal - Show or hide the focused terminal's shell pane, starting a shell the first time (a separate binding from the task window's)
 - **Ctrl+Tab** - Go to the next terminal in this project: each running agent in the order the bottom panel lists it, then each Command Terminal terminal. A workflow's own agent is skipped, so is an agent whose task window is in the detached Agent Monitor, and so is a project whose Command Terminal is popped out into its own window. From Backlog it switches to the board first. It lands on the agent's task window when one is open, and otherwise on its panel tab. With the panel hidden in Settings, or while a paired phone streams that agent, it opens the agent's window
 - **Ctrl+Shift+Tab** - Go to the next terminal in any project, walking projects in sidebar order and switching project when the next terminal is in another
 - **Ctrl+\`** / **Ctrl+Shift+\`** - Open the next / previous project in sidebar order, collapsed groups included. The backtick key is matched by its position, so it is the same key on layouts where it types another character
@@ -44,6 +45,7 @@ Task detail (whichever panel is open):
 - **Mod+Shift+B** - Toggle the Kangentic browser inside the task detail dialog
 - **Mod+Shift+G** - Toggle the changes (diff) panel inside the task detail dialog
 - **Mod+Shift+K** - Toggle the description panel inside the task detail dialog
+- **Mod+Shift+T** - Show or hide the shell pane inside the task detail dialog, starting a shell in the task's worktree the first time. While the shell has focus, its own keys (Ctrl+C among them) go to the shell
 - **Alt+Shift+Left** / **Alt+Shift+Right** - Move the open task one column left / right without closing its window. Stops at the first and last board columns; Done is never a target. Column automations and move confirmations apply exactly as they do for the kebab's "Move to"
 - **Middle-click the window header** - Close a modeless task-detail window (default `Mouse:Middle`; routes through the same unsaved-edits guard as the close button)
 

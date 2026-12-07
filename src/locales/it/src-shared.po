@@ -1281,6 +1281,20 @@ msgstr "Inviato all'agente di quella colonna non appena è pronto."
 msgid "Sent to the task's agent as if you typed it yourself."
 msgstr "Inviato all'agente dell'attività come se lo avessi digitato tu."
 
+#: src/shared/pop-out.ts
+msgid "Shell"
+msgstr "Shell"
+
+#: src/shared/keybindings.ts
+#, fuzzy
+msgid "Show or hide a shell in the project folder, beside the focused Command Terminal."
+msgstr "Mostra o nascondi una shell nella cartella del progetto, accanto al terminale dei comandi attivo."
+
+#: src/shared/keybindings.ts
+#, fuzzy
+msgid "Show or hide a shell in the task's folder, beside its agent."
+msgstr "Mostra o nascondi una shell nella cartella dell'attività, accanto al suo agente."
+
 #: src/shared/keybindings.ts
 #, fuzzy
 msgid "Show or hide the activity-engine debug overlay."
@@ -1585,6 +1599,11 @@ msgstr "Attiva/disattiva browser del terminale dei comandi"
 
 #: src/shared/keybindings.ts
 #, fuzzy
+msgid "Toggle Command Terminal shell"
+msgstr "Attiva/disattiva shell del terminale dei comandi"
+
+#: src/shared/keybindings.ts
+#, fuzzy
 msgid "Toggle debug overlay"
 msgstr "Attiva/disattiva overlay di debug"
 
@@ -1607,6 +1626,11 @@ msgstr "Attiva/disattiva Grafo della conoscenza"
 #, fuzzy
 msgid "Toggle settings"
 msgstr "Attiva/disattiva impostazioni"
+
+#: src/shared/keybindings.ts
+#, fuzzy
+msgid "Toggle shell"
+msgstr "Attiva/disattiva shell"
 
 #: src/shared/keybindings.ts
 #, fuzzy

@@ -1269,7 +1269,7 @@ describe('backlog', () => {
     await handlerOf(handlers, IPC.BACKLOG_PROMOTE)(null, promoteInput);
 
     // The abort branch ends the task's session, which says the background work ran.
-    await vi.waitFor(() => expect(removeByTaskId).toHaveBeenCalledWith(TASK_ID));
+    await vi.waitFor(() => expect(removeByTaskId).toHaveBeenCalledWith(TASK_ID, { keepShellPanes: true }));
     await settle();
     expect(repos.tasks.update).toHaveBeenCalledWith({ id: TASK_ID, session_id: null });
     expect(reportHandledError).not.toHaveBeenCalled();

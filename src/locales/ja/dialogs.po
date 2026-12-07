@@ -2020,6 +2020,11 @@ msgstr "説明を非表示"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
+msgid "Hide shell"
+msgstr "シェルを非表示"
+
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "Hide workflow"
 msgstr "ワークフローを非表示"
 
@@ -3495,6 +3500,11 @@ msgstr "フォルダーで表示"
 msgid "Show less"
 msgstr "折りたたむ"
 
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
+msgid "Show shell"
+msgstr "シェルを表示"
+
 #: src/renderer/components/dialogs/task-detail/changes/DiffViewer.tsx
 #, fuzzy
 msgid "Show text diff"
@@ -4009,6 +4019,11 @@ msgstr "ブラウザーの表示を切り替え"
 #, fuzzy
 msgid "Toggle changes"
 msgstr "変更の表示を切り替え"
+
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
+msgid "Toggle shell"
+msgstr "シェルの表示を切り替え"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy

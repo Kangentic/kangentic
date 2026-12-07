@@ -29,6 +29,7 @@ import { TaskWorkflowPanel } from '../../components/workflows/TaskWorkflowPanel'
 import { scheduleWindowTerminalResize } from '../terminal/resize-coalescer';
 import { runTerminalLayoutChange, terminalLayoutScopeOf } from '../../utils/terminal-layout-transition';
 import { useSessionStore } from '../../stores/session-store';
+import { selectShellPaneOpen } from '../../stores/session-store/shell-pane-slice';
 import { usePopOutStore } from '../../stores/pop-out-store';
 import { popOutInstanceKey } from '../../../shared/pop-out';
 import type { TerminalLinkBrowser } from '../../utils/terminal-links/link-targets';
@@ -272,6 +273,13 @@ export function TaskDetailWindow({
   const handleCloseBrowser = useCallback(() => {
     void closeBrowserForTask(task.id, browserProjectId);
   }, [task.id, browserProjectId]);
+  // The shell pane (#1302). It counts as open only while its shell is live, so
+  // the pill goes inactive the moment `exit` ends it, and the next press starts
+  // a fresh one.
+  const shellOwner = useMemo(() => ({ kind: 'task' as const, taskId: task.id }), [task.id]);
+  const shellOpen = useSessionStore((state) => selectShellPaneOpen(state, browserProjectId, shellOwner));
+  const setShellOpen = useSessionStore((state) => state.setShellOpen);
+  const showShell = useSessionStore((state) => state.showShell);
 
   const isArchived = task.archived_at !== null;
   const currentSwimlane = swimlanes.find((s) => s.id === task.swimlane_id);
@@ -607,40 +615,59 @@ export function TaskDetailWindow({
     if (opening) {
       if (browserOpen) toggleBrowserOpen(task.id);
       if (changesOpen) toggleChangesOpen(task.id);
+      if (shellOpen) setShellOpen(task.id, false);
       setWorkflowPanelOpen(false);
     }
     setDescriptionPeekOpen(opening);
-  }), [changeLayout, descriptionPeekOpen, browserOpen, changesOpen, toggleBrowserOpen, toggleChangesOpen, setWorkflowPanelOpen, task.id]);
+  }), [changeLayout, descriptionPeekOpen, browserOpen, changesOpen, shellOpen, toggleBrowserOpen, toggleChangesOpen, setShellOpen, setWorkflowPanelOpen, task.id]);
 
   const handleToggleBrowser = useCallback(() => changeLayout(() => {
     if (!browserOpen) {
       if (changesOpen) toggleChangesOpen(task.id);
       if (descriptionPeekOpen) setDescriptionPeekOpen(false);
+      if (shellOpen) setShellOpen(task.id, false);
       setWorkflowPanelOpen(false);
     }
     toggleBrowserOpen(task.id);
-  }), [changeLayout, browserOpen, changesOpen, descriptionPeekOpen, toggleBrowserOpen, toggleChangesOpen, setWorkflowPanelOpen, task.id]);
+  }), [changeLayout, browserOpen, changesOpen, descriptionPeekOpen, shellOpen, toggleBrowserOpen, toggleChangesOpen, setShellOpen, setWorkflowPanelOpen, task.id]);
 
   const handleToggleChanges = useCallback(() => changeLayout(() => {
     if (!changesOpen) {
       if (browserOpen) toggleBrowserOpen(task.id);
       if (descriptionPeekOpen) setDescriptionPeekOpen(false);
+      if (shellOpen) setShellOpen(task.id, false);
       setWorkflowPanelOpen(false);
     }
     toggleChangesOpen(task.id);
-  }), [changeLayout, browserOpen, changesOpen, descriptionPeekOpen, toggleBrowserOpen, toggleChangesOpen, setWorkflowPanelOpen, task.id]);
+  }), [changeLayout, browserOpen, changesOpen, descriptionPeekOpen, shellOpen, toggleBrowserOpen, toggleChangesOpen, setShellOpen, setWorkflowPanelOpen, task.id]);
+
+  // The shell is the fifth right-hand view. Showing it puts the others away;
+  // hiding it leaves the shell running, and a press after `exit` starts a new one.
+  const handleToggleShell = useCallback(() => changeLayout(() => {
+    if (shellOpen) {
+      setShellOpen(task.id, false);
+      return;
+    }
+    if (browserProjectId == null) return;
+    if (browserOpen) toggleBrowserOpen(task.id);
+    if (changesOpen) toggleChangesOpen(task.id);
+    if (descriptionPeekOpen) setDescriptionPeekOpen(false);
+    setWorkflowPanelOpen(false);
+    void showShell(browserProjectId, shellOwner);
+  }), [changeLayout, shellOpen, browserProjectId, browserOpen, changesOpen, descriptionPeekOpen, setShellOpen, showShell, shellOwner, toggleBrowserOpen, toggleChangesOpen, setWorkflowPanelOpen, task.id]);
 
   // The workflow panel is the fourth right-hand view, and as exclusive as the
-  // other three: opening it puts the others away.
+  // rest: opening it puts the others away, the shell included.
   const handleToggleWorkflow = useCallback(() => changeLayout(() => {
     const opening = !workflowPanelOpen;
     if (opening) {
       if (browserOpen) toggleBrowserOpen(task.id);
       if (changesOpen) toggleChangesOpen(task.id);
       if (descriptionPeekOpen) setDescriptionPeekOpen(false);
+      if (shellOpen) setShellOpen(task.id, false);
     }
     setWorkflowPanelOpen(opening);
-  }), [changeLayout, workflowPanelOpen, browserOpen, changesOpen, descriptionPeekOpen, toggleBrowserOpen, toggleChangesOpen, setWorkflowPanelOpen, task.id]);
+  }), [changeLayout, workflowPanelOpen, browserOpen, changesOpen, descriptionPeekOpen, shellOpen, toggleBrowserOpen, toggleChangesOpen, setShellOpen, setWorkflowPanelOpen, task.id]);
 
   // Opening or closing the panel moves the terminal's right edge: refit before
   // paint, as the body does for its own panels.
@@ -661,6 +688,10 @@ export function TaskDetailWindow({
   const canShowBrowser = browserEnabled
     && !!sessionState.session?.id
     && taskDetailSurfaceFor(sessionState.displayState.kind, laneRole) === 'terminal';
+
+  // A Done task's shell is ended with its worktree, and an archived one has no
+  // folder to work in, so neither offers one.
+  const canShowShell = !isArchived && !sessionState.isInDone && browserProjectId != null;
 
   // The Kangentic browser this window's terminal opens a link in, on the click
   // the "Click opens links in" setting gives it (`utils/link-open.ts`): shown the way the Browser pill
@@ -856,6 +887,7 @@ export function TaskDetailWindow({
   // keystroke with no visible effect until edit is left.
   useKeybinding('taskDetail.toggleBrowser', handleToggleBrowser, { capture: true, enabled: windowOwnsKeys && canShowBrowser && !isEditing });
   useKeybinding('taskDetail.toggleChanges', handleToggleChanges, { capture: true, enabled: windowOwnsKeys && sessionState.canShowChanges && !isEditing });
+  useKeybinding('taskDetail.toggleShell', handleToggleShell, { capture: true, enabled: windowOwnsKeys && canShowShell && !isEditing });
   useKeybinding('taskDetail.toggleDescription', handleToggleDescription, { capture: true, enabled: windowOwnsKeys && canShowDescription && !isEditing });
   // Gated on `!isArchived`: `handleMoveTo`'s archived branch closes the window
   // before unarchiving, which fights keeping it open, and an archived task is
@@ -963,6 +995,9 @@ export function TaskDetailWindow({
       canShowChanges={sessionState.canShowChanges}
       changesOpen={changesOpen}
       onToggleChanges={handleToggleChanges}
+      canShowShell={canShowShell}
+      shellOpen={shellOpen}
+      onToggleShell={handleToggleShell}
       canShowBrowser={canShowBrowser}
       browserOpen={browserOpen}
       onToggleBrowser={handleToggleBrowser}

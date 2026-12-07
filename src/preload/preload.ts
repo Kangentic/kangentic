@@ -437,6 +437,7 @@ const api: ElectronAPI = {
     killTransient: (id, options) => ipcRenderer.invoke(IPC.SESSION_KILL_TRANSIENT, id, options),
     setTransientBranch: (sessionId: string, branch: string) => ipcRenderer.invoke(IPC.SESSION_SET_TRANSIENT_BRANCH, sessionId, branch),
     renameTransient: (sessionId: string, name: string | null) => ipcRenderer.invoke(IPC.SESSION_RENAME_TRANSIENT, sessionId, name),
+    startShell: (projectId, owner) => ipcRenderer.invoke(IPC.SESSION_SHELL_START, projectId, owner),
     listCommandTerminalHistory: (projectId: string) => ipcRenderer.invoke(IPC.COMMAND_TERMINAL_HISTORY_LIST, projectId),
     waitForCommandTerminalRestore: (projectId: string) => ipcRenderer.invoke(IPC.COMMAND_TERMINAL_RESTORE_WAIT, projectId),
     renameCommandTerminalHistory: (projectId: string, agentSessionId: string, name: string | null) =>

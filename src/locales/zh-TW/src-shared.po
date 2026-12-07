@@ -1067,6 +1067,20 @@ msgstr "該欄的代理就緒後傳送給它。"
 msgid "Sent to the task's agent as if you typed it yourself."
 msgstr "傳送給任務的代理，就像你自己輸入一樣。"
 
+#: src/shared/pop-out.ts
+msgid "Shell"
+msgstr "Shell"
+
+#: src/shared/keybindings.ts
+#, fuzzy
+msgid "Show or hide a shell in the project folder, beside the focused Command Terminal."
+msgstr "在目前命令終端機旁顯示或隱藏專案資料夾中的 Shell。"
+
+#: src/shared/keybindings.ts
+#, fuzzy
+msgid "Show or hide a shell in the task's folder, beside its agent."
+msgstr "在任務的代理程式旁顯示或隱藏任務資料夾中的 Shell。"
+
 #: src/shared/keybindings.ts
 msgid "Show or hide the activity-engine debug overlay."
 msgstr "顯示或隱藏活動引擎的偵錯覆蓋層。"
@@ -1314,6 +1328,11 @@ msgid "Toggle Command Terminal browser"
 msgstr "切換命令終端機瀏覽器"
 
 #: src/shared/keybindings.ts
+#, fuzzy
+msgid "Toggle Command Terminal shell"
+msgstr "切換命令終端機 Shell"
+
+#: src/shared/keybindings.ts
 msgid "Toggle debug overlay"
 msgstr "切換偵錯覆蓋層"
 
@@ -1332,6 +1351,11 @@ msgstr "切換知識圖譜"
 #: src/shared/keybindings.ts
 msgid "Toggle settings"
 msgstr "切換設定"
+
+#: src/shared/keybindings.ts
+#, fuzzy
+msgid "Toggle shell"
+msgstr "切換殼層"
 
 #: src/shared/keybindings.ts
 msgid "Toggle sidebar"

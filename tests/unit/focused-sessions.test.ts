@@ -319,6 +319,28 @@ describe('deriveFocusedSessionIds', () => {
     );
     expect(result).toEqual(['sess-a', 'sess-t1']);
   });
+
+  it('names every mounted shell pane, which no window claim or slot names (rule 6, #1302)', () => {
+    // Without this the shell's terminal mounts and main streams it no bytes.
+    const result = deriveFocusedSessionIds(
+      makeFocusedInput({
+        dialogSessionIds: ['sess-agent'],
+        shellPaneSessionIds: ['sess-shell-1', 'sess-agent', 'sess-shell-2'],
+      }),
+    );
+    expect(result).toEqual(['sess-agent', 'sess-shell-1', 'sess-shell-2']);
+  });
+
+  it('leaves out a mounted shell pane whose window is parked (rule 6)', () => {
+    const result = deriveFocusedSessionIds(
+      makeFocusedInput({
+        activeView: 'backlog',
+        shellPaneSessionIds: ['sess-shell-task', 'sess-shell-terminal'],
+        parkedSessionIds: new Set(['sess-shell-task']),
+      }),
+    );
+    expect(result).toEqual(['sess-shell-terminal']);
+  });
 });
 
 // ---------------------------------------------------------------------------

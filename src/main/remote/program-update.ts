@@ -37,7 +37,8 @@ export interface HeldRemoteSession {
   sessionId: string;
   taskId: string | null;
   projectId: string;
-  kind: 'task' | 'command-terminal' | 'workflow';
+  /** A shell pane (#1302) runs no agent: the swap ends it and never brings it back. */
+  kind: 'task' | 'command-terminal' | 'workflow' | 'shell';
 }
 
 /** A Command Terminal the swap ended, holding its slot and conversation until it starts again. */
@@ -75,6 +76,8 @@ export interface ProgramUpdaterDeps {
   endTerminal: (session: HeldRemoteSession, stillEligible: () => boolean) => EndedTerminal | 'deferred' | 'failed';
   /** End a Command Terminal nobody has used, as any untouched terminal ends: it has nothing to bring back. */
   endUnusedTerminal: (session: HeldRemoteSession) => void;
+  /** End a shell pane outright: nothing resumes a shell. */
+  endShell: (session: HeldRemoteSession) => Promise<void>;
   /** Resume these suspended task records through startup recovery, whatever the resume settings say. */
   resumeTasks: (sessionIdsByProject: ReadonlyMap<string, ReadonlySet<string>>) => Promise<void>;
   /** Refuse every start on the host until the answer is called. */
@@ -464,6 +467,10 @@ export function createProgramUpdater(deps: ProgramUpdaterDeps): ProgramUpdater {
       for (const session of held) {
         // Re-checked under the task lock, or just before a terminal's end: the lock may have waited.
         const stillEligible = (): boolean => deps.isAtSafePoint(session);
+        if (session.kind === 'shell') {
+          await deps.endShell(session);
+          continue;
+        }
         if (session.kind === 'command-terminal' && deps.terminalRestartability(session) === 'unused') {
           // Nothing reached it, so there is no conversation to bring back: it ends as any untouched terminal does.
           deps.endUnusedTerminal(session);

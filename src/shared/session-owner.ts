@@ -1,15 +1,16 @@
 import { isLiveSessionStatus } from './session-liveness';
-import type { SessionStatus } from './types';
+import type { SessionStatus, ShellPaneOwner } from './types';
 
 /**
  * Who owns a live session, in one place.
  *
  * A task's agent runs under its task. A transient session runs under no task:
- * either a Command Terminal (Ctrl+Shift+P), or a workflow's own agent, which is
- * spawned transient so it inherits everything a Command Terminal is already
- * kept out of (the `sessions` table, whose `task_id` is a foreign key to tasks,
- * turn-end automations, desktop notifications, activity intervals, idle toasts,
- * the bottom panel's tabs). What a Command Terminal has that the workflow agent
+ * a Command Terminal (Ctrl+Shift+P), a workflow's own agent, or a shell pane
+ * (#1302), a plain shell beside a task's or a Command Terminal's agent. The
+ * last two are spawned transient so they inherit everything a Command Terminal
+ * is already kept out of (the `sessions` table, whose `task_id` is a foreign key
+ * to tasks, turn-end automations, desktop notifications, activity intervals,
+ * idle toasts, the bottom panel's tabs). What a Command Terminal has that they
  * must NOT (a window slot, the title-bar count and tone, the Monitor's terminal
  * rows) is decided by `isCommandTerminalSession`, never by `transient` alone.
  */
@@ -17,6 +18,8 @@ export interface SessionOwnerFields {
   transient?: boolean;
   /** Set only on a workflow agent's session: the workflow it plans. */
   workflowId?: string | null;
+  /** Set only on a shell pane's session: the task or Command Terminal it belongs to. */
+  shellFor?: ShellPaneOwner | null;
 }
 
 /** A workflow's own agent (the Workflows view's agent pane). */
@@ -24,9 +27,41 @@ export function isWorkflowAgentSession(session: SessionOwnerFields): boolean {
   return !!session.workflowId;
 }
 
-/** A Command Terminal: transient, and no workflow's agent. */
+/** A shell pane: a plain shell with no agent, owned by a task or a Command Terminal. */
+export function isShellPaneSession(session: SessionOwnerFields): boolean {
+  return !!session.shellFor;
+}
+
+/** A Command Terminal: transient, and neither a workflow's agent nor a shell pane. */
 export function isCommandTerminalSession(session: SessionOwnerFields): boolean {
-  return !!session.transient && !session.workflowId;
+  return !!session.transient && !session.workflowId && !session.shellFor;
+}
+
+/** Whether a shell pane belongs to this owner. */
+export function shellPaneOwnerMatches(left: ShellPaneOwner, right: ShellPaneOwner): boolean {
+  if (left.kind === 'task') return right.kind === 'task' && right.taskId === left.taskId;
+  return right.kind === 'command-terminal' && right.slot === left.slot;
+}
+
+interface ShellPaneSessionFields extends SessionOwnerFields {
+  projectId: string;
+  status: SessionStatus;
+}
+
+/**
+ * The live shell of an owner in a project. Main asks it of its registry and the
+ * renderer of its replica, so both agree on whether the owner has a shell.
+ */
+export function findLiveShellPaneSession<Row extends ShellPaneSessionFields>(
+  sessions: readonly Row[],
+  projectId: string,
+  owner: ShellPaneOwner,
+): Row | undefined {
+  return sessions.find((session) =>
+    !!session.shellFor
+    && session.projectId === projectId
+    && shellPaneOwnerMatches(session.shellFor, owner)
+    && isLiveSessionStatus(session.status));
 }
 
 interface CommandTerminalSlotFields extends SessionOwnerFields {

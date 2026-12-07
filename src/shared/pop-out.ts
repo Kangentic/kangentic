@@ -14,11 +14,11 @@ import { msg } from '@lingui/core/runtime-macro';
 import { IPC } from './ipc-channels';
 import type { LocalizedText } from './i18n/text';
 // Type-only, so the types.ts -> pop-out.ts import cycle stays erased at runtime.
-import type { GitDiffRange, GitDiffScope, GitDiffStatus } from './types';
+import type { GitDiffRange, GitDiffScope, GitDiffStatus, ShellPaneOwner } from './types';
 
-export type PopOutKind = 'stats' | 'changes' | 'browser' | 'monitor' | 'changes-file' | 'knowledge-graph' | 'command-terminal' | 'workflows';
+export type PopOutKind = 'stats' | 'changes' | 'browser' | 'monitor' | 'changes-file' | 'knowledge-graph' | 'command-terminal' | 'workflows' | 'shell';
 
-export const POPOUT_KINDS: readonly PopOutKind[] = ['stats', 'changes', 'browser', 'monitor', 'changes-file', 'knowledge-graph', 'command-terminal', 'workflows'];
+export const POPOUT_KINDS: readonly PopOutKind[] = ['stats', 'changes', 'browser', 'monitor', 'changes-file', 'knowledge-graph', 'command-terminal', 'workflows', 'shell'];
 
 export function isPopOutKind(value: string): value is PopOutKind {
   return (POPOUT_KINDS as readonly string[]).includes(value);
@@ -27,6 +27,26 @@ export function isPopOutKind(value: string): value is PopOutKind {
 export interface PopOutTaskParams {
   taskId: string;
   projectId: string;
+}
+
+/** What a Command Terminal shell's `taskId` starts with. A task id is a uuid, so the two never meet. */
+const SHELL_COMMAND_TERMINAL_PREFIX = 'command-terminal.';
+
+/**
+ * A shell pane window's params (#1302). A task's shell keys on the task, so
+ * `closeTaskWindows` closes it at Done with the task's other windows. A Command
+ * Terminal's keys on its slot, behind a prefix with no colon, which an instance
+ * key splits on.
+ */
+export function shellPopOutParams(projectId: string, owner: ShellPaneOwner): PopOutTaskParams {
+  return { projectId, taskId: owner.kind === 'task' ? owner.taskId : `${SHELL_COMMAND_TERMINAL_PREFIX}${owner.slot}` };
+}
+
+/** The owner a shell pane window's params name: the inverse of `shellPopOutParams`. */
+export function shellPaneOwnerFromPopOutParams(params: PopOutTaskParams): ShellPaneOwner {
+  return params.taskId.startsWith(SHELL_COMMAND_TERMINAL_PREFIX)
+    ? { kind: 'command-terminal', slot: params.taskId.slice(SHELL_COMMAND_TERMINAL_PREFIX.length) }
+    : { kind: 'task', taskId: params.taskId };
 }
 
 /**
@@ -105,6 +125,8 @@ export interface PopOutParamsByKind {
   'knowledge-graph': Record<string, never>;
   'command-terminal': PopOutProjectParams;
   workflows: PopOutWorkflowsParams;
+  /** `taskId` names the shell's owner: see `shellPopOutParams`. */
+  shell: PopOutTaskParams;
 }
 
 /**
@@ -511,6 +533,28 @@ export const POP_OUT_SURFACES: Readonly<Record<PopOutKind, PopOutSurfaceMeta>> =
       IPC.BROWSER_CRASHED_SURFACES,
       IPC.CONFIG_CHANGED,
       IPC.AGENT_LIST_CHANGED,
+      ...DICTATION_CHANNELS,
+    ],
+  },
+  // The shell pane beside a task's agent or a Command Terminal's (#1302). The
+  // in-app pane hides while this window is open, and the shell keeps running
+  // when it closes.
+  shell: {
+    kind: 'shell',
+    scope: 'task',
+    title: msg`Shell`,
+    defaultBounds: { width: 900, height: 600 },
+    minSize: { width: 480, height: 300 },
+    needsWebview: false,
+    channels: [
+      // This window runs no App.tsx: its replica of the shell's row lives on these,
+      // and the removal push is what closes it when the shell exits.
+      IPC.SESSION_STATUS,
+      IPC.SESSION_REMOVED,
+      IPC.SESSION_EXIT,
+      // The width-drift self-heal every terminal host declares (see 'monitor').
+      IPC.SESSION_PTY_RESIZED,
+      IPC.CONFIG_CHANGED,
       ...DICTATION_CHANNELS,
     ],
   },

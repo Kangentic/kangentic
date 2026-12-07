@@ -41,6 +41,9 @@ vi.mock('../../src/main/window-utils', () => ({
 vi.mock('../../src/main/analytics/usage', () => ({
   trackFeatureUsed: mockTrackFeatureUsed,
 }));
+vi.mock('../../src/main/platform/show-minimized-inactive', () => ({
+  showMinimizedInactive: vi.fn(),
+}));
 vi.mock('../../src/main/analytics/error-reporting', () => ({
   isErrorReportingActive: mockIsErrorReportingActive,
   reportHandledError: mockReportHandledError,
@@ -81,6 +84,9 @@ vi.mock('electron', () => {
     restore = vi.fn();
     show = vi.fn();
     showInactive = vi.fn();
+    minimize = vi.fn(() => {
+      this.minimized = true;
+    });
     maximize = vi.fn(() => {
       this.maximized = true;
     });
@@ -146,6 +152,7 @@ import { cascadePopOutPosition } from '../../src/main/pop-out/cascade';
 import { initMainI18n } from '../../src/main/i18n/main-i18n';
 import { readLocaleArgument } from '../../src/shared/i18n/locales';
 import { IPC } from '../../src/shared/ipc-channels';
+import { showMinimizedInactive } from '../../src/main/platform/show-minimized-inactive';
 
 /** Shape of the mocked BrowserWindow beyond the real Electron interface, so
  *  tests can inspect the constructor options and the position/maximize spies
@@ -458,6 +465,70 @@ function createConfiguredManager(): PopOutWindowManager {
   manager.configure(openContext);
   return manager;
 }
+
+/**
+ * A background-launched preview (#1302): while its main window is minimized, a
+ * click an agent drives through the dev bridge must not put a pop-out over what
+ * the user is doing. That behavior is dev-only, behind `__KANGENTIC_DEV__` at
+ * each call site. The unit tier builds with the flag false, as production does,
+ * so these pin that a production build ignores a background check it was
+ * handed: windows show, reopen and focus as usual.
+ */
+describe('PopOutWindowManager - background preview', () => {
+  function backgroundManager(inBackground: () => boolean): PopOutWindowManager {
+    const manager = new PopOutWindowManager();
+    manager.configure({
+      devServerUrl: null,
+      viteName: 'main_window',
+      preloadPath: '/mock/preload.js',
+      onOpenSetChanged: vi.fn(),
+      getConfigManager: vi.fn(),
+      canPrewarm: () => true,
+      stayInBackground: inBackground,
+    } as unknown as Parameters<typeof manager.configure>[0]);
+    return manager;
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockResolvePopOutBounds.mockReturnValue(null);
+    mockIsErrorReportingActive.mockReturnValue(false);
+  });
+
+  it('a production build shows a window normally with a background check that says minimized', () => {
+    const manager = backgroundManager(() => true);
+    const win = asMockWindow(manager.open('changes-file', makeChangesFileParams({ filePath: 'src/bg.tsx' })));
+    win.emit('ready-to-show');
+
+    const mockWin = win as unknown as Record<'show', ReturnType<typeof vi.fn>>;
+    expect(mockWin.show).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(showMinimizedInactive)).not.toHaveBeenCalled();
+  });
+
+  it('a production build focuses an open window on a reopen or a focus with that check', () => {
+    const manager = backgroundManager(() => true);
+    const params = makeChangesFileParams({ filePath: 'src/bg-again.tsx' });
+    const win = asMockWindow(manager.open('changes-file', params));
+    win.emit('ready-to-show');
+    const mockWin = win as unknown as Record<'focus', ReturnType<typeof vi.fn>>;
+    mockWin.focus.mockClear();
+
+    manager.open('changes-file', params);
+    manager.focus('changes-file', params);
+
+    expect(mockWin.focus).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows a window normally once the user has restored the main window', () => {
+    const manager = backgroundManager(() => false);
+    const win = asMockWindow(manager.open('changes-file', makeChangesFileParams({ filePath: 'src/fg.tsx' })));
+    win.emit('ready-to-show');
+
+    const mockWin = win as unknown as Record<'show', ReturnType<typeof vi.fn>>;
+    expect(mockWin.show).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(showMinimizedInactive)).not.toHaveBeenCalled();
+  });
+});
 
 /**
  * `open(kind, params, { focus: false })` - the agent-initiated open path (see

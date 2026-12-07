@@ -10,6 +10,7 @@ import type { Project } from '../../../shared/types';
 import { clearConversationExpired } from './pending-conversation-expired';
 import { closeProjectTaskWindows } from './task-windows';
 import { handlerStepReporter } from './handler-step-report';
+import { isShellPaneSession } from '../../../shared/session-owner';
 
 /**
  * What removing an SSH host does to the running app for each of its projects (#913), in two steps either side of
@@ -38,7 +39,9 @@ export async function suspendProjectForHiding(context: IpcContext, project: Proj
   })));
   // A Command Terminal and a workflow's own agent run in the project's folder on the host. Ending the terminal
   // tells the window and keeps it in Earlier conversations. It leaves a workflow's agent to the line after.
-  for (const session of sessions) if (session.transient) context.sessionManager.endCommandTerminal(session.id);
+  for (const session of sessions) if (session.transient && !isShellPaneSession(session)) context.sessionManager.endCommandTerminal(session.id);
+  // A shell pane (#1302) on the host ends outright: nothing resumes a shell.
+  await Promise.all(sessions.filter((session) => session.shellFor).map((session) => context.sessionManager.endShellPane(session.id)));
   await endWorkflowAgentsOfProject(context, project.id);
 }
 
