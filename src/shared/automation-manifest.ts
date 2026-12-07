@@ -208,13 +208,16 @@ export interface AutomationManifestEntry {
   /**
    * Whether the type runs on enter in To Do and Done, and if not, why (#1141).
    * A move into either column resets or suspends the task's agent and takes its
-   * worktree away before the enter group runs, so only a type that needs
-   * neither can run there. Required, so a new type decides rather than
+   * worktree away before the enter group runs, so a type that needs the agent
+   * never runs there, and one that needs a folder runs only where the project
+   * checkout will do. Required, so a new type decides rather than
    * inheriting an answer: `'runs'` (Notify, Webhook), `'no-agent'` (no agent
-   * runs there to receive it), `'no-worktree'` (Run script: the reset removes
-   * the worktree and Done sets it aside). Read through `systemColumnEnterRefusal`.
+   * runs there to receive it), `'no-worktree'` (no worktree left to run in).
+   * A type whose answer differs by column gives one per role: Run script runs
+   * in Done, in the project checkout (#1388), and not in To Do, where the
+   * checkout is not the task's. Read through `systemColumnEnterRefusal`.
    */
-  systemColumnEnter: SystemColumnEnter;
+  systemColumnEnter: SystemColumnEnter | Readonly<Record<SwimlaneRole, SystemColumnEnter>>;
 }
 
 /** How a type answers On task enter in To Do and Done (`AutomationManifestEntry.systemColumnEnter`). */
@@ -306,8 +309,10 @@ export const AUTOMATION_MANIFEST: Record<AutomationType, AutomationManifestEntry
     needs: [],
     timeoutMs: DEFAULT_SCRIPT_TIMEOUT_MINUTES * 60_000,
     retry: null,
-    // It would fall back to the project checkout, which is not the task's.
-    systemColumnEnter: 'no-worktree',
+    // In To Do it would fall back to the project checkout, which is not the
+    // task's. In Done the task is finished, and a script that tidies the
+    // checkout after it lands (a fast-forward, an archive) runs there.
+    systemColumnEnter: { todo: 'no-worktree', done: 'runs' },
     fields: [
       {
         key: 'script',
@@ -567,7 +572,7 @@ const SYSTEM_COLUMN_LABELS: Record<SwimlaneRole, string> = {
  * board offering a row the engine will never run. A future role has to decide
  * every question; sharing the set is what forces whoever adds it to come here.
  */
-function systemRoleOf(column: AutomationColumnFacts): SwimlaneRole | null {
+function systemRoleOf(column: Pick<AutomationColumnFacts, 'role'>): SwimlaneRole | null {
   return column.role !== null && NEVER_AUTO_SPAWN_ROLES.has(column.role) ? column.role : null;
 }
 
@@ -575,12 +580,13 @@ function systemRoleOf(column: AutomationColumnFacts): SwimlaneRole | null {
  * Why this type cannot run on enter in To Do or Done, or null where it can
  * (and on any other trigger or column). The move into either column has
  * already ended the agent and taken the worktree away when the enter group
- * runs, so only Notify and Webhook run there (`systemColumnEnter`). Read
- * through `canColumnOfferTrigger`.
+ * runs, so To Do runs only Notify and Webhook, and Done those and Run script,
+ * in the project checkout (`systemColumnEnter`). Read through
+ * `canColumnOfferTrigger`.
  */
 export function systemColumnEnterRefusal(
   type: AutomationType,
-  column: AutomationColumnFacts,
+  column: Pick<AutomationColumnFacts, 'role'>,
   trigger: AutomationTrigger,
 ): MessageDescriptor | null {
   if (trigger !== 'enter') return null;
@@ -588,7 +594,9 @@ export function systemColumnEnterRefusal(
   if (systemRole === null) return null;
   // The column's name stays English: seeded column names are persisted data.
   const columnName = SYSTEM_COLUMN_LABELS[systemRole];
-  switch (AUTOMATION_MANIFEST[type].systemColumnEnter) {
+  const declared = AUTOMATION_MANIFEST[type].systemColumnEnter;
+  const answer = typeof declared === 'string' ? declared : declared[systemRole];
+  switch (answer) {
     case 'runs':
       return null;
     case 'no-agent':
@@ -596,6 +604,32 @@ export function systemColumnEnterRefusal(
     case 'no-worktree':
       return msg`A task in ${{ columnName }} has no worktree to run in.`;
   }
+}
+
+/** Why To Do or Done runs no turn-end row, or null for any other column. */
+function systemColumnTurnEndRefusal(column: Pick<AutomationColumnFacts, 'role'>): MessageDescriptor | null {
+  const systemRole = systemRoleOf(column);
+  if (systemRole === null) return null;
+  // The column's name stays English: seeded column names are persisted data.
+  const columnName = SYSTEM_COLUMN_LABELS[systemRole];
+  return msg`Nothing runs at a turn end in ${{ column: columnName }}.`;
+}
+
+/**
+ * Why a row can never run in this column, whatever its settings say, or null.
+ * It is the part of `canColumnRun` no setting lifts: To Do and Done refuse a
+ * turn-end row, and an enter row of a type they cannot run
+ * (`systemColumnEnterRefusal`). `kangentic_set_automations` refuses such a row
+ * and the `kangentic.json` reader skips it (#1388), while a reason a setting
+ * can lift ("Start an agent here is off.") only warns.
+ */
+export function systemColumnNeverRuns(
+  type: AutomationType,
+  role: SwimlaneRole | null,
+  trigger: AutomationTrigger,
+): MessageDescriptor | null {
+  if (trigger === 'turn_end') return systemColumnTurnEndRefusal({ role });
+  return systemColumnEnterRefusal(type, { role }, trigger);
 }
 
 /**
@@ -606,16 +640,12 @@ export function systemColumnEnterRefusal(
  * them per type (`systemColumnEnterRefusal`).
  */
 export function canTriggerRun(column: AutomationColumnFacts, trigger: AutomationTrigger): AutomationRunnability {
-  const systemRole = systemRoleOf(column);
   if (trigger === 'turn_end') {
     // No agent works in To Do or Done, and one that never starts here ends no
     // turn here. An agent that reports no turn end (only terminal silence)
     // cannot tell a finished turn from a quiet compile.
-    if (systemRole !== null) {
-      // The column's name stays English: seeded column names are persisted data.
-      const column = SYSTEM_COLUMN_LABELS[systemRole];
-      return { ok: false, reason: msg`Nothing runs at a turn end in ${{ column }}.` };
-    }
+    const systemColumnReason = systemColumnTurnEndRefusal(column);
+    if (systemColumnReason !== null) return { ok: false, reason: systemColumnReason };
     if (!column.autoSpawn) {
       return { ok: false, reason: msg`Start an agent here is off, so no agent ends a turn here.` };
     }

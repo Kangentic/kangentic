@@ -1255,7 +1255,8 @@ export function BoardManagerDialog({ initialColumnId, onClose }: BoardManagerDia
         // moves", and an off row is visible and fixable one click away.
         //
         // To Do and Done count their enter rows too: Notify and Webhook run
-        // there, and a refused type is not counted (`canColumnRun`).
+        // in both, Run script in Done, and a refused type is not counted
+        // (`canColumnRun`).
         onEnter: { label: String(counts.enter), changed: counts.enter > 0, applicable: true, reason: nameRows('enter') },
         // No agent works in To Do or Done, so no turn ends there either; nor in
         // a column with no agent, or one whose agent reports no turn end.

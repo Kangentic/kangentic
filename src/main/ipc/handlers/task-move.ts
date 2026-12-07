@@ -956,8 +956,9 @@ export async function handleTaskMove(
        * construction, and on the suspending ones (a column with "Start an agent
        * here" off, To Do's reset, Done's archive) the column cannot hold a row
        * that needs an agent: `canColumnRun` blocks `send_message` wherever
-       * "Start an agent here" is off, and in To Do and Done runs only the types
-       * that need neither an agent nor a worktree (`systemColumnEnterRefusal`).
+       * "Start an agent here" is off, and To Do runs only Notify and Webhook,
+       * Done those and Run script (`systemColumnEnterRefusal`). A Done script
+       * runs in the project checkout (`automationTaskView`).
        * For a paused agent (`agentPaused`) a row that needs it is skipped with
        * that reason, and runs at its Resume.
        */

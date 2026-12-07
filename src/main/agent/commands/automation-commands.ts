@@ -34,6 +34,7 @@ import {
   isRetiredActionType,
   isTypeOfferedOnTrigger,
   stableAutomationTypes,
+  systemColumnNeverRuns,
 } from '../../../shared/automation-manifest';
 import { describeAutomation, describeAutomationMarksInWords } from '../../../shared/automation-describe';
 import { englishI18n, englishText } from '../../../shared/i18n/english';
@@ -63,8 +64,10 @@ import type {
   AutomationTrigger,
   AutomationType,
   ColumnAutomation,
+  SwimlaneRole,
   TextMatchSource,
 } from '../../../shared/types';
+import type { MessageDescriptor } from '@lingui/core';
 
 /** How many run rows one read returns before the caller has to narrow. */
 const RUN_HISTORY_LIMIT = 50;
@@ -255,6 +258,14 @@ export const handleSetAutomations: CommandHandler = (
     const filterRead = taskFilterFromBoard(entry.filter, priorityLevels);
     const filterProblem = taskFilterReadProblem(filterRead, priorityLevels, 'filter');
     if (filterProblem !== null) return { success: false, error: `${where}: ${filterProblem} Nothing was saved.` };
+
+    // A row To Do or Done can never run is refused (#1388): no setting makes it
+    // run, so saving it would only leave a dead row on the board. The reasons a
+    // setting can lift still only warn, below.
+    const neverRuns = systemColumnNeverRuns(type as AutomationType, swimlane.role, trigger);
+    if (neverRuns !== null) {
+      return { success: false, error: `${where}: ${systemColumnRefusal(type as AutomationType, swimlane, trigger, neverRuns)} Nothing was saved.` };
+    }
 
     const runnable = canColumnRun(type as AutomationType, { autoSpawn: swimlane.auto_spawn, role: swimlane.role }, trigger);
     if (!runnable.ok) {
@@ -466,6 +477,33 @@ function renderRuns(runs: ReturnType<AutomationRunRepository['listForTask']>, su
     message: `${runs.length} automation run(s) for ${subject}, newest first:\n${lines.join('\n')}`,
     data: { runs },
   };
+}
+
+/**
+ * The refusal for a row To Do or Done can never run: what cannot go where, why,
+ * and where it goes instead, so the agent can fix the call and resend it.
+ */
+function systemColumnRefusal(
+  type: AutomationType,
+  column: { name: string; role: SwimlaneRole | null },
+  trigger: AutomationTrigger,
+  reason: MessageDescriptor,
+): string {
+  const typeLabel = englishText(AUTOMATION_MANIFEST[type].label);
+  const triggerLabel = englishText(AUTOMATION_TRIGGER_LABELS[trigger]);
+  const why = englishText(reason);
+  const whyInSentence = why.charAt(0).toLowerCase() + why.slice(1);
+  let wayOut: string;
+  if (trigger === 'turn_end') {
+    wayOut = 'Put it on a column that starts an agent.';
+  } else if (column.role === 'done') {
+    wayOut = `Put it on the ${englishText(AUTOMATION_TRIGGER_LABELS.exit)} of the column before ${column.name}.`;
+  } else if (column.role === 'todo') {
+    wayOut = `Put it on the next column's ${englishText(AUTOMATION_TRIGGER_LABELS.enter)}.`;
+  } else {
+    wayOut = 'Put it on another column.';
+  }
+  return `"${typeLabel}" can't go on ${column.name}'s ${triggerLabel}: ${whyInSentence} ${wayOut}`;
 }
 
 /** Read only the keys the type declares, so a stray key is dropped rather than stored. */
