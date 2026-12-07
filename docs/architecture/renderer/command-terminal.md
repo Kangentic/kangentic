@@ -920,7 +920,7 @@ only. On macOS and Linux the kernel hangs up a dead shell's terminal, and this r
 cleanup after it.
 
 A reap that did not finish runs once more a minute later (`COMMAND_TERMINAL_REAP_RETRY_DELAY_MS`):
-its host reap still failed after its own retry or got no answer in time, its in-distro WSL reap
+its host reap still failed after its own retry or got no answer (the budget ran out, or the host exited or failed), its in-distro WSL reap
 failed, or the reap threw (`reapTaskLeftovers`' `onIncomplete`). A task's failed reap at Done is swept again at the next
 launch, but a terminal's tag is on no task row, so nothing else ever reaches it. On a Mac,
 `lsappinfo` ran out of time twice with the app in front, and the dev server the terminal's agent

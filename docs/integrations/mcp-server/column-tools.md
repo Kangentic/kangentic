@@ -57,7 +57,7 @@ this survey, not only the workflow agent from its prompt. The handler reads it w
 
 ## kangentic_get_column_detail
 
-Get detailed column configuration: description, auto-spawn, permission mode, session track, plan approval, plan exit target, and visual settings.
+Get detailed column configuration: description, auto-spawn, permission mode, session track, plan approval, plan exit target, the column's automations, and visual settings.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
@@ -68,10 +68,11 @@ The overrides below them print only when set, because "no override" is the absen
 session track is never absent, so hiding the default would leave a caller unable to tell a
 main-session column from a failed write. `Plan approval` reads `Plan approval: manual` or
 `Plan approval: automatic`, with `(applies only while permission mode is plan)` after it on a
-column that is not in plan mode, and `data.planApproval` carries the value. `Auto-command timing`
-is the one middle case: it prints only alongside an
-`autoCommand`, since it does nothing without one. In `data`, `maxAgents` carries the column's
-limit, and `null` when there is none.
+column that is not in plan mode, and `data.planApproval` carries the value. A `Message to agent:`
+line prints when the column has a message, and the column's automations follow as one group per
+trigger (On task enter, On agent turn end, On task exit), each row numbered with its name, type,
+guards, and `[off]` when disabled. In `data`, `maxAgents` carries the column's limit, and `null`
+when there is none.
 
 On every column but To Do and Done, `Send first message` always prints, as `on` or `off` and then
 the message, or `default (...)` with the default spelled out. `data.firstMessageEnabled` carries
@@ -214,9 +215,11 @@ Delete a swimlane (column) from the board. Refused in two cases, deliberately:
 - **The column is a role column** (To Do / Done). The board depends on both. Rename one instead if
   you only want different wording.
 
-Everything that pointed at the column is cleaned up in the same operation: lane transitions,
-other columns' `planExitTargetColumn` values, Board Profile entries keyed to it, and any profile
-`planExitTarget` naming it. The response reports the counts. The committed `kangentic.json` mirror
+Everything that pointed at the column is cleaned up in the same operation: the column's own
+automations, lane transitions, other columns' `planExitTargetColumn` values, Board Profile entries keyed to it, and any profile
+`planExitTarget` naming it. The response reports the counts (`automationsRemoved`,
+`transitionsRemoved`, `planExitReferencesCleared`, `profileEntriesRemoved`,
+`profilePlanExitTargetsCleared`). The committed `kangentic.json` mirror
 is rewritten too (unless the reply says it was not saved to `kangentic.json`), which is load-bearing rather than cosmetic - see
 [Board Config Sync](../../settings/board-config.md#board-config-sync-kangenticjson): the file re-seeds the
 database on project open, so a delete that left the file alone would be undone on the next open.

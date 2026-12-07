@@ -103,7 +103,7 @@ Kangentic supports shareable board configuration via JSON files in the project r
 - **`kangentic.json`** -- the team file. Committed to git and shared with all collaborators. Contains the canonical board layout.
 - **`kangentic.local.json`** -- the personal overrides file. Auto-added to `.gitignore`. Contains per-user customizations (colors, icons, extra columns) that merge on top of the team file.
 
-When both files exist, `kangentic.local.json` is merged over `kangentic.json` by matching columns by ID. Unmatched local entries are appended. A column's automations merge as a WHOLE list, not row by row: a local column that declares `automations` replaces the team file's list for that column outright, because an ordered list has no stable key to merge a row against once names can change.
+When both files exist, `kangentic.local.json` is merged over `kangentic.json` by matching columns by ID. An unmatched local entry with a `name` is inserted before the Done column; an unmatched entry with no `name` is ignored. A column's automations merge as a WHOLE list, not row by row: a local column that declares `automations` replaces the team file's list for that column outright, because an ordered list has no stable key to merge a row against once names can change.
 
 The database holds the merged board, so the write-back sends each value back to the file it came
 from (`board-config/split-config.ts`). Nothing in `kangentic.local.json` reaches `kangentic.json`:
@@ -116,7 +116,8 @@ from (`board-config/split-config.ts`). Nothing in `kangentic.local.json` reaches
 - **A local entry for a column the team file no longer has** is ignored when it has no `name`,
   so a teammate removing a column you override leaves your board as it was.
 - **Automations** belong to the local file for a column whose local entry declares them, whether
-  as `automations` or as the legacy `autoCommand`.
+  as `automations` or as the legacy `autoCommand` or `autoCommandMode`
+  (`AUTOMATION_OWNERSHIP_KEYS`).
 - **A local-only column** (an entry with no team column) lives entirely in `kangentic.local.json`:
   its edits, and its delete. If the entry has no `id`, the first write-back adds the id the board
   gave it, so the next open finds the same column instead of creating another one.
@@ -229,6 +230,11 @@ Reconciliation matches columns by `id`:
 - **Removed columns** (present in DB but absent from the config file and the file has at least one column with an `id`) are handled as follows:
   - If the column has tasks, it becomes a **ghost column** (marked `is_ghost: true`, hidden from the board but preserved so tasks are not lost)
   - If the column is empty, it is deleted
+
+The apply corrects a few shapes and warns for each: a missing To Do or Done column is added, a To
+Do that is not first or a Done that is not last has its position corrected, a column with an
+unknown `role` is treated as a custom column, a legacy transition that names an unknown column or
+action is skipped, and a `planExitTarget` that names an unknown column is cleared.
 
 Ghost columns are invisible on the board but still exist in the database. Once all tasks are moved out of a ghost column, it is automatically deleted. This prevents data loss when a teammate removes a column that still holds your in-progress work.
 
@@ -464,7 +470,8 @@ team that shares `kangentic.json` should still update Kangentic together.**
 **Legacy keys are tied to the version, and a file is migrated on update.** Each key an older format
 wrote and a newer one replaced is listed in `LEGACY_FILE_KEYS` with the last version that could
 carry it: `finalLine`, a string `condition`, the `send_command` type and its `command` key,
-`autoCommand` and `autoCommandMode`, `permissionStrategy` and the old `permissionMode` values, and
+`autoCommand` (its `autoCommandMode` has no entry of its own and is read as the converted
+message's mode), `permissionStrategy` and the old `permissionMode` values, and
 the top-level `actions` and `transitions`. All are version 1. In a file at or below that version the
 key is converted: a plain string under `condition` is an Agent evaluation, and a `finalLine` is a
 Text match of one pattern whose leading `!` is taken off. The export writes none of them and stamps
@@ -537,13 +544,15 @@ A file that exists but is not valid JSON, such as one holding git merge conflict
 overwritten. The board loads from the local database with a warning, and nothing writes to the
 file until it is fixed. The open-time export and the write-back after a board edit are skipped and
 logged. A profile, shortcut, or base branch save is refused with an error the user sees (a toast,
-or an MCP command's error), so the change is never reported as saved. Board edits made meanwhile
+or an MCP command's error), so a save refused for an unreadable file is never reported as saved. A
+write that fails on disk is a different case: a profile, shortcut or base branch save only logs it
+(`console.warn`), and only the Stop script save rethrows it. Board edits made meanwhile
 stay in the local database, and the fixed file applies over them when it changes on disk. An
 unreadable `kangentic.local.json` is reported the same way and the team file applies without it.
 
 Three cases are not a broken file. An empty file reads as missing and the next write re-creates
 it. A leading UTF-8 byte order mark, which Windows editors save, is ignored. A read that a Windows
-lock refuses (`EBUSY`, `EPERM`) is retried by the write-back a few times before it gives up. The
+lock refuses (`EBUSY`, `EPERM`, `EAGAIN`) is retried by the write-back a few times before it gives up. The
 export also skips a valid file the validator rejects, except a stub with no columns, which a
 settings save writes on a project that had no `kangentic.json`.
 

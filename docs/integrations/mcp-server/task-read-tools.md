@@ -104,7 +104,7 @@ Both parameters are optional: with neither, or when neither matches, it answers 
 
 Get a high-level board overview: task counts per column, the board's label vocabulary with each label's color, the label palette, the project's priority scale, active sessions, completed tasks, and aggregate cost/token metrics.
 
-No parameters.
+Its one parameter is the optional `project` selector.
 
 The column list covers the whole ladder, done column included. That column reports its completed
 count rather than a live task count, for the reason given under
@@ -246,7 +246,7 @@ totals directly above.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `taskId` | string | No | Specific task ID. If omitted, returns aggregate stats (no subagent breakdown). |
-| `query` | string | No | Filter tasks by keyword before aggregating |
-| `sortBy` | string | No | Sort metric: "tokens", "cost", "duration", "toolCalls", "linesChanged" |
+| `taskId` | string | No | Specific task ID. If omitted, returns aggregate stats across completed tasks (no subagent breakdown). |
+| `query` | string | No | Filter completed tasks by keyword in title or description before aggregating |
+| `sortBy` | string | No | Sort metric, descending: "tokens" (the default), "cost", "duration", "toolCalls", "linesChanged". Applies only when querying multiple tasks |
 | `project` | string | No | Project name or UUID to target a different project than the active one. |

@@ -147,8 +147,8 @@ Each swimlane has its own overrides (stored in the per-project DB):
 >
 > `role` is the one identity field with a closed set of values: `todo`, `done`, or omitted. A
 > hand-edited `kangentic.json` naming anything else is treated as a custom column and raises a
-> reconciliation warning naming that column: a toast and a board banner when the edit is applied to
-> an open project, console-only for a role already present at project open. An explicit
+> reconciliation warning naming that column: a toast when the edit is applied to an open project,
+> and the board banner at project open for a role already in the file. An explicit
 > `"role": null` is simply a custom column and warns about nothing. See
 > [Board tables](../database/board-tables.md#swimlanes-table) for the full validation chain.
 

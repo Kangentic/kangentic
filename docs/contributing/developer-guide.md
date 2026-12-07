@@ -18,6 +18,7 @@ sources:
   - resource: vite.config.mts
   - resource: scripts/dogfood-launcher.ps1
   - resource: scripts/sign-dev-electron.js
+  - resource: src/main/platform/show-minimized-inactive.ts
   - resource: demo/vite.config.mts
   - resource: vitest.config.mts
   - resource: playwright.config.ts

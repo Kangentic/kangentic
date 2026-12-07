@@ -106,7 +106,7 @@ chokepoint: the sign-in terminal (`src/main/accounts/account-login.ts`), a raw P
    - For an isolated column's session, read the checkout's HEAD (`TransitionEngineServices.readStartHead`) before the spawn, since the agent may commit in its first seconds, and record it as `sessions.start_head_sha`. A failed read records NULL and never fails the spawn. The main conversation's return recap counts commits from it ([Resume](resume.md#a-return-to-the-main-conversation-opens-on-a-recap)); startup recovery copies it onto the record it writes
    - Call `SessionManager.spawn()`
 3. `SessionManager.spawn()`:
-   - Check concurrency limit; queue if full (returns `queued` placeholder)
+   - Check concurrency limit; queue if full (returns `queued` placeholder). A shell pane runs no agent, so it is never queued (`shouldQueue` returns false for a `shellFor` input)
    - If under limit, call `doSpawn()`:
      - Drain EVERY existing registry row for the task, not just the first match (`SessionRegistry.listByTaskId`): kill each PTY, detach its files while preserving them on disk, clear its per-session caches, then carry scrollback and geometry over from the most recently started row that is not the id being reused (a queued placeholder being promoted reuses its own id and has no scrollback). This is what keeps the in-memory registry at one row per task; a spawn that evicted only the first match left a second stale row listed ahead of the live PTY.
      - Resolve shell and arguments (platform-specific)
@@ -273,7 +273,7 @@ command, and then "Didn't start" with the tip "The agent never reported that it 
 ## Queue
 
 - Configurable max concurrent sessions (`config.agent.maxConcurrentSessions`, config default: 8). `SessionManager` builds its `SessionQueue` with that same default, and the configured value is applied through `setMaxConcurrent()` when config loads at startup.
-- When the limit is reached, the session receives a `queued` status placeholder.
+- When the limit is reached, the session receives a `queued` status placeholder. A shell pane is exempt: it runs no agent, so no agent limit holds it.
 - When a running session exits or is suspended, `notifySlotFreed()` promotes the next queued entry.
 - Reentrancy-safe: a `_processing` flag prevents concurrent promotion, and a `_dirty` flag ensures re-iteration if the queue changed during a spawn await.
 - A queued session's model or effort change rebuilds its waiting command through `SessionManager.rebuildQueuedCommand` and `SessionQueue.replaceCommand`, and the entry keeps its place in line. The rebuild is `SpawnSessionInput.rebuildCommand`, which `TransitionEngine.prepareLaunch` sets. An entry with no rebuild (a startup spawn), a rebuild that throws, or a promotion already spawning keeps its command, and the settings apply from its next spawn.

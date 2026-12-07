@@ -600,7 +600,9 @@ back.
   collide. `displayId` is `#<id>`, the state is Open or Draft, and `workItemType` is Pull request.
   The branch pair, the author and the draft flag go into a `## Bitbucket` section.
 - **Promotion.** `externalUrl` is the pull request's web link, so a task promoted from the item is
-  linked to that pull request on arrival (`linkPromotedPullRequest`), with no provider branch.
+  linked to that pull request on arrival (`linkPromotedPullRequest`), with no provider branch. Only
+  a pull request in the project's own repository is linked (`pullRequestBelongsToRepo`), and never
+  over a link the task already has.
 
 ## Obsidian
 
@@ -750,7 +752,7 @@ The contract is locked in by `tests/unit/board-registry.test.ts`, which fails if
 | Trello | stable | none | API key plus user token, sent only in an `Authorization: OAuth` header and stored encrypted in `trello-credentials.json` under the config directory. Kangentic's own key also signs in through the browser, with nothing to paste (see Trello's Connect dialog). Read-only: a board is read whole (lists and cards, archived ones included), and Closed means an archived card or a card on an archived list. Boards are picked from a list under their Workspace. Ships its own `boards:trello:*` IPC group. |
 | Script | stable | none | A command in the project's folder that prints a JSON array of items with an id and a title, and optionally a body, labels and a date. No sign-in. Runs in the user's shell locally, or on a remote project's host. |
 
-The registry enumerates all 11 providers, and every one is stable. Stable providers dispatch normally. A provider still marked `stub` would not be offered in the import UI (`src/renderer/components/backlog/import-providers.tsx` lists only the stable ones), and IPC handlers would short-circuit it before any throwing method runs.
+The registry enumerates all 12 adapters (GitHub Issues and GitHub Projects are two), and every one is stable. Stable providers dispatch normally. A provider still marked `stub` would not be offered in the import UI (`src/renderer/components/backlog/import-providers.tsx` lists only the stable ones), and IPC handlers would short-circuit it before any throwing method runs.
 
 ### Trello's Connect dialog
 

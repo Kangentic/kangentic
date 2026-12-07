@@ -196,13 +196,13 @@ Returns one line per id: `marked` (it was holding the session and no longer does
 
 Read the recent output of the shell pane beside the calling agent: the plain terminal the user opens next to it in a task window or a Command Terminal ([Shell pane](../../user-guide/task-detail.md#shell-pane)). The agent reads it and never types into it. The shell is the user's, and an agent that wants to run a command has its own tools.
 
-The tool reads only the caller's own shell. The owner comes from the session in the caller URL: a task's agent reads its task's shell, and a Command Terminal reads its own. A connection with no session, a workflow's own agent and a Knowledge Graph answer run get an error or never see the tool. With no shell open the call is an error that says how the user opens one, so the agent can ask.
+The tool reads only the caller's own shell. The owner comes from the session in the caller URL: a task's agent reads its task's shell, and a Command Terminal reads its own. A connection with no session, a workflow's own agent and a Knowledge Graph answer run get an error or never see the tool. The error for a connection from neither a task nor a Command Terminal reads "This tool reads the shell pane of the Kangentic task or Command Terminal that calls it, and this connection does not come from one." With no shell open the call is an error that says how the user opens one, so the agent can ask.
 
-The text is the shell's raw output with escape sequences stripped and carriage-return redraws collapsed to what each line finally showed. On a remote project the shell runs on the host, and the text is what it printed there.
+The text is the shell's raw output with escape sequences stripped and carriage-return redraws collapsed to what each line finally showed. On a remote project the shell runs on the host, and the text is what it printed there. A shell that has printed nothing answers "The shell pane is open but has printed nothing yet."
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `lines` | number | No | How many of the last lines to return. Default 200, at most 1000. |
+| `lines` | integer | No | How many of the last lines to return, 1 to 1000. Default 200. |
 
 ## kangentic_get_session_files
 

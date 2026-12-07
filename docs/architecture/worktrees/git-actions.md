@@ -42,7 +42,8 @@ parsed there either.
 `@{upstream}..HEAD`. A task branch is cut from `origin/<base>` and tracks it, and an agent often
 pushes it under another name (`git push origin HEAD:<branch>`), so the upstream count would never
 clear after a push. A merged PR reads as pushed, since a squash or a rebase merge with a deleted
-branch leaves its commits on no remote.
+branch leaves its commits on no remote. With no remote, no commit yet, or a PR stored as merged,
+nothing is counted.
 
 **A branch that adds nothing to its base has nothing to push.** A squash-merged branch keeps its
 commits on no remote, and a merge of the base back into it adds more, so the count never clears.
@@ -78,8 +79,11 @@ one commit past its squash still counts every commit `git cherry` left.
 ask it.
 
 **A push goes to** the branch's upstream when that is neither the base nor the branch the worktree
-was cut from, else the remote branch of `pushed_branch`, else the remote branch of its own name. With
-none of them, the push is the first and the action reads Publish branch.
+was cut from, else the remote branch of `pushed_branch`, else the remote branch of its own name.
+Those two candidates skip a name that is the base or the cut-from branch. A checkout on its base
+branch is the exception to both: it pushes to its upstream even when that is the base, and its
+candidates may name the base. With none of them, the push is the first and the action reads
+Publish branch.
 
 `useGitWorkState` shares one read per folder between every window that shows it, with at least 3
 seconds between reads. It reads again when the diff watcher fires for that folder, when the agent's
@@ -108,7 +112,8 @@ worktree on another branch than its task's, and a folder where any agent is mid-
   making a second, and otherwise calls the [PR connector](../../integrations/pull-requests/connector-model.md).
   After a failed create it looks once more, since a create that timed out may have landed. A branch
   that pushes to another remote than the primary one is offered none, because that is where the
-  connector creates it.
+  connector creates it. A project on an SSH host is offered none either, since PR linking is
+  local-only there ([SSH remote](../../platforms/ssh-remote.md)).
 - **A host that would refuse the create keeps it on screen, off.** `createPullRequestBlocked` on the
   work state is the owning connector's `createBlockedReason`: no sign-in for the server, one the
   host last answered 401 for, or a read-only one (a sign-in GitLab granted without `api`, such as

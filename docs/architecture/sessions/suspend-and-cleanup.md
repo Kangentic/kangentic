@@ -12,6 +12,7 @@ sources:
   - resource: src/main/ipc/helpers/task-cleanup.ts
   - resource: src/main/ipc/handlers/own-call-turn-wait.ts
   - resource: src/main/stop-script/
+  - resource: src/main/shell-pane/shell-pane-service.ts
 ---
 # Suspend and cleanup
 
@@ -228,6 +229,12 @@ running. It is a warning so the log keeps it with Persist Console Logs off (Sent
 10. Last-resort scrollback scan for an agent session id not yet captured
 11. **Emit `session-changed` again** - now carrying the post-shutdown session
 12. Notify the queue (slot freed)
+
+A queued session has no PTY, so there is no exit to wait on: the suspend takes it out of the
+queue at step 12 and resolves. What its DB record becomes is the caller's decision, through
+`settleQueuedRecord` (`transition-engine/session-lifecycle.ts`), called by the move handler, the
+reconcile and the quit, which keeps a queued resume's conversation and ends or keeps a fresh start
+that never ran.
 
 Steps 7 and 11 are a deliberate DOUBLE emit, and both are load-bearing:
 

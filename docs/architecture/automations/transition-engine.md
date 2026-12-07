@@ -345,7 +345,8 @@ as NULL.
   `executeTransition`, and the runner makes its call even when no row of its own needs one. Where
   the runner never reaches its call (no enter rows, every row filtered out for the task,
   automations paused, the handoff path, the Resume button's start-over in `session-resume.ts`),
-  the gate asks alone through `engine.checkRowConditions` and waits up to `CONDITION_CHECK_WAIT_MS`.
+  and where the runner does not carry the Evaluation (the task's agent is paused or ending), the
+  gate asks alone through `engine.checkRowConditions` and waits up to `CONDITION_CHECK_WAIT_MS`.
   A Task line miss, a no, or no answer makes the row stand aside for that spawn as if it were Off:
   the gate resolves to no message, the prompt slot opens (`promptSlotOpen`), and the column's first
   matching On task enter message takes it. `resolveColumnMessage`

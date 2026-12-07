@@ -72,7 +72,7 @@ The in-memory `SessionStatus` does not include `orphaned` (that is a DB-only con
 | `running` | `orphaned` | App crashes, leftover `running` DB record found on next launch. Not a record on an SSH host that recovery's step 0 keeps (pending or rejoined): it stays `running` until its host answers ([Crash recovery](crash-recovery.md)) |
 | `queued` | `orphaned` | App crashes, leftover `queued` DB record found on next launch. A queued resume's `prompt_owed_swimlane_id` survives the crash, so recovery replays its column's message as for a quit |
 | `suspended` | `running` | Task moved to active column, resumed via `--resume` |
-| `suspended` | `exited` | Replaced by a new session on resume, or an older record on the track of an agent recovery took back from an SSH host (`retireRecord`). Also a kept fresh start whose task moves or is restored into a column that starts no agent (`endKeptFreshStart`) |
+| `suspended` | `exited` | Replaced by a new session on resume, or an older record on the track of an agent recovery took back from an SSH host (`retireRecord`). Also a kept fresh start whose task moves or is restored into a column that starts no agent (`endKeptFreshStart`). A restore into To Do is not this case: it deletes the task's session records |
 | `orphaned` | `running` | Session recovery on project open |
 | `orphaned` | `queued` | Session recovery on project open, when the resumed spawn queues at the concurrency limit. `resume-suspended.ts` and `auto-spawn.ts` write the record `queued`, as the board path does, so a quit settles it as a queued record |
 | `orphaned` | `exited` | Recovery dedup, failed recovery, or an older record on the track of an agent recovery took back from an SSH host (`retireRecord`) |

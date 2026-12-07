@@ -796,9 +796,10 @@ in one Sentry org, one triage surface.
     Privacy lists them. They say whether skipping text before the first bracket would read the
     answer, which the client deliberately does not try until a report says it would help.
   - `board_config` (tag `stage`: `write_back`): the export of the board to `kangentic.json` after
-    an edit or a project open threw (`doWriteBack` in `board-config-manager.ts`). Its callers are
-    a debounce timer and the open path, and both drop the line it returns, so a board edit that
-    never reached the shared file told nobody. A skipped write-back (a conflicted or newer file,
+    an edit or a project open threw (`doWriteBack` in `board-config-manager.ts`). Two of its callers,
+    a debounce timer and the open path, drop the line it returns, so a board edit that never
+    reached the shared file told nobody. The third, `writeBackForProject` (an MCP edit to a project
+    that is not the active one), puts the returned reason into the tool's reply. A skipped write-back (a conflicted or newer file,
     automations this build cannot read) is a decision, not a throw, and reports nothing.
   - `remote_session_relay` (tag `stage`): the copy of a host agent's files into this computer's
     session folder (`remote-session-relay.ts`). `watch_files` (the transcript is not copied, so
@@ -1800,8 +1801,8 @@ in one Sentry org, one triage surface.
   `request_timeout method=transcript.trailRead request_timer_late=on_time`. A ready or call timer
   whose window holds a new `process not scheduled` line from the worker's own watchdog (below)
   measured the OS, not the worker, and also gets its budget once more, on a count of its own, so a
-  timer that was both late and in a gap waits twice. The ready timer counts every such line since
-  the fork, and a call timer only lines written after the call was sent. Each ready and request
+  timer that was both late and in a gap waits twice. The ready timer counts every such line its
+  stderr tail has seen, an earlier fork's included, and a call timer only lines written after the call was sent. Each ready and request
   timeout line then says whether the worker wrote one, as `worker_gap=yes` or `worker_gap=no`, so
   a crash after a gap reads apart from a worker that ran and stayed stuck. A fork the OS never ran
   far enough to start its watchdog writes nothing: that is the silent
@@ -1874,7 +1875,10 @@ in one Sentry org, one triage surface.
   (`src/main/db/write-lock-probe.ts`) tries `BEGIN IMMEDIATE` with a zero busy timeout on each open
   project connection and rolls back. A probe that throws reads as held and reports through the
   `retrieval_write_lock_probe` source (`stage: call_timeout`). A worker that is really stuck is
-  killed by the next call that times out with the app in front.
+  killed by a later call that times out with the app in front, with two exceptions. A call whose
+  window holds a new `process not scheduled` line gets its budget once more (`gapRearmed`), and a
+  call that times out while the watchdog names a WAL checkpoint fails without a kill, for up to
+  `CHECKPOINT_HOLD_MAX_MS`.
 - **A dictation stop the worker does not answer in time reports at its outcome.** Sentry
   DESKTOP-6T was a stop on a machine under memory pressure that waited out the 30 s
   `FINALIZE_TIMEOUT_MS` in `src/main/transcription/dictation-client.ts`. The IPC wrap reported the
