@@ -55,6 +55,7 @@ const ICON_STORIES: Readonly<Record<string, IconStory>> = {
       'components/dialogs/AddProjectDialogs.tsx',
       'components/dialogs/task-detail/changes/BranchContextParts.tsx',
       'components/layout/AppRail.tsx',
+      'components/shell-pane/ShellPane.tsx',
       'components/sidebar/ProjectSidebar.tsx',
       'components/sidebar/project-sidebar/ProjectContextMenu.tsx',
       'components/workflows/WorkflowStrip.tsx',
