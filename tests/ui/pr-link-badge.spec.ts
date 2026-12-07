@@ -480,4 +480,27 @@ test.describe('PR pill on a host with no sign-in', () => {
     await pill.hover();
     await expect(pill).toHaveAccessibleDescription(/Connect Bitbucket in Backlog > Import Tasks/);
   });
+
+  test('the tip draws the host mark before its head, and a muted note line only while the host has no sign-in', async () => {
+    const pill = page.locator(`[data-task-id="${SIGN_IN_TASK_ID}"] [data-testid="task-card-pr-link"]`);
+    const headIcon = page.locator('[data-tooltip-part="head-icon"]');
+    const note = page.locator('[data-tooltip-part="note"]');
+
+    // Signed in: the mark is there, the note is not.
+    await page.evaluate(() => { window.__mockPrSignInsMissing = {}; });
+    await page.mouse.move(0, 0);
+    await pill.hover();
+    await expect(headIcon).toBeVisible();
+    await expect(note).toHaveCount(0);
+    await expect(pill).not.toHaveAccessibleDescription(/Connect/);
+
+    // The host refuses the sign-in: the tip's next opening re-asks and draws the note.
+    await page.mouse.move(0, 0);
+    await expect(headIcon).toHaveCount(0);
+    await page.evaluate((prUrl) => { window.__mockPrSignInsMissing = { [prUrl]: 'Bitbucket' }; }, SIGN_IN_PR_URL);
+    await pill.hover();
+    await expect(note).toHaveText('Connect Bitbucket in Backlog > Import Tasks');
+    await expect(headIcon).toBeVisible();
+    await expect(pill).toHaveAccessibleDescription(/Connect Bitbucket in Backlog > Import Tasks/);
+  });
 });

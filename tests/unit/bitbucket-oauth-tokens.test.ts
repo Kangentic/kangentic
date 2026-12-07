@@ -167,9 +167,8 @@ describe('freshBitbucketCredential', () => {
     });
   });
 
-  // Intended: the renewal is stamped from one clock. Found: savedAt follows the injected `now`,
-  // but expiresAt comes from refreshBitbucketTokens, which reads Date.now() itself. Harmless in
-  // production (the two are the same clock), and it fails here to show the split.
+  // A renewal dates savedAt and expiresAt from one clock, the injected `now`, so a renewal due
+  // check never reads a sign-in as fresher or staler than Bitbucket made it.
   it('stamps expiresAt from the same clock as savedAt', async () => {
     const saved: BitbucketCredential[] = [];
     const { fetchImpl } = refreshingFetch();

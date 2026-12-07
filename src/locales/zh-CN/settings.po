@@ -3500,7 +3500,7 @@ msgstr "用户名"
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
 msgid "Usernames, emails, or account names"
-msgstr "用户名、电子邮件或帐户名"
+msgstr "用户名、电子邮件或账户名"
 
 #: src/renderer/components/settings/tabs/KnowledgeGraphTab.tsx
 msgid "Vector search is unavailable - showing keyword matches. ({vecError})"

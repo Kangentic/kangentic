@@ -101,6 +101,16 @@ vi.mock('../../src/main/agent/commands/column-resolver', () => ({
   resolveColumn: (...args: unknown[]) => mockResolveColumn(...args),
 }));
 
+// The PR link a promoted item may earn, and the resolve that follows it.
+const mockLinkPromotedPullRequest = vi.fn();
+vi.mock('../../src/main/pr/promoted-pull-request', () => ({
+  linkPromotedPullRequest: (...args: unknown[]) => mockLinkPromotedPullRequest(...args),
+}));
+const mockScheduleLinkTimeResolve = vi.fn();
+vi.mock('../../src/main/agent/commands/task-commands', () => ({
+  scheduleLinkTimeResolve: (...args: unknown[]) => mockScheduleLinkTimeResolve(...args),
+}));
+
 // ---------------------------------------------------------------------------
 // Import under test (after all mocks are registered)
 // ---------------------------------------------------------------------------
@@ -563,6 +573,58 @@ describe('handlePromoteBacklog', () => {
         externalUrl: 'https://github.com/acme/repo/issues/42',
       }),
     );
+  });
+
+  describe('an item imported from a pull request', () => {
+    const PR_URL = 'https://bitbucket.org/ws/repo/pull-requests/7';
+
+    beforeEach(() => {
+      mockLinkPromotedPullRequest.mockReset();
+      mockScheduleLinkTimeResolve.mockReset();
+      mockBacklogRepoGetById.mockReturnValue({
+        id: 'backlog-pr-1', title: 'Add retry', description: 'desc', labels: [], priority: 0,
+        external_id: 'bitbucket.org:ws/repo#7', external_source: 'bitbucket', external_url: PR_URL,
+      });
+      mockTaskRepoCreate.mockReturnValue({ id: 'task-pr-1', title: 'Add retry', swimlane_id: 'lane-todo' });
+    });
+
+    it('links the PR to the task it became, then announces it and schedules the link-time resolve', async () => {
+      const linkedTask = { id: 'task-pr-1', pr_url: PR_URL };
+      mockLinkPromotedPullRequest.mockResolvedValue(linkedTask);
+      const onTaskPrLinkChanged = vi.fn();
+      context = makeContext({ onTaskPrLinkChanged });
+
+      expect(handlePromoteBacklog({ itemIds: ['backlog-pr-1'] }, context).success).toBe(true);
+
+      await vi.waitFor(() => { expect(mockScheduleLinkTimeResolve).toHaveBeenCalledTimes(1); });
+      const [, linkedTaskId, linkedUrl, linkedProjectPath] = mockLinkPromotedPullRequest.mock.calls[0];
+      expect([linkedTaskId, linkedUrl, linkedProjectPath]).toEqual(['task-pr-1', PR_URL, '/mock/project']);
+      expect(onTaskPrLinkChanged).toHaveBeenCalledWith(linkedTask);
+      expect(mockScheduleLinkTimeResolve.mock.calls[0][0]).toBe('task-pr-1');
+    });
+
+    it('announces and schedules nothing when the PR is not this repository\'s', async () => {
+      mockLinkPromotedPullRequest.mockResolvedValue(null);
+      const onTaskPrLinkChanged = vi.fn();
+      context = makeContext({ onTaskPrLinkChanged });
+
+      handlePromoteBacklog({ itemIds: ['backlog-pr-1'] }, context);
+
+      await vi.waitFor(() => { expect(mockLinkPromotedPullRequest).toHaveBeenCalledTimes(1); });
+      // The link runs in the background; let its continuation finish before asserting absence.
+      await Promise.resolve();
+      expect(onTaskPrLinkChanged).not.toHaveBeenCalled();
+      expect(mockScheduleLinkTimeResolve).not.toHaveBeenCalled();
+    });
+
+    it('asks no link for an item with no external url', () => {
+      mockBacklogRepoGetById.mockReturnValue({
+        id: 'backlog-manual-2', title: 'Manual', description: 'd', labels: [], priority: 0,
+        external_id: null, external_source: null, external_url: null,
+      });
+      handlePromoteBacklog({ itemIds: ['backlog-manual-2'] }, context);
+      expect(mockLinkPromotedPullRequest).not.toHaveBeenCalled();
+    });
   });
 
   it('leaves external fields undefined when the backlog item has no origin', () => {

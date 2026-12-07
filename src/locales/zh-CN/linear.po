@@ -69,7 +69,7 @@ msgstr "将其命名为“Kangentic”，授予 <0>Read</0> 权限，然后复�
 #: src/renderer/components/linear/LinearTeamPicker.tsx
 #, fuzzy
 msgid "No teams are visible to this sign-in."
-msgstr "此登录帐户看不到任何团队。"
+msgstr "此登录账户看不到任何团队。"
 
 #: src/renderer/components/linear/LinearSetupDialog.tsx
 #, fuzzy

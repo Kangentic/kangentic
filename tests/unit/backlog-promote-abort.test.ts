@@ -25,6 +25,7 @@
  * resolveSpawnOverrides resolve against the real project instead of null.
  */
 
+import fs from 'node:fs';
 import { RefusalError } from '../../src/shared/refusal';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type Database from 'better-sqlite3';
@@ -160,6 +161,16 @@ vi.mock('../../src/main/boards', () => ({
 }));
 vi.mock('../../src/main/boards/adapters/asana', () => ({
   registerAsanaIpcHandlers: vi.fn(),
+}));
+
+// The PR link a promoted item may earn, and the link pass that follows it.
+const mockLinkPromotedPullRequest = vi.fn(async (..._args: unknown[]): Promise<unknown> => null);
+vi.mock('../../src/main/pr/promoted-pull-request', () => ({
+  linkPromotedPullRequest: (...args: unknown[]) => mockLinkPromotedPullRequest(...args),
+}));
+const mockLinkPR = vi.fn(async (..._args: unknown[]) => {});
+vi.mock('../../src/main/pr/pr-linking', () => ({
+  linkPR: (...args: unknown[]) => mockLinkPR(...args),
 }));
 
 // Mocked IPC helpers - configured per test.
@@ -456,6 +467,47 @@ describe('BACKLOG_PROMOTE AbortError cleanup', () => {
     expect(context.boardEvents.emitBoardChanged.mock.calls).toEqual([
       [{ projectId: 'proj-1', change: 'task-created', ids: ['task-first', 'task-second'] }],
     ]);
+  });
+
+  it('links the PR of an item already promoted when a later item\'s attachment copy throws', async () => {
+    const PR_URL = 'https://bitbucket.org/ws/repo/pull-requests/7';
+    const copyError = new Error('EIO: read failed');
+    backlogRepoMock.getById.mockImplementation((id: string) => (id === 'backlog-first'
+      ? { id, title: 'First', description: 'd', labels: [], priority: 0, external_url: PR_URL }
+      : { id, title: 'Second', description: 'd', labels: [], priority: 0, external_url: null }));
+    taskRepoMock.create
+      .mockReturnValueOnce({ id: 'task-first', title: 'First', swimlane_id: 'lane-doing', session_id: null })
+      .mockReturnValueOnce({ id: 'task-second', title: 'Second', swimlane_id: 'lane-doing', session_id: null });
+    // The second item has a file whose copy fails while its source is still on disk.
+    backlogAttachmentRepoMock.list
+      .mockReturnValueOnce([])
+      .mockReturnValueOnce([{ filename: 'a.png', file_path: '/mock/a.png', media_type: 'image/png' }]);
+    vi.mocked(fs.readFileSync).mockImplementationOnce(() => { throw copyError; });
+    vi.mocked(fs.existsSync).mockReturnValueOnce(true);
+    const handler = capturedHandlers.get(IPC.BACKLOG_PROMOTE);
+    if (!handler) throw new Error('BACKLOG_PROMOTE handler not registered');
+
+    await expect(Promise.resolve(handler(null, { backlogTaskIds: ['backlog-first', 'backlog-second'], targetSwimlaneId: 'lane-doing' })))
+      .rejects.toBe(copyError);
+
+    // The first task stays on the board, so it still gets its link; the undone one asks for none.
+    await vi.waitFor(() => { expect(mockLinkPromotedPullRequest).toHaveBeenCalledTimes(1); });
+    const [, linkedTaskId, linkedUrl, linkedProjectPath] = mockLinkPromotedPullRequest.mock.calls[0];
+    expect([linkedTaskId, linkedUrl, linkedProjectPath]).toEqual(['task-first', PR_URL, '/mock/project']);
+    expect(taskRepoMock.delete).toHaveBeenCalledWith('task-second');
+  });
+
+  it('refreshes the link pass for a promoted PR once it is linked, and for none that is not', async () => {
+    const PR_URL = 'https://bitbucket.org/ws/repo/pull-requests/7';
+    backlogRepoMock.getById.mockReturnValue({ id: 'backlog-1', title: 'Promote me', description: 'd', labels: [], priority: 0, external_url: PR_URL });
+    mockLinkPromotedPullRequest.mockResolvedValueOnce({ id: 'task-promoted', pr_url: PR_URL });
+    const handler = capturedHandlers.get(IPC.BACKLOG_PROMOTE);
+    if (!handler) throw new Error('BACKLOG_PROMOTE handler not registered');
+
+    await handler(null, { backlogTaskIds: ['backlog-1'], targetSwimlaneId: 'lane-doing' });
+
+    await vi.waitFor(() => { expect(mockLinkPR).toHaveBeenCalledTimes(1); });
+    expect(mockLinkPR.mock.calls[0][1]).toEqual({ projectId: 'proj-1', taskId: 'task-promoted', force: true, preserveLinkOnNotFound: true });
   });
 
   it('emits nothing for a promote that creates no task, because none of the requested backlog rows exist', async () => {

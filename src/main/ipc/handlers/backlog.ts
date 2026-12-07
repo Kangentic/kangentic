@@ -306,22 +306,23 @@ export function registerBacklogHandlers(context: IpcContext): void {
       if (createdTaskIds.length > 0) {
         announceTaskBoardChange(context, projectId, { change: 'task-created', ids: createdTaskIds });
       }
-    }
 
-    // An item imported from a pull request in this project's repository becomes
-    // the task's linked PR, and its state resolves now, as the edit form's save
-    // does, so the card's chip lands without waiting for the background sweep.
-    // A task the loop undid is gone, and the link finds no row.
-    for (const candidate of pullRequestCandidates) {
-      void (async () => {
-        const linked = await linkPromotedPullRequest(tasks, candidate.taskId, candidate.externalUrl, projectPath);
-        if (!linked) return;
-        sendToRenderer(context.mainWindow, IPC.TASK_PR_LINK_CHANGED, projectId);
-        await linkPR(context, { projectId, taskId: candidate.taskId, force: true, preserveLinkOnNotFound: true });
-      })().catch((error: unknown) => {
-        // The card keeps its bare PR pill, or no pill, until the background sweep.
-        handlerStepReporter.report(error, { tags: { area: 'backlog', step: 'promote_link_pr' } });
-      });
+      // An item imported from a pull request in this project's repository becomes
+      // the task's linked PR, and its state resolves now, as the edit form's save
+      // does, so the card's chip lands without waiting for the background sweep.
+      // Here in the `finally`, so a throw partway still links the tasks the loop
+      // put on the board. A task the loop undid is gone, and the link finds no row.
+      for (const candidate of pullRequestCandidates) {
+        void (async () => {
+          const linked = await linkPromotedPullRequest(tasks, candidate.taskId, candidate.externalUrl, projectPath);
+          if (!linked) return;
+          sendToRenderer(context.mainWindow, IPC.TASK_PR_LINK_CHANGED, projectId);
+          await linkPR(context, { projectId, taskId: candidate.taskId, force: true, preserveLinkOnNotFound: true });
+        })().catch((error: unknown) => {
+          // The card keeps its bare PR pill, or no pill, until the background sweep.
+          handlerStepReporter.report(error, { tags: { area: 'backlog', step: 'promote_link_pr' } });
+        });
+      }
     }
 
     // Phase 2: Fire-and-forget async work - worktree setup + agent spawn

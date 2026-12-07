@@ -7,7 +7,8 @@ import {
   BITBUCKET_DATA_CENTER_MAX_PAGE,
   BITBUCKET_REQUEST_TIMEOUT_MS,
 } from './constants';
-import { isCloudSite, type BitbucketCredential } from './credential-store';
+import type { BitbucketCredential } from './credential-store';
+import { isBitbucketCloud } from './url-parser';
 
 /**
  * A REST client for one Bitbucket server, Cloud or Data Center, signed in with
@@ -83,7 +84,7 @@ export class BitbucketClient {
   }
 
   get flavor(): BitbucketFlavor {
-    return isCloudSite(this.credential.site) ? 'cloud' : 'data-center';
+    return isBitbucketCloud(this.credential.site) ? 'cloud' : 'data-center';
   }
 
   /** The REST root every relative path is read against. */

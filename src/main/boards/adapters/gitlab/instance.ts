@@ -24,6 +24,14 @@ function isTransientStatus(status: number): boolean {
   return status === 408 || status === 429 || status >= 500;
 }
 
+function jsonOrNull(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch { // report-ok: a body that is not JSON is not GitLab's API, which is the answer
+    return null;
+  }
+}
+
 /** Forget every cached answer. For tests. */
 export function clearGitLabProbeCache(): void {
   probeCache.clear();
@@ -45,8 +53,9 @@ async function servesGitLabApi(base: string, fetchImpl: typeof fetch): Promise<b
   });
   let answer = false;
   if (response.status === 401 || response.status === 200) {
-    // report-ok: a body that is not JSON is not GitLab's API, which is the answer
-    const body: unknown = await response.json().catch(() => null);
+    // A body that stops arriving (the timeout, a dropped connection) throws out
+    // of here like a failed request, so it is no answer and nothing is cached.
+    const body = jsonOrNull(await response.text());
     if (body !== null && typeof body === 'object') {
       const record = body as { message?: unknown; version?: unknown };
       answer = response.status === 401

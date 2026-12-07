@@ -6,6 +6,7 @@ import type {
   BitbucketConnectTokenInput,
   BitbucketDetectServerResult,
 } from '../../../../shared/types';
+import { RefusalError } from '../../../../shared/refusal';
 import { networkCode } from '../../shared/network-error';
 import { BitbucketAdapter } from './adapter';
 import { BitbucketHttpError } from './bitbucket-error';
@@ -91,6 +92,8 @@ async function verifyAndSave(
   } catch (error) {
     const code = networkCode(error);
     if (code) return { ok: false, code: 'unreachable', site: label, detail: code };
+    // A 2xx that is not JSON: a proxy's or sign-in portal's page answered for the server.
+    if (error instanceof RefusalError) return { ok: false, code: 'not-bitbucket', site: label };
     if (!(error instanceof BitbucketHttpError)) throw error;
     if (error.status === 401 || error.status === 403) {
       return { ok: false, code: 'rejected', site: label, message: error.providerMessage };

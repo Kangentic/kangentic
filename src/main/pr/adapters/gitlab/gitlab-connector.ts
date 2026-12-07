@@ -36,6 +36,7 @@ import {
 import type { PRCreateBlock } from '../../../../shared/types';
 import { stripLogTimestamp, tailRawLog } from '../../shared/ci-log-tail';
 import { disambiguatePRCandidates } from '../../shared/pr-disambiguate';
+import { RefusedSignIns } from '../../shared/refused-sign-ins';
 import { dropCandidatesSharingBaseHistory } from '../../shared/pr-base-history';
 import { readRemoteUrls } from '../../../git/git-remotes';
 import { stripAnsiControlCodes } from '../../../../shared/ansi-strip';
@@ -185,12 +186,11 @@ async function primaryRemoteFor(repoCwd: string): Promise<GitLabRemote | null> {
 }
 
 /**
- * The saved sign-ins GitLab last answered 401 for: site to the `savedAt` of the
- * refused one. A save writes a new `savedAt`, so reconnecting clears the mark, and a
- * later answer that is not a 401 clears it too. `signInMissingFor` reads it, so a
- * revoked token shows the same Connect line on the PR pill as in the Changes panel.
+ * The saved sign-ins GitLab last answered 401 for. `signInMissingFor` reads it,
+ * so a revoked token shows the same Connect line on the PR pill as in the
+ * Changes panel.
  */
-const refusedSignIns = new Map<string, string>();
+const refusedSignIns = new RefusedSignIns();
 
 async function sessionFor(remote: GitLabRemote, attempt: { credential?: GitLabCredential }): Promise<GitLabSession> {
   const host = hostLabel(remote);
@@ -255,14 +255,10 @@ async function viaGitLab<T>(remote: GitLabRemote, stage: string, operation: (ses
     const attempt: { credential?: GitLabCredential } = {};
     try {
       const result = await operation(await sessionFor(remote, attempt));
-      if (attempt.credential) refusedSignIns.delete(attempt.credential.site);
+      if (attempt.credential) refusedSignIns.noteAnswer(attempt.credential, null);
       return result;
     } catch (error) {
-      if (attempt.credential && error instanceof GitLabHttpError) {
-        if (error.status === 401) refusedSignIns.set(attempt.credential.site, attempt.credential.savedAt);
-        // A 403 or a 404 is an answer to a sign-in GitLab accepted; a 5xx or a 429 says nothing about it.
-        else if (error.status < 500 && error.status !== 408 && error.status !== 429) refusedSignIns.delete(attempt.credential.site);
-      }
+      if (attempt.credential && error instanceof GitLabHttpError) refusedSignIns.noteAnswer(attempt.credential, error.status);
       if (
         error instanceof PRResolverUnavailableError
         || error instanceof PRResolverTransientError
@@ -492,9 +488,8 @@ async function signInMissingForUrl(prUrl: string): Promise<string | null> {
   return credential && !wasRefused(credential) ? null : PROVIDER_NAME;
 }
 
-/** True when GitLab last answered 401 for this saved sign-in, and it was not saved again since. */
 function wasRefused(credential: GitLabCredential): boolean {
-  return refusedSignIns.get(credential.site) === credential.savedAt;
+  return refusedSignIns.wasRefused(credential);
 }
 
 /** Test-only: forget every refused sign-in. */

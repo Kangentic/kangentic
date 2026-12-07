@@ -36,22 +36,6 @@ export const BITBUCKET_OAUTH_REFRESH_URL = `${DOCS_BASE_URL}/oauth/bitbucket/ref
 /** Where kangentic.com sends the browser back to, on the loopback listener. */
 export const BITBUCKET_OAUTH_CALLBACK_PATH = '/bitbucket/callback';
 
-/** Where a Cloud user makes an API token: their Atlassian account's security page. */
-export const BITBUCKET_API_TOKEN_PAGE = 'https://id.atlassian.com/manage-profile/security/api-tokens';
-
-/**
- * The scopes a Cloud API token needs, listed in the Connect dialog: reading the
- * account and the repositories, reading and writing pull requests (a create
- * writes one), and reading pipelines for a failed step's log.
- */
-export const BITBUCKET_API_TOKEN_SCOPES = [
-  'read:user:bitbucket',
-  'read:repository:bitbucket',
-  'read:pullrequest:bitbucket',
-  'write:pullrequest:bitbucket',
-  'read:pipeline:bitbucket',
-] as const;
-
 /** How long a browser sign-in waits for Bitbucket to hand back. */
 export const BITBUCKET_SIGN_IN_TIMEOUT_MS = 5 * 60 * 1000;
 

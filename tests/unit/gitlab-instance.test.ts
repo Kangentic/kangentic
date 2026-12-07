@@ -105,6 +105,26 @@ describe('probe cache', () => {
     expect(asked).toHaveLength(2);
   });
 
+  it('does not keep a 401 whose body stops arriving, so the next probe asks again', async () => {
+    const asked: string[] = [];
+    let bodyStalls = true;
+    const fetchImpl = (async (input: string | URL | Request) => {
+      asked.push(String(input));
+      if (!bodyStalls) return new Response(JSON.stringify(GITLAB_401.body), { status: 401 });
+      const stalled = new ReadableStream({
+        pull(controller) {
+          controller.error(Object.assign(new Error('The operation was aborted due to timeout'), { name: 'TimeoutError' }));
+        },
+      });
+      return new Response(stalled, { status: 401 });
+    }) as typeof fetch;
+
+    expect(await probeGitLabBase('https://cache.example.com', fetchImpl)).toEqual({ kind: 'unreachable', detail: 'ETIMEDOUT' });
+    bodyStalls = false;
+    expect(await probeGitLabBase('https://cache.example.com', fetchImpl)).toEqual({ kind: 'gitlab', base: 'https://cache.example.com' });
+    expect(asked).toHaveLength(2);
+  });
+
   it('does not keep a network failure', async () => {
     const { fetchImpl, asked } = fakeFetch({ [URL_VERSION]: 'network' });
     expect(await probeGitLabBase('https://cache.example.com', fetchImpl)).toEqual({ kind: 'unreachable', detail: 'ENOTFOUND' });

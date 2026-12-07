@@ -419,13 +419,15 @@ describe('commit lookup refusals', () => {
 describe.each(FLAVORS)('$label pull request state', (flavor) => {
   beforeEach(() => useFlavor(flavor));
 
-  it.each([
+  // SUPERSEDED is a Cloud state only: Data Center answers OPEN, MERGED and DECLINED.
+  const states: Array<[string, boolean, string]> = [
     ['OPEN', false, 'open'],
     ['OPEN', true, 'draft'],
     ['MERGED', false, 'merged'],
     ['DECLINED', false, 'closed'],
-    ['SUPERSEDED', false, 'closed'],
-  ])('shows %s (draft %s) as %s', async (rawState, draft, expected) => {
+    ...(flavor.label === 'Cloud' ? [['SUPERSEDED', false, 'closed'] as [string, boolean, string]] : []),
+  ];
+  it.each(states)('shows %s (draft %s) as %s', async (rawState, draft, expected) => {
     answer('GET', flavor.pullRequestRoute(31), flavor.rawPullRequest({ state: rawState, draft }));
     flavor.answerReady(31);
     const resolved = await bitbucketPRConnector.resolveByNumber!('/repo', 31);
@@ -442,7 +444,16 @@ describe.each(FLAVORS)('$label pull request state', (flavor) => {
 
 describe('merge readiness, Cloud', () => {
   const FAILED_BUILD: CloudStatusRaw = { key: 'build', state: 'FAILED', updated_on: '2026-12-06T10:00:00Z' };
+  // Real shapes from Bitbucket's published OpenAPI document: pullrequest_mergeability_check
+  // requires type, status, required and blocking. A git check Bitbucket could not evaluate is
+  // UNKNOWN with no `reason`, which does not mean the pull request is conflict-free. Declared
+  // apart from the rows so the fields the fold never reads stay on the fixture.
+  const UNKNOWN_GIT_CHECK = { type: 'git_mergeability_check', status: 'UNKNOWN', required: true, blocking: true };
+  const FAILED_STANDARD_CHECK = { type: 'standard_merge_check', status: 'FAILED', required: true, blocking: true };
   const rows: Array<[string, { draft: boolean; checks: CloudMergeCheckRaw[] | null; statuses: CloudStatusRaw[] }, PRMergeReadiness]> = [
+    ['a stopping git check Bitbucket could not evaluate', { draft: false, checks: [UNKNOWN_GIT_CHECK], statuses: [] }, 'unknown'],
+    ['an unevaluated git check beside a failed branch restriction after a build reported', { draft: false, checks: [UNKNOWN_GIT_CHECK, FAILED_STANDARD_CHECK], statuses: [{ key: 'build', state: 'SUCCESSFUL' }] }, 'blocked'],
+    ['an unevaluated git check with a failed build', { draft: false, checks: [UNKNOWN_GIT_CHECK], statuses: [FAILED_BUILD] }, 'failing'],
     ['a stopping merge-conflict check', { draft: false, checks: [{ type: 'git_mergeability_check', status: 'FAILED', blocking: true }], statuses: [] }, 'conflicting'],
     ['a conflict that outranks a failed build', { draft: false, checks: [{ type: 'git_mergeability_check', status: 'FAILED', blocking: true }], statuses: [FAILED_BUILD] }, 'conflicting'],
     ['a failed build', { draft: false, checks: [], statuses: [FAILED_BUILD] }, 'failing'],
@@ -507,6 +518,7 @@ describe('merge readiness, Data Center', () => {
     ['a failed build when the merge could not be tested', { draft: false, merge: null, stats: { failed: 1 } }, 'failing'],
     ['a failed build on a draft', { draft: true, merge: { canMerge: false, conflicted: false }, stats: { failed: 1 } }, 'blocked'],
     ['a merge that could not be tested', { draft: false, merge: null, stats: null }, 'unknown'],
+    ['a cancelled build on a mergeable pull request', { draft: false, merge: { canMerge: true, conflicted: false }, stats: { cancelled: 1 } }, 'failing'],
     ['a merge Bitbucket would take', { draft: false, merge: { canMerge: true, conflicted: false }, stats: { successful: 1 } }, 'ready'],
     ['a merge Bitbucket would take with no build service', { draft: false, merge: { canMerge: true, conflicted: false }, stats: null }, 'ready'],
     ['a merge Bitbucket would take on a draft', { draft: true, merge: { canMerge: true, conflicted: false }, stats: null }, 'blocked'],
@@ -758,8 +770,33 @@ describe('checks and logs, Cloud', () => {
     expect(listed?.checks.map((check) => [check.id, check.status])).toEqual([['status-first', 'failed'], ['status-second', 'passed']]);
   });
 
+  it('reads the older add-on Pipelines link as a pipeline of this repository with a log', async () => {
+    answer('GET', /\/pullrequests\/31\/statuses$/, { values: [
+      { key: 'pipeline', name: 'Pipeline #57', state: 'SUCCESSFUL', url: 'https://bitbucket.org/ws/repo/addon/pipelines/home#!/results/57', updated_on: '2026-12-06T11:00:00Z' },
+    ] });
+    const listed = await bitbucketPRConnector.listChecks!('/repo', 31);
+    expect(listed?.checks).toEqual([
+      { id: 'pipeline-57', name: 'Pipeline #57', group: null, url: 'https://bitbucket.org/ws/repo/addon/pipelines/home#!/results/57', status: 'passed', hasLog: true },
+    ]);
+  });
+
+  it('never reads a fork\'s pipeline as this repository\'s build, and asks for no log of it', async () => {
+    const forkUrl = 'https://bitbucket.org/someone-else/repo/pipelines/results/57';
+    answer('GET', /\/pullrequests\/31\/statuses$/, { values: [
+      { key: 'pipeline', name: 'Pipeline #57', state: 'FAILED', url: forkUrl, updated_on: '2026-12-06T11:00:00Z' },
+    ] });
+    const listed = await bitbucketPRConnector.listChecks!('/repo', 31);
+    expect(listed?.checks).toEqual([
+      { id: 'status-pipeline', name: 'Pipeline #57', group: null, url: forkUrl, status: 'failed', hasLog: false },
+    ]);
+
+    const requestsBefore = state.requests.length;
+    await expect(bitbucketPRConnector.fetchCheckLog!('/repo', 31, listed!.checks[0], 2000)).resolves.toBeNull();
+    expect(state.requests.length).toBe(requestsBefore);
+  });
+
   describe('a Pipelines log', () => {
-    const CHECK = { id: 'pipeline-57', name: 'Pipeline #57', group: null, url: null, status: 'failed' as const, hasLog: true };
+    const CHECK ={ id: 'pipeline-57', name: 'Pipeline #57', group: null, url: null, status: 'failed' as const, hasLog: true };
     const LOG = [
       '2026-12-06T17:18:16.689Z Cloning into /repo',
       '2026-12-06T17:18:17.000Z npm test',

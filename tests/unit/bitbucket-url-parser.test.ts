@@ -9,6 +9,7 @@ import {
   buildBitbucketLabel,
   decodeBitbucketRepository,
   encodeBitbucketRepository,
+  isBitbucketCloud,
   isBitbucketRepository,
   parseBitbucketUrl,
   repositoryRouteOf,
@@ -27,6 +28,12 @@ describe('Cloud links', () => {
     'http://bitbucket.org/acme/web',
   ])('reads %s as acme/web on bitbucket.org', (link) => {
     expect(parseBitbucketUrl(link)).toEqual({ repository: 'https://bitbucket.org|acme/web' });
+  });
+
+  it('saves one source for two casings of one repository, as the lower-case string', () => {
+    const expected = { repository: 'https://bitbucket.org|myteam/my-repo' };
+    expect(parseBitbucketUrl('https://bitbucket.org/MyTeam/My-Repo/pull-requests/3')).toEqual(expected);
+    expect(parseBitbucketUrl('https://bitbucket.org/myteam/my-repo/pull-requests/3')).toEqual(expected);
   });
 
   it.each([
@@ -62,6 +69,17 @@ describe('Data Center links', () => {
     '',
   ])('refuses %s', (link) => {
     expect(() => parseBitbucketUrl(link)).toThrow(RefusalError);
+  });
+});
+
+describe('isBitbucketCloud', () => {
+  it.each([
+    ['https://bitbucket.org', true],
+    ['https://BITBUCKET.org', true],
+    ['https://bitbucket.example.com', false],
+    ['https://bitbucket.org.evil.example', false],
+  ])('reads %s as Cloud: %s', (base, expected) => {
+    expect(isBitbucketCloud(base)).toBe(expected);
   });
 });
 

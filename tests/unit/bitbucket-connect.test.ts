@@ -184,6 +184,16 @@ describe('connectBitbucketToken', () => {
     expect(save).not.toHaveBeenCalled();
   });
 
+  it('answers not-bitbucket, not a rejection, when the user call is a 2xx web page', async () => {
+    const save = vi.fn();
+    const fetchImpl = (async () => new Response('<html><body>Sign in to continue</body></html>', {
+      status: 200, headers: { 'content-type': 'text/html' },
+    })) as typeof fetch;
+    expect(await connectBitbucketToken({ site: 'bitbucket.org', token: 't', email: 'dev@example.com' }, fetchImpl, save))
+      .toMatchObject({ ok: false, code: 'not-bitbucket' });
+    expect(save).not.toHaveBeenCalled();
+  });
+
   it('carries a failed detection through, saving nothing', async () => {
     const save = vi.fn();
     const { fetchImpl } = fakeServer({});

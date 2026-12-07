@@ -192,6 +192,25 @@ export function BitbucketConnectDialog({ prefill, initialError, notice, onClose,
     />
   );
 
+  // The token field and what follows it, the last step on both paths.
+  const tokenFieldAndError = (tokenLabel: string, autoFocus: boolean) => (
+    <>
+      <ConnectField
+        id="bitbucket-connect-token"
+        label={tokenLabel}
+        value={token}
+        onChange={(value) => { setToken(value); setFailure(null); }}
+        onEnter={() => void connectWithToken()}
+        placeholder={t`Paste your token`}
+        secret
+        autoFocus={autoFocus}
+        testId="bitbucket-connect-token-input"
+      />
+      <ConnectFootnote />
+      <ConnectError message={errorLine} testId="bitbucket-connect-error" />
+    </>
+  );
+
   const cloudSteps = [
     {
       title: <Trans>Open your Atlassian API tokens</Trans>,
@@ -221,19 +240,7 @@ export function BitbucketConnectDialog({ prefill, initialError, notice, onClose,
             autoFocus={email.length === 0}
             testId="bitbucket-connect-email-input"
           />
-          <ConnectField
-            id="bitbucket-connect-token"
-            label={t`API token`}
-            value={token}
-            onChange={(value) => { setToken(value); setFailure(null); }}
-            onEnter={() => void connectWithToken()}
-            placeholder={t`Paste your token`}
-            secret
-            autoFocus={email.length > 0}
-            testId="bitbucket-connect-token-input"
-          />
-          <ConnectFootnote />
-          <ConnectError message={errorLine} testId="bitbucket-connect-error" />
+          {tokenFieldAndError(t`API token`, email.length > 0)}
         </>
       ),
     },
@@ -259,19 +266,7 @@ export function BitbucketConnectDialog({ prefill, initialError, notice, onClose,
       content: (
         <>
           {serverField}
-          <ConnectField
-            id="bitbucket-connect-token"
-            label={t`HTTP access token`}
-            value={token}
-            onChange={(value) => { setToken(value); setFailure(null); }}
-            onEnter={() => void connectWithToken()}
-            placeholder={t`Paste your token`}
-            secret
-            autoFocus
-            testId="bitbucket-connect-token-input"
-          />
-          <ConnectFootnote />
-          <ConnectError message={errorLine} testId="bitbucket-connect-error" />
+          {tokenFieldAndError(t`HTTP access token`, true)}
         </>
       ),
     },

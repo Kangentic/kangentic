@@ -751,7 +751,7 @@ msgstr "请粘贴搜索链接，以便识别所属站点。"
 #: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
 #, fuzzy
 msgid "Paste a token from your Atlassian account"
-msgstr "粘贴来自你的 Atlassian 帐户的令牌"
+msgstr "粘贴来自你的 Atlassian 账户的令牌"
 
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy

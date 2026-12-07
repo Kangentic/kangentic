@@ -45,6 +45,26 @@ describe('Bitbucket Data Center remotes', () => {
     });
   });
 
+  it('reads an scp-form remote on a Bitbucket server', () => {
+    expect(parseBitbucketRemote('git@bitbucket.example.com:PROJ/repo.git', NONE)).toEqual({
+      flavor: 'data-center', hostName: 'bitbucket.example.com', webBase: 'https://bitbucket.example.com', owner: 'PROJ', repo: 'repo',
+    });
+  });
+
+  it('keeps http:// in the web base of an http remote', () => {
+    expect(parseBitbucketRemote('http://bitbucket.example.com/scm/proj/repo.git', NONE)?.webBase).toBe('http://bitbucket.example.com');
+  });
+
+  it('strips an upper-case .GIT suffix', () => {
+    expect(parseBitbucketRemote('https://bitbucket.example.com/scm/proj/repo.GIT', NONE)?.repo).toBe('repo');
+    expect(parseBitbucketRemote('https://bitbucket.org/acme/web.GIT', NONE)?.repo).toBe('web');
+  });
+
+  it('drops an explicit default port from the web base and keeps any other', () => {
+    expect(parseBitbucketRemote('https://bitbucket.example.com:443/scm/proj/repo.git', NONE)?.webBase).toBe('https://bitbucket.example.com');
+    expect(parseBitbucketRemote('https://bitbucket.example.com:8443/scm/proj/repo.git', NONE)?.webBase).toBe('https://bitbucket.example.com:8443');
+  });
+
   it('keeps a personal repository\'s ~user key lower case', () => {
     expect(parseBitbucketRemote('https://bitbucket.example.com/scm/~Dev/notes.git', NONE)?.owner).toBe('~dev');
     expect(parseBitbucketRemote('ssh://git@bitbucket.example.com:7999/~dev/notes.git', NONE)?.owner).toBe('~dev');
