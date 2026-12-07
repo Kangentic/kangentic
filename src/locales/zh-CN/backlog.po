@@ -20,6 +20,11 @@ msgstr "「{fileName}」超过 10 MB 的大小限制。"
 msgid "{duplicateCount} already in the backlog"
 msgstr "{duplicateCount} 项已在待办列表中"
 
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
+#, fuzzy
+msgid "{failedServer} is not a Bitbucket server."
+msgstr "{failedServer} 不是 Bitbucket 服务器。"
+
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy
 msgid "{failedServer} is not a GitLab instance."
@@ -112,6 +117,12 @@ msgstr "全部"
 msgid "All items have been imported"
 msgstr "所有条目均已导入"
 
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
+#, fuzzy
+msgid "API token"
+msgstr "API 令牌"
+
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy
 msgid "Approve Kangentic in your browser"
@@ -122,6 +133,11 @@ msgctxt "import filter"
 msgid "Assignee"
 msgstr "经办人"
 
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
+#, fuzzy
+msgid "Atlassian account email"
+msgstr "Atlassian 账户邮箱"
+
 #: src/renderer/components/backlog/connect/ConnectParts.tsx
 #: src/renderer/components/backlog/ImportSubmenu.tsx
 msgctxt "button"
@@ -131,6 +147,16 @@ msgstr "返回"
 #: src/renderer/components/backlog/BacklogView.tsx
 msgid "Backlog is empty"
 msgstr "待办列表为空"
+
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
+#, fuzzy
+msgid "Bitbucket rejected this token."
+msgstr "Bitbucket 拒绝了此令牌。"
+
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
+#, fuzzy
+msgid "Bitbucket sign-in did not finish."
+msgstr "Bitbucket 登录未完成。"
 
 #: src/renderer/components/backlog/import-providers.tsx
 #, fuzzy
@@ -149,6 +175,7 @@ msgstr "取消"
 msgid "Change color"
 msgstr "更改颜色"
 
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy
 msgid "Check the server address."
@@ -220,6 +247,11 @@ msgctxt "import error banner"
 msgid "Connect {sourceTypeLabel}"
 msgstr "连接 {sourceTypeLabel}"
 
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
+#, fuzzy
+msgid "Connect Bitbucket"
+msgstr "连接 Bitbucket"
+
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy
 msgid "Connect GitLab"
@@ -235,11 +267,13 @@ msgid "Couldn't delete backlog task"
 msgstr "无法删除待办任务"
 
 #. placeholder {0}: result.detail
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy
 msgid "Couldn't reach {failedServer}: {0}."
 msgstr "无法连接到 {failedServer}：{0}。"
 
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy
 msgid "Couldn't reach {failedServer}."
@@ -265,6 +299,16 @@ msgstr "创建"
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 msgid "Create a personal access token"
 msgstr "创建个人访问令牌"
+
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
+#, fuzzy
+msgid "Create an API token with scopes"
+msgstr "创建带作用域的 API 令牌"
+
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
+#, fuzzy
+msgid "Create an HTTP access token"
+msgstr "创建 HTTP 访问令牌"
 
 #: src/renderer/components/backlog/BacklogView.tsx
 msgid "Create or import items to stage work before promoting to the board"
@@ -369,6 +413,11 @@ msgstr "编辑来源"
 msgid "Edit, move or delete"
 msgstr "编辑、移动或删除"
 
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
+#, fuzzy
+msgid "Enter your Atlassian account email."
+msgstr "请输入你的 Atlassian 账户邮箱。"
+
 #: src/renderer/components/backlog/ImportDialog.tsx
 #: src/renderer/components/backlog/ImportPopover.tsx
 msgid "Failed to add source"
@@ -404,6 +453,11 @@ msgstr "GitLab 拒绝了此令牌。"
 msgid "GitLab sign-in did not finish."
 msgstr "GitLab 登录未完成。"
 
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
+#, fuzzy
+msgid "Give it Repository write permission, then copy it."
+msgstr "为其授予仓库写入权限，然后复制。"
+
 #: src/renderer/components/backlog/import-providers.tsx
 #, fuzzy
 msgctxt "import source type"
@@ -423,6 +477,11 @@ msgstr "隐藏已导入条目"
 msgctxt "priority"
 msgid "High"
 msgstr "高"
+
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
+#, fuzzy
+msgid "HTTP access token"
+msgstr "HTTP 访问令牌"
 
 #: src/renderer/components/backlog/ImportDialog.tsx
 msgctxt "button"
@@ -475,6 +534,12 @@ msgstr "从 Azure DevOps 看板导入"
 msgctxt "import source type"
 msgid "Import issues from a Linear team"
 msgstr "从 Linear 团队导入议题"
+
+#: src/renderer/components/backlog/import-providers.tsx
+#, fuzzy
+msgctxt "import source type"
+msgid "Import open pull requests from a Bitbucket repository"
+msgstr "从 Bitbucket 仓库导入打开的拉取请求"
 
 #: src/renderer/components/backlog/ImportPopover.tsx
 msgid "Import Sources"
@@ -616,10 +681,16 @@ msgctxt "import state filter"
 msgid "Open"
 msgstr "打开"
 
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy
 msgid "Open access tokens on {shownServer}"
 msgstr "打开 {shownServer} 上的访问令牌"
+
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
+#, fuzzy
+msgid "Open API tokens"
+msgstr "打开 API 令牌"
 
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx
 #: src/renderer/components/backlog/view/useBacklogColumns.tsx
@@ -632,16 +703,33 @@ msgstr "打开文件"
 msgid "Open in {sourceName}"
 msgstr "在 {sourceName} 中打开"
 
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
 #: src/renderer/components/backlog/connect/ConnectParts.tsx
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy
 msgid "Open the page again"
 msgstr "重新打开页面"
 
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
+#, fuzzy
+msgid "Open your Atlassian API tokens"
+msgstr "打开你的 Atlassian API 令牌"
+
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy
 msgid "Open your GitLab access tokens"
 msgstr "打开你的 GitLab 访问令牌"
+
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
+#, fuzzy
+msgid "Open your HTTP access tokens"
+msgstr "打开你的 HTTP 访问令牌"
+
+#: src/renderer/components/backlog/import-providers.tsx
+#, fuzzy
+msgctxt "import source type"
+msgid "Paste a Bitbucket Cloud or Data Center repository link."
+msgstr "粘贴 Bitbucket Cloud 或 Data Center 仓库链接。"
 
 #: src/renderer/components/backlog/import-providers.tsx
 #, fuzzy
@@ -660,6 +748,11 @@ msgstr "粘贴 Jira 链接，或输入 JQL。"
 msgid "Paste a search link so the site is known."
 msgstr "请粘贴搜索链接，以便识别所属站点。"
 
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
+#, fuzzy
+msgid "Paste a token from your Atlassian account"
+msgstr "粘贴来自你的 Atlassian 帐户的令牌"
+
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy
 msgid "Paste a token from your GitLab settings"
@@ -675,6 +768,7 @@ msgctxt "import source type"
 msgid "Paste any Azure DevOps project URL (boards, sprints, backlogs, etc.)"
 msgstr "粘贴任意 Azure DevOps 项目 URL（看板、冲刺、待办列表等）"
 
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy
 msgid "Paste it here"
@@ -702,6 +796,7 @@ msgctxt "import source type"
 msgid "Paste the URL of any page in your Linear team."
 msgstr "粘贴 Linear 团队中任意页面的 URL。"
 
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy
 msgid "Paste your token"
@@ -710,6 +805,11 @@ msgstr "粘贴你的令牌"
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 msgid "Personal access token"
 msgstr "个人访问令牌"
+
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
+#, fuzzy
+msgid "Pick Bitbucket, read on user, repos, pipelines and PRs, and write on PRs."
+msgstr "选择 Bitbucket，授予用户、仓库、流水线和 PR 的读取权限，以及 PR 的写入权限。"
 
 #: src/renderer/components/backlog/manage-labels/PrioritiesPopover.tsx
 msgctxt "toolbar button"
@@ -740,6 +840,12 @@ msgstr "项目"
 msgctxt "import source type"
 msgid "Projects"
 msgstr "项目"
+
+#: src/renderer/components/backlog/import-providers.tsx
+#, fuzzy
+msgctxt "import source type"
+msgid "Pull requests"
+msgstr "拉取请求"
 
 #: src/renderer/components/backlog/ImportSourceForm.tsx
 msgid "Put on every task it imports."
@@ -794,6 +900,7 @@ msgstr "脚本"
 msgid "Select all"
 msgstr "全选"
 
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy
 msgid "Server"
@@ -807,6 +914,11 @@ msgstr "显示"
 #: src/renderer/components/backlog/ImportDialog.tsx
 msgid "Show imported items"
 msgstr "显示已导入条目"
+
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
+#, fuzzy
+msgid "Sign in with Bitbucket"
+msgstr "使用 Bitbucket 登录"
 
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy
@@ -899,6 +1011,16 @@ msgstr "URL"
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 msgid "Use a personal access token"
 msgstr "使用个人访问令牌"
+
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
+#, fuzzy
+msgid "Use an API token"
+msgstr "使用 API 令牌"
+
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
+#, fuzzy
+msgid "Waiting for Bitbucket in your browser"
+msgstr "正在等待浏览器中的 Bitbucket"
 
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy

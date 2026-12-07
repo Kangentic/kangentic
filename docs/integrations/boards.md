@@ -344,9 +344,10 @@ app that is lost or revoked can be made again from it.
 | Trello | An app at `trello.com/apps/admin`, made as an app and not a Power-Up, then **Generate a new API key** on its Trello Auth tab | Allowed origins: `https://kangentic.com`. With no allowed origin Trello refuses every `return_url`. The app belongs to one Trello Workspace, and Trello documents no way to move it | `TRELLO_API_KEY` in `trello/constants.ts`. The secret beside the key is not used |
 | Linear | An OAuth application (Settings, API) | Callback URLs `http://127.0.0.1:37421/callback`, `http://127.0.0.1:37422/callback` and `http://127.0.0.1:37423/callback`, which Linear matches exactly. Public on, or only the workspace that made it can sign in | `LINEAR_OAUTH_CLIENT_ID` in `linear/constants.ts`. Linear also shows a client secret, which nothing uses: the exchange is PKCE |
 | GitLab | An application on gitlab.com under a group (Settings, Applications, which only a group Owner sees), so the owners can change without a new id | Redirect URI `http://127.0.0.1/callback`, Confidential off, scopes `api` and `read_api`. The merge request connector creates merge requests with this sign-in, and `read_api` cannot. An application that does not allow `api` fails the gitlab.com browser sign-in with `invalid_scope`, and a token still works. Keep `read_api` while builds that ask for it are in use | `GITLAB_COM_OAUTH_CLIENT_ID` in `gitlab/constants.ts`. Its secret is not used either |
+| Bitbucket | An OAuth client in a Bitbucket Cloud workspace the team owns (Workspace settings, OAuth clients, Create OAuth client) | Grant types Authorization code and Refresh token. Callback URL `https://kangentic.com/oauth/bitbucket/callback`. Scopes: Account read, Repositories read, Pull requests read and write, Pipelines read. Bitbucket ticks Email and Repositories write too, which those imply. Bitbucket's OAuth has no PKCE, so the exchange needs the secret, which the client's page shows behind Show secret | The key and secret as the `BITBUCKET_OAUTH_CLIENT_ID` and `BITBUCKET_OAUTH_CLIENT_SECRET` Pages secrets on kangentic.com with the `functions/oauth/bitbucket/` callback and refresh routes, a redeploy of the site, then the key as `BITBUCKET_OAUTH_CLIENT_ID` in `bitbucket/constants.ts` |
 | Jira | An OAuth 2.0 integration in the Atlassian developer console, access type Resource-level, so a grant covers the one site the user picks | Under Permissions, Jira API: the classic scopes `read:jira-work` and `read:jira-user`, and the granular scopes `read:board-scope:jira-software`, `read:board-scope.admin:jira-software`, `read:issue-details:jira` and `read:project:jira`. The list must equal `JIRA_OAUTH_SCOPES`, less `offline_access`. Under Authorization: callback URL `https://kangentic.com/oauth/jira/callback`. Under Distribution: Sharing with anyone, because a new app is private and only its owner can sign in. Sharing needs a vendor name and a privacy policy URL (`https://kangentic.com/privacy/`), and asks whether the app stores personal data | The client id and secret as the `JIRA_OAUTH_CLIENT_ID` and `JIRA_OAUTH_CLIENT_SECRET` Pages secrets on kangentic.com, then a redeploy of the site, then `JIRA_OAUTH_CLIENT_ID` in `jira/constants.ts`. Until the secrets are live the callback answers `error=server_error` |
 
-Where each one stands, as of 2026-11-17:
+Where each one stands, as of 2026-12-06:
 
 | Sign-in | Registered | Lives in |
 |---|---|---|
@@ -354,6 +355,7 @@ Where each one stands, as of 2026-11-17:
 | Linear | Yes, Public on | The team's Linear workspace |
 | Jira | Yes, shared with anyone, declared as storing no personal data, both Pages secrets live | The team account's Atlassian developer console |
 | GitLab | Yes, scopes `api` and `read_api`. `api` was allowed on 2026-12-06 and `read_api` stays for builds that still ask for it | The private `kangentic` group on gitlab.com, so its owners can change without a new id |
+| Bitbucket | The OAuth client, on 2026-12-06. kangentic.com has no callback or refresh route yet, so `BITBUCKET_OAUTH_CLIENT_ID` stays empty and the Cloud API token carries Bitbucket Cloud | The team's `kangentic` workspace on bitbucket.org |
 
 After each registration, run one real sign-in in the system browser. That is the only run of the hop
 from the public site to `127.0.0.1`, which no test reaches. Where the token expires (Jira, Linear,
@@ -446,14 +448,15 @@ launcher, the site and the domain: see [Scheduled checks](../releases/scheduled-
 | Jira token service | A made-up refresh token posted to `kangentic.com/oauth/jira/refresh` | `invalid_grant`, or `unauthorized_client` with the description "refresh_token is invalid". Either means Atlassian accepted the client and refused the token | 500 `server_error` (the Pages secrets are unset), `unauthorized_client` with any other description, `invalid_client`, `access_denied` |
 | Linear client | A made-up authorization code exchanged at `api.linear.app/oauth/token` for `LINEAR_OAUTH_CLIENT_ID`, with the first registered redirect URI | `invalid_grant`, which means Linear knows the client | `invalid_client` |
 | GitLab client | A made-up authorization code exchanged at `gitlab.com/oauth/token` for `GITLAB_COM_OAUTH_CLIENT_ID`, in the form the desktop's own exchange sends | `invalid_grant`, which means gitlab.com knows the client | 401 `invalid_client` |
+| Bitbucket token service | A made-up refresh token posted to `kangentic.com/oauth/bitbucket/refresh`, sent only once `BITBUCKET_OAUTH_CLIENT_ID` is set | `invalid_grant`, which means Bitbucket knows the OAuth client the Function holds | 500 `server_error` (the Pages secrets are unset), `invalid_client`, `unauthorized_client` |
 
 The Fails on column names the answers the check knows the cause of. Any other answer fails its
 check too, and so does no answer at all.
 
-- **Pending.** An empty `TRELLO_API_KEY`, `JIRA_OAUTH_CLIENT_ID`, `LINEAR_OAUTH_CLIENT_ID` or
-  `GITLAB_COM_OAUTH_CLIENT_ID` means that sign-in is not shipped. Its checks report `pending` and do
-  not fail the run, so the run's summary is also the list of owner steps left. The Trello, Linear
-  and GitLab checks send nothing while their id is empty. The Jira token service still sends its request, and a service that is not
+- **Pending.** An empty `TRELLO_API_KEY`, `JIRA_OAUTH_CLIENT_ID`, `LINEAR_OAUTH_CLIENT_ID`,
+  `GITLAB_COM_OAUTH_CLIENT_ID` or `BITBUCKET_OAUTH_CLIENT_ID` means that sign-in is not shipped. Its checks report `pending` and do
+  not fail the run, so the run's summary is also the list of owner steps left. The Trello, Linear,
+  GitLab and Bitbucket checks send nothing while their id is empty. The Jira token service still sends its request, and a service that is not
   ready is `pending` only until the id ships. An answer that check does not know fails it even
   before then. A non-empty id that fails is a red run. The return page and the callback are
   checked on every run.
@@ -468,8 +471,10 @@ check too, and so does no answer at all.
   `LINEAR_OAUTH_CLIENT_ID`, `GITLAB_COM_OAUTH_CLIENT_ID` or `DOCS_BASE_URL` replaces the shipped value. That checks a new key
   before it is committed, or points the page checks at a preview deployment. An empty variable counts
   as unset, so it cannot turn a shipped id's checks into pending ones.
-- **Answers not yet seen.** One. Atlassian's own guide gives `invalid_grant` for a refresh token
-  it will not take, which the check passes and nobody here has seen. Every other passing answer
+- **Answers not yet seen.** Two. Atlassian's own guide gives `invalid_grant` for a refresh token
+  it will not take, which the check passes and nobody here has seen. Bitbucket's OAuth client is
+  registered but kangentic.com has no refresh route for it yet, so none of its answers has been
+  seen: `invalid_grant` for a known client and `invalid_client` for an unknown one are read from Bitbucket's OAuth documentation. Every other passing answer
   was seen from the registered clients on 2026-11-17 and is in the fixture: Trello's two for a
   live key, `invalid_grant` from Linear and from gitlab.com, and Atlassian's 403
   `unauthorized_client` with "refresh_token is invalid", which is what it answered in place of
@@ -549,6 +554,39 @@ link. Import is read-only; nothing is written back.
 - **Pruning.** No `listExternalIds`; deletions clear on a full reconcile.
 - **Merge requests.** `client.ts` keeps `request` and `paginate` generic so a later merge request
   connector can share it. Nothing here reads merge requests.
+
+## Bitbucket
+
+`src/main/boards/adapters/bitbucket/`. Bitbucket Cloud (bitbucket.org) and Bitbucket Data Center. A
+source is one repository, and it lists that repository's open pull requests, because Bitbucket has
+no issue tracker left to import from: Cloud removed its issues in August 2026, and Data Center never
+had one. The repository is `<server base>|<owner>/<repo>`. Import is read-only; nothing is written
+back.
+
+- **Which server.** The pasted link decides Cloud or Data Center. `url-parser.ts` reads Cloud's
+  `bitbucket.org/<workspace>/<repo>` (refusing the paths bitbucket.org keeps for itself, such as
+  `account` and `dashboard`) and Data Center's `[/context]/projects/<KEY>/repos/<repo>` or
+  `/users/<user>/repos/<repo>`, a personal repository stored as project `~<user>`. `getAuthStatus`
+  asks a server Kangentic holds no sign-in for whether it runs Data Center: `instance.ts` sends an
+  unauthenticated `GET /rest/api/1.0/application-properties`, which Data Center answers with a
+  `version` and a `displayName` naming Bitbucket (or Stash). A server that answers otherwise is
+  refused with "<host> is not a Bitbucket server." in the popover. bitbucket.org is never asked.
+- **Two ways in on Cloud, one on Data Center.** Cloud takes an Atlassian API token sent with the
+  account's email (Basic), or a browser sign-in through kangentic.com, whose Function holds the
+  OAuth client's secret, as Jira's does. An empty `BITBUCKET_OAUTH_CLIENT_ID` hides the browser
+  sign-in. `fresh-credential.ts` renews its access token before it lapses, and `keepSignInAlive`
+  renews an idle one. Data Center takes an HTTP access token (Bearer). The same sign-in serves the
+  [Bitbucket pull request connector](pull-requests/bitbucket.md), which creates pull requests, so
+  Connect's token steps ask for read on user, repositories, pipelines and pull requests plus write
+  on pull requests (Cloud), and Repository write permission (Data Center).
+- **Errors.** Bitbucket's own text is shown as sent. A 401 is a refused sign-in, which Add Source
+  answers by offering Connect again. A 429 waits out its `Retry-After`, and a 429 or 5xx is tried
+  three times.
+- **Mapping.** `externalId` is `<server>:<owner>/<repo>#<id>`, so repositories and servers never
+  collide. `displayId` is `#<id>`, the state is Open or Draft, and `workItemType` is Pull request.
+  The branch pair, the author and the draft flag go into a `## Bitbucket` section.
+- **Promotion.** `externalUrl` is the pull request's web link, so a task promoted from the item is
+  linked to that pull request on arrival (`linkPromotedPullRequest`), with no provider branch.
 
 ## Obsidian
 
@@ -692,6 +730,7 @@ The contract is locked in by `tests/unit/board-registry.test.ts`, which fails if
 | Jira | stable | none | Cloud and Data Center. A source is a board, a project, a saved filter or a JQL query (`repository` is `<site base>::<kind>::<value>`). Cloud signs in with an Atlassian API token and email (Basic), always over `https` (a typed `http://` on a Cloud host is upgraded before the first request), retried through `api.atlassian.com/ex/jira/{cloudId}` for a scoped token; Data Center with a personal access token (Bearer) or a username and password. Sign-ins are per site, so its `boards:jira:authStatus` takes the pasted link and the popover checks it when Connect is clicked (`ProviderAuth.checksPastedLink`); asked with no link, it says whether any site has a sign-in, and picking Jira with none opens Connect. Descriptions and comments come from `renderedFields` HTML, so one path reads Cloud's ADF and Data Center's wiki markup. A board source shows its column names, in board order, from `/rest/agile/1.0/board/{id}/configuration`. Ships its own `boards:jira:*` IPC group. Cloud also offers Sign in with Atlassian (Bearer, through the gateway), see [Browser sign-ins through kangentic.com](#browser-sign-ins-through-kangenticcom). |
 | Linear | stable | none | Personal API key or OAuth sign-in in the browser, both stored encrypted via `safeStorage`. Teams are picked from a list. Ships its own `boards:linear:*` IPC group. |
 | GitLab | stable | none | gitlab.com and self-managed. A personal access token on any server, or a browser sign-in on gitlab.com, stored encrypted per server via `safeStorage`. A source is a project or a group from a pasted link. Ships its own `boards:gitlab:*` IPC group. |
+| Bitbucket | stable | none | Bitbucket Cloud and Data Center. Cloud signs in with an Atlassian API token and its email (Basic), or a browser sign-in through kangentic.com; Data Center with an HTTP access token (Bearer). Stored encrypted per server via `safeStorage`. A source is a repository from a pasted link, and each open pull request is one item. Ships its own `boards:bitbucket:*` IPC group. |
 | Obsidian Notes | stable | none | A vault folder on this computer, chosen in the folder dialog. Each note is a task. |
 | Obsidian Checklist items | stable | none | Same folder source. Each task line (`- [ ]`, `- [x]`, `- [/]`, `- [-]`) is a task, with the Tasks plugin's markers and Kanban plugin lanes. |
 | Trello | stable | none | API key plus user token, sent only in an `Authorization: OAuth` header and stored encrypted in `trello-credentials.json` under the config directory. Kangentic's own key also signs in through the browser, with nothing to paste (see Trello's Connect dialog). Read-only: a board is read whole (lists and cards, archived ones included), and Closed means an archived card or a card on an archived list. Boards are picked from a list under their Workspace. Ships its own `boards:trello:*` IPC group. |

@@ -10,6 +10,7 @@ import { LinearTeamPicker } from '../linear/LinearTeamPicker';
 import { TrelloSetupDialog } from '../trello/TrelloSetupDialog';
 import { TrelloBoardPicker } from '../trello/TrelloBoardPicker';
 import { GitLabConnectDialog } from './gitlab/GitLabConnectDialog';
+import { BitbucketConnectDialog } from './bitbucket/BitbucketConnectDialog';
 import { translateText } from '../../i18n/translate';
 import type { LocalizedText } from '../../../shared/i18n/text';
 import type { BoardConnectPrefill, ExternalSource, ImportSource } from '../../../shared/types';
@@ -258,6 +259,28 @@ export const PROVIDERS: Provider[] = [
         placeholder: 'https://gitlab.com/acme/web', // i18n-ok: an example URL
         hint: msg({ message: 'Paste a GitLab project, group or board link.', context: 'import source type' }),
         icon: <ArtifactPlatformLogo platformId="gitlab" size={16} />,
+      },
+    ],
+  },
+  {
+    id: 'bitbucket',
+    label: 'Bitbucket', // i18n-ok: a provider's own name
+    icon: <ArtifactPlatformLogo platformId="bitbucket" size={16} />,
+    available: true,
+    auth: {
+      getStatus: (target) => window.electronAPI.backlog.bitbucket.authStatus(target),
+      SetupDialog: BitbucketConnectDialog,
+      checksPastedLink: true,
+      reconnect: true,
+    },
+    sourceTypes: [
+      {
+        value: 'bitbucket',
+        label: msg({ message: 'Pull requests', context: 'import source type' }),
+        description: msg({ message: 'Import open pull requests from a Bitbucket repository', context: 'import source type' }),
+        placeholder: 'https://bitbucket.org/acme/web', // i18n-ok: an example URL
+        hint: msg({ message: 'Paste a Bitbucket Cloud or Data Center repository link.', context: 'import source type' }),
+        icon: <ArtifactPlatformLogo platformId="bitbucket" size={16} />,
       },
     ],
   },

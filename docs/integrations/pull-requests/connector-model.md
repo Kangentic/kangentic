@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: PR connector model
-description: The PRConnector contract, the DetectedPR and ResolvedPR shapes, PRResolveOptions, the viewer-relative merge readiness values, the CI check listing and log cut that Send to agent uses, the resolver error types including a missing sign-in, why Create pull request is offered but off, and the registry's remote-ownership dispatch that stops a missing CLI from wiping a PR link.
+description: The PRConnector contract, the DetectedPR and ResolvedPR shapes, PRResolveOptions, the viewer-relative merge readiness values, the CI check listing and log cut that Send to agent uses, the resolver error types including a missing sign-in, why Create pull request is offered but off, the PR pill's Connect line, and the registry's remote-ownership dispatch that stops a missing CLI from wiping a PR link.
 tags: [pull-requests, connectors, registry, merge-readiness]
 sources:
   - resource: src/main/pr/shared/pr-connector.ts
@@ -16,10 +16,12 @@ sources:
   - resource: src/shared/types.ts
     title: PRState, PRMergeReadiness, PR_MERGE_READINESS_VALUES
   - resource: src/main/pr/adapters/
+  - resource: src/renderer/stores/pr-sign-in-store.ts
+  - resource: src/renderer/utils/after-sign-in-saved.ts
 ---
 # PR connector model
 
-Kangentic links each task to its pull request and keeps that link fresh: it detects a PR from terminal scrollback, authoritatively resolves the PR's state through the hosting provider (a CLI for GitHub and Azure DevOps, REST with the Import sign-in for GitLab), and persists `pr_url` / `pr_number` / `pr_state` on the task so the board can show it, plus `pr_merge_readiness` (would a Merge click succeed right now) where the provider can judge it. GitHub, Azure DevOps and GitLab are wired today, and every provider is wrapped behind a common `PRConnector` interface so detection and resolution logic stays isolated to a single folder per platform.
+Kangentic links each task to its pull request and keeps that link fresh: it detects a PR from terminal scrollback, authoritatively resolves the PR's state through the hosting provider (a CLI for GitHub and Azure DevOps, REST with the Import sign-in for GitLab and Bitbucket), and persists `pr_url` / `pr_number` / `pr_state` on the task so the board can show it, plus `pr_merge_readiness` (would a Merge click succeed right now) where the provider can judge it. GitHub, Azure DevOps, GitLab and Bitbucket are wired today, and every provider is wrapped behind a common `PRConnector` interface so detection and resolution logic stays isolated to a single folder per platform.
 
 Which connector answers is decided by the repository's git remote, not by array order: see [Ownership and dispatch](#ownership-and-dispatch), which is what lets a second provider exist without the first one pre-empting it.
 
@@ -45,6 +47,9 @@ src/main/pr/
     gitlab/
       gitlab-connector.ts # gitLabMRConnector (REST through the GitLab board client)
       gitlab-remote.ts    # origin and full group path from a git remote; the provider gate
+    bitbucket/
+      bitbucket-connector.ts # bitbucketPRConnector (REST through the Bitbucket board client, Cloud and Data Center)
+      bitbucket-remote.ts    # flavor, web base and owner/repo from a git remote; the provider gate
   pr-registry.ts          # connector array + platform-agnostic dispatch API
   pr-linking.ts           # confidence ladder + persist (the backbone)
   pr-link-reset.ts        # a To Do move forgets the task's PR
@@ -80,8 +85,9 @@ Every hosting provider implements this contract. The registry calls it without k
 | `listChecks?(repoCwd, prNumber)` | optional | The PR's CI checks as `PRChecks` (`checks` plus `checksPageUrl`), one normalized `PRCheck` each: an opaque `id`, `name`, `group` (the workflow or pipeline), its own `url`, a `status` of `passed`, `failed`, `pending` (queued or running) or `skipped`, and `hasLog`. A superseded re-run of the same check is dropped. `listPRChecks` in `pr-registry.ts` routes it to the owner of the repository's PRIMARY remote, through `selectOwningConnectors` rather than `dispatchResolve`, which is typed to `ResolvedPR`. A connector without it means "no checks", never an error. The Changes panel's Pull request section reads it. |
 | `fetchCheckLog?(repoCwd, prNumber, check, maxChars)` | optional | One failed check's log, cut by `tailRawLog` / `tailToLastError` (`shared/ci-log-tail.ts`): the lines up to the LAST `##[error]` line (GitHub Actions and Azure Pipelines both mark errors that way and both end a failed step with runner cleanup), at most `maxChars`, ANSI free, `[earlier lines cut]` in front when it had to drop lines. Each connector passes its own line-prefix strip; the runner timestamp strip (`stripLogTimestamp`) is shared. Null when the check has no readable log. Send to agent (`failed-checks-delivery.ts`) reads it. |
 | `createPullRequest?(repoCwd, input)` | optional | Create a pull request (`PRCreateInput`: `head`, `base`, `title`, `body`, `draft`) and return its number and URL. `createPullRequest` in `pr-registry.ts` routes it to the owner of the PRIMARY remote, and `createPullRequestAvailability` says whether that owner can (`canCreate`) and, when it can, why it would refuse right now (`blocked`, from `createBlockedReason` below). `canCreate` is what offers the action, along with the branch having something its base lacks. A platform's own refusal (no commits between the branches, an existing pull request) throws `PRCreateError` with the CLI's stderr, which goes to the agent. A missing or signed-out CLI throws `PRResolverUnavailableError` and a network failure `PRResolverTransientError`, which the user sees. Called by [Git actions](../../architecture/worktrees/git-actions.md). |
-| `createBlockedReason?(repoCwd)` | optional | Why this connector's Create would be refused before it is tried, as a `PRCreateBlock` (`src/shared/types.ts`): `{ kind: 'sign-in-missing' \| 'sign-in-read-only', provider }`, where `provider` is the connector's `name`. Null when nothing blocks it, and when the connector cannot tell: an unknown never blocks, because the create's own refusal still names the fix. `GitWorkState.createPullRequestBlocked` carries it, and the Changes panel's next step and the Create pull request menu item stay on screen, off, with the fix in their tooltip. Only GitLab implements it; a CLI connector's sign-in is the CLI's. |
-| `commitWebUrl?(remoteUrls, sha)` | optional | The commit's page on the platform's web host, built from the remote URLs alone: pure, no subprocess, no network, null when this connector does not own the remote. `commitWebLinks` in `pr-registry.ts` calls it on the connector that claims the repository's PRIMARY remote, and `git:commitGraph` and `git:taskChanges` stamp the result on each commit the remote has, which is what the Changes panel's History hashes link to. GitHub builds it from the parsed host, owner and repo (https, scp-style, ssh://, and GitHub Enterprise remotes); Azure DevOps constructs it as it does the PR URL, since the API returns no web link; GitLab is `<origin>/<path>/-/commit/<sha>`. |
+| `createBlockedReason?(repoCwd)` | optional | Why this connector's Create would be refused before it is tried, as a `PRCreateBlock` (`src/shared/types.ts`): `{ kind: 'sign-in-missing' \| 'sign-in-read-only', provider }`, where `provider` is the connector's `name`. Null when nothing blocks it, and when the connector cannot tell: an unknown never blocks, because the create's own refusal still names the fix. `GitWorkState.createPullRequestBlocked` carries it, and the Changes panel's next step and the Create pull request menu item stay on screen, off, with the fix in their tooltip. GitLab and Bitbucket implement it; a CLI connector's sign-in is the CLI's. |
+| `signInMissingFor?(prUrl)` | optional | The host's name ("Bitbucket") when Kangentic holds no sign-in for the server the pull request at `prUrl` lives on, or holds one the host last answered 401 for; else null. Saved state and the connector's own last answer only, never a network wait. `pullRequestSignInsMissing` in `pr-registry.ts` asks the connector whose `extract` claims each link, dedupes the links, and reports a throw and leaves that link out. The renderer's `pr-sign-in-store` batches the asks, re-asks one link as a PR pill's tip starts to open, and re-asks all of them after a Connect dialog saves; the pill's tip then adds "Connect `<host>` in Backlog > Import Tasks". GitLab and Bitbucket implement it. |
+| `commitWebUrl?(remoteUrls, sha)` | optional | The commit's page on the platform's web host, built from the remote URLs alone: pure, no subprocess, no network, null when this connector does not own the remote. `commitWebLinks` in `pr-registry.ts` calls it on the connector that claims the repository's PRIMARY remote, and `git:commitGraph` and `git:taskChanges` stamp the result on each commit the remote has, which is what the Changes panel's History hashes link to. GitHub builds it from the parsed host, owner and repo (https, scp-style, ssh://, and GitHub Enterprise remotes); Azure DevOps constructs it as it does the PR URL, since the API returns no web link; GitLab is `<origin>/<path>/-/commit/<sha>`; Bitbucket is the repository's web page plus `/commits/<sha>`. |
 
 ### Verb taxonomy
 
@@ -145,7 +151,7 @@ All four errors are platform-agnostic (a leaf module with no connector imports) 
 | Error | Meaning | Caller behavior |
 |-------|---------|-----------------|
 | `PRResolverUnavailableError` | The resolver could not CHECK. Four paths reach it for every provider: the CLI is missing or unauthenticated; no connector matches the remote; the remotes could not be read at all; an owning connector implements no resolver of that kind. | Degrade to `detectPR` scrollback scraping; preserve any existing link; log a hint (see [Persist and degrade behavior](refresh-and-scheduler.md#persist-and-degrade-behavior)). |
-| `PRSignInRequiredError` | A `PRResolverUnavailableError` whose fix is to connect the server in Backlog > Import Tasks: the connector reads with a sign-in Import saved, and there is none for this host, or the host refused it. Carries `host`. GitLab throws it, and Bitbucket will. | Everything `PRResolverUnavailableError` gets, since it is one. `listTaskPrChecks` also turns it into `{ checks: [], checksPageUrl: null, signInRequired: { host } }`, and the Changes panel's Pull request section shows "Connect `<host>` in Backlog > Import Tasks" in place of checks. |
+| `PRSignInRequiredError` | A `PRResolverUnavailableError` whose fix is to connect the server in Backlog > Import Tasks: the connector reads with a sign-in Import saved, and there is none for this host, or the host refused it. Carries `host`. GitLab and Bitbucket throw it. | Everything `PRResolverUnavailableError` gets, since it is one. `listTaskPrChecks` also turns it into `{ checks: [], checksPageUrl: null, signInRequired: { host } }`, and the Changes panel's Pull request section shows "Connect `<host>` in Backlog > Import Tasks" in place of checks. |
 | `PRResolverTransientError` | Resolution failed transiently (network / 5xx / rate-limit / timeout) rather than because there is no PR, or the CLI's answer could not be read (see below). | Preserve the existing link and report `transient-error` instead of `not-found`. |
 | `PRCreateError` | A `createPullRequest` call reached the platform and was refused (no commits between the branches, a branch policy, a malformed base). Carries the CLI's own output. A missing or signed-out CLI and a network failure are the two errors above, never this one. | Create pull request sends it to the task's agent with the title and body, as it does a failed hook, rather than showing a toast (see [Git actions](../../architecture/worktrees/git-actions.md#failures)). |
 
@@ -164,7 +170,7 @@ const connectors: PRConnector[] = [
   gitHubPRConnector,
   azureDevOpsPRConnector,
   gitLabMRConnector,
-  // Future: bitbucketPRConnector
+  bitbucketPRConnector,
 ];
 ```
 
@@ -209,9 +215,9 @@ Being required is not the same as being safe: a connector can still write `match
 | GitHub | stable | `gh` | PRs via `gh pr` / `gh api` (the commit tier's REST commit-pulls, the required-checks GraphQL read, and, behind `git.prBypassCountsAsReady`, the merge-bypass GraphQL probe and the ruleset REST reads), reusing the board importer's `gh` client. |
 | Azure DevOps | stable | `az` + the `azure-devops` extension | PRs via `az repos pr` plus two `az rest` calls (the commit tier's `pullrequestquery`, and the branch-policy evaluations for a PR whose preview merge succeeded), reusing the board importer's `az` client. The commit tier sees completed PRs only (see [Azure DevOps connector](azure-devops.md)). |
 | GitLab | stable | none: the sign-in saved in Backlog > Import Tasks | Merge requests over REST through the GitLab board client, on gitlab.com and self-managed GitLab, never `glab`. The sign-in asks for the `api` scope; a read-only one imports but cannot create (see [GitLab connector](gitlab.md)). |
-| Bitbucket | planned | - | Noted in the `pr-registry.ts` connectors comment; not implemented. |
+| Bitbucket | stable | none: the sign-in saved in Backlog > Import Tasks | Pull requests over REST through the Bitbucket board client, on Bitbucket Cloud and Data Center. Pipelines step logs on Cloud only; Data Center's build logs live on the CI server (see [Bitbucket connector](bitbucket.md)). |
 
-The planned provider is a source comment, not stub folders. Adding one means implementing the `PRConnector` contract under `adapters/<provider>/` and appending it to the array.
+Adding a provider means implementing the `PRConnector` contract under `adapters/<provider>/` and appending it to the array.
 
 That used to come with "no changes to the platform-agnostic registry API or its callers", which the Azure DevOps connector disproved: the dispatch loops had no `try`/`catch`, so the first connector whose CLI was missing threw and aborted before any later connector ran, and registering a second adapter changed nothing until the dispatch layer grew the ownership gate. A third provider does now drop in cleanly - but implement `matchesRemote` honestly, and make the connector's own resolvers return `null` rather than throw on a remote it does not own.
 

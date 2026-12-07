@@ -22,6 +22,8 @@ export const KEY_CHIP_CLASS = 'inline-flex h-4 min-w-4 items-center justify-cent
  */
 export const STACK_TIP_CLASS = 'flex w-max max-w-[min(480px,calc(100vw-16px))] flex-col bg-fg leading-4 text-surface';
 export const STACK_TIP_HEAD_CLASS = 'truncate px-2 py-1 text-tooltip-muted';
+/** The same head with a mark before it (a PR host's logo), the text still cut with an ellipsis. */
+export const STACK_TIP_HEAD_WITH_ICON_CLASS = 'flex min-w-0 items-center gap-1.5 px-2 py-1 text-tooltip-muted';
 /** A stacked tip that names a link's destination: the name on top in the tip's own tone, the address muted under it. */
 export const STACK_TIP_TITLE_CLASS = 'truncate px-2 pt-1';
 export const STACK_TIP_DESTINATION_CLASS = 'truncate px-2 pb-1 text-tooltip-muted';

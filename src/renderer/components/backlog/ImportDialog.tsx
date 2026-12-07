@@ -15,6 +15,7 @@ import { useToastStore } from '../../stores/toast-store';
 import { getProviderForSource, getProviderLabel, getSourceIcon, getSourceTypeOption } from './import-providers';
 import { translateText } from '../../i18n/translate';
 import { reportRendererFailure } from '../../utils/renderer-failure';
+import { afterSignInSaved } from '../../utils/after-sign-in-saved';
 import { describeIpcError, rejectionMessage } from '../../lib/ipc-error';
 import type { BoardConnectPrefill, ExternalIssue, ImportSource } from '../../../shared/types';
 
@@ -326,6 +327,7 @@ export function ImportDialog({ source, onClose, onSourceReplaced }: ImportDialog
 
   // After the banner's Connect saved a working credential: check again and sync.
   const handleReconnected = () => {
+    void afterSignInSaved();
     setSetupDialogOpen(false);
     setCliError(null);
     setSyncing(true);

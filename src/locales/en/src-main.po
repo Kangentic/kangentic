@@ -123,6 +123,26 @@ msgstr "Atlassian's answer had no refresh token."
 msgid "Available system memory at the time: {availableMb} MB."
 msgstr "Available system memory at the time: {availableMb} MB."
 
+#: src/main/boards/adapters/bitbucket/oauth.ts
+msgctxt "Bitbucket sign-in browser page"
+msgid "Bitbucket sign-in did not finish. Return to Kangentic to try again."
+msgstr "Bitbucket sign-in did not finish. Return to Kangentic to try again."
+
+#: src/main/boards/adapters/bitbucket/oauth.ts
+msgctxt "Bitbucket connect error"
+msgid "Bitbucket sign-in timed out."
+msgstr "Bitbucket sign-in timed out."
+
+#: src/main/boards/adapters/bitbucket/oauth.ts
+msgctxt "Bitbucket connect error"
+msgid "Bitbucket sign-in was declined."
+msgstr "Bitbucket sign-in was declined."
+
+#: src/main/boards/adapters/bitbucket/oauth.ts
+msgctxt "Bitbucket connect error"
+msgid "Bitbucket's answer had no refresh token."
+msgstr "Bitbucket's answer had no refresh token."
+
 #: src/main/index.ts
 msgid "Close"
 msgstr "Close"
@@ -144,6 +164,11 @@ msgstr "Copy Image"
 msgctxt "Jira connect error"
 msgid "Could not open the browser for Atlassian sign-in."
 msgstr "Could not open the browser for Atlassian sign-in."
+
+#: src/main/boards/adapters/bitbucket/oauth.ts
+msgctxt "Bitbucket connect error"
+msgid "Could not open the browser for Bitbucket sign-in."
+msgstr "Could not open the browser for Bitbucket sign-in."
 
 #: src/main/boards/adapters/gitlab/oauth.ts
 msgctxt "GitLab connect error"
@@ -195,6 +220,11 @@ msgctxt "Trello connect error"
 msgid "Kangentic's sign-in page failed."
 msgstr "Kangentic's sign-in page failed."
 
+#: src/main/boards/adapters/bitbucket/oauth.ts
+msgctxt "Bitbucket connect error"
+msgid "Kangentic's sign-in service failed."
+msgstr "Kangentic's sign-in service failed."
+
 #: src/main/boards/adapters/jira/oauth.ts
 msgctxt "Jira connect error"
 msgid "Kangentic's sign-in service failed."
@@ -235,6 +265,11 @@ msgstr "No local port was free for GitLab sign-in."
 msgctxt "Jira connect error"
 msgid "No local port was free for the Atlassian sign-in."
 msgstr "No local port was free for the Atlassian sign-in."
+
+#: src/main/boards/adapters/bitbucket/oauth.ts
+msgctxt "Bitbucket connect error"
+msgid "No local port was free for the Bitbucket sign-in."
+msgstr "No local port was free for the Bitbucket sign-in."
 
 #: src/main/boards/adapters/trello/oauth.ts
 msgctxt "Trello connect error"
@@ -298,6 +333,11 @@ msgctxt "Jira connect error"
 msgid "Sign in with Atlassian is not available in this build."
 msgstr "Sign in with Atlassian is not available in this build."
 
+#: src/main/boards/adapters/bitbucket/oauth.ts
+msgctxt "Bitbucket connect error"
+msgid "Sign in with Bitbucket is not available in this build."
+msgstr "Sign in with Bitbucket is not available in this build."
+
 #: src/main/boards/adapters/gitlab/oauth.ts
 msgctxt "GitLab connect error"
 msgid "Sign in with GitLab is not available in this build."
@@ -360,6 +400,11 @@ msgstr "Trello sign-in was declined."
 #: src/main/window-open-policy.ts
 msgid "Unknown site"
 msgstr "Unknown site"
+
+#: src/main/boards/adapters/bitbucket/oauth.ts
+msgctxt "Bitbucket sign-in browser page"
+msgid "You can close this tab and return to Kangentic."
+msgstr "You can close this tab and return to Kangentic."
 
 #: src/main/boards/adapters/gitlab/oauth.ts
 msgctxt "GitLab sign-in browser page"

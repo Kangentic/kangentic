@@ -6408,6 +6408,7 @@ export type ExternalSource =
   | 'obsidian_notes'
   | 'obsidian_checklist'
   | 'gitlab'
+  | 'bitbucket'
   | 'script';
 
 export interface ImportSource {
@@ -6866,6 +6867,71 @@ export type GitLabConnectResult =
       ok: false;
       code: GitLabConnectErrorCode;
       /** GitLab's own message, shown as sent (`401 Unauthorized`). */
+      message?: string;
+      /** The server, for the lines that name it. */
+      site?: string;
+      /** The network's own reason for `unreachable`. */
+      detail?: string;
+    };
+
+/** Which Bitbucket a server runs: bitbucket.org, or Data Center on the customer's own server. */
+export type BitbucketDeployment = 'cloud' | 'datacenter';
+
+export interface BitbucketAuthStatus {
+  connected: boolean;
+  /** `none`: nothing saved for that server. */
+  reason?: 'none';
+  /** The server's base URL the target resolved to (`https://bitbucket.org`, a Data Center base with any context path). */
+  site?: string;
+  deployment?: BitbucketDeployment;
+  /** Who the saved sign-in belongs to, when known. */
+  account?: string;
+  /** What Connect fills in: the server. Never a secret. */
+  prefill?: BoardConnectPrefill;
+}
+
+/** The server the Connect dialog's Server field names, checked against Bitbucket. */
+export type BitbucketDetectServerResult =
+  | {
+      ok: true;
+      /** The server's base URL, normalized. */
+      site: string;
+      deployment: BitbucketDeployment;
+      /** True when this build can sign in through the browser on this server (bitbucket.org with a client id). */
+      signInAvailable: boolean;
+    }
+  | {
+      ok: false;
+      /** `not-bitbucket`: the server answers, but not as Bitbucket. `unreachable`: no answer. `invalid`: not a server address. */
+      code: 'not-bitbucket' | 'unreachable' | 'invalid';
+      site?: string;
+      /** The network's own reason for `unreachable` (an errno such as ENOTFOUND). */
+      detail?: string;
+    };
+
+export interface BitbucketConnectTokenInput {
+  /** A host, a base URL, or any link on the server. */
+  site: string;
+  token: string;
+  /** Bitbucket Cloud only: the Atlassian account email an API token is sent with. */
+  email?: string;
+}
+
+/**
+ * Why a Connect failed. `rejected` is Bitbucket refusing the credential (its own
+ * text is in `message`), `unreachable` no usable answer, `not-bitbucket` a server
+ * that is not Bitbucket, `invalid` an empty field, `sign-in-failed` a browser
+ * sign-in that did not finish (its reason in `message`), `cancelled` a browser
+ * sign-in the user stopped waiting for.
+ */
+export type BitbucketConnectErrorCode = 'rejected' | 'unreachable' | 'not-bitbucket' | 'invalid' | 'sign-in-failed' | 'cancelled';
+
+export type BitbucketConnectResult =
+  | { ok: true; site: string; account: string }
+  | {
+      ok: false;
+      code: BitbucketConnectErrorCode;
+      /** Bitbucket's own message, shown as sent. */
       message?: string;
       /** The server, for the lines that name it. */
       site?: string;
@@ -10857,6 +10923,12 @@ export interface ElectronAPI {
     branchSummary: (input: GitBranchSummaryInput) => Promise<GitBranchSummaryResult>;
     /** What is uncommitted and what is on no remote, for the Changes button's badge. Null when git could not say. Never fetches. */
     workState: (input: GitWorkStateInput) => Promise<GitWorkState | null>;
+    /**
+     * For each pull request link, the host's name ("Bitbucket") when Kangentic holds
+     * no sign-in for its server. A link whose host needs none, or that is connected,
+     * is absent. A read of saved sign-ins, never the network.
+     */
+    prSignInsMissing: (prUrls: string[]) => Promise<Record<string, string>>;
     worktreeHead: (input: GitWorktreeHeadInput) => Promise<GitWorktreeHeadResult>;
     commitGraph: (input: GitCommitGraphInput) => Promise<GitCommitGraphResult>;
     /** What a completed task changed, from git alone: its commits, files and range. A read. */
@@ -11151,6 +11223,23 @@ export interface ElectronAPI {
       connectToken: (input: GitLabConnectTokenInput) => Promise<GitLabConnectResult>;
       /** Open GitLab's approval page in the browser and resolve when it hands back (gitlab.com only). */
       signIn: (site: string) => Promise<GitLabConnectResult>;
+      /** Open the pending sign-in's page again. */
+      reopenSignIn: () => Promise<void>;
+      /** Stop waiting for the browser; the pending `signIn` resolves as cancelled. */
+      cancelSignIn: () => Promise<void>;
+    };
+    bitbucket: {
+      /**
+       * Whether a sign-in is saved for the server `target` names: a pasted link or
+       * a saved source's repository. Refuses a link whose server is not Bitbucket.
+       */
+      authStatus: (target?: string) => Promise<BitbucketAuthStatus>;
+      /** Normalize a server address and check that it runs Bitbucket (bitbucket.org or Data Center). */
+      detectServer: (siteOrUrl: string) => Promise<BitbucketDetectServerResult>;
+      /** Check an API token (Cloud, with its email) or an HTTP access token (Data Center) and save it when Bitbucket accepts it. */
+      connectToken: (input: BitbucketConnectTokenInput) => Promise<BitbucketConnectResult>;
+      /** Open Bitbucket's approval page in the browser and resolve when it hands back (bitbucket.org only). */
+      signIn: () => Promise<BitbucketConnectResult>;
       /** Open the pending sign-in's page again. */
       reopenSignIn: () => Promise<void>;
       /** Stop waiting for the browser; the pending `signIn` resolves as cancelled. */

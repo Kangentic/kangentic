@@ -33,7 +33,7 @@ vi.mock('../../src/main/pr/shared/pr-base-history', () => ({
   dropCandidatesSharingBaseHistory: async (_cwd: string, _sha: string, items: unknown[]) => items,
 }));
 
-import { gitLabMRConnector, clearGitLabProjectsSeen, foldGitLabMergeReadiness, stripGitLabLogLine } from '../../src/main/pr/adapters/gitlab/gitlab-connector';
+import { gitLabMRConnector, clearGitLabProjectsSeen, foldGitLabMergeReadiness, resetRefusedGitLabSignIns, stripGitLabLogLine } from '../../src/main/pr/adapters/gitlab/gitlab-connector';
 import { clearAskedGitLabScopes } from '../../src/main/boards/adapters/gitlab/credential-scopes';
 import { prReporter } from '../../src/main/pr/pr-report';
 import { PRCreateError, PRResolverTransientError, PRResolverUnavailableError, PRSignInRequiredError } from '../../src/main/pr/shared/pr-errors';
@@ -73,6 +73,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', fakeFetch);
   clearGitLabProjectsSeen();
   clearAskedGitLabScopes();
+  resetRefusedGitLabSignIns();
   state.remotes = ['git@gitlab.com:group/sub/project.git'];
   state.credentials = { [TOKEN.site]: TOKEN };
   state.routes = [];
@@ -351,6 +352,51 @@ describe('createBlockedReason', () => {
   it('blocks nothing on a repository GitLab does not host', async () => {
     state.remotes = ['https://github.com/owner/repo.git'];
     await expect(gitLabMRConnector.createBlockedReason!('/repo')).resolves.toBeNull();
+  });
+});
+
+describe('signInMissingFor', () => {
+  const MR_URL = 'https://gitlab.com/group/sub/project/-/merge_requests/31';
+
+  it('names GitLab for a link on a server with no saved sign-in, and nothing for one with', async () => {
+    await expect(gitLabMRConnector.signInMissingFor!(MR_URL)).resolves.toBeNull();
+    await expect(gitLabMRConnector.signInMissingFor!('https://gitlab.example.com/team/app/-/merge_requests/4')).resolves.toBe('GitLab');
+    state.credentials = {};
+    await expect(gitLabMRConnector.signInMissingFor!(MR_URL)).resolves.toBe('GitLab');
+  });
+
+  it('covers a server under a context path by the sign-in on its host', async () => {
+    state.credentials = { 'https://git.example.com/gitlab': { ...TOKEN, site: 'https://git.example.com/gitlab' } };
+    await expect(gitLabMRConnector.signInMissingFor!('https://git.example.com/other/group/app/-/merge_requests/4')).resolves.toBeNull();
+  });
+
+  // A revoked token is still saved: the pill, Create and the Changes panel must agree it needs connecting.
+  it('names GitLab once GitLab refuses the saved sign-in, until it is saved again', async () => {
+    state.routes = [];
+    answer('GET', PROJECT, { message: '401 Unauthorized' }, 401);
+    await expect(gitLabMRConnector.resolveByNumber!('/repo', 31)).rejects.toBeInstanceOf(PRSignInRequiredError);
+    await expect(gitLabMRConnector.signInMissingFor!(MR_URL)).resolves.toBe('GitLab');
+    await expect(gitLabMRConnector.createBlockedReason!('/repo')).resolves.toEqual({ kind: 'sign-in-missing', provider: 'GitLab' });
+
+    state.credentials = { [TOKEN.site]: { ...TOKEN, savedAt: '2026-12-07T00:00:00.000Z' } };
+    await expect(gitLabMRConnector.signInMissingFor!(MR_URL)).resolves.toBeNull();
+    await expect(gitLabMRConnector.createBlockedReason!('/repo')).resolves.toBeNull();
+  });
+
+  it('forgets the refusal once GitLab answers the same sign-in, and a failing server does not', async () => {
+    state.routes = [];
+    answer('GET', PROJECT, { message: '401 Unauthorized' }, 401);
+    await gitLabMRConnector.resolveByNumber!('/repo', 31).catch(() => undefined);
+
+    state.routes = [];
+    answer('GET', PROJECT, { message: '503 Service Unavailable' }, 503);
+    await gitLabMRConnector.resolveByNumber!('/repo', 31).catch(() => undefined);
+    await expect(gitLabMRConnector.signInMissingFor!(MR_URL)).resolves.toBe('GitLab');
+
+    state.routes = [];
+    answer('GET', PROJECT, { message: '403 Forbidden' }, 403);
+    await gitLabMRConnector.resolveByNumber!('/repo', 31).catch(() => undefined);
+    await expect(gitLabMRConnector.signInMissingFor!(MR_URL)).resolves.toBeNull();
   });
 });
 

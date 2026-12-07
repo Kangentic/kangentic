@@ -23,6 +23,9 @@ import { supersedeMessageDeliveries } from '../../automations/turn-end/turn-end-
 import { WORKFLOW_REFUSALS } from '../../../shared/workflow-refusals';
 import { workflowTitleOf } from '../../workflows/workflow-lock-check';
 import { isInWorkflow } from '../../workflows/workflow-home';
+import { linkPR } from '../../pr/pr-linking';
+import { linkPromotedPullRequest } from '../../pr/promoted-pull-request';
+import { sendToRenderer } from '../send-to-renderer';
 import type { IpcContext } from '../ipc-context';
 import type {
   BacklogTaskCreateInput,
@@ -44,6 +47,7 @@ import { registerJiraIpcHandlers } from '../../boards/adapters/jira';
 import { registerLinearIpcHandlers } from '../../boards/adapters/linear';
 import { registerTrelloIpcHandlers } from '../../boards/adapters/trello';
 import { registerGitLabIpcHandlers } from '../../boards/adapters/gitlab';
+import { registerBitbucketIpcHandlers } from '../../boards/adapters/bitbucket';
 import { priorityIndexForName, priorityScaleFrom } from '../../../shared/priority-scale';
 import { RefusalError } from '../../../shared/refusal';
 
@@ -235,6 +239,7 @@ export function registerBacklogHandlers(context: IpcContext): void {
     // Announced however the loop ends. Each task is created as the loop reaches
     // it, so a throw partway has still put the earlier ones on the board.
     const createdTaskIds: string[] = [];
+    const pullRequestCandidates: Array<{ taskId: string; externalUrl: string }> = [];
     try {
       for (const backlogTaskId of input.backlogTaskIds) {
         const item = backlogRepo.getById(backlogTaskId);
@@ -255,6 +260,10 @@ export function registerBacklogHandlers(context: IpcContext): void {
           issueLinks: backlogRepo.listIssueLinks(backlogTaskId),
         });
         createdTaskIds.push(task.id);
+
+        // An item imported from a pull request may become the task's linked PR,
+        // decided after the loop: it reads the project's remote.
+        if (item.external_url) pullRequestCandidates.push({ taskId: task.id, externalUrl: item.external_url });
 
         // Copy backlog attachments to task attachments
         const itemAttachments = backlogAttachments.list(backlogTaskId);
@@ -297,6 +306,22 @@ export function registerBacklogHandlers(context: IpcContext): void {
       if (createdTaskIds.length > 0) {
         announceTaskBoardChange(context, projectId, { change: 'task-created', ids: createdTaskIds });
       }
+    }
+
+    // An item imported from a pull request in this project's repository becomes
+    // the task's linked PR, and its state resolves now, as the edit form's save
+    // does, so the card's chip lands without waiting for the background sweep.
+    // A task the loop undid is gone, and the link finds no row.
+    for (const candidate of pullRequestCandidates) {
+      void (async () => {
+        const linked = await linkPromotedPullRequest(tasks, candidate.taskId, candidate.externalUrl, projectPath);
+        if (!linked) return;
+        sendToRenderer(context.mainWindow, IPC.TASK_PR_LINK_CHANGED, projectId);
+        await linkPR(context, { projectId, taskId: candidate.taskId, force: true, preserveLinkOnNotFound: true });
+      })().catch((error: unknown) => {
+        // The card keeps its bare PR pill, or no pill, until the background sweep.
+        handlerStepReporter.report(error, { tags: { area: 'backlog', step: 'promote_link_pr' } });
+      });
     }
 
     // Phase 2: Fire-and-forget async work - worktree setup + agent spawn
@@ -858,4 +883,5 @@ export function registerBacklogHandlers(context: IpcContext): void {
   registerLinearIpcHandlers();
   registerTrelloIpcHandlers();
   registerGitLabIpcHandlers();
+  registerBitbucketIpcHandlers();
 }

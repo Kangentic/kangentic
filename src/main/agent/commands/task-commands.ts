@@ -165,7 +165,7 @@ export function computeUpdatedDescription(
  * the loud channel meant one `update_task` produced two "Task updated by agent"
  * toasts, the second announcing a state the first had just cleared.
  */
-function scheduleLinkTimeResolve(
+export function scheduleLinkTimeResolve(
   taskId: string,
   taskRepo: TaskRepository,
   context: CommandContext,

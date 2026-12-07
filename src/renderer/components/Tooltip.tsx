@@ -95,6 +95,7 @@ import {
   STACK_TIP_FACTS_CLASS,
   STACK_TIP_FACTS_HEAD_CLASS,
   STACK_TIP_HEAD_CLASS,
+  STACK_TIP_HEAD_WITH_ICON_CLASS,
   STACK_TIP_TITLE_CLASS,
   STACK_TIP_ROWS_CLASS,
   STACK_TIP_ROW_KEYS_CLASS,
@@ -163,6 +164,16 @@ export interface TooltipProps {
   keys?: string;
   /** A leading 12px glyph, drawn in the label's own text colour: pass no colour class. Label shape only. */
   icon?: ReactNode;
+  /**
+   * A mark before a stacked tip's head line, in the head's muted tone: the host a PR lives on.
+   * Stacked shape only, and only on a plain head (no facts, no destination).
+   */
+  headIcon?: ReactNode;
+  /**
+   * A muted line under a stacked tip's head, for something about the link that the head does not
+   * say (the PR's host is not connected). Read after the head. Stacked shape only.
+   */
+  note?: string;
   /** A rich tip's body. Any of `content`, `header` or `footer` selects the rich shape. */
   content?: ReactNode;
   header?: TooltipHeader;
@@ -261,7 +272,7 @@ function warnAboutTrigger(element: Element): void {
 }
 
 export function Tooltip(props: TooltipProps): ReactElement {
-  const { label, detail, keys, icon, content, header, footer, list, describe, enabled = true, side, testId, children, rows, destination } = props;
+  const { label, detail, keys, icon, headIcon, note, content, header, footer, list, describe, enabled = true, side, testId, children, rows, destination } = props;
   const child = isValidElement(children) ? (children as ReactElement<TriggerProps>) : null;
   const childProps: TriggerProps = child?.props ?? {};
   const rich = content !== undefined || header !== undefined || footer !== undefined;
@@ -450,6 +461,7 @@ export function Tooltip(props: TooltipProps): ReactElement {
           combo: combo === '' ? '' : formatCombo(combo),
           detail: describe === false ? undefined : detail,
         }),
+        hasRows ? note ?? '' : '',
         rowsRead,
       ].filter((part) => part !== '').join('\n')
     : '';
@@ -526,6 +538,8 @@ export function Tooltip(props: TooltipProps): ReactElement {
         destination={destination}
         combo={combo}
         icon={icon}
+        headIcon={headIcon}
+        note={note}
         content={content}
         header={header}
         footer={footer}
@@ -568,6 +582,8 @@ interface TipLayerProps {
   /** The live combo in canonical form, or '' for no keys. */
   combo: string;
   icon?: ReactNode;
+  headIcon?: ReactNode;
+  note?: string;
   content?: ReactNode;
   header?: TooltipHeader;
   footer?: ReactNode;
@@ -582,7 +598,7 @@ interface TipLayerProps {
  * opening a tip re-renders this layer and never the trigger's subtree.
  */
 function TipLayer(props: TipLayerProps): ReactElement | null {
-  const { handleRef, triggerRef, onHidden, rich, label, detail, rows, destination, combo, icon, content, header, footer, list, side, testId } = props;
+  const { handleRef, triggerRef, onHidden, rich, label, detail, rows, destination, combo, icon, headIcon, note, content, header, footer, list, side, testId } = props;
   // The stacked shape: a head line over the actions, or two actions and more. One
   // action with nothing above it is the plain label tip, drawn below as one.
   const head = [label, detail ?? ''].filter((part) => part !== '').join('. ');
@@ -716,8 +732,16 @@ function TipLayer(props: TipLayerProps): ReactElement | null {
                   <div data-tooltip-part="head" className={STACK_TIP_TITLE_CLASS}>{head}</div>
                   <div data-tooltip-part="destination" className={STACK_TIP_DESTINATION_CLASS}>{destination}</div>
                 </>
+              ) : headIcon !== undefined && headIcon !== null ? (
+                <div data-tooltip-part="head" className={STACK_TIP_HEAD_WITH_ICON_CLASS}>
+                  <span aria-hidden="true" data-tooltip-part="head-icon" className="flex shrink-0">{headIcon}</span>
+                  <span className="truncate">{head}</span>
+                </div>
               ) : (
                 <div data-tooltip-part="head" className={STACK_TIP_HEAD_CLASS}>{head}</div>
+              )}
+              {note !== undefined && note !== '' && (
+                <div data-tooltip-part="note" className={STACK_TIP_HEAD_CLASS}>{note}</div>
               )}
               <div aria-hidden="true" className={STACK_TIP_RULE_CLASS} />
             </>

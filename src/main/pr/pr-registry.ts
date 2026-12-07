@@ -28,6 +28,7 @@ import { readRemoteUrls } from '../git/git-remotes';
 import { gitHubPRConnector } from './adapters/github/github-connector';
 import { azureDevOpsPRConnector } from './adapters/azure-devops/azure-devops-connector';
 import { gitLabMRConnector } from './adapters/gitlab/gitlab-connector';
+import { bitbucketPRConnector } from './adapters/bitbucket/bitbucket-connector';
 
 // Re-export the contract + errors so consumers have a single import surface.
 export type { PRConnector, DetectedPR, ResolvedPR, PRState, PRMergeReadiness, PRResolveOptions } from './shared/pr-connector';
@@ -38,7 +39,7 @@ const connectors: PRConnector[] = [
   gitHubPRConnector,
   azureDevOpsPRConnector,
   gitLabMRConnector,
-  // Future: bitbucketPRConnector
+  bitbucketPRConnector,
 ];
 
 /**
@@ -239,6 +240,42 @@ export async function commitWebLinks(repoCwd: string): Promise<CommitWebLinks | 
   return { providerName: owner.name, url: (sha) => build(primary, sha) };
 }
 
+/** A full-length sha no repository holds, used only to read a repository's web address back. */
+const SENTINEL_SHA = '0'.repeat(40);
+
+/** A web address in a form two spellings of one place share: no scheme, no `www.`, decoded, lower case, no trailing slash. */
+function comparableWebUrl(url: string): string {
+  let decoded = url.trim();
+  try {
+    decoded = decodeURIComponent(decoded);
+  } catch {
+    // report-ok: a malformed escape is compared as written, which can only fail to match.
+  }
+  return decoded.replace(/^[a-z]+:\/\//i, '').replace(/^www\./i, '').replace(/\/+$/, '').toLowerCase();
+}
+
+/**
+ * Whether the pull request at `prUrl` lives in the repository at `repoCwd`,
+ * judged against the repository's PRIMARY remote, as {@link commitWebLinks} is.
+ * Every connector builds its PR and commit pages under one repository address
+ * (GitHub's `/pull/` and `/commit/`, GitLab's `/-/merge_requests/` and
+ * `/-/commit/`, Bitbucket's `/pull-requests/` and `/commits/`, Azure's
+ * `/pullrequest/` and `/commit/`), so the commit page of a sentinel sha gives
+ * that address with no provider named here. A PR number is only meaningful in
+ * its own repository: the linker resolves a stored number against the
+ * project's remote, so a link to another repository's PR would resolve to the
+ * project's PR of the same number. False when no connector owns the remote or
+ * the remotes cannot be read. NEVER THROWS.
+ */
+export async function pullRequestBelongsToRepo(repoCwd: string, prUrl: string): Promise<boolean> {
+  const links = await commitWebLinks(repoCwd);
+  const commitUrl = links?.url(SENTINEL_SHA) ?? null;
+  if (!commitUrl) return false;
+  const repositoryUrl = commitUrl.replace(/\/(?:-\/)?commits?\/0{40}$/, '');
+  if (repositoryUrl === commitUrl) return false;
+  return comparableWebUrl(prUrl).startsWith(`${comparableWebUrl(repositoryUrl)}/`);
+}
+
 /**
  * The connector that lists checks for the repository at `repoCwd`: the owner of
  * its PRIMARY remote (`origin` first) that implements `listChecks`, or null.
@@ -322,6 +359,28 @@ export async function createPullRequestAvailability(repoCwd: string): Promise<Cr
     prReporter.report(error, { tags: { stage: 'create_blocked_reason' } });
     return { canCreate: true, blocked: null };
   }
+}
+
+/**
+ * For each pull request link, the host's name when Kangentic holds no sign-in
+ * for its server (see `PRConnector.signInMissingFor`). The connector whose
+ * `extract` claims a link answers for it; a link no connector claims, or whose
+ * connector cannot tell, is left out. Saved state only. NEVER THROWS: a link
+ * whose answer cannot be read is left out, so its tip simply adds no line.
+ */
+export async function pullRequestSignInsMissing(prUrls: readonly string[]): Promise<Record<string, string>> {
+  const missing: Record<string, string> = {};
+  await Promise.all([...new Set(prUrls)].map(async (prUrl) => {
+    const connector = connectors.find((candidate) => candidate.extract(prUrl) !== null);
+    if (!connector?.signInMissingFor) return;
+    try {
+      const provider = await connector.signInMissingFor(prUrl);
+      if (provider) missing[prUrl] = provider;
+    } catch (error) {
+      prReporter.report(error, { tags: { stage: 'sign_in_missing' } });
+    }
+  }));
+  return missing;
 }
 
 /** Create a pull request (see `PRConnector.createPullRequest`). Throws the connector's errors. */

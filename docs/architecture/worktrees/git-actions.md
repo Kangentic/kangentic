@@ -110,10 +110,11 @@ worktree on another branch than its task's, and a folder where any agent is mid-
   that pushes to another remote than the primary one is offered none, because that is where the
   connector creates it.
 - **A host that would refuse the create keeps it on screen, off.** `createPullRequestBlocked` on the
-  work state is the owning connector's `createBlockedReason`: no sign-in for the server, or a
-  read-only one (a sign-in GitLab granted without `api`, such as `read_api`). The Changes panel's next step and the Create pull request menu
-  item stay visible but disabled, and their tooltip names the fix: "Connect GitLab in Backlog > Import
-  Tasks", or "GitLab sign-in is read-only" over "Reconnect it in Backlog > Import Tasks". Main refuses
+  work state is the owning connector's `createBlockedReason`: no sign-in for the server, one the
+  host last answered 401 for, or a read-only one (a sign-in GitLab granted without `api`, such as
+  `read_api`). GitLab and Bitbucket implement it. The Changes panel's next step and the Create pull
+  request menu item stay visible but disabled, and their tooltip names the fix: "Connect Bitbucket in
+  Backlog > Import Tasks", or "GitLab sign-in is read-only" over "Reconnect it in Backlog > Import Tasks". Main refuses
   the create with the same English text if one is sent anyway. A sign-in whose scopes are unknown is
   not blocked, and a 403 at create shows GitLab's text plus where to reconnect in the failure toast.
 

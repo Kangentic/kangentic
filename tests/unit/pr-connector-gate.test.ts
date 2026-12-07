@@ -5,6 +5,9 @@ import { GitHubImporter } from '../../src/main/boards/adapters/github-common/gh-
 import { AzureDevOpsImporter } from '../../src/main/boards/adapters/azure-devops/client';
 import { GitLabClient } from '../../src/main/boards/adapters/gitlab/client';
 import type { GitLabCredential } from '../../src/main/boards/adapters/gitlab/credential-store';
+import { BitbucketClient } from '../../src/main/boards/adapters/bitbucket/client';
+import { BitbucketHttpError } from '../../src/main/boards/adapters/bitbucket/bitbucket-error';
+import type { BitbucketCredential } from '../../src/main/boards/adapters/bitbucket/credential-store';
 
 // The registry's only git touch. Stubbed so `commitAnchorSelfVerifies` can be
 // driven over the REAL connectors with a chosen remote set and no repo on disk.
@@ -28,6 +31,16 @@ const GITLAB_TOKEN: GitLabCredential = {
 vi.mock('../../src/main/boards/adapters/gitlab/credential-store', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/main/boards/adapters/gitlab/credential-store')>()),
   cachedGitLabCredentials: async () => ({ [GITLAB_TOKEN.site]: GITLAB_TOKEN }),
+}));
+
+// The Bitbucket connector reads Import's saved sign-ins too: one bitbucket.org API token.
+const BITBUCKET_TOKEN: BitbucketCredential = {
+  site: 'https://bitbucket.org', method: 'api-token', secret: 'ATATT-test', email: 'dev@example.com',
+  account: 'dev', savedAt: '2026-12-06T00:00:00.000Z',
+};
+vi.mock('../../src/main/boards/adapters/bitbucket/credential-store', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/main/boards/adapters/bitbucket/credential-store')>()),
+  cachedBitbucketCredentials: async () => ({ [BITBUCKET_TOKEN.site]: BITBUCKET_TOKEN }),
 }));
 
 /**
@@ -57,11 +70,17 @@ const PROVIDER_REMOTES: Record<string, string[]> = {
     'git@gitlab.com:group/sub/project.git',
     'https://gitlab.example.com/group/project.git',
   ],
+  bitbucket: [
+    'https://bitbucket.org/owner/repo.git',
+    'git@bitbucket.org:owner/repo.git',
+    'https://bitbucket.example.com/scm/proj/repo.git',
+    'ssh://git@bitbucket.example.com:7999/proj/repo.git',
+  ],
 };
 
 /** Remotes no registered connector should ever claim. */
 const FOREIGN_REMOTES = [
-  'git@bitbucket.org:owner/repo.git',
+  'https://codeberg.org/owner/repo.git',
   // A self-managed GitLab whose host does not say so, with no sign-in saved for it.
   'https://git.example.com/group/project.git',
   'https://git.sr.ht/~owner/repo',
@@ -266,7 +285,7 @@ describe('commitAnchorSelfVerifies', () => {
   // that refused the fallback would answer false for a repo the commit tier
   // would still dispatch to: safe, but silently drifted.
   it('follows the secondary remote when the primary is unrecognized, as the commit dispatch does', async () => {
-    remotes.urls = ['https://bitbucket.org/owner/repo.git', 'https://github.com/owner/repo.git'];
+    remotes.urls = ['https://codeberg.org/owner/repo.git', 'https://github.com/owner/repo.git'];
     await expect(commitAnchorSelfVerifies('C:/repo')).resolves.toBe(true);
   });
 
@@ -316,6 +335,10 @@ describe('commit web links stay with the connector that owns the remote', () => 
       .toBe(`https://dev.azure.com/my-org/My%20Project/_git/my-repo/commit/${SHA}`);
     const gitlab = registeredPRConnectors.find((connector) => connector.name === 'GitLab');
     expect(gitlab?.commitWebUrl?.(['git@gitlab.com:group/sub/project.git'], SHA)).toBe(`https://gitlab.com/group/sub/project/-/commit/${SHA}`);
+    const bitbucket = registeredPRConnectors.find((connector) => connector.name === 'Bitbucket');
+    expect(bitbucket?.commitWebUrl?.(['git@bitbucket.org:owner/repo.git'], SHA)).toBe(`https://bitbucket.org/owner/repo/commits/${SHA}`);
+    expect(bitbucket?.commitWebUrl?.(['https://bitbucket.example.com/scm/proj/repo.git'], SHA))
+      .toBe(`https://bitbucket.example.com/projects/PROJ/repos/repo/commits/${SHA}`);
   });
 
   it('commitWebLinks names the owner of the primary remote and builds from it', async () => {
@@ -328,7 +351,7 @@ describe('commit web links stay with the connector that owns the remote', () => 
   // Unlike the commit-anchor gate, links never follow a secondary remote: a
   // repo whose own `origin` no connector owns must not link to an upstream.
   it('commitWebLinks is null when only a secondary remote is owned', async () => {
-    remotes.urls = ['https://bitbucket.org/owner/repo.git', 'https://github.com/owner/repo.git'];
+    remotes.urls = ['https://codeberg.org/owner/repo.git', 'https://github.com/owner/repo.git'];
     await expect(commitWebLinks('C:/repo')).resolves.toBeNull();
   });
 
@@ -558,10 +581,59 @@ function gitLabRows(): ReadinessRow[] {
   });
 }
 
+/**
+ * Every check list Bitbucket Cloud's `/mergeability/checks` can answer, plus
+ * its 500 (custom checks not readable yet), an unrecognized type and an absent
+ * `blocking`.
+ */
+const BB_CHECK_ANSWERS: Array<Array<Record<string, unknown>> | 'server-error'> = [
+  'server-error',
+  [],
+  [{ type: 'pullrequest_state_check', status: 'PASSED', blocking: true }],
+  [{ type: 'git_mergeability_check', status: 'FAILED', blocking: true }],
+  [{ type: 'standard_merge_check', status: 'FAILED', blocking: true }],
+  [{ type: 'merge_queue_check', status: 'FAILED', blocking: true }],
+  [{ type: 'pullrequest_state_check', status: 'FAILED', blocking: true }],
+  [{ type: 'standard_merge_check', status: 'FAILED', blocking: false }],
+  [{ type: 'something_new', status: 'SOMETHING_NEW' }],
+];
+const BB_STATUS_STATES = [undefined, 'INPROGRESS', 'SUCCESSFUL', 'FAILED', 'STOPPED', 'SOMETHING_NEW'];
+
+function bitbucketRows(): ReadinessRow[] {
+  return cartesian<unknown>(['OPEN', 'MERGED', 'DECLINED', 'SOMETHING_NEW'], [false, true], BB_CHECK_ANSWERS, BB_STATUS_STATES)
+    .map(([state, draft, checks, statusState]) => {
+      const item = {
+        id: 1, state, draft,
+        source: { branch: { name: 'feature' }, commit: { hash: 'abcdef123456' }, repository: { full_name: 'owner/repo' } },
+        destination: { branch: { name: 'main' }, repository: { full_name: 'owner/repo' } },
+        links: { html: { href: 'https://bitbucket.org/owner/repo/pull-requests/1' } },
+      };
+      const statuses = statusState === undefined ? [] : [{ key: 'build', name: 'build', state: statusState, updated_on: '2026-12-06T00:00:00Z' }];
+      return {
+        item,
+        options: undefined,
+        stub: () => {
+          // The repository read, then the pull request: the only two `request`s a number resolve makes.
+          vi.spyOn(BitbucketClient.prototype, 'request').mockImplementation(async (route: string) => (
+            { data: route.includes('/pullrequests/') ? item : { slug: 'repo' }, headers: new Headers(), status: 200 } as never
+          ));
+          vi.spyOn(BitbucketClient.prototype, 'paginate').mockImplementation(async (route: string) => {
+            if (route.endsWith('/mergeability/checks')) {
+              if (checks === 'server-error') throw new BitbucketHttpError(500, 'custom checks unavailable', undefined);
+              return checks as never;
+            }
+            return statuses as never;
+          });
+        },
+      };
+    });
+}
+
 const READINESS_DRIVERS: Record<string, ReadinessDriver> = {
   GitHub: { remoteUrls: PROVIDER_REMOTES.github, rows: gitHubRows() },
   'Azure DevOps': { remoteUrls: PROVIDER_REMOTES.azure, rows: azureRows() },
   GitLab: { remoteUrls: PROVIDER_REMOTES.gitlab.slice(0, 1), rows: gitLabRows() },
+  Bitbucket: { remoteUrls: PROVIDER_REMOTES.bitbucket.slice(0, 1), rows: bitbucketRows() },
 };
 
 describe('every registered connector reports merge readiness from the normalized enum', () => {

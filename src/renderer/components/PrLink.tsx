@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { ExternalLink, type LucideIcon } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
 import { Pill, PILL_CARD_SIZE_CLASS } from './Pill';
@@ -8,6 +8,10 @@ import { prStatePresentation, prPillPresentation, prCardPresentation, prMergeRea
 import { choosePrPillForm, type PrPillForm } from '../lib/pr-pill-fit';
 import { observeResize } from '../utils/shared-resize-observer';
 import { CARD_FULL_ROW_SLOT_CLASS, CARD_SLOT_CLASS } from './link-pill-classes';
+import { ArtifactPlatformLogo } from './VendorMark';
+import { ARTIFACT_PLATFORM_MARKS } from './artifact-platform-marks';
+import { artifactPlatformOf } from '../../shared/artifact-platforms';
+import { usePrSignInStore } from '../stores/pr-sign-in-store';
 import type { PRMergeReadiness, PRState } from '../../shared/types';
 
 interface PrLinkProps {
@@ -40,21 +44,48 @@ interface PrLinkProps {
 }
 
 /**
- * What a PR's open control says on hover: the PR and the state it is in (the
- * readiness sentence while a verdict shows, else the state word, "merged" or
- * "draft"), then where a click and a Ctrl or Cmd click open it. Shared by the
- * pill and the icon-only button so the two can never word it differently.
+ * The mark of the host a PR lives on (GitHub, GitLab, Bitbucket), for the head
+ * of its tip. Read from the link through the artifact-platform table, so no
+ * provider is named here. A host the table does not pin (a self-managed GitLab,
+ * a Bitbucket Data Center server) or one with no mark (Azure DevOps) gets none,
+ * never the generic link icon.
+ */
+export function prHostMarkId(prUrl: string): string | null {
+  const platformId = artifactPlatformOf(prUrl)?.id ?? null;
+  return platformId !== null && ARTIFACT_PLATFORM_MARKS[platformId] !== undefined ? platformId : null;
+}
+
+/**
+ * What a PR's open control says on hover: the host's mark and the PR and the
+ * state it is in (the readiness sentence while a verdict shows, else the state
+ * word, "merged" or "draft"), a line naming where to connect the host when
+ * Kangentic holds no sign-in for it, then where a click and a Ctrl or Cmd click
+ * open it. Shared by the pill and the icon-only button so the two can never word
+ * it differently.
  */
 function usePrOpenTip(
+  prUrl: string,
   prNumber: number | null,
   prState: PRState | null | undefined,
   prMergeReadiness: PRMergeReadiness | null | undefined,
-): { label: string; detail: string | undefined } {
+): { label: string; detail: string | undefined; headIcon: ReactNode; note: string | undefined; recheck: () => void } {
   const { t } = useLingui();
   const label = prNumber != null ? t`PR #${prNumber}` : t`Pull request`;
   const detail = prMergeReadinessTooltip(prState, prMergeReadiness)
     ?? (prStatePresentation(prState, prMergeReadiness).label || undefined);
-  return { label, detail };
+  const markId = prHostMarkId(prUrl);
+  const headIcon = markId !== null ? <ArtifactPlatformLogo platformId={markId} size={12} /> : undefined;
+  const requestSignIn = usePrSignInStore((state) => state.request);
+  const hostName = usePrSignInStore((state) => state.missingByUrl[prUrl] ?? null);
+  useEffect(() => {
+    requestSignIn(prUrl);
+  }, [prUrl, requestSignIn]);
+  const note = hostName !== null ? t`Connect ${hostName} in Backlog > Import Tasks` : undefined;
+  // Asked as the tip starts to open, on hover or on Tab: main answers from memory
+  // well inside the tip's dwell, so the line is current when it shows.
+  const recheckSignIn = usePrSignInStore((state) => state.recheck);
+  const recheck = useCallback(() => recheckSignIn(prUrl), [prUrl, recheckSignIn]);
+  return { label, detail, headIcon, note, recheck };
 }
 
 /**
@@ -75,7 +106,7 @@ export function PrLink(props: PrLinkProps) {
 function DefaultPrLink({ prUrl, prNumber, prState, prMergeReadiness, taskId, testId, className }: PrLinkProps) {
   const { t } = useLingui();
   const ringRef = useRef<HTMLSpanElement>(null);
-  const openTip = usePrOpenTip(prNumber, prState, prMergeReadiness);
+  const openTip = usePrOpenTip(prUrl, prNumber, prState, prMergeReadiness);
   const opener = useLinkOpener(taskId);
   const { glyph: Glyph, toneClass, pulse } = prPillPresentation(prState, prMergeReadiness);
   // Anchor the pulse to the document timeline, as ActivityMark does for the
@@ -92,10 +123,12 @@ function DefaultPrLink({ prUrl, prNumber, prState, prMergeReadiness, taskId, tes
   // bare "PR" label rather than rendering the literal string "PR #null".
   const prLabel = prNumber != null ? t`PR #${prNumber}` : t`PR`;
   return (
-    <Tooltip label={openTip.label} detail={openTip.detail} rows={opener.rows}>
+    <Tooltip label={openTip.label} detail={openTip.detail} headIcon={openTip.headIcon} note={openTip.note} rows={opener.rows}>
       <Pill
         shape="square"
         size="xs"
+        onPointerEnter={openTip.recheck}
+        onFocus={openTip.recheck}
         onClick={(event: MouseEvent) => {
           event.stopPropagation();
           opener.open(prUrl, event);
@@ -161,7 +194,7 @@ function StatePart({ form, stateIcon: StateIcon, word }: { form: PrPillForm; sta
  */
 function CardPrLink({ prUrl, prNumber, prState, prMergeReadiness, taskId, cardRow = 'share', testId }: PrLinkProps) {
   const { t } = useLingui();
-  const openTip = usePrOpenTip(prNumber, prState, prMergeReadiness);
+  const openTip = usePrOpenTip(prUrl, prNumber, prState, prMergeReadiness);
   const opener = useLinkOpener(taskId);
   const { glyph: Glyph, toneClass, stateIcon, word } = prCardPresentation(prState, prMergeReadiness);
   const slotRef = useRef<HTMLSpanElement>(null);
@@ -219,11 +252,13 @@ function CardPrLink({ prUrl, prNumber, prState, prMergeReadiness, taskId, cardRo
     <span ref={slotRef} className={cardRow === 'full' ? CARD_FULL_ROW_SLOT_CLASS : CARD_SLOT_CLASS}>
       {/* The label is the pill's aria-label, so the tip does not read it again, and the
           state and readiness detail still reach a screen reader. */}
-      <Tooltip label={openTip.label} detail={openTip.detail} rows={opener.rows}>
+      <Tooltip label={openTip.label} detail={openTip.detail} headIcon={openTip.headIcon} note={openTip.note} rows={opener.rows}>
         <Pill
           shape="square"
           size="card"
           aria-label={openTip.label}
+          onPointerEnter={openTip.recheck}
+          onFocus={openTip.recheck}
           onClick={(event: MouseEvent) => {
             event.stopPropagation();
             opener.open(prUrl, event);
@@ -272,13 +307,15 @@ interface PrOpenButtonProps {
  */
 export function PrOpenButton({ prUrl, prNumber, prState, prMergeReadiness, taskId, testId, className }: PrOpenButtonProps) {
   const { t } = useLingui();
-  const openTip = usePrOpenTip(prNumber, prState, prMergeReadiness);
+  const openTip = usePrOpenTip(prUrl, prNumber, prState, prMergeReadiness);
   const opener = useLinkOpener(taskId);
   return (
-    <Tooltip label={openTip.label} detail={openTip.detail} rows={opener.rows}>
+    <Tooltip label={openTip.label} detail={openTip.detail} headIcon={openTip.headIcon} note={openTip.note} rows={opener.rows}>
       <button
         type="button"
         aria-label={t`Open pull request`}
+        onPointerEnter={openTip.recheck}
+        onFocus={openTip.recheck}
         onClick={(event: MouseEvent) => opener.open(prUrl, event)}
         className={`flex items-center text-fg-muted hover:bg-surface-hover hover:text-fg transition-colors ${className ?? ''}`}
         data-testid={testId}

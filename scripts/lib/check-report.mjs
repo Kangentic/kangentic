@@ -55,7 +55,9 @@ export function result(area, check, status, detail) {
 
 /** @param {Result[]} results */
 export function tableLines(results) {
-  return results.map(({ area, check, status, detail }) => `${status.padEnd(8)}${area.padEnd(8)}${check.padEnd(16)}${detail}`);
+  // An area longer than seven letters (bitbucket) widens its column, so it never runs into the check.
+  const areaWidth = Math.max(8, ...results.map(({ area }) => area.length + 1));
+  return results.map(({ area, check, status, detail }) => `${status.padEnd(8)}${area.padEnd(areaWidth)}${check.padEnd(16)}${detail}`);
 }
 
 /** The message of a workflow command (`::error ...::<message>`), so no part of it starts a command of its own. */

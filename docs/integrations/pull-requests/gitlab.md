@@ -155,11 +155,19 @@ is joined whole. A 403 is `PRResolverUnavailableError`, one line: GitLab's `erro
 the message.
 
 `createBlockedReason` decides the Create button before any click: `sign-in-missing` with no saved
-sign-in for the remote's server, `sign-in-read-only` when `isReadOnlyGitLabCredential`, and null
+sign-in for the remote's server or one GitLab last refused (below), `sign-in-read-only` when `isReadOnlyGitLabCredential`, and null
 otherwise, including when the remote is not GitLab's or the scopes are still unknown. With unknown
 scopes it starts the scope read in the background, and the next git state read picks up the answer.
 The button stays on screen, off, with the reason in its tooltip
 ([Git actions](../../architecture/worktrees/git-actions.md#actions)).
+
+`signInMissingFor` gives a PR pill's tip its "Connect GitLab in Backlog > Import Tasks" line for a
+merge request on a server with no saved sign-in. A token GitLab has since revoked is still saved,
+so the connector also remembers, in memory, each sign-in GitLab last answered 401 for, keyed by its
+site and `savedAt`. Both `signInMissingFor` and `createBlockedReason` treat that sign-in as missing.
+A new save writes a new `savedAt`, which clears the mark. A later answer to the same sign-in clears
+it too, unless that answer is a 408, a 429 or a 5xx, which say nothing about the sign-in. So the
+pill, the Create button and the Changes panel agree.
 
 ## Detection
 

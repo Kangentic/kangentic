@@ -1,6 +1,6 @@
 /**
  * Checks that the browser sign-ins Kangentic ships still work: Trello, Jira,
- * Linear and GitLab. .github/workflows/integrations.yml runs it every day and on
+ * Linear, GitLab and Bitbucket. .github/workflows/integrations.yml runs it every day and on
  * a pull request that changes a value it reads, and `npm run check:integrations`
  * runs it by hand. It holds no secret and needs no install. Every probe is a
  * request a stranger could make, and none of them signs anyone in.
@@ -13,8 +13,8 @@
  *
  * A sign-in whose id is empty is not shipped yet. Its checks report as pending
  * and do not fail the run, so the summary doubles as the list of owner steps
- * left. Set TRELLO_API_KEY, JIRA_OAUTH_CLIENT_ID, LINEAR_OAUTH_CLIENT_ID or
- * GITLAB_COM_OAUTH_CLIENT_ID in the environment to check a value before it is
+ * left. Set TRELLO_API_KEY, JIRA_OAUTH_CLIENT_ID, LINEAR_OAUTH_CLIENT_ID,
+ * GITLAB_COM_OAUTH_CLIENT_ID or BITBUCKET_OAUTH_CLIENT_ID in the environment to check a value before it is
  * committed, and DOCS_BASE_URL to point the page checks at another origin, such
  * as a preview deployment. An empty variable counts as unset, so it can never
  * turn a shipped id's checks into pending ones.
@@ -49,6 +49,12 @@
  *   id, with the form `exchangeGitLabAuthorizationCode` sends. gitlab.com
  *   answers 401 `invalid_client` for a client it does not know and 400
  *   `invalid_grant` for the registered one.
+ * - Bitbucket token service: a made-up refresh token sent through
+ *   kangentic.com's refresh route, which holds the client's secret. Bitbucket
+ *   should answer `invalid_grant` for a client it knows and `invalid_client`
+ *   for one it does not. Neither answer has been seen yet: kangentic.com has no
+ *   refresh route and the client id is empty, so the check is pending and
+ *   sends nothing.
  *
  * Any answer not named above fails its check, and so does no answer at all.
  *
@@ -83,9 +89,10 @@ const TRELLO_FILE = 'src/main/boards/adapters/trello/constants.ts';
 const JIRA_FILE = 'src/main/boards/adapters/jira/constants.ts';
 const LINEAR_FILE = 'src/main/boards/adapters/linear/constants.ts';
 const GITLAB_FILE = 'src/main/boards/adapters/gitlab/constants.ts';
+const BITBUCKET_FILE = 'src/main/boards/adapters/bitbucket/constants.ts';
 
 /** Every file a value is read from. The workflow's path filter names each of them. */
-const SOURCE_FILES = [DOCS_LINKS_FILE, LOOPBACK_FILE, TRELLO_FILE, JIRA_FILE, LINEAR_FILE, GITLAB_FILE];
+const SOURCE_FILES = [DOCS_LINKS_FILE, LOOPBACK_FILE, TRELLO_FILE, JIRA_FILE, LINEAR_FILE, GITLAB_FILE, BITBUCKET_FILE];
 
 /** Trello's approval page. The desktop spells it out inside `buildAuthorizeUrl`. */
 const TRELLO_AUTHORIZE_URL = 'https://trello.com/1/authorize';
@@ -125,6 +132,8 @@ const STATE_NONCE_BYTES = 32;
  * @property {string} linearRedirectUri
  * @property {string} gitlabTokenUrl
  * @property {string} gitlabRedirectUri
+ * @property {ShippedId} bitbucketClientId
+ * @property {string} bitbucketRefreshUrl
  */
 
 // ---------------------------------------------------------------------------
@@ -192,6 +201,7 @@ function readShippedValues(repoRoot = REPO_ROOT, env = process.env) {
   const jira = readSource(repoRoot, JIRA_FILE);
   const linear = readSource(repoRoot, LINEAR_FILE);
   const gitlab = readSource(repoRoot, GITLAB_FILE);
+  const bitbucket = readSource(repoRoot, BITBUCKET_FILE);
 
   // The constant is read even when the environment overrides it, so a moved one never hides behind an override.
   const overridable = (source, file, name) => {
@@ -228,6 +238,8 @@ function readShippedValues(repoRoot = REPO_ROOT, env = process.env) {
     // GitLab ignores a loopback redirect's port, and the desktop sends whichever port is free, in
     // the shape `signInWithGitLab` in gitlab/oauth.ts builds. The state's port stands in for it here.
     gitlabRedirectUri: `http://${stringConstant(gitlab, GITLAB_FILE, 'GITLAB_OAUTH_REDIRECT_HOST')}:${STATE_PORT}${stringConstant(gitlab, GITLAB_FILE, 'GITLAB_OAUTH_REDIRECT_PATH')}`,
+    bitbucketClientId: overridable(bitbucket, BITBUCKET_FILE, 'BITBUCKET_OAUTH_CLIENT_ID'),
+    bitbucketRefreshUrl: site + sitePathConstant(bitbucket, BITBUCKET_FILE, 'BITBUCKET_OAUTH_REFRESH_URL'),
   };
 }
 
@@ -505,6 +517,44 @@ async function checkGitLab(values, send) {
 }
 
 /**
+ * Bitbucket Cloud's client, through kangentic.com's refresh route, which
+ * holds the client's secret (Bitbucket's OAuth has no PKCE). A made-up refresh
+ * token sent there gets Bitbucket's `invalid_grant` when the Function's key and
+ * secret name a client Bitbucket knows, and `invalid_client` or
+ * `unauthorized_client` when they do not. Sends nothing while the key is empty.
+ *
+ * @param {ShippedValues} values
+ * @param {SendRequest} send
+ * @returns {Promise<Result[]>}
+ */
+async function checkBitbucket(values, send) {
+  const area = 'bitbucket';
+  const check = 'token service';
+  const client = values.bitbucketClientId;
+  if (!client.value) {
+    return [result(area, check, 'pending', `BITBUCKET_OAUTH_CLIENT_ID is empty in ${client.source}, so Sign in with Bitbucket is not shipped`)];
+  }
+  try {
+    const answer = await send(values.bitbucketRefreshUrl, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify({ refresh_token: PROBE }),
+    });
+    const code = await errorCodeOf(answer);
+    if (code === 'invalid_grant') return [result(area, check, 'ok', 'Bitbucket accepted the client and refused the made-up refresh token')];
+    if (answer.status === 500 && code === 'server_error') {
+      return [result(area, check, 'fail', 'BITBUCKET_OAUTH_CLIENT_ID or BITBUCKET_OAUTH_CLIENT_SECRET is not set on the Pages project')];
+    }
+    if (code === 'invalid_client' || code === 'unauthorized_client') {
+      return [result(area, check, 'fail', `Bitbucket refused the client: ${answer.status} ${code}`)];
+    }
+    return [unexpectedAnswer(area, check, answer, code)];
+  } catch (problem) {
+    return [result(area, check, 'fail', `no answer from ${values.site}: ${messageOf(problem)}`)];
+  }
+}
+
+/**
  * Every check at once. The order of the list is the order of the table.
  *
  * @param {ShippedValues} values
@@ -519,6 +569,7 @@ async function runChecks(values, send) {
     checkJiraService(values, send),
     checkLinear(values, send),
     checkGitLab(values, send),
+    checkBitbucket(values, send),
   ]);
   return groups.flat();
 }
@@ -576,6 +627,7 @@ export const __testing = {
   checkJiraService,
   checkLinear,
   checkGitLab,
+  checkBitbucket,
   runChecks,
   tableLines,
   annotationLines,

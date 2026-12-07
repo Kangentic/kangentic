@@ -766,13 +766,16 @@ in one Sentry org, one triage surface.
     arrived on, so the event can be joined to the relay's log of that dial. It goes in as a
     `correlationTags` entry, which is sent but kept out of the latch key. In the key, one defect
     would report again on every dial until the cap was spent.
-  - A `pr` report from a provider read carries `provider` (`github`, `azure_devops`, `gitlab`) and the
-    read as `stage` (`pr_by_branch`, `pr_by_number`, `pr_checks`, `job_log`, `pr_by_commit`,
-    `build_read`, and GitLab's `mr_branch`, `mr_number`, `mr_commit`, `mr_checks`, `mr_log`,
-    `mr_create`, `mr_scopes`, and `connect_scopes` for the scope read at GitLab's Connect). GitLab
-    reads over REST rather than a CLI, and its defects take the same path. Two `pr` reports carry
-    `stage` alone: `create_blocked_reason`, when a connector could not say why Create pull request
-    is off, and `gitlab_credential_warm`, when the boot read of the saved GitLab sign-ins failed.
+  - A `pr` report from a provider read carries `provider` (`github`, `azure_devops`, `gitlab`,
+    `bitbucket`) and the read as `stage` (`pr_by_branch`, `pr_by_number`, `pr_checks`, `job_log`,
+    `pr_by_commit`, `build_read`, GitLab's `mr_branch`, `mr_number`, `mr_commit`, `mr_checks`,
+    `mr_log`, `mr_create`, `mr_scopes`, and `connect_scopes` for the scope read at GitLab's
+    Connect, and Bitbucket's `pr_branch`, `pr_number`, `pr_commit`, `pr_checks`, `pr_log` and
+    `pr_create`). GitLab and Bitbucket read over REST rather than a CLI, and their defects take the
+    same path. Four `pr` reports carry `stage` alone: `create_blocked_reason`, when a connector
+    could not say why Create pull request is off, `sign_in_missing`, when a connector could not
+    say whether a PR link's server has a sign-in, and `gitlab_credential_warm` and
+    `bitbucket_credential_warm`, when the boot read of the saved sign-ins failed.
     Each read ends in a catch that sorts what the host said: missing or signed out,
     a transient failure that keeps the link, and everything else, which reads as "no PR here" and
     returns empty. That last branch also held what the CLI never said, output that will not parse
@@ -1743,7 +1746,7 @@ in one Sentry org, one triage surface.
   sent), and a guarded synchronous write that could not
   reach disk (`src/main/config/write-failure-notice.ts`, one report per failing `source` tag per
   outage: `config`, `config_dirs`, `config_project_override`, `import_source`, `browser_url`, the
-  three `mobile_bridge_*` stores, `asana_credential`, `jira_credential`, `linear_credential`, `trello_credential`, `gitlab_credential`, plus `errno` and `syscall` tags when the
+  three `mobile_bridge_*` stores, `asana_credential`, `jira_credential`, `linear_credential`, `trello_credential`, `gitlab_credential`, `bitbucket_credential`, plus `errno` and `syscall` tags when the
   error carries them; `config_dirs` is the one source that is a directory creation rather than a
   write (`ensureDirs()` at config load), and it also carries `config_dir` (`config`, `projects`, `models`),
   `config_dir_origin` (`env`, `flag`, `appdata`, `home`) and `config_dir_state` (`drive_missing`,

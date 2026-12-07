@@ -234,6 +234,16 @@ export interface PRConnector {
    * learns of a missing sign-in only when the create runs.
    */
   createBlockedReason?(repoCwd: string): Promise<PRCreateBlock | null>;
+
+  /**
+   * The host's name as people read it ("Bitbucket") when Kangentic holds no
+   * sign-in for the server the pull request at `prUrl` lives on, or holds one the
+   * host last answered 401 for, else null. The registry asks only the connector
+   * whose `extract` claims the URL. Saved state and the connector's own last answer
+   * only, never a network wait, like `createBlockedReason`. Optional: a connector
+   * that signs in through a CLI's own login learns of it only when a call runs.
+   */
+  signInMissingFor?(prUrl: string): Promise<string | null>;
 }
 
 export interface PRCreateInput {

@@ -8,6 +8,7 @@ import { AsanaAdapter } from './adapters/asana';
 import { JiraAdapter } from './adapters/jira';
 import { LinearAdapter } from './adapters/linear';
 import { GitLabAdapter } from './adapters/gitlab';
+import { BitbucketAdapter } from './adapters/bitbucket';
 import { TrelloAdapter } from './adapters/trello';
 import { ObsidianChecklistAdapter, ObsidianNotesAdapter } from './adapters/obsidian';
 import { ImportScriptAdapter } from './adapters/import-script';
@@ -90,5 +91,6 @@ boardRegistry.register(new TrelloAdapter());
 boardRegistry.register(new ObsidianNotesAdapter());
 boardRegistry.register(new ObsidianChecklistAdapter());
 boardRegistry.register(new GitLabAdapter());
+boardRegistry.register(new BitbucketAdapter());
 
 boardRegistry.register(new ImportScriptAdapter());
