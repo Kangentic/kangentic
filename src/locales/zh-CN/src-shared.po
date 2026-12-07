@@ -720,8 +720,9 @@ msgid "On task exit"
 msgstr "任务退出时"
 
 #: src/shared/task-template-vars.ts
-msgid "One line per column between To Do and Done: what it runs, its purpose, any sign-off gate, and recent use."
-msgstr "To Do 与 Done 之间每列一行：运行内容、用途、签核门槛及近期使用。"
+#, fuzzy
+msgid "One line per column on every board its tasks are on: what it runs, its purpose, any sign-off gate, and recent use."
+msgstr "其任务所在的每个看板上每列一行：运行内容、用途、签核门槛及近期使用。"
 
 #: src/shared/automation-manifest.ts
 msgid "One per line, as Name: Value."

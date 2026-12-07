@@ -23,6 +23,17 @@ card stops and the owner gets a notice. A Move to column row that names a column
 which the route does not visit (skipped, or past its last column) moves the task to the route's next
 column instead. A row that sends the task back keeps the column it names.
 
+A route is chosen from the columns' purposes, by one rule (`WORKFLOW_ROUTE_RULE`,
+`src/shared/workflow-route-rule.ts`) that the in-app planner's first message and the `skip` field of
+[kangentic_save_workflow](#kangentic_save_workflow) and
+[kangentic_add_workflow_task](#kangentic_add_workflow_task) share: a column whose purpose names the
+work it is for goes only on tasks doing that work, a column only a person moves a card out of goes
+only on tasks that need the user's sign-off, and a column with no purpose stays unless the user says
+otherwise. The field tells a caller to read the purposes with `kangentic_list_columns` (with
+`project` for a task on another board) first. A task with no `routeStart` and no `skip` visits every
+column, so the save, start and add replies end with the purpose of each column only a person moves a
+card out of that such a route still reaches (see [kangentic_save_workflow](#kangentic_save_workflow)).
+
 A task's route step can **Wait**: once that column's agent is done, the card stops for the user
 instead of moving on. A column whose own rows make it a person's gate (the shape above) is a Board
 Wait: it always waits, for every task, and `kangentic_list_columns` marks it with
@@ -119,7 +130,10 @@ A plan step is listed when a person approves the task's plan there: the task is 
 step's agent cannot approve plans. Before Start, a planned task's Asked Waits are also one of its
 settings (`wait ["Testing"]`), so a plan read and sent back keeps them. Each task in `data`
 carries `wait` (its Asked Waits), `boardWait` (the Board Waits on its route) and `planWait` (its
-plan steps where a person approves the plan), all as column names. The save, start, add and route
+plan steps where a person approves the plan), all as column names, and `defaultRouteGates`: for a
+route with no start column and nothing skipped, each Board Wait on it that comes after
+the task's column on its board (every one before the task is on a board, none once it is in Done)
+whose board wrote a purpose, as `{ column, purpose }` (empty otherwise). The save, start, add and route
 replies leave plan steps out of their Waits clause and say the plan approval in their own clause
 instead: the counts on a save or start, the task's sentence on an add, and on a route change that
 passes `wait`.
@@ -174,7 +188,8 @@ rides the agent's command line), and optionally
 creating one, by number or id: in To Do or already started, not in Done, archived or another
 workflow; it joins where it is, so a plan can wait on work already in flight by linking to its key.
 A started one can be a link's `blocker` but not its `blocked` end, since only a task in To Do waits),
-`routeStart`, `routeLast`, `skip` (column names), `wait` (column names where the card stops for
+`routeStart`, `routeLast`, `skip` (column names; the `skip` field carries the routing rule in
+[Workflows](#workflows), and a task with neither `routeStart` nor `skip` visits every column), `wait` (column names where the card stops for
 the user, see [Workflows](#workflows); a column that runs in plan mode here means `planApproval`
 `manual`; omit for none), `labels` (plain names or `{ name, color }`, as
 [kangentic_create_task](task-tools.md#kangentic_create_task) takes them) and `priority` (an index
@@ -220,6 +235,18 @@ plans)`. When no task's plan waits, the clause is the counts alone: `Plan approv
 tasks Manual, 3 Automatic.` The agent that saves is usually the one that tells the user before they start, so the
 reply says it without another read.
 
+A task saved with no `routeStart` and no `skip` has its route left at the default, every column
+between To Do and Done. When such a route reaches a column only a person moves a card out of, and
+that column's board wrote a purpose for it, the reply ends with the purpose, grouped by column and
+board, and how to take the column off: `Routes left at their default stop for the user in a column
+only a person moves a card out of: [api] and [ui] in Design. Its purpose: For work whose result a
+visitor looks at. If a task is not that work, put the column in its skip and save again before
+Start.` The purpose is printed unquoted, as `{{columns}}` prints it, with a period added when it
+has no closing punctuation of its own. A task on another board names it: `[site] in Design on "kangentic.com"`. A route that sets
+`routeStart` or `skip` gets no such clause, and neither does a gate with no purpose, which the Waits
+clause already names. The reply quotes the board's own words and judges nothing: the caller decides
+whether the task is that work.
+
 ## kangentic_start_workflow
 
 Start a planned workflow: its tasks appear in To Do on their boards and each starts on its own when
@@ -242,6 +269,11 @@ for you after their plans: #12 (Planning) and "kangentic-mobile" #3 (Planning).
 kangentic_get_workflow says why.` Start is when a Manual plan column becomes a card that stops in
 its terminal, so this is the reply that has to say so. A workflow with no plan column on any route
 gets no clause.
+
+It then ends with the save's clause for routes left at their default, naming tasks by number and
+leaving out a gate a task has already reached, with
+`kangentic_set_task_route` as the way to take a column off: `If a task is not that work, skip the
+column with kangentic_set_task_route, which changes any column the task has not reached.`
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
@@ -304,8 +336,8 @@ Add a task to a started workflow. It lands in To Do and starts once nothing it w
 | `title` | string | Yes | The task's title. |
 | `description` | string | No | What its agent should do (max 27500 chars: it rides the agent's command line). |
 | `taskProject` | string | No | Another project's board to put it on. |
-| `routeStart` / `routeLast` | string | No | First and last columns it visits. |
-| `skip` | string[] | No | Columns inside its route it skips. |
+| `routeStart` / `routeLast` | string | No | First and last columns it visits. Without `routeStart` it starts in the first column after To Do, which keeps every column on its route unless `skip` or `routeLast` leaves it out. |
+| `skip` | string[] | No | Columns inside its route it skips, chosen from the columns' purposes by the routing rule in [Workflows](#workflows). |
 | `wait` | string[] | No | Columns where its card stops for the user once that column's agent is done (see [Workflows](#workflows)). A column that runs in plan mode here means `planApproval` `manual`. Omit for none. |
 | `waitsFor` | array | No | Tasks it waits for, each a string (a number on the workflow's own board, or an id on any board) or `{ task, project }` (a number or id on that project's board). Numbers count per board. A task not in the workflow joins it where it is, started or not; one in Done, archived or in another workflow is refused, and nothing is written. A task of the workflow already in Done is left out, since waiting for it changes nothing. |
 | `baseBranch`, `useWorktree`, `runMode`, `profile`, `agentOverride`, `modelOverride`, `effortOverride`, `permissionMode` | | No | Its run settings, as [`kangentic_save_workflow`](#kangentic_save_workflow)'s planned tasks take them. The task is created with them. |
@@ -320,7 +352,8 @@ title, and nothing is written.
 The added task starts on its own, so when its route has a plan column the reply ends with the task's
 plan approval sentence, the one [kangentic_get_workflow](#kangentic_get_workflow) prints for it
 (`Plan approval: Manual, from kangentic's Planning column.`). A route with no plan column adds
-nothing.
+nothing. Then come its Waits clause and, for a task added with no `routeStart` and no `skip`, the
+start reply's clause for routes left at their default.
 
 ## kangentic_link_workflow_tasks
 
@@ -362,7 +395,7 @@ and the route has a plan column, the task's plan approval sentence.
 | `task` | string | Yes | Task number or id. |
 | `taskProject` | string | No | The project it is on, when not the workflow's. |
 | `routeStart` / `routeLast` | string \| null | No | Pass only what changes; null resets to the open end. |
-| `skip` | string[] | No | The complete list of columns to skip. |
+| `skip` | string[] | No | The complete list of columns to skip, chosen from the columns' purposes. |
 | `wait` | string[] | No | The complete list of columns where its card waits for the user. An empty list clears every wait set; omitted keeps them. Only columns the task has not reached can change. A column that runs in plan mode here sets the task's plan approval to Manual; leaving it out changes nothing. |
 | `project` | string | No | Project name or UUID. Omit for the active project. |
 

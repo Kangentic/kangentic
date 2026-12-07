@@ -865,8 +865,8 @@ msgstr "タスク退出時"
 
 #: src/shared/task-template-vars.ts
 #, fuzzy
-msgid "One line per column between To Do and Done: what it runs, its purpose, any sign-off gate, and recent use."
-msgstr "To Do と Done の間の各列を 1 行ずつ: 実行内容、目的、承認ゲートの有無、最近の使用状況。"
+msgid "One line per column on every board its tasks are on: what it runs, its purpose, any sign-off gate, and recent use."
+msgstr "そのタスクがあるすべてのボードの各カラムを 1 行ずつ: 実行内容、目的、承認ゲートの有無、最近の使用状況。"
 
 #: src/shared/automation-manifest.ts
 #, fuzzy

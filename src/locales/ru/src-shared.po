@@ -865,8 +865,8 @@ msgstr "При уходе задачи"
 
 #: src/shared/task-template-vars.ts
 #, fuzzy
-msgid "One line per column between To Do and Done: what it runs, its purpose, any sign-off gate, and recent use."
-msgstr "По одной строке на каждую колонку между To Do и Done: что она запускает, её назначение, этап утверждения (если есть) и недавнее использование."
+msgid "One line per column on every board its tasks are on: what it runs, its purpose, any sign-off gate, and recent use."
+msgstr "По одной строке на каждую колонку на всех досках, где есть его задачи: что она запускает, её назначение, этап утверждения (если есть) и недавнее использование."
 
 #: src/shared/automation-manifest.ts
 #, fuzzy

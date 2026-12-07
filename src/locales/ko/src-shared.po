@@ -865,8 +865,8 @@ msgstr "작업 이탈 시"
 
 #: src/shared/task-template-vars.ts
 #, fuzzy
-msgid "One line per column between To Do and Done: what it runs, its purpose, any sign-off gate, and recent use."
-msgstr "할 일과 완료 사이의 열마다 한 줄: 실행 내용, 목적, 승인 게이트, 최근 사용 내역."
+msgid "One line per column on every board its tasks are on: what it runs, its purpose, any sign-off gate, and recent use."
+msgstr "이 워크플로의 작업이 있는 모든 보드의 열마다 한 줄: 실행 내용, 목적, 승인 게이트, 최근 사용 내역."
 
 #: src/shared/automation-manifest.ts
 #, fuzzy

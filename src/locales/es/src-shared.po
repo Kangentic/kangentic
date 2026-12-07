@@ -865,8 +865,8 @@ msgstr "Al salir la tarea"
 
 #: src/shared/task-template-vars.ts
 #, fuzzy
-msgid "One line per column between To Do and Done: what it runs, its purpose, any sign-off gate, and recent use."
-msgstr "Una línea por cada columna entre To Do y Done: qué ejecuta, su propósito, cualquier puerta de aprobación y su uso reciente."
+msgid "One line per column on every board its tasks are on: what it runs, its purpose, any sign-off gate, and recent use."
+msgstr "Una línea por cada columna en cada tablero donde están sus tareas: qué ejecuta, su propósito, cualquier puerta de aprobación y su uso reciente."
 
 #: src/shared/automation-manifest.ts
 #, fuzzy

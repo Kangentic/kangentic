@@ -100,6 +100,23 @@ enabled turn-end rows on the board's order, since no task has a route yet:
 
 A board whose rows could not be read gets no Wait clause at all, rather than a wrong one.
 
+A task routes through its own board's columns, so `{{columns}}`
+(`columnsText` in `buildWorkflowAgentFirstMessage`) lists the home board's lines first, then each other board
+the workflow plans on (`workflowBoardProjectIds`, `workflow-tasks.ts`: every board a planned or
+started task is on, and every project the agent was granted with `kangentic_request_project_access`)
+under `Columns on "<project>", for tasks on that board:`. A board whose project is gone or hidden,
+or whose database file is missing, is left out; the read never creates a database. The first message
+rides the command line, so past `INLINE_PROMPT_BUDGET` each other board becomes one line that points
+at `kangentic_list_columns` with its project. A new workflow has no other board yet when its first
+message is built, so the prompt also tells the planner to read a board `<columns>` does not list
+with `kangentic_list_columns` before it routes a task onto it. Without this, a task on another
+project's board was routed with none of that board's purposes, and a task that drew nothing stopped
+in a column for design work (#1375).
+
+The routing rule itself is `WORKFLOW_ROUTE_RULE` (`src/shared/workflow-route-rule.ts`). The prompt
+and the `skip` field of the MCP planning tools carry the same text, so a task's own agent planning
+over MCP reads the rule the in-app planner reads.
+
 The default prompt's Wait rule tells the planner what a Wait is: the card stops for the user once
 that column's agent is done, and the column's own automations still move it when their condition
 holds. A column marked "Wait: on" always waits, so the planner leaves it out of a task's `wait`

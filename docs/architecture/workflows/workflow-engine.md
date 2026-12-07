@@ -6,6 +6,7 @@ tags: [workflows, engine, scheduling]
 sources:
   - resource: src/main/workflows/
   - resource: src/shared/workflow-route.ts
+  - resource: src/shared/workflow-route-rule.ts
   - resource: src/shared/workflow-lock.ts
   - resource: src/shared/workflow-refusals.ts
   - resource: src/shared/workflow-needs-owner.ts
@@ -49,8 +50,9 @@ src/main/workflows/
   workflow-changed.ts        # the coalesced workflow:changed push and the onWorkflowChanged listener
   workflow-complete.ts       # the workflow:completed push, and the phone's workflow-complete push
   workflow-prompt-facts.ts   # what {{workflow_xml}} tells a workflow task's agent
-  workflow-tasks.ts          # every created task of a workflow, across projects (a plain read), and
-                             #   linkEndState: whether a link's missing end is gone or still holds
+  workflow-tasks.ts          # every created task of a workflow, across projects (a plain read), the other boards
+                             #   it plans on (workflowBoardProjectIds), and linkEndState: whether a link's
+                             #   missing end is gone or still holds
   workflow-home.ts           # the workflow a task is in, read in its home, never creating a gone home's database,
                              #   and whether it is paused (isTaskWorkflowPaused) for the paths that start nothing then
   workflow-project-delete.ts # what a project delete does to the workflows it is part of
@@ -61,7 +63,7 @@ src/main/workflows/
                              #   continue-from-the-saved-plan message for a start with no conversation to resume (a lost
                              #   one, or a plan no agent has seen; `WorkflowAgentContinueReason` names which)
   workflow-format.ts         # a workflow's plan as text (formatWorkflow), for the MCP tools and the continue message,
-                             #   and the plan approval clause the Save and Start replies end with
+                             #   and the plan approval, Waits and default-route gate clauses the Save, Start and Add replies end with
   workflow-agent-effort.ts   # the effort it started at, for its Stats rows when the status line reports none
   workflow-runtime.ts        # the IPC context the operations act through
   workflow-wake.ts           # wake the engine from a write that does not wake it itself (a task or link delete, a project delete, a workflow started, resumed or edited)
@@ -245,8 +247,14 @@ src/main/workflows/
     exists: `describeColumnsForPlanning` runs `isSendBackOnly` over the same `columnExitRows`
     through `boardWaitColumnIds` (`workflow-wait.ts`), on the board's order since there is no route
     yet, and prints "Only a person moves a card out of it." and "Wait: on." on that column's
-    `{{columns}}` line, so a route through it is a stop the planner chose. The default planning prompt has it choose each route from the
-    columns' purposes (the "Its purpose:" on a line) before the visit counts.
+    `{{columns}}` line, so a route through it is a stop the planner chose. `{{columns}}` covers the
+    columns of every board the workflow's tasks are on, not only its own. The default planning
+    prompt has it choose each route from the columns' purposes (the "Its purpose:" on a line)
+    before the visit counts. That rule is `WORKFLOW_ROUTE_RULE` (`src/shared/workflow-route-rule.ts`),
+    which the `skip` field of `kangentic_save_workflow` and `kangentic_add_workflow_task` also
+    carries, so a task's own agent that plans over MCP reads it too. A route left at its default
+    that reaches a Board Wait with a purpose gets that purpose in the save, start and add replies
+    (`defaultRouteGates`, #1375).
   - **A row on the user's message is never an agent exit, and a forward one is a person's gate**
     (#1078). `columnExitRows` records each row's `source`. `stepExitVerdict` matches the agent's
     line against agent-source rows only, so a reply that names the sign-off phrase ("To sign off,

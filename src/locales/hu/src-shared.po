@@ -865,8 +865,8 @@ msgstr "Feladat távozásakor"
 
 #: src/shared/task-template-vars.ts
 #, fuzzy
-msgid "One line per column between To Do and Done: what it runs, its purpose, any sign-off gate, and recent use."
-msgstr "Oszloponként egy sor a Teendők és a Kész között: mit futtat, mi a célja, van-e jóváhagyási kapu, és mikor használták legutóbb."
+msgid "One line per column on every board its tasks are on: what it runs, its purpose, any sign-off gate, and recent use."
+msgstr "Oszloponként egy sor minden táblán, amelyen a feladatai szerepelnek: mit futtat, mi a célja, van-e jóváhagyási kapu, és mikor használták legutóbb."
 
 #: src/shared/automation-manifest.ts
 #, fuzzy
