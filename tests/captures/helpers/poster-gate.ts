@@ -105,6 +105,7 @@ export const GATE_KNOWN_DIFFERENCES: Record<string, readonly GateKnownDifference
   'command-terminal-tiled': [{ kind: 'held-terminals', reason: HELD_TERMINAL_REASON }],
   browser: [{ kind: 'held-terminals', reason: BROWSER_HELD_TERMINAL_REASON }],
   'workflow-draft': [{ kind: 'fractional-wraps', reason: 'the draft\'s long description breaks one word later at 125 and 150 percent, where Chromium lays text out with fractional advances' }],
+  'settings-workflows': [{ kind: 'fractional-wraps', reason: 'the Workflow agent prompt\'s long template text breaks its lines differently at 125 and 150 percent (85 lines against the poster\'s 86 on Linux), where Chromium lays text out with fractional advances; it failed only there, on all three OSes in run 47624188593 and on Linux in run 47792728413' }],
   'settings-privacy': [{ kind: 'fractional-wraps', reason: 'the Privacy line on automation paste facts fills its column to within 0.2 px; at 125 and 150 percent Chromium draws the settings panel\'s 1px borders one device pixel thick, so the column is 0.2 and 0.33 px wider and "fixed" fits on its first line (run 45706413566)' }],
   'browser-annotations': [
     { kind: 'pixels', reason: ANNOTATION_BADGES_REASON },

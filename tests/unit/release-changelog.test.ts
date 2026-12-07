@@ -110,6 +110,11 @@ describe('classifySubject', () => {
     ['Improve feature flags', 'features', 'Improve feature flags'],
     ['Squash a bug', 'fixes', 'Squash a bug'],
     ['Tidy up', 'other', 'Tidy up'],
+    // A trailing number is a board task number on our rebase merges, and never reaches the
+    // changelog. One inside the text is left alone.
+    ['feat(board): column header menu (#345)', 'features', 'Column header menu'],
+    ['Fix the crash (#12) ', 'fixes', 'Fix the crash'],
+    ['docs: say (#3) is the old issue', 'other', 'Say (#3) is the old issue'],
   ])('sorts %j into %s', (subject, section, text) => {
     expect(classifySubject(subject)).toEqual({ section, text });
   });

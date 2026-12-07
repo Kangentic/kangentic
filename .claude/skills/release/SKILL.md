@@ -276,7 +276,7 @@ Run these checks sequentially.
 
 1. Run `npm run typecheck`. If it fails, report type errors and stop.
 2. Run `npx playwright test --project=ui`. It takes about thirty minutes (v0.64.0: 3,548 tests in
-   31 minutes), past the 10-minute cap on one tool call, so start it in the background with its
+   31 minutes; v0.71.0: 3,673 in 30), past the 10-minute cap on one tool call, so start it in the background with its
    output written to a file. A pipe into another stage, such as `Select-Object -Last 40`, keeps
    that file empty until the run ends.
 
@@ -308,8 +308,9 @@ Shapes that have met all four here, under three workers beside the live dev serv
 examples, not the rule:
 
 - `worker process exited unexpectedly (code=3221226505)`, which is `0xC0000409`. Chromium died of
-  resource exhaustion (v0.32.1), and again on one test in v0.70.0, which passed when its file ran
-  alone.
+  resource exhaustion (v0.32.1), and again on one test in v0.70.0 and one in v0.71.0
+  (`edit-automation-condition-list.spec.ts`, which wrote no `error-context.md`), each of which
+  passed when its file ran alone.
 - A run whose log holds only the two `npm notice` lines and then `exit -1073740791`, the same
   `0xC0000409` before any test started (v0.70.0). It ran nothing, so it is not a result: start the
   same background command again, unchanged.
@@ -401,7 +402,8 @@ unapplied.
    source the range left alone: `git diff --stat <previousTag>..HEAD -- <sources>` coming back empty
    means the previous release's audit of them still stands. On v0.69.0 the six slices still ran out
    (the types slice compared two groups), and dropping the unchanged sources first left six
-   follow-ups of at most four sources, all of which finished.
+   follow-ups of at most four sources, all of which finished. v0.71.0 took eight follow-ups after
+   its six slices, so plan on them rather than treating one as a surprise.
 2. **Apply every gap the reports and your own check name - unconditionally.** For each gap:
    add missing items, remove extras, fix stale references. Do not ask the user; do not offer a skip.
 
@@ -504,7 +506,9 @@ Run `scripts/release-changelog.mjs` in main, with the tag Step 0 captured and th
 - **What it leaves out.** `/code-review` bookkeeping: a commit whose only change is
   `docs/audits/code-review-fanout-audit.md`, and a single-parent commit that changes nothing, which is
   how a pass's Refuted and Decisions ledger rides. They were 22 of v0.48.0's 136 commits and tell
-  a reader nothing about the release.
+  a reader nothing about the release. It also drops a trailing `(#N)` from a subject: on our rebase
+  merges that is a board task number, which must never reach the public changelog (v0.71.0 printed
+  two before the script did this).
 - **What it prints.** The entry, then one line with the count per section and how many commits it
   skipped, zero included, then each skipped commit's hash and subject. Read that list: a wrong skip
   removes a line from a public changelog, and the list is the only place it shows. Keep the summary
@@ -658,7 +662,11 @@ scene, scale and OS its log names, and the frames it uploaded, before the next r
 jobs of the run still go, `gh run view --log-failed` refuses with "logs will be available when it
 is complete". A finished job's log is there already: write `gh api
 repos/Kangentic/kangentic/actions/jobs/<jobId>/logs` to a file in PowerShell and search it for
-`differs from its poster`.
+`differs from its poster`. A scene that fails only at 1.25x and 1.5x, on its retry too, with a
+different wrap and nothing else, is a `fractional-wraps` known difference: name it in
+`GATE_KNOWN_DIFFERENCES` (`tests/captures/helpers/poster-gate.ts`) and the list in
+`demo/README.md`, "The poster gate", in this card. `settings-workflows` failed that way on v0.70.0
+on every OS, and on Linux again on v0.71.0, before it was named.
 
 **Then** verify the end state rather than trusting the exit code, and only after that open the
 releases page in the user's browser with `start

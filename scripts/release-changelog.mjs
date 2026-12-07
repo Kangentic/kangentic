@@ -45,6 +45,13 @@ const REVIEW_AUDIT_PATHS = new Set([REVIEW_AUDIT_DOC, REVIEW_AUDIT_DOC_BEFORE_MO
 const RECORD_SEPARATOR = '\x1e';
 const FIELD_SEPARATOR = '\x1f';
 const CONVENTIONAL_SUBJECT = /^(feat|fix|chore|docs|refactor|test|style|perf|ci|build)(\([^)]*\))?(!)?:\s*(.*)$/;
+/**
+ * A trailing `(#N)` on a subject. Our merges are rebase merges, so GitHub never appends one, and the
+ * one a subject carries is a board task number, which must never reach the public changelog
+ * (v0.71.0 wrote two before a hand edit took them out). The release notes link each change by the
+ * number GitHub gives its pull request instead.
+ */
+const TRAILING_NUMBER = /\s*\(#\d+\)\s*$/;
 
 /**
  * Parse `git log --format=%x1e%h%x1f%p%x1f%s --name-only` into one record per commit. A merge has
@@ -77,8 +84,12 @@ export function isReviewRecord(commit) {
   return commit.files.length === 1 && REVIEW_AUDIT_PATHS.has(commit.files[0]);
 }
 
-/** Which section a subject belongs in, and its text with the conventional prefix stripped. */
-export function classifySubject(subject) {
+/**
+ * Which section a subject belongs in, and its text with the conventional prefix and a trailing
+ * `(#N)` stripped.
+ */
+export function classifySubject(fullSubject) {
+  const subject = fullSubject.replace(TRAILING_NUMBER, '');
   const match = CONVENTIONAL_SUBJECT.exec(subject);
   let section;
   let text;
