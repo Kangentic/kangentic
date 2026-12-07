@@ -126,7 +126,7 @@ Machine-global like the mobile bridge, so none takes a trailing `projectId`: a h
 ## Fonts (no channel)
 The Terminal tab's Font Family picker has no channel. `font.getAvailable` on the bridge reads Chromium's own font list in the window (`window.queryLocalFonts()`, in `src/preload/local-fonts.ts`) and keeps the families that measure fixed width, so listing fonts never reaches main and starts no process. The default session grants the app window the `local-fonts` permission for it (`src/main/permission-policy.ts`), and the Browser pane's session does not.
 
-## Git (25 channels)
+## Git (26 channels)
 | Channel | Pattern | Purpose |
 |---------|---------|---------|
 | `git:detect` | invoke | Detect git installation (path, version, minimum version check) |
@@ -147,6 +147,7 @@ The Terminal tab's Font Family picker has no channel. `font.getAvailable` on the
 | `git:fileHistory` | invoke | Commits touching a single file (`git log --follow`), newest first, for the Changes panel's per-file history popover. Local-only and fail-safe |
 | `git:blame` | invoke | Per-line blame (`git blame --line-porcelain`) - short hash, author, date per line of the file's current content - for the DiffViewer blame gutter. Local-only and fail-safe |
 | `git:workState` | invoke | A checkout's `GitWorkState` (`src/main/git/work-state.ts`): its branch, the uncommitted, staged and conflicted file counts, commits no remote has, commits ahead of the base, whether those add anything to the base (`addsNothingToBase`), where a push goes, and whether a pull request can be created. Null when git could not answer. Read by the Changes button's badge, the Changes panel's line and the window menus through `useGitWorkState` |
+| `git:prSignInsMissing` | invoke | Of the pull request links passed (up to 500), those whose host has no saved sign-in, or one the host last refused, each with the host's name. Answered from the saved sign-ins alone, with no network call, for the PR pill's tip and the Pull request section's Connect line |
 | `git:commit` | invoke | Commit a checkout, and push it with `pushAfter`. Takes a `GitActionTarget` (a task id or a Command Terminal's slot, never a folder), the message, and a trailing `projectId`. Returns a `GitActionResult`. See [Git actions](../worktrees/git-actions.md) |
 | `git:push` | invoke | Push a checkout's commits to its branch on the remote, with `-u` on the first push. Same target, result and `projectId` |
 | `git:createPullRequest` | invoke | Push when needed, then create the pull request through the PR connector and link it to the task. Same target, result and `projectId` |

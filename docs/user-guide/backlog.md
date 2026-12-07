@@ -1,7 +1,7 @@
 ---
 type: Guide
 title: Backlog
-description: "The backlog staging view: creating and editing items, labels and the priority scale, filtering, bulk Move to Board, drag reorder, and Import, which pulls GitHub Issues, GitHub Projects, Azure DevOps, Asana, Jira, Linear, Trello and GitLab items, Obsidian notes and checklist items, and a project script, with incremental sync and duplicate detection."
+description: "The backlog staging view: creating and editing items, labels and the priority scale, filtering, bulk Move to Board, drag reorder, and Import, which pulls GitHub Issues, GitHub Projects, Azure DevOps, Asana, Jira, Linear, Trello and GitLab items, Bitbucket pull requests, Obsidian notes and checklist items, and a project script, with incremental sync and duplicate detection."
 tags: [backlog, import, labels, priorities]
 sources:
   - resource: src/renderer/components/backlog/
@@ -81,6 +81,7 @@ Click **Import** in the backlog toolbar to pull tasks from external project mana
 - **Linear** - import issues from a Linear team, picked from a list of your teams
 - **Trello** - import cards from a Trello board, picked from a list of your boards
 - **GitLab** - import issues from a GitLab project or group, on gitlab.com or your own GitLab server
+- **Bitbucket** - import a repository's open pull requests, from Bitbucket Cloud or Data Center
 - **Obsidian Notes** - import each note in a folder of an Obsidian vault as a task
 - **Obsidian Checklist items** - import each task line in a folder's notes (`- [ ]`, and the done, in-progress and cancelled marks) as a task
 - **Script** - import each item a command prints as JSON in this project's folder (an OpenSpec change list, a TODO file, anything a script can read)
@@ -114,6 +115,11 @@ Click **Import** in the backlog toolbar to pull tasks from external project mana
   Kangentic in your browser and renews itself. A self-managed server offers the token only. The
   sign-in is checked against GitLab and stored encrypted on this machine, one per server. GitLab
   tokens always expire (365 days at most), so expect to connect again when yours does.
+- **Bitbucket:** a sign-in for the server, asked for the first time a link names it. **Connect
+  Bitbucket** takes your Atlassian email and an API token on bitbucket.org, or an HTTP access token
+  on Data Center. A build that carries Kangentic's Bitbucket client id also offers **Sign in with
+  Bitbucket** on bitbucket.org. The same sign-in links and creates pull requests for your tasks. An
+  imported pull request becomes a task that is already linked to it.
 - **Obsidian:** nothing to install or sign in to. The vault is read from this computer, also for a
   remote project, and Kangentic never writes to it.
 - **Script:** nothing to sign in to. The command runs in the project folder, in the same shell
@@ -122,8 +128,8 @@ Click **Import** in the backlog toolbar to pull tasks from external project mana
 
 **Adding a source:**
 1. Click **Import** > **Add Source**
-2. Choose a provider (GitHub, Azure DevOps, Asana, Jira, Linear, Trello, GitLab, Obsidian, or Script) and source type (GitHub has Issues and Projects, Obsidian has Notes and Checklist items). A provider you sign in to through Kangentic (Asana, Jira, Linear, Trello, GitLab) opens its Connect dialog first when nothing is connected for it yet. Each step ends in a **Back** row, which does what Escape does there.
-3. Paste the full URL (e.g., `https://github.com/owner/repo`, `https://github.com/orgs/owner/projects/1`, `https://dev.azure.com/org/project`, or `https://app.asana.com/0/1234567890/list`). For Jira, paste a board, project, saved filter or search link (`https://your-site.atlassian.net/jira/software/projects/ENG/boards/12`, `.../browse/ENG`, `.../issues/?filter=10021`, `.../issues/?jql=...`), or type JQL, which runs on your one connected Jira site. With more than one Jira site connected, typed JQL does not say which to use, so the popover asks for a search link instead ("Paste a search link so the site is known."). For GitLab, paste any project, group, issue list, issue or board link (`https://gitlab.com/acme/web`, `https://gitlab.com/groups/acme/-/issues`, `https://gitlab.com/acme/web/-/boards/12`); filters in the link are dropped. A link on a server that is not GitLab is refused ("github.com is not a GitLab instance."). Linear lists your teams instead, and Trello your open boards under their Workspace: click one. One you already added says **Added** and opens its source. Obsidian opens the folder dialog instead: choose the vault, or any folder inside it. For a Script, give it a **Name** first (required, since no tracker names a script), then type the command in **Script** (for example `node scripts/list-changes.js`). Enter starts a new line, and Connect runs nothing yet, it only saves the source.
+2. Choose a provider (GitHub, Azure DevOps, Asana, Jira, Linear, Trello, GitLab, Bitbucket, Obsidian, or Script) and source type (GitHub has Issues and Projects, Obsidian has Notes and Checklist items). A provider you sign in to through Kangentic (Asana, Jira, Linear, Trello, GitLab, Bitbucket) opens its Connect dialog first when nothing is connected for it yet. Each step ends in a **Back** row, which does what Escape does there.
+3. Paste the full URL (e.g., `https://github.com/owner/repo`, `https://github.com/orgs/owner/projects/1`, `https://dev.azure.com/org/project`, or `https://app.asana.com/0/1234567890/list`). For Jira, paste a board, project, saved filter or search link (`https://your-site.atlassian.net/jira/software/projects/ENG/boards/12`, `.../browse/ENG`, `.../issues/?filter=10021`, `.../issues/?jql=...`), or type JQL, which runs on your one connected Jira site. With more than one Jira site connected, typed JQL does not say which to use, so the popover asks for a search link instead ("Paste a search link so the site is known."). For GitLab, paste any project, group, issue list, issue or board link (`https://gitlab.com/acme/web`, `https://gitlab.com/groups/acme/-/issues`, `https://gitlab.com/acme/web/-/boards/12`); filters in the link are dropped. A link on a server that is not GitLab is refused ("github.com is not a GitLab instance."). For Bitbucket, paste a repository or pull request link (`https://bitbucket.org/acme/web`, or `https://bitbucket.example.com/projects/PROJ/repos/app` on Data Center). Linear lists your teams instead, and Trello your open boards under their Workspace: click one. One you already added says **Added** and opens its source. Obsidian opens the folder dialog instead: choose the vault, or any folder inside it. For a Script, give it a **Name** first (required, since no tracker names a script), then type the command in **Script** (for example `node scripts/list-changes.js`). Enter starts a new line, and Connect runs nothing yet, it only saves the source.
 4. Optionally set a **Label**. It starts as the last part of the link or folder (blank for a Script), and every task the source imports gets it. A source picked from a list (Linear, Trello) gets its Label from **Edit source** afterwards.
 5. Click **Connect** - Kangentic verifies authentication and saves the source. For Jira it also checks that the account can open the board, project or filter, and names the source after it. For GitLab it checks that the account can open the project or group (and the board a board link names), and names the source by its path. The saved source says whether it is a project or a group, and names a self-managed server ("GitLab Group on git.example.com").
 6. For Azure DevOps sprint URLs, items are automatically scoped to that sprint's iteration path
@@ -137,9 +143,9 @@ the vault, then the folder (`Work: Projects`), and its row's tooltip shows the f
 in no vault is refused with "Not in a vault" and nothing is saved. To import both notes and
 checklist items from one vault, add it twice, once with each type.
 
-If a saved sign-in stops working (a revoked Asana token, Jira token, Linear key, Trello token or
-GitLab token, or a Linear or Atlassian sign-in that lapsed), the import dialog's error banner carries a **Connect Asana**,
-**Connect Jira**, **Connect Linear**, **Connect Trello** or **Connect GitLab** button. It reopens the setup dialog
+If a saved sign-in stops working (a revoked Asana token, Jira token, Linear key, Trello token,
+GitLab token or Bitbucket token, or a Linear or Atlassian sign-in that lapsed), the import dialog's error banner carries a **Connect Asana**,
+**Connect Jira**, **Connect Linear**, **Connect Trello**, **Connect GitLab** or **Connect Bitbucket** button. It reopens the setup dialog
 the way you signed in: Sign in with Atlassian starts the browser sign-in again, and a Jira token
 reopens its steps with the site and email filled in, as a GitLab token does with the server. Once the new credential works the dialog syncs.
 Add Source does the same for Jira and GitLab: pasting a link on a site whose saved sign-in is refused opens Connect with the reason, and the source is added once you have signed in again.

@@ -119,6 +119,7 @@ src/
         linear/            # Linear adapter (stable)
         trello/            # Trello adapter (stable)
         gitlab/            # GitLab adapter (stable)
+        bitbucket/         # Bitbucket adapter (stable, Cloud and Data Center)
     ipc/
       register-all.ts      # Thin orchestrator, creates IpcContext, re-exports
       ipc-context.ts       # Shared IpcContext interface
