@@ -25,8 +25,16 @@ import { codexTurnUsage, isEmptyTurnUsage } from './transcript-usage';
  * spawned itself) and `agent_role`. Its `token_usage_record` lines are its own
  * model responses, the same record the main rollout holds
  * (`transcript-usage.ts`). The spawning thread's rollout holds the
- * `spawn_agent` call, and that call's output names the sub-agent:
- * `{"agent_id":"<thread id>","nickname":"..."}`.
+ * `spawn_agent` call, and that call's output names the sub-agent. Codex has
+ * two sets of these tools, and a model is offered one (`multiAgentVersion` in
+ * `model/list`):
+ *
+ *   - `multi_agent_v1`: `{"agent_id":"<thread id>","nickname":"..."}`. The
+ *     stand-in model's capture.
+ *   - `collaboration`: `{"task_name":"/root/<task name>"}`, and the sub-agent's
+ *     first line carries that path as `thread_spawn.agent_path`. A signed-in
+ *     gpt-6-luna run on 0.174.0
+ *     (`tests/fixtures/codex-0.174.0-subagents-collaboration/`).
  *
  * So a session's sub-agents are found by reading the first line of each
  * rollout that was started while the session's own rollout was being written.
@@ -36,7 +44,7 @@ import { codexTurnUsage, isEmptyTurnUsage } from './transcript-usage';
  * session's own rollout is copied here, so its sub-agents are a coverage gap.
  */
 
-/** The spawn tool's name in a rollout's `function_call` (its namespace, `multi_agent_v1`, is a separate field). */
+/** The spawn tool's name in a rollout's `function_call`. Its namespace, `multi_agent_v1` or `collaboration`, is a separate field. */
 export const CODEX_SUBAGENT_SPAWN_TOOL = 'spawn_agent';
 
 /** `rollout-<local time>-<thread id>.jsonl`. A cold rollout Codex compressed (`.jsonl.zst`) does not match. */
@@ -59,6 +67,8 @@ interface RolloutHead {
   isSubagent: boolean;
   agentType: string | null;
   depth: number | null;
+  /** `/root/<task name>`, the name a spawn through the `collaboration` tools gives its sub-agent, or null. */
+  agentPath: string | null;
 }
 
 /** One sub-agent's rollout. */
@@ -132,6 +142,7 @@ function headOf(line: string): RolloutHead | null {
     // A spawned thread's role when it has one. Codex's other sub-agent kinds name themselves with a bare string.
     agentType: threadSpawn ? nonEmptyString(threadSpawn.agent_role) : nonEmptyString(subagent),
     depth: threadSpawn && typeof threadSpawn.depth === 'number' && Number.isFinite(threadSpawn.depth) ? threadSpawn.depth : null,
+    agentPath: (threadSpawn ? nonEmptyString(threadSpawn.agent_path) : null) ?? nonEmptyString(payload.agent_path),
   };
 }
 
@@ -244,8 +255,11 @@ export function statCodexSubagentTranscripts(agentSessionId: string, place: CliP
   return fileCount > 0 ? { fileCount, totalSize, maxMtimeMs } : null;
 }
 
+/** How a `spawn_agent` call's output names the sub-agent it started. */
+type SpawnedAgent = { threadId: string } | { agentPath: string };
+
 /** The sub-agent a `spawn_agent` call's output names, or null (a refused spawn's output is an error text). */
-function spawnedThreadId(output: unknown): string | null {
+function spawnedAgentOf(output: unknown): SpawnedAgent | null {
   if (typeof output !== 'string') return null;
   let parsed: unknown;
   try {
@@ -254,11 +268,49 @@ function spawnedThreadId(output: unknown): string | null {
     // report-ok: a refused spawn answers with plain text, which names no sub-agent.
     return null;
   }
-  return isRecord(parsed) ? nonEmptyString(parsed.agent_id) : null;
+  if (!isRecord(parsed)) return null;
+  const threadId = nonEmptyString(parsed.agent_id);
+  if (threadId) return { threadId };
+  const agentPath = nonEmptyString(parsed.task_name);
+  return agentPath ? { agentPath } : null;
+}
+
+/**
+ * Which `spawn_agent` call started which sub-agent, from every rollout of the
+ * session. By thread id for a call whose output named one, and by spawning
+ * thread and agent path for a call whose output named a path. A path can be
+ * used again once its agent is done, so those calls queue in the order made.
+ */
+class SpawnCalls {
+  private readonly byThread = new Map<string, string>();
+  private readonly byPath = new Map<string, string[]>();
+
+  record(spawningThreadId: string, callId: string, spawned: SpawnedAgent): void {
+    if ('threadId' in spawned) {
+      this.byThread.set(spawned.threadId, callId);
+      return;
+    }
+    const key = pathKey(spawningThreadId, spawned.agentPath);
+    const queued = this.byPath.get(key);
+    if (queued) queued.push(callId);
+    else this.byPath.set(key, [callId]);
+  }
+
+  /** The call that started this sub-agent, or null. Ask oldest rollout first: a path's calls are handed out in order. */
+  take(head: RolloutHead): string | null {
+    const named = this.byThread.get(head.threadId);
+    if (named) return named;
+    if (!head.parentThreadId || !head.agentPath) return null;
+    return this.byPath.get(pathKey(head.parentThreadId, head.agentPath))?.shift() ?? null;
+  }
+}
+
+function pathKey(spawningThreadId: string, agentPath: string): string {
+  return `${spawningThreadId}\n${agentPath}`;
 }
 
 /** The spawn call a `response_item` line makes, or the sub-agent one's output names. */
-function spawnStepOf(line: Record<string, unknown>, spawnCalls: Set<string>): { callId: string; spawned: string | null } | null {
+function spawnStepOf(line: Record<string, unknown>, spawnCalls: Set<string>): { callId: string; spawned: SpawnedAgent | null } | null {
   if (line.type !== 'response_item' || !isRecord(line.payload)) return null;
   const payload = line.payload;
   const callId = nonEmptyString(payload.call_id);
@@ -268,7 +320,7 @@ function spawnStepOf(line: Record<string, unknown>, spawnCalls: Set<string>): { 
     return { callId, spawned: null };
   }
   if (payload.type === 'function_call_output' && spawnCalls.has(callId)) {
-    const spawned = spawnedThreadId(payload.output);
+    const spawned = spawnedAgentOf(payload.output);
     return spawned ? { callId, spawned } : null;
   }
   return null;
@@ -287,7 +339,7 @@ interface ParsedRollout {
  * are written before its usage record, so a call belongs to the next record.
  * The model is the `turn_context`'s, as in the main rollout's readers.
  */
-async function parseSubagentRollout(rollout: SubagentRollout, spawnCallBySubagent: Map<string, string>): Promise<ParsedRollout> {
+async function parseSubagentRollout(rollout: SubagentRollout, sessionSpawnCalls: SpawnCalls): Promise<ParsedRollout> {
   const subagentId = rollout.head.threadId;
   const turns: ParsedRollout['turns'] = [];
   const spawnLinks: SubagentSpawnLink[] = [];
@@ -304,7 +356,7 @@ async function parseSubagentRollout(rollout: SubagentRollout, spawnCallBySubagen
     }
     const step = spawnStepOf(line, spawnCalls);
     if (step) {
-      if (step.spawned) spawnCallBySubagent.set(step.spawned, step.callId);
+      if (step.spawned) sessionSpawnCalls.record(subagentId, step.callId, step.spawned);
       else callsAwaitingTurn.push(step.callId);
       return;
     }
@@ -337,11 +389,11 @@ async function parseSubagentRollout(rollout: SubagentRollout, spawnCallBySubagen
 }
 
 /** The `spawn_agent` calls of the session's own rollout, by the sub-agent each one's output names. */
-async function readSessionSpawnCalls(sessionRollout: string, spawnCallBySubagent: Map<string, string>): Promise<boolean> {
+async function readSessionSpawnCalls(agentSessionId: string, sessionRollout: string, sessionSpawnCalls: SpawnCalls): Promise<boolean> {
   const spawnCalls = new Set<string>();
   return streamJsonlRecords(sessionRollout, (line) => {
     const step = spawnStepOf(line, spawnCalls);
-    if (step?.spawned) spawnCallBySubagent.set(step.spawned, step.callId);
+    if (step?.spawned) sessionSpawnCalls.record(agentSessionId, step.callId, step.spawned);
   });
 }
 
@@ -358,20 +410,21 @@ export async function parseCodexSubagentUsage(agentSessionId: string, place: Cli
     return { directoryPresent: false, complete: true, sourcePath, turns: [], spawnLinks: [] };
   }
 
-  const spawnCallBySubagent = new Map<string, string>();
-  let complete = await readSessionSpawnCalls(found.sessionRollout, spawnCallBySubagent);
+  const sessionSpawnCalls = new SpawnCalls();
+  let complete = await readSessionSpawnCalls(agentSessionId, found.sessionRollout, sessionSpawnCalls);
   const parsedRollouts: Array<{ rollout: SubagentRollout; parsed: ParsedRollout }> = [];
   for (const rollout of found.rollouts) {
-    const parsed = await parseSubagentRollout(rollout, spawnCallBySubagent);
+    const parsed = await parseSubagentRollout(rollout, sessionSpawnCalls);
     if (!parsed.ok) complete = false;
     parsedRollouts.push({ rollout, parsed });
   }
 
-  // After every rollout is read: a sub-agent's spawning call is in its parent's rollout, not its own.
+  // After every rollout is read: a sub-agent's spawning call is in its parent's rollout, not its
+  // own. The rollouts are oldest first, the order a reused agent path's calls are handed out in.
   const turns: SubagentUsageTurn[] = [];
   const spawnLinks: SubagentSpawnLink[] = [];
   for (const { rollout, parsed } of parsedRollouts) {
-    const parentToolUseId = spawnCallBySubagent.get(rollout.head.threadId) ?? null;
+    const parentToolUseId = sessionSpawnCalls.take(rollout.head);
     for (const turn of parsed.turns) turns.push({ ...turn, parentToolUseId });
     spawnLinks.push(...parsed.spawnLinks);
   }
