@@ -1,8 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { RemoteTranscriptSearch, TranscriptEntry, TranscriptBlock } from '../../../../shared/types';
+import type { RemoteTranscriptSearch, TranscriptEntry, TranscriptBlock, TranscriptTurnUsage } from '../../../../shared/types';
 import type { TranscriptPageReadRequest, TranscriptPageReadResult } from '../../agent-adapter';
 import { codexHomeDir } from './config-toml';
+import { codexTurnUsage, isEmptyTurnUsage } from './transcript-usage';
 import type { CliPlace } from '../../shared/cli-target';
 import { touchBounded } from '../../shared/bounded-lru';
 import { readJsonlWindow } from '../../shared/history-scan';
@@ -43,6 +44,11 @@ const UUIDS_NUMBER_LINES = true;
  * Model is tracked from `turn_context` entries (`payload.model`) and attached
  * to the assistant entries that follow.
  *
+ * `type: "token_usage_record"` lines (0.154.0 rollouts hold them, 0.141.0
+ * ones do not) are one model response's usage each. The newest assistant entry of that response carries
+ * it as `usage`, which is what puts the session's own turns in the turn ledger
+ * (`attributeTurnUsage`).
+ *
  * Defensive parsing throughout: a malformed line is skipped, never thrown.
  */
 export async function parseCodexTranscript(
@@ -62,7 +68,11 @@ export async function parseCodexTranscript(
   // Line indices must stay absolute within the FILE, not relative to the
   // window (the Grok precedent), so the lines are numbered from the count
   // before it.
-  const entries = parseCodexLines(agentSessionId, splitJsonlLines(window.text, window.startByte, window.omittedLineCount));
+  const entries = parseCodexLines(
+    agentSessionId,
+    splitJsonlLines(window.text, window.startByte, window.omittedLineCount),
+    { readsFromFileStart: window.omittedBytes === 0 },
+  );
   // The notice carries the cursor the Conversation viewer pages the left-out
   // history from (`readCodexTranscriptPage`), with the line count the uuids need.
   return prependTruncationMarker(entries, window.omittedBytes, window.totalBytes, jsonlEarlierHistory(agentSessionId, window, UUIDS_NUMBER_LINES));
@@ -82,14 +92,40 @@ export function readCodexTranscriptPage(
     filePath,
     request,
     countLines: UUIDS_NUMBER_LINES,
-    parseLines: (lines) => parseCodexLines(agentSessionId, lines),
+    parseLines: (lines) => parseCodexLines(agentSessionId, lines, null),
   });
 }
 
-/** What one read carries from line to line: the model the last `turn_context` named. */
+/**
+ * What one read carries from line to line: the model the last `turn_context`
+ * named, and, on the read that feeds the turn ledger, where the next
+ * `token_usage_record` belongs.
+ */
 interface CodexLineState {
   model: string | undefined;
+  usage: CodexUsageState | null;
 }
+
+/**
+ * A response's items are written before its `token_usage_record`, and the
+ * record names no item, so its usage goes on the newest assistant entry no
+ * earlier record claimed. That entry's uuid is the turn's ledger key.
+ */
+interface CodexUsageState {
+  /** Index in the entries of the newest assistant entry no record has claimed, or null. */
+  unclaimedAssistant: number | null;
+  /** Usage of responses that left no assistant entry (reasoning with no summary), owed to the next one that does. */
+  carried: TranscriptTurnUsage | null;
+  /**
+   * False while a record may close a response whose items the read began past: a tail of a rollout
+   * over the read cap, until its first assistant entry. A read from the file's start begins true.
+   */
+  ownsNextRecord: boolean;
+  seenResponses: Set<string>;
+}
+
+/** How a read attributes turn usage, or null for a read that carries none. */
+type CodexTurnUsageRead = { readsFromFileStart: boolean } | null;
 
 /**
  * Parse whole lines into entries, each stamped with the byte its line starts at.
@@ -100,21 +136,77 @@ interface CodexLineState {
  * from earlier lines would need state between reads, which a page keeps none
  * of. Rollouts measured on the dev machine were at most 0.3 MB, far under the
  * tail's cap, so in practice a rollout is read whole and never paged.
+ *
+ * `turnUsage` is set on the tail read, the one the conversation indexer walks:
+ * its assistant entries carry each response's usage for the turn ledger. A
+ * history page carries none, for the same reason it carries no earlier model:
+ * a record's items can sit on the other side of a page's edge.
  */
-function parseCodexLines(agentSessionId: string, lines: ReadonlyArray<JsonlLine>): TranscriptEntry[] {
-  return timeSyncWork('transcript:parse-codex', () => collectCodexEntries(agentSessionId, lines));
+function parseCodexLines(agentSessionId: string, lines: ReadonlyArray<JsonlLine>, turnUsage: CodexTurnUsageRead): TranscriptEntry[] {
+  return timeSyncWork('transcript:parse-codex', () => collectCodexEntries(agentSessionId, lines, turnUsage));
 }
 
-function collectCodexEntries(agentSessionId: string, lines: ReadonlyArray<JsonlLine>): TranscriptEntry[] {
+function collectCodexEntries(agentSessionId: string, lines: ReadonlyArray<JsonlLine>, turnUsage: CodexTurnUsageRead): TranscriptEntry[] {
   const entries: TranscriptEntry[] = [];
-  const state: CodexLineState = { model: undefined };
+  const state: CodexLineState = {
+    model: undefined,
+    usage: turnUsage
+      ? { unclaimedAssistant: null, carried: null, ownsNextRecord: turnUsage.readsFromFileStart, seenResponses: new Set() }
+      : null,
+  };
   for (const { text: line, byte, line: lineNumber } of lines) {
     if (line.length === 0) continue;
     const firstNew = entries.length;
     parseCodexRecord(agentSessionId, line, lineNumber ?? 0, state, entries);
     stampOrigin(entries, firstNew, agentSessionId, byte);
+    if (state.usage) {
+      for (let index = firstNew; index < entries.length; index += 1) {
+        if (entries[index].kind !== 'assistant') continue;
+        state.usage.unclaimedAssistant = index;
+        state.usage.ownsNextRecord = true;
+      }
+    }
   }
   return entries;
+}
+
+/**
+ * Put one `token_usage_record` on the response it closes. Once per
+ * `response_id`, and only the session's own thread's. A response with no
+ * tokens writes nothing.
+ */
+function attributeTurnUsage(
+  agentSessionId: string,
+  payload: Record<string, unknown>,
+  lineNumber: number,
+  state: CodexUsageState,
+  entries: TranscriptEntry[],
+): void {
+  if (typeof payload.thread_id === 'string' && payload.thread_id !== agentSessionId) return;
+  const responseId = typeof payload.response_id === 'string' && payload.response_id.length > 0 ? payload.response_id : `line-${lineNumber}`;
+  if (state.seenResponses.has(responseId)) return;
+  state.seenResponses.add(responseId);
+  const usage = codexTurnUsage(payload.usage);
+  if (!usage) return;
+  // The read began past this response's items (a tail of a rollout over the read cap). An earlier
+  // read gave it its row, so carrying it onto the next response would count it twice.
+  if (!state.ownsNextRecord) return;
+  const owed: TranscriptTurnUsage = state.carried
+    ? {
+      inputTokens: state.carried.inputTokens + usage.inputTokens,
+      outputTokens: state.carried.outputTokens + usage.outputTokens,
+      cacheCreationInputTokens: state.carried.cacheCreationInputTokens + usage.cacheCreationInputTokens,
+      cacheReadInputTokens: state.carried.cacheReadInputTokens + usage.cacheReadInputTokens,
+    }
+    : usage;
+  const entry = state.unclaimedAssistant === null ? undefined : entries[state.unclaimedAssistant];
+  if (!entry || entry.kind !== 'assistant') {
+    state.carried = owed;
+    return;
+  }
+  state.carried = null;
+  state.unclaimedAssistant = null;
+  if (!isEmptyTurnUsage(owed)) entry.usage = owed;
 }
 
 /** Parse one JSONL record, appending what it yields and noting a new model. */
@@ -138,6 +230,11 @@ function parseCodexRecord(
   if (raw.type === 'turn_context' && isRecord(raw.payload)) {
     const model = raw.payload.model;
     if (typeof model === 'string' && model.length > 0) state.model = model;
+    return;
+  }
+
+  if (raw.type === 'token_usage_record' && isRecord(raw.payload)) {
+    if (state.usage) attributeTurnUsage(agentSessionId, raw.payload, lineNumber, state.usage, entries);
     return;
   }
 

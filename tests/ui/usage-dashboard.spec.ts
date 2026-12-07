@@ -610,16 +610,14 @@ test.describe('usage dashboard', () => {
         // window is read for the subagent fields too (225k against 186k = +21%).
         await expect(subagentTile).toContainText('+21%');
 
-        // The tooltip carries the two facts too small for the tile's own body:
-        // how many of the 8 subagents were nested (2, from the mock's
-        // kpis.subagentNestedCount), and that 'codex' (present in byAgent) cannot
-        // report subagent usage at all, so this range's total is a floor, not a
-        // complete count.
+        // The tooltip carries what is too small for the tile's own body: how
+        // many of the 8 subagents were nested (2, from the mock's
+        // kpis.subagentNestedCount). Both agents in the mock's byAgent report
+        // subagent usage, so it names none as excluded.
         await expect(subagentTile).toHaveAccessibleDescription(
           'Fresh input and output from 190 subagent turn(s). The Tokens tile is main-thread only, '
           + 'so these are on top of it; the session\'s reported Cost already covers them. '
-          + '5.2M cache read. 2 of 8 were spawned by another subagent. '
-          + 'Excludes Codex, which does not report subagent usage.',
+          + '5.2M cache read. 2 of 8 were spawned by another subagent.',
         );
 
         // Unchanged: the mock's main-thread turn tokens (60k fresh input + 20k
@@ -765,12 +763,15 @@ test.describe('usage dashboard', () => {
 
   test('says which agents cannot report subagent usage, instead of a dash that reads as "nothing fanned out"', async () => {
     // The two cases render the same `-`: a range where nothing fanned out, and a
-    // range whose agent has no subagent capture at all. Only Claude implements
-    // it, so a Codex range is permanently the second one and has to say so.
+    // range whose agent has no subagent capture at all. Cursor's adapter has
+    // none, so a Cursor range is permanently the second one and has to say so.
+    // The default Live range holds no subagent turns. This Week holds another
+    // agent's, so its total is a floor and the tooltip says who is left out.
     const blindAgentFixture = `
       (function () {
         window.electronAPI.usage.__dashboardStatsFixture = function (scope, period) {
           var now = Date.now();
+          var fannedOut = period === 'week';
           return {
             scope: scope, period: period,
             rangeStartMs: now - 3600000, rangeEndMs: now,
@@ -783,15 +784,15 @@ test.describe('usage dashboard', () => {
               compactionCount: 0, totalDurationMs: 1000,
               turnInputTokens: 900, turnOutputTokens: 150,
               cacheCreationTokens: 10, cacheReadTokens: 50,
-              subagentInputTokens: 0, subagentOutputTokens: 0,
+              subagentInputTokens: fannedOut ? 4000 : 0, subagentOutputTokens: fannedOut ? 1000 : 0,
               subagentCacheCreationTokens: 0, subagentCacheReadTokens: 0,
-              subagentTurnCount: 0, subagentCount: 0, subagentNestedCount: 0,
+              subagentTurnCount: fannedOut ? 3 : 0, subagentCount: fannedOut ? 1 : 0, subagentNestedCount: 0,
               burnRateTokensPerHour: 100, burnRateUsdPerHour: 1,
             },
             previousKpis: null,
             tokenSeries: [], costSeries: [],
             byModel: [], byAgent: [], byEffort: [], bySubagentType: [],
-            subagentBlindAgents: ['codex'],
+            subagentBlindAgents: ['cursor'],
           };
         };
       })();
@@ -806,8 +807,14 @@ test.describe('usage dashboard', () => {
       // Singular agent, singular verb - the list is short enough that agreement
       // is worth getting right rather than papering over with "do(es) not".
       await expect(tile).toHaveAccessibleDescription(
-        'Codex does not report subagent usage, so fan-outs in this range cannot be counted.',
+        'Cursor does not report subagent usage, so fan-outs in this range cannot be counted.',
       );
+
+      // A range with subagent turns from an agent that does report them: the
+      // total stands, and the tooltip ends on who it leaves out.
+      await page.locator('[data-testid="stats-period-group"] button:has-text("This Week")').click();
+      await expect(tile).toContainText('5k', { timeout: 10000 });
+      await expect(tile).toHaveAccessibleDescription(/Excludes Cursor, which does not report subagent usage\.$/);
     } finally {
       await browser.close();
     }
