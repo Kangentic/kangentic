@@ -68,9 +68,14 @@ function oauthErrorCode(text: string): string | null {
  * Trade a refresh token for a new pair through kangentic.com. Atlassian rotates
  * refresh tokens, so the answer carries a new one and the one sent is spent.
  * Throws `JiraRefreshRejectedError` for a refusal and `JiraRefreshUnavailableError`
- * for anything that says nothing about the token.
+ * for anything that says nothing about the token. `now` dates the new
+ * `expiresAt` from the caller's clock, the one its `savedAt` comes from.
  */
-export async function refreshJiraTokens(refreshToken: string, fetchImpl: typeof fetch = fetch): Promise<JiraTokenSet> {
+export async function refreshJiraTokens(
+  refreshToken: string,
+  fetchImpl: typeof fetch = fetch,
+  now: () => number = Date.now,
+): Promise<JiraTokenSet> {
   let response: Response;
   let text: string;
   try {
@@ -85,7 +90,7 @@ export async function refreshJiraTokens(refreshToken: string, fetchImpl: typeof 
     throw new JiraRefreshUnavailableError(null, { cause: networkError });
   }
   if (response.ok) {
-    const tokens = parseAtlassianTokenAnswer(text);
+    const tokens = parseAtlassianTokenAnswer(text, now());
     if (!tokens) throw new JiraRefreshUnavailableError(response.status);
     return tokens;
   }
@@ -166,7 +171,7 @@ export async function freshJiraCredential(
     }
     const current = live?.method === 'oauth' ? live : credential;
     const storedRefreshToken = fromStore?.method === 'oauth' ? fromStore.refreshToken : current.refreshToken;
-    const tokens = await refreshJiraTokens(current.refreshToken ?? '', dependencies.fetchImpl);
+    const tokens = await refreshJiraTokens(current.refreshToken ?? '', dependencies.fetchImpl, dependencies.now);
     const renewed: JiraSiteCredential = {
       ...current,
       secret: tokens.accessToken,
