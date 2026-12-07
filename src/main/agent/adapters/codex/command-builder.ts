@@ -8,6 +8,7 @@ import { copyWslHookScriptInto, prepareWslHookTransport, wslReachesLoopback } fr
 import { kangenticMcpServer, type KangenticMcpServer } from '../../shared/kangentic-mcp-server';
 import { buildHooks, buildCodexHookOverrides, CODEX_EVENT_BRIDGE_COPY_NAME, CODEX_WSL_HOOK_COPY_NAME, type CodexHookSet } from './hook-manager';
 import type { CodexHelpFeatures } from './help-features';
+import { APPROVE_FOR_ME_FLAG } from './permissions';
 import { TASK_PROCESS_TAG_ENV, isValidTaskTagValue } from '../../../pty/process-tag/task-process-tag';
 import type { PermissionMode } from '../../../../shared/types';
 
@@ -97,9 +98,6 @@ export interface CodexCommandOptions {
  * the other overrides: a bare value, no quotes.
  */
 const USER_REVIEWER_OVERRIDE = 'approvals_reviewer=user';
-
-/** Codex's own flag for its automatic reviewer in the workspace-write sandbox. */
-const APPROVE_FOR_ME_FLAG = '--approve-for-me';
 
 /**
  * Map Kangentic's PermissionMode to Codex CLI sandbox + approval flags.

@@ -226,6 +226,59 @@ describe('Codex sub-agent usage', () => {
     expect(parsed.turns.map((turn) => turn.turnUuid)).toEqual([`${SECOND_SUBAGENT}:resp_sub_5`]);
   });
 
+  // The sub-agent's own spawn call (line 9 of the first rollout) is the link the depth-2 sub-agent needs.
+  it('still links a spawn call whose response reported no tokens', async () => {
+    place(SESSION_ROLLOUT);
+    place(FIRST_ROLLOUT, '2026/12/07', (lines) => lines.map((line) => {
+      const payload = line.payload as Record<string, unknown>;
+      if (line.type !== 'token_usage_record' || payload.response_id !== 'resp_sub_3') return line;
+      return { ...line, payload: { ...payload, usage: { input_tokens: 0, cached_input_tokens: 0, output_tokens: 0 } } };
+    }));
+    const parsed = await adapter.parseSubagentUsage(SESSION_ID, '/unused');
+    expect(parsed.spawnLinks).toContainEqual({ toolUseId: 'call_spawn_3', turnUuid: `${FIRST_SUBAGENT}:resp_sub_3` });
+    // The empty response itself writes no row.
+    expect(parsed.turns.map((turn) => turn.turnUuid)).not.toContain(`${FIRST_SUBAGENT}:resp_sub_3`);
+  });
+
+  it('links a spawn call that is the rollout\'s last word, with no usage record after it', async () => {
+    place(SESSION_ROLLOUT);
+    place(FIRST_ROLLOUT, '2026/12/07', (lines) => {
+      const callIndex = lines.findIndex((line) => (line.payload as { call_id?: string } | undefined)?.call_id === 'call_spawn_3');
+      return lines.slice(0, callIndex + 1);
+    });
+    const parsed = await adapter.parseSubagentUsage(SESSION_ID, '/unused');
+    expect(parsed.spawnLinks).toEqual([{ toolUseId: 'call_spawn_3', turnUuid: `${FIRST_SUBAGENT}:call-call_spawn_3` }]);
+    expect(parsed.turns).toEqual([]);
+  });
+
+  // The head is read first and remembered; a rollout that cannot be streamed afterwards is a partial walk.
+  it('reports an incomplete walk when a sub-agent rollout cannot be read to the end', async () => {
+    place(SESSION_ROLLOUT);
+    const firstPath = place(FIRST_ROLLOUT);
+    expect(adapter.statSubagentTranscripts(SESSION_ID, '/unused')?.fileCount).toBe(1);
+    expect(await adapter.parseSubagentUsage(SESSION_ID, '/unused')).toMatchObject({ complete: true });
+
+    // A directory of the same name: still listed and still remembered, but it cannot be streamed.
+    fs.rmSync(firstPath);
+    fs.mkdirSync(firstPath);
+    const parsed = await adapter.parseSubagentUsage(SESSION_ID, '/unused');
+    expect(parsed).toMatchObject({ directoryPresent: true, complete: false, turns: [], spawnLinks: [] });
+  });
+
+  it('does not remember a first line that has no newline yet, and counts the rollout once it is whole', () => {
+    place(SESSION_ROLLOUT);
+    const firstPath = path.join(dayFolder('2026/12/07'), FIRST_ROLLOUT);
+    const text = fs.readFileSync(path.join(FIXTURES, FIRST_ROLLOUT), 'utf8');
+    const firstLine = text.split('\n')[0];
+    fs.writeFileSync(firstPath, firstLine);
+    fs.utimesSync(firstPath, LAST_WRITE, LAST_WRITE);
+    expect(adapter.statSubagentTranscripts(SESSION_ID, '/unused')).toBeNull();
+
+    fs.writeFileSync(firstPath, `${firstLine}\n`);
+    fs.utimesSync(firstPath, LAST_WRITE, LAST_WRITE);
+    expect(adapter.statSubagentTranscripts(SESSION_ID, '/unused')?.fileCount).toBe(1);
+  });
+
   it('reports a session that spawned nothing, or whose rollout is not here, as having no sub-agent history', async () => {
     expect(adapter.statSubagentTranscripts(SESSION_ID, '/unused')).toBeNull();
     expect(await adapter.parseSubagentUsage(SESSION_ID, '/unused')).toMatchObject({ directoryPresent: false, complete: true, turns: [], spawnLinks: [] });

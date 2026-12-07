@@ -1,6 +1,13 @@
 import type { AgentPermissionEntry } from '../../../../shared/types';
 
 /**
+ * Codex's own flag for its automatic reviewer in the workspace-write sandbox:
+ * the one `help-features.ts` looks for and the command builder passes. One
+ * literal for both, so a rename cannot leave the check and the launch apart.
+ */
+export const APPROVE_FOR_ME_FLAG = '--approve-for-me';
+
+/**
  * Codex's permission entries, named as Codex names them.
  *
  * Four are the entries of Codex's own `/permissions` menu (codex-cli

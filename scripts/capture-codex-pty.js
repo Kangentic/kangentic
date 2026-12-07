@@ -34,7 +34,10 @@
  *         "send": "hello\r" },            step, escape codes removed), then `delayMs`, then
  *       { "delayMs": 400, "send": "\u0003" }  writes `send`. A wait is bounded by `timeoutMs`
  *     ]                                   (60 s), and an `optional` step that times out is skipped.
- *     "sharedDaemon": true                Leave the session on Codex's shared app-server daemon.
+ *     "sharedDaemon": true,               Leave the session on Codex's shared app-server daemon.
+ *     "trustFolder": false,               With `model` or `hooks`, leave the working folder untrusted,
+ *                                         so the run shows Codex's trust prompt. Default: trusted.
+ *     "cols": 120, "rows": 30             The terminal's size. Default 120 by 30.
  *   }
  *
  * Every run passes `-c check_for_update_on_startup=false`, as every Kangentic
@@ -76,7 +79,10 @@ function parseArguments(argv) {
   return options;
 }
 
-/** The same removal the transcript writer applies, so `waitFor` reads what a person would. */
+/**
+ * The control-code removal of `stripAnsiControlCodes` (src/shared/ansi-strip.ts), without the
+ * whitespace clean-up `stripAnsiEscapes` adds after it, so `waitFor` reads what a person would.
+ */
 function stripAnsi(text) {
   return text
     .replace(/(?:\x1b[P\]X^_]|\x90|\x9d|\x9e|\x9f|\x98)[\s\S]*?(?:\x1b\\|\x07|\x9c)/g, '')

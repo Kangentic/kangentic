@@ -5,6 +5,7 @@ import { spawnCli, stopCli } from '../../shared/cli-print';
 import { converseWithAppServer } from './app-server-rpc';
 import { cliPathForTarget, type CliTarget, type SshCliPlace } from '../../shared/cli-target';
 import { shimFamilyKey } from '../../shared/shim-family-key';
+import { boundedWait } from '../../shared/bounded-wait';
 import { hostCommandReplyOf } from '../../../remote/protocol/messages';
 import type { CliChildProcess } from '../../../utility-process/off-main-cli';
 import { codexHookDefinitions, codexHookStateOverride, type CodexHookDefinition, type CodexHookRunner, type CodexHookSet, type CodexHookTrustEntry } from './hook-manager';
@@ -477,15 +478,7 @@ export class CodexHookTrustCheck {
   async settle(timeoutMs: number): Promise<void> {
     const pending = [...this.reads.values()].filter((trustRead) => trustRead.stateOverride === undefined).map((trustRead) => trustRead.pending);
     if (pending.length === 0) return;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    await Promise.race([
-      Promise.all(pending),
-      new Promise<void>((resolve) => {
-        timer = setTimeout(resolve, timeoutMs);
-        timer.unref?.();
-      }),
-    ]);
-    if (timer) clearTimeout(timer);
+    await boundedWait(Promise.all(pending), timeoutMs);
   }
 
   /**

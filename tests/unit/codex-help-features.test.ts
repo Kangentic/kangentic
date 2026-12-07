@@ -13,10 +13,27 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { describe, expect, it, vi } from 'vitest';
-import { CodexHelpFeaturesCache, helpListsFlag } from '../../src/main/agent/adapters/codex/help-features';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { CodexHelpFeaturesCache, helpListsFlag, readCodexHelpText } from '../../src/main/agent/adapters/codex/help-features';
 import type { CliTarget, SshCliPlace } from '../../src/main/agent/shared/cli-target';
 import type { HostCommandRequest, HostCommandResult } from '../../src/main/remote/protocol/messages';
+
+// readCodexHelpText runs the real CLI, so its three exec paths are replaced and only the
+// command each one is handed is asserted. Every other test here injects its own reader.
+const execMocks = vi.hoisted(() => ({
+  execAsync: vi.fn(),
+  execFileAsync: vi.fn(),
+  execCliForTarget: vi.fn(),
+}));
+vi.mock('../../src/main/utility-process/off-main-exec', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/main/utility-process/off-main-exec')>()),
+  execAsync: execMocks.execAsync,
+  execFileAsync: execMocks.execFileAsync,
+}));
+vi.mock('../../src/main/agent/shared/cli-target', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/main/agent/shared/cli-target')>()),
+  execCliForTarget: execMocks.execCliForTarget,
+}));
 
 const FIXTURES = path.join(__dirname, '..', 'fixtures', 'codex-help');
 const HELP = fs.readFileSync(path.join(FIXTURES, 'codex-0.171.0-help.txt'), 'utf8');
@@ -74,7 +91,79 @@ describe('helpListsFlag on codex-cli 0.171.0 help', () => {
   });
 });
 
+describe('readCodexHelpText', () => {
+  const realPlatform = Object.getOwnPropertyDescriptor(process, 'platform');
+  const stubPlatform = (platform: NodeJS.Platform): void => {
+    Object.defineProperty(process, 'platform', { value: platform, configurable: true });
+  };
+  afterEach(() => {
+    if (realPlatform) Object.defineProperty(process, 'platform', realPlatform);
+    vi.clearAllMocks();
+  });
+
+  it.each([
+    { subcommand: [] as string[], words: '--help' },
+    { subcommand: ['exec'], words: 'exec --help' },
+  ])('runs a quoted $words through the shell on Windows', async ({ subcommand, words }) => {
+    stubPlatform('win32');
+    execMocks.execAsync.mockResolvedValue({ stdout: 'win help', stderr: '' });
+
+    await expect(readCodexHelpText('C:\\Users\\dev\\bin\\codex.exe', null, subcommand)).resolves.toBe('win help');
+
+    expect(execMocks.execAsync).toHaveBeenCalledTimes(1);
+    expect(execMocks.execAsync.mock.calls[0][0]).toBe(`"C:\\Users\\dev\\bin\\codex.exe" ${words}`);
+    expect(execMocks.execFileAsync).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { subcommand: [] as string[], args: ['--help'] },
+    { subcommand: ['exec'], args: ['exec', '--help'] },
+  ])('passes the binary and $args to execFile off Windows', async ({ subcommand, args }) => {
+    stubPlatform('linux');
+    execMocks.execFileAsync.mockResolvedValue({ stdout: 'posix help', stderr: '' });
+
+    await expect(readCodexHelpText('/home/dev/bin/codex', null, subcommand)).resolves.toBe('posix help');
+
+    expect(execMocks.execFileAsync).toHaveBeenCalledTimes(1);
+    expect(execMocks.execFileAsync.mock.calls[0][0]).toBe('/home/dev/bin/codex');
+    expect(execMocks.execFileAsync.mock.calls[0][1]).toEqual(args);
+    expect(execMocks.execAsync).not.toHaveBeenCalled();
+  });
+
+  it('asks the target, never this machine, when the Codex runs in a distro', async () => {
+    stubPlatform('win32');
+    const target = { kind: 'wsl', linuxCliPath: '/home/dev/bin/codex' } as unknown as CliTarget;
+    execMocks.execCliForTarget.mockResolvedValue({ stdout: 'distro help', stderr: '' });
+
+    await expect(readCodexHelpText('\\\\wsl.localhost\\Ubuntu\\home\\dev\\bin\\codex', target, ['exec'])).resolves.toBe('distro help');
+
+    expect(execMocks.execCliForTarget).toHaveBeenCalledTimes(1);
+    expect(execMocks.execCliForTarget.mock.calls[0][0]).toBe(target);
+    expect(execMocks.execCliForTarget.mock.calls[0][1]).toEqual(['exec', '--help']);
+    expect(execMocks.execAsync).not.toHaveBeenCalled();
+    expect(execMocks.execFileAsync).not.toHaveBeenCalled();
+  });
+});
+
 describe('CodexHelpFeaturesCache', () => {
+  it('hands the target its resolver found to both the top-level and the exec read', async () => {
+    const target = { kind: 'wsl', linuxCliPath: '/home/dev/bin/codex' } as unknown as CliTarget;
+    const received: Array<{ target: CliTarget | null; subcommand: readonly string[] }> = [];
+    const cache = new CodexHelpFeaturesCache(
+      async (_cliPath, readTarget, subcommand) => {
+        received.push({ target: readTarget, subcommand: [...subcommand] });
+        return subcommand[0] === 'exec' ? EXEC_HELP : HELP;
+      },
+      async () => target,
+    );
+
+    await cache.read('\\\\wsl.localhost\\Ubuntu\\home\\dev\\bin\\codex');
+
+    expect(received).toHaveLength(2);
+    expect(received.map((entry) => entry.subcommand)).toEqual([[], ['exec']]);
+    for (const entry of received) expect(entry.target).toBe(target);
+  });
+
   it('reads both helps once, and answers the builder from what it kept', async () => {
     const { cache, runs } = cacheReading(realHelp);
     expect(cache.featuresFor(CODEX_PATH)).toBeNull();
