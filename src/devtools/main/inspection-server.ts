@@ -1250,15 +1250,15 @@ function respondConsole(
  * under 100 ms both times it was tried. One taken 20 s in did not miss. So a miss on a
  * minimized window gets one more try. A visible window keeps the single attempt.
  */
-async function captureOwnWindow(
+async function captureOwnWindow<Captured>(
   window: BrowserWindow,
-  captureOptions: ScreenshotCaptureOptions,
-): ReturnType<typeof captureScreenshotWithBudget> {
+  capture: () => Promise<Captured>,
+): Promise<Captured> {
   try {
-    return await captureScreenshotWithBudget(window, captureOptions);
+    return await capture();
   } catch (error) {
     if (!(error instanceof ScreenshotNotComposited) || window.isDestroyed() || !window.isMinimized()) throw error;
-    return captureScreenshotWithBudget(window, captureOptions);
+    return capture();
   }
 }
 
@@ -1284,7 +1284,7 @@ async function respondScreenshot(
     // view for a capture, so nothing bounds it.
     surface: null,
   };
-  const result = await captureOwnWindow(window, captureOptions);
+  const result = await captureOwnWindow(window, () => captureScreenshotWithBudget(window, captureOptions));
   if (!result) {
     return respondError(response, 500, 'screenshot-failed', 'Page.captureScreenshot returned no data.');
   }
@@ -1304,12 +1304,12 @@ async function respondScreenshotElement(
   const qualityParam = url.searchParams.get('quality');
   const maxBytesParam = url.searchParams.get('maxBytes') ?? url.searchParams.get('maxKb');
   const maxBytes = parseMaxBytes(maxBytesParam, url.searchParams.get('maxKb') !== null);
-  const result = await captureElementClip(window, selector, {
+  const result = await captureOwnWindow(window, () => captureElementClip(window, selector, {
     format: formatParam ?? 'png',
     quality: qualityParam ? Number.parseInt(qualityParam, 10) : undefined,
     maxBytes,
     surface: null,
-  });
+  }));
   if (!result) {
     return respondError(response, 500, 'screenshot-failed', 'Element clip capture returned no data.');
   }
@@ -1920,13 +1920,13 @@ async function runScriptStep(
       // (the path is included in the per-step trace entry). This keeps
       // a 50-step script trace from ballooning even if the agent
       // requests a screenshot every step.
-      const captured = await captureOwnWindow(window, {
+      const captured = await captureOwnWindow(window, () => captureScreenshotWithBudget(window, {
         format: 'jpeg',
         quality: 75,
         // Force file mode by setting a tight inline ceiling.
         inlineCeiling: 1,
         surface: null,
-      });
+      }));
       if (!captured || captured.mode !== 'file') return;
       return { screenshotPath: captured.filePath, screenshotUri: captured.fileUri };
     }
