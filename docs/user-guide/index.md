@@ -9,7 +9,7 @@
 ## Working with tasks
 
 * [Tasks](tasks.md) - The task lifecycle: the New Task dialog (Column Settings or Agent Override, Board Profiles, model and effort pins, pasted images), what spawning, moving between active columns, Done and Return to To Do each do to the session and worktree, the card context menu, and the completed task view.
-* [Task detail and terminal panel](task-detail.md) - The bottom terminal panel (session tabs and indicators, Activity tab, image paste, file drop), the task detail dialog's header pills, kebab menu and Close on Outside Click, the Changes panel (the Pull request section and Send to agent, staging, comments on lines, History graph, scopes, image diffs, per-file windows), the Browser pane, and a completed task's Summary, Changes, Conversation and Usage tabs.
+* [Task detail and terminal panel](task-detail.md) - The bottom terminal panel (session tabs and indicators, Activity tab, image paste, file drop), the task detail dialog's header pills, kebab menu and Close on Outside Click, the Changes panel (the Pull request section and Send to agent, staging, comments on lines, History graph, scopes, image diffs, per-file windows), the Browser pane, the Shell pane, and a completed task's Summary, Changes, Conversation and Usage tabs.
 * [Backlog](backlog.md) - The backlog staging view: creating and editing items, labels and the priority scale, filtering, bulk Move to Board, drag reorder, and Import, which pulls GitHub Issues, GitHub Projects, Azure DevOps, Asana, Jira, Linear, Trello and GitLab items, Bitbucket pull requests, Obsidian notes and checklist items, and a project script, with incremental sync and duplicate detection.
 
 ## Automating the board
@@ -20,7 +20,7 @@
 ## Agents and sessions
 
 * [Sessions and worktrees](sessions-and-worktrees.md) - Where an agent runs and how its session survives: per-task git worktrees versus the project folder, branch naming and base branch order, the FIFO session queue, resume after restart and user-paused sessions, and pausing idle agents after an idle timer.
-* [Command Terminal](command-terminal.md) - The Command Terminal panel (Ctrl+Shift+P): opening, hiding versus stopping, up to four tiled terminals per project, expand and swap, resuming earlier conversations, its own window, the branch picker, each terminal's Browser pane, why a terminal ends with its agent, phone-started terminals, and what survives a project switch.
+* [Command Terminal](command-terminal.md) - The Command Terminal panel (Ctrl+Shift+P): opening, hiding versus stopping, up to four tiled terminals per project, expand and swap, resuming earlier conversations, its own window, the branch picker, each terminal's Browser and shell panes, why a terminal ends with its agent, phone-started terminals, and what survives a project switch.
 * [Agent Monitor and usage stats](agent-monitor.md) - The Agent Monitor (Mod+Shift+M) that watches every agent across all projects, with card, table and list layouts, grouping, filters, live output peek and in-place task detail, plus the Usage Stats dashboard (Mod+Shift+U) with cost and token metrics, ranges and background calls.
 * [Conversation memory and Knowledge Graph](knowledge-graph.md) - The on-device conversation index (keyword and semantic search, the conversation viewer with column tabs) and the Knowledge Graph map (Mod+Shift+A): flying the 3D map, colour modes, filters, asking questions, Index card sources, task summaries, and source code indexing.
 

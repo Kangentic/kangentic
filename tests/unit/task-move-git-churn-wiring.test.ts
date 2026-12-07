@@ -202,6 +202,8 @@ function makeContext(taskRepo: unknown, swimlaneRepo: unknown) {
     // on the live-session branches they exercise.
     getSession: vi.fn((id: string) => ({ id, status: 'running' })),
     findLiveSessionByTaskId: vi.fn(() => null),
+    // A Done move ends the task's shell pane before the reap; these tasks have none.
+    listShellPanesOfTask: vi.fn(() => []),
     // Read by resolveReportedEffort; empty means the agent reports no effort.
     getUsageCache: vi.fn((): Record<string, unknown> => ({})),
     getFirstReportedEffort: vi.fn((): string | null => null),

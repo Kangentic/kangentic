@@ -236,6 +236,7 @@ interface MockSwimlaneRepo {
 
 interface MockSessionManager {
   removeByTaskId: ReturnType<typeof vi.fn>;
+  listShellPanesOfTask: ReturnType<typeof vi.fn>;
   killByTaskId: ReturnType<typeof vi.fn>;
   listSessions: ReturnType<typeof vi.fn>;
   suspend: ReturnType<typeof vi.fn>;
@@ -316,6 +317,7 @@ function makeSwimlane(id: string, overrides: Partial<Swimlane> = {}): Swimlane {
 function makeSessionManager(): MockSessionManager {
   return {
     removeByTaskId: vi.fn(),
+    listShellPanesOfTask: vi.fn(() => []),
     killByTaskId: vi.fn(),
     listSessions: vi.fn(() => []),
     suspend: vi.fn(async () => {}),

@@ -16,6 +16,9 @@ import type { WebContents } from 'electron';
 import { captureScreenshot, ScreenshotNotComposited, SCREENSHOT_TIMEOUT_MS } from '../../src/main/browser/cdp/cdp';
 import { setHostSchedulingGapSource } from '../../src/main/pty/host/host-scheduling-gap';
 
+// The capture hold asks whether a hostless page's window is minimized. This one has no window.
+vi.mock('electron', () => ({ BrowserWindow: { fromWebContents: () => null } }));
+
 function neverCompositedGuest(): WebContents {
   return {
     id: 7,

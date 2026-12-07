@@ -238,6 +238,7 @@ function makeHarness() {
       isResuming: vi.fn(() => false),
       holdColumnSlot: vi.fn(() => () => undefined),
       removeByTaskId: vi.fn(),
+      listShellPanesOfTask: vi.fn(() => []),
       killByTaskId: vi.fn(),
       listSessions: vi.fn(() => []),
       suspend: vi.fn(async () => { hoisted.events.push('suspend'); }),
