@@ -10,8 +10,14 @@
  * (the {{baseBranch}} bug fix and the drop-and-collapse semantics) is pinned.
  */
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import fs from 'node:fs';
+
+const SELF_MANAGED_SERVERS = vi.hoisted(() => ({ gitlab: new Set(['https://corp.example.com/gitlab']) }));
+vi.mock('../../src/main/issue-links/issue-link-servers', () => ({
+  readyIssueLinkServers: async () => SELF_MANAGED_SERVERS,
+  issueLinkServers: () => SELF_MANAGED_SERVERS,
+}));
 import path from 'node:path';
 import {
   TASK_TEMPLATE_VAR_NAMES,
@@ -253,6 +259,20 @@ describe('resolveTaskTemplateVars: {{issueKey}} and {{issueUrl}} fall back to th
     }));
     expect(vars.issueKey).toBe('7');
     expect(vars.issueUrl).toBe('https://github.com/owner/repo/issues/7');
+  });
+
+  it('skips a merge request on a connected self-managed GitLab listed first and takes the issue after it', () => {
+    const gitlabLink = (issueId: string, url: string) => ({ ...link(issueId, url), tracker: 'gitlab', repository: 'group/project' }) as Task['issue_links'][number];
+    const vars = resolve(makeTask({
+      external_id: null,
+      external_url: null,
+      issue_links: [
+        gitlabLink('7', 'https://corp.example.com/gitlab/group/project/-/merge_requests/7'),
+        gitlabLink('3', 'https://corp.example.com/gitlab/group/project/-/issues/3'),
+      ],
+    }));
+    expect(vars.issueKey).toBe('3');
+    expect(vars.issueUrl).toBe('https://corp.example.com/gitlab/group/project/-/issues/3');
   });
 
   it('is empty when the only link is a pull request', () => {

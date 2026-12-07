@@ -116,6 +116,12 @@ vi.mock('../../src/main/pr/pr-linking', () => ({
   autoLinkPRForTask: vi.fn(),
 }));
 
+const SELF_MANAGED_SERVERS = vi.hoisted(() => ({ gitlab: new Set(['https://corp.example.com/gitlab']) }));
+vi.mock('../../src/main/issue-links/issue-link-servers', () => ({
+  readyIssueLinkServers: async () => SELF_MANAGED_SERVERS,
+  issueLinkServers: () => SELF_MANAGED_SERVERS,
+}));
+
 // The domain report is tested where it lives (artifact-detection.test.ts); here
 // only the handler's call into it is.
 const reportAddedArtifactDomainsSpy = vi.hoisted(() => vi.fn());
@@ -212,6 +218,26 @@ describe('TASK_UPDATE link-time PR resolve', () => {
     });
 
     registerTaskCrudHandlers(createMockContext() as never);
+  });
+
+  it('keeps a self-managed GitLab link in an issue link add, stored as the saved site spells it, and drops one it cannot read', async () => {
+    await callUpdateHandler({
+      id: 'task-1',
+      issueLinkChanges: {
+        add: [
+          { url: 'https://CORP.example.com/gitlab/group/project/-/issues/3', title: 'Fix the login' },
+          { url: 'https://other.example.com/group/project/-/issues/9', title: 'Unconnected server' },
+        ],
+      },
+    });
+
+    expect(mockTaskUpdate).toHaveBeenCalledTimes(1);
+    expect(mockTaskUpdate.mock.calls[0][0].issueLinkChanges).toEqual({
+      add: [{
+        url: 'https://corp.example.com/gitlab/group/project/-/issues/3',
+        tracker: 'gitlab', issue_id: '3', display_id: '#3', repository: 'group/project', title: 'Fix the login',
+      }],
+    });
   });
 
   it('resolves after a write that sets a PR link, forced and preserving the link', async () => {

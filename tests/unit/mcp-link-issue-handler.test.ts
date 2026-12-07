@@ -15,6 +15,12 @@ vi.mock('../../src/main/issue-links/resolve-issue-link', () => ({
   resolveIssueLink: mockResolveIssueLink,
 }));
 
+const SELF_MANAGED_SERVERS = vi.hoisted(() => ({ gitlab: new Set(['https://corp.example.com/gitlab']) }));
+vi.mock('../../src/main/issue-links/issue-link-servers', () => ({
+  readyIssueLinkServers: async () => SELF_MANAGED_SERVERS,
+  issueLinkServers: () => SELF_MANAGED_SERVERS,
+}));
+
 const { runProjectMigrations } = await import('../../src/main/db/migrations/project-schema');
 const { SwimlaneRepository } = await import('../../src/main/db/repositories/swimlane-repository');
 const { TaskRepository } = await import('../../src/main/db/repositories/task-repository');
@@ -150,6 +156,26 @@ describe('handleLinkIssue: remove', () => {
     expect(linksOf()).toEqual([API_URL]);
     expect(onTaskUpdated).toHaveBeenCalledTimes(1);
     expect(mockResolveIssueLink).not.toHaveBeenCalled();
+  });
+
+  it('removes a self-managed GitLab link named in another spelling: a trailing /diffs, or a different case', async () => {
+    const { task, links, context, linksOf } = freshProject();
+    const stored = 'https://corp.example.com/gitlab/group/project/-/merge_requests/7';
+    const gitlabLink: TaskIssueLink = {
+      url: stored, tracker: 'gitlab', issue_id: '7', display_id: '!7', repository: 'group/project', title: null,
+    };
+    links.add({ taskId: task.id }, [gitlabLink, webIssue]);
+
+    const withSuffix = await handleLinkIssue({ taskId: task.id, issue: `${stored}/diffs`, remove: true }, context);
+    expect(withSuffix.success).toBe(true);
+    expect(linksOf()).toEqual([WEB_URL]);
+
+    links.add({ taskId: task.id }, [gitlabLink]);
+    const otherCase = await handleLinkIssue({
+      taskId: task.id, issue: 'https://CORP.example.com/GitLab/group/project/-/merge_requests/7', remove: true,
+    }, context);
+    expect(otherCase.success).toBe(true);
+    expect(linksOf()).toEqual([WEB_URL]);
   });
 
   it('removes a link by display id when exactly one link has that id', async () => {
