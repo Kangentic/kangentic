@@ -22,9 +22,13 @@ import type {
   SessionTarget,
   SessionSpawnStrategy,
   SwimlaneRole,
+  Swimlane,
 } from '../../../shared/types';
 import { writeTransaction } from '../../db/transaction';
-import { DEFAULT_FIRST_MESSAGE, normalizeFirstMessage } from '../../../shared/first-message';
+import { DEFAULT_FIRST_MESSAGE, normalizeFirstMessage, normalizeFirstMessageCondition } from '../../../shared/first-message';
+import { taskFilterFromBoard, taskFilterReadProblem, taskFilterToBoard } from '../../../shared/automation-filter';
+import { AGENT_CONDITION_MAX_LENGTH } from '../../../shared/final-line-match';
+import { boardPriorityLevels, type PriorityLevelName } from '../../config/board-config/priority-levels';
 
 /** The defaults a brand-new column starts at, matching the two NOT NULL column DEFAULTs. */
 const DEFAULT_SESSION_TARGET: SessionTarget = 'main';
@@ -43,19 +47,25 @@ function parseMaxAgents(value: unknown): number | null | undefined {
   return typeof value === 'number' && Number.isInteger(value) && value >= 1 ? value : undefined;
 }
 
+type FirstMessageParamFields = Pick<SwimlaneUpdateInput, 'first_message_enabled' | 'first_message' | 'first_message_filter' | 'first_message_condition'>;
+
 /**
  * The column's first message from a tool call: `firstMessageEnabled` a boolean,
- * `firstMessage` a string or null for the default. Checked here as well as in
- * zod, because the mobile bridge calls these handlers directly. To Do and Done
- * start no agent, so they refuse both rather than store a value nothing reads.
+ * `firstMessage` a string or null for the default, and its Condition (#1303):
+ * `firstMessageFilter` Task lines by level name and label, `firstMessageCondition`
+ * an Agent evaluation, each null to clear. Checked here as well as in zod,
+ * because the mobile bridge calls these handlers directly. To Do and Done start
+ * no agent, so they refuse all four rather than store a value nothing reads.
  */
 function parseFirstMessageParams(
   params: Record<string, unknown>,
   role: SwimlaneRole | null,
-): { fields: Pick<SwimlaneUpdateInput, 'first_message_enabled' | 'first_message'>; changed: string[] } | { error: string } {
-  const fields: Pick<SwimlaneUpdateInput, 'first_message_enabled' | 'first_message'> = {};
+  priorityLevels: readonly PriorityLevelName[],
+): { fields: FirstMessageParamFields; changed: string[] } | { error: string } {
+  const fields: FirstMessageParamFields = {};
   const changed: string[] = [];
-  const touched = params.firstMessageEnabled !== undefined || params.firstMessage !== undefined;
+  const touched = params.firstMessageEnabled !== undefined || params.firstMessage !== undefined
+    || params.firstMessageFilter !== undefined || params.firstMessageCondition !== undefined;
   if (touched && (role === 'todo' || role === 'done')) {
     return { error: 'To Do and Done start no agent, so they have no first message.' };
   }
@@ -71,7 +81,37 @@ function parseFirstMessageParams(
     fields.first_message = params.firstMessage === null ? null : normalizeFirstMessage(params.firstMessage.slice(0, 4000));
     changed.push('firstMessage');
   }
+  if (params.firstMessageFilter !== undefined) {
+    const filterRead = taskFilterFromBoard(params.firstMessageFilter, priorityLevels);
+    const problem = taskFilterReadProblem(filterRead, priorityLevels, 'firstMessageFilter');
+    if (problem !== null) return { error: `${problem} Nothing was saved.` };
+    fields.first_message_filter = filterRead.filter;
+    changed.push('firstMessageFilter');
+  }
+  if (params.firstMessageCondition !== undefined) {
+    if (params.firstMessageCondition !== null && typeof params.firstMessageCondition !== 'string') {
+      return { error: 'firstMessageCondition must be text, or null for none.' };
+    }
+    // The same cap as a row's Agent evaluation, refused rather than cut: a cut
+    // sentence asks the Automation agent a different question.
+    if (typeof params.firstMessageCondition === 'string' && params.firstMessageCondition.trim().length > AGENT_CONDITION_MAX_LENGTH) {
+      return { error: `firstMessageCondition is longer than ${AGENT_CONDITION_MAX_LENGTH} characters; shorten the sentence.` };
+    }
+    fields.first_message_condition = normalizeFirstMessageCondition(params.firstMessageCondition);
+    changed.push('firstMessageCondition');
+  }
   return { fields, changed };
+}
+
+/** The first message's Condition as these tools echo it: Task lines by level name, and the Evaluation. */
+function firstMessageConditionEcho(lane: Swimlane, priorityLevels: readonly PriorityLevelName[]): {
+  firstMessageFilter: ReturnType<typeof taskFilterToBoard>;
+  firstMessageCondition: string | null;
+} {
+  return {
+    firstMessageFilter: taskFilterToBoard(lane.first_message_filter, priorityLevels),
+    firstMessageCondition: lane.first_message_condition,
+  };
 }
 
 /**
@@ -194,7 +234,8 @@ export const handleUpdateColumn: CommandHandler = (
     updates.max_agents = maxAgents;
     changedFields.push('maxAgents');
   }
-  const firstMessage = parseFirstMessageParams(params, swimlane.role);
+  const priorityLevels = boardPriorityLevels(context.projectId);
+  const firstMessage = parseFirstMessageParams(params, swimlane.role, priorityLevels);
   if ('error' in firstMessage) return { success: false, error: firstMessage.error };
   Object.assign(updates, firstMessage.fields);
   changedFields.push(...firstMessage.changed);
@@ -252,7 +293,7 @@ export const handleUpdateColumn: CommandHandler = (
   if (changedFields.length === 0) {
     return {
       success: false,
-      error: 'No fields to update. Provide at least one of: name, description, color, icon, autoSpawn, autoCommand, autoCommandMode, agentOverride, modelOverride, effortOverride, permissionMode, handoffContext, maxAgents, firstMessageEnabled, firstMessage, sessionTarget, sessionSpawnStrategy, planExitTargetColumn, planApproval.',
+      error: 'No fields to update. Provide at least one of: name, description, color, icon, autoSpawn, autoCommand, autoCommandMode, agentOverride, modelOverride, effortOverride, permissionMode, handoffContext, maxAgents, firstMessageEnabled, firstMessage, firstMessageFilter, firstMessageCondition, sessionTarget, sessionSpawnStrategy, planExitTargetColumn, planApproval.',
     };
   }
 
@@ -302,6 +343,7 @@ export const handleUpdateColumn: CommandHandler = (
       maxAgents: updated.max_agents,
       firstMessageEnabled: updated.first_message_enabled,
       firstMessage: updated.first_message ?? DEFAULT_FIRST_MESSAGE,
+      ...firstMessageConditionEcho(updated, priorityLevels),
       sessionTarget: updated.session_target,
       sessionSpawnStrategy: updated.session_spawn_strategy,
       planExitTargetId: updated.plan_exit_target_id,
@@ -385,7 +427,8 @@ export const handleCreateColumn: CommandHandler = (
     if (maxAgents === undefined) return { success: false, error: INVALID_MAX_AGENTS };
     input.max_agents = maxAgents;
   }
-  const firstMessage = parseFirstMessageParams(params, null);
+  const priorityLevels = boardPriorityLevels(context.projectId);
+  const firstMessage = parseFirstMessageParams(params, null, priorityLevels);
   if ('error' in firstMessage) return { success: false, error: firstMessage.error };
   Object.assign(input, firstMessage.fields);
   if (params.sessionTarget !== undefined && params.sessionTarget !== null) {
@@ -498,6 +541,7 @@ export const handleCreateColumn: CommandHandler = (
       maxAgents: created.max_agents,
       firstMessageEnabled: created.first_message_enabled,
       firstMessage: created.first_message ?? DEFAULT_FIRST_MESSAGE,
+      ...firstMessageConditionEcho(created, priorityLevels),
       sessionTarget: created.session_target,
       sessionSpawnStrategy: created.session_spawn_strategy,
       planExitTargetId: created.plan_exit_target_id,

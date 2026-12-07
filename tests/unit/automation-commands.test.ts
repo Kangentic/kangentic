@@ -627,9 +627,24 @@ describe('automation MCP commands', () => {
         const response = setOne({ filter: { priorities: ['urgent', 'High'], labels: ['bug'] } });
 
         expect(response.success).toBe(true);
-        expect(automations.listForColumn(executingId())[0].filter).toEqual({ priorities: [3, 4], labels: ['bug'] });
+        expect(automations.listForColumn(executingId())[0].filter).toEqual({
+          priorities: { with: [3, 4], without: [] },
+          labels: { with: ['bug'], without: [] },
+        });
         const [saved] = (response.data as { automations: Array<Record<string, unknown>> }).automations;
         expect(saved.filter).toEqual({ priorities: ['High', 'Urgent'], labels: ['bug'] });
+      });
+
+      it('saves a Without list and echoes the object form (#1303)', () => {
+        const response = setOne({ filter: { labels: { without: ['bug', 'feature'] } } });
+
+        expect(response.success).toBe(true);
+        expect(automations.listForColumn(executingId())[0].filter).toEqual({
+          priorities: { with: [], without: [] },
+          labels: { with: [], without: ['bug', 'feature'] },
+        });
+        const [saved] = (response.data as { automations: Array<Record<string, unknown>> }).automations;
+        expect(saved.filter).toEqual({ labels: { without: ['bug', 'feature'] } });
       });
 
       it('echoes null for a row with no filter, and clears one on null', () => {

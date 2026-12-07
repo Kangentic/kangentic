@@ -91,7 +91,8 @@ row at the top of the column's On task enter automations (see
 task itself: the title, description, and any attachment paths become the opening prompt
 (`{{task_xml}}{{workflow_xml}}{{attachments}}`, where `{{workflow_xml}}` is empty outside a
 workflow). Reword it and the reworded text opens the agent instead, such as
-`/opsx-apply {{title}}`. A move between two active columns resumes the same conversation - the
+`/opsx-apply {{title}}`. Give it a Condition and a task it does not match opens on the column's
+own first matching message instead. A move between two active columns resumes the same conversation - the
 first message is not sent again, and the destination column's **Send message to agent**
 automation, if it has one, is the only new instruction the agent receives. Moving a task back to
 To Do kills its session, so moving it out again starts a fresh conversation and sends the first

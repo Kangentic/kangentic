@@ -1349,6 +1349,16 @@ export interface Swimlane {
   first_message_enabled: boolean;
   /** That row's message, with template variables. Null for the default, `DEFAULT_FIRST_MESSAGE`. */
   first_message: string | null;
+  /**
+   * That row's Condition Task lines, checked in code against the task. A task
+   * they miss gets no first message, as if the row were Off. Null for none.
+   */
+  first_message_filter: AutomationTaskFilter | null;
+  /**
+   * That row's Condition Agent evaluation, asked in the enter group's one
+   * Condition call. A no, or no answer, is a miss. Null for none.
+   */
+  first_message_condition: string | null;
   plan_exit_target_id: string | null;
   /** Who approves a plan in this column (see PlanApproval). Only meaningful while `permission_mode` is 'plan'. Defaults to 'manual'. */
   plan_approval: PlanApproval;
@@ -1626,6 +1636,16 @@ export interface ColumnAutomation {
 export type TextMatchSource = 'agent' | 'user';
 
 /**
+ * One kind's Task lines: the values a task must have one of (`with`, any-of)
+ * and the values it must have none of (`without`). Either list empty means that
+ * mode does not check. A row holds at most one line per mode of a kind.
+ */
+export interface TaskFilterList<Value> {
+  with: Value[];
+  without: Value[];
+}
+
+/**
  * A row's Task lines. `priorities` holds priority levels as indices into the
  * project's priority list, the same numbers `Task.priority` holds, so a
  * renamed level keeps matching and a deleted or reordered one is remapped
@@ -1633,8 +1653,8 @@ export type TextMatchSource = 'agent' | 'user';
  * MCP tools name the levels instead.
  */
 export interface AutomationTaskFilter {
-  priorities: number[];
-  labels: string[];
+  priorities: TaskFilterList<number>;
+  labels: TaskFilterList<string>;
 }
 
 /** What the renderer sends when saving a column's list. `id` is kept when supplied. */
@@ -7899,6 +7919,8 @@ export interface SwimlaneCreateInput {
   auto_command_mode?: AutoCommandMode;
   first_message_enabled?: boolean;
   first_message?: string | null;
+  first_message_filter?: AutomationTaskFilter | null;
+  first_message_condition?: string | null;
   plan_exit_target_id?: string | null;
   plan_approval?: PlanApproval;
   agent_override?: string | null;
@@ -7925,6 +7947,8 @@ export interface SwimlaneUpdateInput {
   auto_command_mode?: AutoCommandMode;
   first_message_enabled?: boolean;
   first_message?: string | null;
+  first_message_filter?: AutomationTaskFilter | null;
+  first_message_condition?: string | null;
   plan_exit_target_id?: string | null;
   plan_approval?: PlanApproval;
   agent_override?: string | null;
@@ -9613,12 +9637,17 @@ export type BoardAutomationCondition =
 
 /**
  * A `kangentic.json` row's Task lines (format version 2): priority level NAMES
- * and labels. Either list may be left out.
+ * and labels. Either kind may be left out. A kind is a bare list (With, the
+ * only form before format 4) or `{ "with": [...], "without": [...] }` (format 4),
+ * which the writer uses only when the kind has a Without list.
  */
 export interface BoardAutomationFilter {
-  priorities?: string[];
-  labels?: string[];
+  priorities?: BoardFilterList;
+  labels?: BoardFilterList;
 }
+
+/** One kind of a written filter: a bare list is With. */
+export type BoardFilterList = string[] | { with?: string[]; without?: string[] };
 
 /** The long form of a `condition.text`: whose message it reads, and its patterns. */
 export interface BoardTextMatchCondition {
@@ -9661,13 +9690,17 @@ export type BoardAutomationConfig = {
 /**
  * A column's built-in "Send first message" row in kangentic.json (format 3).
  * Written only where it differs from the default: `enabled` only as `false`,
- * `message` only when reworded. No key is the default, on with
- * `DEFAULT_FIRST_MESSAGE`. A reader takes only these two keys, and a wrong
- * type or a blank message is the default.
+ * `message` only when reworded, `filter` and `condition` (format 4) only when
+ * set. No key is the default, on with `DEFAULT_FIRST_MESSAGE` for every task.
+ * A wrong type or a blank message is the default.
  */
 export interface BoardFirstMessageConfig {
   enabled?: false;
   message?: string;
+  /** The row's Condition Task lines, as a row's `filter` writes them. */
+  filter?: BoardAutomationFilter;
+  /** The row's Condition Agent evaluation, as a row writes an Evaluation-only Condition. */
+  condition?: string;
 }
 
 export interface BoardColumnAutomations {

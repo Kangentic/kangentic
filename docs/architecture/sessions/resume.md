@@ -413,7 +413,9 @@ session manager announces it (`'transcript-path'`) and `persistHookTranscriptPat
 
   Either way the spawn is re-resolved `forceFresh`, with no recap and no notice. Where the
   column's first message takes the prompt (the task template by default,
-  `SpawnOverrides.firstMessage`; see [The column's first message](../automations/transition-engine.md#the-columns-first-message)),
+  `SpawnOverrides.firstMessage`; a row that is off or whose Condition misses the task leaves the
+  prompt to the column's message rows; see
+  [The column's first message](../automations/transition-engine.md#the-columns-first-message)),
   a column message the resume carried is treated as on any fresh spawn. One the caller lets follow
   it (`SpawnOverrides.carriedMessageJoinsTemplate`: an `immediate` message that is not a slash
   command, after a first message that is not one either) joins the opening after it, #1138. Any

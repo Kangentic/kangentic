@@ -177,7 +177,7 @@ modes and their failure handling: [Worktree creation](../worktrees/worktree-crea
    template by default), keystrokes for one line or a slash command. It is awaited, so the column's
    later messages and held messages go after it. An `immediate` column message that is not a slash
    command is already in it, after the first message (`carriedMessageJoinsTemplate`, #1138), unless
-   the first message is itself a slash command ([The column's first message](../automations/transition-engine.md#the-columns-first-message)). A CLI whose interactive session takes no starting prompt (`freshPromptDelivery:
+   the first message is itself a slash command. Where that row is off or its Condition misses the task, the opening is the column's own message ([The column's first message](../automations/transition-engine.md#the-columns-first-message)). A CLI whose interactive session takes no starting prompt (`freshPromptDelivery:
    'typed'`) takes this step on every fresh spawn, with no early agent: the engine hands its prompt
    back as `typedOpening` too. So does a [prompt too long for its command line](#a-prompt-too-long-for-its-command-line).
 5. **Discard.** Every path that does not adopt it discards it: a spawn whose launch changed, an

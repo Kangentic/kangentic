@@ -1216,7 +1216,15 @@ test.describe('The built-in Send first message row', () => {
     await page.evaluate(async (name) => {
       const lanes = await window.electronAPI.swimlanes.list();
       const lane = lanes.find((swimlane) => swimlane.name === name);
-      if (lane) await window.electronAPI.swimlanes.update({ id: lane.id, first_message_enabled: true, first_message: null });
+      if (lane) {
+        await window.electronAPI.swimlanes.update({
+          id: lane.id, first_message_enabled: true, first_message: null, first_message_filter: null, first_message_condition: null,
+        });
+      }
+      // The Column Manager opens on the board store's lanes, so the reset has to
+      // reach the store too, or a Condition an earlier test saved opens again.
+      const stores = (window as unknown as { __zustandStores?: { board: { getState: () => { loadBoard: () => Promise<void> } } } }).__zustandStores;
+      await stores?.board.getState().loadBoard();
     }, columnName);
   }
 
@@ -1334,12 +1342,16 @@ test.describe('The built-in Send first message row', () => {
     await builtIn().locator('[data-testid="column-first-message-edit"]').click();
     await expect(firstMessageDialog()).toBeVisible();
 
-    await test.step('the dialog holds only the Message: a fixed Name and Trigger, no Type, Condition or Frequency', async () => {
+    await test.step('the dialog holds a fixed Name and Trigger, a Condition closed and off, and the Message; no Type or Frequency', async () => {
       await expect(firstMessageDialog().locator('[data-testid="first-message-name"]')).toHaveValue('Send first message');
       await expect(firstMessageDialog().locator('[data-testid="first-message-name"]')).toHaveAttribute('readonly', '');
       await expect(firstMessageDialog()).toContainText("On task enter, a task's first agent only");
       await expect(firstMessageDialog().locator('[data-testid="edit-automation-type"]')).toHaveCount(0);
-      await expect(firstMessageDialog().locator('[data-testid="edit-automation-card-condition"]')).toHaveCount(0);
+      // #1303: the built-in row takes a Condition, which starts closed and off.
+      const condition = firstMessageDialog().locator('[data-testid="first-message-card-condition"]');
+      await expect(condition).toBeVisible();
+      await expect(condition).not.toHaveAttribute('data-open', 'true');
+      await expect(condition.locator('[data-testid="first-message-card-condition-switch"]')).toHaveAttribute('aria-checked', 'false');
       await expect(firstMessageDialog().locator('[data-testid="edit-automation-card-frequency"]')).toHaveCount(0);
       await expect(firstMessageDialog().locator('[data-testid="first-message-reset"]')).toHaveCount(0);
     });
@@ -1374,5 +1386,97 @@ test.describe('The built-in Send first message row', () => {
       await saveManager();
       await expect.poll(() => readLane('Executing')).toEqual({ first_message_enabled: false, first_message: '/opsx-apply ' });
     });
+  });
+
+  // #1303 (GitHub #1068): a Labels Without line on the built-in row, so a bug
+  // task opens on the column's own /fix-bug row instead.
+  test('takes a Labels Without Condition, shows its mark between the name and the Built-in pill, and saves it on the column', async () => {
+    await openColumn('Executing');
+    await builtIn().locator('[data-testid="column-first-message-edit"]').click();
+    await expect(firstMessageDialog()).toBeVisible();
+
+    const condition = firstMessageDialog().locator('[data-testid="first-message-card-condition"]');
+    await condition.locator('[data-testid="first-message-card-condition-header"]').click();
+    await expect(condition).toHaveAttribute('data-open', 'true');
+    await expect(condition.locator('[data-testid="first-message-condition-hint"]'))
+      .toHaveText("Other tasks open on the column's next message that matches them.");
+    await condition.locator('[data-testid="edit-automation-add-condition"]').click();
+    const menu = page.locator('[data-testid="edit-automation-add-condition-menu"]');
+    await expect(menu).toBeVisible();
+    // Enter only, and no Text match: the first message has no turn to read.
+    await expect(menu.locator('[data-testid="edit-automation-add-condition-reply"]')).toHaveCount(0);
+    await menu.locator('[data-testid="edit-automation-add-condition-labels"]').click();
+    await condition.locator('[data-testid="edit-automation-condition-line-labels-mode-without"]').click();
+    const field = condition.locator('[data-testid="edit-automation-condition-labels-without"]');
+    await field.fill('bug');
+    await field.press('Enter');
+    await expect(condition.getByText('bug', { exact: true })).toBeVisible();
+    // A click elsewhere in the dialog closes the suggestions whenever they open,
+    // so no popover can sit over Done.
+    await firstMessageDialog().locator('[data-testid="first-message-name"]').click();
+    await expect(page.locator('[data-testid="label-suggestions"]')).toHaveCount(0);
+    await expect(firstMessageDialog()).toBeVisible();
+    await firstMessageDialog().locator('[data-testid="first-message-done"]').click();
+    await expect(firstMessageDialog()).toHaveCount(0);
+
+    const mark = builtIn().locator('[data-testid="column-automation-condition-mark"]');
+    await expect(mark).toHaveAttribute('aria-label', 'Condition: for label without "bug".');
+    // Name, then the mark, then the Built-in pill.
+    const order = await builtIn().evaluate((row) => {
+      const name = Array.from(row.querySelectorAll('span')).find((span) => span.textContent === 'Send first message');
+      const markNode = row.querySelector('[data-testid="column-automation-condition-mark"]');
+      const pill = row.querySelector('[data-testid="column-first-message-builtin"]');
+      if (!name || !markNode || !pill) return null;
+      const follows = (first: Element, second: Element) => (first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+      return follows(name, markNode) && follows(markNode, pill);
+    });
+    expect(order).toBe(true);
+    await expect(builtIn().locator('[aria-description="Unsaved"]')).toHaveCount(1);
+
+    await saveManager();
+    await expect.poll(() => page.evaluate(async () => {
+      const lanes = await window.electronAPI.swimlanes.list();
+      const lane = lanes.find((swimlane) => swimlane.name === 'Executing');
+      return lane ? { filter: lane.first_message_filter, condition: lane.first_message_condition } : undefined;
+    })).toEqual({ filter: { priorities: { with: [], without: [] }, labels: { with: [], without: ['bug'] } }, condition: null });
+  });
+
+  // #1303: the row's dirty dot compares the filter AND the Evaluation. A change
+  // to the Evaluation alone, with no Task line, has to light it and has to save.
+  test('an Evaluation-only Condition marks the row unsaved and saves on the column', async () => {
+    const setAutomationAgent = (choice: { agent: string | null; model: string | null }) => page.evaluate(async (next) => {
+      const stores = (window as unknown as {
+        __zustandStores: { config: { getState: () => { updateConfig: (partial: object) => Promise<unknown> } } };
+      }).__zustandStores;
+      await stores.config.getState().updateConfig({ automation: next });
+    }, choice);
+    await setAutomationAgent({ agent: 'claude', model: 'sonnet' });
+    try {
+      await openColumn('Executing');
+      await expect(builtIn()).toBeVisible();
+      await expect(builtIn().locator('[aria-description="Unsaved"]')).toHaveCount(0);
+      await builtIn().locator('[data-testid="column-first-message-edit"]').click();
+      await expect(firstMessageDialog()).toBeVisible();
+
+      const condition = firstMessageDialog().locator('[data-testid="first-message-card-condition"]');
+      await condition.locator('[data-testid="first-message-card-condition-header"]').click();
+      await condition.locator('[data-testid="edit-automation-add-condition"]').click();
+      await page.locator('[data-testid="edit-automation-add-condition-menu"]')
+        .locator('[data-testid="edit-automation-add-condition-evaluation"]').click();
+      await condition.locator('[data-testid="edit-automation-condition"]').fill('The task is a bug report');
+      await firstMessageDialog().locator('[data-testid="first-message-done"]').click();
+      await expect(firstMessageDialog()).toHaveCount(0);
+
+      await expect(builtIn().locator('[aria-description="Unsaved"]')).toHaveCount(1);
+
+      await saveManager();
+      await expect.poll(() => page.evaluate(async () => {
+        const lanes = await window.electronAPI.swimlanes.list();
+        const lane = lanes.find((swimlane) => swimlane.name === 'Executing');
+        return lane ? { filter: lane.first_message_filter, condition: lane.first_message_condition } : undefined;
+      })).toEqual({ filter: null, condition: 'The task is a bug report' });
+    } finally {
+      await setAutomationAgent({ agent: null, model: null });
+    }
   });
 });

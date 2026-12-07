@@ -34,9 +34,12 @@ Every row also takes guards, a Condition (its Task lines in `filter`, its text l
 - **`filter`**: which tasks the row runs for (#872), checked in code before anything else:
   `{ "priorities": ["High", "Urgent"], "labels": ["openspec"] }`. `priorities` are this project's
   priority level names, any case; `labels` are task labels. Each list matches any of its values,
-  either may be left out, and both must match when both are given. A task that does not match
+  either may be left out, and both must match when both are given. A kind may instead be
+  `{ "with": [...], "without": [...] }` (#1303): `with` matches a task that has one of its values,
+  `without` a task that has none of them (`{ "labels": { "without": ["bug"] } }` runs for every
+  task not labeled `bug`). A kind with no `without` list reads back as the bare list. A task that does not match
   leaves no run behind. Omit or `null` for every task. A level name the project does not have, or
-  a shape other than those two lists, is refused, naming the levels.
+  any other shape, is refused, naming the levels.
 - **`condition`**: when the row runs: a Text match, an Agent evaluation, or both in one object
   (`{ "text": ..., "agent": ... }`), the Text match checked first so a miss costs no agent call.
   Omit or `null` to always run. A no or a miss is not a run, so the next trigger checks it again.

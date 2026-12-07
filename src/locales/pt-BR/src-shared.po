@@ -482,9 +482,17 @@ msgid "for label {labels}"
 msgstr "para o rótulo {labels}"
 
 #: src/shared/automation-describe.ts
+msgid "for label without {labels}"
+msgstr ""
+
+#: src/shared/automation-describe.ts
 #, fuzzy
 msgid "for priority {levels}"
 msgstr "para a prioridade {levels}"
+
+#: src/shared/automation-describe.ts
+msgid "for priority without {levels}"
+msgstr ""
 
 #: src/shared/dictation-languages.ts
 #, fuzzy

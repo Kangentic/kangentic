@@ -15,6 +15,7 @@ import { writeTransaction } from '../transaction';
 const WORKFLOW_HOLDS_RELEASED_FLAG = 'workflow_task_holds_released_at';
 const TEXT_MATCH_NOT_STRIPPED_FLAG = 'text_match_not_stripped_at';
 const ARTIFACTS_FOLDED_FLAG = 'artifacts_folded_at';
+const TASK_FILTERS_TWO_LISTS_FLAG = 'task_filters_two_lists_at';
 
 export function runProjectMigrations(db: Database.Database): void {
   db.exec(`
@@ -2294,6 +2295,69 @@ export function runProjectMigrations(db: Database.Database): void {
   stripLegacyTextMatchNot(db);
 
   createIssueLinksTable(db);
+
+  // Migration: the Condition on a column's built-in "Send first message" row
+  // (#1303). Task lines as filter JSON and an Agent evaluation's text, NULL for
+  // none, which sends to every task as before.
+  const firstMessageConditionColumns = new Set((db.pragma('table_info(swimlanes)') as Array<{ name: string }>).map((column) => column.name));
+  if (!firstMessageConditionColumns.has('first_message_filter')) {
+    db.exec('ALTER TABLE swimlanes ADD COLUMN first_message_filter TEXT DEFAULT NULL');
+  }
+  if (!firstMessageConditionColumns.has('first_message_condition')) {
+    db.exec('ALTER TABLE swimlanes ADD COLUMN first_message_condition TEXT DEFAULT NULL');
+  }
+
+  rewriteTaskFiltersToTwoLists(db);
+}
+
+/**
+ * Migration: a filter kind is `{ with, without }` now (#1303), and the database
+ * holds that one shape. Rewrites every row's `filter_json` from the bare lists
+ * builds before wrote (`{"priorities":[1],"labels":["bug"]}` becomes
+ * `{"priorities":{"with":[1],"without":[]},"labels":{"with":["bug"],"without":[]}}`).
+ * The row matches the same tasks after: a bare list is With.
+ *
+ * Once per database, through `schema_meta`. The reader still takes a bare list,
+ * so a repeat run would change nothing, but the flag keeps it from reading
+ * every row on every open. The shapes are written out here rather than
+ * imported from `automation-filter.ts`, so this step keeps its meaning if that
+ * module changes.
+ */
+function rewriteTaskFiltersToTwoLists(db: Database.Database): void {
+  const rewritten = db.prepare('SELECT value FROM schema_meta WHERE key = ?').get(TASK_FILTERS_TWO_LISTS_FLAG);
+  if (rewritten !== undefined) return;
+  const toTwoLists = (value: unknown): { with: unknown[]; without: unknown[] } => {
+    if (Array.isArray(value)) return { with: value, without: [] };
+    if (value && typeof value === 'object') {
+      const record = value as Record<string, unknown>;
+      return {
+        with: Array.isArray(record.with) ? record.with : [],
+        without: Array.isArray(record.without) ? record.without : [],
+      };
+    }
+    return { with: [], without: [] };
+  };
+  writeTransaction(db, () => {
+    const rows = db.prepare('SELECT id, filter_json FROM column_automations WHERE filter_json IS NOT NULL')
+      .all() as Array<{ id: string; filter_json: string }>;
+    const update = db.prepare('UPDATE column_automations SET filter_json = ? WHERE id = ?');
+    for (const row of rows) {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(row.filter_json);
+      } catch {
+        // report-ok: a malformed blob already reads as no Task lines; it is left as it is
+        continue;
+      }
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) continue;
+      const record = parsed as Record<string, unknown>;
+      const filter = { priorities: toTwoLists(record.priorities), labels: toTwoLists(record.labels) };
+      const empty = [filter.priorities, filter.labels].every((list) => list.with.length === 0 && list.without.length === 0);
+      // An empty filter is stored as null, as the repository writes one.
+      update.run(empty ? null : JSON.stringify(filter), row.id);
+    }
+    db.prepare('INSERT INTO schema_meta (key, value) VALUES (?, ?)').run(TASK_FILTERS_TWO_LISTS_FLAG, new Date().toISOString());
+  })();
 }
 
 /**

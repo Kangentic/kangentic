@@ -132,6 +132,9 @@ const SWIMLANE_FIELD_SHARING: Record<keyof Swimlane, FieldSharing> = {
   // structural; pinned by the 'first message' block below.
   first_message_enabled: 'team',
   first_message: 'team',
+  // Its Condition (#1303), written under the same firstMessage key.
+  first_message_filter: 'team',
+  first_message_condition: 'team',
   // DB-only: identity / ordering / runtime state / timestamp - never team config.
   id: 'db-only',
   position: 'db-only',
@@ -168,7 +171,7 @@ const ROUNDTRIP_CASES: Array<{ field: keyof Swimlane; configKey: keyof BoardColu
  *   plan_exit_target_id - emitted as `planExitTarget` resolved BY NAME.
  * Listed so the coverage test below stays exhaustive.
  */
-const STRUCTURAL_TEAM_FIELDS: Array<keyof Swimlane> = ['name', 'role', 'plan_exit_target_id', 'first_message_enabled', 'first_message'];
+const STRUCTURAL_TEAM_FIELDS: Array<keyof Swimlane> = ['name', 'role', 'plan_exit_target_id', 'first_message_enabled', 'first_message', 'first_message_filter', 'first_message_condition'];
 
 function makeSwimlane(overrides: Partial<Swimlane> = {}): Swimlane {
   return {
@@ -196,6 +199,8 @@ function makeSwimlane(overrides: Partial<Swimlane> = {}): Swimlane {
     max_agents: null,
     first_message_enabled: true,
     first_message: null,
+    first_message_filter: null,
+    first_message_condition: null,
     created_at: '2025-01-01T00:00:00.000Z',
     ...overrides,
   };
@@ -324,6 +329,33 @@ describe('board-config parity: the first message (automations.firstMessage)', ()
       columns: [{ id: 'lane-review', name: 'Review', automations: { firstMessage } }],
     } as unknown as BoardConfig);
     expect(hoisted.updateCalls.find((call) => call.id === 'lane-review')).toMatchObject(expected);
+  });
+
+  it('round-trips the row Condition: Task lines by level name and the Evaluation (#1303)', () => {
+    const filter = { priorities: { with: [4], without: [] }, labels: { with: [], without: ['bug', 'feature'] } };
+    hoisted.lanes = [makeSwimlane({ id: 'lane-review', first_message_filter: filter, first_message_condition: 'The task is a bug fix' })];
+    const config = buildBoardConfigFromDb({ projectId: 'p', existingTeamConfig: null, fingerprint: 'fp' });
+    expect(firstMessageOf(config, 'lane-review')).toEqual({
+      filter: { priorities: ['Urgent'], labels: { without: ['bug', 'feature'] } },
+      condition: 'The task is a bug fix',
+    });
+
+    hoisted.lanes = [makeSwimlane({ id: 'lane-review' })];
+    applyBoardConfigToDb('p', config);
+    expect(hoisted.updateCalls.find((call) => call.id === 'lane-review'))
+      .toMatchObject({ first_message_filter: filter, first_message_condition: 'The task is a bug fix' });
+  });
+
+  it('keeps the column\'s Condition when the file\'s cannot be read, rather than sending to every task', () => {
+    const filter = { priorities: { with: [], without: [] }, labels: { with: [], without: ['bug'] } };
+    hoisted.lanes = [makeSwimlane({ id: 'lane-review', name: 'Review', first_message_filter: filter, first_message_condition: 'Kept' })];
+    const result = applyBoardConfigToDb('p', {
+      version: 4,
+      columns: [{ id: 'lane-review', name: 'Review', automations: { firstMessage: { message: '/new', filter: { labels: 'bug' } } } }],
+    } as unknown as BoardConfig);
+    expect(hoisted.updateCalls.find((call) => call.id === 'lane-review'))
+      .toMatchObject({ first_message: '/new', first_message_filter: filter, first_message_condition: 'Kept' });
+    expect(result.warnings.join('\n')).toContain('Kept the column\'s current first message Condition');
   });
 
   it('never writes or applies one for To Do or Done, which start no agent', () => {

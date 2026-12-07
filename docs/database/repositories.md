@@ -79,6 +79,7 @@ Operates on a per-project DB.
 | `update(input)` | Partial update -- only provided fields are changed |
 | `reorder(ids)` | Set positions from ordered array. Enforces constraints: todo must be position 0, custom columns (role=null) cannot be position 0. |
 | `delete(id)` | Delete a custom column. System columns (`todo`, `done`) cannot be deleted. Columns with tasks cannot be deleted. Also cleans up related transitions and dangling `plan_exit_target_id` references. |
+| `remapFirstMessageFilterPriorities(mapping)` | Remap the priority levels in every column's `first_message_filter` (the first message's Condition) with the mapping the tasks take, in the remap's transaction (#1303). |
 
 ## AutomationRepository
 

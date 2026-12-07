@@ -17,6 +17,7 @@ import { resolveTask } from '../commands/task-resolver';
 import type { InspectedToolName, ToolArgumentNotices } from './tool-call-logging';
 import type { CommandContext } from '../commands';
 import type { PlanApproval } from '../../../shared/types';
+import { AGENT_CONDITION_MAX_LENGTH } from '../../../shared/final-line-match';
 import { PERSON_GATE_LINE } from '../../workflows/workflow-wait';
 import type { ProjectMention } from './project-mention';
 import { LABEL_ENTRY_GUIDE, LABEL_ENTRY_SCHEMA, PRIORITY_GUIDE, PRIORITY_SCHEMA } from './label-priority-schema';
@@ -1034,6 +1035,13 @@ export function registerTaskTools(
   const FIRST_MESSAGE_ENABLED_DESCRIPTION = 'Whether the column\'s built-in "Send first message" row is on. It is what a task\'s first agent in this column opens on (a task created or promoted into it, or moved in from To Do). Off, the column\'s own first On enter message opens instead, a slash command included. Not settable on To Do or Done.';
   const FIRST_MESSAGE_DESCRIPTION = 'The built-in row\'s message, with template variables (e.g. "/opsx-apply {{title}}"). Null restores the default, {{task_xml}}{{workflow_xml}}{{attachments}}: the task, a workflow task\'s instructions, and its attachments. Not settable on To Do or Done.';
 
+  // A loose record, as kangentic_set_automations takes a row's filter: the
+  // handler reads it whole and refuses a key it does not know, which a zod
+  // object would strip before the handler saw it.
+  const FIRST_MESSAGE_FILTER_SCHEMA = z.record(z.string(), z.unknown());
+  const FIRST_MESSAGE_FILTER_DESCRIPTION = 'The built-in row\'s Condition Task lines: { "priorities": ..., "labels": ... }, each a list (the task has any of them) or { "with": [...], "without": [...] } (without: it has none of them). Priorities by level name. A task it misses gets no first message, so the column\'s first matching On enter message opens its agent instead. Null clears. Not settable on To Do or Done.';
+  const FIRST_MESSAGE_CONDITION_DESCRIPTION = 'The built-in row\'s Agent evaluation: a statement the Automation agent judges before a task\'s first agent starts (e.g. "The task is a bug fix"), with template variables. A no is a miss, as for firstMessageFilter. Null clears. Not settable on To Do or Done.';
+
   // --- kangentic_update_column ---
   server.registerTool(
     'kangentic_update_column',
@@ -1056,6 +1064,8 @@ export function registerTaskTools(
         maxAgents: z.number().int().min(1).nullable().optional().describe('How many agents run in this column at once. Other tasks wait and start in the order they entered the column. 1 runs one at a time. Null for no limit.'),
         firstMessageEnabled: z.boolean().optional().describe(FIRST_MESSAGE_ENABLED_DESCRIPTION),
         firstMessage: z.string().max(4000).nullable().optional().describe(FIRST_MESSAGE_DESCRIPTION),
+        firstMessageFilter: FIRST_MESSAGE_FILTER_SCHEMA.nullable().optional().describe(FIRST_MESSAGE_FILTER_DESCRIPTION),
+        firstMessageCondition: z.string().max(AGENT_CONDITION_MAX_LENGTH).nullable().optional().describe(FIRST_MESSAGE_CONDITION_DESCRIPTION),
         sessionTarget: SESSION_TARGET_SCHEMA.optional().describe(SESSION_TARGET_DESCRIPTION),
         sessionSpawnStrategy: SESSION_SPAWN_STRATEGY_SCHEMA.optional().describe(SESSION_SPAWN_STRATEGY_DESCRIPTION),
         planExitTargetColumn: z.string().nullable().optional().describe('Column to auto-move the task to when an agent in plan mode exits planning. Null to disable.'),
@@ -1064,7 +1074,7 @@ export function registerTaskTools(
       }),
       annotations: MUTATING_ANNOTATIONS,
     },
-    async ({ column, name, description, color, icon, autoSpawn, autoCommand, autoCommandMode, agentOverride, modelOverride, effortOverride, permissionMode, handoffContext, maxAgents, firstMessageEnabled, firstMessage, sessionTarget, sessionSpawnStrategy, planExitTargetColumn, planApproval, project }) => withProject(resolver, project, (ctx) => callHandler('update_column', {
+    async ({ column, name, description, color, icon, autoSpawn, autoCommand, autoCommandMode, agentOverride, modelOverride, effortOverride, permissionMode, handoffContext, maxAgents, firstMessageEnabled, firstMessage, firstMessageFilter, firstMessageCondition, sessionTarget, sessionSpawnStrategy, planExitTargetColumn, planApproval, project }) => withProject(resolver, project, (ctx) => callHandler('update_column', {
       column,
       name: name ?? undefined,
       description: description === undefined ? undefined : description,
@@ -1081,6 +1091,8 @@ export function registerTaskTools(
       maxAgents,
       firstMessageEnabled,
       firstMessage: firstMessage === undefined ? undefined : firstMessage,
+      firstMessageFilter: firstMessageFilter === undefined ? undefined : firstMessageFilter,
+      firstMessageCondition: firstMessageCondition === undefined ? undefined : firstMessageCondition,
       sessionTarget: sessionTarget ?? undefined,
       sessionSpawnStrategy: sessionSpawnStrategy ?? undefined,
       planExitTargetColumn: planExitTargetColumn === undefined ? undefined : planExitTargetColumn,
@@ -1109,6 +1121,8 @@ export function registerTaskTools(
         maxAgents: z.number().int().min(1).nullable().optional().describe('How many agents run in this column at once. Other tasks wait and start in the order they entered the column. 1 runs one at a time. Null for no limit.'),
         firstMessageEnabled: z.boolean().optional().describe(FIRST_MESSAGE_ENABLED_DESCRIPTION),
         firstMessage: z.string().max(4000).nullable().optional().describe(FIRST_MESSAGE_DESCRIPTION),
+        firstMessageFilter: FIRST_MESSAGE_FILTER_SCHEMA.nullable().optional().describe(FIRST_MESSAGE_FILTER_DESCRIPTION),
+        firstMessageCondition: z.string().max(AGENT_CONDITION_MAX_LENGTH).nullable().optional().describe(FIRST_MESSAGE_CONDITION_DESCRIPTION),
         sessionTarget: SESSION_TARGET_SCHEMA.optional().describe(SESSION_TARGET_DESCRIPTION),
         sessionSpawnStrategy: SESSION_SPAWN_STRATEGY_SCHEMA.optional().describe(SESSION_SPAWN_STRATEGY_DESCRIPTION),
         planExitTargetColumn: z.string().optional().describe('Column to auto-move the task to when an agent in plan mode exits planning.'),
@@ -1118,7 +1132,7 @@ export function registerTaskTools(
       }),
       annotations: MUTATING_ANNOTATIONS,
     },
-    async ({ name, description, color, icon, autoSpawn, autoCommand, autoCommandMode, agentOverride, modelOverride, effortOverride, permissionMode, handoffContext, maxAgents, firstMessageEnabled, firstMessage, sessionTarget, sessionSpawnStrategy, planExitTargetColumn, planApproval, position, project }) => withProject(resolver, project, (ctx) => callHandler('create_column', {
+    async ({ name, description, color, icon, autoSpawn, autoCommand, autoCommandMode, agentOverride, modelOverride, effortOverride, permissionMode, handoffContext, maxAgents, firstMessageEnabled, firstMessage, firstMessageFilter, firstMessageCondition, sessionTarget, sessionSpawnStrategy, planExitTargetColumn, planApproval, position, project }) => withProject(resolver, project, (ctx) => callHandler('create_column', {
       name,
       description,
       color,
@@ -1134,6 +1148,8 @@ export function registerTaskTools(
       maxAgents,
       firstMessageEnabled,
       firstMessage: firstMessage === undefined ? undefined : firstMessage,
+      firstMessageFilter: firstMessageFilter === undefined ? undefined : firstMessageFilter,
+      firstMessageCondition: firstMessageCondition === undefined ? undefined : firstMessageCondition,
       sessionTarget,
       sessionSpawnStrategy,
       planExitTargetColumn,

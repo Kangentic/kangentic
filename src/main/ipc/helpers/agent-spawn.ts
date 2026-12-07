@@ -18,7 +18,7 @@ import { resolveBrowserAutomationConfig } from '../../browser/browser-automation
 import { buildSessionHistoryReference } from '../../agent/handoff/session-history-reference';
 import { DEFAULT_AGENT, NEVER_AUTO_SPAWN_ROLES } from '../../../shared/types';
 import type { Task, Swimlane, Project, AutoCommandMode, LaunchStartPath } from '../../../shared/types';
-import { firstMessageTemplateFor } from '../../../shared/first-message';
+import { createFirstMessageGate } from '../../automations/first-message-gate';
 import { showAutomationNotification } from '../../automations/shared/show-automation-notification';
 import { reportAutomationFailures } from './automation-failures';
 import type { IpcContext } from '../ipc-context';
@@ -408,10 +408,6 @@ export async function spawnAgent(options: AgentSpawnOptions): Promise<void> {
     options.toLane,
     loadTaskProfile(context, task, options.projectPath),
   ) ?? options.toLane;
-  // What a fresh start in this column opens on: the column's first message, or
-  // nothing when this is not the task's first agent here or the row is off.
-  const firstMessageTemplate = skipPromptTemplate === true ? undefined : firstMessageTemplateFor(toLane);
-
   // Resolve the owning project once: used for the default-agent fallback below
   // and to tag every log this spawn emits with [projectName] (see
   // project-log-context.ts). When no project id is supplied the body runs
@@ -647,6 +643,40 @@ export async function spawnAgent(options: AgentSpawnOptions): Promise<void> {
     tasks,
   });
 
+  /**
+   * The column the task came FROM, for `{{fromColumn}}` and a webhook payload.
+   * A drag move already carries it as the settings-source lane; every other
+   * entry point (create, promote, MCP create, unarchive) passes the `'*'`
+   * wildcard, which means there is no specific source to name.
+   */
+  const resolveFromColumn = (): Swimlane | null => {
+    if (options.settingsSourceLane) return options.settingsSourceLane;
+    if (fromSwimlaneId === '*') return null;
+    try {
+      return getProjectRepos(context, options.projectId).swimlanes.getById(fromSwimlaneId) ?? null;
+    } catch (error) {
+      // No project open is a refusal, which the reporter skips, and a database that will
+      // not open was marked by the open-failure notifier. What is left is a query that
+      // failed: `{{fromColumn}}` then resolves empty in the column's automations. A
+      // template variable resolving empty is the right degradation here; refusing to run
+      // the automations would not be.
+      handlerStepReporter.report(error, { tags: { area: 'spawn', step: 'from_column_read' } });
+      return null;
+    }
+  };
+
+  // What a fresh start in this column opens on: the column's first message, or
+  // nothing when this is not the task's first agent here, the row is off, or
+  // its Condition misses this task (#1303). Decided once, on first read: its
+  // Evaluation rides the enter group's Condition call when there is one.
+  const firstMessageGate = createFirstMessageGate({
+    lane: toLane,
+    task,
+    skip: skipPromptTemplate === true,
+    checkAlone: (rows, limits) => engine.checkRowConditions(task, toLane, 'enter', rows, { fromColumn: resolveFromColumn(), toColumn: toLane }, limits),
+    signal,
+  });
+
   // Handoff also requires a previous session to exist, a project context,
   // and the target column's handoff_context toggle to be enabled (default: false).
   // When disabled (default), the agent change is still detected but no context
@@ -740,11 +770,14 @@ export async function spawnAgent(options: AgentSpawnOptions): Promise<void> {
     // so the message can ride the new agent's opening (#1138, below).
     const taskBeforeSpawn = tasks.getById(task.id) ?? task;
     const resolvedColumnMessage = canTaskRunAutomations(taskBeforeSpawn).ok
-      ? resolveColumnMessage(getProjectRepos(context, options.projectId).automations.listForColumn(toLane.id))
+      ? resolveColumnMessage(getProjectRepos(context, options.projectId).automations.listForColumn(toLane.id), taskBeforeSpawn)
       : null;
     // A handoff runs no enter group, so nothing here can check a row's
     // Condition or Frequency. Sending a guarded row would skip both; it is
-    // left unsent, as the runner leaves a row it cannot check.
+    // left unsent, as the runner leaves a row it cannot check. Task lines are
+    // checked in code above, so the first row they match is the column's
+    // message: a first message whose Condition stood aside for this task hands
+    // the opening to that row, as a fresh start does (#1303).
     const columnMessage = resolvedColumnMessage && !resolvedColumnMessage.guarded ? resolvedColumnMessage : null;
     if (resolvedColumnMessage?.guarded) {
       console.log(`[spawnAgent] Handoff for task ${task.id.slice(0, 8)}: the column's message has a Condition or Frequency limit, so it is not sent.`);
@@ -772,6 +805,10 @@ export async function spawnAgent(options: AgentSpawnOptions): Promise<void> {
         : interpolateTemplate(effectiveAutoCommand, templateVariables);
     }
     const columnMode = columnMessage?.mode ?? 'immediate';
+    // No enter group runs on a handoff, so an Evaluation is asked on its own here.
+    const firstMessageTemplate = await firstMessageGate.resolve();
+    // An Evaluation asked alone may have waited on a model call.
+    signal?.throwIfAborted();
     // A message that may follow the template (`canFollowTemplate`) goes in the
     // new agent's opening, after the history pointer (and the task template
     // when there is one), with the held messages after it. Any other goes
@@ -970,28 +1007,6 @@ export async function spawnAgent(options: AgentSpawnOptions): Promise<void> {
   let startedAgentInGroup = false;
 
   /**
-   * The column the task came FROM, for `{{fromColumn}}` and a webhook payload.
-   * A drag move already carries it as the settings-source lane; every other
-   * entry point (create, promote, MCP create, unarchive) passes the `'*'`
-   * wildcard, which means there is no specific source to name.
-   */
-  const resolveFromColumn = (): Swimlane | null => {
-    if (options.settingsSourceLane) return options.settingsSourceLane;
-    if (fromSwimlaneId === '*') return null;
-    try {
-      return getProjectRepos(context, options.projectId).swimlanes.getById(fromSwimlaneId) ?? null;
-    } catch (error) {
-      // No project open is a refusal, which the reporter skips, and a database that will
-      // not open was marked by the open-failure notifier. What is left is a query that
-      // failed: `{{fromColumn}}` then resolves empty in the column's automations. A
-      // template variable resolving empty is the right degradation here; refusing to run
-      // the automations would not be.
-      handlerStepReporter.report(error, { tags: { area: 'spawn', step: 'from_column_read' } });
-      return null;
-    }
-  };
-
-  /**
    * Type in the opening prompt a spawn's command line could not carry
    * (`SpawnOutcome.typedOpening`), and wait for it, exactly as everything waits
    * behind a prompt that rode the command line. An agent left with no first
@@ -1118,6 +1133,10 @@ export async function spawnAgent(options: AgentSpawnOptions): Promise<void> {
     // included, which then opens the task's first agent. Where the slot holds
     // the column's first message, a message that may follow it
     // (`canFollowTemplate`) goes in the same opening, after it (`joinsTemplate`).
+    // Settled by the enter group's Condition call when it made one, else asked here.
+    const firstMessageTemplate = await firstMessageGate.resolve();
+    // An Evaluation asked alone may have waited on a model call.
+    signal?.throwIfAborted();
     const overrideBeforeTake = pendingTaskOverride;
     const message = takeMessage(pendingPrompt?.message ?? '');
     const promptSlotOpen = canResumeDestination || firstMessageTemplate === undefined;
@@ -1465,6 +1484,8 @@ export async function spawnAgent(options: AgentSpawnOptions): Promise<void> {
       onProgress: createProgressCallback(context.mainWindow, task.id),
       fromColumn: resolveFromColumn(),
       toColumn: toLane,
+      // The first message's Evaluation rides the group's one Condition call.
+      joinCondition: firstMessageGate.joinCondition ?? undefined,
     });
     // The runner recorded every row; this is the other sink, the one that
     // interrupts, and it is rationed per automation per minute.

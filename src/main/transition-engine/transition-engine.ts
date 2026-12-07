@@ -20,7 +20,7 @@ import type {
   ResumeEvidenceSummary,
   SpawnSessionInput,
 } from '../../shared/types';
-import { runAutomations, SENT_WITH_THE_MOVE, type AgentStartReport, type AutomationRunSummary } from '../automations/automation-runner';
+import { runAutomations, SENT_WITH_THE_MOVE, type AgentStartReport, type AutomationRunSummary, type ConditionCheckResult, type JoinedCondition } from '../automations/automation-runner';
 import { applyParkedRevision } from '../automations/sent-message-runs';
 import { automationNeedsAgent, canTaskRunAutomations } from '../../shared/automation-manifest';
 import { englishText } from '../../shared/i18n/english';
@@ -394,6 +394,8 @@ interface AutomationGroupOptions {
   reportsUserMessages?: boolean;
   /** Turn end only: Conditions the caller already answered (see `RunAutomationsOptions`). */
   conditionAnswers?: ReadonlyMap<string, RunConditionAnswer>;
+  /** Enter only: the column first message Evaluation, asked in the group call. See RunAutomationsOptions. */
+  joinCondition?: JoinedCondition;
   /** Turn end only: why a Condition without an answer could not be checked. */
   conditionUnavailableReason?: string;
   /** Turn end only: the call that ran without answering (a timeout), so its skips link to it. */
@@ -691,6 +693,31 @@ export class TransitionEngine {
     return this.services.checkConditions(input, limits, call);
   }
 
+  /**
+   * Answer some rows' Conditions with one call outside any group, each
+   * Condition's variables resolved as an enter row's would be. The column's
+   * first message asks its Evaluation here when no enter group made a call it
+   * could ride (#1303).
+   */
+  async checkRowConditions(
+    task: Task,
+    column: Swimlane,
+    trigger: AutomationTrigger,
+    rows: ColumnAutomation[],
+    options: { fromColumn?: Swimlane | null; toColumn?: Swimlane | null },
+    limits: ConditionCheckLimits,
+  ): Promise<ConditionCheckResult> {
+    const templateVars = this.resolveGroupTemplateVars(task, column, trigger, options);
+    const outcome = await this.checkConditions(
+      this.conditionCheckInput(task, column, trigger, rows, templateVars, options),
+      limits,
+      this.conditionCheckCall(task, column),
+    );
+    return outcome.ok
+      ? { ok: true, answers: outcome.answers }
+      : { ok: false, reason: outcome.reason, callId: outcome.callId ?? null };
+  }
+
   /** The shared body: template variables, the adapter context, and the runner. */
   private async runAutomationGroup(
     automations: ColumnAutomation[],
@@ -717,6 +744,7 @@ export class TransitionEngine {
       agentEndingReason: options.agentEndingReason,
       groupBudgetMs: options.groupBudgetMs,
       conditionAnswers: options.conditionAnswers,
+      joinCondition: options.joinCondition,
       conditionUnavailableReason: options.conditionUnavailableReason,
       conditionUnavailableCallId: options.conditionUnavailableCallId,
       // A Text match reads it in code. Left undefined, not null, on enter and

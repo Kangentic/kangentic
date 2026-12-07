@@ -41,6 +41,8 @@ sources:
 | max_agents | INTEGER | | NULL |
 | first_message_enabled | INTEGER | NOT NULL | 1 |
 | first_message | TEXT | | NULL |
+| first_message_filter | TEXT | | NULL |
+| first_message_condition | TEXT | | NULL |
 
 Valid role values: `todo`, `done`, or NULL (custom column). The column has no CHECK constraint, and
 roles that have since left the union (`planning`, `running`, `backlog`) genuinely shipped, so the
@@ -81,6 +83,12 @@ a task's first agent in the column opens on (see
 (`normalizeFirstMessage`). On with
 NULL is what a first agent got before the row existed. To Do and Done always hold the default.
 Every Board Profile shares both.
+
+`first_message_filter` and `first_message_condition` are that row's Condition (#1303): its Task
+lines as JSON in the two-list shape `column_automations.filter_json` holds, and its Agent
+evaluation as text. NULL is none, and the row then opens every task's first agent. A task the
+Condition misses gets no first message for that spawn. `BACKLOG_REMAP_PRIORITIES` remaps the levels
+in `first_message_filter` with the tasks' own (`remapFirstMessageFilterPriorities`).
 
 Per-column session model (two orthogonal axes; see `src/shared/types.ts` and [Isolated Sessions](../architecture/sessions/spawn-flow.md#isolated-sessions-per-column-session-model)):
 - `session_target` (renamed from the original `session_strategy`): `main` (default, the task's main session) or `isolated` (a separate, context-isolated session keyed by the swimlane id). See `SessionTarget`.
@@ -269,7 +277,7 @@ Key/value flags for data migrations that cannot answer "have I run" from the dat
 | key | TEXT | PRIMARY KEY | |
 | value | TEXT | NOT NULL | |
 
-Seven keys so far. `folder_owner_token` is this database's half of the ownership proof, mirrored in `.kangentic/project-owner.json` and written only when the database claims the folder (see [On Project Open](../architecture/worktrees/worktree-lifecycle.md#on-project-open)). The automations migration writes `automations_migrated_at`. That migration is one-way and deliberately
+Eight keys so far. `folder_owner_token` is this database's half of the ownership proof, mirrored in `.kangentic/project-owner.json` and written only when the database claims the folder (see [On Project Open](../architecture/worktrees/worktree-lifecycle.md#on-project-open)). The automations migration writes `automations_migrated_at`. That migration is one-way and deliberately
 leaves its source rows in `actions` and `swimlane_transitions` for an older build to read, so the
 presence of converted rows proves nothing: a board could legitimately have automations and no
 transitions, or both.
@@ -301,6 +309,12 @@ written it is one a user typed, meaning not, and a repeat run would strip it.
 stopped being part of its `artifactKey`. It also re-keys `dismissed_artifacts` and gives a nameless
 row the name another task in the project gives the link. A later change to the key rules gets its
 own key, so the fold does not rerun.
+
+`task_filters_two_lists_at` marks the one run of `rewriteTaskFiltersToTwoLists` (migration 121 in
+[migrations.md](migrations.md)), which rewrites every `column_automations.filter_json` from the bare
+lists builds before #1303 wrote to the `{ with, without }` form per kind. An empty filter becomes
+NULL, and a blob that does not parse is left as it is. The reader still takes a bare list, so the
+key only spares every later open a full scan of the table.
 
 Distinct from `project_meta`, which holds live per-project state (the `display_id` high-water
 mark) rather than migration bookkeeping.
@@ -348,8 +362,13 @@ lines dropped (`normalizeTextMatch`). A pattern that starts with `!` means not. 
 kinds, and both must hold (#872): the runner checks the Text match first. `AutomationRepository.replaceForColumn`
 stores `final_line` only on a `turn_end` row, so a writer that slips past the editor, the file
 reader and the MCP refusals still cannot leave a Text match on a trigger with no final message.
-`filter_json` is the Condition's Task lines (#872), `{ "priorities": [levels], "labels": [...] }`,
-levels by number as `tasks.priority` holds them (`src/shared/automation-filter.ts`). NULL is none.
+`filter_json` is the Condition's Task lines (#872), each kind two lists since #1303:
+`{ "priorities": { "with": [levels], "without": [levels] }, "labels": { "with": [...], "without": [...] } }`,
+levels by number as `tasks.priority` holds them (`src/shared/automation-filter.ts`). `with` holds
+for a task that has one of its values and `without` for one that has none, each list checked only
+when it has entries. The database always stores this object form, and the reader still takes a bare
+list as `with`. An older build reads an object-form kind as no Task lines, so it runs the row for
+every task. NULL is none.
 The runner drops a row whose filter the task does not match before every other guard, recording no
 run. `BACKLOG_REMAP_PRIORITIES` remaps the levels on backlog items, board tasks and `filter_json`
 together when the project's priority list is edited. `max_runs` is its Frequency,

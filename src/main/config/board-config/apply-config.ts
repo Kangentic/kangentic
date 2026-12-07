@@ -193,6 +193,7 @@ export function applyBoardConfigToDb(
     const existingById = new Map(existingLanes.map((lane) => [lane.id, lane]));
     const configIds = new Set(config.columns.filter((column) => column.id).map((column) => column.id!));
 
+    const firstMessagePriorityLevels = boardPriorityLevels(projectId);
     for (let index = 0; index < config.columns.length; index++) {
       const columnConfig = config.columns[index];
       const existing = columnConfig.id ? existingById.get(columnConfig.id) : undefined;
@@ -212,9 +213,25 @@ export function applyBoardConfigToDb(
         : null;
       // An absent key is the default, not "keep what is here", for the reason
       // above: the export omits the default. To Do and Done start no agent.
-      const firstMessage = isTodo || isDone
-        ? { first_message_enabled: true, first_message: null }
-        : readFirstMessageConfig(columnConfig.automations);
+      // A Condition this build cannot read keeps the column's current one, as
+      // an unreadable row guard keeps the column's rows, and the write-back
+      // refuses the file (`fileHoldsUnreadableAutomations`).
+      const firstMessageRead = isTodo || isDone
+        ? null
+        : readFirstMessageConfig(columnConfig.automations, firstMessagePriorityLevels);
+      if (firstMessageRead?.conditionProblem) {
+        warnings.push(`In "${columnConfig.name}", ${firstMessageRead.conditionProblem}. Kept the column's current first message Condition.`);
+      }
+      const firstMessage = firstMessageRead === null
+        ? { first_message_enabled: true, first_message: null, first_message_filter: null, first_message_condition: null }
+        : firstMessageRead.conditionProblem === null
+          ? firstMessageRead.fields
+          : {
+            first_message_enabled: firstMessageRead.fields.first_message_enabled,
+            first_message: firstMessageRead.fields.first_message,
+            first_message_filter: existing?.first_message_filter ?? null,
+            first_message_condition: existing?.first_message_condition ?? null,
+          };
 
       if (existing) {
         // The database's value, or the default for a key the local file just

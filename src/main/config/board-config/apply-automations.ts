@@ -7,7 +7,8 @@ import type {
   TextMatchSource,
 } from '../../../shared/types';
 import { DEFAULT_PRIORITY_CONFIG } from '../../../shared/types';
-import { taskFilterFromBoard } from '../../../shared/automation-filter';
+import { BOARD_FILTER_SHAPE, taskFilterFromBoard } from '../../../shared/automation-filter';
+import { readFirstMessageConfig } from '../../../shared/first-message';
 import type { PriorityLevelName } from './priority-levels';
 import type { AutomationWriteInput } from '../../db/repositories/automation-repository';
 import { isWholeMaxRuns, normalizeCondition, normalizeMaxRuns } from '../../db/repositories/automation-repository';
@@ -122,8 +123,16 @@ export function fileHoldsUnreadableAutomations(
   priorityLevels?: readonly PriorityLevelName[],
 ): boolean {
   if (!Array.isArray(columns)) return false;
-  return columns.some((column: unknown) =>
-    isJsonObject(column) && planColumnAutomations(column as unknown as BoardColumnConfig, { formatVersion, priorityLevels }).keepExisting);
+  return columns.some((column: unknown) => {
+    if (!isJsonObject(column)) return false;
+    const columnConfig = column as unknown as BoardColumnConfig;
+    if (planColumnAutomations(columnConfig, { formatVersion, priorityLevels }).keepExisting) return true;
+    // The first message's Condition (#1303): the apply kept the column's own,
+    // so writing the file back would replace what it could not read.
+    const role = columnConfig.role;
+    if (role === 'todo' || role === 'done') return false;
+    return readFirstMessageConfig(columnConfig.automations, priorityLevels ?? DEFAULT_PRIORITY_CONFIG).conditionProblem !== null;
+  });
 }
 
 export function planColumnAutomations(column: BoardColumnConfig, options: ColumnAutomationReadOptions = {}): ColumnAutomationPlan {
@@ -343,7 +352,7 @@ function readRow(
   // to skip, so the column keeps what it has, as for any guard it cannot read.
   const filterRead = taskFilterFromBoard(entry.filter, priorityLevels);
   if (filterRead.malformed) {
-    warnings.push(`${rowLabel} has a filter that is not { "priorities": [...], "labels": [...] }.`);
+    warnings.push(`${rowLabel} has a filter that is not ${BOARD_FILTER_SHAPE}.`);
     unreadable = true;
   } else if (filterRead.unknownPriorities.length > 0) {
     const names = filterRead.unknownPriorities.map((priorityName) => `"${priorityName}"`).join(', ');

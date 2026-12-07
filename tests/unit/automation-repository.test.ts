@@ -293,7 +293,7 @@ describe('AutomationRepository', () => {
       ]);
 
       const byName = new Map(automations.listForColumn(columnId).map((row) => [row.name, row.filter]));
-      expect(byName.get('Filtered')).toEqual({ priorities: [1, 3], labels: ['bug', 'ui'] });
+      expect(byName.get('Filtered')).toEqual({ priorities: { with: [1, 3], without: [] }, labels: { with: ['bug', 'ui'], without: [] } });
       expect(byName.get('Empty lists')).toBeNull();
       expect(byName.get('None')).toBeNull();
     });
@@ -310,8 +310,8 @@ describe('AutomationRepository', () => {
 
       expect(changed).toBe(1);
       const byName = new Map(automations.listForColumn(columnId).map((row) => [row.name, row.filter]));
-      expect(byName.get('Moves')).toEqual({ priorities: [2], labels: ['bug'] });
-      expect(byName.get('Stays')).toEqual({ priorities: [1], labels: [] });
+      expect(byName.get('Moves')).toEqual({ priorities: { with: [2], without: [] }, labels: { with: ['bug'], without: [] } });
+      expect(byName.get('Stays')).toEqual({ priorities: { with: [1], without: [] }, labels: { with: [], without: [] } });
       expect(byName.get('Unfiltered')).toBeNull();
       expect(automations.remapFilterPriorities({ 3: 2 })).toBe(0);
     });

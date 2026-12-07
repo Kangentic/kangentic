@@ -264,6 +264,11 @@ msgstr "{maxInstances, plural, other {ファイル差分ウィンドウが # 個
 msgid "{name} enabled"
 msgstr "{name} を有効化"
 
+#: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+msgctxt "condition mode"
+msgid "{name} match"
+msgstr ""
+
 #: src/renderer/components/dialogs/board-manager/ColumnsOverview.tsx
 #, fuzzy
 msgid "{newer} available"
@@ -682,9 +687,8 @@ msgid "Already used on this column."
 msgstr "この列ですでに使用されています。"
 
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
-#, fuzzy
-msgid "Always first and never deleted; turn it off to let the column's own message go first."
-msgstr "常に最初に実行され、削除できません。オフにすると列独自のメッセージが最初に送信されます。"
+msgid "Always first and never deleted; turn it off or set a Condition to let the column's own message go first."
+msgstr ""
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
 #, fuzzy
@@ -2767,6 +2771,10 @@ msgctxt "pull request description"
 msgid "Optional"
 msgstr "任意"
 
+#: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
+msgid "Other tasks open on the column's next message that matches them."
+msgstr ""
+
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
 msgid "Other tasks wait in this column and start in the order they arrived."
@@ -4159,6 +4167,11 @@ msgstr "使用量"
 msgid "Use <0>{trimmedQuery}</0>"
 msgstr "<0>{trimmedQuery}</0> を使用"
 
+#: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+msgctxt "condition mode"
+msgid "Used by the other {name} line"
+msgstr ""
+
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
 msgid "View conversation"
@@ -4261,6 +4274,16 @@ msgstr "この列で使用する会話"
 #, fuzzy
 msgid "Window limit reached"
 msgstr "ウィンドウ数の上限に達しました"
+
+#: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+msgctxt "condition mode"
+msgid "With"
+msgstr ""
+
+#: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+msgctxt "condition mode"
+msgid "Without"
+msgstr ""
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 #, fuzzy

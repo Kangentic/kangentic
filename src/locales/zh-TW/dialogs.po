@@ -233,6 +233,11 @@ msgstr "{maxInstances, plural, other {已開啟 # 個檔案差異視窗。請關
 msgid "{name} enabled"
 msgstr "啟用 {name}"
 
+#: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+msgctxt "condition mode"
+msgid "{name} match"
+msgstr ""
+
 #: src/renderer/components/dialogs/board-manager/ColumnsOverview.tsx
 msgid "{newer} available"
 msgstr "有 {newer} 可用"
@@ -593,8 +598,8 @@ msgid "Already used on this column."
 msgstr "此欄已使用。"
 
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
-msgid "Always first and never deleted; turn it off to let the column's own message go first."
-msgstr "一律排在最前且無法刪除。關閉後，改由此欄自己的訊息先送出。"
+msgid "Always first and never deleted; turn it off or set a Condition to let the column's own message go first."
+msgstr ""
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
 msgid "An agent checks your statement"
@@ -2332,6 +2337,10 @@ msgctxt "pull request description"
 msgid "Optional"
 msgstr "選填"
 
+#: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
+msgid "Other tasks open on the column's next message that matches them."
+msgstr ""
+
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
 msgid "Other tasks wait in this column and start in the order they arrived."
@@ -3497,6 +3506,11 @@ msgstr "使用量"
 msgid "Use <0>{trimmedQuery}</0>"
 msgstr "使用 <0>{trimmedQuery}</0>"
 
+#: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+msgctxt "condition mode"
+msgid "Used by the other {name} line"
+msgstr ""
+
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 msgid "View conversation"
 msgstr "檢視對話"
@@ -3585,6 +3599,16 @@ msgstr "此欄使用的對話"
 #: src/renderer/components/dialogs/task-detail/changes/open-file-window.ts
 msgid "Window limit reached"
 msgstr "已達視窗數量上限"
+
+#: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+msgctxt "condition mode"
+msgid "With"
+msgstr ""
+
+#: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+msgctxt "condition mode"
+msgid "Without"
+msgstr ""
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 msgid "Workflow step"

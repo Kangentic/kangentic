@@ -264,6 +264,8 @@ describe('buildUpdateInput', () => {
       handoff_context: true,
       first_message_enabled: false,
       first_message: '/opsx-apply {{title}}',
+      first_message_filter: { priorities: { with: [], without: [] }, labels: { with: [' bug '], without: ['ui'] } },
+      first_message_condition: '  The task is a bug fix  ',
     });
     const input = buildUpdateInput(draft, original);
     expect(input).toEqual({
@@ -277,6 +279,8 @@ describe('buildUpdateInput', () => {
       auto_command: '/review',
       first_message_enabled: false,
       first_message: '/opsx-apply {{title}}',
+      first_message_filter: { priorities: { with: [], without: [] }, labels: { with: ['bug'], without: ['ui'] } },
+      first_message_condition: 'The task is a bug fix',
       plan_exit_target_id: 'tests',
       agent_override: 'codex',
       model_override: 'gpt-5',

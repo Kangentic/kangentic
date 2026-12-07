@@ -12,7 +12,12 @@ import {
   normalizeFirstMessage,
   readFirstMessageConfig,
   serializeFirstMessage,
+  firstMessageGuardFor,
+  type FirstMessageFields,
 } from '../../src/shared/first-message';
+import { DEFAULT_PRIORITY_CONFIG, type Swimlane } from '../../src/shared/types';
+
+const LEVELS = DEFAULT_PRIORITY_CONFIG;
 
 const REWORDED = '/opsx-apply {{title}}';
 
@@ -60,7 +65,7 @@ describe('isFirstMessageReworded', () => {
 });
 
 describe('serializeFirstMessage', () => {
-  it.each<[string, Parameters<typeof serializeFirstMessage>[0], unknown]>([
+  it.each<[string, Pick<Swimlane, 'role' | 'first_message_enabled' | 'first_message'>, unknown]>([
     ['a todo column, even reworded and off', { role: 'todo', first_message_enabled: false, first_message: REWORDED }, undefined],
     ['a done column, even reworded and off', { role: 'done', first_message_enabled: false, first_message: REWORDED }, undefined],
     ['a column at the default', { role: null, first_message_enabled: true, first_message: null }, undefined],
@@ -69,14 +74,14 @@ describe('serializeFirstMessage', () => {
     ['a column with a reworded message', { role: null, first_message_enabled: true, first_message: REWORDED }, { message: REWORDED }],
     ['a column off and reworded', { role: null, first_message_enabled: false, first_message: REWORDED }, { enabled: false, message: REWORDED }],
   ])('%s', (_label, lane, expected) => {
-    expect(serializeFirstMessage(lane)).toEqual(expected);
+    expect(serializeFirstMessage({ first_message_filter: null, first_message_condition: null, ...lane }, LEVELS)).toEqual(expected);
   });
 });
 
 describe('readFirstMessageConfig', () => {
-  const DEFAULTS = { first_message_enabled: true, first_message: null };
+  const DEFAULTS = { first_message_enabled: true, first_message: null, first_message_filter: null, first_message_condition: null };
 
-  it.each<[string, unknown, { first_message_enabled: boolean; first_message: string | null }]>([
+  it.each<[string, unknown, Partial<FirstMessageFields>]>([
     ['undefined automations', undefined, DEFAULTS],
     ['null automations', null, DEFAULTS],
     ['a string for automations', 'firstMessage', DEFAULTS],
@@ -85,13 +90,44 @@ describe('readFirstMessageConfig', () => {
     ['an array firstMessage', { firstMessage: [{ enabled: false, message: REWORDED }] }, DEFAULTS],
     ['a null firstMessage', { firstMessage: null }, DEFAULTS],
     ['enabled as the string no', { firstMessage: { enabled: 'no' } }, DEFAULTS],
-    ['enabled false', { firstMessage: { enabled: false } }, { first_message_enabled: false, first_message: null }],
-    ['a reworded message', { firstMessage: { message: REWORDED } }, { first_message_enabled: true, first_message: REWORDED }],
+    ['enabled false', { firstMessage: { enabled: false } }, { ...DEFAULTS, first_message_enabled: false }],
+    ['a reworded message', { firstMessage: { message: REWORDED } }, { ...DEFAULTS, first_message: REWORDED }],
     ['a non-string message', { firstMessage: { message: 42 } }, DEFAULTS],
     ['a blank message', { firstMessage: { message: '  ' } }, DEFAULTS],
     ['the default spelled out', { firstMessage: { message: DEFAULT_FIRST_MESSAGE } }, DEFAULTS],
-    ['off with a reworded message', { firstMessage: { enabled: false, message: REWORDED } }, { first_message_enabled: false, first_message: REWORDED }],
+    ['off with a reworded message', { firstMessage: { enabled: false, message: REWORDED } }, { ...DEFAULTS, first_message_enabled: false, first_message: REWORDED }],
   ])('%s', (_label, automations, expected) => {
-    expect(readFirstMessageConfig(automations)).toEqual(expected);
+    expect(readFirstMessageConfig(automations, LEVELS)).toEqual({ fields: { ...DEFAULTS, ...expected }, conditionProblem: null });
+  });
+});
+
+describe('the built-in row Condition (#1303)', () => {
+  it('writes the Task lines by level name and the Evaluation, and reads them back', () => {
+    const lane = {
+      role: null,
+      first_message_enabled: true,
+      first_message: null,
+      first_message_filter: { priorities: { with: [4], without: [] }, labels: { with: [], without: ['bug'] } },
+      first_message_condition: '  The task is a bug fix  ',
+    };
+    const written = serializeFirstMessage(lane, LEVELS);
+    expect(written).toEqual({ filter: { priorities: ['Urgent'], labels: { without: ['bug'] } }, condition: 'The task is a bug fix' });
+    expect(readFirstMessageConfig({ firstMessage: written }, LEVELS)).toEqual({
+      fields: { first_message_enabled: true, first_message: null, first_message_filter: lane.first_message_filter, first_message_condition: 'The task is a bug fix' },
+      conditionProblem: null,
+    });
+  });
+
+  it.each<[string, unknown, RegExp]>([
+    ['a malformed filter', { filter: { labels: 'bug' } }, /filter that is not/],
+    ['a level no level has', { filter: { priorities: ['Critical'] } }, /"Critical"/],
+    ['a condition that is not text', { condition: 42 }, /condition that is not text/],
+  ])('reports %s rather than dropping the Condition', (_label, firstMessage, problem) => {
+    expect(readFirstMessageConfig({ firstMessage }, LEVELS).conditionProblem).toMatch(problem);
+  });
+
+  it('has no guard without a Condition', () => {
+    expect(firstMessageGuardFor({ first_message_filter: null, first_message_condition: '   ' })).toBeNull();
+    expect(firstMessageGuardFor({ first_message_condition: 'Is it a bug?' })).toEqual({ filter: null, condition: 'Is it a bug?' });
   });
 });

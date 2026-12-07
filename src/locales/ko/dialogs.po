@@ -264,6 +264,11 @@ msgstr "{maxInstances, plural, other {파일 diff 창이 #개 열려 있습니�
 msgid "{name} enabled"
 msgstr "{name} 사용"
 
+#: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+msgctxt "condition mode"
+msgid "{name} match"
+msgstr ""
+
 #: src/renderer/components/dialogs/board-manager/ColumnsOverview.tsx
 #, fuzzy
 msgid "{newer} available"
@@ -682,9 +687,8 @@ msgid "Already used on this column."
 msgstr "이 열에서 이미 사용 중입니다."
 
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
-#, fuzzy
-msgid "Always first and never deleted; turn it off to let the column's own message go first."
-msgstr "항상 처음에 실행되며 삭제할 수 없습니다. 끄면 열의 자체 메시지가 먼저 전송됩니다."
+msgid "Always first and never deleted; turn it off or set a Condition to let the column's own message go first."
+msgstr ""
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
 #, fuzzy
@@ -2767,6 +2771,10 @@ msgctxt "pull request description"
 msgid "Optional"
 msgstr "선택 사항"
 
+#: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
+msgid "Other tasks open on the column's next message that matches them."
+msgstr ""
+
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
 msgid "Other tasks wait in this column and start in the order they arrived."
@@ -4159,6 +4167,11 @@ msgstr "사용량"
 msgid "Use <0>{trimmedQuery}</0>"
 msgstr "<0>{trimmedQuery}</0> 사용"
 
+#: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+msgctxt "condition mode"
+msgid "Used by the other {name} line"
+msgstr ""
+
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
 msgid "View conversation"
@@ -4261,6 +4274,16 @@ msgstr "이 열에서 사용할 대화"
 #, fuzzy
 msgid "Window limit reached"
 msgstr "창 개수 제한에 도달함"
+
+#: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+msgctxt "condition mode"
+msgid "With"
+msgstr ""
+
+#: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+msgctxt "condition mode"
+msgid "Without"
+msgstr ""
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 #, fuzzy
