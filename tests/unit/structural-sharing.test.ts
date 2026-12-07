@@ -433,6 +433,43 @@ describe('applySwimlaneStructuralSharing', () => {
     expect(applySwimlaneStructuralSharing([previous], [next])[0]).toBe(next);
   });
 
+  describe('the first message Condition (#1303)', () => {
+    function filterWith(labelsWith: string[], priorityWithout: number[] = []): NonNullable<Swimlane['first_message_filter']> {
+      return {
+        priorities: { with: [], without: priorityWithout },
+        labels: { with: labelsWith, without: [] },
+      };
+    }
+
+    it('keeps the column reference when the filter is equal by value but a fresh object', () => {
+      const previous = makeSwimlane({ first_message_filter: filterWith(['bug'], [3]) });
+      const next = makeSwimlane({ first_message_filter: filterWith(['bug'], [3]) });
+      expect(next.first_message_filter).not.toBe(previous.first_message_filter);
+
+      expect(applySwimlaneStructuralSharing([previous], [next])[0]).toBe(previous);
+    });
+
+    it('takes the new column when the filter really changed', () => {
+      const previous = makeSwimlane({ first_message_filter: filterWith(['bug']) });
+      const labelChanged = makeSwimlane({ first_message_filter: filterWith(['feature']) });
+      const priorityChanged = makeSwimlane({ first_message_filter: filterWith(['bug'], [2]) });
+      const filterRemoved = makeSwimlane({ first_message_filter: null });
+
+      expect(applySwimlaneStructuralSharing([previous], [labelChanged])[0]).toBe(labelChanged);
+      expect(applySwimlaneStructuralSharing([previous], [priorityChanged])[0]).toBe(priorityChanged);
+      expect(applySwimlaneStructuralSharing([previous], [filterRemoved])[0]).toBe(filterRemoved);
+    });
+
+    it('takes the new column when only the Evaluation changed', () => {
+      const previous = makeSwimlane({ first_message_condition: null });
+      const added = makeSwimlane({ first_message_condition: 'The task needs a migration' });
+      const reworded = makeSwimlane({ first_message_condition: 'The task is small' });
+
+      expect(applySwimlaneStructuralSharing([previous], [added])[0]).toBe(added);
+      expect(applySwimlaneStructuralSharing([added], [reworded])[0]).toBe(reworded);
+    });
+  });
+
   it('reuses the previous swimlane reference when fields are identical', () => {
     const previous = makeSwimlane();
     const next = makeSwimlane();

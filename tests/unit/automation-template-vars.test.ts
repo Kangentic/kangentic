@@ -484,6 +484,65 @@ describe('a Condition check is recorded against the task and column it judges', 
     // And the outcome comes back whole, with the call the turn-end pass reads.
     expect(outcome).toEqual({ ok: false, reason: TIMED_OUT, cause: 'failed', callId: 'c1' });
   });
+
+  // The column's first message Evaluation is asked here when no enter group made
+  // a call it could ride (#1303).
+  describe('checkRowConditions, the call outside any group', () => {
+    const FIRST_MESSAGE_ROW_ID = 'first-message:lane-1';
+
+    it('resolves the row variables, files the call against the task and column, and passes the limits', async () => {
+      const checkConditions = vi.fn<NonNullable<TransitionEngineServices['checkConditions']>>(async () => ({
+        ok: true,
+        answers: new Map([[FIRST_MESSAGE_ROW_ID, { met: true, reason: 'Small.' }]]),
+        agentName: 'Mock agent',
+      }));
+      const { engine } = makeEngine({ automations: [], checkConditions });
+      const limits = { signal: new AbortController().signal, timeoutMs: 1234 };
+      const row = makeAutomation({
+        id: FIRST_MESSAGE_ROW_ID,
+        condition: 'Is {{title}} a small task for {{column}}?',
+      });
+      const todo = makeColumn('lane-todo', 'To Do');
+
+      const outcome = await engine.checkRowConditions(
+        makeTask(),
+        CODE_REVIEW,
+        'enter',
+        [row],
+        { fromColumn: todo, toColumn: CODE_REVIEW },
+        limits,
+      );
+
+      expect(checkConditions).toHaveBeenCalledTimes(1);
+      const checkedInput = checkConditions.mock.calls[0][0];
+      expect(checkedInput.rows).toEqual([
+        { automationId: FIRST_MESSAGE_ROW_ID, name: row.name, condition: 'Is Fix the login flow a small task for Code Review?' },
+      ]);
+      expect(checkedInput.trigger).toBe('enter');
+      expect(checkedInput.move).toEqual({ fromColumn: 'To Do', toColumn: 'Code Review' });
+      expect(checkConditions.mock.calls[0][1]).toBe(limits);
+      expect(checkConditions.mock.calls[0][2]).toEqual(EXPECTED_CALL);
+      expect(outcome).toEqual({ ok: true, answers: new Map([[FIRST_MESSAGE_ROW_ID, { met: true, reason: 'Small.' }]]) });
+    });
+
+    it('hands a refusal back with the call that ran, or null when none did', async () => {
+      const checkConditions = vi.fn<NonNullable<TransitionEngineServices['checkConditions']>>()
+        .mockResolvedValueOnce({ ok: false, reason: TIMED_OUT, cause: 'failed', callId: 'c1' })
+        .mockResolvedValueOnce({ ok: false, reason: 'No agent.', cause: 'unavailable' });
+      const { engine } = makeEngine({ automations: [], checkConditions });
+      const limits = { signal: new AbortController().signal };
+      const ask = () => engine.checkRowConditions(makeTask(), CODE_REVIEW, 'enter', [], {}, limits);
+
+      expect(await ask()).toEqual({ ok: false, reason: TIMED_OUT, callId: 'c1' });
+      expect(await ask()).toEqual({ ok: false, reason: 'No agent.', callId: null });
+    });
+
+    it('says the Automation agent is not set up when no check is wired', async () => {
+      const { engine } = makeEngine({ automations: [] });
+      const outcome = await engine.checkRowConditions(makeTask(), CODE_REVIEW, 'enter', [], {}, { signal: new AbortController().signal });
+      expect(outcome.ok).toBe(false);
+    });
+  });
 });
 
 describe('interpolateAutomationConfig applies each field own escape', () => {
