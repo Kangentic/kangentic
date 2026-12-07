@@ -117,6 +117,8 @@ vi.mock('../../src/main/pty/session-manager', () => {
       setQueueGate = vi.fn();
       drainQueue = vi.fn();
       listColumnHolders = vi.fn(() => []);
+      // The Command Terminal reaper asks whether a session runs or starts under a tag.
+      hasLiveOrStartingSession = vi.fn((_taskId: string): boolean => false);
     },
   };
 });
@@ -170,6 +172,12 @@ vi.mock('../../src/main/ipc/helpers/command-terminal-leftovers', async (importOr
     },
   };
 });
+// Only the reap is replaced, so a test can make it signal onIncomplete.
+const reapTaskLeftoversMock = vi.hoisted(() => vi.fn(async (..._args: unknown[]): Promise<void> => undefined));
+vi.mock('../../src/main/ipc/helpers/task-cleanup', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/main/ipc/helpers/task-cleanup')>()),
+  reapTaskLeftovers: reapTaskLeftoversMock,
+}));
 // Only the stop is replaced: the real one resolves an adapter and runs its CLI.
 vi.mock('../../src/main/ipc/helpers/command-terminal-background-session', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/main/ipc/helpers/command-terminal-background-session')>()),
@@ -1199,6 +1207,56 @@ describe('registerAllIpc idempotency', () => {
       // The context itself, read when the stop runs, and the terminal as the reaper snapshotted it.
       expect(context === getOptionalIpcContext()).toBe(true);
       expect(stoppedTerminal).toBe(ended);
+    }, 30000);
+
+    async function wireReaperDeps() {
+      const { registerAllIpc, getSessionManager } = await import('../../src/main/ipc/register-all');
+      registerAllIpc(makeMockWindow(1));
+      expect(wired.leftoverReaperDeps).toHaveLength(1);
+      const deps = wired.leftoverReaperDeps[0] as ConstructorParameters<typeof CommandTerminalLeftoverReaper>[0];
+      return { deps, sessionManager: getSessionManager() };
+    }
+
+    it('resolves a Command Terminal reap as failed only when reapTaskLeftovers signalled onIncomplete', async () => {
+      // Nothing else reaps a Command Terminal's tag, so the reaper retries on `failed`.
+      // Red-green: return 'done' unconditionally, or drop the onIncomplete callback, and the first half fails.
+      const { deps } = await wireReaperDeps();
+      const task = { id: 'terminal-task-1', worktree_path: null, title: 'Terminal' };
+
+      reapTaskLeftoversMock.mockImplementationOnce(async (...args: unknown[]) => {
+        const options = args[3] as { onIncomplete?: () => void };
+        options.onIncomplete?.();
+      });
+      await expect(deps.reap('/mock/project', task, ['Ubuntu'])).resolves.toBe('failed');
+
+      reapTaskLeftoversMock.mockImplementationOnce(async () => undefined);
+      await expect(deps.reap('/mock/project', task, ['Ubuntu'])).resolves.toBe('done');
+
+      const [, projectPath, tasks, options] = reapTaskLeftoversMock.mock.calls[1];
+      expect(projectPath).toBe('/mock/project');
+      expect(tasks).toEqual([task]);
+      expect(options).toMatchObject({ wslDistros: ['Ubuntu'], skipStopScript: true });
+    }, 30000);
+
+    it('counts a tag as live when a session runs under it or its slot is still starting', async () => {
+      // Red-green: drop the `||` slot half and the slot case fails; read another id and the taskId case fails.
+      const { deps, sessionManager } = await wireReaperDeps();
+      const { isCommandTerminalSlotStarting } = await import('../../src/main/ipc/handlers/transient-sessions');
+      const session = { taskId: 'terminal-task-1', projectId: 'project-1', commandTerminalSlot: 'slot-a' } as unknown as Session;
+
+      expect(deps.tagIsLive(session)).toBe(false);
+
+      vi.mocked(sessionManager.hasLiveOrStartingSession).mockImplementation((taskId: string) => taskId === 'terminal-task-1');
+      expect(deps.tagIsLive(session)).toBe(true);
+      expect(sessionManager.hasLiveOrStartingSession).toHaveBeenCalledWith('terminal-task-1');
+
+      vi.mocked(sessionManager.hasLiveOrStartingSession).mockReturnValue(false);
+      vi.mocked(isCommandTerminalSlotStarting).mockImplementation((projectId: string, slot: unknown) => projectId === 'project-1' && slot === 'slot-a');
+      expect(deps.tagIsLive(session)).toBe(true);
+      expect(isCommandTerminalSlotStarting).toHaveBeenCalledWith('project-1', 'slot-a');
+
+      vi.mocked(isCommandTerminalSlotStarting).mockReturnValue(false);
+      expect(deps.tagIsLive(session)).toBe(false);
     }, 30000);
   });
 
