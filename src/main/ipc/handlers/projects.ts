@@ -1042,6 +1042,13 @@ export async function openProjectByPath(context: IpcContext, projectPath: string
 
   applyRuntimeConfig(context.sessionManager, context.configManager, project.path);
 
+  // The background PR refresh and remote fetch, as PROJECT_OPEN starts them.
+  // This path is the boot auto-open and the add-project flow, and the renderer
+  // calls no PROJECT_OPEN after either, so without these the project a launch
+  // restores never refreshed a PR or fetched until the user switched away and back.
+  prRefreshScheduler.startForProject(context, project);
+  gitFetchScheduler.startForProject(context, project);
+
   // A project seeded milliseconds ago reads as a constant (the default lanes,
   // no tasks, no profiles) and project_create already counts it, so its first
   // real view snapshots instead: nothing is marked, so a later switch back or

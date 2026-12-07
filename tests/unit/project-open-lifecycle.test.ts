@@ -342,6 +342,7 @@ import { reportHandledError } from '../../src/main/analytics/error-reporting';
 import fs from '../../src/main/git/original-fs';
 import { isShuttingDown } from '../../src/main/shutdown-state';
 import { gitFetchScheduler } from '../../src/main/git/git-fetch-scheduler';
+import { prRefreshScheduler } from '../../src/main/pr/pr-refresh-scheduler';
 import { getProjectDb, getExistingProjectDb } from '../../src/main/db/database';
 import { retrievalClient } from '../../src/main/retrieval/retrieval-client';
 import { repairToolBreakdownDurations } from '../../src/main/ipc/helpers/tool-breakdown-repair';
@@ -1463,6 +1464,31 @@ describe('openProjectByPath on a folder that refuses .kangentic', () => {
 // ---------------------------------------------------------------------------
 // 3. openProjectByPath's deferred board-config block
 // ---------------------------------------------------------------------------
+
+describe('openProjectByPath starts the background PR refresh and remote fetch', () => {
+  // The boot auto-open and the add-project flow open through this path and the
+  // renderer sends no PROJECT_OPEN after them, so the project a launch restored
+  // never refreshed a PR or fetched until the user switched projects.
+  it('starts both schedulers for the opened project', async () => {
+    vi.mocked(prRefreshScheduler.startForProject).mockClear();
+    vi.mocked(gitFetchScheduler.startForProject).mockClear();
+    const context = createMockContext();
+    const project = makeProject();
+    context.projectRepo.list.mockReturnValue([project]);
+    // Warm reopen: keeps the separately tested cold-open recovery out of this test.
+    context.recoveredProjects.add(project.id);
+    state.existingPaths.add(project.path);
+
+    await openProjectByPath(asIpcContext(context), project.path);
+    await flushSetImmediate();
+
+    const opened = expect.objectContaining({ id: project.id, path: project.path });
+    expect(vi.mocked(prRefreshScheduler.startForProject)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(prRefreshScheduler.startForProject)).toHaveBeenCalledWith(expect.anything(), opened);
+    expect(vi.mocked(gitFetchScheduler.startForProject)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(gitFetchScheduler.startForProject)).toHaveBeenCalledWith(expect.anything(), opened);
+  });
+});
 
 describe("openProjectByPath's deferred board-config block", () => {
   it('runs applyConfigOnOpen and exportFromDb when currentProjectId is unchanged when the deferred callback runs', async () => {
