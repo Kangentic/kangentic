@@ -14,6 +14,7 @@ import { CodexHookTrustCheck, readHostCodexVersion } from './hook-trust';
 import { CODEX_WSL_HOOK_COPY_NAME } from './hook-manager';
 import type { RemoteFileDeclaration } from '../../shared/remote-files';
 import { shimFamilyKey } from '../../shared/shim-family-key';
+import { boundedWait } from '../../shared/bounded-wait';
 import { discoverCodexCapabilities } from './capability-discovery';
 import { CodexHelpFeaturesCache } from './help-features';
 import { codexPermissions } from './permissions';
@@ -45,19 +46,6 @@ import { ActivityDetection } from '../../../../shared/types';
 
 /** How long a spawn waits for the hook trust, model list and help reads before going without them. */
 const SPAWN_READS_SETTLE_MS = 8_000;
-
-/** `work`, or `timeoutMs`, whichever ends first. `work` never rejects. */
-async function boundedWait(work: Promise<void>, timeoutMs: number): Promise<void> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  await Promise.race([
-    work,
-    new Promise<void>((resolve) => {
-      timer = setTimeout(resolve, timeoutMs);
-      timer.unref?.();
-    }),
-  ]);
-  if (timer) clearTimeout(timer);
-}
 
 /**
  * Codex CLI adapter - wraps CodexDetector, CodexCommandBuilder, and
@@ -651,7 +639,7 @@ export class CodexAdapter implements AgentAdapter {
     let builtFromList = false;
     // One help read serves the model flag and the permission entries. An unreadable help answers
     // null: no model override, and the static list, which every Codex has.
-    // report-ok: a miss costs the model row and one dropdown entry until the next discovery, and nothing is kept from it.
+    // report-ok: a miss costs the model row and one dropdown entry until the help is read again, which the short time to live below brings.
     const helpRead = this.helpFeatures.read(cliPath).catch(() => null);
     const capabilities = await discoverCodexCapabilities(cliPath, async (target) => {
       reachedList = true;
@@ -660,16 +648,20 @@ export class CodexAdapter implements AgentAdapter {
       builtFromList = catalog !== null;
       return catalog;
     }, async () => (await helpRead)?.modelOverride ?? false);
+    const help = await helpRead;
     // "Approve for me" is offered only where this binary's own help lists the flag.
-    if ((await helpRead)?.approveForMe) capabilities.permissions = codexPermissions(true);
+    if (help?.approveForMe) capabilities.permissions = codexPermissions(true);
     // Judged by the list this answer was built from, not the list now: a read
-    // that lands after the wait gave up must not keep a list-less answer.
+    // that lands after the wait gave up must not keep a list-less answer. An
+    // answer built without the help (a read that timed out or failed) holds no
+    // model override and no "Approve for me", so it is kept only for the failed
+    // read's retry window, like a list-less one.
     const settledWithoutList = reachedList && !builtFromList && this.modelCatalog.isSettled(cliPath) && !this.modelCatalog.catalogFor(cliPath);
     if (builtFromList || settledWithoutList) {
       this.capabilitiesCache.set(key, {
         capabilities: structuredClone(capabilities),
         at: Date.now(),
-        ttlMs: builtFromList ? CATALOG_TTL_MS : FAILED_READ_RETRY_MS,
+        ttlMs: builtFromList && help ? CATALOG_TTL_MS : FAILED_READ_RETRY_MS,
       });
     }
     return capabilities;
@@ -702,8 +694,9 @@ export class CodexAdapter implements AgentAdapter {
    * arguments and whose own model list has been read: an older `/model` opens
    * a picker the line's Enter would answer, and without the list nothing can
    * be checked. Both facts are the last live detection's, since the caller
-   * holds no path. A Codex on an SSH host is never detected here, so its
-   * terminal is judged by this computer's Codex.
+   * holds no path. So a terminal whose Codex is not the one detected last is
+   * judged by that one: a Codex on an SSH host, which is never detected here,
+   * or one in a WSL distro beside a Windows Codex detected after it.
    */
   getInjectionSequence(spec: SettingsChangeSpec): string[] {
     if (!takesModelCommandArguments(this.detector.getCachedVersion())) return [];

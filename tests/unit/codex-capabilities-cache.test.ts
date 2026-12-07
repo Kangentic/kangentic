@@ -15,7 +15,8 @@ vi.mock('../../src/main/agent/adapters/codex/capability-discovery', () => ({
 }));
 
 import { CodexAdapter } from '../../src/main/agent/adapters/codex/codex-adapter';
-import { CodexModelCatalogCache, type CodexModelCatalog } from '../../src/main/agent/adapters/codex/model-catalog';
+import { CodexModelCatalogCache, FAILED_READ_RETRY_MS, type CodexModelCatalog } from '../../src/main/agent/adapters/codex/model-catalog';
+import { CodexDetector } from '../../src/main/agent/adapters/codex/detector';
 import { CodexHelpFeaturesCache } from '../../src/main/agent/adapters/codex/help-features';
 import type { CliTarget } from '../../src/main/agent/shared/cli-target';
 
@@ -209,6 +210,98 @@ describe('CodexAdapter.discoverCapabilities cache', () => {
       });
       await adapter.discoverCapabilities('/usr/bin/codex');
       expect(modelFlag).toBe(true);
+    });
+  });
+
+  // An update in place leaves the path as it was, so the flags and the answer kept for it are the old CLI's.
+  it('drops the help features and the cached answer for a binary the detector reports replaced', async () => {
+    const replacedListeners: Array<(cliPath: string) => void> = [];
+    const onCliReplacedSpy = vi.spyOn(CodexDetector.prototype, 'onCliReplaced').mockImplementation((listener) => {
+      if (listener) replacedListeners.push(listener);
+    });
+    try {
+      const adapter = adapterReading(async () => CATALOG, async () => HELP_WITH_APPROVE_FOR_ME);
+      expect(replacedListeners).toHaveLength(1);
+      const buildAuto = (): string => adapter.buildCommand({
+        agentPath: '/usr/bin/codex',
+        taskId: 'task-001',
+        cwd: '/home/dev/project',
+        permissionMode: 'auto',
+        shell: 'bash',
+      });
+
+      await adapter.discoverCapabilities('/usr/bin/codex');
+      expect(discoverMock).toHaveBeenCalledTimes(1);
+      expect(buildAuto()).toContain('--approve-for-me');
+      await adapter.discoverCapabilities('/usr/bin/codex');
+      expect(discoverMock).toHaveBeenCalledTimes(1);
+
+      replacedListeners[0]('/usr/bin/codex');
+
+      // The help was forgotten and nothing has read it again, so the builder goes on the flags every Codex takes.
+      expect(buildAuto()).not.toContain('--approve-for-me');
+      await adapter.discoverCapabilities('/usr/bin/codex');
+      expect(discoverMock).toHaveBeenCalledTimes(2);
+    } finally {
+      onCliReplacedSpy.mockRestore();
+    }
+  });
+
+  describe('an answer built while the help read failed', () => {
+    /** Discovery that answers the model flag from the help read, as the real one does. */
+    function discoverFromHelp(): void {
+      discoverMock.mockImplementation(async (_cliPath: string, readCatalog?: (target: null) => Promise<unknown>, readModelFlag?: () => Promise<boolean>) => {
+        const catalog = readCatalog ? await readCatalog(null) : null;
+        return { supportsModelOverride: (await readModelFlag?.()) ?? false, effortLevels: (catalog as CodexModelCatalog | null)?.effortLevels ?? [] };
+      });
+    }
+    const HELP_WITH_MODEL_AND_APPROVE = `  -m, --model <MODEL>\n          Model the agent should use\n${HELP_WITH_APPROVE_FOR_ME}`;
+
+    it('is kept for the failed read retry window only, so the next ask reads the help again', async () => {
+      discoverFromHelp();
+      let helpFails = true;
+      const adapter = adapterReading(async () => CATALOG, async () => {
+        if (helpFails) throw new Error('codex did not answer');
+        return HELP_WITH_MODEL_AND_APPROVE;
+      });
+      const startMs = Date.now();
+      const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(startMs);
+      try {
+        const first = await adapter.discoverCapabilities('/usr/bin/codex');
+        expect(first.supportsModelOverride).toBe(false);
+        expect(first.permissions).toBeUndefined();
+
+        // Inside the window the answer is served from the cache.
+        nowSpy.mockReturnValue(startMs + FAILED_READ_RETRY_MS - 1);
+        helpFails = false;
+        await adapter.discoverCapabilities('/usr/bin/codex');
+        expect(discoverMock).toHaveBeenCalledTimes(1);
+
+        // Past it, and far under the twelve hour list lifetime, discovery runs again.
+        nowSpy.mockReturnValue(startMs + FAILED_READ_RETRY_MS);
+        const second = await adapter.discoverCapabilities('/usr/bin/codex');
+        expect(discoverMock).toHaveBeenCalledTimes(2);
+        expect(second.supportsModelOverride).toBe(true);
+        expect(second.permissions?.some((entry) => entry.mode === 'auto')).toBe(true);
+      } finally {
+        nowSpy.mockRestore();
+      }
+    });
+
+    it('is not the fate of an answer whose help was read, which outlives the failed read retry window', async () => {
+      discoverFromHelp();
+      const adapter = adapterReading(async () => CATALOG, async () => HELP_WITH_MODEL_AND_APPROVE);
+      const startMs = Date.now();
+      const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(startMs);
+      try {
+        await adapter.discoverCapabilities('/usr/bin/codex');
+        nowSpy.mockReturnValue(startMs + 2 * FAILED_READ_RETRY_MS);
+        const served = await adapter.discoverCapabilities('/usr/bin/codex');
+        expect(discoverMock).toHaveBeenCalledTimes(1);
+        expect(served.permissions?.some((entry) => entry.mode === 'auto')).toBe(true);
+      } finally {
+        nowSpy.mockRestore();
+      }
     });
   });
 

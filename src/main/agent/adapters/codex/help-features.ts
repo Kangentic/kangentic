@@ -18,6 +18,8 @@ import { execAsync, execFileAsync } from '../../../utility-process/off-main-exec
 import { quoteCmdExecutable } from '../../../../shared/shell-quote';
 import { execCliForTarget, resolveCliTarget, type CliTarget, type SshCliPlace } from '../../shared/cli-target';
 import { shimFamilyKey } from '../../shared/shim-family-key';
+import { boundedWait } from '../../shared/bounded-wait';
+import { APPROVE_FOR_ME_FLAG } from './permissions';
 
 const HELP_TIMEOUT_MS = 5000;
 
@@ -53,8 +55,6 @@ export async function readCodexHelpText(cliPath: string, target: CliTarget | nul
   });
   return stdout;
 }
-
-const APPROVE_FOR_ME_FLAG = '--approve-for-me';
 
 /** What one Codex's help lists: the flags the command builder checks before passing them. */
 export interface CodexHelpFeatures {
@@ -184,15 +184,7 @@ export class CodexHelpFeaturesCache {
     // report-ok: a help that cannot be read leaves the session on the flags every Codex takes, and the next spawn asks again.
     const pending = cliPaths.filter((cliPath) => !this.featuresFor(cliPath)).map((cliPath) => this.read(cliPath).catch(() => null));
     if (pending.length === 0) return;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    await Promise.race([
-      Promise.all(pending),
-      new Promise<void>((resolve) => {
-        timer = setTimeout(resolve, timeoutMs);
-        timer.unref?.();
-      }),
-    ]);
-    if (timer) clearTimeout(timer);
+    await boundedWait(Promise.all(pending), timeoutMs);
   }
 
   /** Drop what is kept for the binary at `cliPath`, which changed on disk. */

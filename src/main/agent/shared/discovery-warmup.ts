@@ -1,3 +1,5 @@
+import { boundedWait } from './bounded-wait';
+
 /**
  * Runs an adapter's capability discovery for the CLI a spawn just detected, and
  * lets the spawn wait for it.
@@ -43,15 +45,7 @@ export class DiscoveryWarmup {
       this.running.add(read);
     }
     if (this.running.size === 0) return;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    await Promise.race([
-      Promise.all(this.running),
-      new Promise<void>((resolve) => {
-        timer = setTimeout(resolve, timeoutMs);
-        timer.unref?.();
-      }),
-    ]);
-    if (timer) clearTimeout(timer);
+    await boundedWait(Promise.all(this.running), timeoutMs);
   }
 
   /** Forget every read, so the next spawn asks again. For a detection cache that was invalidated. */

@@ -33,7 +33,10 @@
  *   --codex  A native `codex` binary, or the `bin/codex.js` of an npm install
  *            (`<prefix>/node_modules/@openai/codex/bin/codex.js`). Not a `.cmd`
  *            shim: the probe starts the program with no shell, so the TOML
- *            values arrive exactly as the builder wrote them.
+ *            values arrive exactly as the builder wrote them. On Windows
+ *            prefer the native binary: a run that times out kills only the
+ *            node wrapper of a `bin/codex.js`, and the program it started
+ *            keeps running in the scratch home until you end it.
  *   --home   The CODEX_HOME to run in. Required, and never the user's own
  *            `~/.codex`: a newer Codex may migrate what it opens. Codex refuses
  *            to set up its helper programs under the system temp folder, so
@@ -251,9 +254,17 @@ function runCommandLine(launch, args, codexHome, workingDirectory) {
   });
 }
 
-/** The line in which Codex refuses a `-c` value, or null when it took them all. */
-function overrideRefusalIn(output) {
-  return output.split(/\r?\n/).map((line) => line.trim()).find((line) => /-c\/--config|unknown configuration field|invalid override|failed to parse.*override/i.test(line)) ?? null;
+/**
+ * The line in which Codex refuses a `-c` value, or null when it took them all: one in Codex's
+ * own words for an override, clap's (`'-c, --config <key=value>'`), or an error line that names
+ * one of the keys passed. The exec resume form exits non-zero whatever it took, so a refusal it
+ * words some other way must still be found here or that form would read as taking every key.
+ */
+function overrideRefusalIn(output, overrides) {
+  const keys = overrides.map((override) => override.slice(0, override.indexOf('='))).filter((key) => key.length > 0);
+  return output.split(/\r?\n/).map((line) => line.trim()).find((line) =>
+    /-c[/,] ?--config|unknown configuration field|invalid override|failed to parse.*override/i.test(line)
+    || (/^error\b/i.test(line) && keys.some((key) => line.includes(key)))) ?? null;
 }
 
 /** The session-flags hooks a `hooks/list` answer names, and what it complained about. */
@@ -298,12 +309,13 @@ async function main() {
   fs.mkdirSync(codexHome, { recursive: true });
   const workingDirectory = path.join(codexHome, 'probe-folder');
   fs.mkdirSync(workingDirectory, { recursive: true });
+  // Before the scratch folder: `fail` exits at once, past the `finally` that removes it.
+  const launch = launchOf(path.resolve(codexPath));
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'kangentic-codex-overrides-'));
 
   try {
     const { CodexCommandBuilder, codexHookDefinitions, codexHookStateOverride } = loadAdapterCode(scratch);
     const builder = new CodexCommandBuilder();
-    const launch = launchOf(path.resolve(codexPath));
     const run = (overrides) => runAppServer(launch, overrides, codexHome, workingDirectory);
     const configFlags = (overrides) => overrides.flatMap((override) => ['-c', override]);
     /** Whether the command line takes these overrides, in the position this form passes them. */
@@ -312,7 +324,7 @@ async function main() {
         ? ['exec', 'resume', form.options.sessionId, ...configFlags(overrides)]
         : [...configFlags(overrides), 'mcp', 'list'];
       const { output, exitCode } = await runCommandLine(launch, args, codexHome, workingDirectory);
-      const refusal = overrideRefusalIn(output);
+      const refusal = overrideRefusalIn(output, overrides);
       // `mcp list` exits 0 once it has read its config. The exec resume has no prompt and no such
       // session, so it always exits non-zero: only a refusal of an override counts against it.
       const taken = refusal === null && (form.options.nonInteractive ? exitCode !== null : exitCode === 0);

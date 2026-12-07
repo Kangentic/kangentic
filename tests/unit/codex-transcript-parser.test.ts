@@ -502,6 +502,30 @@ describe('parseCodexTranscript turn usage', () => {
     ]);
   });
 
+  // A record with no `usage` object closes its response like a zero-usage one. If it did not, the
+  // assistant entry stayed open and the next response's tokens were put on the wrong message.
+  it('closes a response whose record has no usage, so the next response\'s tokens do not land on it', async () => {
+    const file = write([
+      message(0, 'user', 'go'),
+      message(1, 'assistant', 'First answer.'),
+      {
+        type: 'token_usage_record', timestamp: second(2),
+        payload: { thread_id: SESSION_ID, response_id: 'resp_a', model: 'record-model' },
+      },
+      // A response that made no entry (reasoning with no summary), with tokens of its own.
+      { type: 'response_item', timestamp: second(3), payload: { type: 'reasoning', summary: [], encrypted_content: 'gAAA' } },
+      usageRecord(4, 'resp_reasoning', 500, 0, 40),
+      message(5, 'assistant', 'Second answer.'),
+      usageRecord(6, 'resp_b', 700, 500, 10),
+    ]);
+    const entries = await parseCodexTranscript(SESSION_ID, file);
+    const assistants = entries.filter((entry) => entry.kind === 'assistant');
+    expect(assistants).toHaveLength(2);
+    expect(assistants[0].usage).toBeUndefined();
+    // 500 + 700 input of which 500 was cached, 40 + 10 output: the reasoning response's tokens carried onto the second answer.
+    expect(assistants[1].usage).toEqual({ inputTokens: 700, outputTokens: 50, cacheCreationInputTokens: 0, cacheReadInputTokens: 500 });
+  });
+
   it('keeps every row the same when the rollout outgrows the read cap and the tail starts on a record', async () => {
     const padding = 'q'.repeat(300);
     const lines: object[] = [message(0, 'user', 'start')];

@@ -3,6 +3,7 @@ import { spawnCli, stopCli } from '../../shared/cli-print';
 import type { CliTarget } from '../../shared/cli-target';
 import type { CliChildProcess } from '../../../utility-process/off-main-cli';
 import { shimFamilyKey } from '../../shared/shim-family-key';
+import { boundedWait } from '../../shared/bounded-wait';
 import { converseWithAppServer, type AppServerConversation } from './app-server-rpc';
 
 /**
@@ -246,15 +247,7 @@ export class CodexModelCatalogCache {
   async settle(timeoutMs: number): Promise<void> {
     const pending = [...this.reads.values()].filter((catalogRead) => !catalogRead.settled).map((catalogRead) => catalogRead.pending);
     if (pending.length === 0) return;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    await Promise.race([
-      Promise.all(pending),
-      new Promise<void>((resolve) => {
-        timer = setTimeout(resolve, timeoutMs);
-        timer.unref?.();
-      }),
-    ]);
-    if (timer) clearTimeout(timer);
+    await boundedWait(Promise.all(pending), timeoutMs);
   }
 
   /** The catalog for `codexPath`, waiting at most `timeoutMs` for a read in flight; null when there is none. */

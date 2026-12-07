@@ -72,6 +72,7 @@ interface CodexAdapterInternals {
     detect: (overridePath?: string | null) => Promise<AgentInfo>;
     getCachedVersion: (cliPath?: string | null) => string | null;
     getCachedPath: () => string | null;
+    liveFoundPaths: () => string[];
   };
   hookTrust: {
     start: (codexPath: string, wslRead?: unknown) => void;
@@ -1149,6 +1150,78 @@ describe('Codex Adapter', () => {
       releaseSettle();
       await pending;
       expect(resolved).toBe(true);
+    });
+
+    describe('the help read of a local Codex', () => {
+      const HELP_WITH_APPROVE_FOR_ME = 'Options:\n      --approve-for-me\n          Route approval requests through automatic review\n';
+      let helpReadCalls: number;
+
+      /** An adapter whose help reader answers `answer`, with the other reads settled and one live-found Codex. */
+      function adapterWithHelpReader(answer: () => Promise<string>): void {
+        helpReadCalls = 0;
+        Object.assign(adapter, {
+          helpFeatures: new CodexHelpFeaturesCache(() => { helpReadCalls += 1; return answer(); }, async () => null),
+        });
+        vi.spyOn(internalsOf(adapter).hookTrust, 'settle').mockResolvedValue(undefined);
+        vi.spyOn(internalsOf(adapter).modelCatalog, 'settle').mockResolvedValue(undefined);
+        vi.spyOn(internalsOf(adapter).detector, 'liveFoundPaths').mockReturnValue(['/usr/bin/codex']);
+      }
+
+      const buildAuto = (): string => adapter.buildCommand(makeOptions({ permissionMode: 'auto', shell: 'bash' }));
+
+      /** Waits on real I/O ticks, since expect.poll advances fake timers on its own and would run out the bound. */
+      async function helpReadStarted(): Promise<void> {
+        const deadlineMs = Date.now() + 5_000;
+        while (helpReadCalls === 0 && Date.now() < deadlineMs) {
+          await new Promise<void>((resolve) => setImmediate(resolve));
+        }
+        expect(helpReadCalls).toBeGreaterThan(0);
+      }
+
+      beforeEach(() => {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      });
+
+      afterEach(() => {
+        vi.useRealTimers();
+        vi.restoreAllMocks();
+      });
+
+      it('is waited for, so the spawn that follows builds with the flags the help lists', async () => {
+        adapterWithHelpReader(() => new Promise<string>((resolve) => { setTimeout(() => resolve(HELP_WITH_APPROVE_FOR_ME), 3_000); }));
+        expect(buildAuto()).not.toContain('--approve-for-me');
+
+        let resolved = false;
+        const pending = adapter
+          .ensureTrust(path.join(trustHome, 'project', '.kangentic', 'worktrees', '1'))
+          .then(() => { resolved = true; });
+        await helpReadStarted();
+        // Intentional fixed wait: a missing await cannot be polled for, so give it a tick to resolve before asserting it has not.
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        expect(resolved).toBe(false);
+
+        await vi.advanceTimersByTimeAsync(3_000);
+        await pending;
+        expect(buildAuto()).toContain('--approve-for-me');
+      });
+
+      it('releases the spawn at the 8 second bound when the help never answers', async () => {
+        adapterWithHelpReader(() => new Promise<string>(() => undefined));
+        let resolved = false;
+        const pending = adapter
+          .ensureTrust(path.join(trustHome, 'project', '.kangentic', 'worktrees', '1'))
+          .then(() => { resolved = true; });
+        await helpReadStarted();
+
+        await vi.advanceTimersByTimeAsync(7_999);
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        expect(resolved).toBe(false);
+
+        await vi.advanceTimersByTimeAsync(1);
+        await pending;
+        expect(resolved).toBe(true);
+        expect(buildAuto()).not.toContain('--approve-for-me');
+      });
     });
   });
 

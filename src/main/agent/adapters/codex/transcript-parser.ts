@@ -124,6 +124,9 @@ interface CodexUsageState {
   seenResponses: Set<string>;
 }
 
+/** A response that reported no usage. */
+const NO_TURN_USAGE: TranscriptTurnUsage = { inputTokens: 0, outputTokens: 0, cacheCreationInputTokens: 0, cacheReadInputTokens: 0 };
+
 /** How a read attributes turn usage, or null for a read that carries none. */
 type CodexTurnUsageRead = { readsFromFileStart: boolean } | null;
 
@@ -186,8 +189,9 @@ function attributeTurnUsage(
   const responseId = typeof payload.response_id === 'string' && payload.response_id.length > 0 ? payload.response_id : `line-${lineNumber}`;
   if (state.seenResponses.has(responseId)) return;
   state.seenResponses.add(responseId);
-  const usage = codexTurnUsage(payload.usage);
-  if (!usage) return;
+  // A record with no usage still closes its response: read as zero tokens, it claims the
+  // response's assistant entry, so a later response's tokens are never put on it.
+  const usage = codexTurnUsage(payload.usage) ?? NO_TURN_USAGE;
   // The read began past this response's items (a tail of a rollout over the read cap). An earlier
   // read gave it its row, so carrying it onto the next response would count it twice.
   if (!state.ownsNextRecord) return;

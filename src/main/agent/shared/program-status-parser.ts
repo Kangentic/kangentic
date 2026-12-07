@@ -57,17 +57,18 @@ function terminatorAfter(text: string, bodyStart: number): { index: number; leng
  */
 function scan(text: string): { records: ProgramStatusFields[]; unterminated: string | null; rest: string } {
   const records: ProgramStatusFields[] = [];
-  let rest = text;
-  let start = rest.indexOf(OSC_PROGRAM_STATUS_PREFIX);
+  // A cursor rather than a slice per record, so a chunk of many records is not copied once for each.
+  let cursor = 0;
+  let start = text.indexOf(OSC_PROGRAM_STATUS_PREFIX);
   while (start >= 0) {
     const bodyStart = start + OSC_PROGRAM_STATUS_PREFIX.length;
-    const end = terminatorAfter(rest, bodyStart);
-    if (!end) return { records, unterminated: rest.slice(start), rest: '' };
-    records.push(fieldsOf(rest.slice(bodyStart, end.index)));
-    rest = rest.slice(end.index + end.length);
-    start = rest.indexOf(OSC_PROGRAM_STATUS_PREFIX);
+    const end = terminatorAfter(text, bodyStart);
+    if (!end) return { records, unterminated: text.slice(start), rest: '' };
+    records.push(fieldsOf(text.slice(bodyStart, end.index)));
+    cursor = end.index + end.length;
+    start = text.indexOf(OSC_PROGRAM_STATUS_PREFIX, cursor);
   }
-  return { records, unterminated: null, rest };
+  return { records, unterminated: null, rest: text.slice(cursor) };
 }
 
 /** Every whole program status sequence in `text`, oldest first. */
