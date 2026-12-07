@@ -8791,6 +8791,17 @@ export interface AdapterRuntimeStrategy {
   readonly streamOutput?: {
     /** Build a fresh parser bound to a single session. */
     createParser(): StreamOutputParser;
+
+    /**
+     * Whether a turn-initiating event this parser reports may turn the PTY
+     * tracker off for a `hooks_and_pty` agent. Default true, which suits a
+     * stream that carries the agent's turns (Cursor's stream-json). False for
+     * a parser that reports only the waits beside the agent's hooks (Goose's
+     * and Codex's program status): the resume event that ends a wait proves
+     * nothing about the hooks, so a session whose hooks never flow keeps the
+     * tracker.
+     */
+    readonly suppressesPtyFallback?: boolean;
   };
 
   /**

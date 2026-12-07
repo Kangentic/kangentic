@@ -1562,7 +1562,11 @@ export class SessionManager extends EventEmitter {
           const session = this.registry.get(event.sessionId);
           this.telemetry.setSessionUsage(event.sessionId, withRateLimitAgent(event.usage, session?.agentName, session?.accountId));
         }
-        if (event.events && event.events.length > 0) this.telemetry.ingestEvents(event.sessionId, event.events);
+        if (event.events && event.events.length > 0) {
+          this.telemetry.ingestEvents(event.sessionId, event.events, {
+            suppressesPtyTracker: this.streamSuppressesPtyFallback(event.sessionId),
+          });
+        }
         return;
       case 'trace':
         recordTerminalTrace(event.sessionId, event.event, event.detail, event.ts, 'pty-host');
@@ -6318,6 +6322,16 @@ export class SessionManager extends EventEmitter {
    */
   private historySuppressesPtyFallback(sessionId: string): boolean {
     return this.registry.get(sessionId)?.agentParser?.runtime?.sessionHistory?.suppressesPtyFallback !== false;
+  }
+
+  /**
+   * Whether events the session's PTY stream parser reports may turn the PTY
+   * tracker off (`streamOutput.suppressesPtyFallback`, default true). False for
+   * a parser that reports only the waits beside hooks (Goose's and Codex's
+   * program status).
+   */
+  private streamSuppressesPtyFallback(sessionId: string): boolean {
+    return this.registry.get(sessionId)?.agentParser?.runtime?.streamOutput?.suppressesPtyFallback !== false;
   }
 
   /** Return cached ActivityReason for all sessions (HMR/full-reload reconcile). */

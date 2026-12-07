@@ -241,8 +241,9 @@ interface SessionTelemetryCallbacks {
 /** How one batch of events entered (`ingestEvents`). */
 export interface IngestEventsOptions {
   /**
-   * False when the batch comes from a session history file that must not turn
-   * the PTY tracker off (`sessionHistory.suppressesPtyFallback`). Default true.
+   * False when the batch comes from a session history file or a PTY stream
+   * parser that must not turn the PTY tracker off (`sessionHistory` and
+   * `streamOutput`, each with its own `suppressesPtyFallback`). Default true.
    */
   suppressesPtyTracker?: boolean;
 }
