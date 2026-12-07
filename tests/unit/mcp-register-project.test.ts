@@ -9,7 +9,11 @@
  * whose worktrees branch from another project's base branch; the same folder
  * registered twice by two calls at once; a sidebar that never hears of a
  * project a failed registration still created; a user's own kangentic.local.json
- * overwritten; and an MCP config (with its token) that shows in git status.
+ * overwritten; an MCP config (with its token) that shows in git status; the
+ * settings a new project inherits (worktrees off, the permission mode) dropped
+ * when its base branch is written; and an agent on an SSH host registering a
+ * folder here instead of there, or branching its worktrees from main when the
+ * host has another branch checked out.
  *
  * Runs the real module on a real global database, real per-project databases
  * and real git repositories under the temp folder. A host is a fake: the
@@ -104,10 +108,14 @@ import { describeRegistration, registerProjectTools } from '../../src/main/agent
 import type { RegisterProjectOutcome } from '../../src/main/agent/mcp-http/register-project';
 import { runHandler } from '../../src/main/agent/mcp-http/handler-helpers';
 import { mcpCommandReporter } from '../../src/main/agent/mcp-http/tool-reporting';
+import { setRemoteGitResolver, type RemoteGitRunner } from '../../src/main/git/remote-git';
 import { IPC } from '../../src/shared/ipc-channels';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
 import type { CommandContext } from '../../src/main/agent/commands';
 import type { AppConfig, Project } from '../../src/shared/types';
+
+// Real git, several repositories in some tests: give the file room under a loaded run.
+vi.setConfig({ testTimeout: 60_000 });
 
 const TEAM_BOARD = {
   version: 1,
@@ -196,6 +204,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  setRemoteGitResolver(null);
   (holder.globalDb as Database.Database).close();
   for (const database of holder.projectDbs.values()) (database as Database.Database).close();
   fs.rmSync(tempRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
@@ -296,12 +305,19 @@ describe('registering a folder on this computer', () => {
 describe('the base branch', () => {
   it('replaces the base branch a new project copies from the last one opened', async () => {
     const older = projectRepo.create({ name: 'older', path: makeRepo('older') });
-    overrides.set(older.path, { git: { defaultBaseBranch: 'develop' } as AppConfig['git'] });
+    overrides.set(older.path, {
+      git: { defaultBaseBranch: 'develop', worktreesEnabled: false } as AppConfig['git'],
+      agent: { permissionMode: 'plan' } as AppConfig['agent'],
+    });
 
     const outcome = await registerProjectForAgent(context, undefined, { path: makeRepo('new', { branch: 'main' }) });
 
     expect(outcome.baseBranch).toMatchObject({ effective: 'main', source: 'checked-out branch', warnings: [] });
-    expect(overrides.get(outcome.project.path)?.git?.defaultBaseBranch).toBe('main');
+    // Only the branch is replaced: everything else the new project inherited stays.
+    expect(overrides.get(outcome.project.path)).toEqual({
+      git: { defaultBaseBranch: 'main', worktreesEnabled: false },
+      agent: { permissionMode: 'plan' },
+    });
   });
 
   it('takes the argument first, and warns when the repository has no such branch yet', async () => {
@@ -414,6 +430,30 @@ describe('registering on an SSH host', () => {
     await expect(registerProjectForAgent(context, caller, { path: '/srv/app' })).rejects.toThrow(/does not exist on Lab/);
     await expect(registerProjectForAgent(context, caller, { path: `${HOST_ROOT}/not-git` })).rejects.toThrow(/not a git repository/);
     await expect(registerProjectForAgent(context, caller, { path: `${HOST_ROOT}/api`, name: 'other' })).rejects.toThrow(/already registered as "api"/);
+    await expect(registerProjectForAgent(context, caller, { path: `${HOST_ROOT}/web`, name: 'API' })).rejects.toThrow(/A project named "api" already exists/);
+    expect(projectRepo.listOnHost(host.id)).toHaveLength(1);
+  });
+
+  it('takes the branch checked out on the host, and looks for a named branch there too', async () => {
+    const { remoteHosting } = hostWith({});
+    context = makeContext(remoteHosting);
+    // The host's git answers for the shell folders only, as the remote resolver does: `develop`
+    // is checked out and is the one branch it has.
+    const run = vi.fn(async (args: readonly string[]) => {
+      let answer = '';
+      if (args[0] === 'symbolic-ref') answer = 'develop\n';
+      else if (args.includes('refs/heads/develop')) answer = 'refs/heads/develop\n';
+      return { code: 0, stdout: Buffer.from(answer), stderr: '' };
+    });
+    setRemoteGitResolver((directory) => (
+      directory.startsWith(path.join(tempRoot, 'shells')) ? ({ run } as unknown as RemoteGitRunner) : null
+    ));
+
+    const checkedOut = await registerProjectForAgent(context, undefined, { path: `${HOST_ROOT}/web`, host: 'lab' });
+    const named = await registerProjectForAgent(context, undefined, { path: `${HOST_ROOT}/docs`, host: 'lab', baseBranch: 'release' });
+
+    expect(checkedOut.baseBranch).toMatchObject({ effective: 'develop', source: 'checked-out branch', warnings: [] });
+    expect(named.baseBranch.warnings.join(' ')).toMatch(/no branch named release/);
   });
 });
 
@@ -508,6 +548,15 @@ describe('the local base branch override', () => {
 
     expect(outcome.baseBranch.overrodeTeamFile).toBe('trunk');
     expect(JSON.parse(fs.readFileSync(path.join(folder, 'kangentic.local.json'), 'utf-8'))).toEqual({ someKey: 'kept', defaultBaseBranch: 'main' });
+  });
+
+  it('writes no kangentic.local.json when the argument is the branch kangentic.json already names', async () => {
+    const folder = makeRepo('agreeing', { branch: 'trunk', files: { 'kangentic.json': JSON.stringify(TEAM_BOARD) } });
+
+    const outcome = await registerProjectForAgent(context, undefined, { path: folder, baseBranch: 'trunk' });
+
+    expect(outcome.baseBranch).toMatchObject({ effective: 'trunk', source: 'argument', overrodeTeamFile: null });
+    expect(fs.existsSync(path.join(folder, 'kangentic.local.json'))).toBe(false);
   });
 
   it.each([
@@ -632,6 +681,21 @@ describe('remote refusals and the host\'s own files', () => {
     expect(outcome.baseBranch).toMatchObject({ effective: 'dev', source: 'kangentic.json' });
   });
 
+  it('keeps the host\'s team board when only reading its kangentic.local.json fails', async () => {
+    const { remoteHosting, readFile } = hostWith({});
+    readFile.mockImplementation(async (_hostId: string, filePath: string) => {
+      if (filePath.endsWith('/kangentic.local.json')) throw new Error('link is down');
+      return { exists: true, content: JSON.stringify(TEAM_BOARD) };
+    });
+    context = makeContext(remoteHosting);
+
+    const outcome = await registerProjectForAgent(context, undefined, { path: `${HOST_ROOT}/web`, host: 'lab' });
+
+    expect(outcome.board.source).toBe('kangentic.json');
+    expect(outcome.board.columns).toEqual(['To Do', 'Build', 'Ship', 'Done']);
+    expect(outcome.board.warnings.join(' ')).toMatch(/kangentic\.local\.json could not be read from the host, so its overrides were not applied/);
+  });
+
   it('registers on default columns with a warning when the host\'s kangentic.json does not parse', async () => {
     const { remoteHosting } = hostWith({ [`${HOST_ROOT}/web/kangentic.json`]: '{ nope' });
     context = makeContext(remoteHosting);
@@ -652,7 +716,7 @@ describe('remote refusals and the host\'s own files', () => {
 
     expect(projectRepo.getById(outcome.project.id)).toBeDefined();
     expect(outcome.board.source).toBe('default columns');
-    expect(outcome.board.warnings.join(' ')).toMatch(/could not be read from the host.*link is down/);
+    expect(outcome.board.warnings.join(' ')).toMatch(/could not be read from the host, so the default columns were kept.*link is down/);
     expect(mcpCommandReporter.report).toHaveBeenCalledTimes(1);
     expect(mcpCommandReporter.report).toHaveBeenCalledWith(expect.any(Error), { tags: { command: 'register_project', step: 'host_board_read' } });
   });
@@ -773,6 +837,18 @@ describe('the tool\'s reply', () => {
     expect(local.structuredContent).toMatchObject({ location: 'local' });
     expect(local.structuredContent).not.toHaveProperty('shellFolder');
     expect(local.structuredContent).not.toHaveProperty('hostId');
+  });
+
+  it('registers on the calling agent\'s host when the tool is given no host', async () => {
+    const { host, remoteHosting } = hostWith({});
+    context = makeContext(remoteHosting);
+    const register = registerTool(projectRepo.create({ name: 'api', path: path.join(tempRoot, 'api-shell'), remote: { hostId: host.id, path: `${HOST_ROOT}/api` } }));
+
+    const result = await register({ path: `${HOST_ROOT}/web` });
+
+    expect(result.isError).toBeUndefined();
+    expect(result.structuredContent).toMatchObject({ location: 'host', hostId: host.id, path: `${HOST_ROOT}/web` });
+    expect(projectRepo.listOnHost(host.id)).toHaveLength(2);
   });
 
   it('answers an error that is not a refusal as an error result, and reports it', async () => {
