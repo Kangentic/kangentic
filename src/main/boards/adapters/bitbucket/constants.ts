@@ -18,12 +18,13 @@ export const BITBUCKET_CLOUD_SITE = 'https://bitbucket.org';
 export const BITBUCKET_CLOUD_API = 'https://api.bitbucket.org/2.0';
 
 /**
- * The client ID of the OAuth client registered for Kangentic in a Bitbucket
- * Cloud workspace. Not a secret: the consent page needs it, and the secret stays on
- * kangentic.com. While it is empty, Connect Bitbucket offers the API token
- * only, and nothing is sent to Bitbucket on the sign-in's behalf.
+ * The client ID of the OAuth client "Kangentic" in the team's `kangentic`
+ * Bitbucket Cloud workspace. Not a secret: the consent page needs it, and the
+ * secret stays on kangentic.com. Empty hides the browser sign-in, so Connect
+ * Bitbucket offers the API token only and nothing is sent to Bitbucket on the
+ * sign-in's behalf.
  */
-export const BITBUCKET_OAUTH_CLIENT_ID = '';
+export const BITBUCKET_OAUTH_CLIENT_ID = 'SGZiw0JOqxDeLaJALpAkX7HIbCkUdvF0';
 
 export const BITBUCKET_OAUTH_AUTHORIZE_URL = 'https://bitbucket.org/site/oauth2/authorize';
 

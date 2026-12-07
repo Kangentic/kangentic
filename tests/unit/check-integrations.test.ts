@@ -1,6 +1,6 @@
 /**
  * scripts/check-integrations.mjs, the daily check that the shipped Trello, Jira,
- * Linear and GitLab sign-ins still work (.github/workflows/integrations.yml). The
+ * Linear, GitLab and Bitbucket sign-ins still work (.github/workflows/integrations.yml). The
  * script runs before any install, so it reads the desktop's constants as source
  * text, and nothing but this file holds what it reads equal to what the app
  * sends.
@@ -15,9 +15,9 @@
  *
  * The recorded block replays what the live services answered, from
  * tests/fixtures/sign-in-check-live-answers.json. The hand-built answers in the
- * tables follow the shapes the script's header lists. Atlassian's invalid_grant
- * and its refusal codes have not been recorded, so those rows are the documented
- * shape and not a recording. No test here sends a request.
+ * tables follow the shapes the script's header lists. The invalid_grant answers
+ * from Atlassian and Bitbucket, and Atlassian's refusal codes, have not been
+ * recorded, so those rows are the documented shape and not a recording. No test here sends a request.
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -95,8 +95,9 @@ function answer(status: number, body: string | null = null, headers: Record<stri
   return new Response(body, { status, headers });
 }
 
-function errorAnswer(status: number, error: string): Response {
-  return answer(status, JSON.stringify({ error }), { 'content-type': 'application/json' });
+function errorAnswer(status: number, error: string, description?: string): Response {
+  const body = description === undefined ? { error } : { error, error_description: description };
+  return answer(status, JSON.stringify(body), { 'content-type': 'application/json' });
 }
 
 function statusesOf(results: Array<{ status: string }>): string[] {
@@ -673,16 +674,20 @@ describe('the GitLab client', () => {
 });
 
 describe('the Bitbucket token service', () => {
-  // Hand-built rows. Nothing here has been seen: kangentic.com has no refresh route yet (boards.md,
-  // "Answers not yet seen"). They hold the verdicts the docs table names.
+  // Hand-built rows. The recorded block replays what the registered client really gets
+  // (bitbucketRefreshKnownClient). The wrong-secret description is what Bitbucket's token endpoint
+  // answered kangentic.com #182's probe. invalid_grant is OAuth's documented answer, unseen. What
+  // tells the two invalid_request answers apart is the description: only one names the token.
   it.each([
-    { name: 'a client Bitbucket knows', status: 400, error: 'invalid_grant', expected: 'ok' },
-    { name: 'secrets not set on the Pages project', status: 500, error: 'server_error', expected: 'fail' },
-    { name: 'a client Bitbucket does not know', status: 401, error: 'invalid_client', expected: 'fail' },
-    { name: 'a client Bitbucket refuses', status: 400, error: 'unauthorized_client', expected: 'fail' },
-    { name: 'an answer nobody has seen', status: 400, error: 'invalid_request', expected: 'fail' },
-  ])('reports $expected for $name', async ({ status, error, expected }) => {
-    const results = await checkBitbucket({ ...shipped, bitbucketClientId: SET }, async () => errorAnswer(status, error));
+    { name: 'the registered client', status: 400, error: 'invalid_request', description: 'Invalid refresh_token', expected: 'ok' },
+    { name: 'a client Bitbucket knows, as OAuth documents it', status: 400, error: 'invalid_grant', description: undefined, expected: 'ok' },
+    { name: 'a request Bitbucket could not read', status: 400, error: 'invalid_request', description: 'Missing grant_type', expected: 'fail' },
+    { name: 'an invalid_request with no description', status: 400, error: 'invalid_request', description: undefined, expected: 'fail' },
+    { name: 'secrets not set on the Pages project', status: 500, error: 'server_error', description: undefined, expected: 'fail' },
+    { name: 'a wrong secret', status: 400, error: 'unauthorized_client', description: 'Invalid OAuth client credentials', expected: 'fail' },
+    { name: 'a client Bitbucket does not know', status: 401, error: 'invalid_client', description: undefined, expected: 'fail' },
+  ])('reports $expected for $name', async ({ status, error, description, expected }) => {
+    const results = await checkBitbucket({ ...shipped, bitbucketClientId: SET }, async () => errorAnswer(status, error, description));
     expect(statusesOf(results)).toEqual([expected]);
   });
 
@@ -987,6 +992,7 @@ interface RecordedAnswers {
   linearKnownClient: RecordedAnswer;
   gitlabUnknownClient: RecordedAnswer;
   gitlabKnownClient: RecordedAnswer;
+  bitbucketRefreshKnownClient: RecordedAnswer;
 }
 
 describe('the answers the live services gave', () => {
@@ -1060,5 +1066,11 @@ describe('the answers the live services gave', () => {
   it('passes the registered gitlab.com client', async () => {
     const results = await checkGitLab({ ...shipped, gitlabClientId: SET }, async () => replay(recorded.gitlabKnownClient));
     expect(statusesOf(results)).toEqual(['ok']);
+  });
+
+  it('passes what Bitbucket really answers a made-up refresh token from the registered client', async () => {
+    const results = await checkBitbucket({ ...shipped, bitbucketClientId: SET }, async () => replay(recorded.bitbucketRefreshKnownClient));
+    expect(statusesOf(results)).toEqual(['ok']);
+    expect(results[0].detail).toContain('invalid_request: Invalid refresh_token');
   });
 });
