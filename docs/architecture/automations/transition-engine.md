@@ -234,7 +234,7 @@ Note what drop-and-collapse means for a FLAG-shaped placeholder in an
 | `{{taskNumber}}` | The task's `#N`, the number people say out loud (`display_id`) |
 | `{{projectPath}}` | Main project checkout path (empty if no project is open) - always the base repo, even when the task has a worktree. On a project on an SSH host, the project's folder on the host, since the agent works there |
 | `{{projectName}}` | The project's name as it reads in the sidebar (empty if no project is open) |
-| `{{worktreePath}}` | Worktree directory path (empty if none) - a raw read, never falls back to a project-level path. On a project on an SSH host, the worktree's path on the host |
+| `{{worktreePath}}` | Worktree directory path (empty if none, and always in Done's On task enter) - a raw read, never falls back to a project-level path. On a project on an SSH host, the worktree's path on the host |
 | `{{branchName}}` | Git branch name (empty if none) - a raw read, never falls back to a project-level branch |
 | `{{baseBranch}}` | Effective base branch: the task's `base_branch` override, else the project's configured default (board config, then app config, then `'main'`) |
 | `{{prUrl}}` | Pull request URL (empty if none) |

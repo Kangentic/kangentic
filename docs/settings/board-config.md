@@ -474,7 +474,8 @@ carry it: `finalLine`, a string `condition`, the `send_command` type and its `co
 message's mode), `permissionStrategy` and the old `permissionMode` values, and
 the top-level `actions` and `transitions`. All are version 1. In a file at or below that version the
 key is converted: a plain string under `condition` is an Agent evaluation, and a `finalLine` is a
-Text match of one pattern whose leading `!` is taken off. The export writes none of them and stamps
+Text match of one pattern whose leading `!` is taken off. An `autoCommand` on To Do or Done is the
+exception: neither column can run a message, so it is skipped with no warning. The export writes none of them and stamps
 the version its keys need, and the open-time export runs right after the apply. So the first open by an
 updated build rewrites the file in the newest format, a one-time diff in a tracked file. In a file
 of a later version, a legacy key is retired and is never silently ignored. A retired guard or
