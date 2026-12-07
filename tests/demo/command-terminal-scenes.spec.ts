@@ -16,7 +16,8 @@ import { startDemoServer } from '../../demo/static-server.mjs';
 import { SCENES } from '../captures/scenes';
 
 const DIST_DIR = path.resolve(__dirname, '..', '..', 'dist', 'demo');
-const READY_TIMEOUT_MS = 20_000;
+/** Past demo/boot.js's own 20s budget, with the cold module load on top. */
+const READY_TIMEOUT_MS = 25_000;
 /** boot.js's pacing divisor, set before any script runs, so a cycle fits the test's timeout. */
 const CHOREOGRAPHY_TEST_RATE = 8;
 const EARLIER_ROW = '[data-testid="command-terminal-earlier-row"]';

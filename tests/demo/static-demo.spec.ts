@@ -46,8 +46,8 @@ import { formatCost, formatSpan } from '../../src/renderer/utils/format-session'
 
 const DIST_DIR = path.resolve(__dirname, '..', '..', 'dist', 'demo');
 
-/** demo/boot.js gives itself 10s to reach the reveal; the cold module load rides on top of that. */
-const READY_TIMEOUT_MS = 20_000;
+/** demo/boot.js gives itself 20s to reach the reveal; the cold module load rides on top of that. */
+const READY_TIMEOUT_MS = 25_000;
 
 /** The opening project's columns, in board order, straight from the sample install. */
 const SWIMLANE_NAMES = DEMO_LANES_BY_PROJECT[PROJECT_CONTOSO].map((lane) => lane.name);
@@ -141,7 +141,11 @@ function collectUnexpectedErrors(page: Page): () => string[] {
 }
 
 async function waitForDemoReady(page: Page): Promise<void> {
-  await expect(page.locator('html')).toHaveAttribute('data-demo-ready', '1', { timeout: READY_TIMEOUT_MS });
+  // Either outcome ends the wait, so a boot that failed fails here with the card's own reason.
+  // Without it the log says only that ready never came.
+  await expect(page.locator('html[data-demo-ready="1"], [data-testid="demo-error"]').first()).toBeAttached({ timeout: READY_TIMEOUT_MS });
+  expect(await page.getByTestId('demo-error').allTextContents(), 'the frame booted without the error card').toEqual([]);
+  await expect(page.locator('html')).toHaveAttribute('data-demo-ready', '1');
 }
 
 async function gotoScene(page: Page, params: Record<string, string>): Promise<void> {

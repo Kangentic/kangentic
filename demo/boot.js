@@ -162,7 +162,11 @@
     'Mouse:Back': { button: 3, flag: 8 },
     'Mouse:Forward': { button: 4, flag: 16 },
   };
-  var BOOT_TIMEOUT_MS = 10000;
+  // How long the boot waits before the error card: a stop for a selector that never matches, not a
+  // speed target, since the card replaces a frame that may only be slow. A Changes scene waits on
+  // monaco to load, diff and colour, which took 12 to 18s with the CPU throttled 6x, and 10s here
+  // turned those frames into the card.
+  var BOOT_TIMEOUT_MS = 20000;
 
   var scenes = window.__demoScenes || {};
   var version = window.__demoVersion || '0.0.0';
