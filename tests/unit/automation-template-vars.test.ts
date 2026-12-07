@@ -485,6 +485,29 @@ describe('a Condition check is recorded against the task and column it judges', 
     expect(outcome).toEqual({ ok: false, reason: TIMED_OUT, cause: 'failed', callId: 'c1' });
   });
 
+  // The same Evaluation rides the enter group's call when there is one. The
+  // runner's own tests hand it `joinCondition` directly and the spawn's mock the
+  // engine, so this is the hop between them: dropped, the group never asks it and
+  // the move pays for a second call.
+  it('carries a joined Condition into the enter group\'s one call and hands its answer back (#1303)', async () => {
+    const joinedId = `first-message:${COLUMN_ID}`;
+    const checkConditions = vi.fn<NonNullable<TransitionEngineServices['checkConditions']>>(async () => ({
+      ok: true,
+      answers: new Map([[joinedId, { met: false, reason: 'Large.' }]]),
+      agentName: 'Mock agent',
+    }));
+    const { engine } = makeEngine({ automations: [makeAutomation()], checkConditions });
+    const onAnswer = vi.fn();
+
+    await runGroup(engine, 'enter', {
+      joinCondition: { row: makeAutomation({ id: joinedId, condition: 'The task is small' }), onAnswer },
+    });
+
+    expect(checkConditions).toHaveBeenCalledTimes(1);
+    expect(checkConditions.mock.calls[0][0].rows.map((row) => row.automationId)).toEqual([joinedId]);
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith({ met: false, reason: 'Large.' });
+  });
+
   // The column's first message Evaluation is asked here when no enter group made
   // a call it could ride (#1303).
   describe('checkRowConditions, the call outside any group', () => {

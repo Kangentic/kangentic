@@ -1433,6 +1433,17 @@ test.describe('The built-in Send first message row', () => {
     expect(order).toBe(true);
     await expect(builtIn().locator('[aria-description="Unsaved"]')).toHaveCount(1);
 
+    await test.step('reopened, the dialog holds the Condition, so Done again keeps it', async () => {
+      await builtIn().locator('[data-testid="column-first-message-edit"]').click();
+      await expect(condition.locator('[data-testid="first-message-card-condition-switch"]')).toHaveAttribute('aria-checked', 'true');
+      await condition.locator('[data-testid="first-message-card-condition-header"]').click();
+      await expect(condition.locator('[data-testid="edit-automation-condition-line-labels-without"]')).toBeVisible();
+      await expect(condition.getByText('bug', { exact: true })).toBeVisible();
+      await firstMessageDialog().locator('[data-testid="first-message-done"]').click();
+      await expect(firstMessageDialog()).toHaveCount(0);
+      await expect(mark).toHaveAttribute('aria-label', 'Condition: for label without "bug".');
+    });
+
     await saveManager();
     await expect.poll(() => page.evaluate(async () => {
       const lanes = await window.electronAPI.swimlanes.list();
@@ -1475,6 +1486,22 @@ test.describe('The built-in Send first message row', () => {
         const lane = lanes.find((swimlane) => swimlane.name === 'Executing');
         return lane ? { filter: lane.first_message_filter, condition: lane.first_message_condition } : undefined;
       })).toEqual({ filter: null, condition: 'The task is a bug report' });
+
+      // Switched off, the saved sentence must go: kept, it would still hold the
+      // first message back from tasks the row now says it sends to.
+      await openColumn('Executing');
+      await builtIn().locator('[data-testid="column-first-message-edit"]').click();
+      await condition.locator('[data-testid="first-message-card-condition-switch"]').click();
+      await expect(condition.locator('[data-testid="first-message-card-condition-switch"]')).toHaveAttribute('aria-checked', 'false');
+      await firstMessageDialog().locator('[data-testid="first-message-done"]').click();
+      await expect(firstMessageDialog()).toHaveCount(0);
+      await expect(builtIn().locator('[data-testid="column-automation-condition-mark"]')).toHaveCount(0);
+      await saveManager();
+      await expect.poll(() => page.evaluate(async () => {
+        const lanes = await window.electronAPI.swimlanes.list();
+        const lane = lanes.find((swimlane) => swimlane.name === 'Executing');
+        return lane ? { filter: lane.first_message_filter, condition: lane.first_message_condition } : undefined;
+      })).toEqual({ filter: null, condition: null });
     } finally {
       await setAutomationAgent({ agent: null, model: null });
     }
