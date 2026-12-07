@@ -25,9 +25,13 @@ const setDetailViewStateMock = vi.fn();
   },
 };
 
+// pop-out-changed first, on purpose: it loads shell-pane-slice before session-store.
+// The slice once imported the arrival-focus arbiter, which reaches session-store, so
+// this order built the store before createShellPaneSlice existed and threw at load.
 import { receivePopOutOpenSet } from '../../src/renderer/pop-out/pop-out-changed';
-import { usePopOutStore } from '../../src/renderer/stores/pop-out-store';
+import { shellPaneEntityId } from '../../src/renderer/stores/session-store/shell-pane-slice';
 import { useSessionStore } from '../../src/renderer/stores/session-store';
+import { usePopOutStore } from '../../src/renderer/stores/pop-out-store';
 import { useProjectStore } from '../../src/renderer/stores/project-store';
 
 const CHANGES_KEY = 'changes:p1:t1';
@@ -124,6 +128,45 @@ describe('receivePopOutOpenSet', () => {
     receivePopOutOpenSet([]);
 
     expect([...useSessionStore.getState().browserOpenTasks]).toEqual(['t1']);
+  });
+
+  // #1302: a closed shell window hides its pane as Changes does; the shell keeps running.
+  describe('a closing "shell" window', () => {
+    function seedOpenShell(entityIds: string[], windowKey: string): void {
+      useSessionStore.setState({ shellOpenEntities: new Set(entityIds) });
+      usePopOutStore.setState({ openInstanceKeys: { [windowKey]: true } });
+    }
+
+    afterEach(() => useSessionStore.setState({ shellOpenEntities: new Set<string>() }));
+
+    it('clears the open flag of the task it belonged to, and only that one', () => {
+      const entityId = shellPaneEntityId('p1', { kind: 'task', taskId: 't1' });
+      const otherEntityId = shellPaneEntityId('p1', { kind: 'task', taskId: 't2' });
+      seedOpenShell([entityId, otherEntityId], 'shell:p1:t1');
+
+      receivePopOutOpenSet([]);
+
+      expect([...useSessionStore.getState().shellOpenEntities]).toEqual([otherEntityId]);
+    });
+
+    it('clears the open flag of a Command Terminal slot through its prefixed key', () => {
+      const entityId = shellPaneEntityId('p1', { kind: 'command-terminal', slot: 'slot-1' });
+      seedOpenShell([entityId], 'shell:p1:command-terminal.slot-1');
+
+      receivePopOutOpenSet([]);
+
+      expect(useSessionStore.getState().shellOpenEntities.has(entityId)).toBe(false);
+    });
+
+    it('leaves the flag while the window is still in the pushed set, and for the raw setOpen', () => {
+      const entityId = shellPaneEntityId('p1', { kind: 'task', taskId: 't1' });
+      seedOpenShell([entityId], 'shell:p1:t1');
+
+      receivePopOutOpenSet(['shell:p1:t1']);
+      usePopOutStore.getState().setOpen([]);
+
+      expect(useSessionStore.getState().shellOpenEntities.has(entityId)).toBe(true);
+    });
   });
 
   it('a closing global "stats" window closes no panel', () => {

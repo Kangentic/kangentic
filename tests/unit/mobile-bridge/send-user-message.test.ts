@@ -40,6 +40,16 @@ describe('handleSendUserMessage', () => {
     expect(hoisted.holdTaskMessage).not.toHaveBeenCalled();
   });
 
+  // #1302: a shell pane is no session to a phone. Without the refusal a writable
+  // shell row would take the phone's text as typed input.
+  it('answers a shell pane row with the unknown-session code and neither pastes nor holds the text', async () => {
+    const context = contextWith({ id: 'sess-1', status: 'running', transient: true, projectId: 'proj-1', shellFor: { kind: 'task', taskId: 'task-1' } }, true);
+    const response = await handleSendUserMessage(fakeRequest({ sessionId: 'sess-1', text: 'rm -rf build' }), phone, context);
+    expect(response).toMatchObject({ ok: false, code: 'unknown-session', error: 'No such session: sess-1' });
+    expect(context.terminalSubmit.submitContent).not.toHaveBeenCalled();
+    expect(hoisted.holdTaskMessage).not.toHaveBeenCalled();
+  });
+
   it('refuses a row with no task that ended, with the unknown-session code and no paste attempt', async () => {
     // A suspended or exited row stays in the registry with no PTY. The paste
     // engine would drop every byte and fail about 6 s later with no code.

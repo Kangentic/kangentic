@@ -50,6 +50,7 @@ function makeContext(state: SessionState, submitPending = false, sessionFields: 
     getPendingDraft: () => state.draft,
     getActivityCache: () => ({ 'session-1': state.activity }),
     readPendingDraft: async () => state.draft,
+    endShellPane: vi.fn(async () => undefined),
     liveRemotePtys: () => [{ sessionId: 'session-1', ptyId: 1 }],
     getSession: () => ({ id: 'session-1', taskId: 'task-1', projectId: 'project-1', transient: false, ...sessionFields }),
   };
@@ -120,9 +121,31 @@ describe('whether a session is between turns', () => {
     ['a task agent', {}, 'task'],
     ['a Command Terminal', { transient: true }, 'command-terminal'],
     ['a workflow\'s own agent', { transient: true, workflowId: 'workflow-1' }, 'workflow'],
+    ['a task\'s shell pane', { transient: true, shellFor: { kind: 'task', taskId: 'task-1' } }, 'shell'],
+    ['a Command Terminal\'s shell pane', { transient: true, shellFor: { kind: 'command-terminal', slot: 'slot-1' }, commandTerminalSlot: null }, 'shell'],
   ])('lists %s as kind %s', (_label, fields, kind) => {
     const deps = programUpdateSessionDeps(() => makeContext(idle(), false, fields) as never);
     expect(deps.heldSessions('host-1').map((held) => held.kind)).toEqual([kind]);
+  });
+
+  it('reads a shell pane as at its safe point whatever the session reads, since it holds only its own scrollback', () => {
+    const busy = idle();
+    busy.activity = 'thinking';
+    busy.draft = 'half a sentence';
+    busy.backgroundShells = 1;
+    const shell: HeldRemoteSession = { sessionId: 'session-1', taskId: null, projectId: 'project-1', kind: 'shell' };
+    const deps = programUpdateSessionDeps(() => makeContext(busy) as never);
+    expect(deps.isAtSafePoint(shell)).toBe(true);
+    // The same state held by a task agent is not a safe point, so the answer above is the shell's own.
+    expect(deps.isAtSafePoint(task)).toBe(false);
+  });
+
+  it('ends a shell pane through the session manager, never as a Command Terminal', async () => {
+    const context = makeContext(idle());
+    const deps = programUpdateSessionDeps(() => context as never);
+    const shell: HeldRemoteSession = { sessionId: 'session-1', taskId: null, projectId: 'project-1', kind: 'shell' };
+    await deps.endShell(shell);
+    expect(context.sessionManager.endShellPane).toHaveBeenCalledWith('session-1');
   });
 
   it('reads a draft as fresh only when something other than whitespace is typed', async () => {

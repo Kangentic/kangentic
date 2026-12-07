@@ -1295,6 +1295,20 @@ describe('MobileBridgeService.attachContext() push lane and placement wiring', (
     expect(taskRowReads).toEqual([]);
   });
 
+  // #1302: a shell pane's transient row carries its owner's task id, so without the
+  // skip it would page a phone as that task (title and lane read from the task row).
+  it('a shell pane has no push context, even when its task id names a real task row', () => {
+    taskRowsByProject = {
+      'proj-1': { 'task-1': { title: 'Add dark mode', swimlane_id: 'lane-review', archived_at: null } },
+    };
+    const { options } = attachWithBoard({
+      'shell-1': { projectId: 'proj-1', taskId: 'task-1', transient: true, shellFor: { kind: 'task', taskId: 'task-1' } },
+    });
+
+    expect(options.resolveTaskContext('shell-1')).toBeNull();
+    expect(taskRowReads).toEqual([]);
+  });
+
   it('a spawn stall context carries the swimlane id of the project row that owns the task', () => {
     taskRowsByProject = {
       'proj-other': { 'task-9': { title: 'Somebody else\'s task', swimlane_id: 'lane-backlog', archived_at: null } },

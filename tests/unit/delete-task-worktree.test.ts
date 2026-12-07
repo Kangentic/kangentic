@@ -428,7 +428,7 @@ describe('cleanupTaskResources', () => {
     // is null, so the kill/awaitExit/remove branch is skipped), not silently
     // short-circuited before reaching the worktree-removal block: the
     // unconditional safety-net call still fires.
-    expect(context.sessionManager.removeByTaskId).toHaveBeenCalledWith('task-10');
+    expect(context.sessionManager.removeByTaskId).toHaveBeenCalledWith('task-10', { keepShellPanes: false });
   });
 
   it('with autoCleanup enabled, prunes and removes the branch INSIDE the lock, after removeWorktree succeeds', async () => {

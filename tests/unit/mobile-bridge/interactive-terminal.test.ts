@@ -32,6 +32,24 @@ describe('handleInteractiveTerminal', () => {
     expect(response).toMatchObject({ ok: false, code: 'unknown-session', error: 'No such session: sess-1' });
   });
 
+  // #1302: a phone never sees a shell pane, so every action on its id (write,
+  // resize, release-size) reads as a session that is not there, and nothing is typed.
+  it('answers a shell pane row with the unknown-session code for every action and never writes or resizes it', () => {
+    const sessionManager = new FakeSessionManager();
+    sessionManager.getSession.mockReturnValue({ id: 'sess-1', taskId: 'task-1', status: 'running', transient: true, shellFor: { kind: 'command-terminal', slot: 'slot-1' } } as never);
+    const payloads = [
+      { sessionId: 'sess-1', data: 'ls\r' },
+      { sessionId: 'sess-1', action: 'resize', dimensions: { cols: 48, rows: 26 } },
+      { sessionId: 'sess-1', action: 'release-size' },
+    ];
+    for (const payload of payloads) {
+      const response = handleInteractiveTerminal(fakeRequest(payload), fakeContext(sessionManager), new SubscriptionRegistry());
+      expect(response).toMatchObject({ ok: false, code: 'unknown-session', error: 'No such session: sess-1' });
+    }
+    expect(sessionManager.write).not.toHaveBeenCalled();
+    expect(sessionManager.resize).not.toHaveBeenCalled();
+  });
+
   it('writes raw keystrokes straight through to the live session (full terminal parity)', () => {
     const sessionManager = new FakeSessionManager();
     const response = handleInteractiveTerminal(fakeRequest({ sessionId: 'sess-1', data: 'npm login\r' }), fakeContext(sessionManager), new SubscriptionRegistry());

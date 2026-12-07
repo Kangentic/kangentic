@@ -1,6 +1,8 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import { DEV_RESTART_BACKGROUND_LINE } from '../../src/shared/background-launch';
 
 /**
  * scripts/dev.js - the restart channel the Graphics acceleration toggle uses
@@ -35,7 +37,24 @@ function extractFunctionBody(source: string, functionName: string): string {
   const declarationPattern = new RegExp(`function\\s+${functionName}\\s*\\(`, 'g');
   const declarationMatches = [...source.matchAll(declarationPattern)];
   expect(declarationMatches.length, `expected exactly one 'function ${functionName}(' in scripts/dev.js`).toBe(1);
-  const openBraceIndex = source.indexOf('{', declarationMatches[0].index);
+  // Skip the parameter list first: a destructured parameter with a default
+  // (`{ inBackground = false } = {}`) has braces of its own.
+  const openParenIndex = (declarationMatches[0].index ?? 0) + declarationMatches[0][0].length - 1;
+  let parenDepth = 0;
+  let closeParenIndex = -1;
+  for (let sourceIndex = openParenIndex; sourceIndex < source.length; sourceIndex++) {
+    const character = source[sourceIndex];
+    if (character === '(') parenDepth += 1;
+    else if (character === ')') {
+      parenDepth -= 1;
+      if (parenDepth === 0) {
+        closeParenIndex = sourceIndex;
+        break;
+      }
+    }
+  }
+  if (closeParenIndex === -1) throw new Error(`unbalanced parameter list in function '${functionName}'`);
+  const openBraceIndex = source.indexOf('{', closeParenIndex);
   let braceDepth = 0;
   for (let sourceIndex = openBraceIndex; sourceIndex < source.length; sourceIndex++) {
     const character = source[sourceIndex];
@@ -65,8 +84,8 @@ describe('scripts/dev.js restart channel', () => {
     const spawnBody = extractFunctionBody(DEV_JS_CODE, 'spawnElectron');
     // `awaitingElectronExit`: a Ctrl+C or closed terminal during a pending
     // restart must stop the dev server, not bring the app back.
-    const restartCheckIndex = spawnBody.indexOf('if (!cleaningUp && !awaitingElectronExit && consumeRestartRequest())');
-    const respawnIndex = spawnBody.indexOf('restartElectron(electronArgs, spawnEnv);', restartCheckIndex);
+    const restartCheckIndex = spawnBody.indexOf('const restartRequest = !cleaningUp && !awaitingElectronExit ? consumeRestartRequest() : null;');
+    const respawnIndex = spawnBody.indexOf('restartElectron(electronArgs, spawnEnv, restartRequest);', restartCheckIndex);
     const returnIndex = spawnBody.indexOf('return;', respawnIndex);
     const cleanupIndex = spawnBody.indexOf('cleanup(code || 0)');
     expect(restartCheckIndex, 'the close handler must check for a restart request').toBeGreaterThan(-1);
@@ -84,7 +103,7 @@ describe('scripts/dev.js restart channel', () => {
     const scriptsIndex = restartBody.indexOf('copyExternalScripts(projectDir);');
     const catalogsIndex = restartBody.indexOf('await compileCatalogsForMainInBackground(projectDir);');
     const stopCheckIndex = restartBody.indexOf('if (cleaningUp || awaitingElectronExit)');
-    const spawnIndex = restartBody.indexOf('spawnElectron(electronArgs, spawnEnv);');
+    const spawnIndex = restartBody.indexOf('spawnElectron(electronArgs, spawnEnv, { inBackground });');
     expect(rebuildIndex, 'the restart must rebuild the bundles').toBeGreaterThan(-1);
     expect(scriptsIndex, 'and copy the external scripts, as a boot does').toBeGreaterThan(-1);
     expect(catalogsIndex, 'and compile main\'s catalogs, as a boot does').toBeGreaterThan(-1);
@@ -102,6 +121,67 @@ describe('scripts/dev.js restart channel', () => {
 
   it('checks staleness with an in-memory build, never by writing over the bundles a live app loads', () => {
     expect(DEV_JS_CODE).toContain('buildFreshHashes: () => buildMainBundles(false)');
+  });
+
+  // #1302: a restart asked for while the window was minimized comes back
+  // minimized. Without these an agent's restart of a background preview took
+  // the user's foreground.
+  it('reads the background line from the restart request and relaunches Electron with the background argument', () => {
+    const consumeBody = extractFunctionBody(DEV_JS_CODE, 'consumeRestartRequest');
+    expect(consumeBody).toContain('return { inBackground: contents.split(/\\r?\\n/).includes(DEV_RESTART_BACKGROUND_LINE) };');
+    const spawnBody = extractFunctionBody(DEV_JS_CODE, 'spawnElectron');
+    expect(spawnBody).toContain('const launchArgs = inBackground ? [BACKGROUND_LAUNCH_ARG] : [];');
+    expect(spawnBody).toContain('[...electronArgs, ...launchArgs, `--dev-restart-file=${restartFilePath}`]');
+  });
+
+  // The parse itself, run for real: the function's own body from scripts/dev.js is
+  // evaluated against a real request file, so a changed separator or comparison
+  // fails here instead of only changing which text a pin looks for.
+  describe('consumeRestartRequest, evaluated from dev.js', () => {
+    let tempDirectory: string;
+    let requestPath: string;
+
+    function consumeRestartRequest(fsOverride: Partial<typeof fs> = {}): { inBackground: boolean } | null {
+      const body = extractFunctionBody(DEV_JS_CODE, 'consumeRestartRequest');
+      const build = new Function('fs', 'restartFilePath', 'DEV_RESTART_BACKGROUND_LINE', 'console', `return function consumeRestartRequest() ${body}`);
+      const fsWithOverride = { ...fs, ...fsOverride };
+      return build(fsWithOverride, requestPath, DEV_RESTART_BACKGROUND_LINE, { warn: () => undefined })();
+    }
+
+    beforeEach(() => {
+      tempDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'dev-restart-'));
+      requestPath = path.join(tempDirectory, 'dev-1.restart');
+    });
+
+    afterEach(() => {
+      fs.rmSync(tempDirectory, { recursive: true, force: true });
+    });
+
+    it('returns null when no request file exists', () => {
+      expect(consumeRestartRequest()).toBeNull();
+    });
+
+    it('a plain timestamp (a foreground restart) is not a background restart, and the file is consumed', () => {
+      fs.writeFileSync(requestPath, `${Date.now()}\n`);
+      expect(consumeRestartRequest()).toEqual({ inBackground: false });
+      expect(fs.existsSync(requestPath)).toBe(false);
+      expect(consumeRestartRequest()).toBeNull();
+    });
+
+    it.each(['\n', '\r\n'])('a background line after the timestamp makes it a background restart (line ending %j)', (lineEnding) => {
+      fs.writeFileSync(requestPath, `${Date.now()}${lineEnding}${DEV_RESTART_BACKGROUND_LINE}${lineEnding}`);
+      expect(consumeRestartRequest()).toEqual({ inBackground: true });
+    });
+
+    it('refuses the request when the file cannot be removed, so a later exit cannot restart again', () => {
+      fs.writeFileSync(requestPath, `${DEV_RESTART_BACKGROUND_LINE}\n`);
+      const result = consumeRestartRequest({
+        rmSync: () => {
+          throw new Error('EBUSY');
+        },
+      });
+      expect(result).toBeNull();
+    });
   });
 
   it('launches Electron only through spawnElectron, so every child gets the restart argument and handler', () => {
