@@ -136,6 +136,15 @@ describe('Jira getIssue', () => {
     expect(await adapter.getIssue(LINK)).toEqual(UNAVAILABLE);
   });
 
+  it('is unavailable when a 200 is a sign-in page and not JSON', async () => {
+    // A raw Response: `stubFetch` would encode the page as a JSON string.
+    const adapter = new JiraAdapter({
+      loadCredentials: async () => ({ [SITE]: CREDENTIAL }),
+      fetchImpl: (async () => new Response('<html><body>Sign in</body></html>', { status: 200 })) as typeof fetch,
+    });
+    expect(await adapter.getIssue(LINK)).toEqual(UNAVAILABLE);
+  });
+
   it('is unavailable when the network fails', async () => {
     const adapter = new JiraAdapter({
       loadCredentials: async () => ({ [SITE]: CREDENTIAL }),
