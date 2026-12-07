@@ -52,6 +52,9 @@ const GUARDS = {
   conditionLabel: msg({ message: 'Condition: {clauses}.' }),
   priorityPhrase: msg({ message: 'for priority {levels}' }),
   labelsPhrase: msg({ message: 'for label {labels}' }),
+  // A Without line (#1303): the task has none of these.
+  priorityWithoutPhrase: msg({ message: 'for priority without {levels}' }),
+  labelsWithoutPhrase: msg({ message: 'for label without {labels}' }),
   frequency: msg({ message: '{maxRuns, plural, =1 {At most once until you move the task.} other {At most # times until you move the task.}}' }),
   frequencyLabel: msg({ message: '{maxRuns, plural, =1 {Frequency: at most once until you move the task.} other {Frequency: at most # times until you move the task.}}' }),
   frequencyPhrase: msg({ message: '{maxRuns, plural, =1 {at most once until you move the task} other {at most # times until you move the task}}' }),
@@ -233,20 +236,8 @@ export function describeAutomationMarks(row: {
   // Task lines, then the Text match, then the Evaluation. A Text match is
   // matched only at a turn end, so a draft that still holds one on another
   // trigger earns no clause: it would promise a check that never runs.
-  const filter = normalizeTaskFilter(row.filter ?? null);
-  const fullClauses: string[] = [];
-  const oneLineClauses: string[] = [];
-  if (filter !== null && filter.priorities.length > 0) {
-    const levels = filter.priorities.map((level) => priorityLevels[level]?.label ?? `P${level}`);
-    const clause = resolveText(i18n, GUARDS.priorityPhrase, { levels: joinPatterns(levels, 'disjunction', i18n) });
-    fullClauses.push(clause);
-    oneLineClauses.push(clause);
-  }
-  if (filter !== null && filter.labels.length > 0) {
-    const clause = resolveText(i18n, GUARDS.labelsPhrase, { labels: joinPatterns(filter.labels, 'disjunction', i18n) });
-    fullClauses.push(clause);
-    oneLineClauses.push(clause);
-  }
+  const fullClauses: string[] = taskLineClauses(row.filter ?? null, i18n, priorityLevels);
+  const oneLineClauses: string[] = [...fullClauses];
   const rule = row.trigger === 'turn_end' ? textMatchRule(row.final_line, i18n) : null;
   if (rule !== null) {
     // The words say whose message.
@@ -278,6 +269,62 @@ export function describeAutomationMarks(row: {
   }
   marks.push(...actionMarks(row.type, row.trigger, row.config, i18n));
   return marks;
+}
+
+/**
+ * The Task lines as Condition clauses, in the dialog's order: Priority With,
+ * Priority Without, Labels With, Labels Without. A With list joins its values
+ * with "or" (any of them), a Without list with "or" too ("without bug or
+ * feature": none of them).
+ */
+function taskLineClauses(
+  rawFilter: AutomationTaskFilter | null,
+  i18n: I18n,
+  priorityLevels: readonly { label: string }[],
+): string[] {
+  const filter = normalizeTaskFilter(rawFilter);
+  if (filter === null) return [];
+  const clauses: string[] = [];
+  const levelNames = (levels: number[]): string => joinPatterns(
+    levels.map((level) => priorityLevels[level]?.label ?? `P${level}`),
+    'disjunction',
+    i18n,
+  );
+  if (filter.priorities.with.length > 0) {
+    clauses.push(resolveText(i18n, GUARDS.priorityPhrase, { levels: levelNames(filter.priorities.with) }));
+  }
+  if (filter.priorities.without.length > 0) {
+    clauses.push(resolveText(i18n, GUARDS.priorityWithoutPhrase, { levels: levelNames(filter.priorities.without) }));
+  }
+  if (filter.labels.with.length > 0) {
+    clauses.push(resolveText(i18n, GUARDS.labelsPhrase, { labels: joinPatterns(filter.labels.with, 'disjunction', i18n) }));
+  }
+  if (filter.labels.without.length > 0) {
+    clauses.push(resolveText(i18n, GUARDS.labelsWithoutPhrase, { labels: joinPatterns(filter.labels.without, 'disjunction', i18n) }));
+  }
+  return clauses;
+}
+
+/**
+ * The Condition mark of a column's built-in "Send first message" row
+ * (#1303), or null when it has none: the same words a row's Condition mark
+ * uses, for its Task lines and its Evaluation.
+ */
+export function describeFirstMessageConditionMark(
+  guard: { filter: AutomationTaskFilter | null; condition: string | null },
+  i18n: I18n,
+  priorityLevels: readonly { label: string }[] = DEFAULT_PRIORITY_CONFIG,
+): AutomationRowMark | null {
+  const marks = describeAutomationMarks({
+    type: 'send_message',
+    trigger: 'enter',
+    config: {},
+    condition: guard.condition,
+    final_line: null,
+    filter: guard.filter,
+    max_runs: null,
+  }, i18n, priorityLevels);
+  return marks.find((mark) => mark.kind === 'condition') ?? null;
 }
 
 /**

@@ -7,7 +7,7 @@ sources:
   - resource: src/main/config/board-config/
   - resource: src/main/config/board-config-manager.ts
   - resource: src/shared/types.ts
-    title: BoardConfig, BoardColumnConfig, BoardProfile
+    title: BoardConfig, BoardColumnConfig, BoardFirstMessageConfig, BoardAutomationFilter, TaskFilterList, BoardProfile
   - resource: src/shared/template-vars.ts
     title: ShortcutContext, resolveShortcutCommand
 ---
@@ -340,8 +340,12 @@ in already says which trigger it runs on. A `move_to_column` row names its colum
 **A row's Condition is a list of lines, and every line must hold (#872).** The Task lines sit
 under `filter`: `{ "priorities": ["High", "Urgent"], "labels": ["openspec"] }`, priority levels by
 the project's own level names (any case) and task labels, each list matching any of its values and
-either left out when empty. They are checked in code before anything else, and a task they do not
-match leaves no run behind. A level name the project's priority list does not have is a guard the
+either left out when empty. A kind may instead be `{ "with": [...], "without": [...] }` (#1303):
+`with` matches a task that has one of its values, `without` a task that has none of them, and either
+may be left out. `{ "labels": { "with": ["bug"], "without": ["blocked"] } }` runs for bugs that are
+not blocked. The export writes a kind with no `without` list as the bare list, so a board that uses
+no Without keeps its bytes, and the reader takes a bare list as `with`. They are checked in code
+before anything else, and a task they do not match leaves no run behind. A level name the project's priority list does not have is a guard the
 reader cannot read: it warns and keeps the column. The database stores levels by number, so a
 renamed level keeps matching and a deleted or reordered one is remapped with the tasks' own.
 
@@ -392,16 +396,25 @@ the export writes ahead of the three trigger arrays. It is not a trigger group a
 
 ```json
 "automations": {
-  "firstMessage": { "enabled": false, "message": "/opsx-apply {{title}}" }
+  "firstMessage": {
+    "message": "/opsx-apply {{title}}",
+    "filter": { "labels": { "without": ["bug"] } },
+    "condition": "The task asks for new behavior"
+  }
 }
 ```
 
 The export writes only what differs from the default (`serializeFirstMessage`): `enabled` only as
-`false`, `message` only when reworded. An absent key is the default, on with
-`{{task_xml}}{{workflow_xml}}{{attachments}}`, not "keep what is here", so a teammate who resets
-the row reaches every machine. A message equal to the default is stored as no message. The reader
-(`readFirstMessageConfig`) takes only `enabled` and `message`: anything but `false` is on, and a
-message that is not non-blank text is the default. To Do and Done never carry it, and the apply resets theirs to the default.
+`false`, `message` only when reworded, and the row's Condition only when it has one. `filter` is the
+Task lines in the shape a row's `filter` takes, priority levels by name. `condition` is the Agent
+evaluation as a string. An absent key is the default, on with
+`{{task_xml}}{{workflow_xml}}{{attachments}}` and no Condition, not "keep what is here", so a
+teammate who resets the row reaches every machine. A message equal to the default is stored as no
+message. The reader (`readFirstMessageConfig`) takes `enabled`, `message`, `filter` and
+`condition`: anything but `false` is on, and a message that is not non-blank text is the default. A
+`filter` it cannot read, a priority level the project does not have, or a `condition` that is not
+text warns and keeps the column's current Condition, and the write-back leaves the file alone until
+it reads (`fileHoldsUnreadableAutomations`). To Do and Done never carry it, and the apply resets theirs to the default.
 The database holds the value, so the export never carries the file's own `firstMessage` across as
 an unknown key. See [The column's first message](../architecture/automations/transition-engine.md#the-columns-first-message).
 
@@ -417,7 +430,11 @@ Version 2 (#872) added a row's `filter` and a `condition` holding both `text` an
 board that uses neither stays version 1 and a teammate on an older build keeps saving it. The
 first row with a `filter` or both kinds moves the file to 2. Version 3 (#965) added a column's
 `automations.firstMessage`, and the export stamps it only when some column changed its first
-message from the default, so a board that never touched the row keeps its older version.
+message from the default, so a board that never touched the row keeps its older version. Version 4
+(#1303) added the first message's `filter` and `condition`, and a filter kind's
+`{ "with", "without" }` form. The export stamps it only when some first message has a Condition or
+some row's `filter` uses the object form. A version 3 build would send that first message to every
+task, and reads an object-form kind as a guard it does not know.
 
 A build that opens a file of a newer version than it reads:
 
@@ -480,7 +497,7 @@ board:
 - A guard the reader cannot read keeps the column's current automations, warns, and stops the
   write-back (below). That covers a `maxRuns` that is not a number, a `condition` that is neither
   text nor an object, an object with no kind or another key, a `filter` that is not
-  `{ "priorities", "labels" }` lists of text, a `filter` priority this project has no level for, a `condition.agent` that
+  `{ "priorities", "labels" }`, each a list of text or `{ "with", "without" }` lists of text, a `filter` priority this project has no level for, a `condition.agent` that
   is not text, a `condition.text` that is not text or a list of text (or a long form that is not
   `{ "from", "patterns" }`), a `finalLine` that is not text, and a Text match on a row in `onEnter`
   or `onExit`. A row is never planned without a guard the file gave it, and one unreadable row

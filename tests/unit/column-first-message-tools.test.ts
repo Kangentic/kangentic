@@ -34,6 +34,8 @@ interface SwimlaneRowDouble {
   session_spawn_strategy: string;
   first_message_enabled: number;
   first_message: string | null;
+  first_message_filter: string | null;
+  first_message_condition: string | null;
   created_at: string;
 }
 
@@ -61,6 +63,8 @@ function makeRow(overrides: Partial<SwimlaneRowDouble> = {}): SwimlaneRowDouble 
     session_spawn_strategy: 'create_or_resume',
     first_message_enabled: 1,
     first_message: null,
+    first_message_filter: null,
+    first_message_condition: null,
     created_at: '2026-01-01T00:00:00.000Z',
     ...overrides,
   };
@@ -189,6 +193,72 @@ describe('handleUpdateColumn - a first message alone is a change', () => {
   });
 });
 
+// #1303: the built-in row's Condition, Task lines by level name and an Evaluation.
+describe('the first message Condition over MCP', () => {
+  const create = (params: Record<string, unknown>) => {
+    const context = createContext(createMockDb([TODO_ROW, DONE_ROW]));
+    const result = handleCreateColumn({ name: 'Spec', ...params }, context);
+    const written = (context.onSwimlaneUpdated as ReturnType<typeof vi.fn>).mock.calls[0]?.[0] as
+      { first_message_filter: unknown; first_message_condition: unknown } | undefined;
+    return { result, written };
+  };
+
+  it('stores the Task lines by level index and the Evaluation trimmed, and echoes them by name', () => {
+    const { result, written } = create({
+      firstMessageFilter: { priorities: ['urgent'], labels: { without: ['bug'] } },
+      firstMessageCondition: '  The task is small  ',
+    });
+
+    expect(result.success).toBe(true);
+    expect(written).toMatchObject({
+      first_message_filter: { priorities: { with: [4], without: [] }, labels: { with: [], without: ['bug'] } },
+      first_message_condition: 'The task is small',
+    });
+    expect(result.data).toMatchObject({
+      firstMessageFilter: { priorities: ['Urgent'], labels: { without: ['bug'] } },
+      firstMessageCondition: 'The task is small',
+    });
+  });
+
+  it('echoes null for a column with no Condition', () => {
+    const { result } = create({});
+    expect(result.data).toMatchObject({ firstMessageFilter: null, firstMessageCondition: null });
+  });
+
+  it.each([
+    [{ firstMessageFilter: { priorities: ['Critical'] } }, /not one of this project's priority levels \(None, Low, Medium, High, Urgent\)/],
+    [{ firstMessageFilter: { labels: { maybe: ['bug'] } } }, /"with": \[\.\.\.\], "without": \[\.\.\.\]/],
+    [{ firstMessageFilter: 'bug' }, /firstMessageFilter/],
+    [{ firstMessageCondition: 42 }, /firstMessageCondition/],
+  ])('refuses %j with an error the agent can act on, and saves nothing', (params, message) => {
+    const { result, written } = create(params);
+
+    expect(result.success).toBe(false);
+    expect(result.error).toMatch(message);
+    expect(written).toBeUndefined();
+  });
+
+  it.each([['To Do'], ['Done']])('refuses a Condition on %s, which starts no agent', (column) => {
+    const context = createContext(createMockDb([TODO_ROW, makeRow(), DONE_ROW]));
+
+    const result = handleUpdateColumn({ column, firstMessageCondition: 'The task is small' }, context);
+
+    expect(result.success).toBe(false);
+  });
+
+  it.each([
+    [{ firstMessageFilter: { labels: ['bug'] } }, 'firstMessageFilter'],
+    [{ firstMessageCondition: null }, 'firstMessageCondition'],
+  ])('does not refuse %j as "No fields to update"', (params, field) => {
+    const context = createContext(createMockDb([TODO_ROW, makeRow(), DONE_ROW]));
+
+    const result = handleUpdateColumn({ column: 'Planning', ...params }, context);
+
+    expect(result.success).toBe(true);
+    expect(result.message).toContain(field);
+  });
+});
+
 describe('handleGetColumnDetail - the first message', () => {
   const detail = (column: string, rows: SwimlaneRowDouble[]) =>
     handleGetColumnDetail({ column }, createContext(createMockDb(rows)));
@@ -208,6 +278,18 @@ describe('handleGetColumnDetail - the first message', () => {
 
     expect(result.message).toContain('Send first message: off, /opsx-apply {{title}}');
     expect(result.data).toMatchObject({ firstMessageEnabled: false, firstMessage: '/opsx-apply {{title}}' });
+  });
+
+  it('prints the row\'s Condition under its line, and returns it by level name (#1303)', () => {
+    const row = makeRow({
+      first_message_filter: JSON.stringify({ priorities: { with: [], without: [] }, labels: { with: [], without: ['bug', 'feature'] } }),
+      first_message_condition: 'The task is small',
+    });
+
+    const result = detail('Planning', [TODO_ROW, row, DONE_ROW]);
+
+    expect(result.message).toMatch(/Send first message: on[^\n]*\n {4}Condition: for label without "bug" or "feature"; only if the task is small\.\n/);
+    expect(result.data).toMatchObject({ firstMessageFilter: { labels: { without: ['bug', 'feature'] } }, firstMessageCondition: 'The task is small' });
   });
 
   it.each([['To Do'], ['Done']])('prints no first message line for %s, which starts no agent', (column) => {

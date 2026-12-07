@@ -168,6 +168,8 @@ Each swimlane has its own overrides (stored in the per-project DB):
 | `max_agents` | number or null | null | How many agents run in the column at once. Other tasks wait and start in the order they entered the column. Not a Board Profile field |
 | `first_message_enabled` | boolean | true | Whether the built-in Send first message row is on. Off, the column's own first On task enter message opens a task's first agent. Round-trips as `automations.firstMessage.enabled`. Not a Board Profile field. See [The column's first message](../architecture/automations/transition-engine.md#the-columns-first-message) |
 | `first_message` | string or null | null | That row's message, with template variables. NULL is the default, `{{task_xml}}{{workflow_xml}}{{attachments}}`. Round-trips as `automations.firstMessage.message`. Not a Board Profile field |
+| `first_message_filter` | AutomationTaskFilter or null | null | That row's Condition Task lines. A task they miss gets no first message, so the column's first matching On task enter message opens its agent. Round-trips as `automations.firstMessage.filter`, levels by name. Not a Board Profile field |
+| `first_message_condition` | string or null | null | That row's Agent evaluation, judged before a task's first agent starts. A no is a miss. Round-trips as `automations.firstMessage.condition`. Not a Board Profile field |
 | `session_target` | `'main'` \| `'isolated'` | `'main'` | Which session track a task runs on in this column. `main` = the task's shared main conversation; `isolated` = this column's own context-isolated session (keyed by the swimlane id). See `SessionTarget` in `src/shared/types.ts`. |
 | `session_spawn_strategy` | `'create_or_resume'` \| `'always_spawn_new'` | `'create_or_resume'` | What to do with that session track on column entry. `create_or_resume` resumes the track's session if one exists, else spawns; `always_spawn_new` always spawns fresh, retiring the prior session. The isolated-means-fresh pairing is applied by the WRITERS, not by `resolveForceFresh`: this column is NOT NULL with a literal default, so the resolver's context-aware fallback never fires for a stored column. In the Column Manager and over MCP, setting `sessionTarget` to `isolated` carries this to `always_spawn_new` (and back), via `snapSpawnStrategyToTarget`. **Editing this file by hand does not**: `apply-config.ts` applies each key as written, so name both keys or an isolated column resumes one long session instead of running a fresh pass per entry. See `SessionSpawnStrategy`. |
 
@@ -204,8 +206,8 @@ is off or does not report turn ends (agents whose only signal is terminal silenc
 
 **Condition and Frequency apply to every type.** A row's **Condition** is a list of lines, and
 every line must hold (#872). **Task lines** (`filter`) run the row only for tasks at a listed
-priority level or carrying a listed label, checked in code first, and a task they do not match
-leaves no run behind. An
+priority level or carrying a listed label, or, for a kind's `without` list (#1303), for tasks with
+none of them. They are checked in code first, and a task they do not match leaves no run behind. An
 **Agent evaluation** is a sentence in plain words ("the review found work the implementer can do"),
 answered yes or no by the **Automation agent** (Settings > Workflows) before the row runs, with a
 one-line reason the run log keeps. One headless, read-only call answers every pending Agent

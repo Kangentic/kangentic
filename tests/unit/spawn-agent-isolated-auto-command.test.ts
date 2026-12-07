@@ -34,7 +34,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import type { Task, Swimlane, SessionRecord } from '../../src/shared/types';
+import type { AutomationTaskFilter, Task, Swimlane, SessionRecord } from '../../src/shared/types';
 import type { PendingPrompt } from '../../src/main/automations/shared/automation-adapter';
 
 vi.mock('../../src/main/transition-engine/agent-resolver', () => ({
@@ -86,7 +86,7 @@ const columnMessages = vi.hoisted(() => new Map<string, string>());
 const columnMessageModes = vi.hoisted(() => new Map<string, 'immediate' | 'deferred'>());
 
 /** A message row's Condition and Frequency limit, as the automations table holds them. */
-type MessageGuard = { condition: string | null; max_runs: number | null };
+type MessageGuard = { condition: string | null; max_runs: number | null; filter?: AutomationTaskFilter | null };
 
 /**
  * The Condition and Frequency limit a column's seeded message row carries, per
@@ -112,6 +112,7 @@ vi.mock('../../src/main/db/repositories/automation-repository', () => ({
         config: { message, mode: columnMessageModes.get(swimlaneId) ?? 'immediate' },
         condition: guard?.condition ?? null,
         max_runs: guard?.max_runs ?? null,
+        filter: guard?.filter ?? null,
         created_at: '2025-01-01T00:00:00.000Z',
         updated_at: '2025-01-01T00:00:00.000Z',
       }];
@@ -256,6 +257,14 @@ function makeDeps(args: {
    * default so existing tests are unaffected ({{attachments}} resolves []).
    */
   attachments?: { getPathsForTask: ReturnType<typeof vi.fn> };
+  /**
+   * What the enter group's one Condition call answers for the first message's
+   * Evaluation (#1303), handed to `joinCondition.onAnswer` as the runner does
+   * before any row runs. Undefined leaves the Evaluation unanswered by the group.
+   */
+  joinedAnswer?: { met: boolean; reason: string | null } | null;
+  /** What the Evaluation asked on its own answers (`engine.checkRowConditions`). A function may abort mid-call. */
+  aloneAnswer?: { met: boolean; reason: string | null } | null | (() => { met: boolean; reason: string | null } | null);
 }) {
   // Keyed on whether the session has actually been started, NOT on the call
   // count. This used to hand back a session-less task on the FIRST call and a
@@ -292,8 +301,11 @@ function makeDeps(args: {
         startAgent: (pendingPrompt?: PendingPrompt) => Promise<void>;
         deliverToAgent: (message: string, mode: 'immediate' | 'deferred') => Promise<void>;
         suppressAgentMessages?: boolean;
+        joinCondition?: { row: { id: string; condition: string | null }; onAnswer: (answer: { met: boolean; reason: string | null } | null) => void };
       },
     ) => {
+      // The runner hands the joined Evaluation's answer back before any row runs.
+      if (runOptions.joinCondition && args.joinedAnswer !== undefined) runOptions.joinCondition.onAnswer(args.joinedAnswer);
       const message = columnMessages.get(lane.id);
       if (!message || runOptions.suppressAgentMessages) {
         return { outcomes: [], failures: [], startedAgent: false };
@@ -302,6 +314,12 @@ function makeDeps(args: {
       await runOptions.startAgent({ message, mode });
       await runOptions.deliverToAgent(message, mode);
       return { outcomes: [], failures: [], startedAgent: true };
+    }),
+    // The Evaluation asked alone, when no enter group call carried it.
+    checkRowConditions: vi.fn(async (_task: Task, _lane: Swimlane, _trigger: string, rows: Array<{ id: string }>) => {
+      const configured = typeof args.aloneAnswer === 'function' ? args.aloneAnswer() : args.aloneAnswer;
+      if (configured === undefined || configured === null) return { ok: false as const, reason: 'No answer.', callId: null };
+      return { ok: true as const, answers: new Map([[rows[0].id, configured]]) };
     }),
     // What the engine reports; nothing by default, as for a prompt that rode the command line.
     resumeSuspendedSession: vi.fn(async (): Promise<{ startOver: null; recapOnly: false; unsentPrompt: string | null } | undefined> => {
@@ -1297,5 +1315,151 @@ describe('spawnAgent: the column\'s first message', () => {
 
     expect(skipArg(deps.engine)).toBe(true);
     expect(firstMessageArg(deps.engine)).toBeUndefined();
+  });
+
+  // #1303 (GitHub #1068): the built-in row's Condition. A task it misses opens
+  // as if the row were off, so the column's message takes the opening.
+  describe('with a Condition', () => {
+    const NOT_BUG: AutomationTaskFilter = { priorities: { with: [], without: [] }, labels: { with: [], without: ['bug'] } };
+
+    // Red trigger: read only `first_message_enabled` and a bug task opens on the
+    // task template, with /fix-bug after it as a second turn.
+    it('stands aside for a task its Task lines miss, so the column\'s slash command is the whole opening', async () => {
+      const lane = makeSwimlane(EXEC_LANE_ID, { session_target: 'main', auto_command: '/fix-bug {{title}}', first_message_filter: NOT_BUG });
+      const deps = makeDeps({ manualPauseRecord: null, resumeRecord: undefined, taskFields: { labels: ['bug'] } });
+
+      await runSpawn(lane, deps, false);
+      await settle();
+
+      expect(skipArg(deps.engine)).toBe(true);
+      expect(firstMessageArg(deps.engine)).toBeUndefined();
+      expect(String(resumePromptArg(deps.engine))).toMatch(/^\/fix-bug /);
+    });
+
+    it('opens on the template for a task its Task lines match', async () => {
+      const lane = makeSwimlane(EXEC_LANE_ID, { session_target: 'main', first_message_filter: NOT_BUG });
+      const deps = makeDeps({ manualPauseRecord: null, resumeRecord: undefined, taskFields: { labels: ['docs'] } });
+
+      await runSpawn(lane, deps, false);
+
+      expect(skipArg(deps.engine)).toBe(false);
+      expect(firstMessageArg(deps.engine)).toBe('{{task_xml}}{{workflow_xml}}{{attachments}}');
+    });
+
+    // Red trigger: keep the handoff reading a row's Task lines as a guard and a
+    // bug task handed to another agent opens on nothing at all.
+    it('on a handoff, hands the opening to the column row whose Task lines match the task', async () => {
+      const lane = makeSwimlane('lane-codex', {
+        session_target: 'main',
+        auto_command: '/fix-bug',
+        handoff_context: true,
+        agent_override: 'codex',
+        first_message_filter: NOT_BUG,
+      });
+      columnMessageGuards.set(lane.id, { condition: null, max_runs: null, filter: { priorities: { with: [], without: [] }, labels: { with: ['bug'], without: [] } } });
+      const deps = makeDeps({
+        manualPauseRecord: makeRecord({ id: 'rec-claude', isolated_swimlane_id: null, agent_session_id: 'claude-session-1' }),
+        resumeRecord: undefined,
+        taskFields: { session_id: FRESH_PTY_SESSION_ID, labels: ['bug'] },
+      });
+      vi.mocked(agentRegistry.get).mockReturnValue(null as never);
+      vi.mocked(resolveTargetAgent).mockReturnValueOnce({ agent: 'codex', isHandoff: true });
+
+      await runSpawn(lane, deps, false, false, 'proj-handoff-first-message');
+      await settle();
+
+      expect(deps.engine.resumeSuspendedSession).toHaveBeenCalledTimes(1);
+      expect(skipArg(deps.engine)).toBe(true);
+      const delivered = [
+        String(resumePromptArg(deps.engine) ?? ''),
+        ...vi.mocked(deps.scheduleKeystrokes).mock.calls.map((call) => JSON.stringify(call[2])),
+      ].join('\n');
+      expect(delivered).toContain('/fix-bug');
+    });
+
+    describe('with an Evaluation', () => {
+      const EVALUATION = 'The task is small';
+
+      // Red trigger: drop `joinCondition` from the executeTransition call and
+      // the Evaluation is never asked by the group, so a no is never heard.
+      it('rides the enter group: a no from its call stands the first message aside, so the column\'s slash command opens', async () => {
+        const lane = makeSwimlane(EXEC_LANE_ID, { session_target: 'main', auto_command: '/fix-bug {{title}}', first_message_condition: EVALUATION });
+        const deps = makeDeps({ manualPauseRecord: null, resumeRecord: undefined, joinedAnswer: { met: false, reason: 'Large.' } });
+
+        await runSpawn(lane, deps, false);
+        await settle();
+
+        const runOptions = deps.engine.executeTransition.mock.calls[0]?.[3] as { joinCondition?: { row: { condition: string | null } } };
+        expect(runOptions.joinCondition?.row.condition).toBe(EVALUATION);
+        expect(deps.engine.checkRowConditions).not.toHaveBeenCalled();
+        expect(skipArg(deps.engine)).toBe(true);
+        expect(firstMessageArg(deps.engine)).toBeUndefined();
+        expect(String(resumePromptArg(deps.engine))).toMatch(/^\/fix-bug /);
+      });
+
+      it('rides the enter group: a yes from its call opens on the template, with no second call', async () => {
+        const lane = makeSwimlane(EXEC_LANE_ID, { session_target: 'main', auto_command: '/fix-bug {{title}}', first_message_condition: EVALUATION });
+        const deps = makeDeps({ manualPauseRecord: null, resumeRecord: undefined, joinedAnswer: { met: true, reason: 'Small.' } });
+
+        await runSpawn(lane, deps, false);
+        await settle();
+
+        expect(deps.engine.checkRowConditions).not.toHaveBeenCalled();
+        expect(skipArg(deps.engine)).toBe(false);
+        expect(firstMessageArg(deps.engine)).toBe('{{task_xml}}{{workflow_xml}}{{attachments}}');
+      });
+
+      it('asks alone when the enter group never carried it, and a no stands the first message aside', async () => {
+        // No message row: the group runs nothing and never hands an answer back.
+        const lane = makeSwimlane(EXEC_LANE_ID, { session_target: 'main', first_message_condition: EVALUATION });
+        const deps = makeDeps({ manualPauseRecord: null, resumeRecord: undefined, aloneAnswer: { met: false, reason: 'Large.' } });
+
+        await runSpawn(lane, deps, false);
+        await settle();
+
+        expect(deps.engine.checkRowConditions).toHaveBeenCalledTimes(1);
+        const askedRows = deps.engine.checkRowConditions.mock.calls[0][3];
+        expect(askedRows.map((row) => row.id)).toEqual([`first-message:${EXEC_LANE_ID}`]);
+        expect(skipArg(deps.engine)).toBe(true);
+        expect(firstMessageArg(deps.engine)).toBeUndefined();
+      });
+
+      it('asks alone for a start that is not a first agent: no call, no first message', async () => {
+        const lane = makeSwimlane(EXEC_LANE_ID, { session_target: 'main', first_message_condition: EVALUATION });
+        const deps = makeDeps({ manualPauseRecord: null, resumeRecord: undefined, aloneAnswer: { met: true, reason: null } });
+
+        await runSpawn(lane, deps, true);
+
+        expect(deps.engine.checkRowConditions).not.toHaveBeenCalled();
+        expect(firstMessageArg(deps.engine)).toBeUndefined();
+      });
+
+      // Red trigger: drop the `throwIfAborted()` after `resolve()` and the spawn
+      // goes on with no first message, for a move that was superseded.
+      it('an abort that lands while it is asked alone throws an abort error and spawns nothing', async () => {
+        const controller = new AbortController();
+        const lane = makeSwimlane(EXEC_LANE_ID, { session_target: 'main', first_message_condition: EVALUATION });
+        const deps = makeDeps({
+          manualPauseRecord: null,
+          resumeRecord: undefined,
+          aloneAnswer: () => {
+            controller.abort();
+            return { met: false, reason: 'Late.' };
+          },
+        });
+
+        await expect(spawnAgent({
+          context: deps.context as never,
+          engine: deps.engine as never,
+          tasks: deps.tasks as never,
+          sessionRepo: deps.sessionRepo as never,
+          task: makeTask({ swimlane_id: lane.id, session_id: null }),
+          fromSwimlaneId: EXEC_LANE_ID,
+          toLane: lane,
+          signal: controller.signal,
+        })).rejects.toMatchObject({ name: 'AbortError' });
+        expect(deps.engine.resumeSuspendedSession).not.toHaveBeenCalled();
+      });
+    });
   });
 });

@@ -48,7 +48,8 @@ import {
 import type { AutomationTrigger, AutomationType } from '../../../shared/types';
 import { agentCannotApprovePlans } from '../../../shared/plan-approval';
 import { canTriggerRun } from '../../../shared/automation-manifest';
-import { normalizeFirstMessage } from '../../../shared/first-message';
+import { normalizeFirstMessage, normalizeFirstMessageCondition } from '../../../shared/first-message';
+import { normalizeTaskFilter, taskFilterToJson } from '../../../shared/automation-filter';
 import { translateText } from '../../i18n/translate';
 import { automationAgentReady } from '../../../shared/answer-agent';
 import { IconPickerDialog } from './IconPickerDialog';
@@ -517,6 +518,8 @@ export function buildUpdateInput(draft: Swimlane, original: Swimlane): SwimlaneU
     auto_command_mode: isTodoOrDone ? undefined : draft.auto_command_mode,
     first_message_enabled: isTodoOrDone ? undefined : draft.first_message_enabled,
     first_message: isTodoOrDone ? undefined : normalizeFirstMessage(draft.first_message),
+    first_message_filter: isTodoOrDone ? undefined : normalizeTaskFilter(draft.first_message_filter),
+    first_message_condition: isTodoOrDone ? undefined : normalizeFirstMessageCondition(draft.first_message_condition),
     plan_exit_target_id: isPlanMode ? (draft.plan_exit_target_id || null) : undefined,
     plan_approval: isPlanMode ? draft.plan_approval : undefined,
     agent_override: isTodoOrDone ? undefined : (draft.agent_override || null),
@@ -542,6 +545,8 @@ export function buildCreateInput(draft: Swimlane): SwimlaneCreateInput {
     auto_command_mode: draft.auto_command_mode,
     first_message_enabled: draft.first_message_enabled,
     first_message: normalizeFirstMessage(draft.first_message),
+    first_message_filter: normalizeTaskFilter(draft.first_message_filter),
+    first_message_condition: normalizeFirstMessageCondition(draft.first_message_condition),
     plan_exit_target_id: isPlanMode ? (draft.plan_exit_target_id || null) : undefined,
     plan_approval: isPlanMode ? draft.plan_approval : undefined,
     agent_override: draft.agent_override || null,
@@ -574,6 +579,8 @@ function makeNewDraft(): Swimlane {
     auto_command_mode: 'immediate',
     first_message_enabled: true,
     first_message: null,
+    first_message_filter: null,
+    first_message_condition: null,
     plan_exit_target_id: null,
     plan_approval: 'manual',
     agent_override: null,
@@ -1344,7 +1351,7 @@ export function BoardManagerDialog({ initialColumnId, onClose }: BoardManagerDia
   // ── Mutators ───────────────────────────────────────────────────────
   // The built-in first message is the column's own field, never a profile's
   // (the pane is read-only under a profile), so it writes the column draft.
-  const setColumnFirstMessage = useCallback((columnId: string, patch: Partial<Pick<Swimlane, 'first_message_enabled' | 'first_message'>>) => {
+  const setColumnFirstMessage = useCallback((columnId: string, patch: Partial<Pick<Swimlane, 'first_message_enabled' | 'first_message' | 'first_message_filter' | 'first_message_condition'>>) => {
     setDrafts((previous) => {
       const current = previous[columnId];
       if (!current) return previous;
@@ -2655,8 +2662,12 @@ export function BoardManagerDialog({ initialColumnId, onClose }: BoardManagerDia
                 firstMessage={sessionsRunHere ? {
                   enabled: draft.first_message_enabled !== false,
                   message: draft.first_message ?? null,
+                  filter: draft.first_message_filter ?? null,
+                  condition: draft.first_message_condition ?? null,
                   dirty: (draft.first_message_enabled !== false) !== (originals[draft.id]?.first_message_enabled !== false)
-                    || (draft.first_message ?? null) !== (originals[draft.id]?.first_message ?? null),
+                    || (draft.first_message ?? null) !== (originals[draft.id]?.first_message ?? null)
+                    || taskFilterToJson(draft.first_message_filter) !== taskFilterToJson(originals[draft.id]?.first_message_filter)
+                    || normalizeFirstMessageCondition(draft.first_message_condition) !== normalizeFirstMessageCondition(originals[draft.id]?.first_message_condition),
                   onEdit: () => setEditingFirstMessageFor(draft.id),
                   onToggle: (enabled) => setColumnFirstMessage(draft.id, { first_message_enabled: enabled }),
                   onReset: () => setColumnFirstMessage(draft.id, { first_message: null }),
@@ -2751,8 +2762,17 @@ export function BoardManagerDialog({ initialColumnId, onClose }: BoardManagerDia
       {editingFirstMessageFor !== null && drafts[editingFirstMessageFor] && (
         <FirstMessageDialog
           message={drafts[editingFirstMessageFor]?.first_message ?? null}
-          onDone={(message) => {
-            setColumnFirstMessage(editingFirstMessageFor, { first_message: message });
+          filter={drafts[editingFirstMessageFor]?.first_message_filter ?? null}
+          condition={drafts[editingFirstMessageFor]?.first_message_condition ?? null}
+          automationAgentReady={automationAgentReady(agentList, globalConfig.automation, true)}
+          onOpenAutomationSettings={() => {
+            const store = useConfigStore.getState();
+            store.setLastSettingsTab('workflows');
+            store.setSettingsOpen(true);
+          }}
+          templatePicker={AutomationTemplateVariablePicker}
+          onDone={(edit) => {
+            setColumnFirstMessage(editingFirstMessageFor, { first_message: edit.message, first_message_filter: edit.filter, first_message_condition: edit.condition });
             setEditingFirstMessageFor(null);
           }}
           onCancel={() => setEditingFirstMessageFor(null)}

@@ -10,7 +10,7 @@
  * Runs the REAL resumeTaskSession; the repositories and engine stand in.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { Task } from '../../src/shared/types';
+import type { AutomationTaskFilter, Task } from '../../src/shared/types';
 import type { SpawnOutcome } from '../../src/main/transition-engine/transition-engine';
 import { DEFAULT_FIRST_MESSAGE } from '../../src/shared/first-message';
 
@@ -26,6 +26,8 @@ interface LaneDouble {
   is_ghost: boolean;
   first_message_enabled?: boolean;
   first_message?: string | null;
+  first_message_filter?: AutomationTaskFilter | null;
+  first_message_condition?: string | null;
 }
 
 const BASE_LANE: LaneDouble = { id: 'lane-executing', name: 'Executing', role: null, permission_mode: null, auto_spawn: true, is_ghost: false };
@@ -40,7 +42,14 @@ const engine = {
     storedTask = { ...storedTask, session_id: 'sess-resumed', agent: 'codex' };
     return outcome;
   }),
+  // The Evaluation asked on its own: a Resume runs no enter group to carry it.
+  checkRowConditions: vi.fn(async (_task: unknown, _lane: unknown, _trigger: string, rows: Array<{ id: string; condition: string | null }>) => (
+    evaluationAnswer === null
+      ? { ok: false as const, reason: 'No answer.', callId: null }
+      : { ok: true as const, answers: new Map([[rows[0].id, evaluationAnswer]]) }
+  )),
 };
+let evaluationAnswer: { met: boolean; reason: string | null } | null = null;
 
 const repos = {
   tasks: { getById: vi.fn(() => storedTask), update: vi.fn() },
@@ -170,5 +179,88 @@ describe('resumeTaskSession: the column first message on a start over', () => {
     const read = await resumeAndRead();
 
     expect(read.skipFirstMessage).toBe(true);
+  });
+
+  // #1303: a start over is a first agent too, so the built-in row's Condition
+  // decides it as it does a move: a task it misses gets no first message.
+  it('skips a column whose first message Condition misses the task, and hands no template', async () => {
+    lane = { ...BASE_LANE, first_message: '/opsx-apply {{title}}', first_message_filter: { priorities: { with: [], without: [] }, labels: { with: [], without: ['bug'] } } };
+    storedTask = { ...storedTask, priority: 0, labels: ['bug'] } as Task;
+
+    const read = await resumeAndRead();
+
+    expect(read.firstMessage).toBeUndefined();
+    expect(read.skipFirstMessage).toBe(true);
+  });
+
+  it('hands the template when the Condition matches the task', async () => {
+    lane = { ...BASE_LANE, first_message: '/opsx-apply {{title}}', first_message_filter: { priorities: { with: [], without: [] }, labels: { with: [], without: ['bug'] } } };
+    storedTask = { ...storedTask, priority: 0, labels: ['docs'] } as Task;
+
+    const read = await resumeAndRead();
+
+    expect(read.firstMessage).toBe('/opsx-apply {{title}}');
+    expect(read.skipFirstMessage).toBeUndefined();
+  });
+
+  describe('with an Evaluation', () => {
+    const EVALUATION = 'The task is small';
+
+    beforeEach(() => {
+      engine.checkRowConditions.mockClear();
+      evaluationAnswer = null;
+    });
+
+    // Red trigger: stop building the gate with the lane's Evaluation and a Resume
+    // hands the template to a task the Evaluation would have skipped.
+    it('asks it alone, and a no skips the first message', async () => {
+      lane = { ...BASE_LANE, first_message_condition: EVALUATION };
+      evaluationAnswer = { met: false, reason: 'Large.' };
+
+      const read = await resumeAndRead();
+
+      expect(engine.checkRowConditions).toHaveBeenCalledTimes(1);
+      const call = engine.checkRowConditions.mock.calls[0];
+      expect(call[2]).toBe('enter');
+      expect(call[3].map((row) => row.condition)).toEqual([EVALUATION]);
+      expect(read.firstMessage).toBeUndefined();
+      expect(read.skipFirstMessage).toBe(true);
+    });
+
+    it('asks it alone, and a yes hands the template', async () => {
+      lane = { ...BASE_LANE, first_message_condition: EVALUATION };
+      evaluationAnswer = { met: true, reason: 'Small.' };
+
+      const read = await resumeAndRead();
+
+      expect(engine.checkRowConditions).toHaveBeenCalledTimes(1);
+      expect(read.firstMessage).toBe(DEFAULT_FIRST_MESSAGE);
+      expect(read.skipFirstMessage).toBeUndefined();
+    });
+
+    it('treats a call that gave no answer as a miss', async () => {
+      lane = { ...BASE_LANE, first_message_condition: EVALUATION };
+
+      const read = await resumeAndRead();
+
+      expect(read.firstMessage).toBeUndefined();
+      expect(read.skipFirstMessage).toBe(true);
+    });
+
+    // Red trigger: build the gate with `skip: false` and a paid call is made for
+    // an opening a failed launch or an owed prompt already decided.
+    it.each([
+      ['a failed launch', { launch_failed_at: '2026-11-05T12:00:00.000Z', prompt: 'Fix the login redirect' }],
+      ['an owed column prompt', { prompt: '/merge-pull-request', prompt_owed_swimlane_id: BASE_LANE.id }],
+    ])('makes no Condition call at all after %s', async (_label, recordFields) => {
+      lane = { ...BASE_LANE, first_message_condition: EVALUATION };
+      latestRecordFields = recordFields;
+      evaluationAnswer = { met: true, reason: null };
+
+      const read = await resumeAndRead();
+
+      expect(engine.checkRowConditions).not.toHaveBeenCalled();
+      expect(read.skipFirstMessage).toBe(true);
+    });
   });
 });

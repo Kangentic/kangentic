@@ -39,6 +39,8 @@ const settingsPanel = () => page.locator('[data-testid="settings-panel"]');
 
 type TriggerName = 'enter' | 'turn_end' | 'exit';
 type ConditionKind = 'priority' | 'labels' | 'reply' | 'prompt' | 'evaluation';
+/** A line's test id name: its kind, with `-without` for a Without line (#1303). */
+type ConditionLineName = ConditionKind | 'priority-without' | 'labels-without';
 
 async function openColumn(columnName: string): Promise<void> {
   await page.locator(`[data-swimlane-name="${columnName}"]`).locator(`text=${columnName}`).click();
@@ -106,7 +108,7 @@ interface SavedRow {
   condition: string | null;
   final_line: string | null;
   text_match_source?: string;
-  filter?: { priorities: number[]; labels: string[] } | null;
+  filter?: { priorities: { with: number[]; without: number[] }; labels: { with: string[]; without: string[] } } | null;
 }
 
 async function readSavedRow(columnName: string, rowName: string): Promise<SavedRow | undefined> {
@@ -167,7 +169,17 @@ async function pickKind(kind: ConditionKind): Promise<void> {
   }
 }
 
-function line(kind: ConditionKind): Locator {
+/** Add a kind's second line, which opens in its free mode (Without, when With is taken). */
+async function pickSecondLine(kind: 'priority' | 'labels'): Promise<void> {
+  await openMenu();
+  await menuItem(kind).click();
+  await expect(addConditionMenu()).toHaveCount(0);
+  await expect(line(`${kind}-without`)).toBeVisible();
+  await expect(conditionCard().locator(`[data-testid="edit-automation-condition-${kind}-without"]`)).toBeFocused();
+  await closeSuggestions();
+}
+
+function line(kind: ConditionLineName): Locator {
   return conditionCard().locator(`[data-testid="edit-automation-condition-line-${kind}"]`);
 }
 
@@ -227,14 +239,15 @@ test.describe('Edit automation: the Condition list', () => {
       }
     });
 
-    await test.step('picking Priority adds its line with the cursor in it, and the menu then leaves it out', async () => {
+    await test.step('picking Priority adds its line with the cursor in it, and the menu keeps it for a Without line', async () => {
       await menuItem('priority').click();
       await expect(line('priority')).toBeVisible();
       await expect(conditionCard().locator('[data-testid="edit-automation-condition-priority"]')).toBeFocused();
       await closeSuggestions();
       await addConditionButton().click();
       await expect(addConditionMenu()).toBeVisible();
-      await expect(menuItem('priority')).toHaveCount(0);
+      // A kind may appear twice, once per mode (#1303), so Priority stays offered.
+      await expect(menuItem('priority')).toBeVisible();
       await expect(menuItem('labels')).toBeVisible();
     });
 
@@ -255,7 +268,7 @@ test.describe('Edit automation: the Condition list', () => {
     });
 
     await test.step('removing Reply offers Reply and Prompt again, and Prompt then excludes Reply', async () => {
-      await line('reply').locator('xpath=following-sibling::*[2]').click();
+      await conditionCard().locator('[data-testid="edit-automation-condition-line-reply-remove"]').click();
       await expect(line('reply')).toHaveCount(0);
       await pickKind('prompt');
       await addConditionButton().click();
@@ -282,10 +295,57 @@ test.describe('Edit automation: the Condition list', () => {
 
     await pickKind('labels');
     await pickKind('evaluation');
+    // Priority and Labels each have a Without line left to add (#1303).
+    await expect(addConditionButton()).toBeVisible();
+    await pickSecondLine('priority');
+    await pickSecondLine('labels');
     // Nothing is left to add on this trigger, so the button goes.
     await expect(addConditionButton()).toHaveCount(0);
     await expect(conditionCard().locator('[data-testid="edit-automation-condition-list"] [data-testid^="edit-automation-condition-line-"][data-testid$="-remove"]'))
-      .toHaveCount(3);
+      .toHaveCount(5);
+  });
+
+  // #1303 (GitHub #1068): a Labels line can say "none of these", and a kind can
+  // have one line per mode, so a row can be "for a bug, but not a UI bug".
+  test('a Labels line switches to Without, a second Labels line takes the free mode, and both save as two lists', async () => {
+    await openColumn('Executing');
+    await addThroughPicker('enter', 'notify');
+    await editDialog().locator('[data-testid="edit-automation-name"]').fill('Not UI bugs');
+    await pickKind('labels');
+
+    const withField = conditionCard().locator('[data-testid="edit-automation-condition-labels"]');
+    await withField.fill('bug');
+    await withField.press('Enter');
+    await closeSuggestions();
+
+    await test.step('switching the line to Without moves its labels with it', async () => {
+      await conditionCard().locator('[data-testid="edit-automation-condition-line-labels-mode-without"]').click();
+      await expect(line('labels-without')).toBeVisible();
+      await expect(line('labels')).toHaveCount(0);
+      await expect(conditionCard().locator('[data-testid="edit-automation-condition-line-labels-without-mode-without"]'))
+        .toHaveAttribute('aria-checked', 'true');
+      await conditionCard().locator('[data-testid="edit-automation-condition-line-labels-without-mode-with"]').click();
+      await expect(line('labels')).toBeVisible();
+    });
+
+    await test.step('a second Labels line opens in the free mode, and its other mode is disabled', async () => {
+      await pickSecondLine('labels');
+      await expect(conditionCard().locator('[data-testid="edit-automation-condition-line-labels-without-mode-with"]')).toBeDisabled();
+      await expect(conditionCard().locator('[data-testid="edit-automation-condition-line-labels-mode-without"]')).toBeDisabled();
+      const withoutField = conditionCard().locator('[data-testid="edit-automation-condition-labels-without"]');
+      await withoutField.fill('ui');
+      await withoutField.press('Enter');
+      await closeSuggestions();
+    });
+
+    await editDialog().locator('[data-testid="edit-automation-done"]').click();
+    await expect(editDialog()).toBeHidden();
+    await expect(dialog().locator('[data-testid="column-automation-row"][data-name="Not UI bugs"] [data-testid="column-automation-condition-mark"]'))
+      .toHaveAttribute('aria-label', 'Condition: for label "bug"; for label without "ui".');
+    await saveManager();
+
+    const saved = await readSavedRow('Executing', 'Not UI bugs');
+    expect(saved?.filter).toEqual({ priorities: { with: [], without: [] }, labels: { with: ['bug'], without: ['ui'] } });
   });
 
   test('Priority takes levels from its suggestions as chips, and a saved row reopens with both', async () => {
@@ -330,7 +390,7 @@ test.describe('Edit automation: the Condition list', () => {
 
     await saveManager();
     const saved = await readSavedRow('Executing', 'Urgent ping');
-    expect(saved?.filter?.priorities).toEqual([3, 4]);
+    expect(saved?.filter?.priorities).toEqual({ with: [3, 4], without: [] });
   });
 
   test('Priority keeps typed text that names no level on Enter, clears it on blur, and still adds an exact name', async () => {

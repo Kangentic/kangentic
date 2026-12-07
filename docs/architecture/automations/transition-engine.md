@@ -25,6 +25,10 @@ sources:
   - resource: src/main/automations/turn-end/turn-end-passes.ts
   - resource: src/shared/first-message.ts
     title: the column's built-in Send first message row
+  - resource: src/main/automations/first-message-gate.ts
+    title: whether a spawn opens on the first message, from its Condition
+  - resource: src/main/transition-engine/column-strategy.ts
+    title: resolveColumnMessage, the column's opening message row
 ---
 # Transition engine
 
@@ -308,8 +312,9 @@ If the signal is aborted, the method throws an `AbortError` which the caller cat
 `src/shared/first-message.ts`. Every agent column (not To Do or Done, with "Start an agent here"
 on) shows a built-in **Send first message** row, first under On task enter. It is what a task's
 first agent in the column opens on, and it replaced the fixed task template. It is not a
-`column_automations` row: two swimlane fields hold it, `first_message_enabled` (on by default) and
-`first_message` (NULL for the default). The default, `DEFAULT_FIRST_MESSAGE`, is
+`column_automations` row: four swimlane fields hold it, `first_message_enabled` (on by default),
+`first_message` (NULL for the default), and its Condition, `first_message_filter` and
+`first_message_condition` (NULL for none). The default, `DEFAULT_FIRST_MESSAGE`, is
 `DEFAULT_SPAWN_PROMPT_TEMPLATE`, `{{task_xml}}{{workflow_xml}}{{attachments}}`, which is what a
 first agent always got. `normalizeFirstMessage` stores a blank message, or the default spelled out,
 as NULL.
@@ -332,15 +337,34 @@ as NULL.
   the prompt slot is open (`promptSlotOpen`): the column's own first On task enter message takes
   it, a slash command included. That is how a column makes one of its own rows the first message.
   With no message row the agent starts with no prompt.
+- **A Condition (#1303).** The row may carry Task lines (`first_message_filter`) and an Agent
+  evaluation (`first_message_condition`). It takes no Text match, since nothing has replied on
+  enter. `createFirstMessageGate` (`src/main/automations/first-message-gate.ts`) decides once per
+  spawn. It checks the Task lines in code (`matchesTaskFilter`). The Evaluation rides the enter
+  group's one Condition call: `spawnAgent` passes the runner a `joinCondition` through
+  `executeTransition`, and the runner makes its call even when no row of its own needs one. Where
+  the runner never reaches its call (no enter rows, every row filtered out for the task,
+  automations paused, the handoff path, the Resume button's start-over in `session-resume.ts`),
+  the gate asks alone through `engine.checkRowConditions` and waits up to `CONDITION_CHECK_WAIT_MS`.
+  A Task line miss, a no, or no answer makes the row stand aside for that spawn as if it were Off:
+  the gate resolves to no message, the prompt slot opens (`promptSlotOpen`), and the column's first
+  matching On task enter message takes it. `resolveColumnMessage`
+  (`src/main/transition-engine/column-strategy.ts`) picks that row; given the task, as the
+  handoff passes it, it drops rows whose Task lines miss before it picks. The Resume start-over passes the engine its skip flag,
+  so neither path falls back to `DEFAULT_SPAWN_PROMPT_TEMPLATE`. A miss logs one
+  console line and records no automation run. A task moved or reset while the Evaluation was
+  being asked starts no agent from that spawn. An unarchive and a Resume after an entry already
+  skip the first message, so they ask nothing.
 - **Workflow tasks** follow the same rule. The default keeps `{{workflow_xml}}`, a workflow task's
   instructions for running on its own, and a reworded message without it drops them. The Message
   field's info tip says so.
-- **Not a runner row.** It has no Condition, Delivery or Frequency, and the runner never runs it:
-  the spawn reads it. A task with its automations paused still opens on it, as it opened on the
-  task template.
+- **Not a runner row.** It has no Delivery or Frequency, and the runner never runs it: the spawn
+  reads it. A task with its automations paused still opens on it, as it opened on the task
+  template, and its Condition still applies.
 - **A column field.** Every Board Profile shares it, and it round-trips through `kangentic.json`
   as `automations.firstMessage` ([Board config files](../../settings/board-config.md#first-message)).
-  The MCP column tools set it with `firstMessageEnabled` and `firstMessage`
+  The MCP column tools set it with `firstMessageEnabled`, `firstMessage`, `firstMessageFilter` and
+  `firstMessageCondition`
   ([Column tools](../../integrations/mcp-server/column-tools.md#kangentic_update_column)).
 
 ## The column's message on a move
@@ -352,7 +376,7 @@ When a task moves to a column whose On enter group holds a `send_message` automa
 - Otherwise the resume opens idle with no prompt, the engine hands the message back in `SpawnOutcome.unsentPrompt`, and `spawnAgent` types it in once the agent is ready, as on a fresh spawn. Copilot, Grok, OpenCode and Cursor always take this path. See [How the resume prompt arrives](../sessions/resume.md#how-the-resume-prompt-arrives)
 - Two cases do not send the message as the resume prompt. If the agent deleted the conversation on a task's main session, the spawn starts fresh with a recap of the task, and the message is withheld and recorded as skipped "Not sent". If the conversation never started, the spawn is fresh with the column's first message, and the message joins it as on any fresh spawn (below). See [Resume](../sessions/resume.md#a-resume-the-cli-cannot-serve-starts-fresh-instead).
 
-**Fresh spawns** (priority 4, no suspended session to resume), where the column's first message takes the prompt slot (see [The column's first message](#the-columns-first-message)):
+**Fresh spawns** (priority 4, no suspended session to resume), where the column's first message takes the prompt slot unless its Condition misses the task (see [The column's first message](#the-columns-first-message)):
 - An `immediate` message that does not open with a slash command goes in the opening, after the first message and a blank line, with held messages after it (#1138). Nothing follows a first message that is itself a slash command, since text after it would become the command's arguments. `spawnAgent` hands it to the engine as the carried message with `SpawnOverrides.carriedMessageJoinsTemplate`, and `deliverToAgent` sends nothing for the row. A column that always starts fresh, and a resume that started over, fold it the same way. A task's own command in a column with no message row has no row mode, so it counts as `immediate` and follows the template too. So does a cross-agent handoff: it resolves the column's message before it spawns the new agent and hands it to the engine the same way, after the history pointer, so it no longer waits out the first turn either. It types only what the command line could not carry. The session record keeps the whole opening, so the typed-message ledger records the message as Kangentic's
 - This replaced a delivery after the spawn that waited out the agent's whole first turn. A Design contract of 1,139 characters went out as a paste 26 minutes after the spawn, and that turn ran without it, while the run log said "Sent" at spawn time
 - An opening the message would push past its command line is typed in on an agent whose input box can be told from a boot screen (`firstPromptMayBeTyped`). On any other agent the opening starts on the first message alone and the engine hands the message back in `SpawnOutcome.unsentPrompt`, since a launch past the limit is refused (`launchRefusal`)
@@ -365,7 +389,7 @@ Each message declares WHEN it fires, via its own `mode` field: `immediate` (the 
 
 This enables workflows like moving a task from "Running" to "Code Review" to automatically send a review prompt to the agent.
 
-`resolveColumnMessage` picks the column's message: the FIRST enabled `send_message` row in its On enter group. First, not all of them, because the two callers that ask are asking a question with one answer. A spawn has a single prompt slot, and the live injection types exactly one command. Later message rows are the runner's to deliver. A first row with a Condition or a Frequency limit comes back `guarded`, and the live injection and the handoff leave it unsent, because only the runner applies those two: a warm move lets the enter group send it after both checks, and a handoff, which runs no enter group, does not send it. `resolveEffectiveAutoCommand` then puts a per-task `auto_command` (MCP-only, `kangentic_create_task`'s `autoCommand` param) ahead of it for that task.
+`resolveColumnMessage` picks the column's message: the FIRST enabled `send_message` row in its On enter group. First, not all of them, because the two callers that ask are asking a question with one answer. A spawn has a single prompt slot, and the live injection types exactly one command. Later message rows are the runner's to deliver. A first row with a Condition or a Frequency limit comes back `guarded`, and the live injection and the handoff leave it unsent, because only the runner applies those two: a warm move lets the enter group send it after both checks, and a handoff, which runs no enter group, does not send it. The handoff passes the task, so its Task lines are checked in code there: a row they miss is passed over for the next, and they are not a guard (#1303). A first message whose Condition stood aside for a bug task then hands the opening to a Fix bug row on a handoff too. `resolveEffectiveAutoCommand` then puts a per-task `auto_command` (MCP-only, `kangentic_create_task`'s `autoCommand` param) ahead of it for that task.
 
 **A profile cannot re-point the message.** Automations are shared by every profile, which is why the Column Manager's whole list is read-only under one. So is the column's first message, a field of the column itself. `BoardProfileEntry.autoCommand` is the retired key that used to overlay it: nothing reads it, and nothing writes it. A column's own legacy `autoCommand` in `kangentic.json` IS still read, and converted into a `send_message` row on apply.
 

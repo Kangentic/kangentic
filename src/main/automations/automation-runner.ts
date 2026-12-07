@@ -174,6 +174,15 @@ export interface RunAutomationsOptions {
    * skipped with `conditionUnavailableReason`.
    */
   checkConditions?: (rows: ColumnAutomation[], limits: ConditionCheckLimits) => Promise<ConditionCheckResult>;
+  /**
+   * A Condition that is not one of this group's rows and rides the group's one
+   * call: the column's first message Evaluation on enter (#1303). When set, the
+   * runner makes its call even if no row of its own needs one, and hands this
+   * row's answer back before the first row runs (null when the call failed, ran
+   * late, or could not be made). The runner never reaches its call when no row
+   * of the group is for this task; the caller then asks on its own.
+   */
+  joinCondition?: JoinedCondition;
   /** Why a Condition could not be checked, when neither of the above is given. */
   conditionUnavailableReason?: string;
   /** The call that ran without answering (a timeout), so the skips it caused
@@ -231,6 +240,14 @@ export const CONDITION_CHECK_WAIT_MS = 60_000;
 export type ConditionCheckResult =
   | { ok: true; answers: ReadonlyMap<string, RunConditionAnswer> }
   | { ok: false; reason: string; callId?: string | null };
+
+/** A Condition that rides a group's call without being one of its rows (`RunAutomationsOptions.joinCondition`). */
+export interface JoinedCondition {
+  /** The Condition, shaped as a row so the check reads it as one. Its id is never a row's. */
+  row: ColumnAutomation;
+  /** Its answer, or null when there is none. Called once, before the first row runs. */
+  onAnswer: (answer: RunConditionAnswer | null) => void;
+}
 
 /** A row whose Frequency limit is spent on this task, with the reason, or null. */
 export function frequencyLimitReason(automation: ColumnAutomation, runs: AutomationRunRepository, taskId: string): string | null {
@@ -312,21 +329,32 @@ export async function runAutomations(options: RunAutomationsOptions): Promise<Au
     && !(options.agentEndingReason && needsAgent(automation))
     && canColumnRun(automation.type, columnFacts, automation.trigger, rowFactsOf(automation)).ok
     && frequencyLimitReason(automation, runs, context.task.id) === null);
-  if (unanswered.length > 0 && options.checkConditions) {
+  // The column's first message Evaluation rides the same call, so the group
+  // still makes one at most (#1303). Not on a group whose agent is paused or
+  // ending: no agent starts there, so the question would be a paid call for
+  // nothing. Its gate asks on its own if a start ever reads it.
+  const joined = options.agentPaused || options.agentEndingReason ? undefined : options.joinCondition;
+  const asked = joined ? [...unanswered, joined.row] : unanswered;
+  let joinedAnswer: RunConditionAnswer | null = null;
+  if (asked.length > 0 && options.checkConditions) {
     // The check is bounded: enter and exit groups run inside the move's task
     // lock, so the group's own budget, else `CONDITION_CHECK_WAIT_MS`, caps it.
     const elapsedMs = Date.now() - groupStartedAt;
     const timeoutMs = groupBudgetMs !== null
       ? Math.max(0, Math.min(groupBudgetMs - elapsedMs, CONDITION_CHECK_WAIT_MS))
       : CONDITION_CHECK_WAIT_MS;
-    const checked = await options.checkConditions(unanswered, { signal, timeoutMs });
+    const checked = await options.checkConditions(asked, { signal, timeoutMs });
     if (checked.ok) {
-      for (const [automationId, answer] of checked.answers) conditionAnswers.set(automationId, answer);
+      for (const [automationId, answer] of checked.answers) {
+        if (joined && automationId === joined.row.id) joinedAnswer = answer;
+        else conditionAnswers.set(automationId, answer);
+      }
     } else {
       conditionUnavailable = checked.reason;
       conditionUnavailableCallId = checked.callId ?? null;
     }
   }
+  joined?.onAnswer(joinedAnswer);
 
   for (const automation of automations) {
     signal.throwIfAborted();

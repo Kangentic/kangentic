@@ -60,6 +60,7 @@ const AUTOMATION_ROW_SCHEMA = z.object({
   filter: z.record(z.string(), z.unknown()).nullable().optional().describe(
     'Which tasks the row runs for, checked in code before anything else: { "priorities": ["High", "Urgent"], "labels": ["openspec"] }. '
     + 'priorities are this project\'s priority level names (any case); labels are task labels. Each list matches any of its values, either may be left out, and both must match when both are given. '
+    + 'A kind may instead be { "with": [...], "without": [...] }: with matches any of its values, without matches a task that has none of them ({ "labels": { "without": ["bug"] } } runs for every task not labeled bug). '
     + 'A task that does not match leaves no run behind. Omit or null for every task.',
   ),
   finalLine: z.string().max(TEXT_MATCH_MAX_PATTERN_LENGTH).nullable().optional().describe('Legacy: the old key for condition: { "text": ... }, one pattern, a leading ! ignored as it was then. Prefer condition.text. Give this or condition, not both.'),

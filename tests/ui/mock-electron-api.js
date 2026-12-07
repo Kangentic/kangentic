@@ -1000,13 +1000,13 @@
   // Mirrors the production seed in src/main/db/migrations/default-data.ts;
   // tests/unit/default-swimlanes-seed-parity.test.ts binds the two lists.
   var DEFAULT_SWIMLANES = [
-    { name: 'To Do', description: null, role: 'todo', color: '#6b7280', icon: 'layers', is_archived: false, is_ghost: false, permission_mode: null, auto_spawn: false, auto_command: null, auto_command_mode: 'immediate', first_message_enabled: true, first_message: null, plan_exit_target_id: null, plan_approval: 'manual', agent_override: null, model_override: null, effort_override: null, handoff_context: false, session_target: 'main', session_spawn_strategy: 'create_or_resume', max_agents: null },
-    { name: 'Planning', description: null, role: null, color: '#8b5cf6', icon: 'map', is_archived: false, is_ghost: false, permission_mode: 'plan', auto_spawn: true, auto_command: null, auto_command_mode: 'immediate', first_message_enabled: true, first_message: null, plan_exit_target_id: '__executing__', plan_approval: 'manual', agent_override: null, model_override: null, effort_override: null, handoff_context: false, session_target: 'main', session_spawn_strategy: 'create_or_resume', max_agents: null },
-    { name: 'Executing', description: null, role: null, color: '#3b82f6', icon: 'square-terminal', is_archived: false, is_ghost: false, permission_mode: null, auto_spawn: true, auto_command: null, auto_command_mode: 'immediate', first_message_enabled: true, first_message: null, plan_exit_target_id: null, plan_approval: 'manual', agent_override: null, model_override: null, effort_override: null, handoff_context: false, session_target: 'main', session_spawn_strategy: 'create_or_resume', max_agents: null },
-    { name: 'Code Review', description: null, role: null, color: '#f59e0b', icon: 'code', is_archived: false, is_ghost: false, permission_mode: null, auto_spawn: true, auto_command: null, auto_command_mode: 'immediate', first_message_enabled: true, first_message: null, plan_exit_target_id: null, plan_approval: 'manual', agent_override: null, model_override: null, effort_override: null, handoff_context: false, session_target: 'main', session_spawn_strategy: 'create_or_resume', max_agents: null },
-    { name: 'Testing', description: null, role: null, color: '#06b6d4', icon: 'flask-conical', is_archived: false, is_ghost: false, permission_mode: null, auto_spawn: true, auto_command: null, auto_command_mode: 'immediate', first_message_enabled: true, first_message: null, plan_exit_target_id: null, plan_approval: 'manual', agent_override: null, model_override: null, effort_override: null, handoff_context: false, session_target: 'main', session_spawn_strategy: 'create_or_resume', max_agents: null },
-    { name: 'Merge', description: null, role: null, color: '#f97316', icon: 'merge', is_archived: false, is_ghost: false, permission_mode: null, auto_spawn: true, auto_command: null, auto_command_mode: 'immediate', first_message_enabled: true, first_message: null, plan_exit_target_id: null, plan_approval: 'manual', agent_override: null, model_override: null, effort_override: null, handoff_context: false, session_target: 'main', session_spawn_strategy: 'create_or_resume', max_agents: null },
-    { name: 'Done', description: null, role: 'done', color: '#10b981', icon: 'circle-check-big', is_archived: true, is_ghost: false, permission_mode: null, auto_spawn: false, auto_command: null, auto_command_mode: 'immediate', first_message_enabled: true, first_message: null, plan_exit_target_id: null, plan_approval: 'manual', agent_override: null, model_override: null, effort_override: null, handoff_context: false, session_target: 'main', session_spawn_strategy: 'create_or_resume', max_agents: null },
+    { name: 'To Do', description: null, role: 'todo', color: '#6b7280', icon: 'layers', is_archived: false, is_ghost: false, permission_mode: null, auto_spawn: false, auto_command: null, auto_command_mode: 'immediate', first_message_enabled: true, first_message: null, first_message_filter: null, first_message_condition: null, plan_exit_target_id: null, plan_approval: 'manual', agent_override: null, model_override: null, effort_override: null, handoff_context: false, session_target: 'main', session_spawn_strategy: 'create_or_resume', max_agents: null },
+    { name: 'Planning', description: null, role: null, color: '#8b5cf6', icon: 'map', is_archived: false, is_ghost: false, permission_mode: 'plan', auto_spawn: true, auto_command: null, auto_command_mode: 'immediate', first_message_enabled: true, first_message: null, first_message_filter: null, first_message_condition: null, plan_exit_target_id: '__executing__', plan_approval: 'manual', agent_override: null, model_override: null, effort_override: null, handoff_context: false, session_target: 'main', session_spawn_strategy: 'create_or_resume', max_agents: null },
+    { name: 'Executing', description: null, role: null, color: '#3b82f6', icon: 'square-terminal', is_archived: false, is_ghost: false, permission_mode: null, auto_spawn: true, auto_command: null, auto_command_mode: 'immediate', first_message_enabled: true, first_message: null, first_message_filter: null, first_message_condition: null, plan_exit_target_id: null, plan_approval: 'manual', agent_override: null, model_override: null, effort_override: null, handoff_context: false, session_target: 'main', session_spawn_strategy: 'create_or_resume', max_agents: null },
+    { name: 'Code Review', description: null, role: null, color: '#f59e0b', icon: 'code', is_archived: false, is_ghost: false, permission_mode: null, auto_spawn: true, auto_command: null, auto_command_mode: 'immediate', first_message_enabled: true, first_message: null, first_message_filter: null, first_message_condition: null, plan_exit_target_id: null, plan_approval: 'manual', agent_override: null, model_override: null, effort_override: null, handoff_context: false, session_target: 'main', session_spawn_strategy: 'create_or_resume', max_agents: null },
+    { name: 'Testing', description: null, role: null, color: '#06b6d4', icon: 'flask-conical', is_archived: false, is_ghost: false, permission_mode: null, auto_spawn: true, auto_command: null, auto_command_mode: 'immediate', first_message_enabled: true, first_message: null, first_message_filter: null, first_message_condition: null, plan_exit_target_id: null, plan_approval: 'manual', agent_override: null, model_override: null, effort_override: null, handoff_context: false, session_target: 'main', session_spawn_strategy: 'create_or_resume', max_agents: null },
+    { name: 'Merge', description: null, role: null, color: '#f97316', icon: 'merge', is_archived: false, is_ghost: false, permission_mode: null, auto_spawn: true, auto_command: null, auto_command_mode: 'immediate', first_message_enabled: true, first_message: null, first_message_filter: null, first_message_condition: null, plan_exit_target_id: null, plan_approval: 'manual', agent_override: null, model_override: null, effort_override: null, handoff_context: false, session_target: 'main', session_spawn_strategy: 'create_or_resume', max_agents: null },
+    { name: 'Done', description: null, role: 'done', color: '#10b981', icon: 'circle-check-big', is_archived: true, is_ghost: false, permission_mode: null, auto_spawn: false, auto_command: null, auto_command_mode: 'immediate', first_message_enabled: true, first_message: null, first_message_filter: null, first_message_condition: null, plan_exit_target_id: null, plan_approval: 'manual', agent_override: null, model_override: null, effort_override: null, handoff_context: false, session_target: 'main', session_spawn_strategy: 'create_or_resume', max_agents: null },
   ];
 
   var MOCK_PROJECT_ENTRIES = [
@@ -1103,22 +1103,40 @@
 
   /**
    * A row's Task lines as the repository stores them (`normalizeTaskFilter` in
-   * `src/shared/automation-filter.ts`): whole levels and trimmed labels,
-   * deduped, or null when neither list has any.
+   * `src/shared/automation-filter.ts`): each kind's With and Without lists of
+   * whole levels and trimmed labels, deduped, a bare list read as With (#1303),
+   * or null when all four lists are empty.
    */
-  function mockNormalizeTaskFilter(value) {
-    if (!value || typeof value !== 'object') return null;
-    var priorities = [];
-    (Array.isArray(value.priorities) ? value.priorities : []).forEach(function (level) {
-      if (typeof level === 'number' && Number.isInteger(level) && level >= 0 && priorities.indexOf(level) === -1) priorities.push(level);
+  function mockFilterLists(raw) {
+    if (Array.isArray(raw)) return { with: raw, without: [] };
+    if (raw && typeof raw === 'object') {
+      return { with: Array.isArray(raw.with) ? raw.with : [], without: Array.isArray(raw.without) ? raw.without : [] };
+    }
+    return { with: [], without: [] };
+  }
+  function mockLevels(values) {
+    var levels = [];
+    values.forEach(function (level) {
+      if (typeof level === 'number' && Number.isInteger(level) && level >= 0 && levels.indexOf(level) === -1) levels.push(level);
     });
+    return levels.sort(function (first, second) { return first - second; });
+  }
+  function mockLabels(values) {
     var labels = [];
-    (Array.isArray(value.labels) ? value.labels : []).forEach(function (label) {
+    values.forEach(function (label) {
       var trimmed = typeof label === 'string' ? label.trim() : '';
       if (trimmed !== '' && labels.indexOf(trimmed) === -1) labels.push(trimmed);
     });
-    if (priorities.length === 0 && labels.length === 0) return null;
-    return { priorities: priorities.sort(function (first, second) { return first - second; }), labels: labels };
+    return labels;
+  }
+  function mockNormalizeTaskFilter(value) {
+    if (!value || typeof value !== 'object') return null;
+    var priorityLists = mockFilterLists(value.priorities);
+    var labelLists = mockFilterLists(value.labels);
+    var priorities = { with: mockLevels(priorityLists.with), without: mockLevels(priorityLists.without) };
+    var labels = { with: mockLabels(labelLists.with), without: mockLabels(labelLists.without) };
+    if (priorities.with.length + priorities.without.length + labels.with.length + labels.without.length === 0) return null;
+    return { priorities: priorities, labels: labels };
   }
 
   function hydrateSeededAutomations() {
@@ -2823,6 +2841,8 @@
           auto_command_mode: input.auto_command_mode || 'immediate',
           first_message_enabled: input.first_message_enabled ?? true,
           first_message: input.first_message ?? null,
+          first_message_filter: mockNormalizeTaskFilter(input.first_message_filter),
+          first_message_condition: typeof input.first_message_condition === 'string' && input.first_message_condition.trim() !== '' ? input.first_message_condition.trim() : null,
           plan_exit_target_id: input.plan_exit_target_id || null,
           plan_approval: input.plan_approval === 'automatic' ? 'automatic' : 'manual',
           agent_override: input.agent_override || null,
@@ -2850,6 +2870,7 @@
           Object.keys(input).forEach(function (key) {
             if (input[key] !== undefined) applied[key] = input[key];
           });
+          if (applied.first_message_filter !== undefined) applied.first_message_filter = mockNormalizeTaskFilter(applied.first_message_filter);
           swimlanes[idx] = Object.assign({}, swimlanes[idx], applied);
           return swimlanes[idx];
         }

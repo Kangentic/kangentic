@@ -21,7 +21,8 @@
  * an in-flight task.
  */
 
-import { hasGuard } from '../automations/row-guards';
+import { hasGuard, hasGuardBesidesTaskLines, rowMatchesTaskFilter } from '../automations/row-guards';
+import type { FilterableTaskFacts } from '../../shared/automation-filter';
 import type {
   AutoCommandMode,
   BoardProfile,
@@ -252,10 +253,15 @@ export function resolveEffectiveAutoCommand(
  * one. `BoardProfileEntry.autoCommand` is the retired key that used to do it.
  */
 export function resolveColumnMessage(
-  automations: ReadonlyArray<Pick<ColumnAutomation, 'id' | 'type' | 'trigger' | 'enabled' | 'position' | 'config' | 'condition' | 'final_line' | 'max_runs'>>,
+  automations: ReadonlyArray<Pick<ColumnAutomation, 'id' | 'type' | 'trigger' | 'enabled' | 'position' | 'config' | 'condition' | 'final_line' | 'max_runs'> & Partial<Pick<ColumnAutomation, 'filter'>>>,
+  task?: FilterableTaskFacts,
 ): { id: string; message: string; mode: AutoCommandMode; guarded: boolean } | null {
+  // Given the task, its Task lines are checked here as the runner checks them:
+  // a row they miss is not for this task, so the first row they match is the
+  // column's message, and they are no longer a guard left to the runner (#1303).
   const row = [...automations]
     .filter((candidate) => candidate.type === 'send_message' && candidate.trigger === 'enter' && candidate.enabled)
+    .filter((candidate) => task === undefined || rowMatchesTaskFilter(candidate, task))
     .sort((left, right) => left.position - right.position)[0];
   if (!row) return null;
 
@@ -271,7 +277,7 @@ export function resolveColumnMessage(
   // runner applies those, so a caller that delivers the message itself must
   // leave a guarded row to the runner: delivering it would skip both. Asked
   // through the runner's own predicate, so the two never disagree.
-  const guarded = hasGuard(row);
+  const guarded = task === undefined ? hasGuard(row) : hasGuardBesidesTaskLines(row);
   return { id: row.id, message, mode: row.config.mode ?? 'immediate', guarded };
 }
 

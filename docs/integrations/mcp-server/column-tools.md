@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: Column tools
-description: "Reading and editing board columns over MCP: list_columns and get_column_detail output, update_column and create_column parameters (autoSpawn, session track, planApproval, the first message, model and effort overrides), the cross-project no-reconcile rule, and what delete_column refuses."
+description: "Reading and editing board columns over MCP: list_columns and get_column_detail output, update_column and create_column parameters (autoSpawn, session track, planApproval, the first message and its Condition, model and effort overrides), the cross-project no-reconcile rule, and what delete_column refuses."
 tags: [mcp, columns, board]
 sources:
   - resource: src/main/agent/mcp-http/task-tools.ts
@@ -76,7 +76,10 @@ limit, and `null` when there is none.
 On every column but To Do and Done, `Send first message` always prints, as `on` or `off` and then
 the message, or `default (...)` with the default spelled out. `data.firstMessageEnabled` carries
 the switch and `data.firstMessage` the message the row sends, the default text included, so it is
-never `null` there even though `null` is how a call asks for the default.
+never `null` there even though `null` is how a call asks for the default. A first message with a
+Condition prints it in words on an indented line below, as `kangentic_list_automations` words a
+row's. `data.firstMessageFilter` carries its Task lines in the shape `firstMessageFilter` takes,
+levels by name, and `data.firstMessageCondition` its Agent evaluation, each `null` when unset.
 
 Also returns `taskOrder`: the column's tasks top to bottom, each with its `position` (the
 zero-based ordinal slot described under [kangentic_list_tasks](task-read-tools.md#kangentic_list_tasks)). That makes
@@ -115,6 +118,8 @@ The role columns (To Do, Done) are editable here like any other: rename, describ
 | `maxAgents` | number \| null | No | How many agents run in this column at once. Other tasks wait and start in the order they entered the column. `1` runs one at a time; `null` removes the limit. Below 1 is refused |
 | `firstMessageEnabled` | boolean | No | Whether the column's built-in Send first message row is on. It is what a task's first agent here opens on: a task created or promoted into the column, or moved in from To Do. Off, the column's own first On enter message opens instead, a slash command included. Refused on To Do and Done. See [The column's first message](../../architecture/automations/transition-engine.md#the-columns-first-message) |
 | `firstMessage` | string \| null | No | That row's message, with template variables (e.g. `"/opsx-apply {{title}}"`), max 4000 chars. `null` restores the default, `{{task_xml}}{{workflow_xml}}{{attachments}}`, and so does a blank message or the default spelled out. Refused on To Do and Done |
+| `firstMessageFilter` | object \| null | No | That row's Condition Task lines, `{ "priorities": ..., "labels": ... }`, each a list (the task has any of them) or `{ "with": [...], "without": [...] }` (`without`: it has none of them). Priorities by level name; an unknown name is refused with the project's level list. A task it misses gets no first message, so the column's first matching On enter message opens its agent instead. `null` clears. Refused on To Do and Done |
+| `firstMessageCondition` | string \| null | No | That row's Agent evaluation, a statement the Automation agent judges before a task's first agent starts, with template variables, max 2000 chars (a row's Agent evaluation cap; a longer one is refused). A no, or no answer, is a miss as for `firstMessageFilter`. `null` clears. Refused on To Do and Done |
 | `sessionTarget` | string | No | `main` or `isolated`. Which session a task runs on here: `main` continues the task's own conversation, `isolated` gives the column its own, keyed to the column. Not nullable, since the underlying column is NOT NULL: pass `"main"` to go back to the default. |
 | `sessionSpawnStrategy` | string | No | `create_or_resume` or `always_spawn_new`. What the column does with that session on entry. Not nullable; pass `"create_or_resume"` to go back to the default. |
 | `planExitTargetColumn` | string \| null | No | Column to auto-move the task to when an agent in plan mode exits planning. `null` disables. |
@@ -174,6 +179,8 @@ every lane, including the archived Done lane.
 | `maxAgents` | number \| null | No | How many agents run in this column at once. See [kangentic_update_column](#kangentic_update_column). |
 | `firstMessageEnabled` | boolean | No | Whether the built-in Send first message row is on. Defaults to `true`. See [kangentic_update_column](#kangentic_update_column). |
 | `firstMessage` | string \| null | No | That row's message, max 4000 chars. Omit or pass `null` for the default. See [kangentic_update_column](#kangentic_update_column). |
+| `firstMessageFilter` | object \| null | No | That row's Condition Task lines. Omit for none. See [kangentic_update_column](#kangentic_update_column). |
+| `firstMessageCondition` | string \| null | No | That row's Agent evaluation. Omit for none. See [kangentic_update_column](#kangentic_update_column). |
 | `sessionTarget` | string | No | `main` (default) or `isolated`. `isolated` gives the column its own conversation instead of continuing the task's. |
 | `sessionSpawnStrategy` | string | No | `create_or_resume` or `always_spawn_new`. Defaults to `always_spawn_new` when `sessionTarget` is `isolated`, `create_or_resume` otherwise. |
 | `planExitTargetColumn` | string | No | Column to auto-move the task to when an agent in plan mode exits planning |

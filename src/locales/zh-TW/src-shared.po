@@ -398,8 +398,16 @@ msgid "for label {labels}"
 msgstr "標籤為 {labels}"
 
 #: src/shared/automation-describe.ts
+msgid "for label without {labels}"
+msgstr ""
+
+#: src/shared/automation-describe.ts
 msgid "for priority {levels}"
 msgstr "優先級為 {levels}"
+
+#: src/shared/automation-describe.ts
+msgid "for priority without {levels}"
+msgstr ""
 
 #: src/shared/dictation-languages.ts
 msgctxt "spoken language"

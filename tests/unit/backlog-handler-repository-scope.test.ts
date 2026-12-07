@@ -61,7 +61,7 @@ const taskRepoMock = {
 const automationRepoMock = {
   remapFilterPriorities: vi.fn((_mapping: Record<number, number>) => 0),
 };
-const swimlaneRepoMock = { getById: vi.fn() };
+const swimlaneRepoMock = { getById: vi.fn(), remapFirstMessageFilterPriorities: vi.fn((_mapping: Record<number, number>) => 0) };
 const cacheRepoMock = {
   getOldestFetchedAt: vi.fn(() => undefined),
   count: vi.fn(() => 0),
@@ -205,7 +205,8 @@ beforeEach(() => {
   backlogRepoMock.remapPriorities.mockImplementation(() => 0);
   taskRepoMock.remapPriorities.mockImplementation(() => 0);
   automationRepoMock.remapFilterPriorities.mockImplementation(() => 0);
-  mockGetProjectRepos.mockReturnValue({ tasks: taskRepoMock, automations: automationRepoMock });
+  swimlaneRepoMock.remapFirstMessageFilterPriorities.mockImplementation(() => 0);
+  mockGetProjectRepos.mockReturnValue({ tasks: taskRepoMock, automations: automationRepoMock, swimlanes: swimlaneRepoMock });
 });
 
 describe('BACKLOG_REMAP_PRIORITIES', () => {
@@ -224,6 +225,7 @@ describe('BACKLOG_REMAP_PRIORITIES', () => {
     expect(backlogRepoMock.remapPriorities).toHaveBeenCalledWith(mapping);
     expect(taskRepoMock.remapPriorities).toHaveBeenCalledWith(mapping);
     expect(automationRepoMock.remapFilterPriorities).toHaveBeenCalledWith(mapping);
+    expect(swimlaneRepoMock.remapFirstMessageFilterPriorities).toHaveBeenCalledWith(mapping);
   });
 
   it('runs all three remaps inside one write transaction on the project database', () => {
@@ -240,13 +242,17 @@ describe('BACKLOG_REMAP_PRIORITIES', () => {
       insideWhenCalled.automations = transactionState.insideBody;
       return 0;
     });
+    swimlaneRepoMock.remapFirstMessageFilterPriorities.mockImplementation(() => {
+      insideWhenCalled.firstMessages = transactionState.insideBody;
+      return 0;
+    });
     register();
 
     handlerFor(IPC.BACKLOG_REMAP_PRIORITIES)(null, mapping);
 
     expect(writeTransaction).toHaveBeenCalledTimes(1);
     expect(transactionState.openedOn).toEqual([PROJECT_DB]);
-    expect(insideWhenCalled).toEqual({ backlog: true, tasks: true, automations: true });
+    expect(insideWhenCalled).toEqual({ backlog: true, tasks: true, automations: true, firstMessages: true });
   });
 
   it('refuses when no project is open and remaps nothing', () => {

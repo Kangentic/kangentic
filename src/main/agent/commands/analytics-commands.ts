@@ -8,7 +8,9 @@ import { AutomationRepository } from '../../db/repositories/automation-repositor
 import { AUTOMATION_TRIGGER_LABELS, AUTOMATION_TRIGGERS } from '../../../shared/automation-manifest';
 import { DEFAULT_FIRST_MESSAGE } from '../../../shared/first-message';
 import { englishI18n, englishText } from '../../../shared/i18n/english';
-import { textMatchRule } from '../../../shared/automation-describe';
+import { describeFirstMessageConditionMark, textMatchRule } from '../../../shared/automation-describe';
+import { taskFilterToBoard } from '../../../shared/automation-filter';
+import { boardPriorityLevels } from '../../config/board-config/priority-levels';
 import { resolveColumnMessage } from '../../transition-engine/column-strategy';
 import { agentRegistry } from '../../agent/agent-registry';
 import { placeOfRecord } from '../shared/cli-target';
@@ -724,6 +726,13 @@ export const handleGetColumnDetail: CommandHandler = (
   // answer, and it is the opening a task's first agent here gets.
   if (matched.role !== 'todo' && matched.role !== 'done') {
     lines.push(`  Send first message: ${matched.first_message_enabled ? 'on' : 'off'}, ${matched.first_message === null ? `default (${DEFAULT_FIRST_MESSAGE})` : matched.first_message}`);
+    // Its Condition (#1303), in the words the automations list uses for a row's.
+    const firstMessageMark = describeFirstMessageConditionMark(
+      { filter: matched.first_message_filter, condition: matched.first_message_condition },
+      englishI18n,
+      boardPriorityLevels(context.projectId),
+    );
+    if (firstMessageMark) lines.push(`    ${firstMessageMark.label}`);
   }
   if (columnMessage) lines.push(`  Message to agent: ${columnMessage}`);
   for (const trigger of AUTOMATION_TRIGGERS) {
@@ -809,6 +818,8 @@ export const handleGetColumnDetail: CommandHandler = (
       maxAgents: matched.max_agents,
       firstMessageEnabled: matched.first_message_enabled,
       firstMessage: matched.first_message ?? DEFAULT_FIRST_MESSAGE,
+      firstMessageFilter: taskFilterToBoard(matched.first_message_filter, boardPriorityLevels(context.projectId)),
+      firstMessageCondition: matched.first_message_condition,
       sessionTarget: matched.session_target,
       sessionSpawnStrategy: matched.session_spawn_strategy,
       planExitTarget: planExitTargetName,

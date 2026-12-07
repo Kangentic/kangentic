@@ -144,7 +144,7 @@ export function serializeColumn(
   // A To Do or Done column runs no agent, so it has no limit to share.
   if (lane.max_agents !== null && lane.role !== 'todo' && lane.role !== 'done') column.maxAgents = lane.max_agents;
 
-  const automations = serializeAutomations(options.automations, readExistingAutomations(options.existingColumn), options.priorityLevels, serializeFirstMessage(lane));
+  const automations = serializeAutomations(options.automations, readExistingAutomations(options.existingColumn), options.priorityLevels, serializeFirstMessage(lane, options.priorityLevels ?? DEFAULT_PRIORITY_CONFIG));
   if (automations) column.automations = automations;
 
   // Resolve plan_exit_target_id to target column name

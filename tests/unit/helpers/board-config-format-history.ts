@@ -127,8 +127,27 @@ const VERSION_3_SIGNATURE: readonly string[] = [
   'columns[].automations.firstMessage.message:string',
 ].sort();
 
+/**
+ * Version 4 was recorded on 2026-12-06 for #1303: a filter kind may be
+ * `{ with, without }` (a kind with no Without list is still the bare list), and
+ * `firstMessage` gains the built-in row's Condition, `filter` and `condition`.
+ */
+const VERSION_4_SIGNATURE: readonly string[] = [
+  ...VERSION_3_SIGNATURE,
+  'columns[].automations.firstMessage.condition:string',
+  'columns[].automations.firstMessage.filter.labels.with[]:string',
+  'columns[].automations.firstMessage.filter.labels.without[]:string',
+  'columns[].automations.firstMessage.filter.priorities.with[]:string',
+  'columns[].automations.firstMessage.filter.priorities.without[]:string',
+  'columns[].automations.onTurnEnd[].filter.labels.with[]:string',
+  'columns[].automations.onTurnEnd[].filter.labels.without[]:string',
+  'columns[].automations.onTurnEnd[].filter.priorities.with[]:string',
+  'columns[].automations.onTurnEnd[].filter.priorities.without[]:string',
+].sort();
+
 export const FORMAT_SIGNATURE_BY_VERSION: Record<number, readonly string[]> = {
   1: VERSION_1_SIGNATURE,
   2: VERSION_2_SIGNATURE,
   3: VERSION_3_SIGNATURE,
+  4: VERSION_4_SIGNATURE,
 };

@@ -16,7 +16,7 @@ import {
 } from '../../../../shared/automation-manifest';
 import type { AutomationField } from '../../../../shared/automation-manifest';
 import { normalizeTaskFilter } from '../../../../shared/automation-filter';
-import type { AutomationTrigger, AutomationType, Swimlane } from '../../../../shared/types';
+import type { AutomationTaskFilter, AutomationTrigger, AutomationType, Swimlane } from '../../../../shared/types';
 import { BaseDialog, DialogFooterActions } from '../BaseDialog';
 import { Select, ToggleSwitch } from '../../settings/shared';
 import { InfoTip } from '../../settings/settings-card';
@@ -28,10 +28,10 @@ import { OptionalTag } from '../../OptionalTag';
 import { AutomationTypePicker } from './AutomationTypePicker';
 import { ColumnPicker, type ColumnPickerChoice } from '../../ColumnPicker';
 import { AutomationIcon } from './automation-icons';
-import { ConditionList, linesFromDraft, type AutomationTemplatePickerProps, type ConditionLines } from './ConditionList';
+import { ConditionList, filterFromLines, hasConditionLine, linesFromDraft, type AutomationTemplatePickerProps, type ConditionLineKind, type ConditionLines } from './ConditionList';
 import { TemplateTextField, type TemplateTextFieldInsert } from '../../TemplateTextField';
 import { TemplateVariablePicker } from '../../TemplateVariablePicker';
-import { DEFAULT_FIRST_MESSAGE, isFirstMessageReworded, normalizeFirstMessage } from '../../../../shared/first-message';
+import { DEFAULT_FIRST_MESSAGE, isFirstMessageReworded, normalizeFirstMessage, normalizeFirstMessageCondition } from '../../../../shared/first-message';
 import {
   draftConditionKinds,
   findNameConflict,
@@ -166,14 +166,11 @@ function segmentedOptionsFor(field: AutomationField, unavailableReason: string |
  * the dialog, so removing a line and adding it back before Done loses nothing.
  */
 export function applyConditionLines(draft: AutomationDraft, lines: ConditionLines, on: boolean): AutomationDraft {
-  const has = (kind: ConditionLines['kinds'][number]): boolean => on && lines.kinds.includes(kind);
+  const has = (kind: ConditionLineKind): boolean => on && hasConditionLine(lines, kind);
   const textKind = has('prompt') ? 'prompt' : has('reply') ? 'reply' : null;
   return {
     ...draft,
-    filter: normalizeTaskFilter({
-      priorities: has('priority') ? lines.priorities : [],
-      labels: has('labels') ? lines.labels : [],
-    }),
+    filter: filterFromLines(lines, on),
     final_line: textKind !== null ? lines.textMatch : null,
     text_match_source: textKind === 'prompt' ? 'user' : textKind === 'reply' ? 'agent' : draft.text_match_source,
     condition: has('evaluation') ? lines.evaluation : null,
@@ -227,7 +224,7 @@ export function EditAutomationDialog(props: EditAutomationDialogProps) {
   // removed or the switch is off, so either undone before Done loses nothing.
   const [conditionLines, setConditionLines] = useState<ConditionLines>(() => linesFromDraft(props.draft));
   // Read off the lines' first state, so the draft is read once.
-  const [conditionOn, setConditionOnState] = useState<boolean>(() => conditionLines.kinds.length > 0);
+  const [conditionOn, setConditionOnState] = useState<boolean>(() => conditionLines.entries.length > 0);
   const [maxRunsDraft, setMaxRunsDraft] = useState<number>(props.draft.max_runs ?? 1);
   // Null once the open section is closed: a click on its header closes it, and
   // every section may be closed at once.
@@ -287,7 +284,7 @@ export function EditAutomationDialog(props: EditAutomationDialogProps) {
   const changeConditionLines = (next: ConditionLines): void => {
     // Adding the first line switches the Condition on; removing the last one
     // leaves the switch where it is, saying the row runs for every task.
-    const nextOn = conditionOn || next.kinds.length > conditionLines.kinds.length;
+    const nextOn = conditionOn || next.entries.length > conditionLines.entries.length;
     setConditionLines(next);
     setConditionOnState(nextOn);
     setLocal((current) => applyConditionLines(current, next, nextOn));
@@ -872,26 +869,70 @@ function ManifestField({ field, value, onChange, templatePicker: TemplatePicker,
 /** A locked section's open and close, which do nothing. */
 const NO_SECTION_CHANGE = (): void => {};
 
+/** What the built-in row's dialog saves: the message and its Condition. */
+export interface FirstMessageEdit {
+  /** Null for the default message. */
+  message: string | null;
+  /** The Condition's Task lines, null for none. */
+  filter: AutomationTaskFilter | null;
+  /** The Condition's Evaluation, null for none. */
+  condition: string | null;
+}
+
+/** The built-in row offers no Text match: it runs on enter, which has no reply or prompt. */
+const FIRST_MESSAGE_EXCLUDED_KINDS: readonly ConditionLineKind[] = ['reply', 'prompt'];
+
+type FirstMessageSection = 'condition' | 'action';
+
 /**
  * The built-in "Send first message" row, opened: the Edit automation dialog
- * trimmed to the one thing the row lets a person change. Its Name and Trigger
- * read as fixed, and its Action is a Send message whose only field is the
- * Message, offered the spawn variables. Type, Condition, Delivery and Frequency
- * are not shown: a first message is a Send message, runs for every task's
- * first agent, at once, and once. Reset to default puts the default message back.
+ * trimmed to what the row lets a person change. Its Name and Trigger read as
+ * fixed. Its Condition (#1303) offers Priority, Labels and Evaluation: a task
+ * it misses gets no first message, as if the row were off, so the column's
+ * own message opens its agent. Its Action is a Send message whose only field
+ * is the Message, offered the spawn variables. Type, Delivery and Frequency
+ * are not shown: a first message is a Send message, sent at once, and once.
+ * Reset to default puts the default message back.
  */
-export function FirstMessageDialog({ message, onDone, onCancel }: {
+export function FirstMessageDialog({ message, filter, condition, automationAgentReady, onOpenAutomationSettings, templatePicker, onDone, onCancel }: {
   /** The column's message, null for the default. */
   message: string | null;
-  /** The message to store, null for the default. */
-  onDone: (message: string | null) => void;
+  filter: AutomationTaskFilter | null;
+  condition: string | null;
+  automationAgentReady: boolean;
+  onOpenAutomationSettings: () => void;
+  templatePicker: React.ComponentType<AutomationTemplatePickerProps>;
+  onDone: (edit: FirstMessageEdit) => void;
   onCancel: () => void;
 }) {
   const { t } = useLingui();
   const [draft, setDraft] = useState<string>(message ?? DEFAULT_FIRST_MESSAGE);
+  const [conditionLines, setConditionLines] = useState<ConditionLines>(() => linesFromDraft({ filter, condition }));
+  const [conditionOn, setConditionOn] = useState<boolean>(() => conditionLines.entries.length > 0);
+  // One section open at a time, as in the Edit automation dialog. The Condition
+  // opens closed, so the row reads as its message until someone asks for more.
+  const [openSection, setOpenSection] = useState<FirstMessageSection | null>('action');
   const insertRef = useRef<TemplateTextFieldInsert | null>(null);
   const reworded = isFirstMessageReworded(draft);
-  const handleDone = (): void => onDone(normalizeFirstMessage(draft));
+  const handleDone = (): void => onDone({
+    message: normalizeFirstMessage(draft),
+    filter: filterFromLines(conditionLines, conditionOn),
+    condition: conditionOn && hasConditionLine(conditionLines, 'evaluation') ? normalizeFirstMessageCondition(conditionLines.evaluation) : null,
+  });
+  const changeConditionLines = (next: ConditionLines): void => {
+    // Adding the first line switches the Condition on, as on any row.
+    if (next.entries.length > conditionLines.entries.length) setConditionOn(true);
+    setConditionLines(next);
+  };
+  const toggleCondition = (on: boolean): void => {
+    setConditionOn(on);
+    if (on) setOpenSection('condition');
+  };
+  const sectionProps = (section: FirstMessageSection) => ({
+    open: openSection === section,
+    onOpen: () => setOpenSection(section),
+    onClose: () => setOpenSection(null),
+  });
   const sendMessage = AUTOMATION_MANIFEST.send_message;
   return (
     <BaseDialog
@@ -939,14 +980,38 @@ export function FirstMessageDialog({ message, onDone, onCancel }: {
         />
 
         <RuleCard
+          testId="first-message-card-condition"
+          icon={<Funnel size={16} />}
+          title={t`Condition`}
+          description={t`Runs only when all match.`}
+          checked={conditionOn}
+          onToggle={toggleCondition}
+          switchLabel={t`Condition`}
+          {...sectionProps('condition')}
+        >
+          <div className="flex flex-col gap-2">
+            <ConditionList
+              lines={conditionLines}
+              onChange={changeConditionLines}
+              linesOff={!conditionOn}
+              trigger="enter"
+              automationAgentReady={automationAgentReady}
+              onOpenAutomationSettings={onOpenAutomationSettings}
+              templatePicker={templatePicker}
+              excludedKinds={FIRST_MESSAGE_EXCLUDED_KINDS}
+            />
+            <p data-testid="first-message-condition-hint" className={SETTING_DESCRIPTION_CLASS}>
+              <Trans>Other tasks open on the column's next message that matches them.</Trans>
+            </p>
+          </div>
+        </RuleCard>
+
+        <RuleCard
           testId="first-message-card-action"
           icon={<AutomationIcon name={sendMessage.icon} size={16} />}
           title={t`Action`}
           description={translateText(sendMessage.label)}
-          open
-          onOpen={NO_SECTION_CHANGE}
-          onClose={NO_SECTION_CHANGE}
-          locked
+          {...sectionProps('action')}
         >
           <div className="flex min-w-0 flex-col gap-1.5">
             <span className="flex items-center gap-1.5">

@@ -54,7 +54,7 @@ import { boardFileNote } from './column-commands';
 import { needsRunningWorkCheck, refuseRunningWork, teardownOfColumn } from './running-work-guard';
 import { resolveTask } from './task-resolver';
 import { agentRegistry } from '../agent-registry';
-import { taskFilterFromBoard, taskFilterToBoard } from '../../../shared/automation-filter';
+import { taskFilterFromBoard, taskFilterReadProblem, taskFilterToBoard } from '../../../shared/automation-filter';
 import { boardPriorityLevels, type PriorityLevelName } from '../../config/board-config/priority-levels';
 import type { CommandContext, CommandHandler, CommandResponse } from './types';
 import type {
@@ -253,20 +253,8 @@ export const handleSetAutomations: CommandHandler = (
     const { condition, finalLine, textMatchSource } = conditionRead;
     // The Condition's Task lines, by priority level name and label (#872).
     const filterRead = taskFilterFromBoard(entry.filter, priorityLevels);
-    if (filterRead.malformed) {
-      return {
-        success: false,
-        error: `${where}: filter must be { "priorities": [level names], "labels": [labels] } (either may be left out), or null for every task. Nothing was saved.`,
-      };
-    }
-    if (filterRead.unknownPriorities.length > 0) {
-      const levelNames = priorityLevels.map((level) => level.label).join(', ');
-      return {
-        success: false,
-        error: `${where}: filter.priorities has ${filterRead.unknownPriorities.map((levelName) => JSON.stringify(levelName)).join(', ')}, `
-          + `which is not one of this project's priority levels (${levelNames}). Nothing was saved.`,
-      };
-    }
+    const filterProblem = taskFilterReadProblem(filterRead, priorityLevels, 'filter');
+    if (filterProblem !== null) return { success: false, error: `${where}: ${filterProblem} Nothing was saved.` };
 
     const runnable = canColumnRun(type as AutomationType, { autoSpawn: swimlane.auto_spawn, role: swimlane.role }, trigger);
     if (!runnable.ok) {

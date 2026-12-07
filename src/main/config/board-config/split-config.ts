@@ -212,7 +212,7 @@ export function splitBoardConfig(params: {
     const entry = mergeLocalEntry(baseEntry, lane, localNameOf, [...localKeys]);
     if (ownsAutomations) {
       // The merge takes a local `automations` whole, so it carries the first message too.
-      const localAutomations = serializeAutomations(automations, readExistingAutomations(localEntry), priorityLevels, serializeFirstMessage(lane));
+      const localAutomations = serializeAutomations(automations, readExistingAutomations(localEntry), priorityLevels, serializeFirstMessage(lane, priorityLevels));
       writeOwnedAutomations(entry, localEntry, localAutomations);
     }
     entry.id = lane.id;

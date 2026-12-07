@@ -7,9 +7,9 @@ import { CSS } from '@dnd-kit/utilities';
 import { AUTOMATION_MANIFEST, AUTOMATION_TRIGGER_LABELS, canTriggerRun } from '../../../../shared/automation-manifest';
 import { translateText } from '../../../i18n/translate';
 import { i18n } from '@lingui/core';
-import { describeAutomationMarks, describeAutomationSentence } from '../../../../shared/automation-describe';
+import { describeAutomationMarks, describeAutomationSentence, describeFirstMessageConditionMark } from '../../../../shared/automation-describe';
 import { isFirstMessageReworded } from '../../../../shared/first-message';
-import type { AutomationTrigger, Swimlane } from '../../../../shared/types';
+import type { AutomationTaskFilter, AutomationTrigger, Swimlane } from '../../../../shared/types';
 import { DEFAULT_PRIORITY_CONFIG } from '../../../../shared/types';
 import { useConfigStore } from '../../../stores/config-store';
 import { Tooltip } from '../../Tooltip';
@@ -99,6 +99,9 @@ export interface FirstMessageRowState {
   enabled: boolean;
   /** Null for the default message. */
   message: string | null;
+  /** The row's Condition: Task lines and an Evaluation, null for none. */
+  filter: AutomationTaskFilter | null;
+  condition: string | null;
   dirty: boolean;
   onEdit: () => void;
   onToggle: (enabled: boolean) => void;
@@ -573,6 +576,8 @@ function FirstMessageRow({ state, readOnly }: { state: FirstMessageRowState; rea
     ? describeAutomationSentence('send_message', { message: state.message ?? '' }, i18n)
     : null;
   const defaultSentence = t`Sends the task's title, description and attachments`;
+  const priorityLevels = useConfigStore((configState) => configState.config.backlog?.priorities) ?? DEFAULT_PRIORITY_CONFIG;
+  const conditionMark = describeFirstMessageConditionMark({ filter: state.filter, condition: state.condition }, i18n, priorityLevels);
   return (
     <div
       data-testid="column-first-message-row"
@@ -593,7 +598,9 @@ function FirstMessageRow({ state, readOnly }: { state: FirstMessageRowState; rea
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-1.5">
           <span className={`truncate ${SETTING_LABEL_CLASS}`}>{name}</span>
-          <Tooltip label={t`Always first and never deleted; turn it off to let the column's own message go first.`}>
+          {/* Its Condition's mark, as on any row, before the Built-in pill (#1303). */}
+          <AutomationMarks marks={conditionMark ? [conditionMark] : []} />
+          <Tooltip label={t`Always first and never deleted; turn it off or set a Condition to let the column's own message go first.`}>
             <span data-testid="column-first-message-builtin" className="shrink-0 rounded-full bg-fg/10 px-2 py-px text-[11px] font-medium text-fg-tertiary">
               <Trans>Built-in</Trans>
             </span>

@@ -208,6 +208,29 @@ describe('the marks beside a row name', () => {
     }]);
   });
 
+  it('names a Without line in the same mark, after the With line of its kind (#1303)', () => {
+    const marks = marksOf('send_message', 'enter', { message: 'Go' }, {
+      filter: { priorities: { with: [4], without: [] }, labels: { with: ['ui'], without: ['bug', 'feature'] } },
+    });
+    expect(marks.map((mark) => mark.phrase)).toEqual(['for priority "Urgent"; for label "ui"; for label without "bug" or "feature"']);
+  });
+
+  it('names a priority Without line, after the priority With line and before Labels (#1303)', () => {
+    const withoutOnly = marksOf('send_message', 'enter', { message: 'Go' }, {
+      filter: { priorities: { with: [], without: [3, 4] }, labels: { with: [], without: [] } },
+    });
+    expect(withoutOnly).toEqual([{
+      kind: 'condition',
+      label: 'Condition: for priority without "High" or "Urgent".',
+      phrase: 'for priority without "High" or "Urgent"',
+    }]);
+
+    const both = marksOf('send_message', 'enter', { message: 'Go' }, {
+      filter: { priorities: { with: [4], without: [3] }, labels: { with: ['ui'], without: [] } },
+    });
+    expect(both.map((mark) => mark.phrase)).toEqual(['for priority "Urgent"; for priority without "High"; for label "ui"']);
+  });
+
   it('marks no Text match off a turn end, where it never runs', () => {
     expect(marksOf('notify', 'enter', { title: 'a' }, { final_line: 'Verdict: Ready' })).toEqual([]);
     expect(marksOf('notify', 'exit', { title: 'a' }, { final_line: 'Verdict: Ready', condition: 'Tests pass' }).map((mark) => mark.kind))

@@ -1,4 +1,5 @@
 import type { Task, Swimlane } from '../../../shared/types';
+import { taskFilterToJson } from '../../../shared/automation-filter';
 
 /**
  * Reuse the previous object reference for every element whose field-by-field
@@ -243,6 +244,12 @@ function swimlaneContentsMatch(previous: Swimlane, next: Swimlane): boolean {
     previous.auto_command_mode === next.auto_command_mode &&
     previous.first_message_enabled === next.first_message_enabled &&
     previous.first_message === next.first_message &&
+    // Compared by value: each push carries a fresh object, and an identity
+    // check would re-render every column on every board push. Two nulls, the
+    // common case, are equal without serializing either side.
+    (previous.first_message_filter === next.first_message_filter
+      || taskFilterToJson(previous.first_message_filter) === taskFilterToJson(next.first_message_filter)) &&
+    previous.first_message_condition === next.first_message_condition &&
     previous.plan_exit_target_id === next.plan_exit_target_id &&
     previous.plan_approval === next.plan_approval &&
     previous.agent_override === next.agent_override &&

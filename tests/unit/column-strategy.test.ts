@@ -418,6 +418,30 @@ describe('resolveColumnMessage', () => {
       expect(message?.guarded).toBe(false);
     });
   });
+
+  // #1303: the handoff passes the task, so a column whose first message stands
+  // aside for a bug opens on its Fix bug row, as a fresh start does.
+  describe('given the task: Task lines checked in code', () => {
+    const FIX_BUG = { priorities: { with: [], without: [] }, labels: { with: ['bug'], without: [] } };
+    const rows = [
+      { id: 'fix-bug', type: 'send_message' as const, trigger: 'enter' as const, enabled: true, position: 0, config: { message: '/fix-bug' }, condition: null, final_line: null, max_runs: null, filter: FIX_BUG },
+      { id: 'plain', type: 'send_message' as const, trigger: 'enter' as const, enabled: true, position: 1, config: { message: '/plan' }, condition: null, final_line: null, max_runs: null, filter: null },
+    ];
+
+    it('takes the first row whose Task lines match, and does not count them as a guard', () => {
+      expect(resolveColumnMessage(rows, { priority: 0, labels: ['bug'] })).toMatchObject({ id: 'fix-bug', guarded: false });
+      expect(resolveColumnMessage(rows, { priority: 0, labels: ['docs'] })).toMatchObject({ id: 'plain', guarded: false });
+    });
+
+    it('still leaves a matching row with a Condition to the runner', () => {
+      const judged = [{ ...rows[0], condition: 'The bug is small' }];
+      expect(resolveColumnMessage(judged, { priority: 0, labels: ['bug'] })?.guarded).toBe(true);
+    });
+
+    it('without the task, keeps reading Task lines as a guard on the first row', () => {
+      expect(resolveColumnMessage(rows)).toMatchObject({ id: 'fix-bug', guarded: true });
+    });
+  });
 });
 
 describe('findTaskProfile', () => {

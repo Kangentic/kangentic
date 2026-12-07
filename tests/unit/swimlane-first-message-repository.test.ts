@@ -134,4 +134,73 @@ describe('swimlanes first message', () => {
       expect(readRaw(database, created.id)).toEqual({ first_message_enabled: 1, first_message: 'say {{title}}' });
     });
   });
+
+  // #1303: the row's Condition, its Task lines and its Evaluation.
+  describe('the Condition', () => {
+    const NOT_BUG = { priorities: { with: [4], without: [] }, labels: { with: [], without: ['bug'] } };
+    const readCondition = (id: string) => database
+      .prepare('SELECT first_message_filter, first_message_condition FROM swimlanes WHERE id = ?')
+      .get(id) as { first_message_filter: string | null; first_message_condition: string | null };
+
+    it('adds both columns as nullable TEXT, leaves every column with none, and is idempotent', () => {
+      database.exec('ALTER TABLE swimlanes DROP COLUMN first_message_filter');
+      database.exec('ALTER TABLE swimlanes DROP COLUMN first_message_condition');
+
+      runProjectMigrations(database);
+      runProjectMigrations(database);
+
+      const columns = database.pragma('table_info(swimlanes)') as Array<{ name: string; type: string; notnull: number }>;
+      expect(columns.find((column) => column.name === 'first_message_filter')).toMatchObject({ type: 'TEXT', notnull: 0 });
+      expect(columns.find((column) => column.name === 'first_message_condition')).toMatchObject({ type: 'TEXT', notnull: 0 });
+      for (const lane of swimlanes.list()) {
+        expect(lane.first_message_filter).toBeNull();
+        expect(lane.first_message_condition).toBeNull();
+      }
+    });
+
+    it('stores the Task lines as two-list JSON and the Evaluation trimmed, each in its own column', () => {
+      const created = swimlanes.create({ name: 'Apply', first_message_filter: NOT_BUG, first_message_condition: '  The task is small  ' });
+
+      expect(readCondition(created.id)).toEqual({ first_message_filter: JSON.stringify(NOT_BUG), first_message_condition: 'The task is small' });
+      expect(swimlanes.getById(created.id)).toMatchObject({ first_message_filter: NOT_BUG, first_message_condition: 'The task is small' });
+
+      swimlanes.update({ id: created.id, name: 'Renamed' });
+      expect(readCondition(created.id).first_message_condition).toBe('The task is small');
+
+      swimlanes.update({ id: created.id, first_message_filter: null, first_message_condition: '   ' });
+      expect(readCondition(created.id)).toEqual({ first_message_filter: null, first_message_condition: null });
+    });
+
+    it('remaps the Task lines when priority levels are deleted or reordered', () => {
+      const created = swimlanes.create({ name: 'Apply', first_message_filter: NOT_BUG });
+      const untouched = swimlanes.create({ name: 'Plain' });
+
+      swimlanes.remapFirstMessageFilterPriorities({ 4: 3 });
+
+      expect(swimlanes.getById(created.id)!.first_message_filter).toEqual({ ...NOT_BUG, priorities: { with: [3], without: [] } });
+      expect(swimlanes.getById(untouched.id)!.first_message_filter).toBeNull();
+    });
+
+    it('rewrites a row filter stored as bare lists to the two-list form once, so it matches the same tasks', () => {
+      const lane = swimlanes.create({ name: 'Rows' });
+      const insert = database.prepare(`INSERT INTO column_automations (id, swimlane_id, name, type, trigger, position, enabled, config_json, filter_json, created_at, updated_at)
+        VALUES (?, ?, ?, 'notify', 'enter', ?, 1, '{}', ?, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')`);
+      insert.run('bare', lane.id, 'Bare', 0, '{"priorities":[3,4],"labels":["bug"]}');
+      insert.run('broken', lane.id, 'Broken', 1, 'not json');
+      insert.run('empty', lane.id, 'Empty', 2, '{"priorities":[],"labels":[]}');
+      database.prepare('DELETE FROM schema_meta WHERE key = ?').run('task_filters_two_lists_at');
+
+      runProjectMigrations(database);
+
+      const stored = (id: string) => (database.prepare('SELECT filter_json FROM column_automations WHERE id = ?').get(id) as { filter_json: string | null }).filter_json;
+      expect(JSON.parse(stored('bare')!)).toEqual({ priorities: { with: [3, 4], without: [] }, labels: { with: ['bug'], without: [] } });
+      expect(stored('broken')).toBe('not json');
+      expect(stored('empty')).toBeNull();
+
+      // The flag stops a second pass: a bare list written after it stays as written.
+      database.prepare('UPDATE column_automations SET filter_json = ? WHERE id = ?').run('{"labels":["ui"]}', 'bare');
+      runProjectMigrations(database);
+      expect(stored('bare')).toBe('{"labels":["ui"]}');
+    });
+  });
 });

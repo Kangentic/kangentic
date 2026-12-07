@@ -482,6 +482,8 @@ export function registerBacklogHandlers(context: IpcContext): void {
       // An automation's Priority line names levels by index, so it follows the
       // same mapping and keeps matching the tasks it matched.
       repos.automations.remapFilterPriorities(mapping);
+      // So does a column first message's Priority line (#1303).
+      repos.swimlanes.remapFirstMessageFilterPriorities(mapping);
       return remapped;
     });
     return remapAll();

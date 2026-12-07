@@ -42,6 +42,7 @@ import type { SpawnOverrides } from '../../transition-engine/transition-engine';
 import { TaskMoveRepository } from '../../db/repositories/task-move-repository';
 import { doneColumn } from '../../../shared/workflow-route';
 import { firstMessageTemplateFor } from '../../../shared/first-message';
+import { createFirstMessageGate } from '../../automations/first-message-gate';
 import { resolveProjectContext } from '../helpers/project-repos';
 import { wrapWorktreeSetupError } from '../helpers/worktree-setup-error';
 import { handlerStepReporter } from '../helpers/handler-step-report';
@@ -451,9 +452,22 @@ export function resumeTaskSession(
                 try {
                   // A conversation that starts over opens on the column's first
                   // message, unless a failed launch or an owed prompt already
-                  // decided what this one opens on, or the column's row is off.
-                  const firstMessage = firstMessageTemplateFor(currentLane);
-                  const skipFirstMessage = failedLaunch?.launch_failed_at || owedColumnPrompt || firstMessage === undefined ? true : undefined;
+                  // decided what this one opens on, or the column's row is off or
+                  // its Condition misses the task (#1303). No enter group runs on
+                  // a Resume, so an Evaluation is asked on its own.
+                  const decidedElsewhere = Boolean(failedLaunch?.launch_failed_at || owedColumnPrompt);
+                  const firstMessage = currentLane
+                    ? await createFirstMessageGate({
+                      lane: currentLane,
+                      task: current,
+                      skip: decidedElsewhere,
+                      checkAlone: (rows, limits) => engine.checkRowConditions(current, currentLane, 'enter', rows, { fromColumn: null, toColumn: currentLane }, limits),
+                      signal,
+                    }).resolve()
+                    : firstMessageTemplateFor(currentLane);
+                  // An Evaluation asked alone may have waited on a model call.
+                  signal.throwIfAborted();
+                  const skipFirstMessage = decidedElsewhere || firstMessage === undefined ? true : undefined;
                   const outcome = await engine.resumeSuspendedSession(current, currentLane?.permission_mode, skipFirstMessage, opening.prompt, signal, undefined, undefined, { ...engineOverrides, firstMessage });
                   if (outcome?.declined) {
                     options.plainResume?.onDeclined();

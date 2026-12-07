@@ -136,6 +136,9 @@ describe('kangentic.json file format version', () => {
       // Format 3 (#965): the built-in first message, off and reworded.
       first_message_enabled: false,
       first_message: '/opsx-apply {{title}}',
+      // Format 4 (#1303): the first message Condition, With and Without on each kind.
+      first_message_filter: { priorities: { with: [4], without: [1] }, labels: { with: ['feature'], without: ['bug'] } },
+      first_message_condition: 'The task is a bug fix',
     });
 
     const rows: AutomationWriteInput[] = [];
@@ -163,6 +166,15 @@ describe('kangentic.json file format version', () => {
         condition: 'The review is clean',
         final_line: 'Verdict: Ready',
         filter: { priorities: [3, 4], labels: ['bug'] },
+      },
+      // Format 4 (#1303): a row's Task lines with a Without list, written in the object form.
+      {
+        name: 'With and Without',
+        type: 'notify',
+        trigger: 'turn_end',
+        enabled: true,
+        config: {},
+        filter: { priorities: { with: [3], without: [1] }, labels: { with: ['bug'], without: ['ui'] } },
       },
     );
     automations.replaceForColumn(everything.id, rows);
@@ -288,8 +300,13 @@ describe('kangentic.json file format version', () => {
 
     // The file says 2 or 3 only when a column needs it, so a build that predates
     // the new keys keeps reading and writing every board that does not use them.
-    it('stamps the format a board needs: 3 for a first message, 2 for a Task filter or both kinds, otherwise 1', () => {
-      expect(buildMaximalBoard().version).toBe(3);
+    it('stamps the format a board needs: 4 for a Without list or a first message Condition, 3 for a first message, 2 for a Task filter or both kinds, otherwise 1', () => {
+      expect(buildMaximalBoard().version).toBe(4);
+      expect(fileFormatVersionFor([{ id: 'a', name: 'A', automations: { firstMessage: { condition: 'Is it a bug?' } } }])).toBe(4);
+      expect(fileFormatVersionFor([{ id: 'a', name: 'A', automations: { firstMessage: { filter: { labels: ['bug'] } } } }])).toBe(4);
+      expect(fileFormatVersionFor([
+        { id: 'a', name: 'A', automations: { onEnter: [{ name: 'Not bugs', type: 'notify', filter: { labels: { without: ['bug'] } } }] } },
+      ])).toBe(4);
       expect(fileFormatVersionFor([{ id: 'a', name: 'A', automations: { firstMessage: { enabled: false } } }])).toBe(3);
       expect(fileFormatVersionFor([
         { id: 'a', name: 'A', automations: { onEnter: [{ name: 'Filtered', type: 'notify', filter: { priorities: ['High'] } }] } },

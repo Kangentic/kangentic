@@ -63,6 +63,7 @@ describe('BACKLOG_REMAP_PRIORITIES transaction', () => {
   let backlog: BacklogRepository;
   let tasks: TaskRepository;
   let automations: AutomationRepository;
+  let swimlanes: SwimlaneRepository;
   let todoLaneId: string;
 
   // PrioritiesPopover's mapping for deleting level 2 (Medium) from five levels.
@@ -83,8 +84,9 @@ describe('BACKLOG_REMAP_PRIORITIES transaction', () => {
     backlog = new BacklogRepository(database);
     tasks = new TaskRepository(database);
     automations = new AutomationRepository(database);
-    todoLaneId = new SwimlaneRepository(database).list().find((lane) => lane.role === 'todo')!.id;
-    mockGetProjectRepos.mockReturnValue({ tasks, automations });
+    swimlanes = new SwimlaneRepository(database);
+    todoLaneId = swimlanes.list().find((lane) => lane.role === 'todo')!.id;
+    mockGetProjectRepos.mockReturnValue({ tasks, automations, swimlanes });
     registerBacklogHandlers({ currentProjectId: 'proj-1', currentProjectPath: '/mock/project' } as never);
   });
 
@@ -121,13 +123,27 @@ describe('BACKLOG_REMAP_PRIORITIES transaction', () => {
 
     remap();
 
-    expect(rowFilter('Urgent only')).toEqual({ priorities: [3], labels: [] });
+    expect(rowFilter('Urgent only')).toEqual({ priorities: { with: [3], without: [] }, labels: { with: [], without: [] } });
     expect(matchesTaskFilter(rowFilter('Urgent only'), facts(urgentTask.id))).toBe(true);
     expect(matchesTaskFilter(rowFilter('Urgent only'), facts(highTask.id))).toBe(false);
     // The deleted level folds into 0 as the tasks' own did, and the other level follows its tasks.
-    expect(rowFilter('Deleted level')).toEqual({ priorities: [0, 2], labels: ['bug'] });
+    expect(rowFilter('Deleted level')).toEqual({ priorities: { with: [0, 2], without: [] }, labels: { with: ['bug'], without: [] } });
     expect(facts(mediumTask.id).priority).toBe(0);
     expect(facts(highTask.id).priority).toBe(2);
+  });
+
+  it('moves a column first message\'s Priority lines with the tasks too (#1303)', () => {
+    const lane = swimlanes.create({
+      name: 'Executing',
+      first_message_filter: { priorities: { with: [4], without: [2] }, labels: { with: [], without: ['bug'] } },
+    });
+
+    remap();
+
+    expect(swimlanes.getById(lane.id)?.first_message_filter).toEqual({
+      priorities: { with: [3], without: [0] },
+      labels: { with: [], without: ['bug'] },
+    });
   });
 
   it('rolls the backlog and task remaps back when the automation remap throws', () => {

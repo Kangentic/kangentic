@@ -259,6 +259,114 @@ describe('Condition', () => {
     expect(rows.find((row) => row.automationId === 'plain')?.status).toBe('succeeded');
   });
 
+  describe('a joined Condition: the column first message Evaluation (#1303)', () => {
+    const joinedRow = automation({ id: 'first-message:lane-review', trigger: 'enter', condition: 'The task is small' });
+
+    it('rides the group\'s one call, hands its answer back, and records no run for it', async () => {
+      const checkConditions = vi.fn(async (rows: ColumnAutomation[]) => ({
+        ok: true as const,
+        answers: new Map(rows.map((row) => [row.id, { met: row.id !== joinedRow.id, reason: null }])),
+      }));
+      const onAnswer = vi.fn();
+      const { rows, repository } = fakeRuns();
+      await runAutomations({
+        automations: [automation({ id: 'guarded', trigger: 'enter', condition: 'Tests pass' })],
+        column: COLUMN,
+        context: context('enter'),
+        runs: repository,
+        signal: new AbortController().signal,
+        registry: registryOf(adapter('webhook', async () => ({ detail: 'ok' }))),
+        checkConditions,
+        joinCondition: { row: joinedRow, onAnswer },
+      });
+      expect(checkConditions).toHaveBeenCalledTimes(1);
+      expect(checkConditions.mock.calls[0][0].map((row) => row.id)).toEqual(['guarded', joinedRow.id]);
+      expect(onAnswer).toHaveBeenCalledExactlyOnceWith({ met: false, reason: null });
+      expect(rows.map((row) => row.automationId)).toEqual(['guarded']);
+    });
+
+    it('makes the call for the joined Condition alone when no row of the group needs one', async () => {
+      const checkConditions = vi.fn(async (rows: ColumnAutomation[]) => ({
+        ok: true as const,
+        answers: new Map(rows.map((row) => [row.id, { met: true, reason: 'Small' }])),
+      }));
+      const onAnswer = vi.fn();
+      const executed = vi.fn(async () => ({ detail: 'ok' }));
+      await runAutomations({
+        automations: [automation({ id: 'plain', trigger: 'enter' })],
+        column: COLUMN,
+        context: context('enter'),
+        runs: fakeRuns().repository,
+        signal: new AbortController().signal,
+        registry: registryOf(adapter('webhook', executed)),
+        checkConditions,
+        joinCondition: { row: joinedRow, onAnswer },
+      });
+      expect(checkConditions.mock.calls[0][0].map((row) => row.id)).toEqual([joinedRow.id]);
+      expect(onAnswer).toHaveBeenCalledExactlyOnceWith({ met: true, reason: 'Small' });
+      // Handed over before the first row runs, so the opening is decided before any row delivers.
+      expect(onAnswer.mock.invocationCallOrder[0]).toBeLessThan(executed.mock.invocationCallOrder[0]);
+    });
+
+    it('hands back null when the call could not be made', async () => {
+      const onAnswer = vi.fn();
+      await runAutomations({
+        automations: [automation({ id: 'plain', trigger: 'enter' })],
+        column: COLUMN,
+        context: context('enter'),
+        runs: fakeRuns().repository,
+        signal: new AbortController().signal,
+        registry: registryOf(adapter('webhook', async () => ({ detail: 'ok' }))),
+        checkConditions: async () => ({ ok: false, reason: 'No Automation agent.' }),
+        joinCondition: { row: joinedRow, onAnswer },
+      });
+      expect(onAnswer).toHaveBeenCalledExactlyOnceWith(null);
+    });
+
+    it.each([
+      ['a paused agent', { agentPaused: true }],
+      ['an ending agent', { agentEndingReason: 'The agent is ending.' }],
+    ])('does not ask the joined Condition for %s, and never hands an answer back', async (_label, groupState) => {
+      const checkConditions = vi.fn(async (rows: ColumnAutomation[]) => ({
+        ok: true as const,
+        answers: new Map(rows.map((row) => [row.id, { met: true, reason: null }])),
+      }));
+      const onAnswer = vi.fn();
+      await runAutomations({
+        automations: [automation({ id: 'guarded', trigger: 'enter', condition: 'Tests pass' })],
+        column: COLUMN,
+        context: context('enter'),
+        runs: fakeRuns().repository,
+        signal: new AbortController().signal,
+        registry: registryOf(adapter('webhook', async () => ({ detail: 'ok' }))),
+        checkConditions,
+        joinCondition: { row: joinedRow, onAnswer },
+        ...groupState,
+      });
+      expect(checkConditions).toHaveBeenCalledTimes(1);
+      expect(checkConditions.mock.calls[0][0].map((row) => row.id)).toEqual(['guarded']);
+      expect(onAnswer).not.toHaveBeenCalled();
+    });
+
+    it('makes no call at all for a paused group whose only Condition is the joined one', async () => {
+      const checkConditions = vi.fn();
+      const onAnswer = vi.fn();
+      await runAutomations({
+        automations: [automation({ id: 'plain', trigger: 'enter' })],
+        column: COLUMN,
+        context: context('enter'),
+        runs: fakeRuns().repository,
+        signal: new AbortController().signal,
+        registry: registryOf(adapter('webhook', async () => ({ detail: 'ok' }))),
+        checkConditions,
+        joinCondition: { row: joinedRow, onAnswer },
+        agentPaused: true,
+      });
+      expect(checkConditions).not.toHaveBeenCalled();
+      expect(onAnswer).not.toHaveBeenCalled();
+    });
+  });
+
   it('treats a blank or missing Condition as none', () => {
     expect(hasCondition({ condition: null })).toBe(false);
     expect(hasCondition({ condition: '   ' })).toBe(false);

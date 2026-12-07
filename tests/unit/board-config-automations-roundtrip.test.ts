@@ -205,7 +205,7 @@ describe('kangentic.json automations round-trip', () => {
         id: before.id,
         condition: 'The review found work',
         final_line: 'Verdict: Changes',
-        filter: { priorities: [3, 4], labels: ['bug'] },
+        filter: { priorities: { with: [3, 4], without: [] }, labels: { with: ['bug'], without: [] } },
       });
       expect(build().columns).toEqual(first.columns);
     });
@@ -237,7 +237,7 @@ describe('kangentic.json automations round-trip', () => {
 
       expect(plan.keepExisting).toBe(false);
       expect(plan.warnings).toEqual([]);
-      expect(plan.rows.map((row) => row.filter)).toEqual([{ priorities: [3, 4], labels: ['bug'] }]);
+      expect(plan.rows.map((row) => row.filter)).toEqual([{ priorities: { with: [3, 4], without: [] }, labels: { with: ['bug'], without: [] } }]);
     });
 
     it('keeps the column, with a warning, over an unknown priority name', () => {
@@ -279,8 +279,26 @@ describe('kangentic.json automations round-trip', () => {
 
       const { warnings } = applyBoardConfigToDb('p1', JSON.parse(JSON.stringify(file)) as BoardConfig);
 
-      expect(automations.listForColumn(codeReview.id)).toMatchObject([{ name: 'Back for revisions', filter: { priorities: [3, 4], labels: ['bug'] } }]);
+      expect(automations.listForColumn(codeReview.id)).toMatchObject([{ name: 'Back for revisions', filter: { priorities: { with: [3, 4], without: [] }, labels: { with: ['bug'], without: [] } } }]);
       expect(warnings.join('\n')).toContain('Critical');
+    });
+
+    // #1303: a Without list is written in the object form and stamps format 4,
+    // while a kind with no Without list stays the bare list it always was.
+    it('writes a Without list in the object form, stamps format 4, and round-trips it through apply', () => {
+      const { lanes, automations } = freshDatabase();
+      const codeReview = lanes.list().find((lane) => lane.name === 'Code Review')!;
+      const filter = { priorities: { with: [4], without: [] }, labels: { with: [], without: ['bug', 'feature'] } };
+      automations.replaceForColumn(codeReview.id, [{ name: 'Not bugs', type: 'notify', trigger: 'enter', enabled: true, config: {}, filter }]);
+
+      const first = build();
+      expect(first.version).toBe(4);
+      expect(columnNamed(first, 'Code Review')?.automations?.onEnter?.[0].filter)
+        .toEqual({ priorities: ['Urgent'], labels: { without: ['bug', 'feature'] } });
+
+      applyBoardConfigToDb('p1', JSON.parse(JSON.stringify(first)) as BoardConfig);
+      expect(automations.listForColumn(codeReview.id)[0].filter).toEqual(filter);
+      expect(build().columns).toEqual(first.columns);
     });
   });
 

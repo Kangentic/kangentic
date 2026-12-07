@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Bot, Info, MessageSquareText, Plus, Settings, SignalHigh, Tag, TextSearch, X } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { MessageDescriptor } from '@lingui/core';
@@ -12,7 +12,9 @@ import { usePopoverPosition } from '../../../hooks/usePopoverPosition';
 import { useAllExistingLabels } from '../../../hooks/useAllExistingLabels';
 import { useConfigStore } from '../../../stores/config-store';
 import { DEFAULT_PRIORITY_CONFIG } from '../../../../shared/types';
-import type { AutomationTaskFilter, AutomationTrigger, TextMatchSource } from '../../../../shared/types';
+import type { AutomationTaskFilter, AutomationTrigger, TaskFilterList, TextMatchSource } from '../../../../shared/types';
+import { emptyFilterList, normalizeTaskFilter, TASK_FILTER_MODES, type TaskFilterMode } from '../../../../shared/automation-filter';
+import { SegmentedControl, type SegmentedControlOption } from '../../SegmentedControl';
 import { TEXT_MATCH_PLACEHOLDER, TEXT_MATCH_USER_PLACEHOLDER } from '../../../../shared/final-line-match';
 import { PriorityMeter } from '../../backlog/PriorityMeter';
 import { displayPriorityLabel } from '../../backlog/priority-labels';
@@ -26,23 +28,65 @@ import { TextMatchPatternsTip } from './TextMatchPatternsTip';
  * Prompt) and Agent (Evaluation). Each pick adds one line labeled with the
  * menu item's own icon and one-word name.
  *
+ * A Priority or Labels line says With (the task has any of these) or Without
+ * (it has none of them), so each of those kinds may be on the list twice, once
+ * per mode (#1303).
+ *
  * The menu offers only what can still be added: a kind already on the list
- * is left out, Reply and Prompt share one stored field so either leaves out
- * both, and a kind the Trigger cannot run (Text match off a turn end) is left
- * out with its whole group. When nothing is left, Add condition hides.
+ * is left out (a Task kind once both its modes are), Reply and Prompt share
+ * one stored field so either leaves out both, and a kind the Trigger cannot
+ * run (Text match off a turn end) is left out with its whole group. When
+ * nothing is left, Add condition hides.
  */
 
 export type ConditionLineKind = 'priority' | 'labels' | 'reply' | 'prompt' | 'evaluation';
 
+/** One line on the list. */
+export interface ConditionLineEntry {
+  /** Stable for the line's life: its React key, so a mode switch never remounts it. */
+  key: string;
+  kind: ConditionLineKind;
+  /** Which of the kind's lists the line edits. Always `with` for a kind without modes. */
+  mode: TaskFilterMode;
+}
+
 /** The list as the dialog holds it, with each kind's value kept while its line is off. */
 export interface ConditionLines {
   /** The lines in the order they were added. */
-  kinds: ConditionLineKind[];
-  priorities: number[];
-  labels: string[];
+  entries: ConditionLineEntry[];
+  priorities: TaskFilterList<number>;
+  labels: TaskFilterList<string>;
   /** Reply's or Prompt's patterns, one per line. */
   textMatch: string;
   evaluation: string;
+}
+
+/** Whether a kind's line picks With or Without: the Task kinds. */
+export function hasConditionModes(kind: ConditionLineKind): kind is 'priority' | 'labels' {
+  return kind === 'priority' || kind === 'labels';
+}
+
+/** A line's name in test ids and its field marker: the kind, with `-without` for a Without line. */
+export function conditionLineId(entry: Pick<ConditionLineEntry, 'kind' | 'mode'>): string {
+  return entry.mode === 'without' ? `${entry.kind}-without` : entry.kind;
+}
+
+/** Whether a line of this kind and mode is on the list. */
+export function hasConditionLine(lines: Pick<ConditionLines, 'entries'>, kind: ConditionLineKind, mode: TaskFilterMode = 'with'): boolean {
+  return lines.entries.some((entry) => entry.kind === kind && entry.mode === mode);
+}
+
+/** The mode a new line of this kind opens in: With while free, else Without. */
+function freeMode(entries: readonly ConditionLineEntry[], kind: ConditionLineKind): TaskFilterMode {
+  if (!hasConditionModes(kind)) return 'with';
+  return entries.some((entry) => entry.kind === kind && entry.mode === 'with') ? 'without' : 'with';
+}
+
+const OTHER_MODE: Record<TaskFilterMode, TaskFilterMode> = { with: 'without', without: 'with' };
+
+/** Swap a filter kind's two lists, so a line switched to the other mode keeps its values. */
+function swapModes<Value>(list: TaskFilterList<Value>): TaskFilterList<Value> {
+  return { with: list.without, without: list.with };
 }
 
 interface ConditionKindInfo {
@@ -91,25 +135,48 @@ function isTextKind(kind: ConditionLineKind): boolean {
   return kind === 'reply' || kind === 'prompt';
 }
 
-/** The lines a saved row opens with, in canonical order. */
+/**
+ * The lines a saved row opens with, in canonical order: each Task kind's With
+ * line before its Without line. The Text match fields are optional for the
+ * built-in first message row, which has none.
+ */
 export function linesFromDraft(draft: {
   filter: AutomationTaskFilter | null;
-  final_line: string | null;
-  text_match_source: TextMatchSource;
+  final_line?: string | null;
+  text_match_source?: TextMatchSource;
   condition: string | null;
 }): ConditionLines {
-  const present = new Set<ConditionLineKind>();
-  if ((draft.filter?.priorities.length ?? 0) > 0) present.add('priority');
-  if ((draft.filter?.labels.length ?? 0) > 0) present.add('labels');
-  if (draft.final_line !== null) present.add(draft.text_match_source === 'user' ? 'prompt' : 'reply');
-  if (draft.condition !== null) present.add('evaluation');
-  return {
-    kinds: CANONICAL_ORDER.filter((kind) => present.has(kind)),
-    priorities: draft.filter?.priorities ?? [],
-    labels: draft.filter?.labels ?? [],
-    textMatch: draft.final_line ?? '',
-    evaluation: draft.condition ?? '',
+  const filter = normalizeTaskFilter(draft.filter);
+  const priorities = filter?.priorities ?? emptyFilterList<number>();
+  const labels = filter?.labels ?? emptyFilterList<string>();
+  const entries: ConditionLineEntry[] = [];
+  const add = (kind: ConditionLineKind, mode: TaskFilterMode = 'with'): void => {
+    entries.push({ key: conditionLineId({ kind, mode }), kind, mode });
   };
+  for (const kind of CANONICAL_ORDER) {
+    if (hasConditionModes(kind)) {
+      const list = kind === 'priority' ? priorities : labels;
+      for (const mode of TASK_FILTER_MODES) if (list[mode].length > 0) add(kind, mode);
+    } else if (isTextKind(kind)) {
+      const finalLine = draft.final_line ?? null;
+      if (finalLine !== null && kind === (draft.text_match_source === 'user' ? 'prompt' : 'reply')) add(kind);
+    } else if (draft.condition !== null) {
+      add(kind);
+    }
+  }
+  return { entries, priorities, labels, textMatch: draft.final_line ?? '', evaluation: draft.condition ?? '' };
+}
+
+/**
+ * The Task lines on the list as a filter, each list kept only while its line
+ * is. Null when the list holds none.
+ */
+export function filterFromLines(lines: ConditionLines, on: boolean): AutomationTaskFilter | null {
+  const keep = <Value,>(kind: 'priority' | 'labels', list: TaskFilterList<Value>): TaskFilterList<Value> => ({
+    with: on && hasConditionLine(lines, kind, 'with') ? list.with : [],
+    without: on && hasConditionLine(lines, kind, 'without') ? list.without : [],
+  });
+  return normalizeTaskFilter({ priorities: keep('priority', lines.priorities), labels: keep('labels', lines.labels) });
 }
 
 const TURN_END_ONLY = msg`Turn end only`;
@@ -121,14 +188,18 @@ export function conditionKindUnavailable(kind: ConditionLineKind, trigger: Autom
 
 /** The kinds the menu offers for this list on this trigger. */
 export function addableConditionKinds(
-  kinds: readonly ConditionLineKind[],
+  entries: readonly Pick<ConditionLineEntry, 'kind'>[],
   trigger: AutomationTrigger,
   reportsUserMessages: boolean | undefined,
+  /** Kinds this list never offers (the first message row has no Text match). */
+  excluded: readonly ConditionLineKind[] = [],
 ): ConditionLineKind[] {
-  const added = new Set(kinds);
-  const textAdded = kinds.some(isTextKind);
+  const count = (kind: ConditionLineKind): number => entries.filter((entry) => entry.kind === kind).length;
+  const textAdded = entries.some((entry) => isTextKind(entry.kind));
   return CANONICAL_ORDER.filter((kind) => {
-    if (added.has(kind)) return false;
+    if (excluded.includes(kind)) return false;
+    // A Task kind stays on the menu while one of its two modes is free.
+    if (count(kind) >= (hasConditionModes(kind) ? TASK_FILTER_MODES.length : 1)) return false;
     if (isTextKind(kind) && (textAdded || trigger !== 'turn_end')) return false;
     if (kind === 'prompt' && reportsUserMessages === false) return false;
     return true;
@@ -146,6 +217,8 @@ export interface ConditionListProps {
   onOpenAutomationSettings: () => void;
   /** The template-variable button, joined to each text line's field. */
   templatePicker: React.ComponentType<AutomationTemplatePickerProps>;
+  /** Kinds the menu never offers here. */
+  excludedKinds?: readonly ConditionLineKind[];
 }
 
 /** What the dialog's template-variable button takes. */
@@ -160,24 +233,38 @@ export interface AutomationTemplatePickerProps {
 export function ConditionList(props: ConditionListProps) {
   const { t } = useLingui();
   const { lines, onChange, trigger } = props;
-  const addable = addableConditionKinds(lines.kinds, trigger, props.reportsUserMessages);
+  const addable = addableConditionKinds(lines.entries, trigger, props.reportsUserMessages, props.excludedKinds);
 
   const listRef = useRef<HTMLDivElement>(null);
   const addLine = (kind: ConditionLineKind): void => {
-    onChange({ ...lines, kinds: [...lines.kinds, kind] });
+    const mode = freeMode(lines.entries, kind);
+    const key = `${conditionLineId({ kind, mode })}-${crypto.randomUUID()}`;
+    onChange({ ...lines, entries: [...lines.entries, { key, kind, mode }] });
     // The new line's field takes the cursor, so picking a kind is the start of typing it.
+    const fieldId = conditionLineId({ kind, mode });
     window.requestAnimationFrame(() => {
-      const field = listRef.current?.querySelector<HTMLElement>(`[data-condition-field="${kind}"] input, [data-condition-field="${kind}"] textarea`);
+      const field = listRef.current?.querySelector<HTMLElement>(`[data-condition-field="${fieldId}"] input, [data-condition-field="${fieldId}"] textarea`);
       field?.focus();
     });
   };
-  const removeLine = (kind: ConditionLineKind): void => {
-    onChange({ ...lines, kinds: lines.kinds.filter((existing) => existing !== kind) });
+  const removeLine = (key: string): void => {
+    onChange({ ...lines, entries: lines.entries.filter((existing) => existing.key !== key) });
+  };
+  // The line edits the other list now, and takes its values there with it.
+  const changeMode = (key: string, mode: TaskFilterMode): void => {
+    const line = lines.entries.find((existing) => existing.key === key);
+    if (!line || line.mode === mode || !hasConditionModes(line.kind)) return;
+    onChange({
+      ...lines,
+      entries: lines.entries.map((existing) => (existing.key === key ? { ...existing, mode } : existing)),
+      priorities: line.kind === 'priority' ? swapModes(lines.priorities) : lines.priorities,
+      labels: line.kind === 'labels' ? swapModes(lines.labels) : lines.labels,
+    });
   };
 
   return (
     <div ref={listRef} className="flex flex-col gap-2" data-testid="edit-automation-condition-list">
-      {lines.kinds.length === 0 ? (
+      {lines.entries.length === 0 ? (
         <p data-testid="edit-automation-condition-empty" className="text-xs text-fg-tertiary">
           <Trans>Runs for every task.</Trans>
         </p>
@@ -187,14 +274,15 @@ export function ConditionList(props: ConditionListProps) {
         <div
           data-testid="edit-automation-condition-lines"
           inert={props.linesOff === true}
-          className={`grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 ${props.linesOff ? 'opacity-50' : ''}`}
+          className={`grid grid-cols-[auto_auto_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 ${props.linesOff ? 'opacity-50' : ''}`}
         >
-          {lines.kinds.map((kind) => (
+          {lines.entries.map((entry) => (
             <ConditionLine
-              key={kind}
-              kind={kind}
+              key={entry.key}
+              entry={entry}
               {...props}
-              onRemove={() => removeLine(kind)}
+              onRemove={() => removeLine(entry.key)}
+              onModeChange={(mode) => changeMode(entry.key, mode)}
               removeLabel={t`Remove condition`}
             />
           ))}
@@ -205,8 +293,17 @@ export function ConditionList(props: ConditionListProps) {
   );
 }
 
-function ConditionLine(props: ConditionListProps & { kind: ConditionLineKind; onRemove: () => void; removeLabel: string }) {
-  const { kind, trigger } = props;
+interface ConditionLineProps extends ConditionListProps {
+  entry: ConditionLineEntry;
+  onRemove: () => void;
+  onModeChange: (mode: TaskFilterMode) => void;
+  removeLabel: string;
+}
+
+function ConditionLine(props: ConditionLineProps) {
+  const { entry, trigger } = props;
+  const { kind } = entry;
+  const lineId = conditionLineId(entry);
   const info = KIND_INFO.get(kind);
   const unavailable = conditionKindUnavailable(kind, trigger);
   if (!info) return null;
@@ -218,17 +315,28 @@ function ConditionLine(props: ConditionListProps & { kind: ConditionLineKind; on
           same in the menu and on the line. Its tip is the item's description. */}
       <Tooltip label={translateText(info.description)} describe={false}>
         <span
-          data-testid={`edit-automation-condition-line-${kind}`}
+          data-testid={`edit-automation-condition-line-${lineId}`}
           className={`flex h-[34px] select-none items-center gap-2 text-[13px] text-fg-secondary ${unavailable ? 'opacity-50' : ''}`}
         >
           <Icon size={16} className="flex-shrink-0 text-fg-muted" aria-hidden="true" />
           {name}
         </span>
       </Tooltip>
-      <div data-condition-field={kind} className={`flex min-w-0 flex-col gap-1 ${unavailable ? 'opacity-50' : ''}`}>
-        <ConditionLineField {...props} kind={kind} name={name} />
+      {hasConditionModes(kind) ? (
+        <ConditionModeControl
+          entry={entry}
+          name={name}
+          otherLineHasMode={props.lines.entries.some((other) => other.key !== entry.key && other.kind === kind)}
+          onChange={props.onModeChange}
+        />
+      ) : (
+        // An empty cell keeps every line's field starting at the same edge.
+        <span aria-hidden="true" />
+      )}
+      <div data-condition-field={lineId} className={`flex min-w-0 flex-col gap-1 ${unavailable ? 'opacity-50' : ''}`}>
+        <ConditionLineField {...props} kind={kind} mode={entry.mode} name={name} />
         {unavailable && (
-          <span data-testid={`edit-automation-condition-line-${kind}-unavailable`} className="text-[11px] text-fg-faint">
+          <span data-testid={`edit-automation-condition-line-${lineId}-unavailable`} className="text-[11px] text-fg-faint">
             {translateText(unavailable)}
           </span>
         )}
@@ -238,7 +346,7 @@ function ConditionLine(props: ConditionListProps & { kind: ConditionLineKind; on
           type="button"
           onClick={props.onRemove}
           aria-label={props.removeLabel}
-          data-testid={`edit-automation-condition-line-${kind}-remove`}
+          data-testid={`edit-automation-condition-line-${lineId}-remove`}
           className="flex h-[34px] w-7 cursor-pointer items-center justify-center rounded text-fg-faint transition-colors hover:bg-surface-hover hover:text-fg"
         >
           <X size={14} aria-hidden="true" />
@@ -248,9 +356,46 @@ function ConditionLine(props: ConditionListProps & { kind: ConditionLineKind; on
   );
 }
 
-function ConditionLineField(props: ConditionListProps & { kind: ConditionLineKind; name: string }) {
+/**
+ * With or Without, between a Task line's name and its field. On a kind's
+ * second line the mode the other line uses is disabled, and says so.
+ */
+function ConditionModeControl({ entry, name, otherLineHasMode, onChange }: {
+  entry: ConditionLineEntry;
+  name: string;
+  otherLineHasMode: boolean;
+  onChange: (mode: TaskFilterMode) => void;
+}) {
   const { t } = useLingui();
-  const { kind, lines, onChange, name } = props;
+  const lineId = conditionLineId(entry);
+  const takenMode = otherLineHasMode ? OTHER_MODE[entry.mode] : null;
+  const takenReason = t({ message: `Used by the other ${name} line`, context: 'condition mode' });
+  const withLabel = t({ message: 'With', context: 'condition mode' });
+  const withoutLabel = t({ message: 'Without', context: 'condition mode' });
+  const options = useMemo((): SegmentedControlOption<TaskFilterMode>[] => TASK_FILTER_MODES.map((mode) => ({
+    value: mode,
+    label: mode === 'with' ? withLabel : withoutLabel,
+    testId: `edit-automation-condition-line-${lineId}-mode-${mode}`,
+    ...(mode === takenMode ? { disabled: true, disabledReason: takenReason } : {}),
+  })), [lineId, takenMode, takenReason, withLabel, withoutLabel]);
+  return (
+    <div className="flex h-[34px] items-center">
+      <SegmentedControl
+        options={options}
+        value={entry.mode}
+        onChange={onChange}
+        quiet
+        tight
+        ariaLabel={t({ message: `${name} match`, context: 'condition mode' })}
+        testId={`edit-automation-condition-line-${lineId}-mode`}
+      />
+    </div>
+  );
+}
+
+function ConditionLineField(props: ConditionListProps & { kind: ConditionLineKind; mode: TaskFilterMode; name: string }) {
+  const { t } = useLingui();
+  const { kind, mode, lines, onChange, name } = props;
   const priorityLevels = useConfigStore((state) => state.config.backlog?.priorities) ?? DEFAULT_PRIORITY_CONFIG;
   const textInsertRef = useRef<((text: string) => void) | null>(null);
   const evaluationInsertRef = useRef<TemplateTextFieldInsert | null>(null);
@@ -264,8 +409,11 @@ function ConditionLineField(props: ConditionListProps & { kind: ConditionLineKin
     };
     return (
       <LabelInput
-        labels={lines.priorities.map(String)}
-        setLabels={(values) => onChange({ ...lines, priorities: values.map(Number).filter((level) => Number.isInteger(level)) })}
+        labels={lines.priorities[mode].map(String)}
+        setLabels={(values) => onChange({
+          ...lines,
+          priorities: { ...lines.priorities, [mode]: values.map(Number).filter((level) => Number.isInteger(level)) },
+        })}
         labelColors={Object.fromEntries(priorityLevels.map((level, index) => [String(index), level.color]))}
         allExistingLabels={levelOptions}
         displayValue={levelName}
@@ -277,12 +425,12 @@ function ConditionLineField(props: ConditionListProps & { kind: ConditionLineKin
         allowCustom={false}
         placeholder={t`Pick levels...`}
         ariaLabel={name}
-        testId="edit-automation-condition-priority"
+        testId={`edit-automation-condition-${conditionLineId({ kind, mode })}`}
       />
     );
   }
 
-  if (kind === 'labels') return <LabelsLineField lines={lines} onChange={onChange} name={name} />;
+  if (kind === 'labels') return <LabelsLineField lines={lines} onChange={onChange} name={name} mode={mode} />;
 
   if (kind === 'reply' || kind === 'prompt') {
     return (
@@ -374,17 +522,17 @@ function ConditionLineField(props: ConditionListProps & { kind: ConditionLineKin
  * The Labels line's field. Its own component so only a Labels line subscribes
  * to the board's and backlog's labels, which every task change rescans.
  */
-function LabelsLineField({ lines, onChange, name }: Pick<ConditionListProps, 'lines' | 'onChange'> & { name: string }) {
+function LabelsLineField({ lines, onChange, name, mode }: Pick<ConditionListProps, 'lines' | 'onChange'> & { name: string; mode: TaskFilterMode }) {
   const labelColors = useConfigStore((state) => state.config.backlog?.labelColors) ?? EMPTY_COLORS;
   const allLabels = useAllExistingLabels();
   return (
     <LabelInput
-      labels={lines.labels}
-      setLabels={(values) => onChange({ ...lines, labels: values })}
+      labels={lines.labels[mode]}
+      setLabels={(values) => onChange({ ...lines, labels: { ...lines.labels, [mode]: values } })}
       labelColors={labelColors}
       allExistingLabels={allLabels}
       ariaLabel={name}
-      testId="edit-automation-condition-labels"
+      testId={`edit-automation-condition-${conditionLineId({ kind: 'labels', mode })}`}
     />
   );
 }

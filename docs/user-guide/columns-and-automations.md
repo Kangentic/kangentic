@@ -102,9 +102,13 @@ is highlighted; an unknown one is flagged and sent as written.
 only when every line holds. It starts empty, which runs the row for every task. **Add condition**
 opens a menu in three groups, cheapest check first, and each pick adds one line:
 
-- **Task.** **Priority** runs the row only for tasks at one of the levels you pick (the same chip
-  field as Labels, with each level's meter). **Labels** runs it only for tasks that carry one of the
-  labels you pick. A task they do not match is not the row's business: it records no run at all.
+- **Task.** **Priority** matches the task's level against the levels you pick (the same chip
+  field as Labels, with each level's meter). **Labels** matches the labels it carries. Each line
+  has a **With** / **Without** switch: With runs the row for a task that has one of the values,
+  Without for a task that has none of them. A kind can be on the list twice, once With and once
+  Without: Labels With `bug` and Labels Without `blocked` runs for bugs that are not blocked. On the
+  second line, the mode the first one uses is disabled. A task
+  they do not match is not the row's business: it records no run at all.
   Every saved source can put a label on everything it imports (see the Backlog), so a Labels line is
   how a column runs one command for one kind of work, such as `/opsx:apply {{issueKey}}` for tasks
   labelled `openspec`.
@@ -134,8 +138,8 @@ opens a menu in three groups, cheapest check first, and each pick adds one line:
   Until one is set up, the line shows **Set up**, and the row does not run. The same agent names tasks
   and Command Terminals.
 
-The menu leaves out a kind already on the list and, on an enter or exit row, the whole Text match
-group. A Text match line on a row whose Trigger you change dims and says **Turn end only**; Done
+The menu leaves out a kind already on the list (Priority and Labels once both modes are) and, on
+an enter or exit row, the whole Text match group. A Text match line on a row whose Trigger you change dims and says **Turn end only**; Done
 drops it, and switching the Trigger back before Done keeps it. Lines are checked in the menu's order,
 so a Task or Text match miss never pays for an Evaluation. A no means the row did not run, and it is
 checked again next time. **Frequency** caps how many times a row runs on one task, across every visit, which is
@@ -239,8 +243,8 @@ any column, on enter, turn end or exit, and a drag into a column sends it no col
 Kangentic does not approve its plans either: in a column with **Plan approval** set to Automatic,
 the plan waits for you, and once you approve it the task moves on per **After Plan Mode** as usual.
 The column's agent settings, manual drags and **Run again** still work, and so does the task's own
-command. A first agent still opens on the column's first message, which is the task's opening, not
-a row that runs. The card shows an **Automations paused** strip across its top, and so does its card in
+command. A first agent still opens on the column's first message when its Condition matches the task,
+since it is the task's opening, not a row that runs. The card shows an **Automations paused** strip across its top, and so does its card in
 the [Agent Monitor](agent-monitor.md#agent-monitor), whose list row and table mark it too. The run log records
 each skipped automation with "Automations are paused for this task." Choose **Resume automations**
 to turn them back on; nothing that was skipped is replayed. Adding the task to a workflow resumes
@@ -257,16 +261,17 @@ every column's counts side by side, and whether each column runs one agent at a 
 ## The first message
 
 Every column that starts agents (not To Do or Done, and with "Start an agent here" on) shows
-**Send first message** first under On task enter, numbered 1, with a **Built-in** pill. It is what a
+**Send first message** first under On task enter, numbered 1. Its name is followed by the
+Condition mark when it has one, then a **Built-in** pill. It is what a
 task's first agent in the column opens on: a task created or promoted into the column, or moved in
 from To Do. A move from any other column never sends it, because that agent already has the task.
 
 - **The default** is `{{task_xml}}{{workflow_xml}}{{attachments}}`: the task's title and
   description, a workflow task's instructions, and its attachment paths. It is what a first agent
   always got, and the row reads "Sends the task's title, description and attachments".
-- **Rewording it.** Click the row or its pencil. The Edit automation dialog opens trimmed to the one
-  thing you can change: Name and Trigger ("On task enter, a task's first agent only") are fixed, and
-  the Action is a Send message whose only field is the Message, with the template variables a task's
+- **Rewording it.** Click the row or its pencil. The Edit automation dialog opens trimmed to what
+  you can change: Name and Trigger ("On task enter, a task's first agent only") are fixed, and the
+  Action is a Send message whose only field is the Message, with the template variables a task's
   opening can use. **Reset to default** puts the default back. A reworded message replaces the
   default, so `/opsx-apply {{title}}` starts the agent on a slash command and the description stays
   on the card. Leaving out `{{workflow_xml}}` drops a workflow task's instructions for running on its
@@ -279,6 +284,12 @@ from To Do. A move from any other column never sends it, because that agent alre
 - **Off.** Its switch turns it off, and the column's own first On task enter message opens the
   task's first agent instead, a slash command included. That is how a column makes one of its own
   rows the first message. With no message row, the agent starts with no prompt.
+- **A Condition picks the tasks it opens.** The dialog's Condition takes Priority, Labels and
+  Evaluation lines, with no Text match. A task it does not match gets no first message, as if the
+  row were off, so the column's first On task enter message that matches the task opens its agent
+  instead. Other tasks still open on the first message. Give the row Labels Without `bug`, add a
+  Send message row with Labels With `bug`, and the column opens bugs on that row's `/fix-bug` and
+  every other task on the task itself. An Evaluation that gets no answer counts as a no.
 - **One per column.** Every Board Profile shares it, so the pane is read-only under a profile, and
   it is saved to `kangentic.json` with the column's automations.
 
