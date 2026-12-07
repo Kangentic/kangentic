@@ -2,7 +2,7 @@
  * The owed-prompt mark on a queued resume (`sessions.prompt_owed_swimlane_id`,
  * #1235). A resume queued behind a full column carries the column's message on
  * its command line and nowhere else, so its record says so until the command
- * runs. Runs the REAL repository, `promoteRecord`, `suspendQueuedResume` and
+ * runs. Runs the REAL repository, `promoteRecord`, `suspendQueuedRecord` and
  * `owedQueuedPromptOf` over a REAL migrated in-memory database.
  *
  * What a user loses without it: a quit, a crash or a Pause while the resume
@@ -13,7 +13,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import Database from 'better-sqlite3';
 import { runProjectMigrations } from '../../src/main/db/migrations/project-schema';
 import { SessionRepository } from '../../src/main/db/repositories/session-repository';
-import { promoteRecord, suspendQueuedResume } from '../../src/main/transition-engine/session-lifecycle';
+import { promoteRecord, suspendQueuedRecord } from '../../src/main/transition-engine/session-lifecycle';
 import { owedQueuedPromptOf } from '../../src/main/transition-engine/owed-queued-prompt';
 
 const TASK_ID = 'task-owed';
@@ -69,7 +69,7 @@ describe('the owed-prompt mark', () => {
     insertRecord('queued-resume', { status: 'queued', prompt: OWED });
 
     expect(sessionRepo.markPromptOwed('queued-resume', lane)).toBe(true);
-    expect(suspendQueuedResume(sessionRepo, 'queued-resume', 'system')).toBe(true);
+    expect(suspendQueuedRecord(sessionRepo, 'queued-resume', 'system')).toBe(true);
 
     const record = sessionRepo.findByAnyId('queued-resume');
     expect(record?.status).toBe('suspended');

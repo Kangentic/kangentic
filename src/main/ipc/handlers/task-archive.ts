@@ -15,6 +15,7 @@ import { resolveProjectContext } from '../helpers/project-repos';
 import { announceTaskWrite } from '../helpers/task-write-announce';
 import { handlerStepReporter } from '../helpers/handler-step-report';
 import { applyProfileToLane } from '../../transition-engine/column-strategy';
+import { endKeptFreshStart } from '../../transition-engine/session-lifecycle';
 import { loadTaskProfile } from '../helpers/task-profile';
 import { withTaskLock } from '../task-lifecycle-lock';
 import { createProgressCallback, clearSpawnProgress } from '../../transition-engine/spawn-progress';
@@ -137,6 +138,14 @@ export function registerTaskArchiveHandlers(context: IpcContext): void {
       // Guard: don't resume if target doesn't auto-spawn (backlog, done, or custom with auto_spawn=false)
       if (!toLane?.auto_spawn) {
         await resetSessionForTodoRestore(context, task, tasks, toLane?.role, resolvedProjectId, resolvedProjectPath);
+        // As a move into this column does (task-move.ts, Priority 2.5): a fresh
+        // start a pause or a quit kept would open its Resume here on the
+        // prompt of the column it queued in.
+        if (toLane?.role !== 'todo') {
+          const sessionRepo = new SessionRepository(getProjectDb(resolvedProjectId));
+          const latestRecord = sessionRepo.getLatestForTask(task.id);
+          if (latestRecord) endKeptFreshStart(sessionRepo, latestRecord);
+        }
         return tasks.getById(input.id);
       }
 
