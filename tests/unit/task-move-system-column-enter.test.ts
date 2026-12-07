@@ -13,7 +13,7 @@
  * Harness mirrors task-move-message-paste.test.ts, with an engine stub that
  * records each group's trigger, column, and the task it was handed.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { Task, Swimlane } from '../../src/shared/types';
 
 const hoisted = vi.hoisted(() => ({
@@ -25,6 +25,10 @@ const hoisted = vi.hoisted(() => ({
   failEnter: false,
   /** When set, the Done worktree delete aborts the move, as a newer move of the task would. */
   supersedeDuringDoneTeardown: false,
+  /** When set, the Done worktree removal fails: it returns false and the task row keeps `worktree_path`. */
+  removalFails: false,
+  /** When set, `createTransitionEngine` hands the move this REAL engine instead of the stub. */
+  realEngine: null as unknown,
 }));
 
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }));
@@ -114,7 +118,7 @@ vi.mock('../../src/main/ipc/helpers/index', () => ({
   ensureTaskWorktree: vi.fn(async () => null),
   ensureTaskBranchCheckout: vi.fn(async () => {}),
   spawnAgent: vi.fn(async () => {}),
-  createTransitionEngine: vi.fn(() => makeEngine()),
+  createTransitionEngine: vi.fn(() => hoisted.realEngine ?? makeEngine()),
   cleanupTaskResources: vi.fn(async () => { hoisted.events.push('todo-cleanup'); }),
   deleteTaskWorktree: vi.fn(async () => {
     hoisted.events.push('done-worktree-delete');
@@ -122,15 +126,24 @@ vi.mock('../../src/main/ipc/helpers/index', () => ({
       const { abortInFlightMove } = await import('../../src/main/ipc/handlers/task-move-controllers');
       abortInFlightMove('task-system-0001');
     }
-    return true;
+    return !hoisted.removalFails;
   }),
+  scheduleDoneWorktreeRemovalRetry: vi.fn(),
   reapTaskLeftovers: vi.fn(async () => ({ tasksLeftRunningInWorktree: new Set<string>() })),
   reportAutomationFailures: vi.fn(),
   autoSpawnForTask: vi.fn(async () => {}),
 }));
 vi.mock('../../src/main/pr/pr-linking', () => ({ autoLinkPRForTask: vi.fn() }));
 
+import { EventEmitter } from 'node:events';
+import type DatabaseType from 'better-sqlite3';
 import { handleTaskMove } from '../../src/main/ipc/handlers/task-move';
+import { openTestDatabase } from './helpers/test-database';
+import { runProjectMigrations } from '../../src/main/db/migrations/project-schema';
+import { AutomationRepository } from '../../src/main/db/repositories/automation-repository';
+import { AutomationRunRepository } from '../../src/main/db/repositories/automation-run-repository';
+import { TransitionEngine } from '../../src/main/transition-engine/transition-engine';
+import { setOffMainCliSpawner, type OffMainCliOptions } from '../../src/main/utility-process/off-main-cli';
 
 const TASK_ID = 'task-system-0001';
 const SESSION_ID = 'active-session-1';
@@ -203,7 +216,8 @@ function makeHarness() {
   const readTask = (): Task => {
     const overrides: Partial<Task> = {};
     if (hoisted.events.includes('todo-cleanup')) Object.assign(overrides, { worktree_path: null, branch_name: null, session_id: null });
-    if (hoisted.events.includes('done-worktree-delete')) Object.assign(overrides, { worktree_path: null, session_id: null });
+    // A removal that failed leaves `worktree_path` on the row, as the real one does.
+    if (hoisted.events.includes('done-worktree-delete')) Object.assign(overrides, { worktree_path: hoisted.removalFails ? WORKTREE : null, session_id: null });
     return makeTask(currentLane, overrides);
   };
   const taskRepo = {
@@ -272,6 +286,8 @@ beforeEach(() => {
   hoisted.events.length = 0;
   hoisted.failEnter = false;
   hoisted.supersedeDuringDoneTeardown = false;
+  hoisted.removalFails = false;
+  hoisted.realEngine = null;
 });
 
 describe('a move into To Do or Done runs the destination\'s On task enter group', () => {
@@ -340,5 +356,105 @@ describe('a move into To Do or Done runs the destination\'s On task enter group'
     const clearsAfterTeardown = vi.mocked(clearSpawnProgress).mock.invocationCallOrder
       .filter((order) => order > vi.mocked(context.sessionManager.suspend).mock.invocationCallOrder[0]);
     expect(clearsAfterTeardown.length).toBeGreaterThan(0);
+  });
+});
+
+/**
+ * #1388: a Run script row on Done's On task enter runs in the project checkout
+ * with no worktree. The engine here is the REAL TransitionEngine and the real
+ * run_script adapter, so the move's teardown, the group's task view and the
+ * script's start are all the shipped code. The only stand-in is the process
+ * start (`setOffMainCliSpawner`, the seam the adapter's `spawnOffMain` calls),
+ * which records the script's cwd and env and exits 0.
+ */
+describe('a Run script row on Done\'s On task enter runs in the project checkout', () => {
+  const PROJECT_PATH = '/mock/project';
+  const SHELL = process.platform === 'win32' ? 'cmd.exe' : '/bin/sh';
+  let database: DatabaseType.Database;
+  let scriptStarts: Array<{ cwd: string; env: OffMainCliOptions['env'] }>;
+
+  beforeEach(() => {
+    database = openTestDatabase();
+    database.exec('PRAGMA foreign_keys = ON');
+    runProjectMigrations(database);
+    const doneLane = database.prepare('SELECT id FROM swimlanes WHERE role = ?').get('done') as { id: string } | undefined;
+    if (!doneLane) throw new Error('The seeded board has no Done column');
+    database
+      .prepare('INSERT INTO tasks (id, title, description, swimlane_id, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run(TASK_ID, 'My Task', '', doneLane.id, 0, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z');
+    const scriptRow = new AutomationRepository(database).replaceForColumn(doneLane.id, [{
+      name: 'Fast-forward',
+      type: 'run_script',
+      trigger: 'enter',
+      enabled: true,
+      config: { script: 'git merge --ff-only', timeoutMinutes: 1 },
+    }])[0];
+    // The harness's Done lane has its own id, so the row is served to it directly.
+    const automationRepo = {
+      getForTrigger: vi.fn((columnId: string, trigger: string) => (columnId === LANE_DONE && trigger === 'enter' ? [scriptRow] : [])),
+    };
+    hoisted.realEngine = new TransitionEngine(
+      { getShell: async () => SHELL } as never,
+      {} as never,
+      { getById: vi.fn(() => makeTask(LANE_DONE)) } as never,
+      () => ({ projectId: 'proj-test', projectPath: PROJECT_PATH, projectName: 'Mock Project', gitConfig: { defaultBaseBranch: 'main' } }) as never,
+      undefined,
+      { getPathsForTask: vi.fn(() => []) } as never,
+      automationRepo as never,
+      new AutomationRunRepository(database),
+    );
+    scriptStarts = [];
+    setOffMainCliSpawner((_command, _args, options) => {
+      hoisted.events.push('script-run');
+      scriptStarts.push({ cwd: options.cwd, env: options.env });
+      const child = Object.assign(new EventEmitter(), {
+        pid: 4242 as number | undefined,
+        exitCode: null as number | null,
+        signalCode: null as NodeJS.Signals | null,
+        stdout: Object.assign(new EventEmitter(), { resume: () => undefined }),
+        stderr: Object.assign(new EventEmitter(), { resume: () => undefined }),
+        stdin: Object.assign(new EventEmitter(), { write: () => true, end: () => undefined }),
+        kill: () => true,
+        stopTree: (): void => undefined,
+      });
+      // The adapter attaches its close listener after the start returns.
+      setImmediate(() => child.emit('close', 0, null));
+      return child;
+    });
+  });
+
+  afterEach(() => {
+    setOffMainCliSpawner(null);
+    database.close();
+  });
+
+  it('removes the worktree first, then runs the script in the project folder with an empty worktree path', async () => {
+    const { context } = makeHarness();
+
+    await move(context, LANE_DONE);
+
+    expect(hoisted.events).toEqual(['suspend', 'done-worktree-delete', 'script-run']);
+    expect(scriptStarts).toHaveLength(1);
+    expect(scriptStarts[0].cwd).toBe(PROJECT_PATH);
+    expect(scriptStarts[0].cwd).not.toBe(WORKTREE);
+    expect(scriptStarts[0].env.KANGENTIC_WORKTREE_PATH ?? '').toBe('');
+    // Control: the variables did reach the script, so the empty path is a value and not a missing env.
+    expect(scriptStarts[0].env.KANGENTIC_TITLE).toBe('My Task');
+  });
+
+  it('runs it in the project folder with no worktree path when the removal failed and the row still names the worktree', async () => {
+    const { context } = makeHarness();
+    hoisted.removalFails = true;
+
+    await move(context, LANE_DONE);
+
+    // The enter group re-read the task and the row still carries the worktree.
+    const { scheduleDoneWorktreeRemovalRetry } = await import('../../src/main/ipc/helpers/index');
+    expect(scheduleDoneWorktreeRemovalRetry).toHaveBeenCalledTimes(1);
+    expect(hoisted.events).toEqual(['suspend', 'done-worktree-delete', 'script-run']);
+    expect(scriptStarts).toHaveLength(1);
+    expect(scriptStarts[0].cwd).toBe(PROJECT_PATH);
+    expect(scriptStarts[0].env.KANGENTIC_WORKTREE_PATH ?? '').toBe('');
+    expect(scriptStarts[0].env.KANGENTIC_TITLE).toBe('My Task');
   });
 });
