@@ -6,6 +6,7 @@ tags: [transition-engine, automations, template-variables, handoff]
 sources:
   - resource: src/main/transition-engine/transition-engine.ts
   - resource: src/main/transition-engine/agent-resolver.ts
+  - resource: src/main/transition-engine/agent-cwd.ts
   - resource: src/main/automations/automation-runner.ts
   - resource: src/main/automations/automation-registry.ts
   - resource: src/main/automations/column-message.ts
@@ -45,7 +46,7 @@ When a task moves from one column to another, the IPC handler (`task:move`) chec
 | Priority | Condition | Action |
 |----------|-----------|--------|
 | 1 | Target is **To Do** (role=`todo`) | Drop the PR link of a task that did its own work as the move commits (`forgetPRLinkOnTodoReset`, see [PR linking](../../integrations/pull-requests/pr-linking.md#where-pr-state-is-persisted)), then kill session, reap what the task left running, remove worktree (and branch when `git.autoCleanup` is on), then run the destination's On enter group after the lock (Notify and Webhook only) |
-| 2 | Target is **Done** (role=`done`) | Suspend session (resumable), reap what the task left running, archive task, then run the destination's On enter group after the lock (Notify and Webhook only) |
+| 2 | Target is **Done** (role=`done`) | Suspend session (resumable), reap what the task left running, archive task, then run the destination's On enter group after the lock (Notify, Webhook, and Run script in the project checkout) |
 | 2.5 | Target has `auto_spawn=false` (non-todo, non-done) | Suspend session, then run the destination's On enter group after the lock |
 | 3 | Task has **active session** | A model or effort change, or a move across the plan boundary as the session reports it, suspends and respawns with the destination's CLI flags, except for an adapter that declares `resumeKeepsSessionModel` (OpenCode 2), where a model or effort change restarts nothing and waits for the task's next fresh session. A column message alone is injected into the running session. Any other permission change, or none, keeps it alive. |
 | 4 | Task has **no session** | Resume suspended session (with the column's message as the resume prompt, or typed in once the agent is ready where the resume cannot carry it) OR create worktree (if enabled) + run the destination's On enter group |
@@ -107,7 +108,7 @@ A paste that fails (`PasteSubmitError`) is recorded on its run, its notice and a
 
 ### `run_script`: Run script
 
-Runs a script as an ordinary child process, in the task's worktree when it has one and the project checkout when it does not. There is no working-directory setting; the legacy `workingDir` key is ignored and dropped on save.
+Runs a script as an ordinary child process, in the task's worktree when it has one and the project checkout when it does not. Done's On task enter group always runs in the project checkout, even when a failed removal left a worktree path on the task. There is no working-directory setting; the legacy `workingDir` key is ignored and dropped on save.
 
 | Field | Type | Description |
 |-------|------|-------------|
@@ -413,7 +414,7 @@ Two special roles affect behavior:
 | `todo` | Task moves here → session killed (not suspended), leftover processes reaped, worktree removed |
 | `done` | Task moves here → session suspended (resumable), leftover processes reaped, worktree directory removed (retried 10 s, 1 min, 5 min and 30 min later while the app runs if the removal fails), task archived |
 
-Both roles still run their On EXIT group (in Phase 1, before the kill or the suspend). Their On enter group runs after the kill or the suspend, once the move releases the task lock, and only Notify and Webhook rows run in it, because by then no agent runs and the task has no worktree. `canColumnRun` refuses every other type there with its own reason (`systemColumnEnterRefusal`, from each type's `systemColumnEnter` in the manifest). See [Triggers](triggers.md).
+Both roles still run their On EXIT group (in Phase 1, before the kill or the suspend). Their On enter group runs after the kill or the suspend, once the move releases the task lock, and only Notify and Webhook rows run in it, plus Run script on Done, because by then no agent runs and the task has no worktree. A Done script runs in the project checkout with an empty `{{worktreePath}}` (`automationTaskView`). `canColumnRun` refuses every other type there with its own reason (`systemColumnEnterRefusal`, from each type's `systemColumnEnter` in the manifest). See [Triggers](triggers.md).
 
 All other columns (including Planning, Executing, Code Review, etc.) are custom columns with no special role. Their behavior is controlled by `auto_spawn`, their automations, `permission_mode`, `plan_exit_target_id`, and `plan_approval`.
 

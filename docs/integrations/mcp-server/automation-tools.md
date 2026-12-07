@@ -23,7 +23,7 @@ leaves. Each column owns one ordered list, split into three groups (`on`: `enter
 | Type | What it does | Fields |
 |------|--------------|--------|
 | `send_message` | Types a message at the column's agent | `message`, `mode` (`immediate` / `deferred`) |
-| `run_script` | Runs a script in the task's worktree, or the project checkout when it has none, on the project's host for a project on an SSH host | `script`, `timeoutMinutes` (1 to 120, default 10, file only) |
+| `run_script` | Runs a script in the task's worktree, or the project checkout when it has none (always, on Done's enter), on the project's host for a project on an SSH host | `script`, `timeoutMinutes` (1 to 120, default 10, file only) |
 | `webhook` | Calls a URL, retrying a transport error, 408, 429 or 5xx, for up to 3 attempts in total | `url`, `method`, `body`, `headers` |
 | `notify` | Notifies the user on the desktop and every paired phone. Opening the notification opens the task | `title`, `body` |
 | `move_to_column` | `turn_end` only. Moves the task, and hands the agent there a message; ends the group. On a workflow task, a `targetColumn` ahead of the task that its route does not visit, skipped or past its last column, moves it to the next column on its route instead. From the route's last column that is Done | `targetColumn` (omit for the next column), `message` |
@@ -99,13 +99,20 @@ These rules decide whether a row actually runs, and they are reported by
 
 - A row whose switch is off is skipped.
 - A `send_message` row on a column whose `autoSpawn` is off can never run: no agent starts there.
-- On enter, To Do and Done run only `notify` and `webhook` rows. Any other type there can never
-  run, and its reason names the column: "No agent runs in Done." for `send_message`, "A task in
-  Done has no worktree to run in." for `run_script`.
+- On enter, To Do runs only `notify` and `webhook` rows, and Done runs those and `run_script`. A
+  Done script runs in the project checkout after the worktree is removed, with an empty
+  `KANGENTIC_WORKTREE_PATH`. Any other type there can never run, and its reason names the column:
+  "No agent runs in Done." for `send_message`, "A task in To Do has no worktree to run in." for
+  `run_script` on To Do.
 - A `turn_end` row can never run on To Do or Done, on a column whose `autoSpawn` is off, or where
   the column's agent can't report when it finishes a turn. The reasons read "Nothing runs at a turn
   end in To Do." (or "in Done."), "Start an agent here is off, so no agent ends a turn here.", and
   "This column's agent can't report when it finishes a turn."
+- A row To Do or Done can never run (the two rules above) is refused by
+  `kangentic_set_automations`, which saves nothing and names where the row goes instead:
+  `"Run script" can't go on To Do's On task enter: a task in To Do has no worktree to run in. Put
+  it on the next column's On task enter.` A reason a setting can lift ("Start an agent here is
+  off.") only warns, because turning the setting on makes the row run.
 - A type written under a trigger it does not run on (`move_to_column` on `enter` or `exit`) is
   refused by `kangentic_set_automations`, with the reason ("Move to column runs only at a turn
   end.").

@@ -15,6 +15,7 @@ import {
   isRetiredActionType,
   stableAutomationTypes,
   systemColumnEnterRefusal,
+  systemColumnNeverRuns,
   USER_MESSAGES_UNREPORTED_REASON,
 } from '../../src/shared/automation-manifest';
 import type { AutomationColumnFacts } from '../../src/shared/automation-manifest';
@@ -203,8 +204,9 @@ describe('automation describe()', () => {
 
 /**
  * #1141: a move into To Do or Done has stopped the agent and taken the worktree
- * away before the enter group runs, so only the types that need neither run
- * there. The reasons are user-facing copy pinned verbatim, so a reword fails here.
+ * away before the enter group runs, so only the types that need no agent run
+ * there, and Run script only in Done, in the project checkout (#1388). The
+ * reasons are user-facing copy pinned verbatim, so a reword fails here.
  */
 describe('canColumnRun: On task enter in To Do and Done', () => {
   function reasonFor(type: AutomationType, column: AutomationColumnFacts): string | null {
@@ -225,9 +227,9 @@ describe('canColumnRun: On task enter in To Do and Done', () => {
     expect(reasonFor('spawn_agent', DONE_COLUMN)).toBe('No agent runs in Done.');
   });
 
-  it('refuses Run script in both: the task has no worktree there', () => {
+  it('runs Run script in Done, in the project checkout, and refuses it in To Do (#1388)', () => {
     expect(reasonFor('run_script', TODO_COLUMN)).toBe('A task in To Do has no worktree to run in.');
-    expect(reasonFor('run_script', DONE_COLUMN)).toBe('A task in Done has no worktree to run in.');
+    expect(reasonFor('run_script', DONE_COLUMN)).toBeNull();
   });
 
   it('keeps Move to column on its own turn-end-only reason', () => {
@@ -236,10 +238,28 @@ describe('canColumnRun: On task enter in To Do and Done', () => {
 
   it('refuses every type that does not declare it runs there', () => {
     // A new type must say so in the manifest: it is refused until it does.
-    const runs = (Object.keys(AUTOMATION_MANIFEST) as AutomationType[])
-      .filter((type) => canColumnRun(type, DONE_COLUMN, 'enter').ok)
+    const runsIn = (column: AutomationColumnFacts): AutomationType[] => (Object.keys(AUTOMATION_MANIFEST) as AutomationType[])
+      .filter((type) => canColumnRun(type, column, 'enter').ok)
       .sort();
-    expect(runs).toEqual(['notify', 'webhook']);
+    expect(runsIn(DONE_COLUMN)).toEqual(['notify', 'run_script', 'webhook']);
+    expect(runsIn(TODO_COLUMN)).toEqual(['notify', 'webhook']);
+  });
+
+  it('names what can never run there, which the tool refuses and the file reader skips', () => {
+    // The part of canColumnRun no setting lifts (#1388). "Start an agent here
+    // is off." is not in it: switching the setting on makes such a row run.
+    const neverRuns = (type: AutomationType, role: 'todo' | 'done' | null, trigger: 'enter' | 'turn_end' | 'exit'): string | null => {
+      const reason = systemColumnNeverRuns(type, role, trigger);
+      return reason === null ? null : englishText(reason);
+    };
+    expect(neverRuns('send_message', 'done', 'enter')).toBe('No agent runs in Done.');
+    expect(neverRuns('run_script', 'todo', 'enter')).toBe('A task in To Do has no worktree to run in.');
+    expect(neverRuns('notify', 'todo', 'turn_end')).toBe('Nothing runs at a turn end in To Do.');
+    expect(neverRuns('move_to_column', 'done', 'turn_end')).toBe('Nothing runs at a turn end in Done.');
+    expect(neverRuns('run_script', 'done', 'enter')).toBeNull();
+    expect(neverRuns('send_message', 'done', 'exit')).toBeNull();
+    expect(neverRuns('send_message', null, 'enter')).toBeNull();
+    expect(neverRuns('send_message', null, 'turn_end')).toBeNull();
   });
 
   it('leaves other columns as they were', () => {

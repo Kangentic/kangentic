@@ -504,6 +504,11 @@ board:
   what the migration did to the same row in the database.
 - A row filed under a trigger its type does not run on (a `move_to_column` row in `onEnter` or
   `onExit`) is skipped: it would run inside the move that fired it.
+- A row To Do or Done can never run (any `onTurnEnd` row there, a type other than Notify and
+  Webhook in To Do's `onEnter`, or other than those and Run script in Done's) is skipped with no
+  warning, and the open's write-back drops it from the file. Neither the Column Manager nor
+  `kangentic_set_automations` adds such a row, so one in the file is a hand edit or a row an
+  older build saved.
 - A `maxRuns` below 1 reads as off, and a fraction is rounded down. Each one warns, since the MCP
   writer refuses both. A blank `condition`, `condition.text` or `finalLine` reads as off with no
   warning.
