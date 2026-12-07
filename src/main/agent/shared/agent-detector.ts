@@ -370,6 +370,15 @@ export class AgentDetector {
   }
 
   /**
+   * The path the most recent live detection found, or null. For a caller
+   * holding no path, as `getCachedVersion()` with none is. Does not trigger a
+   * new detection.
+   */
+  getCachedPath(): string | null {
+    return this.latest?.found ? this.latest.path : null;
+  }
+
+  /**
    * The paths of every CLI a live detection found this run: the ones something
    * is starting, or has started. A remembered detection is not among them.
    */

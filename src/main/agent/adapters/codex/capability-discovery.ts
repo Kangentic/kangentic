@@ -5,8 +5,8 @@
  * Codex supports:
  * - `--model <model>` or `-m <model>` flag for model selection
  * - `model_reasoning_effort`, a config key `-c` sets per invocation (no flag)
- * - No live `/model <id>`: Codex's `/model` only opens a picker
- *   (`supports_inline_args` in `codex-rs/tui/src/slash_command.rs`, codex-cli 0.163.0)
+ * - A live `/model [<model>] [--reasoning=<level>]` from codex-cli 0.164.0 on
+ *   (model-command.ts); before that `/model` only opens a picker
  *
  * Models are discovered from:
  * 1. `codex --help` output (static support detection)

@@ -68,7 +68,11 @@ function makeOptions(overrides: Partial<SpawnCommandOptions> = {}): SpawnCommand
  * `hookTrust` and `modelCatalog` would each start a real `codex app-server`.
  */
 interface CodexAdapterInternals {
-  detector: { detect: (overridePath?: string | null) => Promise<AgentInfo> };
+  detector: {
+    detect: (overridePath?: string | null) => Promise<AgentInfo>;
+    getCachedVersion: (cliPath?: string | null) => string | null;
+    getCachedPath: () => string | null;
+  };
   hookTrust: {
     start: (codexPath: string, wslRead?: unknown) => void;
     settle: (timeoutMs: number) => Promise<void>;
@@ -261,6 +265,95 @@ describe('Codex Adapter', () => {
         vi.restoreAllMocks();
         fs.rmSync(home, { recursive: true, force: true });
       }
+    });
+  });
+
+  describe('getInjectionSequence - a live /model line', () => {
+    const CATALOG: CodexModelCatalog = {
+      models: ['model-a', 'model-b'],
+      displayNames: {},
+      effortLevels: ['low', 'medium', 'high'],
+      effortsByModel: { 'model-a': ['low', 'medium'], 'model-b': ['high'] },
+    };
+
+    /** A live detection of /usr/bin/codex at `version`, with `catalog` read for it. */
+    async function liveCodex(version: string | null, catalog: CodexModelCatalog | null = CATALOG): Promise<void> {
+      if (catalog) await seedModelList(adapter, catalog);
+      const { detector } = internalsOf(adapter);
+      vi.spyOn(detector, 'getCachedVersion').mockReturnValue(version);
+      vi.spyOn(detector, 'getCachedPath').mockReturnValue('/usr/bin/codex');
+    }
+
+    afterEach(() => vi.restoreAllMocks());
+
+    it('types the model with the session effort when the new model lists it', async () => {
+      await liveCodex('0.174.0');
+      expect(adapter.getInjectionSequence({ model: 'model-b', modelChanged: true, effort: 'high', effortChanged: false }))
+        .toEqual(['/model model-b --reasoning=high']);
+    });
+
+    it('types the model alone when it does not list the session effort, or there is none', async () => {
+      await liveCodex('0.174.0');
+      expect(adapter.getInjectionSequence({ model: 'model-a', modelChanged: true, effort: 'high', effortChanged: true }))
+        .toEqual(['/model model-a']);
+      expect(adapter.getInjectionSequence({ model: 'model-a', modelChanged: true, effort: null, effortChanged: false }))
+        .toEqual(['/model model-a']);
+    });
+
+    it('types an effort change with no model, so Codex keeps the one it is on', async () => {
+      await liveCodex('0.174.0');
+      expect(adapter.getInjectionSequence({ model: 'model-a', modelChanged: false, effort: 'low', effortChanged: true }))
+        .toEqual(['/model --reasoning=low']);
+      // No model known: any listed model's level goes through, as at a spawn.
+      expect(adapter.getInjectionSequence({ model: null, modelChanged: false, effort: 'high', effortChanged: true }))
+        .toEqual(['/model --reasoning=high']);
+    });
+
+    it('types nothing Codex would answer with an error', async () => {
+      await liveCodex('0.174.0');
+      for (const spec of [
+        { model: 'typed-in-model', modelChanged: true, effort: null, effortChanged: false },
+        { model: null, modelChanged: true, effort: 'low', effortChanged: false },
+        { model: 'model-a', modelChanged: false, effort: 'high', effortChanged: true },
+        { model: 'model-a', modelChanged: false, effort: 'max', effortChanged: true },
+        { model: 'model-a', modelChanged: false, effort: null, effortChanged: true },
+        { model: 'model-a', modelChanged: false, effort: 'low', effortChanged: false },
+      ]) {
+        expect(adapter.getInjectionSequence(spec)).toEqual([]);
+      }
+    });
+
+    it('types nothing that is not one plain argument, whatever the list holds', async () => {
+      await liveCodex('0.174.0', {
+        models: ['two words', '--speed=fast', 'model-a'],
+        displayNames: {},
+        effortLevels: ['very high'],
+        effortsByModel: { 'two words': ['very high'], '--speed=fast': [], 'model-a': ['very high'] },
+      });
+      expect(adapter.getInjectionSequence({ model: 'two words', modelChanged: true, effort: null, effortChanged: false })).toEqual([]);
+      expect(adapter.getInjectionSequence({ model: '--speed=fast', modelChanged: true, effort: null, effortChanged: false })).toEqual([]);
+      expect(adapter.getInjectionSequence({ model: 'model-a', modelChanged: false, effort: 'very high', effortChanged: true })).toEqual([]);
+      expect(adapter.getInjectionSequence({ model: 'model-a', modelChanged: true, effort: 'very high', effortChanged: false })).toEqual(['/model model-a']);
+    });
+
+    it('types only for a Codex whose /model takes arguments, 0.164.0 on', async () => {
+      const change = { model: 'model-a', modelChanged: true, effort: null, effortChanged: false };
+      for (const version of ['0.164.0', '0.171.0', '0.176.0-alpha.30', '1.0.0']) {
+        await liveCodex(version);
+        expect(adapter.getInjectionSequence(change)).toEqual(['/model model-a']);
+        vi.restoreAllMocks();
+      }
+      // An older /model opens a picker, which the line's Enter would answer.
+      for (const version of ['0.163.0', '0.128.0', '0.164.0-alpha.2', '', 'unknown', null]) {
+        await liveCodex(version);
+        expect(adapter.getInjectionSequence(change)).toEqual([]);
+        vi.restoreAllMocks();
+      }
+    });
+
+    it('types nothing before the model list is read', async () => {
+      await liveCodex('0.174.0', null);
+      expect(adapter.getInjectionSequence({ model: 'model-a', modelChanged: true, effort: null, effortChanged: false })).toEqual([]);
     });
   });
 

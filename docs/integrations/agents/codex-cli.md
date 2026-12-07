@@ -17,6 +17,7 @@ sources:
   - resource: src/main/agent/adapters/codex/rate-limits.ts
   - resource: src/main/agent/adapters/codex/accounts.ts
   - resource: src/main/agent/adapters/codex/model-catalog.ts
+  - resource: src/main/agent/adapters/codex/model-command.ts
   - resource: src/main/agent/adapters/codex/app-server-rpc.ts
   - resource: src/main/agent/adapters/codex/capability-discovery.ts
   - resource: src/main/agent/adapters/codex/help-features.ts
@@ -170,7 +171,25 @@ The levels and the model list come from Codex itself (`model-catalog.ts`). The a
 
 The list "depends on the client and account" (https://learn.chatgpt.com/docs/app-server), so this read runs on the user's real `CODEX_HOME`, unlike the hook trust read's scratch home, and it may reach the network. A live `detect` starts it, beside the trust read. A remembered detection, which only lists the CLI, starts neither. It is bounded at 20 s, cached per binary for 12 h (a failed read is tried again after 5 minutes, and keeps the last good list), and a forced refresh (a model dropdown opening) reads again once the last read is a minute old. Discovery waits at most 8 s for it, so a cold app-server never holds the agent list, and without an answer it reports today's result: the rollout models and no effort levels, which hides the Effort row. The whole discovery answer is kept per binary, since the answer and condition runs ask on every run: for 12 h when it was built from a list, and for 5 minutes when the read settled with none (a Codex whose app-server fails or has no `model/list`). An answer built while a read was still running is not kept, even when that read lands before discovery returns. A forced refresh or a detection reset asks again. The hook trust read and this one share one JSON-RPC framing (`app-server-rpc.ts`). A Codex in a WSL distro is asked in the distro, on the distro's own home. The E2E mock Codex exits at once on `app-server`, so both reads fail fast there.
 
-Live model and effort changes still need a respawn. Codex's `/model` only opens a picker (it is not in `supports_inline_args` in `codex-rs/tui/src/slash_command.rs`), and no slash command sets effort, so `getInjectionSequence` returns `[]`.
+### A live change in a Command Terminal
+
+A task session restarts for a model or effort change. A Command Terminal has no session to restart into, so it types Codex's own `/model [<model>] [--reasoning=<level>]` (`model-command.ts`, from `codex-rs/tui/src/chatwidget/model_command.rs`, first shipped in rust-v0.164.0; before that `/model` only opened a picker). `getInjectionSequence` returns one line:
+
+| Change | Typed |
+|--------|-------|
+| Model, and the new model lists the session's effort | `/model <id> --reasoning=<effort>` |
+| Model, otherwise | `/model <id>` |
+| Effort only | `/model --reasoning=<level>` |
+
+A model with no `--reasoning` takes that model's default effort, which is why the session's effort rides along. No model keeps the current one. Codex applies the change "for this session only", and a cleared model types nothing, since `/model` has no argument for the default.
+
+The line is typed only when all of these hold, and otherwise the terminal is left as it is:
+
+- The last live detection's version is 0.164.0 or later. An unknown version types nothing: an older `/model` opens a picker, and the line's Enter would answer it.
+- That Codex's `model/list` has been read, the model is one it lists and the level is one that model lists. Codex answers anything else with one error line (`Model 'x' is unavailable. Use /model to see available models.`, `Reasoning level 'x' is unavailable for <model>. Available: ...`) and changes nothing, so the check only keeps that line off the screen.
+- Each argument is one plain token.
+
+Measured on 0.174.0 and 0.176.0-alpha.30 with `scripts/capture-codex-pty.js`: typed as one burst, then Esc, then Enter, which is how the scheduler types a slash command, the line printed "Model changed to gpt-6-luna low for this session only" and the next request named that model and effort. `/model --reasoning=high` then changed the effort and kept the model. The Esc only closes the command popup. In a preview running 0.174.0, a Command Terminal's change through `session:injectSettings` did the same, once at an untouched composer and once after a turn, and the context bar followed. Before the thread exists Codex prints "Session is still starting; try /model again in a moment.", which an idle composer never showed. A terminal on an SSH host is judged by this computer's Codex, since a host's Codex is never detected here. Slash input never reaches the rollout, so the line is typed unverified (`canVerifySlashSubmission` stays false).
 
 ## Permission Modes
 
@@ -335,6 +354,8 @@ Or run codex resume and select <the first prompt>.
 
 The echo lands about 100 ms after the burst, so Kangentic's Enter arrives near 250 ms, about 110 ms clear of the window. An Enter inside it only adds a line, and the retry Enter 450 ms later submitted the text unchanged, so a miss costs one retry. A bracketed paste of three lines, one indented, followed by Enter after the paste engine's 1 s floor arrived as one prompt with its indentation, on 0.174.0 and the alpha. A pasted image path, bare or double-quoted with a space, still becomes `[Image #1]` on both; 0.174.0 copies the file when it is pasted (openai/codex#62687), so a later removal of the original no longer loses the attachment.
 
+**In a preview on 0.174.0**, with the same stand-in model: a task moved into a column on Default (`-c approvals_reviewer=user`) stopped at "Would you like to run the following command?" and its card showed the approval wait, and a column message typed into that session afterwards was confirmed from the rollout with no retry warning.
+
 **Resume failures.** `codex resume <id>` of a conversation with no record prints the sentence 0.171.0 printed and exits 1 after 1.4 s, on 0.174.0 and the alpha (`tests/fixtures/codex-0.174.0-resume-missing.txt`). A rollout that is there and cannot be read is new (openai/codex#64014): an emptied rollout prints `Error: thread/read failed: failed to read thread: ...: rollout at <path> is empty (code -32603)` and exits 1 after 1.5 s, where 0.171.0 printed the resume miss (`tests/fixtures/codex-0.174.0-resume-unreadable.txt`). `namesMissingConversation` does not match it, since the rollout may hold turns, so the lineage is kept. The card says "Codex could not read this conversation's saved history" with the same remedy, and the launch report's class is `other`.
 
 **Built from documentation, not yet run against a signed-in Codex:**
@@ -359,7 +380,6 @@ The echo lands about 100 ms after the burst, so Kangentic's Enter arrives near 2
 
 **Not supported by the CLI:**
 
-- **Live model or effort injection.** `/model` opens a picker and takes no argument.
 - **A plan-mode launch, plan exit and plan auto-approval.** No flag or config key starts Plan mode; only `/plan` does (`config.schema.json` has `plan_mode_reasoning_effort` and no mode key). The `plan` permission mode stays a read-only sandbox.
 - **Cost telemetry.** The rollout has no USD figure.
 
@@ -375,5 +395,5 @@ The echo lands about 100 ms after the burst, so Kangentic's Enter arrives near 2
 
 - No cost data: the rollout carries tokens, not dollars.
 - No merged settings file mechanism.
-- No live `/model` or effort injection: changing either requires a respawn (`getInjectionSequence` returns `[]`).
+- A live model or effort change needs codex-cli 0.164.0 or later, and only a Command Terminal makes one. A task session restarts.
 - No reader for a compressed rollout. Codex can compress a rollout 7 days cold to `.jsonl.zst` (`rollout/src/compression.rs` at rust-v0.163.0), and `rolloutFilePattern` matches `.jsonl` only, so such a conversation would read as absent here, in the viewer and in Earlier conversations. On 0.167.0 the feature (`local_thread_store_compression`) is under development and off. `scripts/probe-ssh-rig/transcript-clis.sh` prints it, so a rig run shows when it turns on.
