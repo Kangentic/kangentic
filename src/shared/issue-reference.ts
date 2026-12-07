@@ -12,7 +12,7 @@ import { parseArtifactUrl } from './artifact-platforms';
 import type { TaskIssueLink } from './types';
 
 /** The trackers an issue link can point into. The ids are `ARTIFACT_PLATFORMS` ids, so each has its logo. */
-export type IssueTracker = 'github' | 'azuredevops' | 'jira' | 'linear' | 'gitlab' | 'trello';
+export type IssueTracker = 'github' | 'azuredevops' | 'jira' | 'linear' | 'gitlab' | 'trello' | 'bitbucket';
 
 /** An issue link read out of its URL. */
 export interface ParsedIssueLink {
@@ -47,7 +47,7 @@ export type IssueReference =
  */
 export const ISSUE_REFERENCE_REFUSALS: Record<IssueReferenceRefusal, string> = {
   empty: 'Paste an issue link or #number.',
-  'not-an-issue': 'That is not an issue link. Paste a GitHub, GitLab, Azure DevOps, Jira, Linear or Trello issue or pull request link, or #number.',
+  'not-an-issue': 'That is not an issue link. Paste a GitHub, GitLab, Bitbucket, Azure DevOps, Jira, Linear or Trello issue or pull request link, or #number.',
 };
 
 const SHORT_REFERENCE = /^#(\d{1,9})$/;
@@ -174,6 +174,25 @@ function gitlab(parts: string[]): IssueReference | null {
   };
 }
 
+/**
+ * `bitbucket.org/<workspace>/<repo>/pull-requests/<n>`, or a page below it
+ * (`/diff`, `/commits`). A pull request only: Bitbucket Cloud has no issues
+ * left. It shows `#n`, Bitbucket's own notation for a pull request. Cloud's
+ * workspace and repository slugs are lower case and its links match them in
+ * any case, so the link is stored lower case.
+ */
+function bitbucket(parts: string[]): IssueReference | null {
+  const [workspace, repository, kind, number] = parts;
+  if (!workspace || !repository || kind !== 'pull-requests' || !number || !/^\d+$/.test(number)) return null;
+  const repositoryParts = [workspace.toLowerCase(), repository.toLowerCase()];
+  return {
+    kind: 'url', tracker: 'bitbucket', issueId: number, displayId: `#${number}`,
+    repository: repositoryParts.join('/'),
+    url: `https://bitbucket.org/${encodedPath(repositoryParts)}/pull-requests/${number}`,
+    pullRequest: true,
+  };
+}
+
 /** `trello.com/c/<shortLink>/<number>-<slug>`: the card's number is the slug's lead, when it has one. */
 function trello(parts: string[]): IssueReference | null {
   const [kind, shortLink, slug] = parts;
@@ -203,6 +222,7 @@ export function parseIssueReference(text: string): IssueReference {
   else if (host === 'linear.app') parsed = linear(parts);
   else if (host === 'gitlab.com') parsed = gitlab(parts);
   else if (host === 'trello.com') parsed = trello(parts);
+  else if (host === 'bitbucket.org') parsed = bitbucket(parts);
   // Last, so a named tracker's own host (a Jira site called github) wins.
   else if (/github/.test(host)) parsed = github(host, parts);
   return parsed ?? { kind: 'refused', reason: 'not-an-issue' };

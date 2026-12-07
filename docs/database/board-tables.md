@@ -704,7 +704,7 @@ workflow's blocker edges. Kangentic writes nothing to a tracker: a link is the t
 Exactly one of `task_id` and `backlog_task_id` is set. Neither is a foreign key: as with
 `task_links`, the task and Backlog repositories remove an item's rows when they delete it, and a
 promote or demote moves them. `tracker` is an `ARTIFACT_PLATFORMS` id (`github`, `azuredevops`,
-`jira`, `linear`, `gitlab`, `trello`), for the logo. `issue_id` is the tracker's own id (`1089`,
+`jira`, `linear`, `gitlab`, `trello`, `bitbucket`), for the logo. `issue_id` is the tracker's own id (`1089`,
 `ENG-12`) and `display_id` what the card shows (`#1089`, `ENG-12`). `url` is the canonical link,
 re-derived from its parse on every write. `title` is NULL until the tracker answers a lookup, and
 a pass on project open fills the missing ones. Indexes: `idx_task_issue_links_task` UNIQUE on

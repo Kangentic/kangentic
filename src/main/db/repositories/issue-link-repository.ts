@@ -19,7 +19,7 @@ export const ISSUE_LINKS_SELECT_COLUMN = `(
   FROM (SELECT * FROM task_issue_links WHERE task_id = t.id ORDER BY position, created_at) ordered
 ) AS issue_links_json`;
 
-const TRACKERS: ReadonlySet<string> = new Set<IssueTracker>(['github', 'azuredevops', 'jira', 'linear', 'gitlab', 'trello']);
+const TRACKERS: ReadonlySet<string> = new Set<IssueTracker>(['github', 'azuredevops', 'jira', 'linear', 'gitlab', 'trello', 'bitbucket']);
 
 function isIssueLink(value: unknown): value is TaskIssueLink {
   if (typeof value !== 'object' || value === null) return false;

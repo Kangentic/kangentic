@@ -2701,6 +2701,35 @@
         var repository = null;
         var number = null;
         var kind = 'issues';
+        // A Bitbucket Cloud pull request, read as main's parser reads it:
+        // lower case workspace and repository, any page below the PR. It returns
+        // here rather than in the GitHub tail below, whose own-PR check and link
+        // build know only github.com's `/pull/` shape.
+        var bitbucketMatch = /^https?:\/\/(?:www\.)?bitbucket\.org\/([^/]+)\/([^/]+)\/pull-requests\/(\d+)(?:[/?#]|$)/i.exec(trimmed);
+        if (bitbucketMatch) {
+          var bitbucketRepository = (bitbucketMatch[1] + '/' + bitbucketMatch[2]).toLowerCase();
+          var bitbucketUrl = 'https://bitbucket.org/' + bitbucketRepository + '/pull-requests/' + bitbucketMatch[3];
+          if (taskId) {
+            var bitbucketOwner = tasks.find(function (candidate) { return candidate.id === taskId; });
+            var bitbucketOwnMatch = bitbucketOwner && bitbucketOwner.pr_url
+              ? /^https?:\/\/(?:www\.)?bitbucket\.org\/([^/]+\/[^/]+\/pull-requests\/\d+)/i.exec(String(bitbucketOwner.pr_url))
+              : null;
+            if (bitbucketOwnMatch && 'https://bitbucket.org/' + bitbucketOwnMatch[1].toLowerCase() === bitbucketUrl) {
+              return { ok: false, refusal: 'own-pull-request', message: 'That is this task\'s own pull request. It is on the card already; kangentic_link_pr refreshes it.' };
+            }
+          }
+          return {
+            ok: true,
+            link: {
+              url: bitbucketUrl,
+              tracker: 'bitbucket',
+              issue_id: bitbucketMatch[3],
+              display_id: '#' + bitbucketMatch[3],
+              repository: bitbucketRepository,
+              title: null,
+            },
+          };
+        }
         var short = /^#(\d{1,9})$/.exec(trimmed);
         if (short) {
           repository = window.__mockIssueRemote || 'acme/web';
@@ -2716,7 +2745,7 @@
         if (!repository || !number) {
           return { ok: false, refusal: 'not-an-issue', message: 'That is not an issue link.' };
         }
-        // The mock parses GitHub only. Like main's isSamePullRequest, a suffix
+        // The mock parses GitHub and Bitbucket Cloud only. Like main's isSamePullRequest, a suffix
         // after the number (`/files`, `#comment`) still names the same PR.
         if (kind === 'pull' && taskId) {
           var owner = tasks.find(function (candidate) { return candidate.id === taskId; });

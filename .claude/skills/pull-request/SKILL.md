@@ -325,8 +325,8 @@ fails because someone else pushed to the branch, report it and stop - never bare
      linked to with a closing keyword (`Fixes #123`). Read the links from the `Issues:` section
      `kangentic_get_current_task` prints. That section can also hold a pull request the task relates
      to (one it sent to another repository, one it depends on). Never write a closing keyword for
-     one: skip an entry marked `[pull request]`, or whose URL is a `/pull/`, `/merge_requests/` or
-     `/pullrequest/` link. When the task has no issue, fall back to a
+     one: skip an entry marked `[pull request]`, or whose URL is a `/pull/`, `/merge_requests/`,
+     `/pullrequest/` or `/pull-requests/` link. When the task has no issue, fall back to a
      `GitHub issue: #<n>` line in its description, which the /sentry sweep also writes.
      A PR whose commits carry a `Release-Note:` line for that issue's symptom closes it. That holds
      even when the reported cause did not reproduce and the task says to wait for the next report.

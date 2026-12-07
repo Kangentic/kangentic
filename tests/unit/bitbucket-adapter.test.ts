@@ -18,7 +18,9 @@ import {
   summarizeDataCenterPullRequest,
   type BitbucketPullRequestSummary,
 } from '../../src/main/boards/adapters/bitbucket/mapper';
+import { BitbucketHttpError } from '../../src/main/boards/adapters/bitbucket/bitbucket-error';
 import { RefusalError, SignInRefusedError } from '../../src/shared/refusal';
+import type { ParsedIssueLink } from '../../src/shared/issue-reference';
 
 const SAVED_AT = '2026-11-17T00:00:00.000Z';
 const CLOUD_TOKEN: BitbucketCredential = {
@@ -437,6 +439,93 @@ describe('fetch from Bitbucket Data Center', () => {
     const { adapter, requests } = adapterWith(withBoth, () => ({ body: { values: [], isLastPage: true } }));
     await adapter.fetch(input, () => new Set());
     expect(requests[0].authorization).toBe('Bearer dc-token');
+  });
+});
+
+describe('getIssue for a linked pull request', () => {
+  const link: ParsedIssueLink = {
+    tracker: 'bitbucket', issueId: '7', displayId: '#7', repository: 'acme/web',
+    url: 'https://bitbucket.org/acme/web/pull-requests/7', pullRequest: true,
+  };
+
+  it('reads the title with the bitbucket.org sign-in', async () => {
+    const { adapter, requests } = adapterWith(withBoth, () => ({ body: CLOUD_PULL_REQUEST }));
+    expect(await adapter.getIssue(link)).toEqual({ status: 'found', title: CLOUD_PULL_REQUEST.title });
+    expect(requests).toHaveLength(1);
+    expect(requests[0].url.href).toBe('https://api.bitbucket.org/2.0/repositories/acme/web/pullrequests/7');
+    expect(requests[0].authorization).toBe(`Basic ${Buffer.from('dev@example.com:atlassian-token').toString('base64')}`);
+  });
+
+  it('answers not-found on a 404, which is also a pull request the sign-in cannot see', async () => {
+    const { adapter } = adapterWith(withBoth, () => undefined);
+    expect(await adapter.getIssue(link)).toEqual({ status: 'not-found' });
+  });
+
+  it('answers unavailable when Bitbucket refuses the sign-in', async () => {
+    for (const status of [401, 403]) {
+      const { adapter } = adapterWith(withBoth, () => ({ status, body: { type: 'error', error: { message: 'No' } } }));
+      expect(await adapter.getIssue(link)).toEqual({ status: 'unavailable' });
+    }
+  });
+
+  it('answers unavailable when Bitbucket cannot answer: a timeout, a rate limit, a server error', async () => {
+    // retry-after: 0 makes the client's 429 and 5xx retries wait no time at all.
+    for (const status of [408, 429, 500, 503]) {
+      const { adapter, requests } = adapterWith(withBoth, () => ({
+        status, body: { type: 'error', error: { message: 'Busy' } }, headers: { 'retry-after': '0' },
+      }));
+      expect(await adapter.getIssue(link), `status ${status}`).toEqual({ status: 'unavailable' });
+      // 408 is not retried; 429 and 5xx get the client's three attempts.
+      expect(requests).toHaveLength(status === 408 ? 1 : 3);
+    }
+  });
+
+  it('answers unavailable when a 2xx is a page that is not JSON', async () => {
+    const adapter = new BitbucketAdapter({
+      loadCredentials: async () => withBoth,
+      saveCredential: async () => {},
+      fetchImpl: (async () => new Response('<html><body>Sign in to the network</body></html>', { status: 200 })) as typeof fetch,
+    });
+    expect(await adapter.getIssue(link)).toEqual({ status: 'unavailable' });
+  });
+
+  it('answers unavailable for an empty or blank title', async () => {
+    for (const title of ['', '   ', '\n\t']) {
+      const { adapter } = adapterWith(withBoth, () => ({ body: { ...CLOUD_PULL_REQUEST, title } }));
+      expect(await adapter.getIssue(link), JSON.stringify(title)).toEqual({ status: 'unavailable' });
+    }
+  });
+
+  it('rethrows a status that says nothing about sign-in or the pull request, such as a 400', async () => {
+    const { adapter } = adapterWith(withBoth, () => ({ status: 400, body: { type: 'error', error: { message: 'Bad request' } } }));
+    await expect(adapter.getIssue(link)).rejects.toBeInstanceOf(BitbucketHttpError);
+  });
+
+  it('answers unavailable for an answer with no title', async () => {
+    const { adapter } = adapterWith(withBoth, () => ({ body: { id: 7 } }));
+    expect(await adapter.getIssue(link)).toEqual({ status: 'unavailable' });
+  });
+
+  it('answers unavailable with no bitbucket.org sign-in, and asks no one', async () => {
+    const { adapter, requests } = adapterWith({ [DATA_CENTER_TOKEN.site]: DATA_CENTER_TOKEN }, () => undefined);
+    expect(await adapter.getIssue(link)).toEqual({ status: 'unavailable' });
+    expect(requests).toHaveLength(0);
+  });
+
+  it('answers unavailable when the network is down', async () => {
+    const adapter = new BitbucketAdapter({
+      loadCredentials: async () => withBoth,
+      saveCredential: async () => {},
+      fetchImpl: (async () => { throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } }); }) as typeof fetch,
+    });
+    expect(await adapter.getIssue(link)).toEqual({ status: 'unavailable' });
+  });
+
+  it('answers unavailable for a link that is not a Bitbucket pull request', async () => {
+    const { adapter, requests } = adapterWith(withBoth, () => undefined);
+    expect(await adapter.getIssue({ ...link, pullRequest: undefined })).toEqual({ status: 'unavailable' });
+    expect(await adapter.getIssue({ ...link, tracker: 'gitlab' })).toEqual({ status: 'unavailable' });
+    expect(requests).toHaveLength(0);
   });
 });
 
