@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { safeWriteJson } from '../safe-write';
+import { comparable, isLexicallyInside, relativeStaysInside } from '../shared/path-containment';
 import type { DeriveContext, SharedEntry } from './account-support';
 import {
   accountOwnParts,
@@ -123,11 +124,6 @@ function lstatIfPresent(filePath: string): fs.Stats | null {
   }
 }
 
-function comparable(filePath: string, platform: NodeJS.Platform): string {
-  const resolved = path.resolve(filePath);
-  return platform === 'win32' ? resolved.toLowerCase() : resolved;
-}
-
 function realOrResolved(filePath: string): string {
   try {
     return fs.realpathSync.native(filePath);
@@ -136,14 +132,7 @@ function realOrResolved(filePath: string): string {
   }
 }
 
-/**
- * True when a `path.relative` result stays inside its base. `..` alone or as the first part leads
- * out; a name that only starts with two dots is inside. Another drive or root reads as absolute.
- */
-function relativeStaysInside(relative: string): boolean {
-  const leadsOut = relative === '..' || relative.startsWith(`..${path.sep}`);
-  return !leadsOut && !path.isAbsolute(relative);
-}
+export { isLexicallyInside };
 
 /** True when `child` is `parent` or inside it, by real path, case-insensitive on Windows. */
 export function isInsideOrSame(child: string, parent: string, platform: NodeJS.Platform = process.platform): boolean {
@@ -152,15 +141,6 @@ export function isInsideOrSame(child: string, parent: string, platform: NodeJS.P
   if (childPath === parentPath) return true;
   const relative = path.relative(parentPath, childPath);
   return relative !== '' && relativeStaysInside(relative);
-}
-
-/**
- * True when `child` is `parent` or inside it, by the paths as written, case-insensitive on
- * Windows. Links are not followed: a link's own path says where Kangentic made it point.
- */
-export function isLexicallyInside(child: string, parent: string, platform: NodeJS.Platform = process.platform): boolean {
-  const relative = path.relative(comparable(parent, platform), comparable(child, platform));
-  return relative === '' || relativeStaysInside(relative);
 }
 
 function lexicallySame(first: string, second: string, platform: NodeJS.Platform): boolean {

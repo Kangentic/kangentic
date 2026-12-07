@@ -1,6 +1,6 @@
 import { promises as fsPromises } from 'node:fs';
 import * as path from 'node:path';
-import { isLexicallyInside } from '../../../accounts/account-folder';
+import { isLexicallyInside } from '../../../shared/path-containment';
 import { physicalPath } from './physical-path';
 
 /**
