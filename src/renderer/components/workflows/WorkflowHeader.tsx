@@ -21,7 +21,7 @@ import { resumeTipSubject, workflowShownState } from '../../../shared/workflow-s
 /**
  * The open workflow's header, the same 51px row as the list's:
  *
- *   <- Workflows | [name v] | lifecycle  progress      Find a task | Open in new window
+ *   <- Workflows  [name v] | lifecycle  progress      Find a task | Open in new window
  *
  * The back arrow sits in the list title's icon slot and "Workflows" at its x,
  * so going back moves nothing. The name's chevron holds Rename and Delete. The
@@ -34,8 +34,9 @@ import { resumeTipSubject, workflowShownState } from '../../../shared/workflow-s
 const BUTTON = 'inline-flex items-center justify-center gap-1.5 h-8 shrink-0 rounded border px-3 text-[13px] whitespace-nowrap transition-colors disabled:opacity-45 disabled:cursor-not-allowed';
 const PRIMARY = 'border-accent-emphasis bg-accent-emphasis text-accent-on enabled:hover:bg-accent enabled:hover:border-accent';
 
-function Rule() {
-  return <span className="block h-5 w-px shrink-0 bg-edge" aria-hidden="true" data-testid="workflow-header-divider" />;
+/** A thin divider. `spaced` adds 6px each side, which with the header's 6px gap is 12px. */
+function Rule({ spaced = false }: { spaced?: boolean }) {
+  return <span className={`block h-5 w-px shrink-0 bg-edge${spaced ? ' mx-1.5' : ''}`} aria-hidden="true" data-testid="workflow-header-divider" />;
 }
 
 /** The boxed name, whose chevron opens Rename and Delete workflow. */
@@ -254,21 +255,24 @@ export function WorkflowHeader({
   return (
     <div data-testid="workflow-header">
       <WorkflowsPageHeader params={{ homeProjectId: homeProjectId ?? undefined, workflowId: workflowId ?? undefined }} actions={actions}>
-        {/* Unboxed and muted, in the list title's icon slot and at its x. */}
+        {/* A quiet button: muted and medium weight, so it never outweighs the
+            workflow's name, with a fill on hover. The arrow sits in the list
+            title's 18px icon slot and the word at its x and size, so going back
+            moves nothing (`-ml-1` takes back the extra padding). No rule after
+            it: the name follows 12px on. */}
         <button
           type="button"
           onClick={onBack}
-          className="flex h-8 shrink-0 items-center gap-2 rounded px-1 text-[15px] font-semibold text-fg-muted hover:text-fg"
+          className="-ml-1 mr-1.5 flex h-8 shrink-0 items-center gap-2 rounded-md px-2 text-[15px] font-medium text-fg-muted transition-colors hover:bg-surface-hover hover:text-fg"
           data-testid="workflows-back"
         >
-          <ArrowLeft size={18} className="shrink-0" aria-hidden />
+          <ArrowLeft size={16} className="mx-px shrink-0" aria-hidden />
           <Trans>Workflows</Trans>
         </button>
         {summary && (
           <>
-            <Rule />
             <WorkflowNameMenu summary={summary} onRename={onRename} onDelete={onDelete} />
-            <Rule />
+            <Rule spaced />
             {lifecycle}
             <WorkflowProgressPill summary={summary} />
             {summary.stalledTasks.length > 0 && (

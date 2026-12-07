@@ -110,7 +110,10 @@ workflow loads React Flow (`LazyWorkflowsView`), so `@xyflow/react` stays out of
 - **The open header** (`WorkflowHeader`): Back to the list, the name with its chevron menu
   (Rename, Delete workflow, after which the page shows the list), the lifecycle button, the
   progress pill, Find a task (`workflow-find`, which narrows the canvas by title or number in place
-  of the board's filters), and Open in new window.
+  of the board's filters), and Open in new window. Back is a quiet button (medium weight, muted,
+  a fill on hover) whose 16px arrow sits in the list title's 18px icon slot and whose word sits at
+  the list title's x, so going back moves nothing (task #1376). No rule follows it. The one rule
+  between the name and the lifecycle button has 12px on each side.
 
 ```
 src/renderer/components/workflows/

@@ -397,6 +397,104 @@ test('each section\'s fold is remembered: Running, Paused and Draft hide their r
   }
 });
 
+// #1376. What a user loses if these go: a Back that sits where the list's title
+// does, so going back moves nothing, and a title bar that never offers one
+// project's Command Terminal on a page about every project's workflows.
+type ZustandStoreMap = Record<string, { getState: () => Record<string, unknown> }>;
+
+/** The panel and page flags, read from the live stores. */
+function readPanelAndPage(page: Page) {
+  return page.evaluate(() => {
+    const stores = (window as unknown as { __zustandStores: ZustandStoreMap }).__zustandStores;
+    return { panelOpen: stores.session.getState().commandBarVisible, pageOpen: stores.workflowsPage.getState().pageOpen };
+  });
+}
+
+test('Back sits on the list title, and the page has no Command Terminal', async () => {
+  const { browser, page } = await launch();
+  const session = () => readPanelAndPage(page);
+  // The 1px rule between the Command Terminal toggle and the window buttons.
+  const windowControlsRules = () => page.evaluate(() => {
+    const cluster = document.querySelector('[data-testid="window-controls"]');
+    if (!cluster) return null;
+    return Array.from(cluster.children).filter((child) => getComputedStyle(child).width === '1px').length;
+  });
+  try {
+    await test.step('Back\'s arrow and word sit at the list title\'s icon and word, with no rule before the name', async () => {
+      await openWorkflowsPage(page);
+      const listTitle = await page.evaluate(() => {
+        const title = document.querySelector('[data-testid="surface-header-workflows"] h1') as HTMLElement;
+        return { iconX: (title.previousElementSibling as Element).getBoundingClientRect().x, wordX: title.getBoundingClientRect().x };
+      });
+      await openWorkflowOnPage(page, 'Harden the API');
+      const back = await page.evaluate(() => {
+        const button = document.querySelector('[data-testid="workflows-back"]') as HTMLElement;
+        const icon = button.querySelector('svg') as SVGElement;
+        const word = Array.from(button.childNodes).find((node) => node.nodeType === Node.TEXT_NODE) as Text;
+        const range = document.createRange();
+        range.selectNodeContents(word);
+        const iconBox = icon.getBoundingClientRect();
+        // The arrow is 16px in the 18px slot, so its slot starts 1px before it.
+        return { slotX: iconBox.x - (18 - iconBox.width) / 2, wordX: range.getBoundingClientRect().x, weight: getComputedStyle(button).fontWeight };
+      });
+      expect(Math.abs(back.slotX - listTitle.iconX), 'the arrow\'s slot is the list icon\'s').toBeLessThanOrEqual(1);
+      expect(Math.abs(back.wordX - listTitle.wordX), 'the word does not move').toBeLessThanOrEqual(1);
+      expect(back.weight, 'medium, under the name\'s weight').toBe('500');
+      const between = await page.evaluate(() => {
+        const button = document.querySelector('[data-testid="workflows-back"]') as Element;
+        const name = document.querySelector('[data-testid="workflow-name"]') as Element;
+        return Array.from(document.querySelectorAll('[data-testid="workflow-header-divider"]')).filter((rule) =>
+          (button.compareDocumentPosition(rule) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+          && (name.compareDocumentPosition(rule) & Node.DOCUMENT_POSITION_PRECEDING) !== 0).length;
+      });
+      expect(between, 'no rule between Back and the name').toBe(0);
+      // The one rule left, between the name and the lifecycle button, is spaced 6px each side.
+      const afterName = await page.evaluate(() => {
+        const name = document.querySelector('[data-testid="workflow-name"]') as Element;
+        return Array.from(document.querySelectorAll('[data-testid="workflow-header-divider"]'))
+          .filter((rule) => (name.compareDocumentPosition(rule) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0)
+          .map((rule) => ({ left: getComputedStyle(rule).marginLeft, right: getComputedStyle(rule).marginRight }));
+      });
+      // The first rule after the name is the one before the lifecycle button; a later one is a different group's.
+      expect(afterName[0], 'the rule after the name is spaced 6px each side').toEqual({ left: '6px', right: '6px' });
+    });
+
+    await test.step('the title bar shows no project name and no Command Terminal on the page, and both on the board', async () => {
+      await expect(page.locator('[data-testid="quick-session-button"]')).toHaveCount(0);
+      await expect(page.locator('[data-testid="titlebar-project-name"]')).toHaveCount(0);
+      // The mock reports win32, so the cluster exists; null here would mean the check ran on nothing.
+      expect(await windowControlsRules(), 'the window controls exist, with no rule in them').toBe(0);
+      await closeWorkflowsPage(page);
+      await expect(page.locator('[data-testid="quick-session-button"]')).toBeVisible();
+      await expect(page.locator('[data-testid="titlebar-project-name"]')).toBeVisible();
+      expect(await windowControlsRules(), 'one rule divides the toggle from the window buttons').toBe(1);
+    });
+
+    await test.step('Ctrl+Shift+P does nothing on the page', async () => {
+      // Positive control: on the board the key reaches the app and opens the panel.
+      await page.keyboard.press('Control+Shift+P');
+      await expect.poll(session).toEqual({ panelOpen: true, pageOpen: false });
+      await page.keyboard.press('Control+Shift+P');
+      await expect.poll(session).toEqual({ panelOpen: false, pageOpen: false });
+      await openWorkflowsPage(page);
+      await page.keyboard.press('Control+Shift+P');
+      // An open waits only on the mock's resolved restore, a microtask, so it
+      // would have landed before this read, which is a task of its own.
+      expect(await session()).toEqual({ panelOpen: false, pageOpen: true });
+    });
+
+    await test.step('an open from anywhere else lands on the board with the panel', async () => {
+      await page.evaluate(() => {
+        const stores = (window as unknown as { __zustandStores: ZustandStoreMap }).__zustandStores;
+        (stores.session.getState().setPendingOpenCommandTerminal as (value: boolean) => void)(true);
+      });
+      await expect.poll(session).toEqual({ panelOpen: true, pageOpen: false });
+    });
+  } finally {
+    await browser.close();
+  }
+});
+
 test('a row on three projects shows two chips and +N for the rest when its column is too narrow', async () => {
   const longName = 'a-deliberately-long-third-project-name-for-the-chip-cell';
   const spread = {

@@ -572,6 +572,7 @@ export function AppLayout() {
         <TitleBar
           onQuickSession={handleCommandTerminalButton}
           commandBarOpen={commandBar.isOpen}
+          showProjectContext={!workflowsOpen}
         />
       </SurfaceBoundary>
 

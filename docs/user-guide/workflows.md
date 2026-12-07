@@ -28,9 +28,9 @@ does not count) and amber when a running or paused one has a stalled
 task. From anywhere else the rail item, or the shortcut, brings the page back where you left it;
 on the page it goes back to the list.
 
-**An open workflow.** A row opens its workflow across the page. The header holds Workflows, which
-goes back to the list, the name, whose chevron menu holds Rename and Delete workflow, the
-lifecycle button (Start, Running, which pauses it, or Resume), the progress, Find a task, which
+**An open workflow.** A row opens its workflow across the page. The header starts with a back
+arrow and Workflows, sitting where the list's title does. It goes back to the list. Then come
+the name, whose chevron menu holds Rename and Delete workflow, the lifecycle button (Start, Running, which pauses it, or Resume), the progress, Find a task, which
 narrows the canvas to the tasks whose title or number matches, and Open in new window. The canvas
 in the middle draws each task as its card with the links between them, and the inspector on the
 right shows the run order, or the selected task's route (with its Run and Wait columns, where a

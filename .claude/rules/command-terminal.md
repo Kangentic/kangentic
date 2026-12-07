@@ -404,6 +404,13 @@ alternatives live in [docs/architecture/renderer/command-terminal.md](../../docs
   and dropped. Add terminal is disabled with its reason once windows and live terminals together
   hold `MAX_COMMAND_TERMINALS` slots, as are the Earlier rows. At the rail's foot it was about
   2000px from the toggle.
+- **The Workflows page has no Command Terminal.** It spans projects, so the title bar there shows
+  neither the toggle nor the project name (`TitleBar`'s `showProjectContext`), and the page and the
+  panel are never up together. Opening the page hides the panel (its PTYs keep running), the
+  shortcut does nothing on the page while staying bound so its key never reaches a terminal, and
+  every other open (a notification, the Monitor, the sidebar indicator) closes the page in
+  `useCommandBar`'s `showPanel` before the panel shows. Otherwise the panel would sit over the page
+  with no toggle to hide it.
 - **Count and tone come from the UNSCOPED session list, through one shared selector.** Both the
   toggle and the sidebar indicator read `selectCommandTerminalSummary`
   (`transient-session-slice.ts`), which derives count and tone from `sessions`
@@ -531,6 +538,10 @@ alternatives live in [docs/architecture/renderer/command-terminal.md](../../docs
   the detached window that adopts its running terminal and starts no second one), a removal push
   closing its window, and a branch switch keeping it. `command-terminal-branch.spec.ts` and
   `sidebar-command-terminals.spec.ts` cover the branch pill and the sidebar indicator.
+- **Test (Workflows page):** `tests/ui/workflows-page.spec.ts` ("the page has no Command
+  Terminal") asserts the title bar shows neither the toggle nor the project name on the page and
+  both on the board, that the shortcut leaves the panel shut and the page open, and that an open
+  from elsewhere closes the page and shows the panel.
 - **Test (rename):** `tests/unit/session-manager-command-terminal-label.test.ts` (the rename, the
   clear, the namer's setter refused after either), `command-terminal-namer.test.ts` (no agent call
   for a user-named terminal), `command-terminal-history.test.ts` (a rename and a clear reach the
