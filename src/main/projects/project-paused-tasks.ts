@@ -77,8 +77,10 @@ export type ProjectBoardReader = (projectId: string, taskIds: readonly string[])
 /**
  * Production reader. `getExistingProjectDb` never creates a file: a project
  * deleted under a session that is still listed must not come back as an empty
- * database. The monitor's resolver is not reused because it opens through
- * `getProjectDb`, which does create one, and builds far more than this reads.
+ * database. A project not opened yet this launch is opened, migrated and cached
+ * like any other open, so this read can throw. The monitor's resolver is not
+ * reused because it opens through `getProjectDb`, which does create one, and
+ * builds far more than this reads.
  */
 export function readProjectBoardRows(projectId: string, taskIds: readonly string[]): ProjectBoardRows | null {
   const db = getExistingProjectDb(projectId);
@@ -96,10 +98,15 @@ export function readProjectBoardRows(projectId: string, taskIds: readonly string
  * Joins the paused sessions to their cards. A card that is archived (in Done)
  * or gone is dropped, and so is a project whose database is gone. Each
  * project's list runs in board order: column, then the card's place in it.
+ *
+ * With `onReadFailure`, a project whose read throws is left out and reported
+ * there, so one broken database does not take every other project's count with
+ * it. Without it the throw reaches the caller.
  */
 export function buildPausedTasksByProject(
   sources: ReadonlyArray<PausedSessionSource>,
   readRows: ProjectBoardReader,
+  onReadFailure?: (projectId: string, error: unknown) => void,
 ): PausedTasksByProject {
   const sourcesByProject = new Map<string, PausedSessionSource[]>();
   for (const source of sources) {
@@ -109,7 +116,18 @@ export function buildPausedTasksByProject(
   }
   const byProject: PausedTasksByProject = {};
   for (const [projectId, projectSources] of sourcesByProject) {
-    const rows = readRows(projectId, projectSources.map((source) => source.taskId));
+    const taskIds = projectSources.map((source) => source.taskId);
+    let rows: ProjectBoardRows | null;
+    if (onReadFailure) {
+      try {
+        rows = readRows(projectId, taskIds);
+      } catch (error) { // report-ok: handed to onReadFailure; registerProjectPausedTasksHandlers reports it through handlerStepReporter
+        onReadFailure(projectId, error);
+        continue;
+      }
+    } else {
+      rows = readRows(projectId, taskIds);
+    }
     if (!rows) continue;
     const taskById = new Map(rows.tasks.map((task) => [task.id, task]));
     const laneById = new Map(rows.lanes.map((lane) => [lane.id, lane]));
@@ -149,10 +167,17 @@ export interface PausedTasksTracker {
  * scans the registry (an in-memory list) every time, and touches a database
  * only when that scan's key differs from the last one or a board write came in
  * since. An activity flip changes neither, so it costs one list scan.
+ *
+ * With `onReadFailure`, a project whose database read throws keeps the cards it
+ * had in the last answer, and the failure is reported there. Its next read waits
+ * for the next change to the paused set or the next board write: retrying on
+ * every activity flip would re-open a locked or broken file several times a
+ * second on main's thread.
  */
 export function createPausedTasksTracker(deps: {
   listSessions: () => ReadonlyArray<Session>;
   readRows?: ProjectBoardReader;
+  onReadFailure?: (error: unknown) => void;
 }): PausedTasksTracker {
   const readRows = deps.readRows ?? readProjectBoardRows;
   let lastKey: string | null = null;
@@ -163,9 +188,26 @@ export function createPausedTasksTracker(deps: {
       const sources = pausedSessionsOf(deps.listSessions());
       const key = pausedSessionsKey(sources);
       if (key === lastKey && !boardChanged) return cached;
-      // State moves only after a read that worked, so a read that throws is
-      // tried again on the next call rather than leaving the old answer standing.
-      cached = buildPausedTasksByProject(sources, readRows);
+      // State moves only after a build that worked, so a throw (no
+      // `onReadFailure`) is tried again on the next call rather than leaving the
+      // old answer standing.
+      const onReadFailure = deps.onReadFailure;
+      const failedProjectIds: string[] = [];
+      const next = buildPausedTasksByProject(
+        sources,
+        readRows,
+        onReadFailure
+          ? (projectId, error) => {
+            failedProjectIds.push(projectId);
+            onReadFailure(error);
+          }
+          : undefined,
+      );
+      for (const projectId of failedProjectIds) {
+        const kept = cached[projectId];
+        if (kept) next[projectId] = kept;
+      }
+      cached = next;
       lastKey = key;
       boardChanged = false;
       return cached;

@@ -458,7 +458,7 @@ test.describe('Task Activity Indicators', () => {
       const bottomBar = card.locator('[data-testid="status-bar"]');
       await expect(bottomBar).toBeVisible();
       await expect(bottomBar).toContainText('Paused');
-      await expect(bottomBar.locator('.lucide-circle-pause')).toBeVisible();
+      await expect(bottomBar.locator('[data-mark="agent-paused"]')).toBeVisible();
 
       await expect(bottomBar.locator('.lucide-loader-circle')).not.toBeVisible();
     });

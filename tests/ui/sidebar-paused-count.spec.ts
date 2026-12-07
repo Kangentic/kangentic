@@ -118,6 +118,10 @@ test.describe('Sidebar paused count', () => {
         await expect(tip).toContainText('#12');
         await expect(tip).toContainText('Paused while idle');
         await expect(tip).toContainText('#11');
+        // Each row's state cell is the second sibling after its title (title, column, state).
+        const stateOf = (rowTitle: string) => titles.filter({ hasText: rowTitle }).locator('xpath=following-sibling::span[2]');
+        await expect(stateOf('Paused while it sat idle')).toHaveText(/^Paused while idle$/);
+        await expect(stateOf('Paused by hand')).toHaveText(/^Paused$/);
         await expect(tip).not.toContainText('Never started');
         await expect(tip).not.toContainText('Archived while paused');
         await expect(page.locator('[data-testid="sidebar-paused-tip-more"]')).toHaveCount(0);

@@ -102,6 +102,21 @@ describe('buildPausedTasksByProject', () => {
     expect(result.p2).toEqual([{ taskId: 't9', displayId: 9, title: 'Task 9', columnName: 'To Do', suspendedBy: 'system' }]);
   });
 
+  it('gives a card whose lane is unknown an empty column name and sorts it after every real lane', () => {
+    const result = buildPausedTasksByProject(
+      [
+        { projectId: 'p1', taskId: 'orphan', sessionId: 's1', suspendedBy: 'user' },
+        { projectId: 'p1', taskId: 'real', sessionId: 's2', suspendedBy: 'user' },
+      ],
+      () => ({
+        tasks: [makeTask('orphan', 1, 'lane-deleted', 0), makeTask('real', 2, 'lane-executing', 5)],
+        lanes: LANES,
+      }),
+    );
+    expect(result.p1.map((entry) => entry.taskId)).toEqual(['real', 'orphan']);
+    expect(result.p1[1].columnName).toBe('');
+  });
+
   it('leaves out a project whose database is gone or whose paused cards are all archived', () => {
     const result = buildPausedTasksByProject(
       [
@@ -158,5 +173,56 @@ describe('createPausedTasksTracker', () => {
     });
     expect(() => tracker.current()).toThrow('database is locked');
     expect(tracker.current().p1).toHaveLength(1);
+  });
+
+  it('reads again when the same session flips from an idle pause to a user pause', () => {
+    let suspendedBy: 'auto' | 'user' = 'auto';
+    const readRows = vi.fn((): ProjectBoardRows => ({ tasks: [makeTask('t1', 1, 'lane-todo', 0)], lanes: LANES }));
+    const tracker = createPausedTasksTracker({
+      listSessions: () => [makeSession({ id: 's1', taskId: 't1', projectId: 'p1', suspendedBy })],
+      readRows,
+    });
+    expect(tracker.current().p1[0].suspendedBy).toBe('auto');
+    expect(readRows).toHaveBeenCalledTimes(1);
+    suspendedBy = 'user';
+    expect(tracker.current().p1[0].suspendedBy).toBe('user');
+    expect(readRows).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps a failed project\'s previous entries, builds the others, and does not re-read an unchanged set', () => {
+    let sessions: Session[] = [
+      makeSession({ id: 's1', taskId: 't1', projectId: 'p1' }),
+      makeSession({ id: 's2', taskId: 't2', projectId: 'p2' }),
+    ];
+    let p1Fails = false;
+    const readRows = vi.fn((projectId: string): ProjectBoardRows => {
+      if (projectId === 'p1' && p1Fails) throw new Error('database is locked');
+      return projectId === 'p1'
+        ? { tasks: [makeTask('t1', 1, 'lane-todo', 0)], lanes: LANES }
+        : { tasks: [makeTask('t2', 2, 'lane-todo', 0)], lanes: LANES };
+    });
+    const onReadFailure = vi.fn();
+    const tracker = createPausedTasksTracker({ listSessions: () => sessions, readRows, onReadFailure });
+    const first = tracker.current();
+    expect(first.p1).toHaveLength(1);
+
+    // p1 now fails while a new card pauses in p2: p1 keeps its old entries, p2 is rebuilt.
+    p1Fails = true;
+    sessions = [...sessions, makeSession({ id: 's3', taskId: 't3', projectId: 'p2' })];
+    readRows.mockImplementation((projectId: string): ProjectBoardRows => {
+      if (projectId === 'p1') throw new Error('database is locked');
+      return { tasks: [makeTask('t2', 2, 'lane-todo', 0), makeTask('t3', 3, 'lane-todo', 1)], lanes: LANES };
+    });
+    const second = tracker.current();
+    expect(second.p1).toBe(first.p1);
+    expect(second.p2.map((paused) => paused.displayId)).toEqual([2, 3]);
+    expect(onReadFailure).toHaveBeenCalledTimes(1);
+    expect((onReadFailure.mock.calls[0][0] as Error).message).toBe('database is locked');
+
+    // The state advanced: an unchanged call reads nothing and reports nothing more.
+    readRows.mockClear();
+    expect(tracker.current()).toBe(second);
+    expect(readRows).not.toHaveBeenCalled();
+    expect(onReadFailure).toHaveBeenCalledTimes(1);
   });
 });
