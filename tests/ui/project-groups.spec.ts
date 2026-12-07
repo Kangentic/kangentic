@@ -560,6 +560,9 @@ test.describe('Drag and drop', () => {
       await page.mouse.move(pointer.x, beta.y + beta.height * 0.75, { steps: 12 });
       const slotInGroupA = page.locator(`[data-sidebar-group-list="${seed.groupA}"] [data-testid="sidebar-drop-slot"]`);
       await expect(slotInGroupA).toHaveCount(1);
+      // The slot is the whole preview in another group: no row there slides to
+      // make room, which would push Beta down across GroupB's header.
+      await expect(page.getByTestId(`project-row-${seed.idByName.Beta}`)).toHaveCSS('transform', 'none');
 
       // Drift onto the slot row itself. It sits where GroupB's header was
       // measured, and the drop must stay last in GroupA rather than hand over
