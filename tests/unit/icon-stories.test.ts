@@ -28,7 +28,7 @@ interface IconStory {
 /** The icon registry imports the glyphs a stock board or shortcut names by stored name. */
 const REGISTRY = 'utils/icon-registry.ts';
 
-export const ICON_STORIES: Readonly<Record<string, IconStory>> = {
+const ICON_STORIES: Readonly<Record<string, IconStory>> = {
   LayoutGrid: { story: 'the Agent Monitor cards view', files: ['components/monitor/MonitorToolbar.tsx'] },
   Zap: { story: 'an automation trigger', files: ['components/dialogs/board-manager/EditAutomationDialog.tsx', REGISTRY] },
   Layers: { story: 'the To Do column role', files: ['components/workflows/WorkflowInspector.tsx', REGISTRY, 'utils/swimlane-icons.tsx'] },
@@ -137,7 +137,7 @@ function sourceFiles(directory: string): string[] {
 }
 
 /** The storied icons one file's text imports from lucide-react, look-alikes folded into their icon. */
-export function storiedIconImports(source: string): string[] {
+function storiedIconImports(source: string): string[] {
   const found = new Set<string>();
   const importPattern = /import\s*(?:type\s*)?\{([^}]*)\}\s*from\s*['"]lucide-react['"]/g;
   for (const match of source.matchAll(importPattern)) {
@@ -158,6 +158,8 @@ describe('one icon, one story', () => {
     expect(storiedIconImports("import { Layers as Stack } from 'lucide-react';")).toEqual(['Layers']);
     expect(storiedIconImports("import { type LucideTimer, HashIcon } from 'lucide-react';")).toEqual(['Hash', 'Timer']);
     expect(storiedIconImports("import { CircleGauge } from 'lucide-react';")).toEqual(['Gauge']);
+    expect(storiedIconImports("import {\n  Zap,\n  Plus,\n} from 'lucide-react';")).toEqual(['Zap']);
+    expect(storiedIconImports("import { Zap } from 'lucide-react';\nimport { Timer } from 'lucide-react';")).toEqual(['Timer', 'Zap']);
     expect(storiedIconImports("import { Plus, X } from 'lucide-react';")).toEqual([]);
     expect(storiedIconImports("import { Zap } from './somewhere-else';")).toEqual([]);
   });

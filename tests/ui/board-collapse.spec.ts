@@ -167,6 +167,20 @@ test.describe('Board columns: shrink and collapse', () => {
     await expect(planningTab).toHaveCount(0);
   });
 
+  test('the Done column\'s menu opens the Column Manager on Done', async () => {
+    // Done is a separate component (DoneSwimlane) with its own menu mount.
+    await expand('Done');
+    await lane('Done').locator('[data-testid="column-menu-btn"]').click();
+    await page.locator('[data-testid="column-menu-edit"]').click();
+
+    const doneTab = page.locator('[data-testid="board-manager-tab"][data-tab-name="Done"]');
+    await expect(doneTab).toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator('[data-testid="column-menu"]')).toHaveCount(0);
+
+    await page.locator('[data-testid="board-manager-dialog"] button[aria-label="Close"]').click();
+    await expect(doneTab).toHaveCount(0);
+  });
+
   test('a card dropped on a collapsed column lands in it and opens it', async () => {
     await expand('To Do');
     const title = `Dropped ${runId}`;
