@@ -4139,9 +4139,8 @@
             { agentType: 'test-builder', inputTokens: 60000, outputTokens: 15000, cacheCreationTokens: 30000, cacheReadTokens: 1500000, turnCount: 62, subagentCount: 2, nestedTurnCount: 18, nestedSubagentCount: 1, maxSpawnDepth: 2 },
             { agentType: 'Explore', inputTokens: 30000, outputTokens: 8000, cacheCreationTokens: 15000, cacheReadTokens: 600000, turnCount: 32, subagentCount: 2, nestedTurnCount: 12, nestedSubagentCount: 1, maxSpawnDepth: 2 },
           ],
-          // 'codex' is in byAgent above and reports no subagent usage, so the
-          // Subagents tile has to say so rather than render a bare dash.
-          subagentBlindAgents: ['codex'],
+          // Both agents in byAgent above report subagent usage, so none is named.
+          subagentBlindAgents: [],
           liveLedgerBaseline: { costUsd: 0 },
           earliestTurnMs: nowMs - 30 * dayMs,
           perProject: scope.kind === 'all'

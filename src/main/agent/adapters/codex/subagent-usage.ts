@@ -3,9 +3,9 @@ import path from 'node:path';
 import { streamJsonlRecords } from '../../shared/history-scan';
 import type { CliPlace } from '../../shared/cli-target';
 import type { ParsedSubagentUsage, SubagentSpawnLink, SubagentTranscriptSignature, SubagentUsageTurn } from '../../agent-adapter';
-import type { TranscriptTurnUsage } from '../../../../shared/types';
 import { codexHomeDir } from './config-toml';
 import { locateCodexTranscriptFile } from './transcript-parser';
+import { codexTurnUsage, isEmptyTurnUsage } from './transcript-usage';
 
 /**
  * Codex's sub-agent rollouts, for the turn-usage ledger.
@@ -244,26 +244,6 @@ export function statCodexSubagentTranscripts(agentSessionId: string, place: CliP
   return fileCount > 0 ? { fileCount, totalSize, maxMtimeMs } : null;
 }
 
-/**
- * One response's usage as a ledger turn's. Codex's `input_tokens` holds the
- * cached input (`TokenUsage::non_cached_input` in its source subtracts it), so
- * fresh input is what is left. `cache_write_input_tokens` was 0 in every
- * capture: it is taken out of the fresh input too, so the three input counts
- * always sum to `input_tokens` whichever way Codex counts a write.
- */
-function turnUsageOf(usage: unknown): TranscriptTurnUsage | null {
-  if (!isRecord(usage)) return null;
-  const input = count(usage.input_tokens);
-  const cached = Math.min(count(usage.cached_input_tokens), input);
-  const written = Math.min(count(usage.cache_write_input_tokens), input - cached);
-  return {
-    inputTokens: input - cached - written,
-    outputTokens: count(usage.output_tokens),
-    cacheCreationInputTokens: written,
-    cacheReadInputTokens: cached,
-  };
-}
-
 /** The sub-agent a `spawn_agent` call's output names, or null (a refused spawn's output is an error text). */
 function spawnedThreadId(output: unknown): string | null {
   if (typeof output !== 'string') return null;
@@ -338,9 +318,8 @@ async function parseSubagentRollout(rollout: SubagentRollout, spawnCallBySubagen
     // Links before the usage check: a lost link leaves the sub-agent it spawned unattributable.
     for (const callId of callsAwaitingTurn) spawnLinks.push({ toolUseId: callId, turnUuid });
     callsAwaitingTurn = [];
-    const usage = turnUsageOf(payload.usage);
-    if (!usage) return;
-    if (usage.inputTokens + usage.outputTokens + usage.cacheReadInputTokens + usage.cacheCreationInputTokens === 0) return;
+    const usage = codexTurnUsage(payload.usage);
+    if (!usage || isEmptyTurnUsage(usage)) return;
     const timeMs = typeof line.timestamp === 'string' ? Date.parse(line.timestamp) : Number.NaN;
     turns.push({
       turnUuid,
@@ -397,10 +376,6 @@ export async function parseCodexSubagentUsage(agentSessionId: string, place: Cli
     spawnLinks.push(...parsed.spawnLinks);
   }
   return { directoryPresent: true, complete, sourcePath, turns, spawnLinks };
-}
-
-function count(value: unknown): number {
-  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0;
 }
 
 function nonEmptyString(value: unknown): string | null {

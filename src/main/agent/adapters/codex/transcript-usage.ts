@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import { streamJsonlRecords } from '../../shared/history-scan';
 import { touchBounded } from '../../shared/bounded-lru';
 import { forEachCompleteLine } from '../../shared/tool-call-cursor';
-import type { PerToolStat, TranscriptToolCounts, TranscriptUsage } from '../../../../shared/types';
+import type { PerToolStat, TranscriptToolCounts, TranscriptTurnUsage, TranscriptUsage } from '../../../../shared/types';
 
 /**
  * Lifetime tokens, tool-call counts and per-tool result-size estimates read
@@ -376,6 +376,32 @@ export function codexTranscriptToolResultTokens(
     }
     return Object.fromEntries(tokensByTool);
   });
+}
+
+/**
+ * One response's `token_usage_record.usage` as a turn ledger row's usage, or
+ * null when it is no record. Codex's `input_tokens` holds the cached input
+ * (`TokenUsage::non_cached_input` in its source subtracts it), so fresh input
+ * is what is left. `cache_write_input_tokens` was 0 in every capture: it is
+ * taken out of the fresh input too, so the three input counts always sum to
+ * `input_tokens` whichever way Codex counts a write.
+ */
+export function codexTurnUsage(usage: unknown): TranscriptTurnUsage | null {
+  if (!isRecord(usage)) return null;
+  const input = Math.max(0, numberOrZero(usage.input_tokens));
+  const cached = Math.min(Math.max(0, numberOrZero(usage.cached_input_tokens)), input);
+  const written = Math.min(Math.max(0, numberOrZero(usage.cache_write_input_tokens)), input - cached);
+  return {
+    inputTokens: input - cached - written,
+    outputTokens: Math.max(0, numberOrZero(usage.output_tokens)),
+    cacheCreationInputTokens: written,
+    cacheReadInputTokens: cached,
+  };
+}
+
+/** True when a turn's usage holds no tokens at all, so it earns no ledger row. */
+export function isEmptyTurnUsage(usage: TranscriptTurnUsage): boolean {
+  return usage.inputTokens + usage.outputTokens + usage.cacheCreationInputTokens + usage.cacheReadInputTokens === 0;
 }
 
 function numberOrZero(value: unknown): number {

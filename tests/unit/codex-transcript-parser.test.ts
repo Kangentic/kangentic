@@ -13,6 +13,7 @@ import type { TranscriptEntry } from '../../src/shared/types';
 import { walkHistoryPages } from './helpers/history-page-tiling';
 import { chunkTranscript } from '../../src/main/retrieval/conversation/transcript-chunker';
 import { changedFilesFromChunkTexts } from '../../src/main/retrieval/change/change-record';
+import { extractTurnUsageRecords } from '../../src/main/retrieval/conversation/conversation-usage-store';
 import { CodexAdapter } from '../../src/main/agent/adapters/codex/codex-adapter';
 
 describe('patchFilePaths', () => {
@@ -401,6 +402,147 @@ describe('parseCodexTranscript', () => {
         }
       });
     }
+  });
+});
+
+/**
+ * A Codex session's own turns in the turn ledger. The usage dashboard's Tokens
+ * tile, its by-model bars and the per-project table read that ledger, so a
+ * Codex session with no rows there counts as no tokens at all.
+ */
+describe('parseCodexTranscript turn usage', () => {
+  const tmpFiles: string[] = [];
+  afterEach(() => {
+    setParseWindowBytesForTests();
+    for (const file of tmpFiles.splice(0)) {
+      try { fs.rmSync(path.dirname(file), { recursive: true, force: true }); } catch { /* ignore */ }
+    }
+  });
+
+  function write(lines: object[]): string {
+    const file = writeFixture(lines);
+    tmpFiles.push(file);
+    return file;
+  }
+
+  const second = (step: number): string => new Date(Date.UTC(2026, 11, 7, 3, 0, step)).toISOString();
+  const message = (step: number, role: 'user' | 'assistant', text: string): object => ({
+    type: 'response_item', timestamp: second(step),
+    payload: { type: 'message', role, content: [{ type: role === 'user' ? 'input_text' : 'output_text', text }] },
+  });
+  const call = (step: number, callId: string): object => ({
+    type: 'response_item', timestamp: second(step),
+    payload: { type: 'function_call', name: 'shell', arguments: '{"command":["ls"]}', call_id: callId },
+  });
+  const usageRecord = (step: number, responseId: string, input: number, cached: number, output: number, threadId = SESSION_ID): object => ({
+    type: 'token_usage_record', timestamp: second(step),
+    payload: {
+      thread_id: threadId, response_id: responseId, model: 'record-model',
+      usage: { input_tokens: input, cached_input_tokens: cached, cache_write_input_tokens: 0, output_tokens: output, total_tokens: input + output },
+    },
+  });
+
+  it('gives each response of a real 0.174.0 rollout one ledger row, keyed by the response\'s last item', async () => {
+    const rootId = '00000000-0000-4000-8000-000000000001';
+    const fixturePath = path.join(
+      __dirname, '..', 'fixtures', 'codex-0.174.0-subagents', `rollout-2026-12-07T02-56-51-${rootId}.jsonl`,
+    );
+    const records = extractTurnUsageRecords(await parseCodexTranscript(rootId, fixturePath));
+    // Line 9 is the `spawn_agent` call and line 16 the answer, each followed by its response's record.
+    expect(records).toEqual([
+      {
+        turnUuid: `${rootId}:9`, ts: expect.any(Number), model: 'stub-model',
+        usage: { inputTokens: 901, outputTokens: 51, cacheCreationInputTokens: 0, cacheReadInputTokens: 100 },
+      },
+      {
+        turnUuid: `${rootId}:16`, ts: expect.any(Number), model: 'stub-model',
+        usage: { inputTokens: 902, outputTokens: 52, cacheCreationInputTokens: 0, cacheReadInputTokens: 100 },
+      },
+    ]);
+  });
+
+  it('counts a response once: on its last item, once per response id, and never another thread\'s', async () => {
+    const file = write([
+      { type: 'turn_context', timestamp: second(0), payload: { model: 'gpt-5-codex' } },
+      message(1, 'user', 'list the files'),
+      // One response, two items: the row goes on the second.
+      message(2, 'assistant', 'Looking.'),
+      call(3, 'call_1'),
+      usageRecord(4, 'resp_1', 1000, 400, 30),
+      // Codex writes the same record again when a rollout is resumed.
+      usageRecord(5, 'resp_1', 1000, 400, 30),
+      { type: 'response_item', timestamp: second(6), payload: { type: 'function_call_output', call_id: 'call_1', output: 'a.txt' } },
+      // A sub-agent's record never lands here, but another thread's must not count if one does.
+      usageRecord(7, 'resp_other', 9000, 0, 900, '00000000-0000-4000-8000-0000000000ff'),
+      message(8, 'assistant', 'One file: a.txt.'),
+      usageRecord(9, 'resp_2', 1200, 1000, 12),
+      // A response that used no tokens writes no row.
+      message(10, 'assistant', 'Anything else?'),
+      usageRecord(11, 'resp_3', 0, 0, 0),
+    ]);
+    const records = extractTurnUsageRecords(await parseCodexTranscript(SESSION_ID, file));
+    expect(records.map((record) => [record.turnUuid, record.model, record.usage])).toEqual([
+      [`${SESSION_ID}:3`, 'gpt-5-codex', { inputTokens: 600, outputTokens: 30, cacheCreationInputTokens: 0, cacheReadInputTokens: 400 }],
+      [`${SESSION_ID}:8`, 'gpt-5-codex', { inputTokens: 200, outputTokens: 12, cacheCreationInputTokens: 0, cacheReadInputTokens: 1000 }],
+    ]);
+  });
+
+  it('adds a response that left no entry to the next one that does, so no tokens are lost', async () => {
+    const file = write([
+      message(0, 'user', 'think first'),
+      // Reasoning with no summary is no entry, and its response has a record of its own.
+      { type: 'response_item', timestamp: second(1), payload: { type: 'reasoning', summary: [], encrypted_content: 'gAAA' } },
+      usageRecord(2, 'resp_1', 500, 0, 40),
+      message(3, 'assistant', 'Done thinking.'),
+      usageRecord(4, 'resp_2', 700, 500, 10),
+    ]);
+    const records = extractTurnUsageRecords(await parseCodexTranscript(SESSION_ID, file));
+    expect(records.map((record) => [record.turnUuid, record.usage])).toEqual([
+      [`${SESSION_ID}:3`, { inputTokens: 700, outputTokens: 50, cacheCreationInputTokens: 0, cacheReadInputTokens: 500 }],
+    ]);
+  });
+
+  it('keeps every row the same when the rollout outgrows the read cap and the tail starts on a record', async () => {
+    const padding = 'q'.repeat(300);
+    const lines: object[] = [message(0, 'user', 'start')];
+    for (let turn = 0; turn < 12; turn += 1) {
+      lines.push(message(1 + turn * 3, 'user', `question ${turn} ${padding}`));
+      lines.push(message(2 + turn * 3, 'assistant', `answer ${turn} ${padding}`));
+      lines.push(usageRecord(3 + turn * 3, `resp_${turn}`, 1000 + turn, 0, 10 + turn));
+    }
+    const file = write(lines);
+    const whole = extractTurnUsageRecords(await parseCodexTranscript(SESSION_ID, file));
+    expect(whole).toHaveLength(12);
+
+    // Each cut starts the read one line later, so some begin on a record whose answer is outside it.
+    const text = fs.readFileSync(file, 'utf-8');
+    const totalBytes = Buffer.byteLength(text, 'utf-8');
+    const byUuid = new Map(whole.map((record) => [record.turnUuid, record.usage]));
+    const rowCounts: number[] = [];
+    let lineStart = 0;
+    for (const line of text.split('\n').slice(0, 30)) {
+      lineStart += Buffer.byteLength(line, 'utf-8') + 1;
+      setParseWindowBytesForTests(totalBytes - lineStart);
+      const tail = extractTurnUsageRecords(await parseCodexTranscript(SESSION_ID, file));
+      for (const record of tail) expect(record.usage).toEqual(byUuid.get(record.turnUuid));
+      rowCounts.push(tail.length);
+    }
+    // The tail drops the line its cut lands on. A read that starts on turn N's answer therefore
+    // begins at N's record, and holds the rows from N + 1 on like the two reads after it.
+    expect(rowCounts.slice(0, 8)).toEqual([12, 11, 11, 11, 10, 10, 10, 9]);
+    expect(Math.min(...rowCounts)).toBeLessThan(4);
+  });
+
+  it('carries no usage on a history page, whose records can close a response on the other side of its edge', async () => {
+    const file = write([
+      message(0, 'user', 'hello'),
+      message(1, 'assistant', 'Hi.'),
+      usageRecord(2, 'resp_1', 100, 0, 5),
+    ]);
+    const result = await readCodexTranscriptPage(SESSION_ID, file, { direction: 'after', cursor: 'j:0', maxBytes: fs.statSync(file).size });
+    if (result.status !== 'ok') throw new Error(`page read ${result.status}`);
+    expect(result.page.entries.map((entry) => entry.kind)).toEqual(['user', 'assistant']);
+    expect(extractTurnUsageRecords(result.page.entries)).toEqual([]);
   });
 });
 
