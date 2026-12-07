@@ -982,7 +982,7 @@
 
   /** Clone settings from the most recently opened project that has overrides.
    *  Falls back to snapshotOverridableDefaults() if no projects have overrides.
-   *  KEEP IN SYNC with getLastProjectOverrides() in src/main/ipc/handlers/projects.ts */
+   *  KEEP IN SYNC with getLastProjectOverrides() in src/main/ipc/helpers/project-create.ts */
   function getLastProjectDefaults(excludePath) {
     var sorted = projects.slice().sort(function (a, b) {
       return (b.last_opened || '').localeCompare(a.last_opened || '');

@@ -2758,7 +2758,7 @@ this".
   "how often are users hitting a missing CLI" stays answerable. A future user-config error opts
   itself out by extending that class rather than by adding a message pattern to a filter list.
 - **A folder Kangentic cannot write to is refused, not reported.** Before it registers a new
-  project, `openProjectByPath` (`src/main/ipc/handlers/projects.ts`) writes and removes a probe
+  project, `registerLocalProject` (`src/main/ipc/helpers/project-create.ts`) writes and removes a probe
   file in `<folder>/.kangentic/`. A refusal throws an error that starts with
   `PROJECT_FOLDER_NOT_WRITABLE_PREFIX`, which reaches no Sentry issue because a user's folder
   permissions are not a defect in the app (Sentry DESKTOP-28 was this folder arriving through the

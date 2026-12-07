@@ -18,12 +18,12 @@ import { describe, it, expect, vi } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 
-// Import-time only: projects.ts reaches electron and the analytics SDK on load,
+// Import-time only: project-create.ts reaches electron and the analytics SDK on load,
 // neither of which the pure selection helper touches.
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() }, shell: {}, app: { getPath: vi.fn(() => '/mock') } }));
 vi.mock('../../src/main/analytics/analytics', () => ({ trackEvent: vi.fn() }));
 
-import { getLastProjectAgentDefaults } from '../../src/main/ipc/handlers/projects';
+import { getLastProjectAgentDefaults } from '../../src/main/ipc/helpers/project-create';
 import type { Project } from '../../src/shared/types';
 
 // Both create paths (an unregistered folder opened, PROJECT_CREATE) and the
@@ -44,6 +44,7 @@ function project(overrides: Partial<Project>): Project {
     position: 0,
     last_opened: '2026-07-01T00:00:00.000Z',
     created_at: '2026-01-01T00:00:00.000Z',
+    ...overrides,
   } as Project;
 }
 

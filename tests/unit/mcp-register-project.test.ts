@@ -6,7 +6,10 @@
  * and ask for it to be added; a folder registered twice (another case on
  * Windows); a second project of one name, which no selector can reach; tasks
  * moved onto a new board hidden as a ghost column at its first open; and a fork
- * whose worktrees branch from another project's base branch.
+ * whose worktrees branch from another project's base branch; the same folder
+ * registered twice by two calls at once; a sidebar that never hears of a
+ * project a failed registration still created; a user's own kangentic.local.json
+ * overwritten; and an MCP config (with its token) that shows in git status.
  *
  * Runs the real module on a real global database, real per-project databases
  * and real git repositories under the temp folder. A host is a fake: the
@@ -22,7 +25,20 @@ import Database from 'better-sqlite3';
 const holder = vi.hoisted(() => ({
   globalDb: null as unknown,
   projectDbs: new Map<string, unknown>(),
+  /** While true, writing kangentic.local.json fails, as a read-only folder would. */
+  failLocalWrite: false,
 }));
+
+vi.mock('../../src/main/config/board-config/atomic-write', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../src/main/config/board-config/atomic-write')>();
+  return {
+    ...original,
+    atomicWriteJson: (...args: Parameters<typeof original.atomicWriteJson>) => {
+      if (holder.failLocalWrite && String(args[0]).endsWith('kangentic.local.json')) throw new Error('EACCES: simulated write failure');
+      return original.atomicWriteJson(...args);
+    },
+  };
+});
 
 vi.mock('../../src/main/db/database', async () => {
   const { runProjectMigrations } = await import('../../src/main/db/migrations/project-schema');
@@ -84,7 +100,8 @@ import { TaskRepository } from '../../src/main/db/repositories/task-repository';
 import { BoardConfigManager } from '../../src/main/config/board-config-manager';
 import { registerProjectForAgent } from '../../src/main/agent/mcp-http/register-project';
 import { RequestResolver } from '../../src/main/agent/mcp-http/project-resolver';
-import { registerProjectTools } from '../../src/main/agent/mcp-http/project-tools';
+import { describeRegistration, registerProjectTools } from '../../src/main/agent/mcp-http/project-tools';
+import type { RegisterProjectOutcome } from '../../src/main/agent/mcp-http/register-project';
 import { runHandler } from '../../src/main/agent/mcp-http/handler-helpers';
 import { mcpCommandReporter } from '../../src/main/agent/mcp-http/tool-reporting';
 import { IPC } from '../../src/shared/ipc-channels';
@@ -155,6 +172,11 @@ function makeContext(remoteHosting?: IpcContext['remoteHosting']): IpcContext {
   } as unknown as IpcContext;
 }
 
+/** Replace pieces of this test's config manager, the way a user's settings would differ. */
+function patchConfigManager(patch: Record<string, unknown>): void {
+  Object.assign(context.configManager, patch);
+}
+
 function lanesOf(project: Project) {
   return new SwimlaneRepository(holder.projectDbs.get(project.id) as Database.Database).list();
 }
@@ -168,6 +190,7 @@ beforeEach(() => {
   projectRepo = new ProjectRepository();
   overrides = new Map();
   sent = [];
+  holder.failLocalWrite = false;
   context = makeContext();
   vi.mocked(mcpCommandReporter.report).mockClear();
 });
@@ -175,7 +198,7 @@ beforeEach(() => {
 afterEach(() => {
   (holder.globalDb as Database.Database).close();
   for (const database of holder.projectDbs.values()) (database as Database.Database).close();
-  fs.rmSync(tempRoot, { recursive: true, force: true });
+  fs.rmSync(tempRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 });
 
 describe('registering a folder on this computer', () => {
@@ -324,37 +347,38 @@ describe('the base branch', () => {
   });
 });
 
+const HOST_ROOT = '/home/dev';
+
+/** A fake SSH host named Lab holding `files` (keyed by their host path), with its mocks returned for a test to bend. */
+function hostWith(files: Record<string, string>) {
+  const hosts = new SshHostRepository();
+  const host = hosts.create({ name: 'Lab', destination: 'lab' });
+  const shellFolders: string[] = [];
+  const readFile = vi.fn(async (_hostId: string, filePath: string) => (
+    filePath in files ? { exists: true, content: files[filePath] } : { exists: false, content: '' }
+  ));
+  const probeRemoteFolder = vi.fn(async (_hostId: string, folderPath: string) => {
+    const resolved = folderPath.replace(/^~/, HOST_ROOT);
+    return { exists: resolved.startsWith(`${HOST_ROOT}/`), path: resolved, isGitRepo: !resolved.endsWith('/not-git') };
+  });
+  const remoteHosting = {
+    hosts,
+    hostService: { readFile },
+    admin: {
+      probeRemoteFolder,
+      prepareRemoteProject: vi.fn(async (input: { name: string; remote: { hostId: string; path: string } }) => {
+        const shellFolder = path.join(tempRoot, 'shells', String(shellFolders.length));
+        fs.mkdirSync(shellFolder, { recursive: true });
+        shellFolders.push(shellFolder);
+        return { ...input, path: shellFolder };
+      }),
+      removeShellFolder: vi.fn(async () => undefined),
+    },
+  } as unknown as IpcContext['remoteHosting'];
+  return { host, hosts, remoteHosting, readFile, probeRemoteFolder };
+}
+
 describe('registering on an SSH host', () => {
-  const HOST_ROOT = '/home/dev';
-
-  function hostWith(files: Record<string, string>) {
-    const hosts = new SshHostRepository();
-    const host = hosts.create({ name: 'Lab', destination: 'lab' });
-    const shellFolders: string[] = [];
-    const remoteHosting = {
-      hosts,
-      hostService: {
-        readFile: vi.fn(async (_hostId: string, filePath: string) => (
-          filePath in files ? { exists: true, content: files[filePath] } : { exists: false, content: '' }
-        )),
-      },
-      admin: {
-        probeRemoteFolder: vi.fn(async (_hostId: string, folderPath: string) => {
-          const resolved = folderPath.replace(/^~/, HOST_ROOT);
-          return { exists: resolved.startsWith(`${HOST_ROOT}/`), path: resolved, isGitRepo: !resolved.endsWith('/not-git') };
-        }),
-        prepareRemoteProject: vi.fn(async (input: { name: string; remote: { hostId: string; path: string } }) => {
-          const shellFolder = path.join(tempRoot, 'shells', String(shellFolders.length));
-          fs.mkdirSync(shellFolder, { recursive: true });
-          shellFolders.push(shellFolder);
-          return { ...input, path: shellFolder };
-        }),
-        removeShellFolder: vi.fn(async () => undefined),
-      },
-    } as unknown as IpcContext['remoteHosting'];
-    return { host, remoteHosting };
-  }
-
   it('registers a folder on the caller\'s host, imports the host\'s kangentic.json once, and answers with host paths', async () => {
     const { host, remoteHosting } = hostWith({ [`${HOST_ROOT}/analytics/kangentic.json`]: JSON.stringify(TEAM_BOARD) });
     context = makeContext(remoteHosting);
@@ -437,5 +461,328 @@ describe('the new project in the same session', () => {
     const refused = await register({ path: 'relative' });
     expect(refused.isError).toBe(true);
     expect(refused.content[0].text).toMatch(/not an absolute path/);
+  });
+});
+
+describe('what a registration leaves behind on this computer', () => {
+  it('writes the MCP config with this server\'s URL and token, and keeps it out of git status', async () => {
+    patchConfigManager({
+      getEffectiveConfig: (projectPath?: string) => ({
+        mcpServer: { enabled: true },
+        git: { defaultBaseBranch: (projectPath ? overrides.get(projectPath)?.git?.defaultBaseBranch : undefined) ?? 'main' },
+      }),
+    });
+    Object.assign(context, {
+      mcpServerHandle: { urlForProject: (projectId: string) => `http://127.0.0.1:4321/mcp/${projectId}`, token: 'secret-token' },
+    });
+    const folder = makeRepo('with-mcp');
+
+    const outcome = await registerProjectForAgent(context, undefined, { path: folder });
+
+    const config = JSON.parse(fs.readFileSync(path.join(folder, '.kangentic', 'mcp-config.json'), 'utf-8'));
+    expect(config.mcpServers.kangentic.url).toBe(`http://127.0.0.1:4321/mcp/${outcome.project.id}`);
+    expect(config.mcpServers.kangentic.headers['X-Kangentic-Token']).toBe('secret-token');
+    expect(git(folder, 'status', '--porcelain', '--', '.kangentic')).toBe('');
+  });
+
+  it('applies a kangentic.json that does not parse as nothing: the project is registered on default columns with a warning, and the file is untouched', async () => {
+    const brokenText = '{ "version": 1, "columns": [ ';
+    const folder = makeRepo('broken-team', { files: { 'kangentic.json': brokenText } });
+
+    const outcome = await registerProjectForAgent(context, undefined, { path: folder });
+
+    expect(projectRepo.getById(outcome.project.id)).toBeDefined();
+    expect(outcome.board.source).toBe('default columns');
+    expect(outcome.board.warnings.length).toBeGreaterThan(0);
+    expect(outcome.board.columns).toContain('To Do');
+    expect(fs.readFileSync(path.join(folder, 'kangentic.json'), 'utf-8')).toBe(brokenText);
+  });
+});
+
+describe('the local base branch override', () => {
+  it('keeps the other keys of an existing kangentic.local.json when it adds the base branch', async () => {
+    const folder = makeRepo('local-merge', { branch: 'main', files: { 'kangentic.json': JSON.stringify(TEAM_BOARD) } });
+    fs.writeFileSync(path.join(folder, 'kangentic.local.json'), JSON.stringify({ someKey: 'kept' }));
+
+    const outcome = await registerProjectForAgent(context, undefined, { path: folder, baseBranch: 'main' });
+
+    expect(outcome.baseBranch.overrodeTeamFile).toBe('trunk');
+    expect(JSON.parse(fs.readFileSync(path.join(folder, 'kangentic.local.json'), 'utf-8'))).toEqual({ someKey: 'kept', defaultBaseBranch: 'main' });
+  });
+
+  it.each([
+    ['invalid JSON', '{ not json', /could not be read/],
+    ['a JSON array', '[]', /not a JSON object/],
+  ])('leaves a kangentic.local.json holding %s byte for byte, and warns', async (_label, content, warningPattern) => {
+    const folder = makeRepo('local-bad', { branch: 'main', files: { 'kangentic.json': JSON.stringify(TEAM_BOARD) } });
+    fs.writeFileSync(path.join(folder, 'kangentic.local.json'), content);
+
+    const outcome = await registerProjectForAgent(context, undefined, { path: folder, baseBranch: 'main' });
+
+    expect(fs.readFileSync(path.join(folder, 'kangentic.local.json'), 'utf-8')).toBe(content);
+    expect(outcome.baseBranch.overrodeTeamFile).toBeNull();
+    const warning = outcome.baseBranch.warnings.find((candidate) => candidate.includes('kangentic.local.json'));
+    expect(warning).toMatch(warningPattern);
+  });
+
+  it('warns, reports the failure and names no override when the local file cannot be written', async () => {
+    const folder = makeRepo('local-unwritable', { branch: 'main', files: { 'kangentic.json': JSON.stringify(TEAM_BOARD) } });
+    holder.failLocalWrite = true;
+
+    const outcome = await registerProjectForAgent(context, undefined, { path: folder, baseBranch: 'main' });
+
+    expect(outcome.baseBranch.overrodeTeamFile).toBeNull();
+    expect(outcome.baseBranch.warnings.join(' ')).toMatch(/kangentic\.local\.json could not be written/);
+    expect(fs.existsSync(path.join(folder, 'kangentic.local.json'))).toBe(false);
+    expect(mcpCommandReporter.report).toHaveBeenCalledWith(expect.any(Error), { tags: { command: 'register_project', step: 'local_board_write' } });
+    expect(projectRepo.list()).toHaveLength(1);
+  });
+});
+
+describe('refusing a name or a branch', () => {
+  it('counts a hidden project\'s name as taken, since its host may come back', async () => {
+    const { host, hosts } = hostWith({});
+    projectRepo.create({ name: 'Shared', path: path.join(tempRoot, 'hidden-shell'), remote: { hostId: host.id, path: `${HOST_ROOT}/shared` } });
+    hosts.markRemoved(host.id);
+    expect(projectRepo.list()).toEqual([]);
+    expect(projectRepo.listIncludingHidden()).toHaveLength(1);
+
+    await expect(registerProjectForAgent(context, undefined, { path: makeRepo('Shared') }))
+      .rejects.toThrow(/A project named "Shared" already exists/);
+    expect(projectRepo.listIncludingHidden()).toHaveLength(1);
+  });
+
+  it.each(['a b', 'x..y', 'a:b', 'a~1', '  '])('refuses %j as a base branch', async (baseBranch) => {
+    await expect(registerProjectForAgent(context, undefined, { path: makeRepo('bad-branch'), baseBranch }))
+      .rejects.toThrow(/not a branch name/);
+    expect(projectRepo.list()).toEqual([]);
+  });
+
+  it('does not warn about a base branch that exists only as a remote-tracking ref', async () => {
+    const folder = makeRepo('tracking');
+    git(folder, 'update-ref', 'refs/remotes/origin/feature', 'HEAD');
+
+    const outcome = await registerProjectForAgent(context, undefined, { path: folder, baseBranch: 'feature' });
+
+    expect(outcome.baseBranch.warnings).toEqual([]);
+  });
+
+  it('registers the project and warns when its base branch could not be saved to the project settings', async () => {
+    patchConfigManager({ saveProjectOverrides: () => false });
+
+    const outcome = await registerProjectForAgent(context, undefined, { path: makeRepo('unsaved') });
+
+    expect(projectRepo.getById(outcome.project.id)).toBeDefined();
+    expect(outcome.baseBranch.warnings.join(' ')).toMatch(/could not be saved/);
+  });
+});
+
+describe('remote refusals and the host\'s own files', () => {
+  it('refuses a host registration when remote projects are not available at all', async () => {
+    const { host } = hostWith({});
+    context = makeContext({ hosts: new SshHostRepository(), hostService: {} } as unknown as IpcContext['remoteHosting']);
+    expect(host.id).toBeTruthy();
+
+    await expect(registerProjectForAgent(context, undefined, { path: `${HOST_ROOT}/web`, host: host.id }))
+      .rejects.toThrow(/Remote projects are not available/);
+  });
+
+  it('finds the host by its id, and says no hosts exist when there are none', async () => {
+    const { host, remoteHosting } = hostWith({});
+    context = makeContext(remoteHosting);
+
+    const outcome = await registerProjectForAgent(context, undefined, { path: `${HOST_ROOT}/web`, host: host.id });
+    expect(outcome.hostId).toBe(host.id);
+
+    context = makeContext({ hosts: { list: () => [], getById: () => undefined } } as unknown as IpcContext['remoteHosting']);
+    await expect(registerProjectForAgent(context, undefined, { path: `${HOST_ROOT}/x`, host: 'lab' }))
+      .rejects.toThrow(/Hosts: \(none\)/);
+  });
+
+  it('refuses a host folder that is a task worktree', async () => {
+    const { remoteHosting } = hostWith({});
+    context = makeContext(remoteHosting);
+
+    await expect(registerProjectForAgent(context, undefined, { path: `${HOST_ROOT}/api/.kangentic/worktrees/x`, host: 'lab' }))
+      .rejects.toThrow(/task worktree/);
+    expect(projectRepo.listIncludingHidden()).toEqual([]);
+  });
+
+  it('names a host project after the folder\'s own name, and refuses a folder that has none', async () => {
+    const { remoteHosting, probeRemoteFolder } = hostWith({});
+    context = makeContext(remoteHosting);
+
+    const outcome = await registerProjectForAgent(context, undefined, { path: `${HOST_ROOT}/web`, host: 'lab' });
+    expect(outcome.project.name).toBe('web');
+
+    probeRemoteFolder.mockResolvedValueOnce({ exists: true, path: '/', isGitRepo: true });
+    await expect(registerProjectForAgent(context, undefined, { path: '/', host: 'lab' })).rejects.toThrow(/Pass name/);
+    expect(projectRepo.listIncludingHidden()).toHaveLength(1);
+  });
+
+  it('takes the host\'s kangentic.local.json over its team file for the base branch', async () => {
+    const { remoteHosting } = hostWith({
+      [`${HOST_ROOT}/web/kangentic.json`]: JSON.stringify(TEAM_BOARD),
+      [`${HOST_ROOT}/web/kangentic.local.json`]: JSON.stringify({ defaultBaseBranch: 'dev' }),
+    });
+    context = makeContext(remoteHosting);
+
+    const outcome = await registerProjectForAgent(context, undefined, { path: `${HOST_ROOT}/web`, host: 'lab' });
+
+    expect(outcome.baseBranch).toMatchObject({ effective: 'dev', source: 'kangentic.json' });
+  });
+
+  it('registers on default columns with a warning when the host\'s kangentic.json does not parse', async () => {
+    const { remoteHosting } = hostWith({ [`${HOST_ROOT}/web/kangentic.json`]: '{ nope' });
+    context = makeContext(remoteHosting);
+
+    const outcome = await registerProjectForAgent(context, undefined, { path: `${HOST_ROOT}/web`, host: 'lab' });
+
+    expect(projectRepo.getById(outcome.project.id)).toBeDefined();
+    expect(outcome.board.source).toBe('default columns');
+    expect(outcome.board.warnings.join(' ')).toMatch(/kangentic\.json could not be read/);
+  });
+
+  it('registers on default columns, warns and reports once when reading the host\'s kangentic.json fails', async () => {
+    const { remoteHosting, readFile } = hostWith({});
+    readFile.mockRejectedValue(new Error('link is down'));
+    context = makeContext(remoteHosting);
+
+    const outcome = await registerProjectForAgent(context, undefined, { path: `${HOST_ROOT}/web`, host: 'lab' });
+
+    expect(projectRepo.getById(outcome.project.id)).toBeDefined();
+    expect(outcome.board.source).toBe('default columns');
+    expect(outcome.board.warnings.join(' ')).toMatch(/could not be read from the host.*link is down/);
+    expect(mcpCommandReporter.report).toHaveBeenCalledTimes(1);
+    expect(mcpCommandReporter.report).toHaveBeenCalledWith(expect.any(Error), { tags: { command: 'register_project', step: 'host_board_read' } });
+  });
+});
+
+describe('registrations that overlap or fail halfway', () => {
+  it('registers a folder once when two calls arrive together, and refuses the other as already registered', async () => {
+    const folder = makeRepo('racy');
+
+    const results = await Promise.allSettled([
+      registerProjectForAgent(context, undefined, { path: folder }),
+      registerProjectForAgent(context, undefined, { path: folder }),
+    ]);
+
+    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+    const rejected = results.find((result): result is PromiseRejectedResult => result.status === 'rejected');
+    expect(String(rejected?.reason)).toMatch(/already registered/);
+    expect(projectRepo.list()).toHaveLength(1);
+  });
+
+  it('still tells the sidebar once when a step after the project was created throws', async () => {
+    patchConfigManager({
+      saveProjectOverrides: (_projectPath: string, value: Partial<AppConfig>) => {
+        if (value.git?.defaultBaseBranch !== undefined) throw new Error('disk full');
+        return true;
+      },
+    });
+
+    await expect(registerProjectForAgent(context, undefined, { path: makeRepo('half-done') })).rejects.toThrow('disk full');
+
+    expect(sent).toEqual([IPC.PROJECT_LIST_CHANGED]);
+    expect(projectRepo.list()).toHaveLength(1);
+  });
+
+  it('does the same for a project on a host', async () => {
+    const { host, remoteHosting } = hostWith({});
+    context = makeContext(remoteHosting);
+    patchConfigManager({
+      saveProjectOverrides: (_projectPath: string, value: Partial<AppConfig>) => {
+        if (value.git?.defaultBaseBranch !== undefined) throw new Error('disk full');
+        return true;
+      },
+    });
+
+    await expect(registerProjectForAgent(context, undefined, { path: `${HOST_ROOT}/web`, host: 'lab' })).rejects.toThrow('disk full');
+
+    expect(sent).toEqual([IPC.PROJECT_LIST_CHANGED]);
+    expect(projectRepo.listOnHost(host.id)).toHaveLength(1);
+  });
+
+  it.skipIf(process.platform !== 'win32')('refuses a path with no drive letter on Windows, however it is written', async () => {
+    await expect(registerProjectForAgent(context, undefined, { path: '/home/dev/repo' })).rejects.toThrow(/no drive letter/);
+    await expect(registerProjectForAgent(context, undefined, { path: '/c/repo' })).rejects.toThrow(/no drive letter/);
+  });
+});
+
+describe('the tool\'s reply', () => {
+  const baseOutcome = {
+    project: { id: 'project-1', name: 'api' } as Project,
+    agentPath: '/home/dev/api',
+    location: 'host',
+    hostName: 'Lab',
+    hostId: 'host-1',
+    shellFolder: 'stand-in',
+    board: { source: 'kangentic.json', columns: ['To Do', 'Done'], warnings: ['board warning'] },
+    baseBranch: { effective: 'main', source: 'argument', overrodeTeamFile: 'trunk', warnings: ['branch warning'] },
+  } as RegisterProjectOutcome;
+
+  it('says where a host project is, what the board was set up from, the override and each warning', () => {
+    const text = describeRegistration(baseOutcome);
+
+    expect(text).toContain('Registered "api" (id: project-1) at /home/dev/api on host Lab.');
+    expect(text).toContain('Board: set up from kangentic.json. Columns: To Do, Done.');
+    expect(text).toContain('kangentic.json names trunk, so main was written to kangentic.local.json');
+    expect(text).toContain('Warning: board warning');
+    expect(text).toContain('Warning: branch warning');
+  });
+
+  it('says nothing of a host, an override or warnings for a plain local project', () => {
+    const text = describeRegistration({
+      ...baseOutcome,
+      location: 'local',
+      board: { source: 'default columns', columns: ['To Do'], warnings: [] },
+      baseBranch: { effective: 'main', source: 'default', overrodeTeamFile: null, warnings: [] },
+    });
+
+    expect(text).not.toContain(' on host ');
+    expect(text).not.toContain('kangentic.local.json');
+    expect(text).not.toContain('Warning:');
+    expect(text).toContain('Board: the default columns (To Do).');
+  });
+
+  type ToolResult = { content: Array<{ text: string }>; isError?: boolean; structuredContent?: Record<string, unknown> };
+
+  function registerTool(caller: Project): (args: Record<string, unknown>) => Promise<ToolResult> {
+    const handlers = new Map<string, (args: Record<string, unknown>) => Promise<ToolResult>>();
+    const server = { registerTool: (name: string, _config: unknown, handler: never) => handlers.set(name, handler) };
+    registerProjectTools(server as never, new RequestResolver({
+      ipcContext: context,
+      defaultContext: {} as CommandContext,
+      defaultProjectId: caller.id,
+      defaultProjectName: caller.name,
+    }));
+    const register = handlers.get('kangentic_register_project');
+    if (!register) throw new Error('kangentic_register_project was not registered');
+    return register;
+  }
+
+  it('carries the shell folder and host id for a host registration, and not for a local one', async () => {
+    const { remoteHosting } = hostWith({});
+    context = makeContext(remoteHosting);
+    const register = registerTool(projectRepo.create({ name: 'relay', path: makeRepo('relay') }));
+
+    const onHost = await register({ path: `${HOST_ROOT}/web`, host: 'lab' });
+    const local = await register({ path: makeRepo('local-one') });
+
+    expect(onHost.structuredContent).toMatchObject({ location: 'host', path: `${HOST_ROOT}/web`, hostId: expect.any(String), shellFolder: expect.any(String) });
+    expect(local.structuredContent).toMatchObject({ location: 'local' });
+    expect(local.structuredContent).not.toHaveProperty('shellFolder');
+    expect(local.structuredContent).not.toHaveProperty('hostId');
+  });
+
+  it('answers an error that is not a refusal as an error result, and reports it', async () => {
+    const register = registerTool(projectRepo.create({ name: 'relay', path: makeRepo('relay') }));
+    vi.spyOn(projectRepo, 'listIncludingHidden').mockImplementation(() => { throw new Error('database is locked'); });
+
+    const result = await register({ path: makeRepo('doomed') });
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toBe('database is locked');
+    expect(mcpCommandReporter.report).toHaveBeenCalledWith(expect.any(Error), { tags: { command: 'register_project' } });
   });
 });

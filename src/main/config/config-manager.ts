@@ -120,7 +120,7 @@ export function pickOverridableSubset(source: DeepPartial<AppConfig>): Partial<A
   // deliberately NOT included here, even though it is project-scoped and
   // user-editable in Project Settings: this function also seeds a BRAND NEW
   // project's config from the most-recently-configured project
-  // (getLastProjectOverrides in projects.ts), and a remote server's working
+  // (getLastProjectOverrides in ipc/helpers/project-create.ts), and a remote server's working
   // directory is project-specific data (like browser.defaultUrl) - it would
   // point a new project's tasks at a different project's server-side
   // directory. `agent.execution` is written directly via updateProjectOverride
