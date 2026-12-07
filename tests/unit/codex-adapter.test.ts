@@ -28,6 +28,7 @@ import { CodexAdapter } from '../../src/main/agent/adapters/codex';
 import { CodexSessionHistoryParser } from '../../src/main/agent/adapters/codex/session-history-parser';
 import { resetCodexResultCursorsForTests } from '../../src/main/agent/adapters/codex/transcript-usage';
 import { CodexModelCatalogCache, type CodexModelCatalog } from '../../src/main/agent/adapters/codex/model-catalog';
+import { CodexHelpFeaturesCache, type CodexHelpFeatures } from '../../src/main/agent/adapters/codex/help-features';
 import type { AgentInfo, SpawnCommandOptions } from '../../src/main/agent/agent-adapter';
 import { cliPathForTarget, type CliPlace } from '../../src/main/agent/shared/cli-target';
 import {
@@ -73,7 +74,11 @@ interface CodexAdapterInternals {
     stateOverrideFor: (codexPath: string) => string | null;
   };
   modelCatalog: CodexModelCatalogCache;
+  helpFeatures: CodexHelpFeaturesCache;
 }
+
+/** What the help of a Codex that lists `--approve-for-me` reads as (0.171.0 and later). */
+const REVIEWER_FEATURES: CodexHelpFeatures = { modelOverride: true, approveForMe: true, execApproveForMe: true };
 
 function internalsOf(adapter: CodexAdapter): CodexAdapterInternals {
   return adapter as unknown as CodexAdapterInternals;
@@ -96,6 +101,8 @@ describe('Codex Adapter', () => {
 
   beforeEach(() => {
     adapter = new CodexAdapter();
+    // No `codex --help` runs here: a detect's help read answers an empty help, on this machine.
+    Object.assign(adapter, { helpFeatures: new CodexHelpFeaturesCache(async () => '', async () => null) });
   });
 
   describe('adapter identity', () => {
@@ -622,6 +629,151 @@ describe('Codex Adapter', () => {
     it("maps 'bypassPermissions' to --dangerously-bypass-approvals-and-sandbox", () => {
       const command = adapter.buildCommand(makeOptions({ permissionMode: 'bypassPermissions' }));
       expect(command).toContain('--dangerously-bypass-approvals-and-sandbox');
+    });
+
+    // Every case above ran with no help read for the binary, which is how an
+    // older Codex is launched: it exits 2 on a flag it does not know.
+    it('passes neither the reviewer key nor --approve-for-me to a Codex whose help was not read or lists no such flag', () => {
+      const modes = ['plan', 'dontAsk', 'default', 'acceptEdits', 'auto', 'bypassPermissions'] as const;
+      const unread = modes.map((permissionMode) => adapter.buildCommand(makeOptions({ permissionMode, shell: 'bash' })));
+      internalsOf(adapter).helpFeatures.seedForTests('/usr/bin/codex', { modelOverride: true, approveForMe: false, execApproveForMe: false });
+      const older = modes.map((permissionMode) => adapter.buildCommand(makeOptions({ permissionMode, shell: 'bash' })));
+
+      expect(older).toEqual(unread);
+      for (const command of older) {
+        expect(command).not.toContain('approvals_reviewer');
+        expect(command).not.toContain('--approve-for-me');
+      }
+    });
+  });
+
+  // From 0.176 a session that names no reviewer, in the workspace-write sandbox with on-request
+  // approval, is answered by Codex's automatic reviewer and not the user (openai/codex#65236).
+  describe('buildCommand - permission modes on a Codex whose help lists --approve-for-me', () => {
+    beforeEach(() => {
+      internalsOf(adapter).helpFeatures.seedForTests('/usr/bin/codex', REVIEWER_FEATURES);
+    });
+
+    it("names the user as the reviewer for 'default', so the column that says it asks still asks", () => {
+      const command = adapter.buildCommand(makeOptions({ permissionMode: 'default', shell: 'bash' }));
+      expect(command).toContain("--sandbox workspace-write --ask-for-approval on-request -c 'approvals_reviewer=user'");
+      expect(command).not.toContain('--approve-for-me');
+    });
+
+    it("names the user as the reviewer for 'plan' too, which also asks on request", () => {
+      const command = adapter.buildCommand(makeOptions({ permissionMode: 'plan', shell: 'bash' }));
+      expect(command).toContain("--sandbox read-only --ask-for-approval on-request -c 'approvals_reviewer=user'");
+    });
+
+    it("launches 'auto' with --approve-for-me alone, which conflicts with --sandbox and --ask-for-approval", () => {
+      const command = adapter.buildCommand(makeOptions({ permissionMode: 'auto', shell: 'bash' }));
+      expect(command).toContain(' --approve-for-me ');
+      expect(command).not.toContain('--sandbox');
+      expect(command).not.toContain('--ask-for-approval');
+      expect(command).not.toContain('approvals_reviewer');
+    });
+
+    it('names no reviewer for the modes that never ask', () => {
+      for (const permissionMode of ['dontAsk', 'acceptEdits', 'bypassPermissions'] as const) {
+        const command = adapter.buildCommand(makeOptions({ permissionMode, shell: 'bash' }));
+        expect(command, permissionMode).not.toContain('approvals_reviewer');
+        expect(command, permissionMode).not.toContain('--approve-for-me');
+      }
+    });
+
+    it('carries the same flags on a resume, which shares the options of a new session', () => {
+      const resumed = (permissionMode: 'default' | 'auto'): string => adapter.buildCommand(makeOptions({
+        permissionMode, resume: true, sessionId: 'sess-1', shell: 'bash',
+      }));
+      expect(resumed('default')).toMatch(/^\/usr\/bin\/codex resume sess-1 /);
+      expect(resumed('default')).toContain("--ask-for-approval on-request -c 'approvals_reviewer=user'");
+      expect(resumed('auto')).toContain(' --approve-for-me ');
+      expect(resumed('auto')).not.toContain('--sandbox');
+    });
+
+    it('quotes the reviewer key for the session shell, bare inside one pair of quotes', () => {
+      for (const shell of ['powershell', 'cmd.exe']) {
+        const command = adapter.buildCommand(makeOptions({ permissionMode: 'default', shell }));
+        expect(command, `reviewer key under ${shell}`).toContain('-c "approvals_reviewer=user"');
+        expect(command).not.toContain('\\"');
+      }
+    });
+
+    it('still reads the model the command was built with, past the reviewer key', () => {
+      const command = adapter.buildCommand(makeOptions({ permissionMode: 'default', model: 'some-model', shell: 'bash' }));
+      expect(adapter.configuredModelFromCommand(command)?.id).toBe('some-model');
+    });
+
+    it("runs a non-interactive 'auto' with --approve-for-me ahead of the subcommand, where a resume takes it too", () => {
+      // `codex exec resume --approve-for-me` is refused ("unexpected argument") on 0.171.0, 0.174.0 and 0.176.0-alpha.30.
+      const exec = adapter.buildCommand(makeOptions({ nonInteractive: true, permissionMode: 'auto', shell: 'bash', prompt: 'go' }));
+      expect(exec).toMatch(/^\/usr\/bin\/codex exec --approve-for-me -C /);
+      expect(exec).not.toContain('--sandbox');
+      const resume = adapter.buildCommand(makeOptions({
+        nonInteractive: true, resume: true, sessionId: 'sess-1', permissionMode: 'auto', shell: 'bash',
+      }));
+      expect(resume).toMatch(/^\/usr\/bin\/codex exec --approve-for-me resume sess-1 /);
+      expect(resume).not.toContain('sandbox_mode');
+    });
+
+    it('names no reviewer on a non-interactive run, which never asks anyone', () => {
+      for (const resume of [false, true]) {
+        const command = adapter.buildCommand(makeOptions({
+          nonInteractive: true, resume, sessionId: 'sess-1', permissionMode: 'default', shell: 'bash',
+        }));
+        expect(command).not.toContain('approvals_reviewer');
+        expect(command).not.toContain('--approve-for-me');
+      }
+    });
+
+    it("keeps a non-interactive 'auto' on the sandbox flag when only the TUI help lists the flag", () => {
+      internalsOf(adapter).helpFeatures.seedForTests('/usr/bin/codex', { ...REVIEWER_FEATURES, execApproveForMe: false });
+      const command = adapter.buildCommand(makeOptions({ nonInteractive: true, permissionMode: 'auto', shell: 'bash', prompt: 'go' }));
+      expect(command).toContain('--sandbox workspace-write');
+      expect(command).not.toContain('--approve-for-me');
+    });
+  });
+
+  describe('the permission entries', () => {
+    it('offer no "Approve for me" until a help read finds the flag, since an older Codex has nothing to launch it with', () => {
+      expect(adapter.permissions.map((entry) => entry.mode)).toEqual(['plan', 'dontAsk', 'default', 'acceptEdits', 'bypassPermissions']);
+      expect(adapter.permissions.map((entry) => entry.mode)).toContain(adapter.defaultPermission);
+    });
+  });
+
+  describe('the help read', () => {
+    const found: AgentInfo = { found: true, path: '/usr/bin/codex', version: '0.171.0' };
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    function stubOtherReads(): void {
+      const { hookTrust, modelCatalog } = internalsOf(adapter);
+      vi.spyOn(hookTrust, 'start').mockImplementation(() => undefined);
+      vi.spyOn(modelCatalog, 'start').mockImplementation(() => undefined);
+    }
+
+    it('starts at a live detection, so the first spawn rarely waits for it', async () => {
+      stubOtherReads();
+      vi.spyOn(internalsOf(adapter).detector, 'detect').mockResolvedValue(found);
+      const read = vi.spyOn(internalsOf(adapter).helpFeatures, 'read');
+      await adapter.detect();
+      expect(read).toHaveBeenCalledWith('/usr/bin/codex');
+    });
+
+    it('does not start for a detection remembered from an earlier launch, which is only shown', async () => {
+      stubOtherReads();
+      vi.spyOn(internalsOf(adapter).detector, 'detect').mockResolvedValue({ ...found, remembered: true });
+      const read = vi.spyOn(internalsOf(adapter).helpFeatures, 'read');
+      await adapter.detect(null, { allowRemembered: true });
+      expect(read).not.toHaveBeenCalled();
+    });
+
+    it('is dropped with the detection cache, so a forced refresh asks the binary again', () => {
+      internalsOf(adapter).helpFeatures.seedForTests('/usr/bin/codex', REVIEWER_FEATURES);
+      adapter.invalidateDetectionCache();
+      expect(adapter.buildCommand(makeOptions({ permissionMode: 'auto' }))).not.toContain('--approve-for-me');
     });
   });
 

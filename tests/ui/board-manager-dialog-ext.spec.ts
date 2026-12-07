@@ -705,8 +705,8 @@ test.describe('BoardManagerDialog extended', () => {
   // A cell prints what the column's own form prints. The form labels a model the way its agent's
   // picker does (a reported display name, else the raw id) and a permission in its agent's own
   // words, so the table must too: it used to humanize every id with its own formatter ("Gpt 5.5")
-  // and word every agent's permission in Claude's terms. Codex's 'default' is also longer than the
-  // Permissions column, which is what pins the ellipsis and the full text in the tooltip.
+  // and word every agent's permission in Claude's terms. Codex's 'acceptEdits' is also longer than
+  // the Permissions column, which is what pins the ellipsis and the full text in the tooltip.
   test('overview labels a column the way its form does, and ellipsizes what does not fit', async () => {
     await setAgentListOverrides({
       codex: { found: true, capabilities: { supportsModelOverride: true, models: ['gpt-5.5'], effortLevels: [] } },
@@ -725,8 +725,8 @@ test.describe('BoardManagerDialog extended', () => {
       await expect(modelInput).toHaveValue('gpt-5.5');
       const permissionInput = dialog.locator('input[data-testid="column-permission-mode"]');
       await permissionInput.click();
-      await page.locator('[data-testid="column-permission-mode-option-default"]').click();
-      await expect(permissionInput).toHaveValue('Automatically Edit, Ask When Needed');
+      await page.locator('[data-testid="column-permission-mode-option-acceptEdits"]').click();
+      await expect(permissionInput).toHaveValue('Workspace Write, Never Ask');
 
       await dialog.locator('[data-testid="board-manager-tab-all"]').click();
       const cells = dialog.locator('[data-testid="board-manager-overview-row"]').filter({ hasText: 'Code Review' }).locator('td');
@@ -739,7 +739,7 @@ test.describe('BoardManagerDialog extended', () => {
       await expect(effort).toHaveText('Default');
       await expect(effort).toHaveAccessibleDescription('Default');
       const permission = cells.nth(5).locator('[data-state="changed"]');
-      await expect(permission).toHaveAccessibleDescription('Automatically Edit, Ask When Needed');
+      await expect(permission).toHaveAccessibleDescription('Workspace Write, Never Ask');
       const label = await permission.locator('span').evaluate((element) => ({
         textOverflow: getComputedStyle(element).textOverflow,
         clipped: element.scrollWidth > element.clientWidth,
@@ -790,13 +790,13 @@ test.describe('BoardManagerDialog extended', () => {
       const permissionInput = dialog.locator('input[data-testid="column-permission-mode"]');
       await permissionInput.click();
       await page.locator('[data-testid="column-permission-mode-option-default"]').click();
-      await expect(permissionInput).toHaveValue('Automatically Edit, Ask When Needed');
+      await expect(permissionInput).toHaveValue('Ask for approval');
 
       await dialog.locator('[data-testid="board-manager-tab-all"]').click();
       const cells = dialog.locator('[data-testid="board-manager-overview-row"]').filter({ hasText: 'Code Review' }).locator('td');
       // Column order: name, Start, Agent, Model, Effort, Permissions.
       const permission = cells.nth(5).locator('[data-state="changed"]');
-      await expect(permission).toHaveText('Automatically Edit, Ask When Needed');
+      await expect(permission).toHaveText('Ask for approval');
 
       await closeManager();
     } finally {

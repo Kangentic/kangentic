@@ -10,11 +10,13 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const discoverMock = vi.fn();
 vi.mock('../../src/main/agent/adapters/codex/capability-discovery', () => ({
-  discoverCodexCapabilities: (cliPath: string, readCatalog?: (target: null) => Promise<unknown>) => discoverMock(cliPath, readCatalog),
+  discoverCodexCapabilities: (cliPath: string, readCatalog?: (target: null) => Promise<unknown>, readModelFlag?: () => Promise<boolean>) =>
+    discoverMock(cliPath, readCatalog, readModelFlag),
 }));
 
 import { CodexAdapter } from '../../src/main/agent/adapters/codex/codex-adapter';
 import { CodexModelCatalogCache, type CodexModelCatalog } from '../../src/main/agent/adapters/codex/model-catalog';
+import { CodexHelpFeaturesCache } from '../../src/main/agent/adapters/codex/help-features';
 import type { CliTarget } from '../../src/main/agent/shared/cli-target';
 
 const CATALOG: CodexModelCatalog = { models: ['model-a'], displayNames: {}, effortLevels: ['low'], effortsByModel: { 'model-a': ['low'] } };
@@ -23,12 +25,22 @@ const CATALOG: CodexModelCatalog = { models: ['model-a'], displayNames: {}, effo
  * An adapter whose model list read answers `catalog` (or fails), with no
  * app-server run: its cache is built on the cache's own reader parameter.
  */
-function adapterReading(read: (cliPath: string, target: CliTarget | null) => Promise<CodexModelCatalog | null>): CodexAdapter {
+function adapterReading(
+  read: (cliPath: string, target: CliTarget | null) => Promise<CodexModelCatalog | null>,
+  helpText: () => Promise<string> = async () => '',
+): CodexAdapter {
   const adapter = new CodexAdapter();
-  // The clock looks Date.now up on each call, so a test that mocks it moves the cache's clock too.
-  Object.assign(adapter, { modelCatalog: new CodexModelCatalogCache(read, () => Date.now()) });
+  Object.assign(adapter, {
+    // The clock looks Date.now up on each call, so a test that mocks it moves the cache's clock too.
+    modelCatalog: new CodexModelCatalogCache(read, () => Date.now()),
+    // The help read answers `helpText` for `codex --help` and for `codex exec --help`, with no CLI run.
+    helpFeatures: new CodexHelpFeaturesCache(helpText, async () => null),
+  });
   return adapter;
 }
+
+/** One option line as clap prints it, six columns in. */
+const HELP_WITH_APPROVE_FOR_ME = 'Options:\n      --approve-for-me\n          Route approval requests through automatic review\n';
 
 beforeEach(() => {
   discoverMock.mockReset();
@@ -163,6 +175,41 @@ describe('CodexAdapter.discoverCapabilities cache', () => {
     await adapter.discoverCapabilities('/usr/bin/codex');
     expect(targetsRead).toHaveLength(1);
     expect(targetsRead[0]).toBe(wslTarget);
+  });
+
+  // A column offers the modes this list names. "Approve for me" on a Codex without the flag would
+  // launch as "Ask for approval", and left out of one with it, the mode could not be picked at all.
+  describe('the permission entries', () => {
+    it('add "Approve for me" after "Ask for approval" when this Codex\'s help lists the flag, and keep it in the cached answer', async () => {
+      const adapter = adapterReading(async () => CATALOG, async () => HELP_WITH_APPROVE_FOR_ME);
+      const first = await adapter.discoverCapabilities('/usr/bin/codex');
+      const modes = first.permissions?.map((entry) => entry.mode);
+      expect(modes).toEqual(['plan', 'dontAsk', 'default', 'auto', 'acceptEdits', 'bypassPermissions']);
+      expect(first.permissions?.find((entry) => entry.mode === 'auto')?.label).toBe('Approve for me');
+
+      const cached = await adapter.discoverCapabilities('/usr/bin/codex');
+      expect(discoverMock).toHaveBeenCalledTimes(1);
+      expect(cached.permissions).toEqual(first.permissions);
+    });
+
+    it('are left to the adapter\'s own list when the help lists no such flag, or cannot be read', async () => {
+      const older = adapterReading(async () => CATALOG);
+      expect((await older.discoverCapabilities('/usr/bin/codex')).permissions).toBeUndefined();
+
+      const unreadable = adapterReading(async () => CATALOG, async () => { throw new Error('codex did not answer'); });
+      expect((await unreadable.discoverCapabilities('/usr/bin/codex')).permissions).toBeUndefined();
+    });
+
+    it('answer discovery\'s model flag question from the same help read', async () => {
+      const adapter = adapterReading(async () => CATALOG, async () => '  -m, --model <MODEL>\n          Model the agent should use\n');
+      let modelFlag: boolean | undefined;
+      discoverMock.mockImplementationOnce(async (_cliPath: string, _readCatalog: unknown, readModelFlag?: () => Promise<boolean>) => {
+        modelFlag = await readModelFlag?.();
+        return { supportsModelOverride: modelFlag ?? false, effortLevels: [] };
+      });
+      await adapter.discoverCapabilities('/usr/bin/codex');
+      expect(modelFlag).toBe(true);
+    });
   });
 
   it('asks again on a forced refresh and after the detection cache is reset', async () => {

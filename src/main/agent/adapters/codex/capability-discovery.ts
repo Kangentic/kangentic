@@ -14,11 +14,10 @@
  * 3. Session history in ~/.codex/sessions directory (JSONL init events + turn_context)
  */
 
-import { execAsync, execFileAsync } from '../../../utility-process/off-main-exec';
-import { quoteCmdExecutable } from '../../../../shared/shell-quote';
 import path from 'node:path';
-import { execCliForTarget, resolveCliTarget, type CliTarget } from '../../shared/cli-target';
+import { resolveCliTarget, type CliTarget } from '../../shared/cli-target';
 import { codexHomeDir } from './config-toml';
+import { helpListsModelFlag, readCodexHelpText } from './help-features';
 import type { CodexModelCatalog } from './model-catalog';
 import {
   listMostRecentDirs,
@@ -30,42 +29,13 @@ import {
 import type { AgentCapabilities } from '../../../../shared/types';
 
 
-const HELP_TIMEOUT_MS = 5000;
-
-/**
- * Run `<cliPath> --help` and capture stdout.
- * On Windows, use shell invocation; on Unix, use direct execFile. A Codex
- * installed in a WSL distro runs there.
- */
-async function readHelpText(cliPath: string, target: CliTarget | null): Promise<string> {
-  if (target) {
-    const { stdout } = await execCliForTarget(target, ['--help'], { timeout: HELP_TIMEOUT_MS, maxBuffer: 1024 * 1024 });
-    return stdout;
-  }
-  if (process.platform === 'win32') {
-    const { stdout } = await execAsync(`${quoteCmdExecutable(cliPath)} --help`, {
-      timeout: HELP_TIMEOUT_MS,
-      windowsHide: true,
-      maxBuffer: 1024 * 1024,
-    });
-    return stdout;
-  }
-  const { stdout } = await execFileAsync(cliPath, ['--help'], {
-    timeout: HELP_TIMEOUT_MS,
-    maxBuffer: 1024 * 1024,
-  });
-  return stdout;
-}
-
 /**
  * Parse `codex --help` to detect if --model flag is supported.
  * Returns true if the help text mentions a --model flag.
  */
 async function detectModelFlagSupport(cliPath: string, target: CliTarget | null): Promise<boolean> {
   try {
-    const helpText = await readHelpText(cliPath, target);
-    // Look for --model or -m flag pattern
-    return /--model\s+<|--model\s+[A-Za-z]|-m\s+<|-m\s+[A-Za-z]/.test(helpText);
+    return helpListsModelFlag(await readCodexHelpText(cliPath, target));
   } catch {
     // If help fails, assume no model support
     return false;
@@ -134,12 +104,16 @@ async function scanCodexSessionHistory(target: CliTarget | null): Promise<string
  *   Empty when the list could not be read, which hides the Effort row as before.
  *
  * `readCatalog` gives the model list for the resolved target, or null; the
- * adapter passes its cache's bounded wait. Best-effort: always returns a
- * capabilities object even if detection partially fails.
+ * adapter passes its cache's bounded wait. `readModelFlag` answers whether the
+ * help lists `--model`; the adapter passes its own help read
+ * (`CodexHelpFeaturesCache`), so one `codex --help` serves this and the
+ * builder's flags. Best-effort: always returns a capabilities object even if
+ * detection partially fails.
  */
 export async function discoverCodexCapabilities(
   cliPath: string,
   readCatalog?: (target: CliTarget | null) => Promise<CodexModelCatalog | null>,
+  readModelFlag?: () => Promise<boolean>,
 ): Promise<AgentCapabilities> {
   // A Codex installed in a WSL distro: its --help runs there, and its session
   // history is in the distro's CODEX_HOME. A distro whose facts cannot be read
@@ -148,7 +122,7 @@ export async function discoverCodexCapabilities(
   if (target === undefined) return { supportsModelOverride: false, effortLevels: [] };
   let supportsModelOverride = false;
   try {
-    supportsModelOverride = await detectModelFlagSupport(cliPath, target);
+    supportsModelOverride = readModelFlag ? await readModelFlag() : await detectModelFlagSupport(cliPath, target);
   } catch {
     // Flag detection failure - continue with assumed no support
   }

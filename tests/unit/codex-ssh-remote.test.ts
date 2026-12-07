@@ -88,13 +88,19 @@ interface FakeCodex {
   appServerRuns: HostCommandRequest[];
   removed: HostCommandRequest[];
   version: string;
+  /** What `codex --help` and `codex exec --help` print. An older Codex's by default: no `--approve-for-me`. */
+  help: string;
 }
+
+/** One option line as clap prints it, six columns in. */
+const HELP_WITH_APPROVE_FOR_ME = 'Options:\n      --approve-for-me\n          Route approval requests through automatic review\n';
 
 /** Installs a `codex`, an `sh` that makes the scratch folder and an `rm` on the fake host. */
 function installCodex(host: FakeSshHost, answer: (request: HostCommandRequest) => HostCommandResult = () => ok(`${JSON.stringify({ id: 1, result: {} })}\n${hooksListReply()}`)): FakeCodex {
-  const fake: FakeCodex = { appServerRuns: [], removed: [], version: 'codex-cli 0.163.0' };
+  const fake: FakeCodex = { appServerRuns: [], removed: [], version: 'codex-cli 0.163.0', help: 'Options:\n  -m, --model <MODEL>\n' };
   host.commandResults.set('codex', (request) => {
     if (request.args[0] === '--version') return ok(`${fake.version}\n`);
+    if (request.args.at(-1) === '--help') return ok(fake.help);
     fake.appServerRuns.push(request);
     return answer(request);
   });
@@ -305,6 +311,27 @@ describe('a Codex session on a remote host', () => {
 
       expect(spawn.command).not.toContain('hooks.');
       expect(workspace.host.commands.map((request) => request.file)).toEqual(['codex']);
+    });
+  });
+
+  // The host's Codex is not this computer's: a flag only one of them knows must follow the host's own help.
+  describe('its permission flags', () => {
+    it('follow the host\'s own help: the reviewer key and --approve-for-me only where that Codex lists the flag', async () => {
+      const workspace = await newWorkspace();
+      const fake = installCodex(workspace.host);
+      const adapter = new CodexAdapter();
+      const older = await spawnOnHost(adapter, workspace, 'codex', { permissionMode: 'auto' });
+      expect(older.command).toContain('--sandbox workspace-write --ask-for-approval on-request');
+      expect(older.command).not.toContain('--approve-for-me');
+
+      // The host's Codex is updated: the next spawn reads the new version's help.
+      fake.version = 'codex-cli 0.176.0';
+      fake.help = HELP_WITH_APPROVE_FOR_ME;
+      const reviewed = await spawnOnHost(adapter, workspace, 'codex', { permissionMode: 'auto' });
+      expect(reviewed.command).toContain(' --approve-for-me ');
+      expect(reviewed.command).not.toContain('--sandbox');
+      const asked = await spawnOnHost(adapter, workspace, 'codex', { permissionMode: 'default' });
+      expect(asked.command).toContain("--ask-for-approval on-request -c 'approvals_reviewer=user'");
     });
   });
 

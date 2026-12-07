@@ -85,6 +85,33 @@ describe('listAgents - pasted-image capability fields', () => {
   });
 });
 
+// A column's permission dropdown reads the entry's list. An agent whose modes depend on the
+// installed CLI names them in its capabilities, and the entry must show those, not the adapter's.
+describe('listAgents - permission entries', () => {
+  const ADAPTER_LIST = [{ mode: 'default', label: 'Ask for approval' }];
+  const CLI_LIST = [...ADAPTER_LIST, { mode: 'auto', label: 'Approve for me' }];
+
+  it('lists the entries the installed CLI reported in place of the adapter\'s own, and the adapter\'s when it reported none', async () => {
+    const found = async () => ({ found: true, path: '/mock/bin/agent', version: '1.0.0' });
+    const adaptersByName: Record<string, object> = {
+      'cli-names-its-modes': { ...buildFakeAdapter(), permissions: ADAPTER_LIST, detect: found, discoverCapabilities: async () => ({ permissions: CLI_LIST }) },
+      'cli-names-none': { ...buildFakeAdapter(), permissions: ADAPTER_LIST, detect: found, discoverCapabilities: async () => ({ models: ['alpha'] }) },
+      'not-installed': { ...buildFakeAdapter(), permissions: ADAPTER_LIST },
+    };
+    mockRegistryList.mockReturnValue(Object.keys(adaptersByName));
+    mockGetOrThrow.mockImplementation((name: string) => adaptersByName[name]);
+
+    const agents = await listAgents({});
+
+    const permissionsByName = Object.fromEntries(agents.map((entry) => [entry.name, entry.permissions]));
+    expect(permissionsByName).toEqual({
+      'cli-names-its-modes': CLI_LIST,
+      'cli-names-none': ADAPTER_LIST,
+      'not-installed': ADAPTER_LIST,
+    });
+  });
+});
+
 // Settings > Workflows offers only the agents the entry flags, so the flag has to
 // be the adapter's own capabilities together, through the real build: Kangentic's
 // MCP server per session, and a conversation it can resume. Read-only launch is

@@ -7,6 +7,7 @@ import { cliPathForTarget, type CliPlace, type CliTarget } from '../../shared/cl
 import { copyWslHookScriptInto, prepareWslHookTransport, wslReachesLoopback } from '../../shared/wsl-hook-transport';
 import { kangenticMcpServer, type KangenticMcpServer } from '../../shared/kangentic-mcp-server';
 import { buildHooks, buildCodexHookOverrides, CODEX_EVENT_BRIDGE_COPY_NAME, CODEX_WSL_HOOK_COPY_NAME, type CodexHookSet } from './hook-manager';
+import type { CodexHelpFeatures } from './help-features';
 import { TASK_PROCESS_TAG_ENV, isValidTaskTagValue } from '../../../pty/process-tag/task-process-tag';
 import type { PermissionMode } from '../../../../shared/types';
 
@@ -52,6 +53,12 @@ export interface CodexCommandOptions {
    */
   codexHookSet?: CodexHookSet;
   /**
+   * What this Codex's own `--help` lists (`CodexHelpFeaturesCache`), or
+   * null/absent when nothing has read it: the session then launches on the
+   * flags every Codex takes.
+   */
+  codexHelpFeatures?: CodexHelpFeatures | null;
+  /**
    * A Codex installed in a WSL distro (`CommandOptions.cliTarget`): named by
    * the path the distro sees, its working directory too, and its hooks run the
    * WSL hook transport's script instead of the node bridge.
@@ -60,41 +67,88 @@ export interface CodexCommandOptions {
 }
 
 /**
+ * THE `-c` KEYS. Codex 0.176 takes only a fixed list of keys through `-c` and
+ * stops on any other ("unknown configuration field ... for -c/--config",
+ * `legacy_keys` in `codex-rs/utils/cli/src/config_override.rs`); 0.174.0 and
+ * older ignore an unknown key with a warning. Every key this builder passes
+ * (the MCP server in both forms, the hooks and their trust state, the task
+ * tag, the update check, the reasoning effort, the exec resume sandbox and the
+ * approvals reviewer) loaded on 0.171.0, 0.174.0 and 0.176.0-alpha.30.
+ * `scripts/probe-codex-config-overrides.mjs` asks a binary that question with
+ * the overrides this builder emits. Run it against a new Codex before adding a
+ * key here, and when a release note mentions the list.
+ */
+
+/**
+ * Who answers an approval request: the user. Codex's "Ask for approval" and
+ * "Read Only" entries set this reviewer (`tui/src/chatwidget/permissions_menu.rs`
+ * at 0.176.0-alpha.30), and from 0.176 a session that leaves it unset on
+ * OpenAI's provider, in the workspace-write sandbox with on-request approval,
+ * goes to Codex's automatic reviewer instead (openai/codex#65236). That is
+ * Kangentic's Default mode exactly, so a column that says the user is asked
+ * would stop asking. With the key, 0.174.0 and 0.176.0-alpha.30 both showed
+ * the prompt and fired PermissionRequest (`scripts/capture-codex-pty.js`
+ * against its stand-in model).
+ *
+ * A `-c` key and not a flag, because Codex has no flag for it: the flags reach
+ * the automatic reviewer (`--approve-for-me`) and no approval at all, never
+ * "ask the user". It applies to this process only and writes nothing, as
+ * `sandbox_mode` does for `codex exec resume` below. Same QUOTING CONTRACT as
+ * the other overrides: a bare value, no quotes.
+ */
+const USER_REVIEWER_OVERRIDE = 'approvals_reviewer=user';
+
+/** Codex's own flag for its automatic reviewer in the workspace-write sandbox. */
+const APPROVE_FOR_ME_FLAG = '--approve-for-me';
+
+/**
  * Map Kangentic's PermissionMode to Codex CLI sandbox + approval flags.
  *
  * Codex no longer ships `--full-auto`; everything is now expressed via the
  * pair `--sandbox <mode>` and `--ask-for-approval <policy>`. Mappings:
- *   plan        → Safe read-only browsing (model can request escalation)
+ *   plan        → Read-only, model asks the user to escalate
  *   dontAsk     → Read-only non-interactive (CI; failures returned to model)
- *   default     → Workspace-write, model decides when to ask
+ *   default     → Workspace-write, model decides when to ask the user
  *   acceptEdits → Workspace-write, never ask (replaces old --full-auto)
- *   auto        → Workspace-write, model decides when to ask
+ *   auto        → Workspace-write, Codex's automatic reviewer answers
  *   bypass      → Dangerous full access (no sandbox, no approval)
  *
- * `default` and `auto` launch alike. Codex 0.154.0 accepts only `on-request`
- * and `never` for `--ask-for-approval` and exits 2 on `untrusted` ("invalid
- * value 'untrusted'"), which `default` used to pass, so no Default-mode Codex
- * task started at all.
+ * Codex 0.154.0 accepts only `on-request` and `never` for
+ * `--ask-for-approval` and exits 2 on `untrusted` ("invalid value
+ * 'untrusted'"), which `default` used to pass, so no Default-mode Codex task
+ * started at all.
+ *
+ * Two of these depend on what this Codex's `--help` lists (`features`,
+ * `help-features.ts`). With `--approve-for-me` listed, the two modes that ask
+ * name the user as the reviewer (USER_REVIEWER_OVERRIDE), and `auto` is the
+ * flag alone: it sets the sandbox and the approval policy itself and conflicts
+ * with `--sandbox` and, in the TUI, `--ask-for-approval`. Without it (an older
+ * Codex, or a help nothing has read), `auto` launches as `default` does and
+ * no reviewer is named: that Codex has only the user to ask.
  */
-function mapPermissionMode(mode: PermissionMode): string[] {
+function mapPermissionMode(mode: PermissionMode, features: CodexHelpFeatures | null | undefined, shell: string | undefined): string[] {
+  const hasReviewer = Boolean(features?.approveForMe);
+  const userReviews = hasReviewer ? ['-c', quoteArg(USER_REVIEWER_OVERRIDE, shell)] : [];
   switch (mode) {
     case 'plan':
-      return ['--sandbox', 'read-only', '--ask-for-approval', 'on-request'];
+      return ['--sandbox', 'read-only', '--ask-for-approval', 'on-request', ...userReviews];
     case 'dontAsk':
       return ['--sandbox', 'read-only', '--ask-for-approval', 'never'];
     case 'default':
-      return ['--sandbox', 'workspace-write', '--ask-for-approval', 'on-request'];
+      return ['--sandbox', 'workspace-write', '--ask-for-approval', 'on-request', ...userReviews];
     case 'acceptEdits':
       return ['--sandbox', 'workspace-write', '--ask-for-approval', 'never'];
     case 'auto':
-      return ['--sandbox', 'workspace-write', '--ask-for-approval', 'on-request'];
+      return hasReviewer
+        ? [APPROVE_FOR_ME_FLAG]
+        : ['--sandbox', 'workspace-write', '--ask-for-approval', 'on-request'];
     case 'bypassPermissions':
       return ['--dangerously-bypass-approvals-and-sandbox'];
   }
 }
 
 /**
- * The permission mode for a `codex exec` run, which never asks for approval.
+ * The permission mode for a `codex exec` run, which never asks the user.
  *
  * `codex exec --help` (codex-cli 0.163.0) lists `-s/--sandbox` and
  * `--dangerously-bypass-approvals-and-sandbox` but no `-a/--ask-for-approval`,
@@ -102,11 +156,24 @@ function mapPermissionMode(mode: PermissionMode): string[] {
  * resume carries the sandbox as `-c sandbox_mode=<mode>`, the config key
  * `--sandbox` sets (https://learn.chatgpt.com/docs/config-file/config-reference).
  * The same QUOTING CONTRACT as the other overrides: a bare value, no quotes.
+ *
+ * `auto` is `--approve-for-me` where `codex exec --help` lists it. It goes
+ * before the subcommand (`rootFlags`), where a resume takes it too: `codex
+ * exec --approve-for-me resume <id>` parses on 0.171.0, 0.174.0 and
+ * 0.176.0-alpha.30, and `codex exec resume --approve-for-me` is refused on all
+ * three ("unexpected argument"). It conflicts with `--sandbox`, so nothing
+ * else names the sandbox then.
  */
-function mapExecPermissionMode(mode: PermissionMode, resume: boolean, shell: string | undefined): string[] {
-  if (mode === 'bypassPermissions') return ['--dangerously-bypass-approvals-and-sandbox'];
+function mapExecPermissionMode(
+  mode: PermissionMode,
+  resume: boolean,
+  features: CodexHelpFeatures | null | undefined,
+  shell: string | undefined,
+): { rootFlags: string[]; flags: string[] } {
+  if (mode === 'bypassPermissions') return { rootFlags: [], flags: ['--dangerously-bypass-approvals-and-sandbox'] };
+  if (mode === 'auto' && features?.execApproveForMe) return { rootFlags: [APPROVE_FOR_ME_FLAG], flags: [] };
   const sandbox = mode === 'plan' || mode === 'dontAsk' ? 'read-only' : 'workspace-write';
-  return resume ? ['-c', quoteArg(`sandbox_mode=${sandbox}`, shell)] : ['--sandbox', sandbox];
+  return { rootFlags: [], flags: resume ? ['-c', quoteArg(`sandbox_mode=${sandbox}`, shell)] : ['--sandbox', sandbox] };
 }
 
 /** A reasoning effort value the QUOTING CONTRACT can carry bare. */
@@ -331,7 +398,19 @@ function buildHookArgs(options: CodexCommandOptions): string[] {
     );
     return [];
   }
-  return [...buildCodexHookOverrides(inDistro ? 'wsl' : 'node', options.codexHookSet ?? 'base'), stateOverride].flatMap((value) => ['-c', quoteArg(value, options.shell)]);
+  const overrides = buildCodexHookOverrides(inDistro ? 'wsl' : 'node', options.codexHookSet ?? 'base', { approvalWait: !reviewerAnswersApprovals(options) });
+  return [...overrides, stateOverride].flatMap((value) => ['-c', quoteArg(value, options.shell)]);
+}
+
+/**
+ * Whether this launch passes `--approve-for-me`, so Codex's reviewer answers
+ * its approval requests and the user is not asked (see buildCodexHookOverrides
+ * for what that means for the PermissionRequest hook).
+ */
+function reviewerAnswersApprovals(options: CodexCommandOptions): boolean {
+  if (options.permissionMode !== 'auto') return false;
+  const features = options.codexHelpFeatures;
+  return Boolean(options.nonInteractive ? features?.execApproveForMe : features?.approveForMe);
 }
 
 export class CodexCommandBuilder {
@@ -361,7 +440,10 @@ export class CodexCommandBuilder {
     // `-q --json` this used to pass came from the retired TypeScript CLI, and
     // 0.163.0's `codex --help` lists neither.
     const execRun = Boolean(options.nonInteractive);
-    if (execRun) parts.push('exec');
+    const execPermission = execRun
+      ? mapExecPermissionMode(options.permissionMode, isResume, options.codexHelpFeatures, shell)
+      : null;
+    if (execPermission) parts.push('exec', ...execPermission.rootFlags);
 
     if (isResume) {
       // Resume is a subcommand: codex [exec] resume <sessionId> ...
@@ -382,9 +464,9 @@ export class CodexCommandBuilder {
     }
 
     // Approval mode
-    parts.push(...(execRun
-      ? mapExecPermissionMode(options.permissionMode, isResume, shell)
-      : mapPermissionMode(options.permissionMode)));
+    parts.push(...(execPermission
+      ? execPermission.flags
+      : mapPermissionMode(options.permissionMode, options.codexHelpFeatures, shell)));
 
     // Skip the optional cloud ChatGPT Apps MCP connector, which can hang
     // startup at "Booting MCP server: codex_apps" (openai/codex#20167).

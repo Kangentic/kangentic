@@ -328,6 +328,13 @@ export interface AgentCapabilities {
    * any from the CLI.
    */
   modelAliases?: ModelAliasOption[];
+  /**
+   * The permission entries this CLI offers, in place of the adapter's own
+   * list, for an agent whose modes depend on the installed version (Codex
+   * offers "Approve for me" only where its `--help` lists the flag). Absent
+   * for every other agent, and the adapter's list is used.
+   */
+  permissions?: AgentPermissionEntry[];
 }
 
 /** One floating model selector, see `AgentCapabilities.modelAliases`. */
@@ -4227,11 +4234,14 @@ export const DEFAULT_PERMISSIONS: AgentPermissionEntry[] = [
 
 /**
  * Get label for a mode from a permissions list. Takes any string, since a stored
- * mode can predate the list or belong to another agent; an unknown one reads back
- * as itself.
+ * mode can predate the list or belong to another agent. A mode the list lacks
+ * reads as its general name (a column set to "Approve for me" whose Codex was
+ * since replaced by one without it), and an unknown one reads back as itself.
  */
 export function getPermissionLabel(permissions: AgentPermissionEntry[], mode: string): string {
-  return permissions.find((entry) => entry.mode === mode)?.label ?? mode;
+  return permissions.find((entry) => entry.mode === mode)?.label
+    ?? DEFAULT_PERMISSIONS.find((entry) => entry.mode === mode)?.label
+    ?? mode;
 }
 
 /** Resolve the default permission mode for an agent from the detection list. */

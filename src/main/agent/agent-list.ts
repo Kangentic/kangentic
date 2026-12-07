@@ -228,6 +228,8 @@ function entryOf(
 ): AgentDetectionInfo {
   return {
     ...adapterFacts(agentName, adapter),
+    // A CLI whose modes depend on its installed version names its own list.
+    ...(capabilities?.permissions ? { permissions: capabilities.permissions } : {}),
     found: info.found,
     path: info.path,
     version: info.version,

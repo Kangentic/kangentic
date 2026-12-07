@@ -15,6 +15,8 @@ import { CODEX_WSL_HOOK_COPY_NAME } from './hook-manager';
 import type { RemoteFileDeclaration } from '../../shared/remote-files';
 import { shimFamilyKey } from '../../shared/shim-family-key';
 import { discoverCodexCapabilities } from './capability-discovery';
+import { CodexHelpFeaturesCache } from './help-features';
+import { codexPermissions } from './permissions';
 import { CodexModelCatalogCache, CATALOG_DISCOVERY_WAIT_MS, CATALOG_TTL_MS, FAILED_READ_RETRY_MS, catalogAcceptsEffort } from './model-catalog';
 import { codexEffortExecArgs } from './command-builder';
 import { codexTranscriptToolCounts, codexTranscriptToolResultTokens, codexTranscriptUsage } from './transcript-usage';
@@ -36,8 +38,21 @@ import type { AgentPermissionEntry, AgentStartupScreen, PermissionMode, AdapterR
 import type { AnswerFromContextOptions } from '../../agent-adapter';
 import { ActivityDetection } from '../../../../shared/types';
 
-/** How long a spawn waits for the hook trust and model list reads before going without them. */
+/** How long a spawn waits for the hook trust, model list and help reads before going without them. */
 const SPAWN_READS_SETTLE_MS = 8_000;
+
+/** `work`, or `timeoutMs`, whichever ends first. `work` never rejects. */
+async function boundedWait(work: Promise<void>, timeoutMs: number): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    work,
+    new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, timeoutMs);
+      timer.unref?.();
+    }),
+  ]);
+  if (timer) clearTimeout(timer);
+}
 
 /**
  * Codex CLI adapter - wraps CodexDetector, CodexCommandBuilder, and
@@ -67,13 +82,9 @@ export class CodexAdapter implements AgentAdapter {
   readonly capturesInteractiveSessionId = true;
   // `-c mcp_servers.kangentic.*` overrides, the token in the session's env.
   readonly kangenticMcp = 'per-session' as const;
-  readonly permissions: AgentPermissionEntry[] = [
-    { mode: 'plan', label: 'Safe Read-Only Browsing' },
-    { mode: 'dontAsk', label: 'Read-Only Non-Interactive (CI)' },
-    { mode: 'default', label: 'Automatically Edit, Ask When Needed' },
-    { mode: 'acceptEdits', label: 'Auto (Preset)' },
-    { mode: 'bypassPermissions', label: 'Dangerous Full Access' },
-  ];
+  // The entries every Codex has. A Codex whose `--help` lists `--approve-for-me`
+  // also offers "Approve for me", through `discoverCapabilities` (permissions.ts).
+  readonly permissions: AgentPermissionEntry[] = codexPermissions(false);
   readonly defaultPermission: PermissionMode = 'acceptEdits';
 
   /**
@@ -111,12 +122,23 @@ export class CodexAdapter implements AgentAdapter {
   /** Codex's own model list, per binary (model-catalog.ts). */
   private readonly modelCatalog = new CodexModelCatalogCache();
 
+  /** The flags this Codex's own `--help` lists, per binary and per SSH host (help-features.ts). */
+  private readonly helpFeatures = new CodexHelpFeaturesCache();
+
   /**
-   * The last whole `discoverCapabilities` answer per binary, and how long it is kept. Not dropped
-   * when the detector sees the binary replaced (`onCliReplaced`), unlike Claude's `--help` cache:
-   * every entry here expires on its own time to live.
+   * The last whole `discoverCapabilities` answer per binary, and how long it is kept. Every entry
+   * expires on its own time to live, and one is dropped when the detector sees its binary replaced,
+   * since the permission entries in it follow that binary's `--help`.
    */
   private readonly capabilitiesCache = new Map<string, { capabilities: AgentCapabilities; at: number; ttlMs: number }>();
+
+  constructor() {
+    // An update in place leaves the path as it was, and the flags kept for it describe the old CLI.
+    this.detector.onCliReplaced((cliPath) => {
+      this.helpFeatures.forget(cliPath);
+      this.capabilitiesCache.delete(shimFamilyKey(cliPath));
+    });
+  }
 
   /**
    * Resume appends to the same rollout (`open_rollout_for_append` in
@@ -184,6 +206,8 @@ export class CodexAdapter implements AgentAdapter {
     // shown, and each read starts a `codex app-server`. A spawn detects live,
     // which starts both reads, and `ensureTrust` waits for them.
     if (info.found && info.path && !info.remembered) {
+      // report-ok: a help that cannot be read leaves the builder on the flags every Codex takes, and `ensureTrust` asks again.
+      void this.helpFeatures.read(info.path).catch(() => undefined);
       if (!info.cliTarget) {
         this.hookTrust.start(info.path);
         this.modelCatalog.start(info.path);
@@ -202,6 +226,7 @@ export class CodexAdapter implements AgentAdapter {
   invalidateDetectionCache(): void {
     this.detector.invalidateCache();
     this.capabilitiesCache.clear();
+    this.helpFeatures.clear();
   }
 
   /**
@@ -239,17 +264,27 @@ export class CodexAdapter implements AgentAdapter {
     await ensureWorktreeTrust(workingDirectory, place ?? null);
     // A Codex on a host is never detected here, so its hook trust is read now, from the host, once
     // per host and version. A host without a Codex answers no version, and its session goes without hooks.
+    // Its `--help` is read there too, once per version, for the flags the builder passes only where listed.
+    let hostHelp: Promise<void> = Promise.resolve();
     if (place?.kind === 'ssh') {
       const version = await readHostCodexVersion(place).catch(() => null);
-      if (version) this.hookTrust.startOnHost(place, version);
+      if (version) {
+        this.hookTrust.startOnHost(place, version);
+        hostHelp = this.helpFeatures.readOnHost(place, version);
+      }
     }
-    // Every spawn path awaits this before buildCommand, which reads both
-    // results synchronously. A read still running after the bound leaves this
-    // session without hooks, or without its effort override, rather than
-    // holding the spawn. The two reads run at once, so the wait is the longer.
+    // Every spawn path awaits this before buildCommand, which reads each
+    // result synchronously. A read still running after the bound leaves this
+    // session without hooks, without its effort override, or on the flags every
+    // Codex takes, rather than holding the spawn. The reads run at once, so the
+    // wait is the longest. A launch that listed this Codex from an earlier run's
+    // record ran no `--help` for it, so the spawn asks (`liveFoundPaths`).
     await Promise.all([
       this.hookTrust.settle(SPAWN_READS_SETTLE_MS),
       this.modelCatalog.settle(SPAWN_READS_SETTLE_MS),
+      place?.kind === 'ssh'
+        ? boundedWait(hostHelp, SPAWN_READS_SETTLE_MS)
+        : this.helpFeatures.settle(this.detector.liveFoundPaths(), SPAWN_READS_SETTLE_MS),
     ]);
   }
 
@@ -287,6 +322,9 @@ export class CodexAdapter implements AgentAdapter {
       codexHookSet: options.cliTarget?.kind === 'ssh'
         ? this.hookTrust.hookSetForHost(options.cliTarget.hostId)
         : this.hookTrust.hookSetFor(agentPath),
+      codexHelpFeatures: options.cliTarget?.kind === 'ssh'
+        ? this.helpFeatures.featuresForHost(options.cliTarget.hostId)
+        : this.helpFeatures.featuresFor(agentPath),
     });
     // buildCodexCommand sweeps any stale legacy `.codex/hooks.json` in the
     // project root whenever eventsOutputPath is present. Hold that root until
@@ -557,13 +595,19 @@ export class CodexAdapter implements AgentAdapter {
     if (!forceRefresh && cached && Date.now() - cached.at < cached.ttlMs) return structuredClone(cached.capabilities);
     let reachedList = false;
     let builtFromList = false;
+    // One help read serves the model flag and the permission entries. An unreadable help answers
+    // null: no model override, and the static list, which every Codex has.
+    // report-ok: a miss costs the model row and one dropdown entry until the next discovery, and nothing is kept from it.
+    const helpRead = this.helpFeatures.read(cliPath).catch(() => null);
     const capabilities = await discoverCodexCapabilities(cliPath, async (target) => {
       reachedList = true;
       this.modelCatalog.start(cliPath, target, forceRefresh);
       const catalog = await this.modelCatalog.wait(cliPath, CATALOG_DISCOVERY_WAIT_MS);
       builtFromList = catalog !== null;
       return catalog;
-    });
+    }, async () => (await helpRead)?.modelOverride ?? false);
+    // "Approve for me" is offered only where this binary's own help lists the flag.
+    if ((await helpRead)?.approveForMe) capabilities.permissions = codexPermissions(true);
     // Judged by the list this answer was built from, not the list now: a read
     // that lands after the wait gave up must not keep a list-less answer.
     const settledWithoutList = reachedList && !builtFromList && this.modelCatalog.isSettled(cliPath) && !this.modelCatalog.catalogFor(cliPath);

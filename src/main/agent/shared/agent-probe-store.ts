@@ -32,7 +32,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import type { AgentCapabilities, ModelAliasOption } from '../../../shared/types';
+import { DEFAULT_PERMISSIONS, type AgentCapabilities, type AgentPermissionEntry, type ModelAliasOption } from '../../../shared/types';
 
 /** Bumped when an entry's shape changes: a file written under another number reads as empty. */
 const STORE_SCHEMA = 1;
@@ -211,6 +211,11 @@ function isModelAlias(value: unknown): value is ModelAliasOption {
   return isRecord(value) && isString(value.id) && (value.resolvesTo === undefined || isString(value.resolvesTo));
 }
 
+/** A permission entry whose mode is one a spawn knows: the dropdown writes the mode it shows. */
+function isPermissionEntry(value: unknown): value is AgentPermissionEntry {
+  return isRecord(value) && isString(value.label) && DEFAULT_PERMISSIONS.some((entry) => entry.mode === value.mode);
+}
+
 /**
  * Whether every field has the type the pickers read it as. The file is this
  * app's own, but one damaged or edited into `models: "x"` would otherwise reach
@@ -218,8 +223,9 @@ function isModelAlias(value: unknown): value is ModelAliasOption {
  */
 function isAgentCapabilities(value: unknown): value is AgentCapabilities {
   if (!isRecord(value)) return false;
-  const { effortLevels, effortLevelsByModel, sessionEffortFollowsModel, supportsModelOverride, models, modelDisplayNames, modelAliases } = value;
+  const { effortLevels, effortLevelsByModel, sessionEffortFollowsModel, supportsModelOverride, models, modelDisplayNames, modelAliases, permissions } = value;
   return (effortLevels === undefined || isStringArray(effortLevels))
+    && (permissions === undefined || (Array.isArray(permissions) && permissions.every(isPermissionEntry)))
     && (effortLevelsByModel === undefined || isRecordOf(effortLevelsByModel, isStringArray))
     && (sessionEffortFollowsModel === undefined || typeof sessionEffortFollowsModel === 'boolean')
     && (supportsModelOverride === undefined || typeof supportsModelOverride === 'boolean')

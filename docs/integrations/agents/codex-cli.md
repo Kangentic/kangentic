@@ -19,6 +19,8 @@ sources:
   - resource: src/main/agent/adapters/codex/model-catalog.ts
   - resource: src/main/agent/adapters/codex/app-server-rpc.ts
   - resource: src/main/agent/adapters/codex/capability-discovery.ts
+  - resource: src/main/agent/adapters/codex/help-features.ts
+  - resource: src/main/agent/adapters/codex/permissions.ts
   - resource: src/main/agent/shared/tool-call-cursor.ts
   - resource: src/main/agent/adapters/codex/transcript-usage.ts
   - resource: src/main/agent/adapters/codex/transcript-parser.ts
@@ -38,7 +40,7 @@ Detection follows the same pattern as Claude: check `config.agent.cliPaths.codex
 ### New Session
 
 ```
-codex -C <cwd> --sandbox <level> --ask-for-approval <level> [--model <m>] \
+codex -C <cwd> <permission flags> [--model <m>] \
   [-c model_reasoning_effort=<level>] \
   -c mcp_servers.kangentic.url=<url> \
   -c mcp_servers.kangentic.env_http_headers.X-Kangentic-Token=KANGENTIC_MCP_TOKEN \
@@ -51,7 +53,7 @@ codex -C <cwd> --sandbox <level> --ask-for-approval <level> [--model <m>] \
 ### Resumed Session
 
 ```
-codex resume <sessionId> -C <cwd> --sandbox <level> --ask-for-approval <level> [--model <m>] \
+codex resume <sessionId> -C <cwd> <permission flags> [--model <m>] \
   [-c <the same effort override>] \
   -c <the same two MCP overrides> \
   [-c <the same task tag override>] \
@@ -68,6 +70,8 @@ The hook overrides appear only when Codex confirmed their trust for this binary 
 
 The task tag override is added for every session, a Command Terminal included (it carries its own made-up task id, so its leftovers are reaped when it ends). Codex passes its environment to tool shells through `shell_environment_policy`, which a user can narrow (`inherit = "core"`), and that strips `KANGENTIC_TASK_ID`, the tag a terminal transition finds a task's leftover processes by (see [Process reaping](../../architecture/worktrees/process-reaping.md)). A `set` entry always wins over the inherit and filter steps, and it adds to the user's own `set` table rather than replacing it (measured on codex-cli 0.154.0).
 
+The permission flags are in [Permission Modes](#permission-modes).
+
 Resume is a subcommand in Codex (not a flag like Claude). Both forms emit the same flags: `codex resume` accepts `-c`, `-s/--sandbox`, `-a/--ask-for-approval`, `-m/--model`, `-C/--cd`, and `--disable`. The resume branch used to return early after `-C`, so a resumed session silently lost its permission mode, model override, and MCP wiring.
 
 ### Non-interactive session
@@ -80,6 +84,24 @@ codex exec resume <sessionId> -c sandbox_mode=<level> [--model <m>] [-c ...the s
 ```
 
 `codex exec --help` lists no `-a/--ask-for-approval` (`exec` never asks), so the permission mode becomes the sandbox alone: `read-only` for `plan` and `dontAsk`, `workspace-write` otherwise, and the bypass flag for `bypassPermissions`. `codex exec resume --help` lists neither `-C` nor `-s`, so a resume takes its sandbox as `-c sandbox_mode=<level>` (the key `--sandbox` sets, per https://learn.chatgpt.com/docs/config-file/config-reference) and its working folder from the PTY's. Built from the help text; not yet run against a signed-in Codex.
+
+`auto` is `codex exec --approve-for-me ...` where `codex exec --help` lists the flag, with no sandbox named, since the flag conflicts with `--sandbox`. It goes before the subcommand, where a resume takes it too: `codex exec --approve-for-me resume <id>` parses on 0.171.0, 0.174.0 and 0.176.0-alpha.30, and `codex exec resume --approve-for-me` is refused on all three.
+
+### The `-c` list
+
+Codex 0.176 takes only a fixed list of keys through `-c`. Its help calls the flag "Deprecated. Override a legacy configuration key", and a key off the list stops the program: `Error: unknown configuration field ... for -c/--config. Use a dedicated flag or set the key in config.toml.` (`legacy_keys` in `codex-rs/utils/cli/src/config_override.rs`). 0.174.0 and older load, and `codex app-server` on every version only warns ("Codex is ignoring 1 unrecognized configuration setting").
+
+`scripts/probe-codex-config-overrides.mjs` asks a binary whether it still takes every override Kangentic passes. It bundles the real command builder, takes the overrides of three forms from it (a session with the HTTP MCP server and the reviewer key, a session in a WSL distro with the stdio bridge, and an exec resume), adds the hooks and the trust state the way the adapter reads them, and runs each through the command line (`codex <overrides> mcp list`, and `codex exec resume <id> <overrides>` with an id no session has) and through `codex app-server`'s `hooks/list`. It then repeats each with a key no Codex has. No model is called. It needs a scratch `CODEX_HOME` outside the system temp folder, and refuses the user's own `~/.codex`.
+
+Run on 2026-12-07:
+
+| Version | Kangentic's overrides | An unknown key |
+|---------|-----------------------|----------------|
+| 0.171.0 | all taken, 10 of 10 hooks listed as passed | ignored |
+| 0.174.0 | all taken, 10 of 10 hooks listed as passed | ignored |
+| 0.176.0-alpha.30 | all taken, 10 of 10 hooks listed as passed | refused on the command line, ignored by `app-server` |
+
+The alpha's `hooks/list` answer is `tests/fixtures/codex-hooks/codex-0.176.0-alpha.30-hooks-list.json`, with the same ten hashes as 0.171.0's. Run the probe against a new Codex before adding a key to the builder.
 
 ### The shared app-server daemon
 
@@ -152,22 +174,39 @@ Live model and effort changes still need a respawn. Codex's `/model` only opens 
 
 ## Permission Modes
 
-| Mode | Flags | Codex Preset |
-|------|-------|--------------|
-| `plan` | `--sandbox read-only --ask-for-approval on-request` | Safe Read-Only Browsing |
-| `dontAsk` | `--sandbox read-only --ask-for-approval never` | Read-Only Non-Interactive (CI) |
-| `default` | `--sandbox workspace-write --ask-for-approval on-request` | Automatically Edit, Ask When Needed |
-| `acceptEdits` | `--sandbox workspace-write --ask-for-approval never` | Auto (Preset) |
-| `auto` | `--sandbox workspace-write --ask-for-approval on-request` | Not exposed in the settings dropdown |
-| `bypassPermissions` | `--dangerously-bypass-approvals-and-sandbox` | Dangerous Full Access |
+Two modes depend on whether this Codex's `codex --help` lists `--approve-for-me` (0.171.0 does). The first table is a Codex that lists it.
 
-`default` and `auto` launch alike: Codex 0.154.0 accepts only `on-request` and `never` for
-`--ask-for-approval` and exits on `untrusted`, which `default` passed before.
+| Mode | Label | Flags |
+|------|-------|-------|
+| `plan` | Read Only | `--sandbox read-only --ask-for-approval on-request -c approvals_reviewer=user` |
+| `dontAsk` | Read Only, Never Ask | `--sandbox read-only --ask-for-approval never` |
+| `default` | Ask for approval | `--sandbox workspace-write --ask-for-approval on-request -c approvals_reviewer=user` |
+| `auto` | Approve for me | `--approve-for-me` |
+| `acceptEdits` | Workspace Write, Never Ask | `--sandbox workspace-write --ask-for-approval never` |
+| `bypassPermissions` | Full Access | `--dangerously-bypass-approvals-and-sandbox` |
 
-The Codex Preset column is the adapter's `AgentPermissionEntry.label`, which is what the Agent
-settings dropdown shows. Codex declares five entries, so `auto` has no preset of its own. It still
-maps to flags, because a column or agent override can set the mode without going through that
-dropdown.
+An older Codex, or one whose help nothing has read yet, gets no `auto` entry and no reviewer key:
+
+| Mode | Flags |
+|------|-------|
+| `plan` | `--sandbox read-only --ask-for-approval on-request` |
+| `default`, `auto` | `--sandbox workspace-write --ask-for-approval on-request` |
+
+The labels are Codex's own where it has one ("Read Only", "Ask for approval", "Approve for me" and "Full Access" in `tui/src/chatwidget/permissions_menu.rs`), and `acceptEdits` stays the default. `auto` still maps to flags on an older Codex, because a column or an MCP override can set the mode without the dropdown, and it reads there by the general label (`getPermissionLabel`). Codex 0.154.0 accepts only `on-request` and `never` for `--ask-for-approval` and exits on `untrusted`, which `default` passed before.
+
+**Why `default` names the reviewer.** From 0.176 a session that leaves `approvals_reviewer` unset on OpenAI's provider, in the workspace-write sandbox with on-request approval, goes to Codex's automatic reviewer (openai/codex#65236). That is Kangentic's `default` exactly, so a column that says the user is asked would stop asking. Codex has no flag for "ask the user", so the key goes in as `-c`, as `sandbox_mode` does for an exec resume. `plan` gets it too: a read-only column asks the user, not a reviewer. `--approve-for-me` sets the sandbox and the approval policy itself and conflicts with `--sandbox`.
+
+**How the help is read.** `help-features.ts` runs `codex --help` and `codex exec --help` once per binary (per shim family), started at a live `detect` and awaited by `ensureTrust` for up to 8 s beside the trust and model reads. The match is clap's own line shape, an option line indented at most eight columns, so a flag named only in another flag's description does not count. A failed read keeps nothing and is tried again. `discoverCapabilities` shares the read: it answers the model flag, and adds `permissions` (the six entries) when the flag is listed. On an SSH host the two helps are read on the host, once per host and version. A host's entry in the agent list carries no capabilities, so its dropdown shows five entries while its launch still follows the host's help.
+
+**Measured on 0.174.0 and 0.176.0-alpha.30** with `scripts/capture-codex-pty.js` against its stand-in model, a shell command that needs approval:
+
+| Launch | The user is asked | `PermissionRequest` hook | OSC 7501 |
+|--------|-------------------|--------------------------|----------|
+| `default` flags with `-c approvals_reviewer=user` | yes | fires | `blocked:kind=permission`, then `working` at the answer |
+| `default` flags without the key, on a provider that is not OpenAI's (alpha) | yes | fires | the same |
+| `--approve-for-me` | no: "Reviewing approval request" | fires, with the same payload | none: `working` throughout |
+
+So the hook cannot tell a prompt from a review. Codex runs it before its reviewer decides (`request_approval_with_user_prompt` in `core/src/tools/approvals.rs`), and a hook's allow or deny answers ahead of both. An `auto` session started with `--approve-for-me` therefore registers every hook but PermissionRequest (`buildCodexHookOverrides`' `approvalWait: false`), or every review would put the card on an approval wait nobody can answer. The trust state still names that hook, which changed nothing at startup. The stand-in cannot review, so its reviewer denied the command after three tries. A denied command fires no PostToolUse.
 
 ## Hook Integration
 
@@ -178,6 +217,17 @@ Kangentic registers its hooks as `-c hooks.<Event>=[...]` overrides in Codex's s
 **Questions and approvals (GitHub #452).** Every PermissionRequest is an approval wait (`setWaitKind('approval')`). Codex raises none for its question tool, `request_user_input` (on in Plan mode by default): the question shows once the tool starts and is answered when it ends. So the single PreToolUse entry carries `appendPermissionWaitForTool({ toolPath: ['tool_name'], tool: 'request_user_input', waitKind: 'question' })`, and one bridge process writes the `tool_start` and then the question wait. Codex runs one event's hook entries concurrently, so a second entry for the wait could land before the start, whose depth-0 clear would end it at once. The engine records `request_user_input` as the awaited tool, and its PostToolUse ends the wait. This is from Codex's source and the design research, not a live capture: a run that showed `request_user_input` firing no PostToolUse would leave the bubble up until the next tool event. No live capture of `request_user_input` exists yet; it needs a signed-in Codex. Adding the directive changed the PreToolUse and PermissionRequest commands, so the `hooks/list` fixture was captured again from codex-cli 0.163.0 for the new commands, with no warnings; the five unchanged hooks kept their hashes. Adding the `session_id` capture to UserPromptSubmit and Stop changed those two, and `tests/fixtures/codex-hooks/codex-0.171.0-hooks-list.json` is codex-cli 0.171.0's own answer for the current commands, again with no warnings; the other five hashes were the same as on 0.163.0.
 
 **Trust comes from Codex itself.** Codex runs a session-flags hook only when `hooks.state` holds the hash it computes for it, and its TUI opens a blocking "Hooks need review" dialog for any hook without one (exec mode skips the hook silently). Kangentic does not compute that hash. `CodexHookTrustCheck` (`codex/hook-trust.ts`) runs the binary's own `codex app-server` once, with a scratch `CODEX_HOME`, asks `hooks/list` for the key and `currentHash` of the exact overrides, and passes them as one `-c hooks.state={...}` override, which Codex merges with the user's own `[hooks.state]` (their trusted hooks stay trusted, measured). The read starts at a live `detect`, never at a remembered one, gives up after 20 s (`TRUST_READ_TIMEOUT_MS`), and keeps the app-server's stdin open until its stdout holds the complete `hooks/list` reply. `ensureTrust` waits for it for up to 8 s. A stopped app-server gets up to 10 s to exit before its scratch folder is removed anyway. On an SSH host the read runs there, keyed by the host's `codex --version` (`startOnHost`). The answer is cached per binary file (path, size and modification time), so an in-place update reads again. The read asks for the extended set first and falls back to the base seven, because a Codex older than the subagent hooks does not confirm them, and the session registers the set Codex confirmed (`hookSetFor`, or `hookSetForHost` for a host over SSH). A base set confirmed after the extended read failed to run is kept, and a later live detect asks for the extended set again once 5 minutes have passed (`FAILED_READ_RETRY_MS`), so one slow cold start does not leave a run without the subagent and end hooks. A read without a complete verified listing wires no hooks: the session runs on the PTY tracker as before. One read covers every session, because the overrides do not vary by session. An npm `.cmd` shim is the gap: an update replaces the package behind it, not the shim, so the cache key does not change.
+
+**A patch run through the shell tool.** A model can run `apply_patch` as a shell command, and Codex takes the patch out of the command and applies it itself. Captured with `scripts/capture-codex-pty.js` against its stand-in model, one such patch the user approved:
+
+| Version | Hooks, in order |
+|---------|-----------------|
+| 0.174.0 | PreToolUse (`Bash`), PermissionRequest (`apply_patch`), Stop |
+| 0.176.0-alpha.30 | PreToolUse (`Bash`), PreToolUse (`apply_patch`), PermissionRequest (`apply_patch`), PostToolUse (`apply_patch`), Stop |
+
+The alpha nests the patch's own pair, with its own `tool_use_id` and a `parent_tool_use_id` naming the shell call. The engine awaits the patch the approval names and ends the wait at its PostToolUse. On neither version does the shell call that carried the patch get a PostToolUse, and the turn's end clears it. On 0.174.0 nothing ends for the patch at all, so the approval wait awaits the shell call and holds until the turn ends. `codex-hook-payload-replay.test.ts` runs both captured sequences through the real bridge and the real activity engine. No bridge change was needed.
+
+**The `Interrupt` hook.** Codex's config schema lists it from 0.171.0. On 0.174.0 and 0.176.0-alpha.30 an Esc in the middle of a turn fired `Interrupt` (the common fields and nothing else: no tool, no reason), no Stop and no PostToolUse for the running command, and the status record went from `working` to `idle` with no `done`. Kangentic does not register it: the rollout's `turn_aborted` already reports the interrupt.
 
 What no hook reports comes from the rollout (`codex/session-history-parser.ts`): a command still running at its yield (`Process running with session ID N`, which fires PreToolUse but no PostToolUse) is a background start keyed by its call id, a `write_stdin` poll that finds it exited ends it, `turn_aborted` (an Esc interrupt, no hook) is an Interrupted event, and a `task_complete` that carries an `error` (a failed model request, no Stop) is a TurnFailed event. The rollout no longer forces activity or reports tool starts, and `sessionHistory.suppressesPtyFallback: false` keeps its reads from turning the PTY tracker off, so a session whose hooks Codex did not confirm keeps that tracker.
 
@@ -260,7 +310,6 @@ Each gap against the Claude adapter was checked against Codex's own documentatio
 **Supported by the docs, waiting on a live probe:**
 
 - **`proveConversationGone`.** The resume miss is read after the fact (above), so a deleted rollout could also start fresh from a recap before the spawn, as Claude's does. But Codex documents no retention sweep, and the part the 0.158+ SQLite thread index (`thread_history_1.sqlite`) plays in a resume is not settled.
-- **The `Interrupt` hook** (`codex-rs/hooks/src/schema.rs`), and whether a denied approval fires any hook that ends its wait.
 - **Subagent transcripts and usage.** A child's rollout sits in the same day folder and cwd as its parent's, marked by `parent_thread_id` and `source.subagent` (measured on 0.171.0; the id capture skips it). Nothing reads it into the viewer or the usage yet.
 - **The answer run's search and usage** (`turn.completed`, `exec_events.rs`), and a warm `openAnswerSession` over app-server.
 - **`hungTurn` and a paste verifier.** Codex documents neither.
