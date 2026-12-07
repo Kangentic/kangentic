@@ -144,6 +144,9 @@ The configured base branch is checked in priority order:
 2. `kangentic.json` `defaultBaseBranch` (team-shared, overridable via `kangentic.local.json`)
 3. `config.git.defaultBaseBranch` (per-user fallback, defaults to `main`)
 
+`kangentic_register_project` writes source 3 for the project it registers, from its `baseBranch`
+argument, else `kangentic.json`, else the checked-out branch, else `main`.
+
 There is no per-automation override. The retired `create_worktree` action carried a `baseBranch`
 in its config; automations do not create worktrees at all, because the move path's
 `ensureTaskWorktree` already does.

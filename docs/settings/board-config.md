@@ -150,6 +150,9 @@ occurs.
 2. **On an external edit to `kangentic.json` while the project is open**, the file watcher applies
    the change at once, or raises a reconciliation banner when `skipBoardConfigConfirm` is off. An edit to
    `kangentic.local.json` applies at once, as File Watching and Reconciliation below describes.
+3. **On `kangentic_register_project`**, when the new project's folder has a `kangentic.json`,
+   Kangentic applies it at registration, before any task moves in. A project on an SSH host reads
+   the host's copy once. See [Project tools](../integrations/mcp-server/project-tools.md#kangentic_register_project).
 
 The open-time apply is why a hand-edited `kangentic.json` sticks: the app is not merely writing
 to the file, it reads it back as the source of truth for column identity every time the project
