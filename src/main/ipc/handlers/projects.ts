@@ -66,13 +66,13 @@ import { handlerStepReporter } from '../helpers/handler-step-report';
 import {
   createProjectFromInput,
   findProjectAtPath,
-  getLastProjectAgentDefaults,
   registerLocalProject,
   syncProjectMcpConfig,
 } from '../helpers/project-create';
+import { notifyProjectListChanged } from '../helpers/project-list-changed';
 
-// Re-exported for the callers that reach them through this module.
-export { getLastProjectAgentDefaults, syncProjectMcpConfig };
+// Re-exported for `system.ts`, whose handler tests stub it by mocking this module.
+export { syncProjectMcpConfig };
 
 /**
  * End a project's task sessions from the session registry, then close the
@@ -441,9 +441,7 @@ export async function pruneStaleWorktreeProjects(context: IpcContext): Promise<v
   // Dev-only (this function only runs when !app.isPackaged, see index.ts), but a
   // renderer that already hydrated its list before this fires would otherwise
   // show rows main can no longer resolve (Sentry DESKTOP-V's failure mode).
-  if (prunedAny && context.mainWindow && !context.mainWindow.isDestroyed()) {
-    context.mainWindow.webContents.send(IPC.PROJECT_LIST_CHANGED);
-  }
+  if (prunedAny) notifyProjectListChanged(context);
 }
 
 /** What a cold open's startup passes read, opened once per open. */

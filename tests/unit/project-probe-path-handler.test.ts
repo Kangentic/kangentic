@@ -324,6 +324,27 @@ describe('PROJECT_PROBE_PATH IPC handler', () => {
     expect(result.alreadyRegisteredProjectId).toBe('proj-existing');
   });
 
+  it('finds the registered project when the folder is typed with a trailing separator', async () => {
+    // A second row for the same folder is what the Add Project dialog would otherwise create.
+    const resolvedPath = path.resolve(path.join('mock', 'projects', 'trailing'));
+    const context = makeContext([{ id: 'proj-trailing', path: resolvedPath + path.sep }]);
+    registerProjectHandlers(context as never);
+
+    const result = await invokeProbePath(context, resolvedPath + path.sep);
+
+    expect(result.alreadyRegisteredProjectId).toBe('proj-trailing');
+  });
+
+  it.skipIf(process.platform !== 'win32')('finds the registered project when the folder is typed in another case on Windows', async () => {
+    const resolvedPath = path.resolve(path.join('mock', 'projects', 'MixedCase'));
+    const context = makeContext([{ id: 'proj-case', path: resolvedPath }]);
+    registerProjectHandlers(context as never);
+
+    const result = await invokeProbePath(context, resolvedPath.toUpperCase());
+
+    expect(result.alreadyRegisteredProjectId).toBe('proj-case');
+  });
+
   it('reports null when no registered project matches this resolved path', async () => {
     const context = makeContext([{ id: 'proj-other', path: path.resolve(path.join('mock', 'projects', 'unrelated')) }]);
     registerProjectHandlers(context as never);

@@ -1,9 +1,9 @@
 /**
  * Unit tests for the getLastProjectOverrides orchestration in
- * src/main/ipc/handlers/projects.ts.
+ * src/main/ipc/helpers/project-create.ts.
  *
- * getLastProjectOverrides is a module-private function; this file exercises
- * it through the PROJECT_CREATE IPC handler, mirroring the capture pattern
+ * This file exercises getLastProjectOverrides through the PROJECT_CREATE IPC
+ * handler that calls it, mirroring the capture pattern
  * used by config-handler-wiring.test.ts and task-create-handler.test.ts:
  * mock electron's ipcMain, capture the registered handler, invoke it
  * directly, then assert on the saved overrides.

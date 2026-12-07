@@ -46,17 +46,17 @@ export function syncProjectMcpConfig(context: IpcContext, projectId: string, pro
   if (!enabled || !context.mcpServerHandle) {
     try {
       fs.unlinkSync(mcpConfigPath);
-    } catch (err) {
+    } catch (error) {
       // ENOENT is the common case (toggle was already off, no file to
       // delete). Anything else (EACCES, EBUSY from a transient antivirus
       // lock on Windows) means the stale file is still on disk and could
-      // still grant access -- log so the user can investigate.
-      const code = (err as NodeJS.ErrnoException).code;
+      // still grant access, so it is logged for the user to investigate.
+      const code = (error as NodeJS.ErrnoException).code;
       if (code !== 'ENOENT') {
         // The file that names the server's address and token outlives the switch that
         // turned the server off for this project.
-        handlerStepReporter.report(err, { tags: { area: 'projects', step: 'mcp_config_remove' } });
-        console.error('[syncProjectMcpConfig] Failed to delete mcp-config.json:', err);
+        handlerStepReporter.report(error, { tags: { area: 'projects', step: 'mcp_config_remove' } });
+        console.error('[syncProjectMcpConfig] Failed to delete mcp-config.json:', error);
       }
     }
     return;
@@ -74,11 +74,11 @@ export function syncProjectMcpConfig(context: IpcContext, projectId: string, pro
       },
     };
     fs.writeFileSync(mcpConfigPath, JSON.stringify(mcpConfig, null, 2));
-  } catch (err) {
+  } catch (error) {
     // A Claude session started with this file gets no Kangentic tools, or last launch's
     // token, which the server refuses.
-    handlerStepReporter.report(err, { tags: { area: 'projects', step: 'mcp_config_write' } });
-    console.error('[syncProjectMcpConfig] Failed to write mcp-config.json:', err);
+    handlerStepReporter.report(error, { tags: { area: 'projects', step: 'mcp_config_write' } });
+    console.error('[syncProjectMcpConfig] Failed to write mcp-config.json:', error);
   }
 }
 
@@ -101,7 +101,7 @@ export function getLastProjectOverrides(
   excludePath?: string,
 ): Partial<AppConfig> {
   const projects = projectRepo.list()
-    .sort((a, b) => (b.last_opened || '').localeCompare(a.last_opened || ''));
+    .sort((left, right) => (right.last_opened || '').localeCompare(left.last_opened || ''));
   for (const project of projects) {
     if (project.path === excludePath) continue;
     const overrides = configManager.loadProjectOverrides(project.path);
@@ -134,7 +134,7 @@ export function getLastProjectAgentDefaults(
   excludePath?: string,
 ): { default_model: string | null; default_effort: string | null } {
   const projects = projectRepo.list()
-    .sort((a, b) => (b.last_opened || '').localeCompare(a.last_opened || ''));
+    .sort((left, right) => (right.last_opened || '').localeCompare(left.last_opened || ''));
   for (const project of projects) {
     if (project.path === excludePath) continue;
     if (project.default_model || project.default_effort) {

@@ -87,10 +87,29 @@ export interface RegisterProjectOutcome {
 }
 
 /**
+ * Registrations run one at a time. Each checks the folder and the name against
+ * the project list and creates the project after awaits (agent detection, the
+ * host's answers), so two calls for one folder, from two agents or a retry,
+ * would otherwise both pass the checks and register it twice.
+ */
+let registrationQueue: Promise<unknown> = Promise.resolve();
+
+/**
  * Register a folder as a project for an agent. `caller` is the project the
  * agent's MCP URL names: its host, if any, is where the folder is looked for.
  */
-export async function registerProjectForAgent(
+export function registerProjectForAgent(
+  context: IpcContext,
+  caller: Project | undefined,
+  input: RegisterProjectInput,
+): Promise<RegisterProjectOutcome> {
+  const registration = registrationQueue.then(() => registerOnce(context, caller, input));
+  // report-ok: the caller awaits `registration` and gets its rejection; the queue only waits for it to settle.
+  registrationQueue = registration.catch(() => undefined);
+  return registration;
+}
+
+async function registerOnce(
   context: IpcContext,
   caller: Project | undefined,
   input: RegisterProjectInput,
@@ -117,6 +136,10 @@ async function registerHere(
   if (!path.isAbsolute(requestedPath)) {
     throw new RefusalError(`${requestedPath} is not an absolute path. Pass the folder's full path.`);
   }
+  // Windows reads `/home/dev/repo` or Git Bash's `/c/repo` as a folder on the current drive.
+  if (process.platform === 'win32' && /^[\\/](?![\\/])/.test(requestedPath)) {
+    throw new RefusalError(`${requestedPath} has no drive letter. Pass a Windows path such as C:\\repos\\app, or pass host for a folder on an SSH host.`);
+  }
   const folder = path.resolve(requestedPath);
   const existing = findProjectAtPath(context.projectRepo.list(), folder);
   if (existing) throw alreadyRegistered(existing);
@@ -132,49 +155,53 @@ async function registerHere(
     throw new RefusalError(`${folder} is not a git repository. Run git init there (and make a first commit), then register it.`);
   }
   refuseKangenticWorktree(folder);
-  const name = requestedName || path.basename(folder);
+  const name = nameFor(requestedName, path.basename(folder), folder);
   refuseTakenName(context, name);
 
   const project = await registerLocalProject(context, folder, { name });
-  // After the create's refusals, so a refused folder's .gitignore is not edited,
-  // and before the MCP config and the local board file are written:
-  // `.kangentic/` holds the MCP token (`mcp-config.json`) and must never show in
-  // the new repository's git status. It never rejects.
-  await ensureGitignore(folder);
+  // The project exists from here, so the sidebar hears of it even when a later step throws.
+  try {
+    // After the create's refusals, so a refused folder's .gitignore is not edited,
+    // and before the MCP config and the local board file are written:
+    // `.kangentic/` holds the MCP token (`mcp-config.json`) and must never show in
+    // the new repository's git status. It never rejects.
+    await ensureGitignore(folder);
 
-  const boardWarnings: string[] = [];
-  let boardSource: RegisterProjectOutcome['board']['source'] = 'default columns';
-  if (fs.existsSync(path.join(folder, TEAM_FILE))) {
-    const applied = context.boardConfigManager.applyConfig(project.id, folder);
-    boardWarnings.push(...applied.warnings);
-    if (applied.applied) boardSource = 'kangentic.json';
+    const boardWarnings: string[] = [];
+    let boardSource: RegisterProjectOutcome['board']['source'] = 'default columns';
+    if (fs.existsSync(path.join(folder, TEAM_FILE))) {
+      const applied = context.boardConfigManager.applyConfig(project.id, folder);
+      boardWarnings.push(...applied.warnings);
+      if (applied.applied) boardSource = 'kangentic.json';
+    }
+    const teamBranch = context.boardConfigManager.getDefaultBaseBranchForPath(folder);
+
+    const branch = await chooseBaseBranch(context, project, requestedBranch, teamBranch);
+    let overrodeTeamFile: string | null = null;
+    if (requestedBranch && teamBranch && teamBranch !== requestedBranch) {
+      // The team file outranks the project config (`resolveProjectDefaultBaseBranch`),
+      // so the caller's choice goes in the gitignored local file, never the committed one.
+      const warning = writeLocalBaseBranch(folder, requestedBranch);
+      if (warning) branch.warnings.push(warning);
+      else overrodeTeamFile = teamBranch;
+    }
+
+    syncProjectMcpConfig(context, project.id, folder);
+    return {
+      project,
+      agentPath: folder,
+      location: 'local',
+      board: { source: boardSource, columns: boardColumns(project.id), warnings: boardWarnings },
+      baseBranch: {
+        effective: resolveProjectDefaultBaseBranch(context, folder),
+        source: branch.source,
+        overrodeTeamFile,
+        warnings: branch.warnings,
+      },
+    };
+  } finally {
+    notifyProjectListChanged(context);
   }
-  const teamBranch = context.boardConfigManager.getDefaultBaseBranchForPath(folder);
-
-  const branch = await chooseBaseBranch(context, project, requestedBranch, teamBranch);
-  let overrodeTeamFile: string | null = null;
-  if (requestedBranch && teamBranch && teamBranch !== requestedBranch) {
-    // The team file outranks the project config (`resolveProjectDefaultBaseBranch`),
-    // so the caller's choice goes in the gitignored local file, never the committed one.
-    const warning = writeLocalBaseBranch(folder, requestedBranch);
-    if (warning) branch.warnings.push(warning);
-    else overrodeTeamFile = teamBranch;
-  }
-
-  syncProjectMcpConfig(context, project.id, folder);
-  notifyProjectListChanged(context);
-  return {
-    project,
-    agentPath: folder,
-    location: 'local',
-    board: { source: boardSource, columns: boardColumns(project.id), warnings: boardWarnings },
-    baseBranch: {
-      effective: resolveProjectDefaultBaseBranch(context, folder),
-      source: branch.source,
-      overrodeTeamFile,
-      warnings: branch.warnings,
-    },
-  };
 }
 
 async function registerOnHost(
@@ -198,7 +225,7 @@ async function registerOnHost(
     throw new RefusalError(`${probe.path} on ${hostName} is not a git repository. Run git init there (and make a first commit), then register it.`);
   }
   refuseKangenticWorktree(probe.path);
-  const name = requestedName || path.posix.basename(probe.path);
+  const name = nameFor(requestedName, path.posix.basename(probe.path), probe.path);
   refuseTakenName(context, name);
 
   // The board config is read once from the host, before anything is created,
@@ -208,39 +235,49 @@ async function registerOnHost(
   const localRaw = teamRaw === null ? null : await readHostBoardFile(context, hostId, `${probe.path}/${LOCAL_FILE}`, boardWarnings);
 
   const project = await createProjectFromInput(context, { name, path: '', remote: { hostId, path: probe.path } });
+  // The project exists from here, so the sidebar hears of it even when a later step throws.
+  try {
+    let boardSource: RegisterProjectOutcome['board']['source'] = 'default columns';
+    let teamBranch: string | undefined;
+    if (teamRaw !== null) {
+      const applied = context.boardConfigManager.applyConfigFromContent(project.id, teamRaw, localRaw);
+      boardWarnings.push(...applied.warnings);
+      if (applied.applied) boardSource = 'kangentic.json';
+      teamBranch = applied.defaultBaseBranch;
+    }
 
-  let boardSource: RegisterProjectOutcome['board']['source'] = 'default columns';
-  let teamBranch: string | undefined;
-  if (teamRaw !== null) {
-    const applied = context.boardConfigManager.applyConfigFromContent(project.id, teamRaw, localRaw);
-    boardWarnings.push(...applied.warnings);
-    if (applied.applied) boardSource = 'kangentic.json';
-    teamBranch = applied.defaultBaseBranch;
+    // A remote project's board config lives in its shell folder, which holds no
+    // team file, so the project config is the one place the choice is kept.
+    const branch = await chooseBaseBranch(context, project, requestedBranch, teamBranch);
+
+    const paths = agentPathsForProject(project);
+    return {
+      project,
+      agentPath: paths.projectFolder,
+      location: paths.location,
+      // host-value-ok: a remote project's path is its stand-in here, returned as the labeled shellFolder
+      shellFolder: project.path,
+      hostId,
+      hostName,
+      board: { source: boardSource, columns: boardColumns(project.id), warnings: boardWarnings },
+      baseBranch: {
+        // host-value-ok: the shell folder keys the project's config here; only the branch name is returned
+        effective: resolveProjectDefaultBaseBranch(context, project.path),
+        source: branch.source,
+        overrodeTeamFile: null,
+        warnings: branch.warnings,
+      },
+    };
+  } finally {
+    notifyProjectListChanged(context);
   }
+}
 
-  // A remote project's board config lives in its shell folder, which holds no
-  // team file, so the project config is the one place the choice is kept.
-  const branch = await chooseBaseBranch(context, project, requestedBranch, teamBranch);
-
-  notifyProjectListChanged(context);
-  const paths = agentPathsForProject(project);
-  return {
-    project,
-    agentPath: paths.projectFolder,
-    location: paths.location,
-    // host-value-ok: a remote project's path is its stand-in here, returned as the labeled shellFolder
-    shellFolder: project.path,
-    hostId,
-    hostName,
-    board: { source: boardSource, columns: boardColumns(project.id), warnings: boardWarnings },
-    baseBranch: {
-      // host-value-ok: the shell folder keys the project's config here; only the branch name is returned
-      effective: resolveProjectDefaultBaseBranch(context, project.path),
-      source: branch.source,
-      overrodeTeamFile: null,
-      warnings: branch.warnings,
-    },
-  };
+/** The caller's name, else the folder's own. A folder at a drive or filesystem root has none. */
+function nameFor(requestedName: string | undefined, folderName: string, folder: string): string {
+  const name = requestedName || folderName;
+  if (!name) throw new RefusalError(`${folder} has no folder name to use as the project name. Pass name.`);
+  return name;
 }
 
 /**
