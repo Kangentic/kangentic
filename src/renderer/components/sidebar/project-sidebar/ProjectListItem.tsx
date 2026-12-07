@@ -163,7 +163,7 @@ function ProjectListItemImpl({
           /* select-none sits on the name span rather than on the clickable row, so it never
              reaches the rename input the row swaps in above. Same placement as GroupHeader. */
           <span className="flex flex-1 min-w-0 items-center gap-1.5">
-            <span className="truncate font-medium min-w-0 select-none">{project.name}</span>
+            <span className="truncate font-medium min-w-0 select-none" data-testid={`project-name-${project.id}`}>{project.name}</span>
             {project.remote ? <HostChip hostId={project.remote.hostId} /> : null}
           </span>
         )}
