@@ -1011,7 +1011,7 @@ test.describe('Task Detail: the terminal through a drag of the OS window edge', 
   });
 });
 
-test.describe('Task Detail: window shortcuts with the Command Terminal open over it', () => {
+test.describe('Task Detail: window shortcuts and the Command Terminal panel', () => {
   test('Ctrl+Shift+M maximizes the Command Terminal panel, and Ctrl+Shift+W hides it, never the task window under it', async () => {
     // Both register the same capture-phase shortcuts on the window; the focused
     // task window behind the panel must not act on them as well.
@@ -1083,8 +1083,9 @@ test.describe('Task Detail: window shortcuts with the Command Terminal open over
     }
   });
 
-  test('Ctrl+Shift+M and Ctrl+Shift+W act on the Agent Monitor\'s task window, but with the Command Terminal open over it only the panel reacts', async () => {
-    // The monitor's host folds the panel into `shortcutsSuppressed`, as the board's does.
+  test('Ctrl+Shift+M and Ctrl+Shift+W act on the Agent Monitor\'s task window, and Ctrl+Shift+P opens no panel over it', async () => {
+    // The Monitor spans projects, so it has no Command Terminal: the shortcut
+    // does nothing there and the task window keeps the keys (`command-terminal.md`).
     const taskId = 'task-monitor-shortcuts';
     const own = await launchMonitorSeed({
       tasks: [{ id: taskId, displayId: 61, title: 'Monitor shortcuts task', lane: 'Executing', session: true }],
@@ -1105,19 +1106,15 @@ test.describe('Task Detail: window shortcuts with the Command Terminal open over
       await ownPage.keyboard.press('Control+Shift+M');
       await expect(detailFrame).toHaveClass(/rounded-lg/);
 
+      // No panel opens, so the next Ctrl+Shift+M is still the task window's.
       await ownPage.keyboard.press('Control+Shift+P');
-      const panel = ownPage.getByTestId('command-terminal-panel');
-      await expect(panel).toBeVisible();
       await ownPage.keyboard.press('Control+Shift+M');
-      await expect(panel).toHaveAttribute('data-maximized', 'true');
+      await expect(detailFrame).toHaveClass(/rounded-none/);
+      await expect(ownPage.getByTestId('command-terminal-panel')).toHaveCount(0);
+      await expect(byTestId(ownPage, 'monitor-page')).toBeVisible();
+      await ownPage.keyboard.press('Control+Shift+M');
       await expect(detailFrame).toHaveClass(/rounded-lg/);
 
-      await ownPage.keyboard.press('Control+Shift+W');
-      await expect(panel).toBeHidden();
-      await expect(detailFrame).toHaveCount(1);
-      await expect(byTestId(ownPage, 'monitor-page')).toBeVisible();
-
-      // The panel gone, the keys are the task window's again: this press closes it.
       await ownPage.keyboard.press('Control+Shift+W');
       await expect(detailFrame).toHaveCount(0, { timeout: 5000 });
     } finally {

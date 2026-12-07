@@ -67,6 +67,7 @@ import { useUsageDashboardStore } from '../../stores/usage-dashboard-store';
 import { useMonitorStore } from '../../stores/monitor-store';
 import { useKnowledgeGraphStore } from '../../stores/knowledge-graph-store';
 import { usePopOut } from '../../pop-out/usePopOut';
+import { useCrossProjectPageShowing } from '../../hooks/useCrossProjectPage';
 import type { OnboardingStepKey } from '../../../shared/types';
 
 /**
@@ -92,6 +93,9 @@ export function AppLayout() {
   const knowledgeGraphPopOut = usePopOut('knowledge-graph', {});
   const workflowsOpen = useWorkflowsPageStore((state) => state.pageOpen);
   const workflowsPopOut = usePopOut('workflows', {});
+  // Usage, the Monitor, the Graph or Workflows, showing in the app. Each spans
+  // projects, so it has no Command Terminal and the title bar drops the project.
+  const crossProjectPageShowing = useCrossProjectPageShowing();
   const announcementsOpen = useAnnouncementsStore((s) => s.pageOpen);
   const updatesOpen = useUpdaterStore((s) => s.pageOpen);
   const setSettingsOpen = useConfigStore((s) => s.setSettingsOpen);
@@ -289,22 +293,25 @@ export function AppLayout() {
     if (monitorOpen) useUsageDashboardStore.getState().close();
   }, [monitorOpen]);
 
-  // ...and with the Command Terminal layer, which sits ABOVE both of them in the
-  // ladder (45 vs 42). Without this the monitor opens UNDERNEATH the terminal and
-  // its backdrop: the surface is there but covered, and its rows are unclickable,
-  // which reads as the Command Terminal refusing to go away. Hiding keeps every
-  // Command Terminal PTY alive, so reopening the layer reattaches them.
+  // A page that spans projects (Usage, the Monitor, the Graph, Workflows) and
+  // the Command Terminal panel are never up together. The panel sits ABOVE these
+  // pages in the ladder (45 vs 42), so without this a page opens UNDERNEATH it
+  // and, with no title-bar pill on the page, nothing there could hide it. Hiding
+  // keeps every Command Terminal PTY alive, so reopening the layer reattaches
+  // them. ONE effect on the shared flag, not one per page. Going from one such
+  // page straight to another keeps the flag true, so this does not fire again.
+  // That is fine because opening the panel always closes the page first.
   useEffect(() => {
-    if (monitorOpen) useSessionStore.getState().requestHideCommandBar();
-  }, [monitorOpen]);
+    if (crossProjectPageShowing) useSessionStore.getState().requestHideCommandBar();
+  }, [crossProjectPageShowing]);
   useEffect(() => {
     if (statsOpen) useMonitorStore.getState().close();
   }, [statsOpen]);
 
   // The knowledge graph is the third full-bleed overlay in the same z-slot, so it
   // joins the same mutual-exclusion mesh: its own pop-out closes the overlay,
-  // and opening it closes the other two plus the Command Terminal layer (which
-  // sits ABOVE at 45 and would otherwise swallow every click).
+  // and opening it closes the other two (the Command Terminal layer hides
+  // through the shared effect above).
   useEffect(() => {
     if (knowledgeGraphPopOut.isOpen) useKnowledgeGraphStore.getState().close();
   }, [knowledgeGraphPopOut.isOpen]);
@@ -312,7 +319,6 @@ export function AppLayout() {
     if (!knowledgeGraphOpen) return;
     useUsageDashboardStore.getState().close();
     useMonitorStore.getState().close();
-    useSessionStore.getState().requestHideCommandBar();
   }, [knowledgeGraphOpen]);
   useEffect(() => {
     if (statsOpen || monitorOpen) useKnowledgeGraphStore.getState().close();
@@ -333,8 +339,9 @@ export function AppLayout() {
     if (statsOpen || monitorOpen || knowledgeGraphOpen || updatesOpen) useAnnouncementsStore.getState().closePage();
   }, [statsOpen, monitorOpen, knowledgeGraphOpen, updatesOpen]);
 
-  // The Workflows page (task #1351) is the sixth, on the same terms. Its own
-  // pop-out closes it, which drops its task windows.
+  // The Workflows page (task #1351) is the sixth, on the same terms, except
+  // that the shared effect above hides the Command Terminal layer for it. Its
+  // own pop-out closes it, which drops its task windows.
   useEffect(() => {
     if (workflowsPopOut.isOpen) useWorkflowsPageStore.getState().close();
   }, [workflowsPopOut.isOpen]);
@@ -345,7 +352,6 @@ export function AppLayout() {
     useKnowledgeGraphStore.getState().close();
     useAnnouncementsStore.getState().closePage();
     useUpdaterStore.getState().closePage();
-    useSessionStore.getState().requestHideCommandBar();
   }, [workflowsOpen]);
   useEffect(() => {
     if (statsOpen || monitorOpen || knowledgeGraphOpen || announcementsOpen || updatesOpen) useWorkflowsPageStore.getState().close();
@@ -398,12 +404,7 @@ export function AppLayout() {
       forceCollapsed: terminalForceCollapsed,
       onToggleCollapse: terminal.onToggleCollapse,
     },
-    overlayShowing: (statsOpen && !statsPopOut.isOpen)
-      || (monitorOpen && !monitorPopOut.isOpen)
-      || (knowledgeGraphOpen && !knowledgeGraphPopOut.isOpen)
-      || announcementsOpen
-      || updatesOpen
-      || (workflowsOpen && !workflowsPopOut.isOpen),
+    overlayShowing: crossProjectPageShowing || announcementsOpen || updatesOpen,
   });
 
   // Bring the checklist back once the user is done with the surface a step sent them to.
@@ -572,7 +573,7 @@ export function AppLayout() {
         <TitleBar
           onQuickSession={handleCommandTerminalButton}
           commandBarOpen={commandBar.isOpen}
-          showProjectContext={!workflowsOpen}
+          showProjectContext={!crossProjectPageShowing}
         />
       </SurfaceBoundary>
 

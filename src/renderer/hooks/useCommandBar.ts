@@ -6,9 +6,9 @@ import { useProjectStore } from '../stores/project-store';
 import { useSessionStore } from '../stores/session-store';
 import { useToastStore } from '../stores/toast-store';
 import { usePopOutStore } from '../stores/pop-out-store';
-import { useWorkflowsPageStore } from '../stores/workflows-page-store';
 import { popOutInstanceKey } from '../../shared/pop-out';
 import { useKeybinding } from './useKeybinding';
+import { closeCrossProjectPages, isCrossProjectPageShowing } from './useCrossProjectPage';
 import { reconcileCommandTerminalWindows } from '../components/command-bar/CommandTerminalLayer';
 import { clearPanelEnterSkip } from '../components/command-bar/reopen-panel';
 
@@ -112,11 +112,11 @@ export function useCommandBar() {
         return;
       }
       endOpenWait();
-      // The Workflows page spans projects and has no Command Terminal, so an
-      // open from anywhere else (a notification, the Monitor, the sidebar
-      // indicator) lands on the board, never over that page.
-      const workflowsPage = useWorkflowsPageStore.getState();
-      if (workflowsPage.pageOpen) workflowsPage.close();
+      // A page that spans projects (Workflows, Usage, the Graph, the Monitor)
+      // has no Command Terminal, so an open from anywhere else (a notification,
+      // the Monitor's terminal row, the sidebar indicator) lands on the board,
+      // never over that page.
+      closeCrossProjectPages();
       // Reconcile the singleton window population to THIS project's live transient
       // sessions BEFORE the layer mounts, so a carried-over window can never mount
       // (and spawn) under the wrong project. Skipped when the layer is already open:
@@ -163,9 +163,9 @@ export function useCommandBar() {
   }, [hideNonce, dropWaitingOpen]);
 
   useKeybinding('commandBar.toggle', () => {
-    // On the Workflows page the shortcut does nothing. It stays bound, so the
-    // key is still consumed and never reaches the workflow agent's terminal.
-    if (useWorkflowsPageStore.getState().pageOpen) return;
+    // On a page that spans projects the shortcut does nothing. It stays bound,
+    // so the key is still consumed and never reaches a terminal on the page.
+    if (isCrossProjectPageShowing()) return;
     if (isOpen) close();
     else open();
   });
