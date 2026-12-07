@@ -289,14 +289,17 @@ describe('a connected self-managed GitLab server', () => {
     expect(parseIssueLink('https://code.example.com/group/project/-/issues/4', servers)).toBeNull();
   });
 
-  it('picks the longest saved base when two match', () => {
-    const nested: IssueLinkServers = { gitlab: new Set(['https://corp.example.com', 'https://corp.example.com/gitlab']) };
-    expect(parseIssueLink('https://corp.example.com/gitlab/group/project/-/issues/3', nested)).toMatchObject({
-      repository: 'group/project', url: 'https://corp.example.com/gitlab/group/project/-/issues/3',
-    });
-    expect(parseIssueLink('https://corp.example.com/group/project/-/issues/3', nested)).toMatchObject({
-      repository: 'group/project', url: 'https://corp.example.com/group/project/-/issues/3',
-    });
+  it('picks the longest saved base when two match, whichever was saved first', () => {
+    const bases = ['https://corp.example.com', 'https://corp.example.com/gitlab'];
+    for (const saved of [bases, [...bases].reverse()]) {
+      const nested: IssueLinkServers = { gitlab: new Set(saved) };
+      expect(parseIssueLink('https://corp.example.com/gitlab/group/project/-/issues/3', nested)).toMatchObject({
+        repository: 'group/project', url: 'https://corp.example.com/gitlab/group/project/-/issues/3',
+      });
+      expect(parseIssueLink('https://corp.example.com/group/project/-/issues/3', nested)).toMatchObject({
+        repository: 'group/project', url: 'https://corp.example.com/group/project/-/issues/3',
+      });
+    }
   });
 
   it('reads a merge request and the older form without the - segment', () => {
