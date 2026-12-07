@@ -9,23 +9,17 @@
  *   the other -- both panes share the same screen real estate inside the
  *   task detail body).
  *
- * Performance: two shared browsers (one per browser.enabled flag value).
- * page.goto() in beforeEach resets mock state between tests so the mutual-
- * exclusion test does not bleed pill state into the enabled/hidden test. The
- * two describe blocks own independent browsers and share no mutable state, so
- * parallel mode overlaps their launches on CI.
+ * Every test gets its own context and page and boots the app once, so no pill
+ * state carries from one test to the next. The browser is Playwright's worker
+ * fixture, so neither its launch nor its close is charged to a test or a hook.
  */
-import { test, expect } from '@playwright/test';
-import { chromium, type Browser, type Page } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
+import { loadApp } from './helpers';
 
-// The two describe blocks each own their browser+page with no cross-describe
-// state, so CI workers can run them concurrently.
+// No test shares state with another, so CI workers can run them concurrently.
 test.describe.configure({ mode: 'parallel' });
-import path from 'node:path';
-import { waitForViteReady, gotoVite } from './helpers';
 
-const MOCK_SCRIPT = path.join(__dirname, 'mock-electron-api.js');
-const VITE_URL = `http://localhost:${process.env.PLAYWRIGHT_VITE_PORT || '5173'}`;
+test.use({ viewport: { width: 1920, height: 1080 } });
 
 const PROJECT_ID = 'proj-browser-pill';
 const TASK_ID = 'task-browser-pill';
@@ -92,6 +86,15 @@ function preConfigScript(browserEnabled: boolean): string {
   `;
 }
 
+async function openBoard(page: Page, browserEnabled: boolean): Promise<void> {
+  await loadApp(page, {
+    beforeLoad: async (target) => {
+      await target.addInitScript(preConfigScript(browserEnabled));
+    },
+  });
+  await page.locator('[data-swimlane-name="Code Review"]').waitFor({ state: 'visible', timeout: 10000 });
+}
+
 async function openTaskDialog(page: Page) {
   const card = page.locator('[data-swimlane-name="Code Review"]').locator('text=Pill Gate Task').first();
   await card.click();
@@ -101,36 +104,16 @@ async function openTaskDialog(page: Page) {
 // ─── browser.enabled = true ────────────────────────────────────────────────
 
 test.describe('Browser pill gate (browser.enabled = true)', () => {
-  let browser: Browser;
-  let page: Page;
-
-  test.beforeAll(async () => {
-    await waitForViteReady(VITE_URL);
-    browser = await chromium.launch({ headless: true });
-    const context = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
-    page = await context.newPage();
-
-    await page.addInitScript({ path: MOCK_SCRIPT });
-    await page.addInitScript(preConfigScript(true));
+  test.beforeEach(async ({ page }) => {
+    await openBoard(page, true);
   });
 
-  test.afterAll(async () => {
-    await browser?.close();
-  });
-
-  test.beforeEach(async () => {
-    await gotoVite(page, VITE_URL);
-    await page.waitForLoadState('load');
-    await page.waitForSelector('text=Kangentic', { timeout: 15000 });
-    await page.locator('[data-swimlane-name="Code Review"]').waitFor({ state: 'visible', timeout: 10000 });
-  });
-
-  test('pill is visible when browser.enabled is true', async () => {
+  test('pill is visible when browser.enabled is true', async ({ page }) => {
     await openTaskDialog(page);
     await expect(page.locator('[data-testid="browser-toggle"]')).toBeVisible();
   });
 
-  test('Browser and Changes are mutually exclusive', async () => {
+  test('Browser and Changes are mutually exclusive', async ({ page }) => {
     // Pre-seed a task URL so BrowserPane mounts the active branch
     // (data-testid="browser-pane"); without it we'd hit the empty state
     // (data-testid="browser-empty-state") and the assertions below would
@@ -174,31 +157,11 @@ test.describe('Browser pill gate (browser.enabled = true)', () => {
 // ─── browser.enabled = false ───────────────────────────────────────────────
 
 test.describe('Browser pill gate (browser.enabled = false)', () => {
-  let browser: Browser;
-  let page: Page;
-
-  test.beforeAll(async () => {
-    await waitForViteReady(VITE_URL);
-    browser = await chromium.launch({ headless: true });
-    const context = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
-    page = await context.newPage();
-
-    await page.addInitScript({ path: MOCK_SCRIPT });
-    await page.addInitScript(preConfigScript(false));
+  test.beforeEach(async ({ page }) => {
+    await openBoard(page, false);
   });
 
-  test.afterAll(async () => {
-    await browser?.close();
-  });
-
-  test.beforeEach(async () => {
-    await gotoVite(page, VITE_URL);
-    await page.waitForLoadState('load');
-    await page.waitForSelector('text=Kangentic', { timeout: 15000 });
-    await page.locator('[data-swimlane-name="Code Review"]').waitFor({ state: 'visible', timeout: 10000 });
-  });
-
-  test('pill is hidden when browser.enabled is false', async () => {
+  test('pill is hidden when browser.enabled is false', async ({ page }) => {
     await openTaskDialog(page);
     // Both the Changes and Browser pills can render; we only assert Browser
     // is gone. Wait until the dialog has settled before checking absence.
