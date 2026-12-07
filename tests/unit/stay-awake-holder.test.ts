@@ -34,7 +34,7 @@ function makeHolder(options: { enabled?: boolean; blocker?: StayAwakeBlocker } =
 }
 
 class FakeSessionManager extends EventEmitter implements StayAwakeSessionSource {
-  sessions: Pick<Session, 'id' | 'status'>[] = [];
+  sessions: Pick<Session, 'id' | 'status' | 'shellFor'>[] = [];
   listSessions() {
     return this.sessions;
   }
@@ -129,6 +129,24 @@ describe('attachStayAwakeToSessionManager', () => {
     manager.sessions = [{ id: 'a', status: 'running' }, { id: 'b', status: 'suspended' }];
     attachStayAwakeToSessionManager(holder, manager);
     expect(blocker.holds).toBe(1);
+  });
+
+  it('never holds for a shell pane, which runs no agent and is never paused (#1302)', () => {
+    const { holder, blocker } = makeHolder();
+    const manager = new FakeSessionManager();
+    const shell = { id: 'shell', status: 'running' as const, shellFor: { kind: 'task' as const, taskId: 'task-1' } };
+    manager.sessions = [shell];
+    attachStayAwakeToSessionManager(holder, manager);
+    manager.emit('session-changed', shell.id, shell);
+    manager.emit('exit', 'other', 0);
+    expect(blocker.holds).toBe(0);
+    // An agent beside it still holds, and the shell does not keep the hold once the agent stops.
+    manager.sessions = [shell, { id: 'agent', status: 'running' }];
+    manager.change('agent', 'running');
+    expect(blocker.holds).toBe(1);
+    manager.sessions = [shell];
+    manager.emit('session-removed', 'agent', { id: 'agent', status: 'exited' });
+    expect(blocker.releases).toBe(1);
   });
 
   it('follows session-changed, and releases once an exit and a removal leave the list', () => {

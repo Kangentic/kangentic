@@ -201,6 +201,12 @@ msgstr "Skrýt panel"
 msgid "Hide rail"
 msgstr "Skrýt postranní lištu"
 
+#: src/renderer/components/command-bar/CommandTerminalMenuItems.tsx
+#: src/renderer/components/command-bar/CommandTerminalWindow.tsx
+#, fuzzy
+msgid "Hide shell"
+msgstr "Skrýt shell"
+
 #: src/renderer/components/command-bar/CommandTerminalRail.tsx
 #, fuzzy
 msgid "In conversations"
@@ -361,6 +367,12 @@ msgstr "Zobrazit změny"
 msgid "Show rail"
 msgstr "Zobrazit postranní lištu"
 
+#: src/renderer/components/command-bar/CommandTerminalMenuItems.tsx
+#: src/renderer/components/command-bar/CommandTerminalWindow.tsx
+#, fuzzy
+msgid "Show shell"
+msgstr "Zobrazit shell"
+
 #: src/renderer/components/command-bar/CommandTerminalWindow.tsx
 #, fuzzy
 msgid "Starting Command Terminal..."
@@ -416,6 +428,11 @@ msgstr "Přepnout prohlížeč"
 #, fuzzy
 msgid "Toggle changes"
 msgstr "Přepnout změny"
+
+#: src/renderer/components/command-bar/CommandTerminalWindow.tsx
+#, fuzzy
+msgid "Toggle shell"
+msgstr "Přepnout shell"
 
 #: src/renderer/components/command-bar/CommandTerminalRail.tsx
 #, fuzzy

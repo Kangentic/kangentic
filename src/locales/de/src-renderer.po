@@ -998,6 +998,11 @@ msgstr "Aufgabe konnte nicht gespeichert werden"
 msgid "Couldn't show file"
 msgstr "Datei konnte nicht angezeigt werden"
 
+#: src/renderer/stores/session-store/shell-pane-slice.ts
+#, fuzzy
+msgid "Couldn't start shell"
+msgstr "Shell konnte nicht gestartet werden"
+
 #: src/renderer/stores/workflow-store.ts
 #, fuzzy
 msgid "Couldn't start the workflow"
@@ -1913,6 +1918,10 @@ msgstr "Einstellungen"
 msgid "Setup script failed"
 msgstr "Setup-Skript fehlgeschlagen"
 
+#: src/renderer/hooks/useProjectRelocation.tsx
+msgid "Shell"
+msgstr "Shell"
+
 #: src/renderer/components/DataTable.tsx
 #, fuzzy
 msgid "Shift+Click adds a secondary sort"
@@ -2112,6 +2121,16 @@ msgstr "Der laufende Agent übernimmt dies bei der nächsten Fortsetzung."
 #, fuzzy
 msgid "The session was already running."
 msgstr "Die Sitzung lief bereits."
+
+#: src/renderer/pop-out/roots/PopOutShellRoot.tsx
+#, fuzzy
+msgid "The shell could not be read"
+msgstr "Die Shell konnte nicht gelesen werden"
+
+#: src/renderer/pop-out/roots/PopOutShellRoot.tsx
+#, fuzzy
+msgid "The shell has ended"
+msgstr "Die Shell wurde beendet"
 
 #: src/renderer/pop-out/roots/PopOutChangesRoot.tsx
 #, fuzzy

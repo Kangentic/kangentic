@@ -182,4 +182,41 @@ describe('SessionManager.remove emit', () => {
     expect(manager.getSession('sess-remove-5a')).toBeUndefined();
     expect(manager.getSession('sess-remove-5b')).toBeUndefined();
   });
+
+  describe('the task\'s shell pane (#1302)', () => {
+    // A shell registers under its own id and names its task in `shellFor`, so
+    // the task's rows never include it: removeByTaskId finds it by owner.
+    function seedTaskShell(id: string): void {
+      seedRunningSession(id, `shell-registry-${id}`);
+      const registryAccess = (manager as unknown as { registry: SessionRegistry }).registry;
+      const row = registryAccess.get(id);
+      if (!row) throw new Error('seed failed');
+      row.transient = true;
+      row.shellFor = { kind: 'task', taskId: TASK_ID };
+    }
+
+    it('ends it with the task by default: a delete or a worktree removal would leave it holding the folder', () => {
+      seedRunningSession('sess-agent-default');
+      seedTaskShell('sess-shell-default');
+
+      void manager.removeByTaskId(TASK_ID);
+
+      expect(manager.getSession('sess-agent-default')).toBeUndefined();
+      expect(manager.getSession('sess-shell-default')).toBeUndefined();
+    });
+
+    it('keeps it running when the caller clears only the agent (a reset, a rollback, a To Do move with no worktree)', () => {
+      seedRunningSession('sess-agent-keep');
+      seedTaskShell('sess-shell-keep');
+      const emittedIds: string[] = [];
+      manager.on('session-removed', (sessionId: string) => {
+        emittedIds.push(sessionId);
+      });
+
+      void manager.removeByTaskId(TASK_ID, { keepShellPanes: true });
+
+      expect(emittedIds).toEqual(['sess-agent-keep']);
+      expect(manager.getSession('sess-shell-keep')?.status).toBe('running');
+    });
+  });
 });

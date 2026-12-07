@@ -803,6 +803,10 @@ msgstr "Couldn't save the task"
 msgid "Couldn't show file"
 msgstr "Couldn't show file"
 
+#: src/renderer/stores/session-store/shell-pane-slice.ts
+msgid "Couldn't start shell"
+msgstr "Couldn't start shell"
+
 #: src/renderer/stores/workflow-store.ts
 msgid "Couldn't start the workflow"
 msgstr "Couldn't start the workflow"
@@ -1538,6 +1542,10 @@ msgstr "Settings"
 msgid "Setup script failed"
 msgstr "Setup script failed"
 
+#: src/renderer/hooks/useProjectRelocation.tsx
+msgid "Shell"
+msgstr "Shell"
+
 #: src/renderer/components/DataTable.tsx
 msgid "Shift+Click adds a secondary sort"
 msgstr "Shift+Click adds a secondary sort"
@@ -1697,6 +1705,14 @@ msgstr "The running agent picks it up the next time it resumes."
 #: src/renderer/utils/session-toggle.ts
 msgid "The session was already running."
 msgstr "The session was already running."
+
+#: src/renderer/pop-out/roots/PopOutShellRoot.tsx
+msgid "The shell could not be read"
+msgstr "The shell could not be read"
+
+#: src/renderer/pop-out/roots/PopOutShellRoot.tsx
+msgid "The shell has ended"
+msgstr "The shell has ended"
 
 #: src/renderer/pop-out/roots/PopOutChangesRoot.tsx
 msgid "The task's changes could not be read"

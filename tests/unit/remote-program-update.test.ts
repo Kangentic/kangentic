@@ -104,6 +104,11 @@ class FakeRig {
         if (session) session.alive = false;
         this.calls.push(`end-unused:${held.sessionId}`);
       },
+      endShell: async (held) => {
+        const session = this.find(held.sessionId);
+        if (session) session.alive = false;
+        this.calls.push(`end-shell:${held.sessionId}`);
+      },
       endTerminal: (held, stillEligible) => {
         const session = this.find(held.sessionId);
         if (!session?.alive) return 'failed';
@@ -432,6 +437,17 @@ describe('a busy program waits until every agent is between turns', () => {
     await until(() => rig.calls.includes('resume'));
     await settle(80);
     expect(rig.calls).toEqual(['hold', 'list', 'suspend:a', 'end-unused:unused-terminal', 'suspend:b', 'wait', 'stop:4000:0.62.0', 'release', 'resume']);
+    expect(rig.terminalsStarted).toEqual([]);
+  });
+
+  it('ends a shell pane outright before the stop and never brings it back (#1302)', async () => {
+    const rig = makeRig();
+    rig.addSession('a');
+    rig.addSession('shell', 'shell');
+    await rig.updater.consider(HOST);
+    await until(() => rig.calls.includes('resume'));
+    await settle(80);
+    expect(rig.calls).toEqual(['hold', 'list', 'suspend:a', 'end-shell:shell', 'wait', 'stop:4000:0.62.0', 'release', 'resume']);
     expect(rig.terminalsStarted).toEqual([]);
   });
 

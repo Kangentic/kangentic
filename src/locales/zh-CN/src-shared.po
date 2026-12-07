@@ -1067,6 +1067,20 @@ msgstr "在该列的智能体就绪后发送给它。"
 msgid "Sent to the task's agent as if you typed it yourself."
 msgstr "发送给任务的智能体，如同你亲自输入。"
 
+#: src/shared/pop-out.ts
+msgid "Shell"
+msgstr "Shell"
+
+#: src/shared/keybindings.ts
+#, fuzzy
+msgid "Show or hide a shell in the project folder, beside the focused Command Terminal."
+msgstr "在当前命令终端旁显示或隐藏项目文件夹中的 Shell。"
+
+#: src/shared/keybindings.ts
+#, fuzzy
+msgid "Show or hide a shell in the task's folder, beside its agent."
+msgstr "在任务代理旁显示或隐藏任务文件夹中的 Shell。"
+
 #: src/shared/keybindings.ts
 msgid "Show or hide the activity-engine debug overlay."
 msgstr "显示或隐藏活动引擎调试浮层。"
@@ -1314,6 +1328,11 @@ msgid "Toggle Command Terminal browser"
 msgstr "切换命令终端浏览器"
 
 #: src/shared/keybindings.ts
+#, fuzzy
+msgid "Toggle Command Terminal shell"
+msgstr "切换命令终端 Shell"
+
+#: src/shared/keybindings.ts
 msgid "Toggle debug overlay"
 msgstr "切换调试浮层"
 
@@ -1332,6 +1351,11 @@ msgstr "切换知识图谱"
 #: src/shared/keybindings.ts
 msgid "Toggle settings"
 msgstr "切换设置"
+
+#: src/shared/keybindings.ts
+#, fuzzy
+msgid "Toggle shell"
+msgstr "切换 Shell"
 
 #: src/shared/keybindings.ts
 msgid "Toggle sidebar"

@@ -20,11 +20,16 @@ Command Terminals are ephemeral agent terminals spawned from the command bar (Ct
 - **No resume in place** - a suspend ends the terminal, since no task record keeps its place. What survives is the conversation: `CommandTerminalHistory` records each one the terminal held (`command_terminal_history`), and a later start can resume it by id (see [Resume](#resume)). A quit is not an end: the next launch brings a running terminal back as itself (see [Restored after a restart](#restored-after-a-restart))
 - **Queued like any spawn** - at the concurrency limit the row starts `queued` and already holds its slot
 
-A workflow's own agent is the other transient session. It shares the first two and the queue, but
+A workflow's own agent is transient too. It shares the first two and the queue, but
 not the third: its Pause is a suspend that keeps its row, and Resume brings back its conversation.
 Everything in this section that is a Command Terminal's alone (the slot, the cap, the end) is
 decided by `isCommandTerminalSession`, never by `transient`. See
 [Workflow agent](../workflows/workflow-agent.md) for the workflow agent.
+
+A shell pane's session is the third transient kind: the user's own shell with no agent, owned by a
+task or a Command Terminal slot (`shellFor`). It holds no slot, never queues, and its row goes when
+its PTY exits. `isCommandTerminalSession` excludes it. See
+[Shell pane](../renderer/command-terminal.md#shell-pane).
 
 ## Identity survives a renderer reload
 
@@ -63,7 +68,7 @@ mounts before recovery runs adopts an unpaired live PTY for its slot rather than
 `SESSION_SPAWN_TRANSIENT` and the phone's `command-terminal` start both run `startCommandTerminal`
 (`src/main/ipc/handlers/transient-sessions.ts`). It first claims a slot: the window's requested
 one (`slot-1` to `slot-4`) when it is free, else the lowest free one. The project's non-exited
-Command Terminal rows (a workflow agent's never) and every in-flight start's reservation count as
+Command Terminal rows (never a workflow agent's or a shell pane's) and every in-flight start's reservation count as
 occupied, and a start past
 `MAX_COMMAND_TERMINALS` is refused (`command-terminal-limit`). The reservation is taken before the
 first await and released once the spawn has registered its row or the start has failed.

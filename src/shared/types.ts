@@ -1846,6 +1846,14 @@ export type SessionStatus = 'running' | 'queued' | 'exited' | 'suspended';
  */
 export type PtyResizeOrigin = 'desktop' | 'mobile' | 'park' | 'spawn';
 
+/**
+ * What a shell pane belongs to (#1302): a task, or a Command Terminal's slot in
+ * a project. One live shell per owner.
+ */
+export type ShellPaneOwner =
+  | { kind: 'task'; taskId: string }
+  | { kind: 'command-terminal'; slot: string };
+
 export interface Session {
   id: string;
   taskId: string;
@@ -1877,6 +1885,13 @@ export interface Session {
    * Terminal. Its `taskId` is the workflow's id. See src/shared/session-owner.ts.
    */
   workflowId?: string | null;
+  /**
+   * Set on a shell pane's session (#1302): a plain shell beside a task's agent or
+   * a Command Terminal's, transient and running no agent. Its `taskId` is its own
+   * uuid, never the owner's, so it never stands in for the owner's agent. See
+   * src/shared/session-owner.ts.
+   */
+  shellFor?: ShellPaneOwner | null;
   /**
    * For a transient session, the durable Command Terminal SLOT id (`slot-1`, ...)
    * main allocated at spawn (honoring the slot a desktop window asked for). Null
@@ -9263,7 +9278,9 @@ export type LaunchStartPath =
   | 'startup_recovery'
   | 'retry'
   | 'open'
-  | 'phone_open';
+  | 'phone_open'
+  // A shell pane (#1302). It runs no agent, so no launch report ever carries it.
+  | 'shell_pane';
 
 /**
  * How a launch handed the agent its opening prompt, for the session-id report:
@@ -9408,6 +9425,14 @@ export interface SpawnSessionInput {
   transient?: boolean;
   /** Set for a workflow's own agent (transient, never a Command Terminal). See src/shared/session-owner.ts. */
   workflowId?: string | null;
+  /** Set for a shell pane (transient, no agent, never a Command Terminal). See src/shared/session-owner.ts. */
+  shellFor?: ShellPaneOwner | null;
+  /**
+   * The `KANGENTIC_TASK_ID` the PTY is tagged with, when it is not `taskId`. A
+   * task's shell pane is tagged with its task, so the Done reap finds what it
+   * left behind, and a Command Terminal's shell with its terminal's tag.
+   */
+  processTag?: string;
   /** For a transient session, its durable Command Terminal slot (`slot-1`, ...),
    *  as `startCommandTerminal` allocated it. Recorded so every surface names the
    *  terminal the same way. See src/shared/command-terminal-name.ts. */
@@ -10596,6 +10621,9 @@ export interface ElectronAPI {
      *  back to "Command Terminal N". Either way the namer stands down for good.
      *  Resolves whether the name changed. */
     renameTransient: (sessionId: string, name: string | null) => Promise<boolean>;
+    /** Start the shell pane beside a task's agent or a Command Terminal's (#1302), or answer with
+     *  the one the owner already has. Its end arrives as the session's removal push. */
+    startShell: (projectId: string, owner: ShellPaneOwner) => Promise<Session>;
     /** A project's earlier Command Terminal conversations, newest first. */
     listCommandTerminalHistory: (projectId: string) => Promise<CommandTerminalHistoryEntry[]>;
     /** Rename an Earlier row. Null clears it. False: a live terminal holds it, or it is gone. */

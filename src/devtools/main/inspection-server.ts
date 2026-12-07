@@ -4,6 +4,7 @@ import * as path from 'node:path';
 import { app, type BrowserWindow } from 'electron';
 import { Terminal } from '@xterm/headless';
 import { activateUnicode11 } from '../../shared/xterm-unicode11';
+import { ScreenshotNotComposited } from '../../main/browser/cdp/cdp';
 import {
   clickAtCenterOfSelector,
   dispatchKeyEvent,
@@ -1242,6 +1243,25 @@ function respondConsole(
 // CDP-backed endpoints
 // ---------------------------------------------------------------------------
 
+/**
+ * A background preview's window is minimized (#1302). Measured on Windows: a
+ * capture of it in the first seconds of boot missed the 5 s bound on three
+ * launches of five, and the next capture, right after the miss, returned in
+ * under 100 ms both times it was tried. One taken 20 s in did not miss. So a miss on a
+ * minimized window gets one more try. A visible window keeps the single attempt.
+ */
+async function captureOwnWindow(
+  window: BrowserWindow,
+  captureOptions: ScreenshotCaptureOptions,
+): ReturnType<typeof captureScreenshotWithBudget> {
+  try {
+    return await captureScreenshotWithBudget(window, captureOptions);
+  } catch (error) {
+    if (!(error instanceof ScreenshotNotComposited) || window.isDestroyed() || !window.isMinimized()) throw error;
+    return captureScreenshotWithBudget(window, captureOptions);
+  }
+}
+
 async function respondScreenshot(
   window: BrowserWindow,
   url: URL,
@@ -1264,7 +1284,7 @@ async function respondScreenshot(
     // view for a capture, so nothing bounds it.
     surface: null,
   };
-  const result = await captureScreenshotWithBudget(window, captureOptions);
+  const result = await captureOwnWindow(window, captureOptions);
   if (!result) {
     return respondError(response, 500, 'screenshot-failed', 'Page.captureScreenshot returned no data.');
   }
@@ -1900,7 +1920,7 @@ async function runScriptStep(
       // (the path is included in the per-step trace entry). This keeps
       // a 50-step script trace from ballooning even if the agent
       // requests a screenshot every step.
-      const captured = await captureScreenshotWithBudget(window, {
+      const captured = await captureOwnWindow(window, {
         format: 'jpeg',
         quality: 75,
         // Force file mode by setting a tight inline ceiling.

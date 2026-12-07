@@ -33,8 +33,12 @@ rule keeps both halves true: every spawn tags, and every reap kills only what is
   its history row, because a quit reaps nothing and what it left running still carries it, so its
   Stop reaches that too. A workflow's own agent (`src/main/workflows/workflow-agent.ts`)
   is tagged with its workflow's id, its session's `taskId`, which no task shares, so no task's reap
-  matches it. Do not set `KANGENTIC_TASK_ID` anywhere else, and do not let a spawn path that bypasses
-  `performSpawn` start agent work untagged.
+  matches it. A shell pane (#1302) registers under its own made-up id but is tagged with its
+  owner's tag through `SpawnSessionInput.processTag`: a task's shell with the task's id, so the
+  task's reap stops what the shell left running, and a Command Terminal's shell with its terminal's
+  id. `performSpawn` and `planRemoteSpawn` still set the tag, as `processTag ?? taskId`. Do not set
+  `KANGENTIC_TASK_ID` anywhere else, and do not let a spawn path that bypasses `performSpawn` start
+  agent work untagged.
 - **An agent CLI that can strip inherited variables from its tool shells re-injects the tag.**
   The two task spawn chokepoints pass `taskProcessTag` (the task id) on `CommandOptions`, and
   `startCommandTerminal` passes the terminal's own task id. The adapter turns it into its CLI's own

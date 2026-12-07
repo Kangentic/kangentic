@@ -1281,6 +1281,20 @@ msgstr "해당 열의 에이전트가 준비되면 전송됩니다."
 msgid "Sent to the task's agent as if you typed it yourself."
 msgstr "직접 입력한 것처럼 작업의 에이전트에 전송됩니다."
 
+#: src/shared/pop-out.ts
+msgid "Shell"
+msgstr "셸"
+
+#: src/shared/keybindings.ts
+#, fuzzy
+msgid "Show or hide a shell in the project folder, beside the focused Command Terminal."
+msgstr "포커스된 명령 터미널 옆에 프로젝트 폴더의 셸을 표시하거나 숨깁니다."
+
+#: src/shared/keybindings.ts
+#, fuzzy
+msgid "Show or hide a shell in the task's folder, beside its agent."
+msgstr "작업 폴더의 셸을 에이전트 옆에 표시하거나 숨깁니다."
+
 #: src/shared/keybindings.ts
 #, fuzzy
 msgid "Show or hide the activity-engine debug overlay."
@@ -1585,6 +1599,11 @@ msgstr "명령 터미널 브라우저 토글"
 
 #: src/shared/keybindings.ts
 #, fuzzy
+msgid "Toggle Command Terminal shell"
+msgstr "명령 터미널 셸 토글"
+
+#: src/shared/keybindings.ts
+#, fuzzy
 msgid "Toggle debug overlay"
 msgstr "디버그 오버레이 토글"
 
@@ -1607,6 +1626,11 @@ msgstr "지식 그래프 토글"
 #, fuzzy
 msgid "Toggle settings"
 msgstr "설정 토글"
+
+#: src/shared/keybindings.ts
+#, fuzzy
+msgid "Toggle shell"
+msgstr "셸 전환"
 
 #: src/shared/keybindings.ts
 #, fuzzy

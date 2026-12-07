@@ -173,12 +173,33 @@ describe('holdGuestRendering', () => {
     expect(capturePageSpy.mock.calls.length).toBeGreaterThan(1);
   });
 
-  it('passes straight through for a surface with no host: a lane, or Kangentic itself', () => {
+  it.each([
+    { label: 'a lane that was never shown', state: { visible: false, minimized: false } },
+    { label: 'Kangentic itself, on screen', state: { visible: true, minimized: false } },
+  ])('passes straight through for a surface with no host: $label', ({ state }) => {
+    hostWindow(state);
     const capturePage = vi.fn();
-    const hold = holdGuestRendering({ capturePage } as unknown as WebContents);
+    const hold = holdGuestRendering({ capturePage, isDestroyed: () => false } as unknown as WebContents);
     hold.end();
     expect(capturePage).not.toHaveBeenCalled();
     expect(hold).toMatchObject({ outcome: 'no_host', hostState: 'none' });
+  });
+
+  it('holds a minimized window on its own page, the background preview the dev bridge drives', async () => {
+    // Measured: a CDP capture of a minimized window timed out with no hold and
+    // returned in 33 ms with this one (#1302). It must not show the page.
+    vi.useFakeTimers();
+    hostWindow({ minimized: true, visible: false });
+    const capturePage = vi.fn(async () => ({}));
+    const hold = holdGuestRendering({ capturePage, isDestroyed: () => false } as unknown as WebContents);
+    await vi.advanceTimersByTimeAsync(100);
+    hold.end();
+
+    expect(hold).toMatchObject({ outcome: 'armed', hostState: 'minimized' });
+    expect(capturePage.mock.calls.length).toBeGreaterThan(3);
+    expect(capturePage).toHaveBeenCalledWith({ x: 0, y: 0, width: 1, height: 1 }, { stayHidden: true, stayAwake: false });
+    expect(hold.settlement()).toEqual({ host: 'settled', guest: 'none' });
+    expect(vi.getTimerCount()).toBe(0);
   });
 });
 

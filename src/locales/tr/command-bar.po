@@ -201,6 +201,12 @@ msgstr "Paneli gizle"
 msgid "Hide rail"
 msgstr "Kenar çubuğunu gizle"
 
+#: src/renderer/components/command-bar/CommandTerminalMenuItems.tsx
+#: src/renderer/components/command-bar/CommandTerminalWindow.tsx
+#, fuzzy
+msgid "Hide shell"
+msgstr "Kabuğu gizle"
+
 #: src/renderer/components/command-bar/CommandTerminalRail.tsx
 #, fuzzy
 msgid "In conversations"
@@ -361,6 +367,12 @@ msgstr "Değişiklikleri göster"
 msgid "Show rail"
 msgstr "Kenar çubuğunu göster"
 
+#: src/renderer/components/command-bar/CommandTerminalMenuItems.tsx
+#: src/renderer/components/command-bar/CommandTerminalWindow.tsx
+#, fuzzy
+msgid "Show shell"
+msgstr "Kabuğu göster"
+
 #: src/renderer/components/command-bar/CommandTerminalWindow.tsx
 #, fuzzy
 msgid "Starting Command Terminal..."
@@ -416,6 +428,11 @@ msgstr "Tarayıcıyı aç/kapat"
 #, fuzzy
 msgid "Toggle changes"
 msgstr "Değişiklikleri aç/kapat"
+
+#: src/renderer/components/command-bar/CommandTerminalWindow.tsx
+#, fuzzy
+msgid "Toggle shell"
+msgstr "Kabuğu aç/kapat"
 
 #: src/renderer/components/command-bar/CommandTerminalRail.tsx
 #, fuzzy

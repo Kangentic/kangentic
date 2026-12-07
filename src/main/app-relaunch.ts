@@ -24,6 +24,8 @@
  * unit-testable.
  */
 
+import { DEV_RESTART_BACKGROUND_LINE } from '../shared/background-launch';
+
 export const DEV_RESTART_FILE_FLAG = '--dev-restart-file=';
 
 /** The restart-request path dev.js passed, or null when it passed none. */
@@ -43,6 +45,9 @@ export interface RelaunchDependencies {
   isTest: boolean;
   /** dev.js's restart-request file, or null outside `npm start`. */
   devRestartFile: string | null;
+  /** Dev only: the window is minimized, so dev.js should bring the restart back
+   *  minimized too instead of taking the foreground (#1302). */
+  devRestartInBackground?: boolean;
   /** Installs a downloaded update and relaunches into it, returning true, or
    *  returns false when none is waiting (updater.ts's
    *  quitAndInstallIfUpdatePending). A plain quit with an update pending runs
@@ -83,7 +88,9 @@ export function relaunchApp(dependencies: RelaunchDependencies): RelaunchRoute {
     return 'skipped-in-test';
   }
   if (dependencies.devRestartFile) {
-    dependencies.writeFile(dependencies.devRestartFile, new Date().toISOString());
+    const requestedAt = new Date().toISOString();
+    const contents = dependencies.devRestartInBackground ? `${requestedAt}\n${DEV_RESTART_BACKGROUND_LINE}\n` : requestedAt;
+    dependencies.writeFile(dependencies.devRestartFile, contents);
     restartRequested = true;
     dependencies.quit();
     return 'dev-restart';

@@ -8,6 +8,7 @@ import { useToastStore } from '../stores/toast-store';
 import { ConfirmDialog } from '../components/dialogs/ConfirmDialog';
 import type { Project, ProjectMoveProgress } from '../../shared/types';
 import { ipcFailureToastFields } from '../lib/ipc-error';
+import { isShellPaneSession } from '../../shared/session-owner';
 
 interface PendingMove {
   project: Project;
@@ -105,6 +106,7 @@ export function useProjectRelocation(onRelocated?: (project: Project) => void) {
   const sessionLabel = useCallback(
     (session: (typeof sessions)[number]): string => {
       if (session.workflowId) return t`Workflow agent`;
+      if (isShellPaneSession(session)) return t`Shell`;
       if (session.transient) return t`Command terminal`;
       const task = tasks.find((candidate) => candidate.id === session.taskId);
       return task ? task.title : session.taskId.slice(0, 8);

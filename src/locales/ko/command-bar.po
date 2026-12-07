@@ -201,6 +201,12 @@ msgstr "패널 숨기기"
 msgid "Hide rail"
 msgstr "레일 숨기기"
 
+#: src/renderer/components/command-bar/CommandTerminalMenuItems.tsx
+#: src/renderer/components/command-bar/CommandTerminalWindow.tsx
+#, fuzzy
+msgid "Hide shell"
+msgstr "셸 숨기기"
+
 #: src/renderer/components/command-bar/CommandTerminalRail.tsx
 #, fuzzy
 msgid "In conversations"
@@ -361,6 +367,12 @@ msgstr "변경 내용 표시"
 msgid "Show rail"
 msgstr "레일 표시"
 
+#: src/renderer/components/command-bar/CommandTerminalMenuItems.tsx
+#: src/renderer/components/command-bar/CommandTerminalWindow.tsx
+#, fuzzy
+msgid "Show shell"
+msgstr "셸 표시"
+
 #: src/renderer/components/command-bar/CommandTerminalWindow.tsx
 #, fuzzy
 msgid "Starting Command Terminal..."
@@ -416,6 +428,11 @@ msgstr "브라우저 전환"
 #, fuzzy
 msgid "Toggle changes"
 msgstr "변경 내용 전환"
+
+#: src/renderer/components/command-bar/CommandTerminalWindow.tsx
+#, fuzzy
+msgid "Toggle shell"
+msgstr "셸 전환"
 
 #: src/renderer/components/command-bar/CommandTerminalRail.tsx
 #, fuzzy

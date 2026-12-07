@@ -25,6 +25,17 @@ const portArg = process.argv.find(a => a.startsWith('--port='));
 const port = portArg ? parseInt(portArg.split('=')[1], 10) : 5173;
 const ephemeral = process.argv.includes('--ephemeral');
 const fresh = process.argv.includes('--fresh');
+// --background: launched by worktree-preview.js with no terminal. Electron's
+// first launch then opens minimized and never activated, so the preview cannot
+// take the user's foreground (#1302). An in-app restart comes back minimized
+// only when the window was minimized as the app asked for it (the restart
+// request's DEV_RESTART_BACKGROUND_LINE); a window the user restored comes back
+// shown. Both literals are hand-duplicated from src/shared/background-launch.ts,
+// which this CommonJS script cannot import;
+// tests/unit/background-launch-parity.test.ts pins them together.
+const background = process.argv.includes('--background');
+const BACKGROUND_LAUNCH_ARG = '--kangentic-background-launch';
+const DEV_RESTART_BACKGROUND_LINE = 'background';
 
 // PID file: this process (not the launcher's terminal/shell, which is several
 // process-tree hops away and not what you actually want to kill) is the real
@@ -112,17 +123,25 @@ try {
   // best-effort, as for the stop file above
 }
 
-/** True, once, when Electron asked to be restarted. Removing the file is what
- *  makes it once: if the removal fails, the request is refused rather than
- *  risk restarting on every later exit. */
+/** The request, once, when Electron asked to be restarted, else null.
+ *  `inBackground` is true when the window was minimized as the app asked
+ *  (DEV_RESTART_BACKGROUND_LINE, #1302), so the restart comes back minimized.
+ *  Removing the file is what makes it once: if the removal fails, the request
+ *  is refused rather than risk restarting on every later exit. */
 function consumeRestartRequest() {
-  if (!fs.existsSync(restartFilePath)) return false;
+  if (!fs.existsSync(restartFilePath)) return null;
+  let contents = '';
+  try {
+    contents = fs.readFileSync(restartFilePath, 'utf8');
+  } catch {
+    // An unreadable request is still a request; it shows the window normally.
+  }
   try {
     fs.rmSync(restartFilePath, { force: true });
-    return true;
+    return { inBackground: contents.split(/\r?\n/).includes(DEV_RESTART_BACKGROUND_LINE) };
   } catch (removeError) {
     console.warn('[dev] Restart requested but the request file could not be removed; exiting instead:', removeError.message);
-    return false;
+    return null;
   }
 }
 
@@ -445,7 +464,7 @@ function stopWatchingMainSources() {
  * writes nothing for it) while the rest take their new one, so a restart never
  * ends the dev server.
  */
-async function restartElectron(electronArgs, spawnEnv) {
+async function restartElectron(electronArgs, spawnEnv, { inBackground = false } = {}) {
   console.log('[dev] Restart requested by the app - rebuilding main, preload and the workers');
   console.time('[dev] esbuild (restart)');
   let rebuilt = false;
@@ -473,7 +492,7 @@ async function restartElectron(electronArgs, spawnEnv) {
   // old bundles, so the notice stays for the next restart to clear.
   if (rebuilt) mainStaleness.markCurrent();
   console.log('[dev] Launching Electron again');
-  spawnElectron(electronArgs, spawnEnv);
+  spawnElectron(electronArgs, spawnEnv, { inBackground });
 }
 
 async function start() {
@@ -701,12 +720,13 @@ async function start() {
   // Electron launches, so the main process adopts it instead of cloning on boot.
   await previewClonePromise;
 
-  spawnElectron(electronArgs, spawnEnv);
+  spawnElectron(electronArgs, spawnEnv, { inBackground: background });
   watchMainSources();
 }
 
-function spawnElectron(electronArgs, spawnEnv) {
-  electronProc = spawn(electronExe, [...electronArgs, `--dev-restart-file=${restartFilePath}`], {
+function spawnElectron(electronArgs, spawnEnv, { inBackground = false } = {}) {
+  const launchArgs = inBackground ? [BACKGROUND_LAUNCH_ARG] : [];
+  electronProc = spawn(electronExe, [...electronArgs, ...launchArgs, `--dev-restart-file=${restartFilePath}`], {
     cwd: projectDir,
     stdio: 'inherit',
     env: spawnEnv,
@@ -721,8 +741,9 @@ function spawnElectron(electronArgs, spawnEnv) {
     // The PID file holds THIS process's pid, so it stays valid across the
     // respawn for worktree-preview.js. A Ctrl+C or closed terminal that
     // landed while the restart was pending wins: the user asked to stop.
-    if (!cleaningUp && !awaitingElectronExit && consumeRestartRequest()) {
-      void restartElectron(electronArgs, spawnEnv);
+    const restartRequest = !cleaningUp && !awaitingElectronExit ? consumeRestartRequest() : null;
+    if (restartRequest) {
+      void restartElectron(electronArgs, spawnEnv, restartRequest);
       return;
     }
     // A near-instant code-0 exit from a NON-ephemeral launch is almost always

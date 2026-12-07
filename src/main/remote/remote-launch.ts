@@ -15,7 +15,7 @@
 
 import * as path from 'node:path';
 import type { AgentAdapter } from '../agent/agent-adapter';
-import { cliPathForTarget, isUnderLocalRoot, resolveCliTarget, type CliTarget, type SshCliPlace } from '../agent/shared/cli-target';
+import { cliPathForTarget, isUnderLocalRoot, localPathToHost, resolveCliTarget, type CliTarget, type SshCliPlace } from '../agent/shared/cli-target';
 import type { ProjectRemote, SpawnRemote } from '../../shared/types';
 import { UserConfigurationError } from '../../shared/user-configuration-error';
 import type { HostAgentProbe } from './host-agent-probe';
@@ -38,6 +38,12 @@ export interface RemoteLaunchInput {
 
 export interface RemoteLaunchResolver {
   resolve(input: RemoteLaunchInput): Promise<RemoteLaunch | null>;
+  /**
+   * Where a plain shell runs for a folder (a shell pane, #1302): the host's shell
+   * in the host's folder, or null for a project on this computer. It runs no
+   * agent, so no CLI is asked for.
+   */
+  resolveShell(input: Omit<RemoteLaunchInput, 'adapter'>): Promise<SpawnRemote | null>;
 }
 
 /** An agent that has not been made to run on a host yet. */
@@ -77,6 +83,11 @@ export function setRemoteLaunchResolver(resolver: RemoteLaunchResolver | null): 
 
 export async function resolveRemoteLaunch(input: RemoteLaunchInput): Promise<RemoteLaunch | null> {
   return current ? current.resolve(input) : null;
+}
+
+/** Where a shell pane runs: see `RemoteLaunchResolver.resolveShell`. */
+export async function resolveShellRemote(input: Omit<RemoteLaunchInput, 'adapter'>): Promise<SpawnRemote | null> {
+  return current ? current.resolveShell(input) : null;
 }
 
 /** The CLI a spawn runs and where, or null when no local CLI was found. */
@@ -156,12 +167,27 @@ export class RemoteProgramUpdatingError extends UserConfigurationError {
 }
 
 export function createRemoteLaunchResolver(deps: RemoteLaunchResolverDeps): RemoteLaunchResolver {
+  // The project's host, refused while it is removed or its program is being replaced.
+  const remoteFor = (projectPath: string | null | undefined): ProjectRemote | null => {
+    const remote = projectPath ? deps.remoteOfProjectPath(projectPath) : null;
+    if (!remote) return null;
+    if (deps.isHostRemoved?.(remote.hostId)) throw new RemoteHostRemovedError(deps.hostName?.(remote.hostId) ?? 'The host');
+    if (deps.isHostUpdating?.(remote.hostId)) throw new RemoteProgramUpdatingError(deps.hostName?.(remote.hostId) ?? 'the host');
+    return remote;
+  };
   return {
-    async resolve({ projectPath, cwd, adapter }) {
-      const remote = projectPath ? deps.remoteOfProjectPath(projectPath) : null;
+    async resolveShell({ projectPath, cwd }) {
+      const remote = remoteFor(projectPath);
       if (!projectPath || !remote) return null;
-      if (deps.isHostRemoved?.(remote.hostId)) throw new RemoteHostRemovedError(deps.hostName?.(remote.hostId) ?? 'The host');
-      if (deps.isHostUpdating?.(remote.hostId)) throw new RemoteProgramUpdatingError(deps.hostName?.(remote.hostId) ?? 'the host');
+      const roots = [{ local: projectPath, host: remote.path }];
+      const resolvedCwd = path.resolve(cwd);
+      if (!isUnderLocalRoot(resolvedCwd, roots)) throw new RemoteFolderOutsideProjectError(cwd, remote.path);
+      const info = await deps.hostInfo(remote.hostId);
+      return { hostId: remote.hostId, cwd: localPathToHost(resolvedCwd, roots), shellName: info.shellName };
+    },
+    async resolve({ projectPath, cwd, adapter }) {
+      const remote = remoteFor(projectPath);
+      if (!projectPath || !remote) return null;
       if (!adapter.remoteCliName) throw new RemoteAgentUnsupportedError(adapter.name, adapter.displayName);
 
       const probe = await deps.probeAgent?.(remote.hostId, adapter.remoteCliName);

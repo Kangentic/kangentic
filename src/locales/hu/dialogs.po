@@ -2020,6 +2020,11 @@ msgstr "Leírás elrejtése"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
+msgid "Hide shell"
+msgstr "Shell elrejtése"
+
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "Hide workflow"
 msgstr "Munkafolyamat elrejtése"
 
@@ -3495,6 +3500,11 @@ msgstr "Megjelenítés mappában"
 msgid "Show less"
 msgstr "Kevesebb megjelenítése"
 
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
+msgid "Show shell"
+msgstr "Shell megjelenítése"
+
 #: src/renderer/components/dialogs/task-detail/changes/DiffViewer.tsx
 #, fuzzy
 msgid "Show text diff"
@@ -4009,6 +4019,11 @@ msgstr "Böngésző be/ki"
 #, fuzzy
 msgid "Toggle changes"
 msgstr "Módosítások be/ki"
+
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
+msgid "Toggle shell"
+msgstr "Shell be/ki"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy

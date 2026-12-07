@@ -1068,6 +1068,30 @@ flag and the split are saved per project and slot (`command-terminal-browser-sto
 `.kangentic/command-terminal-browser.json`), never in the global workspace, and read once per
 renderer per slot, which is how a restart restore and the detached window reopen the pane.
 
+## Shell pane
+
+Each terminal can show a shell pane (#1302), the task window's at parity: the Terminal pill,
+`commandTerminal.toggleShell` (Mod+Shift+T), Show/Hide shell in the kebab and the Running row's menu
+(`'toggle-shell'`), Expand, and pop out (`shell` kind). Browser, Changes and the shell share the
+terminal's side, and `toggleCommandTerminalSide` puts the other two away when one opens. Expand
+gives the shell the whole tile through the same `shellViewMode` the task window uses, keyed
+`shellPaneEntityId`, as a layout change (`changeLayout`). The terminal's pane unmounts while the
+shell is expanded and its session keeps running, as a task window's does under an expanded Changes.
+
+The shell is a session of its own, not part of the terminal: a transient row whose
+`shellFor` is `{ kind: 'command-terminal', slot }`, with a registry task id of its own and the
+terminal's process tag, so the leftover reaper (`CommandTerminalLeftoverReaper`) still catches what
+it leaves. `isCommandTerminalSession` excludes it, so the rail, the cap, the badge and the restore
+never count it as a terminal. It starts in the project folder, and it ends when the slot's terminal
+ends (a `session-removed` listener beside `installCommandTerminalBrowserCleanup`), but not on an
+account switch's respawn or a restore. It is never written to `command_terminal_history`, so
+a restart has no shell.
+
+Main streams a session's bytes only to the renderers that name it, and a shell is in no task
+window's claim, so a mounted `ShellPane` registers itself (`registerShellPaneMount`) and every
+publisher of the focused set adds the mounted shells: the main window's coordinator (rule 6), the
+detached Command Terminal window and the detached Agent Monitor.
+
 ## One title-bar toggle
 
 The title bar holds one control, and it is the Command Terminal's: a plain open/close **toggle**

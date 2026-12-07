@@ -9,6 +9,7 @@ import { useProjectStore } from '../../stores/project-store';
 import { useSessionStore } from '../../stores/session-store';
 import { reportRendererFailure } from '../../utils/renderer-failure';
 import { transientKey } from '../../stores/session-store/transient-session-slice';
+import { selectMountedShellPaneKey, shellPaneSessionIdsFromKey } from '../../stores/session-store/shell-pane-slice';
 import { syncFocusedTerminals } from '../../utils/focused-terminals';
 import type { PopOutProjectParams } from '../../../shared/pop-out';
 
@@ -74,7 +75,8 @@ function useSeedCommandTerminalWindow(projectId: string): LoadState {
  * output reach it: main streams a session's bytes only to the renderers that
  * named it. This window has none of the main window's coordinator
  * (`useFocusedSessionsSync`), so it publishes its own set: every terminal it
- * holds a window for, all of them on screen.
+ * holds a window for, all of them on screen, and every shell pane (#1302) a
+ * terminal shows beside it.
  */
 function usePublishCommandTerminalFocus(projectId: string): void {
   const windowSlots = commandWindowManager.store(useShallow((state) =>
@@ -83,14 +85,16 @@ function usePublishCommandTerminalFocus(projectId: string): void {
     .map((slot) => state.transientSessions[transientKey(projectId, slot)]?.sessionId ?? '')
     .filter((sessionId) => sessionId !== '')
     .join(','));
+  const shellKey = useSessionStore((state) => selectMountedShellPaneKey(state.mountedShellPanes));
   useEffect(() => {
-    const focusedIds = focusedKey === '' ? [] : focusedKey.split(',');
+    const terminalIds = focusedKey === '' ? [] : focusedKey.split(',');
+    const focusedIds = [...terminalIds, ...shellPaneSessionIdsFromKey(shellKey)];
     // The catch-up edge first, then the publish, as the main window's coordinator orders them.
     syncFocusedTerminals(new Set(focusedIds));
     void window.electronAPI.sessions.setFocused(focusedIds);
     // No cleanup: the window's `ErrorBoundary` releases the focus when its
     // tree is gone (see useFocusedSessionsSync for why not an unmount effect).
-  }, [focusedKey]);
+  }, [focusedKey, shellKey]);
 }
 
 /** Pop-out root for the 'command-terminal' surface: the rail and the

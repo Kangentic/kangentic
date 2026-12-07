@@ -7,7 +7,9 @@
  * no stale-state timer, because running is a fact about the process, not a guess
  * about activity. A task agent left idle at its prompt holds until the When idle
  * timer pauses it; a Command Terminal is never paused, so an open one holds until
- * it is closed.
+ * it is closed. A shell pane (#1302) runs no agent and is never paused, so it
+ * never holds: an idle one left open behind its task would keep the computer
+ * awake for good.
  *
  * Pure: no `electron`, so the unit tests drive it with a fake blocker. Nothing
  * here runs on the quit path: the hold ends with the process.
@@ -15,6 +17,7 @@
 
 import type { EventEmitter } from 'node:events';
 import type { Session, SessionStatus } from '../../shared/types';
+import { isShellPaneSession } from '../../shared/session-owner';
 import type { StayAwakeBlocker, StayAwakeFailureReporter } from './stay-awake-blocker';
 
 /** The fixed lines the holder logs. `scripts/package-smoke.mjs` reads them. */
@@ -108,7 +111,7 @@ export class StayAwakeHolder {
 
 /** The part of the session manager the holder listens to. */
 export interface StayAwakeSessionSource extends Pick<EventEmitter, 'on' | 'off'> {
-  listSessions(): Pick<Session, 'id' | 'status'>[];
+  listSessions(): Pick<Session, 'id' | 'status' | 'shellFor'>[];
 }
 
 /**
@@ -123,8 +126,11 @@ export interface StayAwakeSessionSource extends Pick<EventEmitter, 'on' | 'off'>
  * is the session manager's own answer, and a removal leaves it. Returns the detach.
  */
 export function attachStayAwakeToSessionManager(holder: StayAwakeHolder, sessionManager: StayAwakeSessionSource): () => void {
-  const onChanged = (sessionId: string, session: Pick<Session, 'status'>): void => holder.noteSession(sessionId, session.status);
-  const resync = (): void => holder.resync(sessionManager.listSessions());
+  const onChanged = (sessionId: string, session: Pick<Session, 'status' | 'shellFor'>): void => {
+    if (isShellPaneSession(session)) return;
+    holder.noteSession(sessionId, session.status);
+  };
+  const resync = (): void => holder.resync(sessionManager.listSessions().filter((session) => !isShellPaneSession(session)));
   sessionManager.on('session-changed', onChanged);
   sessionManager.on('exit', resync);
   sessionManager.on('session-removed', resync);

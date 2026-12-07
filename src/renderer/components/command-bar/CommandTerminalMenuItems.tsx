@@ -7,7 +7,7 @@
  * branch picker or its Changes (`CommandTerminalRowMenu`).
  */
 
-import { CircleStop, FolderOpen, GitBranch, GitCompare, Globe, Pencil, Search, SquareChevronRight } from 'lucide-react';
+import { CircleStop, FolderOpen, GitBranch, GitCompare, Globe, Pencil, Search, SquareChevronRight, Terminal } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
 import { KebabMenuItem, KebabMenuDivider } from '../KebabMenu';
 import { ShortcutGlyph } from '../../utils/swimlane-icons';
@@ -26,6 +26,9 @@ export interface CommandTerminalMenuActions {
   onSwitchBranch: () => void;
   changesOpen: boolean;
   onToggleChanges: () => void;
+  /** The terminal's shell pane (#1302) is showing (Hide shell) or not (Show shell). */
+  shellOpen: boolean;
+  onToggleShell: () => void;
   /** The terminal's Browser pane is showing (Hide browser) or not (Show browser). */
   browserOpen: boolean;
   onToggleBrowser: () => void;
@@ -62,6 +65,8 @@ export function CommandTerminalMenuItems({
   onSwitchBranch,
   changesOpen,
   onToggleChanges,
+  shellOpen,
+  onToggleShell,
   browserOpen,
   onToggleBrowser,
   browserAlive,
@@ -122,6 +127,14 @@ export function CommandTerminalMenuItems({
         />
       )}
       {git && <GitMenuItems git={git} close={close} />}
+      {projectPath && (
+        <KebabMenuItem
+          icon={<Terminal size={14} />}
+          label={shellOpen ? t`Hide shell` : t`Show shell`}
+          onClick={() => { close(); onToggleShell(); }}
+          data-testid={`${testIdPrefix}-toggle-shell`}
+        />
+      )}
       {/* The task window's pair: Hide keeps the page for the agent, Close ends it. */}
       <KebabMenuItem
         icon={<Globe size={14} />}

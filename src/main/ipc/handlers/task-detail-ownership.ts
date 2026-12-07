@@ -22,6 +22,7 @@
  * with nothing on screen and no error.
  */
 import { BrowserWindow, ipcMain, webContents } from 'electron';
+import { previewStaysInBackground } from '../../background-preview';
 import { onReported } from '../../analytics/ipc-handler-report';
 import { IPC } from '../../../shared/ipc-channels';
 import { DetailOwnerRegistry } from '../../task-detail/detail-owner-registry';
@@ -40,6 +41,7 @@ function focusWindowOf(targetWebContentsId: number): void {
   if (!target || target.isDestroyed()) return;
   const browserWindow = BrowserWindow.fromWebContents(target);
   if (!browserWindow || browserWindow.isDestroyed()) return;
+  if (__KANGENTIC_DEV__ && previewStaysInBackground()) return;
   if (browserWindow.isMinimized()) browserWindow.restore();
   browserWindow.focus();
 }

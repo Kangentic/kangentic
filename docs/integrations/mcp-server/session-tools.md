@@ -1,13 +1,14 @@
 ---
 type: Reference
 title: Session tools
-description: "MCP tools for inspecting and steering agent sessions: list_sessions, get_transcript formats and views, session files, events and activity intervals, send_session_message delivery modes, held messages and loop guards, mark_background_service, switch_account, and reserve_dev_ports and check_dev_ports."
+description: "MCP tools for inspecting and steering agent sessions: list_sessions, get_transcript formats and views, session files, events and activity intervals, send_session_message delivery modes, held messages and loop guards, mark_background_service, get_shell_output, switch_account, and reserve_dev_ports and check_dev_ports."
 tags: [mcp, sessions, transcript, steering]
 sources:
   - resource: src/main/agent/mcp-http/session-tools.ts
     title: Session tool registrations
   - resource: src/main/agent/mcp-http/steering-tools.ts
   - resource: src/main/agent/mcp-http/background-shell-tools.ts
+  - resource: src/main/agent/mcp-http/shell-pane-tools.ts
   - resource: src/main/agent/mcp-http/session-send.ts
   - resource: src/main/agent/commands/analytics-commands.ts
   - resource: src/main/agent/commands/inspect-commands.ts
@@ -190,6 +191,18 @@ The tool acts only on the session in the caller URL (`/mcp/<projectId>/<callerSe
 | `shellIds` | string[] | Yes | 1 to 10 background command ids, as the background command returned them: the shell, task or process id (letters, digits, `-` and `_`). |
 
 Returns one line per id: `marked` (it was holding the session and no longer does), `already marked`, or not seen yet (Kangentic has not ingested the shell's start; the mark applies when it does, for up to 16 such ids per session).
+
+## kangentic_get_shell_output
+
+Read the recent output of the shell pane beside the calling agent: the plain terminal the user opens next to it in a task window or a Command Terminal ([Shell pane](../../user-guide/task-detail.md#shell-pane)). The agent reads it and never types into it. The shell is the user's, and an agent that wants to run a command has its own tools.
+
+The tool reads only the caller's own shell. The owner comes from the session in the caller URL: a task's agent reads its task's shell, and a Command Terminal reads its own. A connection with no session, a workflow's own agent and a Knowledge Graph answer run get an error or never see the tool. With no shell open the call is an error that says how the user opens one, so the agent can ask.
+
+The text is the shell's raw output with escape sequences stripped and carriage-return redraws collapsed to what each line finally showed. On a remote project the shell runs on the host, and the text is what it printed there.
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `lines` | number | No | How many of the last lines to return. Default 200, at most 1000. |
 
 ## kangentic_get_session_files
 

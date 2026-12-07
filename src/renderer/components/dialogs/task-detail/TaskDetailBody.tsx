@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { LoaderCircle, Play, RotateCcw } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { TerminalTab } from '../../terminal/TerminalTab';
@@ -28,6 +28,9 @@ import { Tooltip } from '../../Tooltip';
 import { usePopOut } from '../../../pop-out/usePopOut';
 import { onIdle } from '../../../utils/on-idle';
 import { ChangesPanelSkeleton } from './changes/ChangesPanelSkeleton';
+import { ShellPane } from '../../shell-pane/ShellPane';
+import { selectShellPaneOpen, selectShellPaneSession } from '../../../stores/session-store/shell-pane-slice';
+import { shellPopOutParams } from '../../../../shared/pop-out';
 
 const ChangesPanel = lazy(() => import('./changes/ChangesPanel').then((module) => ({ default: module.ChangesPanel })));
 
@@ -161,6 +164,15 @@ export function TaskDetailBody({
   const changesPopOut = usePopOut('changes', { taskId: task.id, projectId });
   const changesViewMode = useSessionStore((state) => state.changesViewMode[task.id] ?? 'split');
   const setChangesViewMode = useSessionStore((state) => state.setChangesViewMode);
+  // The shell pane (#1302): shown while the task wants it open and its shell is
+  // live, so the shell's `exit` closes the pane through the removal push alone.
+  const shellOwner = useMemo(() => ({ kind: 'task' as const, taskId: task.id }), [task.id]);
+  const shellOpen = useSessionStore((state) => selectShellPaneOpen(state, paneProjectId, shellOwner));
+  const shellSessionId = useSessionStore((state) => selectShellPaneSession(state.sessions, paneProjectId, shellOwner)?.id ?? null);
+  const shellViewMode = useSessionStore((state) => state.shellViewMode[task.id] ?? 'split');
+  const setShellViewMode = useSessionStore((state) => state.setShellViewMode);
+  const shellPopOutTarget = useMemo(() => shellPopOutParams(paneProjectId ?? '', shellOwner), [paneProjectId, shellOwner]);
+  const shellPopOut = usePopOut('shell', shellPopOutTarget);
   // Spawn-progress label ("Creating worktree...", etc.) for the pre-session
   // launch overlay. Present whenever displayKind is 'preparing'.
   const spawnLabel = useSessionStore((state) => state.spawnProgress[task.id] ?? null);
@@ -174,15 +186,15 @@ export function TaskDetailBody({
   useEffect(() => {
     warmChangesPanelOnIdle();
   }, []);
-  // The right panel (Changes diff / Browser) opens and closes instantly, like a
-  // split pane in VS Code / JetBrains. Opening it reflows the split - the
+  // The right panel (Changes diff / Browser / Shell) opens and closes instantly,
+  // like a split pane in VS Code / JetBrains. Opening it reflows the split - the
   // terminal resizes and re-fits its canvas - and an entrance animation only
   // drew the eye to that unavoidable repaint (it read as a "flash"), so there is
-  // none. The two panels are mutually exclusive: this is just which one (if any)
+  // none. The panels are mutually exclusive: this is just which one (if any)
   // is showing.
-  // The right panel is one of three mutually-exclusive views (Browser / Changes
-  // / Description peek); opening one closes the others (enforced in the toggle
-  // handlers). All three share the same draggable terminal split.
+  // The right panel is one of four mutually-exclusive views (Browser / Changes
+  // / Description peek / Shell); opening one closes the others (enforced in the
+  // toggle handlers). All four share the same draggable terminal split.
   // Strict mutual exclusivity: while the Browser pane or the Changes view is
   // detached into its own window, the in-app split suppresses that panel (falling
   // back to the other panel or the plain terminal) rather than showing it in two
@@ -202,10 +214,15 @@ export function TaskDetailBody({
   // at the router's raw cadence underneath a veil that no longer does.
   const agentDrivingBrowser = useAgentDriveVeil(sessionId).visible && showBrowser;
   const showChanges = changesOpen && !showBrowser && !changesPopOut.isOpen;
-  const rightPanelPresent = showChanges || showBrowser || descriptionPeekOpen;
+  const showShell = shellOpen && shellSessionId !== null && !showBrowser && !showChanges && !shellPopOut.isOpen;
+  const rightPanelPresent = showChanges || showBrowser || showShell || descriptionPeekOpen;
   const changesPresent = showChanges;
-  const showDescriptionPanel = descriptionPeekOpen && !showBrowser && !showChanges;
+  const showDescriptionPanel = descriptionPeekOpen && !showBrowser && !showChanges && !showShell;
   const changesExpanded = changesPresent && changesViewMode === 'expanded';
+  const shellExpanded = showShell && shellViewMode === 'expanded';
+  // Changes and the shell share the side slot, and either can fill the row.
+  const sidePanelPresent = changesPresent || showShell;
+  const sidePanelExpanded = changesExpanded || shellExpanded;
   // The split row's shape just changed, so the terminal's box did too: a panel
   // appeared or went away (hiding the Browser pane, opening Changes over it,
   // the description peek), or Changes went expanded and took the row entirely.
@@ -224,7 +241,7 @@ export function TaskDetailBody({
   // The divider drag has its own dispatch (useTaskSplitResize).
   useLayoutEffect(() => {
     scheduleWindowTerminalResize();
-  }, [rightPanelPresent, changesExpanded]);
+  }, [rightPanelPresent, sidePanelExpanded]);
   // Transient expand/collapse animation for the ACTIVE-session split row: the
   // terminal wrapper's flexBasis transitions between the split ratio and 0
   // instead of snapping. Set ONLY by the two click handlers (never derived
@@ -264,6 +281,14 @@ export function TaskDetailBody({
   const handleChangesCollapse = () => {
     setExpandTransition({ direction: 'collapse', phase: 'start' });
     setChangesViewMode(task.id, 'split');
+  };
+  const handleShellExpand = () => {
+    setExpandTransition({ direction: 'expand', phase: 'start' });
+    setShellViewMode(task.id, 'expanded');
+  };
+  const handleShellCollapse = () => {
+    setExpandTransition({ direction: 'collapse', phase: 'start' });
+    setShellViewMode(task.id, 'split');
   };
   const taskLabels = task.labels ?? [];
   const taskPriority = task.priority ?? 0;
@@ -352,13 +377,30 @@ export function TaskDetailBody({
     </PanelErrorBoundary>
   );
 
-  // The diff panel for the suspended / changes-only layouts (never the Browser
-  // pane, which needs an active session). Shown instantly with no reveal
-  // animation; the parent's overflow-hidden keeps it within the dialog edge.
-  const changesPanelElement = changesPresent && (
-    <div className={`flex-1 min-h-0 min-w-0 overflow-hidden ${changesExpanded ? '' : 'border-l border-edge'}`}>
+  // The shell keeps running while the agent is paused or queued, so every layout
+  // that offers Changes offers it too. A dormant window drops it, as it drops
+  // the agent's terminal.
+  const shellContent = showShell && shellSessionId && !dormant && (
+    <ShellPane
+      sessionId={shellSessionId}
+      panelMode={shellViewMode}
+      onExpand={handleShellExpand}
+      onCollapse={handleShellCollapse}
+      popOutParams={paneProjectId ? shellPopOutTarget : undefined}
+    />
+  );
+  const sidePanelContent = changesPresent ? changesContent : shellContent;
+
+  // The diff panel or the shell for the suspended / changes-only layouts (never
+  // the Browser pane, which needs an active session). Shown instantly with no
+  // reveal animation; the parent's overflow-hidden keeps it within the dialog edge.
+  const sidePanelElement = sidePanelPresent && (
+    <div
+      className={`flex-1 min-h-0 min-w-0 overflow-hidden ${sidePanelExpanded ? '' : 'border-l border-edge'}`}
+      data-testid="task-detail-side-panel"
+    >
       <div className="h-full">
-        {changesContent}
+        {sidePanelContent}
       </div>
     </div>
   );
@@ -402,7 +444,7 @@ export function TaskDetailBody({
   if (sessionId && taskDetailSurfaceFor(displayKind, laneRole) === 'terminal') {
     // Browser, Changes, and the Description peek are mutually exclusive; when one
     // shares the row with the terminal, a draggable divider sets the per-task split.
-    const showDivider = rightPanelPresent && !changesExpanded;
+    const showDivider = rightPanelPresent && !sidePanelExpanded;
     // The Browser pane's slot, mounted while the pane is showing OR held. It is
     // its own fixed child of the split row (never the slot Changes / the
     // Description peek render into) so that hiding the pane, or opening
@@ -446,14 +488,14 @@ export function TaskDetailBody({
     // The other right panel (Changes / Description) - shown instantly with no
     // reveal animation. Never alongside a SHOWING browser (the views are
     // mutually exclusive), but freely beside a held one.
-    const otherPanelElement = !showBrowser && (changesPresent || descriptionPeekOpen) && (
+    const otherPanelElement = !showBrowser && (sidePanelPresent || descriptionPeekOpen) && (
       <div
         data-testid="task-detail-right-panel"
         className={`flex-1 min-h-0 min-w-0 overflow-hidden transition-colors border-edge ${
-          changesExpanded ? '' : 'border-l'
+          sidePanelExpanded ? '' : 'border-l'
         }`}
       >
-        <div className="h-full">{changesPresent ? changesContent : descriptionPanelContent}</div>
+        <div className="h-full">{sidePanelPresent ? sidePanelContent : descriptionPanelContent}</div>
       </div>
     );
 
@@ -463,7 +505,7 @@ export function TaskDetailBody({
     // the split row in every state - the conditional occupies the same child
     // index whether it renders the wrapper or false - so the browserSlot's
     // index never shifts (retained-pane-never-remounts).
-    const terminalWrapperMounted = !changesExpanded || expandTransition?.direction === 'expand';
+    const terminalWrapperMounted = !sidePanelExpanded || expandTransition?.direction === 'expand';
     // Both directions animate between the same two ends - the terminal at its
     // split share, and the terminal gone - so the direction only decides which
     // end each phase paints: `start` holds the FROM end for one frame, `run`
@@ -553,16 +595,16 @@ export function TaskDetailBody({
     return (
       <>
         <div ref={splitContainerRef} className="flex-1 min-h-0 flex">
-          {!changesExpanded && (
+          {!sidePanelExpanded && (
             <div
-              className={`${changesPresent ? 'flex-shrink-0 flex-grow-0' : 'flex-1'} min-w-0 min-h-0 flex overflow-hidden`}
-              style={changesPresent ? { flexBasis: `${splitRatio * 100}%` } : undefined}
+              className={`${sidePanelPresent ? 'flex-shrink-0 flex-grow-0' : 'flex-1'} min-w-0 min-h-0 flex overflow-hidden`}
+              style={sidePanelPresent ? { flexBasis: `${splitRatio * 100}%` } : undefined}
             >
               <QueuedPlaceholder sessionId={sessionId} />
             </div>
           )}
-          {changesPresent && !changesExpanded && splitDivider}
-          {changesPanelElement}
+          {sidePanelPresent && !sidePanelExpanded && splitDivider}
+          {sidePanelElement}
           {resizeCaptureOverlay}
         </div>
         <QueuedContextBar task={task} />
@@ -612,12 +654,12 @@ export function TaskDetailBody({
       return (
         <>
           <div className="flex-1 min-h-0 flex">
-            {!changesExpanded && (
-              <div className={`${changesPresent ? 'w-1/2' : 'flex-1'} min-h-0 relative`}>
+            {!sidePanelExpanded && (
+              <div className={`${sidePanelPresent ? 'w-1/2' : 'flex-1'} min-h-0 relative`}>
                 <LaunchOverlay label={pendingCommandLabel} />
               </div>
             )}
-            {changesPanelElement}
+            {sidePanelElement}
           </div>
           <PreSpawnContextBar taskId={task.id} />
         </>
@@ -648,8 +690,8 @@ export function TaskDetailBody({
     return (
       <>
         <div className="flex-1 min-h-0 flex">
-          {!changesExpanded && (
-            <div className={`${changesPresent ? 'w-1/2' : 'flex-1'} flex flex-col items-center justify-center gap-3 bg-surface/50`}>
+          {!sidePanelExpanded && (
+            <div className={`${sidePanelPresent ? 'w-1/2' : 'flex-1'} flex flex-col items-center justify-center gap-3 bg-surface/50`}>
               <button
                 onClick={handleToggle}
                 disabled={toggling}
@@ -679,21 +721,22 @@ export function TaskDetailBody({
               )}
             </div>
           )}
-          {changesPanelElement}
+          {sidePanelElement}
         </div>
         <PreSpawnContextBar taskId={task.id} />
       </>
     );
   }
 
-  // Changes-only view (no session but changes panel open). Uses changesPresent
-  // (not changesOpen) for parity with the active-session branches above; the
-  // panel shows and hides instantly, with no exit animation (see top of render).
-  if (changesPresent) {
+  // Side-panel-only view (no session, but Changes or the shell open). Uses
+  // sidePanelPresent (not changesOpen) for parity with the active-session
+  // branches above; the panel shows and hides instantly, with no exit animation
+  // (see top of render).
+  if (sidePanelPresent) {
     return (
       <>
         <div className="flex-1 min-h-0 flex">
-          {!changesExpanded && (
+          {!sidePanelExpanded && (
             <div className="w-1/2 min-h-0 overflow-y-auto">
               {task.description ? (
                 <div className="px-4 py-4 space-y-2">
@@ -708,7 +751,7 @@ export function TaskDetailBody({
               )}
             </div>
           )}
-          {changesPanelElement}
+          {sidePanelElement}
         </div>
         <PreSpawnContextBar taskId={task.id} />
       </>

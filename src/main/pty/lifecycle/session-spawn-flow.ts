@@ -40,6 +40,7 @@ import { buildTypedLaunch, launcherFilePath, launchRefusal, TYPED_LINE_BYTE_BUDG
 import { accountHomeEnvOf } from '../spawn/account-home-env';
 import { sessionManagerReporter } from '../session-manager-report';
 import { noteSessionIdCaptureWindowOpened } from '../agent-launch-report';
+import { isShellPaneSession } from '../../../shared/session-owner';
 
 /**
  * Default PTY dimensions a session is spawned at, before any renderer-driven
@@ -485,7 +486,7 @@ export async function performSpawn(
   // replaces any tag inherited from main's environment (Kangentic started from
   // a task's terminal), whose outer reap still stops this app's own tree.
   const wslShell = !remotePlan && parseWslShellSpec(shell) !== null;
-  spawnEnv = addTaskProcessTag(spawnEnv, input.taskId, {
+  spawnEnv = addTaskProcessTag(spawnEnv, input.processTag ?? input.taskId, {
     wslShell,
     inheritedWslEnv: process.env.WSLENV,
   });
@@ -584,12 +585,14 @@ export async function performSpawn(
   // Every way out of the spawn after this point releases the registration once, through releaseRemote.
   let remoteReleased = false;
   const releaseRemote = (): void => {
-    if (!remotePlan || remoteReleased) return;
+    if (!remotePlan || remoteReleased || isShellPaneSession(input)) return;
     remoteReleased = true;
     void context.remoteSessions?.release(id);
   };
   let registrationError: Error | null = null;
-  if (remotePlan) {
+  // A shell pane (#1302) runs no agent: it has no hooks, no session folder and no
+  // transcript on the host, so it registers nothing and its PTY alone is the session.
+  if (remotePlan && !isShellPaneSession(input)) {
     if (place?.kind !== 'ssh' || !context.remoteSessions || !input.statusOutputPath || !hostSessionDirectory) {
       throw new Error('This session needs its host connection and its session folder, and one is missing.');
     }
@@ -804,6 +807,7 @@ export async function performSpawn(
     resuming: input.resuming ?? false,
     transient: input.transient ?? false,
     workflowId: input.workflowId ?? null,
+    shellFor: input.shellFor ?? null,
     commandTerminalSlot: input.commandTerminalSlot ?? null,
     commandTerminalBranch: input.commandTerminalBranch ?? null,
     commandTerminalLabel: promotedRow?.commandTerminalLabel,
@@ -882,7 +886,11 @@ export async function performSpawn(
   // transient command terminals start idle: they wait for the user, and so
   // does a fresh spawn launched with no prompt (`seedIdle`, an agent started
   // while its worktree's setup script runs).
-  context.telemetry.initSession(id, input.agentParser, !input.resuming && !input.transient && input.seedIdle !== true);
+  // A shell pane (#1302) runs no agent, so the activity engine never tracks it:
+  // it is never thinking or idle, never idle-paused, and never notifies.
+  if (!isShellPaneSession(input)) {
+    context.telemetry.initSession(id, input.agentParser, !input.resuming && !input.transient && input.seedIdle !== true);
+  }
   context.loadEarlierRuns?.(id);
 
   // Dev-only trace recorder: register the session directory so passive
@@ -924,7 +932,8 @@ export async function performSpawn(
   // The capture window opens here, so a late id's report can ask whether the OS stopped running
   // the pty host inside it (Sentry DESKTOP-4C on 0.69.0). A session on an SSH host takes no mark.
   noteSessionIdCaptureWindowOpened(session);
-  if (!remotePlan) {
+  // A shell pane has no agent conversation to capture an id for.
+  if (!remotePlan && !isShellPaneSession(input)) {
     context.sessionIdManager.init(
       id,
       input.agentParser,

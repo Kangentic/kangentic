@@ -9,6 +9,7 @@ import { useWorkflowsPageStore } from '../stores/workflows-page-store';
 import { deriveFocusedSessionIds, derivePanelSessionId } from '../utils/focused-sessions';
 import { derivePanelSessions } from '../utils/panel-sessions';
 import { selectCurrentProjectTransientSessionIds, transientKey } from '../stores/session-store/transient-session-slice';
+import { selectMountedShellPaneKey, shellPaneSessionIdsFromKey } from '../stores/session-store/shell-pane-slice';
 import { boardWindowManager, commandWindowManager } from '../window-manager/store/window-store';
 import {
   planTerminalVisibility,
@@ -89,6 +90,8 @@ export function useFocusedSessionsSync(panelShowsTerminal: boolean): void {
   const workflowsPageOpen = useWorkflowsPageStore((state) => state.pageOpen);
   const paneSessionId = useWorkflowStore((state) => state.agentPaneSessionId);
   const workflowAgentSessionId = workflowsPageOpen ? paneSessionId : null;
+  // Shell panes (#1302) mounted in this window, as a joined primitive.
+  const shellPaneSessionIdsKey = useSessionStore((state) => selectMountedShellPaneKey(state.mountedShellPanes));
 
   // Per-layer window fingerprints (same joined-primitive idiom): re-run the
   // effect when a window opens/closes/focuses/maximizes or its session binding
@@ -211,6 +214,15 @@ export function useFocusedSessionsSync(panelShowsTerminal: boolean): void {
       webglBudget: Math.max(0, WEBGL_ATTACH_BUDGET - getWebglReservationCount()),
     });
     const parkedSessionIds = new Set(plan.parkedSessionIds);
+    // A task's shell pane sits in its task window, so it parks with the board
+    // layer: its bytes wait in the scrollback ring and the reveal repaints them.
+    const shellPaneSessionIds = shellPaneSessionIdsFromKey(shellPaneSessionIdsKey);
+    if (activeView === 'backlog') {
+      for (const shellSessionId of shellPaneSessionIds) {
+        const shellSession = sessions.find((session) => session.id === shellSessionId);
+        if (shellSession?.shellFor?.kind === 'task') parkedSessionIds.add(shellSessionId);
+      }
+    }
 
     // Swap the WebGL attachments FIRST, because a revealed terminal's catch-up
     // replay fits itself synchronously and a fit is only valid on the renderer
@@ -269,6 +281,7 @@ export function useFocusedSessionsSync(panelShowsTerminal: boolean): void {
       parkedSessionIds,
       remotelyOwnedSessionIds,
       workflowAgentSessionId,
+      shellPaneSessionIds,
     });
     // Same reasoning as the parked publish above, one step later because the
     // focused set is only known now: fire the refocus catch-up BEFORE the IPC
@@ -296,6 +309,7 @@ export function useFocusedSessionsSync(panelShowsTerminal: boolean): void {
     commandBarVisible,
     transientSessionIdsKey,
     workflowAgentSessionId,
+    shellPaneSessionIdsKey,
     boardWindowsKey,
     commandWindowsKey,
     currentProjectId,

@@ -29,7 +29,7 @@ import { trackEvent } from '../../analytics/analytics';
 import { trackFeatureUsed, trackMilestone } from '../../analytics/usage';
 import { parseModelId } from '../../../shared/model-id';
 import { requiresUserInteraction } from '../../../shared/activity-state';
-import { isCommandTerminalSession } from '../../../shared/session-owner';
+import { isCommandTerminalSession, isShellPaneSession } from '../../../shared/session-owner';
 import { captureSessionMetrics, readTranscriptToolResultTokens, refineTranscriptTokens, refineTranscriptToolCounts } from './session-metrics';
 import { captureGitChurn, resolveDefaultBaseBranch } from './git-stats-capture';
 import { markRecordExited, markRecordSuspended, promoteRecord, recoverStaleSessionId } from '../../transition-engine/session-lifecycle';
@@ -249,8 +249,9 @@ function registerSessionRecoveryHandlers(context: IpcContext): void {
         context.sessionManager.kill(task.session_id);
       }
       // Also remove any PTY registered by taskId (covers ghost sessions
-      // that were never written to the task record)
-      context.sessionManager.removeByTaskId(taskId);
+      // that were never written to the task record). A reset is the agent's;
+      // the task's shell pane keeps running.
+      context.sessionManager.removeByTaskId(taskId, { keepShellPanes: true });
 
       // Atomically mark latest session record as exited in DB
       const db = getProjectDb(resolvedProjectId);
@@ -746,6 +747,8 @@ function registerSessionRecoveryHandlers(context: IpcContext): void {
     // anyway, it is dropped, since announcing it would mark the live terminal
     // suspended in the renderer.
     if (session && isCommandTerminalSession(session)) return;
+    // A shell pane (#1302) is never tracked for activity, so no report should name one.
+    if (session && isShellPaneSession(session)) return;
     const projectId = context.sessionManager.getSessionProjectId(sessionId);
     const announce = (): void => {
       if (!context.mainWindow.isDestroyed()) {

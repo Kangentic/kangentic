@@ -845,6 +845,11 @@ msgstr "無法儲存任務"
 msgid "Couldn't show file"
 msgstr "無法顯示檔案"
 
+#: src/renderer/stores/session-store/shell-pane-slice.ts
+#, fuzzy
+msgid "Couldn't start shell"
+msgstr "無法啟動 Shell"
+
 #: src/renderer/stores/workflow-store.ts
 msgid "Couldn't start the workflow"
 msgstr "無法啟動工作流程"
@@ -1605,6 +1610,10 @@ msgstr "設定"
 msgid "Setup script failed"
 msgstr "設定指令碼失敗"
 
+#: src/renderer/hooks/useProjectRelocation.tsx
+msgid "Shell"
+msgstr "Shell"
+
 #: src/renderer/components/DataTable.tsx
 #, fuzzy
 msgid "Shift+Click adds a secondary sort"
@@ -1772,6 +1781,16 @@ msgstr "執行中的代理會在下次恢復時套用此變更。"
 #: src/renderer/utils/session-toggle.ts
 msgid "The session was already running."
 msgstr "工作階段已在執行中。"
+
+#: src/renderer/pop-out/roots/PopOutShellRoot.tsx
+#, fuzzy
+msgid "The shell could not be read"
+msgstr "無法讀取殼層"
+
+#: src/renderer/pop-out/roots/PopOutShellRoot.tsx
+#, fuzzy
+msgid "The shell has ended"
+msgstr "殼層已結束"
 
 #: src/renderer/pop-out/roots/PopOutChangesRoot.tsx
 msgid "The task's changes could not be read"

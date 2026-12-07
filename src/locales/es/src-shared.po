@@ -1281,6 +1281,20 @@ msgstr "Se envía al agente de esa columna cuando esté listo."
 msgid "Sent to the task's agent as if you typed it yourself."
 msgstr "Se envía al agente de la tarea como si lo hubieras escrito tú."
 
+#: src/shared/pop-out.ts
+msgid "Shell"
+msgstr "Shell"
+
+#: src/shared/keybindings.ts
+#, fuzzy
+msgid "Show or hide a shell in the project folder, beside the focused Command Terminal."
+msgstr "Muestra u oculta un shell en la carpeta del proyecto, junto al terminal de comandos enfocado."
+
+#: src/shared/keybindings.ts
+#, fuzzy
+msgid "Show or hide a shell in the task's folder, beside its agent."
+msgstr "Muestra u oculta un shell en la carpeta de la tarea, junto a su agente."
+
 #: src/shared/keybindings.ts
 #, fuzzy
 msgid "Show or hide the activity-engine debug overlay."
@@ -1585,6 +1599,11 @@ msgstr "Alternar navegador del terminal de comandos"
 
 #: src/shared/keybindings.ts
 #, fuzzy
+msgid "Toggle Command Terminal shell"
+msgstr "Alternar shell del terminal de comandos"
+
+#: src/shared/keybindings.ts
+#, fuzzy
 msgid "Toggle debug overlay"
 msgstr "Alternar superposición de depuración"
 
@@ -1607,6 +1626,11 @@ msgstr "Alternar grafo de conocimiento"
 #, fuzzy
 msgid "Toggle settings"
 msgstr "Alternar configuración"
+
+#: src/shared/keybindings.ts
+#, fuzzy
+msgid "Toggle shell"
+msgstr "Alternar shell"
 
 #: src/shared/keybindings.ts
 #, fuzzy

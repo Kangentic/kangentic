@@ -201,6 +201,12 @@ msgstr "Ukryj panel"
 msgid "Hide rail"
 msgstr "Ukryj pasek"
 
+#: src/renderer/components/command-bar/CommandTerminalMenuItems.tsx
+#: src/renderer/components/command-bar/CommandTerminalWindow.tsx
+#, fuzzy
+msgid "Hide shell"
+msgstr "Ukryj powłokę"
+
 #: src/renderer/components/command-bar/CommandTerminalRail.tsx
 #, fuzzy
 msgid "In conversations"
@@ -361,6 +367,12 @@ msgstr "Pokaż zmiany"
 msgid "Show rail"
 msgstr "Pokaż pasek"
 
+#: src/renderer/components/command-bar/CommandTerminalMenuItems.tsx
+#: src/renderer/components/command-bar/CommandTerminalWindow.tsx
+#, fuzzy
+msgid "Show shell"
+msgstr "Pokaż powłokę"
+
 #: src/renderer/components/command-bar/CommandTerminalWindow.tsx
 #, fuzzy
 msgid "Starting Command Terminal..."
@@ -416,6 +428,11 @@ msgstr "Przełącz przeglądarkę"
 #, fuzzy
 msgid "Toggle changes"
 msgstr "Przełącz zmiany"
+
+#: src/renderer/components/command-bar/CommandTerminalWindow.tsx
+#, fuzzy
+msgid "Toggle shell"
+msgstr "Przełącz powłokę"
 
 #: src/renderer/components/command-bar/CommandTerminalRail.tsx
 #, fuzzy

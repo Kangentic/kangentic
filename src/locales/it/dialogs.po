@@ -2020,6 +2020,11 @@ msgstr "Nascondi descrizione"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
+msgid "Hide shell"
+msgstr "Nascondi shell"
+
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "Hide workflow"
 msgstr "Nascondi flusso di lavoro"
 
@@ -3495,6 +3500,11 @@ msgstr "Mostra nella cartella"
 msgid "Show less"
 msgstr "Mostra meno"
 
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
+msgid "Show shell"
+msgstr "Mostra shell"
+
 #: src/renderer/components/dialogs/task-detail/changes/DiffViewer.tsx
 #, fuzzy
 msgid "Show text diff"
@@ -4009,6 +4019,11 @@ msgstr "Attiva/disattiva browser"
 #, fuzzy
 msgid "Toggle changes"
 msgstr "Attiva/disattiva modifiche"
+
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
+msgid "Toggle shell"
+msgstr "Attiva/disattiva shell"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy

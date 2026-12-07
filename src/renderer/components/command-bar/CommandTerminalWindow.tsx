@@ -18,7 +18,7 @@
  */
 
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FolderGit, GitCompare, Globe, LoaderCircle, Maximize2, Minimize2, Pencil, Search } from 'lucide-react';
+import { FolderGit, GitCompare, Globe, LoaderCircle, Maximize2, Minimize2, Pencil, Search, Terminal } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { i18n } from '@lingui/core';
 import { msg } from '@lingui/core/macro';
@@ -42,6 +42,9 @@ import { useSessionStore } from '../../stores/session-store';
 import { transientKey } from '../../stores/session-store/transient-session-slice';
 import { findAdoptableTransientSession } from '../../stores/session-store/transient-recovery';
 import { commandTerminalChangesEntityId } from '../../stores/session-store/task-changes-panel-slice';
+import { selectShellPaneOpen, selectShellPaneSession, shellPaneEntityId } from '../../stores/session-store/shell-pane-slice';
+import { ShellPane } from '../shell-pane/ShellPane';
+import { shellPopOutParams } from '../../../shared/pop-out';
 import { useBoardStore } from '../../stores/board-store';
 import { useConfigStore } from '../../stores/config-store';
 import { useProjectStore } from '../../stores/project-store';
@@ -80,6 +83,7 @@ import {
   showCommandTerminalBrowser,
   toggleCommandTerminalBrowser,
   toggleCommandTerminalChanges,
+  toggleCommandTerminalShell,
   useCommandTerminalBrowserAlive,
   useCommandTerminalBrowserCrash,
 } from './command-terminal-browser';
@@ -261,6 +265,32 @@ export function CommandTerminalWindow({ managedWindow, isMaximized }: CommandTer
   const handleCloseBrowser = useCallback(() => {
     if (browserOwnerKey) void closeBrowserForTask(browserOwnerKey, browserProjectId);
   }, [browserOwnerKey, browserProjectId]);
+  // The terminal's shell pane (#1302): the third view on the terminal's side, in
+  // the project folder. It shows while wanted and live, so `exit` closes it.
+  const shellOwner = useMemo(() => ({ kind: 'command-terminal' as const, slot }), [slot]);
+  const shellOpen = useSessionStore((state) => selectShellPaneOpen(state, browserProjectId, shellOwner));
+  const shellSessionId = useSessionStore((state) => selectShellPaneSession(state.sessions, browserProjectId, shellOwner)?.id ?? null);
+  const shellPopOutTarget = useMemo(() => shellPopOutParams(browserProjectId ?? '', shellOwner), [browserProjectId, shellOwner]);
+  const shellPopOut = usePopOut('shell', shellPopOutTarget);
+  const showShell = shellOpen && shellSessionId !== null && !showBrowser && !showChanges && !shellPopOut.isOpen;
+  // Expand gives the shell the whole tile, as in a task window. The agent's
+  // terminal unmounts meanwhile and keeps running; Collapse brings it back.
+  const shellEntityId = browserProjectId ? shellPaneEntityId(browserProjectId, shellOwner) : null;
+  const shellViewMode = useSessionStore((state) => (shellEntityId ? state.shellViewMode[shellEntityId] : undefined) ?? 'split');
+  const setShellViewMode = useSessionStore((state) => state.setShellViewMode);
+  const shellExpanded = showShell && shellViewMode === 'expanded';
+  const handleShellExpand = useCallback(
+    () => changeLayout(() => { if (shellEntityId) setShellViewMode(shellEntityId, 'expanded'); }),
+    [changeLayout, setShellViewMode, shellEntityId],
+  );
+  const handleShellCollapse = useCallback(
+    () => changeLayout(() => { if (shellEntityId) setShellViewMode(shellEntityId, 'split'); }),
+    [changeLayout, setShellViewMode, shellEntityId],
+  );
+  const handleToggleShell = useCallback(
+    () => changeLayout(() => { if (browserProjectId) toggleCommandTerminalShell(browserProjectId, slot); }),
+    [changeLayout, browserProjectId, slot],
+  );
   // The Kangentic browser this terminal opens a link in: this slot's pane,
   // shown as the Globe pill shows it, then loaded. Null with the project's
   // Browser pane off. A pane in a window of its own is that window, whose
@@ -290,7 +320,7 @@ export function CommandTerminalWindow({ managedWindow, isMaximized }: CommandTer
   const splitContainerRef = useRef<HTMLDivElement>(null);
   const { ratio: splitRatio, isResizing: isSplitResizing, onResizeStart: onSplitResizeStart } =
     useTaskSplitResize(browserOwnerKey ?? commandTerminalEntityId, splitContainerRef);
-  const sidePanelPresent = showBrowser || (showChanges && projectPath !== null);
+  const sidePanelPresent = showBrowser || (showChanges && projectPath !== null) || showShell;
   // The slot tells the host when it comes and goes, so the pane lands on it or
   // hides at once, minimized window or not (CommandTerminalBrowserHost).
   const announceSlotMount = useCallback((element: HTMLDivElement | null) => {
@@ -340,6 +370,7 @@ export function CommandTerminalWindow({ managedWindow, isMaximized }: CommandTer
     if (terminalFind.available) specs.push({ id: 'find', priority: 26 });
     if (projectPath) specs.push({ id: 'folder', priority: 40 });
     if (projectPath) specs.push({ id: 'changes', priority: 30 });
+    if (projectPath) specs.push({ id: 'shell', priority: 29 });
     specs.push({ id: 'browser', priority: 28 });
     specs.push({ id: 'branch', priority: 25 });
     for (const action of headerShortcuts) specs.push({ id: `shortcut:${action.id ?? action.label}`, priority: 10 });
@@ -741,14 +772,16 @@ export function CommandTerminalWindow({ managedWindow, isMaximized }: CommandTer
       else if (action === 'switch-branch') setBranchMenuOpen(true);
       else if (action === 'toggle-changes') handleToggleChanges();
       else if (action === 'toggle-browser') handleToggleBrowser();
+      else if (action === 'toggle-shell') handleToggleShell();
       else startRename();
     });
-  }, [slot, handleToggleChanges, handleToggleBrowser, startRename]);
+  }, [slot, handleToggleChanges, handleToggleBrowser, handleToggleShell, startRename]);
 
   // Mod+Shift+B, as in a task window: the focused terminal's own pane. Capture
   // phase, so it beats the xterm's key handling.
   const isFocusedWindow = layerStore((state) => state.focusedWindowId === windowId);
   useKeybinding('commandTerminal.toggleBrowser', handleToggleBrowser, { capture: true, enabled: isFocusedWindow && browserProjectId !== null });
+  useKeybinding('commandTerminal.toggleShell', handleToggleShell, { capture: true, enabled: isFocusedWindow && browserProjectId !== null && projectPath !== null });
   useEffect(() => useSessionStore.subscribe((state, previous) => {
     if (state.pendingCommandTerminalWindowActions !== previous.pendingCommandTerminalWindowActions) takeWindowAction();
   }), [takeWindowAction]);
@@ -897,6 +930,21 @@ export function CommandTerminalWindow({ managedWindow, isMaximized }: CommandTer
             </div>
           )}
 
+          {/* The task window's shell pill (#1302). No badge: the shell is always attached. */}
+          {projectPath && showPill('shell') && (
+            <div data-pill-id="shell" className="relative flex-shrink-0">
+              <HeaderActionButton
+                icon={Terminal}
+                onClick={handleToggleShell}
+                active={shellOpen}
+                tip={shellOpen ? t`Hide shell` : t`Show shell`}
+                keys="commandTerminal.toggleShell"
+                ariaLabel={t`Toggle shell`}
+                testId="command-bar-shell-toggle"
+              />
+            </div>
+          )}
+
           {/* The task window's Browser pill: the same control, tip, shortcut and
               running badge, for this terminal's own pane. */}
           {showPill('browser') && (
@@ -976,6 +1024,8 @@ export function CommandTerminalWindow({ managedWindow, isMaximized }: CommandTer
                   onSwitchBranch={() => setBranchMenuOpen(true)}
                   changesOpen={changesOpen}
                   onToggleChanges={handleToggleChanges}
+                  shellOpen={shellOpen}
+                  onToggleShell={handleToggleShell}
                   browserOpen={browserOpen}
                   onToggleBrowser={handleToggleBrowser}
                   browserAlive={browserAlive}
@@ -1046,13 +1096,16 @@ export function CommandTerminalWindow({ managedWindow, isMaximized }: CommandTer
             width when the window narrows; without it `min-width: auto` pins the pane
             to the terminal's column width, so it overflows the window and fit() reads
             the stale (too-wide) size and never reduces columns. overflow-hidden clips
-            the brief pre-fit overflow. */}
+            the brief pre-fit overflow. An expanded shell takes the tile, so the
+            terminal unmounts meanwhile; its session keeps running. */}
+        {!shellExpanded && (
         <div
           className={`${sidePanelPresent ? 'flex-shrink-0 flex-grow-0' : 'flex-1'} relative min-w-0 overflow-hidden`}
           style={{
             backgroundColor: resolveTerminalBackground(config.terminal.colors),
             ...(sidePanelPresent ? { flexBasis: `${splitRatio * 100}%` } : {}),
           }}
+          data-testid="command-bar-terminal-slot"
         >
           {/* Covers the spawn in flight, before there is a pane. From then on
               the pane draws the overlay inside its own `data-terminal-host`
@@ -1079,10 +1132,11 @@ export function CommandTerminalWindow({ managedWindow, isMaximized }: CommandTer
             />
           )}
         </div>
+        )}
 
         {/* The seam between the terminal and the side panel: the task window's,
             drag to resize, its highlight held through the drag. */}
-        {sidePanelPresent && (
+        {sidePanelPresent && !shellExpanded && (
           <Tooltip label={t`Drag to resize`}>
             <div
               onMouseDown={onSplitResizeStart}
@@ -1140,6 +1194,21 @@ export function CommandTerminalWindow({ managedWindow, isMaximized }: CommandTer
                 />
               </Suspense>
             </PanelErrorBoundary>
+          </div>
+        )}
+        {/* The shell pane, the third view on the terminal's side. */}
+        {showShell && shellSessionId && (
+          <div
+            className={`flex-1 min-h-0 min-w-0 overflow-hidden ${shellExpanded ? '' : 'border-l border-edge'}`}
+            data-testid="command-bar-shell-slot"
+          >
+            <ShellPane
+              sessionId={shellSessionId}
+              panelMode={shellExpanded ? 'expanded' : 'split'}
+              onExpand={handleShellExpand}
+              onCollapse={handleShellCollapse}
+              popOutParams={browserProjectId ? shellPopOutTarget : undefined}
+            />
           </div>
         )}
         {/* While the seam drags, this keeps the pointer's events flowing over

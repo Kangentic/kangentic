@@ -201,6 +201,12 @@ msgstr "Скрыть панель"
 msgid "Hide rail"
 msgstr "Скрыть боковую панель"
 
+#: src/renderer/components/command-bar/CommandTerminalMenuItems.tsx
+#: src/renderer/components/command-bar/CommandTerminalWindow.tsx
+#, fuzzy
+msgid "Hide shell"
+msgstr "Скрыть терминал"
+
 #: src/renderer/components/command-bar/CommandTerminalRail.tsx
 #, fuzzy
 msgid "In conversations"
@@ -361,6 +367,12 @@ msgstr "Показать изменения"
 msgid "Show rail"
 msgstr "Показать боковую панель"
 
+#: src/renderer/components/command-bar/CommandTerminalMenuItems.tsx
+#: src/renderer/components/command-bar/CommandTerminalWindow.tsx
+#, fuzzy
+msgid "Show shell"
+msgstr "Показать терминал"
+
 #: src/renderer/components/command-bar/CommandTerminalWindow.tsx
 #, fuzzy
 msgid "Starting Command Terminal..."
@@ -416,6 +428,11 @@ msgstr "Переключить браузер"
 #, fuzzy
 msgid "Toggle changes"
 msgstr "Переключить изменения"
+
+#: src/renderer/components/command-bar/CommandTerminalWindow.tsx
+#, fuzzy
+msgid "Toggle shell"
+msgstr "Переключить терминал"
 
 #: src/renderer/components/command-bar/CommandTerminalRail.tsx
 #, fuzzy

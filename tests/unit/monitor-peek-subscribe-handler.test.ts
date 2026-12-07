@@ -19,7 +19,7 @@
  * This file is scoped to the wiring AROUND it: the Set-keyed dedup and the
  * three teardown event routes.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { EventEmitter } from 'node:events';
 import { IPC } from '../../src/shared/ipc-channels';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
@@ -75,6 +75,7 @@ vi.mock('../../src/main/monitor/task-detail-bundle', () => ({
 // ---------------------------------------------------------------------------
 
 import { registerMonitorHandlers } from '../../src/main/ipc/handlers/monitor';
+import { installBackgroundPreviewCheck } from '../../src/main/background-preview';
 
 // ---------------------------------------------------------------------------
 // Fakes
@@ -226,5 +227,51 @@ describe('MONITOR_SET_PEEK_SUBSCRIBED - renderer subscribe/teardown wiring', () 
     expect(mockUnsubscribe).toHaveBeenCalledWith(7);
     expect(mockSubscribe).not.toHaveBeenCalled();
     expect(sender.listenerCount('destroyed')).toBe(0);
+  });
+});
+
+describe('MONITOR_REVEAL_TASK - a background preview stays down (#1302)', () => {
+  type RevealHandler = (event: unknown, projectId: string, taskId: string) => void;
+
+  function registerWithWindow(): { restore: ReturnType<typeof vi.fn>; focus: ReturnType<typeof vi.fn>; send: ReturnType<typeof vi.fn>; reveal: RevealHandler } {
+    const restore = vi.fn();
+    const focus = vi.fn();
+    const send = vi.fn();
+    mockHandle.mockReset();
+    registerMonitorHandlers({
+      mainWindow: { isDestroyed: () => false, isMinimized: () => true, restore, focus, webContents: { send } },
+      sessionManager: { on: vi.fn(), off: vi.fn() },
+      boardEvents: { onBoardChanged: vi.fn() },
+    } as unknown as IpcContext);
+    const registeredCall = mockHandle.mock.calls.find((call) => call[0] === IPC.MONITOR_REVEAL_TASK);
+    if (!registeredCall) throw new Error('MONITOR_REVEAL_TASK handler was not registered');
+    return { restore, focus, send, reveal: registeredCall[1] as RevealHandler };
+  }
+
+  afterEach(() => {
+    installBackgroundPreviewCheck(() => false);
+  });
+
+  it('raises the main window and reveals the task', () => {
+    const { restore, focus, send, reveal } = registerWithWindow();
+
+    reveal({}, 'project-1', 'task-1');
+
+    expect(restore).toHaveBeenCalledTimes(1);
+    expect(focus).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledWith(IPC.NOTIFICATION_CLICKED, 'project-1', 'task-1');
+  });
+
+  // The unit tier builds with `__KANGENTIC_DEV__` false, as production does, so
+  // an installed background check must change nothing: the guard is build-time.
+  it('a production build raises the window even with a background check installed', () => {
+    const { restore, focus, send, reveal } = registerWithWindow();
+    installBackgroundPreviewCheck(() => true);
+
+    reveal({}, 'project-1', 'task-1');
+
+    expect(restore).toHaveBeenCalledTimes(1);
+    expect(focus).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledWith(IPC.NOTIFICATION_CLICKED, 'project-1', 'task-1');
   });
 });

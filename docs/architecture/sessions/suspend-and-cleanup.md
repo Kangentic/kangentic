@@ -78,6 +78,10 @@ It runs in the task's worktree, or the project folder for a task with none or wh
 
 **What it does not cover.** A WSL task's processes run inside its distro, out of the host's sight, so a WSL task reads as nothing running and runs no script. A Stop script runs a third-party tool that can reach past its own tree: a tree kill that follows recorded parent pids without comparing start times ends a stranger's tree (see [Process reaping](../worktrees/process-reaping.md#parent-pids-windows-reuses)). Test one with a stub, never a real stack on a machine running Kangentic.
 
+## The task's shell pane
+
+A shell pane is not the task's agent, so a Pause, a session reset, a failed move and an aborted promote leave it running. A move to Done ends it before the reap, since a live PTY shields its own process tree from the reap (`endTaskShellPanes`). A delete, a demote and a project delete end it through `removeByTaskId`.
+
 ## What is preserved on suspend (Done / auto_spawn=false)
 
 - `agent_session_id` (for `--resume` on next spawn)
@@ -94,6 +98,7 @@ It runs in the task's worktree, or the project folder for a task with none or wh
 - All session DB records for the task (deleted)
 - The PR link (`pr_url`, `pr_number`, `pr_state`, `pr_merge_readiness`), `pushed_branch` and `head_sha`, for a task that did its own work. A link typed onto a task that never started stays. See "A To Do move forgets the PR" in [PR linking](../../integrations/pull-requests/pr-linking.md).
 - In-memory caches (usage, activity, events) for the session
+- The task's shell pane, only when the move removes its worktree. A task with no worktree keeps its shell running (`keepShellPanes`)
 
 Before the registry row is deleted, `SessionManager.remove()` emits `session-removed` (broadcast
 as `SESSION_REMOVED`) with the row's last snapshot. The renderer's `removeSession` drops the row,

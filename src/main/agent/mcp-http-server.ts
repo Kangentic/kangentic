@@ -75,6 +75,7 @@ import {
   type BackgroundShellServiceMarker,
   type BackgroundShellToolDependencies,
 } from './mcp-http/background-shell-tools';
+import { registerShellPaneTools, type ShellPaneOutputReader, type ShellPaneToolDependencies } from './mcp-http/shell-pane-tools';
 import {
   createSessionSendCoordinator,
   type SessionSendCoordinator,
@@ -146,7 +147,7 @@ interface BrowserCaptureSessionLookup {
  * context does not exist yet at `startMcpHttpServer` time.
  */
 export interface McpSteeringContext {
-  sessionManager: SessionSendSessionManager & SteeringSessionLookup & BackgroundShellServiceMarker & BrowserCaptureSessionLookup;
+  sessionManager: SessionSendSessionManager & SteeringSessionLookup & BackgroundShellServiceMarker & BrowserCaptureSessionLookup & ShellPaneOutputReader;
   terminalSubmit: SessionSendTerminalSubmit;
   /** Hold a message for a task with no running agent (src/main/held-messages). */
   holdTaskMessage: HeldMessageHolder;
@@ -243,8 +244,16 @@ export async function startMcpHttpServer(
     return { sessions: sessionManager, callerSessionId };
   };
 
+  // The shell pane read (#1302): the caller's own shell, found in the live
+  // registry. Null before the IPC context exists, when no shell can be open.
+  const resolveShellPanes = (projectId: string): ShellPaneToolDependencies | null => {
+    const sessionManager = getSteeringContext()?.sessionManager ?? null;
+    if (!sessionManager) return null;
+    return { projectId, sessions: sessionManager };
+  };
+
   const httpServer: Server = createServer((req, res) => {
-    handleHttpRequest(req, res, expectedTokenBuffer, buildContext, taskCounter, getBrowserAutomationConfig, networkConfig, resolveSteering, resolveBrowser, resolveBackgroundShells)
+    handleHttpRequest(req, res, expectedTokenBuffer, buildContext, taskCounter, getBrowserAutomationConfig, networkConfig, resolveSteering, resolveBrowser, resolveBackgroundShells, resolveShellPanes)
       .catch((error) => {
         console.error('[mcp-http] Request handler crashed:', error);
         // A client that disconnected (ECONNRESET, EPIPE, ERR_STREAM_*) is skipped by the reporter.
@@ -422,6 +431,8 @@ export function buildConfiguredMcpServer(
   toolArgumentNotices?: ToolArgumentNotices,
   // Null before the IPC context exists, like `steering`.
   backgroundShells?: BackgroundShellToolDependencies | null,
+  // Null before the IPC context exists, like `steering`.
+  shellPanes?: ShellPaneToolDependencies | null,
 ): McpServer {
   const browserAutomationEnabled = getBrowserAutomationConfig().enabled;
   const instructions = buildServerInstructions(resolver, browserAutomationEnabled);
@@ -461,6 +472,9 @@ export function buildConfiguredMcpServer(
   }
   if (backgroundShells) {
     registerBackgroundShellTools(mcpServer, backgroundShells);
+  }
+  if (shellPanes) {
+    registerShellPaneTools(mcpServer, shellPanes, caller);
   }
 
   // Dev-only: register the kangentic_devtools_* tools that drive the localhost
@@ -568,6 +582,7 @@ async function handleHttpRequest(
   resolveSteering: (callerSessionId?: string) => SteeringToolDependencies | null,
   resolveBrowser: (projectId: string, callerSessionId: string | undefined, projectPath: () => string | null) => BrowserToolDependencies,
   resolveBackgroundShells: (callerSessionId?: string) => BackgroundShellToolDependencies | null,
+  resolveShellPanes: (projectId: string) => ShellPaneToolDependencies | null,
 ): Promise<void> {
   // Token check first -- cheapest reject path. Constant-time compare so a
   // local timing oracle can't byte-by-byte recover the token. When bound to
@@ -643,6 +658,7 @@ async function handleHttpRequest(
         }),
         toolArgumentNotices,
         resolveBackgroundShells(callerSessionId),
+        resolveShellPanes(projectId),
       );
 
   const transport = new StreamableHTTPServerTransport({

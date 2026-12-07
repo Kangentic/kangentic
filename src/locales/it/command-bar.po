@@ -201,6 +201,12 @@ msgstr "Nascondi pannello"
 msgid "Hide rail"
 msgstr "Nascondi barra"
 
+#: src/renderer/components/command-bar/CommandTerminalMenuItems.tsx
+#: src/renderer/components/command-bar/CommandTerminalWindow.tsx
+#, fuzzy
+msgid "Hide shell"
+msgstr "Nascondi shell"
+
 #: src/renderer/components/command-bar/CommandTerminalRail.tsx
 #, fuzzy
 msgid "In conversations"
@@ -361,6 +367,12 @@ msgstr "Mostra modifiche"
 msgid "Show rail"
 msgstr "Mostra barra"
 
+#: src/renderer/components/command-bar/CommandTerminalMenuItems.tsx
+#: src/renderer/components/command-bar/CommandTerminalWindow.tsx
+#, fuzzy
+msgid "Show shell"
+msgstr "Mostra shell"
+
 #: src/renderer/components/command-bar/CommandTerminalWindow.tsx
 #, fuzzy
 msgid "Starting Command Terminal..."
@@ -416,6 +428,11 @@ msgstr "Attiva/disattiva browser"
 #, fuzzy
 msgid "Toggle changes"
 msgstr "Attiva/disattiva modifiche"
+
+#: src/renderer/components/command-bar/CommandTerminalWindow.tsx
+#, fuzzy
+msgid "Toggle shell"
+msgstr "Attiva/disattiva shell"
 
 #: src/renderer/components/command-bar/CommandTerminalRail.tsx
 #, fuzzy

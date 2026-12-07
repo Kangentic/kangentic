@@ -600,7 +600,7 @@ export async function cleanupTaskSession(
   tasks: TaskRepository,
   projectId?: string | null,
   projectPath?: string | null,
-  options: { signal?: AbortSignal } = {},
+  options: { signal?: AbortSignal; keepShellPanes?: boolean } = {},
 ): Promise<ReapVerdict> {
   const resolvedProjectId = projectId ?? context.currentProjectId;
   const resolvedProjectPath = projectPath ?? context.currentProjectPath;
@@ -633,7 +633,9 @@ export async function cleanupTaskSession(
   // Awaited: a spawn of the task still in flight is cancelled, and the PTY its
   // host may already have started holds the worktree until it exits, which
   // must come before the session directories and the worktree go.
-  await context.sessionManager.removeByTaskId(task.id);
+  // A To Do move of a task with no worktree removes no folder, so it keeps the
+  // task's shell pane running (#1302); every other caller here ends it.
+  await context.sessionManager.removeByTaskId(task.id, { keepShellPanes: options.keepShellPanes === true });
 
   // Every session of the task is gone and its removal pushed, so a Browser
   // pop-out closing now stands up no lane and remounts no in-app pane.
@@ -676,7 +678,7 @@ export async function cleanupTaskResources(
   tasks: TaskRepository,
   projectId?: string | null,
   projectPath?: string | null,
-  options: { signal?: AbortSignal } = {},
+  options: { signal?: AbortSignal; keepShellPanes?: boolean } = {},
 ): Promise<void> {
   const reapVerdict = await cleanupTaskSession(context, task, tasks, projectId, projectPath, options);
 

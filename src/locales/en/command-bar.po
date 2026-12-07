@@ -163,6 +163,11 @@ msgstr "Hide panel"
 msgid "Hide rail"
 msgstr "Hide rail"
 
+#: src/renderer/components/command-bar/CommandTerminalMenuItems.tsx
+#: src/renderer/components/command-bar/CommandTerminalWindow.tsx
+msgid "Hide shell"
+msgstr "Hide shell"
+
 #: src/renderer/components/command-bar/CommandTerminalRail.tsx
 msgid "In conversations"
 msgstr "In conversations"
@@ -292,6 +297,11 @@ msgstr "Show changes"
 msgid "Show rail"
 msgstr "Show rail"
 
+#: src/renderer/components/command-bar/CommandTerminalMenuItems.tsx
+#: src/renderer/components/command-bar/CommandTerminalWindow.tsx
+msgid "Show shell"
+msgstr "Show shell"
+
 #: src/renderer/components/command-bar/CommandTerminalWindow.tsx
 msgid "Starting Command Terminal..."
 msgstr "Starting Command Terminal..."
@@ -336,6 +346,10 @@ msgstr "Toggle browser"
 #: src/renderer/components/command-bar/CommandTerminalWindow.tsx
 msgid "Toggle changes"
 msgstr "Toggle changes"
+
+#: src/renderer/components/command-bar/CommandTerminalWindow.tsx
+msgid "Toggle shell"
+msgstr "Toggle shell"
 
 #: src/renderer/components/command-bar/CommandTerminalRail.tsx
 msgid "Untitled conversation"

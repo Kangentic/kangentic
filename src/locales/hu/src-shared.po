@@ -1281,6 +1281,20 @@ msgstr "Az adott oszlop ügynöke kapja meg, amint készen áll."
 msgid "Sent to the task's agent as if you typed it yourself."
 msgstr "A feladat ügynöke úgy kapja meg, mintha te magad írtad volna be."
 
+#: src/shared/pop-out.ts
+msgid "Shell"
+msgstr "Shell"
+
+#: src/shared/keybindings.ts
+#, fuzzy
+msgid "Show or hide a shell in the project folder, beside the focused Command Terminal."
+msgstr "Shell megjelenítése vagy elrejtése a projektmappában, a fókuszban lévő parancsterminál mellett."
+
+#: src/shared/keybindings.ts
+#, fuzzy
+msgid "Show or hide a shell in the task's folder, beside its agent."
+msgstr "Shell megjelenítése vagy elrejtése a feladat mappájában, az ügynöke mellett."
+
 #: src/shared/keybindings.ts
 #, fuzzy
 msgid "Show or hide the activity-engine debug overlay."
@@ -1585,6 +1599,11 @@ msgstr "Parancsterminál-böngésző be/ki"
 
 #: src/shared/keybindings.ts
 #, fuzzy
+msgid "Toggle Command Terminal shell"
+msgstr "Parancsterminál-shell be/ki"
+
+#: src/shared/keybindings.ts
+#, fuzzy
 msgid "Toggle debug overlay"
 msgstr "Hibakeresési réteg be/ki"
 
@@ -1607,6 +1626,11 @@ msgstr "Tudásgráf be/ki"
 #, fuzzy
 msgid "Toggle settings"
 msgstr "Beállítások be/ki"
+
+#: src/shared/keybindings.ts
+#, fuzzy
+msgid "Toggle shell"
+msgstr "Shell be/ki"
 
 #: src/shared/keybindings.ts
 #, fuzzy

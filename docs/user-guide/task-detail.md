@@ -1,9 +1,10 @@
 ---
 type: Guide
 title: Task detail and terminal panel
-description: The bottom terminal panel (session tabs and indicators, Activity tab, image paste, file drop), the task detail dialog's header pills, kebab menu and Close on Outside Click, the Changes panel (the Pull request section and Send to agent, staging, comments on lines, History graph, scopes, image diffs, per-file windows), the Browser pane, and a completed task's Summary, Changes, Conversation and Usage tabs.
-tags: [terminal, dialog, changes, diff, browser]
+description: The bottom terminal panel (session tabs and indicators, Activity tab, image paste, file drop), the task detail dialog's header pills, kebab menu and Close on Outside Click, the Changes panel (the Pull request section and Send to agent, staging, comments on lines, History graph, scopes, image diffs, per-file windows), the Browser pane, the Shell pane, and a completed task's Summary, Changes, Conversation and Usage tabs.
+tags: [terminal, dialog, changes, diff, browser, shell]
 sources:
+  - resource: src/renderer/components/shell-pane/ShellPane.tsx
   - resource: src/renderer/components/terminal/TerminalPanel.tsx
   - resource: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
   - resource: src/renderer/components/dialogs/task-detail/QueuedPlaceholder.tsx
@@ -218,6 +219,16 @@ The first mark turns the note row into a list of annotations, and anything you h
 While Draw is on, keyboard focus stays in the note you are writing, so what you type or dictate while you annotate goes with the marks. Clicking into the terminal still moves focus there.
 
 Keyboard shortcuts are scoped to the browser pane: they fire when the mouse is over the pane or focus is inside it, so Ctrl+0 from elsewhere in the app does not interfere with anything else. Enter and Ctrl+Enter act only inside a note, so the page keeps its own Enter.
+
+### Shell pane
+
+A plain shell beside the agent, for the commands you run yourself. Click the **terminal** button in the window's header, press `Ctrl+Shift+T` (`Cmd+Shift+T` on macOS), or choose **Show shell** in the task menu. The first Show starts a shell in the task's worktree, or in the project folder when the task has none, using the shell chosen in Settings. For a project on an SSH host the shell runs on the host, in the host's folder.
+
+The shell opens beside the terminal, half and half, on the side Changes, Browser and the description share. One of them shows at a time, and they keep the same split. The pane's header shows the folder, **Expand** to give the shell the whole window, and **Open in new window**.
+
+The shell is always attached. Hiding it, opening Changes over it, closing its window, pausing the agent or closing the task's window leaves it running, and the next Show brings it back with its scrollback. Typing `exit` ends it and closes the pane, and the next Show starts a fresh one. Keys typed into the shell, Ctrl+C included, go to the shell. Moving the task to To Do keeps the shell running when the task has no worktree. When the move removes the worktree, the shell goes with it. Moving the task to Done, sending it to the backlog, deleting it, or quitting Kangentic ends the shell. It is not restored after a restart, and it never counts toward the limit on running agents.
+
+The task's agent can read what the shell printed (the `kangentic_get_shell_output` MCP tool), so you can point it at an error there. It cannot type into the shell. A paired phone never sees the shell.
 
 ## Completed task view
 

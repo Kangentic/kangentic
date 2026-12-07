@@ -1281,6 +1281,20 @@ msgstr "Wysyłana do agenta w tej kolumnie, gdy będzie gotowy."
 msgid "Sent to the task's agent as if you typed it yourself."
 msgstr "Wysyłana do agenta zadania tak, jakby została wpisana ręcznie."
 
+#: src/shared/pop-out.ts
+msgid "Shell"
+msgstr "Powłoka"
+
+#: src/shared/keybindings.ts
+#, fuzzy
+msgid "Show or hide a shell in the project folder, beside the focused Command Terminal."
+msgstr "Pokaż lub ukryj powłokę w folderze projektu obok aktywnego terminalu poleceń."
+
+#: src/shared/keybindings.ts
+#, fuzzy
+msgid "Show or hide a shell in the task's folder, beside its agent."
+msgstr "Pokaż lub ukryj powłokę w folderze zadania obok jego agenta."
+
 #: src/shared/keybindings.ts
 #, fuzzy
 msgid "Show or hide the activity-engine debug overlay."
@@ -1585,6 +1599,11 @@ msgstr "Przełącz przeglądarkę terminala poleceń"
 
 #: src/shared/keybindings.ts
 #, fuzzy
+msgid "Toggle Command Terminal shell"
+msgstr "Przełącz powłokę terminala poleceń"
+
+#: src/shared/keybindings.ts
+#, fuzzy
 msgid "Toggle debug overlay"
 msgstr "Przełącz nakładkę debugowania"
 
@@ -1607,6 +1626,11 @@ msgstr "Przełącz graf wiedzy"
 #, fuzzy
 msgid "Toggle settings"
 msgstr "Przełącz ustawienia"
+
+#: src/shared/keybindings.ts
+#, fuzzy
+msgid "Toggle shell"
+msgstr "Przełącz powłokę"
 
 #: src/shared/keybindings.ts
 #, fuzzy

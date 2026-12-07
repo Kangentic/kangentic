@@ -201,6 +201,7 @@ export const IPC = {
   SESSION_KILL_TRANSIENT: 'session:killTransient',
   SESSION_SET_TRANSIENT_BRANCH: 'session:setTransientBranch',
   SESSION_RENAME_TRANSIENT: 'session:renameTransient',
+  SESSION_SHELL_START: 'session:shellStart',
   COMMAND_TERMINAL_HISTORY_LIST: 'commandTerminalHistory:list',
   COMMAND_TERMINAL_HISTORY_RENAME: 'commandTerminalHistory:rename',
   COMMAND_TERMINAL_HISTORY_REMOVE: 'commandTerminalHistory:remove',

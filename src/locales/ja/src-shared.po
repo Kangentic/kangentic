@@ -1281,6 +1281,20 @@ msgstr "準備ができ次第、そのカラムのエージェントに送信さ
 msgid "Sent to the task's agent as if you typed it yourself."
 msgstr "自分で入力したのと同様に、タスクのエージェントに送信されます。"
 
+#: src/shared/pop-out.ts
+msgid "Shell"
+msgstr "シェル"
+
+#: src/shared/keybindings.ts
+#, fuzzy
+msgid "Show or hide a shell in the project folder, beside the focused Command Terminal."
+msgstr "フォーカス中のコマンド ターミナルの横に、プロジェクト フォルダーのシェルを表示または非表示にします。"
+
+#: src/shared/keybindings.ts
+#, fuzzy
+msgid "Show or hide a shell in the task's folder, beside its agent."
+msgstr "エージェントの横に、タスクのフォルダーのシェルを表示または非表示にします。"
+
 #: src/shared/keybindings.ts
 #, fuzzy
 msgid "Show or hide the activity-engine debug overlay."
@@ -1585,6 +1599,11 @@ msgstr "コマンド ターミナル ブラウザーの切り替え"
 
 #: src/shared/keybindings.ts
 #, fuzzy
+msgid "Toggle Command Terminal shell"
+msgstr "コマンド ターミナル シェルの切り替え"
+
+#: src/shared/keybindings.ts
+#, fuzzy
 msgid "Toggle debug overlay"
 msgstr "デバッグ オーバーレイの切り替え"
 
@@ -1607,6 +1626,11 @@ msgstr "ナレッジ グラフの切り替え"
 #, fuzzy
 msgid "Toggle settings"
 msgstr "設定の切り替え"
+
+#: src/shared/keybindings.ts
+#, fuzzy
+msgid "Toggle shell"
+msgstr "シェルの表示を切り替え"
 
 #: src/shared/keybindings.ts
 #, fuzzy

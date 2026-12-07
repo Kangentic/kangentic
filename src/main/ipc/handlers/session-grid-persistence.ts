@@ -55,6 +55,8 @@ export function persistPtyGrid(
       const workflowId = session?.workflowId ?? null;
       if (workflowId) new WorkflowRepository(database).setAgentGrid(workflowId, grid);
       else if (session && isCommandTerminalSession(session)) context.commandTerminalHistory?.recordGrid(sessionId, grid);
+      // A shell pane (#1302) has no record and is never restored, so its grid is kept nowhere.
+      else if (session?.shellFor) return;
       else new SessionRepository(database).updatePtyGrid(sessionId, grid);
     } catch (error) {
       // A resume without a recorded grid spawns at the default, so a terminal restored

@@ -302,7 +302,7 @@ describe('handleTaskMove discards the early agent when the move fails after Phas
 
     expect(mockSpawnAgent).toHaveBeenCalledTimes(1);
     expect(handle.discard).toHaveBeenCalledTimes(1);
-    expect(context.sessionManager.removeByTaskId).toHaveBeenCalledWith(MOVE_INPUT.taskId);
+    expect(context.sessionManager.removeByTaskId).toHaveBeenCalledWith(MOVE_INPUT.taskId, { keepShellPanes: true });
     expectRolledBackToSource(taskRepo);
     // The agent goes before the rollback reverts the task's column.
     expect(handle.discard.mock.invocationCallOrder[0]).toBeLessThan(taskRepo.move.mock.invocationCallOrder[1]);
@@ -319,7 +319,7 @@ describe('handleTaskMove discards the early agent when the move fails after Phas
 
     expect(mockSpawnAgent).toHaveBeenCalledTimes(1);
     expect(handle.discard).toHaveBeenCalledTimes(1);
-    expect(context.sessionManager.removeByTaskId).toHaveBeenCalledWith(MOVE_INPUT.taskId);
+    expect(context.sessionManager.removeByTaskId).toHaveBeenCalledWith(MOVE_INPUT.taskId, { keepShellPanes: true });
     // Only the forward move: the newer move owns the task's column, so the abort path does not revert.
     expect(taskRepo.move).toHaveBeenCalledTimes(1);
   });

@@ -25,6 +25,7 @@ import {
   spawnAgent,
 } from '../helpers';
 import { closeTaskWindows } from '../helpers/task-windows';
+import { endTaskShellPanes } from '../../shell-pane/shell-pane-service';
 import { showAutomationNotification } from '../../automations/shared/show-automation-notification';
 import { autoLinkPRForTask } from '../../pr/pr-linking';
 import { forgetPRLinkOnTodoReset } from '../../pr/pr-link-reset';
@@ -1102,7 +1103,12 @@ export async function handleTaskMove(
         // crashed" toast.
         context.sessionManager.killByTaskId(task.id);
         try {
-          await cleanupTaskResources(context, task, tasks, resolvedProjectId, resolvedProjectPath, { signal });
+          // The task's shell pane keeps running through a To Do move (#1302)
+          // unless the move removes the worktree it runs in.
+          await cleanupTaskResources(context, task, tasks, resolvedProjectId, resolvedProjectPath, {
+            signal,
+            keepShellPanes: !task.worktree_path,
+          });
         } finally {
           // The link went when the move committed. This second pass clears the
           // head_sha the cleanup just captured from the old checkout, which
@@ -1192,6 +1198,9 @@ export async function handleTaskMove(
         // closing destroys its guest, and while the session still runs the lane
         // hand-off would stand a lane up for an agent about to be suspended.
         closeTaskWindows(resolvedProjectId, task.id);
+        // The task's shell pane ends at Done, and before the reap: a live PTY
+        // root protects its own tree from it, and the shell holds the worktree.
+        await endTaskShellPanes(context, task.id);
         // Kill everything the task's agents left running, across every session
         // the task ever ran (a Code Review entry or a Pause suspended earlier
         // ones), before anything tries to delete the worktree. A backgrounded
@@ -2094,7 +2103,8 @@ export async function handleTaskMove(
       // its authoritative state - we only undo our own forward move.
       await withTaskLock(input.taskId, async () => {
         try {
-          context.sessionManager.removeByTaskId(task.id);
+          // A failed move undoes its own spawn, never the user's shell pane.
+          context.sessionManager.removeByTaskId(task.id, { keepShellPanes: true });
           const { tasks: tasksRollback } = getProjectRepos(context, resolvedProjectId);
           const current = tasksRollback.getById(task.id);
           if (!current) return;

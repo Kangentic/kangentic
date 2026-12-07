@@ -8,6 +8,7 @@ import { buildSessionByTaskId, hasSessionState, withSessionUpserted, withoutSess
 import { isLiveSessionStatus } from '../../shared/session-liveness';
 import { createTaskChangesPanelSlice } from './session-store/task-changes-panel-slice';
 import { createTransientSessionSlice, type TransientSessionEntry } from './session-store/transient-session-slice';
+import { createShellPaneSlice, type PreservedShellPaneState } from './session-store/shell-pane-slice';
 import { planTransientRecovery } from './session-store/transient-recovery';
 import { registerSessionLifecycleHooks } from './session-lifecycle-hooks';
 import { mergeRateLimitSnapshot } from '../utils/rate-limit-window';
@@ -222,6 +223,12 @@ const preservedScrollToTurnUuid: string | null = import.meta.hot?.data?.scrollTo
 // @ts-expect-error -- Vite handles import.meta.hot
 const preservedPendingTuiAnchor: PendingTuiAnchor | null = import.meta.hot?.data?.pendingTuiAnchor ?? null;
 
+/** The shell pane's wanted flags, view modes and mount counts, preserved across
+ *  HMR. Without the mount counts, a store rebuilt with no pinned instance drops
+ *  a mounted shell from the focused set and its terminal stops receiving output. */
+// @ts-expect-error -- Vite handles import.meta.hot
+const preservedShellPaneState: PreservedShellPaneState | undefined = import.meta.hot?.data?.shellPaneState;
+
 // @ts-expect-error -- Vite handles import.meta.hot
 if (import.meta.hot) {
   // @ts-expect-error -- Vite handles import.meta.hot
@@ -235,6 +242,11 @@ if (import.meta.hot) {
     data.conversationSessionId = state.conversationSessionId;
     data.scrollToTurnUuid = state.scrollToTurnUuid;
     data.pendingTuiAnchor = state.pendingTuiAnchor;
+    data.shellPaneState = {
+      shellOpenEntities: state.shellOpenEntities,
+      shellViewMode: state.shellViewMode,
+      mountedShellPanes: state.mountedShellPanes,
+    };
   });
 }
 
@@ -955,6 +967,7 @@ const sessionStoreInitializer: StateCreator<SessionStore> = (set, get, api) => (
 
   ...createTaskChangesPanelSlice(set, get, api),
   ...createTransientSessionSlice(preservedTransientState)(set, get, api),
+  ...createShellPaneSlice(preservedShellPaneState, claimArrivalFocus)(set, get, api),
 });
 
 const createSessionStore = () => create<SessionStore>(sessionStoreInitializer);

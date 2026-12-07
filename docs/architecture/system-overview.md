@@ -342,7 +342,7 @@ Stale-thinking detection is no longer a `SessionManager` constant. It now lives 
 
 `src/main/pty/session-queue.ts`
 
-Limits concurrent PTY sessions (default: 8, configurable via `config.agent.maxConcurrentSessions`).
+Limits concurrent agent sessions (default: 8, configurable via `config.agent.maxConcurrentSessions`). A shell pane runs no agent, so it takes no slot and never queues.
 
 When a session is requested and the limit is reached, it gets a `queued` status placeholder. When a running session exits or suspends, `notifySlotFreed()` promotes the next queued entry. A column's own agent limit (`swimlanes.max_agents`) shares this queue through an injected gate, which holds entries back and picks by column-entry order (see [A column's agent limit](sessions/spawn-flow.md#a-columns-agent-limit)).
 

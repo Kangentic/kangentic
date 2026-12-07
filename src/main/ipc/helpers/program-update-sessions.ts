@@ -11,7 +11,7 @@
  */
 
 import type { Session } from '../../../shared/types';
-import { isCommandTerminalSession, isWorkflowAgentSession } from '../../../shared/session-owner';
+import { isCommandTerminalSession, isShellPaneSession, isWorkflowAgentSession } from '../../../shared/session-owner';
 import { hasMoveFollowUp, hasPendingMessageDelivery, hasTurnEndGroup } from '../../automations/turn-end/turn-end-passes';
 import { hasHeldDeliveryPending } from '../../held-messages/held-messages';
 import { getInFlightSpawnProgress } from '../../transition-engine/spawn-progress';
@@ -25,10 +25,11 @@ import type { IpcContext } from '../ipc-context';
 
 export type ProgramUpdateSessionDeps = Pick<
   ProgramUpdaterDeps,
-  'heldSessions' | 'isAtSafePoint' | 'hasStartInFlight' | 'hasFreshDraft' | 'suspendTask' | 'terminalRestartability' | 'endTerminal' | 'endUnusedTerminal' | 'resumeTasks'
+  'heldSessions' | 'isAtSafePoint' | 'hasStartInFlight' | 'hasFreshDraft' | 'suspendTask' | 'terminalRestartability' | 'endTerminal' | 'endUnusedTerminal' | 'endShell' | 'resumeTasks'
 >;
 
 function kindOf(session: Session): HeldRemoteSession['kind'] {
+  if (isShellPaneSession(session)) return 'shell';
   if (isCommandTerminalSession(session)) return 'command-terminal';
   if (isWorkflowAgentSession(session)) return 'workflow';
   return 'task';
@@ -45,6 +46,8 @@ export function programUpdateSessionDeps(requireContext: () => IpcContext): Prog
       });
     },
     isAtSafePoint: (held) => {
+      // A shell pane holds nothing the swap could lose but its own scrollback, which ends with it by design.
+      if (held.kind === 'shell') return true;
       const context = requireContext();
       if (quickSafePoint(context.sessionManager, held.sessionId) !== 'idle') return false;
       if (hasHeldDeliveryPending(held.sessionId, held.kind === 'task' ? held.taskId : null)) return false;
@@ -74,6 +77,7 @@ export function programUpdateSessionDeps(requireContext: () => IpcContext): Prog
     },
     terminalRestartability: (held) => commandTerminalRestartability(requireContext(), held.sessionId),
     endUnusedTerminal: (held) => { requireContext().sessionManager.endCommandTerminal(held.sessionId); },
+    endShell: (held) => requireContext().sessionManager.endShellPane(held.sessionId),
     endTerminal: (held, stillEligible) => {
       const ended = endCommandTerminalForRestart(requireContext(), held.sessionId, stillEligible);
       if (typeof ended === 'string') return ended;

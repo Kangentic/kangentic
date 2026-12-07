@@ -961,6 +961,7 @@ describe('the update of a host\'s program', () => {
         terminalRestartability: () => 'restart',
         endTerminal: () => 'failed',
         endUnusedTerminal: () => undefined,
+        endShell: async () => undefined,
         resumeTasks: async () => undefined,
       },
       log: () => undefined,

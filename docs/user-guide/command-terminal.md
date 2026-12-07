@@ -1,7 +1,7 @@
 ---
 type: Guide
 title: Command Terminal
-description: "The Command Terminal panel (Ctrl+Shift+P): opening, hiding versus stopping, up to four tiled terminals per project, expand and swap, resuming earlier conversations, its own window, the branch picker, each terminal's Browser pane, why a terminal ends with its agent, phone-started terminals, and what survives a project switch."
+description: "The Command Terminal panel (Ctrl+Shift+P): opening, hiding versus stopping, up to four tiled terminals per project, expand and swap, resuming earlier conversations, its own window, the branch picker, each terminal's Browser and shell panes, why a terminal ends with its agent, phone-started terminals, and what survives a project switch."
 tags: [command-terminal, windows, branch, ephemeral, resume]
 sources:
   - resource: src/renderer/components/command-bar/
@@ -30,6 +30,8 @@ The Command Terminal provides quick access to Claude Code without creating a tas
 - The terminal's **Changes** panel measures ahead/behind, and diffs its Branch tab, against the project's default base branch, the same base the pill's default names.
 
 **Browser:** each terminal has its own Browser pane, the same one a task window has. Click the **globe** in the terminal's header, press `Ctrl+Shift+B` (`Cmd+Shift+B` on macOS), or choose **Show browser** in its `...` menu. It opens beside the terminal, half and half; drag the seam between them to resize. Browser and Changes share that side, so opening one puts the other away. Its toolbar, Draw, Inspect, Send, pin and zoom work as in a task window, and **Open in new window** in the toolbar gives the page a window of its own.
+
+**Shell:** each terminal can show a plain shell beside it, as a task window does ([Shell pane](task-detail.md#shell-pane)). Click the **terminal** button in the terminal's header, press `Ctrl+Shift+T` (`Cmd+Shift+T` on macOS), or choose **Show shell** in its `...` menu or the Running row's menu. The shell starts in the project folder and shares the terminal's side with Browser and Changes. **Expand** in the shell's header gives it the whole terminal, and the agent keeps running behind it. Hiding it leaves it running, `exit` closes it, and stopping the terminal ends it.
 - **Hiding is not closing.** The globe and the menu item hide the pane and keep the page loaded; hiding the whole panel, switching projects, expanding another terminal or switching branches keeps it too, so a page you are logged into stays logged in. **Close browser** (the red button at the start of the pane's toolbar, or the item in the terminal's `...` menu or its Running row's right-click menu) ends the page and frees its memory.
 - While a page is open for a terminal, its Running row shows a small green globe after the name, the folded strip shows one on the terminal's icon, and its Agent Monitor row shows one too. If the page stops (it ran out of memory, or crashed), the pane covers it with **This page stopped** and a **Reload** button, and the globes and the Globe pill's dot turn red until the page loads again.
 - **Its agent can use it.** Ask the terminal's agent to check something in your app and it opens this pane and drives it, without taking your keyboard or opening the panel. If the panel is hidden, the pane is ready when you open it. It never reaches a task's browser unless you point it at one.

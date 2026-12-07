@@ -2020,6 +2020,11 @@ msgstr "Ukryj opis"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
+msgid "Hide shell"
+msgstr "Ukryj powłokę"
+
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "Hide workflow"
 msgstr "Ukryj przepływ pracy"
 
@@ -3495,6 +3500,11 @@ msgstr "Pokaż w folderze"
 msgid "Show less"
 msgstr "Pokaż mniej"
 
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
+msgid "Show shell"
+msgstr "Pokaż powłokę"
+
 #: src/renderer/components/dialogs/task-detail/changes/DiffViewer.tsx
 #, fuzzy
 msgid "Show text diff"
@@ -4009,6 +4019,11 @@ msgstr "Przełącz przeglądarkę"
 #, fuzzy
 msgid "Toggle changes"
 msgstr "Przełącz zmiany"
+
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
+msgid "Toggle shell"
+msgstr "Przełącz powłokę"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy

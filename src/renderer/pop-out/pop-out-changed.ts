@@ -1,4 +1,5 @@
-import { parsePopOutInstanceKey, parseProjectPopOutInstanceKey } from '../../shared/pop-out';
+import { parsePopOutInstanceKey, parseProjectPopOutInstanceKey, shellPaneOwnerFromPopOutParams } from '../../shared/pop-out';
+import { shellPaneEntityId } from '../stores/session-store/shell-pane-slice';
 import { usePopOutStore } from '../stores/pop-out-store';
 import { useProjectStore } from '../stores/project-store';
 import { useSessionStore } from '../stores/session-store';
@@ -55,6 +56,13 @@ export function receivePopOutOpenSet(openInstanceKeys: string[]): void {
     //     panel, so closing one must leave that panel exactly as it was.
     //   - 'browser' masks its pane identically (browserOpenTasks) but is
     //     deliberately left alone; reclaiming is still its behavior.
+    // A 'shell' window closing hides the pane as Changes does. The shell keeps
+    // running, and the next Show puts it back in the split (#1302).
+    if (closed?.kind === 'shell') {
+      const owner = shellPaneOwnerFromPopOutParams({ projectId: closed.projectId, taskId: closed.taskId });
+      useSessionStore.getState().setShellOpen(shellPaneEntityId(closed.projectId, owner), false);
+      continue;
+    }
     if (closed?.kind !== 'changes') continue;
     // Clear against the key's OWN project, never the ambient one: the window can
     // outlive a board switch, and the panel state is persisted per task.

@@ -68,6 +68,7 @@ import { registerWorkflowHandlers } from './handlers/workflows';
 import { registerLeftoverProcessHandlers } from './handlers/leftover-processes';
 import { startMetricsSnapshotTimer } from './handlers/metrics-snapshot-timer';
 import { isCommandTerminalSlotStarting, registerTransientSessionHandlers } from './handlers/transient-sessions';
+import { registerShellPaneHandlers } from './handlers/shell-pane';
 import { isCommandTerminalSession } from '../../shared/session-owner';
 import {
   claimCommandTerminalRestore,
@@ -601,6 +602,7 @@ export function registerAllIpc(mainWindow: BrowserWindow, mcpServerHandle: McpHt
   registerWorkflowHandlers(context);
   registerLeftoverProcessHandlers(context);
   registerTransientSessionHandlers(context);
+  registerShellPaneHandlers(context);
   registerCommandTerminalRestoreHandlers(context);
   registerTranscriptionHandlers(context);
   registerBoardHandlers(context);

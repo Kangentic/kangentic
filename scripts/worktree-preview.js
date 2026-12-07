@@ -1,8 +1,12 @@
 #!/usr/bin/env node
 
 /**
- * worktree-preview.js -- Opens an OS-native terminal running a Kangentic dev
- * server for the current worktree.
+ * worktree-preview.js - Starts a Kangentic dev server for the current
+ * worktree in the background, with no terminal window, and its Electron window
+ * opens minimized and never activated, so a preview never takes the user's
+ * foreground (#1302). The dev server's output goes to a log file in the OS
+ * temp folder (previewLogPath). `--terminal` instead opens an OS-native
+ * terminal running it, the old launch, for a person who wants to watch.
  *
  * Creates a filesystem junction (Windows) or symlink (Unix) from
  * <worktree>/node_modules → <root>/node_modules so the worktree's dev server
@@ -10,10 +14,11 @@
  *
  * Must be run from inside a .kangentic/worktrees/ directory.
  *
- * Usage: node scripts/worktree-preview.js [--fresh] [--env KEY=VALUE]...
+ * Usage: node scripts/worktree-preview.js [--fresh] [--terminal] [--env KEY=VALUE]...
  *
- * `--env` forwards a variable into the dev server's environment. It is
- * spliced into the terminal command itself because the launcher hands the
+ * `--env` forwards a variable into the dev server's environment. A background
+ * launch merges it into the child's environment directly. A `--terminal`
+ * launch splices it into the terminal command itself because the launcher hands the
  * command to the platform's terminal, which decides what environment the new
  * tab gets. Terminal.app and gnome-terminal start it from their own
  * long-running process, so a variable merely set here does not reach dev.js
@@ -404,6 +409,66 @@ function openTerminal(cwd, command) {
 }
 
 // ---------------------------------------------------------------------------
+// Background launch (the default)
+// ---------------------------------------------------------------------------
+
+/**
+ * Where a background preview's dev server writes its output. Beside the exit
+ * record in the OS temp folder, never in the worktree's .kangentic/, which
+ * ephemeral cleanup deletes the moment the preview exits: the log must outlive
+ * a crash to explain it. Truncated by each launch on the same port.
+ */
+function previewLogPath(worktreeDir, port) {
+  return exitRecordPath(worktreeDir, port).replace(/\.json$/, '.log');
+}
+
+/**
+ * How a background preview starts: dev.js run by this same node, with the
+ * `--env` variables merged into its environment directly (no shell parses
+ * them, so nothing needs quoting), and `--background`, which opens Electron's
+ * window minimized and never activated (#1302).
+ */
+function buildBackgroundLaunch(worktreeDir, port, { fresh = false, env = [], baseEnv = process.env } = {}) {
+  const args = [path.join(worktreeDir, 'scripts', 'dev.js'), `--port=${port}`, '--ephemeral', '--background'];
+  if (fresh) args.push('--fresh');
+  const childEnv = { ...baseEnv };
+  for (const { key, value } of env) childEnv[key] = value;
+  return { command: process.execPath, args, env: childEnv };
+}
+
+/**
+ * Start the dev server with no terminal window, so a preview never takes the
+ * user's foreground (#1302: the owner may be working or in a game). Detached,
+ * so it outlives this launcher and the agent shell that ran it; windowsHide,
+ * so Windows opens no console for it. Every process dev.js starts that is a
+ * console program passes windowsHide too, or it would open a console window of
+ * its own. dev.js reads no stdin.
+ *
+ * Returns a promise that settles only if the spawn itself fails, with that
+ * error, so the caller stops waiting for a pid file no process will write.
+ */
+function launchBackground(worktreeDir, port, options) {
+  const logPath = previewLogPath(worktreeDir, port);
+  fs.mkdirSync(path.dirname(logPath), { recursive: true });
+  const logDescriptor = fs.openSync(logPath, 'w');
+  try {
+    const { command, args, env } = buildBackgroundLaunch(worktreeDir, port, options);
+    const child = spawn(command, args, {
+      cwd: worktreeDir,
+      env,
+      detached: true,
+      windowsHide: true,
+      stdio: ['ignore', logDescriptor, logDescriptor],
+    });
+    const spawnFailure = new Promise((resolve) => child.once('error', resolve));
+    child.unref();
+    return spawnFailure;
+  } finally {
+    fs.closeSync(logDescriptor);
+  }
+}
+
+// ---------------------------------------------------------------------------
 // PID discovery
 // ---------------------------------------------------------------------------
 
@@ -540,7 +605,7 @@ async function stopPreview(worktreeDir, requestedPort) {
       forceKill(pid);
       removeStalePidFile(worktreeDir, port);
     } else {
-      console.log(`[preview] Port ${port}: stopped cleanly (terminal tab closes itself)`);
+      console.log(`[preview] Port ${port}: stopped cleanly`);
     }
   }
 }
@@ -583,6 +648,11 @@ async function waitForOtherPreviews(worktreeDir) {
   }
 }
 
+/**
+ * The dev server's pid, once dev.js writes its pid file, or null after
+ * `timeoutMs`. Both launches write the same file: the background child and the
+ * dev.js a --terminal launch's window runs.
+ */
 function waitForPidFile(worktreeDir, port, timeoutMs = 30000) {
   const pidFilePath = pidFilePathFor(worktreeDir, port);
   const pollIntervalMs = 200;
@@ -618,7 +688,7 @@ const STALE_ATTACH_WINDOW_MS = 60000;
 
 const EXIT_MESSAGES = {
   clean: (port) => `[preview] Port ${port}: exited cleanly.`,
-  crashed: (port) => `[preview] Port ${port}: crashed (non-zero exit). Check the preview terminal for details.`,
+  crashed: (port, logPath) => `[preview] Port ${port}: crashed (non-zero exit). The dev server's output is in ${logPath} (or the preview terminal, for a --terminal launch).`,
   vanished: (port) => `[preview] Port ${port}: vanished (force-killed or the terminal was hard-closed) with no recorded exit.`,
 };
 
@@ -694,7 +764,7 @@ async function waitForPreviewExit(worktreeDir, port) {
       }
     } else if (verdict) {
       clearExitRecord(worktreeDir, port);
-      console.log(EXIT_MESSAGES[verdict.status](port));
+      console.log(EXIT_MESSAGES[verdict.status](port, previewLogPath(worktreeDir, port)));
       process.exit(verdict.code);
     } else {
       vanishedSince = null;
@@ -713,6 +783,10 @@ async function main() {
   const isFresh = process.argv.includes('--fresh');
   const isStop = process.argv.includes('--stop');
   const isWait = process.argv.includes('--wait');
+  // --terminal: the old launch, a visible terminal window running the dev
+  // server, for a person who wants to watch its output live. It takes the
+  // foreground, so an agent never passes it.
+  const inTerminal = process.argv.includes('--terminal');
   const portFlag = process.argv.find((arg) => arg.startsWith('--port='));
   const requestedPort = portFlag ? parseInt(portFlag.split('=')[1], 10) : null;
   const env = parseEnvArgs(process.argv);
@@ -756,28 +830,47 @@ async function main() {
   const port = await findAvailablePort(5174);
   removeStalePidFile(worktreeDir, port);
   clearExitRecord(worktreeDir, port);
-  const command = buildCommand(worktreeDir, port, { fresh: isFresh, env });
-
-  console.log(`[preview] Opening preview terminal...`);
-  console.log(`[preview]   Port:    ${port}`);
-  if (env.length > 0) {
-    console.log(`[preview]   Env:     ${env.map(({ key, value }) => `${key}=${value}`).join(' ')}`);
+  const logPath = previewLogPath(worktreeDir, port);
+  // Settles only when a background spawn fails; a --terminal launch has no child here.
+  let spawnFailure = new Promise(() => undefined);
+  if (inTerminal) {
+    const command = buildCommand(worktreeDir, port, { fresh: isFresh, env });
+    console.log(`[preview] Opening preview terminal...`);
+    console.log(`[preview]   Port:    ${port}`);
+    if (env.length > 0) {
+      console.log(`[preview]   Env:     ${env.map(({ key, value }) => `${key}=${value}`).join(' ')}`);
+    }
+    console.log(`[preview]   Command: ${command}`);
+    const ok = openTerminal(worktreeDir, command);
+    if (!ok) {
+      console.error('Could not find a supported terminal emulator');
+      process.exit(1);
+    }
+    console.log(`[preview] Preview terminal opened on port ${port}`);
+  } else {
+    console.log('[preview] Starting the dev server in the background (no terminal; the window opens minimized)...');
+    console.log(`[preview]   Port:    ${port}`);
+    if (env.length > 0) {
+      console.log(`[preview]   Env:     ${env.map(({ key, value }) => `${key}=${value}`).join(' ')}`);
+    }
+    spawnFailure = launchBackground(worktreeDir, port, { fresh: isFresh, env });
+    console.log(`[preview]   Log:     ${logPath}`);
   }
-  console.log(`[preview]   Command: ${command}`);
 
-  const ok = openTerminal(worktreeDir, command);
-  if (!ok) {
-    console.error('Could not find a supported terminal emulator');
+  const started = await Promise.race([
+    waitForPidFile(worktreeDir, port).then((foundPid) => ({ pid: foundPid })),
+    spawnFailure.then((spawnError) => ({ spawnError })),
+  ]);
+  if (started.spawnError) {
+    console.error(`[preview] Could not start the dev server: ${started.spawnError.message}`);
     process.exit(1);
   }
-
-  console.log(`[preview] Preview terminal opened on port ${port}`);
-
-  const pid = await waitForPidFile(worktreeDir, port);
+  const pid = started.pid;
   if (pid) {
     console.log(`[preview]   PID:     ${pid}`);
   } else {
-    console.log('[preview]   PID:     unknown (dev server did not report one within 30s - check the terminal window)');
+    const where = inTerminal ? 'check the terminal window' : `check ${logPath}`;
+    console.log(`[preview]   PID:     unknown (dev server did not report one within 30s - ${where})`);
   }
   console.log(`[preview]   Watch:   node scripts/worktree-preview.js --wait --port=${port} ${NO_ACTIVITY_HOLD_FLAG}`);
 }
@@ -802,6 +895,8 @@ if (require.main === module) {
 // (src/devtools/main/worktree-preview-stop.ts) that speaks the same protocol.
 module.exports = {
   buildCommand,
+  buildBackgroundLaunch,
+  previewLogPath,
   envPrefix,
   parseEnvArgs,
   buildAppleScriptCommand,

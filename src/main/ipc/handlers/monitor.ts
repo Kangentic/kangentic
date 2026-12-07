@@ -23,6 +23,7 @@ import { buildMonitorSnapshot } from '../../monitor/monitor-aggregator';
 import { monitorSnapshotSources } from '../../monitor/monitor-snapshot-sources';
 import { browserPaneRegistry } from '../../browser/browser-pane-registry';
 import { onWorkflowChanged } from '../../workflows/workflow-changed';
+import { previewStaysInBackground } from '../../background-preview';
 import { MonitorPeekTracker } from '../../monitor/monitor-peek-tracker';
 import { buildTaskDetailBundle } from '../../monitor/task-detail-bundle';
 import type { IpcContext } from '../ipc-context';
@@ -142,8 +143,10 @@ export function registerMonitorHandlers(context: IpcContext): void {
    */
   ipcMain.handle(IPC.MONITOR_REVEAL_TASK, (_event, projectId: string, taskId: string) => {
     if (context.mainWindow.isDestroyed()) return;
-    if (context.mainWindow.isMinimized()) context.mainWindow.restore();
-    context.mainWindow.focus();
+    if (!(__KANGENTIC_DEV__ && previewStaysInBackground())) {
+      if (context.mainWindow.isMinimized()) context.mainWindow.restore();
+      context.mainWindow.focus();
+    }
     context.mainWindow.webContents.send(IPC.NOTIFICATION_CLICKED, projectId, taskId);
   });
 

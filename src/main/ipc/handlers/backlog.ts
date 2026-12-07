@@ -370,7 +370,7 @@ export function registerBacklogHandlers(context: IpcContext): void {
               } catch (error) {
                 if (isAbortError(error)) {
                   console.log(`[BACKLOG_PROMOTE] Aborted promotion for task ${task.id.slice(0, 8)}`);
-                  context.sessionManager.removeByTaskId(task.id);
+                  context.sessionManager.removeByTaskId(task.id, { keepShellPanes: true });
                   tasks.update({ id: task.id, session_id: null });
                   return;
                 }

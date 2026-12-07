@@ -201,6 +201,12 @@ msgstr "パネルを非表示"
 msgid "Hide rail"
 msgstr "レールを非表示"
 
+#: src/renderer/components/command-bar/CommandTerminalMenuItems.tsx
+#: src/renderer/components/command-bar/CommandTerminalWindow.tsx
+#, fuzzy
+msgid "Hide shell"
+msgstr "シェルを非表示"
+
 #: src/renderer/components/command-bar/CommandTerminalRail.tsx
 #, fuzzy
 msgid "In conversations"
@@ -361,6 +367,12 @@ msgstr "変更を表示"
 msgid "Show rail"
 msgstr "レールを表示"
 
+#: src/renderer/components/command-bar/CommandTerminalMenuItems.tsx
+#: src/renderer/components/command-bar/CommandTerminalWindow.tsx
+#, fuzzy
+msgid "Show shell"
+msgstr "シェルを表示"
+
 #: src/renderer/components/command-bar/CommandTerminalWindow.tsx
 #, fuzzy
 msgid "Starting Command Terminal..."
@@ -416,6 +428,11 @@ msgstr "ブラウザーの表示を切り替え"
 #, fuzzy
 msgid "Toggle changes"
 msgstr "変更の表示を切り替え"
+
+#: src/renderer/components/command-bar/CommandTerminalWindow.tsx
+#, fuzzy
+msgid "Toggle shell"
+msgstr "シェルの表示を切り替え"
 
 #: src/renderer/components/command-bar/CommandTerminalRail.tsx
 #, fuzzy

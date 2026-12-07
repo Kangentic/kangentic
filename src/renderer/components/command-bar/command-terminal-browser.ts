@@ -27,6 +27,7 @@ import { findLiveCommandTerminalSession } from '../../../shared/session-owner';
 import type { BrowserCrashKind } from '../../../shared/browser-crash';
 import { DEFAULT_SPLIT_RATIO, clampSplitRatio } from '../../hooks/task-split-ratio';
 import { commandTerminalChangesEntityId } from '../../stores/session-store/task-changes-panel-slice';
+import { selectShellPaneOpen, shellPaneEntityId } from '../../stores/session-store/shell-pane-slice';
 
 /** The event `announceCommandTerminalBrowserSlot` fires on `window`. */
 export const COMMAND_TERMINAL_BROWSER_SLOT_EVENT = 'kangentic:command-terminal-browser-slot';
@@ -52,24 +53,30 @@ export function isCommandTerminalPanelDetached(projectId: string): boolean {
 }
 
 /**
- * Show or hide one of the slot's two side panels. Browser and Changes share the
- * terminal's side, so opening one puts the other away; hiding the Browser HOLDS
- * it (the page stays loaded behind the terminal), exactly as the task window's
- * pill does.
+ * Show or hide one of the slot's three side panels. Browser, Changes and the
+ * shell (#1302) share the terminal's side, so opening one puts the others away;
+ * hiding the Browser HOLDS it (the page stays loaded behind the terminal), and
+ * hiding the shell leaves it running, exactly as the task window's pills do.
  */
-function toggleCommandTerminalSide(projectId: string, slot: string, side: 'browser' | 'changes'): void {
+function toggleCommandTerminalSide(projectId: string, slot: string, side: 'browser' | 'changes' | 'shell'): void {
   const ownerKey = commandTerminalBrowserOwner(projectId, slot);
   const changesId = commandTerminalChangesEntityId(slot);
+  const shellOwner = { kind: 'command-terminal' as const, slot };
+  const shellId = shellPaneEntityId(projectId, shellOwner);
   const state = useSessionStore.getState();
   const browserOpen = state.browserOpenTasks.has(ownerKey);
   const changesOpen = state.changesOpenTasks.has(changesId);
-  if (side === 'browser') {
-    if (!browserOpen && changesOpen) state.toggleChangesOpen(changesId);
-    state.toggleBrowserOpen(ownerKey);
-  } else {
-    if (!changesOpen && browserOpen) state.toggleBrowserOpen(ownerKey);
-    state.toggleChangesOpen(changesId);
+  const shellOpen = selectShellPaneOpen(state, projectId, shellOwner);
+  const opening = side === 'browser' ? !browserOpen : side === 'changes' ? !changesOpen : !shellOpen;
+  if (opening) {
+    if (side !== 'browser' && browserOpen) state.toggleBrowserOpen(ownerKey);
+    if (side !== 'changes' && changesOpen) state.toggleChangesOpen(changesId);
+    if (side !== 'shell' && shellOpen) state.setShellOpen(shellId, false);
   }
+  if (side === 'browser') state.toggleBrowserOpen(ownerKey);
+  else if (side === 'changes') state.toggleChangesOpen(changesId);
+  else if (shellOpen) state.setShellOpen(shellId, false);
+  else void state.showShell(projectId, shellOwner);
 }
 
 /** The Globe pill, the kebab item and Mod+Shift+B: show or hide the slot's pane. */
@@ -87,12 +94,18 @@ export function showCommandTerminalBrowser(projectId: string, slot: string): voi
   const state = useSessionStore.getState();
   if (state.browserOpenTasks.has(ownerKey)) return;
   if (state.changesOpenTasks.has(changesId)) state.toggleChangesOpen(changesId);
+  state.setShellOpen(shellPaneEntityId(projectId, { kind: 'command-terminal', slot }), false);
   state.setBrowserOpen(ownerKey, true);
 }
 
 /** Show or hide the slot's Changes panel, holding a live Browser pane it replaces. */
 export function toggleCommandTerminalChanges(projectId: string, slot: string): void {
   toggleCommandTerminalSide(projectId, slot, 'changes');
+}
+
+/** The shell pill, the kebab item and Mod+Shift+T: show the slot's shell, starting one, or hide it. */
+export function toggleCommandTerminalShell(projectId: string, slot: string): void {
+  toggleCommandTerminalSide(projectId, slot, 'shell');
 }
 
 // Owners whose saved layout this renderer has already read. Once per owner per

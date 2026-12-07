@@ -845,6 +845,11 @@ msgstr "无法保存任务"
 msgid "Couldn't show file"
 msgstr "无法显示文件"
 
+#: src/renderer/stores/session-store/shell-pane-slice.ts
+#, fuzzy
+msgid "Couldn't start shell"
+msgstr "无法启动 shell"
+
 #: src/renderer/stores/workflow-store.ts
 msgid "Couldn't start the workflow"
 msgstr "无法启动工作流"
@@ -1605,6 +1610,10 @@ msgstr "设置"
 msgid "Setup script failed"
 msgstr "设置脚本运行失败"
 
+#: src/renderer/hooks/useProjectRelocation.tsx
+msgid "Shell"
+msgstr "Shell"
+
 #: src/renderer/components/DataTable.tsx
 #, fuzzy
 msgid "Shift+Click adds a secondary sort"
@@ -1772,6 +1781,16 @@ msgstr "正在运行的智能体将在下次恢复时应用它。"
 #: src/renderer/utils/session-toggle.ts
 msgid "The session was already running."
 msgstr "会话已在运行。"
+
+#: src/renderer/pop-out/roots/PopOutShellRoot.tsx
+#, fuzzy
+msgid "The shell could not be read"
+msgstr "无法读取 Shell"
+
+#: src/renderer/pop-out/roots/PopOutShellRoot.tsx
+#, fuzzy
+msgid "The shell has ended"
+msgstr "Shell 已结束"
 
 #: src/renderer/pop-out/roots/PopOutChangesRoot.tsx
 msgid "The task's changes could not be read"

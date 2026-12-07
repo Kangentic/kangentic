@@ -1035,6 +1035,18 @@ msgstr "Sent to the agent in that column once it is ready."
 msgid "Sent to the task's agent as if you typed it yourself."
 msgstr "Sent to the task's agent as if you typed it yourself."
 
+#: src/shared/pop-out.ts
+msgid "Shell"
+msgstr "Shell"
+
+#: src/shared/keybindings.ts
+msgid "Show or hide a shell in the project folder, beside the focused Command Terminal."
+msgstr "Show or hide a shell in the project folder, beside the focused Command Terminal."
+
+#: src/shared/keybindings.ts
+msgid "Show or hide a shell in the task's folder, beside its agent."
+msgstr "Show or hide a shell in the task's folder, beside its agent."
+
 #: src/shared/keybindings.ts
 msgid "Show or hide the activity-engine debug overlay."
 msgstr "Show or hide the activity-engine debug overlay."
@@ -1278,6 +1290,10 @@ msgid "Toggle Command Terminal browser"
 msgstr "Toggle Command Terminal browser"
 
 #: src/shared/keybindings.ts
+msgid "Toggle Command Terminal shell"
+msgstr "Toggle Command Terminal shell"
+
+#: src/shared/keybindings.ts
 msgid "Toggle debug overlay"
 msgstr "Toggle debug overlay"
 
@@ -1296,6 +1312,10 @@ msgstr "Toggle Knowledge Graph"
 #: src/shared/keybindings.ts
 msgid "Toggle settings"
 msgstr "Toggle settings"
+
+#: src/shared/keybindings.ts
+msgid "Toggle shell"
+msgstr "Toggle shell"
 
 #: src/shared/keybindings.ts
 msgid "Toggle sidebar"

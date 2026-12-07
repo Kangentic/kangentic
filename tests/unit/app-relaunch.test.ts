@@ -7,6 +7,7 @@ import {
   DEV_RESTART_FILE_FLAG,
   type RelaunchDependencies,
 } from '../../src/main/app-relaunch';
+import { DEV_RESTART_BACKGROUND_LINE } from '../../src/shared/background-launch';
 
 /**
  * Mocks for the quitAndInstallIfUpdatePending describe block further below,
@@ -15,8 +16,8 @@ import {
  * `vi.mock` can hoist them above every import in this file, including the
  * `app-relaunch` import above.
  *
- * This is safe next to the relaunchApp tests above: app-relaunch.ts carries
- * no imports of its own (see its own file), so mocking `electron` and
+ * This is safe next to the relaunchApp tests above: app-relaunch.ts imports
+ * only a constant module (src/shared/background-launch.ts), so mocking `electron` and
  * `electron-updater` here has nothing in that module to reach. Every one of
  * relaunchApp's calls into "Electron" arrives through the RelaunchDependencies
  * object a test constructs by hand, never through these mocked modules.
@@ -99,6 +100,15 @@ describe('relaunchApp', () => {
     // The file must be on disk before Electron exits: dev.js checks for it
     // in its 'close' handler, and without it tears Vite down.
     expect(calls).toEqual(['write /mock/worktree/.kangentic/dev-5173.restart with contents', 'quit']);
+  });
+
+  it('marks the request background only for a minimized dev window, so dev.js brings it back minimized (#1302)', () => {
+    const writes: string[] = [];
+    const writeFile = (_filePath: string, contents: string) => { writes.push(contents); };
+    relaunchApp(recordingDependencies({ devRestartFile: '/mock/restart', devRestartInBackground: true, writeFile }).dependencies);
+    relaunchApp(recordingDependencies({ devRestartFile: '/mock/restart', devRestartInBackground: false, writeFile }).dependencies);
+    expect(writes[0].split('\n')).toContain(DEV_RESTART_BACKGROUND_LINE);
+    expect(writes[1].split('\n')).not.toContain(DEV_RESTART_BACKGROUND_LINE);
   });
 
   it('does nothing but log under NODE_ENV=test, since a relaunch would orphan an Electron the harness does not own', () => {

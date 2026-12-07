@@ -3784,6 +3784,48 @@
             .filter(function (listener) { return listener !== callback; });
         };
       },
+      startShell: async function (projectId, owner) {
+        // Mirrors main's startShellPane: one live shell per owner, a transient
+        // session under its own id, announced on the status push.
+        var existing = sessions.find(function (s) {
+          if (!s.shellFor || s.projectId !== projectId || s.status === 'exited') return false;
+          return owner.kind === 'task'
+            ? s.shellFor.kind === 'task' && s.shellFor.taskId === owner.taskId
+            : s.shellFor.kind === 'command-terminal' && s.shellFor.slot === owner.slot;
+        });
+        if (existing) return existing;
+        // Where main starts it: a task's worktree, else the project folder.
+        var shellProject = projects.find(function (p) { return p.id === projectId; });
+        var shellTask = owner.kind === 'task' ? tasks.find(function (t) { return t.id === owner.taskId; }) : null;
+        var shellCwd = (shellTask && shellTask.worktree_path) || (shellProject && shellProject.path) || '/mock/project';
+        var shellSession = {
+          id: 'shell-' + Math.random().toString(36).slice(2, 10),
+          taskId: 'shell-task-' + Math.random().toString(36).slice(2, 10),
+          projectId: projectId,
+          pid: null,
+          status: 'running',
+          shell: 'bash',
+          cwd: shellCwd,
+          startedAt: new Date().toISOString(),
+          exitCode: null,
+          resuming: false,
+          transient: true,
+          shellFor: owner.kind === 'task' ? { kind: 'task', taskId: owner.taskId } : { kind: 'command-terminal', slot: owner.slot },
+        };
+        sessions.push(shellSession);
+        if (typeof window !== 'undefined') {
+          if (window.__mockFireStatus) window.__mockFireStatus(shellSession.id, shellSession);
+          // Tests end a shell the way typing `exit` does: main's PTY exit
+          // removes the row, and remove() announces it on session-removed.
+          window.__mockShellExit = function (sessionId) {
+            var shellIndex = sessions.findIndex(function (s) { return s.id === sessionId && !!s.shellFor; });
+            if (shellIndex === -1) return;
+            var ended = sessions.splice(shellIndex, 1)[0];
+            if (window.__mockFireRemoved) window.__mockFireRemoved(ended.id, Object.assign({}, ended, { status: 'exited' }), ended.projectId);
+          };
+        }
+        return shellSession;
+      },
       killTransient: async function (sessionId, options) {
         var index = sessions.findIndex(function (s) { return s.id === sessionId; });
         if (index === -1) return;

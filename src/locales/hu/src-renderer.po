@@ -998,6 +998,11 @@ msgstr "Nem sikerült menteni a feladatot"
 msgid "Couldn't show file"
 msgstr "Nem sikerült megjeleníteni a fájlt"
 
+#: src/renderer/stores/session-store/shell-pane-slice.ts
+#, fuzzy
+msgid "Couldn't start shell"
+msgstr "Nem sikerült elindítani a parancshéjat"
+
 #: src/renderer/stores/workflow-store.ts
 #, fuzzy
 msgid "Couldn't start the workflow"
@@ -1913,6 +1918,10 @@ msgstr "Beállítások"
 msgid "Setup script failed"
 msgstr "A beállítási szkript sikertelen volt"
 
+#: src/renderer/hooks/useProjectRelocation.tsx
+msgid "Shell"
+msgstr "Shell"
+
 #: src/renderer/components/DataTable.tsx
 #, fuzzy
 msgid "Shift+Click adds a secondary sort"
@@ -2112,6 +2121,16 @@ msgstr "A futó ügynök a következő folytatáskor veszi át."
 #, fuzzy
 msgid "The session was already running."
 msgstr "A munkamenet már futott."
+
+#: src/renderer/pop-out/roots/PopOutShellRoot.tsx
+#, fuzzy
+msgid "The shell could not be read"
+msgstr "A shell nem olvasható"
+
+#: src/renderer/pop-out/roots/PopOutShellRoot.tsx
+#, fuzzy
+msgid "The shell has ended"
+msgstr "A shell befejeződött"
 
 #: src/renderer/pop-out/roots/PopOutChangesRoot.tsx
 #, fuzzy

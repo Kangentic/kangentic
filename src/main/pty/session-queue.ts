@@ -1,6 +1,7 @@
 import type { SpawnSessionInput } from '../../shared/types';
 import { isShuttingDown } from '../shutdown-state';
 import { sessionManagerReporter } from './session-manager-report';
+import { isShellPaneSession } from '../../shared/session-owner';
 
 interface QueueEntry {
   input: SpawnSessionInput & { id: string };
@@ -12,7 +13,7 @@ type ActiveCountFn = () => number;
 export type QueuedInput = SpawnSessionInput & { id: string };
 
 /** What a gate reads about a start. */
-export type GatedInput = Pick<SpawnSessionInput, 'taskId' | 'projectId' | 'transient' | 'workflowId'>;
+export type GatedInput = Pick<SpawnSessionInput, 'taskId' | 'projectId' | 'transient' | 'workflowId' | 'shellFor'>;
 
 /** A task holding, or reserving, an agent slot in whichever column it is in. */
 export interface ColumnHolder {
@@ -22,9 +23,9 @@ export interface ColumnHolder {
   sessionId: string | null;
 }
 
-/** A Command Terminal and a workflow's own agent belong to no column. */
-export function isColumnExempt(input: Pick<SpawnSessionInput, 'transient' | 'workflowId'>): boolean {
-  return Boolean(input.transient || input.workflowId);
+/** A Command Terminal, a workflow's own agent and a shell pane belong to no column. */
+export function isColumnExempt(input: Pick<SpawnSessionInput, 'transient' | 'workflowId' | 'shellFor'>): boolean {
+  return Boolean(input.transient || input.workflowId || isShellPaneSession(input));
 }
 
 /**
@@ -85,6 +86,8 @@ export class SessionQueue {
    * cannot be read must not strand a task.
    */
   shouldQueue(input?: GatedInput): boolean {
+    // A shell pane runs no agent, so no agent limit holds it.
+    if (input?.shellFor) return false;
     if (this.getActiveCount() >= this.maxConcurrent) return true;
     return input ? this.gateBlocks(input) : false;
   }

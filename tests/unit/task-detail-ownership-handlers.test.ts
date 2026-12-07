@@ -323,3 +323,48 @@ describe('registerTaskDetailOwnershipHandlers - renderer teardown wiring', () =>
     expect(detailOwnerRegistry.ownerOf(PROJECT_ID, TASK_ID)).toBeNull();
   });
 });
+
+describe('registerTaskDetailOwnershipHandlers - a background preview stays down (#1302)', () => {
+  /** The owner's window, as `focusWindowOf` reaches it. */
+  function stubOwnerWindow(ownerSender: FakeWebContents): { restore: ReturnType<typeof vi.fn>; focus: ReturnType<typeof vi.fn> } {
+    const ownerWindow = {
+      isDestroyed: () => false,
+      isMinimized: () => true,
+      restore: vi.fn(),
+      focus: vi.fn(),
+    };
+    mockFromId.mockImplementation((webContentsId: number) => (webContentsId === OWNER_ID ? ownerSender : undefined));
+    mockFromWebContents.mockImplementation((contents: unknown) => (contents === ownerSender ? ownerWindow : null));
+    return ownerWindow;
+  }
+
+  it('raises the window that already shows the task', async () => {
+    const { ownerSender, requestOpenHandler } = await buildHarness();
+    const ownerWindow = stubOwnerWindow(ownerSender);
+
+    const destination = requestOpenHandler({ sender: ownerSender }, PROJECT_ID, TASK_ID, 'board');
+
+    expect(destination.kind).toBe('focused-existing');
+    expect(ownerWindow.restore).toHaveBeenCalledTimes(1);
+    expect(ownerWindow.focus).toHaveBeenCalledTimes(1);
+  });
+
+  // The unit tier builds with `__KANGENTIC_DEV__` false, as production does, so
+  // an installed background check must change nothing: the guard is build-time.
+  it('a production build raises it even with a background check installed', async () => {
+    const { ownerSender, requestOpenHandler } = await buildHarness();
+    const ownerWindow = stubOwnerWindow(ownerSender);
+    const { installBackgroundPreviewCheck } = await import('../../src/main/background-preview');
+    installBackgroundPreviewCheck(() => true);
+
+    try {
+      const destination = requestOpenHandler({ sender: ownerSender }, PROJECT_ID, TASK_ID, 'board');
+
+      expect(destination.kind).toBe('focused-existing');
+      expect(ownerWindow.restore).toHaveBeenCalledTimes(1);
+      expect(ownerWindow.focus).toHaveBeenCalledTimes(1);
+    } finally {
+      installBackgroundPreviewCheck(() => false);
+    }
+  });
+});

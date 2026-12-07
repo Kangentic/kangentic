@@ -177,6 +177,12 @@ msgstr "隱藏面板"
 msgid "Hide rail"
 msgstr "隱藏側欄"
 
+#: src/renderer/components/command-bar/CommandTerminalMenuItems.tsx
+#: src/renderer/components/command-bar/CommandTerminalWindow.tsx
+#, fuzzy
+msgid "Hide shell"
+msgstr "隱藏殼層"
+
 #: src/renderer/components/command-bar/CommandTerminalRail.tsx
 #, fuzzy
 msgid "In conversations"
@@ -320,6 +326,12 @@ msgstr "顯示變更"
 msgid "Show rail"
 msgstr "顯示側欄"
 
+#: src/renderer/components/command-bar/CommandTerminalMenuItems.tsx
+#: src/renderer/components/command-bar/CommandTerminalWindow.tsx
+#, fuzzy
+msgid "Show shell"
+msgstr "顯示殼層"
+
 #: src/renderer/components/command-bar/CommandTerminalWindow.tsx
 msgid "Starting Command Terminal..."
 msgstr "正在啟動命令終端機..."
@@ -365,6 +377,11 @@ msgstr "切換瀏覽器"
 #: src/renderer/components/command-bar/CommandTerminalWindow.tsx
 msgid "Toggle changes"
 msgstr "切換變更"
+
+#: src/renderer/components/command-bar/CommandTerminalWindow.tsx
+#, fuzzy
+msgid "Toggle shell"
+msgstr "切換殼層"
 
 #: src/renderer/components/command-bar/CommandTerminalRail.tsx
 msgid "Untitled conversation"
