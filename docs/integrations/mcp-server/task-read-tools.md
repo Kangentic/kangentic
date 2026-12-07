@@ -166,8 +166,8 @@ rather than by the driver. It is a subset of `subagentCount`, never an addend: t
 tokens are already inside the four `subagent*` totals.
 
 A `Not counted:` line names agents in the range that CANNOT report subagent usage, from
-`subagentBlindAgents`. Only the Claude adapter implements subagent capture today, so a
-Codex or Gemini range reports an empty breakdown that otherwise reads as a measurement
+`subagentBlindAgents`. An adapter without subagent capture (Cursor or Copilot, for
+example) reports an empty breakdown that otherwise reads as a measurement
 ("nothing fanned out") when it is really a blind spot. The list is derived from which
 adapters declare the capability, not from agent names in the reporting layer.
 

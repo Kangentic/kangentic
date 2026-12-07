@@ -153,9 +153,10 @@ export interface SubagentSpawnLink {
  * Shaped around a per-SESSION directory. Claude has one, and so does Gemini
  * CLI (0.66.0 nests a subagent's chat under its parent's id,
  * `chats/<parent id>/<subagent id>.jsonl`). Codex does not: it writes each
- * thread's rollout into a date directory, and signing that would invalidate on
- * any unrelated session's change. Widening this is part of adding such an
- * agent, not a detail of it.
+ * thread's rollout into a date directory shared with every other session.
+ * Signing that folder would invalidate on any unrelated session's change, so
+ * Codex's adapter signs only the rollouts whose first line names the session
+ * (`codex/subagent-usage.ts`), and the three fields hold for it unchanged.
  */
 export interface SubagentTranscriptSignature {
   fileCount: number;

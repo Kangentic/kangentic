@@ -26,6 +26,7 @@ sources:
   - resource: src/main/agent/adapters/codex/permissions.ts
   - resource: src/main/agent/shared/tool-call-cursor.ts
   - resource: src/main/agent/adapters/codex/transcript-usage.ts
+  - resource: src/main/agent/adapters/codex/subagent-usage.ts
   - resource: src/main/agent/adapters/codex/transcript-parser.ts
 ---
 # Codex CLI
@@ -295,6 +296,17 @@ The rollout feeds the per-task stats as Claude's transcript does (`transcript-us
 
 The transcript parser (`get_transcript`, the Conversation viewer) maps `custom_tool_call` to a `tool_use` and `custom_tool_call_output` to a `tool_result`. An `apply_patch` input that names a file becomes `{ file_path, patch }` (see `fileChangeTools` below); a patch that names none, and any other freeform input, keeps its raw text. Every `apply_patch` is one ("This is a FREEFORM tool, so do not wrap the patch in JSON", `codex-rs/core/src/tools/handlers/apply_patch_spec.rs`), so before this every edit Codex made was missing from the viewer. `local_shell_call` and `web_search_call` become `tool_use` entries carrying their `action`, and an output given as content items reads as its text items joined by newlines.
 
+### Sub-agents
+
+A Codex model starts a sub-agent with `spawn_agent`, and each sub-agent is a thread with a rollout of its own. Codex keeps no folder per session: the sub-agent's rollout goes in the date folder of the day it started, beside every other session's. `subagent-usage.ts` reads those rollouts into the turn ledger (`conversation_turn_usage`), so the usage dashboard's sub-agent totals count a Codex session that fanned out.
+
+- **Finding them.** The reader locates the session's own rollout, then reads the first line of each plain rollout that started after it, in the date folders from the session's first day through the day after its last write. A rollout is the session's when its `session_meta` names a sub-agent (`source.subagent`) and either its `session_id` is the session's id, which holds at any depth on 0.174.0, or its `parent_thread_id` is the session or a sub-agent already found. The second test is for a Codex that writes no `session_id` there. A first line never changes, so each is read once per process, up to 1 MB (0.174.0's is about 22 KB, most of it the model's base instructions).
+- **The signature.** `statSubagentTranscripts` answers the count, total size and newest write of those rollouts only. Signing the date folder would mark the session stale on any other session's write.
+- **The turns.** `parseSubagentUsage` writes one row per `token_usage_record` of the sub-agent's own thread, once per `response_id`, keyed `<sub-agent thread id>:<response id>`. Codex's `input_tokens` includes cached input, so a row's fresh input is `input_tokens` less `cached_input_tokens` and `cache_write_input_tokens`. The model is the rollout's `turn_context` model, the depth is `source.subagent.thread_spawn.depth` (1 for one the session spawned), and the type is `agent_role` when the spawn gave one.
+- **The parent call.** A `spawn_agent` call's output is `{"agent_id":"<thread id>","nickname":"..."}`, so the spawning thread's rollout names each sub-agent's call. The reader takes a depth-1 sub-agent's `parentToolUseId` from the session's own rollout and a deeper one's from its parent's. `subagentSpawnToolName` is `spawn_agent`, and a sub-agent's own spawn call is linked to the response that made it: a response's items are written before its usage record, so the call belongs to the next record.
+
+Two limits. Over SSH only the session's own rollout is copied here, so a host session's sub-agents are not read and it reports none. And the ledger holds a Codex session's sub-agent rows only: the transcript parser puts no usage on a main-thread entry, so the session's own tokens still come from `transcriptUsage`, and a depth-1 spawn link points at a turn with no ledger row.
+
 Codex's rollout, transcript and model-history readers resolve Codex's home through `codexHomeDir` (`config-toml.ts`), so `$CODEX_HOME` is honored there too; with `~/.codex` hard-coded, a user with `CODEX_HOME` set got no rollout telemetry at all.
 
 ## Accounts
@@ -388,6 +400,16 @@ The echo lands about 100 ms after the burst, so Kangentic's Enter arrives near 2
 
 **Resume failures.** `codex resume <id>` of a conversation with no record prints the sentence 0.171.0 printed and exits 1 after 1.4 s, on 0.174.0 and the alpha (`tests/fixtures/codex-0.174.0-resume-missing.txt`). A rollout that is there and cannot be read is new (openai/codex#64014): an emptied rollout prints `Error: thread/read failed: failed to read thread: ...: rollout at <path> is empty (code -32603)` and exits 1 after 1.5 s, where 0.171.0 printed the resume miss (`tests/fixtures/codex-0.174.0-resume-unreadable.txt`). `namesMissingConversation` does not match it, since the rollout may hold turns, so the lineage is kept. The card says "Codex could not read this conversation's saved history" with the same remedy, and the launch report's class is `other`.
 
+**Sub-agents.** One session whose model called `spawn_agent`, and whose sub-agent called it again, wrote three rollouts into one date folder (`tests/fixtures/codex-0.174.0-subagents/`, ids replaced and long texts cut). The stand-in model answered a prompt holding a level marker with the call, which is a separate scratch stand-in from the capture script's. What the rollouts show:
+
+- The call is a `function_call` named `spawn_agent` with `namespace: "multi_agent_v1"`, the namespace that also holds `close_agent`, `resume_agent`, `send_input` and `wait_agent`. Its output names the new thread.
+- A sub-agent's `session_meta` has its own thread id as `id`, the session's id as `session_id` (at depth 2 as well), its spawner as `parent_thread_id`, `thread_source: "subagent"`, and `source.subagent.thread_spawn` with `depth`, `agent_nickname` and `agent_role` (null here).
+- A sub-agent's `token_usage_record` lines are in its own rollout only, with its thread id and the session's `session_id`. The session's rollout holds none of them.
+- The spawner got each sub-agent's result as a `<subagent_notification>` user message.
+- One request with no tools, a title or summary run, was answered and its usage is in no rollout.
+
+The depth-2 spawn ran with `[agents] max_depth = 3` in the scratch `config.toml`. The default depth was not measured, and neither was a rollout written by a signed-in model.
+
 **Built from documentation, not yet run against a signed-in Codex:**
 
 - The effort override on the title and answer runs.
@@ -401,7 +423,7 @@ The echo lands about 100 ms after the burst, so Kangentic's Enter arrives near 2
 **Supported by the docs, waiting on a live probe:**
 
 - **`proveConversationGone`.** The resume miss is read after the fact (above), so a deleted rollout could also start fresh from a recap before the spawn, as Claude's does. But Codex documents no retention sweep, and the part the 0.158+ SQLite thread index (`thread_history_1.sqlite`) plays in a resume is not settled.
-- **Subagent transcripts and usage.** A child's rollout sits in the same day folder and cwd as its parent's, marked by `parent_thread_id` and `source.subagent` (measured on 0.171.0; the id capture skips it). Nothing reads it into the viewer or the usage yet.
+- **A sub-agent's conversation in the viewer.** Its usage is read ([Sub-agents](#sub-agents)). Its rollout is not shown in the Conversation viewer, and the id capture skips it.
 - **The answer run's search and usage** (`turn.completed`, `exec_events.rs`), and a warm `openAnswerSession` over app-server.
 - **`hungTurn` and a paste verifier.** Codex documents neither.
 - **Checks on the builds above:**
@@ -424,6 +446,7 @@ The echo lands about 100 ms after the burst, so Kangentic's Enter arrives near 2
 ## Limitations
 
 - No cost data: the rollout carries tokens, not dollars.
+- A session on an SSH host reports no sub-agent usage: only its own rollout is copied here.
 - No merged settings file mechanism.
 - A live model or effort change needs codex-cli 0.164.0 or later, and only a Command Terminal makes one. A task session restarts.
 - No reader for a compressed rollout. Codex can compress a rollout 7 days cold to `.jsonl.zst` (`rollout/src/compression.rs` at rust-v0.163.0), and `rolloutFilePattern` matches `.jsonl` only, so such a conversation would read as absent here, in the viewer and in Earlier conversations. On 0.167.0 the feature (`local_thread_store_compression`) is under development and off. `scripts/probe-ssh-rig/transcript-clis.sh` prints it, so a rig run shows when it turns on.
