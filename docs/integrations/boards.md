@@ -369,6 +369,13 @@ the keep-alive pass renewed the Linear, GitLab and Jira sign-ins with no import 
 source still read afterwards, and Trello's credential was left untouched. Jira's renewal went
 through kangentic.com's refresh route with the real secret.
 
+Bitbucket was run the same way on 2026-12-07. Sign in with Bitbucket opened the consent page in the
+system browser, and the approval came back through kangentic.com's callback to the loopback
+listener and saved a sign-in. An approval given after the five minute wait had ended found no
+listener, and a second attempt finished. With the renewal threshold lowered to one minute, the
+keep-alive pass renewed the sign-in through kangentic.com's refresh route two minutes after an
+in-app restart, and the sign-in still read as connected afterwards.
+
 ### What expires
 
 Nothing the team registered has an end date. No provider documents one for an app, its id or its
