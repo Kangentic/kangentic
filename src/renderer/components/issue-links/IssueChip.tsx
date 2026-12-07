@@ -48,6 +48,7 @@ const TRACKER_ICONS: Record<IssueTracker, ComponentType<{ size?: number }>> = {
   linear: trackerIcon('linear'),
   gitlab: trackerIcon('gitlab'),
   trello: trackerIcon('trello'),
+  bitbucket: trackerIcon('bitbucket'),
 };
 
 /** What an issue is called in a tip: its title once looked up, else its id. */

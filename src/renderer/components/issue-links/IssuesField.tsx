@@ -83,7 +83,7 @@ export function IssuesField({ taskId, projectId, issueLinks, changes, onChange }
     switch (refusal) {
       case 'empty': return t`Paste an issue's link, or type #n for an issue in this repository.`;
       case 'own-pull-request': return t`That is this task's own pull request. It is on the card already.`;
-      case 'not-an-issue': return t`That is not an issue link. Paste a GitHub, GitLab, Azure DevOps, Jira, Linear or Trello issue or pull request.`;
+      case 'not-an-issue': return t`Not an issue or pull request link from GitHub, GitLab, Bitbucket, Azure DevOps, Jira, Linear or Trello.`;
       case 'no-remote': return t`This project has no GitHub or Azure DevOps remote to find #n in. Paste the issue's link.`;
       case 'not-found': return t`That issue was not found.`;
     }

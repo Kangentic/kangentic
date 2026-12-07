@@ -7,6 +7,7 @@ const {
   ISSUE_LINK_REFUSAL_MESSAGES,
   ISSUE_LINK_TITLE_MAX_LENGTH,
   issueLinkRemovals,
+  lookUpIssue,
   resolveIssueLink,
 } = await import('../../src/main/issue-links/resolve-issue-link');
 
@@ -80,6 +81,33 @@ describe('resolveIssueLink', () => {
     );
     expect(result).toEqual({ ok: false, refusal: 'own-pull-request', message: ISSUE_LINK_REFUSAL_MESSAGES['own-pull-request'] });
     expect(lookUp).not.toHaveBeenCalled();
+  });
+
+  it('links a Bitbucket pull request and refuses the task own one', async () => {
+    const lookUp = vi.fn().mockResolvedValue({ status: 'found', title: 'Add retry to the importer' });
+    const ownPullRequestUrl = 'https://bitbucket.org/Acme/Web/pull-requests/7';
+    const related = await resolveIssueLink('https://bitbucket.org/acme/api/pull-requests/3', '/project', { lookUp }, { ownPullRequestUrl });
+    expect(related).toEqual({
+      ok: true,
+      link: {
+        url: 'https://bitbucket.org/acme/api/pull-requests/3', tracker: 'bitbucket', issue_id: '3', display_id: '#3',
+        repository: 'acme/api', title: 'Add retry to the importer',
+      },
+    });
+    const own = await resolveIssueLink('https://bitbucket.org/acme/web/pull-requests/7/diff', '/project', { lookUp }, { ownPullRequestUrl });
+    expect(own).toMatchObject({ ok: false, refusal: 'own-pull-request' });
+    expect(lookUp).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks the Bitbucket board adapter for a Bitbucket link', async () => {
+    const getIssue = vi.fn().mockResolvedValue({ status: 'found', title: 'From Bitbucket' });
+    const adapterFor = vi.fn().mockReturnValue({ getIssue });
+    const link: ParsedIssueLink = {
+      tracker: 'bitbucket', issueId: '3', displayId: '#3', repository: 'acme/api',
+      url: 'https://bitbucket.org/acme/api/pull-requests/3', pullRequest: true,
+    };
+    expect(await lookUpIssue(link, adapterFor)).toEqual({ status: 'found', title: 'From Bitbucket' });
+    expect(adapterFor).toHaveBeenCalledWith('bitbucket');
   });
 
   it('refuses empty and non-issue text with their own refusals', async () => {

@@ -38,6 +38,10 @@ msgstr ""
 msgid "Link issue..."
 msgstr ""
 
+#: src/renderer/components/issue-links/IssuesField.tsx
+msgid "Not an issue or pull request link from GitHub, GitLab, Bitbucket, Azure DevOps, Jira, Linear or Trello."
+msgstr ""
+
 #: src/renderer/components/issue-links/IssueChip.tsx
 #: src/renderer/components/issue-links/IssueKebabItems.tsx
 #: src/renderer/components/issue-links/IssuesField.tsx
@@ -54,10 +58,6 @@ msgstr ""
 
 #: src/renderer/components/issue-links/IssuesField.tsx
 msgid "Remove issue"
-msgstr ""
-
-#: src/renderer/components/issue-links/IssuesField.tsx
-msgid "That is not an issue link. Paste a GitHub, GitLab, Azure DevOps, Jira, Linear or Trello issue or pull request."
 msgstr ""
 
 #: src/renderer/components/issue-links/IssuesField.tsx

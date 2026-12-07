@@ -27,6 +27,7 @@ const TRACKER_ADAPTER: Record<IssueTracker, ExternalSource> = {
   linear: 'linear',
   gitlab: 'gitlab',
   trello: 'trello',
+  bitbucket: 'bitbucket',
 };
 
 /** The English line for each refusal, the one an agent reads. */

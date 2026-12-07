@@ -6,10 +6,13 @@ import type {
   ImportFetchResult,
 } from '../../../../shared/types';
 import { RefusalError, SignInRefusedError } from '../../../../shared/refusal';
+import type { ParsedIssueLink } from '../../../../shared/issue-reference';
+import { isNoAnswerStatus, networkCode } from '../../shared/network-error';
 import {
   type AdapterStatus,
   type BoardAdapter,
   type DownloadedAttachment,
+  type IssueLookupResult,
   type PrerequisiteResult,
   DOWNLOAD_CONCURRENCY,
   downloadFile,
@@ -21,7 +24,7 @@ import {
 } from '../../shared';
 import { BitbucketHttpError, isAuthRefusal } from './bitbucket-error';
 import { BitbucketClient } from './client';
-import { BITBUCKET_CLOUD_MAX_PAGE, BITBUCKET_DATA_CENTER_MAX_PAGE } from './constants';
+import { BITBUCKET_CLOUD_MAX_PAGE, BITBUCKET_CLOUD_SITE, BITBUCKET_DATA_CENTER_MAX_PAGE } from './constants';
 import {
   credentialForUrl,
   loadBitbucketCredentials,
@@ -285,6 +288,35 @@ export class BitbucketAdapter implements BoardAdapter {
       if (!isLastPage && typeof nextStart === 'number') start = nextStart;
     }
     return { pullRequests, hasNextPage: !isLastPage };
+  }
+
+  // --- Issue links -----------------------------------------------------------
+
+  /**
+   * Reads the title of a pull request linked as an issue (#1369), with the
+   * sign-in saved for bitbucket.org. The link parser reads Cloud links only, and
+   * Bitbucket has no issues to read.
+   */
+  async getIssue(link: ParsedIssueLink): Promise<IssueLookupResult> {
+    if (link.tracker !== 'bitbucket' || !link.pullRequest || !link.repository) return { status: 'unavailable' };
+    const [owner, repo] = link.repository.split('/');
+    if (!owner || !repo) return { status: 'unavailable' };
+    const credential = credentialForUrl(await this.dependencies.loadCredentials(), link.url);
+    if (!credential) return { status: 'unavailable' };
+    const route = `${repositoryRouteOf({ base: BITBUCKET_CLOUD_SITE, owner, repo })}/pullrequests/${encodeURIComponent(link.issueId)}`;
+    try {
+      const client = await this.clientFor(credential);
+      const { data } = await client.request<{ title?: unknown } | null>(route);
+      const title = data?.title;
+      return typeof title === 'string' && title.trim().length > 0 ? { status: 'found', title } : { status: 'unavailable' };
+    } catch (error) {
+      // A refused or lapsed sign-in, a rate limit, a server that is down or sent a
+      // page that is not JSON, or no network: none says anything about the pull request.
+      if (error instanceof BitbucketHttpError && error.status === 404) return { status: 'not-found' };
+      if (error instanceof BitbucketHttpError && isNoAnswerStatus(error.status)) return { status: 'unavailable' };
+      if (error instanceof RefusalError || networkCode(error) !== undefined) return { status: 'unavailable' };
+      throw error;
+    }
   }
 
   // --- Import ----------------------------------------------------------------

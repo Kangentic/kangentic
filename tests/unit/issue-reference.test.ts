@@ -75,6 +75,28 @@ describe('parseIssueReference', () => {
     });
   });
 
+  it('reads a Bitbucket Cloud pull request as #n, stored lower case with its page dropped', () => {
+    const expected = {
+      kind: 'url', tracker: 'bitbucket', issueId: '7', displayId: '#7', repository: 'acme/web',
+      url: 'https://bitbucket.org/acme/web/pull-requests/7', pullRequest: true,
+    };
+    expect(parseIssueReference('https://bitbucket.org/acme/web/pull-requests/7')).toEqual(expected);
+    expect(parseIssueReference('https://www.bitbucket.org/Acme/Web/pull-requests/7/diff')).toEqual(expected);
+    expect(parseIssueReference('https://bitbucket.org/acme/web/pull-requests/7/commits?tab=1')).toEqual(expected);
+  });
+
+  it('refuses a Bitbucket link that is not a pull request: bitbucket.org has no issues', () => {
+    for (const link of [
+      'https://bitbucket.org/acme/web/issues/3',
+      'https://bitbucket.org/acme/web',
+      'https://bitbucket.org/acme/web/pull-requests',
+      'https://bitbucket.org/acme/web/pull-requests/abc',
+      'https://bitbucket.example.com/projects/PROJ/repos/web/pull-requests/7',
+    ]) {
+      expect(parseIssueReference(link)).toEqual({ kind: 'refused', reason: 'not-an-issue' });
+    }
+  });
+
   it('reads a Trello card, taking its number from the slug when it has one', () => {
     expect(parseIssueReference('https://trello.com/c/AbCd1234/42-write-the-docs')).toEqual({
       kind: 'url', tracker: 'trello', issueId: 'AbCd1234', displayId: '#42',
@@ -136,6 +158,8 @@ describe('parseIssueLink', () => {
       'https://github.com/acme/web/pull/3',
       'https://gitlab.com/group/project/-/merge_requests/3',
       'https://dev.azure.com/contoso/web/_git/web/pullrequest/5',
+      // Every Bitbucket import is a pull request, so this is what keeps them unlinked.
+      'https://bitbucket.org/acme/web/pull-requests/7',
     ]) {
       expect(parseIssueLink(link)).toBeNull();
       expect(parseIssueLink(link, { pullRequests: true })).toMatchObject({ pullRequest: true });
@@ -159,6 +183,12 @@ describe('pull request links', () => {
     // An issue of the same number is not the pull request.
     expect(isSamePullRequest('https://github.com/acme/web/issues/12', own)).toBe(false);
     expect(isSamePullRequest('https://github.com/acme/web/pull/12', null)).toBe(false);
+  });
+
+  it('isSamePullRequest matches a task own Bitbucket pull request in the host spelling', () => {
+    const own = 'https://bitbucket.org/Acme/Web/pull-requests/7';
+    expect(isSamePullRequest('https://bitbucket.org/acme/web/pull-requests/7/diff', own)).toBe(true);
+    expect(isSamePullRequest('https://bitbucket.org/acme/web/pull-requests/8', own)).toBe(false);
   });
 });
 

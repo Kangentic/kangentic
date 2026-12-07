@@ -198,6 +198,20 @@ describe('issue links on tasks and Backlog items', () => {
     expect(backlog.listIssueLinks(item.id)).toEqual([{ ...issueLink(8), title: 'Imported title' }]);
   });
 
+  it('an imported Bitbucket pull request gains no link: an import never links a pull request', () => {
+    const { backlog } = freshProject();
+    const item = backlog.create({ title: 'Add retry', externalUrl: 'https://bitbucket.org/acme/web/pull-requests/7' });
+    expect(backlog.listIssueLinks(item.id)).toEqual([]);
+  });
+
+  it('parseIssueLinksColumn keeps a Bitbucket pull request link', () => {
+    const bitbucket = {
+      url: 'https://bitbucket.org/acme/web/pull-requests/7', tracker: 'bitbucket', issue_id: '7', display_id: '#7',
+      repository: 'acme/web', title: 'Add retry',
+    };
+    expect(parseIssueLinksColumn(JSON.stringify([bitbucket]))).toEqual([bitbucket]);
+  });
+
   it('parseIssueLinksColumn drops malformed entries and survives bad JSON', () => {
     expect(parseIssueLinksColumn(null)).toEqual([]);
     expect(parseIssueLinksColumn('not json')).toEqual([]);
