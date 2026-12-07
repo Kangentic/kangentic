@@ -12,6 +12,8 @@ sources:
 ---
 # Agent Monitor and usage stats
 
+Both pages cover every project, so neither has a [Command Terminal](command-terminal.md). While one shows, the title bar has no project name and no Command Terminal button. Opening the page hides the panel, whose terminals keep running, and `Ctrl+Shift+P` does nothing there. Opening the panel another way, such as a Command Terminal row on the Monitor or a notification, takes you back to the board first.
+
 ## Usage Stats Dashboard
 
 Open the usage dashboard from **Usage** on the app rail or with `Mod+Shift+U`. It replaces the old status-bar token/cost strip with a full-page view of agent usage:

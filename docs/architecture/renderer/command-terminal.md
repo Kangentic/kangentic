@@ -25,6 +25,8 @@ sources:
   - resource: src/renderer/components/terminal/useContextBarFold.ts
   - resource: src/renderer/components/terminal/ContextBarOverflow.tsx
   - resource: src/renderer/stores/session-store/transient-session-slice.ts
+  - resource: src/renderer/hooks/useCrossProjectPage.ts
+    title: The pages that span projects, which have no Command Terminal
   - resource: src/renderer/window-manager/tiling/host-arrangement.ts
   - resource: src/renderer/pop-out/roots/PopOutCommandTerminalRoot.tsx
   - resource: src/renderer/pop-out/surfaces/command-terminal-surface.tsx
@@ -1141,15 +1143,20 @@ stayed in the title bar because it is the one feature tied to the open project. 
 its name, so its tooltip never repeats it: it says what the terminals are doing, or what the next
 press does. With the panel open the pill is filled.
 
-The Workflows page has no Command Terminal (task #1376). It spans every project's workflows, so on
-it the title bar shows neither the pill nor the project name (`TitleBar`'s `showProjectContext`):
-an open workflow homed in another project sat under the current project's name, and the pill
-offered that project's terminals. The page and the panel are never up together. Opening the page
-hides the panel, whose terminals keep running and reattach on the board. Ctrl+Shift+P does nothing
-on the page, and stays bound so the key never reaches the workflow agent's terminal. Every other
-way of opening the panel (a notification, the Monitor, the sidebar indicator) closes the page
-first, in `useCommandBar`'s `showPanel`, so the panel never sits over the page with no pill to hide
-it.
+A page that spans projects has no Command Terminal. The Workflows page came first (task #1376).
+There an open workflow homed in another project sat under the current project's name, and the pill
+offered that project's terminals. Usage, the Monitor and the Graph followed (task #1383), since each
+shows every project's agents, spend or conversations. On these pages the title bar shows neither
+the pill nor the project name (`TitleBar`'s `showProjectContext`), and the page and the panel are
+never up together. Opening the page hides the panel, whose terminals keep running and reattach on
+the board. Usage used to leave an open panel over itself, which with no pill on the page would
+have had no way to hide it. Ctrl+Shift+P does nothing on the page, and stays bound so the key never
+reaches a terminal there. Every other way of opening the panel (a notification, the Monitor's
+terminal row, the sidebar indicator) closes the page first, in `useCommandBar`'s `showPanel`, so the
+panel never sits over the page. All of it reads one check, `useCrossProjectPage.ts`, which counts a
+page only while it is in the app: one in a window of its own leaves the board showing. The Graph is
+the least cross-project of the four, opening on the open project, but its Projects picker names
+the project in scope, so the title bar is not the only place that says which.
 
 A count badge on the pill's corner shows how many terminals run in the open project, and is
 absent at zero. It is outlined (`CountBadge variant="outline"`) and takes the tone of the most

@@ -21,8 +21,9 @@ interface TitleBarProps {
   commandBarOpen?: boolean;
   /**
    * Whether the bar shows what belongs to the open project: its name and the
-   * Command Terminal toggle. Off on the Workflows page, which spans projects,
-   * so neither would be about what the page shows.
+   * Command Terminal toggle. Off on a page that spans projects (Workflows,
+   * Usage, the Graph, the Monitor), so neither would be about what the page
+   * shows.
    */
   showProjectContext?: boolean;
 }
@@ -165,8 +166,8 @@ export function TitleBar({
         {/* Command Terminal is the title bar's one action, because it is the one
             feature tied to the open project: every other feature is on the app rail
             (`AppRail.tsx`). It only opens and hides the panel; a new terminal starts
-            from the panel's own rail. The Workflows page shows no toggle: it has
-            no Command Terminal (`showProjectContext`). */}
+            from the panel's own rail. A page that spans projects shows no toggle:
+            it has no Command Terminal (`showProjectContext`). */}
         {showTerminalToggle && (
           <Tooltip
             label={terminalTip}

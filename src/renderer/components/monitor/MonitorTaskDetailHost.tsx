@@ -27,7 +27,6 @@ import type { ReactNode } from 'react';
 import { useBoardStore } from '../../stores/board-store';
 import { useConfigStore } from '../../stores/config-store';
 import { useMonitorStore } from '../../stores/monitor-store';
-import { useSessionStore } from '../../stores/session-store';
 import { reportRendererFailure } from '../../utils/renderer-failure';
 import { TaskDetailHostProvider } from '../dialogs/task-detail';
 import type { TaskDetailHostValue } from '../dialogs/task-detail';
@@ -63,13 +62,13 @@ export function MonitorTaskDetailHost({
   // long as a detail was open. The generation only moves when the DB-resident
   // half of some row actually changed.
   const snapshotGeneration = useMonitorStore((state) => state.snapshotGeneration);
-  // Surfaces over this overlay that take the keyboard: Settings, the Command
-  // Terminal panel, which binds Mod+Shift+M and Mod+Shift+W itself, and the
+  // Surfaces over this overlay that take the keyboard: Settings, and the
   // Board Manager, which a paused task's edit form opens from its profile
   // pencil and which saves on Mod+S. The pop-out monitor loads no current
   // project, so its pencil stays disabled and this flag stays false there.
+  // The Command Terminal panel is not one: it is never up with the Monitor
+  // (`command-terminal.md`, pages that span projects).
   const settingsOpen = useConfigStore((state) => state.settingsOpen);
-  const commandTerminalOpen = useSessionStore((state) => state.commandBarVisible);
   const boardManagerOpen = useBoardStore((state) => state.boardManagerOpen);
 
   /** Bumped per fetch so a slow response cannot overwrite a newer one: a
@@ -134,7 +133,7 @@ export function MonitorTaskDetailHost({
 
   if (!bundle) return null;
   return (
-    <MonitorTaskDetailHostValue bundle={bundle} refresh={refreshAfterWrite} shortcutsSuppressed={boardManagerOpen || settingsOpen || commandTerminalOpen}>
+    <MonitorTaskDetailHostValue bundle={bundle} refresh={refreshAfterWrite} shortcutsSuppressed={boardManagerOpen || settingsOpen}>
       {children}
     </MonitorTaskDetailHostValue>
   );
@@ -217,8 +216,7 @@ function MonitorTaskDetailHostValue({
       refresh,
       // Only the board owns a move-confirmation dialog.
       isMoveConfirmPending: () => false,
-      // The Board Manager cannot open over the monitor; Settings and the
-      // Command Terminal panel can.
+      // Settings or the Board Manager over the monitor takes the keyboard.
       shortcutsSuppressed,
       // The conversation viewer opens on the board layer, under this overlay.
       canOpenConversation: false,
