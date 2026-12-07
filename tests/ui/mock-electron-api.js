@@ -163,6 +163,85 @@
   function visibleArchivedTasks() {
     return archivedTasks.filter(belongsToCurrentProject);
   }
+
+  // The project sidebar's paused cards (#1366), derived the way main's
+  // project-paused-tasks.ts builds them: per task, the row the card shows
+  // (a live row beats a stale one, then the later startedAt), counted when it is
+  // a suspended, non-transient row with no startBlockedReason on a card still on
+  // the board. A status or removal a spec fires through __mockFireStatus /
+  // __mockFireRemoved is laid over `sessions` here, as main's registry would hold
+  // it, without writing it into `sessions` (which sessions.list serves).
+  var pausedStatusOverlay = {};
+  var pausedRemovedIds = {};
+  var pausedTasksListeners = [];
+  var lastPausedTasksJson = null;
+  var LIVE_SESSION_STATUSES = ['running', 'queued'];
+  function mockPausedTasksByProject() {
+    var rowsById = {};
+    sessions.forEach(function (session) { rowsById[session.id] = session; });
+    Object.keys(pausedStatusOverlay).forEach(function (sessionId) {
+      rowsById[sessionId] = Object.assign({}, rowsById[sessionId] || {}, pausedStatusOverlay[sessionId]);
+    });
+    var currentByTaskId = {};
+    Object.keys(rowsById).forEach(function (sessionId) {
+      var session = rowsById[sessionId];
+      if (pausedRemovedIds[sessionId] || session.transient || !session.taskId) return;
+      var current = currentByTaskId[session.taskId];
+      if (!current) { currentByTaskId[session.taskId] = session; return; }
+      var currentLive = LIVE_SESSION_STATUSES.indexOf(current.status) >= 0;
+      var sessionLive = LIVE_SESSION_STATUSES.indexOf(session.status) >= 0;
+      if (currentLive !== sessionLive) { if (sessionLive) currentByTaskId[session.taskId] = session; return; }
+      if ((session.startedAt || '') > (current.startedAt || '')) currentByTaskId[session.taskId] = session;
+    });
+    var byProject = {};
+    Object.keys(currentByTaskId).forEach(function (taskId) {
+      var session = currentByTaskId[taskId];
+      if (session.status !== 'suspended' || session.startBlockedReason) return;
+      var task = tasks.find(function (row) { return row.id === taskId; });
+      if (!task || task.archived_at) return;
+      // An untagged row belongs to the open project, as tasks.list shows it.
+      var projectId = task.projectId || session.projectId || currentProjectId;
+      if (!projectId) return;
+      var lane = swimlanes.find(function (row) { return row.id === task.swimlane_id; });
+      if (!byProject[projectId]) byProject[projectId] = [];
+      byProject[projectId].push({
+        entry: {
+          taskId: task.id,
+          displayId: task.display_id,
+          title: task.title,
+          columnName: lane ? lane.name : '',
+          suspendedBy: session.suspendedBy || null,
+        },
+        lanePosition: lane ? lane.position : Number.MAX_SAFE_INTEGER,
+        taskPosition: task.position || 0,
+      });
+    });
+    var result = {};
+    Object.keys(byProject).forEach(function (projectId) {
+      result[projectId] = byProject[projectId]
+        .sort(function (left, right) { return left.lanePosition - right.lanePosition || left.taskPosition - right.taskPosition; })
+        .map(function (item) { return item.entry; });
+    });
+    return result;
+  }
+  // Main pushes on a session event or a board write, debounced and deduped.
+  // The mock pushes at once, deduped the same way.
+  function pushMockPausedTasks() {
+    var pausedTasks = mockPausedTasksByProject();
+    var json = JSON.stringify(pausedTasks);
+    if (json === lastPausedTasksJson) return;
+    lastPausedTasksJson = json;
+    pausedTasksListeners.slice().forEach(function (listener) { listener(JSON.parse(json)); });
+  }
+  function notePausedStatus(sessionId, session) {
+    if (session) pausedStatusOverlay[sessionId] = Object.assign({}, session);
+    delete pausedRemovedIds[sessionId];
+    pushMockPausedTasks();
+  }
+  function notePausedRemoved(sessionId) {
+    pausedRemovedIds[sessionId] = true;
+    pushMockPausedTasks();
+  }
   let projectConfigs = {};
   let nextDisplayId = 1;
   let bulkDeleteProgressCallbacks = [];
@@ -1369,6 +1448,8 @@
         }
         tasks = tasks; // keep existing tasks
         archivedTasks = archivedTasks;
+        // Untagged fixture tasks follow the open project, so its paused cards move with it.
+        pushMockPausedTasks();
       },
       getCurrent: async function () {
         if (!currentProjectId) return null;
@@ -1585,6 +1666,27 @@
           var listeners = window.__mockProjectListChangedListeners || [];
           var idx = listeners.indexOf(callback);
           if (idx >= 0) listeners.splice(idx, 1);
+        };
+      },
+      // The sidebar's paused counts (mockPausedTasksByProject above). A spec
+      // changes them by firing a session status or removal, or by moving a task,
+      // and can force a push with window.__mockFirePausedTasksChanged().
+      pausedTasks: async function () {
+        var pausedTasks = mockPausedTasksByProject();
+        lastPausedTasksJson = JSON.stringify(pausedTasks);
+        return pausedTasks;
+      },
+      onPausedTasksChanged: function (callback) {
+        pausedTasksListeners.push(callback);
+        if (!window.__mockFirePausedTasksChanged) {
+          window.__mockFirePausedTasksChanged = function () {
+            lastPausedTasksJson = null;
+            pushMockPausedTasks();
+          };
+        }
+        return function () {
+          var index = pausedTasksListeners.indexOf(callback);
+          if (index >= 0) pausedTasksListeners.splice(index, 1);
         };
       },
       onAutoOpened: function (callback) {
@@ -3286,6 +3388,7 @@
           window.__mockFireStatus = function (sessionId, session) {
             var listeners = (window.__mockStatusListeners || []).slice();
             for (var i = 0; i < listeners.length; i++) { listeners[i](sessionId, session); }
+            notePausedStatus(sessionId, session);
           };
         }
         return function () {
@@ -3318,6 +3421,7 @@
           window.__mockFireRemoved = function (sessionId, session, projectId) {
             var listeners = (window.__mockRemovedListeners || []).slice();
             for (var i = 0; i < listeners.length; i++) { listeners[i](sessionId, session, projectId); }
+            notePausedRemoved(sessionId);
           };
         }
         return function () {
@@ -9554,6 +9658,18 @@
       getPathForFile: function () { return '/mock/path/file.txt'; },
     },
   };
+
+  // A move is a board write, which main answers with a fresh paused list (a
+  // card moved to Done leaves it, one moved between columns changes its column).
+  (function wrapTaskMoveForPausedTasks() {
+    var originalMove = window.electronAPI.tasks.move;
+    window.electronAPI.tasks.move = function () {
+      return Promise.resolve(originalMove.apply(this, arguments)).then(function (result) {
+        pushMockPausedTasks();
+        return result;
+      });
+    };
+  })();
 
   /**
    * Test hook: reset and inspect the browser-pane mock state. Specs can

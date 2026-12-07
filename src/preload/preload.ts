@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import { IPC } from '../shared/ipc-channels';
 import type { BrowserPaneOpenPurpose, QueueSnapshot, StopScriptFailedEvent } from '../shared/types';
-import type { ElectronAPI, WorkflowChangedEvent, WorkflowCompletedEvent, WorkflowStalledEvent, WorkflowReopenNoticeEvent, LeftoverProcessReport, LeftoverStopSettled, AutomationInterruptedSummary, AutomationRunFailure, NotificationEventKey, NotificationInput, Project, PtyResizeOrigin, Session, SessionUsage, ActivityState, ActivityReason, AssistantMessageTrailEntry, SessionEvent, UpdateStatus, UsageTimePeriod, UsageStatsScope, UsageDayDrill, UsageCustomWindow, TaskBulkDeleteProgress, ProjectMoveProgress, DictationModelProgress, MobilePairingSasPayload, MobilePairingConfirmedPayload, MobilePairingEndedPayload, MonitorSnapshot, TaskDetailHost, TaskDetailRemoteOwner, AutoCommandResultNotice, ConversationExpiredNotice, BrowserDownloadDone, BrowserViewportOverride, GuestMouseButtonEvent, RendererErrorContext, KnowledgeGraphAnswerStreamPush, KnowledgeGraphBuildProgress, KnowledgeGraphAnswerContext, DevSeedKnowledgeGraphDemoPlan, McpConnectionFailure, SpawnWarningKind } from '../shared/types';
+import type { ElectronAPI, WorkflowChangedEvent, WorkflowCompletedEvent, WorkflowStalledEvent, WorkflowReopenNoticeEvent, LeftoverProcessReport, LeftoverStopSettled, AutomationInterruptedSummary, AutomationRunFailure, NotificationEventKey, NotificationInput, Project, PtyResizeOrigin, Session, SessionUsage, ActivityState, ActivityReason, AssistantMessageTrailEntry, SessionEvent, UpdateStatus, UsageTimePeriod, UsageStatsScope, UsageDayDrill, UsageCustomWindow, TaskBulkDeleteProgress, ProjectMoveProgress, DictationModelProgress, MobilePairingSasPayload, MobilePairingConfirmedPayload, MobilePairingEndedPayload, MonitorSnapshot, TaskDetailHost, TaskDetailRemoteOwner, AutoCommandResultNotice, ConversationExpiredNotice, BrowserDownloadDone, BrowserViewportOverride, GuestMouseButtonEvent, RendererErrorContext, KnowledgeGraphAnswerStreamPush, KnowledgeGraphBuildProgress, KnowledgeGraphAnswerContext, DevSeedKnowledgeGraphDemoPlan, McpConnectionFailure, SpawnWarningKind, PausedTasksByProject } from '../shared/types';
 import type { AnnouncementsChangedPayload } from '../shared/announcements';
 import type { BrowserCrashKind } from '../shared/browser-crash';
 import { POPOUT_ARG_PREFIX, POPOUT_WARM_ARG_PREFIX } from '../shared/pop-out-arg';
@@ -140,6 +140,12 @@ const api: ElectronAPI = {
       const handler = () => callback();
       ipcRenderer.on(IPC.PROJECT_LIST_CHANGED, handler);
       return () => ipcRenderer.removeListener(IPC.PROJECT_LIST_CHANGED, handler);
+    },
+    pausedTasks: () => ipcRenderer.invoke(IPC.PROJECT_PAUSED_TASKS),
+    onPausedTasksChanged: (callback) => {
+      const handler = (_event: Electron.IpcRendererEvent, pausedTasks: PausedTasksByProject) => callback(pausedTasks);
+      ipcRenderer.on(IPC.PROJECT_PAUSED_TASKS_CHANGED, handler);
+      return () => ipcRenderer.removeListener(IPC.PROJECT_PAUSED_TASKS_CHANGED, handler);
     },
   },
 

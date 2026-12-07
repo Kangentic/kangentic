@@ -178,6 +178,13 @@ export function App() {
       loadCurrent();
     });
 
+    // The sidebar's paused counts, every project's at once (#1366): read once,
+    // then follow main's push whenever a card pauses, resumes, moves or retitles.
+    void useProjectStore.getState().loadPausedTasks();
+    const cleanupPausedTasks = window.electronAPI.projects.onPausedTasksChanged?.((pausedTasks) => {
+      useProjectStore.getState().applyPausedTasks(pausedTasks);
+    });
+
     // Pop-out windows: hydrate which surfaces are currently detached, then stay
     // live via the popOut:changed push. Only meaningful in the main window (a
     // pop-out window never reads this store); see stores/pop-out-store.ts.
@@ -317,6 +324,7 @@ export function App() {
       cleanupAutoOpen();
       cleanupPathMissing?.();
       cleanupListChanged?.();
+      cleanupPausedTasks?.();
       cleanupPopOutChanged?.();
       cleanupUpdateListener?.();
       window.removeEventListener('online', checkForUpdateOnline);
@@ -1637,6 +1645,7 @@ if (import.meta.hot) {
       useProjectStore.getState().loadProjects();
       useProjectStore.getState().loadGroups();
       useProjectStore.getState().loadCurrent();
+      useProjectStore.getState().loadPausedTasks();
       useConfigStore.getState().loadConfig();
       useConfigStore.getState().loadAgentList();
       useConfigStore.getState().detectGit();

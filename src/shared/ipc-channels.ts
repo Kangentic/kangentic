@@ -20,6 +20,9 @@ export const IPC = {
   PROJECT_MOVE_PROGRESS: 'project:moveProgress',
   PROJECT_PATH_MISSING: 'project:pathMissing',
   PROJECT_LIST_CHANGED: 'project:listChanged',
+  /** Every project's paused cards, for the project sidebar's paused count. */
+  PROJECT_PAUSED_TASKS: 'project:pausedTasks',
+  PROJECT_PAUSED_TASKS_CHANGED: 'project:pausedTasksChanged',
 
   // Dev-only (preview): build-excluded from production via __KANGENTIC_DEV__.
   DEV_CREATE_EPHEMERAL_PROJECT: 'dev:createEphemeralProject',

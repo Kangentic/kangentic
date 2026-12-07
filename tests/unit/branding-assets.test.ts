@@ -54,7 +54,7 @@ const SUPPORTED_SEQUENCES = ['none', 'wave-once', 'blink-loop'];
 // Derived, not a second hand-maintained list: a fourth supported sequence must be required too.
 const REQUIRED_SEQUENCES = SUPPORTED_SEQUENCES.filter((key) => key !== 'none');
 
-// The activity marks: the fourteen glyphs that express agent, terminal and workflow activity, consumed via the
+// The activity marks: the fifteen glyphs that express agent, terminal and workflow activity, consumed via the
 // shipped contract (assets/activity/activity.css + activity.json) rather than hand-authored
 // here, so desktop, web, and mobile cannot drift. ActivityMark.tsx is the single consumer; this
 // pins the marks it renders against the installed package, so a branding upgrade that renames or
@@ -84,10 +84,12 @@ const ACTIVITY_MARK_CONSUMERS = [
   // The Command Terminal's Stop glyph, drawn in each terminal's header and in the rail's Running list.
   'src/renderer/components/command-bar/StopButtonIcon.tsx',
   'src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx',
+  // The project sidebar's paused count (#1366), drawn with `agent-paused`.
+  'src/renderer/components/sidebar/project-sidebar/SidebarPausedCount.tsx',
   // The Agent Monitor shows the same agent activity as a board card, on three
-  // surfaces. Its non-activity states (finished, paused) stay lucide: the branding
-  // set ships no indicator mark for those, and `control-pause-*` is a CONTROL on
-  // the 20 keyline, not an indicator on the 18.
+  // surfaces, paused included (`agent-paused`). Only its finished state stays
+  // lucide: the set ships no finished mark. `control-pause-*` is a CONTROL on the
+  // 20 keyline, not an indicator on the 18.
   //
   // The places the monitor names ITSELF (the title-bar toggle, the panel header,
   // the empty state) are deliberately NOT on this list. Every mark means a live

@@ -1,28 +1,14 @@
 import type { Session } from '../../../shared/types';
-import { isLiveSessionStatus } from '../../../shared/session-liveness';
+import { preferSessionForTask } from '../../../shared/session-liveness';
 import type { SessionStore } from './types';
 
 /**
- * Of two rows sharing a taskId, the one that is the task's current session:
- * a live (running / queued) row beats a stale suspended or exited one, and
- * among equals the later `startedAt` wins. Independent of array order, except
- * that an exact tie (same liveness, same `startedAt`) keeps `first`, which in
- * both callers below is the row seen earlier in the array.
- *
- * Main keeps its registry at one row per task, so a collision here is either
- * transient (a queued respawn listed behind its suspended predecessor until
- * promotion) or a main-side regression. Either way the live row is the answer.
- * Before this, the task-detail hook took the FIRST array match and the board
- * card took the LAST (`map.set`), and a stale suspended row that main listed
- * ahead of the live PTY painted "Resume session" on a running agent while the
- * card beside it showed the spinner.
+ * Of two rows sharing a taskId, the task's current session. Defined in
+ * `shared/session-liveness.ts` so main's sidebar paused list picks the same
+ * row; re-exported for the renderer callers. In both callers below an exact
+ * tie keeps the row seen earlier in the array.
  */
-export function preferSessionForTask(first: Session, second: Session): Session {
-  const firstLive = isLiveSessionStatus(first.status);
-  const secondLive = isLiveSessionStatus(second.status);
-  if (firstLive !== secondLive) return firstLive ? first : second;
-  return (second.startedAt || '') > (first.startedAt || '') ? second : first;
-}
+export { preferSessionForTask };
 
 /**
  * The task's current session, resolved with `preferSessionForTask`. Every

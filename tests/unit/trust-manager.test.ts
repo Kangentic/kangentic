@@ -75,6 +75,9 @@ describe('declineExternalClaudeMdImports: the dev preview answers the imports qu
     expect(worktreeKey, 'the worktree has an entry').toBeDefined();
     expect(projects[rootKey ?? ''].hasClaudeMdExternalIncludesWarningShown).toBe(true);
     expect(projects[rootKey ?? ''].hasClaudeMdExternalIncludesApproved).toBe(false);
+    // Claude 2.1.337 keys trust by the repository, so the worktree's own trust no longer skips
+    // the dialog. The root is trusted again here because the account refresh drops the boot's.
+    expect(projects[rootKey ?? ''].hasTrustDialogAccepted).toBe(true);
     // Claude reads the answer off the root, so the worktree's own entry carries none.
     expect(projects[worktreeKey ?? '']).not.toHaveProperty('hasClaudeMdExternalIncludesWarningShown');
     expect(projects[worktreeKey ?? ''].hasTrustDialogAccepted).toBe(true);

@@ -482,7 +482,10 @@ export function PendingFooter({ state, divider, testId, sessionId, startBlockedR
     if (startBlockedReason) return <StartBlockedFooter reason={startBlockedReason} divider={divider} testId={testId} />;
     return (
       <CardStatusBar testId={testId ?? 'status-bar'} divider={divider}>
-        <CirclePause size={12} className="shrink-0" />
+        {/* The branding paused mark, the one the project sidebar's paused count draws (#1366). At
+            16, the sidebar's size: its bars were hard to make out at the 12 of the footer's
+            other icons, and 16 matches the footer's text line without growing it. */}
+        <ActivityMark mark="agent-paused" size={16} className="shrink-0" />
         <span className="truncate">
           {suspendedBy === 'auto'
             ? <Trans context="Agent status">Paused while idle</Trans>

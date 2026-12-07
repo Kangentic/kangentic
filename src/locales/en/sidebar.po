@@ -27,6 +27,10 @@ msgstr "{count, plural, one {# Command Terminal running (resting)} other {# Comm
 msgid "{count, plural, one {# Command Terminal running (working)} other {# Command Terminals running (working)}}"
 msgstr "{count, plural, one {# Command Terminal running (working)} other {# Command Terminals running (working)}}"
 
+#: src/renderer/components/sidebar/project-sidebar/SidebarPausedCount.tsx
+msgid "{count, plural, one {# paused task} other {# paused tasks}}"
+msgstr "{count, plural, one {# paused task} other {# paused tasks}}"
+
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
 msgid "{groupProjectCount, plural, one {Its # project will become ungrouped.} other {Its # projects will become ungrouped.}}"
 msgstr "{groupProjectCount, plural, one {Its # project will become ungrouped.} other {Its # projects will become ungrouped.}}"
@@ -42,6 +46,10 @@ msgstr "{idleCount} idle"
 #: src/renderer/components/sidebar/project-sidebar/SidebarActivityCounts.tsx
 msgid "{idleCount} idle, {thinkingCount} thinking"
 msgstr "{idleCount} idle, {thinkingCount} thinking"
+
+#: src/renderer/components/sidebar/project-sidebar/SidebarPausedCount.tsx
+msgid "{moreCount, plural, one {and # more} other {and # more}}"
+msgstr "{moreCount, plural, one {and # more} other {and # more}}"
 
 #: src/renderer/components/sidebar/project-sidebar/SidebarCommandTerminalIndicator.tsx
 msgid "{projectName}: {label}"
@@ -146,6 +154,16 @@ msgstr "Open menu for {projectName}"
 #: src/renderer/components/sidebar/project-sidebar/GroupHeader.tsx
 msgid "Open menu for group {groupName}"
 msgstr "Open menu for group {groupName}"
+
+#: src/renderer/components/sidebar/project-sidebar/SidebarPausedCount.tsx
+msgctxt "Agent status"
+msgid "Paused"
+msgstr "Paused"
+
+#: src/renderer/components/sidebar/project-sidebar/SidebarPausedCount.tsx
+msgctxt "Agent status"
+msgid "Paused while idle"
+msgstr "Paused while idle"
 
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
 msgid "Project deleted"

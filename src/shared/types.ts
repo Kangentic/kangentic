@@ -7688,6 +7688,25 @@ export interface WorkflowPausedTask {
   pausedAt: string | null;
 }
 
+/**
+ * A board card whose agent is paused, as its project's row in the project
+ * sidebar lists it: the card's latest session is suspended, by anyone, and its
+ * start did reach an agent. The same cards whose footer reads Paused or Paused
+ * while idle.
+ */
+export interface ProjectPausedTask {
+  taskId: string;
+  displayId: number;
+  title: string;
+  /** The column the card sits in. */
+  columnName: string;
+  /** `auto` reads "Paused while idle"; any other cause reads "Paused". */
+  suspendedBy: SuspendedBy | null;
+}
+
+/** Every project's paused cards, keyed by project id, in board order. A project with none is absent. */
+export type PausedTasksByProject = Record<string, ProjectPausedTask[]>;
+
 /** One row of the Workflows page's list: a workflow of any project, finished ones included. */
 export interface WorkflowListEntry {
   /** The project whose database holds the workflow. */
@@ -10088,6 +10107,10 @@ export interface ElectronAPI {
      * refetches `list()` and `getCurrent()` in response. See Sentry DESKTOP-V.
      */
     onListChanged: (callback: () => void) => () => void;
+    /** Every project's paused cards (the cards whose footer reads Paused), for the project sidebar. */
+    pausedTasks: () => Promise<PausedTasksByProject>;
+    /** The whole map again, pushed when any project's paused cards change. */
+    onPausedTasksChanged: (callback: (pausedTasks: PausedTasksByProject) => void) => () => void;
   };
 
   // Project Groups

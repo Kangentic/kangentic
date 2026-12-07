@@ -1,6 +1,6 @@
 import { memo, useMemo } from 'react';
 import type { ReactNode } from 'react';
-import { CirclePause, FolderGit2 } from 'lucide-react';
+import { FolderGit2 } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
 import { plural } from '@lingui/core/macro';
 import { ActivityMark } from '../ActivityMark';
@@ -173,7 +173,7 @@ function MonitorSummaryCardsInner({ rows }: { rows: MonitorSessionRow[] }) {
           they never see anywhere else in the app. */}
       <SummaryTile
         label={t({ message: 'Paused', context: 'Agent status' })}
-        icon={<CirclePause size={14} />}
+        icon={<ActivityMark mark="agent-paused" size={15} />}
         value={counts.idle}
         sub={counts.idle > 0 ? t`paused or waiting to start` : undefined}
         testId="monitor-summary-idle"

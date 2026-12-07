@@ -32,6 +32,11 @@ msgstr "{count, plural, one {# Komut Terminali çalışıyor (boşta)} other {# 
 msgid "{count, plural, one {# Command Terminal running (working)} other {# Command Terminals running (working)}}"
 msgstr "{count, plural, one {# Komut Terminali çalışıyor (işlem yapıyor)} other {# Komut Terminali çalışıyor (işlem yapıyor)}}"
 
+#: src/renderer/components/sidebar/project-sidebar/SidebarPausedCount.tsx
+#, fuzzy
+msgid "{count, plural, one {# paused task} other {# paused tasks}}"
+msgstr "{count, plural, one {# duraklatılmış görev} other {# duraklatılmış görev}}"
+
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
 #, fuzzy
 msgid "{groupProjectCount, plural, one {Its # project will become ungrouped.} other {Its # projects will become ungrouped.}}"
@@ -51,6 +56,11 @@ msgstr "{idleCount} boşta"
 #, fuzzy
 msgid "{idleCount} idle, {thinkingCount} thinking"
 msgstr "{idleCount} boşta, {thinkingCount} düşünüyor"
+
+#: src/renderer/components/sidebar/project-sidebar/SidebarPausedCount.tsx
+#, fuzzy
+msgid "{moreCount, plural, one {and # more} other {and # more}}"
+msgstr "{moreCount, plural, one {ve # tane daha} other {ve # tane daha}}"
 
 #: src/renderer/components/sidebar/project-sidebar/SidebarCommandTerminalIndicator.tsx
 #, fuzzy
@@ -180,6 +190,18 @@ msgstr "{projectName} menüsünü aç"
 #, fuzzy
 msgid "Open menu for group {groupName}"
 msgstr "{groupName} grubunun menüsünü aç"
+
+#: src/renderer/components/sidebar/project-sidebar/SidebarPausedCount.tsx
+#, fuzzy
+msgctxt "Agent status"
+msgid "Paused"
+msgstr "Duraklatıldı"
+
+#: src/renderer/components/sidebar/project-sidebar/SidebarPausedCount.tsx
+#, fuzzy
+msgctxt "Agent status"
+msgid "Paused while idle"
+msgstr "Boştayken duraklatıldı"
 
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
 #, fuzzy

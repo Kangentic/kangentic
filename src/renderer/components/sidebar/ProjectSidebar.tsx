@@ -333,8 +333,10 @@ export function ProjectSidebar({ onToggleSidebar }: ProjectSidebarProps) {
           Electron's native Copy / Paste / Select All menu, which offers nothing
           a project list can act on. Rows and group headers stopPropagation in
           their own handlers, so this only fires on genuine dead space. */}
+      {/* A size container, so a row's paused count hides below a 280px list
+          (`@[280px]:flex` in SidebarPausedCount) whatever the window is doing. */}
       <div
-        className="flex-1 overflow-y-auto"
+        className="@container flex-1 overflow-y-auto"
         data-testid="sidebar-project-list"
         onContextMenu={(event) => {
           event.preventDefault();

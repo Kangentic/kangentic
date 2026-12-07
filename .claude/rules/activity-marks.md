@@ -12,7 +12,7 @@ paths:
 ---
 # Rule: activity marks come from branding, move on composited properties, and never eat a click
 
-The fourteen glyphs that express agent, terminal and workflow activity are owned upstream in
+The fifteen glyphs that express agent, terminal and workflow activity are owned upstream in
 `@kangentic/branding` (`assets/activity/`), so desktop, web, and mobile cannot drift.
 `components/ActivityMark.tsx` is the only consumer. Three classes of bug have shipped from this
 one component: a non-composited animation that stops producing frames whenever the renderer's
@@ -85,10 +85,10 @@ measurements, and the upstream geometry history live in
   12 for indicators and 16 for controls. Control marks render at size 20 (the app rail's Workflows item among them), except the title bar's
   Command Terminal pill, which renders its mark at the 16 floor because it sits on one line beside
   the pill's 12px name. Indicators render at 16
-  (`TaskCard` and both sidebar components), 14 in
+  (`TaskCard`, a card's Paused footer, and the sidebar's three indicator components), 14 in
   `TerminalPanel`'s session tabs, where the mark sits beside 12px text (its ring is 10.5px against
-  the label's 9px capitals), and 12 in an activity reason's tip. Move the sidebar's two indicator
-  components together or the row goes ragged.
+  the label's 9px capitals), and 12 in an activity reason's tip. Move
+  the sidebar's three indicator components together or the row goes ragged.
 - **lucide stays everywhere else** (140+ files). Column icon names are persisted as kebab-case
   strings in the DB, so `utils/icon-registry.ts` resolves them, loading lucide's whole glyph map
   lazily (`ui-conventions.md`, Icons).

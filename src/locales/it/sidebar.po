@@ -32,6 +32,11 @@ msgstr "{count, plural, one {# terminale di comando in esecuzione (inattivo)} ma
 msgid "{count, plural, one {# Command Terminal running (working)} other {# Command Terminals running (working)}}"
 msgstr "{count, plural, one {# terminale di comando in esecuzione (in elaborazione)} many {# di terminali di comando in esecuzione (in elaborazione)} other {# terminali di comando in esecuzione (in elaborazione)}}"
 
+#: src/renderer/components/sidebar/project-sidebar/SidebarPausedCount.tsx
+#, fuzzy
+msgid "{count, plural, one {# paused task} other {# paused tasks}}"
+msgstr "{count, plural, one {# attività in pausa} many {# attività in pausa} other {# attività in pausa}}"
+
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
 #, fuzzy
 msgid "{groupProjectCount, plural, one {Its # project will become ungrouped.} other {Its # projects will become ungrouped.}}"
@@ -51,6 +56,11 @@ msgstr "{idleCount} inattivi"
 #, fuzzy
 msgid "{idleCount} idle, {thinkingCount} thinking"
 msgstr "{idleCount} inattivi, {thinkingCount} in elaborazione"
+
+#: src/renderer/components/sidebar/project-sidebar/SidebarPausedCount.tsx
+#, fuzzy
+msgid "{moreCount, plural, one {and # more} other {and # more}}"
+msgstr "{moreCount, plural, one {e # altro} many {e altri #} other {e altri #}}"
 
 #: src/renderer/components/sidebar/project-sidebar/SidebarCommandTerminalIndicator.tsx
 #, fuzzy
@@ -180,6 +190,18 @@ msgstr "Apri menu per {projectName}"
 #, fuzzy
 msgid "Open menu for group {groupName}"
 msgstr "Apri menu del gruppo {groupName}"
+
+#: src/renderer/components/sidebar/project-sidebar/SidebarPausedCount.tsx
+#, fuzzy
+msgctxt "Agent status"
+msgid "Paused"
+msgstr "In pausa"
+
+#: src/renderer/components/sidebar/project-sidebar/SidebarPausedCount.tsx
+#, fuzzy
+msgctxt "Agent status"
+msgid "Paused while idle"
+msgstr "In pausa per inattività"
 
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
 #, fuzzy

@@ -91,6 +91,7 @@ import { registerSshHostHandlers } from './handlers/ssh-hosts';
 import { registerUsageStatsHandlers } from './handlers/usage-stats';
 import { registerPopOutHandlers } from './handlers/pop-out';
 import { registerMonitorHandlers } from './handlers/monitor';
+import { registerProjectPausedTasksHandlers } from './handlers/project-paused-tasks';
 import { registerMcpServerHandlers } from './handlers/mcp-server';
 import { detailOwnerRegistry, registerTaskDetailOwnershipHandlers } from './handlers/task-detail-ownership';
 import { isTaskLeftOpenInBackground } from '../task-detail/left-open-task-windows';
@@ -614,6 +615,7 @@ export function registerAllIpc(mainWindow: BrowserWindow, mcpServerHandle: McpHt
   registerMobileBridgeHandlers(context);
   registerSshHostHandlers(context);
   registerMonitorHandlers(context);
+  registerProjectPausedTasksHandlers(context);
   registerMcpServerHandlers(context);
   registerTaskDetailOwnershipHandlers();
   // A task with a window open anywhere is never paused for being idle, and

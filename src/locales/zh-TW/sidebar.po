@@ -27,6 +27,11 @@ msgstr "{count, plural, other {# 個命令終端機執行中（閒置）}}"
 msgid "{count, plural, one {# Command Terminal running (working)} other {# Command Terminals running (working)}}"
 msgstr "{count, plural, other {# 個命令終端機執行中（工作中）}}"
 
+#: src/renderer/components/sidebar/project-sidebar/SidebarPausedCount.tsx
+#, fuzzy
+msgid "{count, plural, one {# paused task} other {# paused tasks}}"
+msgstr "{count, plural, other {# 個已暫停的工作}}"
+
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
 msgid "{groupProjectCount, plural, one {Its # project will become ungrouped.} other {Its # projects will become ungrouped.}}"
 msgstr "{groupProjectCount, plural, other {該群組內的 # 個專案將變成未分組。}}"
@@ -43,6 +48,11 @@ msgstr "{idleCount} 個閒置"
 #: src/renderer/components/sidebar/project-sidebar/SidebarActivityCounts.tsx
 msgid "{idleCount} idle, {thinkingCount} thinking"
 msgstr "{idleCount} 個閒置，{thinkingCount} 個思考中"
+
+#: src/renderer/components/sidebar/project-sidebar/SidebarPausedCount.tsx
+#, fuzzy
+msgid "{moreCount, plural, one {and # more} other {and # more}}"
+msgstr "{moreCount, plural, other {及其他 # 個}}"
 
 #: src/renderer/components/sidebar/project-sidebar/SidebarCommandTerminalIndicator.tsx
 msgid "{projectName}: {label}"
@@ -150,6 +160,18 @@ msgstr "開啟 {projectName} 的選單"
 #: src/renderer/components/sidebar/project-sidebar/GroupHeader.tsx
 msgid "Open menu for group {groupName}"
 msgstr "開啟群組 {groupName} 的選單"
+
+#: src/renderer/components/sidebar/project-sidebar/SidebarPausedCount.tsx
+#, fuzzy
+msgctxt "Agent status"
+msgid "Paused"
+msgstr "已暫停"
+
+#: src/renderer/components/sidebar/project-sidebar/SidebarPausedCount.tsx
+#, fuzzy
+msgctxt "Agent status"
+msgid "Paused while idle"
+msgstr "閒置時已暫停"
 
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
 msgid "Project deleted"
