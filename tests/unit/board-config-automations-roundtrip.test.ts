@@ -1493,6 +1493,12 @@ describe('planColumnAutomations name dedup', () => {
 // never run, so one in the file is a hand edit or a row an older build saved. It is dropped with
 // no warning, and the open's write-back then leaves it out of the file.
 describe('planColumnAutomations on To Do and Done', () => {
+  it.each(['todo', 'done'] as const)('skips a retired autoCommand on %s, whose message nothing could run', (role) => {
+    const plan = planColumnAutomations({ name: 'System', role, autoCommand: '/tidy' } as BoardColumnConfig, { formatVersion: 1 });
+
+    expect(plan).toEqual({ rows: [], warnings: [], keepExisting: false });
+  });
+
   it('skips a row the column can never run, silently, and keeps the rows it can', () => {
     const plan = planColumnAutomations({
       name: 'Done',

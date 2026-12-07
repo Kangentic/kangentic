@@ -227,7 +227,8 @@ export function planColumnAutomations(column: BoardColumnConfig, options: Column
   // A non-string `autoCommand` (`5`, `{}`) threw "trim is not a function" out
   // of the reconcile transaction, the same class as the containers above.
   const legacyMessage = typeof rawAutoCommand === 'string' ? rawAutoCommand.trim() : undefined;
-  if (legacyMessage && rows.length === 0) {
+  // To Do and Done can never run it, so it is skipped there like a listed row.
+  if (legacyMessage && rows.length === 0 && systemColumnNeverRuns('send_message', column.role ?? null, 'enter') === null) {
     rows.push({
       name: 'Message',
       type: 'send_message',
