@@ -95,6 +95,35 @@ test('Usage, Monitor and Graph show no project or Command Terminal, and never si
   const pill = page.locator('[data-testid="quick-session-button"]');
   const projectName = page.locator('[data-testid="titlebar-project-name"]');
   try {
+    await test.step('Usage: opening it drops a panel open still waiting on main\'s restore', async () => {
+      // Hold the next restore wait, as a boot's restore does. One shot, so the
+      // steps below get the mock's own answer again.
+      await page.evaluate(() => {
+        const held = window as unknown as {
+          __releaseRestore: () => void;
+          electronAPI: { sessions: { waitForCommandTerminalRestore: () => Promise<unknown> } };
+        };
+        const sessions = held.electronAPI.sessions;
+        const original = sessions.waitForCommandTerminalRestore;
+        const gate = new Promise<void>((resolve) => { held.__releaseRestore = () => resolve(); });
+        sessions.waitForCommandTerminalRestore = () => {
+          sessions.waitForCommandTerminalRestore = original;
+          return gate;
+        };
+      });
+      const opening = page.locator('[data-testid="quick-session-opening"]');
+      await pill.click();
+      await expect(opening).toBeVisible();
+      await openPage(page, PAGES[0]);
+      // A held open would run in the release's own microtask, before the read
+      // below, and would close Usage to show the panel.
+      await page.evaluate(() => (window as unknown as { __releaseRestore: () => void }).__releaseRestore());
+      expect((await readPanel(page)).panelOpen).toBe(false);
+      await expect(page.locator(`[data-testid="${PAGES[0].pageTestId}"]`)).toBeVisible();
+      await backToBoard(page, PAGES[0]);
+      await expect(opening).toHaveCount(0);
+    });
+
     for (const target of PAGES) {
       await test.step(`${target.name}: opening it with the panel up hides the panel and keeps its terminal running`, async () => {
         await pill.click();
