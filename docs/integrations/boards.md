@@ -374,7 +374,7 @@ system browser, and the approval came back through kangentic.com's callback to t
 listener and saved a sign-in. An approval given after the five minute wait had ended found no
 listener, and a second attempt finished. With the renewal threshold lowered to one minute, the
 keep-alive pass renewed the sign-in through kangentic.com's refresh route two minutes after an
-in-app restart, and the sign-in still read as connected afterwards.
+in-app restart. The renewed sign-in then listed a public repository's open pull requests.
 
 ### What expires
 
