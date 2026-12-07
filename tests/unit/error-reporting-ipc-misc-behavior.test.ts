@@ -350,6 +350,7 @@ describe('Command Terminal browser cleanup', () => {
     clearUrl: ReturnType<typeof vi.fn>;
     getByTaskId: ReturnType<typeof vi.fn>;
     discardAnnotationDraft: ReturnType<typeof vi.fn>;
+    endShellPane: ReturnType<typeof vi.fn>;
   }
 
   async function loadCleanup(projectPath: string | null): Promise<{ module: typeof import('../../src/main/ipc/helpers/command-terminal-browser'); harness: BrowserHarness }> {
@@ -358,8 +359,10 @@ describe('Command Terminal browser cleanup', () => {
       clearUrl: vi.fn(),
       getByTaskId: vi.fn(() => []),
       discardAnnotationDraft: vi.fn(async () => undefined),
+      endShellPane: vi.fn(async () => undefined),
     };
     installMocks({
+      '../../src/main/shell-pane/shell-pane-service': () => ({ endCommandTerminalShellPane: harness.endShellPane }),
       '../../src/main/browser/browser-pane-registry': () => ({ browserPaneRegistry: { getByTaskId: harness.getByTaskId, markDeliberateClose: vi.fn() } }),
       '../../src/main/browser/browser-lane-manager': () => ({ destroyLanesForTask: harness.destroyLanesForTask }),
       '../../src/main/browser/browser-url-store': () => ({ browserUrlStore: { clear: harness.clearUrl } }),
@@ -415,6 +418,22 @@ describe('Command Terminal browser cleanup', () => {
     await vi.waitFor(() => expect(stepReports()).toHaveLength(1));
     expect(harness.clearUrl).toHaveBeenCalledTimes(1);
     expectOnlyStepReport('command_terminal', 'annotation_draft_remove');
+  });
+
+  it('reports a shell that cannot be ended, and still clears the page', async () => {
+    const { module, harness } = await loadCleanup('/mock/project');
+    harness.endShellPane.mockImplementation(async () => { throw defect(); });
+    const context = {
+      sessionManager: { findLiveCommandTerminalSession: vi.fn(() => undefined) },
+      mainWindow: { isDestroyed: () => false },
+    };
+
+    module.endCommandTerminalBrowserIfSlotEmpty(context as never, browserOwnerArgs.projectId, browserOwnerArgs.slot, browserOwnerArgs.sessionId);
+
+    await vi.waitFor(() => expect(stepReports()).toHaveLength(1));
+    expect(harness.endShellPane).toHaveBeenCalledWith(context, browserOwnerArgs.projectId, browserOwnerArgs.slot);
+    expect(harness.clearUrl).toHaveBeenCalledTimes(1);
+    expectOnlyStepReport('command_terminal', 'shell_end');
   });
 
   it('reports nothing when the slot still holds a live terminal', async () => {

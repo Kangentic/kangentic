@@ -76,7 +76,7 @@ function eventHandler(source: string, eventName: string): { parameter: string; b
 /** start()'s body. The last statement proves a stray brace in a string did not end it early. */
 function startBody(): string {
   const body = extractFunctionBody(DEV_JS_CODE, 'start');
-  expect(body).toContain('spawnElectron(electronArgs, spawnEnv);');
+  expect(body).toContain('spawnElectron(electronArgs, spawnEnv, { inBackground: background });');
   return body;
 }
 

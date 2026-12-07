@@ -201,6 +201,7 @@ function makeSessionManager() {
   const activity: Record<string, string> = { [SESSION_ID]: 'thinking' };
   return Object.assign(new EventEmitter(), {
     removeByTaskId: vi.fn(),
+    listShellPanesOfTask: vi.fn(() => []),
     killByTaskId: vi.fn(),
     listSessions: vi.fn(() => []),
     suspend: vi.fn(async () => {}),

@@ -200,6 +200,8 @@ function makeSessionManager() {
   const activity: Record<string, string> = { [SESSION_ID]: 'thinking' };
   return Object.assign(new EventEmitter(), {
     removeByTaskId: vi.fn(),
+    // A Done move ends the task's shell pane before the reap; these tasks have none.
+    listShellPanesOfTask: vi.fn(() => []),
     killByTaskId: vi.fn(),
     listSessions: vi.fn(() => []),
     suspend: vi.fn(async () => {}),
