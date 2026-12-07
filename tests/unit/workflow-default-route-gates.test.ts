@@ -116,6 +116,17 @@ describe('the purposes of the person gates a defaulted route reaches', () => {
     expect(message).toContain('If a task is not that work, put the column in its skip and save again before Start.');
   });
 
+  // Only a start column or a skip counts as choosing: a last column trims the end, and the gates before it still stop.
+  it('still quotes a gate on a route that sets only its last column, and not one that column cuts off', async () => {
+    gateCodeReview('home', HOME_PURPOSE);
+
+    const reaching = await save([{ key: 'api', title: 'OAuth routes', routeLast: 'Testing' }]);
+    expect(reaching.message).toContain(`${CLAUSE_LEAD} [api] in Code Review. Its purpose: ${HOME_PURPOSE}`);
+
+    const cutOff = await save([{ key: 'api', title: 'OAuth routes', routeLast: 'Executing' }]);
+    expect(cutOff.message).not.toContain(CLAUSE_LEAD);
+  });
+
   it('says nothing for a route someone chose: a skip, or a start column', async () => {
     gateCodeReview('home', HOME_PURPOSE);
 
