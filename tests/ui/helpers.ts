@@ -1210,24 +1210,20 @@ export async function computedColor(page: Page, cssColor: string, property: 'col
 }
 
 /**
- * Launch a headless Chromium page with the electronAPI mock injected.
- * The server the app loads from must be running (playwright.config.ts starts it as a webServer).
+ * Inject the electronAPI mock into a page the caller already has, and load the app on it. For a
+ * spec on Playwright's own `page` or `browser` fixture, whose launch and close are charged to no
+ * test or hook.
  *
  * `beforeLoad` runs after the mock is injected and before the app loads, for a
  * spec that needs its own init script in place before React renders. `url` is
  * where the app loads from: a spec that needs the dev server itself passes
  * `DEV_SERVER_URL` (tests/ui/dev-server.ts).
  */
-export async function launchPage(
+export async function loadApp(
+  page: Page,
   options: { beforeLoad?: (page: Page) => Promise<void>; url?: string } = {},
-): Promise<{ browser: Browser; page: Page }> {
+): Promise<void> {
   await waitForViteReady(options.url);
-  const browser = await chromium.launch({ headless: true });
-  const context = await browser.newContext({
-    viewport: { width: 1920, height: 1080 },
-  });
-
-  const page = await context.newPage();
 
   // Inject the mock before any page scripts run
   await page.addInitScript({ path: MOCK_SCRIPT });
@@ -1237,6 +1233,22 @@ export async function launchPage(
   await page.waitForLoadState('load');
   // Wait for React to render the app shell
   await page.waitForSelector('text=Kangentic', { timeout: 15000 });
+}
+
+/**
+ * `loadApp` on a headless Chromium of its own, which the caller closes.
+ * The server the app loads from must be running (playwright.config.ts starts it as a webServer).
+ */
+export async function launchPage(
+  options: { beforeLoad?: (page: Page) => Promise<void>; url?: string } = {},
+): Promise<{ browser: Browser; page: Page }> {
+  const browser = await chromium.launch({ headless: true });
+  const context = await browser.newContext({
+    viewport: { width: 1920, height: 1080 },
+  });
+
+  const page = await context.newPage();
+  await loadApp(page, options);
 
   return { browser, page };
 }

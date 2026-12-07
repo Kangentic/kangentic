@@ -283,6 +283,21 @@ test.describe('Claude Agent -- Session Queue', () => {
     const killedSessionId = rowsAtCap.find((row) => row.status === 'running')!.id;
     const survivingSessionId = rowsAtCap.find((row) => row.status === 'running' && row.id !== killedSessionId)!.id;
 
+    // A row reads 'running' as soon as its shell is spawned, before the shell
+    // has been given the line that starts the agent. This test is about queue
+    // promotion, not a kill during boot, so wait for the mock CLI's own marker
+    // in this session's output before killing it.
+    await expect
+      .poll(
+        async () => page.evaluate((sessionId) => window.electronAPI.sessions.getScrollback(sessionId), killedSessionId),
+        {
+          timeout: 15_000,
+          intervals: [100, 250, 500],
+          message: 'Expected the agent to be up in the session about to be killed',
+        },
+      )
+      .toContain('MOCK_CLAUDE_SESSION:');
+
     // Resolves once main has run kill() under the task lock.
     await page.evaluate(async (sessionId) => {
       await window.electronAPI.sessions.kill(sessionId);

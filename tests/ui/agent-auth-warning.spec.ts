@@ -1,49 +1,35 @@
-import { test, expect } from '@playwright/test';
-import { chromium, type Browser, type Page } from '@playwright/test';
-import path from 'node:path';
-import { waitForViteReady, gotoVite } from './helpers';
+import { test, expect, type Page } from '@playwright/test';
+import { loadApp } from './helpers';
 
-// Each describe is isolated per worker (separate process; per-test page launch / goto reset),
-// so the file's tests can fan out across the UI workers safely.
+// Every test gets its own context and page and boots the app once, so the file's tests can fan
+// out across the UI workers safely. The browser is Playwright's worker fixture, so neither its
+// launch nor its close is charged to a test.
 test.describe.configure({ mode: 'parallel' });
 
-const MOCK_SCRIPT = path.join(__dirname, 'mock-electron-api.js');
-const VITE_URL = `http://localhost:${process.env.PLAYWRIGHT_VITE_PORT || '5173'}`;
+// The clipboard permissions let navigator.clipboard.writeText resolve instead of throwing
+// NotAllowedError.
+test.use({ viewport: { width: 1920, height: 1080 }, permissions: ['clipboard-read', 'clipboard-write'] });
 
 /**
- * Launch a page with `__mockAgentListOverrides` applied for one or more
+ * Load the app with `__mockAgentListOverrides` applied for one or more
  * agents at once, so the agent grid renders each named agent with its own
  * given fields (e.g. `found:true, authenticated:false` for the "Not signed
  * in" variants).
  */
-async function launchWithAgentOverrides(overrides: Record<string, Record<string, unknown>>): Promise<{ browser: Browser; page: Page }> {
-  await waitForViteReady(VITE_URL);
-  const browser = await chromium.launch({ headless: true });
-  const context = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
-  const page = await context.newPage();
-
-  // Grant clipboard permission so navigator.clipboard.writeText resolves
-  // instead of throwing NotAllowedError.
-  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-
+async function openWithAgentOverrides(page: Page, overrides: Record<string, Record<string, unknown>>): Promise<void> {
   await page.addInitScript((agentOverrides: Record<string, Record<string, unknown>>) => {
-    (window as Record<string, unknown>).__mockAgentListOverrides = agentOverrides;
+    (window as unknown as Record<string, unknown>).__mockAgentListOverrides = agentOverrides;
   }, overrides);
-  await page.addInitScript({ path: MOCK_SCRIPT });
-
-  await gotoVite(page, VITE_URL);
-  await page.waitForLoadState('load');
-  await page.waitForSelector('text=Kangentic', { timeout: 15000 });
-  return { browser, page };
+  await loadApp(page);
 }
 
 /**
- * Launch a page with `__mockAgentListOverrides` applied for a single agent.
+ * Load the app with `__mockAgentListOverrides` applied for a single agent.
  * The mock's Claude Code stays found and signed in, so the named agent sits
  * beside a ready one.
  */
-async function launchWithAgentOverride(agentId: string, override: Record<string, unknown>): Promise<{ browser: Browser; page: Page }> {
-  return launchWithAgentOverrides({ [agentId]: override });
+async function openWithAgentOverride(page: Page, agentId: string, override: Record<string, unknown>): Promise<void> {
+  await openWithAgentOverrides(page, { [agentId]: override });
 }
 
 const CLAUDE_NOT_FOUND = { found: false, path: null, version: null };
@@ -61,15 +47,8 @@ async function expandSetup(page: Page): Promise<void> {
 // reads like an uninstalled one: no attention mark, and a plain Copy login link. The panel stays
 // collapsed, because the user can already run tasks.
 test.describe('Agent Auth Warning - Welcome Screen, another agent ready', () => {
-  let browser: Browser;
-  let page: Page;
-
-  test.afterEach(async () => {
-    await browser?.close();
-  });
-
-  test('a signed-out Kimi is a quiet card behind the collapsed panel, with a Copy login link', async () => {
-    ({ browser, page } = await launchWithAgentOverride('kimi', KIMI_SIGNED_OUT));
+  test('a signed-out Kimi is a quiet card behind the collapsed panel, with a Copy login link', async ({ page }) => {
+    await openWithAgentOverride(page, 'kimi', KIMI_SIGNED_OUT);
 
     await expect(page.locator('[data-testid="welcome-readiness"]')).toContainText('Found');
     await expandSetup(page);
@@ -100,8 +79,8 @@ test.describe('Agent Auth Warning - Welcome Screen, another agent ready', () => 
     await expect(claudeCard.locator('div.text-sm.font-medium')).not.toHaveClass(/text-fg-muted/);
   });
 
-  test('clicking Copy login writes "kimi login" to the clipboard and flips to "Copied!"', async () => {
-    ({ browser, page } = await launchWithAgentOverride('kimi', KIMI_SIGNED_OUT));
+  test('clicking Copy login writes "kimi login" to the clipboard and flips to "Copied!"', async ({ page }) => {
+    await openWithAgentOverride(page, 'kimi', KIMI_SIGNED_OUT);
     await expandSetup(page);
 
     const copyLink = page.locator('[data-testid="welcome-agent-kimi-copy-login"]');
@@ -112,10 +91,10 @@ test.describe('Agent Auth Warning - Welcome Screen, another agent ready', () => 
     expect(clipboardText).toBe('kimi login');
   });
 
-  test('signed-out cards follow the ready ones in list order, one third wide, each on one line', async () => {
+  test('signed-out cards follow the ready ones in list order, one third wide, each on one line', async ({ page }) => {
     // kimi (list index 8) and opencode (list index 9) both define probeAuth,
     // so both can legitimately be signed out at once beside the mock's Claude.
-    ({ browser, page } = await launchWithAgentOverrides({ kimi: KIMI_SIGNED_OUT, opencode: OPENCODE_SIGNED_OUT }));
+    await openWithAgentOverrides(page, { kimi: KIMI_SIGNED_OUT, opencode: OPENCODE_SIGNED_OUT });
     await expandSetup(page);
     await expect(page.locator('[data-testid="welcome-agent-opencode-copy-login"]')).toBeVisible();
 
@@ -164,11 +143,11 @@ test.describe('Agent Auth Warning - Welcome Screen, another agent ready', () => 
     expect.soft(geometry.copyRight, 'the Copy login link overflows the card').toBeLessThanOrEqual(geometry.signedOutRight);
   });
 
-  test('a signed-out Claude Code beside a ready Codex does not block: the header names the ready agent', async () => {
-    ({ browser, page } = await launchWithAgentOverrides({
+  test('a signed-out Claude Code beside a ready Codex does not block: the header names the ready agent', async ({ page }) => {
+    await openWithAgentOverrides(page, {
       claude: { authenticated: false },
       codex: { found: true, path: '/usr/bin/codex', version: '1.0.0' },
-    }));
+    });
 
     const readiness = page.locator('[data-testid="welcome-readiness"]');
     // The header counts only ready agents, so a lone ready one is named even though it is not the
@@ -179,8 +158,8 @@ test.describe('Agent Auth Warning - Welcome Screen, another agent ready', () => 
     await expect(page.locator('[data-testid="welcome-setup-toggle"]')).toHaveText(/Show setup/);
   });
 
-  test('Kimi signed in shows its version and no sign-in line', async () => {
-    ({ browser, page } = await launchWithAgentOverride('kimi', { ...KIMI_SIGNED_OUT, authenticated: true }));
+  test('Kimi signed in shows its version and no sign-in line', async ({ page }) => {
+    await openWithAgentOverride(page, 'kimi', { ...KIMI_SIGNED_OUT, authenticated: true });
     await expandSetup(page);
 
     const kimiCard = page.locator('[data-testid="welcome-agent-kimi"]');
@@ -189,35 +168,28 @@ test.describe('Agent Auth Warning - Welcome Screen, another agent ready', () => 
     await expect(kimiCard.locator('.text-attention')).toHaveCount(0);
   });
 
-  test('OpenCode with a null probe (it failed) or no probe at all is treated as signed in', async () => {
-    // null = probeAuth ran but returned null (EACCES, malformed JSON, missing file); undefined =
-    // the adapter has no probe. Neither may read as signed out.
-    for (const authenticated of [null, undefined]) {
-      const launched = await launchWithAgentOverride('opencode', { ...OPENCODE_SIGNED_OUT, authenticated });
-      try {
-        await expandSetup(launched.page);
-        const opencodeCard = launched.page.locator('[data-testid="welcome-agent-opencode"]');
-        await expect(opencodeCard.getByText('v1.14.25')).toBeVisible();
-        await expect(opencodeCard.getByText('Not signed in')).toHaveCount(0);
-      } finally {
-        await launched.browser.close();
-      }
-    }
-  });
+  // null = probeAuth ran but returned null (EACCES, malformed JSON, missing file); undefined =
+  // the adapter has no probe. Neither may read as signed out.
+  for (const { probe, authenticated } of [
+    { probe: 'a null probe (it failed)', authenticated: null },
+    { probe: 'no probe at all', authenticated: undefined },
+  ]) {
+    test(`OpenCode with ${probe} is treated as signed in`, async ({ page }) => {
+      await openWithAgentOverride(page, 'opencode', { ...OPENCODE_SIGNED_OUT, authenticated });
+      await expandSetup(page);
+
+      const opencodeCard = page.locator('[data-testid="welcome-agent-opencode"]');
+      await expect(opencodeCard.getByText('v1.14.25')).toBeVisible();
+      await expect(opencodeCard.getByText('Not signed in')).toHaveCount(0);
+    });
+  }
 });
 
 // With no agent ready, signing in is the user's next step: the panel opens, the row leads the grid
 // at full width with the attention mark, and its button shows the whole command.
 test.describe('Agent Auth Warning - Welcome Screen, no agent ready', () => {
-  let browser: Browser;
-  let page: Page;
-
-  test.afterEach(async () => {
-    await browser?.close();
-  });
-
-  test('a signed-out OpenCode as the only agent asks for sign-in with the attention mark', async () => {
-    ({ browser, page } = await launchWithAgentOverrides({ claude: CLAUDE_NOT_FOUND, opencode: OPENCODE_SIGNED_OUT }));
+  test('a signed-out OpenCode as the only agent asks for sign-in with the attention mark', async ({ page }) => {
+    await openWithAgentOverrides(page, { claude: CLAUDE_NOT_FOUND, opencode: OPENCODE_SIGNED_OUT });
 
     await expect(page.getByText('Sign in to OpenCode to run tasks.')).toBeVisible();
     await expect(page.locator('[data-testid="welcome-setup-toggle"]')).toHaveText(/Hide setup/);
@@ -230,8 +202,8 @@ test.describe('Agent Auth Warning - Welcome Screen, no agent ready', () => {
     await expect(copyButton).toContainText('opencode auth login');
   });
 
-  test('the sign-in row leads the grid and spans it, so its button and status stay on one line', async () => {
-    ({ browser, page } = await launchWithAgentOverrides({ claude: CLAUDE_NOT_FOUND, opencode: OPENCODE_SIGNED_OUT }));
+  test('the sign-in row leads the grid and spans it, so its button and status stay on one line', async ({ page }) => {
+    await openWithAgentOverrides(page, { claude: CLAUDE_NOT_FOUND, opencode: OPENCODE_SIGNED_OUT });
     await expect(page.locator('[data-testid="welcome-agent-opencode-copy-login"]')).toBeVisible();
 
     // Compare against a one-line sibling: the not-installed Claude card's status line.
@@ -267,8 +239,8 @@ test.describe('Agent Auth Warning - Welcome Screen, no agent ready', () => {
     expect.soft(geometry.copyRight, 'the Copy button overflows the card').toBeLessThanOrEqual(geometry.signedOutRight);
   });
 
-  test('clicking the Copy button writes "opencode auth login" to the clipboard and flips to "Copied!"', async () => {
-    ({ browser, page } = await launchWithAgentOverrides({ claude: CLAUDE_NOT_FOUND, opencode: OPENCODE_SIGNED_OUT }));
+  test('clicking the Copy button writes "opencode auth login" to the clipboard and flips to "Copied!"', async ({ page }) => {
+    await openWithAgentOverrides(page, { claude: CLAUDE_NOT_FOUND, opencode: OPENCODE_SIGNED_OUT });
 
     const copyButton = page.locator('[data-testid="welcome-agent-opencode-copy-login"]');
     await copyButton.click();

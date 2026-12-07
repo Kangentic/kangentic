@@ -9,18 +9,24 @@
  * answered for a ref, per page.
  */
 import { test, expect } from '@playwright/test';
-import { launchPage, createProject } from './helpers';
-import type { Browser, Page } from '@playwright/test';
+import { loadApp, createProject } from './helpers';
+import type { Page } from '@playwright/test';
 
 const PROJECT_NAME = `Base Ref Picker ${Date.now()}`;
 const TAGGED_SHA = 'b'.repeat(40);
-let browser: Browser;
+const VIEWPORT = { width: 1920, height: 1080 };
+// The shared page most tests drive. A test that needs a page of its own takes
+// Playwright's `page` fixture under another name.
 let page: Page;
 
-test.beforeAll(async () => {
-  const result = await launchPage();
-  browser = result.browser;
-  page = result.page;
+test.use({ viewport: VIEWPORT });
+
+// The browser is Playwright's worker fixture, so neither its launch nor its close
+// is charged to this hook or to a test.
+test.beforeAll(async ({ browser }) => {
+  const context = await browser.newContext({ viewport: VIEWPORT });
+  page = await context.newPage();
+  await loadApp(page);
   // Seeded before the first branch fetch, which the picker caches for 15s.
   await page.evaluate((taggedSha) => {
     const seeded = window as unknown as { __mockGitRefs: Record<string, unknown>; __mockGitLocalBranches: string[] };
@@ -39,7 +45,7 @@ test.beforeAll(async () => {
 });
 
 test.afterAll(async () => {
-  await browser?.close();
+  await page?.context().close();
 });
 
 async function openNewTaskDialog(): Promise<void> {
@@ -286,124 +292,108 @@ test('a custom branch name that is a local-only listed branch reads as checked o
   await page.locator('input[placeholder="Task title"]').waitFor({ state: 'hidden', timeout: 2000 });
 });
 
-test('the Settings > Git default base picker takes branches only: no Use row, and Enter does nothing', async () => {
-  const settingsPage = await launchPage();
-  try {
-    await createProject(settingsPage.page, `Base Ref Settings ${Date.now()}`);
-    await settingsPage.page.locator('[data-testid="settings-button"]').click();
-    await settingsPage.page.getByRole('button', { name: 'Git', exact: true }).click();
+test('the Settings > Git default base picker takes branches only: no Use row, and Enter does nothing', async ({ page: settingsPage }) => {
+  await loadApp(settingsPage);
+  await createProject(settingsPage, `Base Ref Settings ${Date.now()}`);
+  await settingsPage.locator('[data-testid="settings-button"]').click();
+  await settingsPage.getByRole('button', { name: 'Git', exact: true }).click();
 
-    const trigger = settingsPage.page.locator('[data-testid="branch-picker-input"]');
-    await trigger.click();
-    const search = settingsPage.page.locator('[data-testid="branch-picker-search"]');
-    await expect(search).toHaveAttribute('placeholder', 'Search branches...');
-    await expect(settingsPage.page.locator('[data-testid="branch-picker-dropdown"] button', { hasText: 'develop' })).toBeVisible();
+  const trigger = settingsPage.locator('[data-testid="branch-picker-input"]');
+  await trigger.click();
+  const search = settingsPage.locator('[data-testid="branch-picker-search"]');
+  await expect(search).toHaveAttribute('placeholder', 'Search branches...');
+  await expect(settingsPage.locator('[data-testid="branch-picker-dropdown"] button', { hasText: 'develop' })).toBeVisible();
 
-    const before = await trigger.textContent();
-    await search.fill('deadbeef1');
-    await expect(settingsPage.page.locator('[data-testid="branch-picker-use-typed"]')).toHaveCount(0);
-    await search.press('Enter');
+  const before = await trigger.textContent();
+  await search.fill('deadbeef1');
+  await expect(settingsPage.locator('[data-testid="branch-picker-use-typed"]')).toHaveCount(0);
+  await search.press('Enter');
 
-    // Nothing was taken or asked: the menu is still open on the same setting.
-    await expect(settingsPage.page.locator('[data-testid="branch-picker-dropdown"]')).toBeVisible();
-    await expect(trigger).toHaveText(before ?? '');
-    const asked = await settingsPage.page.evaluate(
-      () => ((window as unknown as HeldChecksWindow).__mockGitResolveRefCalls ?? []).map((call) => call.ref),
-    );
-    expect(asked).not.toContain('deadbeef1');
-  } finally {
-    await settingsPage.browser.close();
-  }
+  // Nothing was taken or asked: the menu is still open on the same setting.
+  await expect(settingsPage.locator('[data-testid="branch-picker-dropdown"]')).toBeVisible();
+  await expect(trigger).toHaveText(before ?? '');
+  const asked = await settingsPage.evaluate(
+    () => ((window as unknown as HeldChecksWindow).__mockGitResolveRefCalls ?? []).map((call) => call.ref),
+  );
+  expect(asked).not.toContain('deadbeef1');
 });
 
 // Sentry DESKTOP-67: in a folder git does not trust, main rejects the branch list
 // with git's own refusal, and the picker opened on "No branches found" instead.
 // Its own page: the shared one has cached a branch list for 15s.
-test('a branch list git refused shows git\'s own refusal in place of the empty list', async () => {
-  const refusedPage = await launchPage();
+test('a branch list git refused shows git\'s own refusal in place of the empty list', async ({ page: refusedPage }) => {
   const refusal = [
     "fatal: detected dubious ownership in repository at '//wsl.localhost/Ubuntu/home/dev/project'",
     'To add an exception for this directory, call:',
     '',
     "\tgit config --global --add safe.directory '%(prefix)///wsl.localhost/Ubuntu/home/dev/project'",
   ].join('\n');
-  try {
-    await refusedPage.page.evaluate((refusalText) => {
-      // The shape Electron gives a RefusalError main threw.
-      window.electronAPI.git.listBranches = async () => {
-        throw new Error(`Error invoking remote method 'git:listBranches': RefusalError: ${refusalText}`);
-      };
-    }, refusal);
-    await createProject(refusedPage.page, `Base Ref Refused ${Date.now()}`);
-    await refusedPage.page.locator('[data-swimlane-name="To Do"]').locator('text=Add task').click();
-    await refusedPage.page.locator('[data-testid="branch-picker-chip"]').click();
+  await loadApp(refusedPage);
+  await refusedPage.evaluate((refusalText) => {
+    // The shape Electron gives a RefusalError main threw.
+    window.electronAPI.git.listBranches = async () => {
+      throw new Error(`Error invoking remote method 'git:listBranches': RefusalError: ${refusalText}`);
+    };
+  }, refusal);
+  await createProject(refusedPage, `Base Ref Refused ${Date.now()}`);
+  await refusedPage.locator('[data-swimlane-name="To Do"]').locator('text=Add task').click();
+  await refusedPage.locator('[data-testid="branch-picker-chip"]').click();
 
-    const listError = refusedPage.page.locator('[data-testid="branch-picker-list-error"]');
-    await expect(listError).toBeVisible();
-    // As git wrote it, with the command on its own line, and nothing in front of it.
-    expect(await listError.evaluate((element) => element.textContent)).toBe(refusal);
-    await expect(refusedPage.page.getByText('No branches found')).toHaveCount(0);
-  } finally {
-    await refusedPage.browser.close();
-  }
+  const listError = refusedPage.locator('[data-testid="branch-picker-list-error"]');
+  await expect(listError).toBeVisible();
+  // As git wrote it, with the command on its own line, and nothing in front of it.
+  expect(await listError.evaluate((element) => element.textContent)).toBe(refusal);
+  await expect(refusedPage.getByText('No branches found')).toHaveCount(0);
 });
 
 // Only a RefusalError carries text meant for the screen. Any other rejection keeps
 // the empty list, so a raw Electron error never shows in the picker.
-test('a branch list that failed for another reason keeps the empty list and shows no refusal', async () => {
-  const failedPage = await launchPage();
-  try {
-    await failedPage.page.evaluate(() => {
-      window.electronAPI.git.listBranches = async () => {
-        throw new Error("Error invoking remote method 'git:listBranches': Error: boom");
-      };
-    });
-    await createProject(failedPage.page, `Base Ref Failed ${Date.now()}`);
-    await failedPage.page.locator('[data-swimlane-name="To Do"]').locator('text=Add task').click();
-    await failedPage.page.locator('[data-testid="branch-picker-chip"]').click();
+test('a branch list that failed for another reason keeps the empty list and shows no refusal', async ({ page: failedPage }) => {
+  await loadApp(failedPage);
+  await failedPage.evaluate(() => {
+    window.electronAPI.git.listBranches = async () => {
+      throw new Error("Error invoking remote method 'git:listBranches': Error: boom");
+    };
+  });
+  await createProject(failedPage, `Base Ref Failed ${Date.now()}`);
+  await failedPage.locator('[data-swimlane-name="To Do"]').locator('text=Add task').click();
+  await failedPage.locator('[data-testid="branch-picker-chip"]').click();
 
-    await expect(failedPage.page.getByText('No branches found')).toBeVisible();
-    await expect(failedPage.page.locator('[data-testid="branch-picker-list-error"]')).toHaveCount(0);
-  } finally {
-    await failedPage.browser.close();
-  }
+  await expect(failedPage.getByText('No branches found')).toBeVisible();
+  await expect(failedPage.locator('[data-testid="branch-picker-list-error"]')).toHaveCount(0);
 });
 
 // A refusal is not cached: the next open asks again, and the answer replaces it.
-test('a picker reopened after a refusal shows the branches once git answers', async () => {
-  const reopenPage = await launchPage();
-  try {
-    await reopenPage.page.evaluate(() => {
-      const original = window.electronAPI.git.listBranches;
-      (window as unknown as { __restoreListBranches: () => void }).__restoreListBranches = () => {
-        window.electronAPI.git.listBranches = original;
-      };
-      window.electronAPI.git.listBranches = async () => {
-        throw new Error("Error invoking remote method 'git:listBranches': RefusalError: fatal: detected dubious ownership in repository at '/mock/repo'");
-      };
-    });
-    await createProject(reopenPage.page, `Base Ref Reopen ${Date.now()}`);
-    await reopenPage.page.locator('[data-swimlane-name="To Do"]').locator('text=Add task').click();
-    const chip = reopenPage.page.locator('[data-testid="branch-picker-chip"]');
-    await chip.click();
-    const listError = reopenPage.page.locator('[data-testid="branch-picker-list-error"]');
-    await expect(listError).toBeVisible();
+test('a picker reopened after a refusal shows the branches once git answers', async ({ page: reopenPage }) => {
+  await loadApp(reopenPage);
+  await reopenPage.evaluate(() => {
+    const original = window.electronAPI.git.listBranches;
+    (window as unknown as { __restoreListBranches: () => void }).__restoreListBranches = () => {
+      window.electronAPI.git.listBranches = original;
+    };
+    window.electronAPI.git.listBranches = async () => {
+      throw new Error("Error invoking remote method 'git:listBranches': RefusalError: fatal: detected dubious ownership in repository at '/mock/repo'");
+    };
+  });
+  await createProject(reopenPage, `Base Ref Reopen ${Date.now()}`);
+  await reopenPage.locator('[data-swimlane-name="To Do"]').locator('text=Add task').click();
+  const chip = reopenPage.locator('[data-testid="branch-picker-chip"]');
+  await chip.click();
+  const listError = reopenPage.locator('[data-testid="branch-picker-list-error"]');
+  await expect(listError).toBeVisible();
 
-    // Close the menu (the dialog stays), let git answer, open it again.
-    await chip.click();
-    await expect(reopenPage.page.locator('[data-testid="branch-picker-dropdown"]')).toBeHidden();
-    await reopenPage.page.evaluate(() => {
-      (window as unknown as { __restoreListBranches: () => void }).__restoreListBranches();
-    });
-    await chip.click();
+  // Close the menu (the dialog stays), let git answer, open it again.
+  await chip.click();
+  await expect(reopenPage.locator('[data-testid="branch-picker-dropdown"]')).toBeHidden();
+  await reopenPage.evaluate(() => {
+    (window as unknown as { __restoreListBranches: () => void }).__restoreListBranches();
+  });
+  await chip.click();
 
-    await expect(
-      reopenPage.page.locator('[data-testid="branch-picker-dropdown"] button', { hasText: 'develop' }),
-    ).toBeVisible();
-    await expect(listError).toHaveCount(0);
-  } finally {
-    await reopenPage.browser.close();
-  }
+  await expect(
+    reopenPage.locator('[data-testid="branch-picker-dropdown"] button', { hasText: 'develop' }),
+  ).toBeVisible();
+  await expect(listError).toHaveCount(0);
 });
 
 test('a tag base in the project folder with no branch name holds Create until a branch is named', async () => {
