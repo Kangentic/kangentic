@@ -36,9 +36,20 @@ import { declineExternalClaudeMdImports, ensureClaudeSpawnConfig, removeWorktree
 import { ClaudeAdapter } from '../../src/main/agent/adapters/claude/claude-adapter';
 import { CLAUDE_ACCOUNT_SUPPORT } from '../../src/main/agent/adapters/claude/accounts';
 import { provisionAccountFolder } from '../../src/main/accounts/account-folder';
-import type { CliPlace } from '../../src/main/agent/shared/cli-target';
+import { cliPathForTarget, type CliPlace } from '../../src/main/agent/shared/cli-target';
+import { physicalPathSync } from '../../src/main/agent/adapters/claude/physical-path';
+import { toForwardSlash } from '../../src/shared/paths';
 
 describe('declineExternalClaudeMdImports: the dev preview answers the imports question', () => {
+  /** A preview project as `scripts/dev.js` makes one: a clone of its own inside a checkout. */
+  function makePreviewProject(): string {
+    const checkout = path.join(tmpHome, 'checkout');
+    const previewProject = path.join(checkout, '.kangentic', 'data', 'preview-projects', 'project-1');
+    fs.mkdirSync(path.join(checkout, '.git'), { recursive: true });
+    fs.mkdirSync(path.join(previewProject, '.git'), { recursive: true });
+    return previewProject;
+  }
+
   it('records the question as answered no on the project entry, keeps its trust, and writes once', async () => {
     const project = '/projects/preview-project';
     await ensureClaudeSpawnConfig(project);
@@ -64,8 +75,7 @@ describe('declineExternalClaudeMdImports: the dev preview answers the imports qu
     // The boot's answer does not last when the preview's Claude home is another app's account
     // folder: that app drops the entry on its next account refresh, and the next spawn there
     // stopped on the prompt. Trust is rewritten by every spawn, so the answer has to be too.
-    const previewProject = '/projects/checkout/.kangentic/data/preview-projects/project-1';
-    const worktree = `${previewProject}/.kangentic/worktrees/fix-bug-abcd1234`;
+    const worktree = path.join(makePreviewProject(), '.kangentic', 'worktrees', 'fix-bug-abcd1234');
     await ensureClaudeSpawnConfig(worktree);
 
     const projects = readClaudeJson().projects as Record<string, Record<string, unknown>>;
@@ -83,7 +93,7 @@ describe('declineExternalClaudeMdImports: the dev preview answers the imports qu
     expect(projects[worktreeKey ?? ''].hasTrustDialogAccepted).toBe(true);
   });
 
-  it('a spawn through a WSL place in a preview project answers no external imports question and makes no root entry', async () => {
+  it('a spawn through a WSL place in a preview project answers no external imports question', async () => {
     // The distro's own ~/.claude.json is a different file with its own keys, so the native
     // preview-root answer must not be written there. The share is this test's temp home.
     const place: CliPlace = {
@@ -94,13 +104,13 @@ describe('declineExternalClaudeMdImports: the dev preview answers the imports qu
         uncRoot: '\\\\wsl.localhost\\Ubuntu', interactivePath: '/usr/bin', env: {}, networkingMode: 'nat',
       },
     };
-    const previewProject = '/projects/checkout/.kangentic/data/preview-projects/project-1';
-    const worktree = `${previewProject}/.kangentic/worktrees/fix-bug-abcd1234`;
+    const worktree = path.join(makePreviewProject(), '.kangentic', 'worktrees', 'fix-bug-abcd1234');
     await ensureClaudeSpawnConfig(worktree, place);
 
     const projects = readClaudeJson().projects as Record<string, Record<string, unknown>>;
     expect(Object.keys(projects).find((key) => key.endsWith('/fix-bug-abcd1234')), 'the worktree is still trusted').toBeDefined();
-    expect(Object.keys(projects).find((key) => key.endsWith('/preview-projects/project-1')), 'no preview root entry').toBeUndefined();
+    // The distro's file trusts the repository like any other, with none of the preview's answer.
+    expect(Object.keys(projects).find((key) => key.endsWith('/preview-projects/project-1')), 'the repository is trusted').toBeDefined();
     for (const entry of Object.values(projects)) {
       expect(entry).not.toHaveProperty('hasClaudeMdExternalIncludesWarningShown');
       expect(entry).not.toHaveProperty('hasClaudeMdExternalIncludesApproved');
@@ -929,10 +939,14 @@ describe('ensureMcpServerTrust', () => {
     };
     fs.writeFileSync(claudeJsonPath(), JSON.stringify(existing));
 
-    // Record mtime before second call
-    const statBefore = fs.statSync(claudeJsonPath()).mtimeMs;
-
-    await ensureMcpServerTrust(projectPath);
+    // Already listed, so the file is not written again.
+    const renames = vi.spyOn(fs.promises, 'rename');
+    try {
+      await ensureMcpServerTrust(projectPath);
+      expect(renames).not.toHaveBeenCalled();
+    } finally {
+      renames.mockRestore();
+    }
 
     // Content should be unchanged
     const data = readClaudeJson();
@@ -1146,6 +1160,195 @@ describe('the entry of a folder Kangentic made and removed', () => {
 // ---------------------------------------------------------------------------
 // Concurrent access (serialization via withClaudeJsonLock)
 // ---------------------------------------------------------------------------
+
+/**
+ * Claude 2.1.337 keys folder trust by repository: a worktree's own `hasTrustDialogAccepted` no
+ * longer skips the dialog ("This folder is part of the repository at ..."), only the repository
+ * root's entry does. Without the root's entry every task worktree of an untrusted repository stops
+ * on a dialog no automated session can answer. The repositories here are the files git leaves (a
+ * `.git` folder, a worktree's `.git` file and its `commondir`), so no git runs.
+ */
+describe('the repository root: Claude 2.1.337 trusts a folder by its repository', () => {
+  const projectsOf = (filePath: string = claudeJsonPath()): Record<string, Record<string, unknown>> =>
+    (JSON.parse(fs.readFileSync(filePath, 'utf-8')) as { projects: Record<string, Record<string, unknown>> }).projects;
+  /** The key a spawn files a folder under on this computer. */
+  const keyOf = (folder: string): string => toForwardSlash(physicalPathSync(path.resolve(folder)));
+
+  function makeRepository(root: string): void {
+    fs.mkdirSync(path.join(root, '.git'), { recursive: true });
+  }
+
+  /** A linked worktree as `git worktree add` leaves it: a `.git` file into `<root>/.git/worktrees/<name>`. */
+  function makeLinkedWorktree(root: string, worktree: string, commonDirectory = '../..'): void {
+    const gitDirectory = path.join(root, '.git', 'worktrees', path.basename(worktree));
+    fs.mkdirSync(gitDirectory, { recursive: true });
+    fs.writeFileSync(path.join(gitDirectory, 'commondir'), `${commonDirectory}\n`);
+    fs.mkdirSync(worktree, { recursive: true });
+    fs.writeFileSync(path.join(worktree, '.git'), `gitdir: ${gitDirectory}\n`);
+  }
+
+  it('trusts a linked worktree\'s main checkout in the same write, and still gives the worktree the root\'s approvals', async () => {
+    const repo = path.join(tmpHome, 'repo');
+    const worktree = path.join(repo, '.kangentic', 'worktrees', 'task-1');
+    makeRepository(repo);
+    makeLinkedWorktree(repo, worktree);
+    fs.writeFileSync(claudeJsonPath(), JSON.stringify({ projects: { [keyOf(repo)]: { enabledMcpjsonServers: ['github'] } } }));
+
+    const renames = vi.spyOn(fs.promises, 'rename');
+    try {
+      await ensureClaudeSpawnConfig(worktree);
+      expect(renames).toHaveBeenCalledTimes(1);
+    } finally {
+      renames.mockRestore();
+    }
+
+    const projects = projectsOf();
+    expect(projects[keyOf(repo)].hasTrustDialogAccepted).toBe(true);
+    expect(projects[keyOf(worktree)].hasTrustDialogAccepted).toBe(true);
+    expect(projects[keyOf(worktree)].enabledMcpjsonServers).toEqual(['github', 'kangentic']);
+  });
+
+  it('trusts the repository above a project that is one of its subfolders', async () => {
+    const monorepo = path.join(tmpHome, 'monorepo');
+    const project = path.join(monorepo, 'packages', 'web');
+    makeRepository(monorepo);
+    fs.mkdirSync(project, { recursive: true });
+
+    await ensureClaudeSpawnConfig(project);
+
+    const projects = projectsOf();
+    expect(Object.keys(projects).sort()).toEqual([keyOf(monorepo), keyOf(project)].sort());
+    expect(projects[keyOf(monorepo)].hasTrustDialogAccepted).toBe(true);
+  });
+
+  it('writes one entry for a spawn at the root itself, and none for a folder in no repository', async () => {
+    const repo = path.join(tmpHome, 'repo');
+    makeRepository(repo);
+    await ensureClaudeSpawnConfig(repo);
+    expect(Object.keys(projectsOf())).toEqual([keyOf(repo)]);
+
+    const loose = path.join(tmpHome, 'loose');
+    fs.mkdirSync(loose);
+    await ensureClaudeSpawnConfig(loose);
+    expect(Object.keys(projectsOf()).sort()).toEqual([keyOf(repo), keyOf(loose)].sort());
+  });
+
+  // A dotfiles repository at the home holds every folder under it: trusting it would trust them all.
+  it('never trusts a repository that is the home folder', async () => {
+    makeRepository(tmpHome);
+    const project = path.join(tmpHome, 'projects', 'api');
+    fs.mkdirSync(project, { recursive: true });
+
+    await ensureClaudeSpawnConfig(project);
+
+    expect(Object.keys(projectsOf())).toEqual([keyOf(project)]);
+  });
+
+  it('keeps the user\'s own root entry, adds no kangentic approval to it, and writes nothing once it is trusted', async () => {
+    const repo = path.join(tmpHome, 'repo');
+    const worktree = path.join(repo, '.kangentic', 'worktrees', 'task-1');
+    makeRepository(repo);
+    makeLinkedWorktree(repo, worktree);
+    const ownEntry = {
+      allowedTools: ['Bash(npm test)'],
+      enabledMcpjsonServers: ['github'],
+      disabledMcpjsonServers: ['slack'],
+      hasClaudeMdExternalIncludesApproved: true,
+      hasClaudeMdExternalIncludesWarningShown: true,
+    };
+    fs.writeFileSync(claudeJsonPath(), JSON.stringify({ projects: { [keyOf(repo)]: ownEntry } }));
+
+    await ensureClaudeSpawnConfig(worktree);
+    expect(projectsOf()[keyOf(repo)]).toEqual({ ...ownEntry, hasTrustDialogAccepted: true });
+
+    const renames = vi.spyOn(fs.promises, 'rename');
+    try {
+      await ensureClaudeSpawnConfig(worktree);
+      expect(renames).not.toHaveBeenCalled();
+    } finally {
+      renames.mockRestore();
+    }
+  });
+
+  it('trusts no root for a bare repository\'s worktree, and a submodule\'s own folder for a submodule', async () => {
+    // The `.bare` layout: the common dir has no `.git` segment, and Claude keys it as `worktrees:<root>`.
+    const bareLayout = path.join(tmpHome, 'bare-layout');
+    const bareWorktree = path.join(bareLayout, 'main');
+    const bareGitDirectory = path.join(bareLayout, '.bare', 'worktrees', 'main');
+    fs.mkdirSync(bareGitDirectory, { recursive: true });
+    fs.writeFileSync(path.join(bareGitDirectory, 'commondir'), '../..\n');
+    fs.mkdirSync(bareWorktree, { recursive: true });
+    fs.writeFileSync(path.join(bareWorktree, '.git'), `gitdir: ${bareGitDirectory}\n`);
+    await ensureClaudeSpawnConfig(bareWorktree);
+    expect(Object.keys(projectsOf())).toEqual([keyOf(bareWorktree)]);
+
+    // A submodule's `.git` file names `<super>/.git/modules/<name>`, which has no `commondir`.
+    const superproject = path.join(tmpHome, 'super');
+    const submodule = path.join(superproject, 'vendor', 'lib');
+    const moduleGitDirectory = path.join(superproject, '.git', 'modules', 'lib');
+    fs.mkdirSync(moduleGitDirectory, { recursive: true });
+    fs.mkdirSync(path.join(submodule, 'src'), { recursive: true });
+    fs.writeFileSync(path.join(submodule, '.git'), `gitdir: ${moduleGitDirectory}\n`);
+    await ensureClaudeSpawnConfig(path.join(submodule, 'src'));
+    const projects = projectsOf();
+    expect(projects[keyOf(submodule)]?.hasTrustDialogAccepted).toBe(true);
+    expect(projects[keyOf(superproject)]).toBeUndefined();
+  });
+
+  it('keys the root as a WSL distro sees it, in the distro\'s file, and never trusts a repository at the distro\'s home', async () => {
+    const distroHome = path.join(tmpHome, 'distro-home');
+    fs.mkdirSync(distroHome);
+    const place: CliPlace = {
+      kind: 'wsl',
+      distro: 'Ubuntu',
+      facts: {
+        distro: 'Ubuntu', homeLinux: '/home/dev', homeUnc: distroHome,
+        uncRoot: '\\\\wsl.localhost\\Ubuntu', interactivePath: '/usr/bin', env: {}, networkingMode: 'nat',
+      },
+    };
+    const distroFile = path.join(distroHome, '.claude.json');
+    const repo = path.join(tmpHome, 'repo');
+    const worktree = path.join(repo, '.kangentic', 'worktrees', 'task-1');
+    makeRepository(repo);
+    makeLinkedWorktree(repo, worktree);
+
+    await ensureClaudeSpawnConfig(worktree, place);
+
+    expect(projectsOf(distroFile)[cliPathForTarget(path.resolve(repo), place)]?.hasTrustDialogAccepted).toBe(true);
+    expect(fs.existsSync(claudeJsonPath())).toBe(false);
+
+    makeRepository(distroHome);
+    const inDistroHome = path.join(distroHome, 'projects', 'api');
+    fs.mkdirSync(inDistroHome, { recursive: true });
+    await ensureClaudeSpawnConfig(inDistroHome, place);
+    expect(projectsOf(distroFile)[cliPathForTarget(path.resolve(distroHome), place)]).toBeUndefined();
+  });
+
+  // An account's file is derived from the home's at each refresh, which runs after the spawn's
+  // write. The refresh drops only Kangentic-made folders, so the root reaches every account and stays.
+  it('reaches an account folder at its refresh, and stays in both files after the worktree is removed', async () => {
+    const repo = path.join(tmpHome, 'repo');
+    const worktree = path.join(repo, '.kangentic', 'worktrees', 'task-1');
+    makeRepository(repo);
+    makeLinkedWorktree(repo, worktree);
+    const accountFolder = path.join(tmpHome, 'accounts', 'claude', '2');
+    const refresh = () => provisionAccountFolder({ accountFolder, defaultHome: path.join(tmpHome, '.claude'), entries: CLAUDE_ACCOUNT_SUPPORT.sharedEntries });
+    const accountProjects = () => projectsOf(path.join(accountFolder, '.claude.json'));
+
+    await ensureClaudeSpawnConfig(worktree);
+    await refresh();
+    expect(accountProjects()[keyOf(repo)]?.hasTrustDialogAccepted).toBe(true);
+
+    await new ClaudeAdapter().onWorktreeRemoved(worktree);
+    await refresh();
+    await refresh();
+
+    expect(projectsOf()[keyOf(worktree)]).toBeUndefined();
+    expect(accountProjects()[keyOf(worktree)]).toBeUndefined();
+    expect(projectsOf()[keyOf(repo)]?.hasTrustDialogAccepted).toBe(true);
+    expect(accountProjects()[keyOf(repo)]?.hasTrustDialogAccepted).toBe(true);
+  });
+});
 
 describe('Concurrent trust writes', () => {
   it('5 concurrent ensureWorktreeTrust calls - all entries present', async () => {

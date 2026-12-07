@@ -16,6 +16,8 @@ sources:
   - resource: tests/unit/project-delete-removed-worktrees.test.ts
   - resource: tests/unit/run-init-script.test.ts
   - resource: tests/unit/trust-manager.test.ts
+  - resource: tests/unit/claude-repository-root.test.ts
+  - resource: tests/unit/claude-remote-trust.test.ts
   - resource: tests/unit/hook-manager.test.ts
   - resource: tests/unit/session-queue.test.ts
   - resource: tests/unit/git-fetch-scheduler.test.ts
@@ -43,6 +45,7 @@ Unit tests (`tests/unit/`, run with `npm run test:unit`) cover the worktree stra
 - Preserves existing worktree entry fields while setting `hasTrustDialogAccepted`
 - Leaves malformed JSON untouched rather than replacing it
 - Files a directory reached through a symlink under its physical path on macOS and Linux (the trust dialog shows for an entry under the link), and leaves the path as given on Windows
+- Trusts the repository a spawn's folder belongs to (Claude 2.1.337 keys trust by repository): a linked worktree's main checkout, a monorepo above a subfolder project, a submodule's own folder. Never a repository at the home folder or the WSL distro's home, nor a bare repository's worktree. Keeps the user's root entry as it was, and carries the root into an account folder that keeps it after the worktree is removed
 
 Uses real temp files with mocked `os.homedir()`.
 

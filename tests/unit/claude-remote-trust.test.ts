@@ -64,7 +64,7 @@ afterEach(() => {
 describe('remoteClaudeSpawnPatch', () => {
   it('leaves a project trusted with the kangentic server enabled and the diff panel closed, as the local write does', () => {
     const data: Record<string, unknown> = {};
-    applyJsonPatch(data, remoteClaudeSpawnPatch('/home/dev/projects/api'));
+    applyJsonPatch(data, remoteClaudeSpawnPatch('/home/dev/projects/api', '/home/dev'));
     expect(data).toEqual({
       diffSidebarOpen: false,
       projects: {
@@ -86,17 +86,78 @@ describe('remoteClaudeSpawnPatch', () => {
         [worktree]: { allowedTools: ['Bash(git status)'] },
       },
     };
-    applyJsonPatch(data, remoteClaudeSpawnPatch(worktree));
+    applyJsonPatch(data, remoteClaudeSpawnPatch(worktree, '/home/dev'));
     const entry = (data.projects as Record<string, Record<string, unknown>>)[worktree];
     expect(entry.enabledMcpjsonServers).toEqual(['github', 'kangentic']);
     expect(entry.allowedTools).toEqual(['Bash(git status)']);
     expect(entry.hasTrustDialogAccepted).toBe(true);
   });
 
+  // Claude 2.1.337 keys folder trust by repository: without the root's entry a worktree session on
+  // the host stops on "This folder is part of the repository at ...", which no automated session answers.
+  it('trusts a worktree\'s project folder too, keeping the user\'s own root entry and adding no kangentic approval to it', () => {
+    const worktree = '/home/dev/projects/api/.kangentic/worktrees/fix-login';
+    const data: Record<string, unknown> = {
+      projects: { '/home/dev/projects/api': { enabledMcpjsonServers: ['github'], allowedTools: ['Bash(ls)'] } },
+    };
+    applyJsonPatch(data, remoteClaudeSpawnPatch(worktree, '/home/dev'));
+    const projects = data.projects as Record<string, Record<string, unknown>>;
+    expect(projects['/home/dev/projects/api']).toEqual({
+      enabledMcpjsonServers: ['github'],
+      allowedTools: ['Bash(ls)'],
+      disabledMcpjsonServers: [],
+      hasTrustDialogAccepted: true,
+    });
+    expect(projects[worktree].enabledMcpjsonServers).toEqual(['github', 'kangentic']);
+    expect(applyJsonPatch(data, remoteClaudeSpawnPatch(worktree, '/home/dev'))).toBe(false);
+  });
+
+  it('trusts no root for a directory outside a worktree, and never the host\'s home', () => {
+    const outside: Record<string, unknown> = {};
+    applyJsonPatch(outside, remoteClaudeSpawnPatch('/home/dev/projects/api', '/home/dev'));
+    expect(Object.keys(outside.projects as Record<string, unknown>)).toEqual(['/home/dev/projects/api']);
+
+    const worktreeAtHome = '/home/dev/.kangentic/worktrees/fix-login';
+    const atHome: Record<string, unknown> = {};
+    applyJsonPatch(atHome, remoteClaudeSpawnPatch(worktreeAtHome, '/home/dev/'));
+    expect(Object.keys(atHome.projects as Record<string, unknown>)).toEqual([worktreeAtHome]);
+  });
+
+  it('never trusts a root for a worktree folder at the host\'s root, which holds every home', () => {
+    const worktree = '/.kangentic/worktrees/fix-login';
+    const data: Record<string, unknown> = {};
+    applyJsonPatch(data, remoteClaudeSpawnPatch(worktree, '/home/dev'));
+    const projects = data.projects as Record<string, unknown>;
+    expect(Object.keys(projects)).toEqual([worktree]);
+    expect(projects['']).toBeUndefined();
+  });
+
+  it('never trusts a project folder that holds the host\'s home', () => {
+    const worktree = '/home/.kangentic/worktrees/fix-login';
+    const data: Record<string, unknown> = {};
+    applyJsonPatch(data, remoteClaudeSpawnPatch(worktree, '/home/dev'));
+    expect(Object.keys(data.projects as Record<string, unknown>)).toEqual([worktree]);
+  });
+
+  it('trusts a project folder whose name only starts like the home, since the prefix check needs the slash', () => {
+    // The home /home/dev2 starts with the root's text /home/dev but is a sibling folder, not inside it.
+    const worktree = '/home/dev/.kangentic/worktrees/fix-login';
+    const data: Record<string, unknown> = {};
+    applyJsonPatch(data, remoteClaudeSpawnPatch(worktree, '/home/dev2'));
+    const projects = data.projects as Record<string, Record<string, unknown>>;
+    expect(Object.keys(projects).sort()).toEqual(['/home/dev', worktree].sort());
+    expect(projects['/home/dev'].hasTrustDialogAccepted).toBe(true);
+
+    // And the reverse: a project /home/dev2 beside the home /home/dev is trusted too.
+    const reverse: Record<string, unknown> = {};
+    applyJsonPatch(reverse, remoteClaudeSpawnPatch('/home/dev2/.kangentic/worktrees/fix-login', '/home/dev'));
+    expect(Object.keys(reverse.projects as Record<string, unknown>)).toContain('/home/dev2');
+  });
+
   it('changes nothing the second time', () => {
     const data: Record<string, unknown> = {};
-    applyJsonPatch(data, remoteClaudeSpawnPatch('/home/dev/projects/api'));
-    expect(applyJsonPatch(data, remoteClaudeSpawnPatch('/home/dev/projects/api'))).toBe(false);
+    applyJsonPatch(data, remoteClaudeSpawnPatch('/home/dev/projects/api', '/home/dev'));
+    expect(applyJsonPatch(data, remoteClaudeSpawnPatch('/home/dev/projects/api', '/home/dev'))).toBe(false);
   });
 });
 
@@ -168,7 +229,7 @@ describe('ensureRemoteClaudeSpawnConfig', () => {
 
     expect(fs.readFileSync(path.join(worktreeLocal, '.claude', 'settings.local.json'), 'utf8')).toBe('{"permissions":{"allow":["Edit"]}}');
     const written = JSON.parse(fs.readFileSync(path.join(hostHome, '.claude.json'), 'utf8')) as { projects: Record<string, unknown> };
-    expect(Object.keys(written.projects)).toEqual([hostWorktree.replace(/\\/g, '/')]);
+    expect(Object.keys(written.projects).sort()).toEqual([hostProject, hostWorktree].map((folder) => folder.replace(/\\/g, '/')).sort());
   });
 
   it('refuses when the place has no connection to the host', async () => {

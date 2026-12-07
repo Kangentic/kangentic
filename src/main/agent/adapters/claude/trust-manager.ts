@@ -1,4 +1,5 @@
 import { promises as fsPromises } from 'node:fs';
+import * as os from 'node:os';
 import * as path from 'node:path';
 import { toForwardSlash } from '../../../../shared/paths';
 import { cliPathForTarget, type CliPlace } from '../../shared/cli-target';
@@ -6,6 +7,7 @@ import { folderExists, goneKangenticMadeFolders, isKangenticMadeFolder, previewP
 import { claudeJsonPath, isClaudeJsonLockError, withClaudeJsonLock } from './claude-json-lock';
 import { applyDiffPanelClosed } from './diff-panel';
 import { physicalPath } from './physical-path';
+import { claudeRepositoryRoot } from './repository-root';
 
 // Every ~/.claude.json read-modify-write in this adapter runs under one lock:
 // an in-process chain against our own writers, plus Claude's own
@@ -30,10 +32,15 @@ async function trustKey(directory: string, place: CliPlace | null): Promise<stri
 }
 
 /**
- * Mark a worktree trusted in a parsed ~/.claude.json, copying MCP server
- * approvals from its parent project entry. True when it changed anything.
+ * Mark a folder trusted in a parsed ~/.claude.json: a spawn's working
+ * directory, or the repository root Claude 2.1.337 keys trust by. A folder
+ * under `.kangentic/worktrees/` also gets its parent project's MCP server
+ * approvals; Claude 2.1.337 reads a worktree's project settings off its
+ * repository root's entry, so there the copy changes nothing, and it is kept
+ * for the CLIs before it. Every field already in the entry is kept. True when
+ * it changed anything.
  */
-function applyWorktreeTrust(data: Record<string, unknown>, resolvedPath: string): boolean {
+function applyFolderTrust(data: Record<string, unknown>, resolvedPath: string): boolean {
   if (!data.projects || typeof data.projects !== 'object') {
     data.projects = {};
   }
@@ -223,7 +230,7 @@ export async function updateClaudeJson(
  */
 export async function ensureWorktreeTrust(worktreePath: string, place: CliPlace | null = null): Promise<void> {
   const key = await trustKey(worktreePath, place);
-  await updateClaudeJson('worktree trust', (data) => applyWorktreeTrust(data, key), place);
+  await updateClaudeJson('worktree trust', (data) => applyFolderTrust(data, key), place);
 }
 
 /** Record the external-imports question as answered no for a project. True when it changed anything. */
@@ -291,24 +298,39 @@ export async function ensureMcpServerTrust(projectPath: string): Promise<void> {
  * A spawn inside a dev preview's throwaway project also answers the external
  * imports question no, on that project's root entry, where Claude keeps it
  * (`declineExternalClaudeMdImports` says why the boot's answer is not enough).
- * It trusts that root too. Since 2.1.337 Claude keys folder trust by the
- * repository a folder belongs to, so a task worktree's own entry no longer
- * skips the prompt: the dialog names the project root ("This folder is part of
- * the repository at ..."). The boot trusts the root, but the account refresh
- * drops that entry the same way it drops the imports answer.
+ *
+ * It also trusts the repository the directory belongs to. Since 2.1.337 Claude
+ * keys folder trust by repository: a worktree's own entry no longer skips the
+ * dialog ("This folder is part of the repository at ..."), and only the
+ * repository root's entry counts (`claudeRepositoryRoot` says which root, and
+ * which it never trusts, a repository holding the home folder among them). The
+ * root is trusted even above the project folder, for a project that is a
+ * monorepo's subfolder: a worktree is a checkout of that whole repository, and
+ * answering Claude's dialog yes would trust the same root. The root is the
+ * user's own entry, so it gets no `kangentic` MCP approval, and the removal and
+ * sweep below never drop it, since Kangentic did not make it. An account folder
+ * gets it from the home at its refresh, which runs after this write
+ * (`deriveClaudeAccountState` drops only Kangentic-made folders). A dev
+ * preview's project is a repository of its own, and the refresh does drop it,
+ * so this write is also what trusts it again after the boot's.
  */
 export async function ensureClaudeSpawnConfig(workingDirectory: string, place: CliPlace | null = null): Promise<void> {
   const key = await trustKey(workingDirectory, place);
   const previewRoot = place ? null : previewProjectRoot(path.resolve(workingDirectory));
   const previewKey = previewRoot === null ? null : await trustKey(previewRoot, null);
+  const homesNeverTrusted = place?.kind === 'wsl' ? [os.homedir(), place.facts.homeUnc] : [os.homedir()];
+  const repositoryRoot = await claudeRepositoryRoot(workingDirectory, homesNeverTrusted);
+  const repositoryKey = repositoryRoot === null ? null : await trustKey(repositoryRoot, place);
+  // A spawn at the root itself has one entry to trust, written by the first change below.
+  const rootKey = repositoryKey === key ? null : repositoryKey;
   await updateClaudeJson('spawn config', (data) => {
     // Every change applied, then one write if any changed.
     const changes = [
-      applyWorktreeTrust(data, key),
+      applyFolderTrust(data, key),
       applyMcpServerTrust(data, key),
       applyDiffPanelClosed(data),
       previewKey === null ? false : applyExternalImportsDeclined(data, previewKey),
-      previewKey === null ? false : applyWorktreeTrust(data, previewKey),
+      rootKey === null ? false : applyFolderTrust(data, rootKey),
     ];
     return changes.some(Boolean);
   }, place);
