@@ -12,3 +12,13 @@ export function networkCode(error: unknown): string | undefined {
   if (error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')) return 'ETIMEDOUT';
   return undefined;
 }
+
+/**
+ * An HTTP status that is no answer about the one issue or pull request a
+ * tracker was asked for: a refused or lapsed sign-in (401, 403), a timeout or
+ * rate limit (408, 429), or a server that is down (5xx). Each `getIssue` reads
+ * it as "unavailable", never as "not found".
+ */
+export function isNoAnswerStatus(status: number): boolean {
+  return status === 401 || status === 403 || status === 408 || status === 429 || status >= 500;
+}

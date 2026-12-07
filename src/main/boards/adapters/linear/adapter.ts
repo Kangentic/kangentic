@@ -13,7 +13,7 @@ import {
   prerequisiteToCheckCli,
   registerSourceUrlParser,
 } from '../../shared';
-import { networkCode } from '../../shared/network-error';
+import { isNoAnswerStatus, networkCode } from '../../shared/network-error';
 import type { ParsedIssueLink } from '../../../../shared/issue-reference';
 import { RefusalError } from '../../../../shared/refusal';
 import { LinearClient, NOT_CONNECTED_MESSAGE } from './client';
@@ -36,7 +36,7 @@ const NO_ANSWER_CODES: ReadonlySet<string> = new Set(['AUTHENTICATION_ERROR', 'F
 function isLinearNoAnswer(error: unknown): boolean {
   if (!(error instanceof LinearError)) return false;
   const { status, code } = error;
-  if (status === 401 || status === 403 || status === 408 || status === 429 || status >= 500) return true;
+  if (isNoAnswerStatus(status)) return true;
   if (code !== undefined && NO_ANSWER_CODES.has(code)) return true;
   return status === 400 && code !== undefined && /^[a-z_]+$/.test(code);
 }

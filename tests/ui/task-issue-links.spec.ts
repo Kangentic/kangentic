@@ -47,6 +47,8 @@ interface SeedTask {
   /** A running session, so the task window opens on its header and not the edit form. */
   running?: boolean;
   prNumber?: number;
+  /** The task's own pull request URL, when it is not on github.com. Wins over prNumber's URL. */
+  prUrl?: string;
   description?: string;
 }
 
@@ -86,7 +88,7 @@ function preConfigScript(seed: Seed): string {
           worktree_path: null, branch_name: null, base_branch: 'main', archived_at: null,
           created_at: timestamp, updated_at: timestamp,
           pr_number: entry.prNumber || null,
-          pr_url: entry.prNumber ? 'https://github.com/owner/repo/pull/' + entry.prNumber : null,
+          pr_url: entry.prUrl || (entry.prNumber ? 'https://github.com/owner/repo/pull/' + entry.prNumber : null),
           artifacts: (entry.artifacts || []).map(function (url) {
             return { url: url, name: null, source: 'user', added_at: timestamp };
           }),
@@ -495,6 +497,38 @@ test.describe('Editing issues', () => {
         add: [expect.objectContaining({ url: issueLink(12).url, tracker: 'github', display_id: '#12' })],
         remove: [issueLink(7).url],
       });
+    });
+  });
+
+  test('a Bitbucket pull request links as a row, and the task own one is refused in any casing (#1369)', async () => {
+    const page = await openBoard({
+      tasks: [{ id: 'task-bitbucket', title: 'Bitbucket links', lane: 'To Do', prUrl: 'https://bitbucket.org/acme/web/pull-requests/7' }],
+    });
+    await card(page, 'task-bitbucket').getByText('Bitbucket links').first().click();
+    await dialog(page).waitFor({ state: 'visible', timeout: 5000 });
+    const field = page.getByTestId('issues-field');
+    await expect(field).toBeVisible();
+    const rows = page.getByTestId('issue-link-row');
+    await page.getByTestId('issue-link-add').click();
+    const addInput = page.getByTestId('issue-link-add-input');
+    await expect(addInput).toBeFocused();
+
+    await test.step('the own pull request, pasted with www, other casing and a sub-page, is refused', async () => {
+      const pasted = 'https://www.bitbucket.org/Acme/Web/pull-requests/7/diff';
+      await addInput.fill(pasted);
+      await addInput.press('Enter');
+      await expect(page.getByTestId('issue-link-error')).toContainText('That is this task\'s own pull request. It is on the card already.');
+      await expect(addInput).toHaveValue(pasted);
+      await expect(rows).toHaveCount(0);
+    });
+
+    await test.step('another Bitbucket pull request is added as a row', async () => {
+      await addInput.fill('https://bitbucket.org/acme/api/pull-requests/3');
+      await addInput.press('Enter');
+      await expect(rows).toHaveCount(1);
+      await expect(rows.first()).toContainText('#3');
+      await expect(addInput).toHaveValue('');
+      await expect(page.getByTestId('issue-link-error')).toHaveCount(0);
     });
   });
 

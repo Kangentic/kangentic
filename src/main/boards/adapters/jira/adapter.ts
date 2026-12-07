@@ -23,7 +23,7 @@ import {
 } from '../../shared';
 import type { ParsedIssueLink } from '../../../../shared/issue-reference';
 import { RefusalError, SignInRefusedError } from '../../../../shared/refusal';
-import { networkCode } from '../../shared/network-error';
+import { isNoAnswerStatus, networkCode } from '../../shared/network-error';
 import { JiraClient, JiraHttpError, type JiraCommentRaw, type JiraPage } from './client';
 import { isJiraSignInAvailable } from './constants';
 import { loadJiraCredentials, type JiraSiteCredential } from './credential-store';
@@ -469,7 +469,7 @@ export class JiraAdapter implements BoardAdapter {
     } catch (error) {
       // A refused sign-in, a rate limit, a site that is down or sent a page that is
       // not JSON, or no network: none says anything about the issue.
-      if (error instanceof JiraHttpError && isNoAnswerStatus(error.status)) return { status: 'unavailable' };
+      if (error instanceof JiraHttpError && isJiraNoAnswerStatus(error.status)) return { status: 'unavailable' };
       if (error instanceof JiraRefreshUnavailableError || networkCode(error) !== undefined) return { status: 'unavailable' };
       throw error;
     }
@@ -537,12 +537,12 @@ async function downloadInBatches<Item>(
 }
 
 /**
- * A Jira status that is no answer about one issue: a refused or lapsed sign-in
- * (401, 403), a timeout or rate limit (408, 429), a site that is down (5xx), or a
- * 2xx whose body was a proxy's or SSO's page rather than JSON.
+ * A Jira status that is no answer about one issue: any status the shared
+ * `isNoAnswerStatus` names, or a 2xx whose body was a proxy's or SSO's page
+ * rather than JSON.
  */
-function isNoAnswerStatus(status: number): boolean {
-  return (status >= 200 && status < 300) || status === 401 || status === 403 || status === 408 || status === 429 || status >= 500;
+function isJiraNoAnswerStatus(status: number): boolean {
+  return (status >= 200 && status < 300) || isNoAnswerStatus(status);
 }
 
 /** The page map one query keeps in a cache, made on first use. */
