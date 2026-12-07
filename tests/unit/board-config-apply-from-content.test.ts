@@ -6,7 +6,8 @@
  * What a user loses if it breaks: a remote project registered with the default
  * columns instead of the team's board, a malformed file that silently applies half
  * a board (or nothing and says nothing), a local override that loses to the team
- * file, or a base branch that is reported blank.
+ * file, an older file's columns registered without their permission mode, or a
+ * base branch that is reported blank.
  *
  * Parsing and merging run for real. Only the database write is stubbed (same
  * pattern as board-config-on-applied.test.ts), so each test reads the config that
@@ -38,6 +39,7 @@ interface AppliedColumn {
   id: string;
   name: string;
   color?: string;
+  permissionMode?: string;
 }
 interface AppliedConfig {
   defaultBaseBranch?: string;
@@ -131,6 +133,23 @@ describe('BoardConfigManager.applyConfigFromContent', () => {
     expect(result.warnings).toHaveLength(1);
     expect(result.warnings[0]).toContain('kangentic.local.json');
     expect(appliedConfig().columns.map((column) => column.name)).toEqual(['To Do', 'Build', 'Done']);
+  });
+
+  it('reads an older file\'s permission keys in both files, as a file on this computer is read', () => {
+    const olderTeam = teamBoard({
+      columns: [
+        { id: TODO_ID, name: 'To Do', role: 'todo' },
+        { id: BUILD_ID, name: 'Build', permissionStrategy: 'bypass-permissions' },
+        { id: DONE_ID, name: 'Done', role: 'done' },
+      ],
+    });
+    const olderLocal = JSON.stringify({ columns: [{ id: DONE_ID, permissionMode: 'manual' }] });
+
+    manager.applyConfigFromContent('project-1', olderTeam, olderLocal);
+
+    const columns = appliedConfig().columns;
+    expect(columns.find((column) => column.id === BUILD_ID)?.permissionMode).toBe('bypassPermissions');
+    expect(columns.find((column) => column.id === DONE_ID)?.permissionMode).toBe('default');
   });
 
   it('returns undefined for a blank default base branch', () => {

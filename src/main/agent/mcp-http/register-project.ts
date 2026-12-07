@@ -341,7 +341,10 @@ async function readHostBoardFile(context: IpcContext, hostId: string, filePath: 
   } catch (error) {
     mcpCommandReporter.report(error, { tags: { command: 'register_project', step: 'host_board_read' } });
     const reason = error instanceof Error ? error.message : String(error);
-    warnings.push(`${path.posix.basename(filePath)} could not be read from the host, so the default columns were kept. ${reason}`);
+    const fileName = path.posix.basename(filePath);
+    // The team file is the board. Without the local file the team board still applies.
+    const consequence = fileName === LOCAL_FILE ? 'its overrides were not applied' : 'the default columns were kept';
+    warnings.push(`${fileName} could not be read from the host, so ${consequence}. ${reason}`);
     return null;
   }
 }
