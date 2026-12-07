@@ -93,6 +93,20 @@ const RESUME_MISS_LEAD = 'ERROR: No saved session found with ID ';
 /** The lead with its id captured. The lead holds no regex metacharacter, so it is used as written. */
 const RESUME_MISS = new RegExp(`^${RESUME_MISS_LEAD}([0-9a-fA-F-]{8,})\\.`);
 
+/**
+ * The start of the line Codex 0.174.0 prints for `codex resume <id>` of a
+ * conversation whose rollout it found and could not read, then exits 1 about
+ * 1.5 s in (openai/codex#64014; an emptied rollout in a PTY,
+ * `tests/fixtures/codex-0.174.0-resume-unreadable.txt`). 0.171.0 printed the
+ * resume miss above for the same file. The rest of the line is the store's own
+ * error chain with the rollout's path in it three times, which a terminal wraps.
+ *
+ * Deliberately not a missing conversation: the rollout is there and may hold
+ * turns, so `codexNamesMissingConversation` must not start the lineage fresh on
+ * it. The card says what happened and the user decides.
+ */
+const RESUME_UNREADABLE = /^Error: thread\/read failed: /;
+
 /** See `AgentAdapter.namesMissingConversation`. A line that starts with the refusal, for this id. */
 export function codexNamesMissingConversation(finalOutput: string, agentSessionId: string): boolean {
   const expected = `${RESUME_MISS_LEAD}${agentSessionId}.`;
@@ -110,6 +124,9 @@ export function describeCodexStartupFailure(finalOutput: string, _exitCode: numb
     // Three sentences under the notice's 200-character cap, the remedy last.
     return `Codex found no conversation to resume (session ${resumeMiss[1].slice(0, 8)}). Its history was cleaned up `
       + 'or moved. Move the task to To Do and back to start fresh.';
+  }
+  if (finalLinesOf(finalOutput).some((line) => RESUME_UNREADABLE.test(line))) {
+    return 'Codex could not read this conversation\'s saved history. Move the task to To Do and back to start fresh.';
   }
   const setupFailure = identifyCodexUserSetupFailure(finalOutput);
   if (!setupFailure) return null;

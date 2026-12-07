@@ -1,5 +1,8 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, it, expect } from 'vitest';
 import { cleanTranscriptForHandoff } from '../../src/main/agent/handoff/transcript-cleanup';
+import { stripAnsiEscapes } from '../../src/shared/ansi-strip';
 
 // ---------------------------------------------------------------------------
 // Realistic TUI transcript fixtures
@@ -625,6 +628,26 @@ describe('cleanTranscriptForHandoff', () => {
       // Planets 3-5 should appear only once (not from TUI redraws)
       const earthCount = (result.match(/Earth:/g) || []).length;
       expect(earthCount).toBe(1);
+    });
+
+    // The PTY bytes of one turn and an exit on codex-cli 0.174.0, captured with
+    // scripts/capture-codex-pty.js and stripped the way the transcript writer strips.
+    it('drops the four lines of the exit summary 0.174.0 prints', () => {
+      const ring = fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'codex-0.174.0-exit-summary.txt'), 'utf-8');
+      const stripped = stripAnsiEscapes(ring);
+      expect(stripped).toContain('To continue this session, run:');
+      expect(stripped).toMatch(/^ {2}codex resume 00000000-0000-4000-8000-000000000174\s*$/m);
+
+      const result = cleanTranscriptForHandoff(stripped, 'codex')!;
+      expect(result).toContain('OpenAI Codex');
+      expect(result).not.toMatch(/To continue this session/);
+      expect(result).not.toMatch(/codex resume/);
+      expect(result).not.toMatch(/Token usage/);
+    });
+
+    it('keeps an answer that talks about codex resume', () => {
+      const transcript = ['› how do I get back to a session', '', '• Run codex resume and pick it from the list.', ''].join('\n');
+      expect(cleanTranscriptForHandoff(transcript, 'codex')).toContain('Run codex resume and pick it from the list.');
     });
   });
 

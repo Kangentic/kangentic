@@ -17,6 +17,15 @@ const refusedRing = fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'code
 /** `codex resume <id>` of a conversation that does not exist, in a PTY on 0.171.0: exit 1 after 1.9 s. */
 const resumeMissRing = fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'codex-0.171.0-resume-missing.txt'), 'utf-8');
 const MISSING_ID = '00000000-0000-4000-8000-000000000000';
+/**
+ * The same two resumes on codex-cli 0.174.0, captured with scripts/capture-codex-pty.js: a
+ * conversation that does not exist (exit 1 after 1.4 s, the sentence 0.171.0 printed), and one
+ * whose rollout was emptied (exit 1 after 1.5 s, the new `thread/read failed` error of
+ * openai/codex#64014, where 0.171.0 printed the resume miss).
+ */
+const resumeMissRing174 = fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'codex-0.174.0-resume-missing.txt'), 'utf-8');
+const resumeUnreadableRing174 = fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'codex-0.174.0-resume-unreadable.txt'), 'utf-8');
+const CAPTURED_174_ID = '00000000-0000-4000-8000-000000000174';
 
 describe('Codex describeStartupFailure', () => {
   const adapter = new CodexAdapter();
@@ -42,6 +51,12 @@ describe('Codex describeStartupFailure', () => {
   it('names a resume of a conversation Codex has no record of', () => {
     expect(adapter.describeStartupFailure(resumeMissRing, 1)).toBe(
       'Codex found no conversation to resume (session 00000000). Its history was cleaned up or moved. Move the task to To Do and back to start fresh.',
+    );
+  });
+
+  it('names a resume of a conversation 0.174.0 found and could not read', () => {
+    expect(adapter.describeStartupFailure(resumeUnreadableRing174, 1)).toBe(
+      'Codex could not read this conversation\'s saved history. Move the task to To Do and back to start fresh.',
     );
   });
 
@@ -135,6 +150,17 @@ describe('Codex namesMissingConversation', () => {
   it('reads the refusal for the id it was told to resume, through the cursor escape inside it', () => {
     expect(adapter.namesMissingConversation(resumeMissRing, MISSING_ID)).toBe(true);
     expect(classifyLaunchOutput(resumeMissRing, adapter, MISSING_ID)).toBe('conversation_missing');
+  });
+
+  it('reads the refusal 0.174.0 prints, which has no escape inside it', () => {
+    expect(adapter.namesMissingConversation(resumeMissRing174, CAPTURED_174_ID)).toBe(true);
+    expect(classifyLaunchOutput(resumeMissRing174, adapter, CAPTURED_174_ID)).toBe('conversation_missing');
+  });
+
+  // The rollout is there and may hold turns, so the lineage must not start fresh on it.
+  it('does not read a rollout 0.174.0 could not read as a missing conversation', () => {
+    expect(adapter.namesMissingConversation(resumeUnreadableRing174, CAPTURED_174_ID)).toBe(false);
+    expect(classifyLaunchOutput(resumeUnreadableRing174, adapter, CAPTURED_174_ID)).toBe('other');
   });
 
   it('reads it when a narrow terminal wrapped the advice off the line', () => {
