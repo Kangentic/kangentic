@@ -262,6 +262,31 @@ describe('{{columns}}', () => {
       expect(columnsOf(workflow)).toContain('Columns on "kangentic.com", for tasks on that board:');
     });
 
+    // Start drops the plan, so a started workflow's other boards come from the tasks created on them.
+    it('describes a board a started workflow\'s task is on, with no plan left to name it', () => {
+      addSiteBoard();
+      const workflow = workflowWith({ draft: null });
+      const siteDb = harness.dbs.get('site') as Database.Database;
+      new TaskRepository(siteDb).create({
+        title: 'OAuth routes',
+        description: '',
+        swimlane_id: new SwimlaneRepository(siteDb).list().find((candidate) => candidate.role === 'todo')!.id,
+        workflow: {
+          workflow_id: workflow.id,
+          workflow_project_id: 'home',
+          route_start_swimlane_id: null,
+          route_last_swimlane_id: null,
+          skipped_swimlane_ids: [],
+          wait_swimlane_ids: [],
+          canvas_x: null,
+          canvas_y: null,
+          plan_approval: null,
+        },
+      });
+
+      expect(columnsOf(workflow)).toContain('Columns on "kangentic.com", for tasks on that board:');
+    });
+
     it('describes the home board alone when no other board is in the plan, and leaves out a board with no database', () => {
       expect(columnsOf(workflowWith({}))).toBe(describeColumnsForPlanning('home'));
 
