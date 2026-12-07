@@ -338,20 +338,17 @@ test.describe('Column Management', () => {
   });
 
   test('can add a new custom column', async () => {
-    const columnManagerButton = page.locator('[data-testid="column-manager-button"]');
-    if (await columnManagerButton.isVisible()) {
-      await columnManagerButton.click();
+    await page.locator('[data-testid="column-manager-button"]').click();
 
-      // The toolbar opens the manager on All columns; the rail's Add column adds a draft tab.
-      await expect(page.locator('[data-testid="board-manager-dialog"]')).toBeVisible({ timeout: 3000 });
-      await page.locator('[data-testid="board-manager-add-column"]').click();
-      const nameInput = page.locator('[data-testid="board-manager-name"]');
-      await expect(nameInput).toHaveValue('New column');
-      await nameInput.fill('Custom Stage');
-      await page.locator('[data-testid="board-manager-save"]').click();
-      await page.locator('[data-testid="board-manager-dialog"]').waitFor({ state: 'detached', timeout: 3000 });
-      await expect(page.locator('[data-swimlane-name="Custom Stage"]')).toBeVisible({ timeout: 3000 });
-    }
+    // The toolbar opens the manager on All columns; the rail's Add column adds a draft tab.
+    await expect(page.locator('[data-testid="board-manager-dialog"]')).toBeVisible({ timeout: 3000 });
+    await page.locator('[data-testid="board-manager-add-column"]').click();
+    const nameInput = page.locator('[data-testid="board-manager-name"]');
+    await expect(nameInput).toHaveValue('New column');
+    await nameInput.fill('Custom Stage');
+    await page.locator('[data-testid="board-manager-save"]').click();
+    await page.locator('[data-testid="board-manager-dialog"]').waitFor({ state: 'detached', timeout: 3000 });
+    await expect(page.locator('[data-swimlane-name="Custom Stage"]')).toBeVisible({ timeout: 3000 });
   });
 });
 
