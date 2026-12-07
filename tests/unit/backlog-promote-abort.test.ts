@@ -508,6 +508,20 @@ describe('BACKLOG_PROMOTE AbortError cleanup', () => {
 
     await vi.waitFor(() => { expect(mockLinkPR).toHaveBeenCalledTimes(1); });
     expect(mockLinkPR.mock.calls[0][1]).toEqual({ projectId: 'proj-1', taskId: 'task-promoted', force: true, preserveLinkOnNotFound: true });
+    // The board is told of the link itself: a resolve that cannot read the host
+    // (no sign-in yet) changes nothing, so this push is what draws the card's pill.
+    expect(context.mainWindow.webContents.send).toHaveBeenCalledWith(IPC.TASK_PR_LINK_CHANGED, 'proj-1');
+
+    // An item whose link was refused (another repository's PR) asks for neither.
+    mockLinkPR.mockClear();
+    mockLinkPromotedPullRequest.mockClear();
+    vi.mocked(context.mainWindow.webContents.send).mockClear();
+    await handler(null, { backlogTaskIds: ['backlog-1'], targetSwimlaneId: 'lane-doing' });
+    await vi.waitFor(() => { expect(mockLinkPromotedPullRequest).toHaveBeenCalledTimes(1); });
+    // The link runs in the background; a macrotask lets its continuation finish first.
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(mockLinkPR).not.toHaveBeenCalled();
+    expect(context.mainWindow.webContents.send).not.toHaveBeenCalledWith(IPC.TASK_PR_LINK_CHANGED, 'proj-1');
   });
 
   it('emits nothing for a promote that creates no task, because none of the requested backlog rows exist', async () => {
