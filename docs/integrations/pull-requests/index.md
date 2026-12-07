@@ -7,7 +7,7 @@
 ## Connectors
 
 * [GitHub connector](github.md) - How the gh-based connector detects PR URLs, maps state and merge readiness (mergeStateStatus, the check rollup classes, required checks not yet reported, the viewer's merge-bypass probe), filters commit-tier candidates, caps gh at three concurrent calls, names a remote project's repository without a checkout, and treats a repo mismatch, a usage error, or a folder that is not a git repository as unavailable.
-* [GitLab connector](gitlab.md) - How the GitLab merge request connector reuses Import's sign-in over REST instead of glab, owns gitlab.com and connected self-managed remotes, resolves by branch, number and commit with client-side ownership checks, folds detailed_merge_status and the head pipeline into readiness, lists jobs and bridges, creates merge requests, and turns a missing or read-only sign-in into the Backlog > Import Tasks fix.
+* [GitLab connector](gitlab.md) - How the GitLab merge request connector reuses Import's sign-in over REST instead of glab, owns gitlab.com and connected self-managed remotes, resolves by branch, number, commit and URL with client-side ownership checks, folds detailed_merge_status and the head pipeline into readiness, lists jobs and bridges, creates merge requests, and turns a missing or read-only sign-in into the Backlog > Import Tasks fix.
 * [Azure DevOps connector](azure-devops.md) - How the az-based connector parses Azure remotes, resolves by branch, number and the pullrequestquery commit tier that sees completed PRs only, builds the PR URL, folds mergeStatus and branch-policy evaluations into readiness, contains policy-fetch failures, and caps az at two concurrent calls.
 
 ## Linking and refresh
