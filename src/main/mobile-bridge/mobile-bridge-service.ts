@@ -349,7 +349,6 @@ export class MobileBridgeService extends EventEmitter {
         // desktop notification either.
         if (liveSession && isWorkflowAgentSession(liveSession)) return null;
         // A phone never sees a shell pane (#1302).
-        // A phone never sees a shell pane (#1302).
         if (liveSession && isShellPaneSession(liveSession)) return null;
         if (liveSession && isCommandTerminalSession(liveSession)) {
           return {

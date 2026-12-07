@@ -53,6 +53,16 @@ describe('findLiveSessionInDirectory', () => {
     expect(occupant).toBeUndefined();
   });
 
+  // #1302: a shell pane is the user's own terminal. Counted as an occupant, a
+  // shell left open in the project folder would block every branch switch there.
+  it('skips a shell pane open in the directory and returns the agent session beside it', () => {
+    const shellPane = session({ id: 'session-shell', taskId: 'shell-registry-id', shellFor: { kind: 'task', taskId: 'plain-task' } });
+    const plain = session({ id: 'session-plain', taskId: 'plain-task' });
+
+    expect(findLiveSessionInDirectory(contextWith([shellPane, plain]), PROJECT_ROOT)?.taskId).toBe('plain-task');
+    expect(findLiveSessionInDirectory(contextWith([shellPane]), PROJECT_ROOT)).toBeUndefined();
+  });
+
   it('returns the plain session when it is the only one', () => {
     const plain = session({ id: 'session-plain', taskId: 'plain-task' });
 
