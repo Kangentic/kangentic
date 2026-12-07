@@ -2,8 +2,13 @@
  * Connect Bitbucket in main: a token or a browser sign-in is checked against the
  * server by asking who it signs in as, saved only when Bitbucket accepts it, and
  * Bitbucket's refusal comes back with its own text so the dialog shows it as sent.
+ *
+ * The browser sign-in's return runs over a real loopback listener, with
+ * kangentic.com's side played by `helpers/kangentic-token-service.ts`. Nothing
+ * else exercises that handoff while the client id is empty.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import http from 'node:http';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn() },
@@ -19,7 +24,9 @@ vi.mock('../../src/main/boards/adapters/bitbucket/constants', async (importOrigi
 const { connectBitbucketToken, detectBitbucketServer, normalizeBitbucketBase, signInToBitbucket } =
   await import('../../src/main/boards/adapters/bitbucket/ipc-handlers');
 const { clearBitbucketProbeCache } = await import('../../src/main/boards/adapters/bitbucket/instance');
-const { buildBitbucketAuthorizeUrl, describeBitbucketSignInError } = await import('../../src/main/boards/adapters/bitbucket/oauth');
+const { buildBitbucketAuthorizeUrl, cancelBitbucketSignIn, describeBitbucketSignInError, signInWithBitbucket } =
+  await import('../../src/main/boards/adapters/bitbucket/oauth');
+const { serviceRedirect } = await import('./helpers/kangentic-token-service');
 type BitbucketCredential = import('../../src/main/boards/adapters/bitbucket/credential-store').BitbucketCredential;
 
 type Answer = { status: number; body: unknown; headers?: Record<string, string> };
@@ -247,6 +254,77 @@ describe('signInToBitbucket', () => {
     constants.signInAvailable = true;
     expect(await signInToBitbucket({ signIn: async () => ({ ok: false, cancelled: true }) }))
       .toEqual({ ok: false, code: 'cancelled' });
+  });
+});
+
+describe('signInWithBitbucket, the return from kangentic.com', () => {
+  // kangentic.com's side of the handoff, written out: a change to either value here
+  // is a change the website has to make too.
+  const CALLBACK_PATH = '/bitbucket/callback';
+  const SEAL_INFO = 'kangentic-bitbucket-oauth-v1';
+  const NOW = Date.parse('2026-11-17T00:00:00.000Z');
+  const ANSWER = JSON.stringify({ access_token: 'access-1', refresh_token: 'refresh-1', expires_in: 7200 });
+
+  function get(url: string): Promise<number> {
+    return new Promise((resolve, reject) => {
+      http.get(url, { agent: false }, (response) => {
+        response.resume();
+        resolve(response.statusCode ?? 0);
+      }).on('error', reject);
+    });
+  }
+
+  /** Start a sign-in and resolve with the `state` the consent page carries to kangentic.com. */
+  function startSignIn() {
+    constants.signInAvailable = true;
+    let resolveState: (state: string) => void = () => {};
+    const state = new Promise<string>((resolve) => { resolveState = resolve; });
+    const result = signInWithBitbucket({
+      openExternal: async (url) => resolveState(new URL(url).searchParams.get('state') ?? ''),
+      timeoutMs: 10_000,
+      now: () => NOW,
+    });
+    return { state, result };
+  }
+
+  afterEach(() => {
+    cancelBitbucketSignIn();
+  });
+
+  it('opens the tokens sealed to this attempt', async () => {
+    const { state, result } = startSignIn();
+    const redirect = await serviceRedirect(await state, CALLBACK_PATH, { plaintext: ANSWER, info: SEAL_INFO });
+    expect(await get(redirect)).toBe(200);
+    await expect(result).resolves.toEqual({
+      ok: true,
+      value: { accessToken: 'access-1', refreshToken: 'refresh-1', expiresAt: new Date(NOW + 7200 * 1000).toISOString() },
+    });
+  });
+
+  it('keeps waiting through a forged error with the wrong nonce', async () => {
+    const { state, result } = startSignIn();
+    const real = new URL(await serviceRedirect(await state, CALLBACK_PATH, { plaintext: ANSWER, info: SEAL_INFO }));
+    expect(await get(`http://127.0.0.1:${real.port}${CALLBACK_PATH}?error=access_denied&nonce=forged`)).toBe(400);
+    expect(await get(real.toString())).toBe(200);
+    expect((await result).ok).toBe(true);
+  });
+
+  it.each([
+    ['a declined approval', { error: 'access_denied' }, 'Bitbucket sign-in was declined.'],
+    ['an answer sealed for another provider', { plaintext: ANSWER, info: 'kangentic-jira-oauth-v1' }, "Kangentic's sign-in service failed."],
+    ['an answer with no refresh token', { plaintext: JSON.stringify({ access_token: 'access-1' }), info: SEAL_INFO }, "Bitbucket's answer had no refresh token."],
+  ])('ends %s with its line', async (_name, outcome, line) => {
+    const { state, result } = startSignIn();
+    await get(await serviceRedirect(await state, CALLBACK_PATH, outcome));
+    await expect(result).resolves.toEqual({ ok: false, cancelled: false, error: line });
+  });
+
+  it('opens no browser in a build without the client id', async () => {
+    const openExternal = vi.fn(async () => {});
+    await expect(signInWithBitbucket({ openExternal, timeoutMs: 10_000 })).resolves.toEqual({
+      ok: false, cancelled: false, error: 'Sign in with Bitbucket is not available in this build.',
+    });
+    expect(openExternal).not.toHaveBeenCalled();
   });
 });
 
