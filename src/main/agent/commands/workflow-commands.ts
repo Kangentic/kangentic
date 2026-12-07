@@ -10,7 +10,15 @@ import { TaskRepository } from '../../db/repositories/task-repository';
 import { requireWorkflowRuntimeContext } from '../../workflows/workflow-runtime';
 import { requestWorkflowAgentProjectAccess } from '../../workflows/workflow-agent';
 import { agentPathsOf } from '../../remote/host-paths';
-import { boardTaskLabel, describePlanApprovalForReply, describeState, describeWaitsForReply, formatWorkflow, listOf } from '../../workflows/workflow-format';
+import {
+  boardTaskLabel,
+  describePlanApprovalForReply,
+  describeRoutesForReply,
+  describeState,
+  describeWaitsForReply,
+  formatWorkflow,
+  listOf,
+} from '../../workflows/workflow-format';
 import { mcpCommandReporter } from '../mcp-http/tool-reporting';
 import {
   WorkflowRequestError,
@@ -404,7 +412,8 @@ export const handleSaveWorkflow: CommandHandler = async (params, context) => {
     const clauses = clauseAfterWrite('save_workflow', () => {
       const savedView = readWorkflow(runtime, context.projectId, saved.id);
       const listed = listedBoardWaits(savedView.tasks, tasks.map((task) => ({ key: task.key.trim(), wait: task.wait ?? [] })));
-      return [describePlanApprovalForReply(savedView), describeWaitsForReply(savedView.tasks, true, listed)].filter(Boolean).join(' ');
+      // A route left out stops at every gate on it, so the route clause says what each is for (#1375).
+      return [describePlanApprovalForReply(savedView), describeRoutesForReply(savedView.tasks, true, listed)].filter(Boolean).join(' ');
     });
     return {
       success: true,
@@ -431,7 +440,7 @@ export const handleStartWorkflow: CommandHandler = async (params, context) => {
     const finishedClause = finishedLabels.length > 0 ? ` Already in Done, counted as finished: ${listOf(finishedLabels)}.` : '';
     // Start is where a Manual plan column becomes a card that stops for a
     // person, so the reply names those tasks rather than leave it to a read.
-    const planApproval = clauseAfterWrite('start_workflow', () => [describePlanApprovalForReply(view), describeWaitsForReply(view.tasks, false)].filter(Boolean).join(' '));
+    const planApproval = clauseAfterWrite('start_workflow', () => [describePlanApprovalForReply(view), describeRoutesForReply(view.tasks, false)].filter(Boolean).join(' '));
     return {
       success: true,
       message: `Started "${result.workflow.title}": ${total} ${total === 1 ? 'task' : 'tasks'}, ${result.linkCount} ${result.linkCount === 1 ? 'link' : 'links'}. Tasks with nothing to wait for start as agent slots allow.${finishedClause}${superseded}${planApproval ? ` ${planApproval}` : ''}`,
@@ -531,8 +540,8 @@ export const handleAddWorkflowTask: CommandHandler = async (params, context) => 
       const addedTask = readWorkflow(runtime, context.projectId, workflow.id).tasks.find((task) => task.taskId === created.id);
       if (!addedTask) return '';
       const listed = listedBoardWaits([addedTask], [{ key: addedTask.key, wait: input.wait ?? [] }]);
-      const waits = describeWaitsForReply([addedTask], false, listed);
-      return `${addedTask.planApproval ? ` ${taskPlanApprovalSentence(addedTask.planApproval)}` : ''}${waits ? ` ${waits}` : ''}`;
+      const routes = describeRoutesForReply([addedTask], false, listed);
+      return `${addedTask.planApproval ? ` ${taskPlanApprovalSentence(addedTask.planApproval)}` : ''}${routes ? ` ${routes}` : ''}`;
     });
     return {
       success: true,

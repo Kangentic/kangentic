@@ -1,4 +1,4 @@
-import type { Project, Task } from '../../shared/types';
+import type { Project, Task, Workflow } from '../../shared/types';
 import { getExistingProjectDb } from '../db/database';
 import { isSqliteError } from '../db/sqlite-error';
 import { TaskRepository } from '../db/repositories/task-repository';
@@ -66,6 +66,24 @@ export function readWorkflowTasks(
     return tasks.map((task) => ({ projectId: project.id, board: project.name, task }));
   });
   return { tasks: found, unreadProjectIds, hiddenTasks };
+}
+
+/**
+ * The other boards a workflow plans on: every project one of its tasks is on
+ * (planned or created) and every one its agent asked to read
+ * (`agent_read_project_ids`), less its home, in that order and each once. What
+ * its agent reads (`readableProjectsOf`) and whose columns `{{columns}}`
+ * describes. A plain id read: callers decide which of them they can use.
+ */
+export function workflowBoardProjectIds(context: IpcContext, homeProjectId: string, workflow: Workflow): string[] {
+  const projectIds = new Set<string>();
+  for (const planned of workflow.draft?.tasks ?? []) {
+    if (planned.project_id) projectIds.add(planned.project_id);
+  }
+  for (const { projectId } of workflowTasks(context, homeProjectId, workflow.id)) projectIds.add(projectId);
+  for (const projectId of workflow.agent_read_project_ids) projectIds.add(projectId);
+  projectIds.delete(homeProjectId);
+  return [...projectIds];
 }
 
 /** The names of the hidden boards among these tasks, each once. */

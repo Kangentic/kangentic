@@ -1,7 +1,8 @@
+import type Database from 'better-sqlite3';
 import type { IpcContext } from '../ipc/ipc-context';
 import type { AutomationTrigger, ColumnAutomation, Swimlane, Workflow } from '../../shared/types';
 import type { TaskTemplateVarName } from '../../shared/task-template-vars';
-import { getProjectDb } from '../db/database';
+import { getExistingProjectDb, getProjectDb } from '../db/database';
 import { TaskRepository } from '../db/repositories/task-repository';
 import { TaskMoveRepository } from '../db/repositories/task-move-repository';
 import { AutomationRepository } from '../db/repositories/automation-repository';
@@ -16,7 +17,8 @@ import { isExpectedFailure } from '../analytics/handled-report';
 import { formatWorkflow } from './workflow-format';
 import { workflowEngineReporter } from './workflow-report';
 import { forwardMoveRowNames } from './workflow-step-condition';
-import { PERSON_GATE_LINE, boardWaitColumnIds } from './workflow-wait';
+import { PERSON_GATE_LINE, boardWaitColumnIds, columnPurpose } from './workflow-wait';
+import { workflowBoardProjectIds } from './workflow-tasks';
 
 /**
  * The first message a workflow's own agent gets, resolved from its template
@@ -63,16 +65,27 @@ function describeWait(lane: Swimlane, lanes: readonly Swimlane[], boardWait: boo
 }
 
 /**
- * `{{columns}}`: one line per column a task can visit (those between To Do and
- * Done), in board order, with what it runs, whether only a person moves a card
- * out of it, its purpose, its automations, and how many of the last finished
- * tasks went through it. The counts are left out until any task
- * has finished, so a new board says nothing it cannot back.
+ * One board's part of `{{columns}}`: one line per column a task can visit
+ * (those between To Do and Done), in board order, with what it runs, whether
+ * only a person moves a card out of it, its purpose, its automations, and how
+ * many of the last finished tasks went through it. The counts are left out
+ * until any task has finished, so a new board says nothing it cannot back.
  */
 export function describeColumnsForPlanning(projectId: string): string {
+  return describeBoardColumns(() => getProjectDb(projectId));
+}
+
+/**
+ * `describeColumnsForPlanning` on a board's database. `openDatabase` returns
+ * null for a board whose database file is gone, and that board has no lines.
+ */
+function describeBoardColumns(openDatabase: () => Database.Database | null): string {
+  let database: Database.Database | null;
   let lanes: Swimlane[];
   try {
-    lanes = new SwimlaneRepository(getProjectDb(projectId)).list();
+    database = openDatabase();
+    if (!database) return '';
+    lanes = new SwimlaneRepository(database).list();
   } catch (error) {
     // The workflow agent's first message then lists no columns, so it plans routes
     // against a board it was told nothing about.
@@ -90,7 +103,6 @@ export function describeColumnsForPlanning(projectId: string): string {
   let personGates = new Set<string>();
   let readRows = false;
   try {
-    const database = getProjectDb(projectId);
     if (doneLane) ({ finished, visits } = new TaskMoveRepository(database).recentFinishedColumnVisits(doneLane.id, RECENT_FINISHED_TASKS));
     const automationRepository = new AutomationRepository(database);
     for (const lane of routeLanes) {
@@ -114,9 +126,8 @@ export function describeColumnsForPlanning(projectId: string): string {
   return routeLanes.map((lane, index) => {
     const parts = [`${index + 1}. ${escapeXml(lane.name)}: ${describeRun(lane)}`];
     if (personGates.has(lane.id)) parts.push(PERSON_GATE_LINE);
-    // Collapsed to one line: `{{columns}}` is one line per column, and the
-    // description field is a textarea.
-    const purpose = lane.description?.replace(/\s+/g, ' ').trim();
+    // One line: `{{columns}}` is one line per column.
+    const purpose = columnPurpose(lane);
     if (purpose) parts.push(`Its purpose: ${escapeXml(purpose)}`);
     const automations = automationsByLane.get(lane.id) ?? [];
     if (automations.length > 0) parts.push(`Automations: ${automations.join(', ')}.`);
@@ -124,6 +135,66 @@ export function describeColumnsForPlanning(projectId: string): string {
     if (readRows) parts.push(describeWait(lane, lanes, personGates.has(lane.id), turnEndRowsByLane.get(lane.id) ?? []));
     return parts.join(' ');
   }).join('\n');
+}
+
+/**
+ * A board other than the home one, as `{{columns}}` names it. Its name, not the
+ * home board's "this board": a task on it routes through its own columns.
+ */
+function otherBoardHeading(name: string): string {
+  return `Columns on "${escapeXml(name)}"`;
+}
+
+/** Another board `{{columns}}` describes: its project id and name. */
+interface OtherBoard {
+  projectId: string;
+  name: string;
+}
+
+/**
+ * The other boards a workflow plans on that are still registered and shown.
+ * Read once per message: finding them reads every project's database.
+ */
+function otherBoardsOf(context: IpcContext, homeProjectId: string, workflow: Workflow): OtherBoard[] {
+  let projectIds: string[];
+  try {
+    projectIds = workflowBoardProjectIds(context, homeProjectId, workflow);
+  } catch (error) {
+    // The message then describes the home board alone, and a task on another board
+    // routes from the save reply's gate purposes and kangentic_list_columns.
+    workflowEngineReporter.report(error, { tags: { stage: 'other_boards_read' } });
+    return [];
+  }
+  return projectIds.flatMap((projectId) => {
+    const name = context.projectRepo.getById(projectId)?.name;
+    return name ? [{ projectId, name }] : [];
+  });
+}
+
+/**
+ * `{{columns}}` for a workflow: the home board's lines, then those of every
+ * other board the workflow plans on (`workflowBoardProjectIds`), each under its
+ * name. A task routes through its own board's columns, and planning a route on
+ * a board whose purposes it was never shown is how a task that draws nothing
+ * ended up stopped in a design column (#1375). A board whose project is gone or
+ * hidden (its SSH host was removed), or whose database file is missing, is left
+ * out: the read never creates a database.
+ *
+ * `inlineOtherBoards` false names each other board in one line and points at
+ * kangentic_list_columns instead, for a first message that would not fit on
+ * the command line (`renderFirstMessage`).
+ */
+function columnsText(homeLines: string, otherBoards: readonly OtherBoard[], inlineOtherBoards: boolean): string {
+  const sections = [homeLines];
+  for (const { projectId, name } of otherBoards) {
+    if (!inlineOtherBoards) {
+      sections.push(`${otherBoardHeading(name)}: read them with kangentic_list_columns, passing project "${escapeXml(name)}".`);
+      continue;
+    }
+    const lines = describeBoardColumns(() => getExistingProjectDb(projectId));
+    if (lines) sections.push(`${otherBoardHeading(name)}, for tasks on that board:\n${lines}`);
+  }
+  return sections.filter(Boolean).join('\n');
 }
 
 /**
@@ -162,24 +233,61 @@ export const WORKFLOW_AGENT_VARIABLE_NAMES = [
   'brief_xml',
 ] as const satisfies readonly TaskTemplateVarName[];
 
-/** The workflow agent's first message, from `template` with its variables filled in. */
+/**
+ * The workflow agent's first message, from `template` with its variables filled
+ * in. `reservedChars` is the command-line room a caller appends after it (the
+ * continue message's closing sentence), held back from the inline budget.
+ */
 export function buildWorkflowAgentFirstMessage(
   context: IpcContext,
   homeProjectId: string,
   workflow: Workflow,
   template: string,
+  reservedChars = 0,
 ): string {
+  return renderFirstMessage(readFirstMessageParts(context, homeProjectId, workflow), template, reservedChars);
+}
+
+/**
+ * What the first message is built from, read once: its variables with the
+ * other boards inlined, and the home board's lines and the other boards apart,
+ * so a render that has to point at the other boards reads no database again.
+ */
+interface FirstMessageParts {
+  variables: Record<(typeof WORKFLOW_AGENT_VARIABLE_NAMES)[number], string>;
+  homeLines: string;
+  otherBoards: OtherBoard[];
+}
+
+function readFirstMessageParts(context: IpcContext, homeProjectId: string, workflow: Workflow): FirstMessageParts {
   const project = context.projectRepo.getById(homeProjectId);
   const projectPath = project ? resolveProjectRoot(project.path) : '';
-  const variables: Record<(typeof WORKFLOW_AGENT_VARIABLE_NAMES)[number], string> = {
-    projectName: escapeXml(project?.name ?? ''),
-    // The agent runs on a remote project's host, where the row's path is an empty stand-in on another machine.
-    projectPath: escapeXml(project?.remote?.path ?? projectPath),
-    baseBranch: escapeXml(projectPath ? resolveProjectDefaultBaseBranch(context, projectPath) : 'main'),
-    columns: describeColumnsForPlanning(homeProjectId),
-    brief_xml: briefXmlOf(homeProjectId, workflow),
+  const homeLines = describeColumnsForPlanning(homeProjectId);
+  const otherBoards = otherBoardsOf(context, homeProjectId, workflow);
+  return {
+    variables: {
+      projectName: escapeXml(project?.name ?? ''),
+      // The agent runs on a remote project's host, where the row's path is an empty stand-in on another machine.
+      projectPath: escapeXml(project?.remote?.path ?? projectPath),
+      baseBranch: escapeXml(projectPath ? resolveProjectDefaultBaseBranch(context, projectPath) : 'main'),
+      columns: columnsText(homeLines, otherBoards, true),
+      brief_xml: briefXmlOf(homeProjectId, workflow),
+    },
+    homeLines,
+    otherBoards,
   };
-  return interpolateTaskTemplate(template, variables);
+}
+
+/** The first message from its parts, with `reservedChars` of command-line room held back. */
+function renderFirstMessage(parts: FirstMessageParts, template: string, reservedChars: number): string {
+  const message = interpolateTaskTemplate(template, parts.variables);
+  // The message rides the command line (8,191 characters under cmd.exe), and
+  // every other board's columns add to it. Past the budget each other board
+  // becomes one line pointing at kangentic_list_columns. That is as short as
+  // the other boards get: the template and the home board's lines stay whole,
+  // so a message they fill past the budget by themselves stays past it.
+  if (parts.otherBoards.length === 0 || commandLineLength(message) + reservedChars <= INLINE_PROMPT_BUDGET) return message;
+  return interpolateTaskTemplate(template, { ...parts.variables, columns: columnsText(parts.homeLines, parts.otherBoards, false) });
 }
 
 /**
@@ -237,13 +345,15 @@ export async function buildWorkflowAgentContinueMessage(
     // agent the first message of a new workflow: it planned from the brief again, and its
     // save replaced every task the user had shaped. So it is told to read the plan itself
     // before it saves anything.
+    const readItFirst = `This workflow may already have a saved plan, ${CONTINUE_ORIGINS[reason]}, and it could not be read for this message. Read it first with kangentic_get_workflow, and save nothing until you have: saving replaces the whole plan, so keep every task you are not changing. If it cannot be read, tell the user and stop.`;
     return [
-      buildWorkflowAgentFirstMessage(context, homeProjectId, workflow, template),
+      buildWorkflowAgentFirstMessage(context, homeProjectId, workflow, template, closingRoom(readItFirst)),
       '',
-      `This workflow may already have a saved plan, ${CONTINUE_ORIGINS[reason]}, and it could not be read for this message. Read it first with kangentic_get_workflow, and save nothing until you have: saving replaces the whole plan, so keep every task you are not changing. If it cannot be read, tell the user and stop.`,
+      readItFirst,
     ].join('\n');
   }
-  const firstMessage = buildWorkflowAgentFirstMessage(context, homeProjectId, workflow, template);
+  const parts = readFirstMessageParts(context, homeProjectId, workflow);
+  const firstMessage = renderFirstMessage(parts, template, 0);
   const origin = CONTINUE_ORIGINS[reason];
   const toBuildOn = 'Build on it instead of planning again: saving replaces the whole plan, so keep every task you are not changing. Reply in one line that you have the plan, and ask what the user wants to change.';
   const inlineMessage = [
@@ -262,11 +372,19 @@ export async function buildWorkflowAgentContinueMessage(
   // the budget the agent reads the plan itself; `kangentic_get_workflow`
   // answers with its own workflow's.
   if (commandLineLength(inlineMessage) > INLINE_PROMPT_BUDGET) {
+    const readItFirst = `This workflow already has a saved plan, ${origin}. Read it first with kangentic_get_workflow. ${toBuildOn}`;
+    // Rendered again with room for the sentence: other boards' columns can fill
+    // the first message to the budget by themselves.
     return [
-      firstMessage,
+      renderFirstMessage(parts, template, closingRoom(readItFirst)),
       '',
-      `This workflow already has a saved plan, ${origin}. Read it first with kangentic_get_workflow. ${toBuildOn}`,
+      readItFirst,
     ].join('\n');
   }
   return inlineMessage;
+}
+
+/** The command-line room a sentence appended after the first message takes, with the blank line before it. */
+function closingRoom(sentence: string): number {
+  return commandLineLength(`\n\n${sentence}`);
 }

@@ -21,10 +21,15 @@ const { runProjectMigrations } = await import('../../src/main/db/migrations/proj
 const { TaskRepository } = await import('../../src/main/db/repositories/task-repository');
 const { SwimlaneRepository } = await import('../../src/main/db/repositories/swimlane-repository');
 const { AutomationRepository } = await import('../../src/main/db/repositories/automation-repository');
-const { describeColumnsForPlanning } = await import('../../src/main/workflows/workflow-agent-prompt');
+const { WorkflowRepository } = await import('../../src/main/db/repositories/workflow-repository');
+const { buildWorkflowAgentFirstMessage, describeColumnsForPlanning } = await import('../../src/main/workflows/workflow-agent-prompt');
+const { INLINE_PROMPT_BUDGET, commandLineLength } = await import('../../src/main/agent/shared/prompt-budget');
 const { PERSON_GATE_LINE } = await import('../../src/main/workflows/workflow-wait');
+const { workflowEngineReporter } = await import('../../src/main/workflows/workflow-report');
 
 import { openTestDatabase } from './helpers/test-database';
+import type { IpcContext } from '../../src/main/ipc/ipc-context';
+import type { Workflow, WorkflowDraftTask } from '../../src/shared/types';
 
 describe('{{columns}}', () => {
   let db: Database.Database;
@@ -193,6 +198,151 @@ describe('{{columns}}', () => {
       new SwimlaneRepository(db).update({ id: lane('Code Review'), description: 'Reviews the branch.' });
       setTurnEndRows('Code Review', [{ name: 'Back', finalLine: 'Verdict: Blocked', targetColumn: 'Executing' }]);
       expect(lineOf('Code Review')).toContain(`${PERSON_GATE_LINE} Its purpose: Reviews the branch.`);
+    });
+  });
+
+  // #1375: a task on another project's board routes through that board's
+  // columns. The planner was shown only the home board's, so it routed such a
+  // task with none of that board's purposes.
+  describe('every board the workflow plans on', () => {
+    const projects = [
+      { id: 'home', name: 'kangentic', path: '/projects/home' },
+      { id: 'site', name: 'kangentic.com', path: '/projects/site' },
+      { id: 'gone', name: 'removed-board', path: '/projects/gone' },
+    ];
+    const context = {
+      projectRepo: {
+        listHidden: () => [],
+        list: () => projects,
+        getById: (id: string) => projects.find((project) => project.id === id),
+      },
+      boardConfigManager: { getDefaultBaseBranchForPath: () => 'main' },
+    } as unknown as IpcContext;
+    const SITE_PURPOSE = 'For work whose result a visitor looks at.';
+
+    /** `{{columns}}` as the first message fills it, from a template that is nothing else. */
+    function columnsOf(workflow: Workflow, reservedChars?: number): string {
+      return buildWorkflowAgentFirstMessage(context, 'home', workflow, '{{columns}}', reservedChars);
+    }
+
+    function addSiteBoard(): void {
+      const siteDb = openTestDatabase();
+      siteDb.exec('PRAGMA foreign_keys = ON');
+      runProjectMigrations(siteDb);
+      harness.dbs.set('site', siteDb);
+      const lanes = new SwimlaneRepository(siteDb);
+      const design = lanes.list().find((candidate) => candidate.name === 'Code Review')!;
+      lanes.update({ id: design.id, name: 'Design', description: SITE_PURPOSE });
+    }
+
+    function workflowWith(overrides: Partial<Workflow>): Workflow {
+      return { ...new WorkflowRepository(db).create({ title: 'Sign-in' }), ...overrides };
+    }
+
+    function plannedOn(projectId: string): WorkflowDraftTask {
+      return { key: 'routes', title: 'OAuth routes', project_id: projectId } as WorkflowDraftTask;
+    }
+
+    it('describes the home board, then a planned task\'s other board under its name, with its purposes', () => {
+      addSiteBoard();
+      const workflow = workflowWith({ draft: { tasks: [plannedOn('site')], links: [] } });
+
+      const text = columnsOf(workflow);
+
+      expect(text.startsWith(describeColumnsForPlanning('home'))).toBe(true);
+      const [, siteSection] = text.split('Columns on "kangentic.com", for tasks on that board:\n');
+      expect(siteSection).toBeDefined();
+      expect(siteSection.split('\n').find((line) => line.includes('. Design: '))).toContain(`Its purpose: ${SITE_PURPOSE}`);
+    });
+
+    it('describes a board the agent was granted before any task is on it', () => {
+      addSiteBoard();
+      const workflow = workflowWith({ agent_read_project_ids: ['site'] });
+
+      expect(columnsOf(workflow)).toContain('Columns on "kangentic.com", for tasks on that board:');
+    });
+
+    it('describes the home board alone when no other board is in the plan, and leaves out a board with no database', () => {
+      expect(columnsOf(workflowWith({}))).toBe(describeColumnsForPlanning('home'));
+
+      const workflow = workflowWith({ draft: { tasks: [plannedOn('gone')], links: [] } });
+      expect(columnsOf(workflow)).toBe(describeColumnsForPlanning('home'));
+      // The read never creates a database for it.
+      expect(harness.dbs.has('gone')).toBe(false);
+    });
+
+    it('leaves out a planned task\'s board whose project is no longer registered, though its database opens', () => {
+      const ghostDb = openTestDatabase();
+      ghostDb.exec('PRAGMA foreign_keys = ON');
+      runProjectMigrations(ghostDb);
+      harness.dbs.set('ghost', ghostDb);
+      const workflow = workflowWith({ draft: { tasks: [plannedOn('ghost')], links: [] } });
+
+      const text = columnsOf(workflow);
+
+      expect(text).toBe(describeColumnsForPlanning('home'));
+      expect(text).not.toContain('Columns on');
+    });
+
+    it('describes the home board alone and reports other_boards_read when the boards the workflow is on cannot be read', () => {
+      addSiteBoard();
+      const workflow = workflowWith({ draft: { tasks: [plannedOn('site')], links: [] } });
+      const unreadable = {
+        ...context,
+        projectRepo: {
+          ...context.projectRepo,
+          list: () => {
+            throw new Error('project list failed');
+          },
+        },
+      } as unknown as IpcContext;
+      const reportSpy = vi.spyOn(workflowEngineReporter, 'report').mockImplementation(() => undefined);
+      try {
+        const text = buildWorkflowAgentFirstMessage(unreadable, 'home', workflow, '{{columns}}');
+
+        expect(text).toBe(describeColumnsForPlanning('home'));
+        expect(reportSpy).toHaveBeenCalledWith(expect.any(Error), { tags: { stage: 'other_boards_read' } });
+      } finally {
+        reportSpy.mockRestore();
+      }
+    });
+
+    // The first message rides the command line (cmd.exe's 8,191 characters), and
+    // another board's columns can fill it by themselves. Past the budget, the
+    // other board is pointed at, so the agent can still start. The continue
+    // message appends a sentence after it, which `reservedChars` holds room for.
+    it('points at another board instead of inlining it when the first message would pass the budget', () => {
+      addSiteBoard();
+      const workflow = workflowWith({ draft: { tasks: [plannedOn('site')], links: [] } });
+      const inlineColumns = columnsOf(workflow);
+      expect(inlineColumns).toContain(SITE_PURPOSE);
+      // Measured as the command line carries it, so a `%` in a seeded column would not throw the fit off.
+      const exactFit = 'x'.repeat(INLINE_PROMPT_BUDGET - commandLineLength(inlineColumns) - 1);
+      const build = (filler: string, reservedChars?: number): string =>
+        buildWorkflowAgentFirstMessage(context, 'home', workflow, `${filler}\n{{columns}}`, reservedChars);
+
+      // Exactly the budget: the other board stays inline.
+      expect(commandLineLength(build(exactFit))).toBe(INLINE_PROMPT_BUDGET);
+      expect(build(exactFit)).toContain(SITE_PURPOSE);
+
+      // One past it, or one character held back for what a caller appends: pointed at.
+      for (const message of [build(`${exactFit}x`), build(exactFit, 1)]) {
+        expect(message).not.toContain(SITE_PURPOSE);
+        expect(message).toContain('read them with kangentic_list_columns, passing project "kangentic.com"');
+        expect(commandLineLength(message)).toBeLessThanOrEqual(INLINE_PROMPT_BUDGET);
+      }
+    });
+
+    it('points at kangentic_list_columns instead of inlining another board when asked to save room', () => {
+      addSiteBoard();
+      const workflow = workflowWith({ draft: { tasks: [plannedOn('site')], links: [] } });
+
+      // Every character held back, so the other board cannot be inlined.
+      const text = columnsOf(workflow, INLINE_PROMPT_BUDGET);
+
+      expect(text.startsWith(describeColumnsForPlanning('home'))).toBe(true);
+      expect(text).toContain('Columns on "kangentic.com": read them with kangentic_list_columns, passing project "kangentic.com".');
+      expect(text).not.toContain(SITE_PURPOSE);
     });
   });
 });

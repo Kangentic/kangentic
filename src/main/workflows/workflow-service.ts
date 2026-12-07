@@ -75,6 +75,7 @@ import {
   askedWaits,
   boardWaitReader,
   type BoardWaitReader,
+  columnPurpose,
   refuseWaitIds,
   resolveWaitNames,
   splitPlanStepWaits,
@@ -113,6 +114,12 @@ export { MAX_WORKFLOW_TASKS, WorkflowRequestError, requireWorkflow, safeLanes, s
 // Reading
 // ---------------------------------------------------------------------------
 
+/** A column only a person moves a card out of, on a defaulted route, with what its board says it is for. */
+export interface DefaultRouteGate {
+  column: string;
+  purpose: string;
+}
+
 export interface WorkflowTaskView {
   key: string;
   taskId: string | null;
@@ -140,6 +147,14 @@ export interface WorkflowTaskView {
   boardWait: string[];
   /** Its route's plan steps where the card waits for a person to approve the plan (#1352), by column name. */
   planWait: string[];
+  /**
+   * For a route left at its default (no start column, nothing skipped): the
+   * Board Waits on it that the task has not reached and whose board wrote a
+   * purpose, with that purpose. What the save, start and add replies quote, so
+   * a caller that never read the columns sees what each stop is for (#1375).
+   * Empty for a route someone chose. Optional: only `readWorkflow` fills it.
+   */
+  defaultRouteGates?: DefaultRouteGate[];
   /** Keys of the tasks it waits for. */
   waitsFor: string[];
   /** How it runs: the planned task's settings before Start, the task row's after. */
@@ -297,12 +312,15 @@ export function readWorkflow(context: IpcContext, homeProjectId: string, workflo
       const lanes = safeLanes(projectId);
       // A task taken in at Start is named, so the read shows the take-in held.
       const takenIn = planned.existing_task_id ? boardTask(projectId, planned.existing_task_id) : null;
+      const takenInLane = takenIn ? lanes.find((lane) => lane.id === takenIn.swimlane_id) ?? null : null;
       let column = 'To Do (created at Start)';
       if (takenIn) {
-        const takenInColumn = lanes.find((lane) => lane.id === takenIn.swimlane_id)?.name ?? 'its column';
-        column = `${takenInColumn} (#${takenIn.display_id}, taken in at Start)`;
+        column = `${takenInLane?.name ?? 'its column'} (#${takenIn.display_id}, taken in at Start)`;
       } else if (planned.existing_task_id) column = 'an unknown column (taken in at Start)';
       const { planApproval, planSteps } = readPlannedTaskPlan(context, homeProjectId, planned, workflow.plan_approval, lanes);
+      const route = routeOfDraft(planned);
+      const routeLanes = routeColumns(lanes, route);
+      const waits = waitNamesOf(readBoard, projectId, lanes, route, planned.wait_swimlane_ids, planSteps, planApproval);
       return {
         key: planned.key,
         taskId: planned.existing_task_id,
@@ -312,8 +330,10 @@ export function readWorkflow(context: IpcContext, homeProjectId: string, workflo
         title: planned.title,
         column,
         place: 'planned',
-        route: routeColumns(lanes, routeOfDraft(planned)).map((lane) => lane.name),
-        ...waitNamesOf(readBoard, projectId, lanes, routeOfDraft(planned), planned.wait_swimlane_ids, planSteps, planApproval),
+        route: routeLanes.map((lane) => lane.name),
+        ...waits,
+        // A take-in counts from the column it is in now; a new task has reached none.
+        defaultRouteGates: defaultRouteGatesOf(route, routeLanes, waits.boardWait, takenInLane),
         waitsFor: draft.links.filter((link) => link.blocked === planned.key).map((link) => link.blocker),
         runSettings: runSettingsOf(planned),
         profileName: profileNameOn(context, projectId, planned.profile_id),
@@ -349,6 +369,8 @@ export function readWorkflow(context: IpcContext, homeProjectId: string, workflo
     const lane = lanes.find((candidate) => candidate.id === task.swimlane_id);
     const place = task.archived_at || lane?.role === 'done' ? 'done' : lane?.role === 'todo' ? 'todo' : 'working';
     const { planApproval, planSteps } = readTaskPlan(context, projectId, task, workflow.plan_approval, lanes);
+    const waits = waitNamesOf(readBoard, projectId, lanes, task, task.wait_swimlane_ids, planSteps, planApproval);
+    const routeLanes = routeColumns(lanes, task);
     return {
       key: `#${task.display_id}`,
       taskId: task.id,
@@ -358,8 +380,10 @@ export function readWorkflow(context: IpcContext, homeProjectId: string, workflo
       title: task.title,
       column: lane?.name ?? 'an unknown column',
       place,
-      route: routeColumns(lanes, task).map((candidate) => candidate.name),
-      ...waitNamesOf(readBoard, projectId, lanes, task, task.wait_swimlane_ids, planSteps, planApproval),
+      route: routeLanes.map((candidate) => candidate.name),
+      ...waits,
+      // An archived task can sit in any column, so Done is read from its place, not its lane.
+      defaultRouteGates: place === 'done' ? [] : defaultRouteGatesOf(task, routeLanes, waits.boardWait, lane ?? null),
       waitsFor: links.filter((link) => link.blocked_task_id === task.id).flatMap(blockerKeys),
       runSettings: runSettingsOf(task),
       profileName: profileNameOn(context, projectId, task.profile_id),
@@ -448,6 +472,34 @@ function waitNamesOf(
     boardWait: onRoute.filter((lane) => board.has(lane.id)).map((lane) => lane.name),
     planWait: onRoute.filter((lane) => !board.has(lane.id) && planWaits(lane.id)).map((lane) => lane.name),
   };
+}
+
+/**
+ * A defaulted route's Board Waits the task has not reached, each with its
+ * board's purpose (`WorkflowTaskView.defaultRouteGates`). A route is defaulted
+ * when nobody set its start column or skipped a column: those are what keep a
+ * column off it. A gate with no purpose is left out, since the Waits clause
+ * already names it and there is nothing to judge the task against.
+ * `currentLane` is the column the task is in, or null for one not on a board
+ * yet. A gate is ahead when it comes after that column on the board, as
+ * `nextOnRoute` reads it: from To Do every gate is ahead, from Done none is,
+ * and a column off the route (past its last) has passed the ones before it.
+ */
+function defaultRouteGatesOf(
+  route: RouteFields,
+  routeLanes: readonly Swimlane[],
+  boardWait: readonly string[],
+  currentLane: Pick<Swimlane, 'position' | 'role'> | null,
+): DefaultRouteGate[] {
+  if (route.route_start_swimlane_id !== null || route.skipped_swimlane_ids.length > 0) return [];
+  if (currentLane?.role === 'done') return [];
+  const isAhead = (lane: Swimlane): boolean =>
+    currentLane === null || currentLane.role === 'todo' || lane.position > currentLane.position;
+  return routeLanes.flatMap((lane) => {
+    if (!isAhead(lane) || !boardWait.includes(lane.name)) return [];
+    const purpose = columnPurpose(lane);
+    return purpose ? [{ column: lane.name, purpose }] : [];
+  });
 }
 
 function routeOfDraft(planned: WorkflowDraftTask): Pick<Task, 'route_start_swimlane_id' | 'route_last_swimlane_id' | 'skipped_swimlane_ids'> {

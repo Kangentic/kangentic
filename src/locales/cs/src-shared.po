@@ -865,8 +865,8 @@ msgstr "Při odchodu úkolu"
 
 #: src/shared/task-template-vars.ts
 #, fuzzy
-msgid "One line per column between To Do and Done: what it runs, its purpose, any sign-off gate, and recent use."
-msgstr "Jeden řádek na každý sloupec mezi To Do a Done: co spouští, jeho účel, případné schválení a nedávné použití."
+msgid "One line per column on every board its tasks are on: what it runs, its purpose, any sign-off gate, and recent use."
+msgstr "Jeden řádek na každý sloupec na všech nástěnkách, kde jsou jeho úlohy: co spouští, jeho účel, případné schválení a nedávné použití."
 
 #: src/shared/automation-manifest.ts
 #, fuzzy

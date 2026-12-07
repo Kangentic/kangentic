@@ -34,7 +34,7 @@ import { resolveBrowserAutomationConfig } from '../browser/browser-automation-co
 import { releaseCommandHold } from '../pty/lifecycle/adapter-lifecycle';
 import { reportPreflightFailure } from '../pty/agent-launch-report';
 import { buildWorkflowAgentContinueMessage, buildWorkflowAgentFirstMessage } from './workflow-agent-prompt';
-import { workflowTasks } from './workflow-tasks';
+import { workflowBoardProjectIds, workflowTasks } from './workflow-tasks';
 import { notifyWorkflowChanged } from './workflow-changed';
 import { workflowEngineReporter } from './workflow-report';
 import { forgetWorkflowAgentEffort, recordWorkflowAgentEffort } from './workflow-agent-effort';
@@ -129,23 +129,16 @@ export interface ReadableProject {
 }
 
 /**
- * The other projects' checkouts a workflow's agent reads beyond its own: every
- * project one of its tasks is on (planned or created), and every one it asked
- * for (`agent_read_project_ids`). A checkout gone from disk is left out, since
+ * The other projects' checkouts a workflow's agent reads beyond its own: its
+ * other boards (`workflowBoardProjectIds`: every project one of its tasks is on,
+ * planned or created, and every one it asked for). A checkout gone from disk is left out, since
  * the CLI refuses to start with a directory that does not exist. So is one on
  * another machine than the agent, which has no path to it (`readableCheckout`).
  */
 export function readableProjectsOf(context: IpcContext, homeProjectId: string, workflow: Workflow): ReadableProject[] {
-  const projectIds = new Set<string>();
-  for (const planned of workflow.draft?.tasks ?? []) {
-    if (planned.project_id) projectIds.add(planned.project_id);
-  }
-  for (const { projectId } of workflowTasks(context, homeProjectId, workflow.id)) projectIds.add(projectId);
-  for (const projectId of workflow.agent_read_project_ids) projectIds.add(projectId);
-  projectIds.delete(homeProjectId);
   const home = context.projectRepo.getById(homeProjectId);
   const readable: ReadableProject[] = [];
-  for (const projectId of projectIds) {
+  for (const projectId of workflowBoardProjectIds(context, homeProjectId, workflow)) {
     const project = context.projectRepo.getById(projectId);
     if (!project) continue;
     const checkout = readableCheckout(home, project);

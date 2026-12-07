@@ -865,8 +865,8 @@ msgstr "Bei Austritt der Aufgabe"
 
 #: src/shared/task-template-vars.ts
 #, fuzzy
-msgid "One line per column between To Do and Done: what it runs, its purpose, any sign-off gate, and recent use."
-msgstr "Eine Zeile pro Spalte zwischen To Do und Done: was sie ausführt, ihr Zweck, eine etwaige Freigabeschranke und die letzte Nutzung."
+msgid "One line per column on every board its tasks are on: what it runs, its purpose, any sign-off gate, and recent use."
+msgstr "Eine Zeile pro Spalte auf jedem Board, auf dem seine Aufgaben liegen: was sie ausführt, ihr Zweck, eine etwaige Freigabeschranke und die letzte Nutzung."
 
 #: src/shared/automation-manifest.ts
 #, fuzzy

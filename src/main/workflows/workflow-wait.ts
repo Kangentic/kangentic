@@ -24,6 +24,16 @@ import { columnExitRows, isSendBackOnly, type StepExitRow } from './workflow-ste
 export const PERSON_GATE_LINE = 'Only a person moves a card out of it.';
 
 /**
+ * A column's purpose as an agent reads it, on one line (the description field
+ * is a textarea), or null when the board wrote none. What `{{columns}}` and the
+ * save, start and add replies quote.
+ */
+export function columnPurpose(lane: Pick<Swimlane, 'description'>): string | null {
+  const purpose = lane.description?.replace(/\s+/g, ' ').trim();
+  return purpose || null;
+}
+
+/**
  * Whether the card waits at this column: one predicate for the step check's
  * wording and its verdict (`workflow-step.ts`), so the wording can never say
  * "gate" while the verdict moves the card on. The verdict asks it again after

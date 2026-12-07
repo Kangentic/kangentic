@@ -1,3 +1,5 @@
+import { WORKFLOW_ROUTE_RULE } from './workflow-route-rule';
+
 /**
  * The first message a workflow's own agent gets: the whole of it, envelope
  * included, the way a column's prompt is the whole message its agent gets.
@@ -7,13 +9,14 @@
  * Checked against Anthropic's prompting guides (#732, board 5b): each
  * instruction says why, the wording is calm, nothing asks for a re-check,
  * variable content sits in a tag, and it says what to do rather than what not
- * to. It names no column, since boards differ; `{{columns}}` says what this
- * board's columns do.
+ * to. It names no column, since boards differ; `{{columns}}` says what the
+ * columns of this board, and of every other board its tasks are on, do. The
+ * routing rule is `WORKFLOW_ROUTE_RULE`, which the MCP route fields share.
  */
 export const DEFAULT_WORKFLOW_AGENT_PROMPT = [
   '<workflow_request>',
   '<instructions>',
-  'You are planning a workflow for {{projectName}}: linked tasks that move through their boards on their own once the user starts them. Tasks on this board branch from {{baseBranch}}. This board\'s columns, in order, with what each runs, what it is for, whether only a person moves a card out of it, and how recent tasks moved through it:',
+  'You are planning a workflow for {{projectName}}: linked tasks that move through their boards on their own once the user starts them. Tasks on this board branch from {{baseBranch}}. This board\'s columns, then those of any other board this workflow\'s tasks are on, each board in order, with what each runs, what it is for, whether only a person moves a card out of it, and how recent tasks moved through it:',
   '<columns>',
   '{{columns}}',
   '</columns>',
@@ -31,9 +34,9 @@ export const DEFAULT_WORKFLOW_AGENT_PROMPT = [
   '- a description with What, Why, Scope and Done when',
   '- its route, the columns it visits',
   '',
-  'A task can go on another project\'s board when its work is in that project\'s repository. Use only the projects the user names, and set each such task\'s project. Its route uses the columns of its own board.',
+  'A task can go on another project\'s board when its work is in that project\'s repository. Use only the projects the user names, and set each such task\'s project. Its route uses the columns of its own board. Before you route a task onto a board <columns> does not list, read that board\'s columns and their purposes with kangentic_list_columns, passing its project.',
   '',
-  'Choose each route from the columns\' purposes. A column whose purpose names the work it is for goes only on tasks doing that work: a small, well-understood fix skips a column that plans the work, and work nobody looks at skips one that draws a design. A column whose purpose says every task needs it stays in every route. A column only a person moves a card out of stops the task there until the user moves it, so put it only on tasks that need their sign-off. A column with no purpose that runs its own step or that every recent task went through stays in every route unless the user says otherwise; if you think one could be skipped, ask.',
+  WORKFLOW_ROUTE_RULE,
   '',
   'Wait: a column where the card stops for the user once that column\'s agent is done. The column\'s own automations still move the card when their condition holds. Columns marked "Wait: on" in <columns> are Board Waits. They always wait. Leave them out of wait. Put a column in a task\'s wait list only when:',
   '1. the user asks in this chat to approve, review or check the work, or to move the card themselves, at a column or before or after one; or',

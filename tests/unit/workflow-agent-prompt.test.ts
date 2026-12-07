@@ -11,6 +11,12 @@ vi.mock('electron', () => ({ app: { getPath: () => '/tmp', isPackaged: false } }
 const { WORKFLOW_AGENT_VARIABLE_NAMES } = await import('../../src/main/workflows/workflow-agent-prompt');
 const { templateVarsFor, TEMPLATE_VARIABLE_PATTERN } = await import('../../src/shared/task-template-vars');
 const { DEFAULT_WORKFLOW_AGENT_PROMPT, workflowAgentPromptTemplate } = await import('../../src/shared/workflow-agent-prompt');
+const { WORKFLOW_ROUTE_RULE } = await import('../../src/shared/workflow-route-rule');
+const { registerWorkflowTools } = await import('../../src/main/agent/mcp-http/workflow-tools');
+
+import type { z } from 'zod/v4';
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { RequestResolver } from '../../src/main/agent/mcp-http/project-resolver';
 
 describe('workflow agent first message', () => {
   it('fills every variable the workflow context offers, and only those', () => {
@@ -32,6 +38,30 @@ describe('workflow agent first message', () => {
     const text = DEFAULT_WORKFLOW_AGENT_PROMPT.replace(/\s+/g, ' ');
     expect(text).toContain("Choose each route from the columns' purposes");
     expect(text).toMatch(/only a person moves a card out of stops the task there until the user moves it/);
+  });
+
+  // #1375: a task's own agent that plans over MCP never gets this prompt, only
+  // the tools' field text. If the two drift, that agent routes by the old
+  // "never skip without asking" text and sends work through a column its
+  // purpose says is not for it.
+  it('gives the MCP skip fields the routing rule the planner reads', () => {
+    expect(DEFAULT_WORKFLOW_AGENT_PROMPT).toContain(WORKFLOW_ROUTE_RULE);
+    const schemas = new Map<string, z.ZodObject>();
+    const server = {
+      registerTool: (name: string, config: { inputSchema: z.ZodObject }) => { schemas.set(name, config.inputSchema); },
+    } as unknown as McpServer;
+    registerWorkflowTools(server, {} as RequestResolver);
+
+    const saveTasks = schemas.get('kangentic_save_workflow')!.shape.tasks as z.ZodArray<z.ZodObject>;
+    const skipDescriptions = [
+      saveTasks.element.shape.skip.description,
+      schemas.get('kangentic_add_workflow_task')!.shape.skip.description,
+    ];
+    for (const description of skipDescriptions) {
+      expect(description).toContain(WORKFLOW_ROUTE_RULE);
+      expect(description).toContain('kangentic_list_columns');
+      expect(description).not.toContain('without asking');
+    }
   });
 
   // Read-only launch is an enhancement an adapter adds where it can enforce it

@@ -7,6 +7,7 @@ import { TASK_DESCRIPTION_MAX_LENGTH } from '../../../shared/task-description-li
 import { PERMISSION_MODES, RUN_MODES } from '../../../shared/workflow-run-settings';
 import { MAX_WORKFLOW_TASKS } from '../../workflows/workflow-limits';
 import { LABEL_ENTRY_GUIDE, LABEL_ENTRY_SCHEMA, PRIORITY_GUIDE, PRIORITY_SCHEMA } from './label-priority-schema';
+import { WORKFLOW_ROUTE_RULE_FOR_TOOLS } from '../../../shared/workflow-route-rule';
 
 /**
  * The workflow tools (#732): a workflow is a set of linked tasks that run
@@ -63,15 +64,25 @@ const WAIT_DESCRIPTION = 'Columns on this task\'s board where the card stops for
   + 'Never ask the user, and never decide from a column\'s name. Columns that only a person moves cards out of always wait; leave them out. '
   + 'A column that runs in plan mode in this list means the user approves the plan there, the same as planApproval "manual".';
 
+/**
+ * A planned or added task's `skip`, with the routing rule the in-app planner
+ * reads (`WORKFLOW_ROUTE_RULE`). A task's own agent plans from these fields
+ * alone, so the rule has to be here, not only in the planner's first message.
+ */
+const SKIP_DESCRIPTION = `Columns inside its route it skips. ${WORKFLOW_ROUTE_RULE_FOR_TOOLS}`;
+
+/** What a left-out routeStart does: every column stays on the route, so the skip rule decides. */
+const ROUTE_START_DEFAULT = 'Omit to start in the first column after To Do, which keeps every column on its route unless skip or routeLast leaves it out.';
+
 const PLANNED_TASK_SCHEMA = z.object({
   key: z.string().max(60).describe('A short key for this task, unique in the plan, used by links ("api", "ui").'),
   title: z.string().max(300).describe('The task\'s title.'),
   description: z.string().max(TASK_DESCRIPTION_MAX_LENGTH).optional().describe(`What the task's agent should do. Write the plan into it: the agent reads it as its brief. At most ${TASK_DESCRIPTION_MAX_LENGTH} characters: it rides the agent's command line.`),
   project: z.string().optional().describe('Put the task on another registered project\'s board (name or id) when its work is in that repository. Omit for this project. Use only projects the user named.'),
   existingTask: z.string().optional().describe('Take in a task already on that board (its number or id) instead of creating one: in To Do or already started, not in Done or another workflow. It joins where it is, and links name it by this key. Use it to wait on work already in flight: a started one can be a blocker, never the task that waits.'),
-  routeStart: z.string().optional().describe(`The first column it visits. ${COLUMN_NAME_DESCRIPTION} Omit to start in the first column after To Do.`),
+  routeStart: z.string().optional().describe(`The first column it visits. ${COLUMN_NAME_DESCRIPTION} ${ROUTE_START_DEFAULT}`),
   routeLast: z.string().optional().describe(`The last column it visits before Done. ${COLUMN_NAME_DESCRIPTION} Omit to visit through the column before Done. A Move to column automation that names a column past it moves the task to the next column on its route instead, which is Done from this column.`),
-  skip: z.array(z.string()).optional().describe('Columns inside its route it skips, such as one that only plans the work, for a small, well-understood task. Never skip a column the user\'s process depends on without asking.'),
+  skip: z.array(z.string()).optional().describe(SKIP_DESCRIPTION),
   wait: z.array(z.string()).optional().describe(`${WAIT_DESCRIPTION} Omit for none.`),
   labels: z.array(LABEL_ENTRY_SCHEMA).optional().describe(`The task's labels. ${LABEL_ENTRY_GUIDE}`),
   priority: PRIORITY_SCHEMA.optional().describe(`The task's priority. ${PRIORITY_GUIDE} A task on another project's board takes that board's scale.`),
@@ -116,7 +127,7 @@ export function registerWorkflowTools(
   server.registerTool(
     'kangentic_save_workflow',
     {
-      description: 'Save the plan of a workflow that has not started: its title, every planned task, and the links between them. Replaces the whole plan, so read it first with kangentic_get_workflow and send it back with your change, passing the revision you read; a save over a newer revision is refused so the user\'s own edits win. Omit `workflow` to create a new one. Nothing appears on any board until the user starts it. Each task can carry the settings a task on the board has: baseBranch, useWorktree, and Column Settings (optionally a profile) or an agent override; left out, it runs on Column Settings from the board\'s base branch, and the user can change any of them until Start. Each task can also carry its own planApproval; left out, it follows its plan column. Since a save replaces the plan, send back every setting kangentic_get_workflow listed for a task you keep. Plan as few tasks as the work allows (one capable agent finishing a larger task costs less than several sharing it); link a task to another only when it needs that task\'s code merged first, and let everything else run side by side.',
+      description: 'Save the plan of a workflow that has not started: its title, every planned task, and the links between them. Replaces the whole plan, so read it first with kangentic_get_workflow and send it back with your change, passing the revision you read; a save over a newer revision is refused so the user\'s own edits win. Omit `workflow` to create a new one. Nothing appears on any board until the user starts it. Each task can carry the settings a task on the board has: baseBranch, useWorktree, and Column Settings (optionally a profile) or an agent override; left out, it runs on Column Settings from the board\'s base branch, and the user can change any of them until Start. Each task can also carry its own planApproval; left out, it follows its plan column. Since a save replaces the plan, send back every setting kangentic_get_workflow listed for a task you keep. Choose each task\'s route from its board\'s column purposes (kangentic_list_columns): a task with no routeStart or skip visits every column, including one only a person moves a card out of. Plan as few tasks as the work allows (one capable agent finishing a larger task costs less than several sharing it); link a task to another only when it needs that task\'s code merged first, and let everything else run side by side.',
       inputSchema: z.object({
         workflow: z.string().optional().describe(`${WORKFLOW_DESCRIPTION} Omit to create a new workflow.`),
         title: z.string().max(200).optional().describe('The workflow\'s name. Give a new workflow one when you first save it.'),
@@ -191,9 +202,9 @@ export function registerWorkflowTools(
         title: z.string().max(300),
         description: z.string().max(TASK_DESCRIPTION_MAX_LENGTH).optional(),
         taskProject: z.string().optional().describe('Put it on another project\'s board (name or id). Omit for this workflow\'s project.'),
-        routeStart: z.string().optional().describe(COLUMN_NAME_DESCRIPTION),
+        routeStart: z.string().optional().describe(`${COLUMN_NAME_DESCRIPTION} ${ROUTE_START_DEFAULT}`),
         routeLast: z.string().optional().describe(COLUMN_NAME_DESCRIPTION),
-        skip: z.array(z.string()).optional().describe('Columns inside its route it skips.'),
+        skip: z.array(z.string()).optional().describe(SKIP_DESCRIPTION),
         wait: z.array(z.string()).optional().describe(`${WAIT_DESCRIPTION} Omit for none.`),
         waitsFor: z.array(z.union([
           z.string(),
@@ -267,7 +278,7 @@ export function registerWorkflowTools(
         taskProject: z.string().optional().describe(TASK_PROJECT_DESCRIPTION),
         routeStart: z.string().nullable().optional().describe(`${COLUMN_NAME_DESCRIPTION} null for the first column after To Do.`),
         routeLast: z.string().nullable().optional().describe(`${COLUMN_NAME_DESCRIPTION} null for the column before Done.`),
-        skip: z.array(z.string()).optional().describe('The complete list of columns to skip; an empty list skips none.'),
+        skip: z.array(z.string()).optional().describe('The complete list of columns to skip; an empty list skips none. Choose it from the columns\' purposes, as kangentic_save_workflow\'s skip says.'),
         wait: z.array(z.string()).optional().describe(`${WAIT_DESCRIPTION} The complete list; an empty list clears every wait you set, and leaving it out keeps them. Only columns the task has not reached can change.`),
         project: z.string().optional().describe(PROJECT_SELECTOR_DESCRIPTION),
       }),

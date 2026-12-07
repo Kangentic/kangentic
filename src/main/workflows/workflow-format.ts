@@ -98,13 +98,61 @@ function userWaitEntries(task: WorkflowTaskView, withPlanWaits = true): string[]
  */
 export function describeWaitsForReply(tasks: readonly WorkflowTaskView[], isDraft: boolean, listedBoardWaits: readonly string[] = []): string {
   const sentences = tasks.flatMap((task) => {
-    const name = isDraft || task.displayId === null ? `[${task.key}]` : boardTaskLabel(task.board, task.displayId);
+    const name = replyTaskName(task, isDraft);
     // The plan approval clause already names the tasks whose plans wait.
     return userWaitEntries(task, false).map((entry) => `${name} in ${entry}.`);
   });
   const notes = [...new Set(listedBoardWaits)].map((column) => `${column} always waits: ${BOARD_WAIT}.`);
   if (sentences.length === 0 && notes.length === 0) return '';
   return [sentences.length > 0 ? `Waits: ${sentences.join(' ')}` : '', ...notes].filter(Boolean).join(' ');
+}
+
+/**
+ * The clause the save, start and add replies end with for routes left at their
+ * default (#1375): each column only a person moves a card out of that such a
+ * route still reaches, the tasks it stops, and what the column's board says it
+ * is for, then how to take it off a route. A caller that never read the columns
+ * sees what each stop is for and decides; nothing here judges a task against
+ * a purpose. Empty when no defaulted route reaches a gate with a purpose.
+ */
+function describeDefaultRouteGatesForReply(tasks: readonly WorkflowTaskView[], isDraft: boolean): string {
+  const groups = new Map<string, { column: string; board: string | null; purpose: string; names: string[] }>();
+  for (const task of tasks) {
+    const name = replyTaskName(task, isDraft);
+    for (const gate of task.defaultRouteGates ?? []) {
+      // Grouped per board: two boards can each have a column of that name, with different purposes.
+      const groupKey = JSON.stringify([task.board, gate.column, gate.purpose]);
+      const group = groups.get(groupKey) ?? { column: gate.column, board: task.board, purpose: gate.purpose, names: [] };
+      group.names.push(name);
+      groups.set(groupKey, group);
+    }
+  }
+  if (groups.size === 0) return '';
+  const stops = [...groups.values()].map((group) => {
+    const where = group.board === null ? group.column : `${group.column} on "${group.board}"`;
+    // Unquoted, as `{{columns}}` prints it: a purpose often quotes words and ends its own sentence.
+    const purpose = /[.!?]$/.test(group.purpose) ? group.purpose : `${group.purpose}.`;
+    return `${listOf(group.names)} in ${where}. Its purpose: ${purpose}`;
+  });
+  const reroute = isDraft
+    ? 'If a task is not that work, put the column in its skip and save again before Start.'
+    : 'If a task is not that work, skip the column with kangentic_set_task_route, which changes any column the task has not reached.';
+  return `Routes left at their default stop for the user in a column only a person moves a card out of: ${stops.join(' ')} ${reroute}`;
+}
+
+/**
+ * What the save, start and add replies say about each task's route after
+ * their plan approval clause: the Waits clause, then the default-route gates
+ * clause (#1375). One order for all three replies. Empty when neither has
+ * anything to say.
+ */
+export function describeRoutesForReply(tasks: readonly WorkflowTaskView[], isDraft: boolean, listedBoardWaits: readonly string[] = []): string {
+  return [describeWaitsForReply(tasks, isDraft, listedBoardWaits), describeDefaultRouteGatesForReply(tasks, isDraft)].filter(Boolean).join(' ');
+}
+
+/** How a reply names a task: by key while it is only planned (it has no number yet), by number once started. */
+function replyTaskName(task: WorkflowTaskView, isDraft: boolean): string {
+  return isDraft || task.displayId === null ? `[${task.key}]` : boardTaskLabel(task.board, task.displayId);
 }
 
 /** "a", "a and b", or "a, b and c"; empty for no items. */
@@ -126,7 +174,7 @@ export function boardTaskLabel(board: string | null, displayId: number): string 
  * (the type does not say which of its plan columns that agent runs in).
  */
 function waitingTaskLabel(task: WorkflowTaskView, isDraft: boolean, planApproval: TaskPlanApproval): string {
-  const name = isDraft || task.displayId === null ? `[${task.key}]` : boardTaskLabel(task.board, task.displayId);
+  const name = replyTaskName(task, isDraft);
   const where = planApproval.value === 'manual' ? planApproval.column.name : `${planApproval.waitingAgentName}'s plans`;
   return `${name} (${where})`;
 }
