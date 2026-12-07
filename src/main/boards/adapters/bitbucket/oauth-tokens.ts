@@ -35,7 +35,8 @@ export function parseBitbucketTokenAnswer(text: string, now: number = Date.now()
 
 /**
  * Trade a refresh token for a new pair through kangentic.com, which holds the
- * client's secret. A refusal (a revoked grant, `invalid_grant`) throws as a
+ * client's secret. A refusal (a revoked grant, which Bitbucket answers 400
+ * `invalid_request` "Invalid refresh_token", not OAuth's `invalid_grant`) throws as a
  * 401 `BitbucketHttpError`, so every caller reads it as a refused sign-in and
  * offers Connect; an outage, a rate limit or a body that is not a token answer
  * keeps its status, which callers read as Bitbucket not answering. `now` dates

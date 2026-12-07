@@ -17,7 +17,8 @@
  * tests/fixtures/sign-in-check-live-answers.json. The hand-built answers in the
  * tables follow the shapes the script's header lists. The invalid_grant answers
  * from Atlassian and Bitbucket, and Atlassian's refusal codes, have not been
- * recorded, so those rows are the documented shape and not a recording. No test here sends a request.
+ * recorded, so those rows are the documented shape and not a recording. No test
+ * here sends a request.
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -676,8 +677,9 @@ describe('the GitLab client', () => {
 describe('the Bitbucket token service', () => {
   // Hand-built rows. The recorded block replays what the registered client really gets
   // (bitbucketRefreshKnownClient). The wrong-secret description is what Bitbucket's token endpoint
-  // answered kangentic.com #182's probe. invalid_grant is OAuth's documented answer, unseen. What
-  // tells the two invalid_request answers apart is the description: only one names the token.
+  // answered a request signed with a wrong secret while the refresh route was set up. invalid_grant
+  // is OAuth's documented answer, unseen. What tells the two invalid_request answers apart is the
+  // description: only one names the token.
   it.each([
     { name: 'the registered client', status: 400, error: 'invalid_request', description: 'Invalid refresh_token', expected: 'ok' },
     { name: 'a client Bitbucket knows, as OAuth documents it', status: 400, error: 'invalid_grant', description: undefined, expected: 'ok' },

@@ -104,7 +104,7 @@ const GITLAB_TOKEN_PATH = '/oauth/token';
  * How Atlassian describes a refresh token it will not take when it answers `unauthorized_client`
  * and not `invalid_grant`. The registered client gets "refresh_token is invalid".
  */
-const REFUSED_REFRESH_TOKEN = /refresh[_ ]token is invalid/i;
+const ATLASSIAN_REFUSED_REFRESH_TOKEN = /refresh[_ ]token is invalid/i;
 /**
  * How Bitbucket describes a refresh token it will not take, from the registered client: 400
  * `invalid_request` "Invalid refresh_token". `invalid_request` with any other description is a
@@ -448,7 +448,7 @@ async function checkJiraService(values, send) {
     if (code === 'invalid_grant') return [result(area, check, 'ok', 'Atlassian accepted the client and refused the made-up refresh token')];
     // Atlassian's other answer for a refresh token it will not take. The description names the
     // token, so the client was accepted. The same code with any other description is a refusal.
-    if (code === 'unauthorized_client' && REFUSED_REFRESH_TOKEN.test(description)) {
+    if (code === 'unauthorized_client' && ATLASSIAN_REFUSED_REFRESH_TOKEN.test(description)) {
       return [result(area, check, 'ok', `Atlassian accepted the client and refused the made-up refresh token (${code}: ${description})`)];
     }
     if (['unauthorized_client', 'invalid_client', 'access_denied'].includes(code)) return [notReady(`Atlassian refused the client: ${answer.status} ${code}`)];
