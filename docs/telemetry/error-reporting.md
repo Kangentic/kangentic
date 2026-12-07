@@ -672,6 +672,9 @@ in one Sentry org, one triage surface.
     `command`, and a `WorkflowRequestError` stays a refusal. The task report command answers a
     failed read of the task's git changes as text in its reply for the same reason, so it
     reports that read itself, with `command: get_task_report` and `stage: changes`.
+    `kangentic_register_project` answers a failed read of a host's board file and a failed write of
+    `kangentic.local.json` as warnings in its reply, so it reports both itself, with
+    `command: register_project` and `step` `host_board_read` or `local_board_write`.
   - `mcp_server_start`: the MCP HTTP server failed to start (`src/main/index.ts`). Every agent
     then runs with no Kangentic tools, and before this the failure only fed the Settings check.
   - `retrieval_call` (tag `method`, a fixed `RetrievalMethod`): a call the retrieval worker
