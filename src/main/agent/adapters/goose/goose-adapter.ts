@@ -355,9 +355,12 @@ export class GooseAdapter implements AgentAdapter {
     },
     // Goose 1.56+ writes an OSC 7501 program status to the terminal, the one
     // place it says it waits on the user (a question or a permission), which
-    // no hook reports. The parser reports only those waits.
+    // no hook reports. The parser reports only those waits, so the resume
+    // event that ends one must not turn the PTY tracker off: it says nothing
+    // about whether the hooks flow.
     streamOutput: {
       createParser: () => new GooseProgramStatusParser(),
+      suppressesPtyFallback: false,
     },
   };
 

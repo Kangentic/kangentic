@@ -7,6 +7,7 @@ sources:
   - resource: src/main/agent/adapters/goose/goose-adapter.ts
   - resource: src/main/agent/adapters/goose/detector.ts
   - resource: src/main/agent/adapters/goose/program-status-parser.ts
+  - resource: src/main/agent/shared/program-status-parser.ts
   - resource: src/main/agent/adapters/goose/hook-manager.ts
   - resource: src/main/agent/adapters/goose/session-store.ts
   - resource: src/main/agent/adapters/goose/transcript-parser.ts
@@ -112,13 +113,13 @@ No hook marks a wait on the user. From 1.56, Goose's CLI writes a program status
 ESC ] 7501 ; state=<state>[:kind=permission|question]:app=goose[:msg=<base64>] ESC \
 ```
 
-`state` is `idle`, `working`, `done`, `error`, `blocked` or `clear`, and `kind` rides only on `blocked`. Goose writes it only when stdout is a terminal and `GOOSE_CLI_PROGRAM_STATUS` is not turned off. `runtime.streamOutput` runs `GooseProgramStatusParser` (`program-status-parser.ts`) over the PTY output, holding a sequence split across chunks, and reports the waits only:
+`state` is `idle`, `working`, `done`, `error`, `blocked` or `clear`, and `kind` rides only on `blocked`. Goose writes it only when stdout is a terminal and `GOOSE_CLI_PROGRAM_STATUS` is not turned off. `runtime.streamOutput` runs `GooseProgramStatusParser` (`program-status-parser.ts`) over the PTY output. The reading itself lives in `src/main/agent/shared/program-status-parser.ts`, which Codex's adapter configures with its own kinds (see [Codex CLI](codex-cli.md)); Goose's file holds only its kinds, its settled states and its carry limit. The parser holds a sequence split across chunks, and reports the waits only:
 
 - `blocked` is the permission wait, `kind=question` a question and `kind=permission` an approval. A `blocked` with no kind is left unknown.
 - `working` after a wait writes the PTY tracker's own resume event (`prompt`, `PromptReason.PtyActivity`), which clears it.
 - `idle`, `done`, `error` or `clear` after a wait writes `interrupted`: it clears the wait and settles idle at once. Never a plain `idle`: the Stop hook reports the turn end, and a second one would run the column's turn-end automations twice, or for a turn the user cut short.
 
-Every other status writes nothing. The question text in `msg` is not read. On Windows, ConPTY passes an OSC 7501 sequence through to node-pty unchanged with either terminator (measured with node-pty 1.2.0-beta.15), though it can move it ahead of printable text written in the same frame.
+Every other status writes nothing. The question text in `msg` is not read. The resume event is a prompt, which would turn the PTY tracker off for a `hooks_and_pty` agent, so the adapter sets `streamOutput.suppressesPtyFallback: false`: an answered question says nothing about whether the hooks flow, and a Goose whose hooks never fire (no `sh` on Windows) keeps the tracker that carries its activity. On Windows, ConPTY passes an OSC 7501 sequence through to node-pty unchanged with either terminator (measured with node-pty 1.2.0-beta.15), though it can move it ahead of printable text written in the same frame.
 
 ## Session store
 

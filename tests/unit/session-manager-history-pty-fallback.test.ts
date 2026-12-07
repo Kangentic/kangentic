@@ -1,6 +1,7 @@
 /**
  * Wiring test for SessionManager's two `sessionHistory.suppressesPtyFallback`
- * sites (task #859).
+ * sites (task #859), and for the `streamOutput.suppressesPtyFallback` site
+ * beside them (the last describe block).
  *
  * A `hooks_and_pty` agent keeps the PTY tracker as its fallback until a
  * structured source proves it flows. A session history file normally is that
@@ -64,6 +65,8 @@ import { SessionManager } from '../../src/main/pty/session-manager';
 import type { ManagedSession } from '../../src/main/pty/session-registry';
 import type { SessionHistoryReaderCallbacks } from '../../src/main/pty/readers/session-history-reader';
 import type { SessionTelemetry } from '../../src/main/activity-engine/session-telemetry';
+import { CodexAdapter } from '../../src/main/agent/adapters/codex/codex-adapter';
+import { GooseAdapter } from '../../src/main/agent/adapters/goose';
 import { EventType } from '../../src/shared/types';
 import type { AgentParser, SessionEvent } from '../../src/shared/types';
 
@@ -218,6 +221,61 @@ describe('SessionManager session-history PTY fallback gate', () => {
 
       // The structured source owns activity now, so silence says nothing.
       expect(telemetry.getActivityCache()[SESSION_ID]).toBe('thinking');
+    });
+  });
+
+  // A PTY stream parser has the same flag (`streamOutput.suppressesPtyFallback`),
+  // read where SessionManager takes the host's `streamTelemetry` event. Goose's and
+  // Codex's program status parsers report only the waits on the user, and the
+  // resume event that ends one is a prompt, which would otherwise turn the tracker
+  // off for a session whose hooks never flowed.
+  //
+  // Red-green: in session-manager.ts's `streamTelemetry` case, pass
+  // `suppressesPtyTracker: true` and the opt-out cases go red.
+  describe('for a PTY stream parser', () => {
+    function streamParser(suppressesPtyFallback: boolean | undefined): AgentParser {
+      return {
+        runtime: {
+          activity: { kind: 'hooks_and_pty' },
+          reportsTurnEnd: false,
+          streamOutput: { createParser: () => ({ parseTelemetry: () => null }), suppressesPtyFallback },
+        },
+      } as unknown as AgentParser;
+    }
+
+    function hostReports(events: SessionEvent[]): void {
+      (manager as unknown as { handleHostEvent(event: { type: 'streamTelemetry'; sessionId: string; events: SessionEvent[] }): void })
+        .handleHostEvent({ type: 'streamTelemetry', sessionId: SESSION_ID, events });
+    }
+
+    it('keeps reading PTY silence as idle after a resume event from a parser that opts out', () => {
+      seedSession(streamParser(false));
+      const ingestSpy = vi.spyOn(telemetry, 'ingestEvents');
+
+      hostReports([promptEvent]);
+
+      expect(ingestSpy).toHaveBeenCalledWith(SESSION_ID, [promptEvent], { suppressesPtyTracker: false });
+      expect(telemetry.getActivityCache()[SESSION_ID]).toBe('thinking');
+      telemetry.notifyPtyData(SESSION_ID);
+      vi.advanceTimersByTime(PAST_PTY_SILENCE_MS);
+      expect(telemetry.getActivityCache()[SESSION_ID]).toBe('idle');
+    });
+
+    it('lets a parser that carries the agent\'s turns turn the tracker off', () => {
+      seedSession(streamParser(undefined));
+      const ingestSpy = vi.spyOn(telemetry, 'ingestEvents');
+
+      hostReports([promptEvent]);
+
+      expect(ingestSpy).toHaveBeenCalledWith(SESSION_ID, [promptEvent], { suppressesPtyTracker: true });
+      telemetry.notifyPtyData(SESSION_ID);
+      vi.advanceTimersByTime(PAST_PTY_SILENCE_MS);
+      expect(telemetry.getActivityCache()[SESSION_ID]).toBe('thinking');
+    });
+
+    it('is opted out of by both program status adapters', () => {
+      expect(new CodexAdapter().runtime.streamOutput?.suppressesPtyFallback).toBe(false);
+      expect(new GooseAdapter().runtime.streamOutput?.suppressesPtyFallback).toBe(false);
     });
   });
 

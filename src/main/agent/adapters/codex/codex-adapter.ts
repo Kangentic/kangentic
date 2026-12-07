@@ -20,6 +20,7 @@ import { codexPermissions } from './permissions';
 import { CodexModelCatalogCache, CATALOG_DISCOVERY_WAIT_MS, CATALOG_TTL_MS, FAILED_READ_RETRY_MS, catalogAcceptsEffort } from './model-catalog';
 import { codexEffortExecArgs } from './command-builder';
 import { codexModelCommand, takesModelCommandArguments } from './model-command';
+import { CodexProgramStatusParser } from './program-status-parser';
 import { codexTranscriptToolCounts, codexTranscriptToolResultTokens, codexTranscriptUsage } from './transcript-usage';
 import { runCliPrintSummarize, buildSummarizePrompt } from '../../shared/auto-name';
 import { isPlainIdName, placeFromStored, resolveCliTarget, type CliPlace } from '../../shared/cli-target';
@@ -445,6 +446,15 @@ export class CodexAdapter implements AgentAdapter {
       isFullRewrite: false,
       // The rollout carries no turn starts or ends, so its reads must not
       // turn the PTY tracker off: a session whose hooks never flow keeps it.
+      suppressesPtyFallback: false,
+    },
+    // Codex 0.171.0 and later writes an OSC 7501 program status to the
+    // terminal. The parser reports only the waits on the user, which end at
+    // the answer there and only at the tool's end in the hooks. Its resume
+    // event says nothing about whether the hooks flow, so it leaves the PTY
+    // tracker on, as the rollout's reads do.
+    streamOutput: {
+      createParser: () => new CodexProgramStatusParser(),
       suppressesPtyFallback: false,
     },
   };

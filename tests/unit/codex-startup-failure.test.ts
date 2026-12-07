@@ -135,6 +135,48 @@ describe('Codex namesStartupScreen', () => {
     expect(adapter.namesStartupScreen(drawn(['› what does "Codex just got an upgrade. Introducing GPT New." mean?', 'gpt-6-luna · 100% left']))).toBeNull();
   });
 
+  // Codex 0.171.0 and later also writes a status record for a dialog while it is open, and
+  // clears it when the dialog closes. The two rings are 0.174.0's hooks review on Windows
+  // (scripts/capture-codex-pty.js): left open, and skipped with Esc.
+  describe('by the dialog\'s own status record', () => {
+    const hooksReviewRing = fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'codex-0.174.0-status-hooks-review.txt'), 'utf-8');
+    const hooksReviewSkippedRing = fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'codex-0.174.0-status-hooks-review-skipped.txt'), 'utf-8');
+    const record = (body: string): string => `\x1b]7501;${body}\x1b\\`;
+
+    it('names the captured hooks review while its record is open', () => {
+      expect(adapter.namesStartupScreen(hooksReviewRing)).toBe('hooks_review');
+      expect(classifyLaunchOutput(hooksReviewRing, adapter, null)).toBe('startup_screen');
+    });
+
+    // The capture's heading reads "Hooks eed review", one letter skipped by a cursor move.
+    // The record is what still names the screen.
+    it('names it where the screen\'s own words no longer match', () => {
+      const withoutRecords = hooksReviewRing.replace(/\x1b\]7501;[^\x1b]*\x1b\\/g, '');
+      expect(withoutRecords).not.toBe(hooksReviewRing);
+      expect(adapter.namesStartupScreen(withoutRecords)).toBeNull();
+    });
+
+    it('names nothing once the record was cleared and the composer drew', () => {
+      expect(adapter.namesStartupScreen(hooksReviewSkippedRing)).toBeNull();
+    });
+
+    it('names the folder trust prompt by its record', () => {
+      expect(adapter.namesStartupScreen(record('state=blocked:app=codex:kind=permission:id=startup/trust'))).toBe('trust_prompt');
+    });
+
+    it('reads the newest open dialog, and a cleared one falls back to the words on screen', () => {
+      const trustThenHooks = `${record('state=blocked:app=codex:kind=permission:id=startup/trust')}${record('state=clear:id=startup/trust')}${record('state=blocked:app=codex:kind=permission:id=startup/hooks')}`;
+      expect(adapter.namesStartupScreen(trustThenHooks)).toBe('hooks_review');
+      const clearedThenMigration = `${trustThenHooks}${record('state=clear:id=startup/hooks')}${drawn(['Codex just got an upgrade. Introducing GPT New.', '› 1. Try new model', 'enter/esc confirm · ctrl + c quit'])}`;
+      expect(adapter.namesStartupScreen(clearedThenMigration)).toBe('model_migration');
+    });
+
+    it('does not take the session\'s own record, or the update dialog\'s, for a startup screen', () => {
+      expect(adapter.namesStartupScreen(record('state=blocked:app=codex:kind=permission'))).toBeNull();
+      expect(adapter.namesStartupScreen(record('state=blocked:app=codex:kind=question:id=startup/update'))).toBeNull();
+    });
+  });
+
   // Only a screen Kangentic does not try to stop explains a late id: a folder trust
   // or hooks review screen means Kangentic's own trust write did not take.
   it('says only the model migration notice waits on the user', () => {

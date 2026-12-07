@@ -2,6 +2,7 @@ import { finalLinesOf, identifyLoginFailure } from '../../shared/user-setup-fail
 import { namedStartupScreen, type StartupScreenWords } from '../../shared/startup-screen';
 import type { UserSetupMatch } from '../../../../shared/user-configuration-error';
 import type { AgentStartupScreen } from '../../../../shared/types';
+import { codexOpenStartupDialog } from './program-status-parser';
 
 /**
  * The screens Codex 0.172.0's TUI draws before its first turn and then waits on
@@ -29,9 +30,14 @@ const STARTUP_SCREENS: readonly StartupScreenWords[] = [
   { screen: 'model_migration', words: ['Codex just got an upgrade. Introducing', 'enter/esc', 'quit'] },
 ];
 
-/** See `AgentAdapter.namesStartupScreen` and `namedStartupScreen`. */
+/**
+ * See `AgentAdapter.namesStartupScreen` and `namedStartupScreen`. Codex's own
+ * status record for a dialog still open is read first (0.171.0 and later, folder
+ * trust and hooks review). The screen's words stay as the reading for an older
+ * Codex and for the model migration notice, which has no record.
+ */
 export function codexNamesStartupScreen(finalOutput: string): AgentStartupScreen | null {
-  return namedStartupScreen(finalOutput, STARTUP_SCREENS);
+  return codexOpenStartupDialog(finalOutput) ?? namedStartupScreen(finalOutput, STARTUP_SCREENS);
 }
 
 /**
