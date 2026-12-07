@@ -34,7 +34,16 @@
  *         "send": "hello\r" },            step, escape codes removed), then `delayMs`, then
  *       { "delayMs": 400, "send": "\u0003" }  writes `send`. A wait is bounded by `timeoutMs`
  *     ]                                   (60 s), and an `optional` step that times out is skipped.
+ *     "sharedDaemon": true                Leave the session on Codex's shared app-server daemon.
  *   }
+ *
+ * Every run passes `-c check_for_update_on_startup=false`, as every Kangentic
+ * session does. A `-c` override keeps the TUI on its own embedded app-server,
+ * and a run without one goes through the shared daemon: its exit prints
+ * "Disconnected from this task", Ctrl+C in a turn offers "Run in background",
+ * and a `codex app-server` stays running in the scratch home afterwards. Those
+ * are not what a Kangentic session does, so `sharedDaemon` is for measuring the
+ * daemon itself.
  */
 
 const fs = require('node:fs');
@@ -199,6 +208,7 @@ async function main() {
   const codexArguments = [
     ...(viaNode ? [codexPath] : []),
     ...(script.hooks ? ['--dangerously-bypass-hook-trust'] : []),
+    ...(script.sharedDaemon ? [] : ['-c', 'check_for_update_on_startup=false']),
     ...options.codexArguments,
   ];
   const startedAt = Date.now();

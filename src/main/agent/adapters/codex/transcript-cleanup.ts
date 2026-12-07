@@ -42,8 +42,13 @@ const CODEX_NOISE_PATTERNS: RegExp[] = [
   /^model:\s+gpt-/,
   /^directory:\s/,
 
-  // ── Resume/token ──
-  /^To continue this session.*codex resume/,
+  // ── Exit summary ──
+  // Four lines on 0.174.0, the command on a line of its own
+  // (tests/fixtures/codex-0.174.0-exit-summary.txt). Older builds printed the
+  // lead-in and the command as one line, which the first pattern still covers.
+  /^To continue this session/,
+  /^\s*codex resume (?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|thr_\S+)\s*$/,
+  /^Or run codex resume and select /,
   /^Token usage:\s*total=/,
 
   // ── Continuation markers ──

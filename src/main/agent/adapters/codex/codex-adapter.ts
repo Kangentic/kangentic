@@ -411,16 +411,23 @@ export class CodexAdapter implements AgentAdapter {
       fromOutput(data) {
         const headerMatch = data.match(/session id:\s+([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i);
         if (headerMatch) return headerMatch[1];
+        // The exit summary. Since the id became a UUID the command sits on the
+        // line under its lead-in ("To continue this session, run:", then
+        // "  codex resume <uuid>"; `tests/fixtures/codex-0.174.0-exit-summary.txt`).
+        // The lead-in is part of the match so a `codex resume <id>` typed at
+        // the shell, or quoted in a prompt, is never taken for this session's.
+        const summaryMatch = data.match(/To continue this session, run:\s+codex\s+resume\s+([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i);
+        if (summaryMatch) return summaryMatch[1];
         const resumeMatch = data.match(/codex\s+resume\s+(thr_\S+)/);
         return resumeMatch ? resumeMatch[1] : null;
       },
       // Codex 0.118 neither prints the session UUID in PTY output nor
       // fires hooks (both verified empirically - see the fixtures in
       // tests/fixtures/agent-pty/codex.txt). 0.128 added a `session id:`
-      // line to the startup banner (caught by fromOutput above), but the
-      // rollout-file scan remains the authoritative fallback for older
-      // versions and for cases where the banner scrolls before we can
-      // capture it.
+      // line to the startup banner (caught by fromOutput above), and the
+      // TUI's banner on 0.174.0 has none again: there the output names the
+      // id only in the exit summary. So the rollout-file scan remains the
+      // authoritative fallback.
       fromFilesystem: CodexSessionHistoryParser.captureSessionIdFromFilesystem,
       storeEvidence: CodexSessionHistoryParser.storeEvidence,
       // A signed-out Codex opens on its sign-in screen: a frame, and no
@@ -472,23 +479,39 @@ export class CodexAdapter implements AgentAdapter {
   }
 
   /**
-   * Ctrl+C, a pause, Ctrl+C. Measured on 0.171.0 in a PTY (task #1182): one
-   * Ctrl+C on an empty composer exits Codex with code 0 about 1.2 s later,
-   * printing `codex resume <id>` to reconnect. With a draft the first one only
-   * clears the composer, and the second then exits it the same way. Nothing here
-   * is Enter, so no state can take it as a submit or an approval. A busy turn and
-   * an open approval were not probed (each costs a paid turn). Codex runs its
-   * turns in an app-server daemon, and as the TUI exits it prints "Disconnected
-   * from this task. Any running work continues.", so whether a busy turn outlives
-   * this exit is unmeasured. A console close is not graceful: Codex dies with
-   * STATUS_CONTROL_C_EXIT and prints nothing, so `consoleCloseIsGraceful` stays off.
+   * Ctrl+C, a pause, Ctrl+C. Nothing here is Enter, so no state can take it as
+   * a submit or an approval. Measured in a PTY on Windows with the sequence
+   * whole, on 0.171.0 (task #1182) and again on 0.174.0 with
+   * `scripts/capture-codex-pty.js` and its stand-in model, five runs a state
+   * unless noted, timed from the first key:
    *
-   * The pause is 400 ms by measurement (Windows, this sequence whole): on an
-   * empty composer it exited with code 0 in 7 of 7 runs, where 150 ms let the
-   * second Ctrl+C reach a console Codex had already handed back, which killed it
-   * with STATUS_CONTROL_C_EXIT in 1 of 2. The cost is a draft: Codex exits about
-   * 1.6 s after the first key, so a young session's 1.5 s kill grace can end it
-   * that much short. The single Ctrl+C before this never exited a draft at all.
+   * - Empty composer: exit 0 at about 1.2 s (5 of 5; 7 of 7 on 0.171.0).
+   * - A draft: the first Ctrl+C clears it and the second exits, exit 0 at
+   *   about 1.6 s (5 of 5).
+   * - An approval prompt open: the first Ctrl+C cancels the request and
+   *   interrupts the turn, the second exits, exit 0 at about 1.6 s (3 of 3).
+   *   The command never runs.
+   * - A turn with a command running: the first Ctrl+C interrupts the turn and
+   *   the second ends the TUI, which prints its summary and fires SessionEnd,
+   *   but the process stays until the command the turn started ends (22 s for
+   *   a 25 s command; 5 of 5, and the same on 0.171.0 and 0.176.0-alpha.30).
+   *   The kill after the grace ends it, and the reap ends the command.
+   *
+   * So a draft or an open approval can outlast a young session's 1.5 s kill
+   * grace by about 0.1 s. The single Ctrl+C before this never exited a draft.
+   *
+   * The pause is 400 ms by measurement: 150 ms let the second Ctrl+C reach a
+   * console Codex had already handed back, which killed it with
+   * STATUS_CONTROL_C_EXIT in 1 of 2. A console close is not graceful either:
+   * Codex dies with that code and prints nothing, so `consoleCloseIsGraceful`
+   * stays off.
+   *
+   * All of this is Codex on its own embedded app-server, which a `-c` override
+   * forces and every Kangentic session carries (`check_for_update_on_startup`).
+   * A Codex on the shared daemon behaves otherwise and is not ours: its exit
+   * prints "Disconnected from this task. Any running work continues.", and
+   * Ctrl+C in a turn opens a "Task is still running" menu that the second
+   * Ctrl+C closes, leaving it running.
    */
   getExitSequence(): ExitSequenceStep[] {
     return ['\x03', { delayMs: 400 }, '\x03'];

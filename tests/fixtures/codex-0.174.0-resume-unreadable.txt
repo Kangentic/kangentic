@@ -1,0 +1,59 @@
+[?9001h[?1004h[?2004h[?25l[2J[m[H]0;C:\Program Files\nodejs\node.exe[?25h[?2026h[?25l[?1049h[?1003;1006h[?2026h[?2026l[?2026l[?2026h[?2026l[?2026h[?2026l[K
+  >_ [1mOpenAI Codex[22m[2m (v0.174.0)[22m[K
+     [2mloading[22m[K[2m
+  Resuming session…[22m[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K[1m
+›[22m [2mAsk Codex to do anything[22m[K
+[K
+  [1m?[22m for shortcuts[K[28;3H[?25h[?2026h[?2026l[?2026h[?2026l[?2026h[?2026l[?2026h[?2026l[?2026h[?2026l[?2026h[?2026l[?2026h[?2026l[?25l[2m[3;6H~\.ka[2Centic-codex-probe\home-stub\workspace[28;3H[?25h[?2026h[?2026l[?2026h[22m[?2026l[?2026h[?2026l[?2026h[?2026l[?2026h[?2026l[?2026h[?2026l[?2026h[?2026l[?1003;1006l[?1049l[?2004l[?25l[H[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K
+[K[H[?25hError: thread/read failed: failed to read thread: thread-store internal error: failed to read session metadata C:\Users\dev\.codex\sessions\2026\12\07\rollout-2026-12-07T02-03-10-00000000-0000-4000-8000-000000000174.jsonl: thread-store internal error: failed to read session metadata C:\Users\dev\.codex\sessions\2026\12\07\rollout-2026-12-07T02-03-10-00000000-0000-4000-8000-000000000174.jsonl: rollout at C:\Users\dev\.codex\sessions\2026\12\07\rollout-2026-12-07T02-03-10-00000000-0000-4000-8000-000000000174.jsonl is empty (code -32603)

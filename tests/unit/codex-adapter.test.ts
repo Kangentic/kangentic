@@ -31,6 +31,7 @@ import { CodexModelCatalogCache, type CodexModelCatalog } from '../../src/main/a
 import { CodexHelpFeaturesCache, type CodexHelpFeatures } from '../../src/main/agent/adapters/codex/help-features';
 import type { AgentInfo, SpawnCommandOptions } from '../../src/main/agent/agent-adapter';
 import { cliPathForTarget, type CliPlace } from '../../src/main/agent/shared/cli-target';
+import { SessionIdScanner } from '../../src/main/pty/lifecycle/session-id-manager';
 import {
   agentDisplayName,
   agentShortName,
@@ -1288,6 +1289,20 @@ describe('Codex Adapter', () => {
         'codex resume thr_oldformat',
       ].join('\n');
       expect(adapter.runtime.sessionId!.fromOutput!(output)).toBe('019d60ac-b67c-7a22-bcbb-af55c8295c38');
+    });
+
+    // The PTY bytes of one turn and an exit on codex-cli 0.174.0 (scripts/capture-codex-pty.js).
+    // Its banner has no `session id:` line, so the exit summary is the only place the output names the id.
+    it('reads the id from the exit summary 0.174.0 prints, command on its own line', () => {
+      const ring = fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'codex-0.174.0-exit-summary.txt'), 'utf-8');
+      expect(ring).not.toMatch(/session id:/i);
+      const scanner = new SessionIdScanner();
+      expect(scanner.scanScrollback(ring, adapter.runtime.sessionId!.fromOutput!)).toBe('00000000-0000-4000-8000-000000000174');
+    });
+
+    it('does not take a codex resume typed at the shell for this session', () => {
+      const output = 'PS C:\\Users\\dev\\repo> codex resume 019d60ac-b67c-7a22-bcbb-af55c8295c38 -C C:\\Users\\dev\\repo';
+      expect(adapter.runtime.sessionId!.fromOutput!(output)).toBeNull();
     });
 
     it('returns null for unrelated output', () => {

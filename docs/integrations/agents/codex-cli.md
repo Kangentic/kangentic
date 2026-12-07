@@ -292,10 +292,50 @@ Each gap against the Claude adapter was checked against Codex's own documentatio
 - `token_usage_record` on a successful turn (its `session_id` equals its `thread_id`), with a new `cache_write_input_tokens` field that `input_tokens` already counts.
 - A repository `.codex/config.toml` Codex cannot parse: it prints `Error: Error parsing project config file <path>: TOML parse error at line N, column M` and exits a few seconds in, under a shell that stays. The sweep retires the shell at the 120 s start ceiling, the card gets the "Agent didn't start" notice (`describeStartupFailure`), and the launch report classifies it `bad_configuration`, the user's own setup, so Sentry gets nothing. The session-id ceiling then sends no capture report for a launch that already reported (`already_reported=yes`). Before, the card went quiet and the run reached Sentry as a missed id: the sweep's kill landed 116 s after the agent ran, past the minute the death-at-start report allows. The ring is `tests/fixtures/codex-0.171.0-project-config-refused.txt`.
 - `codex resume <id>` of a conversation it has no record of, in a PTY: `ERROR: No saved session found with ID <id>. Run \`codex resume\` without an ID to choose from existing sessions.`, exit 1 after 1.9 s (`tests/fixtures/codex-0.171.0-resume-missing.txt`). `namesMissingConversation` reads it, so a lineage with no turns starts fresh, and the card names it.
-- Ending an idle Codex in a PTY. One Ctrl+C on an empty composer exits it with code 0 about 1.2 s later, printing `codex resume <id>` to reconnect (not the "press again" hint the source suggests). With a draft, the first Ctrl+C clears the composer and the second exits. The exit sequence is therefore Ctrl+C, 400 ms, Ctrl+C, which holds no Enter. The whole sequence on an empty composer exited with code 0 in 7 of 7 runs; with a 150 ms pause, the second Ctrl+C reached a console Codex had already handed back and killed it with `STATUS_CONTROL_C_EXIT` in 1 of 2. With a draft it exits about 1.6 s after the first key, so a young session's 1.5 s kill grace can end it that much short. A console close kills Codex with `STATUS_CONTROL_C_EXIT` and no `Session ID`, so `consoleCloseIsGraceful` stays off. A busy turn and an open approval were not probed, since each costs a paid turn. Codex runs its turns in an app-server daemon, and as the TUI exits it prints "Disconnected from this task. Any running work continues.", so whether a busy turn outlives the exit is unmeasured.
+- Ending an idle Codex in a PTY. One Ctrl+C on an empty composer exits it with code 0 about 1.2 s later, printing `codex resume <id>` to reconnect (not the "press again" hint the source suggests). With a draft, the first Ctrl+C clears the composer and the second exits. The exit sequence is therefore Ctrl+C, 400 ms, Ctrl+C, which holds no Enter. The whole sequence on an empty composer exited with code 0 in 7 of 7 runs; with a 150 ms pause, the second Ctrl+C reached a console Codex had already handed back and killed it with `STATUS_CONTROL_C_EXIT` in 1 of 2. With a draft it exits about 1.6 s after the first key, so a young session's 1.5 s kill grace can end it that much short. A console close kills Codex with `STATUS_CONTROL_C_EXIT` and no `Session ID`, so `consoleCloseIsGraceful` stays off. That probe ran with no `-c` override, so its Codex was on the shared daemon: the `codex resume <id>` an untouched session printed, under "Disconnected from this task. Any running work continues.", is the daemon's exit text, and a Kangentic session prints neither. A busy turn and an open approval are measured in [Measured again on 0.174.0](#measured-again-on-01740).
 - `SessionEnd` fires as Codex exits, twice per exit, and lists with no warning at a 3 s timeout (Codex clamps a longer one and warns, which would turn every hook off). It joins the extended set, so a Command Terminal whose Codex exited ends within a few of the agent-absence sweep's 2 s looks rather than at its 60 s one. `PostCompact` is not wired: `PreCompact` already marks a compaction, and Kangentic has no event for its end.
 - A bracketed paste of a png, jpg, jpeg, gif or webp path, bare, double-quoted (a space in it included) or single-quoted, becomes `[Image #1]` in the composer, and a `.txt` path stays text: `pastedImageNativeExtensions`. A dropped bmp now goes in as a PNG copy.
 - `codex exec --json` for an answer: `thread.started`, `turn.started`, the whole answer as one `item.completed` `agent_message`, `turn.completed`, with no text deltas, in 2.5 s. Reading that stream would show nothing sooner, so the answer run's `streaming` stays off, and its flags (`--skip-git-repo-check --sandbox read-only --ephemeral`) answered signed in.
+
+### Measured again on 0.174.0
+
+Run on 2026-12-07 on Windows with `scripts/capture-codex-pty.js`: the real TUI in a PTY, a scratch `CODEX_HOME`, and the tool's stand-in model, so no run cost anything. Every run carried `-c check_for_update_on_startup=false`, as a Kangentic session does. That matters: without a `-c` override the TUI goes through the shared daemon ([above](#the-shared-app-server-daemon)), whose exit and Ctrl+C handling differ and whose `codex app-server` stays running afterwards.
+
+**The exit sequence** (Ctrl+C, 400 ms, Ctrl+C), timed from the first key:
+
+| State | What happens | Runs |
+|-------|--------------|------|
+| Empty composer | exit 0 at about 1.2 s | 5 of 5 |
+| A draft | the first Ctrl+C clears it, the second exits: exit 0 at about 1.6 s | 5 of 5 |
+| An approval prompt open | the first cancels the request and interrupts the turn, the second exits: exit 0 at about 1.6 s. The command never runs | 3 of 3 |
+| A turn with a command running | the first interrupts the turn, the second ends the TUI (summary printed, SessionEnd fired). The process stays until that command ends: 22 s for a 25 s command | 5 of 5, and once each on 0.171.0 and 0.176.0-alpha.30 |
+
+So no state takes the sequence as an approval or a submit. A draft and an open approval overrun a young session's 1.5 s grace by about 0.1 s, and a turn with a running command is ended by the kill, with its command left to the reap. One more reason not to register the `Interrupt` hook: with a hook on it the turn's end ran past the 400 ms pause, the second Ctrl+C was lost, and Codex stayed up (4 of 4).
+
+**The exit summary** is four lines, the command on a line of its own, with no color codes in the PTY bytes:
+
+```
+Token usage: total=1,290 input=1,234 output=56
+To continue this session, run:
+  codex resume <uuid>
+Or run codex resume and select <the first prompt>.
+```
+
+`tests/fixtures/codex-0.174.0-exit-summary.txt` is that run's ring. The transcript cleanup matched the lead-in and the command as one line and `fromOutput` matched only the old `thr_` ids, so neither read it; both do now, and `fromOutput` needs the lead-in so a `codex resume <id>` typed at the shell is never taken for the session's own. A session that never got a prompt prints no summary, because it has no thread yet. The TUI's banner has no `session id:` line on 0.174.0, so the summary is the only place the output names the id.
+
+**OSC 7501 reaches the PTY through ConPTY whole**, ended by `ESC \`: `state=idle:app=codex` at startup, `working` at a prompt, `done` then `idle` at a normal turn end, `blocked:app=codex:kind=permission` at an approval prompt and `working` again at its answer, `working` then `idle` with no `done` at an interrupt, and `state=clear` at exit.
+
+**Typed commands and pastes.** Kangentic types a command as one burst, waits for the output to go quiet for 150 ms, then presses Enter. 0.174.0 takes an Enter that soon after a burst as a pasted newline (openai/codex#63785):
+
+| Enter after the burst | 0.171.0 | 0.174.0 |
+|-----------------------|---------|---------|
+| 10 ms, 40 ms | not submitted | not submitted |
+| 80 ms, 120 ms | submitted | not submitted |
+| 135 ms and later | submitted | submitted |
+
+The echo lands about 100 ms after the burst, so Kangentic's Enter arrives near 250 ms, about 110 ms clear of the window. An Enter inside it only adds a line, and the retry Enter 450 ms later submitted the text unchanged, so a miss costs one retry. A bracketed paste of three lines, one indented, followed by Enter after the paste engine's 1 s floor arrived as one prompt with its indentation, on 0.174.0 and the alpha. A pasted image path, bare or double-quoted with a space, still becomes `[Image #1]` on both; 0.174.0 copies the file when it is pasted (openai/codex#62687), so a later removal of the original no longer loses the attachment.
+
+**Resume failures.** `codex resume <id>` of a conversation with no record prints the sentence 0.171.0 printed and exits 1 after 1.4 s, on 0.174.0 and the alpha (`tests/fixtures/codex-0.174.0-resume-missing.txt`). A rollout that is there and cannot be read is new (openai/codex#64014): an emptied rollout prints `Error: thread/read failed: failed to read thread: ...: rollout at <path> is empty (code -32603)` and exits 1 after 1.5 s, where 0.171.0 printed the resume miss (`tests/fixtures/codex-0.174.0-resume-unreadable.txt`). `namesMissingConversation` does not match it, since the rollout may hold turns, so the lineage is kept. The card says "Codex could not read this conversation's saved history" with the same remedy, and the launch report's class is `other`.
 
 **Built from documentation, not yet run against a signed-in Codex:**
 
