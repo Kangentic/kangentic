@@ -102,14 +102,18 @@ file-drop feature needs and no in-page `new File()` can fake. `POST /quit` runs 
 `worktree-preview.js --stop` no longer force-kills the app past its
 synchronous cleanup.
 
-`/click`, `/type`, `/keypress` and `/drag` answer `409 window-hidden` while the
-preview window is minimized or fully covered. A `/script` step of one of those
-types fails with the same text in its trace entry, and the script itself still
-answers `200`. Chromium delivers no mouse or keyboard input to a page whose
-`document.visibilityState` is `hidden`, and these routes used to answer
-`ok: true` for input that never arrived. The refusal says nothing was sent and
-points at `/eval` (a control's own `click()` works on a hidden page). A state
-that cannot be read sends the input as before.
+`/click`, `/type`, `/keypress` and `/drag` send their input while the preview
+window is minimized or fully covered, and add a `note` to the answer when the
+page reads `document.visibilityState` `hidden`. A `/script` step of one of those
+types carries the same `note` in its trace entry. The input lands, but the page
+does not paint: animations, `requestAnimationFrame`, `ResizeObserver` and
+screenshots wait until the window is shown, and each drag move waits out a
+100 ms bound, so a 15-step drag takes about 1.5 s. The note tells the caller to
+check the result with a DOM or store query. `scripts/probe-hidden-input.js`
+measured the landing on Electron 45.6.1 on Windows, macOS and Linux X11 (task
+#1371). These routes refused a hidden page with `409 window-hidden` before
+that, on a reading that did not reproduce. Re-run the probe on an Electron
+upgrade.
 
 ### CDP wrapper (`main/cdp.ts`)
 

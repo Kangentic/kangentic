@@ -411,114 +411,230 @@ describe('inspection-server handler behaviors', () => {
   // -------------------------------------------------------------------------
   // 1b. Input on a hidden page
   //
-  // Chromium delivers no mouse or keyboard input to a page whose
-  // `document.visibilityState` is `hidden` (a preview window that is minimized
-  // or fully covered). The input routes used to answer `ok: true` for input
-  // that never arrived. They now refuse, and the refusal is the only thing the
-  // calling agent reads, so its content is pinned: that nothing was sent, a
-  // next step that works, and a way to stop. A page that is visible, or whose
-  // state cannot be read, is sent input as before.
+  // A preview window that is minimized or fully covered reads
+  // `document.visibilityState` `hidden`, and CDP input still lands there
+  // (scripts/probe-hidden-input.js, task #1371). What stops is painting, so the
+  // input routes send the input and add a note telling the calling agent to
+  // check the result through the DOM, not a screenshot. The note is the only
+  // thing the agent reads about it, so its content is pinned. These routes once
+  // refused a hidden page with 409 `window-hidden`; the first test fails if one
+  // starts refusing again.
   // -------------------------------------------------------------------------
 
   describe('input on a hidden page', () => {
-    interface RefusalBody { ok: boolean; error: { kind: string; detail: string } }
+    interface NotedBody { ok: boolean; note?: string }
+    interface ScriptTraceEntry { ok: boolean; error?: string; type: string; note?: string }
     const inputCalls = () => stubDebugger.calls.filter((call) => call.method.startsWith('Input.'));
     const reportVisibility = (visibility: 'hidden' | 'visible') => {
       stubDebugger.responses.set('Runtime.evaluate', { result: { value: visibility } });
     };
 
-    it('POST /click is refused as window-hidden, and the refusal says nothing was sent, what works, and when to stop', async () => {
+    it('POST /click on a hidden page is sent, and the note says the page is not painting and to check the DOM', async () => {
       reportVisibility('hidden');
       const response = await httpRequest(serverPort, { method: 'POST', path: '/click', body: { x: 10, y: 10 } });
 
-      expect(response.status).toBe(409);
-      const refusal = response.body as RefusalBody;
-      expect(refusal.ok).toBe(false);
-      expect(refusal.error.kind).toBe('window-hidden');
-      expect(refusal.error.detail).toContain('minimized, or fully covered by another window');
-      expect(refusal.error.detail).toContain('Nothing was sent.');
-      expect(refusal.error.detail).toContain('kangentic_devtools_eval');
-      expect(refusal.error.detail).toContain('stop and ask the user to bring the preview window to the front');
-      expect(inputCalls()).toEqual([]);
+      expect(response.status).toBe(200);
+      const clicked = response.body as NotedBody;
+      expect(clicked.ok).toBe(true);
+      expect(clicked.note).toContain('Sent.');
+      expect(clicked.note).toContain('minimized, or fully covered by another window');
+      expect(clicked.note).toContain('screenshots wait until it is shown');
+      expect(clicked.note).toContain('DOM or store query');
+      expect(inputCalls().map((call) => call.method)).toEqual(['Input.dispatchMouseEvent', 'Input.dispatchMouseEvent']);
     });
 
-    it('POST /keypress on a visible page is sent', async () => {
+    it('POST /keypress on a visible page is sent with no note', async () => {
       reportVisibility('visible');
       const response = await httpRequest(serverPort, { method: 'POST', path: '/keypress', body: { keys: 'Enter' } });
 
       expect(response.status).toBe(200);
+      expect(response.body).toEqual({ ok: true });
       expect(inputCalls().length).toBeGreaterThan(0);
     });
 
-    it('a page whose visibility cannot be read is sent input as before', async () => {
+    it('a page whose visibility cannot be read is sent input with no note', async () => {
       // No canned Runtime.evaluate answer: the stub returns `{}`, which
       // runtimeEvaluate reports as an error.
       const response = await httpRequest(serverPort, { method: 'POST', path: '/keypress', body: { keys: 'Enter' } });
 
       expect(response.status).toBe(200);
+      expect(response.body).toEqual({ ok: true });
       expect(inputCalls().length).toBeGreaterThan(0);
     });
 
-    it('a script refuses its input steps and still runs the ones that send none', async () => {
+    it('a script notes its input steps on a hidden page and leaves the others alone', async () => {
       reportVisibility('hidden');
       const response = await httpRequest(serverPort, {
         method: 'POST',
         path: '/script',
-        body: { steps: [{ type: 'wait', ms: 1 }, { type: 'click', selector: '#anything' }] },
+        body: { steps: [{ type: 'wait', ms: 1 }, { type: 'keypress', keys: 'Enter' }] },
       });
 
       expect(response.status).toBe(200);
-      const script = response.body as { trace: Array<{ ok: boolean; error?: string; type: string }> };
+      const script = response.body as { trace: ScriptTraceEntry[] };
       expect(script.trace[0]).toMatchObject({ type: 'wait', ok: true });
-      expect(script.trace[1]).toMatchObject({ type: 'click', ok: false });
-      expect(script.trace[1].error).toContain('Nothing was sent.');
-      expect(inputCalls()).toEqual([]);
+      expect(script.trace[0].note).toBeUndefined();
+      expect(script.trace[1]).toMatchObject({ type: 'keypress', ok: true });
+      expect(script.trace[1].note).toContain('DOM or store query');
+      expect(inputCalls().length).toBeGreaterThan(0);
     });
 
-    // The route and the script step both derive from one set of input kinds, so
-    // each kind is checked on both, and dropping a kind from the set fails here.
-    const inputKinds = [
-      { kind: 'click', routeBody: { x: 10, y: 10 }, step: { type: 'click', selector: '#anything' } },
-      { kind: 'type', routeBody: { text: 'hello' }, step: { type: 'type', text: 'hello' } },
+    // Each input kind is checked on its route and as a script step. Keypress and
+    // type need no selector, so they reach a dispatch with the stub's default
+    // answers.
+    const sentKinds = [
+      { kind: 'type', routeBody: { text: 'hi' }, step: { type: 'type', text: 'hi' } },
       { kind: 'keypress', routeBody: { keys: 'Enter' }, step: { type: 'keypress', keys: 'Enter' } },
-      {
-        kind: 'drag',
-        routeBody: { fromSelector: '#from', toSelector: '#to' },
-        step: { type: 'drag', fromSelector: '#from', toSelector: '#to' },
-      },
     ];
 
-    it.each(inputKinds)('POST /$kind on a hidden page is refused as window-hidden and sends no input', async ({ kind, routeBody }) => {
+    it.each(sentKinds)('POST /$kind on a hidden page is sent with the note', async ({ kind, routeBody }) => {
       reportVisibility('hidden');
       const response = await httpRequest(serverPort, { method: 'POST', path: `/${kind}`, body: routeBody });
 
-      expect(response.status).toBe(409);
-      expect((response.body as RefusalBody).error.kind).toBe('window-hidden');
-      expect(inputCalls()).toEqual([]);
+      expect(response.status).toBe(200);
+      expect((response.body as NotedBody).note).toContain('Sent.');
+      expect(inputCalls().length).toBeGreaterThan(0);
     });
 
-    it.each(inputKinds)('a script $kind step on a hidden page fails with the refusal and sends no input', async ({ kind, step }) => {
+    it.each(sentKinds)('a script $kind step on a hidden page is sent with the note', async ({ kind, step }) => {
       reportVisibility('hidden');
       const response = await httpRequest(serverPort, { method: 'POST', path: '/script', body: { steps: [step] } });
 
       expect(response.status).toBe(200);
-      const script = response.body as { trace: Array<{ ok: boolean; error?: string; type: string }> };
+      const script = response.body as { trace: ScriptTraceEntry[] };
       expect(script.trace).toHaveLength(1);
-      expect(script.trace[0]).toMatchObject({ type: kind, ok: false });
-      expect(script.trace[0].error).toContain('Nothing was sent.');
-      expect(inputCalls()).toEqual([]);
+      expect(script.trace[0]).toMatchObject({ type: kind, ok: true });
+      expect(script.trace[0].note).toContain('Sent.');
+      expect(inputCalls().length).toBeGreaterThan(0);
     });
 
-    it('a POST route that sends no input is not refused on a hidden page', async () => {
+    it('POST /drag on a hidden page is sent with the note', async () => {
       reportVisibility('hidden');
-      // Each answers its own request-shape error, not the window-hidden refusal.
-      const wait = await httpRequest(serverPort, { method: 'POST', path: '/wait', body: {} });
-      const dropFiles = await httpRequest(serverPort, { method: 'POST', path: '/drop-files', body: {} });
+      // Both selectors resolve to one box, enough for the drag to dispatch.
+      stubDebugger.responses.set('DOM.getDocument', { root: { nodeId: 1 } });
+      stubDebugger.responses.set('DOM.querySelector', { nodeId: 42 });
+      stubDebugger.responses.set('DOM.getBoxModel', { model: { content: [10, 10, 110, 10, 110, 60, 10, 60] } });
+      const response = await httpRequest(serverPort, {
+        method: 'POST',
+        path: '/drag',
+        body: { fromSelector: '#from', toSelector: '#to', steps: 2 },
+      });
 
-      expect(wait.status).toBe(400);
-      expect((wait.body as RefusalBody).error.kind).toBe('missing-condition');
-      expect(dropFiles.status).toBe(400);
-      expect((dropFiles.body as RefusalBody).error.kind).toBe('missing-selector');
+      expect(response.status).toBe(200);
+      expect((response.body as NotedBody).note).toContain('Sent.');
+      expect(inputCalls().length).toBeGreaterThan(0);
+    });
+
+    const stubResolvingSelector = () => {
+      stubDebugger.responses.set('DOM.getDocument', { root: { nodeId: 1 } });
+      stubDebugger.responses.set('DOM.querySelector', { nodeId: 42 });
+      stubDebugger.responses.set('DOM.getBoxModel', { model: { content: [10, 10, 110, 10, 110, 60, 10, 60] } });
+    };
+    const stubMissingSelector = () => {
+      stubDebugger.responses.set('DOM.getDocument', { root: { nodeId: 1 } });
+      stubDebugger.responses.set('DOM.querySelector', { nodeId: 0 });
+    };
+    const evaluateCalls = () => stubDebugger.calls.filter((call) => call.method === 'Runtime.evaluate');
+
+    it('POST /click by selector on a hidden page is sent with the note', async () => {
+      reportVisibility('hidden');
+      stubResolvingSelector();
+      const response = await httpRequest(serverPort, { method: 'POST', path: '/click', body: { selector: '#target' } });
+
+      expect(response.status).toBe(200);
+      expect((response.body as NotedBody).note).toContain('Sent.');
+      expect(inputCalls().length).toBeGreaterThan(0);
+    });
+
+    it('POST /click by coordinates on a hidden page keeps its dispatch fields beside the note', async () => {
+      reportVisibility('hidden');
+      const response = await httpRequest(serverPort, { method: 'POST', path: '/click', body: { x: 10, y: 10 } });
+
+      expect(response.status).toBe(200);
+      expect(response.body).toMatchObject({ ok: true, coordSpace: 'viewport', dispatched: { x: 10, y: 10 } });
+      expect((response.body as NotedBody).note).toContain('Sent.');
+    });
+
+    it('a click whose selector matches nothing answers 404 with no note and never reads visibility', async () => {
+      reportVisibility('hidden');
+      stubMissingSelector();
+      const response = await httpRequest(serverPort, { method: 'POST', path: '/click', body: { selector: '#missing' } });
+
+      expect(response.status).toBe(404);
+      expect(response.body).toMatchObject({ ok: false, error: { kind: 'selector-not-found' } });
+      expect((response.body as NotedBody).note).toBeUndefined();
+      expect(evaluateCalls()).toHaveLength(0);
+      expect(inputCalls()).toHaveLength(0);
+    });
+
+    it('a script click step whose selector matches nothing fails with an error and no note', async () => {
+      reportVisibility('hidden');
+      stubMissingSelector();
+      const response = await httpRequest(serverPort, {
+        method: 'POST',
+        path: '/script',
+        body: { steps: [{ type: 'click', selector: '#missing' }] },
+      });
+
+      const script = response.body as { trace: ScriptTraceEntry[] };
+      expect(script.trace).toHaveLength(1);
+      expect(script.trace[0].ok).toBe(false);
+      expect(script.trace[0].error).toBeTruthy();
+      expect(script.trace[0].note).toBeUndefined();
+      expect(evaluateCalls()).toHaveLength(0);
+    });
+
+    it('a script click and drag step on a hidden page are each sent with the note', async () => {
+      reportVisibility('hidden');
+      stubResolvingSelector();
+      const response = await httpRequest(serverPort, {
+        method: 'POST',
+        path: '/script',
+        body: {
+          steps: [
+            { type: 'click', selector: '#target' },
+            { type: 'drag', fromSelector: '#from', toSelector: '#to', steps: 2 },
+          ],
+        },
+      });
+
+      expect(response.status).toBe(200);
+      const script = response.body as { trace: ScriptTraceEntry[] };
+      expect(script.trace).toHaveLength(2);
+      expect(script.trace[0]).toMatchObject({ type: 'click', ok: true });
+      expect(script.trace[0].note).toContain('Sent.');
+      expect(script.trace[1]).toMatchObject({ type: 'drag', ok: true });
+      expect(script.trace[1].note).toContain('Sent.');
+    });
+
+    it('a script keypress step on a visible page is ok with no note', async () => {
+      reportVisibility('visible');
+      const response = await httpRequest(serverPort, {
+        method: 'POST',
+        path: '/script',
+        body: { steps: [{ type: 'keypress', keys: 'Enter' }] },
+      });
+
+      const script = response.body as { trace: ScriptTraceEntry[] };
+      expect(script.trace[0]).toMatchObject({ type: 'keypress', ok: true });
+      expect(script.trace[0].note).toBeUndefined();
+    });
+
+    it('POST /wait on a hidden page succeeds with no note and never reads visibility', async () => {
+      reportVisibility('hidden');
+      stubDebugger.responses.set('DOM.getDocument', { root: { nodeId: 1 } });
+      stubDebugger.responses.set('DOM.querySelector', { nodeId: 42 });
+      stubDebugger.responses.set('DOM.getOuterHTML', { outerHTML: '<div id="target"></div>' });
+      const response = await httpRequest(serverPort, {
+        method: 'POST',
+        path: '/wait',
+        body: { selector: '#target', timeoutMs: 1000 },
+      });
+
+      expect(response.status).toBe(200);
+      expect((response.body as NotedBody).ok).toBe(true);
+      expect('note' in (response.body as object)).toBe(false);
+      expect(evaluateCalls()).toHaveLength(0);
     });
   });
 
