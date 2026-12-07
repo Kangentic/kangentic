@@ -360,6 +360,30 @@ describe('Codex sub-agent usage', () => {
     });
   });
 
+  // A Codex installed in a WSL distro writes its rollouts in the distro's home. This computer's
+  // CODEX_HOME stays empty here, so a reader that dropped the place would count nothing.
+  it('reads a distro session\'s sub-agents from the distro\'s Codex home', async () => {
+    const distroHome = path.join(home, 'distro-home');
+    const sessionsRoot = path.join(distroHome, '.codex', 'sessions');
+    const folder = path.join(sessionsRoot, '2026', '12', '07');
+    fs.mkdirSync(folder, { recursive: true });
+    for (const name of [SESSION_ROLLOUT, FIRST_ROLLOUT, SECOND_ROLLOUT]) {
+      const target = path.join(folder, name);
+      fs.copyFileSync(path.join(FIXTURES, name), target);
+      fs.utimesSync(target, LAST_WRITE, LAST_WRITE);
+    }
+    const distro: CliPlace = {
+      kind: 'wsl',
+      distro: 'Ubuntu',
+      facts: { distro: 'Ubuntu', homeLinux: '/home/dev', homeUnc: distroHome, uncRoot: '\\\\wsl.localhost\\Ubuntu', interactivePath: '/usr/bin', env: {}, networkingMode: 'nat' },
+    };
+
+    expect(adapter.statSubagentTranscripts(SESSION_ID, '/unused', distro)?.fileCount).toBe(2);
+    const parsed = await adapter.parseSubagentUsage(SESSION_ID, '/unused', distro);
+    expect(parsed).toMatchObject({ directoryPresent: true, complete: true, sourcePath: sessionsRoot });
+    expect(new Set(parsed.turns.map((turn) => turn.subagentId))).toEqual(new Set([FIRST_SUBAGENT, SECOND_SUBAGENT]));
+  });
+
   // Only the session's own rollout is copied from a host, so the copy's folder never holds a sub-agent's.
   it('reads none for a session on an SSH host', async () => {
     placeWholeSession();
