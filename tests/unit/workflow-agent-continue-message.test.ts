@@ -20,6 +20,8 @@ const harness = vi.hoisted(() => ({
   readFails: false,
   /** What the failed read throws. By default a plain failure of the read itself. */
   readFailure: null as Error | null,
+  /** Boards by project id, for a test that needs a board's columns. */
+  boards: new Map<string, unknown>(),
 }));
 
 vi.mock('../../src/main/workflows/workflow-service', () => ({
@@ -28,15 +30,20 @@ vi.mock('../../src/main/workflows/workflow-service', () => ({
     return harness.view;
   },
 }));
+// No board unless a test registers one in `boards`.
 vi.mock('../../src/main/db/database', () => ({
-  getProjectDb: () => {
-    throw new Error('no board in this test');
+  getProjectDb: (projectId: string) => {
+    const database = harness.boards.get(projectId);
+    if (!database) throw new Error('no board in this test');
+    return database;
   },
-  getExistingProjectDb: () => null,
+  getExistingProjectDb: (projectId: string) => harness.boards.get(projectId) ?? null,
 }));
 
-const { buildWorkflowAgentContinueMessage } = await import('../../src/main/workflows/workflow-agent-prompt');
-const { commandLineLength } = await import('../../src/main/agent/shared/prompt-budget');
+const { buildWorkflowAgentContinueMessage, buildWorkflowAgentFirstMessage } = await import('../../src/main/workflows/workflow-agent-prompt');
+const { INLINE_PROMPT_BUDGET, commandLineLength } = await import('../../src/main/agent/shared/prompt-budget');
+const { runProjectMigrations } = await import('../../src/main/db/migrations/project-schema');
+import { openTestDatabase } from './helpers/test-database';
 
 const workflow = { id: 'wf-1', title: 'Usage budgets', state: 'draft', revision: 3, brief: null, source_task_id: null } as unknown as Workflow;
 const context = { projectRepo: { getById: () => undefined } } as unknown as IpcContext;
@@ -64,6 +71,7 @@ function plannedTask(title: string) {
 beforeEach(() => {
   harness.readFails = false;
   harness.readFailure = null;
+  harness.boards.clear();
   harness.view = { workflow, tasks: [plannedTask('Token table'), plannedTask('Budget alerts')], hiddenBoards: [] };
 });
 
@@ -224,6 +232,84 @@ describe('buildWorkflowAgentContinueMessage', () => {
       expect(message).not.toContain('<saved_plan>');
       expect(message).toContain('kangentic_get_workflow');
       expect(commandLineLength(message!)).toBeLessThanOrEqual(INLINE_BUDGET);
+    });
+  });
+
+  // #1375: another board's columns can fill the first message by themselves. The
+  // sentence the continue message appends after it takes command-line room too,
+  // so the first message is rendered with that room held back.
+  describe('with a task planned on a second board', () => {
+    const projects = [
+      { id: 'home', name: 'kangentic', path: '/projects/home' },
+      { id: 'site', name: 'kangentic.com', path: '/projects/site' },
+    ];
+    const boardContext = {
+      projectRepo: {
+        list: () => projects,
+        listHidden: () => [],
+        getById: (projectId: string) => projects.find((project) => project.id === projectId),
+      },
+      boardConfigManager: { getDefaultBaseBranchForPath: () => 'main' },
+    } as unknown as IpcContext;
+    const draftWorkflow = {
+      ...workflow,
+      agent_read_project_ids: [],
+      draft: { tasks: [{ key: 'routes', title: 'OAuth routes', project_id: 'site' }], links: [] },
+    } as unknown as Workflow;
+    const POINTER = 'read them with kangentic_list_columns, passing project "kangentic.com"';
+
+    function registerSiteBoard(): void {
+      const siteDatabase = openTestDatabase();
+      siteDatabase.exec('PRAGMA foreign_keys = ON');
+      runProjectMigrations(siteDatabase);
+      harness.boards.set('site', siteDatabase);
+    }
+
+    /**
+     * The first message is `filler`, a line break, then `{{columns}}`. Sized so that, with the
+     * other board inlined, it plus the closing sentence is one past the budget, while pointing
+     * at the other board leaves room. Only holding the closing sentence's room back can then fit it.
+     */
+    async function overBudgetOnlyWithBoardInlined(): Promise<{ template: string; closingLength: number }> {
+      const bareTemplate = 'x\n{{columns}}';
+      const bareFirst = buildWorkflowAgentFirstMessage(boardContext, 'home', draftWorkflow, bareTemplate);
+      expect(bareFirst).toContain('Columns on "kangentic.com", for tasks on that board:');
+      const bareContinue = await buildWorkflowAgentContinueMessage(boardContext, 'home', draftWorkflow, bareTemplate, 'not-resumed');
+      expect(bareContinue!.startsWith(bareFirst)).toBe(true);
+      const closingLength = commandLineLength(bareContinue!.slice(bareFirst.length));
+      const fillerLength = INLINE_PROMPT_BUDGET - closingLength + 1 - commandLineLength(bareFirst);
+      expect(fillerLength).toBeGreaterThan(0);
+      // The bare template already starts with one "x", so the filler adds the rest.
+      return { template: `${'x'.repeat(fillerLength)}${bareTemplate}`, closingLength };
+    }
+
+    it('keeps room for the closing sentence when the plan cannot be read', async () => {
+      registerSiteBoard();
+      harness.readFails = true;
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const { template, closingLength } = await overBudgetOnlyWithBoardInlined();
+      // Precondition: inlined, the message and its closing sentence pass the budget by one.
+      expect(commandLineLength(buildWorkflowAgentFirstMessage(boardContext, 'home', draftWorkflow, template)) + closingLength).toBe(INLINE_PROMPT_BUDGET + 1);
+
+      const message = await buildWorkflowAgentContinueMessage(boardContext, 'home', draftWorkflow, template, 'not-resumed');
+
+      expect(message).toContain(POINTER);
+      expect(message).toContain('Read it first with kangentic_get_workflow');
+      expect(commandLineLength(message!)).toBeLessThanOrEqual(INLINE_PROMPT_BUDGET);
+    });
+
+    it('keeps room for the closing sentence when the saved plan is too long to send', async () => {
+      registerSiteBoard();
+      const longTitle = 'A task whose title runs on for a while to make the plan long'.repeat(2);
+      harness.view = { workflow, tasks: Array.from({ length: 40 }, (_unused, index) => plannedTask(`${longTitle} ${index}`)), hiddenBoards: [] };
+      const { template, closingLength } = await overBudgetOnlyWithBoardInlined();
+      expect(commandLineLength(buildWorkflowAgentFirstMessage(boardContext, 'home', draftWorkflow, template)) + closingLength).toBe(INLINE_PROMPT_BUDGET + 1);
+
+      const message = await buildWorkflowAgentContinueMessage(boardContext, 'home', draftWorkflow, template, 'not-resumed');
+
+      expect(message).not.toContain('<saved_plan>');
+      expect(message).toContain(POINTER);
+      expect(commandLineLength(message!)).toBeLessThanOrEqual(INLINE_PROMPT_BUDGET);
     });
   });
 });
