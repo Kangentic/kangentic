@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: Transient sessions
-description: "How Command Terminals and workflow agents run as transient sessions with no DB row: startCommandTerminal's slot claim and four-terminal cap, cold-spawn checkout, spawn-failed handling, resuming an earlier conversation, the pass that restores running terminals after a restart or a pty host crash, the kill flow, and rebuilding slots after a renderer reload."
+description: "Command Terminal slot claims, cold startup, Board Prompt delivery, SSH ownership, restoring or resuming conversations, and rebuilding slots after a renderer reload."
 tags: [sessions, transient, command-terminal, slots]
 sources:
   - resource: src/main/ipc/handlers/transient-sessions.ts
@@ -13,15 +13,16 @@ sources:
 ---
 # Transient sessions
 
-Command Terminals are ephemeral agent terminals spawned from the command bar (Ctrl+Shift+P) or by a paired phone's `command-terminal` start. They are transient sessions, and they differ from task-bound sessions in several ways:
+Command Terminals start from the command bar (Ctrl+Shift+P), a Board Prompt, or a paired phone's `command-terminal` start. They differ from task-bound sessions in several ways:
 
 - **No task association** - run at the project root with no Kanban task
-- **No DB persistence** - no session record in the database
+- **Separate persistence** - conversation history and SSH ownership use their own project tables
 - **No resume in place** - a suspend ends the terminal, since no task record keeps its place. What survives is the conversation: `CommandTerminalHistory` records each one the terminal held (`command_terminal_history`), and a later start can resume it by id (see [Resume](#resume)). A quit is not an end: the next launch brings a running terminal back as itself (see [Restored after a restart](#restored-after-a-restart))
 - **Queued like any spawn** - at the concurrency limit the row starts `queued` and already holds its slot
 
-A workflow's own agent is transient too. It shares the first two and the queue, but
-not the third: its Pause is a suspend that keeps its row, and Resume brings back its conversation.
+A workflow's own agent is transient too. It has no task association, queues like any spawn, and
+stores its conversation identity with the workflow. Pause keeps its row and Resume brings back
+its conversation.
 Everything in this section that is a Command Terminal's alone (the slot, the cap, the end) is
 decided by `isCommandTerminalSession`, never by `transient`. See
 [Workflow agent](../workflows/workflow-agent.md) for the workflow agent.
@@ -68,10 +69,14 @@ mounts before recovery runs adopts an unpaired live PTY for its slot rather than
 `SESSION_SPAWN_TRANSIENT` and the phone's `command-terminal` start both run `startCommandTerminal`
 (`src/main/ipc/handlers/transient-sessions.ts`). It first claims a slot: the window's requested
 one (`slot-1` to `slot-4`) when it is free, else the lowest free one. The project's non-exited
-Command Terminal rows (never a workflow agent's or a shell pane's) and every in-flight start's reservation count as
-occupied, and a start past
+Command Terminal rows, in-flight reservations and recorded SSH slots count as occupied. Workflow
+agents and shell panes have no Command Terminal slot. A start past
 `MAX_COMMAND_TERMINALS` is refused (`command-terminal-limit`). The reservation is taken before the
-first await and released once the spawn has registered its row or the start has failed.
+first await and released when the launch finishes.
+
+`resolveSpawnCli` finds the agent on the registered project's host, or uses local CLI detection for
+a local project. An unavailable host refuses the launch before local detection. The following
+steps use the registered path for configuration and adapter path mapping.
 
 1. Resolve the target branch: the picker's choice, else the project default base
    (`resolveProjectDefaultBaseBranch`: board default for the path, then `git.defaultBaseBranch`,
@@ -84,19 +89,22 @@ first await and released once the spawn has registered its row or the start has 
    own reason goes to the log rather than the toast. This runs
    on a cold spawn only; a reattach never fetches or checks out
 2. Create a session directory at `.kangentic/sessions/<sessionId>/` for bridge files. It is named by the session, not by the tag: a restored terminal keeps its tag, and the project-open sweep running in the same cold open would delete last run's directory
-3. `await adapter.ensureTrust(projectRoot)` - trust pre-population, `kangentic` MCP enablement,
+3. `await adapter.ensureTrust(projectRoot, cliTarget)` - trust pre-population, `kangentic` MCP enablement,
    and for Claude the diff-panel write (see
    [Global Config Writes](../../integrations/agents/claude-code.md#global-config-writes-claudejson)). The Command
    Terminal bypasses the two spawn chokepoints, but not this: every path that builds an agent
-   command applies the adapter's pre-spawn global-config state first
+   command applies the adapter's pre-spawn global-config state first. SSH starts pull the adapter's
+   declared host files before trust and push changes after building the command
 4. Build the agent command (with MCP server if enabled), passing `capturePromptText` so the
    prompt hook reports the first prompt's text for `CommandTerminalNamer`, and the terminal's own
    made-up task id as `taskProcessTag`
-5. Call `SessionManager.spawn()` with `transient: true` and the claimed slot
+5. Call `SessionManager.spawn()` with `transient: true` and the claimed slot. An SSH start records
+   its ownership first and gives the PTY relay the host checkout path and shell
 6. If `spawn()` returns an exited row (the shell did not start, so node-pty refused it and its exit
    was already announced), end that row through `SessionManager.endCommandTerminal` and fail the
-   start with `CommandTerminalStartError` code `spawn-failed`. The message names the shell and
-   points at Settings > Terminal. The desktop window toasts it and closes, and a phone's start gets
+   start with `CommandTerminalStartError` code `spawn-failed`. A local refusal names the shell and
+   points at Settings > Terminal. An SSH refusal points at the host connection and shell.
+   The desktop window toasts the refusal and closes, and a phone's start gets
    `command-terminal-start-failed`. A shell that failed to start is never returned as a success
 
 An unattended (phone) start runs the same steps with a non-interactive 5 s fetch, one 6 s git
@@ -105,6 +113,18 @@ budget, and no checkout while another running or queued session's cwd is the pro
 The start reads everything from the project its input names, never from the main window's
 current project, so it needs no project open on the desktop: a phone and the detached Command
 Terminal window both rely on that.
+
+### Board Prompt delivery
+
+The title bar sends the project and saved prompt IDs to the same start handler. Main reads that
+project's personal settings, snapshots the text, and refuses a removed prompt before starting a
+PTY. The new conversation counts as used. Its slot cannot be replaced by an Earlier selection.
+
+The adapter puts the opening text on the command line when it can preserve it. A typed opening
+waits through queue promotion and for the agent's input to accept bracketed paste. It submits
+once. If the app cannot confirm delivery, it leaves the terminal open and reports uncertainty.
+Reattachment and restart carry the conversation ID. Only a new Board Prompt selection carries
+the saved text.
 
 ### Resume
 
@@ -123,6 +143,11 @@ releases it at once, and one that did keeps it until the agent reports the conve
 terminal ends.
 
 ### Restored after a restart
+
+SSH Command Terminals retain their session ID, project, host, task tag and slot in the project's
+ownership table. Desktop quit leaves the host PTY running. On reconnect the desktop matches the
+record to the live PTY on that host and adopts it through the relay. Only the host can confirm
+that the recorded PTY is gone. The process below describes local conversation restoration.
 
 `command-terminal-restore.ts` (`src/main/ipc/handlers/`) brings back what was running when the app
 last went away. The signal is a used `command_terminal_history` row with no `ended_at`. A quit

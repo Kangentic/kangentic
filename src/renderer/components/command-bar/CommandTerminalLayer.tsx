@@ -56,6 +56,7 @@ import { useToastStore } from '../../stores/toast-store';
 import { useKeybinding } from '../../hooks/useKeybinding';
 import { getIsHmrReload } from '../../utils/hmr-flag';
 import { runTerminalLayoutChange, terminalLayoutScopeOf } from '../../utils/terminal-layout-transition';
+import { claimArrivalFocus } from '../../utils/terminal-arrival-focus';
 import { CommandTerminalLayerProvider } from './command-terminal-context';
 import { COMMAND_TERMINAL_FLOOR, commandTerminalAreaMinWidth, commandTerminalGridMinimum } from './command-terminal-grid-fit';
 import { PanelWidthContext, type PanelWidthChange } from './panel-edge-push';
@@ -63,6 +64,7 @@ import { planCommandWindowReconciliation } from './command-window-reconcile';
 import { MAX_COMMAND_TERMINALS, commandTerminalSlotId, commandTerminalTitle } from '../../../shared/command-terminal-name';
 import { resolveProjectRoot } from '../../../shared/git-utils';
 import { selectLiveCommandTerminalSlots, transientKey } from '../../stores/session-store/transient-session-slice';
+import { isLiveSessionStatus } from '../../../shared/session-liveness';
 
 /** The single command-terminal slot anchor (Phase 1 is one window; Phase 2 adds
  *  more slots). The on-disk layout is anchored by this stable id, not a task. */
@@ -192,8 +194,8 @@ function arrangeCommandTerminals(): void {
  *
  *  Every Command Terminal window opens FLAT, whether spawned by the user or by a
  *  project-switch reconcile, so there is no per-caller animation choice to make. */
-function openCommandTerminalWindowInSlot(slot: string): void {
-  commandWindowManager.store.getState().openWindow({
+function openCommandTerminalWindowInSlot(slot: string): string {
+  const windowId = commandWindowManager.store.getState().openWindow({
     kind: 'command-terminal',
     anchor: slot,
     sessionId: null,
@@ -207,6 +209,7 @@ function openCommandTerminalWindowInSlot(slot: string): void {
     skipEnterAnimation: true,
   });
   arrangeCommandTerminals();
+  return windowId;
 }
 
 /** Open another Command Terminal in the next free slot, or nothing at the cap.
@@ -644,10 +647,22 @@ export function CommandTerminalLayer({ onHide, host = 'panel' }: { onHide: () =>
     if (state.expandedWindowId !== null) state.setExpandedWindow(windowId);
     else state.focusWindow(windowId);
     requestAnimationFrame(() => {
-      // arrival-focus-ok: the user's own click on this terminal's rail entry.
+      if (useProjectStore.getState().currentProject?.id !== projectId) return;
+      // arrival-focus-ok: the user's own click on a rail entry or Board Prompt.
       document.querySelector<HTMLElement>(`[data-testid="window-frame-${windowId}"] .xterm-helper-textarea`)?.focus();
     });
-  }, []);
+  }, [projectId]);
+  const reveal = useSessionStore((state) => state.commandTerminalReveal);
+  useEffect(() => {
+    if (!reveal || reveal.projectId !== projectId || useProjectStore.getState().currentProject?.id !== projectId) return;
+    const sessions = useSessionStore.getState();
+    sessions.clearCommandTerminalReveal(reveal.sessionId);
+    const session = sessions.sessions.find((candidate) => candidate.id === reveal.sessionId);
+    const slot = session?.commandTerminalSlot;
+    if (!slot || !isLiveSessionStatus(session.status)) return;
+    changeLayout(() => handleBringToFront(openCommandTerminalWindowInSlot(slot)));
+    claimArrivalFocus(session.id);
+  }, [changeLayout, handleBringToFront, projectId, reveal]);
   const handleStopRunning = useCallback(async (terminal: RailCommandTerminal) => {
     await killCommandTerminalInSlot(terminal.slot);
     // The arrange bridge re-tiles the rest; with one left, nothing stays expanded.

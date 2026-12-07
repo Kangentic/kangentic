@@ -67,6 +67,8 @@ export interface PasteOptions {
    *  disabled - useful in unit tests that want to assert a specific
    *  evidence path fired in isolation. Default true. */
   allowAnyDataFallback?: boolean;
+  /** Whether to press Enter again if no submission evidence arrives. Default true. */
+  retryEnter?: boolean;
   /**
    * True for a paste Kangentic sends on its own (a column message, a held
    * message, an agent's message to another), never one a person sent from
@@ -642,7 +644,7 @@ export function createPasteEngine(sessionManager: SessionManager): PasteEngine {
           settleOutput: settle.observedOutput,
           firstWindowBytes: pasteOutputBucket(firstWindowOutput.bytes),
         });
-        if (evidenceResult === 'timeout') {
+        if (evidenceResult === 'timeout' && options.retryEnter !== false) {
           if (pasteModeOff) {
             // TUI disabled bracketed paste mode during our call (modal,
             // permission prompt, etc.). Retrying \r could confirm the
@@ -680,7 +682,7 @@ export function createPasteEngine(sessionManager: SessionManager): PasteEngine {
         if (evidenceResult === 'timeout') {
           throw new PasteSubmitError(
             'no-submission-evidence',
-            `paste-engine: ${source} sent paste + \\r (1 retry) but agent emitted no signal in ${evidenceMs}ms`,
+            `paste-engine: ${source} sent paste + \\r${retried ? ' (1 retry)' : ''} but agent emitted no signal in ${evidenceMs}ms`,
             {
               facts: {
                 reason: 'no-signal',

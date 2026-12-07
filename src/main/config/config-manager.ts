@@ -3,6 +3,7 @@ import path from 'node:path';
 import { PATHS, ensureDirs } from './paths';
 import type { AppConfig, DeepPartial, PermissionMode, ThemeMode } from '../../shared/types';
 import { DEFAULT_CONFIG } from '../../shared/types';
+import { normalizeBoardPromptLibrary } from '../../shared/board-prompts';
 import { deepMerge, deepMergeConfig } from '../../shared/object-utils';
 import { safeWriteJson } from '../safe-write';
 import { reportSyncWriteFailure } from './write-failure-notice';
@@ -101,6 +102,8 @@ function renameRetiredThemeIds(target: Record<string, unknown>): boolean {
  */
 export function pickOverridableSubset(source: DeepPartial<AppConfig>): Partial<AppConfig> {
   const result: Record<string, unknown> = {};
+
+  // Board prompts belong to the project they were saved in and never seed a new project.
 
   if (source.theme !== undefined) result.theme = source.theme;
   // The follow-system trio travels with `theme`: all four are the Theme tab.
@@ -223,6 +226,7 @@ export class ConfigManager {
       // an unparseable file: fall back to defaults in memory, leave the file untouched.
       if (rawParsed !== null && typeof rawParsed === 'object' && !Array.isArray(rawParsed)) {
         parsed = rawParsed as Record<string, unknown>;
+        delete parsed.boardPrompts;
         this.config = deepMergeConfig(platformDefaults(), parsed as Partial<AppConfig>);
       } else {
         this.config = platformDefaults();
@@ -464,10 +468,11 @@ export class ConfigManager {
    */
   save(partial: Partial<AppConfig>): boolean {
     const current = this.load();
+    const { boardPrompts: _boardPrompts, ...globalPartial } = partial;
     // Use merge semantics so partial updates to typed structs (e.g. contextBar)
     // preserve unmentioned keys. Dictionary paths (Record<string, ...>) still
     // replace wholesale so deletion of map entries works.
-    this.config = deepMerge(current, partial, {
+    this.config = deepMerge(current, globalPartial, {
       replaceFlatMaps: false,
       dictionaryPaths: CONFIG_DICTIONARY_PATHS,
     });
@@ -511,6 +516,9 @@ export class ConfigManager {
     // below would throw on a primitive (in the background re-read, every second).
     if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return { overrides: null, rewritten: false };
     const overrides = parsed as Record<string, unknown>;
+    if (overrides.boardPrompts !== undefined) {
+      overrides.boardPrompts = normalizeBoardPromptLibrary(overrides.boardPrompts);
+    }
     let rewritten = false;
 
     // One-time migration: claude.* -> agent.* in project overrides
@@ -577,9 +585,13 @@ export class ConfigManager {
    *  to the unchanged file, so the change is lost rather than served unsaved. */
   saveProjectOverrides(projectPath: string, overrides: Partial<AppConfig>): boolean {
     const configPath = path.join(projectPath, '.kangentic', 'config.json');
-    const persisted = safeWriteJson(configPath, overrides, 'config_project_override');
+    const normalized = overrides?.boardPrompts === undefined ? overrides : {
+      ...overrides,
+      boardPrompts: normalizeBoardPromptLibrary(overrides.boardPrompts),
+    };
+    const persisted = safeWriteJson(configPath, normalized, 'config_project_override');
     if (persisted) {
-      this.cacheProjectOverrides(projectPath, overrides, null);
+      this.cacheProjectOverrides(projectPath, normalized, null);
     } else {
       this.projectOverridesCache.delete(this.overridesKey(projectPath));
     }

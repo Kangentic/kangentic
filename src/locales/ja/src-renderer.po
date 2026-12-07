@@ -580,6 +580,10 @@ msgctxt "PR state on a board card"
 msgid "Blocked"
 msgstr "ブロック中"
 
+#: src/renderer/hooks/useCommandBar.ts
+msgid "Board Prompt delivery uncertain"
+msgstr ""
+
 #: src/renderer/hooks/useBoardDragDrop.ts
 #, fuzzy
 msgid "Can't move To Do"
@@ -595,6 +599,10 @@ msgstr "注意"
 #, fuzzy
 msgid "Change not saved to disk"
 msgstr "変更がディスクに保存されていません"
+
+#: src/renderer/hooks/useCommandBar.ts
+msgid "Check the terminal to see if the opening message arrived."
+msgstr ""
 
 #: src/renderer/lib/pr-state.ts
 #, fuzzy
@@ -779,6 +787,10 @@ msgstr "タスクの待機場所を変更できませんでした"
 #, fuzzy
 msgid "Couldn't check account"
 msgstr "アカウントを確認できませんでした"
+
+#: src/renderer/hooks/useCommandBar.ts
+msgid "Couldn't check out branch"
+msgstr "ブランチをチェックアウトできませんでした"
 
 #: src/renderer/stores/board-store/task-completion-slice.ts
 #, fuzzy
@@ -977,6 +989,10 @@ msgstr "ワークフロー エージェントを再開できませんでした"
 #, fuzzy
 msgid "Couldn't run again"
 msgstr "再実行できませんでした"
+
+#: src/renderer/hooks/useCommandBar.ts
+msgid "Couldn't run Board Prompt"
+msgstr ""
 
 #: src/renderer/stores/board-store/swimlane-slice.ts
 #, fuzzy
@@ -1638,6 +1654,10 @@ msgstr "ここにファイルを貼り付けまたはドロップ"
 #, fuzzy
 msgid "Pick the folder that holds your code."
 msgstr "コードがあるフォルダーを選択してください。"
+
+#: src/renderer/utils/board-prompt-name.ts
+msgid "Plan a workflow"
+msgstr ""
 
 #: src/renderer/App.tsx
 #, fuzzy

@@ -145,6 +145,10 @@ Grouped by feature. The numbering is for cross-reference only and does not refle
 120. **`wait_swimlane_ids` on tasks** - `TEXT DEFAULT NULL`, a workflow task's Asked Waits as a JSON array of column ids (#1333; see the [`tasks` table](board-tables.md#tasks-table)). NULL is none, which every existing task has, so no backfill: a column whose own rows make it a person's gate still waits, read live from its rows. One guarded `ALTER TABLE` in `migrateWorkflows`, in the list of workflow task columns (77) on the same `table_info(tasks)` read, right after `skipped_swimlane_ids`, so it runs there; listed here because it was added last.
 121. **`first_message_filter` and `first_message_condition` on swimlanes, and two-list task filters** - two `TEXT DEFAULT NULL` columns, the Condition on the column's built-in Send first message row: its Task lines as filter JSON and its Agent evaluation (#1303; see the [`swimlanes` table](board-tables.md#swimlanes-table)). NULL is no Condition, which every existing column has, so no backfill. Two guarded `ALTER TABLE`s on one `table_info(swimlanes)` read, right after the `task_issue_links` table (118). Then `rewriteTaskFiltersToTwoLists`, the last step of `runProjectMigrations`, rewrites every non-null `column_automations.filter_json` from bare lists to the `{ "with", "without" }` form, a bare list becoming `with`, so each row matches the same tasks. It runs once per database in one `writeTransaction`, gated on the `task_filters_two_lists_at` flag in `schema_meta`. An empty filter becomes NULL, as the repository writes one, and a blob that does not parse is left as it is. An older build then reads a filtered row as having no Task lines.
 
+119. **`remote_command_terminals` table** - records ownership of a live SSH Command Terminal by its
+     exact Kangentic PTY id and its project slot. An idempotent `CREATE TABLE IF NOT EXISTS` adds
+     the table to existing project databases. See [Remote Command Terminals](session-tables.md#remote_command_terminals-table).
+
 ## Key Migrations (Global DB)
 
 Listed in execution order (idempotent, gated on `IF NOT EXISTS` / `pragma table_info`):

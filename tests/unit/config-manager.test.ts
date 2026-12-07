@@ -34,6 +34,24 @@ async function createConfigManager() {
   return new ConfigManager();
 }
 
+describe('personal board prompt config', () => {
+  it('loads a saved library after restart and keeps its contents out of defaults and other projects', async () => {
+    const firstProject = path.join(tmpDir, 'first');
+    const secondProject = path.join(tmpDir, 'second');
+    const prompt = { id: 'daily', name: 'Daily', body: 'First line\n\n日本語', icon: 'layers', pin: 'icon' } as const;
+    const library = { custom: [prompt], builtIn: { icon: 'workflow', pin: 'label' as const } };
+    const first = await createConfigManager();
+    expect(first.saveProjectOverrides(firstProject, { boardPrompts: library })).toBe(true);
+    expect(first.save({ boardPrompts: library })).toBe(true);
+
+    const restarted = await createConfigManager();
+    expect(restarted.getEffectiveConfig(firstProject).boardPrompts).toEqual(library);
+    expect(restarted.getEffectiveConfig(secondProject).boardPrompts).toEqual({ custom: [] });
+    expect(restarted.load().boardPrompts).toEqual({ custom: [] });
+    expect(restarted.getProjectOverridableDefaults()).not.toHaveProperty('boardPrompts');
+  });
+});
+
 describe('Config Manager -- toast duration default migration', () => {
   const savedDuration = () => JSON.parse(fs.readFileSync(configPath, 'utf-8')).notifications.toasts.durationSeconds;
 

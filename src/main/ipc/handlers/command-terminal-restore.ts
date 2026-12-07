@@ -37,7 +37,7 @@ import { IPC } from '../../../shared/ipc-channels';
 import { MAX_COMMAND_TERMINALS, commandTerminalDisplayName, commandTerminalSlotNumber } from '../../../shared/command-terminal-name';
 import { PTY_HOST_LOST_EXIT_CODE } from '../../../shared/pty-host';
 import { isCommandTerminalSession } from '../../../shared/session-owner';
-import type { Session } from '../../../shared/types';
+import type { Project, Session } from '../../../shared/types';
 import type { CommandTerminalHistoryRow } from '../../db/repositories/command-terminal-history-repository';
 import { parseWslShellSpec } from '../../pty/process-tag/task-process-tag';
 import { isShuttingDown } from '../../shutdown-state';
@@ -51,6 +51,7 @@ import { reapTaskLeftovers } from '../helpers/task-cleanup';
 import { handlerStepReporter } from '../helpers/handler-step-report';
 import type { IpcContext } from '../ipc-context';
 import { CommandTerminalStartError, isCommandTerminalSlotStarting, startCommandTerminal } from './transient-sessions';
+import { listRemoteCommandTerminals, recoverRemoteCommandTerminals } from '../helpers/remote-command-terminals';
 
 /**
  * How long a panel open waits for the restore. Long enough for a boot's task
@@ -63,6 +64,7 @@ const RESTORE_WAIT_CEILING_MS = 10_000;
 interface CommandTerminalRestorePass {
   /** The rows the claim holds, until the start takes them. */
   claimed: CommandTerminalHistoryRow[];
+  remoteProject?: Project;
   started: boolean;
   done: Promise<void>;
   markDone: () => void;
@@ -129,7 +131,9 @@ export function claimCommandTerminalRestore(context: IpcContext, projectId: stri
 
   try {
     const history = context.commandTerminalHistory;
-    if (history && restoresEnabled(context) && projectFolderExists(context, projectId)) {
+    const project = context.projectRepo.getById(projectId);
+    if (project?.remote) pass.remoteProject = project;
+    if (history && restoresEnabled(context) && project && fs.existsSync(project.path)) {
       // A row something else holds takes no place in the cap.
       for (const row of history.listOpen(projectId)) {
         if (pass.claimed.length === MAX_COMMAND_TERMINALS) break;
@@ -142,7 +146,7 @@ export function claimCommandTerminalRestore(context: IpcContext, projectId: stri
     handlerStepReporter.report(error, { tags: { area: 'command_terminal', step: 'restore_claim' } });
     console.warn('[COMMAND_TERMINAL] restore claim failed (non-fatal):', error instanceof Error ? error.message : String(error));
   }
-  if (pass.claimed.length === 0) {
+  if (pass.claimed.length === 0 && !pass.remoteProject) {
     pass.started = true;
     pass.markDone();
   }
@@ -161,6 +165,7 @@ export async function startCommandTerminalRestore(context: IpcContext, projectId
   const rows = pass.claimed;
   pass.claimed = [];
   try {
+    if (pass.remoteProject) await recoverRemoteCommandTerminals(context, pass.remoteProject);
     await restoreConversations(context, projectId, rows);
   } finally {
     pass.markDone();
@@ -179,7 +184,37 @@ export function skipCommandTerminalRestore(context: IpcContext, projectId: strin
   if (!pass || pass.started) return;
   pass.started = true;
   pass.claimed = [];
+  pass.remoteProject = undefined;
   pass.markDone();
+}
+
+/** An SSH PTY still owned on disk can come back after the local startup pass finishes. */
+function waitForRemoteTerminals(context: IpcContext, project: Project, signal: AbortSignal): Promise<void> {
+  const hostId = project.remote?.hostId;
+  if (!hostId || signal.aborted) return Promise.resolve();
+  return new Promise<void>((resolve) => {
+    const finish = () => {
+      context.sessionManager.off('remote-link', onLink);
+      signal.removeEventListener('abort', finish);
+      resolve();
+    };
+    const hasPendingTerminals = () => listRemoteCommandTerminals(project.id)
+      .some((record) => record.hostId === hostId && context.sessionManager.getSession(record.sessionId)?.status !== 'running');
+    const reconcile = async () => {
+      try {
+        if (hasPendingTerminals()) await recoverRemoteCommandTerminals(context, project);
+        if (!hasPendingTerminals()) finish();
+      } catch (error) {
+        handlerStepReporter.report(error, { tags: { area: 'command_terminal', step: 'restore_remote_wait' } });
+      }
+    };
+    const onLink = (event: { hostId: string; state: string }) => {
+      if (event.hostId === hostId && event.state === 'connected') void reconcile();
+    };
+    context.sessionManager.on('remote-link', onLink);
+    signal.addEventListener('abort', finish, { once: true });
+    void reconcile();
+  });
 }
 
 /**
@@ -198,13 +233,18 @@ export async function waitForCommandTerminalRestore(context: IpcContext, project
   const pass = passesOf(context).get(projectId);
   if (!pass) return true;
   let ceiling: ReturnType<typeof setTimeout> | undefined;
+  const remoteWait = new AbortController();
   const reachedCeiling = new Promise<false>((resolve) => {
     ceiling = setTimeout(() => resolve(false), RESTORE_WAIT_CEILING_MS);
     ceiling.unref?.();
   });
-  const restoresOver = Promise.all([pass.done, lostRestoresOf(context).get(projectId)?.done]).then((): true => true);
+  const restoresOver = Promise.all([pass.done, lostRestoresOf(context).get(projectId)?.done]).then(async (): Promise<true> => {
+    if (pass.remoteProject) await waitForRemoteTerminals(context, pass.remoteProject, remoteWait.signal);
+    return true;
+  });
   const over = await Promise.race([restoresOver, reachedCeiling]);
   clearTimeout(ceiling);
+  remoteWait.abort();
   return over;
 }
 

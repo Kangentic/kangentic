@@ -196,6 +196,10 @@ msgstr "{projectCount, plural, one {# projekt} few {# projekty} many {# projektu
 msgid "{releaseBufferMs} ms"
 msgstr "{releaseBufferMs} ms"
 
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "{sourceName} copy"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/index-sources.ts
 #, fuzzy
 msgid "{toWrite, plural, one {# task} other {# tasks}}"
@@ -706,6 +710,11 @@ msgstr "Tabule"
 msgid "Board layout"
 msgstr "Rozložení nástěnky"
 
+#: src/renderer/components/settings/settings-registry.ts
+#: src/renderer/components/settings/settings-tabs.ts
+msgid "Board Prompts"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
 msgid "Boards"
 msgstr ""
@@ -755,6 +764,7 @@ msgid "Build server"
 msgstr "Sestavovací server"
 
 #: src/renderer/components/settings/accounts/AccountLoginDialog.tsx
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
@@ -832,6 +842,10 @@ msgstr "Vyberte agenta"
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
 msgid "Choose each permission"
 msgstr ""
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Choose icon"
+msgstr "Vybrat ikonu"
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
@@ -1231,7 +1245,7 @@ msgstr "Vlastní"
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
 msgctxt "phone permissions"
 msgid "Custom"
-msgstr ""
+msgstr "Vlastní"
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 #, fuzzy
@@ -1258,6 +1272,14 @@ msgstr "Vlastní soubor..."
 #, fuzzy
 msgid "Custom relay address"
 msgstr "Vlastní adresa relay serveru"
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Customize"
+msgstr ""
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Customize {name}"
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -1327,6 +1349,14 @@ msgstr "Výchozí rozložení rozdílů souborů Git v panelu Změny: vedle sebe
 #, fuzzy
 msgid "Default URL"
 msgstr "Výchozí URL"
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Delete"
+msgstr "Odstranit"
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Delete {name}"
+msgstr "Odstranit {name}"
 
 #: src/renderer/components/settings/tabs/TaskTab.tsx
 #, fuzzy
@@ -1439,16 +1469,32 @@ msgstr "Stahování"
 msgid "Drag to reorder"
 msgstr "Přetažením změníte pořadí"
 
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Duplicate"
+msgstr ""
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Duplicate {name}"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/McpServerTab.tsx
 #, fuzzy
 msgid "Each agent session gets a local MCP server and discovers these tools on its own. Tasks an agent creates appear on the board with a toast."
 msgstr "Každá relace agenta získá místní server MCP a tyto nástroje si najde sama. Úlohy vytvořené agentem se zobrazí na tabuli s oznámením."
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Edit"
+msgstr "Upravit"
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
 msgctxt "host row action"
 msgid "Edit"
 msgstr "Upravit"
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Edit {name}"
+msgstr "Upravit {name}"
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 msgid "Edit name and permissions"
@@ -1473,6 +1519,10 @@ msgstr "Úsilí"
 #, fuzzy
 msgid "Elapsed time"
 msgstr "Uplynulý čas"
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Enter a name and a plain-text opening message."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/AgentTab.tsx
 #, fuzzy
@@ -1893,10 +1943,15 @@ msgstr "Šířka sloupce s úlohami, nebo Vyplnit pro rozdělení šířky okna 
 msgid "How you hear about each event."
 msgstr "Jak se o jednotlivých událostech dozvíte."
 
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 #: src/renderer/components/settings/tabs/ShortcutsTab.tsx
 #, fuzzy
 msgid "Icon"
 msgstr "Ikona"
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Icon and label"
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -2337,6 +2392,7 @@ msgstr "Ztlumit oznámení"
 msgid "My SSH config"
 msgstr "Moje konfigurace SSH"
 
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 #: src/renderer/components/settings/tabs/EditPhoneDialog.tsx
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
@@ -2395,6 +2451,10 @@ msgstr "Nový účet"
 #, fuzzy
 msgid "New host key"
 msgstr "Nový klíč hostitele"
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "New prompt"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
 #, fuzzy
@@ -2516,6 +2576,10 @@ msgstr "Oznámení"
 msgid "Now"
 msgstr "Nyní"
 
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Off"
+msgstr "Vypnuto"
+
 #: src/renderer/components/settings/tabs/BehaviorTab.tsx
 #, fuzzy
 msgctxt "close on outside click"
@@ -2573,6 +2637,10 @@ msgstr "Otevřít části UI, kam se vývojová relace sama nedostane."
 #, fuzzy
 msgid "OpenAI-compatible /v1/audio/transcriptions endpoint for the final text, used when Refinement model is Cloud endpoint. Only the final clip is sent; the live preview stays on this machine."
 msgstr "Koncový bod /v1/audio/transcriptions kompatibilní s OpenAI pro finální text, použitý, když je Model upřesnění nastaven na Cloudový koncový bod. Odesílá se jen finální nahrávka; živý náhled zůstává na tomto počítači."
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Opening message"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
@@ -2716,6 +2784,10 @@ msgstr "Telefony spárované s tímto počítačem, rozlišené otiskem klíče.
 #, fuzzy
 msgid "Pick a theme, or follow the system with a light and dark pair."
 msgstr "Vyberte motiv, nebo se řiďte systémem pomocí světlého a tmavého."
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Pinned"
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -3185,12 +3257,17 @@ msgstr "Běží na tomto počítači, pokud nezvolíte zpřesnění v cloudu."
 msgid "Runs one short turn to see if {agentName} takes this account again"
 msgstr "Spustí jeden krátký tah a ověří, zda {agentName} tento účet znovu přijme"
 
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 #: src/renderer/components/settings/tabs/EditPhoneDialog.tsx
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
 #, fuzzy
 msgid "Save"
 msgstr "Uložit"
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Save opening messages for the Command Terminal."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/BrowserTab.tsx
 #, fuzzy
@@ -3830,6 +3907,10 @@ msgstr "Doprovodná aplikace pro telefon ke kontrole agentů, odpovídání na v
 msgid "The project's code and docs, so answers can explain it."
 msgstr "Kód a dokumentace projektu, aby jej odpovědi mohly vysvětlit."
 
+#: src/renderer/components/settings/AppSettingsPanel.tsx
+msgid "The prompt could not be updated. Reopen the editor and try again."
+msgstr ""
+
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "The self-hosted relay to dial when Relay is set to Custom."
@@ -3919,6 +4000,10 @@ msgstr "Čísla tiketů"
 #, fuzzy
 msgid "Ticking session duration"
 msgstr "Průběžná doba trvání relace"
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Title bar pin"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/NotificationsTab.tsx
 #, fuzzy

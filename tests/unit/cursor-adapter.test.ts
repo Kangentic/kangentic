@@ -815,6 +815,12 @@ describe('CursorAdapter', () => {
       expect(command).toContain('Fix the bug');
     });
 
+    it('keeps line breaks and quoting in an interactive Bash prompt', () => {
+      const prompt = 'Row "one" and \'two\'\nExamine 中文 and $HOME.';
+      const command = adapter.buildCommand(makeOptions({ prompt, shell: 'bash' }));
+      expect(command).toContain(`'Row "one" and '\\''two'\\''\nExamine 中文 and $HOME.'`);
+    });
+
     it('omits prompt when none provided', () => {
       const command = adapter.buildCommand(makeOptions());
       const parts = command.split(' ');

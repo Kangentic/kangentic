@@ -12,6 +12,7 @@ import { IconSlot } from '../IconSlot';
 import { isWorktreePath } from '../../../shared/git-utils';
 import { BrandMark } from '../BrandMark';
 import { Tooltip } from '../Tooltip';
+import { TitleBarBoardPrompts } from './TitleBarBoardPrompts';
 
 const isMac = window.electronAPI.platform === 'darwin';
 
@@ -21,11 +22,12 @@ interface TitleBarProps {
   commandBarOpen?: boolean;
   /**
    * Whether the bar shows what belongs to the open project: its name and the
-   * Command Terminal toggle. Off on a page that spans projects (Workflows,
-   * Usage, the Graph, the Monitor), so neither would be about what the page
-   * shows.
+   * Command Terminal controls. Off on pages that span projects, including
+   * Workflows, Usage, the Graph and the Monitor.
    */
   showProjectContext?: boolean;
+  onBoardPrompt: (projectId: string, promptId: string) => void;
+  pendingBoardPromptId?: string;
 }
 
 /**
@@ -52,6 +54,8 @@ export function TitleBar({
   onQuickSession,
   commandBarOpen,
   showProjectContext = true,
+  onBoardPrompt,
+  pendingBoardPromptId,
 }: TitleBarProps) {
   const { t } = useLingui();
   const currentProject = useProjectStore((s) => s.currentProject);
@@ -90,7 +94,7 @@ export function TitleBar({
     // window before the renderer ever sees them. A click cannot dismiss either way. The
     // interactive children opt out of the drag region and are <button>s, which the
     // denylist excludes, so they still act on the first click.
-    <div className={`relative h-10 bg-surface border-b border-edge flex items-center select-none flex-shrink-0 ${isMac ? 'pl-20 pr-3' : 'px-3'}`}
+    <div className={`@container/title-bar relative h-10 bg-surface border-b border-edge flex items-center select-none flex-shrink-0 ${isMac ? 'pl-20 pr-3' : 'px-3'}`}
          style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}>
       {/* Branding -- logo + app name */}
       <div className="flex items-center gap-1.5 flex-shrink-0">
@@ -163,11 +167,15 @@ export function TitleBar({
       </div>
 
       <div className="flex items-center gap-1" data-testid="titlebar-actions" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
-        {/* Command Terminal is the title bar's one action, because it is the one
-            feature tied to the open project: every other feature is on the app rail
-            (`AppRail.tsx`). It only opens and hides the panel; a new terminal starts
-            from the panel's own rail. A page that spans projects shows no toggle:
-            it has no Command Terminal (`showProjectContext`). */}
+        {contextProject && (
+          <TitleBarBoardPrompts
+            key={`${contextProject.id}:${contextProject.path}`}
+            projectId={contextProject.id}
+            projectPath={contextProject.path}
+            pendingPromptId={pendingBoardPromptId}
+            onLaunch={onBoardPrompt}
+          />
+        )}
         {showTerminalToggle && (
           <Tooltip
             label={terminalTip}

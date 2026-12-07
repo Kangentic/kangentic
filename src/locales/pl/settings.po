@@ -196,6 +196,10 @@ msgstr "{projectCount, plural, one {# projekt} few {# projekty} many {# projekt�
 msgid "{releaseBufferMs} ms"
 msgstr "{releaseBufferMs} ms"
 
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "{sourceName} copy"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/index-sources.ts
 #, fuzzy
 msgid "{toWrite, plural, one {# task} other {# tasks}}"
@@ -706,6 +710,11 @@ msgstr "Tablica"
 msgid "Board layout"
 msgstr "Układ tablicy"
 
+#: src/renderer/components/settings/settings-registry.ts
+#: src/renderer/components/settings/settings-tabs.ts
+msgid "Board Prompts"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
 msgid "Boards"
 msgstr ""
@@ -755,6 +764,7 @@ msgid "Build server"
 msgstr "Serwer kompilacji"
 
 #: src/renderer/components/settings/accounts/AccountLoginDialog.tsx
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
@@ -832,6 +842,10 @@ msgstr "Wybierz agenta"
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
 msgid "Choose each permission"
 msgstr ""
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Choose icon"
+msgstr "Wybierz ikonę"
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
@@ -1231,7 +1245,7 @@ msgstr "Niestandardowy"
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
 msgctxt "phone permissions"
 msgid "Custom"
-msgstr ""
+msgstr "Niestandardowy"
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 #, fuzzy
@@ -1258,6 +1272,14 @@ msgstr "Plik niestandardowy..."
 #, fuzzy
 msgid "Custom relay address"
 msgstr "Niestandardowy adres przekaźnika"
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Customize"
+msgstr ""
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Customize {name}"
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -1327,6 +1349,14 @@ msgstr "Domyślny układ różnic plików Git w panelu Zmiany: podzielony (obok 
 #, fuzzy
 msgid "Default URL"
 msgstr "Domyślny URL"
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Delete"
+msgstr "Usuń"
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Delete {name}"
+msgstr "Usuń {name}"
 
 #: src/renderer/components/settings/tabs/TaskTab.tsx
 #, fuzzy
@@ -1439,16 +1469,32 @@ msgstr "Pobieranie"
 msgid "Drag to reorder"
 msgstr "Przeciągnij, aby zmienić kolejność"
 
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Duplicate"
+msgstr ""
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Duplicate {name}"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/McpServerTab.tsx
 #, fuzzy
 msgid "Each agent session gets a local MCP server and discovers these tools on its own. Tasks an agent creates appear on the board with a toast."
 msgstr "Każda sesja agenta otrzymuje lokalny serwer MCP i samodzielnie wykrywa te narzędzia. Zadania utworzone przez agenta pojawiają się na tablicy wraz z powiadomieniem."
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Edit"
+msgstr "Edytuj"
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
 msgctxt "host row action"
 msgid "Edit"
 msgstr "Edytuj"
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Edit {name}"
+msgstr "Edytuj {name}"
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 msgid "Edit name and permissions"
@@ -1473,6 +1519,10 @@ msgstr "Wysiłek"
 #, fuzzy
 msgid "Elapsed time"
 msgstr "Czas trwania"
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Enter a name and a plain-text opening message."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/AgentTab.tsx
 #, fuzzy
@@ -1893,10 +1943,15 @@ msgstr "Szerokość kolumny z zadaniami lub Pełna, aby podzielić szerokość o
 msgid "How you hear about each event."
 msgstr "Jak otrzymujesz informacje o każdym zdarzeniu."
 
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 #: src/renderer/components/settings/tabs/ShortcutsTab.tsx
 #, fuzzy
 msgid "Icon"
 msgstr "Ikona"
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Icon and label"
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -2337,6 +2392,7 @@ msgstr "Wycisz powiadomienia"
 msgid "My SSH config"
 msgstr "Moja konfiguracja SSH"
 
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 #: src/renderer/components/settings/tabs/EditPhoneDialog.tsx
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
@@ -2395,6 +2451,10 @@ msgstr "Nowe konto"
 #, fuzzy
 msgid "New host key"
 msgstr "Nowy klucz hosta"
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "New prompt"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
 #, fuzzy
@@ -2516,6 +2576,10 @@ msgstr "Powiadomienia"
 msgid "Now"
 msgstr "Teraz"
 
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Off"
+msgstr "Wył."
+
 #: src/renderer/components/settings/tabs/BehaviorTab.tsx
 #, fuzzy
 msgctxt "close on outside click"
@@ -2573,6 +2637,10 @@ msgstr "Otwórz widoki, do których sesja deweloperska nie dotrze sama."
 #, fuzzy
 msgid "OpenAI-compatible /v1/audio/transcriptions endpoint for the final text, used when Refinement model is Cloud endpoint. Only the final clip is sent; the live preview stays on this machine."
 msgstr "Punkt końcowy zgodny z OpenAI /v1/audio/transcriptions dla tekstu końcowego, używany, gdy model doprecyzowania to Punkt końcowy w chmurze. Wysyłany jest tylko końcowy klip; podgląd na żywo pozostaje na tym komputerze."
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Opening message"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
@@ -2716,6 +2784,10 @@ msgstr "Telefony sparowane z tym komputerem, wg odcisku klucza."
 #, fuzzy
 msgid "Pick a theme, or follow the system with a light and dark pair."
 msgstr "Wybierz motyw albo dopasuj go do systemu parą jasny i ciemny."
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Pinned"
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -3185,12 +3257,17 @@ msgstr "Działa lokalnie, chyba że wybierzesz dopracowanie w chmurze."
 msgid "Runs one short turn to see if {agentName} takes this account again"
 msgstr "Uruchamia jedną krótką turę, aby sprawdzić, czy {agentName} ponownie przyjmie to konto"
 
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 #: src/renderer/components/settings/tabs/EditPhoneDialog.tsx
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
 #, fuzzy
 msgid "Save"
 msgstr "Zapisz"
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Save opening messages for the Command Terminal."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/BrowserTab.tsx
 #, fuzzy
@@ -3830,6 +3907,10 @@ msgstr "Aplikacja na telefon do sprawdzania agentów, odpowiadania na monity i p
 msgid "The project's code and docs, so answers can explain it."
 msgstr "Kod i dokumentacja projektu, aby odpowiedzi mogły go wyjaśniać."
 
+#: src/renderer/components/settings/AppSettingsPanel.tsx
+msgid "The prompt could not be updated. Reopen the editor and try again."
+msgstr ""
+
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "The self-hosted relay to dial when Relay is set to Custom."
@@ -3919,6 +4000,10 @@ msgstr "Numery zgłoszeń"
 #, fuzzy
 msgid "Ticking session duration"
 msgstr "Bieżący czas trwania sesji"
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Title bar pin"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/NotificationsTab.tsx
 #, fuzzy

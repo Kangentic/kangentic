@@ -196,6 +196,10 @@ msgstr "{projectCount, plural, one {# proje} other {# proje}}"
 msgid "{releaseBufferMs} ms"
 msgstr "{releaseBufferMs} ms"
 
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "{sourceName} copy"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/index-sources.ts
 #, fuzzy
 msgid "{toWrite, plural, one {# task} other {# tasks}}"
@@ -706,6 +710,11 @@ msgstr "Pano"
 msgid "Board layout"
 msgstr "Pano düzeni"
 
+#: src/renderer/components/settings/settings-registry.ts
+#: src/renderer/components/settings/settings-tabs.ts
+msgid "Board Prompts"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
 msgid "Boards"
 msgstr ""
@@ -755,6 +764,7 @@ msgid "Build server"
 msgstr "Derleme sunucusu"
 
 #: src/renderer/components/settings/accounts/AccountLoginDialog.tsx
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
@@ -832,6 +842,10 @@ msgstr "Ajan seçin"
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
 msgid "Choose each permission"
 msgstr ""
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Choose icon"
+msgstr "Simge seç"
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
@@ -1231,7 +1245,7 @@ msgstr "Özel"
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
 msgctxt "phone permissions"
 msgid "Custom"
-msgstr ""
+msgstr "Özel"
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 #, fuzzy
@@ -1258,6 +1272,14 @@ msgstr "Özel dosya..."
 #, fuzzy
 msgid "Custom relay address"
 msgstr "Özel aktarma sunucusu adresi"
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Customize"
+msgstr ""
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Customize {name}"
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -1327,6 +1349,14 @@ msgstr "Değişiklikler panelindeki Git dosya farkları için varsayılan düzen
 #, fuzzy
 msgid "Default URL"
 msgstr "Varsayılan URL"
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Delete"
+msgstr "Sil"
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Delete {name}"
+msgstr "Sil: {name}"
 
 #: src/renderer/components/settings/tabs/TaskTab.tsx
 #, fuzzy
@@ -1439,16 +1469,32 @@ msgstr "İndiriliyor"
 msgid "Drag to reorder"
 msgstr "Yeniden sıralamak için sürükleyin"
 
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Duplicate"
+msgstr ""
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Duplicate {name}"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/McpServerTab.tsx
 #, fuzzy
 msgid "Each agent session gets a local MCP server and discovers these tools on its own. Tasks an agent creates appear on the board with a toast."
 msgstr "Her ajan oturumu yerel bir MCP sunucusu alır ve bu araçları kendi başına keşfeder. Bir ajanın oluşturduğu görevler, bir bildirimle birlikte panoda görünür."
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Edit"
+msgstr "Düzenle"
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
 msgctxt "host row action"
 msgid "Edit"
 msgstr "Düzenle"
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Edit {name}"
+msgstr "Düzenle: {name}"
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 msgid "Edit name and permissions"
@@ -1473,6 +1519,10 @@ msgstr "Efor"
 #, fuzzy
 msgid "Elapsed time"
 msgstr "Geçen süre"
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Enter a name and a plain-text opening message."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/AgentTab.tsx
 #, fuzzy
@@ -1893,10 +1943,15 @@ msgstr "Görev içeren bir sütunun genişliği ya da pencere genişliğini süt
 msgid "How you hear about each event."
 msgstr "Her olaydan nasıl haberdar olacağınız."
 
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 #: src/renderer/components/settings/tabs/ShortcutsTab.tsx
 #, fuzzy
 msgid "Icon"
 msgstr "Simge"
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Icon and label"
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -2337,6 +2392,7 @@ msgstr "Bildirimleri sessize al"
 msgid "My SSH config"
 msgstr "SSH yapılandırmam"
 
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 #: src/renderer/components/settings/tabs/EditPhoneDialog.tsx
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
@@ -2395,6 +2451,10 @@ msgstr "Yeni hesap"
 #, fuzzy
 msgid "New host key"
 msgstr "Yeni ana bilgisayar anahtarı"
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "New prompt"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
 #, fuzzy
@@ -2516,6 +2576,10 @@ msgstr "Bildirimler"
 msgid "Now"
 msgstr "Şimdiki"
 
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Off"
+msgstr "Kapalı"
+
 #: src/renderer/components/settings/tabs/BehaviorTab.tsx
 #, fuzzy
 msgctxt "close on outside click"
@@ -2573,6 +2637,10 @@ msgstr "Geliştirme oturumunun kendi başına ulaşamadığı yüzeyleri açar."
 #, fuzzy
 msgid "OpenAI-compatible /v1/audio/transcriptions endpoint for the final text, used when Refinement model is Cloud endpoint. Only the final clip is sent; the live preview stays on this machine."
 msgstr "Son metin için OpenAI uyumlu /v1/audio/transcriptions uç noktası; İyileştirme modeli Bulut uç noktası olduğunda kullanılır. Yalnızca son kayıt gönderilir; canlı önizleme bu makinede kalır."
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Opening message"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
@@ -2716,6 +2784,10 @@ msgstr "Bu masaüstüyle eşli telefonlar; anahtar parmak iziyle tanınır."
 #, fuzzy
 msgid "Pick a theme, or follow the system with a light and dark pair."
 msgstr "Bir tema seçin veya açık-koyu bir çiftle sistemi takip edin."
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Pinned"
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -3185,12 +3257,17 @@ msgstr "Bulut iyileştirmesi seçmezseniz bu makinede çalışır."
 msgid "Runs one short turn to see if {agentName} takes this account again"
 msgstr "{agentName} ajanının bu hesabı yeniden kabul edip etmediğini görmek için kısa bir tur çalıştırır"
 
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 #: src/renderer/components/settings/tabs/EditPhoneDialog.tsx
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
 #, fuzzy
 msgid "Save"
 msgstr "Kaydet"
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Save opening messages for the Command Terminal."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/BrowserTab.tsx
 #, fuzzy
@@ -3830,6 +3907,10 @@ msgstr "Ajanları kontrol etmek, istemleri yanıtlamak ve farkları incelemek i�
 msgid "The project's code and docs, so answers can explain it."
 msgstr "Yanıtların açıklayabilmesi için projenin kodu ve belgeleri."
 
+#: src/renderer/components/settings/AppSettingsPanel.tsx
+msgid "The prompt could not be updated. Reopen the editor and try again."
+msgstr ""
+
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "The self-hosted relay to dial when Relay is set to Custom."
@@ -3919,6 +4000,10 @@ msgstr "Bilet numaraları"
 #, fuzzy
 msgid "Ticking session duration"
 msgstr "İşleyen oturum süresi"
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Title bar pin"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/NotificationsTab.tsx
 #, fuzzy

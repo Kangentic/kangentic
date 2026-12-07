@@ -77,6 +77,10 @@ msgstr "应用功能"
 msgid "Back to the board"
 msgstr "返回看板"
 
+#: src/renderer/components/layout/TitleBarBoardPrompts.tsx
+msgid "Board Prompts"
+msgstr ""
+
 #: src/renderer/components/layout/WelcomeScreen.tsx
 msgid "Check again for git and agent CLIs"
 msgstr "重新检查 git 和智能体 CLI"

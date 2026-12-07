@@ -21,10 +21,18 @@ import { trackFeatureUsed } from '../../analytics/usage';
 import { agentRegistry } from '../../agent/agent-registry';
 import { AgentCliNotFoundError } from '../../agent/shared/agent-cli-not-found';
 import { resolveShimLaunch } from '../../agent/shared/shim-launch';
-import { isSameCliPlace, resolveCliTarget, shellForTarget, toStoredCliTarget } from '../../agent/shared/cli-target';
+import { isSameCliPlace, shellForTarget, toStoredCliTarget } from '../../agent/shared/cli-target';
 import { resolveBrowserAutomationConfig } from '../../browser/browser-automation-config';
 import { canResumeConversationById } from '../../agent/shared/workflow-agent-capability';
 import { resolveFreshAgentSessionId } from '../../agent/shared/fresh-agent-session-id';
+import { resolveBoardPrompts } from '../../../shared/board-prompts';
+import { RefusalError } from '../../../shared/refusal';
+import { isUnixLikeShell, quoteArgKeepsNewlines } from '../../../shared/paths';
+import { resolveSpawnCli } from '../../remote/remote-launch';
+import { pullHostFilesFor, pushHostFilesForSpawn, type HostFileSync } from '../../remote/host-file-sync';
+import { awaitQueuedSessionStart, deliverOpeningPromptAndWait } from '../../automations/turn-end/agent-message-delivery';
+import { promptRidesCommandLine } from '../../transition-engine/resume-prompt-delivery';
+import { recordRemoteCommandTerminal, remoteCommandTerminalSlots, settleFailedRemoteCommandTerminal } from '../helpers/remote-command-terminals';
 import { heldByLiveSession, settleCommandTerminalResume } from '../helpers/command-terminal-background-session';
 import { DEFAULT_AGENT, type LaunchStartPath, type Session } from '../../../shared/types';
 import { appendCallerSession } from '../../agent/mcp-http/caller-url';
@@ -34,10 +42,11 @@ import type {
   SpawnTransientSessionInput,
   SpawnTransientSessionResult,
   PermissionMode,
+  SpawnSessionInput,
   SessionInjectSettingsInput,
   SessionInjectSettingsResult,
 } from '../../../shared/types';
-import type { SettingsChangeSpec } from '../../agent/agent-adapter';
+import type { SettingsChangeSpec, SpawnCommandOptions } from '../../agent/agent-adapter';
 import { releaseCommandHold } from '../../pty/lifecycle/adapter-lifecycle';
 import { reportPreflightFailure } from '../../pty/agent-launch-report';
 import { AgentBatchShimUnresolvedError, AgentStartRefusedError } from '../../pty/spawn/agent-start-refused';
@@ -185,12 +194,16 @@ function reserveCommandTerminalSlot(
   context: IpcContext,
   projectId: string,
   requestedSlot: string | undefined,
+  onHost: boolean,
 ): { slot: string; release: () => void } {
   if (requestedSlot && !isCommandTerminalSlotId(requestedSlot)) {
     throw new Error(`Not a Command Terminal slot: ${requestedSlot}`);
   }
   const reserved = reservedSlotsByProject.get(projectId) ?? new Set<string>();
   const occupied = new Set<string>(reserved);
+  if (onHost) {
+    for (const slot of remoteCommandTerminalSlots(projectId)) occupied.add(slot);
+  }
   let unslottedLiveCount = 0;
   for (const session of context.sessionManager.listSessions()) {
     // A workflow's own agent is transient too, but holds no terminal slot and
@@ -273,7 +286,7 @@ export async function startCommandTerminal(
   const project = context.projectRepo.getById(input.projectId);
   if (!project) throw new CommandTerminalStartError('unknown-project', 'Cannot spawn transient session: project not found');
 
-  const reservation = restore?.reservation ?? reserveCommandTerminalSlot(context, input.projectId, input.slot);
+  const reservation = restore?.reservation ?? reserveCommandTerminalSlot(context, input.projectId, input.slot, Boolean(project.remote));
   // The conversation this start claimed for a resume, and the terminal that
   // took it; settled in the `finally`, whichever way the start ends.
   let claimedConversation: string | null = null;
@@ -281,9 +294,22 @@ export async function startCommandTerminal(
   // resumes it (settleCommandTerminalResume): claimed too, and settled with it.
   let claimedPredecessor: string | null = null;
   let resumedSessionId: string | null = null;
+  let hostFiles: HostFileSync | null = null;
+  let releaseRemoteStart: (() => void) | undefined;
+  let registeredRemoteSessionId: string | undefined;
   try {
     const projectRoot = resolveProjectRoot(project.path);
     const config = context.configManager.getEffectiveConfig(projectRoot);
+    let boardPrompt: string | undefined;
+    if (input.boardPromptId !== undefined) {
+      if (restore || input.resumeAgentSessionId || typeof input.boardPromptId !== 'string') {
+        throw new RefusalError('A Board Prompt can only start a fresh Command Terminal.');
+      }
+      boardPrompt = resolveBoardPrompts(context.configManager.loadProjectOverrides(project.path)?.boardPrompts)
+        .find((prompt) => prompt.id === input.boardPromptId)?.body;
+      if (boardPrompt === undefined) throw new RefusalError('That Board Prompt is no longer saved in this project.');
+      boardPrompt = boardPrompt.replace(/\r\n?/g, '\n');
+    }
 
     // A resume runs on the agent that held the conversation, which may not be
     // the project's default any more.
@@ -300,11 +326,15 @@ export async function startCommandTerminal(
     const adapter = agentRegistry.getOrThrow(agentName);
     const cliPathOverride = config.agent.cliPaths[agentName] ?? null;
 
-    const detection = await adapter.detect(cliPathOverride);
-    if (!detection.found || !detection.path) throw new AgentCliNotFoundError(agentName, adapter.displayName);
-    // Where the CLI runs (a WSL distro, for a CLI installed in one), resolved
-    // once for this start, as the task spawns do.
-    const cliTarget = await resolveCliTarget(detection.path, adapter.supportsWslCli === true);
+    const spawnCli = await resolveSpawnCli({
+      projectPath: project.path,
+      cwd: projectRoot,
+      adapter,
+      cliPathOverride,
+      requireRemote: Boolean(project.remote),
+    });
+    if (!spawnCli) throw new AgentCliNotFoundError(agentName, adapter.displayName);
+    const { cliPath, cliTarget, remoteLaunch } = spawnCli;
     // The conversation is in the home of the place its CLI ran in. A CLI path
     // moved into, out of, or between WSL distros since then would hand the CLI
     // a `--resume` it cannot find.
@@ -322,7 +352,6 @@ export async function startCommandTerminal(
     // it already. The CLI's stop keeps its conversation.
     let resumeAgentSessionId: string | null = null;
     if (resume) {
-      const cliPath = detection.path;
       resumeAgentSessionId = await settleCommandTerminalResume({
         adapter,
         agentSessionId: resume.agentSessionId,
@@ -381,45 +410,17 @@ export async function startCommandTerminal(
     // tests/unit/spawn-entry-point-parity.test.ts (line order) and
     // tests/unit/transient-session-spawn-ensure-trust.test.ts (the runtime
     // guarantee: awaited, called once, with projectRoot, before buildCommand).
+    hostFiles = await pullHostFilesFor(adapter, projectRoot, cliTarget);
     await adapter.ensureTrust(projectRoot, cliTarget);
     // A `.cmd` head under a PowerShell or Git Bash host launches through
     // cmd.exe; hand the builder the sibling shim the shell can run instead
     // (shim-launch.ts). No prompt here but a moved terminal's short `Continue.`,
-    // and the head must match what task spawns use, so a Command Terminal never
-    // runs a different process shape.
-    const launch = await resolveShimLaunch({ agentPath: detection.path, shell, prompt: restore?.prompt });
-    // A fresh session screen that prints no id (Cursor's) gets a chat created
-    // first, which the launch opens. A resume already has one. The caller-id
-    // check is deliberate: the helper would mint an id for such a CLI, and a
-    // Command Terminal lets that CLI report its own after launch, as before.
-    const freshId = resume || adapter.supportsCallerSessionId
-      ? null
-      : await resolveFreshAgentSessionId(adapter, {
-          cliPath: detection.path,
-          workingDirectory: projectRoot,
-          permissionMode,
-          prompt: launch.prompt,
-        });
-    const createdAgentSessionId = freshId?.agentSessionId ?? null;
-    // The conversation the command opens and the session record carries: the
-    // resumed one through the CLI's own resume, or the empty chat just created.
-    // A resume names the id settled above, which is the one a `--resume` reaches
-    // when the conversation was moved into the CLI's own background session.
-    let conversationCommandOptions: { sessionId: string; resume: boolean } | null = null;
-    let conversationSessionFields: { agentSessionId: string; resuming?: true; hasUserInput?: true } | null = null;
-    if (resumeAgentSessionId) {
-      conversationCommandOptions = { sessionId: resumeAgentSessionId, resume: true };
-      // A resumed terminal holds a conversation from its first frame, so it is
-      // used already: another Earlier click never replaces it.
-      conversationSessionFields = { agentSessionId: resumeAgentSessionId, resuming: true, hasUserInput: true };
-    } else if (createdAgentSessionId) {
-      conversationCommandOptions = { sessionId: createdAgentSessionId, resume: false };
-      conversationSessionFields = { agentSessionId: createdAgentSessionId };
-    }
-    const commandOptions = {
+    // and the head must match what task spawns use. A saved prompt uses the
+    // strategy below to decide whether it can keep its original text.
+    const launch = await resolveShimLaunch({ agentPath: cliPath, shell, prompt: restore?.prompt });
+    const commandOptions: SpawnCommandOptions = {
       agentPath: launch.agentPath,
-      // Only a terminal moved mid-turn starts with one (`Continue.`).
-      prompt: launch.prompt,
+      prompt: boardPrompt ?? launch.prompt,
       taskId: transientTaskId,
       cwd: projectRoot,
       permissionMode,
@@ -452,9 +453,7 @@ export async function startCommandTerminal(
       // conversation's context bar last set.
       model: resume?.model ?? project.default_model ?? undefined,
       effort: resume?.effort ?? project.default_effort ?? undefined,
-      // The conversation to pick up through the CLI's own resume, or the chat
-      // created for a fresh start that prints no id.
-      ...(conversationCommandOptions ?? {}),
+      ...(resumeAgentSessionId ? { sessionId: resumeAgentSessionId, resume: true } : {}),
       cliTarget,
       // A Command Terminal starts on the agent's top account with room, like any session
       // (task #1057), or on the account a move names (task #1200). A WSL CLI keeps its single login.
@@ -468,6 +467,50 @@ export async function startCommandTerminal(
       // A terminal moved to another account is told so as it starts, with no turn (task #1248).
       ...(restore?.sessionStartContext ? { sessionStartContext: restore.sessionStartContext } : {}),
     };
+    const inputInAlternateScreen = adapter.firstPromptMayBeTyped?.(commandOptions) === true;
+    let typedOpening: string | undefined;
+    if (boardPrompt !== undefined) {
+      // A fresh opening must arrive verbatim. Some Windows builders replace
+      // double quotes, and a retained batch shim cannot carry line breaks.
+      const needsLiteralPaste = ((launch.strategy === 'flattened-prompt' || !quoteArgKeepsNewlines(shell))
+        && /[\n\t]/.test(boardPrompt))
+        || (!isUnixLikeShell(shell) && boardPrompt.includes('"'))
+        || boardPrompt.startsWith('-');
+      if (needsLiteralPaste || !promptRidesCommandLine({
+        prompt: boardPrompt,
+        resuming: false,
+        adapter,
+        launchStrategy: launch.strategy,
+        agentPath: launch.agentPath,
+        shell,
+        mayBeTyped: inputInAlternateScreen,
+        onHost: remoteLaunch !== null,
+      })) {
+        if (adapter.firstPromptMayBeTyped && !inputInAlternateScreen) {
+          throw new RefusalError('This agent cannot receive the Board Prompt safely with its current terminal settings.');
+        }
+        typedOpening = boardPrompt;
+        commandOptions.prompt = undefined;
+      }
+    }
+    // A fresh session screen that prints no id (Cursor's) gets a chat created
+    // first. A host terminal keeps the caller's id when its CLI accepts one so
+    // it can adopt that conversation after a reconnect. Local terminals let
+    // those CLIs report their own.
+    const freshId = resume || (adapter.supportsCallerSessionId && !remoteLaunch)
+      ? null
+      : await resolveFreshAgentSessionId(adapter, {
+          cliPath,
+          workingDirectory: projectRoot,
+          permissionMode,
+          prompt: commandOptions.prompt,
+          place: cliTarget,
+        });
+    const createdAgentSessionId = freshId?.agentSessionId ?? null;
+    if (createdAgentSessionId) {
+      commandOptions.sessionId = createdAgentSessionId;
+      commandOptions.resume = false;
+    }
     const command = adapter.buildCommand(commandOptions);
 
     let extraEnv: Record<string, string> | null;
@@ -479,17 +522,18 @@ export async function startCommandTerminal(
       releaseCommandHold(adapter, projectRoot, sessionId);
       throw error;
     }
-    const session = await context.sessionManager.spawn({
+    await pushHostFilesForSpawn(hostFiles, sessionId, () => releaseCommandHold(adapter, projectRoot, sessionId));
+    const spawnInput: SpawnSessionInput = {
       id: sessionId,
       taskId: transientTaskId,
       projectId: input.projectId,
       command,
       cwd: projectRoot,
+      ...(remoteLaunch ? { remote: remoteLaunch.remote } : {}),
       startPath: commandTerminalStartPath(input, restore),
-      // A Command Terminal starts with no prompt, but a moved one caught mid-turn.
-      openingPrompt: launch.prompt ? 'command_line' : 'none',
+      openingPrompt: typedOpening !== undefined ? 'typed' : commandOptions.prompt ? 'command_line' : 'none',
       sessionIdCreation: freshId?.sessionIdCreation ?? 'not_asked',
-      agentCliVersion: detection.version,
+      agentCliVersion: spawnCli.version,
       agentCliPath: launch.agentPath,
       env: extraEnv ?? undefined,
       statusOutputPath,
@@ -504,17 +548,31 @@ export async function startCommandTerminal(
       agentName: adapter.name,
       accountId: commandOptions.account?.id ?? null,
       accountKind: commandOptions.account?.kind ?? null,
+      permissionMode,
+      inputInAlternateScreen,
       exitSequence: adapter.getExitSequence?.() ?? ['\x03'],
       cols: input.cols,
       rows: input.rows,
       // No window fits a terminal restored with the panel closed, and its agent
       // composes at the grid it starts on.
       ...(restore?.grid ? { restoredGrid: restore.grid } : {}),
-      ...(conversationSessionFields ?? {}),
+      agentSessionId: resumeAgentSessionId ?? createdAgentSessionId ?? undefined,
+      ...(resumeAgentSessionId ? { resuming: true } : {}),
+      ...(resumeAgentSessionId || boardPrompt !== undefined ? { hasUserInput: true } : {}),
       // The shell the command was built for, and where its CLI runs.
       shell,
       cliTarget: toStoredCliTarget(cliTarget),
-    });
+    };
+    if (remoteLaunch) {
+      try {
+        releaseRemoteStart = recordRemoteCommandTerminal(spawnInput);
+        registeredRemoteSessionId = sessionId;
+      } catch (error) {
+        releaseCommandHold(adapter, projectRoot, sessionId);
+        throw error;
+      }
+    }
+    const session = await context.sessionManager.spawn(spawnInput);
 
     // A shell that could not start (a configured shell not on PATH) comes back
     // as an exited row with no PTY, and its exit was announced before this
@@ -525,7 +583,9 @@ export async function startCommandTerminal(
       context.sessionManager.endCommandTerminal(session.id);
       throw new CommandTerminalStartError(
         'spawn-failed',
-        `The terminal's shell "${shell}" did not start; check it in Settings > Terminal.`,
+        remoteLaunch
+          ? 'The project host could not start the Command Terminal. Check the host connection and shell.'
+          : `The terminal's shell "${shell}" did not start; check it in Settings > Terminal.`,
       );
     }
 
@@ -550,14 +610,40 @@ export async function startCommandTerminal(
     // third answer to the same question and was removed rather than renamed.
     // A restored terminal is nobody using the feature: the app brought it back.
     if (!restore) trackFeatureUsed('command_terminal');
-    return { session, slot: reservation.slot, branch, ...(checkoutError ? { checkoutError } : {}) };
+    const result: SpawnTransientSessionResult = {
+      session,
+      slot: reservation.slot,
+      branch,
+      ...(checkoutError ? { checkoutError } : {}),
+    };
+    if (typedOpening !== undefined) {
+      if (session.status === 'queued' && !await awaitQueuedSessionStart(context, session.id)) {
+        result.promptDeliveryError = true;
+      } else if (await deliverOpeningPromptAndWait(context, {
+        taskId: transientTaskId,
+        sessionId: session.id,
+        prompt: typedOpening,
+        verifier: null,
+        singleSubmit: true,
+      })) {
+        result.promptDeliveryError = true;
+      }
+      const current = context.sessionManager.getSession(session.id);
+      if (!current || current.status === 'exited') {
+        throw new RefusalError('The Command Terminal closed before its Board Prompt could be confirmed.');
+      }
+      result.session = current;
+    }
+    return result;
   } catch (error) {
+    hostFiles?.abandon();
+    if (registeredRemoteSessionId) void settleFailedRemoteCommandTerminal(context, project, registeredRemoteSessionId);
     // A typed refusal is an answer, a start the spawn refused is another, and a
     // shell that did not start reported from its own spawn, so only what nothing
     // expected reports here. A shim the launcher cannot resolve is a refusal that
     // still reports: it is a gap in the launcher, not the user's input.
     const refusedAsExpected = error instanceof AgentStartRefusedError && !(error instanceof AgentBatchShimUnresolvedError);
-    if (!(error instanceof CommandTerminalStartError) && !refusedAsExpected) {
+    if (!(error instanceof CommandTerminalStartError) && !(error instanceof RefusalError) && !refusedAsExpected) {
       reportPreflightFailure({
         cause: 'command_terminal',
         error,
@@ -570,6 +656,7 @@ export async function startCommandTerminal(
     // The spawned row now holds the slot itself (it is in the registry), and a
     // failed start must free it.
     reservation.release();
+    releaseRemoteStart?.();
     if (claimedConversation) context.commandTerminalHistory?.settleResume(input.projectId, claimedConversation, resumedSessionId);
     if (claimedPredecessor) context.commandTerminalHistory?.settleResume(input.projectId, claimedPredecessor, resumedSessionId);
   }
@@ -681,7 +768,8 @@ export function endCommandTerminalForRestart(
   // Held from the end to the start, so no other start takes the slot while the old agent exits.
   let reservation: { slot: string; release: () => void };
   try {
-    reservation = reserveCommandTerminalSlot(context, session.projectId, slot);
+    const onHost = Boolean(context.projectRepo.getById(session.projectId)?.remote);
+    reservation = reserveCommandTerminalSlot(context, session.projectId, slot, onHost);
   } catch (error) {
     // report-ok: the end freed this slot in the same tick, so only the cap can refuse it (a start
     // already in flight holds the last place); the conversation goes back to Earlier.

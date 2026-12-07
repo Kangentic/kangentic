@@ -580,6 +580,10 @@ msgctxt "PR state on a board card"
 msgid "Blocked"
 msgstr "Bloccata"
 
+#: src/renderer/hooks/useCommandBar.ts
+msgid "Board Prompt delivery uncertain"
+msgstr ""
+
 #: src/renderer/hooks/useBoardDragDrop.ts
 #, fuzzy
 msgid "Can't move To Do"
@@ -595,6 +599,10 @@ msgstr "Attenzione"
 #, fuzzy
 msgid "Change not saved to disk"
 msgstr "Modifica non salvata su disco"
+
+#: src/renderer/hooks/useCommandBar.ts
+msgid "Check the terminal to see if the opening message arrived."
+msgstr ""
 
 #: src/renderer/lib/pr-state.ts
 #, fuzzy
@@ -779,6 +787,10 @@ msgstr "Impossibile modificare il punto di attesa dell'attività"
 #, fuzzy
 msgid "Couldn't check account"
 msgstr "Impossibile verificare l'account"
+
+#: src/renderer/hooks/useCommandBar.ts
+msgid "Couldn't check out branch"
+msgstr "Impossibile eseguire il checkout del ramo"
 
 #: src/renderer/stores/board-store/task-completion-slice.ts
 #, fuzzy
@@ -977,6 +989,10 @@ msgstr "Impossibile riprendere l'agente del flusso di lavoro"
 #, fuzzy
 msgid "Couldn't run again"
 msgstr "Impossibile eseguire di nuovo"
+
+#: src/renderer/hooks/useCommandBar.ts
+msgid "Couldn't run Board Prompt"
+msgstr ""
 
 #: src/renderer/stores/board-store/swimlane-slice.ts
 #, fuzzy
@@ -1638,6 +1654,10 @@ msgstr "Incolla o trascina qui i file"
 #, fuzzy
 msgid "Pick the folder that holds your code."
 msgstr "Seleziona la cartella che contiene il codice."
+
+#: src/renderer/utils/board-prompt-name.ts
+msgid "Plan a workflow"
+msgstr ""
 
 #: src/renderer/App.tsx
 #, fuzzy

@@ -159,6 +159,10 @@ msgstr "{projectCount, plural, one {# project} other {# projects}}"
 msgid "{releaseBufferMs} ms"
 msgstr "{releaseBufferMs} ms"
 
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "{sourceName} copy"
+msgstr "{sourceName} copy"
+
 #: src/renderer/components/settings/tabs/index-sources.ts
 msgid "{toWrite, plural, one {# task} other {# tasks}}"
 msgstr "{toWrite, plural, one {# task} other {# tasks}}"
@@ -575,6 +579,11 @@ msgstr "Board"
 msgid "Board layout"
 msgstr "Board layout"
 
+#: src/renderer/components/settings/settings-registry.ts
+#: src/renderer/components/settings/settings-tabs.ts
+msgid "Board Prompts"
+msgstr "Board Prompts"
+
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
 msgid "Boards"
 msgstr "Boards"
@@ -616,6 +625,7 @@ msgid "Build server"
 msgstr "Build server"
 
 #: src/renderer/components/settings/accounts/AccountLoginDialog.tsx
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 #: src/renderer/components/settings/tabs/SshTab.tsx
 msgid "Cancel"
@@ -679,6 +689,10 @@ msgstr "Choose an agent"
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
 msgid "Choose each permission"
 msgstr "Choose each permission"
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Choose icon"
+msgstr "Choose icon"
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
 msgid "Choose…"
@@ -1028,6 +1042,14 @@ msgstr "Custom file..."
 msgid "Custom relay address"
 msgstr "Custom relay address"
 
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Customize"
+msgstr "Customize"
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Customize {name}"
+msgstr "Customize {name}"
+
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Customize the terminal background, foreground, and cursor color"
 msgstr "Customize the terminal background, foreground, and cursor color"
@@ -1083,6 +1105,14 @@ msgstr "Default layout for Git file diffs in the Changes panel: split (side by s
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Default URL"
 msgstr "Default URL"
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Delete"
+msgstr "Delete"
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Delete {name}"
+msgstr "Delete {name}"
 
 #: src/renderer/components/settings/tabs/TaskTab.tsx
 msgctxt "card preview"
@@ -1175,14 +1205,30 @@ msgstr "Downloading"
 msgid "Drag to reorder"
 msgstr "Drag to reorder"
 
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Duplicate"
+msgstr "Duplicate"
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Duplicate {name}"
+msgstr "Duplicate {name}"
+
 #: src/renderer/components/settings/tabs/McpServerTab.tsx
 msgid "Each agent session gets a local MCP server and discovers these tools on its own. Tasks an agent creates appear on the board with a toast."
 msgstr "Each agent session gets a local MCP server and discovers these tools on its own. Tasks an agent creates appear on the board with a toast."
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Edit"
+msgstr "Edit"
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
 msgctxt "host row action"
 msgid "Edit"
 msgstr "Edit"
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Edit {name}"
+msgstr "Edit {name}"
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 msgid "Edit name and permissions"
@@ -1204,6 +1250,10 @@ msgstr "Effort"
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Elapsed time"
 msgstr "Elapsed time"
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Enter a name and a plain-text opening message."
+msgstr "Enter a name and a plain-text opening message."
 
 #: src/renderer/components/settings/tabs/AgentTab.tsx
 msgid "Enter path manually"
@@ -1546,9 +1596,14 @@ msgstr "How wide a column with tasks is, or Fill to share the window's width bet
 msgid "How you hear about each event."
 msgstr "How you hear about each event."
 
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 #: src/renderer/components/settings/tabs/ShortcutsTab.tsx
 msgid "Icon"
 msgstr "Icon"
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Icon and label"
+msgstr "Icon and label"
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Ignore whitespace"
@@ -1908,6 +1963,7 @@ msgstr "Mute notifications"
 msgid "My SSH config"
 msgstr "My SSH config"
 
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 #: src/renderer/components/settings/tabs/EditPhoneDialog.tsx
 #: src/renderer/components/settings/tabs/SshTab.tsx
 msgid "Name"
@@ -1955,6 +2011,10 @@ msgstr "New account"
 #: src/renderer/components/settings/tabs/SshTab.tsx
 msgid "New host key"
 msgstr "New host key"
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "New prompt"
+msgstr "New prompt"
 
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
 msgid "No agents with accounts"
@@ -2053,6 +2113,10 @@ msgstr "Notifications"
 msgid "Now"
 msgstr "Now"
 
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Off"
+msgstr "Off"
+
 #: src/renderer/components/settings/tabs/BehaviorTab.tsx
 msgctxt "close on outside click"
 msgid "Off"
@@ -2099,6 +2163,10 @@ msgstr "Open the surfaces a dev session cannot reach on its own."
 #: src/renderer/components/settings/settings-registry.ts
 msgid "OpenAI-compatible /v1/audio/transcriptions endpoint for the final text, used when Refinement model is Cloud endpoint. Only the final clip is sent; the live preview stays on this machine."
 msgstr "OpenAI-compatible /v1/audio/transcriptions endpoint for the final text, used when Refinement model is Cloud endpoint. Only the final clip is sent; the live preview stays on this machine."
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Opening message"
+msgstr "Opening message"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 msgid "Opting out"
@@ -2217,6 +2285,10 @@ msgstr "Phones paired to this desktop, identified by key fingerprint."
 #: src/renderer/components/settings/tabs/ThemeTab.tsx
 msgid "Pick a theme, or follow the system with a light and dark pair."
 msgstr "Pick a theme, or follow the system with a light and dark pair."
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Pinned"
+msgstr "Pinned"
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Plan complete"
@@ -2597,11 +2669,16 @@ msgstr "Runs on this machine unless you choose a cloud refinement."
 msgid "Runs one short turn to see if {agentName} takes this account again"
 msgstr "Runs one short turn to see if {agentName} takes this account again"
 
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 #: src/renderer/components/settings/tabs/EditPhoneDialog.tsx
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
 msgid "Save"
 msgstr "Save"
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Save opening messages for the Command Terminal."
+msgstr "Save opening messages for the Command Terminal."
 
 #: src/renderer/components/settings/tabs/BrowserTab.tsx
 msgid "Saved URLs (per-task overrides and the project default) are kept."
@@ -3124,6 +3201,10 @@ msgstr "The phone companion app for checking on agents, answering prompts, and r
 msgid "The project's code and docs, so answers can explain it."
 msgstr "The project's code and docs, so answers can explain it."
 
+#: src/renderer/components/settings/AppSettingsPanel.tsx
+msgid "The prompt could not be updated. Reopen the editor and try again."
+msgstr "The prompt could not be updated. Reopen the editor and try again."
+
 #: src/renderer/components/settings/settings-registry.ts
 msgid "The self-hosted relay to dial when Relay is set to Custom."
 msgstr "The self-hosted relay to dial when Relay is set to Custom."
@@ -3196,6 +3277,10 @@ msgstr "Ticket numbers"
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Ticking session duration"
 msgstr "Ticking session duration"
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Title bar pin"
+msgstr "Title bar pin"
 
 #: src/renderer/components/settings/tabs/NotificationsTab.tsx
 msgctxt "notification table column"

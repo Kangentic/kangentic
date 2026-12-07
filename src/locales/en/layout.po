@@ -75,6 +75,10 @@ msgstr "App features"
 msgid "Back to the board"
 msgstr "Back to the board"
 
+#: src/renderer/components/layout/TitleBarBoardPrompts.tsx
+msgid "Board Prompts"
+msgstr "Board Prompts"
+
 #: src/renderer/components/layout/WelcomeScreen.tsx
 msgid "Check again for git and agent CLIs"
 msgstr "Check again for git and agent CLIs"

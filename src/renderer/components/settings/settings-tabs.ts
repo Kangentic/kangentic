@@ -60,6 +60,7 @@ export const SETTINGS_TABS: SettingsTabMeta[] = [
   { id: 'git', label: msg`Git`, category: 'project' },
   { id: 'browser', label: msg`Browser`, category: 'project' },
   { id: 'shortcuts', label: msg`Shortcuts`, category: 'project' },
+  { id: 'boardPrompts', label: msg`Board Prompts`, category: 'project' },
   // -- Shared settings: Core tier --
   // Which login each agent's sessions run on. Global: an account is a login on this machine,
   // shared by every project (task #1057). First under System, as its design placed it.

@@ -574,6 +574,8 @@ export function AppLayout() {
           onQuickSession={handleCommandTerminalButton}
           commandBarOpen={commandBar.isOpen}
           showProjectContext={!crossProjectPageShowing}
+          onBoardPrompt={commandBar.launchBoardPrompt}
+          pendingBoardPromptId={commandBar.pendingBoardPromptId}
         />
       </SurfaceBoundary>
 

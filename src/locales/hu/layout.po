@@ -92,6 +92,10 @@ msgstr "Alkalmazásfunkciók"
 msgid "Back to the board"
 msgstr "Vissza a táblához"
 
+#: src/renderer/components/layout/TitleBarBoardPrompts.tsx
+msgid "Board Prompts"
+msgstr ""
+
 #: src/renderer/components/layout/WelcomeScreen.tsx
 #, fuzzy
 msgid "Check again for git and agent CLIs"

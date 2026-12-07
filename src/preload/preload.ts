@@ -686,6 +686,11 @@ const api: ElectronAPI = {
       ipcRenderer.invoke(IPC.POPOUT_CLOSE, kind, params),
     focus: <K extends PopOutKind>(kind: K, params: PopOutParamsByKind[K]) =>
       ipcRenderer.invoke(IPC.POPOUT_FOCUS, kind, params),
+    onCommandTerminalReveal: (callback) => {
+      const handler = (_event: Electron.IpcRendererEvent, session: Session) => callback(session);
+      ipcRenderer.on(IPC.POPOUT_COMMAND_TERMINAL_REVEAL, handler);
+      return () => ipcRenderer.removeListener(IPC.POPOUT_COMMAND_TERMINAL_REVEAL, handler);
+    },
     isOpen: <K extends PopOutKind>(kind: K, params: PopOutParamsByKind[K]) =>
       ipcRenderer.invoke(IPC.POPOUT_IS_OPEN, kind, params),
     listOpen: () => ipcRenderer.invoke(IPC.POPOUT_LIST_OPEN),

@@ -580,6 +580,10 @@ msgctxt "PR state on a board card"
 msgid "Blocked"
 msgstr "차단됨"
 
+#: src/renderer/hooks/useCommandBar.ts
+msgid "Board Prompt delivery uncertain"
+msgstr ""
+
 #: src/renderer/hooks/useBoardDragDrop.ts
 #, fuzzy
 msgid "Can't move To Do"
@@ -595,6 +599,10 @@ msgstr "주의"
 #, fuzzy
 msgid "Change not saved to disk"
 msgstr "변경 내용이 디스크에 저장되지 않음"
+
+#: src/renderer/hooks/useCommandBar.ts
+msgid "Check the terminal to see if the opening message arrived."
+msgstr ""
 
 #: src/renderer/lib/pr-state.ts
 #, fuzzy
@@ -779,6 +787,10 @@ msgstr "작업 대기 위치를 변경할 수 없음"
 #, fuzzy
 msgid "Couldn't check account"
 msgstr "계정을 확인할 수 없음"
+
+#: src/renderer/hooks/useCommandBar.ts
+msgid "Couldn't check out branch"
+msgstr "분기를 체크아웃할 수 없음"
 
 #: src/renderer/stores/board-store/task-completion-slice.ts
 #, fuzzy
@@ -977,6 +989,10 @@ msgstr "워크플로 에이전트를 재개할 수 없음"
 #, fuzzy
 msgid "Couldn't run again"
 msgstr "다시 실행할 수 없음"
+
+#: src/renderer/hooks/useCommandBar.ts
+msgid "Couldn't run Board Prompt"
+msgstr ""
 
 #: src/renderer/stores/board-store/swimlane-slice.ts
 #, fuzzy
@@ -1638,6 +1654,10 @@ msgstr "여기에 파일을 붙여넣거나 끌어다 놓으세요"
 #, fuzzy
 msgid "Pick the folder that holds your code."
 msgstr "코드가 있는 폴더를 선택하세요."
+
+#: src/renderer/utils/board-prompt-name.ts
+msgid "Plan a workflow"
+msgstr ""
 
 #: src/renderer/App.tsx
 #, fuzzy

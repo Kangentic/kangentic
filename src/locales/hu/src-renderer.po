@@ -580,6 +580,10 @@ msgctxt "PR state on a board card"
 msgid "Blocked"
 msgstr "Blokkolva"
 
+#: src/renderer/hooks/useCommandBar.ts
+msgid "Board Prompt delivery uncertain"
+msgstr ""
+
 #: src/renderer/hooks/useBoardDragDrop.ts
 #, fuzzy
 msgid "Can't move To Do"
@@ -595,6 +599,10 @@ msgstr "Vigyázat"
 #, fuzzy
 msgid "Change not saved to disk"
 msgstr "A módosítás nincs lemezre mentve"
+
+#: src/renderer/hooks/useCommandBar.ts
+msgid "Check the terminal to see if the opening message arrived."
+msgstr ""
 
 #: src/renderer/lib/pr-state.ts
 #, fuzzy
@@ -779,6 +787,10 @@ msgstr "Nem sikerült módosítani, hol várakozzon a feladat"
 #, fuzzy
 msgid "Couldn't check account"
 msgstr "Nem sikerült ellenőrizni a fiókot"
+
+#: src/renderer/hooks/useCommandBar.ts
+msgid "Couldn't check out branch"
+msgstr "Nem sikerült kivenni az ágat"
 
 #: src/renderer/stores/board-store/task-completion-slice.ts
 #, fuzzy
@@ -977,6 +989,10 @@ msgstr "Nem sikerült folytatni a munkafolyamat ügynökét"
 #, fuzzy
 msgid "Couldn't run again"
 msgstr "Nem sikerült újra futtatni"
+
+#: src/renderer/hooks/useCommandBar.ts
+msgid "Couldn't run Board Prompt"
+msgstr ""
 
 #: src/renderer/stores/board-store/swimlane-slice.ts
 #, fuzzy
@@ -1638,6 +1654,10 @@ msgstr "Illesszen be vagy húzzon ide fájlokat"
 #, fuzzy
 msgid "Pick the folder that holds your code."
 msgstr "Válassza ki a kódját tartalmazó mappát."
+
+#: src/renderer/utils/board-prompt-name.ts
+msgid "Plan a workflow"
+msgstr ""
 
 #: src/renderer/App.tsx
 #, fuzzy

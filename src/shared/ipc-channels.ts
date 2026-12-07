@@ -312,6 +312,7 @@ export const IPC = {
   POPOUT_OPEN: 'popOut:open',
   POPOUT_CLOSE: 'popOut:close',
   POPOUT_FOCUS: 'popOut:focus',
+  POPOUT_COMMAND_TERMINAL_REVEAL: 'popOut:commandTerminalReveal',
   POPOUT_IS_OPEN: 'popOut:isOpen',
   POPOUT_LIST_OPEN: 'popOut:listOpen',
   POPOUT_CHANGED: 'popOut:changed',

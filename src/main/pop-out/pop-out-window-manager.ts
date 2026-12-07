@@ -12,6 +12,7 @@ import { mirrorRendererConsole } from '../diagnostics/log-mirror';
 import { localeArgument } from '../i18n/main-i18n';
 import { IPC } from '../../shared/ipc-channels';
 import { showMinimizedInactive } from '../platform/show-minimized-inactive';
+import type { Session } from '../../shared/types';
 
 /** A pop-out whose own page failed to load (`did-fail-load`), by kind and Chromium's code. */
 const popOutLoadReporter = createChokepointReporter('pop_out_load');
@@ -333,12 +334,21 @@ export class PopOutWindowManager {
     return win;
   }
 
-  focus<K extends PopOutKind>(kind: K, params: PopOutParams<K>): void {
+  focus<K extends PopOutKind>(kind: K, params: PopOutParams<K>, terminal?: Session): boolean {
     const tracked = this.windows.get(popOutInstanceKey(kind, params));
-    if (!tracked || tracked.window.isDestroyed()) return;
-    if (__KANGENTIC_DEV__ && this.staysInBackground()) return;
+    if (!tracked || tracked.window.isDestroyed()) return false;
+    if (terminal) {
+      const contents = tracked.window.webContents;
+      const reveal = (): void => {
+        if (!tracked.window.isDestroyed()) contents.send(IPC.POPOUT_COMMAND_TERMINAL_REVEAL, terminal);
+      };
+      if (contents.isLoadingMainFrame()) contents.once('did-finish-load', reveal);
+      else reveal();
+    }
+    if (__KANGENTIC_DEV__ && this.staysInBackground()) return true;
     if (tracked.window.isMinimized()) tracked.window.restore();
     tracked.window.focus();
+    return true;
   }
 
   /** A background dev preview's check; `__KANGENTIC_DEV__` drops it, and every branch on it, from production. */

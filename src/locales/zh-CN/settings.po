@@ -170,6 +170,10 @@ msgstr "{projectCount, plural, other {# 个项目}}"
 msgid "{releaseBufferMs} ms"
 msgstr "{releaseBufferMs} 毫秒"
 
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "{sourceName} copy"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/index-sources.ts
 msgid "{toWrite, plural, one {# task} other {# tasks}}"
 msgstr "{toWrite, plural, other {# 个任务}}"
@@ -608,6 +612,11 @@ msgstr "看板"
 msgid "Board layout"
 msgstr "看板布局"
 
+#: src/renderer/components/settings/settings-registry.ts
+#: src/renderer/components/settings/settings-tabs.ts
+msgid "Board Prompts"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
 msgid "Boards"
 msgstr ""
@@ -650,6 +659,7 @@ msgid "Build server"
 msgstr "构建服务器"
 
 #: src/renderer/components/settings/accounts/AccountLoginDialog.tsx
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 #: src/renderer/components/settings/tabs/SshTab.tsx
 msgid "Cancel"
@@ -716,6 +726,10 @@ msgstr "选择智能体"
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
 msgid "Choose each permission"
 msgstr ""
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Choose icon"
+msgstr "选择图标"
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
 msgid "Choose…"
@@ -1051,7 +1065,7 @@ msgstr "自定义"
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
 msgctxt "phone permissions"
 msgid "Custom"
-msgstr ""
+msgstr "自定义"
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 msgctxt "relay"
@@ -1074,6 +1088,14 @@ msgstr "自定义文件..."
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Custom relay address"
 msgstr "自定义中继地址"
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Customize"
+msgstr ""
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Customize {name}"
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Customize the terminal background, foreground, and cursor color"
@@ -1131,6 +1153,14 @@ msgstr "更改面板中 Git 文件差异的默认布局：拆分（并排）或�
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Default URL"
 msgstr "默认 URL"
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Delete"
+msgstr "删除"
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Delete {name}"
+msgstr "删除 {name}"
 
 #: src/renderer/components/settings/tabs/TaskTab.tsx
 msgctxt "card preview"
@@ -1224,14 +1254,30 @@ msgstr "正在下载"
 msgid "Drag to reorder"
 msgstr "拖动以重新排序"
 
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Duplicate"
+msgstr ""
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Duplicate {name}"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/McpServerTab.tsx
 msgid "Each agent session gets a local MCP server and discovers these tools on its own. Tasks an agent creates appear on the board with a toast."
 msgstr "每个智能体会话会获得一个本地 MCP 服务器，并自行发现工具。智能体创建的任务会显示在看板上，并弹出提示。"
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Edit"
+msgstr "编辑"
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
 msgctxt "host row action"
 msgid "Edit"
 msgstr "编辑"
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Edit {name}"
+msgstr "编辑 {name}"
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 msgid "Edit name and permissions"
@@ -1253,6 +1299,10 @@ msgstr "推理强度"
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Elapsed time"
 msgstr "已用时间"
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Enter a name and a plain-text opening message."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/AgentTab.tsx
 msgid "Enter path manually"
@@ -1615,9 +1665,14 @@ msgstr "有任务的列宽。选「铺满」则各列均分窗口。"
 msgid "How you hear about each event."
 msgstr "每个事件的通知方式。"
 
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 #: src/renderer/components/settings/tabs/ShortcutsTab.tsx
 msgid "Icon"
 msgstr "图标"
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Icon and label"
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Ignore whitespace"
@@ -1997,6 +2052,7 @@ msgstr "静音通知"
 msgid "My SSH config"
 msgstr "我的 SSH 配置"
 
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 #: src/renderer/components/settings/tabs/EditPhoneDialog.tsx
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
@@ -2047,6 +2103,10 @@ msgstr "新账户"
 #: src/renderer/components/settings/tabs/SshTab.tsx
 msgid "New host key"
 msgstr "新主机密钥"
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "New prompt"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
 #, fuzzy
@@ -2151,6 +2211,10 @@ msgstr "通知"
 msgid "Now"
 msgstr "现在"
 
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Off"
+msgstr "关闭"
+
 #: src/renderer/components/settings/tabs/BehaviorTab.tsx
 msgctxt "close on outside click"
 msgid "Off"
@@ -2197,6 +2261,10 @@ msgstr "打开开发会话自身无法访问的界面。"
 #: src/renderer/components/settings/settings-registry.ts
 msgid "OpenAI-compatible /v1/audio/transcriptions endpoint for the final text, used when Refinement model is Cloud endpoint. Only the final clip is sent; the live preview stays on this machine."
 msgstr "用于生成最终文本的 OpenAI 兼容 /v1/audio/transcriptions 端点，当精修模型设为云端端点时使用。仅发送最终音频片段。实时预览在本机进行。"
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Opening message"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 msgid "Opting out"
@@ -2322,6 +2390,10 @@ msgstr "已与此桌面配对的手机，按密钥指纹识别。"
 #: src/renderer/components/settings/tabs/ThemeTab.tsx
 msgid "Pick a theme, or follow the system with a light and dark pair."
 msgstr "选择主题，或用一组浅色和深色主题跟随系统。"
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Pinned"
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Plan complete"
@@ -2716,11 +2788,16 @@ msgstr "除非选择云端精修，否则在本机运行。"
 msgid "Runs one short turn to see if {agentName} takes this account again"
 msgstr "运行一个简短轮次，检查 {agentName} 是否重新接受此账户"
 
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 #: src/renderer/components/settings/tabs/EditPhoneDialog.tsx
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
 msgid "Save"
 msgstr "保存"
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Save opening messages for the Command Terminal."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/BrowserTab.tsx
 msgid "Saved URLs (per-task overrides and the project default) are kept."
@@ -3277,6 +3354,10 @@ msgstr "手机配套应用，用于查看智能体、回复提示词、审查差
 msgid "The project's code and docs, so answers can explain it."
 msgstr "项目的代码和文档，供回答时解释项目。"
 
+#: src/renderer/components/settings/AppSettingsPanel.tsx
+msgid "The prompt could not be updated. Reopen the editor and try again."
+msgstr ""
+
 #: src/renderer/components/settings/settings-registry.ts
 msgid "The self-hosted relay to dial when Relay is set to Custom."
 msgstr "中继设为自定义时连接的自托管中继。"
@@ -3356,6 +3437,10 @@ msgstr "工单编号"
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Ticking session duration"
 msgstr "实时计时的会话时长"
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Title bar pin"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/NotificationsTab.tsx
 msgctxt "notification table column"

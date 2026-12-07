@@ -92,6 +92,10 @@ msgstr "앱 기능"
 msgid "Back to the board"
 msgstr "보드로 돌아가기"
 
+#: src/renderer/components/layout/TitleBarBoardPrompts.tsx
+msgid "Board Prompts"
+msgstr ""
+
 #: src/renderer/components/layout/WelcomeScreen.tsx
 #, fuzzy
 msgid "Check again for git and agent CLIs"

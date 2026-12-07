@@ -1,7 +1,7 @@
 ---
 type: Guide
 title: Settings
-description: "Every Settings tab in the unified panel: project tabs (General with Move project, Theme, Agent, Git worktree and PR settings, Browser, Shortcuts) and shared tabs (Accounts, Board, Task, Changes, Terminal, Behavior, Performance, Hotkeys, Notifications, Language, Workflows, Dictation, Knowledge Graph, MCP Server, Browser automation, Mobile Devices, SSH, Privacy, Developer)."
+description: "Every Settings tab in the unified panel: project tabs (General with Move project, Theme, Agent, Git worktree and PR settings, Browser, Shortcuts, Board Prompts) and shared tabs (Accounts, Board, Task, Changes, Terminal, Behavior, Performance, Hotkeys, Notifications, Language, Workflows, Dictation, Knowledge Graph, MCP Server, Browser automation, Mobile Devices, SSH, Privacy, Developer)."
 tags: [settings, tabs, git, notifications, dictation]
 sources:
   - resource: src/renderer/components/settings/settings-tabs.ts
@@ -14,7 +14,7 @@ Settings are accessed from two entry points, both opening the same unified panel
 - **App Settings** - click **Settings** at the foot of the app rail. Scoped to the currently active project (or, if none is open, only the shared System tabs appear).
 - **Project Settings** - click the gear icon on a project row in the sidebar. Opens the same panel scoped to that project, with a project switcher dropdown in the header to jump between projects.
 
-Both panels use a VS Code-style layout: a sidebar with tab navigation on the left, and the active settings pane on the right. Tabs above the divider (General, Theme, Agent, Git, Browser, Shortcuts) are per-project settings; tabs below it (Accounts, Board, Task, Changes, Terminal, Behavior, Performance, Hotkeys, Notifications, Language, Workflows, Dictation, Knowledge Graph, MCP Server, Browser automation, Mobile Devices, SSH, Privacy, Developer) are shared across all projects. The shared tabs are further grouped into Core (Accounts through Language, unlabeled), Advanced (Workflows through SSH), and Other (Privacy, Developer). The Performance tab holds Graphics acceleration (see [Graphics failures](troubleshooting.md#graphics-failures)) and Animations, which moved there from Board because it applies to the whole app rather than the board. The General tab shows the project's location on disk with a "Move..." button (see [Moving a project](#moving-a-project)); the Theme tab holds the interface color-scheme picker. The Task tab (Card Density, Ticket Numbers, Context Bar) holds settings for how an individual task presents itself, split out from Board and Terminal. Terminal (shell, font, cursor style, colors) is a shared tab, not per-project: nobody wants a different font per project, and the shell setting in particular was never reliably project-scoped under the hood. When no project is open, only the shared tabs appear.
+Both panels use a VS Code-style layout: a sidebar with tab navigation on the left, and the active settings pane on the right. Tabs above the divider (General, Theme, Agent, Git, Browser, Shortcuts, Board Prompts) are per-project settings; tabs below it (Accounts, Board, Task, Changes, Terminal, Behavior, Performance, Hotkeys, Notifications, Language, Workflows, Dictation, Knowledge Graph, MCP Server, Browser automation, Mobile Devices, SSH, Privacy, Developer) are shared across all projects. The shared tabs are further grouped into Core (Accounts through Language, unlabeled), Advanced (Workflows through SSH), and Other (Privacy, Developer). The Performance tab holds Graphics acceleration (see [Graphics failures](troubleshooting.md#graphics-failures)) and Animations, which moved there from Board because it applies to the whole app rather than the board. The General tab shows the project's location on disk with a "Move..." button (see [Moving a project](#moving-a-project)); the Theme tab holds the interface color-scheme picker. The Task tab (Card Density, Ticket Numbers, Context Bar) holds settings for how an individual task presents itself, split out from Board and Terminal. Terminal (shell, font, cursor style, colors) is a shared tab, not per-project: nobody wants a different font per project, and the shell setting in particular was never reliably project-scoped under the hood. When no project is open, only the shared tabs appear.
 
 ## Moving a project
 
@@ -233,6 +233,12 @@ The Shortcuts tab lets you add custom command buttons to the task detail dialog.
 Commands support [template variables](../settings/board-config.md#shortcuts), resolved at runtime from the active task's context.
 
 Shortcuts can be scoped as **Team** (saved in `kangentic.json`, shared via git) or **Personal** (saved in `kangentic.local.json`, local-only). Presets are available for common tools (VS Code, Cursor, GitHub Desktop, terminal emulators, file managers).
+
+## Board Prompts
+
+Save a name and opening message in **Project Settings > Board Prompts**. Choose any saved prompt from the title bar to start a fresh [Command Terminal](command-terminal.md). Pin a prompt as an icon or an icon with a label. When the title bar is narrow, fewer pins fit and every prompt stays in the picker.
+
+Prompts belong to your registered project and are saved in its local settings. **Plan a workflow** is included with Kangentic. Duplicate it to edit your own copy. It asks for a goal and can prepare a draft using the workflow tools. When a draft is ready, open [Workflows](workflows.md) to review and start it.
 
 ## Scope
 

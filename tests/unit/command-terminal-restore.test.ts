@@ -17,6 +17,8 @@ const hoisted = vi.hoisted(() => ({
   isCommandTerminalSlotStarting: vi.fn((_projectId: string, _slot: string) => false),
   reapTaskLeftovers: vi.fn(async (..._args: unknown[]) => ({ tasksLeftRunningInWorktree: new Set<string>() })),
   stopBackgroundSession: vi.fn(async () => undefined),
+  listRemoteCommandTerminals: vi.fn<() => Array<{ hostId: string; sessionId: string }>>(),
+  recoverRemoteCommandTerminals: vi.fn<() => Promise<void>>(),
   shuttingDown: false,
   handlers: new Map<string, (...args: unknown[]) => unknown>(),
 }));
@@ -29,6 +31,10 @@ vi.mock('../../src/main/shutdown-state', () => ({ isShuttingDown: () => hoisted.
 vi.mock('../../src/main/ipc/helpers/task-cleanup', () => ({ reapTaskLeftovers: hoisted.reapTaskLeftovers }));
 vi.mock('../../src/main/ipc/helpers/command-terminal-background-session', () => ({
   stopEndedCommandTerminalBackgroundSession: hoisted.stopBackgroundSession,
+}));
+vi.mock('../../src/main/ipc/helpers/remote-command-terminals', () => ({
+  listRemoteCommandTerminals: hoisted.listRemoteCommandTerminals,
+  recoverRemoteCommandTerminals: hoisted.recoverRemoteCommandTerminals,
 }));
 
 // The browser cleanup's leaves, so the real `endCommandTerminalBrowserIfSlotEmpty`
@@ -127,7 +133,7 @@ function startError(code: string): Error {
   return new (CommandTerminalStartError as never as new (code: string, message: string) => Error)(code, code);
 }
 
-function makeRig(options: { rows?: SeedRow[]; enabled?: boolean; folderGone?: boolean } = {}) {
+function makeRig(options: { rows?: SeedRow[]; enabled?: boolean; folderGone?: boolean; remote?: boolean } = {}) {
   const database = openTestDatabase();
   openDatabases.push(database);
   runProjectMigrations(database);
@@ -148,7 +154,8 @@ function makeRig(options: { rows?: SeedRow[]; enabled?: boolean; folderGone?: bo
   if (options.folderGone) fs.rmSync(projectPath, { recursive: true, force: true });
   const sessions = new FakeSessions();
   const notifyChanged = vi.fn();
-  const projectRepo = { getById: vi.fn((id: string) => (id === PROJECT_ID ? { id, path: projectPath } : undefined)) };
+  const remote = options.remote ? { hostId: 'host', path: '/remote-checkout' } : undefined;
+  const projectRepo = { getById: vi.fn((id: string) => (id === PROJECT_ID ? { id, path: projectPath, remote } : undefined)) };
   const configManager = { load: vi.fn(() => ({ agent: { autoResumeSessionsOnRestart: options.enabled ?? true } })) };
   const context = {
     projectRepo,
@@ -184,6 +191,8 @@ beforeEach(() => {
   hoisted.stopBackgroundSession.mockClear();
   hoisted.isCommandTerminalSlotStarting.mockReset();
   hoisted.isCommandTerminalSlotStarting.mockReturnValue(false);
+  hoisted.listRemoteCommandTerminals.mockReset().mockReturnValue([]);
+  hoisted.recoverRemoteCommandTerminals.mockReset().mockResolvedValue(undefined);
   hoisted.shuttingDown = false;
   hoisted.handlers.clear();
   vi.spyOn(console, 'log').mockImplementation(() => undefined);
@@ -440,6 +449,48 @@ describe('skipCommandTerminalRestore', () => {
 });
 
 describe('waitForCommandTerminalRestore', () => {
+  it('keeps a saved SSH panel pending until its own host reconnects and reattaches the terminal', async () => {
+    const { context, sessions } = makeRig({ remote: true });
+    let hostConnected = false;
+    hoisted.listRemoteCommandTerminals.mockReturnValue([{ hostId: 'host', sessionId: 'original-pty' }]);
+    hoisted.recoverRemoteCommandTerminals.mockImplementation(async () => {
+      if (hostConnected) sessions.sessions.set('original-pty', { status: 'running' } as Session);
+    });
+    await startCommandTerminalRestore(context, PROJECT_ID);
+
+    const wait = waitForCommandTerminalRestore(context, PROJECT_ID);
+    await vi.waitFor(() => expect(sessions.listenerCount('remote-link')).toBe(1));
+    sessions.emit('remote-link', { hostId: 'another-host', state: 'connected' });
+    expect(sessions.listenerCount('remote-link')).toBe(1);
+    hostConnected = true;
+    sessions.emit('remote-link', { hostId: 'host', state: 'connected' });
+
+    await expect(wait).resolves.toBe(true);
+    expect(sessions.listenerCount('remote-link')).toBe(0);
+    expect(startMock).not.toHaveBeenCalled();
+  });
+
+  it('bounds each wait on an unavailable SSH host and skips it for a foreign project', async () => {
+    vi.useFakeTimers();
+    try {
+      hoisted.listRemoteCommandTerminals.mockReturnValue([{ hostId: 'host', sessionId: 'original-pty' }]);
+      const { context, sessions } = makeRig({ remote: true });
+      await startCommandTerminalRestore(context, PROJECT_ID);
+      const wait = waitForCommandTerminalRestore(context, PROJECT_ID);
+      await vi.advanceTimersByTimeAsync(10_000);
+      await expect(wait).resolves.toBe(false);
+      expect(sessions.listenerCount('remote-link')).toBe(0);
+
+      const foreign = makeRig({ remote: true });
+      skipCommandTerminalRestore(foreign.context, PROJECT_ID);
+      await expect(waitForCommandTerminalRestore(foreign.context, PROJECT_ID)).resolves.toBe(true);
+      expect(foreign.sessions.listenerCount('remote-link')).toBe(0);
+      expect(hoisted.recoverRemoteCommandTerminals).not.toHaveBeenCalledWith(foreign.context, expect.anything());
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('resolves once the start is over', async () => {
     const { context } = makeRig({ rows: [{ id: 'conversation-a' }] });
     let finished = false;

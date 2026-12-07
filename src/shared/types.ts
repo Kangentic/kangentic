@@ -1,4 +1,5 @@
 import type { PopOutAdoption, PopOutDescriptor, PopOutKind, PopOutParamsByKind } from './pop-out';
+import type { BoardPromptLibrary } from './board-prompts';
 import type { ModelLicenseId } from './model-licenses';
 import type { EmbeddingTier } from './embedding-models';
 import type { DictationMode } from './dictation-presets';
@@ -5047,6 +5048,8 @@ export interface AppConfig {
   themeDark: ThemeMode;
   sidebarVisible: boolean;
   boardLayout: 'horizontal' | 'vertical';
+  /** Personal opening messages and title bar pins for this project. */
+  boardPrompts: BoardPromptLibrary;
   cardDensity: 'compact' | 'default' | 'comfortable';
   /**
    * What a board card prints under its title: the agent's latest message alone
@@ -5970,6 +5973,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   themeDark: 'dark',
   sidebarVisible: true,
   boardLayout: 'horizontal',
+  boardPrompts: { custom: [] },
   cardDensity: 'default',
   cardPreview: 'agent-latest-message',
   columnWidth: 'default',
@@ -9586,6 +9590,8 @@ export type SpawnWarningKind = 'base-not-refreshed' | 'setup-script-failed';
 
 export interface SpawnTransientSessionInput {
   projectId: string;
+  /** A saved Board Prompt to send when this starts a fresh conversation. */
+  boardPromptId?: string;
   /** The window's durable slot id (`slot-1`, `slot-2`, ...). A desktop window is
    *  anchored to its slot before it spawns, so it asks for that one; main grants
    *  it when the project has no live terminal in it and refuses otherwise. Omitted,
@@ -9667,6 +9673,8 @@ export interface SpawnTransientSessionResult {
   branch: string;
   /** Why the start stayed on a branch other than the one it aimed for, when it did. */
   checkoutError?: string;
+  /** The terminal started but delivery of its Board Prompt could not be confirmed. */
+  promptDeliveryError?: true;
 }
 
 export interface NotificationInput {
@@ -11034,7 +11042,9 @@ export interface ElectronAPI {
      *  Only a window adopted warm receives it; any other open drops it. */
     open: <K extends PopOutKind>(kind: K, params: PopOutParamsByKind[K], seed?: unknown) => Promise<boolean>;
     close: <K extends PopOutKind>(kind: K, params: PopOutParamsByKind[K]) => Promise<void>;
-    focus: <K extends PopOutKind>(kind: K, params: PopOutParamsByKind[K]) => Promise<void>;
+    /** Resolves false when the window or the requested Command Terminal is gone. */
+    focus: <K extends PopOutKind>(kind: K, params: PopOutParamsByKind[K]) => Promise<boolean>;
+    onCommandTerminalReveal: (callback: (session: Session) => void) => () => void;
     isOpen: <K extends PopOutKind>(kind: K, params: PopOutParamsByKind[K]) => Promise<boolean>;
     /** instanceKeys (popOutInstanceKey) of every currently-open pop-out window. */
     listOpen: () => Promise<string[]>;

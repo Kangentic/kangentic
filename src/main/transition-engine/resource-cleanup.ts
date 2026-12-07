@@ -110,6 +110,7 @@ export async function cleanupStaleResourcesAsync(
   onRunsInterrupted: (count: number) => void,
   /** The setting and the toast for the startup sweep. Required, like the two above. */
   leftovers: LeftoverSweepOptions,
+  keepSessionIds: ReadonlySet<string> = new Set(),
 ): Promise<void> {
   const { projectPath } = ownership;
   // First: a leftover process holding a worktree as its cwd is what makes the
@@ -121,7 +122,7 @@ export async function cleanupStaleResourcesAsync(
   // Worktrees a Done move set aside and a quit left undeleted, plus any the
   // retry above just moved. In the background: it waits while init scripts run.
   scheduleRemovedWorktreeDeletion(projectPath);
-  await pruneOrphanedDirectories(ownership, taskRepo, sessionRepo, sessionManager);
+  await pruneOrphanedDirectories(ownership, taskRepo, sessionRepo, sessionManager, keepSessionIds);
   await purgeExpiredSetAside(ownership);
   await sweepExpiredUploads(ownership);
   const interrupted = sweepAutomationRuns(automationRunRepo);
@@ -669,6 +670,7 @@ export async function pruneOrphanedDirectories(
   taskRepo: TaskRepository,
   sessionRepo: SessionRepository,
   sessionManager: SessionManager,
+  keepSessionIds: ReadonlySet<string> = new Set(),
 ): Promise<void> {
   const { projectPath } = ownership;
   const kangenticDir = path.join(projectPath, '.kangentic');
@@ -705,6 +707,7 @@ export async function pruneOrphanedDirectories(
     ...liveSessions.map(session => session.id),
     ...liveSessions.map(session => session.taskId),
     ...sessionRepo.listAllSessionIds(),
+    ...keepSessionIds,
   ]);
   await pruneDirectory(
     path.join(kangenticDir, 'sessions'),

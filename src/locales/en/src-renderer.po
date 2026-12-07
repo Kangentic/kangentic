@@ -466,6 +466,10 @@ msgctxt "PR state on a board card"
 msgid "Blocked"
 msgstr "Blocked"
 
+#: src/renderer/hooks/useCommandBar.ts
+msgid "Board Prompt delivery uncertain"
+msgstr "Board Prompt delivery uncertain"
+
 #: src/renderer/hooks/useBoardDragDrop.ts
 msgid "Can't move To Do"
 msgstr "Can't move To Do"
@@ -478,6 +482,10 @@ msgstr "Caution"
 #: src/renderer/App.tsx
 msgid "Change not saved to disk"
 msgstr "Change not saved to disk"
+
+#: src/renderer/hooks/useCommandBar.ts
+msgid "Check the terminal to see if the opening message arrived."
+msgstr "Check the terminal to see if the opening message arrived."
 
 #: src/renderer/lib/pr-state.ts
 msgctxt "PR state on a board card"
@@ -627,6 +635,10 @@ msgstr "Couldn't change where the task waits"
 #: src/renderer/stores/accounts-store.ts
 msgid "Couldn't check account"
 msgstr "Couldn't check account"
+
+#: src/renderer/hooks/useCommandBar.ts
+msgid "Couldn't check out branch"
+msgstr "Couldn't check out branch"
 
 #: src/renderer/stores/board-store/task-completion-slice.ts
 msgid "Couldn't complete task"
@@ -786,6 +798,10 @@ msgstr "Couldn't resume the workflow agent"
 #: src/renderer/App.tsx
 msgid "Couldn't run again"
 msgstr "Couldn't run again"
+
+#: src/renderer/hooks/useCommandBar.ts
+msgid "Couldn't run Board Prompt"
+msgstr "Couldn't run Board Prompt"
 
 #: src/renderer/stores/board-store/swimlane-slice.ts
 msgid "Couldn't save profiles"
@@ -1316,6 +1332,10 @@ msgstr "Paste or drop files here"
 #: src/renderer/hooks/useAddProject.ts
 msgid "Pick the folder that holds your code."
 msgstr "Pick the folder that holds your code."
+
+#: src/renderer/utils/board-prompt-name.ts
+msgid "Plan a workflow"
+msgstr "Plan a workflow"
 
 #: src/renderer/App.tsx
 msgid "Plan complete"

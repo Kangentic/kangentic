@@ -70,6 +70,7 @@ import {
   syncProjectMcpConfig,
 } from '../helpers/project-create';
 import { notifyProjectListChanged } from '../helpers/project-list-changed';
+import { listRemoteCommandTerminals, recoverRemoteCommandTerminals } from '../helpers/remote-command-terminals';
 
 // Re-exported for `system.ts`, whose handler tests stub it by mocking this module.
 export { syncProjectMcpConfig };
@@ -522,7 +523,10 @@ function runStartupCleanup(
     if (interrupted > 0) onRunsInterrupted(interrupted);
     return;
   }
-  cleanupStaleResourcesAsync(standing.ownership, taskRepo, taskMoveRepo, swimlaneRepo, sessionRepo, context.sessionManager, automationRunRepo, onRunsInterrupted, leftoverSweepOptions(context, project.path))
+  const keepSessionIds = project.remote
+    ? new Set(listRemoteCommandTerminals(project.id).map((record) => record.sessionId))
+    : undefined;
+  cleanupStaleResourcesAsync(standing.ownership, taskRepo, taskMoveRepo, swimlaneRepo, sessionRepo, context.sessionManager, automationRunRepo, onRunsInterrupted, leftoverSweepOptions(context, project.path), keepSessionIds)
     .catch((error) => {
       console.error(`[PROJECT_OPEN] Resource cleanup failed for ${project.name}:`, error);
       reportRecoveryPassFailure('resource_cleanup', error);
@@ -637,6 +641,7 @@ async function recoverRemoteProjectsOnHostPasses(context: IpcContext, hostId: st
         if (standing.kind === 'foreign') return;
         const boardProfiles = (): ReturnType<IpcContext['boardConfigManager']['getBoardProfiles']> => context.boardConfigManager.getBoardProfiles(project.path);
         await resumeProjectSessions(context, project, recoveryOptions(context, project.path));
+        await recoverRemoteCommandTerminals(context, project);
         await autoSpawnTasks(project.id, project.path, context.sessionManager, context.configManager, project.default_agent, context.mcpServerHandle, project.default_model, project.default_effort, boardProfiles(), { startFirstAgent: firstAgentStarter(context, project.id) });
       });
     } catch (error) {
@@ -645,6 +650,21 @@ async function recoverRemoteProjectsOnHostPasses(context: IpcContext, hostId: st
     }
   }
   await endUnownedHostSessions(context, hostId);
+}
+
+/** An interrupted rebind gets another chance when the host reconnects. */
+export async function recoverRemoteCommandTerminalsOnHost(context: IpcContext, hostId: string): Promise<void> {
+  for (const project of context.projectRepo.listOnHost(hostId)) {
+    if (!context.recoveredProjects.has(project.id)) continue;
+    try {
+      if (listRemoteCommandTerminals(project.id).length === 0) continue;
+      const repositories = coldOpenRepositories(getProjectDb(project.id));
+      const standing = await verifyOwnershipAtOpen(project, repositories);
+      if (standing.kind !== 'foreign') await recoverRemoteCommandTerminals(context, project);
+    } catch (error) {
+      reportRecoveryPassFailure('host_connected', error);
+    }
+  }
 }
 
 /**
@@ -668,6 +688,9 @@ async function endUnownedHostSessions(context: IpcContext, hostId: string, optio
       const database = getExistingProjectDb(project.id);
       if (!database) continue;
       for (const record of new SessionRepository(database).getRunningRemote()) waitingToBeTakenBack.add(record.id);
+      for (const record of listRemoteCommandTerminals(project.id)) {
+        if (record.hostId === hostId) waitingToBeTakenBack.add(record.sessionId);
+      }
     }
     const ended = await hosting.hostService.endSessionsLeftRunning(hostId, new Set(projects.map((project) => project.id)), { keepSessionIds: waitingToBeTakenBack });
     if (ended > 0) console.log(`[remote] ended ${ended} agent(s) on host ${hostId.slice(0, 8)} that nothing owned`);

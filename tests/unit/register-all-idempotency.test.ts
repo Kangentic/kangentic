@@ -16,7 +16,7 @@ import { KANGENTIC_HOSTED_RELAY_URL } from '../../src/shared/relay';
 import { IPC } from '../../src/shared/ipc-channels';
 import { PTY_HOST_LOST_EXIT_CODE } from '../../src/shared/pty-host';
 import { DEFAULT_CONFIG, WORKSPACE_SCHEMA_VERSION } from '../../src/shared/types';
-import type { RendererErrorContext, Session } from '../../src/shared/types';
+import type { Project, RendererErrorContext, Session } from '../../src/shared/types';
 import type { IdentityTreeStop } from '../../src/main/git/zombie-reaper';
 import type { DesktopNotifierOptions } from '../../src/main/notifications/desktop-notifier';
 import type { CommandTerminalLeftoverReaper } from '../../src/main/ipc/helpers/command-terminal-leftovers';
@@ -57,6 +57,12 @@ vi.mock('../../src/main/db/database', () => ({
 }));
 vi.mock('../../src/main/db/repositories/project-repository', () => ({
   ProjectRepository: class { list = vi.fn(() => []); getById = vi.fn(() => ({ name: 'Mock Project' })); },
+}));
+vi.mock('../../src/main/ipc/helpers/remote-command-terminals', () => ({
+  endRemoteCommandTerminal: vi.fn(),
+  listRemoteCommandTerminals: vi.fn(() => []),
+  settleFailedRemoteCommandTerminal: vi.fn(async () => undefined),
+  updateRemoteCommandTerminalConversation: vi.fn(),
 }));
 vi.mock('../../src/main/db/repositories/project-group-repository', () => ({
   ProjectGroupRepository: class { list = vi.fn(() => []); },
@@ -951,6 +957,22 @@ describe('registerAllIpc idempotency', () => {
         const recoveries = () => vi.mocked(recoverSessionsAfterPtyHostLoss).mock.calls;
         return { sessionManager, recoveries, remove };
       }
+
+      it('asks the remote host to settle ownership when a queued terminal is cancelled before it starts', async () => {
+        const { remove } = await startWiringWithTerminals();
+        const { getOptionalIpcContext } = await import('../../src/main/ipc/register-all');
+        const { endRemoteCommandTerminal, settleFailedRemoteCommandTerminal } = await import('../../src/main/ipc/helpers/remote-command-terminals');
+        const context = getOptionalIpcContext()!;
+        const project = { id: 'remote-project', remote: { hostId: 'host', path: '/remote' } } as Project;
+        vi.mocked(context.projectRepo.getById).mockReturnValue(project);
+
+        remove(lostTerminalSession('remote-queued', project.id, { exitCode: -1 }));
+        expect(settleFailedRemoteCommandTerminal).toHaveBeenCalledWith(context, project, 'remote-queued');
+        expect(endRemoteCommandTerminal).not.toHaveBeenCalled();
+
+        remove(lostTerminalSession('remote-live', project.id, { status: 'running', exitCode: null }));
+        expect(endRemoteCommandTerminal).toHaveBeenCalledWith(project.id, 'remote-live');
+      });
 
       it('still hands them to recovery when the crash took down no task session', async () => {
         const { sessionManager, recoveries, remove } = await startWiringWithTerminals();

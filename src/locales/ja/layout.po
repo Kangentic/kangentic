@@ -92,6 +92,10 @@ msgstr "アプリの機能"
 msgid "Back to the board"
 msgstr "ボードに戻る"
 
+#: src/renderer/components/layout/TitleBarBoardPrompts.tsx
+msgid "Board Prompts"
+msgstr ""
+
 #: src/renderer/components/layout/WelcomeScreen.tsx
 #, fuzzy
 msgid "Check again for git and agent CLIs"

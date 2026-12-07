@@ -387,6 +387,10 @@ Terminals. Global-only. How each agent is chosen and started is in
 | `workflows.agentPrompt` | `string \| null` | `undefined` | The whole first message a new workflow's agent gets, envelope included. Unset or blank sends the default (`DEFAULT_WORKFLOW_AGENT_PROMPT`, `src/shared/workflow-agent-prompt.ts`). Offers `{{projectName}}`, `{{projectPath}}`, `{{baseBranch}}`, `{{columns}}` (the columns of its board and of every other board its tasks are on or its agent was granted) and `{{brief_xml}}`. An edit applies to agents that start after it; a running conversation keeps what it was sent. |
 | `workflows.agentPaneWidth` | `number \| null` | `undefined` | The agent pane's width on the Workflows page, in pixels. Written when a drag on the pane's right edge ends, never shown in Settings. Unset means 560; read back clamped to 360 to 960 (`workflowAgentPaneWidth`, `WorkflowAgentPane.tsx`). Below that width plus 780 (the inspector and a 400px canvas), the open pane lies over the canvas instead of taking its width. A drag on a docked pane stops where the canvas would drop below 400px, so the drag itself never turns the pane floating. |
 
+## boardPrompts
+
+`boardPrompts` is the project's saved prompt library in `.kangentic/config.json`. A custom prompt stores a stable ID, name, multiline body, icon and pin choice. The shipped workflow prompt is defined in the app, and its icon and pin choice are the only values saved for it. An empty library still shows the shipped prompt.
+
 ## Settings rows with no AppConfig key
 
 Not every id in `settings-registry.ts` is a key in this file. These six rows write no key here, and no other section covers them:

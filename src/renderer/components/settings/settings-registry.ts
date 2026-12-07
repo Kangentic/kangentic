@@ -56,6 +56,8 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
   // ── General ──
   { id: 'project.location', tabId: 'general', label: msg`Project location`, description: msg`Folder on disk this project points at. Move it to a new location; all tasks, history, and worktrees move with it.`, scope: 'project', keywords: ['path', 'folder', 'directory', 'move', 'relocate', 'change directory', 'locate'] },
 
+  { id: 'boardPrompts', tabId: 'boardPrompts', label: msg`Board Prompts`, description: msg`Save opening messages for the Command Terminal.`, scope: 'project', keywords: ['agent', 'pin', 'title bar', 'plan a workflow', 'opening message'] },
+
   // ── Theme ──
   { id: 'themeFollowsSystem', tabId: 'theme', label: msg`Follow system appearance`, description: msg`Use one theme when the system is light and another when it is dark.`, scope: 'project', keywords: ['os', 'auto', 'automatic', 'dark mode', 'light mode', 'match'] },
   // Every theme's name is a keyword, so searching "peach" lands on the picker.
