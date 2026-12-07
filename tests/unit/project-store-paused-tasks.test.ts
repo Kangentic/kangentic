@@ -46,6 +46,29 @@ describe('mergePausedTasks', () => {
   });
 });
 
+describe('loadPausedTasks', () => {
+  it('takes main\'s answer, and a read that fails afterwards leaves those counts in place', async () => {
+    const pausedTasks = vi.fn<() => Promise<PausedTasksByProject>>()
+      .mockResolvedValueOnce({ a: [entry('t1', 'One')] })
+      .mockRejectedValueOnce(new Error('database is locked'));
+    vi.stubGlobal('window', { electronAPI: { projects: { pausedTasks } } });
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      await useProjectStore.getState().loadPausedTasks();
+      expect(useProjectStore.getState().pausedTasksByProject.a).toHaveLength(1);
+
+      // App.tsx does not await this call, so a rejection here would go unhandled.
+      await expect(useProjectStore.getState().loadPausedTasks()).resolves.toBeUndefined();
+      expect(pausedTasks).toHaveBeenCalledTimes(2);
+      expect(useProjectStore.getState().pausedTasksByProject.a[0].title).toBe('One');
+    } finally {
+      consoleError.mockRestore();
+      vi.unstubAllGlobals();
+      useProjectStore.getState().applyPausedTasks({});
+    }
+  });
+});
+
 describe('applyPausedTasks', () => {
   it('does not touch the store state when the pushed map equals the held one', () => {
     useProjectStore.getState().applyPausedTasks({ a: [entry('t1', 'One')] });
