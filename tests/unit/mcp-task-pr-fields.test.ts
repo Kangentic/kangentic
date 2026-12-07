@@ -86,6 +86,22 @@ vi.mock('../../src/main/pr/pr-linking', () => ({
   linkPRForTask: mockLinkPRForTask,
 }));
 
+// A self-managed GitLab pull request is owned by a connector only while its
+// sign-in is saved, so the registry's answer for that URL is stubbed; every
+// other URL still goes to the real registry.
+const SELF_MANAGED_SERVERS = vi.hoisted(() => ({ gitlab: new Set(['https://corp.example.com/gitlab']) }));
+vi.mock('../../src/main/issue-links/issue-link-servers', () => ({
+  readyIssueLinkServers: async () => SELF_MANAGED_SERVERS,
+  issueLinkServers: () => SELF_MANAGED_SERVERS,
+}));
+vi.mock('../../src/main/pr/pr-registry', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/main/pr/pr-registry')>();
+  return {
+    ...actual,
+    isConnectorPullRequestUrl: (url: string) => url.startsWith('https://CORP.example.com/') || actual.isConnectorPullRequestUrl(url),
+  };
+});
+
 // ---------------------------------------------------------------------------
 // Import under test (after all mocks are registered)
 // ---------------------------------------------------------------------------
@@ -752,6 +768,25 @@ describe('link-time PR resolve', () => {
       id: 'task-uuid-1', pr_url: pullRequest, pr_number: 474339, pr_state: null, pr_merge_readiness: null,
       issueLinkChanges: { remove: [`${pullRequest}/files`] },
     });
+  });
+
+  it('handleLinkPr: a self-managed merge request issue link is removed when that MR, spelled in another case, becomes the pr_url', async () => {
+    const stored = 'https://corp.example.com/gitlab/group/project/-/merge_requests/7';
+    const spelledOther = 'https://CORP.example.com/GitLab/group/project/-/merge_requests/7';
+    mockTaskRepoGetById.mockReturnValue({
+      id: 'task-uuid-1', display_id: 7, title: 'Existing',
+      issue_links: [
+        { url: stored, tracker: 'gitlab', issue_id: '7', display_id: '!7', repository: 'group/project', title: null },
+        { url: 'https://corp.example.com/gitlab/group/project/-/merge_requests/8', tracker: 'gitlab', issue_id: '8', display_id: '!8', repository: 'group/project', title: null },
+      ],
+    });
+
+    await handleLinkPr({ taskId: 'task-uuid-1', prUrl: spelledOther }, makeContext());
+
+    expect(mockTaskRepoUpdate).toHaveBeenCalledTimes(1);
+    expect(mockTaskRepoUpdate).toHaveBeenCalledWith(expect.objectContaining({
+      id: 'task-uuid-1', pr_url: spelledOther, pr_number: 7, issueLinkChanges: { remove: [stored] },
+    }));
   });
 
   it('handleLinkPr: a prUrl the host finds nothing at keeps the link on the resolve and answers an error naming the URL', async () => {

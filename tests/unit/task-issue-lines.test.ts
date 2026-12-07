@@ -1,4 +1,11 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+
+const SELF_MANAGED_SERVERS = vi.hoisted(() => ({ gitlab: new Set(['https://corp.example.com/gitlab']) }));
+vi.mock('../../src/main/issue-links/issue-link-servers', () => ({
+  readyIssueLinkServers: async () => SELF_MANAGED_SERVERS,
+  issueLinkServers: () => SELF_MANAGED_SERVERS,
+}));
+
 import { taskIssueLines } from '../../src/main/agent/commands/search-commands';
 import type { TaskIssueLink } from '../../src/shared/types';
 
@@ -49,5 +56,20 @@ describe('taskIssueLines', () => {
       })],
     });
     expect(lines[1]).toBe('    #474339 https://github.com/microsoft/winget-pkgs/pull/474339 (New package) [pull request]');
+  });
+
+  it('marks a merge request on a connected self-managed GitLab, and not an issue beside it', () => {
+    const base = { tracker: 'gitlab', repository: 'group/project', title: null } as const;
+    const lines = taskIssueLines({
+      issue_links: [
+        makeLink({ ...base, url: 'https://corp.example.com/gitlab/group/project/-/merge_requests/7', issue_id: '7', display_id: '!7' }),
+        makeLink({ ...base, url: 'https://corp.example.com/gitlab/group/project/-/issues/3', issue_id: '3', display_id: '#3' }),
+      ],
+    });
+    expect(lines).toEqual([
+      '  Issues:',
+      '    !7 https://corp.example.com/gitlab/group/project/-/merge_requests/7 [pull request]',
+      '    #3 https://corp.example.com/gitlab/group/project/-/issues/3',
+    ]);
   });
 });
