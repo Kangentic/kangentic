@@ -13,6 +13,7 @@ import { getExistingProjectDb } from '../../db/database';
 import { isLiveSessionStatus } from '../../../shared/session-liveness';
 import { suspendProjectForHiding, takeHiddenProjectOutOfApp } from '../helpers/hide-project';
 import { cleanupProject, revealHostProjects } from './projects';
+import { notifyProjectListChanged } from '../helpers/project-list-changed';
 
 /**
  * SSH hosts (#913): machine-global like the mobile bridge, so these channels take no trailing projectId
@@ -26,11 +27,6 @@ import { cleanupProject, revealHostProjects } from './projects';
 function boardTasksOf(projectId: string): Array<{ id: string }> {
   const db = getExistingProjectDb(projectId);
   return db ? new TaskRepository(db).list() : [];
-}
-
-/** Tell the window the set of projects changed, so the sidebar shows the ones that are visible now. */
-function notifyProjectsChanged(context: IpcContext): void {
-  if (!context.mainWindow.isDestroyed()) context.mainWindow.webContents.send(IPC.PROJECT_LIST_CHANGED);
 }
 
 /** The folder remote projects' shell folders live in. */
@@ -57,10 +53,10 @@ export function createSshHostAdmin(context: IpcContext): SshHostAdmin | null {
       return context.sessionManager.listSessions().some((session) => projectIds.has(session.projectId) && isLiveSessionStatus(session.status));
     },
     revealProjects: async (hostId) => {
-      notifyProjectsChanged(context);
+      notifyProjectListChanged(context);
       await revealHostProjects(context, hostId);
     },
-    projectsChanged: () => notifyProjectsChanged(context),
+    projectsChanged: () => notifyProjectListChanged(context),
     remoteProjectsRoot: remoteProjectsRoot(),
     newShellFolder: () => PATHS.remoteProjectShell(randomUUID()),
     appVersion: () => app.getVersion(),

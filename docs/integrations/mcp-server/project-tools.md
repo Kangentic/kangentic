@@ -1,11 +1,12 @@
 ---
 type: Reference
 title: Project tools
-description: How the optional project parameter routes any MCP tool call to another registered project, the response prefix that confirms where a call landed and its exceptions, and kangentic_list_projects and kangentic_move_task_to_project (To Do tasks only, rolled back if an attachment fails to copy).
+description: How the optional project parameter routes any MCP tool call to another registered project, the response prefix that confirms where a call landed and its exceptions, kangentic_list_projects, kangentic_register_project (an existing git folder, local or on the caller's SSH host, its kangentic.json applied at registration, the base branch it picks), and kangentic_move_task_to_project (To Do tasks only, rolled back if an attachment fails to copy).
 tags: [mcp, projects, routing]
 sources:
   - resource: src/main/agent/mcp-http/project-tools.ts
   - resource: src/main/agent/mcp-http/project-resolver.ts
+  - resource: src/main/agent/mcp-http/register-project.ts
   - resource: src/main/agent/mcp-http/task-tools.ts
     title: kangentic_move_task_to_project registration
 ---
@@ -25,13 +26,48 @@ When `project` is set the tool response is prefixed with `[Project: <name> (<sho
 
 `kangentic_move_task_to_project` is also excluded from the `[Project: ...]` prefix: it resolves two projects at once (source via `project`, destination via `targetProject`) rather than routing a single call through one target, so its response message already states the source and destination context directly (e.g. "was #7 ... now #12 in the To Do column").
 
-Use `kangentic_list_projects` (below) to discover valid selectors.
+Use `kangentic_list_projects` (below) to discover valid selectors, and `kangentic_register_project` to add a folder as a new project.
 
 ### kangentic_list_projects
 
 List every Kangentic project registered on this machine. Use the returned name or id as the `project` argument on any other `kangentic_*` tool.
 
 No parameters. Returns each project's `name`, `id`, `path`, `lastOpened` timestamp, and an `isActive` flag marking the project the MCP client is bound to. A project on an SSH host shows its path on that host and the host's id, and `structuredContent` adds `location` and `shellFolder`, this computer's folder for it.
+
+### kangentic_register_project
+
+Register an existing git repository folder as a new project, so an agent that just set up a repository can move tasks onto its board without asking the user to add it. The tool runs at once, with no confirmation. It never opens the project or changes the board the user is on. The project appears in the sidebar, and the user removes it there if it was not wanted.
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `path` | string | Yes | Absolute path of the repository folder. For a project on an SSH host, a path on that host (`/` or `~/`). |
+| `name` | string | No | Project name. Defaults to the folder's name. |
+| `baseBranch` | string | No | The branch new task worktrees start from. |
+| `host` | string | No | SSH host id or name. Omit it and the folder is looked for where the calling agent works. |
+
+**Where the folder is.** An agent in a local project registers a folder on this computer. An agent in a project on an SSH host registers a folder on that host, as a remote project on the same host: Kangentic copies no code between this computer and a host, so a repository the agent made there stays there. `host` sends the path to the host it names from any project.
+
+**What it refuses.** Each refusal names the fix, so the agent can call again.
+
+- A relative path, a path that does not exist, and a file.
+- A folder that is not a git repository. The tool never runs `git init`.
+- A Kangentic task worktree.
+- A folder already registered. Paths are compared case-insensitively on Windows. The refusal names the existing project's name and id, which work as `project` right away.
+- A name another project has, ignoring case, because a project selector would then match two projects. Pass `name`.
+- On this computer, a folder that will not take `.kangentic/`, and the stand-in folder of a hidden remote project, as the Add project flow refuses them.
+- On a host, an unknown or removed host, a path outside the host's home, and a host that cannot answer.
+
+**The board.** When the folder has a `kangentic.json`, it is applied to the new board at registration, not at the first open. Its columns keep the file's ids, its automations apply, and the seeded default columns are removed. Applying it at the first open instead would hide, as ghost columns, the seeded columns that tasks moved in before then. The file is not rewritten. Without the file the board gets the default columns. The reply says which. A file that cannot be read is a warning, and the project is still registered.
+
+For a project on a host, the host's `kangentic.json` and `kangentic.local.json` are read once and applied the same way. After that the board config lives in the project's shell folder on this computer, like any remote project's ([SSH remote projects](../../platforms/ssh-remote.md)): a later edit to the file on the host is not read.
+
+A `kangentic.json` copied from another project brings that project's column ids. Column ids are rows in each project's own database, and a task moved between the two projects is placed by the target project's database, so two projects holding the same ids do not collide. The file's `_modifiedBy` is informational. Kangentic does not compare it when it decides whether the file changed, and registration writes neither file, so it changes at the first board edit.
+
+**The base branch.** The tool picks, in this order: `baseBranch`, the `defaultBaseBranch` in `kangentic.json` (with `kangentic.local.json` merged), the checked-out branch, then `main`. It saves the choice to the project's settings, replacing the base branch a new project otherwise copies from the last project opened. When `baseBranch` differs from the one in `kangentic.json`, it is written to `kangentic.local.json`, which git ignores, because the team file outranks the project's settings. The committed file is left as it is. A project on a host skips that file: its board config is in the shell folder, which holds no team file. A branch the repository does not have yet, locally or on a remote, is a warning.
+
+**The reply.** The text gives the project's name and id, says it is routable now as `project`, names the board's source and columns, and gives the base branch and where it came from, then any warnings. `structuredContent` carries the same facts, with `path` and its `location` (`local` or `host`), and for a project on a host its `shellFolder` and `hostId`. On this computer the tool also adds `.kangentic/` and `kangentic.local.json` to the repository's `.gitignore` before anything is written there, and writes the MCP config for the folder.
+
+The new project routes on the very next call, because every request reads the project list again. The "Registered projects" list in the server instructions is fixed for a client session, so it shows the project only after the MCP client reconnects. `kangentic_list_projects` shows it at once.
 
 ### kangentic_move_task_to_project
 

@@ -10,7 +10,8 @@
  * and looked like a regression in whatever feature was under test.
  *
  * The selection rule is tested directly (it is pure) and the WIRING is pinned by
- * a source scan, because `openProjectByPath` is a heavy integration path whose
+ * a source scan of the create helpers (`helpers/project-create.ts`), because
+ * `openProjectByPath`, their main caller, is a heavy integration path whose
  * many collaborators would make an end-to-end test mostly mock-maintenance.
  */
 import { describe, it, expect, vi } from 'vitest';
@@ -25,6 +26,9 @@ vi.mock('../../src/main/analytics/analytics', () => ({ trackEvent: vi.fn() }));
 import { getLastProjectAgentDefaults } from '../../src/main/ipc/handlers/projects';
 import type { Project } from '../../src/shared/types';
 
+// Both create paths (an unregistered folder opened, PROJECT_CREATE) and the
+// kangentic_register_project MCP tool create through this module.
+const CREATE_FILE = path.join(__dirname, '../../src/main/ipc/helpers/project-create.ts');
 const HANDLER_FILE = path.join(__dirname, '../../src/main/ipc/handlers/projects.ts');
 
 function project(overrides: Partial<Project>): Project {
@@ -114,10 +118,14 @@ describe('both project-create paths seed the inherited defaults', () => {
     // A new project can be created by opening an unregistered folder or via the
     // PROJECT_CREATE handler. Seeding one and not the other is invisible until a
     // user notices two projects that should match do not.
-    const source = fs.readFileSync(HANDLER_FILE, 'utf-8');
+    const source = fs.readFileSync(CREATE_FILE, 'utf-8');
     const createCalls = source.split('projectRepo.create(').slice(1);
 
     expect(createCalls.length, 'expected both create sites to still exist').toBe(2);
+    expect(
+      fs.readFileSync(HANDLER_FILE, 'utf-8').includes('projectRepo.create('),
+      'projects.ts creates through helpers/project-create.ts, where this scan reads',
+    ).toBe(false);
     for (const call of createCalls) {
       const callArgs = call.slice(0, call.indexOf('});') + 1);
       expect(

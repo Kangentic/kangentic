@@ -216,6 +216,9 @@ project, an agent's edit to a field its local file sets, made after you edited t
 is not saved and is undone when you next open the project.
 
 The same matching rules below also run unprompted on project open, per the sync section above.
+A project an agent adds with `kangentic_register_project` has them run once at registration, so
+its seeded columns are replaced before any task is moved in
+([Project tools](../integrations/mcp-server/project-tools.md#kangentic_register_project)).
 
 Reconciliation matches columns by `id`:
 - **Matched columns** are updated with the new properties (name, color, icon, etc.)

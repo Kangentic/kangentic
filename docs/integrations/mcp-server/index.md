@@ -12,7 +12,7 @@
 * [Column tools](column-tools.md) - Reading and editing board columns over MCP: list_columns and get_column_detail output, update_column and create_column parameters (autoSpawn, session track, planApproval, the first message and its Condition, model and effort overrides), the cross-project no-reconcile rule, and what delete_column refuses.
 * [Backlog tools](backlog-tools.md) - MCP tools for the backlog staging area: list_backlog filters, promote_backlog into a board column with attachment copying, the replace-versus-additive rules for labels and attachments in update_backlog_item, and delete_backlog_item.
 * [Board profile tools](profile-tools.md) - Board Profiles over MCP: named per-column agent, model and effort presets stored in kangentic.json and keyed by column name, the omit, null and value three-state rule, merge versus replaceColumns, and the live-session effects of editing or deleting a profile.
-* [Project tools](project-tools.md) - How the optional project parameter routes any MCP tool call to another registered project, the response prefix that confirms where a call landed and its exceptions, and kangentic_list_projects and kangentic_move_task_to_project (To Do tasks only, rolled back if an attachment fails to copy).
+* [Project tools](project-tools.md) - How the optional project parameter routes any MCP tool call to another registered project, the response prefix that confirms where a call landed and its exceptions, kangentic_list_projects, kangentic_register_project (an existing git folder, local or on the caller's SSH host, its kangentic.json applied at registration, the base branch it picks), and kangentic_move_task_to_project (To Do tasks only, rolled back if an attachment fails to copy).
 
 ## Automation and workflows
 
