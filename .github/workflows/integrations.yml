@@ -8,11 +8,11 @@ name: Sign-ins and distribution
 # probe is a request a stranger could make.
 #
 #   - sign-ins (scripts/check-integrations.mjs). Sign in with Trello, Atlassian,
-#     Linear and GitLab each depend on a registration and a page outside this
-#     repo. Someone deletes or regenerates the Trello key, drops
+#     Linear, GitLab and Bitbucket each depend on a registration and a page
+#     outside this repo. Someone deletes or regenerates the Trello key, drops
 #     https://kangentic.com from its allowed origins, revokes the Atlassian,
-#     Linear or GitLab app, or the kangentic.com pages stop serving. The script
-#     reads the ids this checkout ships and asks each service about them. A
+#     Linear, GitLab or Bitbucket app, or the kangentic.com pages stop serving.
+#     The script reads the ids this checkout ships and asks each service about them. A
 #     sign-in whose id is still empty reports as pending and does not fail the
 #     run, so the summary is also the list of owner steps left.
 #     docs/integrations/boards.md, "Daily sign-in check", has each probe.
@@ -66,7 +66,7 @@ concurrency:
 
 jobs:
   sign-ins:
-    name: Shipped sign-ins (Trello, Jira, Linear, GitLab)
+    name: Shipped sign-ins (Trello, Jira, Linear, GitLab, Bitbucket)
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
