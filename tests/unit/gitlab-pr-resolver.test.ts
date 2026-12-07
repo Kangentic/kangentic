@@ -383,6 +383,19 @@ describe('signInMissingFor', () => {
     await expect(gitLabMRConnector.createBlockedReason!('/repo')).resolves.toBeNull();
   });
 
+  it('forgets the refusal once a request with the same sign-in succeeds', async () => {
+    state.routes = [];
+    answer('GET', PROJECT, { message: '401 Unauthorized' }, 401);
+    await gitLabMRConnector.resolveByNumber!('/repo', 31).catch(() => undefined);
+    await expect(gitLabMRConnector.signInMissingFor!(MR_URL)).resolves.toBe('GitLab');
+
+    state.routes = [];
+    answer('GET', PROJECT, { id: 1 });
+    answer('GET', /\/merge_requests\/31$/, mr({ detailed_merge_status: 'mergeable', head_pipeline: { id: 5, status: 'success' } }));
+    await expect(gitLabMRConnector.resolveByNumber!('/repo', 31)).resolves.toMatchObject({ number: 31 });
+    await expect(gitLabMRConnector.signInMissingFor!(MR_URL)).resolves.toBeNull();
+  });
+
   it('forgets the refusal once GitLab answers the same sign-in, and a failing server does not', async () => {
     state.routes = [];
     answer('GET', PROJECT, { message: '401 Unauthorized' }, 401);

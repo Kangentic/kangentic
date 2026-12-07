@@ -16,6 +16,8 @@
  * from the saved sign-ins).
  */
 
+import { projectKeyOf, repositoryRouteOf, repositoryWebUrlOf } from '../../../boards/adapters/bitbucket/url-parser';
+
 export interface BitbucketRemote {
   flavor: 'cloud' | 'data-center';
   /** The host name alone, lowercased, for matching a saved sign-in's server. */
@@ -32,7 +34,7 @@ export interface BitbucketRemote {
   repo: string;
 }
 
-export const BITBUCKET_CLOUD_HOST = 'bitbucket.org';
+const BITBUCKET_CLOUD_HOST = 'bitbucket.org';
 
 /** `https://[user[:token]@]host[:port]/path[.git][/]` */
 const HTTPS_REMOTE = /^(https?):\/\/(?:[^@\s/]+@)?([^/:@\s]+)(:\d+)?\/([^\s]+?)\/?$/i;
@@ -57,9 +59,9 @@ function isSegment(value: string | undefined): value is string {
   return value !== undefined && value.length > 0 && value !== '.' && value !== '..';
 }
 
-/** A Data Center project key as its REST and web routes name it: upper case, except a user's `~slug`. */
-function projectKeyOf(segment: string): string {
-  return segment.startsWith('~') ? segment.toLowerCase() : segment.toUpperCase();
+/** The port a URL names, or '' for its scheme's default, which a saved sign-in's base never spells out. */
+function explicitPort(scheme: string, port: string): string {
+  return (scheme === 'https' && port === ':443') || (scheme === 'http' && port === ':80') ? '' : port;
 }
 
 /**
@@ -115,7 +117,7 @@ export function parseBitbucketRemote(remoteUrl: string, connectedSites: Readonly
     return {
       flavor: 'data-center',
       hostName,
-      webBase: `${scheme}://${hostName}${port}${contextPath}`,
+      webBase: `${scheme}://${hostName}${explicitPort(scheme, port)}${contextPath}`,
       owner: projectKeyOf(project),
       repo,
     };
@@ -142,15 +144,11 @@ export function firstBitbucketRemote(remoteUrls: readonly string[], connectedSit
 }
 
 /**
- * The repository's web page. Data Center files a personal repository under
- * `/users/<slug>`, every other under `/projects/<KEY>`.
+ * The repository's web page, as the Import source names it: a Cloud remote's
+ * base is `https://bitbucket.org` and a Data Center remote's never is.
  */
 export function bitbucketRepositoryWebUrl(remote: BitbucketRemote): string {
-  if (remote.flavor === 'cloud') return `${remote.webBase}/${remote.owner}/${remote.repo}`;
-  const owner = remote.owner.startsWith('~')
-    ? `users/${encodeURIComponent(remote.owner.slice(1))}`
-    : `projects/${encodeURIComponent(remote.owner)}`;
-  return `${remote.webBase}/${owner}/repos/${encodeURIComponent(remote.repo)}`;
+  return repositoryWebUrlOf({ base: remote.webBase, owner: remote.owner, repo: remote.repo });
 }
 
 /** The browser URL for one commit. */
@@ -158,13 +156,7 @@ export function buildBitbucketCommitWebUrl(remote: BitbucketRemote, sha: string)
   return `${bitbucketRepositoryWebUrl(remote)}/commits/${sha}`;
 }
 
-/**
- * The repository's REST route, relative to the host's API root:
- * `/repositories/<workspace>/<repo>` on Cloud, `/projects/<KEY>/repos/<slug>`
- * on Data Center (a personal project's key is `~slug` there too).
- */
+/** The repository's REST route, relative to the host's API root (`repositoryRouteOf`). */
 export function bitbucketRepositoryRoute(remote: BitbucketRemote): string {
-  return remote.flavor === 'cloud'
-    ? `/repositories/${encodeURIComponent(remote.owner)}/${encodeURIComponent(remote.repo)}`
-    : `/projects/${encodeURIComponent(remote.owner)}/repos/${encodeURIComponent(remote.repo)}`;
+  return repositoryRouteOf({ base: remote.webBase, owner: remote.owner, repo: remote.repo });
 }

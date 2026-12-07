@@ -91,27 +91,33 @@ Calls run through a queue of `BITBUCKET_CONCURRENCY` (3).
 
 Cloud (`foldCloudMergeReadiness`) reads `mergeability/checks` and the pull request's `statuses`,
 newest per key. A check stops the merge when it has not passed and does not say `blocking: false`.
-First match wins:
+A stopping check whose status is `UNKNOWN` is one Bitbucket could not evaluate (its published schema
+says a Git evaluation that timed out "doesn't imply the pull request is conflict-free"), so it
+decides nothing. First match wins:
 
-1. A stopping `git_mergeability_check`: `conflicting`.
+1. A stopping `git_mergeability_check` Bitbucket evaluated: `conflicting`.
 2. A `FAILED` or `STOPPED` build: `failing`, unless the pull request is a draft.
 3. Checks Bitbucket could not compute (a 500): `unknown`.
 4. Nothing stopping: `ready`, or `blocked` for a draft.
-5. Something stopping while a build is `INPROGRESS`: `running`.
-6. A stopping `merge_queue_check`, or a stopping branch restriction before any build reported:
+5. Only `UNKNOWN` checks stopping: `unknown`.
+6. Something stopping while a build is `INPROGRESS`: `running`.
+7. A stopping `merge_queue_check`, or a stopping branch restriction before any build reported:
    `queued`.
-7. Anything else stopping (approvals, tasks, permission): `blocked`.
+8. Anything else stopping (approvals, tasks, permission): `blocked`.
 
 Data Center (`foldDataCenterMergeReadiness`) reads the merge test (`pull-requests/<id>/merge`) and
 the source commit's build counts (`/rest/build-status/1.0/commits/stats/<sha>`): a conflict is
-`conflicting`, a failed build `failing` (not on a draft), no merge test (a 409) `unknown`, a merge
+`conflicting`, a failed or cancelled build `failing` (not on a draft), no merge test (a 409) `unknown`, a merge
 Bitbucket would take `ready` (`blocked` for a draft), a build in progress `running`, and anything
 else `blocked`. The vetoes are never parsed, since their text is a merge check's own words.
 
 ## Checks and logs
 
 Cloud's checks are the pull request's statuses, newest per key. A status whose link is a Pipelines
-result (`/pipelines/results/<n>`) has a log. Data Center's are the source commit's build statuses,
+result in this repository (`/<workspace>/<repo>/pipelines/results/<n>`, or the older
+`/addon/pipelines/home#!/results/<n>`) has a log. A fork's or another repository's pipeline does not,
+since its build number names a different run. The log read is the last failed, errored or stopped
+step's. Data Center's are the source commit's build statuses,
 which have none, because the logs live on the CI server.
 
 | State | Check status |

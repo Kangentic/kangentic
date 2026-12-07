@@ -87,7 +87,7 @@ export function originOf(url: URL): string {
 }
 
 /** A Data Center project key as its routes name it: upper case, except a user's `~slug`. */
-function projectKeyOf(segment: string): string {
+export function projectKeyOf(segment: string): string {
   return segment.startsWith('~') ? segment.toLowerCase() : segment.toUpperCase();
 }
 
@@ -127,7 +127,10 @@ export function parseBitbucketUrl(input: string): { repository: string } {
     if (!workspace || !repo || RESERVED_CLOUD_SEGMENTS.has(workspace.toLowerCase())) {
       throw new RefusalError(NOT_A_BITBUCKET_LINK);
     }
-    return { repository: encodeBitbucketRepository({ base: origin, owner: workspace, repo: repo.replace(/\.git$/i, '') }) };
+    // Cloud's workspace and repository slugs are lower case, and its links match
+    // them in any case, so one repository is saved under one name.
+    const owner = workspace.toLowerCase();
+    return { repository: encodeBitbucketRepository({ base: origin, owner, repo: repo.replace(/\.git$/i, '').toLowerCase() }) };
   }
 
   for (let index = 0; index + 3 < segments.length; index++) {
@@ -151,7 +154,23 @@ export function buildBitbucketLabel(repository: string): string {
   }
 }
 
-/** The REST route of a source's repository, relative to its host's API root. */
+/**
+ * A repository's web page. Data Center files a personal repository (project
+ * `~<slug>`) under `/users/<slug>`, every other under `/projects/<KEY>`.
+ */
+export function repositoryWebUrlOf(ref: BitbucketSourceRef): string {
+  if (isBitbucketCloud(ref.base)) return `${ref.base}/${ref.owner}/${ref.repo}`;
+  const owner = ref.owner.startsWith('~')
+    ? `users/${encodeURIComponent(ref.owner.slice(1))}`
+    : `projects/${encodeURIComponent(ref.owner)}`;
+  return `${ref.base}/${owner}/repos/${encodeURIComponent(ref.repo)}`;
+}
+
+/**
+ * The REST route of a repository, relative to its host's API root:
+ * `/repositories/<workspace>/<repo>` on Cloud, `/projects/<KEY>/repos/<slug>` on
+ * Data Center (a personal project's key is `~slug` there too).
+ */
 export function repositoryRouteOf(ref: BitbucketSourceRef): string {
   return isBitbucketCloud(ref.base)
     ? `/repositories/${encodeURIComponent(ref.owner)}/${encodeURIComponent(ref.repo)}`

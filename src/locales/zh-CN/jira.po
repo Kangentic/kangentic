@@ -103,7 +103,7 @@ msgstr "密码"
 #: src/renderer/components/jira/JiraConnectDialog.tsx
 #, fuzzy
 msgid "Paste a token from your Atlassian account"
-msgstr "粘贴来自你的 Atlassian 帐户的令牌"
+msgstr "粘贴来自你的 Atlassian 账户的令牌"
 
 #: src/renderer/components/jira/JiraConnectDialog.tsx
 #, fuzzy

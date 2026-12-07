@@ -52,15 +52,6 @@ afterEach(() => {
   fs.rmSync(pathsState.configDir, { recursive: true, force: true });
 });
 
-describe('isCloudSite', () => {
-  it('is true for bitbucket.org in any case and false for a Data Center server', () => {
-    expect(store.isCloudSite('https://bitbucket.org')).toBe(true);
-    expect(store.isCloudSite('https://BITBUCKET.org')).toBe(true);
-    expect(store.isCloudSite('https://bitbucket.example.com')).toBe(false);
-    expect(store.isCloudSite('https://bitbucket.org.evil.example')).toBe(false);
-  });
-});
-
 describe('save and load', () => {
   it('keeps one sign-in per server, replacing the same server and never writing a secret in plaintext', async () => {
     await store.saveBitbucketCredential(credentialFor('https://bitbucket.example.com', 'plaintext-marker-secret'));
@@ -160,6 +151,15 @@ describe('connectedBitbucketSites', () => {
   it('adds a host the moment its sign-in is saved, with no read in between', async () => {
     await store.saveBitbucketCredential(credentialFor('https://bitbucket.example.com', 'a'));
     expect(store.connectedBitbucketSites().get('bitbucket.example.com')).toBe('https://bitbucket.example.com');
+  });
+
+  it('keeps the first server a host names right after the second is saved, as a fresh read of the file does', async () => {
+    await store.saveBitbucketCredential(credentialFor('https://bitbucket.example.com/a', 'a'));
+    await store.saveBitbucketCredential(credentialFor('https://bitbucket.example.com/b', 'b'));
+    expect(store.connectedBitbucketSites().get('bitbucket.example.com')).toBe('https://bitbucket.example.com/a');
+    store.forgetCachedBitbucketCredentials();
+    await store.warmBitbucketCredentialCache();
+    expect(store.connectedBitbucketSites().get('bitbucket.example.com')).toBe('https://bitbucket.example.com/a');
   });
 
   it('keeps the first server when two share a host', async () => {

@@ -51,12 +51,12 @@ describe('pullRequestBelongsToRepo', () => {
     ['Azure DevOps', 'https://dev.azure.com/my-org/My%20Project/_git/my-repo', 'https://dev.azure.com/my-org/My%20Project/_git/my-repo/pullrequest/5'],
   ])('accepts a %s pull request of the project repository', async (_name, remote, prUrl) => {
     remotes.urls = [remote];
-    await expect(pullRequestBelongsToRepo('C:/repo', prUrl)).resolves.toBe(true);
+    await expect(pullRequestBelongsToRepo('/mock/repo', prUrl)).resolves.toBe(true);
   });
 
   it('accepts a link that differs only in case and www', async () => {
     remotes.urls = ['https://github.com/Owner/Repo.git'];
-    await expect(pullRequestBelongsToRepo('C:/repo', 'https://www.github.com/owner/repo/pull/3')).resolves.toBe(true);
+    await expect(pullRequestBelongsToRepo('/mock/repo', 'https://www.github.com/owner/repo/pull/3')).resolves.toBe(true);
   });
 
   it.each([
@@ -65,14 +65,14 @@ describe('pullRequestBelongsToRepo', () => {
     ['another host', 'https://github.com/workspace/repo/pull/42'],
   ])('refuses a pull request in %s', async (_name, prUrl) => {
     remotes.urls = ['git@bitbucket.org:workspace/repo.git'];
-    await expect(pullRequestBelongsToRepo('C:/repo', prUrl)).resolves.toBe(false);
+    await expect(pullRequestBelongsToRepo('/mock/repo', prUrl)).resolves.toBe(false);
   });
 
   it('refuses when the remotes cannot be read or no connector owns them', async () => {
     remotes.urls = null;
-    await expect(pullRequestBelongsToRepo('C:/repo', 'https://github.com/owner/repo/pull/1')).resolves.toBe(false);
+    await expect(pullRequestBelongsToRepo('/mock/repo', 'https://github.com/owner/repo/pull/1')).resolves.toBe(false);
     remotes.urls = ['https://codeberg.org/owner/repo.git'];
-    await expect(pullRequestBelongsToRepo('C:/repo', 'https://github.com/owner/repo/pull/1')).resolves.toBe(false);
+    await expect(pullRequestBelongsToRepo('/mock/repo', 'https://github.com/owner/repo/pull/1')).resolves.toBe(false);
   });
 });
 
@@ -92,7 +92,7 @@ describe('linkPromotedPullRequest', () => {
   it('links a pull request of the project repository', async () => {
     remotes.urls = ['git@bitbucket.org:workspace/repo.git'];
     const tasks = fakeTasks({});
-    const linked = await linkPromotedPullRequest(tasks.repository, 'task-1', 'https://bitbucket.org/workspace/repo/pull-requests/42', 'C:/repo');
+    const linked = await linkPromotedPullRequest(tasks.repository, 'task-1', 'https://bitbucket.org/workspace/repo/pull-requests/42', '/mock/repo');
     expect(linked).not.toBeNull();
     expect(tasks.row()).toMatchObject({ pr_url: 'https://bitbucket.org/workspace/repo/pull-requests/42', pr_number: 42 });
   });
@@ -100,7 +100,7 @@ describe('linkPromotedPullRequest', () => {
   it('leaves a pull request of another repository unlinked', async () => {
     remotes.urls = ['git@bitbucket.org:workspace/repo.git'];
     const tasks = fakeTasks({});
-    const linked = await linkPromotedPullRequest(tasks.repository, 'task-1', 'https://bitbucket.org/workspace/other/pull-requests/42', 'C:/repo');
+    const linked = await linkPromotedPullRequest(tasks.repository, 'task-1', 'https://bitbucket.org/workspace/other/pull-requests/42', '/mock/repo');
     expect(linked).toBeNull();
     expect(tasks.row()).toMatchObject({ pr_url: null, pr_number: null });
   });
@@ -108,7 +108,7 @@ describe('linkPromotedPullRequest', () => {
   it('never writes over a link the task gained meanwhile', async () => {
     remotes.urls = ['git@bitbucket.org:workspace/repo.git'];
     const tasks = fakeTasks({ pr_url: 'https://bitbucket.org/workspace/repo/pull-requests/7', pr_number: 7 });
-    const linked = await linkPromotedPullRequest(tasks.repository, 'task-1', 'https://bitbucket.org/workspace/repo/pull-requests/42', 'C:/repo');
+    const linked = await linkPromotedPullRequest(tasks.repository, 'task-1', 'https://bitbucket.org/workspace/repo/pull-requests/42', '/mock/repo');
     expect(linked).toBeNull();
     expect(tasks.row()).toMatchObject({ pr_number: 7 });
   });

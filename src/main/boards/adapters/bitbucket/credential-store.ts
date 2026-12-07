@@ -2,7 +2,6 @@ import path from 'node:path';
 import { PATHS } from '../../../config/paths';
 import type { EncryptedSecretFile } from '../../shared/encrypted-secret-file';
 import { createSiteCredentialStore } from '../../shared/site-credential-store';
-import { BITBUCKET_CLOUD_SITE } from './constants';
 
 /**
  * One saved Bitbucket sign-in. A token or a sign-in is good on one server only
@@ -28,11 +27,6 @@ export interface BitbucketCredential {
   /** Who signed in, shown in the UI: a display name or user slug. */
   account: string;
   savedAt: string;
-}
-
-/** True for bitbucket.org's sign-in, false for a Data Center server's. */
-export function isCloudSite(site: string): boolean {
-  return site.toLowerCase() === BITBUCKET_CLOUD_SITE;
 }
 
 const STORE_FILENAME = 'bitbucket-credentials.json';
@@ -94,8 +88,11 @@ export async function saveBitbucketCredential(credential: BitbucketCredential): 
   try {
     await store.save(credential);
     // A save only adds or replaces a server, so its host joins the map at once.
+    // A host that already names a server keeps it, as a read of the file does
+    // (`sitesByHost`), so a save and a read never disagree on two servers that
+    // share a host under different context paths.
     const host = hostNameOf(credential.site);
-    if (host) connectedSites = new Map([...connectedSites, [host, credential.site]]);
+    if (host && !connectedSites.has(host)) connectedSites = new Map([...connectedSites, [host, credential.site]]);
   } finally {
     // A failed save may still have written; the next read decides.
     forgetCachedBitbucketCredentials();

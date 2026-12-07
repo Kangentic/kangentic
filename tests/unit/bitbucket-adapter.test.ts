@@ -241,6 +241,21 @@ describe('prepareSource', () => {
     expect((error as SignInRefusedError).message).toBe('Authentication failed.');
   });
 
+  it('tells Add Source a browser sign-in whose renewal Bitbucket refuses with a 401 was refused', async () => {
+    const lapsed: BitbucketCredential = {
+      site: 'https://bitbucket.org', method: 'oauth', secret: 'old-access', refreshToken: 'revoked-refresh',
+      expiresAt: '2020-01-01T00:00:00.000Z', account: 'Dev', savedAt: SAVED_AT,
+    };
+    const { adapter, requests, saved } = adapterWith({ [lapsed.site]: lapsed }, () => ({
+      status: 401, body: { error: 'invalid_grant', error_description: 'Invalid refresh_token' },
+    }));
+    const error = await adapter.prepareSource(CLOUD_REPOSITORY).catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(SignInRefusedError);
+    // Only the renewal was asked; the repository was never read with the lapsed token.
+    expect(requests).toHaveLength(1);
+    expect(saved).toEqual([]);
+  });
+
   it('shows Bitbucket\'s own text for another refusal', async () => {
     const { adapter } = adapterWith(withBoth, () => ({ status: 403, body: { type: 'error', error: { message: 'Insufficient scope' } } }));
     const error = await adapter.prepareSource(CLOUD_REPOSITORY).catch((caught: unknown) => caught);
@@ -350,8 +365,9 @@ describe('fetch from Bitbucket Data Center', () => {
   });
 
   it('maps a draft pull request and reads isLastPage false as another page', async () => {
-    const { adapter } = adapterWith(withBoth, () => ({ body: { values: [DATA_CENTER_PULL_REQUEST], isLastPage: false, nextPageStart: 20 } }));
-    const result = await adapter.fetch(input, () => new Set());
+    // A full page of one, starting at 2 (page 3), with the server's next start after it.
+    const { adapter } = adapterWith(withBoth, () => ({ body: { values: [DATA_CENTER_PULL_REQUEST], isLastPage: false, nextPageStart: 3 } }));
+    const result = await adapter.fetch({ ...input, perPage: 1 }, () => new Set());
     expect(result.hasNextPage).toBe(true);
     expect(result.issues).toHaveLength(1);
     expect(result.issues[0]).toMatchObject({
@@ -365,6 +381,50 @@ describe('fetch from Bitbucket Data Center', () => {
       displayId: '#12',
       createdAt: '2026-11-01T10:00:00.000Z',
       updatedAt: '2026-11-02T10:00:00.000Z',
+    });
+  });
+
+  describe('a server that serves fewer than the limit', () => {
+    const TOTAL = 9;
+    const CAP = 2;
+    /** A server holding TOTAL pull requests (ids 1..TOTAL) that answers at most CAP per request. */
+    function cappedServer(): Handler {
+      return (url) => {
+        const start = Number(url.searchParams.get('start'));
+        const limit = Number(url.searchParams.get('limit'));
+        const count = Math.max(0, Math.min(limit, CAP, TOTAL - start));
+        const values = Array.from({ length: count }, (_unused, offset) => ({ ...DATA_CENTER_PULL_REQUEST, id: start + offset + 1 }));
+        const next = start + count;
+        return { body: { values, isLastPage: next >= TOTAL, ...(next < TOTAL ? { nextPageStart: next } : {}) } };
+      };
+    }
+
+    it('fills the page by following nextPageStart, with no gap or repeat, and reads hasNextPage off the last answer', async () => {
+      const { adapter, requests } = adapterWith(withBoth, cappedServer());
+      const result = await adapter.fetch({ ...input, page: 1, perPage: 5 }, () => new Set());
+      expect(requests.map((request) => [request.url.searchParams.get('start'), request.url.searchParams.get('limit')])).toEqual([
+        ['0', '5'], ['2', '3'], ['4', '1'],
+      ]);
+      expect(result.issues.map((issue) => issue.displayId)).toEqual(['#1', '#2', '#3', '#4', '#5']);
+      expect(result.hasNextPage).toBe(true);
+    });
+
+    it('starts page two where page one ended and says the list ended when the server does', async () => {
+      const { adapter, requests } = adapterWith(withBoth, cappedServer());
+      const result = await adapter.fetch({ ...input, page: 2, perPage: 5 }, () => new Set());
+      expect(requests[0].url.searchParams.get('start')).toBe('5');
+      expect(result.issues.map((issue) => issue.displayId)).toEqual(['#6', '#7', '#8', '#9']);
+      expect(result.hasNextPage).toBe(false);
+    });
+
+    it('stops rather than loops when nextPageStart does not advance', async () => {
+      const { adapter, requests } = adapterWith(withBoth, (url) => ({
+        body: { values: [{ ...DATA_CENTER_PULL_REQUEST, id: 1 }], isLastPage: false, nextPageStart: Number(url.searchParams.get('start')) },
+      }));
+      const result = await adapter.fetch({ ...input, page: 1, perPage: 5 }, () => new Set());
+      expect(requests).toHaveLength(1);
+      expect(result.issues).toHaveLength(1);
+      expect(result.hasNextPage).toBe(false);
     });
   });
 

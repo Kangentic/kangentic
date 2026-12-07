@@ -35,6 +35,7 @@ import {
 import type { PRCreateBlock } from '../../../../shared/types';
 import { stripLogTimestamp, tailRawLog } from '../../shared/ci-log-tail';
 import { disambiguatePRCandidates } from '../../shared/pr-disambiguate';
+import { RefusedSignIns } from '../../shared/refused-sign-ins';
 import { dropCandidatesSharingBaseHistory } from '../../shared/pr-base-history';
 import { readRemoteUrls } from '../../../git/git-remotes';
 import { stripAnsiControlCodes } from '../../../../shared/ansi-strip';
@@ -91,7 +92,7 @@ interface CloudRef {
 }
 
 /** A pull request as Bitbucket Cloud answers it. */
-export interface CloudPullRequestRaw {
+interface CloudPullRequestRaw {
   id: number;
   state: string;
   draft?: boolean;
@@ -110,7 +111,7 @@ interface DataCenterRef {
 }
 
 /** A pull request as Bitbucket Data Center answers it. */
-export interface DataCenterPullRequestRaw {
+interface DataCenterPullRequestRaw {
   id: number;
   state: string;
   draft?: boolean;
@@ -208,8 +209,8 @@ function viewOfCloud(raw: CloudPullRequestRaw, remote: BitbucketRemote): PullReq
     baseRefName: raw.destination?.branch?.name ?? '',
     headSha: raw.source?.commit?.hash ?? undefined,
     mergeSha: raw.merge_commit?.hash ?? undefined,
-    isCrossRepository: sourceRepository !== undefined && destinationRepository !== undefined
-      && sourceRepository !== destinationRepository,
+    // A source repository the answer does not name (a deleted fork) is never this one.
+    isCrossRepository: destinationRepository !== undefined && sourceRepository !== destinationRepository,
     url: raw.links?.html?.href ?? pullRequestWebUrl(remote, raw.id),
     updatedAt: raw.updated_on,
   };
@@ -224,15 +225,15 @@ function viewOfDataCenter(raw: DataCenterPullRequestRaw, remote: BitbucketRemote
     baseRefName: branchOf(raw.toRef),
     headSha: raw.fromRef?.latestCommit,
     mergeSha: raw.properties?.mergeCommit?.id ?? undefined,
-    isCrossRepository: raw.fromRef?.repository !== undefined && raw.toRef?.repository !== undefined
-      && !sameRepository(raw.fromRef, raw.toRef),
+    // A source repository the answer does not name (a deleted fork) is never this one.
+    isCrossRepository: Boolean(raw.toRef?.repository) && !sameRepository(raw.fromRef, raw.toRef),
     url: raw.links?.self?.[0]?.href ?? pullRequestWebUrl(remote, raw.id),
     updatedAt: typeof raw.updatedDate === 'number' ? new Date(raw.updatedDate).toISOString() : undefined,
   };
 }
 
 /** Map Bitbucket's state and draft flag to the normalized PRState. */
-export function mapBitbucketState(rawState: string, draft: boolean): PRState {
+function mapBitbucketState(rawState: string, draft: boolean): PRState {
   switch (rawState.toUpperCase()) {
     case 'MERGED': return 'merged';
     case 'DECLINED':
@@ -251,15 +252,22 @@ function isOpenView(view: PullRequestView): boolean {
 
 const FAILED_STATUS_STATES: ReadonlySet<string> = new Set(['FAILED', 'STOPPED']);
 
+function checkStatusOf(check: CloudMergeCheckRaw): string {
+  return String(check.status ?? '').toUpperCase();
+}
+
 /**
  * Fold Bitbucket Cloud's mergeability checks and the pull request's build
  * statuses into the normalized verdict. A check stops the merge when it has
- * not passed and Bitbucket says it blocks. First match wins:
- *   - a stopping `git_mergeability_check` is `conflicting`;
+ * not passed and Bitbucket says it blocks. A stopping check whose status is
+ * `UNKNOWN` is one Bitbucket could not evaluate (a Git evaluation that timed
+ * out), which says nothing either way. First match wins:
+ *   - a stopping `git_mergeability_check` Bitbucket evaluated is `conflicting`;
  *   - a failed or stopped build is `failing`, unless the pull request is a
  *     draft, where a red build is not news;
  *   - checks Bitbucket could not compute (`checks` null, its 500) are `unknown`;
  *   - nothing stopping is `ready`, or `blocked` for a draft;
+ *   - only `UNKNOWN` checks stopping is `unknown`;
  *   - something stopping while a build runs is `running`;
  *   - a stopping `merge_queue_check`, or a stopping branch restriction before
  *     any build reported, is `queued`;
@@ -270,17 +278,17 @@ export function foldCloudMergeReadiness(input: {
   checks: readonly CloudMergeCheckRaw[] | null;
   statuses: readonly CloudStatusRaw[];
 }): PRMergeReadiness {
-  const stopping = (input.checks ?? []).filter(
-    (check) => String(check.status ?? '').toUpperCase() !== 'PASSED' && check.blocking !== false,
-  );
-  if (stopping.some((check) => check.type === 'git_mergeability_check')) return 'conflicting';
+  const stopping = (input.checks ?? []).filter((check) => checkStatusOf(check) !== 'PASSED' && check.blocking !== false);
+  const evaluated = stopping.filter((check) => checkStatusOf(check) !== 'UNKNOWN');
+  if (evaluated.some((check) => check.type === 'git_mergeability_check')) return 'conflicting';
   const states = input.statuses.map((status) => String(status.state ?? '').toUpperCase());
   if (!input.draft && states.some((state) => FAILED_STATUS_STATES.has(state))) return 'failing';
   if (input.checks === null) return 'unknown';
   if (stopping.length === 0) return input.draft ? 'blocked' : 'ready';
+  if (evaluated.length === 0) return 'unknown';
   if (states.includes('INPROGRESS')) return 'running';
-  if (stopping.some((check) => check.type === 'merge_queue_check')) return 'queued';
-  if (states.length === 0 && stopping.some((check) => check.type === 'standard_merge_check')) return 'queued';
+  if (evaluated.some((check) => check.type === 'merge_queue_check')) return 'queued';
+  if (states.length === 0 && evaluated.some((check) => check.type === 'standard_merge_check')) return 'queued';
   return 'blocked';
 }
 
@@ -288,9 +296,10 @@ export function foldCloudMergeReadiness(input: {
  * Fold Bitbucket Data Center's merge test and the source commit's build counts
  * into the normalized verdict. The vetoes are never parsed: their text is a
  * merge check's own words. First match wins: a conflict is `conflicting`; a
- * failed build is `failing` (not on a draft); no merge test is `unknown`; a
- * merge Bitbucket would take is `ready` (`blocked` for a draft); a build in
- * progress is `running`; anything else stops on a veto and is `blocked`.
+ * failed or cancelled build is `failing` (not on a draft), as the Checks list
+ * reads a cancelled build; no merge test is `unknown`; a merge Bitbucket would
+ * take is `ready` (`blocked` for a draft); a build in progress is `running`;
+ * anything else stops on a veto and is `blocked`.
  */
 export function foldDataCenterMergeReadiness(input: {
   draft: boolean;
@@ -298,7 +307,7 @@ export function foldDataCenterMergeReadiness(input: {
   stats: DataCenterBuildStatsRaw | null;
 }): PRMergeReadiness {
   if (input.merge?.conflicted === true) return 'conflicting';
-  if (!input.draft && (input.stats?.failed ?? 0) > 0) return 'failing';
+  if (!input.draft && (input.stats?.failed ?? 0) + (input.stats?.cancelled ?? 0) > 0) return 'failing';
   if (input.merge === null) return 'unknown';
   if (input.merge.canMerge === true) return input.draft ? 'blocked' : 'ready';
   if ((input.stats?.inProgress ?? 0) > 0) return 'running';
@@ -316,15 +325,16 @@ interface BitbucketSession {
   repositoryRoute: string;
   /** The server as the refusal lines name it (`bitbucket.org`). */
   host: string;
+  /** When the sign-in this session reads with was saved, so a new sign-in sees the repository afresh. */
+  signInSavedAt: string;
 }
 
 /**
- * The saved sign-ins Bitbucket last answered 401 for: site to the `savedAt` of the
- * refused one. A save writes a new `savedAt`, so reconnecting clears the mark, and a
- * later answer that is not a 401 clears it too. `signInMissingFor` reads it, so a
- * revoked token shows the same Connect line on the PR pill as in the Changes panel.
+ * The saved sign-ins Bitbucket last answered 401 for. `signInMissingFor` reads
+ * it, so a revoked token shows the same Connect line on the PR pill as in the
+ * Changes panel.
  */
-const refusedSignIns = new Map<string, string>();
+const refusedSignIns = new RefusedSignIns();
 
 function hostLabel(remote: BitbucketRemote): string {
   return new URL(remote.webBase).host;
@@ -361,16 +371,23 @@ async function sessionFor(remote: BitbucketRemote, attempt: { credential?: Bitbu
   attempt.credential = credential;
   const current = await freshBitbucketCredential(credential, { fetchImpl: fetch, save: saveBitbucketCredential });
   attempt.credential = current;
-  return { client: new BitbucketClient(current), remote, repositoryRoute: bitbucketRepositoryRoute(remote), host };
+  return {
+    client: new BitbucketClient(current),
+    remote,
+    repositoryRoute: bitbucketRepositoryRoute(remote),
+    host,
+    signInSavedAt: current.savedAt,
+  };
 }
 
 /**
- * Read the repository once per `REPOSITORY_SEEN_TTL_MS`, so a 404 on a pull
- * request below it is a clean miss. Bitbucket answers 404 for a private
- * repository the sign-in cannot see too, which must never read as "no PR".
+ * Read the repository once per `REPOSITORY_SEEN_TTL_MS` and sign-in, so a 404
+ * on a pull request below it is a clean miss. Bitbucket answers 404 for a
+ * private repository the sign-in cannot see too, which must never read as "no
+ * PR", so a sign-in saved since (another account) reads it again.
  */
 async function ensureRepositoryVisible(session: BitbucketSession): Promise<void> {
-  const key = `${session.client.site}\u0000${session.repositoryRoute}`;
+  const key = `${session.client.site}\u0000${session.repositoryRoute}\u0000${session.signInSavedAt}`;
   const seenAt = repositorySeenAt.get(key);
   if (seenAt !== undefined && Date.now() - seenAt < REPOSITORY_SEEN_TTL_MS) return;
   const pending = repositoryReads.get(key);
@@ -386,7 +403,7 @@ async function readRepository(session: BitbucketSession, key: string): Promise<v
   try {
     await session.client.request<unknown>(session.repositoryRoute);
   } catch (error) {
-    if (error instanceof BitbucketHttpError && error.status === 404) {
+    if (isNotFound(error)) {
       const repository = `${session.remote.owner}/${session.remote.repo}`;
       throw new PRResolverUnavailableError(`No repository ${repository} on ${session.host} that this Bitbucket sign-in can open. ${RECONNECT}`);
     }
@@ -410,14 +427,10 @@ async function viaBitbucket<T>(remote: BitbucketRemote, stage: string, operation
     const attempt: { credential?: BitbucketCredential } = {};
     try {
       const result = await operation(await sessionFor(remote, attempt));
-      if (attempt.credential) refusedSignIns.delete(attempt.credential.site);
+      if (attempt.credential) refusedSignIns.noteAnswer(attempt.credential, null);
       return result;
     } catch (error) {
-      if (attempt.credential && error instanceof BitbucketHttpError) {
-        if (error.status === 401) refusedSignIns.set(attempt.credential.site, attempt.credential.savedAt);
-        // A 403 or a 404 is an answer to a sign-in Bitbucket accepted; a 5xx or a 429 says nothing about it.
-        else if (error.status < 500 && error.status !== 408 && error.status !== 429) refusedSignIns.delete(attempt.credential.site);
-      }
+      if (attempt.credential && error instanceof BitbucketHttpError) refusedSignIns.noteAnswer(attempt.credential, error.status);
       if (
         error instanceof PRResolverUnavailableError
         || error instanceof PRResolverTransientError
@@ -485,7 +498,7 @@ async function cloudStatuses(session: BitbucketSession, number: number): Promise
 }
 
 /** The newest status per key: a re-run reports under the same key, and only its latest result counts. */
-export function latestCloudStatuses(statuses: readonly CloudStatusRaw[]): CloudStatusRaw[] {
+function latestCloudStatuses(statuses: readonly CloudStatusRaw[]): CloudStatusRaw[] {
   const byKey = new Map<string, CloudStatusRaw>();
   for (const status of statuses) {
     const key = status.key ?? status.name ?? '';
@@ -553,24 +566,6 @@ function toResolvedPR(view: PullRequestView, mergeReadiness: PRMergeReadiness | 
   };
 }
 
-/** A pull request as the shared disambiguation reads it. */
-interface Candidate {
-  view: PullRequestView;
-  isCrossRepository: boolean;
-  headRefName: string;
-  baseRefName: string;
-  updatedAt?: string;
-}
-
-function toCandidate(view: PullRequestView): Candidate {
-  return {
-    view,
-    isCrossRepository: view.isCrossRepository,
-    headRefName: view.headRefName,
-    baseRefName: view.baseRefName,
-    updatedAt: view.updatedAt,
-  };
-}
 
 /** Cloud's filter language quotes a value in double quotes, escaping `"` and `\`. */
 function cloudQueryString(value: string): string {
@@ -634,14 +629,13 @@ async function pullRequestsForCommit(session: BitbucketSession, commitSha: strin
 // Checks.
 // ---------------------------------------------------------------------------
 
-/** A Cloud status's state, or a Data Center build's, in the Checks list's four words. */
-export function bitbucketCheckStatus(state: string | undefined): PRCheck['status'] {
+/** A Cloud status's state, or a Data Center build's, in the Checks list's four words. Anything else is still running. */
+function bitbucketCheckStatus(state: string | undefined): PRCheck['status'] {
   switch (String(state ?? '').toUpperCase()) {
     case 'SUCCESSFUL': return 'passed';
     case 'FAILED':
     case 'STOPPED':
     case 'CANCELLED': return 'failed';
-    case 'INPROGRESS': return 'pending';
     default: return 'pending';
   }
 }
@@ -649,20 +643,37 @@ export function bitbucketCheckStatus(state: string | undefined): PRCheck['status
 const PIPELINE_ID_PREFIX = 'pipeline-';
 const STATUS_ID_PREFIX = 'status-';
 
-/** A Bitbucket Pipelines result page: `.../pipelines/results/<build number>`. */
-const PIPELINE_RESULT_URL = /\/pipelines\/results\/(\d+)(?:[/?#]|$)/;
+/**
+ * A Bitbucket Pipelines result page, in either of the shapes bitbucket.org
+ * links: `/<workspace>/<repo>/pipelines/results/<build number>` and the older
+ * `/<workspace>/<repo>/addon/pipelines/home#!/results/<build number>`.
+ */
+const PIPELINE_RESULT_URL = /^https:\/\/bitbucket\.org\/([^/?#]+)\/([^/?#]+)\/(?:pipelines\/results|addon\/pipelines\/home#!\/results)\/(\d+)(?:[/?#]|$)/i;
 
-function cloudCheck(status: CloudStatusRaw, fallbackUrl: string): PRCheck {
+/**
+ * The build number of a status a Pipelines run in this repository reported, or
+ * null. A status can link any URL, and a fork's or another repository's
+ * pipeline must never be read as one of this repository's builds.
+ */
+function pipelineBuildNumberOf(url: string, remote: BitbucketRemote): string | null {
+  const match = PIPELINE_RESULT_URL.exec(url);
+  if (!match) return null;
+  const sameRepository = match[1].toLowerCase() === remote.owner.toLowerCase()
+    && match[2].toLowerCase() === remote.repo.toLowerCase();
+  return sameRepository ? match[3] : null;
+}
+
+function cloudCheck(status: CloudStatusRaw, fallbackUrl: string, remote: BitbucketRemote): PRCheck {
   const url = status.url ?? fallbackUrl;
-  const pipeline = PIPELINE_RESULT_URL.exec(url);
+  const buildNumber = pipelineBuildNumberOf(url, remote);
   return {
-    id: pipeline ? `${PIPELINE_ID_PREFIX}${pipeline[1]}` : `${STATUS_ID_PREFIX}${status.key ?? status.name ?? ''}`,
+    id: buildNumber !== null ? `${PIPELINE_ID_PREFIX}${buildNumber}` : `${STATUS_ID_PREFIX}${status.key ?? status.name ?? ''}`,
     name: status.name || status.key || 'Build',
     group: null,
     url,
     status: bitbucketCheckStatus(status.state),
     // A Pipelines step's log is readable through the API; another CI's is not.
-    hasLog: pipeline !== null,
+    hasLog: buildNumber !== null,
   };
 }
 
@@ -683,7 +694,8 @@ interface PipelineStepRaw {
   state?: { name?: string; result?: { name?: string } | null } | null;
 }
 
-const FAILED_STEP_RESULTS: ReadonlySet<string> = new Set(['FAILED', 'ERROR']);
+/** The step results whose log says why a run went red, as the Checks list reads a stopped build. */
+const FAILED_STEP_RESULTS: ReadonlySet<string> = new Set(['FAILED', 'ERROR', 'STOPPED']);
 
 // ---------------------------------------------------------------------------
 // Detection.
@@ -702,8 +714,9 @@ const SCAN_WINDOW = 4096;
 /**
  * Why Create pull request is off on this repository, or null when it is not:
  * no sign-in for the server, or one Bitbucket last refused. Reads the saved
- * sign-ins (cached) and never waits on the network. Kangentic asks for write access to pull requests on every
- * sign-in, so a sign-in that cannot create one is Bitbucket's refusal at Create.
+ * sign-ins (cached) and never waits on the network. Kangentic asks for write
+ * access to pull requests on every sign-in, so a sign-in that cannot create one
+ * is Bitbucket's refusal at Create.
  */
 async function createBlockedReasonFor(repoCwd: string): Promise<PRCreateBlock | null> {
   const remote = await primaryRemoteFor(repoCwd);
@@ -712,9 +725,8 @@ async function createBlockedReasonFor(repoCwd: string): Promise<PRCreateBlock | 
   return credential && !wasRefused(credential) ? null : { kind: 'sign-in-missing', provider: PROVIDER_NAME };
 }
 
-/** True when Bitbucket last answered 401 for this saved sign-in, and it was not saved again since. */
 function wasRefused(credential: BitbucketCredential): boolean {
-  return refusedSignIns.get(credential.site) === credential.savedAt;
+  return refusedSignIns.wasRefused(credential);
 }
 
 /**
@@ -787,15 +799,12 @@ export const bitbucketPRConnector: PRConnector = {
     return viaBitbucket(remote, 'pr_branch', async (session) => {
       await ensureRepositoryVisible(session);
       const views = await pullRequestsForBranch(session, branchName);
-      const best = disambiguatePRCandidates(views.map(toCandidate), {
-        isOpen: (candidate) => isOpenView(candidate.view),
-        baseBranch,
-        branchHint: branchName,
-      });
+      // A view is the shared disambiguation's candidate as it is.
+      const best = disambiguatePRCandidates(views, { isOpen: isOpenView, baseBranch, branchHint: branchName });
       if (!best) return null;
       // A list carries no verdict, which needs the checks: read them for the
       // one chosen pull request in the same queue slot.
-      return resolved(session, best.view);
+      return resolved(session, best);
     });
   },
 
@@ -826,16 +835,13 @@ export const bitbucketPRConnector: PRConnector = {
         if (view.rawState === 'MERGED' && sameCommit(view.headSha, commitSha) && view.headRefName !== branchHint) return false;
         return true;
       });
-      const survivors = await dropCandidatesSharingBaseHistory(repoCwd, commitSha, owned.map(toCandidate), {
-        isMerged: (candidate) => candidate.view.rawState === 'MERGED',
-        baseRefOf: (candidate) => candidate.baseRefName || undefined,
+      const survivors = await dropCandidatesSharingBaseHistory(repoCwd, commitSha, owned, {
+        isMerged: (view) => view.rawState === 'MERGED',
+        baseRefOf: (view) => view.baseRefName || undefined,
       });
-      const best = disambiguatePRCandidates(survivors, {
-        isOpen: (candidate) => isOpenView(candidate.view),
-        branchHint,
-      });
+      const best = disambiguatePRCandidates(survivors, { isOpen: isOpenView, branchHint });
       // The commit tier gives no verdict, as on every host.
-      return best ? toResolvedPR(best.view, undefined) : null;
+      return best ? toResolvedPR(best, undefined) : null;
     });
   },
 
@@ -849,7 +855,7 @@ export const bitbucketPRConnector: PRConnector = {
       const checksPageUrl = view.url;
       if (session.client.flavor === 'cloud') {
         const statuses = latestCloudStatuses(await cloudStatuses(session, prNumber));
-        return { checks: statuses.map((status) => cloudCheck(status, checksPageUrl)), checksPageUrl };
+        return { checks: statuses.map((status) => cloudCheck(status, checksPageUrl, session.remote)), checksPageUrl };
       }
       if (!view.headSha) return { checks: [], checksPageUrl };
       let builds: DataCenterBuildRaw[];

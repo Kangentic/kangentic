@@ -125,6 +125,26 @@ describe('probe cache', () => {
     expect(asked).toHaveLength(2);
   });
 
+  it('does not keep a 200 whose body stops arriving, so the next probe asks again', async () => {
+    const asked: string[] = [];
+    let bodyStalls = true;
+    const fetchImpl = (async (input: string | URL | Request) => {
+      asked.push(String(input));
+      if (!bodyStalls) return new Response(JSON.stringify(DATA_CENTER_ANSWER.body), { status: 200 });
+      const stalled = new ReadableStream({
+        pull(controller) {
+          controller.error(Object.assign(new Error('The operation was aborted due to timeout'), { name: 'TimeoutError' }));
+        },
+      });
+      return new Response(stalled, { status: 200 });
+    }) as typeof fetch;
+
+    expect(await probeBitbucketServer(BASE, fetchImpl)).toEqual({ kind: 'unreachable', detail: 'ETIMEDOUT' });
+    bodyStalls = false;
+    expect(await probeBitbucketServer(BASE, fetchImpl)).toEqual({ kind: 'datacenter', base: BASE });
+    expect(asked).toHaveLength(2);
+  });
+
   it('keeps each base apart', async () => {
     const other = 'https://other.example.com';
     const { fetchImpl, asked } = fakeFetch({ [PROPERTIES_URL]: DATA_CENTER_ANSWER });

@@ -47,6 +47,7 @@ import {
   isBitbucketRepository,
   parseBitbucketUrl,
   repositoryRouteOf,
+  repositoryWebUrlOf,
   serverLabel,
   type BitbucketSourceRef,
 } from './url-parser';
@@ -71,15 +72,6 @@ function refusalFrom(error: unknown): unknown {
   if (!(error instanceof BitbucketHttpError)) return error;
   if (error.status === 401) return new SignInRefusedError(error.providerMessage ?? BITBUCKET_REJECTED_SAVED_TOKEN);
   return new RefusalError(error.providerMessage ?? error.message);
-}
-
-/** The repository's web page, for a pull request link the list left out. */
-function repositoryWebUrl(ref: BitbucketSourceRef): string {
-  return isBitbucketCloud(ref.base)
-    ? `${ref.base}/${ref.owner}/${ref.repo}`
-    : ref.owner.startsWith('~')
-      ? `${ref.base}/users/${encodeURIComponent(ref.owner.slice(1))}/repos/${encodeURIComponent(ref.repo)}`
-      : `${ref.base}/projects/${encodeURIComponent(ref.owner)}/repos/${encodeURIComponent(ref.repo)}`;
 }
 
 /**
@@ -123,7 +115,7 @@ export class BitbucketAdapter implements BoardAdapter {
     }
 
     const ref = decodeBitbucketRepository(isBitbucketRepository(target) ? target : parseBitbucketUrl(target).repository);
-    const credential = credentialForUrl(credentials, repositoryWebUrl(ref));
+    const credential = credentialForUrl(credentials, repositoryWebUrlOf(ref));
     if (credential) {
       return {
         connected: true,
@@ -154,7 +146,7 @@ export class BitbucketAdapter implements BoardAdapter {
         : { cliOk: true, authOk: false, message: 'Not connected to Bitbucket.' };
     }
     const ref = decodeBitbucketRepository(repository);
-    const credential = credentialForUrl(credentials, repositoryWebUrl(ref));
+    const credential = credentialForUrl(credentials, repositoryWebUrlOf(ref));
     if (!credential) return { cliOk: true, authOk: false, message: `Not connected to ${serverLabel(ref.base)}.` };
     try {
       await (await this.clientFor(credential)).currentUser();
@@ -203,7 +195,7 @@ export class BitbucketAdapter implements BoardAdapter {
 
   private async credentialFor(ref: BitbucketSourceRef): Promise<BitbucketCredential> {
     const credentials = await this.dependencies.loadCredentials();
-    const credential = credentials[ref.base] ?? credentialForUrl(credentials, repositoryWebUrl(ref));
+    const credential = credentials[ref.base] ?? credentialForUrl(credentials, repositoryWebUrlOf(ref));
     if (!credential) throw new RefusalError(`Not connected to ${serverLabel(ref.base)}.`);
     return credential;
   }
@@ -213,8 +205,10 @@ export class BitbucketAdapter implements BoardAdapter {
   /** Check a pasted repository against Bitbucket and name it. Each refusal is the popover's error line. */
   async prepareSource(repository: string): Promise<{ label: string; repository: string; host?: string }> {
     const ref = decodeBitbucketRepository(repository);
-    const client = await this.clientFor(await this.credentialFor(ref));
+    const credential = await this.credentialFor(ref);
     try {
+      // Inside the try: a renewal Bitbucket refuses is a refused sign-in too.
+      const client = await this.clientFor(credential);
       await client.request<unknown>(repositoryRouteOf(ref));
     } catch (error) {
       if (error instanceof BitbucketHttpError && error.status === 404) {
@@ -261,7 +255,7 @@ export class BitbucketAdapter implements BoardAdapter {
     perPage: number,
   ): Promise<{ pullRequests: BitbucketPullRequestSummary[]; hasNextPage: boolean }> {
     const route = repositoryRouteOf(ref);
-    const webUrl = repositoryWebUrl(ref);
+    const webUrl = repositoryWebUrlOf(ref);
     if (client.flavor === 'cloud') {
       const pageLength = Math.min(Math.max(1, perPage), BITBUCKET_CLOUD_MAX_PAGE);
       const { data } = await client.request<{ values?: BitbucketCloudPullRequestListRaw[]; next?: string }>(`${route}/pullrequests`, {
@@ -270,12 +264,27 @@ export class BitbucketAdapter implements BoardAdapter {
       if (!data || !Array.isArray(data.values)) throw new RefusalError(`${client.hostLabel} did not answer like Bitbucket.`);
       return { pullRequests: data.values.map((raw) => summarizeCloudPullRequest(raw, webUrl)), hasNextPage: typeof data.next === 'string' };
     }
+    // Data Center may serve fewer than `limit` per page (its own `page.max`
+    // setting), so a page is filled by following `nextPageStart` until it holds
+    // `limit` or the list ends. Page N then always starts at (N - 1) * limit, and
+    // no pull request falls between two pages.
     const limit = Math.min(Math.max(1, perPage), BITBUCKET_DATA_CENTER_MAX_PAGE);
-    const { data } = await client.request<{ values?: BitbucketDataCenterPullRequestListRaw[]; isLastPage?: boolean }>(`${route}/pull-requests`, {
-      state: 'OPEN', order: 'NEWEST', limit, start: (Math.max(1, page) - 1) * limit,
-    });
-    if (!data || !Array.isArray(data.values)) throw new RefusalError(`${client.hostLabel} did not answer like Bitbucket.`);
-    return { pullRequests: data.values.map((raw) => summarizeDataCenterPullRequest(raw, webUrl)), hasNextPage: data.isLastPage === false };
+    const pullRequests: BitbucketPullRequestSummary[] = [];
+    let start = (Math.max(1, page) - 1) * limit;
+    let isLastPage = false;
+    while (pullRequests.length < limit && !isLastPage) {
+      const { data } = await client.request<{
+        values?: BitbucketDataCenterPullRequestListRaw[];
+        isLastPage?: boolean;
+        nextPageStart?: number;
+      }>(`${route}/pull-requests`, { state: 'OPEN', order: 'NEWEST', limit: limit - pullRequests.length, start });
+      if (!data || !Array.isArray(data.values)) throw new RefusalError(`${client.hostLabel} did not answer like Bitbucket.`);
+      pullRequests.push(...data.values.map((raw) => summarizeDataCenterPullRequest(raw, webUrl)));
+      const nextStart = data.nextPageStart;
+      isLastPage = data.isLastPage !== false || typeof nextStart !== 'number' || nextStart <= start || data.values.length === 0;
+      if (!isLastPage && typeof nextStart === 'number') start = nextStart;
+    }
+    return { pullRequests, hasNextPage: !isLastPage };
   }
 
   // --- Import ----------------------------------------------------------------
