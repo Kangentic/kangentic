@@ -23,7 +23,7 @@ export function isAuthRefusal(error: unknown): error is BitbucketHttpError {
  * Bitbucket's own message from an error body. Cloud answers
  * `{"type":"error","error":{"message":"...","detail":"..."}}`, with `fields` on
  * a validation error; Data Center answers `{"errors":[{"message":"..."}]}`; an
- * OAuth refusal is `{"error":"invalid_grant","error_description":"..."}`.
+ * OAuth refusal is `{"error":"invalid_request","error_description":"Invalid refresh_token"}`.
  */
 export function bitbucketMessageFrom(body: unknown): string | undefined {
   if (body === null || typeof body !== 'object') return undefined;

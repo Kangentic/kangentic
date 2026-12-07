@@ -327,7 +327,7 @@ kangentic.com repo) and serves Trello's return page, and both hand the token bac
   shown as "Kangentic's sign-in page failed."). A user signed out of Trello who clicks Deny never
   comes back to the page, so the waiting screen's Back and Cancel and the five-minute timeout are
   the way out. The user's own key stays paste-only: its allowed origins are not kangentic.com.
-- **Owner steps.** Both need an app registered before they work. The whole list, for all four
+- **Owner steps.** Both need an app registered before they work. The whole list, for all five
   browser sign-ins, is in [Owner steps for the browser sign-ins](#owner-steps-for-the-browser-sign-ins).
   The [daily sign-in check](#daily-sign-in-check) reports each sign-in as `pending` until its id
   is committed.
@@ -418,8 +418,8 @@ would be a third kangentic.com Function. The key flow has one token that never e
 and no end date in Trello's authorization guide. Revisit this when Trello sets one.
 
 The answers first read from documentation or source were checked against the registered clients
-on 2026-11-17, and Bitbucket's on 2026-12-07. All but two were seen, and the first two bullets name
-the ones that were not:
+on 2026-11-17, and Bitbucket's on 2026-12-07. Two documented answers were not what came back, and
+the first two bullets say which:
 
 - **Atlassian, for a refresh token it does not know.** 403 `unauthorized_client` with the
   description "refresh_token is invalid". Its guide gives 403 `invalid_grant`, which the
