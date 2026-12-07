@@ -55,7 +55,7 @@ The Command Terminal is one panel over a dimmed board (`CommandTerminalPanel`): 
 with Open in new window, Maximize and Hide; a rail (`CommandTerminalRail`, 300px by default,
 resizable and foldable, see [The rail](#the-rail)) with Add terminal at its top, the Earlier list,
 and a Running list of every terminal; and up to four terminals in the rest. The button says "Add", as "Add task"
-and "Add column" do, because "New terminal" read as replacing the terminal already open. The
+and the Column Manager's "Add column" do, because "New terminal" read as replacing the terminal already open. The
 panel's Maximize keeps the corners icon (`Maximize`) on purpose: each terminal's Expand uses the
 diagonal arrows (`Maximize2`) a task window's maximize does, and the two sit one above the other. The panel moves by its header, resizes from its outer edges, and maximizes
 to the area between the title bar and the status bar, beside the app rail. A move translates the real panel and a
