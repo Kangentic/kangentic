@@ -358,6 +358,19 @@ describe('buildCreateInput', () => {
     expect(buildCreateInput(draft).auto_command).toBeNull();
   });
 
+  // A new column's first message takes a Condition before its first save, so the
+  // create has to carry it or the column opens every task on the message.
+  it('carries the first message Condition, normalized (#1303)', () => {
+    const draft = makeSwimlane({
+      id: 'new:abc',
+      first_message_filter: { priorities: { with: [], without: [] }, labels: { with: [' bug '], without: ['ui'] } },
+      first_message_condition: '  The task is a bug fix  ',
+    });
+    const input = buildCreateInput(draft);
+    expect(input.first_message_filter).toEqual({ priorities: { with: [], without: [] }, labels: { with: ['bug'], without: ['ui'] } });
+    expect(input.first_message_condition).toBe('The task is a bug fix');
+  });
+
   it('omits plan_exit_target_id when not in plan mode', () => {
     const draft = makeSwimlane({ id: 'new:abc', permission_mode: null, plan_exit_target_id: 'tests' });
     expect(buildCreateInput(draft).plan_exit_target_id).toBeUndefined();
