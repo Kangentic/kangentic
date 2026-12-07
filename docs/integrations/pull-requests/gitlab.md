@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: GitLab connector
-description: How the GitLab merge request connector reuses Import's sign-in over REST instead of glab, owns gitlab.com and connected self-managed remotes, resolves by branch, number and commit with client-side ownership checks, folds detailed_merge_status and the head pipeline into readiness, lists jobs and bridges, creates merge requests, and turns a missing or read-only sign-in into the Backlog > Import Tasks fix.
+description: How the GitLab merge request connector reuses Import's sign-in over REST instead of glab, owns gitlab.com and connected self-managed remotes, resolves by branch, number, commit and URL with client-side ownership checks, folds detailed_merge_status and the head pipeline into readiness, lists jobs and bridges, creates merge requests, and turns a missing or read-only sign-in into the Backlog > Import Tasks fix.
 tags: [gitlab, merge-requests, pull-requests, rest]
 sources:
   - resource: src/main/pr/adapters/gitlab/gitlab-connector.ts
@@ -101,6 +101,9 @@ through a queue of `GITLAB_CONCURRENCY` (3).
     `source_branch` is the task's branch hint, and carries no readiness;
   - the shared `dropCandidatesSharingBaseHistory` drops a sibling that only shares base history;
   - then `disambiguatePRCandidates`.
+- **By URL.** The merge request the URL names, read in the project and on the server in the URL, with
+  that server's saved sign-in. The linker uses it for a merge request in
+  [another repository](pr-linking.md#a-pull-request-in-another-repository).
 
 ## Merge readiness
 
