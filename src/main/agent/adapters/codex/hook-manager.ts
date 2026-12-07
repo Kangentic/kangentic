@@ -160,9 +160,31 @@ export function codexHookDefinitions(runner: CodexHookRunner = 'node', hookSet: 
   }));
 }
 
-/** The `-c` values that register Kangentic's hooks (`codexHookDefinitions`). */
-export function buildCodexHookOverrides(runner: CodexHookRunner = 'node', hookSet: CodexHookSet = 'extended'): string[] {
-  return codexHookDefinitions(runner, hookSet).map((definition) => definition.override);
+/** The hook event whose entry reports an approval wait. */
+const APPROVAL_HOOK_OVERRIDE_HEAD = 'hooks.PermissionRequest=';
+
+/**
+ * The `-c` values that register Kangentic's hooks (`codexHookDefinitions`).
+ *
+ * `approvalWait: false` leaves PermissionRequest out, for a session started
+ * with `--approve-for-me`. Codex runs that hook before its reviewer decides
+ * (`request_approval_with_user_prompt` in `core/src/tools/approvals.rs`), with
+ * the payload an ask-the-user session sends, so the hook cannot tell a prompt
+ * from a review. Measured on 0.174.0 and 0.176.0-alpha.30 with
+ * `scripts/capture-codex-pty.js`: the hook fired, no prompt showed, and Codex
+ * wrote no `blocked` status record. Left in, every review would put the card
+ * on an approval wait nobody can answer. The trust state still names the hook,
+ * which changes nothing at startup (same measurement).
+ */
+export function buildCodexHookOverrides(
+  runner: CodexHookRunner = 'node',
+  hookSet: CodexHookSet = 'extended',
+  options: { approvalWait?: boolean } = {},
+): string[] {
+  const overrides = codexHookDefinitions(runner, hookSet).map((definition) => definition.override);
+  return options.approvalWait === false
+    ? overrides.filter((override) => !override.startsWith(APPROVAL_HOOK_OVERRIDE_HEAD))
+    : overrides;
 }
 
 /** One hook's trust entry, as Codex's `hooks/list` reported it. */

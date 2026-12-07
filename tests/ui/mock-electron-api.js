@@ -5004,13 +5004,14 @@
           },
           {
             name: 'codex', displayName: 'Codex CLI', found: false, path: null, version: null,
-            // KEEP IN SYNC with CodexAdapter.permissions in src/main/agent/adapters/codex/codex-adapter.ts
+            // KEEP IN SYNC with codexPermissions(false) in src/main/agent/adapters/codex/permissions.ts:
+            // the entries every Codex has. "Approve for me" is added per installed CLI, which the mock has none of.
             permissions: [
-              { mode: 'plan', label: 'Safe Read-Only Browsing' },
-              { mode: 'dontAsk', label: 'Read-Only Non-Interactive (CI)' },
-              { mode: 'default', label: 'Automatically Edit, Ask When Needed' },
-              { mode: 'acceptEdits', label: 'Auto (Preset)' },
-              { mode: 'bypassPermissions', label: 'Dangerous Full Access' },
+              { mode: 'plan', label: 'Read Only' },
+              { mode: 'dontAsk', label: 'Read Only, Never Ask' },
+              { mode: 'default', label: 'Ask for approval' },
+              { mode: 'acceptEdits', label: 'Workspace Write, Never Ask' },
+              { mode: 'bypassPermissions', label: 'Full Access' },
             ],
             defaultPermission: 'acceptEdits',
             supportsSummarize: true,

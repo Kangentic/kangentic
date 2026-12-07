@@ -224,6 +224,22 @@ describe('trustEntriesOf over the hooks/list answer captured from codex-cli 0.17
   });
 });
 
+// Codex 0.176 checks every `-c` key against a fixed list. This is the answer its
+// alpha gave `scripts/probe-codex-config-overrides.mjs` for the whole session
+// override set, hooks and trust state included, so a build that stopped listing
+// a hook as passed, or renamed a field the read matches on, fails here.
+describe('trustEntriesOf over the hooks/list answer captured from codex-cli 0.176.0-alpha.30', () => {
+  const captured = JSON.parse(
+    fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'codex-hooks', 'codex-0.176.0-alpha.30-hooks-list.json'), 'utf-8'),
+  ) as CapturedHooksListMessage;
+
+  it('accounts for every hook Kangentic passes, under the key and hash the alpha reported', () => {
+    const entries = trustEntriesOf(captured.result, codexHookDefinitions());
+    expect(entries).toHaveLength(HOOK_EVENTS.length);
+    expect(entries).toEqual(captured.result.data[0].hooks.map((hook) => ({ key: hook.key, hash: hook.currentHash })));
+  });
+});
+
 /** A child that speaks app-server's side of the conversation from a script. */
 function scriptedAppServer(answer: (method: string) => unknown): { child: CliChildProcess; written: string[]; argv: string[]; environment: Record<string, string> } {
   const stdout = Object.assign(new EventEmitter(), { resume: () => undefined });
@@ -795,6 +811,43 @@ describe('CodexCommandBuilder hook wiring', () => {
     const command = new CodexCommandBuilder().buildCodexCommand(builtOptions);
     for (const override of [...buildCodexHookOverrides(), state!]) expect(command).toContain(quoteArg(override, 'bash'));
     expect(fs.readFileSync(path.join(builtOptions.cwd, '.kangentic', CODEX_EVENT_BRIDGE_COPY_NAME), 'utf8')).toBe('// bridge');
+  });
+
+  // Codex runs PermissionRequest before its reviewer decides, with the payload
+  // an ask-the-user session sends, so under --approve-for-me the hook would put
+  // the card on an approval wait nobody is asked to answer.
+  describe('the approval hook of a session Codex\'s reviewer answers', () => {
+    const reviewer = { modelOverride: true, approveForMe: true, execApproveForMe: true };
+    const approvalHook = buildCodexHookOverrides().find((override) => override.startsWith('hooks.PermissionRequest='))!;
+    const commandFor = (overrides: Partial<Parameters<CodexCommandBuilder['buildCodexCommand']>[0]>): string =>
+      new CodexCommandBuilder().buildCodexCommand(options({ codexHookStateOverride: state, codexHookSet: 'extended', ...overrides }));
+
+    it('is left out of an auto session started with --approve-for-me, and every other hook stays', () => {
+      const command = commandFor({ permissionMode: 'auto', codexHelpFeatures: reviewer });
+      expect(command).toContain('--approve-for-me');
+      expect(command).not.toContain('hooks.PermissionRequest=');
+      for (const override of buildCodexHookOverrides().filter((candidate) => candidate !== approvalHook)) {
+        expect(command).toContain(quoteArg(override, 'bash'));
+      }
+      expect(command).toContain(quoteArg(state!, 'bash'));
+    });
+
+    it('stays for every mode that can ask the user on that Codex', () => {
+      for (const permissionMode of ['default', 'plan', 'acceptEdits', 'dontAsk', 'bypassPermissions'] as const) {
+        expect(commandFor({ permissionMode, codexHelpFeatures: reviewer })).toContain(quoteArg(approvalHook, 'bash'));
+      }
+    });
+
+    it('stays for auto on a Codex without the flag, which launches as an ask-the-user session', () => {
+      expect(commandFor({ permissionMode: 'auto' })).toContain(quoteArg(approvalHook, 'bash'));
+      expect(commandFor({ permissionMode: 'auto', codexHelpFeatures: { ...reviewer, approveForMe: false } })).toContain(quoteArg(approvalHook, 'bash'));
+    });
+
+    it('follows the exec help for a headless run', () => {
+      const headless = { permissionMode: 'auto', nonInteractive: true } as const;
+      expect(commandFor({ ...headless, codexHelpFeatures: reviewer })).not.toContain('hooks.PermissionRequest=');
+      expect(commandFor({ ...headless, codexHelpFeatures: { ...reviewer, execApproveForMe: false } })).toContain(quoteArg(approvalHook, 'bash'));
+    });
   });
 
   it('keeps the bridge copy out of git in a checkout whose .gitignore does not list .kangentic/', () => {

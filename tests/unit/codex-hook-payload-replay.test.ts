@@ -12,15 +12,19 @@
  * names (`.kangentic/codex-event-bridge.cjs`), so a command that named another
  * path would fail to run at all.
  *
- * PermissionRequest, PreCompact and SessionEnd have no captured payload yet, so
- * they are not replayed here.
+ * PreCompact and SessionEnd have no captured payload yet, so they are not
+ * replayed here. PermissionRequest is replayed inside the two captured
+ * `apply_patch` approvals at the end, which also run the bridge's events
+ * through the real activity engine.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { ActivityEngine } from '../../src/main/activity-engine/engine';
 import { codexHookDefinitions, CODEX_EVENT_BRIDGE_COPY_NAME, CODEX_WSL_HOOK_COPY_NAME, type CodexHookRunner } from '../../src/main/agent/adapters/codex/hook-manager';
+import { EventType, type SessionEvent } from '../../src/shared/types';
 import { copyWslHookScriptInto, prepareWslHookTransport } from '../../src/main/agent/shared/wsl-hook-transport';
 import { WslHookInbox } from '../../src/main/pty/readers/wsl-hook-inbox';
 import { toForwardSlash } from '../../src/shared/paths';
@@ -85,6 +89,23 @@ function commandFor(hookEventName: string, runner: CodexHookRunner = 'node'): st
 /** Run the hook for a captured payload the way Codex does, and return every event the bridge wrote. */
 function replay(file: string): { payload: CodexHookPayload; events: BridgedEvent[] } {
   const { raw, payload } = readFixture(file);
+  return { payload, events: runHook(raw, payload) };
+}
+
+/**
+ * Run the hook of every payload in a captured sequence (one payload a line, in
+ * the order Codex sent them), and return the payloads beside what the bridge wrote.
+ */
+function replaySequence(file: string): { payloads: CodexHookPayload[]; events: SessionEvent[] } {
+  const lines = fs.readFileSync(path.join(FIXTURES, file), 'utf-8').split('\n').filter(Boolean);
+  const payloads = lines.map((line) => JSON.parse(line) as CodexHookPayload);
+  let events: BridgedEvent[] = [];
+  lines.forEach((line, index) => { events = runHook(line, payloads[index]); });
+  return { payloads, events: events as SessionEvent[] };
+}
+
+/** One hook run: the payload on stdin of the command Kangentic registers for its event. */
+function runHook(raw: string, payload: CodexHookPayload): BridgedEvent[] {
   const tokens = commandFor(payload.hook_event_name).split(' ');
   expect(tokens[0]).toBe('node');
   // The first token is the program. The rest is argv as the shell form passes it:
@@ -97,8 +118,7 @@ function replay(file: string): { payload: CodexHookPayload; events: BridgedEvent
   });
   // The bridge logs a malformed or unknown directive here instead of failing.
   expect(fs.existsSync(path.join(workspace, 'events-bridge.error.log'))).toBe(false);
-  const events = fs.readFileSync(eventsPath, 'utf-8').trim().split('\n').map((line) => JSON.parse(line) as BridgedEvent);
-  return { payload, events };
+  return fs.readFileSync(eventsPath, 'utf-8').trim().split('\n').map((line) => JSON.parse(line) as BridgedEvent);
 }
 
 describe('Codex hook payloads, replayed through the real event bridge', () => {
@@ -160,6 +180,75 @@ describe('Codex hook payloads, replayed through the real event bridge', () => {
     // A permission prompt is the idle that carries a detail; a turn end is not.
     expect(events[0]).not.toHaveProperty('detail');
     expect(JSON.parse(events[0].hookContext ?? '{}')).toEqual({ session_id: presentString(payload.session_id, 'session_id') });
+  });
+});
+
+// A model can run `apply_patch` through its shell tool, and Codex takes the
+// patch out of the command and applies it itself. Both sequences below are the
+// hooks of one such patch the user approved, captured with
+// `scripts/capture-codex-pty.js` against its stand-in model. What the card
+// shows after the approval depends on which of them Codex sends.
+describe('an approved apply_patch run through the shell tool, from the hooks to the activity engine', () => {
+  const SESSION_ID = 'codex-apply-patch';
+  let engine: ActivityEngine;
+
+  /** A session one prompt into its turn, as the hooks below find it. */
+  function startEngine(): void {
+    vi.useFakeTimers();
+    engine = new ActivityEngine(
+      { onActivityChange: () => undefined, onReasonChange: () => undefined },
+      { idleStabilityWindowMs: 0, staleThinkingTimeoutMs: 60_000, bgShellEscapeHatchMs: 60_000 },
+    );
+    engine.initSession(SESSION_ID);
+    engine.processEvent(SESSION_ID, { ts: Date.now(), type: EventType.Prompt });
+  }
+
+  afterEach(() => {
+    engine?.dispose();
+    vi.useRealTimers();
+  });
+
+  it('0.176.0-alpha.30 nests the patch\'s own hooks: the approval awaits the patch and ends at its end', () => {
+    const { payloads, events } = replaySequence('codex-0.176.0-alpha.30-nested-apply-patch-approved.jsonl');
+    expect(payloads.map((payload) => `${payload.hook_event_name}:${payload.tool_name ?? ''}`)).toEqual([
+      'PreToolUse:Bash', 'PreToolUse:apply_patch', 'PermissionRequest:apply_patch', 'PostToolUse:apply_patch', 'Stop:',
+    ]);
+    const [shellStart, patchStart, approval, patchEnd, turnEnd] = events;
+    const patchId = presentString(payloads[1].tool_use_id, 'nested tool_use_id');
+    expect(patchId).not.toBe(presentString(payloads[0].tool_use_id, 'shell tool_use_id'));
+    expect(approval).toMatchObject({ type: 'idle', detail: 'permission', tool: 'apply_patch', waitKind: 'approval' });
+
+    startEngine();
+    for (const event of [shellStart, patchStart, approval]) engine.processEvent(SESSION_ID, event);
+    expect(engine.getState(SESSION_ID)).toMatchObject({ activity: 'permission', permissionAwaitedToolId: patchId });
+
+    engine.processEvent(SESSION_ID, patchEnd);
+    expect(engine.getState(SESSION_ID)).toMatchObject({ activity: 'thinking', permissionPending: false });
+
+    // The shell call that carried the patch gets no end of its own. The turn's end takes it.
+    engine.processEvent(SESSION_ID, turnEnd);
+    vi.advanceTimersByTime(10);
+    expect(engine.getState(SESSION_ID)).toMatchObject({ activity: 'idle', pendingToolCount: 0, currentTool: null });
+  });
+
+  it('0.174.0 sends no hook for the patch itself: the approval awaits the shell call and holds to the turn\'s end', () => {
+    const { payloads, events } = replaySequence('codex-0.174.0-shell-apply-patch-approved.jsonl');
+    expect(payloads.map((payload) => `${payload.hook_event_name}:${payload.tool_name ?? ''}`)).toEqual([
+      'PreToolUse:Bash', 'PermissionRequest:apply_patch', 'Stop:',
+    ]);
+    const [shellStart, approval, turnEnd] = events;
+
+    startEngine();
+    for (const event of [shellStart, approval]) engine.processEvent(SESSION_ID, event);
+    // The wait names a tool no start named, so it awaits the call that is pending.
+    expect(engine.getState(SESSION_ID)).toMatchObject({
+      activity: 'permission',
+      permissionAwaitedToolId: presentString(payloads[0].tool_use_id, 'shell tool_use_id'),
+    });
+
+    engine.processEvent(SESSION_ID, turnEnd);
+    vi.advanceTimersByTime(10);
+    expect(engine.getState(SESSION_ID)).toMatchObject({ activity: 'idle', permissionPending: false, pendingToolCount: 0 });
   });
 });
 

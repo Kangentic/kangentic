@@ -143,6 +143,7 @@ describe('agent probe store', () => {
       models: ['alpha', 'beta'],
       modelDisplayNames: { alpha: 'Alpha' },
       modelAliases: [{ id: 'fast', resolvesTo: 'alpha' }],
+      permissions: [{ mode: 'default', label: 'Ask for approval' }, { mode: 'auto', label: 'Approve for me' }],
     };
     const entryOf = (agent: string, capabilities: unknown): Record<string, unknown> => (
       { agent, path: cliPath, version: '1.0.0', authenticated: true, capabilities, readAt: '2026-11-23T00:00:00.000Z' }
@@ -155,13 +156,16 @@ describe('agent probe store', () => {
         entryOf('models-string', { models: 'x' }),
         entryOf('display-name-number', { modelDisplayNames: { alpha: 7 } }),
         entryOf('alias-without-id', { modelAliases: [{ resolvesTo: 'alpha' }] }),
+        // A column saves the mode its dropdown shows, so a mode no spawn knows must never be listed.
+        entryOf('permission-unknown-mode', { permissions: [{ mode: 'everything', label: 'Everything' }] }),
+        entryOf('permission-without-label', { permissions: [{ mode: 'auto' }] }),
         entryOf('well-formed', wellFormedCapabilities),
       ],
     }));
 
     enableAgentProbeStore(storePath);
 
-    for (const agent of ['models-string', 'display-name-number', 'alias-without-id']) {
+    for (const agent of ['models-string', 'display-name-number', 'alias-without-id', 'permission-unknown-mode', 'permission-without-label']) {
       expect(await rememberedInventory({ agent, path: cliPath, version: '1.0.0' })).toBeNull();
     }
     const kept = await rememberedInventory({ agent: 'well-formed', path: cliPath, version: '1.0.0' });
