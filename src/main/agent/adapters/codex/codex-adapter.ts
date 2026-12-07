@@ -19,6 +19,7 @@ import { CodexHelpFeaturesCache } from './help-features';
 import { codexPermissions } from './permissions';
 import { CodexModelCatalogCache, CATALOG_DISCOVERY_WAIT_MS, CATALOG_TTL_MS, FAILED_READ_RETRY_MS, catalogAcceptsEffort } from './model-catalog';
 import { codexEffortExecArgs } from './command-builder';
+import { codexModelCommand, takesModelCommandArguments } from './model-command';
 import { codexTranscriptToolCounts, codexTranscriptToolResultTokens, codexTranscriptUsage } from './transcript-usage';
 import { runCliPrintSummarize, buildSummarizePrompt } from '../../shared/auto-name';
 import { isPlainIdName, placeFromStored, resolveCliTarget, type CliPlace } from '../../shared/cli-target';
@@ -665,12 +666,22 @@ export class CodexAdapter implements AgentAdapter {
     return this.modelCatalog.displayNameOf(modelId);
   }
 
-  getInjectionSequence(_spec: SettingsChangeSpec): string[] {
-    // Codex's `/model` only opens a picker ("choose what model and reasoning
-    // effort to use"; not in `supports_inline_args`, codex-rs/tui/src/slash_command.rs
-    // at rust-v0.163.0), and no slash command sets effort, so there is nothing
-    // to type. Model/effort changes require respawn (handled by task-move.ts fallback).
-    return [];
+  /**
+   * A Command Terminal's model or effort change, as one `/model` line
+   * (model-command.ts). Typed only for a Codex whose version takes the
+   * arguments and whose own model list has been read: an older `/model` opens
+   * a picker the line's Enter would answer, and without the list nothing can
+   * be checked. Both facts are the last live detection's, since the caller
+   * holds no path. A Codex on an SSH host is never detected here, so its
+   * terminal is judged by this computer's Codex.
+   */
+  getInjectionSequence(spec: SettingsChangeSpec): string[] {
+    if (!takesModelCommandArguments(this.detector.getCachedVersion())) return [];
+    const cliPath = this.detector.getCachedPath();
+    const catalog = cliPath ? this.modelCatalog.catalogFor(cliPath) : null;
+    if (!catalog) return [];
+    const line = codexModelCommand(spec, catalog);
+    return line ? [line] : [];
   }
 
   async summarize(prompt: string, cliPath: string, cwd: string, options?: SummarizeOptions): Promise<string> {

@@ -85,6 +85,16 @@ describe('AgentDetector - cache per override path', () => {
     expect(detector.getCachedVersion('/opt/project-a/testcli.ps1')).toBe('b 3.0');
   });
 
+  it('names the path the latest detection found, the one its pathless version belongs to', async () => {
+    const detector = makeDetector();
+    expect(detector.getCachedPath()).toBeNull();
+    await detector.detect(PROJECT_A_CLI);
+    await detector.detect(PROJECT_B_CLI);
+    expect(detector.getCachedPath()).toBe(PROJECT_B_CLI);
+    detector.invalidateCache();
+    expect(detector.getCachedPath()).toBeNull();
+  });
+
   it('invalidation clears every override', async () => {
     const detector = makeDetector();
     await detector.detect(PROJECT_A_CLI);
