@@ -32,6 +32,15 @@
  * while the registry row still names the terminal's agent and place, and the
  * reap waits for it. A quit stops nothing here either; an Earlier resume of the
  * conversation stops its background session first.
+ *
+ * A reap that did not finish runs once more `COMMAND_TERMINAL_REAP_RETRY_DELAY_MS`
+ * later. Nothing else ever reaps a Command Terminal's tag: no task row holds it,
+ * so the startup sweep never sees it. On a Mac `lsappinfo` ran out of time twice
+ * with the app in front, and the dev server the terminal's agent left kept
+ * running (Sentry DESKTOP-71). The later reap is the same reap, so "Stop
+ * leftover processes" still gates every kill, and it is skipped during a quit
+ * and when a terminal runs under the tag again, since a restored or re-homed
+ * terminal keeps its id (task #1200). A later reap that fails too runs no third.
  */
 import type { Session, StoredCliTarget } from '../../../shared/types';
 import { commandTerminalDisplayName } from '../../../shared/command-terminal-name';
@@ -40,6 +49,12 @@ import { parseWslShellSpec } from '../../pty/process-tag/task-process-tag';
 import type { EndedCommandTerminal } from './command-terminal-background-session';
 
 export const COMMAND_TERMINAL_REAP_DELAY_MS = 5_000;
+
+/** How long after a reap that did not finish the terminal is reaped once more. */
+export const COMMAND_TERMINAL_REAP_RETRY_DELAY_MS = 60_000;
+
+/** `failed`: the reap did not finish (`reapTaskLeftovers`' `onIncomplete`), or it threw. */
+export type CommandTerminalReapOutcome = 'done' | 'failed';
 
 export interface CommandTerminalLeftoverTask {
   id: string;
@@ -63,8 +78,14 @@ export interface CommandTerminalLeftoverDeps {
    * `reapTaskLeftovers` for one terminal: its folder, its tag, its name for the
    * report, and the distro its shell ran in when that is WSL (a CLI path into a
    * distro gives the terminal a WSL shell whatever shell is configured).
+   * Resolves `failed` when the reap did not finish.
    */
-  reap(projectPath: string, task: CommandTerminalLeftoverTask, wslDistros: string[]): Promise<void>;
+  reap(projectPath: string, task: CommandTerminalLeftoverTask, wslDistros: string[]): Promise<CommandTerminalReapOutcome>;
+  /**
+   * A session runs or is starting under the ended terminal's tag again. Asked
+   * when a later reap is due: what runs under the tag is then that terminal's.
+   */
+  tagIsLive(session: Session): boolean;
   /**
    * Stop the agent CLI's own background session still holding the terminal's
    * conversation (`stopEndedCommandTerminalBackgroundSession`). Started at the
@@ -157,26 +178,35 @@ export class CommandTerminalLeftoverReaper {
     };
     const wslDistro = parseWslShellSpec(session.shell)?.distro;
     const wslDistros = wslDistro ? [wslDistro] : [];
-    const runReap = (): void => {
+    const runReap = (attempt: 'first' | 'later'): void => {
       if (this.disposed || this.deps.isShuttingDown()) return;
-      void this.deps.reap(projectPath, task, wslDistros).catch((error: unknown) => {
+      // The terminal's slot may run again under the same tag by now; the first reap needs no
+      // check, since the removal that scheduled it is that tag's end.
+      if (attempt === 'later' && this.deps.tagIsLive(session)) return;
+      void this.deps.reap(projectPath, task, wslDistros).catch((error: unknown): CommandTerminalReapOutcome => {
         // report-ok: the reap is reapTaskLeftovers, which catches its own failures, and a
         // failed host reap is reported by reapTaskProcesses (reportTaskReapFailure).
         console.warn('[COMMAND_TERMINAL] leftover reap failed (non-fatal):', error instanceof Error ? error.message : String(error));
+        return 'failed';
+      }).then((outcome) => {
+        if (outcome !== 'failed' || attempt === 'later') return;
+        console.log(`[COMMAND_TERMINAL] leftover reap did not finish: reaping once more in ${COMMAND_TERMINAL_REAP_RETRY_DELAY_MS / 1000} s`);
+        this.later(() => runReap('later'), COMMAND_TERMINAL_REAP_RETRY_DELAY_MS);
       });
     };
     this.later(() => {
-      if (backgroundStop) void backgroundStop.then(runReap);
-      else runReap();
+      if (backgroundStop) void backgroundStop.then(() => runReap('first'));
+      else runReap('first');
     });
   }
 
-  /** Runs `work` after the reap delay, on a timer `dispose` clears. */
-  private later(work: () => void): void {
+  /** Runs `work` after `delayMs` (the reap delay by default), on a timer `dispose` clears. */
+  private later(work: () => void, delayMs: number = this.deps.delayMs ?? COMMAND_TERMINAL_REAP_DELAY_MS): void {
+    if (this.disposed) return;
     const timer = setTimeout(() => {
       this.timers.delete(timer);
       work();
-    }, this.deps.delayMs ?? COMMAND_TERMINAL_REAP_DELAY_MS);
+    }, delayMs);
     timer.unref?.();
     this.timers.add(timer);
   }

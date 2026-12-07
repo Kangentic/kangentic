@@ -412,7 +412,7 @@ describe('cleanupTaskSession / cleanupTaskResources ordering (real task-cleanup.
     await cleanupTaskSession(context, task, tasks, null, null);
 
     expect(callOrder).toEqual(['kill', 'removeByTaskId', 'closeWindows', 'reap']);
-    expect(sessionManager.reapTaskProcesses).toHaveBeenCalledWith(null, [{ id: 'task-1', worktreePath: null }], { stop: true, onLateEntries: expect.any(Function), wslDistros: [] });
+    expect(sessionManager.reapTaskProcesses).toHaveBeenCalledWith(null, [{ id: 'task-1', worktreePath: null }], { stop: true, onLateEntries: expect.any(Function), onIncomplete: expect.any(Function), wslDistros: [] });
   });
 
   it("closes the task's windows against its own project, after its sessions are gone and before the reap", async () => {
@@ -471,7 +471,7 @@ describe('cleanupTaskSession / cleanupTaskResources ordering (real task-cleanup.
     expect(callOrder).toEqual(['removeByTaskId', 'closeWindows', 'reap']);
     // The project and the worktree go with the id: only processes working
     // inside them are reaped.
-    expect(sessionManager.reapTaskProcesses).toHaveBeenCalledWith(null, [{ id: 'task-1b', worktreePath }], { stop: true, onLateEntries: expect.any(Function), wslDistros: [] });
+    expect(sessionManager.reapTaskProcesses).toHaveBeenCalledWith(null, [{ id: 'task-1b', worktreePath }], { stop: true, onLateEntries: expect.any(Function), onIncomplete: expect.any(Function), wslDistros: [] });
   });
 
   it('kills nothing when the user turned "Stop leftover processes" off, and still reports', async () => {
@@ -487,7 +487,7 @@ describe('cleanupTaskSession / cleanupTaskResources ordering (real task-cleanup.
 
     await cleanupTaskSession(context, task, tasks, null, null);
 
-    expect(sessionManager.reapTaskProcesses).toHaveBeenCalledWith(null, [{ id: 'task-1d', worktreePath: null }], { stop: false, onLateEntries: expect.any(Function), wslDistros: [] });
+    expect(sessionManager.reapTaskProcesses).toHaveBeenCalledWith(null, [{ id: 'task-1d', worktreePath: null }], { stop: false, onLateEntries: expect.any(Function), onIncomplete: expect.any(Function), wslDistros: [] });
   });
 
   it('never fails the teardown when the reap throws', async () => {
@@ -1292,8 +1292,36 @@ describe('the distros a reap also runs in (real wslCliDistrosOf)', () => {
     expect(sessionManager.reapTaskProcesses).toHaveBeenCalledWith(
       PROJECT_PATH,
       [{ id: 'task-wsl-1', worktreePath: null }],
-      { stop: true, onLateEntries: expect.any(Function), wslDistros: ['Ubuntu'] },
+      { stop: true, onLateEntries: expect.any(Function), onIncomplete: expect.any(Function), wslDistros: ['Ubuntu'] },
     );
+  });
+
+  // A Command Terminal's reaper runs a reap that did not finish once more, since nothing else
+  // reaps its tag (Sentry DESKTOP-71), so it is told once, whichever way the reap fell short.
+  it('tells the caller once when the host reap did not finish or the reap threw, and never after a reap that did', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const task = { id: 'terminal-incomplete', worktree_path: null };
+    mockListCliTargetsOfTasks.mockReturnValue([]);
+    let incompleteCalls = 0;
+    const onIncomplete = (): void => { incompleteCalls += 1; };
+
+    const hostFellShort = makeSessionManager();
+    hostFellShort.reapTaskProcesses.mockImplementationOnce(async (_projectPath: unknown, _tasks: unknown, options: { onIncomplete?: () => void }) => {
+      options.onIncomplete?.();
+      // A throw after the host's own signal still tells the caller once.
+      throw new Error('after the signal');
+    });
+    await reapTaskLeftovers(makeReapContext(hostFellShort), PROJECT_PATH, [task], { onIncomplete });
+    expect(incompleteCalls).toBe(1);
+
+    const threw = makeSessionManager();
+    threw.reapTaskProcesses.mockRejectedValueOnce(new Error('reap threw'));
+    await reapTaskLeftovers(makeReapContext(threw), PROJECT_PATH, [task], { onIncomplete });
+    expect(incompleteCalls).toBe(2);
+
+    await reapTaskLeftovers(makeReapContext(makeSessionManager()), PROJECT_PATH, [task], { onIncomplete });
+    expect(incompleteCalls).toBe(2);
+    warn.mockRestore();
   });
 
   it('merges the distros the caller supplies with the ones the session records name, the caller\'s first', async () => {

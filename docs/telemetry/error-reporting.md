@@ -1721,21 +1721,23 @@ in one Sentry org, one triage surface.
   lookup (which runs before any scan), carry no `pass` tag. A `window_list` failure also carries a
   `cause` tag saying how `lsappinfo`'s last attempt failed. `spawn_error`: it never started, or the
   spawn worker lost the run. `exit_code`: it exited non-zero. `signal`: something other than the
-  timeout killed it. `timeout`: it ran past its timeout. A failure that ran out of time (a `timeout`
-  cause, or `host_timeout`) first asks whether the pty host's watchdog said the OS did not run the
-  host since the request went out (`settledHostGapSince`, read again after `HOST_STDERR_SETTLE_MS`).
-  When it did, a reap that failed in pass `first` runs once more as a new host request with its own
-  budget, since nothing was signalled, and reports that run's outcome instead. A retry from a late
-  answer leaves out a task that has a live or starting session again, and with none left it is
-  counted. Any other such
-  failure (a retry that ran out of time too, a later pass, a Stop, a `host_timeout`, whose reap
-  still runs in the host) is counted in usage analytics (`app_error`, `reason:
+  timeout killed it. `timeout`: it ran past its timeout. A reap that ran out of time in pass
+  `first` runs once more as a new host request with its own budget, whatever the gap, since
+  nothing was signalled, and reports that run's outcome instead. A failure of that retry carries
+  `retried: yes`. A retry from a late answer leaves out a task that has a live or starting session
+  again, and with none left the failure settles as below. Any other failure that ran out of time (a
+  retry that ran out of time too, a later pass, a Stop, a `host_timeout`, whose reap still runs in
+  the host) asks whether the pty host's watchdog said the OS did not run the host since the
+  request went out (`settledHostGapSince`, read again after `HOST_STDERR_SETTLE_MS`). When it did,
+  the failure is counted in usage analytics (`app_error`, `reason:
   reap_tool_timeout_host_not_scheduled`) and not reported, and it spends no report, so a later
   failure with no gap in the same run still reports. When the watchdog said nothing, the report
   carries `host_gap` (`no` or `unknown`). Sentry DESKTOP-71 on 0.69.0 was a Command Terminal's
-  reap on a Mac in the background, whose `lsappinfo` ran out of time twice, and nothing reaps a
-  Command Terminal's leftovers later. `pass`, `cause` and `host_gap` stay out of the message and
-  the once-per-launch key, so none of them splits the issue. A Stop
+  reap on a Mac in the background, whose `lsappinfo` ran out of time twice. On 0.70.0 it came back
+  with the app in front and `host_gap: no`, which the retry did not cover then. Nothing else reaps
+  a Command Terminal's tag, so its reaper also runs a reap that did not finish once more a minute
+  later. `pass`, `cause`, `host_gap` and `retried` stay out of the message and the once-per-launch
+  key, so none of them splits the issue. A Stop
   that refused a process, such as Kangentic's own tree or a held PTY, is not reported. Neither is
   one that found the process still running after the force kill), an orphan sweep at project open
   that refused to clear most of a folder (`source: orphan_sweep_refused`, `pruneDirectory` in

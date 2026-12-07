@@ -13,6 +13,7 @@ import { EventEmitter } from 'node:events';
 import type { Session, StoredCliTarget } from '../../src/shared/types';
 import {
   COMMAND_TERMINAL_REAP_DELAY_MS,
+  COMMAND_TERMINAL_REAP_RETRY_DELAY_MS,
   CommandTerminalLeftoverReaper,
   type CommandTerminalLeftoverTask,
 } from '../../src/main/ipc/helpers/command-terminal-leftovers';
@@ -51,7 +52,9 @@ function makeRig(options: { shuttingDown?: boolean; willRestore?: (session: Sess
     reap: async (projectPath, task, wslDistros) => {
       reaps.push({ projectPath, task });
       reapDistros.push(wslDistros);
+      return 'done';
     },
+    tagIsLive: () => false,
     willRestore: options.willRestore,
     isShuttingDown: () => shuttingDown,
   });
@@ -178,7 +181,8 @@ describe('CommandTerminalLeftoverReaper', () => {
       let shuttingDown = false;
       const reaper = new CommandTerminalLeftoverReaper({
         sessionManager: sessionManager as never,
-        reap: async () => { order.push('reap'); },
+        reap: async () => { order.push('reap'); return 'done'; },
+        tagIsLive: () => false,
         stopBackgroundSession,
         isShuttingDown: () => shuttingDown,
       });
@@ -298,7 +302,8 @@ describe('CommandTerminalLeftoverReaper', () => {
       const reaps: CommandTerminalLeftoverTask[] = [];
       const reaper = new CommandTerminalLeftoverReaper({
         sessionManager: sessionManager as never,
-        reap: async (_projectPath, task) => { order.push('reap'); reaps.push(task); },
+        reap: async (_projectPath, task) => { order.push('reap'); reaps.push(task); return 'done'; },
+        tagIsLive: () => false,
         stopBackgroundSession,
         willRestore: options.willRestore,
         ...(options.withOutcomeDep === false ? {} : { respawnOutcome }),
@@ -395,12 +400,147 @@ describe('CommandTerminalLeftoverReaper', () => {
     });
   });
 
+  // Sentry DESKTOP-71: a Command Terminal is reaped once, at its end, and its made-up tag is on no
+  // task row, so the startup sweep never reaches it. A reap that failed (a macOS window list that
+  // ran out of time twice) left its dev server running until the user found it.
+  describe('a reap that did not finish', () => {
+    function makeLaterRig(options: { outcomes: Array<'done' | 'failed' | 'throws'> }) {
+      const sessionManager = new EventEmitter();
+      const reaps: Array<{ projectPath: string; task: CommandTerminalLeftoverTask; wslDistros: string[] }> = [];
+      const outcomes = [...options.outcomes];
+      let shuttingDown = false;
+      let tagLive = false;
+      const tagIsLive = vi.fn((_session: Session) => tagLive);
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const reaper = new CommandTerminalLeftoverReaper({
+        sessionManager: sessionManager as never,
+        reap: async (projectPath, task, wslDistros) => {
+          reaps.push({ projectPath, task, wslDistros });
+          const outcome = outcomes.shift() ?? 'done';
+          if (outcome === 'throws') throw new Error('reap threw');
+          return outcome;
+        },
+        tagIsLive,
+        isShuttingDown: () => shuttingDown,
+      });
+      reaper.start();
+      return {
+        reaper,
+        reaps,
+        tagIsLive,
+        warn,
+        remove: (session: Session) => sessionManager.emit('session-removed', session.id, session),
+        setShuttingDown: (value: boolean) => { shuttingDown = value; },
+        setTagLive: (value: boolean) => { tagLive = value; },
+      };
+    }
+
+    afterEach(() => vi.restoreAllMocks());
+
+    it('reaps once more, with the same folder, tag and distro, a retry delay after the reap failed', async () => {
+      const rig = makeLaterRig({ outcomes: ['failed', 'done'] });
+      rig.remove(removedSession({ shell: 'wsl -d Ubuntu' }));
+
+      await vi.advanceTimersByTimeAsync(COMMAND_TERMINAL_REAP_DELAY_MS);
+      expect(rig.reaps).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(COMMAND_TERMINAL_REAP_RETRY_DELAY_MS - 1);
+      expect(rig.reaps).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(1);
+
+      expect(rig.reaps).toHaveLength(2);
+      expect(rig.reaps[1]).toEqual(rig.reaps[0]);
+      expect(rig.reaps[1]).toEqual({
+        projectPath: 'C:\\work\\project',
+        task: { id: 'transient-task-uuid', worktree_path: null, title: 'Count Markdown Files in Docs Folder' },
+        wslDistros: ['Ubuntu'],
+      });
+    });
+
+    it('reaps once more after a reap that threw, and never a third time after the later one fails too', async () => {
+      const rig = makeLaterRig({ outcomes: ['throws', 'failed'] });
+      rig.remove(removedSession());
+
+      await vi.advanceTimersByTimeAsync(COMMAND_TERMINAL_REAP_DELAY_MS + COMMAND_TERMINAL_REAP_RETRY_DELAY_MS * 5);
+
+      expect(rig.reaps).toHaveLength(2);
+      expect(rig.warn).toHaveBeenCalledWith(expect.stringContaining('leftover reap failed'), 'reap threw');
+    });
+
+    it('reaps no more after a reap that finished', async () => {
+      const rig = makeLaterRig({ outcomes: ['done'] });
+      rig.remove(removedSession());
+
+      await vi.advanceTimersByTimeAsync(COMMAND_TERMINAL_REAP_DELAY_MS + COMMAND_TERMINAL_REAP_RETRY_DELAY_MS * 5);
+
+      expect(rig.reaps).toHaveLength(1);
+      expect(rig.tagIsLive).not.toHaveBeenCalled();
+    });
+
+    it('schedules no retry for a reap still in flight when the reaper is disposed', async () => {
+      // `later()` returns early once disposed. Without that guard the failed answer arms a timer
+      // `dispose()` already cleared, and a reaper that was torn down reaps again a minute later.
+      // Red-green: drop the `if (this.disposed) return;` line in later() and this sees 2 reaps.
+      const sessionManager = new EventEmitter();
+      let reapCount = 0;
+      let resolveFirstReap: (outcome: 'failed') => void = () => undefined;
+      const reaper = new CommandTerminalLeftoverReaper({
+        sessionManager: sessionManager as never,
+        reap: () => {
+          reapCount += 1;
+          return new Promise<'failed'>((resolve) => { resolveFirstReap = resolve; });
+        },
+        tagIsLive: () => false,
+        isShuttingDown: () => false,
+      });
+      reaper.start();
+      sessionManager.emit('session-removed', 'session-1', removedSession());
+
+      await vi.advanceTimersByTimeAsync(COMMAND_TERMINAL_REAP_DELAY_MS);
+      expect(reapCount).toBe(1);
+
+      reaper.dispose();
+      resolveFirstReap('failed');
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(vi.getTimerCount()).toBe(0);
+      await vi.advanceTimersByTimeAsync(COMMAND_TERMINAL_REAP_RETRY_DELAY_MS * 2);
+      expect(reapCount).toBe(1);
+    });
+
+    it('reaps no more once the app is quitting, once a terminal runs under the tag again, or after dispose', async () => {
+      const quitting = makeLaterRig({ outcomes: ['failed'] });
+      quitting.remove(removedSession());
+      await vi.advanceTimersByTimeAsync(COMMAND_TERMINAL_REAP_DELAY_MS);
+      quitting.setShuttingDown(true);
+
+      // A restored or re-homed terminal keeps its id (task #1200): what runs under the tag is its own again.
+      const live = makeLaterRig({ outcomes: ['failed'] });
+      live.remove(removedSession());
+      await vi.advanceTimersByTimeAsync(COMMAND_TERMINAL_REAP_DELAY_MS);
+      live.setTagLive(true);
+
+      const disposed = makeLaterRig({ outcomes: ['failed'] });
+      disposed.remove(removedSession());
+      await vi.advanceTimersByTimeAsync(COMMAND_TERMINAL_REAP_DELAY_MS);
+      disposed.reaper.dispose();
+
+      await vi.advanceTimersByTimeAsync(COMMAND_TERMINAL_REAP_RETRY_DELAY_MS * 5);
+
+      expect(quitting.reaps).toHaveLength(1);
+      expect(live.reaps).toHaveLength(1);
+      // Asked when the later reap was due, not when it was scheduled.
+      expect(live.tagIsLive).toHaveBeenCalledTimes(1);
+      expect(disposed.reaps).toHaveLength(1);
+    });
+  });
+
   it('logs a failed reap and never throws', async () => {
     const sessionManager = new EventEmitter();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const reaper = new CommandTerminalLeftoverReaper({
       sessionManager: sessionManager as never,
       reap: async () => { throw new Error('reader_load'); },
+      tagIsLive: () => false,
       isShuttingDown: () => false,
     });
     reaper.start();

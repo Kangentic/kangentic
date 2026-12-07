@@ -82,6 +82,12 @@ export async function reapTaskLeftovers(
     skipStopScript?: boolean;
     /** A superseding move: cancels the Stop script, and the reap still goes on. */
     signal?: AbortSignal;
+    /**
+     * Called once when the reap did not finish: the host reap failed after its
+     * one retry, got no answer in time, an in-distro WSL reap failed, or the
+     * reap threw.
+     */
+    onIncomplete?: () => void;
   } = {},
 ): Promise<ReapVerdict> {
   if (tasks.length === 0) return NOTHING_LEFT_RUNNING;
@@ -94,6 +100,12 @@ export async function reapTaskLeftovers(
   // Held for the whole reap, so a bulk delete's reaps, which the host runs in
   // two batches a second apart, still make one toast.
   const releaseReport = leftoverProcessReports.beginReap();
+  let incomplete = false;
+  const noteIncomplete = (): void => {
+    if (incomplete) return;
+    incomplete = true;
+    options.onIncomplete?.();
+  };
   try {
     const stoppingEnabled = context.configManager.load().stopLeftoverProcesses !== false;
     // A /preview of a task worktree stops through its own stop file first, so
@@ -115,6 +127,7 @@ export async function reapTaskLeftovers(
       tasks.map((task) => ({ id: task.id, worktreePath: task.worktree_path })),
       {
         stop: stoppingEnabled,
+        onIncomplete: noteIncomplete,
         wslDistros: [...(options.wslDistros ?? []), ...wslCliDistrosOf(context, projectPath ?? null, tasks.map((task) => task.id))],
         // The host finished a reap this call stopped waiting for. By now a Done
         // move has tried its worktree removal, which a process the reap had not
@@ -136,6 +149,7 @@ export async function reapTaskLeftovers(
     // worktree removal that fails after it still reports.
     handlerStepReporter.report(error, { tags: { area: 'task_cleanup', step: 'leftover_reap' } });
     console.warn(`[TASK-REAP] Leftover reap failed for ${tasks.length} task(s) (non-fatal):`, error);
+    noteIncomplete();
     return NOTHING_LEFT_RUNNING;
   } finally {
     releaseReport();
