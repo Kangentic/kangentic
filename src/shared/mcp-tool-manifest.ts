@@ -113,6 +113,7 @@ export const MCP_TOOL_MANIFEST: McpToolManifestEntry[] = [
   { name: 'kangentic_update_backlog_item', label: 'Update Backlog Item', blurb: 'edit a backlog item title, description, priority, labels, or attachments', category: 'board' },
   { name: 'kangentic_delete_backlog_item', label: 'Delete Backlog Item', blurb: 'permanently remove a backlog item and its attachments', category: 'board' },
   { name: 'kangentic_list_projects', label: 'List Projects', blurb: 'every Kangentic project registered on this machine', category: 'board' },
+  { name: 'kangentic_register_project', label: 'Register Project', blurb: 'add an existing git folder as a new project', category: 'board' },
   { name: 'kangentic_search', label: 'Search', blurb: 'unified search across tasks, backlog, session events, projects, past conversations (by meaning or keyword), and commits, or tasks ranked by a topic or by how like one task they are', category: 'board' },
 
   // ── Sessions (session-tools.ts, steering-tools.ts) - per-task session history,

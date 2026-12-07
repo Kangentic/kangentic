@@ -32,6 +32,7 @@ const TOOLS: Record<string, ToolClass> = {
   kangentic_get_current_task: 'host-value',
   kangentic_list_worktrees: 'host-value',
   kangentic_list_projects: 'host-value',
+  kangentic_register_project: 'host-value',
   kangentic_search: 'host-value',
   kangentic_list_sessions: 'host-value',
   kangentic_get_session_files: 'host-value',

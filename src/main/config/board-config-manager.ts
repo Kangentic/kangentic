@@ -506,13 +506,14 @@ export class BoardConfigManager {
    * database. Accepts explicit projectId and projectPath so it can work
    * for any project, not just the active one.
    */
-  applyConfig(projectId: string, projectPath: string): { warnings: string[] } {
+  applyConfig(projectId: string, projectPath: string): { warnings: string[]; applied: boolean } {
     const teamProblem = this.readProblem(projectPath, TEAM_FILE);
     // A newer file still applies, as far as this build can read it, and the
     // apply says why board edits stop reaching it.
     if (teamProblem !== null && !teamProblem.newerFormat) {
       return {
         warnings: [`${TEAM_FILE} could not be read, so board edits are not saved to it until it is fixed. ${teamProblem.reason}`],
+        applied: false,
       };
     }
     // An unreadable local file is dropped by the loader and the team file
@@ -543,7 +544,56 @@ export class BoardConfigManager {
     // lose them for good.
     if (localProblem === null && result.applied) this.appliedLocalByProject.set(projectId, currentLocal);
     this.onConfigApplied?.();
-    return { warnings: [...warnings, ...result.warnings] };
+    return { warnings: [...warnings, ...result.warnings], applied: result.applied };
+  }
+
+  /**
+   * Apply a board config read from somewhere other than this computer's disk,
+   * once: a remote project's `kangentic.json` and `kangentic.local.json` as its
+   * host holds them, when `kangentic_register_project` registers it. The text is
+   * parsed and merged by the same rules as a file here, and the board config of
+   * a remote project lives in its shell folder after this, as for any remote
+   * project (`docs/platforms/ssh-remote.md`).
+   *
+   * `teamRaw` null is no team file: nothing is applied. A team file that cannot
+   * be read is a warning and nothing is applied; a local file that cannot be
+   * read is a warning and the team file applies on its own, as `applyConfig`
+   * does. Returns the effective `defaultBaseBranch` so the caller can report it.
+   */
+  applyConfigFromContent(
+    projectId: string,
+    teamRaw: string | null,
+    localRaw: string | null,
+  ): { warnings: string[]; applied: boolean; defaultBaseBranch: string | undefined } {
+    if (teamRaw === null || teamRaw.trim() === '') return { warnings: [], applied: false, defaultBaseBranch: undefined };
+    let team: BoardConfig;
+    try {
+      team = parseConfigObject(teamRaw) as unknown as BoardConfig;
+    } catch (error) {
+      // report-ok: a file the user's host holds that does not parse is the user's file to fix, said in the warning.
+      const reason = error instanceof Error ? error.message : String(error);
+      return { warnings: [`${TEAM_FILE} could not be read, so the default columns were kept. ${reason}`], applied: false, defaultBaseBranch: undefined };
+    }
+    migrateBoardColumnFields(team);
+    const warnings: string[] = [];
+    let config = team;
+    if (localRaw !== null && localRaw.trim() !== '') {
+      try {
+        const local = parseConfigObject(localRaw) as Partial<BoardConfig>;
+        if (local.columns) migrateBoardColumnFields(local as BoardConfig);
+        config = mergeBoardConfigs(team, local);
+      } catch (error) {
+        // report-ok: as for the team file above, the user's file to fix, and the team file still applies.
+        const reason = error instanceof Error ? error.message : String(error);
+        warnings.push(`${LOCAL_FILE} could not be read, so its overrides were not applied. ${reason}`);
+      }
+    }
+    const defaultBaseBranch = typeof config.defaultBaseBranch === 'string' && config.defaultBaseBranch.trim() !== ''
+      ? config.defaultBaseBranch
+      : undefined;
+    const result = applyBoardConfigToDb(projectId, config);
+    this.onConfigApplied?.();
+    return { warnings: [...warnings, ...result.warnings], applied: result.applied, defaultBaseBranch };
   }
 
   /** Called after a config reaches a database: a column's agent limit may have changed. */

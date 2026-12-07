@@ -28,6 +28,7 @@ import { TaskRepository } from '../../db/repositories/task-repository';
 import { resolveProjectDefaultBaseBranch } from '../../ipc/helpers/default-base-branch';
 import { isSamePath } from '../../../shared/paths';
 import type { WorktreeBaseRefInput } from '../../git/worktree-list';
+import { registerProjectForAgent, type RegisterProjectInput, type RegisterProjectOutcome } from './register-project';
 
 export interface ResolvedProject {
   context: CommandContext;
@@ -174,6 +175,22 @@ export class RequestResolver {
    */
   listProjectsRaw(): Project[] {
     return [...this.loadProjects()];
+  }
+
+  /**
+   * Register a folder as a new project (`kangentic_register_project`). The
+   * folder is looked for where the URL-path project lives, so an agent on an
+   * SSH host registers a folder on that host. The project list this resolver
+   * cached is dropped, so a later lookup in the same request finds the new
+   * project; the next request builds a fresh resolver anyway.
+   */
+  async registerProject(input: RegisterProjectInput): Promise<RegisterProjectOutcome> {
+    const caller = this.ipcContext.projectRepo.getById(this.defaultProjectId);
+    try {
+      return await registerProjectForAgent(this.ipcContext, caller, input);
+    } finally {
+      this.cachedProjects = null;
+    }
   }
 
   /** Whether conversation-memory indexing (and thus conversation search hits)
