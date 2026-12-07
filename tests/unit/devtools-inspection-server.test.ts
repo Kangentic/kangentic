@@ -66,6 +66,7 @@ import * as fs from 'node:fs';
 import * as http from 'node:http';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { runInNewContext } from 'node:vm';
 
 // electron mock must come before any devtools imports that transitively
 // pull in electron (app.getVersion(), type BrowserWindow, etc.). `quit` is a
@@ -114,6 +115,8 @@ function buildStubDebugger(): StubDebugger {
     if (responses.has(method)) {
       const value = responses.get(method);
       if (value instanceof Error) throw value;
+      // A function answers from the params it was sent.
+      if (typeof value === 'function') return value(params);
       return value;
     }
     // Default no-op returns for domain-enable commands that fire on attach.
@@ -441,6 +444,19 @@ describe('inspection-server handler behaviors', () => {
       expect(clicked.note).toContain('screenshots wait until it is shown');
       expect(clicked.note).toContain('DOM or store query');
       expect(inputCalls().map((call) => call.method)).toEqual(['Input.dispatchMouseEvent', 'Input.dispatchMouseEvent']);
+    });
+
+    it('the visibility read finds a hidden document hidden', async () => {
+      // The other tests answer any expression with a canned value. This one runs
+      // what the server asks against a hidden document, so a read that no longer
+      // says `hidden` there (`document.hidden` gives `true`) loses the note.
+      stubDebugger.responses.set('Runtime.evaluate', (params: { expression: string }) => ({
+        result: { value: runInNewContext(params.expression, { document: { visibilityState: 'hidden', hidden: true } }) },
+      }));
+      const response = await httpRequest(serverPort, { method: 'POST', path: '/keypress', body: { keys: 'Enter' } });
+
+      expect(response.status).toBe(200);
+      expect((response.body as NotedBody).note).toContain('Sent.');
     });
 
     it('POST /keypress on a visible page is sent with no note', async () => {
