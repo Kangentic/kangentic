@@ -382,7 +382,7 @@ describe('a Claude account folder refreshed from the home', () => {
     expect(folders).toEqual(expect.arrayContaining([preview, userOnAccount, SITE, OTHER_APP]));
   });
 
-  // A worktree's entry inherits its project's approved `.mcp.json` servers (`applyWorktreeTrust`),
+  // A worktree's entry inherits its project's approved `.mcp.json` servers (`applyFolderTrust`),
   // which are user parts. Dropping a dead folder's entry is no change of the account's replaced.
   it('reports nothing when it drops a worktree entry that carries approved servers', async () => {
     const shared = 'C:/Users/dev/Documents/GitHub/site/.kangentic/worktrees/shared';
