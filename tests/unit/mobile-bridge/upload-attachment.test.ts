@@ -40,11 +40,12 @@ function request(payload: Record<string, unknown>): CapabilityRequestMessage {
   return { type: 'capability-request', requestId: `req-${requestCounter}`, verb: 'upload-attachment', payload };
 }
 
-function context(overrides: { writable?: boolean; sessionProjectId?: string; pasteContent?: ReturnType<typeof vi.fn>; bracketedPaste?: boolean | null; permissionPrompt?: boolean } = {}): IpcContext {
+function context(overrides: { writable?: boolean; sessionProjectId?: string; pasteContent?: ReturnType<typeof vi.fn>; bracketedPaste?: boolean | null; permissionPrompt?: boolean; shellPane?: boolean } = {}): IpcContext {
+  const shellFor = overrides.shellPane ? { shellFor: { kind: 'task', taskId: 'task-1' } } : {};
   return {
     projectRepo: { getById: vi.fn((id: string) => (id === 'proj-1' || id === 'proj-2' ? { id, path: projectPath } : undefined)) },
     sessionManager: {
-      getSession: vi.fn((id: string) => (id === 'sess-1' ? { id, status: 'running', taskId: 'task-1', projectId: overrides.sessionProjectId ?? 'proj-1' } : undefined)),
+      getSession: vi.fn((id: string) => (id === 'sess-1' ? { id, status: 'running', taskId: 'task-1', projectId: overrides.sessionProjectId ?? 'proj-1', ...shellFor } : undefined)),
       isWritable: vi.fn(() => overrides.writable ?? true),
       getSessionPathContext: vi.fn(() => ({ shell: 'bash', commandCwd: projectPath, cliTarget: null, projectId: 'proj-1' })),
       getSessionAgentName: vi.fn(() => undefined),
@@ -264,6 +265,15 @@ describe('upload-attachment: paste', () => {
     expect(await handleUploadAttachment(request({ action: 'paste', sessionId: 'sess-1', uploadIds: [unfinished] }), phone, context({ pasteContent }), store))
       .toMatchObject({ ok: false, code: 'upload-incomplete' });
     expect(pasteContent).not.toHaveBeenCalled();
+  });
+
+  it('refuses a shell pane exactly as a missing session, since a phone never sees one (#1302)', async () => {
+    const own = await finishedUpload('a.txt');
+    const pasteContent = vi.fn(() => Promise.resolve());
+    const response = await handleUploadAttachment(request({ action: 'paste', sessionId: 'sess-1', uploadIds: [own] }), phone, context({ pasteContent, shellPane: true }), store);
+    expect(response).toMatchObject({ ok: false, code: 'unknown-session' });
+    expect(pasteContent).not.toHaveBeenCalled();
+    expect(store.resolve(own, 'device-1')?.pastedAt).toBeNull();
   });
 
   it('pastes nothing while the agent has turned bracketed paste off (a prompt or dialog has focus)', async () => {
