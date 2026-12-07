@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: Board integration
-description: The BoardAdapter contract for importing issues from GitHub, Azure DevOps, Asana, Jira, Linear, Trello and GitLab and notes from an Obsidian vault, safeStorage async-API behavior for stored credentials, Jira's per-site and GitLab's per-server sign-ins, Linear's API key and OAuth sign-in, the browser sign-ins for Jira and Trello through the kangentic.com token service, the daily check that the shipped Trello, Jira, Linear and GitLab sign-ins still work, the keep-alive pass that renews an idle sign-in, GitLab's own browser sign-in, Trello's Connect dialog, the folder-added Obsidian sources, the Script source that runs a command in the project folder, a source's Label, the registry and URL parsers, and the steps to add a provider.
+description: The BoardAdapter contract for importing issues from GitHub, Azure DevOps, Asana, Jira, Linear, Trello and GitLab, pull requests from Bitbucket and notes from an Obsidian vault, safeStorage async-API behavior for stored credentials, Jira's per-site and GitLab's and Bitbucket's per-server sign-ins, Linear's API key and OAuth sign-in, the browser sign-ins for Jira and Trello through the kangentic.com token service, the daily check that the shipped Trello, Jira, Linear and GitLab sign-ins still work, the keep-alive pass that renews an idle sign-in, GitLab's own browser sign-in, Trello's Connect dialog, the folder-added Obsidian sources, the Script source that runs a command in the project folder, a source's Label, the registry and URL parsers, and the steps to add a provider.
 tags: [boards, import, adapters, credentials]
 sources:
   - resource: src/main/boards/board-registry.ts
@@ -16,7 +16,7 @@ sources:
 ---
 # Board integration
 
-Kangentic imports issues from external boards (GitHub Issues, GitHub Projects, Azure DevOps, Asana, Jira, Linear, Trello, GitLab), notes and checklist items from an Obsidian vault, and tasks from a command that prints JSON, into the backlog. Each provider is wrapped behind a common `BoardAdapter` interface so auth, fetching, mapping, and download logic stay isolated to a single folder per provider.
+Kangentic imports issues from external boards (GitHub Issues, GitHub Projects, Azure DevOps, Asana, Jira, Linear, Trello, GitLab, Bitbucket), notes and checklist items from an Obsidian vault, and tasks from a command that prints JSON, into the backlog. Each provider is wrapped behind a common `BoardAdapter` interface so auth, fetching, mapping, and download logic stay isolated to a single folder per provider.
 
 This doc covers the adapter system and how to add a new board provider.
 
@@ -32,13 +32,13 @@ src/main/boards/
     download-file.ts
     rate-limit.ts        # withBackoff (maxAttempts, shouldRetry, retryAfterMs), retryAfterMsFrom, sleep
     network-error.ts     # networkCode: a failed fetch's cause code, for the probe and Connect refusals
-    site-credential-store.ts  # per-site encrypted credential file: Jira, GitLab
+    site-credential-store.ts  # per-site encrypted credential file: Jira, GitLab, Bitbucket
     source-store.ts
     html-to-markdown.ts  # rich-text HTML to Markdown (ADO descriptions, Jira's rendered HTML)
     comments-section.ts  # the "## Comments" section ADO and Jira fold in at import
-    loopback-sign-in.ts  # the one loopback server for a browser sign-in: Linear, Jira, Trello, GitLab
+    loopback-sign-in.ts  # the one loopback server for a browser sign-in: Linear, Jira, Trello, GitLab, Bitbucket
     pkce.ts              # createPkcePair: the PKCE verifier and S256 challenge Linear and GitLab use
-    sealed-token.ts      # the sealed token a kangentic.com sign-in hands back: Jira, Trello
+    sealed-token.ts      # the sealed token a kangentic.com sign-in hands back: Jira, Trello, Bitbucket
     sign-in-renewal.ts   # isSignInRenewalDue: when an idle browser sign-in is renewed
     index.ts             # barrel
   adapters/
@@ -50,6 +50,7 @@ src/main/boards/
     jira/             # Cloud and Data Center; per-site sign-ins, dedicated IPC group
     linear/           # API key or OAuth sign-in, GraphQL client, dedicated IPC group
     gitlab/           # gitlab.com and self-managed; per-server sign-ins, REST client, dedicated IPC group
+    bitbucket/        # Cloud and Data Center; per-server sign-ins, REST clients, dedicated IPC group
     obsidian/         # a vault on this computer: two source types, added by folder
     trello/           # API key + user token, read-only, dedicated IPC group
     import-script/    # a command in the project folder that prints JSON tasks

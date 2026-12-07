@@ -184,6 +184,16 @@ sources:
 | `boards:gitlab:reopenSignIn` | invoke | Open the pending sign-in's approval page in the browser again |
 | `boards:gitlab:cancelSignIn` | invoke | Stop waiting for the browser; the pending `signIn` resolves as cancelled |
 
+## Board Auth - Bitbucket (6 channels)
+| Channel | Pattern | Purpose |
+|---------|---------|---------|
+| `boards:bitbucket:authStatus` | invoke | Whether a sign-in is saved for the server `target` names (a pasted link or a saved repository): `{connected, account?, reason?, site?, deployment?, prefill?}`. With no `target`, whether any server has a sign-in, which Add Source asks when Bitbucket is picked |
+| `boards:bitbucket:detectServer` | invoke | Normalize a server address (context path kept) and ask whether it is Bitbucket; bitbucket.org is not asked. Returns `{ok: true, site, deployment, signInAvailable}` (`deployment` is `cloud` or `datacenter`) or `{ok: false, code, site?, detail?}` |
+| `boards:bitbucket:connectToken` | invoke | Check an Atlassian API token with its email (Cloud) or an HTTP access token (Data Center) and persist it encrypted per server; returns `{ok: true, site, account}` or `{ok: false, code, message?, site?, detail?}`, with Bitbucket's own text in `message` |
+| `boards:bitbucket:signIn` | invoke | Run the bitbucket.org browser OAuth sign-in (through kangentic.com, which holds the client secret) and persist the token pair; resolves with the same result shape, `code: 'cancelled'` for a cancel |
+| `boards:bitbucket:reopenSignIn` | invoke | Open the pending sign-in's approval page in the browser again |
+| `boards:bitbucket:cancelSignIn` | invoke | Stop waiting for the browser; the pending `signIn` resolves as cancelled |
+
 ## Backlog Attachments (5 channels)
 | Channel | Pattern | Purpose |
 |---------|---------|---------|

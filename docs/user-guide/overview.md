@@ -99,7 +99,7 @@ Twelve built-in themes, picked from a swatch grid that shows each one in its own
 ## How It Works
 
 1. **Create a board** with columns representing your workflow stages (To Do, In Progress, Review, Done, or any custom stages).
-2. **Add task cards** describing units of work - features, bugs, refactors. Create them directly on the board, stage them in the backlog, or import them from GitHub Issues, GitHub Projects, Azure DevOps, Asana, Jira, Linear, Trello, GitLab, Obsidian, or a project script.
+2. **Add task cards** describing units of work - features, bugs, refactors. Create them directly on the board, stage them in the backlog, or import them from GitHub Issues, GitHub Projects, Azure DevOps, Asana, Jira, Linear, Trello, GitLab, Bitbucket, Obsidian, or a project script.
 3. **Drag a card** into an active column. Kangentic spawns the column's agent CLI, passes it the task description as a prompt, and begins streaming terminal output.
 4. **Monitor progress** via the embedded terminal, activity indicators, and board-level status at a glance. Filter by priority or label to focus on what matters.
 5. **Drag the card forward** through your workflow. Each transition can trigger additional actions - commands, scripts, webhooks.
