@@ -744,6 +744,33 @@ describe('handleUpdateColumn - the first message', () => {
     expect(result.error).toMatch(message);
   });
 
+  // #1303: the Evaluation shares a row's cap. Over it is refused, never cut:
+  // a cut sentence asks the Automation agent a different question.
+  it('accepts a firstMessageCondition of 2000 characters and refuses one of 2001', () => {
+    const accepted = handleUpdateColumn(
+      { column: 'Planning', firstMessageCondition: 'a'.repeat(2000) },
+      createMockContext(createMockDb([makeSwimlaneRow(), agentColumn()])),
+    );
+    expect(accepted.success).toBe(true);
+    expect((accepted.data as Record<string, unknown>).firstMessageCondition).toBe('a'.repeat(2000));
+
+    const refused = handleUpdateColumn(
+      { column: 'Planning', firstMessageCondition: 'a'.repeat(2001) },
+      createMockContext(createMockDb([makeSwimlaneRow(), agentColumn()])),
+    );
+    expect(refused.success).toBe(false);
+    expect(refused.error).toContain('2000');
+  });
+
+  it('refuses a firstMessageFilter with an unknown key rather than saving no filter', () => {
+    const result = handleUpdateColumn(
+      { column: 'Planning', firstMessageFilter: { label: ['bug'] } },
+      createMockContext(createMockDb([makeSwimlaneRow(), agentColumn()])),
+    );
+    expect(result.success).toBe(false);
+    expect(result.error).toContain('Nothing was saved');
+  });
+
   // Red trigger: drop the role check and To Do stores a first message nothing reads.
   it('refuses both on To Do, which starts no agent', () => {
     const db = createMockDb([makeSwimlaneRow()]);

@@ -120,6 +120,29 @@ describe('fileHoldsUnreadableAutomations', () => {
     expect(fileHoldsUnreadableAutomations([column], 2)).toBe(true);
     expect(fileHoldsUnreadableAutomations([column], 1)).toBe(false);
   });
+
+  describe('a first message Condition', () => {
+    function columnWithFirstMessage(firstMessage: Record<string, unknown>): BoardColumnConfig {
+      return columnFromFile({ automations: { firstMessage } });
+    }
+
+    it('is false when the Condition is readable', () => {
+      const column = columnWithFirstMessage({
+        filter: { labels: { with: ['bug'], without: ['wip'] } },
+        condition: 'The task is a bug report',
+      });
+      expect(fileHoldsUnreadableAutomations([column], 4)).toBe(false);
+    });
+
+    it.each<[string, Record<string, unknown>]>([
+      ['a malformed filter (an unknown key)', { filter: { unexpected: ['x'] } }],
+      ['a filter that is not an object', { filter: 'bug' }],
+      ['an unknown priority level name', { filter: { priorities: { with: ['No Such Level'] } } }],
+      ['a condition that is not text', { condition: 42 }],
+    ])('is true for %s', (_label, firstMessage) => {
+      expect(fileHoldsUnreadableAutomations([columnWithFirstMessage(firstMessage)], 4)).toBe(true);
+    });
+  });
 });
 
 describe('planColumnAutomations at file format 2', () => {

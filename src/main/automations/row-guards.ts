@@ -88,7 +88,18 @@ export function heldForOwner(
 export function hasGuard(
   automation: Pick<ColumnAutomation, 'condition' | 'final_line' | 'trigger' | 'max_runs'> & Partial<Pick<ColumnAutomation, 'filter'>>,
 ): boolean {
-  return hasTaskFilter(automation) || hasCondition(automation) || hasFinalLine(automation) || hasFrequencyLimit(automation);
+  return hasTaskFilter(automation) || hasGuardBesidesTaskLines(automation);
+}
+
+/**
+ * Whether a row carries a guard only the runner can apply: an Agent evaluation,
+ * a Text match or a Frequency limit. Task lines are left out, for a caller that
+ * already checked them against the task.
+ */
+export function hasGuardBesidesTaskLines(
+  automation: Pick<ColumnAutomation, 'condition' | 'final_line' | 'trigger' | 'max_runs'>,
+): boolean {
+  return hasCondition(automation) || hasFinalLine(automation) || hasFrequencyLimit(automation);
 }
 
 /**
