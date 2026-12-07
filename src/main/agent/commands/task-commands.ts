@@ -59,6 +59,7 @@ import { isSafeBranchName } from '../../git/push-command';
 import type { CommandContext, CommandHandler, CommandResponse } from './types';
 import { NEVER_AUTO_SPAWN_ROLES, type Task, type TaskIssueLink, type TaskUpdateInput, type PermissionMode, type PlanApproval, type TaskRunMode, type Swimlane } from '../../../shared/types';
 import { isSamePullRequest, parseIssueLink } from '../../../shared/issue-reference';
+import { readyIssueLinkServers } from '../../issue-links/issue-link-servers';
 import { resolveIssueLink } from '../../issue-links/resolve-issue-link';
 import { TASK_DESCRIPTION_MAX_LENGTH, taskDescriptionOverage, taskDescriptionRefusal } from '../../../shared/task-description-limit';
 
@@ -937,7 +938,8 @@ export const handleLinkPr: CommandHandler = async (
     if (prUrl !== task.pr_url || prNumber !== task.pr_number) {
       // The PR becomes the task's own, so a link to it among the issue links
       // would show it twice: once as a link row, once as the PR pill.
-      const sameAsLink = (task.issue_links ?? []).filter((link) => isSamePullRequest(link.url, prUrl)).map((link) => link.url);
+      const servers = await readyIssueLinkServers();
+      const sameAsLink = (task.issue_links ?? []).filter((link) => isSamePullRequest(link.url, prUrl, servers)).map((link) => link.url);
       task = taskRepo.update({
         id: task.id, pr_url: prUrl, pr_number: prNumber, pr_state: null, pr_merge_readiness: null,
         ...(sameAsLink.length > 0 ? { issueLinkChanges: { remove: sameAsLink } } : {}),
@@ -1043,7 +1045,8 @@ export const handleLinkIssue: CommandHandler = async (
   if (!task) return { success: false, error: `Task "${taskId}" not found` };
 
   if (params.remove === true) {
-    const byUrl = task.issue_links.find((link) => link.url === issue || link.url === parseIssueLink(issue, { pullRequests: true })?.url);
+    const canonicalUrl = parseIssueLink(issue, await readyIssueLinkServers(), { pullRequests: true })?.url;
+    const byUrl = task.issue_links.find((link) => link.url === issue || link.url === canonicalUrl);
     // `#12` can name an issue in two repositories at once: refuse rather than pick one.
     const byDisplayId = byUrl ? [] : task.issue_links.filter((link) => link.display_id === issue);
     if (byDisplayId.length > 1) {

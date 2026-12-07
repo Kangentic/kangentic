@@ -8,7 +8,7 @@ import { runAutomationsMigration } from './automations-migration';
 import { worktreeFolderFromPath } from '../../../shared/worktree-folder';
 import { SWIMLANE_ROLES } from '../../../shared/types';
 import { artifactKey } from '../../../shared/artifact-platforms';
-import { parseIssueLink } from '../../../shared/issue-reference';
+import { NO_CONNECTED_SERVERS, parseIssueLink } from '../../../shared/issue-reference';
 import { artifactNamesByKey, borrowArtifactNames, foldArtifacts, parseStoredArtifacts } from '../../../shared/task-artifacts';
 import { writeTransaction } from '../transaction';
 
@@ -2403,7 +2403,9 @@ function createIssueLinksTable(db: Database.Database): void {
     const now = new Date().toISOString();
     const seed = (rows: Array<{ id: string; external_url: string }>, owner: 'task' | 'backlog'): void => {
       for (const row of rows) {
-        const link = parseIssueLink(row.external_url);
+        // No sign-ins are read while migrations run, so only the trackers' own
+        // hosts seed; this ran once, on installs from before #1317.
+        const link = parseIssueLink(row.external_url, NO_CONNECTED_SERVERS);
         if (!link) continue;
         insert.run(
           uuidv4(),

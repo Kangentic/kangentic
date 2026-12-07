@@ -76,8 +76,11 @@ async function settleWithBackoff(lookup: Promise<IssueLookupResult>): Promise<Is
   return lookup;
 }
 
+/** The self-managed GitLab the tests connect, under a path prefix. */
+const PREFIXED_GITLAB = 'https://corp.example.com/gitlab';
+
 function linkFor(url: string): ParsedIssueLink {
-  const link = parseIssueLink(url, { pullRequests: true });
+  const link = parseIssueLink(url, { gitlab: new Set([PREFIXED_GITLAB]) }, { pullRequests: true });
   if (!link) throw new Error(`not an issue link: ${url}`);
   return link;
 }
@@ -295,6 +298,18 @@ describe('GitLab getIssue', () => {
     const { adapter, urls } = adapterWith({ [CREDENTIAL.site]: CREDENTIAL }, () => ({ body: { iid: 3, title: 'Add the release job' } }));
     expect(await adapter.getIssue(mergeRequestLink)).toEqual({ status: 'found', title: 'Add the release job' });
     expect(urls[0].pathname).toBe('/api/v4/projects/acme%2Fplatform%2Fweb/merge_requests/3');
+  });
+
+  it('reads a self-managed issue under a path prefix with that server\'s sign-in, asking for the path without the prefix', async () => {
+    const prefixed: GitLabCredential = { ...CREDENTIAL, site: PREFIXED_GITLAB, secret: 'glpat-prefixed' };
+    const { adapter, urls, fetchSpy } = adapterWith(
+      { [CREDENTIAL.site]: CREDENTIAL, [prefixed.site]: prefixed },
+      () => ({ body: { iid: 3, title: 'Fix the login' } }),
+    );
+    expect(await adapter.getIssue(linkFor(`${PREFIXED_GITLAB}/group/project/-/issues/3`))).toEqual({ status: 'found', title: 'Fix the login' });
+    expect(urls[0].toString()).toBe(`${PREFIXED_GITLAB}/api/v4/projects/group%2Fproject/issues/3`);
+    const headers = new Headers((fetchSpy.mock.calls[0] as unknown as [string, RequestInit])[1].headers);
+    expect(headers.get('PRIVATE-TOKEN') ?? headers.get('Authorization')).toContain('glpat-prefixed');
   });
 
   it('is not-found when GitLab answers 404 for a merge request link', async () => {

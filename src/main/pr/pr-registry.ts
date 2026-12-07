@@ -178,8 +178,8 @@ export async function resolvePRByUrl(url: string, repoCwd: string, options?: PRR
 /**
  * Whether a registered connector reads this URL as one of its platform's pull
  * requests. Pure. Unlike `isPullRequestLink` (`shared/issue-reference.ts`),
- * which reads the public hosts an issue link names, this asks the connectors,
- * so a self-managed GitLab with a saved sign-in counts.
+ * which reads the hosts an issue link names (the public ones and the servers it
+ * is handed), this asks the connectors, so every connector's own hosts count.
  */
 export function isConnectorPullRequestUrl(url: string): boolean {
   return pullRequestOwner(url) !== null;

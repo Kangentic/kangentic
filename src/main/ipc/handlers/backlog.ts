@@ -25,6 +25,7 @@ import { workflowTitleOf } from '../../workflows/workflow-lock-check';
 import { isInWorkflow } from '../../workflows/workflow-home';
 import { linkPR } from '../../pr/pr-linking';
 import { linkPromotedPullRequest } from '../../pr/promoted-pull-request';
+import { issueLinkServers, readyIssueLinkServers } from '../../issue-links/issue-link-servers';
 import { sendToRenderer } from '../send-to-renderer';
 import type { IpcContext } from '../ipc-context';
 import type {
@@ -174,7 +175,7 @@ export function registerBacklogHandlers(context: IpcContext): void {
     }
     const db = getProjectDb(context.currentProjectId);
     const backlogRepo = new BacklogRepository(db);
-    const item = backlogRepo.create(input);
+    const item = backlogRepo.create(input, issueLinkServers());
     savePendingAttachments(db, context.currentProjectPath, item.id, input.pendingAttachments);
     return backlogRepo.getById(item.id) ?? item;
   });
@@ -747,6 +748,8 @@ export function registerBacklogHandlers(context: IpcContext): void {
       ? new ImportSourceStore(context.currentProjectPath).list().find((saved) => saved.id === input.sourceId)?.taskLabel
       : undefined;
     const sourceTaskLabel = fromDialog || fromStore;
+    // Each item is linked to the issue its URL names, so a self-managed server must be known first.
+    const linkServers = await readyIssueLinkServers();
 
     for (const issue of issuesToImport) {
       if (alreadyImportedIds.has(issue.externalId)) {
@@ -787,7 +790,7 @@ export function registerBacklogHandlers(context: IpcContext): void {
         externalRepository: input.repository,
         syncStatus: 'imported',
         externalMetadata: attachmentMetadata.length > 0 ? { attachments: attachmentMetadata } : undefined,
-      });
+      }, linkServers);
 
       // Save downloaded images as backlog attachments
       if (downloadedAttachments.length > 0) {

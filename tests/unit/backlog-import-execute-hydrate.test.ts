@@ -33,6 +33,15 @@ vi.mock('node:fs', () => ({
 
 vi.mock('../../src/main/db/database', () => ({ getProjectDb: vi.fn(() => ({})) }));
 
+// The servers the import reads once the sign-ins are read. A distinctive value, so
+// an empty set of servers (the default when none are connected) cannot satisfy a
+// check that these were the ones handed to `create`.
+const CONNECTED_SERVERS = vi.hoisted(() => ({ gitlab: new Set(['https://corp.example.com/gitlab']) }));
+vi.mock('../../src/main/issue-links/issue-link-servers', () => ({
+  readyIssueLinkServers: async () => CONNECTED_SERVERS,
+  issueLinkServers: () => ({ gitlab: new Set<string>() }),
+}));
+
 const backlogRepoMock = {
   findByExternalIds: vi.fn(() => new Set<string>()),
   create: vi.fn((input: Record<string, unknown>) => ({ id: 'backlog-new', ...input })),
@@ -149,6 +158,7 @@ describe('importExecute - hydrateForImport branch', () => {
     expect(adapter.hydrateForImport).toHaveBeenCalledWith('my-org/my-project', [makeIssue({ body: 'Original body' })]);
     expect(backlogRepoMock.create).toHaveBeenCalledWith(
       expect.objectContaining({ description: 'Original body\n\nhydrated comment section' }),
+      CONNECTED_SERVERS,
     );
     expect(result.items).toHaveLength(1);
   });
@@ -167,6 +177,7 @@ describe('importExecute - hydrateForImport branch', () => {
 
     expect(backlogRepoMock.create).toHaveBeenCalledWith(
       expect.objectContaining({ description: 'Original body' }),
+      CONNECTED_SERVERS,
     );
     expect(result.items).toHaveLength(1);
     // The import succeeds, so the only way the user learns the comments are missing
@@ -186,7 +197,10 @@ describe('importExecute - hydrateForImport branch', () => {
 
     expect(backlogRepoMock.create).toHaveBeenCalledWith(
       expect.objectContaining({ description: 'Plain body' }),
+      CONNECTED_SERVERS,
     );
+    // The very object the ready read resolved, not an equal-looking one.
+    expect(backlogRepoMock.create.mock.calls[0][1]).toBe(CONNECTED_SERVERS);
   });
 
   // The import loop iterates issuesToImport (hydrateForImport's result), while
@@ -270,6 +284,7 @@ describe('importExecute - Jira priority, type and due date', () => {
     });
     expect(backlogRepoMock.create).toHaveBeenCalledWith(
       expect.objectContaining({ priority: 3, itemType: 'Bug', dueDate: '2026-12-01' }),
+      CONNECTED_SERVERS,
     );
   });
 

@@ -6,10 +6,14 @@ import { buildTaskXml, buildWorkflowXml, type WorkflowXmlInput } from './prompt-
 import { artifactPlatformOf } from '../../../shared/artifact-platforms';
 import { artifactDisplayName } from '../../../shared/task-artifacts';
 import { isPullRequestLink } from '../../../shared/issue-reference';
+import { issueLinkServers } from '../../issue-links/issue-link-servers';
 
 /** A task's first linked issue that is not a pull request (#1369). */
 function firstIssueLink(task: Pick<Task, 'issue_links'>): Task['issue_links'][number] | undefined {
-  return task.issue_links?.find((link) => !isPullRequestLink(link.url));
+  const links = task.issue_links ?? [];
+  if (links.length === 0) return undefined;
+  const servers = issueLinkServers();
+  return links.find((link) => !isPullRequestLink(link.url, servers));
 }
 
 /**
