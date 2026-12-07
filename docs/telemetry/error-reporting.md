@@ -735,18 +735,18 @@ in one Sentry org, one triage surface.
     means unthrottled. It came after the 0.62.0 Windows event, whose trail was about 100
     `speed-limit-change` crumbs, one every 1 to 2 s, that filled main's ring and evicted every
     other crumb (see the breadcrumbs section). A timeout on a visible host under a limit below
-    half is counted, not sent (see Counted, not reported). So is a timeout inside which the pty
-    host's own watchdog wrote a `process not scheduled` line: the capture takes the host's mark
-    (`hostSchedulingGap`) when it starts, and the driver asks about it once the agent has its
-    answer. The host writes that line only once the OS runs it again, so with the app in the
-    background and its App Nap activity held the driver waits up to 15 s for it
-    (`CAPTURE_HOST_GAP_WAIT_MS`). DESKTOP-46's first macOS event (0.69.0) was a parked pane with
-    both hold sides settled, from the Mac that sent every DESKTOP-63 event, 18 minutes before one.
-    Its 0.70.0 event read `hold: armed` with `host_hold: none` and `guest_hold: none`: no
-    `capturePage` on either renderer settled during the capture, so neither renderer ran, while
-    the pty host, which draws nothing, ran and wrote no gap line. That shape, in a background app
-    whose main holds its App Nap activity (`appMayBeDescheduled`), is counted as `not_scheduled`
-    ahead of the host-gap wait. One side settled, or the app in front, takes the path above.
+    half is counted, not sent (see Counted, not reported). So is a timeout with `hold: armed` in a
+    background app whose main holds its App Nap activity (`appMayBeDescheduled`, which only macOS
+    sets), counted as `not_scheduled` whatever `host_hold` and `guest_hold` read. A settled side
+    says that renderer ran, not that the compositor drew a frame while macOS treated the app as
+    background. One hidden Mac sent every 0.69.0 and 0.70.0 macOS event of DESKTOP-46 in that
+    state, with both sides settled, neither, and only the host, and outran a narrower exemption
+    within one release twice (decision 44). A timeout inside which the pty host's own watchdog
+    wrote a `process not scheduled` line counts as `not_scheduled` too: the capture takes the
+    host's mark (`hostSchedulingGap`) when it starts, and the driver asks about it once the agent
+    has its answer. The host writes that line only once the OS runs it again, so an unarmed hold (a
+    host hidden outright, a lane) in that background state waits up to 15 s for it
+    (`CAPTURE_HOST_GAP_WAIT_MS`). A focused app, or one holding no activity, reports at once.
     Every timeout that is still sent carries `host_gap` (`yes`, `no`, or `unknown` with no host
     stderr to read) as a detail tag, outside the latch key. None is a new data class: the `electron`
     breadcrumbs already carry power events and window focus with their timestamps (the
@@ -2751,9 +2751,9 @@ this".
   capture's `surface`, once per pair per run, and never to Sentry. `cpu_limited` is a visible host
   while the OS held the CPU below half speed (`isCpuLimitedTimeout` in `cdp/cdp.ts`).
   `not_scheduled` is a timeout inside which the pty host's watchdog wrote a `process not scheduled`
-  line, read once the host runs again, or an armed hold neither renderer answered in a background
-  app with main's App Nap activity held (the `browser_driver` bullet above). Every other timeout
-  still reports with its eight tags and `host_gap`. The agent gets the error's own message either way.
+  line, read once the host runs again, or any armed hold in a background app with main's App Nap
+  activity held (the `browser_driver` bullet above). Every other timeout still reports with its
+  eight tags and `host_gap`. The agent gets the error's own message either way.
   Decision 44 in `docs/architecture/embedded-browser/decision-log.md` holds the measurement.
 - **User-configuration errors are a deliberate exclusion.** `reportHandledError`
   early-returns on a `UserConfigurationError` (`src/shared/user-configuration-error.ts`). A
