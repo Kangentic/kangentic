@@ -28,6 +28,11 @@ import {
   waitForUsageFlagWritesForTests,
 } from '../../src/main/analytics/usage';
 
+/** A launch that found the global index.db already on disk: any install that ran before. */
+const EXISTING_INSTALL = { globalDbExistedAtLaunch: true };
+/** A launch that found no global index.db: nothing has run on this machine before. */
+const NEW_INSTALL = { globalDbExistedAtLaunch: false };
+
 let tempDir: string;
 let flagsPath: string;
 
@@ -224,7 +229,7 @@ describe('trackMilestone', () => {
 describe('trackUpdateOutcome', () => {
   it('records a baseline on first run without emitting', async () => {
     initUsageAnalytics(flagsPath);
-    trackUpdateOutcome('1.2.3');
+    trackUpdateOutcome('1.2.3', EXISTING_INSTALL);
     expect(mocks.trackEvent).not.toHaveBeenCalled();
     await flushWrites(lastRunVersionIs('1.2.3'));
     expect(JSON.parse(fs.readFileSync(flagsPath, 'utf-8')).lastRunVersion).toBe('1.2.3');
@@ -232,30 +237,85 @@ describe('trackUpdateOutcome', () => {
 
   it('emits applied on an upgrade and rolled_back on a downgrade, once per version change', async () => {
     initUsageAnalytics(flagsPath);
-    trackUpdateOutcome('1.2.3');
+    trackUpdateOutcome('1.2.3', EXISTING_INSTALL);
     await flushWrites(lastRunVersionIs('1.2.3'));
 
     resetUsageAnalyticsForTests();
     initUsageAnalytics(flagsPath);
-    trackUpdateOutcome('1.3.0');
+    trackUpdateOutcome('1.3.0', EXISTING_INSTALL);
     expect(mocks.trackEvent).toHaveBeenCalledWith('update_outcome', {
       result: 'applied',
       fromVersion: '1.2.3',
       toVersion: '1.3.0',
     });
-    trackUpdateOutcome('1.3.0');
+    trackUpdateOutcome('1.3.0', EXISTING_INSTALL);
     expect(mocks.trackEvent).toHaveBeenCalledTimes(1);
     await flushWrites(lastRunVersionIs('1.3.0'));
 
     resetUsageAnalyticsForTests();
     mocks.trackEvent.mockClear();
     initUsageAnalytics(flagsPath);
-    trackUpdateOutcome('1.2.9');
+    trackUpdateOutcome('1.2.9', EXISTING_INSTALL);
     expect(mocks.trackEvent).toHaveBeenCalledWith('update_outcome', {
       result: 'rolled_back',
       fromVersion: '1.3.0',
       toVersion: '1.2.9',
     });
+  });
+});
+
+// first_launch is what the analytics boards count new users by, so a second send from one
+// install, or any send from an install that ran before, inflates that count for good.
+describe('first_launch', () => {
+  function firstLaunchCalls(): unknown[][] {
+    return mocks.trackEvent.mock.calls.filter((call) => call[0] === 'first_launch');
+  }
+
+  it('fires once, with no properties, on a new install, and never on its next launch', async () => {
+    initUsageAnalytics(flagsPath);
+    trackUpdateOutcome('1.2.3', NEW_INSTALL);
+    expect(firstLaunchCalls()).toEqual([['first_launch']]);
+    await flushWrites(lastRunVersionIs('1.2.3'));
+
+    // The next launch still reads no index.db, so only the flags file holds it back.
+    resetUsageAnalyticsForTests();
+    mocks.trackEvent.mockClear();
+    initUsageAnalytics(flagsPath);
+    trackUpdateOutcome('1.2.3', NEW_INSTALL);
+    expect(firstLaunchCalls()).toEqual([]);
+  });
+
+  it('never fires for an upgrading install whose flags hold a last-run version', () => {
+    fs.writeFileSync(flagsPath, JSON.stringify({ milestones: {}, featureFirstUse: {}, lastRunVersion: '1.2.3' }));
+    initUsageAnalytics(flagsPath);
+    trackUpdateOutcome('1.3.0', NEW_INSTALL);
+    expect(firstLaunchCalls()).toEqual([]);
+    expect(mocks.trackEvent).toHaveBeenCalledWith('update_outcome', expect.anything());
+  });
+
+  it('never fires for an install that ran before the flags file existed (index.db on disk)', () => {
+    initUsageAnalytics(flagsPath);
+    trackUpdateOutcome('1.2.3', EXISTING_INSTALL);
+    expect(firstLaunchCalls()).toEqual([]);
+  });
+
+  it('never fires when the flags file is there but fails to parse', () => {
+    fs.writeFileSync(flagsPath, '{ torn');
+    initUsageAnalytics(flagsPath);
+    trackUpdateOutcome('1.2.3', NEW_INSTALL);
+    expect(firstLaunchCalls()).toEqual([]);
+  });
+
+  it('never fires when the flags file is there but has the wrong shape', () => {
+    fs.writeFileSync(flagsPath, JSON.stringify({ milestones: 'x', featureFirstUse: [1], lastRunVersion: { a: 1 } }));
+    initUsageAnalytics(flagsPath);
+    trackUpdateOutcome('1.2.3', NEW_INSTALL);
+    expect(firstLaunchCalls()).toEqual([]);
+  });
+
+  it('never fires when the flags never loaded', () => {
+    trackUpdateOutcome('1.2.3', NEW_INSTALL);
+    expect(firstLaunchCalls()).toEqual([]);
   });
 });
 
@@ -270,24 +330,24 @@ describe('firstRunAfterUpdate', () => {
 
   it('stays unknown when trackUpdateOutcome runs with no flags loaded', () => {
     // beforeEach reset the module and nothing called initUsageAnalytics.
-    trackUpdateOutcome('1.2.3');
+    trackUpdateOutcome('1.2.3', EXISTING_INSTALL);
     expect(firstRunAfterUpdate()).toBe('unknown');
   });
 
   it('reads yes on a first-ever run and on the first run of a new version, and no on a repeat', async () => {
     initUsageAnalytics(flagsPath);
-    trackUpdateOutcome('1.2.3');
+    trackUpdateOutcome('1.2.3', EXISTING_INSTALL);
     expect(firstRunAfterUpdate()).toBe('yes');
     await flushWrites(lastRunVersionIs('1.2.3'));
 
     resetUsageAnalyticsForTests();
     initUsageAnalytics(flagsPath);
-    trackUpdateOutcome('1.2.3');
+    trackUpdateOutcome('1.2.3', EXISTING_INSTALL);
     expect(firstRunAfterUpdate()).toBe('no');
 
     resetUsageAnalyticsForTests();
     initUsageAnalytics(flagsPath);
-    trackUpdateOutcome('1.3.0');
+    trackUpdateOutcome('1.3.0', EXISTING_INSTALL);
     expect(firstRunAfterUpdate()).toBe('yes');
     // A second call in the same run, after the overwrite, keeps what the run started as.
     expect(firstRunAfterUpdate()).toBe('yes');
@@ -321,7 +381,7 @@ describe('initUsageAnalytics survives a wrong-shaped flags file', () => {
 
     // lastRunVersion fell back to undefined (object is not a string), so
     // this is a first-run baseline: must not throw, and must not emit.
-    expect(() => trackUpdateOutcome('1.0.0')).not.toThrow();
+    expect(() => trackUpdateOutcome('1.0.0', EXISTING_INSTALL)).not.toThrow();
     expect(mocks.trackEvent).not.toHaveBeenCalledWith('update_outcome', expect.anything());
   });
 

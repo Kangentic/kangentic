@@ -30,7 +30,7 @@ history was imported into the same server. Crash and error reports are a separat
 
 ## What We Collect
 
-Twenty event types are tracked, all on critical-path actions only:
+Twenty-one event types are tracked, all on critical-path actions only:
 
 | Event | When | Properties |
 |-------|------|------------|
@@ -48,6 +48,7 @@ Twenty event types are tracked, all on critical-path actions only:
 | `feature_used` | Once per curated feature per UTC day | feature |
 | `board_snapshot` | Once per project per app run, the first time the user views it (the boot auto-open or a sidebar switch); background activation of other projects does not count, and neither does the open that creates a project, whose board is still the default | columns, customColumns, taskBucket (`0` / `1-9` / `10-49` / `50-199` / `200+`), profiles |
 | `update_outcome` | Next launch after the app version changed | result (`applied` / `rolled_back`), fromVersion, toVersion |
+| `first_launch` | An install's first run ever, once per install (see below). With analytics off on that run it is never sent later | (none) |
 | `spawn_failed` | An agent spawn failed (born-into-column create, MCP auto-spawn, any board-driven resume including a drag move, startup recovery) | agent, reason. A failed spawn reports one of `create_spawn`, `auto_spawn`, `resume`, `unknown_agent`, `cli_not_found`. Some starts fail before they have a PTY and stay out of Sentry: a prompt too long for its shell, a refusal from an SSH host's link, the user's own configuration. Those report the step they failed at: `agent_start`, `queued_start`, `command_terminal`, `workflow_agent`, `recovery_first_agent`, `recovery_discovery`, `recovery_prepare`, `recovery_spawn`, `checkout`, `batch_shim_unresolved`, or a worktree failure cause (`worktree_*`, `stale_directory`, or `project_folder_missing` for a project folder that was moved, deleted or is on a drive that is not connected, listed in [Error reporting](error-reporting.md)). An agent that stopped on the user's own setup also stays out of Sentry and reports `login_required` or `bad_configuration` |
 | `utility_worker_crashed` | A Kangentic utility process failed unexpectedly (it exited, failed to fork, never said ready, or stopped answering; not an idle recycle, a quit, or a line-count worker stopped because its last waiting request timed out, after which main counts the files itself): at most twice per service per app run, on the first crash and when the restart cap latches | service (`kangentic-embeddings`, `kangentic-line-count`, `kangentic-worktree-copy`, `kangentic-dictation`, `kangentic-retrieval`, `kangentic-pty-host`), exitCode (see below), cause (`exit` / `fork_failed` / `ready_timeout` / `request_timeout`), phase (`first` / `latched`) |
 | `gpu_process_gone` | The GPU process failed (a fault death: not a kill, an OOM, a Windows session-teardown exit, or a death after the quit began): at most twice per app run, on the first fault and when the escalation threshold latches | reason (Electron's `child-process-gone` reason), exitCode, phase (`first` / `latched`) |
@@ -137,12 +138,25 @@ per day, so the list is a budget decision, not a free enum. `dictation` counts a
 inserted text, including a stop that timed out and committed the live partial. Renderer-reported features cross one
 IPC channel (`analytics:trackFeatureUsed`) and are re-validated against this list in the main
 process. Onboarding milestones and feature first-use flags persist in
-`<configDir>/analytics-usage.json`, alongside the last-run version that powers `update_outcome`;
+`<configDir>/analytics-usage.json`, alongside the last-run version that powers `update_outcome` and
+the artifact domains already reported ([Error reporting](error-reporting.md));
 the run-duration checkpoint lives beside it in `analytics-run.json`, in its own file because it is
 rewritten once a minute and a torn write must never blank the lifetime flags. `semantic_memory`
 counts only a search whose query actually embedded (a lexical fallback is not a use),
 `board_integration` counts an import fetch or execute through any provider, and `pull_request`
 counts a PR actually linked to a task, never the automatic sweeps that find nothing.
+
+`first_launch` is what the analytics boards count new users by, as a Goal: each install sends it
+at most once, so the session split described under "Unique Installs" cannot inflate it. A launch is an
+install's first when nothing an earlier run writes was on disk: no `analytics-usage.json` and no
+global `index.db`. The flags file alone is not enough, because it and its `lastRunVersion` only
+exist since 2026-08-29, while every release has opened `index.db` on every boot. A flags file that
+is there but corrupt also counts as an earlier run. The first run spends the once by writing
+`lastRunVersion`, whether analytics is on or off, as the lifetime milestones do. The once is spent
+before the event leaves, and nothing retries it: a first run that quits before the client sends its
+queue, or whose request fails, never counts. Two things it misses on purpose: an install whose
+config folder was deleted reads as new and sends it again, and installs that ran before the release
+that added it never send it, so the count starts there.
 
 `agent` is the adapter id from a fixed allowlist (`claude`, `codex`, `gemini`, `qwen`, `opencode`, `aider`, `cursor`, `warp`, `copilot`, `kimi`, `droid`, `ollama`, `grok`, `antigravity`, `goose`). `model` is the CLI-level model identifier the agent itself reports through its status output (e.g. `claude-opus-4-7`, `gpt-5-codex`, `gemini-2.5-pro`).
 
@@ -162,7 +176,7 @@ spot.
 
 `costUsd`, `inputTokens`, `outputTokens`, and `toolCalls` are cumulative session metrics, omitted when not yet available (e.g. a session that exited before any usage was recorded). `session_exit` carries `costUsd`/`toolCalls` only, since its token counts would otherwise be a point-in-time context-window snapshot rather than a cumulative total; `task_complete` is the source for cumulative token counts.
 
-Every event carries `clientId`, a pseudonymous id Kangentic generates (see "Unique Installs" below), as Umami's visitor id rather than a property (see "Our Umami server" below). `app_launch` and the two lifetime-once events, `feature_first_use` and `onboarding_milestone`, still pass it as a `clientId` property, as they did when that was how installs were counted; the Umami client takes it out of the event data, so it is stored once.
+Every event carries `clientId`, a pseudonymous id Kangentic generates (see "Unique Installs" below), as Umami's distinct id rather than a property (see "Our Umami server" below). `app_launch` and the lifetime-once events `feature_first_use` and `onboarding_milestone` still pass it as a `clientId` property, as they did when that was how installs were counted; the Umami client takes it out of the event data, so it is stored once. `first_launch`, the newest lifetime-once event, has no properties at all.
 
 `board_snapshot` sends counts only: the number of columns, whether the board deviates from the
 seeded default (compared against `DEFAULT_SWIMLANES` in `src/main/db/migrations/default-data.ts`
@@ -268,7 +282,7 @@ request's user agent and a country, region and city from the IP address, which i
 
 ### Unique Installs
 
-Kangentic generates its own pseudonymous `clientId` and sends it with every event as Umami's visitor id, so unique installs are Umami's own visitor count (see "Our Umami server" below).
+Kangentic generates its own pseudonymous `clientId` and sends it with every event as Umami's distinct id (see "Our Umami server" below). That does not make Umami's visitor count an install count. Umami 3.5.1 derives its session id from the website, the IP address, the User-Agent, a salt and the distinct id, so an install that changes network, or whose User-Agent carries a new Chrome version after an update, starts another session. Umami's own docs say so: "Setting a Distinct ID does not merge sessions together" ([Distinct IDs](https://docs.umami.is/docs/distinct-ids)). Measured on 6 Dec 2026, live 0.70.0 traffic ran 43 sessions for 31 installs over the week. New installs are counted by the once-per-install `first_launch` event instead (above).
 
 The id is 32 characters everywhere: what Umami receives, what Settings > Privacy shows and copies, the Sentry user, and every event property. `resolveClientId` cuts it to `CLIENT_ID_LENGTH` (32), cached and fresh values alike, so a cache written by an older release with the full 64-character digest reads back as its first 32. An older release's random fallback id was a UUID with dashes, and it reads back as its first 32 characters, dashes included, because those are the 32 the deletion script and the history import key on for that install. Umami keeps only the first 50 characters of an id, so a 64-character id a user quoted for deletion matched nothing on the server; the relay's `delete-install.sh` and the import of the Aptabase history both key on the first 32.
 
@@ -309,7 +323,7 @@ open-source analytics platform:
 - IP addresses are used for a country, region and city lookup only, and never stored
 - No name, email or account is collected or stored
 
-The visitor id is Kangentic's own pseudonymous, non-reversible `clientId` (see "Unique Installs"
+The distinct id is Kangentic's own pseudonymous, non-reversible `clientId` (see "Unique Installs"
 above), which Settings > Privacy calls the Analytics ID. It carries no name, email or account. It is
 stable, so the GDPR treats it as personal data rather than anonymous, and kangentic.com/privacy
 says so.
@@ -323,11 +337,11 @@ deployed from the kangentic-relay repository. `src/main/analytics/umami.ts` is t
   id, hostname `desktop.kangentic.com`, the app version as the path (`/0.70.0`) and as the bare
   page title (`0.70.0`, which the boards' Versions panels list), the app's locale, the event name
   and its properties as `data`.
-- **The install is the visitor.** Every payload carries `clientId` as Umami's distinct `id`, on
-  every event rather than only `app_launch`. It is taken out of `data`, so it is stored once and
+- **The install is the distinct id.** Every payload carries `clientId` as Umami's distinct `id`,
+  on every event rather than only `app_launch`. It is taken out of `data`, so it is stored once and
   the server's 13-month id replacement leaves no copy behind. Events tracked before the id
   resolves at startup wait in a queue of at most 50; an event without an id would count a made-up
-  visitor.
+  visitor. Umami still splits one install into several sessions (see "Unique Installs" above).
 - **One page view per clock hour.** Umami counts a day's users from that day's page views only,
   so before the first event of each UTC hour the client sends a page view at `/<version>`. An
   install that only sends events on a day still counts, and Views reads as hours of use.

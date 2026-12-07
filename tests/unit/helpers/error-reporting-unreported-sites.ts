@@ -232,7 +232,7 @@ export const UNREPORTED_CATCH_SITES: Readonly<Record<string, number>> = {
   'src/main/analytics/renderer-classification.ts': 2,
   'src/main/analytics/run-uptime.ts': 3,
   'src/main/analytics/settings-snapshot.ts': 1,
-  'src/main/analytics/usage.ts': 2,
+  'src/main/analytics/usage.ts': 1,
   'src/main/announcements-archive.ts': 3,
   'src/main/announcements.ts': 1,
   'src/main/artifacts/artifact-domain-report.ts': 1,

@@ -92,6 +92,12 @@ import { accountsRootOf } from './accounts/account-folder';
 // a write on a fresh install - its windowLightDismiss migration saves the
 // one-shot marker there - so a module-scope load() breaks this too.
 const configFileExistedAtLaunch = fs.existsSync(PATHS.configFile);
+// The same question for the global index.db, which every release since the
+// first has opened on every boot: its absence, with no usage flags file
+// either, is what makes this launch an install's first (first_launch, see
+// trackUpdateOutcome). Same invariant: nothing in the import graph calls
+// getGlobalDb() at module scope, since the open creates the file.
+const globalDbExistedAtLaunch = fs.existsSync(PATHS.globalDb);
 import { initStartupTimer, mark, phase, endPhase, finishStartupTimer } from './startup-timer';
 import { DEV_PROCESS_AUMID, applyDevTaskbarIdentity, resolveBackgroundColor, resolveIconPath, resolveWindowBounds, resolveRendererIndexPath, computeWindowTitle } from './window-utils';
 import { findTaskByWorktreePath } from './worktree-task-lookup';
@@ -2300,9 +2306,9 @@ app.whenReady().then(async () => {
   // no-ops until these flags load, and startup session recovery can reach
   // 'running' before post-window init would have run. Loading also arms
   // update_outcome: an applied update or rollback is detected as a version
-  // change between runs.
+  // change between runs. An install's first run ever sends first_launch.
   initUsageAnalytics(path.join(PATHS.configDir, 'analytics-usage.json'));
-  trackUpdateOutcome(app.getVersion());
+  trackUpdateOutcome(app.getVersion(), { globalDbExistedAtLaunch });
 
   // The previous run's uptime and exit kind, read now and reported on
   // app_launch below; this run's record starts at zero and is checkpointed

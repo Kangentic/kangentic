@@ -83,6 +83,11 @@ const MAX_REPORTED_ARTIFACT_DOMAINS = 100;
 let usageFlags: UsageFlags | null = null;
 let usageFlagsPath: string | null = null;
 
+/** True only when initUsageAnalytics found no flags file at all (ENOENT). A
+ *  corrupt or wrong-shaped file proves an earlier run wrote it, so it leaves
+ *  this false and first_launch never fires for that install. */
+let usageFlagsFileWasMissing = false;
+
 /** In-memory once-per-UTC-day dedup for feature_used. Resets on app restart,
  *  which can only under-dedup (an extra event after a same-day restart), never
  *  inflate past one per feature per app run per day. */
@@ -138,6 +143,7 @@ function asFlagRecord<FlagKey extends string>(value: unknown): Partial<Record<Fl
  */
 export function initUsageAnalytics(flagsFilePath: string): void {
   usageFlagsPath = flagsFilePath;
+  usageFlagsFileWasMissing = false;
   try {
     const parsed = JSON.parse(readFileSync(flagsFilePath, 'utf-8')) as Record<string, unknown> | null;
     const lastRunVersion = parsed?.lastRunVersion;
@@ -150,9 +156,9 @@ export function initUsageAnalytics(flagsFilePath: string): void {
         ? reportedDomains.filter((domain): domain is string => typeof domain === 'string')
         : undefined,
     };
-  } catch {
-    // Missing or corrupt file: start fresh. Worst case is one repeated
-    // lifetime event, not data loss.
+  } catch (error) {
+    // report-ok: a missing file is a first run and a corrupt one starts fresh; the worst case is one repeated lifetime event, not data loss
+    usageFlagsFileWasMissing = (error as NodeJS.ErrnoException | null)?.code === 'ENOENT';
     usageFlags = { milestones: {}, featureFirstUse: {} };
   }
 }
@@ -234,13 +240,22 @@ function isVersionDowngrade(fromVersion: string, toVersion: string): boolean {
 export type FirstRunAfterUpdate = 'yes' | 'no' | 'unknown';
 let firstRunOfVersion: FirstRunAfterUpdate = 'unknown';
 
+export interface LaunchInstallState {
+  /** Whether the global index.db was on disk before this launch opened it.
+   *  Every release has opened it on every boot, so it marks an existing
+   *  install from before the flags file (and lastRunVersion) existed. */
+  globalDbExistedAtLaunch: boolean;
+}
+
 /**
  * Detect an applied update (or rollback) by comparing this run's version with
  * the persisted previous run's. Fired once per launch from index.ts. A failed
  * update never reaches here; it reports through app_error `source: 'updater'`
- * (and Sentry). First run ever just records the baseline.
+ * (and Sentry). A first run ever records the baseline, and sends `first_launch`
+ * when nothing an earlier run writes was on disk: no flags file and no global
+ * database. Writing the baseline spends that once, with analytics on or off.
  */
-export function trackUpdateOutcome(currentVersion: string): void {
+export function trackUpdateOutcome(currentVersion: string, installState: LaunchInstallState): void {
   if (!usageFlags) return;
   const previousVersion = usageFlags.lastRunVersion;
   // Read before the overwrite below. A first-ever run reads `yes` too: the
@@ -253,6 +268,8 @@ export function trackUpdateOutcome(currentVersion: string): void {
       fromVersion: previousVersion,
       toVersion: currentVersion,
     });
+  } else if (usageFlagsFileWasMissing && !installState.globalDbExistedAtLaunch) {
+    trackEvent('first_launch');
   }
   usageFlags.lastRunVersion = currentVersion;
   persistUsageFlags();
@@ -279,6 +296,7 @@ export function waitForUsageFlagWritesForTests(): Promise<void> {
 export function resetUsageAnalyticsForTests(): void {
   usageFlags = null;
   usageFlagsPath = null;
+  usageFlagsFileWasMissing = false;
   featureUsedDay.clear();
   firstRunOfVersion = 'unknown';
 }

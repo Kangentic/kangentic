@@ -4,16 +4,16 @@ import { UmamiClient, buildUmamiUserAgent, postToUmami, resolveUmamiUrl, type Um
 let enabled = false;
 
 /** The anonymous client id (see setAnalyticsClientId). Umami gets it on every
- *  event as its visitor id. */
+ *  event as its distinct id. */
 let analyticsClientId: string | undefined;
 
 /**
  * Record the anonymous client id, resolved once at startup (see
  * analytics/client-id.ts). Read it back with getAnalyticsClientId. The client
  * sends it as the distinct `id` of every Umami payload, never as a property
- * (umami.ts), so Umami's visitor is the install. The callers that pass it as a
- * `clientId` property (app_launch, feature_first_use, onboarding_milestone)
- * keep the event catalog as it was; buildUmamiPayload takes it out of `data`.
+ * (umami.ts). The callers that pass it as a `clientId` property (app_launch,
+ * feature_first_use, onboarding_milestone) keep the event catalog as it was;
+ * buildUmamiPayload takes it out of `data`.
  */
 export function setAnalyticsClientId(clientId: string): void {
   analyticsClientId = clientId;
@@ -21,8 +21,8 @@ export function setAnalyticsClientId(clientId: string): void {
 }
 
 /**
- * Where usage analytics go: our own Umami server (umami.ts). Umami's visitor
- * is the install, so its client holds events until the install id is known,
+ * Where usage analytics go: our own Umami server (umami.ts). Every event
+ * carries the install id, so its client holds events until that id is known,
  * and Electron's `net` needs the app ready, so it starts on whichever comes
  * last.
  */

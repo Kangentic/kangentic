@@ -6,7 +6,9 @@ import { net } from 'electron';
  * Umami is a web analytics platform, so the desktop app describes itself the
  * way a page would: a fixed hostname, the app version as the path, and a
  * Chrome-shaped User-Agent Umami reads the OS from. The install id rides as
- * Umami's distinct `id`, which is what makes Umami's visitor an install.
+ * Umami's distinct `id`. Umami's session id also hashes the IP and the
+ * User-Agent, so one install can still count as several visitors; new
+ * installs are counted by the once-per-install first_launch event.
  */
 
 /** The Desktop app on our Umami server. Fixed here and created on the server
