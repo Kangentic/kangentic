@@ -248,7 +248,7 @@ src/main/workflows/
     through `boardWaitColumnIds` (`workflow-wait.ts`), on the board's order since there is no route
     yet, and prints "Only a person moves a card out of it." and "Wait: on." on that column's
     `{{columns}}` line, so a route through it is a stop the planner chose. `{{columns}}` covers the
-    columns of every board the workflow's tasks are on, not only its own. The default planning
+    columns of every board the workflow's tasks are on or its agent was granted, not only its own. The default planning
     prompt has it choose each route from the columns' purposes (the "Its purpose:" on a line)
     before the visit counts. That rule is `WORKFLOW_ROUTE_RULE` (`src/shared/workflow-route-rule.ts`),
     which the `skip` field of `kangentic_save_workflow` and `kangentic_add_workflow_task` also
