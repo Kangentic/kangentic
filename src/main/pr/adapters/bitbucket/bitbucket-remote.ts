@@ -143,6 +143,64 @@ export function firstBitbucketRemote(remoteUrls: readonly string[], connectedSit
   return null;
 }
 
+/** `https://host[:port]/<path to repository>/pull-requests/<id>`, with anything after the id. */
+const PULL_REQUEST_URL = /^(https?):\/\/([^/:@\s?#]+)(:\d+)?\/([^\s?#]+?)\/pull-requests\/(\d+)(?:[/?#]\S*)?$/i;
+
+/**
+ * A Bitbucket pull request's URL read into its repository and id, or null when
+ * it is not one. Cloud's path is `/<workspace>/<repo>`, Data Center's
+ * `[/context]/projects/<KEY>/repos/<repo>` or `.../users/<slug>/repos/<repo>`.
+ * A host is Bitbucket's by the same test a remote's is.
+ */
+export function parseBitbucketPullRequestUrl(
+  url: string,
+  connectedSites: ReadonlyMap<string, string>,
+): { remote: BitbucketRemote; number: number } | null {
+  const match = PULL_REQUEST_URL.exec(url.trim());
+  if (!match) return null;
+  const [, rawScheme, host, port = '', path, id] = match;
+  const scheme = rawScheme.toLowerCase();
+  const lowerHost = host.toLowerCase();
+  const hostName = lowerHost === `www.${BITBUCKET_CLOUD_HOST}` ? BITBUCKET_CLOUD_HOST : lowerHost;
+  const segments = path.split('/');
+  const number = Number(id);
+
+  if (hostName === BITBUCKET_CLOUD_HOST) {
+    if (segments.length !== 2 || !isSegment(segments[0]) || !isSegment(segments[1])) return null;
+    const [owner, repo] = [segments[0].toLowerCase(), segments[1].toLowerCase()];
+    return { remote: { flavor: 'cloud', hostName, webBase: `https://${BITBUCKET_CLOUD_HOST}`, owner, repo }, number };
+  }
+
+  if (!hostName.includes('bitbucket') && !connectedSites.has(hostName)) return null;
+  const kindIndex = segments.length - 4;
+  if (kindIndex < 0) return null;
+  const [kind, project, repos, repo] = segments.slice(kindIndex);
+  const personal = kind.toLowerCase() === 'users';
+  if ((!personal && kind.toLowerCase() !== 'projects') || repos.toLowerCase() !== 'repos') return null;
+  if (!isSegment(project) || !isSegment(repo)) return null;
+  const context = segments.slice(0, kindIndex).filter((segment) => segment.length > 0);
+  const contextPath = context.length > 0 ? `/${context.join('/')}` : '';
+  return {
+    remote: {
+      flavor: 'data-center',
+      hostName,
+      webBase: `${scheme}://${hostName}${explicitPort(scheme, port)}${contextPath}`,
+      owner: personal ? `~${project.toLowerCase()}` : projectKeyOf(project),
+      repo,
+    },
+    number,
+  };
+}
+
+/**
+ * One repository's key, the same from a remote and from a pull request URL:
+ * `host/owner/repo`, lowercased. The port and a context path are left out,
+ * since an ssh remote names neither.
+ */
+export function bitbucketRepositoryKey(remote: BitbucketRemote): string {
+  return `${remote.hostName}/${remote.owner}/${remote.repo}`.toLowerCase();
+}
+
 /**
  * The repository's web page, as the Import source names it: a Cloud remote's
  * base is `https://bitbucket.org` and a Data Center remote's never is.

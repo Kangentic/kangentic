@@ -775,7 +775,7 @@ describe('link-time PR resolve', () => {
   });
 
   it('handleLinkPr: a prUrl that is not a pull request is refused before anything is written', async () => {
-    for (const prUrl of ['https://github.com/owner/repo/issues/98', 'https://bitbucket.org/owner/repo/pull-requests/1']) {
+    for (const prUrl of ['https://github.com/owner/repo/issues/98', 'https://codeberg.org/owner/repo/pulls/1']) {
       const response = await handleLinkPr({ taskId: 'task-uuid-1', prUrl }, makeContext());
       expect(response.success).toBe(false);
       expect(response.error).toMatch(/not a pull request link Kangentic can read/);

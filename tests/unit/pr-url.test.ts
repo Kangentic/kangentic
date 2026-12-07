@@ -27,6 +27,14 @@ describe('prNumberFromUrl', () => {
     expect(prNumberFromUrl('https://gitlab.com/group/project/merge_requests/3')).toBe(3);
   });
 
+  it('reads a Bitbucket /pull-requests/<n> URL, Cloud and Data Center, and not its create link', () => {
+    expect(prNumberFromUrl('https://bitbucket.org/acme/web/pull-requests/12')).toBe(12);
+    expect(prNumberFromUrl('https://bitbucket.example.com/projects/PROJ/repos/app/pull-requests/8/overview')).toBe(8);
+    expect(prNumberFromUrl('https://bitbucket.org/acme/web/pull-requests/new?source=feature')).toBeNull();
+    expect(pullRequestUrlWithoutSuffix('https://bitbucket.org/acme/web/pull-requests/12/diff?w=1'))
+      .toBe('https://bitbucket.org/acme/web/pull-requests/12');
+  });
+
   it('ignores a trailing path after the number', () => {
     expect(prNumberFromUrl('https://github.com/owner/repo/pull/42/files')).toBe(42);
   });

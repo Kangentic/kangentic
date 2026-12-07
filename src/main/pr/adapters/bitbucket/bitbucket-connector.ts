@@ -54,10 +54,13 @@ import { BitbucketHttpError } from '../../../boards/adapters/bitbucket/bitbucket
 import { networkCode } from '../../../boards/shared/network-error';
 import { reportUnclassifiedDefect } from '../../../boards/shared/unclassified-defect';
 import {
+  bitbucketRepositoryKey,
   bitbucketRepositoryRoute,
   bitbucketRepositoryWebUrl,
   buildBitbucketCommitWebUrl,
   firstBitbucketRemote,
+  parseBitbucketPullRequestUrl,
+  parseBitbucketRemote,
   type BitbucketRemote,
 } from './bitbucket-remote';
 
@@ -815,6 +818,28 @@ export const bitbucketPRConnector: PRConnector = {
       await ensureRepositoryVisible(session);
       // An explicit id is unambiguous within the repository, so no fork guard.
       const view = await pullRequest(session, prNumber);
+      return view ? resolved(session, view) : null;
+    });
+  },
+
+  pullRequestRepository(url: string): string | null {
+    const parsed = parseBitbucketPullRequestUrl(url, connectedBitbucketSites());
+    return parsed ? bitbucketRepositoryKey(parsed.remote) : null;
+  },
+
+  remoteRepository(remoteUrl: string): string | null {
+    const remote = parseBitbucketRemote(remoteUrl, connectedBitbucketSites());
+    return remote ? bitbucketRepositoryKey(remote) : null;
+  },
+
+  // The URL names the repository and its server, so the sign-in is the one for
+  // that server, whatever the checkout's remote is.
+  async resolveByUrl(url: string, _repoCwd: string, _options?: PRResolveOptions): Promise<ResolvedPR | null> {
+    const parsed = parseBitbucketPullRequestUrl(url, connectedBitbucketSites());
+    if (!parsed) return null;
+    return viaBitbucket(parsed.remote, 'pr_url', async (session) => {
+      await ensureRepositoryVisible(session);
+      const view = await pullRequest(session, parsed.number);
       return view ? resolved(session, view) : null;
     });
   },

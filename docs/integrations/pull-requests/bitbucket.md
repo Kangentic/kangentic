@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: Bitbucket connector
-description: How the Bitbucket pull request connector reuses Import's sign-in over REST on Bitbucket Cloud and Data Center, owns bitbucket.org and connected Data Center remotes, resolves by branch, number and commit with client-side ownership checks, folds mergeability checks or the merge test with build statuses into readiness, reads Pipelines step logs, creates pull requests, and turns a missing or refused sign-in into the Backlog > Import Tasks fix.
+description: How the Bitbucket pull request connector reuses Import's sign-in over REST on Bitbucket Cloud and Data Center, owns bitbucket.org and connected Data Center remotes, resolves by branch, number, commit and URL with client-side ownership checks, folds mergeability checks or the merge test with build statuses into readiness, reads Pipelines step logs, creates pull requests, and turns a missing or refused sign-in into the Backlog > Import Tasks fix.
 tags: [bitbucket, pull-requests, rest, data-center]
 sources:
   - resource: src/main/pr/adapters/bitbucket/bitbucket-connector.ts
@@ -80,6 +80,13 @@ Calls run through a queue of `BITBUCKET_CONCURRENCY` (3).
   fork sources through the shared `disambiguatePRCandidates`, and the chosen pull request's verdict
   is read in the same queue slot.
 - **By number.** One read of the pull request.
+- **By URL.** For a task whose pull request is in another repository
+  ([PR linking](pr-linking.md#a-pull-request-in-another-repository)).
+  `parseBitbucketPullRequestUrl` reads Cloud's `/<workspace>/<repo>/pull-requests/<id>` and Data
+  Center's `[/context]/projects/<KEY>/repos/<repo>/pull-requests/<id>` or `/users/<slug>/repos/...`,
+  and the sign-in is the one for the URL's server. A URL and a remote key one repository as
+  `host/owner/repo`, lowercased, without the port or the context path, which an ssh remote does not
+  name.
 - **By commit.** Cloud: `commit/<sha>/pullrequests`. Data Center: `commits/<sha>/pull-requests`. Both
   list every pull request whose commits include the sha, so `verifiesCommitOwnership` is earned
   here: a candidate whose merge commit is the sha is dropped, a merged one whose head is the sha

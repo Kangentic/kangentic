@@ -104,7 +104,7 @@ describe('the remote gate never lets a degraded resolve clear a link', () => {
   });
 
   it('keeps the link when NO connector owns the remote', async () => {
-    remotes.urls = ['https://bitbucket.org/owner/repo.git'];
+    remotes.urls = ['https://codeberg.org/owner/repo.git'];
     const updateSpy = vi.fn();
     // A number alone: no URL to read the PR by, so the ladder runs and no tier has an owner.
     const task = makeTask({ pr_url: null });
@@ -116,7 +116,7 @@ describe('the remote gate never lets a degraded resolve clear a link', () => {
   });
 
   it('keeps an Azure PR on a project no connector owns, reading it by its URL (#1369)', async () => {
-    remotes.urls = ['https://bitbucket.org/owner/repo.git'];
+    remotes.urls = ['https://codeberg.org/owner/repo.git'];
     const updateSpy = vi.fn();
     const task = makeTask();
     const result = await linkPRForTask(task.id, depsFor(task, updateSpy));
