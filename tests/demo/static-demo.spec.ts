@@ -3370,6 +3370,12 @@ async function expectHostNeverScrolls(page: Page, sceneName: string, proof: Host
   expect(getUnexpectedErrors()).toEqual([]);
 }
 
+/** A keystroke into the New task title, with what covered the frame when it landed. */
+type TitleEdit = { inputType: string; veil: string; cursor: string };
+
+/** The new-task frame as its first cycle ends, with the title keystrokes that cycle made. */
+type TitleCycleEnd = { state: string | null; veil: string; title: string | null; edits: TitleEdit[] };
+
 test('a cut fades the frame out, puts the edit back behind the veil, and fades in at rest', async ({ page }) => {
   // new-task types its story in view and ends on a cut; the steps after it erase the form. Every
   // keystroke into the title is logged with what covered the frame when it landed.
@@ -3377,33 +3383,52 @@ test('a cut fades the frame out, puts the edit back behind the veil, and fades i
   const getUnexpectedErrors = collectUnexpectedErrors(page);
   await page.addInitScript((rate) => {
     (window as { __demoChoreographyRate?: number }).__demoChoreographyRate = rate;
-    const edits: Array<{ inputType: string; veil: string; cursor: string }> = [];
-    (window as unknown as { __titleEdits: typeof edits }).__titleEdits = edits;
+    const edits: TitleEdit[] = [];
+    const veilOpacity = (): string => {
+      const veil = document.querySelector('[data-demo-veil]');
+      return veil ? getComputedStyle(veil).opacity : 'none';
+    };
     document.addEventListener('input', (event) => {
       const field = event.target;
       if (!(field instanceof HTMLInputElement) || field.placeholder !== 'Task title') return;
-      const veil = document.querySelector('[data-demo-veil]');
       const cursor = document.querySelector<HTMLElement>('[data-demo-cursor]');
       edits.push({
         inputType: (event as InputEvent).inputType,
-        veil: veil ? getComputedStyle(veil).opacity : 'none',
+        veil: veilOpacity(),
         cursor: cursor ? cursor.style.opacity : 'none',
       });
     }, true);
+    // The rest lasts under half a second at this pacing before the next cycle types the title
+    // again, so it is read in the page, not from the test's side. The player writes the cycle count
+    // and then waits on a timer, so this callback runs before the next cycle can start.
+    new MutationObserver((_records, observer) => {
+      const root = document.documentElement;
+      if (root.getAttribute('data-demo-cycles') !== '1') return;
+      observer.disconnect();
+      const title = document.querySelector<HTMLInputElement>('[data-testid="new-task-dialog"] input[placeholder="Task title"]');
+      const cycleEnd: TitleCycleEnd = {
+        state: root.getAttribute('data-demo-choreography'),
+        veil: veilOpacity(),
+        title: title ? title.value : null,
+        edits: [...edits],
+      };
+      Object.assign(window, { __titleCycleEnd: cycleEnd });
+    }).observe(document, { subtree: true, attributes: true, attributeFilter: ['data-demo-cycles'] });
   }, CHOREOGRAPHY_TEST_RATE);
   await gotoScene(page, { view: 'new-task', embed: '1', loop: '1' });
-  const root = page.locator('html');
-  await expect(root).toHaveAttribute('data-demo-cycles', '1', { timeout: 60_000 });
-  const edits = await page.evaluate(() => (window as unknown as { __titleEdits: Array<{ inputType: string; veil: string; cursor: string }> }).__titleEdits);
-  const typed = edits.filter((edit) => edit.inputType === 'insertText');
-  const erased = edits.filter((edit) => edit.inputType === 'deleteContentBackward');
+  const captured = await page.waitForFunction(() => (window as unknown as { __titleCycleEnd?: TitleCycleEnd }).__titleCycleEnd, undefined, { timeout: 60_000 });
+  const cycleEnd = await captured.jsonValue();
+  if (!cycleEnd) throw new Error('the first cycle ended with nothing captured');
+  const typed = cycleEnd.edits.filter((edit) => edit.inputType === 'insertText');
+  const erased = cycleEnd.edits.filter((edit) => edit.inputType === 'deleteContentBackward');
   expect(typed.length, 'the story types a title').toBeGreaterThan(0);
   expect(erased.length, 'the reset erases it').toBeGreaterThan(0);
   expect(typed.filter((edit) => edit.veil !== 'none' && edit.veil !== '0'), 'the title is typed in view').toEqual([]);
   expect(erased.filter((edit) => edit.veil !== '1' || edit.cursor !== '0'), 'the title is erased behind a veil that has landed, with no pointer drawn').toEqual([]);
-  await expect(page.locator('[data-demo-veil]')).toHaveCSS('opacity', '0');
-  await expect(page.locator('[data-testid="new-task-dialog"] input[placeholder="Task title"]')).toHaveValue('');
-  await expect(root).not.toHaveAttribute('data-demo-choreography', 'stopped');
+  expect(
+    { state: cycleEnd.state, veil: cycleEnd.veil, title: cycleEnd.title },
+    'the cycle ends at rest, faded back in, with the title empty',
+  ).toEqual({ state: 'rest', veil: '0', title: '' });
   expect(getUnexpectedErrors()).toEqual([]);
 });
 
@@ -3558,6 +3583,17 @@ test('view=browser sends its recorded note: the payload reaches the agent, it go
   expect(getUnexpectedErrors()).toEqual([]);
 });
 
+/** What workflow-create's first cycle showed: the plan as its task is picked, and the frame the cycle ends on. */
+type WorkflowCycle = {
+  picked: { cards: number; visible: boolean } | null;
+  state: string | null;
+  finishedProjects: string[];
+  rows: string[];
+  canvasCards: number;
+  bytes: Array<{ phase: string; bytes: string }>;
+  states: Array<{ phase: string; state: string }>;
+};
+
 test('view=workflow-create types its recorded request: the agent asks, plans, the plan lands, and the cut deletes the draft', async ({ page }) => {
   // The loop's New workflow gets the recorded workflow's id (__mockNewWorkflowId), so its agent
   // plays the matrix's recording of exactly this request (workflow-wf-cw-dark-mode.json): it rests
@@ -3566,12 +3602,11 @@ test('view=workflow-create types its recorded request: the agent asks, plans, th
   // the veil, which ends the agent and leaves the list as the frame opened on it.
   test.setTimeout(firstCycleTimeoutMs(SCENES['workflow-create']) + 30_000);
   const getUnexpectedErrors = collectUnexpectedErrors(page);
-  await page.addInitScript((rate) => {
+  await page.addInitScript(({ rate, headerToggle }) => {
     (window as { __demoChoreographyRate?: number }).__demoChoreographyRate = rate;
     const phase = (): string => document.documentElement.getAttribute('data-demo-cut') ?? 'none';
     const bytes: Array<{ phase: string; bytes: string }> = [];
     const states: Array<{ phase: string; state: string }> = [];
-    Object.assign(window, { __requestBytes: bytes, __agentStates: states });
     // The agent's session id is the mock's own, so every session's bytes are kept; only this one
     // streams while the scene is on the canvas.
     (window as unknown as { __mockDataListeners: Array<(id: string, data: string) => void> }).__mockDataListeners = [
@@ -3585,25 +3620,47 @@ test('view=workflow-create types its recorded request: the agent asks, plans, th
         }
       }
     }).observe(document, { subtree: true, attributes: true, attributeFilter: ['data-agent-state'] });
-  }, CHOREOGRAPHY_TEST_RATE);
+    // The planned cards last only until the cut, and the next cycle's New workflow click leaves the
+    // list under half a second into the rest at this pacing. So both are read in the page: the plan
+    // as its task is picked, and the list as the cycle count reaches 1.
+    const textOf = (element: Element): string => (element.textContent ?? '').replace(/\s+/g, ' ').trim();
+    const canvasCards = (): number => document.querySelectorAll('[data-testid="workflow-canvas-card"]').length;
+    let picked: WorkflowCycle['picked'] = null;
+    new MutationObserver((_records, observer) => {
+      const toggle = document.querySelector(`[data-workflow-task-key="${headerToggle}"][data-selected="true"]`);
+      if (picked === null && toggle) {
+        const rect = toggle.getBoundingClientRect();
+        picked = { cards: canvasCards(), visible: rect.width > 0 && rect.height > 0 && getComputedStyle(toggle).visibility !== 'hidden' };
+      }
+      const root = document.documentElement;
+      if (root.getAttribute('data-demo-cycles') !== '1') return;
+      observer.disconnect();
+      const finished = Array.from(document.querySelectorAll('[data-testid="workflows-finished"] [data-testid="workflows-row"]'))
+        .filter((row) => textOf(row).includes('Bump the language toolchains'));
+      const cycle: WorkflowCycle = {
+        picked,
+        state: root.getAttribute('data-demo-choreography'),
+        finishedProjects: finished.flatMap((row) => Array.from(row.querySelectorAll('[data-testid="workflows-row-project"]')).map(textOf)),
+        rows: Array.from(document.querySelectorAll('[data-testid="workflows-row"]')).map(textOf),
+        canvasCards: canvasCards(),
+        bytes: [...bytes],
+        states: [...states],
+      };
+      Object.assign(window, { __workflowCycle: cycle });
+    }).observe(document, { subtree: true, attributes: true, attributeFilter: ['data-selected', 'data-demo-cycles'] });
+  }, { rate: CHOREOGRAPHY_TEST_RATE, headerToggle: PLANNED_HEADER_TOGGLE });
   await gotoScene(page, { view: 'workflow-create', embed: '1', loop: '1' });
-  const plannedCards = page.locator('[data-testid="workflow-canvas-card"]');
-  await expect(plannedCards, 'the plan the recorded turn saved lands on the canvas').toHaveCount(3, { timeout: firstCycleTimeoutMs(SCENES['workflow-create']) });
-  await expect(page.locator(`[data-workflow-task-key="${PLANNED_HEADER_TOGGLE}"][data-selected="true"]`)).toBeVisible({ timeout: 15_000 });
-  await expect(page.locator('html')).toHaveAttribute('data-demo-cycles', '1', { timeout: 30_000 });
+  const captured = await page.waitForFunction(() => (window as unknown as { __workflowCycle?: WorkflowCycle }).__workflowCycle, undefined, { timeout: firstCycleTimeoutMs(SCENES['workflow-create']) });
+  const cycle = await captured.jsonValue();
+  if (!cycle) throw new Error('the first cycle ended with nothing captured');
+  expect(cycle.picked, 'the plan the recorded turn saved lands on the canvas, and its header toggle task is picked').toEqual({ cards: 3, visible: true });
+  expect(cycle.state, 'the cycle ends at rest').toBe('rest');
   // The finished workflow's tasks sit on two projects (the mock reads each started task's projectId),
-  // so its row carries one chip per project: the home project and the other. Read first, while the
-  // list is up: the next cycle's New workflow click leaves it.
-  await expect(
-    page.locator('[data-testid="workflows-finished"] [data-testid="workflows-row"]').filter({ hasText: 'Bump the language toolchains' }).locator('[data-testid="workflows-row-project"]'),
-    'the finished workflow spanning two projects shows two project chips',
-  ).toHaveText(['spring-petclinic', 'online-boutique']);
-  await expect(page.locator('[data-testid="workflows-row"]'), 'the cut leaves the list the frame opened on').toHaveCount(4);
-  await expect(plannedCards).toHaveCount(0);
-  const { bytes, states } = await page.evaluate(() => ({
-    bytes: (window as unknown as { __requestBytes: Array<{ phase: string; bytes: string }> }).__requestBytes,
-    states: (window as unknown as { __agentStates: Array<{ phase: string; state: string }> }).__agentStates,
-  }));
+  // so its row carries one chip per project: the home project and the other.
+  expect(cycle.finishedProjects, 'the finished workflow spanning two projects shows two project chips').toEqual(['spring-petclinic', 'online-boutique']);
+  expect(cycle.rows, 'the cut leaves the list the frame opened on').toHaveLength(4);
+  expect(cycle.canvasCards, 'the cut leaves no planned card').toBe(0);
+  const { bytes, states } = cycle;
   const shown = states.filter((entry) => entry.phase === 'none').map((entry) => entry.state);
   const waiting = shown.indexOf('waiting');
   expect(waiting, `the agent rests waiting on its question (states: ${shown.join(', ')})`).toBeGreaterThanOrEqual(0);
@@ -3623,7 +3680,7 @@ test('view=workflow-create types its recorded request: the agent asks, plans, th
   expect(rawStream, 'the apostrophe typed into the request is echoed in the input box').toMatch(/choice\x1b\[1Cto\x1b\[1Cthe\x1b\[1Cuser's\x1b\[1Cac/);
   expect(streamed, 'the recorded turn saves its plan').toContain('kangentic_save_workflow');
   expect(bytes.filter((entry) => entry.phase === 'in'), 'nothing reaches a terminal while the frame fades back in').toEqual([]);
-  await expect(page.locator('[data-testid="workflows-row"]').filter({ hasText: 'Dark mode' }), `the deleted draft ${WORKFLOW_DARK_MODE} is gone from the list`).toHaveCount(0);
+  expect(cycle.rows.filter((row) => row.toLowerCase().includes('dark mode')), `the deleted draft ${WORKFLOW_DARK_MODE} is gone from the list`).toEqual([]);
   expect(getUnexpectedErrors()).toEqual([]);
 });
 
