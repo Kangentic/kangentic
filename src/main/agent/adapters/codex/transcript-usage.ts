@@ -382,9 +382,11 @@ export function codexTranscriptToolResultTokens(
  * One response's `token_usage_record.usage` as a turn ledger row's usage, or
  * null when it is no record. Codex's `input_tokens` holds the cached input
  * (`TokenUsage::non_cached_input` in its source subtracts it), so fresh input
- * is what is left. `cache_write_input_tokens` was 0 in every capture: it is
- * taken out of the fresh input too, so the three input counts always sum to
- * `input_tokens` whichever way Codex counts a write.
+ * is what is left. `cache_write_input_tokens` is inside `input_tokens` too: a
+ * signed-in 0.174.0 response reported 14,169 input, 0 cached and 14,166
+ * written (`tests/fixtures/codex-0.174.0-subagents-collaboration/`). So it is
+ * taken out of the fresh input, and the three input counts sum to
+ * `input_tokens`.
  */
 export function codexTurnUsage(usage: unknown): TranscriptTurnUsage | null {
   if (!isRecord(usage)) return null;

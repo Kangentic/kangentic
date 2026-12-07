@@ -18,7 +18,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { CodexAdapter } from '../../src/main/agent/adapters/codex/codex-adapter';
 import { resetCodexRolloutHeadsForTests } from '../../src/main/agent/adapters/codex/subagent-usage';
-import { extractTurnSpawnLinks } from '../../src/main/retrieval/conversation/conversation-usage-store';
+import { extractTurnSpawnLinks, extractTurnUsageRecords } from '../../src/main/retrieval/conversation/conversation-usage-store';
 import type { CliPlace } from '../../src/main/agent/shared/cli-target';
 
 const FIXTURES = path.join(__dirname, '..', 'fixtures', 'codex-0.174.0-subagents');
@@ -45,9 +45,15 @@ function dayFolder(day: string): string {
 }
 
 /** Copy a captured rollout into a day folder, through `edit` when the case changes its lines. */
-function place(fixtureName: string, day = '2026/12/07', edit?: (lines: Array<Record<string, unknown>>) => Array<Record<string, unknown>>, asName = fixtureName): string {
+function place(
+  fixtureName: string,
+  day = '2026/12/07',
+  edit?: (lines: Array<Record<string, unknown>>) => Array<Record<string, unknown>>,
+  asName = fixtureName,
+  fixtures = FIXTURES,
+): string {
   const target = path.join(dayFolder(day), asName);
-  const text = fs.readFileSync(path.join(FIXTURES, fixtureName), 'utf8');
+  const text = fs.readFileSync(path.join(fixtures, fixtureName), 'utf8');
   if (edit) {
     const lines = text.split('\n').filter(Boolean).map((line) => JSON.parse(line) as Record<string, unknown>);
     fs.writeFileSync(target, edit(lines).map((line) => `${JSON.stringify(line)}\n`).join(''));
@@ -227,6 +233,78 @@ describe('Codex sub-agent usage', () => {
     place(SESSION_ROLLOUT);
     expect(adapter.statSubagentTranscripts(SESSION_ID, '/unused')).toBeNull();
     expect(await adapter.parseSubagentUsage(SESSION_ID, '/unused')).toMatchObject({ directoryPresent: false, complete: true, turns: [] });
+  });
+
+  /**
+   * `tests/fixtures/codex-0.174.0-subagents-collaboration/` is one signed-in
+   * 0.174.0 session on gpt-6-luna that was asked to spawn one sub-agent. That
+   * model is offered the `collaboration` tools, whose `spawn_agent` answers
+   * with a task path where the stand-in's `multi_agent_v1` call answered with
+   * a thread id. Ids and encrypted payloads are replaced, long texts are cut,
+   * and only the line types the readers use are kept.
+   */
+  describe('a spawn through the collaboration tools', () => {
+    const COLLABORATION = path.join(__dirname, '..', 'fixtures', 'codex-0.174.0-subagents-collaboration');
+    const SUBAGENT = id(15);
+    const COLLABORATION_SESSION = rolloutName('2026-12-07T03-24-16', SESSION_ID);
+    const COLLABORATION_SUBAGENT = rolloutName('2026-12-07T03-24-20', SUBAGENT);
+    const placeCollaboration = (fixtureName: string, edit?: Parameters<typeof place>[2], asName = fixtureName): string =>
+      place(fixtureName, '2026/12/07', edit, asName, COLLABORATION);
+
+    it('puts the sub-agent under the call whose output named its task path, with the cache write a real provider reports', async () => {
+      placeCollaboration(COLLABORATION_SESSION);
+      placeCollaboration(COLLABORATION_SUBAGENT);
+      const parsed = await adapter.parseSubagentUsage(SESSION_ID, '/unused');
+      // 13,952 input tokens, 13,906 of them written to the cache: Codex counts a write inside `input_tokens`.
+      expect(parsed.turns).toEqual([{
+        turnUuid: `${SUBAGENT}:resp_real_10`,
+        subagentId: SUBAGENT,
+        agentType: null,
+        spawnDepth: 1,
+        parentToolUseId: 'call_real_2',
+        ts: Date.parse('2026-12-07T08:24:21.053Z'),
+        model: 'gpt-6-luna',
+        usage: { inputTokens: 46, outputTokens: 5, cacheCreationInputTokens: 13906, cacheReadInputTokens: 0 },
+      }]);
+
+      const transcript = await adapter.parseTranscript(SESSION_ID, '/unused');
+      expect(extractTurnSpawnLinks(transcript.entries, adapter.subagentSpawnToolName).map((link) => link.toolUseId)).toEqual(['call_real_2']);
+      // The session's own three responses: the spawn, the wait, the answer.
+      expect(extractTurnUsageRecords(transcript.entries).map((record) => record.usage)).toEqual([
+        { inputTokens: 3, outputTokens: 37, cacheCreationInputTokens: 14166, cacheReadInputTokens: 0 },
+        { inputTokens: 3, outputTokens: 21, cacheCreationInputTokens: 59, cacheReadInputTokens: 14166 },
+        { inputTokens: 41, outputTokens: 5, cacheCreationInputTokens: 45, cacheReadInputTokens: 14225 },
+      ]);
+    });
+
+    // A task path can be given again once its agent is done, so two sub-agents of one parent can share one.
+    it('hands a task path used twice to its sub-agents in the order they started', async () => {
+      const laterSubagent = id(600);
+      placeCollaboration(COLLABORATION_SESSION, (lines) => {
+        const spawnCall = lines.find((line) => (line.payload as { name?: string }).name === 'spawn_agent') as { payload: Record<string, unknown> };
+        const spawnOutput = lines.find((line) => {
+          const payload = line.payload as { type?: string; call_id?: string };
+          return payload.type === 'function_call_output' && payload.call_id === 'call_real_2';
+        }) as { payload: Record<string, unknown> };
+        return [
+          ...lines,
+          { ...spawnCall, payload: { ...spawnCall.payload, call_id: 'call_again' } },
+          { ...spawnOutput, payload: { ...spawnOutput.payload, call_id: 'call_again' } },
+        ];
+      });
+      placeCollaboration(COLLABORATION_SUBAGENT);
+      placeCollaboration(COLLABORATION_SUBAGENT, (lines) => lines.map((line) => {
+        const payload = line.payload as Record<string, unknown>;
+        if (line.type === 'session_meta') return { ...line, payload: { ...payload, id: laterSubagent } };
+        if (line.type === 'token_usage_record') return { ...line, payload: { ...payload, thread_id: laterSubagent } };
+        return line;
+      }), rolloutName('2026-12-07T03-24-30', laterSubagent));
+      const parsed = await adapter.parseSubagentUsage(SESSION_ID, '/unused');
+      expect(parsed.turns.map((turn) => [turn.subagentId, turn.parentToolUseId])).toEqual([
+        [SUBAGENT, 'call_real_2'],
+        [laterSubagent, 'call_again'],
+      ]);
+    });
   });
 
   // Only the session's own rollout is copied from a host, so the copy's folder never holds a sub-agent's.
