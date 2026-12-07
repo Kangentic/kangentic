@@ -7,7 +7,7 @@ import type {
 } from '../../../../shared/types';
 import type { ParsedIssueLink } from '../../../../shared/issue-reference';
 import { RefusalError, SignInRefusedError } from '../../../../shared/refusal';
-import { networkCode } from '../../shared/network-error';
+import { isNoAnswerStatus, networkCode } from '../../shared/network-error';
 import {
   type AdapterStatus,
   type BoardAdapter,
@@ -75,13 +75,6 @@ function refusalFrom(error: unknown): unknown {
   return new RefusalError(error.providerMessage ?? error.message);
 }
 
-/**
- * A GitLab status that is no answer about one issue: a refused or lapsed sign-in
- * (401, 403), a timeout or rate limit (408, 429), or a server that is down (5xx).
- */
-function isNoAnswerStatus(status: number): boolean {
-  return status === 401 || status === 403 || status === 408 || status === 429 || status >= 500;
-}
 
 /**
  * Board adapter for GitLab Issues, on gitlab.com and self-managed servers. A
