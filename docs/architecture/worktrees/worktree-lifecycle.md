@@ -338,7 +338,8 @@ Every "behind" number the app shows (the Changes panel header, the spawn-time dr
 `kangentic_list_worktrees`) is measured against remote-tracking refs, and until this scheduler
 those refs were only refreshed when someone opened a Changes panel or dropped a task on Done, so a
 project nobody had touched in a week reported week-old counts. `src/main/git/git-fetch-scheduler.ts`
-sweeps the FOCUSED project's remotes on every `PROJECT_OPEN` and then, with the `git.autoFetch`
+sweeps the FOCUSED project's remotes on every project open (`PROJECT_OPEN`, and `openProjectByPath`
+for the project a launch restores or a newly added one) and then, with the `git.autoFetch`
 switch on (the default), 5 minutes (`AUTO_FETCH_INTERVAL_MS`) after the project's last FULL fetch.
 Off, the on-open sweep still runs and nothing follows it.
 
