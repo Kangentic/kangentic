@@ -61,7 +61,7 @@
  *       restore into a column that starts no agent (no session edge fires)
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 // ---------------------------------------------------------------------------
 // Hoisted mocks
@@ -88,8 +88,38 @@ vi.mock('../../src/main/db/database', () => ({ getProjectDb: vi.fn(() => ({})) }
 vi.mock('../../src/main/db/repositories/task-repository', () => ({
   TaskRepository: class {},
 }));
+// The one session record a restore into a parked lane may find as the task's
+// latest. Null elsewhere, so the other tests see a task with no record.
+const { latestRecordState } = vi.hoisted(() => ({
+  latestRecordState: {
+    record: null as null | {
+      id: string;
+      status: string;
+      agent_session_id: string | null;
+      agent_never_ran_at: string | null;
+      launch_failed_at: string | null;
+    },
+  },
+}));
 vi.mock('../../src/main/db/repositories/session-repository', () => ({
-  SessionRepository: class {},
+  SessionRepository: class {
+    getLatestForTask = vi.fn(() => latestRecordState.record);
+    // Mirrors the real compare-and-set for the one seeded record.
+    compareAndUpdateStatus = vi.fn((
+      recordId: string,
+      expectedFrom: string | string[],
+      to: string,
+      extra?: { agent_session_id?: null },
+    ) => {
+      const record = latestRecordState.record;
+      if (!record || record.id !== recordId) return false;
+      const fromList = Array.isArray(expectedFrom) ? expectedFrom : [expectedFrom];
+      if (!fromList.includes(record.status)) return false;
+      record.status = to;
+      if (extra?.agent_session_id === null) record.agent_session_id = null;
+      return true;
+    });
+  },
 }));
 vi.mock('../../src/main/db/repositories/swimlane-repository', () => ({
   SwimlaneRepository: class {},
@@ -915,6 +945,73 @@ describe('task-archive handlers', () => {
 
         expect(mockCleanupTaskSession).not.toHaveBeenCalled();
         expect(mockCleanupTaskResources).not.toHaveBeenCalled();
+      });
+    });
+
+    // -----------------------------------------------------------------------
+    // A fresh start a pause or a quit kept for Resume was built for the column
+    // it queued in. A restore into a column that starts no agent ends it, as a
+    // move into that column does, so Resume there opens on its own prompt.
+    // -----------------------------------------------------------------------
+
+    describe('a kept fresh start on a restore into a lane that starts no agent', () => {
+      function seedKeptFreshStart(): void {
+        latestRecordState.record = {
+          id: 'record-kept-001',
+          status: 'suspended',
+          agent_session_id: 'minted-id',
+          agent_never_ran_at: '2026-01-01T00:00:00.000Z',
+          launch_failed_at: null,
+        };
+      }
+
+      function registerParkedRestore(lane: MockSwimlane, taskId: string): void {
+        swimlaneRepo = createMockSwimlaneRepo([doneLane, lane]);
+        taskRepo = createMockTaskRepo([createMockTask(taskId)]);
+        mockGetProjectRepos.mockReturnValue({
+          tasks: taskRepo,
+          swimlanes: swimlaneRepo,
+          actions: { getTransitionsFor: vi.fn(() => []) },
+          attachments: { deleteByTaskId: vi.fn() },
+        });
+      }
+
+      afterEach(() => {
+        latestRecordState.record = null;
+      });
+
+      it('ends the kept fresh start and gives up its minted agent_session_id in a custom lane', async () => {
+        seedKeptFreshStart();
+        registerParkedRestore(createMockSwimlane('lane-review', { role: null, auto_spawn: false }), 'task-kept-fresh');
+
+        await callHandler(IPC.TASK_UNARCHIVE, { id: 'task-kept-fresh', targetSwimlaneId: 'lane-review' });
+
+        expect(latestRecordState.record?.status).toBe('exited');
+        expect(latestRecordState.record?.agent_session_id).toBeNull();
+      });
+
+      it('leaves a kept resume suspended with its conversation id', async () => {
+        seedKeptFreshStart();
+        if (latestRecordState.record) latestRecordState.record.agent_never_ran_at = null;
+        registerParkedRestore(createMockSwimlane('lane-review', { role: null, auto_spawn: false }), 'task-kept-resume');
+
+        await callHandler(IPC.TASK_UNARCHIVE, { id: 'task-kept-resume', targetSwimlaneId: 'lane-review' });
+
+        expect(latestRecordState.record?.status).toBe('suspended');
+        expect(latestRecordState.record?.agent_session_id).toBe('minted-id');
+      });
+
+      it('does not look at the record when the restore goes to a role=todo lane, which resets the session itself', async () => {
+        seedKeptFreshStart();
+        registerParkedRestore(createMockSwimlane('lane-todo', { role: 'todo', auto_spawn: false }), 'task-kept-todo');
+
+        await expect(
+          callHandler(IPC.TASK_UNARCHIVE, { id: 'task-kept-todo', targetSwimlaneId: 'lane-todo' }),
+        ).resolves.toMatchObject({ id: 'task-kept-todo' });
+
+        expect(mockCleanupTaskSession).toHaveBeenCalledTimes(1);
+        expect(latestRecordState.record?.status).toBe('suspended');
+        expect(latestRecordState.record?.agent_session_id).toBe('minted-id');
       });
     });
 

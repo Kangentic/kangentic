@@ -24,7 +24,15 @@ vi.mock('electron', () => ({
 }));
 vi.mock('../../src/main/db/database', () => ({ getProjectDb: vi.fn(() => ({})) }));
 vi.mock('../../src/main/db/repositories/task-repository', () => ({ TaskRepository: class {} }));
-vi.mock('../../src/main/db/repositories/session-repository', () => ({ SessionRepository: class {} }));
+// A restore into a lane that starts no agent reads the task's latest record
+// (`endKeptFreshStart`). These tasks have none.
+vi.mock('../../src/main/db/repositories/session-repository', () => ({
+  SessionRepository: class {
+    getLatestForTask(): undefined {
+      return undefined;
+    }
+  },
+}));
 vi.mock('../../src/main/db/repositories/swimlane-repository', () => ({ SwimlaneRepository: class {} }));
 vi.mock('../../src/main/db/repositories/action-repository', () => ({ ActionRepository: class {} }));
 vi.mock('../../src/main/db/repositories/attachment-repository', () => ({ AttachmentRepository: class {} }));
