@@ -21,6 +21,7 @@ import { CodexModelCatalogCache, CATALOG_DISCOVERY_WAIT_MS, CATALOG_TTL_MS, FAIL
 import { codexEffortExecArgs } from './command-builder';
 import { codexModelCommand, takesModelCommandArguments } from './model-command';
 import { CodexProgramStatusParser } from './program-status-parser';
+import { CODEX_SUBAGENT_SPAWN_TOOL, parseCodexSubagentUsage, statCodexSubagentTranscripts } from './subagent-usage';
 import { codexTranscriptToolCounts, codexTranscriptToolResultTokens, codexTranscriptUsage } from './transcript-usage';
 import { runCliPrintSummarize, buildSummarizePrompt } from '../../shared/auto-name';
 import { isPlainIdName, placeFromStored, resolveCliTarget, type CliPlace } from '../../shared/cli-target';
@@ -32,6 +33,8 @@ import type {
   SpawnCommandOptions,
   SettingsChangeSpec,
   ParsedTranscript,
+  ParsedSubagentUsage,
+  SubagentTranscriptSignature,
   SummarizeOptions,
   TranscriptPageReadRequest,
   TranscriptPageReadResult,
@@ -601,6 +604,23 @@ export class CodexAdapter implements AgentAdapter {
     const filePath = await this.rolloutFor(input);
     return filePath ? codexTranscriptToolResultTokens(filePath, input.sinceMs, input.untilMs) : null;
   }
+
+  /**
+   * The session's sub-agent rollouts (subagent-usage.ts): each sub-agent is a
+   * thread with a rollout of its own in the shared date folders, named as this
+   * session's by its first line. Over SSH only the session's own rollout is
+   * copied here, so both answer as a session with none.
+   */
+  statSubagentTranscripts(agentSessionId: string, _cwd: string, place?: CliPlace | null): SubagentTranscriptSignature | null {
+    return statCodexSubagentTranscripts(agentSessionId, place ?? null);
+  }
+
+  parseSubagentUsage(agentSessionId: string, _cwd: string, place?: CliPlace | null): Promise<ParsedSubagentUsage> {
+    return parseCodexSubagentUsage(agentSessionId, place ?? null);
+  }
+
+  /** The tool a Codex model spawns a sub-agent with, as a rollout's `function_call` names it. */
+  readonly subagentSpawnToolName = CODEX_SUBAGENT_SPAWN_TOOL;
 
   /** The rollout of a session, found by its id (rollouts are named by id, not by cwd). */
   private async rolloutFor(input: { agentSessionId?: string | null; place?: CliPlace | null }): Promise<string | null> {
