@@ -39,7 +39,7 @@ export const BITBUCKET_OAUTH_CALLBACK_PATH = '/bitbucket/callback';
 /** How long a browser sign-in waits for Bitbucket to hand back. */
 export const BITBUCKET_SIGN_IN_TIMEOUT_MS = 5 * 60 * 1000;
 
-/** Renew a sign-in this long before it lapses (Bitbucket's access tokens last 2 hours). */
+/** Renew a sign-in this long before it lapses (Bitbucket's access tokens last 1 hour). */
 export const BITBUCKET_REFRESH_MARGIN_MS = 5 * 60 * 1000;
 
 /** HTTP timeout for every API call. */

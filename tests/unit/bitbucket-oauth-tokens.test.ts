@@ -11,7 +11,7 @@ import type { BitbucketCredential } from '../../src/main/boards/adapters/bitbuck
 import { clearBitbucketRenewals, freshBitbucketCredential } from '../../src/main/boards/adapters/bitbucket/fresh-credential';
 import { parseBitbucketTokenAnswer, refreshBitbucketTokens } from '../../src/main/boards/adapters/bitbucket/oauth-tokens';
 
-const TWO_HOURS_MS = 2 * 60 * 60 * 1000;
+const ONE_HOUR_MS = 60 * 60 * 1000;
 const NOW = Date.parse('2026-11-17T00:00:00.000Z');
 
 const TOKEN_ANSWER = JSON.stringify({
@@ -62,8 +62,8 @@ describe('parseBitbucketTokenAnswer', () => {
     ['is zero', { access_token: 'a', refresh_token: 'r', expires_in: 0 }],
     ['is negative', { access_token: 'a', refresh_token: 'r', expires_in: -5 }],
     ['is not a number', { access_token: 'a', refresh_token: 'r', expires_in: '7200' }],
-  ])('defaults to two hours when expires_in %s', (_label, answer) => {
-    expect(parseBitbucketTokenAnswer(JSON.stringify(answer), NOW)?.expiresAt).toBe(new Date(NOW + TWO_HOURS_MS).toISOString());
+  ])('defaults to one hour when expires_in %s', (_label, answer) => {
+    expect(parseBitbucketTokenAnswer(JSON.stringify(answer), NOW)?.expiresAt).toBe(new Date(NOW + ONE_HOUR_MS).toISOString());
   });
 
   it.each([

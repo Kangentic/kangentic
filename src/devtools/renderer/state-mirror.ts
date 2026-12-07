@@ -10,6 +10,7 @@ import { useLeftoverProcessesStore } from '../../renderer/stores/leftover-proces
 import { useMobileStore } from '../../renderer/stores/mobile-store';
 import { useMonitorStore } from '../../renderer/stores/monitor-store';
 import { usePopOutStore } from '../../renderer/stores/pop-out-store';
+import { usePrSignInStore } from '../../renderer/stores/pr-sign-in-store';
 import { useProjectStore } from '../../renderer/stores/project-store';
 import { useSessionStore } from '../../renderer/stores/session-store';
 import { useSshStore } from '../../renderer/stores/ssh-store';
@@ -95,6 +96,8 @@ const PREVIEW_STORES: Record<string, ReadableStore> = {
   // Quoted because the file stem is kebab-case (pop-out-store.ts); the
   // completeness test matches the key to the filename stem.
   'pop-out': usePopOutStore,
+  // Quoted because the file stem is kebab-case (pr-sign-in-store.ts).
+  'pr-sign-in': usePrSignInStore,
   project: useProjectStore,
   session: useSessionStore,
   ssh: useSshStore,

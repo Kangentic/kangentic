@@ -85,7 +85,7 @@ The pattern intentionally mirrors `src/main/agent/adapters/` (one folder per CLI
 | `downloadImages(markdownBody)` | yes | Download inline markdown images referenced in an issue body. |
 | `downloadFileAttachments(...)` | optional | Download authenticated file attachments. Takes `Array<FileAttachmentRef>` (see below). Implemented by Azure DevOps for `AttachedFile` relations, by Asana for inline images and uploaded attachments, by Trello for uploaded attachments (the OAuth header goes only to Trello's own download address), and by Obsidian for files embedded in a note (copied from the vault on disk). |
 | `resolveLabel(repository)` | optional | Resolve a human-readable display label from a repository identifier, called by the backlog handler after a source is added (Asana: project GID to project name; Linear: team key to team name; Trello: board short link to board name). Best-effort: returning `null`, or throwing, keeps the label the URL parser built. |
-| `keepSignInAlive(now?)` | optional | Renew every saved browser sign-in that is due, so its refresh token does not lapse while nothing is imported. Implemented by Linear, Jira and GitLab. A refused or unanswered renewal resolves; only a failure nobody expected rejects. See [What expires](#what-expires). |
+| `keepSignInAlive(now?)` | optional | Renew every saved browser sign-in that is due, so its refresh token does not lapse while nothing is imported. Implemented by Linear, Jira, GitLab and Bitbucket. A refused or unanswered renewal resolves; only a failure nobody expected rejects. See [What expires](#what-expires). |
 | `getIssue(link)` | optional | Look up one issue a task is being linked to (#1317) and answer `found` with its title and canonical link, `not-found` (the link is refused), or `unavailable` (the link is kept without a title, filled in on a later project open). GitHub asks `gh` and Azure DevOps asks `az`, with the identities the PR connectors use, so neither needs a Backlog source. Jira, Linear and GitLab use the saved sign-in for the link's site or workspace, and answer `unavailable` with none. Jira and GitLab answer 404 when the sign-in cannot see the issue as well as when it is missing, so `not-found` covers both. Trello has none. A link can be a pull request that is not the task's own (#1369, `link.pullRequest`): `gh issue view` answers for a GitHub PR as it does for an issue, GitLab reads the merge request instead of the issue of that number, and Azure DevOps asks `az repos pr show` instead of the work item. Read-only: Kangentic writes nothing to a tracker. |
 | `authenticate(input)` | optional | Future: PAT / OAuth flow. Not wired to any IPC handler yet. |
 | `listProjects(credentials)` | optional | Future: list boards/projects the user can pick from. |
@@ -381,6 +381,7 @@ user's own sign-in, on the provider's terms:
 | Linear | A 24 hour access token and a refresh token | No refresh for 30 days. Each refresh starts a new 30 days, and plain API calls do not |
 | Jira | A one hour access token and a refresh token | No refresh for 90 days |
 | GitLab | A 2 hour access token and a refresh token | GitLab documents no end for the refresh token |
+| Bitbucket | A one hour access token and a refresh token | No refresh for 3 months. An API token or HTTP access token ends on the date the user gave it |
 
 **The keep-alive pass.** Before this pass, an adapter renewed a sign-in only when an import read
 through it, so a user who opened Kangentic daily and imported from Linear monthly was signed out. Two minutes after
@@ -394,7 +395,7 @@ stays closed for the provider's whole window.
   reads its own credential file and returns. Otherwise one token request per sign-in per week.
   Jira's goes through kangentic.com's refresh route like any other Jira refresh.
 - **A refusal is not handled twice.** Linear forgets a sign-in whose refresh token it refuses, as
-  on an import. Jira and GitLab keep theirs, and the next Import shows Connect. No toast: nothing
+  on an import. Jira, GitLab and Bitbucket keep theirs, and the next Import shows Connect. No toast: nothing
   the user asked for failed.
 - **Failures.** A provider that is down or a network that is gone is skipped and tried again on
   the next pass. Anything else is reported once per run with the provider as its tag

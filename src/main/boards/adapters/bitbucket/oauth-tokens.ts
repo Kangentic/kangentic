@@ -1,8 +1,8 @@
 import { BitbucketHttpError, bitbucketMessageFrom } from './bitbucket-error';
 import { BITBUCKET_OAUTH_REFRESH_URL, BITBUCKET_REQUEST_TIMEOUT_MS } from './constants';
 
-/** Bitbucket's access token lifetime (2 hours), for an answer with no usable `expires_in`. */
-const DEFAULT_ACCESS_TOKEN_LIFETIME_SECONDS = 2 * 60 * 60;
+/** Bitbucket's access token lifetime (1 hour), for an answer with no usable `expires_in`. */
+const DEFAULT_ACCESS_TOKEN_LIFETIME_SECONDS = 60 * 60;
 
 export interface BitbucketTokenSet {
   accessToken: string;
