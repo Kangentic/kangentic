@@ -371,7 +371,9 @@ session manager announces it (`'transcript-path'`) and `persistHookTranscriptPat
     listener runs during a quit.
   - **At its insert.** A spawn that queued, or whose terminal failed to start, is marked as it is
     written, on both chokepoints, and its promotion to running takes the mark off. So a queued
-    record a quit or a crash orphans still reads as never run. Startup recovery and auto-spawn now
+    record a quit or a crash orphans still reads as never run. A clean quit and a pause keep that
+    record `suspended` with its mark and its prompt (`settleQueuedRecord` with `'keep'`), where
+    they once exited it and gave up its id. Startup recovery and auto-spawn now
     write a queued spawn's record `queued`, as the board path does, where they wrote `running`.
 
   Freshness comes from the spawn itself, never from a row's shape alone: only a launch that minted

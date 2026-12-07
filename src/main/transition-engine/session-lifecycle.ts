@@ -14,15 +14,21 @@ import { releaseViewportOverridesForSession } from '../browser/viewport-override
 //
 // Valid transitions:
 //   queued     → running    (slot opened)
-//   queued     → exited     (cancelled before start)
+//   queued     → exited     (a fresh start a move or a respawn took out of its
+//                            wait, or a record with no id yet)
 //   queued     → suspended  (a queued resume keeping its conversation through a
 //                            quit, a pause or a move; it keeps the column it owes
 //                            its prompt in, `prompt_owed_swimlane_id`, written
-//                            when it queued and cleared only by its promotion)
+//                            when it queued and cleared only by its promotion.
+//                            Also a queued fresh start a quit or a pause
+//                            interrupted: it keeps its never-ran mark and its
+//                            prompt, which the next start opens on)
 //   running    → suspended  (user pause, move to Done, auto_spawn=false, or a
 //                            PTY exit during app shutdown via onExit hardening)
 //   running    → exited     (Claude exits naturally, crash, killed)
-//   suspended  → exited     (replaced by new session on resume)
+//   suspended  → exited     (replaced by new session on resume; also a kept
+//                            fresh start whose task moved into a column that
+//                            starts no agent, `endKeptFreshStart`)
 //   orphaned   → exited     (recovery dedup, or failed recovery)
 //   orphaned   → suspended  (pause-on-restart setting upgrades crashed sessions)
 //   exited     → suspended  (preserve for future resume on move to Done; also
@@ -109,12 +115,14 @@ export function markRecordSuspended(
 }
 
 /**
- * Mark a queued resume suspended. `markRecordSuspended` refuses a queued record
- * on purpose: a queued record has usually never run. This one has a conversation,
- * and retiring the record it resumed happened when it queued, so it is the only
- * record left that says how to get back to it.
+ * Mark a queued record suspended. `markRecordSuspended` refuses a queued record
+ * on purpose, so that keeping one is always a decision made here
+ * (`settleQueuedRecord`). A queued resume has a conversation, and retiring the
+ * record it resumed happened when it queued, so it is the only record left that
+ * says how to get back to it. A queued fresh start a quit or a pause interrupted
+ * has the prompt its task is still owed.
  */
-export function suspendQueuedResume(
+export function suspendQueuedRecord(
   sessionRepo: SessionRepository,
   recordId: string,
   suspendedBy: SuspendedBy,
@@ -128,21 +136,81 @@ export function suspendQueuedResume(
 }
 
 /**
- * Settle a queued record whose session is ending before it started. A fresh
- * start never ran, so it exits and gives up the id minted for it: that id names
- * a conversation no CLI wrote, and the resume guard needs an agent's own report
- * to tell, so a later spawn would `--resume` into "No conversation found". A
- * resume keeps its conversation: a task queued for its column's slot must come
- * back to the same one after a quit or a pause, and only a suspended record does.
+ * What a queued record is waiting to do, read off its row and nothing else:
+ *
+ * - `resume`: it names a conversation an earlier launch wrote.
+ * - `fresh-start`: it names the id minted for it, under which no CLI has run.
+ *   Every queued launch that mints its id is marked at its insert
+ *   (`agent_never_ran_at`), and a resume never is: the mark needs an id no
+ *   other row of the task holds.
+ * - `unnamed`: it has no id yet, so nothing could be resumed or replayed by it.
+ *
+ * The row decides because the session's own `resuming` flag once did, and a
+ * recovery that registered a prompted resume as a fresh start lost its
+ * conversation at the next quit.
+ */
+export type QueuedRecordKind = 'resume' | 'fresh-start' | 'unnamed';
+
+export function queuedRecordKind(
+  record: Pick<SessionRecord, 'agent_session_id' | 'agent_never_ran_at'>,
+): QueuedRecordKind {
+  if (!record.agent_session_id) return 'unnamed';
+  return record.agent_never_ran_at ? 'fresh-start' : 'resume';
+}
+
+/**
+ * What a settle does with a queued fresh start:
+ *
+ * - `keep`: the wait was interrupted and the task is still owed its agent (a
+ *   quit, a pause). The record stays, suspended, with its id, its never-ran
+ *   mark and its prompt. The resume guard reads that mark as a conversation
+ *   that never started and opens the next launch on the recorded prompt, the
+ *   way a crash has always recovered one.
+ * - `end`: the task left the wait (a move, a respawn). Whatever starts next
+ *   builds its own opening, so the record exits and gives up the minted id.
+ */
+export type QueuedFreshStartFate = 'keep' | 'end';
+
+/**
+ * Settle a queued record whose session is ending before it started.
+ *
+ * A resume always keeps its conversation: the record it resumed was retired
+ * when it queued, so this one is the only record left that knows the way back,
+ * and only a suspended record is gathered by the next launch. A fresh start
+ * follows `freshStartFate`. A record with no id exits: it names nothing to come
+ * back to.
  */
 export function settleQueuedRecord(
   sessionRepo: SessionRepository,
-  record: Pick<SessionRecord, 'id' | 'agent_session_id'>,
-  resuming: boolean,
+  record: Pick<SessionRecord, 'id' | 'agent_session_id' | 'agent_never_ran_at'>,
   suspendedBy: SuspendedBy,
+  freshStartFate: QueuedFreshStartFate,
 ): boolean {
-  if (resuming && record.agent_session_id) return suspendQueuedResume(sessionRepo, record.id, suspendedBy);
+  const kind = queuedRecordKind(record);
+  if (kind === 'resume' || (kind === 'fresh-start' && freshStartFate === 'keep')) {
+    return suspendQueuedRecord(sessionRepo, record.id, suspendedBy);
+  }
   return markRecordExited(sessionRepo, record.id, { agent_session_id: null });
+}
+
+/**
+ * End a fresh start that a quit or a pause kept (`settleQueuedRecord` with
+ * `'keep'`) when its task moves into a column that starts no agent. Its prompt
+ * was built for the column it queued in, and a Resume in the new column would
+ * open on it there. It exits and gives up its minted id, as a move ends a
+ * queued one. A row that names a conversation, or a launch that failed
+ * (`launch_failed_at`, which keeps its prompt wherever the task goes), is left
+ * alone. True when the row was ended.
+ */
+export function endKeptFreshStart(
+  sessionRepo: SessionRepository,
+  record: Pick<SessionRecord, 'id' | 'status' | 'agent_session_id' | 'agent_never_ran_at' | 'launch_failed_at'>,
+): boolean {
+  if (record.status !== 'suspended' || record.launch_failed_at || queuedRecordKind(record) !== 'fresh-start') return false;
+  return sessionRepo.compareAndUpdateStatus(record.id, 'suspended', 'exited', {
+    exited_at: new Date().toISOString(),
+    agent_session_id: null,
+  });
 }
 
 /**

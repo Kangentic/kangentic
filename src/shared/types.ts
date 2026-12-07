@@ -9412,7 +9412,12 @@ export interface SpawnSessionInput {
   env?: Record<string, string>;
   statusOutputPath?: string; // path for the status bridge JSON file
   eventsOutputPath?: string; // path for the event bridge JSONL file (activity log)
-  /** True when this session is resuming a previous Claude conversation. */
+  /**
+   * True when this session's command resumes an earlier conversation, whether
+   * or not it also carries a prompt. A fact about the command, read as one by
+   * the launch-failure mark, the "No conversation found" check and the usage
+   * reader. Never set it to shape the activity seed: that is `seedIdle`.
+   */
   resuming?: boolean;
   /**
    * Who started a resuming session, when it was not a person: `'recovery'`,
@@ -9522,7 +9527,9 @@ export interface SpawnSessionInput {
   /**
    * Start the session idle rather than seeded as thinking, for a fresh task
    * spawn that carries no prompt: an agent launched while its worktree's setup
-   * script runs, whose first prompt is typed in once the script ends.
+   * script runs, whose first prompt is typed in once the script ends, and a
+   * startup recovery that starts fresh with nothing to open on. A resume seeds
+   * idle through `resuming` and needs no flag here.
    */
   seedIdle?: boolean;
   /**

@@ -680,10 +680,27 @@ export class SessionRepository {
    * structurally impossible. An isolated column resumes its own session while the
    * main session records stay untouched. Uses `IS ?` so a null param matches the
    * main-session rows (`isolated_swimlane_id IS NULL`).
+   *
+   * It passes over an exited row that names no conversation and that
+   * Kangentic's own marks prove never ran one (`agent_never_ran_at`, or
+   * `prompt_owed_swimlane_id`, which only a queued record carries). Such a row
+   * is what a queued launch leaves when a move ends its wait
+   * (`settleQueuedRecord`, `endKeptFreshStart`), and what a wrongly settled replay left on top of
+   * a live conversation. Stopping at it started a fresh agent over a
+   * conversation an older row still names. The skip reads `status` too, so a
+   * caller that retires the answer never passes over a row still in use.
+   *
+   * A row with no id and neither mark is NOT passed over: it is an agent whose
+   * id was never captured, and the task's newest work may be in it, so the
+   * caller starts fresh as it always has.
    */
   getLatestForTaskByTypeAndIsolation(taskId: string, sessionType: string, isolatedSwimlaneId: string | null): SessionRecord | undefined {
     return this.db.prepare(
-      `SELECT * FROM sessions WHERE task_id = ? AND session_type = ? AND isolated_swimlane_id IS ? ORDER BY started_at DESC LIMIT 1`
+      `SELECT * FROM sessions
+       WHERE task_id = ? AND session_type = ? AND isolated_swimlane_id IS ?
+         AND NOT (status = 'exited' AND agent_session_id IS NULL
+                  AND (agent_never_ran_at IS NOT NULL OR prompt_owed_swimlane_id IS NOT NULL))
+       ORDER BY started_at DESC LIMIT 1`
     ).get(taskId, sessionType, isolatedSwimlaneId) as SessionRecord | undefined;
   }
 

@@ -167,7 +167,6 @@ function registerWithQueuedSession(task: { id: string; title: string }) {
       kill: vi.fn(async () => {}),
       markStartBlocked: vi.fn(),
       retireRefusedStart: vi.fn(),
-      isResuming: vi.fn(() => false),
       getActivityCache: vi.fn(() => ({})),
       getPendingDraft: vi.fn(() => null),
       on: vi.fn((event: string, handler: (...args: unknown[]) => unknown) => {

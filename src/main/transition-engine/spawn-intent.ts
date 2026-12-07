@@ -105,6 +105,9 @@ export function resolveSpawnIntent(options: SpawnIntentOptions): SpawnIntent {
     isolatedSwimlaneId = null, forceFresh = false,
   } = options;
 
+  // The lookup passes over a newest row that never ran and names no
+  // conversation, so a queued launch a move ended does not hide the
+  // conversation under it.
   const match = sessionRepo?.getLatestForTaskByTypeAndIsolation(taskId, sessionType, isolatedSwimlaneId);
   // forceFresh ('always_spawn_new' columns) spawns fresh even when a resumable
   // record exists, but still retires that prior record so it does not linger or

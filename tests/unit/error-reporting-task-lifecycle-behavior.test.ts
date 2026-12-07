@@ -139,7 +139,6 @@ describe('handleTaskMove failures', () => {
         suspend: vi.fn(async () => {}),
         drainQueue: vi.fn(),
         columnBlocks: vi.fn(() => false),
-        isResuming: vi.fn(() => false),
         holdColumnSlot: vi.fn(() => () => undefined),
         getSession: vi.fn((id: string) => ({ id, status: 'running' })),
         findLiveSessionByTaskId: vi.fn(() => null),

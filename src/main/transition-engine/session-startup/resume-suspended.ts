@@ -559,8 +559,10 @@ export async function resumeSuspendedSessions(
   const spawnInputs: Array<PreparedSpawn & { record: SessionRecord; task: Task }> = [];
 
   for (const { record, task } of toProcess) {
-    // Whether the record has a conversation to resume: read in the try below,
-    // and false until then, so a preparation that throws ahead of it retires.
+    // Whether the record has a conversation to resume. Read first in the try
+    // below, ahead of everything that can throw, so a preparation that fails
+    // never retires a record that names a conversation. False only if the
+    // lookup itself throws.
     let canResume = false;
     // A resume that cannot be prepared keeps its conversation: the card shows
     // Resume and the next launch tries again, rather than a fresh agent
@@ -577,10 +579,18 @@ export async function resumeSuspendedSessions(
         console.log(`[SESSION_RECOVERY] Left session ${record.id} (task ${task.id}) as it is: it changed while its resume was prepared`);
       }
     };
-    // Says only what was done: a preparation that throws before the check above
-    // retires without knowing whether the record had a conversation.
     const giveUpOutcome = (): string => (canResume ? 'keeping its session resumable' : 'retiring its record');
     try {
+      // Decide whether to resume or start fresh. The lookup matches type AND
+      // isolation, so a main-vs-isolated mismatch cannot happen. The adapter
+      // isn't known yet, so it uses the record's session_type (captured at
+      // spawn) and its isolation. A record of another agent than the column
+      // runs is matched to that agent's own conversation in prepareAgentSpawn
+      // (resumeForAgent). The lookup passes over a newest row that never ran
+      // and names no conversation.
+      const typeMatch = sessionRepo.getLatestForTaskByTypeAndIsolation(record.task_id, record.session_type, record.isolated_swimlane_id);
+      canResume = isResumeEligible(typeMatch);
+
       if (!fs.existsSync(record.cwd)) {
         if (isWorktreeMissing(task)) {
           // The branch is intact, so the task stays as it is, not running, and
@@ -604,14 +614,6 @@ export async function resumeSuspendedSessions(
 
       const swimlane = laneMap.get(task.swimlane_id) ?? null;
 
-      // Decide whether to resume or start fresh. The lookup matches type AND
-      // isolation, so a main-vs-isolated mismatch cannot happen. The adapter
-      // isn't known yet, so it uses the record's session_type (captured at
-      // spawn) and its isolation. A record of another agent than the column
-      // runs is matched to that agent's own conversation in prepareAgentSpawn
-      // (resumeForAgent).
-      const typeMatch = sessionRepo.getLatestForTaskByTypeAndIsolation(record.task_id, record.session_type, record.isolated_swimlane_id);
-      canResume = isResumeEligible(typeMatch);
       // recordId enables prepareAgentSpawn's resume-time id reconcile against
       // the matched record's own status.json (a /clear fork right before the
       // shutdown suspend can leave agent_session_id one id behind); recordCwd
@@ -774,17 +776,21 @@ export async function resumeSuspendedSessions(
           agentSessionId: input.agentSessionId,
           isolatedSwimlaneId: input.record.isolated_swimlane_id,
           permissionMode: input.permissionMode,
-          // Recovery spawns carry no initial prompt, so the agent comes up
-          // waiting for the user: a resume sits at a quiet prompt, a fresh spawn
-          // at a blank one. Mark resuming so the activity engine seeds idle, not
-          // 'thinking' (the documented orphan-recovery contract). The exceptions
-          // open on a prompt and work on it, so they seed as a prompted spawn: a
-          // conversation the agent deleted opens on the recap, a launch that
-          // never ran on its own prompt, and a queued resume that never ran on
-          // the column message it owes. The command is already built, so this
-          // flag does not alter it - it only drives the seed and the resume
-          // overlay.
-          resuming: !input.prompt,
+          // Whether the command resumes a conversation, as the preparation
+          // decided it. Never a stand-in for the activity seed: a queued
+          // record's settle, the launch-failure mark, the "No conversation
+          // found" check and the usage reader all read this flag as the fact
+          // it names. A replay of an owed column message is a resume that
+          // carries a prompt, and registered as a fresh start it lost its
+          // conversation at the next quit.
+          resuming: input.resumed,
+          // The seed, asked for by its own name. A resume seeds idle through
+          // `resuming`, as the board's prompted resume does. A fresh start with
+          // no prompt (a launch that never ran and owed none) waits at a blank
+          // prompt, so it seeds idle too. A fresh start that opens on a prompt
+          // (a recap, a never-run launch's own prompt) works on it at once and
+          // seeds thinking.
+          seedIdle: !input.prompt,
           // Kangentic brought this agent back after a quit, a crash or a pty
           // host loss: its background commands died with the old process,
           // which workflow recovery reads off the resume (`resumedBy`).
@@ -906,14 +912,20 @@ export async function resumeSuspendedSessions(
         });
       }
       try {
-        if ((input.remote || input.owedPromptReplayed) && !isAbortError(result.reason)) {
-          // A spawn onto a host that threw is the host or its link, not the conversation: that lives on
-          // the host, and a retry after the link is back resumes it. Retiring would turn a paused card
-          // into an ended one for a fault that mends itself. (A PTY spawn that reaches the host and
-          // fails resolves as an exited session instead and does not come through here.) A replay of
-          // an owed column message is kept too: its record is the only place that message lives.
+        const keepsSomethingToComeBackTo = input.resumed || input.owedPromptReplayed || Boolean(input.remote);
+        if (keepsSomethingToComeBackTo && !isAbortError(result.reason)) {
+          // A resume that failed to start is a fault of this launch (a refused command, a shell that
+          // would not start), not of the conversation. Retired, its record is gathered by no later
+          // launch, and the auto-spawn pass starts a fresh agent over it. Kept, the card shows Resume
+          // with the reason a refused start left on it, and the next launch tries again. A replay of
+          // an owed column message is kept for the same reason: its record is the only place that
+          // message lives. So is a spawn onto a host that threw: the conversation lives on the host,
+          // and a retry after the link is back resumes it. (A PTY spawn that reaches the host and
+          // fails resolves as an exited session instead and does not come through here.)
           await withTaskLock(input.task.id, async () => keepResumableIfUnchanged(input.record, input.task));
         } else {
+          // A fresh start had no conversation to keep, and an abort means a move, a reset or a
+          // close took the task over: that path finds the id on the retired row.
           retireRecord(sessionRepo, input.record.id);
         }
       } catch (updateErr) {

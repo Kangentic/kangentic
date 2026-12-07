@@ -223,7 +223,6 @@ function createMockContext() {
     sessionManager: {
       drainQueue: vi.fn(),
       columnBlocks: vi.fn(() => false),
-      isResuming: vi.fn(() => false),
       holdColumnSlot: vi.fn(() => () => undefined),
       listSessions: vi.fn(() => []),
       getSession: vi.fn(() => null),
