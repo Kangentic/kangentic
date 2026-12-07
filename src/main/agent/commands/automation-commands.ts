@@ -498,10 +498,8 @@ function systemColumnRefusal(
     wayOut = 'Put it on a column that starts an agent.';
   } else if (column.role === 'done') {
     wayOut = `Put it on the ${englishText(AUTOMATION_TRIGGER_LABELS.exit)} of the column before ${column.name}.`;
-  } else if (column.role === 'todo') {
-    wayOut = `Put it on the next column's ${englishText(AUTOMATION_TRIGGER_LABELS.enter)}.`;
   } else {
-    wayOut = 'Put it on another column.';
+    wayOut = `Put it on the next column's ${englishText(AUTOMATION_TRIGGER_LABELS.enter)}.`;
   }
   return `"${typeLabel}" can't go on ${column.name}'s ${triggerLabel}: ${whyInSentence} ${wayOut}`;
 }
