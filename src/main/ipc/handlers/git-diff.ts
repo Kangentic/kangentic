@@ -19,7 +19,7 @@ import { fetchAllRemotesIfStale } from '../../git/fetch-throttle';
 import { countLocalOnlyCommits } from '../../git/local-only-commits';
 import { commitsMissingFromRemotes } from '../../git/remote-presence';
 import { resolveTaskChanges, TASK_CHANGES_MAX_COMMITS } from '../../git/task-changes';
-import { commitWebLinks } from '../../pr/pr-registry';
+import { commitWebLinks, pullRequestSignInsMissing } from '../../pr/pr-registry';
 import { retrievalClient } from '../../retrieval/retrieval-client';
 import { getProjectRepos, resolveProjectContext } from '../helpers/project-repos';
 import { handlerStepReporter } from '../helpers/handler-step-report';
@@ -460,6 +460,13 @@ export function registerGitDiffHandlers(context: IpcContext): void {
   // Unqueued, like the branch summary: an interactive refresh. Never fetches.
   ipcMain.handle(IPC.GIT_WORK_STATE, (_, input: GitWorkStateInput): Promise<GitWorkState | null> => {
     return readGitWorkState(input);
+  });
+
+  // A read of saved sign-ins for the PR pills' tips: which links' hosts are not connected.
+  ipcMain.handle(IPC.GIT_PR_SIGN_INS_MISSING, (_, prUrls: unknown): Promise<Record<string, string>> => {
+    if (!Array.isArray(prUrls)) return Promise.resolve({});
+    const links = prUrls.filter((prUrl): prUrl is string => typeof prUrl === 'string' && prUrl.length > 0).slice(0, 500);
+    return pullRequestSignInsMissing(links);
   });
 
   // The Command Terminal's branch pill re-derives from this on reattach and on

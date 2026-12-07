@@ -122,6 +122,7 @@ import { prRefreshScheduler } from './pr/pr-refresh-scheduler';
 import { gitFetchScheduler } from './git/git-fetch-scheduler';
 import { signInKeepAlive } from './boards/sign-in-keep-alive';
 import { warmGitLabCredentialCache } from './boards/adapters/gitlab/credential-store';
+import { warmBitbucketCredentialCache } from './boards/adapters/bitbucket/credential-store';
 import { prReporter } from './pr/pr-report';
 import { retrievalService } from './retrieval/retrieval-service';
 import { lineCountClient } from './git/line-count/line-count-client';
@@ -2692,6 +2693,9 @@ app.whenReady().then(async () => {
   // saved sign-in, and its remote check is synchronous, so the sign-ins are read
   // into its cache once here. Until then such a server's PR link degrades, never clears.
   warmGitLabCredentialCache().catch((error: unknown) => prReporter.report(error, { tags: { stage: 'gitlab_credential_warm' } }));
+  // The same for the Bitbucket pull request connector, which recognizes a Data
+  // Center server by its saved sign-in and builds its links from the saved base URL.
+  warmBitbucketCredentialCache().catch((error: unknown) => prReporter.report(error, { tags: { stage: 'bitbucket_credential_warm' } }));
 
   // Load React DevTools extension in development (fire-and-forget, after window is visible)
   if (!app.isPackaged) {

@@ -140,6 +140,30 @@ msgstr "Atlassian 的回應中沒有重新整理權杖。"
 msgid "Available system memory at the time: {availableMb} MB."
 msgstr "當時可用的系統記憶體：{availableMb} MB。"
 
+#: src/main/boards/adapters/bitbucket/oauth.ts
+#, fuzzy
+msgctxt "Bitbucket sign-in browser page"
+msgid "Bitbucket sign-in did not finish. Return to Kangentic to try again."
+msgstr "Bitbucket 登入未完成。請返回 Kangentic 再試一次。"
+
+#: src/main/boards/adapters/bitbucket/oauth.ts
+#, fuzzy
+msgctxt "Bitbucket connect error"
+msgid "Bitbucket sign-in timed out."
+msgstr "Bitbucket 登入逾時。"
+
+#: src/main/boards/adapters/bitbucket/oauth.ts
+#, fuzzy
+msgctxt "Bitbucket connect error"
+msgid "Bitbucket sign-in was declined."
+msgstr "Bitbucket 登入遭到拒絕。"
+
+#: src/main/boards/adapters/bitbucket/oauth.ts
+#, fuzzy
+msgctxt "Bitbucket connect error"
+msgid "Bitbucket's answer had no refresh token."
+msgstr "Bitbucket 的回應中沒有重新整理權杖。"
+
 #: src/main/index.ts
 msgid "Close"
 msgstr "關閉"
@@ -162,6 +186,12 @@ msgstr "複製圖片"
 msgctxt "Jira connect error"
 msgid "Could not open the browser for Atlassian sign-in."
 msgstr "無法開啟瀏覽器進行 Atlassian 登入。"
+
+#: src/main/boards/adapters/bitbucket/oauth.ts
+#, fuzzy
+msgctxt "Bitbucket connect error"
+msgid "Could not open the browser for Bitbucket sign-in."
+msgstr "無法開啟瀏覽器進行 Bitbucket 登入。"
 
 #: src/main/boards/adapters/gitlab/oauth.ts
 msgctxt "GitLab connect error"
@@ -219,6 +249,12 @@ msgctxt "Trello connect error"
 msgid "Kangentic's sign-in page failed."
 msgstr "Kangentic 的登入頁面發生錯誤。"
 
+#: src/main/boards/adapters/bitbucket/oauth.ts
+#, fuzzy
+msgctxt "Bitbucket connect error"
+msgid "Kangentic's sign-in service failed."
+msgstr "Kangentic 的登入服務失敗。"
+
 #: src/main/boards/adapters/jira/oauth.ts
 #, fuzzy
 msgctxt "Jira connect error"
@@ -265,6 +301,12 @@ msgstr "沒有空閒的本機連接埠可用於 GitLab 登入。"
 msgctxt "Jira connect error"
 msgid "No local port was free for the Atlassian sign-in."
 msgstr "沒有可用於 Atlassian 登入的本機連接埠。"
+
+#: src/main/boards/adapters/bitbucket/oauth.ts
+#, fuzzy
+msgctxt "Bitbucket connect error"
+msgid "No local port was free for the Bitbucket sign-in."
+msgstr "沒有可用於 Bitbucket 登入的本機連接埠。"
 
 #: src/main/boards/adapters/trello/oauth.ts
 #, fuzzy
@@ -333,6 +375,12 @@ msgstr "工作階段當機：{label}"
 msgctxt "Jira connect error"
 msgid "Sign in with Atlassian is not available in this build."
 msgstr "此版本不支援使用 Atlassian 登入。"
+
+#: src/main/boards/adapters/bitbucket/oauth.ts
+#, fuzzy
+msgctxt "Bitbucket connect error"
+msgid "Sign in with Bitbucket is not available in this build."
+msgstr "此版本無法使用 Bitbucket 登入。"
 
 #: src/main/boards/adapters/gitlab/oauth.ts
 msgctxt "GitLab connect error"
@@ -405,6 +453,12 @@ msgstr "Trello 登入已遭拒絕。"
 #: src/main/window-open-policy.ts
 msgid "Unknown site"
 msgstr "未知網站"
+
+#: src/main/boards/adapters/bitbucket/oauth.ts
+#, fuzzy
+msgctxt "Bitbucket sign-in browser page"
+msgid "You can close this tab and return to Kangentic."
+msgstr "您可以關閉此分頁並返回 Kangentic。"
 
 #: src/main/boards/adapters/gitlab/oauth.ts
 msgctxt "GitLab sign-in browser page"

@@ -628,6 +628,7 @@ const api: ElectronAPI = {
     prefetchRemotes: (checkPath) => ipcRenderer.invoke(IPC.GIT_PREFETCH_REMOTES, checkPath),
     branchSummary: (input) => ipcRenderer.invoke(IPC.GIT_BRANCH_SUMMARY, input),
     workState: (input) => ipcRenderer.invoke(IPC.GIT_WORK_STATE, input),
+    prSignInsMissing: (prUrls) => ipcRenderer.invoke(IPC.GIT_PR_SIGN_INS_MISSING, prUrls),
     worktreeHead: (input) => ipcRenderer.invoke(IPC.GIT_WORKTREE_HEAD, input),
     commitGraph: (input) => ipcRenderer.invoke(IPC.GIT_COMMIT_GRAPH, input),
     taskChanges: (input) => ipcRenderer.invoke(IPC.GIT_TASK_CHANGES, input),
@@ -911,6 +912,14 @@ const api: ElectronAPI = {
       signIn: (site) => ipcRenderer.invoke(IPC.BOARDS_GITLAB_SIGN_IN, site),
       reopenSignIn: () => ipcRenderer.invoke(IPC.BOARDS_GITLAB_REOPEN_SIGN_IN),
       cancelSignIn: () => ipcRenderer.invoke(IPC.BOARDS_GITLAB_CANCEL_SIGN_IN),
+    },
+    bitbucket: {
+      authStatus: (target) => ipcRenderer.invoke(IPC.BOARDS_BITBUCKET_AUTH_STATUS, target),
+      detectServer: (siteOrUrl) => ipcRenderer.invoke(IPC.BOARDS_BITBUCKET_DETECT_SERVER, siteOrUrl),
+      connectToken: (input) => ipcRenderer.invoke(IPC.BOARDS_BITBUCKET_CONNECT_TOKEN, input),
+      signIn: () => ipcRenderer.invoke(IPC.BOARDS_BITBUCKET_SIGN_IN),
+      reopenSignIn: () => ipcRenderer.invoke(IPC.BOARDS_BITBUCKET_REOPEN_SIGN_IN),
+      cancelSignIn: () => ipcRenderer.invoke(IPC.BOARDS_BITBUCKET_CANCEL_SIGN_IN),
     },
   },
 

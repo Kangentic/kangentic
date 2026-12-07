@@ -5802,6 +5802,19 @@
           createPullRequestBlocked: null,
         }, seeded || {});
       },
+      // Test hook: window.__mockPrSignInsMissing = { '<PR url>': '<host name>' } names
+      // the links whose host has no sign-in. Unseeded, every host is connected. Every
+      // call is recorded in window.__mockPrSignInsMissingCalls.
+      prSignInsMissing: async function (prUrls) {
+        window.__mockPrSignInsMissingCalls = window.__mockPrSignInsMissingCalls || [];
+        window.__mockPrSignInsMissingCalls.push(prUrls);
+        var seeded = window.__mockPrSignInsMissing || {};
+        var missing = {};
+        (prUrls || []).forEach(function (prUrl) {
+          if (Object.prototype.hasOwnProperty.call(seeded, prUrl)) missing[prUrl] = seeded[prUrl];
+        });
+        return missing;
+      },
       // Git actions. Test hooks: window.__mockGitActionResult = a GitActionResult for
       // every action (or { commit, push, createPullRequest } for one each);
       // window.__mockGitActionDeferred = true holds the next one until
@@ -6801,6 +6814,89 @@
           },
           reopenSignIn: async function () {
             if (typeof window !== 'undefined') window.__mockGitLabReopenCount = (window.__mockGitLabReopenCount || 0) + 1;
+          },
+          cancelSignIn: async function () {
+            if (pendingSignIn) {
+              pendingSignIn({ ok: false, code: 'cancelled' });
+              pendingSignIn = null;
+            }
+          },
+        };
+      })(),
+      bitbucket: (function () {
+        // Stateful mock. Tests override via window.__mockBitbucketPreset, read on every
+        // call: { servers: { 'bitbucket.org': { account } }, notBitbucket: [hosts],
+        // unreachable: [hosts], rejectToken, rejectMessage, signInAvailable,
+        // signInResult }. bitbucket.org is Cloud and any other host Data Center,
+        // unless listed. signInAvailable defaults to false, as in a build with no
+        // OAuth consumer key (BITBUCKET_OAUTH_CLIENT_ID). With no signInResult,
+        // signIn waits until cancelSignIn, the way the real one waits on the browser.
+        const connected = {};
+        let pendingSignIn = null;
+        function preset() {
+          return (typeof window !== 'undefined' && window.__mockBitbucketPreset) || {};
+        }
+        function hostOf(text) {
+          var value = typeof text === 'string' ? text.trim() : '';
+          if (value.indexOf('|') >= 0) value = value.slice(0, value.indexOf('|'));
+          return value.replace(/^https?:\/\//i, '').split('/')[0].toLowerCase().replace(/^www\./, '');
+        }
+        function servers() {
+          return Object.assign({}, preset().servers || {}, connected);
+        }
+        function isListed(list, host) {
+          return Array.isArray(list) && list.indexOf(host) >= 0;
+        }
+        function deploymentOf(host) {
+          return host === 'bitbucket.org' ? 'cloud' : 'datacenter';
+        }
+        return {
+          authStatus: async function (target) {
+            var saved = servers();
+            if (!target || !String(target).trim()) {
+              return Object.keys(saved).length > 0 ? { connected: true } : { connected: false, reason: 'none' };
+            }
+            var host = hostOf(target);
+            if (isListed(preset().notBitbucket, host)) throw new Error(host + ' is not a Bitbucket server.');
+            if (isListed(preset().unreachable, host)) throw new Error("Couldn't reach " + host + '.');
+            if (saved[host]) {
+              return { connected: true, site: 'https://' + host, deployment: deploymentOf(host), account: saved[host].account, prefill: { site: host } };
+            }
+            return { connected: false, reason: 'none', site: 'https://' + host, deployment: deploymentOf(host), prefill: { site: host } };
+          },
+          detectServer: async function (siteOrUrl) {
+            var host = hostOf(siteOrUrl);
+            if (!host) return { ok: false, code: 'invalid' };
+            if (isListed(preset().notBitbucket, host)) return { ok: false, code: 'not-bitbucket', site: host };
+            if (isListed(preset().unreachable, host)) return { ok: false, code: 'unreachable', site: host, detail: 'ENOTFOUND' };
+            var deployment = deploymentOf(host);
+            return { ok: true, site: 'https://' + host, deployment: deployment, signInAvailable: deployment === 'cloud' && preset().signInAvailable === true };
+          },
+          connectToken: async function (input) {
+            if (typeof window !== 'undefined') window.__lastBitbucketConnectInput = input;
+            var token = input && typeof input.token === 'string' ? input.token.trim() : '';
+            var host = hostOf(input && input.site);
+            if (!host || !token) return { ok: false, code: 'invalid' };
+            if (isListed(preset().notBitbucket, host)) return { ok: false, code: 'not-bitbucket', site: host };
+            if (deploymentOf(host) === 'cloud' && !(input.email && String(input.email).trim())) return { ok: false, code: 'invalid', site: host };
+            if (preset().rejectToken && token === preset().rejectToken) {
+              return { ok: false, code: 'rejected', site: host, message: preset().rejectMessage || 'Unauthorized' };
+            }
+            connected[host] = { account: 'mock-user' };
+            return { ok: true, site: host, account: 'mock-user' };
+          },
+          signIn: async function () {
+            var presetValues = preset();
+            if (presetValues.signInResult) {
+              if (presetValues.signInResult.ok) connected['bitbucket.org'] = { account: presetValues.signInResult.account || 'mock-user' };
+              return presetValues.signInResult;
+            }
+            return new Promise(function (resolve) {
+              pendingSignIn = resolve;
+            });
+          },
+          reopenSignIn: async function () {
+            if (typeof window !== 'undefined') window.__mockBitbucketReopenCount = (window.__mockBitbucketReopenCount || 0) + 1;
           },
           cancelSignIn: async function () {
             if (pendingSignIn) {

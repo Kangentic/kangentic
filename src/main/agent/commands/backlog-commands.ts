@@ -12,6 +12,9 @@ import {
   type PreparedAttachments,
 } from './attachment-input';
 import { resolveColumn } from './column-resolver';
+import { scheduleLinkTimeResolve } from './task-commands';
+import { linkPromotedPullRequest } from '../../pr/promoted-pull-request';
+import { mcpCommandReporter } from '../mcp-http/tool-reporting';
 import { isLabelListOrAbsent, LABELS_NOT_A_LIST, priorityName, priorityScaleError, priorityScaleOf, splitLabelEntries } from './label-and-priority';
 import type { CommandContext, CommandHandler, CommandResponse } from './types';
 import type { BacklogTaskUpdateInput } from '../../../shared/types';
@@ -380,6 +383,23 @@ export const handlePromoteBacklog: CommandHandler = (
     promoted.push({ taskId: task.id, title: task.title });
 
     context.onTaskCreated(task, targetSwimlane.name, targetSwimlane.id);
+
+    // An item imported from a pull request in this project's repository becomes
+    // the task's linked PR. Decided after `onTaskCreated`, which starts the spawn
+    // that takes the task lock, as `create_task` orders its link-time resolve.
+    const externalUrl = item.external_url;
+    if (externalUrl) {
+      void (async () => {
+        // host-value-ok: the same path the link-time resolve reads the remote from
+        const linked = await linkPromotedPullRequest(taskRepo, task.id, externalUrl, projectPath);
+        if (!linked) return;
+        context.onTaskPrLinkChanged?.(linked);
+        scheduleLinkTimeResolve(task.id, taskRepo, context);
+      })().catch((error: unknown) => {
+        // The task stays unlinked until the background sweep or a link_pr call.
+        mcpCommandReporter.report(error, { tags: { command: 'promote_backlog', stage: 'link_pr' } });
+      });
+    }
   }
 
   context.onBacklogChanged();

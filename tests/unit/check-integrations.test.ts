@@ -54,6 +54,7 @@ import {
   GITLAB_OAUTH_REDIRECT_HOST,
   GITLAB_OAUTH_REDIRECT_PATH,
 } from '../../src/main/boards/adapters/gitlab/constants';
+import { BITBUCKET_OAUTH_CLIENT_ID, BITBUCKET_OAUTH_REFRESH_URL } from '../../src/main/boards/adapters/bitbucket/constants';
 import { exchangeGitLabAuthorizationCode } from '../../src/main/boards/adapters/gitlab/oauth-tokens';
 import { LOOPBACK_HOST } from '../../src/main/boards/shared/loopback-sign-in';
 import { createSealedSignInKeys, decodeBase64Url } from '../../src/main/boards/shared/sealed-token';
@@ -71,6 +72,7 @@ const {
   checkJiraService,
   checkLinear,
   checkGitLab,
+  checkBitbucket,
   runChecks,
   tableLines,
   annotationLines,
@@ -209,6 +211,8 @@ describe('the shipped values it reads', () => {
       gitlabClientId: shipped.gitlabClientId.value,
       gitlabTokenUrl: shipped.gitlabTokenUrl,
       gitlabRedirectUri: shipped.gitlabRedirectUri,
+      bitbucketClientId: shipped.bitbucketClientId.value,
+      bitbucketRefreshUrl: shipped.bitbucketRefreshUrl,
     }).toEqual({
       site: DOCS_BASE_URL,
       trelloKey: TRELLO_API_KEY,
@@ -225,6 +229,8 @@ describe('the shipped values it reads', () => {
       gitlabClientId: GITLAB_COM_OAUTH_CLIENT_ID,
       gitlabTokenUrl: `${GITLAB_COM_BASE}/oauth/token`,
       gitlabRedirectUri: `http://${GITLAB_OAUTH_REDIRECT_HOST}:${STATE_PORT}${GITLAB_OAUTH_REDIRECT_PATH}`,
+      bitbucketClientId: BITBUCKET_OAUTH_CLIENT_ID,
+      bitbucketRefreshUrl: BITBUCKET_OAUTH_REFRESH_URL,
     });
   });
 
@@ -666,6 +672,38 @@ describe('the GitLab client', () => {
   });
 });
 
+describe('the Bitbucket token service', () => {
+  // Hand-built rows. Nothing here has been seen: kangentic.com has no refresh route yet (boards.md,
+  // "Answers not yet seen"). They hold the verdicts the docs table names.
+  it.each([
+    { name: 'a client Bitbucket knows', status: 400, error: 'invalid_grant', expected: 'ok' },
+    { name: 'secrets not set on the Pages project', status: 500, error: 'server_error', expected: 'fail' },
+    { name: 'a client Bitbucket does not know', status: 401, error: 'invalid_client', expected: 'fail' },
+    { name: 'a client Bitbucket refuses', status: 400, error: 'unauthorized_client', expected: 'fail' },
+    { name: 'an answer nobody has seen', status: 400, error: 'invalid_request', expected: 'fail' },
+  ])('reports $expected for $name', async ({ status, error, expected }) => {
+    const results = await checkBitbucket({ ...shipped, bitbucketClientId: SET }, async () => errorAnswer(status, error));
+    expect(statusesOf(results)).toEqual([expected]);
+  });
+
+  it('posts a made-up refresh token to the refresh route', async () => {
+    const send = vi.fn<SendRequest>(async () => errorAnswer(400, 'invalid_grant'));
+    await checkBitbucket({ ...shipped, bitbucketClientId: SET }, send);
+    expect(send).toHaveBeenCalledTimes(1);
+    const [url, init] = send.mock.calls[0];
+    expect(url).toBe(BITBUCKET_OAUTH_REFRESH_URL);
+    expect(init?.method).toBe('POST');
+    const body = JSON.parse(String(init?.body)) as { refresh_token?: unknown };
+    expect(String(body.refresh_token).length).toBeGreaterThan(0);
+  });
+
+  it('is pending, and asks kangentic.com nothing, while no client key ships', async () => {
+    const send = vi.fn<SendRequest>();
+    expect(statusesOf(await checkBitbucket({ ...shipped, bitbucketClientId: NOT_SHIPPED }, send))).toEqual(['pending']);
+    expect(send).not.toHaveBeenCalled();
+  });
+});
+
 describe('the run', () => {
   const CHECKS = [
     'trello api key',
@@ -675,6 +713,7 @@ describe('the run', () => {
     'jira token service',
     'linear oauth client',
     'gitlab oauth client',
+    'bitbucket token service',
   ];
   const namesOf = (results: Array<{ area: string; check: string }>) => results.map(({ area, check }) => `${area} ${check}`);
 
@@ -688,18 +727,19 @@ describe('the run', () => {
       jiraClientId: NOT_SHIPPED,
       linearClientId: NOT_SHIPPED,
       gitlabClientId: NOT_SHIPPED,
+      bitbucketClientId: NOT_SHIPPED,
     };
     const results = await runChecks(nothingShipped, siteBeforeOwnerSteps);
     expect(namesOf(results)).toEqual(CHECKS);
-    expect(statusesOf(results)).toEqual(['pending', 'pending', 'ok', 'ok', 'pending', 'pending', 'pending']);
+    expect(statusesOf(results)).toEqual(['pending', 'pending', 'ok', 'ok', 'pending', 'pending', 'pending', 'pending']);
     expect(exitCodeFor(results)).toBe(0);
   });
 
   it('fails every check, and the run, when nothing answers', async () => {
-    const everythingShipped = { ...shipped, trelloKey: SET, jiraClientId: SET, linearClientId: SET, gitlabClientId: SET };
+    const everythingShipped = { ...shipped, trelloKey: SET, jiraClientId: SET, linearClientId: SET, gitlabClientId: SET, bitbucketClientId: SET };
     const results = await runChecks(everythingShipped, serviceDown);
     expect(namesOf(results)).toEqual(CHECKS);
-    expect(statusesOf(results)).toEqual(['fail', 'fail', 'fail', 'fail', 'fail', 'fail', 'fail']);
+    expect(statusesOf(results)).toEqual(['fail', 'fail', 'fail', 'fail', 'fail', 'fail', 'fail', 'fail']);
     expect(exitCodeFor(results)).toBe(1);
   });
 
@@ -795,11 +835,11 @@ describe('sendRequest', () => {
 });
 
 describe('main', () => {
-  /** The four ids forced empty, so the run keeps passing after real ids ship. */
+  /** The five ids forced empty, so the run keeps passing after real ids ship. */
   function checkoutWithNothingShipped(): string {
     return checkoutWith((_file, text) =>
       text.replace(
-        /^(export const (?:TRELLO_API_KEY|JIRA_OAUTH_CLIENT_ID|LINEAR_OAUTH_CLIENT_ID|GITLAB_COM_OAUTH_CLIENT_ID)(?:: [^=\n]+)? = )'[^']*';$/gm,
+        /^(export const (?:TRELLO_API_KEY|JIRA_OAUTH_CLIENT_ID|LINEAR_OAUTH_CLIENT_ID|GITLAB_COM_OAUTH_CLIENT_ID|BITBUCKET_OAUTH_CLIENT_ID)(?:: [^=\n]+)? = )'[^']*';$/gm,
         "$1'';",
       ));
   }
@@ -814,7 +854,9 @@ describe('main', () => {
     ['ok', 'jira', 'token service'],
     ['pending', 'linear', 'oauth client'],
     ['pending', 'gitlab', 'oauth client'],
-  ].map(([status, area, check]) => `${status.padEnd(8)}${area.padEnd(8)}${check.padEnd(16)}`);
+    ['pending', 'bitbucket', 'token service'],
+    // The area column widens to the longest area (bitbucket) plus a space.
+  ].map(([status, area, check]) => `${status.padEnd(8)}${area.padEnd(10)}${check.padEnd(16)}`);
 
   function printedLines(): string[] {
     return vi.mocked(console.log).mock.calls.map((call) => String(call[0]));

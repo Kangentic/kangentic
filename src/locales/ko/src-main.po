@@ -150,6 +150,30 @@ msgstr "Atlassian 응답에 새로 고침 토큰이 없습니다."
 msgid "Available system memory at the time: {availableMb} MB."
 msgstr "당시 사용 가능한 시스템 메모리: {availableMb} MB."
 
+#: src/main/boards/adapters/bitbucket/oauth.ts
+#, fuzzy
+msgctxt "Bitbucket sign-in browser page"
+msgid "Bitbucket sign-in did not finish. Return to Kangentic to try again."
+msgstr "Bitbucket 로그인이 완료되지 않았습니다. Kangentic으로 돌아가 다시 시도하세요."
+
+#: src/main/boards/adapters/bitbucket/oauth.ts
+#, fuzzy
+msgctxt "Bitbucket connect error"
+msgid "Bitbucket sign-in timed out."
+msgstr "Bitbucket 로그인 시간이 초과되었습니다."
+
+#: src/main/boards/adapters/bitbucket/oauth.ts
+#, fuzzy
+msgctxt "Bitbucket connect error"
+msgid "Bitbucket sign-in was declined."
+msgstr "Bitbucket 로그인이 거부되었습니다."
+
+#: src/main/boards/adapters/bitbucket/oauth.ts
+#, fuzzy
+msgctxt "Bitbucket connect error"
+msgid "Bitbucket's answer had no refresh token."
+msgstr "Bitbucket 응답에 새로 고침 토큰이 없습니다."
+
 #: src/main/index.ts
 #, fuzzy
 msgid "Close"
@@ -176,6 +200,12 @@ msgstr "이미지 복사"
 msgctxt "Jira connect error"
 msgid "Could not open the browser for Atlassian sign-in."
 msgstr "Atlassian 로그인용 브라우저를 열 수 없습니다."
+
+#: src/main/boards/adapters/bitbucket/oauth.ts
+#, fuzzy
+msgctxt "Bitbucket connect error"
+msgid "Could not open the browser for Bitbucket sign-in."
+msgstr "Bitbucket 로그인을 위한 브라우저를 열 수 없습니다."
 
 #: src/main/boards/adapters/gitlab/oauth.ts
 #, fuzzy
@@ -238,6 +268,12 @@ msgctxt "Trello connect error"
 msgid "Kangentic's sign-in page failed."
 msgstr "Kangentic 로그인 페이지에서 오류가 발생했습니다."
 
+#: src/main/boards/adapters/bitbucket/oauth.ts
+#, fuzzy
+msgctxt "Bitbucket connect error"
+msgid "Kangentic's sign-in service failed."
+msgstr "Kangentic 로그인 서비스에 실패했습니다."
+
 #: src/main/boards/adapters/jira/oauth.ts
 #, fuzzy
 msgctxt "Jira connect error"
@@ -287,6 +323,12 @@ msgstr "GitLab 로그인에 사용할 수 있는 로컬 포트가 없습니다."
 msgctxt "Jira connect error"
 msgid "No local port was free for the Atlassian sign-in."
 msgstr "Atlassian 로그인에 사용할 수 있는 로컬 포트가 없습니다."
+
+#: src/main/boards/adapters/bitbucket/oauth.ts
+#, fuzzy
+msgctxt "Bitbucket connect error"
+msgid "No local port was free for the Bitbucket sign-in."
+msgstr "Bitbucket 로그인에 사용할 수 있는 로컬 포트가 없습니다."
 
 #: src/main/boards/adapters/trello/oauth.ts
 #, fuzzy
@@ -364,6 +406,12 @@ msgctxt "Jira connect error"
 msgid "Sign in with Atlassian is not available in this build."
 msgstr "이 빌드에서는 Atlassian으로 로그인을 사용할 수 없습니다."
 
+#: src/main/boards/adapters/bitbucket/oauth.ts
+#, fuzzy
+msgctxt "Bitbucket connect error"
+msgid "Sign in with Bitbucket is not available in this build."
+msgstr "이 빌드에서는 Bitbucket으로 로그인을 사용할 수 없습니다."
+
 #: src/main/boards/adapters/gitlab/oauth.ts
 #, fuzzy
 msgctxt "GitLab connect error"
@@ -440,6 +488,12 @@ msgstr "Trello 로그인이 거부되었습니다."
 #, fuzzy
 msgid "Unknown site"
 msgstr "알 수 없는 사이트"
+
+#: src/main/boards/adapters/bitbucket/oauth.ts
+#, fuzzy
+msgctxt "Bitbucket sign-in browser page"
+msgid "You can close this tab and return to Kangentic."
+msgstr "이 탭을 닫고 Kangentic으로 돌아가도 됩니다."
 
 #: src/main/boards/adapters/gitlab/oauth.ts
 #, fuzzy

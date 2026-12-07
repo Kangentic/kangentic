@@ -21,6 +21,7 @@ import { showConversationExpiredNotices } from './lib/conversation-expired-toast
 import { useUpdaterStore } from './stores/updater-store';
 import { useAnnouncementsStore } from './stores/announcements-store';
 import { useAccountsStore } from './stores/accounts-store';
+import { usePrSignInStore } from './stores/pr-sign-in-store';
 import { describeAccountRefusedWaiting, describeAccountSwitched, describeAccountsAllFull, describeAccountsFollowing } from './lib/account-toasts';
 import { useUsageDashboardStore } from './stores/usage-dashboard-store';
 import { useMonitorStore } from './stores/monitor-store';
@@ -60,6 +61,7 @@ import * as projectCacheModule from './stores/project-cache';
 import * as iconRegistryModule from './utils/icon-registry';
 import * as rendererFailureModule from './utils/renderer-failure';
 import * as changesFileDiffPaneLoaderModule from './pop-out/roots/changes-file-diff-pane-loader';
+import * as afterSignInSavedModule from './utils/after-sign-in-saved';
 import { reportRendererFailure } from './utils/renderer-failure';
 import {
   autoNameTimers,
@@ -1704,6 +1706,8 @@ if (import.meta.hot) {
       void useAnnouncementsStore.getState().loadHistory();
       // Accounts Pattern B: re-pull the cards from main-process truth.
       void useAccountsStore.getState().loadAccounts();
+      // PR sign-ins Pattern B: re-ask which PR links' hosts have no sign-in.
+      void usePrSignInStore.getState().loadSignIns();
       void useSessionStore.getState().syncQueueSnapshot();
       useSessionStore.getState().syncSessions().then((applied) => {
         if (!applied) return;
@@ -1767,5 +1771,7 @@ if (import.meta.env.DEV) {
     rendererFailure: rendererFailureModule,
     // So a UI test can wait for a warm file window's pane chunk before it adopts the window.
     changesFileDiffPaneLoader: changesFileDiffPaneLoaderModule,
+    // So a UI test can run what every Connect dialog's save runs.
+    afterSignInSaved: afterSignInSavedModule,
   };
 }

@@ -19,7 +19,12 @@ declare global {
       imageCompress: typeof import('../../src/renderer/components/dialogs/image-compress');
       projectCache: typeof import('../../src/renderer/stores/project-cache');
       iconRegistry: typeof import('../../src/renderer/utils/icon-registry');
+      afterSignInSaved: typeof import('../../src/renderer/utils/after-sign-in-saved');
     };
+    /** PR links whose host has no sign-in, mapped to the host's name (mock `git.prSignInsMissing`). */
+    __mockPrSignInsMissing?: Record<string, string>;
+    /** Every `tasks.resolvePr` call the mock took. */
+    __mockResolvePrCalls?: Array<{ taskId: string; projectId: string | null }>;
     /** Override `window.electronAPI.platform` per-spec. Set in addInitScript. */
     __mockPlatform?: 'win32' | 'darwin' | 'linux';
     /** Override `window.electronAPI.arch` per-spec (default 'x64'). Set in addInitScript. */

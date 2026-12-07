@@ -280,6 +280,7 @@ export const IPC = {
   GIT_PREFETCH_REMOTES: 'git:prefetchRemotes',
   GIT_BRANCH_SUMMARY: 'git:branchSummary',
   GIT_WORK_STATE: 'git:workState',
+  GIT_PR_SIGN_INS_MISSING: 'git:prSignInsMissing',
   GIT_WORKTREE_HEAD: 'git:worktreeHead',
   GIT_COMMIT_GRAPH: 'git:commitGraph',
   GIT_TASK_CHANGES: 'git:taskChanges',
@@ -517,6 +518,14 @@ export const IPC = {
   BOARDS_GITLAB_SIGN_IN: 'boards:gitlab:signIn',
   BOARDS_GITLAB_REOPEN_SIGN_IN: 'boards:gitlab:reopenSignIn',
   BOARDS_GITLAB_CANCEL_SIGN_IN: 'boards:gitlab:cancelSignIn',
+
+  // Board Auth - Bitbucket
+  BOARDS_BITBUCKET_AUTH_STATUS: 'boards:bitbucket:authStatus',
+  BOARDS_BITBUCKET_DETECT_SERVER: 'boards:bitbucket:detectServer',
+  BOARDS_BITBUCKET_CONNECT_TOKEN: 'boards:bitbucket:connectToken',
+  BOARDS_BITBUCKET_SIGN_IN: 'boards:bitbucket:signIn',
+  BOARDS_BITBUCKET_REOPEN_SIGN_IN: 'boards:bitbucket:reopenSignIn',
+  BOARDS_BITBUCKET_CANCEL_SIGN_IN: 'boards:bitbucket:cancelSignIn',
 
   // Backlog Attachments
   BACKLOG_ATTACHMENT_LIST: 'backlogAttachment:list',

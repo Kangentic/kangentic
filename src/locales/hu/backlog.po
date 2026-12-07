@@ -22,6 +22,11 @@ msgstr "„{fileName}” mérete meghaladja a 10 MB-os korlátot."
 msgid "{duplicateCount} already in the backlog"
 msgstr "{duplicateCount} már szerepel a backlogban"
 
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
+#, fuzzy
+msgid "{failedServer} is not a Bitbucket server."
+msgstr "A(z) {failedServer} nem Bitbucket-kiszolgáló."
+
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy
 msgid "{failedServer} is not a GitLab instance."
@@ -132,6 +137,12 @@ msgstr "Összes"
 msgid "All items have been imported"
 msgstr "Minden elem importálva lett"
 
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
+#, fuzzy
+msgid "API token"
+msgstr "API-token"
+
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy
 msgid "Approve Kangentic in your browser"
@@ -142,6 +153,11 @@ msgstr "Hagyja jóvá a Kangentic hozzáférését a böngészőben"
 msgctxt "import filter"
 msgid "Assignee"
 msgstr "Felelős"
+
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
+#, fuzzy
+msgid "Atlassian account email"
+msgstr "Atlassian-fiók e-mail-címe"
 
 #: src/renderer/components/backlog/connect/ConnectParts.tsx
 #: src/renderer/components/backlog/ImportSubmenu.tsx
@@ -154,6 +170,16 @@ msgstr "Vissza"
 #, fuzzy
 msgid "Backlog is empty"
 msgstr "A backlog üres"
+
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
+#, fuzzy
+msgid "Bitbucket rejected this token."
+msgstr "A Bitbucket elutasította ezt a tokent."
+
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
+#, fuzzy
+msgid "Bitbucket sign-in did not finish."
+msgstr "A Bitbucket-bejelentkezés nem fejeződött be."
 
 #: src/renderer/components/backlog/import-providers.tsx
 #, fuzzy
@@ -174,6 +200,7 @@ msgstr "Mégse"
 msgid "Change color"
 msgstr "Szín módosítása"
 
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy
 msgid "Check the server address."
@@ -255,6 +282,11 @@ msgctxt "import error banner"
 msgid "Connect {sourceTypeLabel}"
 msgstr "{sourceTypeLabel} csatlakoztatása"
 
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
+#, fuzzy
+msgid "Connect Bitbucket"
+msgstr "Bitbucket csatlakoztatása"
+
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy
 msgid "Connect GitLab"
@@ -271,11 +303,13 @@ msgid "Couldn't delete backlog task"
 msgstr "Nem sikerült törölni a backlog-feladatot"
 
 #. placeholder {0}: result.detail
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy
 msgid "Couldn't reach {failedServer}: {0}."
 msgstr "A(z) {failedServer} nem érhető el: {0}."
 
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy
 msgid "Couldn't reach {failedServer}."
@@ -306,6 +340,16 @@ msgstr "Létrehozás"
 #, fuzzy
 msgid "Create a personal access token"
 msgstr "Hozzon létre egy személyes hozzáférési tokent"
+
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
+#, fuzzy
+msgid "Create an API token with scopes"
+msgstr "Hozzon létre hatókörökkel rendelkező API-tokent"
+
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
+#, fuzzy
+msgid "Create an HTTP access token"
+msgstr "Hozzon létre HTTP-hozzáférési tokent"
 
 #: src/renderer/components/backlog/BacklogView.tsx
 #, fuzzy
@@ -428,6 +472,11 @@ msgstr "Forrás szerkesztése"
 msgid "Edit, move or delete"
 msgstr "Szerkesztés, áthelyezés vagy törlés"
 
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
+#, fuzzy
+msgid "Enter your Atlassian account email."
+msgstr "Adja meg Atlassian-fiókja e-mail-címét."
+
 #: src/renderer/components/backlog/ImportDialog.tsx
 #: src/renderer/components/backlog/ImportPopover.tsx
 #, fuzzy
@@ -469,6 +518,11 @@ msgstr "A GitLab elutasította ezt a tokent."
 msgid "GitLab sign-in did not finish."
 msgstr "A GitLab-bejelentkezés nem fejeződött be."
 
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
+#, fuzzy
+msgid "Give it Repository write permission, then copy it."
+msgstr "Adjon neki Repository írási engedélyt, majd másolja ki."
+
 #: src/renderer/components/backlog/import-providers.tsx
 #, fuzzy
 msgctxt "import source type"
@@ -490,6 +544,11 @@ msgstr "Importált elemek elrejtése"
 msgctxt "priority"
 msgid "High"
 msgstr "Magas"
+
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
+#, fuzzy
+msgid "HTTP access token"
+msgstr "HTTP-hozzáférési token"
 
 #: src/renderer/components/backlog/ImportDialog.tsx
 #, fuzzy
@@ -548,6 +607,12 @@ msgstr "Importálás Azure DevOps táblákból"
 msgctxt "import source type"
 msgid "Import issues from a Linear team"
 msgstr "Issue-k importálása Linear csapatból"
+
+#: src/renderer/components/backlog/import-providers.tsx
+#, fuzzy
+msgctxt "import source type"
+msgid "Import open pull requests from a Bitbucket repository"
+msgstr "Nyitott pull requestek importálása Bitbucket-tárolóból"
 
 #: src/renderer/components/backlog/ImportPopover.tsx
 #, fuzzy
@@ -715,10 +780,16 @@ msgctxt "import state filter"
 msgid "Open"
 msgstr "Nyitott"
 
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy
 msgid "Open access tokens on {shownServer}"
 msgstr "Hozzáférési tokenek megnyitása itt: {shownServer}"
+
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
+#, fuzzy
+msgid "Open API tokens"
+msgstr "API-tokenek megnyitása"
 
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx
 #: src/renderer/components/backlog/view/useBacklogColumns.tsx
@@ -732,16 +803,33 @@ msgstr "Fájl megnyitása"
 msgid "Open in {sourceName}"
 msgstr "Megnyitás itt: {sourceName}"
 
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
 #: src/renderer/components/backlog/connect/ConnectParts.tsx
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy
 msgid "Open the page again"
 msgstr "Oldal újbóli megnyitása"
 
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
+#, fuzzy
+msgid "Open your Atlassian API tokens"
+msgstr "Nyissa meg az Atlassian API-tokenjeit"
+
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy
 msgid "Open your GitLab access tokens"
 msgstr "Nyissa meg a GitLab hozzáférési tokenjeit"
+
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
+#, fuzzy
+msgid "Open your HTTP access tokens"
+msgstr "HTTP-hozzáférési tokenek megnyitása"
+
+#: src/renderer/components/backlog/import-providers.tsx
+#, fuzzy
+msgctxt "import source type"
+msgid "Paste a Bitbucket Cloud or Data Center repository link."
+msgstr "Illesszen be egy Bitbucket Cloud- vagy Data Center-tárolóhivatkozást."
 
 #: src/renderer/components/backlog/import-providers.tsx
 #, fuzzy
@@ -760,6 +848,11 @@ msgstr "Illesszen be egy Jira hivatkozást, vagy írjon JQL-t."
 msgid "Paste a search link so the site is known."
 msgstr "Illesszen be egy keresési hivatkozást, hogy az oldal azonosítható legyen."
 
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
+#, fuzzy
+msgid "Paste a token from your Atlassian account"
+msgstr "Illesszen be egy tokent az Atlassian-fiókjából"
+
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy
 msgid "Paste a token from your GitLab settings"
@@ -777,6 +870,7 @@ msgctxt "import source type"
 msgid "Paste any Azure DevOps project URL (boards, sprints, backlogs, etc.)"
 msgstr "Illessze be bármely Azure DevOps projekt URL-jét (táblák, sprintek, backlogok stb.)"
 
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy
 msgid "Paste it here"
@@ -806,6 +900,7 @@ msgctxt "import source type"
 msgid "Paste the URL of any page in your Linear team."
 msgstr "Illessze be a Linear csapata bármely oldalának URL-jét."
 
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy
 msgid "Paste your token"
@@ -815,6 +910,11 @@ msgstr "Illessze be a tokent"
 #, fuzzy
 msgid "Personal access token"
 msgstr "Személyes hozzáférési token"
+
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
+#, fuzzy
+msgid "Pick Bitbucket, read on user, repos, pipelines and PRs, and write on PRs."
+msgstr "Válassza a Bitbucketet, olvasási jogot a felhasználóra, tárolókra, pipeline-okra és PR-ekre, írási jogot a PR-ekre."
 
 #: src/renderer/components/backlog/manage-labels/PrioritiesPopover.tsx
 #, fuzzy
@@ -850,6 +950,12 @@ msgstr "Projekt"
 msgctxt "import source type"
 msgid "Projects"
 msgstr "Projektek"
+
+#: src/renderer/components/backlog/import-providers.tsx
+#, fuzzy
+msgctxt "import source type"
+msgid "Pull requests"
+msgstr "Pull requestek"
 
 #: src/renderer/components/backlog/ImportSourceForm.tsx
 #, fuzzy
@@ -914,6 +1020,7 @@ msgstr "Szkript"
 msgid "Select all"
 msgstr "Összes kijelölése"
 
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy
 msgid "Server"
@@ -928,6 +1035,11 @@ msgstr "Megjelenítés"
 #, fuzzy
 msgid "Show imported items"
 msgstr "Importált elemek megjelenítése"
+
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
+#, fuzzy
+msgid "Sign in with Bitbucket"
+msgstr "Bejelentkezés Bitbuckettel"
 
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy
@@ -1033,6 +1145,16 @@ msgstr "URL"
 #, fuzzy
 msgid "Use a personal access token"
 msgstr "Személyes hozzáférési token használata"
+
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
+#, fuzzy
+msgid "Use an API token"
+msgstr "API-token használata"
+
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
+#, fuzzy
+msgid "Waiting for Bitbucket in your browser"
+msgstr "Várakozás a Bitbucketre a böngészőben"
 
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy

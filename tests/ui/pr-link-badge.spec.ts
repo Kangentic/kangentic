@@ -21,6 +21,10 @@
  * verdict on a merged PR never shows.
  * Each is scoped by `data-task-id`, since the first test locates the Code
  * Review card's pill with no `.first()`.
+ *
+ * The third describe pins a PR on a host Kangentic holds no sign-in for: its
+ * tip names where to connect it, and a saved sign-in removes that line and
+ * re-reads the PR.
  */
 import { test, expect } from '@playwright/test';
 import { chromium, type Browser, type Page } from '@playwright/test';
@@ -49,6 +53,8 @@ async function launchWithState(preConfigScript: string): Promise<{ browser: Brow
 const PROJECT_ID = 'proj-pr-link';
 const TASK_ID = 'task-pr-link';
 const SESSION_ID = 'sess-pr-link';
+const SIGN_IN_TASK_ID = 'task-pr-sign-in-missing';
+const SIGN_IN_PR_URL = 'https://bitbucket.org/acme/web/pull-requests/309';
 
 const preConfig = `
   window.__mockPreConfigure(function (state) {
@@ -153,6 +159,28 @@ const preConfig = `
         updated_at: ts,
       });
     });
+
+    // A PR on a host Kangentic holds no sign-in for: its pill's tip names where to connect it.
+    state.tasks.push({
+      id: '${SIGN_IN_TASK_ID}',
+      title: 'Bitbucket PR, not connected',
+      description: '',
+      swimlane_id: laneIds['Testing'],
+      position: readinessSeeds.length,
+      agent: 'claude',
+      session_id: null,
+      worktree_path: null,
+      branch_name: 'feature/bitbucket-309',
+      pr_number: 309,
+      pr_url: '${SIGN_IN_PR_URL}',
+      pr_state: 'open',
+      pr_merge_readiness: null,
+      base_branch: 'main',
+      archived_at: null,
+      created_at: ts,
+      updated_at: ts,
+    });
+    window.__mockPrSignInsMissing = { '${SIGN_IN_PR_URL}': 'Bitbucket' };
 
     return { currentProjectId: '${PROJECT_ID}' };
   });
@@ -418,5 +446,38 @@ test.describe('PR merge readiness on the card pill', () => {
     await page.keyboard.press('Escape');
     await page.keyboard.press('Control+Shift+W');
     await expect(dialog).not.toBeVisible({ timeout: 8000 });
+  });
+});
+
+test.describe('PR pill on a host with no sign-in', () => {
+  test('the tip names where to connect, and a saved sign-in removes the line and re-reads the PR', async () => {
+    const pill = page.locator(`[data-task-id="${SIGN_IN_TASK_ID}"] [data-testid="task-card-pr-link"]`);
+    await expect(pill).toHaveAccessibleDescription(/Connect Bitbucket in Backlog > Import Tasks/);
+
+    // A host whose connector has no sign-in of its own to check keeps a tip with no Connect line.
+    const githubPill = page.locator('[data-task-id="task-readiness-blocked"] [data-testid="task-card-pr-link"]');
+    await expect(githubPill).toHaveAccessibleDescription(/Open in default browser/);
+    await expect(githubPill).not.toHaveAccessibleDescription(/Connect/);
+
+    // What every Connect dialog's save runs, once the sign-in is saved.
+    await page.evaluate(async () => {
+      window.__mockPrSignInsMissing = {};
+      window.__mockResolvePrCalls = [];
+      await window.__kangenticTestModules?.afterSignInSaved.afterSignInSaved();
+    });
+    await expect(pill).not.toHaveAccessibleDescription(/Connect/);
+    // Only the task whose host just got a sign-in is re-read, in its own project.
+    expect(await page.evaluate(() => window.__mockResolvePrCalls)).toEqual([
+      { taskId: SIGN_IN_TASK_ID, projectId: PROJECT_ID },
+    ]);
+
+    // The host refuses the saved sign-in later (a revoked token). No task changes, so the
+    // pill learns it as its tip starts to open.
+    await page.evaluate((prUrl) => {
+      window.__mockPrSignInsMissing = { [prUrl]: 'Bitbucket' };
+    }, SIGN_IN_PR_URL);
+    await expect(pill).not.toHaveAccessibleDescription(/Connect/);
+    await pill.hover();
+    await expect(pill).toHaveAccessibleDescription(/Connect Bitbucket in Backlog > Import Tasks/);
   });
 });

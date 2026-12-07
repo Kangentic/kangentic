@@ -14,6 +14,7 @@ import { labelFromSourceText } from './import-source-label';
 import type { BoardConnectPrefill, ImportSource } from '../../../shared/types';
 import type { ToolbarControlCollapse } from '../board/toolbar-collapse';
 import { reportRendererFailure } from '../../utils/renderer-failure';
+import { afterSignInSaved } from '../../utils/after-sign-in-saved';
 import { describeIpcError, ipcErrorClassName } from '../../lib/ipc-error';
 import { SIGN_IN_REFUSED_ERROR_NAME } from '../../../shared/refusal';
 
@@ -325,6 +326,7 @@ export function ImportPopover({ onOpenImportDialog, collapse, labelHidden = fals
   };
 
   const handleSetupDialogSaved = () => {
+    void afterSignInSaved();
     setSetupDialogProviderId(null);
     setSetupDialogError(null);
     setSetupDialogNotice(null);

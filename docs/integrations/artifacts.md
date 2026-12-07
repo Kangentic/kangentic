@@ -153,7 +153,8 @@ Two agents have no transcript reader. For those, `registerArtifactDetection` sca
 | Jira | manual | `<site>.atlassian.net/browse/<KEY-1>` |
 | Linear | manual | `linear.app/<team>/issue/` and `/project/` |
 | Trello | manual | `trello.com/b/` (a board) and `trello.com/c/` (a card) |
-| GitLab | manual | `gitlab.com/<path>/-/issues/<n>`, `/-/work_items/<n>` and `/-/boards/<n>` |
+| GitLab | manual | `gitlab.com/<path>/-/issues/<n>`, `/-/work_items/<n>`, `/-/boards/<n>` and `/-/merge_requests/<n>` |
+| Bitbucket | manual | `bitbucket.org/<workspace>/<repo>/pull-requests/<n>` |
 
 Not matched, because no share link shape could be confirmed: Cursor shared canvases, Mural,
 Microsoft Loop's own links, Lucidspark paths and Google Drawings. InVision and Abstract have shut
@@ -165,7 +166,7 @@ where a tool's logo and name would be.
 ### Logos
 
 `src/renderer/components/artifact-platform-marks.ts` holds one mark per platform, drawn by
-`ArtifactPlatformLogo` (`VendorMark.tsx`) in `currentColor`. 36 platforms have one, from Simple
+`ArtifactPlatformLogo` (`VendorMark.tsx`) in `currentColor`. 37 platforms have one, from Simple
 Icons and lobehub/lobe-icons. Zeplin, Canva, UXPin, Axure, ProtoPie, Balsamiq, Uizard, Stitch,
 Bolt, Whimsical, zeroheight and Azure DevOps have none in either set and draw the link icon.
 

@@ -709,6 +709,11 @@ msgctxt "PR state on a board card"
 msgid "Conflicts"
 msgstr "Konflikte"
 
+#: src/renderer/components/PrLink.tsx
+#, fuzzy
+msgid "Connect {hostName} in Backlog > Import Tasks"
+msgstr "{hostName} unter Backlog > Aufgaben importieren verbinden"
+
 #: src/renderer/App.tsx
 #, fuzzy
 msgid "Conversation moved"

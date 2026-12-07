@@ -150,6 +150,30 @@ msgstr "Odpověď Atlassianu neobsahovala obnovovací token."
 msgid "Available system memory at the time: {availableMb} MB."
 msgstr "Dostupná systémová paměť v daném okamžiku: {availableMb} MB."
 
+#: src/main/boards/adapters/bitbucket/oauth.ts
+#, fuzzy
+msgctxt "Bitbucket sign-in browser page"
+msgid "Bitbucket sign-in did not finish. Return to Kangentic to try again."
+msgstr "Přihlášení přes Bitbucket nebylo dokončeno. Vraťte se do aplikace Kangentic a zkuste to znovu."
+
+#: src/main/boards/adapters/bitbucket/oauth.ts
+#, fuzzy
+msgctxt "Bitbucket connect error"
+msgid "Bitbucket sign-in timed out."
+msgstr "Časový limit přihlášení přes Bitbucket vypršel."
+
+#: src/main/boards/adapters/bitbucket/oauth.ts
+#, fuzzy
+msgctxt "Bitbucket connect error"
+msgid "Bitbucket sign-in was declined."
+msgstr "Přihlášení přes Bitbucket bylo odmítnuto."
+
+#: src/main/boards/adapters/bitbucket/oauth.ts
+#, fuzzy
+msgctxt "Bitbucket connect error"
+msgid "Bitbucket's answer had no refresh token."
+msgstr "Odpověď Bitbucketu neobsahovala obnovovací token."
+
 #: src/main/index.ts
 #, fuzzy
 msgid "Close"
@@ -176,6 +200,12 @@ msgstr "Kopírovat obrázek"
 msgctxt "Jira connect error"
 msgid "Could not open the browser for Atlassian sign-in."
 msgstr "Nepodařilo se otevřít prohlížeč pro přihlášení k Atlassianu."
+
+#: src/main/boards/adapters/bitbucket/oauth.ts
+#, fuzzy
+msgctxt "Bitbucket connect error"
+msgid "Could not open the browser for Bitbucket sign-in."
+msgstr "Nepodařilo se otevřít prohlížeč pro přihlášení přes Bitbucket."
 
 #: src/main/boards/adapters/gitlab/oauth.ts
 #, fuzzy
@@ -238,6 +268,12 @@ msgctxt "Trello connect error"
 msgid "Kangentic's sign-in page failed."
 msgstr "Přihlašovací stránka Kangentic selhala."
 
+#: src/main/boards/adapters/bitbucket/oauth.ts
+#, fuzzy
+msgctxt "Bitbucket connect error"
+msgid "Kangentic's sign-in service failed."
+msgstr "Přihlašovací služba Kangentic selhala."
+
 #: src/main/boards/adapters/jira/oauth.ts
 #, fuzzy
 msgctxt "Jira connect error"
@@ -287,6 +323,12 @@ msgstr "Pro přihlášení ke GitLabu nebyl volný žádný místní port."
 msgctxt "Jira connect error"
 msgid "No local port was free for the Atlassian sign-in."
 msgstr "Pro přihlášení k Atlassianu nebyl volný žádný místní port."
+
+#: src/main/boards/adapters/bitbucket/oauth.ts
+#, fuzzy
+msgctxt "Bitbucket connect error"
+msgid "No local port was free for the Bitbucket sign-in."
+msgstr "Pro přihlášení přes Bitbucket nebyl volný žádný místní port."
 
 #: src/main/boards/adapters/trello/oauth.ts
 #, fuzzy
@@ -364,6 +406,12 @@ msgctxt "Jira connect error"
 msgid "Sign in with Atlassian is not available in this build."
 msgstr "Přihlášení přes Atlassian není v tomto sestavení k dispozici."
 
+#: src/main/boards/adapters/bitbucket/oauth.ts
+#, fuzzy
+msgctxt "Bitbucket connect error"
+msgid "Sign in with Bitbucket is not available in this build."
+msgstr "Přihlášení přes Bitbucket není v tomto sestavení k dispozici."
+
 #: src/main/boards/adapters/gitlab/oauth.ts
 #, fuzzy
 msgctxt "GitLab connect error"
@@ -440,6 +488,12 @@ msgstr "Přihlášení k Trello bylo odmítnuto."
 #, fuzzy
 msgid "Unknown site"
 msgstr "Neznámý web"
+
+#: src/main/boards/adapters/bitbucket/oauth.ts
+#, fuzzy
+msgctxt "Bitbucket sign-in browser page"
+msgid "You can close this tab and return to Kangentic."
+msgstr "Tuto kartu můžete zavřít a vrátit se do aplikace Kangentic."
 
 #: src/main/boards/adapters/gitlab/oauth.ts
 #, fuzzy

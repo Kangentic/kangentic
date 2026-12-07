@@ -44,6 +44,7 @@ const EXPECTED_PROVIDERS: ExternalSource[] = [
   'obsidian_notes',
   'obsidian_checklist',
   'gitlab',
+  'bitbucket',
   'script',
 ];
 

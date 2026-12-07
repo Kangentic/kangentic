@@ -22,6 +22,11 @@ msgstr "« {fileName} » dépasse la limite de 10 Mo."
 msgid "{duplicateCount} already in the backlog"
 msgstr "Déjà dans le backlog : {duplicateCount}"
 
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
+#, fuzzy
+msgid "{failedServer} is not a Bitbucket server."
+msgstr "{failedServer} n'est pas un serveur Bitbucket."
+
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy
 msgid "{failedServer} is not a GitLab instance."
@@ -132,6 +137,12 @@ msgstr "Tous"
 msgid "All items have been imported"
 msgstr "Tous les éléments ont été importés"
 
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
+#, fuzzy
+msgid "API token"
+msgstr "Jeton d'API"
+
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy
 msgid "Approve Kangentic in your browser"
@@ -142,6 +153,11 @@ msgstr "Approuvez Kangentic dans votre navigateur"
 msgctxt "import filter"
 msgid "Assignee"
 msgstr "Responsable"
+
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
+#, fuzzy
+msgid "Atlassian account email"
+msgstr "E-mail du compte Atlassian"
 
 #: src/renderer/components/backlog/connect/ConnectParts.tsx
 #: src/renderer/components/backlog/ImportSubmenu.tsx
@@ -154,6 +170,16 @@ msgstr "Retour"
 #, fuzzy
 msgid "Backlog is empty"
 msgstr "Le backlog est vide"
+
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
+#, fuzzy
+msgid "Bitbucket rejected this token."
+msgstr "Bitbucket a refusé ce jeton."
+
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
+#, fuzzy
+msgid "Bitbucket sign-in did not finish."
+msgstr "La connexion à Bitbucket n'a pas abouti."
 
 #: src/renderer/components/backlog/import-providers.tsx
 #, fuzzy
@@ -174,6 +200,7 @@ msgstr "Annuler"
 msgid "Change color"
 msgstr "Changer la couleur"
 
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy
 msgid "Check the server address."
@@ -255,6 +282,11 @@ msgctxt "import error banner"
 msgid "Connect {sourceTypeLabel}"
 msgstr "Connecter {sourceTypeLabel}"
 
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
+#, fuzzy
+msgid "Connect Bitbucket"
+msgstr "Connecter Bitbucket"
+
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy
 msgid "Connect GitLab"
@@ -271,11 +303,13 @@ msgid "Couldn't delete backlog task"
 msgstr "Impossible de supprimer la tâche du backlog"
 
 #. placeholder {0}: result.detail
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy
 msgid "Couldn't reach {failedServer}: {0}."
 msgstr "Impossible de joindre {failedServer} : {0}."
 
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy
 msgid "Couldn't reach {failedServer}."
@@ -306,6 +340,16 @@ msgstr "Créer"
 #, fuzzy
 msgid "Create a personal access token"
 msgstr "Créez un jeton d'accès personnel"
+
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
+#, fuzzy
+msgid "Create an API token with scopes"
+msgstr "Créez un jeton d'API avec des portées"
+
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
+#, fuzzy
+msgid "Create an HTTP access token"
+msgstr "Créez un jeton d'accès HTTP"
 
 #: src/renderer/components/backlog/BacklogView.tsx
 #, fuzzy
@@ -428,6 +472,11 @@ msgstr "Modifier la source"
 msgid "Edit, move or delete"
 msgstr "Modifier, déplacer ou supprimer"
 
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
+#, fuzzy
+msgid "Enter your Atlassian account email."
+msgstr "Saisissez l'e-mail de votre compte Atlassian."
+
 #: src/renderer/components/backlog/ImportDialog.tsx
 #: src/renderer/components/backlog/ImportPopover.tsx
 #, fuzzy
@@ -469,6 +518,11 @@ msgstr "GitLab a refusé ce jeton."
 msgid "GitLab sign-in did not finish."
 msgstr "La connexion à GitLab n'a pas abouti."
 
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
+#, fuzzy
+msgid "Give it Repository write permission, then copy it."
+msgstr "Accordez-lui l'autorisation d'écriture sur le dépôt, puis copiez-le."
+
 #: src/renderer/components/backlog/import-providers.tsx
 #, fuzzy
 msgctxt "import source type"
@@ -490,6 +544,11 @@ msgstr "Masquer les éléments importés"
 msgctxt "priority"
 msgid "High"
 msgstr "Élevée"
+
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
+#, fuzzy
+msgid "HTTP access token"
+msgstr "Jeton d'accès HTTP"
 
 #: src/renderer/components/backlog/ImportDialog.tsx
 #, fuzzy
@@ -548,6 +607,12 @@ msgstr "Importer depuis les tableaux Azure DevOps"
 msgctxt "import source type"
 msgid "Import issues from a Linear team"
 msgstr "Importer les issues d'une équipe Linear"
+
+#: src/renderer/components/backlog/import-providers.tsx
+#, fuzzy
+msgctxt "import source type"
+msgid "Import open pull requests from a Bitbucket repository"
+msgstr "Importer les pull requests ouvertes d'un dépôt Bitbucket"
 
 #: src/renderer/components/backlog/ImportPopover.tsx
 #, fuzzy
@@ -715,10 +780,16 @@ msgctxt "import state filter"
 msgid "Open"
 msgstr "Ouverts"
 
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy
 msgid "Open access tokens on {shownServer}"
 msgstr "Ouvrir les jetons d'accès sur {shownServer}"
+
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
+#, fuzzy
+msgid "Open API tokens"
+msgstr "Ouvrir les jetons d'API"
 
 #: src/renderer/components/backlog/NewBacklogTaskDialog.tsx
 #: src/renderer/components/backlog/view/useBacklogColumns.tsx
@@ -732,16 +803,33 @@ msgstr "Ouvrir le fichier"
 msgid "Open in {sourceName}"
 msgstr "Ouvrir dans {sourceName}"
 
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
 #: src/renderer/components/backlog/connect/ConnectParts.tsx
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy
 msgid "Open the page again"
 msgstr "Rouvrir la page"
 
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
+#, fuzzy
+msgid "Open your Atlassian API tokens"
+msgstr "Ouvrez vos jetons d'API Atlassian"
+
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy
 msgid "Open your GitLab access tokens"
 msgstr "Ouvrir vos jetons d'accès GitLab"
+
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
+#, fuzzy
+msgid "Open your HTTP access tokens"
+msgstr "Ouvrez vos jetons d'accès HTTP"
+
+#: src/renderer/components/backlog/import-providers.tsx
+#, fuzzy
+msgctxt "import source type"
+msgid "Paste a Bitbucket Cloud or Data Center repository link."
+msgstr "Collez un lien de dépôt Bitbucket Cloud ou Data Center."
 
 #: src/renderer/components/backlog/import-providers.tsx
 #, fuzzy
@@ -760,6 +848,11 @@ msgstr "Collez un lien Jira ou saisissez une requête JQL."
 msgid "Paste a search link so the site is known."
 msgstr "Collez un lien de recherche pour identifier le site."
 
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
+#, fuzzy
+msgid "Paste a token from your Atlassian account"
+msgstr "Collez un jeton de votre compte Atlassian"
+
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy
 msgid "Paste a token from your GitLab settings"
@@ -777,6 +870,7 @@ msgctxt "import source type"
 msgid "Paste any Azure DevOps project URL (boards, sprints, backlogs, etc.)"
 msgstr "Collez l'URL d'un projet Azure DevOps (tableaux, sprints, backlogs, etc.)"
 
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy
 msgid "Paste it here"
@@ -806,6 +900,7 @@ msgctxt "import source type"
 msgid "Paste the URL of any page in your Linear team."
 msgstr "Collez l'URL de n'importe quelle page de votre équipe Linear."
 
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy
 msgid "Paste your token"
@@ -815,6 +910,11 @@ msgstr "Collez votre jeton"
 #, fuzzy
 msgid "Personal access token"
 msgstr "Jeton d'accès personnel"
+
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
+#, fuzzy
+msgid "Pick Bitbucket, read on user, repos, pipelines and PRs, and write on PRs."
+msgstr "Choisissez Bitbucket, la lecture sur l'utilisateur, les dépôts, les pipelines et les PR, et l'écriture sur les PR."
 
 #: src/renderer/components/backlog/manage-labels/PrioritiesPopover.tsx
 #, fuzzy
@@ -850,6 +950,12 @@ msgstr "Projet"
 msgctxt "import source type"
 msgid "Projects"
 msgstr "Projets"
+
+#: src/renderer/components/backlog/import-providers.tsx
+#, fuzzy
+msgctxt "import source type"
+msgid "Pull requests"
+msgstr "Pull requests"
 
 #: src/renderer/components/backlog/ImportSourceForm.tsx
 #, fuzzy
@@ -914,6 +1020,7 @@ msgstr "Script"
 msgid "Select all"
 msgstr "Tout sélectionner"
 
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy
 msgid "Server"
@@ -928,6 +1035,11 @@ msgstr "Afficher"
 #, fuzzy
 msgid "Show imported items"
 msgstr "Afficher les éléments importés"
+
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
+#, fuzzy
+msgid "Sign in with Bitbucket"
+msgstr "Se connecter avec Bitbucket"
 
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy
@@ -1032,6 +1144,16 @@ msgstr "URL"
 #, fuzzy
 msgid "Use a personal access token"
 msgstr "Utiliser un jeton d'accès personnel"
+
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
+#, fuzzy
+msgid "Use an API token"
+msgstr "Utiliser un jeton d'API"
+
+#: src/renderer/components/backlog/bitbucket/BitbucketConnectDialog.tsx
+#, fuzzy
+msgid "Waiting for Bitbucket in your browser"
+msgstr "En attente de Bitbucket dans votre navigateur"
 
 #: src/renderer/components/backlog/gitlab/GitLabConnectDialog.tsx
 #, fuzzy

@@ -184,11 +184,21 @@ async function primaryRemoteFor(repoCwd: string): Promise<GitLabRemote | null> {
   return remoteUrls ? firstGitLabRemote(remoteUrls.slice(0, 1), connectedGitLabHosts()) : null;
 }
 
-async function sessionFor(remote: GitLabRemote): Promise<GitLabSession> {
+/**
+ * The saved sign-ins GitLab last answered 401 for: site to the `savedAt` of the
+ * refused one. A save writes a new `savedAt`, so reconnecting clears the mark, and a
+ * later answer that is not a 401 clears it too. `signInMissingFor` reads it, so a
+ * revoked token shows the same Connect line on the PR pill as in the Changes panel.
+ */
+const refusedSignIns = new Map<string, string>();
+
+async function sessionFor(remote: GitLabRemote, attempt: { credential?: GitLabCredential }): Promise<GitLabSession> {
   const host = hostLabel(remote);
   const credential = credentialForRemote(await cachedGitLabCredentials(), remote);
   if (!credential) throw new PRSignInRequiredError(host);
+  attempt.credential = credential;
   const current = await freshCredential(credential, { fetchImpl: fetch, save: saveGitLabCredential });
+  attempt.credential = current;
   const projectPath = projectPathFor(credential, remote);
   return {
     client: new GitLabClient(current),
@@ -242,9 +252,17 @@ function isNotFound(error: unknown): boolean {
 async function viaGitLab<T>(remote: GitLabRemote, stage: string, operation: (session: GitLabSession) => Promise<T>): Promise<T> {
   return gitLabQueue.add(async () => {
     const host = hostLabel(remote);
+    const attempt: { credential?: GitLabCredential } = {};
     try {
-      return await operation(await sessionFor(remote));
+      const result = await operation(await sessionFor(remote, attempt));
+      if (attempt.credential) refusedSignIns.delete(attempt.credential.site);
+      return result;
     } catch (error) {
+      if (attempt.credential && error instanceof GitLabHttpError) {
+        if (error.status === 401) refusedSignIns.set(attempt.credential.site, attempt.credential.savedAt);
+        // A 403 or a 404 is an answer to a sign-in GitLab accepted; a 5xx or a 429 says nothing about it.
+        else if (error.status < 500 && error.status !== 408 && error.status !== 429) refusedSignIns.delete(attempt.credential.site);
+      }
       if (
         error instanceof PRResolverUnavailableError
         || error instanceof PRResolverTransientError
@@ -446,7 +464,7 @@ async function createBlockedReasonFor(repoCwd: string): Promise<PRCreateBlock | 
   const remote = await primaryRemoteFor(repoCwd);
   if (!remote) return null;
   const credential = credentialForRemote(await cachedGitLabCredentials(), remote);
-  if (!credential) return { kind: 'sign-in-missing', provider: PROVIDER_NAME };
+  if (!credential || wasRefused(credential)) return { kind: 'sign-in-missing', provider: PROVIDER_NAME };
   if (credential.scopes === undefined) {
     void withKnownScopes(credential, { fetchImpl: fetch, load: loadGitLabCredentials, save: saveGitLabCredential })
       .catch((error: unknown) => {
@@ -459,6 +477,29 @@ async function createBlockedReasonFor(repoCwd: string): Promise<PRCreateBlock | 
     return null;
   }
   return isReadOnlyGitLabCredential(credential) ? { kind: 'sign-in-read-only', provider: PROVIDER_NAME } : null;
+}
+
+/**
+ * The provider's name when no saved sign-in covers the server a merge request
+ * lives on (one whose base URL the link starts with, else one on its host), or
+ * when GitLab last answered 401 for the one that does.
+ */
+async function signInMissingForUrl(prUrl: string): Promise<string | null> {
+  const credentials = await cachedGitLabCredentials();
+  const linkHost = hostNameOf(prUrl);
+  const credential = credentialForUrl(credentials, prUrl)
+    ?? Object.values(credentials).find((candidate) => linkHost !== null && hostNameOf(candidate.site) === linkHost);
+  return credential && !wasRefused(credential) ? null : PROVIDER_NAME;
+}
+
+/** True when GitLab last answered 401 for this saved sign-in, and it was not saved again since. */
+function wasRefused(credential: GitLabCredential): boolean {
+  return refusedSignIns.get(credential.site) === credential.savedAt;
+}
+
+/** Test-only: forget every refused sign-in. */
+export function resetRefusedGitLabSignIns(): void {
+  refusedSignIns.clear();
 }
 
 export const gitLabMRConnector: PRConnector = {
@@ -675,4 +716,5 @@ export const gitLabMRConnector: PRConnector = {
   },
 
   createBlockedReason: createBlockedReasonFor,
+  signInMissingFor: signInMissingForUrl,
 };

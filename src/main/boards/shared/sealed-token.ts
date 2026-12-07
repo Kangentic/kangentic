@@ -21,6 +21,7 @@ import crypto from 'node:crypto';
 
 export const JIRA_SEAL_INFO = 'kangentic-jira-oauth-v1';
 export const TRELLO_SEAL_INFO = 'kangentic-trello-oauth-v1';
+export const BITBUCKET_SEAL_INFO = 'kangentic-bitbucket-oauth-v1';
 
 /** The lowest loopback port the kangentic.com token service redirects to. */
 export const LOWEST_SERVICE_PORT = 1024;
