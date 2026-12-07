@@ -225,7 +225,13 @@ Operates on a per-project DB.
 | `fillTranscriptPath(id, transcriptPath)` | Write the transcript path the agent's SessionStart hook named, only on a row whose path is NULL. For the session its status line never reached. Returns whether a row was written. See the [`sessions` table](session-tables.md#sessions-table). |
 | `updateMetrics(id, metrics)` | Save the metric columns from a session's telemetry. A null cost, token count, model, duration or occupancy (`used_percentage`) keeps the value the record holds (an agent taken back from an SSH host keeps its record and has no usage until it reports); the tool count, tool breakdown and compaction count are written as given |
 | `updateStatus(id, status, extra?)` | Update session status with optional `exit_code`, `suspended_at`, `exited_at`, `suspended_by` |
+| `compareAndUpdateStatus(id, expectedFrom, to, extra?)` | The same write, only when the row's status is one of `expectedFrom`, so two writers cannot both win (a suspend and the PTY's exit). `agent_session_id: null` in `extra` clears the id. True when the row changed. |
+| `updateAppliedSettings(id, applied)` | Write `applied_model` and `applied_effort`, only the fields given, at a spawn or resume. `null` means no flag. |
+| `carryOpenTurn(fromRecordId, toRecordId)` | Hand a recovery resume's new record the turn the restart cut off, and take it off the old one. Returns what was carried, or null. |
+| `takeCarriedOwnerTurn(id)` | Read and clear that carried turn at once. |
+| `findByAnyId(sessionId)` | The newest record whose `id` or `agent_session_id` is `sessionId`. |
 | `getResumable()` | Get suspended agent sessions that can be resumed (any `session_type` except `run_script`) |
+| `getInterruptedExited()` | Agent records that exited with a non-zero code, have an `agent_session_id`, and are the newest of their task, `session_type` and track. Startup recovery resumes these as interrupted. |
 | `markAllRunningAsOrphaned()` | Mark all `running` sessions as `orphaned` (crash recovery on startup) |
 | `markRunningAsOrphanedExcluding(excludeTaskIds, keepSessionIds)` | Same as above (`running` and `queued`) but skips sessions whose task_id is in the exclusion set (prevents HMR re-entrant recovery from orphaning active sessions) and sessions whose id is in `keepSessionIds` (a record whose agent runs on an SSH host and is waiting to be taken back) |
 | `getRunningRemote()` | Agent sessions recorded `running` whose `cli_target` names an SSH host (any `session_type` except `run_script`). Startup asks the host about each before it orphans or resumes one |
@@ -254,6 +260,8 @@ Operates on a per-project DB.
 | `hasEarlierRecordOfConversation(recordId, agentSessionId)` | Whether an earlier record shares this record's agent conversation, making it a resume. Gates the run-end count backfill for agents that cannot scope a transcript read. |
 | `mergeTranscriptResultTokens(id, resultTokensByTool)` | Set transcript-derived `resultTokens` onto a record's stored rows by tool name, touching nothing else. Sets, never adds, so two writers of the same run cannot double it. |
 | `markResultTokensRead(id)` | Stamp `result_tokens_read_at` after a Tokens read that answered but left the record nothing to keep. |
+| `listToolBreakdownRecordIds()` | Ids of exited or suspended records that hold a `tool_breakdown`, oldest first: the rows the one-time duration repair replays. |
+| `patchToolBreakdownDurations(id, replayed)` | Replace a record's per-tool `totalDurationMs` and `waitedCount` with replayed ones, only for a tool whose call and interrupted counts match. True when the row changed. |
 | `setTaskGitStats(recordIds, canonicalRecordId, stats)` | Mirrors `UsageHistoryRepository.setTaskGitStats`: writes churn to `canonicalRecordId` only and zeros every other id in `recordIds`, so `getSummaryForTask` / `listAllSummaries`'s `SUM(lines_added)` reflects the branch's actual churn instead of double-counting it across `--resume` records. |
 | `getSummaryForTask(taskId)` / `listAllSummaries()` | One task's `SessionSummary`, or every task's keyed by id, from one shared statement: per conversation the `MAX` of the running cost and runtime, then summed across conversations; tokens from each conversation's latest row that reported tokens; churn over every row. See the `total_cost_usd` paragraph under the [`sessions` table](session-tables.md#sessions-table). |
 
