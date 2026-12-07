@@ -26,7 +26,7 @@ import type { SessionRecord } from '../../src/shared/types';
 vi.mock('../../src/main/browser/browser-lane-manager', () => ({ destroyLanesForSession: vi.fn() }));
 vi.mock('../../src/main/browser/viewport-override', () => ({ releaseViewportOverridesForSession: vi.fn(async () => undefined) }));
 
-const { settleQueuedRecord, queuedRecordKind, markRecordExited, endKeptFreshStart } = await import('../../src/main/transition-engine/session-lifecycle');
+const { settleQueuedRecord, queuedRecordKind, markRecordExited, endKeptFreshStart, retireRecord } = await import('../../src/main/transition-engine/session-lifecycle');
 const { resolveSpawnIntent } = await import('../../src/main/transition-engine/spawn-intent');
 
 const OPENING = 'Fix the flaky login test';
@@ -236,6 +236,17 @@ describe('settleQueuedRecord', () => {
       database.prepare('UPDATE sessions SET prompt_owed_swimlane_id = ? WHERE id = ?').run(laneId, 'record-1');
 
       expect(sessions.getLatestForTaskByTypeAndIsolation('task-1', 'claude_agent', null)?.id).toBe('record-1');
+    });
+
+    it('still finds a retired fresh start that kept its minted id, so its prompt is not lost to an older conversation', () => {
+      insertRow(database, { id: 'main-run', agentSessionId: 'agent-conversation', status: 'exited', startedAt: '2025-12-31T00:00:00.000Z' });
+      // As a recovery leaves a kept fresh start whose spawn threw: retired, never-ran, still named.
+      settleQueuedRecord(sessions, queuedFreshStart(), 'system', 'keep');
+      retireRecord(sessions, 'record-1');
+      expect(sessions.findByAnyId('record-1')).toMatchObject({ status: 'exited', agent_session_id: 'minted-id' });
+
+      // The resume guard reads the mark on this row and starts fresh on its prompt.
+      expect(nextSpawn()).toMatchObject({ mode: 'resume', agentSessionId: 'minted-id', retireRecordId: 'record-1' });
     });
   });
 

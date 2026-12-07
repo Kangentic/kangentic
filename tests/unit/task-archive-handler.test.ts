@@ -990,6 +990,17 @@ describe('task-archive handlers', () => {
         expect(latestRecordState.record?.agent_session_id).toBeNull();
       });
 
+      // "Restore selected" is a second handler over the same rows.
+      it('ends the kept fresh start on a bulk restore too', async () => {
+        seedKeptFreshStart();
+        registerParkedRestore(createMockSwimlane('lane-review', { role: null, auto_spawn: false }), 'task-kept-bulk');
+
+        await callHandler(IPC.TASK_BULK_UNARCHIVE, ['task-kept-bulk'], 'lane-review');
+
+        expect(latestRecordState.record?.status).toBe('exited');
+        expect(latestRecordState.record?.agent_session_id).toBeNull();
+      });
+
       it('leaves a kept resume suspended with its conversation id', async () => {
         seedKeptFreshStart();
         if (latestRecordState.record) latestRecordState.record.agent_never_ran_at = null;

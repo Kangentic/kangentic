@@ -86,6 +86,23 @@ async function resetSessionForTodoRestore(
   }
 }
 
+/**
+ * A restore into a lane that starts no agent ends a fresh start that a pause or
+ * a quit kept, as a move into such a lane does (task-move.ts, Priority 2.5).
+ * Its Resume would open here on the prompt of the column it queued in. To Do is
+ * left out: its restore resets the whole session.
+ */
+function endKeptFreshStartForRestore(
+  taskId: string,
+  laneRole: SwimlaneRole | null | undefined,
+  projectId: string,
+): void {
+  if (laneRole === 'todo') return;
+  const sessionRepo = new SessionRepository(getProjectDb(projectId));
+  const latestRecord = sessionRepo.getLatestForTask(taskId);
+  if (latestRecord) endKeptFreshStart(sessionRepo, latestRecord);
+}
+
 export function registerTaskArchiveHandlers(context: IpcContext): void {
   ipcMain.handle(IPC.TASK_LIST_ARCHIVED, () => {
     const { tasks } = getProjectRepos(context);
@@ -138,14 +155,7 @@ export function registerTaskArchiveHandlers(context: IpcContext): void {
       // Guard: don't resume if target doesn't auto-spawn (backlog, done, or custom with auto_spawn=false)
       if (!toLane?.auto_spawn) {
         await resetSessionForTodoRestore(context, task, tasks, toLane?.role, resolvedProjectId, resolvedProjectPath);
-        // As a move into this column does (task-move.ts, Priority 2.5): a fresh
-        // start a pause or a quit kept would open its Resume here on the
-        // prompt of the column it queued in.
-        if (toLane?.role !== 'todo') {
-          const sessionRepo = new SessionRepository(getProjectDb(resolvedProjectId));
-          const latestRecord = sessionRepo.getLatestForTask(task.id);
-          if (latestRecord) endKeptFreshStart(sessionRepo, latestRecord);
-        }
+        endKeptFreshStartForRestore(task.id, toLane?.role, resolvedProjectId);
         return tasks.getById(input.id);
       }
 
@@ -282,6 +292,7 @@ export function registerTaskArchiveHandlers(context: IpcContext): void {
           const taskLane = applyProfileToLane(toLane, loadTaskProfile(context, task, resolvedProjectPath));
           if (!taskLane?.auto_spawn) {
             await resetSessionForTodoRestore(context, task, tasks, taskLane?.role, resolvedProjectId, resolvedProjectPath);
+            endKeptFreshStartForRestore(task.id, taskLane?.role, resolvedProjectId);
             return;
           }
 
