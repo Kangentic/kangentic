@@ -119,7 +119,7 @@ sources:
 | `backlog:demote` | invoke | Demote a board task back to the backlog. Takes a trailing `projectId` (the task's project, which the Agent Monitor names for a task of a project the board is not on) |
 | `backlog:renameLabel` | invoke | Rename a label across all backlog items |
 | `backlog:deleteLabel` | invoke | Remove a label from all backlog items |
-| `backlog:remapPriorities` | invoke | Remap priority values across backlog items, board tasks, and each automation row's `filter` levels |
+| `backlog:remapPriorities` | invoke | Remap priority values across backlog items, board tasks, each automation row's `filter` levels, and each column's first message `filter` levels |
 | `backlog:changedByAgent` | on | Event: backlog was modified by an agent via MCP tool call |
 | `backlog:labelColorsChanged` | on | Event: label color mappings changed by agent via MCP tool call |
 

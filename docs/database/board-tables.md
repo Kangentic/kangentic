@@ -370,8 +370,8 @@ when it has entries. The database always stores this object form, and the reader
 list as `with`. An older build reads an object-form kind as no Task lines, so it runs the row for
 every task. NULL is none.
 The runner drops a row whose filter the task does not match before every other guard, recording no
-run. `BACKLOG_REMAP_PRIORITIES` remaps the levels on backlog items, board tasks and `filter_json`
-together when the project's priority list is edited. `max_runs` is its Frequency,
+run. `BACKLOG_REMAP_PRIORITIES` remaps the levels on backlog items, board tasks, `filter_json` and
+each column's `first_message_filter` together when the project's priority list is edited. `max_runs` is its Frequency,
 the most times it may run on one task across every visit since a person last moved the task to
 another column, or it last left Done; NULL means no limit. All four are nullable so a build from
 before them still inserts into a database that has them.
