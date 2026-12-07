@@ -19,6 +19,12 @@ interface TitleBarProps {
   /** Toggles the Command Terminal layer: opens it when closed, hides it when open. */
   onQuickSession?: () => void;
   commandBarOpen?: boolean;
+  /**
+   * Whether the bar shows what belongs to the open project: its name and the
+   * Command Terminal toggle. Off on the Workflows page, which spans projects,
+   * so neither would be about what the page shows.
+   */
+  showProjectContext?: boolean;
 }
 
 /**
@@ -44,6 +50,7 @@ const COUNT_TONE_CLASS: Record<CommandTerminalTone, string> = {
 export function TitleBar({
   onQuickSession,
   commandBarOpen,
+  showProjectContext = true,
 }: TitleBarProps) {
   const { t } = useLingui();
   const currentProject = useProjectStore((s) => s.currentProject);
@@ -60,6 +67,9 @@ export function TitleBar({
   );
 
   const isWorktree = currentProject?.path ? isWorktreePath(currentProject.path) : false;
+  // The project the bar speaks for: none on a page that spans projects.
+  const contextProject = showProjectContext ? currentProject : null;
+  const showTerminalToggle = contextProject !== null && onQuickSession !== undefined;
 
   // The pill shows its name, so its tip never repeats it (`one-tooltip.md`): it
   // says what the terminals are doing, or what the next press does.
@@ -137,11 +147,11 @@ export function TitleBar({
         still draggable; the button cluster keeps its own `no-drag` opt-out.
       */}
       <div className="flex-1 min-w-0 flex items-center justify-center gap-2 px-3">
-        {currentProject && (
+        {contextProject && (
           <div className="min-w-0 flex items-center gap-2" data-testid="titlebar-project-name">
-            <Tooltip label={currentProject.name}>
+            <Tooltip label={contextProject.name}>
               <span className="text-base font-semibold text-fg truncate">
-                {currentProject.name}
+                {contextProject.name}
               </span>
             </Tooltip>
             {isWorktree && (
@@ -155,8 +165,9 @@ export function TitleBar({
         {/* Command Terminal is the title bar's one action, because it is the one
             feature tied to the open project: every other feature is on the app rail
             (`AppRail.tsx`). It only opens and hides the panel; a new terminal starts
-            from the panel's own rail. */}
-        {currentProject && onQuickSession && (
+            from the panel's own rail. The Workflows page shows no toggle: it has
+            no Command Terminal (`showProjectContext`). */}
+        {showTerminalToggle && (
           <Tooltip
             label={terminalTip}
             keys={commandBarOpen || commandBarOpening ? undefined : 'commandBar.toggle'}
@@ -215,7 +226,8 @@ export function TitleBar({
           // `contents` keeps the three buttons and their divider direct flex items of the row;
           // the wrapper exists only to give the cluster one selector.
           <div className="contents" data-testid="window-controls">
-            <div className="w-px h-4 bg-edge mx-1" />
+            {/* Divides the toggle from the window buttons, so it goes with the toggle. */}
+            {showTerminalToggle && <div className="w-px h-4 bg-edge mx-1" />}
             <Tooltip label={t`Minimize`}>
               <button
                 onClick={() => window.electronAPI.window.minimize()}

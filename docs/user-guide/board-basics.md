@@ -136,7 +136,7 @@ The app rail runs down the left edge of the window, beside the sidebar. Each ite
 | **News** | Opens [Announcements](#announcements). Its badge counts the ones you have not read. |
 | **Settings** | Opens [Settings](settings.md). |
 
-Monitor, Graph, Usage and News each open as a page beside the rail, so the rail stays in reach, and the item of the page that is showing is lit. A page you moved to a window of its own leaves the rail on Projects, and its item brings that window to the front. The title bar keeps one control, the [Command Terminal](command-terminal.md) button.
+Monitor, Graph, Usage and News each open as a page beside the rail, so the rail stays in reach, and the item of the page that is showing is lit. A page you moved to a window of its own leaves the rail on Projects, and its item brings that window to the front. The title bar keeps one control, the [Command Terminal](command-terminal.md) button. On the Workflows page, which covers every project, the title bar shows neither that button nor the project name.
 
 ## Sidebar
 

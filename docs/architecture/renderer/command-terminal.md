@@ -1102,6 +1102,16 @@ stayed in the title bar because it is the one feature tied to the open project. 
 its name, so its tooltip never repeats it: it says what the terminals are doing, or what the next
 press does. With the panel open the pill is filled.
 
+The Workflows page has no Command Terminal (task #1376). It spans every project's workflows, so on
+it the title bar shows neither the pill nor the project name (`TitleBar`'s `showProjectContext`):
+an open workflow homed in another project sat under the current project's name, and the pill
+offered that project's terminals. The page and the panel are never up together. Opening the page
+hides the panel, whose terminals keep running and reattach on the board. Ctrl+Shift+P does nothing
+on the page, and stays bound so the key never reaches the workflow agent's terminal. Every other
+way of opening the panel (a notification, the Monitor, the sidebar indicator) closes the page
+first, in `useCommandBar`'s `showPanel`, so the panel never sits over the page with no pill to hide
+it.
+
 A count badge on the pill's corner shows how many terminals run in the open project, and is
 absent at zero. It is outlined (`CountBadge variant="outline"`) and takes the tone of the most
 urgent terminal. The rail's solid badge means unread, and a terminal at rest waits on nobody, so
