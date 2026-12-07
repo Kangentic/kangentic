@@ -75,6 +75,20 @@ vi.mock('electron', () => ({
   app: { getVersion: vi.fn(() => '0.0.0'), quit: vi.fn() },
 }));
 
+// The window capture, so a missed frame can be thrown at once instead of waiting
+// out the real 5 s bound twice. The rest of the module stays real.
+const { captureWindowMock, captureElementMock } = vi.hoisted(() => ({
+  captureWindowMock: vi.fn<typeof import('../../src/devtools/main/screenshot').captureScreenshotWithBudget>(),
+  captureElementMock: vi.fn<typeof import('../../src/devtools/main/screenshot').captureElementClip>(),
+}));
+vi.mock('../../src/devtools/main/screenshot', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/devtools/main/screenshot')>()),
+  captureScreenshotWithBudget: captureWindowMock,
+  captureElementClip: captureElementMock,
+}));
+
+import { ScreenshotNotComposited } from '../../src/main/browser/cdp/cdp';
+import type { ScreenshotResponse } from '../../src/devtools/main/screenshot';
 import {
   startInspectionServer,
   stopInspectionServer,
@@ -158,6 +172,7 @@ function buildFakeBrowserWindow(stubDebugger: StubDebugger): BrowserWindow {
   return {
     webContents: fakeWebContents,
     isDestroyed: vi.fn(() => false),
+    isMinimized: vi.fn(() => false),
   } as unknown as BrowserWindow;
 }
 
@@ -651,6 +666,138 @@ describe('inspection-server handler behaviors', () => {
       expect((response.body as NotedBody).ok).toBe(true);
       expect('note' in (response.body as object)).toBe(false);
       expect(evaluateCalls()).toHaveLength(0);
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // 1c. A missed capture of a minimized window (#1302)
+  //
+  // A background preview's window is minimized, and a capture taken in the first
+  // seconds of its boot can miss the capture's bound. The bridge takes one more
+  // for a minimized window only, so an agent verifying its change is not told the
+  // preview cannot be captured. A visible window keeps the single attempt.
+  // -------------------------------------------------------------------------
+
+  describe('a missed capture of the preview window', () => {
+    const missedFrame = () => new ScreenshotNotComposited({
+      hold: 'armed',
+      hostState: 'minimized',
+      hostHold: 'settled',
+      guestHold: 'none',
+      cpuSpeedLimit: 'unknown',
+    });
+    const captured: ScreenshotResponse = {
+      mode: 'file',
+      filePath: '/mock/shots/shot.jpg',
+      fileUri: 'file:///mock/shots/shot.jpg',
+      reason: 'over-inline-ceiling',
+      format: 'jpeg',
+      byteLength: 10,
+      width: 100,
+      height: 50,
+      viewportWidth: 100,
+      viewportHeight: 50,
+      deviceScaleFactor: 1,
+      pixelsPerCssPixel: 1,
+      metricsAvailable: true,
+      scale: 1,
+    };
+    const minimizeWindow = () => {
+      vi.mocked(fakeWindow.isMinimized).mockReturnValue(true);
+    };
+
+    afterEach(() => {
+      captureWindowMock.mockReset();
+      captureElementMock.mockReset();
+      vi.mocked(fakeWindow.isMinimized).mockReturnValue(false);
+      vi.mocked(fakeWindow.isDestroyed).mockReturnValue(false);
+    });
+
+    it('GET /screenshot of a minimized window takes one more capture and answers with it', async () => {
+      minimizeWindow();
+      captureWindowMock.mockRejectedValueOnce(missedFrame()).mockResolvedValueOnce(captured);
+
+      const response = await httpRequest(serverPort, { path: '/screenshot?format=jpeg&quality=60' });
+
+      expect(response.status).toBe(200);
+      expect(response.body).toMatchObject({ mode: 'file', filePath: captured.filePath });
+      expect(captureWindowMock).toHaveBeenCalledTimes(2);
+      // The second try asks for the same image the caller did.
+      expect(captureWindowMock.mock.calls[1]).toEqual(captureWindowMock.mock.calls[0]);
+      expect(captureWindowMock.mock.calls[1][1]).toMatchObject({ format: 'jpeg', quality: 60 });
+    });
+
+    it('tries a minimized window only once more, and answers with the miss when both fail', async () => {
+      minimizeWindow();
+      captureWindowMock.mockRejectedValue(missedFrame());
+
+      const response = await httpRequest(serverPort, { path: '/screenshot' });
+
+      expect(response.status).toBe(500);
+      expect(response.body).toMatchObject({ error: { kind: 'internal-error', detail: missedFrame().message } });
+      expect(captureWindowMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not try again for a window that is not minimized', async () => {
+      captureWindowMock.mockRejectedValueOnce(missedFrame()).mockResolvedValue(captured);
+
+      const response = await httpRequest(serverPort, { path: '/screenshot' });
+
+      expect(response.status).toBe(500);
+      expect(response.body).toMatchObject({ error: { detail: missedFrame().message } });
+      expect(captureWindowMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not try again after any other capture failure, even on a minimized window', async () => {
+      minimizeWindow();
+      captureWindowMock.mockRejectedValueOnce(new Error('Debugger is not attached')).mockResolvedValue(captured);
+
+      const response = await httpRequest(serverPort, { path: '/screenshot' });
+
+      expect(response.status).toBe(500);
+      expect(response.body).toMatchObject({ error: { detail: 'Debugger is not attached' } });
+      expect(captureWindowMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not capture a window that was destroyed while the first capture waited', async () => {
+      minimizeWindow();
+      captureWindowMock.mockImplementationOnce(async () => {
+        vi.mocked(fakeWindow.isDestroyed).mockReturnValue(true);
+        throw missedFrame();
+      });
+
+      const response = await httpRequest(serverPort, { path: '/screenshot' });
+
+      expect(response.status).toBe(500);
+      expect(response.body).toMatchObject({ error: { detail: missedFrame().message } });
+      expect(captureWindowMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('GET /screenshot-element takes the same second capture', async () => {
+      minimizeWindow();
+      captureElementMock.mockRejectedValueOnce(missedFrame()).mockResolvedValueOnce(captured);
+
+      const response = await httpRequest(serverPort, { path: '/screenshot-element?selector=%23app' });
+
+      expect(response.status).toBe(200);
+      expect(response.body).toMatchObject({ mode: 'file', filePath: captured.filePath });
+      expect(captureElementMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('a script screenshot step takes the same second capture', async () => {
+      minimizeWindow();
+      captureWindowMock.mockRejectedValueOnce(missedFrame()).mockResolvedValueOnce(captured);
+
+      const response = await httpRequest(serverPort, {
+        method: 'POST',
+        path: '/script',
+        body: { steps: [{ type: 'screenshot' }] },
+      });
+
+      const script = response.body as { trace: Array<{ ok: boolean; screenshotPath?: string }> };
+      expect(script.trace).toHaveLength(1);
+      expect(script.trace[0]).toMatchObject({ ok: true, screenshotPath: captured.filePath });
+      expect(captureWindowMock).toHaveBeenCalledTimes(2);
     });
   });
 
