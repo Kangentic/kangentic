@@ -76,6 +76,14 @@ function preConfigScript(): string {
 let browser: Browser;
 let page: Page;
 
+/** The session ids the renderer last told main to stream terminal output for. */
+function lastFocusedSessionIds(): Promise<string[]> {
+  return page.evaluate(() => {
+    const mockWindow = window as unknown as { electronAPI: { sessions: { __setFocusedCalls: string[][] } } };
+    return mockWindow.electronAPI.sessions.__setFocusedCalls.at(-1) ?? [];
+  });
+}
+
 test.beforeAll(async () => {
   await waitForViteReady(VITE_URL);
   browser = await chromium.launch({ headless: true });
@@ -119,6 +127,8 @@ test('the shell pane opens, shares the side, expands, and closes when its shell 
     expect(firstShellId).not.toBe(SESSION_ID);
     // With a running agent the shell takes the split row's right panel.
     await expect(page.locator('[data-testid="task-detail-right-panel"]').locator('[data-testid="shell-pane"]')).toBeVisible();
+    // Main streams output only for focused sessions: both terminals are on screen.
+    await expect.poll(lastFocusedSessionIds).toEqual(expect.arrayContaining([SESSION_ID, firstShellId]));
   });
 
   await test.step('Changes and the shell take turns on the side, and the shell keeps running', async () => {
@@ -146,6 +156,9 @@ test('the shell pane opens, shares the side, expands, and closes when its shell 
     await expect(kebabShell).toHaveText(/Hide shell/);
     await kebabShell.click();
     await expect(shellPane).toHaveCount(0);
+    // A hidden shell stops streaming; the agent beside it does not.
+    await expect.poll(lastFocusedSessionIds).not.toContain(firstShellId);
+    expect(await lastFocusedSessionIds()).toContain(SESSION_ID);
   });
 
   await test.step('Ctrl+Shift+T (Cmd on macOS) shows it again', async () => {

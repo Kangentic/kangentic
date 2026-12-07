@@ -215,10 +215,12 @@ function makeManagedSummary(overrides: {
   commandTerminalLabel?: string | null;
   startBlockedReason?: ManagedSessionSummary['startBlockedReason'];
   suspendedBy?: ManagedSessionSummary['suspendedBy'];
+  shellFor?: ManagedSessionSummary['shellFor'];
 }): ManagedSessionSummary {
   return {
     startBlockedReason: overrides.startBlockedReason ?? null,
     suspendedBy: overrides.suspendedBy ?? null,
+    shellFor: overrides.shellFor ?? null,
     id: overrides.id,
     projectId: overrides.projectId,
     taskId: overrides.taskId,
@@ -475,6 +477,32 @@ describe('buildMonitorSnapshot', () => {
     // A Command Terminal has no task, so no description; the card falls back
     // to the output peek in that mode instead of a description-mode blank.
     expect(row.description).toBeNull();
+  });
+
+  // #1302: a shell pane is transient with no workflow, the same shape a Command
+  // Terminal has, so without its own skip it would list as one.
+  it('gives a shell pane no row, beside the Command Terminal that owns it', async () => {
+    registerHealthyProject('project-a');
+    const context = makeContext([
+      makeManagedSummary({
+        id: 'session-shell',
+        projectId: 'project-a',
+        taskId: 'shell-registry-id',
+        transient: true,
+        shellFor: { kind: 'command-terminal', slot: 'slot-1' },
+      }),
+      makeManagedSummary({
+        id: 'session-ct-1',
+        projectId: 'project-a',
+        taskId: 'command-terminal:project-a:slot-1',
+        transient: true,
+        commandTerminalSlot: 'slot-1',
+      }),
+    ]);
+
+    const snapshot = await buildMonitorSnapshot(context, makeSources());
+
+    expect(snapshot.rows.map((row) => row.sessionId)).toEqual(['session-ct-1']);
   });
 
   it('falls back to the unnumbered name for a transient session with no slot', async () => {

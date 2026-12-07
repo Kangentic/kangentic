@@ -10,6 +10,7 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { BACKGROUND_LAUNCH_ARG, DEV_RESTART_BACKGROUND_LINE } from '../../src/shared/background-launch';
+import { buildBackgroundLaunch } from '../../scripts/worktree-preview.js';
 
 const repoRoot = path.resolve(__dirname, '..', '..');
 
@@ -26,6 +27,16 @@ describe('background launch argument parity', () => {
     const devScript = fs.readFileSync(path.join(repoRoot, 'scripts', 'dev.js'), 'utf8');
     const declared = devScript.match(/const DEV_RESTART_BACKGROUND_LINE = '([^']+)';/);
     expect(declared?.[1]).toBe(DEV_RESTART_BACKGROUND_LINE);
+  });
+
+  it('dev.js reads the flag the preview launcher passes and hands it to the first Electron launch', () => {
+    // The restart path is pinned in dev-restart-channel.test.ts. This is the
+    // first launch: dropped, every preview opens maximized and activated.
+    const devScript = fs.readFileSync(path.join(repoRoot, 'scripts', 'dev.js'), 'utf8');
+    const launcherArgs = buildBackgroundLaunch(repoRoot, 5180, { baseEnv: {} }).args;
+    const declared = devScript.match(/const background = process\.argv\.includes\('([^']+)'\);/);
+    expect(launcherArgs).toContain(declared?.[1]);
+    expect(devScript).toContain('spawnElectron(electronArgs, spawnEnv, { inBackground: background });');
   });
 
   it('main acts on it only behind the dev-build guard', () => {
