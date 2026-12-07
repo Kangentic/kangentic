@@ -12,8 +12,8 @@ import { expect, type Page } from '@playwright/test';
 import { writeFile } from 'node:fs/promises';
 import type { SceneDefinition } from '../scenes';
 
-/** demo/boot.js gives itself 10s to reach the reveal; the cold module load rides on top. */
-const READY_TIMEOUT_MS = 20_000;
+/** demo/boot.js gives itself 20s to reach the reveal; the cold module load rides on top. */
+const READY_TIMEOUT_MS = 25_000;
 const READY_ELEMENT_TIMEOUT_MS = 10_000;
 
 /**

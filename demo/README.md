@@ -203,7 +203,9 @@ On success the frame stamps `data-demo-ready="1"` and `data-demo-scene` on `<htm
 `{ type: 'kangentic-demo-ready', scene, version, focus }` to its parent; a page fades the frame in
 on that message. Ready fires only once the scene's `ready` element exists (a restored task window
 mounts a beat after the swimlanes, and a page lifting its poster on the message must not see the
-board without the window the caption describes). `focus` is the rect around the scene's `focus`
+board without the window the caption describes). The boot has 20 seconds to get there before it
+shows the error card, because a Changes scene on a slow machine can need more than 10 seconds.
+`focus` is the rect around the scene's `focus`
 elements as fractions of the frame (`{ x, y, w, h }`), or null when the scene names none: a dialog
 scene is small inside a 1600 by 1000 frame scaled into a docs column, and the rect is what lets the
 page crop to the dialog without knowing the layout. It is posted once, at ready, and that is

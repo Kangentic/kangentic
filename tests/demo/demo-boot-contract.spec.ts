@@ -35,8 +35,8 @@ import { DEMO_SCENE_TASKS, SESSION_VALIDATE, SESSION_WEBSOCKET, TASK_MIDDLEWARE,
 
 const DIST_DIR = path.resolve(__dirname, '..', '..', 'dist', 'demo');
 
-/** demo/boot.js gives itself 10s to reach the reveal; the cold module load rides on top of that. */
-const READY_TIMEOUT_MS = 20_000;
+/** demo/boot.js gives itself 20s to reach the reveal; the cold module load rides on top of that. */
+const READY_TIMEOUT_MS = 25_000;
 
 type DemoServer = Awaited<ReturnType<typeof startDemoServer>>;
 
@@ -118,6 +118,28 @@ async function readyMessageFor(page: Page, sceneName: string): Promise<DemoReady
   const [message] = await readHostMessages<DemoReadyMessage>(page, 'kangentic-demo-ready');
   return message;
 }
+
+// the boot's time budget
+
+test('a Changes scene whose grammar arrives after ten seconds still reports ready, not the error card', async ({ page }) => {
+  // A Changes scene is ready only once its diff is coloured, so it waits on a chunk monaco loads
+  // late. On a slow machine or link that passed the old 10s boot budget, and a frame that was still
+  // loading became the error card for good. The hold below stands in for that machine. It ends 12s
+  // after navigation started, not 12s after the request, so a slow runner that asks for the chunk
+  // late does not stack its own boot time on top and run past the budget under test.
+  test.setTimeout(60_000);
+  let grammarHeld = false;
+  let releaseAt = 0;
+  await page.route('**/assets/typescript-*.js', async (route) => {
+    grammarHeld = true;
+    await new Promise((resolve) => setTimeout(resolve, Math.max(0, releaseAt - Date.now())));
+    await route.continue();
+  });
+  releaseAt = Date.now() + 12_000;
+  await gotoScene(page, { view: 'changes-checks', embed: '1', still: '1' });
+  expect(grammarHeld, 'the TypeScript grammar chunk was requested, so the hold applied').toBe(true);
+  await expect(page.locator('[data-testid="demo-error"]')).toHaveCount(0);
+});
 
 // validateSessionPatch refusals
 
@@ -462,6 +484,8 @@ for (const reasonCase of POSTED_REASON_CASES) {
   test(`${reasonCase.title} names its session on the card but not in the message posted to the host`, async ({ page }) => {
     // The frame posts to any origin ('*'), so whatever a refusal names reaches every page that
     // embeds it. The card is the frame's own and keeps the id.
+    // The failed boot step waits out boot.js's whole 20s budget before its card shows.
+    test.setTimeout(45_000);
     if (reasonCase.failRoute) {
       await page.route(reasonCase.failRoute, (route) => route.fulfill({ status: 404, contentType: 'text/plain', body: 'missing' }));
     }

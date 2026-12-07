@@ -11,7 +11,8 @@ import path from 'node:path';
 import { startDemoServer } from '../../demo/static-server.mjs';
 
 const DIST_DIR = path.resolve(__dirname, '..', '..', 'dist', 'demo');
-const READY_TIMEOUT_MS = 20_000;
+/** Past demo/boot.js's own 20s budget, with the cold module load on top. */
+const READY_TIMEOUT_MS = 25_000;
 /** boot.js DEMO_CLOCK_START: Date.UTC(2026, 10, 9, 12, 0, 0). */
 const DEMO_CLOCK_START = Date.UTC(2026, 10, 9, 12, 0, 0);
 /** How far past the opening instant the page may be when it is read: boot plus a slow runner. */

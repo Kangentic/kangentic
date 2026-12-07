@@ -19,7 +19,8 @@ import { DEMO_SESSIONS, SESSION_MIDDLEWARE } from '../captures/helpers/demo-data
 
 const DIST_DIR = path.resolve(__dirname, '..', '..', 'dist', 'demo');
 const FIXTURE_DIR = path.resolve(__dirname, '..', 'captures', 'fixtures', 'demo');
-const READY_TIMEOUT_MS = 20_000;
+/** Past demo/boot.js's own 20s budget, with the cold module load on top. */
+const READY_TIMEOUT_MS = 25_000;
 
 interface Recording { durationMs: number; stopReason: string; openFrame?: unknown }
 

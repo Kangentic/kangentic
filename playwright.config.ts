@@ -129,7 +129,7 @@ export default defineConfig({
     },
     {
       // Marketing stills and videos, and the scene rig demo/posters.mjs drives on
-      // every release. 60s because a scene's own budget is 30s on its own (a 20s ready
+      // every release. 60s because a scene's own budget is 35s on its own (a 25s ready
       // wait plus a 10s wait for its ready element, tests/captures/helpers/scene-page.ts)
       // and a cold CI runner pays a module load on top; the two video captures set
       // their own 300s. The CI retry mirrors the ui, electron, and demo projects, and
