@@ -4,13 +4,18 @@
  * card that disappears from (or a running one that appears in) the count on a
  * project they are not looking at, which is the whole point of the count.
  */
-import { describe, expect, it, vi } from 'vitest';
+import fs from 'node:fs';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import {
   buildPausedTasksByProject,
   createPausedTasksTracker,
   pausedSessionsOf,
   type ProjectBoardRows,
 } from '../../src/main/projects/project-paused-tasks';
+import { PATHS } from '../../src/main/config/paths';
+import { closeAll, closeProjectDb, getProjectDb } from '../../src/main/db/database';
+import { SwimlaneRepository } from '../../src/main/db/repositories/swimlane-repository';
+import { TaskRepository } from '../../src/main/db/repositories/task-repository';
 import type { Session } from '../../src/shared/types';
 
 function makeSession(overrides: Partial<Session> & Pick<Session, 'id' | 'taskId' | 'projectId'>): Session {
@@ -224,5 +229,51 @@ describe('createPausedTasksTracker', () => {
     expect(tracker.current()).toBe(second);
     expect(readRows).not.toHaveBeenCalled();
     expect(onReadFailure).toHaveBeenCalledTimes(1);
+  });
+});
+
+// The rows come from the real repositories here, with no injected reader. Each test above passes
+// its own, so nothing else runs the read the app ships. The data directory is a throwaway one
+// per test file (tests/unit/helpers/isolate-data-dir.ts).
+describe('the read the app ships, against a real project database', () => {
+  afterAll(() => {
+    closeAll();
+  });
+
+  function pausedSessionFor(projectId: string, taskId: string): Session {
+    return makeSession({ id: `session-${taskId}`, taskId, projectId, suspendedBy: 'user' });
+  }
+
+  it('takes number, title and column from the database and leaves out a card in Done or gone', () => {
+    const database = getProjectDb('paused-real');
+    const [firstLane, secondLane] = new SwimlaneRepository(database).list();
+    const tasks = new TaskRepository(database);
+    const later = tasks.create({ title: 'In the second column', description: '', swimlane_id: secondLane.id });
+    const earlier = tasks.create({ title: 'In the first column', description: '', swimlane_id: firstLane.id });
+    const archived = tasks.create({ title: 'Moved to Done', description: '', swimlane_id: secondLane.id });
+    tasks.archive(archived.id);
+    // A project not opened yet this launch is read too.
+    closeProjectDb('paused-real');
+
+    const tracker = createPausedTasksTracker({
+      listSessions: () => [later.id, earlier.id, archived.id, 'deleted-task']
+        .map((taskId) => pausedSessionFor('paused-real', taskId)),
+    });
+
+    expect(tracker.current()).toEqual({
+      'paused-real': [
+        { taskId: earlier.id, displayId: earlier.display_id, title: 'In the first column', columnName: firstLane.name, suspendedBy: 'user' },
+        { taskId: later.id, displayId: later.display_id, title: 'In the second column', columnName: secondLane.name, suspendedBy: 'user' },
+      ],
+    });
+  });
+
+  it('does not create a database for a deleted project whose session is still listed', () => {
+    const tracker = createPausedTasksTracker({
+      listSessions: () => [pausedSessionFor('paused-deleted', 'task-1')],
+    });
+
+    expect(tracker.current()).toEqual({});
+    expect(fs.existsSync(PATHS.projectDb('paused-deleted'))).toBe(false);
   });
 });
