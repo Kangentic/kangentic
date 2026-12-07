@@ -56,8 +56,9 @@ export function toDisplayLabel(value: string): string {
 
 /**
  * The icons a board, a shortcut or the web demo names out of the box: the default columns
- * (`src/main/db/migrations/default-data.ts`), Hammer (a shortcut with no icon), Zap (the default
- * before #1368, which shortcuts saved before it may still name), and the shortcut presets' icons. The full map holds these same component objects, so nothing remounts when it
+ * (`src/main/db/migrations/default-data.ts`), Hammer (a shortcut with no icon), Zap and the
+ * shortcut presets' icons. Zap was the default before #1368, so a shortcut saved earlier may
+ * still name it. The full map holds these same component objects, so nothing remounts when it
  * arrives.
  */
 export const CORE_ICONS: ReadonlyMap<string, IconComponent> = new Map<string, IconComponent>(

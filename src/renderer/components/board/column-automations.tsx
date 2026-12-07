@@ -63,7 +63,8 @@ function automationsRunSentence(total: number, enterCount: number, turnEndCount:
  *
  * The header used to draw this as a glyph with the count. The Column Manager's
  * rail and its All columns table already show the same count, so the glyph's
- * place went to the Collapse button (#1056) and the sentence moved into the tip.
+ * place went to the header's controls (now the column menu, #1368) and the
+ * sentence moved into the tip.
  *
  * The count is the SAME derivation the rail and the table use
  * (`selectAutomationCounts`), so a column can never read 5 here and 3 there. A
