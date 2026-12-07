@@ -1295,33 +1295,46 @@ describe('the repository root: Claude 2.1.337 trusts a folder by its repository'
     expect(projects[keyOf(superproject)]).toBeUndefined();
   });
 
-  it('keys the root as a WSL distro sees it, in the distro\'s file, and never trusts a repository at the distro\'s home', async () => {
-    const distroHome = path.join(tmpHome, 'distro-home');
-    fs.mkdirSync(distroHome);
-    const place: CliPlace = {
-      kind: 'wsl',
-      distro: 'Ubuntu',
-      facts: {
-        distro: 'Ubuntu', homeLinux: '/home/dev', homeUnc: distroHome,
-        uncRoot: '\\\\wsl.localhost\\Ubuntu', interactivePath: '/usr/bin', env: {}, networkingMode: 'nat',
-      },
-    };
-    const distroFile = path.join(distroHome, '.claude.json');
-    const repo = path.join(tmpHome, 'repo');
-    const worktree = path.join(repo, '.kangentic', 'worktrees', 'task-1');
-    makeRepository(repo);
-    makeLinkedWorktree(repo, worktree);
+  it('keys the root as a WSL distro sees it, in the distro\'s file, and never trusts a repository at the distro\'s home or this computer\'s', async () => {
+    // Beside this computer's home, never inside it: a repository at either home must be refused by
+    // that home's own entry in the list, not because it happens to hold the other one.
+    const distroHome = fs.mkdtempSync(path.join(os.tmpdir(), 'trust-distro-'));
+    try {
+      const place: CliPlace = {
+        kind: 'wsl',
+        distro: 'Ubuntu',
+        facts: {
+          distro: 'Ubuntu', homeLinux: '/home/dev', homeUnc: distroHome,
+          uncRoot: '\\\\wsl.localhost\\Ubuntu', interactivePath: '/usr/bin', env: {}, networkingMode: 'nat',
+        },
+      };
+      const distroFile = path.join(distroHome, '.claude.json');
+      const repo = path.join(tmpHome, 'repo');
+      const worktree = path.join(repo, '.kangentic', 'worktrees', 'task-1');
+      makeRepository(repo);
+      makeLinkedWorktree(repo, worktree);
 
-    await ensureClaudeSpawnConfig(worktree, place);
+      await ensureClaudeSpawnConfig(worktree, place);
 
-    expect(projectsOf(distroFile)[cliPathForTarget(path.resolve(repo), place)]?.hasTrustDialogAccepted).toBe(true);
-    expect(fs.existsSync(claudeJsonPath())).toBe(false);
+      expect(projectsOf(distroFile)[cliPathForTarget(path.resolve(repo), place)]?.hasTrustDialogAccepted).toBe(true);
+      expect(fs.existsSync(claudeJsonPath())).toBe(false);
 
-    makeRepository(distroHome);
-    const inDistroHome = path.join(distroHome, 'projects', 'api');
-    fs.mkdirSync(inDistroHome, { recursive: true });
-    await ensureClaudeSpawnConfig(inDistroHome, place);
-    expect(projectsOf(distroFile)[cliPathForTarget(path.resolve(distroHome), place)]).toBeUndefined();
+      makeRepository(distroHome);
+      const inDistroHome = path.join(distroHome, 'projects', 'api');
+      fs.mkdirSync(inDistroHome, { recursive: true });
+      await ensureClaudeSpawnConfig(inDistroHome, place);
+      expect(projectsOf(distroFile)[cliPathForTarget(path.resolve(distroHome), place)]).toBeUndefined();
+
+      // A distro's Claude reaches this computer's drives, so a repository at its home is refused too.
+      makeRepository(tmpHome);
+      const inThisHome = path.join(tmpHome, 'projects', 'api');
+      fs.mkdirSync(inThisHome, { recursive: true });
+      await ensureClaudeSpawnConfig(inThisHome, place);
+      expect(projectsOf(distroFile)[cliPathForTarget(path.resolve(inThisHome), place)]?.hasTrustDialogAccepted).toBe(true);
+      expect(projectsOf(distroFile)[cliPathForTarget(path.resolve(tmpHome), place)]).toBeUndefined();
+    } finally {
+      fs.rmSync(distroHome, { recursive: true, force: true });
+    }
   });
 
   // An account's file is derived from the home's at each refresh, which runs after the spawn's

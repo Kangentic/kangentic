@@ -57,11 +57,11 @@ describe('claudeRepositoryRoot', () => {
     expect(await claudeRepositoryRoot(inner, [])).toBeNull();
   });
 
-  it('returns null behind a symlinked .git, without climbing to a repository above it', async () => {
+  it('returns null behind a symlinked .git, without climbing to a repository above it', async (context) => {
     folder('repo', '.git');
     const elsewhere = folder('elsewhere', '.git');
     const inner = folder('repo', 'linked');
-    if (!trySymlink(elsewhere, path.join(inner, '.git'))) return;
+    if (!trySymlink(elsewhere, path.join(inner, '.git'))) context.skip();
     expect(await claudeRepositoryRoot(inner, [])).toBeNull();
   });
 
@@ -152,6 +152,17 @@ describe('claudeRepositoryRoot', () => {
       const homeLink = path.join(scratch, 'home-link');
       fs.symlinkSync(realHome, homeLink, 'dir');
       expect(await claudeRepositoryRoot(root, [homeLink])).toBeNull();
+    });
+
+    // The entry is written under the root's physical path, so a root passed on as the link would
+    // trust the home itself.
+    it.runIf(process.platform !== 'win32')('compares a root reached through a symlink to the home with its links resolved', async () => {
+      const home = folder('real-home');
+      folder('real-home', '.git');
+      folder('real-home', 'project');
+      const homeAlias = path.join(scratch, 'home-alias');
+      fs.symlinkSync(home, homeAlias, 'dir');
+      expect(await claudeRepositoryRoot(path.join(homeAlias, 'project'), [home])).toBeNull();
     });
 
     it.runIf(process.platform === 'win32')('compares a home that differs from the root only in letter case as the same folder', async () => {
