@@ -6,12 +6,17 @@ import { Ellipsis } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
 import { SidebarActivityCounts } from './SidebarActivityCounts';
 import { SidebarCommandTerminalIndicator } from './SidebarCommandTerminalIndicator';
+import { SidebarPausedCount } from './SidebarPausedCount';
 import { HostChip } from './HostChip';
 import { Tooltip } from '../../Tooltip';
 import { useSessionStore } from '../../../stores/session-store';
+import { useProjectStore } from '../../../stores/project-store';
 import { selectCommandTerminalSummary } from '../../../stores/session-store/transient-session-slice';
 import { requiresUserInteraction } from '../../../../shared/activity-state';
-import type { Project } from '../../../../shared/types';
+import type { Project, ProjectPausedTask } from '../../../../shared/types';
+
+/** One stable empty list, so a project with no paused cards never re-renders its row. */
+const NO_PAUSED_TASKS: readonly ProjectPausedTask[] = Object.freeze([]);
 
 export interface ProjectListItemProps {
   project: Project;
@@ -70,6 +75,9 @@ function ProjectListItemImpl({
       };
     }),
   );
+  // Main builds every project's paused cards (the renderer has no task rows for a board that
+  // is not open). The store keeps a project's array while its cards stay the same.
+  const pausedTasks = useProjectStore((store) => store.pausedTasksByProject[project.id] ?? NO_PAUSED_TASKS);
   const {
     attributes,
     listeners,
@@ -163,7 +171,7 @@ function ProjectListItemImpl({
         {/* Stays in the right-aligned cluster rather than riding the project name.
             Names vary from "kangentic" to "acme-website-operations-dashboard", so a
             name-adjacent glyph lands at a different x on every row and cuts across
-            the tidy count column; right-aligned, all three indicators stack into one
+            the tidy count column; right-aligned, the indicators stack into one
             tabular column. It also sits AFTER the counts so the envelope and spinner
             stay `.first()` for the specs that resolve them positionally. */}
         <SidebarCommandTerminalIndicator
@@ -173,6 +181,9 @@ function ProjectListItemImpl({
           tone={terminalTone}
           onOpen={onOpenCommandTerminals}
         />
+        {/* The paused cards come last, in gray, after everything live: they are the one state
+            at rest that waits on nobody. They hide below a 280px list. */}
+        <SidebarPausedCount pausedTasks={pausedTasks} />
         <Tooltip label={t`More options`}>
           <button
             type="button"

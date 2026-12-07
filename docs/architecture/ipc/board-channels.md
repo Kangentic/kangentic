@@ -10,10 +10,14 @@ sources:
     title: The task delete TASK_DELETE and a workflow delete share
   - resource: src/main/ipc/handlers/sessions.ts
     title: Registers the member-session listener that pushes workflow:changed
+  - resource: src/main/ipc/handlers/project-paused-tasks.ts
+    title: Answers project:pausedTasks and pushes project:pausedTasksChanged
+  - resource: src/main/projects/project-paused-tasks.ts
+    title: Builds each project's paused cards from the session registry and its rows
 ---
 # Board IPC channels
 
-## Projects (20 channels)
+## Projects (22 channels)
 | Channel | Pattern | Purpose |
 |---------|---------|---------|
 | `project:list` | invoke | Fetch all projects (ordered by position) |
@@ -36,6 +40,8 @@ sources:
 | `project:autoOpened` | on | Event: project auto-opened on launch |
 | `project:pathMissing` | on | Event: a registered project path no longer exists on disk |
 | `project:listChanged` | on | Event: the project list changed server-side (a stale project pruned, or a recovered global DB); tells the renderer to refetch `project:list` and `project:getCurrent` |
+| `project:pausedTasks` | invoke | Every project's paused cards (`PausedTasksByProject`) for the sidebar's paused count: each card whose latest session is suspended with no `startBlockedReason`, not archived, in board order |
+| `project:pausedTasksChanged` | on | Event: the whole paused-cards map again, pushed 250ms after a session event or a board write changed it, and only when it differs from the last one sent |
 
 ## Project Groups (6 channels)
 | Channel | Pattern | Purpose |

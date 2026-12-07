@@ -32,6 +32,11 @@ msgstr "{count, plural, other {# 個のコマンドターミナルが実行中 (
 msgid "{count, plural, one {# Command Terminal running (working)} other {# Command Terminals running (working)}}"
 msgstr "{count, plural, other {# 個のコマンドターミナルが実行中 (作業中)}}"
 
+#: src/renderer/components/sidebar/project-sidebar/SidebarPausedCount.tsx
+#, fuzzy
+msgid "{count, plural, one {# paused task} other {# paused tasks}}"
+msgstr "{count, plural, other {一時停止中のタスク # 件}}"
+
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
 #, fuzzy
 msgid "{groupProjectCount, plural, one {Its # project will become ungrouped.} other {Its # projects will become ungrouped.}}"
@@ -51,6 +56,11 @@ msgstr "アイドル {idleCount}"
 #, fuzzy
 msgid "{idleCount} idle, {thinkingCount} thinking"
 msgstr "アイドル {idleCount}、思考中 {thinkingCount}"
+
+#: src/renderer/components/sidebar/project-sidebar/SidebarPausedCount.tsx
+#, fuzzy
+msgid "{moreCount, plural, one {and # more} other {and # more}}"
+msgstr "{moreCount, plural, other {他 # 件}}"
 
 #: src/renderer/components/sidebar/project-sidebar/SidebarCommandTerminalIndicator.tsx
 #, fuzzy
@@ -180,6 +190,18 @@ msgstr "{projectName} のメニューを開く"
 #, fuzzy
 msgid "Open menu for group {groupName}"
 msgstr "グループ {groupName} のメニューを開く"
+
+#: src/renderer/components/sidebar/project-sidebar/SidebarPausedCount.tsx
+#, fuzzy
+msgctxt "Agent status"
+msgid "Paused"
+msgstr "一時停止中"
+
+#: src/renderer/components/sidebar/project-sidebar/SidebarPausedCount.tsx
+#, fuzzy
+msgctxt "Agent status"
+msgid "Paused while idle"
+msgstr "アイドル中のため一時停止"
 
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
 #, fuzzy

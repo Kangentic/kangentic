@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { CirclePause, Check } from 'lucide-react';
+import { Check } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { DEFAULT_PERMISSIONS, getPermissionLabel } from '../../../shared/types';
 import type { AgentDetectionInfo, MonitorSessionRow } from '../../../shared/types';
@@ -43,8 +43,8 @@ function StateCell({ row }: { row: MonitorSessionRow }) {
   // from `isWorking` disagreed with it: a running session that has not reported
   // activity yet buckets as `working` but fails `isActive`, so it was counted
   // under Active while its own row drew the paused glyph.
-  // The two ACTIVITY states use the shared branding marks, the same vocabulary a
-  // board card shows; only the non-activity states (finished, paused) stay lucide.
+  // The two ACTIVITY states and paused use the shared branding marks, the same
+  // vocabulary a board card shows; only finished stays lucide.
   if (bucket === 'needs-you' || bucket === 'working') {
     const needsYou = bucket === 'needs-you';
     // Terminal marks for a Command Terminal, as on MonitorCard: this glyph is
@@ -61,7 +61,7 @@ function StateCell({ row }: { row: MonitorSessionRow }) {
     );
   }
   if (bucket === 'finished') return <Check size={14} className="text-fg-disabled" aria-label={t`Finished`} />;
-  return <CirclePause size={14} className="text-fg-faint" aria-label={t({ message: 'Paused', context: 'Agent status' })} />;
+  return <ActivityMark mark="agent-paused" size={15} className="text-fg-faint" aria-label={t({ message: 'Paused', context: 'Agent status' })} />;
 }
 
 /** The installed agents by name, built once per list so each cell is a map lookup. */

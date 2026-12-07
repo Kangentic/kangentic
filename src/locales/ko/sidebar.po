@@ -32,6 +32,11 @@ msgstr "{count, plural, other {명령 터미널 #개 실행 중(대기 중)}}"
 msgid "{count, plural, one {# Command Terminal running (working)} other {# Command Terminals running (working)}}"
 msgstr "{count, plural, other {명령 터미널 #개 실행 중(작업 중)}}"
 
+#: src/renderer/components/sidebar/project-sidebar/SidebarPausedCount.tsx
+#, fuzzy
+msgid "{count, plural, one {# paused task} other {# paused tasks}}"
+msgstr "{count, plural, other {일시 중지된 작업 #개}}"
+
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
 #, fuzzy
 msgid "{groupProjectCount, plural, one {Its # project will become ungrouped.} other {Its # projects will become ungrouped.}}"
@@ -51,6 +56,11 @@ msgstr "유휴 {idleCount}개"
 #, fuzzy
 msgid "{idleCount} idle, {thinkingCount} thinking"
 msgstr "유휴 {idleCount}개, 생각 중 {thinkingCount}개"
+
+#: src/renderer/components/sidebar/project-sidebar/SidebarPausedCount.tsx
+#, fuzzy
+msgid "{moreCount, plural, one {and # more} other {and # more}}"
+msgstr "{moreCount, plural, other {외 #개}}"
 
 #: src/renderer/components/sidebar/project-sidebar/SidebarCommandTerminalIndicator.tsx
 #, fuzzy
@@ -180,6 +190,18 @@ msgstr "{projectName} 메뉴 열기"
 #, fuzzy
 msgid "Open menu for group {groupName}"
 msgstr "{groupName} 그룹 메뉴 열기"
+
+#: src/renderer/components/sidebar/project-sidebar/SidebarPausedCount.tsx
+#, fuzzy
+msgctxt "Agent status"
+msgid "Paused"
+msgstr "일시 중지됨"
+
+#: src/renderer/components/sidebar/project-sidebar/SidebarPausedCount.tsx
+#, fuzzy
+msgctxt "Agent status"
+msgid "Paused while idle"
+msgstr "유휴 상태로 일시 중지됨"
 
 #: src/renderer/components/sidebar/ProjectSidebar.tsx
 #, fuzzy

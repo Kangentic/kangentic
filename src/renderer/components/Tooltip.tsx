@@ -9,6 +9,8 @@
  *  - A RICH tip: the raised panel with a muted outline, an optional header band (icon and title
  *    over a divider), a free-form body and an optional footer. Any of `content`, `header` or
  *    `footer` selects it; `label` is then what a screen reader reads.
+ * The label's inverted look also carries the stacked tips: a head over `rows` of actions or facts,
+ * or `list`, lines the caller lays out with no head (the sidebar's paused cards).
  *
  * Behaviour (timing and placement live in `utils/tooltip.ts`):
  *  - Opens after TOOLTIP_DWELL_MS of hover. The dwell arms on a pointer MOVE over the trigger,
@@ -166,6 +168,12 @@ export interface TooltipProps {
   header?: TooltipHeader;
   footer?: ReactNode;
   /**
+   * A stacked tip whose lines the caller lays out, in the inverted stacked look with no head line
+   * (the sidebar's paused cards, one grid row each). `label` is then what a screen reader reads.
+   * Pass the lines' own grid and padding; the `STACK_TIP_*` tokens give the muted tone.
+   */
+  list?: ReactNode;
+  /**
    * Whether the label and detail are read as the trigger's description. Default: yes, unless the
    * label only repeats the trigger's own name. The shortcut is always read.
    */
@@ -253,13 +261,13 @@ function warnAboutTrigger(element: Element): void {
 }
 
 export function Tooltip(props: TooltipProps): ReactElement {
-  const { label, detail, keys, icon, content, header, footer, describe, enabled = true, side, testId, children, rows, destination } = props;
+  const { label, detail, keys, icon, content, header, footer, list, describe, enabled = true, side, testId, children, rows, destination } = props;
   const child = isValidElement(children) ? (children as ReactElement<TriggerProps>) : null;
   const childProps: TriggerProps = child?.props ?? {};
   const rich = content !== undefined || header !== undefined || footer !== undefined;
   const hasRows = rows !== undefined && rows.length > 0;
   // Whether the tip may open at all. An empty label has nothing to show.
-  const active = enabled && (label !== '' || rich || hasRows);
+  const active = enabled && (label !== '' || rich || hasRows || list !== undefined);
   const childIsFragment = child?.type === Fragment;
 
   // The trigger element, taken from the event that opens a tip rather than through a ref, so the
@@ -521,6 +529,7 @@ export function Tooltip(props: TooltipProps): ReactElement {
         content={content}
         header={header}
         footer={footer}
+        list={list}
         side={side}
         testId={testId}
       />
@@ -562,6 +571,8 @@ interface TipLayerProps {
   content?: ReactNode;
   header?: TooltipHeader;
   footer?: ReactNode;
+  /** A stacked tip's caller-drawn lines (TooltipProps.list). */
+  list?: ReactNode;
   side?: TipPreferredSide;
   testId?: string;
 }
@@ -571,11 +582,12 @@ interface TipLayerProps {
  * opening a tip re-renders this layer and never the trigger's subtree.
  */
 function TipLayer(props: TipLayerProps): ReactElement | null {
-  const { handleRef, triggerRef, onHidden, rich, label, detail, rows, destination, combo, icon, content, header, footer, side, testId } = props;
+  const { handleRef, triggerRef, onHidden, rich, label, detail, rows, destination, combo, icon, content, header, footer, list, side, testId } = props;
   // The stacked shape: a head line over the actions, or two actions and more. One
   // action with nothing above it is the plain label tip, drawn below as one.
   const head = [label, detail ?? ''].filter((part) => part !== '').join('. ');
-  const stacked = !rich && rows !== undefined && (rows.length > 1 || head !== '' || rows.some((row) => row.icon !== undefined));
+  const listed = !rich && list !== undefined;
+  const stacked = !rich && !listed && rows !== undefined && (rows.length > 1 || head !== '' || rows.some((row) => row.icon !== undefined));
   const soleRow = !rich && rows !== undefined && !stacked ? rows[0] : undefined;
   const facts = stacked && rows !== undefined && rows.some((row) => row.icon !== undefined);
   const [shown, setShown] = useState<'cold' | 'warm' | null>(null);
@@ -684,11 +696,13 @@ function TipLayer(props: TipLayerProps): ReactElement | null {
       ref={tipRef}
       role="tooltip"
       data-tooltip=""
-      data-shape={rich ? 'rich' : stacked ? 'stack' : 'label'}
+      data-shape={rich ? 'rich' : stacked || listed ? 'stack' : 'label'}
       data-testid={testId}
-      className={`${TIP_BASE_CLASS} ${rich ? RICH_TIP_CLASS : stacked ? STACK_TIP_CLASS : LABEL_TIP_CLASS}${shown === 'cold' ? ' overlay-popover-in' : ''}`}
+      className={`${TIP_BASE_CLASS} ${rich ? RICH_TIP_CLASS : stacked || listed ? STACK_TIP_CLASS : LABEL_TIP_CLASS}${shown === 'cold' ? ' overlay-popover-in' : ''}`}
     >
-      {stacked && rows !== undefined ? (
+      {listed ? (
+        <div data-tooltip-part="list">{list}</div>
+      ) : stacked && rows !== undefined ? (
         <>
           {head !== '' && (
             <>

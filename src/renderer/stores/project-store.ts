@@ -2,7 +2,7 @@ import { create, type StateCreator } from 'zustand';
 import { refreshPinnedStore, sharedModuleState } from './hmr-store-pin';
 import { i18n } from '@lingui/core';
 import { msg } from '@lingui/core/runtime-macro';
-import type { Project, ProjectCreateInput, ProjectGroup, ProjectGroupCreateInput, ProjectRelocateOptions, ProjectRelocateResult, ProjectOpenByPathOverrides, ProjectPathProbe, ProjectEnsureGitResult } from '../../shared/types';
+import type { PausedTasksByProject, Project, ProjectCreateInput, ProjectGroup, ProjectGroupCreateInput, ProjectRelocateOptions, ProjectRelocateResult, ProjectOpenByPathOverrides, ProjectPathProbe, ProjectEnsureGitResult } from '../../shared/types';
 import { PROJECT_PATH_MISSING_PREFIX, PROJECT_NOT_FOUND_PREFIX } from '../../shared/ipc-channels';
 import { describeIpcError, ipcFailureToastFields } from '../lib/ipc-error';
 import { reportRendererFailure } from '../utils/renderer-failure';
@@ -99,6 +99,12 @@ interface ProjectStore {
    */
   settleOpenProject: () => Promise<void>;
 
+  /** Every project's paused cards, for the sidebar's paused count. A project with none is absent. */
+  pausedTasksByProject: PausedTasksByProject;
+  loadPausedTasks: () => Promise<void>;
+  /** Takes main's pushed map, keeping the array of every project whose cards did not change. */
+  applyPausedTasks: (pausedTasks: PausedTasksByProject) => void;
+
   // Group actions
   loadGroups: () => Promise<void>;
   createGroup: (input: ProjectGroupCreateInput) => Promise<ProjectGroup>;
@@ -126,6 +132,26 @@ function withProjectRow(updated: Project | undefined) {
   };
 }
 
+/**
+ * Main pushes the whole map whenever any project's paused cards change. Every
+ * sidebar row selects its own project's array, so a project whose cards are
+ * the same keeps the array it had and its row does not re-render.
+ */
+export function mergePausedTasks(previous: PausedTasksByProject, next: PausedTasksByProject): PausedTasksByProject {
+  const merged: PausedTasksByProject = {};
+  let changed = Object.keys(previous).length !== Object.keys(next).length;
+  for (const [projectId, entries] of Object.entries(next)) {
+    const kept = previous[projectId];
+    if (kept && JSON.stringify(kept) === JSON.stringify(entries)) {
+      merged[projectId] = kept;
+    } else {
+      merged[projectId] = entries;
+      changed = true;
+    }
+  }
+  return changed ? merged : previous;
+}
+
 const projectStoreInitializer: StateCreator<ProjectStore> = (set, get) => ({
   projects: [],
   groups: [],
@@ -133,6 +159,7 @@ const projectStoreInitializer: StateCreator<ProjectStore> = (set, get) => ({
   loading: false,
   hydrated: false,
   missingPathProject: null,
+  pausedTasksByProject: {},
 
   loadProjects: async () => {
     set({ loading: true });
@@ -452,6 +479,23 @@ const projectStoreInitializer: StateCreator<ProjectStore> = (set, get) => ({
     if (next && (await get().openProject(next.id)) === 'opened') return;
     // Nothing to open, or it would not open (openProject has said why): main's own answer is the state.
     await get().loadCurrent();
+  },
+
+  loadPausedTasks: async () => {
+    // A floating promise from App.tsx. The paused count is a reminder, so a
+    // failed read leaves the counts the sidebar had; the next push replaces them.
+    try {
+      const pausedTasks = await window.electronAPI.projects.pausedTasks();
+      get().applyPausedTasks(pausedTasks);
+    } catch (error) {
+      console.error('[project-store] Failed to load paused tasks:', describeIpcError(error));
+      reportRendererFailure('projects', 'paused_tasks', error);
+    }
+  },
+
+  applyPausedTasks: (pausedTasks) => {
+    const merged = mergePausedTasks(get().pausedTasksByProject, pausedTasks);
+    if (merged !== get().pausedTasksByProject) set({ pausedTasksByProject: merged });
   },
 
   // Group actions

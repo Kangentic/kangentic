@@ -193,6 +193,20 @@ describe('innerMarkup', () => {
     }
   });
 
+  it('keeps the paused mark on the agent ring, with two still bars', () => {
+    // A paused card wears this on its footer and the project sidebar counts with it (#1366). It
+    // is the agent ring closed (r=9, the indicator keyline) with two filled 3 x 9 bars, so it
+    // reads as the same agent at rest, not as the twin pause control (r=10, a button). A pause
+    // lasts, so it never moves. The bars' edges sit on multiples of 1.5 units, a whole pixel at
+    // the 16px both surfaces draw it at (branding 2.19.0): the 2.18.0 bars at x 8 and 14 fell
+    // between pixels there and drew as faint two-column smears.
+    const inner = innerMarkup(readMark('agent-paused'));
+    expect(inner, 'agent-paused left the r=9 agent ring').toContain('r="9"');
+    expect(inner, 'agent-paused lost its left bar').toContain('<rect x="7.5" y="7.5" width="3" height="9"');
+    expect(inner, 'agent-paused lost its right bar').toContain('<rect x="13.5" y="7.5" width="3" height="9"');
+    expect(inner).not.toMatch(/kng-(march|spin|blink)/);
+  });
+
   it('keeps the control glyph as a sibling of the motion group, not inside it', () => {
     // The pause bars / stop square must NOT animate with the ring. They are siblings of the
     // <g class="kng-spin"> in the packaged file; a strip that reordered or nested them would
@@ -358,10 +372,12 @@ describe('activity indicator smoothness', () => {
       + 'restarting the march from zero. Render one slot with a computed `mark` instead.',
     ).toBe(false);
 
-    // Exactly one render site, and its mark is computed rather than literal: the view model's
-    // `activityMark`, which `titleRowMark` picks (the working ring or one of the waits' marks),
-    // the same function the bottom panel's session tab asks.
-    expect(taskCard.match(/<ActivityMark/g) ?? []).toHaveLength(1);
+    // Exactly one render site whose mark changes, and its mark is computed rather than literal: the
+    // view model's `activityMark`, which `titleRowMark` picks (the working ring or one of the waits'
+    // marks), the same function the bottom panel's session tab asks. The Paused footer draws its
+    // own fixed `agent-paused` mark in another slot, which never flips, so it is not counted.
+    expect(taskCard.match(/<ActivityMark/g) ?? []).toHaveLength(2);
+    expect(taskCard.match(/<ActivityMark mark="agent-paused"/g) ?? []).toHaveLength(1);
     expect(taskCard).toMatch(/mark=\{activityMark\}/);
     expect(taskCard).toMatch(/\{\s*mark:\s*activityMark\b[^}]*\}\s*=\s*titleRowMark\(/);
   });

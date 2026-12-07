@@ -3,6 +3,7 @@ import '@kangentic/branding/assets/activity/activity.css';
 import activityJson from '@kangentic/branding/assets/activity/activity.json';
 import agentApprovalSvg from '@kangentic/branding/assets/activity/agent-approval.svg?raw';
 import agentIdleSvg from '@kangentic/branding/assets/activity/agent-idle.svg?raw';
+import agentPausedSvg from '@kangentic/branding/assets/activity/agent-paused.svg?raw';
 import agentQuestionSvg from '@kangentic/branding/assets/activity/agent-question.svg?raw';
 import agentStoppedSvg from '@kangentic/branding/assets/activity/agent-stopped.svg?raw';
 import agentWorkingSvg from '@kangentic/branding/assets/activity/agent-working.svg?raw';
@@ -18,8 +19,10 @@ import workflowWorkingSvg from '@kangentic/branding/assets/activity/workflow-wor
 
 /**
  * The activity marks, owned upstream in `@kangentic/branding` (`assets/activity/`) and shared
- * with the website and the mobile app. Fourteen marks over nine silhouettes (`activity.json` counts
+ * with the website and the mobile app. Fifteen marks over nine silhouettes (`activity.json` counts
  * `control-pause` and `control-stop` separately) on one 24 grid at stroke 2, `currentColor` only.
+ * `agent-paused` is the agent ring closed and still, with two filled bars: a card whose agent is
+ * paused, on the card's footer and in the project sidebar's paused count. It never moves.
  *
  * An agent waiting on the user wears one of four amber marks, told apart by shape: the
  * envelope (`agent-idle`) for a finished turn, the pennant (`agent-stopped`) for a finished turn
@@ -75,6 +78,7 @@ export const ACTIVITY_MARK_NAMES = [
   'agent-question',
   'agent-approval',
   'agent-stopped',
+  'agent-paused',
   'terminal-idle',
   'terminal-working',
   'terminal-new',
@@ -94,6 +98,7 @@ const RAW_MARKS: Record<ActivityMarkName, string> = {
   'agent-question': agentQuestionSvg,
   'agent-approval': agentApprovalSvg,
   'agent-stopped': agentStoppedSvg,
+  'agent-paused': agentPausedSvg,
   'terminal-idle': terminalIdleSvg,
   'terminal-working': terminalWorkingSvg,
   'terminal-new': terminalNewSvg,

@@ -1,7 +1,7 @@
 ---
 type: Design
 title: Activity marks
-description: Why the fourteen activity glyphs live upstream in @kangentic/branding, how a question, an approval, a finished turn and a stopped card each get their own mark, why motion must be composited, the cascade and swallowed-click incidents, why the OS reduced-motion preference never stops motion, mark sizing, color, and what stays lucide.
+description: Why the fifteen activity glyphs live upstream in @kangentic/branding, how a question, an approval, a finished turn and a stopped card each get their own mark, why motion must be composited, the cascade and swallowed-click incidents, why the OS reduced-motion preference never stops motion, mark sizing, color, and what stays lucide.
 tags: [activity-marks, branding, motion, design]
 sources:
   - resource: src/renderer/components/ActivityMark.tsx
@@ -14,7 +14,7 @@ sources:
 ---
 # Activity marks
 
-The fourteen glyphs that express agent, terminal and workflow activity. This document records why they look
+The fifteen glyphs that express agent, terminal and workflow activity. This document records why they look
 and move the way they do, and the measurements behind each choice. The prescriptive version,
 which is what you need when editing a mark consumer, is
 [`.claude/rules/activity-marks.md`](../../../.claude/rules/activity-marks.md).
@@ -72,6 +72,27 @@ The shield's ink is 18 wide by 20 tall, a unit taller than its siblings on purpo
 base is a silhouette no other mark has at the sidebar's 12px. It renders at the same `size` as every
 other indicator. On a card the swap is a mark flip inside one `ActivityMark`, so it needs no
 `IconSlot`; a reason's tooltip leads with the same mark at 12px, where the lucide `Lock` used to be.
+
+## The paused mark
+
+Branding 2.18.0 added `agent-paused` (#1366): the r=9 agent ring closed, with two still bars inside.
+It is static and gray, since a paused agent is at rest and waits on nobody. A card's Paused footer
+and the project sidebar's paused count draw it at 16px. In the sidebar row it comes last, after
+every live indicator. The footer first drew it at 12, the size of the lucide glyph it replaced, and
+in use the bars were hard to make out. At 16 it sits on the footer's 16px text line without growing
+the bar. The sidebar counts a card whose latest session is suspended with no `startBlockedReason`,
+the same rule the footer follows, so the two never disagree.
+
+Branding 2.19.0 redrew the bars for 16px: 3 units wide and 9 tall, at x 7.5 and 13.5. At 16 one
+pixel is 1.5 units, so those edges land on whole pixels and each bar draws as two fully inked
+columns. The 2.18.0 bars (2 wide at x 8 and 14) fell between pixels and drew as two columns at
+two-thirds strength, faint in the muted gray. The new bars are soft at 125% and 150% display
+scaling, where their edges land half a pixel off.
+
+The Agent Monitor draws it too, for a paused or queued session: the Paused summary tile, a card's
+state glyph (in `MonitorCard`'s `IconSlot`) and the table's state cell, each at the size of the
+marks beside it. The workflow Paused chip and the waiting bar still draw lucide's `CirclePause`,
+because a paused workflow is not a paused agent. The Pause and Resume controls stay lucide too.
 
 ## Motion has to be composited
 
@@ -255,10 +276,10 @@ hinting fix and checked on a rendered idle/working swap strip.
 Control marks render at size 20: their r=10 ring draws 18.33px, a pixel match for the lucide
 `Circle` they replaced.
 
-Indicators render at 16 (`TaskCard` and both sidebar components), not the 14 the lucide glyphs
+Indicators render at 16 (`TaskCard` and the sidebar's three indicator components), not the 14 the lucide glyphs
 used. The app rail's Workflows mark is a control, at 20. The branding envelope is 18 wide where lucide's `Mail` was 20, so a same-number swap
 silently shrinks it about 10%. 15 restored the drawn size production shipped; 16 is a deliberate
-one-step legibility bump on top of that. Move the sidebar's two indicator components together or
+one-step legibility bump on top of that. Move the sidebar's three indicator components together or
 the row goes ragged.
 
 ## Color

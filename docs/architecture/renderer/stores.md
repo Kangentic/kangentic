@@ -62,7 +62,9 @@ State: `config` (AppConfig), `globalConfig`, `configLoaded`, `appVersion`, `agen
 
 ## ProjectStore (`project-store.ts`)
 
-State: `projects`, `currentProject`, `loading`
+State: `projects`, `currentProject`, `loading`, `pausedTasksByProject`
+
+`pausedTasksByProject` is main's map of every project's paused cards, for the sidebar's paused count. `loadPausedTasks()` fetches it at boot and on an HMR re-sync, and `applyPausedTasks()` takes each `project:pausedTasksChanged` push. Both merge through `mergePausedTasks`, which keeps a project's array when its cards did not change, so a push re-renders only the rows that moved.
 
 Standard CRUD. `setDefaultAgent()`, `setDefaultModel()`, and `setDefaultEffort()` write a project's defaults and apply main's returned row to both `projects` and `currentProject`, because `openProject()` copies its row from the list. `openProject()` triggers main process initialization (DB open, worktree pruning). Session recovery and reconciliation run in the background (fire-and-forget) so the board renders immediately; sessions appear reactively as PTYs come online via IPC status events.
 

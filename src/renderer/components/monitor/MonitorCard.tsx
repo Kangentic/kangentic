@@ -1,5 +1,5 @@
 import React, { useCallback } from 'react';
-import { CirclePause, Check, GitBranch } from 'lucide-react';
+import { Check, GitBranch } from 'lucide-react';
 import { i18n } from '@lingui/core';
 import { msg } from '@lingui/core/macro';
 import { ActivityMark } from '../ActivityMark';
@@ -127,7 +127,7 @@ function stateGlyphContent(
   const name = row.status === 'queued'
     ? i18n._(msg`Waiting to start`)
     : i18n._(msg({ message: 'Paused', context: 'Agent status' }));
-  return { glyph: <CirclePause size={14} className="text-fg-faint" aria-label={name} />, name };
+  return { glyph: <ActivityMark mark="agent-paused" size={16} className="text-fg-faint" aria-label={name} />, name };
 }
 
 /**

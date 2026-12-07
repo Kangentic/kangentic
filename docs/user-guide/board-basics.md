@@ -154,6 +154,10 @@ If a project's folder is moved or renamed while Kangentic is closed, opening it 
 
 When an agent goes idle (waiting for input or stopped) on a non-active project, the sidebar shows a badge. This helps you notice when agents need attention across projects.
 
+### Paused count
+
+A project row also counts its paused cards: every card whose footer reads Paused or Paused while idle, in any project. The count comes last in the row, in gray, with the paused mark. Hover it to list the cards, one line each with its number, title, column and state, up to eight. Clicking it opens the project, like the rest of the row. The count hides when the sidebar is narrower than 280px, to leave the project name its room. An Automations paused banner does not count, since that pauses the column's automations, not the agent.
+
 ### Command Terminal Indicator
 
 Command Terminals keep running when you hide the layer and when you switch projects, so a project you are not looking at can still be holding live terminals. Each project row shows a terminal glyph and a count when it has any, alongside the agent idle/thinking counts, colored the same way as the title-bar toggle: green while a terminal is working, amber when one is waiting on you, muted when it is just sitting there. It sits next to the agent idle/thinking counts rather than merging with them, since a Command Terminal is not a task agent. Click it to switch to that project and reopen its terminals. With the sidebar hidden, the title-bar toggle still shows the open project's terminals.

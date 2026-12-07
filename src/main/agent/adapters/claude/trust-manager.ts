@@ -291,6 +291,11 @@ export async function ensureMcpServerTrust(projectPath: string): Promise<void> {
  * A spawn inside a dev preview's throwaway project also answers the external
  * imports question no, on that project's root entry, where Claude keeps it
  * (`declineExternalClaudeMdImports` says why the boot's answer is not enough).
+ * It trusts that root too. Since 2.1.337 Claude keys folder trust by the
+ * repository a folder belongs to, so a task worktree's own entry no longer
+ * skips the prompt: the dialog names the project root ("This folder is part of
+ * the repository at ..."). The boot trusts the root, but the account refresh
+ * drops that entry the same way it drops the imports answer.
  */
 export async function ensureClaudeSpawnConfig(workingDirectory: string, place: CliPlace | null = null): Promise<void> {
   const key = await trustKey(workingDirectory, place);
@@ -303,6 +308,7 @@ export async function ensureClaudeSpawnConfig(workingDirectory: string, place: C
       applyMcpServerTrust(data, key),
       applyDiffPanelClosed(data),
       previewKey === null ? false : applyExternalImportsDeclined(data, previewKey),
+      previewKey === null ? false : applyWorktreeTrust(data, previewKey),
     ];
     return changes.some(Boolean);
   }, place);
