@@ -112,9 +112,9 @@ describe('runSignInKeepAlivePass', () => {
     expect(reportHandledError).not.toHaveBeenCalled();
   });
 
-  it('finds a renewal on Linear, Jira and GitLab in the real registry, and on nothing else', () => {
+  it('finds a renewal on Linear, Jira, GitLab and Bitbucket in the real registry, and on nothing else', () => {
     const renewing = boardRegistry.list().filter((adapter) => adapter.keepSignInAlive).map((adapter) => adapter.id).sort();
-    expect(renewing).toEqual(['gitlab', 'jira', 'linear']);
+    expect(renewing).toEqual(['bitbucket', 'gitlab', 'jira', 'linear']);
   });
 });
 
