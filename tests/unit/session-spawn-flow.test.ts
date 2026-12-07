@@ -3340,3 +3340,93 @@ describe('performSpawn - a session on a remote host (#913)', () => {
     expect(ptySpawnMock).toHaveBeenCalledOnce();
   });
 });
+
+describe('performSpawn - a shell pane (#1302)', () => {
+  // A shell pane is a transient row whose `shellFor` is set: a plain shell, no agent. It is
+  // tagged with its owner's id, and none of the agent-only machinery runs for it.
+  const ptySpawnMock = ptyModule.spawn as ReturnType<typeof vi.fn>;
+  const TASK_SHELL_OWNER = { kind: 'task', taskId: 'task-1' } as const;
+
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  function shellInput(overrides: Partial<SpawnSessionInput> = {}): SpawnSessionInput {
+    return makeInput({
+      id: 'shell-pane-session-0000-000000000000',
+      taskId: 'shell-made-up-id',
+      transient: true,
+      shellFor: TASK_SHELL_OWNER,
+      processTag: 'task-1',
+      command: '',
+      ...overrides,
+    });
+  }
+
+  it('tags the shell with its owner\'s id, not its own made-up task id, so the owner\'s reap reaches what it left running', async () => {
+    const context = makeContext();
+    await performSpawn(shellInput(), context);
+
+    const spawnEnv = (ptySpawnMock.mock.calls[0]?.[2] as { env: Record<string, string> }).env;
+    expect(spawnEnv.KANGENTIC_TASK_ID).toBe('task-1');
+  });
+
+  it('starts no activity tracking and no session id capture for it, and registers it with its owner', async () => {
+    const context = makeContext();
+    await performSpawn(shellInput(), context);
+
+    expect(context.telemetry.initSession).not.toHaveBeenCalled();
+    expect(context.sessionIdManager.init).not.toHaveBeenCalled();
+    expect(context.registry.get('shell-pane-session-0000-000000000000')?.shellFor).toEqual(TASK_SHELL_OWNER);
+  });
+
+  it('control: an agent spawn on the same context does start both', async () => {
+    const context = makeContext();
+    await performSpawn(makeInput({ agentParser: makeAdapter({}) }), context);
+
+    expect(context.telemetry.initSession).toHaveBeenCalledTimes(1);
+    expect(context.sessionIdManager.init).toHaveBeenCalledTimes(1);
+  });
+
+  describe('on a remote host', () => {
+    const shellFolder = path.join(os.tmpdir(), 'dev', 'remote-projects', 'p1');
+    const hostPath = '/home/dev/projects/api';
+    const sshTarget = toStoredCliTarget({
+      kind: 'ssh',
+      hostId: 'host-a',
+      home: '/home/dev',
+      shellName: 'fish',
+      localHome: path.join(os.tmpdir(), 'dev', 'remote-homes', 'host-a'),
+      roots: [{ local: shellFolder, host: hostPath }],
+    });
+
+    // No status or events file: a shell has no hooks, which an agent's registration would refuse.
+    function remoteShellInput(): SpawnSessionInput {
+      return shellInput({
+        cwd: shellFolder,
+        cliTarget: sshTarget,
+        remote: { hostId: 'host-a', cwd: hostPath, shellName: 'fish' },
+      });
+    }
+
+    it('registers nothing with the host relay, and releases nothing when its PTY exits', async () => {
+      const context = makeContext();
+
+      await expect(performSpawn(remoteShellInput(), context)).resolves.toBeDefined();
+      ptyExitHarness.onExitCallback?.({ exitCode: 0 });
+
+      expect(lastSpawnParams(context).hostId).toBe('host-a');
+      expect(context.remoteSessions!.register).not.toHaveBeenCalled();
+      expect(context.remoteSessions!.release).not.toHaveBeenCalled();
+    });
+
+    it('releases nothing when its PTY did not start', async () => {
+      const context = makeContext();
+      vi.mocked(context.host.spawn).mockResolvedValue({ ok: false, error: new Error('no shell'), previousScrollback: '' });
+
+      await performSpawn(remoteShellInput(), context);
+
+      expect(context.remoteSessions!.release).not.toHaveBeenCalled();
+    });
+  });
+});

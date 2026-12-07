@@ -154,6 +154,17 @@ describe('handleReadStream', () => {
     expect(response).toEqual({ type: 'capability-response', requestId: 'req-1', ok: false, error: 'No such session: sess-1', code: 'unknown-session' });
   });
 
+  // #1302: a phone never sees a shell pane, so subscribing to its id is refused
+  // exactly as for a missing session, and no raw-output tap is ever opened on it.
+  it('refuses a shell pane row with the unknown-session code and opens no output tap', async () => {
+    sessionManager.getSession.mockReturnValue({ id: 'sess-1', taskId: 'task-1', status: 'running', resuming: false, transient: true, shellFor: { kind: 'task', taskId: 'task-1' } } as never);
+    const context = { sessionManager } as unknown as IpcContext;
+    const response = await handleReadStream(fakeRequest({ sessionId: 'sess-1', action: 'subscribe' }), fakeSession(), context, new SubscriptionRegistry());
+    expect(response).toEqual({ type: 'capability-response', requestId: 'req-1', ok: false, error: 'No such session: sess-1', code: 'unknown-session' });
+    expect(sessionManager.subscribeDataTap).not.toHaveBeenCalled();
+    expect(sessionManager.getSeedFrame).not.toHaveBeenCalled();
+  });
+
   it('returns the initial snapshot including the awaited prompt id when a permission prompt is pending', async () => {
     sessionManager.getActivityStatsSnapshot.mockReturnValue({ permissionPending: true, permissionAwaitedToolId: 'tool-9' });
     const context = { sessionManager } as unknown as IpcContext;

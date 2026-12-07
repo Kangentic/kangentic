@@ -39,9 +39,10 @@ const project = { id: 'project-api', name: 'api', path: '/shell/api' } as Projec
 
 function makeContext(options: { sessions?: Array<Partial<Session>>; tasks?: Array<{ id: string }>; current?: boolean } = {}) {
   const endCommandTerminal = vi.fn();
+  const endShellPane = vi.fn(async () => undefined);
   const detach = vi.fn();
   const context = {
-    sessionManager: { listSessions: () => options.sessions ?? [], endCommandTerminal },
+    sessionManager: { listSessions: () => options.sessions ?? [], endCommandTerminal, endShellPane },
     boardConfigManager: { detach },
     recoveredProjects: new Set([project.id]),
     snapshottedProjects: new Set([project.id]),
@@ -49,7 +50,7 @@ function makeContext(options: { sessions?: Array<Partial<Session>>; tasks?: Arra
     currentProjectPath: options.current ? project.path : '/elsewhere',
   } as unknown as IpcContext;
   const tasksOf = vi.fn(() => options.tasks ?? []);
-  return { context, endCommandTerminal, detach, tasksOf };
+  return { context, endCommandTerminal, endShellPane, detach, tasksOf };
 }
 
 beforeEach(() => {
@@ -108,6 +109,22 @@ describe('suspending a project whose host is being removed', () => {
 
     expect(endCommandTerminal).toHaveBeenCalledWith('terminal');
     expect(context.currentProjectId).toBe(project.id);
+  });
+
+  it('ends a shell pane outright and never as a Command Terminal, which would keep it in Earlier conversations', async () => {
+    const { context, endCommandTerminal, endShellPane, tasksOf } = makeContext({
+      sessions: [
+        { id: 'terminal', taskId: 'made-up-1', projectId: project.id, status: 'running', transient: true },
+        { id: 'task-shell', taskId: 'made-up-2', projectId: project.id, status: 'running', transient: true, shellFor: { kind: 'task', taskId: 'task-1' } },
+        { id: 'terminal-shell', taskId: 'made-up-3', projectId: project.id, status: 'running', transient: true, shellFor: { kind: 'command-terminal', slot: 'slot-1' } },
+        { id: 'other-shell', taskId: 'made-up-4', projectId: 'another-project', status: 'running', transient: true, shellFor: { kind: 'task', taskId: 'task-9' } },
+      ],
+    });
+
+    await suspendProjectForHiding(context, project, tasksOf);
+
+    expect(endCommandTerminal.mock.calls.map(([sessionId]) => sessionId)).toEqual(['terminal']);
+    expect(endShellPane.mock.calls.map(([sessionId]) => sessionId).sort()).toEqual(['task-shell', 'terminal-shell']);
   });
 
   it('goes on when one task cannot be stopped', async () => {

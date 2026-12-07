@@ -8,7 +8,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { commandTerminalBrowserOwner } from '../../src/shared/browser-owner';
-import { popOutInstanceKey,parsePopOutInstanceKey, parseProjectPopOutInstanceKey, isPopOutKind, isProjectPopOutKind, resolveSurfaceTitle, formatTaskAnchor, POP_OUT_SURFACES, POPOUT_KINDS } from '../../src/shared/pop-out';
+import { popOutInstanceKey,parsePopOutInstanceKey, parseProjectPopOutInstanceKey, shellPopOutParams, shellPaneOwnerFromPopOutParams, isPopOutKind, isProjectPopOutKind, resolveSurfaceTitle, formatTaskAnchor, POP_OUT_SURFACES, POPOUT_KINDS } from '../../src/shared/pop-out';
 import { englishText } from '../../src/shared/i18n/english';
 import { IPC } from '../../src/shared/ipc-channels';
 
@@ -345,6 +345,39 @@ describe('formatTaskAnchor', () => {
   it('does not alter or trim the title text', () => {
     expect(formatTaskAnchor(7, '  spaced title  ')).toBe('#7   spaced title  ');
   });
+});
+
+// #1302: a shell pane's window is keyed by its owner through the task-params shape,
+// so the owner a close reads back out of the key must be the owner the open put in.
+describe('the "shell" surface owner round trip', () => {
+  const owners = [
+    { label: 'a task', owner: { kind: 'task', taskId: 'task-1' } as const },
+    { label: 'a Command Terminal slot', owner: { kind: 'command-terminal', slot: 'slot-1' } as const },
+    { label: 'a Command Terminal slot with a dot', owner: { kind: 'command-terminal', slot: 'slot.2' } as const },
+    { label: 'a Command Terminal slot with a colon', owner: { kind: 'command-terminal', slot: 'slot:3' } as const },
+  ];
+
+  it.each(owners)('shellPaneOwnerFromPopOutParams inverts shellPopOutParams for $label', ({ owner }) => {
+    expect(shellPaneOwnerFromPopOutParams(shellPopOutParams('p1', owner))).toEqual(owner);
+  });
+
+  it('keys a task owner on the task id and a Command Terminal owner behind a prefix a task id cannot carry', () => {
+    expect(shellPopOutParams('p1', { kind: 'task', taskId: 'task-1' })).toEqual({ projectId: 'p1', taskId: 'task-1' });
+    expect(shellPopOutParams('p1', { kind: 'command-terminal', slot: 'slot-1' })).toEqual({ projectId: 'p1', taskId: 'command-terminal.slot-1' });
+  });
+
+  // A colon in a slot would split the instance key, which is why real slot ids
+  // (`slot-N`) carry none; the params round trip above is the only one it needs.
+  it.each(owners.slice(0, 3))(
+    'survives the window instance key a close reads back, for $label',
+    ({ owner }) => {
+      const params = shellPopOutParams('p1', owner);
+      const parsed = parsePopOutInstanceKey(popOutInstanceKey('shell', params));
+      expect(parsed).not.toBeNull();
+      expect(parsed?.kind).toBe('shell');
+      expect(shellPaneOwnerFromPopOutParams({ projectId: parsed!.projectId, taskId: parsed!.taskId })).toEqual(owner);
+    },
+  );
 });
 
 describe('isPopOutKind', () => {

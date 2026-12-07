@@ -14,6 +14,7 @@ import {
   type UploadAttachmentResponsePayload,
 } from '@kangentic/protocol';
 import type { IpcContext } from '../../ipc/ipc-context';
+import { isShellPaneSession } from '../../../shared/session-owner';
 import type { BridgeSession } from '../session/bridge-session';
 import { mobileUploadStore, type UploadStore } from '../uploads/upload-store';
 import { pasteUploadsIntoSession } from '../uploads/paste-uploads';
@@ -104,7 +105,8 @@ export async function handleUploadAttachment(
 
     case 'paste': {
       const target = context.sessionManager.getSession(payload.sessionId);
-      if (!target) return unknownSessionRefusal(request, payload.sessionId);
+      // A phone never sees a shell pane (#1302): its id is no session to a phone.
+      if (!target || isShellPaneSession(target)) return unknownSessionRefusal(request, payload.sessionId);
       // A paste with no Enter has nothing to hold for a later agent, so a session with no live terminal refuses it.
       if (!context.sessionManager.isWritable(payload.sessionId)) return notAcceptingInputRefusal(request, target);
       const resolved = resolveFinishedUploads(store, payload.uploadIds, deviceId, target.projectId);

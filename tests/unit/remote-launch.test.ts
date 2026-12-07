@@ -12,6 +12,8 @@ import path from 'node:path';
 import {
   RemoteAgentUnsupportedError,
   RemoteFolderOutsideProjectError,
+  RemoteHostRemovedError,
+  RemoteProgramUpdatingError,
   createRemoteLaunchResolver,
   resolveRemoteLaunch,
   setRemoteLaunchResolver,
@@ -112,6 +114,58 @@ describe('a remote project', () => {
 
     expect(deps.readFile).toHaveBeenCalledWith('host-a', '/home/dev/.claude/settings.json');
     expect(deps.jsonPatch).toHaveBeenCalledWith('host-a', { path: '/home/dev/.claude.json', ops: [] });
+  });
+});
+
+describe('a remote project\'s shell pane place (resolveShell)', () => {
+  it('answers null for a project that is not remote, and asks the host nothing', async () => {
+    const deps = makeDeps();
+    const resolver = createRemoteLaunchResolver(deps);
+
+    expect(await resolver.resolveShell({ projectPath: path.join(devHome, 'local-project'), cwd: 'x' })).toBeNull();
+    expect(await resolver.resolveShell({ projectPath: null, cwd: 'x' })).toBeNull();
+    expect(deps.hostInfo).not.toHaveBeenCalled();
+  });
+
+  it('maps the project folder and a worktree under it onto the host, with the host\'s shell', async () => {
+    const resolver = createRemoteLaunchResolver(makeDeps());
+
+    expect(await resolver.resolveShell({ projectPath: shellFolder, cwd: shellFolder }))
+      .toEqual({ hostId: 'host-a', cwd: '/home/dev/api', shellName: 'fish' });
+    expect(await resolver.resolveShell({ projectPath: shellFolder, cwd: path.join(shellFolder, '.kangentic', 'worktrees', 'fix-login') }))
+      .toEqual({ hostId: 'host-a', cwd: '/home/dev/api/.kangentic/worktrees/fix-login', shellName: 'fish' });
+  });
+
+  it('refuses a folder outside the project before asking the host, so a path from this computer is never the host\'s cwd', async () => {
+    const deps = makeDeps();
+    const resolver = createRemoteLaunchResolver(deps);
+
+    await expect(resolver.resolveShell({ projectPath: shellFolder, cwd: path.join(devHome, 'elsewhere') }))
+      .rejects.toBeInstanceOf(RemoteFolderOutsideProjectError);
+    await expect(resolver.resolveShell({ projectPath: shellFolder, cwd: `${shellFolder}-copy` }))
+      .rejects.toBeInstanceOf(RemoteFolderOutsideProjectError);
+    expect(deps.hostInfo).not.toHaveBeenCalled();
+  });
+
+  it('refuses a host that was removed, naming it, and asks it nothing', async () => {
+    const deps = makeDeps({ isHostRemoved: () => true, hostName: () => 'Lab box' });
+    const resolver = createRemoteLaunchResolver(deps);
+
+    await expect(resolver.resolveShell({ projectPath: shellFolder, cwd: shellFolder })).rejects.toBeInstanceOf(RemoteHostRemovedError);
+    await expect(resolver.resolveShell({ projectPath: shellFolder, cwd: shellFolder })).rejects.toThrow('Lab box was removed');
+    expect(deps.hostInfo).not.toHaveBeenCalled();
+  });
+
+  it('refuses a host whose program is being updated, and answers again once it is not', async () => {
+    let updating = true;
+    const deps = makeDeps({ isHostUpdating: () => updating, hostName: () => 'Lab box' });
+    const resolver = createRemoteLaunchResolver(deps);
+
+    await expect(resolver.resolveShell({ projectPath: shellFolder, cwd: shellFolder })).rejects.toBeInstanceOf(RemoteProgramUpdatingError);
+    expect(deps.hostInfo).not.toHaveBeenCalled();
+
+    updating = false;
+    expect((await resolver.resolveShell({ projectPath: shellFolder, cwd: shellFolder }))?.hostId).toBe('host-a');
   });
 });
 

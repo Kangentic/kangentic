@@ -11,6 +11,9 @@
 import { EventEmitter } from 'node:events';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
+const shuttingDown = vi.hoisted(() => ({ value: false }));
+vi.mock('../../src/main/shutdown-state', () => ({ isShuttingDown: () => shuttingDown.value }));
+vi.mock('../../src/main/shell-pane/shell-pane-service', () => ({ endCommandTerminalShellPane: vi.fn(async () => undefined) }));
 vi.mock('../../src/main/browser/browser-pane-registry', () => ({
   browserPaneRegistry: { getByTaskId: vi.fn(() => []), markDeliberateClose: vi.fn() },
 }));
@@ -32,6 +35,7 @@ import { destroyLanesForTask } from '../../src/main/browser/browser-lane-manager
 import { browserUrlStore } from '../../src/main/browser/browser-url-store';
 import { commandTerminalBrowserStore } from '../../src/main/browser/command-terminal-browser-store';
 import { discardAnnotationDraft } from '../../src/main/browser/annotation-drafts';
+import { endCommandTerminalShellPane } from '../../src/main/shell-pane/shell-pane-service';
 import { popOutWindowManager } from '../../src/main/pop-out/pop-out-window-manager';
 import { broadcast } from '../../src/main/pop-out/window-broadcast';
 import {
@@ -72,15 +76,59 @@ function terminalSession(overrides: Partial<Session> = {}): Session {
 describe('installCommandTerminalBrowserCleanup', () => {
   let sessionManager: EventEmitter;
 
+  let context: IpcContext;
+
   beforeEach(() => {
     vi.clearAllMocks();
     clearAllBrowserPaneReasons();
+    shuttingDown.value = false;
     sessionManager = new EventEmitter();
-    const context = {
+    context = {
       sessionManager,
       mainWindow: { isDestroyed: () => false },
     } as unknown as IpcContext;
     installCommandTerminalBrowserCleanup(context);
+  });
+
+  it("ends the slot's shell pane with its terminal, for that project and slot", () => {
+    sessionManager.emit('session-removed', 'terminal-session', terminalSession());
+
+    expect(endCommandTerminalShellPane).toHaveBeenCalledTimes(1);
+    expect(endCommandTerminalShellPane).toHaveBeenCalledWith(context, 'proj-1', 'slot-2');
+  });
+
+  it('keeps the shell pane through a respawn of the slot, and ends it when the slot then ends for good', () => {
+    markCommandTerminalRespawn('terminal-session');
+    sessionManager.emit('session-removed', 'terminal-session', terminalSession());
+    expect(endCommandTerminalShellPane).not.toHaveBeenCalled();
+
+    sessionManager.emit('session-removed', 'terminal-session', terminalSession());
+    expect(endCommandTerminalShellPane).toHaveBeenCalledWith(context, 'proj-1', 'slot-2');
+  });
+
+  it('ends no shell pane during a quit, since nothing is restored for it', () => {
+    shuttingDown.value = true;
+
+    sessionManager.emit('session-removed', 'terminal-session', terminalSession());
+
+    expect(endCommandTerminalShellPane).not.toHaveBeenCalled();
+  });
+
+  it('ends no shell pane for a task\'s agent', () => {
+    sessionManager.emit('session-removed', 'task-session', terminalSession({ id: 'task-session', transient: false, commandTerminalSlot: null }));
+
+    expect(endCommandTerminalShellPane).not.toHaveBeenCalled();
+  });
+
+  it('still ends the slot\'s browser when the shell pane cannot be ended', async () => {
+    vi.mocked(endCommandTerminalShellPane).mockRejectedValueOnce(new Error('could not end the shell'));
+
+    sessionManager.emit('session-removed', 'terminal-session', terminalSession());
+    // The rejection is caught and reported inside the handler; let its microtask run.
+    await Promise.resolve();
+
+    expect(destroyLanesForTask).toHaveBeenCalledWith(OWNER);
+    expect(commandTerminalBrowserStore.clear).toHaveBeenCalledWith('/projects/app', 'slot-2');
   });
 
   it("ends the slot's page, lanes, Browser window, saved URL, layout and annotations when the terminal ends", () => {

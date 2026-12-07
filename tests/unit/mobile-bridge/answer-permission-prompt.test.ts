@@ -46,6 +46,24 @@ describe('handleAnswerPermissionPrompt', () => {
     expect(response).toMatchObject({ ok: false, code: 'unknown-session', error: 'No such session: sess-1' });
   });
 
+  // #1302: a shell pane is a plain shell with no agent. A phone must never be able
+  // to answer a prompt on it, so its id reads exactly as a session that is not there,
+  // even when the row is writable and a prompt id binds.
+  it('answers a shell pane row with the unknown-session code and never writes to it', () => {
+    const write = vi.fn();
+    const context = fakeContext({
+      session: { id: 'sess-1', status: 'running', transient: true, shellFor: { kind: 'task', taskId: 'task-1' } },
+      snapshot: { permissionPending: true, permissionAwaitedToolId: 'tool-9' },
+      write,
+    });
+    const response = handleAnswerPermissionPrompt(
+      fakeRequest({ sessionId: 'sess-1', promptId: 'sess-1:tool-9', keystrokes: '1\r' }),
+      context,
+    );
+    expect(response).toMatchObject({ ok: false, code: 'unknown-session', error: 'No such session: sess-1' });
+    expect(write).not.toHaveBeenCalled();
+  });
+
   it('rejects when no permission prompt is currently outstanding', () => {
     const context = fakeContext({ snapshot: { permissionPending: false, permissionAwaitedToolId: null } });
     const response = handleAnswerPermissionPrompt(
