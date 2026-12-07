@@ -39,7 +39,8 @@ function makeRig(getSessionHomeAccountId?: (sessionId: string) => string | null)
   const stopBackgroundSession = vi.fn(async (_ended: EndedCommandTerminal) => undefined);
   const reaper = new CommandTerminalLeftoverReaper({
     sessionManager: sessionManager as never,
-    reap: async () => undefined,
+    reap: async () => 'done',
+    tagIsLive: () => false,
     stopBackgroundSession,
     isShuttingDown: () => false,
   });

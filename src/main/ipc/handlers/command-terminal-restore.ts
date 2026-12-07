@@ -46,11 +46,11 @@ import {
   type EndedCommandTerminal,
 } from '../helpers/command-terminal-background-session';
 import { endCommandTerminalBrowserIfSlotEmpty } from '../helpers/command-terminal-browser';
-import type { CommandTerminalLeftoverTask } from '../helpers/command-terminal-leftovers';
+import { COMMAND_TERMINAL_REAP_RETRY_DELAY_MS, type CommandTerminalLeftoverTask } from '../helpers/command-terminal-leftovers';
 import { reapTaskLeftovers } from '../helpers/task-cleanup';
 import { handlerStepReporter } from '../helpers/handler-step-report';
 import type { IpcContext } from '../ipc-context';
-import { CommandTerminalStartError, startCommandTerminal } from './transient-sessions';
+import { CommandTerminalStartError, isCommandTerminalSlotStarting, startCommandTerminal } from './transient-sessions';
 
 /**
  * How long a panel open waits for the restore. Long enough for a boot's task
@@ -303,7 +303,7 @@ export async function restoreLostCommandTerminals(
     const byConversation = new Map(lostTerminals.map((lost) => [lost.agentSessionId, lost]));
     const reap = (agentSessionId: string): void => {
       const lost = byConversation.get(agentSessionId);
-      if (lost && !isShuttingDown()) void reapLostCommandTerminal(context, lost);
+      if (lost && !isShuttingDown()) void reapLostCommandTerminal(context, projectId, lost);
     };
     const rows: CommandTerminalHistoryRow[] = [];
     for (const lost of lostTerminals) {
@@ -327,16 +327,37 @@ export async function restoreLostCommandTerminals(
   }
 }
 
-/** The reaper's end for a terminal it skipped. Never rejects. */
-async function reapLostCommandTerminal(context: IpcContext, lost: LostCommandTerminal): Promise<void> {
+/**
+ * The reaper's end for a terminal it skipped. Never rejects. A reap that did not
+ * finish runs once more `COMMAND_TERMINAL_REAP_RETRY_DELAY_MS` later, as the
+ * reaper's does: nothing else reaches a Command Terminal's tag. That later reap is
+ * skipped during a quit and once a terminal runs or is starting under the tag or
+ * in its slot again.
+ */
+async function reapLostCommandTerminal(context: IpcContext, projectId: string, lost: LostCommandTerminal, attempt: 'first' | 'later' = 'first'): Promise<void> {
+  let incomplete = false;
   try {
-    await stopEndedCommandTerminalBackgroundSession(context, lost.ended);
-    await reapTaskLeftovers(context, lost.ended.cwd, [lost.task], { wslDistros: lost.wslDistros, skipStopScript: true });
+    if (attempt === 'first') await stopEndedCommandTerminalBackgroundSession(context, lost.ended);
+    await reapTaskLeftovers(context, lost.ended.cwd, [lost.task], {
+      wslDistros: lost.wslDistros,
+      skipStopScript: true,
+      onIncomplete: () => { incomplete = true; },
+    });
   } catch (error) {
     // report-ok: both calls catch their own failures, and reapTaskProcesses reports a failed
     // reap through reportTaskReapFailure, so nothing unreported reaches this catch.
     console.warn('[COMMAND_TERMINAL] leftover reap failed (non-fatal):', error instanceof Error ? error.message : String(error));
+    incomplete = true;
   }
+  if (!incomplete || attempt === 'later') return;
+  console.log(`[COMMAND_TERMINAL] leftover reap did not finish: reaping once more in ${COMMAND_TERMINAL_REAP_RETRY_DELAY_MS / 1000} s`);
+  const timer = setTimeout(() => {
+    if (isShuttingDown()) return;
+    if (context.sessionManager.hasLiveOrStartingSession(lost.task.id)) return;
+    if (lost.slot && isCommandTerminalSlotStarting(projectId, lost.slot)) return;
+    void reapLostCommandTerminal(context, projectId, lost, 'later');
+  }, COMMAND_TERMINAL_REAP_RETRY_DELAY_MS);
+  timer.unref?.();
 }
 
 /** A saved slot first, ascending, so a row with none cannot take one a later row saved. */

@@ -14,7 +14,8 @@ import type DatabaseType from 'better-sqlite3';
 
 const hoisted = vi.hoisted(() => ({
   startCommandTerminal: vi.fn(),
-  reapTaskLeftovers: vi.fn(async () => ({ tasksLeftRunningInWorktree: new Set<string>() })),
+  isCommandTerminalSlotStarting: vi.fn((_projectId: string, _slot: string) => false),
+  reapTaskLeftovers: vi.fn(async (..._args: unknown[]) => ({ tasksLeftRunningInWorktree: new Set<string>() })),
   stopBackgroundSession: vi.fn(async () => undefined),
   shuttingDown: false,
   handlers: new Map<string, (...args: unknown[]) => unknown>(),
@@ -50,7 +51,7 @@ vi.mock('../../src/main/ipc/handlers/transient-sessions', () => {
       super(message);
     }
   }
-  return { CommandTerminalStartError, startCommandTerminal: hoisted.startCommandTerminal };
+  return { CommandTerminalStartError, startCommandTerminal: hoisted.startCommandTerminal, isCommandTerminalSlotStarting: hoisted.isCommandTerminalSlotStarting };
 });
 
 import { runProjectMigrations } from '../../src/main/db/migrations/project-schema';
@@ -103,6 +104,11 @@ class FakeSessions extends EventEmitter {
   readonly liveSlots = new Set<string>();
   findLiveCommandTerminalSession(projectId: string, slot: string): Session | undefined {
     return this.liveSlots.has(`${projectId}::${slot}`) ? ({ id: 'restored' } as Session) : undefined;
+  }
+  /** Task tags a session runs or is starting under. */
+  readonly liveTags = new Set<string>();
+  hasLiveOrStartingSession(taskId: string): boolean {
+    return this.liveTags.has(taskId);
   }
 }
 
@@ -176,6 +182,8 @@ beforeEach(() => {
   startMock.mockImplementation(async (_context, input) => ({ slot: input.slot ?? 'slot-9', session: { id: 'session' } }));
   hoisted.reapTaskLeftovers.mockClear();
   hoisted.stopBackgroundSession.mockClear();
+  hoisted.isCommandTerminalSlotStarting.mockReset();
+  hoisted.isCommandTerminalSlotStarting.mockReturnValue(false);
   hoisted.shuttingDown = false;
   hoisted.handlers.clear();
   vi.spyOn(console, 'log').mockImplementation(() => undefined);
@@ -565,7 +573,7 @@ describe('a pty host crash', () => {
       context,
       '/projects/demo',
       [{ id: 'tag-1', worktree_path: null, title: 'Command Terminal 2' }],
-      { wslDistros: [], skipStopScript: true },
+      { wslDistros: [], skipStopScript: true, onIncomplete: expect.any(Function) },
     );
     // The CLI stops a conversation's background session before the reap, as at any end.
     expect(hoisted.stopBackgroundSession).toHaveBeenCalledTimes(1);
@@ -649,7 +657,7 @@ describe('a pty host crash', () => {
       context,
       '/projects/demo',
       expect.anything(),
-      { wslDistros: ['Ubuntu'], skipStopScript: true },
+      { wslDistros: ['Ubuntu'], skipStopScript: true, onIncomplete: expect.any(Function) },
     );
   });
 
@@ -691,6 +699,124 @@ describe('a pty host crash', () => {
       'claude stop failed',
     ));
     await new Promise<void>((resolve) => setImmediate(resolve));
+  });
+
+  describe('the later reap of a refused terminal whose first reap did not finish', () => {
+    // Nothing else reaches a Command Terminal's tag, so one that did not finish runs once more.
+    // Only setTimeout is faked: the rig's database and promises stay real, and a macrotask flush
+    // (setImmediate, never faked) settles every pending reap step.
+    const flush = (): Promise<void> => new Promise<void>((resolve) => setImmediate(resolve));
+    const RETRY_DELAY_MS = 60_000;
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    const signalIncompleteOnce = (): void => {
+      hoisted.reapTaskLeftovers.mockImplementationOnce(async (...args: unknown[]) => {
+        (args[3] as { onIncomplete: () => void }).onIncomplete();
+        return { tasksLeftRunningInWorktree: new Set<string>() };
+      });
+    };
+
+    async function refuseRestoreWithIncompleteFirstReap() {
+      const rig = makeRig({ rows: [{ id: 'conversation-a', ended: true, slot: 'slot-2', tag: 'tag-1' }] });
+      startMock.mockRejectedValueOnce(startError('conversation-gone'));
+      signalIncompleteOnce();
+      await restoreLostCommandTerminals(rig.context, PROJECT_ID, [claimed(rig.context)]);
+      await flush();
+      expect(hoisted.reapTaskLeftovers).toHaveBeenCalledTimes(1);
+      return rig;
+    }
+
+    it('reaps once more after the delay with the same arguments and does not stop the background session again', async () => {
+      // Red-green: drop the setTimeout block and the second reap never happens; drop the `attempt === 'first'`
+      // guard and the background session is stopped twice.
+      const { context } = await refuseRestoreWithIncompleteFirstReap();
+      expect(vi.getTimerCount()).toBe(1);
+
+      await vi.advanceTimersByTimeAsync(RETRY_DELAY_MS - 1);
+      expect(hoisted.reapTaskLeftovers).toHaveBeenCalledTimes(1);
+
+      await vi.advanceTimersByTimeAsync(1);
+      await flush();
+      expect(hoisted.reapTaskLeftovers).toHaveBeenCalledTimes(2);
+      expect(hoisted.reapTaskLeftovers.mock.calls[1]).toEqual([
+        context,
+        '/projects/demo',
+        [{ id: 'tag-1', worktree_path: null, title: 'Command Terminal 2' }],
+        { wslDistros: [], skipStopScript: true, onIncomplete: expect.any(Function) },
+      ]);
+      expect(hoisted.stopBackgroundSession).toHaveBeenCalledTimes(1);
+    });
+
+    it('schedules nothing after a first reap that finished', async () => {
+      const { context } = makeRig({ rows: [{ id: 'conversation-a', ended: true, slot: 'slot-2', tag: 'tag-1' }] });
+      startMock.mockRejectedValueOnce(startError('conversation-gone'));
+      await restoreLostCommandTerminals(context, PROJECT_ID, [claimed(context)]);
+      await flush();
+      expect(hoisted.reapTaskLeftovers).toHaveBeenCalledTimes(1);
+
+      expect(vi.getTimerCount()).toBe(0);
+      await vi.advanceTimersByTimeAsync(RETRY_DELAY_MS * 2);
+      await flush();
+      expect(hoisted.reapTaskLeftovers).toHaveBeenCalledTimes(1);
+    });
+
+    it('also reaps once more when the first reap threw', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const { context } = makeRig({ rows: [{ id: 'conversation-a', ended: true, slot: 'slot-2', tag: 'tag-1' }] });
+      startMock.mockRejectedValueOnce(startError('conversation-gone'));
+      hoisted.reapTaskLeftovers.mockRejectedValueOnce(new Error('reap exploded'));
+      await restoreLostCommandTerminals(context, PROJECT_ID, [claimed(context)]);
+      await flush();
+
+      await vi.advanceTimersByTimeAsync(RETRY_DELAY_MS);
+      await flush();
+      expect(hoisted.reapTaskLeftovers).toHaveBeenCalledTimes(2);
+    });
+
+    it('never schedules a third reap when the later one is incomplete too', async () => {
+      await refuseRestoreWithIncompleteFirstReap();
+      signalIncompleteOnce();
+
+      await vi.advanceTimersByTimeAsync(RETRY_DELAY_MS);
+      await flush();
+      expect(hoisted.reapTaskLeftovers).toHaveBeenCalledTimes(2);
+
+      expect(vi.getTimerCount()).toBe(0);
+      await vi.advanceTimersByTimeAsync(RETRY_DELAY_MS * 3);
+      await flush();
+      expect(hoisted.reapTaskLeftovers).toHaveBeenCalledTimes(2);
+    });
+
+    it('skips the later reap when the app is quitting', async () => {
+      await refuseRestoreWithIncompleteFirstReap();
+      hoisted.shuttingDown = true;
+      await vi.advanceTimersByTimeAsync(RETRY_DELAY_MS);
+      await flush();
+      expect(hoisted.reapTaskLeftovers).toHaveBeenCalledTimes(1);
+    });
+
+    it('skips the later reap when a session runs or starts under the tag again', async () => {
+      const { sessions } = await refuseRestoreWithIncompleteFirstReap();
+      sessions.liveTags.add('tag-1');
+      await vi.advanceTimersByTimeAsync(RETRY_DELAY_MS);
+      await flush();
+      expect(hoisted.reapTaskLeftovers).toHaveBeenCalledTimes(1);
+    });
+
+    it('skips the later reap while a start still holds the terminal\'s slot', async () => {
+      await refuseRestoreWithIncompleteFirstReap();
+      hoisted.isCommandTerminalSlotStarting.mockImplementation((projectId: string, slot: string) => projectId === PROJECT_ID && slot === 'slot-2');
+      await vi.advanceTimersByTimeAsync(RETRY_DELAY_MS);
+      await flush();
+      expect(hoisted.isCommandTerminalSlotStarting).toHaveBeenCalledWith(PROJECT_ID, 'slot-2');
+      expect(hoisted.reapTaskLeftovers).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe('the panel waiting during a host loss', () => {
