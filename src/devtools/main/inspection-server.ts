@@ -411,11 +411,6 @@ async function handlePostRequest(
     return respondError(response, 400, 'invalid-json', 'Request body must be valid JSON.');
   }
 
-  if (INPUT_ROUTES.has(route)) {
-    const refusal = await hiddenPageRefusal(window);
-    if (refusal !== null) return respondError(response, 409, 'window-hidden', refusal);
-  }
-
   if (route === 'POST /click') {
     return respondClick(window, body, response);
   }
@@ -1533,36 +1528,45 @@ async function respondMutations(
 // ---------------------------------------------------------------------------
 
 /**
- * The script step types that send mouse or keyboard input, which a hidden page
- * never receives. Each has a route of the same name, so the routes are built
- * from this list and the two cannot drift apart.
+ * The script step types that send mouse or keyboard input. A script step of one
+ * of these types carries the hidden-page note its route of the same name gives.
  */
 const INPUT_STEP_TYPES: ReadonlySet<string> = new Set(['click', 'type', 'keypress', 'drag']);
 
-/** The routes that send that input, one per input step type. */
-const INPUT_ROUTES: ReadonlySet<string> = new Set(Array.from(INPUT_STEP_TYPES, (stepType) => `POST /${stepType}`));
-
 /**
- * Why input is not sent, when the window's page is hidden, or null when it can be.
+ * What the caller should know about input sent to a hidden page, or null when
+ * the page is visible or its state cannot be read.
  *
- * Chromium delivers no input to a page whose `document.visibilityState` is
- * `hidden`, which is a preview window that is minimized or fully covered by
- * another window. Measured on Windows with Electron 45: a CDP mouse click and a
- * CDP keypress each returned normally, and no pointer, mouse or key event
- * reached the page, while the same control's own `click()` through /eval
- * worked. These routes used to answer `ok: true` for input that never arrived,
- * which reads to the calling agent as a control that does nothing.
+ * A preview window that is minimized or fully covered reads `hidden`. Its input
+ * still lands: `scripts/probe-hidden-input.js` measured CDP clicks, typing,
+ * keypresses and a pointer drag arriving as trusted events in a covered and in
+ * a minimized window on Electron 45.6.1, on Windows 11, macOS 26 and Linux X11,
+ * and a real preview completed a dnd-kit reorder while minimized. These routes
+ * refused a hidden page with 409 `window-hidden` until then, on a reading taken
+ * with Electron 45.3.3 that did not reproduce (task #1371). Re-run the probe on
+ * an Electron upgrade.
  *
- * A state that cannot be read sends the input as before. /drop-files is left
- * out: its drag events were not measured, and it has no /eval equivalent to
- * point the caller at.
+ * What a hidden page does stop is painting, so the input is sent and the caller
+ * is told what that means for checking its effect. A locked screen, a display
+ * that is off and a page hidden past five minutes were not measured; the note
+ * stays true for them, since it tells the caller to check the DOM either way.
  */
-async function hiddenPageRefusal(window: BrowserWindow): Promise<string | null> {
+async function hiddenPageNote(window: BrowserWindow): Promise<string | null> {
   const visibility = await runtimeEvaluate(window, 'document.visibilityState');
   if (visibility.error !== null || visibility.value !== 'hidden') return null;
-  return 'The preview window is hidden (minimized, or fully covered by another window), and Chromium delivers no mouse or keyboard input to a hidden page. Nothing was sent. '
-    + 'To act on a control anyway, run its own handler with kangentic_devtools_eval, for example document.querySelector(selector).click(). '
-    + 'To send real input, stop and ask the user to bring the preview window to the front, then retry.';
+  return 'Sent. The preview window is hidden (minimized, or fully covered by another window), so the page is not painting: '
+    + 'animations, requestAnimationFrame, ResizeObserver and screenshots wait until it is shown, and each drag step takes about 100 ms. '
+    + 'Check the result with a DOM or store query, not a screenshot.';
+}
+
+/**
+ * The `note` field an input's success answer spreads in: the hidden-page note,
+ * or nothing. Read once the input is sent, so a request or step that fails
+ * pays no extra page round trip and carries no note.
+ */
+async function hiddenNoteFields(window: BrowserWindow): Promise<{ note?: string }> {
+  const note = await hiddenPageNote(window);
+  return note === null ? {} : { note };
 }
 
 interface ClickBody {
@@ -1583,7 +1587,7 @@ async function respondClick(
     if (!ok) {
       return respondError(response, 404, 'selector-not-found', `No element matched ${click.selector}.`);
     }
-    return respondJson(response, 200, { ok: true });
+    return respondJson(response, 200, { ok: true, ...(await hiddenNoteFields(window)) });
   }
   if (typeof click.x === 'number' && typeof click.y === 'number') {
     const mapped = await mapClickCoordsToViewport(
@@ -1605,6 +1609,7 @@ async function respondClick(
       ok: true,
       coordSpace: click.coordSpace ?? 'viewport',
       dispatched: { x: mapped.x, y: mapped.y },
+      ...(await hiddenNoteFields(window)),
     });
   }
   return respondError(response, 400, 'missing-target', 'Provide either `selector` or both `x` and `y`.');
@@ -1651,7 +1656,7 @@ async function respondType(
     }
   }
   await typeText(window, params.text);
-  respondJson(response, 200, { ok: true });
+  respondJson(response, 200, { ok: true, ...(await hiddenNoteFields(window)) });
 }
 
 interface KeypressBody {
@@ -1671,7 +1676,7 @@ async function respondKeypress(
   if (!ok) {
     return respondError(response, 400, 'unknown-key', `Could not parse key combo: ${params.keys}.`);
   }
-  respondJson(response, 200, { ok: true });
+  respondJson(response, 200, { ok: true, ...(await hiddenNoteFields(window)) });
 }
 
 interface DragBody {
@@ -1700,7 +1705,7 @@ async function respondDrag(
   if (!ok) {
     return respondError(response, 404, 'selector-not-found', 'Drag source or target selector did not match.');
   }
-  respondJson(response, 200, { ok: true });
+  respondJson(response, 200, { ok: true, ...(await hiddenNoteFields(window)) });
 }
 
 interface DropFilesBody {
@@ -1796,6 +1801,8 @@ interface ScriptStepTrace {
   screenshotUri?: string;
   /** Serialized return value of an `eval` step (undefined for other steps). */
   value?: unknown;
+  /** An input step's hidden-page note (see `hiddenPageNote`). */
+  note?: string;
 }
 
 async function respondScript(
@@ -1814,12 +1821,14 @@ async function respondScript(
     const stepStart = performance.now();
     try {
       const stepOutput = await runScriptStep(options, window, step);
+      const noteFields = INPUT_STEP_TYPES.has(step.type) ? await hiddenNoteFields(window) : {};
       trace.push({
         index: stepIndex,
         type: step.type,
         ok: true,
         durationMs: performance.now() - stepStart,
         ...(stepOutput ?? {}),
+        ...noteFields,
       });
     } catch (error) {
       trace.push({
@@ -1846,11 +1855,6 @@ async function runScriptStep(
   window: BrowserWindow,
   step: ScriptStep,
 ): Promise<ScriptStepOutput | void> {
-  // The same refusal the input routes give, for a step that sends input.
-  if (INPUT_STEP_TYPES.has(step.type)) {
-    const refusal = await hiddenPageRefusal(window);
-    if (refusal !== null) throw new Error(refusal);
-  }
   switch (step.type) {
     case 'click': {
       const selector = step.selector as string | undefined;
