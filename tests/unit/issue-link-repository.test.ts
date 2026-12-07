@@ -212,6 +212,18 @@ describe('issue links on tasks and Backlog items', () => {
     expect(parseIssueLinksColumn(JSON.stringify([bitbucket]))).toEqual([bitbucket]);
   });
 
+  it('an item imported from a connected self-managed GitLab is linked to its issue too', () => {
+    const { backlog } = freshProject();
+    const externalUrl = 'https://corp.example.com/gitlab/group/project/-/work_items/3';
+    const connected = backlog.create({ title: 'Self-managed', externalUrl }, { gitlab: new Set(['https://corp.example.com/gitlab']) });
+    expect(backlog.listIssueLinks(connected.id)).toEqual([{
+      url: 'https://corp.example.com/gitlab/group/project/-/issues/3', tracker: 'gitlab',
+      issue_id: '3', display_id: '#3', repository: 'group/project', title: 'Self-managed',
+    }]);
+    // Without the server, the item is kept with no link.
+    expect(backlog.listIssueLinks(backlog.create({ title: 'Unknown server', externalUrl }).id)).toEqual([]);
+  });
+
   it('parseIssueLinksColumn drops malformed entries and survives bad JSON', () => {
     expect(parseIssueLinksColumn(null)).toEqual([]);
     expect(parseIssueLinksColumn('not json')).toEqual([]);

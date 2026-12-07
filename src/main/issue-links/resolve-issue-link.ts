@@ -6,9 +6,11 @@ import {
   parseIssueLink,
   parseIssueReference,
   toTaskIssueLink,
+  type IssueLinkServers,
   type IssueTracker,
   type ParsedIssueLink,
 } from '../../shared/issue-reference';
+import { readyIssueLinkServers } from './issue-link-servers';
 import type { ExternalSource, IssueLinkRefusal, ResolveIssueLinkResult, TaskIssueLink } from '../../shared/types';
 import type { BoardAdapter, IssueLookupResult } from '../boards/shared';
 import { boardRegistry } from '../boards/board-registry';
@@ -46,14 +48,15 @@ export const ISSUE_LINK_TITLE_MAX_LENGTH = 500;
  * repository are the ones that url names. A url Kangentic cannot parse, or an
  * entry that is not a link at all, is dropped. The title is kept as sent, cut
  * to `ISSUE_LINK_TITLE_MAX_LENGTH`, since only a lookup could check it.
+ * `servers` are the connected self-managed servers (`issueLinkServers`).
  */
-export function canonicalIssueLinks(links: readonly unknown[]): TaskIssueLink[] {
+export function canonicalIssueLinks(links: readonly unknown[], servers: IssueLinkServers): TaskIssueLink[] {
   const canonical: TaskIssueLink[] = [];
   for (const candidate of links) {
     if (typeof candidate !== 'object' || candidate === null) continue;
     const link = candidate as { url?: unknown; title?: unknown };
     if (typeof link.url !== 'string') continue;
-    const parsed = parseIssueLink(link.url, { pullRequests: true });
+    const parsed = parseIssueLink(link.url, servers, { pullRequests: true });
     if (!parsed) continue;
     const title = typeof link.title === 'string' && link.title.trim() !== '' ? link.title.slice(0, ISSUE_LINK_TITLE_MAX_LENGTH) : null;
     canonical.push(toTaskIssueLink(parsed, title));
@@ -102,6 +105,8 @@ export async function lookUpIssue(
 export interface ResolveIssueLinkDependencies {
   readRemoteLink?: (projectPath: string | null, issueNumber: string) => Promise<ParsedIssueLink | null>;
   lookUp?: (link: ParsedIssueLink) => Promise<IssueLookupResult>;
+  /** The connected self-managed servers. Default: those with a saved sign-in, once the sign-ins are read. */
+  servers?: IssueLinkServers;
 }
 
 export interface ResolveIssueLinkTask {
@@ -122,9 +127,10 @@ export async function resolveIssueLink(
   dependencies: ResolveIssueLinkDependencies = {},
   task: ResolveIssueLinkTask = {},
 ): Promise<ResolveIssueLinkResult> {
-  const reference = parseIssueReference(text);
+  const servers = dependencies.servers ?? await readyIssueLinkServers();
+  const reference = parseIssueReference(text, servers);
   if (reference.kind === 'refused') return refused(reference.reason);
-  if (reference.kind === 'url' && reference.pullRequest && isSamePullRequest(reference.url, task.ownPullRequestUrl)) {
+  if (reference.kind === 'url' && reference.pullRequest && isSamePullRequest(reference.url, task.ownPullRequestUrl, servers)) {
     return refused('own-pull-request');
   }
 

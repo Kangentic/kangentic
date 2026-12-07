@@ -6,6 +6,10 @@
  *
  * A link is stored in its canonical form, so the same issue pasted with a
  * slug, a query or a trailing slash is one link.
+ *
+ * A self-managed server is read only once it is connected: main passes the
+ * servers with a saved sign-in (`issueLinkServers`, `src/main/issue-links/`),
+ * since this module cannot read the credential store.
  */
 
 import { parseArtifactUrl } from './artifact-platforms';
@@ -32,6 +36,18 @@ export interface ParsedIssueLink {
    */
   pullRequest?: boolean;
 }
+
+/**
+ * The self-managed servers with a saved sign-in, per tracker: base URLs as the
+ * sign-in names them (`https://host[:port][/prefix]`). A link on one of them
+ * is read like one on the tracker's public host.
+ */
+export interface IssueLinkServers {
+  gitlab: ReadonlySet<string>;
+}
+
+/** No server connected: only the trackers' public hosts are read. */
+export const NO_CONNECTED_SERVERS: IssueLinkServers = { gitlab: new Set() };
 
 /** Why pasted text is not an issue Kangentic can link. */
 export type IssueReferenceRefusal = 'empty' | 'not-an-issue';
@@ -149,11 +165,13 @@ function linear(parts: string[]): IssueReference | null {
 
 /**
  * `gitlab.com/<group>/<project>/-/issues/12` (or `work_items`), groups nested
- * to any depth. The older form without the `-` segment (`<group>/<project>/issues/12`)
- * still opens on GitLab and is read too. A merge request (`-/merge_requests/12`)
- * shows `!12`, GitLab's own notation, since its numbers are not issue numbers.
+ * to any depth, or the same on a connected self-managed server, whose `base`
+ * keeps its port and path prefix and whose `parts` start after that prefix. The
+ * older form without the `-` segment (`<group>/<project>/issues/12`) still opens
+ * on GitLab and is read too. A merge request (`-/merge_requests/12`) shows
+ * `!12`, GitLab's own notation, since its numbers are not issue numbers.
  */
-function gitlab(parts: string[]): IssueReference | null {
+function gitlab(base: string, parts: string[]): IssueReference | null {
   const dash = parts.indexOf('-');
   const projectEnd = dash >= 2 ? dash : parts.length - 2;
   if (projectEnd < 2) return null;
@@ -163,14 +181,14 @@ function gitlab(parts: string[]): IssueReference | null {
     if (!number || !/^\d+$/.test(number)) return null;
     return {
       kind: 'url', tracker: 'gitlab', issueId: number, displayId: `!${number}`, repository: projectParts.join('/'),
-      url: `https://gitlab.com/${encodedPath(projectParts)}/-/merge_requests/${number}`,
+      url: `${base}/${encodedPath(projectParts)}/-/merge_requests/${number}`,
       pullRequest: true,
     };
   }
   if ((kind !== 'issues' && kind !== 'work_items') || !number || !/^\d+$/.test(number)) return null;
   return {
     kind: 'url', tracker: 'gitlab', issueId: number, displayId: `#${number}`, repository: projectParts.join('/'),
-    url: `https://gitlab.com/${encodedPath(projectParts)}/-/issues/${number}`,
+    url: `${base}/${encodedPath(projectParts)}/-/issues/${number}`,
   };
 }
 
@@ -193,6 +211,40 @@ function bitbucket(parts: string[]): IssueReference | null {
   };
 }
 
+const GITLAB_COM_BASE = 'https://gitlab.com';
+
+/** A connected server a link lives on: its base URL as saved, and how many path segments its prefix takes. */
+interface ConnectedServer {
+  base: string;
+  prefixLength: number;
+}
+
+/**
+ * The connected server whose base URL a link starts with, or null. Host and
+ * port must match and the base's path must lead the link's, ignoring scheme and
+ * case; the longest base wins, as `credentialForUrl` picks the sign-in. The
+ * base is kept as saved, so the stored link finds that sign-in again.
+ */
+function connectedServer(url: URL, parts: readonly string[], sites: ReadonlySet<string>): ConnectedServer | null {
+  const host = url.host.toLowerCase();
+  const lowerParts = parts.map((part) => part.toLowerCase());
+  let best: ConnectedServer | null = null;
+  for (const site of sites) {
+    const base = site.trim().replace(/\/+$/, '');
+    let siteUrl: URL;
+    try {
+      siteUrl = new URL(base);
+    } catch { // report-ok: a saved site that is not a URL names no server, so no link can be on it
+      continue;
+    }
+    if (siteUrl.host.toLowerCase() !== host) continue;
+    const prefix = segments(siteUrl).map((part) => part.toLowerCase());
+    if (prefix.some((part, index) => lowerParts[index] !== part)) continue;
+    if (!best || prefix.length > best.prefixLength) best = { base, prefixLength: prefix.length };
+  }
+  return best;
+}
+
 /** `trello.com/c/<shortLink>/<number>-<slug>`: the card's number is the slug's lead, when it has one. */
 function trello(parts: string[]): IssueReference | null {
   const [kind, shortLink, slug] = parts;
@@ -204,8 +256,12 @@ function trello(parts: string[]): IssueReference | null {
   };
 }
 
-/** Reads pasted text as an issue link, `#n`, or the reason it is neither. */
-export function parseIssueReference(text: string): IssueReference {
+/**
+ * Reads pasted text as an issue link, `#n`, or the reason it is neither.
+ * `servers` are the connected self-managed servers, read after the trackers'
+ * own hosts.
+ */
+export function parseIssueReference(text: string, servers: IssueLinkServers): IssueReference {
   const trimmed = text.trim().replace(/^<(.*)>$/, '$1');
   if (trimmed === '') return { kind: 'refused', reason: 'empty' };
   const short = SHORT_REFERENCE.exec(trimmed);
@@ -220,11 +276,16 @@ export function parseIssueReference(text: string): IssueReference {
   else if (host === 'dev.azure.com' || host.endsWith('.visualstudio.com')) parsed = azure(url, parts, host);
   else if (host.endsWith('.atlassian.net')) parsed = jira(url, parts, host);
   else if (host === 'linear.app') parsed = linear(parts);
-  else if (host === 'gitlab.com') parsed = gitlab(parts);
+  else if (host === 'gitlab.com') parsed = gitlab(GITLAB_COM_BASE, parts);
   else if (host === 'trello.com') parsed = trello(parts);
   else if (host === 'bitbucket.org') parsed = bitbucket(parts);
-  // Last, so a named tracker's own host (a Jira site called github) wins.
-  else if (/github/.test(host)) parsed = github(host, parts);
+  else {
+    // A server the person connected outranks the github-name guess below.
+    const server = connectedServer(url, parts, servers.gitlab);
+    if (server) parsed = gitlab(server.base, parts.slice(server.prefixLength));
+    // Last, so a named tracker's own host (a Jira site called github) wins.
+    else if (/github/.test(host)) parsed = github(host, parts);
+  }
   return parsed ?? { kind: 'refused', reason: 'not-an-issue' };
 }
 
@@ -238,8 +299,8 @@ export interface ParseIssueLinkOptions {
 }
 
 /** An issue link read out of a stored URL (an import's `external_url`), or null when it is not one. */
-export function parseIssueLink(link: string, options: ParseIssueLinkOptions = {}): ParsedIssueLink | null {
-  const reference = parseIssueReference(link);
+export function parseIssueLink(link: string, servers: IssueLinkServers, options: ParseIssueLinkOptions = {}): ParsedIssueLink | null {
+  const reference = parseIssueReference(link, servers);
   if (reference.kind !== 'url') return null;
   if (reference.pullRequest && !options.pullRequests) return null;
   return {
@@ -250,8 +311,8 @@ export function parseIssueLink(link: string, options: ParseIssueLinkOptions = {}
 }
 
 /** Whether a link names a pull request or merge request rather than an issue. */
-export function isPullRequestLink(link: string): boolean {
-  return parseIssueLink(link, { pullRequests: true })?.pullRequest === true;
+export function isPullRequestLink(link: string, servers: IssueLinkServers): boolean {
+  return parseIssueLink(link, servers, { pullRequests: true })?.pullRequest === true;
 }
 
 /**
@@ -259,10 +320,10 @@ export function isPullRequestLink(link: string): boolean {
  * Both are read to their canonical form first, since a stored `pr_url` is the
  * host's own spelling (casing, a trailing segment) and not Kangentic's.
  */
-export function isSamePullRequest(link: string, pullRequestUrl: string | null | undefined): boolean {
+export function isSamePullRequest(link: string, pullRequestUrl: string | null | undefined, servers: IssueLinkServers): boolean {
   if (!pullRequestUrl) return false;
-  const pasted = parseIssueLink(link, { pullRequests: true });
-  const own = parseIssueLink(pullRequestUrl, { pullRequests: true });
+  const pasted = parseIssueLink(link, servers, { pullRequests: true });
+  const own = parseIssueLink(pullRequestUrl, servers, { pullRequests: true });
   if (!pasted?.pullRequest || !own?.pullRequest) return false;
   return pasted.url.toLowerCase() === own.url.toLowerCase();
 }

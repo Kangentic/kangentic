@@ -8,7 +8,7 @@ import type {
 } from '../../../shared/types';
 import { writeTransaction } from '../transaction';
 import { RefusalError } from '../../../shared/refusal';
-import { parseIssueLink, toTaskIssueLink } from '../../../shared/issue-reference';
+import { NO_CONNECTED_SERVERS, parseIssueLink, toTaskIssueLink, type IssueLinkServers } from '../../../shared/issue-reference';
 import { IssueLinkRepository } from './issue-link-repository';
 
 /**
@@ -80,12 +80,17 @@ export class BacklogRepository {
     return row ? rowToItem(row) : undefined;
   }
 
-  /** One transaction, so an item never lands without the issue links it was given. */
-  create(input: BacklogTaskCreateInput): BacklogTask {
-    return writeTransaction(this.db, () => this.createWithinTransaction(input))();
+  /**
+   * One transaction, so an item never lands without the issue links it was
+   * given. `issueLinkServers` are the connected self-managed servers its
+   * `externalUrl` may be on: an import passes them, so a self-managed issue is
+   * linked to the item too.
+   */
+  create(input: BacklogTaskCreateInput, issueLinkServers: IssueLinkServers = NO_CONNECTED_SERVERS): BacklogTask {
+    return writeTransaction(this.db, () => this.createWithinTransaction(input, issueLinkServers))();
   }
 
-  private createWithinTransaction(input: BacklogTaskCreateInput): BacklogTask {
+  private createWithinTransaction(input: BacklogTaskCreateInput, issueLinkServers: IssueLinkServers): BacklogTask {
     const now = new Date().toISOString();
     const id = uuidv4();
     const maxPos = this.db.prepare(
@@ -126,7 +131,7 @@ export class BacklogRepository {
 
     // An item keeps the issues it is linked to (a demoted task's). An imported
     // one is linked to the issue it came from.
-    const imported = input.externalUrl ? parseIssueLink(input.externalUrl) : null;
+    const imported = input.externalUrl ? parseIssueLink(input.externalUrl, issueLinkServers) : null;
     // The title is the tracker's own, read by the import a moment ago.
     const issueLinks: TaskIssueLink[] = input.issueLinks ?? (imported ? [toTaskIssueLink(imported, input.title)] : []);
     if (issueLinks.length > 0) new IssueLinkRepository(this.db).add({ backlogTaskId: id }, issueLinks);

@@ -1,8 +1,9 @@
 import type Database from 'better-sqlite3';
 import type { IssueLookupResult } from '../boards/shared';
 import { IssueLinkRepository } from '../db/repositories/issue-link-repository';
-import { parseIssueLink, type ParsedIssueLink } from '../../shared/issue-reference';
+import { parseIssueLink, type IssueLinkServers, type ParsedIssueLink } from '../../shared/issue-reference';
 import { lookUpIssue } from './resolve-issue-link';
+import { readyIssueLinkServers } from './issue-link-servers';
 
 /** The most links one pass asks about, newest first. The rest wait for the next open. */
 export const ISSUE_TITLE_REFRESH_LIMIT = 20;
@@ -21,6 +22,8 @@ const unansweredUrls = new Map<string, Set<string>>();
 
 export interface IssueTitleRefreshDependencies {
   lookUp?: (link: ParsedIssueLink) => Promise<IssueLookupResult>;
+  /** The connected self-managed servers. Default: those with a saved sign-in, once the sign-ins are read. */
+  servers?: IssueLinkServers;
 }
 
 /**
@@ -41,11 +44,14 @@ export async function refreshIssueLinkTitles(
   const lookUp = dependencies.lookUp ?? ((link: ParsedIssueLink) => lookUpIssue(link));
   const touchedTaskIds = new Set<string>();
   try {
+    // Waits for the sign-ins, or a pass at launch would skip every self-managed link until the next launch.
+    const servers = dependencies.servers ?? await readyIssueLinkServers();
+    if (!database.open) return [];
     const repository = new IssueLinkRepository(database);
     const unanswered = unansweredUrls.get(projectId) ?? new Set<string>();
     unansweredUrls.set(projectId, unanswered);
     for (const untitled of repository.listUntitled(ISSUE_TITLE_REFRESH_LIMIT, unanswered)) {
-      const parsed = parseIssueLink(untitled.url, { pullRequests: true });
+      const parsed = parseIssueLink(untitled.url, servers, { pullRequests: true });
       if (!parsed) {
         unanswered.add(untitled.url);
         continue;

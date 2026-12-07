@@ -1,6 +1,15 @@
 import { describe, it, expect, vi } from 'vitest';
-import type { ParsedIssueLink } from '../../src/shared/issue-reference';
+import { NO_CONNECTED_SERVERS, type IssueLinkServers, type ParsedIssueLink } from '../../src/shared/issue-reference';
 import type { TaskIssueLink } from '../../src/shared/types';
+
+/** A self-managed GitLab under a path prefix, connected in Backlog > Import. */
+const SELF_MANAGED: IssueLinkServers = { gitlab: new Set(['https://corp.example.com/gitlab']) };
+
+const readyIssueLinkServersMock = vi.hoisted(() => vi.fn());
+vi.mock('../../src/main/issue-links/issue-link-servers', () => ({
+  readyIssueLinkServers: readyIssueLinkServersMock,
+  issueLinkServers: () => ({ gitlab: new Set<string>() }),
+}));
 
 const {
   canonicalIssueLinks,
@@ -18,6 +27,17 @@ const remoteLink: ParsedIssueLink = {
 };
 
 describe('resolveIssueLink', () => {
+  it('reads a self-managed link through the servers connected once the sign-ins are read, when none are passed', async () => {
+    readyIssueLinkServersMock.mockResolvedValue(SELF_MANAGED);
+    const url = 'https://corp.example.com/gitlab/group/project/-/issues/3';
+    const lookUp = vi.fn().mockResolvedValue({ status: 'found', title: 'Fix the login' });
+
+    const result = await resolveIssueLink(url, '/project', { lookUp });
+
+    expect(readyIssueLinkServersMock).toHaveBeenCalled();
+    expect(result).toMatchObject({ ok: true, link: { url, tracker: 'gitlab', repository: 'group/project', title: 'Fix the login' } });
+  });
+
   it('returns the link with the tracker\'s title when the issue is found', async () => {
     const lookUp = vi.fn().mockResolvedValue({ status: 'found', title: 'Crash on save' });
     const result = await resolveIssueLink(GITHUB_URL, '/project', { lookUp });
@@ -117,6 +137,30 @@ describe('resolveIssueLink', () => {
     expect(lookUp).not.toHaveBeenCalled();
   });
 
+  it('links an issue on a connected self-managed GitLab, asking for the project path without the prefix', async () => {
+    const lookUp = vi.fn().mockResolvedValue({ status: 'found', title: 'Fix the login' });
+    const url = 'https://corp.example.com/gitlab/group/project/-/issues/3';
+    const result = await resolveIssueLink(url, '/project', { lookUp, servers: SELF_MANAGED });
+    expect(result).toEqual({
+      ok: true,
+      link: { url, tracker: 'gitlab', issue_id: '3', display_id: '#3', repository: 'group/project', title: 'Fix the login' },
+    });
+    // Not connected: refused as before.
+    expect(await resolveIssueLink(url, '/project', { lookUp, servers: NO_CONNECTED_SERVERS }))
+      .toMatchObject({ ok: false, refusal: 'not-an-issue' });
+  });
+
+  it('refuses the task own self-managed merge request, in the host spelling', async () => {
+    const lookUp = vi.fn();
+    const result = await resolveIssueLink(
+      'https://corp.example.com/gitlab/group/project/-/merge_requests/7/diffs', '/project',
+      { lookUp, servers: SELF_MANAGED },
+      { ownPullRequestUrl: 'https://corp.example.com/gitlab/Group/Project/-/merge_requests/7' },
+    );
+    expect(result).toMatchObject({ ok: false, refusal: 'own-pull-request' });
+    expect(lookUp).not.toHaveBeenCalled();
+  });
+
   it('refuses #n with no-remote when the project has no path', async () => {
     const lookUp = vi.fn();
     // No readRemoteLink injected: the real reader must answer null for a null path.
@@ -131,7 +175,7 @@ describe('canonicalIssueLinks', () => {
   }
 
   it('re-reads each link from its own url, so the ids are the ones the url names', () => {
-    const [link] = canonicalIssueLinks([stored('https://github.com/acme/web/issues/5/', 'Kept')]);
+    const [link] = canonicalIssueLinks([stored('https://github.com/acme/web/issues/5/', 'Kept')], NO_CONNECTED_SERVERS);
     expect(link).toEqual({
       url: 'https://github.com/acme/web/issues/5', tracker: 'github', issue_id: '5',
       display_id: '#5', repository: 'acme/web', title: 'Kept',
@@ -139,7 +183,7 @@ describe('canonicalIssueLinks', () => {
   });
 
   it('overrides a tracker the url does not name', () => {
-    const [link] = canonicalIssueLinks([stored('https://linear.app/acme/issue/ENG-1', null, { tracker: 'github' })]);
+    const [link] = canonicalIssueLinks([stored('https://linear.app/acme/issue/ENG-1', null, { tracker: 'github' })], NO_CONNECTED_SERVERS);
     expect(link.tracker).toBe('linear');
   });
 
@@ -150,13 +194,13 @@ describe('canonicalIssueLinks', () => {
       stored('https://github.com/acme/web/pull/2', null),
       stored('https://gitlab.com/group/project/-/merge_requests/4', null),
       stored('https://github.com/acme/web/issues/3', null),
-    ]);
+    ], NO_CONNECTED_SERVERS);
     // A pull request link survives Save (#1369).
     expect(links.map((link) => link.display_id)).toEqual(['#1', '#2', '!4', '#3']);
   });
 
   it('turns a blank title into null', () => {
-    const [link] = canonicalIssueLinks([stored('https://github.com/acme/web/issues/1', '   ')]);
+    const [link] = canonicalIssueLinks([stored('https://github.com/acme/web/issues/1', '   ')], NO_CONNECTED_SERVERS);
     expect(link.title).toBeNull();
   });
 
@@ -170,7 +214,7 @@ describe('canonicalIssueLinks', () => {
       { url: 7 },
       { url: null, title: 'No url' },
       { url: 'https://github.com/acme/web/issues/4', title: 'Kept' },
-    ]);
+    ], NO_CONNECTED_SERVERS);
     expect(links.map((link) => link.display_id)).toEqual(['#4']);
   });
 
@@ -178,13 +222,21 @@ describe('canonicalIssueLinks', () => {
     const [cut, exact] = canonicalIssueLinks([
       stored('https://github.com/acme/web/issues/1', 'x'.repeat(ISSUE_LINK_TITLE_MAX_LENGTH + 100)),
       stored('https://github.com/acme/web/issues/2', 'y'.repeat(ISSUE_LINK_TITLE_MAX_LENGTH)),
-    ]);
+    ], NO_CONNECTED_SERVERS);
     expect(cut.title).toHaveLength(ISSUE_LINK_TITLE_MAX_LENGTH);
     expect(exact.title).toBe('y'.repeat(ISSUE_LINK_TITLE_MAX_LENGTH));
   });
 
+  it('keeps a self-managed GitLab link only while its server is connected', () => {
+    const url = 'https://corp.example.com/gitlab/group/project/-/issues/3';
+    expect(canonicalIssueLinks([stored(url, 'Fix the login')], SELF_MANAGED)).toEqual([{
+      url, tracker: 'gitlab', issue_id: '3', display_id: '#3', repository: 'group/project', title: 'Fix the login',
+    }]);
+    expect(canonicalIssueLinks([stored(url, 'Fix the login')], NO_CONNECTED_SERVERS)).toEqual([]);
+  });
+
   it('turns a title that is not a string into null', () => {
-    const [link] = canonicalIssueLinks([{ url: 'https://github.com/acme/web/issues/1', title: 12 }]);
+    const [link] = canonicalIssueLinks([{ url: 'https://github.com/acme/web/issues/1', title: 12 }], NO_CONNECTED_SERVERS);
     expect(link.title).toBeNull();
   });
 });

@@ -29,6 +29,7 @@ import { trackMilestone } from '../../analytics/usage';
 import { linkPR } from '../../pr/pr-linking';
 import { reportAddedArtifactDomains } from '../../artifacts/artifact-domain-report';
 import { canonicalIssueLinks, issueLinkRemovals, resolveIssueLink } from '../../issue-links/resolve-issue-link';
+import { readyIssueLinkServers } from '../../issue-links/issue-link-servers';
 import { applyProfileToLane } from '../../transition-engine/column-strategy';
 import { createProgressCallback, clearSpawnProgress } from '../../transition-engine/spawn-progress';
 import { loadTaskProfile } from '../helpers/task-profile';
@@ -280,8 +281,10 @@ export function registerTaskCrudHandlers(context: IpcContext): void {
     // field taken as sent: the window looked it up through TASK_RESOLVE_ISSUE_LINK.
     if (input.issueLinkChanges) {
       const { add, remove } = input.issueLinkChanges;
+      // Awaited only for an add: a save at launch must not drop a self-managed link before the sign-ins are read.
+      const servers = add ? await readyIssueLinkServers() : null;
       input.issueLinkChanges = {
-        ...(add ? { add: canonicalIssueLinks(Array.isArray(add) ? add : []) } : {}),
+        ...(servers ? { add: canonicalIssueLinks(Array.isArray(add) ? add : [], servers) } : {}),
         ...(remove ? { remove: issueLinkRemovals(remove) } : {}),
       };
     }

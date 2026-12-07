@@ -6,6 +6,7 @@ import { priorityName, priorityScaleOf } from './label-and-priority';
 import type { Task, BacklogTask, ValueLocation } from '../../../shared/types';
 import { parseTicketQuery, matchesTicketPrefix } from '../../../shared/ticket-query';
 import { isPullRequestLink } from '../../../shared/issue-reference';
+import { issueLinkServers } from '../../issue-links/issue-link-servers';
 import type { CommandContext, CommandHandler, CommandResponse } from './types';
 import { taskKnowledgeFor } from './task-knowledge-lines';
 import { formatArtifactLines } from './artifact-params';
@@ -84,8 +85,9 @@ export function taskArtifactLines(task: Pick<Task, 'artifacts'>): string[] {
 export function taskIssueLines(task: Pick<Task, 'issue_links'>): string[] {
   const links = task.issue_links ?? [];
   if (links.length === 0) return [];
+  const servers = issueLinkServers();
   return ['  Issues:', ...links.map((link) => {
-    const kind = isPullRequestLink(link.url) ? ' [pull request]' : '';
+    const kind = isPullRequestLink(link.url, servers) ? ' [pull request]' : '';
     return `    ${link.display_id} ${link.url}${link.title ? ` (${link.title})` : ''}${kind}`;
   })];
 }

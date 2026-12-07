@@ -1,13 +1,21 @@
 import { describe, it, expect, vi } from 'vitest';
 import type Database from 'better-sqlite3';
 import type { TaskIssueLink } from '../../src/shared/types';
+import { NO_CONNECTED_SERVERS, type IssueLinkServers } from '../../src/shared/issue-reference';
 import { openTestDatabase } from './helpers/test-database';
+
+const readyIssueLinkServersMock = vi.hoisted(() => vi.fn());
+vi.mock('../../src/main/issue-links/issue-link-servers', () => ({
+  readyIssueLinkServers: readyIssueLinkServersMock,
+  issueLinkServers: () => ({ gitlab: new Set<string>() }),
+}));
 
 const { runProjectMigrations } = await import('../../src/main/db/migrations/project-schema');
 const { SwimlaneRepository } = await import('../../src/main/db/repositories/swimlane-repository');
 const { TaskRepository } = await import('../../src/main/db/repositories/task-repository');
 const { IssueLinkRepository } = await import('../../src/main/db/repositories/issue-link-repository');
 const { ISSUE_TITLE_REFRESH_LIMIT, refreshIssueLinkTitles } = await import('../../src/main/issue-links/issue-link-refresh');
+const { canonicalIssueLinks } = await import('../../src/main/issue-links/resolve-issue-link');
 
 function issueLink(number: number, title: string | null = null): TaskIssueLink {
   return {
@@ -43,7 +51,7 @@ describe('refreshIssueLinkTitles', () => {
     const titled = makeTask('Titled', [issueLink(2, 'Already known')]);
     const lookUp = vi.fn().mockResolvedValue({ status: 'found', title: 'Fetched' });
 
-    const touched = await refreshIssueLinkTitles(nextProjectId(), database, { lookUp });
+    const touched = await refreshIssueLinkTitles(nextProjectId(), database, { lookUp, servers: NO_CONNECTED_SERVERS });
 
     expect(touched).toEqual([untitled.id]);
     expect(links.list({ taskId: untitled.id })[0].title).toBe('Fetched');
@@ -59,7 +67,7 @@ describe('refreshIssueLinkTitles', () => {
     }]);
     const lookUp = vi.fn().mockResolvedValue({ status: 'found', title: 'New package' });
 
-    const touched = await refreshIssueLinkTitles(nextProjectId(), database, { lookUp });
+    const touched = await refreshIssueLinkTitles(nextProjectId(), database, { lookUp, servers: NO_CONNECTED_SERVERS });
 
     expect(lookUp).toHaveBeenCalledWith(expect.objectContaining({ url, pullRequest: true }));
     expect(touched).toEqual([task.id]);
@@ -72,7 +80,7 @@ describe('refreshIssueLinkTitles', () => {
     const second = makeTask('Second', [issueLink(1)]);
     const lookUp = vi.fn().mockResolvedValue({ status: 'found', title: 'Shared' });
 
-    const touched = await refreshIssueLinkTitles(nextProjectId(), database, { lookUp });
+    const touched = await refreshIssueLinkTitles(nextProjectId(), database, { lookUp, servers: NO_CONNECTED_SERVERS });
 
     expect(lookUp).toHaveBeenCalledTimes(1);
     expect([...touched].sort()).toEqual([first.id, second.id].sort());
@@ -87,7 +95,7 @@ describe('refreshIssueLinkTitles', () => {
       .mockResolvedValueOnce({ status: 'unavailable' })
       .mockResolvedValueOnce({ status: 'not-found' });
 
-    const touched = await refreshIssueLinkTitles(nextProjectId(), database, { lookUp });
+    const touched = await refreshIssueLinkTitles(nextProjectId(), database, { lookUp, servers: NO_CONNECTED_SERVERS });
 
     expect(touched).toEqual([]);
     expect(links.list({ taskId: task.id }).map((link) => link.title)).toEqual([null, null]);
@@ -99,7 +107,7 @@ describe('refreshIssueLinkTitles', () => {
     makeTask('Many', many);
     const lookUp = vi.fn().mockResolvedValue({ status: 'unavailable' });
 
-    await refreshIssueLinkTitles(nextProjectId(), database, { lookUp });
+    await refreshIssueLinkTitles(nextProjectId(), database, { lookUp, servers: NO_CONNECTED_SERVERS });
 
     expect(lookUp).toHaveBeenCalledTimes(ISSUE_TITLE_REFRESH_LIMIT);
   });
@@ -115,10 +123,10 @@ describe('refreshIssueLinkTitles', () => {
       link.issueId === '999' ? { status: 'found', title: 'Reached' } : { status: 'unavailable' }
     ));
 
-    expect(await refreshIssueLinkTitles(projectId, database, { lookUp })).toEqual([]);
+    expect(await refreshIssueLinkTitles(projectId, database, { lookUp, servers: NO_CONNECTED_SERVERS })).toEqual([]);
     expect(lookUp).toHaveBeenCalledTimes(ISSUE_TITLE_REFRESH_LIMIT);
 
-    expect(await refreshIssueLinkTitles(projectId, database, { lookUp })).toEqual([older.id]);
+    expect(await refreshIssueLinkTitles(projectId, database, { lookUp, servers: NO_CONNECTED_SERVERS })).toEqual([older.id]);
     expect(links.list({ taskId: older.id })[0].title).toBe('Reached');
     expect(lookUp).toHaveBeenCalledTimes(ISSUE_TITLE_REFRESH_LIMIT + 1);
   });
@@ -131,8 +139,8 @@ describe('refreshIssueLinkTitles', () => {
     const slowLookUp = vi.fn().mockImplementation(() => new Promise((resolve) => { release = resolve; }));
     const quickLookUp = vi.fn().mockResolvedValue({ status: 'found', title: 'Second' });
 
-    const firstPass = refreshIssueLinkTitles(projectId, database, { lookUp: slowLookUp });
-    const secondPass = await refreshIssueLinkTitles(projectId, database, { lookUp: quickLookUp });
+    const firstPass = refreshIssueLinkTitles(projectId, database, { lookUp: slowLookUp, servers: NO_CONNECTED_SERVERS });
+    const secondPass = await refreshIssueLinkTitles(projectId, database, { lookUp: quickLookUp, servers: NO_CONNECTED_SERVERS });
     expect(secondPass).toEqual([]);
     expect(quickLookUp).not.toHaveBeenCalled();
 
@@ -140,7 +148,7 @@ describe('refreshIssueLinkTitles', () => {
     expect(await firstPass).toHaveLength(1);
 
     // The project is free again: a new pass runs (nothing left to title, so it asks nothing).
-    expect(await refreshIssueLinkTitles(projectId, database, { lookUp: quickLookUp })).toEqual([]);
+    expect(await refreshIssueLinkTitles(projectId, database, { lookUp: quickLookUp, servers: NO_CONNECTED_SERVERS })).toEqual([]);
   });
 
   it('runs a pass for another project while one project\'s pass is running', async () => {
@@ -150,8 +158,8 @@ describe('refreshIssueLinkTitles', () => {
     const slowLookUp = vi.fn().mockImplementation(() => new Promise((resolve) => { release = resolve; }));
     const otherLookUp = vi.fn().mockResolvedValue({ status: 'unavailable' });
 
-    const firstPass = refreshIssueLinkTitles(nextProjectId(), database, { lookUp: slowLookUp });
-    await refreshIssueLinkTitles(nextProjectId(), database, { lookUp: otherLookUp });
+    const firstPass = refreshIssueLinkTitles(nextProjectId(), database, { lookUp: slowLookUp, servers: NO_CONNECTED_SERVERS });
+    await refreshIssueLinkTitles(nextProjectId(), database, { lookUp: otherLookUp, servers: NO_CONNECTED_SERVERS });
     expect(otherLookUp).toHaveBeenCalledTimes(1);
 
     release({ status: 'unavailable' });
@@ -166,7 +174,7 @@ describe('refreshIssueLinkTitles', () => {
       return { status: 'found', title: 'Too late' };
     });
 
-    const touched = await refreshIssueLinkTitles(nextProjectId(), database, { lookUp });
+    const touched = await refreshIssueLinkTitles(nextProjectId(), database, { lookUp, servers: NO_CONNECTED_SERVERS });
 
     expect(touched).toEqual([]);
     // The loop stopped at the first closed check instead of asking about the second link.
@@ -178,11 +186,70 @@ describe('refreshIssueLinkTitles', () => {
     makeTask('Throws', [issueLink(1)]);
     const projectId = nextProjectId();
     const failing = vi.fn().mockRejectedValue(new Error('boom'));
-    await expect(refreshIssueLinkTitles(projectId, database, { lookUp: failing })).rejects.toThrow('boom');
+    await expect(refreshIssueLinkTitles(projectId, database, { lookUp: failing, servers: NO_CONNECTED_SERVERS })).rejects.toThrow('boom');
 
     const working = vi.fn().mockResolvedValue({ status: 'found', title: 'Back' });
-    const touched = await refreshIssueLinkTitles(projectId, database, { lookUp: working });
+    const touched = await refreshIssueLinkTitles(projectId, database, { lookUp: working, servers: NO_CONNECTED_SERVERS });
     expect(working).toHaveBeenCalledTimes(1);
     expect(touched).toHaveLength(1);
+  });
+});
+
+describe('a link on a self-managed GitLab', () => {
+  const url = 'https://corp.example.com/gitlab/group/project/-/issues/3';
+  const selfManaged: TaskIssueLink = {
+    url, tracker: 'gitlab', issue_id: '3', display_id: '#3', repository: 'group/project', title: null,
+  };
+  const connected: IssueLinkServers = { gitlab: new Set(['https://corp.example.com/gitlab']) };
+
+  it('is titled while its server is connected, asked for the project path without the prefix', async () => {
+    const { database, links, makeTask } = freshProject();
+    const task = makeTask('Self-managed', [selfManaged]);
+    const lookUp = vi.fn().mockResolvedValue({ status: 'found', title: 'Fix the login' });
+
+    expect(await refreshIssueLinkTitles(nextProjectId(), database, { lookUp, servers: connected })).toEqual([task.id]);
+    expect(lookUp).toHaveBeenCalledWith(expect.objectContaining({ url, repository: 'group/project' }));
+    expect(links.list({ taskId: task.id })[0].title).toBe('Fix the login');
+  });
+
+  it('is read through the servers connected once the sign-ins are read, when none are passed', async () => {
+    const { database, links, makeTask } = freshProject();
+    const task = makeTask('Self-managed', [selfManaged]);
+    readyIssueLinkServersMock.mockResolvedValue(connected);
+    const lookUp = vi.fn().mockResolvedValue({ status: 'found', title: 'Fix the login' });
+
+    expect(await refreshIssueLinkTitles(nextProjectId(), database, { lookUp })).toEqual([task.id]);
+    expect(readyIssueLinkServersMock).toHaveBeenCalled();
+    expect(lookUp).toHaveBeenCalledWith(expect.objectContaining({ url, tracker: 'gitlab' }));
+    expect(links.list({ taskId: task.id })[0].title).toBe('Fix the login');
+  });
+
+  it('returns nothing and asks nothing when the database closes while the sign-ins are being read', async () => {
+    const { database, makeTask } = freshProject();
+    makeTask('Self-managed', [selfManaged]);
+    readyIssueLinkServersMock.mockImplementation(async () => {
+      (database as Database.Database).close();
+      return connected;
+    });
+    const lookUp = vi.fn().mockResolvedValue({ status: 'found', title: 'Too late' });
+
+    expect(await refreshIssueLinkTitles(nextProjectId(), database, { lookUp })).toEqual([]);
+    expect(lookUp).not.toHaveBeenCalled();
+  });
+
+  it('stays on its task once the server is disconnected: not asked, and kept by a later save', async () => {
+    const { database, links, makeTask } = freshProject();
+    const task = makeTask('Self-managed', [{ ...selfManaged, title: 'Fix the login' }, issueLink(1)]);
+    // Untitled, so the pass would ask about it if it could read it.
+    database.prepare('UPDATE task_issue_links SET title = NULL').run();
+    const lookUp = vi.fn().mockResolvedValue({ status: 'found', title: 'Fetched' });
+
+    await refreshIssueLinkTitles(nextProjectId(), database, { lookUp, servers: NO_CONNECTED_SERVERS });
+    expect(lookUp).toHaveBeenCalledTimes(1);
+    expect(lookUp).toHaveBeenCalledWith(expect.objectContaining({ tracker: 'github' }));
+
+    // A save sends only the links it adds, re-read without the server; the saved one is untouched.
+    links.apply({ taskId: task.id }, { add: canonicalIssueLinks([issueLink(2)], NO_CONNECTED_SERVERS) });
+    expect(links.list({ taskId: task.id }).map((link) => link.url)).toEqual([url, issueLink(1).url, issueLink(2).url]);
   });
 });
