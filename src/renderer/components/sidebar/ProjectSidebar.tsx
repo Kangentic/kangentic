@@ -3,7 +3,7 @@ import {
   DndContext,
   DragOverlay,
 } from '@dnd-kit/core';
-import { SortableContext, rectSortingStrategy, arrayMove } from '@dnd-kit/sortable';
+import { SortableContext, verticalListSortingStrategy, arrayMove } from '@dnd-kit/sortable';
 import {
   Folder, FolderTree, PanelLeftClose, Search, X,
 } from 'lucide-react';
@@ -27,6 +27,8 @@ import {
   SidebarFooterActions,
   SidebarBackgroundMenu,
   useSidebarDragDrop,
+  SidebarDropSlot,
+  UNGROUPED_CONTAINER,
 } from './project-sidebar';
 
 // ─── Main Sidebar ──────────────────────────────────────────────
@@ -68,27 +70,33 @@ export function ProjectSidebar({ onToggleSidebar }: ProjectSidebarProps) {
   const {
     sensors,
     collisionDetection,
-    sortableIds,
     sortedGroups,
     groupedProjectsMap,
     ungroupedProjects,
     activeId,
+    dropPreview,
     handleDragStart,
+    handleDragMove,
     handleDragEnd,
+    handleDragCancel,
   } = useSidebarDragDrop(projects, groups, reorderProjects, setProjectGroup);
 
   // Re-key DndContext on HMR; see src/renderer/utils/hmr-generation.ts.
   const hmrGeneration = useHmrGeneration();
+  // The re-keyed DndContext drops a drag in flight without firing onDragCancel,
+  // and the drag state lives here, outside it. Clear it, or the slot row stays.
+  useEffect(() => {
+    handleDragCancel();
+  }, [hmrGeneration, handleDragCancel]);
 
   const searchTerm = search.trim().toLowerCase();
   const isSearching = searchTerm.length > 0;
 
-  const { filteredGroupedProjects, filteredUngroupedProjects, filteredSortableIds } = useMemo(() => {
+  const { filteredGroupedProjects, filteredUngroupedProjects } = useMemo(() => {
     if (!isSearching) {
       return {
         filteredGroupedProjects: groupedProjectsMap,
         filteredUngroupedProjects: ungroupedProjects,
-        filteredSortableIds: sortableIds,
       };
     }
     const match = (project: Project) =>
@@ -101,16 +109,12 @@ export function ProjectSidebar({ onToggleSidebar }: ProjectSidebarProps) {
       if (kept.length > 0) groupedFiltered.set(groupId, kept);
     });
     const ungroupedFiltered = ungroupedProjects.filter(match);
-    const keptIds = new Set<string>();
-    groupedFiltered.forEach((projectList) => projectList.forEach((project) => keptIds.add(project.id)));
-    ungroupedFiltered.forEach((project) => keptIds.add(project.id));
 
     return {
       filteredGroupedProjects: groupedFiltered,
       filteredUngroupedProjects: ungroupedFiltered,
-      filteredSortableIds: sortableIds.filter((projectId) => keptIds.has(projectId)),
     };
-  }, [isSearching, searchTerm, groupedProjectsMap, ungroupedProjects, sortableIds]);
+  }, [isSearching, searchTerm, groupedProjectsMap, ungroupedProjects]);
 
   const totalFilteredCount =
     filteredUngroupedProjects.length +
@@ -262,6 +266,33 @@ export function ProjectSidebar({ onToggleSidebar }: ProjectSidebarProps) {
     );
   };
 
+  /**
+   * One container's rows (a group's, or the ungrouped ones) in a SortableContext
+   * of their own, so dnd-kit parts only the container a drag started in and no
+   * row slides across a group header. A drag from another container shows its
+   * slot row here instead, beside the row it would land next to.
+   */
+  const renderContainerRows = (container: string, containerProjects: Project[], isGrouped: boolean) => {
+    const slot = dropPreview?.container === container ? dropPreview : null;
+    const slotProject = slot ? projects.find((project) => project.id === slot.projectId) : undefined;
+    const slotRow = slot && slotProject
+      ? <SidebarDropSlot projectName={slotProject.name} heightPx={slot.heightPx} isGrouped={isGrouped} />
+      : null;
+    return (
+      <SortableContext items={containerProjects.map((project) => project.id)} strategy={verticalListSortingStrategy}>
+        <div data-sidebar-group-list={container}>
+          {containerProjects.map((project) => (
+            <React.Fragment key={project.id}>
+              {slotRow && slot?.anchorId === project.id && slot.side === 'before' ? slotRow : null}
+              {renderProjectItem(project, isGrouped)}
+              {slotRow && slot?.anchorId === project.id && slot.side === 'after' ? slotRow : null}
+            </React.Fragment>
+          ))}
+        </div>
+      </SortableContext>
+    );
+  };
+
   return (
     <div className="w-full h-full bg-surface-raised flex flex-col flex-shrink-0">
       {/* The header row is the board toolbar's height, with or without a project
@@ -348,69 +379,66 @@ export function ProjectSidebar({ onToggleSidebar }: ProjectSidebarProps) {
           sensors={sensors}
           collisionDetection={collisionDetection}
           onDragStart={handleDragStart}
+          onDragMove={handleDragMove}
+          onDragOver={handleDragMove}
           onDragEnd={handleDragEnd}
+          onDragCancel={handleDragCancel}
         >
-          <SortableContext items={filteredSortableIds} strategy={rectSortingStrategy}>
-            {/* Groups with their projects */}
-            {sortedGroups.map((group, groupIndex) => {
-              const groupProjects = filteredGroupedProjects.get(group.id) || [];
-              if (isSearching && groupProjects.length === 0) return null;
-              const forceExpanded = isSearching && groupProjects.length > 0;
-              const isExpanded = forceExpanded || !group.is_collapsed;
-              return (
-                <React.Fragment key={group.id}>
-                  <GroupHeader
-                    group={group}
-                    projectCount={groupProjects.length}
-                    isRenaming={renamingGroupId === group.id}
-                    onToggleCollapsed={toggleGroupCollapsed}
-                    onRename={handleGroupRenameSubmit}
-                    onContextMenu={handleGroupContextMenu}
-                    onCancelRename={() => setRenamingGroupId(null)}
-                  />
-                  {isExpanded && groupProjects.length > 0 && (
-                    <div>
-                      {groupProjects.map((project) => renderProjectItem(project, true))}
-                    </div>
-                  )}
-                  {groupIndex === sortedGroups.length - 1 && filteredUngroupedProjects.length > 0 && isExpanded && groupProjects.length > 0 && (
-                    <div className="my-1.5 mx-3 border-b border-fg-disabled/50" />
-                  )}
-                </React.Fragment>
-              );
-            })}
+          {/* Groups with their projects */}
+          {sortedGroups.map((group, groupIndex) => {
+            const groupProjects = filteredGroupedProjects.get(group.id) || [];
+            if (isSearching && groupProjects.length === 0) return null;
+            const forceExpanded = isSearching && groupProjects.length > 0;
+            const isExpanded = forceExpanded || !group.is_collapsed;
+            return (
+              <React.Fragment key={group.id}>
+                <GroupHeader
+                  group={group}
+                  projectCount={groupProjects.length}
+                  isRenaming={renamingGroupId === group.id}
+                  onToggleCollapsed={toggleGroupCollapsed}
+                  onRename={handleGroupRenameSubmit}
+                  onContextMenu={handleGroupContextMenu}
+                  onCancelRename={() => setRenamingGroupId(null)}
+                />
+                {isExpanded && groupProjects.length > 0 && renderContainerRows(group.id, groupProjects, true)}
+                {groupIndex === sortedGroups.length - 1 && filteredUngroupedProjects.length > 0 && isExpanded && groupProjects.length > 0 && (
+                  <div className="my-1.5 mx-3 border-b border-fg-disabled/50" />
+                )}
+              </React.Fragment>
+            );
+          })}
 
-            {/* Ungrouped projects below all groups */}
-            {filteredUngroupedProjects.map((project) => renderProjectItem(project, false))}
+          {/* Ungrouped projects below all groups */}
+          {filteredUngroupedProjects.length > 0 && renderContainerRows(UNGROUPED_CONTAINER, filteredUngroupedProjects, false)}
 
-            {/* Inline group creation input */}
-            {creatingGroup && (
-              <div className="mx-2 my-1.5 flex items-center gap-2 px-3 py-2.5 rounded-md border border-accent/50 bg-surface-hover/30">
-                <FolderTree size={16} className="text-accent-fg flex-shrink-0" />
-                <input
-                  ref={newGroupInputRef}
-                  value={newGroupName}
-                  onChange={(e) => setNewGroupName(e.target.value)}
-                  // Keeps the native Copy / Paste menu on the text field: the
-                  // list container's own handler would otherwise swallow it.
-                  onContextMenu={(event) => event.stopPropagation()}
-                  onBlur={() => {
+          {/* Inline group creation input */}
+          {creatingGroup && (
+            <div className="mx-2 my-1.5 flex items-center gap-2 px-3 py-2.5 rounded-md border border-accent/50 bg-surface-hover/30">
+              <FolderTree size={16} className="text-accent-fg flex-shrink-0" />
+              <input
+                ref={newGroupInputRef}
+                value={newGroupName}
+                onChange={(event) => setNewGroupName(event.target.value)}
+                // Keeps the native Copy / Paste menu on the text field: the
+                // list container's own handler would otherwise swallow it.
+                onContextMenu={(event) => event.stopPropagation()}
+                onBlur={() => {
+                  setCreatingGroup(false);
+                  setNewGroupName('');
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') handleSubmitNewGroup();
+                  if (event.key === 'Escape') {
                     setCreatingGroup(false);
                     setNewGroupName('');
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') handleSubmitNewGroup();
-                    if (e.key === 'Escape') {
-                      setCreatingGroup(false);
-                      setNewGroupName('');
-                    }
-                  }}
-                  placeholder={t`Group name`}
-                  className="flex-1 min-w-0 text-sm bg-transparent text-fg outline-none placeholder:text-fg-disabled"
-                />
-              </div>
-            )}
-          </SortableContext>
+                  }
+                }}
+                placeholder={t`Group name`}
+                className="flex-1 min-w-0 text-sm bg-transparent text-fg outline-none placeholder:text-fg-disabled"
+              />
+            </div>
+          )}
 
           <DragOverlay>
             {activeId && (() => {

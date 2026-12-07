@@ -1,17 +1,50 @@
-import { useState, useCallback, useMemo } from 'react';
+import { useState, useCallback, useMemo, useRef } from 'react';
 import {
   closestCenter,
   PointerSensor,
   useSensor,
   useSensors,
+  type ClientRect,
+  type Collision,
   type DragEndEvent,
+  type DragMoveEvent,
   type DragStartEvent,
   type CollisionDetection,
+  type DroppableContainer,
+  type UniqueIdentifier,
 } from '@dnd-kit/core';
-import { arrayMove } from '@dnd-kit/sortable';
 import { POINTER_SENSOR_OPTIONS } from '../../../utils/dnd-sensor-options';
 import type { Project, ProjectGroup } from '../../../../shared/types';
-import { groupSidebarProjects, sidebarVisualOrder } from './sidebar-project-order';
+import { groupSidebarProjects } from './sidebar-project-order';
+import {
+  UNGROUPED_CONTAINER,
+  currentOpenSlot,
+  groupHeaderId,
+  isCrossContainerTarget,
+  isInHeaderHold,
+  resolveSidebarDrop,
+  sameDropTarget,
+  sidebarContainers,
+  sidebarDropWrites,
+  toStaticY,
+  type HeaderHold,
+  type OpenSlotAnchor,
+  type SidebarDropTarget,
+} from './sidebar-drop';
+
+/** The slot row a drag into another group shows, beside the row it lands next to. */
+export interface SidebarDropPreview {
+  container: string;
+  anchorId: string;
+  side: 'before' | 'after';
+  projectId: string;
+  heightPx: number;
+}
+
+/** A collision result that hands the drop to one droppable outright. */
+function pinnedCollision(droppable: DroppableContainer): Collision[] {
+  return [{ id: droppable.id, data: { droppableContainer: droppable, value: 0 } }];
+}
 
 export function useSidebarDragDrop(
   projects: Project[],
@@ -20,6 +53,24 @@ export function useSidebarDragDrop(
   setProjectGroup: (projectId: string, groupId: string | null) => void,
 ) {
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [dropPreview, setDropPreview] = useState<SidebarDropPreview | null>(null);
+  // The drag's current target and open slot. Refs, because collision detection
+  // reads them on every pointer move outside React's render.
+  const dropTargetRef = useRef<SidebarDropTarget | null>(null);
+  // The open slot, kept as its anchor rather than a position (`currentOpenSlot`
+  // in sidebar-drop.ts says why).
+  const openSlotRef = useRef<OpenSlotAnchor | null>(null);
+  // The rect map of the latest collision pass, which runs before each move
+  // event, so the slot is read from the same rects the collision used.
+  const droppableRectsRef = useRef<Map<UniqueIdentifier, ClientRect> | null>(null);
+  // A header that took the drop from a closing slot (`HeaderHold` says why).
+  const headerHoldRef = useRef<HeaderHold | null>(null);
+
+  /** Where the open slot is now, from its anchor's live rect. */
+  const openSlotNow = useCallback(
+    () => currentOpenSlot(openSlotRef.current, droppableRectsRef.current),
+    [],
+  );
 
   const sensors = useSensors(
     useSensor(PointerSensor, POINTER_SENSOR_OPTIONS),
@@ -29,106 +80,156 @@ export function useSidebarDragDrop(
   // which walk the same order.
   const grouping = useMemo(() => groupSidebarProjects(projects, groups), [projects, groups]);
   const { sortedGroups, ungroupedProjects, groupedProjectsMap } = grouping;
+  const containers = useMemo(() => sidebarContainers(grouping), [grouping]);
 
-  // Build sortable IDs: only project IDs, groups first then ungrouped
-  const sortableIds = useMemo(() => {
-    const ids: string[] = [];
-    for (const group of sortedGroups) {
-      if (!group.is_collapsed) {
-        const groupProjects = groupedProjectsMap.get(group.id) || [];
-        for (const project of groupProjects) {
-          ids.push(project.id);
+  // Collision detection over static rects, in three steps:
+  // - While the slot row shows, a point on screen is mapped to the coordinates
+  //   dnd-kit measured the rows in (`toStaticY` says why). On the slot itself,
+  //   the drop stays beside its anchor row.
+  // - A header that took the drop from a closing slot keeps it while the
+  //   pointer stays in its held band.
+  // - The dragged project's own group header is skipped, so a reorder within
+  //   the group targets sibling rows instead of the header.
+  const activeContainer = activeId ? containers.containerByProjectId.get(activeId) : undefined;
+  const collisionDetection: CollisionDetection = useMemo(() => {
+    const ownGroupHeaderId = activeContainer && activeContainer !== UNGROUPED_CONTAINER
+      ? groupHeaderId(activeContainer)
+      : null;
+    return (args) => {
+      droppableRectsRef.current = args.droppableRects;
+      let collisionRect: ClientRect = args.collisionRect;
+      const centerY = collisionRect.top + collisionRect.height / 2;
+      const openSlotAnchor = openSlotRef.current;
+      const openSlot = openSlotNow();
+      if (openSlot && openSlotAnchor) {
+        const staticCenterY = toStaticY(centerY, openSlot);
+        if (staticCenterY === 'in-slot') {
+          const anchor = args.droppableContainers.find((container) => container.id === openSlotAnchor.target.anchorId);
+          if (anchor) return pinnedCollision(anchor);
+        } else if (staticCenterY !== centerY) {
+          const shift = centerY - staticCenterY;
+          collisionRect = { ...collisionRect, top: collisionRect.top - shift, bottom: collisionRect.bottom - shift };
         }
       }
-    }
-    for (const project of ungroupedProjects) {
-      ids.push(project.id);
-    }
-    return ids;
-  }, [sortedGroups, groupedProjectsMap, ungroupedProjects]);
-
-  // Collision detection that skips the dragged project's own group header,
-  // so within-group reorder targets sibling projects instead of the header.
-  const activeProject = activeId ? projects.find((p) => p.id === activeId) : null;
-  const collisionDetection: CollisionDetection = useMemo(() => {
-    const ownGroupHeaderId = activeProject?.group_id ? `group:${activeProject.group_id}` : null;
-    return (args) => {
-      const collisions = closestCenter(args);
+      // Only reached with no slot open, so `centerY` is still the unshifted one.
+      const hold = headerHoldRef.current;
+      if (!openSlot && hold) {
+        const headerRect = args.droppableRects.get(hold.headerId);
+        const header = args.droppableContainers.find((container) => container.id === hold.headerId);
+        if (headerRect && header && isInHeaderHold(centerY, headerRect, hold)) return pinnedCollision(header);
+        headerHoldRef.current = null;
+      }
+      const collisions = closestCenter({ ...args, collisionRect });
       if (!ownGroupHeaderId || collisions.length === 0) return collisions;
-      // If the closest hit is the project's own group header, skip it
       if (String(collisions[0].id) === ownGroupHeaderId) {
-        const filtered = collisions.filter((c) => String(c.id) !== ownGroupHeaderId);
+        const filtered = collisions.filter((collision) => String(collision.id) !== ownGroupHeaderId);
         if (filtered.length > 0) return filtered;
       }
       return collisions;
     };
-  }, [activeProject?.group_id]);
+  }, [activeContainer, openSlotNow]);
 
-  const handleDragStart = useCallback((event: DragStartEvent) => {
-    setActiveId(String(event.active.id));
+  /** Forget the drag's target, slot, rects and hold, and close the slot row. */
+  const resetDropState = useCallback(() => {
+    dropTargetRef.current = null;
+    openSlotRef.current = null;
+    droppableRectsRef.current = null;
+    headerHoldRef.current = null;
+    setDropPreview(null);
   }, []);
 
-  // Reorders read the full visual order (`sidebarVisualOrder`), collapsed groups'
-  // projects included, so reorderProjects always receives the complete list.
-  const handleDragEnd = useCallback((event: DragEndEvent) => {
+  const clearDrag = useCallback(() => {
+    resetDropState();
     setActiveId(null);
+  }, [resetDropState]);
+
+  /**
+   * Resolve the drop target for this point of the drag and, when it changed,
+   * open, move or close the slot row. The preview and the drop both come from
+   * here, so the project lands where the slot showed.
+   */
+  const updateDropTarget = useCallback((event: Pick<DragMoveEvent, 'active' | 'over'>): SidebarDropTarget | null => {
     const { active, over } = event;
-    if (!over || active.id === over.id) return;
-
-    const activeIdStr = String(active.id);
-    const overIdStr = String(over.id);
-
-    const draggedProject = projects.find((p) => p.id === activeIdStr);
-    if (!draggedProject) return;
-
-    // Dropped on a group header: assign to that group (top position)
-    if (overIdStr.startsWith('group:')) {
-      const targetGroupId = overIdStr.replace('group:', '');
-      if (draggedProject.group_id !== targetGroupId) {
-        setProjectGroup(activeIdStr, targetGroupId);
+    const draggedId = String(active.id);
+    let target: SidebarDropTarget | null = null;
+    if (over) {
+      const ghost = active.rect.current.translated;
+      let ghostCenterY: number | null = null;
+      if (ghost) {
+        const staticCenterY = toStaticY(ghost.top + ghost.height / 2, openSlotNow());
+        // On the slot row: the drop stays where the slot is.
+        if (staticCenterY === 'in-slot') return dropTargetRef.current;
+        ghostCenterY = staticCenterY;
       }
-      // Move to top of target group
-      const visualOrder = sidebarVisualOrder(grouping);
-      const oldIndex = visualOrder.findIndex((p) => p.id === activeIdStr);
-      // Find first project in the target group to insert before it
-      const firstInGroup = visualOrder.findIndex(
-        (p) => p.group_id === targetGroupId && p.id !== activeIdStr,
-      );
-      const insertIndex = firstInGroup !== -1 ? firstInGroup : oldIndex;
-      if (oldIndex === -1) return;
-      const reordered = arrayMove(visualOrder, oldIndex, insertIndex);
-      reorderProjects(reordered.map((p) => p.id));
-      return;
+      target = resolveSidebarDrop({
+        activeId: draggedId,
+        overId: String(over.id),
+        ghostCenterY,
+        overRect: over.rect,
+        containers,
+      });
     }
 
-    // Dropped on another project
-    const targetProject = projects.find((p) => p.id === overIdStr);
-    if (!targetProject) return;
-
-    // Cross-group: reassign to target's group
-    if (draggedProject.group_id !== targetProject.group_id) {
-      setProjectGroup(activeIdStr, targetProject.group_id);
+    if (sameDropTarget(target, dropTargetRef.current)) return target;
+    dropTargetRef.current = target;
+    const closingSlot = openSlotRef.current;
+    const anchorId = target?.anchorId ?? null;
+    headerHoldRef.current = target && anchorId === null && closingSlot
+      ? { headerId: groupHeaderId(target.container), extendPx: closingSlot.heightPx }
+      : null;
+    if (target && anchorId !== null && over && isCrossContainerTarget(target, draggedId, containers)) {
+      // The slot row takes the dragged row's own height, so the static map
+      // moves everything under it by exactly what the layout does.
+      const heightPx = active.rect.current.initial?.height ?? active.rect.current.translated?.height ?? 0;
+      openSlotRef.current = { target: { ...target, anchorId }, heightPx, anchorRect: over.rect };
+      setDropPreview({
+        container: target.container,
+        anchorId,
+        side: target.side,
+        projectId: draggedId,
+        heightPx,
+      });
+    } else {
+      openSlotRef.current = null;
+      setDropPreview(null);
     }
+    return target;
+  }, [containers, openSlotNow]);
 
-    // Reorder using visual order
-    const visualOrder = sidebarVisualOrder(grouping);
-    const oldIndex = visualOrder.findIndex((p) => p.id === activeIdStr);
-    const newIndex = visualOrder.findIndex((p) => p.id === overIdStr);
-    if (oldIndex === -1 || newIndex === -1) return;
+  const handleDragStart = useCallback((event: DragStartEvent) => {
+    resetDropState();
+    setActiveId(String(event.active.id));
+  }, [resetDropState]);
 
-    const reordered = arrayMove(visualOrder, oldIndex, newIndex);
-    reorderProjects(reordered.map((p) => p.id));
-  }, [projects, grouping, reorderProjects, setProjectGroup]);
+  const handleDragMove = useCallback((event: DragMoveEvent) => {
+    updateDropTarget(event);
+  }, [updateDropTarget]);
+
+  // The drop writes what `sidebarDropWrites` says: the full visual order,
+  // collapsed groups' projects included, and the group only when it changed.
+  const handleDragEnd = useCallback((event: DragEndEvent) => {
+    const target = updateDropTarget(event);
+    clearDrag();
+    if (!target) return;
+
+    const draggedId = String(event.active.id);
+    const writes = sidebarDropWrites(grouping, containers, draggedId, target);
+    if (!writes) return;
+    if (writes.groupChange) setProjectGroup(draggedId, writes.groupChange.groupId);
+    reorderProjects(writes.order);
+  }, [grouping, containers, updateDropTarget, clearDrag, reorderProjects, setProjectGroup]);
 
   return {
     sensors,
     collisionDetection,
-    sortableIds,
     sortedGroups,
     groupedProjectsMap,
     ungroupedProjects,
     activeId,
+    dropPreview,
     handleDragStart,
+    handleDragMove,
     handleDragEnd,
+    handleDragCancel: clearDrag,
   };
 }
