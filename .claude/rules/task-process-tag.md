@@ -78,7 +78,12 @@ rule keeps both halves true: every spawn tags, and every reap kills only what is
   in-process core, so the reap never force-kills an agent mid-exit (see
   [[pty-teardown-grace]]). Its folder is never passed as a worktree, because a project root is
   shared with every task that has no worktree (so the dev-preview stop above, keyed on a task's
-  worktree, never applies to one). Nothing is reaped during a quit, as for tasks.
+  worktree, never applies to one). Nothing is reaped during a quit, as for tasks. Its tag is on no
+  task row, so no startup sweep reaches it: a reap that did not finish (`reapTaskLeftovers`'
+  `onIncomplete`) runs once more `COMMAND_TERMINAL_REAP_RETRY_DELAY_MS` later, through the same
+  reap and setting, never during a quit, and never once a session runs or is starting under the
+  tag or in its slot again (a restored or re-homed terminal keeps its id). It runs no third (Sentry
+  DESKTOP-71). A lost terminal's reap from `restoreLostCommandTerminals` retries the same way.
 - **A kill needs the tag AND the task's directory, and nothing in `reap-plan.ts` may relax that.**
   In the host reap, a process is killed only when it carries the task's tag, works inside the task's project or
   worktree, nothing under it shows it is shared (a readable descendant without this task's tag, or
@@ -206,12 +211,14 @@ rule keeps both halves true: every spawn tags, and every reap kills only what is
   (`task-reap-failure-report.ts`) with `ReapFailureCode`, a host code or `wsl_error`. `failureReason` stays in
   local logs: it can come from a scan. The one text that leaves is a `reader_load` error, path
   stripped, since it is about this install and not about a process. A failure that ran out of time
-  (a `timeout` cause, or `host_timeout`) goes through `settleTaskReapFailure` first: when the pty
-  host's watchdog says the OS did not run the host since the request went out, a reap that failed
-  in pass `first` runs once more as a new request (never a `host_timeout`, whose reap still runs;
-  a retry from a late answer leaves out a task with a live or starting session, since the task lock
-  is long released), and anything else is counted, not reported, without spending the report's key (Sentry
-  DESKTOP-71). Its report otherwise carries `host_gap`.
+  (a `timeout` cause, or `host_timeout`) goes through `settleTaskReapFailure` first: a reap that
+  failed in pass `first` runs once more as a new request whatever the gap, since nothing was
+  signalled (never a `host_timeout`, whose reap still runs; a retry from a late answer leaves out a
+  task with a live or starting session, since the task lock is long released). A retry in time
+  holds a Done move's task lock for up to one more batch budget, by decision. Anything else that
+  ran out of time is counted, not reported, without spending the report's key, when the pty host's
+  watchdog says the OS did not run the host since the request went out (Sentry DESKTOP-71). Its
+  report otherwise carries `host_gap`, and a failed retry's carries `retried`.
 - **A host request that got no result is named by the transport's error type, never its text.**
   `UtilityPtyHostTransport` rejects with `PtyHostTimeoutError` when a running host let the budget
   run out, and with `PtyHostExitedError` when the host exited first or was still down
@@ -343,7 +350,9 @@ rule keeps both halves true: every spawn tags, and every reap kills only what is
   id), and `codex-adapter.test.ts` pins the Codex override.
   `tests/unit/command-terminal-leftovers.test.ts` pins that the reap's agent-exit request outlives
   the orphan grace and that the delay outlives Claude's longest measured exit, the terminal's
-  folder and tag, its report name, and that a task's removal or a quit reaps nothing.
+  folder and tag, its report name, that a task's removal or a quit reaps nothing, and the one later
+  reap after a reap that did not finish (none after a quit, a live tag, a dispose or a second
+  failure).
 - **Test (report and stop):** `tests/unit/task-tagged-reap.test.ts` pins the report (stopped
   roots only, survivors as not stopped, kept windows, stopping off kills nothing, each request
   gets its own tasks, a report-only request never joins a killing batch) and `stopProcessTree`
@@ -437,8 +446,9 @@ rule keeps both halves true: every spawn tags, and every reap kills only what is
   `tests/unit/task-reap-failure-report.test.ts` pins the once-per-launch latch, the
   fixed message, the `cause` tag, that no other failure's text reaches the event, and SessionManager's reports,
   the WSL one included and the three host codes by error type, and, over a faked watchdog, the
-  one retry in pass `first` (in time and from a late answer, which leaves out a live task), the count in place of a report that
-  leaves the key unspent, no retry for a later pass, a Stop or a `host_timeout`, and `host_gap`.
+  one retry in pass `first` whatever the gap (in time and from a late answer, which leaves out a live task), the count in place of a report that
+  leaves the key unspent, no retry for a later pass, a Stop or a `host_timeout`, `host_gap`, a
+  failed retry's `retried` tag, and `onIncomplete`.
   `tests/unit/utility-pty-host-transport.test.ts` pins the rejection types, that a request
   queued behind a batch inside its budget does not time out, and that a late answer reaches its
   caller once and never from a host that exited; `task-reap-failure-report.test.ts`,

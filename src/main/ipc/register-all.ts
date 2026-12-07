@@ -475,9 +475,20 @@ export function registerAllIpc(mainWindow: BrowserWindow, mcpServerHandle: McpHt
   const commandTerminalLeftovers = new CommandTerminalLeftoverReaper({
     sessionManager,
     // No worktree is removed after a Command Terminal's reap, so its verdict goes nowhere.
+    // Whether it finished does: nothing else ever reaps a Command Terminal's tag.
     reap: async (projectPath, task, wslDistros) => {
-      await reapTaskLeftovers(requireContext(), projectPath, [task], { wslDistros, skipStopScript: true });
+      let incomplete = false;
+      await reapTaskLeftovers(requireContext(), projectPath, [task], {
+        wslDistros,
+        skipStopScript: true,
+        onIncomplete: () => { incomplete = true; },
+      });
+      return incomplete ? 'failed' : 'done';
     },
+    // A restored or re-homed terminal keeps its id (task #1200), and a start still in flight counts,
+    // its slot's reservation included: a start holds the slot before its spawn registers anything.
+    tagIsLive: (session) => sessionManager.hasLiveOrStartingSession(session.taskId)
+      || Boolean(session.commandTerminalSlot && isCommandTerminalSlotStarting(session.projectId, session.commandTerminalSlot)),
     stopBackgroundSession: (ended) => stopEndedCommandTerminalBackgroundSession(requireContext(), ended),
     willRestore: (session) => isRestorableAfterHostLoss(requireContext(), session),
     // A terminal moved to another account starts again in its slot under the

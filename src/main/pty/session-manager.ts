@@ -99,7 +99,7 @@ import { TASK_PROCESS_TAG_ENV, isValidTaskTagValue, parseWslShellSpec, type WslS
 import { reapTaggedProcessesInWsl, wslReapSpecs } from './process-tag/wsl-reap';
 import { childProcessEnv } from '../shared/child-env';
 import { resolveTaskDirectories } from './process-tag/task-directories';
-import { countTaskReapHostNotScheduled, hostFailureCodeOf, mayAskForRetry, reportTaskReapFailure, settleTaskReapFailure, type TaskReapFailureSettlement, type TaskReapFailureToSettle } from './task-reap-failure-report';
+import { hostFailureCodeOf, mayAskForRetry, reportTaskReapFailure, settleTaskReapFailure, type TaskReapFailureSettlement, type TaskReapFailureToSettle } from './task-reap-failure-report';
 import { hostSchedulingGap, type HostSchedulingGapMark } from './host/host-scheduling-gap';
 import { sessionManagerReporter } from './session-manager-report';
 import {
@@ -222,17 +222,24 @@ function settleReapFailure(failure: TaskReapFailureToSettle): Promise<TaskReapFa
   });
 }
 
-/** What one host reap request gave main in time, its retry's included: the pids it killed and its entries. */
+/**
+ * What one host reap request gave main in time, its retry's included: the pids
+ * it killed, its entries, and whether it failed. `failed` is the last attempt's:
+ * true when its answer carried a failure or no answer came in time.
+ */
 interface HostReapOutcome {
   killedPids: number[];
   entries: LeftoverProcessEntry[];
+  failed: boolean;
 }
 
-const NO_HOST_REAP_OUTCOME: HostReapOutcome = { killedPids: [], entries: [] };
+/** A host reap request that got no answer in time. */
+const UNANSWERED_HOST_REAP_OUTCOME: HostReapOutcome = { killedPids: [], entries: [], failed: true };
 
 /**
  * Log what a host reap answered, whether in time or after main stopped waiting,
  * and return its failure for `settleReapFailure`, or null when it did not fail.
+ * A request that may not retry is the one retry, so its failure carries `retried`.
  */
 function noteHostReapResult(result: TaggedReapResult, hostGapMark: HostSchedulingGapMark, mayRetry: boolean): TaskReapFailureToSettle | null {
   let failure: TaskReapFailureToSettle | null = null;
@@ -247,6 +254,7 @@ function noteHostReapResult(result: TaggedReapResult, hostGapMark: HostSchedulin
       cause: result.failureCause,
       hostGapMark,
       mayRetry,
+      retried: !mayRetry,
     };
   }
   // Processes whose environment could not be read (elevated on Windows,
@@ -4515,6 +4523,11 @@ export class SessionManager extends EventEmitter {
    * A host reap that runs past its budget returns nothing here, but the host
    * still finishes it and may kill. `onLateEntries` gets that reap's entries
    * when its answer arrives, so the kills still reach a report.
+   *
+   * `onIncomplete` is called once when the reap did not finish: the host
+   * reap's answer, after its one retry, still carried a failure, none came in
+   * time, or an in-distro WSL reap failed. A caller that nothing else reaps for
+   * later (a Command Terminal) runs it again then.
    */
   async reapTaskProcesses(
     projectPath: string | null,
@@ -4522,6 +4535,7 @@ export class SessionManager extends EventEmitter {
     options: {
       stop: boolean;
       onLateEntries?: (entries: LeftoverProcessEntry[]) => void;
+      onIncomplete?: () => void;
       /** Distros the tasks' sessions ran a CLI in, from their `cli_target`. */
       wslDistros?: readonly string[];
     },
@@ -4548,6 +4562,13 @@ export class SessionManager extends EventEmitter {
     );
     killedPids.push(...hostReap.killedPids);
     entries.push(...hostReap.entries);
+    let incomplete = false;
+    const noteIncomplete = (): void => {
+      if (incomplete) return;
+      incomplete = true;
+      options.onIncomplete?.();
+    };
+    if (hostReap.failed) noteIncomplete();
     // The distro's reap kills and reports nothing back by name, so it runs only
     // while stopping is on. A CLI path into a distro gives its session a WSL
     // shell of its own whatever shell is configured, so the reap runs in each
@@ -4557,7 +4578,7 @@ export class SessionManager extends EventEmitter {
       // this only keeps the reap from throwing. No shell names no distro of its own.
       const shellSpec = parseWslShellSpec(await this.getShell().catch(() => ''));
       for (const wslSpec of wslReapSpecs(shellSpec, options.wslDistros ?? [])) {
-        killedPids.push(...await this.reapInDistro(wslSpec, reapTasks));
+        killedPids.push(...await this.reapInDistro(wslSpec, reapTasks, noteIncomplete));
       }
     }
     if (killedPids.length > 0) {
@@ -4569,22 +4590,25 @@ export class SessionManager extends EventEmitter {
   /**
    * One host reap request, its mark taken as it goes out, so a tool that ran out
    * of time can ask whether the OS stopped running the pty host meanwhile. A
-   * failure in pass `first` that did (`settleTaskReapFailure`) runs the reap once
-   * more as a new request with its own batch budget: nothing was signalled, and
-   * nothing else reaps a Command Terminal's leftovers later (Sentry DESKTOP-71).
-   * `mayRetry` is false for that second request, so a chain retries once at most,
-   * whether the failure came in time or in a late answer.
+   * timeout in pass `first` (`settleTaskReapFailure`) runs the reap once more as a
+   * new request with its own batch budget, whatever the gap: nothing was
+   * signalled, so a second request is safe, and a Command Terminal's leftovers
+   * are otherwise reaped again only a minute later (Sentry DESKTOP-71).
+   * `mayRetry` is false only for that second request, so a chain retries once at
+   * most, whether the failure came in time or in a late answer, and that
+   * request's failure carries `retried`.
    *
    * Only a failure that may retry is waited on here: inside a task lock that is
-   * up to `HOST_STDERR_SETTLE_MS` when the gap reads `no`, or one more batch
-   * budget for the retry. Every other one settles behind the caller, so a reap
-   * inside a task lock never waits on the gap's settle to report. Never throws.
+   * one more batch budget for the retry. Every other one settles behind the
+   * caller, so a reap inside a task lock never waits on the gap's settle to
+   * report. Never throws.
    */
   private async requestHostReap(
     request: TaggedReapRequest,
     mayRetry: boolean,
     onLateEntries: ((entries: LeftoverProcessEntry[]) => void) | undefined,
   ): Promise<HostReapOutcome> {
+    const retried = !mayRetry;
     const hostGapMark = hostSchedulingGap.mark();
     let result: TaggedReapResult;
     try {
@@ -4602,20 +4626,21 @@ export class SessionManager extends EventEmitter {
     } catch (error) {
       console.warn('[TASK-REAP] host reap failed (non-fatal):', error);
       // Never retried: a reap that timed out still runs in the host, and its late answer still comes.
-      void settleReapFailure({ stage: 'reap', code: hostFailureCodeOf(error), hostGapMark, mayRetry: false });
-      return NO_HOST_REAP_OUTCOME;
+      void settleReapFailure({ stage: 'reap', code: hostFailureCodeOf(error), hostGapMark, mayRetry: false, retried });
+      return UNANSWERED_HOST_REAP_OUTCOME;
     }
     const failure = noteHostReapResult(result, hostGapMark, mayRetry);
-    if (!failure) return result;
+    const outcome: HostReapOutcome = { killedPids: result.killedPids, entries: result.entries, failed: failure !== null };
+    if (!failure) return outcome;
     if (!mayAskForRetry(failure)) {
       void settleReapFailure(failure);
-      return result;
+      return outcome;
     }
-    if (await settleReapFailure(failure) !== 'retry') return result;
-    const retried = await this.retryHostReapOnce(request, onLateEntries);
+    if (await settleReapFailure(failure) !== 'retry') return outcome;
+    const retry = await this.retryHostReapOnce(request, onLateEntries);
     // The retry's own scan lists every process again, so its entries stand alone:
     // merged, a process the first answer listed would show twice in the toast.
-    return { killedPids: [...result.killedPids, ...retried.killedPids], entries: retried.entries };
+    return { killedPids: [...result.killedPids, ...retry.killedPids], entries: retry.entries, failed: retry.failed };
   }
 
   /** The one retry `settleTaskReapFailure` asked for, as a new request that may not retry again. */
@@ -4623,7 +4648,7 @@ export class SessionManager extends EventEmitter {
     request: TaggedReapRequest,
     onLateEntries: ((entries: LeftoverProcessEntry[]) => void) | undefined,
   ): Promise<HostReapOutcome> {
-    console.log('[TASK-REAP] a reap tool ran out of time while the OS did not run the pty host: reaping once more');
+    console.log('[TASK-REAP] a reap tool ran out of time before anything was signalled: reaping once more');
     return this.requestHostReap(request, false, onLateEntries);
   }
 
@@ -4641,7 +4666,7 @@ export class SessionManager extends EventEmitter {
     onLateEntries: ((entries: LeftoverProcessEntry[]) => void) | undefined,
   ): Promise<void> {
     const failure = noteHostReapResult(lateResult, hostGapMark, mayRetry);
-    const noteFinished = (outcome: HostReapOutcome): void => {
+    const noteFinished = (outcome: Pick<HostReapOutcome, 'killedPids' | 'entries'>): void => {
       if (outcome.killedPids.length > 0) {
         console.log(`[TASK-REAP] a reap that timed out finished later: killed ${outcome.killedPids.length} leftover process(es) for ${request.tasks.length} task(s): ${outcome.killedPids.join(', ')}`);
       }
@@ -4655,7 +4680,9 @@ export class SessionManager extends EventEmitter {
     // leaves it out, as the in-distro WSL reap does.
     const idleTasks = request.tasks.filter((task) => !this.hasLiveOrStartingSession(task.taskId));
     if (idleTasks.length === 0) {
-      countTaskReapHostNotScheduled(failure.stage, failure.code);
+      // No retry runs, so the failure settles as one that may not retry: counted
+      // when the OS did not run the host, reported otherwise.
+      await settleReapFailure({ ...failure, mayRetry: false });
       return;
     }
     noteFinished(await this.retryHostReapOnce({ ...request, tasks: idleTasks }, onLateEntries));
@@ -4668,6 +4695,7 @@ export class SessionManager extends EventEmitter {
   private async reapInDistro(
     wslSpec: WslShellSpec,
     reapTasks: ReadonlyArray<{ taskId: string; directories: readonly string[] }>,
+    onFailed: () => void,
   ): Promise<number[]> {
     const killedPids: number[] = [];
     // The distro's script cannot tell which processes run under a PTY this
@@ -4703,6 +4731,7 @@ export class SessionManager extends EventEmitter {
         // The error's text can name task directories: local log only.
         console.warn('[TASK-REAP] WSL reap failed (non-fatal):', error);
         reportTaskReapFailure('reap', 'wsl_error');
+        onFailed();
       }, reapableInDistro));
     }
     if (leftOutTaskIds.size > 0) {

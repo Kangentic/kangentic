@@ -917,6 +917,21 @@ running to exit and terminates it after the grace (`dead-root-orphans.ts`), runs
 only. On macOS and Linux the kernel hangs up a dead shell's terminal, and this reap is the only
 cleanup after it.
 
+A reap that did not finish runs once more a minute later (`COMMAND_TERMINAL_REAP_RETRY_DELAY_MS`):
+its host reap still failed after its own retry or got no answer in time, its in-distro WSL reap
+failed, or the reap threw (`reapTaskLeftovers`' `onIncomplete`). A task's failed reap at Done is swept again at the next
+launch, but a terminal's tag is on no task row, so nothing else ever reaches it. On a Mac,
+`lsappinfo` ran out of time twice with the app in front, and the dev server the terminal's agent
+left kept running (Sentry DESKTOP-71). The later reap is the same reap, so "Stop leftover
+processes" still gates every kill. It is skipped during a quit, and when a session runs or is
+starting under the tag again (`hasLiveOrStartingSession`, or the slot's start reservation, which
+holds before the spawn registers anything), since a restored or re-homed terminal keeps its id. A
+later reap that fails too runs no third. A terminal the pty host took down that does not come back
+is reaped from `restoreLostCommandTerminals` instead of the reaper, and that reap retries the same
+way. Recording the ended terminal for the next
+startup sweep was the other option: it needs the tag and folder persisted and the sweep taught
+about tags no task holds, and the processes would run until the next launch.
+
 A conversation `/bg` moved into Claude Code's own background session is the terminal's agent too,
 running outside its PTY, tagged and in its folder, so the reap would kill it with no exit of its
 own. The reaper starts the CLI's own stop at the removal, while the registry row still names the

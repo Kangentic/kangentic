@@ -14,14 +14,17 @@
  * which says whether anything had been signalled. A step whose tool failed
  * also carries how, as a fixed `cause` tag (`ToolFailureCause`). A failure
  * that ran out of time also carries `host_gap`, whether the OS stopped running
- * the pty host while it ran. All three stay out of the message and the
- * once-per-launch key, so the issue never splits by any of them.
+ * the pty host while it ran. A failure of the one retry below also carries
+ * `retried`. All of them stay out of the message and the once-per-launch key,
+ * so the issue never splits by any of them.
  *
- * A timeout while the OS did not run the host is no defect of the reap: a 7 s
- * budget for `lsappinfo` cannot outlast a 4 to 15 s gap (Sentry DESKTOP-71, a
- * Mac in the background). `settleTaskReapFailure` asks the caller to retry such
- * a reap once when nothing was signalled yet, and counts it in place of a report
- * otherwise.
+ * A reap that ran out of time in pass `first` signalled nothing, so
+ * `settleTaskReapFailure` asks the caller to run it once more, whatever the
+ * gap: `lsappinfo` ran out of its 7 s both while the OS did not run the host (a
+ * Mac in the background) and while it did (the app in front), and nothing else
+ * reaps a Command Terminal's leftovers at the time (Sentry DESKTOP-71). A
+ * timeout while the OS did not run the host is no defect of the reap, so it is
+ * counted in place of a report.
  *
  * Main-only: the pty host never imports analytics or Sentry
  * (`pty-host-out-of-process.md`), so the host carries the code back in the
@@ -68,6 +71,7 @@ export function reportTaskReapFailure(
   pass: ReapPass | null = null,
   cause: ToolFailureCause | null = null,
   hostGap: HostSchedulingGap | null = null,
+  retried = false,
 ): void {
   const key = `${stage}:${code}`;
   if (reported.has(key)) return;
@@ -81,6 +85,7 @@ export function reportTaskReapFailure(
   if (pass) tags.pass = pass;
   if (cause) tags.cause = cause;
   if (hostGap) tags.host_gap = hostGap;
+  if (retried) tags.retried = 'yes';
   // Fingerprinted: the stack differs per caller (a Done move, the startup sweep, a Stop),
   // which split one cause into several issues.
   reportHandledError(new Error(`Task leftover ${stage} failed: ${code}`), tags, contexts, ['task-reap', stage, code]);
@@ -126,6 +131,8 @@ export interface TaskReapFailureToSettle {
   hostGapMark: HostSchedulingGapMark;
   /** The caller can run the reap again once: no retry ran yet in its chain. */
   mayRetry: boolean;
+  /** This failure is the retry's own, sent as a `retried` tag. */
+  retried?: boolean;
 }
 
 /**
@@ -141,8 +148,8 @@ function ranOutOfTime(failure: TaskReapFailureToSettle): boolean {
 }
 
 /**
- * Whether a failure is worth waiting on before the caller goes on: only one a
- * gap can turn into a retry. Every other settle can run behind the caller. A
+ * Whether a failure is worth waiting on before the caller goes on: only one
+ * that settles as a retry. Every other settle can run behind the caller. A
  * subset of `ranOutOfTime`: a `host_timeout` carries no cause or pass, so it
  * never qualifies.
  */
@@ -151,33 +158,36 @@ export function mayAskForRetry(failure: TaskReapFailureToSettle): boolean {
 }
 
 /**
- * Report, count, or ask for a retry of a failed reap or Stop. A failure that ran
- * out of time settles the host's scheduling gap first (`settledHostGapSince`):
+ * Report, count, or ask for a retry of a failed reap or Stop.
  *
- * - `yes`, in pass `first` of a reap with no retry run yet: nothing was
- *   signalled, so the caller runs the reap once more as a new host request.
- * - `yes` otherwise: counted, not reported. A `host_timeout` never retries,
- *   since the host still runs that reap and its late answer still arrives.
- * - `no` or `unknown`: reported, with `host_gap`.
+ * - A timeout in pass `first` of a reap with no retry run yet: nothing was
+ *   signalled, so the caller runs the reap once more as a new host request,
+ *   whatever the gap, and nothing is sent. Decided before the gap is read,
+ *   whose settle would only hold the caller's task lock longer.
+ * - Any other failure that ran out of time settles the host's scheduling gap
+ *   (`settledHostGapSince`): `yes` is counted, not reported; `no` or `unknown`
+ *   is reported, with `host_gap`. A `host_timeout` never retries, since the
+ *   host still runs that reap and its late answer still arrives.
  *
- * Any other failure reports at once, as before. Never rejects.
+ * Any other failure reports at once. Never rejects.
  */
 export async function settleTaskReapFailure(failure: TaskReapFailureToSettle): Promise<TaskReapFailureSettlement> {
   const { stage, code } = failure;
   const loadError = failure.loadError ?? null;
   const pass = failure.pass ?? null;
   const cause = failure.cause ?? null;
+  const retried = failure.retried === true;
   if (!ranOutOfTime(failure)) {
-    reportTaskReapFailure(stage, code, loadError, pass, cause);
+    reportTaskReapFailure(stage, code, loadError, pass, cause, null, retried);
     return 'reported';
   }
+  if (mayAskForRetry(failure) && !isShuttingDown()) return 'retry';
   const hostGap = await settledHostGapSince(failure.hostGapMark);
   if (hostGap === 'yes') {
-    if (mayAskForRetry(failure) && !isShuttingDown()) return 'retry';
     countTaskReapHostNotScheduled(stage, code);
     return 'counted';
   }
-  reportTaskReapFailure(stage, code, loadError, pass, cause, hostGap);
+  reportTaskReapFailure(stage, code, loadError, pass, cause, hostGap, retried);
   return 'reported';
 }
 
