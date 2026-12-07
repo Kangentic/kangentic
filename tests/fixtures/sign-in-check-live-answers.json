@@ -1,5 +1,5 @@
 {
-  "about": "Answers scripts/check-integrations.mjs got from the live services on the date below (UTC), recorded by sending the check's own requests with no credentials. The Trello, Linear and GitLab requests used a made-up key and client id, except the entries named LiveKey and KnownClient, which used the registered ones (all are public). jiraRefreshKnownClient is what the token service passes back from Atlassian for a made-up refresh token once its secrets are set. The approval page's body for a live key is left out because the check reads only its status. The Jira redirect's port and nonce are replaced with {port} and {nonce}. The return page's data-pub and data-nonce belong to a throwaway probe key. The bad-state page's body is left out because it repeats the good page's style and script.",
+  "about": "Answers scripts/check-integrations.mjs got from the live services on the date below (UTC), recorded by sending the check's own requests with no credentials. The Trello, Linear and GitLab requests used a made-up key and client id, except the entries named LiveKey and KnownClient, which used the registered ones (all are public). jiraRefreshKnownClient is what the token service passes back from Atlassian for a made-up refresh token once its secrets are set. bitbucketRefreshKnownClient is the same for Bitbucket's refresh route, recorded on 2026-12-07 with the registered client's secrets set. The approval page's body for a live key is left out because the check reads only its status. The Jira redirect's port and nonce are replaced with {port} and {nonce}. The return page's data-pub and data-nonce belong to a throwaway probe key. The bad-state page's body is left out because it repeats the good page's style and script.",
   "capturedOn": "2026-11-18",
   "site": "https://kangentic.com",
   "returnPage": {
@@ -101,5 +101,12 @@
       "content-type": "application/json; charset=utf-8"
     },
     "body": "{\"error\":\"invalid_grant\",\"error_description\":\"The provided authorization grant is invalid, expired, revoked, does not match the redirection URI used in the authorization request, or was issued to another client.\"}"
+  },
+  "bitbucketRefreshKnownClient": {
+    "status": 400,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": "{\"error\": \"invalid_request\", \"error_description\": \"Invalid refresh_token\"}"
   }
 }

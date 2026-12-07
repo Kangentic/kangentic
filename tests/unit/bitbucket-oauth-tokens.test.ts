@@ -97,7 +97,9 @@ describe('refreshBitbucketTokens', () => {
   });
 
   it('reads a revoked grant as a 401 with Bitbucket\'s own description, whatever 4xx carried it', async () => {
-    const { fetchImpl } = fakeFetch(400, JSON.stringify({ error: 'invalid_grant', error_description: 'Invalid refresh_token' }));
+    // The body Bitbucket sends through kangentic.com for a refresh token it will not take
+    // (tests/fixtures/sign-in-check-live-answers.json, bitbucketRefreshKnownClient).
+    const { fetchImpl } = fakeFetch(400, '{"error": "invalid_request", "error_description": "Invalid refresh_token"}');
     const error = await catchError(refreshBitbucketTokens('revoked', fetchImpl));
     expect(error).toBeInstanceOf(BitbucketHttpError);
     expect((error as BitbucketHttpError).status).toBe(401);
@@ -211,7 +213,7 @@ describe('freshBitbucketCredential', () => {
   it('throws a revoked sign-in as a 401 with Bitbucket\'s text and saves nothing', async () => {
     const save = vi.fn();
     const fetchImpl = (async () => new Response(
-      JSON.stringify({ error: 'invalid_grant', error_description: 'Invalid refresh_token' }),
+      JSON.stringify({ error: 'invalid_request', error_description: 'Invalid refresh_token' }),
       { status: 400 },
     )) as typeof fetch;
     const failure = await freshBitbucketCredential(OAUTH, { fetchImpl, save, now }).catch((error: unknown) => error);

@@ -20,9 +20,10 @@
  * turn a shipped id's checks into pending ones.
  *
  * The probes. Each answer below was seen against the live service on
- * 2026-11-17, the passing ones from the registered clients. The one exception
- * is Atlassian's documented `invalid_grant`, which nobody here has seen. The
- * answers are recorded in tests/fixtures/sign-in-check-live-answers.json.
+ * 2026-11-17 (Bitbucket's on 2026-12-07), the passing ones from the registered
+ * clients. The exceptions are the documented `invalid_grant` from Atlassian and
+ * from Bitbucket, which nobody here has seen. The answers are recorded in
+ * tests/fixtures/sign-in-check-live-answers.json.
  * - Trello key: with a key and no token, Trello's API answers 400 "invalid
  *   token" for a live key and 401 "invalid key" for one it does not know.
  * - Trello origin: signed out, Trello's approval page answers 200 when the key
@@ -51,10 +52,11 @@
  *   `invalid_grant` for the registered one.
  * - Bitbucket token service: a made-up refresh token sent through
  *   kangentic.com's refresh route, which holds the client's secret. Bitbucket
- *   should answer `invalid_grant` for a client it knows and `invalid_client`
- *   for one it does not. Neither answer has been seen yet: kangentic.com has no
- *   refresh route and the client id is empty, so the check is pending and
- *   sends nothing.
+ *   answers the registered client 400 `invalid_request` with the description
+ *   "Invalid refresh_token", so that pair passes, and the same code with any
+ *   other description fails. A wrong secret gets 400 `unauthorized_client`
+ *   "Invalid OAuth client credentials". OAuth's documented `invalid_grant`
+ *   passes too, unseen.
  *
  * Any answer not named above fails its check, and so does no answer at all.
  *
@@ -103,6 +105,12 @@ const GITLAB_TOKEN_PATH = '/oauth/token';
  * and not `invalid_grant`. The registered client gets "refresh_token is invalid".
  */
 const REFUSED_REFRESH_TOKEN = /refresh[_ ]token is invalid/i;
+/**
+ * How Bitbucket describes a refresh token it will not take, from the registered client: 400
+ * `invalid_request` "Invalid refresh_token". `invalid_request` with any other description is a
+ * request Bitbucket could not read, not a refused token.
+ */
+const BITBUCKET_REFUSED_REFRESH_TOKEN = /invalid refresh[_ ]token/i;
 
 const PROBE = 'kangentic-integration-check';
 /** A PKCE verifier of a legal length (43 to 128 characters), sent with the made-up code. */
@@ -519,9 +527,10 @@ async function checkGitLab(values, send) {
 /**
  * Bitbucket Cloud's client, through kangentic.com's refresh route, which
  * holds the client's secret (Bitbucket's OAuth has no PKCE). A made-up refresh
- * token sent there gets Bitbucket's `invalid_grant` when the Function's key and
- * secret name a client Bitbucket knows, and `invalid_client` or
- * `unauthorized_client` when they do not. Sends nothing while the key is empty.
+ * token sent there gets 400 `invalid_request` "Invalid refresh_token" when the
+ * Function's key and secret name a client Bitbucket knows (OAuth's documented
+ * `invalid_grant` passes too), and `invalid_client` or `unauthorized_client`
+ * when they do not. Sends nothing while the key is empty.
  *
  * @param {ShippedValues} values
  * @param {SendRequest} send
@@ -540,8 +549,11 @@ async function checkBitbucket(values, send) {
       headers: { 'content-type': 'application/json', accept: 'application/json' },
       body: JSON.stringify({ refresh_token: PROBE }),
     });
-    const code = await errorCodeOf(answer);
+    const { code, description } = await errorOf(answer);
     if (code === 'invalid_grant') return [result(area, check, 'ok', 'Bitbucket accepted the client and refused the made-up refresh token')];
+    if (code === 'invalid_request' && BITBUCKET_REFUSED_REFRESH_TOKEN.test(description)) {
+      return [result(area, check, 'ok', `Bitbucket accepted the client and refused the made-up refresh token (${code}: ${description})`)];
+    }
     if (answer.status === 500 && code === 'server_error') {
       return [result(area, check, 'fail', 'BITBUCKET_OAUTH_CLIENT_ID or BITBUCKET_OAUTH_CLIENT_SECRET is not set on the Pages project')];
     }

@@ -27,9 +27,8 @@ Cloud and Data Center are two APIs with one name. The client knows which one it 
 ## Sign-in
 
 A Cloud connection is an Atlassian API token sent with the account's email (`api-token`), or a
-browser sign-in (`oauth`) once kangentic.com serves its callback and refresh routes and
-`BITBUCKET_OAUTH_CLIENT_ID` is filled. A Data Center connection is
-an HTTP access token (`http-token`). `freshBitbucketCredential` renews a browser sign-in's access
+browser sign-in (`oauth`) through kangentic.com's callback and refresh routes, which hold the
+OAuth client's secret. A Data Center connection is an HTTP access token (`http-token`). `freshBitbucketCredential` renews a browser sign-in's access
 token before it lapses. An API token or HTTP access token never renews.
 
 The credentials are cached in memory (`cachedBitbucketCredentials`), and a save clears the cache,
