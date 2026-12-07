@@ -19,15 +19,30 @@ const LOG_TAG = '[CLAUDE_REMOTE_TRUST]';
  *   copy, so a deleted setting does not linger.
  */
 
-/** The edit that trusts a directory on the host and lists the kangentic MCP server for it. */
-export function remoteClaudeSpawnPatch(directoryOnHost: string): JsonPatchOp[] {
+/**
+ * The edit that trusts a directory on the host and lists the kangentic MCP server for it.
+ *
+ * A worktree's repository is trusted too: Claude 2.1.337 keys folder trust by repository, so a
+ * worktree's own entry no longer skips the dialog (`ensureClaudeSpawnConfig` says more). The app
+ * cannot read the host's `.git` without more round trips, so the repository is taken to be the
+ * project folder that holds `.kangentic/worktrees/`. A project that is a subfolder of a larger
+ * repository on a host still meets the dialog. The host's home, and a folder that holds it, is
+ * never trusted this way. The paths compare as written, since resolving a link on the host would
+ * cost another round trip.
+ */
+export function remoteClaudeSpawnPatch(directoryOnHost: string, hostHome: string): JsonPatchOp[] {
   const markerIndex = directoryOnHost.indexOf('/.kangentic/worktrees/');
+  const repositoryRoot = markerIndex === -1 ? null : directoryOnHost.slice(0, markerIndex);
+  const homeWithoutTrailingSlash = hostHome.replace(/\/+$/, '');
+  // An empty root is a worktree folder at the host's `/`, which holds every home.
+  const rootHoldsHome = repositoryRoot !== null
+    && (homeWithoutTrailingSlash === repositoryRoot || homeWithoutTrailingSlash.startsWith(`${repositoryRoot}/`));
   const entry = ['projects', directoryOnHost];
   const ops: JsonPatchOp[] = [
     // A worktree starts with its repository's approvals, as the local trust write copies them.
     {
       op: 'copyIfAbsent',
-      from: markerIndex === -1 ? [...entry, 'enabledMcpjsonServers'] : ['projects', directoryOnHost.slice(0, markerIndex), 'enabledMcpjsonServers'],
+      from: repositoryRoot === null ? [...entry, 'enabledMcpjsonServers'] : ['projects', repositoryRoot, 'enabledMcpjsonServers'],
       at: [...entry, 'enabledMcpjsonServers'],
       fallback: [],
     },
@@ -37,6 +52,17 @@ export function remoteClaudeSpawnPatch(directoryOnHost: string): JsonPatchOp[] {
     { op: 'addToArray', at: [...entry, 'enabledMcpjsonServers'], value: 'kangentic' },
     { op: 'set', at: ['diffSidebarOpen'], value: false },
   ];
+  if (repositoryRoot !== null && !rootHoldsHome) {
+    // After the worktree's copy, so it reads the root's own approvals. The root is the user's entry:
+    // trusted, with Claude's defaults where it has none, and no kangentic approval added.
+    const rootEntry = ['projects', repositoryRoot];
+    ops.push(
+      { op: 'setDefault', at: [...rootEntry, 'allowedTools'], value: [] },
+      { op: 'setDefault', at: [...rootEntry, 'enabledMcpjsonServers'], value: [] },
+      { op: 'setDefault', at: [...rootEntry, 'disabledMcpjsonServers'], value: [] },
+      { op: 'set', at: [...rootEntry, 'hasTrustDialogAccepted'], value: true },
+    );
+  }
   return ops;
 }
 
@@ -49,7 +75,7 @@ export async function ensureRemoteClaudeSpawnConfig(workingDirectory: string, pl
   const patched = files.jsonPatch({
     path: `${place.home}/.claude.json`,
     lockDirectory: `${place.home}/.claude.json.lock`,
-    ops: remoteClaudeSpawnPatch(directoryOnHost),
+    ops: remoteClaudeSpawnPatch(directoryOnHost, place.home),
   });
 
   // Each pull is its own round trip to the host and none depends on another or on the patch, so they
