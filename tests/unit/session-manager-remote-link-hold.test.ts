@@ -135,6 +135,18 @@ describe('SessionManager holds a session whose host link is down', () => {
     expect(noteLinkRestored).toHaveBeenCalledWith(['remote-a']);
   });
 
+  it('names no shell pane when the link returns, since the activity engine holds no state for one (#1302)', () => {
+    seedSession('remote-a', { hostId: 'host-a' });
+    seedSession('remote-shell', {
+      hostId: 'host-a', transient: true, exitSequence: [], shellFor: { kind: 'task', taskId: 'task-remote-a' },
+    });
+    linkEvent('host-a', 'reconnecting');
+
+    linkEvent('host-a', 'connected');
+
+    expect(noteLinkRestored).toHaveBeenCalledWith(['remote-a']);
+  });
+
   it('does nothing for a first connection, which no drop came before', () => {
     seedSession('remote-a', { hostId: 'host-a' });
 
