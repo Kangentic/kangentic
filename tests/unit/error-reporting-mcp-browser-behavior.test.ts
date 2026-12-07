@@ -450,6 +450,26 @@ describe('withGuest reports a driver failure', () => {
       return pending;
     }
 
+    /** A lane takes no hold, so its capture times out with `hold: no_host` and both sides `none`. */
+    async function timeOutLaneCapture(): Promise<DriverResult<unknown>> {
+      browserPaneRegistry.detachAll();
+      browserPaneRegistry.register({
+        handle: 'lane_s', kind: 'lane', ownerSessionId: 's', taskId: 't', projectId: 'p', webContentsId: 7, url: null,
+      });
+      vi.mocked(webContents.fromId).mockReturnValue(uncompositedGuest(false) as never);
+      return captureUntilTimeout();
+    }
+
+    /** The payloads of the capture-count event alone: the first browser drive of a run also sends `feature_used`. */
+    function unavailableCaptureEvents(): unknown[] {
+      return trackEvent.mock.calls
+        .filter((call) => call[0] === 'browser_capture_unavailable')
+        .map((call) => call[1]);
+    }
+
+    /** Past the driver's wait for a late host gap line: nothing may still be pending after it. */
+    const PAST_ANY_GAP_WAIT_MS = 20_000;
+
     beforeEach(() => {
       vi.useFakeTimers();
       resetWakeClockForTests();
@@ -491,13 +511,6 @@ describe('withGuest reports a driver failure', () => {
     // DESKTOP-46's 0.62.0 event ran while the OS throttled the CPU, and no report
     // said by how much. The latest speed-limit-change value rides the report.
     describe('names the CPU speed limit the OS last advertised', () => {
-      /** The payloads of the capture-count event alone: the first browser drive of a run also sends `feature_used`. */
-      function unavailableCaptureEvents(): unknown[] {
-        return trackEvent.mock.calls
-          .filter((call) => call[0] === 'browser_capture_unavailable')
-          .map((call) => call[1]);
-      }
-
       async function timeOutPaneCapture(
         visibility: 'showing' | 'parked' = 'showing',
         hostWindow = { isMinimized: () => false, isVisible: () => true },
@@ -642,12 +655,6 @@ describe('withGuest reports a driver failure', () => {
       let appFocused: boolean;
       const hostTail = {};
 
-      function unavailableCaptureEvents(): unknown[] {
-        return trackEvent.mock.calls
-          .filter((call) => call[0] === 'browser_capture_unavailable')
-          .map((call) => call[1]);
-      }
-
       async function timeOutParkedCapture(): Promise<DriverResult<unknown>> {
         browserPaneRegistry.detachAll();
         browserPaneRegistry.register({
@@ -672,19 +679,16 @@ describe('withGuest reports a driver failure', () => {
         setAppNapActivitySource(null);
       });
 
-      // Red-green: the report was sent the moment the capture timed out, before the host's line
-      // could land, so this flip after the timeout is the case a synchronous read gets wrong.
-      it('counts it as not_scheduled, and sends nothing, when the host\'s gap line lands after the timeout', async () => {
-        const result = await timeOutParkedCapture();
-        expect(result).toMatchObject({ ok: false, error: { kind: 'driver-error' } });
-        expect(reportHandledError).not.toHaveBeenCalled();
-
-        hostGap = 'yes';
-        await vi.advanceTimersByTimeAsync(CAPTURE_HOST_GAP_WAIT_MS);
-
-        expect(reportHandledError).not.toHaveBeenCalled();
-        expect(unavailableCaptureEvents()).toEqual([{ shape: 'not_scheduled', surface: 'parked' }]);
-      });
+      /** The hold stays off a host hidden outright, so its capture times out with `hold: skipped_hidden`. */
+      async function timeOutHiddenHostCapture(): Promise<DriverResult<unknown>> {
+        browserPaneRegistry.detachAll();
+        browserPaneRegistry.register({
+          handle: 'pane_s', ownerSessionId: 's', taskId: 't', projectId: 'p', webContentsId: 7, url: null, visibility: 'parked',
+        });
+        vi.mocked(webContents.fromId).mockReturnValue(uncompositedGuest(true) as never);
+        vi.mocked(BrowserWindow.fromWebContents).mockReturnValue({ isMinimized: () => false, isVisible: () => false } as never);
+        return captureUntilTimeout();
+      }
 
       it('counts it at once when the host already wrote its gap line', async () => {
         appFocused = true;
@@ -696,8 +700,37 @@ describe('withGuest reports a driver failure', () => {
         expect(unavailableCaptureEvents()).toEqual([{ shape: 'not_scheduled', surface: 'parked' }]);
       });
 
-      it('reports it with host_gap=no once the wait runs out with no gap line', async () => {
-        await timeOutParkedCapture();
+      it('counts an unarmed lane at once when the host already wrote its gap line', async () => {
+        hostGap = 'yes';
+
+        await timeOutLaneCapture();
+
+        expect(reportHandledError).not.toHaveBeenCalled();
+        expect(unavailableCaptureEvents()).toEqual([{ shape: 'not_scheduled', surface: 'lane' }]);
+      });
+
+      // Any armed hold in the background is counted before the wait, so the wait covers an
+      // unarmed one: the hold stays off a host hidden outright, and a lane takes none.
+      const UNARMED_CAPTURES = [
+        { label: 'a host hidden outright', hold: 'skipped_hidden', surface: 'parked', timeOutCapture: timeOutHiddenHostCapture },
+        { label: 'a lane', hold: 'no_host', surface: 'lane', timeOutCapture: timeOutLaneCapture },
+      ];
+
+      // Red-green: the report was sent the moment the capture timed out, before the host's line
+      // could land, so this flip after the timeout is the case a synchronous read gets wrong.
+      it.each(UNARMED_CAPTURES)('counts $label as not_scheduled when the host\'s gap line lands after the timeout', async ({ surface, timeOutCapture }) => {
+        await timeOutCapture();
+        expect(reportHandledError).not.toHaveBeenCalled();
+
+        hostGap = 'yes';
+        await vi.advanceTimersByTimeAsync(CAPTURE_HOST_GAP_WAIT_MS);
+
+        expect(reportHandledError).not.toHaveBeenCalled();
+        expect(unavailableCaptureEvents()).toEqual([{ shape: 'not_scheduled', surface }]);
+      });
+
+      it.each(UNARMED_CAPTURES)('reports $label with host_gap=no once the wait runs out with no gap line', async ({ hold, timeOutCapture }) => {
+        await timeOutCapture();
         await vi.advanceTimersByTimeAsync(CAPTURE_HOST_GAP_WAIT_MS - 1_000);
         expect(reportHandledError).not.toHaveBeenCalled();
 
@@ -705,7 +738,7 @@ describe('withGuest reports a driver failure', () => {
 
         expect(unavailableCaptureEvents()).toEqual([]);
         expect(reportHandledError).toHaveBeenCalledTimes(1);
-        expect(reportedTags()).toMatchObject({ error_name: 'ScreenshotNotComposited', surface: 'parked', host_gap: 'no' });
+        expect(reportedTags()).toMatchObject({ error_name: 'ScreenshotNotComposited', hold, host_gap: 'no' });
       });
 
       it('reports it at once, with host_gap=no, with the app in front', async () => {
@@ -722,12 +755,13 @@ describe('withGuest reports a driver failure', () => {
 
         await timeOutParkedCapture();
 
-        // No advance past the capture bound: a 15 s wait for the gap line would still be pending.
+        // No activity held, so the armed hold is not counted and the report goes out at the timeout.
         expect(reportHandledError).toHaveBeenCalledTimes(1);
         expect(reportedTags()).toMatchObject({ error_name: 'ScreenshotNotComposited', host_gap: 'no' });
       });
 
       it('reports it at once, with host_gap=unknown, with no pty host stderr to read', async () => {
+        appFocused = true;
         setHostSchedulingGapSource(null);
 
         await timeOutParkedCapture();
@@ -737,18 +771,13 @@ describe('withGuest reports a driver failure', () => {
       });
     });
 
-    // DESKTOP-46 on 0.70.0: a parked pane on a visible host, the hold armed, and no hold call on
-    // either renderer returned (`host_hold=none guest_hold=none`), with the app in the background
-    // holding its App Nap activity. Neither renderer ran. The pty host's gap mark read `no`: it
-    // ran in that window, and it is not the process that draws.
-    describe('routes an armed timeout neither renderer answered, in the background, as not run', () => {
+    // DESKTOP-46 on 0.70.0, four events from one hidden Mac: the hold armed on a visible host, the
+    // app in the background holding its App Nap activity, and the pty host's gap mark reading `no`
+    // (it ran, and it is not the process that draws). One had neither hold side settled, the other
+    // three had both, or only the host. A settled hold says a renderer ran, not that the compositor
+    // drew while macOS treated the app as background, so any armed hold there is counted.
+    describe('routes an armed timeout in the background, with activity held, as not run', () => {
       let appFocused: boolean;
-
-      function unavailableCaptureEvents(): unknown[] {
-        return trackEvent.mock.calls
-          .filter((call) => call[0] === 'browser_capture_unavailable')
-          .map((call) => call[1]);
-      }
 
       async function timeOutParkedCapture(sides: { hostAnswers: boolean; guestAnswers: boolean }): Promise<DriverResult<unknown>> {
         browserPaneRegistry.detachAll();
@@ -774,49 +803,51 @@ describe('withGuest reports a driver failure', () => {
         setAppNapActivitySource(null);
       });
 
-      // Red-green: before the renderer check this waited on the pty host's gap line, which never
-      // came, and reported with host_gap=no.
-      it('counts it as not_scheduled at once, and sends nothing', async () => {
-        const result = await timeOutParkedCapture({ hostAnswers: false, guestAnswers: false });
+      const SIDE_SHAPES = [
+        { label: 'neither side settled', sides: { hostAnswers: false, guestAnswers: false }, hostHold: 'none', guestHold: 'none' },
+        { label: 'both sides settled', sides: { hostAnswers: true, guestAnswers: true }, hostHold: 'settled', guestHold: 'settled' },
+        { label: 'only the host settled', sides: { hostAnswers: true, guestAnswers: false }, hostHold: 'settled', guestHold: 'none' },
+        { label: 'only the guest settled', sides: { hostAnswers: false, guestAnswers: true }, hostHold: 'none', guestHold: 'settled' },
+      ];
+
+      // Red-green: before this, a settled side waited on the pty host's gap line, which never
+      // came, and reported with host_gap=no 15 s later. The advance past that wait is what shows it.
+      it.each(SIDE_SHAPES)('counts it as not_scheduled at once, and sends nothing, when $label', async ({ sides }) => {
+        const result = await timeOutParkedCapture(sides);
         expect(result).toMatchObject({ ok: false, error: { kind: 'driver-error' } });
-        await vi.advanceTimersByTimeAsync(CAPTURE_HOST_GAP_WAIT_MS);
+        await vi.advanceTimersByTimeAsync(PAST_ANY_GAP_WAIT_MS);
 
         expect(reportHandledError).not.toHaveBeenCalled();
         expect(unavailableCaptureEvents()).toEqual([{ shape: 'not_scheduled', surface: 'parked' }]);
       });
 
-      it.each([
-        { label: 'the host side settled', sides: { hostAnswers: true, guestAnswers: false } },
-        { label: 'the guest side settled', sides: { hostAnswers: false, guestAnswers: true } },
-      ])('still reports when $label', async ({ sides }) => {
-        await timeOutParkedCapture(sides);
-        await vi.advanceTimersByTimeAsync(CAPTURE_HOST_GAP_WAIT_MS);
+      // Red-green: a settled armed hold on a visible host under a limit below half now meets both
+      // rules in the background. Checking `armedCaptureInBackground` first counts it as not run.
+      it('counts it as cpu_limited, not not_scheduled, on a visible host under a limit below half', async () => {
+        noteCpuSpeedLimit(30);
 
-        expect(unavailableCaptureEvents()).toEqual([]);
-        expect(reportHandledError).toHaveBeenCalledTimes(1);
-        expect(reportedTags()).toMatchObject({ error_name: 'ScreenshotNotComposited', hold: 'armed', host_gap: 'no' });
+        await timeOutParkedCapture({ hostAnswers: true, guestAnswers: true });
+
+        expect(reportHandledError).not.toHaveBeenCalled();
+        expect(unavailableCaptureEvents()).toEqual([{ shape: 'cpu_limited', surface: 'parked' }]);
       });
 
-      it('still reports with the app in front', async () => {
+      it.each(SIDE_SHAPES)('still reports with the app in front when $label', async ({ sides, hostHold, guestHold }) => {
         appFocused = true;
 
-        await timeOutParkedCapture({ hostAnswers: false, guestAnswers: false });
+        await timeOutParkedCapture(sides);
 
         expect(unavailableCaptureEvents()).toEqual([]);
         expect(reportHandledError).toHaveBeenCalledTimes(1);
-        expect(reportedTags()).toMatchObject({ error_name: 'ScreenshotNotComposited', host_hold: 'none', guest_hold: 'none' });
+        expect(reportedTags()).toMatchObject({
+          error_name: 'ScreenshotNotComposited', hold: 'armed', host_hold: hostHold, guest_hold: guestHold,
+        });
       });
 
       // Red-green: a lane takes no hold, so both sides read `none` for a reason the OS has no part
       // in. Dropping the `armed` check counts it as not run, behind and held.
       it('still reports a capture whose hold is not armed, with the app behind and activity held', async () => {
-        browserPaneRegistry.detachAll();
-        browserPaneRegistry.register({
-          handle: 'lane_s', kind: 'lane', ownerSessionId: 's', taskId: 't', projectId: 'p', webContentsId: 7, url: null,
-        });
-        vi.mocked(webContents.fromId).mockReturnValue(uncompositedGuest(false) as never);
-
-        await captureUntilTimeout();
+        await timeOutLaneCapture();
         await vi.advanceTimersByTimeAsync(CAPTURE_HOST_GAP_WAIT_MS);
 
         expect(unavailableCaptureEvents()).toEqual([]);
