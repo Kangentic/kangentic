@@ -409,6 +409,15 @@ describe('freshJiraCredential', () => {
     expect(JSON.parse(String(refreshCall?.[1]?.body))).toEqual({ refresh_token: 'refresh-old' });
   });
 
+  it('dates the renewed pair from the clock it was given, not the wall clock', async () => {
+    const stale = oauthCredential({ expiresAt: new Date(NOW + 60_000).toISOString() });
+    storedCredentials.sites[SITE] = stale;
+    const fetchImpl = fakeFetch({ refresh: () => json(200, rotated) });
+    const renewed = await freshJiraCredential(stale, {}, { fetchImpl, now: () => NOW });
+    expect(renewed.savedAt).toBe(new Date(NOW).toISOString());
+    expect(renewed.expiresAt).toBe(new Date(NOW + 3600 * 1000).toISOString());
+  });
+
   it('reads a 4xx with an OAuth error as a refusal, and an outage or rate limit as unavailable', async () => {
     const stale = oauthCredential({ expiresAt: new Date(NOW - 1).toISOString() });
     storedCredentials.sites[SITE] = stale;
