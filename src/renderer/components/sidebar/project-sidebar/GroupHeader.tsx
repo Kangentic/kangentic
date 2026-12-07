@@ -5,6 +5,7 @@ import { useLingui } from '@lingui/react/macro';
 import { CountBadge } from '../../CountBadge';
 import { Tooltip } from '../../Tooltip';
 import type { ProjectGroup } from '../../../../shared/types';
+import { groupHeaderId } from './sidebar-drop';
 
 export interface GroupHeaderProps {
   group: ProjectGroup;
@@ -27,7 +28,7 @@ export function GroupHeader({
 }: GroupHeaderProps) {
   const { t } = useLingui();
   const groupName = group.name;
-  const { setNodeRef, isOver } = useDroppable({ id: `group:${group.id}` });
+  const { setNodeRef, isOver } = useDroppable({ id: groupHeaderId(group.id) });
   const [editName, setEditName] = useState(group.name);
   const inputRef = useRef<HTMLInputElement>(null);
 
