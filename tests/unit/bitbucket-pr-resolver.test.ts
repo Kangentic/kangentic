@@ -406,6 +406,22 @@ describe.each(FLAVORS)('$label sign-in and refusals', (flavor) => {
     await expect(bitbucketPRConnector.resolveByNumber!('/repo', 31)).resolves.toBeNull();
     expect(state.requests).toEqual([]);
   });
+
+  // A task's pull request in another repository: the checkout's remote says nothing about it.
+  it('reads a pull request by its URL in the repository the URL names, whatever the checkout\'s remote is', async () => {
+    state.remotes = ['https://github.com/owner/repo.git'];
+    answer('GET', flavor.pullRequestRoute(31), flavor.rawPullRequest({ state: 'MERGED' }));
+    await expect(bitbucketPRConnector.resolveByUrl!(flavor.webPullRequestUrl(31), '/repo'))
+      .resolves.toMatchObject({ number: 31, state: 'merged' });
+    await expect(bitbucketPRConnector.resolveByUrl!(flavor.webPullRequestUrl(99), '/repo')).resolves.toBeNull();
+  });
+
+  it('asks for a sign-in on the URL\'s server, never reading a missing one as "no PR"', async () => {
+    state.credentials = {};
+    await expect(bitbucketPRConnector.resolveByUrl!(flavor.webPullRequestUrl(31), '/repo'))
+      .rejects.toBeInstanceOf(PRSignInRequiredError);
+    expect(state.requests).toEqual([]);
+  });
 });
 
 describe('commit lookup refusals', () => {

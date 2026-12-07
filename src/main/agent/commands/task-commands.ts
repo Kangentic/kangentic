@@ -931,7 +931,7 @@ export const handleLinkPr: CommandHandler = async (
     if (prNumber == null || !isConnectorPullRequestUrl(prUrl)) {
       return {
         success: false,
-        error: `prUrl ${JSON.stringify(params.prUrl)} is not a pull request link Kangentic can read. Pass a GitHub, GitLab or Azure DevOps pull request URL, such as https://github.com/owner/repo/pull/123.`,
+        error: `prUrl ${JSON.stringify(params.prUrl)} is not a pull request link Kangentic can read. Pass a GitHub, GitLab, Azure DevOps or Bitbucket pull request URL, such as https://github.com/owner/repo/pull/123.`,
       };
     }
     if (prUrl !== task.pr_url || prNumber !== task.pr_number) {

@@ -165,6 +165,7 @@ describe('every connector claims only its own pull request URLs', () => {
       url: 'https://dev.azure.com/contoso/Web%20App/_git/web/pullrequest/5',
       remote: 'git@ssh.dev.azure.com:v3/contoso/Web%20App/web',
     },
+    Bitbucket: { url: 'https://bitbucket.org/acme/web/pull-requests/7', remote: 'git@bitbucket.org:acme/web.git' },
   };
 
   it('covers every connector that reads a pull request by its URL', () => {
@@ -216,11 +217,11 @@ describe('every connector claims only its own pull request URLs', () => {
   });
 
   it('a URL no connector reads is never foreign', () => {
-    expect(isForeignPullRequest('https://bitbucket.org/acme/web/pull-requests/1', ['git@github.com:acme/other.git'])).toBe(false);
+    expect(isForeignPullRequest('https://codeberg.org/acme/web/pulls/1', ['git@github.com:acme/other.git'])).toBe(false);
   });
 
   it('no connector claims an issue URL or another site', () => {
-    for (const url of ['https://github.com/acme/web/issues/3', 'https://bitbucket.org/owner/repo/pull-requests/1', 'not a url']) {
+    for (const url of ['https://github.com/acme/web/issues/3', 'https://codeberg.org/owner/repo/pulls/1', 'not a url']) {
       for (const connector of registeredPRConnectors) {
         expect(connector.pullRequestRepository?.(url) ?? null).toBeNull();
       }

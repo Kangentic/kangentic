@@ -7,10 +7,12 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
+  bitbucketRepositoryKey,
   bitbucketRepositoryRoute,
   bitbucketRepositoryWebUrl,
   buildBitbucketCommitWebUrl,
   firstBitbucketRemote,
+  parseBitbucketPullRequestUrl,
   parseBitbucketRemote,
 } from '../../src/main/pr/adapters/bitbucket/bitbucket-remote';
 
@@ -103,6 +105,61 @@ describe('other hosts', () => {
   it('takes the first Bitbucket remote among several', () => {
     expect(firstBitbucketRemote(['https://github.com/owner/repo.git', 'git@bitbucket.org:acme/web.git'], NONE)?.owner).toBe('acme');
     expect(firstBitbucketRemote(['https://github.com/owner/repo.git'], NONE)).toBeNull();
+  });
+});
+
+/**
+ * A pull request URL read back into its repository (resolve by URL). The key
+ * decides whether a task's PR is the project's own or another repository's, so a
+ * URL and a remote of one repository must key alike.
+ */
+describe('pull request URLs', () => {
+  const keyOfUrl = (url: string, connected = NONE) => {
+    const parsed = parseBitbucketPullRequestUrl(url, connected);
+    return parsed ? bitbucketRepositoryKey(parsed.remote) : null;
+  };
+  const keyOfRemote = (remoteUrl: string) => bitbucketRepositoryKey(parseBitbucketRemote(remoteUrl, NONE)!);
+
+  it.each([
+    'https://bitbucket.org/Acme/Web/pull-requests/7',
+    'https://www.bitbucket.org/acme/web/pull-requests/7/diff?w=1#comment-2',
+  ])('reads %s as pull request 7 of Cloud\'s acme/web', (url) => {
+    expect(parseBitbucketPullRequestUrl(url, NONE)).toEqual({
+      remote: { flavor: 'cloud', hostName: 'bitbucket.org', webBase: 'https://bitbucket.org', owner: 'acme', repo: 'web' },
+      number: 7,
+    });
+  });
+
+  it('keeps a Data Center port and context path in the web base, and out of the key', () => {
+    const url = 'https://bitbucket.example.com:8443/stash/projects/PROJ/repos/app/pull-requests/12/overview';
+    expect(parseBitbucketPullRequestUrl(url, NONE)).toEqual({
+      remote: { flavor: 'data-center', hostName: 'bitbucket.example.com', webBase: 'https://bitbucket.example.com:8443/stash', owner: 'PROJ', repo: 'app' },
+      number: 12,
+    });
+    expect(keyOfUrl(url)).toBe(keyOfRemote('ssh://git@bitbucket.example.com:7999/proj/app.git'));
+    expect(keyOfUrl(url)).toBe(keyOfRemote('https://bitbucket.example.com:8443/stash/scm/proj/app.git'));
+  });
+
+  it('reads a personal repository under /users as its ~slug project', () => {
+    expect(keyOfUrl('https://bitbucket.example.com/users/Dev/repos/notes/pull-requests/1'))
+      .toBe(keyOfRemote('https://bitbucket.example.com/scm/~dev/notes.git'));
+  });
+
+  it('claims a server with no "bitbucket" in its name only once it is connected', () => {
+    const url = 'https://code.example.com/projects/PROJ/repos/app/pull-requests/3';
+    expect(keyOfUrl(url)).toBeNull();
+    expect(keyOfUrl(url, new Map([['code.example.com', 'https://code.example.com']]))).toBe('code.example.com/proj/app');
+  });
+
+  it.each([
+    'https://bitbucket.org/acme/web/pull-requests/new?source=feature',
+    'https://bitbucket.org/acme/web/pull-requests/',
+    'https://bitbucket.org/acme/web/extra/pull-requests/1',
+    'https://bitbucket.example.com/acme/web/pull-requests/1',
+    'https://github.com/projects/PROJ/repos/app/pull-requests/1',
+    'https://github.com/acme/web/pull/1',
+  ])('leaves %s alone', (url) => {
+    expect(parseBitbucketPullRequestUrl(url, NONE)).toBeNull();
   });
 });
 
