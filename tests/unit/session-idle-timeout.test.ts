@@ -246,7 +246,6 @@ function createMockContext() {
       markStartBlocked: vi.fn(),
       retireRefusedStart: vi.fn(),
       // Read when a pause settles a queued record.
-      isResuming: vi.fn(() => false),
       // Whether the launch gets its one retry. No, unless a test says so.
       mayRetryLaunch: vi.fn((_sessionId?: string) => false),
       // A shell that died before its typed line ran. No, unless a test says so.

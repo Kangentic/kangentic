@@ -608,8 +608,10 @@ export function isLiveSession(session: Session | undefined): boolean {
  *
  * - `suspend`: record has an `agent_session_id` and was running/exited - mark
  *    suspended so the next resume can use `--resume`.
- * - `exit-queued`: record was queued (never started Claude CLI) - mark exited
- *    instead of suspended to avoid a doomed `--resume` next time.
+ * - `exit-queued`: record was queued, so no CLI ran under it in this launch.
+ *    `settleQueuedRecord` reads the row and decides what it becomes: a queued
+ *    resume and a queued fresh start are kept suspended, a record with no id
+ *    exits. The name predates that and is kept for its callers.
  * - `noop`: record is missing, already suspended/exited, or has no agent
  *    session id (nothing to mirror).
  */

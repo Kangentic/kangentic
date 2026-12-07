@@ -5,9 +5,11 @@
  *
  * - A resume that cannot be prepared because the host cannot be asked keeps the conversation resumable.
  *   This is the case a link that is down reaches: preparation needs the host's details first.
- * - A spawn that THROWS for a remote task keeps the record resumable, where one on this computer that
- *   throws still retires it. A PTY spawn that reaches the host and fails does not throw: it resolves with
- *   an exited session (`handleSpawnFailure`), which is the same for a local task and not covered here.
+ * - A spawn that THROWS for a remote task keeps the record resumable, whether it was a resume or a
+ *   fresh start: the host may hold what this computer cannot see. On this computer a resume that throws
+ *   is kept too, and only a fresh start, which has no conversation to keep, is still retired.
+ *   A PTY spawn that reaches the host and fails does not throw: it resolves with an exited session
+ *   (`handleSpawnFailure`), which is the same for a local task and not covered here.
  * - Neither touches the task row, spawns an agent beside the paused one, or demotes a worktree.
  *
  * What a user loses if it breaks: they close the laptop on a train, reopen Kangentic with the host out of
@@ -159,7 +161,7 @@ function makeLane(): Swimlane {
   } as Swimlane;
 }
 
-function preparedSpawn(remote: boolean) {
+function preparedSpawn(remote: boolean, resumed = true) {
   return {
     ok: true,
     data: {
@@ -175,7 +177,7 @@ function preparedSpawn(remote: boolean) {
       extraEnv: null,
       appliedModel: null,
       appliedEffort: null,
-      resumed: true,
+      resumed,
       rematchedRecordId: null,
       prompt: null,
       startOver: null,
@@ -255,13 +257,25 @@ describe('startup recovery of a task on a host that cannot be reached', () => {
     expect(taskRepoUpdateMock).not.toHaveBeenCalled();
   });
 
-  it('still retires the record when a spawn on this computer throws: the behavior a local project always had', async () => {
-    prepareAgentSpawnMock.mockResolvedValue(preparedSpawn(false));
+  it('keeps a fresh start on the host resumable when its spawn throws, where one on this computer is retired', async () => {
+    prepareAgentSpawnMock.mockResolvedValue(preparedSpawn(true, false));
+    const sessionManager = makeSessionManager();
+    sessionManager.spawn.mockRejectedValue(new Error('Kangentic has no connection to host-1 right now'));
+
+    await runRecovery(sessionManager);
+
+    expect(retireRecordMock).not.toHaveBeenCalled();
+    expect(sessionManager.registerSuspendedPlaceholder).toHaveBeenCalledWith(expect.objectContaining({ taskId: 'task-1' }));
+  });
+
+  it('still retires the record when a fresh start on this computer throws: it has no conversation to keep', async () => {
+    prepareAgentSpawnMock.mockResolvedValue(preparedSpawn(false, false));
     const sessionManager = makeSessionManager();
     sessionManager.spawn.mockRejectedValue(new Error('spawn ENOENT'));
 
     await runRecovery(sessionManager);
 
     expect(retireRecordMock).toHaveBeenCalledWith(expect.anything(), 'record-1');
+    expect(sessionManager.registerSuspendedPlaceholder).not.toHaveBeenCalled();
   });
 });

@@ -76,7 +76,6 @@ function makeContext() {
     sessionManager: {
       drainQueue: vi.fn(),
       columnBlocks: vi.fn(() => false),
-      isResuming: vi.fn(() => false),
       holdColumnSlot: vi.fn(() => () => undefined),
       suspend: vi.fn(async () => {}),
       getSession: vi.fn(() => null),

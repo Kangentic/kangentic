@@ -517,13 +517,12 @@ describe('resumeSuspendedSessions: spawn carries correct isolated_swimlane_id', 
     expect(spawnArg.isolatedSwimlaneId).toBe('lane-review');
   });
 
-  it('recovery spawn passes resuming: true so the activity engine seeds idle, not thinking', async () => {
+  it('a recovered resume is registered as resuming, so the activity engine seeds idle, not thinking', async () => {
     // The activity-indicator feature seeds a FRESH task spawn as 'thinking'
-    // (performSpawn: !input.resuming && !input.transient). A recovered session
-    // carries no prompt (prepare-spawn: prompt undefined), so it must come up
-    // idle - the recovery spawn input sets resuming: true to suppress the
-    // thinking seed. Without it, every restart shows a false green "active"
-    // indicator on recovered tasks.
+    // (performSpawn: !input.resuming && !input.transient). A recovered resume
+    // waits at its prompt, so it must come up idle: the recovery spawn input
+    // carries the preparation's own `resumed` as `resuming`. Without it, every
+    // restart shows a false green "active" indicator on recovered tasks.
     const mainRecord = makeRecord({
       id: 'record-main',
       isolated_swimlane_id: null,
@@ -547,6 +546,7 @@ describe('resumeSuspendedSessions: spawn carries correct isolated_swimlane_id', 
         statusOutputPath: '/project/.kangentic/sessions/new-record-id/status.json',
         eventsOutputPath: '/project/.kangentic/sessions/new-record-id/events.jsonl',
         extraEnv: null,
+        resumed: true,
       },
     });
 

@@ -418,7 +418,7 @@ process, a path tested against the wrong disk, an environment that overwrites th
   others alone; `tests/unit/remote-hosting-status.test.ts` that the hook fires once per host per run.
 - **Test (link down):** `tests/unit/remote-link-down-no-mutation.test.ts` runs cold-open recovery
   with the host out of reach and asserts a paused remote task stays paused, whether the resume fails
-  to prepare (the case a down link reaches) or the spawn throws, and that a local spawn that throws
+  to prepare (the case a down link reaches) or the spawn throws, a fresh start included, and that a local fresh start that throws
   still retires its record. A PTY spawn that reaches the host and fails resolves as an exited session
   for local and remote alike, and is not covered.
   **Gap:** the other board operations (prune, stale-resource cleanup, auto-spawn) have no remote

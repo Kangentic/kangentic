@@ -161,7 +161,6 @@ function makeContext(taskRepo: { getById: ReturnType<typeof vi.fn>; update: Retu
     currentProjectId: PROJECT_ID,
     currentProjectPath: PROJECT_PATH,
     sessionManager: {
-      isResuming: vi.fn(() => false),
       getUsageCache: vi.fn(() => ({})),
       getEventsForSession: vi.fn(() => []),
     },
@@ -238,7 +237,7 @@ describe('applySuspendDbWrites writes the session\'s own record, not the task\'s
     expect(taskRepo.update).toHaveBeenCalledWith({ id: TASK_ID, session_id: null });
   });
 
-  it('action "exit-queued": a queued own record is exited even when the other track\'s newest record is running', () => {
+  it('action "exit-queued": a queued own record is settled even when the other track\'s newest record is running', () => {
     taskRepo.getById.mockReturnValue(makeTask());
     const context = makeContext(taskRepo);
     hoisted.findByAnyId.mockImplementation((sessionId) => (
@@ -251,7 +250,7 @@ describe('applySuspendDbWrites writes the session\'s own record, not the task\'s
     applySuspendDbWrites(context as never, PROJECT_ID, TASK_ID, 'user');
 
     expect(vi.mocked(settleQueuedRecord)).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(settleQueuedRecord)).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ id: 'rec-own-queued' }), false, 'user');
+    expect(vi.mocked(settleQueuedRecord)).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ id: 'rec-own-queued' }), 'user', 'keep');
     // The other track's running record is never captured or suspended.
     expect(vi.mocked(captureSessionMetrics)).not.toHaveBeenCalled();
     expect(hoisted.captureGitChurn).not.toHaveBeenCalled();

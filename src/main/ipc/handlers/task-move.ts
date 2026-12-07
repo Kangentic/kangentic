@@ -41,7 +41,7 @@ import { trackMilestone } from '../../analytics/usage';
 import { getDevPortForTask } from '../../dev-ports/dev-port-allocator';
 import { parseModelId } from '../../../shared/model-id';
 import { captureSessionMetrics, refineTranscriptTokens, refineTranscriptToolCounts } from './session-metrics';
-import { markRecordSuspended, settleQueuedRecord } from '../../transition-engine/session-lifecycle';
+import { endKeptFreshStart, markRecordSuspended, settleQueuedRecord } from '../../transition-engine/session-lifecycle';
 import type { IpcContext } from '../ipc-context';
 import { isAbortError } from '../../../shared/abort-utils';
 import { isProjectFolderMissing } from '../../git/worktree-errors';
@@ -192,7 +192,8 @@ async function suspendLiveSessionForRespawn(args: {
       captureGitChurn(task, sessionRepo, usageHistoryRepo, currentRecord.id, projectPath, defaultBaseBranch);
       markRecordSuspended(sessionRepo, currentRecord.id, 'system');
     } else if (currentRecord && currentRecord.status === 'queued') {
-      settleQueuedRecord(sessionRepo, currentRecord, context.sessionManager.isResuming(liveSessionId), 'system');
+      // A respawn builds its own opening, so a fresh start that never ran ends here.
+      settleQueuedRecord(sessionRepo, currentRecord, 'system', 'end');
     }
     await context.sessionManager.suspend(liveSessionId);
     tasks.update({ id: taskId, session_id: null, ...additionalTaskUpdates });
@@ -1176,7 +1177,9 @@ export async function handleTaskMove(
             markRecordSuspended(sessionRepo, record.id, 'system');
             console.log(`[TASK_MOVE] Suspended session record ${record.id.slice(0, 8)} for task ${task.id.slice(0, 8)}`);
           } else if (record && record.status === 'queued') {
-            settleQueuedRecord(sessionRepo, record, context.sessionManager.isResuming(task.session_id), 'system');
+            // The task left the column it waited in: a fresh start that never
+            // ran ends, and the destination builds its own opening.
+            settleQueuedRecord(sessionRepo, record, 'system', 'end');
             console.log(`[TASK_MOVE] Settled queued session record ${record.id.slice(0, 8)} for task ${task.id.slice(0, 8)}`);
           }
           await context.sessionManager.suspend(task.session_id);
@@ -1284,11 +1287,22 @@ export async function handleTaskMove(
             captureGitChurn(task, sessionRepo, usageHistoryRepo, record.id, resolvedProjectPath, effectiveDefaultBranch);
             markRecordSuspended(sessionRepo, record.id, 'system');
           } else if (record && record.status === 'queued') {
-            settleQueuedRecord(sessionRepo, record, context.sessionManager.isResuming(task.session_id), 'system');
+            // A column that starts no agent must not show a Resume that opens
+            // on the column the task just left, so a fresh start that never
+            // ran ends here.
+            settleQueuedRecord(sessionRepo, record, 'system', 'end');
           }
           await context.sessionManager.suspend(task.session_id);
           tasks.update({ id: task.id, session_id: null });
           console.log(`[TASK_MOVE] Suspended session for task ${task.id.slice(0, 8)} (target column has auto_spawn=false)`);
+        } else {
+          // The same holds for a fresh start a pause or a quit already kept
+          // for Resume in the column it queued in. Ended here, Resume in this
+          // column starts fresh on this column's own opening.
+          const latestRecord = sessionRepo.getLatestForTask(task.id);
+          if (latestRecord && endKeptFreshStart(sessionRepo, latestRecord)) {
+            console.log(`[TASK_MOVE] Ended kept fresh start ${latestRecord.id.slice(0, 8)} for task ${task.id.slice(0, 8)} (target column has auto_spawn=false)`);
+          }
         }
         // A non-spawning column still runs its enter rows, as To Do and Done
         // do above. Only `send_message` needs the agent, and `canColumnRun`

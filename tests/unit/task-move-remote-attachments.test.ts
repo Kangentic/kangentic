@@ -185,7 +185,7 @@ function makeContext() {
     boardEvents: { emitBoardChanged: vi.fn() },
     mainWindow: { isDestroyed: vi.fn(() => false), webContents: { send: vi.fn() } },
     sessionManager: {
-      drainQueue: vi.fn(), columnBlocks: vi.fn(() => false), isResuming: vi.fn(() => false), holdColumnSlot: vi.fn(() => () => undefined),
+      drainQueue: vi.fn(), columnBlocks: vi.fn(() => false), holdColumnSlot: vi.fn(() => () => undefined),
       removeByTaskId: vi.fn(), killByTaskId: vi.fn(), listSessions: vi.fn(() => []), suspend: vi.fn(async () => {}),
       getSession: vi.fn((id: string) => ({ id, status: 'running' })), awaitInputReady: vi.fn(async () => true), pasteQueuesMidTurn: vi.fn(() => false),
       isAgentLaunching: vi.fn(() => false), awaitAgentLaunched: vi.fn(async () => true),

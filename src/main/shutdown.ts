@@ -239,10 +239,13 @@ export function syncShutdownCleanup(dependencies: ShutdownDependencies): PtyKill
               if (sessionManager.agentNeverRan(session.id)) sessionRepo.markAgentNeverRan(record.id);
               taskRepo.update({ id: session.taskId, session_id: null });
             } else if (record && record.status === 'queued') {
-              // A queued fresh start never ran, so it exits with nothing to
-              // resume. A queued resume stays resumable, or a task waiting its
-              // turn in a column would relaunch without its conversation.
-              settleQueuedRecord(sessionRepo, record, session.resuming, 'system');
+              // The task is still owed its agent, so the record stays. A
+              // queued resume keeps its conversation, or a task waiting its
+              // turn in a column would relaunch without it. A queued fresh
+              // start keeps its never-ran mark and its prompt, which the next
+              // launch opens on, as it does after a crash. The row decides
+              // which it is, never the session's own flag.
+              settleQueuedRecord(sessionRepo, record, 'system', 'keep');
               taskRepo.update({ id: session.taskId, session_id: null });
             }
           }

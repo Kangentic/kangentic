@@ -224,7 +224,6 @@ function createContext(registry: RegistryRow[]) {
     sessionManager: {
       drainQueue: vi.fn(),
       columnBlocks: vi.fn(() => false),
-      isResuming: vi.fn(() => false),
       holdColumnSlot: vi.fn(() => () => undefined),
       listSessions: vi.fn(() => registry),
       hasSessionForTask: vi.fn((taskId: string) => registry.some((row) => row.taskId === taskId)),

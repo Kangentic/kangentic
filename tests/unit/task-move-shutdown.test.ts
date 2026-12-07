@@ -60,10 +60,16 @@ const { queuedRecordState } = vi.hoisted(() => ({
       task_id: string;
       status: string;
       agent_session_id: string | null;
+      /** Set at the insert of a queued launch that minted its id: what makes it a fresh start. */
+      agent_never_ran_at: string | null;
       session_type: string;
       started_at: string;
       suspended_by: string | null;
+      /** Set when a launch failed: such a row keeps its prompt wherever the task goes. */
+      launch_failed_at?: string | null;
     },
+    /** True when getLatestForTask should answer with `record` (a task with no live session). */
+    latestIsRecord: false,
   },
 }));
 vi.mock('../../src/main/db/repositories/session-repository', () => ({
@@ -71,7 +77,7 @@ vi.mock('../../src/main/db/repositories/session-repository', () => ({
     // No own-record row unless a test seeds one, so the capture sites fall
     // back to getLatestForTask.
     findByAnyId = vi.fn(() => queuedRecordState.record ?? undefined);
-    getLatestForTask = vi.fn(() => null);
+    getLatestForTask = vi.fn(() => (queuedRecordState.latestIsRecord ? queuedRecordState.record : null));
     getSummaryForTask = vi.fn(() => null);
     updateGitStats = vi.fn();
     // Mirrors the real compare-and-set: moves the seeded record only when its
@@ -242,7 +248,6 @@ interface MockSessionManager {
   suspend: ReturnType<typeof vi.fn>;
   drainQueue: ReturnType<typeof vi.fn>;
   columnBlocks: ReturnType<typeof vi.fn>;
-  isResuming: ReturnType<typeof vi.fn>;
   getSession: ReturnType<typeof vi.fn>;
   findLiveSessionByTaskId: ReturnType<typeof vi.fn>;
 }
@@ -323,7 +328,6 @@ function makeSessionManager(): MockSessionManager {
     suspend: vi.fn(async () => {}),
     drainQueue: vi.fn(),
     columnBlocks: vi.fn(() => false),
-    isResuming: vi.fn(() => false),
     // Phase 1 reconciles task.session_id against the registry before the
     // Priority ladder; a live row for the pointed-at id keeps these fixtures
     // on the branches they exercise.
@@ -677,17 +681,18 @@ describe('handleTaskMove shutdown protection', () => {
 // ---------------------------------------------------------------------------
 // A task queued for its column's slot has a session record in 'queued' that
 // never ran. Moving it to a column that parks it (Done, or a column with
-// auto_spawn off) settles that record through settleQueuedRecord, which keys on
-// sessionManager.isResuming(<pty session id>):
+// auto_spawn off) settles that record through settleQueuedRecord, which reads
+// what the record is off its row, never off the session:
 //   - a queued RESUME keeps its conversation: the record ends 'suspended' with
 //     agent_session_id intact, so the task comes back to the same conversation;
-//   - a queued FRESH start never ran: it ends 'exited' and gives up the id
-//     minted for it, since no CLI wrote that conversation and a later spawn
-//     would --resume into "No conversation found".
+//   - a queued FRESH start never ran: a move ends its wait, so it ends 'exited'
+//     and gives up the id minted for it, since no CLI wrote that conversation
+//     and a later spawn would --resume into "No conversation found".
 // Both records carry a non-null agent_session_id (a fresh start has a minted
-// one), so isResuming is the only thing separating the two outcomes. The
-// resume-side assertions fail if the handler goes back to marking the record
-// exited; the fresh-side ones guard against always suspending.
+// one), so the never-ran mark the insert put on the fresh start is the only
+// thing separating the two outcomes. The resume-side assertions fail if the
+// handler goes back to marking the record exited; the fresh-side ones fail if
+// a move keeps a fresh start the way a quit does.
 // task-move.ts also settles a queued record in suspendLiveSessionForRespawn
 // (the settings/handoff respawn). That call is reachable only through
 // task-move-settings-restart.test.ts's prepareInjectionPlan stub and is not
@@ -699,12 +704,13 @@ describe('handleTaskMove settles a queued session record when it parks the task'
   const QUEUED_RECORD_ID = 'record-queued-001';
   const MINTED_AGENT_SESSION_ID = 'agent-conversation-abc';
 
-  function seedQueuedRecord(): void {
+  function seedQueuedRecord(kind: 'resume' | 'fresh-start'): void {
     queuedRecordState.record = {
       id: QUEUED_RECORD_ID,
       task_id: 'task-aaa00001',
       status: 'queued',
       agent_session_id: MINTED_AGENT_SESSION_ID,
+      agent_never_ran_at: kind === 'fresh-start' ? '2026-01-01T00:00:00.000Z' : null,
       session_type: 'claude_agent',
       started_at: '2026-01-01T00:00:00.000Z',
       suspended_by: null,
@@ -712,7 +718,8 @@ describe('handleTaskMove settles a queued session record when it parks the task'
   }
 
   /** Move the queued task into `targetLane` and return the context. */
-  async function moveQueuedTask(targetLane: Swimlane, resuming: boolean) {
+  async function moveQueuedTask(targetLane: Swimlane, kind: 'resume' | 'fresh-start') {
+    seedQueuedRecord(kind);
     const sourceLane = makeSwimlane(SOURCE_LANE_ID, { role: 'todo' });
     const swimlaneRepo = makeSwimlaneRepo([sourceLane, targetLane]);
     const task = makeTask({
@@ -725,9 +732,9 @@ describe('handleTaskMove settles a queued session record when it parks the task'
       setWorktreeSkipReason: vi.fn(),
     };
     const context = makeContext(taskRepo, swimlaneRepo);
-    context.sessionManager.getSession.mockImplementation((id: string) => ({ id, status: 'queued' }));
-    // Keyed on the PTY session id so a call with any other id reads as fresh.
-    context.sessionManager.isResuming.mockImplementation((id: string) => resuming && id === QUEUED_PTY_SESSION_ID);
+    // The session says the opposite of the row: a flag that drifted
+    // must not reach the record.
+    context.sessionManager.getSession.mockImplementation((id: string) => ({ id, status: 'queued', resuming: kind !== 'resume' }));
 
     await handleTaskMove(context as never, {
       taskId: task.id,
@@ -742,20 +749,19 @@ describe('handleTaskMove settles a queued session record when it parks the task'
     vi.clearAllMocks();
     mockIsShuttingDown.mockReturnValue(false);
     ipcHandlers.clear();
-    seedQueuedRecord();
   });
 
   afterEach(() => {
     queuedRecordState.record = null;
+    queuedRecordState.latestIsRecord = false;
   });
 
   describe('Done column', () => {
     const doneLane = () => makeSwimlane('lane-done', { role: 'done', auto_spawn: false });
 
     it('keeps the conversation of a queued resume: suspended, agent_session_id intact', async () => {
-      const { context, taskRepo } = await moveQueuedTask(doneLane(), true);
+      const { context, taskRepo } = await moveQueuedTask(doneLane(), 'resume');
 
-      expect(context.sessionManager.isResuming).toHaveBeenCalledWith(QUEUED_PTY_SESSION_ID);
       expect(queuedRecordState.record?.status).toBe('suspended');
       expect(queuedRecordState.record?.agent_session_id).toBe(MINTED_AGENT_SESSION_ID);
       expect(queuedRecordState.record?.suspended_by).toBe('system');
@@ -765,9 +771,8 @@ describe('handleTaskMove settles a queued session record when it parks the task'
     });
 
     it('exits a queued fresh start and gives up its minted agent_session_id', async () => {
-      const { context } = await moveQueuedTask(doneLane(), false);
+      await moveQueuedTask(doneLane(), 'fresh-start');
 
-      expect(context.sessionManager.isResuming).toHaveBeenCalledWith(QUEUED_PTY_SESSION_ID);
       expect(queuedRecordState.record?.status).toBe('exited');
       expect(queuedRecordState.record?.agent_session_id).toBeNull();
     });
@@ -777,9 +782,8 @@ describe('handleTaskMove settles a queued session record when it parks the task'
     const parkingLane = () => makeSwimlane('lane-review', { role: null, auto_spawn: false });
 
     it('keeps the conversation of a queued resume: suspended, agent_session_id intact', async () => {
-      const { context, taskRepo } = await moveQueuedTask(parkingLane(), true);
+      const { context, taskRepo } = await moveQueuedTask(parkingLane(), 'resume');
 
-      expect(context.sessionManager.isResuming).toHaveBeenCalledWith(QUEUED_PTY_SESSION_ID);
       expect(queuedRecordState.record?.status).toBe('suspended');
       expect(queuedRecordState.record?.agent_session_id).toBe(MINTED_AGENT_SESSION_ID);
       expect(queuedRecordState.record?.suspended_by).toBe('system');
@@ -788,11 +792,81 @@ describe('handleTaskMove settles a queued session record when it parks the task'
     });
 
     it('exits a queued fresh start and gives up its minted agent_session_id', async () => {
-      const { context } = await moveQueuedTask(parkingLane(), false);
+      await moveQueuedTask(parkingLane(), 'fresh-start');
 
-      expect(context.sessionManager.isResuming).toHaveBeenCalledWith(QUEUED_PTY_SESSION_ID);
       expect(queuedRecordState.record?.status).toBe('exited');
       expect(queuedRecordState.record?.agent_session_id).toBeNull();
+    });
+
+    // A pause or a quit kept a queued fresh start as 'suspended' for Resume in
+    // the column it queued in. The task has no live session now, so the move
+    // finds the row through getLatestForTask. Its prompt was built for the old
+    // column, so a Resume here must not open on it.
+    describe('a task with no live session whose latest record was kept by a pause or a quit', () => {
+      function seedKeptRecord(overrides: {
+        agent_never_ran_at: string | null;
+        launch_failed_at?: string | null;
+      }): void {
+        queuedRecordState.record = {
+          id: QUEUED_RECORD_ID,
+          task_id: 'task-aaa00001',
+          status: 'suspended',
+          agent_session_id: 'minted-id',
+          agent_never_ran_at: overrides.agent_never_ran_at,
+          launch_failed_at: overrides.launch_failed_at ?? null,
+          session_type: 'claude_agent',
+          started_at: '2026-01-01T00:00:00.000Z',
+          suspended_by: 'user',
+        };
+        queuedRecordState.latestIsRecord = true;
+      }
+
+      async function moveSessionlessTaskIntoParkingLane(): Promise<void> {
+        const parkingLane = makeSwimlane('lane-review', { role: null, auto_spawn: false });
+        const sourceLane = makeSwimlane(SOURCE_LANE_ID, { role: 'todo' });
+        const task = makeTask({ id: 'task-aaa00001', swimlane_id: SOURCE_LANE_ID, session_id: null });
+        const taskRepo = {
+          ...makeTaskRepo(task),
+          setWorktreeSkipReason: vi.fn(),
+        };
+        const context = makeContext(taskRepo, makeSwimlaneRepo([sourceLane, parkingLane]));
+
+        await handleTaskMove(context as never, {
+          taskId: task.id,
+          targetSwimlaneId: parkingLane.id,
+          targetPosition: 0,
+        }, 'renderer');
+      }
+
+      it('ends a kept fresh start and gives up its minted agent_session_id', async () => {
+        seedKeptRecord({ agent_never_ran_at: '2026-01-01T00:00:00.000Z' });
+
+        await moveSessionlessTaskIntoParkingLane();
+
+        expect(queuedRecordState.record?.status).toBe('exited');
+        expect(queuedRecordState.record?.agent_session_id).toBeNull();
+      });
+
+      it('leaves a kept resume suspended with its conversation id', async () => {
+        seedKeptRecord({ agent_never_ran_at: null });
+
+        await moveSessionlessTaskIntoParkingLane();
+
+        expect(queuedRecordState.record?.status).toBe('suspended');
+        expect(queuedRecordState.record?.agent_session_id).toBe('minted-id');
+      });
+
+      it('leaves a failed launch alone, since it keeps its prompt wherever the task goes', async () => {
+        seedKeptRecord({
+          agent_never_ran_at: '2026-01-01T00:00:00.000Z',
+          launch_failed_at: '2026-01-01T00:01:00.000Z',
+        });
+
+        await moveSessionlessTaskIntoParkingLane();
+
+        expect(queuedRecordState.record?.status).toBe('suspended');
+        expect(queuedRecordState.record?.agent_session_id).toBe('minted-id');
+      });
     });
   });
 });

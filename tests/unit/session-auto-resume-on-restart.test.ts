@@ -180,13 +180,14 @@ describe('syncShutdownCleanup: session + task bookkeeping', () => {
     });
   });
 
-  it("settles a queued session by what it was (session-lifecycle pins the outcome) AND clears task.session_id", () => {
+  it("settles a queued session by what its record is, keeping a fresh start's opening (session-lifecycle pins the outcome), AND clears task.session_id", () => {
     sessionRecordStatusRef.current = 'queued';
 
     syncShutdownCleanup(makeDeps({ sessionStatus: 'queued' }));
 
     expect(settleQueuedRecordMock).toHaveBeenCalledTimes(1);
-    expect(settleQueuedRecordMock).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ id: 'record-1' }), undefined, 'system');
+    // 'keep': a quit interrupts the wait, it does not end it. No session flag is passed.
+    expect(settleQueuedRecordMock).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ id: 'record-1' }), 'system', 'keep');
     expect(markRecordSuspendedMock).not.toHaveBeenCalled();
 
     // Still clear the stale pointer so the task row doesn't reference a dead PTY

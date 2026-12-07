@@ -3148,11 +3148,6 @@ export class SessionManager extends EventEmitter {
     return Math.max(0, this.sessionQueue.maxConcurrentSessions - this.activeCount - claimedByQueue);
   }
 
-  /** Whether this session was started as a resume of an earlier conversation. */
-  isResuming(sessionId: string): boolean {
-    return this.registry.get(sessionId)?.resuming === true;
-  }
-
   /** Install what the queue asks about a column's agent limit. */
   setQueueGate(gate: QueueGate): void {
     this.sessionQueue.setGate(gate);

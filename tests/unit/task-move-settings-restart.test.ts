@@ -234,7 +234,6 @@ function makeContext(taskRepo: unknown, swimlaneRepo: unknown) {
   const sessionManager = {
     drainQueue: vi.fn(),
     columnBlocks: vi.fn(() => false),
-    isResuming: vi.fn(() => false),
     holdColumnSlot: vi.fn(() => () => undefined),
     removeByTaskId: vi.fn(),
     killByTaskId: vi.fn(),
@@ -559,21 +558,25 @@ describe('handleTaskMove model/effort restart and live-injection', () => {
   // record by what the session was: a queued RESUME keeps its conversation
   // (suspended, agent_session_id intact); a queued FRESH start never ran, so it
   // exits and gives up the id minted for it. Both records carry a non-null
-  // agent_session_id, so isResuming is the only thing separating the outcomes.
+  // agent_session_id, so the never-ran mark the insert put on the fresh start
+  // is the only thing separating the outcomes. The row decides, never
+  // the session's own `resuming` flag.
   // =========================================================================
 
   describe('restart of a queued session', () => {
-    async function moveQueuedTaskWithRestart(resuming: boolean) {
+    async function moveQueuedTaskWithRestart(kind: 'resume' | 'fresh-start') {
       const { swimlaneRepo } = makeLanes();
       setActiveRecord('plan');
-      hoisted.activeRecord = { ...hoisted.activeRecord, status: 'queued', suspended_by: null };
+      hoisted.activeRecord = {
+        ...hoisted.activeRecord,
+        status: 'queued',
+        suspended_by: null,
+        agent_never_ran_at: kind === 'fresh-start' ? '2026-01-01T00:00:00.000Z' : null,
+      };
       const taskRepo = makeTaskRepo();
       const context = makeContext(taskRepo, swimlaneRepo);
-      context.sessionManager.getSession.mockImplementation((id: string) => ({ id, status: 'queued' }));
-      // Keyed on the PTY session id so a call with any other id reads as fresh.
-      context.sessionManager.isResuming.mockImplementation(
-        (id: string) => resuming && id === 'active-session-1',
-      );
+      // The session says the opposite of the row: a flag that drifted must not reach the record.
+      context.sessionManager.getSession.mockImplementation((id: string) => ({ id, status: 'queued', resuming: kind !== 'resume' }));
       vi.mocked(prepareInjectionPlan).mockReturnValue({
         sequence: [],
         verifier: null,
@@ -590,9 +593,8 @@ describe('handleTaskMove model/effort restart and live-injection', () => {
     }
 
     it('keeps the conversation of a queued resume: suspended, agent_session_id intact', async () => {
-      const context = await moveQueuedTaskWithRestart(true);
+      const context = await moveQueuedTaskWithRestart('resume');
 
-      expect(context.sessionManager.isResuming).toHaveBeenCalledWith('active-session-1');
       expect(hoisted.activeRecord?.status).toBe('suspended');
       expect(hoisted.activeRecord?.agent_session_id).toBe('agent-A');
       expect(hoisted.activeRecord?.suspended_by).toBe('system');
@@ -602,9 +604,8 @@ describe('handleTaskMove model/effort restart and live-injection', () => {
     });
 
     it('exits a queued fresh start and gives up its minted agent_session_id', async () => {
-      const context = await moveQueuedTaskWithRestart(false);
+      const context = await moveQueuedTaskWithRestart('fresh-start');
 
-      expect(context.sessionManager.isResuming).toHaveBeenCalledWith('active-session-1');
       expect(hoisted.activeRecord?.status).toBe('exited');
       expect(hoisted.activeRecord?.agent_session_id).toBeNull();
       expect(context.sessionManager.suspend).toHaveBeenCalledWith('active-session-1');

@@ -7,10 +7,13 @@
  * what the SPAWN PASS does with that prepared spawn, which nothing else covers
  * because every other recovery test mocks the preparation to fail or to resume:
  *
- * - The spawn is seeded as a prompted one (`resuming: false`), because the
- *   recap is its whole opening prompt and the agent works on it at once. A
- *   resume or a never-started fresh spawn carries no prompt and seeds idle
- *   (`resuming: true`), the documented orphan-recovery contract.
+ * - `resuming` is what the preparation decided (`resumed`), never a stand-in
+ *   for the activity seed: a resume is registered as one whether or not
+ *   it carries a prompt. The seed is asked for by name. A recap is a fresh
+ *   start that opens on a prompt and seeds thinking (`resuming: false,
+ *   seedIdle: false`). A never-started fresh spawn with no prompt waits at a
+ *   blank one and seeds idle (`resuming: false, seedIdle: true`). A resume
+ *   seeds idle through `resuming`, with or without a prompt.
  * - The inserted session record keeps the recap as its `prompt`.
  * - `onConversationExpired` is told once, with the task and the date the deleted
  *   conversation last ran. A never-started or ordinary resume never calls it.
@@ -22,9 +25,12 @@
  * - A queued resume that a quit, a crash or a pause ended before its command
  *   ran owes the column message that command carried (#1235). Its owed prompt
  *   reaches the preparation only in the column it was written for, a spawn that
- *   replays it seeds as prompted and records it, a requeued one is stamped
- *   again, the caller is told so it can settle held messages, and one whose
- *   command cannot carry it is kept for Resume rather than resumed quiet.
+ *   replays it is registered as the resume it is and records it, a requeued one
+ *   is stamped again, the caller is told so it can settle held messages, and
+ *   one whose command cannot carry it is kept for Resume rather than resumed
+ *   quiet.
+ * - A resume that fails to spawn, or whose preparation throws, keeps its record
+ *   for Resume and for the next launch. Only a fresh start's record is retired.
  * - The recap's sources are the project's own (`createExpiredRecapSources(projectId)`),
  *   built once per pass and handed to every record's preparation, so a recap
  *   reads the old conversation's tail and the branch state for real. A
@@ -35,18 +41,26 @@
  * `expired-recap-sources` is wrapped, not replaced: the real factory still runs,
  * and the wrapper only records the project id it was asked for and what it built.
  *
- * Red-green: change `resuming: !input.prompt` to `true`, delete the
- * `markRecapSession(newSession.id)` line, delete the `onConversationExpired?.(...)`
- * call or change its fields, drop `prompt: input.prompt ?? null` from
- * the insert, delete `boardDefaultBaseBranch,` from the `prepareAgentSpawn`
- * input, delete `recapSources,` from it, change `createExpiredRecapSources(projectId)`
- * to another id, or move it inside the per-record loop, and the matching test
- * below fails. For an owed column message: drop the `owedPrompt` field from the
- * startup resume, the `markPromptOwed` re-stamp, the `onOwedPromptReplayed` call
- * or the `recordKangenticTypedInProject` call, and the matching test fails.
+ * Red-green: each change below fails the matching test.
+ * - Change `resuming: input.resumed` back to `!input.prompt`, or drop
+ *   `seedIdle: !input.prompt`.
+ * - Take `input.resumed` out of the failed spawn's keep condition.
+ * - Move the `getLatestForTaskByTypeAndIsolation` lookup back under the cwd
+ *   check.
+ * - Delete the `markRecapSession(newSession.id)` line, or delete the
+ *   `onConversationExpired?.(...)` call or change its fields.
+ * - Drop `prompt: input.prompt ?? null` from the insert.
+ * - Delete `boardDefaultBaseBranch,` or `recapSources,` from the
+ *   `prepareAgentSpawn` input.
+ * - Change `createExpiredRecapSources(projectId)` to another id, or move it
+ *   inside the per-record loop.
+ * - For an owed column message: drop the `owedPrompt` field from the startup
+ *   resume, the `markPromptOwed` re-stamp, the `onOwedPromptReplayed` call or
+ *   the `recordKangenticTypedInProject` call.
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import fs from 'node:fs';
 import type { SessionRecord, Swimlane, Task } from '../../src/shared/types';
 
 const sessionRepoGetResumable = vi.fn(() => [] as SessionRecord[]);
@@ -335,6 +349,7 @@ describe('resumeSuspendedSessions: a recovered session whose conversation expire
       id: 'prepared-session',
       taskId: 'task-1',
       resuming: false,
+      seedIdle: false,
     }));
   });
 
@@ -410,17 +425,20 @@ describe('resumeSuspendedSessions: a recovered session whose conversation expire
 });
 
 describe('resumeSuspendedSessions: a recovered session that did not expire', () => {
+  // Both seed idle, each by its own name: a resume through `resuming`, a fresh
+  // start with nothing to work on through `seedIdle`. Neither borrows the
+  // other's flag, which is what registered a prompted resume as a fresh start.
   it.each([
-    ['a conversation that never started', { startOver: 'never-started' }],
-    ['an ordinary resume', { startOver: null, resumed: true }],
-  ])('seeds %s idle, with no prompt, no notice and no recap mark', async (_label, overrides) => {
+    ['a conversation that never started', { startOver: 'never-started' }, { resuming: false, seedIdle: true }],
+    ['an ordinary resume', { startOver: null, resumed: true }, { resuming: true, seedIdle: true }],
+  ])('seeds %s idle, with no prompt, no notice and no recap mark', async (_label, overrides, registeredAs) => {
     prepareAgentSpawnMock.mockResolvedValue(preparedSpawn(overrides));
     const sessionManager = makeSessionManager();
     const onConversationExpired = vi.fn();
 
     await runRecovery(sessionManager, { onConversationExpired });
 
-    expect(sessionManager.spawn).toHaveBeenCalledWith(expect.objectContaining({ id: 'prepared-session', resuming: true }));
+    expect(sessionManager.spawn).toHaveBeenCalledWith(expect.objectContaining({ id: 'prepared-session', ...registeredAs }));
     expect(sessionRepoInsertMock).toHaveBeenCalledWith(expect.objectContaining({ id: 'prepared-session', prompt: null }));
     expect(recordKangenticTypedMock).not.toHaveBeenCalled();
     expect(onConversationExpired).not.toHaveBeenCalled();
@@ -598,14 +616,16 @@ describe('resumeSuspendedSessions: a queued resume that still owes its column me
     expect(preparationResumeOf()?.owedPrompt ?? null).toBeNull();
   });
 
-  it('seeds the resume as prompted, records the message, and tells the caller', async () => {
+  // Registered as a fresh start because it carries a prompt, the replay
+  // lost its conversation when a quit settled it queued.
+  it('registers the replay as the resume it is, records the message, and tells the caller', async () => {
     prepareAgentSpawnMock.mockResolvedValue(preparedSpawn({ resumed: true, prompt: OWED, owedPromptReplayed: true }));
     const sessionManager = makeSessionManager();
     const onOwedPromptReplayed = vi.fn();
 
     await runRecovery(sessionManager, { onOwedPromptReplayed });
 
-    expect(sessionManager.spawn).toHaveBeenCalledWith(expect.objectContaining({ id: 'prepared-session', resuming: false }));
+    expect(sessionManager.spawn).toHaveBeenCalledWith(expect.objectContaining({ id: 'prepared-session', resuming: true, seedIdle: false }));
     expect(sessionRepoInsertMock).toHaveBeenCalledWith(expect.objectContaining({ id: 'prepared-session', prompt: OWED, status: 'running' }));
     expect(onOwedPromptReplayed).toHaveBeenCalledWith({ projectId: 'proj-1', taskId: 'task-1', sessionId: 'prepared-session', prompt: OWED });
     // Read back as the owner's message, the replayed turn's move would count
@@ -656,7 +676,7 @@ describe('resumeSuspendedSessions: a queued resume that still owes its column me
   });
 
   // The replayed message lives only on the record, so a failed spawn must not
-  // retire it. A spawn that fails for any other reason is retired (the control).
+  // retire it.
   it('keeps the record for Resume when the replay\'s spawn is rejected', async () => {
     prepareAgentSpawnMock.mockResolvedValue(preparedSpawn({ resumed: true, prompt: OWED, owedPromptReplayed: true }));
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -670,8 +690,23 @@ describe('resumeSuspendedSessions: a queued resume that still owes its column me
     expect(sessionManager.registerSuspendedPlaceholder).toHaveBeenCalledWith(expect.objectContaining({ taskId: 'task-1' }));
   });
 
-  it('retires the record when a spawn that owed no message is rejected (the control)', async () => {
+  // So does the conversation. Retired, the record was gathered by no later
+  // launch, and the auto-spawn pass started a fresh agent over it.
+  it('keeps the record for Resume when a resume that owed no message is rejected', async () => {
     prepareAgentSpawnMock.mockResolvedValue(preparedSpawn({ resumed: true }));
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const sessionManager = makeSessionManager();
+    sessionManager.spawn.mockRejectedValue(new Error('pty host gone'));
+
+    await runRecovery(sessionManager);
+
+    expect(retireRecordMock).not.toHaveBeenCalled();
+    expect(sessionManager.registerSuspendedPlaceholder).toHaveBeenCalledWith(expect.objectContaining({ taskId: 'task-1' }));
+  });
+
+  it('retires the record when a fresh start is rejected, which has no conversation to keep (the control)', async () => {
+    prepareAgentSpawnMock.mockResolvedValue(preparedSpawn({ startOver: 'never-started' }));
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const sessionManager = makeSessionManager();
@@ -681,6 +716,33 @@ describe('resumeSuspendedSessions: a queued resume that still owes its column me
 
     expect(retireRecordMock).toHaveBeenCalledWith(expect.anything(), 'record-1');
     expect(sessionManager.registerSuspendedPlaceholder).not.toHaveBeenCalled();
+  });
+
+  // A move, a reset or a close took the task over: that path finds the id on the retired row.
+  it('retires the record when a resume\'s spawn is cancelled', async () => {
+    prepareAgentSpawnMock.mockResolvedValue(preparedSpawn({ resumed: true }));
+    const sessionManager = makeSessionManager();
+    sessionManager.spawn.mockRejectedValue(new DOMException('cancelled', 'AbortError'));
+
+    await runRecovery(sessionManager);
+
+    expect(retireRecordMock).toHaveBeenCalledWith(expect.anything(), 'record-1');
+    expect(sessionManager.registerSuspendedPlaceholder).not.toHaveBeenCalled();
+  });
+
+  // The cwd probe stands in for anything in the preparation that throws after
+  // the record was read. Read later, the record looked like one with no
+  // conversation and was retired.
+  it('keeps a record that names a conversation when its preparation throws', async () => {
+    vi.mocked(fs.existsSync).mockImplementationOnce(() => { throw new Error('EIO'); });
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const sessionManager = makeSessionManager();
+
+    await runRecovery(sessionManager);
+
+    expect(prepareAgentSpawnMock).not.toHaveBeenCalled();
+    expect(retireRecordMock).not.toHaveBeenCalled();
+    expect(sessionManager.registerSuspendedPlaceholder).toHaveBeenCalledWith(expect.objectContaining({ taskId: 'task-1' }));
   });
 
   // Settling the held messages the prompt carries touches the database, and a

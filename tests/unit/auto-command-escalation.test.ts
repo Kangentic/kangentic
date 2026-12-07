@@ -112,7 +112,6 @@ function makeHarness(): { context: IpcContext; suspend: ReturnType<typeof vi.fn>
     sessionManager: {
       drainQueue: vi.fn(),
       columnBlocks: vi.fn(() => false),
-      isResuming: vi.fn(() => false),
       holdColumnSlot: vi.fn(() => () => undefined),
       suspend,
       markIdleAuthoritative: vi.fn(),

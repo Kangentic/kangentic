@@ -175,7 +175,6 @@ interface MockSessionManager {
   suspend: ReturnType<typeof vi.fn>;
   drainQueue: ReturnType<typeof vi.fn>;
   columnBlocks: ReturnType<typeof vi.fn>;
-  isResuming: ReturnType<typeof vi.fn>;
   holdColumnSlot: ReturnType<typeof vi.fn>;
   getSession: ReturnType<typeof vi.fn>;
   findLiveSessionByTaskId: ReturnType<typeof vi.fn>;
@@ -256,7 +255,6 @@ function makeSessionManager(): MockSessionManager {
     suspend: vi.fn(async () => {}),
     drainQueue: vi.fn(),
     columnBlocks: vi.fn(() => false),
-    isResuming: vi.fn(() => false),
     holdColumnSlot: vi.fn(() => () => undefined),
     // Phase 1 reconciles task.session_id against the registry before the
     // Priority ladder; a live row for the pointed-at id keeps these fixtures

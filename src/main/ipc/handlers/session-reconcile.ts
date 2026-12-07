@@ -68,7 +68,11 @@ export function applySuspendDbWrites(
     captureGitChurn(task, sessionRepo, usageHistoryRepo, record.id, projectPath, resolveDefaultBaseBranch(context, projectPath));
     markRecordSuspended(sessionRepo, record.id, source);
   } else if (record && action === 'exit-queued') {
-    settleQueuedRecord(sessionRepo, record, context.sessionManager.isResuming(task.session_id), source);
+    // A pause, not an ending (a user's Pause, a refused start, a settings
+    // restart, a relocate, auto-spawn turned off): the task stays in its column
+    // and is still owed its agent, so a fresh start that never ran keeps its
+    // prompt for Resume.
+    settleQueuedRecord(sessionRepo, record, source, 'keep');
   }
   tasks.update({ id: taskId, session_id: null });
 }

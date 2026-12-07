@@ -163,7 +163,6 @@ function makeContext(taskRepo: { getById: ReturnType<typeof vi.fn>; update: Retu
     currentProjectId: PROJECT_ID,
     currentProjectPath: PROJECT_PATH,
     sessionManager: {
-      isResuming: vi.fn(() => false),
       getUsageCache: vi.fn(() => ({})),
       getEventsForSession: vi.fn(() => []),
     },
@@ -216,7 +215,7 @@ describe('applySuspendDbWrites git-churn capture wiring', () => {
 
     expect(hoisted.captureGitChurn).not.toHaveBeenCalled();
     expect(hoisted.resolveDefaultBaseBranch).not.toHaveBeenCalled();
-    expect(vi.mocked(settleQueuedRecord)).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ id: 'rec-queued' }), false, 'user');
+    expect(vi.mocked(settleQueuedRecord)).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ id: 'rec-queued' }), 'user', 'keep');
     expect(vi.mocked(markRecordSuspended)).not.toHaveBeenCalled();
     expect(taskRepo.update).toHaveBeenCalledWith({ id: TASK_ID, session_id: null });
   });

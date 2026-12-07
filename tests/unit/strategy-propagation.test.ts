@@ -126,7 +126,6 @@ function makeContext() {
     sessionManager: {
       drainQueue: vi.fn(),
       columnBlocks: vi.fn(() => false),
-      isResuming: vi.fn(() => false),
       holdColumnSlot: vi.fn(() => () => undefined),
       getSession: (...args: unknown[]) => mockGetSession(...args),
       getUsageCache: () => mockUsageCache,
@@ -152,7 +151,6 @@ function makeContextWithProjectRowPath(path: string | undefined) {
     sessionManager: {
       drainQueue: vi.fn(),
       columnBlocks: vi.fn(() => false),
-      isResuming: vi.fn(() => false),
       holdColumnSlot: vi.fn(() => () => undefined),
       getSession: (...args: unknown[]) => mockGetSession(...args),
       getUsageCache: () => mockUsageCache,

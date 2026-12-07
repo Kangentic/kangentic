@@ -235,7 +235,6 @@ function makeHarness() {
     sessionManager: {
       drainQueue: vi.fn(),
       columnBlocks: vi.fn(() => false),
-      isResuming: vi.fn(() => false),
       holdColumnSlot: vi.fn(() => () => undefined),
       removeByTaskId: vi.fn(),
       listShellPanesOfTask: vi.fn(() => []),
