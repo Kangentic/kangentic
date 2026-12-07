@@ -6,7 +6,7 @@ import { Tooltip } from '../../Tooltip';
 import type { ProjectPausedTask } from '../../../../shared/types';
 
 /** The tip lists this many cards, then "and N more". */
-export const PAUSED_TIP_MAX_LINES = 8;
+const PAUSED_TIP_MAX_LINES = 8;
 
 export interface SidebarPausedCountProps {
   pausedTasks: readonly ProjectPausedTask[];
@@ -49,6 +49,7 @@ export const SidebarPausedCount = React.memo(function SidebarPausedCount({ pause
       ))}
       {moreCount > 0 && (
         <span className="col-span-4 text-tooltip-muted" data-testid="sidebar-paused-tip-more">
+          {/* A plural with one English form on purpose: Czech, Polish and Russian need theirs. */}
           <Plural value={moreCount} one="and # more" other="and # more" />
         </span>
       )}

@@ -3,15 +3,9 @@ import { preferSessionForTask } from '../../../shared/session-liveness';
 import type { SessionStore } from './types';
 
 /**
- * Of two rows sharing a taskId, the task's current session. Defined in
- * `shared/session-liveness.ts` so main's sidebar paused list picks the same
- * row; re-exported for the renderer callers. In both callers below an exact
- * tie keeps the row seen earlier in the array.
- */
-export { preferSessionForTask };
-
-/**
- * The task's current session, resolved with `preferSessionForTask`. Every
+ * The task's current session, resolved with `preferSessionForTask`
+ * (`shared/session-liveness.ts`, which main's sidebar paused list also uses).
+ * An exact tie keeps the row seen earlier in the array. Every
  * renderer site that resolves a session by taskId over the array goes
  * through this rather than `sessions.find(...)`, which is first-wins.
  */

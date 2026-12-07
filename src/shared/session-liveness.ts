@@ -28,7 +28,8 @@ export function isLiveSessionStatus(status: SessionStatus): boolean {
  * ahead of the live PTY painted "Resume session" on a running agent while the
  * card beside it showed the spinner.
  *
- * Shared because main's sidebar paused list (`projectPausedTasks`) must pick
+ * Shared because main's sidebar paused list (`pausedSessionsOf` in
+ * `src/main/projects/project-paused-tasks.ts`) must pick
  * the same row the board card reads, or the sidebar counts a card whose footer
  * does not say Paused.
  */

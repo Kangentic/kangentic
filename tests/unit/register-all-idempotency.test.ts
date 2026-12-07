@@ -316,6 +316,12 @@ vi.mock('../../src/main/ipc/handlers/system', () => ({
 vi.mock('../../src/main/ipc/handlers/mobile-bridge', () => ({
   registerMobileBridgeHandlers: vi.fn(),
 }));
+// The paused-tasks push arms a debounce timer on every session event, which would
+// land in the timer counts and the mock windows below. Its own wiring is pinned in
+// project-paused-tasks-handler.test.ts.
+vi.mock('../../src/main/ipc/handlers/project-paused-tasks', () => ({
+  registerProjectPausedTasksHandlers: vi.fn(),
+}));
 
 // MobileBridgeService is constructed directly by register-all.ts (unlike the
 // other services above, which are all injected via a registerXHandlers mock),
@@ -487,6 +493,7 @@ describe('registerAllIpc idempotency', () => {
     const { registerGitDiffHandlers } = await import('../../src/main/ipc/handlers/git-diff');
     const { registerSystemHandlers } = await import('../../src/main/ipc/handlers/system');
     const { registerMobileBridgeHandlers } = await import('../../src/main/ipc/handlers/mobile-bridge');
+    const { registerProjectPausedTasksHandlers } = await import('../../src/main/ipc/handlers/project-paused-tasks');
     const { retrievalService } = await import('../../src/main/retrieval/retrieval-service');
 
     const window1 = makeMockWindow(1);
@@ -519,6 +526,7 @@ describe('registerAllIpc idempotency', () => {
     expect(registerGitDiffHandlers).toHaveBeenCalledTimes(1);
     expect(registerSystemHandlers).toHaveBeenCalledTimes(1);
     expect(registerMobileBridgeHandlers).toHaveBeenCalledTimes(1);
+    expect(registerProjectPausedTasksHandlers).toHaveBeenCalledTimes(1);
 
     // The second call short-circuits before reaching retrievalService.attach,
     // so it stays called exactly once total across both registerAllIpc calls.
