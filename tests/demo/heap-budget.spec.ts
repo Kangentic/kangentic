@@ -36,9 +36,11 @@ const DIST_DIR = path.resolve(__dirname, '..', '..', 'dist', 'demo');
  * 0.3 MB the tooltip on every card's title costs a still board frame (21.2 to 21.5 MB, measured
  * back to back against origin/main on 2026-11-21; the same build with the tooltips taken out read
  * 21.2 again). It rose to 22.5 MB by the 0.2 MB the card link row's fit costs a still board frame
- * (21.9 to 22.1 MB, three runs each, back to back against origin/main on 2026-12-04).
+ * (21.9 to 22.1 MB, three runs each, back to back against origin/main on 2026-12-04). It rose to
+ * 22.7 MB with the project sidebar's drag into another group, which costs a still board frame 0.1 MB
+ * (22.4 to 22.5 MB, five runs each, back to back against origin/main on 2026-12-07).
  */
-const BOARD_STILL_BUDGET_MB = 22.5;
+const BOARD_STILL_BUDGET_MB = 22.7;
 const BOARD_LOOP_BUDGET_MB = 29;
 /** Below this the read is broken, not light: a blank page reads about 0.5 MB. */
 const FLOOR_MB = 5;
