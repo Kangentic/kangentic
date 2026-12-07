@@ -37,6 +37,9 @@ Priority order:
 2. `kangentic.json` `defaultBaseBranch` (team-shared, overridable via `kangentic.local.json`)
 3. Per-user `git.defaultBaseBranch` (default: `main`)
 
+A project an agent registers with `kangentic_register_project` has source 3 set at registration, from
+the `baseBranch` argument, else `kangentic.json`, else the checked-out branch, else `main`.
+
 The base is not part of the branch name; the task's worktree records it as `kangentic.baseBranch`.
 
 A task's base can be a branch, a tag or a commit. The base picker lists origin's branches, then
