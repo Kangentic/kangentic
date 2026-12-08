@@ -55,7 +55,7 @@ export function contentMatchesRaw(
     const contentHash = hashString(existingRaw);
     return { matches: JSON.stringify(existingRest) === JSON.stringify(newRest), contentHash };
   } catch {
-    // report-ok: text that does not parse is not a match, so the caller writes; every writer runs readProblem or assertWritable first, which refuses such a file and says why.
+    // report-ok: unparseable text is not a match.
     return { matches: false, contentHash: hashString(existingRaw) };
   }
 }

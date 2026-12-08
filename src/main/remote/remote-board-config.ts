@@ -94,7 +94,7 @@ export async function readHostTeamFile(hostId: string, hostPath: string): Promis
   try {
     return classifyHostTeamRead(await host.readFile(hostId, hostPath, HOST_TEAM_FILE_MAX_BYTES));
   } catch (error) {
-    // report-ok: handed back in the result; both board config manager readers (the pull and the read after a conflict) report it with stage host_read.
+    // report-ok: returned to the caller, which reports it.
     return { status: 'unreachable', error };
   }
 }
@@ -123,7 +123,7 @@ export async function writeHostTeamFile(
     if (result.conflicts?.includes(hostPath)) return 'conflict';
     return 'written';
   } catch (error) {
-    // report-ok: handed back in the result; the board config manager reports it (stage host_write) when it reads the answer.
+    // report-ok: returned to the caller, which reports it.
     return { status: 'error', error };
   }
 }
