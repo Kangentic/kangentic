@@ -235,7 +235,7 @@ describe('probePendingChanges', () => {
 
     await handler({}, { checkPath: '/mock/worktree', autoCleanup: true, prNumber: 7, prState: 'open', prUrl });
 
-    expect(mockCountLocalOnlyCommits).toHaveBeenCalledWith('/mock/worktree', { prNumber: 7, prState: 'open', prUrl });
+    expect(mockCountLocalOnlyCommits).toHaveBeenCalledWith('/mock/worktree', { prNumber: 7, prState: 'open', prUrl, prHeadShas: null });
   });
 
   it('refreshes remote-tracking refs before counting', async () => {
