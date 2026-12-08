@@ -22,7 +22,8 @@ import { hasFinalLine, textMatchSourceOf } from '../automations/row-guards';
  *   approve) never get here: the agent is mid-turn, and no turn has ended.
  * - Before the last column it judges the column's work, given the route, so a
  *   turn that ends early (a progress note mid-work) does not skip the work.
- * - A column's own Text match exit rows outrank its yes (`stepExitVerdict`).
+ * - A column's own Text match exit rows outrank its yes (`stepExitVerdict`), and
+ *   so does a forward row's Agent evaluation that answered no.
  * - A column whose only exit rows send a task back is a person's gate, so the
  *   check asks a different question there (`personGateCondition`).
  */
@@ -173,7 +174,20 @@ export interface StepExitRow {
   source: TextMatchSource;
   /** The column the row moves the task to, or null when its target names no column. */
   target: Pick<Swimlane, 'name' | 'position' | 'role'> | null;
+  /**
+   * Why this pass does not count the row as an exit although its Text match
+   * matches: its Agent evaluation answered no, or the runner has not asked it
+   * yet and will at the next turn end. Set only by the step's own read
+   * (`runWorkflowStep`); a column's shape (`isSendBackOnly`, the planner) never
+   * reads it.
+   */
+  conditionHold?: StepExitConditionHold;
 }
+
+/** A forward row's Condition holding the step back (`StepExitRow.conditionHold`). */
+export type StepExitConditionHold =
+  | { kind: 'not-met'; rowName: string; reason: string | null }
+  | { kind: 'unasked'; rowName: string };
 
 /**
  * `stopsHere`: the check's yes stands, but only a person moves the card on, so
@@ -191,19 +205,30 @@ export type StepExitVerdict = { accepted: true; stopsHere?: true } | { accepted:
  * finishes the step, and the step is what moves the task on once the row no
  * longer can. `route` is the task's route, or null for the board's own order,
  * which is what a workflow's planner reads before any task exists.
+ *
+ * A row's Condition reaches the step only through `conditionHoldOf`, the
+ * step's answer to it on this pass (`StepExitRow.conditionHold`). Only the
+ * step passes it.
  */
 export function columnExitRows(
   turnEndRows: readonly ColumnAutomation[],
   columns: readonly Swimlane[],
   column: Swimlane,
   route: RouteFields | null,
+  conditionHoldOf?: (row: ColumnAutomation) => StepExitConditionHold | undefined,
 ): StepExitRow[] {
   const exitRows: StepExitRow[] = [];
   for (const row of turnEndRows) {
     if (!hasFinalLine(row)) continue;
     const target = turnEndMoveTarget(row, columns, column, route);
     if (target === null) continue;
-    exitRows.push({ finalLine: row.final_line, source: textMatchSourceOf(row), target: target.ok ? target.column : null });
+    const conditionHold = conditionHoldOf?.(row);
+    exitRows.push({
+      finalLine: row.final_line,
+      source: textMatchSourceOf(row),
+      target: target.ok ? target.column : null,
+      ...(conditionHold ? { conditionHold } : {}),
+    });
   }
   return exitRows;
 }
@@ -286,6 +311,11 @@ export function isSendBackOnly(column: Pick<Swimlane, 'position'>, exitRows: rea
  *   the route's next column. A row's target here is where the row really sends
  *   the task (`resolveMoveTarget`), so a route that skips the column a row names
  *   still accepts that row's line, and the row lands on the route's next column.
+ * - Unless that row's Agent evaluation holds it (`conditionHold`): it answered
+ *   no on this pass, or the runner has not asked it and will at the next turn
+ *   end. The row did not move the task, so the step must not move it in the
+ *   row's place: refused, with the Condition's answer as the reason. Read as a
+ *   line no row matches in every other way, so a Wait still stops the card.
  * - A final line only a row sending the task back matches: refused. The row
  *   moved the task already, unless its Frequency is spent or no row ran (a
  *   resume's catch-up, recovery), and then the step must not send it forward.
@@ -329,7 +359,9 @@ export function stepExitVerdict(
   // The runner's own rule (`textMatchMatches`): a row with `!` patterns is an
   // exit on every line it does not rule out, as the row itself moves the task.
   const matched = line === null ? [] : exits.filter((row) => textMatchMatches(row.finalLine, line));
-  if (matched.some(isForward)) return { accepted: true };
+  // A forward row its Condition holds did not move the task, so its match is
+  // no exit. It stays in `exits`: the column still has a way on.
+  if (matched.some((row) => isForward(row) && !row.conditionHold)) return { accepted: true };
   const sendBack = matched.find((row) => row.target !== null && !isForward(row));
   if (line !== null && sendBack?.target) {
     return { accepted: false, reason: `the final line, "${shownFinalLine(line)}", sends the task back to ${sendBack.target.name}` };
@@ -338,5 +370,15 @@ export function stepExitVerdict(
   if (!stops && !exits.some(isForward)) return null;
   if (line === null) return { accepted: false, reason: 'the turn ended without a final message' };
   if (stops) return { accepted: true, stopsHere: true };
+  const held = matched.find((row) => isForward(row) && row.conditionHold)?.conditionHold;
+  if (held) return { accepted: false, reason: conditionHoldReason(line, held) };
   return { accepted: false, reason: `the final line, "${shownFinalLine(line)}", is not one ${column.name} moves the task on from` };
+}
+
+/** Why a held forward row's match is no exit: a fact, never the line to type. */
+function conditionHoldReason(line: string, held: StepExitConditionHold): string {
+  const quoted = `the final line, "${shownFinalLine(line)}",`;
+  if (held.kind === 'unasked') return `${quoted} moves the task on through ${held.rowName} only once its Condition is checked at a turn end`;
+  const answer = held.reason?.trim();
+  return `${quoted} matches ${held.rowName}, but its Condition answered no${answer ? `: ${answer}` : ''}`;
 }
