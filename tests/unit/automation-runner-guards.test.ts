@@ -17,13 +17,12 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
   runAutomations,
-  frequencyLimitReason,
   CONDITION_CHECK_WAIT_MS,
   TEXT_MATCH_NO_TURN_REASON,
   textMatchNotMetReason,
   type ConditionCheckResult,
 } from '../../src/main/automations/automation-runner';
-import { hasCondition, hasFinalLine, hasGuard } from '../../src/main/automations/row-guards';
+import { frequencyLimitReason, hasCondition, hasFinalLine, hasGuard } from '../../src/main/automations/row-guards';
 import { TEXT_MATCH_NO_REPLY_REASON, USER_TEXT_MATCH_UNREADABLE_REASON } from '../../src/shared/final-line-match';
 import { englishText } from '../../src/shared/i18n/english';
 import { AutomationRegistry } from '../../src/main/automations/automation-registry';

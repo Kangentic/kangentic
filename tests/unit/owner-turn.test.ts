@@ -45,7 +45,7 @@ import { recordKangenticTypedInProject, resetTypedMessageLedgerForTest } from '.
 import { AutomationRunRepository } from '../../src/main/db/repositories/automation-run-repository';
 import { SwimlaneRepository } from '../../src/main/db/repositories/swimlane-repository';
 import { TaskRepository } from '../../src/main/db/repositories/task-repository';
-import { frequencyLimitReason } from '../../src/main/automations/automation-runner';
+import { frequencyLimitReason } from '../../src/main/automations/row-guards';
 import type { ColumnAutomation, Swimlane } from '../../src/shared/types';
 import { ClaudeAdapter } from '../../src/main/agent/adapters/claude/claude-adapter';
 import { clearClaudeTranscriptLocatorCacheForTests } from '../../src/main/agent/adapters/claude/transcript-locator';
