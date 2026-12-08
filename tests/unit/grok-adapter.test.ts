@@ -2629,6 +2629,60 @@ describe('GrokAdapter.usageFromOutput', () => {
   it('returns null when the chunk names no occupancy', () => {
     expect(adapter.usageFromOutput!('ready\n')).toBeNull();
   });
+
+  it('reads occupancy as a compact token fraction and the model from the unified footer', () => {
+    const usage = adapter.usageFromOutput!(
+      'task-352aa497 worktree ~/M/.k/worktrees/6                    17k / 256k | [Dashboard]\n'
+      + 'Grok 4.6 (high) \u00b7 always-approve                            [unified]\n',
+    );
+    expect(usage?.contextWindow?.usedTokens).toBe(17_000);
+    expect(usage?.contextWindow?.contextWindowSize).toBe(256_000);
+    expect(usage?.contextWindow?.usedPercentage).toBeCloseTo((17_000 / 256_000) * 100, 5);
+    expect(usage?.model).toEqual({
+      id: 'Grok 4.6',
+      displayName: 'Grok 4.6',
+      reportedByAgent: true,
+    });
+  });
+
+  it('reads a compact fraction with no spaces, and uppercase units', () => {
+    const usage = adapter.usageFromOutput!('header 17K/256K\n');
+    expect(usage?.contextWindow?.usedTokens).toBe(17_000);
+    expect(usage?.contextWindow?.contextWindowSize).toBe(256_000);
+    expect(usage?.model).toBeUndefined();
+  });
+
+  it('reads occupancy through ANSI color around the fraction', () => {
+    const usage = adapter.usageFromOutput!('\x1b[38;5;245m17k / 256k\x1b[0m\n');
+    expect(usage?.contextWindow?.usedTokens).toBe(17_000);
+    expect(usage?.contextWindow?.contextWindowSize).toBe(256_000);
+  });
+
+  it('ignores a compact fraction whose window is conversation-sized', () => {
+    expect(adapter.usageFromOutput!('copied 3k / 5k of the file\n')).toBeNull();
+  });
+
+  it('reads the live model from the footer when occupancy is absent', () => {
+    const usage = adapter.usageFromOutput!('Grok 4.6 (high) \u00b7 always-approve\n');
+    expect(usage?.contextWindow).toBeUndefined();
+    expect(usage?.model).toEqual({
+      id: 'Grok 4.6',
+      displayName: 'Grok 4.6',
+      reportedByAgent: true,
+    });
+  });
+
+  it('keeps occupancy across a chunk boundary and skips an identical redraw', () => {
+    const parser = adapter.runtime.streamOutput!.createParser();
+    const first = parser.parseTelemetry('prompt\n17k / 25');
+    expect(first).toBeNull();
+    const second = parser.parseTelemetry('6k | [Dashboard]\n');
+    expect(second?.usage?.contextWindow?.usedTokens).toBe(17_000);
+    expect(second?.usage?.contextWindow?.contextWindowSize).toBe(256_000);
+    expect(parser.parseTelemetry('17k / 256k | [Dashboard]\n')).toBeNull();
+    const third = parser.parseTelemetry('18k / 256k | [Dashboard]\n');
+    expect(third?.usage?.contextWindow?.usedTokens).toBe(18_000);
+  });
 });
 
 describe('grokInitSessionId', () => {

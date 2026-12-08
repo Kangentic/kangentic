@@ -75,11 +75,12 @@ trap as Codex's `›`.
 **Telemetry (`updates.jsonl` tail, no statusline).** Grok has no statusline, so
 `parseStatus` is null. On 1.x, usage comes from `runtime.sessionHistory` tailing
 `updates.jsonl`. On 2.x unified, and on an SSH host where that reader stays off,
-occupancy and the live model come from the agent-host TUI status bar
-(`Grok 4.6 · 7.8%`) through `streamOutput` / `usageFromOutput`. That parser
-emits no events (hooks own those). `streamOutput.suppressesPtyFallback` is
-false so a TUI paint does not turn off the PTY tracker Grok needs when
-project hooks have not loaded.
+occupancy and the live model come from the agent-host TUI through
+`streamOutput` / `usageFromOutput`. The header paints `17k / 256k`. The
+footer paints `Grok 4.6 (high) · always-approve`. Cursor's `Grok 4.6 · 7.8%`
+is a fallback. That parser emits no events (hooks own those).
+`streamOutput.suppressesPtyFallback` is false so a TUI paint does not turn
+off the PTY tracker Grok needs when project hooks have not loaded.
 Three measured semantics are load-bearing: `params._meta.totalTokens` on streaming/tool
 updates is the RUNNING context total (the ContextBar occupancy number);
 `turn_completed.usage` is CUMULATIVE across the session (observed `numTurns: 8`,

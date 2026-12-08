@@ -290,8 +290,10 @@ export class GrokAdapter implements AgentAdapter {
    *   hooks own those, and a second emitter would double-count
    *   ToolStart/ToolEnd pairs in the engine. Off for an SSH host (the
    *   file lives there).
-   * - streamOutput: Grok 2.x unified paints Cursor's agent-host status
-   *   bar (`Grok 4.6 · 7.8%`). Occupancy and the live model come from
+   * - streamOutput: Grok 2.x unified paints occupancy as a compact
+   *   fraction in the header (`17k / 256k`) and the model on the footer
+   *   (`Grok 4.6 (high) · always-approve`). Some earlier paints used
+   *   Cursor's `Grok 4.6 · 7.8%`. Occupancy and the live model come from
    *   that paint. No events: hooks own those. `suppressesPtyFallback`
    *   is false so a TUI paint does not turn off the PTY tracker Grok
    *   needs when project hooks have not loaded.
@@ -401,9 +403,9 @@ export class GrokAdapter implements AgentAdapter {
 
   /**
    * Occupancy and live model from a chunk of Grok 2.x unified's TUI. A
-   * take-back feeds the current screen, which still holds `Grok 4.6 · 7.8%`
-   * while the agent is quiet. Events in the chunk are ignored: they already
-   * happened, and this parser emits none.
+   * take-back feeds the current screen, which still holds `17k / 256k` and
+   * `Grok 4.6 (high) · always-approve` while the agent is quiet. Events in
+   * the chunk are ignored: they already happened, and this parser emits none.
    */
   usageFromOutput(data: string): SessionUsagePatch | null {
     return new GrokTuiParser().parseTelemetry(data)?.usage ?? null;
