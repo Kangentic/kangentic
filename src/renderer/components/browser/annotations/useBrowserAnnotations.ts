@@ -38,6 +38,7 @@ import {
   type AnnotationLayerStatus,
 } from './annotationLayerScript';
 import { reportRendererFailure } from '../../../utils/renderer-failure';
+import { CAPTURE_RETRY_DELAY_MS, captureGuestFrame, withinTimeout } from '../guest-capture';
 
 // The Browser pane's annotation session: the pure model in
 // `annotation-model.ts`, plus everything that touches the page or the disk.
@@ -62,30 +63,18 @@ function stripDataUrl(dataUrl: string): string {
   return dataUrl.replace(/^data:image\/png;base64,/, '');
 }
 
-// A capture of the guest can come back with no pixels, or never settle, while
-// the guest has not produced its first frame (a young guest on a slow machine).
-// Neither says anything about the next try, so a capture is tried again a few
-// times before the annotation goes without a picture.
+// A capture that gave nothing says nothing about the next try, so it is tried
+// again a few times before the annotation goes without a picture.
 const CAPTURE_ATTEMPTS = 4;
-const CAPTURE_ATTEMPT_TIMEOUT_MS = 3000;
-const CAPTURE_RETRY_DELAY_MS = 500;
 
 /** One capture of the guest as base64 PNG, or null when it threw, timed out or held no pixels. */
 async function captureGuestPng(webview: WebviewElement): Promise<string | null> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timedOut = new Promise<null>((resolve) => {
-    timer = setTimeout(() => resolve(null), CAPTURE_ATTEMPT_TIMEOUT_MS);
-  });
   try {
-    const image = await Promise.race([webview.capturePage(), timedOut]);
-    if (!image) return null;
-    const png = stripDataUrl(image.toDataURL());
-    return png.length > 0 ? png : null;
+    const frame = await captureGuestFrame(webview);
+    return frame ? stripDataUrl(frame.dataUrl) : null;
   } catch {
     // report-ok: a failed attempt is retried by the caller, and the last one is the fallback picture's own miss.
     return null;
-  } finally {
-    clearTimeout(timer);
   }
 }
 
@@ -350,7 +339,7 @@ export function useBrowserAnnotations({
         if (sessionEpochRef.current !== epoch) return;
         // The render that drew the new badge has run, but may not have painted:
         // capturing now could take the frame before it.
-        await runInGuest(webview, ANNOTATION_LAYER_AFTER_PAINT_SCRIPT);
+        await withinTimeout(runInGuest(webview, ANNOTATION_LAYER_AFTER_PAINT_SCRIPT));
         png = await captureGuestPng(webview);
       }
       if (!png || sessionEpochRef.current !== epoch) return;
@@ -595,7 +584,8 @@ export function useBrowserAnnotations({
   /** Draws the layer once more and returns its answer, for Send. */
   const refreshStatus = useCallback(async (): Promise<AnnotationLayerStatus | null> => {
     if (sessionRef.current.annotations.length === 0) return null;
-    return runInGuest<AnnotationLayerStatus>(webviewRef.current, renderAnnotationLayerScript(fullLayerState()));
+    // Bounded: Send waits on this, and a guest that never answers counts as no answer.
+    return withinTimeout(runInGuest<AnnotationLayerStatus>(webviewRef.current, renderAnnotationLayerScript(fullLayerState())));
   }, [webviewRef, fullLayerState]);
 
   const viewportOf = (latest: AnnotationLayerStatus | null): BrowserAnnotationViewport | null => (latest

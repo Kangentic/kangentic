@@ -334,6 +334,10 @@ msgstr "Iniciar a próxima anotação. Enter em uma nota faz o mesmo."
 msgid "The Kangentic browser opens it for this project."
 msgstr "O navegador do Kangentic a abre para este projeto."
 
+#: src/renderer/components/browser/captureComposite.ts
+msgid "The page gave no screenshot"
+msgstr ""
+
 #: src/renderer/components/browser/BrowserCrashedState.tsx
 #, fuzzy
 msgid "This page stopped"

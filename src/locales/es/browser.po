@@ -334,6 +334,10 @@ msgstr "Empieza la siguiente anotación. Pulsar Entrar en una nota hace lo mismo
 msgid "The Kangentic browser opens it for this project."
 msgstr "El navegador de Kangentic la abre para este proyecto."
 
+#: src/renderer/components/browser/captureComposite.ts
+msgid "The page gave no screenshot"
+msgstr ""
+
 #: src/renderer/components/browser/BrowserCrashedState.tsx
 #, fuzzy
 msgid "This page stopped"
