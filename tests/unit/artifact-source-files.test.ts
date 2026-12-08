@@ -123,7 +123,7 @@ describe('readLocalSource', () => {
     try {
       fs.symlinkSync(outside, path.join(folder, 'linked.txt'));
       fs.symlinkSync(folder, folderLink, 'dir');
-    } catch { // report-ok: a machine that cannot make links (Windows without the privilege) has nothing to test
+    } catch { // A machine that cannot make links (Windows without the privilege) has nothing to test.
       context.skip();
       return;
     }

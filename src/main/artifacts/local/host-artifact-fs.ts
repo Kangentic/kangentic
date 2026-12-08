@@ -2,7 +2,8 @@
  * The artifact store's files on a remote project's host (#1370, [[ssh-remote]]).
  *
  * Bytes cross through `remote/host-transfer.ts`, which refuses a path outside
- * the host's home and a symlink. The folder work the store also needs (list,
+ * the host's home and a symlink, and here also one a link leads out of the
+ * artifacts folder. The folder work the store also needs (list,
  * size, rename, remove) is one fixed `sh` script run over `runCommand`, every
  * value an argument. The script refuses any path that is not strictly inside
  * the project's `.kangentic/artifacts` folder, whose real path must itself lie
@@ -138,14 +139,14 @@ export function hostArtifactFs(access: HostCommandAccess, hostProjectFolder: str
     join: (...parts) => posix.join(...parts),
     async readFile(filePath, maxBytes) {
       guard(filePath);
-      const read = await readHostBytes(access, filePath, maxBytes);
+      const read = await readHostBytes(access, filePath, maxBytes, root);
       if (read.kind === 'missing') return null;
       if (read.kind === 'too-large') throw new HostTransferError(`${posix.basename(filePath)} is ${read.size} bytes, over the ${maxBytes}-byte limit.`);
       return read.bytes;
     },
     async writeFile(filePath, bytes) {
       guard(filePath);
-      await writeHostBytes(access, filePath, bytes);
+      await writeHostBytes(access, filePath, bytes, undefined, root);
     },
     async listDir(folderPath) {
       guard(folderPath);

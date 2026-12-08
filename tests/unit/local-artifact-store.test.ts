@@ -213,6 +213,7 @@ describe.runIf(hasPosixShell)('LocalArtifactStore on a host, through the real sc
     expect(fs.readFileSync(path.join(elsewhere, 'victim', 'keep.txt'), 'utf8')).toBe('keep');
     await expect(files.writeFile(path.join(root, TASK_ID, 'written.txt'), Buffer.from('x'))).rejects.toThrow(/refused/);
     expect(fs.existsSync(path.join(elsewhere, 'written.txt'))).toBe(false);
+    await expect(files.readFile(path.join(root, TASK_ID, 'victim', 'keep.txt'), 100)).rejects.toThrow(/refused/);
     // Control: a real folder under the root is removed, so the refusals above are the link's doing.
     fs.mkdirSync(path.join(root, 'real-task', 'sub'), { recursive: true });
     await files.removeTree(path.join(root, 'real-task'));

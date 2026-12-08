@@ -39,7 +39,7 @@ export function registerArtifactTools(
       name,
       artifactId,
       taskId,
-    }, { ...ctx, callerKind: 'agent', callerTaskId }, 'Failed to save the artifact')),
+    }, { ...ctx, callerTaskId }, 'Failed to save the artifact')),
   );
 
   // --- kangentic_artifact_list ---
@@ -55,7 +55,7 @@ export function registerArtifactTools(
     },
     async ({ taskId, project }) => withProject(resolver, project, (ctx) => callHandler('artifact_list', {
       taskId,
-    }, { ...ctx, callerKind: 'agent', callerTaskId }, 'Failed to list artifacts')),
+    }, { ...ctx, callerTaskId }, 'Failed to list artifacts')),
   );
 
   // --- kangentic_artifact_read ---
@@ -75,6 +75,6 @@ export function registerArtifactTools(
       artifactId,
       version,
       taskId,
-    }, { ...ctx, callerKind: 'agent', callerTaskId }, 'Failed to read the artifact')),
+    }, { ...ctx, callerTaskId }, 'Failed to read the artifact')),
   );
 }

@@ -762,16 +762,16 @@ app.on('web-contents-created', (_event, contents) => {
     return;
   }
 
-  // The Artifacts view's canvas viewer (#1370) is a webview too, but not a
-  // Browser pane: no pane tool shortcut is its, and it zooms its own canvas.
-  // Electron hands back one Session per partition, so identity tells them apart.
-  const isArtifactViewerGuest = contents.session === session.fromPartition(ARTIFACT_VIEWER_PARTITION);
-
   // A crash in this guest is the user's page, not our UI, even if the guest is
   // destroyed by the time the SDK asks (renderer-classification.ts).
   markBrowserGuestWebContents(contents.id);
   // Why the page stopped, for the `page-crashed` refusal a drive gets (guest-crash-state.ts).
   trackGuestCrash(contents);
+
+  // The Artifacts view's canvas viewer (#1370) is a webview too, but not a
+  // Browser pane: no pane tool shortcut is its, and it zooms its own canvas.
+  // Electron hands back one Session per partition, so identity tells them apart.
+  const isArtifactViewerGuest = contents.session === session.fromPartition(ARTIFACT_VIEWER_PARTITION);
 
   // Drop the `Electron/` token from the guest's user agent, which some web
   // application firewalls reject as a bot (decision 41). This runs at guest

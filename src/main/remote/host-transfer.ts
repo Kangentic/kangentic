@@ -97,14 +97,29 @@ const GUARD = `
 case "$1" in /*) ;; *) echo KG:refused; exit 0 ;; esac
 ${HOME_CHECK}`.trim();
 
-/** Arguments are `path offset length max`. A file past `max` is reported, never read. */
+/**
+ * For a caller that holds a path to one folder, not just to the home. With `$within` set and there, `inside_within
+ * <folder>` passes only when the folder's real path is that folder's, or beneath it, so a link inside it leads nowhere
+ * else. A folder not made yet holds no links, and the home check stands alone.
+ */
+const WITHIN_CHECK = `
+inside_within() {
+  [ -n "$within" ] && [ -d "$within/" ] || return 0
+  top=$(cd "$within/" 2>/dev/null && pwd -P) || return 1
+  real=$(cd "$1/" 2>/dev/null && pwd -P) || return 1
+  case "$real/" in "$top"/*) return 0 ;; *) return 1 ;; esac
+}`.trim();
+
+/** Arguments are `path offset length max [within]`. A file past `max` is reported, never read. */
 const READ_SCRIPT = `
 ${GUARD}
-file=$1; offset=$2; length=$3; max=$4
+${WITHIN_CHECK}
+file=$1; offset=$2; length=$3; max=$4; within=$5
 case "$offset$length$max" in ''|*[!0-9]*) echo KG:error:bad-number; exit 3 ;; esac
 parent=\${file%/*}
 [ -d "$parent/" ] || { echo KG:missing; exit 0; }
 inside_home "$parent" || { echo KG:refused; exit 0; }
+inside_within "$parent" || { echo KG:refused; exit 0; }
 [ -L "$file" ] && { echo KG:refused; exit 0; }
 [ -f "$file" ] || { echo KG:missing; exit 0; }
 size=$(wc -c <"$file" | tr -d ' ')
@@ -114,7 +129,7 @@ echo "KG:out:$(tail -c +$((offset + 1)) "$file" | head -c "$length" | base64 | t
 `.trim();
 
 /**
- * Arguments are `path id step size`, and a `write` step's chunk is on stdin as base64. The first chunk starts the
+ * Arguments are `path id step size [within]`, and a `write` step's chunk is on stdin as base64. The first chunk starts the
  * staging file, each later one adds to it, and `finish` renames it in only when it holds exactly `size` bytes.
  * A path with a `.` or `..` in it is refused first: `mkdir -p` walks a `..` that follows a folder it just made, which
  * no check of the folders already there can see. Then the deepest folder that exists is checked before any is made,
@@ -122,7 +137,8 @@ echo "KG:out:$(tail -c +$((offset + 1)) "$file" | head -c "$length" | base64 | t
  */
 const WRITE_SCRIPT = `
 ${GUARD}
-target=$1; id=$2; step=$3; size=$4
+${WITHIN_CHECK}
+target=$1; id=$2; step=$3; size=$4; within=$5
 case "$id" in ''|*[!0-9a-z]*) echo KG:error:bad-id; exit 3 ;; esac
 case "$size" in ''|*[!0-9]*) echo KG:error:bad-number; exit 3 ;; esac
 case "$target/" in */../*|*/./*) echo KG:refused; exit 0 ;; esac
@@ -130,9 +146,11 @@ parent=\${target%/*}
 probe=$parent
 while [ -n "$probe" ] && [ ! -d "$probe/" ]; do probe=\${probe%/*}; done
 inside_home "$probe" || { echo KG:refused; exit 0; }
+inside_within "$probe" || { echo KG:refused; exit 0; }
 { [ -L "$target" ] || [ -d "$target" ]; } && { echo KG:refused; exit 0; }
 mkdir -p "$parent" || { echo KG:error:no-folder; exit 3; }
 inside_home "$parent" || { echo KG:refused; exit 0; }
+inside_within "$parent" || { echo KG:refused; exit 0; }
 staging="$target.$id.tmp"
 case "$step" in
   first) rm -f "$staging"; base64 -d >"$staging" || { rm -f "$staging"; echo KG:error:write; exit 3; } ;;
@@ -183,7 +201,8 @@ async function ask(access: HostCommandAccess, request: HostCommandRequest, what:
   return lines;
 }
 
-function refusal(hostPath: string): HostTransferError {
+function refusal(hostPath: string, within?: string): HostTransferError {
+  if (within) return new HostTransferError(`The host refused ${hostPath}: it is not a plain file inside ${within}, so Kangentic did not touch it.`);
   return new HostTransferError(`${hostPath} is not a plain file beneath this host's home folder, so Kangentic did not touch it. Copy it into your working folder and use that path.`);
 }
 
@@ -194,16 +213,18 @@ function lineValue(lines: readonly string[], key: string): string | null {
 
 /**
  * A file on the host, whole. Past `maxBytes` it is reported and not read. A file that changes size while it is
- * read fails: a transfer is never part of one version and part of another.
+ * read fails: a transfer is never part of one version and part of another. `within` is a host folder a link may
+ * not lead the path out of.
  */
-export async function readHostBytes(access: HostCommandAccess, hostPath: string, maxBytes: number): Promise<HostFileRead> {
+export async function readHostBytes(access: HostCommandAccess, hostPath: string, maxBytes: number, within?: string): Promise<HostFileRead> {
   const what = `read ${hostPath}`;
+  const bound = within === undefined ? [] : [within];
   const chunks: Buffer[] = [];
   let received = 0;
   let expected: number | null = null;
   for (;;) {
-    const lines = await ask(access, scriptRequest(READ_SCRIPT, [hostPath, String(received), String(CHUNK_BYTES), String(maxBytes)]), what);
-    if (lines.includes('refused')) throw refusal(hostPath);
+    const lines = await ask(access, scriptRequest(READ_SCRIPT, [hostPath, String(received), String(CHUNK_BYTES), String(maxBytes), ...bound]), what);
+    if (lines.includes('refused')) throw refusal(hostPath, within);
     if (lines.includes('missing')) return { kind: 'missing' };
     const sizeText = lineValue(lines, 'size');
     if (sizeText === null || !/^\d+$/.test(sizeText)) throw new HostTransferError(`The host did not say how large ${hostPath} is.`);
@@ -233,9 +254,11 @@ export async function hostFileSizes(access: HostCommandAccess, hostPaths: readon
 /**
  * Write a file on the host, making its folders. Replaces a file already there, and leaves nothing behind on a failure.
  * `stop` ends it between chunks, which are the only points a caller can reach: one chunk's ask runs to its own bound.
+ * `within` is a host folder a link may not lead the path out of.
  */
-export async function writeHostBytes(access: HostCommandAccess, hostPath: string, bytes: Buffer, stop?: AbortSignal): Promise<void> {
+export async function writeHostBytes(access: HostCommandAccess, hostPath: string, bytes: Buffer, stop?: AbortSignal, within?: string): Promise<void> {
   const what = `write ${hostPath}`;
+  const bound = within === undefined ? [] : [within];
   const outOfTime = new HostTransferError(`Copying ${hostPath} ran out of time.`);
   if (stop?.aborted) throw outOfTime;
   const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
@@ -246,17 +269,17 @@ export async function writeHostBytes(access: HostCommandAccess, hostPath: string
       if (stop?.aborted) throw outOfTime;
       const chunk = bytes.subarray(sent, sent + CHUNK_BYTES);
       const step = sent === 0 ? 'first' : 'more';
-      const lines = await ask(access, scriptRequest(WRITE_SCRIPT, [hostPath, id, step, size], chunk.toString('base64')), what);
-      if (lines.includes('refused')) throw refusal(hostPath);
+      const lines = await ask(access, scriptRequest(WRITE_SCRIPT, [hostPath, id, step, size, ...bound], chunk.toString('base64')), what);
+      if (lines.includes('refused')) throw refusal(hostPath, within);
       sent += chunk.length;
     } while (sent < bytes.length);
-    const lines = await ask(access, scriptRequest(WRITE_SCRIPT, [hostPath, id, 'finish', size]), what);
-    if (lines.includes('refused')) throw refusal(hostPath);
+    const lines = await ask(access, scriptRequest(WRITE_SCRIPT, [hostPath, id, 'finish', size, ...bound]), what);
+    if (lines.includes('refused')) throw refusal(hostPath, within);
   } catch (error) {
     // The script removes its staging file when it fails. This covers a chunk that never reached it.
     // report-ok: the write's own error is thrown next. An abort the host never gets leaves a
     // staging file beside the target, which costs disk there.
-    await access.runCommand(scriptRequest(WRITE_SCRIPT, [hostPath, id, 'abort', size])).catch(() => undefined);
+    await access.runCommand(scriptRequest(WRITE_SCRIPT, [hostPath, id, 'abort', size, ...bound])).catch(() => undefined);
     throw error;
   }
 }
