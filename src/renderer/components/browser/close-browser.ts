@@ -70,7 +70,9 @@ export async function closeBrowserForTask(taskId: string, projectId?: string | n
  * (`retirePageThatClosedItself`). This is the pane's own half, which does not
  * wait for that push and does not need the guest to have registered. An
  * unmount never lands here: removing the element or reloading its host
- * destroys the guest with no event on a live listener.
+ * destroys the guest with no event on a live listener. A window that is
+ * closing destroys its guests with the pane still mounted, and the pane does
+ * not call this then (`window-closing.ts`): unmounting it would throw.
  */
 export function closeBrowserForDeadGuest(taskId: string): void {
   useSessionStore.getState().setBrowserOpen(taskId, false);

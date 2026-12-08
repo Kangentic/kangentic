@@ -4,6 +4,7 @@ import { i18n } from '@lingui/core';
 import { msg } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { closeBrowserForDeadGuest, closeBrowserForTask, forgetUrlOfClosedPage } from './close-browser';
+import { isWindowClosing } from '../../utils/window-closing';
 import { useDrawingOverlay } from './useDrawingOverlay';
 import { compositeCapture } from './captureComposite';
 import { BrowserEmptyState } from './BrowserEmptyState';
@@ -529,9 +530,11 @@ function BrowserPaneActive({
     // so the pane closes, whether or not that guest ever registered: a page
     // that closes itself while loading fires no `dom-ready` at all. An unmount
     // never lands here: removing the element destroys the guest after its
-    // listeners are gone.
+    // listeners are gone. A window that is closing does land here, as it
+    // destroys its guests, and the pane is left alone: removing the element
+    // then throws from Electron's detach (`window-closing.ts`).
     const onGuestDestroyed = () => {
-      if (disposed || guestDestroyed) return;
+      if (disposed || guestDestroyed || isWindowClosing()) return;
       guestDestroyed = true;
       const deadGuestId = registeredWebContentsIdRef.current;
       if (deadGuestId != null) releaseGuest(deadGuestId);

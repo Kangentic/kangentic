@@ -571,7 +571,8 @@ alternatives live in [docs/architecture/renderer/command-terminal.md](../../docs
   closes the pane, lanes, pop-out, URL and layout; a respawn keeps them), and
   `tests/ui/command-terminal-browser.spec.ts` (the pill, the split, exclusivity with Changes, the
   same registered guest across a hide, an agent's open with no focus moved, the Running row
-  globe, a saved layout reopening the pane).
+  globe, a saved layout reopening the pane, and a closing detached window that keeps its pane
+  mounted and saves nothing, whether its guest dies first or main's close push lands late).
 - **Review:** the header layout ordering and the title-bar placement are visual conventions with
   no mechanical check. `/code-review` and `ui-conventions.md` are the backstop.
 

@@ -6,6 +6,7 @@ import { translateText } from '../i18n/translate';
 import type { PopOutKind } from '../../shared/pop-out';
 import { Tooltip } from '../components/Tooltip';
 import { escapeOwnedElsewhere } from '../utils/escape-ownership';
+import { closeThisWindow, markWindowClosing } from '../utils/window-closing';
 
 const isMac = window.electronAPI.platform === 'darwin';
 
@@ -72,10 +73,18 @@ export function PopOutWindowFrame({ kind, title, documentTitle, children }: { ki
       for (const host of document.querySelectorAll('[data-window-layer-root]')) {
         if (host.childElementCount > 0) return;
       }
-      window.electronAPI.window.close();
+      closeThisWindow();
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
+  // A close from outside (the OS, or main closing the window) reaches this
+  // renderer only as an unload. It runs before the window's guests are
+  // destroyed, so a Browser pane in it stays put (`window-closing.ts`).
+  useEffect(() => {
+    window.addEventListener('beforeunload', markWindowClosing);
+    return () => window.removeEventListener('beforeunload', markWindowClosing);
   }, []);
 
   return (
@@ -115,7 +124,7 @@ export function PopOutWindowFrame({ kind, title, documentTitle, children }: { ki
             <Tooltip label={t`Close`}>
               <button
                 type="button"
-                onClick={() => window.electronAPI.window.close()}
+                onClick={closeThisWindow}
                 className="p-1.5 hover:bg-red-600 rounded text-fg-muted hover:text-white transition-colors"
                 aria-label={t`Close`}
                 data-testid="popout-close"
