@@ -123,7 +123,7 @@ A task's local artifacts (#1370), read from and deleted on the machine the proje
 | `artifacts:deleteVersion` | invoke | Delete one version, under the task lock. Refused with a `RefusalError` when the artifact or the version is gone |
 | `artifacts:deletePreviousVersions` | invoke | Delete every version older than the one named, under the task lock. Refused when the named version is not one the artifact holds, so a number past the newest never takes every version |
 | `artifacts:delete` | invoke | Delete the whole artifact, its Original included, under the task lock, and drop its server token |
-| `artifacts:changed` | on | Event: an artifact was saved (by an agent's `kangentic_artifact_save`) or deleted, once the task's index is written. Payload `{ projectId, taskId, artifactId, version }` (`version` null for a delete); the renderer filters by `projectId` |
+| `artifacts:changed` | on | Event: an artifact was saved (by an agent's `kangentic_artifact_save`) or deleted, once the task's index is written. Payload `{ projectId, taskId, artifactId, version }` (`version` null for a delete). Sent to the main window and the detached Agent Monitor, which can host a task window; each re-lists only a task it shows |
 
 ## Backlog (13 channels)
 | Channel | Pattern | Purpose |
