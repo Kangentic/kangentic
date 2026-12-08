@@ -294,6 +294,12 @@ describe('KimiAdapter', () => {
     });
   });
 
+  // Kimi's session file appears at the first message and carries no launch time, so its scan cannot
+  // bound a match to the spawn window. Declaring it would let the manager drop a late capture.
+  it('does not declare filesystemMatchWithinSpawnWindow', () => {
+    expect(adapter.runtime.sessionId?.filesystemMatchWithinSpawnWindow).not.toBe(true);
+  });
+
   describe('runtime.sessionId.fromOutput', () => {
     const fromOutput = (data: string) => adapter.runtime.sessionId?.fromOutput?.(data) ?? null;
 

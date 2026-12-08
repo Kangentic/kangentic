@@ -7,6 +7,7 @@ sources:
   - resource: src/main/agent/adapters/kimi/kimi-adapter.ts
   - resource: src/main/agent/adapters/kimi/command-builder.ts
   - resource: src/main/agent/adapters/kimi/session-history-parser.ts
+  - resource: src/main/agent/shared/first-message-scan.ts
   - resource: src/main/agent/adapters/kimi/session-index.ts
   - resource: src/main/agent/adapters/kimi/kimi-home.ts
   - resource: src/main/agent/adapters/kimi/wire-parser.ts
