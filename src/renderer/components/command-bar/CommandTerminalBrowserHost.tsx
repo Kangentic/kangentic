@@ -23,6 +23,9 @@
  * never moves between parents and never remounts. A respawn (a branch switch, a
  * resume in place) leaves its slot with no session for a moment; the pane keeps
  * the last session it had and re-registers in place when the next one arrives.
+ *
+ * In a window that is closing (`window-closing.ts`) the host drops no pane: the
+ * window takes them with it.
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -44,6 +47,7 @@ import {
   useCommandTerminalBrowserBridge,
 } from './command-terminal-browser';
 import { SWAP_FLOAT_TEST_ID } from './swap-drag';
+import { isWindowClosing } from '../../utils/window-closing';
 
 /** Where a pane sits before any slot has shown it: on screen and of a real
  *  size, so the hidden guest still composites and a capture still answers. */
@@ -97,11 +101,16 @@ export function CommandTerminalBrowserHost({ scopeProjectId }: { scopeProjectId?
     }
     return hosted;
   }, [ownerKeys, scopeProjectId, openInstanceKeys]);
+  // A closing window keeps every pane it has: a `<webview>` removed while its
+  // window is being destroyed throws from Electron's own detach (DESKTOP-74).
+  // State set during render, as `HostedBrowserPane` does below.
+  const [mountedPanes, setMountedPanes] = useState(panes);
+  if (mountedPanes !== panes && !isWindowClosing()) setMountedPanes(panes);
 
-  if (panes.length === 0) return null;
+  if (mountedPanes.length === 0) return null;
   return createPortal(
     <div className="fixed inset-0 z-[46] pointer-events-none" data-testid="command-terminal-browser-host">
-      {panes.map((pane) => (
+      {mountedPanes.map((pane) => (
         <HostedBrowserPane key={pane.ownerKey} pane={pane} />
       ))}
     </div>,

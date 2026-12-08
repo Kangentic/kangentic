@@ -537,6 +537,137 @@ test.describe('Command Terminal Browser pane', () => {
     await expect(page.getByTestId('command-bar-browser-slot')).toHaveCount(0);
   });
 
+  /** Open the detached window on its saved pane, attach a guest, and clear the call logs. */
+  async function openDetachedWindowWithGuest(extraInitScript = ''): Promise<Page> {
+    const page = await openDetachedWindow(
+      `window.__mockBrowser.seedCommandTerminalState('${PROJECT_ID}', '${SLOT}', { open: true });${extraInitScript}`,
+    );
+    await expect(hostedPane(page)).toHaveAttribute('data-visibility', 'showing', { timeout: 10000 });
+    await registerGuest(page);
+    await page.evaluate(() => window.__mockWindowControls.reset());
+    return page;
+  }
+
+  function waitForWindowClose(page: Page): Promise<void> {
+    return expect.poll(() => page.evaluate(() => window.__mockWindowControls.getCalls()), { timeout: 5000 })
+      .toContain('close');
+  }
+
+  /**
+   * What a closing window must not do (Sentry DESKTOP-74): remove its `<webview>`,
+   * whose detach throws into a dying embedder, or save the pane as closed, which
+   * would stop the main window's panel from bringing it back.
+   */
+  async function expectPaneKeptThroughClose(
+    page: Page,
+    savedCallsBefore: number,
+    options: { storeStillOpen: boolean } = { storeStillOpen: true },
+  ): Promise<void> {
+    // The unmount the bug made lands in the commit right after the store change,
+    // so two frames are past it.
+    await page.evaluate(() => new Promise<void>((resolve) => {
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+    }));
+    const state = await page.evaluate((ownerKey: string) => {
+      const webview = document.querySelector('[data-testid="browser-webview"]');
+      const stores = (window as unknown as {
+        __zustandStores: { session: { getState: () => { browserOpenTasks: Set<string> } } };
+      }).__zustandStores;
+      return {
+        webviewConnected: webview?.isConnected === true,
+        open: stores.session.getState().browserOpenTasks.has(ownerKey),
+      };
+    }, OWNER_KEY);
+    expect(state).toEqual({ webviewConnected: true, open: options.storeStillOpen });
+    expect(await unregisterCountForGuest(page)).toBe(0);
+    const closedSaves = await page.evaluate((before: number) =>
+      (window.__mockBrowser?.getPaneCalls() ?? [])
+        .slice(before)
+        .filter((call) => call.type === 'command-terminal-state' && call.state.open === false).length, savedCallsBefore);
+    expect(closedSaves).toBe(0);
+  }
+
+  function paneCallCount(page: Page): Promise<number> {
+    return page.evaluate(() => (window.__mockBrowser?.getPaneCalls() ?? []).length);
+  }
+
+  test('closing the detached window keeps its pane mounted when the guest dies first', async () => {
+    const page = await openDetachedWindowWithGuest();
+    const callsBefore = await paneCallCount(page);
+
+    await page.getByTestId('popout-close').click();
+    await waitForWindowClose(page);
+    // Closing the window destroys the guest while its element is still mounted.
+    await page.evaluate(() => {
+      document.querySelector('[data-testid="browser-webview"]')?.dispatchEvent(new Event('destroyed'));
+    });
+
+    await expectPaneKeptThroughClose(page, callsBefore);
+  });
+
+  test('Stop on the last terminal keeps the pane mounted when main closes it after the window', async () => {
+    // Main's close push lands after the window started closing. The mock's own
+    // Stop sends it before the close, so hold it back and send it late.
+    const page = await openDetachedWindowWithGuest(`
+      var originalKillTransient = window.electronAPI.sessions.killTransient;
+      window.electronAPI.sessions.killTransient = function (sessionId, options) {
+        return originalKillTransient(sessionId, Object.assign({}, options, { respawn: true }));
+      };
+    `);
+    const callsBefore = await paneCallCount(page);
+
+    await page.getByTestId('command-bar-terminate-button').click();
+    await waitForWindowClose(page);
+    await page.evaluate(({ projectId, ownerKey }) => {
+      window.__mockBrowser?.emitPaneCloseRequest(projectId, [ownerKey]);
+    }, { projectId: PROJECT_ID, ownerKey: OWNER_KEY });
+
+    await expectPaneKeptThroughClose(page, callsBefore);
+  });
+
+  /**
+   * Pins the `beforeunload` mark, the host's frozen pane list and the skipped
+   * layout save. A close from outside (the OS, main) reaches the renderer only as
+   * an unload, so no button or Escape set the flag. Any route that then drops the
+   * pane from the store (stood in for by setBrowserOpen false) must neither
+   * unmount the `<webview>` nor save the layout as closed.
+   */
+  test('an unload keeps the pane mounted and unsaved when the store drops it', async () => {
+    const page = await openDetachedWindowWithGuest();
+    const callsBefore = await paneCallCount(page);
+
+    await page.evaluate(() => window.dispatchEvent(new Event('beforeunload')));
+    await page.evaluate((ownerKey: string) => {
+      const stores = (window as unknown as {
+        __zustandStores: { session: { getState: () => { setBrowserOpen: (key: string, open: boolean) => void } } };
+      }).__zustandStores;
+      stores.session.getState().setBrowserOpen(ownerKey, false);
+    }, OWNER_KEY);
+
+    await expectPaneKeptThroughClose(page, callsBefore, { storeStillOpen: false });
+  });
+
+  /**
+   * Pins the Escape close path marking the window as closing. Escape closes the
+   * detached window only when nothing else owns the key, so focus is moved off
+   * the terminal first.
+   */
+  test('Escape closes the detached window and keeps the pane through the guest dying', async () => {
+    const page = await openDetachedWindowWithGuest();
+    const callsBefore = await paneCallCount(page);
+
+    await page.evaluate(() => {
+      (document.activeElement as HTMLElement | null)?.blur();
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    });
+    await waitForWindowClose(page);
+    await page.evaluate(() => {
+      document.querySelector('[data-testid="browser-webview"]')?.dispatchEvent(new Event('destroyed'));
+    });
+
+    await expectPaneKeptThroughClose(page, callsBefore);
+  });
+
   test('a saved layout reopens the pane on first mount of its slot', async () => {
     const page = await openFreshPage(`
       window.__mockBrowser.seedTaskUrl('${OWNER_KEY}', '${PAGE_URL}');

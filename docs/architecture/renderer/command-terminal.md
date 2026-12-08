@@ -1085,6 +1085,19 @@ flag and the split are saved per project and slot (`command-terminal-browser-sto
 `.kangentic/command-terminal-browser.json`), never in the global workspace, and read once per
 renderer per slot, which is how a restart restore and the detached window reopen the pane.
 
+**A closing window keeps its panes and saves nothing** (Sentry DESKTOP-74). A `<webview>` removed
+while its window is being destroyed throws from Electron's own `disconnectedCallback`, because its
+`detachGuest` call answers `null`. Closing the detached window destroys its guests, and the pane
+used to react by unmounting, either from the guest's `destroyed` event or from main's close push
+after Stop on the last terminal. That guest event also saved the layout closed, so the main
+window's panel lost the browser. `utils/window-closing.ts` now marks the window closing on every
+close path (the frame's Close and Escape, Hide and Stop in the detached window, and `beforeunload`
+for a close from the OS or main). While it is set, the host drops no pane, `BrowserPane` ignores
+its guest's `destroyed`, the bridge ignores main's close push, and no layout is saved. One gap is
+known. A quit's sweep (`destroyAll()`) destroys the window, which fires no `beforeunload`, and it
+stays synchronous by `synchronous-shutdown.md`. Whether the renderer still runs a guest's
+`destroyed` handler after `destroy()` is unmeasured.
+
 ## Shell pane
 
 Each terminal can show a shell pane (#1302), the task window's at parity: the Terminal pill,
