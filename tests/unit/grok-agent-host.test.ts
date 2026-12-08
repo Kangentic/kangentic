@@ -1,6 +1,7 @@
 /**
  * Grok Build 2.x (Cursor agent-host) coverage that grok-adapter.test.ts does
- * not hold: the status-bar parser's per-session state and Grok gate, the
+ * not hold: the status-bar parser's per-session state, Grok gate and token
+ * fraction edges, the adapter's window and page readers on a 2.x file, the
  * transcript clock a window or page picks up from before it, the usage ledger
  * order, the model-id lookup, the verifier on a 2.x file, the agent-host
  * relocation, and a replay of Cursor's real captured transcript.
@@ -162,6 +163,28 @@ describe('GrokAdapter streamOutput parser (Grok 2.x status bar)', () => {
     expect(changed?.usage).not.toHaveProperty('model');
   });
 
+  it('reads an m unit as millions, and refuses a fraction that uses more than its window', () => {
+    makeTempGrokHome();
+    expect(createParser().parseTelemetry('1.2m / 2M\n')?.usage?.contextWindow).toEqual({
+      usedPercentage: 60,
+      usedTokens: 1_200_000,
+      contextWindowSize: 2_000_000,
+    });
+    expect(createParser().parseTelemetry('300k / 256k\n')).toBeNull();
+  });
+
+  it('does not re-read a fraction its carried tail has cut: later output cannot turn 117k into 17k', () => {
+    makeTempGrokHome();
+    const parser = createParser();
+    const first = parser.parseTelemetry(`${'x'.repeat(100)}\n117k / 256k`);
+    expect(first?.usage?.contextWindow?.usedTokens).toBe(117_000);
+
+    // The parser carries 96 characters, so these 86 push the leading `1` out
+    // and leave the carry starting at `17k / 256k`.
+    expect(parser.parseTelemetry(` ${'y'.repeat(85)}`)).toBeNull();
+    expect(parser.parseTelemetry('y')).toBeNull();
+  });
+
   it('keeps a non-Grok name\'s models-cache verdict per instance: a repeat of the line stats the cache no more', () => {
     const home = makeTempGrokHome();
     writeModelsCache(home, { 'fast-reasoner': 'Fast Reasoner' });
@@ -183,6 +206,31 @@ describe('GrokAdapter streamOutput parser (Grok 2.x status bar)', () => {
     } finally {
       statSpy.mockRestore();
     }
+  });
+});
+
+describe('GrokAdapter window and page readers on a 2.x-only conversation', () => {
+  // The index, the archive and the Conversation viewer go through these two,
+  // and size their offsets against the file `locateSessionHistoryFile` names.
+  it('reads the agent-host JSONL, the same file locateSessionHistoryFile names', async () => {
+    makeTempGrokHome();
+    const filePath = grokAgentHostTranscriptPath(CWD, SESSION_ID);
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    fs.writeFileSync(filePath, `${agentHostUserLine(null, 'index me')}\n${agentHostAssistantLine('indexed')}\n`);
+    const adapter = new GrokAdapter();
+    const expected = [
+      { kind: 'user', uuid: `${SESSION_ID}:0`, text: 'index me' },
+      { kind: 'assistant', uuid: `${SESSION_ID}:1`, blocks: [{ type: 'text', text: 'indexed' }] },
+    ];
+
+    expect(await adapter.locateSessionHistoryFile(SESSION_ID, CWD)).toBe(filePath);
+    const window = await adapter.parseTranscriptWindow(SESSION_ID, CWD, 0, 1 << 20);
+    expect(window.sourcePath).toBe(filePath);
+    expect(window.entries).toMatchObject(expected);
+
+    const result = await adapter.readTranscriptPage(SESSION_ID, CWD, { direction: 'after', cursor: 'j:0', maxBytes: 1 << 20 });
+    if (result.status !== 'ok') throw new Error(`expected a page, got ${JSON.stringify(result)}`);
+    expect(result.page.entries).toMatchObject(expected);
   });
 });
 
