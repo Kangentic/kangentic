@@ -11,7 +11,8 @@ vi.mock('../../src/main/db/database', () => ({
   getProjectDb: () => database,
 }));
 vi.mock('../../src/main/shutdown-state', () => ({ isShuttingDown: () => false }));
-vi.mock('../../src/main/agent/agent-registry', () => ({ agentRegistry: { get: () => ({ name: 'codex' }) } }));
+const registeredAgent = vi.hoisted(() => ({ get: vi.fn((): { name: string } | undefined => ({ name: 'codex' })) }));
+vi.mock('../../src/main/agent/agent-registry', () => ({ agentRegistry: registeredAgent }));
 vi.mock('../../src/main/remote/remote-launch', () => ({
   resolveRemoteLaunch: async () => ({
     remote: { hostId: 'host', cwd: '/srv/project', shellName: 'bash' },
@@ -104,6 +105,25 @@ describe('a remote Command Terminal after desktop quit', () => {
     snapshot.mockResolvedValue({ sessions: [{ ...original, projectId: 'different-project' }] });
     await recoverRemoteCommandTerminals(context, project);
     expect(adopt).not.toHaveBeenCalled();
+    expect(remoteCommandTerminalSlots(project.id)).toEqual(new Set(['slot-2']));
+  });
+
+  it('frees the slot of a live PTY whose agent this app can no longer adopt', async () => {
+    recordRemoteCommandTerminal(input)();
+    const { context, adopt } = makeContext();
+    registeredAgent.get.mockReturnValueOnce(undefined);
+    await recoverRemoteCommandTerminals(context, project);
+    expect(adopt).not.toHaveBeenCalled();
+    expect(remoteCommandTerminalSlots(project.id)).toEqual(new Set());
+  });
+
+  it('resolves without asking the host when hosting has no status book yet', async () => {
+    recordRemoteCommandTerminal(input)();
+    const { context, snapshot } = makeContext();
+    const hosting = context.remoteHosting as unknown as { status?: unknown };
+    delete hosting.status;
+    await expect(recoverRemoteCommandTerminals(context, project)).resolves.toBeUndefined();
+    expect(snapshot).not.toHaveBeenCalled();
     expect(remoteCommandTerminalSlots(project.id)).toEqual(new Set(['slot-2']));
   });
 

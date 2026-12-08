@@ -103,8 +103,8 @@ function renameRetiredThemeIds(target: Record<string, unknown>): boolean {
 export function pickOverridableSubset(source: DeepPartial<AppConfig>): Partial<AppConfig> {
   const result: Record<string, unknown> = {};
 
-  // Board prompts belong to the project they were saved in and never seed a new project.
-
+  // Board prompts belong to the project they were saved in and never seed a new
+  // project, so `boardPrompts` is deliberately absent from this subset.
   if (source.theme !== undefined) result.theme = source.theme;
   // The follow-system trio travels with `theme`: all four are the Theme tab.
   if (source.themeFollowsSystem !== undefined) result.themeFollowsSystem = source.themeFollowsSystem;

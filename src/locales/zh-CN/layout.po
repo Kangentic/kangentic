@@ -353,6 +353,14 @@ msgstr "重启 Kangentic？"
 msgid "Resuming terminals..."
 msgstr "正在恢复终端..."
 
+#: src/renderer/components/layout/TitleBarBoardPrompts.tsx
+msgid "Run {name} in a new Command Terminal"
+msgstr ""
+
+#: src/renderer/components/layout/TitleBarBoardPrompts.tsx
+msgid "Run a saved prompt in a new Command Terminal"
+msgstr ""
+
 #: src/renderer/components/layout/WelcomeScreen.tsx
 msgid "Runs real terminals"
 msgstr "使用真实终端"

@@ -1355,8 +1355,16 @@ msgid "Delete"
 msgstr "Elimina"
 
 #: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Delete {deleteTargetName}? This can't be undone."
+msgstr ""
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 msgid "Delete {name}"
 msgstr "Elimina {name}"
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Delete Board Prompt"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/TaskTab.tsx
 #, fuzzy
@@ -2786,7 +2794,7 @@ msgid "Pick a theme, or follow the system with a light and dark pair."
 msgstr "Scegli un tema o segui il sistema con una coppia chiaro/scuro."
 
 #: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
-msgid "Pinned"
+msgid "Pinned to the title bar"
 msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts

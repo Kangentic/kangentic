@@ -93,6 +93,8 @@ export function useCommandBar() {
     const popOutParams = { projectId: currentProject.id, projectName: currentProject.name };
     const detachedKey = popOutInstanceKey('command-terminal', popOutParams);
     if (usePopOutStore.getState().openInstanceKeys[detachedKey]) {
+      // A reveal asked for the panel; with the window detached nothing here consumes it.
+      if (promptSessionId) useSessionStore.getState().clearCommandTerminalReveal(promptSessionId);
       clearPanelEnterSkip();
       void window.electronAPI.popOut.focus('command-terminal', popOutParams);
       return;

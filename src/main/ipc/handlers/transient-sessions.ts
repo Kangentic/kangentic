@@ -194,7 +194,7 @@ function reserveCommandTerminalSlot(
   context: IpcContext,
   projectId: string,
   requestedSlot: string | undefined,
-  onHost: boolean,
+  { onHost }: { onHost: boolean },
 ): { slot: string; release: () => void } {
   if (requestedSlot && !isCommandTerminalSlotId(requestedSlot)) {
     throw new Error(`Not a Command Terminal slot: ${requestedSlot}`);
@@ -286,7 +286,7 @@ export async function startCommandTerminal(
   const project = context.projectRepo.getById(input.projectId);
   if (!project) throw new CommandTerminalStartError('unknown-project', 'Cannot spawn transient session: project not found');
 
-  const reservation = restore?.reservation ?? reserveCommandTerminalSlot(context, input.projectId, input.slot, Boolean(project.remote));
+  const reservation = restore?.reservation ?? reserveCommandTerminalSlot(context, input.projectId, input.slot, { onHost: Boolean(project.remote) });
   // The conversation this start claimed for a resume, and the terminal that
   // took it; settled in the `finally`, whichever way the start ends.
   let claimedConversation: string | null = null;
@@ -769,7 +769,7 @@ export function endCommandTerminalForRestart(
   let reservation: { slot: string; release: () => void };
   try {
     const onHost = Boolean(context.projectRepo.getById(session.projectId)?.remote);
-    reservation = reserveCommandTerminalSlot(context, session.projectId, slot, onHost);
+    reservation = reserveCommandTerminalSlot(context, session.projectId, slot, { onHost });
   } catch (error) {
     // report-ok: the end freed this slot in the same tick, so only the cap can refuse it (a start
     // already in flight holds the last place); the conversation goes back to Earlier.

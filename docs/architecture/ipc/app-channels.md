@@ -178,7 +178,7 @@ Detach a registered UI surface (`stats` for usage stats, `changes` for git chang
 |---------|---------|---------|
 | `popOut:open` | invoke | Open a surface's pop-out window (kind + params), or focus it if already open; resolves `false` when the kind's `maxInstances` cap refused the open (currently only `changes-file`). An optional third argument is a seed: content the caller already holds for the window to draw first. Main relays it unread to a window the open adopts warm, and drops it on every other open |
 | `popOut:close` | invoke | Close a surface's pop-out window |
-| `popOut:focus` | invoke | Focus (and restore if minimized) a surface's pop-out window |
+| `popOut:focus` | invoke | Focus (and restore if minimized) a surface's pop-out window. Returns whether it did. For the detached Command Terminal, an optional `focusSessionId` in the params names a live terminal of the current project to show there, sent only by the main window |
 | `popOut:commandTerminalReveal` | on | Sent only to the detached Command Terminal for the matching project. Reveals and focuses the currently live session named by a Board Prompts launch. |
 | `popOut:isOpen` | invoke | Whether a surface's pop-out window is currently open |
 | `popOut:listOpen` | invoke | List the instance keys of every currently-open pop-out window |

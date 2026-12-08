@@ -62,7 +62,7 @@ export function endRemoteCommandTerminal(projectId: string, sessionId: string): 
 export async function settleFailedRemoteCommandTerminal(context: IpcContext, project: Project, sessionId: string): Promise<void> {
   const hostId = project.remote?.hostId;
   const hosting = context.remoteHosting;
-  if (!hostId || !hosting || hosting.status.get(hostId)?.state !== 'connected' || isShuttingDown()) return;
+  if (!hostId || !hosting || hosting.status?.get(hostId)?.state !== 'connected' || isShuttingDown()) return;
   try {
     const { sessions } = await hosting.hostService.snapshot(hostId);
     if (!sessions.some((session) => session.sessionId === sessionId && session.alive)) {
@@ -75,10 +75,10 @@ export async function settleFailedRemoteCommandTerminal(context: IpcContext, pro
 
 const recoveryByContext = new WeakMap<IpcContext, Map<string, Promise<void>>>();
 
-/** A project's cold open and its host's connect event share one recovery. */
+/** A project's cold open and its host's connect event share one recovery. Never rejects. */
 export function recoverRemoteCommandTerminals(context: IpcContext, project: Project): Promise<void> {
   const hostId = project.remote?.hostId;
-  if (!hostId || context.remoteHosting?.status.get(hostId)?.state !== 'connected' || isShuttingDown()) {
+  if (!hostId || context.remoteHosting?.status?.get(hostId)?.state !== 'connected' || isShuttingDown()) {
     return Promise.resolve();
   }
   let passes = recoveryByContext.get(context);
@@ -120,14 +120,26 @@ async function takeBackRemoteTerminal(
   snapshot: () => Promise<readonly HelperSessionRecord[]>,
 ): Promise<void> {
   const original = sessions.find((session) => session.sessionId === record.sessionId && session.alive);
-  if (original && (original.projectId !== project.id || original.taskId !== record.taskTag)) return;
   const history = context.commandTerminalHistory;
   const conversation = record.agentSessionId ? history?.find(project.id, record.agentSessionId) : null;
+  // A PTY the host says belongs elsewhere is left alone: ending the row would hand an agent
+  // this record cannot vouch for to the host's unowned sweep.
+  if (original && (original.projectId !== project.id || original.taskId !== record.taskTag)) return;
+  // A record this app can never take back (its agent is gone, its slot is unreadable, or the
+  // project now lives elsewhere) is ended, not kept: a kept record holds its slot toward the
+  // cap and its conversation out of Earlier on every launch.
   if (original) {
     const adapter = agentRegistry.get(record.agentName);
-    if (!adapter || !isCommandTerminalSlotId(record.slot)) return;
+    if (!adapter || !isCommandTerminalSlotId(record.slot)) {
+      endRemoteCommandTerminal(project.id, record.sessionId);
+      return;
+    }
     const launch = await resolveRemoteLaunch({ projectPath: project.path, cwd: record.cwd, adapter });
-    if (!launch || launch.remote.hostId !== record.hostId || launch.remote.cwd !== record.hostCwd || isShuttingDown()) return;
+    if (isShuttingDown()) return;
+    if (!launch || launch.remote.hostId !== record.hostId || launch.remote.cwd !== record.hostCwd) {
+      endRemoteCommandTerminal(project.id, record.sessionId);
+      return;
+    }
     const outputPaths = sessionOutputPaths(path.join(record.cwd, '.kangentic', 'sessions', record.sessionId));
     const cols = conversation?.last_pty_cols ?? record.cols;
     const rows = conversation?.last_pty_rows ?? record.rows;

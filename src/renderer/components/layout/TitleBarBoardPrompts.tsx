@@ -10,6 +10,9 @@ import { IconSlot } from '../IconSlot';
 import { OverlayPopover } from '../OverlayPopover';
 import { Tooltip } from '../Tooltip';
 
+/** Pins the title bar shows; the rest stay in the menu. The second gives way first on a narrow bar. */
+const MAX_TITLE_BAR_PINS = 2;
+
 const BUTTON_CLASS = 'flex h-7 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full border border-edge px-2 text-xs font-medium text-fg-muted hover:bg-surface-hover/50 hover:text-fg';
 
 interface TitleBarBoardPromptsProps {
@@ -33,10 +36,17 @@ export function TitleBarBoardPrompts({ projectId, projectPath, pendingPromptId, 
   // board, so the title bar reads the overrides for its own registered project.
   useEffect(() => {
     let revision = 0;
+    // Every config change fires this, most of them for other keys: keep the list's
+    // identity unless the prompts themselves changed, so the menu does not rebuild.
+    let lastRead: string | undefined;
     const read = (): void => {
       const requested = ++revision;
       void window.electronAPI.config.getProjectOverridesByPath(projectPath).then((overrides) => {
-        if (requested === revision) setLibrary(overrides?.boardPrompts);
+        if (requested !== revision) return;
+        const serialized = JSON.stringify(overrides?.boardPrompts ?? null);
+        if (serialized === lastRead) return;
+        lastRead = serialized;
+        setLibrary(overrides?.boardPrompts);
       }).catch((error: unknown) => {
         reportRendererFailure('title_bar', 'read_board_prompts', error);
       });
@@ -50,7 +60,7 @@ export function TitleBarBoardPrompts({ projectId, projectPath, pendingPromptId, 
   }, [projectPath]);
 
   const prompts = useMemo(() => resolveBoardPrompts(library), [library]);
-  const pins = useMemo(() => prompts.filter((prompt) => prompt.pin !== 'off').slice(0, 2), [prompts]);
+  const pins = useMemo(() => prompts.filter((prompt) => prompt.pin !== 'off').slice(0, MAX_TITLE_BAR_PINS), [prompts]);
   useSyncExternalStore(subscribeIconCatalog, getIconCatalogVersion);
   useEffect(() => {
     // Loading a non-core icon uses the existing lazy catalog. Its fallback remains usable.
@@ -111,7 +121,7 @@ export function TitleBarBoardPrompts({ projectId, projectPath, pendingPromptId, 
 
   return (
     <>
-      <Tooltip label={open ? '' : buttonLabel}>
+      <Tooltip label={open ? '' : t`Run a saved prompt in a new Command Terminal`}>
         <button
           ref={triggerRef}
           type="button"
@@ -141,7 +151,7 @@ export function TitleBarBoardPrompts({ projectId, projectPath, pendingPromptId, 
         const PromptIcon = resolveIcon(prompt.icon) ?? fallbackIcon;
         const showLabel = prompt.pin === 'label';
         return (
-          <Tooltip key={prompt.id} label={name}>
+          <Tooltip key={prompt.id} label={t`Run ${name} in a new Command Terminal`}>
             <button
               type="button"
               className={`${BUTTON_CLASS} ${index === 1 ? 'hidden @[1100px]/title-bar:flex' : ''}`}

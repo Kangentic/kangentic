@@ -22,9 +22,12 @@ interface LaunchRecord {
 
 function readLaunches(filePath: string): LaunchRecord[] {
   try {
-    return readFileSync(filePath, 'utf8').trim().split('\n').filter(Boolean).map(
-      (line) => JSON.parse(line) as LaunchRecord,
-    );
+    // Both sides of a cwd comparison go through the native realpath, as the
+    // sibling specs do: it expands a Windows short name and a macOS /var link alike.
+    return readFileSync(filePath, 'utf8').trim().split('\n').filter(Boolean).map((line) => {
+      const record = JSON.parse(line) as LaunchRecord;
+      return { ...record, cwd: realpathSync.native(record.cwd) };
+    });
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
     throw error;
@@ -32,6 +35,10 @@ function readLaunches(filePath: string): LaunchRecord[] {
 }
 
 test('a saved prompt opens in its board, and reattaching does not submit it again', async () => {
+  // The launch record reads the prompt off the mock CLI's command line. On Windows a
+  // multi-line prompt cannot ride a .cmd shim, so it is typed in after the agent is up,
+  // and mock-claude never turns on bracketed paste, which a typed Board Prompt waits for.
+  test.skip(process.platform === 'win32', 'a multi-line prompt is typed in on Windows, which mock-claude cannot accept');
   const suite = 'board-prompts';
   const profile = getTestDataDir(suite);
   cleanupTestDataDir(suite);
@@ -76,7 +83,7 @@ test('a saved prompt opens in its board, and reattaching does not submit it agai
     const terminal = page.getByTestId('command-terminal-window');
     await expect(terminal).toHaveCount(1);
     await expect.poll(() => readLaunches(fixtureRecord).filter((row) => row.prompt === boardOneBody)).toEqual([
-      expect.objectContaining({ cwd: realpathSync(boardOne), resumed: false }),
+      expect.objectContaining({ cwd: realpathSync.native(boardOne), resumed: false }),
     ]);
     const pane = terminal.getByTestId('command-bar-terminal-pane');
     await expect(pane).toHaveAttribute('data-session-id', /\S/);
@@ -94,7 +101,7 @@ test('a saved prompt opens in its board, and reattaching does not submit it agai
     await page.getByTestId('board-prompts-picker').click();
     await page.getByTestId('board-prompt-option-' + promptId).click();
     await expect.poll(() => readLaunches(fixtureRecord).filter((row) => row.prompt === boardTwoBody)).toEqual([
-      expect.objectContaining({ cwd: realpathSync(boardTwo), resumed: false }),
+      expect.objectContaining({ cwd: realpathSync.native(boardTwo), resumed: false }),
     ]);
     await expect(terminal).toHaveCount(1);
     await expect(pane).not.toHaveAttribute('data-session-id', firstSession);

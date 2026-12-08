@@ -165,7 +165,15 @@ export async function startCommandTerminalRestore(context: IpcContext, projectId
   const rows = pass.claimed;
   pass.claimed = [];
   try {
-    if (pass.remoteProject) await recoverRemoteCommandTerminals(context, pass.remoteProject);
+    if (pass.remoteProject) {
+      try {
+        await recoverRemoteCommandTerminals(context, pass.remoteProject);
+      } catch (error) {
+        // The host's terminals stay owned on disk and a later connect takes them back; the
+        // local conversations below still come back.
+        handlerStepReporter.report(error, { tags: { area: 'command_terminal', step: 'restore_remote' } });
+      }
+    }
     await restoreConversations(context, projectId, rows);
   } finally {
     pass.markDone();
@@ -188,31 +196,52 @@ export function skipCommandTerminalRestore(context: IpcContext, projectId: strin
   pass.markDone();
 }
 
-/** An SSH PTY still owned on disk can come back after the local startup pass finishes. */
-function waitForRemoteTerminals(context: IpcContext, project: Project, signal: AbortSignal): Promise<void> {
+/**
+ * An SSH PTY still owned on disk can come back after the local startup pass finishes.
+ * True once none is pending; false when the wait gave up with one still owned (a link
+ * that went down, a take-back that threw), so the panel's reopen keeps the record and
+ * asks again rather than reading "over with nothing back".
+ */
+function waitForRemoteTerminals(context: IpcContext, project: Project, signal: AbortSignal): Promise<boolean> {
   const hostId = project.remote?.hostId;
-  if (!hostId || signal.aborted) return Promise.resolve();
-  return new Promise<void>((resolve) => {
-    const finish = () => {
+  if (!hostId || signal.aborted) return Promise.resolve(true);
+  return new Promise<boolean>((resolve) => {
+    const finish = (over = true) => {
       context.sessionManager.off('remote-link', onLink);
-      signal.removeEventListener('abort', finish);
-      resolve();
+      signal.removeEventListener('abort', onAbort);
+      resolve(over);
     };
+    const onAbort = () => finish(false);
     const hasPendingTerminals = () => listRemoteCommandTerminals(project.id)
       .some((record) => record.hostId === hostId && context.sessionManager.getSession(record.sessionId)?.status !== 'running');
+    // Only a link still coming up (or not reported yet, early in a launch) is worth waiting on.
+    // A dropped, unreachable or stopped link may stay that way, and the panel would otherwise sit
+    // at the ceiling on every open; its terminals come back on the next connect either way.
+    const linkDown = (state: string | undefined) => state === 'reconnecting' || state === 'unreachable' || state === 'stopped';
     const reconcile = async () => {
       try {
-        if (hasPendingTerminals()) await recoverRemoteCommandTerminals(context, project);
-        if (!hasPendingTerminals()) finish();
+        if (!hasPendingTerminals()) {
+          finish(true);
+          return;
+        }
+        if (linkDown(context.remoteHosting?.status?.get(hostId)?.state)) {
+          finish(false);
+          return;
+        }
+        await recoverRemoteCommandTerminals(context, project);
+        if (!hasPendingTerminals()) finish(true);
       } catch (error) {
         handlerStepReporter.report(error, { tags: { area: 'command_terminal', step: 'restore_remote_wait' } });
+        finish(false);
       }
     };
     const onLink = (event: { hostId: string; state: string }) => {
-      if (event.hostId === hostId && event.state === 'connected') void reconcile();
+      if (event.hostId !== hostId) return;
+      if (event.state === 'connected') void reconcile();
+      else if (linkDown(event.state) && hasPendingTerminals()) finish(false);
     };
     context.sessionManager.on('remote-link', onLink);
-    signal.addEventListener('abort', finish, { once: true });
+    signal.addEventListener('abort', onAbort, { once: true });
     void reconcile();
   });
 }
@@ -238,8 +267,8 @@ export async function waitForCommandTerminalRestore(context: IpcContext, project
     ceiling = setTimeout(() => resolve(false), RESTORE_WAIT_CEILING_MS);
     ceiling.unref?.();
   });
-  const restoresOver = Promise.all([pass.done, lostRestoresOf(context).get(projectId)?.done]).then(async (): Promise<true> => {
-    if (pass.remoteProject) await waitForRemoteTerminals(context, pass.remoteProject, remoteWait.signal);
+  const restoresOver = Promise.all([pass.done, lostRestoresOf(context).get(projectId)?.done]).then(async (): Promise<boolean> => {
+    if (pass.remoteProject) return waitForRemoteTerminals(context, pass.remoteProject, remoteWait.signal);
     return true;
   });
   const over = await Promise.race([restoresOver, reachedCeiling]);

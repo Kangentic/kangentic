@@ -417,6 +417,14 @@ msgstr "Újraindítja a Kangentic alkalmazást?"
 msgid "Resuming terminals..."
 msgstr "Terminálok folytatása..."
 
+#: src/renderer/components/layout/TitleBarBoardPrompts.tsx
+msgid "Run {name} in a new Command Terminal"
+msgstr ""
+
+#: src/renderer/components/layout/TitleBarBoardPrompts.tsx
+msgid "Run a saved prompt in a new Command Terminal"
+msgstr ""
+
 #: src/renderer/components/layout/WelcomeScreen.tsx
 #, fuzzy
 msgid "Runs real terminals"

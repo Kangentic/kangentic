@@ -190,6 +190,65 @@ describe('deliverOpeningPromptAndWait', () => {
     await expect(delivered).resolves.toBeNull();
     expect(context.terminalSubmit.submitContent).toHaveBeenCalledWith(SESSION_ID, OPENING, expect.anything());
   });
+
+  describe('singleSubmit (a saved Board Prompt)', () => {
+    const BOARD_PROMPT = 'one line, no paste needed';
+    const input = { taskId: TASK_ID, sessionId: SESSION_ID, prompt: BOARD_PROMPT, verifier: null, singleSubmit: true };
+
+    function singleSubmitContext(bracketedPaste: boolean) {
+      return { ...makeContext(), sessionManager: { ...makeContext().sessionManager, bracketedPasteMode: vi.fn(() => bracketedPaste) } };
+    }
+
+    it('submits once, as Kangentic text, with no Enter retry, even for a one-line prompt', async () => {
+      const context = singleSubmitContext(true);
+      const delivered = deliverOpeningPromptAndWait(context as never, input);
+      await settle();
+      turnWaits[0].resolve('completed');
+
+      await expect(delivered).resolves.toBeNull();
+      expect(context.terminalSubmit.submitContent).toHaveBeenCalledExactlyOnceWith(
+        SESSION_ID, BOARD_PROMPT, expect.objectContaining({ automated: true, retryEnter: false }),
+      );
+    });
+
+    it('sends nothing when the agent is not ready in time', async () => {
+      const context = singleSubmitContext(true);
+      context.sessionManager.awaitAgentReady.mockResolvedValueOnce(false);
+      await expect(deliverOpeningPromptAndWait(context as never, input)).resolves.toEqual({
+        outcome: 'failed', reason: 'The agent did not start in time for its first prompt.',
+      });
+      expect(context.sessionManager.awaitInputReady).not.toHaveBeenCalled();
+      expect(context.terminalSubmit.submitContent).not.toHaveBeenCalled();
+    });
+
+    it('reports an agent that exited before it was ready as exited, not as slow', async () => {
+      const context = singleSubmitContext(true);
+      context.sessionManager.awaitAgentReady.mockResolvedValueOnce(false);
+      context.sessionManager.getSession.mockImplementation((id: string) => ({ id, status: 'exited' }));
+      await expect(deliverOpeningPromptAndWait(context as never, input)).resolves.toEqual({
+        outcome: 'failed', reason: 'The agent exited before its first prompt was sent.',
+      });
+      expect(context.terminalSubmit.submitContent).not.toHaveBeenCalled();
+    });
+
+    it('sends nothing when the screen never settled', async () => {
+      const context = singleSubmitContext(true);
+      const delivered = deliverOpeningPromptAndWait(context as never, input);
+      await settle();
+      turnWaits[0].resolve('timeout');
+      await expect(delivered).resolves.toEqual({ outcome: 'failed', reason: 'The terminal did not become ready for its first prompt.' });
+      expect(context.terminalSubmit.submitContent).not.toHaveBeenCalled();
+    });
+
+    it('sends nothing into a terminal that has not turned bracketed paste on', async () => {
+      const context = singleSubmitContext(false);
+      const delivered = deliverOpeningPromptAndWait(context as never, input);
+      await settle();
+      turnWaits[0].resolve('completed');
+      await expect(delivered).resolves.toEqual({ outcome: 'failed', reason: 'The terminal did not become ready for its first prompt.' });
+      expect(context.terminalSubmit.submitContent).not.toHaveBeenCalled();
+    });
+  });
 });
 
 describe('deliverAgentMessageInBackground', () => {

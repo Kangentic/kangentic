@@ -1,0 +1,293 @@
+/**
+ * startCommandTerminal (src/main/ipc/handlers/transient-sessions.ts), the parts
+ * a Board Prompt start and an SSH project's slot allocation add:
+ *   - a slot an SSH terminal's `remote_command_terminals` row holds counts toward
+ *     the cap and is never handed out again for a remote project (and is ignored
+ *     for a local one, whose rows are never in that table),
+ *   - a Board Prompt that must be typed in (a leading dash, a double quote on a
+ *     non-POSIX shell, line breaks on cmd) instead of riding the command line,
+ *   - the refusals a Board Prompt start has, and the prompt delivery error for a
+ *     queued session that never started.
+ *
+ * Scaffold follows transient-session-spawn-ensure-trust.test.ts.
+ */
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+const remoteSlots = vi.hoisted(() => ({ held: new Set<string>() }));
+
+vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }));
+vi.mock('node:fs', () => ({ default: { mkdirSync: vi.fn(), rmSync: vi.fn() } }));
+vi.mock('uuid', () => ({ v4: vi.fn(() => 'mock-transient-task-id') }));
+
+vi.mock('../../src/main/git/git-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/main/git/git-client')>()),
+  gitAt: vi.fn(() => ({
+    revparse: vi.fn(async () => 'main\n'),
+    status: vi.fn(async () => ({ files: [] })),
+    checkout: vi.fn(async () => undefined),
+    merge: vi.fn(async () => undefined),
+  })),
+}));
+vi.mock('../../src/main/git/fetch-throttle', () => ({ fetchIfStale: vi.fn(async () => 'origin/main') }));
+vi.mock('../../src/main/analytics/analytics', () => ({ trackEvent: vi.fn() }));
+vi.mock('../../src/main/analytics/usage', () => ({ trackFeatureUsed: vi.fn() }));
+vi.mock('../../src/shared/git-utils', () => ({ resolveProjectRoot: vi.fn((projectPath: string) => projectPath) }));
+
+const mockAgentRegistryGetOrThrow = vi.fn();
+vi.mock('../../src/main/agent/agent-registry', () => ({
+  agentRegistry: { getOrThrow: (name: string) => mockAgentRegistryGetOrThrow(name) },
+}));
+
+vi.mock('../../src/main/ipc/helpers/remote-command-terminals', () => ({
+  remoteCommandTerminalSlots: () => new Set(remoteSlots.held),
+  recordRemoteCommandTerminal: () => () => {},
+  settleFailedRemoteCommandTerminal: async () => {},
+}));
+
+vi.mock('../../src/main/transition-engine/turn-completion', () => ({
+  waitForTurnCompletion: async () => 'completed',
+}));
+
+import { startCommandTerminal, CommandTerminalStartError } from '../../src/main/ipc/handlers/transient-sessions';
+import { setRemoteLaunchResolver } from '../../src/main/remote/remote-launch';
+import { RefusalError } from '../../src/shared/refusal';
+import { MAX_COMMAND_TERMINALS, commandTerminalSlotId } from '../../src/shared/command-terminal-name';
+
+const PROJECT_ROOT = 'C:/Users/dev/proj';
+const REMOTE = { hostId: 'host-1', cwd: '/project/real', shellName: 'bash' };
+const REMOTE_PLACE = {
+  kind: 'ssh' as const,
+  hostId: REMOTE.hostId,
+  shellName: REMOTE.shellName,
+  linuxCliPath: 'claude',
+  home: '/home/dev',
+  localHome: '/mirror',
+  roots: [{ local: PROJECT_ROOT, host: REMOTE.cwd }],
+};
+
+function createContext(boardPromptBody = 'Review the diff') {
+  return {
+    currentProjectId: 'proj-1',
+    projectRepo: {
+      getById: vi.fn((): Record<string, unknown> => ({
+        id: 'proj-1', path: PROJECT_ROOT, default_agent: 'claude', default_model: null, default_effort: null,
+      })),
+    },
+    configManager: {
+      getEffectiveConfig: vi.fn(() => ({
+        agent: { cliPaths: {}, permissionMode: 'default' },
+        git: { worktreesEnabled: false, defaultBaseBranch: 'main' },
+        mcpServer: { enabled: false },
+      })),
+      loadProjectOverrides: vi.fn(() => ({
+        boardPrompts: { custom: [{ id: 'saved', name: 'Saved', body: boardPromptBody }] },
+      })),
+    },
+    boardConfigManager: { getDefaultBaseBranchForPath: vi.fn(() => undefined) },
+    mcpServerHandle: null,
+    sessionManager: {
+      spawn: vi.fn(async (): Promise<Record<string, unknown>> => ({ id: 'session-1', status: 'running' })),
+      getSession: vi.fn((): Record<string, unknown> | undefined => ({ id: 'session-1', status: 'running' })),
+      getShell: vi.fn(async () => 'bash'),
+      listSessions: vi.fn((): Record<string, unknown>[] => []),
+      awaitAgentReady: vi.fn(async () => true),
+      awaitInputReady: vi.fn(async () => true),
+      bracketedPasteMode: vi.fn(() => true),
+      on: vi.fn(),
+      off: vi.fn(),
+    },
+    terminalSubmit: { submitContent: vi.fn(async () => {}) },
+  };
+}
+type TestContext = ReturnType<typeof createContext>;
+
+function startWith(context: TestContext, input: Record<string, unknown>, restore?: unknown): Promise<unknown> {
+  return startCommandTerminal(context as never, { projectId: 'proj-1', ...input } as never, restore as never);
+}
+
+describe('startCommandTerminal: SSH slots and Board Prompt starts', () => {
+  let buildCommandMock: ReturnType<typeof vi.fn>;
+  let agent: Record<string, unknown>;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    remoteSlots.held.clear();
+    setRemoteLaunchResolver(null);
+    buildCommandMock = vi.fn(() => 'claude');
+    agent = {
+      name: 'claude',
+      displayName: 'Claude Code',
+      detect: vi.fn(async () => ({ found: true, path: '/mock/claude', version: '1.0.0' })),
+      ensureTrust: vi.fn(async () => undefined),
+      buildCommand: buildCommandMock,
+    };
+    mockAgentRegistryGetOrThrow.mockImplementation(() => agent);
+  });
+
+  describe('a slot held by a remote_command_terminals row', () => {
+    function makeRemote(context: TestContext): void {
+      context.projectRepo.getById.mockReturnValue({
+        id: 'proj-1', path: PROJECT_ROOT, default_agent: 'claude', remote: { hostId: REMOTE.hostId, path: REMOTE.cwd },
+      });
+      setRemoteLaunchResolver({ resolve: vi.fn(async () => ({ remote: REMOTE, place: REMOTE_PLACE })), resolveShell: async () => null });
+    }
+
+    it('is never handed out again for a remote project: the next free slot is used', async () => {
+      const context = createContext();
+      makeRemote(context);
+      remoteSlots.held.add('slot-1');
+      remoteSlots.held.add('slot-2');
+
+      await expect(startWith(context, {})).resolves.toMatchObject({ slot: 'slot-3' });
+      expect(context.sessionManager.spawn).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ commandTerminalSlot: 'slot-3' }));
+    });
+
+    it('refuses a request for that slot with slot-taken', async () => {
+      const context = createContext();
+      makeRemote(context);
+      remoteSlots.held.add('slot-1');
+
+      await expect(startWith(context, { slot: 'slot-1' })).rejects.toMatchObject({ code: 'slot-taken' });
+      expect(context.sessionManager.spawn).not.toHaveBeenCalled();
+    });
+
+    it('counts toward the cap with no live local session, alone and beside a live one', async () => {
+      const context = createContext();
+      makeRemote(context);
+      for (let slotNumber = 1; slotNumber <= MAX_COMMAND_TERMINALS; slotNumber += 1) remoteSlots.held.add(commandTerminalSlotId(slotNumber));
+      await expect(startWith(context, {})).rejects.toMatchObject({ code: 'command-terminal-limit' });
+
+      remoteSlots.held.clear();
+      remoteSlots.held.add('slot-1');
+      remoteSlots.held.add('slot-2');
+      remoteSlots.held.add('slot-3');
+      context.sessionManager.listSessions.mockReturnValue([
+        { id: 'live', projectId: 'proj-1', transient: true, commandTerminalSlot: 'slot-4', status: 'running' },
+      ]);
+      await expect(startWith(context, {})).rejects.toBeInstanceOf(CommandTerminalStartError);
+      expect(context.sessionManager.spawn).not.toHaveBeenCalled();
+    });
+
+    it('is ignored for a local project, which never has such rows', async () => {
+      const context = createContext();
+      remoteSlots.held.add('slot-1');
+      await expect(startWith(context, { slot: 'slot-1' })).resolves.toMatchObject({ slot: 'slot-1' });
+    });
+  });
+
+  describe('a Board Prompt that cannot ride the command line', () => {
+    const typedAgent = (): void => {
+      agent.freshPromptDelivery = 'typed';
+    };
+
+    it('is typed in, not put on the command line, when it starts with a dash', async () => {
+      const context = createContext('--dangerous flag-looking text');
+      await expect(startWith(context, { boardPromptId: 'saved' })).resolves.toMatchObject({ session: { id: 'session-1' } });
+      expect(buildCommandMock).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ prompt: undefined }));
+      expect(context.sessionManager.spawn).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ openingPrompt: 'typed' }));
+      expect(context.terminalSubmit.submitContent).toHaveBeenCalledExactlyOnceWith(
+        'session-1', '--dangerous flag-looking text', expect.objectContaining({ retryEnter: false }),
+      );
+    });
+
+    it('is typed in when it holds a double quote and the shell is not POSIX', async () => {
+      const context = createContext('say "hello"');
+      context.sessionManager.getShell.mockResolvedValue('powershell.exe');
+      await startWith(context, { boardPromptId: 'saved' });
+      expect(buildCommandMock).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ prompt: undefined }));
+      expect(context.terminalSubmit.submitContent).toHaveBeenCalledExactlyOnceWith('session-1', 'say "hello"', expect.anything());
+    });
+
+    it('is typed in when it has line breaks and the shell is cmd, which flattens them', async () => {
+      const context = createContext('line one\nline two');
+      context.sessionManager.getShell.mockResolvedValue('cmd.exe');
+      await startWith(context, { boardPromptId: 'saved' });
+      expect(buildCommandMock).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ prompt: undefined }));
+      expect(context.terminalSubmit.submitContent).toHaveBeenCalledExactlyOnceWith('session-1', 'line one\nline two', expect.anything());
+    });
+
+    it('normalizes CRLF to LF before it is typed', async () => {
+      const context = createContext('-a\r\nb\rc');
+      await startWith(context, { boardPromptId: 'saved' });
+      expect(context.terminalSubmit.submitContent).toHaveBeenCalledExactlyOnceWith('session-1', '-a\nb\nc', expect.anything());
+    });
+
+    it('is refused, and nothing launches, when the agent cannot take a typed opening with these settings', async () => {
+      agent.firstPromptMayBeTyped = () => false;
+      const context = createContext('-leading dash');
+      await expect(startWith(context, { boardPromptId: 'saved' })).rejects.toThrow(
+        'This agent cannot receive the Board Prompt safely with its current terminal settings.',
+      );
+      expect(context.sessionManager.spawn).not.toHaveBeenCalled();
+    });
+
+    it('rides the command line when it is a plain one-liner in a POSIX shell', async () => {
+      const context = createContext('Review the diff');
+      await startWith(context, { boardPromptId: 'saved' });
+      expect(buildCommandMock).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ prompt: 'Review the diff' }));
+      expect(context.terminalSubmit.submitContent).not.toHaveBeenCalled();
+    });
+
+    it('reports promptDeliveryError for a queued session that never starts, and sends nothing', async () => {
+      typedAgent();
+      const context = createContext();
+      context.sessionManager.spawn.mockResolvedValue({ id: 'session-1', status: 'queued' });
+      // Left the queue without running (not exited, not removed).
+      context.sessionManager.getSession.mockReturnValue({ id: 'session-1', status: 'suspended' });
+
+      await expect(startWith(context, { boardPromptId: 'saved' })).resolves.toMatchObject({ promptDeliveryError: true });
+      expect(context.terminalSubmit.submitContent).not.toHaveBeenCalled();
+    });
+
+    it('delivers once a queued session starts running, with no error flag', async () => {
+      typedAgent();
+      const context = createContext();
+      context.sessionManager.spawn.mockResolvedValue({ id: 'session-1', status: 'queued' });
+      const result = await startWith(context, { boardPromptId: 'saved' });
+      expect(result).not.toHaveProperty('promptDeliveryError');
+      expect(context.terminalSubmit.submitContent).toHaveBeenCalledTimes(1);
+    });
+
+    it('rejects when the terminal exited before its prompt could be confirmed', async () => {
+      typedAgent();
+      const context = createContext();
+      context.sessionManager.spawn.mockResolvedValue({ id: 'session-1', status: 'queued' });
+      context.sessionManager.getSession.mockReturnValue({ id: 'session-1', status: 'exited' });
+      await expect(startWith(context, { boardPromptId: 'saved' })).rejects.toThrow(
+        'The Command Terminal closed before its Board Prompt could be confirmed.',
+      );
+    });
+  });
+
+  describe('Board Prompt refusals', () => {
+    it('refuses a prompt that is no longer saved, naming it, with nothing launched', async () => {
+      const context = createContext();
+      await expect(startWith(context, { boardPromptId: 'gone' })).rejects.toThrow('That Board Prompt is no longer saved in this project.');
+      expect(context.sessionManager.spawn).not.toHaveBeenCalled();
+    });
+
+    it('refuses a Board Prompt id that is not a string', async () => {
+      const context = createContext();
+      await expect(startWith(context, { boardPromptId: 42 })).rejects.toBeInstanceOf(RefusalError);
+      expect(context.sessionManager.spawn).not.toHaveBeenCalled();
+    });
+
+    it('refuses a Board Prompt on a resume of an earlier conversation', async () => {
+      const context = createContext();
+      await expect(startWith(context, { boardPromptId: 'saved', resumeAgentSessionId: 'conversation-a' })).rejects.toThrow(
+        'A Board Prompt can only start a fresh Command Terminal.',
+      );
+      expect(context.sessionManager.spawn).not.toHaveBeenCalled();
+    });
+
+    it('refuses a Board Prompt on a restore, and frees the slot the restore held', async () => {
+      const context = createContext();
+      const release = vi.fn();
+      await expect(startWith(context, { boardPromptId: 'saved' }, { reservation: { slot: 'slot-1', release } })).rejects.toThrow(
+        'A Board Prompt can only start a fresh Command Terminal.',
+      );
+      expect(release).toHaveBeenCalledTimes(1);
+      expect(context.sessionManager.spawn).not.toHaveBeenCalled();
+    });
+  });
+});

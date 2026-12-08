@@ -62,6 +62,8 @@ vi.mock('electron', () => {
   class MockWebContents extends EventEmitter {
     id = nextWebContentsId++;
     send = vi.fn();
+    loadingMainFrame = false;
+    isLoadingMainFrame = vi.fn(() => this.loadingMainFrame);
   }
 
   class MockBrowserWindow extends EventEmitter {
@@ -337,6 +339,49 @@ describe('PopOutWindowManager.open()', () => {
       ['no params', {}],
     ])('throws for params with %s', (_case, params) => {
       expect(() => manager.open('command-terminal', params as never)).toThrow(/requires \{ projectId, projectName \}/);
+    });
+
+    describe('focus(kind, params, session): revealing a terminal in the open window', () => {
+      const params = { projectId: 'project-1', projectName: 'Kangentic' };
+      const terminal = { id: 'session-1', projectId: 'project-1', commandTerminalSlot: 'slot-2' } as never;
+      type WindowWithContents = MockBrowserWindowLike & {
+        webContents: { send: ReturnType<typeof vi.fn>; loadingMainFrame: boolean };
+        focus: ReturnType<typeof vi.fn>;
+      };
+
+      it('sends the session to the window at once when its page is loaded, then focuses it', () => {
+        const win = manager.open('command-terminal', params) as unknown as WindowWithContents;
+        win.webContents.send.mockClear();
+        win.focus.mockClear();
+
+        expect(manager.focus('command-terminal', params, terminal)).toBe(true);
+
+        expect(win.webContents.send).toHaveBeenCalledExactlyOnceWith(IPC.POPOUT_COMMAND_TERMINAL_REVEAL, terminal);
+        expect(win.focus).toHaveBeenCalledTimes(1);
+      });
+
+      it('holds the reveal until did-finish-load while the page is still loading, and sends it once', () => {
+        const win = manager.open('command-terminal', params) as unknown as WindowWithContents;
+        win.webContents.send.mockClear();
+        win.webContents.loadingMainFrame = true;
+
+        expect(manager.focus('command-terminal', params, terminal)).toBe(true);
+        expect(win.webContents.send).not.toHaveBeenCalledWith(IPC.POPOUT_COMMAND_TERMINAL_REVEAL, expect.anything());
+
+        (win.webContents as unknown as { emit: (event: string) => boolean }).emit('did-finish-load');
+        (win.webContents as unknown as { emit: (event: string) => boolean }).emit('did-finish-load');
+        const reveals = win.webContents.send.mock.calls.filter((call) => call[0] === IPC.POPOUT_COMMAND_TERMINAL_REVEAL);
+        expect(reveals).toEqual([[IPC.POPOUT_COMMAND_TERMINAL_REVEAL, terminal]]);
+      });
+
+      it('sends no reveal for a plain focus, and returns false for a window that is not open', () => {
+        const win = manager.open('command-terminal', params) as unknown as WindowWithContents;
+        win.webContents.send.mockClear();
+        expect(manager.focus('command-terminal', params)).toBe(true);
+        expect(win.webContents.send).not.toHaveBeenCalledWith(IPC.POPOUT_COMMAND_TERMINAL_REVEAL, expect.anything());
+
+        expect(manager.focus('command-terminal', { projectId: 'other', projectName: 'Other' }, terminal)).toBe(false);
+      });
     });
   });
 

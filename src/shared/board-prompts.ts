@@ -37,10 +37,10 @@ function record(value: unknown): Record<string, unknown> {
     : {};
 }
 
-export function isValidBoardPromptContent(name: unknown, body: unknown): name is string {
+export function isValidBoardPromptContent(name: string, body: string): boolean {
   // Newlines and tabs belong in the prompt body, but other terminal controls do not.
-  return typeof name === 'string' && name.trim().length > 0 && !/[\x00-\x1f\x7f]/.test(name)
-    && typeof body === 'string' && body.trim().length > 0 && !/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(body);
+  return name.trim().length > 0 && !/[\x00-\x1f\x7f]/.test(name)
+    && body.trim().length > 0 && !/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(body);
 }
 
 function presentation(value: Record<string, unknown>, defaultIcon: string): BoardPromptPresentation {
@@ -54,7 +54,7 @@ function customPrompt(value: unknown): BoardPrompt | null {
   const prompt = record(value);
   const { id, name, body } = prompt;
   if (typeof id !== 'string' || !IDENTIFIER.test(id) || id === BUILT_IN_BOARD_PROMPT_ID
-    || typeof body !== 'string' || !isValidBoardPromptContent(name, body)) return null;
+    || typeof name !== 'string' || typeof body !== 'string' || !isValidBoardPromptContent(name, body)) return null;
   return { id, name: name.trim(), body, ...presentation(prompt, DEFAULT_BOARD_PROMPT_ICON) };
 }
 

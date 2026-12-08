@@ -92,13 +92,17 @@ export function SettingsPanel() {
   // `setSettingsOpen(true)`: a toast's action, a dialog's settings link) while
   // the panel is already open on another tab. The initializer read the field
   // at mount only, so follow it here. The effect below writes the panel's own
-  // tab back to the same field, which arrives equal to the selection and
-  // changes nothing.
+  // tab back to the same field, and that echo is not a caller's request: it
+  // can land after the user already picked another tab (the panel's chunk
+  // loads lazily, so its first effect runs after the commit that a fast click
+  // can beat). A change is followed only when the field held the tab on
+  // screen before it, which is never true of an echo that trails a click.
   const lastSettingsTab = useConfigStore((state) => state.lastSettingsTab);
   const [seenLastSettingsTab, setSeenLastSettingsTab] = useState(lastSettingsTab);
   if (lastSettingsTab !== seenLastSettingsTab) {
     setSeenLastSettingsTab(lastSettingsTab);
-    if (lastSettingsTab && lastSettingsTab !== selectedTab && tabs.some((tab) => tab.id === lastSettingsTab)) {
+    const fieldHeldShownTab = seenLastSettingsTab === activeTab;
+    if (fieldHeldShownTab && lastSettingsTab && lastSettingsTab !== selectedTab && tabs.some((tab) => tab.id === lastSettingsTab)) {
       setActiveTab(lastSettingsTab);
     }
   }

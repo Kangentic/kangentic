@@ -592,8 +592,9 @@ export async function deliverOpeningPromptAndWait(
       await context.terminalSubmit.submitContent(input.sessionId, input.prompt, {
         source: `automation:${taskLabel}`,
         signal,
+        // A saved Board Prompt is an opening prompt, so it keeps the default origin: Kangentic's
+        // own text (TypedOrigin), recorded so a Text match never reads it as the person's.
         ...(input.singleSubmit ? {
-          origin: 'person' as const,
           automated: true,
           clearanceTimeoutMs: OPENING_INPUT_WAIT_MS,
           retryEnter: false,

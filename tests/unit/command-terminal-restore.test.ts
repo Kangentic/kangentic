@@ -491,6 +491,26 @@ describe('waitForCommandTerminalRestore', () => {
     }
   });
 
+  it('answers at once, as still running, while the SSH host link is down', async () => {
+    // A panel open must not sit at the ceiling on every press while the host is
+    // away, and the reopen must not read the early answer as "over with nothing back".
+    hoisted.listRemoteCommandTerminals.mockReturnValue([{ hostId: 'host', sessionId: 'original-pty' }]);
+    const { context, sessions } = makeRig({ remote: true });
+    (context as { remoteHosting?: unknown }).remoteHosting = {
+      status: new Map([['host', { state: 'reconnecting' }]]),
+    };
+    await startCommandTerminalRestore(context, PROJECT_ID);
+    await expect(waitForCommandTerminalRestore(context, PROJECT_ID)).resolves.toBe(false);
+    expect(sessions.listenerCount('remote-link')).toBe(0);
+  });
+
+  it('still restores the local conversations when the SSH take-back throws', async () => {
+    hoisted.recoverRemoteCommandTerminals.mockRejectedValueOnce(new TypeError('host status unreadable'));
+    const { context } = makeRig({ remote: true, rows: [{ id: 'conversation-a', slot: 'slot-1' }] });
+    await expect(startCommandTerminalRestore(context, PROJECT_ID)).resolves.toBeUndefined();
+    expect(startedIds()).toEqual(['conversation-a']);
+  });
+
   it('resolves once the start is over', async () => {
     const { context } = makeRig({ rows: [{ id: 'conversation-a' }] });
     let finished = false;

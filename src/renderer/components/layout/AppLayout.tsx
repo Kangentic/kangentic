@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { Trans } from '@lingui/react/macro';
 import { TitleBar } from './TitleBar';
@@ -12,6 +12,7 @@ import { ViewToggle } from '../board/ViewToggle';
 import { BacklogView } from '../backlog/BacklogView';
 import { BacklogDialogs } from '../backlog/BacklogDialogs';
 import { TerminalPanel } from '../terminal/TerminalPanel';
+import { SettingsPanel } from '../settings/LazySettingsPanel';
 import {
   CommandTerminalLayer,
   useCloseCommandWindowOnRemoval,
@@ -68,10 +69,6 @@ import { useKnowledgeGraphStore } from '../../stores/knowledge-graph-store';
 import { usePopOut } from '../../pop-out/usePopOut';
 import { useCrossProjectPageShowing } from '../../hooks/useCrossProjectPage';
 import type { OnboardingStepKey } from '../../../shared/types';
-
-const SettingsPanel = lazy(() =>
-  import('../settings/SettingsPanel').then(({ SettingsPanel }) => ({ default: SettingsPanel })),
-);
 
 /**
  * Runs `useFocusedSessionsSync` in a component of its own that renders nothing,
@@ -781,7 +778,7 @@ export function AppLayout() {
       {updatesOpen && <UpdatesPage />}
       {settingsOpen && (
         <SurfaceBoundary surface="settings" onDismiss={() => useConfigStore.getState().setSettingsOpen(false)}>
-          <Suspense fallback={null}><SettingsPanel /></Suspense>
+          <SettingsPanel />
         </SurfaceBoundary>
       )}
       {commandBar.isOpen && !commandTerminalPopOut.isOpen && (

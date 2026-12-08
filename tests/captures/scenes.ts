@@ -1168,6 +1168,16 @@ const SETTINGS_TABS_SCENES: Record<string, { ready: string; alt: string; focus?:
       { click: '[data-testid="shortcut-presets"]', waitFor: gone('[data-testid="shortcut-presets-menu"]'), ms: 1000 },
     ],
   },
+  // The pointer over New prompt, then over the built-in Plan a workflow's Customize. Neither is
+  // clicked: a saved prompt is a write a visitor would have to undo.
+  boardPrompts: {
+    ready: '[data-testid="board-prompt-row-built-in-plan-workflow"]',
+    alt: 'Settings on the Board Prompts tab: the project\'s saved Command Terminal prompts, here the built-in Plan a workflow with Customize and Duplicate, and a New prompt button.',
+    choreography: [
+      { hover: '[data-testid="board-prompt-new"]', ms: 1400 },
+      { hover: '[data-testid="board-prompt-edit-built-in-plan-workflow"]', ms: 1600 },
+    ],
+  },
   // Deutsch picked from the Language picker, whose menu lists each shipped language by its own
   // name and code. The restart prompt it opens is the pose, so the poster, a still and the rest
   // are the Switch to Deutsch? prompt. Live, Restart now switches the whole frame to German in

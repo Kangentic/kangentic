@@ -62,7 +62,13 @@ test('Board Prompts keeps failed drafts and saves to the selected Settings proje
     await name.fill('Unfinished draft');
     await project.selectOption(beta);
     await expect(name).toHaveCount(0);
+    // A delete asks first: Cancel keeps the prompt, Delete removes it.
     await library.getByRole('button', { name: 'Delete Daily workflow' }).click();
+    await page.getByTestId('board-prompt-delete-confirm-cancel').click();
+    await expect(library.getByRole('button', { name: 'Edit Daily workflow' })).toBeEnabled();
+    expect((await page.evaluate((projectPath) => window.electronAPI.config.getProjectOverridesByPath(projectPath), beta))?.boardPrompts?.custom).toHaveLength(1);
+    await library.getByRole('button', { name: 'Delete Daily workflow' }).click();
+    await page.getByTestId('board-prompt-delete-confirm-confirm').click();
     await expect(library.getByRole('button', { name: 'Edit Daily workflow' })).toHaveCount(0);
     await project.selectOption(alpha);
     await expect(library.getByRole('button', { name: 'Edit Daily workflow' })).toBeEnabled();

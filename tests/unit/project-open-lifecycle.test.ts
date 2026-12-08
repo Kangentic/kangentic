@@ -182,6 +182,13 @@ vi.mock('../../src/main/db/database', () => ({
   projectDbPath: vi.fn((projectId: string) => `/data/projects/${projectId}.db`),
 }));
 
+// The remote Command Terminal records live in the project DB, which this file stubs as `{}`.
+// No project here runs on an SSH host, so there are none to keep or take back.
+vi.mock('../../src/main/ipc/helpers/remote-command-terminals', () => ({
+  listRemoteCommandTerminals: vi.fn(() => []),
+  recoverRemoteCommandTerminals: vi.fn(async () => {}),
+}));
+
 vi.mock('../../src/main/config/apply-runtime-config', () => ({
   applyRuntimeConfig: vi.fn(),
 }));

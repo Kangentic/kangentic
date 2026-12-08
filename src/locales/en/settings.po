@@ -1111,8 +1111,16 @@ msgid "Delete"
 msgstr "Delete"
 
 #: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Delete {deleteTargetName}? This can't be undone."
+msgstr "Delete {deleteTargetName}? This can't be undone."
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 msgid "Delete {name}"
 msgstr "Delete {name}"
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Delete Board Prompt"
+msgstr "Delete Board Prompt"
 
 #: src/renderer/components/settings/tabs/TaskTab.tsx
 msgctxt "card preview"
@@ -2287,8 +2295,8 @@ msgid "Pick a theme, or follow the system with a light and dark pair."
 msgstr "Pick a theme, or follow the system with a light and dark pair."
 
 #: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
-msgid "Pinned"
-msgstr "Pinned"
+msgid "Pinned to the title bar"
+msgstr "Pinned to the title bar"
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Plan complete"
