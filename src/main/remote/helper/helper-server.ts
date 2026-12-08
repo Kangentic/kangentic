@@ -349,10 +349,11 @@ export class HelperServer {
   private adoptOwner(installId: string, bootId: string, label: string): void {
     if (this.ownerBootId !== null && bootId !== this.ownerBootId) {
       // A link that restarted counts its PTY ids from 1 again, so the old ones mean nothing, and
-      // neither does anything kept for the process that is gone: it must not be replayed to this one.
+      // neither do the offsets or frames kept for the process that is gone. A new stream at 0
+      // keeps the leftover receive offset from becoming a resume point inside the new peer's frames.
       this.wireToCore.clear();
       this.coreToWire.clear();
-      this.endpoint.discardRetained();
+      this.endpoint.beginNewStream();
       // The hook files it was handed and never stored are still on disk, and nothing else will send them.
       this.hookWatcher.resendUnclaimed();
     }

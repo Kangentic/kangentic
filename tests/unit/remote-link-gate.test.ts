@@ -284,4 +284,29 @@ describe('who owns the helper', () => {
     expect(adoptable).toEqual([['s1']]);
     expect(first.helper.liveSessionCount).toBe(1);
   });
+
+  it('lets another installation take over an idle helper', async () => {
+    const first = makeRig();
+    first.link.start();
+    await settle();
+    expect(first.link.state).toBe('connected');
+    first.link.stop();
+    await settle(10);
+    expect(first.helper.liveSessionCount).toBe(0);
+
+    const secondStates: Array<{ state: RemoteLinkState; detail: string | null }> = [];
+    const second = new RemoteLink({
+      identity: { installId: 'install-b', bootId: 'boot-9', label: 'another computer' },
+      connect: async () => dial(first),
+      reconnect: FAST_RECONNECT,
+    });
+    second.setHandlers({ onStateChanged: (state, detail) => secondStates.push({ state, detail }) });
+    teardown.push(() => second.stop());
+    second.start();
+    await settle(300);
+
+    expect(second.state).toBe('connected');
+    expect(secondStates.map((entry) => entry.detail).join(' ')).not.toContain('inside a frame');
+    expect(first.helper.liveSessionCount).toBe(0);
+  });
 });
