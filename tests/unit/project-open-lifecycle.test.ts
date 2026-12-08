@@ -365,6 +365,7 @@ import {
 } from '../../src/main/ipc/handlers/projects';
 import { resumeSuspendedSessions, autoSpawnTasks } from '../../src/main/transition-engine/session-startup';
 import { cleanupStaleResourcesAsync } from '../../src/main/transition-engine/resource-cleanup';
+import { listRemoteCommandTerminals } from '../../src/main/ipc/helpers/remote-command-terminals';
 import { verifyProjectOwnership } from '../../src/main/project-ownership/project-ownership';
 import { sweepSpareWorktreesAtOpen } from '../../src/main/ipc/helpers/spare-worktrees';
 import { autoSpawnForTask, ensureLocalIgnores } from '../../src/main/ipc/helpers';
@@ -637,6 +638,33 @@ describe('the ownership gate at a cold open', () => {
 
       expect(state.callOrder).toEqual(['cleanupStaleResourcesAsync', 'resumeSuspendedSessions', 'autoSpawnTasks']);
       expect(vi.mocked(cleanupStaleResourcesAsync).mock.calls[0][0]).toBe(proof);
+    });
+
+    it('an owner of an SSH project keeps its remote Command Terminal sessions out of the sweep, and a local one keeps none', async () => {
+      state.standing = { kind: 'owned', ownership: { projectPath: '/proof' } };
+      const keepSessionIdsOfLastSweep = () => {
+        const calls = vi.mocked(cleanupStaleResourcesAsync).mock.calls;
+        return calls[calls.length - 1][9];
+      };
+      vi.mocked(listRemoteCommandTerminals).mockReturnValue([
+        { sessionId: 'remote-terminal-1' },
+        { sessionId: 'remote-terminal-2' },
+      ] as ReturnType<typeof listRemoteCommandTerminals>);
+      try {
+        await open(createMockContext(), makeProject({ id: 'project-ssh', remote: { hostId: 'host-lab', path: '/home/dev/app' } }));
+        await vi.waitFor(() => expect(state.callOrder).toContain('autoSpawnTasks'), { timeout: 2000 });
+        expect(keepSessionIdsOfLastSweep()).toEqual(new Set(['remote-terminal-1', 'remote-terminal-2']));
+        expect(vi.mocked(listRemoteCommandTerminals)).toHaveBeenCalledWith('project-ssh');
+
+        vi.mocked(cleanupStaleResourcesAsync).mockClear();
+        state.callOrder.length = 0;
+        await open(createMockContext(), makeProject({ id: 'project-local' }));
+        await vi.waitFor(() => expect(state.callOrder).toContain('autoSpawnTasks'), { timeout: 2000 });
+        expect(vi.mocked(cleanupStaleResourcesAsync)).toHaveBeenCalledTimes(1);
+        expect(keepSessionIdsOfLastSweep()).toBeUndefined();
+      } finally {
+        vi.mocked(listRemoteCommandTerminals).mockReturnValue([]);
+      }
     });
 
     it('an owner sweeps its spare worktrees with the same proof', async () => {

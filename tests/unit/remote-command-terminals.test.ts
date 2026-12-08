@@ -13,11 +13,14 @@ vi.mock('../../src/main/db/database', () => ({
 vi.mock('../../src/main/shutdown-state', () => ({ isShuttingDown: () => false }));
 const registeredAgent = vi.hoisted(() => ({ get: vi.fn((): { name: string } | undefined => ({ name: 'codex' })) }));
 vi.mock('../../src/main/agent/agent-registry', () => ({ agentRegistry: registeredAgent }));
-vi.mock('../../src/main/remote/remote-launch', () => ({
-  resolveRemoteLaunch: async () => ({
+const resolvedLaunch = vi.hoisted(() => ({
+  resolve: vi.fn(async (): Promise<unknown> => ({
     remote: { hostId: 'host', cwd: '/srv/project', shellName: 'bash' },
     place: { kind: 'ssh', hostId: 'host', home: '/home/agent', shellName: 'bash', localHome: '/mirror', roots: [] },
-  }),
+  })),
+}));
+vi.mock('../../src/main/remote/remote-launch', () => ({
+  resolveRemoteLaunch: () => resolvedLaunch.resolve(),
 }));
 vi.mock('../../src/main/remote/remote-report', () => ({ remoteHostReporter: { report: vi.fn() } }));
 
@@ -112,6 +115,49 @@ describe('a remote Command Terminal after desktop quit', () => {
     recordRemoteCommandTerminal(input)();
     const { context, adopt } = makeContext();
     registeredAgent.get.mockReturnValueOnce(undefined);
+    await recoverRemoteCommandTerminals(context, project);
+    expect(adopt).not.toHaveBeenCalled();
+    expect(remoteCommandTerminalSlots(project.id)).toEqual(new Set());
+  });
+
+  it('frees the slot of a live PTY whose saved slot is not a valid slot id', async () => {
+    // Recording refuses a bad slot, so the row is one an older build left behind.
+    recordRemoteCommandTerminal(input)();
+    database.prepare('UPDATE remote_command_terminals SET slot = ? WHERE session_id = ?').run('not-a-slot', original.sessionId);
+    const { context, adopt } = makeContext();
+    await recoverRemoteCommandTerminals(context, project);
+    expect(adopt).not.toHaveBeenCalled();
+    expect(listRemoteCommandTerminals(project.id)).toEqual([]);
+  });
+
+  it('frees the slot of a live PTY when the project now resolves to a different host directory', async () => {
+    recordRemoteCommandTerminal(input)();
+    const { context, adopt } = makeContext();
+    resolvedLaunch.resolve.mockResolvedValueOnce({
+      remote: { hostId: 'host', cwd: '/srv/moved-project', shellName: 'bash' },
+      place: { kind: 'ssh', hostId: 'host', home: '/home/agent', shellName: 'bash', localHome: '/mirror', roots: [] },
+    });
+    await recoverRemoteCommandTerminals(context, project);
+    expect(adopt).not.toHaveBeenCalled();
+    expect(remoteCommandTerminalSlots(project.id)).toEqual(new Set());
+  });
+
+  it('frees the slot of a live PTY when the project now resolves to a different host', async () => {
+    recordRemoteCommandTerminal(input)();
+    const { context, adopt } = makeContext();
+    resolvedLaunch.resolve.mockResolvedValueOnce({
+      remote: { hostId: 'other-host', cwd: '/srv/project', shellName: 'bash' },
+      place: { kind: 'ssh', hostId: 'other-host', home: '/home/agent', shellName: 'bash', localHome: '/mirror', roots: [] },
+    });
+    await recoverRemoteCommandTerminals(context, project);
+    expect(adopt).not.toHaveBeenCalled();
+    expect(remoteCommandTerminalSlots(project.id)).toEqual(new Set());
+  });
+
+  it('frees the slot of a live PTY when the project no longer resolves to a remote launch', async () => {
+    recordRemoteCommandTerminal(input)();
+    const { context, adopt } = makeContext();
+    resolvedLaunch.resolve.mockResolvedValueOnce(null);
     await recoverRemoteCommandTerminals(context, project);
     expect(adopt).not.toHaveBeenCalled();
     expect(remoteCommandTerminalSlots(project.id)).toEqual(new Set());

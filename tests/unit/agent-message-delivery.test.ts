@@ -211,6 +211,17 @@ describe('deliverOpeningPromptAndWait', () => {
       );
     });
 
+    it('keeps the default origin, so the opening prompt is not recorded as the person\'s text', async () => {
+      const context = singleSubmitContext(true);
+      const delivered = deliverOpeningPromptAndWait(context as never, input);
+      await settle();
+      turnWaits[0].resolve('completed');
+
+      await expect(delivered).resolves.toBeNull();
+      const submitOptions = context.terminalSubmit.submitContent.mock.calls[0][2];
+      expect(submitOptions).not.toHaveProperty('origin');
+    });
+
     it('sends nothing when the agent is not ready in time', async () => {
       const context = singleSubmitContext(true);
       context.sessionManager.awaitAgentReady.mockResolvedValueOnce(false);

@@ -507,6 +507,34 @@ describe('waitForCommandTerminalRestore', () => {
     expect(sessions.listenerCount('remote-link')).toBe(0);
   });
 
+  it.each(['reconnecting', 'unreachable', 'stopped'])(
+    'answers still running the moment the link goes %s while a terminal is pending',
+    async (state) => {
+      hoisted.listRemoteCommandTerminals.mockReturnValue([{ hostId: 'host', sessionId: 'original-pty' }]);
+      const { context, sessions } = makeRig({ remote: true });
+      await startCommandTerminalRestore(context, PROJECT_ID);
+
+      const wait = waitForCommandTerminalRestore(context, PROJECT_ID);
+      await vi.waitFor(() => expect(sessions.listenerCount('remote-link')).toBe(1));
+      sessions.emit('remote-link', { hostId: 'another-host', state });
+      expect(sessions.listenerCount('remote-link')).toBe(1);
+      sessions.emit('remote-link', { hostId: 'host', state });
+
+      await expect(wait).resolves.toBe(false);
+      expect(sessions.listenerCount('remote-link')).toBe(0);
+    },
+  );
+
+  it('answers still running, and listens no more, when the take-back inside the wait throws', async () => {
+    hoisted.listRemoteCommandTerminals.mockReturnValue([{ hostId: 'host', sessionId: 'original-pty' }]);
+    const { context, sessions } = makeRig({ remote: true });
+    await startCommandTerminalRestore(context, PROJECT_ID);
+    hoisted.recoverRemoteCommandTerminals.mockRejectedValueOnce(new TypeError('host status unreadable'));
+
+    await expect(waitForCommandTerminalRestore(context, PROJECT_ID)).resolves.toBe(false);
+    expect(sessions.listenerCount('remote-link')).toBe(0);
+  });
+
   it('does not wait on an SSH terminal whose start is still in flight', async () => {
     // A new remote terminal is recorded before its PTY runs; no take-back adopts it,
     // so counting it would hold every panel open to the ceiling.
