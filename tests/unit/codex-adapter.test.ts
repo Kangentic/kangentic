@@ -31,7 +31,7 @@ import { CodexModelCatalogCache, type CodexModelCatalog } from '../../src/main/a
 import { CodexHelpFeaturesCache, type CodexHelpFeatures } from '../../src/main/agent/adapters/codex/help-features';
 import type { AgentInfo, SpawnCommandOptions } from '../../src/main/agent/agent-adapter';
 import { cliPathForTarget, type CliPlace } from '../../src/main/agent/shared/cli-target';
-import { SessionIdScanner } from '../../src/main/pty/lifecycle/session-id-manager';
+import { SessionIdManager, SessionIdScanner } from '../../src/main/pty/lifecycle/session-id-manager';
 import {
   agentDisplayName,
   agentShortName,
@@ -1810,6 +1810,96 @@ describe('Codex Adapter', () => {
         );
         await vi.advanceTimersByTimeAsync(1_500);
         await expect(scan).resolves.toBe(id);
+      });
+
+      // Command Terminals open in the project root, so two hook-less Codex can scan
+      // one folder at once. A rollout must never give both, or the wrong one, its id:
+      // a Resume would reopen the other terminal's conversation. The real manager runs
+      // the real scan here, wired by the real adapter.
+      describe('in two terminals that share the folder', () => {
+        const cwd = '/tmp/task-shared-root';
+        const olderTerminal = 'aaaaaaaa-older-terminal';
+        const newerTerminal = 'bbbbbbbb-newer-terminal';
+        const rolloutId = 'cfcfcfcf-d0d0-41e1-82f2-030303030303';
+        const adapter = new CodexAdapter();
+        let manager: SessionIdManager;
+        let openTerminals: Set<string>;
+        let capturedIds: Map<string, string>;
+        let warnings: string[];
+
+        beforeEach(() => {
+          openTerminals = new Set();
+          capturedIds = new Map();
+          warnings = [];
+          manager = new SessionIdManager({
+            hasAgentSessionId: (sessionId) => capturedIds.has(sessionId),
+            notifyAgentSessionId: (sessionId, capturedId) => { capturedIds.set(sessionId, capturedId); },
+            sessionExists: (sessionId) => openTerminals.has(sessionId),
+            agentSessionIdOf: (sessionId) => capturedIds.get(sessionId) ?? null,
+            claimedSessionIdsBesides: (sessionId) => new Set(
+              [...capturedIds].filter(([holder]) => holder !== sessionId).map(([, claimedId]) => claimedId),
+            ),
+          });
+          vi.spyOn(console, 'warn').mockImplementation((message: unknown) => { warnings.push(String(message)); });
+          vi.spyOn(console, 'log').mockImplementation(() => {});
+        });
+
+        afterEach(async () => {
+          for (const sessionId of openTerminals) manager.removeSession(sessionId);
+          openTerminals.clear();
+          await vi.advanceTimersByTimeAsync(5_000);
+          vi.restoreAllMocks();
+        });
+
+        function openTerminal(sessionId: string): void {
+          openTerminals.add(sessionId);
+          manager.init(sessionId, adapter, cwd, adapter.name);
+        }
+
+        function codexWritesRollout(stampedAt: Date): void {
+          const filePath = writeRollout(rolloutId, cwd, stampedAt);
+          // The disk stamps real time, and the scan compares the mtime with the faked clock.
+          const now = new Date();
+          fs.utimesSync(filePath, now, now);
+        }
+
+        it('gives a late rollout to neither when they started 10 s apart', async () => {
+          const startedAtMs = Date.now();
+          openTerminal(olderTerminal);
+          await vi.advanceTimersByTimeAsync(10_000);
+          openTerminal(newerTerminal);
+          await vi.advanceTimersByTimeAsync(110_000);
+          // Stamped inside both terminals' match windows, so both scans find it.
+          codexWritesRollout(new Date(startedAtMs + 13_000));
+          await vi.advanceTimersByTimeAsync(10_000);
+
+          expect([...capturedIds]).toEqual([]);
+          const drops = warnings.filter((warning) => warning.includes('Dropped a session ID found in the folder'));
+          expect(drops).toHaveLength(2);
+          expect(drops).toEqual(expect.arrayContaining([
+            expect.stringContaining('for aaaaaaaa:'),
+            expect.stringContaining('for bbbbbbbb:'),
+          ]));
+        });
+
+        // By 3 minutes the older scan reads every 5 s (185 s) and the newer one every
+        // second (184.5 s, 185.5 s). Each write lands where the terminal that does not
+        // own the rollout reads it first.
+        it.each([
+          { typedInto: 'older', owner: olderTerminal, launchedAtMs: 0, writtenAtMs: 185_100 },
+          { typedInto: 'newer', owner: newerTerminal, launchedAtMs: 120_500, writtenAtMs: 184_700 },
+        ])('gives a late rollout to the $typedInto terminal alone when they started 2 minutes apart', async ({ owner, launchedAtMs, writtenAtMs }) => {
+          const startedAtMs = Date.now();
+          openTerminal(olderTerminal);
+          await vi.advanceTimersByTimeAsync(120_500);
+          openTerminal(newerTerminal);
+          await vi.advanceTimersByTimeAsync(writtenAtMs - 120_500);
+          // session_meta carries its terminal's launch time, however late the file appears.
+          codexWritesRollout(new Date(startedAtMs + launchedAtMs + 3_000));
+          await vi.advanceTimersByTimeAsync(10_000);
+
+          expect([...capturedIds]).toEqual([[owner, rolloutId]]);
+        });
       });
     });
   });
