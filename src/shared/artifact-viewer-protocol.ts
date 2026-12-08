@@ -60,5 +60,14 @@ export interface ViewerCommands {
   setTheme(theme: ViewerTheme): void;
 }
 
+/**
+ * The viewer webview's own in-memory partition. Never a task's browser jar:
+ * the viewer is Kangentic's page on the loopback server and keeps nothing
+ * between runs. No `persist:` prefix, so nothing is left on disk for the jar
+ * sweep. Main reads it to keep the Browser pane's key and zoom handling off
+ * the viewer's guest.
+ */
+export const ARTIFACT_VIEWER_PARTITION = 'kng-artifacts';
+
 /** The global the viewer page defines. */
 export const VIEWER_GLOBAL = '__kngViewer';

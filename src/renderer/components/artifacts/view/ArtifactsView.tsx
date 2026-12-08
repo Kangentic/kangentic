@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ArrowLeft, FileText, LayoutDashboard, SquareTerminal, Wallpaper } from 'lucide-react';
+import { ArrowLeft, FileText, LayoutDashboard, Pencil, SquareTerminal, Wallpaper } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useSessionStore } from '../../../stores/session-store';
 import { localArtifactsKey, useLocalArtifactsStore } from '../../../stores/local-artifacts-store';
@@ -8,7 +8,7 @@ import { useToastStore } from '../../../stores/toast-store';
 import { useLinkOpener } from '../../../hooks/useLinkOpener';
 import { ipcFailureToastFields } from '../../../lib/ipc-error';
 import { formatBytes } from '../../../lib/format-bytes';
-import { formatTimeAgo } from '../../../lib/datetime';
+import { formatPublishTime, formatTimeAgo } from '../../../lib/datetime';
 import { ConfirmDialog } from '../../dialogs/ConfirmDialog';
 import { Tooltip } from '../../Tooltip';
 import { ArtifactPlatformLogo } from '../../VendorMark';
@@ -31,14 +31,17 @@ interface ArtifactsViewProps {
   showing: boolean;
   /** Back to the terminal: the same toggle as the header button. */
   onClose: () => void;
+  /** Opens the task's edit form at its Artifacts field, where links are added and named. */
+  onEditLinks: () => void;
 }
 
 /**
  * A task's artifacts over the whole window body (#1370): the overview of every
  * local page and canvas and every linked artifact, or one local artifact in the
- * canvas viewer with its version menu.
+ * canvas viewer with its version menu. It is the header's one artifacts control:
+ * the links the old header menu listed are cards here, with Edit links.
  */
-export function ArtifactsView({ task, projectId, showing, onClose }: ArtifactsViewProps) {
+export function ArtifactsView({ task, projectId, showing, onClose, onEditLinks }: ArtifactsViewProps) {
   const key = localArtifactsKey(projectId, task.id);
   const entry = useLocalArtifactsStore((state) => state.byKey[key]);
   const selectedId = useSessionStore((state) => state.artifactsSelected[task.id] ?? null);
@@ -91,6 +94,15 @@ export function ArtifactsView({ task, projectId, showing, onClose }: ArtifactsVi
             <Wallpaper size={14} className="text-fg-muted" aria-hidden="true" />
             <span className="text-xs font-medium text-fg"><Trans>Artifacts</Trans></span>
             <div className="flex-1" />
+            <button
+              type="button"
+              onClick={onEditLinks}
+              className="flex items-center gap-1.5 rounded px-2 py-1 text-xs text-fg-tertiary transition-colors hover:bg-surface-hover hover:text-fg"
+              data-testid="artifacts-view-edit-links"
+            >
+              <Pencil size={14} aria-hidden="true" />
+              <Trans>Edit links</Trans>
+            </button>
             {terminalButton}
           </div>
           <ArtifactsOverview
@@ -168,11 +180,20 @@ function ArtifactsOverview({ task, artifacts, failed, onOpen }: ArtifactsOvervie
               onClick={(event) => opener.open(item.artifact.url, event)}
               className={CARD_CLASS}
               data-testid="artifacts-view-link-card"
+              data-artifact-url={item.artifact.url}
             >
               <span className="flex flex-shrink-0 text-fg-muted"><ArtifactPlatformLogo platformId={item.platformId} size={16} /></span>
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="truncate text-xs font-medium text-fg">{item.name}</span>
-                <span className="truncate text-[11px] text-fg-faint">{item.tool}</span>
+                {/* Links published from two accounts name the account that opens each (task #1248). */}
+                {item.account ? (
+                  <span className="flex min-w-0 items-baseline gap-2 text-[11px] text-fg-faint" data-testid="artifact-row-account">
+                    <span className="min-w-0 flex-1 truncate">{item.account.name}</span>
+                    <span className="whitespace-nowrap">{formatPublishTime(item.account.publishedAt)}</span>
+                  </span>
+                ) : (
+                  <span className="truncate text-[11px] text-fg-faint">{item.tool}</span>
+                )}
               </span>
             </button>
           </Tooltip>
@@ -256,7 +277,7 @@ function ArtifactDetail({ task, projectId, artifact, showing, theme, onBack, tra
           </button>
         </Tooltip>
         <span className="min-w-0 truncate text-xs font-medium text-fg" data-testid="artifacts-view-name">{artifact.name}</span>
-        <ArtifactVersionMenu artifact={artifact} shown={shown} onPick={setPicked} onDelete={setPendingDelete} />
+        <ArtifactVersionMenu artifact={artifact} shown={shown} onPick={setPicked} onDelete={setPendingDelete} confirming={pendingDelete !== null} />
         <div className="flex-1" />
         {trailing}
       </div>

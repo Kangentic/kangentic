@@ -2,7 +2,7 @@ import { useMemo, type RefObject } from 'react';
 import { Pencil } from 'lucide-react';
 import { Trans } from '@lingui/react/macro';
 import type { LinkOpener } from '../../hooks/useLinkOpener';
-import { LINK_ROW_LAYOUT_CLASS, LinkListMenu, type LinkListEditItem, type LinkListItem } from '../LinkListMenu';
+import { LinkListMenu, type LinkListEditItem, type LinkListItem } from '../LinkListMenu';
 import { ArtifactPlatformLogo } from '../VendorMark';
 import type { ArtifactListItem } from '../../../shared/artifacts/task-artifacts';
 import { formatPublishTime } from '../../lib/datetime';
@@ -20,19 +20,12 @@ interface ArtifactsMenuProps {
 }
 
 /**
- * One artifact row's grid: the tool's mark, then the name. Shared with the task
- * window's actions menu, whose Artifacts flyout draws the same row
- * (`ArtifactsKebabItems`). The mark names the tool, so the row spells it out
- * only in its tip (task #1248).
+ * What an artifact row holds: the tool's mark and the name, and under the name,
+ * for links published from two or more accounts, the account and when it was
+ * published (task #1248). The mark names the tool, so the row spells it out only
+ * in its tip.
  */
-export const ARTIFACT_ROW_LAYOUT_CLASS = LINK_ROW_LAYOUT_CLASS;
-
-/**
- * What an artifact row holds, in the menu and in the actions menu's flyout: the
- * mark and the name, and under the name, for links published from two or more
- * accounts, the account and when it was published (task #1248).
- */
-export function ArtifactRowContent({ item }: { item: ArtifactListItem }) {
+function ArtifactRowContent({ item }: { item: ArtifactListItem }) {
   return (
     <>
       <span className="flex text-fg-muted"><ArtifactPlatformLogo platformId={item.platformId} size={14} /></span>

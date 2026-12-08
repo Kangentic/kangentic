@@ -46,8 +46,9 @@ import { retirePageThatClosedItself } from './browser/browser-pane-opener';
 import { agentInputReason } from './browser/browser-pane-reason';
 import { setAgentInputSender, isAgentDriving } from './browser/agent-input-signal';
 import { setViewportOverrideSender } from './browser/viewport-override-store';
-import { encodeTerminalKey } from './browser/terminal-key-encoding';
-import { guestShortcutFor } from '../shared/browser/browser-pane-guest-shortcuts';
+import { encodeTerminalKey } from '../shared/terminal-key-encoding';
+import { guestShortcutFor } from '../shared/browser-pane-guest-shortcuts';
+import { ARTIFACT_VIEWER_PARTITION } from '../shared/artifact-viewer-protocol';
 import { createRequestResolver } from './agent/mcp-project-context';
 import { IPC, PROJECT_PATH_MISSING_PREFIX } from '../shared/ipc-channels';
 import { ConfigManager } from './config/config-manager';
@@ -761,6 +762,11 @@ app.on('web-contents-created', (_event, contents) => {
     return;
   }
 
+  // The Artifacts view's canvas viewer (#1370) is a webview too, but not a
+  // Browser pane: no pane tool shortcut is its, and it zooms its own canvas.
+  // Electron hands back one Session per partition, so identity tells them apart.
+  const isArtifactViewerGuest = contents.session === session.fromPartition(ARTIFACT_VIEWER_PARTITION);
+
   // A crash in this guest is the user's page, not our UI, even if the guest is
   // destroyed by the time the SDK asks (renderer-classification.ts).
   markBrowserGuestWebContents(contents.id);
@@ -1008,7 +1014,7 @@ app.on('web-contents-created', (_event, contents) => {
     // listener cannot see it: right after a click in the page, the tools would
     // not answer their keys. The page never gets it either, so a menu it has
     // open stays open for the tool to mark.
-    const paneShortcut = guestShortcutFor(input, process.platform);
+    const paneShortcut = isArtifactViewerGuest ? null : guestShortcutFor(input, process.platform);
     if (paneShortcut) {
       inputEvent.preventDefault();
       const shortcutHostWindow = BrowserWindow.fromWebContents(contents.hostWebContents ?? contents);
@@ -1035,6 +1041,9 @@ app.on('web-contents-created', (_event, contents) => {
   // the toolbar % stays in sync. A pane's popups apply the same step in
   // hardenWebviewPopupWindow (window-open-policy.ts).
   contents.on('zoom-changed', (_zoomEvent, zoomDirection) => {
+    // The viewer zooms its canvas itself; a Ctrl+wheel its page did not take
+    // (over a live board) must not scale the whole viewer.
+    if (isArtifactViewerGuest) return;
     const clampedFactor = wheelZoomTarget(contents.getZoomFactor(), zoomDirection);
     contents.setZoomFactor(clampedFactor);
     // Route the zoom readout to the window that actually HOSTS this webview guest - the

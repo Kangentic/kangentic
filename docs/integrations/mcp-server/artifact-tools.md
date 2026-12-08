@@ -69,6 +69,11 @@ eighth, stops the growing: a board with a `100vh` section keeps the height it re
 once it is made live. A board is a still the pointer pans across until Play or a double click makes
 it live; Esc, a click outside it, or its Live button puts it back.
 
+The Artifacts view hosts the viewer in a `<webview>` on its own in-memory partition,
+`ARTIFACT_VIEWER_PARTITION`. Main tells that guest from a Browser pane by its session, so two
+things meant for a pane leave it alone: the Select element and Draw shortcuts, and Ctrl+wheel
+zoom, which on a live board would otherwise scale the whole viewer page.
+
 A file name is refused when Windows could not hold it (a device name such as `nul.html`, or a name
 ending in a dot or a space), and two names that differ only in case are one file, so the same save
 opens on every computer.

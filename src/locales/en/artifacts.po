@@ -37,7 +37,6 @@ msgstr "Artifact name"
 
 #: src/renderer/components/artifacts/ArtifactsChip.tsx
 #: src/renderer/components/artifacts/ArtifactsField.tsx
-#: src/renderer/components/artifacts/ArtifactsKebabItems.tsx
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 msgid "Artifacts"
 msgstr "Artifacts"
@@ -97,6 +96,10 @@ msgstr "Delete v{versionNumber}"
 #: src/renderer/components/artifacts/ArtifactsMenu.tsx
 msgid "Edit artifacts"
 msgstr "Edit artifacts"
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Edit links"
+msgstr "Edit links"
 
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
 msgid "Live"

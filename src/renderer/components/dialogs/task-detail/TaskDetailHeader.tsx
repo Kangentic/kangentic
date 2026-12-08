@@ -25,9 +25,6 @@ import { isLiveSessionStatus } from '../../../../shared/sessions/session-livenes
 import { prStatePresentation } from '../../../lib/pr-state';
 import { usePrChecks, prFixCount } from '../../../hooks/usePrChecks';
 import { useLinkOpener } from '../../../hooks/useLinkOpener';
-import { ArtifactsChip } from '../../artifacts/ArtifactsChip';
-import { ArtifactsKebabItems } from '../../artifacts/ArtifactsKebabItems';
-import { requestArtifactsFocus } from '../../artifacts/artifacts-focus';
 import { IssueChip } from '../../issue-links/IssueChip';
 import { IssueKebabItems } from '../../issue-links/IssueKebabItems';
 import { requestIssueLinksFocus } from '../../issue-links/issue-links-focus';
@@ -319,12 +316,12 @@ export function TaskDetailHeader({
     // Escape or Tab hands the keyboard back to the button that opened the menu.
     if (refocusTrigger) promptsAnchorRef.current?.querySelector<HTMLButtonElement>('button')?.focus();
   }, []);
-  const hasArtifacts = (task.artifacts?.length ?? 0) > 0;
   const hasIssues = (task.issue_links?.length ?? 0) > 0;
   const pillSpecs = useMemo<HeaderPillSpec[]>(() => {
     const specs: HeaderPillSpec[] = [];
     // The Artifacts view (#1370), on every task: it is where an agent's pages
-    // and canvases show, and where a person starts one.
+    // and canvases show, where a person starts one, and where the task's links
+    // are listed. It replaced the header's link menu.
     specs.push({ id: 'artifacts-view', priority: 32 });
     if (terminalFind.available) specs.push({ id: 'find', priority: 22 });
     if (task.worktree_path || projectPath) specs.push({ id: 'folder', priority: 40 });
@@ -334,9 +331,7 @@ export function TaskDetailHeader({
     if (canShowChanges) specs.push({ id: 'changes', priority: 30 });
     if (canShowShell) specs.push({ id: 'shell', priority: 25 });
     if (canShowBrowser) specs.push({ id: 'browser', priority: 20 });
-    // The task's artifacts: folds after Conversation, into the menu's own Artifacts item.
-    if (hasArtifacts) specs.push({ id: 'artifacts', priority: 19 });
-    // The task's issues (#1317), beside Artifacts and folding with it, into the menu's own issue items.
+    // The task's issues (#1317): folds after Conversation, into the menu's own issue items.
     if (hasIssues) specs.push({ id: 'issues', priority: 19 });
     if (canOpenConversation) specs.push({ id: 'conversation', priority: 18 });
     if (canSendPrompt) specs.push({ id: 'prompts', priority: 17 });
@@ -344,7 +339,7 @@ export function TaskDetailHeader({
       specs.push({ id: `shortcut:${action.id ?? action.label}`, priority: 10 });
     }
     return specs;
-  }, [terminalFind.available, task.worktree_path, projectPath, canShowWorkflow, onToggleWorkflow, canShowChanges, canShowShell, canShowBrowser, hasArtifacts, hasIssues, canOpenConversation, canSendPrompt, headerShortcuts]);
+  }, [terminalFind.available, task.worktree_path, projectPath, canShowWorkflow, onToggleWorkflow, canShowChanges, canShowShell, canShowBrowser, hasIssues, canOpenConversation, canSendPrompt, headerShortcuts]);
 
   const hiddenPillIds = useHeaderPillOverflow(headerRef, leadingRef, trailingRef, titleSpanRef, pillsRef, pillSpecs);
   const showPill = (id: string) => !hiddenPillIds.has(id);
@@ -562,20 +557,6 @@ export function TaskDetailHeader({
                 variant="header"
                 onEdit={() => { requestIssueLinksFocus(task.id); setIsEditing(true); }}
                 testId="issues-button"
-              />
-            </div>
-          )}
-
-          {/* Artifacts: the task's designs, diagrams and documents (#1056). One
-              opens on a click; several open a menu. Absent for a task with none.
-              No count badge: the tip gives the count. */}
-          {showPill('artifacts') && hasArtifacts && (
-            <div data-pill-id="artifacts" className="flex-shrink-0">
-              <ArtifactsChip
-                task={task}
-                variant="header"
-                onEdit={() => { requestArtifactsFocus(task.id); setIsEditing(true); }}
-                testId="artifacts-button"
               />
             </div>
           )}
@@ -1233,9 +1214,6 @@ function TaskDetailKebabItems({
           data-testid="kebab-toggle-shell"
         />
       )}
-
-      {/* Artifacts (parity with the header button, so the overflow holds it when it folds) */}
-      <ArtifactsKebabItems task={task} close={closeAll} />
 
       {/* Issues (#1317): Link issue..., then Open issue #n, so the overflow holds the header button when it folds. */}
       <IssueKebabItems

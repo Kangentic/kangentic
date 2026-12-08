@@ -42,7 +42,6 @@ msgstr "Artefaktname"
 
 #: src/renderer/components/artifacts/ArtifactsChip.tsx
 #: src/renderer/components/artifacts/ArtifactsField.tsx
-#: src/renderer/components/artifacts/ArtifactsKebabItems.tsx
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 #, fuzzy
 msgid "Artifacts"
@@ -70,7 +69,7 @@ msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 msgid "Delete"
-msgstr ""
+msgstr "Löschen"
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 msgid "Delete {name}?"
@@ -104,6 +103,10 @@ msgstr ""
 #, fuzzy
 msgid "Edit artifacts"
 msgstr "Artefakte bearbeiten"
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Edit links"
+msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
 msgid "Live"
@@ -168,7 +171,7 @@ msgstr "Artefakt umbenennen"
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 msgid "Terminal"
-msgstr ""
+msgstr "Terminal"
 
 #: src/renderer/components/artifacts/ArtifactsField.tsx
 #, fuzzy

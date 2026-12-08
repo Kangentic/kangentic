@@ -42,7 +42,6 @@ msgstr "アーティファクト名"
 
 #: src/renderer/components/artifacts/ArtifactsChip.tsx
 #: src/renderer/components/artifacts/ArtifactsField.tsx
-#: src/renderer/components/artifacts/ArtifactsKebabItems.tsx
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 #, fuzzy
 msgid "Artifacts"
@@ -70,7 +69,7 @@ msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 msgid "Delete"
-msgstr ""
+msgstr "削除"
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 msgid "Delete {name}?"
@@ -104,6 +103,10 @@ msgstr ""
 #, fuzzy
 msgid "Edit artifacts"
 msgstr "アーティファクトを編集"
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Edit links"
+msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
 msgid "Live"
@@ -168,7 +171,7 @@ msgstr "アーティファクトの名前を変更"
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 msgid "Terminal"
-msgstr ""
+msgstr "ターミナル"
 
 #: src/renderer/components/artifacts/ArtifactsField.tsx
 #, fuzzy
