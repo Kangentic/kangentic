@@ -4,7 +4,7 @@
  * Verifies that deleting a project:
  *  - Removes the `.kangentic/` directory
  *  - Preserves `.claude/` when the user has their own files (e.g. CLAUDE.md)
- *  - Strips the `.kangentic/` entry from `.gitignore`
+ *  - Removes Kangentic's block from `.git/info/exclude`, and writes no `.gitignore`
  *  - Fully purges sessions from SessionManager (no cross-project bleed)
  *  - Leaves the rest of the project directory intact
  *
@@ -80,7 +80,7 @@ async function waitForSession(taskTitle: string, timeoutMs = 15000): Promise<voi
   while (Date.now() - start < timeoutMs) {
     const hasSession = await page.evaluate(async (title) => {
       const tasks = await window.electronAPI.tasks.list();
-      const task = tasks.find((t: any) => t.title === title);
+      const task = tasks.find((candidate: { title: string }) => candidate.title === title);
       return task?.session_id != null;
     }, taskTitle);
     if (hasSession) return;
@@ -140,15 +140,19 @@ test.describe('Project Delete Cleanup', () => {
     // pointing to .kangentic/sessions/<id>/settings.json -- no
     // .claude/settings.local.json is created in the project root.
 
-    // Verify .gitignore has our entry
-    const gitignoreBefore = fs.readFileSync(path.join(tmpDir, '.gitignore'), 'utf-8');
-    expect(gitignoreBefore).toContain('.kangentic/');
+    // Kangentic's files are ignored locally, through the clone's exclude file and the
+    // folder's own .gitignore. The repository gets no .gitignore of its own.
+    const excludePath = path.join(tmpDir, '.git', 'info', 'exclude');
+    const readExcludeLines = () => fs.readFileSync(excludePath, 'utf-8').split('\n').map((line) => line.trim());
+    await expect.poll(readExcludeLines).toContain('.kangentic/');
+    expect(fs.existsSync(path.join(tmpDir, '.kangentic', '.gitignore'))).toBe(true);
+    expect(fs.existsSync(path.join(tmpDir, '.gitignore'))).toBe(false);
 
     // Capture session ID before delete
     const sessionId = await page.evaluate(async (title) => {
       const tasks = await window.electronAPI.tasks.list();
-      const t = tasks.find((tk: any) => tk.title === title);
-      return t?.session_id ?? null;
+      const task = tasks.find((candidate: { title: string }) => candidate.title === title);
+      return task?.session_id ?? null;
     }, taskTitle);
     expect(sessionId).not.toBeNull();
 
@@ -164,16 +168,15 @@ test.describe('Project Delete Cleanup', () => {
     // .kangentic/ should be gone
     await expect.poll(() => fs.existsSync(path.join(tmpDir, '.kangentic'))).toBe(false);
 
-    // .gitignore should NOT contain .kangentic/ anymore
-    if (fs.existsSync(path.join(tmpDir, '.gitignore'))) {
-      const gitignoreAfter = fs.readFileSync(path.join(tmpDir, '.gitignore'), 'utf-8');
-      expect(gitignoreAfter).not.toContain('.kangentic');
-    }
+    // The exclude block is gone with the project, and still no .gitignore was written
+    expect(readExcludeLines()).not.toContain('.kangentic/');
+    expect(readExcludeLines().filter((line) => line.startsWith('# kangentic: local project files'))).toEqual([]);
+    expect(fs.existsSync(path.join(tmpDir, '.gitignore'))).toBe(false);
 
     // Session should be fully purged from SessionManager (not just killed)
     const sessionStillExists = await page.evaluate(async (sid) => {
       const sessions = await window.electronAPI.sessions.list();
-      return sessions.some((s: any) => s.id === sid);
+      return sessions.some((session: { id: string }) => session.id === sid);
     }, sessionId);
     expect(sessionStillExists).toBe(false);
 
