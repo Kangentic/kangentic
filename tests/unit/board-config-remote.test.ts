@@ -366,12 +366,22 @@ describe('BoardConfigManager remote team file', () => {
     firstPush.release();
 
     await vi.waitFor(() => { expect(changedEvents(window)).toHaveLength(1); });
-    // Intentional fixed wait: a push that is NOT sent cannot be polled for.
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(changedEvents(window)).toEqual([[IPC.BOARD_CONFIG_CHANGED, 'proj-1']]);
-    expect(writes).toHaveLength(1);
     expect(hostFiles.get(HOST_TEAM_PATH)).toBe(teammate);
     expect(manager.getStopScriptForPath(shellFolder)).toBe('echo teammate');
+
+    // A push that is not sent cannot be polled for, so a third write is the
+    // sentinel: pushes run in order, so once it lands the second one has had
+    // its turn. It expects the teammate's text, which it could not if the
+    // second push had gone out first.
+    const third = builtTeam({ defaultBaseBranch: 'third' });
+    nextBuildIs(third);
+    manager.writeBackForProject('proj-1', shellFolder);
+    await vi.waitFor(() => { expect(writes).toHaveLength(2); });
+    expect(writes[1]?.expect).toBe(teammate);
+    expect(writes.map((write) => write.content)).not.toContain(
+      serializeBoardJson(builtTeam({ defaultBaseBranch: 'second' })),
+    );
+    expect(changedEvents(window)).toEqual([[IPC.BOARD_CONFIG_CHANGED, 'proj-1']]);
   });
 
   // What a user loses if this breaks: a poll that began before an edit answers with the older host text
