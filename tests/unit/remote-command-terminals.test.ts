@@ -31,6 +31,7 @@ import {
   recoverRemoteCommandTerminals,
   remoteCommandTerminalSlots,
   settleFailedRemoteCommandTerminal,
+  updateRemoteCommandTerminalConversation,
 } from '../../src/main/ipc/helpers/remote-command-terminals';
 
 const project = { id: 'project', path: '/checkout', remote: { hostId: 'host', path: '/srv/project' } } as Project;
@@ -86,6 +87,16 @@ describe('a remote Command Terminal after desktop quit', () => {
       agentSessionId: null,
       hasUserInput: true,
     }));
+  });
+
+  it('saves the conversation the agent names after its start, and takes the terminal back with it', async () => {
+    recordRemoteCommandTerminal(input)();
+    updateRemoteCommandTerminalConversation(project.id, original.sessionId, 'conversation-new');
+    expect(listRemoteCommandTerminals(project.id).map((record) => record.agentSessionId)).toEqual(['conversation-new']);
+
+    const { context, adopt } = makeContext();
+    await recoverRemoteCommandTerminals(context, project);
+    expect(adopt).toHaveBeenCalledWith(expect.objectContaining({ agentSessionId: 'conversation-new' }));
   });
 
   it('holds the slot through a failed rebind until a host snapshot confirms exit', async () => {

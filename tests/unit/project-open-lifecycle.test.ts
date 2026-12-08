@@ -361,11 +361,12 @@ import {
   cleanupProject,
   recoverSessionsAfterPtyHostLoss,
   recoverRemoteProjectsOnHost,
+  recoverRemoteCommandTerminalsOnHost,
   revealHostProjects,
 } from '../../src/main/ipc/handlers/projects';
 import { resumeSuspendedSessions, autoSpawnTasks } from '../../src/main/transition-engine/session-startup';
 import { cleanupStaleResourcesAsync } from '../../src/main/transition-engine/resource-cleanup';
-import { listRemoteCommandTerminals } from '../../src/main/ipc/helpers/remote-command-terminals';
+import { listRemoteCommandTerminals, recoverRemoteCommandTerminals } from '../../src/main/ipc/helpers/remote-command-terminals';
 import { verifyProjectOwnership } from '../../src/main/project-ownership/project-ownership';
 import { sweepSpareWorktreesAtOpen } from '../../src/main/ipc/helpers/spare-worktrees';
 import { autoSpawnForTask, ensureLocalIgnores } from '../../src/main/ipc/helpers';
@@ -2543,7 +2544,7 @@ describe('recovering a host\'s projects once its link connects', () => {
     return context;
   }
 
-  it('resumes the paused tasks and starts the ones with no agent, for the host\'s opened projects only', async () => {
+  it('resumes the paused tasks, takes back the Command Terminals and starts the ones with no agent, for the host\'s opened projects only', async () => {
     const context = contextWithOpened('project-lab', 'project-other', 'project-local');
 
     await recoverRemoteProjectsOnHost(asIpcContext(context), 'host-lab');
@@ -2552,6 +2553,8 @@ describe('recovering a host\'s projects once its link connects', () => {
     expect(state.callOrder).toEqual(['resumeSuspendedSessions', 'autoSpawnTasks']);
     expect(vi.mocked(resumeSuspendedSessions).mock.calls.map((call) => call[0])).toEqual(['project-lab']);
     expect(vi.mocked(autoSpawnTasks).mock.calls.map((call) => call[0])).toEqual(['project-lab']);
+    // A host that connects after the cold open is the first chance to take its terminals back.
+    expect(vi.mocked(recoverRemoteCommandTerminals).mock.calls.map((call) => call[1].id)).toEqual(['project-lab']);
   });
 
   it('runs no sweep: the cold open did that, and only the resume is owed once the link is up', async () => {
@@ -2573,6 +2576,38 @@ describe('recovering a host\'s projects once its link connects', () => {
     await recoverRemoteProjectsOnHost(asIpcContext(contextWithOpened('project-lab')), 'host-lab');
 
     expect(state.callOrder).toEqual([]);
+  });
+
+  describe('a Command Terminal take-back a link drop interrupted', () => {
+    function contextWithTerminalsOnLab(...openedIds: string[]): IpcContext {
+      const context = contextWithOpened(...openedIds);
+      (context.projectRepo as unknown as { listOnHost: () => Project[] }).listOnHost = () => [remoteOnLab, notYetOpened];
+      return asIpcContext(context);
+    }
+
+    beforeEach(() => {
+      vi.mocked(listRemoteCommandTerminals).mockImplementation(() => [{ sessionId: 'waiting-terminal', hostId: 'host-lab' }] as ReturnType<typeof listRemoteCommandTerminals>);
+    });
+
+    afterEach(() => {
+      vi.mocked(listRemoteCommandTerminals).mockImplementation(() => []);
+    });
+
+    it('is tried again for an opened project, and left to the cold open for one not opened yet', async () => {
+      await recoverRemoteCommandTerminalsOnHost(contextWithTerminalsOnLab('project-lab'), 'host-lab');
+
+      expect(vi.mocked(recoverRemoteCommandTerminals).mock.calls.map((call) => call[1].id)).toEqual(['project-lab']);
+      // Task agents rode out the drop, so only the terminals are owed.
+      expect(state.callOrder).toEqual([]);
+    });
+
+    it('takes nothing back in a folder this database does not own', async () => {
+      state.standing = { kind: 'foreign', ownerDatabase: '/data/other/projects/project.db' };
+
+      await recoverRemoteCommandTerminalsOnHost(contextWithTerminalsOnLab('project-lab'), 'host-lab');
+
+      expect(recoverRemoteCommandTerminals).not.toHaveBeenCalled();
+    });
   });
 
   describe('a removed host added back', () => {
@@ -2705,6 +2740,22 @@ describe('recovering a host\'s projects once its link connects', () => {
 
       expect(endLeftovers).toHaveBeenCalledWith('host-lab', new Set(['project-lab', 'project-late']), { keepSessionIds: new Set(['waiting-record']) });
       expect(order).toEqual(['resume', 'sweep']);
+    });
+
+    it('keeps a Command Terminal that is still waiting to be taken back', async () => {
+      const endLeftovers = vi.fn(async () => 0);
+      (SessionRepository.prototype as unknown as { getRunningRemote: () => never[] }).getRunningRemote = () => [];
+      // A terminal has no session record, only its ownership row, and the host hangs up whatever is not named here.
+      vi.mocked(listRemoteCommandTerminals).mockImplementation((projectId) => (projectId === 'project-lab'
+        ? [{ sessionId: 'waiting-terminal', hostId: 'host-lab' }] as ReturnType<typeof listRemoteCommandTerminals>
+        : []));
+      try {
+        await recoverRemoteProjectsOnHost(contextConnected(endLeftovers), 'host-lab');
+
+        expect(endLeftovers).toHaveBeenCalledWith('host-lab', new Set(['project-lab', 'project-late']), { keepSessionIds: new Set(['waiting-terminal']) });
+      } finally {
+        vi.mocked(listRemoteCommandTerminals).mockImplementation(() => []);
+      }
     });
 
     it('is left alone, and recovery does not fail, when the host cannot say what it runs', async () => {

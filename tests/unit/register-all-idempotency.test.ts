@@ -974,6 +974,19 @@ describe('registerAllIpc idempotency', () => {
         expect(endRemoteCommandTerminal).toHaveBeenCalledWith(project.id, 'remote-live');
       });
 
+      it('stores the conversation an SSH terminal reports, which keeps Earlier from resuming it while its host runs it', async () => {
+        const { sessionManager } = await startWiringWithTerminals();
+        const { getOptionalIpcContext } = await import('../../src/main/ipc/register-all');
+        const { updateRemoteCommandTerminalConversation } = await import('../../src/main/ipc/helpers/remote-command-terminals');
+        const project = { id: 'remote-project', remote: { hostId: 'host', path: '/remote' } } as Project;
+        vi.mocked(getOptionalIpcContext()!.projectRepo.getById).mockReturnValue(project);
+        vi.mocked(sessionManager.getSession).mockReturnValue(lostTerminalSession('remote-live', project.id, { status: 'running', exitCode: null }));
+
+        sessionManager.emit('agent-session-id', 'remote-live', 'tag-remote-live', project.id, 'conversation-new');
+
+        expect(updateRemoteCommandTerminalConversation).toHaveBeenCalledWith(project.id, 'remote-live', 'conversation-new');
+      }, 30000);
+
       it('still hands them to recovery when the crash took down no task session', async () => {
         const { sessionManager, recoveries, remove } = await startWiringWithTerminals();
 
