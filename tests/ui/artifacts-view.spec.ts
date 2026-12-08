@@ -299,7 +299,7 @@ test.describe('Artifacts view', () => {
     });
   });
 
-  test('the right-hand views are exclusive: Artifacts and Changes close each other', async () => {
+  test('the right-hand views are exclusive: Artifacts closes Changes and the shell, and they close it', async () => {
     test.setTimeout(45_000);
     const page = await openTaskWindow(false);
     const openState = () => page.evaluate(() => {
@@ -320,6 +320,17 @@ test.describe('Artifacts view', () => {
     await page.getByTestId('changes-toggle').click();
     await expect(page.getByTestId('artifacts-view')).toHaveCount(0);
     await expect.poll(openState).toEqual({ changes: true, artifacts: false });
+
+    // The shell pane is the other side of the same rule, in both directions.
+    await page.getByTestId('shell-toggle').click();
+    await expect(page.getByTestId('shell-pane')).toBeVisible();
+    await page.getByTestId('artifacts-view-toggle').click();
+    await expect(page.getByTestId('artifacts-view')).toBeVisible();
+    await expect(page.getByTestId('shell-pane')).toHaveCount(0);
+
+    await page.getByTestId('shell-toggle').click();
+    await expect(page.getByTestId('artifacts-view')).toHaveCount(0);
+    await expect(page.getByTestId('shell-pane')).toBeVisible();
   });
 
   test('Settings > Artifacts keeps the on Done choice across a reopen', async () => {
