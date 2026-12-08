@@ -109,6 +109,7 @@ import type { RegisterProjectOutcome } from '../../src/main/agent/mcp-http/regis
 import { runHandler } from '../../src/main/agent/mcp-http/handler-helpers';
 import { mcpCommandReporter } from '../../src/main/agent/mcp-http/tool-reporting';
 import { setRemoteGitResolver, type RemoteGitRunner } from '../../src/main/git/remote-git';
+import { HOST_TEAM_FILE_MAX_BYTES, HOST_TEAM_TOO_LARGE_REASON } from '../../src/main/remote/remote-board-config';
 import { IPC } from '../../src/shared/ipc-channels';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
 import type { CommandContext } from '../../src/main/agent/commands';
@@ -710,6 +711,25 @@ describe('remote refusals and the host\'s own files', () => {
     expect(outcome.board.warnings.join(' ')).toMatch(/could not be read from the host, so the default columns were kept.*link is down/);
     expect(mcpCommandReporter.report).toHaveBeenCalledTimes(1);
     expect(mcpCommandReporter.report).toHaveBeenCalledWith(expect.any(Error), { tags: { command: 'register_project', step: 'host_board_read' } });
+  });
+});
+
+// What a user loses if this breaks: a team board file over the helper's read cap arrives cut short with
+// no sign. Registering from it would apply a board missing its tail, and remembering it would let the
+// next export write that shortened board over the teammates' file on the host.
+describe('a host kangentic.json at the read cap', () => {
+  it('registers on the default columns with the too-large warning, and remembers nothing of the file', async () => {
+    const { remoteHosting } = hostWith({ [`${HOST_ROOT}/web/kangentic.json`]: 'x'.repeat(HOST_TEAM_FILE_MAX_BYTES) });
+    context = makeContext(remoteHosting);
+    const remember = vi.spyOn(context.boardConfigManager, 'rememberHostTeamFile');
+
+    const outcome = await registerProjectForAgent(context, undefined, { path: `${HOST_ROOT}/web`, host: 'lab' });
+
+    expect(projectRepo.getById(outcome.project.id)).toBeDefined();
+    expect(outcome.board.source).toBe('default columns');
+    expect(outcome.board.columns).toContain('To Do');
+    expect(outcome.board.warnings.join(' ')).toContain(HOST_TEAM_TOO_LARGE_REASON);
+    expect(remember).not.toHaveBeenCalled();
   });
 });
 

@@ -800,7 +800,11 @@ in one Sentry org, one triage surface.
     a debounce timer and the open path, drop the line it returns, so a board edit that never
     reached the shared file told nobody. The third, `writeBackForProject` (an MCP edit to a project
     that is not the active one), puts the returned reason into the tool's reply. A skipped write-back (a conflicted or newer file,
-    automations this build cannot read) is a decision, not a throw, and reports nothing.
+    automations this build cannot read) is a decision, not a throw, and reports nothing. A remote
+    project's `kangentic.json` lives on its host, and three more stages cover it: `host_read` (a
+    read of the host's file failed), `host_write` (a push of the board to the host failed) and
+    `host_poll` (the delayed open-time apply, run once the host answers, threw). A dropped link
+    is an expected failure and reports nothing.
   - `remote_session_relay` (tag `stage`): the copy of a host agent's files into this computer's
     session folder (`remote-session-relay.ts`). `watch_files` (the transcript is not copied, so
     the viewer, search and token count stay empty), `resume_seed` (a resumed agent starts with

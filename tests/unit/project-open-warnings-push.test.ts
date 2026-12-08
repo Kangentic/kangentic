@@ -128,6 +128,7 @@ vi.mock('../../src/main/db/repositories/task-repository', () => ({
 }));
 
 import { openProjectByPath } from '../../src/main/ipc/handlers/projects';
+import { HOST_TEAM_UNREACHABLE_REASON, TEAM_NOT_APPLIED_PREFIX } from '../../src/main/remote/remote-board-config';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
 import type { Project } from '../../src/shared/types';
 
@@ -165,6 +166,8 @@ function createContext(project: Project) {
     boardConfigManager: {
       attach: vi.fn(),
       exists: vi.fn(() => true),
+      readyForReconcile: vi.fn((): Promise<void> | undefined => undefined),
+      teamReconcileBlockedReason: vi.fn((): string | null => null),
       applyConfigOnOpen: vi.fn((): string[] => []),
       exportFromDb: vi.fn(),
       getBoardProfiles: vi.fn(() => []),
@@ -235,6 +238,83 @@ describe('deferBoardConfigReconcile warnings push', () => {
 
     expect(context.boardConfigManager.sendOpenWarnings).not.toHaveBeenCalled();
     expect(context.boardConfigManager.applyConfigOnOpen).not.toHaveBeenCalled();
+  });
+
+  // What a user loses if this breaks: a remote project's open applies or exports the board before the
+  // host's kangentic.json was read, so an empty cache reads as "no file" and the board is written over
+  // the team's file on the host.
+  it('waits for the host read before it applies, and applies once the read resolves', async () => {
+    const project = makeProject();
+    const context = createContext(project);
+    state.existingPaths.add(project.path);
+    let finishHostRead: () => void = () => {};
+    context.boardConfigManager.readyForReconcile.mockImplementation(
+      () => new Promise<void>((resolve) => { finishHostRead = resolve; }),
+    );
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    try {
+      await openProjectByPath(context as unknown as IpcContext, project.path);
+      await flushSetImmediate();
+      expect(context.boardConfigManager.applyConfigOnOpen).not.toHaveBeenCalled();
+      expect(context.boardConfigManager.exportFromDb).not.toHaveBeenCalled();
+      expect(context.boardConfigManager.sendOpenWarnings).not.toHaveBeenCalled();
+
+      finishHostRead();
+      await flushSetImmediate();
+    } finally {
+      warnSpy.mockRestore();
+    }
+
+    expect(context.boardConfigManager.applyConfigOnOpen).toHaveBeenCalledTimes(1);
+    expect(context.boardConfigManager.exportFromDb).toHaveBeenCalledTimes(1);
+    expect(context.boardConfigManager.sendOpenWarnings).toHaveBeenCalledWith(project.id, []);
+  });
+
+  // What a user loses if this breaks: a host that was down at open looks like a board with no file, so
+  // the open exports the local database over the team's kangentic.json, and nothing on screen says the
+  // team file was never applied.
+  it('applies and exports nothing when the team file is blocked, and says why on the board', async () => {
+    const project = makeProject();
+    const context = createContext(project);
+    state.existingPaths.add(project.path);
+    context.boardConfigManager.teamReconcileBlockedReason.mockReturnValue(HOST_TEAM_UNREACHABLE_REASON);
+
+    await openProjectByPath(context as unknown as IpcContext, project.path);
+    await flushSetImmediate();
+
+    expect(context.boardConfigManager.applyConfigOnOpen).not.toHaveBeenCalled();
+    expect(context.boardConfigManager.exportFromDb).not.toHaveBeenCalled();
+    expect(context.boardConfigManager.sendOpenWarnings).toHaveBeenCalledTimes(1);
+    const [projectId, warnings] = context.boardConfigManager.sendOpenWarnings.mock.calls[0] as [string, string[]];
+    expect(projectId).toBe(project.id);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0].startsWith(TEAM_NOT_APPLIED_PREFIX)).toBe(true);
+    expect(warnings[0].endsWith(HOST_TEAM_UNREACHABLE_REASON)).toBe(true);
+  });
+
+  // What a user loses if this breaks: one rejected host read leaves the project open with no banner
+  // update at all, so the previous project's banner stays up and the board never reports its state.
+  it('still runs the reconcile and sends warnings when the host read rejects', async () => {
+    const project = makeProject();
+    const context = createContext(project);
+    state.existingPaths.add(project.path);
+    context.boardConfigManager.readyForReconcile.mockImplementation(() => Promise.reject(new Error('host read defect')));
+    context.boardConfigManager.applyConfigOnOpen.mockReturnValue(['a warning from the reconcile']);
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    try {
+      await openProjectByPath(context as unknown as IpcContext, project.path);
+      await flushSetImmediate();
+      await flushSetImmediate();
+    } finally {
+      errorSpy.mockRestore();
+      warnSpy.mockRestore();
+    }
+
+    expect(context.boardConfigManager.applyConfigOnOpen).toHaveBeenCalledTimes(1);
+    expect(context.boardConfigManager.sendOpenWarnings).toHaveBeenCalledWith(project.id, ['a warning from the reconcile']);
   });
 
   it('pushes the warnings when the project is still current (control for the guard case)', async () => {

@@ -45,7 +45,12 @@ import { atomicWriteJson } from '../../config/board-config/atomic-write';
 import { getProjectDb } from '../../db/database';
 import { SwimlaneRepository } from '../../db/repositories/swimlane-repository';
 import { agentPathsForProject } from '../../remote/host-paths';
-import { HOST_TEAM_FILE_MAX_BYTES } from '../../remote/remote-board-config';
+import {
+  HOST_TEAM_FILE_MAX_BYTES,
+  HOST_TEAM_TOO_LARGE_REASON,
+  hostReadMayBeCut,
+  hostTeamFilePath,
+} from '../../remote/remote-board-config';
 import { mcpCommandReporter } from './tool-reporting';
 
 /** A git read here or on a host. Each is one short command, so a slow one is a host that cannot answer. */
@@ -233,13 +238,14 @@ async function registerOnHost(
   // The board config is read once from the host, before anything is created,
   // so a read that fails leaves a warning and the default columns, never half a project.
   const boardWarnings: string[] = [];
-  const teamFile = await readHostBoardFile(context, hostId, `${probe.path}/${TEAM_FILE}`, boardWarnings);
+  const teamFile = await readHostBoardFile(context, hostId, hostTeamFilePath(probe.path), boardWarnings);
 
   const project = await createProjectFromInput(context, { name, path: '', remote: { hostId, path: probe.path } });
   // The project exists from here, so the sidebar hears of it even when a later step throws.
   try {
     if (teamFile.status === 'present' || teamFile.status === 'missing') {
       context.boardConfigManager.rememberHostTeamFile(
+        // host-value-ok: the board config manager keys its host-file cache by the shell folder, the path attach() gets; it maps to the host itself
         project.path,
         teamFile.status === 'present' ? teamFile.content : null,
       );
@@ -247,7 +253,7 @@ async function registerOnHost(
     let boardSource: RegisterProjectOutcome['board']['source'] = 'default columns';
     let teamBranch: string | undefined;
     if (teamFile.status === 'present') {
-      const applied = context.boardConfigManager.applyConfigFromContent(project.id, teamFile.content, null);
+      const applied = context.boardConfigManager.applyConfigFromContent(project.id, teamFile.content);
       boardWarnings.push(...applied.warnings);
       if (applied.applied) boardSource = 'kangentic.json';
       teamBranch = applied.defaultBaseBranch;
@@ -348,8 +354,8 @@ async function readHostBoardFile(context: IpcContext, hostId: string, filePath: 
   try {
     const result = await hostService.readFile(hostId, filePath, HOST_TEAM_FILE_MAX_BYTES);
     if (!result.exists) return { status: 'missing' };
-    if (result.content === null) {
-      warnings.push(`${path.posix.basename(filePath)} is larger than Kangentic reads from a host (1 MB).`);
+    if (result.content === null || hostReadMayBeCut(result.content)) {
+      warnings.push(`${HOST_TEAM_TOO_LARGE_REASON} The default columns were kept.`);
       return { status: 'failed' };
     }
     return { status: 'present', content: result.content };

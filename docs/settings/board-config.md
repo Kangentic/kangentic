@@ -156,6 +156,9 @@ occurs.
    the host's copy and then keeps it in step the same way a local project does: later host edits
    apply while the project is open, and board edits write back to the host. Personal overrides
    stay in this computer's `kangentic.local.json`. See [Project tools](../integrations/mcp-server/project-tools.md#kangentic_register_project).
+   A board edit that cannot reach the host stays in the database and goes to the host once it
+   answers again, as long as nobody changed the file there meanwhile; when a teammate did, their
+   file wins and is offered as a change ([SSH remote](../platforms/ssh-remote.md)).
 
 The open-time apply is why a hand-edited `kangentic.json` sticks: the app is not merely writing
 to the file, it reads it back as the source of truth for column identity every time the project

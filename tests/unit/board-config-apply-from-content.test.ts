@@ -1,13 +1,12 @@
 /**
  * `BoardConfigManager.applyConfigFromContent`: the board config of a project whose
- * `kangentic.json` and `kangentic.local.json` live on an SSH host, applied once from
- * their text when `kangentic_register_project` registers it.
+ * `kangentic.json` lives on an SSH host, applied once from its text when
+ * `kangentic_register_project` registers it. A new project has no local file.
  *
  * What a user loses if it breaks: a remote project registered with the default
  * columns instead of the team's board, a malformed file that silently applies half
- * a board (or nothing and says nothing), a local override that loses to the team
- * file, an older file's columns registered without their permission mode, or a
- * base branch that is reported blank.
+ * a board (or nothing and says nothing), an older file's columns registered without
+ * their permission mode, or a base branch that is reported blank.
  *
  * Parsing and merging run for real. Only the database write is stubbed (same
  * pattern as board-config-on-applied.test.ts), so each test reads the config that
@@ -79,14 +78,14 @@ describe('BoardConfigManager.applyConfigFromContent', () => {
 
   it('applies nothing for a missing or whitespace-only team file', () => {
     for (const teamRaw of [null, '', '  \n\t ']) {
-      const result = manager.applyConfigFromContent('project-1', teamRaw, teamBoard());
+      const result = manager.applyConfigFromContent('project-1', teamRaw);
       expect(result).toEqual({ warnings: [], applied: false, defaultBaseBranch: undefined });
     }
     expect(hoisted.applyBoardConfigToDb).not.toHaveBeenCalled();
   });
 
   it('warns naming kangentic.json and keeps the default columns for an unparsable team file', () => {
-    const result = manager.applyConfigFromContent('project-1', '{ "version": 1, "columns": [', null);
+    const result = manager.applyConfigFromContent('project-1', '{ "version": 1, "columns": [');
 
     expect(result.applied).toBe(false);
     expect(result.defaultBaseBranch).toBeUndefined();
@@ -97,7 +96,7 @@ describe('BoardConfigManager.applyConfigFromContent', () => {
   });
 
   it('applies a valid team file\'s columns and returns its default base branch', () => {
-    const result = manager.applyConfigFromContent('project-1', teamBoard(), null);
+    const result = manager.applyConfigFromContent('project-1', teamBoard());
 
     expect(result).toEqual({ warnings: [], applied: true, defaultBaseBranch: 'trunk' });
     expect(hoisted.applyBoardConfigToDb.mock.calls[0][0]).toBe('project-1');
@@ -108,34 +107,7 @@ describe('BoardConfigManager.applyConfigFromContent', () => {
     ]);
   });
 
-  it('lets the local file override the default base branch and a column field', () => {
-    const localRaw = JSON.stringify({
-      version: 1,
-      defaultBaseBranch: 'develop',
-      columns: [{ id: BUILD_ID, color: '#ef4444' }],
-    });
-
-    const result = manager.applyConfigFromContent('project-1', teamBoard(), localRaw);
-
-    expect(result.defaultBaseBranch).toBe('develop');
-    expect(result.warnings).toEqual([]);
-    const columns = appliedConfig().columns;
-    expect(columns.find((column) => column.id === BUILD_ID)?.color).toBe('#ef4444');
-    expect(columns.find((column) => column.id === TODO_ID)?.color).toBe('#6b7280');
-    expect(columns).toHaveLength(3);
-  });
-
-  it('warns naming kangentic.local.json for an unparsable local file and still applies the team file', () => {
-    const result = manager.applyConfigFromContent('project-1', teamBoard(), '{ not json');
-
-    expect(result.applied).toBe(true);
-    expect(result.defaultBaseBranch).toBe('trunk');
-    expect(result.warnings).toHaveLength(1);
-    expect(result.warnings[0]).toContain('kangentic.local.json');
-    expect(appliedConfig().columns.map((column) => column.name)).toEqual(['To Do', 'Build', 'Done']);
-  });
-
-  it('reads an older file\'s permission keys in both files, as a file on this computer is read', () => {
+  it('reads an older file\'s permission keys, as a file on this computer is read', () => {
     const olderTeam = teamBoard({
       columns: [
         { id: TODO_ID, name: 'To Do', role: 'todo' },
@@ -143,17 +115,15 @@ describe('BoardConfigManager.applyConfigFromContent', () => {
         { id: DONE_ID, name: 'Done', role: 'done' },
       ],
     });
-    const olderLocal = JSON.stringify({ columns: [{ id: DONE_ID, permissionMode: 'manual' }] });
 
-    manager.applyConfigFromContent('project-1', olderTeam, olderLocal);
+    manager.applyConfigFromContent('project-1', olderTeam);
 
     const columns = appliedConfig().columns;
     expect(columns.find((column) => column.id === BUILD_ID)?.permissionMode).toBe('bypassPermissions');
-    expect(columns.find((column) => column.id === DONE_ID)?.permissionMode).toBe('default');
   });
 
   it('returns undefined for a blank default base branch', () => {
-    const result = manager.applyConfigFromContent('project-1', teamBoard({ defaultBaseBranch: '   ' }), null);
+    const result = manager.applyConfigFromContent('project-1', teamBoard({ defaultBaseBranch: '   ' }));
 
     expect(result.applied).toBe(true);
     expect(result.defaultBaseBranch).toBeUndefined();

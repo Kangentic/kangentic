@@ -25,6 +25,10 @@ export const HOST_TEAM_PENDING_REASON = `${TEAM_FILE} has not been read from the
 export const HOST_TEAM_WRITE_FAILED_REASON =
   `Writing ${TEAM_FILE} to the host failed. The log has the details.`;
 
+/** The line the board shows when the open-time apply could not run. */
+export const TEAM_NOT_APPLIED_PREFIX =
+  `${TEAM_FILE} could not be applied, so the board loaded from the local database.`;
+
 export interface RemoteTeamFileHost {
   readFile(hostId: string, filePath: string, maxBytes?: number): Promise<{ exists: boolean; content: string | null }>;
   writeFiles(hostId: string, files: HostFileWrite[]): Promise<HostWriteResult>;
@@ -34,7 +38,17 @@ export type HostTeamSnapshot =
   | { status: 'missing' }
   | { status: 'present'; content: string }
   | { status: 'too-large' }
-  | { status: 'unreachable'; error: unknown | null };
+  | { status: 'unreachable'; error?: unknown };
+
+/**
+ * Whether the helper may have cut a read short. The helper never says so: it
+ * returns the first `maxBytes` bytes as text. So a reply that reaches the cap
+ * is read as cut. A cut inside a character decodes to U+FFFD, which only adds
+ * bytes, so the count never drops under the cap.
+ */
+export function hostReadMayBeCut(content: string | null): boolean {
+  return content === null || Buffer.byteLength(content, 'utf8') >= HOST_TEAM_FILE_MAX_BYTES;
+}
 
 let remoteTeamFileHost: RemoteTeamFileHost | null = null;
 
@@ -55,41 +69,43 @@ export function hostTeamFilePath(remotePath: string): string {
  */
 export async function readHostTeamFile(hostId: string, hostPath: string): Promise<HostTeamSnapshot> {
   const host = remoteTeamFileHost;
-  if (!host) return { status: 'unreachable', error: null };
+  if (!host) return { status: 'unreachable' };
   try {
     const result = await host.readFile(hostId, hostPath, HOST_TEAM_FILE_MAX_BYTES);
     if (!result.exists) return { status: 'missing' };
-    if (result.content === null) return { status: 'too-large' };
+    if (result.content === null || hostReadMayBeCut(result.content)) return { status: 'too-large' };
     return { status: 'present', content: result.content };
   } catch (error) {
+    // report-ok: handed back in the result; the board config manager reports it (stage host_read) when it reads the answer.
     return { status: 'unreachable', error };
   }
 }
 
-export type HostTeamWriteResult = 'written' | 'conflict' | { status: 'error'; error: unknown | null };
+export type HostTeamWriteResult = 'written' | 'conflict' | { status: 'error'; error?: unknown };
 
 /**
- * Write the team file on the host. `expect` is the text it must hold (null:
- * it must not exist). A conflict leaves the host file as it is.
+ * Write the team file on the host. `expectedHostText` is the text it must
+ * hold (null: it must not exist). A conflict leaves the host file as it is.
  */
 export async function writeHostTeamFile(
   hostId: string,
   hostPath: string,
   content: string,
-  expect: string | null,
+  expectedHostText: string | null,
 ): Promise<HostTeamWriteResult> {
   const host = remoteTeamFileHost;
-  if (!host) return { status: 'error', error: null };
+  if (!host) return { status: 'error' };
   try {
     const result = await host.writeFiles(hostId, [{
       path: hostPath,
       content,
-      expect,
-      ...(expect !== null ? { keepExistingMode: true } : {}),
+      expect: expectedHostText,
+      ...(expectedHostText !== null ? { keepExistingMode: true } : {}),
     }]);
     if (result.conflicts?.includes(hostPath)) return 'conflict';
     return 'written';
   } catch (error) {
+    // report-ok: handed back in the result; the board config manager reports it (stage host_write) when it reads the answer.
     return { status: 'error', error };
   }
 }
