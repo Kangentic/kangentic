@@ -705,6 +705,34 @@ export interface ProjectMoveProgress {
 export type PRState = 'open' | 'draft' | 'merged' | 'closed';
 
 /**
+ * Where a pull request's commits live, normalized by its connector. A fork PR's
+ * head is in another repository: work pushed there by URL moves no
+ * remote-tracking ref here, so its head commit is how the checkout knows the
+ * work is pushed, and its repository and branch are where a push goes.
+ */
+export interface PRHead {
+  /** The PR's head commit, as the host reports it (a host may abbreviate it). */
+  sha: string | null;
+  /** The head branch, in the head repository. */
+  branch: string | null;
+  /** The head repository's path on the host (`owner/repo`), or null when it is the base repository. */
+  repository: string | null;
+  /**
+   * Whether the viewer may push to the head branch: false when the author turned
+   * off edits by maintainers and the viewer cannot write to the fork, null when
+   * the host does not say.
+   */
+  maintainerCanPush: boolean | null;
+}
+
+/**
+ * `PRHead.repository` for a fork PR whose host no longer names the fork (a
+ * deleted one). Nothing can be pushed there or pulled from it, so the work
+ * state offers neither, and the branch is never published to origin either.
+ */
+export const UNNAMED_FORK_REPOSITORY = '(unnamed fork)';
+
+/**
  * Normalized, platform-agnostic merge readiness: would clicking Merge right now
  * succeed? Orthogonal to `PRState`, which stays the gate for the terminal
  * short-circuits. `ready` means a Merge click would succeed; `failing` means a
@@ -1024,6 +1052,20 @@ export interface Task {
    * can legitimately read `ready` on one machine and `blocked` on another.
    */
   pr_merge_readiness: PRMergeReadiness | null;
+  /** The linked PR's head commit (`PRHead.sha`), refreshed with the PR. Not the worktree's HEAD: that is `head_sha`. */
+  pr_head_sha: string | null;
+  /** The linked PR's head branch (`PRHead.branch`). */
+  pr_head_branch: string | null;
+  /** The linked PR's head repository path when it is a fork (`PRHead.repository`), else null. */
+  pr_head_repository: string | null;
+  /** Whether the viewer may push to a fork PR's head branch (`PRHead.maintainerCanPush`); null when the host does not say. */
+  pr_maintainer_can_push: boolean | null;
+  /**
+   * The last PR head commit that was in this checkout, in full. Once the
+   * author pushes newer commits, `pr_head_sha` names one the checkout does not
+   * have, and work made on the older head is still pushed: this keeps it so.
+   */
+  pr_head_local_sha: string | null;
   /** Last-captured worktree HEAD commit SHA. Immutable anchor for resolving the PR after the worktree is reclaimed (Done) or the branch is renamed. null until captured. */
   head_sha: string | null;
   /**
@@ -3851,6 +3893,11 @@ export interface GitPendingChangesInput {
   prState?: PRState | null;
   /** Linked PR URL. A PR in another repository is never looked up by number here. */
   prUrl?: string | null;
+  /**
+   * The linked PR's head commits (`pr_head_sha`, `pr_head_local_sha`). A push to a
+   * fork moves no remote-tracking ref, so these say which commits are already pushed.
+   */
+  prHeadShas?: readonly string[] | null;
 }
 
 export interface GitPendingChangesResult {
@@ -7178,6 +7225,12 @@ export interface TaskUpdateInput {
   pr_state?: PRState | null;
   /** Normalized merge readiness of the linked PR (see `Task.pr_merge_readiness`). */
   pr_merge_readiness?: PRMergeReadiness | null;
+  /** The linked PR's head (see `Task.pr_head_sha` and its siblings). */
+  pr_head_sha?: string | null;
+  pr_head_branch?: string | null;
+  pr_head_repository?: string | null;
+  pr_maintainer_can_push?: boolean | null;
+  pr_head_local_sha?: string | null;
   head_sha?: string | null;
   /** The branch the work was pushed to when it differs from `branch_name` (see `Task.pushed_branch`). */
   pushed_branch?: string | null;
@@ -10989,6 +11042,8 @@ export interface ElectronAPI {
     /** Commit a task's checkout, or a Command Terminal's: the staged files when any are staged, else every change. */
     commit: (target: GitActionTarget, input: GitCommitInput, projectId?: string | null) => Promise<GitActionResult>;
     push: (target: GitActionTarget, projectId?: string | null) => Promise<GitActionResult>;
+    /** Fast-forward a task's checkout to its fork pull request's newer head (fetched from the fork). */
+    pullPullRequest: (target: GitActionTarget, projectId?: string | null) => Promise<GitActionResult>;
     createPullRequest: (target: GitActionTarget, input: GitCreatePullRequestInput, projectId?: string | null) => Promise<GitActionResult>;
     /** Draft a commit message or a pull request description on the Automation agent. */
     draftText: (target: GitActionTarget, input: GitDraftInput, projectId?: string | null) => Promise<GitDraftResult>;

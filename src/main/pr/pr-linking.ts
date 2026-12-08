@@ -1,7 +1,7 @@
 import { IPC } from '../../shared/ipc-channels';
 import { exposeHyperlinkTargets } from '../../shared/ansi-strip';
 import { withTaskLock } from '../ipc/task-lifecycle-lock';
-import { readWorktreeHead, hasCommitsAheadOfBase, readRefsPointingAtSha } from '../git/worktree-head';
+import { readWorktreeHead, hasCommitsAheadOfBase, readRefsPointingAtSha, resolveCommitInCheckout, isAncestorInCheckout } from '../git/worktree-head';
 import { getProjectRepos } from '../ipc/helpers/project-repos';
 import { sendToRenderer } from '../ipc/send-to-renderer';
 import {
@@ -21,8 +21,9 @@ import { createDeferredDegrade } from './shared/pr-dispatch';
 import { prReporter } from './pr-report';
 import { trackFeatureUsed } from '../analytics/usage';
 import type { TaskRepository } from '../db/repositories/task-repository';
-import type { AppConfig, Task, PRState, PRMergeReadiness, PRLinkStatus, TaskUpdateInput } from '../../shared/types';
+import type { AppConfig, Task, PRState, PRMergeReadiness, PRLinkStatus, TaskUpdateInput, PRHead } from '../../shared/types';
 import { prReadinessNote } from './pr-readiness-note';
+import { NO_PR_HEAD } from '../../shared/git-work-state';
 import type { IpcContext } from '../ipc/ipc-context';
 
 export interface PRLinkResult {
@@ -352,7 +353,61 @@ export interface PRLinkDeps {
  * scrollback scraper), and the linker decides below whether that preserves the
  * stored verdict (same PR) or starts from null (a different PR).
  */
-type LinkedPR = { url: string; number: number; state: PRState | null; mergeReadiness?: PRMergeReadiness };
+type LinkedPR = { url: string; number: number; state: PRState | null; mergeReadiness?: PRMergeReadiness; head?: PRHead };
+
+type PRHeadColumns = Pick<TaskUpdateInput, keyof typeof NO_PR_HEAD>;
+
+/**
+ * The head columns that change with this resolve, the `pr_merge_readiness`
+ * rules applied to the head: a tier that did not read it (`head` undefined)
+ * keeps the stored one for the same PR, a different PR or a cleared link starts
+ * from null, and a read head writes. `pr_head_local_sha` is the head when the
+ * worktree holds it, else the one it held: a fork PR whose author pushed since
+ * still counts the work this checkout already had as pushed.
+ */
+async function prHeadPatch(
+  task: Task,
+  next: LinkedPR | null,
+  samePr: boolean,
+  prCleared: boolean,
+): Promise<PRHeadColumns> {
+  let wanted: Required<PRHeadColumns>;
+  if (prCleared) {
+    wanted = NO_PR_HEAD;
+  } else if (next === null) {
+    return {};
+  } else if (next.head === undefined) {
+    if (samePr) return {};
+    wanted = NO_PR_HEAD;
+  } else {
+    const storedLocal = samePr ? task.pr_head_local_sha : null;
+    // A refresh of an unchanged head that the checkout already resolved asks git nothing: the answer cannot differ.
+    const alreadyResolved = samePr && next.head.sha !== null && next.head.sha === task.pr_head_sha
+      && storedLocal !== null && storedLocal.toLowerCase().startsWith(next.head.sha.toLowerCase());
+    const localSha = alreadyResolved
+      ? storedLocal
+      : next.head.sha && task.worktree_path
+        ? await resolveCommitInCheckout(task.worktree_path, next.head.sha)
+        : null;
+    // A host that has not caught up with a push from here still reports the head before it.
+    // Recording that would count the pushed commits as local again, so a head is never moved back.
+    const behindStored = localSha !== null && storedLocal !== null && localSha !== storedLocal && task.worktree_path
+      ? await isAncestorInCheckout(task.worktree_path, localSha, storedLocal)
+      : false;
+    wanted = {
+      pr_head_sha: next.head.sha,
+      pr_head_branch: next.head.branch,
+      pr_head_repository: next.head.repository,
+      pr_maintainer_can_push: next.head.maintainerCanPush,
+      pr_head_local_sha: behindStored ? storedLocal : localSha ?? storedLocal,
+    };
+  }
+  const patch: PRHeadColumns = {};
+  for (const key of Object.keys(wanted) as Array<keyof PRHeadColumns>) {
+    if (task[key] !== wanted[key]) Object.assign(patch, { [key]: wanted[key] });
+  }
+  return patch;
+}
 
 /**
  * Told the moment Tier 6 establishes which remote branch a task's work lives
@@ -795,7 +850,9 @@ export async function linkPRForTask(taskId: string, deps: PRLinkDeps): Promise<P
           deps.tasks.listByBranchOrPushedBranch(branchName).find((other) => other.id !== task.id),
         resolveOptions: deps.resolveOptions ?? {},
       });
-      if (found) next = { url: found.url, number: found.number, state: found.state, mergeReadiness: found.mergeReadiness };
+      if (found) {
+        next = { url: found.url, number: found.number, state: found.state, mergeReadiness: found.mergeReadiness, head: found.head };
+      }
     } catch (error) {
       if (error instanceof PRResolverUnavailableError || error instanceof PRResolverTransientError) {
         degradeStatus = error instanceof PRResolverTransientError ? 'transient-error' : 'resolver-unavailable';
@@ -899,8 +956,12 @@ export async function linkPRForTask(taskId: string, deps: PRLinkDeps): Promise<P
     const pushedBranchChanged = discoveredPushedBranch != null && discoveredPushedBranch !== task.pushed_branch;
     if (pushedBranchChanged) patch.pushed_branch = discoveredPushedBranch;
 
+    const headPatch = await prHeadPatch(task, next, samePr, prCleared);
+    const headChanged = Object.keys(headPatch).length > 0;
+    if (headChanged) Object.assign(patch, headPatch);
+
     let updatedTask = task;
-    if (prChanged || prCleared || shaChanged || pushedBranchChanged) {
+    if (prChanged || prCleared || shaChanged || pushedBranchChanged || headChanged) {
       updatedTask = deps.tasks.update(patch);
     }
     // A held verdict re-asks on a timer; any other outcome (a determined

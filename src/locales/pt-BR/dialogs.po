@@ -95,6 +95,10 @@ msgid "{behind} behind base branch"
 msgstr "{behind} atrás do branch base"
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
+msgid "{blockedBy} does not allow edits by maintainers"
+msgstr ""
+
+#: src/renderer/components/dialogs/git/useGitActions.tsx
 #, fuzzy
 msgid "{blockProvider} sign-in is read-only"
 msgstr "O login do {blockProvider} é somente leitura"
@@ -775,6 +779,10 @@ msgstr "{savedAutomationColumns, plural, one {automações em # coluna} many {au
 msgid "Available when the agent finishes its turn"
 msgstr "Disponível quando o agente concluir a vez dele"
 
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+msgid "Available when the agent stops"
+msgstr ""
+
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
 #, fuzzy
 msgid "Back to all changes"
@@ -1166,6 +1174,10 @@ msgstr "Fazer commit das alterações"
 msgid "Commit graph"
 msgstr "Gráfico de commits"
 
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+msgid "Commit or discard the changes first"
+msgstr ""
+
 #: src/renderer/components/dialogs/git/GitMenuItems.tsx
 #, fuzzy
 msgid "Commit..."
@@ -1406,6 +1418,7 @@ msgstr "Não foi possível abrir \"{filename}\""
 msgid "Couldn't open file diff"
 msgstr "Não foi possível abrir o diff do arquivo"
 
+#: src/renderer/components/dialogs/git/useGitActions.tsx
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
 msgid "Couldn't pull"
@@ -1950,6 +1963,10 @@ msgstr "Frequência"
 msgctxt "column header"
 msgid "Fresh input"
 msgstr "Entrada nova"
+
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+msgid "From {pushRepository}, {pushBranch}"
+msgstr ""
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 #, fuzzy
@@ -2725,6 +2742,11 @@ msgstr "Abrir no {providerName}"
 msgid "Open project folder"
 msgstr "Abrir pasta do projeto"
 
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
+msgid "Open pull request"
+msgstr "Abrir pull request"
+
 #: src/renderer/components/dialogs/task-detail/changes/DiffViewOptionsMenu.tsx
 #, fuzzy
 msgid "Open settings"
@@ -3006,10 +3028,19 @@ msgstr ""
 msgid "Publish branch"
 msgstr "Publicar branch"
 
+#: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+msgctxt "git action"
+msgid "Pull"
+msgstr ""
+
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
 msgid "Pull from {pullBaseLabel}"
 msgstr "Fazer pull de {pullBaseLabel}"
+
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+msgid "Pull from pull request"
+msgstr ""
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPullRequestSection.tsx
 #: src/renderer/components/dialogs/task-detail/TaskDetailEditForm.tsx
@@ -3027,6 +3058,14 @@ msgstr "Pull request"
 #, fuzzy
 msgid "Pull request created"
 msgstr "Pull request criado"
+
+#: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+msgid "Pull request has newer commits"
+msgstr ""
+
+#: src/renderer/components/dialogs/git/git-badge.tsx
+msgid "Pull request ready"
+msgstr ""
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
@@ -4011,6 +4050,10 @@ msgctxt "pull request"
 msgid "Title"
 msgstr "Título"
 
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+msgid "To {pushRepository}, {pushBranch}"
+msgstr ""
+
 #: src/renderer/components/dialogs/board-manager/ColumnsOverview.tsx
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -4214,11 +4257,6 @@ msgstr "Ver histórico"
 #, fuzzy
 msgid "View options"
 msgstr "Opções de exibição"
-
-#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
-#, fuzzy
-msgid "View pull request #{prNumber}"
-msgstr "Ver pull request #{prNumber}"
 
 #: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
 #, fuzzy

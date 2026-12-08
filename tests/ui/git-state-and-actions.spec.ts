@@ -19,6 +19,8 @@ interface Seed {
   task?: Record<string, unknown>;
   config?: Record<string, unknown>;
   activity?: string;
+  /** The task's session; a stopped one is what Pull from pull request waits for. */
+  sessionStatus?: string;
   prChecks?: Record<string, unknown>;
   automationAgent?: boolean;
 }
@@ -40,7 +42,7 @@ function preConfig(seed: Seed): string {
         worktree_path: '/mock/git/.kangentic/worktrees/7', branch_name: 'task-branch', base_branch: null, use_worktree: 1, pushed_branch: null,
         pr_number: null, pr_url: null, pr_state: null, pr_merge_readiness: null, labels: [], priority: 0, attachment_count: 0, archived_at: null, created_at: ts, updated_at: ts, display_id: 7,
       }, ${JSON.stringify(seed.task ?? {})}));
-      state.sessions.push({ id: '${SESSION_ID}', taskId: 'task-git', projectId: '${PROJECT_ID}', pid: 1, status: 'running', shell: 'bash', cwd: '/mock/git/.kangentic/worktrees/7', startedAt: ts, exitCode: null, resuming: false });
+      state.sessions.push({ id: '${SESSION_ID}', taskId: 'task-git', projectId: '${PROJECT_ID}', pid: 1, status: '${seed.sessionStatus ?? 'running'}', shell: 'bash', cwd: '/mock/git/.kangentic/worktrees/7', startedAt: ts, exitCode: null, resuming: false });
       state.activityCache['${SESSION_ID}'] = '${seed.activity ?? 'idle'}';
       Object.assign(state.config, ${JSON.stringify(seed.config ?? {})});
       ${seed.automationAgent ? "state.config.automation = { agent: 'claude', model: 'haiku', effort: null };" : ''}
@@ -349,7 +351,7 @@ test.describe('the window menu', () => {
     const page = await boot({ task: PR });
     const menu = await openMenu(await openTask(page));
     const rows = await labels(menu);
-    expect(rows).toEqual(expect.arrayContaining(['View pull request #12', 'Refresh pull request']));
+    expect(rows).toEqual(expect.arrayContaining(['Open pull request', 'Refresh pull request']));
     expect(rows.join('|')).not.toMatch(/Link PR|Commit\.\.\.|Create pull request/);
     await page.context().close();
   });
@@ -454,4 +456,78 @@ test('a Command Terminal marks its checkout and pushes as its own terminal', asy
   await expect.poll(() => page.evaluate(() => (window as unknown as { __mockGitActionCalls?: unknown[] }).__mockGitActionCalls ?? []))
     .toEqual([expect.objectContaining({ action: 'push', target: { kind: 'terminal', slot: 'slot-1' }, projectId: PROJECT_ID })]);
   await page.context().close();
+});
+
+/** A task linked to a fork's pull request: its head is the contributor's `contrib` branch in `contributor/repo`. */
+const FORK_PR = {
+  pr_number: 5, pr_url: 'https://github.com/example/repo/pull/5', pr_state: 'open', pr_merge_readiness: 'pending',
+  pr_head_sha: 'a'.repeat(40), pr_head_branch: 'contrib', pr_head_repository: 'contributor/repo', pr_maintainer_can_push: null, pr_head_local_sha: null,
+};
+const FORK_STATE = { pushTarget: 'contrib', pushRepository: 'contributor/repo', canCreatePullRequest: false };
+
+test.describe('a fork pull request', () => {
+  test('pushes to the fork and never offers Publish branch, off when its owner allows no edits', async () => {
+    const page = await boot({ task: FORK_PR, workState: { ...FORK_STATE, unpushedCommitCount: 1 } });
+    const dialog = await openTask(page);
+    await dialog.getByTestId('changes-toggle').click();
+    const line = dialog.getByTestId('changes-next-step');
+    await expect(line).toContainText('1 local commit');
+    const button = line.getByTestId('changes-next-step-button');
+    await expect(button).toHaveText('Push');
+    await expect(button).toHaveAccessibleDescription('To contributor/repo, contrib');
+    const menu = await openMenu(dialog);
+    await expect(menu.getByRole('button', { name: 'Push', exact: true })).toBeVisible();
+    await expect(menu.getByText('Publish branch')).toHaveCount(0);
+    await page.context().close();
+
+    const blocked = await boot({ task: { ...FORK_PR, pr_maintainer_can_push: 0 }, workState: { ...FORK_STATE, unpushedCommitCount: 1, pushBlockedBy: 'contributor' } });
+    const second = await openTask(blocked);
+    await second.getByTestId('changes-toggle').click();
+    const blockedButton = second.getByTestId('changes-next-step-button');
+    await expect(blockedButton).toBeDisabled();
+    await expect(blockedButton).toHaveAccessibleDescription('contributor does not allow edits by maintainers');
+    await blocked.context().close();
+  });
+
+  test('offers Pull for the pull request\'s newer commits once the agent stops', async () => {
+    const page = await boot({ task: FORK_PR, sessionStatus: 'exited', workState: { ...FORK_STATE, pullRequestAhead: true } });
+    const dialog = await openTask(page);
+    await dialog.getByTestId('changes-toggle').click();
+    const line = dialog.getByTestId('changes-next-step');
+    await expect(line).toContainText('Pull request has newer commits');
+    const button = line.getByTestId('changes-next-step-button');
+    await expect(button).toHaveText('Pull');
+    await expect(button).toHaveAccessibleDescription('From contributor/repo, contrib');
+    const menu = await openMenu(dialog);
+    await expect(menu.getByTestId('kebab-git-pull-pull-request')).toBeEnabled();
+    await page.keyboard.press('Escape');
+    await button.click();
+    await expect.poll(() => page.evaluate(() => ((window as unknown as { __mockGitActionCalls?: Array<{ action: string; target: unknown }> }).__mockGitActionCalls ?? [])
+      .map((call) => call.action))).toEqual(['pullPullRequest']);
+    await page.context().close();
+
+    // A fast-forward rewrites the agent's files, so a running agent holds it off, idle or not.
+    const running = await boot({ task: FORK_PR, workState: { ...FORK_STATE, pullRequestAhead: true } });
+    const second = await openTask(running);
+    await second.getByTestId('changes-toggle').click();
+    const runningButton = second.getByTestId('changes-next-step-button');
+    await expect(runningButton).toBeDisabled();
+    await expect(runningButton).toHaveAccessibleDescription('Available when the agent stops');
+    await running.context().close();
+  });
+});
+
+test('a pull request ready to merge draws the green check, and one still running draws nothing', async () => {
+  const page = await boot({ task: { ...PR, pr_merge_readiness: 'ready' } });
+  const dialog = await openTask(page);
+  await expect(dialog.getByTestId('changes-toggle-badge')).toHaveAttribute('data-badge', 'ready');
+  await dialog.getByTestId('changes-toggle').hover();
+  await expect(page.getByRole('tooltip').locator('[data-tooltip-row]')).toHaveText(['Pull request ready']);
+  await page.context().close();
+
+  const pending = await boot({ task: { ...PR, pr_merge_readiness: 'pending' } });
+  const second = await openTask(pending);
+  await expect(second.getByTestId('changes-toggle')).toBeVisible();
+  await expect(second.getByTestId('changes-toggle-badge')).toHaveCount(0);
+  await pending.context().close();
 });

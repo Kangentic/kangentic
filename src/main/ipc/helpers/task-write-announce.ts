@@ -162,5 +162,6 @@ export const ANNOUNCED_TASK_WRITE_CHANNELS = [
   'BACKLOG_DEMOTE',
   'GIT_COMMIT',
   'GIT_PUSH',
+  'GIT_PULL_PULL_REQUEST',
   'GIT_CREATE_PULL_REQUEST',
 ] as const satisfies readonly (keyof typeof IPC)[];

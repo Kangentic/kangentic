@@ -63,6 +63,62 @@ export async function readWorktreeHeadUnqueued(
   }
 }
 
+/**
+ * A commit sha as a PR host names it, before git is asked about it: hex only,
+ * so it can never read as an option. A host may abbreviate it, hence 7 and up.
+ * The work state, the Done move's lost-commit count and the linker all check a
+ * host's sha with this one shape, so they agree on which heads count.
+ */
+export const HOST_SHA_SHAPE = /^[0-9a-f]{7,64}$/i;
+
+/** A full sha as `rev-parse` prints it (SHA-1 or SHA-256). */
+const FULL_SHA_SHAPE = /^[0-9a-f]{40,64}$/i;
+
+/**
+ * The full sha of `sha` when the checkout at `worktreePath` holds that commit,
+ * else null. `sha` may be short, since a host may abbreviate a pull request's
+ * head, so a caller compares the answer, never the input, with a full sha.
+ * Runs where the checkout lives (`gitAt` reaches an SSH host). Queued like
+ * `readWorktreeHead`, and never throws: a missing commit, a gone folder and an
+ * unreachable host all answer null, which every caller reads as "not here yet".
+ */
+export async function resolveCommitInCheckout(worktreePath: string, sha: string): Promise<string | null> {
+  if (!HOST_SHA_SHAPE.test(sha)) return null;
+  return viaGitRead(async () => {
+    try {
+      const full = (await gitAt(worktreePath).raw(['rev-parse', '--verify', '--quiet', `${sha}^{commit}`])).trim();
+      return FULL_SHA_SHAPE.test(full) ? full : null;
+    } catch {
+      // report-ok: `--verify --quiet` exits 1 for a commit the checkout does not hold, which is the
+      // answer asked for; a gone folder or a host that is down reads the same, and the caller asks again.
+      return null;
+    }
+  });
+}
+
+/**
+ * Whether `ancestor` is `descendant` or a commit before it, in the checkout at
+ * `worktreePath`. Both are full shas from `resolveCommitInCheckout`. Reads the
+ * merge base's oid, never `--is-ancestor`'s exit code: `gitAt` resolves a
+ * non-zero exit with an empty stderr, so its "no" would read as "yes" (as
+ * `mergeBaseOf` in diff-service.ts notes). Never throws: no common commit, a
+ * gone folder and a down host all read as "no", which leaves the caller
+ * writing what it was given.
+ */
+export async function isAncestorInCheckout(worktreePath: string, ancestor: string, descendant: string): Promise<boolean> {
+  if (![ancestor, descendant].every((sha) => FULL_SHA_SHAPE.test(sha))) return false;
+  return viaGitRead(async () => {
+    try {
+      const base = (await gitAt(worktreePath).raw(['merge-base', ancestor, descendant])).trim();
+      return base.toLowerCase() === ancestor.toLowerCase();
+    } catch {
+      // report-ok: a gone folder or a down host answers "no", the same as an unrelated pair, and the
+      // caller then records the head it was given.
+      return false;
+    }
+  });
+}
+
 /** The commits a checkout gained since one commit (`readCommitsSince`). */
 export interface CommitsSince {
   /** HEAD now, abbreviated. */

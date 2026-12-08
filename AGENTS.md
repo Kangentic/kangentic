@@ -100,6 +100,19 @@ flag in its command, as a trailing shell comment when the program rejects unknow
 task active for as long as the server lives: the board shows it working through every Stop,
 and the column's On agent turn end automations never run.
 
+## Opening a PR from a fork
+
+When the PR will come from a fork (`git remote -v` shows `origin` is not `Kangentic/kangentic`),
+follow [CONTRIBUTING.md](CONTRIBUTING.md). Maintainers' board tasks open PRs through `/pull-request`
+and get sign-off in the Design and Planning columns, so this section does not bind them.
+
+- **Proposal first.** A new feature, or a design or architecture change, starts as a proposal in an
+  issue or a Discussions > Ideas post. Bug fixes and maintenance do not. With no linked proposal,
+  tell the user CONTRIBUTING expects one, then do what they decide.
+- **PR body.** `gh pr create --body` never loads the template. Write the body from
+  `.github/pull_request_template.md`, with its sections and checklist filled in.
+- **Ready, not draft.** Open the PR only when it is ready for review. Never open a draft PR.
+
 ## Docs
 
 `docs/` is an Open Knowledge Format bundle. Start at [docs/index.md](docs/index.md): each

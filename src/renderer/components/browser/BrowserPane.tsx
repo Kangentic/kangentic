@@ -7,6 +7,7 @@ import { closeBrowserForDeadGuest, closeBrowserForTask, forgetUrlOfClosedPage } 
 import { isWindowClosing } from '../../utils/window-closing';
 import { useDrawingOverlay } from './useDrawingOverlay';
 import { compositeCapture } from './captureComposite';
+import { withinTimeout } from './guest-capture';
 import { BrowserEmptyState } from './BrowserEmptyState';
 import { BrowserCrashedState } from './BrowserCrashedState';
 import { browserCrashKind, type BrowserCrashKind } from '../../../shared/browser-crash';
@@ -888,9 +889,10 @@ function BrowserPaneActive({
         overlayWidth: overlayRect.width,
         overlayHeight: overlayRect.height,
       });
-      const selectedText = await webview.executeJavaScript<string>(
+      // Bounded: a guest that never answers sends no selection rather than holding Send.
+      const selectedText = await withinTimeout(webview.executeJavaScript<string>(
         '(function () { const sel = window.getSelection(); return sel ? sel.toString() : ""; })()',
-      );
+      ));
       const url = (() => {
         // report-ok: getURL throws while the guest is not attached, and the last known URL is sent.
         try { return webview.getURL(); } catch { return currentUrl; }

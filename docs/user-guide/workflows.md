@@ -141,7 +141,9 @@ to the next column on its route, and the last one to Done; not done leaves it wh
 with a Move to column automation that moves the task forward on the agent's last line (a Text match
 such as "Verdict: Ready") has said what finishes it. There a task moves on only when that last line
 matches a forward one. A reply that matches none of them, or matches only one that sends the task
-back, does not move the task on, whatever the Automation agent made of it. In a column whose
+back, does not move the task on, whatever the Automation agent made of it. Nor does a line whose
+only forward automation has an Agent evaluation that answered no: the task stays and its agent is
+asked to go on. In a column whose
 only rows send the task back, the card stops once the agent has finished what it can do alone (see
 Columns only you move a card out of). A task
 that finishes a plan moves on when its plan is approved, and its agent's first prompt says so. The

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { useSessionStore } from '../stores/session-store';
 import { isActive } from '../../shared/activity-state';
-import type { GitWorkState } from '../../shared/git-work-state';
+import type { GitWorkPrHead, GitWorkState } from '../../shared/git-work-state';
+import { gitWorkStateFolderOf, gitWorkStateKeyOf } from './git-work-state-key';
 
 /** At most one read this often per checkout, so an agent writing files does not run git on every burst. */
 const MIN_READ_GAP_MS = 3_000;
@@ -13,6 +14,8 @@ export interface GitWorkStateRequest {
   cutFromBranch?: string | null;
   pushedBranch?: string | null;
   prMerged?: boolean;
+  /** The linked PR's head (`taskPrHead`): a fork PR's pushed work and where a push goes. */
+  prHead?: GitWorkPrHead | null;
   /** The agent whose turn end may have committed or pushed. */
   sessionId?: string | null;
   /** The project's checkout is on an SSH host: its folder cannot be watched from here without polling. */
@@ -42,20 +45,10 @@ const entries: Map<string, Entry> = import.meta.hot?.data?.gitWorkEntries ?? new
 // @ts-expect-error -- Vite handles import.meta.hot
 if (import.meta.hot) import.meta.hot.data.gitWorkEntries = entries;
 
-function folderOf(request: GitWorkStateRequest): string {
-  return request.worktreePath ?? request.projectPath;
-}
-
-function keyOf(request: GitWorkStateRequest): string {
-  return [
-    folderOf(request), request.baseBranch, request.cutFromBranch ?? '', request.pushedBranch ?? '', request.prMerged ? 'merged' : '',
-  ].join('\u0000');
-}
-
 /** What a surface of the same folder shows now, so a key that changes (a push, a merged PR) does not blank the badge. */
 function shownStateOf(folder: string): GitWorkState | null {
   for (const entry of entries.values()) {
-    if (entry.state !== null && folderOf(entry.request) === folder) return entry.state;
+    if (entry.state !== null && gitWorkStateFolderOf(entry.request) === folder) return entry.state;
   }
   return null;
 }
@@ -80,9 +73,9 @@ function read(entry: Entry, now = false): void {
   entry.generation += 1;
   const generation = entry.generation;
   entry.lastReadAt = Date.now();
-  const { worktreePath, projectPath, baseBranch, cutFromBranch, pushedBranch, prMerged } = entry.request;
+  const { worktreePath, projectPath, baseBranch, cutFromBranch, pushedBranch, prMerged, prHead } = entry.request;
   window.electronAPI.git.workState({
-    worktreePath: worktreePath ?? undefined, projectPath, baseBranch, cutFromBranch, pushedBranch, prMerged,
+    worktreePath: worktreePath ?? undefined, projectPath, baseBranch, cutFromBranch, pushedBranch, prMerged, prHead: prHead ?? null,
   }).then(
     (state) => {
       if (generation !== entry.generation) return;
@@ -104,14 +97,14 @@ function read(entry: Entry, now = false): void {
 /** Read every shown checkout under `folder` again, now: an action of Kangentic's own just changed it. */
 export function refreshGitWorkState(folder: string): void {
   for (const entry of entries.values()) {
-    if (entry.watchers > 0 && folderOf(entry.request) === folder) read(entry, true);
+    if (entry.watchers > 0 && gitWorkStateFolderOf(entry.request) === folder) read(entry, true);
   }
 }
 
 function watch(entry: Entry): void {
   entry.watchers += 1;
   if (entry.watchers > 1) return;
-  const folder = folderOf(entry.request);
+  const folder = gitWorkStateFolderOf(entry.request);
   const onHost = entry.request.onHost === true;
   if (!onHost) window.electronAPI.git.subscribeDiff(folder);
   const stopDiff = window.electronAPI.git.onDiffChanged((changedFolder) => {
@@ -151,14 +144,14 @@ const NO_SUBSCRIPTION = (): void => undefined;
  */
 export function useGitWorkState(request: GitWorkStateRequest | null, enabled: boolean): GitWorkState | null {
   const active = enabled ? request : null;
-  const key = active ? keyOf(active) : null;
+  const key = active ? gitWorkStateKeyOf(active) : null;
 
   const entry = useMemo(() => {
     if (!active || key === null) return null;
     const existing = entries.get(key);
     if (existing) return existing;
     const created: Entry = {
-      state: shownStateOf(folderOf(active)), listeners: new Set(), watchers: 0, reading: false, generation: 0, queued: false,
+      state: shownStateOf(gitWorkStateFolderOf(active)), listeners: new Set(), watchers: 0, reading: false, generation: 0, queued: false,
       lastReadAt: 0, timer: null, request: active, stopWatching: null,
     };
     entries.set(key, created);

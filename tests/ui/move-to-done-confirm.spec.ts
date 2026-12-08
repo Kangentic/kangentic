@@ -50,7 +50,7 @@ function makePreConfig(options: {
   // warns about only-local commits. Defaults to the mock global (true).
   autoCleanup?: boolean;
   // The task's linked pull request. Unlinked by default.
-  pullRequest?: { number: number; url: string };
+  pullRequest?: { number: number; url: string; headSha?: string; headLocalSha?: string };
 } = {}): string {
   // Project-config override applied via projectConfigs so config.get() (which
   // merges the current project's overrides) returns the desired autoCleanup.
@@ -121,6 +121,8 @@ function makePreConfig(options: {
         branch_name: ${branchNameLiteral},
         pr_number: ${JSON.stringify(options.pullRequest?.number ?? null)},
         pr_url: ${JSON.stringify(options.pullRequest?.url ?? null)},
+        pr_head_sha: ${JSON.stringify(options.pullRequest?.headSha ?? null)},
+        pr_head_local_sha: ${JSON.stringify(options.pullRequest?.headLocalSha ?? null)},
         base_branch: 'main',
         use_worktree: 1,
         labels: [],
@@ -481,10 +483,13 @@ test.describe('Move to Done - Delete Worktree Confirmation', () => {
   // assumption would silently remove the safety net.
   //
   // It also carries the PR URL beside the number (#1369), so main never reads a
-  // PR in another repository as this repository's PR of that number.
+  // PR in another repository as this repository's PR of that number, and the
+  // PR's head commits (#1397), so work pushed to a fork is not counted as local.
   // ---------------------------------------------------------------------------
   test('the probe always fires for worktree tasks', async () => {
-    const pullRequest = { number: 42, url: 'https://github.com/other-org/other-repo/pull/42' };
+    const pullRequest = {
+      number: 42, url: 'https://github.com/other-org/other-repo/pull/42', headSha: 'a'.repeat(40), headLocalSha: 'b'.repeat(40),
+    };
     const { browser, page } = await launchWithState(makePreConfig({ pullRequest }));
 
     try {
@@ -525,7 +530,7 @@ test.describe('Move to Done - Delete Worktree Confirmation', () => {
       ), { timeout: 2000 }).toBe(true);
       expect(await page.evaluate(
         () => (window as unknown as { __checkPendingChangesInput: unknown }).__checkPendingChangesInput,
-      )).toMatchObject({ prNumber: pullRequest.number, prUrl: pullRequest.url });
+      )).toMatchObject({ prNumber: pullRequest.number, prUrl: pullRequest.url, prHeadShas: [pullRequest.headSha, pullRequest.headLocalSha] });
     } finally {
       await browser.close();
     }

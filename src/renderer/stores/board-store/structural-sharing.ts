@@ -132,6 +132,11 @@ function taskContentsMatch(previous: Task, next: Task): boolean {
     previous.pr_url !== next.pr_url ||
     previous.pr_state !== next.pr_state ||
     previous.pr_merge_readiness !== next.pr_merge_readiness ||
+    previous.pr_head_sha !== next.pr_head_sha ||
+    previous.pr_head_branch !== next.pr_head_branch ||
+    previous.pr_head_repository !== next.pr_head_repository ||
+    previous.pr_maintainer_can_push !== next.pr_maintainer_can_push ||
+    previous.pr_head_local_sha !== next.pr_head_local_sha ||
     previous.head_sha !== next.head_sha ||
     previous.pushed_branch !== next.pushed_branch ||
     previous.external_id !== next.external_id ||

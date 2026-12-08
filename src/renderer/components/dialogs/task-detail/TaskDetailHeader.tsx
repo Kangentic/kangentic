@@ -288,8 +288,10 @@ export function TaskDetailHeader({
     sessionId: taskSessionId,
   } : null), [projectPath, hostProjectId, task, defaultBaseBranch, taskSessionId]);
   const git = useGitActions(canShowChanges ? checkout : null, windowShowing);
-  const changesBadge = changesBadgeKind(prFixes, git.state);
-  const changesFacts = useChangesFacts(prFixes, git.state);
+  // A green check only for an open pull request ready to merge: the one success state worth a badge.
+  const prReady = task.pr_state === 'open' && task.pr_merge_readiness === 'ready';
+  const changesBadge = changesBadgeKind(prFixes, prReady, git.state);
+  const changesFacts = useChangesFacts(prFixes, prReady, git.state);
 
   // Quick-access pills, highest priority collapses LAST. The title is reserved only
   // up to a ~50ch floor (useHeaderPillOverflow); these compete for whatever is left
@@ -838,8 +840,7 @@ function TaskDetailKebabItems({
   const { t } = useLingui();
   const [showMoveSubmenu, setShowMoveSubmenu] = useState(false);
   const [showCommandsSubmenu, setShowCommandsSubmenu] = useState(false);
-  const prNumber = task.pr_number;
-  // View pull request opens the way the PR pill does: the chosen browser, or the other on Ctrl or Cmd.
+  // Open pull request opens the way the PR pill does: the chosen browser, or the other on Ctrl or Cmd.
   const linkOpener = useLinkOpener(task.id);
   const [linkingPr, setLinkingPr] = useState(false);
   const [updatingFromBase, setUpdatingFromBase] = useState(false);
@@ -850,7 +851,8 @@ function TaskDetailKebabItems({
   const shortBase = shortRefLabel(taskBase, baseRef?.kind);
   const pullBaseLabel = shortRefLabel(pullBase, baseRef?.kind);
   const canPull = Boolean(task.worktree_path) && !isArchived;
-  const hasGitGroup = canPull || Boolean(task.pr_url) || task.pr_number != null || git.available.commit || git.available.push !== null || git.available.createPullRequest;
+  const hasGitGroup = canPull || Boolean(task.pr_url) || task.pr_number != null || git.available.commit || git.available.push !== null
+    || git.available.pullPullRequest || git.available.createPullRequest;
   const fixedBaseReason = baseRef?.kind === 'tag'
     ? t`The base is the tag ${shortBase}, which does not move`
     : baseRef?.kind === 'commit'
@@ -1236,14 +1238,28 @@ function TaskDetailKebabItems({
         />
       )}
 
-      {/* Commit, push and create pull request, each only when its step applies. */}
+      {/* A fork pull request's newer head: fetched from the fork, fast-forward only. */}
+      {git.available.pullPullRequest && (
+        <KebabMenuItem
+          icon={git.busy === 'pull' ? <LoaderCircle size={14} className="animate-spin" /> : <ArrowDown size={14} />}
+          label={t`Pull from pull request`}
+          onClick={() => { closeAll(); git.pullPullRequest(); }}
+          disabled={git.pullDisabledReason !== null}
+          disabledReason={git.pullDisabledReason}
+          tip={git.pullTip}
+          data-testid="kebab-git-pull-pull-request"
+        />
+      )}
+
+      {/* Commit, push and create pull request, each only when its step applies.
+          Pull from pull request is the item above, kept beside the other pull. */}
       <GitMenuItems git={git} close={closeAll} />
 
-      {/* View pull request */}
+      {/* Open pull request */}
       {task.pr_url && (
         <KebabMenuItem
           icon={<GitPullRequest size={14} />}
-          label={t`View pull request #${prNumber}`}
+          label={t`Open pull request`}
           onClick={(event) => { closeAll(); linkOpener.open(task.pr_url!, event); }}
         />
       )}

@@ -291,6 +291,7 @@ export const IPC = {
   GIT_BLAME: 'git:blame',
   GIT_COMMIT: 'git:commit',
   GIT_PUSH: 'git:push',
+  GIT_PULL_PULL_REQUEST: 'git:pullPullRequest',
   GIT_CREATE_PULL_REQUEST: 'git:createPullRequest',
   GIT_DRAFT_TEXT: 'git:draftText',
   GIT_STAGE_FILES: 'git:stageFiles',

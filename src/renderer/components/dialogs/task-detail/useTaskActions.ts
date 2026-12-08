@@ -13,6 +13,7 @@ import { pendingIssueLookup } from '../../issue-links/pending-issue-lookups';
 import type { useBranchConfig } from './useBranchConfig';
 import { hasSessionLifecycle } from '../../../utils/task-progress';
 import { prNumberFromUrl } from '../../../../shared/pr-url';
+import { NO_PR_HEAD } from '../../../../shared/git-work-state';
 import type { useTaskProgress } from '../../../utils/task-progress';
 import { describeIpcError, asSentence, ipcErrorWasReported, ipcFailureToastFields } from '../../../lib/ipc-error';
 import { sessionFailureBody, sessionToggleFailureToast, toastIfReconnectedResume } from '../../../utils/session-toggle';
@@ -370,7 +371,7 @@ export function useTaskActions(input: {
    */
   const buildPrFields = (): Pick<
     Parameters<typeof host.updateTask>[0],
-    'pr_url' | 'pr_number' | 'pr_state' | 'pr_merge_readiness'
+    'pr_url' | 'pr_number' | 'pr_state' | 'pr_merge_readiness' | keyof typeof NO_PR_HEAD
   > => {
     const trimmedPrUrl = input.prUrl.trim();
     if (trimmedPrUrl === (input.task.pr_url ?? '')) return {};
@@ -384,9 +385,11 @@ export function useTaskActions(input: {
         pr_number: prNumberFromUrl(trimmedPrUrl),
         pr_state: null,
         pr_merge_readiness: null,
+        // The head moves with the PR it was read for.
+        ...NO_PR_HEAD,
       };
     }
-    return { pr_url: null, pr_number: null, pr_state: null, pr_merge_readiness: null };
+    return { pr_url: null, pr_number: null, pr_state: null, pr_merge_readiness: null, ...NO_PR_HEAD };
   };
 
   const executeSave = async (

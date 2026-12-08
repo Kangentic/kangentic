@@ -537,8 +537,8 @@ export function CommandTerminalWindow({ managedWindow, isMaximized }: CommandTer
     ? { ...gitTarget, projectPath, baseBranch: defaultBranch, task: null }
     : null), [gitTarget, projectPath, defaultBranch]);
   const git = useGitActions(gitCheckout, true);
-  const changesBadge = changesBadgeKind(0, git.state);
-  const changesFacts = useChangesFacts(0, git.state);
+  const changesBadge = changesBadgeKind(0, false, git.state);
+  const changesFacts = useChangesFacts(0, false, git.state);
 
   // A branch switch and a resume in place both end this slot's terminal and
   // start another in it, so the window, its slot and its grid stay. Each caller

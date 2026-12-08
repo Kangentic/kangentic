@@ -79,6 +79,10 @@ msgid "{behind} behind base branch"
 msgstr "{behind} behind base branch"
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
+msgid "{blockedBy} does not allow edits by maintainers"
+msgstr "{blockedBy} does not allow edits by maintainers"
+
+#: src/renderer/components/dialogs/git/useGitActions.tsx
 msgid "{blockProvider} sign-in is read-only"
 msgstr "{blockProvider} sign-in is read-only"
 
@@ -629,6 +633,10 @@ msgstr "automations on {savedAutomationColumns, plural, one {# column} other {# 
 msgid "Available when the agent finishes its turn"
 msgstr "Available when the agent finishes its turn"
 
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+msgid "Available when the agent stops"
+msgstr "Available when the agent stops"
+
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
 msgid "Back to all changes"
 msgstr "Back to all changes"
@@ -948,6 +956,10 @@ msgstr "Commit changes"
 msgid "Commit graph"
 msgstr "Commit graph"
 
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+msgid "Commit or discard the changes first"
+msgstr "Commit or discard the changes first"
+
 #: src/renderer/components/dialogs/git/GitMenuItems.tsx
 msgid "Commit..."
 msgstr "Commit..."
@@ -1142,6 +1154,7 @@ msgstr "Couldn't open \"{filename}\""
 msgid "Couldn't open file diff"
 msgstr "Couldn't open file diff"
 
+#: src/renderer/components/dialogs/git/useGitActions.tsx
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 msgid "Couldn't pull"
 msgstr "Couldn't pull"
@@ -1585,6 +1598,10 @@ msgstr "Frequency"
 msgctxt "column header"
 msgid "Fresh input"
 msgstr "Fresh input"
+
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+msgid "From {pushRepository}, {pushBranch}"
+msgstr "From {pushRepository}, {pushBranch}"
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 msgid "From session totals"
@@ -2212,6 +2229,10 @@ msgstr "Open on {providerName}"
 msgid "Open project folder"
 msgstr "Open project folder"
 
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+msgid "Open pull request"
+msgstr "Open pull request"
+
 #: src/renderer/components/dialogs/task-detail/changes/DiffViewOptionsMenu.tsx
 msgid "Open settings"
 msgstr "Open settings"
@@ -2441,9 +2462,18 @@ msgstr "Prompts"
 msgid "Publish branch"
 msgstr "Publish branch"
 
+#: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+msgctxt "git action"
+msgid "Pull"
+msgstr "Pull"
+
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 msgid "Pull from {pullBaseLabel}"
 msgstr "Pull from {pullBaseLabel}"
+
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+msgid "Pull from pull request"
+msgstr "Pull from pull request"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPullRequestSection.tsx
 #: src/renderer/components/dialogs/task-detail/TaskDetailEditForm.tsx
@@ -2458,6 +2488,14 @@ msgstr "Pull request"
 #: src/renderer/components/dialogs/git/useGitActions.tsx
 msgid "Pull request created"
 msgstr "Pull request created"
+
+#: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+msgid "Pull request has newer commits"
+msgstr "Pull request has newer commits"
+
+#: src/renderer/components/dialogs/git/git-badge.tsx
+msgid "Pull request ready"
+msgstr "Pull request ready"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 msgid "Pulled from {baseBranch}"
@@ -3255,6 +3293,10 @@ msgctxt "pull request"
 msgid "Title"
 msgstr "Title"
 
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+msgid "To {pushRepository}, {pushBranch}"
+msgstr "To {pushRepository}, {pushBranch}"
+
 #: src/renderer/components/dialogs/board-manager/ColumnsOverview.tsx
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 msgctxt "column role"
@@ -3421,10 +3463,6 @@ msgstr "View history"
 #: src/renderer/components/dialogs/task-detail/changes/DiffViewOptionsMenu.tsx
 msgid "View options"
 msgstr "View options"
-
-#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
-msgid "View pull request #{prNumber}"
-msgstr "View pull request #{prNumber}"
 
 #: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
 msgid "Waited {lengthText} on you, {fromText} to {toText}"

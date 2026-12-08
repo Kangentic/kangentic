@@ -116,3 +116,57 @@ describe('countLocalOnlyCommits with real git (squash merge, no linked PR)', () 
     expect(await countLocalOnlyCommits(clone)).toBe(2);
   });
 });
+
+describe('countLocalOnlyCommits with real git (a fork pull request head)', () => {
+  beforeAll(() => {
+    workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'kangentic-local-only-fork-'));
+  });
+
+  afterAll(() => {
+    fs.rmSync(workspace, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  });
+
+  /**
+   * A `feature` branch of two commits that origin never saw, pushed by URL to a
+   * fork's `contrib`, as a fork pull request's work is. No remote-tracking ref
+   * moves, so only the PR's head says the work is safe.
+   */
+  function forkPushedClone(): { clone: string; head: string } {
+    scenarioCount += 1;
+    const label = `fork-${scenarioCount}`;
+    const origin = path.join(workspace, `${label}-origin.git`);
+    const fork = path.join(workspace, `${label}-fork.git`);
+    const clone = path.join(workspace, `${label}-clone`);
+    run(workspace, ['init', '-q', '--bare', '-b', 'main', origin]);
+    run(workspace, ['init', '-q', '--bare', '-b', 'main', fork]);
+    run(workspace, ['clone', '-q', origin, clone]);
+    configure(clone);
+    run(clone, ['symbolic-ref', 'HEAD', 'refs/heads/main']);
+    commitFile(clone, 'notes.txt', `${label}\n`, 'initial');
+    run(clone, ['push', '-q', 'origin', 'main']);
+    run(clone, ['checkout', '-q', '-b', 'feature']);
+    commitFile(clone, 'first.txt', `${label} first\n`, 'feature: first');
+    commitFile(clone, 'second.txt', `${label} second\n`, 'feature: second');
+    run(clone, ['push', '-q', fork, 'HEAD:refs/heads/contrib']);
+    return { clone, head: run(clone, ['rev-parse', 'HEAD']) };
+  }
+
+  it('reads the work up to the pull request head as losing nothing', async () => {
+    const { clone, head } = forkPushedClone();
+    expect(await countLocalOnlyCommits(clone)).toBe(2);
+    expect(await countLocalOnlyCommits(clone, { prHeadShas: [head] })).toBe(0);
+    // A host's short sha names the same commit.
+    expect(await countLocalOnlyCommits(clone, { prHeadShas: [head.slice(0, 12)] })).toBe(0);
+  });
+
+  it('still counts a commit made on top of the head', async () => {
+    const { clone, head } = forkPushedClone();
+    commitFile(clone, 'third.txt', 'third\n', 'feature: third');
+    expect(await countLocalOnlyCommits(clone, { prHeadShas: [head] })).toBe(1);
+  });
+
+  it('ignores a head the checkout does not have, and a value that is not a sha', async () => {
+    const { clone } = forkPushedClone();
+    expect(await countLocalOnlyCommits(clone, { prHeadShas: ['f'.repeat(40), '--all'] })).toBe(2);
+  });
+});

@@ -649,6 +649,7 @@ const api: ElectronAPI = {
     blame: (input) => ipcRenderer.invoke(IPC.GIT_BLAME, input),
     commit: (target, input, projectId) => ipcRenderer.invoke(IPC.GIT_COMMIT, target, input, projectId ?? null),
     push: (target, projectId) => ipcRenderer.invoke(IPC.GIT_PUSH, target, projectId ?? null),
+    pullPullRequest: (target, projectId) => ipcRenderer.invoke(IPC.GIT_PULL_PULL_REQUEST, target, projectId ?? null),
     createPullRequest: (target, input, projectId) => ipcRenderer.invoke(IPC.GIT_CREATE_PULL_REQUEST, target, input, projectId ?? null),
     draftText: (target, input, projectId) => ipcRenderer.invoke(IPC.GIT_DRAFT_TEXT, target, input, projectId ?? null),
     stageFiles: (target, input, projectId) => ipcRenderer.invoke(IPC.GIT_STAGE_FILES, target, input, projectId ?? null),

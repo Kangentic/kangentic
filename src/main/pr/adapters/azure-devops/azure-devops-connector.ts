@@ -42,7 +42,10 @@ import type {
   PRChecks,
   PRCreateInput,
   PRCreated,
+  PRHead,
 } from '../../shared/pr-connector';
+import { forkRepositoryOf } from '../../shared/pr-connector';
+import { remoteUrlWithSegments, splitRemoteUrl } from '../../shared/remote-url-path';
 import { PRCreateError, PRResolverUnavailableError, PRResolverTransientError } from '../../shared/pr-errors';
 import { withTempTextFile } from '../../../shared/temp-text-file';
 import { stripLogTimestamp, tailRawLog } from '../../shared/ci-log-tail';
@@ -278,6 +281,7 @@ function toResolvedPR(
   policyVerdict: PRMergeReadiness | undefined,
 ): ResolvedPR {
   const mergeReadiness = mapMergeReadiness(item, policyVerdict);
+  const head = headOfItem(item);
   return {
     // Constructed, not read: Azure returns null for _links.web.href, remoteUrl
     // AND repository.webUrl on every tier.
@@ -288,7 +292,40 @@ function toResolvedPR(
     updatedAt: item.updatedAt,
     // Conditional spread so the commit tier's "cannot judge" stays an absent key.
     ...(mergeReadiness === undefined ? {} : { mergeReadiness }),
+    ...(head === undefined ? {} : { head }),
   };
+}
+
+/**
+ * The PR's head, or undefined when this tier did not read it (the commit tier).
+ * A fork's repository is `project/name`, which `headRepositoryUrl` places in the
+ * organization's URL (`forkRepositoryOf` covers a fork the answer does not
+ * name). Azure does not say who may push to a fork, so `maintainerCanPush` is null.
+ */
+function headOfItem(item: AzurePrItem): PRHead | undefined {
+  if (!item.headSha) return undefined;
+  const fork = item.forkRepository ? `${item.forkRepository.project}/${item.forkRepository.name}` : null;
+  return {
+    sha: item.headSha,
+    branch: item.headRefName || null,
+    repository: forkRepositoryOf(item.isCrossRepository, fork),
+    maintainerCanPush: null,
+  };
+}
+
+/**
+ * `originUrl` pointed at another repository of its organization, `project/name`.
+ * An https remote names it `<project>/_git/<name>`, an ssh remote `<project>/<name>`.
+ */
+function azureHeadRepositoryUrl(originUrl: string, repository: string): string | null {
+  if (!parseAzureRemote(originUrl)) return null;
+  const [project, name, ...rest] = repository.split('/');
+  const parts = splitRemoteUrl(originUrl);
+  if (!project || !name || rest.length > 0 || !parts) return null;
+  const isHttps = parts.segments[parts.segments.length - 2] === '_git';
+  return isHttps
+    ? remoteUrlWithSegments(originUrl, 3, [encodeURIComponent(project), '_git', encodeURIComponent(name)])
+    : remoteUrlWithSegments(originUrl, 2, [encodeURIComponent(project), encodeURIComponent(name)]);
 }
 
 /**
@@ -402,6 +439,8 @@ export const azureDevOpsPRConnector: PRConnector = {
     const remote = parseAzureRemote(remoteUrl);
     return remote ? azureRepositoryKey(remote) : null;
   },
+
+  headRepositoryUrl: azureHeadRepositoryUrl,
 
   // A pull request id is unique in its organization, which the URL names.
   async resolveByUrl(url: string, _repoCwd: string, _options?: PRResolveOptions): Promise<ResolvedPR | null> {
