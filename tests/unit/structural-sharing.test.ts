@@ -536,6 +536,43 @@ describe('applySwimlaneStructuralSharing', () => {
   // silently omitted `auto_command_mode`.
 });
 
+describe('applyStructuralSharing: the pull request head columns', () => {
+  const HEAD = {
+    pr_head_sha: 'a'.repeat(40),
+    pr_head_branch: 'contrib',
+    pr_head_repository: 'contributor/repo',
+    pr_maintainer_can_push: 1,
+    pr_head_local_sha: 'b'.repeat(40),
+  } satisfies Partial<Task>;
+  const CHANGED: Record<keyof typeof HEAD, Partial<Task>> = {
+    pr_head_sha: { pr_head_sha: 'c'.repeat(40) },
+    pr_head_branch: { pr_head_branch: 'other' },
+    pr_head_repository: { pr_head_repository: 'someone/else' },
+    pr_maintainer_can_push: { pr_maintainer_can_push: 0 },
+    pr_head_local_sha: { pr_head_local_sha: 'd'.repeat(40) },
+  };
+
+  it('reuses the previous object for an identical row', () => {
+    const previous = makeTask({ ...HEAD });
+    const [shared] = applyStructuralSharing([previous], [makeTask({ ...HEAD })]);
+    expect(shared).toBe(previous);
+  });
+
+  it.each(Object.keys(CHANGED) as Array<keyof typeof HEAD>)('returns the new object when only %s changed', (column) => {
+    const previous = makeTask({ ...HEAD });
+    const next = makeTask({ ...HEAD, ...CHANGED[column] });
+    const [shared] = applyStructuralSharing([previous], [next]);
+    expect(shared).toBe(next);
+  });
+
+  it('returns the new object when a head is read for a task that had none', () => {
+    const previous = makeTask({ pr_head_sha: null, pr_head_local_sha: null });
+    const next = makeTask({ ...HEAD });
+    const [shared] = applyStructuralSharing([previous], [next]);
+    expect(shared).toBe(next);
+  });
+});
+
 describe('keeping an unchanged reload\'s identity', () => {
   it('keepIfUnchanged returns the previous array only for the same elements in the same order', () => {
     const first = makeTask({ id: 'a' });
