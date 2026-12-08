@@ -1,6 +1,7 @@
 import { gitAt, type GitClient } from './git-client';
 import { branchAddsNothing, type ReadGit } from './branch-adds-nothing';
 import { RemoteGitUnavailableError } from './remote-git';
+import { HOST_SHA_SHAPE } from './worktree-head';
 import { resolvePRByNumber, pullRequestIsForeignTo } from '../pr/pr-registry';
 import type { PRState } from '../../shared/types';
 
@@ -10,6 +11,12 @@ export interface PrMergeContext {
   prState?: PRState | null;
   /** The linked PR's URL. A PR in another repository has no number this checkout can read. */
   prUrl?: string | null;
+  /**
+   * The linked PR's head commits as the task stores them. A push to a fork by URL
+   * moves no remote-tracking ref, so its commits are on no `--remotes` ref yet
+   * recoverable from the fork. Each is excluded only when the checkout has it.
+   */
+  prHeadShas?: readonly string[] | null;
 }
 
 /** Time budget for the best-effort `gh` merged-state lookup; matches the probe's fetch ceiling. */
@@ -39,8 +46,9 @@ export async function countLocalOnlyCommits(checkPath: string, pr?: PrMergeConte
   const git = gitAt(checkPath);
 
   // Commits on HEAD reachable from no remote ref (by SHA). Anything pushed is
-  // recoverable from the remote and excluded here.
-  const localOnly = (await git.raw(['rev-list', 'HEAD', '--not', '--remotes']))
+  // recoverable from the remote and excluded here, a fork PR's head included.
+  const pushedHeads = await existingCommits(git, pr?.prHeadShas ?? []);
+  const localOnly = (await git.raw(['rev-list', 'HEAD', '--not', '--remotes', ...pushedHeads]))
     .split('\n')
     .map((line) => line.trim())
     .filter(Boolean);
@@ -83,6 +91,24 @@ function readGitOrNull(git: GitClient): ReadGit {
       return null;
     }
   };
+}
+
+/**
+ * The full sha of each commit the checkout holds, from shas a host named. One
+ * absent here (a PR head never fetched) is left out, since `rev-list` would
+ * refuse it and count nothing.
+ */
+async function existingCommits(git: GitClient, shas: readonly string[]): Promise<string[]> {
+  const resolved = await Promise.all(shas.filter((sha) => HOST_SHA_SHAPE.test(sha)).map(async (sha) => {
+    try {
+      const full = (await git.raw(['rev-parse', '--verify', '--quiet', `${sha}^{commit}`])).trim();
+      return HOST_SHA_SHAPE.test(full) ? full : null;
+    } catch (error) { // report-ok: a commit the checkout does not have is an answer here, and a down host is rethrown
+      if (error instanceof RemoteGitUnavailableError) throw error;
+      return null;
+    }
+  }));
+  return [...new Set(resolved.filter((full): full is string => full !== null))];
 }
 
 /** Whether HEAD is the local branch `branch`. A detached HEAD is on no branch. */

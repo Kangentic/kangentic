@@ -25,7 +25,10 @@ import type {
   PRChecks,
   PRCreateInput,
   PRCreated,
+  PRHead,
 } from '../../shared/pr-connector';
+import { forkRepositoryOf } from '../../shared/pr-connector';
+import { remoteUrlWithRepository } from '../../shared/remote-url-path';
 import {
   PRCreateError,
   PRResolverTransientError,
@@ -181,6 +184,8 @@ interface PullRequestView {
   /** The merge commit, once merged and when the answer named it. */
   mergeSha?: string;
   isCrossRepository: boolean;
+  /** A fork's `owner/slug` (Cloud's workspace, Data Center's project key), when the answer named it. */
+  headRepository?: string;
   url: string;
   updatedAt?: string;
 }
@@ -204,7 +209,9 @@ function pullRequestWebUrl(remote: BitbucketRemote, number: number): string {
 function viewOfCloud(raw: CloudPullRequestRaw, remote: BitbucketRemote): PullRequestView {
   const sourceRepository = raw.source?.repository?.full_name?.toLowerCase();
   const destinationRepository = raw.destination?.repository?.full_name?.toLowerCase();
+  const sourceFullName = raw.source?.repository?.full_name;
   return {
+    ...(sourceFullName && sourceFullName.toLowerCase() !== destinationRepository ? { headRepository: sourceFullName } : {}),
     number: raw.id,
     rawState: String(raw.state ?? '').toUpperCase(),
     draft: raw.draft === true,
@@ -220,7 +227,11 @@ function viewOfCloud(raw: CloudPullRequestRaw, remote: BitbucketRemote): PullReq
 }
 
 function viewOfDataCenter(raw: DataCenterPullRequestRaw, remote: BitbucketRemote): PullRequestView {
+  const sourceKey = raw.fromRef?.repository?.project?.key;
+  const sourceSlug = raw.fromRef?.repository?.slug;
+  const isFork = Boolean(raw.toRef?.repository) && !sameRepository(raw.fromRef, raw.toRef);
   return {
+    ...(isFork && sourceKey && sourceSlug ? { headRepository: `${sourceKey}/${sourceSlug}` } : {}),
     number: raw.id,
     rawState: String(raw.state ?? '').toUpperCase(),
     draft: raw.draft === true,
@@ -557,7 +568,25 @@ async function resolved(session: BitbucketSession, view: PullRequestView): Promi
   return toResolvedPR(view, mergeReadiness);
 }
 
+/**
+ * The pull request's head, or undefined when the answer carries no head sha.
+ * `forkRepositoryOf` covers a fork the answer does not name (a deleted one).
+ * Bitbucket does not say who may push to a fork, so `maintainerCanPush` is null
+ * and a refused push reads like any other. Cloud cuts the sha to 12
+ * characters; git resolves it.
+ */
+function headOfView(view: PullRequestView): PRHead | undefined {
+  if (!view.headSha) return undefined;
+  return {
+    sha: view.headSha,
+    branch: view.headRefName || null,
+    repository: forkRepositoryOf(view.isCrossRepository, view.headRepository),
+    maintainerCanPush: null,
+  };
+}
+
 function toResolvedPR(view: PullRequestView, mergeReadiness: PRMergeReadiness | undefined): ResolvedPR {
+  const head = headOfView(view);
   return {
     url: view.url,
     number: view.number,
@@ -566,6 +595,7 @@ function toResolvedPR(view: PullRequestView, mergeReadiness: PRMergeReadiness | 
     ...(view.updatedAt ? { updatedAt: view.updatedAt } : {}),
     // Conditional spread so "cannot judge" stays an absent key.
     ...(mergeReadiness === undefined ? {} : { mergeReadiness }),
+    ...(head === undefined ? {} : { head }),
   };
 }
 
@@ -830,6 +860,12 @@ export const bitbucketPRConnector: PRConnector = {
   remoteRepository(remoteUrl: string): string | null {
     const remote = parseBitbucketRemote(remoteUrl, connectedBitbucketSites());
     return remote ? bitbucketRepositoryKey(remote) : null;
+  },
+
+  // Every remote form ends in `<workspace or project key>/<slug>`.
+  headRepositoryUrl(originUrl: string, repository: string): string | null {
+    if (!parseBitbucketRemote(originUrl, connectedBitbucketSites())) return null;
+    return remoteUrlWithRepository(originUrl, 2, repository);
   },
 
   // The URL names the repository and its server, so the sign-in is the one for

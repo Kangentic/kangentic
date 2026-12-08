@@ -185,6 +185,13 @@ export interface AzurePrItem {
    * none, absent on the commit tier for the same reason as `mergeStatus`.
    */
   projectId?: string | null;
+  /**
+   * `lastMergeSourceCommit.commitId`, the source branch's tip as of Azure's last
+   * merge preview, which runs on every push to it. Branch and number tiers only.
+   */
+  headSha?: string | null;
+  /** A fork's repository and project names (`forkSource.repository`), when the PR is from one. */
+  forkRepository?: { project: string; name: string } | null;
 }
 
 /** The raw projection each resolver's `--query` produces. */
@@ -199,6 +206,9 @@ interface AzurePrRaw {
   fork?: unknown;
   merge?: string | null;
   projectId?: string | null;
+  head?: string | null;
+  forkName?: string | null;
+  forkProject?: string | null;
 }
 
 /** The raw projection `resolvePolicyEvaluations`'s `--query` produces, one per evaluation record. */
@@ -506,12 +516,17 @@ function normalizeAzurePr(raw: AzurePrRaw): AzurePrItem | null {
     // only on the commit tier, whose projection does not.
     ...(raw.merge === undefined ? {} : { mergeStatus: raw.merge as AzurePrMergeStatus | null }),
     ...(raw.projectId === undefined ? {} : { projectId: raw.projectId }),
+    ...(raw.head === undefined ? {} : { headSha: raw.head }),
+    ...(raw.fork === undefined ? {} : {
+      forkRepository: raw.forkName && raw.forkProject ? { project: raw.forkProject, name: raw.forkName } : null,
+    }),
   };
 }
 
 /** Shared field projection; `az` applies --query in-process, so stdout stays small. */
 const AZ_PR_FIELDS =
-  '{id:pullRequestId,status:status,draft:isDraft,src:sourceRefName,tgt:targetRefName,created:creationDate,closed:closedDate,fork:forkSource,merge:mergeStatus,projectId:repository.project.id}';
+  '{id:pullRequestId,status:status,draft:isDraft,src:sourceRefName,tgt:targetRefName,created:creationDate,closed:closedDate,fork:forkSource,merge:mergeStatus,projectId:repository.project.id,'
+  + 'head:lastMergeSourceCommit.commitId,forkName:forkSource.repository.name,forkProject:forkSource.repository.project.name}';
 /**
  * The commit tier's payload has no forkSource, so its projection omits it. It
  * omits mergeStatus and projectId too: `pullrequestquery` matches completed

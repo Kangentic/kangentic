@@ -835,6 +835,8 @@ export function useBoardDragDrop({ swimlanes, tasks, archivedTasks, collapsedLan
             prNumber: task.pr_number,
             prState: task.pr_state,
             prUrl: task.pr_url,
+            // A fork PR's head: pushed to the fork by URL, so on no remote ref here.
+            prHeadShas: [task.pr_head_sha, task.pr_head_local_sha].filter((sha): sha is string => Boolean(sha)),
           });
           return { ...result, autoCleanup };
         } catch {

@@ -40,6 +40,10 @@ const git = vi.hoisted(() => ({
   pointsAtRefs: [] as string[],
   /** Every `raw` argv, so a test can assert a tier did NOT read the refs. */
   rawCalls: [] as string[][],
+  /** The commits the checkout holds, by the name a host gives (short or full) to the full sha. */
+  commits: {} as Record<string, string>,
+  /** `<ancestor> <descendant>` pairs whose `merge-base` prints the ancestor, which is what "is an ancestor" means. */
+  ancestors: [] as string[],
 }));
 const conn = vi.hoisted(() => ({
   byNumber: null as unknown,
@@ -80,6 +84,17 @@ vi.mock('../../src/main/git/git-client', () => ({
     },
     raw: async (args: string[]) => {
       git.rawCalls.push(args);
+      // The PR head reads: git exits non-zero for a commit it lacks and for "not an ancestor".
+      if (args[0] === 'rev-parse' && args.includes('--verify')) {
+        const full = git.commits[(args.at(-1) ?? '').replace('^{commit}', '')];
+        if (!full) throw new Error('fatal: needed a single revision');
+        return `${full}\n`;
+      }
+      // `merge-base <A> <B>` prints the merge base's oid: A itself when A is an ancestor of B.
+      if (args[0] === 'merge-base') {
+        if (git.ancestors.includes(`${args[1]} ${args[2]}`)) return `${args[1]}\n`;
+        return `${'f'.repeat(40)}\n`;
+      }
       // Discriminate by VERB, not by arity: both reads go through `raw`, and a
       // single catch-all string made the ref read indistinguishable from the
       // commits-ahead-of-base count.
@@ -327,7 +342,7 @@ beforeEach(() => {
   conn.lastArgs = {}; conn.allArgs = {}; conn.selfVerifiesCommits = true;
   conn.byUrl = null; conn.remoteUrls = null;
   git.branch = 'real-branch'; git.sha = 'sha-current'; git.aheadCount = '1';
-  git.pointsAtRefs = []; git.rawCalls = []; git.revparseCalls = 0;
+  git.pointsAtRefs = []; git.rawCalls = []; git.revparseCalls = 0; git.commits = {}; git.ancestors = [];
   repos.value = {}; // no state leaks into the ladder tests, which never touch getProjectRepos
   recordPushSpy.mockClear(); // module-scope spy: a stale call would satisfy the wrong test
   trackFeatureUsedSpy.mockClear();
@@ -2982,5 +2997,157 @@ describe('linkPRForTask a pull request in another repository', () => {
 
     expect(result.status).toBe('linked');
     expect(result.task?.pr_number).toBe(474339);
+  });
+});
+
+/**
+ * A fork PR's head (#1397). `pr_head_local_sha` is the last head this checkout
+ * held, which the work state counts as pushed. Kangentic's own push records it
+ * before the host has caught up, so the forced re-link that follows can hear
+ * the head before the push. Recording that would count the pushed commits as
+ * local again.
+ */
+describe('linkPRForTask PR head', () => {
+  const OLD = 'a'.repeat(40);
+  const PUSHED = 'b'.repeat(40);
+  const NEWER = 'c'.repeat(40);
+  const withHead = (sha: string) => ({
+    ...resolved(10), head: { sha, branch: 'contrib', repository: 'contributor/repo', maintainerCanPush: null },
+  });
+  const forkTask = (overrides: NonAnchorOverrides = {}) => worktreeTask({}, {
+    pr_number: 10, pr_url: 'u10', pr_state: 'open', pr_head_sha: OLD, pr_head_branch: 'contrib',
+    pr_head_repository: 'contributor/repo', pr_maintainer_can_push: null, pr_head_local_sha: null, ...overrides,
+  });
+  const writtenLocal = (updateSpy: ReturnType<typeof vi.fn>) => updateSpy.mock.calls
+    .map(([patch]) => patch as Partial<Task>)
+    .filter((patch) => 'pr_head_local_sha' in patch)
+    .map((patch) => patch.pr_head_local_sha);
+
+  it('records the head the checkout holds as its full sha, from the short one a host sends', async () => {
+    conn.byNumber = withHead(OLD.slice(0, 12));
+    git.commits = { [OLD.slice(0, 12)]: OLD };
+    const task = forkTask();
+    const updateSpy = vi.fn((patch: Partial<Task>) => patch as Task);
+    await linkPRForTask(task.id, depsFor(task, { updateSpy, force: true }));
+    expect(writtenLocal(updateSpy)).toEqual([OLD]);
+  });
+
+  it('never moves the recorded head back to one a lagging host still reports after a push', async () => {
+    conn.byNumber = withHead(OLD);
+    git.commits = { [OLD]: OLD, [PUSHED]: PUSHED };
+    git.ancestors = [`${OLD} ${PUSHED}`];
+    const task = forkTask({ pr_head_local_sha: PUSHED });
+    const updateSpy = vi.fn((patch: Partial<Task>) => patch as Task);
+    await linkPRForTask(task.id, depsFor(task, { updateSpy, force: true }));
+    expect(writtenLocal(updateSpy)).toEqual([]);
+  });
+
+  it('moves it forward to a newer head the checkout holds', async () => {
+    conn.byNumber = withHead(NEWER);
+    git.commits = { [NEWER]: NEWER, [PUSHED]: PUSHED };
+    git.ancestors = [`${PUSHED} ${NEWER}`];
+    const task = forkTask({ pr_head_local_sha: PUSHED });
+    const updateSpy = vi.fn((patch: Partial<Task>) => patch as Task);
+    await linkPRForTask(task.id, depsFor(task, { updateSpy, force: true }));
+    expect(writtenLocal(updateSpy)).toEqual([NEWER]);
+  });
+
+  it('keeps the recorded head when the host reports one the checkout does not have yet', async () => {
+    conn.byNumber = withHead(NEWER);
+    git.commits = { [PUSHED]: PUSHED };
+    const task = forkTask({ pr_head_local_sha: PUSHED });
+    const updateSpy = vi.fn((patch: Partial<Task>) => patch as Task);
+    await linkPRForTask(task.id, depsFor(task, { updateSpy, force: true }));
+    expect(writtenLocal(updateSpy)).toEqual([]);
+    expect(updateSpy).toHaveBeenCalledWith(expect.objectContaining({ pr_head_sha: NEWER }));
+  });
+
+  /** The same stored fork task, but with its recorded HEAD already current so only the head columns can write. */
+  const settledForkTask = (overrides: NonAnchorOverrides = {}) => worktreeTask({ headSha: 'sha-current' }, {
+    pr_number: 10, pr_url: 'u10', pr_state: 'open', pr_head_sha: OLD, pr_head_branch: 'contrib',
+    pr_head_repository: 'contributor/repo', pr_maintainer_can_push: null, pr_head_local_sha: OLD, ...overrides,
+  });
+  const lastPatch = (updateSpy: ReturnType<typeof vi.fn>) => updateSpy.mock.calls.at(-1)?.[0] as Partial<Task>;
+  const headKeys = (patch: Partial<Task>) => Object.keys(patch).filter((key) => key.startsWith('pr_head_') || key === 'pr_maintainer_can_push');
+
+  it('a cleared PR link nulls every head column, the local sha included', async () => {
+    conn.byNumber = null;
+    const task = settledForkTask({ pr_maintainer_can_push: true, pr_head_local_sha: PUSHED });
+    const updateSpy = vi.fn((patch: Partial<Task>) => patch as Task);
+    await linkPRForTask(task.id, depsFor(task, { updateSpy }));
+    expect(lastPatch(updateSpy)).toMatchObject({
+      pr_number: null, pr_head_sha: null, pr_head_branch: null, pr_head_repository: null,
+      pr_maintainer_can_push: null, pr_head_local_sha: null,
+    });
+  });
+
+  it('keeps the stored head columns when the same PR comes back from a tier that read no head', async () => {
+    conn.byNumber = resolved(10, 'merged'); // state changes so an update happens, and carries no head
+    const task = settledForkTask({ pr_maintainer_can_push: true });
+    const updateSpy = vi.fn((patch: Partial<Task>) => patch as Task);
+    await linkPRForTask(task.id, depsFor(task, { updateSpy }));
+    expect(updateSpy).toHaveBeenCalledWith(expect.objectContaining({ pr_state: 'merged' }));
+    expect(headKeys(lastPatch(updateSpy))).toEqual([]);
+  });
+
+  it('clears the head columns when a different PR comes back with no head', async () => {
+    conn.byNumber = resolved(11);
+    const task = settledForkTask({ pr_maintainer_can_push: true, pr_head_local_sha: PUSHED });
+    const updateSpy = vi.fn((patch: Partial<Task>) => patch as Task);
+    await linkPRForTask(task.id, depsFor(task, { updateSpy }));
+    expect(lastPatch(updateSpy)).toMatchObject({
+      pr_number: 11, pr_head_sha: null, pr_head_branch: null, pr_head_repository: null,
+      pr_maintainer_can_push: null, pr_head_local_sha: null,
+    });
+  });
+
+  it('does not carry the old PR local sha to a different PR whose head the checkout lacks', async () => {
+    conn.byNumber = { ...withHead(NEWER), number: 11, url: 'u11' };
+    git.commits = {}; // the checkout holds neither head
+    const task = settledForkTask({ pr_head_local_sha: PUSHED });
+    const updateSpy = vi.fn((patch: Partial<Task>) => patch as Task);
+    await linkPRForTask(task.id, depsFor(task, { updateSpy }));
+    expect(lastPatch(updateSpy)).toMatchObject({ pr_number: 11, pr_head_sha: NEWER, pr_head_local_sha: null });
+  });
+
+  it('writes only the head columns whose value changed', async () => {
+    conn.byNumber = { ...withHead(OLD), head: { ...withHead(OLD).head, branch: 'renamed' } };
+    git.commits = { [OLD]: OLD };
+    const task = settledForkTask();
+    const updateSpy = vi.fn((patch: Partial<Task>) => patch as Task);
+    await linkPRForTask(task.id, depsFor(task, { updateSpy }));
+    expect(updateSpy).toHaveBeenCalledTimes(1);
+    expect(lastPatch(updateSpy)).toEqual({ id: task.id, pr_head_branch: 'renamed' });
+  });
+
+  it('writes nothing when every head column already matches', async () => {
+    conn.byNumber = withHead(OLD);
+    git.commits = { [OLD]: OLD };
+    const task = settledForkTask();
+    const updateSpy = vi.fn((patch: Partial<Task>) => patch as Task);
+    const result = await linkPRForTask(task.id, depsFor(task, { updateSpy }));
+    expect(updateSpy).not.toHaveBeenCalled();
+    expect(result.status).toBe('unchanged');
+  });
+
+  it('a changed head sha updates the head sha and the local sha the checkout holds', async () => {
+    conn.byNumber = withHead(NEWER);
+    git.commits = { [NEWER]: NEWER };
+    const task = settledForkTask();
+    const updateSpy = vi.fn((patch: Partial<Task>) => patch as Task);
+    await linkPRForTask(task.id, depsFor(task, { updateSpy }));
+    expect(lastPatch(updateSpy)).toEqual({ id: task.id, pr_head_sha: NEWER, pr_head_local_sha: NEWER });
+  });
+
+  it('an unchanged head already resolved locally keeps the stored local sha and asks git nothing', async () => {
+    const shortHead = OLD.slice(0, 12);
+    conn.byNumber = withHead(shortHead);
+    git.commits = {}; // a git read could not resolve it, so a skipped read is the only way the sha survives
+    const task = settledForkTask({ pr_head_sha: shortHead, pr_head_local_sha: OLD.toUpperCase() });
+    const updateSpy = vi.fn((patch: Partial<Task>) => patch as Task);
+    await linkPRForTask(task.id, depsFor(task, { updateSpy }));
+    const headReads = git.rawCalls.filter((args) => args[0] === 'merge-base' || args[0] === 'rev-parse');
+    expect(headReads).toEqual([]);
+    expect(updateSpy).not.toHaveBeenCalled();
   });
 });

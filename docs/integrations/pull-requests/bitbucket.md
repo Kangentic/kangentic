@@ -92,6 +92,13 @@ Calls run through a queue of `BITBUCKET_CONCURRENCY` (3).
   (a fast-forward) is kept only for the task on its branch, then the shared
   `dropCandidatesSharingBaseHistory` and `disambiguatePRCandidates`. Cloud cuts the hashes it embeds
   to 12 characters, so a prefix of 7 or more counts as the same commit.
+- **The head.** `head.sha` and the branch are the pull request's source commit and branch (Cloud's
+  sha is 12 characters, which git resolves). A fork's pull request names the fork: Cloud by the
+  source repository's `full_name`, Data Center by the `fromRef` repository's project key and slug
+  (`~user/repo` for a personal fork). One whose source repository the answer does not name (a deleted
+  fork) has the repository `UNNAMED_FORK_REPOSITORY`, never null. Bitbucket does not say whether the viewer may push to a fork, so `maintainerCanPush` is
+  always null. `headRepositoryUrl` swaps the last two path segments of origin's URL, which keeps
+  Data Center's `/scm/` path and ssh port.
 
 ## Merge readiness
 

@@ -95,6 +95,10 @@ msgid "{behind} behind base branch"
 msgstr "Отстаёт от базовой ветви на {behind}"
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
+msgid "{blockedBy} does not allow edits by maintainers"
+msgstr ""
+
+#: src/renderer/components/dialogs/git/useGitActions.tsx
 #, fuzzy
 msgid "{blockProvider} sign-in is read-only"
 msgstr "Вход в {blockProvider} только для чтения"
@@ -775,6 +779,10 @@ msgstr "{savedAutomationColumns, plural, one {автоматизации в # к
 msgid "Available when the agent finishes its turn"
 msgstr "Доступно, когда агент завершит свой ход"
 
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+msgid "Available when the agent stops"
+msgstr ""
+
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
 #, fuzzy
 msgid "Back to all changes"
@@ -1166,6 +1174,10 @@ msgstr "Коммит изменений"
 msgid "Commit graph"
 msgstr "Граф коммитов"
 
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+msgid "Commit or discard the changes first"
+msgstr ""
+
 #: src/renderer/components/dialogs/git/GitMenuItems.tsx
 #, fuzzy
 msgid "Commit..."
@@ -1406,6 +1418,7 @@ msgstr "Не удалось открыть «{filename}»"
 msgid "Couldn't open file diff"
 msgstr "Не удалось открыть сравнение файла"
 
+#: src/renderer/components/dialogs/git/useGitActions.tsx
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
 msgid "Couldn't pull"
@@ -1950,6 +1963,10 @@ msgstr "Частота"
 msgctxt "column header"
 msgid "Fresh input"
 msgstr "Новый ввод"
+
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+msgid "From {pushRepository}, {pushBranch}"
+msgstr ""
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 #, fuzzy
@@ -2725,6 +2742,11 @@ msgstr "Открыть в {providerName}"
 msgid "Open project folder"
 msgstr "Открыть папку проекта"
 
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
+msgid "Open pull request"
+msgstr "Открыть pull request"
+
 #: src/renderer/components/dialogs/task-detail/changes/DiffViewOptionsMenu.tsx
 #, fuzzy
 msgid "Open settings"
@@ -3002,10 +3024,19 @@ msgstr "Запрос"
 msgid "Publish branch"
 msgstr "Опубликовать ветвь"
 
+#: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+msgctxt "git action"
+msgid "Pull"
+msgstr ""
+
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
 msgid "Pull from {pullBaseLabel}"
 msgstr "Выполнить pull из {pullBaseLabel}"
+
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+msgid "Pull from pull request"
+msgstr ""
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPullRequestSection.tsx
 #: src/renderer/components/dialogs/task-detail/TaskDetailEditForm.tsx
@@ -3023,6 +3054,14 @@ msgstr "Pull request"
 #, fuzzy
 msgid "Pull request created"
 msgstr "Pull request создан"
+
+#: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+msgid "Pull request has newer commits"
+msgstr ""
+
+#: src/renderer/components/dialogs/git/git-badge.tsx
+msgid "Pull request ready"
+msgstr ""
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
@@ -4003,6 +4042,10 @@ msgctxt "pull request"
 msgid "Title"
 msgstr "Заголовок"
 
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+msgid "To {pushRepository}, {pushBranch}"
+msgstr ""
+
 #: src/renderer/components/dialogs/board-manager/ColumnsOverview.tsx
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -4206,11 +4249,6 @@ msgstr "Показать историю"
 #, fuzzy
 msgid "View options"
 msgstr "Параметры просмотра"
-
-#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
-#, fuzzy
-msgid "View pull request #{prNumber}"
-msgstr "Открыть pull request #{prNumber}"
 
 #: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
 #, fuzzy

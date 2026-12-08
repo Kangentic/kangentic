@@ -19,6 +19,8 @@ const mocks = vi.hoisted(() => ({
   createPullRequest: vi.fn(async (): Promise<unknown> => ({ number: 12, url: 'https://github.com/example/repo/pull/12' })),
   task: {} as Record<string, unknown>,
   laneRole: 'custom' as string,
+  // A fork PR's head: a bare repository on disk, reached by URL as a host's would be.
+  headLocation: null as null | { url: string } | { remote: string },
 }));
 
 vi.mock('../../src/main/held-messages/held-messages', () => ({ holdTaskMessage: mocks.holdTaskMessage }));
@@ -40,13 +42,15 @@ vi.mock('../../src/main/pr/pr-registry', async () => ({
   createPullRequestAvailability: async () => ({ canCreate: true, blocked: null }),
   createPullRequest: mocks.createPullRequest,
   resolvePRForBranch: mocks.resolvePRForBranch,
+  pullRequestHeadLocation: async () => mocks.headLocation,
 }));
 
 import { resolveGitTarget } from '../../src/main/git-actions/action-target';
-import { commitTarget, createPullRequestForTarget, pushTarget } from '../../src/main/git-actions/git-actions';
+import { commitTarget, createPullRequestForTarget, pullPullRequestForTarget, pushTarget } from '../../src/main/git-actions/git-actions';
 import { buildGitFailureMessage } from '../../src/main/git-actions/failure-delivery';
 import { classifyGitRun } from '../../src/main/git-actions/failure';
 import { invalidateRemoteUrlsCache } from '../../src/main/git/git-remotes';
+import { NO_PR_HEAD } from '../../src/shared/git-work-state';
 import { PRCreateError, PRResolverUnavailableError } from '../../src/main/pr/shared/pr-errors';
 import { MOVE_MESSAGE_MAX_CHARS } from '../../src/main/agent/commands/move-message-limit';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
@@ -94,6 +98,7 @@ beforeEach(() => {
   mocks.resolvePRForBranch.mockResolvedValue(null);
   mocks.createPullRequest.mockResolvedValue({ number: 12, url: 'https://github.com/example/repo/pull/12' });
   mocks.laneRole = 'custom';
+  mocks.headLocation = null;
   session = null;
   activity = {};
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'kng-git-actions-'));
@@ -377,7 +382,9 @@ describe('create pull request', () => {
     expect(await create({ draft: true })).toEqual({ outcome: 'done', pullRequest: { number: 12, url: 'https://github.com/example/repo/pull/12' } });
     expect(git(checkout, 'rev-parse', 'origin/task-branch')).toBe(git(checkout, 'rev-parse', 'HEAD'));
     expect(mocks.createPullRequest).toHaveBeenCalledWith(checkout, { head: 'task-branch', base: 'main', title: 'A title', body: 'A body', draft: true });
-    expect(mocks.updateTask).toHaveBeenCalledWith({ id: 'task-1', pr_url: 'https://github.com/example/repo/pull/12', pr_number: 12, pr_state: null, pr_merge_readiness: null });
+    expect(mocks.updateTask).toHaveBeenCalledWith({
+      id: 'task-1', pr_url: 'https://github.com/example/repo/pull/12', pr_number: 12, pr_state: null, pr_merge_readiness: null, ...NO_PR_HEAD,
+    });
     expect(mocks.linkPR).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ force: true, preserveLinkOnNotFound: true }));
   });
 
@@ -413,5 +420,153 @@ describe('create pull request', () => {
 
   it('refuses a base it cannot pass to a command', () => {
     expect(() => create({ baseBranch: '--upload-pack=x' })).toThrow('Choose a branch');
+  });
+});
+
+describe('a fork pull request', () => {
+  let fork: string;
+  let headSha: string;
+  const head = (): string => git(checkout, 'rev-parse', 'HEAD').trim();
+  const pull = () => pullPullRequestForTarget(context(), onTask());
+
+  /** The task links a PR whose head is the contributor's `contrib` branch in a fork on disk, holding `one`. */
+  beforeEach(() => {
+    git(root, 'init', '-q', '--bare', '-b', 'main', 'fork.git');
+    fork = path.join(root, 'fork.git');
+    write('one.txt', 'one');
+    git(checkout, 'add', '-A');
+    git(checkout, 'commit', '-q', '-m', 'one');
+    git(checkout, 'push', '-q', fork, 'HEAD:refs/heads/contrib');
+    headSha = head();
+    mocks.headLocation = { url: fork };
+    mocks.task = {
+      ...mocks.task, pr_url: 'https://github.com/example/repo/pull/5', pr_number: 5, pr_state: 'open',
+      pr_head_sha: headSha, pr_head_branch: 'contrib', pr_head_repository: 'contributor/repo',
+      pr_maintainer_can_push: null, pr_head_local_sha: null,
+    };
+  });
+
+  /** A commit the contributor pushed from elsewhere, which the checkout has never seen. */
+  function contributorPushes(): string {
+    git(root, 'clone', '-q', '-b', 'contrib', fork, 'contributor');
+    const contributor = path.join(root, 'contributor');
+    git(contributor, 'config', 'user.name', 'Contributor');
+    git(contributor, 'config', 'user.email', 'contributor@example.com');
+    git(contributor, 'config', 'commit.gpgsign', 'false');
+    fs.writeFileSync(path.join(contributor, 'theirs.txt'), 'theirs');
+    git(contributor, 'add', '-A');
+    git(contributor, 'commit', '-q', '-m', 'theirs');
+    git(contributor, 'push', '-q', 'origin', 'contrib');
+    const newer = git(contributor, 'rev-parse', 'HEAD').trim();
+    mocks.task = { ...mocks.task, pr_head_sha: newer, pr_head_local_sha: headSha };
+    return newer;
+  }
+
+  it('pushes to the fork by URL, publishes nothing to origin, and records the head', async () => {
+    write('two.txt', 'two');
+    git(checkout, 'add', '-A');
+    git(checkout, 'commit', '-q', '-m', 'two');
+    expect(await pushTarget(context(), onTask())).toEqual({ outcome: 'done' });
+    expect(git(fork, 'rev-parse', 'contrib').trim()).toBe(head());
+    // Publish branch to origin is what #1397 offered; nothing reaches origin, and no remote or upstream is added.
+    expect(git(root, 'ls-remote', '--heads', path.join(root, 'origin.git')).trim().split('\n')).toHaveLength(1);
+    expect(git(checkout, 'remote').trim()).toBe('origin');
+    expect(git(checkout, 'rev-parse', '--abbrev-ref', '@{upstream}').trim()).toBe('origin/main');
+    expect(mocks.updateTask).toHaveBeenCalledWith({ id: 'task-1', pr_head_local_sha: head() });
+    expect(mocks.updateTask).not.toHaveBeenCalledWith(expect.objectContaining({ pushed_branch: expect.anything() }));
+    expect(mocks.linkPR).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ taskId: 'task-1', force: true }));
+  });
+
+  it('pulls the newer head by fast-forward and records it', async () => {
+    const newer = contributorPushes();
+    expect(await pull()).toEqual({ outcome: 'done' });
+    expect(head()).toBe(newer);
+    expect(mocks.updateTask).toHaveBeenCalledWith({ id: 'task-1', pr_head_local_sha: newer });
+  });
+
+  it('hands a branch that moved on both sides to the agent, and leaves HEAD where it was', async () => {
+    contributorPushes();
+    write('mine.txt', 'mine');
+    git(checkout, 'add', '-A');
+    git(checkout, 'commit', '-q', '-m', 'mine');
+    const before = head();
+    expect(await pull()).toEqual({ outcome: 'held' });
+    expect(head()).toBe(before);
+    const message = mocks.holdTaskMessage.mock.calls[0][1].message as string;
+    expect(message).toContain('contributor/repo/contrib');
+    expect(mocks.updateTask).not.toHaveBeenCalled();
+  });
+
+  it('refuses while an agent runs in the checkout, since a fast-forward rewrites its files', async () => {
+    contributorPushes();
+    // At its prompt, so a commit or a push would go ahead: only a pull refuses.
+    session = { id: 'session-1', status: 'running', cwd: checkout };
+    activity = { 'session-1': 'idle' };
+    await expect(pull()).rejects.toThrow('Stop it first');
+    expect(head()).toBe(headSha);
+  });
+
+  it('refuses when the pull request has nothing new', async () => {
+    await expect(pull()).rejects.toThrow('nothing new to pull');
+  });
+
+  /** The fork is a configured remote of this checkout (its owner's own clone), so no URL is involved. */
+  function nameForkAsRemote(url: string = fork): void {
+    git(checkout, 'remote', 'add', 'fork-remote', url);
+    invalidateRemoteUrlsCache();
+    mocks.headLocation = { remote: 'fork-remote' };
+  }
+
+  it('pushes through a remote that names the fork, records the head and never the branch', async () => {
+    nameForkAsRemote();
+    write('two.txt', 'two');
+    git(checkout, 'add', '-A');
+    git(checkout, 'commit', '-q', '-m', 'two');
+    expect(await pushTarget(context(), onTask())).toEqual({ outcome: 'done' });
+    expect(git(fork, 'rev-parse', 'contrib').trim()).toBe(head());
+    expect(git(root, 'ls-remote', '--heads', path.join(root, 'origin.git')).trim().split('\n')).toHaveLength(1);
+    expect(mocks.updateTask).toHaveBeenCalledWith({ id: 'task-1', pr_head_local_sha: head() });
+    expect(mocks.updateTask).not.toHaveBeenCalledWith(expect.objectContaining({ pushed_branch: expect.anything() }));
+  });
+
+  it('pulls from the remote that names the fork', async () => {
+    const newer = contributorPushes();
+    nameForkAsRemote();
+    expect(await pull()).toEqual({ outcome: 'done' });
+    expect(head()).toBe(newer);
+    expect(mocks.updateTask).toHaveBeenCalledWith({ id: 'task-1', pr_head_local_sha: newer });
+  });
+
+  it('names the remote, not the fork URL, when a diverged pull goes to the agent', async () => {
+    contributorPushes();
+    nameForkAsRemote();
+    write('mine.txt', 'mine');
+    git(checkout, 'add', '-A');
+    git(checkout, 'commit', '-q', '-m', 'mine');
+    expect(await pull()).toEqual({ outcome: 'held' });
+    const message = mocks.holdTaskMessage.mock.calls[0][1].message as string;
+    expect(message).toContain('fork-remote/contrib');
+    expect(message).not.toContain('contributor/repo/contrib');
+  });
+
+  it('refuses with changes to tracked files, and leaves HEAD and the files alone', async () => {
+    contributorPushes();
+    write('one.txt', 'edited');
+    await expect(pull()).rejects.toThrow('Commit or discard the changes first');
+    expect(head()).toBe(headSha);
+    expect(mocks.updateTask).not.toHaveBeenCalled();
+  });
+
+  it('refuses a Command Terminal, which has no pull request', () => {
+    expect(() => pullPullRequestForTarget(context(), onTerminal())).toThrow('Only a task has a pull request to pull from');
+  });
+
+  it('shows the user a fork it cannot fetch from, without asking the agent', async () => {
+    contributorPushes();
+    nameForkAsRemote(path.join(root, 'gone.git'));
+    expect(await pull()).toMatchObject({ outcome: 'failed', step: 'pull' });
+    expect(mocks.holdTaskMessage).not.toHaveBeenCalled();
+    expect(head()).toBe(headSha);
+    expect(mocks.updateTask).not.toHaveBeenCalled();
   });
 });

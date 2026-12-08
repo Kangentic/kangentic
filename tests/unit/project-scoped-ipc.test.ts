@@ -120,7 +120,7 @@ function extractTaskSessionInvokes(source: string): InvokeCall[] {
   // a task mutation, but the rest of the BACKLOG_* channels act on backlog items and are not.
   // The three GIT_* actions are too: they write a task's row, where the other GIT_* channels read.
   // Stage and discard write the checkout of the project they name, so they are claimed as well.
-  const pattern = /ipcRenderer\.invoke\(\s*(IPC\.(?:(?:TASK|SESSION)_[A-Z0-9_]+|BACKLOG_DEMOTE|GIT_COMMIT\b|GIT_PUSH\b|GIT_CREATE_PULL_REQUEST\b|GIT_STAGE_FILES\b|GIT_DISCARD_FILE\b))((?:,\s*[^)]*)?)\)/g;
+  const pattern = /ipcRenderer\.invoke\(\s*(IPC\.(?:(?:TASK|SESSION)_[A-Z0-9_]+|BACKLOG_DEMOTE|GIT_COMMIT\b|GIT_PUSH\b|GIT_PULL_PULL_REQUEST\b|GIT_CREATE_PULL_REQUEST\b|GIT_STAGE_FILES\b|GIT_DISCARD_FILE\b))((?:,\s*[^)]*)?)\)/g;
   let match: RegExpExecArray | null;
   while ((match = pattern.exec(source)) !== null) {
     const channel = match[1].replace('IPC.', '');
