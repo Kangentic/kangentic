@@ -187,7 +187,7 @@ vi.mock('../../src/main/config/apply-runtime-config', () => ({
 }));
 
 vi.mock('../../src/main/ipc/helpers', () => ({
-  ensureGitignore: vi.fn(async () => {}),
+  ensureLocalIgnores: vi.fn(async () => {}),
   reapTaskLeftovers: vi.fn(async () => ({ tasksLeftRunningInWorktree: new Set<string>() })),
   leftoverSweepOptions: vi.fn(() => ({ stoppingEnabled: () => true, onReport: () => {} })),
   // The board path a recovery pass hands a task that never had an agent.
@@ -360,7 +360,7 @@ import { resumeSuspendedSessions, autoSpawnTasks } from '../../src/main/transiti
 import { cleanupStaleResourcesAsync } from '../../src/main/transition-engine/resource-cleanup';
 import { verifyProjectOwnership } from '../../src/main/project-ownership/project-ownership';
 import { sweepSpareWorktreesAtOpen } from '../../src/main/ipc/helpers/spare-worktrees';
-import { autoSpawnForTask, ensureGitignore } from '../../src/main/ipc/helpers';
+import { autoSpawnForTask, ensureLocalIgnores } from '../../src/main/ipc/helpers';
 import {
   claimCommandTerminalRestore,
   forgetCommandTerminalRestore,
@@ -1586,20 +1586,20 @@ describe("openProjectByPath's deferred board-config block", () => {
 });
 
 // ---------------------------------------------------------------------------
-// 4. ensureGitignore fire-and-forget: its git tracked-file probe must not
-//    block the open/switch critical path in either call site.
+// 4. ensureLocalIgnores fire-and-forget: its file I/O must not block the
+//    open/switch critical path in either call site.
 // ---------------------------------------------------------------------------
 
-describe('ensureGitignore fire-and-forget on the open critical path', () => {
+describe('ensureLocalIgnores fire-and-forget on the open critical path', () => {
   afterEach(() => {
     // Restore the default no-op implementation so a per-test gate never
     // leaks into the next test (the top-level beforeEach's
     // vi.clearAllMocks() resets call history but not a custom
     // mockImplementation).
-    vi.mocked(ensureGitignore).mockImplementation(async () => {});
+    vi.mocked(ensureLocalIgnores).mockImplementation(async () => {});
   });
 
-  it('openProjectByPath resolves before a gated ensureGitignore settles', async () => {
+  it('openProjectByPath resolves before a gated ensureLocalIgnores settles', async () => {
     const context = createMockContext();
     const project = makeProject();
     context.projectRepo.list.mockReturnValue([project]);
@@ -1610,7 +1610,7 @@ describe('ensureGitignore fire-and-forget on the open critical path', () => {
     state.existingPaths.add(project.path);
 
     const gate = createDeferred();
-    vi.mocked(ensureGitignore).mockImplementation(() => gate.promise);
+    vi.mocked(ensureLocalIgnores).mockImplementation(() => gate.promise);
 
     let resolved = false;
     const openPromise = openProjectByPath(asIpcContext(context), project.path).then((openedProject) => {
@@ -1635,14 +1635,14 @@ describe('ensureGitignore fire-and-forget on the open critical path', () => {
     await flushSetImmediate();
   });
 
-  it('the PROJECT_OPEN handler resolves before a gated ensureGitignore settles', async () => {
+  it('the PROJECT_OPEN handler resolves before a gated ensureLocalIgnores settles', async () => {
     const context = createMockContext();
     const project = makeProject();
     context.projectRepo.getById.mockReturnValue(project);
     state.existingPaths.add(project.path);
 
     const gate = createDeferred();
-    vi.mocked(ensureGitignore).mockImplementation(() => gate.promise);
+    vi.mocked(ensureLocalIgnores).mockImplementation(() => gate.promise);
 
     registerProjectHandlers(asIpcContext(context));
     const handler = capturedHandlers.get(IPC.PROJECT_OPEN);

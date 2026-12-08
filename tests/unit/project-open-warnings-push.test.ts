@@ -82,7 +82,7 @@ vi.mock('../../src/main/config/apply-runtime-config', () => ({
 }));
 
 vi.mock('../../src/main/ipc/helpers', () => ({
-  ensureGitignore: vi.fn(async () => {}),
+  ensureLocalIgnores: vi.fn(async () => {}),
 }));
 
 vi.mock('../../src/main/ipc/helpers/project-entry-search', () => ({

@@ -26,6 +26,8 @@ import { WorktreeManager, prepareWorktreeForRemoval } from '../../git/worktree-m
 import { clearWorktreeLinks } from '../../git/worktree-links';
 import { deleteRemovedWorktreesNow } from '../../git/removed-worktrees';
 import { isGitRepo, isInsideWorktree, isKangenticWorktree, ensureGitRepo, hasCommits } from '../../git/git-checks';
+import { readFileTracking } from '../../agent/shared/git-exclude';
+import { removeLocalIgnores } from '../helpers/project-setup';
 import { readWorktreeHeadUnqueued } from '../../git/worktree-head';
 import { remoteGitRunnerFor } from '../../git/remote-git';
 import { probeGitOnHost } from '../../git/remote-git-probe';
@@ -36,7 +38,7 @@ import { timeSyncWork } from '../../diagnostics/event-loop-lag';
 import { softly } from '../../db/soft-db';
 import { PATHS } from '../../config/paths';
 import { applyRuntimeConfig } from '../../config/apply-runtime-config';
-import { autoSpawnForTask, ensureGitignore, leftoverSweepOptions, reapTaskLeftovers } from '../helpers';
+import { autoSpawnForTask, ensureLocalIgnores, leftoverSweepOptions, reapTaskLeftovers } from '../helpers';
 import { closeProjectTaskWindows, closeTaskWindows } from '../helpers/task-windows';
 import { endWorkflowAgentsOfProject } from '../../workflows/workflow-agent';
 import { detachProjectFromWorkflows } from '../../workflows/workflow-project-delete';
@@ -306,39 +308,32 @@ export async function cleanupProject(context: IpcContext, projectId: string, pro
   await context.sessionManager.closeProjectInPtyHost(projectId);
   closeProjectDb(projectId);
 
-  // Steps 6-7 modify the project's .gitignore and .kangentic/ directory.
-  // Skip for worktrees -- their .gitignore is inherited from the parent branch
-  // and should not be modified by ephemeral cleanup.
+  // Steps 6-7 modify the repository's local exclude file, the board files and .kangentic/.
+  // Skip for worktrees: a worktree shares its repository's exclude file with the main
+  // checkout, and its board files are the branch's.
   const isWorktree = isInsideWorktree(projectPath);
 
-  // 6. Remove our `.kangentic/` entry from .gitignore (delete file if it becomes empty)
+  // 6. Remove Kangentic's block from .git/info/exclude. The tracked .gitignore is never
+  //    touched: its lines are the team's, even ones an older Kangentic added.
   if (!isWorktree) {
     try {
-      const gitignorePath = path.join(projectPath, '.gitignore');
-      if (fs.existsSync(gitignorePath)) {
-        const content = fs.readFileSync(gitignorePath, 'utf-8');
-        const filtered = content.split('\n').filter(
-          (l) => l.trim() !== '.kangentic' && l.trim() !== '.kangentic/'
-            && l.trim() !== '.claude/settings.local.json'
-            && l.trim() !== 'kangentic.local.json',
-        );
-        const newContent = filtered.join('\n');
-        if (newContent.replace(/\s/g, '').length === 0) {
-          fs.unlinkSync(gitignorePath);
-        } else {
-          fs.writeFileSync(gitignorePath, newContent);
-        }
-      }
+      removeLocalIgnores(projectPath);
     } catch {
-      // report-ok: a .gitignore that cannot be read or rewritten (a read-only folder) keeps
-      // the ignore lines Kangentic added, which hide no file the user tracks.
+      // report-ok: an exclude file that cannot be read or rewritten (a read-only .git) keeps
+      // lines that hide no file git tracks.
     }
   }
 
-  // 6b. Remove kangentic.json and kangentic.local.json from project root
+  // 6b. Remove kangentic.json and kangentic.local.json from project root. A kangentic.json
+  //     git tracks is the team's board file, so it stays, and so does one git could not
+  //     answer for (a timeout, a refused repository).
   if (!isWorktree) {
-    try { fs.unlinkSync(path.join(projectPath, 'kangentic.json')); } catch {
-      // report-ok: ENOENT when the project never wrote a board config file.
+    const teamFilePath = path.join(projectPath, 'kangentic.json');
+    if (fs.existsSync(teamFilePath) && await readFileTracking(projectPath, 'kangentic.json') === 'untracked') {
+      try { fs.unlinkSync(teamFilePath); } catch {
+        // report-ok: ENOENT when the file went between the check and the unlink. A locked or
+        // read-only file stays, which keeps a board file rather than losing one.
+      }
     }
     try { fs.unlinkSync(path.join(projectPath, 'kangentic.local.json')); } catch {
       // report-ok: ENOENT when the project has no local board overrides file.
@@ -845,8 +840,8 @@ export async function openProjectByPath(context: IpcContext, projectPath: string
   context.currentProjectPath = project.path;
   context.projectRepo.updateLastOpened(project.id);
   // Fire-and-forget: nothing downstream reads its effect, it never rejects,
-  // and its git tracked-file probe must not block the open critical path.
-  void ensureGitignore(project.path);
+  // and its file I/O must not block the open critical path.
+  void ensureLocalIgnores(project.path);
 
   // Attach board config manager for file watching (must be synchronous -
   // wires the watcher the renderer needs).
@@ -1128,7 +1123,7 @@ async function recoverTasksAfterPtyHostLoss(
 async function activateProject(context: IpcContext, project: Project): Promise<void> {
   if (isShuttingDown()) return;
   // A missing folder means the project was moved or renamed on disk.
-  // Skip activation entirely: ensureGitignore would recreate an empty
+  // Skip activation entirely: ensureLocalIgnores would recreate an empty
   // folder at the stale path, and session recovery would retire the
   // suspended session records because their cwds no longer exist.
   if (!fs.existsSync(project.path)) {
@@ -1141,7 +1136,7 @@ async function activateProject(context: IpcContext, project: Project): Promise<v
   }
   // Awaited (not fire-and-forget) to keep per-project sequencing
   // deterministic; this whole closure already runs in the background.
-  await ensureGitignore(project.path);
+  await ensureLocalIgnores(project.path);
   const repositories = coldOpenRepositories(timeSyncWork('project:activate-open-db', () => getProjectDb(project.id)));
 
   // See openProjectByPath: before anything can list Earlier.
@@ -1323,8 +1318,8 @@ export function registerProjectHandlers(context: IpcContext): void {
     context.currentProjectPath = project.path;
     context.projectRepo.updateLastOpened(id);
     // Fire-and-forget: nothing downstream reads its effect, it never rejects,
-    // and its git tracked-file probe must not block the switch critical path.
-    void ensureGitignore(project.path);
+    // and its file I/O must not block the switch critical path.
+    void ensureLocalIgnores(project.path);
 
     // Attach board config manager for file watching (must be synchronous -
     // wires the watcher the renderer needs).

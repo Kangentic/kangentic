@@ -13,6 +13,7 @@ import path from 'node:path';
 import os from 'node:os';
 import {
   ensureLocalGitExcludes,
+  readFileTracking,
   readSettingsFileTracking,
   resolveGitCommonDir,
   resolveGitDir,
@@ -188,6 +189,33 @@ describe('settings base directory', { timeout: 30_000 }, () => {
 
     expect(tracking).toBe('unknown');
     expect(settingsBaseDirectory(brokenWorktree, projectRoot, SETTINGS_FOLDER, tracking)).toBe(brokenWorktree);
+  });
+
+  it('asks git about the path it is given, not a settings path', async () => {
+    const { worktree } = createRepositoryAndWorktree();
+    fs.writeFileSync(path.join(worktree, 'kangentic.json'), '{}\n');
+
+    expect(await readFileTracking(worktree, 'kangentic.json')).toBe('untracked');
+
+    git(worktree, 'add', 'kangentic.json');
+    git(worktree, 'commit', '-m', 'board config');
+
+    expect(await readFileTracking(worktree, 'kangentic.json')).toBe('tracked');
+  });
+
+  it('reads unknown, not untracked, for a repository subfolder when git refuses the repository (exit 128)', async () => {
+    const { projectRoot } = createRepositoryAndWorktree();
+    const subfolder = path.join(projectRoot, 'packages', 'app');
+    fs.mkdirSync(subfolder, { recursive: true });
+    // A corrupt index makes git exit 128 for every index read.
+    fs.writeFileSync(path.join(projectRoot, '.git', 'index'), Buffer.from('garbage bytes, not an index'));
+    vi.stubEnv('GIT_CEILING_DIRECTORIES', '');
+
+    try {
+      expect(await readFileTracking(subfolder, 'kangentic.json')).toBe('unknown');
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('keeps the worktree when nobody asked git, since the root there is the overwrite to avoid', () => {

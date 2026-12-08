@@ -20,6 +20,7 @@ import { setRemoteProjectLookup } from '../../src/main/remote/host-paths';
 import { setHostAccessLookup, type HostAccess } from '../../src/main/remote/host-transfer';
 import type { HostCommandRequest } from '../../src/main/remote/protocol/messages';
 import { TransitionEngine } from '../../src/main/transition-engine/transition-engine';
+import { automationTaskView } from '../../src/main/transition-engine/agent-cwd';
 import type { ColumnAutomation, Swimlane, Task } from '../../src/shared/types';
 import { HOST_PROJECT, HOST_WORKTREE, SHELL_FOLDER, STAND_IN_WORKTREE } from './helpers/remote-project-fixture';
 
@@ -114,6 +115,28 @@ describe('TransitionEngine runs a remote project\'s script on the host', () => {
     expect(getShell).not.toHaveBeenCalled();
   });
 
+  // #1388: Done's enter rows run after the worktree was set aside, so a script there runs in the
+  // project checkout on the host, even when a failed removal left the task row naming the worktree.
+  it('runs a script on Done\'s On task enter in the host\'s project folder, with no worktree', async () => {
+    const done = new SwimlaneRepository(database).list().find((candidate) => candidate.role === 'done');
+    if (!done) throw new Error('The seeded board has no Done column');
+    const doneRow = new AutomationRepository(database).replaceForColumn(done.id, [{
+      name: 'Fast-forward',
+      type: 'run_script',
+      trigger: 'enter',
+      enabled: true,
+      config: { script: 'git merge --ff-only', timeoutMinutes: 1 },
+    }])[0];
+
+    const summary = await engineFor(SHELL_FOLDER).executeSingleAutomation(task, done, doneRow, options());
+
+    expect(summary.outcomes[0]).toMatchObject({ status: 'succeeded' });
+    expect(hostRequests).toHaveLength(1);
+    expect(hostRequests[0]).toMatchObject({ cwd: HOST_PROJECT });
+    expect(hostRequests[0].env?.KANGENTIC_WORKTREE_PATH ?? '').toBe('');
+    expect(hostRequests[0].env?.KANGENTIC_TITLE).toBe('Ship it');
+  });
+
   // Without it a local project's script would be sent to a host it does not have.
   it('leaves a project on this computer to its own shell, asking no host', async () => {
     setHostAccessLookup(() => { throw new Error('a host was asked'); });
@@ -125,5 +148,17 @@ describe('TransitionEngine runs a remote project\'s script on the host', () => {
     expect(getShell).toHaveBeenCalledTimes(1);
     expect(summary.outcomes[0].status).toBe('failed');
     expect(hostRequests).toEqual([]);
+  });
+});
+
+describe('automationTaskView', () => {
+  const task = { id: 'task-1', worktree_path: path.resolve('/mock/project/.kangentic/worktrees/12') } as Task;
+
+  // #1388: Done's enter group never trusts the row's worktree path, which a failed removal leaves set.
+  it('drops the worktree only for Done\'s On task enter', () => {
+    expect(automationTaskView(task, { role: 'done' }, 'enter').worktree_path).toBeNull();
+    expect(automationTaskView(task, { role: 'done' }, 'exit')).toBe(task);
+    expect(automationTaskView(task, { role: 'todo' }, 'enter')).toBe(task);
+    expect(automationTaskView(task, { role: null }, 'enter')).toBe(task);
   });
 });

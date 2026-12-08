@@ -58,7 +58,7 @@ import { getDevPortForTask } from '../dev-ports/dev-port-allocator';
 import { retireRecord } from './session-lifecycle';
 import { keepsSessionPermissionMode, resolveEffectivePermissionMode } from './spawn-preamble';
 import { resolveSpawnIntent } from './spawn-intent';
-import { agentCwdFor } from './agent-cwd';
+import { agentCwdFor, automationTaskView } from './agent-cwd';
 import { migrateResumeCwdIfRenamed } from './resume-cwd-migration';
 import { freshPromptRidesCommandLine, promptRidesCommandLine } from './resume-prompt-delivery';
 import { reconcileResumeAgentSessionId } from './resume-id-reconcile';
@@ -707,9 +707,11 @@ export class TransitionEngine {
     options: { fromColumn?: Swimlane | null; toColumn?: Swimlane | null },
     limits: ConditionCheckLimits,
   ): Promise<ConditionCheckResult> {
-    const templateVars = this.resolveGroupTemplateVars(task, column, trigger, options);
+    // The same view of the task the group itself gets (`automationTaskView`).
+    const groupTask = automationTaskView(task, column, trigger);
+    const templateVars = this.resolveGroupTemplateVars(groupTask, column, trigger, options);
     const outcome = await this.checkConditions(
-      this.conditionCheckInput(task, column, trigger, rows, templateVars, options),
+      this.conditionCheckInput(groupTask, column, trigger, rows, templateVars, options),
       limits,
       this.conditionCheckCall(task, column),
     );
@@ -730,7 +732,12 @@ export class TransitionEngine {
     if (!this.automationRunRepo) return empty;
 
     const config = this.getConfig();
-    const templateVars = this.resolveGroupTemplateVars(task, column, trigger, options);
+    // Done's enter rows run as a task with no worktree, in the project checkout.
+    // Every part of the group reads this view: the variables, the folder, the
+    // Condition check and the adapters' `context.task`.
+    const groupTask = automationTaskView(task, column, trigger);
+    const templateVars = this.resolveGroupTemplateVars(groupTask, column, trigger, options);
+    const cwd = agentCwdFor(groupTask, config.projectPath);
 
     return runAutomations({
       automations,
@@ -761,7 +768,7 @@ export class TransitionEngine {
         ? undefined
         : async (rows, limits) => {
           const outcome = await this.checkConditions(
-            this.conditionCheckInput(task, column, trigger, rows, templateVars, options),
+            this.conditionCheckInput(groupTask, column, trigger, rows, templateVars, options),
             limits,
             this.conditionCheckCall(task, column),
           );
@@ -770,16 +777,17 @@ export class TransitionEngine {
             : { ok: false, reason: outcome.reason, callId: outcome.callId ?? null };
         },
       context: {
-        task,
+        task: groupTask,
         column,
         fromColumn: options.fromColumn ?? null,
         toColumn: options.toColumn ?? null,
         trigger,
         // A script always runs task-relative now: its worktree, or the project
-        // checkout when it has none. The old `workingDir` setting existed to opt
-        // INTO the worktree, which is what happens by default here.
-        cwd: agentCwdFor(task, config.projectPath),
-        runOnHost: hostScriptRunner(config.projectPath, agentCwdFor(task, config.projectPath)),
+        // checkout when it has none (always, on Done's enter). The old
+        // `workingDir` setting existed to opt INTO the worktree, which is what
+        // happens by default here.
+        cwd,
+        runOnHost: hostScriptRunner(config.projectPath, cwd),
         projectId: config.projectId,
         projectPath: config.projectPath,
         projectName: config.projectName ?? null,

@@ -336,9 +336,10 @@ export class AntigravityCommandBuilder {
    *   per-launch MCP token - always excluded.
    * - `.agents/hooks.json` is excluded only when it does not already exist
    *   (Kangentic is creating it); a user-authored file keeps its visibility.
-   * - `.kangentic/` covers the workspace bridge copy in repos whose
-   *   committed .gitignore lacks the line Kangentic adds at project open
-   *   (a fresh worktree checks out only committed ignore rules).
+   * - `.kangentic/` covers the workspace bridge copy in a worktree, whose
+   *   `.kangentic/` has no ignore file of its own and whose committed
+   *   .gitignore may not list it. The project open's exclude block, which
+   *   also names it, is written once and a user may have deleted the line.
    */
   private seedGitExcludes(options: AntigravityCommandOptions): void {
     const patterns: string[] = [];

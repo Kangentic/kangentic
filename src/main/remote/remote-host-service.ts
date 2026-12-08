@@ -16,7 +16,8 @@ import type { HelperMethod, HelperRequestMap, HelperSessionRecord, HostFileSearc
 import { compareVersions } from '../../shared/announcements';
 import { assertSafeDestination } from './ssh-client';
 import { HOST_NOT_CONNECTED_SENTENCE, HOST_UNREACHABLE_ERROR_NAME, HostUnreachableError } from './link/host-unreachable-error';
-import { noteHostRequestWait } from './link/host-request-unanswered-error';
+import { noteHostRequestWait, type HostRequestLinkState } from './link/host-request-unanswered-error';
+import type { RemoteLinkState } from './link/remote-link';
 import { RefusalError } from '../../shared/refusal';
 
 export { assertSafeDestination, InvalidSshDestinationError } from './ssh-client';
@@ -113,6 +114,13 @@ export class HostProgramTooOldError extends RefusalError {
  */
 type ProgramVersion = { version: string | null };
 
+/** A host's link as its own reports said (`noteLinkState`): its state, and when it last came up and went down. */
+interface HostLinkView {
+  state: RemoteLinkState;
+  lastConnectedAt: number | null;
+  lastLeftConnectedAt: number | null;
+}
+
 export class RemoteHostService {
   private readonly infoByHost = new Map<string, HostInfo>();
   private readonly connected = new Set<string>();
@@ -125,8 +133,37 @@ export class RemoteHostService {
   private readonly lastConnectFailure = new Map<string, string>();
   /** The program each host runs, as its own `programInfo` last said. Absent: not asked since the link came up. */
   private readonly programByHost = new Map<string, ProgramVersion>();
+  /** Each host's link as its own reports said (`noteLinkState`): its state, and when it last came up and went down. */
+  private readonly linkByHost = new Map<string, HostLinkView>();
 
   constructor(private readonly deps: RemoteHostServiceDeps) {}
+
+  /**
+   * A link's report of its own state (the `remote-link` event). Kept only to say, on a request the host
+   * left unanswered, whether the link was up for its wait (`linkStateSince`), as a check on the link's own
+   * split of a drop from a slow host.
+   */
+  noteLinkState(hostId: string, state: RemoteLinkState): void {
+    const previous = this.linkByHost.get(hostId);
+    if (previous?.state === state) return;
+    const now = Date.now();
+    this.linkByHost.set(hostId, {
+      state,
+      lastConnectedAt: state === 'connected' ? now : previous?.lastConnectedAt ?? null,
+      lastLeftConnectedAt: state !== 'connected' && previous?.state === 'connected' ? now : previous?.lastLeftConnectedAt ?? null,
+    });
+  }
+
+  /** The link's state over a wait that began at `sentAt`, as its reports said. */
+  private linkStateSince(hostId: string, sentAt: number): HostRequestLinkState {
+    const link = this.linkByHost.get(hostId);
+    if (!link) return 'unknown';
+    if (link.state !== 'connected') return 'down';
+    // A drop in the millisecond the request was sent counts as during the wait. A connect in that
+    // millisecond does not, since the request was sent on the link it brought up.
+    const changedDuringWait = (link.lastLeftConnectedAt ?? -Infinity) >= sentAt || (link.lastConnectedAt ?? -Infinity) > sentAt;
+    return changedDuringWait ? 'dropped' : 'connected';
+  }
 
   /**
    * Whether the program on the host answers `method`. A development run (no version) answers all of them.
@@ -248,6 +285,7 @@ export class RemoteHostService {
     this.infoByHost.delete(hostId);
     this.lastConnectFailure.delete(hostId);
     this.programByHost.delete(hostId);
+    this.linkByHost.delete(hostId);
     await this.deps.send({ op: 'removeHost', hostId });
   }
 
@@ -434,9 +472,9 @@ export class RemoteHostService {
     } catch (error) {
       // By name: the router's refusal crosses the pty host's transport as a plain Error.
       if (error instanceof Error && error.name === HOST_UNREACHABLE_ERROR_NAME) throw this.notConnectedError(request.hostId, error);
-      // The copy that crossed the wire names neither the call nor the wait, so a launch report of a
-      // request the host never answered can say both (Sentry DESKTOP-4N).
-      noteHostRequestWait(error, { method: request.method, waitedMs: Date.now() - sentAt });
+      // The copy that crossed the wire names neither the call, the wait nor the link, so a launch report
+      // of a request the host never answered can say all three (Sentry DESKTOP-4N).
+      noteHostRequestWait(error, { method: request.method, waitedMs: Date.now() - sentAt, linkState: this.linkStateSince(request.hostId, sentAt) });
       throw error;
     }
   }

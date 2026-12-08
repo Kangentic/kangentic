@@ -31,7 +31,7 @@ import { RefusalError } from '../../../shared/refusal';
 import { isGitRepo } from '../../git/git-checks';
 import { isKangenticWorktree } from '../../git/kangentic-worktree-path';
 import { runGitWithTimeout } from '../../git/git-spawn';
-import { ensureGitignore } from '../../ipc/helpers/project-setup';
+import { ensureLocalIgnores } from '../../ipc/helpers/project-setup';
 import { notifyProjectListChanged } from '../../ipc/helpers/project-list-changed';
 import { resolveProjectDefaultBaseBranch } from '../../ipc/helpers/default-base-branch';
 import {
@@ -161,11 +161,12 @@ async function registerHere(
   const project = await registerLocalProject(context, folder, { name });
   // The project exists from here, so the sidebar hears of it even when a later step throws.
   try {
-    // After the create's refusals, so a refused folder's .gitignore is not edited,
-    // and before the MCP config and the local board file are written:
+    // After the create's refusals, so a refused folder's git exclude file is not
+    // edited, and before the MCP config and the local board file are written:
     // `.kangentic/` holds the MCP token (`mcp-config.json`) and must never show in
-    // the new repository's git status. It never rejects.
-    await ensureGitignore(folder);
+    // the new repository's git status. It never touches the tracked .gitignore,
+    // and it never rejects.
+    await ensureLocalIgnores(folder);
 
     const boardWarnings: string[] = [];
     let boardSource: RegisterProjectOutcome['board']['source'] = 'default columns';
@@ -419,8 +420,9 @@ async function branchExists(gitDirectory: string, branch: string): Promise<boole
 
 /**
  * Put the caller's base branch in `kangentic.local.json`, which outranks the team
- * file on this machine and which `ensureGitignore` keeps out of git. A local file
- * that exists and does not parse is left alone: its text is the user's.
+ * file on this machine and which `ensureLocalIgnores` keeps out of git through the
+ * repository's local exclude file. A local file that exists and does not parse is
+ * left alone: its text is the user's.
  * Returns a warning when the branch could not be written, else null.
  */
 function writeLocalBaseBranch(folder: string, branch: string): string | null {

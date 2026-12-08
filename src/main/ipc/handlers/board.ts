@@ -11,7 +11,7 @@ import type { AutomationRunAgainResult, BoardProfile, ShortcutConfig } from '../
 import type { IpcContext } from '../ipc-context';
 import { RefusalError } from '../../../shared/refusal';
 
-/** Trigger write-back if kangentic.json exists. */
+/** Schedule the write-back to kangentic.json, which creates the file when the project has none. */
 function triggerWriteBack(context: IpcContext): void {
   try {
     context.boardConfigManager.writeBack();

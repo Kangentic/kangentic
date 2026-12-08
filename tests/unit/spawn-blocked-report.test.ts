@@ -365,6 +365,16 @@ describe('a refused agent start', () => {
           () => new Error('outer', { cause: new Error('middle', { cause: namedError('HostUnreachableError') }) }),
           false,
         ],
+        [
+          'a host request whose wait ran out while the link was down',
+          () => Object.assign(namedError('HostRequestUnansweredError'), { code: 'HOST_LINK_DOWN' }),
+          true,
+        ],
+        [
+          'a host request whose wait ran out on a link that was up',
+          () => Object.assign(namedError('HostRequestUnansweredError'), { code: 'HOST_NO_ANSWER' }),
+          false,
+        ],
         ['an Error whose cause is itself', selfCaused, false],
         ['null', () => null, false],
         ['undefined', () => undefined, false],

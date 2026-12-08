@@ -101,7 +101,7 @@ Kangentic supports shareable board configuration via JSON files in the project r
 ### Two-File System
 
 - **`kangentic.json`** -- the team file. Committed to git and shared with all collaborators. Contains the canonical board layout.
-- **`kangentic.local.json`** -- the personal overrides file. Auto-added to `.gitignore`. Contains per-user customizations (colors, icons, extra columns) that merge on top of the team file.
+- **`kangentic.local.json`** -- the personal overrides file. Kept out of git through the clone's `.git/info/exclude`, never the tracked `.gitignore`. Contains per-user customizations (colors, icons, extra columns) that merge on top of the team file.
 
 When both files exist, `kangentic.local.json` is merged over `kangentic.json` by matching columns by ID. An unmatched local entry with a `name` is inserted before the Done column; an unmatched entry with no `name` is ignored. A column's automations merge as a WHOLE list, not row by row: a local column that declares `automations` replaces the team file's list for that column outright, because an ordered list has no stable key to merge a row against once names can change.
 
@@ -474,7 +474,8 @@ carry it: `finalLine`, a string `condition`, the `send_command` type and its `co
 message's mode), `permissionStrategy` and the old `permissionMode` values, and
 the top-level `actions` and `transitions`. All are version 1. In a file at or below that version the
 key is converted: a plain string under `condition` is an Agent evaluation, and a `finalLine` is a
-Text match of one pattern whose leading `!` is taken off. The export writes none of them and stamps
+Text match of one pattern whose leading `!` is taken off. An `autoCommand` on To Do or Done is the
+exception: neither column can run a message, so it is skipped with no warning. The export writes none of them and stamps
 the version its keys need, and the open-time export runs right after the apply. So the first open by an
 updated build rewrites the file in the newest format, a one-time diff in a tracked file. In a file
 of a later version, a legacy key is retired and is never silently ignored. A retired guard or
@@ -504,6 +505,11 @@ board:
   what the migration did to the same row in the database.
 - A row filed under a trigger its type does not run on (a `move_to_column` row in `onEnter` or
   `onExit`) is skipped: it would run inside the move that fired it.
+- A row To Do or Done can never run (any `onTurnEnd` row there, a type other than Notify and
+  Webhook in To Do's `onEnter`, or other than those and Run script in Done's) is skipped with no
+  warning, and the open's write-back drops it from the file. Neither the Column Manager nor
+  `kangentic_set_automations` adds such a row, so one in the file is a hand edit or a row an
+  older build saved.
 - A `maxRuns` below 1 reads as off, and a fraction is rounded down. Each one warns, since the MCP
   writer refuses both. A blank `condition`, `condition.text` or `finalLine` reads as off with no
   warning.

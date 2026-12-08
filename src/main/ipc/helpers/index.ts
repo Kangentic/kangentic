@@ -5,7 +5,7 @@ export { getProjectRepos } from './project-repos';
 // side-effectful helpers (getProjectRepos, ensureTaskWorktree, ...). Importing
 // the pure resolver from the submodule keeps those tests exercising the real
 // implementation instead of forcing every mock to re-declare it.
-export { ensureGitignore } from './project-setup';
+export { ensureLocalIgnores } from './project-setup';
 export {
   ensureTaskWorktree,
   ensureTaskBranchCheckout,

@@ -16,6 +16,7 @@ import { codexHomeDir } from './config-toml';
 import { parseCodexRateLimits } from './rate-limits';
 import { cliPathForTarget, placeFromStored, type CliPlace } from '../../shared/cli-target';
 import { pathStoreEvidence } from '../../shared/store-evidence';
+import { nextFirstMessageScanDelayMs } from '../../shared/first-message-scan';
 
 /**
  * Parser for Codex CLI's native session history files (rollout JSONL).
@@ -47,74 +48,76 @@ import { pathStoreEvidence } from '../../shared/store-evidence';
  */
 export class CodexSessionHistoryParser {
   /**
-   * Scan `~/.codex/sessions/<today>/` for a rollout file whose
-   * `session_meta` says it was created by our spawn, and return its
-   * embedded session UUID. The only capture path that works on
-   * Codex 0.118 (no PTY output, no hook support).
+   * Scan Codex's `sessions/<today>/` and `<yesterday>/` (UTC) for a rollout
+   * whose `session_meta` says it was made by this spawn, and return its
+   * session UUID. The only capture path for a Codex whose hooks did not load
+   * and whose banner names no id.
    *
-   * Two-stage filter:
-   *   1. mtime >= spawnedAt - 30s    (cheap pre-filter; avoids
-   *      reading every historical rollout file, wide enough to not
-   *      miss fresh writes on slow disks)
-   *   2. session_meta.payload.timestamp is within ±1s of spawnedAt
-   *      AND session_meta.payload.cwd matches our cwd
+   * Codex makes the rollout at the first turn, and a Command Terminal has no
+   * opening prompt, so the file appears whenever its user first types. The poll
+   * therefore runs until `shouldContinue` answers no or the capture ceiling
+   * passes, at the pace `nextFirstMessageScanDelayMs` sets. It stopped after
+   * about 10 s, so a first message sent later was never captured (Sentry
+   * DESKTOP-36 on 0.70.0, a hook-less Codex 0.162.1 typed into after that).
    *
-   * The `payload.timestamp` is set ONCE by Codex when the session
-   * starts, so it is immune to mtime drift from subsequent event
-   * appends. That matters because an actively-running prior Codex
-   * session in the same cwd would keep bumping its rollout mtime
-   * forward, and an mtime-only filter would pick it instead of
-   * ours. Combined with cwd matching, this gives us a precise
-   * "file created by this exact spawn" check.
+   * Two filters:
+   *   1. mtime >= spawnedAt - 30 s, a cheap pre-filter wide enough for a
+   *      slow disk.
+   *   2. `session_meta.payload.timestamp` within [spawnedAt - 1 s,
+   *      spawnedAt + 30 s], and `session_meta.payload.cwd` this cwd.
    *
-   * Known limitation: two concurrent spawns in the same cwd (no
-   * worktrees) within 1s of each other could both match - use
-   * worktrees for reliable concurrent task support.
+   * The `payload.timestamp` is written once, so a prior Codex still running in
+   * the same cwd, whose appends keep its mtime fresh, never matches. It is the
+   * launch time even when the rollout appears at a first turn minutes later
+   * (measured on 0.171.0, see `storeEvidence`), so the 30 s bound passes a late
+   * first message and keeps out a sibling started later in the same folder.
+   * That bound is why the adapter declares `filesystemMatchWithinSpawnWindow`.
+   *
+   * A rollout another session claimed (`claimedSessionIds`) is passed over by
+   * its name, so a scan that runs this long never takes a sibling's. Each file
+   * is stat'd and read at most once per scan: one ruled out by its age or its
+   * complete first line stays ruled out, since neither changes, and only a first
+   * line with no newline yet is read again. A poll over a full day's folder then
+   * costs one readdir per folder.
+   *
+   * Known limitation: two spawns in the same cwd within about a second of each
+   * other could both match. The manager drops such a match
+   * (`SessionIdManager.folderMatchConflict`).
    */
   static async captureSessionIdFromFilesystem(options: {
     spawnedAt: Date;
     cwd: string;
     cliTarget?: StoredCliTarget | null;
+    /** For tests. Without it the ceiling and `shouldContinue` end the poll. */
     maxAttempts?: number;
+    shouldContinue?: () => boolean;
+    claimedSessionIds?: () => ReadonlySet<string>;
   }): Promise<string | null> {
-    const spawnedAtMs = options.spawnedAt.getTime();
-    const mtimeFloorMs = spawnedAtMs - 30_000;       // coarse pre-filter
-    const sessionCreatedFloorMs = spawnedAtMs - 1000; // precise ±1s window
-    const sessionCreatedCeilMs = spawnedAtMs + 30_000;
     // A Codex in a WSL distro writes its rollouts in the distro's home and
     // records the cwd it was given, the `/mnt` form of ours.
     const place = placeFromStored(options.cliTarget ?? null);
     // A Codex on an SSH host writes its rollouts there, and this computer's mirror of the host's
-    // home is empty, so nothing can appear: answer at once instead of polling for 10 s.
+    // home is empty, so nothing can appear: answer at once instead of polling.
     if (place?.kind === 'ssh') return null;
-    const normalizedCwd = normalizeCwdForCompare(cliPathForTarget(options.cwd, place));
-    // rollout-<ISO-timestamp>-<UUID>.jsonl
-    const pattern = /^rollout-.*-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jsonl$/;
-    const directories = Array.from(new Set([codexSessionsDirForToday(place), codexSessionsDirForYesterday(place)]));
-
-    const maxAttempts = options.maxAttempts ?? 20; // ~10s at 500ms intervals
+    const spawnedAtMs = options.spawnedAt.getTime();
+    const matchWindow: RolloutMatchWindow = {
+      normalizedCwd: normalizeCwdForCompare(cliPathForTarget(options.cwd, place)),
+      mtimeFloorMs: spawnedAtMs - 30_000,
+      createdFloorMs: spawnedAtMs - 1000,
+      createdCeilMs: spawnedAtMs + 30_000,
+    };
+    const ruledOut = new Set<string>();
+    const maxAttempts = options.maxAttempts ?? Infinity;
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
-      for (const directory of directories) {
-        const entries = safeReaddirWithStats(directory)
-          .filter((entry) => pattern.test(entry.name) && entry.mtimeMs >= mtimeFloorMs);
-
-        for (const entry of entries) {
-          const candidateId = entry.name.match(pattern)![1];
-          const meta = readSessionMeta(path.join(directory, entry.name));
-          if (!meta || meta.id !== candidateId) continue;
-          // A subagent's rollout: its id would resume the child, not the session.
-          if (meta.isSubagent) continue;
-          if (normalizeCwdForCompare(meta.cwd) !== normalizedCwd) continue;
-          // Authoritative filter: session_meta timestamp must fall
-          // within the spawn window. This excludes old still-running
-          // sessions in the same cwd whose mtime is fresh due to
-          // ongoing appends but whose session_meta is historical.
-          if (meta.createdAtMs < sessionCreatedFloorMs) continue;
-          if (meta.createdAtMs > sessionCreatedCeilMs) continue;
-          return candidateId;
-        }
-      }
-      await sleep(500);
+      // Read each pass: a scan this long can cross UTC midnight.
+      const directories = Array.from(new Set([codexSessionsDirForToday(place), codexSessionsDirForYesterday(place)]));
+      const found = findSpawnRollout(directories, matchWindow, ruledOut, options.claimedSessionIds?.());
+      if (found) return found;
+      if (attempt + 1 >= maxAttempts) return null;
+      const delayMs = nextFirstMessageScanDelayMs(spawnedAtMs);
+      if (delayMs === null) return null;
+      await sleep(delayMs);
+      if (options.shouldContinue && !options.shouldContinue()) return null;
     }
     return null;
   }
@@ -573,34 +576,179 @@ export function findMatchingFile(directory: string, pattern: RegExp): string | n
   return match ? path.join(directory, match) : null;
 }
 
+/** rollout-<ISO-timestamp>-<UUID>.jsonl */
+const ROLLOUT_FILE_PATTERN = /^rollout-.*-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jsonl$/;
+
+/** The longest `session_meta` line read. Past it the file is not read as a rollout. */
+const SESSION_META_LINE_CAP_BYTES = 4 * 1024 * 1024;
+const FIRST_LINE_READ_CHUNK_BYTES = 64 * 1024;
+
 /**
- * Parse `session_meta.payload.{id,cwd,timestamp}` from the first
- * line of a rollout JSONL. Returns null on any I/O or parse
- * failure so callers can "skip this candidate, try the next one".
- * Only called on mtime-fresh files, which are small enough to
- * read whole. `createdAtMs` is parsed from `payload.timestamp`
- * (ISO8601 string written once by Codex at session start) and is
- * the authoritative "when did this session begin" value.
+ * `session_meta.payload.{id,cwd,timestamp}` from a rollout's first line.
+ * `createdAtMs` is parsed from `payload.timestamp` (ISO8601 string written once
+ * by Codex at session start) and is the authoritative "when did this session
+ * begin" value.
  *
  * `isSubagent`: a `spawn_agent` child keeps a rollout of its own beside its
  * parent's, in the same cwd and seconds later, and says so with
  * `parent_thread_id` and `source.subagent` (measured on 0.171.0).
  */
-function readSessionMeta(filePath: string): { id: string; cwd: string; createdAtMs: number; isSubagent: boolean } | null {
+interface SessionMeta {
+  id: string;
+  cwd: string;
+  createdAtMs: number;
+  isSubagent: boolean;
+}
+
+/**
+ * What a rollout's first line says. `pending` while the line has no newline yet
+ * or the file cannot be read, so a later read may still find a `session_meta`.
+ * `not_session` for a complete line that is not one, or a line past the cap,
+ * neither of which a later read changes.
+ */
+type SessionMetaRead =
+  | { kind: 'meta'; meta: SessionMeta }
+  | { kind: 'pending' }
+  | { kind: 'not_session' };
+
+/** The rollout's `session_meta`, or null for any file that has none now. */
+function readSessionMeta(filePath: string): SessionMeta | null {
+  const read = readSessionMetaOf(filePath);
+  return read.kind === 'meta' ? read.meta : null;
+}
+
+function readSessionMetaOf(filePath: string): SessionMetaRead {
+  const firstLine = readFirstLine(filePath);
+  if (firstLine.kind === 'unreadable') return { kind: 'pending' };
+  if (firstLine.kind === 'over_cap') return { kind: 'not_session' };
+  const meta = parseSessionMeta(firstLine.text);
+  if (meta) return { kind: 'meta', meta };
+  return firstLine.complete ? { kind: 'not_session' } : { kind: 'pending' };
+}
+
+function parseSessionMeta(line: string): SessionMeta | null {
+  let parsed: unknown;
   try {
-    const content = fs.readFileSync(filePath, 'utf-8');
-    const firstLine = content.slice(0, content.indexOf('\n') + 1 || content.length);
-    const parsed: unknown = JSON.parse(firstLine);
-    if (!isRecord(parsed) || parsed.type !== 'session_meta' || !isRecord(parsed.payload)) return null;
-    const { id, cwd, timestamp, parent_thread_id: parentThreadId, source } = parsed.payload;
-    if (typeof id !== 'string' || typeof cwd !== 'string' || typeof timestamp !== 'string') return null;
-    const createdAtMs = Date.parse(timestamp);
-    if (!Number.isFinite(createdAtMs)) return null;
-    const isSubagent = typeof parentThreadId === 'string' || (isRecord(source) && 'subagent' in source);
-    return { id, cwd, createdAtMs, isSubagent };
+    parsed = JSON.parse(line);
   } catch {
+    // report-ok: a line that is not JSON has no session_meta; the caller decides whether a later read can differ.
     return null;
   }
+  if (!isRecord(parsed) || parsed.type !== 'session_meta' || !isRecord(parsed.payload)) return null;
+  const { id, cwd, timestamp, parent_thread_id: parentThreadId, source } = parsed.payload;
+  if (typeof id !== 'string' || typeof cwd !== 'string' || typeof timestamp !== 'string') return null;
+  const createdAtMs = Date.parse(timestamp);
+  if (!Number.isFinite(createdAtMs)) return null;
+  const isSubagent = typeof parentThreadId === 'string' || (isRecord(source) && 'subagent' in source);
+  return { id, cwd, createdAtMs, isSubagent };
+}
+
+type FirstLineRead =
+  | { kind: 'line'; text: string; complete: boolean }
+  | { kind: 'over_cap' }
+  | { kind: 'unreadable' };
+
+/**
+ * The file's first line, read in chunks up to its newline (`complete`), or the
+ * whole file when it has none yet. A rollout grows for as long as its session
+ * runs, so reading it whole to get one line cost a busy session's full
+ * transcript on every poll. The line itself can be long: a recent
+ * `session_meta` carries the base instructions and the project's AGENTS.md.
+ */
+function readFirstLine(filePath: string): FirstLineRead {
+  let descriptor: number | null = null;
+  try {
+    descriptor = fs.openSync(filePath, 'r');
+    const chunks: Buffer[] = [];
+    let totalBytes = 0;
+    while (totalBytes < SESSION_META_LINE_CAP_BYTES) {
+      // Unsafe is fine: only the bytes `readSync` wrote are kept.
+      const chunk = Buffer.allocUnsafe(FIRST_LINE_READ_CHUNK_BYTES);
+      const bytesRead = fs.readSync(descriptor, chunk, 0, chunk.length, totalBytes);
+      if (bytesRead === 0) break;
+      const newline = chunk.subarray(0, bytesRead).indexOf(0x0a);
+      if (newline >= 0) {
+        chunks.push(chunk.subarray(0, newline));
+        return { kind: 'line', text: Buffer.concat(chunks).toString('utf-8'), complete: true };
+      }
+      chunks.push(chunk.subarray(0, bytesRead));
+      totalBytes += bytesRead;
+    }
+    return totalBytes < SESSION_META_LINE_CAP_BYTES
+      ? { kind: 'line', text: Buffer.concat(chunks).toString('utf-8'), complete: false }
+      : { kind: 'over_cap' };
+  } catch {
+    // report-ok: a rollout that vanished or cannot be opened is skipped as a candidate, and the next poll reads it again.
+    return { kind: 'unreadable' };
+  } finally {
+    if (descriptor !== null) fs.closeSync(descriptor);
+  }
+}
+
+/** What a rollout must match to be this spawn's (`captureSessionIdFromFilesystem`). */
+interface RolloutMatchWindow {
+  normalizedCwd: string;
+  mtimeFloorMs: number;
+  createdFloorMs: number;
+  createdCeilMs: number;
+}
+
+/**
+ * One pass of the capture scan: the id of a rollout in these folders that this
+ * spawn made, or null. A file ruled out by its age or its first line joins
+ * `ruledOut` (its full path) and is never stat'd or read again by this scan.
+ * Neither changes: a file last written before the floor existed before the
+ * spawn, and a complete first line is written once. A first line with no
+ * newline yet is read again on the next pass. A claimed id is skipped by its
+ * name and not remembered.
+ */
+function findSpawnRollout(
+  directories: readonly string[],
+  matchWindow: RolloutMatchWindow,
+  ruledOut: Set<string>,
+  claimedSessionIds: ReadonlySet<string> | undefined,
+): string | null {
+  for (const directory of directories) {
+    let names: string[];
+    try {
+      names = fs.readdirSync(directory);
+    } catch {
+      // report-ok: no folder yet (the first Codex run of a UTC day) is the answer for this pass.
+      continue;
+    }
+    for (const name of names) {
+      const nameMatch = ROLLOUT_FILE_PATTERN.exec(name);
+      if (!nameMatch) continue;
+      const candidateId = nameMatch[1];
+      if (claimedSessionIds?.has(candidateId)) continue;
+      const filePath = path.join(directory, name);
+      if (ruledOut.has(filePath)) continue;
+      let mtimeMs: number;
+      try {
+        mtimeMs = fs.statSync(filePath).mtimeMs;
+      } catch {
+        // report-ok: the file vanished between readdir and stat, so it is no candidate.
+        continue;
+      }
+      if (mtimeMs < matchWindow.mtimeFloorMs) {
+        ruledOut.add(filePath);
+        continue;
+      }
+      const read = readSessionMetaOf(filePath);
+      if (read.kind === 'pending') continue;
+      const meta = read.kind === 'meta' ? read.meta : null;
+      // A subagent's rollout: its id would resume the child, not the session.
+      const ownSpawn = meta !== null
+        && meta.id === candidateId
+        && !meta.isSubagent
+        && normalizeCwdForCompare(meta.cwd) === matchWindow.normalizedCwd
+        && meta.createdAtMs >= matchWindow.createdFloorMs
+        && meta.createdAtMs <= matchWindow.createdCeilMs;
+      if (ownSpawn) return candidateId;
+      ruledOut.add(filePath);
+    }
+  }
+  return null;
 }
 
 /**
@@ -615,9 +763,8 @@ function normalizeCwdForCompare(raw: string): string {
 
 /**
  * Read a directory and return each entry as `{ name, mtimeMs }`,
- * skipping anything that fails to stat. Used by
- * `captureSessionIdFromFilesystem` so it can filter by mtime without
- * doing a second round of syscalls per candidate. Returns an empty
+ * skipping anything that fails to stat. Used by `hasRolloutCreatedSince`
+ * so it can filter by mtime before reading a candidate. Returns an empty
  * array when the directory does not exist (e.g. first-ever Codex run
  * on a new UTC day).
  */
@@ -656,12 +803,11 @@ function hasRolloutCreatedSince(
   spawnedAtMs: number,
   claimedSessionIds?: ReadonlySet<string>,
 ): boolean {
-  const pattern = /^rollout-.*-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jsonl$/;
   for (const directory of directories) {
     const entries = safeReaddirWithStats(directory)
-      .filter((entry) => pattern.test(entry.name) && entry.mtimeMs >= spawnedAtMs - 30_000);
+      .filter((entry) => ROLLOUT_FILE_PATTERN.test(entry.name) && entry.mtimeMs >= spawnedAtMs - 30_000);
     for (const entry of entries) {
-      const fileSessionId = entry.name.match(pattern)![1];
+      const fileSessionId = entry.name.match(ROLLOUT_FILE_PATTERN)![1];
       if (claimedSessionIds?.has(fileSessionId)) continue;
       const meta = readSessionMeta(path.join(directory, entry.name));
       if (!meta || meta.id !== fileSessionId) continue;

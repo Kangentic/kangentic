@@ -109,6 +109,21 @@ describe('a link reporting its state', () => {
     sessionManager.emit('remote-link', { hostId: 'host-1', state: 'connected', detail: null });
     expect(hosting.status.get('host-1')?.state).toBe('connected');
   });
+
+  it('hands each state to the host service, which is the only feed of its view of the link', () => {
+    const sessionManager = makeSessionManager();
+    const hosting = createRemoteHosting({
+      sessionManager: sessionManager as never,
+      projects: () => projectsOf([]),
+      log: () => undefined,
+    });
+    const noteLinkState = vi.spyOn(hosting.hostService, 'noteLinkState');
+
+    sessionManager.emit('remote-link', { hostId: 'host-1', state: 'reconnecting', detail: 'the host went away' });
+    sessionManager.emit('remote-link', { hostId: 'host-1', state: 'connected', detail: null });
+
+    expect(noteLinkState.mock.calls).toEqual([['host-1', 'reconnecting'], ['host-1', 'connected']]);
+  });
 });
 
 describe('resolving a project path to its remote', () => {

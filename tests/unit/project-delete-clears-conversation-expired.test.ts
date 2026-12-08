@@ -92,7 +92,7 @@ vi.mock('../../src/main/config/apply-runtime-config', () => ({
 }));
 
 vi.mock('../../src/main/ipc/helpers', () => ({
-  ensureGitignore: vi.fn(async () => {}),
+  ensureLocalIgnores: vi.fn(async () => {}),
   reapTaskLeftovers: vi.fn(async () => ({ tasksLeftRunningInWorktree: new Set<string>() })),
   leftoverSweepOptions: vi.fn(() => ({ stoppingEnabled: () => true, onReport: () => {} })),
 }));

@@ -7,3 +7,5 @@ export { SidebarCommandTerminalIndicator } from './SidebarCommandTerminalIndicat
 export { SidebarFooterActions } from './SidebarFooterActions';
 export { SidebarBackgroundMenu } from './SidebarBackgroundMenu';
 export { useSidebarDragDrop } from './useSidebarDragDrop';
+export { SidebarDropSlot } from './SidebarDropSlot';
+export { UNGROUPED_CONTAINER } from './sidebar-drop';

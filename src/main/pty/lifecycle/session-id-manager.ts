@@ -202,6 +202,8 @@ export class SessionIdManager {
     agentName: string;
     spawnedAt: number;
     filesystemScan: FilesystemScanOutcome;
+    /** The adapter's `filesystemMatchWithinSpawnWindow`: its scan cannot take a session started a minute later. */
+    matchWithinSpawnWindow: boolean;
     /** The spawn's PTY exited (a suspend, a crash, the agent's own exit). Its folder scan stops. */
     exited: boolean;
   }>();
@@ -242,6 +244,7 @@ export class SessionIdManager {
       agentName,
       spawnedAt: spawnedAt.getTime(),
       filesystemScan: (strategy.fromFilesystem ? 'pending' : 'none') as FilesystemScanOutcome,
+      matchWithinSpawnWindow: strategy.filesystemMatchWithinSpawnWindow === true,
       exited: false,
     };
     this.spawns.set(sessionId, spawnEntry);
@@ -482,7 +485,9 @@ export class SessionIdManager {
       // A scan that waits for a first message (Kimi's, up to the ceiling) can see
       // a sibling's session however far apart the two started. So a sibling still
       // scanning, or one that dropped its own match and has not reached the
-      // ceiling, could own this match too.
+      // ceiling, could own this match too. Not one whose scan only matches a
+      // session made near its own spawn (Codex's), which the check above covers.
+      if (other.matchWithinSpawnWindow) continue;
       const siblingStillScanning = other.filesystemScan === 'pending'
         || (other.filesystemScan === 'dropped' && Date.now() - other.spawnedAt < SESSION_ID_CAPTURE_CEILING_MS);
       if (siblingStillScanning) {

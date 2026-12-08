@@ -12,7 +12,7 @@ import type { HelperServer } from '../../src/main/remote/helper/helper-server';
 import type { HelperSessionRecord } from '../../src/main/remote/protocol/messages';
 import { dialHelper, makeHelperRig, settle, spawnParams, type HelperRig } from './helpers/remote-link-rig';
 import { createFakeRendererPort, receivedOutput } from './helpers/fake-renderer-port';
-import { isHostLinkStoppedError } from '../../src/main/remote/link/host-request-unanswered-error';
+import { isHostLinkDownError, isHostLinkStoppedError } from '../../src/main/remote/link/host-request-unanswered-error';
 import { fromPtyHostError, toPtyHostError } from '../../src/main/pty/host/protocol';
 
 const FAST = { initialDelayMs: 100, maxDelayMs: 400 };
@@ -350,6 +350,145 @@ describe('RemoteLink state reports and a link that was stopped', () => {
 
     expect(rejected).toMatchObject({ name: 'HostRequestUnansweredError', code: 'HOST_LINK_STOPPED' });
     expect(isHostLinkStoppedError(fromPtyHostError(toPtyHostError(rejected)))).toBe(true);
+  });
+
+  // A request stays pending across a drop and rejects on its own timer. One whose wait ran out while the
+  // link was down never had a host to answer it, so it says so, and a launch report reads it as the
+  // drop it is (Sentry DESKTOP-4N on 0.69.0: a `pathPresence` that sat out its 30 s while the link
+  // reconnected filed as a slow host).
+  describe('a request whose wait runs out', () => {
+    async function linkWithReachability(helper: HelperRig, requestTimeoutMs: number): Promise<{ link: RemoteLink; reachability: { reachable: boolean } }> {
+      const reachability = { reachable: true };
+      const link = new RemoteLink({
+        identity: identity('boot-1'),
+        connect: async () => {
+          if (!reachability.reachable) throw new Error('the host is out of reach');
+          return dialHelper(helper);
+        },
+        reconnect: FAST,
+        requestTimeoutMs,
+      });
+      teardown.push(() => link.stop());
+      link.start();
+      await settle();
+      expect(link.state).toBe('connected');
+      return { link, reachability };
+    }
+
+    function spawnHeld(link: RemoteLink): Promise<unknown> {
+      return link.request('spawn', { ...spawnParams('s1', 'task-1'), ptyId: 1, sentAtMs: Date.now() }).then(() => null, (error: unknown) => error);
+    }
+
+    it('says the link was down when it dropped and stayed down for the wait, which holds across the pty host transport', async () => {
+      const helper = makeHelperRig(1);
+      teardown.push(() => helper.helper.dispose());
+      const held = holdCoreSpawns(helper.helper);
+      teardown.push(() => held.release());
+      const { link, reachability } = await linkWithReachability(helper, 2_000);
+
+      const rejection = spawnHeld(link);
+      await settle();
+      reachability.reachable = false;
+      helper.linkStreams.at(-1)?.destroy();
+      await settle(2_500);
+
+      const rejected = await rejection;
+      expect(link.state).not.toBe('connected');
+      expect(rejected).toMatchObject({ name: 'HostRequestUnansweredError', code: 'HOST_LINK_DOWN' });
+      expect(isHostLinkDownError(fromPtyHostError(toPtyHostError(rejected)))).toBe(true);
+    });
+
+    it('says the link was down when it came back with less of the wait left than it was gone for', async () => {
+      const helper = makeHelperRig(1);
+      teardown.push(() => helper.helper.dispose());
+      const held = holdCoreSpawns(helper.helper);
+      teardown.push(() => held.release());
+      const { link, reachability } = await linkWithReachability(helper, 4_000);
+
+      const rejection = spawnHeld(link);
+      await settle();
+      reachability.reachable = false;
+      helper.linkStreams.at(-1)?.destroy();
+      await settle(3_000);
+      reachability.reachable = true;
+      await settle(1_500);
+
+      expect(link.state).toBe('connected');
+      expect(await rejection).toMatchObject({ name: 'HostRequestUnansweredError', code: 'HOST_LINK_DOWN' });
+    });
+
+    it('says the link was down for a request made while it was already down, when it came back with the wait half gone', async () => {
+      const helper = makeHelperRig(1);
+      teardown.push(() => helper.helper.dispose());
+      const held = holdCoreSpawns(helper.helper);
+      teardown.push(() => held.release());
+      const { link, reachability } = await linkWithReachability(helper, 4_000);
+
+      reachability.reachable = false;
+      helper.linkStreams.at(-1)?.destroy();
+      await settle(200);
+      expect(link.state).not.toBe('connected');
+      const rejection = spawnHeld(link);
+      await settle(2_500);
+      reachability.reachable = true;
+      await settle(1_500);
+
+      expect(link.state).toBe('connected');
+      expect(await rejection).toMatchObject({ name: 'HostRequestUnansweredError', code: 'HOST_LINK_DOWN' });
+    });
+
+    it('adds up the time the link was down across drops that are each under half the wait', async () => {
+      const helper = makeHelperRig(1);
+      teardown.push(() => helper.helper.dispose());
+      const held = holdCoreSpawns(helper.helper);
+      teardown.push(() => held.release());
+      const { link, reachability } = await linkWithReachability(helper, 6_000);
+
+      const rejection = spawnHeld(link);
+      await settle();
+      for (let drop = 0; drop < 2; drop += 1) {
+        reachability.reachable = false;
+        helper.linkStreams.at(-1)?.destroy();
+        await settle(2_100);
+        reachability.reachable = true;
+        await settle(600);
+        expect(link.state).toBe('connected');
+      }
+      await settle(1_000);
+
+      expect(await rejection).toMatchObject({ name: 'HostRequestUnansweredError', code: 'HOST_LINK_DOWN' });
+    });
+
+    it('stays a host with no answer when the link was up the whole wait', async () => {
+      const helper = makeHelperRig(1);
+      teardown.push(() => helper.helper.dispose());
+      const held = holdCoreSpawns(helper.helper);
+      teardown.push(() => held.release());
+      const { link } = await linkWithReachability(helper, 2_000);
+
+      const rejection = spawnHeld(link);
+      await settle(2_500);
+
+      expect(await rejection).toMatchObject({ name: 'HostRequestUnansweredError', code: 'HOST_NO_ANSWER' });
+    });
+
+    it('stays a host with no answer after a brief drop the link came back from', async () => {
+      const helper = makeHelperRig(1);
+      teardown.push(() => helper.helper.dispose());
+      const held = holdCoreSpawns(helper.helper);
+      teardown.push(() => held.release());
+      const { link } = await linkWithReachability(helper, 4_000);
+
+      const rejection = spawnHeld(link);
+      await settle();
+      helper.linkStreams.at(-1)?.destroy();
+      await settle(4_500);
+
+      expect(link.state).toBe('connected');
+      const rejected = await rejection;
+      expect(rejected).toMatchObject({ name: 'HostRequestUnansweredError', code: 'HOST_NO_ANSWER' });
+      expect(isHostLinkDownError(rejected)).toBe(false);
+    });
   });
 
   it('still reports reconnecting when a running link drops', async () => {

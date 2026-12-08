@@ -1489,6 +1489,48 @@ describe('planColumnAutomations name dedup', () => {
   });
 });
 
+// #1388: neither the Column Manager nor kangentic_set_automations adds a row To Do or Done can
+// never run, so one in the file is a hand edit or a row an older build saved. It is dropped with
+// no warning, and the open's write-back then leaves it out of the file.
+describe('planColumnAutomations on To Do and Done', () => {
+  it.each(['todo', 'done'] as const)('skips a retired autoCommand on %s, whose message nothing could run', (role) => {
+    const plan = planColumnAutomations({ name: 'System', role, autoCommand: '/tidy' } as BoardColumnConfig, { formatVersion: 1 });
+
+    expect(plan).toEqual({ rows: [], warnings: [], keepExisting: false });
+  });
+
+  it('skips a row the column can never run, silently, and keeps the rows it can', () => {
+    const plan = planColumnAutomations({
+      name: 'Done',
+      role: 'done',
+      automations: {
+        onEnter: [
+          { name: 'Ask', type: 'send_message', message: 'Summarize' },
+          { name: 'Fast-forward', type: 'run_script', script: 'git merge --ff-only' },
+          { name: 'Ping', type: 'notify', title: 'Shipped' },
+        ],
+        onTurnEnd: [{ name: 'Late', type: 'notify', title: 'Never' }],
+        onExit: [{ name: 'Reopened', type: 'send_message', message: 'Welcome back' }],
+      },
+    });
+
+    expect(plan.rows.map((row) => `${row.trigger}:${row.name}`)).toEqual(['enter:Fast-forward', 'enter:Ping', 'exit:Reopened']);
+    expect(plan.warnings).toEqual([]);
+    expect(plan.keepExisting).toBeFalsy();
+  });
+
+  it('skips Run script on To Do\'s onEnter, which has no worktree to run in', () => {
+    const plan = planColumnAutomations({
+      name: 'To Do',
+      role: 'todo',
+      automations: { onEnter: [{ name: 'Build', type: 'run_script', script: 'npm test' }] },
+    });
+
+    expect(plan.rows).toEqual([]);
+    expect(plan.warnings).toEqual([]);
+  });
+});
+
 // Also with no database underneath it: the DESKTOP-1H throw lives in the planner.
 describe('planColumnAutomations with a malformed container', () => {
   function planFor(automations: unknown) {

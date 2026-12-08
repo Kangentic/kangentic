@@ -4,6 +4,7 @@ import type {
   AutomationType,
   BoardAutomationConfig,
   BoardColumnConfig,
+  SwimlaneRole,
   TextMatchSource,
 } from '../../../shared/types';
 import { DEFAULT_PRIORITY_CONFIG } from '../../../shared/types';
@@ -20,6 +21,7 @@ import {
   isAutomationType,
   isRetiredActionType,
   isTypeOfferedOnTrigger,
+  systemColumnNeverRuns,
 } from '../../../shared/automation-manifest';
 import { englishText } from '../../../shared/i18n/english';
 import { legacyTextMatch, normalizeTextMatch, textMatchCanMatch, unmatchablePattern } from '../../../shared/final-line-match';
@@ -185,7 +187,7 @@ export function planColumnAutomations(column: BoardColumnConfig, options: Column
       const group = groups[trigger];
       if (!Array.isArray(group)) continue;
       for (const entry of group as unknown[]) {
-        const read = readRow(entry, trigger, column.name, formatVersion, priorityLevels, warnings);
+        const read = readRow(entry, trigger, column.name, column.role ?? null, formatVersion, priorityLevels, warnings);
         if (read.kind === 'unreadable') unreadable = true;
         if (read.kind !== 'row') continue;
         const row = read.row;
@@ -225,7 +227,8 @@ export function planColumnAutomations(column: BoardColumnConfig, options: Column
   // A non-string `autoCommand` (`5`, `{}`) threw "trim is not a function" out
   // of the reconcile transaction, the same class as the containers above.
   const legacyMessage = typeof rawAutoCommand === 'string' ? rawAutoCommand.trim() : undefined;
-  if (legacyMessage && rows.length === 0) {
+  // To Do and Done can never run it, so it is skipped there like a listed row.
+  if (legacyMessage && rows.length === 0 && systemColumnNeverRuns('send_message', column.role ?? null, 'enter') === null) {
     rows.push({
       name: 'Message',
       type: 'send_message',
@@ -257,6 +260,7 @@ function readRow(
   rawEntry: unknown,
   trigger: AutomationTrigger,
   columnName: string,
+  columnRole: SwimlaneRole | null,
   formatVersion: unknown,
   priorityLevels: readonly PriorityLevelName[],
   warnings: string[],
@@ -309,6 +313,12 @@ function readRow(
     );
     return SKIPPED;
   }
+
+  // A row To Do or Done can never run (a Send message on Done's onEnter, any
+  // onTurnEnd row there) is skipped with no warning (#1388). Neither the Column
+  // Manager nor kangentic_set_automations adds one now, so it is a hand edit or
+  // a row an older build saved. The open's write-back then drops it from the file.
+  if (systemColumnNeverRuns(type, columnRole, trigger) !== null) return SKIPPED;
 
   let unreadable = false;
 

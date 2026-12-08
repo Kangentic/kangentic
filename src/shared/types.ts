@@ -8531,10 +8531,23 @@ export interface AdapterRuntimeStrategy {
        * The agent session ids other sessions of this run hold or held, read
        * afresh on each poll. A scan that can run long reads it to pass over a
        * sibling's conversation in the same folder rather than take it. Kimi
-       * reads it.
+       * and Codex read it.
        */
       claimedSessionIds?: () => ReadonlySet<string>;
     }): Promise<string | null>;
+    /**
+     * True when `fromFilesystem` only matches a session made within a minute of
+     * its own spawn (`SessionIdManager.FOLDER_SCAN_AMBIGUITY_MS`), however long
+     * it polls. The manager drops a folder match while another session of the
+     * same agent in the folder is still scanning, because a scan with no such
+     * bound (Kimi's) can see a session started any time later. A sibling whose
+     * scan declares this cannot take a session started more than a minute after
+     * it, so it does not make a later sibling's match ambiguous. Codex declares
+     * it: its match is bounded by `session_meta`'s launch time, and without it two
+     * hook-less Command Terminals in one folder dropped each other's match for
+     * as long as the untouched one waited for its first message.
+     */
+    readonly filesystemMatchWithinSpawnWindow?: boolean;
     /**
      * Whether the store `fromFilesystem` reads holds this session, for a
      * session whose id the capture window did not see: `absent` says the store

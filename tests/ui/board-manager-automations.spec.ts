@@ -489,6 +489,28 @@ test.describe('Column automations', () => {
     expect(rows.map((entry) => `${entry.name}:${entry.trigger}`)).toEqual(['Back to To Do:enter']);
   });
 
+  // #1388: Done runs its enter rows in the project checkout once the worktree is gone.
+  test('Done offers Run script on enter, which To Do refuses', async () => {
+    await openColumn('Done');
+
+    await dialog().locator('[data-testid="column-automation-add"][data-trigger="enter"]').click();
+    const picker = page.locator('[data-testid="column-automation-picker"]');
+    await expect(picker).toBeVisible();
+    const scriptOption = picker.locator('[data-testid="column-automation-picker-type"][data-type="run_script"]');
+    await expect(scriptOption).not.toHaveAttribute('aria-disabled', 'true');
+    await expect(picker.locator('[data-testid="column-automation-picker-type"][data-type="send_message"]'))
+      .toHaveAttribute('aria-disabled', 'true');
+    await scriptOption.click();
+    await expect(editDialog()).toBeVisible();
+    await editDialog().locator('[data-testid="edit-automation-name"]').fill('Fast-forward');
+    await editDialog().locator('[data-testid="automation-config-script"]').fill('git merge --ff-only');
+    await editDialog().locator('[data-testid="edit-automation-done"]').click();
+    await saveManager();
+
+    const rows = await readColumnRows('Done');
+    expect(rows.map((entry) => `${entry.name}:${entry.trigger}`)).toEqual(['Fast-forward:enter']);
+  });
+
   test('a Send message row on enter in Done stays listed with its switch off, and its dialog disables On enter', async () => {
     await seedColumn('Done', [
       { name: 'Ask for a summary', type: 'send_message', trigger: 'enter', config: { message: 'Summarize', mode: 'immediate' } },

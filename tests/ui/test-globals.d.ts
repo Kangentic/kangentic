@@ -51,8 +51,13 @@ declare global {
         | { type: 'widget-size'; webContentsId: number; width: number; height: number }
         | { type: 'viewport-clear'; webContentsId: number }
         | { type: 'offscreen-close'; taskId: string; projectId: string | null }
+        | { type: 'command-terminal-state'; projectId: string; slot: string; state: { open?: boolean } & Record<string, unknown> }
       >;
       seedTaskUrl: (taskId: string, url: string) => void;
+      /** Seed a Command Terminal Browser layout, as main's command-terminal-browser-store holds it. */
+      seedCommandTerminalState: (projectId: string, slot: string, state: { open?: boolean } & Record<string, unknown>) => void;
+      /** Every saved Command Terminal Browser layout, keyed `<projectId>::<slot>`. */
+      getCommandTerminalStates: () => Record<string, { open?: boolean } & Record<string, unknown>>;
       /** The project a task URL was last saved against (null if never saved). */
       getTaskUrlProject: (taskId: string) => string | null;
       /** Fire the main-process zoom broadcast at one specific guest. */
@@ -79,6 +84,12 @@ declare global {
       seedOffscreenSurfaces: (taskIds: string[]) => void;
       /** Fire main's "these owners' pages have stopped" push. Takes the WHOLE map, as main does. */
       emitCrashedSurfaces: (surfaces: Record<string, 'out-of-memory' | 'crashed'>) => void;
+    };
+
+    /** The `window.electronAPI.window.*` call log (minimize, maximize, close). See mock-electron-api.js. */
+    __mockWindowControls: {
+      reset: () => void;
+      getCalls: () => string[];
     };
 
     /** Captures the URL most recently submitted by BrowserEmptyState mounts. */

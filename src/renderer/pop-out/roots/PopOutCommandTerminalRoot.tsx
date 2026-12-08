@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { Trans } from '@lingui/react/macro';
 import { CommandTerminalLayer, useCloseCommandWindowOnRemoval } from '../../components/command-bar/CommandTerminalLayer';
@@ -11,6 +11,7 @@ import { reportRendererFailure } from '../../utils/renderer-failure';
 import { transientKey } from '../../stores/session-store/transient-session-slice';
 import { selectMountedShellPaneKey, shellPaneSessionIdsFromKey } from '../../stores/session-store/shell-pane-slice';
 import { syncFocusedTerminals } from '../../utils/focused-terminals';
+import { closeThisWindow } from '../../utils/window-closing';
 import type { PopOutProjectParams } from '../../../shared/pop-out';
 
 type LoadState = 'loading' | 'ready' | 'missing' | 'failed';
@@ -105,7 +106,6 @@ export function PopOutCommandTerminalRoot({ params }: { params: PopOutProjectPar
   // A terminal main ends (an agent that exits, a phone's Stop) closes its window here too.
   useCloseCommandWindowOnRemoval();
   usePublishCommandTerminalFocus(params.projectId);
-  const closeWindow = useCallback(() => window.electronAPI.window.close(), []);
 
   let content: ReactNode;
   if (loadState === 'missing') {
@@ -125,7 +125,9 @@ export function PopOutCommandTerminalRoot({ params }: { params: PopOutProjectPar
   } else {
     content = (
       <>
-        <CommandTerminalLayer onHide={closeWindow} host="window" />
+        {/* Hide and Stop on the last terminal mark the window closing first: main's
+            close of that terminal's Browser pane may land after it (`window-closing.ts`). */}
+        <CommandTerminalLayer onHide={closeThisWindow} host="window" />
         <CommandTerminalBrowserHost scopeProjectId={params.projectId} />
       </>
     );

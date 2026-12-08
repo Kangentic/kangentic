@@ -25,6 +25,19 @@ vi.mock('node:os', async () => {
   };
 });
 
+// The lock module imports `node:fs` as a namespace, which a vi.spyOn on the test's
+// own import does not reach. A test that needs a mkdir to fail sets this hook: it
+// throws to fail the call, returns to let the real mkdir run.
+const mkdirSyncHook = vi.hoisted(() => ({ current: null as ((target: unknown) => void) | null }));
+vi.mock('node:fs', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:fs')>();
+  const mkdirSync = ((...args: Parameters<typeof actual.mkdirSync>) => {
+    mkdirSyncHook.current?.(args[0]);
+    return actual.mkdirSync(...args);
+  }) as typeof actual.mkdirSync;
+  return { ...actual, default: { ...actual, mkdirSync }, mkdirSync };
+});
+
 // A writer reads the physical path, real I/O on POSIX, before it takes the lock.
 // The fake clock below would run out before that read landed and the retry timer
 // would never fire. These cases are about the lock, so the path stays as given.
@@ -157,6 +170,115 @@ describe('acquireClaudeJsonFileLock', () => {
     expect((failure as Error).message).toContain(lockPath);
     // Never touched the holder's lock.
     expect(fs.existsSync(lockPath)).toBe(true);
+  });
+
+  describe('a lock directory still pending deletion (Sentry DESKTOP-73)', () => {
+    const originalPlatform = process.platform;
+    const setPlatform = (platform: NodeJS.Platform): void => {
+      Object.defineProperty(process, 'platform', { value: platform, configurable: true });
+    };
+    const mkdirFailure = (code: string): NodeJS.ErrnoException =>
+      Object.assign(new Error(`${code}: mkdir refused`), { code });
+    const refusalCodes = ['EPERM', 'EACCES'] as const;
+
+    afterEach(() => {
+      setPlatform(originalPlatform);
+      mkdirSyncHook.current = null;
+    });
+
+    it.each(refusalCodes)('waits out a Windows %s from the mkdir and then takes the lock', async (code) => {
+      vi.useFakeTimers();
+      setPlatform('win32');
+      const lockPath = claudeJsonLockPath();
+      // Another holder's rmdir is still pending: one mkdir is refused, the next goes through.
+      let mkdirAttempts = 0;
+      mkdirSyncHook.current = () => {
+        mkdirAttempts += 1;
+        if (mkdirAttempts > 1) return;
+        throw mkdirFailure(code);
+      };
+
+      let failure: unknown = null;
+      let acquired = false;
+      const pending = acquireClaudeJsonFileLock(lockPath)
+        .then(() => { acquired = true; })
+        .catch((error: unknown) => { failure = error; });
+      await vi.advanceTimersByTimeAsync(200);
+      await pending;
+
+      expect(failure).toBeNull();
+      expect(acquired).toBe(true);
+      // One refusal, then the real mkdir.
+      expect(mkdirAttempts).toBe(2);
+      expect(fs.existsSync(lockPath)).toBe(true);
+    });
+
+    it.each(refusalCodes)('ends as ELOCKED when a Windows %s outlasts the budget, never breaking the directory', async (code) => {
+      vi.useFakeTimers();
+      // A stale lock directory is a tripwire: a stale check on a refusal would remove it.
+      const lockPath = holdLock(new Date(Date.now() - CLAUDE_JSON_LOCK_STALE_MS - 10_000));
+      setPlatform('win32');
+      const refusal = mkdirFailure(code);
+      mkdirSyncHook.current = () => { throw refusal; };
+
+      let failure: unknown = null;
+      const pending = acquireClaudeJsonFileLock(lockPath).catch((error: unknown) => { failure = error; });
+      await vi.advanceTimersByTimeAsync(CLAUDE_JSON_LOCK_BUDGET_MS + 2_000);
+      await pending;
+
+      expect(isClaudeJsonLockError(failure)).toBe(true);
+      expect((failure as { code: string }).code).toBe('ELOCKED');
+      const message = (failure as Error).message;
+      expect(message).toContain(`mkdir refused: ${code}`);
+      expect(message).toContain(lockPath);
+      expect((failure as Error).cause).toBe(refusal);
+      expect(((failure as Error).cause as NodeJS.ErrnoException).code).toBe(code);
+      expect(fs.existsSync(lockPath)).toBe(true);
+    });
+
+    it('ends with the plain held message and no cause when the refusals stop and a live holder keeps the lock', async () => {
+      vi.useFakeTimers();
+      setPlatform('win32');
+      const lockPath = claudeJsonLockPath();
+      // One refusal, and by the next attempt a live holder (future mtime) has taken the directory.
+      mkdirSyncHook.current = () => {
+        mkdirSyncHook.current = null; // keep the setup mkdir out of the hook
+        holdLock(new Date(Date.now() + 60 * 60 * 1000));
+        throw mkdirFailure('EPERM');
+      };
+
+      let failure: unknown = null;
+      const pending = acquireClaudeJsonFileLock(lockPath).catch((error: unknown) => { failure = error; });
+      await vi.advanceTimersByTimeAsync(CLAUDE_JSON_LOCK_BUDGET_MS + 2_000);
+      await pending;
+
+      expect(isClaudeJsonLockError(failure)).toBe(true);
+      const message = (failure as Error).message;
+      expect(message).toContain('already being held');
+      expect(message).not.toContain('mkdir refused');
+      expect(message).toContain(lockPath);
+      expect((failure as Error).cause).toBeUndefined();
+      expect(fs.existsSync(lockPath)).toBe(true);
+    });
+
+    it.each([
+      ['linux', 'EPERM'],
+      ['linux', 'EACCES'],
+      ['darwin', 'EPERM'],
+      ['darwin', 'EACCES'],
+    ] as const)('still throws a %s %s at once off Windows', async (platform, code) => {
+      setPlatform(platform);
+      mkdirSyncHook.current = () => { throw mkdirFailure(code); };
+
+      await expect(acquireClaudeJsonFileLock(claudeJsonLockPath())).rejects.toMatchObject({ code });
+    });
+
+    it('throws a Windows mkdir error with any other code at once', async () => {
+      setPlatform('win32');
+      mkdirSyncHook.current = () => { throw mkdirFailure('EIO'); };
+
+      await expect(acquireClaudeJsonFileLock(claudeJsonLockPath())).rejects.toMatchObject({ code: 'EIO' });
+    });
   });
 
   it('propagates a mkdir failure that is not EEXIST', async () => {

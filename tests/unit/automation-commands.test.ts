@@ -99,6 +99,12 @@ describe('automation MCP commands', () => {
     return lane.id;
   }
 
+  function columnIdByRole(role: 'todo' | 'done'): string {
+    const lane = swimlanes.list().find((candidate) => candidate.role === role);
+    if (!lane) throw new Error(`The seeded board has no ${role === 'done' ? 'Done' : 'To Do'} column`);
+    return lane.id;
+  }
+
   beforeEach(() => {
     db = openTestDatabase();
     db.exec('PRAGMA foreign_keys = ON');
@@ -420,6 +426,77 @@ describe('automation MCP commands', () => {
       expect(response.success).toBe(true);
       expect(response.message).toContain('will not run');
       expect(automations.listForColumn(executingId())).toHaveLength(1);
+    });
+
+    // #1388: no setting makes these run, so a saved one would only be a dead row.
+    it('refuses a row To Do or Done can never run, names where it goes instead, and saves nothing', () => {
+      const doneId = (): string => columnIdByRole('done');
+      const todoId = (): string => columnIdByRole('todo');
+
+      const onDone = handleSetAutomations({
+        column: 'Done',
+        automations: [{ name: 'Ask', type: 'send_message', message: 'Summarize' }],
+      }, context);
+      expect(onDone.success).toBe(false);
+      expect(onDone.error).toBe(
+        'automations[0]: "Send message to agent" can\'t go on Done\'s On task enter: no agent runs in Done. '
+        + 'Put it on the On task exit of the column before Done. Nothing was saved.',
+      );
+      expect(automations.listForColumn(doneId())).toHaveLength(0);
+
+      const onTodo = handleSetAutomations({
+        column: 'To Do',
+        automations: [{ name: 'Build', type: 'run_script', script: 'npm test' }],
+      }, context);
+      expect(onTodo.error).toBe(
+        'automations[0]: "Run script" can\'t go on To Do\'s On task enter: a task in To Do has no worktree to run in. '
+        + 'Put it on the next column\'s On task enter. Nothing was saved.',
+      );
+
+      const atTurnEnd = handleSetAutomations({
+        column: 'To Do',
+        automations: [{ name: 'Ping', type: 'notify', on: 'turn_end', title: 'Done' }],
+      }, context);
+      expect(atTurnEnd.error).toBe(
+        'automations[0]: "Notify me" can\'t go on To Do\'s On agent turn end: nothing runs at a turn end in To Do. '
+        + 'Put it on a column that starts an agent. Nothing was saved.',
+      );
+      expect(automations.listForColumn(todoId())).toHaveLength(0);
+    });
+
+    // The refusal comes after a valid row in the list, so a partial save would leave the valid row
+    // beside the old one, or replace the column's list with only the part that passed.
+    it('leaves a column\'s existing list untouched when a later row in the new list is refused', () => {
+      const doneColumnId = columnIdByRole('done');
+      const seeded = handleSetAutomations({
+        column: 'Done',
+        automations: [{ name: 'Ping', type: 'notify', title: 'Shipped' }],
+      }, context);
+      expect(seeded.success).toBe(true);
+      const before = automations.listForColumn(doneColumnId);
+      expect(before).toHaveLength(1);
+
+      const response = handleSetAutomations({
+        column: 'Done',
+        automations: [
+          { name: 'Pong', type: 'notify', title: 'Again' },
+          { name: 'Ask', type: 'send_message', message: 'Summarize' },
+        ],
+      }, context);
+
+      expect(response.success).toBe(false);
+      expect(response.error).toContain('automations[1]');
+      expect(automations.listForColumn(doneColumnId)).toEqual(before);
+    });
+
+    it('saves a Run script row on Done\'s On task enter with no warning (#1388)', () => {
+      const response = handleSetAutomations({
+        column: 'Done',
+        automations: [{ name: 'Fast-forward', type: 'run_script', script: 'git merge --ff-only' }],
+      }, context);
+
+      expect(response.success).toBe(true);
+      expect(response.message).not.toContain('will not run');
     });
 
     it('writes back to kangentic.json, which re-seeds the DB on the next open', () => {

@@ -31,6 +31,17 @@ import { cliHomeDir, type CliPlace } from '../../shared/cli-target';
  * out. On the budget the writer gets an `ELOCKED` error and skips its write,
  * which is Claude's own policy on a final `ELOCKED`: one trust prompt or one
  * open diff panel in that session costs less than the lost update.
+ *
+ * On Windows a `mkdir` of a lock directory another holder just removed fails
+ * with `EPERM` (sometimes `EACCES`) while the removal is still pending.
+ * proper-lockfile retries every acquire error, so Claude rides that out, and so
+ * does this: those two codes wait on the same ladder as a held lock, skip the
+ * stale check (a stat of a delete-pending entry can fail too), and end as
+ * `ELOCKED` on the budget. Thrown as final, it left a task paused after a
+ * restart (Sentry DESKTOP-73). Any other code, and these codes elsewhere, throw.
+ * The code alone cannot tell a pending delete from a real permission denial,
+ * so a denial on Windows also waits the budget out. Its `ELOCKED` then names
+ * the refused code in the message and carries the mkdir error as `cause`.
  */
 
 export const CLAUDE_JSON_LOCK_STALE_MS = 10_000;
@@ -42,8 +53,14 @@ export class ClaudeJsonLockError extends Error {
   readonly code = 'ELOCKED';
   readonly lockPath: string;
 
-  constructor(lockPath: string) {
-    super(`Lock file is already being held: ${lockPath}`);
+  /** `refusal` is the last attempt's mkdir error when Windows refused it rather than a holder keeping the lock. */
+  constructor(lockPath: string, refusal: NodeJS.ErrnoException | null = null) {
+    super(
+      refusal
+        ? `Lock file could not be taken (mkdir refused: ${refusal.code}): ${lockPath}`
+        : `Lock file is already being held: ${lockPath}`,
+      refusal ? { cause: refusal } : undefined,
+    );
     this.name = 'ClaudeJsonLockError';
     this.lockPath = lockPath;
   }
@@ -130,9 +147,15 @@ function isStaleLock(lockPath: string, staleMs: number): boolean {
   }
 }
 
+/** A Windows `mkdir` refused because the directory is still pending deletion. */
+function isWindowsPendingDelete(code: string | undefined): boolean {
+  return process.platform === 'win32' && (code === 'EPERM' || code === 'EACCES');
+}
+
 /**
  * Take `~/.claude.json.lock`. Resolves holding it; rejects with
- * `ClaudeJsonLockError` when the budget runs out while a live holder keeps it.
+ * `ClaudeJsonLockError` when the budget runs out while a live holder keeps it,
+ * or while Windows keeps refusing the `mkdir` with `EPERM` or `EACCES`.
  */
 export async function acquireClaudeJsonFileLock(
   lockPath: string,
@@ -143,13 +166,16 @@ export async function acquireClaudeJsonFileLock(
   const startedAt = Date.now();
   let attempt = 0;
   for (;;) {
+    let refusal: NodeJS.ErrnoException | null;
     try {
       fs.mkdirSync(lockPath);
       return;
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+      const mkdirError = error as NodeJS.ErrnoException;
+      refusal = isWindowsPendingDelete(mkdirError.code) ? mkdirError : null;
+      if (mkdirError.code !== 'EEXIST' && !refusal) throw error;
     }
-    if (isStaleLock(lockPath, staleMs)) {
+    if (!refusal && isStaleLock(lockPath, staleMs)) {
       try {
         fs.rmSync(lockPath, { recursive: true, force: true });
         continue;
@@ -157,7 +183,7 @@ export async function acquireClaudeJsonFileLock(
         // Could not break it (Windows: held open elsewhere). Wait like a live lock.
       }
     }
-    if (Date.now() - startedAt >= budgetMs) throw new ClaudeJsonLockError(lockPath);
+    if (Date.now() - startedAt >= budgetMs) throw new ClaudeJsonLockError(lockPath, refusal);
     await delay(retryDelayMs(attempt));
     attempt += 1;
   }

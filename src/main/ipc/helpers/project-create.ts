@@ -201,7 +201,7 @@ export async function registerLocalProject(
   }
 
   // Guard BEFORE any directory-creating side effect (saveProjectOverrides,
-  // ensureGitignore, syncProjectMcpConfig all mkdir under the project path).
+  // ensureLocalIgnores, syncProjectMcpConfig all mkdir under the project path).
   if (!fs.existsSync(normalized)) {
     throw new RefusalError(`Project path does not exist: ${normalized}`);
   }

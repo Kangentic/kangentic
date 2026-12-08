@@ -53,7 +53,7 @@ vi.mock('../../src/main/transition-engine/resource-cleanup', () => ({
 vi.mock('../../src/main/config/paths', () => ({ PATHS: { projectDb: vi.fn((id: string) => `/tmp/${id}.db`) } }));
 vi.mock('../../src/main/config/apply-runtime-config', () => ({ applyRuntimeConfig: vi.fn() }));
 vi.mock('../../src/main/ipc/helpers', () => ({
-  ensureGitignore: vi.fn(),
+  ensureLocalIgnores: vi.fn(),
   leftoverSweepOptions: vi.fn(() => ({ stoppingEnabled: () => false, onReport: () => {} })),
   reapTaskLeftovers: vi.fn(async () => ({ tasksLeftRunningInWorktree: new Set<string>() })),
 }));

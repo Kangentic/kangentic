@@ -17,6 +17,7 @@ import { useEffect } from 'react';
 import { useSessionStore } from '../../stores/session-store';
 import { usePopOutStore } from '../../stores/pop-out-store';
 import { applyAgentPaneOpen } from '../../utils/agent-pane-open';
+import { isWindowClosing } from '../../utils/window-closing';
 import { popOutInstanceKey } from '../../../shared/pop-out';
 import {
   commandTerminalBrowserOwner,
@@ -149,11 +150,14 @@ export async function hydrateCommandTerminalBrowser(projectId: string, slot: str
  * saves the same two facts on its row (`scheduleDetailViewSave`, which skips a
  * `command-terminal::` key since it has no row), so this is the terminal's
  * equivalent. Only while the slot runs a terminal: the close main pushes when a
- * terminal ends for good must not write back the entry main just cleared.
+ * terminal ends for good must not write back the entry main just cleared. Never
+ * from a window that is closing: its pane goes with the window, and saving it
+ * closed would keep the main window's panel from bringing it back.
  */
 function subscribeCommandTerminalBrowserSaves(): () => void {
   return useSessionStore.subscribe((state, previous) => {
     if (state.browserOpenTasks === previous.browserOpenTasks && state.dividerRatio === previous.dividerRatio) return;
+    if (isWindowClosing()) return;
     const owners = new Set<string>();
     for (const key of state.browserOpenTasks) if (!previous.browserOpenTasks.has(key)) owners.add(key);
     for (const key of previous.browserOpenTasks) if (!state.browserOpenTasks.has(key)) owners.add(key);
@@ -229,6 +233,9 @@ export function useCommandTerminalBrowserBridge(scopeProjectId?: string): void {
     });
     const unsubscribeClose = browser.onPaneCloseRequest?.((projectId, ownerKeys) => {
       if (scopeProjectId !== undefined && projectId !== scopeProjectId) return;
+      // Stop on the detached window's last terminal closes the window before
+      // main's close of the pane lands. The window takes the pane with it.
+      if (isWindowClosing()) return;
       const setBrowserOpen = useSessionStore.getState().setBrowserOpen;
       for (const ownerKey of ownerKeys) {
         if (isCommandTerminalBrowserOwner(ownerKey)) setBrowserOpen(ownerKey, false);
