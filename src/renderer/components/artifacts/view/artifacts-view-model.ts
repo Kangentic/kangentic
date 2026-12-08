@@ -26,13 +26,6 @@ export function shownVersion(artifact: LocalArtifact, picked: ViewerVersionRef |
   return artifact.original ? 'original' : null;
 }
 
-/** What "Delete previous versions" removes from `version`: every older save, oldest first. Empty for the oldest. */
-export function previousVersions(artifact: LocalArtifact, version: number): LocalArtifactVersion[] {
-  return artifact.versions
-    .filter((entry) => entry.number < version)
-    .sort((left, right) => left.number - right.number);
-}
-
 /** Bytes on disk for the whole artifact: every version and the Original. */
 export function artifactBytes(artifact: LocalArtifact): number {
   return artifact.versions.reduce((total, version) => total + version.bytes, artifact.original?.bytes ?? 0);

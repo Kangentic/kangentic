@@ -96,7 +96,7 @@ describe('LocalArtifactStore', () => {
     const { artifact } = await store.saveVersion({ taskId: TASK_ID, name: 'Board', files: page() });
     for (let index = 0; index < 3; index += 1) await store.saveVersion({ taskId: TASK_ID, artifactId: artifact.id, files: page() });
     const current = await store.get(TASK_ID, artifact.id);
-    expect(current && versionsBefore(current, 3)).toEqual([1, 2]);
+    expect(current && versionsBefore(current, 3).map((version) => version.number)).toEqual([1, 2]);
     const after = await store.deleteVersions(TASK_ID, artifact.id, [1, 2]);
     expect(after.versions.map((version) => version.number)).toEqual([3, 4]);
   });

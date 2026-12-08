@@ -96,11 +96,7 @@ export function registerLocalArtifactHandlers(context: IpcContext): void {
       serverKey(scope.projectId, scope.taskId, validArtifactId),
       (version, file) => artifactStoreFor(scope.place).readFile(scope.taskId, validArtifactId, version, file),
     );
-    return {
-      origin: server.origin,
-      baseUrl: `${server.origin}/a/${token}/`,
-      viewerUrl: server.viewerUrl({ a: token }),
-    };
+    return { viewerUrl: server.viewerUrl({ a: token }) };
   });
 
   ipcMain.handle(IPC.ARTIFACTS_DELETE_VERSION, async (_event, taskId: unknown, artifactId: unknown, version: unknown, projectId: unknown): Promise<void> => {
@@ -122,7 +118,7 @@ export function registerLocalArtifactHandlers(context: IpcContext): void {
     await withTaskLock(scope.taskId, async () => {
       // `keepFrom` must be a version the artifact holds: a number past the newest would take every version.
       const artifact = await recordedArtifact(scope, validArtifactId, keepFrom);
-      const older = versionsBefore(artifact, keepFrom);
+      const older = versionsBefore(artifact, keepFrom).map((entry) => entry.number);
       if (older.length === 0) return;
       await scope.store.deleteVersions(scope.taskId, validArtifactId, older);
       const server = runningArtifactServer();

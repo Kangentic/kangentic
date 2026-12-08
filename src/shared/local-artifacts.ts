@@ -107,7 +107,12 @@ export function cleanArtifactName(value: unknown): string | null {
   return cleaned === '' ? null : cleaned;
 }
 
-/** The versions older than `number`, oldest first: what "Delete previous versions" removes. */
-export function versionsBefore(artifact: Pick<LocalArtifact, 'versions'>, number: number): number[] {
-  return artifact.versions.filter((version) => version.number < number).map((version) => version.number);
+/**
+ * The versions older than `number`, oldest first: what "Delete previous versions" removes.
+ * Main deletes their numbers; the version menu also reads their sizes.
+ */
+export function versionsBefore<Version extends { number: number }>(artifact: { versions: readonly Version[] }, number: number): Version[] {
+  return artifact.versions
+    .filter((version) => version.number < number)
+    .sort((left, right) => left.number - right.number);
 }

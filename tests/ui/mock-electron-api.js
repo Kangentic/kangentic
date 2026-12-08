@@ -2968,12 +2968,9 @@
       list: async function (taskId, _projectId) {
         return JSON.parse(JSON.stringify(localArtifactsOf(taskId)));
       },
-      // No loopback server in a browser: the URLs name one, and the view's frame shows nothing.
-      // The path segment is shaped like main's 48-hex token, made from the artifact id so it is stable.
-      urls: async function (taskId, artifactId, _projectId) {
-        var origin = 'http://127.0.0.1:0';
-        var token = Array.from(String(artifactId)).map(function (character) { return character.charCodeAt(0).toString(16); }).join('').padEnd(48, '0').slice(0, 48);
-        return { origin: origin, baseUrl: origin + '/a/' + token + '/', viewerUrl: 'about:blank' };
+      // No loopback server in a browser: the view's frame shows nothing.
+      urls: async function (_taskId, _artifactId, _projectId) {
+        return { viewerUrl: 'about:blank' };
       },
       deleteVersion: async function (taskId, artifactId, version, projectId) {
         keepLocalArtifactVersions(projectId, taskId, artifactId, version, function (entry) { return entry.number !== version; });

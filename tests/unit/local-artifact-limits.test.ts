@@ -504,9 +504,13 @@ describe('shared local artifact helpers', () => {
   });
 
   it('lists the versions before a number, oldest first', () => {
-    const artifact = { versions: [1, 2, 4, 5].map((number) => ({ number, savedAt: SAVED_AT, bytes: 1 })) };
-    expect(versionsBefore(artifact, 4)).toEqual([1, 2]);
-    expect(versionsBefore(artifact, 1)).toEqual([]);
-    expect(versionsBefore(artifact, 99)).toEqual([1, 2, 4, 5]);
+    // Listed out of order: the helper sorts, so a record written newest first deletes the same set.
+    const artifact = { versions: [5, 2, 4, 1].map((number) => ({ number, savedAt: SAVED_AT, bytes: number * 10 })) };
+    const numbers = (number: number) => versionsBefore(artifact, number).map((version) => version.number);
+    expect(numbers(4)).toEqual([1, 2]);
+    expect(numbers(1)).toEqual([]);
+    expect(numbers(99)).toEqual([1, 2, 4, 5]);
+    // The entries keep their sizes, which the version menu sums.
+    expect(versionsBefore(artifact, 4).map((version) => version.bytes)).toEqual([10, 20]);
   });
 });

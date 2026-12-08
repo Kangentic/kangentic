@@ -220,19 +220,21 @@ describe('ARTIFACTS_URLS', () => {
     });
   }
 
-  it('returns the origin, a base URL and a viewer URL, and serves the artifact\'s file from the base URL', async () => {
+  it('returns a viewer URL whose token serves the artifact\'s files from the same origin', async () => {
     const artifactId = await seedArtifact(1);
-    const urls = await call(IPC.ARTIFACTS_URLS, TASK_ID, artifactId, PROJECT_ID) as { origin: string; baseUrl: string; viewerUrl: string };
-    expect(urls.origin).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
-    expect(urls.baseUrl.startsWith(`${urls.origin}/a/`)).toBe(true);
-    expect(urls.baseUrl.endsWith('/')).toBe(true);
-    expect(urls.viewerUrl.startsWith(`${urls.origin}/viewer/`)).toBe(true);
+    const urls = await call(IPC.ARTIFACTS_URLS, TASK_ID, artifactId, PROJECT_ID) as { viewerUrl: string };
+    const viewer = new URL(urls.viewerUrl);
+    expect(viewer.origin).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
+    expect(viewer.pathname.startsWith('/viewer/')).toBe(true);
+    const token = viewer.searchParams.get('a');
+    expect(token).toMatch(/^[0-9a-f]{48}$/);
+    const baseUrl = `${viewer.origin}/a/${token}/`;
 
-    const served = await get(`${urls.baseUrl}v1/index.html`);
+    const served = await get(`${baseUrl}v1/index.html`);
     expect(served.status).toBe(200);
     expect(served.body).toContain('<p>1</p>');
     // A version the artifact does not hold is not served.
-    expect((await get(`${urls.baseUrl}v9/index.html`)).status).toBe(404);
+    expect((await get(`${baseUrl}v9/index.html`)).status).toBe(404);
   });
 
   it('refuses an id that is not an artifact id, an unknown project and a task not on the board', async () => {

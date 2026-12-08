@@ -7,10 +7,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { localArtifactsKey, useLocalArtifactsStore } from '../../src/renderer/stores/local-artifacts-store';
 import {
   artifactBytes,
-  previousVersions,
   shownVersion,
   versionsNewestFirst,
 } from '../../src/renderer/components/artifacts/view/artifacts-view-model';
+import { versionsBefore } from '../../src/shared/local-artifacts';
 import type { LocalArtifact } from '../../src/shared/types';
 
 function artifact(overrides: Partial<LocalArtifact> = {}): LocalArtifact {
@@ -50,8 +50,8 @@ describe('artifacts view model', () => {
   it('lists versions newest first and counts previous versions oldest first', () => {
     const subject = artifact();
     expect(versionsNewestFirst(subject).map((version) => version.number)).toEqual([4, 2, 1]);
-    expect(previousVersions(subject, 4).map((version) => version.number)).toEqual([1, 2]);
-    expect(previousVersions(subject, 1)).toEqual([]);
+    expect(versionsBefore(subject, 4).map((version) => version.number)).toEqual([1, 2]);
+    expect(versionsBefore(subject, 1)).toEqual([]);
   });
 
   it('sums the Original into the artifact size', () => {
