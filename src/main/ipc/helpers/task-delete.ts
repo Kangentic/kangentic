@@ -5,10 +5,11 @@ import { wakeWorkflowEngine } from '../../workflows/workflow-wake';
 import { notifyWorkflowOfTask } from '../../workflows/workflow-changed';
 import { getProjectRepos } from './project-repos';
 import { cleanupTaskResources } from './task-cleanup';
+import { removeTaskArtifacts } from '../../artifacts/local/local-artifact-service';
 
 /**
  * Delete one board task and everything it holds: its attachments, its
- * sessions, its worktree and branch, then the row. TASK_DELETE runs it, and so
+ * sessions, its worktree and branch, then the row, then its local artifacts. TASK_DELETE runs it, and so
  * does a workflow delete that takes its tasks that never started with it.
  * TASK_BULK_DELETE keeps its own copy of these steps, because it puts a
  * deadline on each cleanup and deletes the row even when the cleanup fails. A
@@ -48,6 +49,9 @@ export async function deleteTaskWithCleanup(
     tasks.delete(taskId);
   });
   if (refused) return false;
+  // Its local artifacts go with it (#1370). Outside the lock: a remote host's
+  // removal can be slow, and it never rejects.
+  if (deletedTask) void removeTaskArtifacts(projectPath, taskId);
   drainAutoNameAskedIds(context, [taskId]);
   // A deleted blocker's links went with it, so what waited for it may start.
   wakeWorkflowEngine();

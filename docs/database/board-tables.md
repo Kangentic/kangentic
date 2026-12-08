@@ -155,6 +155,7 @@ Per-column session model (two orthogonal axes; see `src/shared/types.ts` and [Is
 | plan_approval | TEXT | | NULL |
 | artifacts | TEXT | NOT NULL | '[]' |
 | dismissed_artifacts | TEXT | NOT NULL | '[]' |
+| local_artifacts | TEXT | NOT NULL | '[]' |
 | archived_at | TEXT | | NULL |
 | created_at | TEXT | NOT NULL | |
 | updated_at | TEXT | NOT NULL | |
@@ -202,6 +203,15 @@ transaction. `TaskRepository.applyArtifactChanges` (detection) leaves `updated_a
 an agent publishes mid-run does not reorder the board; `update({ artifactChanges })` bumps it like
 any other edit. `rowToTask` parses `artifacts` onto the shared `Task` and strips
 `dismissed_artifacts`, which main reads through `getDismissedArtifacts`.
+
+`local_artifacts` indexes the task's local artifacts (#1370), a JSON array of
+`LocalArtifactSummary` (`{ id, name, kind, latestVersion, originalKind, updatedAt }`). The files under
+`<project>/.kangentic/artifacts/<taskId>/` are the truth: main rewrites the index from disk after every
+save and delete (`refreshLocalArtifactIndex`, one at a time per task) and when an Artifacts view lists
+them. It is not in `update()`'s column list. `TaskRepository.setLocalArtifacts` writes it, returns
+whether it changed, and leaves `updated_at` alone. `rowToTask` parses it onto `Task.local_artifacts`
+through `parseLocalArtifactSummaries`, which drops a malformed entry. See
+[Artifact tools](../integrations/mcp-server/artifact-tools.md).
 
 `worktree_folder` is the DIRECTORY NAME of the task's worktree, written once and never rewritten
 (`TaskRepository.setWorktreeFolder` guards on `worktree_folder IS NULL`). New tasks get
