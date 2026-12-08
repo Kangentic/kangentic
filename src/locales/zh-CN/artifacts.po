@@ -37,7 +37,6 @@ msgstr "产物名称"
 
 #: src/renderer/components/artifacts/ArtifactsChip.tsx
 #: src/renderer/components/artifacts/ArtifactsField.tsx
-#: src/renderer/components/artifacts/ArtifactsKebabItems.tsx
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 msgid "Artifacts"
 msgstr "产物"
@@ -64,7 +63,7 @@ msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 msgid "Delete"
-msgstr ""
+msgstr "删除"
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 msgid "Delete {name}?"
@@ -97,6 +96,10 @@ msgstr ""
 #: src/renderer/components/artifacts/ArtifactsMenu.tsx
 msgid "Edit artifacts"
 msgstr "编辑产物"
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Edit links"
+msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
 msgid "Live"
@@ -157,7 +160,7 @@ msgstr "重命名产物"
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 msgid "Terminal"
-msgstr ""
+msgstr "终端"
 
 #: src/renderer/components/artifacts/ArtifactsField.tsx
 msgid "That is not a link. Paste one that starts with http or https."

@@ -4,6 +4,7 @@ import { CircleAlert } from 'lucide-react';
 import type { WebviewElement } from '../../browser/webview-types';
 import { describeIpcError } from '../../../lib/ipc-error';
 import {
+  ARTIFACT_VIEWER_PARTITION,
   VIEWER_GLOBAL,
   type ViewerEvent,
   type ViewerShowFailure,
@@ -12,14 +13,6 @@ import {
   type ViewerTheme,
   type ViewerVersionRef,
 } from '../../../../shared/artifact-viewer-protocol';
-
-/**
- * The viewer's own in-memory partition. Never a task's browser jar: the viewer
- * is Kangentic's page on the loopback server, it keeps nothing between runs,
- * and no `kangentic_browser_*` tool or Browser pane code reads this partition.
- * No `persist:` prefix, so nothing is left on disk for the jar sweep.
- */
-const ARTIFACT_VIEWER_PARTITION = 'kng-artifacts';
 
 interface ArtifactViewerFrameProps {
   projectId: string;

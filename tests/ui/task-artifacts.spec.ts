@@ -1,6 +1,7 @@
 /**
  * UI tests for a task's artifacts (#1056): the chip on a board card, its menu,
- * the edit form's Artifacts field and the task window's header button.
+ * the edit form's Artifacts field, and the task window's links, which the
+ * Artifacts view lists since it replaced the header's link menu (#1370).
  *
  * The rules (what a name is, what a save does to the list) are unit tests in
  * artifact-draft.test.ts and task-artifacts.test.ts. These pin what only a
@@ -693,9 +694,9 @@ test.describe('Artifacts edit form: unsaved edits', () => {
     await card(page, 'task-cancel').getByText('Cancel links').first().click();
     await dialog(page).waitFor({ state: 'visible', timeout: 5000 });
 
-    const headerButton = dialog(page).getByTestId('artifacts-button');
-    await headerButton.click();
-    await page.getByTestId('artifacts-button-menu-edit').click();
+    await dialog(page).getByTestId('artifacts-view-toggle').click();
+    const editLinks = page.getByTestId('artifacts-view-edit-links');
+    await editLinks.click();
     await expect(page.getByTestId('artifacts-field')).toBeVisible();
 
     const rows = page.getByTestId('artifact-row');
@@ -708,11 +709,10 @@ test.describe('Artifacts edit form: unsaved edits', () => {
     await dialog(page).getByRole('button', { name: 'Cancel' }).click();
     await expect(page.getByTestId('artifacts-field')).toHaveCount(0);
     await expect(dialog(page)).toBeVisible();
-    // The unsaved row never reached the task.
-    await headerButton.click();
-    await expect(page.getByTestId('artifacts-button-menu-row')).toHaveCount(2);
+    // The view comes back over the body, and the unsaved row never reached the task.
+    await expect(page.getByTestId('artifacts-view-link-card')).toHaveCount(2);
 
-    await page.getByTestId('artifacts-button-menu-edit').click();
+    await editLinks.click();
     await expect(page.getByTestId('artifacts-field')).toBeVisible();
     await expect(rows).toHaveCount(2);
   });
@@ -739,7 +739,7 @@ test.describe('Artifacts on the other surfaces', () => {
     await expect(page.locator(`[data-testid="completed-artifacts-menu-row"][data-artifact-url="${WIKI}"]`)).toBeVisible();
   });
 
-  test('the actions menu lists the artifacts once the header button has folded into it', async () => {
+  test('at the narrowest window the actions menu opens the Artifacts view, which lists the links', async () => {
     const longTitle = 'A task whose title is long enough to claim the header at the narrowest window the app allows';
     const page = await openBoard({
       tasks: [{ id: 'task-fold', title: longTitle, lane: 'Code Review', artifacts: [FIGMA, MIRO, WIKI], running: true }],
@@ -747,17 +747,12 @@ test.describe('Artifacts on the other surfaces', () => {
     });
     await card(page, 'task-fold').getByText(longTitle).first().click();
     await dialog(page).waitFor({ state: 'visible', timeout: 5000 });
-    await expect(dialog(page).getByTestId('artifacts-button')).toHaveCount(0);
 
     await dialog(page).getByRole('button', { name: 'Actions', exact: true }).click();
-    // Hover opens the flyout. A click would race the pointer's own enter: once
-    // React has rendered the open flyout, the click toggles it shut again, which
-    // read as a flake on a loaded runner (same reason as the Commands flyout in
-    // task-menu-session-toggle-hosts.spec.ts).
-    await page.getByTestId('kebab-artifacts-button').hover();
-    const flyout = page.getByTestId('kebab-artifacts-flyout');
-    await expect(flyout).toBeVisible();
-    await expect(flyout.locator('[data-artifact-url]')).toHaveCount(3);
+    await page.getByTestId('kebab-toggle-artifacts').click();
+    const links = page.getByTestId('artifacts-view-link-card');
+    await expect(links).toHaveCount(3);
+    await expect(page.locator(`[data-testid="artifacts-view-link-card"][data-artifact-url="${WIKI}"]`)).toBeVisible();
   });
 });
 
@@ -844,8 +839,8 @@ test.describe('Artifacts published from two accounts', () => {
   });
 
   // One boot for three reads: the removed-name fallback, a link-only row's account line in the edit
-  // form, and the actions menu's flyout. Each step leaves nothing open for the next.
-  test('a removed account keeps its name, a link-only row keeps its account line, and the actions menu names the accounts', async () => {
+  // form, and the Artifacts view's link cards. Each step leaves nothing open for the next.
+  test('a removed account keeps its name, a link-only row keeps its account line, and the Artifacts view names the accounts', async () => {
     test.setTimeout(45_000);
     const longTitle = 'A task whose title is long enough to claim the header at the narrowest window the app allows';
     const page = await openBoard({
@@ -914,18 +909,13 @@ test.describe('Artifacts published from two accounts', () => {
       await dialog(page).waitFor({ state: 'hidden', timeout: 3000 });
     });
 
-    await test.step('the actions menu flyout names the account of each row', async () => {
-      await page.setViewportSize({ width: 900, height: 700 });
+    await test.step('the Artifacts view names the account of each link', async () => {
       await card(page, 'task-flyout').getByText(longTitle).first().click();
       await dialog(page).waitFor({ state: 'visible', timeout: 5000 });
-      await expect(dialog(page).getByTestId('artifacts-button')).toHaveCount(0);
-      await dialog(page).getByRole('button', { name: 'Actions', exact: true }).click();
-      // Hover opens the flyout; a click races the pointer's own enter (see the fold test above).
-      await page.getByTestId('kebab-artifacts-button').hover();
-      const flyout = page.getByTestId('kebab-artifacts-flyout');
-      await expect(flyout).toBeVisible();
-      const rows = flyout.locator('[data-artifact-url]');
+      await dialog(page).getByTestId('artifacts-view-toggle').click();
+      const rows = page.getByTestId('artifacts-view-link-card');
       await expect(rows).toHaveCount(2);
+      await expect(rows.nth(0)).toHaveAttribute('data-artifact-url', NEW_CANVAS);
       await expect(rows.nth(0).getByTestId('artifact-row-account')).toContainText('dev.second@example.com');
       await expect(rows.nth(1).getByTestId('artifact-row-account')).toContainText('dev@example.com');
     });
@@ -933,30 +923,25 @@ test.describe('Artifacts published from two accounts', () => {
 });
 
 test.describe('Artifacts in the task window header', () => {
-  test('the header button shows for a task with artifacts and its menu opens and closes with Escape', async () => {
+  test('the header has one artifacts control, and its view lists the links and hands the body back', async () => {
     const page = await openBoard({
       tasks: [{ id: 'task-header', title: 'Header links', lane: 'Code Review', artifacts: [FIGMA, MIRO, WIKI], running: true }],
     });
     await page.locator('[data-task-id="task-header"]').getByText('Header links').first().click();
     await dialog(page).waitFor({ state: 'visible', timeout: 5000 });
 
-    const button = dialog(page).getByTestId('artifacts-button');
-    await expect(button).toBeVisible();
-    await expect(button).toHaveAccessibleName('Artifacts');
-    await expect(button).toHaveAccessibleDescription(/3 artifacts/);
+    // The link menu the header used to carry is gone: the view is the one control.
+    await expect(dialog(page).getByTestId('artifacts-button')).toHaveCount(0);
+    const toggle = dialog(page).getByTestId('artifacts-view-toggle');
+    await expect(toggle).toHaveAccessibleName('Toggle artifacts');
 
-    await button.click();
-    const headerMenu = page.getByTestId('artifacts-button-menu');
-    await expect(headerMenu).toBeVisible();
-    await expect(headerMenu.getByTestId('artifacts-button-menu-row')).toHaveCount(3);
+    await toggle.click();
+    const links = page.getByTestId('artifacts-view-link-card');
+    await expect(links).toHaveCount(3);
+    await expect(links.nth(0)).toHaveAttribute('data-artifact-url', FIGMA);
 
-    // Escape closes the menu and leaves the window.
-    await page.keyboard.press('Escape');
-    await expect(headerMenu).toBeHidden();
+    await page.getByTestId('artifacts-view-terminal').click();
+    await expect(page.getByTestId('artifacts-view')).toHaveCount(0);
     await expect(dialog(page)).toBeVisible();
-
-    // Same close as pr-link-badge.spec.ts: a running session's xterm can eat a bubble-phase Escape.
-    await page.keyboard.press('Control+Shift+W');
-    await expect(dialog(page)).not.toBeVisible({ timeout: 8000 });
   });
 });

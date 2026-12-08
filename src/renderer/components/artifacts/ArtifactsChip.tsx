@@ -3,7 +3,6 @@ import { Shapes } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
 import { plural } from '@lingui/core/macro';
 import { useLinkOpener } from '../../hooks/useLinkOpener';
-import { HeaderActionButton } from '../HeaderActionButton';
 import { Pill } from '../Pill';
 import { StackChevron } from '../StackChevron';
 import { Tooltip } from '../Tooltip';
@@ -18,10 +17,9 @@ import { useArtifactAccountNames } from './useArtifactAccountNames';
  * Where a task's artifacts show (#1056):
  * - `card`: the chip on a board card's link row, after the issue and before
  *   the PR, in an equal share of its row (`task-card-view.tsx`, #1342).
- * - `header`: an icon button in the task window's header.
  * - `metric`: the count in a completed task's strip.
  */
-export type ArtifactsChipVariant = 'card' | 'header' | 'metric';
+export type ArtifactsChipVariant = 'card' | 'metric';
 
 interface ArtifactsChipProps {
   task: Pick<Task, 'id' | 'artifacts'>;
@@ -74,25 +72,6 @@ export function ArtifactsChip({ task, variant, onEdit, testId }: ArtifactsChipPr
       testId={`${testId}-menu`}
     />
   );
-
-  if (variant === 'header') {
-    return (
-      <span ref={anchorRef} className="relative flex flex-shrink-0">
-        <HeaderActionButton
-          icon={Shapes}
-          onClick={handleClick}
-          active={menuOpen}
-          expanded={only ? undefined : menuOpen}
-          tip={only ? `${only.name}, ${only.tool}` : countLabel}
-          linkTip={only ? { rows: opener.rows, destination: only.artifact.url } : undefined}
-          tipEnabled={!menuOpen}
-          ariaLabel={only ? t`Open artifact` : t`Artifacts`}
-          testId={testId}
-        />
-        {menu}
-      </span>
-    );
-  }
 
   if (variant === 'metric') {
     return (

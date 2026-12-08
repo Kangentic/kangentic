@@ -21,6 +21,8 @@ interface ArtifactVersionMenuProps {
   shown: ViewerVersionRef | null;
   onPick: (version: ViewerVersionRef) => void;
   onDelete: (request: ArtifactDeleteRequest) => void;
+  /** A delete this menu asked for is being confirmed: stay open, under the dialog. */
+  confirming: boolean;
 }
 
 const ROW_CLASS = 'flex min-w-0 flex-1 items-baseline gap-2 px-3 py-1.5 text-left text-xs transition-colors hover:bg-surface-hover focus:outline-none focus-visible:bg-surface-hover focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-accent';
@@ -30,9 +32,10 @@ const DANGER_ROW_CLASS = 'flex w-full items-center gap-2 px-3 py-1.5 text-left t
  * The version chip and its menu (#1370): every save newest first, ten rows and
  * then it scrolls, each with its own delete; the Original under them; then
  * "Delete previous versions" and the artifact's own delete, in red. Every
- * delete is confirmed by the view, which owns the dialog.
+ * delete is confirmed by the view, which owns the dialog. The menu stays open
+ * behind that dialog, below its layer and inert, so a cancel lands back here.
  */
-export function ArtifactVersionMenu({ artifact, shown, onPick, onDelete }: ArtifactVersionMenuProps) {
+export function ArtifactVersionMenu({ artifact, shown, onPick, onDelete, confirming }: ArtifactVersionMenuProps) {
   const { t } = useLingui();
   const [open, setOpen] = useState(false);
   const anchorRef = useRef<HTMLButtonElement>(null);
@@ -44,8 +47,9 @@ export function ArtifactVersionMenu({ artifact, shown, onPick, onDelete }: Artif
   const chipLabel = shown === 'original' ? t`Original` : shown === null ? t`No versions` : versionLabel(shown);
 
   // Outside click: the menu is portaled out of the anchor's subtree, so both refs count as inside.
+  // While a delete is confirmed the dialog owns clicks and Escape.
   useEffect(() => {
-    if (!open) return;
+    if (!open || confirming) return;
     const handleMouseDown = (event: MouseEvent) => {
       const target = event.target as Node;
       if (menuRef.current?.contains(target) || anchorRef.current?.contains(target)) return;
@@ -53,12 +57,12 @@ export function ArtifactVersionMenu({ artifact, shown, onPick, onDelete }: Artif
     };
     document.addEventListener('mousedown', handleMouseDown, true);
     return () => document.removeEventListener('mousedown', handleMouseDown, true);
-  }, [open]);
+  }, [open, confirming]);
 
   // Escape closes the menu, not the task window behind it: the open-menu shape
   // keybindings-registry.md lists, a capture-phase listener while open.
   useEffect(() => {
-    if (!open) return;
+    if (!open || confirming) return;
     const handleEscape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       event.preventDefault();
@@ -68,7 +72,7 @@ export function ArtifactVersionMenu({ artifact, shown, onPick, onDelete }: Artif
     };
     document.addEventListener('keydown', handleEscape, true);
     return () => document.removeEventListener('keydown', handleEscape, true);
-  }, [open]);
+  }, [open, confirming]);
 
   // Opens on the version showing, so the person sees where they are.
   useEffect(() => {
@@ -85,10 +89,7 @@ export function ArtifactVersionMenu({ artifact, shown, onPick, onDelete }: Artif
     onPick(version);
     setOpen(false);
   };
-  const askDelete = (request: ArtifactDeleteRequest) => {
-    setOpen(false);
-    onDelete(request);
-  };
+  const askDelete = (request: ArtifactDeleteRequest) => onDelete(request);
   const stop = (event: SyntheticEvent) => event.stopPropagation();
 
   return (
@@ -114,7 +115,9 @@ export function ArtifactVersionMenu({ artifact, shown, onPick, onDelete }: Artif
         portal
         role="menu"
         transformOrigin={placement.vertical === 'above' ? 'bottom center' : 'top center'}
-        className="fixed z-[2147483646] flex w-[280px] max-w-[calc(100vw-16px)] flex-col rounded-md border border-edge-input bg-surface-raised py-1 shadow-xl"
+        // Under the confirm's z-50 layer while it asks, above everything otherwise.
+        {...(confirming ? { inert: true } : {})}
+        className={`fixed ${confirming ? 'z-40' : 'z-[2147483646]'} flex w-[280px] max-w-[calc(100vw-16px)] flex-col rounded-md border border-edge-input bg-surface-raised py-1 shadow-xl`}
         data-testid="artifact-version-menu"
       >
         <div className="flex min-h-0 flex-col" onClick={stop} onMouseDown={stop} onPointerDown={stop} onKeyDown={stop}>

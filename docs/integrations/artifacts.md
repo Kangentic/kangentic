@@ -219,9 +219,9 @@ nameless rows borrowed the project's name for their link.
 | Place | One artifact | Several |
 |---|---|---|
 | Board card | The tool's logo and the name; a click opens it | One stacked pill with the first artifact's logo and name, then a chevron; a click opens the menu |
-| Task window header | An icon button; a click opens it | The same button; a click opens the menu |
+| Task window header | The Artifacts button opens the Artifacts view, a card per link | The same |
 | Completed task strip | The count; a click opens it | The count; a click opens the menu |
-| Task window actions menu | One item that opens it | An Artifacts flyout |
+| Task window actions menu | Show artifacts opens the Artifacts view | The same |
 
 A board card's link row has one order on every card: issue, artifacts, PR, so it reads as the why,
 the design and the result (#1342, `task-card-view.tsx`). A missing kind leaves no gap. The row is
@@ -269,8 +269,8 @@ one account can open each copy (task #1248). When a task's links carry two or mo
 The name comes from the accounts store (`artifactAccountNameFor`), and for an account removed since,
 from `AgentAccountsList.removedNames` ([accounts](accounts.md)). An id neither knows shows no line.
 A link with no account (added by hand, detected, published before this) shows no line and does not
-count toward two. The board card's menu, the header button's menu, the actions menu's flyout and the
-edit form all list through `useArtifactAccountNames`, so they agree.
+count toward two. The board card's menu, the completed strip's menu, the Artifacts view and the edit form
+all list through `useArtifactAccountNames`, so they agree.
 
 The edit form shows every row on two lines: the name over a line with the account and time, when
 they show, then the link. A link with no name of its own shows once, as the name, over its account and time when they show.

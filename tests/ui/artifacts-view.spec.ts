@@ -6,7 +6,8 @@
  * local-artifacts-view.test.ts. This pins what only a browser proves: the view
  * covers the body and hands it back, its version menu portals out of the window
  * and closes on Escape without closing the window, and a delete goes through
- * the confirm and leaves the list without that version.
+ * the confirm, with the menu waiting behind it, and leaves the list without
+ * that version.
  *
  * What a user loses if this goes: a toggle that opens nothing, a menu clipped
  * by the window, an Escape that closes the task window, or a delete that asks
@@ -136,16 +137,27 @@ test.describe('Artifacts view', () => {
       await expect(page.getByTestId('artifact-delete-previous')).toHaveCount(0);
 
       await chip.click();
-      await rows.filter({ hasText: 'v2' }).getByTestId('artifact-version-delete').click();
+      const menu = page.getByTestId('artifact-version-menu');
       const confirm = page.getByTestId('artifact-delete-confirm');
+      await rows.filter({ hasText: 'v2' }).getByTestId('artifact-version-delete').click();
       await expect(confirm).toContainText('Delete v2?');
+      // The menu waits behind the confirm, inert, and a cancel lands back on it.
+      await expect(menu).toBeVisible();
+      await expect(menu).toHaveAttribute('inert', '');
+      await page.getByTestId('artifact-delete-confirm-cancel').click();
+      await expect(confirm).toHaveCount(0);
+      await expect(menu).not.toHaveAttribute('inert', '');
+      await expect(rows).toHaveCount(3);
+
+      await rows.filter({ hasText: 'v2' }).getByTestId('artifact-version-delete').click();
       await page.getByTestId('artifact-delete-confirm-confirm').click();
       await expect(confirm).toHaveCount(0);
-
-      await chip.click();
-      await expect(page.getByTestId('artifact-version-row')).toHaveCount(2);
-      await expect(page.getByTestId('artifact-version-row').filter({ hasText: 'v2' })).toHaveCount(0);
+      await expect(menu).toBeVisible();
+      await expect(rows).toHaveCount(2);
+      await expect(rows.filter({ hasText: 'v2' })).toHaveCount(0);
       await page.keyboard.press('Escape');
+      await expect(menu).toHaveCount(0);
+      await expect(page.getByTestId('task-detail-dialog')).toBeVisible();
     });
 
     await test.step('the back button returns to the overview', async () => {
