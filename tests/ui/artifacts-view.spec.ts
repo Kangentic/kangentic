@@ -144,6 +144,18 @@ test.describe('Artifacts view', () => {
       // The menu waits behind the confirm, inert, and a cancel lands back on it.
       await expect(menu).toBeVisible();
       await expect(menu).toHaveAttribute('inert', '');
+      // Behind the dialog, but still in front of the task window it belongs to.
+      const stacking = await page.evaluate(() => {
+        const zOf = (selector: string) => Number(getComputedStyle(document.querySelector(selector) as Element).zIndex);
+        const dialogRoot = document.querySelector('[data-testid="artifact-delete-confirm"]')?.closest('.fixed');
+        return {
+          menu: zOf('[data-testid="artifact-version-menu"]'),
+          windows: zOf('[data-testid="window-overlay"]'),
+          dialog: dialogRoot ? Number(getComputedStyle(dialogRoot).zIndex) : Number.NaN,
+        };
+      });
+      expect(stacking.menu).toBeGreaterThan(stacking.windows);
+      expect(stacking.menu).toBeLessThan(stacking.dialog);
       await page.getByTestId('artifact-delete-confirm-cancel').click();
       await expect(confirm).toHaveCount(0);
       await expect(menu).not.toHaveAttribute('inert', '');

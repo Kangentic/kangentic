@@ -482,6 +482,17 @@ export const KEYBINDINGS: readonly KeybindingDefinition[] = [
     rebindable: true,
   },
   {
+    // Ships unbound (#1370): every short Mod+Shift letter near the other
+    // toggles is taken, and a default is the owner's pick. Bind it in Hotkeys.
+    id: 'taskDetail.toggleArtifacts',
+    label: msg`Toggle Artifacts view`,
+    description: msg`Show or hide the task's artifacts over the task window body.`,
+    group: 'Task Detail',
+    scope: 'task-dialog',
+    defaultCombo: '',
+    rebindable: true,
+  },
+  {
     id: 'taskDetail.toggleDescription',
     label: msg`Toggle description peek`,
     description: msg`Show or hide the description panel inside the task detail dialog.`,

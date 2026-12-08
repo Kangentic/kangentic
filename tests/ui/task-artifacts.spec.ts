@@ -737,6 +737,14 @@ test.describe('Artifacts on the other surfaces', () => {
     await expect(metricMenu).toBeVisible();
     await expect(page.getByTestId('completed-artifacts-menu-row')).toHaveCount(3);
     await expect(page.locator(`[data-testid="completed-artifacts-menu-row"][data-artifact-url="${WIKI}"]`)).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(metricMenu).toBeHidden();
+
+    // A narrow strip drops the count, so the actions menu's Show artifacts is the
+    // way to the links that is always there.
+    await dialog(page).getByRole('button', { name: 'Actions', exact: true }).click();
+    await page.getByTestId('kebab-toggle-artifacts').click();
+    await expect(page.getByTestId('artifacts-view-link-card')).toHaveCount(3);
   });
 
   test('at the narrowest window the actions menu opens the Artifacts view, which lists the links', async () => {

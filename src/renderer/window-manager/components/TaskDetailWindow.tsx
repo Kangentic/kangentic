@@ -907,6 +907,7 @@ export function TaskDetailWindow({
   // would silently flip hidden state and, being capture-phase, swallow the
   // keystroke with no visible effect until edit is left.
   useKeybinding('taskDetail.toggleBrowser', handleToggleBrowser, { capture: true, enabled: windowOwnsKeys && canShowBrowser && !isEditing });
+  useKeybinding('taskDetail.toggleArtifacts', handleToggleArtifacts, { capture: true, enabled: windowOwnsKeys && !isEditing });
   useKeybinding('taskDetail.toggleChanges', handleToggleChanges, { capture: true, enabled: windowOwnsKeys && sessionState.canShowChanges && !isEditing });
   useKeybinding('taskDetail.toggleShell', handleToggleShell, { capture: true, enabled: windowOwnsKeys && canShowShell && !isEditing });
   useKeybinding('taskDetail.toggleDescription', handleToggleDescription, { capture: true, enabled: windowOwnsKeys && canShowDescription && !isEditing });

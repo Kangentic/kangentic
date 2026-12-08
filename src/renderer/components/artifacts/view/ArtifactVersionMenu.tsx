@@ -115,9 +115,10 @@ export function ArtifactVersionMenu({ artifact, shown, onPick, onDelete, confirm
         portal
         role="menu"
         transformOrigin={placement.vertical === 'above' ? 'bottom center' : 'top center'}
-        // Under the confirm's z-50 layer while it asks, above everything otherwise.
+        // While the confirm asks: above every task-window layer (z-40, z-[43])
+        // and under the dialog's z-50. Above everything otherwise.
         {...(confirming ? { inert: true } : {})}
-        className={`fixed ${confirming ? 'z-40' : 'z-[2147483646]'} flex w-[280px] max-w-[calc(100vw-16px)] flex-col rounded-md border border-edge-input bg-surface-raised py-1 shadow-xl`}
+        className={`fixed ${confirming ? 'z-[49]' : 'z-[2147483646]'} flex w-[280px] max-w-[calc(100vw-16px)] flex-col rounded-md border border-edge-input bg-surface-raised py-1 shadow-xl`}
         data-testid="artifact-version-menu"
       >
         <div className="flex min-h-0 flex-col" onClick={stop} onMouseDown={stop} onPointerDown={stop} onKeyDown={stop}>

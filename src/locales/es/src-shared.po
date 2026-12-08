@@ -1368,7 +1368,11 @@ msgstr "Muestra u oculta el navegador de Kangentic en la ventana de la tarea."
 msgid "Show or hide the project sidebar."
 msgstr "Muestra u oculta la barra lateral del proyecto."
 
-#: src/shared/keybindings/keybindings.ts
+#: src/shared/keybindings.ts
+msgid "Show or hide the task's artifacts over the task window body."
+msgstr ""
+
+#: src/shared/keybindings.ts
 #, fuzzy
 msgid "Snap down: restore when maximized, or move a half-snapped window to its bottom corner (Win11 stateful snap)."
 msgstr "Acoplar abajo: restaura si está maximizada o mueve una ventana acoplada a media pantalla a su esquina inferior (acoplamiento con estado de Win11)."
@@ -1625,7 +1629,11 @@ msgstr "Título"
 msgid "Toggle Agent Monitor"
 msgstr "Alternar monitor de agentes"
 
-#: src/shared/keybindings/keybindings.ts
+#: src/shared/keybindings.ts
+msgid "Toggle Artifacts view"
+msgstr ""
+
+#: src/shared/keybindings.ts
 #, fuzzy
 msgid "Toggle between the board and the backlog view."
 msgstr "Alterna entre el tablero y la vista de backlog."

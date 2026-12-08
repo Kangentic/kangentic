@@ -1148,7 +1148,11 @@ msgstr "顯示或隱藏任務視窗中的 Kangentic 瀏覽器。"
 msgid "Show or hide the project sidebar."
 msgstr "顯示或隱藏專案側邊欄。"
 
-#: src/shared/keybindings/keybindings.ts
+#: src/shared/keybindings.ts
+msgid "Show or hide the task's artifacts over the task window body."
+msgstr ""
+
+#: src/shared/keybindings.ts
 msgid "Snap down: restore when maximized, or move a half-snapped window to its bottom corner (Win11 stateful snap)."
 msgstr "向下貼齊：視窗最大化時還原，或將半邊貼齊的視窗移至下方角落（Win11 狀態式貼齊）。"
 
@@ -1359,7 +1363,11 @@ msgstr "標題"
 msgid "Toggle Agent Monitor"
 msgstr "切換代理監控"
 
-#: src/shared/keybindings/keybindings.ts
+#: src/shared/keybindings.ts
+msgid "Toggle Artifacts view"
+msgstr ""
+
+#: src/shared/keybindings.ts
 msgid "Toggle between the board and the backlog view."
 msgstr "在看板與待辦清單檢視之間切換。"
 
