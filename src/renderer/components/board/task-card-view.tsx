@@ -17,8 +17,7 @@ import { CardMessageTrail, EXCERPT_CLAMP_CLASS, excerptLinesFor, trailModeFor } 
 import { TaskPills } from '../backlog/TaskPills';
 import { PriorityBadge } from '../backlog/PriorityBadge';
 import { PrLink } from '../PrLink';
-import { ArtifactsChip } from '../artifacts/ArtifactsChip';
-import { openArtifactsEditor } from '../artifacts/artifacts-focus';
+import { ArtifactsCardChip } from '../artifacts/ArtifactsChip';
 import { IssueChip } from '../issue-links/IssueChip';
 import { openIssueLinksEditor } from '../issue-links/issue-links-focus';
 import type {
@@ -620,7 +619,7 @@ function TaskCardBodyContent({ task, view, density, hideDisplayId, idleFooter, s
   // what each agent is doing. Shared with the monitor card through
   // `excerptLinesFor`, so the two surfaces cannot clamp differently.
   const excerptLines = excerptLinesFor(density);
-  const hasArtifacts = view.showArtifacts && (task.artifacts?.length ?? 0) > 0;
+  const hasArtifacts = view.showArtifacts && ((task.artifacts?.length ?? 0) + (task.local_artifacts?.length ?? 0)) > 0;
   const hasIssues = view.showIssues && (task.issue_links?.length ?? 0) > 0;
   const hasPullRequest = view.showPullRequest && Boolean(task.pr_url);
   // At most two pills share a row, so a card with all three puts the PR on its own.
@@ -693,14 +692,7 @@ function TaskCardBodyContent({ task, view, density, hideDisplayId, idleFooter, s
           )}
           {/* Mounted only for a task that has artifacts: the chip subscribes
               to three stores for its link tip, and most cards have none. */}
-          {hasArtifacts && (
-            <ArtifactsChip
-              task={task}
-              variant="card"
-              onEdit={hideDisplayId ? undefined : () => openArtifactsEditor(task.id)}
-              testId="task-card-artifacts"
-            />
-          )}
+          {hasArtifacts && <ArtifactsCardChip task={task} testId="task-card-artifacts" />}
           {hasPullRequest && task.pr_url && (
             <PrLink
               prUrl={task.pr_url}

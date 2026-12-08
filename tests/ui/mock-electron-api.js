@@ -605,6 +605,9 @@
     // ESTABLISHED install; a spec that wants that launch seeds a different version
     // via __mockConfigOverrides.
     lastWhatsNewShownVersion: '0.1.0',
+    // An established install has seen the Artifacts view's first-run card; a
+    // spec that wants it seeds false via __mockPreConfigure.
+    artifactsIntroSeen: true,
     skipDeleteConfirm: false,
     // Mirrors DEFAULT_CONFIG.skipBoardConfigConfirm. The board-config-change demo
     // scene overrides it to false so the confirm dialog it shows still opens.
@@ -1359,6 +1362,23 @@
       localArtifactsByTask[taskId] = JSON.parse(JSON.stringify(seeded));
     }
     return localArtifactsByTask[taskId];
+  }
+  function addMockOriginal(projectId, taskId, name, original) {
+    var now = new Date().toISOString();
+    var artifact = {
+      id: 'mock-artifact-' + Math.random().toString(36).slice(2, 10),
+      taskId: taskId,
+      name: name,
+      kind: 'page',
+      original: original,
+      versions: [],
+      nextVersion: 1,
+      createdAt: now,
+      updatedAt: now,
+    };
+    localArtifactsOf(taskId).push(artifact);
+    announceLocalArtifactChange(projectId, taskId, artifact.id);
+    return JSON.parse(JSON.stringify(artifact));
   }
   function announceLocalArtifactChange(projectId, taskId, artifactId) {
     var changed = { projectId: projectId, taskId: taskId, artifactId: artifactId, version: null };
@@ -2977,6 +2997,24 @@
       },
       deletePreviousVersions: async function (taskId, artifactId, version, projectId) {
         keepLocalArtifactVersions(projectId, taskId, artifactId, version, function (entry) { return entry.number >= version; });
+      },
+      // No agent runs in a browser, so a send is held for the next one, as main does with none running.
+      send: async function (_taskId, _input, _projectId) {
+        return { outcome: 'held', sessionId: null };
+      },
+      importFile: async function (taskId, input, projectId) {
+        var fileName = input && typeof input.fileName === 'string' ? input.fileName : 'file';
+        var lower = fileName.toLowerCase();
+        var kind = /\.(html?)$/.test(lower) ? 'web' : /\.pdf$/.test(lower) ? 'pdf' : /\.(png|jpe?g|gif|webp|svg)$/.test(lower) ? 'image' : null;
+        if (!kind) throw new Error('Drop an image, a PDF or an HTML page.');
+        return addMockOriginal(projectId, taskId, fileName.replace(/\.[^.]+$/, ''), { kind: kind, file: kind === 'web' ? 'index.html' : fileName });
+      },
+      snapshotOriginal: async function (taskId, url, projectId) {
+        var parsed;
+        try { parsed = new URL(url); } catch (_error) { throw new Error('That is not a web address.'); }
+        var host = parsed.hostname.replace(/^www\./, '');
+        var kind = /(^|\.)figma\.com$/.test(host) ? 'figma' : /(^|\.)claude\.ai$/.test(host) ? 'claude' : 'web';
+        return addMockOriginal(projectId, taskId, host, { kind: kind, url: parsed.href, file: 'index.html' });
       },
       delete: async function (taskId, artifactId, projectId) {
         var artifacts = localArtifactsOf(taskId);

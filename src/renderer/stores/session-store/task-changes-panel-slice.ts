@@ -1,6 +1,6 @@
 import { type StateCreator } from 'zustand';
 import { useProjectStore } from '../project-store';
-import type { ChangesFileGroup, ConversationTabRequest, GitDiffScope, Task, TaskDetailViewState } from '../../../shared/types';
+import type { ArtifactsPlace, ArtifactsViewMode, ChangesFileGroup, ConversationTabRequest, GitDiffScope, Task, TaskDetailViewState } from '../../../shared/types';
 import type { SessionStore } from './types';
 import type { BrowserCrashKind } from '../../../shared/browser/browser-crash';
 import { sharedModuleState } from '../hmr-store-pin';
@@ -208,6 +208,12 @@ export interface TaskChangesPanelSlice {
   toggleArtifactsOpen: (taskId: string) => void;
   /** Show one artifact, or the overview with null. */
   setArtifactsSelected: (taskId: string, artifactId: string | null) => void;
+  /** Tasks whose Artifacts view sits beside the terminal (Split). Absent is Full. */
+  artifactsSplitTasks: Set<string>;
+  setArtifactsViewMode: (taskId: string, mode: ArtifactsViewMode) => void;
+  /** Where the view last was in an artifact's canvas, per task. */
+  artifactsPlace: Record<string, ArtifactsPlace>;
+  setArtifactsPlace: (taskId: string, place: ArtifactsPlace) => void;
   /** A file and the Working group it was picked from. Leaving `group` out picks it from Changes. */
   setChangesSelectedFile: (taskId: string, filePath: string | null, group?: ChangesFileGroup) => void;
   setChangesScope: (taskId: string, scope: GitDiffScope) => void;
@@ -337,6 +343,9 @@ function buildDetailViewBlob(state: SessionStore, taskId: string): TaskDetailVie
   if (state.artifactsOpenTasks.has(taskId)) blob.artifactsOpen = true;
   const selectedArtifact = state.artifactsSelected[taskId];
   if (selectedArtifact) blob.artifactsSelected = selectedArtifact;
+  if (state.artifactsSplitTasks.has(taskId)) blob.artifactsViewMode = 'split';
+  const artifactsPlace = state.artifactsPlace[taskId];
+  if (artifactsPlace) blob.artifactsPlace = artifactsPlace;
   const selectedCommit = state.changesSelectedCommit[taskId];
   if (selectedCommit) blob.changesSelectedCommit = selectedCommit;
   const historyHeight = state.changesHistoryHeight[taskId];
@@ -403,6 +412,14 @@ function isNonTaskDetailViewId(entityId: string): boolean {
  * user has switched boards, and the ambient read would then write the task's
  * blob into the wrong project's database.
  */
+/** A saved place the blob holds, checked field by field: the blob is JSON from disk. */
+function isArtifactsPlace(value: unknown): value is ArtifactsPlace {
+  if (typeof value !== 'object' || value === null) return false;
+  const place = value as Record<string, unknown>;
+  return typeof place.artifactId === 'string'
+    && [place.x, place.y, place.zoom].every((part) => typeof part === 'number' && Number.isFinite(part));
+}
+
 function scheduleDetailViewSave(taskId: string, get: () => SessionStore, projectIdOverride?: string): void {
   if (isNonTaskDetailViewId(taskId)) return;
   const projectId = projectIdOverride ?? useProjectStore.getState().currentProject?.id ?? null;
@@ -439,6 +456,8 @@ export const createTaskChangesPanelSlice: StateCreator<SessionStore, [], [], Tas
   dividerRatio: {},
   artifactsOpenTasks: new Set<string>(),
   artifactsSelected: {},
+  artifactsSplitTasks: new Set<string>(),
+  artifactsPlace: {},
   browserOpenTasks: new Set<string>(),
   browserHeldTasks: new Set<string>(),
   browserGuestTasks: new Map<string, number>(),
@@ -488,6 +507,23 @@ export const createTaskChangesPanelSlice: StateCreator<SessionStore, [], [], Tas
     if (artifactId) artifactsSelected[taskId] = artifactId;
     else delete artifactsSelected[taskId];
     set({ artifactsSelected });
+    scheduleDetailViewSave(taskId, get);
+  },
+
+  setArtifactsViewMode: (taskId, mode) => {
+    const split = mode === 'split';
+    if (get().artifactsSplitTasks.has(taskId) === split) return;
+    const next = new Set(get().artifactsSplitTasks);
+    if (split) next.add(taskId);
+    else next.delete(taskId);
+    set({ artifactsSplitTasks: next });
+    scheduleDetailViewSave(taskId, get);
+  },
+
+  setArtifactsPlace: (taskId, place) => {
+    const previous = get().artifactsPlace[taskId];
+    if (previous && previous.artifactId === place.artifactId && previous.x === place.x && previous.y === place.y && previous.zoom === place.zoom) return;
+    set({ artifactsPlace: { ...get().artifactsPlace, [taskId]: place } });
     scheduleDetailViewSave(taskId, get);
   },
 
@@ -726,6 +762,8 @@ export const createTaskChangesPanelSlice: StateCreator<SessionStore, [], [], Tas
     const browserOpenTasks = new Set(get().browserOpenTasks);
     const artifactsOpenTasks = new Set(get().artifactsOpenTasks);
     const artifactsSelected = { ...get().artifactsSelected };
+    const artifactsSplitTasks = new Set(get().artifactsSplitTasks);
+    const artifactsPlace = { ...get().artifactsPlace };
     const changesSelectedCommit = { ...get().changesSelectedCommit };
     const changesHistoryHeight = { ...get().changesHistoryHeight };
     const changesViewMode = { ...get().changesViewMode };
@@ -751,6 +789,8 @@ export const createTaskChangesPanelSlice: StateCreator<SessionStore, [], [], Tas
       if (blob.browserOpen) browserOpenTasks.add(task.id);
       if (blob.artifactsOpen) artifactsOpenTasks.add(task.id);
       if (blob.artifactsSelected) artifactsSelected[task.id] = blob.artifactsSelected;
+      if (blob.artifactsViewMode === 'split') artifactsSplitTasks.add(task.id);
+      if (isArtifactsPlace(blob.artifactsPlace)) artifactsPlace[task.id] = blob.artifactsPlace;
       if (blob.changesSelectedCommit !== undefined) changesSelectedCommit[task.id] = blob.changesSelectedCommit;
       if (blob.changesHistoryHeight !== undefined) changesHistoryHeight[task.id] = blob.changesHistoryHeight;
       if (blob.changesViewMode !== undefined) changesViewMode[task.id] = blob.changesViewMode;
@@ -769,6 +809,8 @@ export const createTaskChangesPanelSlice: StateCreator<SessionStore, [], [], Tas
       browserOpenTasks,
       artifactsOpenTasks,
       artifactsSelected,
+      artifactsSplitTasks,
+      artifactsPlace,
       changesSelectedCommit,
       changesHistoryHeight,
       changesViewMode,

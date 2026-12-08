@@ -11,6 +11,10 @@
     <div id="layer" class="layer"></div>
   </div>
   <iframe id="page" class="page" sandbox="allow-scripts" referrerpolicy="no-referrer" hidden></iframe>
+  <!-- A PDF Original only. Chromium's PDF viewer is a plugin, and a sandboxed
+       frame blocks plugins. The viewer puts nothing here but a .pdf file, which
+       the server sends as application/pdf with nosniff, so it never runs as HTML. -->
+  <iframe id="document" class="page" referrerpolicy="no-referrer" hidden></iframe>
   <script src="viewer.js"></script>
 </body>
 </html>

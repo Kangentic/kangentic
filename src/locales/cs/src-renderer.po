@@ -2278,6 +2278,10 @@ msgstr "Tento projekt už v Kangentic není."
 msgid "This task is no longer available."
 msgstr "Tato úloha již není k dispozici."
 
+#: src/renderer/pop-out/roots/PopOutArtifactsRoot.tsx
+msgid "This task is no longer on the board"
+msgstr ""
+
 #: src/renderer/hooks/usePromptSender.ts
 #, fuzzy
 msgid "This task's next agent gets the prompt first."

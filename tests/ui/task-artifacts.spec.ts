@@ -1,18 +1,17 @@
 /**
- * UI tests for a task's artifacts (#1056): the chip on a board card, its menu,
- * the edit form's Artifacts field, and the task window's links, which the
- * Artifacts view lists since it replaced the header's link menu (#1370).
+ * UI tests for a task's artifacts (#1056): the chip on a board card, the edit
+ * form's Artifacts field, and the task window's links, which the Artifacts view
+ * lists since it replaced the card's link menu and the header's (#1370).
  *
  * The rules (what a name is, what a save does to the list) are unit tests in
  * artifact-draft.test.ts and task-artifacts.test.ts. These pin what only a
- * browser proves: a click on the chip opens a link and not the task, the menu
- * portals out of the card and owns the keyboard (arrows, Escape, focus back),
- * "Edit artifacts" lands the keyboard in the add field, a name keeps its space as
- * it is typed, a paste adds a link, and a save changes the card.
+ * browser proves: a click on the chip opens the task's Artifacts view and no
+ * link, "Edit links" lands the keyboard in the add field, a name keeps its space
+ * as it is typed, a paste adds a link, and a save changes the card.
  *
- * What a user loses if this goes: a card click that opens the task when they
- * meant the design, a menu clipped by its column or one Escape cannot close, a
- * name typed as "Filterchips", or an edit that saves nothing.
+ * What a user loses if this goes: a card click that opens a link or nothing
+ * when they meant the task's artifacts, a name typed as "Filterchips", or an
+ * edit that saves nothing.
  *
  * Each test launches its own page with its own seed, so none leans on another. A test that
  * boots a seed once and only reads or closes what it opens holds one test.step per case.
@@ -154,21 +153,28 @@ function openedUrls(page: Page): Promise<string[]> {
 const card = (page: Page, taskId: string) => page.locator(`[data-task-id="${taskId}"]`);
 const chip = (page: Page, taskId: string) => card(page, taskId).getByTestId('task-card-artifacts');
 const dialog = (page: Page) => page.getByTestId('task-detail-dialog');
-const menu = (page: Page) => page.getByTestId('task-card-artifacts-menu');
-const menuRows = (page: Page) => page.getByTestId('task-card-artifacts-menu-row');
+const linkCards = (page: Page) => page.getByTestId('artifacts-view-link-card');
 
-/** Open the task's window on its edit form at Artifacts, through the card's menu. */
+/** Close the task window with Escape at the document, which an xterm in it cannot eat. */
+async function closeWindow(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  });
+  await dialog(page).waitFor({ state: 'hidden', timeout: 5000 });
+}
+
+/** Open the task's window on its edit form at Artifacts:the card chip opens the view, whose Edit links opens the form. */
 async function openEditor(page: Page, taskId: string): Promise<void> {
   await chip(page, taskId).click();
-  await page.getByTestId('task-card-artifacts-menu-edit').click();
   await dialog(page).waitFor({ state: 'visible', timeout: 5000 });
+  await page.getByTestId('artifacts-view-edit-links').click();
   await expect(page.getByTestId('artifacts-field')).toBeVisible();
 }
 
 test.describe('Artifacts on a board card', () => {
   // One page for the one-artifact card: its row fill is a read, and the click that opens
   // its link changes nothing the read depends on, so the read runs first.
-  test('one artifact fills the row, shows its name and opens it on a click, not the task', async () => {
+  test('one artifact fills the row, shows its name and a click opens the Artifacts view, not the link', async () => {
     test.setTimeout(30_000);
     const page = await openBoard({ tasks: [{ id: 'task-one', title: 'One link', lane: 'To Do', artifacts: [FIGMA] }] });
     await trackOpenExternal(page);
@@ -181,23 +187,26 @@ test.describe('Artifacts on a board card', () => {
       expect(measured.chip / measured.row).toBeGreaterThan(0.98);
     });
 
-    await test.step('one artifact shows its name and opens it on a click, not the task', async () => {
+    await test.step('one artifact shows its name and a click opens the Artifacts view, not the link', async () => {
       await expect(one).toContainText('My File');
       // There are no count steps any more: one artifact's name just cuts off.
       await expect(one).not.toHaveAttribute('data-count-step');
-      // Its tip names it and where it goes, and says what a click does.
-      await expect(one).toHaveAccessibleDescription(/My File, Figma/);
-      await expect(one).toHaveAccessibleDescription(/Open in default browser/);
+      await expect(one.locator('[data-stacked-pill]')).toHaveCount(0);
+      await expect(one).toHaveAccessibleDescription('Show artifacts');
 
+      // A click shows the task's artifacts in its window. It opens no link.
       await one.click();
-      await expect.poll(() => openedUrls(page)).toEqual([FIGMA]);
-      await expect(dialog(page)).toHaveCount(0);
+      await expect(dialog(page)).toBeVisible();
+      await expect(page.getByTestId('artifacts-view')).toBeVisible();
+      await expect(linkCards(page)).toHaveCount(1);
+      await expect(linkCards(page).first()).toHaveAttribute('data-artifact-url', FIGMA);
+      expect(await openedUrls(page)).toEqual([]);
     });
   });
 
-  // One page for the To Do card with three artifacts. Each step ends with its menu closed and
-  // the open-link record cleared, so the next step starts from the card as it was.
-  test('a card with three artifacts: the row fill, the menu, a menu row, an unrecognised link and the keyboard', async () => {
+  // One page for the To Do card with three artifacts. The steps read the card, then its click
+  // opens the Artifacts view, which the last two steps read.
+  test('a card with three artifacts: the row fill, the stacked pill, the view a click opens, an unrecognised link and a link card', async () => {
     test.setTimeout(45_000);
     const page = await openBoard({ tasks: [{ id: 'task-many', title: 'Many links', lane: 'To Do', artifacts: [FIGMA, MIRO, WIKI] }] });
     const many = chip(page, 'task-many');
@@ -210,79 +219,33 @@ test.describe('Artifacts on a board card', () => {
       expect(measured.chip / measured.row).toBeGreaterThan(0.98);
     });
 
-    await test.step('several artifacts show one pill with the first name, a chevron and no count; a click opens a menu that is not inside the card, and Escape closes it', async () => {
+    await test.step('several artifacts show one pill with the first name, a chevron and no count; a click opens the Artifacts view', async () => {
       await expect(many).toHaveText('My File');
       // The chevron is inside the pill: the stack marker is part of the one control.
       await expect(many.locator('[data-stacked-pill]')).toHaveCount(1);
       await expect(many).toHaveAttribute('data-artifact-count', '3');
       await expect(many).not.toContainText('3');
-      await expect(many).toHaveAccessibleDescription('3 artifacts');
+      await expect(many).toHaveAccessibleDescription('Show 3 artifacts');
 
-      await many.click();
-      await expect(menu(page)).toBeVisible();
-      await expect(dialog(page)).toHaveCount(0);
-
-      // Portaled to the body, so a column or card never clips it.
-      await expect(card(page, 'task-many').getByTestId('task-card-artifacts-menu')).toHaveCount(0);
-      await expect(menuRows(page)).toHaveCount(3);
-      await expect(page.getByRole('menuitem', { name: 'Edit artifacts' })).toBeVisible();
-
-      // The first row takes focus on open; ArrowDown moves to the second.
-      await expect(menuRows(page).nth(0)).toBeFocused();
-      await page.keyboard.press('ArrowDown');
-      await expect(menuRows(page).nth(1)).toBeFocused();
-
-      // Read on this same open menu: its rows are the card's links.
-      await test.step('a link Kangentic does not recognise shows its host as the tool', async () => {
-        const row = page.locator(`[data-testid="task-card-artifacts-menu-row"][data-artifact-url="${WIKI}"]`);
-        await expect(row).toContainText('wiki.example.com');
-        await expect(row).toHaveAttribute('data-artifact-platform', '');
-        // A recognised one carries its platform.
-        await expect(page.locator(`[data-testid="task-card-artifacts-menu-row"][data-artifact-url="${FIGMA}"]`))
-          .not.toHaveAttribute('data-artifact-platform', '');
-      });
-
-      await page.keyboard.press('Escape');
-      await expect(menu(page)).toBeHidden();
-      await expect(dialog(page)).toHaveCount(0);
-      await expect(many).toBeFocused();
-    });
-
-    await test.step('a menu row opens its link in the default browser and closes the menu', async () => {
       await trackOpenExternal(page);
       await many.click();
-      await menuRows(page).nth(1).click();
-
-      await expect.poll(() => openedUrls(page)).toEqual([MIRO]);
-      await expect(menu(page)).toBeHidden();
-      await expect(dialog(page)).toHaveCount(0);
+      // The click opens the task's window on the Artifacts view. It opens no link and no menu.
+      await expect(dialog(page)).toBeVisible();
+      await expect(page.getByTestId('artifacts-view')).toBeVisible();
+      expect(await openedUrls(page)).toEqual([]);
+      await expect(linkCards(page)).toHaveCount(3);
     });
 
-    await test.step('arrows wrap round the rows, and Enter on a row closes the menu and returns focus to the chip', async () => {
-      // A fresh record, so this step's one open is the only one it reads.
-      await trackOpenExternal(page);
+    // Read on the same open view: its cards are the card's links.
+    await test.step('a link Kangentic does not recognise shows its host as the tool', async () => {
+      const wiki = page.locator(`[data-testid="artifacts-view-link-card"][data-artifact-url="${WIKI}"]`);
+      await expect(wiki).toContainText('wiki.example.com');
+      await expect(page.locator(`[data-testid="artifacts-view-link-card"][data-artifact-url="${FIGMA}"]`)).toContainText('My File');
+    });
 
-      await many.focus();
-      await page.keyboard.press('Enter');
-      await expect(menu(page)).toBeVisible();
-      const items = menu(page).getByRole('menuitem');
-      // Three links, then Edit artifacts.
-      await expect(items).toHaveCount(4);
-      await expect(items.first()).toBeFocused();
-
-      await page.keyboard.press('ArrowUp');
-      await expect(items.last()).toBeFocused();
-      await page.keyboard.press('ArrowDown');
-      await expect(items.first()).toBeFocused();
-
-      await page.keyboard.press('ArrowDown');
-      await expect(items.nth(1)).toBeFocused();
-      await page.keyboard.press('Enter');
-
+    await test.step('a link card opens its link in the default browser', async () => {
+      await linkCards(page).nth(1).click();
       await expect.poll(() => openedUrls(page)).toEqual([MIRO]);
-      await expect(menu(page)).toBeHidden();
-      await expect(many).toBeFocused();
-      await expect(dialog(page)).toHaveCount(0);
     });
   });
 
@@ -305,7 +268,7 @@ test.describe('Artifacts on a board card', () => {
     // Several artifacts show the first one's name. The old "3 artifacts" count and its steps are gone.
     await expect(many).toHaveText('My File');
     await expect(many).not.toHaveAttribute('data-count-step');
-    await expect(many).toHaveAccessibleDescription('3 artifacts');
+    await expect(many).toHaveAccessibleDescription('Show 3 artifacts');
     await expect(many.locator('[data-stacked-pill]')).toHaveCount(1);
 
     const measured = await page.evaluate(() => {
@@ -426,7 +389,7 @@ test.describe('Artifacts on a board card', () => {
     await expect(many).toBeVisible();
     await expect(many).not.toHaveAttribute('data-count-step');
     await expect(many).not.toContainText('3');
-    await expect(many).toHaveAccessibleDescription('3 artifacts');
+    await expect(many).toHaveAccessibleDescription('Show 3 artifacts');
     const heights = await page.evaluate(() => {
       const cardElement = document.querySelector('[data-task-id="task-pr"]') as HTMLElement;
       return {
@@ -515,10 +478,12 @@ test.describe('Editing artifacts', () => {
     // Two artifacts show one stacked pill with the first name ("Filter chips") and no count.
     await expect(chip(page, 'task-edit')).toHaveText('Filter chips');
     await expect(chip(page, 'task-edit')).toHaveAttribute('data-artifact-count', '2');
+    // A save closes the window. The card's click then shows the saved links in the Artifacts view.
+    await dialog(page).waitFor({ state: 'hidden', timeout: 5000 });
     await chip(page, 'task-edit').click();
-    await expect(menuRows(page)).toHaveCount(2);
-    await expect(menuRows(page).nth(0)).toContainText('Filter chips');
-    await expect(menuRows(page).nth(1)).toHaveAttribute('data-artifact-url', PASTED);
+    await expect(linkCards(page)).toHaveCount(2);
+    await expect(linkCards(page).nth(0)).toContainText('Filter chips');
+    await expect(linkCards(page).nth(1)).toHaveAttribute('data-artifact-url', PASTED);
   });
 
   test('text that is not a link shows the error and adds nothing', async () => {
@@ -806,10 +771,10 @@ test.describe('Artifacts published from two accounts', () => {
       ],
     });
 
-    await test.step('the menu lists the newer publish first, each with its account, and no tool column', async () => {
+    await test.step('the view lists the newer publish first, each with its account, and no tool column', async () => {
       await chip(page, 'task-moved').click();
-      await expect(menu(page)).toBeVisible();
-      const rows = menuRows(page);
+      await expect(page.getByTestId('artifacts-view-overview')).toBeVisible();
+      const rows = linkCards(page);
       await expect(rows).toHaveCount(3);
       await expect(rows.nth(0)).toHaveAttribute('data-artifact-url', NEW_CANVAS);
       await expect(rows.nth(1)).toHaveAttribute('data-artifact-url', OLD_CANVAS);
@@ -821,16 +786,14 @@ test.describe('Artifacts published from two accounts', () => {
         await expect(rows.nth(index)).not.toContainText('Claude');
         await expect(rows.nth(index)).not.toContainText('(2)');
       }
-      await page.keyboard.press('Escape');
-      await expect(menu(page)).toBeHidden();
+      await closeWindow(page);
     });
 
     await test.step('a task whose links came from one account names none', async () => {
       await chip(page, 'task-one-account').click();
-      await expect(menuRows(page)).toHaveCount(2);
-      await expect(menu(page).getByTestId('artifact-row-account')).toHaveCount(0);
-      await page.keyboard.press('Escape');
-      await expect(menu(page)).toBeHidden();
+      await expect(linkCards(page)).toHaveCount(2);
+      await expect(page.getByTestId('artifacts-view-overview').getByTestId('artifact-row-account')).toHaveCount(0);
+      await closeWindow(page);
     });
 
     await test.step('the edit form shows the account, and the link under the name', async () => {
@@ -890,16 +853,15 @@ test.describe('Artifacts published from two accounts', () => {
       ],
     });
 
-    await test.step('the menu names an account that was removed from Settings by the name it had', async () => {
+    await test.step('the view names an account that was removed from Settings by the name it had', async () => {
       await chip(page, 'task-removed').click();
-      await expect(menu(page)).toBeVisible();
-      const rows = menuRows(page);
+      await expect(page.getByTestId('artifacts-view-overview')).toBeVisible();
+      const rows = linkCards(page);
       await expect(rows).toHaveCount(2);
       await expect(rows.nth(0)).toHaveAttribute('data-artifact-url', NEW_CANVAS);
       await expect(rows.nth(0).getByTestId('artifact-row-account')).toContainText('dev.second@example.com');
       await expect(rows.nth(1).getByTestId('artifact-row-account')).toContainText('former@example.com');
-      await page.keyboard.press('Escape');
-      await expect(menu(page)).toBeHidden();
+      await closeWindow(page);
     });
 
     await test.step('the edit form draws the account under a publish row that has no name', async () => {
@@ -948,8 +910,10 @@ test.describe('Artifacts in the task window header', () => {
     await expect(links).toHaveCount(3);
     await expect(links.nth(0)).toHaveAttribute('data-artifact-url', FIGMA);
 
+    // Terminal hands the body back: the view stays beside it in split layout instead of covering it.
     await page.getByTestId('artifacts-view-terminal').click();
-    await expect(page.getByTestId('artifacts-view')).toHaveCount(0);
+    await expect(page.getByTestId('artifacts-view')).toHaveAttribute('data-layout', 'split');
+    await expect(page.getByTestId('artifacts-view-full')).toBeVisible();
     await expect(dialog(page)).toBeVisible();
   });
 });

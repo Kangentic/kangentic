@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, type SyntheticEvent } from 'react';
-import { ChevronDown, Trash2 } from 'lucide-react';
+import { ChevronDown, ExternalLink, Loader2, Trash2 } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { usePopoverPosition } from '../../../hooks/usePopoverPosition';
 import { OverlayPopover } from '../../OverlayPopover';
 import { Tooltip } from '../../Tooltip';
 import { formatTimeAgo } from '../../../lib/datetime';
 import { formatBytes } from '../../../lib/format-bytes';
+import { formatCombo } from '../../../utils/keybindings';
+import { MODIFIED_CLICK_COMBO } from '../../../utils/link-open';
 import type { LocalArtifact } from '../../../../shared/types';
 import type { ViewerVersionRef } from '../../../../shared/artifact-viewer-protocol';
 import { versionsBefore } from '../../../../shared/local-artifacts';
@@ -24,6 +26,8 @@ interface ArtifactVersionMenuProps {
   onDelete: (request: ArtifactDeleteRequest) => void;
   /** A delete this menu asked for is being confirmed: stay open, under the dialog. */
   confirming: boolean;
+  /** The version an agent is drawing now, shown with a spinner in place of the one showing. */
+  building: number | null;
 }
 
 const ROW_CLASS = 'flex min-w-0 flex-1 items-baseline gap-2 px-3 py-1.5 text-left text-xs transition-colors hover:bg-surface-hover focus:outline-none focus-visible:bg-surface-hover focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-accent';
@@ -31,12 +35,14 @@ const DANGER_ROW_CLASS = 'flex w-full items-center gap-2 px-3 py-1.5 text-left t
 
 /**
  * The version chip and its menu (#1370): every save newest first, ten rows and
- * then it scrolls, each with its own delete; the Original under them; then
- * "Delete previous versions" and the artifact's own delete, in red. Every
+ * then it scrolls, each with its own delete; the Original under them; then a
+ * red "Delete previous versions" (the artifact's own delete is in the name
+ * menu). A version being drawn shows its number and a spinner on the chip,
+ * which still opens. Every
  * delete is confirmed by the view, which owns the dialog. The menu stays open
  * behind that dialog, below its layer and inert, so a cancel lands back here.
  */
-export function ArtifactVersionMenu({ artifact, shown, onPick, onDelete, confirming }: ArtifactVersionMenuProps) {
+export function ArtifactVersionMenu({ artifact, shown, onPick, onDelete, confirming, building }: ArtifactVersionMenuProps) {
   const { t } = useLingui();
   const [open, setOpen] = useState(false);
   const anchorRef = useRef<HTMLButtonElement>(null);
@@ -94,20 +100,24 @@ export function ArtifactVersionMenu({ artifact, shown, onPick, onDelete, confirm
 
   return (
     <>
-      <button
-        ref={anchorRef}
-        type="button"
-        onClick={() => setOpen((value) => !value)}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        className={`flex items-center gap-1 rounded px-2 py-1 text-xs font-medium transition-colors ${
-          open ? 'bg-surface-hover text-fg' : 'text-fg-secondary hover:bg-surface-hover/50 hover:text-fg-tertiary'
-        }`}
-        data-testid="artifact-version-chip"
-      >
-        {chipLabel}
-        <ChevronDown size={12} aria-hidden="true" />
-      </button>
+      <Tooltip label={building !== null ? t`Building v${building}` : ''}>
+        <button
+          ref={anchorRef}
+          type="button"
+          onClick={() => setOpen((value) => !value)}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          className={`flex items-center gap-1 rounded px-2 py-1 text-xs font-medium transition-colors ${
+            open ? 'bg-surface-hover text-fg' : 'text-fg-secondary hover:bg-surface-hover/50 hover:text-fg-tertiary'
+          }`}
+          data-testid="artifact-version-chip"
+          data-building={building !== null ? 'true' : undefined}
+        >
+          {building !== null ? versionLabel(building) : chipLabel}
+          {building !== null && <Loader2 size={12} className="animate-spin" aria-hidden="true" data-testid="artifacts-view-building" />}
+          <ChevronDown size={12} aria-hidden="true" />
+        </button>
+      </Tooltip>
       <OverlayPopover
         open={open}
         popoverRef={menuRef}
@@ -168,8 +178,8 @@ export function ArtifactVersionMenu({ artifact, shown, onPick, onDelete, confirm
               <span className="flex-shrink-0 text-fg-faint">{formatBytes(artifact.original.bytes)}</span>
             </button>
           )}
-          <div className="mt-1 border-t border-edge pt-1">
-            {older.length > 0 && (
+          {older.length > 0 && (
+            <div className="mt-1 border-t border-edge pt-1">
               <button
                 type="button"
                 role="menuitem"
@@ -180,16 +190,110 @@ export function ArtifactVersionMenu({ artifact, shown, onPick, onDelete, confirm
                 <Trash2 size={12} aria-hidden="true" />
                 <Trans>Delete previous versions</Trans>
               </button>
-            )}
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => onDelete({ kind: 'artifact' })}
-              className={DANGER_ROW_CLASS}
-              data-testid="artifact-delete"
-            >
+            </div>
+          )}
+        </div>
+      </OverlayPopover>
+    </>
+  );
+}
+
+interface ArtifactNameMenuProps {
+  name: string;
+  onOpenInBrowser: () => void;
+  onDelete: () => void;
+  /** The delete this menu asked for is being confirmed: stay open, under the dialog. */
+  confirming: boolean;
+}
+
+/**
+ * The artifact's name, and its menu (#1370, [38]): Open in default browser,
+ * which Ctrl or Cmd click on the name also does, and a red Delete for the
+ * whole artifact. The view confirms the delete, and the menu waits behind
+ * that dialog the way the version menu does.
+ */
+export function ArtifactNameMenu({ name, onOpenInBrowser, onDelete, confirming }: ArtifactNameMenuProps) {
+  const [open, setOpen] = useState(false);
+  const anchorRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const { style, placement } = usePopoverPosition(anchorRef, menuRef, open, { mode: 'dropdown', strategy: 'fixed' });
+
+  useEffect(() => {
+    if (!open || confirming) return;
+    const handleMouseDown = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (menuRef.current?.contains(target) || anchorRef.current?.contains(target)) return;
+      setOpen(false);
+    };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      setOpen(false);
+      anchorRef.current?.focus();
+    };
+    document.addEventListener('mousedown', handleMouseDown, true);
+    document.addEventListener('keydown', handleEscape, true);
+    return () => {
+      document.removeEventListener('mousedown', handleMouseDown, true);
+      document.removeEventListener('keydown', handleEscape, true);
+    };
+  }, [open, confirming]);
+
+  const stop = (event: SyntheticEvent) => event.stopPropagation();
+
+  return (
+    <>
+      <button
+        ref={anchorRef}
+        type="button"
+        onClick={(event) => {
+          if (event.ctrlKey || event.metaKey) {
+            onOpenInBrowser();
+            return;
+          }
+          setOpen((value) => !value);
+        }}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        className={`flex min-w-0 items-center gap-1 rounded px-1.5 py-1 text-xs font-medium transition-colors ${
+          open ? 'bg-surface-hover text-fg' : 'text-fg hover:bg-surface-hover/50'
+        }`}
+        data-testid="artifacts-view-name"
+      >
+        <span className="min-w-0 truncate">{name}</span>
+        <ChevronDown size={12} className="flex-shrink-0 text-fg-faint" aria-hidden="true" />
+      </button>
+      <OverlayPopover
+        open={open}
+        popoverRef={menuRef}
+        style={style}
+        portal
+        role="menu"
+        transformOrigin={placement.vertical === 'above' ? 'bottom center' : 'top center'}
+        {...(confirming ? { inert: true } : {})}
+        className={`fixed ${confirming ? 'z-[49]' : 'z-[2147483646]'} flex w-[240px] max-w-[calc(100vw-16px)] flex-col rounded-md border border-edge-input bg-surface-raised py-1 shadow-xl`}
+        data-testid="artifact-name-menu"
+      >
+        <div className="flex flex-col" onClick={stop} onMouseDown={stop} onPointerDown={stop} onKeyDown={stop}>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setOpen(false);
+              onOpenInBrowser();
+            }}
+            className={`${ROW_CLASS} items-center text-fg-secondary`}
+            data-testid="artifact-open-in-browser"
+          >
+            <ExternalLink size={12} className="flex-shrink-0" aria-hidden="true" />
+            <span className="min-w-0 flex-1 truncate"><Trans>Open in default browser</Trans></span>
+            <span className="flex-shrink-0 text-fg-faint">{formatCombo(MODIFIED_CLICK_COMBO)}</span>
+          </button>
+          <div className="mt-1 border-t border-edge pt-1">
+            <button type="button" role="menuitem" onClick={onDelete} className={DANGER_ROW_CLASS} data-testid="artifact-delete">
               <Trash2 size={12} aria-hidden="true" />
-              <Trans>Delete artifact</Trans>
+              <Trans>Delete</Trans>
             </button>
           </div>
         </div>

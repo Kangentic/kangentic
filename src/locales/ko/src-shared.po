@@ -188,7 +188,12 @@ msgctxt "spoken language"
 msgid "Arabic"
 msgstr "아랍어"
 
-#: src/shared/automations/automation-manifest.ts
+#: src/shared/pop-out.ts
+#, fuzzy
+msgid "Artifacts"
+msgstr "아티팩트"
+
+#: src/shared/automation-manifest.ts
 #, fuzzy
 msgid "At a turn end the turn is over, so it sends at once."
 msgstr "턴 종료 시에는 턴이 이미 끝났으므로 즉시 전송됩니다."

@@ -12,7 +12,10 @@ import { ipcMain } from 'electron';
 import { IPC } from '../../../shared/ipc-channels';
 import { RefusalError } from '../../../shared/refusal';
 import { isArtifactTaskId, isLocalArtifactId, versionsBefore } from '../../../shared/local-artifacts';
-import type { LocalArtifact, LocalArtifactUrls, LocalArtifactsChangedEvent } from '../../../shared/types';
+import type { ArtifactSendResult, LocalArtifact, LocalArtifactUrls, LocalArtifactsChangedEvent } from '../../../shared/types';
+import { sendArtifactMessage } from '../../artifacts/local/artifact-delivery';
+import { linkKind, originalFromFigma, originalFromFile, originalFromLink, type OriginalInput } from '../../artifacts/local/artifact-originals';
+import { designAgentSessionFor } from '../../artifacts/design-agent';
 import { getProjectDb } from '../../db/database';
 import { TaskRepository } from '../../db/repositories/task-repository';
 import { agentPathsForProject } from '../../remote/host-paths';
@@ -135,5 +138,45 @@ export function registerLocalArtifactHandlers(context: IpcContext): void {
       runningArtifactServer()?.unregister(serverKey(scope.projectId, scope.taskId, validArtifactId));
       await afterChange(context, scope, validArtifactId);
     });
+  });
+
+  ipcMain.handle(IPC.ARTIFACTS_SEND, async (_event, taskId: unknown, input: unknown, projectId: unknown): Promise<ArtifactSendResult> => {
+    const scope = scopeOf(context, projectId, taskId);
+    const project = context.projectRepo.getById(scope.projectId);
+    if (!project) throw new RefusalError('That project is no longer open.');
+    return sendArtifactMessage(context, {
+      projectId: scope.projectId,
+      projectPath: project.path,
+      taskId: scope.taskId,
+      store: scope.store,
+      designAgentSession: () => designAgentSessionFor(context, scope.projectId, scope.taskId),
+    }, input);
+  });
+
+  ipcMain.handle(IPC.ARTIFACTS_IMPORT_FILE, async (_event, taskId: unknown, input: unknown, projectId: unknown): Promise<LocalArtifact> => {
+    const scope = scopeOf(context, projectId, taskId);
+    const file = typeof input === 'object' && input !== null ? input as Record<string, unknown> : {};
+    const original = originalFromFile(file.fileName, file.dataBase64);
+    return saveOriginalOf(context, scope, original);
+  });
+
+  ipcMain.handle(IPC.ARTIFACTS_SNAPSHOT_ORIGINAL, async (_event, taskId: unknown, url: unknown, projectId: unknown): Promise<LocalArtifact> => {
+    const scope = scopeOf(context, projectId, taskId);
+    if (typeof url !== 'string') throw new RefusalError('That is not a web address.');
+    const link = linkKind(url);
+    // The page loads outside the lock: it takes seconds, and a save is its own turn in the store.
+    const original = link.kind === 'figma'
+      ? originalFromFigma(link.url)
+      : await originalFromLink({ projectId: scope.projectId, taskId: scope.taskId, url: link.url, kind: link.kind });
+    return saveOriginalOf(context, scope, original);
+  });
+}
+
+/** A new artifact from what the person brought, then the index, the board and the open view. */
+async function saveOriginalOf(context: IpcContext, scope: Scope, original: OriginalInput): Promise<LocalArtifact> {
+  return withTaskLock(scope.taskId, async () => {
+    const artifact = await scope.store.saveOriginal({ taskId: scope.taskId, ...original });
+    await afterChange(context, scope, artifact.id);
+    return artifact;
   });
 }

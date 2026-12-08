@@ -37,6 +37,17 @@ export interface ViewerShowRequest {
   /** Where to put the canvas, when the view remembers one. */
   view?: ViewerViewState;
   labels?: Partial<ViewerLabels>;
+  /** A PDF Original's file in `original/`, shown by Chromium's PDF viewer instead of the page. */
+  pdf?: string;
+}
+
+/** A PDF file name the viewer may frame without a sandbox: one file in its folder, ending in `.pdf`. */
+export function isViewerPdfFile(value: unknown): value is string {
+  return typeof value === 'string'
+    && /\.pdf$/i.test(value)
+    && !/[\\/]/.test(value)
+    && value !== '..'
+    && value.length <= 200;
 }
 
 export type ViewerShowFailure = 'no_token' | 'not_found' | 'bad_manifest' | 'load_failed';

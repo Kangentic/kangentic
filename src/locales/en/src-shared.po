@@ -152,7 +152,11 @@ msgctxt "spoken language"
 msgid "Arabic"
 msgstr "Arabic"
 
-#: src/shared/automations/automation-manifest.ts
+#: src/shared/pop-out.ts
+msgid "Artifacts"
+msgstr "Artifacts"
+
+#: src/shared/automation-manifest.ts
 msgid "At a turn end the turn is over, so it sends at once."
 msgstr "At a turn end the turn is over, so it sends at once."
 

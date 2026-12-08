@@ -170,7 +170,7 @@ export function CompletedHeaderStrip({ task, report, gitTotals }: {
     metrics.push({
       key: 'artifacts',
       label: t({ message: 'Artifacts', context: 'completed task metric' }),
-      value: <ArtifactsChip task={task} variant="metric" testId="completed-artifacts" />,
+      value: <ArtifactsChip task={task} testId="completed-artifacts" />,
       linkMetric: true,
     });
   }

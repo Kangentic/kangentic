@@ -222,7 +222,7 @@ nameless rows borrowed the project's name for their link.
 
 | Place | One artifact | Several |
 |---|---|---|
-| Board card | The tool's logo and the name; a click opens it | One stacked pill with the first artifact's logo and name, then a chevron; a click opens the menu |
+| Board card | The Wallpaper mark and the name; a click opens the task's window on the Artifacts view | One stacked pill with the Wallpaper mark and the first artifact's name, then a chevron; a click opens the Artifacts view |
 | Task window header | The Artifacts button opens the Artifacts view, a card per link and per saved page or canvas | The same |
 | Completed task strip | The count; a click opens it | The count; a click opens the menu |
 | Task window actions menu | Show artifacts opens the Artifacts view | The same |
@@ -242,20 +242,21 @@ whole, beside an artifact too. No text on these pills is trimmed to its cap heig
 number lines up with its icons and with the text in the pill beside it.
 
 Every pill on the card, labels included, is the `card` Pill size: 22px tall with 6px ends, set 6px
-apart. Several artifacts share one stacked pill: the first artifact's logo and name, then a
-chevron (`StackChevron`, #1349), and no count. The chevron is the mark every menu button in the
-app draws, because a stack's click opens its menu where one link's click opens the link. It sits
-inside the pill, so a stacked pill is as wide as the pill it shares a row with. The issue pill
-marks a stack the same way. The count is in its tip. A card pill draws no open-link icon, because
-its tip says what each click opens. Settings > Task > Cards has a switch for each kind (`showTaskArtifacts`,
+apart. The artifacts pill (`ArtifactsCardChip`, #1370) counts local pages and canvases and linked
+artifacts together, local ones first as the overview lists them. It shows the Wallpaper mark and
+the first artifact's name, a link named the way the overview names it (`listArtifacts`, so a Figma
+URL reads as its file name). Several add a chevron (`StackChevron`, #1349) and no count. A click
+opens the task's window on the Artifacts view, straight onto the artifact when the task has one
+local artifact and nothing else, and never a menu of links. The tip says "Show artifacts", with the
+count when there are several. The issue pill marks a stack the same way, and its click opens
+`LinkListMenu`. Settings > Task > Cards has a switch for each kind (`showTaskArtifacts`,
 `showTaskIssues`, `showTaskPullRequests`, all on by default), and a card with nothing to show
-draws no row. The menu is `LinkListMenu`, which the issue pill opens too.
+draws no row.
 
 Compact card density hides the chip, as it hides the PR pill. A task with no artifacts shows
-nothing in any of these places. The menu lists the artifacts in the order added and ends in
-**Edit artifacts**, which opens the edit form at its Artifacts field. It portals to the body, so a
-card at the board's edge does not clip it, and Escape closes the menu and not the window behind it.
-A menu row is the tool's mark and the name; the tool's name is in the row's tip, not on the row.
+nothing in any of these places. The completed strip's menu lists the linked artifacts in the order
+added. It portals to the body, so Escape closes the menu and not the window behind it. A menu row is
+the tool's mark and the name; the tool's name is in the row's tip, not on the row.
 
 ### Links from two accounts
 
@@ -273,7 +274,7 @@ one account can open each copy (task #1248). When a task's links carry two or mo
 The name comes from the accounts store (`artifactAccountNameFor`), and for an account removed since,
 from `AgentAccountsList.removedNames` ([accounts](accounts.md)). An id neither knows shows no line.
 A link with no account (added by hand, detected, published before this) shows no line and does not
-count toward two. The board card's menu, the completed strip's menu, the Artifacts view and the edit form
+count toward two. The board card's pill, the completed strip's menu, the Artifacts view and the edit form
 all list through `useArtifactAccountNames`, so they agree.
 
 The edit form shows every row on two lines: the name over a line with the account and time, when
