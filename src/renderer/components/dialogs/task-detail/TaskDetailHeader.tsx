@@ -2,8 +2,8 @@ import { useState, useRef, useMemo, useEffect, useCallback, useId, type ReactNod
 import { useLingui } from '@lingui/react/macro';
 import { plural } from '@lingui/core/macro';
 import { useCopyDisplayId } from './useCopyDisplayId';
-import type { BrowserCrashKind } from '../../../../shared/browser/browser-crash';
-import { X, Trash2, Pencil, LoaderCircle, ArrowDown, FolderGit2, FolderGit, GitPullRequest, GitCompare, ArrowRightLeft, ChevronRight, ChevronLeft, CirclePause, CirclePlay, CircleStop, Clock, SquareChevronRight, Archive, Inbox, Copy, Check, Globe, RefreshCw, PictureInPicture2, MessageSquare, AlignLeft, Search, Terminal, Workflow as WorkflowIcon, Feather } from 'lucide-react';
+import type { BrowserCrashKind } from '../../../../shared/browser-crash';
+import { X, Trash2, Pencil, LoaderCircle, ArrowDown, FolderGit2, FolderGit, GitPullRequest, GitCompare, ArrowRightLeft, ChevronRight, ChevronLeft, CirclePause, CirclePlay, CircleStop, Clock, SquareChevronRight, Archive, Inbox, Copy, Check, Globe, RefreshCw, PictureInPicture2, MessageSquare, AlignLeft, Search, Terminal, Wallpaper, Workflow as WorkflowIcon, Feather } from 'lucide-react';
 import { usePopoverPosition } from '../../../hooks/usePopoverPosition';
 import { ShortcutGlyph, SwimlaneIcon, shortcutIcon } from '../../../utils/swimlane-icons';
 import { ActivityMark } from '../../ActivityMark';
@@ -156,6 +156,9 @@ interface TaskDetailHeaderProps {
   canShowBrowser: boolean;
   browserOpen: boolean;
   onToggleBrowser: () => void;
+  /** The Artifacts view covers the window body (#1370). */
+  artifactsOpen: boolean;
+  onToggleArtifacts: () => void;
   /** A Browser pane guest is alive for the task (showing, hidden, or parked). */
   browserAlive: boolean;
   /** That guest's page stopped, and why: the badge turns red and the tip says so. */
@@ -210,6 +213,8 @@ export function TaskDetailHeader({
   canShowBrowser,
   browserOpen,
   onToggleBrowser,
+  artifactsOpen,
+  onToggleArtifacts,
   browserAlive,
   browserCrash,
   browserDriving,
@@ -318,6 +323,9 @@ export function TaskDetailHeader({
   const hasIssues = (task.issue_links?.length ?? 0) > 0;
   const pillSpecs = useMemo<HeaderPillSpec[]>(() => {
     const specs: HeaderPillSpec[] = [];
+    // The Artifacts view (#1370), on every task: it is where an agent's pages
+    // and canvases show, and where a person starts one.
+    specs.push({ id: 'artifacts-view', priority: 32 });
     if (terminalFind.available) specs.push({ id: 'find', priority: 22 });
     if (task.worktree_path || projectPath) specs.push({ id: 'folder', priority: 40 });
     // A workflow task's route and blockers, kept above Changes: it is the one
@@ -424,6 +432,21 @@ export function TaskDetailHeader({
           `data-pill-id`. */}
       {!isArchived && (
         <div ref={pillsRef} className="flex items-center gap-3 flex-shrink-0">
+          {/* Artifacts view toggle (#1370): the task's local pages and canvases,
+              and its linked artifacts, over the whole window body. */}
+          {showPill('artifacts-view') && (
+            <div data-pill-id="artifacts-view" className="flex-shrink-0">
+              <HeaderActionButton
+                icon={Wallpaper}
+                onClick={onToggleArtifacts}
+                active={artifactsOpen}
+                tip={artifactsOpen ? t`Hide artifacts` : t`Show artifacts`}
+                ariaLabel={t`Toggle artifacts`}
+                testId="artifacts-view-toggle"
+              />
+            </div>
+          )}
+
           {/* Find in terminal: opens the find bar on this task's terminal. Absent
               while the task has no terminal in this window. */}
           {showPill('find') && terminalFind.available && (
@@ -673,6 +696,8 @@ export function TaskDetailHeader({
               canShowBrowser={canShowBrowser}
               browserOpen={browserOpen}
               onToggleBrowser={onToggleBrowser}
+              artifactsOpen={artifactsOpen}
+              onToggleArtifacts={onToggleArtifacts}
               browserAlive={browserAlive}
               onCloseBrowser={onCloseBrowser}
               git={git}
@@ -759,6 +784,9 @@ interface TaskDetailKebabItemsProps {
   canShowBrowser: boolean;
   browserOpen: boolean;
   onToggleBrowser: () => void;
+  /** The Artifacts view covers the window body (#1370). */
+  artifactsOpen: boolean;
+  onToggleArtifacts: () => void;
   browserAlive: boolean;
   onCloseBrowser: () => void;
   git: GitActions;
@@ -811,6 +839,8 @@ function TaskDetailKebabItems({
   canShowBrowser,
   browserOpen,
   onToggleBrowser,
+  artifactsOpen,
+  onToggleArtifacts,
   browserAlive,
   onCloseBrowser,
   git,
@@ -1131,6 +1161,14 @@ function TaskDetailKebabItems({
           onClick={() => { closeAll(); window.electronAPI.shell.openPath(task.worktree_path ?? projectPath!); }}
         />
       )}
+
+      {/* Artifacts view (parity with the header pill) */}
+      <KebabMenuItem
+        icon={<Wallpaper size={14} />}
+        label={artifactsOpen ? t`Hide artifacts` : t`Show artifacts`}
+        onClick={() => { closeAll(); onToggleArtifacts(); }}
+        data-testid="kebab-toggle-artifacts"
+      />
 
       {/* Changes */}
       {canShowChanges && (

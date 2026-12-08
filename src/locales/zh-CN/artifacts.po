@@ -23,6 +23,14 @@ msgstr "添加产物链接"
 msgid "Add artifact"
 msgstr "添加产物"
 
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Agents save pages and canvases here with {toolName}."
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "All artifacts"
+msgstr ""
+
 #: src/renderer/components/artifacts/ArtifactsField.tsx
 msgid "Artifact name"
 msgstr "产物名称"
@@ -30,29 +38,151 @@ msgstr "产物名称"
 #: src/renderer/components/artifacts/ArtifactsChip.tsx
 #: src/renderer/components/artifacts/ArtifactsField.tsx
 #: src/renderer/components/artifacts/ArtifactsKebabItems.tsx
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
 msgid "Artifacts"
 msgstr "产物"
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Back to all artifacts"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Couldn't delete"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Couldn't list this task's artifacts."
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+msgid "Couldn't load this artifact."
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+msgid "Couldn't open this artifact."
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Delete"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Delete {name}?"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
+msgid "Delete artifact"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
+msgid "Delete previous versions"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Delete v{first} through v{last}?"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Delete v{first}?"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Delete v{version}?"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
+msgid "Delete v{versionNumber}"
+msgstr ""
 
 #: src/renderer/components/artifacts/ArtifactsMenu.tsx
 msgid "Edit artifacts"
 msgstr "编辑产物"
 
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+msgid "Live"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "No artifacts yet"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
+msgid "No versions"
+msgstr ""
+
 #: src/renderer/components/artifacts/ArtifactsChip.tsx
 msgid "Open artifact"
 msgstr "打开产物"
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
+msgid "Original"
+msgstr ""
 
 #: src/renderer/components/artifacts/ArtifactsField.tsx
 msgid "Paste a link to add an artifact"
 msgstr "粘贴链接以添加产物"
 
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+msgid "Play"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+msgid "Recommended"
+msgstr ""
+
 #: src/renderer/components/artifacts/ArtifactsField.tsx
 msgid "Remove artifact"
 msgstr "移除产物"
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Removes every version before v{version} ({bytes}). This can't be undone."
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Removes the original and every version ({bytes}). This can't be undone."
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Removes v{first} ({bytes}). This can't be undone."
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Removes v{version} ({bytes}). This can't be undone."
+msgstr ""
 
 #: src/renderer/components/artifacts/ArtifactsField.tsx
 msgid "Rename artifact"
 msgstr "重命名产物"
 
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Terminal"
+msgstr ""
+
 #: src/renderer/components/artifacts/ArtifactsField.tsx
 msgid "That is not a link. Paste one that starts with http or https."
 msgstr "这不是链接。请粘贴以 http 或 https 开头的地址。"
+
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+msgid "The view lost its link to this artifact."
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "This artifact has no versions left."
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+msgid "This canvas has a canvas.json the view cannot read."
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+msgid "This version's files are gone."
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "v{latest}"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
+msgid "v{versionNumber}"
+msgstr ""

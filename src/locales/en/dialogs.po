@@ -1646,6 +1646,10 @@ msgid "Hex color value"
 msgstr "Hex color value"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+msgid "Hide artifacts"
+msgstr "Hide artifacts"
+
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 msgid "Hide browser"
 msgstr "Hide browser"
 
@@ -2849,6 +2853,10 @@ msgstr "Show all"
 msgid "Show all {callCount}"
 msgstr "Show all {callCount}"
 
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+msgid "Show artifacts"
+msgstr "Show artifacts"
+
 #: src/renderer/components/dialogs/task-detail/changes/DiffViewOptionsMenu.tsx
 msgid "Show blame"
 msgstr "Show blame"
@@ -3302,6 +3310,10 @@ msgstr "To {pushRepository}, {pushBranch}"
 msgctxt "column role"
 msgid "To Do"
 msgstr "To Do"
+
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+msgid "Toggle artifacts"
+msgstr "Toggle artifacts"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 msgid "Toggle browser"
