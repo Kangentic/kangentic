@@ -65,8 +65,9 @@ matched in code (`src/shared/workflow-needs-owner.ts`), so no check runs and non
 
 The first ask is `workflowStepCondition`: is the step done, with the agent not waiting on the user.
 It is the wording measured on 2026-10-04, and only its yes moves the task. A yes still moves
-nothing when the column's own Text match exit rows refuse the reply (`stepExitVerdict`, see
-[Workflow engine](../workflows/workflow-engine.md)).
+nothing when the column's own Text match exit rows refuse the reply, or when the only forward row
+that matches it has an Agent evaluation that answered no, or one not yet asked that the next turn
+end will ask (`stepExitVerdict`, see [Workflow engine](../workflows/workflow-engine.md)).
 
 When it says no, or the rows refuse the reply, the agent's open work decides first. A background
 shell it holds, or a subagent running past its turn end, by the hook events

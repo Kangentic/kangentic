@@ -379,11 +379,32 @@ src/main/workflows/
     Review row matched, and the check moved it to Testing unreviewed.
   - Forward is by position, not by equality with the route's next column, so a route that skips
     the column a row names still accepts that row's line, and the step moves the task to the
-    route's own next column. Frequency is not read: Code Review's "On to Testing" runs once, so a
+    route's own next column. Frequency does not decide whether a line is an exit (it decides only
+    whether a row's unasked Condition holds it, below). Code Review's "On to Testing" runs once, so a
     second pass through Code Review relies on the step to accept "Verdict: Ready" after the row is
     spent, and a spent "Back for revisions" must not let a fourth "Verdict: Blocked" go forward.
     The rule holds wherever the step runs, including the resume catch-up and recovery, which run no
     rows.
+  - **A forward row's Agent evaluation outranks the check's yes too.** A forward row whose
+    Text match matches and whose Condition answered no skipped, so it did not move the task, and
+    the step must not move it in the row's place. `runRows` hands the turn-end pass's Condition
+    answers to `runWorkflowStep` (`rowConditionAnswers`), and `conditionHoldResolver` marks such a
+    row's `conditionHold`. `stepExitVerdict` then reads its match as no exit: refused, with a
+    reason that quotes the Condition's answer, and nudged like a line no row matches (under a Wait,
+    the card stops). The step makes no second model call for it. Where the pass did not ask the
+    row, the rule is whether the runner would still ask it at this task's next turn end in this
+    column:
+    - A resume's catch-up, recovery, a check that could not run, or a row added during the step's
+      check: the runner would ask, so the row is held (`unasked`). The nudge ends a turn, and that
+      pass runs the row, which asks its Condition itself.
+    - Its Frequency spent, a run already this visit, or Task lines that leave this task out: the
+      runner never asks it this visit, so the row is not held and the step stands in for it, as
+      above. Held, the card could never leave the column. So a gate row with a Frequency limit
+      gates only its first visits, and the step's own check alone judges the rest.
+    - A held move's release asks neither again. A held step move was judged in a pass that asked
+      the rows, and a held row move's Condition passed when it was held.
+    - The planner and a person's gate (`isSendBackOnly`, `waitsAt`) never read the hold: whether a
+      column has a way on is its shape, not one turn's answer.
 - **Recovery** (`workflow-recovery.ts`) acts on a verdict that does not move the task. It holds the
   rule that a running workflow either moves on or tells the user why it cannot.
   - The schedule is 5, 15, 30 and 60 minutes. Each attempt runs as a pass of the turn-end runner's

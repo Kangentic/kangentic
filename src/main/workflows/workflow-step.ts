@@ -1,4 +1,4 @@
-import type { AutomationRunStatus, Swimlane, Task } from '../../shared/types';
+import type { AutomationRunStatus, ColumnAutomation, Swimlane, Task } from '../../shared/types';
 import { doneColumn, nextOnRoute } from '../../shared/workflow-route';
 import { getProjectRepos } from '../ipc/helpers/project-repos';
 import { resolveProjectDefaultBaseBranch } from '../ipc/helpers/default-base-branch';
@@ -8,15 +8,18 @@ import type { IpcContext } from '../ipc/ipc-context';
 import type { TurnEndedPayload } from '../pty/session-manager';
 import { isTurnSettled } from '../pty/turn-settled';
 import type { OpenBackgroundShell } from '../activity-engine/open-work-ledger';
+import type { RunConditionAnswer } from '../db/repositories/automation-run-repository';
 import { checkAutomationConditions, type ConditionCheckCall } from '../automations/condition-check/condition-check';
 import type { ConditionPromptInput, ConditionPromptRow } from '../automations/condition-check/condition-prompt';
 import { routeOf } from '../automations/move-target';
+import { frequencyLimitReason, hasCondition, rowMatchesTaskFilter } from '../automations/row-guards';
 import {
   columnExitRows,
   describeStepRoute,
   stepExitVerdict,
   workflowBlockerConditions,
   workflowStepCondition,
+  type StepExitConditionHold,
   type StepExitRow,
   type WorkflowBlocker,
 } from './workflow-step-condition';
@@ -88,6 +91,16 @@ import { readWorktreeWork } from '../git/worktree-head';
  *   goes on to the second ask like any other. Task 916 left Code Review on "No
  *   changes to review.", which neither row matched, and the check moved it on.
  *   This holds where no row ran: a resume's catch-up, recovery, a spent row.
+ * - A forward row's Agent evaluation outranks the check's yes too. A row whose
+ *   Text match matched and whose Condition answered no on this turn end's pass
+ *   skipped, so the step does not move the task in its place: it reads the
+ *   reply as not done and nudges, on the pass's own answer
+ *   (`rowConditionAnswers`), with no second call. Where the pass did not ask
+ *   (a resume's catch-up, recovery), the row is no exit while the runner would
+ *   still ask it at the next turn end, which the nudge brings. A row that can
+ *   no longer run this visit (its Frequency spent) leaves the step standing in
+ *   for it. A held move's release asks neither again: it was judged, or its
+ *   row's Condition passed, when the move was held (`conditionHoldResolver`).
  * - It judges the turn its payload names, and acts only while that turn is
  *   still the session's latest (`isLatestTurn`), checked before the check and
  *   again after it. A turn the user began meanwhile can fail or be interrupted
@@ -260,8 +273,65 @@ export function workflowStepApplies(task: Pick<Task, 'workflow_id' | 'workflow_p
 }
 
 /** The column's exit rows for this task, read now (`columnExitRows`). */
-function exitRowsForTask(repos: ReturnType<typeof getProjectRepos>, columns: readonly Swimlane[], column: Swimlane, task: Task): StepExitRow[] {
-  return columnExitRows(repos.automations.getForTrigger(column.id, 'turn_end'), columns, column, routeOf(task));
+function exitRowsForTask(
+  repos: ReturnType<typeof getProjectRepos>,
+  columns: readonly Swimlane[],
+  column: Swimlane,
+  task: Task,
+  conditionHoldOf?: (row: ColumnAutomation) => StepExitConditionHold | undefined,
+): StepExitRow[] {
+  return columnExitRows(repos.automations.getForTrigger(column.id, 'turn_end'), columns, column, routeOf(task), conditionHoldOf);
+}
+
+/** A row's Condition answer, as the turn-end pass got it: the part the step reads. */
+export type RowConditionAnswer = Pick<RunConditionAnswer, 'met' | 'reason'>;
+
+/**
+ * What a forward row's Agent evaluation makes of this turn end, for the step
+ * (`StepExitRow.conditionHold`). A row with no Condition, or whose Condition
+ * answered yes on this pass, holds nothing.
+ *
+ * - Answered no on this pass: held, with the answer. The row skipped, so the
+ *   step must not move the task in its place, and it asks nothing again.
+ * - Not asked on this pass (a resume's catch-up, recovery, a check that could
+ *   not run, a row added since), while the runner would still ask it at this
+ *   task's next turn end in this column: held. The step nudges, and the turn
+ *   that answers runs the row, which asks its Condition itself.
+ * - Not asked, and the runner never will this visit (its Frequency is spent, it
+ *   already ran, or its Task lines leave this task out): not held. The step
+ *   stands in for a row that can no longer move the task, as it always has, or
+ *   the card could never leave the column.
+ *
+ * These three are the runner's own gates on a pending row (`pending` in
+ * `turn-end-runner.ts`), and a gate added there belongs here too, or the step
+ * holds on a row the runner never asks. Its `canColumnRun` gate is applied
+ * before this, since `columnExitRows` leaves out a row the column cannot run.
+ * Its other two never leave a forward exit row out: a Move to column row is
+ * always registered, and a workflow task cannot switch its automations off.
+ */
+function conditionHoldResolver(
+  repos: ReturnType<typeof getProjectRepos>,
+  task: Task,
+  column: Swimlane,
+  answers: ReadonlyMap<string, RowConditionAnswer> | undefined,
+): (row: ColumnAutomation) => StepExitConditionHold | undefined {
+  // Read once, on the first row that needs it. A task with no recorded visit
+  // reads null, so a flag marks the read rather than `??=`.
+  let visitStartedAt: string | null = null;
+  let visitRead = false;
+  return (row) => {
+    if (!hasCondition(row)) return undefined;
+    const answer = answers?.get(row.id);
+    if (answer) return answer.met ? undefined : { kind: 'not-met', rowName: row.name, reason: answer.reason };
+    if (!rowMatchesTaskFilter(row, task)) return undefined;
+    if (frequencyLimitReason(row, repos.automationRuns, task.id) !== null) return undefined;
+    if (!visitRead) {
+      visitStartedAt = repos.taskMoves.visitStartedAt(task.id, column.id);
+      visitRead = true;
+    }
+    if (repos.automationRuns.hasRunSince(row.id, task.id, visitStartedAt)) return undefined;
+    return { kind: 'unasked', rowName: row.name };
+  };
 }
 
 export async function runWorkflowStep(
@@ -285,6 +355,13 @@ export async function runWorkflowStep(
      * move (`'no-changes'`) checks the branch again: the agent may have committed.
      */
     releaseHeldMove?: 'step' | 'no-changes';
+    /**
+     * The column's row Condition answers the turn-end pass got for this turn,
+     * keyed by automation id. A forward row whose Text match the reply matches
+     * and whose Condition answered no here is no exit (`conditionHoldResolver`).
+     * Absent on a pass that ran no rows: a resume's catch-up, recovery.
+     */
+    rowConditionAnswers?: ReadonlyMap<string, RowConditionAnswer>;
   },
 ): Promise<WorkflowStepResult | 'newer-turn' | undefined> {
   const { payload } = input;
@@ -441,10 +518,13 @@ export async function runWorkflowStep(
   // only on a yes: a no never moves the task. The exit rows and the move share it.
   const columns = checked.met ? repos.swimlanes.list() : [];
   // The column's own exit rows outrank the check's yes: a reply none of them
-  // moves forward is not done, whatever the check made of it.
+  // moves forward is not done, whatever the check made of it. Nor is one only
+  // a forward row its Agent evaluation holds matches (`conditionHoldResolver`).
   // The Wait is asked again too (`waitsAt`, the wording's own predicate): one
   // the user set during the check counts.
-  const exitRows = checked.met ? exitRowsForTask(repos, columns, column, after.task) : [];
+  const exitRows = checked.met
+    ? exitRowsForTask(repos, columns, column, after.task, conditionHoldResolver(repos, after.task, column, input.rowConditionAnswers))
+    : [];
   const exits = checked.met
     ? stepExitVerdict(column, exitRows, agentReply, { waits: waitsAt(after.task, column, exitRows) })
     : null;

@@ -14,7 +14,6 @@ import { reportAutomationFailures } from '../../ipc/helpers/automation-failures'
 import { showAutomationNotification } from '../shared/show-automation-notification';
 import { createProgressCallback, clearSpawnProgress } from '../../transition-engine/spawn-progress';
 import { waitForTurnCompletion, type TurnCompletionResult } from '../../transition-engine/turn-completion';
-import { frequencyLimitReason } from '../automation-runner';
 import { createChokepointReporter } from '../../analytics/handled-report';
 
 /**
@@ -23,7 +22,7 @@ import { createChokepointReporter } from '../../analytics/handled-report';
  * them all for that task.
  */
 export const turnEndReporter = createChokepointReporter('turn_end');
-import { hasCondition, hasFinalLine, hasUserTextMatch, heldForOwner, needsAgentReply, rowMatchesTaskFilter } from '../row-guards';
+import { frequencyLimitReason, hasCondition, hasFinalLine, hasUserTextMatch, heldForOwner, needsAgentReply, rowMatchesTaskFilter } from '../row-guards';
 import { automationRegistry } from '../automation-registry';
 import { resolveMoveTarget, routeOf } from '../move-target';
 import { heldMoveReason, runWorkflowStep, workflowStepApplies, type WorkflowStepResult } from '../../workflows/workflow-step';
@@ -828,7 +827,7 @@ async function runPass(context: IpcContext, request: PassRequest): Promise<void>
         acceptHeld: held,
         holdMovesForBackgroundWork: stepApplies,
       })
-      : { messagedAgent: false, newerTurn: false, heldMove: false };
+      : NO_ROWS_OUTCOME;
     // The workflow's own step comes after the column's rows: a row that moved
     // the task leaves the step nothing to do, and the step reads where the task
     // is now. A row that gave the agent a message started its next turn, so this
@@ -860,6 +859,9 @@ async function runPass(context: IpcContext, request: PassRequest): Promise<void>
           signal: controller.signal,
           readAgentReply: readReply,
           acceptHeld: held,
+          // A forward row whose Condition answered no here skipped, and the
+          // step must not move the task in its place.
+          rowConditionAnswers: rowsOutcome.conditionAnswers,
         });
         if (step === 'newer-turn') abandonForNewerWork(context, request, column.id);
         else if (step) {
@@ -1104,6 +1106,20 @@ function handOnStepVerdict(
   );
 }
 
+/**
+ * What a turn end's rows did: whether one gave the agent a message, a newer
+ * turn overtook the pass, or a move was held, and the Condition answers the
+ * pass got, which the workflow step reads (`rowConditionAnswers`).
+ */
+interface RowsOutcome {
+  messagedAgent: boolean;
+  newerTurn: boolean;
+  heldMove: boolean;
+  conditionAnswers: ReadonlyMap<string, RunConditionAnswer>;
+}
+
+const NO_ROWS_OUTCOME: RowsOutcome = { messagedAgent: false, newerTurn: false, heldMove: false, conditionAnswers: new Map() };
+
 /** The column's pending turn-end rows: one Condition check, a re-check, then the rows. */
 async function runRows(
   context: IpcContext,
@@ -1129,12 +1145,12 @@ async function runRows(
     /** Held moves of this visit to run now (`RunAutomationsOptions.releaseHeldMoves`). */
     releaseHeldMoves?: ReadonlySet<string>;
   },
-): Promise<{ messagedAgent: boolean; newerTurn: boolean; heldMove: boolean }> {
+): Promise<RowsOutcome> {
   const { task, column, repos, sessionRepo, visitStartedAt, controller } = input;
   // A row whose Task lines this task does not match is not for it: it reads no
   // reply, joins no paid check and records nothing (#872).
   const pending = input.pending.filter((row) => rowMatchesTaskFilter(row, task));
-  const none = { messagedAgent: false, newerTurn: false, heldMove: false };
+  const none = NO_ROWS_OUTCOME;
   if (pending.length === 0) return none;
   const runs = repos.automationRuns;
   const project = context.projectRepo.getById(payload.projectId);
@@ -1191,7 +1207,7 @@ async function runRows(
         || !runs.hasSkipSince(row.id, task.id, visitStartedAt, outcome.reason));
     }
   }
-  if (runnable.length === 0 || controller.signal.aborted) return none;
+  if (runnable.length === 0 || controller.signal.aborted) return { ...none, conditionAnswers: answers };
 
   // The check can take a while. Run nothing unless the turn it judged is
   // still the latest: same session, same column, no turn begun since, and the
@@ -1202,7 +1218,7 @@ async function runRows(
   const current = resolveSubject(context, payload);
   if (!current || current.column.id !== column.id) return none;
   if (!context.sessionManager.isLatestTurn(payload.sessionId, payload.workSerial)) {
-    return { messagedAgent: false, newerTurn: true, heldMove: false };
+    return { ...none, newerTurn: true };
   }
   // A row must not land on a running turn or a permission prompt. On the same
   // turn this is the session leaving idle with no work reported, as a
@@ -1211,7 +1227,7 @@ async function runRows(
   // its agent's Stop landed.
   if (!isTurnSettled(context.sessionManager, payload.sessionId, { acceptHeld: input.acceptHeld })) {
     for (const row of runnable) recordSkipOncePerVisit(runs, row, task.id, visitStartedAt, AGENT_NOT_IDLE_REASON);
-    return none;
+    return { ...none, conditionAnswers: answers };
   }
   // Read now, next to the rows: a move waits while background work is open.
   const holdMoves = input.holdMovesForBackgroundWork ? heldMoveReason(context, payload.sessionId) ?? undefined : undefined;
@@ -1264,7 +1280,7 @@ async function runRows(
       { rowId: heldRow.id, targetName: target.ok ? target.column.name : null, workSerial: payload.workSerial },
     );
   }
-  return { messagedAgent, newerTurn: false, heldMove: heldRow !== undefined };
+  return { messagedAgent, newerTurn: false, heldMove: heldRow !== undefined, conditionAnswers: answers };
 }
 
 /**
