@@ -91,6 +91,26 @@ export const VIEWER_CSP = [
   "frame-ancestors 'none'",
 ].join('; ');
 
+/**
+ * Added to every HTML file served from an artifact. A board is a sandboxed
+ * frame with an opaque origin, so the viewer cannot read its height; the board
+ * posts it instead, to the server's origin only, and the viewer takes it only
+ * from that board's own frame. Opened on its own (no parent), it does nothing.
+ * The file's policy allows inline script, so this needs nothing more.
+ */
+export function boardHeightReporter(origin: string): string {
+  return `<script>(()=>{if(window.parent===window)return;let last=-1;const post=()=>{const height=Math.ceil(document.documentElement.scrollHeight);if(height!==last){last=height;window.parent.postMessage({kngBoardHeight:height},${JSON.stringify(origin)});}};new ResizeObserver(post).observe(document.documentElement);addEventListener('load',post);post();})();</script>`;
+}
+
+/** The HTML with the reporter before its last `</body>`, or at its end when it has none. */
+export function withBoardHeightReporter(html: Buffer, origin: string): Buffer {
+  const text = html.toString('utf8');
+  const reporter = boardHeightReporter(origin);
+  const bodyEnd = text.toLowerCase().lastIndexOf('</body>');
+  const injected = bodyEnd === -1 ? `${text}${reporter}` : `${text.slice(0, bodyEnd)}${reporter}${text.slice(bodyEnd)}`;
+  return Buffer.from(injected, 'utf8');
+}
+
 const MAX_CACHE_BYTES = 64 * 1024 * 1024;
 
 interface Registration {
@@ -137,6 +157,12 @@ export function isAllowedHost(hostHeader: string | undefined, port: number): boo
   if (!hostHeader) return false;
   return hostHeader === `127.0.0.1:${port}` || hostHeader === `localhost:${port}`;
 }
+
+/**
+ * The folder beside the main bundle the viewer page is built into
+ * (`ARTIFACT_VIEWER.outDir` in scripts/build-artifact-viewer.js).
+ */
+export const ARTIFACT_VIEWER_FOLDER = 'artifact-viewer';
 
 export interface ArtifactServerOptions {
   /** The folder the built viewer page is served from; null when it is not built. */
@@ -344,9 +370,12 @@ export class ArtifactServer {
     }
     // A version never changes and its number is never reused, so the browser may keep it.
     const cacheControl = cacheable ? 'private, max-age=31536000, immutable' : 'no-cache';
+    const contentType = contentTypeOf(parsed.file);
+    // The cache keeps the file as saved; the reporter is added on the way out.
+    if (contentType.startsWith('text/html')) bytes = withBoardHeightReporter(bytes, this.origin);
     // No Cross-Origin-Resource-Policy here: a sandboxed board's opaque origin makes
     // every file beside it cross-origin, and the path token already gates access.
-    this.send(request, response, { bytes, contentType: contentTypeOf(parsed.file), csp: this.fileCsp, cacheControl, sameOriginOnly: false });
+    this.send(request, response, { bytes, contentType, csp: this.fileCsp, cacheControl, sameOriginOnly: false });
   }
 
   private send(request: IncomingMessage, response: ServerResponse, { bytes, contentType, csp, cacheControl, sameOriginOnly }: SendOptions): void {

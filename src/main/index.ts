@@ -36,7 +36,7 @@ import { registerSeedKnowledgeGraphRealDevIpc } from '../devtools/main/seed-know
 import { registerSeedKnowledgeGraphDemoDevIpc } from '../devtools/main/seed-knowledge-graph-demo';
 import { installDevtools } from '../devtools/install';
 import { startMcpHttpServer, type McpHttpServerHandle } from './agent/mcp-http-server';
-import { closeArtifactServer } from './artifacts/local/artifact-server';
+import { ARTIFACT_VIEWER_FOLDER, closeArtifactServer, configureArtifactServer } from './artifacts/local/artifact-server';
 import { setMcpRelayServer } from './pty/readers/wsl-mcp-relay';
 import { holdTaskMessage } from './held-messages/held-messages';
 import { recordMcpServerStartFailure } from './agent/mcp-server-start-failure';
@@ -2246,6 +2246,11 @@ app.whenReady().then(async () => {
   if (!configFileExistedAtLaunch) {
     windowConfigManager.save({ lastWhatsNewShownVersion: app.getVersion() });
   }
+
+  // The canvas viewer page the Artifacts view loads (#1370), built beside this
+  // bundle by scripts/build-artifact-viewer.js. The loopback server itself
+  // starts only when a view first asks for an artifact's URL.
+  configureArtifactServer({ viewerRoot: () => path.join(__dirname, ARTIFACT_VIEWER_FOLDER) });
 
   // Start the in-process MCP HTTP server BEFORE createWindow so the URL
   // is available when projects.ts writes per-project mcp-config.json

@@ -1,0 +1,474 @@
+/**
+ * The canvas viewer page (#1370). The Artifacts view loads it from the loopback
+ * artifact server (`/viewer/index.html?a=<token>`) inside a `<webview>`, and it
+ * lays out one artifact: a page fills the view, a canvas stacks its boards top
+ * to bottom in one transformed layer the user pans and zooms.
+ *
+ * Every board is a frame with `sandbox="allow-scripts"` and no
+ * `allow-same-origin`, so its scripts run in an opaque origin and cannot reach
+ * this page. It posts its height (the reporter the server adds to every HTML
+ * file), and a report is taken only from that board's own frame.
+ *
+ * The renderer drives the page through `webview.executeJavaScript`, calling
+ * `window.__kngViewer.<command>()`, and reads what happened here through the
+ * long poll `__kngViewer.next()`. A guest's `postMessage` never reaches the
+ * embedder, and the webview has no preload, so that poll is the only way out.
+ * Text the page draws is handed in by the renderer (`labels`), translated there.
+ */
+
+import { CANVAS_MANIFEST_FILE, PAGE_ENTRY_FILE, isRecord, parseCanvasManifest, type CanvasBoard } from '../shared/canvas-manifest';
+import { ORIGINAL_FOLDER, versionFolder } from '../shared/local-artifacts';
+import {
+  VIEWER_GLOBAL,
+  type ViewerCommands,
+  type ViewerEvent,
+  type ViewerLabels,
+  type ViewerShowFailure,
+  type ViewerShowResult,
+  type ViewerTheme,
+  type ViewerVersionRef,
+} from '../shared/artifact-viewer-protocol';
+import {
+  BOARD_HEADER_HEIGHT,
+  CANVAS_PADDING,
+  acceptBoardHeight,
+  boardTops,
+  clampZoom,
+  columnWidth,
+  initialView,
+  sanitizeView,
+  startingBoardHeight,
+  wheelZoomFactor,
+  zoomAt,
+  type BoardGrowth,
+  type ViewState,
+} from './view-math';
+
+type VersionRef = ViewerVersionRef;
+type ShowFailure = ViewerShowFailure;
+
+interface MountedBoard {
+  board: CanvasBoard;
+  element: HTMLElement;
+  frame: HTMLIFrameElement;
+  frameBox: HTMLElement;
+  action: HTMLButtonElement;
+  growth: BoardGrowth;
+}
+
+const NEXT_POLL_MS = 20000;
+const KEYBOARD_ZOOM_STEP = 1.2;
+
+const canvas = document.getElementById('canvas') as HTMLDivElement;
+const layer = document.getElementById('layer') as HTMLDivElement;
+const page = document.getElementById('page') as HTMLIFrameElement;
+
+const token = new URLSearchParams(location.search).get('a');
+const baseUrl = token && /^[a-f0-9]{48}$/.test(token) ? `/a/${token}/` : null;
+
+let labels: ViewerLabels = { play: 'Play', live: 'Live', recommended: 'Recommended' };
+let view: ViewState = { x: 0, y: 0, zoom: 1 };
+let mounted: MountedBoard[] = [];
+let liveBoard: number | null = null;
+let showGeneration = 0;
+
+// ---------------------------------------------------------------------------
+// Events out, through the long poll
+// ---------------------------------------------------------------------------
+
+const queue: ViewerEvent[] = [];
+let waiter: ((events: ViewerEvent[]) => void) | null = null;
+let waiterTimer: number | null = null;
+
+function settleWaiter(events: ViewerEvent[]): void {
+  const resolve = waiter;
+  waiter = null;
+  if (waiterTimer !== null) window.clearTimeout(waiterTimer);
+  waiterTimer = null;
+  resolve?.(events);
+}
+
+function emit(event: ViewerEvent): void {
+  // Only the newest view matters to a reader that was away.
+  if (event.type === 'view') {
+    const previous = queue.findIndex((queued) => queued.type === 'view');
+    if (previous !== -1) queue.splice(previous, 1);
+  }
+  queue.push(event);
+  if (waiter) settleWaiter(queue.splice(0));
+}
+
+function next(): Promise<ViewerEvent[]> {
+  if (queue.length > 0) return Promise.resolve(queue.splice(0));
+  // A second poll replaces the first, which answers empty.
+  if (waiter) settleWaiter([]);
+  return new Promise((resolve) => {
+    waiter = resolve;
+    waiterTimer = window.setTimeout(() => settleWaiter([]), NEXT_POLL_MS);
+  });
+}
+
+// ---------------------------------------------------------------------------
+// The view
+// ---------------------------------------------------------------------------
+
+function applyView(nextView: ViewState): void {
+  view = { x: nextView.x, y: nextView.y, zoom: clampZoom(nextView.zoom) };
+  layer.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.zoom})`;
+  emit({ type: 'view', x: view.x, y: view.y, zoom: view.zoom });
+}
+
+function homeView(): ViewState {
+  return initialView(mounted.map((entry) => entry.board.width), canvas.clientWidth);
+}
+
+function zoomAroundCenter(factor: number): void {
+  applyView(zoomAt(view, view.zoom * factor, canvas.clientWidth / 2, canvas.clientHeight / 2));
+}
+
+function layoutBoards(): void {
+  const tops = boardTops(mounted.map((entry) => entry.growth.height));
+  const width = columnWidth(mounted.map((entry) => entry.board.width));
+  mounted.forEach((entry, index) => {
+    entry.element.style.top = `${tops[index]}px`;
+    entry.element.style.left = `${CANVAS_PADDING + Math.round((width - entry.board.width) / 2)}px`;
+    entry.frame.style.height = `${entry.growth.height}px`;
+  });
+  const lastIndex = mounted.length - 1;
+  const bottom = lastIndex >= 0 ? tops[lastIndex] + BOARD_HEADER_HEIGHT + mounted[lastIndex].growth.height : 0;
+  layer.style.width = `${width + CANVAS_PADDING * 2}px`;
+  layer.style.height = `${bottom + CANVAS_PADDING}px`;
+}
+
+function setLive(index: number | null): void {
+  const target = index !== null && index >= 0 && index < mounted.length ? index : null;
+  if (target === liveBoard) return;
+  liveBoard = target;
+  mounted.forEach((entry, entryIndex) => {
+    const live = entryIndex === target;
+    entry.element.dataset.live = String(live);
+    renderAction(entry, live);
+  });
+  if (target === null) canvas.focus({ preventScroll: true });
+  emit({ type: 'live', board: target });
+}
+
+// ---------------------------------------------------------------------------
+// Boards
+// ---------------------------------------------------------------------------
+
+const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
+
+function playIcon(): SVGSVGElement {
+  const svg = document.createElementNS(SVG_NAMESPACE, 'svg');
+  svg.setAttribute('viewBox', '0 0 12 12');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS(SVG_NAMESPACE, 'path');
+  path.setAttribute('d', 'M3 1.5v9l7.5-4.5z');
+  svg.append(path);
+  return svg;
+}
+
+function renderAction(entry: MountedBoard, live: boolean): void {
+  entry.action.replaceChildren();
+  if (live) {
+    const key = document.createElement('kbd');
+    key.textContent = 'Esc';
+    entry.action.append(document.createTextNode(labels.live), key);
+  } else {
+    entry.action.append(playIcon(), document.createTextNode(labels.play));
+  }
+}
+
+function mountBoard(board: CanvasBoard, index: number, folderUrl: string): MountedBoard {
+  const element = document.createElement('section');
+  element.className = 'board';
+  element.dataset.live = 'false';
+  element.style.width = `${board.width}px`;
+
+  const header = document.createElement('div');
+  header.className = 'board-header';
+  const title = document.createElement('h2');
+  title.className = 'board-title';
+  title.textContent = board.title;
+  header.append(title);
+  if (board.options && board.options.length > 0) {
+    const options = document.createElement('div');
+    options.className = 'board-options';
+    for (const option of board.options) {
+      const chip = document.createElement('span');
+      chip.className = 'board-option';
+      chip.dataset.recommended = String(option.recommended === true);
+      chip.textContent = option.label;
+      if (option.recommended) {
+        const mark = document.createElement('span');
+        mark.className = 'board-option-mark';
+        mark.textContent = labels.recommended;
+        chip.append(mark);
+      }
+      options.append(chip);
+    }
+    header.append(options);
+  }
+  const action = document.createElement('button');
+  action.type = 'button';
+  action.className = 'board-action';
+  action.addEventListener('click', (event) => {
+    event.stopPropagation();
+    setLive(liveBoard === index ? null : index);
+  });
+  header.append(action);
+
+  const frameBox = document.createElement('div');
+  frameBox.className = 'board-frame';
+  const frame = document.createElement('iframe');
+  frame.setAttribute('sandbox', 'allow-scripts');
+  frame.setAttribute('referrerpolicy', 'no-referrer');
+  frame.title = board.title;
+  frame.width = String(board.width);
+  frame.style.width = `${board.width}px`;
+  frame.src = `${folderUrl}${board.file.split('/').map(encodeURIComponent).join('/')}`;
+  // Covers a still board so the pointer pans the canvas instead of reaching
+  // the page. A double click makes the board live (the canvas listener below:
+  // a pan's pointer capture sends the click to the canvas, not here).
+  const shield = document.createElement('div');
+  shield.className = 'board-shield';
+  frameBox.append(frame, shield);
+
+  element.append(header, frameBox);
+  layer.append(element);
+  const entry: MountedBoard = {
+    board,
+    element,
+    frame,
+    frameBox,
+    action,
+    growth: { height: startingBoardHeight(board.width), growths: 0, lastGrowth: 0 },
+  };
+  renderAction(entry, false);
+  return entry;
+}
+
+function clearArtifact(): void {
+  layer.replaceChildren();
+  mounted = [];
+  liveBoard = null;
+  page.hidden = true;
+  page.removeAttribute('src');
+  canvas.hidden = false;
+}
+
+window.addEventListener('message', (event) => {
+  const entry = mounted.find((candidate) => candidate.frame.contentWindow === event.source);
+  if (!entry || !isRecord(event.data)) return;
+  const grown = acceptBoardHeight(entry.growth, event.data.kngBoardHeight);
+  if (!grown) return;
+  entry.growth = grown;
+  layoutBoards();
+});
+
+// ---------------------------------------------------------------------------
+// Showing a version
+// ---------------------------------------------------------------------------
+
+function isVersionRef(value: unknown): value is VersionRef {
+  return value === 'original' || (typeof value === 'number' && Number.isInteger(value) && value >= 1);
+}
+
+function takeLabels(value: unknown): void {
+  if (!isRecord(value)) return;
+  const nextLabels = { ...labels };
+  for (const key of ['play', 'live', 'recommended'] as const) {
+    const label = value[key];
+    if (typeof label === 'string' && label.trim() !== '' && label.length <= 60) nextLabels[key] = label;
+  }
+  labels = nextLabels;
+}
+
+async function readManifest(folderUrl: string): Promise<{ boards: CanvasBoard[] } | { missing: true } | { failure: ShowFailure; detail: string | null }> {
+  let response: Response;
+  try {
+    response = await fetch(`${folderUrl}${CANVAS_MANIFEST_FILE}`, { cache: 'no-cache' });
+  } catch { // report-ok: a page in a guest cannot report; the renderer hears 'failed' and shows it
+    return { failure: 'load_failed', detail: null };
+  }
+  if (response.status === 404) return { missing: true };
+  if (!response.ok) return { failure: 'load_failed', detail: null };
+  const parsed = parseCanvasManifest(await response.text());
+  if ('error' in parsed) return { failure: 'bad_manifest', detail: parsed.error };
+  return { boards: parsed.manifest.boards };
+}
+
+async function show(request: unknown): Promise<ViewerShowResult> {
+  const generation = ++showGeneration;
+  const fail = (version: VersionRef | null, reason: ShowFailure, detail: string | null): ViewerShowResult => {
+    if (generation === showGeneration) emit({ type: 'failed', version, reason, detail });
+    return { ok: false, reason, detail };
+  };
+  if (!isRecord(request) || !isVersionRef(request.version)) return fail(null, 'not_found', null);
+  const version = request.version;
+  takeLabels(request.labels);
+  if (!baseUrl) return fail(version, 'no_token', null);
+  const folderUrl = `${baseUrl}${version === 'original' ? ORIGINAL_FOLDER : versionFolder(version)}/`;
+
+  let boards: CanvasBoard[] | null = null;
+  if (request.kind !== 'page') {
+    const manifest = await readManifest(folderUrl);
+    if (generation !== showGeneration) return { ok: false, reason: 'load_failed', detail: null };
+    if ('failure' in manifest) return fail(version, manifest.failure, manifest.detail);
+    if ('boards' in manifest) boards = manifest.boards;
+    else if (request.kind === 'canvas') return fail(version, 'not_found', null);
+  }
+
+  clearArtifact();
+  if (!boards) {
+    canvas.hidden = true;
+    page.hidden = false;
+    page.src = `${folderUrl}${PAGE_ENTRY_FILE}`;
+    emit({ type: 'loaded', version, kind: 'page', boards: 0 });
+    return { ok: true, kind: 'page', boards: 0 };
+  }
+  mounted = boards.map((board, index) => mountBoard(board, index, folderUrl));
+  layoutBoards();
+  applyView(sanitizeView(request.view) ?? homeView());
+  canvas.focus({ preventScroll: true });
+  emit({ type: 'loaded', version, kind: 'canvas', boards: boards.length });
+  return { ok: true, kind: 'canvas', boards: boards.length };
+}
+
+// ---------------------------------------------------------------------------
+// Pointer and keyboard
+// ---------------------------------------------------------------------------
+
+let spaceHeld = false;
+let pan: { pointerId: number; startX: number; startY: number; viewX: number; viewY: number } | null = null;
+
+function updatePanCursor(): void {
+  canvas.dataset.panning = pan ? 'active' : spaceHeld ? 'ready' : '';
+}
+
+canvas.addEventListener('wheel', (event) => {
+  event.preventDefault();
+  const scale = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? canvas.clientHeight : 1;
+  if (event.ctrlKey || event.metaKey) {
+    const bounds = canvas.getBoundingClientRect();
+    applyView(zoomAt(view, view.zoom * wheelZoomFactor(event.deltaY * scale), event.clientX - bounds.left, event.clientY - bounds.top));
+    return;
+  }
+  let deltaX = event.deltaX * scale;
+  let deltaY = event.deltaY * scale;
+  if (event.shiftKey && deltaX === 0) {
+    deltaX = deltaY;
+    deltaY = 0;
+  }
+  applyView({ x: view.x - deltaX, y: view.y - deltaY, zoom: view.zoom });
+}, { passive: false });
+
+canvas.addEventListener('pointerdown', (event) => {
+  const onLiveBoard = liveBoard !== null && mounted[liveBoard]?.frameBox.contains(event.target as Node);
+  const target = event.target as Element;
+  if (event.button === 0 && target.closest('.board-action')) return;
+  // A click outside the live board puts it back to a still.
+  if (event.button === 0 && liveBoard !== null && !onLiveBoard) setLive(null);
+  const panButton = event.button === 1 || (event.button === 0 && (spaceHeld || !onLiveBoard));
+  if (!panButton) return;
+  event.preventDefault();
+  canvas.setPointerCapture(event.pointerId);
+  pan = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, viewX: view.x, viewY: view.y };
+  updatePanCursor();
+});
+
+canvas.addEventListener('pointermove', (event) => {
+  if (!pan || event.pointerId !== pan.pointerId) return;
+  applyView({ x: pan.viewX + event.clientX - pan.startX, y: pan.viewY + event.clientY - pan.startY, zoom: view.zoom });
+});
+
+canvas.addEventListener('dblclick', (event) => {
+  const index = mounted.findIndex((entry) => {
+    const bounds = entry.frameBox.getBoundingClientRect();
+    return event.clientX >= bounds.left && event.clientX <= bounds.right && event.clientY >= bounds.top && event.clientY <= bounds.bottom;
+  });
+  if (index !== -1) setLive(index);
+});
+
+function endPan(event: PointerEvent): void {
+  if (!pan || event.pointerId !== pan.pointerId) return;
+  pan = null;
+  updatePanCursor();
+}
+canvas.addEventListener('pointerup', endPan);
+canvas.addEventListener('pointercancel', endPan);
+
+window.addEventListener('keydown', (event) => {
+  if (event.key === ' ' && !event.repeat && !(event.target instanceof HTMLButtonElement)) {
+    spaceHeld = true;
+    updatePanCursor();
+    event.preventDefault();
+    return;
+  }
+  if (event.key === 'Escape' && liveBoard !== null) {
+    setLive(null);
+    event.preventDefault();
+    return;
+  }
+  if (!(event.ctrlKey || event.metaKey) || page.hidden === false) return;
+  if (event.key === '0') {
+    applyView(homeView());
+  } else if (event.key === '=' || event.key === '+') {
+    zoomAroundCenter(KEYBOARD_ZOOM_STEP);
+  } else if (event.key === '-') {
+    zoomAroundCenter(1 / KEYBOARD_ZOOM_STEP);
+  } else {
+    return;
+  }
+  event.preventDefault();
+});
+
+window.addEventListener('keyup', (event) => {
+  if (event.key !== ' ') return;
+  spaceHeld = false;
+  updatePanCursor();
+});
+
+window.addEventListener('blur', () => {
+  spaceHeld = false;
+  updatePanCursor();
+});
+
+// ---------------------------------------------------------------------------
+// The command object the renderer calls
+// ---------------------------------------------------------------------------
+
+function setTheme(theme: unknown): void {
+  const value: ViewerTheme = theme === 'light' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = value;
+}
+
+const initialTheme = new URLSearchParams(location.search).get('theme');
+setTheme(initialTheme);
+
+const viewerApi: ViewerCommands = Object.freeze({
+  show,
+  next,
+  getView: (): ViewState => ({ ...view }),
+  setView: (value: unknown): boolean => {
+    const nextView = sanitizeView(value);
+    if (!nextView || page.hidden === false) return false;
+    applyView(nextView);
+    return true;
+  },
+  reset: (): void => {
+    if (page.hidden === false) return;
+    applyView(homeView());
+  },
+  zoomBy: (factor: unknown): void => {
+    if (typeof factor !== 'number' || !Number.isFinite(factor) || factor <= 0 || page.hidden === false) return;
+    zoomAroundCenter(factor);
+  },
+  setLive: (index: unknown): void => {
+    setLive(typeof index === 'number' && Number.isInteger(index) ? index : null);
+  },
+  setTheme,
+});
+
+Object.defineProperty(window, VIEWER_GLOBAL, { value: viewerApi, writable: false, configurable: false });

@@ -1,0 +1,64 @@
+/**
+ * What the Artifacts view and the canvas viewer page say to each other (#1370).
+ * The renderer calls `window.__kngViewer.<command>()` in the viewer's webview
+ * through `executeJavaScript` and reads `ViewerEvent`s from its long poll,
+ * `__kngViewer.next()`. Types only: the viewer page (src/artifact-viewer/) and
+ * the renderer both import it.
+ */
+
+export type ViewerVersionRef = number | 'original';
+export type ViewerArtifactKind = 'page' | 'canvas';
+export type ViewerTheme = 'dark' | 'light';
+
+export interface ViewerViewState {
+  /** The layer's offset from the viewport's top left, in screen pixels. */
+  x: number;
+  y: number;
+  zoom: number;
+}
+
+/** Text the viewer draws, translated by the renderer. */
+export interface ViewerLabels {
+  play: string;
+  live: string;
+  recommended: string;
+}
+
+export interface ViewerShowRequest {
+  version: ViewerVersionRef;
+  /** Omitted: a canvas when the version has a `canvas.json`, else a page. */
+  kind?: ViewerArtifactKind;
+  /** Where to put the canvas, when the view remembers one. */
+  view?: ViewerViewState;
+  labels?: Partial<ViewerLabels>;
+}
+
+export type ViewerShowFailure = 'no_token' | 'not_found' | 'bad_manifest' | 'load_failed';
+
+export type ViewerShowResult =
+  | { ok: true; kind: ViewerArtifactKind; boards: number }
+  | { ok: false; reason: ViewerShowFailure; detail: string | null };
+
+export type ViewerEvent =
+  | { type: 'loaded'; version: ViewerVersionRef; kind: ViewerArtifactKind; boards: number }
+  | { type: 'failed'; version: ViewerVersionRef | null; reason: ViewerShowFailure; detail: string | null }
+  | { type: 'view'; x: number; y: number; zoom: number }
+  /** A board was made live (its page takes the pointer), or `null` when none is. */
+  | { type: 'live'; board: number | null };
+
+/** `window.__kngViewer` in the viewer page. */
+export interface ViewerCommands {
+  show(request: ViewerShowRequest): Promise<ViewerShowResult>;
+  /** Resolves with the events since the last call, or empty after about 20 seconds. */
+  next(): Promise<ViewerEvent[]>;
+  getView(): ViewerViewState;
+  setView(view: ViewerViewState): boolean;
+  /** Back to 100%, the column centered. */
+  reset(): void;
+  zoomBy(factor: number): void;
+  setLive(board: number | null): void;
+  setTheme(theme: ViewerTheme): void;
+}
+
+/** The global the viewer page defines. */
+export const VIEWER_GLOBAL = '__kngViewer';
