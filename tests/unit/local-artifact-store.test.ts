@@ -68,7 +68,7 @@ describe('LocalArtifactStore', () => {
   });
 
   afterEach(() => {
-    fs.rmSync(projectPath, { recursive: true, force: true });
+    fs.rmSync(projectPath, { recursive: true, force: true, maxRetries: 3 });
   });
 
   it('saves v1 as a new artifact and later saves as the next numbers', async () => {
@@ -169,7 +169,7 @@ describe.runIf(hasPosixShell)('LocalArtifactStore on a host, through the real sc
   });
 
   afterEach(() => {
-    fs.rmSync(scratch, { recursive: true, force: true });
+    fs.rmSync(scratch, { recursive: true, force: true, maxRetries: 3 });
   });
 
   it('saves, lists, deletes a version and deletes the task on the host', async () => {
@@ -198,6 +198,25 @@ describe.runIf(hasPosixShell)('LocalArtifactStore on a host, through the real sc
     fs.symlinkSync(scratch, linked);
     await expect(files.removeTree(path.join(linked, TASK_ID))).rejects.toThrow(/refused/);
     expect(fs.existsSync(outside)).toBe(true);
+  });
+
+  it('refuses a link inside the artifacts folder that leads elsewhere under the home', async () => {
+    const files = hostArtifactFs(host, hostProject);
+    const root = path.join(hostProject, '.kangentic', 'artifacts');
+    fs.mkdirSync(root, { recursive: true });
+    // Under the home, so only the root check (not the home check) can refuse it.
+    const elsewhere = path.join(home, 'elsewhere');
+    fs.mkdirSync(path.join(elsewhere, 'victim'), { recursive: true });
+    fs.writeFileSync(path.join(elsewhere, 'victim', 'keep.txt'), 'keep');
+    fs.symlinkSync(elsewhere, path.join(root, TASK_ID));
+    await expect(files.removeTree(path.join(root, TASK_ID, 'victim'))).rejects.toThrow(/refused/);
+    expect(fs.readFileSync(path.join(elsewhere, 'victim', 'keep.txt'), 'utf8')).toBe('keep');
+    await expect(files.writeFile(path.join(root, TASK_ID, 'written.txt'), Buffer.from('x'))).rejects.toThrow(/refused/);
+    expect(fs.existsSync(path.join(elsewhere, 'written.txt'))).toBe(false);
+    // Control: a real folder under the root is removed, so the refusals above are the link's doing.
+    fs.mkdirSync(path.join(root, 'real-task', 'sub'), { recursive: true });
+    await files.removeTree(path.join(root, 'real-task'));
+    expect(fs.existsSync(path.join(root, 'real-task'))).toBe(false);
   });
 
   it('reads what an agent saves from the host: a folder walk, a single page, and every refusal', async () => {

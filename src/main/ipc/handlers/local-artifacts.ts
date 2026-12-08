@@ -91,11 +91,10 @@ export function registerLocalArtifactHandlers(context: IpcContext): void {
     const scope = scopeOf(context, projectId, taskId);
     const validArtifactId = artifactIdOf(artifactId);
     const server = await getArtifactServer();
-    const { place, taskId: validTaskId } = scope;
     // The store is built on each read, so a host that reconnected is reached again.
     const token = server.register(
-      serverKey(scope.projectId, validTaskId, validArtifactId),
-      (version, file) => artifactStoreFor(place).readFile(validTaskId, validArtifactId, version, file),
+      serverKey(scope.projectId, scope.taskId, validArtifactId),
+      (version, file) => artifactStoreFor(scope.place).readFile(scope.taskId, validArtifactId, version, file),
     );
     return {
       origin: server.origin,

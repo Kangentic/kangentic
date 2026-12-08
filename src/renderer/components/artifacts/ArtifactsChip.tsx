@@ -90,6 +90,7 @@ export function ArtifactsChip({ task, variant, onEdit, testId }: ArtifactsChipPr
             className={METRIC_CLASS}
             data-testid={testId}
           >
+            {/* Shapes, not the Artifacts view's Wallpaper: this chip opens published artifacts by their link, not the view. */}
             <Shapes size={14} aria-hidden="true" />
             {count}
           </button>

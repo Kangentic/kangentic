@@ -11,7 +11,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { runProjectMigrations } from '../../src/main/db/migrations/project-schema';
 import { SwimlaneRepository } from '../../src/main/db/repositories/swimlane-repository';
 import { TaskRepository } from '../../src/main/db/repositories/task-repository';
-import { handleArtifactList, handleArtifactRead, handleArtifactSave } from '../../src/main/agent/commands/artifact-commands';
+import { handleArtifactList, handleArtifactRead, handleArtifactSave, localArtifactsMoveRefusal } from '../../src/main/agent/commands/artifact-commands';
+import { LocalArtifactRefusal, LocalArtifactStore } from '../../src/main/artifacts/local/local-artifact-store';
 import { localArtifactEvents } from '../../src/main/artifacts/local/local-artifact-service';
 import type { CommandContext } from '../../src/main/agent/commands/types';
 import type { LocalArtifactsChangedEvent, Task } from '../../src/shared/types';
@@ -59,7 +60,7 @@ describe('local artifact MCP handlers', () => {
   afterEach(() => {
     localArtifactEvents.off('changed', listen);
     db.close();
-    fs.rmSync(root, { recursive: true, force: true });
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 3 });
   });
 
   function writeCanvas(folderName: string, title: string): string {
@@ -201,5 +202,51 @@ describe('local artifact MCP handlers', () => {
     expect(missing.error).toContain('has no v3');
     expect(missing.error).toContain('v1');
     expect(missing.error).toContain('v2');
+  });
+
+  it('refuses a version given as text instead of reading the latest one', async () => {
+    const context = makeContext(db, projectPath, task.id);
+    const saved = await handleArtifactSave({ path: writeCanvas('draft', 'Pricing'), name: 'Pricing page' }, context);
+    const artifactId = (saved.data as { artifactId: string }).artifactId;
+
+    for (const version of ['2', '1', 'latest', true, {}]) {
+      const answer = await handleArtifactRead({ artifactId, version }, context);
+      expect(answer.success, `version ${JSON.stringify(version)}`).toBe(false);
+      expect(answer.error).toContain('version number');
+    }
+    // Control: omitting it, or passing null, still reads the latest.
+    expect((await handleArtifactRead({ artifactId }, context)).success).toBe(true);
+    expect((await handleArtifactRead({ artifactId, version: null }, context)).success).toBe(true);
+  });
+
+  describe('localArtifactsMoveRefusal', () => {
+    it('refuses a task whose folder holds an artifact even when its index is empty', async () => {
+      const context = makeContext(db, projectPath, task.id);
+      await handleArtifactSave({ path: writeCanvas('draft', 'Pricing'), name: 'Pricing page' }, context);
+      // The index lags a refresh that failed after a save; the disk still has the artifact.
+      new TaskRepository(db).setLocalArtifacts(task.id, []);
+      expect(new TaskRepository(db).getById(task.id)?.local_artifacts).toEqual([]);
+
+      const answer = await localArtifactsMoveRefusal(task.id, context);
+      expect(answer).toContain(`Task #${task.display_id} has local artifacts`);
+      expect(await localArtifactsMoveRefusal(`#${task.display_id}`, context)).toBe(answer);
+    });
+
+    it('answers null for a task with no artifacts and for an unknown task', async () => {
+      const context = makeContext(db, projectPath, task.id);
+      expect(await localArtifactsMoveRefusal(task.id, context)).toBeNull();
+      expect(await localArtifactsMoveRefusal('00000000-0000-4000-8000-000000000000', context)).toBeNull();
+    });
+
+    it('says the artifacts could not be checked when the store refuses', async () => {
+      const refusingList = vi.spyOn(LocalArtifactStore.prototype, 'list').mockRejectedValue(new LocalArtifactRefusal('The host is not available.'));
+      try {
+        const answer = await localArtifactsMoveRefusal(task.id, makeContext(db, projectPath, task.id));
+        expect(answer).toContain('could not be checked');
+        expect(answer).toContain('The host is not available.');
+      } finally {
+        refusingList.mockRestore();
+      }
+    });
   });
 });

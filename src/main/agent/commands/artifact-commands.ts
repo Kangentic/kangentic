@@ -16,16 +16,25 @@ import { HostTransferError } from '../../remote/host-transfer';
 import { agentPathsOf } from '../../remote/host-paths';
 import { readHostSource, readLocalSource } from '../../artifacts/local/artifact-source-files';
 import { LocalArtifactRefusal, type ArtifactFileInput, type LocalArtifactStore } from '../../artifacts/local/local-artifact-store';
-import { artifactStoreFor, localArtifactEvents, refreshLocalArtifactIndex } from '../../artifacts/local/local-artifact-service';
+import { artifactStoreFor, hostUnavailableRefusal, localArtifactEvents, refreshLocalArtifactIndex } from '../../artifacts/local/local-artifact-service';
 import { createChokepointReporter } from '../../analytics/handled-report';
 import { resolveTask } from './task-resolver';
 import type { CommandContext, CommandResponse } from './types';
 
 const artifactToolsReporter = createChokepointReporter('artifact_tools');
 
-function refusal(error: unknown): CommandResponse | null {
-  if (error instanceof LocalArtifactRefusal || error instanceof HostTransferError) return { success: false, error: error.message };
-  return null;
+function isRefusal(error: unknown): error is LocalArtifactRefusal | HostTransferError {
+  return error instanceof LocalArtifactRefusal || error instanceof HostTransferError;
+}
+
+/** Run a tool's work, answering a refusal (a limit, a missing file, a host that is gone) as the agent's error. Anything else is thrown. */
+async function answering(work: () => Promise<CommandResponse>): Promise<CommandResponse> {
+  try {
+    return await work();
+  } catch (error) {
+    if (isRefusal(error)) return { success: false, error: error.message };
+    throw error;
+  }
 }
 
 function storeOf(context: CommandContext): LocalArtifactStore {
@@ -78,13 +87,14 @@ export async function handleArtifactSave(params: Record<string, unknown>, contex
   if ('success' in resolved) return resolved;
   const { task, tasks } = resolved;
 
-  try {
+  return answering(async () => {
     const store = storeOf(context);
     const paths = agentPathsOf(context);
     let files: ArtifactFileInput[];
     if (paths.hostId) {
+      // storeOf already refused a host that is gone; this only narrows the type, in the same words.
       const access = context.hostAccess?.() ?? null;
-      if (!access) return { success: false, error: 'This project\'s host is not available. Try again once it reconnects.' };
+      if (!access) throw hostUnavailableRefusal();
       files = await readHostSource(access, sourcePath);
     } else {
       files = await readLocalSource(sourcePath);
@@ -115,18 +125,37 @@ export async function handleArtifactSave(params: Record<string, unknown>, contex
         location: paths.location,
       },
     };
+  });
+}
+
+/**
+ * Why kangentic_move_task_to_project must refuse a task for its local artifacts,
+ * or null. The artifacts live in this project's folder under the task's id, and
+ * the move makes a new task. Read from the disk, not the task row's index, which
+ * can lag a refresh that failed after a save. A host that cannot be reached
+ * refuses the move, since it cannot say the folder is empty.
+ */
+export async function localArtifactsMoveRefusal(taskReference: string, context: CommandContext): Promise<string | null> {
+  const task = resolveTask(new TaskRepository(context.getProjectDb()), taskReference);
+  // The move's own handler answers a task it cannot find.
+  if (!task) return null;
+  try {
+    const artifacts = await storeOf(context).list(task.id);
+    if (artifacts.length === 0) return null;
   } catch (error) {
-    const answer = refusal(error);
-    if (answer) return answer;
+    if (isRefusal(error)) {
+      return `Task #${task.display_id}'s local artifacts could not be checked, so it was not moved: ${error.message}`;
+    }
     throw error;
   }
+  return `Task #${task.display_id} has local artifacts, which cannot move to another project. Keep the task here, or ask the owner to delete its artifacts first.`;
 }
 
 export async function handleArtifactList(params: Record<string, unknown>, context: CommandContext): Promise<CommandResponse> {
   const resolved = taskOf(params, context);
   if ('success' in resolved) return resolved;
   const { task } = resolved;
-  try {
+  return answering(async () => {
     const store = storeOf(context);
     const artifacts = await store.list(task.id);
     if (artifacts.length === 0) {
@@ -144,11 +173,7 @@ export async function handleArtifactList(params: Record<string, unknown>, contex
         location: store.location,
       },
     };
-  } catch (error) {
-    const answer = refusal(error);
-    if (answer) return answer;
-    throw error;
-  }
+  });
 }
 
 export async function handleArtifactRead(params: Record<string, unknown>, context: CommandContext): Promise<CommandResponse> {
@@ -157,7 +182,7 @@ export async function handleArtifactRead(params: Record<string, unknown>, contex
   const resolved = taskOf(params, context);
   if ('success' in resolved) return resolved;
   const { task } = resolved;
-  try {
+  return answering(async () => {
     const store = storeOf(context);
     const artifact = await store.get(task.id, artifactId);
     if (!artifact) return { success: false, error: `Task #${task.display_id} has no artifact ${artifactId}. kangentic_artifact_list names its artifacts.` };
@@ -170,6 +195,9 @@ export async function handleArtifactRead(params: Record<string, unknown>, contex
     } else if (typeof asked === 'number') {
       if (!artifact.versions.some((entry) => entry.number === asked)) return { success: false, error: `"${artifact.name}" has no v${asked}. It has ${versionLine(artifact)}.` };
       version = asked;
+    } else if (asked !== undefined && asked !== null) {
+      // A phone's call is not checked by the MCP schema, so a version given as text lands here.
+      return { success: false, error: 'Pass version as a version number, or "original". Omit it for the latest version.' };
     } else {
       const latest = latestVersion(artifact);
       version = latest ?? 'original';
@@ -193,9 +221,5 @@ export async function handleArtifactRead(params: Record<string, unknown>, contex
     }
     lines.push('Copy the folder somewhere of your own to change it, then save the result with kangentic_artifact_save and this artifactId. A saved version never changes.');
     return { success: true, message: lines.join('\n'), data: { artifactId: artifact.id, version, folder, location: agentPathsOf(context).location } };
-  } catch (error) {
-    const answer = refusal(error);
-    if (answer) return answer;
-    throw error;
-  }
+  });
 }

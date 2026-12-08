@@ -19,7 +19,8 @@ import { THEME_BASES, type LocalArtifact, type Task } from '../../../../shared/t
 import type { ViewerVersionRef } from '../../../../shared/artifact-viewer-protocol';
 import { ArtifactViewerFrame } from './ArtifactViewerFrame';
 import { ArtifactVersionMenu, type ArtifactDeleteRequest } from './ArtifactVersionMenu';
-import { artifactBytes, latestVersionNumber, previousVersions, shownVersion, versionsBytes } from './artifacts-view-model';
+import { artifactBytes, previousVersions, shownVersion, versionsBytes } from './artifacts-view-model';
+import { latestVersion } from '../../../../shared/local-artifacts';
 
 /** The MCP tool an agent saves with, quoted as written in every language. */
 const SAVE_TOOL_NAME = 'kangentic_artifact_save';
@@ -152,7 +153,7 @@ function ArtifactsOverview({ task, artifacts, failed, onOpen }: ArtifactsOvervie
       )}
       <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-2">
         {local.map((artifact) => {
-          const latest = latestVersionNumber(artifact);
+          const latest = latestVersion(artifact);
           const Icon = artifact.kind === 'canvas' ? LayoutDashboard : FileText;
           return (
             <button
@@ -219,9 +220,9 @@ function ArtifactDetail({ task, projectId, artifact, showing, theme, onBack, tra
   const [picked, setPicked] = useState<ViewerVersionRef | null>(null);
   const [pendingDelete, setPendingDelete] = useState<ArtifactDeleteRequest | null>(null);
   const shown = shownVersion(artifact, picked);
-  const latest = latestVersionNumber(artifact);
+  const latest = latestVersion(artifact);
 
-  // A new save moves the view to it [5]: an agent answering notes shows its answer.
+  // A new save moves the view to it: an agent answering notes shows its answer.
   const lastLatestRef = useRef(latest);
   useEffect(() => {
     if (latest !== null && lastLatestRef.current !== null && latest > lastLatestRef.current) setPicked(null);

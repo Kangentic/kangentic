@@ -305,7 +305,7 @@ const api: ElectronAPI = {
     list: (taskId, projectId) => ipcRenderer.invoke(IPC.ARTIFACTS_LIST, taskId, projectId),
     urls: (taskId, artifactId, projectId) => ipcRenderer.invoke(IPC.ARTIFACTS_URLS, taskId, artifactId, projectId),
     deleteVersion: (taskId, artifactId, version, projectId) => ipcRenderer.invoke(IPC.ARTIFACTS_DELETE_VERSION, taskId, artifactId, version, projectId),
-    deletePreviousVersions: (taskId, artifactId, version, projectId) => ipcRenderer.invoke(IPC.ARTIFACTS_DELETE_PREVIOUS_VERSIONS,taskId, artifactId, version, projectId),
+    deletePreviousVersions: (taskId, artifactId, version, projectId) => ipcRenderer.invoke(IPC.ARTIFACTS_DELETE_PREVIOUS_VERSIONS, taskId, artifactId, version, projectId),
     delete: (taskId, artifactId, projectId) => ipcRenderer.invoke(IPC.ARTIFACTS_DELETE, taskId, artifactId, projectId),
     onChanged: (callback) => {
       const handler = (_event: Electron.IpcRendererEvent, changed: LocalArtifactsChangedEvent) => callback(changed);

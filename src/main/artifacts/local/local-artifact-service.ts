@@ -33,11 +33,16 @@ export function artifactPlaceFor(projectPath: string, agentPaths: AgentPaths = a
   };
 }
 
+/** The refusal for a remote project whose host is not reachable, one sentence wherever it is met. */
+export function hostUnavailableRefusal(): LocalArtifactRefusal {
+  return new LocalArtifactRefusal('This project\'s host is not available, so its artifacts cannot be reached. Try again once it reconnects.');
+}
+
 /** The store on the machine the project's files live on. A remote project whose host is not reachable is refused. */
 export function artifactStoreFor(place: ArtifactPlace): LocalArtifactStore {
   if (place.agentPaths.hostId) {
     const access = place.hostAccess();
-    if (!access) throw new LocalArtifactRefusal('This project\'s host is not available, so its artifacts cannot be reached. Try again once it reconnects.');
+    if (!access) throw hostUnavailableRefusal();
     return new LocalArtifactStore(hostArtifactFs(access, place.agentPaths.projectFolder));
   }
   return new LocalArtifactStore(localArtifactFs(place.projectPath));
@@ -86,10 +91,18 @@ export function refreshLocalArtifactIndex(
  */
 export async function removeTaskArtifacts(projectPath: string | null, taskId: string): Promise<void> {
   if (!projectPath) return;
+  await deleteTaskFolder(projectPath, taskId, 'task_delete');
+}
+
+/** Delete a task's folder. Reports a failure under `stage` and returns the store, or null when the delete failed. */
+async function deleteTaskFolder(projectPath: string, taskId: string, stage: string): Promise<LocalArtifactStore | null> {
   try {
-    await artifactStoreFor(artifactPlaceFor(projectPath)).deleteTask(taskId);
+    const store = artifactStoreFor(artifactPlaceFor(projectPath));
+    await store.deleteTask(taskId);
+    return store;
   } catch (error) {
-    localArtifactsReporter.report(error, { tags: { stage: 'task_delete' } });
+    localArtifactsReporter.report(error, { tags: { stage } });
+    return null;
   }
 }
 
@@ -102,6 +115,10 @@ export async function removeTaskArtifacts(projectPath: string | null, taskId: st
  * It removes whatever is on disk, not what the index says: the index comes from
  * a refresh that can fail after a save, and the orphan sweep never takes a
  * folder whose task row still exists, so a stale index would keep the files for good.
+ *
+ * The index is then written from the disk through the task's refresh chain, not
+ * set to empty: a refresh that read before the delete would otherwise land after
+ * it, and a save made after a quick move back out of Done would be dropped from it.
  */
 export async function removeTaskArtifactsOnDone(
   projectId: string,
@@ -110,13 +127,12 @@ export async function removeTaskArtifactsOnDone(
   taskId: string,
 ): Promise<void> {
   if (!projectPath) return;
+  const store = await deleteTaskFolder(projectPath, taskId, 'done_delete');
+  if (!store) return;
   try {
-    await artifactStoreFor(artifactPlaceFor(projectPath)).deleteTask(taskId);
+    const { changed } = await refreshLocalArtifactIndex(store, tasks, taskId);
+    if (changed) localArtifactEvents.emit('changed', { projectId, taskId, artifactId: null, version: null });
   } catch (error) {
-    localArtifactsReporter.report(error, { tags: { stage: 'done_delete' } });
-    return;
-  }
-  if (tasks.setLocalArtifacts(taskId, [])) {
-    localArtifactEvents.emit('changed', { projectId, taskId, artifactId: null, version: null });
+    localArtifactsReporter.report(error, { tags: { stage: 'done_index' } });
   }
 }

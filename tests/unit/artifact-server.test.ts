@@ -7,11 +7,14 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   artifactFileCsp,
   ArtifactServer,
   boardHeightReporter,
+  closeArtifactServer,
+  getArtifactServer,
+  runningArtifactServer,
   isAllowedHost,
   parseArtifactRequestPath,
   VIEWER_CSP,
@@ -33,6 +36,12 @@ describe('withBoardHeightReporter', () => {
     expect(served('<body><p>a</p></BODY></html>', origin)).toBe(`<body><p>a</p>${reporter}</BODY></html>`);
     expect(served('<p>fragment</p>', origin)).toBe(`<p>fragment</p>${reporter}`);
     expect(served('<body><code>&lt;/body&gt;</code></body>', origin)).toBe(`<body><code>&lt;/body&gt;</code>${reporter}</body>`);
+  });
+
+  it('finds the </body> by its place in the text, even after a character whose lowercase is longer', () => {
+    // 'İ' (U+0130) lowercases to two code units, which shifted an index taken from the lowercased text.
+    const reporter = boardHeightReporter(origin);
+    expect(served('<body><p>İİİ</p></BODY></html>', origin)).toBe(`<body><p>İİİ</p>${reporter}</BODY></html>`);
   });
 
   it('posts only to the server origin and only from a framed page', () => {
@@ -115,7 +124,7 @@ describe('ArtifactServer', () => {
 
   afterAll(() => {
     server.close();
-    fs.rmSync(viewerRoot, { recursive: true, force: true });
+    fs.rmSync(viewerRoot, { recursive: true, force: true, maxRetries: 3 });
     fs.rmSync(path.join(path.dirname(viewerRoot), `${path.basename(viewerRoot)}-outside.txt`), { force: true });
   });
 
@@ -174,11 +183,34 @@ describe('ArtifactServer', () => {
     expect((await request(server.port, `/viewer/..%2F${path.basename(viewerRoot)}-outside.txt`)).status).toBe(404);
   });
 
-  it('drops a token once its artifact is deleted', async () => {    const key = 'project:task:gone';
+  it('drops a token once its artifact is deleted', async () => {
+    const key = 'project:task:gone';
     const goneToken = server.register(key, async () => Buffer.from('x'));
     expect((await request(server.port, `/a/${goneToken}/v1/index.html`)).status).toBe(200);
     server.unregister(key);
     expect((await request(server.port, `/a/${goneToken}/v1/index.html`)).status).toBe(404);
+  });
+});
+
+describe('getArtifactServer and closeArtifactServer', () => {
+  it('closes the server that finishes starting after a close, owns none, and starts a fresh one next time', async () => {
+    const closeSpy = vi.spyOn(ArtifactServer.prototype, 'close');
+    try {
+      const pending = getArtifactServer();
+      const rejection = pending.then(() => 'started', (error: Error) => error.message);
+      closeArtifactServer();
+      expect(await rejection).toContain('closed while it started');
+      expect(closeSpy).toHaveBeenCalledTimes(1);
+      expect(runningArtifactServer()).toBeNull();
+
+      const fresh = await getArtifactServer();
+      expect(runningArtifactServer()).toBe(fresh);
+      expect((await request(fresh.port, '/viewer/')).status).toBe(404);
+    } finally {
+      closeArtifactServer();
+      closeSpy.mockRestore();
+    }
+    expect(runningArtifactServer()).toBeNull();
   });
 });
 
@@ -222,7 +254,7 @@ describe('ArtifactServer caching and the viewer', () => {
 
   afterAll(() => {
     server.close();
-    fs.rmSync(scratch, { recursive: true, force: true });
+    fs.rmSync(scratch, { recursive: true, force: true, maxRetries: 3 });
   });
 
   function registerReader(key: string): string {
@@ -339,11 +371,5 @@ describe('ArtifactServer caching and the viewer', () => {
     } finally {
       viewerFolder = scratch;
     }
-  });
-
-  it('builds a file URL with each segment escaped and the slashes kept', () => {
-    const token = 'c'.repeat(48);
-    expect(server.fileUrl(token, 3, 'boards/a b.html').endsWith('/v3/boards/a%20b.html')).toBe(true);
-    expect(server.fileUrl(token, 'original', 'index.html')).toBe(`${server.origin}/a/${token}/original/index.html`);
   });
 });

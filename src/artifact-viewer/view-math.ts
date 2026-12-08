@@ -5,12 +5,10 @@
  * (tests/unit/artifact-viewer-math.test.ts).
  */
 
-export interface ViewState {
-  /** The layer's offset from the viewport's top left, in screen pixels. */
-  x: number;
-  y: number;
-  zoom: number;
-}
+import type { ViewerViewState } from '../shared/artifact-viewer-protocol';
+
+/** The view the protocol's `getView` and `setView` carry, one type on both sides. */
+export type ViewState = ViewerViewState;
 
 export const MIN_ZOOM = 0.1;
 export const MAX_ZOOM = 4;

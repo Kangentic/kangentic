@@ -260,6 +260,41 @@ describe.each(MCP_PATHS)('%s', (_tool, run) => {
   });
 });
 
+describe('kangentic_delete_task and the task\'s local artifacts (#1370)', () => {
+  function artifactsOf(taskId: string): string {
+    return path.join(board.projectPath, '.kangentic', 'artifacts', taskId);
+  }
+
+  function seedArtifacts(taskId: string): void {
+    fs.mkdirSync(path.join(artifactsOf(taskId), 'aaaaaaaaaaaa'), { recursive: true });
+    fs.writeFileSync(path.join(artifactsOf(taskId), 'aaaaaaaaaaaa', 'artifact.json'), '{}');
+  }
+
+  it('removes the deleted task\'s artifacts folder and leaves another task\'s', async () => {
+    const { task } = taskWithTwoSessions();
+    const other = board.tasks.create({ title: 'Other', description: '', swimlane_id: board.todoLaneId });
+    seedArtifacts(task.id);
+    seedArtifacts(other.id);
+
+    expect((await handleDeleteTask({ taskId: task.id }, contextOf('project-1'))).success).toBe(true);
+
+    await vi.waitFor(() => expect(fs.existsSync(artifactsOf(task.id))).toBe(false));
+    expect(fs.existsSync(artifactsOf(other.id))).toBe(true);
+  });
+
+  it('removes nothing when the task is not found', async () => {
+    const other = board.tasks.create({ title: 'Other', description: '', swimlane_id: board.todoLaneId });
+    seedArtifacts(other.id);
+
+    const response = await handleDeleteTask({ taskId: '99999999-2e84-4348-85f6-a36480245a20' }, contextOf('project-1'));
+
+    expect(response.success).toBe(false);
+    // A fixed wait: the absence of a removal cannot be polled for.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(fs.existsSync(artifactsOf(other.id))).toBe(true);
+  });
+});
+
 describe('kangentic_delete_task on a task whose agent is still exiting', () => {
   it('keeps every folder until the session has exited', async () => {
     const { task, paused, older } = taskWithTwoSessions();

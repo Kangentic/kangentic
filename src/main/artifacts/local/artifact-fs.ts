@@ -10,6 +10,7 @@
  */
 
 import fs from 'node:fs/promises';
+import type { Dirent, Stats } from 'node:fs';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { ARTIFACTS_FOLDER } from '../../../shared/local-artifacts';
@@ -83,8 +84,41 @@ export function localArtifactFs(projectPath: string): ArtifactFs {
     if (!isInsideRoot(root, target)) throw new Error(`Refused a path outside the artifacts folder: ${path.basename(target)}`);
   };
 
+  /**
+   * The path check sees only names. A link in a folder above the target (a person
+   * can make one in here) would lead a write, a rename or a delete out of the
+   * artifacts folder, so the nearest folder of the target that exists must also be
+   * the root or inside it once links are resolved. Nothing to escape through while
+   * the root is not there yet.
+   */
+  const guardRealParent = async (target: string): Promise<void> => {
+    let realRoot: string;
+    try {
+      realRoot = await fs.realpath(root);
+    } catch (error) {
+      if (isMissing(error)) return;
+      throw error;
+    }
+    let folder = path.dirname(target);
+    for (;;) {
+      let realFolder: string;
+      try {
+        realFolder = await fs.realpath(folder);
+      } catch (error) {
+        if (!isMissing(error)) throw error;
+        const parent = path.dirname(folder);
+        if (parent === folder) break;
+        folder = parent;
+        continue;
+      }
+      if (path.relative(realRoot, realFolder) === '' || isInsideRoot(realRoot, realFolder)) return;
+      break;
+    }
+    throw new Error(`Refused a path that leads out of the artifacts folder: ${path.basename(target)}`);
+  };
+
   const treeBytes = async (folderPath: string): Promise<number> => {
-    let entries: import('node:fs').Dirent[];
+    let entries: Dirent[];
     try {
       entries = await fs.readdir(folderPath, { withFileTypes: true });
     } catch (error) {
@@ -105,7 +139,7 @@ export function localArtifactFs(projectPath: string): ArtifactFs {
     join: (...parts) => path.join(...parts),
     async readFile(filePath, maxBytes) {
       guard(filePath);
-      let stat: import('node:fs').Stats;
+      let stat: Stats;
       try {
         stat = await fs.lstat(filePath);
       } catch (error) {
@@ -115,13 +149,22 @@ export function localArtifactFs(projectPath: string): ArtifactFs {
       if (!stat.isFile()) return null;
       // lstat sees only the last name. A link in a folder above it (a person can make
       // one in here) would lead out of the artifacts folder, so the real path is checked too.
-      const [realRoot, realFile] = await Promise.all([fs.realpath(root), fs.realpath(filePath)]);
+      let realRoot: string;
+      let realFile: string;
+      try {
+        [realRoot, realFile] = await Promise.all([fs.realpath(root), fs.realpath(filePath)]);
+      } catch (error) {
+        // Removed between the lstat and here, as a delete running beside the read does.
+        if (isMissing(error)) return null;
+        throw error;
+      }
       if (!isInsideRoot(realRoot, realFile)) return null;
       if (stat.size > maxBytes) throw new Error(`${path.basename(filePath)} is ${stat.size} bytes, over the ${maxBytes}-byte limit.`);
       return fs.readFile(filePath);
     },
     async writeFile(filePath, bytes) {
       guard(filePath);
+      await guardRealParent(filePath);
       await fs.mkdir(path.dirname(filePath), { recursive: true });
       const staging = `${filePath}.${randomBytes(4).toString('hex')}.tmp`;
       try {
@@ -150,11 +193,14 @@ export function localArtifactFs(projectPath: string): ArtifactFs {
     async renameFolder(fromPath, toPath) {
       guard(fromPath);
       guard(toPath);
+      await guardRealParent(fromPath);
+      await guardRealParent(toPath);
       await fs.mkdir(path.dirname(toPath), { recursive: true });
       await retryTransient(() => fs.rename(fromPath, toPath));
     },
     async removeTree(folderPath) {
       guard(folderPath);
+      await guardRealParent(folderPath);
       // `fs.rm({ recursive })` gives no promise about junctions on Windows, and a person can
       // make one in here. This walk removes a link as a link and never enters it.
       await deleteTreeWithoutFollowingLinks(folderPath, { beforeBatch: async () => true, onRemoved: () => undefined });

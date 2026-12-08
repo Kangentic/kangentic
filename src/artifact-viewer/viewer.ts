@@ -44,9 +44,6 @@ import {
   type ViewState,
 } from './view-math';
 
-type VersionRef = ViewerVersionRef;
-type ShowFailure = ViewerShowFailure;
-
 interface MountedBoard {
   board: CanvasBoard;
   element: HTMLElement;
@@ -95,7 +92,9 @@ function emit(event: ViewerEvent): void {
     if (previous !== -1) queue.splice(previous, 1);
   }
   queue.push(event);
-  if (waiter) settleWaiter(queue.splice(0));
+  // A view changes on every frame of a pan or a zoom. It waits for the next
+  // other event or the poll's own timeout, so a drag is not one reply per frame.
+  if (waiter && event.type !== 'view') settleWaiter(queue.splice(0));
 }
 
 function next(): Promise<ViewerEvent[]> {
@@ -271,7 +270,7 @@ window.addEventListener('message', (event) => {
 // Showing a version
 // ---------------------------------------------------------------------------
 
-function isVersionRef(value: unknown): value is VersionRef {
+function isVersionRef(value: unknown): value is ViewerVersionRef {
   return value === 'original' || (typeof value === 'number' && Number.isInteger(value) && value >= 1);
 }
 
@@ -285,7 +284,7 @@ function takeLabels(value: unknown): void {
   labels = nextLabels;
 }
 
-async function readManifest(folderUrl: string): Promise<{ boards: CanvasBoard[] } | { missing: true } | { failure: ShowFailure; detail: string | null }> {
+async function readManifest(folderUrl: string): Promise<{ boards: CanvasBoard[] } | { missing: true } | { failure: ViewerShowFailure; detail: string | null }> {
   let response: Response;
   try {
     response = await fetch(`${folderUrl}${CANVAS_MANIFEST_FILE}`, { cache: 'no-cache' });
@@ -301,7 +300,7 @@ async function readManifest(folderUrl: string): Promise<{ boards: CanvasBoard[] 
 
 async function show(request: unknown): Promise<ViewerShowResult> {
   const generation = ++showGeneration;
-  const fail = (version: VersionRef | null, reason: ShowFailure, detail: string | null): ViewerShowResult => {
+  const fail = (version: ViewerVersionRef | null, reason: ViewerShowFailure, detail: string | null): ViewerShowResult => {
     if (generation === showGeneration) emit({ type: 'failed', version, reason, detail });
     return { ok: false, reason, detail };
   };

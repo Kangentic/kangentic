@@ -5,6 +5,7 @@ import { READ_ONLY_ANNOTATIONS, MUTATING_ANNOTATIONS } from './annotations';
 import type { RequestResolver } from './project-resolver';
 import type { BoardHit, BacklogHit, SearchScope } from '../commands/search-commands';
 import { TASK_DESCRIPTION_MAX_LENGTH, handleMoveTaskToProject } from '../commands/task-commands';
+import { localArtifactsMoveRefusal } from '../commands/artifact-commands';
 import { MOVE_MESSAGE_MAX_CHARS } from '../commands/move-message-limit';
 import { resolveSpacedModelName, resolveEffortSelector } from '../../../shared/agent/model-id';
 import { taskDescriptionTooLong } from '../../../shared/board/task-description-limit';
@@ -1022,6 +1023,8 @@ export function registerTaskTools(
         };
       }
       try {
+        const artifactsRefusal = await localArtifactsMoveRefusal(taskId, sourceResolved.context);
+        if (artifactsRefusal) return { content: [{ type: 'text' as const, text: artifactsRefusal }], isError: true };
         const response = handleMoveTaskToProject({ taskId, column }, sourceResolved.context, target.context);
         return response.success
           ? { content: [{ type: 'text' as const, text: response.message ?? JSON.stringify(response.data ?? {}) }] }

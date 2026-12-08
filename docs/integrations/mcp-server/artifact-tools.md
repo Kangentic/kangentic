@@ -74,8 +74,9 @@ The Artifacts view hosts the viewer in a `<webview>` on its own in-memory partit
 things meant for a pane leave it alone: the Select element and Draw shortcuts, and Ctrl+wheel
 zoom, which on a live board would otherwise scale the whole viewer page.
 
-A file name is refused when Windows could not hold it (a device name such as `nul.html`, or a name
-ending in a dot or a space), and two names that differ only in case are one file, so the same save
+A file name is refused when Windows could not hold it (one of `< > " | ? *`, a device name such as
+`nul.html`, or a name ending in a dot or a space), and two names that differ only in case are one
+file, in a canvas's board list too, so the same save
 opens on every computer.
 
 The version is written into a staging folder and renamed in whole, then `artifact.json` is

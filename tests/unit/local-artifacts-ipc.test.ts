@@ -6,6 +6,7 @@
  * the change event every delete fires.
  */
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import Database from 'better-sqlite3';
@@ -30,12 +31,18 @@ vi.mock('../../src/main/pop-out/window-broadcast', () => ({ broadcast: vi.fn() }
 
 const { registerLocalArtifactHandlers } = await import('../../src/main/ipc/handlers/local-artifacts');
 const { localArtifactEvents, artifactPlaceFor, artifactStoreFor } = await import('../../src/main/artifacts/local/local-artifact-service');
+const { closeArtifactServer } = await import('../../src/main/artifacts/local/artifact-server');
 const { runProjectMigrations } = await import('../../src/main/db/migrations');
 const { IPC } = await import('../../src/shared/ipc-channels');
 const { RefusalError } = await import('../../src/shared/refusal');
 
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
 import type { LocalArtifactsChangedEvent } from '../../src/shared/types';
+
+const { broadcast } = await import('../../src/main/pop-out/window-broadcast');
+
+/** Stands in for the main window: the handler only hands it to `broadcast`, which is doubled. */
+const mainWindowStub = { id: 'main-window-stub' };
 
 const PROJECT_ID = 'project-1';
 const TASK_ID = 'e6c16486-2e84-4348-85f6-a36480245a20';
@@ -48,7 +55,7 @@ let recordEvent: (event: LocalArtifactsChangedEvent) => void;
 
 function context(): IpcContext {
   return {
-    mainWindow: null,
+    mainWindow: mainWindowStub,
     boardEvents: { emitBoardChanged: vi.fn() },
     projectRepo: {
       getById: (projectId: string) => (projectId === PROJECT_ID ? { id: PROJECT_ID, path: projectDirectory, remote: null } : null),
@@ -102,7 +109,7 @@ beforeEach(() => {
 afterEach(() => {
   localArtifactEvents.removeAllListeners('changed');
   database.close();
-  fs.rmSync(projectDirectory, { recursive: true, force: true });
+  fs.rmSync(projectDirectory, { recursive: true, force: true, maxRetries: 3 });
 });
 
 describe('ARTIFACTS_DELETE_PREVIOUS_VERSIONS', () => {
@@ -155,6 +162,28 @@ describe('ARTIFACTS_DELETE', () => {
   });
 });
 
+describe('the change event reaches the windows', () => {
+  it('broadcasts the event on ARTIFACTS_CHANGED to the main window after a delete through the handler', async () => {
+    const artifactId = await seedArtifact(1);
+    vi.mocked(broadcast).mockClear();
+
+    await call(IPC.ARTIFACTS_DELETE, TASK_ID, artifactId, PROJECT_ID);
+
+    const event = { projectId: PROJECT_ID, taskId: TASK_ID, artifactId, version: null };
+    expect(broadcast).toHaveBeenCalledWith(mainWindowStub, IPC.ARTIFACTS_CHANGED, event);
+  });
+
+  it('broadcasts an event emitted directly, as the Done delete and the save path emit it', () => {
+    vi.mocked(broadcast).mockClear();
+    const event = { projectId: PROJECT_ID, taskId: TASK_ID, artifactId: null, version: null };
+
+    localArtifactEvents.emit('changed', event);
+
+    expect(broadcast).toHaveBeenCalledTimes(1);
+    expect(broadcast).toHaveBeenCalledWith(mainWindowStub, IPC.ARTIFACTS_CHANGED, event);
+  });
+});
+
 describe('ARTIFACTS_LIST', () => {
   it('returns the artifacts on disk and writes the task index from them', async () => {
     expect(indexColumn()).toEqual([]);
@@ -170,9 +199,46 @@ describe('ARTIFACTS_LIST', () => {
     const artifactId = await seedArtifact(1);
     await call(IPC.ARTIFACTS_LIST, TASK_ID, PROJECT_ID);
     expect(indexColumn()).toHaveLength(1);
-    fs.rmSync(store().artifactFolder(TASK_ID, artifactId), { recursive: true, force: true });
+    fs.rmSync(store().artifactFolder(TASK_ID, artifactId), { recursive: true, force: true, maxRetries: 3 });
     expect(await call(IPC.ARTIFACTS_LIST, TASK_ID, PROJECT_ID)).toEqual([]);
     expect(indexColumn()).toEqual([]);
+  });
+});
+
+describe('ARTIFACTS_URLS', () => {
+  afterEach(() => {
+    closeArtifactServer();
+  });
+
+  function get(url: string): Promise<{ status: number; body: string }> {
+    return new Promise((resolve, reject) => {
+      http.get(url, (response) => {
+        const chunks: Buffer[] = [];
+        response.on('data', (chunk: Buffer) => chunks.push(chunk));
+        response.on('end', () => resolve({ status: response.statusCode ?? 0, body: Buffer.concat(chunks).toString('utf8') }));
+      }).on('error', reject);
+    });
+  }
+
+  it('returns the origin, a base URL and a viewer URL, and serves the artifact\'s file from the base URL', async () => {
+    const artifactId = await seedArtifact(1);
+    const urls = await call(IPC.ARTIFACTS_URLS, TASK_ID, artifactId, PROJECT_ID) as { origin: string; baseUrl: string; viewerUrl: string };
+    expect(urls.origin).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
+    expect(urls.baseUrl.startsWith(`${urls.origin}/a/`)).toBe(true);
+    expect(urls.baseUrl.endsWith('/')).toBe(true);
+    expect(urls.viewerUrl.startsWith(`${urls.origin}/viewer/`)).toBe(true);
+
+    const served = await get(`${urls.baseUrl}v1/index.html`);
+    expect(served.status).toBe(200);
+    expect(served.body).toContain('<p>1</p>');
+    // A version the artifact does not hold is not served.
+    expect((await get(`${urls.baseUrl}v9/index.html`)).status).toBe(404);
+  });
+
+  it('refuses an id that is not an artifact id, an unknown project and a task not on the board', async () => {
+    await expect(call(IPC.ARTIFACTS_URLS, TASK_ID, '../x', PROJECT_ID)).rejects.toBeInstanceOf(RefusalError);
+    await expect(call(IPC.ARTIFACTS_URLS, TASK_ID, 'abcdef012345', 'no-such-project')).rejects.toBeInstanceOf(RefusalError);
+    await expect(call(IPC.ARTIFACTS_URLS, MISSING_TASK_ID, 'abcdef012345', PROJECT_ID)).rejects.toBeInstanceOf(RefusalError);
   });
 });
 

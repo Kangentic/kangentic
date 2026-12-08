@@ -23,7 +23,7 @@ const HOST_SCRIPT_TIMEOUT_MS = 60_000;
  * `list`, `size`, `rename`, `remove`.
  */
 const FOLDER_SCRIPT = `
-op=$1; root=$2; target=$3; second=$4
+op=$1; root=$2; target=$3; second=$4; realroot=
 home=$(cd "$HOME" 2>/dev/null && pwd -P) || { echo KG:error:no-home; exit 3; }
 case "$root" in /*) ;; *) echo KG:refused; exit 0 ;; esac
 case "$root/" in */../*|*/./*) echo KG:refused; exit 0 ;; esac
@@ -44,6 +44,10 @@ parent_inside() {
   while [ -n "$p" ] && [ ! -d "$p/" ]; do p=\${p%/*}; done
   [ -z "$p" ] && return 1
   real=$(cd "$p/" && pwd -P) || return 1
+  # With the root in place, a link between it and the target must not lead out of it.
+  if [ -n "$realroot" ]; then
+    case "$real" in "$realroot"|"$realroot"/*) return 0 ;; *) return 1 ;; esac
+  fi
   case "$real/" in "$home"/*) return 0 ;; *) return 1 ;; esac
 }
 parent_inside "$target" || { echo KG:refused; exit 0; }
@@ -114,7 +118,7 @@ async function runFolderScript(access: HostCommandAccess, args: string[], what: 
   const { lines, code, stderr } = await runHostScript(access, FOLDER_SCRIPT, 'kangentic-artifacts', args, what);
   const failure = lines.find((line) => line.startsWith('error:'));
   if (failure) throw new HostTransferError(`The host could not ${what}: ${failure.slice('error:'.length)}.`);
-  if (lines.includes('refused')) throw new HostTransferError(`The host refused to ${what}: the path is outside the project's artifacts folder.`);
+  if (lines.includes('refused')) throw new HostTransferError(`The host refused to ${what}: the path is outside the project's artifacts folder or the host's home folder.`);
   if (code !== 0) throw new HostTransferError(stderr.trim() || `The host could not ${what}: its shell exited with ${String(code)}.`);
   // A script cut short (a killed shell, a closed channel) printed no ending: it is not "done".
   if (!lines.includes('ok') && !lines.includes('missing')) throw new HostTransferError(`The host did not finish when asked to ${what}.`);

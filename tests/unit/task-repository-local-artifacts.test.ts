@@ -55,6 +55,17 @@ describe('local_artifacts on tasks', () => {
     expect(repository.setLocalArtifacts('99999999-2e84-4348-85f6-a36480245a20', [summary('Pricing')])).toBe(false);
   });
 
+  it('reads a column holding damaged JSON, or JSON that is not a list, as no artifacts', () => {
+    for (const damaged of ['{ not json', '', 'null', '"text"', '{"id":"x"}']) {
+      database.prepare('UPDATE tasks SET local_artifacts = ? WHERE id = ?').run(damaged, TASK_ID);
+      expect(repository.getById(TASK_ID)?.local_artifacts, JSON.stringify(damaged)).toEqual([]);
+      expect(repository.list().find((task) => task.id === TASK_ID)?.local_artifacts, JSON.stringify(damaged)).toEqual([]);
+    }
+    // Control: a good value in the same column is read, so [] above is the damage's doing.
+    database.prepare('UPDATE tasks SET local_artifacts = ? WHERE id = ?').run(JSON.stringify([summary('Pricing')]), TASK_ID);
+    expect(repository.getById(TASK_ID)?.local_artifacts).toEqual([summary('Pricing')]);
+  });
+
   it('does not bump updated_at', () => {
     repository.setLocalArtifacts(TASK_ID, [summary('Pricing')]);
     expect(updatedAt()).toBe(CREATED_AT);
