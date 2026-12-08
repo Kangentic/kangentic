@@ -59,23 +59,6 @@ export function isInsideWorktree(projectPath: string): boolean {
 
 export { isKangenticWorktree } from './kangentic-worktree-path';
 
-/** Check whether a file is tracked by git (committed or staged). Async: this
- *  shells out to git, and its one caller (ensureGitignore) runs on the
- *  project-open path where a synchronous subprocess would block the main
- *  process event loop. */
-export async function isFileTracked(projectPath: string, filePath: string): Promise<boolean> {
-  try {
-    await execFileAsync('git', ['ls-files', '--error-unmatch', '--', filePath], {
-      cwd: projectPath,
-      windowsHide: true,
-    });
-    return true;
-  } catch {
-    // report-ok: git exits 1 when the file is not tracked, which is the answer.
-    return false;
-  }
-}
-
 /**
  * Whether a folder is tracked by SOME git repository - either its own or an ancestor's.
  *
@@ -138,9 +121,8 @@ export interface EnsureGitRepoResult {
  * Kangentic runs every task on its own branch in its own worktree, so a project without
  * git is a broken project - which is why this happens without asking rather than behind a
  * prompt. It is also what keeps `.kangentic/mcp-config.json`, carrying the MCP auth token,
- * out of an un-ignorable folder: `ensureGitignore` early-returns when there is no repo, so
- * a project added to a non-repo leaves that token in a directory a later `git init` would
- * happily start tracking.
+ * out of git: `ensureLocalIgnores` gives `.kangentic/` an ignore file of its own, and seeds
+ * the repository's local exclude file only once there is a repository to seed.
  *
  * "Ensure", not "init": a folder already covered by a repo (its own or a parent's) is
  * success with nothing done, NOT an error. Only a genuine failure returns `ok: false`, and

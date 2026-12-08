@@ -376,7 +376,8 @@ function buildHookArgs(options: CodexCommandOptions): string[] {
   const inDistro = Boolean(options.cliTarget);
   try {
     // Keep the copy out of `git status` and an agent's `git add -A` in a
-    // worktree whose committed .gitignore does not list .kangentic/.
+    // worktree, whose `.kangentic/` has no ignore file of its own and whose
+    // committed .gitignore may not list it.
     ensureLocalGitExcludes(options.cwd, ['.kangentic/']);
     if (inDistro) {
       // A Codex in a WSL distro publishes through the session's hook folder,

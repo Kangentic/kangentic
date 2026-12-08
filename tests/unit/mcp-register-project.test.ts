@@ -211,8 +211,8 @@ afterEach(() => {
 });
 
 describe('registering a folder on this computer', () => {
-  it('registers it without opening it, tells the sidebar, and keeps .kangentic out of git', async () => {
-    const folder = makeRepo('analytics');
+  it('registers it without opening it, tells the sidebar, and keeps .kangentic out of git without touching .gitignore', async () => {
+    const folder = makeRepo('analytics', { files: { '.gitignore': 'node_modules/\n' } });
 
     const outcome = await registerProjectForAgent(context, undefined, { path: folder });
 
@@ -221,8 +221,11 @@ describe('registering a folder on this computer', () => {
     expect(outcome).toMatchObject({ agentPath: folder, location: 'local' });
     expect(context.currentProjectId).toBe('the-open-project');
     expect(sent).toEqual([IPC.PROJECT_LIST_CHANGED]);
-    expect(fs.readFileSync(path.join(folder, '.gitignore'), 'utf-8')).toContain('.kangentic/');
-    expect(git(folder, 'status', '--porcelain', '--', '.kangentic')).toBe('');
+    // A clone that exists to open pull requests elsewhere must stay clean: the
+    // tracked .gitignore is the team's, and Kangentic's lines go in the local exclude.
+    expect(fs.readFileSync(path.join(folder, '.gitignore'), 'utf-8')).toBe('node_modules/\n');
+    expect(fs.readFileSync(path.join(folder, '.git', 'info', 'exclude'), 'utf-8')).toContain('.kangentic/');
+    expect(git(folder, 'status', '--porcelain')).toBe('');
   });
 
   it('gives the default columns without a kangentic.json, and says so', async () => {

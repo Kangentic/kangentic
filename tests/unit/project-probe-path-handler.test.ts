@@ -125,7 +125,7 @@ vi.mock('../../src/main/config/apply-runtime-config', () => ({
   applyRuntimeConfig: vi.fn(),
 }));
 vi.mock('../../src/main/ipc/helpers', () => ({
-  ensureGitignore: vi.fn(),
+  ensureLocalIgnores: vi.fn(),
 }));
 vi.mock('../../src/main/ipc/helpers/project-entry-search', () => ({
   searchProjectEntries: vi.fn(async () => ({ entries: [], truncated: false })),

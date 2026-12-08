@@ -90,7 +90,7 @@ vi.mock('../../src/main/config/apply-runtime-config', () => ({
   applyRuntimeConfig: vi.fn(),
 }));
 vi.mock('../../src/main/ipc/helpers', () => ({
-  ensureGitignore: vi.fn(),
+  ensureLocalIgnores: vi.fn(),
   // The open chain reads the sweep options; without them it throws inside the
   // promise chain and session recovery silently never runs.
   leftoverSweepOptions: vi.fn(() => ({ stoppingEnabled: () => false, onReport: () => {} })),

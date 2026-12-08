@@ -101,7 +101,7 @@ Kangentic supports shareable board configuration via JSON files in the project r
 ### Two-File System
 
 - **`kangentic.json`** -- the team file. Committed to git and shared with all collaborators. Contains the canonical board layout.
-- **`kangentic.local.json`** -- the personal overrides file. Auto-added to `.gitignore`. Contains per-user customizations (colors, icons, extra columns) that merge on top of the team file.
+- **`kangentic.local.json`** -- the personal overrides file. Kept out of git through the clone's `.git/info/exclude`, never the tracked `.gitignore`. Contains per-user customizations (colors, icons, extra columns) that merge on top of the team file.
 
 When both files exist, `kangentic.local.json` is merged over `kangentic.json` by matching columns by ID. An unmatched local entry with a `name` is inserted before the Done column; an unmatched entry with no `name` is ignored. A column's automations merge as a WHOLE list, not row by row: a local column that declares `automations` replaces the team file's list for that column outright, because an ordered list has no stable key to merge a row against once names can change.
 

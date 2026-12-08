@@ -22,7 +22,7 @@
  * gives the recorded task its branch and worktree, and the result carries the MCP server's URL for
  * the project and its token, which the capture writes into the agent's mcp.json. Rows are still
  * written straight to the database, so the placement starts nothing either; the project is never
- * opened, because opening adds `.kangentic/` to the repository's .gitignore and the recorded agent
+ * opened, because opening writes `kangentic.json` into the repository root and the recorded agent
  * would read that change in its own diff.
  *
  * Build-excluded from production (`__KANGENTIC_DEV__`); see
