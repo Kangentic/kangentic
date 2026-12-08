@@ -374,6 +374,19 @@ describe('PopOutWindowManager.open()', () => {
         expect(reveals).toEqual([[IPC.POPOUT_COMMAND_TERMINAL_REVEAL, terminal]]);
       });
 
+      it('drops a held reveal when the page fails to load, so a later load shows no stale terminal', () => {
+        const win = manager.open('command-terminal', params) as unknown as WindowWithContents;
+        win.webContents.send.mockClear();
+        win.webContents.loadingMainFrame = true;
+        manager.focus('command-terminal', params, terminal);
+
+        const contents = win.webContents as unknown as { emit: (event: string) => boolean };
+        contents.emit('did-fail-load');
+        contents.emit('did-finish-load');
+        const reveals = win.webContents.send.mock.calls.filter((call) => call[0] === IPC.POPOUT_COMMAND_TERMINAL_REVEAL);
+        expect(reveals).toEqual([]);
+      });
+
       it('sends no reveal for a plain focus, and returns false for a window that is not open', () => {
         const win = manager.open('command-terminal', params) as unknown as WindowWithContents;
         win.webContents.send.mockClear();

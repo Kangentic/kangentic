@@ -342,8 +342,13 @@ export class PopOutWindowManager {
       const reveal = (): void => {
         if (!tracked.window.isDestroyed()) contents.send(IPC.POPOUT_COMMAND_TERMINAL_REVEAL, terminal);
       };
-      if (contents.isLoadingMainFrame()) contents.once('did-finish-load', reveal);
-      else reveal();
+      if (contents.isLoadingMainFrame()) {
+        // A load that fails drops the reveal, so a later reload never shows a stale terminal.
+        const onFinish = (): void => { contents.off('did-fail-load', onFail); reveal(); };
+        const onFail = (): void => { contents.off('did-finish-load', onFinish); };
+        contents.once('did-finish-load', onFinish);
+        contents.once('did-fail-load', onFail);
+      } else reveal();
     }
     if (__KANGENTIC_DEV__ && this.staysInBackground()) return true;
     if (tracked.window.isMinimized()) tracked.window.restore();

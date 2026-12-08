@@ -39,6 +39,11 @@ export function recordRemoteCommandTerminal(input: SpawnSessionInput): () => voi
   return () => { launching.delete(id); };
 }
 
+/** Whether the record's start is still in flight; a take-back never touches one. */
+export function isRemoteCommandTerminalLaunching(sessionId: string): boolean {
+  return launching.has(sessionId);
+}
+
 export function listRemoteCommandTerminals(projectId: string): RemoteCommandTerminalRecord[] {
   const database = getExistingProjectDb(projectId);
   return database ? new RemoteCommandTerminalRepository(database).list() : [];

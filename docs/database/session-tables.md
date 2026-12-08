@@ -30,6 +30,22 @@ even before the CLI reports its conversation ID. Launch saves the row before ask
 start a PTY. The row survives desktop quit and is cleared when the terminal ends or the host
 confirms that its PTY is gone. Opening prompt text is omitted from this table.
 
+| Column | Type | Constraints | Default |
+|--------|------|-------------|---------|
+| session_id | TEXT | PRIMARY KEY, NOT NULL | |
+| host_id | TEXT | NOT NULL | |
+| task_tag | TEXT | NOT NULL | |
+| slot | TEXT | NOT NULL, UNIQUE | |
+| cwd | TEXT | NOT NULL | |
+| host_cwd | TEXT | NOT NULL | |
+| agent_name | TEXT | NOT NULL | |
+| agent_session_id | TEXT | | NULL |
+| branch | TEXT | | NULL |
+| permission_mode | TEXT | | NULL |
+| used | INTEGER | NOT NULL | |
+| cols | INTEGER | | NULL |
+| rows | INTEGER | | NULL |
+
 ## sessions table
 
 | Column | Type | Constraints | Default |

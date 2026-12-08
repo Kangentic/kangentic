@@ -51,7 +51,7 @@ import { reapTaskLeftovers } from '../helpers/task-cleanup';
 import { handlerStepReporter } from '../helpers/handler-step-report';
 import type { IpcContext } from '../ipc-context';
 import { CommandTerminalStartError, isCommandTerminalSlotStarting, startCommandTerminal } from './transient-sessions';
-import { listRemoteCommandTerminals, recoverRemoteCommandTerminals } from '../helpers/remote-command-terminals';
+import { isRemoteCommandTerminalLaunching, listRemoteCommandTerminals, recoverRemoteCommandTerminals } from '../helpers/remote-command-terminals';
 
 /**
  * How long a panel open waits for the restore. Long enough for a boot's task
@@ -212,8 +212,10 @@ function waitForRemoteTerminals(context: IpcContext, project: Project, signal: A
       resolve(over);
     };
     const onAbort = () => finish(false);
+    // A start still in flight is not a restore: no take-back ever adopts it.
     const hasPendingTerminals = () => listRemoteCommandTerminals(project.id)
-      .some((record) => record.hostId === hostId && context.sessionManager.getSession(record.sessionId)?.status !== 'running');
+      .some((record) => record.hostId === hostId && !isRemoteCommandTerminalLaunching(record.sessionId)
+        && context.sessionManager.getSession(record.sessionId)?.status !== 'running');
     // Only a link still coming up (or not reported yet, early in a launch) is worth waiting on.
     // A dropped, unreachable or stopped link may stay that way, and the panel would otherwise sit
     // at the ceiling on every open; its terminals come back on the next connect either way.

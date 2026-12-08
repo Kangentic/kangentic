@@ -19,6 +19,7 @@ const hoisted = vi.hoisted(() => ({
   stopBackgroundSession: vi.fn(async () => undefined),
   listRemoteCommandTerminals: vi.fn<() => Array<{ hostId: string; sessionId: string }>>(),
   recoverRemoteCommandTerminals: vi.fn<() => Promise<void>>(),
+  launchingRemoteTerminals: new Set<string>(),
   shuttingDown: false,
   handlers: new Map<string, (...args: unknown[]) => unknown>(),
 }));
@@ -35,6 +36,7 @@ vi.mock('../../src/main/ipc/helpers/command-terminal-background-session', () => 
 vi.mock('../../src/main/ipc/helpers/remote-command-terminals', () => ({
   listRemoteCommandTerminals: hoisted.listRemoteCommandTerminals,
   recoverRemoteCommandTerminals: hoisted.recoverRemoteCommandTerminals,
+  isRemoteCommandTerminalLaunching: (sessionId: string) => hoisted.launchingRemoteTerminals.has(sessionId),
 }));
 
 // The browser cleanup's leaves, so the real `endCommandTerminalBrowserIfSlotEmpty`
@@ -193,6 +195,7 @@ beforeEach(() => {
   hoisted.isCommandTerminalSlotStarting.mockReturnValue(false);
   hoisted.listRemoteCommandTerminals.mockReset().mockReturnValue([]);
   hoisted.recoverRemoteCommandTerminals.mockReset().mockResolvedValue(undefined);
+  hoisted.launchingRemoteTerminals.clear();
   hoisted.shuttingDown = false;
   hoisted.handlers.clear();
   vi.spyOn(console, 'log').mockImplementation(() => undefined);
@@ -501,6 +504,17 @@ describe('waitForCommandTerminalRestore', () => {
     };
     await startCommandTerminalRestore(context, PROJECT_ID);
     await expect(waitForCommandTerminalRestore(context, PROJECT_ID)).resolves.toBe(false);
+    expect(sessions.listenerCount('remote-link')).toBe(0);
+  });
+
+  it('does not wait on an SSH terminal whose start is still in flight', async () => {
+    // A new remote terminal is recorded before its PTY runs; no take-back adopts it,
+    // so counting it would hold every panel open to the ceiling.
+    hoisted.listRemoteCommandTerminals.mockReturnValue([{ hostId: 'host', sessionId: 'launching-pty' }]);
+    hoisted.launchingRemoteTerminals.add('launching-pty');
+    const { context, sessions } = makeRig({ remote: true });
+    await startCommandTerminalRestore(context, PROJECT_ID);
+    await expect(waitForCommandTerminalRestore(context, PROJECT_ID)).resolves.toBe(true);
     expect(sessions.listenerCount('remote-link')).toBe(0);
   });
 
