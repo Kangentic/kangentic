@@ -506,6 +506,25 @@ describe('a fork pull request', () => {
     expect(head()).toBe(headSha);
   });
 
+  it('refuses an agent that started while the fetch ran, before the merge touches its files', async () => {
+    contributorPushes();
+    // git writes FETCH_HEAD when it fetches, so the agent appears only once the fetch is done.
+    const fetchHead = path.join(checkout, '.git', 'FETCH_HEAD');
+    fs.rmSync(fetchHead, { force: true });
+    const base = context();
+    const startsDuringFetch = {
+      ...base,
+      sessionManager: {
+        ...base.sessionManager,
+        listSessions: () => (fs.existsSync(fetchHead) ? [{ id: 'session-1', status: 'running', cwd: checkout }] : []),
+      },
+    } as unknown as IpcContext;
+    await expect(pullPullRequestForTarget(startsDuringFetch, onTask())).rejects.toThrow('Stop it first');
+    expect(fs.existsSync(fetchHead)).toBe(true);
+    expect(head()).toBe(headSha);
+    expect(mocks.updateTask).not.toHaveBeenCalled();
+  });
+
   it('refuses when the pull request has nothing new', async () => {
     await expect(pull()).rejects.toThrow('nothing new to pull');
   });
