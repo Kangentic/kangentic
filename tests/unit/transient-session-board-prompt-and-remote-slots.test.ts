@@ -1,12 +1,12 @@
 /**
  * startCommandTerminal (src/main/ipc/handlers/transient-sessions.ts), the parts
- * a Board Prompt start and an SSH project's slot allocation add:
+ * a saved prompt start and an SSH project's slot allocation add:
  *   - a slot an SSH terminal's `remote_command_terminals` row holds counts toward
  *     the cap and is never handed out again for a remote project (and is ignored
  *     for a local one, whose rows are never in that table),
- *   - a Board Prompt that must be typed in (a leading dash, a double quote on a
+ *   - a saved prompt that must be typed in (a leading dash, a double quote on a
  *     non-POSIX shell, line breaks on cmd) instead of riding the command line,
- *   - the refusals a Board Prompt start has, and the prompt delivery error for a
+ *   - the refusals a saved prompt start has, and the prompt delivery error for a
  *     queued session that never started.
  *
  * Scaffold follows transient-session-spawn-ensure-trust.test.ts.
@@ -105,7 +105,7 @@ function startWith(context: TestContext, input: Record<string, unknown>, restore
   return startCommandTerminal(context as never, { projectId: 'proj-1', ...input } as never, restore as never);
 }
 
-describe('startCommandTerminal: SSH slots and Board Prompt starts', () => {
+describe('startCommandTerminal: SSH slots and saved prompt starts', () => {
   let buildCommandMock: ReturnType<typeof vi.fn>;
   let agent: Record<string, unknown>;
 
@@ -175,7 +175,7 @@ describe('startCommandTerminal: SSH slots and Board Prompt starts', () => {
     });
   });
 
-  describe('a Board Prompt that cannot ride the command line', () => {
+  describe('a saved prompt that cannot ride the command line', () => {
     const typedAgent = (): void => {
       agent.freshPromptDelivery = 'typed';
     };
@@ -216,7 +216,7 @@ describe('startCommandTerminal: SSH slots and Board Prompt starts', () => {
       agent.firstPromptMayBeTyped = () => false;
       const context = createContext('-leading dash');
       await expect(startWith(context, { boardPromptId: 'saved' })).rejects.toThrow(
-        'This agent cannot receive the Board Prompt safely with its current terminal settings.',
+        'This agent cannot receive the prompt safely with its current terminal settings.',
       );
       expect(context.sessionManager.spawn).not.toHaveBeenCalled();
     });
@@ -254,37 +254,37 @@ describe('startCommandTerminal: SSH slots and Board Prompt starts', () => {
       context.sessionManager.spawn.mockResolvedValue({ id: 'session-1', status: 'queued' });
       context.sessionManager.getSession.mockReturnValue({ id: 'session-1', status: 'exited' });
       await expect(startWith(context, { boardPromptId: 'saved' })).rejects.toThrow(
-        'The Command Terminal closed before its Board Prompt could be confirmed.',
+        'The Command Terminal closed before its prompt could be confirmed.',
       );
     });
   });
 
-  describe('Board Prompt refusals', () => {
+  describe('saved prompt refusals', () => {
     it('refuses a prompt that is no longer saved, naming it, with nothing launched', async () => {
       const context = createContext();
-      await expect(startWith(context, { boardPromptId: 'gone' })).rejects.toThrow('That Board Prompt is no longer saved in this project.');
+      await expect(startWith(context, { boardPromptId: 'gone' })).rejects.toThrow('That prompt is no longer saved in this project.');
       expect(context.sessionManager.spawn).not.toHaveBeenCalled();
     });
 
-    it('refuses a Board Prompt id that is not a string', async () => {
+    it('refuses a saved prompt id that is not a string', async () => {
       const context = createContext();
       await expect(startWith(context, { boardPromptId: 42 })).rejects.toBeInstanceOf(RefusalError);
       expect(context.sessionManager.spawn).not.toHaveBeenCalled();
     });
 
-    it('refuses a Board Prompt on a resume of an earlier conversation', async () => {
+    it('refuses a saved prompt on a resume of an earlier conversation', async () => {
       const context = createContext();
       await expect(startWith(context, { boardPromptId: 'saved', resumeAgentSessionId: 'conversation-a' })).rejects.toThrow(
-        'A Board Prompt can only start a fresh Command Terminal.',
+        'A saved prompt can only start a fresh Command Terminal.',
       );
       expect(context.sessionManager.spawn).not.toHaveBeenCalled();
     });
 
-    it('refuses a Board Prompt on a restore, and frees the slot the restore held', async () => {
+    it('refuses a saved prompt on a restore, and frees the slot the restore held', async () => {
       const context = createContext();
       const release = vi.fn();
       await expect(startWith(context, { boardPromptId: 'saved' }, { reservation: { slot: 'slot-1', release } })).rejects.toThrow(
-        'A Board Prompt can only start a fresh Command Terminal.',
+        'A saved prompt can only start a fresh Command Terminal.',
       );
       expect(release).toHaveBeenCalledTimes(1);
       expect(context.sessionManager.spawn).not.toHaveBeenCalled();

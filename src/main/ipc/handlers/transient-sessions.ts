@@ -25,7 +25,7 @@ import { isSameCliPlace, shellForTarget, toStoredCliTarget } from '../../agent/s
 import { resolveBrowserAutomationConfig } from '../../browser/browser-automation-config';
 import { canResumeConversationById } from '../../agent/shared/workflow-agent-capability';
 import { resolveFreshAgentSessionId } from '../../agent/shared/fresh-agent-session-id';
-import { resolveBoardPrompts } from '../../../shared/board-prompts';
+import { resolveSavedPromptMessage, sendBoardPromptToCommandTerminal } from '../../board-prompts/send-board-prompt';
 import { RefusalError } from '../../../shared/refusal';
 import { isUnixLikeShell, quoteArgKeepsNewlines } from '../../../shared/paths';
 import { resolveSpawnCli } from '../../remote/remote-launch';
@@ -303,12 +303,9 @@ export async function startCommandTerminal(
     let boardPrompt: string | undefined;
     if (input.boardPromptId !== undefined) {
       if (restore || input.resumeAgentSessionId || typeof input.boardPromptId !== 'string') {
-        throw new RefusalError('A Board Prompt can only start a fresh Command Terminal.');
+        throw new RefusalError('A saved prompt can only start a fresh Command Terminal.');
       }
-      boardPrompt = resolveBoardPrompts(context.configManager.loadProjectOverrides(project.path)?.boardPrompts)
-        .find((prompt) => prompt.id === input.boardPromptId)?.body;
-      if (boardPrompt === undefined) throw new RefusalError('That Board Prompt is no longer saved in this project.');
-      boardPrompt = boardPrompt.replace(/\r\n?/g, '\n');
+      boardPrompt = resolveSavedPromptMessage(context, project.path, input.boardPromptId);
     }
 
     // A resume runs on the agent that held the conversation, which may not be
@@ -487,7 +484,7 @@ export async function startCommandTerminal(
         onHost: remoteLaunch !== null,
       })) {
         if (adapter.firstPromptMayBeTyped && !inputInAlternateScreen) {
-          throw new RefusalError('This agent cannot receive the Board Prompt safely with its current terminal settings.');
+          throw new RefusalError('This agent cannot receive the prompt safely with its current terminal settings.');
         }
         typedOpening = boardPrompt;
         commandOptions.prompt = undefined;
@@ -630,7 +627,7 @@ export async function startCommandTerminal(
       }
       const current = context.sessionManager.getSession(session.id);
       if (!current || current.status === 'exited') {
-        throw new RefusalError('The Command Terminal closed before its Board Prompt could be confirmed.');
+        throw new RefusalError('The Command Terminal closed before its prompt could be confirmed.');
       }
       result.session = current;
     }
@@ -1072,6 +1069,13 @@ export function registerTransientSessionHandlers(context: IpcContext): void {
     if (typeof sessionId !== 'string' || (name !== null && typeof name !== 'string')) return false;
     return context.sessionManager.renameCommandTerminal(sessionId, name);
   });
+
+  // A saved prompt picked from a running terminal's menu, pasted into its agent.
+  // By session id: the prompt is read from the terminal's own project.
+  // Both ids are checked inside, where each refusal's wording lives once.
+  ipcMain.handle(IPC.SESSION_SEND_BOARD_PROMPT, (_, sessionId: unknown, promptId: unknown) => (
+    sendBoardPromptToCommandTerminal(context, sessionId, promptId)
+  ));
 
   ipcMain.handle(IPC.SESSION_KILL_TRANSIENT, (_, sessionId: string, options?: { respawn?: boolean }) => {
     // The handler returns at once - the window closes at once - and only the

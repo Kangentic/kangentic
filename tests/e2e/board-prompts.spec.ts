@@ -37,7 +37,7 @@ function readLaunches(filePath: string): LaunchRecord[] {
 test('a saved prompt opens in its board, and reattaching does not submit it again', async () => {
   // The launch record reads the prompt off the mock CLI's command line. On Windows a
   // multi-line prompt cannot ride a .cmd shim, so it is typed in after the agent is up,
-  // and mock-claude never turns on bracketed paste, which a typed Board Prompt waits for.
+  // and mock-claude never turns on bracketed paste, which a typed saved prompt waits for.
   test.skip(process.platform === 'win32', 'a multi-line prompt is typed in on Windows, which mock-claude cannot accept');
   const suite = 'board-prompts';
   const profile = getTestDataDir(suite);
@@ -72,14 +72,15 @@ test('a saved prompt opens in its board, and reattaching does not submit it agai
         return window.electronAPI.config.setProjectOverridesByPath(projectPath, {
           ...overrides,
           boardPrompts: { custom: [{
-            id: promptId, name: 'Review this board', body, icon: 'workflow', pin: 'icon',
+            id: promptId, name: 'Review this board', body, icon: 'workflow',
           }] },
         });
       }, { projectPath, body, promptId });
       expect(saved.persisted).toBe(true);
     }
 
-    await page.getByTestId('board-prompt-pin-' + promptId).click();
+    await page.getByTestId('board-prompts-picker').click();
+    await page.getByTestId('board-prompt-option-' + promptId).click();
     const terminal = page.getByTestId('command-terminal-window');
     await expect(terminal).toHaveCount(1);
     await expect.poll(() => readLaunches(fixtureRecord).filter((row) => row.prompt === boardOneBody)).toEqual([

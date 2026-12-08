@@ -1,19 +1,20 @@
 ---
 type: Reference
 title: Transient sessions
-description: "Command Terminal slot claims, cold startup, Board Prompt delivery, SSH ownership, restoring or resuming conversations, and rebuilding slots after a renderer reload."
+description: "Command Terminal slot claims, cold startup, saved prompt delivery, SSH ownership, restoring or resuming conversations, and rebuilding slots after a renderer reload."
 tags: [sessions, transient, command-terminal, slots]
 sources:
   - resource: src/main/ipc/handlers/transient-sessions.ts
   - resource: src/main/ipc/handlers/command-terminal-restore.ts
   - resource: src/renderer/stores/session-store/transient-recovery.ts
   - resource: src/shared/command-terminal-name.ts
+  - resource: src/main/board-prompts/send-board-prompt.ts
   - resource: src/main/pty/session-registry.ts
     title: ManagedSession.commandTerminalNamedByUser and its mapping in toSession
 ---
 # Transient sessions
 
-Command Terminals start from the command bar (Ctrl+Shift+P), a Board Prompt, or a paired phone's `command-terminal` start. They differ from task-bound sessions in several ways:
+Command Terminals start from the command bar (Ctrl+Shift+P), a saved prompt, or a paired phone's `command-terminal` start. They differ from task-bound sessions in several ways:
 
 - **No task association** - run at the project root with no Kanban task
 - **Separate persistence** - conversation history and SSH ownership use their own project tables
@@ -114,17 +115,25 @@ The start reads everything from the project its input names, never from the main
 current project, so it needs no project open on the desktop: a phone and the detached Command
 Terminal window both rely on that.
 
-### Board Prompt delivery
+### Saved prompt delivery
 
-The title bar sends the project and saved prompt IDs to the same start handler. Main reads that
+The board toolbar's Prompts menu sends the project and saved prompt IDs to the same start handler. Main reads that
 project's personal settings, snapshots the text, and refuses a removed prompt before starting a
 PTY. The new conversation counts as used. Its slot cannot be replaced by an Earlier selection.
 
 The adapter puts the opening text on the command line when it can preserve it. A typed opening
 waits through queue promotion and for the agent's input to accept bracketed paste. It submits
 once. If the app cannot confirm delivery, it leaves the terminal open and reports uncertainty.
-Reattachment and restart carry the conversation ID. Only a new Board Prompt selection carries
+Reattachment and restart carry the conversation ID. Only a new saved prompt selection carries
 the saved text.
+
+A saved prompt can also go to an agent that is already running (`send-board-prompt.ts`). A
+Command Terminal's menu sends it over `session:sendBoardPrompt`, refused unless the session is a
+running, writable Command Terminal. A task's header and menu send it over `task:sendBoardPrompt`
+with the project stamped at the click. A live, writable session gets the text pasted and answers
+`sent`. Any other task holds it through held-messages and answers `held`, and its next agent
+gets it in its opening message. Both read the text from the project's settings at the send, so
+a prompt removed since the menu opened is refused.
 
 ### Resume
 

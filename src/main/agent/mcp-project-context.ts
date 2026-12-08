@@ -24,6 +24,7 @@ import { applyTaskSettingsToLiveSession } from '../ipc/handlers/task-runtime-ove
 import { withTaskLock } from '../ipc/task-lifecycle-lock';
 import { WorktreeManager, prepareWorktreeForRemoval } from '../git/worktree-manager';
 import { sendToRenderer } from '../ipc/send-to-renderer';
+import { broadcast } from '../pop-out/window-broadcast';
 import { reportUnrecognisedArtifactDomains } from '../artifacts/artifact-domain-report';
 import {
   propagateBoardProfileChange,
@@ -150,6 +151,16 @@ export function buildCommandContextForProject(
       if (projectId === ipcContext.currentProjectId) {
         propagateBoardProfileChange(ipcContext, previousProfiles, profiles, projectId);
       }
+    },
+    // The request's project, like the profiles: an agent can save a prompt to a
+    // board that is not on screen. Read and written whole, as Settings does.
+    getBoardPromptLibrary: () => ipcContext.configManager.loadProjectOverrides(projectPath)?.boardPrompts,
+    setBoardPromptLibrary: (library) => {
+      const overrides = ipcContext.configManager.loadProjectOverrides(projectPath) ?? {};
+      const persisted = ipcContext.configManager.saveProjectOverrides(projectPath, { ...overrides, boardPrompts: library });
+      // Every Prompts menu and Settings re-read on this, in every window.
+      if (persisted) broadcast(ipcContext.mainWindow, IPC.CONFIG_CHANGED);
+      return persisted;
     },
 
     onTaskCreated: (task, columnName, swimlaneId) => {

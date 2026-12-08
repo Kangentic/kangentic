@@ -780,6 +780,14 @@ export interface PrChecksSendResult {
   count: number;
 }
 
+/**
+ * What sending a saved prompt did. 'sent' pasted it into the running agent;
+ * 'held' kept it for the task's next agent, since none was running.
+ */
+export interface BoardPromptSendResult {
+  outcome: 'sent' | 'held';
+}
+
 /** Which diff a Changes panel comment was written on. */
 export type ChangesCommentView = 'working' | 'staged' | 'branch' | 'commit';
 
@@ -5048,7 +5056,7 @@ export interface AppConfig {
   themeDark: ThemeMode;
   sidebarVisible: boolean;
   boardLayout: 'horizontal' | 'vertical';
-  /** Personal opening messages and title bar pins for this project. */
+  /** Saved prompts for this project: custom prompts, the built-in's customization and the menu order. */
   boardPrompts: BoardPromptLibrary;
   cardDensity: 'compact' | 'default' | 'comfortable';
   /**
@@ -9603,7 +9611,7 @@ export type SpawnWarningKind = 'base-not-refreshed' | 'setup-script-failed';
 
 export interface SpawnTransientSessionInput {
   projectId: string;
-  /** A saved Board Prompt to send when this starts a fresh conversation. */
+  /** A saved prompt to send when this starts a fresh conversation. */
   boardPromptId?: string;
   /** The window's durable slot id (`slot-1`, `slot-2`, ...). A desktop window is
    *  anchored to its slot before it spawns, so it asks for that one; main grants
@@ -9686,7 +9694,7 @@ export interface SpawnTransientSessionResult {
   branch: string;
   /** Why the start stayed on a branch other than the one it aimed for, when it did. */
   checkoutError?: string;
-  /** The terminal started but delivery of its Board Prompt could not be confirmed. */
+  /** The terminal started but delivery of its saved prompt could not be confirmed. */
   promptDeliveryError?: true;
 }
 
@@ -10341,6 +10349,8 @@ export interface ElectronAPI {
     sendPrChecks: (taskId: string, projectId?: string | null) => Promise<PrChecksSendResult>;
     /** Send a comment on picked Changes panel lines to the task's agent, or hold it for the next one. */
     sendChangesComment: (taskId: string, input: ChangesCommentInput, projectId?: string | null) => Promise<ChangesCommentResult>;
+    /** Send a saved prompt to the task's running agent, or hold it for the next one. */
+    sendBoardPrompt: (taskId: string, promptId: string, projectId?: string | null) => Promise<BoardPromptSendResult>;
     /** Persist the task-detail dialog's layout blob (debounced from the renderer) so it restores across restarts. Pass null to clear. */
     setDetailViewState: (taskId: string, state: TaskDetailViewState | null, projectId?: string | null) => Promise<void>;
     onAutoMoved: (callback: (taskId: string, targetSwimlaneId: string, taskTitle: string, projectId?: string) => void) => () => void;
@@ -10670,6 +10680,8 @@ export interface ElectronAPI {
      *  back to "Command Terminal N". Either way the namer stands down for good.
      *  Resolves whether the name changed. */
     renameTransient: (sessionId: string, name: string | null) => Promise<boolean>;
+    /** Send a saved prompt to a running Command Terminal's agent. Never held. */
+    sendBoardPrompt: (sessionId: string, promptId: string) => Promise<BoardPromptSendResult>;
     /** Start the shell pane beside a task's agent or a Command Terminal's (#1302), or answer with
      *  the one the owner already has. Its end arrives as the session's removal push. */
     startShell: (projectId: string, owner: ShellPaneOwner) => Promise<Session>;
@@ -11055,7 +11067,8 @@ export interface ElectronAPI {
      *  Only a window adopted warm receives it; any other open drops it. */
     open: <K extends PopOutKind>(kind: K, params: PopOutParamsByKind[K], seed?: unknown) => Promise<boolean>;
     close: <K extends PopOutKind>(kind: K, params: PopOutParamsByKind[K]) => Promise<void>;
-    /** Resolves false when the window or the requested Command Terminal is gone. */
+    /** Resolves false when the window or the requested Command Terminal is gone, and for a
+     *  Command Terminal reveal asked from another window or for a project that is no longer current. */
     focus: <K extends PopOutKind>(kind: K, params: PopOutParamsByKind[K]) => Promise<boolean>;
     onCommandTerminalReveal: (callback: (session: Session) => void) => () => void;
     isOpen: <K extends PopOutKind>(kind: K, params: PopOutParamsByKind[K]) => Promise<boolean>;

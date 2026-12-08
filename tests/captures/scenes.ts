@@ -1168,11 +1168,11 @@ const SETTINGS_TABS_SCENES: Record<string, { ready: string; alt: string; focus?:
       { click: '[data-testid="shortcut-presets"]', waitFor: gone('[data-testid="shortcut-presets-menu"]'), ms: 1000 },
     ],
   },
-  // The pointer over New prompt, then over the built-in Plan a workflow's Customize. Neither is
+  // The pointer over Add prompt, then over the built-in Plan a workflow's Customize. Neither is
   // clicked: a saved prompt is a write a visitor would have to undo.
   boardPrompts: {
     ready: '[data-testid="board-prompt-row-built-in-plan-workflow"]',
-    alt: 'Settings on the Board Prompts tab: the project\'s saved Command Terminal prompts, here the built-in Plan a workflow with Customize and Duplicate, and a New prompt button.',
+    alt: 'Settings on the Prompts tab: the project\'s saved prompts in menu order, here the built-in Plan a workflow with Customize and Duplicate, and an Add prompt row.',
     choreography: [
       { hover: '[data-testid="board-prompt-new"]', ms: 1400 },
       { hover: '[data-testid="board-prompt-edit-built-in-plan-workflow"]', ms: 1600 },

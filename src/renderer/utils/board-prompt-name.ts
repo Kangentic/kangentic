@@ -1,9 +1,10 @@
 import { msg } from '@lingui/core/runtime-macro';
-import { BUILT_IN_BOARD_PROMPT_ID, type BoardPrompt } from '../../shared/board-prompts';
+import { isBuiltInBoardPromptNameDefault, type BoardPrompt } from '../../shared/board-prompts';
 import { translateText } from '../i18n/translate';
 
 const builtInName = msg`Plan a workflow`;
 
+/** A prompt's name as the UI shows it: the built-in one translated until the user renames it. */
 export function boardPromptName(prompt: BoardPrompt): string {
-  return prompt.id === BUILT_IN_BOARD_PROMPT_ID ? translateText(builtInName) : prompt.name;
+  return isBuiltInBoardPromptNameDefault(prompt) ? translateText(builtInName) : prompt.name;
 }

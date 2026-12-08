@@ -196,10 +196,6 @@ msgstr "{projectCount, plural, one {# progetto} many {# di progetti} other {# pr
 msgid "{releaseBufferMs} ms"
 msgstr "{releaseBufferMs} ms"
 
-#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
-msgid "{sourceName} copy"
-msgstr ""
-
 #: src/renderer/components/settings/tabs/index-sources.ts
 #, fuzzy
 msgid "{toWrite, plural, one {# task} other {# tasks}}"
@@ -337,6 +333,10 @@ msgstr "Aggiungi account"
 #, fuzzy
 msgid "Add host"
 msgstr "Aggiungi host"
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Add prompt"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/ShortcutsTab.tsx
 #, fuzzy
@@ -511,6 +511,14 @@ msgstr "e"
 #, fuzzy
 msgid "Animations"
 msgstr "Animazioni"
+
+#: src/renderer/components/settings/AppSettingsPanel.tsx
+msgid "Another prompt already has that name."
+msgstr ""
+
+#: src/renderer/components/settings/AppSettingsPanel.tsx
+msgid "Another prompt has the default name. Rename it first."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/DictationTab.tsx
 #, fuzzy
@@ -709,11 +717,6 @@ msgstr "Bacheca"
 #, fuzzy
 msgid "Board layout"
 msgstr "Layout della bacheca"
-
-#: src/renderer/components/settings/settings-registry.ts
-#: src/renderer/components/settings/settings-tabs.ts
-msgid "Board Prompts"
-msgstr ""
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
 msgid "Boards"
@@ -1102,6 +1105,11 @@ msgstr "Copiato"
 msgid "Copied!"
 msgstr "Copiato!"
 
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgctxt "duplicated prompt name"
+msgid "copy"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/AgentTab.tsx
 #, fuzzy
 msgctxt "verb"
@@ -1277,10 +1285,6 @@ msgstr "Indirizzo relay personalizzato"
 msgid "Customize"
 msgstr ""
 
-#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
-msgid "Customize {name}"
-msgstr ""
-
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Customize the terminal background, foreground, and cursor color"
@@ -1349,22 +1353,6 @@ msgstr "Layout predefinito dei diff dei file Git nel pannello Modifiche: affianc
 #, fuzzy
 msgid "Default URL"
 msgstr "URL predefinito"
-
-#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
-msgid "Delete"
-msgstr "Elimina"
-
-#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
-msgid "Delete {deleteTargetName}? This can't be undone."
-msgstr ""
-
-#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
-msgid "Delete {name}"
-msgstr "Elimina {name}"
-
-#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
-msgid "Delete Board Prompt"
-msgstr ""
 
 #: src/renderer/components/settings/tabs/TaskTab.tsx
 #, fuzzy
@@ -1481,10 +1469,6 @@ msgstr "Trascina per riordinare"
 msgid "Duplicate"
 msgstr ""
 
-#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
-msgid "Duplicate {name}"
-msgstr ""
-
 #: src/renderer/components/settings/tabs/McpServerTab.tsx
 #, fuzzy
 msgid "Each agent session gets a local MCP server and discovers these tools on its own. Tasks an agent creates appear on the board with a toast."
@@ -1499,10 +1483,6 @@ msgstr "Modifica"
 msgctxt "host row action"
 msgid "Edit"
 msgstr "Modifica"
-
-#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
-msgid "Edit {name}"
-msgstr "Modifica {name}"
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 msgid "Edit name and permissions"
@@ -1528,8 +1508,9 @@ msgstr "Impegno"
 msgid "Elapsed time"
 msgstr "Tempo trascorso"
 
+#: src/renderer/components/settings/AppSettingsPanel.tsx
 #: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
-msgid "Enter a name and a plain-text opening message."
+msgid "Enter a name and a plain-text message."
 msgstr ""
 
 #: src/renderer/components/settings/tabs/AgentTab.tsx
@@ -1951,15 +1932,10 @@ msgstr "Larghezza di una colonna con attività, oppure Piena per dividere la lar
 msgid "How you hear about each event."
 msgstr "Come ricevi gli avvisi per ogni evento."
 
-#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 #: src/renderer/components/settings/tabs/ShortcutsTab.tsx
 #, fuzzy
 msgid "Icon"
 msgstr "Icona"
-
-#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
-msgid "Icon and label"
-msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -2323,6 +2299,11 @@ msgctxt "shortcut display"
 msgid "Menu"
 msgstr "Menu"
 
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+#, fuzzy
+msgid "Message"
+msgstr "Messaggio"
+
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
 msgid "Messages"
 msgstr ""
@@ -2460,10 +2441,6 @@ msgstr "Nuovo account"
 msgid "New host key"
 msgstr "Nuova chiave host"
 
-#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
-msgid "New prompt"
-msgstr ""
-
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
 #, fuzzy
 msgid "No agents with accounts"
@@ -2584,10 +2561,6 @@ msgstr "Notifiche"
 msgid "Now"
 msgstr "Ora"
 
-#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
-msgid "Off"
-msgstr "Disattivato"
-
 #: src/renderer/components/settings/tabs/BehaviorTab.tsx
 #, fuzzy
 msgctxt "close on outside click"
@@ -2645,10 +2618,6 @@ msgstr "Apri le superfici che una sessione dev non raggiunge da sola."
 #, fuzzy
 msgid "OpenAI-compatible /v1/audio/transcriptions endpoint for the final text, used when Refinement model is Cloud endpoint. Only the final clip is sent; the live preview stays on this machine."
 msgstr "Endpoint /v1/audio/transcriptions compatibile con OpenAI per il testo finale, usato quando il modello di rifinitura è Endpoint cloud. Viene inviata solo la clip finale; l'anteprima live resta su questo computer."
-
-#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
-msgid "Opening message"
-msgstr ""
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
@@ -2793,10 +2762,6 @@ msgstr "Telefoni associati a questo desktop, per impronta della chiave."
 msgid "Pick a theme, or follow the system with a light and dark pair."
 msgstr "Scegli un tema o segui il sistema con una coppia chiaro/scuro."
 
-#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
-msgid "Pinned to the title bar"
-msgstr ""
-
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Plan complete"
@@ -2909,6 +2874,11 @@ msgstr "Impostazioni predefinite del progetto"
 #, fuzzy
 msgid "Project location"
 msgstr "Posizione del progetto"
+
+#: src/renderer/components/settings/settings-registry.ts
+#: src/renderer/components/settings/settings-tabs.ts
+msgid "Prompts"
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/tabs/GitTab.tsx
@@ -3105,11 +3075,16 @@ msgstr "Remota"
 
 #: src/renderer/components/settings/accounts/AccountRow.tsx
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 #: src/renderer/components/settings/tabs/ShortcutsTab.tsx
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
 msgid "Remove"
 msgstr "Rimuovi"
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Remove {deleteTargetName}? This can't be undone."
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -3125,6 +3100,10 @@ msgstr "Rimuovere l'account?"
 #, fuzzy
 msgid "Remove host"
 msgstr "Rimuovi host"
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Remove prompt"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
@@ -3150,6 +3129,10 @@ msgstr "Rendering"
 #, fuzzy
 msgid "Reorder"
 msgstr "Riordina"
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Reorder {name}"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/HotkeysTab.tsx
 #, fuzzy
@@ -3188,6 +3171,10 @@ msgstr "Riavviare con l'accelerazione grafica?"
 #, fuzzy
 msgid "Restart without graphics acceleration?"
 msgstr "Riavviare senza l'accelerazione grafica?"
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Restore default"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/HotkeysTab.tsx
 #, fuzzy
@@ -3273,10 +3260,6 @@ msgstr "Esegue un breve turno per verificare se {agentName} accetta di nuovo que
 msgid "Save"
 msgstr "Salva"
 
-#: src/renderer/components/settings/settings-registry.ts
-msgid "Save opening messages for the Command Terminal."
-msgstr ""
-
 #: src/renderer/components/settings/tabs/BrowserTab.tsx
 #, fuzzy
 msgid "Saved URLs (per-task overrides and the project default) are kept."
@@ -3329,6 +3312,10 @@ msgstr ""
 #, fuzzy
 msgid "Select display language"
 msgstr "Seleziona la lingua di visualizzazione"
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Send a saved prompt to a new terminal or a running agent."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
 msgid "Send an agent a message"
@@ -4008,10 +3995,6 @@ msgstr "Numeri dei ticket"
 #, fuzzy
 msgid "Ticking session duration"
 msgstr "Durata della sessione in tempo reale"
-
-#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
-msgid "Title bar pin"
-msgstr ""
 
 #: src/renderer/components/settings/tabs/NotificationsTab.tsx
 #, fuzzy

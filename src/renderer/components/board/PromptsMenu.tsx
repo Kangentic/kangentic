@@ -1,0 +1,191 @@
+/**
+ * The Prompts menu's pieces, shared by every place a saved prompt is picked:
+ * the board toolbar (a new Command Terminal), a task window's header button and
+ * its ... menu, and a Command Terminal's ... menu (a running agent). One list,
+ * so the places cannot offer different prompts or draw them differently.
+ */
+
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
+import { useLingui } from '@lingui/react/macro';
+import { ChevronLeft, ChevronRight, Feather, LoaderCircle, MessageSquareText } from 'lucide-react';
+import { usePopoverPosition } from '../../hooks/usePopoverPosition';
+import { useProjectBoardPrompts } from '../../hooks/useProjectBoardPrompts';
+import { boardPromptName } from '../../utils/board-prompt-name';
+import { RegistryIcon } from '../../utils/swimlane-icons';
+import { IconSlot } from '../IconSlot';
+import { OverlayPopover } from '../OverlayPopover';
+import type { BoardPrompt } from '../../../shared/board-prompts';
+
+const ITEM_CLASS = 'flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-fg-tertiary hover:bg-surface-hover hover:text-fg focus:bg-surface-hover focus:text-fg focus:outline-none';
+
+/** One row per prompt: its icon and name. */
+function PromptRows({ prompts, pendingPromptId, onPick, testIdPrefix }: {
+  prompts: BoardPrompt[];
+  pendingPromptId?: string;
+  onPick: (promptId: string) => void;
+  testIdPrefix: string;
+}) {
+  return (
+    <>
+      {prompts.map((prompt) => (
+        <button
+          key={prompt.id}
+          type="button"
+          role="menuitem"
+          tabIndex={-1}
+          className={ITEM_CLASS}
+          aria-disabled={pendingPromptId !== undefined}
+          data-testid={`${testIdPrefix}-${prompt.id}`}
+          onClick={() => { if (pendingPromptId === undefined) onPick(prompt.id); }}
+        >
+          <IconSlot size={14}>
+            {pendingPromptId === prompt.id
+              ? <LoaderCircle size={14} className="animate-spin" />
+              : <RegistryIcon name={prompt.icon} fallback={MessageSquareText} size={14} className="shrink-0" />}
+          </IconSlot>
+          <span className="truncate">{boardPromptName(prompt)}</span>
+        </button>
+      ))}
+    </>
+  );
+}
+
+interface PromptsPopoverProps {
+  open: boolean;
+  onClose: (refocusTrigger: boolean) => void;
+  /** The element the menu hangs from; a click inside it is not an outside click. */
+  triggerRef: RefObject<HTMLElement | null>;
+  menuId: string;
+  projectPath: string | null;
+  pendingPromptId?: string;
+  onPick: (promptId: string) => void;
+  testId: string;
+  /** Each row's test id is this prefix, a dash, and the prompt's id. */
+  optionTestIdPrefix: string;
+  /** Which side of the trigger the menu lines up with. */
+  align?: 'left' | 'right';
+}
+
+/**
+ * The dropdown a Prompts button opens: portaled to the body with a fixed
+ * strategy, so no clipping ancestor cuts it (popover-escapes-clipping.md).
+ * Arrow keys, Home and End move between rows, and Escape and Tab close it.
+ */
+export function PromptsPopover({ open, onClose, triggerRef, menuId, projectPath, pendingPromptId, onPick, testId, optionTestIdPrefix, align = 'right' }: PromptsPopoverProps) {
+  const prompts = useProjectBoardPrompts(projectPath, open);
+  const popoverRef = useRef<HTMLDivElement>(null);
+  const { style, placement } = usePopoverPosition(triggerRef, popoverRef, open, { mode: 'dropdown', strategy: 'fixed' });
+
+  useLayoutEffect(() => {
+    if (open) popoverRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onOutside = (event: MouseEvent): void => {
+      const target = event.target as Node;
+      if (!triggerRef.current?.contains(target) && !popoverRef.current?.contains(target)) onClose(false);
+    };
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        onClose(true);
+        return;
+      }
+      const popover = popoverRef.current;
+      if (!popover?.contains(document.activeElement)) return;
+      if (event.key === 'Tab') {
+        onClose(true);
+        return;
+      }
+      if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+      const items = [...popover.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+      if (items.length === 0) return;
+      event.preventDefault();
+      const current = items.indexOf(document.activeElement as HTMLButtonElement);
+      const next = event.key === 'Home' ? 0
+        : event.key === 'End' ? items.length - 1
+          : (current + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+      items[next]?.focus();
+    };
+    document.addEventListener('mousedown', onOutside, true);
+    document.addEventListener('keydown', onKey, true);
+    return () => {
+      document.removeEventListener('mousedown', onOutside, true);
+      document.removeEventListener('keydown', onKey, true);
+    };
+  }, [open, onClose, triggerRef]);
+
+  const vertical = placement.vertical === 'above' ? 'bottom' : 'top';
+  return (
+    <OverlayPopover
+      open={open}
+      inert={!open}
+      popoverRef={popoverRef}
+      style={style}
+      portal
+      role="menu"
+      id={menuId}
+      transformOrigin={`${vertical} ${align}`}
+      className="fixed z-[2147483646] w-64 max-h-[min(24rem,var(--popover-available-height,24rem))] overflow-y-auto rounded-md border border-edge-input bg-surface-raised py-1 shadow-xl"
+      data-testid={testId}
+    >
+      <PromptRows prompts={prompts} pendingPromptId={pendingPromptId} onPick={onPick} testIdPrefix={optionTestIdPrefix} />
+    </OverlayPopover>
+  );
+}
+
+/**
+ * The Prompts row of a ... menu, with its prompts in a flyout beside it, drawn
+ * the way Move to is. It lives inside a portaled menu (KebabMenu, a context
+ * menu), so its flyout is positioned against that menu, not portaled itself.
+ */
+export function PromptsFlyout({ projectPath, onPick, testIdPrefix }: {
+  projectPath: string | null;
+  onPick: (promptId: string) => void;
+  testIdPrefix: string;
+}) {
+  const { t } = useLingui();
+  const prompts = useProjectBoardPrompts(projectPath);
+  const [open, setOpen] = useState(false);
+  const triggerRef = useRef<HTMLDivElement>(null);
+  const flyoutRef = useRef<HTMLDivElement>(null);
+  const { placement } = usePopoverPosition(triggerRef, flyoutRef, open, { mode: 'flyout' });
+  const flyoutStyle = useMemo<CSSProperties>(() => ({
+    transformOrigin: placement.horizontal === 'left' ? 'right center' : 'left center',
+  }), [placement.horizontal]);
+  if (!projectPath || prompts.length === 0) return null;
+  return (
+    <div
+      ref={triggerRef}
+      className="relative"
+      onMouseEnter={() => setOpen(true)}
+      onMouseLeave={() => setOpen(false)}
+    >
+      <button
+        type="button"
+        onClick={() => setOpen(!open)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        className={`w-full text-left px-3 py-1.5 [@media(max-height:720px)]:py-1 text-xs text-fg-tertiary hover:bg-surface-hover hover:text-fg transition-colors flex items-center gap-2 ${open ? 'bg-surface-hover text-fg' : ''}`}
+        data-testid={`${testIdPrefix}-prompts`}
+      >
+        <Feather size={14} />
+        <span className="flex-1">{t`Prompts`}</span>
+        {placement.horizontal === 'left' ? <ChevronLeft size={14} /> : <ChevronRight size={14} />}
+      </button>
+      {open && (
+        <div
+          ref={flyoutRef}
+          role="menu"
+          style={flyoutStyle}
+          className="absolute w-56 max-h-[300px] overflow-y-auto bg-surface-raised border border-edge-input rounded-md shadow-xl z-50 py-1 overlay-popover-in"
+          data-testid={`${testIdPrefix}-prompts-menu`}
+        >
+          <PromptRows prompts={prompts} onPick={onPick} testIdPrefix={`${testIdPrefix}-prompt`} />
+        </div>
+      )}
+    </div>
+  );
+}

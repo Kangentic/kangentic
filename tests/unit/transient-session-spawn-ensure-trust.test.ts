@@ -288,7 +288,7 @@ describe('SESSION_SPAWN_TRANSIENT handler: ensureTrust runs before buildCommand'
 
   it('refuses a deleted prompt before launching and gives the slot back', async () => {
     await expect(callSpawnHandler(context, { projectId: 'proj-1', slot: 'slot-1', boardPromptId: 'deleted' }))
-      .rejects.toThrow('That Board Prompt is no longer saved in this project.');
+      .rejects.toThrow('That prompt is no longer saved in this project.');
     expect(context.sessionManager.spawn).not.toHaveBeenCalled();
 
     ensureTrustDeferred.resolve();

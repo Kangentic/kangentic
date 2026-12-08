@@ -574,8 +574,6 @@ export function AppLayout() {
           onQuickSession={handleCommandTerminalButton}
           commandBarOpen={commandBar.isOpen}
           showProjectContext={!crossProjectPageShowing}
-          onBoardPrompt={commandBar.launchBoardPrompt}
-          pendingBoardPromptId={commandBar.pendingBoardPromptId}
         />
       </SurfaceBoundary>
 
@@ -679,7 +677,7 @@ export function AppLayout() {
         )}
 
         <div className="flex-1 flex flex-col min-w-0" ref={terminalContentColRef}>
-          {currentProject && <ViewToggle />}
+          {currentProject && <ViewToggle onLaunchPrompt={commandBar.launchBoardPrompt} pendingPromptId={commandBar.pendingBoardPromptId} />}
           {currentProject ? (
             <>
               <HostDegradedStrip project={currentProject} />

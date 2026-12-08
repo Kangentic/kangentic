@@ -1122,13 +1122,14 @@ window's claim, so a mounted `ShellPane` registers itself (`registerShellPaneMou
 publisher of the focused set adds the mounted shells: the main window's coordinator (rule 6), the
 detached Command Terminal window and the detached Agent Monitor.
 
-## The title-bar toggle and Board Prompts
+## The title-bar toggle and saved prompts
 
 The Command Terminal button is a plain open/close **toggle** (`useCommandBar().open` / `close`,
 `TitleBar.tsx`'s `quick-session-button`). It can hide the panel with one click when it is
-maximized over the backdrop. The adjacent **Board Prompts** picker and pins launch fresh sessions
-in the current project. Main resolves the saved prompt by project and ID when it reserves the
-Command Terminal slot. The renderer reveals that slot after the session starts. The same path
+maximized over the backdrop. A saved prompt starts a fresh session in the current project from
+the board toolbar's **Prompts** menu (`PromptsButton`). A running terminal's own menu has a
+Prompts flyout that sends to its agent instead. Main resolves the saved prompt by project and ID
+when it reserves the Command Terminal slot. The renderer reveals that slot after the session starts. The same path
 works when the panel is in its own window.
 
 Until the panel, a second **New terminal** button sat to the left of the toggle
@@ -1164,7 +1165,7 @@ A page that spans projects has no Command Terminal. The Workflows page came firs
 There an open workflow homed in another project sat under the current project's name, and the pill
 offered that project's terminals. Usage, the Monitor and the Graph followed (task #1383), since each
 shows every project's agents, spend or conversations. On these pages the title bar hides the
-project name, Command Terminal and Board Prompts (`TitleBar`'s `showProjectContext`). The page
+project name and Command Terminal (`TitleBar`'s `showProjectContext`). The page
 and the panel are never up together. Opening the page hides the panel, whose terminals keep running
 and reattach on the board. Usage used to leave an open panel over itself, which with no pill on the page would
 have had no way to hide it. Ctrl+Shift+P does nothing on the page, and stays bound so the key never

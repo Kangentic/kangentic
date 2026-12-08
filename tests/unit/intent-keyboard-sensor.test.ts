@@ -77,6 +77,7 @@ describe('the shared keyboard sensor is the only keyboard sensor', () => {
       'src/renderer/components/dialogs/board-manager/AutomationsPane.tsx',
       'src/renderer/components/backlog/manage-labels/PrioritiesPopover.tsx',
       'src/renderer/components/settings/tabs/ShortcutsTab.tsx',
+      'src/renderer/components/settings/tabs/BoardPromptsTab.tsx',
     ];
     for (const site of sites) {
       const source = fs.readFileSync(path.join(REPO_ROOT, site), 'utf-8');

@@ -16,6 +16,7 @@ import {
   handleUpdateBoardProfile,
   handleDeleteBoardProfile,
 } from './profile-commands';
+import { handleListPrompts, handleCreatePrompt, handleUpdatePrompt, handleDeletePrompt } from './prompt-commands';
 import { handleSearchTasks, handleFindTask, handleGetCurrentTask } from './search-commands';
 import { handleGetTaskReport } from './task-report-commands';
 import { handleGetTaskStats, handleBoardSummary, handleListSessions, handleGetSessionHistory, handleGetColumnDetail } from './analytics-commands';
@@ -71,6 +72,10 @@ export const commandHandlers: Record<string, CommandHandler> = {
   create_board_profile: handleCreateBoardProfile,
   update_board_profile: handleUpdateBoardProfile,
   delete_board_profile: handleDeleteBoardProfile,
+  list_prompts: handleListPrompts,
+  create_prompt: handleCreatePrompt,
+  update_prompt: handleUpdatePrompt,
+  delete_prompt: handleDeletePrompt,
   list_tasks: handleListTasks,
   search_tasks: handleSearchTasks,
   find_task: handleFindTask,

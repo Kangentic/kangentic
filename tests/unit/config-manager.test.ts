@@ -38,8 +38,8 @@ describe('personal board prompt config', () => {
   it('loads a saved library after restart and keeps its contents out of defaults and other projects', async () => {
     const firstProject = path.join(tmpDir, 'first');
     const secondProject = path.join(tmpDir, 'second');
-    const prompt = { id: 'daily', name: 'Daily', body: 'First line\n\n日本語', icon: 'layers', pin: 'icon' } as const;
-    const library = { custom: [prompt], builtIn: { icon: 'workflow', pin: 'label' as const } };
+    const prompt = { id: 'daily', name: 'Daily', body: 'First line\n\n日本語', icon: 'layers' };
+    const library = { custom: [prompt], builtIn: { name: 'Plan the week' } };
     const first = await createConfigManager();
     expect(first.saveProjectOverrides(firstProject, { boardPrompts: library })).toBe(true);
     expect(first.save({ boardPrompts: library })).toBe(true);

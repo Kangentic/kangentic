@@ -12,7 +12,6 @@ import { IconSlot } from '../IconSlot';
 import { isWorktreePath } from '../../../shared/git-utils';
 import { BrandMark } from '../BrandMark';
 import { Tooltip } from '../Tooltip';
-import { TitleBarBoardPrompts } from './TitleBarBoardPrompts';
 
 const isMac = window.electronAPI.platform === 'darwin';
 
@@ -26,8 +25,6 @@ interface TitleBarProps {
    * Workflows, Usage, the Graph and the Monitor.
    */
   showProjectContext?: boolean;
-  onBoardPrompt: (projectId: string, promptId: string) => void;
-  pendingBoardPromptId?: string;
 }
 
 /**
@@ -54,8 +51,6 @@ export function TitleBar({
   onQuickSession,
   commandBarOpen,
   showProjectContext = true,
-  onBoardPrompt,
-  pendingBoardPromptId,
 }: TitleBarProps) {
   const { t } = useLingui();
   const currentProject = useProjectStore((s) => s.currentProject);
@@ -167,15 +162,6 @@ export function TitleBar({
       </div>
 
       <div className="flex items-center gap-1" data-testid="titlebar-actions" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
-        {contextProject && (
-          <TitleBarBoardPrompts
-            key={`${contextProject.id}:${contextProject.path}`}
-            projectId={contextProject.id}
-            projectPath={contextProject.path}
-            pendingPromptId={pendingBoardPromptId}
-            onLaunch={onBoardPrompt}
-          />
-        )}
         {showTerminalToggle && (
           <Tooltip
             label={terminalTip}

@@ -418,6 +418,11 @@ msgctxt "Agent status"
 msgid "Paused while idle"
 msgstr "Boştayken duraklatıldı"
 
+#: src/renderer/components/board/PromptsButton.tsx
+#: src/renderer/components/board/PromptsMenu.tsx
+msgid "Prompts"
+msgstr ""
+
 #: src/renderer/components/board/task-card-view.tsx
 #, fuzzy
 msgid "Queued..."

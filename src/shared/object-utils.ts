@@ -117,7 +117,10 @@ export function deepMergeConfig<T extends object>(base: T, overrides: Partial<T>
   // also wholesale-replaces labelColors/cliPaths/hotkeyOverrides on a partial SAVE so
   // deletion works, but on this overlay/read path those must still merge so a project
   // inherits global settings. Keep the two lists separate; do not unify them.
-  return deepMerge(base, overrides as Partial<T>, { replaceFlatMaps: false, dictionaryPaths: ['workspaceByProject'] });
+  // `boardPrompts` is one project's whole prompt library and is never stored globally,
+  // so it is replaced too: a merge kept a key the new library dropped, and Settings'
+  // Restore default left the built-in prompt customized.
+  return deepMerge(base, overrides as Partial<T>, { replaceFlatMaps: false, dictionaryPaths: ['workspaceByProject', 'boardPrompts'] });
 }
 
 /** Simple deep equality check for plain values, arrays, and objects. */

@@ -103,6 +103,7 @@ export const IPC = {
   TASK_RESOLVE_ISSUE_LINK: 'task:resolveIssueLink',
   TASK_PR_CHECKS: 'task:prChecks',
   TASK_PR_SEND_CHECKS: 'task:prSendChecks',
+  TASK_SEND_BOARD_PROMPT: 'task:sendBoardPrompt',
   TASK_CHANGES_COMMENT: 'task:changesComment',
   TASK_SET_DETAIL_VIEW_STATE: 'task:setDetailViewState',
 
@@ -201,6 +202,7 @@ export const IPC = {
   SESSION_KILL_TRANSIENT: 'session:killTransient',
   SESSION_SET_TRANSIENT_BRANCH: 'session:setTransientBranch',
   SESSION_RENAME_TRANSIENT: 'session:renameTransient',
+  SESSION_SEND_BOARD_PROMPT: 'session:sendBoardPrompt',
   SESSION_SHELL_START: 'session:shellStart',
   COMMAND_TERMINAL_HISTORY_LIST: 'commandTerminalHistory:list',
   COMMAND_TERMINAL_HISTORY_RENAME: 'commandTerminalHistory:rename',

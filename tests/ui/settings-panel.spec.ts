@@ -72,7 +72,7 @@ test.describe('Settings Panel', () => {
     await expect(page.getByRole('button', { name: 'Git' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Shortcuts' })).toBeVisible();
     await expect(page.getByTestId('settings-tab-list').getByRole('button', { name: 'Board', exact: true })).toBeVisible();
-    await expect(page.getByTestId('settings-tab-list').getByRole('button', { name: 'Board Prompts', exact: true })).toBeVisible();
+    await expect(page.getByTestId('settings-tab-list').getByRole('button', { name: 'Prompts', exact: true })).toBeVisible();
     await expect(page.getByTestId('settings-tab-list').getByRole('button', { name: 'Task', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Changes' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Terminal', exact: true })).toBeVisible();

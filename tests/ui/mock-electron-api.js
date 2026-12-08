@@ -2681,6 +2681,20 @@
         if (commentOverride) return commentOverride;
         return { outcome: 'sent' };
       },
+      // A saved prompt sent from a task's header or menu. Calls are recorded in
+      // window.__mockSendBoardPromptCalls as { taskId, promptId, projectId };
+      // window.__mockSendBoardPromptResult (an object, or a function that may
+      // throw) overrides the default, which is 'sent' while the task has a
+      // running session and 'held' otherwise, as main answers.
+      sendBoardPrompt: async function (taskId, promptId, projectId) {
+        window.__mockSendBoardPromptCalls = window.__mockSendBoardPromptCalls || [];
+        window.__mockSendBoardPromptCalls.push({ taskId: taskId, promptId: promptId, projectId: projectId === undefined ? null : projectId });
+        var promptOverride = window.__mockSendBoardPromptResult;
+        if (typeof promptOverride === 'function') return promptOverride(taskId, promptId, projectId);
+        if (promptOverride) return promptOverride;
+        var running = sessions.some(function (session) { return session.taskId === taskId && session.status === 'running'; });
+        return { outcome: running ? 'sent' : 'held' };
+      },
       // The Issues field's lookup. Real resolution parses six trackers and asks
       // each one for its title; the mock knows GitHub only: an issue URL, a
       // pull request URL (refused when it is the task's own pr_url, linked
@@ -3633,7 +3647,7 @@
           var promptLibrary = promptProject && projectConfigs[promptProject.path] && projectConfigs[promptProject.path].boardPrompts;
           var customPrompts = (promptLibrary && promptLibrary.custom) || [];
           if (input.boardPromptId !== 'built-in-plan-workflow' && !customPrompts.some(function (prompt) { return prompt.id === input.boardPromptId; })) {
-            throw new Error('That Board Prompt is no longer saved in this project.');
+            throw new Error('That prompt is no longer saved in this project.');
           }
         }
         // Mirrors main's allocation (startCommandTerminal): a requested slot is
@@ -3700,6 +3714,20 @@
       // terminal is marked named by the user either way, and the row goes out
       // on the status push, as main's session-changed does.
       // Call log for assertions: window.__mockRenameTransientCalls.
+      // A saved prompt sent to a running Command Terminal. Calls are recorded in
+      // window.__mockSendTerminalPromptCalls as { sessionId, promptId }. Main
+      // refuses a session that is not a running terminal, and so does this.
+      sendBoardPrompt: async function (sessionId, promptId) {
+        if (typeof window !== 'undefined') {
+          window.__mockSendTerminalPromptCalls = window.__mockSendTerminalPromptCalls || [];
+          window.__mockSendTerminalPromptCalls.push({ sessionId: sessionId, promptId: promptId });
+        }
+        var terminal = sessions.find(function (candidate) { return candidate.id === sessionId; });
+        if (!terminal || !terminal.transient || terminal.workflowId || terminal.status !== 'running') {
+          throw new Error('That Command Terminal is no longer running.');
+        }
+        return { outcome: 'sent' };
+      },
       renameTransient: async function (sessionId, name) {
         if (typeof window !== 'undefined') {
           window.__mockRenameTransientCalls = window.__mockRenameTransientCalls || [];

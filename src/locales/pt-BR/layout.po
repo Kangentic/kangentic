@@ -92,10 +92,6 @@ msgstr "Recursos do app"
 msgid "Back to the board"
 msgstr "Voltar ao quadro"
 
-#: src/renderer/components/layout/TitleBarBoardPrompts.tsx
-msgid "Board Prompts"
-msgstr ""
-
 #: src/renderer/components/layout/WelcomeScreen.tsx
 #, fuzzy
 msgid "Check again for git and agent CLIs"
@@ -416,14 +412,6 @@ msgstr "Reiniciar o Kangentic?"
 #, fuzzy
 msgid "Resuming terminals..."
 msgstr "Retomando terminais..."
-
-#: src/renderer/components/layout/TitleBarBoardPrompts.tsx
-msgid "Run {name} in a new Command Terminal"
-msgstr ""
-
-#: src/renderer/components/layout/TitleBarBoardPrompts.tsx
-msgid "Run a saved prompt in a new Command Terminal"
-msgstr ""
 
 #: src/renderer/components/layout/WelcomeScreen.tsx
 #, fuzzy

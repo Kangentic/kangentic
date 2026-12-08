@@ -1,4 +1,5 @@
 import type Database from 'better-sqlite3';
+import type { BoardPromptLibrary } from '../../../shared/board-prompts';
 import type { AutomationRunAgainResult, BoardProfile, GitTaskChangesResult, SessionSummary, Task, TaskReport, Swimlane } from '../../../shared/types';
 import type { PRResolveOptions } from '../../pr/shared/pr-connector';
 import type { TaskKnowledge } from '../../retrieval/task-knowledge';
@@ -81,6 +82,18 @@ export interface CommandContext {
    * handlers do the add/edit/remove against a copy and hand back the result.
    */
   setBoardProfiles: (profiles: BoardProfile[]) => void;
+  /**
+   * This project's saved prompt library as stored in `.kangentic/config.json`
+   * (`boardPrompts`), unnormalized. Bound to the request's project like the
+   * profiles. Optional because test suites hand-build a context; the prompt
+   * tools refuse with a plain message without it.
+   */
+  getBoardPromptLibrary?: () => unknown;
+  /**
+   * Save this project's prompt library, replacing it, and tell every open
+   * window to re-read it. Returns whether the write reached disk.
+   */
+  setBoardPromptLibrary?: (library: BoardPromptLibrary) => boolean;
   onTaskCreated: (task: Task, columnName: string, swimlaneId: string) => void;
   onTaskUpdated: (task: Task) => void;
   /**

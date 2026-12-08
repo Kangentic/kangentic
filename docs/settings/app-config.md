@@ -389,7 +389,7 @@ Terminals. Global-only. How each agent is chosen and started is in
 
 ## boardPrompts
 
-`boardPrompts` is the project's saved prompt library in `.kangentic/config.json`. A custom prompt stores a stable ID, name, multiline body, icon and pin choice. The shipped workflow prompt is defined in the app, and its icon and pin choice are the only values saved for it. An empty library still shows the shipped prompt.
+`boardPrompts` is the project's saved prompt library in `.kangentic/config.json`. `custom` holds each custom prompt's stable ID, name, multiline body and icon. `builtIn` holds only what the user changed on the shipped prompt (its name, body or icon); a field left out keeps the default. `order` lists every prompt's ID in menu order, the shipped prompt included, and is absent until the user reorders them. An empty library still shows the shipped prompt.
 
 ## Settings rows with no AppConfig key
 

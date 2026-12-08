@@ -92,10 +92,6 @@ msgstr "Fonctionnalités de l'application"
 msgid "Back to the board"
 msgstr "Retour au tableau"
 
-#: src/renderer/components/layout/TitleBarBoardPrompts.tsx
-msgid "Board Prompts"
-msgstr ""
-
 #: src/renderer/components/layout/WelcomeScreen.tsx
 #, fuzzy
 msgid "Check again for git and agent CLIs"
@@ -416,14 +412,6 @@ msgstr "Redémarrer Kangentic ?"
 #, fuzzy
 msgid "Resuming terminals..."
 msgstr "Reprise des terminaux..."
-
-#: src/renderer/components/layout/TitleBarBoardPrompts.tsx
-msgid "Run {name} in a new Command Terminal"
-msgstr ""
-
-#: src/renderer/components/layout/TitleBarBoardPrompts.tsx
-msgid "Run a saved prompt in a new Command Terminal"
-msgstr ""
 
 #: src/renderer/components/layout/WelcomeScreen.tsx
 #, fuzzy

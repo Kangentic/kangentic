@@ -92,10 +92,6 @@ msgstr "앱 기능"
 msgid "Back to the board"
 msgstr "보드로 돌아가기"
 
-#: src/renderer/components/layout/TitleBarBoardPrompts.tsx
-msgid "Board Prompts"
-msgstr ""
-
 #: src/renderer/components/layout/WelcomeScreen.tsx
 #, fuzzy
 msgid "Check again for git and agent CLIs"
@@ -416,14 +412,6 @@ msgstr "Kangentic을 재시작할까요?"
 #, fuzzy
 msgid "Resuming terminals..."
 msgstr "터미널 재개 중..."
-
-#: src/renderer/components/layout/TitleBarBoardPrompts.tsx
-msgid "Run {name} in a new Command Terminal"
-msgstr ""
-
-#: src/renderer/components/layout/TitleBarBoardPrompts.tsx
-msgid "Run a saved prompt in a new Command Terminal"
-msgstr ""
 
 #: src/renderer/components/layout/WelcomeScreen.tsx
 #, fuzzy

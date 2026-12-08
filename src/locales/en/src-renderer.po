@@ -466,10 +466,6 @@ msgctxt "PR state on a board card"
 msgid "Blocked"
 msgstr "Blocked"
 
-#: src/renderer/hooks/useCommandBar.ts
-msgid "Board Prompt delivery uncertain"
-msgstr "Board Prompt delivery uncertain"
-
 #: src/renderer/hooks/useBoardDragDrop.ts
 msgid "Can't move To Do"
 msgstr "Can't move To Do"
@@ -800,8 +796,8 @@ msgid "Couldn't run again"
 msgstr "Couldn't run again"
 
 #: src/renderer/hooks/useCommandBar.ts
-msgid "Couldn't run Board Prompt"
-msgstr "Couldn't run Board Prompt"
+msgid "Couldn't run the prompt"
+msgstr "Couldn't run the prompt"
 
 #: src/renderer/stores/board-store/swimlane-slice.ts
 msgid "Couldn't save profiles"
@@ -814,6 +810,10 @@ msgstr "Couldn't save the layout"
 #: src/renderer/stores/workflow-store.ts
 msgid "Couldn't save the task"
 msgstr "Couldn't save the task"
+
+#: src/renderer/hooks/usePromptSender.ts
+msgid "Couldn't send the prompt"
+msgstr "Couldn't send the prompt"
 
 #: src/renderer/utils/terminal-links/register-terminal-links.ts
 msgid "Couldn't show file"
@@ -1011,6 +1011,10 @@ msgstr "Graphics acceleration off"
 #: src/renderer/lib/leftover-processes.ts
 msgid "Has an open window."
 msgstr "Has an open window."
+
+#: src/renderer/hooks/usePromptSender.ts
+msgid "Held for the next agent"
+msgstr "Held for the next agent"
 
 #: src/renderer/window-manager/components/TaskDetailWindow.tsx
 msgid "Hide workflow"
@@ -1393,6 +1397,10 @@ msgstr "Project not available"
 msgid "Projects"
 msgstr "Projects"
 
+#: src/renderer/hooks/useCommandBar.ts
+msgid "Prompt delivery uncertain"
+msgstr "Prompt delivery uncertain"
+
 #: src/renderer/components/PrLink.tsx
 msgid "Pull request"
 msgstr "Pull request"
@@ -1757,6 +1765,10 @@ msgstr "This project is no longer in Kangentic."
 #: src/renderer/window-manager/components/WindowContent.tsx
 msgid "This task is no longer available."
 msgstr "This task is no longer available."
+
+#: src/renderer/hooks/usePromptSender.ts
+msgid "This task's next agent gets the prompt first."
+msgstr "This task's next agent gets the prompt first."
 
 #: src/renderer/window-manager/components/TaskDetailWindow.tsx
 msgid "This will create an isolated worktree for this task. Your session history will be preserved and the agent will continue from where it left off in the new worktree."

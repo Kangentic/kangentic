@@ -77,10 +77,6 @@ msgstr "應用程式功能"
 msgid "Back to the board"
 msgstr "返回看板"
 
-#: src/renderer/components/layout/TitleBarBoardPrompts.tsx
-msgid "Board Prompts"
-msgstr ""
-
 #: src/renderer/components/layout/WelcomeScreen.tsx
 msgid "Check again for git and agent CLIs"
 msgstr "重新檢查 git 與代理 CLI"
@@ -352,14 +348,6 @@ msgstr "重新啟動 Kangentic？"
 #, fuzzy
 msgid "Resuming terminals..."
 msgstr "正在恢復終端機..."
-
-#: src/renderer/components/layout/TitleBarBoardPrompts.tsx
-msgid "Run {name} in a new Command Terminal"
-msgstr ""
-
-#: src/renderer/components/layout/TitleBarBoardPrompts.tsx
-msgid "Run a saved prompt in a new Command Terminal"
-msgstr ""
 
 #: src/renderer/components/layout/WelcomeScreen.tsx
 msgid "Runs real terminals"

@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef } from 'react';
 import type { ElementType } from 'react';
 import { useLingui } from '@lingui/react/macro';
-import { Bell, Bot, Brain, Bug, FolderCog, Gauge, GitBranch, GitCompare, Globe, Hammer, Keyboard, Languages, MessageSquareText, Mic, MousePointerClick, Palette, Plug, Server, ShieldCheck, SlidersHorizontal, Smartphone, SquareKanban, StickyNote, Terminal, Users, Workflow as WorkflowIcon } from 'lucide-react';
+import { Bell, Bot, Brain, Bug, Feather, FolderCog, Gauge, GitBranch, GitCompare, Globe, Hammer, Keyboard, Languages, Mic, MousePointerClick, Palette, Plug, Server, ShieldCheck, SlidersHorizontal, Smartphone, SquareKanban, StickyNote, Terminal, Users, Workflow as WorkflowIcon } from 'lucide-react';
 import { useConfigStore } from '../../stores/config-store';
 import { useToastStore } from '../../stores/toast-store';
 import { ipcFailureToastFields } from '../../lib/ipc-error';
@@ -10,7 +10,7 @@ import { SettingsPanelProvider, SearchTabGroupHeader, NoSearchResults } from './
 import type { SettingsTabDefinition, SettingScope, SettingsContentProps } from './shared';
 import { SETTINGS_TABS } from './settings-tabs';
 import type { AppConfig, ConfigSetResult, DeepPartial } from '../../../shared/types';
-import { applyBoardPromptChange, type BoardPromptChange } from '../../../shared/board-prompts';
+import { applyBoardPromptChange, type BoardPromptChange, type BoardPromptRefusal } from '../../../shared/board-prompts';
 import { RefusalError } from '../../../shared/refusal';
 import { deepMergeConfig } from '../../../shared/object-utils';
 import { ShortcutsTab } from './tabs/ShortcutsTab';
@@ -82,7 +82,7 @@ const TAB_ICONS: Record<string, ElementType> = {
   git: GitBranch,
   browser: Globe,
   shortcuts: Hammer,
-  boardPrompts: MessageSquareText,
+  boardPrompts: Feather,
   language: Languages,
   accounts: Users,
   board: SquareKanban,
@@ -223,11 +223,26 @@ export function SettingsContent({ activeTab, isSearching, searchQuery, matchingT
     void reportSettingWrite(write, settingCooldownKey(partial));
   }, [reportSettingWrite, updateProjectOverride, updateConfig]);
 
+  // A switch over every reason, so a reason added to BoardPromptRefusal fails the build here.
+  const boardPromptRefusalText = (reason: BoardPromptRefusal['reason'], changeKind: BoardPromptChange['kind']): string => {
+    switch (reason) {
+      case 'duplicate-name':
+        return changeKind === 'reset-built-in'
+          ? t`Another prompt has the default name. Rename it first.`
+          : t`Another prompt already has that name.`;
+      case 'invalid':
+        return t`Enter a name and a plain-text message.`;
+      case 'stale':
+      case 'built-in':
+        return t`The prompt could not be updated. Reopen the editor and try again.`;
+    }
+  };
+
   const saveBoardPrompt = (projectPath: string, change: BoardPromptChange) => {
     const write = updateProjectOverride((current) => {
-      const boardPrompts = applyBoardPromptChange(current.boardPrompts, change);
-      if (!boardPrompts) throw new RefusalError(t`The prompt could not be updated. Reopen the editor and try again.`);
-      return { boardPrompts };
+      const result = applyBoardPromptChange(current.boardPrompts, change);
+      if (!result.ok) throw new RefusalError(boardPromptRefusalText(result.reason, change.kind));
+      return { boardPrompts: result.library };
     }, projectPath);
     return reportSettingWrite(write, 'boardPrompts', () => useConfigStore.getState().projectSettingsPath === projectPath);
   };

@@ -166,7 +166,7 @@ export function useCommandBar() {
 
         if (result.promptDeliveryError) {
           useToastStore.getState().addToast({
-            title: i18n._(msg`Board Prompt delivery uncertain`),
+            title: i18n._(msg`Prompt delivery uncertain`),
             message: i18n._(msg`Check the terminal to see if the opening message arrived.`),
             variant: 'warning',
           });
@@ -196,7 +196,7 @@ export function useCommandBar() {
         reportRendererFailure('command_terminal', 'launch_board_prompt', error);
         if (useProjectStore.getState().currentProject?.id === projectId) {
           useToastStore.getState().addToast({
-            title: i18n._(msg`Couldn't run Board Prompt`),
+            title: i18n._(msg`Couldn't run the prompt`),
             ...ipcFailureToastFields(error),
             variant: 'error',
           });

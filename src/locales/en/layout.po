@@ -75,10 +75,6 @@ msgstr "App features"
 msgid "Back to the board"
 msgstr "Back to the board"
 
-#: src/renderer/components/layout/TitleBarBoardPrompts.tsx
-msgid "Board Prompts"
-msgstr "Board Prompts"
-
 #: src/renderer/components/layout/WelcomeScreen.tsx
 msgid "Check again for git and agent CLIs"
 msgstr "Check again for git and agent CLIs"
@@ -336,14 +332,6 @@ msgstr "Restart Kangentic?"
 #: src/renderer/components/layout/TitleBar.tsx
 msgid "Resuming terminals..."
 msgstr "Resuming terminals..."
-
-#: src/renderer/components/layout/TitleBarBoardPrompts.tsx
-msgid "Run {name} in a new Command Terminal"
-msgstr "Run {name} in a new Command Terminal"
-
-#: src/renderer/components/layout/TitleBarBoardPrompts.tsx
-msgid "Run a saved prompt in a new Command Terminal"
-msgstr "Run a saved prompt in a new Command Terminal"
 
 #: src/renderer/components/layout/WelcomeScreen.tsx
 msgid "Runs real terminals"

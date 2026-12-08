@@ -648,7 +648,7 @@ export function CommandTerminalLayer({ onHide, host = 'panel' }: { onHide: () =>
     else state.focusWindow(windowId);
     requestAnimationFrame(() => {
       if (useProjectStore.getState().currentProject?.id !== projectId) return;
-      // arrival-focus-ok: the user's own click on a rail entry or Board Prompt.
+      // arrival-focus-ok: the user's own click on a rail entry or a saved prompt.
       document.querySelector<HTMLElement>(`[data-testid="window-frame-${windowId}"] .xterm-helper-textarea`)?.focus();
     });
   }, [projectId]);

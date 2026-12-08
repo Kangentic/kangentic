@@ -580,10 +580,6 @@ msgctxt "PR state on a board card"
 msgid "Blocked"
 msgstr "Заблокирован"
 
-#: src/renderer/hooks/useCommandBar.ts
-msgid "Board Prompt delivery uncertain"
-msgstr ""
-
 #: src/renderer/hooks/useBoardDragDrop.ts
 #, fuzzy
 msgid "Can't move To Do"
@@ -991,7 +987,7 @@ msgid "Couldn't run again"
 msgstr "Не удалось запустить повторно"
 
 #: src/renderer/hooks/useCommandBar.ts
-msgid "Couldn't run Board Prompt"
+msgid "Couldn't run the prompt"
 msgstr ""
 
 #: src/renderer/stores/board-store/swimlane-slice.ts
@@ -1008,6 +1004,10 @@ msgstr "Не удалось сохранить макет"
 #, fuzzy
 msgid "Couldn't save the task"
 msgstr "Не удалось сохранить задачу"
+
+#: src/renderer/hooks/usePromptSender.ts
+msgid "Couldn't send the prompt"
+msgstr ""
 
 #: src/renderer/utils/terminal-links/register-terminal-links.ts
 #, fuzzy
@@ -1254,6 +1254,11 @@ msgstr "Аппаратное ускорение графики отключен�
 #, fuzzy
 msgid "Has an open window."
 msgstr "Есть открытое окно."
+
+#: src/renderer/hooks/usePromptSender.ts
+#, fuzzy
+msgid "Held for the next agent"
+msgstr "Отложено для следующего агента"
 
 #: src/renderer/window-manager/components/TaskDetailWindow.tsx
 #, fuzzy
@@ -1729,6 +1734,10 @@ msgstr "Проект недоступен"
 msgid "Projects"
 msgstr "Проекты"
 
+#: src/renderer/hooks/useCommandBar.ts
+msgid "Prompt delivery uncertain"
+msgstr ""
+
 #: src/renderer/components/PrLink.tsx
 #, fuzzy
 msgid "Pull request"
@@ -2181,6 +2190,10 @@ msgstr "Этого проекта больше нет в Kangentic."
 #, fuzzy
 msgid "This task is no longer available."
 msgstr "Эта задача больше недоступна."
+
+#: src/renderer/hooks/usePromptSender.ts
+msgid "This task's next agent gets the prompt first."
+msgstr ""
 
 #: src/renderer/window-manager/components/TaskDetailWindow.tsx
 #, fuzzy
