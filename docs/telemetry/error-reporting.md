@@ -818,9 +818,12 @@ in one Sentry org, one triage surface.
     a request the host never answered rejects with `HostRequestUnansweredError`
     (`remote/link/host-request-unanswered-error.ts`) and an unreachable host with
     `HostUnreachableError`, both expected classes, so a report fires only for a helper's failed
-    answer and for Kangentic's own errors. The first's `code` says which of its two outcomes it
-    was: `HOST_LINK_STOPPED` (the link was stopped with the request out) or `HOST_NO_ANSWER` (its
-    wait ran out). Before the first class existed, a dropped link
+    answer and for Kangentic's own errors. The first's `code` says which of its three outcomes it
+    was: `HOST_LINK_STOPPED` (the link was stopped with the request out), `HOST_LINK_DOWN` (its
+    wait ran out with the link not connected, or down for at least half the wait) or
+    `HOST_NO_ANSWER` (its wait ran out on a link that was up for most of it). Each pending
+    request keeps how long the link was down during its wait (`RemoteLink.setState`). Before the
+    first class existed, a dropped link
     rejected its pending requests with a plain `Error`, and any reporter here would have filed
     every drop. `connect_install` reports what only Kangentic can fix: a host program that is
     missing or fails its checksum (`HostProgramMissingError`, `HostProgramMismatchError`), an
@@ -1406,11 +1409,13 @@ in one Sentry org, one triage surface.
     nobody captured can still read as this session's, which only moves the answer toward
     `present`. In that exact case, the same agent in the same folder with spawns under 60 s
     apart, the filesystem scan drops the second Codex's match as ambiguous, so its id can only
-    come from its hook or its output. The same drop applies at any distance in time when the
-    sibling is still scanning for its id, or dropped its own match less than 5 minutes after its
-    spawn (`folderMatchConflict` in `src/main/pty/lifecycle/session-id-manager.ts`), because a
-    scan that polls until a first message can see a sibling's session however far apart the two
-    started. The match is not cut off at the next spawn in the folder.
+    come from its hook or its output. For an agent whose scan can match a session however late it
+    was made (Kimi Code's), the same drop applies at any distance in time when the sibling is still
+    scanning for its id, or dropped its own match less than 5 minutes after its spawn
+    (`folderMatchConflict` in `src/main/pty/lifecycle/session-id-manager.ts`). Codex's scan also
+    waits for a first message, but declares that it only matches a session made near its own spawn
+    (`filesystemMatchWithinSpawnWindow`), so only the 60 s rule applies to a Codex sibling. The
+    match is not cut off at the next spawn in the folder.
     A session typed into stamps its `session_meta` a few seconds after its own spawn, so a
     sibling spawned inside that lag would hide the session's own rollout and drop a real miss.
     `hook_seen` plays no part in the rule. That event read `yes` by the window, which is
@@ -2173,16 +2178,21 @@ in one Sentry org, one triage surface.
   `reportPreflightFailure` counts it as `spawn_failed` and sends nothing, on every path, and spends
   no key (Sentry DESKTOP-3Z spent the run's one OpenCode resume key on one). A remote start its
   host's link refused (`isRemoteLinkRefusal`: a `HostUnreachableError` or `UnsupportedOnHostError`,
-  or a `HostRequestUnansweredError` whose `code` is `HOST_LINK_STOPPED`, bare or as the `cause` of a
-  wrapper) goes the same way at `preflight`, and at `pty_spawn` `recordSpawnFailure` keeps its
+  or a `HostRequestUnansweredError` whose `code` is `HOST_LINK_STOPPED` or `HOST_LINK_DOWN`, bare or
+  as the `cause` of a wrapper) goes the same way at `preflight`, and at `pty_spawn` `recordSpawnFailure` keeps its
   `app_error` count and files nothing. That is the host's state, and the router's sentence named the
   host's id. A stopped link is a Remove, a quit or a reconnect with the request out, and it is
   matched by name and code, never the message. Sentry DESKTOP-4N's earlier events were a
-  `HostUnreachableError`, sent renamed as `AgentLaunchPreflightError (worktree_other)`. A request whose wait ran out (`HOST_NO_ANSWER`) is
-  still filed, since a host too slow for its wait is ours to look at. It adds `host_method` (the
-  helper method, a fixed word `RemoteHostService.sendHelper` stamps on main's side), `ran_for` (a
-  seconds bucket from the launch buckets, which reach `60-300` and `>300`), and
-  `errno: HOST_NO_ANSWER` from the code. DESKTOP-4N's newest 0.64.0 event was a `HostRequestUnansweredError`
+  `HostUnreachableError`, sent renamed as `AgentLaunchPreflightError (worktree_other)`, and its
+  0.69.0 event a `pathPresence` that sat out its 30 s while the link was reconnecting, which the
+  link now rejects as `HOST_LINK_DOWN`. A request whose wait ran out on a link that was up
+  (`HOST_NO_ANSWER`) is still filed, since a host too slow for its wait is ours to look at. It adds
+  `host_method` (the helper method, a fixed word `RemoteHostService.sendHelper` stamps on main's
+  side), `ran_for` (a seconds bucket from the launch buckets, which reach `60-300` and `>300`),
+  `link_state` (main's own view of the link over the wait, from the `remote-link` events it hears:
+  `connected` throughout, `dropped` and back, `down` at the end, or `unknown` with no report yet), and
+  `errno: HOST_NO_ANSWER` from the code. `link_state` checks the link's own split: a `down` on a
+  `HOST_NO_ANSWER` event would say the split is wrong. DESKTOP-4N's newest 0.64.0 event was a `HostRequestUnansweredError`
   at `worktree_other`, and its breadcrumbs show the host timing out other requests in the minutes
   before it, so it was most likely that wait, which still files. The remote worktree create already
   waits 240 s (`CREATE_TIMEOUT_MS`), so no wait changed. It is not every `isExpectedFailure` class:

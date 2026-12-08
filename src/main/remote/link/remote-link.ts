@@ -92,6 +92,10 @@ interface PendingRequest {
   resolve(result: unknown): void;
   reject(error: Error): void;
   timer: ReturnType<typeof setTimeout>;
+  /** When the link last left `connected` during this request's wait, or null while it is connected. */
+  downSinceMs: number | null;
+  /** How long the link was down during the wait, not counting the span still open at `downSinceMs`. */
+  downMs: number;
 }
 
 interface LinkSession {
@@ -350,8 +354,34 @@ export class RemoteLink implements PtyHostTransport {
 
   private setState(state: RemoteLinkState, detail: string | null): void {
     if (this.currentState === state && detail === null) return;
+    if (state !== this.currentState) this.noteLinkTimeOnPending(state);
     this.currentState = state;
     this.handlers.onStateChanged?.(state, detail);
+  }
+
+  /** Each pending request keeps how long the link was down during its wait (`unansweredReason`). */
+  private noteLinkTimeOnPending(nextState: RemoteLinkState): void {
+    const now = Date.now();
+    for (const request of this.pending.values()) {
+      if (nextState === 'connected') {
+        if (request.downSinceMs !== null) request.downMs += now - request.downSinceMs;
+        request.downSinceMs = null;
+      } else if (request.downSinceMs === null) {
+        request.downSinceMs = now;
+      }
+    }
+  }
+
+  /**
+   * Why a request whose wait ran out got no answer. `link_down` when the link is not connected at the
+   * end, or was down for at least half the wait: the request sat out a drop, and no host had the chance
+   * to answer it, which is a state and never a defect (Sentry DESKTOP-4N on 0.69.0). `no_answer` when
+   * the link was up for most of it, which may be a host too slow for the wait.
+   */
+  private unansweredReason(request: PendingRequest, timeoutMs: number): 'link_down' | 'no_answer' {
+    if (this.currentState !== 'connected') return 'link_down';
+    const downMs = request.downMs + (request.downSinceMs === null ? 0 : Date.now() - request.downSinceMs);
+    return downMs * 2 >= timeoutMs ? 'link_down' : 'no_answer';
   }
 
   private log(line: string): void {
@@ -479,10 +509,25 @@ export class RemoteLink implements PtyHostTransport {
       }
       const id = this.nextRequestId++;
       const timer = setTimeout(() => {
+        const request = this.pending.get(id);
         this.pending.delete(id);
-        reject(new HostRequestUnansweredError(`the host did not answer ${method} within ${Math.round(timeoutMs / 1000)} s`, 'no_answer'));
+        const reason = request ? this.unansweredReason(request, timeoutMs) : 'no_answer';
+        const waitedSeconds = Math.round(timeoutMs / 1000);
+        reject(new HostRequestUnansweredError(
+          reason === 'link_down'
+            ? `the link to the host was down while ${method} waited ${waitedSeconds} s for an answer`
+            : `the host did not answer ${method} within ${waitedSeconds} s`,
+          reason,
+        ));
       }, timeoutMs);
-      this.pending.set(id, { method, resolve, reject, timer });
+      this.pending.set(id, {
+        method,
+        resolve,
+        reject,
+        timer,
+        downSinceMs: this.currentState === 'connected' ? null : Date.now(),
+        downMs: 0,
+      });
       this.endpoint.send({ t: 'request', id, method, params } satisfies LinkToHelperMessage, raw);
     });
   }

@@ -4737,6 +4737,43 @@ describe('reportPreflightFailure', () => {
       expect(eventTags).toMatchObject({ host_method: 'runCommand', ran_for: '>300' });
       expect(JSON.stringify(eventTags)).not.toContain('lab-box');
     });
+
+    // DESKTOP-4N on 0.69.0: a `pathPresence` sat out its 30 s while the link was reconnecting. No host
+    // had the chance to answer, so it is the drop it was, not a slow host.
+    it('files nothing for a request whose wait ran out while the link was down, bare or wrapped, and still counts it', () => {
+      const down = overTheWire(new HostRequestUnansweredError('the link to the host was down while pathPresence waited 30 s for an answer', 'link_down'));
+      noteHostRequestWait(down, { method: 'pathPresence', waitedMs: 30_000, linkState: 'down' });
+      reportPreflightFailure({ ...base, cause: 'worktree_other', error: down });
+      reportPreflightFailure({ ...base, cause: 'worktree_other', error: new Error('could not make the worktree', { cause: overTheWire(new HostRequestUnansweredError('the link was down', 'link_down')) }) });
+
+      expect(reportHandledError).not.toHaveBeenCalled();
+      expect(trackEvent).toHaveBeenCalledTimes(2);
+      expect(trackEvent).toHaveBeenCalledWith('spawn_failed', { agent: 'claude', reason: 'worktree_other' });
+    });
+
+    it('sends the link state main heard over the wait with a request the host left unanswered', () => {
+      const unanswered = overTheWire(new HostRequestUnansweredError('the host did not answer pathPresence within 30 s', 'no_answer'));
+      noteHostRequestWait(unanswered, { method: 'pathPresence', waitedMs: 30_000, linkState: 'connected' });
+      reportPreflightFailure({ ...base, cause: 'worktree_other', error: unanswered });
+
+      expect(reportHandledError).toHaveBeenCalledTimes(1);
+      expect(reportHandledError.mock.calls[0][1]).toMatchObject({
+        errno: 'HOST_NO_ANSWER',
+        host_method: 'pathPresence',
+        link_state: 'connected',
+      });
+    });
+
+    it('sends no link_state tag when the wait was stamped without one', () => {
+      const unanswered = overTheWire(new HostRequestUnansweredError('the host did not answer pathPresence within 30 s', 'no_answer'));
+      noteHostRequestWait(unanswered, { method: 'pathPresence', waitedMs: 30_000 });
+      reportPreflightFailure({ ...base, cause: 'worktree_other', error: unanswered });
+
+      expect(reportHandledError).toHaveBeenCalledTimes(1);
+      const tags = reportHandledError.mock.calls[0][1];
+      expect(tags).toMatchObject({ errno: 'HOST_NO_ANSWER', host_method: 'pathPresence' });
+      expect(tags).not.toHaveProperty('link_state');
+    });
   });
 });
 

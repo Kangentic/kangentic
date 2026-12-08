@@ -229,6 +229,7 @@ export function createRemoteHosting(deps: RemoteHostingDeps): RemoteHosting {
   // A link reports its own state; a drop is a state here, never the end of a session.
   deps.sessionManager.on('remote-link', (event: { hostId: string; state: 'connecting' | 'connected' | 'reconnecting' | 'stopped'; detail: string | null }) => {
     status.noteLink(event.hostId, event.state, event.detail);
+    hostService.noteLinkState(event.hostId, event.state);
     // What is installed there may have changed while the link was away, and a list read with it down is unknown.
     if (event.state === 'connected') {
       invalidateHostAgentList(event.hostId);
