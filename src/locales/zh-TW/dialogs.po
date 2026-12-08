@@ -1727,6 +1727,10 @@ msgid "Hex color value"
 msgstr "十六進位色彩值"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+msgid "Hide artifacts"
+msgstr ""
+
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 msgid "Hide browser"
 msgstr "隱藏瀏覽器"
 
@@ -2969,6 +2973,10 @@ msgstr "顯示全部"
 msgid "Show all {callCount}"
 msgstr "顯示全部 {callCount} 筆"
 
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+msgid "Show artifacts"
+msgstr ""
+
 #: src/renderer/components/dialogs/task-detail/changes/DiffViewOptionsMenu.tsx
 msgid "Show blame"
 msgstr "顯示 Blame"
@@ -3438,6 +3446,10 @@ msgstr "至 {pushRepository}，{pushBranch}"
 msgctxt "column role"
 msgid "To Do"
 msgstr "待辦"
+
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+msgid "Toggle artifacts"
+msgstr ""
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 msgid "Toggle browser"

@@ -1,13 +1,15 @@
 ---
 type: Guide
 title: Task detail and terminal panel
-description: The bottom terminal panel (session tabs and indicators, Activity tab, image paste, file drop), the task detail dialog's header pills, kebab menu and Close on Outside Click, the Changes panel (the Pull request section and Send to agent, staging, comments on lines, History graph, scopes, image diffs, per-file windows), the Browser pane, the Shell pane, and a completed task's Summary, Changes, Conversation and Usage tabs.
+description: The bottom terminal panel (session tabs and indicators, Activity tab, image paste, file drop), the task detail dialog's header pills, kebab menu and Close on Outside Click, the Changes panel (the Pull request section and Send to agent, staging, comments on lines, History graph, scopes, image diffs, per-file windows), the Browser pane, the Shell pane, the Artifacts view, and a completed task's Summary, Changes, Conversation and Usage tabs.
 tags: [terminal, dialog, changes, diff, browser, shell]
 sources:
   - resource: src/renderer/components/shell-pane/ShellPane.tsx
   - resource: src/renderer/components/terminal/TerminalPanel.tsx
   - resource: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
   - resource: src/renderer/components/dialogs/task-detail/QueuedPlaceholder.tsx
+  - resource: src/renderer/components/artifacts/view/
+  - resource: src/renderer/stores/local-artifacts-store.ts
   - resource: src/renderer/components/dialogs/task-detail/changes/
   - resource: src/renderer/components/PrLink.tsx
   - resource: src/renderer/components/issue-links/
@@ -183,6 +185,14 @@ A task's detached windows close on their own when the task's work ends. Moving i
 The Changes panel is available for all tasks, whether or not worktrees are enabled. It uses `git merge-base` to show only branch-specific changes, excluding upstream commits. When the commit git recorded as the branch's starting point is newer, the panel diffs from that instead. That keeps a branch cut before the base branch's history was rewritten from showing the rewritten history as its own changes. The same fork point measures the lines and files a task changed. A repository with no commits yet has no fork point at all, so the panel diffs against the empty tree and lists every staged and untracked file, until the first commit. A path that is not a regular file, such as a link to a named pipe, is never opened and its content shows empty.
 
 When the dialog is open, it claims the terminal session and the bottom panel drops that task's tab. Any other running session keeps its tab and its live terminal; the panel only collapses once nothing is left in it. Closing the dialog returns the tab, still selected.
+
+### Artifacts view
+
+The Artifacts button, left of Search on every task, covers the window body with the task's artifacts. The terminal comes down under it, and Terminal, or the button again, hands the body back. Opening Changes, the Browser pane, the description or the Workflow panel puts the view away, and the Browser pane is held, never closed. Editing the task shows the form over the view.
+
+The overview lists the pages and canvases an agent saved with `kangentic_artifact_save`, newest change first, with the version each is on and when it changed, then the task's linked artifacts, which open in a browser the way a PR pill does. A task with none says so. A card opens its artifact in the canvas viewer, a page Kangentic serves on its own loopback server ([Artifact tools](../integrations/mcp-server/artifact-tools.md)).
+
+The version chip opens every save newest first, then the Original when there is one. Picking one shows it, and a new save moves the view to it. Each version has its own delete, Delete previous versions removes every save older than the one showing, and Delete artifact removes the Original and every version. Each asks first and says what goes and its size. The view remembers which artifact a task had open, across a restart.
 
 ### Browser Pane
 

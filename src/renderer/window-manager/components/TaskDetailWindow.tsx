@@ -26,6 +26,7 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import { HeaderActionButton } from '../../components/HeaderActionButton';
 import { Tooltip } from '../../components/Tooltip';
 import { TaskWorkflowPanel } from '../../components/workflows/TaskWorkflowPanel';
+import { ArtifactsView } from '../../components/artifacts/view/ArtifactsView';
 import { scheduleWindowTerminalResize } from '../terminal/resize-coalescer';
 import { runTerminalLayoutChange, terminalLayoutScopeOf } from '../../utils/terminal-layout-transition';
 import { useSessionStore } from '../../stores/session-store';
@@ -242,6 +243,8 @@ export function TaskDetailWindow({
   const toggleChangesOpen = useSessionStore((s) => s.toggleChangesOpen);
   const browserOpen = useSessionStore((s) => s.browserOpenTasks.has(task.id));
   const toggleBrowserOpen = useSessionStore((s) => s.toggleBrowserOpen);
+  const artifactsOpen = useSessionStore((s) => s.artifactsOpenTasks.has(task.id));
+  const toggleArtifactsOpen = useSessionStore((s) => s.toggleArtifactsOpen);
   // A browser exists for this task (showing, hidden, parked, or offscreen), and
   // whether an agent is driving it right now: the pill's alive dot and the
   // kebab's "Close browser" read these. Close is the user's discard, distinct
@@ -271,6 +274,11 @@ export function TaskDetailWindow({
   // different project. Forwarded explicitly per
   // `.claude/rules/project-scoped-ipc.md`.
   const browserProjectId = retainedProjectId ?? hostProjectId;
+  // The Artifacts view covers the body while it is open and the form is not:
+  // the form is where a task is edited, and it keeps the window while it is up.
+  const artifactsCovering = artifactsOpen && !isEditing;
+  // The task's own project, for every artifacts call, for the reason above.
+  const artifactsProjectId = browserProjectId ?? null;
   const handleCloseBrowser = useCallback(() => {
     void closeBrowserForTask(task.id, browserProjectId);
   }, [task.id, browserProjectId]);
@@ -617,30 +625,33 @@ export function TaskDetailWindow({
       if (browserOpen) toggleBrowserOpen(task.id);
       if (changesOpen) toggleChangesOpen(task.id);
       if (shellOpen) setShellOpen(task.id, false);
+      if (artifactsOpen) toggleArtifactsOpen(task.id);
       setWorkflowPanelOpen(false);
     }
     setDescriptionPeekOpen(opening);
-  }), [changeLayout, descriptionPeekOpen, browserOpen, changesOpen, shellOpen, toggleBrowserOpen, toggleChangesOpen, setShellOpen, setWorkflowPanelOpen, task.id]);
+  }), [changeLayout, descriptionPeekOpen, browserOpen, changesOpen, shellOpen, artifactsOpen, toggleBrowserOpen, toggleChangesOpen, setShellOpen, toggleArtifactsOpen, setWorkflowPanelOpen, task.id]);
 
   const handleToggleBrowser = useCallback(() => changeLayout(() => {
     if (!browserOpen) {
       if (changesOpen) toggleChangesOpen(task.id);
       if (descriptionPeekOpen) setDescriptionPeekOpen(false);
       if (shellOpen) setShellOpen(task.id, false);
+      if (artifactsOpen) toggleArtifactsOpen(task.id);
       setWorkflowPanelOpen(false);
     }
     toggleBrowserOpen(task.id);
-  }), [changeLayout, browserOpen, changesOpen, descriptionPeekOpen, shellOpen, toggleBrowserOpen, toggleChangesOpen, setShellOpen, setWorkflowPanelOpen, task.id]);
+  }), [changeLayout, browserOpen, changesOpen, descriptionPeekOpen, shellOpen, artifactsOpen, toggleBrowserOpen, toggleChangesOpen, setShellOpen, toggleArtifactsOpen, setWorkflowPanelOpen, task.id]);
 
   const handleToggleChanges = useCallback(() => changeLayout(() => {
     if (!changesOpen) {
       if (browserOpen) toggleBrowserOpen(task.id);
       if (descriptionPeekOpen) setDescriptionPeekOpen(false);
       if (shellOpen) setShellOpen(task.id, false);
+      if (artifactsOpen) toggleArtifactsOpen(task.id);
       setWorkflowPanelOpen(false);
     }
     toggleChangesOpen(task.id);
-  }), [changeLayout, browserOpen, changesOpen, descriptionPeekOpen, shellOpen, toggleBrowserOpen, toggleChangesOpen, setShellOpen, setWorkflowPanelOpen, task.id]);
+  }), [changeLayout, browserOpen, changesOpen, descriptionPeekOpen, shellOpen, artifactsOpen, toggleBrowserOpen, toggleChangesOpen, setShellOpen, toggleArtifactsOpen, setWorkflowPanelOpen, task.id]);
 
   // The shell is the fifth right-hand view. Showing it puts the others away;
   // hiding it leaves the shell running, and a press after `exit` starts a new one.
@@ -653,9 +664,24 @@ export function TaskDetailWindow({
     if (browserOpen) toggleBrowserOpen(task.id);
     if (changesOpen) toggleChangesOpen(task.id);
     if (descriptionPeekOpen) setDescriptionPeekOpen(false);
+    if (artifactsOpen) toggleArtifactsOpen(task.id);
     setWorkflowPanelOpen(false);
     void showShell(browserProjectId, shellOwner);
-  }), [changeLayout, shellOpen, browserProjectId, browserOpen, changesOpen, descriptionPeekOpen, setShellOpen, showShell, shellOwner, toggleBrowserOpen, toggleChangesOpen, setWorkflowPanelOpen, task.id]);
+  }), [changeLayout, shellOpen, browserProjectId, browserOpen, changesOpen, descriptionPeekOpen, artifactsOpen, setShellOpen, showShell, shellOwner, toggleBrowserOpen, toggleChangesOpen, toggleArtifactsOpen, setWorkflowPanelOpen, task.id]);
+
+  // The Artifacts view (#1370) covers the window body rather than sharing the
+  // split, so opening it puts every other view away. A showing Browser pane is
+  // HELD through the toggle, never discarded, so its page and any drive survive.
+  const handleToggleArtifacts = useCallback(() => changeLayout(() => {
+    if (!artifactsOpen) {
+      if (browserOpen) toggleBrowserOpen(task.id);
+      if (changesOpen) toggleChangesOpen(task.id);
+      if (descriptionPeekOpen) setDescriptionPeekOpen(false);
+      if (shellOpen) setShellOpen(task.id, false);
+      setWorkflowPanelOpen(false);
+    }
+    toggleArtifactsOpen(task.id);
+  }), [changeLayout, artifactsOpen, browserOpen, changesOpen, descriptionPeekOpen, shellOpen, toggleBrowserOpen, toggleChangesOpen, setShellOpen, toggleArtifactsOpen, setWorkflowPanelOpen, task.id]);
 
   // The workflow panel is the fourth right-hand view, and as exclusive as the
   // rest: opening it puts the others away, the shell included.
@@ -666,9 +692,10 @@ export function TaskDetailWindow({
       if (changesOpen) toggleChangesOpen(task.id);
       if (descriptionPeekOpen) setDescriptionPeekOpen(false);
       if (shellOpen) setShellOpen(task.id, false);
+      if (artifactsOpen) toggleArtifactsOpen(task.id);
     }
     setWorkflowPanelOpen(opening);
-  }), [changeLayout, workflowPanelOpen, browserOpen, changesOpen, descriptionPeekOpen, shellOpen, toggleBrowserOpen, toggleChangesOpen, setShellOpen, setWorkflowPanelOpen, task.id]);
+  }), [changeLayout, workflowPanelOpen, browserOpen, changesOpen, descriptionPeekOpen, shellOpen, artifactsOpen, toggleBrowserOpen, toggleChangesOpen, setShellOpen, toggleArtifactsOpen, setWorkflowPanelOpen, task.id]);
 
   // Opening or closing the panel moves the terminal's right edge: refit before
   // paint, as the body does for its own panels.
@@ -993,6 +1020,8 @@ export function TaskDetailWindow({
       canShowBrowser={canShowBrowser}
       browserOpen={browserOpen}
       onToggleBrowser={handleToggleBrowser}
+      artifactsOpen={artifactsOpen}
+      onToggleArtifacts={handleToggleArtifacts}
       browserAlive={browserAlive}
       browserCrash={browserCrash}
       browserDriving={browserDriving}
@@ -1082,7 +1111,7 @@ export function TaskDetailWindow({
             sibling AFTER the body: nothing above a retained Browser pane changes
             shape (retained-pane-never-remounts.md). */}
         <div className="flex-1 min-h-0 flex overflow-hidden">
-        <div className={`flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden${bodyConcealed ? ' relative' : ''}`}>
+        <div className={`flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden${bodyConcealed || artifactsCovering ? ' relative' : ''}`}>
           {/* The body, then the edit form: two fixed children, so the body keeps
               its place whether or not the form is up and a live pane inside it
               never remounts. Its wrapper is `contents` while the body shows, so
@@ -1096,6 +1125,9 @@ export function TaskDetailWindow({
               aria-hidden={bodyConcealed ? true : undefined}
               inert={bodyConcealed ? true : undefined}
               data-testid="task-detail-body-slot"
+              // Under the Artifacts view the body keeps its place, inert, so the
+              // terminal it took down cannot take a keystroke meant for the view.
+              {...(artifactsCovering && !bodyConcealed ? { inert: true, 'aria-hidden': true } : {})}
             >
               <TaskDetailBody
                 task={task}
@@ -1127,9 +1159,9 @@ export function TaskDetailWindow({
                 browserOpen={browserOpen}
                 descriptionPeekOpen={descriptionPeekOpen}
                 retainedProjectId={retainedProjectId}
-                // The terminal comes down under the form, as it does in a
-                // dormant window: nobody can see it.
-                dormant={dormant || bodyConcealed}
+                // The terminal comes down under the form, and under the
+                // Artifacts view, as it does in a dormant window: nobody can see it.
+                dormant={dormant || bodyConcealed || artifactsCovering}
                 parked={parked === true}
                 concealed={bodyConcealed}
                 linkBrowser={linkBrowser}
@@ -1200,6 +1232,17 @@ export function TaskDetailWindow({
                 />
               </div>
             </>
+          )}
+          {/* The Artifacts view (#1370), the body column's third fixed child,
+              AFTER the body and the form: it covers them rather than replacing
+              them, so nothing above a retained Browser pane changes shape. */}
+          {artifactsCovering && artifactsProjectId && (
+            <ArtifactsView
+              task={task}
+              projectId={artifactsProjectId}
+              showing={!dormant}
+              onClose={handleToggleArtifacts}
+            />
           )}
         </div>
         {workflowPanelOpen && canShowWorkflow && !dormant && (

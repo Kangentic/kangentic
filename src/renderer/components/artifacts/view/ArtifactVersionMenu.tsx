@@ -1,0 +1,195 @@
+import { useEffect, useRef, useState, type SyntheticEvent } from 'react';
+import { ChevronDown, Trash2 } from 'lucide-react';
+import { Trans, useLingui } from '@lingui/react/macro';
+import { usePopoverPosition } from '../../../hooks/usePopoverPosition';
+import { OverlayPopover } from '../../OverlayPopover';
+import { Tooltip } from '../../Tooltip';
+import { formatTimeAgo } from '../../../lib/datetime';
+import { formatBytes } from '../../../lib/format-bytes';
+import type { LocalArtifact } from '../../../../shared/types';
+import type { ViewerVersionRef } from '../../../../shared/artifact-viewer-protocol';
+import { previousVersions, versionsNewestFirst } from './artifacts-view-model';
+
+/** A delete the menu asks the view to confirm. */
+export type ArtifactDeleteRequest =
+  | { kind: 'version'; version: number }
+  | { kind: 'previous'; version: number }
+  | { kind: 'artifact' };
+
+interface ArtifactVersionMenuProps {
+  artifact: LocalArtifact;
+  shown: ViewerVersionRef | null;
+  onPick: (version: ViewerVersionRef) => void;
+  onDelete: (request: ArtifactDeleteRequest) => void;
+}
+
+const ROW_CLASS = 'flex min-w-0 flex-1 items-baseline gap-2 px-3 py-1.5 text-left text-xs transition-colors hover:bg-surface-hover focus:outline-none focus-visible:bg-surface-hover focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-accent';
+const DANGER_ROW_CLASS = 'flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-danger transition-colors hover:bg-danger/10 focus:outline-none focus-visible:bg-danger/10 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-accent';
+
+/**
+ * The version chip and its menu (#1370): every save newest first, ten rows and
+ * then it scrolls, each with its own delete; the Original under them; then
+ * "Delete previous versions" and the artifact's own delete, in red. Every
+ * delete is confirmed by the view, which owns the dialog.
+ */
+export function ArtifactVersionMenu({ artifact, shown, onPick, onDelete }: ArtifactVersionMenuProps) {
+  const { t } = useLingui();
+  const [open, setOpen] = useState(false);
+  const anchorRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const { style, placement } = usePopoverPosition(anchorRef, menuRef, open, { mode: 'dropdown', strategy: 'fixed' });
+  const versions = versionsNewestFirst(artifact);
+  const older = typeof shown === 'number' ? previousVersions(artifact, shown) : [];
+  const versionLabel = (versionNumber: number) => t`v${versionNumber}`;
+  const chipLabel = shown === 'original' ? t`Original` : shown === null ? t`No versions` : versionLabel(shown);
+
+  // Outside click: the menu is portaled out of the anchor's subtree, so both refs count as inside.
+  useEffect(() => {
+    if (!open) return;
+    const handleMouseDown = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (menuRef.current?.contains(target) || anchorRef.current?.contains(target)) return;
+      setOpen(false);
+    };
+    document.addEventListener('mousedown', handleMouseDown, true);
+    return () => document.removeEventListener('mousedown', handleMouseDown, true);
+  }, [open]);
+
+  // Escape closes the menu, not the task window behind it: the open-menu shape
+  // keybindings-registry.md lists, a capture-phase listener while open.
+  useEffect(() => {
+    if (!open) return;
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      setOpen(false);
+      anchorRef.current?.focus();
+    };
+    document.addEventListener('keydown', handleEscape, true);
+    return () => document.removeEventListener('keydown', handleEscape, true);
+  }, [open]);
+
+  // Opens on the version showing, so the person sees where they are.
+  useEffect(() => {
+    if (!open) return;
+    const frame = requestAnimationFrame(() => {
+      const current = menuRef.current?.querySelector<HTMLElement>('[data-current="true"]');
+      current?.scrollIntoView({ block: 'nearest' });
+      current?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [open]);
+
+  const pick = (version: ViewerVersionRef) => {
+    onPick(version);
+    setOpen(false);
+  };
+  const askDelete = (request: ArtifactDeleteRequest) => {
+    setOpen(false);
+    onDelete(request);
+  };
+  const stop = (event: SyntheticEvent) => event.stopPropagation();
+
+  return (
+    <>
+      <button
+        ref={anchorRef}
+        type="button"
+        onClick={() => setOpen((value) => !value)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        className={`flex items-center gap-1 rounded px-2 py-1 text-xs font-medium transition-colors ${
+          open ? 'bg-surface-hover text-fg' : 'text-fg-secondary hover:bg-surface-hover/50 hover:text-fg-tertiary'
+        }`}
+        data-testid="artifact-version-chip"
+      >
+        {chipLabel}
+        <ChevronDown size={12} aria-hidden="true" />
+      </button>
+      <OverlayPopover
+        open={open}
+        popoverRef={menuRef}
+        style={style}
+        portal
+        role="menu"
+        transformOrigin={placement.vertical === 'above' ? 'bottom center' : 'top center'}
+        className="fixed z-[2147483646] flex w-[280px] max-w-[calc(100vw-16px)] flex-col rounded-md border border-edge-input bg-surface-raised py-1 shadow-xl"
+        data-testid="artifact-version-menu"
+      >
+        <div className="flex min-h-0 flex-col" onClick={stop} onMouseDown={stop} onPointerDown={stop} onKeyDown={stop}>
+          {/* Ten rows, then it scrolls, and never past the room the window leaves. */}
+          <div className="flex max-h-[min(320px,var(--popover-available-height,320px))] flex-col overflow-y-auto">
+            {versions.map((version) => {
+              const versionNumber = version.number;
+              const current = shown === versionNumber;
+              return (
+                <div key={version.number} className="flex items-center" data-testid="artifact-version-row">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => pick(version.number)}
+                    data-current={current ? 'true' : undefined}
+                    className={`${ROW_CLASS} ${current ? 'text-fg' : 'text-fg-tertiary'}`}
+                  >
+                    <span className={`w-10 flex-shrink-0 font-mono ${current ? 'font-semibold' : ''}`}>{versionLabel(versionNumber)}</span>
+                    <span className="min-w-0 flex-1 truncate text-fg-muted">{formatTimeAgo(version.savedAt)}</span>
+                    <span className="flex-shrink-0 text-fg-faint">{formatBytes(version.bytes)}</span>
+                  </button>
+                  <Tooltip label={t`Delete v${versionNumber}`}>
+                    <button
+                      type="button"
+                      onClick={() => askDelete({ kind: 'version', version: version.number })}
+                      aria-label={t`Delete v${versionNumber}`}
+                      className="mr-1 rounded p-1 text-fg-faint transition-colors hover:bg-danger/10 hover:text-danger"
+                      data-testid="artifact-version-delete"
+                    >
+                      <Trash2 size={12} aria-hidden="true" />
+                    </button>
+                  </Tooltip>
+                </div>
+              );
+            })}
+          </div>
+          {artifact.original && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => pick('original')}
+              data-current={shown === 'original' ? 'true' : undefined}
+              className={`${ROW_CLASS} border-t border-edge ${shown === 'original' ? 'text-fg' : 'text-fg-tertiary'}`}
+              data-testid="artifact-version-original"
+            >
+              <span className="min-w-0 flex-1 truncate"><Trans>Original</Trans></span>
+              <span className="flex-shrink-0 text-fg-faint">{formatBytes(artifact.original.bytes)}</span>
+            </button>
+          )}
+          <div className="mt-1 border-t border-edge pt-1">
+            {older.length > 0 && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => askDelete({ kind: 'previous', version: shown as number })}
+                className={DANGER_ROW_CLASS}
+                data-testid="artifact-delete-previous"
+              >
+                <Trash2 size={12} aria-hidden="true" />
+                <Trans>Delete previous versions</Trans>
+              </button>
+            )}
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => askDelete({ kind: 'artifact' })}
+              className={DANGER_ROW_CLASS}
+              data-testid="artifact-delete"
+            >
+              <Trash2 size={12} aria-hidden="true" />
+              <Trans>Delete artifact</Trans>
+            </button>
+          </div>
+        </div>
+      </OverlayPopover>
+    </>
+  );
+}

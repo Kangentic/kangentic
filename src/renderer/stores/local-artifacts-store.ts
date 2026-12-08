@@ -1,0 +1,145 @@
+import { create, type StateCreator } from 'zustand';
+import { refreshPinnedStore } from './hmr-store-pin';
+import { reportRendererFailure } from '../utils/renderer-failure';
+import type { LocalArtifact, LocalArtifactsChangedEvent } from '../../shared/types';
+
+/**
+ * One task's local artifacts (#1370), as main last listed them. Keyed by
+ * project and task, because a retained task window shows a task of a project
+ * the board is not on, and every call names the task's own project.
+ */
+export interface TaskLocalArtifacts {
+  projectId: string;
+  taskId: string;
+  /** Newest first by last change. Null until the first list answers. */
+  artifacts: LocalArtifact[] | null;
+  /** The last list failed. The view says so and keeps what it had. */
+  failed: boolean;
+}
+
+interface LocalArtifactsStore {
+  byKey: Record<string, TaskLocalArtifacts>;
+  /**
+   * The number of the newest list asked for, per key. An answer to an older one
+   * is dropped, so a slow list cannot put back a version a later one no longer has.
+   */
+  requestNumbers: Record<string, number>;
+  /** List one task's artifacts and keep them. Every view that shows a task calls this. */
+  fetchTask: (projectId: string, taskId: string) => Promise<void>;
+  /** Re-list every task this store holds (the Fast Refresh re-sync). */
+  loadKnownTasks: () => Promise<void>;
+  /**
+   * Main saved or deleted something. Only a task this store already holds is
+   * listed again: the push reaches every window, and a task nobody shows has
+   * nothing to bring up to date.
+   */
+  applyChanged: (event: LocalArtifactsChangedEvent) => void;
+  /** Stop keeping a task, once nothing shows it. */
+  forgetTask: (projectId: string, taskId: string) => void;
+  deleteVersion: (projectId: string, taskId: string, artifactId: string, version: number) => Promise<void>;
+  deletePreviousVersions: (projectId: string, taskId: string, artifactId: string, version: number) => Promise<void>;
+  deleteArtifact: (projectId: string, taskId: string, artifactId: string) => Promise<void>;
+}
+
+export function localArtifactsKey(projectId: string, taskId: string): string {
+  return `${projectId}:${taskId}`;
+}
+
+/** Newest change first, so the overview leads with what an agent touched last. */
+function newestFirst(artifacts: LocalArtifact[]): LocalArtifact[] {
+  return [...artifacts].sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
+}
+
+const localArtifactsStoreInitializer: StateCreator<LocalArtifactsStore> = (set, get) => ({
+  byKey: {},
+  requestNumbers: {},
+
+  fetchTask: async (projectId, taskId) => {
+    const key = localArtifactsKey(projectId, taskId);
+    const requestNumber = (get().requestNumbers[key] ?? 0) + 1;
+    set((state) => ({
+      requestNumbers: { ...state.requestNumbers, [key]: requestNumber },
+      byKey: state.byKey[key]
+        ? state.byKey
+        : { ...state.byKey, [key]: { projectId, taskId, artifacts: null, failed: false } },
+    }));
+    let artifacts: LocalArtifact[] | null = null;
+    try {
+      artifacts = newestFirst(await window.electronAPI.localArtifacts.list(taskId, projectId));
+    } catch (error) {
+      reportRendererFailure('local-artifacts', 'list', error);
+    }
+    set((state) => {
+      // A newer list was asked for, or the task was let go meanwhile.
+      if (state.requestNumbers[key] !== requestNumber || !state.byKey[key]) return state;
+      const previous = state.byKey[key];
+      return {
+        byKey: {
+          ...state.byKey,
+          [key]: artifacts
+            ? { ...previous, artifacts, failed: false }
+            : { ...previous, failed: true },
+        },
+      };
+    });
+  },
+
+  loadKnownTasks: async () => {
+    const entries = Object.values(get().byKey);
+    await Promise.all(entries.map((entry) => get().fetchTask(entry.projectId, entry.taskId)));
+  },
+
+  applyChanged: (event) => {
+    if (!get().byKey[localArtifactsKey(event.projectId, event.taskId)]) return;
+    // One artifact or all of them: the list is small and read from disk, so
+    // the whole task is listed again either way.
+    void get().fetchTask(event.projectId, event.taskId);
+  },
+
+  forgetTask: (projectId, taskId) => {
+    const key = localArtifactsKey(projectId, taskId);
+    set((state) => {
+      if (!state.byKey[key]) return state;
+      const byKey = { ...state.byKey };
+      delete byKey[key];
+      return { byKey };
+    });
+  },
+
+  // A delete rejects to its caller, which shows why. Main announces what it
+  // removed, and that push lists the task again.
+  deleteVersion: async (projectId, taskId, artifactId, version) => {
+    await window.electronAPI.localArtifacts.deleteVersion(taskId, artifactId, version, projectId);
+  },
+
+  deletePreviousVersions: async (projectId, taskId, artifactId, version) => {
+    await window.electronAPI.localArtifacts.deletePreviousVersions(taskId, artifactId, version, projectId);
+  },
+
+  deleteArtifact: async (projectId, taskId, artifactId) => {
+    await window.electronAPI.localArtifacts.delete(taskId, artifactId, projectId);
+  },
+});
+
+const createLocalArtifactsStore = () => create<LocalArtifactsStore>(localArtifactsStoreInitializer);
+
+// HMR instance pinning (Pattern E, see .claude/rules/hmr-patterns.md): this
+// module's only runtime export besides the hook is a pure key helper, so it is
+// not a React Fast Refresh boundary. Pin the instance so an open Artifacts view
+// and the push subscription in App.tsx never hold two different stores.
+// @ts-expect-error -- Vite handles import.meta.hot; tsc's "module": "commonjs" doesn't support it
+const preservedLocalArtifactsStore: ReturnType<typeof createLocalArtifactsStore> | undefined = import.meta.hot?.data?.localArtifactsStore;
+if (preservedLocalArtifactsStore) refreshPinnedStore(preservedLocalArtifactsStore, localArtifactsStoreInitializer);
+
+export const useLocalArtifactsStore = preservedLocalArtifactsStore ?? createLocalArtifactsStore();
+
+// @ts-expect-error -- Vite handles import.meta.hot; tsc's "module": "commonjs" doesn't support it
+if (import.meta.hot) {
+  // @ts-expect-error -- Vite handles import.meta.hot
+  import.meta.hot.data.localArtifactsStore = useLocalArtifactsStore;
+  // An edit to this module's own code re-runs it (the refresh above takes its
+  // new actions), then invalidate() hands the update on to the importers. It
+  // does not reload the page. Prod drops this block.
+  // @ts-expect-error -- Vite handles import.meta.hot
+  import.meta.hot.accept(() => import.meta.hot.invalidate());
+}

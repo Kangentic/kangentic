@@ -27,6 +27,14 @@ msgstr "Añadir un enlace de artefacto"
 msgid "Add artifact"
 msgstr "Añadir artefacto"
 
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Agents save pages and canvases here with {toolName}."
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "All artifacts"
+msgstr ""
+
 #: src/renderer/components/artifacts/ArtifactsField.tsx
 #, fuzzy
 msgid "Artifact name"
@@ -35,36 +43,158 @@ msgstr "Nombre del artefacto"
 #: src/renderer/components/artifacts/ArtifactsChip.tsx
 #: src/renderer/components/artifacts/ArtifactsField.tsx
 #: src/renderer/components/artifacts/ArtifactsKebabItems.tsx
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
 #, fuzzy
 msgid "Artifacts"
 msgstr "Artefactos"
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Back to all artifacts"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Couldn't delete"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Couldn't list this task's artifacts."
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+msgid "Couldn't load this artifact."
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+msgid "Couldn't open this artifact."
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Delete"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Delete {name}?"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
+msgid "Delete artifact"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
+msgid "Delete previous versions"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Delete v{first} through v{last}?"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Delete v{first}?"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Delete v{version}?"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
+msgid "Delete v{versionNumber}"
+msgstr ""
 
 #: src/renderer/components/artifacts/ArtifactsMenu.tsx
 #, fuzzy
 msgid "Edit artifacts"
 msgstr "Editar artefactos"
 
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+msgid "Live"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "No artifacts yet"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
+msgid "No versions"
+msgstr ""
+
 #: src/renderer/components/artifacts/ArtifactsChip.tsx
 #, fuzzy
 msgid "Open artifact"
 msgstr "Abrir artefacto"
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
+msgid "Original"
+msgstr ""
 
 #: src/renderer/components/artifacts/ArtifactsField.tsx
 #, fuzzy
 msgid "Paste a link to add an artifact"
 msgstr "Pega un enlace para añadir un artefacto"
 
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+msgid "Play"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+msgid "Recommended"
+msgstr ""
+
 #: src/renderer/components/artifacts/ArtifactsField.tsx
 #, fuzzy
 msgid "Remove artifact"
 msgstr "Quitar artefacto"
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Removes every version before v{version} ({bytes}). This can't be undone."
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Removes the original and every version ({bytes}). This can't be undone."
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Removes v{first} ({bytes}). This can't be undone."
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Removes v{version} ({bytes}). This can't be undone."
+msgstr ""
 
 #: src/renderer/components/artifacts/ArtifactsField.tsx
 #, fuzzy
 msgid "Rename artifact"
 msgstr "Cambiar nombre del artefacto"
 
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Terminal"
+msgstr ""
+
 #: src/renderer/components/artifacts/ArtifactsField.tsx
 #, fuzzy
 msgid "That is not a link. Paste one that starts with http or https."
 msgstr "Eso no es un enlace. Pega uno que empiece por http o https."
+
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+msgid "The view lost its link to this artifact."
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "This artifact has no versions left."
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+msgid "This canvas has a canvas.json the view cannot read."
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+msgid "This version's files are gone."
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "v{latest}"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
+msgid "v{versionNumber}"
+msgstr ""

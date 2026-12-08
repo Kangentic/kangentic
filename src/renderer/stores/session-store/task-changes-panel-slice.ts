@@ -201,6 +201,13 @@ export interface TaskChangesPanelSlice {
    * other setter here.
    */
   setChangesOpen: (taskId: string, open: boolean, projectId?: string) => void;
+  /** Task IDs whose Artifacts view is open (#1370). It covers the window's body, so it pairs with no other view. */
+  artifactsOpenTasks: Set<string>;
+  /** The local artifact the Artifacts view shows, keyed by task ID. Absent means the overview. */
+  artifactsSelected: Record<string, string>;
+  toggleArtifactsOpen: (taskId: string) => void;
+  /** Show one artifact, or the overview with null. */
+  setArtifactsSelected: (taskId: string, artifactId: string | null) => void;
   /** A file and the Working group it was picked from. Leaving `group` out picks it from Changes. */
   setChangesSelectedFile: (taskId: string, filePath: string | null, group?: ChangesFileGroup) => void;
   setChangesScope: (taskId: string, scope: GitDiffScope) => void;
@@ -327,6 +334,9 @@ function buildDetailViewBlob(state: SessionStore, taskId: string): TaskDetailVie
   if (ratio !== undefined) blob.dividerRatio = ratio;
   if (state.changesOpenTasks.has(taskId)) blob.changesOpen = true;
   if (state.browserOpenTasks.has(taskId)) blob.browserOpen = true;
+  if (state.artifactsOpenTasks.has(taskId)) blob.artifactsOpen = true;
+  const selectedArtifact = state.artifactsSelected[taskId];
+  if (selectedArtifact) blob.artifactsSelected = selectedArtifact;
   const selectedCommit = state.changesSelectedCommit[taskId];
   if (selectedCommit) blob.changesSelectedCommit = selectedCommit;
   const historyHeight = state.changesHistoryHeight[taskId];
@@ -427,6 +437,8 @@ export const createTaskChangesPanelSlice: StateCreator<SessionStore, [], [], Tas
   changesViewedFiles: {},
   changesViewMode: {},
   dividerRatio: {},
+  artifactsOpenTasks: new Set<string>(),
+  artifactsSelected: {},
   browserOpenTasks: new Set<string>(),
   browserHeldTasks: new Set<string>(),
   browserGuestTasks: new Map<string, number>(),
@@ -460,6 +472,23 @@ export const createTaskChangesPanelSlice: StateCreator<SessionStore, [], [], Tas
     }
     set({ changesOpenTasks: next, changesViewMode: viewMode });
     scheduleDetailViewSave(taskId, get, projectId);
+  },
+
+  toggleArtifactsOpen: (taskId) => {
+    const next = new Set(get().artifactsOpenTasks);
+    if (next.has(taskId)) next.delete(taskId);
+    else next.add(taskId);
+    set({ artifactsOpenTasks: next });
+    scheduleDetailViewSave(taskId, get);
+  },
+
+  setArtifactsSelected: (taskId, artifactId) => {
+    if ((get().artifactsSelected[taskId] ?? null) === artifactId) return;
+    const artifactsSelected = { ...get().artifactsSelected };
+    if (artifactId) artifactsSelected[taskId] = artifactId;
+    else delete artifactsSelected[taskId];
+    set({ artifactsSelected });
+    scheduleDetailViewSave(taskId, get);
   },
 
   toggleBrowserOpen: (taskId) => {
@@ -695,6 +724,8 @@ export const createTaskChangesPanelSlice: StateCreator<SessionStore, [], [], Tas
 
     const changesOpenTasks = new Set(get().changesOpenTasks);
     const browserOpenTasks = new Set(get().browserOpenTasks);
+    const artifactsOpenTasks = new Set(get().artifactsOpenTasks);
+    const artifactsSelected = { ...get().artifactsSelected };
     const changesSelectedCommit = { ...get().changesSelectedCommit };
     const changesHistoryHeight = { ...get().changesHistoryHeight };
     const changesViewMode = { ...get().changesViewMode };
@@ -718,6 +749,8 @@ export const createTaskChangesPanelSlice: StateCreator<SessionStore, [], [], Tas
       if (blob.dividerRatio !== undefined) dividerRatio[task.id] = blob.dividerRatio;
       if (blob.changesOpen) changesOpenTasks.add(task.id);
       if (blob.browserOpen) browserOpenTasks.add(task.id);
+      if (blob.artifactsOpen) artifactsOpenTasks.add(task.id);
+      if (blob.artifactsSelected) artifactsSelected[task.id] = blob.artifactsSelected;
       if (blob.changesSelectedCommit !== undefined) changesSelectedCommit[task.id] = blob.changesSelectedCommit;
       if (blob.changesHistoryHeight !== undefined) changesHistoryHeight[task.id] = blob.changesHistoryHeight;
       if (blob.changesViewMode !== undefined) changesViewMode[task.id] = blob.changesViewMode;
@@ -734,6 +767,8 @@ export const createTaskChangesPanelSlice: StateCreator<SessionStore, [], [], Tas
       hydratedDetailViewTasks,
       changesOpenTasks,
       browserOpenTasks,
+      artifactsOpenTasks,
+      artifactsSelected,
       changesSelectedCommit,
       changesHistoryHeight,
       changesViewMode,

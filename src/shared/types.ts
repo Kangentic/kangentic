@@ -1354,6 +1354,10 @@ export interface TaskDetailViewState {
   changesOpen?: boolean;
   /** Browser side panel open. */
   browserOpen?: boolean;
+  /** Artifacts view open (#1370). */
+  artifactsOpen?: boolean;
+  /** The local artifact the Artifacts view shows. Absent means the overview. */
+  artifactsSelected?: string;
   /** Changes panel split-vs-expanded mode. */
   changesViewMode?: 'split' | 'expanded';
   /** Selected diff file path in the Changes panel. */

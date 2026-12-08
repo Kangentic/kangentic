@@ -16,6 +16,7 @@ import { useWorkflowStore } from './stores/workflow-store';
 import { boardWorkflowNow, openWorkflowFromToast } from './utils/workflow-refusal';
 import { useToastStore } from './stores/toast-store';
 import { useLeftoverProcessesStore } from './stores/leftover-processes-store';
+import { useLocalArtifactsStore } from './stores/local-artifacts-store';
 import { describeLeftoverReport } from './lib/leftover-processes';
 import { showConversationExpiredNotices } from './lib/conversation-expired-toast';
 import { useUpdaterStore } from './stores/updater-store';
@@ -1164,6 +1165,14 @@ export function App() {
         }
       }));
     }
+    // A local artifact was saved or deleted (#1370), by an agent or from a view.
+    // Filtered by project and task inside the store: only a task some view holds
+    // is listed again, under the project the push names.
+    if (window.electronAPI?.localArtifacts?.onChanged) {
+      cleanups.push(window.electronAPI.localArtifacts.onChanged((changed) => {
+        useLocalArtifactsStore.getState().applyChanged(changed);
+      }));
+    }
     // The list shows an agent nothing has started as its CLI last answered. Main reads an agent
     // in use from its CLI once the launch settles, and says when that differs.
     if (window.electronAPI?.agents?.onListChanged) {
@@ -1728,6 +1737,8 @@ if (import.meta.hot) {
       void useAccountsStore.getState().loadAccounts();
       // PR sign-ins Pattern B: re-ask which PR links' hosts have no sign-in.
       void usePrSignInStore.getState().loadSignIns();
+      // Local artifacts Pattern B: re-list every task an Artifacts view holds.
+      void useLocalArtifactsStore.getState().loadKnownTasks();
       void useSessionStore.getState().syncQueueSnapshot();
       useSessionStore.getState().syncSessions().then((applied) => {
         if (!applied) return;
