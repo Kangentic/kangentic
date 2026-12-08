@@ -19,8 +19,8 @@ import { THEME_BASES, type LocalArtifact, type Task } from '../../../../shared/t
 import type { ViewerVersionRef } from '../../../../shared/artifact-viewer-protocol';
 import { ArtifactViewerFrame } from './ArtifactViewerFrame';
 import { ArtifactVersionMenu, type ArtifactDeleteRequest } from './ArtifactVersionMenu';
-import { artifactBytes, previousVersions, shownVersion, versionsBytes } from './artifacts-view-model';
-import { latestVersion } from '../../../../shared/local-artifacts';
+import { artifactBytes, shownVersion, versionsBytes } from './artifacts-view-model';
+import { latestVersion, versionsBefore } from '../../../../shared/local-artifacts';
 
 /** The MCP tool an agent saves with, quoted as written in every language. */
 const SAVE_TOOL_NAME = 'kangentic_artifact_save';
@@ -238,7 +238,7 @@ function ArtifactDetail({ task, projectId, artifact, showing, theme, onBack, tra
     }
     if (pendingDelete.kind === 'previous') {
       const version = pendingDelete.version;
-      const older = previousVersions(artifact, version);
+      const older = versionsBefore(artifact, version);
       const first = older[0]?.number ?? 0;
       const last = older[older.length - 1]?.number ?? 0;
       const bytes = formatBytes(versionsBytes(older));

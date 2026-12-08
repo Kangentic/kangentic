@@ -4,10 +4,16 @@
  * through `executeJavaScript` and reads `ViewerEvent`s from its long poll,
  * `__kngViewer.next()`. Types only: the viewer page (src/artifact-viewer/) and
  * the renderer both import it.
+ *
+ * The renderer calls `show` today. `getView`, `setView`, `reset`, `zoomBy` and
+ * `setLive` are the view controls of signed-off design item 38 (the canvas
+ * toolbar), kept with the page so that toolbar wires to a command set that
+ * already works. tests/ui/artifact-viewer-page.spec.ts runs all but `setLive`.
  */
+import type { LocalArtifactKind } from './types';
 
 export type ViewerVersionRef = number | 'original';
-export type ViewerArtifactKind = 'page' | 'canvas';
+export type ViewerArtifactKind = LocalArtifactKind;
 export type ViewerTheme = 'dark' | 'light';
 
 export interface ViewerViewState {

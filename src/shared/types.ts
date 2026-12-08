@@ -994,16 +994,11 @@ export interface LocalArtifactSummary {
 }
 
 /**
- * Where the Artifacts view loads one local artifact from: Kangentic's loopback
- * server, behind a token for this launch. A version's files are under
- * `<baseUrl>v<N>/`, the Original's under `<baseUrl>original/`.
+ * Where the Artifacts view loads one local artifact from: the viewer page on
+ * Kangentic's loopback server, with a token for this launch in its `a` query.
+ * The viewer reads the artifact's files from `/a/<token>/` on the same origin.
  */
 export interface LocalArtifactUrls {
-  /** `http://127.0.0.1:<port>`. */
-  origin: string;
-  /** `<origin>/a/<token>/`. */
-  baseUrl: string;
-  /** The viewer page that lays the artifact out, with its token in the query. */
   viewerUrl: string;
 }
 

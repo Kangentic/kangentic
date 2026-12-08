@@ -8,7 +8,8 @@ import { formatTimeAgo } from '../../../lib/datetime';
 import { formatBytes } from '../../../lib/format-bytes';
 import type { LocalArtifact } from '../../../../shared/types';
 import type { ViewerVersionRef } from '../../../../shared/artifact-viewer-protocol';
-import { previousVersions, versionsNewestFirst } from './artifacts-view-model';
+import { versionsBefore } from '../../../../shared/local-artifacts';
+import { versionsNewestFirst } from './artifacts-view-model';
 
 /** A delete the menu asks the view to confirm. */
 export type ArtifactDeleteRequest =
@@ -42,7 +43,7 @@ export function ArtifactVersionMenu({ artifact, shown, onPick, onDelete, confirm
   const menuRef = useRef<HTMLDivElement>(null);
   const { style, placement } = usePopoverPosition(anchorRef, menuRef, open, { mode: 'dropdown', strategy: 'fixed' });
   const versions = versionsNewestFirst(artifact);
-  const older = typeof shown === 'number' ? previousVersions(artifact, shown) : [];
+  const older = typeof shown === 'number' ? versionsBefore(artifact, shown) : [];
   const versionLabel = (versionNumber: number) => t`v${versionNumber}`;
   const chipLabel = shown === 'original' ? t`Original` : shown === null ? t`No versions` : versionLabel(shown);
 
