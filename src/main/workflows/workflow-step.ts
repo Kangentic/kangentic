@@ -99,7 +99,7 @@ import { readWorktreeWork } from '../git/worktree-head';
  *   (a resume's catch-up, recovery), the row is no exit while the runner would
  *   still ask it at the next turn end, which the nudge brings. A row that can
  *   no longer run this visit (its Frequency spent) leaves the step standing in
- *   for it. A held move's release asks neither again: it was judged, or its
+ *   for it. A held move's release judges neither again: it was judged, or its
  *   row's Condition passed, when the move was held (`conditionHoldResolver`).
  * - It judges the turn its payload names, and acts only while that turn is
  *   still the session's latest (`isLatestTurn`), checked before the check and

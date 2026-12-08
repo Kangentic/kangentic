@@ -401,7 +401,7 @@ src/main/workflows/
       runner never asks it this visit, so the row is not held and the step stands in for it, as
       above. Held, the card could never leave the column. So a gate row with a Frequency limit
       gates only its first visits, and the step's own check alone judges the rest.
-    - A held move's release asks neither again. A held step move was judged in a pass that asked
+    - A held move's release judges neither again. A held step move was judged in a pass that asked
       the rows, and a held row move's Condition passed when it was held.
     - The planner and a person's gate (`isSendBackOnly`, `waitsAt`) never read the hold: whether a
       column has a way on is its shape, not one turn's answer.
