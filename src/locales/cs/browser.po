@@ -334,6 +334,10 @@ msgstr "Začít další anotaci. Totéž udělá Enter v poznámce."
 msgid "The Kangentic browser opens it for this project."
 msgstr "Prohlížeč Kangentic ji pro tento projekt otevře."
 
+#: src/renderer/components/browser/captureComposite.ts
+msgid "The page gave no screenshot"
+msgstr ""
+
 #: src/renderer/components/browser/BrowserCrashedState.tsx
 #, fuzzy
 msgid "This page stopped"

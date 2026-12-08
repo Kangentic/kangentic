@@ -334,6 +334,10 @@ msgstr "Következő annotáció indítása. Megjegyzésben az Enter ugyanezt tes
 msgid "The Kangentic browser opens it for this project."
 msgstr "A Kangentic böngésző ezt nyitja meg ennél a projektnél."
 
+#: src/renderer/components/browser/captureComposite.ts
+msgid "The page gave no screenshot"
+msgstr ""
+
 #: src/renderer/components/browser/BrowserCrashedState.tsx
 #, fuzzy
 msgid "This page stopped"

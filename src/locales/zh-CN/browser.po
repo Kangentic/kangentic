@@ -272,6 +272,10 @@ msgstr "开始下一条标注。在备注中按 Enter 效果相同。"
 msgid "The Kangentic browser opens it for this project."
 msgstr "Kangentic 浏览器会在此项目中打开它。"
 
+#: src/renderer/components/browser/captureComposite.ts
+msgid "The page gave no screenshot"
+msgstr ""
+
 #: src/renderer/components/browser/BrowserCrashedState.tsx
 #, fuzzy
 msgid "This page stopped"
