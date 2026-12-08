@@ -38,14 +38,13 @@ import type { SubmissionVerifier } from '../../../../shared/types';
  * skipped retry), disqualifying for a restart authorization.
  */
 export function extractGrokUserTurn(line: string): UserTurnRecord | null {
-  let raw: unknown;
+  let record: unknown;
   try {
-    raw = JSON.parse(line);
+    record = JSON.parse(line);
   } catch {
     return null;
   }
-  if (!isRecord(raw)) return null;
-  const record = raw;
+  if (!isRecord(record)) return null;
 
   if (record.role === 'user' && isRecord(record.message)) {
     const stored = extractTextContent(record.message.content);

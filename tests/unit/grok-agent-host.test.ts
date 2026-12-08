@@ -61,7 +61,7 @@ afterEach(() => {
   if (originalGrokHome === undefined) delete process.env.GROK_HOME;
   else process.env.GROK_HOME = originalGrokHome;
   if (tempGrokHome) {
-    fs.rmSync(tempGrokHome, { recursive: true, force: true });
+    fs.rmSync(tempGrokHome, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     tempGrokHome = null;
   }
   clearGrokModelsCacheMemo();
@@ -137,6 +137,52 @@ describe('GrokAdapter streamOutput parser (Grok 2.x status bar)', () => {
     const reading = createParser().parseTelemetry('17k / 256k\nCoverage · always-approve\n');
     expect(reading?.usage?.contextWindow?.usedTokens).toBe(17_000);
     expect(reading?.usage?.model).toBeUndefined();
+  });
+
+  it('reads the header and the footer apart: alternating chunks of an unchanged bar emit once, a changed fraction emits no model', () => {
+    makeTempGrokHome();
+    const parser = createParser();
+    const header = '17k / 256k\n';
+    const footer = 'Grok 4.6 (high) · always-approve\n';
+
+    const firstHeader = parser.parseTelemetry(header);
+    expect(firstHeader?.usage?.contextWindow?.usedTokens).toBe(17_000);
+    const firstFooter = parser.parseTelemetry(footer);
+    expect(firstFooter?.usage?.model?.displayName).toBe('Grok 4.6');
+    expect(firstFooter?.usage?.contextWindow).toBeUndefined();
+
+    // Each repaint of an unchanged half must stay silent, whichever half came last.
+    for (let repeat = 0; repeat < 2; repeat += 1) {
+      expect(parser.parseTelemetry(header)).toBeNull();
+      expect(parser.parseTelemetry(footer)).toBeNull();
+    }
+
+    const changed = parser.parseTelemetry('18k / 256k\n');
+    expect(changed?.usage?.contextWindow?.usedTokens).toBe(18_000);
+    expect(changed?.usage).not.toHaveProperty('model');
+  });
+
+  it('keeps a non-Grok name\'s models-cache verdict per instance: a repeat of the line stats the cache no more', () => {
+    const home = makeTempGrokHome();
+    writeModelsCache(home, { 'fast-reasoner': 'Fast Reasoner' });
+    clearGrokModelsCacheMemo();
+    const parser = createParser();
+    const statSpy = vi.spyOn(fs, 'statSync');
+    const modelsCacheStats = (): number =>
+      statSpy.mock.calls.filter((call) => String(call[0]).endsWith('models_cache.json')).length;
+    try {
+      expect(parser.parseTelemetry('Fast Reasoner · 12%\n')?.usage?.contextWindow?.usedPercentage).toBe(12);
+      const afterFirst = modelsCacheStats();
+      expect(afterFirst).toBeGreaterThan(0);
+
+      // Same percent, same name: nothing emits and the gate must not look the name up again.
+      expect(parser.parseTelemetry('Fast Reasoner · 12%\n')).toBeNull();
+      expect(modelsCacheStats()).toBe(afterFirst);
+
+      expect(parser.parseTelemetry('Fast Reasoner · 13%\n')?.usage?.contextWindow?.usedPercentage).toBe(13);
+    } finally {
+      statSpy.mockRestore();
+    }
   });
 });
 
@@ -251,7 +297,7 @@ describe('Grok 2.x transcript clock across windows and pages', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(frozen);
 
-    const midFile = await parseGrokTranscriptWindow(SESSION_ID, filePath, byteOffsetOf(lines, 1), 1 << 20);
+    const midFile = await parseGrokTranscriptWindow(SESSION_ID, filePath, byteOffsetOfLine(lines, 1), 1 << 20);
     expect(midFile.entries).toHaveLength(2);
     for (const entry of midFile.entries) {
       expect(entry.ts).toBe(frozen.getTime());
@@ -262,10 +308,6 @@ describe('Grok 2.x transcript clock across windows and pages', () => {
     const wholeFile = await parseGrokTranscriptWindow(SESSION_ID, filePath, 0, 1 << 20);
     expect(wholeFile.entries.map((entry) => entry.tsPrecision)).toEqual([undefined, undefined, undefined]);
   });
-
-  function byteOffsetOf(lines: string[], lineIndex: number): number {
-    return Buffer.byteLength(`${lines.slice(0, lineIndex).join('\n')}\n`, 'utf-8') - 1;
-  }
 });
 
 describe('grokTranscriptUsage ledger order', () => {
@@ -434,6 +476,61 @@ describe('migrateGrokProjectData agent-host transcripts', () => {
     // The transcript readers open the new slug, so the old session must be there.
     expect(fs.readFileSync(grokAgentHostTranscriptPath(path.resolve(newProject), SESSION_ID), 'utf-8')).toBe('old session');
     expect(fs.existsSync(oldTranscript)).toBe(false);
+  });
+
+  it('leaves a session id both slugs hold where it is: the new file keeps its content and the old one stays on disk', async () => {
+    const home = makeTempGrokHome();
+    const oldProject = path.join(home, 'old-project');
+    const newProject = path.join(home, 'new-project');
+    const oldTranscript = grokAgentHostTranscriptPath(path.resolve(oldProject), SESSION_ID);
+    const newTranscript = grokAgentHostTranscriptPath(path.resolve(newProject), SESSION_ID);
+    fs.mkdirSync(path.dirname(oldTranscript), { recursive: true });
+    fs.writeFileSync(oldTranscript, 'old content');
+    fs.mkdirSync(path.dirname(newTranscript), { recursive: true });
+    fs.writeFileSync(newTranscript, 'new content');
+
+    await expect(migrateGrokProjectData(oldProject, newProject)).resolves.toBeUndefined();
+
+    expect(fs.readFileSync(newTranscript, 'utf-8')).toBe('new content');
+    expect(fs.readFileSync(oldTranscript, 'utf-8')).toBe('old content');
+  });
+
+  it('merges a new slug folder that exists when the old slug holds no agent-transcripts', async () => {
+    const home = makeTempGrokHome();
+    const oldProject = path.join(home, 'old-project');
+    const newProject = path.join(home, 'new-project');
+    const oldDir = agentHostProjectDir(home, oldProject);
+    const newDir = agentHostProjectDir(home, newProject);
+    fs.mkdirSync(oldDir, { recursive: true });
+    fs.writeFileSync(path.join(oldDir, 'only-old.json'), 'only old');
+    fs.mkdirSync(newDir, { recursive: true });
+
+    await expect(migrateGrokProjectData(oldProject, newProject)).resolves.toBeUndefined();
+
+    expect(fs.readFileSync(path.join(newDir, 'only-old.json'), 'utf-8')).toBe('only old');
+  });
+
+  it('moves a task worktree\'s transcripts too, found by the worktree folders on disk under the new project', async () => {
+    const home = makeTempGrokHome();
+    const oldProject = path.join(home, 'old-project');
+    const newProject = path.join(home, 'new-project');
+    const oldWorktree = path.join(oldProject, '.kangentic', 'worktrees', 'task-one');
+    const newWorktree = path.join(newProject, '.kangentic', 'worktrees', 'task-one');
+    // The pairs are read from the NEW location, where the folders now live.
+    fs.mkdirSync(newWorktree, { recursive: true });
+    const oldRootTranscript = grokAgentHostTranscriptPath(path.resolve(oldProject), SESSION_ID);
+    const oldWorktreeTranscript = grokAgentHostTranscriptPath(path.resolve(oldWorktree), OTHER_SESSION_ID);
+    fs.mkdirSync(path.dirname(oldRootTranscript), { recursive: true });
+    fs.writeFileSync(oldRootTranscript, 'root session');
+    fs.mkdirSync(path.dirname(oldWorktreeTranscript), { recursive: true });
+    fs.writeFileSync(oldWorktreeTranscript, 'worktree session');
+
+    await migrateGrokProjectData(oldProject, newProject);
+
+    expect(fs.readFileSync(grokAgentHostTranscriptPath(path.resolve(newProject), SESSION_ID), 'utf-8')).toBe('root session');
+    expect(fs.readFileSync(grokAgentHostTranscriptPath(path.resolve(newWorktree), OTHER_SESSION_ID), 'utf-8')).toBe('worktree session');
+    expect(fs.existsSync(agentHostProjectDir(home, oldProject))).toBe(false);
+    expect(fs.existsSync(agentHostProjectDir(home, oldWorktree))).toBe(false);
   });
 });
 

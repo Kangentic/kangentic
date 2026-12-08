@@ -74,6 +74,10 @@ export class GrokTuiParser implements StreamOutputParser {
   private tuiTail = '';
   /** True once `tuiTail` was cut to its cap, so its first token may be a word's end. */
   private tuiTailCut = false;
+  /** Last non-`Grok` name looked up in the models cache, so a repaint of it costs no cache stat. */
+  private lastCheckedName: string | null = null;
+  /** Whether the models cache listed `lastCheckedName`. */
+  private lastCheckedIsGrok = false;
 
   parseTelemetry(data: string): { usage?: SessionUsagePatch } | null {
     const tuiStatus = this.readTuiStatus(data);
@@ -99,7 +103,10 @@ export class GrokTuiParser implements StreamOutputParser {
   /**
    * Occupancy and live model from the interactive status bar. Returns null
    * when this chunk has no new status (nothing matched, or the same numbers
-   * and model as last time). Uses the LAST occupancy match so a tail that
+   * and model as last time). Occupancy and model are compared apart: the
+   * header and the footer can repaint in different chunks, and a chunk that
+   * carries only one of them is not a change to the other. Uses the LAST
+   * occupancy match so a tail that
    * still holds the previous `17k / 256k` cannot hide a later `18k / 256k`
    * on the same scan.
    *
@@ -120,10 +127,10 @@ export class GrokTuiParser implements StreamOutputParser {
     }
 
     const readOccupancy = readTuiOccupancy(scan, carried.length);
-    const modelFromPermission = grokModelNameOrNull(readTuiModelFromPermission(scan, carried.length, carriedWasCut));
+    const modelFromPermission = this.grokModelNameOrNull(readTuiModelFromPermission(scan, carried.length, carriedWasCut));
     const isPercentOnly = readOccupancy !== null && readOccupancy.usedTokens === undefined;
     const modelFromPercent = isPercentOnly
-      ? grokModelNameOrNull(readGrokTuiModelName(scan, readOccupancy.matchStart, carriedWasCut))
+      ? this.grokModelNameOrNull(readGrokTuiModelName(scan, readOccupancy.matchStart, carriedWasCut))
       : null;
     // This parser runs on every Grok session, and a 1.x session paints no bar:
     // a `Coverage · 85%` line in its answer must set nothing. A bare percent
@@ -132,23 +139,36 @@ export class GrokTuiParser implements StreamOutputParser {
     const occupancy = isPercentOnly && modelFromPercent === null ? null : readOccupancy;
     const model = modelFromPermission ?? modelFromPercent;
 
-    if (!occupancy && !model) return null;
-    const percent = occupancy?.percent ?? null;
-    const usedTokens = occupancy?.usedTokens ?? null;
-    const windowSize = occupancy?.contextWindowSize ?? null;
-    if (
-      percent === this.lastTuiPercent
-      && usedTokens === this.lastTuiUsedTokens
-      && windowSize === this.lastTuiWindow
-      && model === this.lastTuiModel
-    ) {
-      return null;
+    const occupancyChanged = occupancy !== null && (
+      occupancy.percent !== this.lastTuiPercent
+      || (occupancy.usedTokens ?? null) !== this.lastTuiUsedTokens
+      || (occupancy.contextWindowSize ?? null) !== this.lastTuiWindow
+    );
+    const modelChanged = model !== null && model !== this.lastTuiModel;
+    if (!occupancyChanged && !modelChanged) return null;
+    if (occupancyChanged) {
+      this.lastTuiPercent = occupancy.percent;
+      this.lastTuiUsedTokens = occupancy.usedTokens ?? null;
+      this.lastTuiWindow = occupancy.contextWindowSize ?? null;
     }
-    this.lastTuiPercent = percent;
-    this.lastTuiUsedTokens = usedTokens;
-    this.lastTuiWindow = windowSize;
-    this.lastTuiModel = model;
-    return { occupancy, model };
+    if (modelChanged) this.lastTuiModel = model;
+    return { occupancy: occupancyChanged ? occupancy : null, model: modelChanged ? model : null };
+  }
+
+  /**
+   * The name when it is a Grok model: one that starts with `Grok`, or one the
+   * models cache lists. Anything else is the agent's own text. The cache
+   * lookup stats `models_cache.json`, so the last answer for a non-`Grok`
+   * name is kept and a repaint of the same line asks nothing.
+   */
+  private grokModelNameOrNull(name: string | null): string | null {
+    if (name === null) return null;
+    if (/^grok\b/i.test(name)) return name;
+    if (name !== this.lastCheckedName) {
+      this.lastCheckedName = name;
+      this.lastCheckedIsGrok = grokModelIdFromDisplayName(name) !== null;
+    }
+    return this.lastCheckedIsGrok ? name : null;
   }
 }
 
@@ -207,14 +227,4 @@ function readTuiModelFromPermission(scan: string, carriedLength: number, scanSta
  */
 function readGrokTuiModelName(scan: string, matchStart: number, scanStartCut: boolean): string | null {
   return readTuiModelName(scan, matchStart, scanStartCut, TUI_EFFORT_SUFFIX);
-}
-
-/**
- * The name when it is a Grok model: one that starts with `Grok`, or one the
- * models cache lists. Anything else is the agent's own text.
- */
-function grokModelNameOrNull(name: string | null): string | null {
-  if (name === null) return null;
-  if (/^grok\b/i.test(name) || grokModelIdFromDisplayName(name) !== null) return name;
-  return null;
 }

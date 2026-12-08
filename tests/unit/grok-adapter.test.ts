@@ -9,7 +9,8 @@
  * block, the `/model` and `/effort` live swap and the cache-backed
  * `modelDisplayName` were built from Grok's docs, and the Grok 2.x
  * agent-host cases (transcript lines, `usage.json`, the status-bar paint)
- * follow the contributor's 2.x layout and Cursor's agent-host format.
+ * follow the layout measured on grok 2.0.15 over SSH (see
+ * grok/session-paths.ts) and Cursor's agent-host format.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
@@ -1610,7 +1611,7 @@ describe('parseGrokTranscript', () => {
 
 describe('grokTranscriptUsage / grokTranscriptToolCounts', () => {
   it('takes the LAST turn_completed.usage, not the first or a sum', async () => {
-    const home = useTempGrokHome();
+    useTempGrokHome();
     const cwd = '/home/dev/usage-project';
     const updatesPath = grokUpdatesJsonlPath(cwd, SESSION_ID);
     fs.mkdirSync(path.dirname(updatesPath), { recursive: true });
@@ -1657,7 +1658,7 @@ describe('grokTranscriptUsage / grokTranscriptToolCounts', () => {
   });
 
   it('skips a turn_completed whose usage.inputTokens/outputTokens are not numbers', async () => {
-    const home = useTempGrokHome();
+    useTempGrokHome();
     const cwd = '/home/dev/non-numeric-usage-project';
     const updatesPath = grokUpdatesJsonlPath(cwd, SESSION_ID);
     fs.mkdirSync(path.dirname(updatesPath), { recursive: true });
@@ -1674,7 +1675,7 @@ describe('grokTranscriptUsage / grokTranscriptToolCounts', () => {
   });
 
   it('tolerates a garbled line mid-file between valid turn_completed records', async () => {
-    const home = useTempGrokHome();
+    useTempGrokHome();
     const cwd = '/home/dev/garbled-mid-file-project';
     const updatesPath = grokUpdatesJsonlPath(cwd, SESSION_ID);
     fs.mkdirSync(path.dirname(updatesPath), { recursive: true });
@@ -1690,7 +1691,7 @@ describe('grokTranscriptUsage / grokTranscriptToolCounts', () => {
   });
 
   it('dedupes tool calls by toolCallId, names from _meta with a title fallback, and sorts the breakdown by callCount', async () => {
-    const home = useTempGrokHome();
+    useTempGrokHome();
     const cwd = '/home/dev/tool-counts-project';
     const updatesPath = grokUpdatesJsonlPath(cwd, SESSION_ID);
     fs.mkdirSync(path.dirname(updatesPath), { recursive: true });
@@ -1721,7 +1722,7 @@ describe('grokTranscriptUsage / grokTranscriptToolCounts', () => {
   });
 
   it('returns null when there are no tool calls', async () => {
-    const home = useTempGrokHome();
+    useTempGrokHome();
     const cwd = '/home/dev/no-tools-project';
     const updatesPath = grokUpdatesJsonlPath(cwd, SESSION_ID);
     fs.mkdirSync(path.dirname(updatesPath), { recursive: true });
@@ -2546,7 +2547,7 @@ describe('GrokAdapter.locateSessionHistoryFile (strict cwd-scoped probe)', () =>
     // reporting it reachable from the cwd under test - the exact bug that
     // broke resume-cwd-migration's "already reachable from the NEW cwd?"
     // gate.
-    const home = useTempGrokHome();
+    useTempGrokHome();
     const adapter = new GrokAdapter();
     const foreignCwd = '/home/dev/other-project';
     const foreignUpdatesPath = grokUpdatesJsonlPath(foreignCwd, SESSION_ID);
