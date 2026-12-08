@@ -14,6 +14,7 @@ sources:
   - resource: src/main/agent/adapters/grok/accounts.ts
   - resource: src/main/agent/adapters/grok/session-history-parser.ts
   - resource: src/main/agent/adapters/grok/transcript-parser.ts
+  - resource: src/main/agent/adapters/grok/stream-parser.ts
   - resource: src/main/agent/adapters/grok/command-injection-verifier.ts
 ---
 # Grok Build
@@ -32,13 +33,19 @@ docs and have not been run against the CLI.
 
 **Sessions (caller-owned ids).** `-s/--session-id <uuid>` names a NEW session only (reusing
 an existing uuid errors with "Session ID ... is already in use"); `--resume <uuid>` resumes.
-The store lives at `~/.grok/sessions/<encodeURIComponent(cwd)>/<sessionId>/` (the raw
+The 1.x store lives at `~/.grok/sessions/<encodeURIComponent(cwd)>/<sessionId>/` (the raw
 absolute cwd, backslashes intact on Windows, URL-encoded byte-for-byte) with
 `updates.jsonl` (append-only ACP `session/update` JSON-RPC log, the authoritative record),
-`chat_history.jsonl` (raw model messages), and `summary.json` (metadata). `GROK_HOME`
-overrides `~/.grok`. Because the id is caller-owned, `locate` is a deterministic path build
-plus an existence poll, with a sessions-root scan fallback keyed on the uuid for encoding
-mismatches. The command builder deliberately emits NO `--cwd`: grok keys the store by
+`chat_history.jsonl` (raw model messages), and `summary.json` (metadata). Grok 2.x unified
+(Cursor agent-host, measured on grok 2.0.15) keeps the conversation at
+`~/.grok/agent-host/projects/<slug>/agent-transcripts/<id>/<id>.jsonl` in Cursor's
+`{ role, message }` JSONL, and session totals in
+`~/.grok/agent-host/sessions/<id>/usage.json` (rewritten in place). The slug is Cursor's:
+non-alphanumeric to `-`, runs collapse, end dashes drop. Readers prefer the 2.x file when
+it is on disk, else 1.x `chat_history.jsonl`. `GROK_HOME` overrides `~/.grok`. Because the
+id is caller-owned, `locate` is a deterministic path build plus an existence poll, with a
+sessions-root scan fallback keyed on the uuid for encoding mismatches on 1.x
+`updates.jsonl`. The command builder deliberately emits NO `--cwd`: grok keys the store by
 process cwd, and a normalized `--cwd` value could key it under a different encoding than
 `session-paths.ts` computes.
 
@@ -66,7 +73,14 @@ regex - grok's `❯` prompt stays visible during active work, the same always-vi
 trap as Codex's `›`.
 
 **Telemetry (`updates.jsonl` tail, no statusline).** Grok has no statusline, so
-`parseStatus` is null and usage comes from `runtime.sessionHistory` tailing `updates.jsonl`.
+`parseStatus` is null. On 1.x, usage comes from `runtime.sessionHistory` tailing
+`updates.jsonl`. On 2.x unified, and on an SSH host where that reader stays off,
+occupancy and the live model come from the agent-host TUI through
+`streamOutput` / `usageFromOutput`. The header paints `17k / 256k`. The
+footer paints `Grok 4.6 (high) · always-approve`. Cursor's `Grok 4.6 · 7.8%`
+is a fallback. That parser emits no events (hooks own those).
+`streamOutput.suppressesPtyFallback` is false so a TUI paint does not turn
+off the PTY tracker Grok needs when project hooks have not loaded.
 Three measured semantics are load-bearing: `params._meta.totalTokens` on streaming/tool
 updates is the RUNNING context total (the ContextBar occupancy number);
 `turn_completed.usage` is CUMULATIVE across the session (observed `numTurns: 8`,

@@ -299,3 +299,21 @@ export function grokModelDisplayName(modelId: string): string {
 export function grokCachedModelDisplayName(modelId: string): string | null {
   return loadModelsCacheMemo()?.displayNames.get(modelId) ?? null;
 }
+
+/**
+ * The models cache's id for a display name the TUI painted (`Grok 4.6`),
+ * or null when the cache does not name it. Case-insensitive. A string
+ * that is already an id in the cache is returned as-is.
+ */
+export function grokModelIdFromDisplayName(displayName: string): string | null {
+  const cache = loadModelsCacheMemo();
+  if (!cache) return null;
+  const trimmed = displayName.trim();
+  if (trimmed.length === 0) return null;
+  if (cache.displayNames.has(trimmed)) return trimmed;
+  const collapsed = trimmed.toLowerCase();
+  for (const [id, name] of cache.displayNames) {
+    if (name.trim().toLowerCase() === collapsed) return id;
+  }
+  return null;
+}

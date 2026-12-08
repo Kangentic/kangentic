@@ -68,6 +68,22 @@ function lossyConnect(first: Side, second: Side): { dropNext(count: number): voi
   return { dropNext: (count) => { toDrop = count; }, streams: [firstOuter, secondOuter] };
 }
 
+/** A pipe that lets the first chunk from first to second through, its hello, and loses what follows until it dies. */
+function connectLosingAllButTheHello(first: Side, second: Side): void {
+  const [firstOuter, firstInner] = duplexPair();
+  const [secondOuter, secondInner] = duplexPair();
+  let chunks = 0;
+  firstInner.on('data', (chunk: Buffer) => {
+    chunks += 1;
+    if (chunks === 1) secondInner.write(chunk);
+  });
+  secondInner.on('data', (chunk: Buffer) => firstInner.write(chunk));
+  firstOuter.on('close', () => secondOuter.destroy());
+  secondOuter.on('close', () => firstOuter.destroy());
+  first.endpoint.attach(firstOuter);
+  second.endpoint.attach(secondOuter);
+}
+
 async function settle(): Promise<void> {
   for (let round = 0; round < 8; round += 1) await new Promise((resolve) => setImmediate(resolve));
 }
@@ -287,22 +303,6 @@ describe('what cannot be replayed', () => {
     expect(helper.endpoint.connected).toBe(true);
   });
 
-  /** A pipe that lets the first chunk from first to second through, its hello, and loses what follows until it dies. */
-  function connectLosingAllButTheHello(first: Side, second: Side): void {
-    const [firstOuter, firstInner] = duplexPair();
-    const [secondOuter, secondInner] = duplexPair();
-    let chunks = 0;
-    firstInner.on('data', (chunk: Buffer) => {
-      chunks += 1;
-      if (chunks === 1) secondInner.write(chunk);
-    });
-    secondInner.on('data', (chunk: Buffer) => firstInner.write(chunk));
-    firstOuter.on('close', () => secondOuter.destroy());
-    secondOuter.on('close', () => firstOuter.destroy());
-    first.endpoint.attach(firstOuter);
-    second.endpoint.attach(secondOuter);
-  }
-
   it.each([
     ['on a queued frame\'s end', [300, 300], [300, 300, 300, 300]],
     ['inside a queued frame', [100], [2000, 2000]],
@@ -494,6 +494,139 @@ describe('a scripted peer', () => {
     await settle();
     expect(received).toEqual([{ n: 1 }]);
     expect(endpoint.stats.receiveOffset).toBe(offsetAfterDelivery);
+  });
+
+  it('resets instead of refusing when a reconnecting peer asks to resume inside a frame', async () => {
+    const detached: string[] = [];
+    const gaps: GapInfo[] = [];
+    const endpoint = new ResumeEndpoint(
+      {
+        onMessage: () => undefined,
+        onAttached: () => undefined,
+        onDetached: (reason) => detached.push(reason),
+        onGap: (info) => gaps.push(info),
+      },
+      { role: 'link', protocol: { min: 1, max: 1 }, identity: { name: 'link' } },
+    );
+    sides.push({ endpoint, messages: [], detached, gaps, attachedCount: 0 });
+
+    const first = scriptedPeer();
+    endpoint.attach(first.endpointSide);
+    first.peerSide.write(helloFrame(0));
+    await settle();
+    endpoint.send({ n: 1 }, Buffer.alloc(2000));
+    endpoint.send({ n: 2 }, Buffer.alloc(2000));
+    const insideFirstFrame = 100;
+    expect(endpoint.stats.sendOffset).toBeGreaterThan(insideFirstFrame);
+    first.endpointSide.destroy();
+    await settle();
+
+    const second = scriptedPeer();
+    endpoint.attach(second.endpointSide);
+    second.peerSide.write(helloFrame(insideFirstFrame));
+    await settle();
+
+    expect(detached.filter((reason) => reason.includes('inside a frame'))).toEqual([]);
+    expect(endpoint.connected).toBe(true);
+    expect(gaps.some((gap) => gap.direction === 'outgoing' && gap.cause === 'peer-ahead' && gap.lostTo === insideFirstFrame)).toBe(true);
+  });
+});
+
+describe('a new boot taking over', () => {
+  it('starts a new stream at offset 0, so a later peer is not refused', async () => {
+    const helper = makeSide('helper');
+    const previous = makeSide('link');
+    connect(previous, helper);
+    await settle();
+    for (let index = 0; index < 5; index += 1) previous.endpoint.send({ n: index }, Buffer.alloc(300));
+    helper.endpoint.send({ n: 50 }, Buffer.alloc(200));
+    await settle();
+    expect(helper.endpoint.stats.receiveOffset).toBeGreaterThan(0);
+    expect(helper.endpoint.stats.sendOffset).toBeGreaterThan(0);
+    previous.endpoint.detach();
+    await settle();
+
+    helper.endpoint.beginNewStream();
+    expect(helper.endpoint.stats.sendOffset).toBe(0);
+    expect(helper.endpoint.stats.receiveOffset).toBe(0);
+
+    const next = makeSide('link');
+    next.endpoint.send({ n: 100 });
+    connect(next, helper);
+    await settle();
+    expect(indexes(helper)).toEqual([0, 1, 2, 3, 4, 100]);
+    expect(indexes(next)).toEqual([]);
+    expect(helper.detached.filter((reason) => reason.includes('inside a frame'))).toEqual([]);
+    expect(next.detached.filter((reason) => reason.includes('inside a frame'))).toEqual([]);
+    expect(next.endpoint.connected).toBe(true);
+    expect(helper.endpoint.connected).toBe(true);
+  });
+
+  it('zeros the stream during handshake after the hello already named the leftover offset', async () => {
+    let takeover = false;
+    const helper = makeSide('helper', {
+      vet: () => {
+        if (takeover) helper.endpoint.beginNewStream();
+        return null;
+      },
+    });
+    const previous = makeSide('link');
+    connect(previous, helper);
+    await settle();
+    for (let index = 0; index < 4; index += 1) previous.endpoint.send({ n: 200 + index }, Buffer.alloc(400));
+    helper.endpoint.send({ n: 50 }, Buffer.alloc(250));
+    await settle();
+    const leftoverReceive = helper.endpoint.stats.receiveOffset;
+    expect(leftoverReceive).toBeGreaterThan(0);
+    previous.endpoint.detach();
+    await settle();
+
+    takeover = true;
+    const next = makeSide('link');
+    next.endpoint.send({ n: 100 }, Buffer.alloc(500));
+    next.endpoint.send({ n: 101 }, Buffer.alloc(500));
+    connect(next, helper);
+    await settle();
+
+    expect(indexes(helper)).toEqual([200, 201, 202, 203, 100, 101]);
+    expect(helper.detached.filter((reason) => reason.includes('inside a frame'))).toEqual([]);
+    expect(next.detached.filter((reason) => reason.includes('inside a frame'))).toEqual([]);
+    expect(next.endpoint.connected).toBe(true);
+    expect(helper.endpoint.connected).toBe(true);
+  });
+
+  it('connects on the second dial when the first connection lost the reset after beginNewStream', async () => {
+    let takeover = false;
+    const helper = makeSide('helper', {
+      vet: () => {
+        if (takeover) helper.endpoint.beginNewStream();
+        return null;
+      },
+    });
+    const previous = makeSide('link');
+    connect(previous, helper);
+    await settle();
+    previous.endpoint.send({ n: 200 }, Buffer.alloc(800));
+    helper.endpoint.send({ n: 50 }, Buffer.alloc(800));
+    await settle();
+    previous.endpoint.detach();
+    await settle();
+
+    takeover = true;
+    const next = makeSide('link');
+    next.endpoint.send({ n: 100 }, Buffer.alloc(2000));
+    connectLosingAllButTheHello(next, helper);
+    await settle();
+    next.endpoint.detach('network dropped');
+    await settle();
+
+    connect(next, helper);
+    await settle();
+    expect(indexes(helper).at(-1)).toBe(100);
+    expect(helper.detached.filter((reason) => reason.includes('inside a frame'))).toEqual([]);
+    expect(next.detached.filter((reason) => reason.includes('inside a frame'))).toEqual([]);
+    expect(next.endpoint.connected).toBe(true);
+    expect(helper.endpoint.connected).toBe(true);
   });
 });
 

@@ -111,21 +111,26 @@ describe('Grok Build', () => {
   ].join('\n');
   const UPDATE_LINE = JSON.stringify({ params: { update: { sessionUpdate: 'turn_completed', usage: { inputTokens: 1200, outputTokens: 340 } } } });
 
-  it('names both files, the chat history the viewer reads and the updates the ledger reads, filed under the key of the HOST folder', () => {
+  it('names the 2.x agent-host JSONL first, then the 1.x chat and updates, filed under the key of the HOST folder', () => {
     const place = placeAt();
     const files = filesFor(place);
 
     expect(files.every((file) => !path.relative(mirror, file).startsWith('..'))).toBe(true);
     expect(hostPathsOf(files, place)).toEqual([
+      `/home/dev/.grok/agent-host/projects/home-dev-api/agent-transcripts/${SESSION_ID}/${SESSION_ID}.jsonl`,
       `/home/dev/.grok/sessions/%2Fhome%2Fdev%2Fapi/${SESSION_ID}/chat_history.jsonl`,
       `/home/dev/.grok/sessions/%2Fhome%2Fdev%2Fapi/${SESSION_ID}/updates.jsonl`,
     ]);
   });
 
-  it('files a task worktree under the key of its folder on the host', () => {
+  it('files a task worktree under the slug and the encoded key of its folder on the host', () => {
     const place = placeAt();
+    const hostPaths = hostPathsOf(filesFor(place, standInFolder()), place);
 
-    expect(hostPathsOf(filesFor(place, standInFolder()), place)[0]).toBe(
+    expect(hostPaths[0]).toBe(
+      `/home/dev/.grok/agent-host/projects/home-dev-api-kangentic-worktrees-7/agent-transcripts/${SESSION_ID}/${SESSION_ID}.jsonl`,
+    );
+    expect(hostPaths[1]).toBe(
       `/home/dev/.grok/sessions/${encodeURIComponent('/home/dev/api/.kangentic/worktrees/7')}/${SESSION_ID}/chat_history.jsonl`,
     );
   });
@@ -134,9 +139,9 @@ describe('Grok Build', () => {
     expect(adapter.remoteTranscriptFiles({ agentSessionId: SESSION_ID, cwd: shellFolder, cliTarget: { kind: 'wsl', distro: 'Ubuntu' } })).toEqual([]);
   });
 
-  it('shows the conversation and its token totals once the two files have arrived', async () => {
+  it('shows the conversation and its token totals once the 1.x files have arrived', async () => {
     const place = placeAt();
-    const [chatHistory, updates] = filesFor(place);
+    const [, chatHistory, updates] = filesFor(place);
     await expect(parseGrokTranscript(SESSION_ID, shellFolder, place)).resolves.toMatchObject({ entries: [], sourcePath: null });
     await expect(adapter.transcriptUsage({ agentSessionId: SESSION_ID, cwd: shellFolder, place })).resolves.toBeNull();
 
@@ -148,6 +153,34 @@ describe('Grok Build', () => {
     expect(JSON.stringify(parsed.entries)).toContain('The upload step now retries three times.');
     await expect(adapter.locateSessionHistoryFile(SESSION_ID, shellFolder, place)).resolves.toBe(chatHistory);
     await expect(adapter.transcriptUsage({ agentSessionId: SESSION_ID, cwd: shellFolder, place })).resolves.toMatchObject({ inputTokens: 1200, outputTokens: 340 });
+  });
+
+  it('shows a 2.x unified conversation once the agent-host JSONL has arrived', async () => {
+    const place = placeAt();
+    const [agentHost] = filesFor(place);
+    const agentHostLines = [
+      JSON.stringify({
+        role: 'user',
+        message: {
+          content: [{
+            type: 'text',
+            text: '<timestamp>Monday, Aug 24, 2026, 3:16 PM (UTC+8)</timestamp>\n<user_query>\nAdd a retry to the upload step.\n</user_query>',
+          }],
+        },
+      }),
+      JSON.stringify({
+        role: 'assistant',
+        message: { content: [{ type: 'text', text: 'The upload step now retries three times.' }] },
+      }),
+    ].join('\n');
+
+    arrive(agentHost, `${agentHostLines}\n`);
+
+    const parsed = await parseGrokTranscript(SESSION_ID, shellFolder, place);
+    expect(parsed.sourcePath).toBe(agentHost);
+    expect(parsed.entries[0]).toMatchObject({ kind: 'user', text: 'Add a retry to the upload step.' });
+    expect(JSON.stringify(parsed.entries)).toContain('The upload step now retries three times.');
+    await expect(adapter.locateSessionHistoryFile(SESSION_ID, shellFolder, place)).resolves.toBe(agentHost);
   });
 
   it('leaves the live telemetry reader off for a host, which would poll a minute for a file that has not landed', async () => {

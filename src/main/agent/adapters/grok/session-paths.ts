@@ -7,7 +7,7 @@ import type { StoredCliTarget } from '../../../../shared/types';
 /**
  * Single source of truth for Grok Build's on-disk layout.
  *
- * Empirically verified against grok 1.0.0 (3cd0d0cbce) on Windows:
+ * Grok 1.x (verified against grok 1.0.0 on Windows):
  *
  *   ~/.grok/sessions/<encodeURIComponent(cwd)>/<session-uuid>/
  *     updates.jsonl       - authoritative append-only ACP session/update log
@@ -16,10 +16,21 @@ import type { StoredCliTarget } from '../../../../shared/types';
  *     summary.json        - session metadata (id, cwd, timestamps, model,
  *                           generated_title, reasoning_effort, git info)
  *
- * The directory key is the URL-encoded working directory exactly as
+ * The 1.x directory key is the URL-encoded working directory exactly as
  * `encodeURIComponent` produces it (observed on disk:
- * `C%3A%5CUsers%5C...`), and `GROK_HOME` overrides `~/.grok` (documented in
- * the shipped user guide, 17-sessions.md / 21-terminal-support.md).
+ * `C%3A%5CUsers%5C...`).
+ *
+ * Grok 2.x unified (Cursor agent-host, measured on grok 2.0.15 against a
+ * live SSH host): the conversation is Cursor's JSONL under
+ *
+ *   ~/.grok/agent-host/projects/<slug>/agent-transcripts/<id>/<id>.jsonl
+ *
+ * and session totals sit in `~/.grok/agent-host/sessions/<id>/usage.json`
+ * (rewritten in place, so an SSH offset-tail must not copy it). The slug is
+ * Cursor's: every non-alphanumeric becomes `-`, runs of dashes collapse,
+ * dashes at either end drop. `GROK_HOME` overrides `~/.grok` on both
+ * layouts (documented in the 1.x user guide, 17-sessions.md /
+ * 21-terminal-support.md).
  *
  * Because GrokAdapter declares `supportsCallerSessionId = true` (Kangentic
  * generates the UUID and passes `-s <uuid>` at spawn), every path here is a
@@ -63,6 +74,92 @@ export function grokUpdatesJsonlPath(cwd: string, agentSessionId: string, place:
 
 export function grokChatHistoryPath(cwd: string, agentSessionId: string, place: CliPlace | null = null): string {
   return path.join(grokSessionDir(cwd, agentSessionId, place), 'chat_history.jsonl');
+}
+
+/**
+ * Grok 2.x unified project folder name. Same transform Cursor's agent-host
+ * uses (`workspace-paths.js`): non-alphanumeric to `-`, collapse runs,
+ * drop dashes at either end. Case stays as the working directory was given.
+ */
+export function grokAgentHostProjectSlug(cwd: string): string {
+  return cwd.replace(/[^a-zA-Z0-9]/g, '-').replace(/-+/g, '-').replace(/^-+|-+$/g, '');
+}
+
+/**
+ * Absolute path of a Grok 2.x conversation JSONL.
+ *
+ * `~/.grok/agent-host/projects/<slug>/agent-transcripts/<sessionId>/<sessionId>.jsonl`
+ *
+ * On a host over SSH the slug is the folder on the host, and readers look
+ * in this computer's mirror of the host's home. The file is append-only,
+ * so the SSH helper may offset-tail it.
+ */
+export function grokAgentHostTranscriptPath(
+  cwd: string,
+  agentSessionId: string,
+  place: CliPlace | null = null,
+): string {
+  const cliCwd = place ? cliPathForTarget(cwd, place) : cwd;
+  return path.join(
+    grokHomeDir(place),
+    'agent-host',
+    'projects',
+    grokAgentHostProjectSlug(cliCwd),
+    'agent-transcripts',
+    agentSessionId,
+    `${agentSessionId}.jsonl`,
+  );
+}
+
+/**
+ * Grok 2.x session totals. Rewritten in place on every turn, so an SSH
+ * offset-tail must not copy it. Local readers may open it whole.
+ */
+export function grokAgentHostUsageJsonPath(
+  agentSessionId: string,
+  place: CliPlace | null = null,
+): string {
+  return path.join(grokHomeDir(place), 'agent-host', 'sessions', agentSessionId, 'usage.json');
+}
+
+function grokFileExists(filePath: string): boolean {
+  try {
+    fs.accessSync(filePath);
+    return true;
+  } catch { // report-ok: a missing conversation file is the answer here, not a defect
+    return false;
+  }
+}
+
+/**
+ * The conversation file a reader opens: the 2.x agent-host JSONL when it
+ * is on disk, else the 1.x `chat_history.jsonl` path (which may itself be
+ * missing; a read of an empty path comes back empty).
+ */
+export function grokTranscriptReadPath(
+  cwd: string,
+  agentSessionId: string,
+  place: CliPlace | null = null,
+): string {
+  const agentHost = grokAgentHostTranscriptPath(cwd, agentSessionId, place);
+  if (grokFileExists(agentHost)) return agentHost;
+  return grokChatHistoryPath(cwd, agentSessionId, place);
+}
+
+/**
+ * The conversation file when it is already on disk. 2.x wins when both
+ * generations are present. Null when neither file is there.
+ */
+export function locateGrokTranscriptFile(
+  cwd: string,
+  agentSessionId: string,
+  place: CliPlace | null = null,
+): string | null {
+  const agentHost = grokAgentHostTranscriptPath(cwd, agentSessionId, place);
+  if (grokFileExists(agentHost)) return agentHost;
+  const legacy = grokChatHistoryPath(cwd, agentSessionId, place);
+  if (grokFileExists(legacy)) return legacy;
+  return null;
 }
 
 /**

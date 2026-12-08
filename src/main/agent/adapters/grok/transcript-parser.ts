@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import type {
   TranscriptEntry,
   TranscriptBlock,
@@ -10,7 +11,8 @@ import { readJsonlWindow, streamJsonlRecords } from '../../shared/history-scan';
 import { jsonlEarlierHistory, readJsonlHistoryPage, splitJsonlLines, stampOrigin, type JsonlLine } from '../../shared/jsonl-history-page';
 import { parseWindowBytes, prependTruncationMarker } from '../../shared/transcript-truncation';
 import { timeSyncWork } from '../../../diagnostics/event-loop-lag';
-import { grokChatHistoryPath, grokUpdatesJsonlPath } from './session-paths';
+import { grokAgentHostUsageJsonPath, grokTranscriptReadPath, grokUpdatesJsonlPath } from './session-paths';
+import { cursorDisplayedUserText, parseCursorClock } from '../cursor/transcript-parser';
 import type { CliPlace } from '../../shared/cli-target';
 
 /** Grok uuids number lines (see below), so the tail, its notice and every page count them. */
@@ -19,12 +21,11 @@ const UUIDS_NUMBER_LINES = true;
 /**
  * Parse Grok Build's native session files into agent-agnostic structures.
  *
- * Two source files, two jobs (both under
- * `~/.grok/sessions/<encodeURIComponent(cwd)>/<sessionId>/`):
+ * Conversation files:
  *
- * - `chat_history.jsonl` -> `TranscriptEntry[]` for the Transcript tab and
- *   the MCP `get_transcript` structured format. Record schema (verified
- *   against real grok 1.0.0 sessions):
+ * - Grok 1.x `chat_history.jsonl` under
+ *   `~/.grok/sessions/<encodeURIComponent(cwd)>/<sessionId>/`. Record schema
+ *   (verified against real grok 1.0.0 sessions):
  *     { type: 'system' | 'user' | 'assistant' | 'reasoning' | 'tool_result',
  *       content: string | {type:'text',text} | blocks[],
  *       synthetic_reason?, tool_calls?, tool_call_id?, model_id?,
@@ -38,19 +39,24 @@ const UUIDS_NUMBER_LINES = true;
  *   a single parse-time stamp (the Droid fallback precedent) and
  *   synthesized `<sessionId>:<line>` uuids.
  *
- * - `updates.jsonl` -> `TranscriptUsage` / `TranscriptToolCounts` for the
- *   lifetime rollup (Claude-parity `transcriptUsage` /
- *   `transcriptToolCounts`). `turn_completed.usage` is CUMULATIVE across
- *   the session (verified: numTurns climbs, inputTokens climbs), which is
- *   exactly what the lifetime rollup wants - the LAST turn_completed wins.
- *   Tool calls are counted from distinct `tool_call` update ids.
+ * - Grok 2.x unified `agent-transcripts/<id>/<id>.jsonl`, Cursor's
+ *   `{ role, message.content }` JSONL. User lines wrap the typed prompt in
+ *   `<timestamp>` then `<user_query>`. Assistant lines carry `text` and
+ *   `tool_use` blocks. The 2.x path wins when both generations are on disk.
+ *
+ * - `updates.jsonl` (1.x) -> `TranscriptUsage` / `TranscriptToolCounts` for
+ *   the lifetime rollup. `turn_completed.usage` is CUMULATIVE across the
+ *   session, which is exactly what the lifetime rollup wants - the LAST
+ *   turn_completed wins. Tool calls are counted from distinct `tool_call`
+ *   update ids. Grok 2.x has no updates.jsonl; `usage.json` supplies the
+ *   token totals when that file is present locally.
  */
 export async function parseGrokTranscript(
   agentSessionId: string,
   cwd: string,
   place: CliPlace | null = null,
 ): Promise<{ entries: TranscriptEntry[]; sourcePath: string | null }> {
-  const filePath = grokChatHistoryPath(cwd, agentSessionId, place);
+  const filePath = grokTranscriptReadPath(cwd, agentSessionId, place);
   // Bounded tail read rather than a whole-file one, and `countOmittedLines`
   // because Grok's uuids embed the ABSOLUTE physical line index (see below).
   const window = await readJsonlWindow(filePath, {
@@ -75,13 +81,14 @@ export async function parseGrokTranscript(
 }
 
 /**
- * One bounded byte window of `chat_history.jsonl`, for the walks that cover a
- * whole conversation (`AgentAdapter.parseTranscriptWindow`: the conversation
- * index, the transcript archive, the message trail). Stateless. The lines
- * before the window are counted so every entry gets the uuid the tail parse and
- * a history page give its line (`<sessionId>:<physical line>`), which is what a
- * stored citation resolves against. Grok reports no usage per line, so the
- * caller's attribution carry is untouched.
+ * One bounded byte window of the conversation JSONL (2.x agent-host or 1.x
+ * `chat_history.jsonl`), for the walks that cover a whole conversation
+ * (`AgentAdapter.parseTranscriptWindow`: the conversation index, the
+ * transcript archive, the message trail). Stateless. The lines before the
+ * window are counted so every entry gets the uuid the tail parse and a
+ * history page give its line (`<sessionId>:<physical line>`), which is
+ * what a stored citation resolves against. Grok reports no usage per
+ * line, so the caller's attribution carry is untouched.
  */
 export async function parseGrokTranscriptWindow(
   agentSessionId: string,
@@ -126,30 +133,70 @@ function parseGrokLines(agentSessionId: string, lines: ReadonlyArray<JsonlLine>)
 function collectGrokEntries(agentSessionId: string, lines: ReadonlyArray<JsonlLine>): TranscriptEntry[] {
   const entries: TranscriptEntry[] = [];
   const parseTimeTs = Date.now();
+  let carriedTimestampMs = 0;
   for (const { text: line, byte, line: lineNumber } of lines) {
     if (line.length === 0) continue;
     const firstNew = entries.length;
-    parseGrokRecord(`${agentSessionId}:${lineNumber ?? 0}`, line, parseTimeTs, entries);
+    const userClockMs = parseGrokRecord(
+      `${agentSessionId}:${lineNumber ?? 0}`,
+      line,
+      parseTimeTs,
+      () => carriedTimestampMs,
+      entries,
+    );
+    if (userClockMs > 0) carriedTimestampMs = userClockMs;
     stampOrigin(entries, firstNew, agentSessionId, byte);
   }
   return entries;
 }
 
-/** Parse one JSONL record, appending what it yields. */
-function parseGrokRecord(uuid: string, line: string, parseTimeTs: number, entries: TranscriptEntry[]): void {
+/** The minute mark for an entry stamped from a Grok 2.x user clock. None when there is no clock. */
+function minuteMark(ts: number): { tsPrecision?: 'minute' } {
+  return ts > 0 ? { tsPrecision: 'minute' } : {};
+}
+
+/**
+ * Parse one JSONL record, appending what it yields. Returns the 2.x user
+ * turn's own clock, or 0 (1.x records have no clock).
+ */
+function parseGrokRecord(
+  uuid: string,
+  line: string,
+  parseTimeTs: number,
+  readCarriedClockMs: () => number,
+  entries: TranscriptEntry[],
+): number {
   let raw: unknown;
   try {
     raw = JSON.parse(line);
   } catch {
-    return;
+    return 0;
   }
-  if (!isRecord(raw)) return;
+  if (!isRecord(raw)) return 0;
+
+  if (raw.role === 'user' && isRecord(raw.message)) {
+    const stored = extractTextContent(raw.message.content) ?? '';
+    const text = cursorDisplayedUserText(stored);
+    if (!text) return 0;
+    const ownClockMs = grokAgentHostUserClockMs(stored);
+    const ts = ownClockMs > 0 ? ownClockMs : readCarriedClockMs();
+    entries.push({ kind: 'user', uuid, ts, ...minuteMark(ts), text });
+    return ownClockMs;
+  }
+  if (raw.role === 'assistant' && isRecord(raw.message)) {
+    const blocks = grokAgentHostAssistantBlocks(raw.message.content, uuid);
+    if (blocks.length === 0) return 0;
+    const ts = readCarriedClockMs();
+    entries.push({ kind: 'assistant', uuid, ts, ...minuteMark(ts), blocks });
+    return 0;
+  }
+
   const model = typeof raw.model_id === 'string' && raw.model_id.length > 0 ? raw.model_id : undefined;
 
   if (raw.type === 'user') {
-    if (typeof raw.synthetic_reason === 'string' && raw.synthetic_reason.length > 0) return;
+    if (typeof raw.synthetic_reason === 'string' && raw.synthetic_reason.length > 0) return 0;
     const text = extractTextContent(raw.content);
-    if (!text) return;
+    if (!text) return 0;
     entries.push({ kind: 'user', uuid, ts: parseTimeTs, text: unwrapUserQuery(text) });
   } else if (raw.type === 'reasoning') {
     // A reasoning record precedes the assistant record it belongs to, and is
@@ -157,7 +204,7 @@ function parseGrokRecord(uuid: string, line: string, parseTimeTs: number, entrie
     // Carrying it made a line's entries depend on the line before, so a tail
     // or history page that started between the two lost the thinking.
     const summaryText = extractReasoningSummary(raw.summary);
-    if (!summaryText) return;
+    if (!summaryText) return 0;
     entries.push({ kind: 'assistant', uuid, ts: parseTimeTs, model, blocks: [{ type: 'thinking', text: summaryText }] });
   } else if (raw.type === 'assistant') {
     const blocks: TranscriptBlock[] = [];
@@ -174,7 +221,7 @@ function parseGrokRecord(uuid: string, line: string, parseTimeTs: number, entrie
         });
       }
     }
-    if (blocks.length === 0) return;
+    if (blocks.length === 0) return 0;
     entries.push({ kind: 'assistant', uuid, ts: parseTimeTs, model, blocks });
   } else if (raw.type === 'tool_result') {
     entries.push({
@@ -187,6 +234,40 @@ function parseGrokRecord(uuid: string, line: string, parseTimeTs: number, entrie
   }
   // 'system' (the system prompt) is deliberately skipped: TranscriptEntry
   // has no system-prompt kind, and the viewer renders conversation.
+  return 0;
+}
+
+function grokAgentHostUserClockMs(text: string): number {
+  const match = text.match(/<timestamp>\s*([\s\S]*?)\s*<\/timestamp>/);
+  if (!match) return 0;
+  return parseCursorClock(match[1]);
+}
+
+function grokAgentHostAssistantBlocks(content: unknown, uuid: string): TranscriptBlock[] {
+  if (!Array.isArray(content)) {
+    const text = typeof content === 'string' ? content.trim() : '';
+    return text.length > 0 ? [{ type: 'text', text }] : [];
+  }
+  const blocks: TranscriptBlock[] = [];
+  let toolIndex = 0;
+  for (const block of content) {
+    if (!isRecord(block)) continue;
+    if (block.type === 'text' && typeof block.text === 'string' && block.text.trim().length > 0) {
+      blocks.push({ type: 'text', text: block.text });
+      continue;
+    }
+    if (block.type === 'tool_use' && typeof block.name === 'string' && block.name.length > 0) {
+      const recordedId = typeof block.id === 'string' && block.id.length > 0 ? block.id : `${uuid}:tool:${toolIndex}`;
+      toolIndex += 1;
+      blocks.push({
+        type: 'tool_use',
+        id: recordedId,
+        name: block.name,
+        input: block.input ?? {},
+      });
+    }
+  }
+  return blocks;
 }
 
 /**
@@ -212,7 +293,32 @@ export async function grokTranscriptUsage(
   // A truncated read can stop before the LAST turn_completed, which is the one
   // that carries the session's cumulative totals - so a partial read does not
   // under-report slightly, it reports an earlier turn's numbers as the latest.
-  return readWholeFile ? latest : null;
+  // Grok 2.x has no updates.jsonl; its totals sit in usage.json, which is
+  // rewritten in place and is only read when the 1.x ledger is missing or
+  // empty.
+  if (readWholeFile && latest) return latest;
+  return grokAgentHostUsage(agentSessionId, place);
+}
+
+/** Token totals from Grok 2.x `usage.json`, which 1.x hosts do not write. */
+function grokAgentHostUsage(agentSessionId: string, place: CliPlace | null): TranscriptUsage | null {
+  let raw: string;
+  try {
+    raw = fs.readFileSync(grokAgentHostUsageJsonPath(agentSessionId, place), 'utf8');
+  } catch { // report-ok: Grok 1.x has no usage.json; a missing file is no token totals
+    return null;
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch { // report-ok: a torn rewrite of usage.json is no token totals, not a defect
+    return null;
+  }
+  if (!isRecord(parsed)) return null;
+  const inputTokens = parsed.totalInputTokens ?? parsed.inputTokens;
+  const outputTokens = parsed.totalOutputTokens ?? parsed.outputTokens;
+  if (typeof inputTokens !== 'number' || typeof outputTokens !== 'number') return null;
+  return { inputTokens, outputTokens };
 }
 
 /**

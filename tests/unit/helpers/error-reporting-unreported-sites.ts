@@ -130,7 +130,7 @@ export const UNREPORTED_CATCH_SITES: Readonly<Record<string, number>> = {
   'src/main/agent/adapters/grok/accounts.ts': 3,
   'src/main/agent/adapters/grok/capability-discovery.ts': 3,
   'src/main/agent/adapters/grok/command-injection-verifier.ts': 2,
-  'src/main/agent/adapters/grok/grok-adapter.ts': 4,
+  'src/main/agent/adapters/grok/grok-adapter.ts': 3,
   'src/main/agent/adapters/grok/hook-manager.ts': 4,
   'src/main/agent/adapters/grok/mcp-config.ts': 5,
   'src/main/agent/adapters/grok/project-relocation.ts': 5,
