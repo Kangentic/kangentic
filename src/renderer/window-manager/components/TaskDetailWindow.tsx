@@ -33,7 +33,8 @@ import { runTerminalLayoutChange, terminalLayoutScopeOf } from '../../utils/term
 import { useSessionStore } from '../../stores/session-store';
 import { selectShellPaneOpen } from '../../stores/session-store/shell-pane-slice';
 import { usePopOutStore } from '../../stores/pop-out-store';
-import { popOutInstanceKey } from '../../../shared/pop-out/pop-out';
+import { usePopOut } from '../../pop-out/usePopOut';
+import { popOutInstanceKey } from '../../../shared/pop-out';
 import type { TerminalLinkBrowser } from '../../utils/terminal-links/link-targets';
 import { registerTaskLinkBrowser } from '../../utils/task-link-browser';
 import { popOutLinkBrowser } from '../../utils/pop-out-link-browser';
@@ -280,7 +281,15 @@ export function TaskDetailWindow({
   // The Artifacts view covers the body while it is open and the form is not:
   // the form is where a task is edited, and it keeps the window while it is up.
   // With no project the view cannot render, so the body is not made inert under nothing.
-  const artifactsCovering = artifactsOpen && !isEditing && artifactsProjectId !== null;
+  // In a window of its own the view is not also mounted here (pop-out-surface-registry.md).
+  // The open flag survives, so the view comes back here when that window closes.
+  const artifactsPopOut = usePopOut('artifacts', { taskId: task.id, projectId: artifactsProjectId ?? '' });
+  const artifactsSplit = useSessionStore((state) => state.artifactsSplitTasks.has(task.id));
+  const setArtifactsViewMode = useSessionStore((state) => state.setArtifactsViewMode);
+  const artifactsShown = artifactsOpen && !isEditing && artifactsProjectId !== null && !artifactsPopOut.isOpen;
+  const artifactsCovering = artifactsShown && !artifactsSplit;
+  // Split: the view sits beside the body, and the terminal stays live and typed into.
+  const artifactsBeside = artifactsShown && artifactsSplit;
   const handleCloseBrowser = useCallback(() => {
     void closeBrowserForTask(task.id, browserProjectId);
   }, [task.id, browserProjectId]);
@@ -675,6 +684,11 @@ export function TaskDetailWindow({
   // split, so opening it puts every other view away. A showing Browser pane is
   // HELD through the toggle, never discarded, so its page and any drive survive.
   const handleToggleArtifacts = useCallback(() => changeLayout(() => {
+    // Detached, the button brings that window forward rather than opening a second view.
+    if (artifactsPopOut.isOpen) {
+      artifactsPopOut.focus();
+      return;
+    }
     if (!artifactsOpen) {
       if (browserOpen) toggleBrowserOpen(task.id);
       if (changesOpen) toggleChangesOpen(task.id);
@@ -683,7 +697,7 @@ export function TaskDetailWindow({
       setWorkflowPanelOpen(false);
     }
     toggleArtifactsOpen(task.id);
-  }), [changeLayout, artifactsOpen, browserOpen, changesOpen, descriptionPeekOpen, shellOpen, toggleBrowserOpen, toggleChangesOpen, setShellOpen, toggleArtifactsOpen, setWorkflowPanelOpen, task.id]);
+  }), [artifactsPopOut, changeLayout, artifactsOpen, browserOpen, changesOpen, descriptionPeekOpen, shellOpen, toggleBrowserOpen, toggleChangesOpen, setShellOpen, toggleArtifactsOpen, setWorkflowPanelOpen, task.id]);
 
   // The workflow panel is the fourth right-hand view, and as exclusive as the
   // rest: opening it puts the others away, the shell included.
@@ -1244,11 +1258,25 @@ export function TaskDetailWindow({
               task={task}
               projectId={artifactsProjectId}
               showing={!dormant}
-              onClose={handleToggleArtifacts}
+              layout="full"
+              onLayoutChange={(layout) => setArtifactsViewMode(task.id, layout)}
               onEditLinks={() => { requestArtifactsFocus(task.id); setIsEditing(true); }}
             />
           )}
         </div>
+        {/* Split: AFTER the body column, so nothing above a retained pane moves. */}
+        {artifactsBeside && artifactsProjectId && (
+          <div className="flex w-[55%] min-w-0 flex-shrink-0 border-l border-edge" data-testid="artifacts-split">
+            <ArtifactsView
+              task={task}
+              projectId={artifactsProjectId}
+              showing={!dormant}
+              layout="split"
+              onLayoutChange={(layout) => setArtifactsViewMode(task.id, layout)}
+              onEditLinks={() => { requestArtifactsFocus(task.id); setIsEditing(true); }}
+            />
+          </div>
+        )}
         {workflowPanelOpen && canShowWorkflow && !dormant && (
           <TaskWorkflowPanel
             task={task}

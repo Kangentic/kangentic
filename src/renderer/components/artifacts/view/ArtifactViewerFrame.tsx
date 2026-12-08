@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type Ref } from 'react';
 import { useLingui } from '@lingui/react/macro';
 import { CircleAlert } from 'lucide-react';
-import type { WebviewElement } from '../../browser/webview-types';
+import { PLUGINS_ATTRIBUTE, type WebviewElement } from '../../browser/webview-types';
 import { describeIpcError } from '../../../lib/ipc-error';
 import {
   ARTIFACT_VIEWER_PARTITION,
@@ -12,6 +12,7 @@ import {
   type ViewerShowResult,
   type ViewerTheme,
   type ViewerVersionRef,
+  type ViewerViewState,
 } from '../../../../shared/artifact-viewer-protocol';
 
 interface ArtifactViewerFrameProps {
@@ -19,7 +20,13 @@ interface ArtifactViewerFrameProps {
   taskId: string;
   artifactId: string;
   version: ViewerVersionRef;
+  /** A PDF Original's file, shown by Chromium's PDF viewer while the Original is open. */
+  pdf?: string | null;
   theme: ViewerTheme;
+  /** Where the canvas opens: the place the user left it, restored flat. Read once per load. */
+  initialView?: ViewerViewState | null;
+  /** The canvas was panned or zoomed and has come to rest. */
+  onView?: (view: ViewerViewState) => void;
 }
 
 /**
@@ -29,9 +36,16 @@ interface ArtifactViewerFrameProps {
  * from the viewer's long poll, `next()` (`src/shared/artifact-viewer-protocol.ts`).
  * A guest cannot post to its embedder, so the poll is the only way back.
  */
-export function ArtifactViewerFrame({ projectId, taskId, artifactId, version, theme }: ArtifactViewerFrameProps) {
+export function ArtifactViewerFrame({ projectId, taskId, artifactId, version, pdf, theme, initialView, onView }: ArtifactViewerFrameProps) {
   const { t } = useLingui();
   const webviewRef = useRef<WebviewElement | null>(null);
+  // The saved place applies to the first show only; a later version opens where
+  // the canvas already is, since the page keeps its view across shows of one artifact.
+  const pendingViewRef = useRef<ViewerViewState | null>(initialView ?? null);
+  const onViewRef = useRef(onView);
+  useEffect(() => { onViewRef.current = onView; }, [onView]);
+  // The newest place the canvas came to rest at, so a reload of the page restores it.
+  const lastViewRef = useRef<ViewerViewState | null>(initialView ?? null);
   const [viewerUrl, setViewerUrl] = useState<string | null>(null);
   const [failure, setFailure] = useState<{ reason: string; detail: string | null } | null>(null);
   // Bumped on every dom-ready, so a reload of the viewer shows the version again
@@ -69,7 +83,11 @@ export function ArtifactViewerFrame({ projectId, taskId, artifactId, version, th
   useEffect(() => {
     const webview = webviewRef.current;
     if (!webview || !viewerUrl) return;
-    const onReady = () => setReadyGeneration((generation) => generation + 1);
+    const onReady = () => {
+      // A reload of the page (a crash, a dev reload) opens where the user was.
+      pendingViewRef.current = lastViewRef.current;
+      setReadyGeneration((generation) => generation + 1);
+    };
     webview.addEventListener('dom-ready', onReady);
     return () => webview.removeEventListener('dom-ready', onReady);
   }, [viewerUrl]);
@@ -79,9 +97,13 @@ export function ArtifactViewerFrame({ projectId, taskId, artifactId, version, th
     const webview = webviewRef.current;
     if (!webview || readyGeneration === 0) return;
     let cancelled = false;
+    const view = pendingViewRef.current;
+    pendingViewRef.current = null;
     const request: ViewerShowRequest = {
       version,
       labels: { play: t`Play`, live: t`Live`, recommended: t`Recommended` },
+      ...(view ? { view } : {}),
+      ...(version === 'original' && pdf ? { pdf } : {}),
     };
     webview.executeJavaScript<ViewerShowResult>(`window.${VIEWER_GLOBAL}.show(${JSON.stringify(request)})`).then((result) => {
       if (cancelled) return;
@@ -93,7 +115,7 @@ export function ArtifactViewerFrame({ projectId, taskId, artifactId, version, th
     return () => { cancelled = true; };
     // failureText reads only `t`, which is listed.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- failureText is rebuilt each render from t
-  }, [readyGeneration, version, t]);
+  }, [readyGeneration, version, pdf, t]);
 
   useEffect(() => {
     const webview = webviewRef.current;
@@ -112,6 +134,11 @@ export function ArtifactViewerFrame({ projectId, taskId, artifactId, version, th
     const handle = (event: ViewerEvent) => {
       if (event.type === 'failed') setFailure({ reason: failureText(event.reason), detail: event.detail });
       else if (event.type === 'loaded') setFailure(null);
+      else if (event.type === 'view') {
+        const view = { x: event.x, y: event.y, zoom: event.zoom };
+        lastViewRef.current = view;
+        onViewRef.current?.(view);
+      }
     };
     const poll = async () => {
       while (!stopped) {
@@ -138,6 +165,8 @@ export function ArtifactViewerFrame({ projectId, taskId, artifactId, version, th
           ref={webviewRef as unknown as Ref<HTMLElement>}
           src={viewerUrl}
           partition={ARTIFACT_VIEWER_PARTITION}
+          // Chromium's PDF viewer is a plugin: a PDF Original shows only with this on.
+          {...PLUGINS_ATTRIBUTE}
           style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }}
           data-testid="artifact-viewer-webview"
         />

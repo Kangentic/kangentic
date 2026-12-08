@@ -1,5 +1,5 @@
 import { useEffect, type CSSProperties, type ReactNode } from 'react';
-import { Activity, Brain, ChartColumn, FileDiff, GitBranch, Globe, Minus, Square, SquareTerminal, Terminal, Workflow, X } from 'lucide-react';
+import { Activity, Brain, ChartColumn, FileDiff, GitBranch, Globe, Minus, Square, SquareTerminal, Terminal, Wallpaper, Workflow, X } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
 import { POP_OUT_SURFACES } from '../../shared/pop-out/pop-out';
 import { translateText } from '../i18n/translate';
@@ -20,6 +20,7 @@ const SURFACE_ICONS: Record<PopOutKind, typeof ChartColumn> = {
   'command-terminal': SquareTerminal,
   workflows: Workflow,
   shell: Terminal,
+  artifacts: Wallpaper,
 };
 
 /**

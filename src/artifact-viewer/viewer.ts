@@ -20,6 +20,7 @@ import { CANVAS_MANIFEST_FILE, PAGE_ENTRY_FILE, isRecord, parseCanvasManifest, t
 import { ORIGINAL_FOLDER, versionFolder } from '../shared/local-artifacts';
 import {
   VIEWER_GLOBAL,
+  isViewerPdfFile,
   type ViewerCommands,
   type ViewerEvent,
   type ViewerLabels,
@@ -59,6 +60,12 @@ const KEYBOARD_ZOOM_STEP = 1.2;
 const canvas = document.getElementById('canvas') as HTMLDivElement;
 const layer = document.getElementById('layer') as HTMLDivElement;
 const page = document.getElementById('page') as HTMLIFrameElement;
+const documentFrame = document.getElementById('document') as HTMLIFrameElement;
+
+/** A page or a PDF fills the view, so the canvas keys and view commands do nothing. */
+function pageShowing(): boolean {
+  return !page.hidden || !documentFrame.hidden;
+}
 
 const token = new URLSearchParams(location.search).get('a');
 const baseUrl = token && /^[a-f0-9]{48}$/.test(token) ? `/a/${token}/` : null;
@@ -76,6 +83,9 @@ let showGeneration = 0;
 const queue: ViewerEvent[] = [];
 let waiter: ((events: ViewerEvent[]) => void) | null = null;
 let waiterTimer: number | null = null;
+let viewRestTimer: number | null = null;
+/** How long a pan or zoom rests before its view is sent. */
+const VIEW_REST_MS = 250;
 
 function settleWaiter(events: ViewerEvent[]): void {
   const resolve = waiter;
@@ -92,9 +102,20 @@ function emit(event: ViewerEvent): void {
     if (previous !== -1) queue.splice(previous, 1);
   }
   queue.push(event);
-  // A view changes on every frame of a pan or a zoom. It waits for the next
-  // other event or the poll's own timeout, so a drag is not one reply per frame.
-  if (waiter && event.type !== 'view') settleWaiter(queue.splice(0));
+  // A view changes on every frame of a pan or a zoom. It is sent once the
+  // motion rests a moment, so a drag is one reply, not one per frame, and the
+  // renderer still learns where the user stopped before a window closes.
+  if (event.type !== 'view') {
+    if (viewRestTimer !== null) window.clearTimeout(viewRestTimer);
+    viewRestTimer = null;
+    if (waiter) settleWaiter(queue.splice(0));
+    return;
+  }
+  if (viewRestTimer !== null) window.clearTimeout(viewRestTimer);
+  viewRestTimer = window.setTimeout(() => {
+    viewRestTimer = null;
+    if (waiter && queue.length > 0) settleWaiter(queue.splice(0));
+  }, VIEW_REST_MS);
 }
 
 function next(): Promise<ViewerEvent[]> {
@@ -254,12 +275,34 @@ function clearArtifact(): void {
   liveBoard = null;
   page.hidden = true;
   page.removeAttribute('src');
+  documentFrame.hidden = true;
+  documentFrame.removeAttribute('src');
   canvas.hidden = false;
+}
+
+/** A live board's middle-drag pans and its Ctrl+wheel zooms at the pointer. */
+function applyBoardGesture(entry: MountedBoard, gesture: Record<string, unknown>): void {
+  const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
+  if (gesture.kind === 'pan' && finite(gesture.dx) && finite(gesture.dy)) {
+    applyView({ x: view.x + gesture.dx, y: view.y + gesture.dy, zoom: view.zoom });
+  } else if (gesture.kind === 'zoom' && finite(gesture.deltaY) && finite(gesture.x) && finite(gesture.y)) {
+    // The board's own coordinates are unscaled; its frame is drawn at the canvas zoom.
+    const frameBounds = entry.frameBox.getBoundingClientRect();
+    const canvasBounds = canvas.getBoundingClientRect();
+    const pointerX = frameBounds.left + gesture.x * view.zoom - canvasBounds.left;
+    const pointerY = frameBounds.top + gesture.y * view.zoom - canvasBounds.top;
+    applyView(zoomAt(view, view.zoom * wheelZoomFactor(gesture.deltaY), pointerX, pointerY));
+  }
 }
 
 window.addEventListener('message', (event) => {
   const entry = mounted.find((candidate) => candidate.frame.contentWindow === event.source);
   if (!entry || !isRecord(event.data)) return;
+  if (isRecord(event.data.kngGesture)) {
+    // Only the live board's gestures move the canvas; a still board has the shield over it.
+    if (mounted.indexOf(entry) === liveBoard) applyBoardGesture(entry, event.data.kngGesture);
+    return;
+  }
   const grown = acceptBoardHeight(entry.growth, event.data.kngBoardHeight);
   if (!grown) return;
   entry.growth = grown;
@@ -322,8 +365,13 @@ async function show(request: unknown): Promise<ViewerShowResult> {
   clearArtifact();
   if (!boards) {
     canvas.hidden = true;
-    page.hidden = false;
-    page.src = `${folderUrl}${PAGE_ENTRY_FILE}`;
+    if (isViewerPdfFile(request.pdf)) {
+      documentFrame.hidden = false;
+      documentFrame.src = `${folderUrl}${encodeURIComponent(request.pdf)}`;
+    } else {
+      page.hidden = false;
+      page.src = `${folderUrl}${PAGE_ENTRY_FILE}`;
+    }
     emit({ type: 'loaded', version, kind: 'page', boards: 0 });
     return { ok: true, kind: 'page', boards: 0 };
   }
@@ -410,7 +458,7 @@ window.addEventListener('keydown', (event) => {
     event.preventDefault();
     return;
   }
-  if (!(event.ctrlKey || event.metaKey) || page.hidden === false) return;
+  if (!(event.ctrlKey || event.metaKey) || pageShowing()) return;
   if (event.key === '0') {
     applyView(homeView());
   } else if (event.key === '=' || event.key === '+') {
@@ -452,16 +500,16 @@ const viewerApi: ViewerCommands = Object.freeze({
   getView: (): ViewState => ({ ...view }),
   setView: (value: unknown): boolean => {
     const nextView = sanitizeView(value);
-    if (!nextView || page.hidden === false) return false;
+    if (!nextView || pageShowing()) return false;
     applyView(nextView);
     return true;
   },
   reset: (): void => {
-    if (page.hidden === false) return;
+    if (pageShowing()) return;
     applyView(homeView());
   },
   zoomBy: (factor: unknown): void => {
-    if (typeof factor !== 'number' || !Number.isFinite(factor) || factor <= 0 || page.hidden === false) return;
+    if (typeof factor !== 'number' || !Number.isFinite(factor) || factor <= 0 || pageShowing()) return;
     zoomAroundCenter(factor);
   },
   setLive: (index: unknown): void => {
@@ -471,3 +519,13 @@ const viewerApi: ViewerCommands = Object.freeze({
 });
 
 Object.defineProperty(window, VIEWER_GLOBAL, { value: viewerApi, writable: false, configurable: false });
+
+// Opened on its own in the default browser (a Ctrl+click in the Artifacts
+// view), no renderer drives the page, so it shows the version its `v` query
+// names. Inside the view the renderer leaves `v` off and calls `show` itself.
+const standaloneVersion = new URLSearchParams(location.search).get('v');
+if (standaloneVersion !== null) {
+  const version: unknown = standaloneVersion === 'original' ? 'original' : Number(standaloneVersion);
+  const pdf = new URLSearchParams(location.search).get('pdf');
+  void show({ version, ...(pdf !== null ? { pdf } : {}) });
+}

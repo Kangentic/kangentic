@@ -1,7 +1,7 @@
 import { create, type StateCreator } from 'zustand';
 import { refreshPinnedStore } from './hmr-store-pin';
 import { reportRendererFailure } from '../utils/renderer-failure';
-import type { LocalArtifact, LocalArtifactsChangedEvent } from '../../shared/types';
+import type { ArtifactImportFileInput, ArtifactSendInput, ArtifactSendResult, LocalArtifact, LocalArtifactsChangedEvent } from '../../shared/types';
 
 /**
  * One task's local artifacts (#1370), as main last listed them. Keyed by
@@ -39,6 +39,25 @@ interface LocalArtifactsStore {
   deleteVersion: (projectId: string, taskId: string, artifactId: string, version: number) => Promise<void>;
   deletePreviousVersions: (projectId: string, taskId: string, artifactId: string, version: number) => Promise<void>;
   deleteArtifact: (projectId: string, taskId: string, artifactId: string) => Promise<void>;
+  /**
+   * An agent working on what the view sent, per task: the session that took
+   * it and the artifact it is about. Set when a send reaches a running agent,
+   * ended at that session's turn end (`endBuilding`).
+   */
+  building: Record<string, ArtifactBuilding>;
+  /** Send notes, an Edit, or a New canvas ask. Rejects to its caller, which shows why. */
+  send: (projectId: string, taskId: string, input: ArtifactSendInput) => Promise<ArtifactSendResult>;
+  endBuilding: (projectId: string, taskId: string) => void;
+  importFile: (projectId: string, taskId: string, input: ArtifactImportFileInput) => Promise<LocalArtifact>;
+  snapshotOriginal: (projectId: string, taskId: string, url: string) => Promise<LocalArtifact>;
+}
+
+export interface ArtifactBuilding {
+  sessionId: string;
+  artifactId: string | null;
+  /** The newest version when the send went, so the view knows whether the turn saved one. */
+  latestAtSend: number | null;
+  startedAt: number;
 }
 
 export function localArtifactsKey(projectId: string, taskId: string): string {
@@ -119,6 +138,34 @@ const localArtifactsStoreInitializer: StateCreator<LocalArtifactsStore> = (set, 
   deleteArtifact: async (projectId, taskId, artifactId) => {
     await window.electronAPI.localArtifacts.delete(taskId, artifactId, projectId);
   },
+
+  building: {},
+
+  send: async (projectId, taskId, input) => {
+    const key = localArtifactsKey(projectId, taskId);
+    const artifact = input.artifactId ? get().byKey[key]?.artifacts?.find((entry) => entry.id === input.artifactId) ?? null : null;
+    const latestAtSend = artifact ? (artifact.versions[artifact.versions.length - 1]?.number ?? null) : null;
+    const result = await window.electronAPI.localArtifacts.send(taskId, input, projectId);
+    if (result.outcome === 'sent' && result.sessionId) {
+      const sessionId = result.sessionId;
+      set((state) => ({ building: { ...state.building, [key]: { sessionId, artifactId: input.artifactId, latestAtSend, startedAt: Date.now() } } }));
+    }
+    return result;
+  },
+
+  endBuilding: (projectId, taskId) => {
+    const key = localArtifactsKey(projectId, taskId);
+    set((state) => {
+      if (!state.building[key]) return state;
+      const building = { ...state.building };
+      delete building[key];
+      return { building };
+    });
+  },
+
+  importFile: async (projectId, taskId, input) => window.electronAPI.localArtifacts.importFile(taskId, input, projectId),
+
+  snapshotOriginal: async (projectId, taskId, url) => window.electronAPI.localArtifacts.snapshotOriginal(taskId, url, projectId),
 });
 
 const createLocalArtifactsStore = () => create<LocalArtifactsStore>(localArtifactsStoreInitializer);

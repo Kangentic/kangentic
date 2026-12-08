@@ -24,7 +24,7 @@ msgid "Add artifact"
 msgstr "添加产物"
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
-msgid "Agents save pages and canvases here with {toolName}."
+msgid "Agents save pages and canvases here with {SAVE_TOOL_NAME}."
 msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
@@ -41,8 +41,32 @@ msgstr "产物名称"
 msgid "Artifacts"
 msgstr "产物"
 
+#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+msgid "Artifacts stay in this project"
+msgstr ""
+
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 msgid "Back to all artifacts"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Bring in"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+msgid "Bring your own."
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
+msgid "Building v{building}"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Couldn't ask for a canvas"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Couldn't bring it in"
 msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
@@ -57,20 +81,33 @@ msgstr ""
 msgid "Couldn't load this artifact."
 msgstr ""
 
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Couldn't open the artifact"
+msgstr ""
+
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
 msgid "Couldn't open this artifact."
 msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Couldn't start the edit"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+msgid "Ctrl+click opens an artifact there."
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+msgid "Default browser."
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
 msgid "Delete"
 msgstr "删除"
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 msgid "Delete {name}?"
-msgstr ""
-
-#: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
-msgid "Delete artifact"
 msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
@@ -93,6 +130,27 @@ msgstr ""
 msgid "Delete v{versionNumber}"
 msgstr ""
 
+#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+msgid "Double-click it to try it live."
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Drawing a canvas"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+msgid "Drop a file or a link, then press Edit."
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Drop an image, a PDF or a page"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#, fuzzy
+msgid "Edit"
+msgstr "编辑"
+
 #: src/renderer/components/artifacts/ArtifactsMenu.tsx
 msgid "Edit artifacts"
 msgstr "编辑产物"
@@ -101,8 +159,33 @@ msgstr "编辑产物"
 msgid "Edit links"
 msgstr ""
 
+#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+msgid "Every save is kept as its own version."
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Full view"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+msgid "Got it"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#, fuzzy
+msgid "Held for the next agent"
+msgstr "留给下一个智能体"
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Link to bring in"
+msgstr ""
+
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
 msgid "Live"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "New canvas"
 msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
@@ -113,21 +196,46 @@ msgstr ""
 msgid "No versions"
 msgstr ""
 
+#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+msgid "Nothing goes on the web unless you ask."
+msgstr ""
+
 #: src/renderer/components/artifacts/ArtifactsChip.tsx
 msgid "Open artifact"
 msgstr "打开产物"
+
+#: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
+#, fuzzy
+msgid "Open in default browser"
+msgstr "在默认浏览器中打开"
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 #: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
 msgid "Original"
 msgstr ""
 
+#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+msgid "Pan and zoom."
+msgstr ""
+
 #: src/renderer/components/artifacts/ArtifactsField.tsx
 msgid "Paste a link to add an artifact"
 msgstr "粘贴链接以添加产物"
 
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Paste a page, claude.ai or Figma link"
+msgstr ""
+
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
 msgid "Play"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+msgid "Play a board."
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+msgid "Private."
 msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
@@ -137,6 +245,10 @@ msgstr ""
 #: src/renderer/components/artifacts/ArtifactsField.tsx
 msgid "Remove artifact"
 msgstr "移除产物"
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Removes every version ({bytes}). This can't be undone."
+msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 msgid "Removes every version before v{version} ({bytes}). This can't be undone."
@@ -158,6 +270,14 @@ msgstr ""
 msgid "Rename artifact"
 msgstr "重命名产物"
 
+#: src/renderer/components/artifacts/ArtifactsChip.tsx
+msgid "Show {countLabel}"
+msgstr ""
+
+#: src/renderer/components/artifacts/ArtifactsChip.tsx
+msgid "Show artifacts"
+msgstr ""
+
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 msgid "Terminal"
 msgstr "终端"
@@ -166,8 +286,16 @@ msgstr "终端"
 msgid "That is not a link. Paste one that starts with http or https."
 msgstr "这不是链接。请粘贴以 http 或 https 开头的地址。"
 
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "The agent's turn ended without saving a version."
+msgstr ""
+
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
 msgid "The view lost its link to this artifact."
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+msgid "The wheel pans, Ctrl+wheel zooms."
 msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
@@ -176,6 +304,10 @@ msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
 msgid "This canvas has a canvas.json the view cannot read."
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "This task's next agent gets it in its first message."
 msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
@@ -188,4 +320,8 @@ msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
 msgid "v{versionNumber}"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+msgid "Versions."
 msgstr ""

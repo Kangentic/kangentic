@@ -81,6 +81,21 @@ export function artifactFileCsp(origin: string): string {
   ].join('; ');
 }
 
+/**
+ * The policy on a PDF. Chromium's PDF viewer is a plugin, and a `sandbox`
+ * directive blocks plugins, so a PDF carries none. It is still sent as
+ * `application/pdf` with `nosniff`, so it never runs as HTML, and only the
+ * viewer may frame it.
+ */
+export function artifactPdfCsp(origin: string): string {
+  return [
+    "default-src 'none'",
+    "connect-src 'none'",
+    "form-action 'none'",
+    `frame-ancestors ${origin}`,
+  ].join('; ');
+}
+
 /** The viewer page is ours: it reads its artifact's files and frames its boards. */
 export const VIEWER_CSP = [
   "default-src 'self'",
@@ -99,7 +114,16 @@ export const VIEWER_CSP = [
  * The file's policy allows inline script, so this needs nothing more.
  */
 export function boardHeightReporter(origin: string): string {
-  return `<script>(()=>{if(window.parent===window)return;let last=-1;const post=()=>{const height=Math.ceil(document.documentElement.scrollHeight);if(height!==last){last=height;window.parent.postMessage({kngBoardHeight:height},${JSON.stringify(origin)});}};new ResizeObserver(post).observe(document.documentElement);addEventListener('load',post);post();})();</script>`;
+  const target = JSON.stringify(origin);
+  // A live board takes the pointer, so it also hands the canvas the two
+  // gestures that stay the canvas's on a live board (#1370): a middle-button
+  // drag pans and Ctrl+wheel zooms. A board that forges them moves only the view.
+  const gestures = `const send=(gesture)=>window.parent.postMessage({kngGesture:gesture},${target});`
+    + `addEventListener('wheel',(event)=>{if(!(event.ctrlKey||event.metaKey))return;event.preventDefault();send({kind:'zoom',deltaY:event.deltaY*(event.deltaMode===1?16:1),x:event.clientX,y:event.clientY});},{passive:false});`
+    + `let panning=false;addEventListener('pointerdown',(event)=>{if(event.button!==1)return;event.preventDefault();panning=true;try{event.target.setPointerCapture(event.pointerId);}catch{}});`
+    + `addEventListener('pointermove',(event)=>{if(!panning)return;send({kind:'pan',dx:event.movementX,dy:event.movementY});});`
+    + `const stop=()=>{panning=false;};addEventListener('pointerup',stop);addEventListener('pointercancel',stop);`;
+  return `<script>(()=>{if(window.parent===window)return;let last=-1;const post=()=>{const height=Math.ceil(document.documentElement.scrollHeight);if(height!==last){last=height;window.parent.postMessage({kngBoardHeight:height},${target});}};new ResizeObserver(post).observe(document.documentElement);addEventListener('load',post);post();${gestures}})();</script>`;
 }
 
 /** The HTML with the reporter before its last `</body>`, or at its end when it has none. */
@@ -192,9 +216,11 @@ export class ArtifactServer {
   private readonly generations = new Map<string, number>();
 
   private readonly fileCsp: string;
+  private readonly pdfCsp: string;
 
   private constructor(private readonly httpServer: Server, readonly port: number, private readonly options: ArtifactServerOptions) {
     this.fileCsp = artifactFileCsp(`http://127.0.0.1:${port}`);
+    this.pdfCsp = artifactPdfCsp(`http://127.0.0.1:${port}`);
   }
 
   static async start(options: ArtifactServerOptions): Promise<ArtifactServer> {
@@ -375,7 +401,8 @@ export class ArtifactServer {
     if (contentType.startsWith('text/html')) bytes = withBoardHeightReporter(bytes, this.origin);
     // No Cross-Origin-Resource-Policy here: a sandboxed board's opaque origin makes
     // every file beside it cross-origin, and the path token already gates access.
-    this.send(request, response, { bytes, contentType, csp: this.fileCsp, cacheControl, sameOriginOnly: false });
+    const csp = contentType === 'application/pdf' ? this.pdfCsp : this.fileCsp;
+    this.send(request, response, { bytes, contentType, csp, cacheControl, sameOriginOnly: false });
   }
 
   private send(request: IncomingMessage, response: ServerResponse, { bytes, contentType, csp, cacheControl, sameOriginOnly }: SendOptions): void {

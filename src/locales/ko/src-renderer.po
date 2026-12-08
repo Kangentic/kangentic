@@ -2278,6 +2278,10 @@ msgstr "이 프로젝트는 더 이상 Kangentic에 없습니다."
 msgid "This task is no longer available."
 msgstr "이 작업은 더 이상 사용할 수 없습니다."
 
+#: src/renderer/pop-out/roots/PopOutArtifactsRoot.tsx
+msgid "This task is no longer on the board"
+msgstr ""
+
 #: src/renderer/hooks/usePromptSender.ts
 #, fuzzy
 msgid "This task's next agent gets the prompt first."

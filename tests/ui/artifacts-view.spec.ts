@@ -82,12 +82,17 @@ function preConfigScript(seed: Record<string, unknown>): string {
 
 const browsers: Browser[] = [];
 
-async function bootBoard(seed: Record<string, unknown>): Promise<Page> {
+async function bootBoard(seed: Record<string, unknown>, options: { introSeen?: boolean } = {}): Promise<Page> {
   await waitForViteReady(VITE_URL);
   const browser = await chromium.launch({ headless: true });
   browsers.push(browser);
   const context = await browser.newContext({ viewport: { width: 1600, height: 1000 } });
   const page = await context.newPage();
+  if (options.introSeen === false) {
+    await page.addInitScript(() => {
+      (window as unknown as { __mockConfigOverrides: Record<string, unknown> }).__mockConfigOverrides = { artifactsIntroSeen: false };
+    });
+  }
   await page.addInitScript({ path: MOCK_SCRIPT });
   await page.addInitScript(preConfigScript(seed));
   await gotoVite(page, VITE_URL);
@@ -109,17 +114,43 @@ test.afterEach(async () => {
 });
 
 test.describe('Artifacts view', () => {
-  test('a task with no artifacts shows the empty view, and Terminal hands the body back', async () => {
+  test('a task with no artifacts shows the empty view, and Terminal puts it beside the terminal', async () => {
     test.setTimeout(30_000);
     const page = await openTaskWindow(false);
     const toggle = page.getByTestId('artifacts-view-toggle');
     await toggle.click();
     await expect(page.getByTestId('artifacts-view-empty')).toBeVisible();
+    await expect(page.getByTestId('artifacts-view')).toHaveAttribute('data-layout', 'full');
     await expect(page.getByTestId('task-detail-body-slot')).toHaveAttribute('inert', '');
 
+    // Split keeps the view and hands the terminal back beside it; Full view covers it again.
     await page.getByTestId('artifacts-view-terminal').click();
-    await expect(page.getByTestId('artifacts-view')).toHaveCount(0);
+    await expect(page.getByTestId('artifacts-view')).toHaveAttribute('data-layout', 'split');
     await expect(page.getByTestId('task-detail-body-slot')).not.toHaveAttribute('inert', '');
+    await page.getByTestId('artifacts-view-full').click();
+    await expect(page.getByTestId('artifacts-view')).toHaveAttribute('data-layout', 'full');
+  });
+
+  test('the first open shows the intro card once, and Escape puts it away for good', async () => {
+    test.setTimeout(30_000);
+    const page = await bootBoard({}, { introSeen: false });
+    await page.locator('[data-task-id="task-art"]').getByText('Artifacts task').first().click();
+    await page.getByTestId('task-detail-dialog').waitFor({ state: 'visible', timeout: 5000 });
+    await page.getByTestId('artifacts-view-toggle').click();
+    await expect(page.getByTestId('artifacts-intro-card')).toBeVisible();
+    await expect(page.getByTestId('artifacts-intro-dismiss')).toBeFocused();
+
+    // Escape takes the card and nothing else: the task window stays.
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('artifacts-intro')).toHaveCount(0);
+    await expect(page.getByTestId('task-detail-dialog')).toBeVisible();
+    await expect.poll(() => page.evaluate(async () => (await window.electronAPI.config.get()).artifactsIntroSeen)).toBe(true);
+
+    // Never again, on the next open of the view.
+    await page.getByTestId('artifacts-view-toggle').click();
+    await page.getByTestId('artifacts-view-toggle').click();
+    await expect(page.getByTestId('artifacts-view')).toBeVisible();
+    await expect(page.getByTestId('artifacts-intro')).toHaveCount(0);
   });
 
   test('an artifact opens on its newest version, and a version delete is confirmed', async () => {
@@ -230,7 +261,11 @@ test.describe('Artifacts view', () => {
       await expect(page.getByTestId('artifact-delete-previous')).toHaveCount(0);
     });
 
-    await test.step('Delete artifact asks by name, then the overview keeps the other artifact', async () => {
+    await test.step('Delete in the name menu asks by name, then the overview keeps the other artifact', async () => {
+      await page.keyboard.press('Escape');
+      await expect(menu).toHaveCount(0);
+      await page.getByTestId('artifacts-view-name').click();
+      await expect(page.getByTestId('artifact-name-menu')).toBeVisible();
       await page.getByTestId('artifact-delete').click();
       await expect(confirm).toContainText('Delete Pricing page?');
       await page.getByTestId('artifact-delete-confirm-confirm').click();

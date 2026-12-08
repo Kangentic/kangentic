@@ -65,4 +65,11 @@ declare global {
  */
 export const ALLOW_POPUPS_ATTRIBUTE = { allowpopups: '' } as unknown as { allowpopups?: boolean };
 
+/**
+ * `plugins`, for the same reason as `allowpopups`: a boolean is dropped, a
+ * string renders. The Artifacts view's viewer needs it, because Chromium's PDF
+ * viewer is a plugin and a PDF Original shows only with it on.
+ */
+export const PLUGINS_ATTRIBUTE = { plugins: '' } as unknown as { plugins?: boolean };
+
 export type {};

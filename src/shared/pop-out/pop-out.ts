@@ -16,9 +16,9 @@ import type { LocalizedText } from '../i18n/text';
 // Type-only, so the types.ts -> pop-out.ts import cycle stays erased at runtime.
 import type { GitDiffRange, GitDiffScope, GitDiffStatus, ShellPaneOwner } from '../types';
 
-export type PopOutKind = 'stats' | 'changes' | 'browser' | 'monitor' | 'changes-file' | 'knowledge-graph' | 'command-terminal' | 'workflows' | 'shell';
+export type PopOutKind = 'stats' | 'changes' | 'browser' | 'monitor' | 'changes-file' | 'knowledge-graph' | 'command-terminal' | 'workflows' | 'shell' | 'artifacts';
 
-export const POPOUT_KINDS: readonly PopOutKind[] = ['stats', 'changes', 'browser', 'monitor', 'changes-file', 'knowledge-graph', 'command-terminal', 'workflows', 'shell'];
+export const POPOUT_KINDS: readonly PopOutKind[] = ['stats', 'changes', 'browser', 'monitor', 'changes-file', 'knowledge-graph', 'command-terminal', 'workflows', 'shell', 'artifacts'];
 
 export function isPopOutKind(value: string): value is PopOutKind {
   return (POPOUT_KINDS as readonly string[]).includes(value);
@@ -129,6 +129,7 @@ export interface PopOutParamsByKind {
   workflows: PopOutWorkflowsParams;
   /** `taskId` names the shell's owner: see `shellPopOutParams`. */
   shell: PopOutTaskParams;
+  artifacts: PopOutTaskParams;
 }
 
 /**
@@ -532,6 +533,18 @@ export const POP_OUT_SURFACES: Readonly<Record<PopOutKind, PopOutSurfaceMeta>> =
       IPC.AGENT_LIST_CHANGED,
       ...DICTATION_CHANNELS,
     ],
+  },
+  // A task's Artifacts view (#1370) in a window of its own. The in-app view
+  // does not mount while it is open, and comes back when it closes.
+  artifacts: {
+    kind: 'artifacts',
+    scope: 'task',
+    title: msg`Artifacts`,
+    defaultBounds: { width: 1200, height: 820 },
+    minSize: { width: 640, height: 420 },
+    // The canvas viewer is a `<webview>`.
+    needsWebview: true,
+    channels: [IPC.ARTIFACTS_CHANGED, IPC.CONFIG_CHANGED, ...DICTATION_CHANNELS],
   },
   // The shell pane beside a task's agent or a Command Terminal's (#1302). The
   // in-app pane hides while this window is open, and the shell keeps running

@@ -40,9 +40,11 @@ const ICON_STORIES: Readonly<Record<string, IconStory>> = {
   Wallpaper: {
     story: 'the Artifacts view and its settings',
     files: [
+      'components/artifacts/ArtifactsChip.tsx',
       'components/artifacts/view/ArtifactsView.tsx',
       'components/dialogs/task-detail/TaskDetailHeader.tsx',
       'components/settings/AppSettingsPanel.tsx',
+      'pop-out/PopOutWindowFrame.tsx',
     ],
   },
   Tag: { story: 'task labels', files: ['components/dialogs/board-manager/ConditionList.tsx'] },

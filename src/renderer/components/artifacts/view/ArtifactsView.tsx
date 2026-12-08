@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowLeft, FileText, LayoutDashboard, Pencil, SquareTerminal, Wallpaper } from 'lucide-react';
+import { ArrowLeft, Expand, FileUp, Link2, Loader2, Pencil, PenTool, SquarePlus, SquareTerminal, Wallpaper } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useSessionStore } from '../../../stores/session-store';
 import { localArtifactsKey, useLocalArtifactsStore } from '../../../stores/local-artifacts-store';
@@ -13,17 +13,25 @@ import { formatPublishTime, formatTimeAgo } from '../../../lib/datetime';
 import { ConfirmDialog } from '../../dialogs/ConfirmDialog';
 import { Tooltip } from '../../Tooltip';
 import { ArtifactPlatformLogo } from '../../VendorMark';
+import { PopOutButton } from '../../../pop-out/PopOutButton';
 import { useArtifactAccountNames } from '../useArtifactAccountNames';
 import { listArtifacts } from '../../../../shared/task-artifacts';
-import { THEME_BASES, type LocalArtifact, type Task } from '../../../../shared/types';
-import type { ViewerVersionRef } from '../../../../shared/artifact-viewer-protocol';
+import { isActive, requiresUserInteraction } from '../../../../shared/activity-state';
+import { THEME_BASES, type ArtifactSendInput, type ArtifactsPlace, type LocalArtifact, type Task } from '../../../../shared/types';
+import type { ViewerVersionRef, ViewerViewState } from '../../../../shared/artifact-viewer-protocol';
 import { ArtifactViewerFrame } from './ArtifactViewerFrame';
-import { ArtifactVersionMenu, type ArtifactDeleteRequest } from './ArtifactVersionMenu';
+import { ArtifactNameMenu, ArtifactVersionMenu, type ArtifactDeleteRequest } from './ArtifactVersionMenu';
 import { artifactBytes, shownVersion, versionsBytes } from './artifacts-view-model';
 import { latestVersion, versionsBefore } from '../../../../shared/local-artifacts';
+import { fileToBase64 } from './file-to-base64';
+import { ArtifactsIntroCard } from './ArtifactsIntroCard';
+import { reportRendererFailure } from '../../../utils/renderer-failure';
 
 /** The MCP tool an agent saves with, quoted as written in every language. */
 const SAVE_TOOL_NAME = 'kangentic_artifact_save';
+
+/** How the view sits: over the window body, beside the terminal, or in a window of its own. */
+export type ArtifactsViewLayout = 'full' | 'split' | 'window';
 
 interface ArtifactsViewProps {
   task: Task;
@@ -31,24 +39,88 @@ interface ArtifactsViewProps {
   projectId: string;
   /** The window is on screen. A hidden one drops the viewer and its poll. */
   showing: boolean;
-  /** Back to the terminal: the same toggle as the header button. */
-  onClose: () => void;
+  layout: ArtifactsViewLayout;
+  /** Full and Split switch with the corner button. Absent in a window of its own. */
+  onLayoutChange?: (layout: 'full' | 'split') => void;
   /** Opens the task's edit form at its Artifacts field, where links are added and named. */
-  onEditLinks: () => void;
+  onEditLinks?: () => void;
+}
+
+const HEADER_BUTTON_CLASS = 'flex flex-shrink-0 items-center gap-1.5 whitespace-nowrap rounded px-2 py-1 text-xs text-fg-tertiary transition-colors hover:bg-surface-hover hover:text-fg';
+
+/** Which artifact is open and where, in the session store, or for a window of its own in local state. */
+function useArtifactsPlacement(taskId: string, detached: boolean) {
+  const storedSelected = useSessionStore((state) => state.artifactsSelected[taskId] ?? null);
+  const storedPlace = useSessionStore((state) => state.artifactsPlace[taskId] ?? null);
+  const setStoredSelected = useSessionStore((state) => state.setArtifactsSelected);
+  const setStoredPlace = useSessionStore((state) => state.setArtifactsPlace);
+  // A window of its own is another renderer: writing the session store there
+  // would save over the main window's view state for this task.
+  const [localSelected, setLocalSelected] = useState<string | null>(null);
+  const [localPlace, setLocalPlace] = useState<ArtifactsPlace | null>(null);
+  const select = useCallback((artifactId: string | null) => {
+    if (detached) setLocalSelected(artifactId);
+    else setStoredSelected(taskId, artifactId);
+  }, [detached, setStoredSelected, taskId]);
+  const place = useCallback((next: ArtifactsPlace) => {
+    if (detached) setLocalPlace(next);
+    else setStoredPlace(taskId, next);
+  }, [detached, setStoredPlace, taskId]);
+  return {
+    selectedId: detached ? localSelected : storedSelected,
+    savedPlace: detached ? localPlace : storedPlace,
+    select,
+    place,
+  };
 }
 
 /**
- * A task's artifacts over the whole window body (#1370): the overview of every
- * local page and canvas and every linked artifact, or one local artifact in the
- * canvas viewer with its version menu. It is the header's one artifacts control:
- * the links the old header menu listed are cards here, with Edit links.
+ * Ends the view's building state at the turn end of the session that took the
+ * send: once it has worked and then waits for the person, or once it is gone.
  */
-export function ArtifactsView({ task, projectId, showing, onClose, onEditLinks }: ArtifactsViewProps) {
+function useBuildingEnd(projectId: string, taskId: string) {
+  const key = localArtifactsKey(projectId, taskId);
+  const building = useLocalArtifactsStore((state) => state.building[key] ?? null);
+  const sessionId = building?.sessionId ?? null;
+  const activity = useSessionStore((state) => (sessionId ? state.sessionActivity[sessionId] : undefined));
+  const sessionGone = useSessionStore((state) => {
+    if (!sessionId) return false;
+    const session = state.sessions.find((entry) => entry.id === sessionId);
+    return !session || session.status === 'exited' || session.status === 'suspended';
+  });
+  const workedRef = useRef(false);
+  useEffect(() => {
+    workedRef.current = false;
+  }, [sessionId]);
+  useEffect(() => {
+    if (!building) return;
+    if (isActive(activity)) workedRef.current = true;
+    if (sessionGone || (workedRef.current && requiresUserInteraction(activity))) {
+      useLocalArtifactsStore.getState().endBuilding(projectId, taskId);
+    }
+  }, [activity, building, projectId, sessionGone, taskId]);
+  return building;
+}
+
+/**
+ * A task's artifacts (#1370): the overview of every local page and canvas and
+ * every linked artifact, or one local artifact in the canvas viewer with its
+ * version menu. Over the window body (Full), beside the terminal (Split), or in
+ * a window of its own.
+ */
+export function ArtifactsView({ task, projectId, showing, layout, onLayoutChange, onEditLinks }: ArtifactsViewProps) {
+  const { t } = useLingui();
   const key = localArtifactsKey(projectId, task.id);
   const entry = useLocalArtifactsStore((state) => state.byKey[key]);
-  const selectedId = useSessionStore((state) => state.artifactsSelected[task.id] ?? null);
-  const setArtifactsSelected = useSessionStore((state) => state.setArtifactsSelected);
+  const detached = layout === 'window';
+  const { selectedId, savedPlace, select, place } = useArtifactsPlacement(task.id, detached);
   const theme = useConfigStore((state) => THEME_BASES[shownTheme(state)]);
+  const building = useBuildingEnd(projectId, task.id);
+  const showIntro = useConfigStore((state) => !state.loading && !state.config.artifactsIntroSeen);
+  const dismissIntro = useCallback(() => {
+    void useConfigStore.getState().updateConfig({ artifactsIntroSeen: true })
+      .catch((error: unknown) => { reportRendererFailure('artifacts', 'intro_seen', error); });
+  }, []);
 
   useEffect(() => {
     const store = useLocalArtifactsStore.getState();
@@ -62,23 +134,45 @@ export function ArtifactsView({ task, projectId, showing, onClose, onEditLinks }
   // A selection that no longer exists (deleted here, by an agent, or in another
   // window) falls back to the overview once the list has answered.
   useEffect(() => {
-    if (artifacts && selectedId && !selected) setArtifactsSelected(task.id, null);
-  }, [artifacts, selectedId, selected, setArtifactsSelected, task.id]);
+    if (artifacts && selectedId && !selected) select(null);
+  }, [artifacts, selectedId, selected, select]);
 
-  const terminalButton = (
-    <button
-      type="button"
-      onClick={onClose}
-      className="flex items-center gap-1.5 rounded px-2 py-1 text-xs text-fg-tertiary transition-colors hover:bg-surface-hover hover:text-fg"
-      data-testid="artifacts-view-terminal"
-    >
-      <SquareTerminal size={14} aria-hidden="true" />
-      <Trans>Terminal</Trans>
-    </button>
+  // A new artifact the person brought, or an agent's first save after New canvas, opens.
+  const knownIdsRef = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (!artifacts) return;
+    const ids = new Set(artifacts.map((artifact) => artifact.id));
+    const known = knownIdsRef.current;
+    knownIdsRef.current = ids;
+    if (!known || selectedId) return;
+    const added = artifacts.find((artifact) => !known.has(artifact.id));
+    if (added) select(added.id);
+  }, [artifacts, select, selectedId]);
+
+  const corner = detached ? null : (
+    <>
+      {layout === 'full' ? (
+        <button type="button" onClick={() => onLayoutChange?.('split')} className={HEADER_BUTTON_CLASS} data-testid="artifacts-view-terminal">
+          <SquareTerminal size={14} aria-hidden="true" />
+          <Trans>Terminal</Trans>
+        </button>
+      ) : (
+        <button type="button" onClick={() => onLayoutChange?.('full')} className={HEADER_BUTTON_CLASS} data-testid="artifacts-view-full">
+          <Expand size={14} aria-hidden="true" />
+          <Trans>Full view</Trans>
+        </button>
+      )}
+      <span className="mx-0.5 h-4 w-px bg-edge" aria-hidden="true" />
+      <PopOutButton kind="artifacts" params={{ taskId: task.id, projectId }} />
+    </>
   );
 
+  const rootClass = layout === 'full'
+    ? 'absolute inset-0 z-10 flex flex-col bg-surface'
+    : 'relative flex h-full min-h-0 min-w-0 flex-1 flex-col bg-surface';
+
   return (
-    <div className="absolute inset-0 z-10 flex flex-col bg-surface" data-testid="artifacts-view">
+    <div className={rootClass} data-testid="artifacts-view" data-layout={layout}>
       {selected ? (
         <ArtifactDetail
           key={selected.id}
@@ -87,8 +181,11 @@ export function ArtifactsView({ task, projectId, showing, onClose, onEditLinks }
           artifact={selected}
           showing={showing}
           theme={theme}
-          onBack={() => setArtifactsSelected(task.id, null)}
-          trailing={terminalButton}
+          building={building && building.artifactId === selected.id ? building : null}
+          initialView={savedPlace && savedPlace.artifactId === selected.id ? { x: savedPlace.x, y: savedPlace.y, zoom: savedPlace.zoom } : null}
+          onView={(view) => place({ artifactId: selected.id, ...view })}
+          onBack={() => select(null)}
+          trailing={corner}
         />
       ) : (
         <>
@@ -96,75 +193,184 @@ export function ArtifactsView({ task, projectId, showing, onClose, onEditLinks }
             <Wallpaper size={14} className="text-fg-muted" aria-hidden="true" />
             <span className="text-xs font-medium text-fg"><Trans>Artifacts</Trans></span>
             <div className="flex-1" />
-            <button
-              type="button"
-              onClick={onEditLinks}
-              className="flex items-center gap-1.5 rounded px-2 py-1 text-xs text-fg-tertiary transition-colors hover:bg-surface-hover hover:text-fg"
-              data-testid="artifacts-view-edit-links"
-            >
-              <Pencil size={14} aria-hidden="true" />
-              <Trans>Edit links</Trans>
-            </button>
-            {terminalButton}
+            {onEditLinks && (
+              <button type="button" onClick={onEditLinks} className={HEADER_BUTTON_CLASS} data-testid="artifacts-view-edit-links">
+                <Pencil size={14} aria-hidden="true" />
+                <Trans>Edit links</Trans>
+              </button>
+            )}
+            {corner}
           </div>
           <ArtifactsOverview
             task={task}
+            projectId={projectId}
             artifacts={artifacts}
             failed={entry?.failed ?? false}
-            onOpen={(artifactId) => setArtifactsSelected(task.id, artifactId)}
+            newCanvasBuilding={building !== null && building.artifactId === null}
+            onOpen={(artifactId) => select(artifactId)}
+            emptyHint={t`Agents save pages and canvases here with ${SAVE_TOOL_NAME}.`}
           />
         </>
       )}
+      {showIntro && showing && <ArtifactsIntroCard onDismiss={dismissIntro} />}
     </div>
   );
 }
 
+/**
+ * Report a send that reached no running agent; a pasted one shows in the
+ * terminal. Its text comes translated from the caller: the `t` macro compiles
+ * only where `useLingui()` binds it, and a `t` passed in as a parameter is
+ * called raw and returns nothing.
+ */
+function toastHeld(text: { title: string; message: string }): void {
+  useToastStore.getState().addToast({ ...text, variant: 'info' });
+}
+
 interface ArtifactsOverviewProps {
   task: Task;
+  projectId: string;
   artifacts: LocalArtifact[] | null;
   failed: boolean;
+  newCanvasBuilding: boolean;
   onOpen: (artifactId: string) => void;
+  emptyHint: string;
 }
 
 const CARD_CLASS = 'flex min-w-0 items-center gap-3 rounded-md border border-edge bg-surface-raised px-3 py-2.5 text-left transition-colors hover:border-accent/40 hover:bg-surface-hover';
 
-function ArtifactsOverview({ task, artifacts, failed, onOpen }: ArtifactsOverviewProps) {
+function ArtifactsOverview({ task, projectId, artifacts, failed, newCanvasBuilding, onOpen, emptyHint }: ArtifactsOverviewProps) {
   const { t } = useLingui();
   const accountNameOf = useArtifactAccountNames(task.artifacts);
   const links = useMemo(() => listArtifacts(task.artifacts ?? [], accountNameOf), [task.artifacts, accountNameOf]);
   const opener = useLinkOpener(task.id);
   const local = artifacts ?? [];
+  const [dragOver, setDragOver] = useState(false);
+  const [bringing, setBringing] = useState(false);
+  const [link, setLink] = useState('');
+
+  const bringIn = async (work: () => Promise<LocalArtifact>) => {
+    setBringing(true);
+    try {
+      const artifact = await work();
+      onOpen(artifact.id);
+    } catch (error) {
+      // report-ok: main's IPC wrap reports a handler's rejection; the toast says why it failed.
+      useToastStore.getState().addToast({ title: t`Couldn't bring it in`, ...ipcFailureToastFields(error), variant: 'error' });
+    } finally {
+      setBringing(false);
+    }
+  };
+
+  const onDrop = (event: DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    setDragOver(false);
+    const file = event.dataTransfer.files[0];
+    if (file) {
+      void bringIn(async () => useLocalArtifactsStore.getState().importFile(projectId, task.id, { fileName: file.name, dataBase64: await fileToBase64(file) }));
+      return;
+    }
+    const dropped = event.dataTransfer.getData('text/uri-list') || event.dataTransfer.getData('text/plain');
+    if (dropped.trim()) void bringIn(() => useLocalArtifactsStore.getState().snapshotOriginal(projectId, task.id, dropped.trim().split(/\s+/)[0]));
+  };
+
+  const onDragOver = (event: DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    if (!dragOver) setDragOver(true);
+  };
+
+  const newCanvas = async () => {
+    try {
+      const input: ArtifactSendInput = { kind: 'new-canvas', artifactId: null, version: null, notes: [] };
+      const result = await useLocalArtifactsStore.getState().send(projectId, task.id, input);
+      if (result.outcome === 'held') toastHeld({ title: t`Held for the next agent`, message: t`This task's next agent gets it in its first message.` });
+    } catch (error) {
+      // report-ok: main's IPC wrap reports a handler's rejection; the toast says why it failed.
+      useToastStore.getState().addToast({ title: t`Couldn't ask for a canvas`, ...ipcFailureToastFields(error), variant: 'error' });
+    }
+  };
+
+  const submitLink = () => {
+    const value = link.trim();
+    if (!value) return;
+    setLink('');
+    void bringIn(() => useLocalArtifactsStore.getState().snapshotOriginal(projectId, task.id, value));
+  };
+
+  const dropProps = { onDragOver, onDragLeave: () => setDragOver(false), onDrop };
 
   if (artifacts !== null && local.length === 0 && links.length === 0) {
-    const toolName = SAVE_TOOL_NAME;
     return (
-      <div className="flex flex-1 flex-col items-center justify-center gap-2 px-6 text-center" data-testid="artifacts-view-empty">
+      <div className="flex flex-1 flex-col items-center justify-center gap-4 px-6 text-center" data-testid="artifacts-view-empty" {...dropProps}>
         <Wallpaper size={28} className="text-fg-faint" aria-hidden="true" />
-        <p className="text-sm font-medium text-fg"><Trans>No artifacts yet</Trans></p>
-        <p className="text-sm text-fg-muted">{t`Agents save pages and canvases here with ${toolName}.`}</p>
+        <div className="flex flex-col gap-1">
+          <p className="text-sm font-medium text-fg"><Trans>No artifacts yet</Trans></p>
+          <p className="text-sm text-fg-muted">{emptyHint}</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => void newCanvas()}
+          disabled={newCanvasBuilding}
+          className="flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-accent-fg transition-colors hover:bg-accent/90 disabled:opacity-60"
+          data-testid="artifacts-view-new-canvas"
+        >
+          {newCanvasBuilding ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <SquarePlus size={14} aria-hidden="true" />}
+          {newCanvasBuilding ? <Trans>Drawing a canvas</Trans> : <Trans>New canvas</Trans>}
+        </button>
+        <div
+          className={`flex w-full max-w-md flex-col items-center gap-1 rounded-md border border-dashed px-4 py-5 transition-colors ${dragOver ? 'border-accent bg-accent/5' : 'border-edge'}`}
+          data-testid="artifacts-view-drop-zone"
+          data-drag-over={dragOver ? 'true' : undefined}
+        >
+          {bringing ? <Loader2 size={18} className="animate-spin text-fg-muted" aria-hidden="true" /> : <FileUp size={18} className="text-fg-muted" aria-hidden="true" />}
+          <p className="text-xs text-fg-tertiary"><Trans>Drop an image, a PDF or a page</Trans></p>
+        </div>
+        <form
+          className="flex w-full max-w-md items-center gap-2"
+          onSubmit={(event) => { event.preventDefault(); submitLink(); }}
+        >
+          <span className="flex min-w-0 flex-1 items-center gap-2 rounded-md border border-edge-input bg-surface-control px-2">
+            <Link2 size={14} className="flex-shrink-0 text-fg-faint" aria-hidden="true" />
+            <input
+              type="text"
+              value={link}
+              onChange={(event) => setLink(event.target.value)}
+              placeholder={t`Paste a page, claude.ai or Figma link`}
+              aria-label={t`Link to bring in`}
+              className="min-w-0 flex-1 bg-transparent py-1.5 text-xs text-fg outline-none placeholder:text-fg-faint"
+              data-testid="artifacts-view-link-input"
+              disabled={bringing}
+            />
+          </span>
+          <button type="submit" disabled={bringing || link.trim() === ''} className="rounded-md border border-edge px-2.5 py-1.5 text-xs text-fg-secondary transition-colors hover:bg-surface-hover disabled:opacity-50" data-testid="artifacts-view-link-submit">
+            <Trans>Bring in</Trans>
+          </button>
+        </form>
       </div>
     );
   }
 
   return (
-    <div className="flex-1 overflow-y-auto p-4" data-testid="artifacts-view-overview">
+    <div className={`flex-1 overflow-y-auto p-4 ${dragOver ? 'bg-accent/5' : ''}`} data-testid="artifacts-view-overview" {...dropProps}>
       {failed && (
         <p className="mb-3 text-xs text-danger" role="alert"><Trans>Couldn't list this task's artifacts.</Trans></p>
       )}
       <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-2">
         {local.map((artifact) => {
           const latest = latestVersion(artifact);
-          const Icon = artifact.kind === 'canvas' ? LayoutDashboard : FileText;
           return (
             <button
               key={artifact.id}
               type="button"
-              onClick={() => onOpen(artifact.id)}
+              onClick={(event) => {
+                if (event.ctrlKey || event.metaKey) void openInDefaultBrowser(projectId, task.id, artifact, t`Couldn't open the artifact`);
+                else onOpen(artifact.id);
+              }}
               className={CARD_CLASS}
               data-testid="artifacts-view-card"
               data-artifact-id={artifact.id}
             >
-              <Icon size={16} className="flex-shrink-0 text-fg-muted" aria-hidden="true" />
+              <Wallpaper size={16} className="flex-shrink-0 text-fg-muted" aria-hidden="true" />
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="truncate text-xs font-medium text-fg">{artifact.name}</span>
                 <span className="flex items-baseline gap-2 text-[11px] text-fg-faint">
@@ -205,29 +411,69 @@ function ArtifactsOverview({ task, artifacts, failed, onOpen }: ArtifactsOvervie
   );
 }
 
+/** A local artifact in the default browser, at its loopback address, as a page with no comment box. */
+async function openInDefaultBrowser(projectId: string, taskId: string, artifact: LocalArtifact, failedTitle: string, version?: ViewerVersionRef): Promise<void> {
+  const shown = version ?? latestVersion(artifact) ?? 'original';
+  try {
+    const { viewerUrl } = await window.electronAPI.localArtifacts.urls(taskId, artifact.id, projectId);
+    const url = new URL(viewerUrl);
+    url.searchParams.set('v', String(shown));
+    if (shown === 'original' && artifact.original?.kind === 'pdf' && artifact.original.file) url.searchParams.set('pdf', artifact.original.file);
+    await window.electronAPI.shell.openExternal(url.href);
+  } catch (error) {
+    // report-ok: main's IPC wrap reports a handler's rejection; the toast says why it failed.
+    useToastStore.getState().addToast({ title: failedTitle, ...ipcFailureToastFields(error), variant: 'error' });
+  }
+}
+
 interface ArtifactDetailProps {
   task: Task;
   projectId: string;
   artifact: LocalArtifact;
   showing: boolean;
   theme: 'dark' | 'light';
+  building: { latestAtSend: number | null } | null;
+  initialView: ViewerViewState | null;
+  onView: (view: ViewerViewState) => void;
   onBack: () => void;
   trailing: ReactNode;
 }
 
-function ArtifactDetail({ task, projectId, artifact, showing, theme, onBack, trailing }: ArtifactDetailProps) {
+function ArtifactDetail({ task, projectId, artifact, showing, theme, building, initialView, onView, onBack, trailing }: ArtifactDetailProps) {
   const { t } = useLingui();
   const [picked, setPicked] = useState<ViewerVersionRef | null>(null);
   const [pendingDelete, setPendingDelete] = useState<ArtifactDeleteRequest | null>(null);
   const shown = shownVersion(artifact, picked);
   const latest = latestVersion(artifact);
+  // The view's first place, read once per artifact: later saves of the place must not re-show it.
+  const [firstView] = useState(initialView);
 
   // A new save moves the view to it: an agent answering notes shows its answer.
   const lastLatestRef = useRef(latest);
   useEffect(() => {
-    if (latest !== null && lastLatestRef.current !== null && latest > lastLatestRef.current) setPicked(null);
+    if (latest !== null && (lastLatestRef.current === null || latest > lastLatestRef.current)) setPicked(null);
     lastLatestRef.current = latest;
   }, [latest]);
+
+  // A turn that ended with no new version says so, in place of the version it promised.
+  // Adjusted while rendering, when the building state changes, rather than in an effect.
+  const [noVersion, setNoVersion] = useState(false);
+  const [previousBuilding, setPreviousBuilding] = useState(building);
+  if (previousBuilding !== building) {
+    setPreviousBuilding(building);
+    if (building) setNoVersion(false);
+    else if (previousBuilding && (latest ?? 0) <= (previousBuilding.latestAtSend ?? 0)) setNoVersion(true);
+  }
+
+  const edit = async () => {
+    try {
+      const result = await useLocalArtifactsStore.getState().send(projectId, task.id, { kind: 'edit', artifactId: artifact.id, version: 'original', notes: [] });
+      if (result.outcome === 'held') toastHeld({ title: t`Held for the next agent`, message: t`This task's next agent gets it in its first message.` });
+    } catch (error) {
+      // report-ok: main's IPC wrap reports a handler's rejection; the toast says why it failed.
+      useToastStore.getState().addToast({ title: t`Couldn't start the edit`, ...ipcFailureToastFields(error), variant: 'error' });
+    }
+  };
 
   const confirmText = (() => {
     if (!pendingDelete) return null;
@@ -248,7 +494,12 @@ function ArtifactDetail({ task, projectId, artifact, showing, theme, onBack, tra
     }
     const name = artifact.name;
     const bytes = formatBytes(artifactBytes(artifact));
-    return { title: t`Delete ${name}?`, message: t`Removes the original and every version (${bytes}). This can't be undone.` };
+    return {
+      title: t`Delete ${name}?`,
+      message: artifact.original
+        ? t`Removes the original and every version (${bytes}). This can't be undone.`
+        : t`Removes every version (${bytes}). This can't be undone.`,
+    };
   })();
 
   const runDelete = async (request: ArtifactDeleteRequest) => {
@@ -264,6 +515,17 @@ function ArtifactDetail({ task, projectId, artifact, showing, theme, onBack, tra
     }
   };
 
+  // One slot after the name [40]: Edit while there is only the Original, then
+  // the version chip, which a version being drawn takes over with a spinner.
+  // Before v1 there is nothing to pick, so there is no chip until a build starts.
+  const buildingVersion = building ? artifact.nextVersion : null;
+  const editButton = latest === null && artifact.original && !building ? (
+    <button type="button" onClick={() => void edit()} className={HEADER_BUTTON_CLASS} data-testid="artifacts-view-edit">
+      <PenTool size={14} aria-hidden="true" />
+      <Trans>Edit</Trans>
+    </button>
+  ) : null;
+
   return (
     <>
       <div className="flex h-10 flex-shrink-0 items-center gap-2 border-b border-edge px-3">
@@ -278,8 +540,28 @@ function ArtifactDetail({ task, projectId, artifact, showing, theme, onBack, tra
             <ArrowLeft size={14} aria-hidden="true" />
           </button>
         </Tooltip>
-        <span className="min-w-0 truncate text-xs font-medium text-fg" data-testid="artifacts-view-name">{artifact.name}</span>
-        <ArtifactVersionMenu artifact={artifact} shown={shown} onPick={setPicked} onDelete={setPendingDelete} confirming={pendingDelete !== null} />
+        <ArtifactNameMenu
+          name={artifact.name}
+          onOpenInBrowser={() => void openInDefaultBrowser(projectId, task.id, artifact, t`Couldn't open the artifact`, shown ?? undefined)}
+          onDelete={() => setPendingDelete({ kind: 'artifact' })}
+          confirming={pendingDelete?.kind === 'artifact'}
+        />
+        {editButton}
+        {(artifact.versions.length > 0 || buildingVersion !== null) && (
+          <ArtifactVersionMenu
+            artifact={artifact}
+            shown={shown}
+            onPick={setPicked}
+            onDelete={setPendingDelete}
+            confirming={pendingDelete !== null && pendingDelete.kind !== 'artifact'}
+            building={buildingVersion}
+          />
+        )}
+        {noVersion && !building && (
+          <span className="truncate text-xs text-danger" role="status" data-testid="artifacts-view-no-version">
+            <Trans>The agent's turn ended without saving a version.</Trans>
+          </span>
+        )}
         <div className="flex-1" />
         {trailing}
       </div>
@@ -288,7 +570,17 @@ function ArtifactDetail({ task, projectId, artifact, showing, theme, onBack, tra
           <Trans>This artifact has no versions left.</Trans>
         </div>
       ) : showing ? (
-        <ArtifactViewerFrame key={localArtifactsKey(projectId, artifact.id)} projectId={projectId} taskId={task.id} artifactId={artifact.id} version={shown} theme={theme} />
+        <ArtifactViewerFrame
+          key={localArtifactsKey(projectId, artifact.id)}
+          projectId={projectId}
+          taskId={task.id}
+          artifactId={artifact.id}
+          version={shown}
+          pdf={artifact.original?.kind === 'pdf' ? artifact.original.file ?? null : null}
+          theme={theme}
+          initialView={firstView}
+          onView={onView}
+        />
       ) : (
         <div className="flex-1" />
       )}
@@ -302,6 +594,7 @@ function ArtifactDetail({ task, projectId, artifact, showing, theme, onBack, tra
           confirmLabel={t`Delete`}
           variant="danger"
           testId="artifact-delete-confirm"
+          focusConfirm
           onConfirm={() => {
             const request = pendingDelete;
             setPendingDelete(null);

@@ -1002,6 +1002,69 @@ export interface LocalArtifactUrls {
   viewerUrl: string;
 }
 
+/** A rectangle on one board, in the board's own CSS pixels. */
+export interface ArtifactNoteRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** One numbered note a person left on an artifact in the Artifacts view. */
+export interface ArtifactNoteInput {
+  number: number;
+  text: string;
+  /** The board it marks (0-based), or null for a note on the whole artifact or a page. */
+  board: number | null;
+  /** The board's title, as the canvas names it. */
+  boardTitle?: string;
+  /** The element a click picked: a CSS selector and the start of its text. */
+  selector?: string;
+  elementText?: string;
+  /** What a drag drew, or the picked element's box. */
+  rect?: ArtifactNoteRect;
+}
+
+/**
+ * What the Artifacts view sends an agent. The text an agent reads is built in
+ * main, in English: `notes` asks for the next version, `edit` for v1 from the
+ * Original, and `new-canvas` for a first canvas.
+ */
+export interface ArtifactSendInput {
+  kind: 'notes' | 'edit' | 'new-canvas';
+  /** The artifact the message is about. Null only for `new-canvas`. */
+  artifactId: string | null;
+  /** The version the notes were written on. */
+  version: number | 'original' | null;
+  notes: ArtifactNoteInput[];
+  /** The view with the marks drawn on it, as PNG base64, when it showed a canvas or page. */
+  capturePngBase64?: string;
+}
+
+export interface ArtifactSendResult {
+  /** Pasted into a running agent, or held for the task's next agent. */
+  outcome: 'sent' | 'held';
+  /** The session that took it, whose turn end ends the view's building state. */
+  sessionId: string | null;
+}
+
+/** A file dropped on the Artifacts view, brought in as a new artifact's Original. */
+export interface ArtifactImportFileInput {
+  fileName: string;
+  dataBase64: string;
+}
+
+/** How the Artifacts view sits in the task window: over the body, or beside the terminal. */
+export type ArtifactsViewMode = 'full' | 'split';
+
+/** The pan and zoom of one artifact's canvas, kept per task so a reopen lands where the user left it. */
+export interface ArtifactsPlace {
+  artifactId: string;
+  x: number;
+  y: number;
+  zoom: number;
+}
+
 /** A local artifact was saved or deleted. `version` is the one saved, or null for a change that saved none. */
 export interface LocalArtifactsChangedEvent {
   projectId: string;
@@ -1355,6 +1418,10 @@ export interface TaskDetailViewState {
   artifactsOpen?: boolean;
   /** The local artifact the Artifacts view shows. Absent means the overview. */
   artifactsSelected?: string;
+  /** Split puts the Artifacts view beside the terminal; absent is Full, over the body. */
+  artifactsViewMode?: ArtifactsViewMode;
+  /** Where the Artifacts view was in the artifact it last showed, restored flat on the next open. */
+  artifactsPlace?: ArtifactsPlace;
   /** Changes panel split-vs-expanded mode. */
   changesViewMode?: 'split' | 'expanded';
   /** Selected diff file path in the Changes panel. */
@@ -5825,6 +5892,9 @@ export interface AppConfig {
    *  first-time user is not told about an update they never had. (The name
    *  predates the Updates page, when it recorded the What's New dialog.) */
   lastWhatsNewShownVersion: string;
+  /** Whether the Artifacts view's first-run card was dismissed. It shows once per
+   *  computer, on the first open of the view, and never again (#1370). */
+  artifactsIntroSeen: boolean;
   /** Project ids whose onboarding checklist the user has dismissed. Global (per-machine)
    *  memory keyed by project id, like `lastActiveTaskByProject`. `undefined` means the
    *  one-time upgrade backfill (App.tsx, on first hydration) has not run yet; `[]` means
@@ -6314,6 +6384,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   hasCompletedFirstRun: false,
   lastSeenReleaseNotesVersion: '',
   lastWhatsNewShownVersion: '',
+  artifactsIntroSeen: false,
   skipDeleteConfirm: false,
   skipBoardConfigConfirm: true,
   autoFocusIdleSession: false,
@@ -10694,6 +10765,12 @@ export interface ElectronAPI {
     /** Delete every version older than `version`. The Original stays. */
     deletePreviousVersions: (taskId: string, artifactId: string, version: number, projectId: string) => Promise<void>;
     delete: (taskId: string, artifactId: string, projectId: string) => Promise<void>;
+    /** Send notes, an Edit, or a New canvas ask to the agent that works on the task's artifacts. */
+    send: (taskId: string, input: ArtifactSendInput, projectId: string) => Promise<ArtifactSendResult>;
+    /** A dropped image, PDF or HTML page becomes a new artifact's Original. */
+    importFile: (taskId: string, input: ArtifactImportFileInput, projectId: string) => Promise<LocalArtifact>;
+    /** A web page or claude.ai link saved as a page, or a Figma link kept, as a new artifact's Original. */
+    snapshotOriginal: (taskId: string, url: string, projectId: string) => Promise<LocalArtifact>;
     /** A version was saved or something was deleted, by an agent or by the user. */
     onChanged: (callback: (event: LocalArtifactsChangedEvent) => void) => () => void;
   };

@@ -158,7 +158,12 @@ msgctxt "spoken language"
 msgid "Arabic"
 msgstr "阿拉伯文"
 
-#: src/shared/automations/automation-manifest.ts
+#: src/shared/pop-out.ts
+#, fuzzy
+msgid "Artifacts"
+msgstr "產物"
+
+#: src/shared/automation-manifest.ts
 msgid "At a turn end the turn is over, so it sends at once."
 msgstr "輪次結束時，該輪次已結束，因此會立即傳送。"
 

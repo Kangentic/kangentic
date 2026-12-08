@@ -1,0 +1,157 @@
+import { describe, it, expect, vi } from 'vitest';
+import type { ArtifactNoteInput, LocalArtifact } from '../../src/shared/types';
+
+/**
+ * What the Artifacts view sends an agent, and what it accepts from the
+ * renderer. An agent acts on these words, so a wrong id, a missing save
+ * instruction or a note that never arrives costs a whole turn.
+ */
+
+// The link snapshot opens an offscreen page; nothing here loads one.
+vi.mock('../../src/main/browser/browser-lane-manager', () => ({ withSnapshotPage: vi.fn() }));
+
+const { buildEditMessage, buildNewCanvasMessage, buildNotesMessage, formatNote } = await import('../../src/main/artifacts/local/artifact-messages');
+const { checkedNotes } = await import('../../src/main/artifacts/local/artifact-delivery');
+const { linkKind, originalFromFile, originalFromFigma } = await import('../../src/main/artifacts/local/artifact-originals');
+
+function artifact(overrides: Partial<LocalArtifact> = {}): LocalArtifact {
+  return {
+    id: 'art-1',
+    taskId: 'task-1',
+    name: 'Pricing page',
+    kind: 'page',
+    original: null,
+    versions: [{ number: 1, savedAt: '2026-12-08T00:00:00.000Z', bytes: 10 }],
+    nextVersion: 2,
+    createdAt: '2026-12-08T00:00:00.000Z',
+    updatedAt: '2026-12-08T00:00:00.000Z',
+    ...overrides,
+  };
+}
+
+const note = (overrides: Partial<ArtifactNoteInput> = {}): ArtifactNoteInput => ({ number: 1, text: 'Make the header blue', board: null, ...overrides });
+
+describe('formatNote', () => {
+  it('says where a note points: board, element, or drawn area', () => {
+    expect(formatNote(note({ board: 0, boardTitle: 'Plans', selector: 'h1', elementText: 'Pricing' }))).toBe('1. [board 1 "Plans", element h1 ("Pricing")] Make the header blue');
+    expect(formatNote(note({ board: 2, rect: { x: 10.4, y: 20.6, width: 100, height: 50 } }))).toBe('1. [board 3, area x 10, y 21, 100 by 50] Make the header blue');
+    expect(formatNote(note({ text: '  trim me  ' }))).toBe('1. trim me');
+  });
+});
+
+describe('buildNotesMessage', () => {
+  it('names the artifact and version, asks for the next version with the right ids, and keeps it local', () => {
+    const message = buildNotesMessage(artifact(), 1, [note(), note({ number: 2, text: 'Tighten spacing' })], 'captures/a.png');
+    expect(message).toContain('<artifact name="Pricing page" id="art-1" version="1">');
+    expect(message).toContain('2 notes on v1');
+    expect(message).toContain('kangentic_artifact_save, taskId "task-1" and artifactId "art-1"');
+    expect(message).toContain('Do not publish it');
+    expect(message).toContain('@captures/a.png');
+    expect(message).toContain('2. Tighten spacing');
+    expect(message.trimEnd().endsWith('</artifact>')).toBe(true);
+  });
+
+  it('escapes a name that would break the tag', () => {
+    expect(buildNotesMessage(artifact({ name: 'A "quoted" <b>' }), 'original', [note()], null))
+      .toContain('name="A &quot;quoted&quot; &lt;b&gt;"');
+  });
+});
+
+describe('buildEditMessage', () => {
+  it('asks for v1 rebuilt from the Original as it is, and says how to read each kind', () => {
+    const figma = buildEditMessage(artifact({ versions: [], original: { kind: 'figma', url: 'https://www.figma.com/file/x', bytes: 0, savedAt: '' } }), [], null);
+    expect(figma).toContain('Build v1');
+    expect(figma).toContain('not a redesign');
+    expect(figma).toContain('Figma file: https://www.figma.com/file/x');
+    const pdf = buildEditMessage(artifact({ original: { kind: 'pdf', bytes: 1, savedAt: '' } }), [], null);
+    expect(pdf).toContain('kangentic_artifact_read, version "original"');
+    expect(pdf).not.toContain('Once it matches');
+  });
+
+  it('carries notes as the first change once it matches', () => {
+    const message = buildEditMessage(artifact({ original: { kind: 'image', bytes: 1, savedAt: '' } }), [note()], 'c.png');
+    expect(message).toContain('Once it matches, make these changes too:');
+    expect(message).toContain('1. Make the header blue');
+  });
+});
+
+describe('buildNewCanvasMessage', () => {
+  it('asks for a canvas saved to the task, never published', () => {
+    const message = buildNewCanvasMessage('task-9');
+    expect(message).toContain('taskId "task-9"');
+    expect(message).toContain('canvas.json');
+    expect(message).toContain('Do not publish it');
+  });
+});
+
+describe('checkedNotes', () => {
+  it('drops malformed notes and keeps only known fields', () => {
+    const notes = checkedNotes([
+      { number: 1, text: 'ok', board: 0, selector: 'h1', rect: { x: 1, y: 2, width: 3, height: 4 }, extra: 'dropped' },
+      { number: 2, text: '   ' },
+      { number: 'three', text: 'bad number' },
+      null,
+      { number: 4, text: 'no board', board: -1, rect: { x: 'no' } },
+    ]);
+    expect(notes).toEqual([
+      { number: 1, text: 'ok', board: 0, selector: 'h1', rect: { x: 1, y: 2, width: 3, height: 4 } },
+      { number: 4, text: 'no board', board: null },
+    ]);
+    expect(checkedNotes('not a list')).toEqual([]);
+  });
+
+  it('caps the number of notes and the length of each', () => {
+    const many = Array.from({ length: 80 }, (_, index) => ({ number: index + 1, text: 'x'.repeat(5_000) }));
+    const notes = checkedNotes(many);
+    expect(notes).toHaveLength(50);
+    expect(notes[0].text).toHaveLength(4_000);
+  });
+});
+
+describe('originalFromFile', () => {
+  const base64 = (text: string) => Buffer.from(text).toString('base64');
+
+  it('keeps an HTML page as the page itself', () => {
+    const original = originalFromFile('Landing.html', base64('<h1>Hi</h1>'));
+    expect(original).toMatchObject({ name: 'Landing', kind: 'web' });
+    expect(original.files.map((file) => file.path)).toEqual(['index.html']);
+  });
+
+  it('wraps an image or a PDF in a page that shows it', () => {
+    const image = originalFromFile('shot.PNG', base64('png'));
+    expect(image.kind).toBe('image');
+    expect(image.files.map((file) => file.path)).toEqual(['shot.PNG', 'index.html']);
+    expect(image.files[1].bytes.toString()).toContain('<img src="shot.PNG"');
+    const pdf = originalFromFile('Spec v2.pdf', base64('%PDF'));
+    expect(pdf.kind).toBe('pdf');
+    expect(pdf.files[1].bytes.toString()).toContain('<embed src="Spec%20v2.pdf" type="application/pdf">');
+  });
+
+  it('never lets a dropped name reach outside original/', () => {
+    const image = originalFromFile('../../etc/evil.png', base64('png'));
+    expect(image.files[0].path).toBe('evil.png');
+  });
+
+  it('refuses what it cannot show', () => {
+    expect(() => originalFromFile('notes.docx', base64('doc'))).toThrow('Drop an image, a PDF or an HTML page.');
+    expect(() => originalFromFile('empty.png', '')).toThrow('That file is empty.');
+  });
+});
+
+describe('linkKind', () => {
+  it('classifies Figma, claude.ai and any other web page', () => {
+    expect(linkKind('https://www.figma.com/design/abc/Home').kind).toBe('figma');
+    expect(linkKind(' https://claude.ai/artifact/xyz ').kind).toBe('claude');
+    expect(linkKind('http://localhost:3000/page').kind).toBe('web');
+  });
+
+  it('refuses what is not a web address', () => {
+    expect(() => linkKind('not a url')).toThrow('That is not a web address.');
+    expect(() => linkKind('file:///C:/secret.html')).toThrow('That is not a web address.');
+  });
+
+  it('keeps a Figma link as a link named from its path', () => {
+    const original = originalFromFigma(new URL('https://www.figma.com/design/abc/Home-Page'));
+    expect(original).toMatchObject({ name: 'Home Page', kind: 'figma', url: 'https://www.figma.com/design/abc/Home-Page' });
+  });
+});

@@ -67,6 +67,9 @@ export const IPC = {
   ARTIFACTS_DELETE_VERSION: 'artifacts:deleteVersion',
   ARTIFACTS_DELETE_PREVIOUS_VERSIONS: 'artifacts:deletePreviousVersions',
   ARTIFACTS_DELETE: 'artifacts:delete',
+  ARTIFACTS_SEND: 'artifacts:send',
+  ARTIFACTS_IMPORT_FILE: 'artifacts:importFile',
+  ARTIFACTS_SNAPSHOT_ORIGINAL: 'artifacts:snapshotOriginal',
   ARTIFACTS_CHANGED: 'artifacts:changed',
   TASK_MOVED_BY_MOBILE: 'task:movedByMobile',
   // A move Kangentic made on its own: a Move to column automation at a turn

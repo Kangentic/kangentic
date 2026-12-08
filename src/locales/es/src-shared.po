@@ -188,7 +188,12 @@ msgctxt "spoken language"
 msgid "Arabic"
 msgstr "Árabe"
 
-#: src/shared/automations/automation-manifest.ts
+#: src/shared/pop-out.ts
+#, fuzzy
+msgid "Artifacts"
+msgstr "Artefactos"
+
+#: src/shared/automation-manifest.ts
 #, fuzzy
 msgid "At a turn end the turn is over, so it sends at once."
 msgstr "Al final de un turno, el turno ya terminó, así que se envía de inmediato."
