@@ -27,10 +27,14 @@ sources:
 
 A task keeps a list of artifacts: links to what it is built from or has produced. A Figma file, a
 requirements document, a diagram, a page an agent published. The list shows on the task's board
-card, in its window's header and on a completed task's strip, and every agent that works the task
-receives it in its opening message.
+card, in the Artifacts view its window's header opens and on a completed task's strip, and every
+agent that works the task receives it in its opening message.
 
-An artifact is a link and nothing more. Kangentic stores the URL, an optional name, who added it
+A page or canvas an agent saves with `kangentic_artifact_save` is a local artifact, not a link. It
+lives as files under `<project>/.kangentic/artifacts/<taskId>/`, indexed in `tasks.local_artifacts`.
+See [Artifact tools](mcp-server/artifact-tools.md). The rest of this page is about linked artifacts.
+
+A linked artifact is a link and nothing more. Kangentic stores the URL, an optional name, who added it
 and when, plus `name_from` when the name is a publish title or borrowed from another task, and
 `account_id` on a publish (`TaskArtifact`, in the `tasks.artifacts` JSON column). The platform, its
 logo and its display name are read from the URL each time, so a platform added in a later release
@@ -219,7 +223,7 @@ nameless rows borrowed the project's name for their link.
 | Place | One artifact | Several |
 |---|---|---|
 | Board card | The tool's logo and the name; a click opens it | One stacked pill with the first artifact's logo and name, then a chevron; a click opens the menu |
-| Task window header | The Artifacts button opens the Artifacts view, a card per link | The same |
+| Task window header | The Artifacts button opens the Artifacts view, a card per link and per saved page or canvas | The same |
 | Completed task strip | The count; a click opens it | The count; a click opens the menu |
 | Task window actions menu | Show artifacts opens the Artifacts view | The same |
 

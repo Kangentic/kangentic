@@ -490,6 +490,8 @@ Task moved to Done
     the background and never while a Post-Worktree Script runs (see "Done removal"
     below). Removed in place, as before, only when the rename fails
   → branch_name and session files preserved on disk for resume
+  → Local artifacts kept, unless config.artifacts.onDone is delete, which removes them on the
+    move (see [Artifact tools](../../integrations/mcp-server/artifact-tools.md))
   → Task archived
 
 Task moved back from Done (into any non-todo, non-done column)
@@ -513,6 +515,7 @@ Task deleted
   → Pop-out windows closed and offscreen browser lane destroyed (closeTaskWindows) before the reap and the removal
   → Full cleanup: session killed, session records and their folders removed (`removeSessionFolders`), worktree removed, branch deleted (if config.git.autoCleanup)
   → Agent adapters notified so they can drop per-directory state (see below)
+  → The task's local artifacts folder, `.kangentic/artifacts/<taskId>/`, removed
 
 App closed
   → All sessions marked suspended in DB (synchronous)
