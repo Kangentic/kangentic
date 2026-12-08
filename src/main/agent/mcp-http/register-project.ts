@@ -240,6 +240,7 @@ async function registerOnHost(
   try {
     if (teamFile.status === 'present' || teamFile.status === 'missing') {
       context.boardConfigManager.rememberHostTeamFile(
+        // host-value-ok: keys the local cache of the host file; never returned as an answer
         project.path,
         teamFile.status === 'present' ? teamFile.content : null,
       );

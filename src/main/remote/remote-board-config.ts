@@ -61,7 +61,7 @@ export async function readHostTeamFile(hostId: string, hostPath: string): Promis
     if (!result.exists) return { status: 'missing' };
     if (result.content === null) return { status: 'too-large' };
     return { status: 'present', content: result.content };
-  } catch (error) {
+  } catch (error) { // report-ok: doPullRemoteTeam reports a defect (`host_read`); a drop is expected
     return { status: 'unreachable', error };
   }
 }
@@ -89,7 +89,7 @@ export async function writeHostTeamFile(
     }]);
     if (result.conflicts?.includes(hostPath)) return 'conflict';
     return 'written';
-  } catch (error) {
+  } catch (error) { // report-ok: pushRemoteTeam reports a defect (`host_write`); a drop is expected
     return { status: 'error', error };
   }
 }

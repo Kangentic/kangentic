@@ -54,7 +54,7 @@ export function contentMatchesRaw(
     const { _modifiedBy: _newFingerprint, ...newRest } = newConfig as BoardConfig;
     const contentHash = hashString(existingRaw);
     return { matches: JSON.stringify(existingRest) === JSON.stringify(newRest), contentHash };
-  } catch {
+  } catch { // report-ok: a team file that is not JSON is not a match; the caller writes the new content
     return { matches: false, contentHash: hashString(existingRaw) };
   }
 }
