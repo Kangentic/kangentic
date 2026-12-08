@@ -48,7 +48,7 @@ import { agentPathsForProject } from '../../remote/host-paths';
 import {
   HOST_TEAM_FILE_MAX_BYTES,
   HOST_TEAM_TOO_LARGE_REASON,
-  hostReadMayBeCut,
+  classifyHostTeamRead,
   hostTeamFilePath,
 } from '../../remote/remote-board-config';
 import { mcpCommandReporter } from './tool-reporting';
@@ -352,13 +352,14 @@ async function readHostBoardFile(context: IpcContext, hostId: string, filePath: 
   const hostService = context.remoteHosting?.hostService;
   if (!hostService) return { status: 'failed' };
   try {
-    const result = await hostService.readFile(hostId, filePath, HOST_TEAM_FILE_MAX_BYTES);
-    if (!result.exists) return { status: 'missing' };
-    if (result.content === null || hostReadMayBeCut(result.content)) {
+    const snapshot = classifyHostTeamRead(await hostService.readFile(hostId, filePath, HOST_TEAM_FILE_MAX_BYTES));
+    if (snapshot.status === 'too-large') {
       warnings.push(`${HOST_TEAM_TOO_LARGE_REASON} The default columns were kept.`);
       return { status: 'failed' };
     }
-    return { status: 'present', content: result.content };
+    if (snapshot.status === 'present') return { status: 'present', content: snapshot.content };
+    if (snapshot.status === 'missing') return { status: 'missing' };
+    return { status: 'failed' };
   } catch (error) {
     mcpCommandReporter.report(error, { tags: { command: 'register_project', step: 'host_board_read' } });
     const reason = error instanceof Error ? error.message : String(error);

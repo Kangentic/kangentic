@@ -127,7 +127,12 @@ vi.mock('../../src/main/db/repositories/task-repository', () => ({
   },
 }));
 
+vi.mock('../../src/main/ipc/helpers/recovery-report', () => ({
+  reportRecoveryPassFailure: vi.fn(),
+}));
+
 import { openProjectByPath } from '../../src/main/ipc/handlers/projects';
+import { reportRecoveryPassFailure } from '../../src/main/ipc/helpers/recovery-report';
 import { HOST_TEAM_UNREACHABLE_REASON, TEAM_NOT_APPLIED_PREFIX } from '../../src/main/remote/remote-board-config';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
 import type { Project } from '../../src/shared/types';
@@ -299,7 +304,8 @@ describe('deferBoardConfigReconcile warnings push', () => {
     const project = makeProject();
     const context = createContext(project);
     state.existingPaths.add(project.path);
-    context.boardConfigManager.readyForReconcile.mockImplementation(() => Promise.reject(new Error('host read defect')));
+    const hostReadDefect = new Error('host read defect');
+    context.boardConfigManager.readyForReconcile.mockImplementation(() => Promise.reject(hostReadDefect));
     context.boardConfigManager.applyConfigOnOpen.mockReturnValue(['a warning from the reconcile']);
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -315,6 +321,28 @@ describe('deferBoardConfigReconcile warnings push', () => {
 
     expect(context.boardConfigManager.applyConfigOnOpen).toHaveBeenCalledTimes(1);
     expect(context.boardConfigManager.sendOpenWarnings).toHaveBeenCalledWith(project.id, ['a warning from the reconcile']);
+    // The read reports its own failures and never rejects, so a rejection is a defect, and it is reported.
+    expect(reportRecoveryPassFailure).toHaveBeenCalledTimes(1);
+    expect(reportRecoveryPassFailure).toHaveBeenCalledWith('deferred_board_config', hostReadDefect);
+  });
+
+  it('reports nothing when the host read resolves and the reconcile succeeds', async () => {
+    const project = makeProject();
+    const context = createContext(project);
+    state.existingPaths.add(project.path);
+    context.boardConfigManager.readyForReconcile.mockImplementation(() => Promise.resolve());
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    try {
+      await openProjectByPath(context as unknown as IpcContext, project.path);
+      await flushSetImmediate();
+      await flushSetImmediate();
+    } finally {
+      warnSpy.mockRestore();
+    }
+
+    expect(context.boardConfigManager.sendOpenWarnings).toHaveBeenCalledWith(project.id, []);
+    expect(reportRecoveryPassFailure).not.toHaveBeenCalled();
   });
 
   it('pushes the warnings when the project is still current (control for the guard case)', async () => {

@@ -20,7 +20,7 @@ export const HOST_TEAM_POLL_MS = 2_000;
 
 export const HOST_TEAM_UNREACHABLE_REASON = 'The host is not connected.';
 export const HOST_TEAM_TOO_LARGE_REASON =
-  `${TEAM_FILE} is larger than Kangentic reads from a host (1 MB).`;
+  `${TEAM_FILE} is 1 MB or larger, more than Kangentic reads from a host.`;
 export const HOST_TEAM_PENDING_REASON = `${TEAM_FILE} has not been read from the host yet.`;
 export const HOST_TEAM_WRITE_FAILED_REASON =
   `Writing ${TEAM_FILE} to the host failed. The log has the details.`;
@@ -45,9 +45,26 @@ export type HostTeamSnapshot =
  * returns the first `maxBytes` bytes as text. So a reply that reaches the cap
  * is read as cut. A cut inside a character decodes to U+FFFD, which only adds
  * bytes, so the count never drops under the cap.
+ *
+ * The poll runs this every 2 seconds, so the length decides it where it can:
+ * a UTF-16 unit is at least 1 and at most 3 UTF-8 bytes.
  */
 export function hostReadMayBeCut(content: string | null): boolean {
-  return content === null || Buffer.byteLength(content, 'utf8') >= HOST_TEAM_FILE_MAX_BYTES;
+  if (content === null) return true;
+  if (content.length * 3 < HOST_TEAM_FILE_MAX_BYTES) return false;
+  if (content.length >= HOST_TEAM_FILE_MAX_BYTES) return true;
+  return Buffer.byteLength(content, 'utf8') >= HOST_TEAM_FILE_MAX_BYTES;
+}
+
+/**
+ * What a helper `readFile` reply of the team file means. One rule for the
+ * board config manager and `kangentic_register_project`, which reads the file
+ * before the project exists.
+ */
+export function classifyHostTeamRead(result: { exists: boolean; content: string | null }): HostTeamSnapshot {
+  if (!result.exists) return { status: 'missing' };
+  if (result.content === null || hostReadMayBeCut(result.content)) return { status: 'too-large' };
+  return { status: 'present', content: result.content };
 }
 
 let remoteTeamFileHost: RemoteTeamFileHost | null = null;
@@ -57,7 +74,11 @@ export function setRemoteTeamFileHost(host: RemoteTeamFileHost | null): void {
   remoteTeamFileHost = host;
 }
 
-/** The host's team file for a remote project's folder there. */
+/**
+ * The host's team file for a remote project's folder there. The folder is a
+ * POSIX path on the host, never this computer's, so it is joined with `/` and
+ * never with `path.join`.
+ */
 export function hostTeamFilePath(remotePath: string): string {
   const root = remotePath.replace(/\/+$/, '');
   return `${root}/${TEAM_FILE}`;
@@ -71,12 +92,9 @@ export async function readHostTeamFile(hostId: string, hostPath: string): Promis
   const host = remoteTeamFileHost;
   if (!host) return { status: 'unreachable' };
   try {
-    const result = await host.readFile(hostId, hostPath, HOST_TEAM_FILE_MAX_BYTES);
-    if (!result.exists) return { status: 'missing' };
-    if (result.content === null || hostReadMayBeCut(result.content)) return { status: 'too-large' };
-    return { status: 'present', content: result.content };
+    return classifyHostTeamRead(await host.readFile(hostId, hostPath, HOST_TEAM_FILE_MAX_BYTES));
   } catch (error) {
-    // report-ok: handed back in the result; the board config manager reports it (stage host_read) when it reads the answer.
+    // report-ok: handed back in the result; both board config manager readers (the pull and the read after a conflict) report it with stage host_read.
     return { status: 'unreachable', error };
   }
 }

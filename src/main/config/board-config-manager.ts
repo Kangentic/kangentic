@@ -74,7 +74,13 @@ interface RemoteTeamState {
   content: string | null | undefined;
   /** The text the host last confirmed, by a read or by a write that landed. Each push expects it. */
   confirmed: string | null | undefined;
+  /**
+   * Why the last ask of the host failed: a read that got no answer, or a push
+   * that failed (`HOST_TEAM_WRITE_FAILED_REASON`). Null once a read answers.
+   * It can sit beside `tooLarge`, and readers check `tooLarge` first.
+   */
   unreachableReason: string | null;
+  /** The last read reached the helper's cap, so the file is never applied or written. */
   tooLarge: boolean;
   /** The open-time apply/export has run against a definitive host answer. */
   applied: boolean;
@@ -94,10 +100,15 @@ interface RemoteTeamState {
   pullInFlight: Promise<void> | null;
   /** When a read last answered. A project with no poll reads again before an export. */
   readAt: number;
+  /** When a read last started, so a lookup on a host that is down asks at most once per poll interval. */
+  pullStartedAt: number;
 }
 
-/** How often, and how far apart, a write-back retries a file a lock is holding. */
-const WRITE_BACK_LOCK_RETRIES = 3;
+/**
+ * How often, and how far apart, a write-back retries: a file a lock is
+ * holding, or a remote project's host file it reads again first.
+ */
+const WRITE_BACK_RETRIES = 3;
 const WRITE_BACK_LOCK_RETRY_MS = 500;
 /** How long after its own write the watcher, or a remote project's poll, ignores a team-file change. */
 const WRITE_SUPPRESSION_MS = 1000;
@@ -419,6 +430,7 @@ export class BoardConfigManager {
       pushQueue: Promise.resolve(),
       pullInFlight: null,
       readAt: 0,
+      pullStartedAt: 0,
     };
     this.remoteTeamByPath.set(projectPath, state);
     return state;
@@ -435,6 +447,7 @@ export class BoardConfigManager {
     | undefined {
     const state = this.remoteTeamOf(projectPath);
     if (!state) return undefined;
+    this.requestUnreadHostFile(state, projectPath);
     if (state.tooLarge) return { kind: 'problem', problem: { reason: HOST_TEAM_TOO_LARGE_REASON, transient: false } };
     if (state.unreachableReason) return { kind: 'problem', problem: { reason: state.unreachableReason, transient: false } };
     if (state.content === undefined) return { kind: 'problem', problem: { reason: HOST_TEAM_PENDING_REASON, transient: true } };
@@ -449,14 +462,31 @@ export class BoardConfigManager {
   private readRemoteTeamRawForLoad(projectPath: string): string | null | undefined {
     const state = this.remoteTeamOf(projectPath);
     if (!state) return undefined;
+    this.requestUnreadHostFile(state, projectPath);
     if (state.tooLarge || state.content === undefined) return null;
     return state.content;
+  }
+
+  /**
+   * Start a read of a host file this session has not read: a remote project
+   * that is not open, such as a Stop script lookup or a settings save after a
+   * restart. Nothing else reads it until the project opens. The caller answers
+   * from what is held now, and a later call has the host's text. A host that
+   * is down is asked at most once per poll interval.
+   */
+  private requestUnreadHostFile(state: RemoteTeamState, projectPath: string): void {
+    if (state.content !== undefined || state.pullInFlight) return;
+    if (Date.now() - state.pullStartedAt < HOST_TEAM_POLL_MS) return;
+    this.pullRemoteTeam(projectPath).catch((error: unknown) => {
+      boardConfigReporter.report(error, { tags: { stage: 'host_read' } });
+    });
   }
 
   private pullRemoteTeam(projectPath: string): Promise<void> {
     const state = this.remoteTeamOf(projectPath);
     if (!state) return Promise.resolve();
     if (state.pullInFlight) return state.pullInFlight;
+    state.pullStartedAt = Date.now();
     const work = this.doPullRemoteTeam(state, projectPath);
     state.pullInFlight = work;
     return work.finally(() => {
@@ -514,12 +544,20 @@ export class BoardConfigManager {
       return;
     }
     if (state.content === previous && !previouslyUnreachable) return;
-    if (state.content === null) return;
-    const hash = hashString(state.content);
+    this.invalidateConfigCache();
+    this.offerHostTextAsChange(this.activeProjectId, state.content);
+  }
+
+  /**
+   * Tell the open board the host holds a file it has not seen. A missing file
+   * is not offered, and neither is text the board already has.
+   */
+  private offerHostTextAsChange(projectId: string, content: string | null | undefined): void {
+    if (typeof content !== 'string') return;
+    const hash = hashString(content);
     if (hash === this.lastTeamContentHash) return;
     this.lastTeamContentHash = hash;
-    this.invalidateConfigCache();
-    this.sendChangedEvent(this.activeProjectId);
+    this.sendChangedEvent(projectId);
   }
 
   /**
@@ -537,10 +575,11 @@ export class BoardConfigManager {
     } catch (error) {
       boardConfigReporter.report(error, { tags: { stage: 'host_poll' } });
       warnings = [...warnings, `${TEAM_NOT_APPLIED_PREFIX} The log has the details.`];
-      // Applied or not, this open has had its answer: without this the poll
-      // would run the apply again, and raise the banner again, every 2 seconds.
-      this.markRemoteTeamApplied(projectPath);
     }
+    // Applied or not, this open has had its answer. An apply that threw, or an
+    // export that was skipped (an unreadable local file, with no team file to
+    // apply), would otherwise run again, and replace the banner, every 2 seconds.
+    this.markRemoteTeamApplied(projectPath);
     this.sendOpenWarnings(projectId, warnings);
   }
 
@@ -652,17 +691,16 @@ export class BoardConfigManager {
       state.content = hostText;
       state.readAt = Date.now();
     } else {
+      if (snapshot.status === 'unreachable' && snapshot.error !== undefined) {
+        boardConfigReporter.report(snapshot.error, { tags: { stage: 'host_read' } });
+      }
       // What the host holds is unknown, so nothing writes over it until a read answers.
       state.confirmed = undefined;
       state.content = undefined;
     }
     if (projectPath !== this.activeProjectPath || !this.activeProjectId) return;
     this.invalidateConfigCache();
-    const hash = typeof state.content === 'string' ? hashString(state.content) : null;
-    if (hash !== null && hash !== this.lastTeamContentHash) {
-      this.lastTeamContentHash = hash;
-      this.sendChangedEvent(this.activeProjectId);
-    }
+    this.offerHostTextAsChange(this.activeProjectId, state.content);
   }
 
   /**
@@ -1404,7 +1442,7 @@ export class BoardConfigManager {
     // A remote project with no poll here may hold a stale copy of the host's
     // file. Read it again first, so the export builds on what the host holds
     // and its push does not meet a conflict of this computer's own making.
-    if (remote && !isActive && attempt < WRITE_BACK_LOCK_RETRIES && Date.now() - remote.readAt > HOST_TEAM_POLL_MS) {
+    if (remote && !isActive && attempt < WRITE_BACK_RETRIES && Date.now() - remote.readAt > HOST_TEAM_POLL_MS) {
       this.retryWriteBackAfterPull(projectId, projectPath, attempt);
       return null;
     }
@@ -1412,7 +1450,7 @@ export class BoardConfigManager {
       const problem = this.readProblem(projectPath, fileName);
       if (problem === null) continue;
       const isRemoteTeam = remote !== null && fileName === TEAM_FILE;
-      if (problem.transient && attempt < WRITE_BACK_LOCK_RETRIES) {
+      if (problem.transient && attempt < WRITE_BACK_RETRIES) {
         // The host's file has not been read yet: read it, rather than wait
         // for a read nothing else may start (a project that is not open).
         if (isRemoteTeam) this.retryWriteBackAfterPull(projectId, projectPath, attempt);
@@ -1544,7 +1582,7 @@ export class BoardConfigManager {
     const isActive = projectId === this.activeProjectId && projectPath === this.activeProjectPath;
     const problem = this.readProblem(projectPath, LOCAL_FILE);
     if (problem !== null) {
-      if (problem.transient && attempt < WRITE_BACK_LOCK_RETRIES) {
+      if (problem.transient && attempt < WRITE_BACK_RETRIES) {
         setTimeout(() => this.removeLocalColumn(projectId, projectPath, columnId, attempt + 1), WRITE_BACK_LOCK_RETRY_MS);
         return;
       }

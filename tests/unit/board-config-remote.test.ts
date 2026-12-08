@@ -41,11 +41,12 @@ vi.mock('../../src/main/config/board-config/split-config', async (importOriginal
 import { BoardConfigManager } from '../../src/main/config/board-config-manager';
 import { applyBoardConfigToDb } from '../../src/main/config/board-config/apply-config';
 import { serializeBoardJson } from '../../src/main/config/board-config/atomic-write';
-import { LOCAL_FILE, TEAM_FILE } from '../../src/main/config/board-config/config-helpers';
+import { BoardConfigUnreadableError, LOCAL_FILE, TEAM_FILE } from '../../src/main/config/board-config/config-helpers';
 import { setRemoteProjectLookup } from '../../src/main/remote/host-paths';
 import { buildSplitBoardConfigFromDb } from '../../src/main/config/board-config/split-config';
 import {
   HOST_TEAM_FILE_MAX_BYTES,
+  HOST_TEAM_PENDING_REASON,
   HOST_TEAM_POLL_MS,
   HOST_TEAM_TOO_LARGE_REASON,
   HOST_TEAM_UNREACHABLE_REASON,
@@ -130,6 +131,10 @@ describe('BoardConfigManager remote team file', () => {
   let writeGates: Gate[];
   /** The host path of every read that reached the host. */
   let reads: string[];
+  /** When set, every read answers with this text whatever the host file holds (a read that raced a write). */
+  let readAnswerOverride: string | undefined;
+  /** When true, the next held write fails once its gate opens, as a link that drops mid-push. */
+  let failHeldWrite: boolean;
 
   /** Hold the next host read: it takes the host's text now and answers when released. */
   function holdNextRead(): Gate {
@@ -155,6 +160,8 @@ describe('BoardConfigManager remote team file', () => {
     readGates = [];
     writeGates = [];
     reads = [];
+    readAnswerOverride = undefined;
+    failHeldWrite = false;
     // Pending once-values from an earlier test must not leak into this one.
     vi.mocked(buildSplitBoardConfigFromDb).mockReset().mockImplementation(() => ({
       team: builtTeam(),
@@ -168,9 +175,11 @@ describe('BoardConfigManager remote team file', () => {
       readFile: async (_hostId, filePath) => {
         reads.push(filePath);
         if (readError) throw readError;
-        const answer = hostFiles.has(filePath)
-          ? { exists: true, content: hostFiles.get(filePath) ?? null }
-          : { exists: false, content: null };
+        const answer = readAnswerOverride !== undefined
+          ? { exists: true, content: readAnswerOverride }
+          : hostFiles.has(filePath)
+            ? { exists: true, content: hostFiles.get(filePath) ?? null }
+            : { exists: false, content: null };
         const gate = readGates.shift();
         if (gate) {
           gate.reached = true;
@@ -184,6 +193,10 @@ describe('BoardConfigManager remote team file', () => {
         if (gate) {
           gate.reached = true;
           await gate.promise;
+          if (failHeldWrite) {
+            failHeldWrite = false;
+            throw new Error('link dropped mid-push');
+          }
         }
         const conflicts: string[] = [];
         for (const file of files) {
@@ -245,13 +258,7 @@ describe('BoardConfigManager remote team file', () => {
       expect: previous,
       keepExistingMode: true,
     });
-    expect(writes[0]?.content).toBe(serializeBoardJson({
-      version: 1,
-      defaultBaseBranch: 'main',
-      columns: [{ id: 'lane-1', name: 'To Do', role: 'todo' }],
-      actions: [],
-      transitions: [],
-    }));
+    expect(writes[0]?.content).toBe(serializeBoardJson(builtTeam()));
     expect(fs.existsSync(path.join(shellFolder, TEAM_FILE))).toBe(false);
   });
 
@@ -279,13 +286,7 @@ describe('BoardConfigManager remote team file', () => {
     expect(applyBoardConfigToDb).not.toHaveBeenCalled();
     manager.exportFromDb();
     await vi.waitFor(() => {
-      expect(hostFiles.get(HOST_TEAM_PATH)).toBe(serializeBoardJson({
-        version: 1,
-        defaultBaseBranch: 'main',
-        columns: [{ id: 'lane-1', name: 'To Do', role: 'todo' }],
-        actions: [],
-        transitions: [],
-      }));
+      expect(hostFiles.get(HOST_TEAM_PATH)).toBe(serializeBoardJson(builtTeam()));
     });
   });
 
@@ -638,5 +639,391 @@ describe('BoardConfigManager remote team file', () => {
     expect(reads).toContain(HOST_TEAM_PATH);
     expect(writes[0]?.expect).toBe(previous);
     expect(hostFiles.get(HOST_TEAM_PATH)).toBe(serializeBoardJson(builtTeam()));
+  });
+
+  /** An attached remote project whose open has been applied, with the sends and apply calls cleared. */
+  async function openAppliedRemoteProject(window: ReturnType<typeof fakeWindow>): Promise<BoardConfigManager> {
+    hostFiles.set(HOST_TEAM_PATH, JSON.stringify(TEAM));
+    const opened = new BoardConfigManager({ ephemeral: false });
+    manager = opened;
+    opened.attach('proj-1', shellFolder, window as never);
+    await opened.readyForReconcile();
+    opened.applyConfigOnOpen();
+    vi.mocked(applyBoardConfigToDb).mockClear();
+    window.webContents.send.mockClear();
+    return opened;
+  }
+
+  // What a user loses if this breaks: after a push fails, the edits queued behind it still go to the host
+  // out of order, so the host file ends on an older board than the one the user last saved.
+  it('drops the pushes queued behind a failed one, and resends the board once when the host answers again', async () => {
+    vi.useFakeTimers();
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const open = await openAppliedRemoteProject(fakeWindow());
+      const previous = JSON.stringify(TEAM);
+
+      const firstPush = holdNextWrite();
+      failHeldWrite = true;
+      nextBuildIs(builtTeam({ defaultBaseBranch: 'first' }));
+      expect(open.writeBackForProject('proj-1', shellFolder)).toBeNull();
+      await flush();
+      expect(firstPush.reached).toBe(true);
+      nextBuildIs(builtTeam({ defaultBaseBranch: 'second' }));
+      expect(open.writeBackForProject('proj-1', shellFolder)).toBeNull();
+
+      firstPush.release();
+      await flush();
+      expect(open.teamReconcileBlockedReason()).toBe(HOST_TEAM_WRITE_FAILED_REASON);
+      expect(writes).toEqual([]);
+      expect(hostFiles.get(HOST_TEAM_PATH)).toBe(previous);
+
+      const recovered = builtTeam({ defaultBaseBranch: 'recovered' });
+      nextBuildIs(recovered);
+      await vi.advanceTimersByTimeAsync(HOST_TEAM_POLL_MS);
+      await flush();
+      expect(writes.map((write) => write.content)).toEqual([serializeBoardJson(recovered)]);
+      expect(open.teamReconcileBlockedReason()).toBeNull();
+
+      await vi.advanceTimersByTimeAsync(HOST_TEAM_POLL_MS * 3);
+      await flush();
+      expect(writes).toHaveLength(1);
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
+  // What a user loses if this breaks: a conflict whose re-read gets no answer leaves the old text as the
+  // one a later push expects, so the next edit overwrites a teammate's file or reads as a false conflict.
+  it('reads the board as not read yet when the host cannot be reached after a conflict, and recovers on the next poll', async () => {
+    vi.useFakeTimers();
+    const teammate = JSON.stringify({ ...TEAM, stopScript: 'echo teammate' });
+    const window = fakeWindow();
+    const open = await openAppliedRemoteProject(window);
+
+    const push = holdNextWrite();
+    nextBuildIs(builtTeam({ defaultBaseBranch: 'mine' }));
+    open.writeBackForProject('proj-1', shellFolder);
+    await flush();
+    expect(push.reached).toBe(true);
+    hostFiles.set(HOST_TEAM_PATH, teammate);
+    readError = new Error('link is down');
+    push.release();
+    await flush();
+
+    expect(open.teamReconcileBlockedReason()).toBe(HOST_TEAM_PENDING_REASON);
+    expect(open.exists()).toBe(false);
+    expect(writes).toHaveLength(1);
+    open.exportFromDb();
+    await flush();
+    expect(writes).toHaveLength(1);
+
+    readError = null;
+    await vi.advanceTimersByTimeAsync(HOST_TEAM_POLL_MS);
+    await flush();
+    expect(open.teamReconcileBlockedReason()).toBeNull();
+    expect(open.getStopScriptForPath(shellFolder)).toBe('echo teammate');
+    expect(changedEvents(window)).toEqual([[IPC.BOARD_CONFIG_CHANGED, 'proj-1']]);
+    expect(writes).toHaveLength(1);
+  });
+
+  // What a user loses if this breaks: a teammate deleting the file raises a "file changed" prompt with
+  // nothing to offer, and the next push does not expect the file to be absent.
+  it('tells the board nothing when the teammate deleted the file, and expects no file on the next push', async () => {
+    vi.useFakeTimers();
+    const window = fakeWindow();
+    const open = await openAppliedRemoteProject(window);
+
+    const push = holdNextWrite();
+    nextBuildIs(builtTeam({ defaultBaseBranch: 'mine' }));
+    open.writeBackForProject('proj-1', shellFolder);
+    await flush();
+    expect(push.reached).toBe(true);
+    hostFiles.delete(HOST_TEAM_PATH);
+    push.release();
+    await flush();
+
+    expect(changedEvents(window)).toEqual([]);
+    expect(open.exists()).toBe(false);
+    expect(open.teamReconcileBlockedReason()).toBeNull();
+
+    nextBuildIs(builtTeam({ defaultBaseBranch: 'again' }));
+    expect(open.writeBackForProject('proj-1', shellFolder)).toBeNull();
+    await flush();
+    expect(writes).toHaveLength(2);
+    expect(writes[1]?.expect).toBeNull();
+    expect(changedEvents(window)).toEqual([]);
+  });
+
+  // What a user loses if this breaks: an edit that failed to reach the host is lost, because once the
+  // board again equals the host's text the next open still reads the edit as pending and skips the apply.
+  it('clears a stuck unsaved edit when the board again equals the host text', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const open = await openAppliedRemoteProject(fakeWindow());
+      writeError = new Error('link is down');
+      nextBuildIs(builtTeam({ defaultBaseBranch: 'lost' }));
+      open.exportFromDb();
+      await vi.waitFor(() => { expect(open.teamReconcileBlockedReason()).toBe(HOST_TEAM_WRITE_FAILED_REASON); });
+      writeError = null;
+      await vi.waitFor(async () => {
+        await open.readyForReconcile();
+        expect(open.teamReconcileBlockedReason()).toBeNull();
+      });
+      // The edit is still marked unsaved, so an open would skip the apply.
+      open.applyConfigOnOpen();
+      expect(applyBoardConfigToDb).not.toHaveBeenCalled();
+
+      nextBuildIs(TEAM);
+      open.exportFromDb();
+      expect(writes).toEqual([]);
+      open.applyConfigOnOpen();
+      expect(applyBoardConfigToDb).toHaveBeenCalledTimes(1);
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
+  // What a user loses if this breaks: an edit made while the host is down is forgotten, so the poll that
+  // follows the reconnect has nothing to send and the shared board never gets it.
+  it('marks an edit made while the host is down as unsaved, and the next poll after it answers sends it', async () => {
+    vi.useFakeTimers();
+    const open = await openAppliedRemoteProject(fakeWindow());
+    readError = new Error('link is down');
+    await vi.advanceTimersByTimeAsync(HOST_TEAM_POLL_MS);
+    await flush();
+    expect(open.teamReconcileBlockedReason()).toBe(HOST_TEAM_UNREACHABLE_REASON);
+
+    const skipped = open.writeBackForProject('proj-1', shellFolder);
+    expect(skipped).toContain(HOST_TEAM_UNREACHABLE_REASON);
+    expect(writes).toEqual([]);
+
+    readError = null;
+    const edited = builtTeam({ defaultBaseBranch: 'edited' });
+    nextBuildIs(edited);
+    await vi.advanceTimersByTimeAsync(HOST_TEAM_POLL_MS);
+    await flush();
+    expect(writes.map((write) => write.content)).toEqual([serializeBoardJson(edited)]);
+    expect(applyBoardConfigToDb).not.toHaveBeenCalled();
+  });
+
+  // What a user loses if this breaks: a retry loop with no bound keeps asking a host that is down for as
+  // long as an MCP tool call's write-back stays pending.
+  it('stops asking after the retry bound for a remote project that is not open and whose host is down', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      readError = new Error('link is down');
+      manager = new BoardConfigManager({ ephemeral: false });
+      expect(manager.writeBackForProject('proj-1', shellFolder)).toBeNull();
+      await vi.waitFor(() => { expect(reads).toHaveLength(3); });
+      // The retries chain on promises alone, so a turn of the event loop lets any further read happen.
+      await new Promise<void>((resolve) => { setImmediate(resolve); });
+      await new Promise<void>((resolve) => { setImmediate(resolve); });
+      expect(reads).toEqual([HOST_TEAM_PATH, HOST_TEAM_PATH, HOST_TEAM_PATH]);
+      expect(writes).toEqual([]);
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
+  // What a user loses if this breaks: a read that raced a push answers with the older host text and puts
+  // the board back, so an edit already saved vanishes. The write generation alone is equal here, since
+  // the read began after the write.
+  it('drops a pull that began after a write while its push is still in flight', async () => {
+    vi.useFakeTimers();
+    const previous = JSON.stringify(TEAM);
+    hostFiles.set(HOST_TEAM_PATH, previous);
+    manager = new BoardConfigManager({ ephemeral: false });
+    manager.rememberHostTeamFile(shellFolder, previous);
+    const written = builtTeam({ stopScript: 'echo written' });
+    vi.mocked(buildSplitBoardConfigFromDb).mockImplementation(() => ({
+      team: written,
+      localColumns: null,
+    }) as unknown as ReturnType<typeof buildSplitBoardConfigFromDb>);
+
+    const push = holdNextWrite();
+    expect(manager.writeBackForProject('proj-1', shellFolder)).toBeNull();
+    await flush();
+    expect(push.reached).toBe(true);
+
+    // The cached read is now stale, so this write-back reads the host again first.
+    await vi.advanceTimersByTimeAsync(HOST_TEAM_POLL_MS + 1);
+    readAnswerOverride = JSON.stringify({ ...TEAM, stopScript: 'echo other' });
+    expect(manager.writeBackForProject('proj-1', shellFolder)).toBeNull();
+    await flush();
+    expect(reads.length).toBeGreaterThan(0);
+    expect(manager.getStopScriptForPath(shellFolder)).toBe('echo written');
+
+    readAnswerOverride = undefined;
+    push.release();
+    await flush();
+    // Had the other text been adopted, the board would differ from it and send a second push.
+    expect(writes).toHaveLength(1);
+    expect(hostFiles.get(HOST_TEAM_PATH)).toBe(serializeBoardJson(written));
+  });
+
+  // What a user loses if this breaks: a later edit lands while an earlier push finishes, and the earlier
+  // push clears the unsaved mark, so an open applies the host text over the edit that is still on its way.
+  it('keeps the unsaved mark when a push lands behind a newer text, and clears it when the newest lands', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const open = await openAppliedRemoteProject(fakeWindow());
+      writeError = new Error('link is down');
+      nextBuildIs(builtTeam({ defaultBaseBranch: 'lost' }));
+      open.exportFromDb();
+      await vi.waitFor(() => { expect(open.teamReconcileBlockedReason()).toBe(HOST_TEAM_WRITE_FAILED_REASON); });
+      writeError = null;
+      await vi.waitFor(async () => {
+        await open.readyForReconcile();
+        expect(open.teamReconcileBlockedReason()).toBeNull();
+      });
+
+      const firstPush = holdNextWrite();
+      const secondPush = holdNextWrite();
+      const first = builtTeam({ defaultBaseBranch: 'first' });
+      const second = builtTeam({ defaultBaseBranch: 'second' });
+      nextBuildIs(first);
+      open.writeBackForProject('proj-1', shellFolder);
+      await vi.waitFor(() => { expect(firstPush.reached).toBe(true); });
+      nextBuildIs(second);
+      open.writeBackForProject('proj-1', shellFolder);
+
+      firstPush.release();
+      await vi.waitFor(() => { expect(secondPush.reached).toBe(true); });
+      expect(hostFiles.get(HOST_TEAM_PATH)).toBe(serializeBoardJson(first));
+      open.applyConfigOnOpen();
+      expect(applyBoardConfigToDb).not.toHaveBeenCalled();
+
+      secondPush.release();
+      await vi.waitFor(() => { expect(hostFiles.get(HOST_TEAM_PATH)).toBe(serializeBoardJson(second)); });
+      await vi.waitFor(() => {
+        open.applyConfigOnOpen();
+        expect(applyBoardConfigToDb).toHaveBeenCalled();
+      });
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
+  // What a user loses if this breaks: the Stop script of a remote project nobody opened this session
+  // reads as none, so a pause skips the user's script.
+  it('answers a Stop script lookup on a never-read remote project with none, then the host script once the read lands', async () => {
+    hostFiles.set(HOST_TEAM_PATH, JSON.stringify({ ...TEAM, stopScript: 'echo host' }));
+    manager = new BoardConfigManager({ ephemeral: false });
+    const lookups = manager;
+
+    expect(lookups.getStopScriptForPath(shellFolder)).toBeNull();
+    expect(reads).toEqual([HOST_TEAM_PATH]);
+    expect(lookups.getStopScriptForPath(shellFolder)).toBeNull();
+    expect(reads).toHaveLength(1);
+
+    await vi.waitFor(() => { expect(lookups.getStopScriptForPath(shellFolder)).toBe('echo host'); });
+    expect(reads).toHaveLength(1);
+  });
+
+  // What a user loses if this breaks: a Stop script saved on a never-read remote project is written over a
+  // host file this computer never saw, or the save fails for good because nothing ever reads the host.
+  it('refuses a Stop script save on a never-read remote project, and saves it once the read lands', async () => {
+    const hostText = JSON.stringify({ ...TEAM, defaultBaseBranch: 'develop' });
+    hostFiles.set(HOST_TEAM_PATH, hostText);
+    manager = new BoardConfigManager({ ephemeral: false });
+    const saving = manager;
+    const read = holdNextRead();
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      expect(() => saving.setStopScript(shellFolder, 'echo new')).toThrow(BoardConfigUnreadableError);
+      expect(() => saving.setStopScript(shellFolder, 'echo new')).toThrow(HOST_TEAM_PENDING_REASON);
+      expect(read.reached).toBe(true);
+      expect(writes).toEqual([]);
+
+      read.release();
+      await vi.waitFor(() => { saving.setStopScript(shellFolder, 'echo new'); });
+      await vi.waitFor(() => { expect(writes).toHaveLength(1); });
+      expect(writes[0]?.expect).toBe(hostText);
+      expect(JSON.parse(writes[0]?.content ?? '{}')).toMatchObject({ stopScript: 'echo new', defaultBaseBranch: 'develop' });
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
+  // What a user loses if this breaks: a Stop script lookup on a project whose host is down starts a read on
+  // every call, and a pause that checks it for each task holds a connection that is not there.
+  it('starts one read for repeated Stop script lookups inside one poll interval when the host is down', async () => {
+    vi.useFakeTimers();
+    readError = new Error('link is down');
+    manager = new BoardConfigManager({ ephemeral: false });
+    const lookups = manager;
+
+    expect(lookups.getStopScriptForPath(shellFolder)).toBeNull();
+    expect(lookups.getStopScriptForPath(shellFolder)).toBeNull();
+    expect(lookups.getStopScriptForPath(shellFolder)).toBeNull();
+    expect(reads).toHaveLength(1);
+    await flush();
+    expect(lookups.getStopScriptForPath(shellFolder)).toBeNull();
+    expect(reads).toHaveLength(1);
+
+    await vi.advanceTimersByTimeAsync(HOST_TEAM_POLL_MS);
+    expect(lookups.getStopScriptForPath(shellFolder)).toBeNull();
+    expect(reads).toHaveLength(2);
+  });
+
+  // What a user loses if this breaks: a project opened with its host down and no team file, whose local
+  // file cannot be read, raises its open banner again on every poll for as long as it stays open.
+  it('runs the delayed open once when its export is skipped, and not again on later polls', async () => {
+    vi.useFakeTimers();
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      fs.writeFileSync(path.join(shellFolder, LOCAL_FILE), '{ not json');
+      readError = new Error('link is down');
+      const window = fakeWindow();
+      manager = new BoardConfigManager({ ephemeral: false });
+      manager.attach('proj-1', shellFolder, window as never);
+      await manager.readyForReconcile();
+      expect(manager.teamReconcileBlockedReason()).toBe(HOST_TEAM_UNREACHABLE_REASON);
+
+      readError = null;
+      await vi.advanceTimersByTimeAsync(HOST_TEAM_POLL_MS);
+      await flush();
+      expect(warningEvents(window)).toEqual([[IPC.BOARD_CONFIG_WARNINGS, 'proj-1', []]]);
+
+      await vi.advanceTimersByTimeAsync(HOST_TEAM_POLL_MS * 3);
+      await flush();
+      // The local file's own watcher may add its unreadable-file line. The open's line is the empty one.
+      const openLines = warningEvents(window).filter((call) => (call[2] as string[]).length === 0);
+      expect(openLines).toHaveLength(1);
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
+  // What a user loses if this breaks: every settings save on a local project asks the projects table
+  // whether it is remote, and a remote project attached next does not read from its host.
+  it('looks a local project up once at attach, and reads the host of a remote project attached after it', async () => {
+    const localFolder = fs.mkdtempSync(path.join(os.tmpdir(), 'board-config-local-'));
+    const lookup = vi.fn((projectPath: string) => (
+      projectPath === shellFolder ? { hostId: HOST_ID, path: HOST_PROJECT } : null
+    ));
+    setRemoteProjectLookup(lookup);
+    hostFiles.set(HOST_TEAM_PATH, JSON.stringify(TEAM));
+    try {
+      manager = new BoardConfigManager({ ephemeral: false });
+      manager.attach('local-1', localFolder, fakeWindow() as never);
+      const lookupsAtAttach = lookup.mock.calls.length;
+      expect(lookupsAtAttach).toBeGreaterThan(0);
+      for (let write = 0; write < 3; write += 1) {
+        expect(manager.writeBackForProject('local-1', localFolder)).toBeNull();
+      }
+      expect(lookup.mock.calls.length).toBe(lookupsAtAttach);
+      expect(reads).toEqual([]);
+
+      manager.detach();
+      manager.attach('proj-1', shellFolder, fakeWindow() as never);
+      await manager.readyForReconcile();
+      expect(reads).toContain(HOST_TEAM_PATH);
+      expect(manager.exists()).toBe(true);
+    } finally {
+      manager?.detach();
+      fs.rmSync(localFolder, { recursive: true, force: true });
+    }
   });
 });
