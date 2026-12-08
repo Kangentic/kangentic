@@ -26,6 +26,7 @@ vi.mock('../../src/main/db/database', () => ({
   getProjectDb: () => hoisted.projectDb,
 }));
 vi.mock('../../src/main/ipc/send-to-renderer', () => ({ sendToRenderer: vi.fn() }));
+vi.mock('../../src/main/pop-out/window-broadcast', () => ({ broadcast: vi.fn() }));
 
 const { registerLocalArtifactHandlers } = await import('../../src/main/ipc/handlers/local-artifacts');
 const { localArtifactEvents, artifactPlaceFor, artifactStoreFor } = await import('../../src/main/artifacts/local/local-artifact-service');

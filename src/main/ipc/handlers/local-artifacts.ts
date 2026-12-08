@@ -21,7 +21,7 @@ import { getArtifactServer, runningArtifactServer } from '../../artifacts/local/
 import { artifactPlaceFor, artifactStoreFor, localArtifactEvents, refreshLocalArtifactIndex, type ArtifactPlace } from '../../artifacts/local/local-artifact-service';
 import type { LocalArtifactStore } from '../../artifacts/local/local-artifact-store';
 import type { IpcContext } from '../ipc-context';
-import { sendToRenderer } from '../send-to-renderer';
+import { broadcast } from '../../pop-out/window-broadcast';
 import { withTaskLock } from '../task-lifecycle-lock';
 
 interface Scope {
@@ -76,7 +76,8 @@ async function afterChange(context: IpcContext, scope: Scope, artifactId: string
 
 export function registerLocalArtifactHandlers(context: IpcContext): void {
   // Registered once per run; `context.mainWindow` is read at send time, so a rebuilt window still hears it.
-  localArtifactEvents.on('changed', (event: LocalArtifactsChangedEvent) => sendToRenderer(context.mainWindow, IPC.ARTIFACTS_CHANGED, event));
+  // To the main window and every pop-out that hosts task windows (the Agent Monitor's).
+  localArtifactEvents.on('changed', (event: LocalArtifactsChangedEvent) => broadcast(context.mainWindow, IPC.ARTIFACTS_CHANGED, event));
 
   ipcMain.handle(IPC.ARTIFACTS_LIST, async (_event, taskId: unknown, projectId: unknown): Promise<LocalArtifact[]> => {
     const scope = scopeOf(context, projectId, taskId);

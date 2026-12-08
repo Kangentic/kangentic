@@ -433,6 +433,8 @@ export const POP_OUT_SURFACES: Readonly<Record<PopOutKind, PopOutSurfaceMeta>> =
       // A queued card's place in line, and a hosted task detail's line of tasks.
       IPC.SESSION_QUEUE_CHANGED,
       IPC.CONFIG_CHANGED,
+      // A hosted task detail's Artifacts view moves to each new save (#1370).
+      IPC.ARTIFACTS_CHANGED,
       ...DICTATION_CHANNELS,
       // This window can host a task detail (and therefore a live terminal) for a
       // project the board is not on, so it needs the per-session pushes a terminal
