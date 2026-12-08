@@ -1477,6 +1477,12 @@ describe('Codex Adapter', () => {
     });
   });
 
+  // The scan matches on session_meta.payload.timestamp, which is the launch time, so the manager may
+  // trust a match inside the spawn window. Without the flag it drops a late capture.
+  it('declares filesystemMatchWithinSpawnWindow on its session id strategy', () => {
+    expect(adapter.runtime.sessionId!.filesystemMatchWithinSpawnWindow).toBe(true);
+  });
+
   describe('captureSessionIdFromFilesystem', () => {
     // Writes synthetic rollout files into Codex's sessions layout and verifies
     // capture-by-cwd. The home is a temp CODEX_HOME, as in the ensureTrust block:
@@ -1636,6 +1642,175 @@ describe('Codex Adapter', () => {
         maxAttempts: 1,
       });
       expect(result).toBeNull();
+    });
+
+    // A recent session_meta line carries the base instructions and the project's
+    // AGENTS.md, so in a large repo the first line is long. A read cut short at a
+    // fixed head would fail that rollout on every pass.
+    it('captures a rollout whose session_meta line is far longer than one read', async () => {
+      const id = 'ffff6666-ffff-ffff-ffff-ffffffffffff';
+      writeRollout(id, '/tmp/task-long-meta', new Date(), { base_instructions: 'x'.repeat(300_000) });
+      const result = await CodexSessionHistoryParser.captureSessionIdFromFilesystem({
+        spawnedAt: new Date(Date.now() - 2000), cwd: '/tmp/task-long-meta', maxAttempts: 1,
+      });
+      expect(result).toBe(id);
+    });
+
+    // Codex writes its rollout at the first turn, and a Command Terminal has no
+    // opening prompt, so the rollout appears whenever its user first types. The
+    // scan stopped after about 10 s, and a first message sent later was never
+    // captured (Sentry DESKTOP-36 on 0.70.0, a hook-less Codex typed into after
+    // that). The rollout's session_meta carries the launch time, a few seconds
+    // after the spawn (measured on 0.171.0), whenever the file appears.
+    describe('in a terminal whose first message comes late', () => {
+      beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] }));
+      afterEach(() => vi.useRealTimers());
+
+      it('captures a rollout written 15 s after the spawn', async () => {
+        const id = '1a1a1a1a-2b2b-4c3c-8d4d-5e5e5e5e5e5e';
+        const spawnedAt = new Date();
+        const scan = CodexSessionHistoryParser.captureSessionIdFromFilesystem({ spawnedAt, cwd: '/tmp/task-late', shouldContinue: () => true });
+        await vi.advanceTimersByTimeAsync(15_000);
+        writeRollout(id, '/tmp/task-late', new Date(spawnedAt.getTime() + 3_000));
+        await vi.advanceTimersByTimeAsync(1_500);
+        await expect(scan).resolves.toBe(id);
+      });
+
+      it('passes over a rollout another session claimed, and takes its own written after it', async () => {
+        const claimedId = '2b2b2b2b-3c3c-4d4d-8e5e-6f6f6f6f6f6f';
+        const ownId = '3c3c3c3c-4d4d-4e5e-8f6f-707070707070';
+        const spawnedAt = new Date();
+        const scan = CodexSessionHistoryParser.captureSessionIdFromFilesystem({
+          spawnedAt,
+          cwd: '/tmp/task-shared',
+          shouldContinue: () => true,
+          claimedSessionIds: () => new Set([claimedId]),
+        });
+        writeRollout(claimedId, '/tmp/task-shared', new Date(spawnedAt.getTime() + 1_000));
+        await vi.advanceTimersByTimeAsync(20_000);
+        writeRollout(ownId, '/tmp/task-shared', new Date(spawnedAt.getTime() + 2_000));
+        await vi.advanceTimersByTimeAsync(1_500);
+        await expect(scan).resolves.toBe(ownId);
+      });
+
+      it('stops once shouldContinue answers no, and takes no rollout written after', async () => {
+        let keepGoing = true;
+        const spawnedAt = new Date();
+        const scan = CodexSessionHistoryParser.captureSessionIdFromFilesystem({ spawnedAt, cwd: '/tmp/task-stopped', shouldContinue: () => keepGoing });
+        await vi.advanceTimersByTimeAsync(3_000);
+        keepGoing = false;
+        await vi.advanceTimersByTimeAsync(1_000);
+        writeRollout('4d4d4d4d-5e5e-4f6f-8070-818181818181', '/tmp/task-stopped', new Date(spawnedAt.getTime() + 2_000));
+        await vi.advanceTimersByTimeAsync(10_000);
+        await expect(scan).resolves.toBeNull();
+      });
+
+      it('makes its last read just inside the capture ceiling', async () => {
+        const spawnedAt = new Date();
+        const scan = CodexSessionHistoryParser.captureSessionIdFromFilesystem({ spawnedAt, cwd: '/tmp/task-ceiling', shouldContinue: () => true });
+        let settled = false;
+        void scan.then(() => { settled = true; });
+        await vi.advanceTimersByTimeAsync(4 * 60_000);
+        expect(settled).toBe(false);
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(settled).toBe(true);
+        await expect(scan).resolves.toBeNull();
+      });
+
+      // Each of these watches the parser's own file reads, so a regression that stops
+      // remembering a ruled-out file shows as a second read of the same path.
+      describe('across passes of one scan', () => {
+        afterEach(() => vi.restoreAllMocks());
+
+        function countCallsFor(spy: { mock: { calls: unknown[][] } }, filePath: string): number {
+          return spy.mock.calls.filter((call) => call[0] === filePath).length;
+        }
+
+        it('stats a file with a stale mtime once, however many passes follow', async () => {
+          const filePath = writeRollout('5e5e5e5e-6f6f-4a7a-8b8b-9c9c9c9c9c9c', '/tmp/task-stale-cache', new Date());
+          const staleTime = new Date(Date.now() - 5 * 60_000);
+          fs.utimesSync(filePath, staleTime, staleTime);
+          const statSpy = vi.spyOn(fs, 'statSync');
+          const scan = CodexSessionHistoryParser.captureSessionIdFromFilesystem({ spawnedAt: new Date(), cwd: '/tmp/task-stale-cache', shouldContinue: () => true });
+          await vi.advanceTimersByTimeAsync(4_500);
+          expect(countCallsFor(statSpy, filePath)).toBe(1);
+          void scan;
+        });
+
+        it('reads a complete first line for another cwd once, however many passes follow', async () => {
+          const filePath = writeRollout('6f6f6f6f-7a7a-4b8b-8c9c-adadadadadad', '/tmp/task-other-cwd', new Date());
+          const openSpy = vi.spyOn(fs, 'openSync');
+          const scan = CodexSessionHistoryParser.captureSessionIdFromFilesystem({ spawnedAt: new Date(), cwd: '/tmp/task-mine', shouldContinue: () => true });
+          await vi.advanceTimersByTimeAsync(4_500);
+          expect(countCallsFor(openSpy, filePath)).toBe(1);
+          void scan;
+        });
+
+        it('reads a complete first line that is not JSON once, however many passes follow', async () => {
+          const filePath = path.join(sessionsDir, 'rollout-2026-01-01T00-00-00-7a7a7a7a-8b8b-4c9c-8dad-bebebebebebe.jsonl');
+          fs.writeFileSync(filePath, 'this is not json\n');
+          const openSpy = vi.spyOn(fs, 'openSync');
+          const scan = CodexSessionHistoryParser.captureSessionIdFromFilesystem({ spawnedAt: new Date(), cwd: '/tmp/task-not-json', shouldContinue: () => true });
+          await vi.advanceTimersByTimeAsync(4_500);
+          expect(countCallsFor(openSpy, filePath)).toBe(1);
+          void scan;
+        });
+
+        it('captures a rollout whose first line was truncated JSON with no newline on an earlier pass', async () => {
+          const id = '8b8b8b8b-9c9c-4dad-8ebe-cfcfcfcfcfcf';
+          const cwd = '/tmp/task-partial-line';
+          const spawnedAt = new Date();
+          const iso = new Date(spawnedAt.getTime() + 2_000).toISOString();
+          const fullLine = JSON.stringify({ timestamp: iso, type: 'session_meta', payload: { id, cwd, timestamp: iso } });
+          const filePath = path.join(sessionsDir, `rollout-${iso.replace(/[:.]/g, '-').replace('Z', '')}-${id}.jsonl`);
+          fs.writeFileSync(filePath, fullLine.slice(0, 40));
+          const scan = CodexSessionHistoryParser.captureSessionIdFromFilesystem({ spawnedAt, cwd, shouldContinue: () => true });
+          await vi.advanceTimersByTimeAsync(2_500);
+          fs.writeFileSync(filePath, fullLine + '\n');
+          await vi.advanceTimersByTimeAsync(1_500);
+          await expect(scan).resolves.toBe(id);
+        });
+      });
+
+      it('captures a rollout whose only line is complete JSON with no trailing newline', async () => {
+        const id = '9c9c9c9c-adad-4ebe-8fcf-d0d0d0d0d0d0';
+        const cwd = '/tmp/task-no-newline';
+        const spawnedAt = new Date();
+        const iso = new Date(spawnedAt.getTime() + 1_000).toISOString();
+        const filePath = path.join(sessionsDir, `rollout-${iso.replace(/[:.]/g, '-').replace('Z', '')}-${id}.jsonl`);
+        fs.writeFileSync(filePath, JSON.stringify({ timestamp: iso, type: 'session_meta', payload: { id, cwd, timestamp: iso } }));
+        const scan = CodexSessionHistoryParser.captureSessionIdFromFilesystem({ spawnedAt, cwd, maxAttempts: 1 });
+        await expect(scan).resolves.toBe(id);
+      });
+
+      it('never captures a rollout whose first line is over 4 MiB', async () => {
+        const id = 'adadadad-bebe-4fcf-80d0-e1e1e1e1e1e1';
+        writeRollout(id, '/tmp/task-over-cap', new Date(), { base_instructions: 'x'.repeat(4 * 1024 * 1024 + 1_000) });
+        const scan = CodexSessionHistoryParser.captureSessionIdFromFilesystem({ spawnedAt: new Date(Date.now() - 2_000), cwd: '/tmp/task-over-cap', maxAttempts: 1 });
+        await expect(scan).resolves.toBeNull();
+      });
+
+      // A scan that crosses UTC midnight must see the new day's folder, which the scan's first pass
+      // could not name. Codex writes the rollout there once its user types.
+      it('captures a rollout written into the next UTC day\'s folder after midnight passes', async () => {
+        vi.setSystemTime(new Date('2026-03-10T23:59:57.000Z'));
+        const id = 'bebebebe-cfcf-40d0-81e1-f2f2f2f2f2f2';
+        const cwd = '/tmp/task-midnight';
+        const spawnedAt = new Date();
+        const scan = CodexSessionHistoryParser.captureSessionIdFromFilesystem({ spawnedAt, cwd, shouldContinue: () => true });
+        await vi.advanceTimersByTimeAsync(5_000);
+        expect(new Date().toISOString().slice(0, 10)).toBe('2026-03-11');
+        const createdAt = new Date(spawnedAt.getTime() + 4_000);
+        const iso = createdAt.toISOString();
+        const nextDayDir = path.join(sessionsHome, 'sessions', '2026', '03', '11');
+        fs.mkdirSync(nextDayDir, { recursive: true });
+        fs.writeFileSync(
+          path.join(nextDayDir, `rollout-${iso.replace(/[:.]/g, '-').replace('Z', '')}-${id}.jsonl`),
+          JSON.stringify({ timestamp: iso, type: 'session_meta', payload: { id, cwd, timestamp: iso } }) + '\n',
+        );
+        await vi.advanceTimersByTimeAsync(1_500);
+        await expect(scan).resolves.toBe(id);
+      });
     });
   });
 

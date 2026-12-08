@@ -7,7 +7,7 @@ import type {
   StoredCliTarget,
 } from '../../../../shared/types';
 import { pathStoreEvidence } from '../../shared/store-evidence';
-import { SESSION_ID_CAPTURE_CEILING_MS } from '../../../pty/lifecycle/session-id-manager';
+import { nextFirstMessageScanDelayMs } from '../../shared/first-message-scan';
 import { parseWireJsonl } from './wire-parser';
 import { kimiMainWirePath, kimiSessionIndexPath } from './kimi-home';
 import { findKimiSessionDir, kimiSessionsForWorkDir } from './session-index';
@@ -61,8 +61,8 @@ export class KimiSessionHistoryParser {
    * its user types. The poll therefore runs until `shouldContinue` answers no
    * or the capture ceiling passes, not for a fixed span: it stopped at 90 s, so
    * a first message sent later was never captured (Sentry DESKTOP-6Z on 0.69.0).
-   * It reads once a second for the first 90 s and every 5 s after, with one last
-   * read just inside the ceiling. An unchanged index is not read again, since
+   * It keeps the pace `nextFirstMessageScanDelayMs` sets (once a second, then
+   * every 5 s, the last read just inside the ceiling). An unchanged index is not read again, since
    * `readKimiSessionIndex` re-reads it only when its size or mtime moved, so a
    * poll costs a stat of the index, a pass over its cached lines, and one stat of
    * the newest candidate's folder.
@@ -94,11 +94,9 @@ export class KimiSessionHistoryParser {
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
       const found = newestSessionSince(cliWorkDirs, floorMs, place, options.claimedSessionIds?.());
       if (found) return found;
-      const elapsedMs = Date.now() - spawnedAtMs;
-      const pollIntervalMs = elapsedMs < FAST_POLL_SPAN_MS ? FAST_POLL_INTERVAL_MS : SLOW_POLL_INTERVAL_MS;
-      const untilLastReadMs = SCAN_LAST_READ_MS - elapsedMs;
-      if (untilLastReadMs <= 0) return null;
-      await sleep(Math.min(pollIntervalMs, untilLastReadMs));
+      const delayMs = nextFirstMessageScanDelayMs(spawnedAtMs);
+      if (delayMs === null) return null;
+      await sleep(delayMs);
       if (options.shouldContinue && !options.shouldContinue()) return null;
     }
     return null;
@@ -177,22 +175,6 @@ const SPAWN_CLOCK_SLACK_MS = 5_000;
  * drift from this computer's after a sleep (OpenCode's load marker uses 30 s too).
  */
 const DISTRO_SPAWN_CLOCK_SLACK_MS = 30_000;
-/**
- * When the scan makes its last read, measured from the spawn: one second inside
- * `SESSION_ID_CAPTURE_CEILING_MS`, past which the manager reports the session as
- * never captured. The manager's `shouldContinue` stays true for as long as the
- * row exists with no id and its PTY runs, so without this a terminal left open
- * all day would poll all day. Past it the exit hint can still carry the id. The
- * last read lands before the manager's ceiling timer, so a first message sent
- * up to a second before the ceiling is still captured, and the report built at
- * the ceiling reads `fs_scan=empty`, not `pending`.
- */
-const SCAN_LAST_READ_MS = SESSION_ID_CAPTURE_CEILING_MS - 1_000;
-/** The span after the spawn polled once a second, which a prompt typed at once lands in. */
-const FAST_POLL_SPAN_MS = 90_000;
-const FAST_POLL_INTERVAL_MS = 1_000;
-const SLOW_POLL_INTERVAL_MS = 5_000;
-
 function spawnClockSlackMs(place: CliPlace | null): number {
   return place?.kind === 'wsl' ? DISTRO_SPAWN_CLOCK_SLACK_MS : SPAWN_CLOCK_SLACK_MS;
 }
