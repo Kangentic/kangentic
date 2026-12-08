@@ -959,7 +959,9 @@ export function App() {
       }));
     }
 
-    // Board config changed (kangentic.json file watch -- active project only)
+    // Board config changed. Main sends it only for the active project (the
+    // kangentic.json watch, or a remote project's host poll), so the apply below
+    // never switches the user to another project.
     const boardConfig = window.electronAPI?.boardConfig;
     if (boardConfig?.onChanged) {
       cleanups.push(boardConfig.onChanged((changedProjectId) => {
