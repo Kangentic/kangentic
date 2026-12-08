@@ -1,0 +1,451 @@
+/**
+ * Local artifacts (#1370): the edges the store, its file layer and the shared
+ * helpers refuse or repair. A hand-edited record, a save past a limit, two saves
+ * racing for the last slot, a link out of the artifacts folder, and the pure
+ * path and manifest checks an agent's input passes through.
+ */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { isInsideRoot, localArtifactFs, mapInBatches } from '../../src/main/artifacts/local/artifact-fs';
+import { LocalArtifactRefusal, LocalArtifactStore, checkVersionFiles } from '../../src/main/artifacts/local/local-artifact-store';
+import { isSafeRelativeFile, parseCanvasManifest } from '../../src/shared/canvas-manifest';
+import {
+  MAX_ARTIFACT_FILES,
+  MAX_ARTIFACT_FILE_BYTES,
+  MAX_ARTIFACT_VERSION_BYTES,
+  MAX_TASK_LOCAL_ARTIFACTS,
+  isOriginalKind,
+  isVersionNumber,
+  parseLocalArtifactSummaries,
+  versionsBefore,
+} from '../../src/shared/local-artifacts';
+
+const TASK_ID = 'e6c16486-2e84-4348-85f6-a36480245a20';
+const HAND_ARTIFACT_ID = 'abcdef012345';
+const SAVED_AT = '2026-01-01T00:00:00.000Z';
+
+function page(html = '<h1>Pricing</h1>') {
+  return [{ path: 'index.html', bytes: Buffer.from(html) }];
+}
+
+describe('local artifact store: records read back from disk', () => {
+  let projectPath: string;
+  let store: LocalArtifactStore;
+
+  beforeEach(() => {
+    projectPath = fs.mkdtempSync(path.join(os.tmpdir(), 'kangentic-artifact-limits-'));
+    store = new LocalArtifactStore(localArtifactFs(projectPath));
+  });
+
+  afterEach(() => {
+    fs.rmSync(projectPath, { recursive: true, force: true });
+  });
+
+  function handRecord(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+    return {
+      id: HAND_ARTIFACT_ID,
+      taskId: TASK_ID,
+      name: 'Hand written',
+      kind: 'page',
+      original: null,
+      versions: [{ number: 1, savedAt: SAVED_AT, bytes: 3 }],
+      nextVersion: 2,
+      createdAt: SAVED_AT,
+      updatedAt: SAVED_AT,
+      ...overrides,
+    };
+  }
+
+  function writeHandRecord(record: Record<string, unknown>, folderArtifactId = HAND_ARTIFACT_ID, folderTaskId = TASK_ID): void {
+    const folder = path.join(projectPath, '.kangentic', 'artifacts', folderTaskId, folderArtifactId);
+    fs.mkdirSync(folder, { recursive: true });
+    fs.writeFileSync(path.join(folder, 'artifact.json'), JSON.stringify(record));
+  }
+
+  it('drops a version whose number no folder can have, and keeps a real one', async () => {
+    const stamp = { savedAt: SAVED_AT, bytes: 1 };
+    writeHandRecord(handRecord({
+      versions: [{ number: 1.5, ...stamp }, { number: 0, ...stamp }, { number: -1, ...stamp }, { number: 1e9, ...stamp }, { number: 2, ...stamp }],
+      nextVersion: 3,
+    }));
+    const artifact = await store.get(TASK_ID, HAND_ARTIFACT_ID);
+    expect(artifact?.versions.map((version) => version.number)).toEqual([2]);
+  });
+
+  it('reads an unknown original kind as no original, and a known one as it is', async () => {
+    writeHandRecord(handRecord({ original: { kind: 'sketchbook', bytes: 4, savedAt: SAVED_AT } }));
+    expect((await store.get(TASK_ID, HAND_ARTIFACT_ID))?.original).toBeNull();
+    writeHandRecord(handRecord({ original: { kind: 'figma', url: 'https://example.com/file', bytes: 0, savedAt: SAVED_AT } }));
+    expect((await store.get(TASK_ID, HAND_ARTIFACT_ID))?.original).toMatchObject({ kind: 'figma', url: 'https://example.com/file' });
+  });
+
+  it('raises a nextVersion that is below the latest version, and leaves a higher one alone', async () => {
+    const stamp = { savedAt: SAVED_AT, bytes: 1 };
+    const threeVersions = [{ number: 1, ...stamp }, { number: 2, ...stamp }, { number: 3, ...stamp }];
+    writeHandRecord(handRecord({ versions: threeVersions, nextVersion: 2 }));
+    expect((await store.get(TASK_ID, HAND_ARTIFACT_ID))?.nextVersion).toBe(4);
+    writeHandRecord(handRecord({ versions: threeVersions, nextVersion: 10 }));
+    expect((await store.get(TASK_ID, HAND_ARTIFACT_ID))?.nextVersion).toBe(10);
+  });
+
+  it('reads a record with a non-integer nextVersion as no artifact', async () => {
+    writeHandRecord(handRecord({ nextVersion: 2.5 }));
+    expect(await store.get(TASK_ID, HAND_ARTIFACT_ID)).toBeNull();
+  });
+
+  it('reads a record whose id or task does not match its folder as no artifact', async () => {
+    writeHandRecord(handRecord({ id: 'zzzzzzzzzzzz' }));
+    expect(await store.get(TASK_ID, HAND_ARTIFACT_ID)).toBeNull();
+    writeHandRecord(handRecord({ taskId: 'another-task' }));
+    expect(await store.get(TASK_ID, HAND_ARTIFACT_ID)).toBeNull();
+    // Control: the same record with matching ids is read.
+    writeHandRecord(handRecord());
+    expect((await store.get(TASK_ID, HAND_ARTIFACT_ID))?.name).toBe('Hand written');
+  });
+});
+
+describe('local artifact store: unfinished saves and refused deletes', () => {
+  let projectPath: string;
+  let store: LocalArtifactStore;
+
+  beforeEach(() => {
+    projectPath = fs.mkdtempSync(path.join(os.tmpdir(), 'kangentic-artifact-cleanup-'));
+    store = new LocalArtifactStore(localArtifactFs(projectPath));
+  });
+
+  afterEach(() => {
+    fs.rmSync(projectPath, { recursive: true, force: true });
+  });
+
+  it('removes a version folder the record does not list and a stray staging folder on the next save', async () => {
+    const { artifact } = await store.saveVersion({ taskId: TASK_ID, name: 'Board', files: page() });
+    const artifactFolder = store.artifactFolder(TASK_ID, artifact.id);
+    const unrecorded = store.contentFolder(TASK_ID, artifact.id, 9);
+    const staging = path.join(artifactFolder, '.v3.staging-abcdef0123');
+    for (const folder of [unrecorded, staging]) {
+      fs.mkdirSync(folder, { recursive: true });
+      fs.writeFileSync(path.join(folder, 'index.html'), 'half');
+    }
+    const next = await store.saveVersion({ taskId: TASK_ID, artifactId: artifact.id, files: page('<p>two</p>') });
+    expect(next.version).toBe(2);
+    expect(fs.existsSync(unrecorded)).toBe(false);
+    expect(fs.existsSync(staging)).toBe(false);
+    // The recorded versions are untouched.
+    expect(fs.existsSync(store.contentFolder(TASK_ID, artifact.id, 1))).toBe(true);
+    expect((await store.readFile(TASK_ID, artifact.id, 2, 'index.html'))?.toString()).toBe('<p>two</p>');
+  });
+
+  it('refuses a number that is not a version number and removes nothing', async () => {
+    const { artifact } = await store.saveVersion({ taskId: TASK_ID, name: 'Board', files: page() });
+    await store.saveVersion({ taskId: TASK_ID, artifactId: artifact.id, files: page() });
+    for (const bad of [0, 1.5, Number.NaN]) {
+      // Listed after a real version, so a refusal that checked only the first would still delete v1.
+      await expect(store.deleteVersions(TASK_ID, artifact.id, [1, bad])).rejects.toMatchObject({ message: 'That version is gone.' });
+      await expect(store.deleteVersions(TASK_ID, artifact.id, [bad])).rejects.toBeInstanceOf(LocalArtifactRefusal);
+    }
+    expect(fs.existsSync(store.contentFolder(TASK_ID, artifact.id, 1))).toBe(true);
+    expect(fs.existsSync(store.contentFolder(TASK_ID, artifact.id, 2))).toBe(true);
+    expect((await store.get(TASK_ID, artifact.id))?.versions.map((version) => version.number)).toEqual([1, 2]);
+  });
+});
+
+describe('local artifact store: save limits', () => {
+  let projectPath: string;
+  let store: LocalArtifactStore;
+
+  beforeEach(() => {
+    projectPath = fs.mkdtempSync(path.join(os.tmpdir(), 'kangentic-artifact-limits-'));
+    store = new LocalArtifactStore(localArtifactFs(projectPath));
+  });
+
+  afterEach(() => {
+    fs.rmSync(projectPath, { recursive: true, force: true });
+  });
+
+  it('refuses more than the file cap and accepts exactly the cap', async () => {
+    const manyFiles = (count: number) => [
+      ...page(),
+      ...Array.from({ length: count - 1 }, (_, index) => ({ path: `assets/f${index}.txt`, bytes: Buffer.from('x') })),
+    ];
+    expect(checkVersionFiles(manyFiles(MAX_ARTIFACT_FILES))).toBe('page');
+    await expect(store.saveVersion({ taskId: TASK_ID, name: 'Big', files: manyFiles(MAX_ARTIFACT_FILES + 1) })).rejects.toBeInstanceOf(LocalArtifactRefusal);
+    expect(await store.list(TASK_ID)).toEqual([]);
+  });
+
+  it('refuses a file over the per-file cap and accepts one exactly at it', async () => {
+    expect(checkVersionFiles([{ path: 'index.html', bytes: Buffer.alloc(MAX_ARTIFACT_FILE_BYTES) }])).toBe('page');
+    await expect(store.saveVersion({
+      taskId: TASK_ID,
+      name: 'Heavy',
+      files: [{ path: 'index.html', bytes: Buffer.alloc(MAX_ARTIFACT_FILE_BYTES + 1) }],
+    })).rejects.toBeInstanceOf(LocalArtifactRefusal);
+    expect(await store.list(TASK_ID)).toEqual([]);
+  });
+
+  it('refuses a version whose files together pass the whole-version cap', async () => {
+    const eachSize = MAX_ARTIFACT_VERSION_BYTES / 4 + 1;
+    expect(eachSize).toBeLessThanOrEqual(MAX_ARTIFACT_FILE_BYTES);
+    const files = ['index.html', 'a.bin', 'b.bin', 'c.bin'].map((name) => ({ path: name, bytes: Buffer.alloc(eachSize) }));
+    await expect(store.saveVersion({ taskId: TASK_ID, name: 'Huge', files })).rejects.toBeInstanceOf(LocalArtifactRefusal);
+    expect(await store.list(TASK_ID)).toEqual([]);
+  });
+
+  it('refuses two paths that differ only in case, in a save and in an Original', async () => {
+    const twins = [
+      { path: 'Index.html', bytes: Buffer.from('a') },
+      { path: 'index.html', bytes: Buffer.from('b') },
+    ];
+    await expect(store.saveVersion({ taskId: TASK_ID, name: 'Twins', files: twins })).rejects.toBeInstanceOf(LocalArtifactRefusal);
+    await expect(store.saveOriginal({
+      taskId: TASK_ID,
+      name: 'Twins',
+      kind: 'image',
+      files: [{ path: 'Mock.png', bytes: Buffer.from([1]) }, { path: 'mock.png', bytes: Buffer.from([2]) }],
+    })).rejects.toBeInstanceOf(LocalArtifactRefusal);
+    expect(await store.list(TASK_ID)).toEqual([]);
+  });
+
+  it('lets only one of two new artifacts take the last slot of a task', async () => {
+    for (let index = 0; index < MAX_TASK_LOCAL_ARTIFACTS - 1; index += 1) {
+      await store.saveVersion({ taskId: TASK_ID, name: `Artifact ${index}`, files: page() });
+    }
+    expect(await store.list(TASK_ID)).toHaveLength(MAX_TASK_LOCAL_ARTIFACTS - 1);
+    const outcomes = await Promise.allSettled([
+      store.saveVersion({ taskId: TASK_ID, name: 'Racer one', files: page() }),
+      store.saveVersion({ taskId: TASK_ID, name: 'Racer two', files: page() }),
+    ]);
+    expect(outcomes.filter((outcome) => outcome.status === 'fulfilled')).toHaveLength(1);
+    const refused = outcomes.filter((outcome): outcome is PromiseRejectedResult => outcome.status === 'rejected');
+    expect(refused).toHaveLength(1);
+    expect(refused[0].reason).toBeInstanceOf(LocalArtifactRefusal);
+    expect(await store.list(TASK_ID)).toHaveLength(MAX_TASK_LOCAL_ARTIFACTS);
+  }, 60_000);
+});
+
+describe('artifact-fs', () => {
+  describe.each([
+    { label: 'posix', api: path.posix, root: '/data/project/.kangentic/artifacts', other: '/elsewhere/file' },
+    { label: 'win32', api: path.win32, root: 'C:\\data\\project\\.kangentic\\artifacts', other: 'D:\\elsewhere\\file' },
+  ])('isInsideRoot ($label)', ({ api, root, other }) => {
+    it('is false for the root itself', () => {
+      expect(isInsideRoot(root, root, api)).toBe(false);
+    });
+
+    it('is true for a child and a deeper child', () => {
+      expect(isInsideRoot(root, api.join(root, 'task'), api)).toBe(true);
+      expect(isInsideRoot(root, api.join(root, 'task', 'artifact', 'v1'), api)).toBe(true);
+    });
+
+    it('is false for the parent and for a path that climbs out', () => {
+      expect(isInsideRoot(root, `${root}${api.sep}..`, api)).toBe(false);
+      expect(isInsideRoot(root, `${root}${api.sep}..${api.sep}x`, api)).toBe(false);
+    });
+
+    it('is true for a sibling folder of the root named with two leading dots', () => {
+      expect(isInsideRoot(root, `${root}${api.sep}..notes`, api)).toBe(true);
+    });
+
+    it('is false for an absolute path elsewhere', () => {
+      expect(isInsideRoot(root, other, api)).toBe(false);
+    });
+  });
+
+  describe('mapInBatches', () => {
+    it('keeps the items order whatever order the work finishes in', async () => {
+      const items = [0, 1, 2, 3, 4, 5];
+      const results = await mapInBatches(items, 3, async (item) => {
+        // Earlier items take longer, so completion order is the reverse of item order.
+        await new Promise((resolve) => setTimeout(resolve, (items.length - item) * 4));
+        return item * 10;
+      });
+      expect(results).toEqual([0, 10, 20, 30, 40, 50]);
+    });
+
+    it('never runs more than the limit at once, and does reach it', async () => {
+      let live = 0;
+      let peak = 0;
+      await mapInBatches(Array.from({ length: 12 }, (_, index) => index), 3, async () => {
+        live += 1;
+        peak = Math.max(peak, live);
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        live -= 1;
+      });
+      expect(peak).toBe(3);
+    });
+
+    it('rejects with the first failure', async () => {
+      await expect(mapInBatches([1, 2, 3, 4], 2, async (item) => {
+        if (item === 2) throw new Error('boom');
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        return item;
+      })).rejects.toThrow('boom');
+    });
+
+    it('resolves an empty list to an empty list', async () => {
+      expect(await mapInBatches([], 4, async (item: number) => item)).toEqual([]);
+    });
+  });
+
+  describe('localArtifactFs', () => {
+    let projectPath: string;
+    let outsidePath: string;
+
+    beforeEach(() => {
+      projectPath = fs.mkdtempSync(path.join(os.tmpdir(), 'kangentic-artifact-fs-'));
+      outsidePath = fs.mkdtempSync(path.join(os.tmpdir(), 'kangentic-artifact-outside-'));
+    });
+
+    afterEach(() => {
+      fs.rmSync(projectPath, { recursive: true, force: true });
+      fs.rmSync(outsidePath, { recursive: true, force: true });
+    });
+
+    it('reads a file through a folder link that points outside the artifacts folder as absent', (context) => {
+      const files = localArtifactFs(projectPath);
+      const taskFolder = path.join(files.root, TASK_ID);
+      fs.mkdirSync(taskFolder, { recursive: true });
+      fs.writeFileSync(path.join(outsidePath, 'secret.txt'), 'outside');
+      fs.writeFileSync(path.join(taskFolder, 'inside.txt'), 'inside');
+      const link = path.join(taskFolder, 'linked');
+      try {
+        fs.symlinkSync(outsidePath, link, process.platform === 'win32' ? 'junction' : undefined);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'EPERM') {
+          context.skip('this account may not create a link here (EPERM)');
+          return;
+        }
+        throw error;
+      }
+      return Promise.all([
+        files.readFile(path.join(link, 'secret.txt'), 1000),
+        // Control: a plain file under the root is read, so null above is the link's doing.
+        files.readFile(path.join(taskFolder, 'inside.txt'), 1000),
+      ]).then(([throughLink, plain]) => {
+        expect(throughLink).toBeNull();
+        expect(plain?.toString()).toBe('inside');
+      });
+    });
+
+    it('refuses to write, read, list or remove a path outside the artifacts folder', async () => {
+      const files = localArtifactFs(projectPath);
+      const target = path.join(outsidePath, 'written.txt');
+      await expect(files.writeFile(target, Buffer.from('x'))).rejects.toThrow(/outside the artifacts folder/);
+      expect(fs.existsSync(target)).toBe(false);
+      await expect(files.readFile(target, 10)).rejects.toThrow(/outside the artifacts folder/);
+      await expect(files.listDir(outsidePath)).rejects.toThrow(/outside the artifacts folder/);
+      await expect(files.removeTree(outsidePath)).rejects.toThrow(/outside the artifacts folder/);
+      expect(fs.existsSync(outsidePath)).toBe(true);
+    });
+  });
+});
+
+describe('isSafeRelativeFile', () => {
+  it.each(['', '/a', 'a//b', 'a/../b', 'a/./b', 'a\\b', 'C:x', 'nul.html', 'boards/CON', 'com1.txt', 'name.', 'name ', 'a/b. /c'])(
+    'refuses %j',
+    (candidate) => {
+      expect(isSafeRelativeFile(candidate)).toBe(false);
+    },
+  );
+
+  it.each(['boards/a.html', '..notes/a.html', 'console.html', 'index.html', 'assets/img/logo.png'])('accepts %j', (candidate) => {
+    expect(isSafeRelativeFile(candidate)).toBe(true);
+  });
+});
+
+describe('parseCanvasManifest', () => {
+  const board = { file: 'a.html', title: 'A', width: 800 };
+  const text = (boards: unknown) => JSON.stringify({ boards });
+
+  it('accepts text that starts with a byte order mark', () => {
+    const parsed = parseCanvasManifest(`\uFEFF${text([board])}`);
+    expect('manifest' in parsed && parsed.manifest.boards).toEqual([board]);
+  });
+
+  it('refuses invalid JSON, an empty list and a board listed twice', () => {
+    expect(parseCanvasManifest('{ not json')).toEqual({ error: 'canvas.json is not valid JSON.' });
+    expect(parseCanvasManifest(text([]))).toMatchObject({ error: expect.stringContaining('no boards') });
+    expect(parseCanvasManifest(text([board, { ...board, title: 'B' }]))).toMatchObject({ error: expect.stringContaining('listed twice') });
+  });
+
+  it('refuses a width out of range or not a whole number, and accepts the range ends', () => {
+    expect('error' in parseCanvasManifest(text([{ ...board, width: 239 }]))).toBe(true);
+    expect('error' in parseCanvasManifest(text([{ ...board, width: 3841 }]))).toBe(true);
+    expect('error' in parseCanvasManifest(text([{ ...board, width: 800.5 }]))).toBe(true);
+    expect('error' in parseCanvasManifest(text([{ ...board, width: '800' }]))).toBe(true);
+    expect('manifest' in parseCanvasManifest(text([{ ...board, width: 240 }]))).toBe(true);
+    expect('manifest' in parseCanvasManifest(text([{ ...board, width: 3840 }]))).toBe(true);
+  });
+
+  it('refuses an option with no label and two recommended options', () => {
+    expect(parseCanvasManifest(text([{ ...board, options: [{ recommended: true }] }]))).toMatchObject({ error: expect.stringContaining('label') });
+    expect(parseCanvasManifest(text([{ ...board, options: [{ label: ' ' }] }]))).toMatchObject({ error: expect.stringContaining('label') });
+    const twoRecommended = [{ label: 'One', recommended: true }, { label: 'Two', recommended: true }];
+    expect(parseCanvasManifest(text([{ ...board, options: twoRecommended }]))).toMatchObject({ error: expect.stringContaining('more than one') });
+  });
+
+  it('returns trimmed titles and labels', () => {
+    const parsed = parseCanvasManifest(text([{ ...board, title: '  Pricing  ', options: [{ label: '  Option 1 ', recommended: true }] }]));
+    expect('manifest' in parsed && parsed.manifest.boards[0]).toEqual({
+      file: 'a.html',
+      title: 'Pricing',
+      width: 800,
+      options: [{ label: 'Option 1', recommended: true }],
+    });
+  });
+});
+
+describe('shared local artifact helpers', () => {
+  const summary = { id: 'abcdef012345', name: 'Pricing', kind: 'page', latestVersion: 2, originalKind: 'web', updatedAt: SAVED_AT };
+
+  it('reads an empty index, a missing one and a damaged one as no artifacts', () => {
+    expect(parseLocalArtifactSummaries('[]')).toEqual([]);
+    expect(parseLocalArtifactSummaries(null)).toEqual([]);
+    expect(parseLocalArtifactSummaries(undefined)).toEqual([]);
+    expect(parseLocalArtifactSummaries('{"id":"abcdef012345"}')).toEqual([]);
+    expect(parseLocalArtifactSummaries('not json')).toEqual([]);
+  });
+
+  it('keeps a good entry and drops one with a bad id or a bad kind', () => {
+    const parsed = parseLocalArtifactSummaries(JSON.stringify([
+      summary,
+      { ...summary, id: 'short' },
+      { ...summary, id: 'ABCDEF012345' },
+      { ...summary, id: 'bbbbbbbbbbbb', kind: 'video' },
+      { ...summary, id: 'cccccccccccc', name: 7 },
+      'not an entry',
+    ]));
+    expect(parsed).toEqual([summary]);
+  });
+
+  it('turns an unknown original kind and a non-version latestVersion into null', () => {
+    const parsed = parseLocalArtifactSummaries(JSON.stringify([
+      { ...summary, originalKind: 'sketchbook', latestVersion: 0 },
+      { ...summary, id: 'bbbbbbbbbbbb', latestVersion: 1.5 },
+      { ...summary, id: 'cccccccccccc', latestVersion: '2', updatedAt: undefined },
+    ]));
+    expect(parsed[0]).toMatchObject({ originalKind: null, latestVersion: null });
+    expect(parsed[1]).toMatchObject({ originalKind: 'web', latestVersion: null });
+    expect(parsed[2]).toMatchObject({ latestVersion: null, updatedAt: '' });
+  });
+
+  it('knows a version number from a number no folder can have', () => {
+    for (const good of [1, 2, 9_999_999]) expect(isVersionNumber(good)).toBe(true);
+    for (const bad of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, 10_000_000, '1', null, undefined]) {
+      expect(isVersionNumber(bad)).toBe(false);
+    }
+  });
+
+  it('knows an original kind from any other string', () => {
+    for (const good of ['web', 'claude', 'figma', 'pdf', 'image']) expect(isOriginalKind(good)).toBe(true);
+    for (const bad of ['sketch', '', 'WEB', 5, null]) expect(isOriginalKind(bad)).toBe(false);
+  });
+
+  it('lists the versions before a number, oldest first', () => {
+    const artifact = { versions: [1, 2, 4, 5].map((number) => ({ number, savedAt: SAVED_AT, bytes: 1 })) };
+    expect(versionsBefore(artifact, 4)).toEqual([1, 2]);
+    expect(versionsBefore(artifact, 1)).toEqual([]);
+    expect(versionsBefore(artifact, 99)).toEqual([1, 2, 4, 5]);
+  });
+});

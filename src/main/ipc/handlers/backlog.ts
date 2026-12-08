@@ -51,8 +51,9 @@ import { registerLinearIpcHandlers } from '../../boards/adapters/linear';
 import { registerTrelloIpcHandlers } from '../../boards/adapters/trello';
 import { registerGitLabIpcHandlers } from '../../boards/adapters/gitlab';
 import { registerBitbucketIpcHandlers } from '../../boards/adapters/bitbucket';
-import { priorityIndexForName, priorityScaleFrom } from '../../shared/priority-scale';
-import { RefusalError } from '../../../shared/error-reporting/refusal';
+import { priorityIndexForName, priorityScaleFrom } from '../../../shared/priority-scale';
+import { RefusalError } from '../../../shared/refusal';
+import { removeTaskArtifacts } from '../../artifacts/local/local-artifact-service';
 
 /**
  * Per-task AbortControllers for in-flight backlog promotions.
@@ -482,6 +483,9 @@ export function registerBacklogHandlers(context: IpcContext): void {
 
       // Delete the task from the board
       tasks.delete(task.id);
+      // Its local artifacts go with the task row, as on a delete: a backlog item holds
+      // none, and the folder is keyed by this task's id. Never rejects.
+      void removeTaskArtifacts(projectPath, task.id);
 
       // Re-fetch to get updated attachment_count
       return backlogRepo.getById(backlogTask.id) ?? backlogTask;

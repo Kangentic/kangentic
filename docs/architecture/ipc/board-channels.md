@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: Board IPC channels
-description: Every project, project group, task, attachment, backlog, backlog import, workflow, swimlane, automation and board-config IPC channel with its pattern and purpose, including the quiet board-reload pushes (task:movedByAutomation, task:prLinkChanged), spawn-blocked events and Asana, Jira, Linear, Trello and GitLab auth.
+description: Every project, project group, task, attachment, local artifact, backlog, backlog import, workflow, swimlane, automation and board-config IPC channel with its pattern and purpose, including the quiet board-reload pushes (task:movedByAutomation, task:prLinkChanged), spawn-blocked events and Asana, Jira, Linear, Trello and GitLab auth.
 tags: [ipc, channels, board, tasks]
 sources:
   - resource: src/shared/ipc-channels.ts
@@ -18,6 +18,8 @@ sources:
     title: The create steps behind project:create and a folder opened for the first time
   - resource: src/main/ipc/helpers/project-list-changed.ts
     title: notifyProjectListChanged, which pushes project:listChanged
+  - resource: src/main/ipc/handlers/local-artifacts.ts
+    title: The local artifact channels
 ---
 # Board IPC channels
 
@@ -110,6 +112,18 @@ sources:
 | `attachment:remove` | invoke | Delete attachment. Announces as `attachment:add` does |
 | `attachment:getDataUrl` | invoke | Get data URL for display |
 | `attachment:open` | invoke | Open attachment in the system default application. Resolves to `''` on success or an error string the renderer surfaces as a toast; races a timeout so the invoke is always answered, and reveals the file in the file manager when no default app handles it |
+
+## Local artifacts (6 channels)
+A task's local artifacts (#1370), read from and deleted on the machine the project's files live on (the host for an SSH project). Every invoke names the project it was made in as its last argument. Handlers in `src/main/ipc/handlers/local-artifacts.ts`; see [Artifact tools](../../integrations/mcp-server/artifact-tools.md).
+
+| Channel | Pattern | Purpose |
+|---------|---------|---------|
+| `artifacts:list` | invoke | The task's artifacts, read from disk, oldest first. Rewrites the task's `local_artifacts` index from what it read, and announces the board change when the index changed |
+| `artifacts:urls` | invoke | Where the Artifacts view loads one artifact from: the loopback server's origin, the artifact's base URL under its per-launch token, and the viewer page's URL |
+| `artifacts:deleteVersion` | invoke | Delete one version, under the task lock. Refused with a `RefusalError` when the artifact or the version is gone |
+| `artifacts:deletePreviousVersions` | invoke | Delete every version older than the one named, under the task lock. Refused when the named version is not one the artifact holds, so a number past the newest never takes every version |
+| `artifacts:delete` | invoke | Delete the whole artifact, its Original included, under the task lock, and drop its server token |
+| `artifacts:changed` | on | Event: an artifact was saved (by an agent's `kangentic_artifact_save`) or deleted, once the task's index is written. Payload `{ projectId, taskId, artifactId, version }` (`version` null for a delete); the renderer filters by `projectId` |
 
 ## Backlog (13 channels)
 | Channel | Pattern | Purpose |

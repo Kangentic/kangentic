@@ -1,0 +1,191 @@
+/**
+ * The Artifacts view's IPC handlers (#1370), run for real over a real
+ * LocalArtifactStore on a temp project folder and a real migrated project DB.
+ * Pins the delete contracts (a keep-from version that is not recorded must not
+ * take every version), the scope refusals, the task index write on list, and
+ * the change event every delete fires.
+ */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import Database from 'better-sqlite3';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const hoisted = vi.hoisted(() => ({
+  handlers: new Map<string, (...args: unknown[]) => Promise<unknown>>(),
+  projectDb: null as unknown,
+}));
+
+vi.mock('electron', () => ({
+  ipcMain: {
+    handle: vi.fn((channel: string, handler: (...args: unknown[]) => Promise<unknown>) => { hoisted.handlers.set(channel, handler); }),
+    on: vi.fn(),
+  },
+}));
+vi.mock('../../src/main/db/database', () => ({
+  getProjectDb: () => hoisted.projectDb,
+}));
+vi.mock('../../src/main/ipc/send-to-renderer', () => ({ sendToRenderer: vi.fn() }));
+
+const { registerLocalArtifactHandlers } = await import('../../src/main/ipc/handlers/local-artifacts');
+const { localArtifactEvents, artifactPlaceFor, artifactStoreFor } = await import('../../src/main/artifacts/local/local-artifact-service');
+const { runProjectMigrations } = await import('../../src/main/db/migrations');
+const { IPC } = await import('../../src/shared/ipc-channels');
+const { RefusalError } = await import('../../src/shared/refusal');
+
+import type { IpcContext } from '../../src/main/ipc/ipc-context';
+import type { LocalArtifactsChangedEvent } from '../../src/shared/types';
+
+const PROJECT_ID = 'project-1';
+const TASK_ID = 'e6c16486-2e84-4348-85f6-a36480245a20';
+const MISSING_TASK_ID = '11111111-2e84-4348-85f6-a36480245a20';
+
+let projectDirectory: string;
+let database: Database.Database;
+let events: LocalArtifactsChangedEvent[];
+let recordEvent: (event: LocalArtifactsChangedEvent) => void;
+
+function context(): IpcContext {
+  return {
+    mainWindow: null,
+    boardEvents: { emitBoardChanged: vi.fn() },
+    projectRepo: {
+      getById: (projectId: string) => (projectId === PROJECT_ID ? { id: PROJECT_ID, path: projectDirectory, remote: null } : null),
+    },
+  } as unknown as IpcContext;
+}
+
+function call(channel: string, ...args: unknown[]): Promise<unknown> {
+  const handler = hoisted.handlers.get(channel);
+  if (!handler) throw new Error(`no handler for ${channel}`);
+  return handler({}, ...args);
+}
+
+function store() {
+  return artifactStoreFor(artifactPlaceFor(projectDirectory));
+}
+
+/** A new artifact holding `versionCount` versions (1..n). */
+async function seedArtifact(versionCount: number): Promise<string> {
+  const first = await store().saveVersion({ taskId: TASK_ID, name: 'Pricing', files: [{ path: 'index.html', bytes: Buffer.from('<p>1</p>') }] });
+  for (let number = 2; number <= versionCount; number += 1) {
+    await store().saveVersion({ taskId: TASK_ID, artifactId: first.artifact.id, files: [{ path: 'index.html', bytes: Buffer.from(`<p>${number}</p>`) }] });
+  }
+  return first.artifact.id;
+}
+
+async function recordedVersions(artifactId: string): Promise<number[]> {
+  const artifact = await store().get(TASK_ID, artifactId);
+  return artifact ? artifact.versions.map((version) => version.number) : [];
+}
+
+function indexColumn(): unknown {
+  const row = database.prepare('SELECT local_artifacts FROM tasks WHERE id = ?').get(TASK_ID) as { local_artifacts: string };
+  return JSON.parse(row.local_artifacts);
+}
+
+beforeEach(() => {
+  projectDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'kangentic-local-artifacts-ipc-'));
+  database = new Database(':memory:');
+  runProjectMigrations(database);
+  database.prepare(`INSERT INTO swimlanes (id, name, position, created_at) VALUES ('lane-1', 'Executing', 0, '2026-01-01T00:00:00.000Z')`).run();
+  database.prepare(`INSERT INTO tasks (id, display_id, title, description, swimlane_id, position, created_at, updated_at) VALUES (?, 1, 'Task', '', 'lane-1', 0, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')`).run(TASK_ID);
+  hoisted.projectDb = database;
+  hoisted.handlers.clear();
+  events = [];
+  recordEvent = (event) => { events.push(event); };
+  localArtifactEvents.on('changed', recordEvent);
+  registerLocalArtifactHandlers(context());
+});
+
+afterEach(() => {
+  localArtifactEvents.removeAllListeners('changed');
+  database.close();
+  fs.rmSync(projectDirectory, { recursive: true, force: true });
+});
+
+describe('ARTIFACTS_DELETE_PREVIOUS_VERSIONS', () => {
+  it('removes only the versions before the kept one', async () => {
+    const artifactId = await seedArtifact(3);
+    await call(IPC.ARTIFACTS_DELETE_PREVIOUS_VERSIONS, TASK_ID, artifactId, 2, PROJECT_ID);
+    expect(await recordedVersions(artifactId)).toEqual([2, 3]);
+    expect(events).toEqual([{ projectId: PROJECT_ID, taskId: TASK_ID, artifactId, version: null }]);
+  });
+
+  it('refuses a keep-from version that is not recorded and removes nothing', async () => {
+    const artifactId = await seedArtifact(3);
+    await expect(call(IPC.ARTIFACTS_DELETE_PREVIOUS_VERSIONS, TASK_ID, artifactId, 99, PROJECT_ID)).rejects.toThrow('That version is gone.');
+    await expect(call(IPC.ARTIFACTS_DELETE_PREVIOUS_VERSIONS, TASK_ID, artifactId, 99, PROJECT_ID)).rejects.toBeInstanceOf(RefusalError);
+    expect(await recordedVersions(artifactId)).toEqual([1, 2, 3]);
+    expect(events).toEqual([]);
+  });
+
+  it('removes nothing when the oldest version is the one kept', async () => {
+    const artifactId = await seedArtifact(3);
+    await call(IPC.ARTIFACTS_DELETE_PREVIOUS_VERSIONS, TASK_ID, artifactId, 1, PROJECT_ID);
+    expect(await recordedVersions(artifactId)).toEqual([1, 2, 3]);
+  });
+});
+
+describe('ARTIFACTS_DELETE_VERSION', () => {
+  it('deletes a recorded version and fires the change event', async () => {
+    const artifactId = await seedArtifact(2);
+    await call(IPC.ARTIFACTS_DELETE_VERSION, TASK_ID, artifactId, 1, PROJECT_ID);
+    expect(await recordedVersions(artifactId)).toEqual([2]);
+    expect(events).toEqual([{ projectId: PROJECT_ID, taskId: TASK_ID, artifactId, version: null }]);
+  });
+
+  it('refuses a version that is not recorded', async () => {
+    const artifactId = await seedArtifact(2);
+    await expect(call(IPC.ARTIFACTS_DELETE_VERSION, TASK_ID, artifactId, 7, PROJECT_ID)).rejects.toThrow('That version is gone.');
+    expect(await recordedVersions(artifactId)).toEqual([1, 2]);
+    expect(events).toEqual([]);
+  });
+});
+
+describe('ARTIFACTS_DELETE', () => {
+  it('removes the artifact folder and fires the change event', async () => {
+    const artifactId = await seedArtifact(1);
+    const folder = store().artifactFolder(TASK_ID, artifactId);
+    expect(fs.existsSync(folder)).toBe(true);
+    await call(IPC.ARTIFACTS_DELETE, TASK_ID, artifactId, PROJECT_ID);
+    expect(fs.existsSync(folder)).toBe(false);
+    expect(events).toEqual([{ projectId: PROJECT_ID, taskId: TASK_ID, artifactId, version: null }]);
+  });
+});
+
+describe('ARTIFACTS_LIST', () => {
+  it('returns the artifacts on disk and writes the task index from them', async () => {
+    expect(indexColumn()).toEqual([]);
+    const artifactId = await seedArtifact(2);
+    const listed = await call(IPC.ARTIFACTS_LIST, TASK_ID, PROJECT_ID) as Array<{ id: string }>;
+    expect(listed.map((artifact) => artifact.id)).toEqual([artifactId]);
+    const index = indexColumn() as Array<{ id: string; name: string; latestVersion: number }>;
+    expect(index).toHaveLength(1);
+    expect(index[0]).toMatchObject({ id: artifactId, name: 'Pricing', latestVersion: 2 });
+  });
+
+  it('empties the index once the artifacts are gone from disk', async () => {
+    const artifactId = await seedArtifact(1);
+    await call(IPC.ARTIFACTS_LIST, TASK_ID, PROJECT_ID);
+    expect(indexColumn()).toHaveLength(1);
+    fs.rmSync(store().artifactFolder(TASK_ID, artifactId), { recursive: true, force: true });
+    expect(await call(IPC.ARTIFACTS_LIST, TASK_ID, PROJECT_ID)).toEqual([]);
+    expect(indexColumn()).toEqual([]);
+  });
+});
+
+describe('scope refusals', () => {
+  it('refuses an unknown project, a bad task id, a task not on the board and a bad artifact id', async () => {
+    const artifactId = await seedArtifact(1);
+    await expect(call(IPC.ARTIFACTS_LIST, TASK_ID, 'no-such-project')).rejects.toBeInstanceOf(RefusalError);
+    await expect(call(IPC.ARTIFACTS_LIST, '../escape', PROJECT_ID)).rejects.toBeInstanceOf(RefusalError);
+    await expect(call(IPC.ARTIFACTS_LIST, MISSING_TASK_ID, PROJECT_ID)).rejects.toBeInstanceOf(RefusalError);
+    await expect(call(IPC.ARTIFACTS_DELETE, TASK_ID, '../x', PROJECT_ID)).rejects.toBeInstanceOf(RefusalError);
+    await expect(call(IPC.ARTIFACTS_DELETE_VERSION, TASK_ID, 42, 1, PROJECT_ID)).rejects.toThrow('That artifact is gone.');
+    await expect(call(IPC.ARTIFACTS_DELETE_VERSION, TASK_ID, artifactId, 0, PROJECT_ID)).rejects.toThrow('That version is gone.');
+    // Nothing above reached the store.
+    expect(await recordedVersions(artifactId)).toEqual([1]);
+    expect(events).toEqual([]);
+  });
+});
