@@ -8,10 +8,13 @@
  * every drop as one. A drop is a state, never a failure (`.claude/rules/ssh-remote.md`): this name is
  * what lets `isExpectedFailure` skip it (`EXPECTED_FAILURE_NAMES` in `handled-report.ts`).
  *
- * The two outcomes are not the same to a launch report (Sentry DESKTOP-4N). A stopped link is the
- * user's Remove, a quit or a reconnect, never a defect. A wait that ran out may be a host too slow for
- * the request's wait, which is ours to look at. `code` says which, as a fixed word: it is what crosses
- * the pty host's transport beside the name (`toPtyHostError`), so no reader needs the message.
+ * The outcomes are not the same to a launch report (Sentry DESKTOP-4N). A stopped link is the user's
+ * Remove, a quit or a reconnect, never a defect. A wait that ran out while the link was down, or down
+ * for most of the wait, is a drop the request sat out: no host had the chance to answer (DESKTOP-4N on
+ * 0.69.0, a `pathPresence` that waited its 30 s while the link reconnected). A wait that ran out on a
+ * link that was up may be a host too slow for the request's wait, which is ours to look at. `code` says
+ * which, as a fixed word: it is what crosses the pty host's transport beside the name
+ * (`toPtyHostError`), so no reader needs the message.
  *
  * Its own module with no imports, like `host-unreachable-error.ts`, so main can match the name without
  * bundling the link. The name is set explicitly because it is what survives the pty host's transport,
@@ -20,10 +23,11 @@
 export const HOST_REQUEST_UNANSWERED_ERROR_NAME = 'HostRequestUnansweredError';
 
 /** Why a host request got no answer. */
-export type HostRequestUnansweredReason = 'link_stopped' | 'no_answer';
+export type HostRequestUnansweredReason = 'link_stopped' | 'link_down' | 'no_answer';
 
 const CODE_OF_REASON: Readonly<Record<HostRequestUnansweredReason, string>> = {
   link_stopped: 'HOST_LINK_STOPPED',
+  link_down: 'HOST_LINK_DOWN',
   no_answer: 'HOST_NO_ANSWER',
 };
 
@@ -42,16 +46,35 @@ export class HostRequestUnansweredError extends Error {
  * copy rebuilt on the far side of the pty host's transport. A wait that ran out is false.
  */
 export function isHostLinkStoppedError(error: unknown): boolean {
-  return error instanceof Error
-    && error.name === HOST_REQUEST_UNANSWERED_ERROR_NAME
-    && (error as { code?: unknown }).code === CODE_OF_REASON.link_stopped;
+  return hasUnansweredCode(error, CODE_OF_REASON.link_stopped);
 }
 
-/** What main knew about an unanswered request when it was rejected: which helper call, and how long it waited. */
+/**
+ * True for a request whose wait ran out while its link was down, or down for most of the wait, read
+ * by name and code like `isHostLinkStoppedError`. A wait that ran out on a link that was up is false.
+ */
+export function isHostLinkDownError(error: unknown): boolean {
+  return hasUnansweredCode(error, CODE_OF_REASON.link_down);
+}
+
+function hasUnansweredCode(error: unknown, code: string): boolean {
+  return error instanceof Error
+    && error.name === HOST_REQUEST_UNANSWERED_ERROR_NAME
+    && (error as { code?: unknown }).code === code;
+}
+
+/**
+ * The link's state over an unanswered request's wait, as main heard it (`RemoteHostService`): up the
+ * whole wait, up at the end after a drop during it, down at the end, or not known. A fixed word.
+ */
+export type HostRequestLinkState = 'connected' | 'dropped' | 'down' | 'unknown';
+
+/** What main knew about an unanswered request when it was rejected: which helper call, how long it waited, and the link. */
 export interface HostRequestWait {
   /** A helper method's name (`HelperMethod`), a fixed word. */
   method: string;
   waitedMs: number;
+  linkState?: HostRequestLinkState;
 }
 
 const WAIT_FACTS = Symbol('hostRequestWait');

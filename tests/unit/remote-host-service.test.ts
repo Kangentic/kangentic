@@ -512,6 +512,74 @@ describe('asking a host', () => {
     expect(hostRequestWaitOf(other)).toBeNull();
   });
 
+  // The link splits a drop from a slow host on its own clock; main's view of the link over the wait
+  // rides the launch report as a check on that split (Sentry DESKTOP-4N on 0.69.0).
+  describe('the link state over an unanswered request\'s wait', () => {
+    function unansweredAfter(changesDuringWait: (service: RemoteHostService) => void) {
+      let rejectSend: (error: Error) => void = () => undefined;
+      const send = vi.fn((request: { op: string }) => request.op === 'helper'
+        ? new Promise((_resolve, reject) => { rejectSend = reject; })
+        : Promise.resolve(undefined));
+      const { service } = makeService({ send });
+      return {
+        service,
+        async ask(): Promise<unknown> {
+          const asking = service.pathPresence('host-a', ['/home/dev/api']).then(() => null, (error: unknown) => error);
+          await vi.waitFor(() => expect(send).toHaveBeenCalled());
+          changesDuringWait(service);
+          rejectSend(Object.assign(new Error('the host did not answer pathPresence within 30 s'), { name: 'HostRequestUnansweredError', code: 'HOST_NO_ANSWER' }));
+          return asking;
+        },
+      };
+    }
+
+    it('is connected when the link stayed up the whole wait', async () => {
+      const { service, ask } = unansweredAfter(() => undefined);
+      service.noteLinkState('host-a', 'connected');
+      expect(hostRequestWaitOf(await ask())).toMatchObject({ method: 'pathPresence', linkState: 'connected' });
+    });
+
+    it('is dropped when the link went down and came back during the wait', async () => {
+      const { service, ask } = unansweredAfter((during) => {
+        during.noteLinkState('host-a', 'reconnecting');
+        during.noteLinkState('host-a', 'connected');
+      });
+      service.noteLinkState('host-a', 'connected');
+      expect(hostRequestWaitOf(await ask())).toMatchObject({ linkState: 'dropped' });
+    });
+
+    it('is down when the link was down as the wait ran out', async () => {
+      const { service, ask } = unansweredAfter((during) => during.noteLinkState('host-a', 'reconnecting'));
+      service.noteLinkState('host-a', 'connected');
+      expect(hostRequestWaitOf(await ask())).toMatchObject({ linkState: 'down' });
+    });
+
+    it('is unknown when the link never reported', async () => {
+      const { ask } = unansweredAfter(() => undefined);
+      expect(hostRequestWaitOf(await ask())).toMatchObject({ linkState: 'unknown' });
+    });
+
+    it('is not dropped by a repeat of the state the link was already in', () => {
+      const { service, ask } = unansweredAfter((during) => {
+        // Let the clock move on, so a repeat that was stamped as a new connect would read after the send.
+        const startedAt = Date.now();
+        while (Date.now() === startedAt) { /* spin one millisecond */ }
+        during.noteLinkState('host-a', 'connected');
+      });
+      service.noteLinkState('host-a', 'connected');
+      return ask().then((rejected) => {
+        expect(hostRequestWaitOf(rejected)).toMatchObject({ linkState: 'connected' });
+      });
+    });
+
+    it('is unknown again after the host is disconnected, never the view from before', async () => {
+      const { service, ask } = unansweredAfter(() => undefined);
+      service.noteLinkState('host-a', 'connected');
+      await service.disconnect('host-a');
+      expect(hostRequestWaitOf(await ask())).toMatchObject({ linkState: 'unknown' });
+    });
+  });
+
   it('never turns a failed read of the host\'s ports into "nothing is listening"', async () => {
     const { service } = makeService({ send: vi.fn(async () => { throw new Error('the link is down'); }) });
 

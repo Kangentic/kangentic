@@ -63,7 +63,7 @@ import { parseWslShellSpec } from './process-tag/task-process-tag';
 import { AgentBatchShimUnresolvedError, AgentCommandTooLongError, AgentStartRefusedError } from './spawn/agent-start-refused';
 import type { ManagedSession } from './session-registry';
 import { HOST_UNREACHABLE_ERROR_NAME } from '../remote/link/host-unreachable-error';
-import { hostRequestWaitOf, isHostLinkStoppedError } from '../remote/link/host-request-unanswered-error';
+import { hostRequestWaitOf, isHostLinkDownError, isHostLinkStoppedError } from '../remote/link/host-request-unanswered-error';
 import { HOST_STDERR_SETTLE_MS, hostRequestCauseOf, ptyHostTimeoutFactsOf } from './host/pty-host-request-errors';
 import { hostSchedulingGap, settledHostGapSince, type HostSchedulingGap, type HostSchedulingGapMark } from './host/host-scheduling-gap';
 import { lateTimerBucket } from '../utility-process/late-timer';
@@ -725,17 +725,20 @@ function preflightCauseOf(cause: string, error: unknown): string {
 const REMOTE_LINK_REFUSALS: ReadonlySet<string> = new Set([HOST_UNREACHABLE_ERROR_NAME, 'UnsupportedOnHostError']);
 
 function isRemoteLinkRefusalClass(error: unknown): boolean {
-  return error instanceof Error && (REMOTE_LINK_REFUSALS.has(error.name) || isHostLinkStoppedError(error));
+  return error instanceof Error
+    && (REMOTE_LINK_REFUSALS.has(error.name) || isHostLinkStoppedError(error) || isHostLinkDownError(error));
 }
 
 /**
  * True for a remote start the host's link refused, or a wrapper of one (one level
  * of `cause`, as `wrapWorktreeSetupError` wraps): the host has no link here, the
- * request has no meaning on a host, or the link was stopped with the request out
- * (a Remove, a quit, a reconnect). That is the host's state, not a defect, and
- * the refusal's text has named the host's id. Only these: a pty host that timed
- * out or exited during a start is still ours to look at, and so is a host request
- * whose wait ran out (`HOST_NO_ANSWER`), which a host too slow for its wait sends.
+ * request has no meaning on a host, the link was stopped with the request out
+ * (a Remove, a quit, a reconnect), or the request's wait ran out while the link
+ * was down (`HOST_LINK_DOWN`, Sentry DESKTOP-4N on 0.69.0). That is the host's
+ * state, not a defect, and the refusal's text has named the host's id. Only
+ * these: a pty host that timed out or exited during a start is still ours to
+ * look at, and so is a host request whose wait ran out on a link that was up
+ * (`HOST_NO_ANSWER`), which a host too slow for its wait sends.
  */
 export function isRemoteLinkRefusal(error: unknown): boolean {
   if (isRemoteLinkRefusalClass(error)) return true;
@@ -747,9 +750,11 @@ export function isRemoteLinkRefusal(error: unknown): boolean {
 const HOST_METHOD = /^[A-Za-z]{1,40}$/;
 
 /**
- * For a start that failed on a host request nobody answered: the helper call (a fixed word) and how
+ * For a start that failed on a host request nobody answered: the helper call (a fixed word), how
  * long main waited for it (`ran_for`, a seconds bucket that reaches past five minutes, since a
- * worktree create waits four). Sentry DESKTOP-4N's newest event had neither.
+ * worktree create waits four), and the link's state over the wait as main heard it (`link_state`).
+ * Sentry DESKTOP-4N's 0.64.0 event had none of them, and its 0.69.0 event could not say the link was
+ * down: `link_state` is main's own view, a check on the link's split of a drop from a slow host.
  */
 function hostRequestWaitTags(error: unknown): Record<string, string> {
   const wait = hostRequestWaitOf(error);
@@ -757,6 +762,7 @@ function hostRequestWaitTags(error: unknown): Record<string, string> {
   return {
     ...(HOST_METHOD.test(wait.method) ? { host_method: wait.method } : {}),
     ran_for: secondsBucket(wait.waitedMs),
+    ...(wait.linkState ? { link_state: wait.linkState } : {}),
   };
 }
 
@@ -789,7 +795,8 @@ export interface PreflightFailure {
  * A remote start its host's link refused (`isRemoteLinkRefusal`, bare or as the
  * `cause` of a wrapper) goes the same way: a local line, a `spawn_failed` count,
  * no event and no key. Sentry DESKTOP-4N was a `HostUnreachableError` sent as
- * `AgentLaunchPreflightError (worktree_other)`, a name that hid what it was. Not
+ * `AgentLaunchPreflightError (worktree_other)`, a name that hid what it was, and
+ * on 0.69.0 a `pathPresence` whose wait ran out while the link was down. Not
  * every `isExpectedFailure` class: `AgentCwdMissingError` is one, and a start
  * whose folder is gone is reported here on purpose, since the folder can be our
  * own leak (DESKTOP-2P).
