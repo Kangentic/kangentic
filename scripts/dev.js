@@ -5,6 +5,7 @@ const http = require('http');
 const { ensureNodeModules, npmCiInvocation, stopInstall } = require('./ensure-node-modules');
 const { worktreeViteCacheDir, worktreeViteConfig } = require('./worktree-vite-config');
 const { EXTERNAL_SCRIPTS, copyExternalScripts } = require('./copy-external-scripts');
+const { buildArtifactViewer } = require('./build-artifact-viewer');
 const { writeCursorRules } = require('./cursor-rules');
 const { compileCatalogsForMainInBackground } = require('./i18n-catalogs');
 const { writeExitRecord } = require('./preview-exit-record');
@@ -481,6 +482,11 @@ async function restartElectron(electronArgs, spawnEnv, { inBackground = false } 
   } catch (copyError) {
     console.warn('[dev] Could not copy external scripts for the restart:', copyError.message);
   }
+  try {
+    await buildArtifactViewer(projectDir);
+  } catch (viewerError) {
+    console.warn('[dev] Could not build the artifact viewer for the restart:', viewerError.message);
+  }
   // Electron runs what is on disk now, a partly failed build included.
   runningBundleHashes = hashRunningBuild();
   await compileCatalogsForMainInBackground(projectDir);
@@ -658,6 +664,15 @@ async function start() {
   // .claude/rules/external-scripts-parity.md.
   copyExternalScripts(projectDir);
   console.log('[dev] Copied external scripts (bridges + adapter plugins)');
+  // The canvas viewer page the loopback artifact server serves (#1370), the
+  // same step scripts/build.js runs. A failure only warns: the Artifacts view
+  // shows its error, and the rest of the app runs.
+  try {
+    await buildArtifactViewer(projectDir);
+    console.log('[dev] Built the artifact viewer page');
+  } catch (viewerError) {
+    console.warn('[dev] Could not build the artifact viewer:', viewerError.message);
+  }
   runningBundleHashes = hashRunningBuild();
 
   // Cursor's copy of .claude/rules/ and .claude/agents/ (scripts/cursor-rules.js),

@@ -11,6 +11,9 @@ sources:
   - resource: src/main/artifacts/local/artifact-server.ts
   - resource: src/main/artifacts/local/local-artifact-service.ts
   - resource: src/shared/canvas-manifest.ts
+  - resource: src/artifact-viewer/viewer.ts
+  - resource: src/artifact-viewer/view-math.ts
+  - resource: src/shared/artifact-viewer-protocol.ts
 ---
 # Artifact tools
 
@@ -54,6 +57,17 @@ bottom and measures their heights. At most one option per board is recommended. 
 are served sandboxed, with a content security policy that refuses every fetch, connection and
 form post to another origin and opens no window. So styles, scripts and images are inlined or kept
 in the folder. A link can still take its own frame to another page, since CSP does not govern that.
+
+The view is a page of Kangentic's own, `src/artifact-viewer/`, built beside the main bundle by
+`scripts/build-artifact-viewer.js` (from both `npm run build` and `npm start`) and served at
+`/viewer/`. Each board is a frame with `sandbox="allow-scripts"` and no `allow-same-origin`, so the
+viewer cannot read its height. Instead the server adds a short script to every HTML file it serves
+from an artifact, which posts the document's height to the server's origin, and the viewer takes a
+report only from that board's own frame. A board starts at 16 by 10 of its width and only grows.
+Content sized in viewport units grows with its frame, so a growth that repeats the last one, or the
+eighth, stops the growing: a board with a `100vh` section keeps the height it reached, and scrolls
+once it is made live. A board is a still the pointer pans across until Play or a double click makes
+it live; Esc, a click outside it, or its Live button puts it back.
 
 A file name is refused when Windows could not hold it (a device name such as `nul.html`, or a name
 ending in a dot or a space), and two names that differ only in case are one file, so the same save

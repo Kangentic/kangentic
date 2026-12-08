@@ -1,0 +1,115 @@
+/**
+ * The canvas viewer's arithmetic (#1370): where boards sit, how a zoom keeps
+ * the point under the pointer still, and which height reports a board is
+ * allowed to grow by. Pure, so the unit tier runs it without a page
+ * (tests/unit/artifact-viewer-math.test.ts).
+ */
+
+export interface ViewState {
+  /** The layer's offset from the viewport's top left, in screen pixels. */
+  x: number;
+  y: number;
+  zoom: number;
+}
+
+export const MIN_ZOOM = 0.1;
+export const MAX_ZOOM = 4;
+/** Space around the column of boards, and between two boards, in canvas pixels. */
+export const CANVAS_PADDING = 48;
+export const BOARD_GAP = 64;
+/** The board's title row and the space under it. */
+export const BOARD_HEADER_HEIGHT = 36;
+
+export const MIN_BOARD_HEIGHT = 40;
+export const MAX_BOARD_HEIGHT = 30000;
+/**
+ * A board grows at most this many times. Content sized in viewport units grows
+ * with its frame, so every report would ask for more.
+ */
+export const MAX_BOARD_GROWTHS = 8;
+
+export function clampZoom(zoom: number): number {
+  if (!Number.isFinite(zoom)) return 1;
+  return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom));
+}
+
+/** A finite view with its zoom in range, or null. */
+export function sanitizeView(value: unknown): ViewState | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const { x, y, zoom } = value as Record<string, unknown>;
+  if (typeof x !== 'number' || typeof y !== 'number' || typeof zoom !== 'number') return null;
+  if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(zoom)) return null;
+  return { x, y, zoom: clampZoom(zoom) };
+}
+
+/** Zoom to `nextZoom` keeping the canvas point under (`pointerX`, `pointerY`) where it is on screen. */
+export function zoomAt(view: ViewState, nextZoom: number, pointerX: number, pointerY: number): ViewState {
+  const zoom = clampZoom(nextZoom);
+  const ratio = zoom / view.zoom;
+  return {
+    x: pointerX - (pointerX - view.x) * ratio,
+    y: pointerY - (pointerY - view.y) * ratio,
+    zoom,
+  };
+}
+
+/** The zoom factor one wheel event asks for; a pinch arrives as a wheel with Ctrl. */
+export function wheelZoomFactor(deltaY: number): number {
+  return Math.exp(-deltaY * 0.0015);
+}
+
+/** The width of the column the boards are centered in. */
+export function columnWidth(boardWidths: readonly number[]): number {
+  return boardWidths.length === 0 ? 0 : Math.max(...boardWidths);
+}
+
+/**
+ * The view a canvas opens at, and Reset returns to: 100%, the column centered
+ * when it fits, its left edge just inside the viewport when it does not.
+ */
+export function initialView(boardWidths: readonly number[], viewportWidth: number): ViewState {
+  const width = columnWidth(boardWidths) + CANVAS_PADDING * 2;
+  const x = width <= viewportWidth ? Math.round((viewportWidth - width) / 2) : 0;
+  return { x, y: 0, zoom: 1 };
+}
+
+/** Each board's top, in canvas pixels, from the heights its frames have. */
+export function boardTops(frameHeights: readonly number[]): number[] {
+  const tops: number[] = [];
+  let top = CANVAS_PADDING;
+  for (const height of frameHeights) {
+    tops.push(top);
+    top += BOARD_HEADER_HEIGHT + height + BOARD_GAP;
+  }
+  return tops;
+}
+
+/** The height a board's frame starts at, before it reports its own: 16 by 10. */
+export function startingBoardHeight(width: number): number {
+  return Math.round(width * 0.625);
+}
+
+export interface BoardGrowth {
+  height: number;
+  growths: number;
+  /** The last accepted growth, in pixels. */
+  lastGrowth: number;
+}
+
+/**
+ * Apply one height report. A frame's `scrollHeight` is never less than the
+ * frame, so a board only grows. A growth that repeats the last one is content
+ * following the frame (`100vh`), and stops the growing for good, as does the
+ * cap. Returns null when the report changes nothing.
+ */
+export function acceptBoardHeight(current: BoardGrowth, reported: unknown): BoardGrowth | null {
+  if (typeof reported !== 'number' || !Number.isFinite(reported)) return null;
+  if (current.growths >= MAX_BOARD_GROWTHS) return null;
+  const height = Math.min(MAX_BOARD_HEIGHT, Math.max(MIN_BOARD_HEIGHT, Math.ceil(reported)));
+  const growth = height - current.height;
+  if (growth <= 1) return null;
+  if (current.lastGrowth > 0 && Math.abs(growth - current.lastGrowth) <= 2) {
+    return { ...current, growths: MAX_BOARD_GROWTHS };
+  }
+  return { height, growths: current.growths + 1, lastGrowth: growth };
+}

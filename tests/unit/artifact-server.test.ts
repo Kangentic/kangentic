@@ -11,12 +11,36 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   artifactFileCsp,
   ArtifactServer,
+  boardHeightReporter,
   isAllowedHost,
   parseArtifactRequestPath,
   VIEWER_CSP,
+  withBoardHeightReporter,
 } from '../../src/main/artifacts/local/artifact-server';
 
 const TOKEN = 'a'.repeat(48);
+
+/** An HTML file as the server sends it: with the height reporter added. */
+function served(html: string, origin: string): string {
+  return withBoardHeightReporter(Buffer.from(html), origin).toString('utf8');
+}
+
+describe('withBoardHeightReporter', () => {
+  const origin = 'http://127.0.0.1:5000';
+
+  it('adds the reporter before the last </body>, whatever its case, or at the end without one', () => {
+    const reporter = boardHeightReporter(origin);
+    expect(served('<body><p>a</p></BODY></html>', origin)).toBe(`<body><p>a</p>${reporter}</BODY></html>`);
+    expect(served('<p>fragment</p>', origin)).toBe(`<p>fragment</p>${reporter}`);
+    expect(served('<body><code>&lt;/body&gt;</code></body>', origin)).toBe(`<body><code>&lt;/body&gt;</code>${reporter}</body>`);
+  });
+
+  it('posts only to the server origin and only from a framed page', () => {
+    const reporter = boardHeightReporter(origin);
+    expect(reporter).toContain(`postMessage({kngBoardHeight:height},"${origin}")`);
+    expect(reporter).toContain('if(window.parent===window)return;');
+  });
+});
 
 describe('parseArtifactRequestPath', () => {
   it('reads a version, the Original and the viewer', () => {
@@ -98,7 +122,7 @@ describe('ArtifactServer', () => {
   it('serves a version with the sandbox policy, and keeps the same token for the same artifact', async () => {
     const answer = await request(server.port, `/a/${token}/v2/index.html`);
     expect(answer.status).toBe(200);
-    expect(answer.body).toBe('<p>v2</p>');
+    expect(answer.body).toBe(served('<p>v2</p>', server.origin));
     expect(answer.headers['content-type']).toBe('text/html; charset=utf-8');
     const origin = `http://127.0.0.1:${server.port}`;
     const policy = answer.headers['content-security-policy'];
@@ -127,10 +151,10 @@ describe('ArtifactServer', () => {
     await request(server.port, `/a/${token}/v2/index.html`);
     const before = reads;
     const again = await request(server.port, `/a/${token}/v2/index.html`);
-    expect(again.body).toBe('<p>v2</p>');
+    expect(again.body).toBe(served('<p>v2</p>', server.origin));
     expect(reads).toBe(before);
     const original = await request(server.port, `/a/${token}/original/index.html`);
-    expect(original.body).toBe('<p>original</p>');
+    expect(original.body).toBe(served('<p>original</p>', server.origin));
     expect(original.headers['cache-control']).toBe('no-cache');
   });
 
@@ -219,8 +243,8 @@ describe('ArtifactServer caching and the viewer', () => {
     const token = registerReader('p:t:cache');
     const first = await request(server.port, `/a/${token}/v1/index.html`);
     const second = await request(server.port, `/a/${token}/v1/index.html`);
-    expect(first.body).toBe('1:index.html');
-    expect(second.body).toBe('1:index.html');
+    expect(first.body).toBe(served('1:index.html', server.origin));
+    expect(second.body).toBe(served('1:index.html', server.origin));
     expect(calls).toHaveLength(1);
     expect(second.headers['cache-control']).toBe('private, max-age=31536000, immutable');
 
@@ -253,7 +277,7 @@ describe('ArtifactServer caching and the viewer', () => {
     gate = null;
     const again = await request(server.port, `/a/${token}/v1/index.html`);
     expect(calls).toHaveLength(2);
-    expect(again.body).toBe('1:index.html');
+    expect(again.body).toBe(served('1:index.html', server.origin));
   });
 
   it('does not cache a read that was in flight when its artifact was unregistered', async () => {
@@ -270,13 +294,26 @@ describe('ArtifactServer caching and the viewer', () => {
     expect(calls).toHaveLength(1);
   });
 
+  it('adds the height reporter to HTML only, and keeps the cached bytes as saved', async () => {
+    reset();
+    const token = registerReader('p:t:reporter');
+    const style = await request(server.port, `/a/${token}/v1/boards/style.css`);
+    expect(style.body).toBe('1:boards/style.css');
+    const board = await request(server.port, `/a/${token}/v1/boards/a.html`);
+    const again = await request(server.port, `/a/${token}/v1/boards/a.html`);
+    expect(board.body).toBe(served('1:boards/a.html', server.origin));
+    // The second answer comes from the cache and still carries one reporter, not two.
+    expect(again.body).toBe(board.body);
+    expect(calls.filter((call) => call.file === 'boards/a.html')).toHaveLength(1);
+  });
+
   it('answers HEAD with headers and no body, a wrong Host with 403 and a POST with 405 and Allow', async () => {
     reset();
     const token = registerReader('p:t:methods');
     const head = await request(server.port, `/a/${token}/v1/index.html`, { method: 'HEAD' });
     expect(head.status).toBe(200);
     expect(head.body).toBe('');
-    expect(head.headers['content-length']).toBe(String('1:index.html'.length));
+    expect(head.headers['content-length']).toBe(String(Buffer.byteLength(served('1:index.html', server.origin))));
     expect(head.headers['content-security-policy']).toBe(artifactFileCsp(server.origin));
 
     const wrongHost = await request(server.port, `/a/${token}/v1/index.html`, { host: 'evil.example' });
