@@ -83,6 +83,10 @@ msgid "{behind} behind base branch"
 msgstr "落后基础分支 {behind} 个提交"
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
+msgid "{blockedBy} does not allow edits by maintainers"
+msgstr ""
+
+#: src/renderer/components/dialogs/git/useGitActions.tsx
 #, fuzzy
 msgid "{blockProvider} sign-in is read-only"
 msgstr "{blockProvider} 登录为只读权限"
@@ -671,6 +675,10 @@ msgstr "{savedAutomationColumns, plural, other {# 列的自动化}}"
 msgid "Available when the agent finishes its turn"
 msgstr "智能体完成当前轮次后可用"
 
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+msgid "Available when the agent stops"
+msgstr ""
+
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
 msgid "Back to all changes"
 msgstr "返回所有更改"
@@ -996,6 +1004,10 @@ msgstr "提交更改"
 msgid "Commit graph"
 msgstr "提交图"
 
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+msgid "Commit or discard the changes first"
+msgstr ""
+
 #: src/renderer/components/dialogs/git/GitMenuItems.tsx
 #, fuzzy
 msgid "Commit..."
@@ -1200,6 +1212,7 @@ msgstr "无法打开「{filename}」"
 msgid "Couldn't open file diff"
 msgstr "无法打开文件差异"
 
+#: src/renderer/components/dialogs/git/useGitActions.tsx
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
 msgid "Couldn't pull"
@@ -1660,6 +1673,10 @@ msgstr "频率"
 msgctxt "column header"
 msgid "Fresh input"
 msgstr "新输入"
+
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+msgid "From {pushRepository}, {pushBranch}"
+msgstr ""
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 msgid "From session totals"
@@ -2299,6 +2316,10 @@ msgstr "在 {providerName} 上打开"
 msgid "Open project folder"
 msgstr "打开项目文件夹"
 
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+msgid "Open pull request"
+msgstr "打开拉取请求"
+
 #: src/renderer/components/dialogs/task-detail/changes/DiffViewOptionsMenu.tsx
 msgid "Open settings"
 msgstr "打开设置"
@@ -2531,10 +2552,19 @@ msgstr "提示词"
 msgid "Publish branch"
 msgstr "发布分支"
 
+#: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+msgctxt "git action"
+msgid "Pull"
+msgstr ""
+
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
 msgid "Pull from {pullBaseLabel}"
 msgstr "从 {pullBaseLabel} 拉取"
+
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+msgid "Pull from pull request"
+msgstr ""
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPullRequestSection.tsx
 #: src/renderer/components/dialogs/task-detail/TaskDetailEditForm.tsx
@@ -2550,6 +2580,14 @@ msgstr "拉取请求"
 #, fuzzy
 msgid "Pull request created"
 msgstr "已创建拉取请求"
+
+#: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+msgid "Pull request has newer commits"
+msgstr ""
+
+#: src/renderer/components/dialogs/git/git-badge.tsx
+msgid "Pull request ready"
+msgstr ""
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
@@ -3369,6 +3407,10 @@ msgctxt "pull request"
 msgid "Title"
 msgstr "标题"
 
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+msgid "To {pushRepository}, {pushBranch}"
+msgstr ""
+
 #: src/renderer/components/dialogs/board-manager/ColumnsOverview.tsx
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 msgctxt "column role"
@@ -3541,11 +3583,6 @@ msgstr "查看历史"
 #: src/renderer/components/dialogs/task-detail/changes/DiffViewOptionsMenu.tsx
 msgid "View options"
 msgstr "视图选项"
-
-#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
-#, fuzzy
-msgid "View pull request #{prNumber}"
-msgstr "查看拉取请求 #{prNumber}"
 
 #: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
 #, fuzzy

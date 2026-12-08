@@ -15,7 +15,8 @@ import { readRemotes, type GitRemote } from './git-remotes';
 import { remoteGitRunnerFor, RemoteGitUnavailableError } from './remote-git';
 import { isOptionShapedRef } from './base-ref';
 import { branchAddsNothing } from './branch-adds-nothing';
-import { createPullRequestAvailability } from '../pr/pr-registry';
+import { HOST_SHA_SHAPE } from './worktree-head';
+import { createPullRequestAvailability, pullRequestHeadLocation } from '../pr/pr-registry';
 import type { GitWorkState, GitWorkStateInput } from '../../shared/git-work-state';
 
 const READ_TIMEOUT_MS = 20_000;
@@ -81,6 +82,53 @@ export function parsePorcelainStatus(output: string): PorcelainStatus {
 export interface GitWorkDetail extends GitWorkState {
   /** The remote a push goes to, or null with none. */
   pushRemote: string | null;
+  /**
+   * The URL a push goes to when no remote names its repository: a fork PR's
+   * head (`pushRepository`), pushed by URL so the checkout gains no remote.
+   */
+  pushUrl: string | null;
+  /** The fork PR's head commit in full, when the host named one (`pullPullRequest` fast-forwards to it). */
+  pullRequestHeadSha: string | null;
+}
+
+/**
+ * The full sha of a commit the checkout holds, else null. Not
+ * `resolveCommitInCheckout`: a work-state read runs under its own timeout and
+ * throws for a host that could not be asked, where that one answers null.
+ */
+async function commitInCheckout(directory: string, sha: string | null): Promise<string | null> {
+  if (!sha || !HOST_SHA_SHAPE.test(sha)) return null;
+  const full = (await tryGit(directory, ['rev-parse', '--verify', '--quiet', `${sha}^{commit}`]))?.trim() ?? '';
+  return HOST_SHA_SHAPE.test(full) ? full : null;
+}
+
+/** The owner of a fork's `owner/repo` path, as a refusal names it. */
+function forkOwner(repository: string): string | null {
+  return repository.split('/')[0] || null;
+}
+
+/**
+ * Where a fork PR's work goes from this checkout. `readForkTarget` returns
+ * null when the PR's head is in the base repository.
+ */
+interface ForkTarget {
+  repository: string;
+  branch: string | null;
+  /** A remote that already names the fork (its owner's own clone), else null. */
+  remote: string | null;
+  url: string | null;
+}
+
+async function readForkTarget(directory: string, input: GitWorkStateInput): Promise<ForkTarget | null> {
+  const repository = input.prHead?.repository;
+  if (!repository) return null;
+  const location = await pullRequestHeadLocation(directory, repository);
+  return {
+    repository,
+    branch: input.prHead?.branch ?? null,
+    remote: location && 'remote' in location ? location.remote : null,
+    url: location && 'url' in location ? location.url : null,
+  };
 }
 
 async function git(directory: string, args: readonly string[], maxOutputChars?: number): Promise<string> {
@@ -172,23 +220,43 @@ export async function readGitWorkDetail(input: GitWorkStateInput): Promise<GitWo
   const onBaseBranch = branch !== null
     && (branch === input.baseBranch || remotes.some((remote) => namesBranch(input.baseBranch, remote.name, branch)));
   const isRemoteProject = remoteGitRunnerFor(directory) !== null;
-  const [unpushed, aheadOfBaseCount, pushTarget, availability] = await Promise.all([
+  // The linked PR's head is pushed work wherever it lives: a push to a fork by
+  // URL moves no remote-tracking ref, so `--remotes` alone counts it as local.
+  const [prHeadSha, prHeadLocalSha, fork] = await Promise.all([
+    status.hasCommit ? commitInCheckout(directory, input.prHead?.sha ?? null) : null,
+    status.hasCommit ? commitInCheckout(directory, input.prHead?.localSha ?? null) : null,
+    readForkTarget(directory, input),
+  ]);
+  const pushedHeads = [...new Set([prHeadSha, prHeadLocalSha].filter((sha): sha is string => sha !== null))];
+  const [unpushed, aheadOfBaseCount, ownPushTarget, availability] = await Promise.all([
     // A merged PR's commits can be on no remote branch once its branch is deleted.
     status.hasCommit && remotes.length > 0 && !input.prMerged
-      ? tryGit(directory, ['rev-list', '--count', 'HEAD', '--not', '--remotes'])
+      ? tryGit(directory, ['rev-list', '--count', 'HEAD', '--not', '--remotes', ...pushedHeads])
       : null,
     status.hasCommit && !onBaseBranch ? countAheadOfBase(directory, input.baseBranch) : 0,
-    status.hasCommit ? readPushTarget(directory, input, status, remotes, onBaseBranch) : { remote: remotes[0]?.name ?? null, branch: null },
-    // PR linking is local-only for a project on a host (docs/platforms/ssh-remote.md).
+    status.hasCommit && !fork ? readPushTarget(directory, input, status, remotes, onBaseBranch) : { remote: remotes[0]?.name ?? null, branch: null },
+    // Create pull request is not built for a project on a host yet; the action refuses it there (git-actions.ts).
     isRemoteProject ? { canCreate: false, blocked: null } : createPullRequestAvailability(directory),
   ]);
+  // A fork PR's branch goes to the fork, under its own name there, and is never
+  // published to origin. With no remote or URL for the fork, nothing is offered.
+  const forkReachable = Boolean(fork?.remote || fork?.url);
+  const pushTarget = fork
+    ? { remote: fork.remote, branch: forkReachable ? fork.branch : null }
+    : ownPushTarget;
+  const pushUrl = fork && !fork.remote ? fork.url : null;
+  const pushRepository = fork && !fork.remote ? fork.repository : null;
+  const pushBlockedBy = pushRepository && input.prHead?.maintainerCanPush === false ? forkOwner(pushRepository) : null;
+  const forkHeadSha = fork && input.prHead?.sha && HOST_SHA_SHAPE.test(input.prHead.sha) ? input.prHead.sha : null;
+  const pullRequestAhead = Boolean(forkHeadSha && forkReachable && status.branch !== null && prHeadSha === null);
   const unpushedCommitCount = parseCount(unpushed);
   // Asked only of a branch with commits to offer, so a clean checkout pays no extra git calls.
   const addsNothingToBase = status.hasCommit && !onBaseBranch && (unpushedCommitCount > 0 || aheadOfBaseCount > 0)
     ? await branchAddsNothing((args) => tryGit(directory, args), input.baseBranch)
     : false;
   // A pull request is created on the primary remote, so a branch that pushes to another has none to offer.
-  const canCreatePullRequest = availability.canCreate && pushTarget.remote === (remotes[0]?.name ?? null);
+  // A fork PR already is one.
+  const canCreatePullRequest = !fork && availability.canCreate && pushTarget.remote === (remotes[0]?.name ?? null);
   return {
     branch: status.branch,
     onBaseBranch,
@@ -201,6 +269,11 @@ export async function readGitWorkDetail(input: GitWorkStateInput): Promise<GitWo
     hasRemote: remotes.length > 0,
     pushTarget: pushTarget.branch,
     pushRemote: pushTarget.remote,
+    pushUrl,
+    pushRepository,
+    pushBlockedBy,
+    pullRequestAhead,
+    pullRequestHeadSha: forkHeadSha,
     canCreatePullRequest,
     // Why the host's Create is off (no sign-in, a read-only one), shown on the button rather than hiding it.
     createPullRequestBlocked: canCreatePullRequest ? availability.blocked : null,

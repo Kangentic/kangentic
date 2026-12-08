@@ -9,9 +9,11 @@ import { refreshGitWorkState, useGitWorkState } from '../../../hooks/useGitWorkS
 import { asSentence, ipcFailureToastFields } from '../../../lib/ipc-error';
 import { automationAgentReady } from '../../../../shared/answer-agent';
 import { isActive } from '../../../../shared/activity-state';
+import { isLiveSessionStatus } from '../../../../shared/session-liveness';
 import {
   availableGitActions,
   gitNextStep,
+  taskPrHead,
   type GitActionResult,
   type GitActionsAvailable,
   type GitActionStep,
@@ -80,10 +82,20 @@ export interface GitActions {
   disabledReason: string | null;
   /** Why commit alone is off (unresolved conflicts), or null. */
   commitDisabledReason: string | null;
+  /** Why push is off: the shared reason, or a fork whose owner allows no edits by maintainers. */
+  pushDisabledReason: string | null;
+  /** Why Pull from pull request is off: the shared reason, or changes in the way. */
+  pullDisabledReason: string | null;
+  /** Where a push to a fork PR's head goes ("To owner/repo, branch"), or null for an ordinary push. */
+  pushTip: string | null;
+  /** Where Pull from pull request reads from, or null when there is no fork. */
+  pullTip: string | null;
   /** Why create alone is off (no sign-in for the host, or a read-only one), or null. */
   createPullRequestDisabledReason: string | null;
   openCommit: () => void;
   push: () => void;
+  /** Fast-forward to a fork PR's newer head. */
+  pullPullRequest: () => void;
   openCreatePullRequest: () => void;
   /** The open dialog, for the host to render anywhere. */
   dialogs: ReactNode;
@@ -114,6 +126,7 @@ export function useGitActions(checkout: GitCheckout | null, enabled: boolean): G
     cutFromBranch: task?.resolved_base_branch ?? null,
     pushedBranch: task?.pushed_branch ?? null,
     prMerged: task?.pr_state === 'merged',
+    prHead: task ? taskPrHead(task) : null,
     sessionId,
     onHost,
   } : null, enabled);
@@ -132,12 +145,16 @@ export function useGitActions(checkout: GitCheckout | null, enabled: boolean): G
     // activity-state-ok: granular, a prompt on screen is inside the turn though it waits on the user.
     return reason === 'permission' || isActive(store.sessionActivity[sessionId]);
   });
+  // Pull rewrites working files, so like Pull from main it waits for the agent to stop, not only its turn.
+  const agentLive = useSessionStore((store) => sessionId !== null
+    && store.sessions.some((session) => session.id === sessionId && isLiveSessionStatus(session.status)));
   const busy = useSyncExternalStore(subscribeBusy, () => busyFolders.get(folder) ?? null);
 
   const failureTitle = (step: GitActionStep): string => {
     switch (step) {
       case 'commit': return t`Couldn't commit`;
       case 'push': return t`Couldn't push`;
+      case 'pull': return t`Couldn't pull`;
       case 'create-pull-request': return t`Couldn't create pull request`;
     }
   };
@@ -190,6 +207,16 @@ export function useGitActions(checkout: GitCheckout | null, enabled: boolean): G
     : busy !== null ? t`A git action is running`
       : midTurn ? t`Available when the agent finishes its turn` : null;
   const commitDisabledReason = disabledReason ?? (state && state.conflictedFileCount > 0 ? t`Resolve the conflicts first` : null);
+  // A fork PR's branch: Push goes to the fork, and is off when its owner allows no edits by maintainers.
+  const pushRepository = state?.pushRepository ?? null;
+  const pushBranch = state?.pushTarget ?? '';
+  const blockedBy = state?.pushBlockedBy ?? null;
+  const pushDisabledReason = disabledReason ?? (blockedBy ? t`${blockedBy} does not allow edits by maintainers` : null);
+  const pushTip = pushRepository ? t`To ${pushRepository}, ${pushBranch}` : null;
+  const pullTip = pushRepository ? t`From ${pushRepository}, ${pushBranch}` : null;
+  const pullDisabledReason = disabledReason
+    ?? (agentLive ? t`Available when the agent stops` : null)
+    ?? (state && state.uncommittedFileCount > 0 ? t`Commit or discard the changes first` : null);
   const block = state?.createPullRequestBlocked ?? null;
   const blockProvider = block?.provider ?? '';
   // Two lines for a read-only sign-in: what is wrong, then where to fix it.
@@ -236,12 +263,20 @@ export function useGitActions(checkout: GitCheckout | null, enabled: boolean): G
     busy,
     disabledReason,
     commitDisabledReason,
+    pushDisabledReason,
+    pullDisabledReason,
+    pushTip,
+    pullTip,
     createPullRequestDisabledReason,
     openCommit: () => openDialog('commit'),
     push: () => {
       // Read live: a second click can land before the button repaints as busy.
       if (!checkout || busyFolders.has(folder)) return;
       void run('push', checkout, () => window.electronAPI.git.push(checkout.target, checkout.projectId));
+    },
+    pullPullRequest: () => {
+      if (!checkout || busyFolders.has(folder)) return;
+      void run('pull', checkout, () => window.electronAPI.git.pullPullRequest(checkout.target, checkout.projectId));
     },
     openCreatePullRequest: () => openDialog('create-pull-request'),
     // To the body: the Command Terminal's panel is transformed, which would hold a fixed dialog inside it.

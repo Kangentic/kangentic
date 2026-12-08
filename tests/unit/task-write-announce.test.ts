@@ -281,6 +281,7 @@ const EXPECTED_ANNOUNCE: Record<(typeof ANNOUNCED_TASK_WRITE_CHANNELS)[number], 
   // A Command Terminal's action names no task, so its ids are empty.
   GIT_COMMIT: { projectId: 'resolved.projectId', change: 'task-updated', ids: 'writtenTaskIds(target)' },
   GIT_PUSH: { projectId: 'resolved.projectId', change: 'task-updated', ids: 'writtenTaskIds(target)' },
+  GIT_PULL_PULL_REQUEST: { projectId: 'resolved.projectId', change: 'task-updated', ids: 'writtenTaskIds(target)' },
   GIT_CREATE_PULL_REQUEST: { projectId: 'resolved.projectId', change: 'task-updated', ids: 'writtenTaskIds(target)' },
 };
 

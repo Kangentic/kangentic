@@ -26,7 +26,10 @@ import type {
   PRChecks,
   PRCreateInput,
   PRCreated,
+  PRHead,
 } from '../../shared/pr-connector';
+import { UNNAMED_FORK_REPOSITORY } from '../../shared/pr-connector';
+import { remoteUrlWithRepository } from '../../shared/remote-url-path';
 import {
   PRCreateError,
   PRResolverTransientError,
@@ -104,6 +107,7 @@ interface GitLabMergeRequestRaw {
   merge_commit_sha?: string | null;
   squash_commit_sha?: string | null;
   merged_commit_sha?: string | null;
+  allow_collaboration?: boolean;
   detailed_merge_status?: string | null;
   has_conflicts?: boolean;
   head_pipeline?: { id: number; status?: string | null; web_url?: string } | null;
@@ -244,6 +248,84 @@ function isNotFound(error: unknown): boolean {
   return error instanceof GitLabHttpError && error.status === 404;
 }
 
+/** A fork merge request's source project, as much of it as the head needs. */
+interface GitLabSourceProjectRaw {
+  path_with_namespace?: string;
+  permissions?: {
+    project_access?: { access_level?: number } | null;
+    group_access?: { access_level?: number } | null;
+  } | null;
+}
+
+/** GitLab's Developer role, the lowest that can push to an unprotected branch. */
+const DEVELOPER_ACCESS = 30;
+
+interface SourceProject {
+  path: string;
+  /** The viewer is a Developer or above on the fork; null when GitLab did not say. */
+  viewerCanPush: boolean | null;
+}
+
+/** Source projects read, by server and id, so a refresh sweep asks once per `PROJECT_SEEN_TTL_MS`. */
+const sourceProjects = new Map<string, { readAt: number; project: SourceProject | null }>();
+
+/** Forget the source projects read. For tests. */
+export function clearGitLabSourceProjects(): void {
+  sourceProjects.clear();
+}
+
+/** A fork's path and the viewer's push right on it, or null when the fork is gone or hidden. */
+async function sourceProject(session: GitLabSession, projectId: number): Promise<SourceProject | null> {
+  const key = `${session.client.base}\u0000${projectId}`;
+  const cached = sourceProjects.get(key);
+  if (cached && Date.now() - cached.readAt < PROJECT_SEEN_TTL_MS) return cached.project;
+  let raw: GitLabSourceProjectRaw;
+  try {
+    raw = (await session.client.request<GitLabSourceProjectRaw>(`/projects/${projectId}`)).data;
+  } catch (error) {
+    // A deleted fork or one this sign-in cannot open (404, or 403 on an instance that says so):
+    // the head has no home to name. The merge request itself was read, so this never fails its link.
+    if (!isNotFound(error) && !(error instanceof GitLabHttpError && error.status === 403)) throw error;
+    sourceProjects.set(key, { readAt: Date.now(), project: null });
+    return null;
+  }
+  const path = typeof raw?.path_with_namespace === 'string' && raw.path_with_namespace ? raw.path_with_namespace : null;
+  const permissions = raw?.permissions;
+  const levels = [permissions?.project_access?.access_level, permissions?.group_access?.access_level]
+    .filter((level): level is number => typeof level === 'number');
+  const viewerCanPush = permissions ? levels.some((level) => level >= DEVELOPER_ACCESS) : null;
+  const project = path ? { path, viewerCanPush } : null;
+  sourceProjects.set(key, { readAt: Date.now(), project });
+  return project;
+}
+
+/**
+ * The merge request's head, or undefined when it carries no head sha. A fork
+ * whose path GitLab would not give (deleted, or one this sign-in cannot open) is
+ * `UNNAMED_FORK_REPOSITORY`, never null, which would read the fork as the
+ * project's own branch and offer it for publishing. `allow_collaboration` on
+ * lets every member who can merge push; with it off, the viewer still can as a
+ * Developer on the fork.
+ */
+async function headFor(session: GitLabSession, raw: GitLabMergeRequestRaw): Promise<PRHead | undefined> {
+  if (!raw.sha) return undefined;
+  const branch = raw.source_branch || null;
+  if (raw.source_project_id === undefined || raw.target_project_id === undefined
+    || raw.source_project_id === raw.target_project_id) {
+    return { sha: raw.sha, branch, repository: null, maintainerCanPush: null };
+  }
+  const project = await sourceProject(session, raw.source_project_id);
+  if (!project) return { sha: raw.sha, branch, repository: UNNAMED_FORK_REPOSITORY, maintainerCanPush: null };
+  return { sha: raw.sha, branch, repository: project.path, maintainerCanPush: forkPushRight(raw.allow_collaboration, project.viewerCanPush) };
+}
+
+/** True when either grant lets the viewer push, false only when GitLab said no to both, else null. */
+function forkPushRight(allowCollaboration: boolean | undefined, viewerCanPush: boolean | null): boolean | null {
+  if (allowCollaboration === true || viewerCanPush === true) return true;
+  if (allowCollaboration === false && viewerCanPush === false) return false;
+  return null;
+}
+
 /**
  * Run one GitLab read or create through the limiter, translating what GitLab and
  * the network say into the platform-agnostic errors, so the generic layer
@@ -369,7 +451,7 @@ export function foldGitLabMergeReadiness(raw: GitLabMergeRequestRaw): PRMergeRea
   return 'unknown';
 }
 
-function toResolvedPR(raw: GitLabMergeRequestRaw): ResolvedPR {
+function toResolvedPR(raw: GitLabMergeRequestRaw, head?: PRHead): ResolvedPR {
   const mergeReadiness = foldGitLabMergeReadiness(raw);
   return {
     url: raw.web_url,
@@ -379,7 +461,13 @@ function toResolvedPR(raw: GitLabMergeRequestRaw): ResolvedPR {
     ...(raw.updated_at ? { updatedAt: raw.updated_at } : {}),
     // Conditional spread so the commit tier's "cannot judge" stays an absent key.
     ...(mergeReadiness === undefined ? {} : { mergeReadiness }),
+    ...(head === undefined ? {} : { head }),
   };
+}
+
+/** {@link toResolvedPR} with the head read in the same queue slot. */
+async function resolvedWithHead(session: GitLabSession, raw: GitLabMergeRequestRaw): Promise<ResolvedPR> {
+  return toResolvedPR(raw, await headFor(session, raw));
 }
 
 /** One merge request by iid, with `head_pipeline` (a list never carries it). Null on a 404. */
@@ -562,7 +650,7 @@ export const gitLabMRConnector: PRConnector = {
       // The list has no `head_pipeline`, which the verdict needs: read the one
       // chosen merge request in the same queue slot.
       const full = await mergeRequest(session, best.raw.iid);
-      return toResolvedPR(full ?? best.raw);
+      return resolvedWithHead(session, full ?? best.raw);
     });
   },
 
@@ -573,7 +661,7 @@ export const gitLabMRConnector: PRConnector = {
       await ensureProjectVisible(session);
       // An explicit iid is unambiguous within the project, so no fork guard.
       const raw = await mergeRequest(session, prNumber);
-      return raw ? toResolvedPR(raw) : null;
+      return raw ? resolvedWithHead(session, raw) : null;
     });
   },
 
@@ -587,6 +675,16 @@ export const gitLabMRConnector: PRConnector = {
     return remote ? gitLabRepositoryKey(remote, connectedGitLabSites()) : null;
   },
 
+  // A project path is any depth, so the remote's whole path is swapped. KNOWN
+  // GAP: an https remote to a server under a path prefix names the prefix too,
+  // and `path_with_namespace` does not, so the URL loses it. An ssh remote has
+  // no prefix.
+  headRepositoryUrl(originUrl: string, repository: string): string | null {
+    const remote = parseGitLabRemote(originUrl, connectedGitLabHosts());
+    if (!remote) return null;
+    return remoteUrlWithRepository(originUrl, remote.path.split('/').length, repository);
+  },
+
   // The URL names the project and its server, so the sign-in is the one for
   // that server, whatever the checkout's remote is.
   async resolveByUrl(url: string, _repoCwd: string, _options?: PRResolveOptions): Promise<ResolvedPR | null> {
@@ -595,7 +693,7 @@ export const gitLabMRConnector: PRConnector = {
     return viaGitLab(parsed.remote, 'mr_url', async (session) => {
       await ensureProjectVisible(session);
       const raw = await mergeRequest(session, parsed.iid);
-      return raw ? toResolvedPR(raw) : null;
+      return raw ? resolvedWithHead(session, raw) : null;
     });
   },
 

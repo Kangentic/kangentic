@@ -126,7 +126,7 @@ Machine-global like the mobile bridge, so none takes a trailing `projectId`: a h
 ## Fonts (no channel)
 The Terminal tab's Font Family picker has no channel. `font.getAvailable` on the bridge reads Chromium's own font list in the window (`window.queryLocalFonts()`, in `src/preload/local-fonts.ts`) and keeps the families that measure fixed width, so listing fonts never reaches main and starts no process. The default session grants the app window the `local-fonts` permission for it (`src/main/permission-policy.ts`), and the Browser pane's session does not.
 
-## Git (26 channels)
+## Git (27 channels)
 | Channel | Pattern | Purpose |
 |---------|---------|---------|
 | `git:detect` | invoke | Detect git installation (path, version, minimum version check) |
@@ -139,7 +139,7 @@ The Terminal tab's Font Family picker has no channel. `font.getAvailable` on the
 | `git:diffSubscribe` | send | Subscribe to file-system watcher for live diff updates on a worktree (working tree plus git metadata). Refcounted per sender window, so N windows (the in-app panel, the detached Changes window, per-file diff windows) can watch one path; the underlying watch arms once |
 | `git:diffUnsubscribe` | send | Release THIS window's subscription for a worktree; the watcher and merge-base cache are torn down only when the path's last subscriber leaves (a destroyed window releases its subscriptions automatically) |
 | `git:diffChanged` | on | Debounced event fired when watched worktree files or git metadata change on disk. Carries the watched folder's path, so a reader of one checkout (`useGitWorkState`) ignores every other |
-| `git:checkPendingChanges` | invoke | Check whether a path has uncommitted or unpushed changes |
+| `git:checkPendingChanges` | invoke | Check whether a path has uncommitted or unpushed changes. The Done move passes the task's PR head shas as `prHeadShas`, which the lost-commit count leaves out |
 | `git:prefetchRemotes` | invoke | Warm the throttled all-remotes fetch for a worktree (fire-and-forget, non-interactive) so a following `checkPendingChanges` skips or joins it rather than starting its own; the board calls it when a worktree-backed card drag begins, and main skips it when the `git.autoFetch` switch is off |
 | `git:branchSummary` | invoke | Lightweight branch summary for the Changes panel header: current branch and ahead/behind commit counts vs the base branch, and `addsNothing` when the commits ahead are already in the base (`branchAddsNothing`, asked only with commits ahead, four more git calls on a branch's first read and none on a repeat). It also returns the HEAD tip commit (hash, subject, timestamp), which the header no longer draws (History lists every commit). Cheap enough to run on every panel open and watcher fire. An optional `refreshRemote` flag makes the handler run the throttled all-remotes fetch first so `behind` reflects the actual remote; the panel passes it once per mount, never on watcher fires |
 | `git:worktreeHead` | invoke | A checkout's live HEAD (`branch`, `sha`): two rev-parse calls, no fetch. `branch` is null on a detached HEAD or a git error and `sha` is null only on a git error, so the pair tells the two apart. The Command Terminal layer re-derives every window's branch pill from it on reattach and on every `git:diffChanged`. Unqueued, like `git:branchSummary` |
@@ -150,6 +150,7 @@ The Terminal tab's Font Family picker has no channel. `font.getAvailable` on the
 | `git:prSignInsMissing` | invoke | Of the pull request links passed (up to 500), those whose host has no saved sign-in, or one the host last refused, each with the host's name. Answered from the saved sign-ins alone, with no network call, for the PR pill's tip and the Pull request section's Connect line |
 | `git:commit` | invoke | Commit a checkout, and push it with `pushAfter`. Takes a `GitActionTarget` (a task id or a Command Terminal's slot, never a folder), the message, and a trailing `projectId`. Returns a `GitActionResult`. See [Git actions](../worktrees/git-actions.md) |
 | `git:push` | invoke | Push a checkout's commits to its branch on the remote, with `-u` on the first push. Same target, result and `projectId` |
+| `git:pullPullRequest` | invoke | Fast-forward a task's checkout to its fork pull request's newer head: fetch the fork's branch, `merge --ff-only` the head sha the host reported. Refused while an agent runs in the folder. Same target, result and `projectId` |
 | `git:createPullRequest` | invoke | Push when needed, then create the pull request through the PR connector and link it to the task. Same target, result and `projectId` |
 | `git:stageFiles` | invoke | Stage (`staged: true`) or unstage whole files, named or `'all'`, in a checkout. Same target and `projectId`. Runs while the agent works; refused when the folder is gone or on another branch |
 | `git:fileSnapshot` | invoke | A file's `git hash-object` id (or none for a missing file), taken when the Discard confirm opens. A read, not a stamped mutation |

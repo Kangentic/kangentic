@@ -9,7 +9,7 @@ import { IPC } from '../../../shared/ipc-channels';
 import { DiffService } from '../../git/diff-service';
 import { remoteWorktreeBackendForWorktree } from '../../git/remote-worktree';
 import { DiffSubscriptionRegistry } from '../../git/diff-subscription-registry';
-import { readWorktreeHead, readWorktreeHeadUnqueued } from '../../git/worktree-head';
+import { HOST_SHA_SHAPE, readWorktreeHead, readWorktreeHeadUnqueued } from '../../git/worktree-head';
 import { getBranchSummary } from '../../git/branch-summary';
 import { readGitWorkState } from '../../git/work-state';
 import { getCommitGraph } from '../../git/commit-graph';
@@ -28,6 +28,17 @@ import type { IpcContext } from '../ipc-context';
 import { broadcast } from '../../pop-out/window-broadcast';
 import { RefusalError } from '../../../shared/refusal';
 import type { GitWorkState, GitWorkStateInput } from '../../../shared/git-work-state';
+
+/** A task stores two PR head commits (`pr_head_sha`, `pr_head_local_sha`); each costs a `rev-parse`. */
+const PENDING_CHANGES_HEAD_SHAS_MAX = 2;
+
+/** The renderer's PR head shas, kept only when each is a sha a host could name. */
+function pendingChangesHeadShas(value: unknown): string[] | null {
+  if (!Array.isArray(value)) return null;
+  return value
+    .filter((sha): sha is string => typeof sha === 'string' && HOST_SHA_SHAPE.test(sha))
+    .slice(0, PENDING_CHANGES_HEAD_SHAS_MAX);
+}
 
 /** What a git read says when the task's worktree folder is gone and the project's is not. */
 export const WORKTREE_FOLDER_MISSING_MESSAGE = 'The task\'s worktree folder is missing.';
@@ -106,6 +117,8 @@ export interface ProbeOptions {
   prNumber?: number | null;
   prState?: PRState | null;
   prUrl?: string | null;
+  /** The linked PR's head commits (`pr_head_sha`, `pr_head_local_sha`): pushed work a fork holds. */
+  prHeadShas?: readonly string[] | null;
 }
 
 /**
@@ -198,7 +211,9 @@ export async function probePendingChanges(checkPath: string, opts?: ProbeOptions
       await fetchAllRemotesIfStale(checkPath);
       noteStep('fetch');
       try {
-        unpushedCommitCount = await countLocalOnlyCommits(checkPath, { prNumber: opts?.prNumber, prState: opts?.prState, prUrl: opts?.prUrl });
+        unpushedCommitCount = await countLocalOnlyCommits(checkPath, {
+          prNumber: opts?.prNumber, prState: opts?.prState, prUrl: opts?.prUrl, prHeadShas: opts?.prHeadShas,
+        });
       } catch (error) {
         // An unborn branch has no commit to count and none to lose, so zero is right. Any
         // other failure used to read as zero too, and a Done move with auto-cleanup then
@@ -422,6 +437,7 @@ export function registerGitDiffHandlers(context: IpcContext): void {
       prNumber: input.prNumber,
       prState: input.prState,
       prUrl: input.prUrl,
+      prHeadShas: pendingChangesHeadShas(input.prHeadShas),
     });
   });
 

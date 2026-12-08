@@ -21,10 +21,11 @@
  */
 
 import type { PRConnector, DetectedPR, ResolvedPR, PRResolveOptions, PRCheck, PRChecks, PRCreateInput, PRCreated, PRCreateBlock } from './shared/pr-connector';
+import { UNNAMED_FORK_REPOSITORY } from './shared/pr-connector';
 import { prReporter } from './pr-report';
 import { PRResolverUnavailableError } from './shared/pr-errors';
 import { dispatchResolve, selectOwningConnectors, type ResolveKind } from './shared/pr-dispatch';
-import { readRemoteUrls } from '../git/git-remotes';
+import { readRemoteUrls, readRemotes } from '../git/git-remotes';
 import { gitHubPRConnector } from './adapters/github/github-connector';
 import { azureDevOpsPRConnector } from './adapters/azure-devops/azure-devops-connector';
 import { gitLabMRConnector } from './adapters/gitlab/gitlab-connector';
@@ -238,6 +239,30 @@ export async function commitWebLinks(repoCwd: string): Promise<CommitWebLinks | 
   if (!owner?.commitWebUrl) return null;
   const build = owner.commitWebUrl.bind(owner);
   return { providerName: owner.name, url: (sha) => build(primary, sha) };
+}
+
+/**
+ * Where a fork PR's head lives, for the checkout at `repoCwd`: a remote that
+ * already points at the head repository (the fork owner's own clone) by name,
+ * else the head repository's git URL built from the PRIMARY remote's host and
+ * protocol by the connector that owns it. Null when neither can be told. NEVER
+ * THROWS: `readRemoteUrls` never rejects and `headRepositoryUrl` is pure.
+ */
+export async function pullRequestHeadLocation(
+  repoCwd: string,
+  repository: string,
+): Promise<{ remote: string } | { url: string } | null> {
+  // Every builder refuses the marker's shape today; this keeps a new one from building a URL out of it.
+  if (repository === UNNAMED_FORK_REPOSITORY) return null;
+  const remotes = await readRemotes(repoCwd);
+  if (!remotes || remotes.length === 0) return null;
+  const owner = selectOwningConnectors(connectors, [remotes[0].url], { allowSecondaryFallback: false })[0];
+  const url = owner?.headRepositoryUrl?.(remotes[0].url, repository) ?? null;
+  if (!owner || !url) return null;
+  // Keys carry the host on some platforms, so compare the built URL's key, not the bare path.
+  const wanted = owner.remoteRepository?.(url) ?? null;
+  const matching = wanted === null ? undefined : remotes.find((remote) => owner.remoteRepository?.(remote.url) === wanted);
+  return matching ? { remote: matching.name } : { url };
 }
 
 /** A full-length sha no repository holds, used only to read a repository's web address back. */

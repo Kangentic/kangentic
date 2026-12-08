@@ -142,6 +142,29 @@ describe('gitHubPRConnector.matchesCommand', () => {
   });
 });
 
+// #1397: a fork PR's head is pushed to and fetched from the way origin is, so the
+// URL keeps origin's protocol, host, user and `.git` suffix and swaps the path.
+describe('gitHubPRConnector.headRepositoryUrl', () => {
+  it.each([
+    ['an https remote', 'https://github.com/owner/repo.git', 'fork/repo', 'https://github.com/fork/repo.git'],
+    ['an https remote without .git', 'https://github.com/owner/repo', 'fork/repo', 'https://github.com/fork/repo'],
+    ['an scp-style ssh remote', 'git@github.com:owner/repo.git', 'fork/repo', 'git@github.com:fork/repo.git'],
+    ['an ssh:// remote', 'ssh://git@github.com/owner/repo.git', 'fork/repo', 'ssh://git@github.com/fork/repo.git'],
+    ['a fork whose repository was renamed', 'https://github.com/owner/repo.git', 'fork/renamed', 'https://github.com/fork/renamed.git'],
+  ])('builds the fork URL from %s', (_label, originUrl, repository, expected) => {
+    expect(gitHubPRConnector.headRepositoryUrl!(originUrl, repository)).toBe(expected);
+  });
+
+  it.each([
+    ['an origin on another provider', 'https://gitlab.com/owner/repo.git', 'fork/repo'],
+    ['an origin that is not a URL', 'not a remote', 'fork/repo'],
+    ['a repository path that climbs out of the owner', 'https://github.com/owner/repo.git', 'fork/../other'],
+    ['a repository path with a space', 'https://github.com/owner/repo.git', 'fork/re po'],
+  ])('builds nothing for %s', (_label, originUrl, repository) => {
+    expect(gitHubPRConnector.headRepositoryUrl!(originUrl, repository)).toBeNull();
+  });
+});
+
 describe('PR connector registry', () => {
   it('matchesPRCommand delegates to registered connectors', () => {
     expect(matchesPRCommand('gh pr create --title "test"')).toBe(true);
