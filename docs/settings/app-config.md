@@ -248,6 +248,12 @@ something is listening on.
 | `notifications.toasts.maxCount` | number | `5` | Maximum simultaneous visible toasts (1-10) |
 | `notifications.cooldownSeconds` | number | `10` | Minimum wait between repeat desktop notifications of the same kind for one session. Idle and crash have separate buckets, so a crash is never suppressed by a recent idle alert |
 
+## artifacts.*
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `artifacts.onDone` | `'keep'` \| `'delete'` | `'keep'` | What a move to Done does with the task's local artifacts, the pages and canvases its agents saved under `.kangentic/artifacts/`. `keep` leaves them in place. `delete` removes them on the move, on the host for an SSH project. Deleting a task always removes them. Global-only. Set in Settings > Artifacts |
+
 ## contextBar.*
 
 | Key | Type | Default | Description |

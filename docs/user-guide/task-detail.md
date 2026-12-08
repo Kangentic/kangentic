@@ -103,6 +103,7 @@ Click a task card to open the detail dialog. From here you can:
   - **Refresh pull request** and **Open pull request** - read the linked pull request's state again, or open it. Both show once a PR is linked. PR URLs are populated automatically when an agent runs `gh pr create` or `gh pr view` (GitHub), explicitly via the `kangentic_create_task` / `kangentic_update_task` MCP tools (any platform), or manually through the PR URL field in edit mode. Those, and Create pull request, are the only ways to link a PR: writing a PR URL into the task description does not link it, so you can cite another task's PR as background without it being mistaken for this task's own. Also a clickable badge on the task card.
   - **Link issue...** and **Open issue #n** - open the edit form at its Issues field, or open the linked issue (an Issues submenu when there are several)
   - **Commands & Skills** - submenu of available Claude Code commands and skills (same as the header popover)
+  - **Show artifacts** / **Hide artifacts** - open or close the Artifacts view over the window body (see [Artifacts view](#artifacts-view))
   - **Pause / Resume session** - manually suspend or resume the agent (pausing closes the detail window, same as the header button)
   - **Move to** - submenu listing all other columns as move targets
   - **Archive** - move the task to Done and archive it
@@ -188,7 +189,7 @@ When the dialog is open, it claims the terminal session and the bottom panel dro
 
 ### Artifacts view
 
-The Artifacts button, left of Search on every task, covers the window body with the task's artifacts. The terminal comes down under it, and Terminal, or the button again, hands the body back. Opening Changes, the Browser pane, the description or the Workflow panel puts the view away, and the Browser pane is held, never closed. Editing the task shows the form over the view.
+The Artifacts button, left of Search on every task, covers the window body with the task's artifacts. The terminal comes down under it, and Terminal, or the button again, hands the body back. Opening Changes, the Browser pane, the description, the Shell pane or the Workflow panel puts the view away, and opening the view puts those away. The Browser pane is held, never closed, and the shell keeps running. Editing the task shows the form over the view.
 
 The overview lists the pages and canvases an agent saved with `kangentic_artifact_save`, newest change first, with the version each is on and when it changed, then the task's linked artifacts, which open in a browser the way a PR pill does. A link published from two accounts names the account that opens it. **Edit links** opens the edit form at its Artifacts field. The view replaced the header's link menu, so the header has one artifacts button. A task with none says so. A card opens its artifact in the canvas viewer, a page Kangentic serves on its own loopback server ([Artifact tools](../integrations/mcp-server/artifact-tools.md)).
 
