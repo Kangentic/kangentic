@@ -252,6 +252,17 @@ vi.mock('../../src/main/ipc/helpers/task-windows', () => ({
   closeTaskWindows: (...args: unknown[]) => mockCloseTaskWindows(...args),
 }));
 
+// Settings > Artifacts > When moved to Done (#1370): the Done branch's removal,
+// observed for its call and position. The removal itself is pinned in
+// local-artifact-service.test.ts.
+const mockRemoveTaskArtifactsOnDone = vi.fn(async (..._removalArguments: unknown[]): Promise<void> => {
+  callOrder.push('removeArtifacts');
+});
+vi.mock('../../src/main/artifacts/local/local-artifact-service', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/main/artifacts/local/local-artifact-service')>()),
+  removeTaskArtifactsOnDone: (...args: unknown[]) => mockRemoveTaskArtifactsOnDone(...args),
+}));
+
 // ---------------------------------------------------------------------------
 // Imports under test (after all mocks)
 // ---------------------------------------------------------------------------
@@ -1517,8 +1528,10 @@ describe('handleTaskMove Done branch: suspend -> close windows -> reap -> delete
     );
 
     // The close follows the suspend: a Browser pop-out closing while the
-    // session still ran would be handed off to a lane.
+    // session still ran would be handed off to a lane. No artifact removal:
+    // When moved to Done defaults to Keep.
     expect(callOrder).toEqual(['suspend', 'closeWindows', 'reap', 'deleteWorktree']);
+    expect(mockRemoveTaskArtifactsOnDone).not.toHaveBeenCalled();
     expect(mockCloseTaskWindows).toHaveBeenCalledWith('proj-test', 'task-done-1');
     // The move's signal goes with it, so a second move of the task cancels the
     // project's Stop script rather than waiting out its bound in the task lock.
@@ -1548,6 +1561,33 @@ describe('handleTaskMove Done branch: suspend -> close windows -> reap -> delete
     expect(context.sessionManager.listShellPanesOfTask).toHaveBeenCalledWith('task-done-shell');
     expect(context.sessionManager.endShellPane).toHaveBeenCalledWith('shell-of-task-done');
     expect(callOrder).toEqual(['suspend', 'closeWindows', 'endShellPane', 'reap', 'deleteWorktree']);
+  });
+
+  it('removes the task\'s artifacts after the reap only when When moved to Done says Delete', async () => {
+    for (const onDone of ['delete', 'keep'] as const) {
+      callOrder.length = 0;
+      mockRemoveTaskArtifactsOnDone.mockClear();
+      const sourceLane = makeSwimlane(SOURCE_LANE_ID, { role: null });
+      const doneLane = makeSwimlane(DONE_LANE_ID, { role: 'done', auto_spawn: false });
+      const task = makeTask({
+        id: `task-done-artifacts-${onDone}`,
+        swimlane_id: SOURCE_LANE_ID,
+        session_id: `pty-active-artifacts-${onDone}`,
+        worktree_path: `/mock/project/.kangentic/worktrees/task-done-artifacts-${onDone}`,
+      });
+      const taskRepo = makeTaskRepo(task);
+      const context = makeTaskMoveContext(taskRepo, makeSwimlaneRepo([sourceLane, doneLane]));
+      context.configManager.getEffectiveConfig.mockReturnValue({ git: { defaultBaseBranch: 'main' }, artifacts: { onDone } });
+
+      await handleTaskMove(context as never, { taskId: task.id, targetSwimlaneId: DONE_LANE_ID, targetPosition: 0 }, 'renderer');
+
+      if (onDone === 'delete') {
+        expect(callOrder).toEqual(['suspend', 'closeWindows', 'reap', 'deleteWorktree', 'removeArtifacts']);
+        expect(mockRemoveTaskArtifactsOnDone).toHaveBeenCalledWith('proj-test', '/mock/project', taskRepo, task.id);
+      } else {
+        expect(mockRemoveTaskArtifactsOnDone).not.toHaveBeenCalled();
+      }
+    }
   });
 
   it('closes the windows and reaps on Done even when the session ended before the move (a Code Review entry suspended it)', async () => {

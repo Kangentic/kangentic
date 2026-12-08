@@ -15,7 +15,7 @@ vi.mock('../../src/main/analytics/handled-report', () => ({
   createChokepointReporter: () => ({ report: hoisted.report, reset: vi.fn() }),
 }));
 
-const { refreshLocalArtifactIndex, removeTaskArtifacts } = await import('../../src/main/artifacts/local/local-artifact-service');
+const { refreshLocalArtifactIndex, removeTaskArtifacts, removeTaskArtifactsOnDone, localArtifactEvents } = await import('../../src/main/artifacts/local/local-artifact-service');
 
 import type { TaskRepository } from '../../src/main/db/repositories/task-repository';
 import type { LocalArtifactStore } from '../../src/main/artifacts/local/local-artifact-store';
@@ -145,5 +145,71 @@ describe('removeTaskArtifacts', () => {
   it('does nothing for a null project path', async () => {
     await expect(removeTaskArtifacts(null, TASK_ID)).resolves.toBeUndefined();
     expect(hoisted.report).not.toHaveBeenCalled();
+  });
+});
+
+describe('removeTaskArtifactsOnDone', () => {
+  let projectDirectory: string;
+  let changed: unknown[];
+  const listen = (event: unknown): void => { changed.push(event); };
+
+  function tasksIndexing(summaryCount: number) {
+    let stored = summaryCount;
+    return {
+      getById: vi.fn(() => ({ id: TASK_ID, local_artifacts: Array.from({ length: stored }, () => ({ id: 'aaaaaaaaaaaa' })) })),
+      setLocalArtifacts: vi.fn((_taskId: string, summaries: readonly unknown[]) => {
+        const different = summaries.length !== stored;
+        stored = summaries.length;
+        return different;
+      }),
+    } as unknown as TaskRepository;
+  }
+
+  beforeEach(() => {
+    hoisted.report.mockClear();
+    changed = [];
+    localArtifactEvents.on('changed', listen);
+    projectDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'kangentic-artifact-done-'));
+  });
+
+  afterEach(() => {
+    localArtifactEvents.off('changed', listen);
+    fs.rmSync(projectDirectory, { recursive: true, force: true });
+  });
+
+  it('removes the folder, empties the index and announces the whole task', async () => {
+    const taskFolder = path.join(projectDirectory, '.kangentic', 'artifacts', TASK_ID, 'aaaaaaaaaaaa');
+    fs.mkdirSync(taskFolder, { recursive: true });
+    fs.writeFileSync(path.join(taskFolder, 'artifact.json'), '{}');
+    const tasks = tasksIndexing(1);
+    await removeTaskArtifactsOnDone('project-1', projectDirectory, tasks, TASK_ID);
+    expect(fs.existsSync(path.dirname(taskFolder))).toBe(false);
+    expect(tasks.setLocalArtifacts).toHaveBeenCalledWith(TASK_ID, []);
+    expect(changed).toEqual([{ projectId: 'project-1', taskId: TASK_ID, artifactId: null, version: null }]);
+    expect(hoisted.report).not.toHaveBeenCalled();
+  });
+
+  it('removes a folder the index never named, and announces nothing when the index was already empty', async () => {
+    const taskFolder = path.join(projectDirectory, '.kangentic', 'artifacts', TASK_ID, 'aaaaaaaaaaaa');
+    fs.mkdirSync(taskFolder, { recursive: true });
+    const tasks = tasksIndexing(0);
+    await removeTaskArtifactsOnDone('project-1', projectDirectory, tasks, TASK_ID);
+    expect(fs.existsSync(path.dirname(taskFolder))).toBe(false);
+    expect(changed).toEqual([]);
+    expect(hoisted.report).not.toHaveBeenCalled();
+  });
+
+  it('reports nothing for a task that never saved an artifact', async () => {
+    await removeTaskArtifactsOnDone('project-1', projectDirectory, tasksIndexing(0), TASK_ID);
+    expect(changed).toEqual([]);
+    expect(hoisted.report).not.toHaveBeenCalled();
+  });
+
+  it('keeps the index and reports when the removal fails', async () => {
+    const tasks = tasksIndexing(1);
+    await expect(removeTaskArtifactsOnDone('project-1', projectDirectory, tasks, '../escape')).resolves.toBeUndefined();
+    expect(hoisted.report.mock.calls[0][1]).toEqual({ tags: { stage: 'done_delete' } });
+    expect(tasks.setLocalArtifacts).not.toHaveBeenCalled();
+    expect(changed).toEqual([]);
   });
 });

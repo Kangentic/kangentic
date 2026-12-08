@@ -26,6 +26,7 @@ import {
 } from '../helpers';
 import { closeTaskWindows } from '../helpers/task-windows';
 import { endTaskShellPanes } from '../../shell-pane/shell-pane-service';
+import { removeTaskArtifactsOnDone } from '../../artifacts/local/local-artifact-service';
 import { showAutomationNotification } from '../../automations/shared/show-automation-notification';
 import { autoLinkPRForTask } from '../../pr/pr-linking';
 import { forgetPRLinkOnTodoReset } from '../../pr/pr-link-reset';
@@ -1250,6 +1251,11 @@ export async function handleTaskMove(
         // purpose: the task carrying a reason is the one WITHOUT a worktree.
         if (tasks.getById(task.id)) {
           tasks.setWorktreeSkipReason(task.id, null);
+        }
+        // Settings > Artifacts > When moved to Done (#1370). A global setting no
+        // project overrides; after the reap, so no agent is still saving into it.
+        if (context.configManager.getEffectiveConfig(resolvedProjectPath || undefined).artifacts?.onDone === 'delete') {
+          void removeTaskArtifactsOnDone(resolvedProjectId, resolvedProjectPath ?? null, tasks, task.id);
         }
 
         // Done's enter rows run after the suspend and the worktree set-aside,

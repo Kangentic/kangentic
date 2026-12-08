@@ -247,6 +247,26 @@ describe('pruneStaleResources -- async background cleanup', () => {
     logSpy.mockRestore();
   });
 
+  it('sets a task\'s local artifacts aside once no row names the task, and keeps a live task\'s', async () => {
+    const artifactsDir = path.join(PROJECT, '.kangentic', 'artifacts');
+    const taskRepo = makeMockTaskRepo([{ id: 'live-task-uuid', worktree_path: null }]);
+    const sessionRepo = makeMockSessionRepo();
+    const sessionManager = makeMockSessionManager();
+
+    setupReaddir({
+      [artifactsDir]: [dirEntry('dead-task-uuid'), dirEntry('live-task-uuid')],
+    });
+
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    await pruneOrphanedDirectories(ownershipOf(PROJECT), taskRepo, sessionRepo, sessionManager);
+    await runWithTimers();
+
+    expect(mockMoveIntoSetAside).toHaveBeenCalledTimes(1);
+    expect(mockMoveIntoSetAside).toHaveBeenCalledWith(PROJECT, 'artifacts', path.join(artifactsDir, 'dead-task-uuid'));
+    expect(mockRm).not.toHaveBeenCalled();
+    logSpy.mockRestore();
+  });
+
   it('keeps a folder whose move aside failed: there is no fallback delete', async () => {
     const taskRepo = makeMockTaskRepo([]);
     const sessionRepo = makeMockSessionRepo();

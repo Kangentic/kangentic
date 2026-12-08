@@ -92,3 +92,31 @@ export async function removeTaskArtifacts(projectPath: string | null, taskId: st
     localArtifactsReporter.report(error, { tags: { stage: 'task_delete' } });
   }
 }
+
+/**
+ * A move to Done under Settings > Artifacts' Delete: remove the task's artifacts,
+ * on the host for a remote project, and empty the archived row's index so its
+ * card stops naming them. Never rejects: the move already happened, so a failure
+ * is reported and the folder stays, which the next save or list reconciles.
+ *
+ * It removes whatever is on disk, not what the index says: the index comes from
+ * a refresh that can fail after a save, and the orphan sweep never takes a
+ * folder whose task row still exists, so a stale index would keep the files for good.
+ */
+export async function removeTaskArtifactsOnDone(
+  projectId: string,
+  projectPath: string | null,
+  tasks: TaskRepository,
+  taskId: string,
+): Promise<void> {
+  if (!projectPath) return;
+  try {
+    await artifactStoreFor(artifactPlaceFor(projectPath)).deleteTask(taskId);
+  } catch (error) {
+    localArtifactsReporter.report(error, { tags: { stage: 'done_delete' } });
+    return;
+  }
+  if (tasks.setLocalArtifacts(taskId, [])) {
+    localArtifactEvents.emit('changed', { projectId, taskId, artifactId: null, version: null });
+  }
+}
