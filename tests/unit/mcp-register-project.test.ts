@@ -672,8 +672,8 @@ describe('remote refusals and the host\'s own files', () => {
     expect(projectRepo.listIncludingHidden()).toHaveLength(1);
   });
 
-  it('takes the host\'s kangentic.local.json over its team file for the base branch', async () => {
-    const { remoteHosting } = hostWith({
+  it('does not read the host\'s kangentic.local.json, so the team file names the base branch', async () => {
+    const { remoteHosting, readFile } = hostWith({
       [`${HOST_ROOT}/web/kangentic.json`]: JSON.stringify(TEAM_BOARD),
       [`${HOST_ROOT}/web/kangentic.local.json`]: JSON.stringify({ defaultBaseBranch: 'dev' }),
     });
@@ -681,22 +681,10 @@ describe('remote refusals and the host\'s own files', () => {
 
     const outcome = await registerProjectForAgent(context, undefined, { path: `${HOST_ROOT}/web`, host: 'lab' });
 
-    expect(outcome.baseBranch).toMatchObject({ effective: 'dev', source: 'kangentic.json' });
-  });
-
-  it('keeps the host\'s team board when only reading its kangentic.local.json fails', async () => {
-    const { remoteHosting, readFile } = hostWith({});
-    readFile.mockImplementation(async (_hostId: string, filePath: string) => {
-      if (filePath.endsWith('/kangentic.local.json')) throw new Error('link is down');
-      return { exists: true, content: JSON.stringify(TEAM_BOARD) };
-    });
-    context = makeContext(remoteHosting);
-
-    const outcome = await registerProjectForAgent(context, undefined, { path: `${HOST_ROOT}/web`, host: 'lab' });
-
-    expect(outcome.board.source).toBe('kangentic.json');
-    expect(outcome.board.columns).toEqual(['To Do', 'Build', 'Ship', 'Done']);
-    expect(outcome.board.warnings.join(' ')).toMatch(/kangentic\.local\.json could not be read from the host, so its overrides were not applied/);
+    expect(outcome.baseBranch).toMatchObject({ effective: 'trunk', source: 'kangentic.json' });
+    expect(readFile.mock.calls.map((call) => call[1])).not.toEqual(
+      expect.arrayContaining([expect.stringContaining('kangentic.local.json')]),
+    );
   });
 
   it('registers on default columns with a warning when the host\'s kangentic.json does not parse', async () => {

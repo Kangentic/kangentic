@@ -153,7 +153,9 @@ occurs.
    `kangentic.local.json` applies at once, as File Watching and Reconciliation below describes.
 3. **On `kangentic_register_project`**, when the new project's folder has a `kangentic.json`,
    Kangentic applies it at registration, before any task moves in. A project on an SSH host reads
-   the host's copy once. See [Project tools](../integrations/mcp-server/project-tools.md#kangentic_register_project).
+   the host's copy and then keeps it in step the same way a local project does: later host edits
+   apply while the project is open, and board edits write back to the host. Personal overrides
+   stay in this computer's `kangentic.local.json`. See [Project tools](../integrations/mcp-server/project-tools.md#kangentic_register_project).
 
 The open-time apply is why a hand-edited `kangentic.json` sticks: the app is not merely writing
 to the file, it reads it back as the source of truth for column identity every time the project
