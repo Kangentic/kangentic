@@ -1369,7 +1369,10 @@
     var artifact = localArtifactsOf(taskId).find(function (entry) { return entry.id === artifactId; });
     if (!artifact) throw new Error('That artifact is gone.');
     if (!artifact.versions.some(function (entry) { return entry.number === version; })) throw new Error('That version is gone.');
-    artifact.versions = artifact.versions.filter(keep);
+    var kept = artifact.versions.filter(keep);
+    // Main announces only what it removed: nothing older is no change.
+    if (kept.length === artifact.versions.length) return;
+    artifact.versions = kept;
     artifact.updatedAt = new Date().toISOString();
     announceLocalArtifactChange(projectId, taskId, artifactId);
   }
@@ -2979,7 +2982,9 @@
         keepLocalArtifactVersions(projectId, taskId, artifactId, version, function (entry) { return entry.number >= version; });
       },
       delete: async function (taskId, artifactId, projectId) {
-        localArtifactsByTask[taskId] = localArtifactsOf(taskId).filter(function (entry) { return entry.id !== artifactId; });
+        var artifacts = localArtifactsOf(taskId);
+        if (!artifacts.some(function (entry) { return entry.id === artifactId; })) throw new Error('That artifact is gone.');
+        localArtifactsByTask[taskId] = artifacts.filter(function (entry) { return entry.id !== artifactId; });
         announceLocalArtifactChange(projectId, taskId, artifactId);
       },
       onChanged: function (callback) {

@@ -8,6 +8,7 @@
  */
 
 import fs from 'node:fs/promises';
+import type { Stats } from 'node:fs';
 import path from 'node:path';
 import { PAGE_ENTRY_FILE, isSafeRelativeFile } from '../../../shared/canvas-manifest';
 import { MAX_ARTIFACT_FILES, MAX_ARTIFACT_FILE_BYTES, MAX_ARTIFACT_VERSION_BYTES } from '../../../shared/local-artifacts';
@@ -44,7 +45,7 @@ function asPage(filePath: string, bytes: Buffer): ArtifactFileInput[] {
 /** The files at `sourcePath` on this computer. */
 export async function readLocalSource(sourcePath: string): Promise<ArtifactFileInput[]> {
   if (!path.isAbsolute(sourcePath)) throw new LocalArtifactRefusal(`${sourcePath} is not an absolute path.`);
-  let stat: import('node:fs').Stats;
+  let stat: Stats;
   try {
     stat = await fs.lstat(sourcePath);
   } catch { // report-ok: a path the agent mistyped is its own refusal, returned to it

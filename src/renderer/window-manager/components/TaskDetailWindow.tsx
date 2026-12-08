@@ -244,8 +244,8 @@ export function TaskDetailWindow({
   const toggleChangesOpen = useSessionStore((s) => s.toggleChangesOpen);
   const browserOpen = useSessionStore((s) => s.browserOpenTasks.has(task.id));
   const toggleBrowserOpen = useSessionStore((s) => s.toggleBrowserOpen);
-  const artifactsOpen = useSessionStore((s) => s.artifactsOpenTasks.has(task.id));
-  const toggleArtifactsOpen = useSessionStore((s) => s.toggleArtifactsOpen);
+  const artifactsOpen = useSessionStore((state) => state.artifactsOpenTasks.has(task.id));
+  const toggleArtifactsOpen = useSessionStore((state) => state.toggleArtifactsOpen);
   // A browser exists for this task (showing, hidden, parked, or offscreen), and
   // whether an agent is driving it right now: the pill's alive dot and the
   // kebab's "Close browser" read these. Close is the user's discard, distinct
@@ -275,11 +275,12 @@ export function TaskDetailWindow({
   // different project. Forwarded explicitly per
   // `.claude/rules/project-scoped-ipc.md`.
   const browserProjectId = retainedProjectId ?? hostProjectId;
-  // The Artifacts view covers the body while it is open and the form is not:
-  // the form is where a task is edited, and it keeps the window while it is up.
-  const artifactsCovering = artifactsOpen && !isEditing;
   // The task's own project, for every artifacts call, for the reason above.
   const artifactsProjectId = browserProjectId ?? null;
+  // The Artifacts view covers the body while it is open and the form is not:
+  // the form is where a task is edited, and it keeps the window while it is up.
+  // With no project the view cannot render, so the body is not made inert under nothing.
+  const artifactsCovering = artifactsOpen && !isEditing && artifactsProjectId !== null;
   const handleCloseBrowser = useCallback(() => {
     void closeBrowserForTask(task.id, browserProjectId);
   }, [task.id, browserProjectId]);

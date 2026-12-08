@@ -245,9 +245,12 @@ export class LocalArtifactStore {
     return this.fileSystem.join(this.artifactFolder(taskId, artifactId), folder);
   }
 
+  private recordPath(taskId: string, artifactId: string): string {
+    return this.fileSystem.join(this.artifactFolder(taskId, artifactId), ARTIFACT_RECORD_FILE);
+  }
+
   async get(taskId: string, artifactId: string): Promise<LocalArtifact | null> {
-    const recordPath = this.fileSystem.join(this.artifactFolder(taskId, artifactId), ARTIFACT_RECORD_FILE);
-    const bytes = await this.fileSystem.readFile(recordPath, RECORD_MAX_BYTES);
+    const bytes = await this.fileSystem.readFile(this.recordPath(taskId, artifactId), RECORD_MAX_BYTES);
     return bytes ? parseRecord(bytes.toString('utf8'), taskId, artifactId) : null;
   }
 
@@ -270,8 +273,7 @@ export class LocalArtifactStore {
   }
 
   private async writeRecord(artifact: LocalArtifact): Promise<void> {
-    const recordPath = this.fileSystem.join(this.artifactFolder(artifact.taskId, artifact.id), ARTIFACT_RECORD_FILE);
-    await this.fileSystem.writeFile(recordPath, Buffer.from(`${JSON.stringify(artifact, null, 2)}\n`, 'utf8'));
+    await this.fileSystem.writeFile(this.recordPath(artifact.taskId, artifact.id), Buffer.from(`${JSON.stringify(artifact, null, 2)}\n`, 'utf8'));
   }
 
   /** Write `files` into a staging folder beside `target`, then rename it in whole. Returns its bytes. */

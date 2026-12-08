@@ -61,9 +61,14 @@ const agentsOnListChangedMock = vi.fn();
 const sessionsOnQueueChangedMock = vi.fn();
 const syncQueueSnapshotMock = vi.fn().mockResolvedValue(undefined);
 const setQueueSnapshotMock = vi.fn();
+// A hosted task detail's Artifacts view lists from this window's own store, and
+// this window has no App.tsx, so bootstrap follows the artifacts push itself.
+const localArtifactsOnChangedMock = vi.fn();
+const localArtifactsListMock = vi.fn();
 
 (globalThis as Record<string, unknown>).window = {
   electronAPI: {
+    localArtifacts: { onChanged: localArtifactsOnChangedMock, list: localArtifactsListMock },
     agents: { list: agentsListMock, onListChanged: agentsOnListChangedMock },
     config: { get: configGetMock, getGlobal: configGetGlobalMock, set: configSetMock },
     monitor: {
@@ -101,6 +106,7 @@ vi.mock('../../src/renderer/pop-out/roots/PopOutMonitorRoot', () => ({
 // Imported after the stubs/mocks above, mirroring monitor-store.test.ts.
 import { useConfigStore } from '../../src/renderer/stores/config-store';
 import { useMonitorStore } from '../../src/renderer/stores/monitor-store';
+import { useLocalArtifactsStore } from '../../src/renderer/stores/local-artifacts-store';
 import { monitorSurface } from '../../src/renderer/pop-out/surfaces/monitor-surface';
 import { POP_OUT_SURFACES } from '../../src/shared/pop-out/pop-out';
 import { IPC } from '../../src/shared/ipc-channels';
@@ -134,6 +140,7 @@ describe('monitorSurface bootstrap: config-store subscription guard', () => {
     sessionsOnFirstOutputMock.mockReturnValue(() => {});
     sessionsOnQueueChangedMock.mockReturnValue(() => {});
     onOffscreenSurfacesMock.mockReturnValue(() => {});
+    localArtifactsOnChangedMock.mockReturnValue(() => {});
     loadBrowserOffscreenTasksMock.mockResolvedValue(undefined);
     agentsListMock.mockResolvedValue([]);
     agentsOnListChangedMock.mockReturnValue(() => {});
@@ -206,6 +213,7 @@ describe('monitorSurface bootstrap: offscreen-surfaces wiring', () => {
     sessionsOnFirstOutputMock.mockReturnValue(() => {});
     sessionsOnQueueChangedMock.mockReturnValue(() => {});
     onOffscreenSurfacesMock.mockReturnValue(() => {});
+    localArtifactsOnChangedMock.mockReturnValue(() => {});
     loadBrowserOffscreenTasksMock.mockResolvedValue(undefined);
     agentsListMock.mockResolvedValue([]);
     agentsOnListChangedMock.mockReturnValue(() => {});
@@ -340,6 +348,7 @@ describe('monitorSurface bootstrap: first-output wiring', () => {
     sessionsOnFirstOutputMock.mockReturnValue(() => {});
     sessionsOnQueueChangedMock.mockReturnValue(() => {});
     onOffscreenSurfacesMock.mockReturnValue(() => {});
+    localArtifactsOnChangedMock.mockReturnValue(() => {});
     loadBrowserOffscreenTasksMock.mockResolvedValue(undefined);
     agentsListMock.mockResolvedValue([]);
     agentsOnListChangedMock.mockReturnValue(() => {});
@@ -402,6 +411,7 @@ describe('monitorSurface bootstrap: queue snapshot wiring', () => {
     sessionsOnFirstOutputMock.mockReturnValue(() => {});
     sessionsOnQueueChangedMock.mockReturnValue(() => {});
     onOffscreenSurfacesMock.mockReturnValue(() => {});
+    localArtifactsOnChangedMock.mockReturnValue(() => {});
     loadBrowserOffscreenTasksMock.mockResolvedValue(undefined);
     agentsListMock.mockResolvedValue([]);
     agentsOnListChangedMock.mockReturnValue(() => {});
@@ -448,5 +458,80 @@ describe('monitorSurface bootstrap: queue snapshot wiring', () => {
     monitorSurface.hmrResync?.();
 
     expect(syncQueueSnapshotMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+/**
+ * A task detail hosted in this window shows its Artifacts view from this
+ * window's own local artifacts store. App.tsx does this for the main window and
+ * this window has no App.tsx, so without this wiring a save or delete never
+ * reaches a hosted view, and a Fast Refresh leaves it with an old list.
+ * Red-green: drop the channel, the subscription or the hmrResync read, and the
+ * matching test reads red.
+ */
+describe('monitorSurface bootstrap: local artifacts wiring', () => {
+  let controller: AbortController;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    monitorSubscribeMock.mockResolvedValue({ rows: [], generatedAt: 'boot' });
+    monitorUnsubscribeMock.mockResolvedValue(undefined);
+    monitorGetSnapshotMock.mockResolvedValue({ rows: [], generatedAt: 'boot' });
+    monitorOnChangedMock.mockReturnValue(() => {});
+    sessionsOnActivityMock.mockReturnValue(() => {});
+    sessionsOnFirstOutputMock.mockReturnValue(() => {});
+    sessionsOnQueueChangedMock.mockReturnValue(() => {});
+    onOffscreenSurfacesMock.mockReturnValue(() => {});
+    localArtifactsOnChangedMock.mockReturnValue(() => {});
+    localArtifactsListMock.mockResolvedValue([]);
+    loadBrowserOffscreenTasksMock.mockResolvedValue(undefined);
+    agentsListMock.mockResolvedValue([]);
+    agentsOnListChangedMock.mockReturnValue(() => {});
+    configSetMock.mockResolvedValue(undefined);
+    resetStores();
+    useLocalArtifactsStore.setState({ byKey: {}, requestNumbers: {} });
+    controller = new AbortController();
+  });
+
+  afterEach(() => {
+    controller.abort();
+  });
+
+  it('declares ARTIFACTS_CHANGED, so main broadcasts it to this window', () => {
+    expect(POP_OUT_SURFACES.monitor.channels).toContain(IPC.ARTIFACTS_CHANGED);
+  });
+
+  it('lists a task it shows again on the push, and unsubscribes on abort', async () => {
+    await useLocalArtifactsStore.getState().fetchTask('project-a', 'task-a');
+    expect(localArtifactsListMock).toHaveBeenCalledTimes(1);
+
+    let pushedCallback: ((changed: { projectId: string; taskId: string; artifactId: string | null; version: number | null }) => void) | undefined;
+    const unsubscribe = vi.fn();
+    localArtifactsOnChangedMock.mockImplementation((callback: typeof pushedCallback) => {
+      pushedCallback = callback;
+      return unsubscribe;
+    });
+
+    monitorSurface.bootstrap({}, { signal: controller.signal });
+    expect(localArtifactsOnChangedMock).toHaveBeenCalledTimes(1);
+
+    pushedCallback?.({ projectId: 'project-a', taskId: 'task-a', artifactId: null, version: null });
+    expect(localArtifactsListMock).toHaveBeenCalledTimes(2);
+    expect(localArtifactsListMock).toHaveBeenLastCalledWith('task-a', 'project-a');
+
+    expect(unsubscribe).not.toHaveBeenCalled();
+    controller.abort();
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
+  });
+
+  it('hmrResync lists every task the store holds again', async () => {
+    await useLocalArtifactsStore.getState().fetchTask('project-a', 'task-a');
+    await useLocalArtifactsStore.getState().fetchTask('project-a', 'task-b');
+    expect(localArtifactsListMock).toHaveBeenCalledTimes(2);
+
+    monitorSurface.hmrResync?.();
+
+    expect(localArtifactsListMock).toHaveBeenCalledTimes(4);
+    expect(localArtifactsListMock).toHaveBeenCalledWith('task-b', 'project-a');
   });
 });

@@ -89,7 +89,6 @@ export function ArtifactVersionMenu({ artifact, shown, onPick, onDelete, confirm
     onPick(version);
     setOpen(false);
   };
-  const askDelete = (request: ArtifactDeleteRequest) => onDelete(request);
   const stop = (event: SyntheticEvent) => event.stopPropagation();
 
   return (
@@ -143,7 +142,7 @@ export function ArtifactVersionMenu({ artifact, shown, onPick, onDelete, confirm
                   <Tooltip label={t`Delete v${versionNumber}`}>
                     <button
                       type="button"
-                      onClick={() => askDelete({ kind: 'version', version: version.number })}
+                      onClick={() => onDelete({ kind: 'version', version: version.number })}
                       aria-label={t`Delete v${versionNumber}`}
                       className="mr-1 rounded p-1 text-fg-faint transition-colors hover:bg-danger/10 hover:text-danger"
                       data-testid="artifact-version-delete"
@@ -173,7 +172,7 @@ export function ArtifactVersionMenu({ artifact, shown, onPick, onDelete, confirm
               <button
                 type="button"
                 role="menuitem"
-                onClick={() => askDelete({ kind: 'previous', version: shown as number })}
+                onClick={() => onDelete({ kind: 'previous', version: shown as number })}
                 className={DANGER_ROW_CLASS}
                 data-testid="artifact-delete-previous"
               >
@@ -184,7 +183,7 @@ export function ArtifactVersionMenu({ artifact, shown, onPick, onDelete, confirm
             <button
               type="button"
               role="menuitem"
-              onClick={() => askDelete({ kind: 'artifact' })}
+              onClick={() => onDelete({ kind: 'artifact' })}
               className={DANGER_ROW_CLASS}
               data-testid="artifact-delete"
             >

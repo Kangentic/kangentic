@@ -1,0 +1,329 @@
+/**
+ * The canvas viewer page itself (#1370), built from src/artifact-viewer and
+ * served through page.route on a fake origin with a tiny two-board canvas.
+ *
+ * The pure height arithmetic is in tests/unit/artifact-viewer-math.test.ts. This
+ * pins what only a page proves:
+ * - a board's height report is taken only from that board's own frame (every
+ *   board is a sandboxed frame running agent-written script);
+ * - show() names why it failed, in its result and in the event the renderer
+ *   reads through `next()`, and a show that a newer one replaced never lands;
+ * - setView and zoomBy refuse what is not a finite view and clamp the zoom.
+ *
+ * What a user loses if this goes: a board any script can resize, a failure the
+ * Artifacts view cannot explain, a slow old version drawn over the newer one the
+ * user picked, or a canvas that a bad number sends off screen.
+ *
+ * The built viewer comes from scripts/build-artifact-viewer.js into a temp
+ * folder, so no `npm run build` is needed and no source path is loaded in the page.
+ */
+import { test, expect, type Frame, type Page, type Route } from '@playwright/test';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import type { ViewerEvent, ViewerShowResult, ViewerViewState } from '../../src/shared/artifact-viewer-protocol';
+import { MAX_ZOOM, MIN_ZOOM } from '../../src/artifact-viewer/view-math';
+
+const { buildArtifactViewer } = require('../../scripts/build-artifact-viewer.js') as {
+  buildArtifactViewer: (projectDir: string, options?: { outDir?: string }) => Promise<string>;
+};
+
+const ORIGIN = 'http://artifact-host.invalid';
+const TOKEN = 'a'.repeat(48);
+const BOARD_WIDTH = 400;
+// startingBoardHeight(400): a board starts 16 by 10.
+const STARTING_HEIGHT = 250;
+
+const MANIFEST = JSON.stringify({
+  boards: [
+    { file: 'board-one.html', title: 'Board one', width: BOARD_WIDTH },
+    { file: 'board-two.html', title: 'Board two', width: BOARD_WIDTH },
+  ],
+});
+const ONE_BOARD_MANIFEST = JSON.stringify({
+  boards: [{ file: 'board-one.html', title: 'Only board', width: BOARD_WIDTH }],
+});
+const BOARD_HTML = '<!doctype html><html><body><p>A board</p></body></html>';
+
+const CONTENT_TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+};
+
+let viewerDir = '';
+
+test.beforeAll(async () => {
+  viewerDir = fs.mkdtempSync(path.join(os.tmpdir(), 'kng-viewer-page-'));
+  await buildArtifactViewer(path.join(__dirname, '..', '..'), { outDir: viewerDir });
+});
+
+test.afterAll(() => {
+  fs.rmSync(viewerDir, { recursive: true, force: true });
+});
+
+function isArtifactHost(url: URL): boolean {
+  return url.origin === ORIGIN;
+}
+
+type ManifestResponder = (version: number, route: Route) => Promise<void>;
+
+function fulfillManifest(route: Route): Promise<void> {
+  return route.fulfill({ status: 200, contentType: 'application/json', body: MANIFEST });
+}
+
+/** Serve the built viewer and a canvas; `manifest` answers each version's `canvas.json`. */
+async function serveViewer(page: Page, manifest: ManifestResponder = (_version, route) => fulfillManifest(route)): Promise<void> {
+  await page.route(isArtifactHost, async (route) => {
+    const { pathname } = new URL(route.request().url());
+    if (pathname.startsWith('/viewer/')) {
+      const file = path.join(viewerDir, path.basename(pathname));
+      if (!fs.existsSync(file)) return route.fulfill({ status: 404, body: '' });
+      return route.fulfill({
+        status: 200,
+        contentType: CONTENT_TYPES[path.extname(file)] ?? 'application/octet-stream',
+        body: fs.readFileSync(file),
+      });
+    }
+    const artifactFile = new RegExp(`^/a/${TOKEN}/v(\\d+)/(.+)$`).exec(pathname);
+    if (artifactFile && artifactFile[2] === 'canvas.json') return manifest(Number(artifactFile[1]), route);
+    if (artifactFile && artifactFile[2].endsWith('.html')) {
+      return route.fulfill({ status: 200, contentType: CONTENT_TYPES['.html'], body: BOARD_HTML });
+    }
+    return route.fulfill({ status: 404, body: '' });
+  });
+}
+
+async function gotoViewer(page: Page, query: string): Promise<void> {
+  await page.goto(`${ORIGIN}/viewer/index.html${query}`);
+}
+
+/** Call `window.__kngViewer.<method>(...args)` in the page. */
+async function callViewer(page: Page, method: string, args: unknown[] = []): Promise<unknown> {
+  return page.evaluate(({ methodName, methodArgs }) => {
+    const viewer = (window as unknown as { __kngViewer: Record<string, (...values: unknown[]) => unknown> }).__kngViewer;
+    return viewer[methodName](...methodArgs);
+  }, { methodName: method, methodArgs: args });
+}
+
+async function showVersion(page: Page, request: unknown): Promise<ViewerShowResult> {
+  return await callViewer(page, 'show', [request]) as ViewerShowResult;
+}
+
+/** The events the renderer's long poll would read now (it resolves at once when any are queued). */
+async function takeEvents(page: Page): Promise<ViewerEvent[]> {
+  return await callViewer(page, 'next') as ViewerEvent[];
+}
+
+async function currentView(page: Page): Promise<ViewerViewState> {
+  return await callViewer(page, 'getView') as ViewerViewState;
+}
+
+async function openViewer(page: Page): Promise<void> {
+  await serveViewer(page);
+  await gotoViewer(page, `?a=${TOKEN}`);
+  const shown = await showVersion(page, { version: 1, kind: 'canvas' });
+  expect(shown.ok).toBe(true);
+}
+
+async function boardFrame(page: Page, index: number): Promise<Frame> {
+  const boardName = index === 0 ? 'board-one.html' : 'board-two.html';
+  let found: Frame | undefined;
+  await expect.poll(() => {
+    found = page.frames().find((frame) => frame.url().endsWith(boardName));
+    return found !== undefined;
+  }, { timeout: 5000 }).toBe(true);
+  return found as Frame;
+}
+
+async function postFromFrame(frame: Frame, message: unknown): Promise<void> {
+  await frame.evaluate((payload) => { window.parent.postMessage(payload, '*'); }, message);
+}
+
+test.describe('Canvas viewer page', () => {
+  test('a board height report is taken only from that board\'s own frame', async ({ page }) => {
+    test.setTimeout(30_000);
+    await openViewer(page);
+    const boxes = page.locator('section.board');
+    await expect(boxes).toHaveCount(2);
+    const firstFrameBox = boxes.nth(0).locator('iframe');
+    const secondFrameBox = boxes.nth(1).locator('iframe');
+    await expect(firstFrameBox).toHaveCSS('height', `${STARTING_HEIGHT}px`);
+    await expect(secondFrameBox).toHaveCSS('height', `${STARTING_HEIGHT}px`);
+    const firstBoard = await boardFrame(page, 0);
+    const secondBoard = await boardFrame(page, 1);
+
+    await test.step('a report from the board\'s own frame grows that board only', async () => {
+      await postFromFrame(firstBoard, { kngBoardHeight: 900 });
+      await expect(firstFrameBox).toHaveCSS('height', '900px');
+      await expect(secondFrameBox).toHaveCSS('height', `${STARTING_HEIGHT}px`);
+    });
+
+    await test.step('reports from the top window and non-records move nothing', async () => {
+      // Messages from one page reach it in the order they were posted, so the last,
+      // valid one below shows every earlier one was already read and ignored.
+      await page.evaluate(() => { window.postMessage({ kngBoardHeight: 1500 }, '*'); });
+      await postFromFrame(firstBoard, 1500);
+      await postFromFrame(firstBoard, [{ kngBoardHeight: 1500 }]);
+      await postFromFrame(firstBoard, 'kngBoardHeight');
+      await postFromFrame(firstBoard, null);
+      await postFromFrame(secondBoard, { kngBoardHeight: 700 });
+      await expect(secondFrameBox).toHaveCSS('height', '700px');
+      await expect(firstFrameBox).toHaveCSS('height', '900px');
+    });
+  });
+
+  test('show() names why it failed, in its result and in the event the renderer reads', async ({ page }) => {
+    test.setTimeout(30_000);
+    // Version 2 has no canvas.json, 3 holds a manifest with no boards, 4 answers 500, 5 loses the network.
+    await serveViewer(page, async (version, route) => {
+      if (version === 2) return route.fulfill({ status: 404, body: '' });
+      if (version === 3) return route.fulfill({ status: 200, contentType: 'application/json', body: '{"boards":[]}' });
+      if (version === 4) return route.fulfill({ status: 500, body: 'broken' });
+      if (version === 5) return route.abort();
+      return fulfillManifest(route);
+    });
+    await gotoViewer(page, `?a=${TOKEN}`);
+
+    const expectFailure = async (request: unknown, version: number | null, reason: string) => {
+      const result = await showVersion(page, request);
+      expect(result.ok).toBe(false);
+      expect(result.ok === false ? result.reason : null).toBe(reason);
+      const failed = (await takeEvents(page)).filter((event) => event.type === 'failed');
+      expect(failed).toHaveLength(1);
+      expect(failed[0]).toMatchObject({ type: 'failed', version, reason });
+      return result;
+    };
+
+    await test.step('a canvas with no canvas.json is not found', async () => {
+      const result = await expectFailure({ version: 2, kind: 'canvas' }, 2, 'not_found');
+      expect(result.ok === false ? result.detail : 'x').toBeNull();
+    });
+
+    await test.step('a manifest with no boards is a bad manifest that says what to fix', async () => {
+      const result = await expectFailure({ version: 3, kind: 'canvas' }, 3, 'bad_manifest');
+      expect(result.ok === false ? result.detail : null).toContain('canvas.json');
+    });
+
+    await test.step('a server error and a lost network are load failures', async () => {
+      await expectFailure({ version: 4, kind: 'canvas' }, 4, 'load_failed');
+      await expectFailure({ version: 5, kind: 'canvas' }, 5, 'load_failed');
+    });
+
+    await test.step('a request that names no version is not found, with no version on the event', async () => {
+      await expectFailure({ version: 0 }, null, 'not_found');
+    });
+
+    await test.step('a failed show leaves the last good canvas alone, and a good one still loads', async () => {
+      const shown = await showVersion(page, { version: 1, kind: 'canvas' });
+      expect(shown).toEqual({ ok: true, kind: 'canvas', boards: 2 });
+      await expect(page.locator('section.board')).toHaveCount(2);
+      const loaded = (await takeEvents(page)).filter((event) => event.type === 'loaded');
+      expect(loaded).toEqual([{ type: 'loaded', version: 1, kind: 'canvas', boards: 2 }]);
+      await expectFailure({ version: 4, kind: 'canvas' }, 4, 'load_failed');
+      await expect(page.locator('section.board')).toHaveCount(2);
+    });
+
+    await test.step('without an a token, or with one that is not 48 hex digits, nothing can load', async () => {
+      for (const query of ['', '?a=short', `?a=${'G'.repeat(48)}`]) {
+        await gotoViewer(page, query);
+        await expectFailure({ version: 1, kind: 'canvas' }, 1, 'no_token');
+      }
+    });
+  });
+
+  test('a show a newer one replaced never lands', async ({ page }) => {
+    test.setTimeout(30_000);
+    let releaseFirst: () => void = () => undefined;
+    const firstHeld = new Promise<void>((resolve) => { releaseFirst = resolve; });
+    let markFirstRequested: () => void = () => undefined;
+    const firstRequested = new Promise<void>((resolve) => { markFirstRequested = resolve; });
+    // Version 1 (two boards) answers only once released; version 2 (one board) answers at once.
+    await serveViewer(page, async (version, route) => {
+      if (version === 1) {
+        markFirstRequested();
+        await firstHeld;
+        return fulfillManifest(route);
+      }
+      return route.fulfill({ status: 200, contentType: 'application/json', body: ONE_BOARD_MANIFEST });
+    });
+    await gotoViewer(page, `?a=${TOKEN}`);
+
+    const first = showVersion(page, { version: 1, kind: 'canvas' });
+    await firstRequested;
+    const second = await showVersion(page, { version: 2, kind: 'canvas' });
+    expect(second).toEqual({ ok: true, kind: 'canvas', boards: 1 });
+    await expect(page.locator('section.board')).toHaveCount(1);
+
+    releaseFirst();
+    const firstResult = await first;
+    expect(firstResult.ok).toBe(false);
+
+    // The slower, older show answered after the newer one drew, and drew nothing.
+    await expect(page.locator('section.board')).toHaveCount(1);
+    await expect(page.locator('section.board .board-title')).toHaveText('Only board');
+    const events = await takeEvents(page);
+    expect(events.filter((event) => event.type === 'loaded')).toEqual([
+      { type: 'loaded', version: 2, kind: 'canvas', boards: 1 },
+    ]);
+    expect(events.filter((event) => event.type === 'failed')).toEqual([]);
+  });
+
+  test('setView and zoomBy refuse what is not finite and clamp the zoom', async ({ page }) => {
+    test.setTimeout(30_000);
+    await openViewer(page);
+    const home = await currentView(page);
+    expect(home.zoom).toBe(1);
+
+    await test.step('a view that is not a finite x, y and zoom is refused and changes nothing', async () => {
+      const refused: unknown[] = [
+        { x: Number.NaN, y: 0, zoom: 1 },
+        { x: 0, y: Number.POSITIVE_INFINITY, zoom: 1 },
+        { x: 0, y: 0, zoom: Number.NaN },
+        { x: 5, y: 5 },
+        { x: '5', y: 5, zoom: 1 },
+        null,
+        'view',
+      ];
+      for (const candidate of refused) {
+        expect(await callViewer(page, 'setView', [candidate]), JSON.stringify(candidate)).toBe(false);
+      }
+      expect(await currentView(page)).toEqual(home);
+    });
+
+    await test.step('a finite view is taken, with the zoom held inside its bounds', async () => {
+      expect(await callViewer(page, 'setView', [{ x: 10, y: 20, zoom: MAX_ZOOM * 25 }])).toBe(true);
+      expect(await currentView(page)).toEqual({ x: 10, y: 20, zoom: MAX_ZOOM });
+      expect(await callViewer(page, 'setView', [{ x: -5, y: 7, zoom: MIN_ZOOM / 100 }])).toBe(true);
+      expect(await currentView(page)).toEqual({ x: -5, y: 7, zoom: MIN_ZOOM });
+    });
+
+    await test.step('zoomBy ignores a factor that is not a positive finite number', async () => {
+      await callViewer(page, 'reset');
+      expect(await currentView(page)).toEqual(home);
+      for (const factor of [0, -2, Number.NaN, Number.POSITIVE_INFINITY, '2']) {
+        await callViewer(page, 'zoomBy', [factor]);
+        expect(await currentView(page), String(factor)).toEqual(home);
+      }
+    });
+
+    await test.step('zoomBy clamps to the zoom bounds, and reset returns to the opening view', async () => {
+      await callViewer(page, 'zoomBy', [1000]);
+      expect((await currentView(page)).zoom).toBe(MAX_ZOOM);
+      await callViewer(page, 'zoomBy', [1 / 1_000_000]);
+      expect((await currentView(page)).zoom).toBe(MIN_ZOOM);
+      await callViewer(page, 'reset');
+      expect(await currentView(page)).toEqual(home);
+    });
+
+    await test.step('a page artifact has no view to move: setView, zoomBy and reset leave it alone', async () => {
+      const shown = await showVersion(page, { version: 2, kind: 'page' });
+      expect(shown).toEqual({ ok: true, kind: 'page', boards: 0 });
+      const before = await currentView(page);
+      expect(await callViewer(page, 'setView', [{ x: 1, y: 2, zoom: 2 }])).toBe(false);
+      await callViewer(page, 'zoomBy', [2]);
+      await callViewer(page, 'reset');
+      expect(await currentView(page)).toEqual(before);
+    });
+  });
+});

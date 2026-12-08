@@ -93,7 +93,7 @@ describe('readLocalSource', () => {
   });
 
   afterEach(() => {
-    fs.rmSync(scratch, { recursive: true, force: true });
+    fs.rmSync(scratch, { recursive: true, force: true, maxRetries: 3 });
   });
 
   it('refuses a relative path', async () => {
@@ -180,7 +180,7 @@ describe.runIf(hasPosixShell)('LIST_SOURCE_SCRIPT through the real shell', () =>
     // A folder left at mode 000 cannot be removed until it is readable again.
     const locked = path.join(home, 'draft', 'locked');
     if (fs.existsSync(locked)) fs.chmodSync(locked, 0o755);
-    fs.rmSync(scratch, { recursive: true, force: true });
+    fs.rmSync(scratch, { recursive: true, force: true, maxRetries: 3 });
   });
 
   function run(sourcePath: string): string {

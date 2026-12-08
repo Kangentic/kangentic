@@ -21,7 +21,7 @@ const { ARTIFACT_VIEWER, buildArtifactViewer } = requireScript('../../scripts/bu
 
 describe('artifact viewer build', () => {
   const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'kng-artifact-viewer-build-'));
-  afterAll(() => fs.rmSync(outDir, { recursive: true, force: true }));
+  afterAll(() => fs.rmSync(outDir, { recursive: true, force: true, maxRetries: 3 }));
 
   it('builds into the folder main serves the viewer from', () => {
     expect(ARTIFACT_VIEWER.outDir).toBe(`.vite/build/${ARTIFACT_VIEWER_FOLDER}`);

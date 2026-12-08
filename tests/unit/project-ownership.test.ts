@@ -191,6 +191,25 @@ describe('verifyProjectOwnership', () => {
     expect(markerOf(projectPath)).toBeNull();
   });
 
+  it('an artifacts folder naming no task of this database is a foreign entry, as an unknown tasks one is (#1370)', async () => {
+    const stranger = openInstance('stranger');
+    addTask(stranger);
+    populate(projectPath, 'artifacts/11111111-2e84-4348-85f6-a36480245a20');
+
+    // Were artifacts not a swept folder the folder would read empty, and this would claim.
+    expect((await verify(stranger)).kind).toBe('unclaimed');
+    expect(markerOf(projectPath)).toBeNull();
+  });
+
+  it('claims on an artifacts folder a task of this database names (#1370)', async () => {
+    const owner = openInstance('owner');
+    const taskId = addTask(owner);
+    populate(projectPath, path.join('artifacts', taskId), 'artifacts/11111111-2e84-4348-85f6-a36480245a20');
+
+    expect((await verify(owner)).kind).toBe('owned');
+    expect(markerOf(projectPath)).toMatchObject({ database: owner.databasePath, projectPath });
+  });
+
   it('a relocated project is still owned, and its marker follows it', async () => {
     const owner = await claimedInstance();
     const movedPath = path.join(workspace, 'moved');

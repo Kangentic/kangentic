@@ -51,12 +51,13 @@ const WINDOWS_DEVICE_NAME = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?$/i;
  * a sentence the agent can act on.
  *
  * A name Windows cannot hold is refused on every OS, so an artifact saved on a
- * Linux host opens the same on a Windows computer: a device name (`nul.html`),
- * and a segment ending in a dot or a space, which Windows drops.
+ * Linux host opens the same on a Windows computer: a character Windows reserves
+ * (`< > " | ? *` beside `\` and `:`), a device name (`nul.html`), and a segment
+ * ending in a dot or a space, which Windows drops.
  */
 export function isSafeRelativeFile(file: string): boolean {
   if (file === '' || file.length > 240) return false;
-  if (/[\\:\p{Cc}]/u.test(file)) return false;
+  if (/[\\:<>"|?*\p{Cc}]/u.test(file)) return false;
   if (file.startsWith('/')) return false;
   return file.split('/').every((segment) => segment !== '' && segment !== '.' && segment !== '..'
     && !WINDOWS_DEVICE_NAME.test(segment) && !/[. ]$/.test(segment));
@@ -84,8 +85,10 @@ export function validateCanvasManifest(value: unknown): CanvasManifestResult {
     if (typeof file !== 'string' || !isSafeRelativeFile(file) || !/\.html?$/i.test(file)) {
       return { error: `${where}.file must be a relative path to an .html file inside the canvas folder.` };
     }
-    if (seenFiles.has(file)) return { error: `${where}.file "${file}" is listed twice.` };
-    seenFiles.add(file);
+    // Case-blind: on Windows and macOS `Board.html` and `board.html` are one file.
+    const fileKey = file.toLowerCase();
+    if (seenFiles.has(fileKey)) return { error: `${where}.file "${file}" is listed twice.` };
+    seenFiles.add(fileKey);
     if (typeof title !== 'string' || title.trim() === '' || title.length > MAX_BOARD_TITLE_LENGTH) {
       return { error: `${where}.title must be a non-empty string of at most ${MAX_BOARD_TITLE_LENGTH} characters.` };
     }
@@ -122,7 +125,7 @@ export function parseCanvasManifest(text: string): CanvasManifestResult {
   let value: unknown;
   try {
     // A byte order mark is legal at the start of a UTF-8 file, and JSON.parse refuses it.
-    value = JSON.parse(text.startsWith('﻿') ? text.slice(1) : text);
+    value = JSON.parse(text.startsWith('\uFEFF') ? text.slice(1) : text);
   } catch { // report-ok: an agent's malformed file is an expected refusal, returned to the agent
     return { error: `${CANVAS_MANIFEST_FILE} is not valid JSON.` };
   }

@@ -38,9 +38,21 @@ const LOCAL_ARTIFACTS = {
   ],
 };
 
-function preConfigScript(withArtifacts: boolean): string {
+// A second artifact, so a delete of the first leaves a card for the overview to fall back to.
+const TWO_ARTIFACTS = {
+  'task-art': [
+    ...LOCAL_ARTIFACTS['task-art'],
+    {
+      id: 'art-notes', taskId: 'task-art', name: 'Release notes', kind: 'page', original: null,
+      versions: [{ number: 1, savedAt: '2026-12-04T10:00:00.000Z', bytes: 1024 }],
+      nextVersion: 2, createdAt: '2026-12-04T10:00:00.000Z', updatedAt: '2026-12-04T10:00:00.000Z',
+    },
+  ],
+};
+
+function preConfigScript(seed: Record<string, unknown>): string {
   return `
-    window.__mockLocalArtifacts = ${JSON.stringify(withArtifacts ? LOCAL_ARTIFACTS : {})};
+    window.__mockLocalArtifacts = ${JSON.stringify(seed)};
     window.__mockPreConfigure(function (state) {
       var timestamp = new Date().toISOString();
       state.projects.push({
@@ -70,17 +82,23 @@ function preConfigScript(withArtifacts: boolean): string {
 
 const browsers: Browser[] = [];
 
-async function openTaskWindow(withArtifacts: boolean): Promise<Page> {
+async function bootBoard(seed: Record<string, unknown>): Promise<Page> {
   await waitForViteReady(VITE_URL);
   const browser = await chromium.launch({ headless: true });
   browsers.push(browser);
   const context = await browser.newContext({ viewport: { width: 1600, height: 1000 } });
   const page = await context.newPage();
   await page.addInitScript({ path: MOCK_SCRIPT });
-  await page.addInitScript(preConfigScript(withArtifacts));
+  await page.addInitScript(preConfigScript(seed));
   await gotoVite(page, VITE_URL);
   await page.waitForLoadState('load');
   await page.waitForSelector('text=Kangentic', { timeout: 15000 });
+  return page;
+}
+
+async function openTaskWindow(withArtifacts: boolean | Record<string, unknown>): Promise<Page> {
+  const seed = typeof withArtifacts === 'boolean' ? (withArtifacts ? LOCAL_ARTIFACTS : {}) : withArtifacts;
+  const page = await bootBoard(seed);
   await page.locator('[data-task-id="task-art"]').getByText('Artifacts task').first().click();
   await page.getByTestId('task-detail-dialog').waitFor({ state: 'visible', timeout: 5000 });
   return page;
@@ -176,5 +194,160 @@ test.describe('Artifacts view', () => {
       await page.getByTestId('artifacts-view-back').click();
       await expect(page.getByTestId('artifacts-view-overview')).toBeVisible();
     });
+  });
+
+  test('Delete previous versions and Delete artifact are confirmed and update the view', async () => {
+    test.setTimeout(45_000);
+    const page = await openTaskWindow(TWO_ARTIFACTS);
+    await page.getByTestId('artifacts-view-toggle').click();
+    const cards = page.getByTestId('artifacts-view-card');
+    await expect(cards).toHaveCount(2);
+    await cards.filter({ hasText: 'Pricing page' }).click();
+    const chip = page.getByTestId('artifact-version-chip');
+    await expect(chip).toHaveText('v3');
+    const menu = page.getByTestId('artifact-version-menu');
+    const rows = page.getByTestId('artifact-version-row');
+    const confirm = page.getByTestId('artifact-delete-confirm');
+
+    await test.step('the confirm says how many versions go, and a cancel keeps them', async () => {
+      await chip.click();
+      await page.getByTestId('artifact-delete-previous').click();
+      await expect(confirm).toContainText('Delete v1 through v2?');
+      await expect(confirm).toContainText('Removes every version before v3');
+      await page.getByTestId('artifact-delete-confirm-cancel').click();
+      await expect(confirm).toHaveCount(0);
+      await expect(rows).toHaveCount(3);
+    });
+
+    await test.step('confirming removes the older versions and the item goes away', async () => {
+      await page.getByTestId('artifact-delete-previous').click();
+      await page.getByTestId('artifact-delete-confirm-confirm').click();
+      await expect(confirm).toHaveCount(0);
+      await expect(rows).toHaveCount(1);
+      await expect(rows.first()).toContainText('v3');
+      await expect(chip).toHaveText('v3');
+      // Nothing is older than the only version left, so the menu offers no such delete.
+      await expect(page.getByTestId('artifact-delete-previous')).toHaveCount(0);
+    });
+
+    await test.step('Delete artifact asks by name, then the overview keeps the other artifact', async () => {
+      await page.getByTestId('artifact-delete').click();
+      await expect(confirm).toContainText('Delete Pricing page?');
+      await page.getByTestId('artifact-delete-confirm-confirm').click();
+      await expect(confirm).toHaveCount(0);
+      await expect(menu).toHaveCount(0);
+      await expect(page.getByTestId('artifacts-view-overview')).toBeVisible();
+      await expect(cards).toHaveCount(1);
+      await expect(cards.first()).toContainText('Release notes');
+    });
+  });
+
+  test('a change that arrives by push moves the open view: a save, a picked delete, and a gone artifact', async () => {
+    test.setTimeout(45_000);
+    const page = await openTaskWindow(TWO_ARTIFACTS);
+    await page.getByTestId('artifacts-view-toggle').click();
+    const cards = page.getByTestId('artifacts-view-card');
+    await cards.filter({ hasText: 'Pricing page' }).click();
+    const chip = page.getByTestId('artifact-version-chip');
+    const rows = page.getByTestId('artifact-version-row');
+    await expect(chip).toHaveText('v3');
+
+    await test.step('a new save moves the view to it even when an older version was picked', async () => {
+      await chip.click();
+      await rows.filter({ hasText: 'v1' }).getByRole('menuitem').click();
+      await expect(chip).toHaveText('v1');
+
+      // The mock has no save call, so an agent's save is played by the list answering
+      // with a v4 the next time it is read. Deleting v2 is what makes main announce a
+      // change for this artifact, as the push a save arrives by does.
+      await page.evaluate(() => {
+        const api = window.electronAPI.localArtifacts;
+        const readList = api.list.bind(api);
+        api.list = async (taskId, projectId) => {
+          const artifacts = await readList(taskId, projectId);
+          return artifacts.map((artifact) => artifact.id !== 'art-pricing' ? artifact : {
+            ...artifact,
+            versions: [...artifact.versions, { number: 4, savedAt: '2026-12-05T10:00:00.000Z', bytes: 512 }],
+            nextVersion: 5,
+          });
+        };
+        return api.deleteVersion('task-art', 'art-pricing', 2, 'proj-artifacts-view');
+      });
+      await expect(chip).toHaveText('v4');
+    });
+
+    await test.step('deleting the version being shown clears the pick, so the newest remaining shows', async () => {
+      await chip.click();
+      await rows.filter({ hasText: 'v3' }).getByRole('menuitem').click();
+      await expect(chip).toHaveText('v3');
+      await chip.click();
+      await rows.filter({ hasText: 'v3' }).getByTestId('artifact-version-delete').click();
+      await page.getByTestId('artifact-delete-confirm-confirm').click();
+      await expect(page.getByTestId('artifact-delete-confirm')).toHaveCount(0);
+      await expect(chip).toHaveText('v4');
+      await expect(rows.filter({ hasText: 'v3' })).toHaveCount(0);
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('artifact-version-menu')).toHaveCount(0);
+    });
+
+    await test.step('an artifact deleted elsewhere sends the view back to the overview', async () => {
+      await page.evaluate(() => window.electronAPI.localArtifacts.delete('task-art', 'art-pricing', 'proj-artifacts-view'));
+      await expect(page.getByTestId('artifacts-view-overview')).toBeVisible();
+      await expect(page.getByTestId('artifact-version-chip')).toHaveCount(0);
+      await expect(cards).toHaveCount(1);
+      await expect(cards.first()).toContainText('Release notes');
+    });
+  });
+
+  test('the right-hand views are exclusive: Artifacts and Changes close each other', async () => {
+    test.setTimeout(45_000);
+    const page = await openTaskWindow(false);
+    const openState = () => page.evaluate(() => {
+      const stores = (window as unknown as {
+        __zustandStores: { session: { getState: () => { changesOpenTasks: Set<string>; artifactsOpenTasks: Set<string> } } };
+      }).__zustandStores;
+      const state = stores.session.getState();
+      return { changes: state.changesOpenTasks.has('task-art'), artifacts: state.artifactsOpenTasks.has('task-art') };
+    });
+
+    await page.getByTestId('changes-toggle').click();
+    await expect.poll(openState).toEqual({ changes: true, artifacts: false });
+
+    await page.getByTestId('artifacts-view-toggle').click();
+    await expect(page.getByTestId('artifacts-view')).toBeVisible();
+    await expect.poll(openState).toEqual({ changes: false, artifacts: true });
+
+    await page.getByTestId('changes-toggle').click();
+    await expect(page.getByTestId('artifacts-view')).toHaveCount(0);
+    await expect.poll(openState).toEqual({ changes: true, artifacts: false });
+  });
+
+  test('Settings > Artifacts keeps the on Done choice across a reopen', async () => {
+    test.setTimeout(45_000);
+    const page = await bootBoard({});
+    const choice = page.getByTestId('artifacts-on-done-choice');
+    const openArtifactsTab = async () => {
+      await page.getByTestId('settings-button').click();
+      await page.getByTestId('settings-tab-artifacts').click();
+      await expect(choice).toBeVisible();
+    };
+
+    await openArtifactsTab();
+    await expect(choice.getByRole('radio', { name: 'Keep' })).toBeChecked();
+    await choice.getByRole('radio', { name: 'Delete' }).click();
+    await expect(choice.getByRole('radio', { name: 'Delete' })).toBeChecked();
+    await expect.poll(() => page.evaluate(async () => {
+      const globalConfig = await window.electronAPI.config.getGlobal();
+      return globalConfig.artifacts?.onDone;
+    })).toBe('delete');
+
+    // Close with a document-level Escape, as the settings panel listens there.
+    await page.evaluate(() => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    await expect(page.getByTestId('settings-panel')).toHaveCount(0);
+
+    await openArtifactsTab();
+    await expect(choice.getByRole('radio', { name: 'Delete' })).toBeChecked();
   });
 });

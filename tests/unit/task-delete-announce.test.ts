@@ -33,6 +33,7 @@ const shared = vi.hoisted(() => ({
   ipcHandlers: new Map<string, (...args: unknown[]) => unknown>(),
   getProjectRepos: vi.fn(),
   cleanupTaskResources: vi.fn(),
+  removeTaskArtifacts: vi.fn(),
 }));
 
 // ---------------------------------------------------------------------------
@@ -63,6 +64,10 @@ vi.mock('../../src/main/ipc/helpers/project-repos', async (importOriginal) => ({
 }));
 vi.mock('../../src/main/ipc/helpers/task-cleanup', () => ({
   cleanupTaskResources: (...args: unknown[]) => shared.cleanupTaskResources(...args),
+}));
+
+vi.mock('../../src/main/artifacts/local/local-artifact-service', () => ({
+  removeTaskArtifacts: (...args: unknown[]) => shared.removeTaskArtifacts(...args),
 }));
 
 vi.mock('../../src/main/ipc/helpers', () => ({
@@ -168,6 +173,8 @@ beforeEach(() => {
   shared.getProjectRepos.mockReturnValue({ tasks, attachments });
   shared.cleanupTaskResources.mockReset();
   shared.cleanupTaskResources.mockResolvedValue(undefined);
+  shared.removeTaskArtifacts.mockReset();
+  shared.removeTaskArtifacts.mockResolvedValue(undefined);
 
   context = createContext();
   registerTaskCrudHandlers(context as never);
@@ -238,6 +245,48 @@ describe('TASK_DELETE announces the write to the main window', () => {
     await expect(invokeDelete(FROM_MAIN_WINDOW, OTHER_PROJECT_ID)).rejects.toBe(cleanupError);
 
     expect(otherWindowPushes()).toEqual([]);
+  });
+});
+
+describe('a deleted task takes its local artifacts with it (#1370)', () => {
+  it('removes the artifacts of the stamped project for the deleted id, after the row is gone', async () => {
+    let rowDeletedAtRemoval: boolean | undefined;
+    shared.removeTaskArtifacts.mockImplementation(async () => {
+      rowDeletedAtRemoval = tasks.delete.mock.calls.length > 0;
+    });
+
+    await invokeDelete(FROM_MAIN_WINDOW, OTHER_PROJECT_ID);
+
+    expect(shared.removeTaskArtifacts).toHaveBeenCalledTimes(1);
+    expect(shared.removeTaskArtifacts).toHaveBeenCalledWith(OTHER_PROJECT_PATH, TASK_ID);
+    expect(rowDeletedAtRemoval).toBe(true);
+  });
+
+  it('removes nothing when the task is not found', async () => {
+    tasks.getById.mockReturnValue(undefined);
+
+    await invokeDelete(FROM_MAIN_WINDOW, OTHER_PROJECT_ID);
+
+    expect(shared.removeTaskArtifacts).not.toHaveBeenCalled();
+  });
+
+  it('removes nothing when the delete is refused by its check', async () => {
+    task.session_id = 'session-started';
+
+    await expect(deleteTaskWithCleanup(
+      context as never, OTHER_PROJECT_ID, OTHER_PROJECT_PATH, TASK_ID,
+      (row) => row.session_id == null,
+    )).resolves.toBe(false);
+
+    expect(shared.removeTaskArtifacts).not.toHaveBeenCalled();
+  });
+
+  it('removes nothing when the cleanup fails and the row survives', async () => {
+    shared.cleanupTaskResources.mockRejectedValue(new Error('worktree removal timed out'));
+
+    await expect(invokeDelete(FROM_MAIN_WINDOW, OTHER_PROJECT_ID)).rejects.toThrow('worktree removal timed out');
+
+    expect(shared.removeTaskArtifacts).not.toHaveBeenCalled();
   });
 });
 

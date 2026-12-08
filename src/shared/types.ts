@@ -1091,7 +1091,9 @@ export interface Task {
   /**
    * The task's local artifacts (#1370), oldest first: an index of the folders
    * under `.kangentic/artifacts/<taskId>/`, written by main on every save and
-   * delete. Absent on a row read before the column existed, which reads as none.
+   * delete. Optional because a task built outside a row (a create input, a demo
+   * or test fixture) carries none, which reads as none; a row read from the
+   * database always has it, `[]` when the column is empty or unreadable.
    */
   local_artifacts?: LocalArtifactSummary[];
   swimlane_id: string;

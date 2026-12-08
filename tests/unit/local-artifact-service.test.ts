@@ -119,7 +119,7 @@ describe('removeTaskArtifacts', () => {
   });
 
   afterEach(() => {
-    fs.rmSync(projectDirectory, { recursive: true, force: true });
+    fs.rmSync(projectDirectory, { recursive: true, force: true, maxRetries: 3 });
   });
 
   it('removes the task\'s artifact folder and leaves another task\'s', async () => {
@@ -174,7 +174,7 @@ describe('removeTaskArtifactsOnDone', () => {
 
   afterEach(() => {
     localArtifactEvents.off('changed', listen);
-    fs.rmSync(projectDirectory, { recursive: true, force: true });
+    fs.rmSync(projectDirectory, { recursive: true, force: true, maxRetries: 3 });
   });
 
   it('removes the folder, empties the index and announces the whole task', async () => {
@@ -211,5 +211,39 @@ describe('removeTaskArtifactsOnDone', () => {
     expect(hoisted.report.mock.calls[0][1]).toEqual({ tags: { stage: 'done_delete' } });
     expect(tasks.setLocalArtifacts).not.toHaveBeenCalled();
     expect(changed).toEqual([]);
+  });
+
+  it('resolves, reports under done_index and announces nothing when the index write throws', async () => {
+    const taskFolder = path.join(projectDirectory, '.kangentic', 'artifacts', TASK_ID, 'aaaaaaaaaaaa');
+    fs.mkdirSync(taskFolder, { recursive: true });
+    const tasks = {
+      setLocalArtifacts: vi.fn(() => { throw new Error('database is locked'); }),
+    } as unknown as TaskRepository;
+    await expect(removeTaskArtifactsOnDone('project-1', projectDirectory, tasks, TASK_ID)).resolves.toBeUndefined();
+    expect(fs.existsSync(path.dirname(taskFolder))).toBe(false);
+    expect(hoisted.report).toHaveBeenCalledTimes(1);
+    expect(hoisted.report.mock.calls[0][1]).toEqual({ tags: { stage: 'done_index' } });
+    expect(changed).toEqual([]);
+  });
+
+  it('writes its index after a refresh already in flight, so a stale list cannot land last', async () => {
+    const staleList = deferred<LocalArtifact[]>();
+    const staleStore = { list: vi.fn(() => staleList.promise) } as unknown as LocalArtifactStore;
+    const writes: string[] = [];
+    const tasks = {
+      setLocalArtifacts: vi.fn((_taskId: string, summaries: readonly unknown[]) => {
+        writes.push(summaries.length === 0 ? 'empty' : 'stale');
+        return true;
+      }),
+    } as unknown as TaskRepository;
+
+    const inFlight = refreshLocalArtifactIndex(staleStore, tasks, TASK_ID);
+    const removal = removeTaskArtifactsOnDone('project-1', projectDirectory, tasks, TASK_ID);
+    await flush();
+    expect(writes).toEqual([]);
+    staleList.resolve([artifactNamed('stale')]);
+    await Promise.all([inFlight, removal]);
+    // The disk holds nothing, so the removal's own refresh must be the last write.
+    expect(writes).toEqual(['stale', 'empty']);
   });
 });

@@ -9,6 +9,7 @@ import { settingProps } from '../settings-registry';
 export function ArtifactsTab({ globalConfig }: { globalConfig: AppConfig }) {
   const { t } = useLingui();
   const updateGlobal = useScopedUpdate('global');
+  // The tab carries the feature's Wallpaper glyph. This card's icon names what it keeps, a stack of versions.
   return (
     <div className="space-y-4">
       <SettingsCard

@@ -40,7 +40,7 @@ describe('local artifact store: records read back from disk', () => {
   });
 
   afterEach(() => {
-    fs.rmSync(projectPath, { recursive: true, force: true });
+    fs.rmSync(projectPath, { recursive: true, force: true, maxRetries: 3 });
   });
 
   function handRecord(overrides: Record<string, unknown> = {}): Record<string, unknown> {
@@ -116,7 +116,7 @@ describe('local artifact store: unfinished saves and refused deletes', () => {
   });
 
   afterEach(() => {
-    fs.rmSync(projectPath, { recursive: true, force: true });
+    fs.rmSync(projectPath, { recursive: true, force: true, maxRetries: 3 });
   });
 
   it('removes a version folder the record does not list and a stray staging folder on the next save', async () => {
@@ -161,7 +161,7 @@ describe('local artifact store: save limits', () => {
   });
 
   afterEach(() => {
-    fs.rmSync(projectPath, { recursive: true, force: true });
+    fs.rmSync(projectPath, { recursive: true, force: true, maxRetries: 3 });
   });
 
   it('refuses more than the file cap and accepts exactly the cap', async () => {
@@ -298,8 +298,8 @@ describe('artifact-fs', () => {
     });
 
     afterEach(() => {
-      fs.rmSync(projectPath, { recursive: true, force: true });
-      fs.rmSync(outsidePath, { recursive: true, force: true });
+      fs.rmSync(projectPath, { recursive: true, force: true, maxRetries: 3 });
+      fs.rmSync(outsidePath, { recursive: true, force: true, maxRetries: 3 });
     });
 
     it('reads a file through a folder link that points outside the artifacts folder as absent', (context) => {
@@ -328,6 +328,60 @@ describe('artifact-fs', () => {
       });
     });
 
+    /** A folder link (a junction on Windows, so no admin is needed), or null when this account may not make one. */
+    function linkFolder(target: string, link: string): boolean {
+      try {
+        fs.symlinkSync(target, link, 'junction');
+        return true;
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'EPERM') return false;
+        throw error;
+      }
+    }
+
+    it('refuses a write, a rename and a removal through a folder link that leaves the artifacts folder', async (context) => {
+      const files = localArtifactFs(projectPath);
+      fs.mkdirSync(files.root, { recursive: true });
+      const linkedTask = path.join(files.root, 'linked-task');
+      if (!linkFolder(outsidePath, linkedTask)) {
+        context.skip('this account may not create a link here (EPERM)');
+        return;
+      }
+      fs.mkdirSync(path.join(outsidePath, 'victim'));
+      fs.writeFileSync(path.join(outsidePath, 'victim', 'keep.txt'), 'keep');
+      const insideSource = path.join(files.root, 'plain-task');
+      fs.mkdirSync(insideSource);
+
+      await expect(files.writeFile(path.join(linkedTask, 'written.txt'), Buffer.from('x'))).rejects.toThrow(/leads out of the artifacts folder/);
+      expect(fs.existsSync(path.join(outsidePath, 'written.txt'))).toBe(false);
+
+      await expect(files.removeTree(path.join(linkedTask, 'victim'))).rejects.toThrow(/leads out of the artifacts folder/);
+      expect(fs.readFileSync(path.join(outsidePath, 'victim', 'keep.txt'), 'utf8')).toBe('keep');
+
+      // Either side of a rename: the target through the link, and the source through the link.
+      await expect(files.renameFolder(insideSource, path.join(linkedTask, 'moved'))).rejects.toThrow(/leads out of the artifacts folder/);
+      expect(fs.existsSync(path.join(outsidePath, 'moved'))).toBe(false);
+      await expect(files.renameFolder(path.join(linkedTask, 'victim'), path.join(files.root, 'pulled'))).rejects.toThrow(/leads out of the artifacts folder/);
+      expect(fs.existsSync(path.join(outsidePath, 'victim'))).toBe(true);
+    });
+
+    it('allows a write, a rename and a removal through a folder link that stays inside the artifacts folder', async (context) => {
+      const files = localArtifactFs(projectPath);
+      const realTask = path.join(files.root, 'real-task');
+      fs.mkdirSync(path.join(realTask, 'sub'), { recursive: true });
+      const aliasTask = path.join(files.root, 'alias-task');
+      if (!linkFolder(realTask, aliasTask)) {
+        context.skip('this account may not create a link here (EPERM)');
+        return;
+      }
+      await files.writeFile(path.join(aliasTask, 'sub', 'a.txt'), Buffer.from('inside'));
+      expect(fs.readFileSync(path.join(realTask, 'sub', 'a.txt'), 'utf8')).toBe('inside');
+      await files.renameFolder(path.join(aliasTask, 'sub'), path.join(files.root, 'renamed'));
+      expect(fs.existsSync(path.join(files.root, 'renamed', 'a.txt'))).toBe(true);
+      await files.removeTree(path.join(files.root, 'renamed'));
+      expect(fs.existsSync(path.join(files.root, 'renamed'))).toBe(false);
+    });
+
     it('refuses to write, read, list or remove a path outside the artifacts folder', async () => {
       const files = localArtifactFs(projectPath);
       const target = path.join(outsidePath, 'written.txt');
@@ -342,7 +396,7 @@ describe('artifact-fs', () => {
 });
 
 describe('isSafeRelativeFile', () => {
-  it.each(['', '/a', 'a//b', 'a/../b', 'a/./b', 'a\\b', 'C:x', 'nul.html', 'boards/CON', 'com1.txt', 'name.', 'name ', 'a/b. /c'])(
+  it.each(['', '/a', 'a//b', 'a/../b', 'a/./b', 'a\\b', 'C:x', 'nul.html', 'boards/CON', 'com1.txt', 'name.', 'name ', 'a/b. /c', 'a<b.html', 'a>b.html', 'a"b.html', 'a|b.html', 'a?b.html', 'a*b.html', 'boards/*.html'])(
     'refuses %j',
     (candidate) => {
       expect(isSafeRelativeFile(candidate)).toBe(false);
@@ -367,6 +421,13 @@ describe('parseCanvasManifest', () => {
     expect(parseCanvasManifest('{ not json')).toEqual({ error: 'canvas.json is not valid JSON.' });
     expect(parseCanvasManifest(text([]))).toMatchObject({ error: expect.stringContaining('no boards') });
     expect(parseCanvasManifest(text([board, { ...board, title: 'B' }]))).toMatchObject({ error: expect.stringContaining('listed twice') });
+  });
+
+  it('refuses two boards whose files differ only in case, and accepts two different names', () => {
+    const upper = { ...board, file: 'Board.html' };
+    const lower = { ...board, file: 'board.html', title: 'B' };
+    expect(parseCanvasManifest(text([upper, lower]))).toMatchObject({ error: expect.stringContaining('listed twice') });
+    expect('manifest' in parseCanvasManifest(text([upper, { ...lower, file: 'other.html' }]))).toBe(true);
   });
 
   it('refuses a width out of range or not a whole number, and accepts the range ends', () => {

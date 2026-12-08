@@ -1,5 +1,6 @@
 import type { LocalArtifact, LocalArtifactVersion } from '../../../../shared/types';
 import type { ViewerVersionRef } from '../../../../shared/artifact-viewer-protocol';
+import { latestVersion } from '../../../../shared/local-artifacts';
 
 /**
  * What the Artifacts view decides without a DOM (#1370): which version shows,
@@ -12,10 +13,6 @@ export function versionsNewestFirst(artifact: LocalArtifact): LocalArtifactVersi
   return [...artifact.versions].sort((left, right) => right.number - left.number);
 }
 
-export function latestVersionNumber(artifact: LocalArtifact): number | null {
-  return artifact.versions.reduce<number | null>((latest, version) => (latest === null || version.number > latest ? version.number : latest), null);
-}
-
 /**
  * The version the view shows. The one the person picked while it still exists,
  * else the newest save, else the Original, else nothing (an artifact whose
@@ -24,7 +21,7 @@ export function latestVersionNumber(artifact: LocalArtifact): number | null {
 export function shownVersion(artifact: LocalArtifact, picked: ViewerVersionRef | null): ViewerVersionRef | null {
   if (picked === 'original' && artifact.original) return 'original';
   if (typeof picked === 'number' && artifact.versions.some((version) => version.number === picked)) return picked;
-  const latest = latestVersionNumber(artifact);
+  const latest = latestVersion(artifact);
   if (latest !== null) return latest;
   return artifact.original ? 'original' : null;
 }

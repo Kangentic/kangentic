@@ -117,4 +117,53 @@ describe('local artifacts store', () => {
     await pending;
     expect(useLocalArtifactsStore.getState().byKey[localArtifactsKey('p1', 't1')]).toBeUndefined();
   });
+
+  it('lists again only for the exact project and task key it holds', async () => {
+    list.mockResolvedValue([artifact()]);
+    await useLocalArtifactsStore.getState().fetchTask('p1', 't1');
+    list.mockClear();
+
+    // Same task id in another project, and a task never fetched: no list at all.
+    useLocalArtifactsStore.getState().applyChanged({ projectId: 'p2', taskId: 't1', artifactId: 'a1', version: 1 });
+    useLocalArtifactsStore.getState().applyChanged({ projectId: 'p1', taskId: 't9', artifactId: 'a1', version: 1 });
+    expect(list).not.toHaveBeenCalled();
+
+    useLocalArtifactsStore.getState().applyChanged({ projectId: 'p1', taskId: 't1', artifactId: 'a1', version: 1 });
+    expect(list).toHaveBeenCalledTimes(1);
+    expect(list).toHaveBeenCalledWith('t1', 'p1');
+    await vi.waitFor(() => expect(useLocalArtifactsStore.getState().byKey[localArtifactsKey('p1', 't1')]?.artifacts).toHaveLength(1));
+  });
+
+  it('keeps a newer answer when an old in-flight list lands after a forget and a refetch', async () => {
+    let resolveOld: (value: LocalArtifact[]) => void = () => {};
+    list.mockImplementationOnce(() => new Promise((resolve) => { resolveOld = resolve; }));
+    list.mockResolvedValueOnce([artifact({ name: 'Newer' })]);
+
+    const oldRequest = useLocalArtifactsStore.getState().fetchTask('p1', 't1');
+    useLocalArtifactsStore.getState().forgetTask('p1', 't1');
+    await useLocalArtifactsStore.getState().fetchTask('p1', 't1');
+    resolveOld([artifact({ name: 'Older' })]);
+    await oldRequest;
+
+    const entry = useLocalArtifactsStore.getState().byKey[localArtifactsKey('p1', 't1')];
+    expect(entry?.artifacts?.[0]?.name).toBe('Newer');
+  });
+
+  it('passes delete arguments to the bridge in the preload order, project last', async () => {
+    const deleteVersion = vi.fn(async () => {});
+    const deletePreviousVersions = vi.fn(async () => {});
+    const deleteArtifact = vi.fn(async () => {});
+    vi.stubGlobal('window', {
+      electronAPI: { localArtifacts: { list, deleteVersion, deletePreviousVersions, delete: deleteArtifact } },
+    });
+    const store = useLocalArtifactsStore.getState();
+
+    await store.deleteVersion('p1', 't1', 'a1', 3);
+    await store.deletePreviousVersions('p1', 't1', 'a1', 4);
+    await store.deleteArtifact('p1', 't1', 'a1');
+
+    expect(deleteVersion).toHaveBeenCalledWith('t1', 'a1', 3, 'p1');
+    expect(deletePreviousVersions).toHaveBeenCalledWith('t1', 'a1', 4, 'p1');
+    expect(deleteArtifact).toHaveBeenCalledWith('t1', 'a1', 'p1');
+  });
 });

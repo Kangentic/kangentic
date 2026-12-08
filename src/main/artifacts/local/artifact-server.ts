@@ -21,7 +21,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createChokepointReporter } from '../../analytics/handled-report';
 import { isSafeRelativeFile } from '../../../shared/canvas-manifest';
-import { versionFolder, versionOfFolder, ORIGINAL_FOLDER } from '../../../shared/local-artifacts';
+import { versionOfFolder, ORIGINAL_FOLDER } from '../../../shared/local-artifacts';
 import { isInsideRoot } from './artifact-fs';
 
 /** Reads one file of one version (or the Original) of a registered artifact; null when it is not there. */
@@ -106,7 +106,10 @@ export function boardHeightReporter(origin: string): string {
 export function withBoardHeightReporter(html: Buffer, origin: string): Buffer {
   const text = html.toString('utf8');
   const reporter = boardHeightReporter(origin);
-  const bodyEnd = text.toLowerCase().lastIndexOf('</body>');
+  // Matched on the text itself: toLowerCase() can change a string's length
+  // (a dotted capital I becomes two code units), which moved the index.
+  let bodyEnd = -1;
+  for (const match of text.matchAll(/<\/body>/gi)) bodyEnd = match.index;
   const injected = bodyEnd === -1 ? `${text}${reporter}` : `${text.slice(0, bodyEnd)}${reporter}${text.slice(bodyEnd)}`;
   return Buffer.from(injected, 'utf8');
 }
@@ -254,9 +257,7 @@ export class ArtifactServer {
     this.tokensByKey.delete(key);
     this.registrations.delete(token);
     this.generations.delete(token);
-    for (const cacheKey of [...this.cache.keys()]) {
-      if (cacheKey.startsWith(`${token}/`)) this.evict(cacheKey);
-    }
+    this.evictPrefix(`${token}/`);
   }
 
   /** Drop cached files of one version, after that version is deleted. */
@@ -264,15 +265,14 @@ export class ArtifactServer {
     const token = this.tokensByKey.get(key);
     if (!token) return;
     this.generations.set(token, (this.generations.get(token) ?? 0) + 1);
-    const prefix = `${token}/${version}/`;
+    this.evictPrefix(`${token}/${version}/`);
+  }
+
+  /** Drop every cached file whose key starts with `prefix`. */
+  private evictPrefix(prefix: string): void {
     for (const cacheKey of [...this.cache.keys()]) {
       if (cacheKey.startsWith(prefix)) this.evict(cacheKey);
     }
-  }
-
-  fileUrl(token: string, version: number | 'original', file: string): string {
-    const folder = version === 'original' ? ORIGINAL_FOLDER : versionFolder(version);
-    return `${this.origin}/a/${token}/${folder}/${file.split('/').map(encodeURIComponent).join('/')}`;
   }
 
   viewerUrl(query: Record<string, string>): string {
@@ -420,15 +420,21 @@ export function configureArtifactServer(options: ArtifactServerOptions): void {
 export function getArtifactServer(): Promise<ArtifactServer> {
   if (!running) {
     const options = serverOptions ?? { viewerRoot: () => null };
-    running = ArtifactServer.start(options).then((server) => {
+    const attempt: Promise<ArtifactServer> = ArtifactServer.start(options).then((server) => {
+      // Closed while it was starting (the quit path): close it rather than keep a listener no one owns.
+      if (running !== attempt) {
+        server.close();
+        throw new Error('The artifact server was closed while it started.');
+      }
       started = server;
       console.log(`[artifact-server] Listening on ${server.origin}`);
       return server;
     }, (error: unknown) => {
       // Let the next call try again instead of keeping a failed start.
-      running = null;
+      if (running === attempt) running = null;
       throw error;
     });
+    running = attempt;
   }
   return running;
 }
