@@ -180,6 +180,9 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
   { id: 'browserAutomation.restrictNavigationToLocalhost', tabId: 'browserAutomation', label: msg`Only localhost`, description: msg`Only localhost and private hosts, never public sites.`, scope: 'global', keywords: ['localhost', 'private', 'restrict', 'security', 'navigate', 'lan'] },
   { id: 'browserAutomation.allowEval', tabId: 'browserAutomation', label: msg`Allow eval`, description: msg`Run any JavaScript in the page, with its cookies.`, scope: 'global', keywords: ['eval', 'javascript', 'execute', 'runtime', 'arbitrary', 'security', 'kangentic_browser_eval'] },
 
+  // ── Artifacts (local artifacts, #1370) ──
+  { id: 'artifacts.onDone', tabId: 'artifacts', label: msg`When moved to Done`, description: msg`What happens to the task's artifacts.`, scope: 'global', section: msg`Artifact versions`, keywords: ['artifact', 'artifacts', 'canvas', 'page', 'version', 'versions', 'done', 'delete', 'keep', 'cleanup', 'disk'] },
+
   // ── Shortcuts ──
   { id: 'shortcuts', tabId: 'shortcuts', label: msg`Shortcuts`, description: msg`Custom commands accessible from the task detail dialog`, scope: 'project', keywords: ['command', 'shortcut', 'tool', 'open', 'launch', 'editor', 'terminal', 'quick action', 'variable', 'team', 'personal'] },
 

@@ -575,6 +575,12 @@ msgid "Apply a detected kangentic.json change immediately instead of asking to c
 msgstr "Stosuj wykrytą zmianę w kangentic.json od razu, bez pytania o potwierdzenie."
 
 #: src/renderer/components/settings/settings-registry.ts
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgid "Artifact versions"
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
+#: src/renderer/components/settings/settings-tabs.ts
 #, fuzzy
 msgid "Artifacts"
 msgstr "Artefakty"
@@ -1362,6 +1368,15 @@ msgstr "Domyślny układ różnic plików Git w panelu Zmiany: podzielony (obok 
 msgid "Default URL"
 msgstr "Domyślny URL"
 
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgctxt "artifacts on done"
+msgid "Delete"
+msgstr ""
+
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgid "Deletes the task's artifacts when it reaches Done"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/TaskTab.tsx
 #, fuzzy
 msgctxt "card preview"
@@ -2058,6 +2073,11 @@ msgstr "kangentic.json"
 #, fuzzy
 msgid "Keep"
 msgstr "Zachowaj"
+
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgctxt "artifacts on done"
+msgid "Keep"
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -3885,6 +3905,10 @@ msgstr "Lokalny model, który wyszukuje według znaczenia i rysuje mapę; jego z
 msgid "The model it plans with. Required when the agent takes one."
 msgstr "Model, którego używa do planowania. Wymagany, jeśli agent go obsługuje."
 
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgid "The original and every saved version of a task's artifacts."
+msgstr ""
+
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "The phone companion app for checking on agents, answering prompts, and reviewing diffs. Links out to its docs, where the install instructions live."
@@ -3914,6 +3938,10 @@ msgstr "Logowanie nie zostało ukończone."
 #, fuzzy
 msgid "The ssh program on this computer that Kangentic connects with."
 msgstr "Program ssh na tym komputerze, przez który łączy się Kangentic."
+
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgid "The task's artifacts stay after it is done"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/TaskTab.tsx
 #, fuzzy
@@ -4218,6 +4246,10 @@ msgid "What happens to sessions when idle, on restart and when done."
 msgstr "Co dzieje się z sesjami: bezczynność, restart i ukończenie."
 
 #: src/renderer/components/settings/settings-registry.ts
+msgid "What happens to the task's artifacts."
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "What Quick Find and the Knowledge Graph search."
 msgstr "Co przeszukują Szybkie wyszukiwanie i Graf wiedzy."
@@ -4281,6 +4313,10 @@ msgstr "Przy bezczynności"
 #, fuzzy
 msgid "When Kangentic pauses agents that are waiting on you."
 msgstr "Kiedy Kangentic wstrzymuje agentów czekających na Ciebie."
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "When moved to Done"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy

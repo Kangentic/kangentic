@@ -464,6 +464,12 @@ msgid "Apply a detected kangentic.json change immediately instead of asking to c
 msgstr "Apply a detected kangentic.json change immediately instead of asking to confirm."
 
 #: src/renderer/components/settings/settings-registry.ts
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgid "Artifact versions"
+msgstr "Artifact versions"
+
+#: src/renderer/components/settings/settings-registry.ts
+#: src/renderer/components/settings/settings-tabs.ts
 msgid "Artifacts"
 msgstr "Artifacts"
 
@@ -1102,6 +1108,15 @@ msgstr "Default layout for Git file diffs in the Changes panel: split (side by s
 msgid "Default URL"
 msgstr "Default URL"
 
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgctxt "artifacts on done"
+msgid "Delete"
+msgstr "Delete"
+
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgid "Deletes the task's artifacts when it reaches Done"
+msgstr "Deletes the task's artifacts when it reaches Done"
+
 #: src/renderer/components/settings/tabs/TaskTab.tsx
 msgctxt "card preview"
 msgid "Description"
@@ -1661,6 +1676,11 @@ msgid "kangentic.json"
 msgstr "kangentic.json"
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
+msgid "Keep"
+msgstr "Keep"
+
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgctxt "artifacts on done"
 msgid "Keep"
 msgstr "Keep"
 
@@ -3142,6 +3162,10 @@ msgstr "The local model that finds by meaning and draws the map; changing it re-
 msgid "The model it plans with. Required when the agent takes one."
 msgstr "The model it plans with. Required when the agent takes one."
 
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgid "The original and every saved version of a task's artifacts."
+msgstr "The original and every saved version of a task's artifacts."
+
 #: src/renderer/components/settings/settings-registry.ts
 msgid "The phone companion app for checking on agents, answering prompts, and reviewing diffs. Links out to its docs, where the install instructions live."
 msgstr "The phone companion app for checking on agents, answering prompts, and reviewing diffs. Links out to its docs, where the install instructions live."
@@ -3165,6 +3189,10 @@ msgstr "The sign-in did not finish."
 #: src/renderer/components/settings/settings-registry.ts
 msgid "The ssh program on this computer that Kangentic connects with."
 msgstr "The ssh program on this computer that Kangentic connects with."
+
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgid "The task's artifacts stay after it is done"
+msgstr "The task's artifacts stay after it is done"
 
 #: src/renderer/components/settings/tabs/TaskTab.tsx
 msgid "The task's description"
@@ -3411,6 +3439,10 @@ msgid "What happens to sessions when idle, on restart and when done."
 msgstr "What happens to sessions when idle, on restart and when done."
 
 #: src/renderer/components/settings/settings-registry.ts
+msgid "What happens to the task's artifacts."
+msgstr "What happens to the task's artifacts."
+
+#: src/renderer/components/settings/settings-registry.ts
 msgid "What Quick Find and the Knowledge Graph search."
 msgstr "What Quick Find and the Knowledge Graph search."
 
@@ -3461,6 +3493,10 @@ msgstr "When idle"
 #: src/renderer/components/settings/tabs/PerformanceTab.tsx
 msgid "When Kangentic pauses agents that are waiting on you."
 msgstr "When Kangentic pauses agents that are waiting on you."
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "When moved to Done"
+msgstr "When moved to Done"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 msgid "When the app holds many file handles, ranges for how many it held, of which kinds, and how long it had been running"

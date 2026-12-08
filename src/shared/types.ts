@@ -1011,7 +1011,8 @@ export interface LocalArtifactUrls {
 export interface LocalArtifactsChangedEvent {
   projectId: string;
   taskId: string;
-  artifactId: string;
+  /** The artifact that changed, or null when every artifact of the task went at once (a Done move under Delete). */
+  artifactId: string | null;
   version: number | null;
 }
 
@@ -4608,6 +4609,15 @@ export type ColumnWidth = 'narrow' | 'default' | 'wide' | 'fill';
  *  Kangentic browser beside a task's terminal. */
 export type LinkClickTarget = 'default' | 'kangentic';
 
+/** What a move to Done does with the task's local artifacts (#1370). */
+export type ArtifactsOnDone = 'keep' | 'delete';
+
+/** Settings > Artifacts. Global: it is a choice about this computer's disk, not a project's. */
+export interface ArtifactsConfig {
+  /** Keep the task's local artifacts on a move to Done, or delete them. Default `keep`. */
+  onDone: ArtifactsOnDone;
+}
+
 // === Dictation (voice-to-text) ===
 
 /** Concrete transcription engine ids. `stub` is the no-ML test engine. */
@@ -5875,6 +5885,9 @@ export interface AppConfig {
    * field existed stay valid; readers fall back to `default`.
    */
   linkClickTarget?: LinkClickTarget;
+  /** Local artifacts (#1370). Optional so configs saved before it stay valid;
+   *  readers fall back to `keep`. */
+  artifacts?: ArtifactsConfig;
   /** One-shot marker for the `single` -> `focused` default flip on `windowLightDismiss`.
    *
    *  `ConfigManager.save()` writes the WHOLE merged blob, so every install that ran
@@ -6308,6 +6321,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   autoUpdate: true,
   windowLightDismiss: 'focused',
   linkClickTarget: 'default',
+  artifacts: { onDone: 'keep' },
   hasMigratedWindowLightDismissDefault: false,
   hasMigratedNativeTerminalDefaults: false,
   hasMigratedIdleTimeoutDefault: false,

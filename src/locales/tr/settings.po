@@ -575,6 +575,12 @@ msgid "Apply a detected kangentic.json change immediately instead of asking to c
 msgstr "Algılanan kangentic.json değişikliğini onay istemeden hemen uygula."
 
 #: src/renderer/components/settings/settings-registry.ts
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgid "Artifact versions"
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
+#: src/renderer/components/settings/settings-tabs.ts
 #, fuzzy
 msgid "Artifacts"
 msgstr "Yapıtlar"
@@ -1362,6 +1368,15 @@ msgstr "Değişiklikler panelindeki Git dosya farkları için varsayılan düzen
 msgid "Default URL"
 msgstr "Varsayılan URL"
 
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgctxt "artifacts on done"
+msgid "Delete"
+msgstr ""
+
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgid "Deletes the task's artifacts when it reaches Done"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/TaskTab.tsx
 #, fuzzy
 msgctxt "card preview"
@@ -2058,6 +2073,11 @@ msgstr "kangentic.json"
 #, fuzzy
 msgid "Keep"
 msgstr "Koru"
+
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgctxt "artifacts on done"
+msgid "Keep"
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -3885,6 +3905,10 @@ msgstr "Anlama göre bulan ve haritayı çizen yerel model; değiştirilirse ark
 msgid "The model it plans with. Required when the agent takes one."
 msgstr "Planlamada kullandığı model. Ajan model kabul ediyorsa gereklidir."
 
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgid "The original and every saved version of a task's artifacts."
+msgstr ""
+
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "The phone companion app for checking on agents, answering prompts, and reviewing diffs. Links out to its docs, where the install instructions live."
@@ -3914,6 +3938,10 @@ msgstr "Oturum açma işlemi tamamlanmadı."
 #, fuzzy
 msgid "The ssh program on this computer that Kangentic connects with."
 msgstr "Bu bilgisayarda Kangentic'in bağlanırken kullandığı ssh programı."
+
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgid "The task's artifacts stay after it is done"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/TaskTab.tsx
 #, fuzzy
@@ -4218,6 +4246,10 @@ msgid "What happens to sessions when idle, on restart and when done."
 msgstr "Boştayken, yeniden başlatmada ve bitince oturumlara ne olacağı."
 
 #: src/renderer/components/settings/settings-registry.ts
+msgid "What happens to the task's artifacts."
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "What Quick Find and the Knowledge Graph search."
 msgstr "Hızlı Bul ve Bilgi Grafiği'nin aradığı içerik."
@@ -4281,6 +4313,10 @@ msgstr "Boştayken"
 #, fuzzy
 msgid "When Kangentic pauses agents that are waiting on you."
 msgstr "Kangentic'in sizi bekleyen ajanları ne zaman duraklatacağı."
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "When moved to Done"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy

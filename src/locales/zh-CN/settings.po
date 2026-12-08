@@ -503,6 +503,12 @@ msgid "Apply a detected kangentic.json change immediately instead of asking to c
 msgstr "检测到 kangentic.json 更改时立即应用，不再询问确认。"
 
 #: src/renderer/components/settings/settings-registry.ts
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgid "Artifact versions"
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
+#: src/renderer/components/settings/settings-tabs.ts
 msgid "Artifacts"
 msgstr "产物"
 
@@ -1171,6 +1177,15 @@ msgstr "更改面板中 Git 文件差异的默认布局：拆分（并排）或�
 msgid "Default URL"
 msgstr "默认 URL"
 
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgctxt "artifacts on done"
+msgid "Delete"
+msgstr ""
+
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgid "Deletes the task's artifacts when it reaches Done"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/TaskTab.tsx
 msgctxt "card preview"
 msgid "Description"
@@ -1772,6 +1787,11 @@ msgstr "kangentic.json"
 #: src/renderer/components/settings/tabs/SshTab.tsx
 msgid "Keep"
 msgstr "保留"
+
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgctxt "artifacts on done"
+msgid "Keep"
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Keep capturing briefly after release so the last word is not clipped."
@@ -3355,6 +3375,10 @@ msgstr "按语义检索并绘制图谱的本地模型；更改后会在后台重
 msgid "The model it plans with. Required when the agent takes one."
 msgstr "规划所用的模型。智能体支持指定模型时必填。"
 
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgid "The original and every saved version of a task's artifacts."
+msgstr ""
+
 #: src/renderer/components/settings/settings-registry.ts
 msgid "The phone companion app for checking on agents, answering prompts, and reviewing diffs. Links out to its docs, where the install instructions live."
 msgstr "手机配套应用，用于查看智能体、回复提示词、审查差异。链接到文档，安装说明见文档。"
@@ -3380,6 +3404,10 @@ msgstr "登录未完成。"
 #, fuzzy
 msgid "The ssh program on this computer that Kangentic connects with."
 msgstr "此计算机上 Kangentic 用于连接的 ssh 程序。"
+
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgid "The task's artifacts stay after it is done"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/TaskTab.tsx
 msgid "The task's description"
@@ -3650,6 +3678,10 @@ msgid "What happens to sessions when idle, on restart and when done."
 msgstr "会话在空闲、重启和完成时的处理方式。"
 
 #: src/renderer/components/settings/settings-registry.ts
+msgid "What happens to the task's artifacts."
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
 msgid "What Quick Find and the Knowledge Graph search."
 msgstr "快速查找和知识图谱搜索的内容。"
 
@@ -3702,6 +3734,10 @@ msgstr "空闲时"
 #: src/renderer/components/settings/tabs/PerformanceTab.tsx
 msgid "When Kangentic pauses agents that are waiting on you."
 msgstr "Kangentic 何时暂停等待你操作的智能体。"
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "When moved to Done"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy

@@ -68,9 +68,15 @@ write fails after the version is on disk, the save still answers success (a retr
 second version), and the next list rewrites the index from disk.
 
 A task's artifacts are removed when the task is deleted (from the board, in bulk, by an agent's
-`kangentic_delete_task`) and when it is sent back to the Backlog. `kangentic_move_task_to_project`
-refuses a task that has local artifacts, because they stay in this project's folder under this
-task's id.
+`kangentic_delete_task`) and when it is sent back to the Backlog. A move to Done removes them only
+when Settings > Artifacts > When moved to Done says Delete (`artifacts.onDone`, default Keep). That
+removal runs after the move's reap, deletes whatever is on disk for the task rather than what its
+index names, empties the archived row's index, and announces the change with `artifactId: null`,
+which tells an open view to read the whole task again. An archived task otherwise keeps its
+artifacts. A folder under `.kangentic/artifacts/` whose task row is gone is an orphan: an owner's
+startup sweep moves it to `.kangentic/set-aside/artifacts/`, where it is deleted after 14 days.
+`kangentic_move_task_to_project` refuses a task that has local artifacts, because they stay in this
+project's folder under this task's id.
 
 ## kangentic_artifact_list
 
