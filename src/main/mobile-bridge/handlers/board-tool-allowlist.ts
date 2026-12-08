@@ -69,7 +69,7 @@ export const MOBILE_BOARD_TOOL_ACCESS: Readonly<Record<string, BoardToolAccess>>
   ...BOARD_TOOL_WRITE_NAMES.map((name): [string, BoardToolAccess] => [name, 'mutate']),
 ]);
 
-/** query_db is unsafe; create_column/delete_column are unvalidated board-structure edits; the four automation tools are column configuration plus an execute verb, with no phone surface; move_task/reorder_tasks/list_tasks/list_columns/list_backlog are safe but duplicate the dedicated move-task/read-board verbs - see the module doc comment. */
+/** query_db is unsafe; create_column/delete_column are unvalidated board-structure edits; the four prompt tools and the four automation tools are desktop configuration with no phone surface; move_task/reorder_tasks/list_tasks/list_columns/list_backlog are safe but duplicate the dedicated move-task/read-board verbs - see the module doc comment. */
 export const MOBILE_EXCLUDED_BOARD_TOOLS: ReadonlySet<string> = new Set([
   'query_db',
   'create_column',
@@ -95,6 +95,13 @@ export const MOBILE_EXCLUDED_BOARD_TOOLS: ReadonlySet<string> = new Set([
   // exists, so there is no surface to give it. Excluded rather than classified, so the name
   // stays out of the published protocol tuples and needs no protocol release.
   'link_issue',
+  // Saved prompts are project settings the desktop edits in Settings > Prompts and sends from its
+  // own menus. Nothing on a phone shows them, and a phone call skips the tools' zod layer, so all
+  // four stay off, and out of the published protocol tuples.
+  'list_prompts',
+  'create_prompt',
+  'update_prompt',
+  'delete_prompt',
   // A column's automations are board CONFIGURATION, the same class as
   // create_column / delete_column above, and `run_automation` is a bare
   // execute verb on top of it. Two separate reasons to keep both off this

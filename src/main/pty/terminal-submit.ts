@@ -76,7 +76,8 @@ export type CommandVerifier = (
  * Who a typed text is from (#1078). `'kangentic'` (the default) is text the
  * app writes itself: a column or automation message, a nudge, a move's
  * message, another agent's message, the opening prompt. `'person'` is text a
- * person sent through the app: the phone, dictation, a Browser pane Send.
+ * person sent through the app: the phone, dictation, a Browser pane Send, a
+ * Changes comment, a saved prompt picked from a menu.
  *
  * Kangentic's own text is recorded so a Text match on the user's message
  * never reads it as theirs. The default is Kangentic's on purpose: a caller
