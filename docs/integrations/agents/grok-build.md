@@ -149,7 +149,7 @@ SUBMIT (measured 313ms and 32ms across two runs, against a ~2s turn), so a
 `command-injection` verifier is wired against it (genuine turns have no `synthetic_reason`
 and wrap the text in `<user_query>` tags, which the extractor strips). On 2.x it reads the
 agent-host JSONL instead, unwrapping the `<timestamp>` and `<user_query>` tags with Cursor's
-rules. Neither format has a JSON timestamp field to bound the match window, and the resolver
+rules. The flush timing above is measured on 1.x only. Neither format has a JSON timestamp field to bound the match window, and the resolver
 has never been proven in-app, so
 `canEscalateOnVerificationFailure` is false. `canVerifySlashSubmission` is false (slash
 input runs in the TUI palette and never becomes a chat_history turn - the Codex verdict). That
@@ -237,8 +237,9 @@ Not supported by the CLI, so not built:
 - **Image paste from a path.** Since 1.0.42, a bracketed paste does not attach images.
 - **A warm answer session.** Headless mode reads no stdin turns. The warm mode is ACP JSON-RPC
   (`grok agent stdio`).
-- **Transcript time scoping.** `chat_history.jsonl` has no timestamps, and 2.x keeps its clock
-  in the user line's text, not in a field a page read can probe.
+- **Transcript time scoping.** `chat_history.jsonl` (1.x) has no timestamps. 2.x keeps its clock
+  in the user line's `<timestamp>` text, which the parser reads, but it has no field a time-scoped
+  page read can probe.
 
 Considered and not built:
 
