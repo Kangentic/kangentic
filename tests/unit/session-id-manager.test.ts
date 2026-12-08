@@ -6,6 +6,7 @@ function makeAdapter(sessionIdStrategy: Partial<{
   fromOutput: (data: string) => string | null;
   fromFilesystem: (input: { spawnedAt: Date; cwd: string; shouldContinue?: () => boolean }) => Promise<string | null>;
   fromHook: (hookContext: string) => string | null;
+  filesystemMatchWithinSpawnWindow: boolean;
 }>): AgentParser {
   return {
     detectFirstOutput: (data: string) => data.length > 0,
@@ -16,6 +17,7 @@ function makeAdapter(sessionIdStrategy: Partial<{
         fromOutput: sessionIdStrategy.fromOutput,
         fromFilesystem: sessionIdStrategy.fromFilesystem,
         fromHook: sessionIdStrategy.fromHook,
+        filesystemMatchWithinSpawnWindow: sessionIdStrategy.filesystemMatchWithinSpawnWindow,
       },
     },
   } as unknown as AgentParser;
@@ -322,6 +324,31 @@ describe('SessionIdManager', () => {
       expect(capturedIds.has('s1')).toBe(false);
       const droppedWarnings = warnSpy.mock.calls.map((call) => String(call[0])).filter((message) => message.includes('still waiting for its id'));
       expect(droppedWarnings).toHaveLength(1);
+    });
+
+    // A Codex scan also waits for the first message, but only matches a rollout stamped within
+    // 30 s of its own spawn. An untouched Command Terminal still scanning must not drop the match
+    // of one started in the same folder over a minute later and typed into (Sentry DESKTOP-36).
+    it('keeps the match when the still-scanning session\'s scan only matches near its own spawn', async () => {
+      existingSessions.add('other');
+      const pendingScan = vi.fn().mockReturnValue(new Promise(() => undefined));
+      manager.init('other', makeAdapter({ fromFilesystem: pendingScan, filesystemMatchWithinSpawnWindow: true }), '/project', 'codex');
+      await vi.advanceTimersByTimeAsync(61_000);
+      existingSessions.add('s1');
+      manager.init('s1', makeAdapter({ fromFilesystem: vi.fn().mockResolvedValue('found-id'), filesystemMatchWithinSpawnWindow: true }), '/project', 'codex');
+      await settle();
+      expect(capturedIds.get('s1')).toBe('found-id');
+    });
+
+    it('still drops the match of a session inside the window, whatever its scan declares', async () => {
+      existingSessions.add('other');
+      const pendingScan = vi.fn().mockReturnValue(new Promise(() => undefined));
+      manager.init('other', makeAdapter({ fromFilesystem: pendingScan, filesystemMatchWithinSpawnWindow: true }), '/project', 'codex');
+      await vi.advanceTimersByTimeAsync(20_000);
+      existingSessions.add('s1');
+      manager.init('s1', makeAdapter({ fromFilesystem: vi.fn().mockResolvedValue('found-id'), filesystemMatchWithinSpawnWindow: true }), '/project', 'codex');
+      await settle();
+      expect(capturedIds.has('s1')).toBe(false);
     });
 
     describe('when the other session dropped its own match', () => {

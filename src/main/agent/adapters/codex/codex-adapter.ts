@@ -419,9 +419,12 @@ export class CodexAdapter implements AgentAdapter {
       // tests/fixtures/agent-pty/codex.txt). 0.128 added a `session id:`
       // line to the startup banner (caught by fromOutput above), and the
       // TUI's banner on 0.174.0 has none again: there the output names the
-      // id only in the exit summary. So the rollout-file scan remains the
-      // authoritative fallback.
+      // id only in the exit summary. So the rollout-file scan stays the
+      // fallback when neither a hook nor the banner names the id.
       fromFilesystem: CodexSessionHistoryParser.captureSessionIdFromFilesystem,
+      // The scan polls until the first message (minutes), but only matches a rollout whose
+      // `session_meta` was stamped within 30 s of its own spawn.
+      filesystemMatchWithinSpawnWindow: true,
       storeEvidence: CodexSessionHistoryParser.storeEvidence,
       // A signed-out Codex opens on its sign-in screen: a frame, and no
       // conversation to give an id for (Sentry DESKTOP-36's recurrence).
