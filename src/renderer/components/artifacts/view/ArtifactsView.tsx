@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { ArrowLeft, FileText, LayoutDashboard, Pencil, SquareTerminal, Wallpaper } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useSessionStore } from '../../../stores/session-store';
@@ -290,7 +291,10 @@ function ArtifactDetail({ task, projectId, artifact, showing, theme, onBack, tra
       ) : (
         <div className="flex-1" />
       )}
-      {pendingDelete && confirmText && (
+      {/* Portaled to the body at its own z-50, so the version menu can wait
+          between the task window and the question (the menu's z-[49]). Inline,
+          the dialog would share the window layer's stacking context. */}
+      {pendingDelete && confirmText && createPortal(
         <ConfirmDialog
           title={confirmText.title}
           message={confirmText.message}
@@ -303,7 +307,8 @@ function ArtifactDetail({ task, projectId, artifact, showing, theme, onBack, tra
             void runDelete(request);
           }}
           onCancel={() => setPendingDelete(null)}
-        />
+        />,
+        document.body,
       )}
     </>
   );

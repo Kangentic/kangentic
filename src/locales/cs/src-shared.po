@@ -1368,7 +1368,11 @@ msgstr "Zobrazí nebo skryje prohlížeč Kangentic v okně úkolu."
 msgid "Show or hide the project sidebar."
 msgstr "Zobrazí nebo skryje postranní panel projektu."
 
-#: src/shared/keybindings/keybindings.ts
+#: src/shared/keybindings.ts
+msgid "Show or hide the task's artifacts over the task window body."
+msgstr ""
+
+#: src/shared/keybindings.ts
 #, fuzzy
 msgid "Snap down: restore when maximized, or move a half-snapped window to its bottom corner (Win11 stateful snap)."
 msgstr "Přichytit dolů: obnoví maximalizované okno, nebo přesune okno přichycené k polovině do jeho dolního rohu (stavové přichycení Win11)."
@@ -1625,7 +1629,11 @@ msgstr "Název"
 msgid "Toggle Agent Monitor"
 msgstr "Přepnout Monitor agentů"
 
-#: src/shared/keybindings/keybindings.ts
+#: src/shared/keybindings.ts
+msgid "Toggle Artifacts view"
+msgstr ""
+
+#: src/shared/keybindings.ts
 #, fuzzy
 msgid "Toggle between the board and the backlog view."
 msgstr "Přepíná mezi nástěnkou a zobrazením backlogu."

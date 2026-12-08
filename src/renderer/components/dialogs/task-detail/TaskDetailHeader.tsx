@@ -436,6 +436,7 @@ export function TaskDetailHeader({
                 onClick={onToggleArtifacts}
                 active={artifactsOpen}
                 tip={artifactsOpen ? t`Hide artifacts` : t`Show artifacts`}
+                keys="taskDetail.toggleArtifacts"
                 ariaLabel={t`Toggle artifacts`}
                 testId="artifacts-view-toggle"
               />

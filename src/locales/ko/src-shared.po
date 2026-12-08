@@ -1368,7 +1368,11 @@ msgstr "작업 창에서 Kangentic 브라우저를 표시하거나 숨깁니다.
 msgid "Show or hide the project sidebar."
 msgstr "프로젝트 사이드바를 표시하거나 숨깁니다."
 
-#: src/shared/keybindings/keybindings.ts
+#: src/shared/keybindings.ts
+msgid "Show or hide the task's artifacts over the task window body."
+msgstr ""
+
+#: src/shared/keybindings.ts
 #, fuzzy
 msgid "Snap down: restore when maximized, or move a half-snapped window to its bottom corner (Win11 stateful snap)."
 msgstr "아래로 스냅: 최대화 상태이면 복원하고, 절반 스냅된 창이면 아래쪽 모서리로 이동합니다(Win11 상태 기반 스냅)."
@@ -1625,7 +1629,11 @@ msgstr "제목"
 msgid "Toggle Agent Monitor"
 msgstr "에이전트 모니터 토글"
 
-#: src/shared/keybindings/keybindings.ts
+#: src/shared/keybindings.ts
+msgid "Toggle Artifacts view"
+msgstr ""
+
+#: src/shared/keybindings.ts
 #, fuzzy
 msgid "Toggle between the board and the backlog view."
 msgstr "보드 보기와 백로그 보기를 전환합니다."

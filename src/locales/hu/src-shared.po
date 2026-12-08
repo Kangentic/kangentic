@@ -1368,7 +1368,11 @@ msgstr "A Kangentic böngésző megjelenítése vagy elrejtése a feladatablakba
 msgid "Show or hide the project sidebar."
 msgstr "A projekt oldalsávjának megjelenítése vagy elrejtése."
 
-#: src/shared/keybindings/keybindings.ts
+#: src/shared/keybindings.ts
+msgid "Show or hide the task's artifacts over the task window body."
+msgstr ""
+
+#: src/shared/keybindings.ts
 #, fuzzy
 msgid "Snap down: restore when maximized, or move a half-snapped window to its bottom corner (Win11 stateful snap)."
 msgstr "Illesztés lefelé: teljes méretnél visszaállítás, félig illesztett ablaknál áthelyezés az alsó sarokba (Win11 állapotalapú illesztés)."
@@ -1625,7 +1629,11 @@ msgstr "Cím"
 msgid "Toggle Agent Monitor"
 msgstr "Ügynökfigyelő be/ki"
 
-#: src/shared/keybindings/keybindings.ts
+#: src/shared/keybindings.ts
+msgid "Toggle Artifacts view"
+msgstr ""
+
+#: src/shared/keybindings.ts
 #, fuzzy
 msgid "Toggle between the board and the backlog view."
 msgstr "Váltás a tábla és a backlog nézet között."
