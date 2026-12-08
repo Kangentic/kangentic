@@ -1,0 +1,137 @@
+/**
+ * E2E coverage: an agent saves a canvas through MCP, and the task window's
+ * Artifacts view shows it (#1370).
+ *
+ * The wiring only this tier has, all of it at once: `kangentic_artifact_save`
+ * called over the app's real MCP server as the task's own agent (no taskId, so
+ * the caller segment names the task), the `ARTIFACTS_CHANGED` push to an open
+ * view, and a real `<webview>` guest on the real loopback server. The server's
+ * policies, the built viewer page and its sandboxed board frame only meet in a
+ * real Chromium: `artifact-server.test.ts` reads the headers as strings, and
+ * `artifact-viewer-page.spec.ts` answers the viewer from routed fixtures.
+ *
+ * The board is read from main through `WebFrameMain`, since its frame has an
+ * opaque origin. The test never calls `__kngViewer.show()` or `next()`: a
+ * second poll answers the product's own with nothing.
+ */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import type { ElectronApplication, Page } from '@playwright/test';
+import { test, expect } from './shared-app';
+import { createTask, getSwimlaneIds, getTaskIdByTitle, moveTaskIpc } from './helpers';
+import { ARTIFACT_VIEWER_PARTITION } from '../../src/shared/artifact-viewer-protocol';
+import type { Session } from '../../src/shared/types';
+
+const runId = Date.now();
+const BOARD_FILE = 'boards/pricing.html';
+/** Far past the height a board starts at, so only the board's own report reaches it. */
+const BOARD_CONTENT_HEIGHT = 1600;
+
+function writeCanvas(folder: string, heading: string): void {
+  fs.mkdirSync(path.join(folder, 'boards'), { recursive: true });
+  fs.writeFileSync(path.join(folder, 'canvas.json'), JSON.stringify({ boards: [{ file: BOARD_FILE, title: 'Pricing', width: 800 }] }));
+  fs.writeFileSync(
+    path.join(folder, BOARD_FILE),
+    `<!doctype html><html><body style="margin:0"><h1>${heading}</h1><div style="height:${BOARD_CONTENT_HEIGHT}px"></div></body></html>`,
+  );
+}
+
+async function runningSessionIdFor(page: Page, taskId: string): Promise<string> {
+  let sessionId: string | null = null;
+  await expect.poll(async () => {
+    sessionId = await page.evaluate(async (id: string) => {
+      const sessions: Session[] = await window.electronAPI.sessions.list();
+      return sessions.find((session) => session.taskId === id && session.status === 'running')?.id ?? null;
+    }, taskId);
+    return sessionId;
+  }, { timeout: 15_000 }).not.toBeNull();
+  if (!sessionId) throw new Error(`No running session for task ${taskId}`);
+  return sessionId;
+}
+
+/** Connect as the task's own agent, whose URL names its session (`/mcp/<projectId>/<sessionId>`). */
+async function connectAsSession(projectDir: string, sessionId: string): Promise<Client> {
+  const configPath = path.join(projectDir, '.kangentic', 'mcp-config.json');
+  await expect.poll(() => fs.existsSync(configPath), { timeout: 10_000 }).toBe(true);
+  const config = JSON.parse(fs.readFileSync(configPath, 'utf8')) as {
+    mcpServers: { kangentic: { url: string; headers: Record<string, string> } };
+  };
+  const server = config.mcpServers.kangentic;
+  const transport = new StreamableHTTPClientTransport(new URL(`${server.url}/${sessionId}`), {
+    requestInit: { headers: server.headers },
+  });
+  const client = new Client({ name: 'e2e-local-artifacts', version: '1.0.0' });
+  await client.connect(transport);
+  return client;
+}
+
+interface DrawnBoard {
+  /** The version folder the board's frame was loaded from. */
+  version: string;
+  heading: string;
+  /** The height the viewer gave the frame, in pixels. */
+  frameHeight: number;
+}
+
+/** The canvas's one board as the viewer's guest draws it, or null while it is not up. */
+async function drawnBoard(electronApp: ElectronApplication): Promise<DrawnBoard | null> {
+  return electronApp.evaluate(async ({ webContents, session }, { partition, boardFile }) => {
+    const viewerSession = session.fromPartition(partition);
+    const guest = webContents.getAllWebContents().find((contents) => contents.getType() === 'webview' && contents.session === viewerSession);
+    if (!guest) return null;
+    try {
+      const frame = guest.mainFrame.framesInSubtree.find((candidate) => candidate.url.endsWith(`/${boardFile}`));
+      if (!frame) return null;
+      const heading: string = await frame.executeJavaScript('document.querySelector("h1")?.textContent ?? ""');
+      const height: string = await guest.mainFrame.executeJavaScript('document.querySelector(".board iframe")?.style.height ?? ""');
+      const segments = new URL(frame.url).pathname.split('/');
+      return { version: segments[3], heading, frameHeight: Number.parseFloat(height) };
+    } catch {
+      // The frame went away under the read, as a load replaces it. The poll asks again.
+      return null;
+    }
+  }, { partition: ARTIFACT_VIEWER_PARTITION, boardFile: BOARD_FILE });
+}
+
+test.describe('Local artifacts', () => {
+  test('a canvas an agent saves shows in the open Artifacts view as v1', async ({ freshProject, sharedApp }) => {
+    const { page, tmpDir } = freshProject;
+    const sourceDir = fs.mkdtempSync(path.join(os.tmpdir(), 'kng-e2e-artifact-'));
+    let client: Client | null = null;
+    try {
+      const title = `Local Artifacts ${runId}`;
+      await createTask(page, title, 'saves a canvas');
+      const taskId = await getTaskIdByTitle(page, title);
+      const swimlanes = await getSwimlaneIds(page);
+      await moveTaskIpc(page, taskId, swimlanes.planning);
+      const sessionId = await runningSessionIdFor(page, taskId);
+
+      // The view is opened before anything is saved, so the card can only come from the push.
+      await page.locator('[data-testid="swimlane"]').locator(`text=${title}`).first().click();
+      const dialog = page.locator('[data-testid="task-detail-dialog"]');
+      await dialog.waitFor({ state: 'visible', timeout: 5000 });
+      await dialog.locator('[data-testid="artifacts-view-toggle"]').click();
+      await expect(dialog.locator('[data-testid="artifacts-view-empty"]')).toBeVisible();
+
+      client = await connectAsSession(tmpDir, sessionId);
+      writeCanvas(sourceDir, 'First draft');
+      const result = await client.callTool({ name: 'kangentic_artifact_save', arguments: { path: sourceDir, name: 'Pricing canvas' } });
+      expect(result.isError === true, JSON.stringify(result.content)).toBe(false);
+
+      await dialog.locator('[data-testid="artifacts-view-card"]', { hasText: 'Pricing canvas' }).click();
+      await expect(dialog.locator('[data-testid="artifact-version-chip"]')).toContainText('v1');
+      // The board's text and the height it reported, read from the guest's own frames.
+      await expect.poll(async () => {
+        const board = await drawnBoard(sharedApp.app);
+        return board && { version: board.version, heading: board.heading, grown: board.frameHeight >= BOARD_CONTENT_HEIGHT };
+      }, { timeout: 15_000, intervals: [100, 250, 500] }).toEqual({ version: 'v1', heading: 'First draft', grown: true });
+      await expect(dialog.locator('[data-testid="artifact-viewer-failure"]')).toHaveCount(0);
+    } finally {
+      await client?.close();
+      fs.rmSync(sourceDir, { recursive: true, force: true });
+    }
+  });
+});
