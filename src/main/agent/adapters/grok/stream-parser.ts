@@ -4,6 +4,7 @@ import {
   type SessionUsagePatch,
   type StreamOutputParser,
 } from '../../../../shared/types';
+import { readTuiModelName } from '../../shared/tui-status-bar';
 import { grokModelIdFromDisplayName } from './session-history-parser';
 
 /**
@@ -41,12 +42,6 @@ const TUI_EFFORT_SUFFIX = /(?:\s+\((?:xhigh|high|medium|low)\)|\s+(?:xhigh|high|
 
 /** Tail of stripped TUI text kept across chunks so `17k / 256k` can straddle a flush. */
 const TUI_TAIL = 96;
-
-/** Cap on a TUI model name. Display names are short (`Grok 4.6 High`). */
-const TUI_MODEL_MAX_CHARS = 48;
-
-/** Cap on tokens collected walking left from `· always-approve` or `· 7.8%`. */
-const TUI_MODEL_MAX_TOKENS = 5;
 
 interface TuiOccupancy {
   percent: number;
@@ -124,11 +119,17 @@ export class GrokTuiParser implements StreamOutputParser {
       this.tuiTail = scan;
     }
 
-    const occupancy = readTuiOccupancy(scan, carried.length);
-    const modelFromPermission = readTuiModelFromPermission(scan, carried.length, carriedWasCut);
-    const modelFromPercent = occupancy && occupancy.usedTokens === undefined
-      ? readTuiModelName(scan, occupancy.matchStart, carriedWasCut)
+    const readOccupancy = readTuiOccupancy(scan, carried.length);
+    const modelFromPermission = grokModelNameOrNull(readTuiModelFromPermission(scan, carried.length, carriedWasCut));
+    const isPercentOnly = readOccupancy !== null && readOccupancy.usedTokens === undefined;
+    const modelFromPercent = isPercentOnly
+      ? grokModelNameOrNull(readGrokTuiModelName(scan, readOccupancy.matchStart, carriedWasCut))
       : null;
+    // This parser runs on every Grok session, and a 1.x session paints no bar:
+    // a `Coverage · 85%` line in its answer must set nothing. A bare percent
+    // counts only beside a Grok model's name; the fraction needs no name,
+    // since its window floor already rules out conversation text.
+    const occupancy = isPercentOnly && modelFromPercent === null ? null : readOccupancy;
     const model = modelFromPermission ?? modelFromPercent;
 
     if (!occupancy && !model) return null;
@@ -196,40 +197,24 @@ function readTuiModelFromPermission(scan: string, carriedLength: number, scanSta
     latestStart = matchStart;
   }
   if (latestStart === null) return null;
-  return readTuiModelName(scan, latestStart, scanStartCut);
+  return readGrokTuiModelName(scan, latestStart, scanStartCut);
 }
 
 /**
- * Display name immediately before `matchStart` on the same line. Walks left
- * at most five tokens so `done. Grok 4.6 · always-approve` keeps `Grok 4.6`
- * and a glued conversation line does not become the whole prefix. A trailing
- * effort word (`(high)`, `High`) is dropped: that is the effort row, not the
- * model id.
+ * Display name immediately before `matchStart` on the same line, through the
+ * walk Cursor's bar uses too. A trailing effort word (`(high)`, `High`) is
+ * dropped first: that is the effort row, not the model id.
  */
-function readTuiModelName(scan: string, matchStart: number, scanStartCut: boolean): string | null {
-  const lineStart = Math.max(scan.lastIndexOf('\n', matchStart - 1), scan.lastIndexOf('\r', matchStart - 1)) + 1;
-  const lastLine = scan.slice(lineStart, matchStart).trim().replace(TUI_EFFORT_SUFFIX, '');
-  const tokens = lastLine.split(/\s+/).filter((token) => token.length > 0);
-  if (tokens.length === 0) return null;
-  const collected: string[] = [];
-  for (
-    let tokenIndex = tokens.length - 1;
-    tokenIndex >= 0 && collected.length < TUI_MODEL_MAX_TOKENS;
-    tokenIndex--
-  ) {
-    const token = tokens[tokenIndex];
-    if (!isTuiModelToken(token)) break;
-    collected.unshift(token);
-  }
-  if (collected.length === 0 || !/^[A-Za-z]/.test(collected[0])) return null;
-  if (scanStartCut && lineStart === 0 && collected.length === tokens.length) return null;
-  const name = collected.join(' ');
-  if (name.length === 0 || name.length > TUI_MODEL_MAX_CHARS) return null;
-  return name;
+function readGrokTuiModelName(scan: string, matchStart: number, scanStartCut: boolean): string | null {
+  return readTuiModelName(scan, matchStart, scanStartCut, TUI_EFFORT_SUFFIX);
 }
 
-function isTuiModelToken(token: string): boolean {
-  if (/^\d+(?:\.\d+)?$/.test(token)) return true;
-  if (token.endsWith('.')) return false;
-  return /^[A-Za-z][A-Za-z0-9.+()-]*$/.test(token);
+/**
+ * The name when it is a Grok model: one that starts with `Grok`, or one the
+ * models cache lists. Anything else is the agent's own text.
+ */
+function grokModelNameOrNull(name: string | null): string | null {
+  if (name === null) return null;
+  if (/^grok\b/i.test(name) || grokModelIdFromDisplayName(name) !== null) return name;
+  return null;
 }

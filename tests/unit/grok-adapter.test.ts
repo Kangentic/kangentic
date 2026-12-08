@@ -4,10 +4,12 @@
  * Every empirical constant asserted here (version banner, session-store
  * encoding, updates.jsonl shapes, cost tick unit, hook payload fields) was
  * measured against grok 1.0.0 (3cd0d0cbce) - see the adapter files and
- * scripts/probe-grok.js for the provenance. The exceptions were built from
- * Grok's docs and are not measurements: the `grok-docs-1.0.45-*` hook
- * fixtures and their describe block, the `/model` and `/effort` live swap,
- * and the cache-backed `modelDisplayName`.
+ * scripts/probe-grok.js for the provenance. The exceptions are not
+ * measurements: the `grok-docs-1.0.45-*` hook fixtures and their describe
+ * block, the `/model` and `/effort` live swap and the cache-backed
+ * `modelDisplayName` were built from Grok's docs, and the Grok 2.x
+ * agent-host cases (transcript lines, `usage.json`, the status-bar paint)
+ * follow the contributor's 2.x layout and Cursor's agent-host format.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
@@ -1846,7 +1848,7 @@ describe('createGrokCommandInjectionVerifier (wiring)', () => {
     })).toBe(false);
   });
 
-  it('resolvePath swallows an fs.accessSync throw and returns false instead of throwing', async () => {
+  it('answers false, not a throw, when the transcript existence probe throws', async () => {
     useTempGrokHome();
     const cwd = '/home/dev/exists-throw-project';
     const realAccessSync = fs.accessSync.bind(fs);

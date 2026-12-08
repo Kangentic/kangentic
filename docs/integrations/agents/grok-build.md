@@ -15,6 +15,7 @@ sources:
   - resource: src/main/agent/adapters/grok/session-history-parser.ts
   - resource: src/main/agent/adapters/grok/transcript-parser.ts
   - resource: src/main/agent/adapters/grok/stream-parser.ts
+  - resource: src/main/agent/shared/tui-status-bar.ts
   - resource: src/main/agent/adapters/grok/command-injection-verifier.ts
 ---
 # Grok Build
@@ -78,9 +79,16 @@ trap as Codex's `›`.
 occupancy and the live model come from the agent-host TUI through
 `streamOutput` / `usageFromOutput`. The header paints `17k / 256k`. The
 footer paints `Grok 4.6 (high) · always-approve`. Cursor's `Grok 4.6 · 7.8%`
-is a fallback. That parser emits no events (hooks own those).
-`streamOutput.suppressesPtyFallback` is false so a TUI paint does not turn
-off the PTY tracker Grok needs when project hooks have not loaded.
+is a fallback. The model name is read with the walk Cursor's bar uses
+(`readTuiModelName` in `agent/shared/tui-status-bar.ts`), with the effort word
+dropped. The parser runs on 1.x sessions as well, which paint no such bar, so a
+model name counts only when it is a Grok model (a name that starts with `Grok`,
+or one the models cache lists), and a bare percent counts only beside one: a
+`Coverage · 85%` line in the agent's answer sets nothing. A fraction needs no
+name, since a window under 32k is read as conversation text. That parser emits
+no events (hooks own those). `streamOutput.suppressesPtyFallback` is false so a
+TUI paint does not turn off the PTY tracker Grok needs when project hooks have
+not loaded.
 Three measured semantics are load-bearing: `params._meta.totalTokens` on streaming/tool
 updates is the RUNNING context total (the ContextBar occupancy number);
 `turn_completed.usage` is CUMULATIVE across the session (observed `numTurns: 8`,
@@ -139,8 +147,10 @@ interactive grok session decides it once, which then cascades to every future wo
 **Verification tier: confirm-only.** `chat_history.jsonl` flushes the typed user turn on
 SUBMIT (measured 313ms and 32ms across two runs, against a ~2s turn), so a
 `command-injection` verifier is wired against it (genuine turns have no `synthetic_reason`
-and wrap the text in `<user_query>` tags, which the extractor strips). But records carry no
-timestamps to bound the match window and the resolver has never been proven in-app, so
+and wrap the text in `<user_query>` tags, which the extractor strips). On 2.x it reads the
+agent-host JSONL instead, unwrapping the `<timestamp>` and `<user_query>` tags with Cursor's
+rules. Neither format has a JSON timestamp field to bound the match window, and the resolver
+has never been proven in-app, so
 `canEscalateOnVerificationFailure` is false. `canVerifySlashSubmission` is false (slash
 input runs in the TUI palette and never becomes a chat_history turn - the Codex verdict). That
 flag governs a task's auto_commands only. A task session that changes model or effort
@@ -149,12 +159,16 @@ Grok's own `/model` and `/effort` unverified (see
 [Built from documentation](#built-from-documentation)).
 
 **Other capabilities.** `parseTranscript`, `parseTranscriptWindow` and `readTranscriptPage` read
-`chat_history.jsonl`, the file `locateSessionHistoryFile` names, so the index, the archive and the
-message trail walk the whole conversation and offset the right file. A window counts the lines
-before it, so its uuids match the tail's. The file holds
-`system`/`user`/`assistant`/`reasoning`/`tool_result` records (assistant tool calls in
-`tool_calls[]` with JSON-string `arguments`; no timestamps, so entries get a parse-time
-stamp and synthesized uuids). `transcriptUsage`/`transcriptToolCounts` read `updates.jsonl`
+the file `locateSessionHistoryFile` names: the 2.x agent-host JSONL when it is on disk, else
+`chat_history.jsonl`. So the index, the archive and the message trail walk the whole
+conversation and offset the right file. A window counts the lines before it, so its uuids
+match the tail's. The 1.x file holds `system`/`user`/`assistant`/`reasoning`/`tool_result`
+records (assistant tool calls in `tool_calls[]` with JSON-string `arguments`; no timestamps,
+so entries get a parse-time stamp and synthesized uuids). A 2.x line is parsed with Cursor's
+helpers: a user turn takes its `<timestamp>` clock at minute precision and the assistant
+lines after it carry that clock, and a window or page that opens mid-turn reads the clock from
+before its first line, as Cursor's does. `transcriptUsage` reads `updates.jsonl`, or 2.x
+`usage.json` when there is no 1.x ledger; `transcriptToolCounts` reads `updates.jsonl` only
 (Claude-parity lifetime rollup). `summarize` runs the plain-output print mode
 (`--output-format plain -p`) with the answer run's deny rules (see the [Auto-Name](auto-name.md) table). It names
 its session with `-s <uuid>` and removes that session's folder from `~/.grok/sessions`
@@ -223,7 +237,8 @@ Not supported by the CLI, so not built:
 - **Image paste from a path.** Since 1.0.42, a bracketed paste does not attach images.
 - **A warm answer session.** Headless mode reads no stdin turns. The warm mode is ACP JSON-RPC
   (`grok agent stdio`).
-- **Transcript time scoping.** `chat_history.jsonl` has no timestamps.
+- **Transcript time scoping.** `chat_history.jsonl` has no timestamps, and 2.x keeps its clock
+  in the user line's text, not in a field a page read can probe.
 
 Considered and not built:
 
@@ -281,7 +296,7 @@ A Grok on a remote host over SSH (#913) runs as `grok`, found by the host's logi
 
 - **Synced files.** `remoteFiles()` declares the host's `~/.grok/trusted_folders.toml` (home) and the project's `.grok/config.toml`, `.grok/hooks/kangentic.json` and `.kangentic/grok-wsl-hook.sh` (project). The user's `config.toml` is edited surgically: the managed block is the stdio bridge, with `${KANGENTIC_MCP_BRIDGE_SCRIPT}`, `${KANGENTIC_MCP_URL}` and `${KANGENTIC_MCP_TOKEN}` filled from the session's environment (the script as its path on the host), so no token is in any file. The hooks file calls the script copy by its host path, and the session passes no events path of this computer. When the session releases, the block and the hooks file are removed on the host too, and a `config.toml` Kangentic created is deleted. The script copy stays. Files Kangentic creates are added to the host's `.git/info/exclude`.
 - **Trust** follows the local policy: a task worktree gets its own entry in the host's `trusted_folders.toml`, a decided ancestor needs none, and a project folder is never trusted by Kangentic. A remote project has no task worktrees (every task works in the one project folder), so Kangentic adds no entry on a host and the folder is trusted only when the user answers Grok's prompt in the terminal or has run `grok` there. Grok skips project hooks and MCP in a folder the user has not trusted on the host, so a project folder you have not run `grok` in there once runs on the activity timer without Kangentic's tools. `GROK_HOME` is not honored on a host.
-- **Transcript.** The id is caller-owned, so both files are named at spawn. `remoteTranscriptFiles()` names `chat_history.jsonl` (the Conversation viewer, the index and the archive) and `updates.jsonl` (the token ledger) under `~/.grok/sessions/<cwd key>/<id>/`, in this computer's mirror of the host's home, keyed by the folder on the host ([SSH remote hosts](../../platforms/ssh-remote.md#transcripts)). The live usage reader stays off for a host, and its locator answers at once instead of polling for a file that has not landed.
+- **Transcript.** The id is caller-owned, so every file is named at spawn. `remoteTranscriptFiles()` names the 2.x `~/.grok/agent-host/projects/<slug>/agent-transcripts/<id>/<id>.jsonl` first, then 1.x `chat_history.jsonl` (the Conversation viewer, the index and the archive) and `updates.jsonl` (the token ledger) under `~/.grok/sessions/<cwd key>/<id>/`, in this computer's mirror of the host's home, keyed by the folder on the host ([SSH remote hosts](../../platforms/ssh-remote.md#transcripts)). `usage.json` is rewritten in place and is not copied. The live usage reader stays off for a host, and its locator answers at once instead of polling for a file that has not landed. Occupancy and the live model come from the 2.x status bar instead (`usageFromOutput`).
 - **Unavailable over SSH.** `kangenticMcpBlockedReason` answers nothing for a host, since this computer's mirror of the trust file cannot prove a folder untrusted. A removed worktree's trust entry is not dropped from the host. A title summary and a Knowledge Graph answer do not run on a host.
 
 ## Permission Modes

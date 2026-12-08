@@ -3,7 +3,7 @@ import {
   type UserTurnRecord,
 } from '../../shared/submitted-text-verifier';
 import { locateGrokTranscriptFile } from './session-paths';
-import { extractTextContent, unwrapUserQuery } from './transcript-parser';
+import { extractTextContent, isRecord, unwrapUserQuery } from './transcript-parser';
 import { cursorDisplayedUserText } from '../cursor/transcript-parser';
 import type { SubmissionVerifier } from '../../../../shared/types';
 
@@ -44,11 +44,11 @@ export function extractGrokUserTurn(line: string): UserTurnRecord | null {
   } catch {
     return null;
   }
-  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
-  const record = raw as Record<string, unknown>;
+  if (!isRecord(raw)) return null;
+  const record = raw;
 
-  if (record.role === 'user' && typeof record.message === 'object' && record.message !== null && !Array.isArray(record.message)) {
-    const stored = extractTextContent((record.message as Record<string, unknown>).content);
+  if (record.role === 'user' && isRecord(record.message)) {
+    const stored = extractTextContent(record.message.content);
     if (stored === null) return null;
     const text = cursorDisplayedUserText(stored);
     if (text === null) return null;
@@ -72,17 +72,12 @@ export function extractGrokUserTurn(line: string): UserTurnRecord | null {
  * construction (caller-owned session UUID + cwd), which trivially satisfies
  * the shared wrapper's sync-resolve requirement; existence is probed so the
  * first few hundred milliseconds after spawn read as "not yet seen" rather
- * than an error.
+ * than an error. `locateGrokTranscriptFile` answers a failed probe as null,
+ * so nothing here throws.
  */
 export function createGrokCommandInjectionVerifier(): SubmissionVerifier {
   return createSubmittedTextSubmissionVerifier({
-    resolvePath: (agentSessionId, cwd, place) => {
-      try {
-        return locateGrokTranscriptFile(cwd, agentSessionId, place);
-      } catch {
-        return null;
-      }
-    },
+    resolvePath: (agentSessionId, cwd, place) => locateGrokTranscriptFile(cwd, agentSessionId, place),
     extractUserTurn: extractGrokUserTurn,
   });
 }

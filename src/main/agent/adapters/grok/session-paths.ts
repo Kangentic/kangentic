@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { cliPathForTarget, hostPathForTarget, placeFromStored, type CliPlace } from '../../shared/cli-target';
 import type { StoredCliTarget } from '../../../../shared/types';
+import { cursorProjectSlug } from '../cursor/session-paths';
 
 /**
  * Single source of truth for Grok Build's on-disk layout.
@@ -27,14 +28,15 @@ import type { StoredCliTarget } from '../../../../shared/types';
  *
  * and session totals sit in `~/.grok/agent-host/sessions/<id>/usage.json`
  * (rewritten in place, so an SSH offset-tail must not copy it). The slug is
- * Cursor's: every non-alphanumeric becomes `-`, runs of dashes collapse,
- * dashes at either end drop. `GROK_HOME` overrides `~/.grok` on both
+ * Cursor's (`cursorProjectSlug`): every non-alphanumeric becomes `-`, runs
+ * of dashes collapse, dashes at either end drop. `GROK_HOME` overrides `~/.grok` on both
  * layouts (documented in the 1.x user guide, 17-sessions.md /
  * 21-terminal-support.md).
  *
  * Because GrokAdapter declares `supportsCallerSessionId = true` (Kangentic
- * generates the UUID and passes `-s <uuid>` at spawn), every path here is a
- * deterministic construction - no filesystem scanning or capture race.
+ * generates the UUID and passes `-s <uuid>` at spawn), every path builder here
+ * is a deterministic construction with no capture race. The locators probe
+ * those built paths for existence; only the 1.x fallback scans.
  *
  * A Grok installed in a WSL distro (`place`) keeps all of it in the distro,
  * under the `GROK_HOME` its own shell sets, else the distro's `~/.grok`,
@@ -77,15 +79,6 @@ export function grokChatHistoryPath(cwd: string, agentSessionId: string, place: 
 }
 
 /**
- * Grok 2.x unified project folder name. Same transform Cursor's agent-host
- * uses (`workspace-paths.js`): non-alphanumeric to `-`, collapse runs,
- * drop dashes at either end. Case stays as the working directory was given.
- */
-export function grokAgentHostProjectSlug(cwd: string): string {
-  return cwd.replace(/[^a-zA-Z0-9]/g, '-').replace(/-+/g, '-').replace(/^-+|-+$/g, '');
-}
-
-/**
  * Absolute path of a Grok 2.x conversation JSONL.
  *
  * `~/.grok/agent-host/projects/<slug>/agent-transcripts/<sessionId>/<sessionId>.jsonl`
@@ -104,7 +97,7 @@ export function grokAgentHostTranscriptPath(
     grokHomeDir(place),
     'agent-host',
     'projects',
-    grokAgentHostProjectSlug(cliCwd),
+    cursorProjectSlug(cliCwd),
     'agent-transcripts',
     agentSessionId,
     `${agentSessionId}.jsonl`,
@@ -141,9 +134,7 @@ export function grokTranscriptReadPath(
   agentSessionId: string,
   place: CliPlace | null = null,
 ): string {
-  const agentHost = grokAgentHostTranscriptPath(cwd, agentSessionId, place);
-  if (grokFileExists(agentHost)) return agentHost;
-  return grokChatHistoryPath(cwd, agentSessionId, place);
+  return locateGrokTranscriptFile(cwd, agentSessionId, place) ?? grokChatHistoryPath(cwd, agentSessionId, place);
 }
 
 /**

@@ -9,6 +9,7 @@ sources:
   - resource: src/main/agent/adapters/cursor/project-mcp-config.ts
   - resource: src/main/agent/adapters/cursor/answer-workspace.ts
   - resource: src/main/agent/adapters/cursor/stream-parser.ts
+  - resource: src/main/agent/shared/tui-status-bar.ts
   - resource: src/main/agent/adapters/cursor/session-paths.ts
   - resource: src/main/agent/adapters/cursor/transcript-parser.ts
   - resource: src/main/agent/adapters/cursor/capability-discovery.ts
@@ -242,7 +243,8 @@ missed `stop` leaves the card thinking until the stale-thinking reclaim.
   [Configuration](https://cursor.com/docs/cli/reference/configuration) page lets a project file set
   only permissions), its payload is described only in community copies of Cursor's own skill, and a
   forum report says it replaces the native footer the stream parser reads. Interactive occupancy
-  and the live model are read from the TUI status bar (`Composer 2.5 · 7.8%`) in
+  and the live model are read from the TUI status bar (`Composer 2.5 · 7.8%`) by the shared
+  `TuiStatusBarReader` (`agent/shared/tui-status-bar.ts`, which Grok Build 2.x uses too) in
   `stream-parser.ts`. `agent about` is only the seed until that bar paints.
 - A hook's `transcript_path` is not recorded as the session's reported history path. The reported
   path lives on the session's usage, which only a status line or stream output fills, and neither
