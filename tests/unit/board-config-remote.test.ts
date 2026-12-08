@@ -590,6 +590,27 @@ describe('BoardConfigManager remote team file', () => {
     expect(fs.existsSync(path.join(shellFolder, TEAM_FILE))).toBe(false);
   });
 
+  // What a user loses if this breaks: a Board Profile or a shared shortcut saved on a remote project is
+  // written into the empty shell folder here, and the team's file on the host never gets it.
+  it('sends saved profiles and team shortcuts to the host, and keeps personal shortcuts here', async () => {
+    hostFiles.set(HOST_TEAM_PATH, JSON.stringify(TEAM));
+    manager = new BoardConfigManager({ ephemeral: false });
+    manager.attach('proj-1', shellFolder, fakeWindow() as never);
+    await manager.readyForReconcile();
+    const profile = { id: 'profile-1', name: 'Fast', columns: {} };
+    const shared = { id: 'shared-1', label: 'Shared', command: 'echo shared' };
+    const personal = { id: 'personal-1', label: 'Personal', command: 'echo personal' };
+
+    manager.setBoardProfiles([profile]);
+    manager.setShortcuts([shared], 'team');
+    manager.setShortcuts([personal], 'local');
+
+    await vi.waitFor(() => { expect(writes).toHaveLength(2); });
+    expect(JSON.parse(hostFiles.get(HOST_TEAM_PATH) ?? '{}')).toMatchObject({ profiles: [profile], shortcuts: [shared] });
+    expect(fs.existsSync(path.join(shellFolder, TEAM_FILE))).toBe(false);
+    expect(JSON.parse(fs.readFileSync(path.join(shellFolder, LOCAL_FILE), 'utf-8'))).toEqual({ shortcuts: [personal] });
+  });
+
   // What a user loses if this breaks: a host file holding only whitespace is remembered as "absent", so
   // the next push expects no file, conflicts with the file that is there, and the edit never lands.
   it('keeps a blank host file as the host\'s bytes: no file to read, and a push that expects those bytes', async () => {
