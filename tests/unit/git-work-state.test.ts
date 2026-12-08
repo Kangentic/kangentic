@@ -15,7 +15,7 @@ import { parsePorcelainStatus, readGitWorkDetail, readGitWorkState } from '../..
 import { invalidateRemoteUrlsCache } from '../../src/main/git/git-remotes';
 import { UNNAMED_FORK_REPOSITORY } from '../../src/shared/types';
 import {
-  availableGitActions, commitFileCount, gitNextStep, gitWorkBadge, taskGitBase, type GitWorkPrHead, type GitWorkState,
+  availableGitActions, commitFileCount, gitNextStep, gitWorkBadge, taskGitBase, taskPrHead, type GitWorkPrHead, type GitWorkState,
 } from '../../src/shared/git-work-state';
 
 // The real registry answers unless a case sets a block, which a stand-in host connector would report.
@@ -344,6 +344,33 @@ describe('taskGitBase', () => {
     expect(taskGitBase({ base_branch: 'release', resolved_base_branch: 'develop' }, 'main')).toBe('release');
     expect(taskGitBase({ base_branch: null, resolved_base_branch: 'develop' }, 'main')).toBe('develop');
     expect(taskGitBase({ base_branch: null, resolved_base_branch: null }, 'main')).toBe('main');
+  });
+});
+
+describe('taskPrHead', () => {
+  const task = {
+    pr_state: 'open' as const, pr_head_sha: 'a'.repeat(40), pr_head_local_sha: 'b'.repeat(40), pr_head_branch: 'contrib',
+    pr_head_repository: 'contributor/repo', pr_maintainer_can_push: false,
+  };
+  const noHead = { pr_head_sha: null, pr_head_local_sha: null, pr_head_branch: null, pr_head_repository: null, pr_maintainer_can_push: null };
+
+  it('hands the work state the stored head of a live pull request', () => {
+    const head = { sha: 'a'.repeat(40), localSha: 'b'.repeat(40), branch: 'contrib', repository: 'contributor/repo', maintainerCanPush: false };
+    expect(taskPrHead(task)).toEqual(head);
+    expect(taskPrHead({ ...task, pr_state: 'draft' })).toEqual(head);
+    // A link the host has not answered a state for yet keeps its head.
+    expect(taskPrHead({ ...task, pr_state: null })).toEqual(head);
+  });
+
+  // Work after a merge or a close must not go to the fork, and nothing is left to pull from it.
+  it.each(['merged', 'closed'] as const)('reads a %s pull request as having no head', (prState) => {
+    expect(taskPrHead({ ...task, pr_state: prState })).toBeNull();
+  });
+
+  it('is null with no head read, and kept for a fork known only by its repository', () => {
+    expect(taskPrHead({ ...noHead, pr_state: 'open' })).toBeNull();
+    // Dropping this one would offer Publish branch to origin for a fork's work.
+    expect(taskPrHead({ ...noHead, pr_state: 'open', pr_head_repository: 'contributor/repo' })).toMatchObject({ repository: 'contributor/repo' });
   });
 });
 
