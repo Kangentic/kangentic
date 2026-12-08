@@ -4,10 +4,10 @@
  *
  * Two reasons this matters more than a normal helper:
  *
- *  - It closes the credential path. `ensureGitignore` early-returns when there is no repo,
- *    so a project added to a non-repo leaves `.kangentic/mcp-config.json` - carrying an MCP
- *    auth token - in a directory nothing ignores, waiting for a later `git init` to start
- *    tracking it.
+ *  - It gives `ensureLocalIgnores` a repository whose local exclude file it can seed, so
+ *    `kangentic.local.json` and `.claude/settings.local.json` stay out of git. The folder's
+ *    own `.kangentic/.gitignore` keeps `.kangentic/mcp-config.json`, carrying an MCP auth
+ *    token, ignored with or without a repo.
  *  - It now runs with no confirmation step in front of it. That makes the NESTED-REPO case
  *    the sharp edge: `isGitRepo` only looks for `.git` in that exact folder, so a
  *    subdirectory of someone's real repository reads as "not a repo". Initialising there

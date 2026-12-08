@@ -4,6 +4,7 @@ title: Board basics
 description: "First launch and the welcome screen, the seven default columns, the Quick Find search palette (Ctrl+Shift+F, #42 ticket search) and filter popover, kangentic.json team sharing, the app rail, the project sidebar, announcements, the status bar and the npx kangentic CLI."
 tags: [board, sidebar, search, columns]
 sources:
+  - resource: src/main/ipc/helpers/project-setup.ts
   - resource: src/renderer/components/layout/WelcomeScreen.tsx
   - resource: src/renderer/components/layout/welcome-readiness.ts
   - resource: src/renderer/components/search/SearchPalette.tsx
@@ -30,7 +31,9 @@ The welcome screen also detects Git and your installed agent CLIs, showing each 
 
 On subsequent launches, Kangentic automatically re-opens the last activated project so you pick up right where you left off. If you launch with the `--cwd` flag, that path takes priority.
 
-When a project is opened, Kangentic initializes a `.kangentic/` directory inside the project folder (auto-added to `.gitignore`) and creates a board with default columns. A folder where Kangentic cannot write to `.kangentic/` is not added. Adding one from the app shows a toast, and passing one with `--cwd` opens the app with no project.
+When a project is opened, Kangentic initializes a `.kangentic/` directory inside the project folder and creates a board with default columns. A folder where Kangentic cannot write to `.kangentic/` is not added. Adding one from the app shows a toast, and passing one with `--cwd` opens the app with no project.
+
+Kangentic never edits your repository's `.gitignore`. The `.kangentic/` folder carries a `.gitignore` of its own, and the first open adds `.kangentic/`, `.claude/settings.local.json` and `kangentic.local.json` to the clone's `.git/info/exclude`, which git never commits and which covers every task worktree. Kangentic writes that block once, so a personal file you delete from it stays deleted. Delete the block's `# kangentic: local project files` line too and the next open adds the block again. Some agents add `.kangentic/` back when they start, because their hooks keep a copy there.
 
 ## Default Columns
 
@@ -115,7 +118,7 @@ The sync runs both ways. Opening a project also reads an existing `kangentic.jso
 
 ### Personal Overrides
 
-Create a `kangentic.local.json` in the project root for personal customizations (column colors, icons, extra columns). This file is auto-added to `.gitignore` and merges on top of the team config.
+Create a `kangentic.local.json` in the project root for personal customizations (column colors, icons, extra columns). Kangentic keeps this file out of git through the clone's `.git/info/exclude`, and it merges on top of the team config.
 
 ### Applying Changes
 

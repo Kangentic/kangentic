@@ -39,6 +39,8 @@ const { callOrder, state } = vi.hoisted(() => ({
   callOrder: [] as string[],
   state: {
     existingPaths: new Set<string>(),
+    /** Text `readFileSync` returns, by path. */
+    fileContents: new Map<string, string>(),
     /** The project's board tasks, as the repository lists them. */
     tasks: [] as Array<{ id: string; worktree_path: string | null; session_id: string | null }>,
     /** Folders under `.kangentic/worktrees` that no board task names. */
@@ -51,6 +53,23 @@ const { callOrder, state } = vi.hoisted(() => ({
 const deleteRemovedWorktreesNowMock = vi.hoisted(() =>
   vi.fn<(projectPath: string) => Promise<void>>(async () => {}),
 );
+
+const readFileTrackingMock = vi.hoisted(() =>
+  vi.fn<(cwd: string, relativePath: string) => Promise<'tracked' | 'untracked' | 'unknown'>>(async () => 'untracked'),
+);
+
+const removeLocalGitExcludeBlockMock = vi.hoisted(() =>
+  vi.fn<(directory: string, marker: string, patterns: string[]) => void>(() => {}),
+);
+
+// What git says about kangentic.json, the gate in front of its unlink, and a
+// recorder for the exclude cleanup (a no-op here, since /mock holds no repo).
+// The rest of the module stays real.
+vi.mock('../../src/main/agent/shared/git-exclude', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/main/agent/shared/git-exclude')>()),
+  readFileTracking: readFileTrackingMock,
+  removeLocalGitExcludeBlock: removeLocalGitExcludeBlockMock,
+}));
 
 const discardProjectSparesMock = vi.hoisted(() =>
   vi.fn<(context: unknown, projectPath: string, tasks: unknown) => Promise<void>>(async () => {}),
@@ -68,6 +87,18 @@ vi.mock('../../src/main/git/original-fs', () => ({
       error.code = 'ENOENT';
       throw error;
     }),
+    // File contents by path, so the project's tracked .gitignore can be given
+    // text the retired cleanup would have filtered and rewritten.
+    readFileSync: vi.fn((target: string) => {
+      const content = state.fileContents.get(target);
+      if (content === undefined) {
+        const error = new Error('ENOENT') as NodeJS.ErrnoException;
+        error.code = 'ENOENT';
+        throw error;
+      }
+      return content;
+    }),
+    writeFileSync: vi.fn(),
     // No `.claude/` directory: step 4 skips its removal.
     readdirSync: vi.fn((target: string) => {
       if (target.endsWith('worktrees')) return state.unlistedWorktrees;
@@ -162,7 +193,7 @@ vi.mock('../../src/main/config/apply-runtime-config', () => ({
 }));
 
 vi.mock('../../src/main/ipc/helpers', () => ({
-  ensureGitignore: vi.fn(async () => {}),
+  ensureLocalIgnores: vi.fn(async () => {}),
   reapTaskLeftovers: vi.fn(async () => ({ tasksLeftRunningInWorktree: new Set<string>() })),
   leftoverSweepOptions: vi.fn(() => ({ stoppingEnabled: () => true, onReport: () => {} })),
 }));
@@ -237,8 +268,10 @@ vi.mock('../../src/main/workflows/workflow-agent', async (importOriginal) => ({
 import { cleanupProject } from '../../src/main/ipc/handlers/projects';
 import { clearWorktreeLinks } from '../../src/main/git/worktree-links';
 import { isGitRepo, isInsideWorktree } from '../../src/main/git/git-checks';
+import originalFs from '../../src/main/git/original-fs';
 import { prepareWorktreeForRemoval } from '../../src/main/git/worktree-manager';
 import { reapTaskLeftovers } from '../../src/main/ipc/helpers';
+import { PROJECT_EXCLUDE_MARKER, PROJECT_EXCLUDE_PATTERNS } from '../../src/main/ipc/helpers/project-setup';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
 
 const PROJECT_ID = 'project-1';
@@ -276,6 +309,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   callOrder.length = 0;
   state.existingPaths.clear();
+  state.fileContents.clear();
   state.tasks = [];
   state.unlistedWorktrees = [];
   state.removalOptions.clear();
@@ -463,5 +497,102 @@ describe('cleanupProject discards the project spare worktrees', () => {
     expect(discardProjectSparesMock).not.toHaveBeenCalled();
     // The rest of the delete still ran.
     expect(callOrder).toContain(KANGENTIC_REMOVAL);
+  });
+});
+
+describe('cleanupProject removes its exclude block and leaves the tracked .gitignore alone', () => {
+  const GITIGNORE_PATH = path.join(PROJECT_PATH, '.gitignore');
+  const TEAM_FILE = path.join(PROJECT_PATH, 'kangentic.json');
+
+  it('removes Kangentic\'s block from .git/info/exclude once, for the project path', async () => {
+    await cleanupProject(makeContext(), PROJECT_ID, PROJECT_PATH);
+
+    expect(removeLocalGitExcludeBlockMock).toHaveBeenCalledTimes(1);
+    expect(removeLocalGitExcludeBlockMock).toHaveBeenCalledWith(
+      PROJECT_PATH,
+      PROJECT_EXCLUDE_MARKER,
+      PROJECT_EXCLUDE_PATTERNS,
+    );
+  });
+
+  it('touches neither the exclude file nor kangentic.json when the project path is itself a worktree', async () => {
+    vi.mocked(isInsideWorktree).mockReturnValue(true);
+    state.existingPaths.add(TEAM_FILE);
+
+    await cleanupProject(makeContext(), PROJECT_ID, PROJECT_PATH);
+
+    expect(removeLocalGitExcludeBlockMock).not.toHaveBeenCalled();
+    expect(readFileTrackingMock).not.toHaveBeenCalled();
+    const unlinkedPaths = vi.mocked(originalFs.unlinkSync).mock.calls.map(([target]) => String(target));
+    expect(unlinkedPaths).not.toContain(TEAM_FILE);
+    // The DB files are removed whatever the project is, so only the project's own files count.
+    expect(unlinkedPaths.filter((target) => target.startsWith(PROJECT_PATH))).toEqual([]);
+  });
+
+  it('never reads, rewrites or deletes the tracked .gitignore, even one holding a .kangentic/ line', async () => {
+    // The retired cleanup read this file, dropped the .kangentic lines and
+    // rewrote it (or unlinked it when nothing was left). The mocks let that
+    // path run, so the absence of a write below is not vacuous.
+    state.existingPaths.add(GITIGNORE_PATH);
+    state.fileContents.set(GITIGNORE_PATH, '.kangentic/\nnode_modules/\n');
+
+    await cleanupProject(makeContext(), PROJECT_ID, PROJECT_PATH);
+
+    const writtenPaths = vi.mocked(originalFs.writeFileSync).mock.calls.map(([target]) => String(target));
+    const unlinkedPaths = vi.mocked(originalFs.unlinkSync).mock.calls.map(([target]) => String(target));
+    const readPaths = vi.mocked(originalFs.readFileSync).mock.calls.map(([target]) => String(target));
+    expect(writtenPaths.filter((target) => target.endsWith('.gitignore'))).toEqual([]);
+    expect(unlinkedPaths.filter((target) => target.endsWith('.gitignore'))).toEqual([]);
+    expect(readPaths.filter((target) => target.endsWith('.gitignore'))).toEqual([]);
+  });
+});
+
+describe('cleanupProject keeps a kangentic.json the team committed', () => {
+  const TEAM_FILE = path.join(PROJECT_PATH, 'kangentic.json');
+  const LOCAL_FILE = path.join(PROJECT_PATH, 'kangentic.local.json');
+
+  function unlinkedPaths(): string[] {
+    return vi.mocked(originalFs.unlinkSync).mock.calls.map(([target]) => String(target));
+  }
+
+  beforeEach(() => {
+    state.existingPaths.add(TEAM_FILE);
+    readFileTrackingMock.mockReset();
+  });
+
+  it('leaves kangentic.json in place when git tracks it, and still removes kangentic.local.json', async () => {
+    readFileTrackingMock.mockResolvedValueOnce('tracked');
+
+    await cleanupProject(makeContext(), PROJECT_ID, PROJECT_PATH);
+
+    expect(readFileTrackingMock).toHaveBeenCalledWith(PROJECT_PATH, 'kangentic.json');
+    expect(unlinkedPaths()).not.toContain(TEAM_FILE);
+    expect(unlinkedPaths()).toContain(LOCAL_FILE);
+  });
+
+  it('leaves kangentic.json in place when git cannot answer', async () => {
+    readFileTrackingMock.mockResolvedValueOnce('unknown');
+
+    await cleanupProject(makeContext(), PROJECT_ID, PROJECT_PATH);
+
+    expect(unlinkedPaths()).not.toContain(TEAM_FILE);
+  });
+
+  it('removes a kangentic.json git does not track', async () => {
+    readFileTrackingMock.mockResolvedValueOnce('untracked');
+
+    await cleanupProject(makeContext(), PROJECT_ID, PROJECT_PATH);
+
+    expect(unlinkedPaths()).toContain(TEAM_FILE);
+    expect(unlinkedPaths()).toContain(LOCAL_FILE);
+  });
+
+  it('asks git nothing when there is no kangentic.json', async () => {
+    state.existingPaths.delete(TEAM_FILE);
+
+    await cleanupProject(makeContext(), PROJECT_ID, PROJECT_PATH);
+
+    expect(readFileTrackingMock).not.toHaveBeenCalled();
+    expect(unlinkedPaths()).not.toContain(TEAM_FILE);
   });
 });

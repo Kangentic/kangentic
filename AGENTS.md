@@ -153,8 +153,9 @@ source file maps to.
   system tiers and why: [docs/settings/settings-panel.md](docs/settings/settings-panel.md).
 
 ### Per-Project Directory
-All runtime data lives under `<project>/.kangentic/` (auto-added to `.gitignore` on project
-open):
+All runtime data lives under `<project>/.kangentic/`, which ignores itself through its own
+`.gitignore`. Kangentic never edits the repo's tracked `.gitignore`; its local paths go in
+`.git/info/exclude`, once:
 - `config.json` - project config overrides
 - `sessions/<claudeSessionId>/` - per-session files (`settings.json`, `status.json`, `activity.json`)
 - `worktrees/<slug>/` - git worktree checkouts

@@ -1,255 +1,364 @@
 /**
- * Unit tests for ensureGitignore() in src/main/ipc/helpers/project-setup.ts.
+ * Unit tests for ensureLocalIgnores() in src/main/ipc/helpers/project-setup.ts,
+ * and the exclude helpers it and the project delete use
+ * (src/main/agent/shared/git-exclude.ts).
  *
- * The generic project-open helper adds three universal Kangentic entries:
- *   1. .kangentic/
- *   2. .claude/settings.local.json
- *   3. kangentic.local.json
+ * Opening a project used to append three lines to the repository's TRACKED
+ * .gitignore on every open and switch, so a user who reverted the edit got it
+ * back the next time they looked at the board, and `git status` was never
+ * clean. These tests run real git against temp repositories and pin:
+ *   - the tracked .gitignore is never written, and `git status` stays clean;
+ *   - the three local paths are ignored through `.git/info/exclude`, and a
+ *     worktree inherits that;
+ *   - a line the user deletes from the exclude block stays deleted;
+ *   - `.kangentic/` (which holds the MCP token) stays ignored through its own
+ *     `.kangentic/.gitignore` whatever happens to the exclude file.
  *
- * The OpenCode activity plugin entry (.opencode/plugins/kangentic-activity.js)
- * is intentionally NOT written here - it is added lazily by the OpenCode
- * adapter's buildHooks() at spawn time, so projects that never use OpenCode
- * never receive a stray ignore line. See opencode-hook-manager.test.ts for
- * that behavior.
- *
- * ensureGitignore is async (its git tracked-file probe must not block the
- * project-open critical path) and never rejects.
+ * The OpenCode activity plugin entry is added lazily by the OpenCode adapter at
+ * spawn time, never here; opencode-hook-manager.test.ts covers that.
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { execSync } from 'node:child_process';
-import { ensureGitignore } from '../../src/main/ipc/helpers/project-setup';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { ensureLocalGitExcludes } from '../../src/main/agent/shared/git-exclude';
+import {
+  ensureLocalIgnores,
+  KANGENTIC_FOLDER_GITIGNORE,
+  PROJECT_EXCLUDE_MARKER,
+  PROJECT_EXCLUDE_PATTERNS,
+  removeLocalIgnores,
+} from '../../src/main/ipc/helpers/project-setup';
 
 let tempDir: string;
+let repoDir: string;
 
-/**
- * Run a git command in the temp directory using execSync. Git must be on PATH;
- * CI and developer machines always have it.
- */
-function git(args: string): void {
-  execSync(`git -C "${tempDir}" ${args}`, {
-    stdio: 'ignore',
-    env: {
-      ...process.env,
-      // Suppress editor prompts and make commits deterministic.
-      GIT_AUTHOR_NAME: 'Test',
-      GIT_AUTHOR_EMAIL: 'test@example.com',
-      GIT_COMMITTER_NAME: 'Test',
-      GIT_COMMITTER_EMAIL: 'test@example.com',
-    },
-  });
+const GIT_ENV = {
+  ...process.env,
+  GIT_AUTHOR_NAME: 'Test',
+  GIT_AUTHOR_EMAIL: 'test@example.com',
+  GIT_COMMITTER_NAME: 'Test',
+  GIT_COMMITTER_EMAIL: 'test@example.com',
+};
+
+/** Run git in `cwd` and return its stdout. Git must be on PATH (CI and dev machines have it). */
+function git(cwd: string, args: string[]): string {
+  return execFileSync('git', args, { cwd, env: GIT_ENV, encoding: 'utf-8', stdio: ['ignore', 'pipe', 'ignore'] });
 }
 
-function gitignorePath(): string {
-  return path.join(tempDir, '.gitignore');
+/** Whether git ignores `relativePath` in `cwd` (`git check-ignore` exits 0 when it does). */
+function isIgnored(cwd: string, relativePath: string): boolean {
+  return spawnSync('git', ['check-ignore', '-q', '--', relativePath], { cwd, env: GIT_ENV }).status === 0;
 }
 
-function readGitignore(): string {
-  return fs.readFileSync(gitignorePath(), 'utf-8');
+function writeFile(relativePath: string, content: string, root: string = repoDir): void {
+  const target = path.join(root, relativePath);
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  fs.writeFileSync(target, content);
+}
+
+function excludePath(): string {
+  return path.join(repoDir, '.git', 'info', 'exclude');
+}
+
+function readExclude(): string {
+  return fs.existsSync(excludePath()) ? fs.readFileSync(excludePath(), 'utf-8') : '';
+}
+
+function excludeLines(): string[] {
+  return readExclude().split('\n').map((line) => line.trim());
+}
+
+/** The three local files a project open leaves on disk, MCP token included. */
+function writeLocalFiles(root: string = repoDir): void {
+  writeFile(path.join('.kangentic', 'mcp-config.json'), '{"token":"secret"}\n', root);
+  writeFile('kangentic.local.json', '{}\n', root);
+  writeFile(path.join('.claude', 'settings.local.json'), '{}\n', root);
 }
 
 beforeEach(() => {
   tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'kangtest-project-setup-'));
+  repoDir = path.join(tempDir, 'repo');
+  fs.mkdirSync(repoDir);
 });
 
 afterEach(() => {
   fs.rmSync(tempDir, { recursive: true, force: true });
 });
 
-// ── Helper constants for all four expected entries ─────────────────────────
+describe('ensureLocalIgnores in a git repository', () => {
+  const TEAM_GITIGNORE = 'node_modules/\ndist/\n';
 
-const EXPECTED_ENTRIES = [
-  '.kangentic/',
-  '.claude/settings.local.json',
-  'kangentic.local.json',
-];
-
-const OPENCODE_PLUGIN_ENTRY = '.opencode/plugins/kangentic-activity.js';
-
-// ── Tests ──────────────────────────────────────────────────────────────────
-
-describe('ensureGitignore', () => {
-  describe('when the directory is a git repository', () => {
-    beforeEach(() => {
-      // ensureGitignore early-returns when isGitRepo() returns false.
-      // isGitRepo() checks for a `.git` directory, so a real `git init` is needed.
-      git('init -b main');
-    });
-
-    it('creates a .gitignore containing all three expected entries', async () => {
-      await ensureGitignore(tempDir);
-
-      expect(fs.existsSync(gitignorePath())).toBe(true);
-      const content = readGitignore();
-      for (const entry of EXPECTED_ENTRIES) {
-        expect(content).toContain(entry);
-      }
-    });
-
-    it('contains .kangentic/ entry', async () => {
-      await ensureGitignore(tempDir);
-      expect(readGitignore()).toContain('.kangentic/');
-    });
-
-    it('contains .claude/settings.local.json entry', async () => {
-      await ensureGitignore(tempDir);
-      expect(readGitignore()).toContain('.claude/settings.local.json');
-    });
-
-    it('contains kangentic.local.json entry', async () => {
-      await ensureGitignore(tempDir);
-      expect(readGitignore()).toContain('kangentic.local.json');
-    });
-
-    it('does NOT add the OpenCode plugin entry (added lazily by buildHooks instead)', async () => {
-      // Regression guard for the unconditional-append bug: projects that
-      // never use OpenCode must not get a stray .opencode/plugins/... line
-      // in their .gitignore on every project open.
-      await ensureGitignore(tempDir);
-
-      const content = readGitignore();
-      const occurrences = content
-        .split('\n')
-        .filter((line) => line.trim() === OPENCODE_PLUGIN_ENTRY);
-      expect(occurrences).toHaveLength(0);
-    });
-
-    describe('idempotence', () => {
-      it('does not duplicate entries on repeated calls', async () => {
-        await ensureGitignore(tempDir);
-        await ensureGitignore(tempDir);
-
-        const content = readGitignore();
-        for (const entry of EXPECTED_ENTRIES) {
-          // Count occurrences of each entry - must be exactly 1.
-          const occurrences = content.split('\n').filter((line) => line.trim() === entry);
-          expect(occurrences).toHaveLength(1);
-        }
-      });
-
-      it('calling five times does not grow the file beyond one copy of each entry', async () => {
-        for (let callIndex = 0; callIndex < 5; callIndex++) {
-          await ensureGitignore(tempDir);
-        }
-
-        const lines = readGitignore().split('\n').filter((line) => line.trim() !== '');
-        // The number of non-empty lines should equal the number of distinct entries
-        // plus any user lines (none here) - not 5x the entries.
-        const entryLines = lines.filter((line) => EXPECTED_ENTRIES.includes(line.trim()));
-        expect(entryLines).toHaveLength(EXPECTED_ENTRIES.length);
-      });
-    });
-
-    describe('preservation of existing user content', () => {
-      it('keeps pre-existing user lines when appending kangentic entries', async () => {
-        const userContent = 'node_modules/\ndist/\n*.log\n';
-        fs.writeFileSync(gitignorePath(), userContent);
-
-        await ensureGitignore(tempDir);
-
-        const content = readGitignore();
-        // User lines must survive.
-        expect(content).toContain('node_modules/');
-        expect(content).toContain('dist/');
-        expect(content).toContain('*.log');
-        // Kangentic entries must also be present.
-        for (const entry of EXPECTED_ENTRIES) {
-          expect(content).toContain(entry);
-        }
-      });
-
-      it('does not overwrite a pre-existing .kangentic/ entry with slash variant', async () => {
-        // Users may write `.kangentic` without a trailing slash - both forms
-        // are treated as already-covered by ensureGitignore.
-        fs.writeFileSync(gitignorePath(), '.kangentic\n');
-
-        await ensureGitignore(tempDir);
-
-        const content = readGitignore();
-        // Should still contain the other two entries.
-        expect(content).toContain('.claude/settings.local.json');
-        expect(content).toContain('kangentic.local.json');
-        // Must not have added a duplicate .kangentic/ line.
-        const kangenticLines = content.split('\n').filter(
-          (line) => line.trim() === '.kangentic' || line.trim() === '.kangentic/',
-        );
-        expect(kangenticLines).toHaveLength(1);
-      });
-
-      it('does not duplicate entries that already exist in the user .gitignore', async () => {
-        // Pre-seed all three entries plus a user line.
-        const preSeeded = [
-          '# my project',
-          '.kangentic/',
-          '.claude/settings.local.json',
-          'kangentic.local.json',
-          '',
-        ].join('\n');
-        fs.writeFileSync(gitignorePath(), preSeeded);
-
-        await ensureGitignore(tempDir);
-
-        const content = readGitignore();
-        for (const entry of EXPECTED_ENTRIES) {
-          const occurrences = content.split('\n').filter((line) => line.trim() === entry);
-          expect(occurrences).toHaveLength(1);
-        }
-      });
-    });
-
-    describe('isFileTracked true-branch: .claude/settings.local.json already committed', () => {
-      it('does not append .claude/settings.local.json to .gitignore when the file is already tracked by git', async () => {
-        // Neutralize the host's global git excludes (a Claude Code dev
-        // machine's ~/.config/git/ignore commonly has
-        // `**/.claude/settings.local.json`), so `git add` below reliably
-        // tracks the fixture instead of silently skipping a globally-ignored
-        // path. Mirrors worktree-claude-dirs.test.ts's setup.
-        git(`config core.excludesFile "${path.join(tempDir, 'no-global-excludes')}"`);
-
-        const claudeDir = path.join(tempDir, '.claude');
-        fs.mkdirSync(claudeDir, { recursive: true });
-        fs.writeFileSync(path.join(claudeDir, 'settings.local.json'), '{}\n');
-        git('add .claude/settings.local.json');
-        git('commit -m "chore: track settings.local.json"');
-
-        await ensureGitignore(tempDir);
-
-        // Red-green: fails if isFileTracked's true result is ignored or
-        // inverted, which would append the line even though the file is
-        // already committed to the team's history.
-        const content = fs.existsSync(gitignorePath()) ? readGitignore() : '';
-        const settingsLines = content
-          .split('\n')
-          .filter((line) => line.trim() === '.claude/settings.local.json');
-        expect(settingsLines).toHaveLength(0);
-
-        // The other two universal entries are unaffected by the tracked-file
-        // check and are still added.
-        expect(content).toContain('.kangentic/');
-        expect(content).toContain('kangentic.local.json');
-      });
-    });
+  beforeEach(() => {
+    git(repoDir, ['init', '-b', 'main']);
+    // The host's global excludes (a Claude Code machine often ignores
+    // `**/.claude/settings.local.json`) would hide a miss here.
+    git(repoDir, ['config', 'core.excludesFile', path.join(tempDir, 'no-global-excludes')]);
+    writeFile('.gitignore', TEAM_GITIGNORE);
+    writeFile('README.md', 'readme\n');
+    git(repoDir, ['add', '.']);
+    git(repoDir, ['commit', '-m', 'initial']);
   });
 
-  describe('when the directory is NOT a git repository', () => {
-    it('leaves the filesystem untouched (no .gitignore is created)', async () => {
-      // tempDir has no .git directory - isGitRepo() returns false.
-      await ensureGitignore(tempDir);
+  it('leaves the tracked .gitignore untouched and git status clean', async () => {
+    writeLocalFiles();
 
-      expect(fs.existsSync(gitignorePath())).toBe(false);
-    });
+    await ensureLocalIgnores(repoDir);
 
-    it('never rejects', async () => {
-      await expect(ensureGitignore(tempDir)).resolves.toBeUndefined();
-    });
+    expect(fs.readFileSync(path.join(repoDir, '.gitignore'), 'utf-8')).toBe(TEAM_GITIGNORE);
+    expect(git(repoDir, ['status', '--porcelain'])).toBe('');
+  });
 
-    it('does not create any files in the directory', async () => {
-      const beforeEntries = fs.readdirSync(tempDir);
-      await ensureGitignore(tempDir);
-      const afterEntries = fs.readdirSync(tempDir);
-      expect(afterEntries).toEqual(beforeEntries);
-    });
+  it('ignores all three local paths', async () => {
+    writeLocalFiles();
+
+    await ensureLocalIgnores(repoDir);
+
+    expect(isIgnored(repoDir, path.join('.kangentic', 'mcp-config.json'))).toBe(true);
+    expect(isIgnored(repoDir, 'kangentic.local.json')).toBe(true);
+    expect(isIgnored(repoDir, '.claude/settings.local.json')).toBe(true);
+  });
+
+  it('writes the exclude block once, however often it runs', async () => {
+    for (let callIndex = 0; callIndex < 3; callIndex++) {
+      await ensureLocalIgnores(repoDir);
+    }
+
+    const lines = excludeLines();
+    expect(lines.filter((line) => line === PROJECT_EXCLUDE_MARKER)).toHaveLength(1);
+    for (const pattern of PROJECT_EXCLUDE_PATTERNS) {
+      expect(lines.filter((line) => line === pattern)).toHaveLength(1);
+    }
+  });
+
+  it('does not re-add a line the user deleted from the block', async () => {
+    await ensureLocalIgnores(repoDir);
+    const withoutLocalFile = readExclude()
+      .split('\n')
+      .filter((line) => line.trim() !== 'kangentic.local.json')
+      .join('\n');
+    fs.writeFileSync(excludePath(), withoutLocalFile);
+
+    await ensureLocalIgnores(repoDir);
+
+    expect(excludeLines()).not.toContain('kangentic.local.json');
+    writeLocalFiles();
+    expect(git(repoDir, ['status', '--porcelain'])).toContain('kangentic.local.json');
+  });
+
+  it('keeps .kangentic/ and its MCP token ignored with every exclude line removed', async () => {
+    await ensureLocalIgnores(repoDir);
+    fs.writeFileSync(excludePath(), `${PROJECT_EXCLUDE_MARKER}\n`);
+
+    await ensureLocalIgnores(repoDir);
+
+    writeLocalFiles();
+    expect(isIgnored(repoDir, path.join('.kangentic', 'mcp-config.json'))).toBe(true);
+    expect(git(repoDir, ['status', '--porcelain'])).not.toContain('.kangentic');
+  });
+
+  it('rewrites .kangentic/.gitignore when it is missing or changed', async () => {
+    const folderIgnore = path.join(repoDir, '.kangentic', '.gitignore');
+    await ensureLocalIgnores(repoDir);
+    fs.writeFileSync(folderIgnore, 'something else\n');
+
+    await ensureLocalIgnores(repoDir);
+    expect(fs.readFileSync(folderIgnore, 'utf-8')).toBe(KANGENTIC_FOLDER_GITIGNORE);
+
+    fs.rmSync(folderIgnore);
+    await ensureLocalIgnores(repoDir);
+    expect(fs.readFileSync(folderIgnore, 'utf-8')).toBe(KANGENTIC_FOLDER_GITIGNORE);
+  });
+
+  it('keeps showing changes to a .claude/settings.local.json the team committed', async () => {
+    writeFile(path.join('.claude', 'settings.local.json'), '{}\n');
+    git(repoDir, ['add', '.claude/settings.local.json']);
+    git(repoDir, ['commit', '-m', 'track settings.local.json']);
+
+    await ensureLocalIgnores(repoDir);
+    writeFile(path.join('.claude', 'settings.local.json'), '{"changed":true}\n');
+
+    expect(git(repoDir, ['status', '--porcelain'])).toContain('.claude/settings.local.json');
+  });
+
+  it('covers a worktree through the repository common exclude file', async () => {
+    await ensureLocalIgnores(repoDir);
+    const worktreeDir = path.join(tempDir, 'worktree');
+    git(repoDir, ['worktree', 'add', '-b', 'feature', worktreeDir]);
+
+    writeLocalFiles(worktreeDir);
+
+    // The worktree's committed .gitignore lists none of the three, so the
+    // common exclude file is the only thing hiding them.
+    expect(git(worktreeDir, ['status', '--porcelain'])).toBe('');
+    expect(fs.existsSync(path.join(repoDir, '.git', 'worktrees', 'worktree', 'info', 'exclude'))).toBe(false);
+  });
+
+  it('keeps lines the exclude file already had', async () => {
+    fs.mkdirSync(path.dirname(excludePath()), { recursive: true });
+    fs.writeFileSync(excludePath(), '*.secret');
+
+    await ensureLocalIgnores(repoDir);
+
+    const lines = excludeLines();
+    expect(lines[0]).toBe('*.secret');
+    expect(lines).toContain(PROJECT_EXCLUDE_MARKER);
+  });
+});
+
+describe('the project exclude block, edge cases', { timeout: 30_000 }, () => {
+  const AGENT_PATTERN = '.gemini/settings.json';
+
+  beforeEach(() => {
+    git(repoDir, ['init', '-b', 'main']);
+    git(repoDir, ['config', 'core.excludesFile', path.join(tempDir, 'no-global-excludes')]);
+    writeFile('README.md', 'readme\n');
+    git(repoDir, ['add', '.']);
+    git(repoDir, ['commit', '-m', 'initial']);
+  });
+
+  function expectProjectBlockOnce(): void {
+    const lines = excludeLines();
+    expect(lines.filter((line) => line === PROJECT_EXCLUDE_MARKER)).toHaveLength(1);
+    for (const pattern of PROJECT_EXCLUDE_PATTERNS) {
+      expect(lines.filter((line) => line === pattern)).toHaveLength(1);
+    }
+  }
+
+  it('writes the block back once when the user deleted the marker and the patterns', async () => {
+    await ensureLocalIgnores(repoDir);
+    fs.writeFileSync(excludePath(), '*.secret\n');
+
+    await ensureLocalIgnores(repoDir);
+    await ensureLocalIgnores(repoDir);
+
+    expectProjectBlockOnce();
+    expect(excludeLines()).toContain('*.secret');
+  });
+
+  it('seeds the project block into a file that already holds the agent marker and an agent pattern', async () => {
+    ensureLocalGitExcludes(repoDir, [AGENT_PATTERN]);
+    expect(readExclude()).toContain('# kangentic:');
+
+    await ensureLocalIgnores(repoDir);
+
+    expectProjectBlockOnce();
+    expect(excludeLines()).toContain(AGENT_PATTERN);
+  });
+
+  it('writes a worktree path into the common exclude file, never a per-worktree one', async () => {
+    const worktreeDir = path.join(tempDir, 'worktree');
+    git(repoDir, ['worktree', 'add', '-b', 'feature', worktreeDir]);
+
+    await ensureLocalIgnores(worktreeDir);
+
+    expectProjectBlockOnce();
+    expect(fs.existsSync(path.join(repoDir, '.git', 'worktrees', 'worktree', 'info', 'exclude'))).toBe(false);
+  });
+
+  it('removeLocalIgnores keeps the user\'s own copy of a pattern outside the block', async () => {
+    fs.mkdirSync(path.dirname(excludePath()), { recursive: true });
+    fs.writeFileSync(excludePath(), 'kangentic.local.json\n*.secret\n');
+    await ensureLocalIgnores(repoDir);
+
+    removeLocalIgnores(repoDir);
+
+    expect(readExclude()).toBe('kangentic.local.json\n*.secret\n');
+  });
+
+  it('removeLocalIgnores leaves agent lines that follow the block', async () => {
+    await ensureLocalIgnores(repoDir);
+    ensureLocalGitExcludes(repoDir, [AGENT_PATTERN]);
+
+    removeLocalIgnores(repoDir);
+
+    const lines = excludeLines();
+    expect(lines).not.toContain(PROJECT_EXCLUDE_MARKER);
+    for (const pattern of PROJECT_EXCLUDE_PATTERNS) {
+      expect(lines).not.toContain(pattern);
+    }
+    expect(lines).toContain(AGENT_PATTERN);
+  });
+
+  it('removeLocalIgnores leaves a file with no block byte-identical and creates none', () => {
+    fs.mkdirSync(path.dirname(excludePath()), { recursive: true });
+    fs.writeFileSync(excludePath(), '*.secret');
+
+    removeLocalIgnores(repoDir);
+
+    expect(readExclude()).toBe('*.secret');
+
+    fs.rmSync(excludePath());
+    removeLocalIgnores(repoDir);
+    expect(fs.existsSync(excludePath())).toBe(false);
+  });
+
+  it('treats a CRLF exclude file as already seeded and removes its block cleanly', async () => {
+    fs.mkdirSync(path.dirname(excludePath()), { recursive: true });
+    const crlfBlock = [PROJECT_EXCLUDE_MARKER, ...PROJECT_EXCLUDE_PATTERNS].map((line) => `${line}\r\n`).join('');
+    fs.writeFileSync(excludePath(), `*.secret\r\n${crlfBlock}`);
+
+    await ensureLocalIgnores(repoDir);
+    expect(readExclude()).toBe(`*.secret\r\n${crlfBlock}`);
+
+    removeLocalIgnores(repoDir);
+    expect(readExclude()).toBe('*.secret\r\n');
+  });
+
+  it('does not throw and writes no marker when the exclude path cannot be read as a file', async () => {
+    fs.rmSync(excludePath(), { force: true });
+    fs.mkdirSync(excludePath(), { recursive: true });
+    // Reading a directory fails (EISDIR) on every platform git runs on; guard the premise anyway.
+    let readFails = false;
+    try {
+      fs.readFileSync(excludePath(), 'utf-8');
+    } catch {
+      readFails = true;
+    }
+    if (!readFails) return;
+
+    await expect(ensureLocalIgnores(repoDir)).resolves.toBeUndefined();
+    expect(() => ensureLocalGitExcludes(repoDir, [AGENT_PATTERN])).not.toThrow();
+
+    expect(fs.statSync(excludePath()).isDirectory()).toBe(true);
+    expect(fs.readdirSync(excludePath())).toEqual([]);
+    expect(fs.readFileSync(path.join(repoDir, '.kangentic', '.gitignore'), 'utf-8')).toBe(KANGENTIC_FOLDER_GITIGNORE);
+  });
+});
+
+describe('ensureLocalIgnores outside a git repository', () => {
+  it('writes .kangentic/.gitignore and nothing git-related', async () => {
+    await ensureLocalIgnores(repoDir);
+
+    expect(fs.readFileSync(path.join(repoDir, '.kangentic', '.gitignore'), 'utf-8')).toBe(KANGENTIC_FOLDER_GITIGNORE);
+    expect(fs.existsSync(path.join(repoDir, '.gitignore'))).toBe(false);
+    expect(fs.existsSync(path.join(repoDir, '.git'))).toBe(false);
+  });
+
+  it('never rejects when the project folder is gone, and does not recreate it', async () => {
+    const missingProject = path.join(tempDir, 'missing', 'project');
+
+    await expect(ensureLocalIgnores(missingProject)).resolves.toBeUndefined();
+
+    expect(fs.existsSync(path.join(tempDir, 'missing'))).toBe(false);
+  });
+});
+
+describe('removeLocalIgnores, as a project delete uses it', () => {
+  it('removes Kangentic block lines and keeps the rest of the exclude file', async () => {
+    git(repoDir, ['init', '-b', 'main']);
+    fs.mkdirSync(path.dirname(excludePath()), { recursive: true });
+    fs.writeFileSync(excludePath(), '*.secret\n');
+    await ensureLocalIgnores(repoDir);
+
+    removeLocalIgnores(repoDir);
+
+    expect(readExclude()).toBe('*.secret\n');
+  });
+
+  it('does nothing outside a git repository', () => {
+    expect(() => removeLocalIgnores(repoDir)).not.toThrow();
+    expect(fs.existsSync(path.join(repoDir, '.git'))).toBe(false);
   });
 });
