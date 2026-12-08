@@ -113,6 +113,8 @@ test.describe('Local artifacts', () => {
       await page.locator('[data-testid="swimlane"]').locator(`text=${title}`).first().click();
       const dialog = page.locator('[data-testid="task-detail-dialog"]');
       await dialog.waitFor({ state: 'visible', timeout: 5000 });
+      // A narrow header folds the Artifacts button into the menu, so the window takes the full width.
+      await dialog.locator('[data-testid="task-detail-maximize"]').click();
       await dialog.locator('[data-testid="artifacts-view-toggle"]').click();
       await expect(dialog.locator('[data-testid="artifacts-view-empty"]')).toBeVisible();
 

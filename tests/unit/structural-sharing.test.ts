@@ -129,6 +129,19 @@ describe('applyStructuralSharing: issue links (#1317)', () => {
   });
 });
 
+describe('applyStructuralSharing: local artifacts', () => {
+  const saved = (latestVersion: number): NonNullable<Task['local_artifacts']> => [
+    { id: 'art-pricing', name: 'Pricing', kind: 'page', latestVersion, originalKind: null, updatedAt: '2026-12-01T00:00:00.000Z' },
+  ];
+
+  it('keeps the reference for an identical list and takes the new one after a save', () => {
+    const previous = makeTask({ local_artifacts: saved(1) });
+    expect(applyStructuralSharing([previous], [makeTask({ local_artifacts: saved(1) })])[0]).toBe(previous);
+    const next = makeTask({ local_artifacts: saved(2) });
+    expect(applyStructuralSharing([previous], [next])[0]).toBe(next);
+  });
+});
+
 describe('applyStructuralSharing', () => {
   it('reuses previous task reference when fields are identical', () => {
     const previous = makeTask();

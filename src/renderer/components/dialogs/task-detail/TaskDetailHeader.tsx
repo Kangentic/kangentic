@@ -321,8 +321,10 @@ export function TaskDetailHeader({
     const specs: HeaderPillSpec[] = [];
     // The Artifacts view (#1370), on every task: it is where an agent's pages
     // and canvases show, where a person starts one, and where the task's links
-    // are listed. It replaced the header's link menu.
-    specs.push({ id: 'artifacts-view', priority: 32 });
+    // are listed. It replaced the header's link menu. It folds after Conversation
+    // and before Browser: on every task, a higher rank takes the room of a button
+    // the task already had.
+    specs.push({ id: 'artifacts-view', priority: 19 });
     if (terminalFind.available) specs.push({ id: 'find', priority: 22 });
     if (task.worktree_path || projectPath) specs.push({ id: 'folder', priority: 40 });
     // A workflow task's route and blockers, kept above Changes: it is the one

@@ -114,6 +114,13 @@ vi.mock('../../src/main/agent/commands/task-commands', () => ({
   handleMoveTaskToProject: mockHandleMoveTaskToProject,
 }));
 
+// The move tool asks the disk about local artifacts before it calls the handler.
+// This suite's contexts have no database, and mcp-move-task-to-project.test.ts
+// covers the refusal itself.
+vi.mock('../../src/main/agent/commands/artifact-commands', () => ({
+  localArtifactsMoveRefusal: vi.fn(async (): Promise<string | null> => null),
+}));
+
 // These tests are about ARGUMENT WIRING, not override validity, and the real
 // validator probes the machine's installed agent CLIs - which would make
 // "is claude-opus-4-8 a known model" depend on the developer's machine and
