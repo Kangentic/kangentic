@@ -17,7 +17,15 @@ import { createGrokCommandInjectionVerifier } from './command-injection-verifier
 import { discoverGrokCapabilities } from './capability-discovery';
 import { ensureAnswerHomeTrust, ensureWorktreeTrust, isFolderTrusted, removeWorktreeTrust } from './trust-manager';
 import { migrateGrokProjectData } from './project-relocation';
-import { grokChatHistoryPath, grokSessionDir, grokUpdatesJsonlPath } from './session-paths';
+import {
+  grokAgentHostTranscriptPath,
+  grokChatHistoryPath,
+  grokSessionDir,
+  grokTranscriptReadPath,
+  grokUpdatesJsonlPath,
+  locateGrokTranscriptFile,
+} from './session-paths';
+import { GrokTuiParser } from './stream-parser';
 import { runCliPrintSummarize, buildSummarizePrompt } from '../../shared/auto-name';
 import {
   runCliPrintAnswer,
@@ -52,6 +60,7 @@ import type {
   AgentCapabilities,
   TranscriptUsage,
   TranscriptToolCounts,
+  SessionUsagePatch,
 } from '../../../../shared/types';
 import { ActivityDetection } from '../../../../shared/types';
 
@@ -131,16 +140,21 @@ export class GrokAdapter implements AgentAdapter {
   /** On a host over SSH the CLI is `grok` from the host's own login PATH (#913). */
   readonly remoteCliName = 'grok';
   /**
-   * The conversation's transcript on a host over SSH (#913): the two files Grok appends to in
-   * `~/.grok/sessions/<cwd key>/<id>/`, in this computer's mirror of the host's home. `chat_history.jsonl`
-   * is what the viewer, the index and the archive read, and `updates.jsonl` is what the usage ledger reads.
-   * The id is caller-owned, so both are named at spawn, and the key comes from the folder as the host
-   * names it. The live telemetry reader stays off for a host (it polls for a file that has not landed).
+   * The conversation's transcript on a host over SSH (#913), in this computer's mirror of the
+   * host's home. Grok 2.x unified appends Cursor-format JSONL under
+   * `~/.grok/agent-host/projects/<slug>/agent-transcripts/<id>/`. Grok 1.x still appends
+   * `chat_history.jsonl` and `updates.jsonl` under `~/.grok/sessions/<cwd key>/<id>/`. Both
+   * generations are named at spawn (the id is caller-owned) so a host on either layout is
+   * copied; a missing file simply never sends chunks. `usage.json` and `grok-session-model`
+   * are rewritten in place and are not tailed. The live telemetry reader stays off for a
+   * host (it polls for a file that has not landed); occupancy and the live model come from
+   * the TUI status bar instead (`streamOutput` / `usageFromOutput`).
    */
   remoteTranscriptFiles(options: { agentSessionId: string; cwd: string; cliTarget: StoredCliTarget }): readonly string[] {
     const place = placeFromStored(options.cliTarget);
     if (place?.kind !== 'ssh') return [];
     return [
+      grokAgentHostTranscriptPath(options.cwd, options.agentSessionId, place),
       grokChatHistoryPath(options.cwd, options.agentSessionId, place),
       grokUpdatesJsonlPath(options.cwd, options.agentSessionId, place),
     ];
@@ -274,7 +288,13 @@ export class GrokAdapter implements AgentAdapter {
    *   running context total, cumulative cost) plus idempotent activity
    *   hints as a hook backstop. It deliberately emits NO tool events -
    *   hooks own those, and a second emitter would double-count
-   *   ToolStart/ToolEnd pairs in the engine.
+   *   ToolStart/ToolEnd pairs in the engine. Off for an SSH host (the
+   *   file lives there).
+   * - streamOutput: Grok 2.x unified paints Cursor's agent-host status
+   *   bar (`Grok 4.6 · 7.8%`). Occupancy and the live model come from
+   *   that paint. No events: hooks own those. `suppressesPtyFallback`
+   *   is false so a TUI paint does not turn off the PTY tracker Grok
+   *   needs when project hooks have not loaded.
    * - sessionId: omitted entirely - the UUID is caller-owned (`-s` at
    *   spawn), so there is nothing to capture.
    */
@@ -291,6 +311,10 @@ export class GrokAdapter implements AgentAdapter {
       locate: GrokSessionHistoryParser.locate,
       parse: GrokSessionHistoryParser.parse,
       isFullRewrite: false,
+    },
+    streamOutput: {
+      createParser: () => new GrokTuiParser(),
+      suppressesPtyFallback: false,
     },
   };
 
@@ -328,21 +352,15 @@ export class GrokAdapter implements AgentAdapter {
    * store would falsely skip the migration and `--resume` would start
    * empty.
    *
-   * It names `chat_history.jsonl`, the file `parseTranscriptWindow` walks:
-   * the index, the archive and the message trail size and offset the file
-   * this returns, and offsets into one file are wrong for the other. Both
-   * live in the one session folder, so the existence answers do not change
-   * for a conversation that had a turn. Telemetry still tails
-   * `updates.jsonl` through `runtime.sessionHistory`'s own locator.
+   * It names the file `parseTranscriptWindow` walks: the 2.x agent-host
+   * JSONL when that file is on disk, else 1.x `chat_history.jsonl`. The
+   * index, the archive and the message trail size and offset the file this
+   * returns, and offsets into one file are wrong for the other. Telemetry
+   * still tails `updates.jsonl` through `runtime.sessionHistory`'s own
+   * locator (off for an SSH host).
    */
   async locateSessionHistoryFile(agentSessionId: string, cwd: string, place?: CliPlace | null): Promise<string | null> {
-    const expectedPath = grokChatHistoryPath(cwd, agentSessionId, place ?? null);
-    try {
-      fs.accessSync(expectedPath);
-      return expectedPath;
-    } catch {
-      return null;
-    }
+    return locateGrokTranscriptFile(cwd, agentSessionId, place ?? null);
   }
 
   async parseTranscript(agentSessionId: string, cwd: string, place?: CliPlace | null): Promise<ParsedTranscript> {
@@ -350,9 +368,10 @@ export class GrokAdapter implements AgentAdapter {
   }
 
   /**
-   * One bounded window of `chat_history.jsonl`, so the conversation index and
-   * the transcript archive cover the whole conversation rather than its tail.
-   * Grok reports no usage per line, so the attribution carry is not used.
+   * One bounded window of the conversation JSONL, so the conversation index
+   * and the transcript archive cover the whole conversation rather than its
+   * tail. Grok reports no usage per line, so the attribution carry is not
+   * used.
    */
   async parseTranscriptWindow(
     agentSessionId: string,
@@ -362,7 +381,12 @@ export class GrokAdapter implements AgentAdapter {
     _attributedMessageIds?: Set<string>,
     place?: CliPlace | null,
   ): Promise<ParsedTranscriptWindow> {
-    return parseGrokTranscriptWindow(agentSessionId, grokChatHistoryPath(cwd, agentSessionId, place ?? null), startByte, maxBytes);
+    return parseGrokTranscriptWindow(
+      agentSessionId,
+      grokTranscriptReadPath(cwd, agentSessionId, place ?? null),
+      startByte,
+      maxBytes,
+    );
   }
 
   /** One page of the transcript's history for the Conversation viewer. */
@@ -372,7 +396,17 @@ export class GrokAdapter implements AgentAdapter {
     request: TranscriptPageReadRequest,
     place?: CliPlace | null,
   ): Promise<TranscriptPageReadResult> {
-    return readGrokTranscriptPage(agentSessionId, grokChatHistoryPath(cwd, agentSessionId, place ?? null), request);
+    return readGrokTranscriptPage(agentSessionId, grokTranscriptReadPath(cwd, agentSessionId, place ?? null), request);
+  }
+
+  /**
+   * Occupancy and live model from a chunk of Grok 2.x unified's TUI. A
+   * take-back feeds the current screen, which still holds `Grok 4.6 · 7.8%`
+   * while the agent is quiet. Events in the chunk are ignored: they already
+   * happened, and this parser emits none.
+   */
+  usageFromOutput(data: string): SessionUsagePatch | null {
+    return new GrokTuiParser().parseTelemetry(data)?.usage ?? null;
   }
 
   /**

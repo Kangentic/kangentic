@@ -23,6 +23,8 @@ import { buildGrokHooks, writeHooksFile, removeHooksFile } from '../../src/main/
 import { writeMcpConfig, removeMcpConfig } from '../../src/main/agent/adapters/grok/mcp-config';
 import type { CliPlace } from '../../src/main/agent/shared/cli-target';
 import {
+  grokAgentHostTranscriptPath,
+  grokAgentHostUsageJsonPath,
   grokChatHistoryPath,
   grokSessionDir,
   grokUpdatesJsonlPath,
@@ -1321,6 +1323,61 @@ describe('parseGrokTranscript', () => {
     expect(sourcePath).toBeNull();
   });
 
+  it('parses a Grok 2.x unified agent-host JSONL, unwrapping timestamp and user_query', async () => {
+    const home = useTempGrokHome();
+    const cwd = '/home/dev/project';
+    const filePath = grokAgentHostTranscriptPath(cwd, SESSION_ID);
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    const records = [
+      {
+        role: 'user',
+        message: {
+          content: [{
+            type: 'text',
+            text: '<timestamp>Monday, Aug 24, 2026, 3:16 PM (UTC+8)</timestamp>\n<user_query>\nfix the bug\n</user_query>',
+          }],
+        },
+      },
+      {
+        role: 'assistant',
+        message: {
+          content: [
+            { type: 'text', text: 'On it.' },
+            { type: 'tool_use', id: 'call-1', name: 'read_file', input: { target_file: 'a.ts' } },
+          ],
+        },
+      },
+    ];
+    fs.writeFileSync(filePath, records.map((record) => JSON.stringify(record)).join('\n'));
+
+    const { entries, sourcePath } = await parseGrokTranscript(SESSION_ID, cwd);
+    expect(sourcePath).toBe(filePath);
+    expect(sourcePath).toContain(home);
+    expect(entries).toHaveLength(2);
+    expect(entries[0]).toMatchObject({ kind: 'user', text: 'fix the bug', tsPrecision: 'minute' });
+    expect(entries[1]).toMatchObject({ kind: 'assistant', uuid: `${SESSION_ID}:1` });
+    const assistantEntry = entries[1] as { blocks: Array<{ type: string }> };
+    expect(assistantEntry.blocks.map((block) => block.type)).toEqual(['text', 'tool_use']);
+  });
+
+  it('prefers the 2.x agent-host JSONL when both generations are on disk', async () => {
+    useTempGrokHome();
+    const cwd = '/home/dev/project';
+    const agentHost = grokAgentHostTranscriptPath(cwd, SESSION_ID);
+    const chatHistory = grokChatHistoryPath(cwd, SESSION_ID);
+    fs.mkdirSync(path.dirname(agentHost), { recursive: true });
+    fs.mkdirSync(path.dirname(chatHistory), { recursive: true });
+    fs.writeFileSync(agentHost, `${JSON.stringify({
+      role: 'user',
+      message: { content: [{ type: 'text', text: '<user_query>\nfrom 2.x\n</user_query>' }] },
+    })}\n`);
+    fs.writeFileSync(chatHistory, `${JSON.stringify({ type: 'user', content: '<user_query>\nfrom 1.x\n</user_query>' })}\n`);
+
+    const { entries, sourcePath } = await parseGrokTranscript(SESSION_ID, cwd);
+    expect(sourcePath).toBe(agentHost);
+    expect(entries[0]).toMatchObject({ kind: 'user', text: 'from 2.x' });
+  });
+
   it('keeps the raw arguments string when a tool call carries malformed JSON', async () => {
     const home = useTempGrokHome();
     const cwd = '/home/dev/malformed-args-project';
@@ -1572,6 +1629,21 @@ describe('grokTranscriptUsage / grokTranscriptToolCounts', () => {
     expect(usage).toBeNull();
   });
 
+  it('reads Grok 2.x usage.json when updates.jsonl is absent', async () => {
+    const home = useTempGrokHome();
+    const usagePath = grokAgentHostUsageJsonPath(SESSION_ID);
+    fs.mkdirSync(path.dirname(usagePath), { recursive: true });
+    fs.writeFileSync(usagePath, JSON.stringify({
+      primaryModelId: 'grok-4.6',
+      totalInputTokens: 1200,
+      totalOutputTokens: 340,
+    }));
+
+    const usage = await grokTranscriptUsage(SESSION_ID, '/home/dev/project');
+    expect(usage).toEqual({ inputTokens: 1200, outputTokens: 340 });
+    expect(usagePath).toContain(home);
+  });
+
   it('grokTranscriptToolCounts returns null when the updates file is missing', async () => {
     // A missing file is a distinct code path from "file exists with zero
     // tool_call records" (covered below): streamJsonlRecords resolves
@@ -1693,6 +1765,19 @@ describe('extractGrokUserTurn', () => {
     expect(extractGrokUserTurn(line)).toEqual({ timestampMs: null, text: '/code-review' });
   });
 
+  it('extracts a Grok 2.x user turn, stripping timestamp and user_query', () => {
+    const line = JSON.stringify({
+      role: 'user',
+      message: {
+        content: [{
+          type: 'text',
+          text: '<timestamp>Monday, Aug 24, 2026, 3:16 PM (UTC+8)</timestamp>\n<user_query>\nrun the tests\n</user_query>',
+        }],
+      },
+    });
+    expect(extractGrokUserTurn(line)).toEqual({ timestampMs: null, text: 'run the tests' });
+  });
+
   it('rejects synthetic context records and non-user records', () => {
     expect(extractGrokUserTurn(JSON.stringify({ type: 'user', synthetic_reason: 'system_reminder', content: { type: 'text', text: 'x' } }))).toBeNull();
     expect(extractGrokUserTurn(JSON.stringify({ type: 'assistant', content: 'hello' }))).toBeNull();
@@ -1761,20 +1846,21 @@ describe('createGrokCommandInjectionVerifier (wiring)', () => {
     })).toBe(false);
   });
 
-  it('resolvePath swallows an fs.existsSync throw and returns false instead of throwing', async () => {
+  it('resolvePath swallows an fs.accessSync throw and returns false instead of throwing', async () => {
     useTempGrokHome();
     const cwd = '/home/dev/exists-throw-project';
-    const realExistsSync = fs.existsSync;
-    // Throw ONLY for the chat_history.jsonl probe resolvePath performs, so
-    // this actually exercises resolvePath's own try/catch rather than
-    // passing vacuously off some unrelated existsSync call elsewhere in the
+    const realAccessSync = fs.accessSync.bind(fs);
+    // Throw for both generation probes locateGrokTranscriptFile performs, so
+    // this actually exercises the existence helper's own try/catch rather than
+    // passing vacuously off some unrelated accessSync call elsewhere in the
     // verifier chain.
-    const existsSyncSpy = vi.spyOn(fs, 'existsSync').mockImplementation((...args: Parameters<typeof fs.existsSync>) => {
+    const accessSyncSpy = vi.spyOn(fs, 'accessSync').mockImplementation((...args: Parameters<typeof fs.accessSync>) => {
       const [target] = args;
-      if (String(target).includes('chat_history.jsonl')) {
+      const targetPath = String(target);
+      if (targetPath.includes('agent-transcripts') || targetPath.includes('chat_history.jsonl')) {
         throw new Error('EPERM: simulated permission failure');
       }
-      return realExistsSync(...args);
+      return realAccessSync(...args);
     });
 
     const verifier = createGrokCommandInjectionVerifier();
@@ -1788,8 +1874,8 @@ describe('createGrokCommandInjectionVerifier (wiring)', () => {
     });
 
     expect(result).toBe(false);
-    expect(existsSyncSpy.mock.calls.some((call) => String(call[0]).includes('chat_history.jsonl'))).toBe(true);
-    existsSyncSpy.mockRestore();
+    expect(accessSyncSpy.mock.calls.some((call) => String(call[0]).includes('chat_history.jsonl'))).toBe(true);
+    accessSyncSpy.mockRestore();
   });
 });
 
@@ -2481,6 +2567,67 @@ describe('GrokAdapter.locateSessionHistoryFile (strict cwd-scoped probe)', () =>
     fs.writeFileSync(updatesPath, '');
 
     expect(await adapter.locateSessionHistoryFile(SESSION_ID, cwd)).toBeNull();
+  });
+
+  it('returns the 2.x agent-host JSONL when that file exists', async () => {
+    const home = useTempGrokHome();
+    const adapter = new GrokAdapter();
+    const cwd = '/home/dev/probe-project';
+    const agentHost = grokAgentHostTranscriptPath(cwd, SESSION_ID);
+    fs.mkdirSync(path.dirname(agentHost), { recursive: true });
+    fs.writeFileSync(agentHost, '');
+
+    const located = await adapter.locateSessionHistoryFile(SESSION_ID, cwd);
+    expect(located).toBe(agentHost);
+    expect(located).toContain(home);
+  });
+
+  it('prefers the 2.x agent-host JSONL when 1.x chat_history.jsonl is also present', async () => {
+    useTempGrokHome();
+    const adapter = new GrokAdapter();
+    const cwd = '/home/dev/probe-project';
+    const agentHost = grokAgentHostTranscriptPath(cwd, SESSION_ID);
+    const chatHistory = grokChatHistoryPath(cwd, SESSION_ID);
+    fs.mkdirSync(path.dirname(agentHost), { recursive: true });
+    fs.mkdirSync(path.dirname(chatHistory), { recursive: true });
+    fs.writeFileSync(agentHost, '');
+    fs.writeFileSync(chatHistory, '');
+
+    expect(await adapter.locateSessionHistoryFile(SESSION_ID, cwd)).toBe(agentHost);
+  });
+});
+
+describe('GrokAdapter.usageFromOutput', () => {
+  const adapter = new GrokAdapter();
+
+  it('reads occupancy and the live model from a TUI status bar, and emits no events', () => {
+    useTempGrokHome();
+    expect(adapter.runtime.streamOutput?.suppressesPtyFallback).toBe(false);
+    const usage = adapter.usageFromOutput!('thinking...\nGrok 4.6 \u00b7 9.2% \u00b7 1 file edited\n');
+    expect(usage?.contextWindow?.usedPercentage).toBe(9.2);
+    expect(usage?.model).toEqual({
+      id: 'Grok 4.6',
+      displayName: 'Grok 4.6',
+      reportedByAgent: true,
+    });
+  });
+
+  it('resolves a TUI display name to the models-cache id when the cache names it', () => {
+    const home = useTempGrokHome();
+    fs.writeFileSync(path.join(home, 'models_cache.json'), JSON.stringify({
+      models: { 'grok-4.6': { info: { id: 'grok-4.6', name: 'Grok 4.6', context_window: 500000 } } },
+    }));
+
+    const usage = adapter.usageFromOutput!('Grok 4.6 \u00b7 7.8%\n');
+    expect(usage?.model).toEqual({
+      id: 'grok-4.6',
+      displayName: 'Grok 4.6',
+      reportedByAgent: true,
+    });
+  });
+
+  it('returns null when the chunk names no occupancy', () => {
+    expect(adapter.usageFromOutput!('ready\n')).toBeNull();
   });
 });
 
