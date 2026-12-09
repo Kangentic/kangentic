@@ -616,7 +616,7 @@ msgstr "A Kangentic nem ismeri a(z) „{agentName}” ügynököt."
 #: src/main/config/board-config-manager.ts
 #, fuzzy
 msgid "kangentic.json could not be read, so board edits are not saved to it until it is fixed. {reason}"
-msgstr "A kangentic.json nem olvasható, ezért a tábla módosításai a javításáig nem lesznek belementve. {reason}"
+msgstr "A kangentic.json nem olvasható, ezért a tábla módosításai a javításáig nem kerülnek mentésre a fájlba. {reason}"
 
 #: src/main/config/board-config/config-helpers.ts
 #, fuzzy
@@ -676,7 +676,7 @@ msgstr "A kangentic.json nem definiál oszlopokat."
 #: src/main/config/board-config-manager.ts
 #, fuzzy
 msgid "kangentic.json holds automations this build cannot read, so board edits are not saved to it until the file is fixed."
-msgstr "A kangentic.json olyan automatizálásokat tartalmaz, amelyeket ez a build nem tud beolvasni, ezért a tábla módosításai a fájl javításáig nem lesznek belementve."
+msgstr "A kangentic.json olyan automatizálásokat tartalmaz, amelyeket ez a build nem tud beolvasni, ezért a tábla módosításai a fájl javításáig nem kerülnek mentésre a fájlba."
 
 #: src/main/config/board-config/apply-config.ts
 #, fuzzy
@@ -815,7 +815,7 @@ msgstr "Nincs kapcsolat a Trellóval. A csatlakozáshoz kattintson a „Trello c
 #: src/main/boards/adapters/obsidian/vault-reader.ts
 #, fuzzy
 msgid "Not in a vault: {folder}"
-msgstr "Nem tárolóban van: {folder}"
+msgstr "Nincs Obsidian-tárolóban: {folder}"
 
 #: src/main/window-open-policy.ts
 #, fuzzy

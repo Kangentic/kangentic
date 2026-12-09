@@ -30,7 +30,7 @@ msgstr "{columnName} liegt nicht auf der Route von {label}, die von {routeFirst}
 #: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "{columnName} runs in plan mode, so a Wait there is manual plan approval. Pass planApproval \"manual\", or take {columnName} out of wait."
-msgstr "{columnName} läuft im Planmodus, daher ist ein Wait dort eine manuelle Planfreigabe. Übergeben Sie planApproval „manual“ oder entfernen Sie {columnName} aus wait."
+msgstr "{columnName} läuft im Planmodus, daher ist ein Wait dort eine manuelle Plangenehmigung. Übergeben Sie planApproval „manual“ oder entfernen Sie {columnName} aus wait."
 
 #: src/shared/workflows/workflow-waiting.ts
 #, fuzzy
@@ -40,7 +40,7 @@ msgstr "{count, plural, one {Blockiert durch # Aufgabe...} other {Blockiert durc
 #: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "{label} has passed {columnName}. Its plan approval can no longer change."
-msgstr "{label} hat {columnName} bereits durchlaufen. Die Planfreigabe kann nicht mehr geändert werden."
+msgstr "{label} hat {columnName} bereits durchlaufen. Die Plangenehmigung kann nicht mehr geändert werden."
 
 #: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
@@ -70,7 +70,7 @@ msgstr "{label} ist erledigt und bleibt im Workflow."
 #: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "{label} is done. Its plan approval can no longer change."
-msgstr "{label} ist erledigt. Die Planfreigabe kann nicht mehr geändert werden."
+msgstr "{label} ist erledigt. Die Plangenehmigung kann nicht mehr geändert werden."
 
 #: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
@@ -110,7 +110,7 @@ msgstr "{label} ist gesperrt, solange {workflowTitle} läuft."
 #: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "{label} is not in a workflow. Its column's Plan approval decides; change that with kangentic_update_column."
-msgstr "{label} gehört zu keinem Workflow. Die Planfreigabe der Spalte entscheidet; ändern Sie sie mit kangentic_update_column."
+msgstr "{label} gehört zu keinem Workflow. Die Plangenehmigung der Spalte entscheidet; ändern Sie sie mit kangentic_update_column."
 
 #: src/shared/automations/automation-describe.ts
 #, fuzzy
@@ -485,7 +485,7 @@ msgstr "Fokussiert die Board-Suche oder öffnet die Schnellsuche, wenn das Board
 #: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "Follows {columnName}. A task has one plan approval."
-msgstr "Folgt auf {columnName}. Eine Aufgabe hat nur eine Planfreigabe."
+msgstr "Folgt auf {columnName}. Eine Aufgabe hat nur eine Plangenehmigung."
 
 #: src/shared/automations/automation-describe.ts
 #, fuzzy

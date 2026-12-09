@@ -268,7 +268,7 @@ msgstr "命令終端機 {slotNumber}"
 #: src/shared/board/board-prompts.ts
 #, fuzzy
 msgid "Compare the agent, model and effort each column runs with what its tasks needed. Use Kangentic's usage and task stats for cost, time, turns and outcome by column and model. Point out where a cheaper model or lower effort would likely do as well, and where tasks struggled and need more, with the numbers behind each. If there is too little history, recommend settings from best practices for the kind of work each column does, and tell me to run this again once more tasks have gone through. Change nothing until I approve."
-msgstr "比較每個欄所用的代理程式、模型和投入程度，與其任務實際所需是否相符。使用 Kangentic 的用量與任務統計資料，依欄和模型檢視成本、時間、回合數和結果。指出哪些地方改用較便宜的模型或較低的投入程度可能也能做得一樣好，哪些地方的任務執行吃力而需要更多資源，並逐項附上數據佐證。如果歷程記錄太少，請依據最佳做法，針對每個欄的工作類型建議設定，並告訴我在更多任務完成流程後再執行一次。在我核准之前，不要變更任何內容。"
+msgstr "比較每個欄所用的代理、模型和投入程度，與其任務實際所需是否相符。使用 Kangentic 的用量與任務統計資料，依欄和模型檢視成本、時間、回合數和結果。指出哪些地方改用較便宜的模型或較低的投入程度可能也能做得一樣好，哪些地方的任務執行吃力而需要更多資源，並逐項附上數據佐證。如果歷程記錄太少，請依據最佳做法，針對每個欄的工作類型建議設定，並告訴我在更多任務完成流程後再執行一次。在我核准之前，不要變更任何內容。"
 
 #: src/shared/usage-stats/background-call-jobs.ts
 msgid "Condition checks"
@@ -448,22 +448,22 @@ msgstr "放棄前等待"
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Go to the next running agent or Command Terminal terminal in this project."
-msgstr "前往此專案中下一個執行中的代理程式或命令終端機的終端機。"
+msgstr "前往此專案中下一個執行中的代理或命令終端機的終端機。"
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Go to the next running agent or Command Terminal terminal, switching project when it is in another."
-msgstr "前往下一個執行中的代理程式或命令終端機的終端機，若位於其他專案則切換專案。"
+msgstr "前往下一個執行中的代理或命令終端機的終端機，若位於其他專案則切換專案。"
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Go to the previous running agent or Command Terminal terminal in this project."
-msgstr "前往此專案中上一個執行中的代理程式或命令終端機的終端機。"
+msgstr "前往此專案中上一個執行中的代理或命令終端機的終端機。"
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Go to the previous running agent or Command Terminal terminal, switching project when it is in another."
-msgstr "前往上一個執行中的代理程式或命令終端機的終端機，若位於其他專案則切換專案。"
+msgstr "前往上一個執行中的代理或命令終端機的終端機，若位於其他專案則切換專案。"
 
 #: src/shared/automations/automation-manifest.ts
 msgctxt "automation field"
@@ -554,7 +554,7 @@ msgstr "連結"
 #: src/shared/board/board-prompts.ts
 #, fuzzy
 msgid "Look through my past conversations in this project for messages I send again and again, worded the same or nearly so. Leave out anything a column automation or an agent command already does. Recommend up to five prompts to save, each with a name, the message and how often I sent something like it. If there is too little history, suggest prompts that suit this board and repository from best practices, and tell me to run this again once I have more conversations. Save only the ones I pick."
-msgstr "查看我過去在此專案中的對話，找出我一再傳送、用字相同或幾乎相同的訊息。排除欄自動化或代理程式命令已能處理的內容。建議最多五個值得儲存的提示，每個都附上名稱、訊息內容，以及我傳送類似訊息的頻率。如果歷程記錄太少，請依據最佳做法建議適合此看板和存放庫的提示，並告訴我在累積更多對話後再執行一次。只儲存我選擇的提示。"
+msgstr "查看我過去在此專案中的對話，找出我一再傳送、用字相同或幾乎相同的訊息。排除欄自動化或代理命令已能處理的內容。建議最多五個值得儲存的提示，每個都附上名稱、訊息內容，以及我傳送類似訊息的頻率。如果歷程記錄太少，請依據最佳做法建議適合此看板和存放庫的提示，並告訴我在累積更多對話後再執行一次。只儲存我選擇的提示。"
 
 #: src/shared/templates/task-template-vars.ts
 msgid "Main project checkout path. Always the base repo, even when the task has a worktree."
@@ -702,12 +702,12 @@ msgstr "通知「{title}」"
 #: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "Notifies you on the desktop and your phone."
-msgstr "在桌面和手機上通知您。"
+msgstr "在桌面和手機上通知你。"
 
 #: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "Notifies you on the desktop and your phone. Opening it opens the task."
-msgstr "在桌面和手機上通知您。開啟通知即可開啟任務。"
+msgstr "在桌面和手機上通知你。開啟通知即可開啟任務。"
 
 #: src/shared/automations/automation-manifest.ts
 msgid "Notify me"
@@ -997,7 +997,7 @@ msgstr "重新啟動 Kangentic"
 #: src/shared/board/board-prompts.ts
 #, fuzzy
 msgid "Review how this project's board is set up and how work moves through it. Use Kangentic's tools to read the columns with their automations and agent settings, and the recent tasks: where they moved, stalled or came back. Recommend changes to columns and automations, each with the evidence behind it. If the board has too little history to judge, recommend from best practices and from this repository's own scripts, tests and CI, and tell me to run this again once more tasks have gone through. Change nothing until I approve, then make the changes I approve."
-msgstr "檢閱此專案看板的設定方式，以及工作在其中的流動情形。使用 Kangentic 的工具讀取各欄及其自動化和代理程式設定，以及最近的任務：它們移到哪裡、在哪裡停滯或被退回。建議欄和自動化的變更，並逐項附上依據。如果看板的歷程記錄太少而無法判斷，請依據最佳做法以及此存放庫本身的指令碼、測試和 CI 提出建議，並告訴我在更多任務完成流程後再執行一次。在我核准之前，不要變更任何內容；核准後，再進行我核准的變更。"
+msgstr "檢閱此專案看板的設定方式，以及工作在其中的流動情形。使用 Kangentic 的工具讀取各欄及其自動化和代理設定，以及最近的任務：它們移到哪裡、在哪裡停滯或被退回。建議欄和自動化的變更，並逐項附上依據。如果看板的歷程記錄太少而無法判斷，請依據最佳做法以及此存放庫本身的指令碼、測試和 CI 提出建議，並告訴我在更多任務完成流程後再執行一次。在我核准之前，不要變更任何內容；核准後，再進行我核准的變更。"
 
 #: src/shared/board/board-prompts.ts
 #, fuzzy
@@ -1016,7 +1016,7 @@ msgstr "檢閱最新的變更，並修正發現的問題"
 #: src/shared/board/board-prompts.ts
 #, fuzzy
 msgid "Review this project's backlog and the tasks waiting in To Do. For each item, check the repository, its history and any linked issue or pull request for whether the work is already done, no longer applies, repeats another item, or lacks what an agent needs to start. Recommend keep, update (with the new wording), merge, promote or remove for each, and say why. If there are only a few items, review those, suggest how to write items an agent can start from, and tell me to run this again as the backlog grows. Change nothing until I approve."
-msgstr "檢閱此專案的待辦清單，以及在 To Do 中等候的任務。針對每個項目，查看存放庫、其歷程記錄和任何連結的議題或提取要求，確認工作是否已完成、不再適用、與其他項目重複，或缺少代理程式開始工作所需的資訊。針對每個項目建議保留、更新 (附上新的文字)、合併、升級為任務或移除，並說明原因。如果只有少數項目，請檢閱這些項目，建議如何撰寫能讓代理程式直接開始工作的項目，並告訴我在待辦清單增加後再執行一次。在我核准之前，不要變更任何內容。"
+msgstr "檢閱此專案的待辦清單，以及在 To Do 中等候的任務。針對每個項目，查看存放庫、其歷程記錄和任何連結的議題或提取要求，確認工作是否已完成、不再適用、與其他項目重複，或缺少代理開始工作所需的資訊。針對每個項目建議保留、更新 (附上新的文字)、合併、升級為任務或移除，並說明原因。如果只有少數項目，請檢閱這些項目，建議如何撰寫能讓代理直接開始工作的項目，並告訴我在待辦清單增加後再執行一次。在我核准之前，不要變更任何內容。"
 
 #: src/shared/board/board-prompts.ts
 #, fuzzy
@@ -1122,7 +1122,7 @@ msgstr "在目前命令終端機旁顯示或隱藏專案資料夾中的 Shell。
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Show or hide a shell in the task's folder, beside its agent."
-msgstr "在任務的代理程式旁顯示或隱藏任務資料夾中的 Shell。"
+msgstr "在任務的代理旁顯示或隱藏任務資料夾中的 Shell。"
 
 #: src/shared/keybindings/keybindings.ts
 msgid "Show or hide the activity-engine debug overlay."
@@ -1348,7 +1348,7 @@ msgstr "此任務位於「待辦」。將它移到其他欄即可啟動代理。
 #: src/shared/git/worktree-refusals.ts
 #, fuzzy
 msgid "This task's agent runs on a remote server."
-msgstr "此任務的代理程式在遠端伺服器上執行。"
+msgstr "此任務的代理在遠端伺服器上執行。"
 
 #: src/shared/automations/automation-manifest.ts
 msgctxt "automation field"

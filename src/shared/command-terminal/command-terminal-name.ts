@@ -85,7 +85,8 @@ export function commandTerminalTitle(slot: string | null | undefined, translate:
  * What a Command Terminal is called: its own name once main has derived one
  * from the first prompt, else the slot title. Shared by the window
  * title bar, the Agent Monitor row, a phone's snapshot and start answer, and the
- * push notification, so all of them print the same words.
+ * push notification, which pass `translate` so all of them print the same words
+ * in the desktop's language. An agent's reader takes the English default.
  */
 export function commandTerminalDisplayName(
   label: string | null | undefined,
@@ -103,8 +104,8 @@ export const COMMAND_TERMINAL_NAME_MAX_LENGTH = 64;
  * The name a user's rename stores: on one line, trimmed, and cut to
  * `COMMAND_TERMINAL_NAME_MAX_LENGTH`. Null clears the name, for an empty entry
  * and for the slot's own title, in English or the language `translate` speaks, so
- * typing "Command Terminal 2" back in is the same as clearing it. Main applies it, and the name field applies it to decide
- * whether a commit changed anything.
+ * typing "Command Terminal 2" back in is the same as clearing it. Main applies it,
+ * and the name field applies it to decide whether a commit changed anything.
  */
 export function normalizeCommandTerminalName(
   raw: string | null | undefined,

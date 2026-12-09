@@ -97,12 +97,12 @@ const DRIVE_UNAVAILABLE_MESSAGE = msg`The drive is unavailable, so it may be los
  * `EBADF` is here deliberately: it is the errno from DESKTOP-14/DESKTOP-13, the
  * userData-on-a-removable-volume case this whole subsystem was built for.
  *
- * An unlisted errno gets no cause, so the message falls back to the plain sentence.
- * A cause we have not seen degrades to no cause rather than to a wrong guess.
+ * An unlisted errno has no entry, so the user reads the plain sentence that names no cause,
+ * never a wrong guess.
  *
  * A `Map` rather than an object literal so an errno that happens to name an
  * `Object.prototype` member (`constructor`, `toString`) misses instead of resolving to
- * an inherited function, which a truthy value would then splice into the user's message.
+ * an inherited function, which the notice would then take for its message.
  *
  * The last four keys are one condition, not four: a drive that went away reports itself
  * differently depending on where in the stack the write died.

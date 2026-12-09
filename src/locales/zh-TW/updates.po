@@ -10,7 +10,7 @@ msgstr ""
 #: src/renderer/components/updates/UpdatesPage.tsx
 #, fuzzy
 msgid "{count, plural, one {# agent is still working. Kangentic restarts when it finishes.} other {# agents are still working. Kangentic restarts when they finish.}}"
-msgstr "{count, plural, other {仍有 # 個代理程式正在執行。完成後 Kangentic 將會重新啟動。}}"
+msgstr "{count, plural, other {仍有 # 個代理正在執行。完成後 Kangentic 將會重新啟動。}}"
 
 #: src/renderer/components/updates/UpdatesPage.tsx
 #, fuzzy
@@ -125,7 +125,7 @@ msgstr "正在載入較早的版本"
 #: src/renderer/components/updates/EarlierReleases.tsx
 #, fuzzy
 msgid "New to you"
-msgstr "您尚未看過"
+msgstr "你尚未看過"
 
 #: src/renderer/components/updates/UpdatesPage.tsx
 #, fuzzy
@@ -161,7 +161,7 @@ msgstr "重新啟動以更新"
 #: src/renderer/components/updates/update-state.tsx
 #, fuzzy
 msgid "Restarts into version {version} once agents finish"
-msgstr "代理程式完成後將重新啟動至版本 {version}"
+msgstr "代理完成後將重新啟動至版本 {version}"
 
 #: src/renderer/components/updates/ReleaseSections.tsx
 #, fuzzy
@@ -211,4 +211,4 @@ msgstr "版本 {version} 已可安裝"
 #: src/renderer/components/updates/UpdatesPage.tsx
 #, fuzzy
 msgid "Waiting for agents"
-msgstr "正在等待代理程式"
+msgstr "正在等待代理"

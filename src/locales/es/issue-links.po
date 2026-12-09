@@ -28,7 +28,7 @@ msgstr "Editar incidencias"
 #: src/renderer/components/issue-links/IssuesField.tsx
 #, fuzzy
 msgid "Issues"
-msgstr "Issues"
+msgstr "Incidencias"
 
 #: src/renderer/components/issue-links/IssuesField.tsx
 #, fuzzy

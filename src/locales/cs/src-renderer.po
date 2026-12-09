@@ -1727,7 +1727,7 @@ msgstr "Vyberte složku, která obsahuje váš kód."
 #: src/renderer/utils/dnd-accessibility.ts
 #, fuzzy
 msgid "Picked up draggable item."
-msgstr "Přetahovatelná položka byla uchopena."
+msgstr "Přetahovaná položka byla uchopena."
 
 #: src/renderer/App.tsx
 #, fuzzy
@@ -2317,7 +2317,7 @@ msgstr "Sloupec K provedení musí zůstat první."
 #: src/renderer/utils/dnd-accessibility.ts
 #, fuzzy
 msgid "To pick up a draggable item, press the space bar. While dragging, use the arrow keys to move the item. Press space again to drop the item in its new position, or press escape to cancel."
-msgstr "Přetahovatelnou položku uchopíte stisknutím mezerníku. Při přetahování ji přesouvejte klávesami se šipkami. Dalším stisknutím mezerníku položku umístíte na novou pozici, klávesou Escape přetahování zrušíte."
+msgstr "Přetahovanou položku uchopíte stisknutím mezerníku. Při přetahování ji přesouvejte klávesami se šipkami. Dalším stisknutím mezerníku položku umístíte na novou pozici, klávesou Escape přetahování zrušíte."
 
 #: src/renderer/hooks/useProjectRelocation.tsx
 #, fuzzy

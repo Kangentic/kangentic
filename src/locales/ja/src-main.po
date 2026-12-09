@@ -566,7 +566,7 @@ msgstr "「{columnName}」では、{keys} はいずれもリストである必�
 #: src/main/config/board-config/apply-automations.ts
 #, fuzzy
 msgid "In \"{columnName}\", automations must be an object with {keys} lists. Kept the column's current automations."
-msgstr "「{columnName}」の automations は、{keys} のリストを含むオブジェクトである必要があります。列の現在の自動化を維持しました。"
+msgstr "「{columnName}」の automations は、{keys} のリストを含むオブジェクトである必要があります。列の現在のオートメーションを維持しました。"
 
 #: src/main/config/board-config/apply-config.ts
 #, fuzzy
@@ -1145,12 +1145,12 @@ msgstr "To Do 列は先頭に配置する必要があります。位置を修正
 #: src/main/config/board-config/apply-config.ts
 #, fuzzy
 msgid "Transition references unknown action \"{actionName}\". Skipped."
-msgstr "遷移が不明なアクション「{actionName}」を参照しています。スキップしました。"
+msgstr "トランジションが不明なアクション「{actionName}」を参照しています。スキップしました。"
 
 #: src/main/config/board-config/apply-config.ts
 #, fuzzy
 msgid "Transition references unknown column \"{columnName}\". Skipped."
-msgstr "遷移が不明な列「{columnName}」を参照しています。スキップしました。"
+msgstr "トランジションが不明な列「{columnName}」を参照しています。スキップしました。"
 
 #: src/main/boards/adapters/trello/oauth.ts
 #, fuzzy

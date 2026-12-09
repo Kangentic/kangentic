@@ -90,6 +90,7 @@ import {
   __resetSpawnProgressForTest,
 } from '../../src/main/transition-engine/spawn-progress';
 import { IPC } from '../../src/shared/ipc-channels';
+import { PSEUDO_MARKER, activatePseudoLocale, restoreEnglishLocale } from './helpers/pseudo-locale';
 import type { FetchIfStaleOutcome } from '../../src/main/git/fetch-throttle';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
 import type { Task } from '../../src/shared/types';
@@ -293,6 +294,43 @@ describe('worktree reuse drift probe', () => {
     });
   });
 
+  // fetchFailureMessage's three toasting classes (task-git.ts), each with its own cause
+  // in the sentence the user reads. The toast is for a person, so it is in the UI language.
+  it.each([
+    ['timeout', 'fetch timed out', 'fatal: timed out'],
+    ['auth', 'authentication failed', 'fatal: Authentication failed for origin'],
+    ['network', 'network unreachable', 'fatal: Could not resolve host: github.com'],
+  ] as const)('a %s fetch failure toasts its own cause in the UI language', async (reason, cause, message) => {
+    await activatePseudoLocale();
+    try {
+      const { context, window, send } = makeContext();
+      const task = makeTask();
+      emitSpawnProgress(window, task.id, 'starting-agent');
+      mockFetchIfStale.mockImplementation(async (
+        _git: unknown, _path: string, branch: string,
+        options?: { onOutcome?: (outcome: FetchIfStaleOutcome) => void },
+      ) => {
+        options?.onOutcome?.({ kind: 'failed', reason, message });
+        return branch;
+      });
+
+      await ensureTaskWorktree(context, task, stubTasksRepo, '/project');
+
+      await vi.waitFor(() => {
+        expect(send).toHaveBeenCalledWith(
+          IPC.TASK_SPAWN_WARNING,
+          task.id,
+          `${PSEUDO_MARKER}"Reused task": could not fetch latest "main" from origin (${cause}). Starting from the last fetched state.`,
+          undefined,
+          'base-not-refreshed',
+        );
+      });
+      expect(getInFlightSpawnProgress()[task.id]).toBe('Starting agent... (base fetch failed)');
+    } finally {
+      restoreEnglishLocale();
+    }
+  });
+
   // makeBaseFetchOutcomeHandler's reason-class filtering (task-git.ts): the
   // silent classes (abort / no-remote / branch-missing) must set no stale note
   // and push no spawn warning at all - a throttle skip or "always local"
@@ -331,7 +369,7 @@ describe('worktree reuse drift probe', () => {
     expect(warningCalls).toHaveLength(0);
   });
 
-  it('an "other" fetch failure sets the "base fetch failed" note but never toasts (no FETCH_FAILURE_PHRASES entry)', async () => {
+  it('an "other" fetch failure sets the "base fetch failed" note but never toasts (fetchFailureMessage returns null for it)', async () => {
     const { context, window, send } = makeContext();
     const task = makeTask();
     emitSpawnProgress(window, task.id, 'starting-agent');

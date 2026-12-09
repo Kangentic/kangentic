@@ -327,7 +327,7 @@ msgstr "{minutes} мин"
 #: src/renderer/utils/format-session.ts
 #, fuzzy
 msgid "{minutes}m {seconds}s"
-msgstr "{minutes}м {seconds}с"
+msgstr "{minutes}мин {seconds}с"
 
 #: src/renderer/lib/account-toasts.ts
 #, fuzzy

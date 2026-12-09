@@ -1,11 +1,11 @@
+/**
+ * What a connection check says when a server cannot be used, in the display
+ * language: an agent's server, and the phone relay (the mobile bridge's handler).
+ * A failed request's own error text is passed through as it was written.
+ */
 import { msg } from '@lingui/core/runtime-macro';
 import { translateText } from '../../i18n/main-i18n';
 import type { RemoteServerStatus } from '../../../shared/types';
-
-/**
- * What Test connection says when a server cannot be used, in the display
- * language. A failed request's own error text is passed through as it was written.
- */
 
 export function noServerUrlStatus(): RemoteServerStatus {
   return { reachable: false, reason: translateText(msg`No server URL configured`) };

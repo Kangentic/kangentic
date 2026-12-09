@@ -10,7 +10,7 @@ msgstr ""
 #: src/renderer/components/issue-links/IssueChip.tsx
 #, fuzzy
 msgid "{count, plural, one {# issue} other {# issues}}"
-msgstr "{count, plural, one {# проблема} few {# проблемы} many {# проблем} other {# проблемы}}"
+msgstr "{count, plural, one {# issue} few {# issue} many {# issue} other {# issue}}"
 
 #. placeholder {0}: describeIpcError(error)
 #: src/renderer/components/issue-links/IssuesField.tsx
@@ -21,14 +21,14 @@ msgstr "Не удалось найти issue. {0}"
 #: src/renderer/components/issue-links/IssueChip.tsx
 #, fuzzy
 msgid "Edit issues"
-msgstr "Изменить проблемы"
+msgstr "Изменить issue"
 
 #: src/renderer/components/issue-links/IssueChip.tsx
 #: src/renderer/components/issue-links/IssueKebabItems.tsx
 #: src/renderer/components/issue-links/IssuesField.tsx
 #, fuzzy
 msgid "Issues"
-msgstr "Задачи трекера"
+msgstr "Issues"
 
 #: src/renderer/components/issue-links/IssuesField.tsx
 #, fuzzy
@@ -43,7 +43,7 @@ msgstr "Привязать issue"
 #: src/renderer/components/issue-links/IssueKebabItems.tsx
 #, fuzzy
 msgid "Link issue..."
-msgstr "Связать с задачей..."
+msgstr "Привязать issue..."
 
 #: src/renderer/components/issue-links/IssuesField.tsx
 #, fuzzy
@@ -55,7 +55,7 @@ msgstr "Это не ссылка на issue или pull request из GitHub, Git
 #: src/renderer/components/issue-links/IssuesField.tsx
 #, fuzzy
 msgid "Open issue {displayId}"
-msgstr "Открыть проблему {displayId}"
+msgstr "Открыть issue {displayId}"
 
 #: src/renderer/components/issue-links/IssuesField.tsx
 #, fuzzy

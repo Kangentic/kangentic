@@ -1995,7 +1995,7 @@ msgstr "Установка приложения, сопряжение телеф
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Issues"
-msgstr "Задачи трекера"
+msgstr "Issues"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy

@@ -50,7 +50,7 @@ msgstr "{agentName} ne prend pas en charge l’exécution à distance"
 #: src/main/agent/adapters/grok/grok-adapter.ts
 #, fuzzy
 msgid "{agentName} loads Kangentic's tools only in a folder you trusted in it. Trust {folderPath} in grok, then close Settings to retry."
-msgstr "{agentName} ne charge les outils de Kangentic que dans un dossier auquel vous y avez accordé votre confiance. Approuvez {folderPath} dans grok, puis fermez les paramètres pour réessayer."
+msgstr "{agentName} ne charge les outils de Kangentic que dans un dossier que vous avez approuvé dans grok. Approuvez {folderPath} dans grok, puis fermez les paramètres pour réessayer."
 
 #: src/main/agent/adapters/kimi/mcp-config.ts
 #, fuzzy

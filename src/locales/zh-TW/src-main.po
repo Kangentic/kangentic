@@ -40,7 +40,7 @@ msgstr "「{taskTitle}」：無法從 origin 擷取最新的「{baseBranch}」(�
 #: src/main/agent/adapters/cursor/cursor-adapter.ts
 #, fuzzy
 msgid "{agentName} cannot load Kangentic's tools here: {configPath} is not JSON Kangentic can add its server to. Fix or remove it, then close Settings to retry."
-msgstr "{agentName} 無法在此載入 Kangentic 的工具: {configPath} 不是 Kangentic 可加入其伺服器的 JSON。請修正或移除該檔案，然後關閉設定以重試。"
+msgstr "{agentName} 無法在此載入 Kangentic 的工具：{configPath} 不是 Kangentic 可加入其伺服器的 JSON。請修正或移除該檔案，然後關閉設定以重試。"
 
 #: src/main/ipc/handlers/system.ts
 #, fuzzy
@@ -50,7 +50,7 @@ msgstr "{agentName} 不支援遠端執行"
 #: src/main/agent/adapters/grok/grok-adapter.ts
 #, fuzzy
 msgid "{agentName} loads Kangentic's tools only in a folder you trusted in it. Trust {folderPath} in grok, then close Settings to retry."
-msgstr "{agentName} 只會在您已於其中信任的資料夾中載入 Kangentic 的工具。請在 grok 中信任 {folderPath}，然後關閉設定以重試。"
+msgstr "{agentName} 只會在你已於 grok 中信任的資料夾中載入 Kangentic 的工具。請在 grok 中信任 {folderPath}，然後關閉設定以重試。"
 
 #: src/main/agent/adapters/kimi/mcp-config.ts
 #, fuzzy
@@ -60,7 +60,7 @@ msgstr "{configPath} 不是 Kangentic 可加入其伺服器的 JSON"
 #: src/main/notifications/app-badge-display.ts
 #, fuzzy
 msgid "{count, plural, one {# agent needs you} other {# agents need you}}"
-msgstr "{count, plural, other {# 個代理需要您處理}}"
+msgstr "{count, plural, other {# 個代理需要你處理}}"
 
 #: src/main/notifications/custom-sound.ts
 #, fuzzy
@@ -135,14 +135,14 @@ msgstr "此路徑中的連結指向不存在的資料夾。"
 #, fuzzy
 msgid "A local Kilo CLI session reports telemetry once its first turn starts. A remote one never does.\n"
 "The TUI shows the model, context and cost."
-msgstr "本機 Kilo CLI 工作階段會在第一個回合開始後回報遙測資料,遠端工作階段則一律不會回報。\n"
+msgstr "本機 Kilo CLI 工作階段會在第一個回合開始後回報遙測資料，遠端工作階段則一律不會回報。\n"
 "TUI 會顯示模型、上下文和費用。"
 
 #: src/main/agent/adapters/opencode/opencode-adapter.ts
 #, fuzzy
 msgid "A local OpenCode session reports telemetry once its first turn starts. A remote one never does.\n"
 "The TUI shows the model, context and cost."
-msgstr "本機 OpenCode 工作階段會在第一輪開始後回報遙測資料,遠端工作階段則一律不會回報。\n"
+msgstr "本機 OpenCode 工作階段會在第一輪開始後回報遙測資料，遠端工作階段則一律不會回報。\n"
 "TUI 會顯示模型、上下文與費用。"
 
 #: src/main/notifications/desktop-notifier.ts
@@ -248,7 +248,7 @@ msgstr "「{columnName}」上的自動化「{name}」有此組建無法讀取的
 #: src/main/config/board-config/apply-automations.ts
 #, fuzzy
 msgid "Automation \"{name}\" on \"{columnName}\" has a {key} in {fileKey}. A text match reads the agent's last message, so it works in {turnEndKey} only."
-msgstr "「{columnName}」上的自動化「{name}」在 {fileKey} 中有 {key}。文字比對會讀取代理程式的最後一則訊息，因此僅適用於 {turnEndKey}。"
+msgstr "「{columnName}」上的自動化「{name}」在 {fileKey} 中有 {key}。文字比對會讀取代理的最後一則訊息，因此僅適用於 {turnEndKey}。"
 
 #: src/main/config/board-config/apply-automations.ts
 #, fuzzy
@@ -362,7 +362,7 @@ msgstr "當時可用的系統記憶體：{availableMb} MB。"
 #: src/main/boards/adapters/azure-devops/client.ts
 #, fuzzy
 msgid "Azure CLI not authenticated. Run: az login"
-msgstr "Azure CLI 尚未驗證。請執行:az login"
+msgstr "Azure CLI 尚未驗證。請執行：az login"
 
 #: src/main/boards/adapters/azure-devops/client.ts
 #, fuzzy
@@ -378,7 +378,7 @@ msgstr "找不到 Azure CLI。請從 https://aka.ms/azure-cli 安裝"
 #: src/main/boards/adapters/azure-devops/client.ts
 #, fuzzy
 msgid "Azure DevOps CLI extension required. Run: az extension add --name azure-devops"
-msgstr "需要 Azure DevOps CLI 擴充功能。請執行:az extension add --name azure-devops"
+msgstr "需要 Azure DevOps CLI 擴充功能。請執行：az extension add --name azure-devops"
 
 #: src/main/boards/adapters/bitbucket/oauth.ts
 #, fuzzy
@@ -411,17 +411,17 @@ msgstr "關閉"
 #: src/main/config/board-config/apply-config.ts
 #, fuzzy
 msgid "Column \"{columnName}\" has an unknown role \"{role}\". Treated as a custom column."
-msgstr "欄位「{columnName}」的角色「{role}」不明，已視為自訂欄位。"
+msgstr "欄「{columnName}」的角色「{role}」不明，已視為自訂欄。"
 
 #: src/main/config/board-config/apply-config.ts
 #, fuzzy
 msgid "Column \"{columnName}\" uses an old permissionMode value, which file format {version} no longer reads. Kept its current permission mode."
-msgstr "欄位「{columnName}」使用舊的 permissionMode 值，檔案格式 {version} 已不再讀取該值。已保留其目前的權限模式。"
+msgstr "欄「{columnName}」使用舊的 permissionMode 值，檔案格式 {version} 已不再讀取該值。已保留其目前的權限模式。"
 
 #: src/main/config/board-config/apply-config.ts
 #, fuzzy
 msgid "Column \"{columnName}\" uses permissionStrategy, which file format {version} no longer reads. Kept its current permission mode."
-msgstr "欄位「{columnName}」使用 permissionStrategy，檔案格式 {version} 已不再讀取此項目。已保留其目前的權限模式。"
+msgstr "欄「{columnName}」使用 permissionStrategy，檔案格式 {version} 已不再讀取此項目。已保留其目前的權限模式。"
 
 #: src/main/notifications/desktop-notifier.ts
 msgid "Command Terminal - {projectName}"
@@ -473,7 +473,7 @@ msgstr "停用 ChatGPT Apps"
 #: src/main/config/board-config/apply-config.ts
 #, fuzzy
 msgid "Done column must be last. Position corrected."
-msgstr "「完成」欄位必須在最後。已修正位置。"
+msgstr "「完成」欄必須在最後。已修正位置。"
 
 #: src/main/updater.ts
 #, fuzzy
@@ -486,8 +486,8 @@ msgid "Droid does not stream live telemetry to Kangentic.\n"
 "Run /cost or /context inside the Droid TUI to see model, tokens, and cost.\n"
 "Tracked upstream: Factory-AI/factory (see docs/integrations/agents/droid.md)."
 msgstr "Droid 不會將即時遙測資料串流至 Kangentic。\n"
-"請在 Droid TUI 中執行 /cost 或 /context,以查看模型、權杖與費用。\n"
-"上游追蹤:Factory-AI/factory(請參閱 docs/integrations/agents/droid.md)。"
+"請在 Droid TUI 中執行 /cost 或 /context，以查看模型、權杖與費用。\n"
+"上游追蹤：Factory-AI/factory(請參閱 docs/integrations/agents/droid.md)。"
 
 #: src/main/boards/adapters/obsidian/vault-reader.ts
 #, fuzzy
@@ -506,7 +506,7 @@ msgstr "請釋放磁碟空間以安裝此更新。"
 #: src/main/boards/adapters/github-common/gh-client.ts
 #, fuzzy
 msgid "gh CLI not authenticated. Run: gh auth login"
-msgstr "gh CLI 尚未驗證。請執行:gh auth login"
+msgstr "gh CLI 尚未驗證。請執行：gh auth login"
 
 #: src/main/boards/adapters/github-common/gh-client.ts
 #, fuzzy
@@ -523,7 +523,7 @@ msgstr "找不到 gh CLI。請從 https://cli.github.com 安裝"
 #: src/main/boards/adapters/github-common/gh-client.ts
 #, fuzzy
 msgid "GitHub Projects requires the \"project\" scope. Run: gh auth refresh -s project"
-msgstr "GitHub Projects 需要「project」範圍。請執行:gh auth refresh -s project"
+msgstr "GitHub Projects 需要「project」範圍。請執行：gh auth refresh -s project"
 
 #: src/main/boards/adapters/gitlab/oauth.ts
 msgctxt "GitLab sign-in browser page"
@@ -548,22 +548,22 @@ msgstr "在「{columnName}」中，{keys} 都必須是清單。已保留該欄�
 #: src/main/config/board-config/apply-automations.ts
 #, fuzzy
 msgid "In \"{columnName}\", automations must be an object with {keys} lists. Kept the column's current automations."
-msgstr "在「{columnName}」中,automations 必須是包含 {keys} 清單的物件。已保留該欄目前的自動化。"
+msgstr "在「{columnName}」中，automations 必須是包含 {keys} 清單的物件。已保留該欄目前的自動化。"
 
 #: src/main/config/board-config/apply-config.ts
 #, fuzzy
 msgid "In \"{columnName}\", its first message has a condition that is not text. Kept the column's current first message Condition."
-msgstr "在「{columnName}」中，第一則訊息的條件不是文字。已保留該欄位目前的第一則訊息條件。"
+msgstr "在「{columnName}」中，第一則訊息的條件不是文字。已保留該欄目前的第一則訊息條件。"
 
 #: src/main/config/board-config/apply-config.ts
 #, fuzzy
 msgid "In \"{columnName}\", its first message has a filter priority {priorities} that is not one of this project's priority levels. Kept the column's current first message Condition."
-msgstr "在「{columnName}」中，第一則訊息的篩選優先順序 {priorities} 不屬於此專案的優先順序層級。已保留該欄位目前的第一則訊息條件。"
+msgstr "在「{columnName}」中，第一則訊息的篩選優先順序 {priorities} 不屬於此專案的優先順序層級。已保留該欄目前的第一則訊息條件。"
 
 #: src/main/config/board-config/apply-config.ts
 #, fuzzy
 msgid "In \"{columnName}\", its first message has a filter that is not {shape}. Kept the column's current first message Condition."
-msgstr "在「{columnName}」中，第一則訊息的篩選條件不是 {shape}。已保留該欄位目前的第一則訊息條件。"
+msgstr "在「{columnName}」中，第一則訊息的篩選條件不是 {shape}。已保留該欄目前的第一則訊息條件。"
 
 #: src/main/config/write-failure-notice.ts
 #, fuzzy
@@ -592,7 +592,7 @@ msgstr "Kangentic 沒有權限，因此重新啟動後可能會遺失。"
 #: src/main/workflows/workflow-agent.ts
 #, fuzzy
 msgid "Kangentic does not know the agent \"{agentName}\"."
-msgstr "Kangentic 無法識別代理程式「{agentName}」。"
+msgstr "Kangentic 無法識別代理「{agentName}」。"
 
 #: src/main/config/board-config-manager.ts
 #, fuzzy
@@ -662,12 +662,12 @@ msgstr "kangentic.json 包含此組建無法讀取的自動化，因此在修正
 #: src/main/config/board-config/apply-config.ts
 #, fuzzy
 msgid "kangentic.json is missing a done column. Added default."
-msgstr "kangentic.json 缺少「完成」欄位。已新增預設欄位。"
+msgstr "kangentic.json 缺少「完成」欄。已新增預設欄。"
 
 #: src/main/config/board-config/apply-config.ts
 #, fuzzy
 msgid "kangentic.json is missing a To Do column. Added default."
-msgstr "kangentic.json 缺少「待辦」欄位。已新增預設欄位。"
+msgstr "kangentic.json 缺少「待辦」欄。已新增預設欄。"
 
 #: src/main/config/board-config/config-helpers.ts
 #, fuzzy
@@ -687,7 +687,7 @@ msgstr "kangentic.json 使用捷徑的 display 設定，檔案格式 {version} �
 #: src/main/config/board-config/config-helpers.ts
 #, fuzzy
 msgid "kangentic.json was saved by a newer version of Kangentic (file format {fileFormat}, this build reads format {readableFormat}). The board shows what this build can read, and board edits are not saved to the file until you update."
-msgstr "kangentic.json 是由較新版本的 Kangentic 儲存 (檔案格式為 {fileFormat}，此組建可讀取格式 {readableFormat})。看板會顯示此組建可讀取的內容，在您更新之前，看板的編輯不會儲存至該檔案。"
+msgstr "kangentic.json 是由較新版本的 Kangentic 儲存 (檔案格式為 {fileFormat}，此組建可讀取格式 {readableFormat})。看板會顯示此組建可讀取的內容，在你更新之前，看板的編輯不會儲存至該檔案。"
 
 #: src/main/config/board-config-manager.ts
 #, fuzzy
@@ -793,7 +793,7 @@ msgstr "尚未連線至 Trello。按一下「連線至 Trello」即可連線。"
 #: src/main/boards/adapters/obsidian/vault-reader.ts
 #, fuzzy
 msgid "Not in a vault: {folder}"
-msgstr "不在儲存庫 (Vault) 中：{folder}"
+msgstr "不在 Obsidian 保存庫中：{folder}"
 
 #: src/main/window-open-policy.ts
 msgid "Not secure - {host}"
@@ -859,13 +859,13 @@ msgstr "請貼上 Trello 顯示的權杖。"
 #, fuzzy
 msgctxt "Linear connect error"
 msgid "Paste your API key."
-msgstr "請貼上您的 API 金鑰。"
+msgstr "請貼上你的 API 金鑰。"
 
 #: src/main/boards/adapters/trello/ipc-handlers.ts
 #, fuzzy
 msgctxt "Trello connect error"
 msgid "Paste your API key."
-msgstr "請貼上您的 API 金鑰。"
+msgstr "請貼上你的 API 金鑰。"
 
 #: src/main/boards/adapters/asana/ipc-handlers.ts
 #, fuzzy
@@ -875,7 +875,7 @@ msgstr "個人存取權杖不可為空。"
 #: src/main/config/board-config/apply-config.ts
 #, fuzzy
 msgid "planExitTarget references unknown column \"{columnName}\". Cleared."
-msgstr "planExitTarget 參照了不明的欄位「{columnName}」。已清除。"
+msgstr "planExitTarget 參照了不明的欄「{columnName}」。已清除。"
 
 #: src/main/db/global-db-dialog.ts
 msgid "Quit"
@@ -949,7 +949,7 @@ msgstr "此組建不支援使用 Linear 登入。"
 #: src/main/agent/adapters/codex/codex-adapter.ts
 #, fuzzy
 msgid "Skips Codex's optional ChatGPT Apps connector, which can hang startup. Doesn't touch your global config."
-msgstr "略過 Codex 選用的 ChatGPT Apps 連接器，該連接器可能會導致啟動時停止回應。不會變更您的全域設定。"
+msgstr "略過 Codex 選用的 ChatGPT Apps 連接器，該連接器可能會導致啟動時停止回應。不會變更你的全域設定。"
 
 #: src/main/notifications/custom-sound.ts
 #, fuzzy
@@ -1037,7 +1037,7 @@ msgstr "伺服器執行的是 OpenCode {openCode2Version}，而本機的 OpenCod
 #: src/main/agent/adapters/opencode/remote-client-v2.ts
 #, fuzzy
 msgid "The server runs OpenCode {version}, and the local OpenCode is version 2"
-msgstr "伺服器執行的是 OpenCode {version},而本機的 OpenCode 為第 2 版"
+msgstr "伺服器執行的是 OpenCode {version}，而本機的 OpenCode 為第 2 版"
 
 #: src/main/ipc/helpers/task-git.ts
 #, fuzzy
@@ -1056,7 +1056,7 @@ msgstr "視窗當機（{crashReason}），在 {minutes, plural, other {# 分鐘}
 #: src/main/workflows/workflow-agent.ts
 #, fuzzy
 msgid "The workflow agent works through Kangentic's MCP server, which is off. Turn it on in Settings, MCP Server."
-msgstr "工作流程代理程式需透過 Kangentic 的 MCP 伺服器運作，但該伺服器已關閉。請在 [設定] > [MCP 伺服器] 中開啟。"
+msgstr "工作流程代理需透過 Kangentic 的 MCP 伺服器運作，但該伺服器已關閉。請在 [設定] > [MCP 伺服器] 中開啟。"
 
 #: src/main/agent/adapters/antigravity/antigravity-adapter.ts
 #, fuzzy
@@ -1072,7 +1072,7 @@ msgstr "此 Antigravity 工作階段尚未向 Kangentic 回報即時遙測資料
 #, fuzzy
 msgctxt "Trello connect error"
 msgid "This build has no Kangentic Trello key. Use your own API key."
-msgstr "此版本沒有 Kangentic Trello 金鑰。請使用您自己的 API 金鑰。"
+msgstr "此版本沒有 Kangentic Trello 金鑰。請使用你自己的 API 金鑰。"
 
 #: src/main/db/global-db-dialog.ts
 #, fuzzy
@@ -1106,7 +1106,7 @@ msgstr "等候手機逾時。請重新配對。"
 #: src/main/config/board-config/apply-config.ts
 #, fuzzy
 msgid "To Do column must be first. Position corrected."
-msgstr "「待辦」欄位必須在最前面。已修正位置。"
+msgstr "「待辦」欄必須在最前面。已修正位置。"
 
 #: src/main/config/board-config/apply-config.ts
 #, fuzzy
@@ -1116,7 +1116,7 @@ msgstr "轉換參照了不明的動作「{actionName}」。已略過。"
 #: src/main/config/board-config/apply-config.ts
 #, fuzzy
 msgid "Transition references unknown column \"{columnName}\". Skipped."
-msgstr "轉換參照了不明的欄位「{columnName}」。已略過。"
+msgstr "轉換參照了不明的欄「{columnName}」。已略過。"
 
 #: src/main/boards/adapters/trello/oauth.ts
 #, fuzzy
@@ -1154,7 +1154,7 @@ msgstr "不支援的來源：{source}"
 #, fuzzy
 msgctxt "Bitbucket sign-in browser page"
 msgid "You can close this tab and return to Kangentic."
-msgstr "您可以關閉此分頁並返回 Kangentic。"
+msgstr "你可以關閉此分頁並返回 Kangentic。"
 
 #: src/main/boards/adapters/gitlab/oauth.ts
 msgctxt "GitLab sign-in browser page"
@@ -1165,19 +1165,19 @@ msgstr "你可以關閉此分頁並返回 Kangentic。"
 #, fuzzy
 msgctxt "Jira sign-in browser page"
 msgid "You can close this tab and return to Kangentic."
-msgstr "您可以關閉此分頁並返回 Kangentic。"
+msgstr "你可以關閉此分頁並返回 Kangentic。"
 
 #: src/main/boards/adapters/linear/oauth.ts
 #, fuzzy
 msgctxt "Linear sign-in browser page"
 msgid "You can close this tab and return to Kangentic."
-msgstr "您可以關閉此分頁並返回 Kangentic。"
+msgstr "你可以關閉此分頁並返回 Kangentic。"
 
 #: src/main/boards/adapters/trello/oauth.ts
 #, fuzzy
 msgctxt "Trello sign-in browser page"
 msgid "You can close this tab and return to Kangentic."
-msgstr "您可以關閉此分頁並返回 Kangentic。"
+msgstr "你可以關閉此分頁並返回 Kangentic。"
 
 #: src/main/index.ts
 msgid "Your agents are still running in the background. Restart Kangentic to reconnect to them."

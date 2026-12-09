@@ -60,12 +60,12 @@ msgstr "打开议题 {displayId}"
 #: src/renderer/components/issue-links/IssuesField.tsx
 #, fuzzy
 msgid "Paste an issue link, or type #n"
-msgstr "粘贴议题链接,或输入 #n"
+msgstr "粘贴议题链接，或输入 #n"
 
 #: src/renderer/components/issue-links/IssuesField.tsx
 #, fuzzy
 msgid "Paste an issue's link, or type #n for an issue in this repository."
-msgstr "粘贴议题链接,或输入 #n 来指定此仓库中的议题。"
+msgstr "粘贴议题链接，或输入 #n 来指定此仓库中的议题。"
 
 #: src/renderer/components/issue-links/IssuesField.tsx
 #, fuzzy
@@ -75,7 +75,7 @@ msgstr "移除议题"
 #: src/renderer/components/issue-links/IssuesField.tsx
 #, fuzzy
 msgid "That is this task's own pull request. It is on the card already."
-msgstr "这是此任务自身的拉取请求,已显示在卡片上。"
+msgstr "这是此任务自身的拉取请求，已显示在卡片上。"
 
 #: src/renderer/components/issue-links/IssuesField.tsx
 #, fuzzy

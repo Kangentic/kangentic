@@ -99,7 +99,7 @@ msgstr "{totalPixels, plural, other {# 個像素中有 {changedCount} 個不同}
 #: src/renderer/components/dialogs/task-detail/QueuedPlaceholder.tsx
 #, fuzzy
 msgid "{columnName} runs {maxAgents, plural, one {one agent} other {# agents}} at a time"
-msgstr "{maxAgents, plural, other {{columnName} 一次執行 # 個代理程式}}"
+msgstr "{maxAgents, plural, other {{columnName} 一次執行 # 個代理}}"
 
 #: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
 #, fuzzy
@@ -119,7 +119,7 @@ msgstr "{columnName}，{timeText}：等待核准，{lengthText}"
 #: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
 #, fuzzy
 msgid "{columnName}, {timeText}: waiting on you, {lengthText}"
-msgstr "{columnName}，{timeText}：等待您回應，{lengthText}"
+msgstr "{columnName}，{timeText}：等待你回應，{lengthText}"
 
 #: src/renderer/components/dialogs/board-manager/AddAutomationPicker.tsx
 msgid "{columnName}, {triggerPhrase}"
@@ -388,7 +388,7 @@ msgstr "{timeText}：等待核准，{lengthText}"
 #: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
 #, fuzzy
 msgid "{timeText}: waiting on you, {lengthText}"
-msgstr "{timeText}：等待您回應，{lengthText}"
+msgstr "{timeText}：等待你回應，{lengthText}"
 
 #: src/renderer/components/dialogs/CompletedTasksDialog.tsx
 msgid "{tokenCountText} tokens"
@@ -417,12 +417,12 @@ msgstr "{fileCount, plural, other {已檢視 {viewedCount} / # 個檔案}}"
 #: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
 #, fuzzy
 msgid "{waitingText} waiting on you"
-msgstr "{waitingText} 等待您回應"
+msgstr "{waitingText} 等待你回應"
 
 #: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
 #, fuzzy
 msgid "{waitingText} waiting on you, {approvalText} of it on an approval"
-msgstr "{waitingText} 等待您回應，其中 {approvalText} 等待核准"
+msgstr "{waitingText} 等待你回應，其中 {approvalText} 等待核准"
 
 #: src/renderer/components/dialogs/board-manager/TextMatchPatternsTip.tsx
 msgid "*: any text. Use it anywhere. Without one, a pattern must match the whole line."
@@ -1682,7 +1682,7 @@ msgstr "新輸入"
 #: src/renderer/components/dialogs/git/useGitActions.tsx
 #, fuzzy
 msgid "From {pushRepository}, {pushBranch}"
-msgstr "從 {pushRepository},{pushBranch}"
+msgstr "從 {pushRepository}，{pushBranch}"
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 msgid "From session totals"
@@ -3431,7 +3431,7 @@ msgstr "標題"
 #: src/renderer/components/dialogs/git/useGitActions.tsx
 #, fuzzy
 msgid "To {pushRepository}, {pushBranch}"
-msgstr "至 {pushRepository},{pushBranch}"
+msgstr "至 {pushRepository}，{pushBranch}"
 
 #: src/renderer/components/dialogs/board-manager/ColumnsOverview.tsx
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
@@ -3570,7 +3570,7 @@ msgstr "未追蹤"
 #: src/renderer/components/dialogs/task-detail/QueuedPlaceholder.tsx
 #, fuzzy
 msgid "Up to {maxConcurrent, plural, one {# agent runs} other {# agents run}} at a time"
-msgstr "{maxConcurrent, plural, other {一次最多執行 # 個代理程式}}"
+msgstr "{maxConcurrent, plural, other {一次最多執行 # 個代理}}"
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 msgid "updated the column order"
@@ -3610,7 +3610,7 @@ msgstr "檢視選項"
 #: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
 #, fuzzy
 msgid "Waited {lengthText} on you, {fromText} to {toText}"
-msgstr "等待您回應 {lengthText}，{fromText} 至 {toText}"
+msgstr "等待你回應 {lengthText}，{fromText} 至 {toText}"
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 #, fuzzy

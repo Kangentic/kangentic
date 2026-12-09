@@ -28,7 +28,7 @@ msgstr "編輯議題"
 #: src/renderer/components/issue-links/IssuesField.tsx
 #, fuzzy
 msgid "Issues"
-msgstr "問題"
+msgstr "議題"
 
 #: src/renderer/components/issue-links/IssuesField.tsx
 #, fuzzy
@@ -60,12 +60,12 @@ msgstr "開啟議題 {displayId}"
 #: src/renderer/components/issue-links/IssuesField.tsx
 #, fuzzy
 msgid "Paste an issue link, or type #n"
-msgstr "貼上議題連結,或輸入 #n"
+msgstr "貼上議題連結，或輸入 #n"
 
 #: src/renderer/components/issue-links/IssuesField.tsx
 #, fuzzy
 msgid "Paste an issue's link, or type #n for an issue in this repository."
-msgstr "貼上議題的連結,或輸入 #n 以指定此存放庫中的議題。"
+msgstr "貼上議題的連結，或輸入 #n 以指定此存放庫中的議題。"
 
 #: src/renderer/components/issue-links/IssuesField.tsx
 #, fuzzy
@@ -75,7 +75,7 @@ msgstr "移除議題"
 #: src/renderer/components/issue-links/IssuesField.tsx
 #, fuzzy
 msgid "That is this task's own pull request. It is on the card already."
-msgstr "這是此任務本身的提取要求,已顯示在卡片上。"
+msgstr "這是此任務本身的提取要求，已顯示在卡片上。"
 
 #: src/renderer/components/issue-links/IssuesField.tsx
 #, fuzzy

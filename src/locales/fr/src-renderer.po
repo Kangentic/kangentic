@@ -2251,7 +2251,7 @@ msgstr "Le shell s'est terminé"
 #: src/renderer/utils/template-vars.ts
 #, fuzzy
 msgid "The task's branch, or the terminals' branch in a Command Terminal."
-msgstr "La branche de la tâche, ou celle des terminaux dans un terminal de commande."
+msgstr "La branche de la tâche, ou celle des terminaux dans un terminal de commandes."
 
 #: src/renderer/pop-out/roots/PopOutChangesRoot.tsx
 #, fuzzy
@@ -2261,7 +2261,7 @@ msgstr "Impossible de lire les modifications de la tâche"
 #: src/renderer/utils/template-vars.ts
 #, fuzzy
 msgid "The task's title. Empty in a Command Terminal."
-msgstr "Le titre de la tâche. Vide dans un terminal de commande."
+msgstr "Le titre de la tâche. Vide dans un terminal de commandes."
 
 #: src/renderer/utils/crash-notice.ts
 #, fuzzy

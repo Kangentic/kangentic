@@ -5,8 +5,8 @@
  * through `englishText` / `englishI18n`, while the renderer shows the same
  * descriptors through `translateText`. The renderer, the phone and MCP match a
  * thrown refusal against its exact English, so a reader that slipped onto the UI's
- * translator would work in an English session (every shipped msgstr is empty
- * today) and break only in the first translated one.
+ * translator would work in an English session and break only in a
+ * translated one.
  *
  * Each test activates a pseudo language (`helpers/pseudo-locale.ts`: every message
  * translated, with a marker in front), asserts the UI's translator DOES return the

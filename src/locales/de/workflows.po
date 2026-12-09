@@ -52,7 +52,7 @@ msgstr "{taskCount, plural, one {{doneCount} von # Aufgabe erledigt, {workingCou
 #: src/renderer/components/workflows/WorkflowProgressPill.tsx
 #, fuzzy
 msgid "{doneCount} of {taskCount, plural, one {# task} other {# tasks}} done, {workingCount} working, {needsYouCount} waiting on you"
-msgstr "{taskCount, plural, one {{doneCount} von # Aufgabe erledigt, {workingCount} in Arbeit, {needsYouCount} warten auf Sie} other {{doneCount} von # Aufgaben erledigt, {workingCount} in Arbeit, {needsYouCount} warten auf Sie}}"
+msgstr "{taskCount, plural, one {{doneCount} von # Aufgabe erledigt, {workingCount} in Arbeit, {needsYouCount} wartend auf Sie} other {{doneCount} von # Aufgaben erledigt, {workingCount} in Arbeit, {needsYouCount} wartend auf Sie}}"
 
 #: src/renderer/components/workflows/workflow-text.ts
 #, fuzzy

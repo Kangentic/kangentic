@@ -9,7 +9,7 @@
  * during the summarize, a task agent, or a second derivation must not corrupt
  * or overwrite a name the user already knows the terminal by.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 vi.mock('node-pty', () => ({
   spawn: vi.fn(),
@@ -36,6 +36,9 @@ vi.mock('../../src/main/analytics/analytics', () => ({
 
 import { SessionManager } from '../../src/main/pty/session-manager';
 import type { ManagedSession, SessionRegistry } from '../../src/main/pty/session-registry';
+import { commandTerminalTitle } from '../../src/shared/command-terminal/command-terminal-name';
+import { translateText } from '../../src/main/i18n/main-i18n';
+import { PSEUDO_MARKER, activatePseudoLocale, restoreEnglishLocale } from './helpers/pseudo-locale';
 
 /** Reach the private registry the same way the sibling suites reach telemetry. */
 function getRegistry(manager: SessionManager): SessionRegistry {
@@ -211,5 +214,55 @@ describe('SessionManager.renameCommandTerminal', () => {
     expect(manager.renameCommandTerminal('gone', 'Name')).toBe(false);
     expect(labelOf(manager, 'agent-1')).toBeUndefined();
     expect(labelOf(manager, 'workflow-1')).toBeUndefined();
+  });
+});
+
+/**
+ * The language of a Command Terminal's default title. A user reads and types it in
+ * the UI language, so a rename reads it through `translateText`: typing the title
+ * the window shows ("Befehlsterminal 2") clears the name. An agent reads
+ * `getCommandTerminalName` and gets English. Under a pseudo language
+ * (`helpers/pseudo-locale.ts`) the two differ by the marker.
+ *
+ * Red-green: pass `englishText` for `translateText` in `renameCommandTerminal` and the
+ * first case keeps "[de] Command Terminal 2" as a name; pass `translateText` in
+ * `getCommandTerminalName` and the second returns the marked title.
+ */
+describe('the Command Terminal default title in a translated session', () => {
+  let manager: SessionManager;
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    manager = new SessionManager();
+    await activatePseudoLocale();
+  });
+
+  afterEach(() => {
+    restoreEnglishLocale();
+  });
+
+  it('clears the name when the user types the title the window shows, or the English one', () => {
+    register(manager, { id: 'term-1', commandTerminalSlot: 'slot-2' });
+    const shownTitle = commandTerminalTitle('slot-2', translateText);
+    expect(shownTitle).toBe(`${PSEUDO_MARKER}Command Terminal 2`);
+
+    manager.renameCommandTerminal('term-1', 'Auth refactor');
+    manager.renameCommandTerminal('term-1', shownTitle);
+    expect(labelOf(manager, 'term-1')).toBeNull();
+
+    manager.renameCommandTerminal('term-1', 'Auth refactor');
+    manager.renameCommandTerminal('term-1', 'Command Terminal 2');
+    expect(labelOf(manager, 'term-1')).toBeNull();
+  });
+
+  it('keeps another slot\'s translated title as a real name', () => {
+    register(manager, { id: 'term-1', commandTerminalSlot: 'slot-2' });
+    manager.renameCommandTerminal('term-1', commandTerminalTitle('slot-3', translateText));
+    expect(labelOf(manager, 'term-1')).toBe(`${PSEUDO_MARKER}Command Terminal 3`);
+  });
+
+  it('names an unnamed terminal in English for an agent', () => {
+    register(manager, { id: 'term-1', commandTerminalSlot: 'slot-2', projectId: 'project-1' });
+    expect(manager.getCommandTerminalName('project-1', 'slot-2')).toBe('Command Terminal 2');
   });
 });

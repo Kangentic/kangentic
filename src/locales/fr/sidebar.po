@@ -20,17 +20,17 @@ msgstr "« {search} »"
 #: src/renderer/components/sidebar/project-sidebar/command-terminal-summary-label.tsx
 #, fuzzy
 msgid "{count, plural, one {# Command Terminal running (needs you)} other {# Command Terminals running (needs you)}}"
-msgstr "{count, plural, one {# terminal de commande en cours d'exécution (action requise)} many {# de terminaux de commande en cours d'exécution (action requise)} other {# terminaux de commande en cours d'exécution (action requise)}}"
+msgstr "{count, plural, one {# terminal de commandes en cours d'exécution (action requise)} many {# de terminaux de commandes en cours d'exécution (action requise)} other {# terminaux de commandes en cours d'exécution (action requise)}}"
 
 #: src/renderer/components/sidebar/project-sidebar/command-terminal-summary-label.tsx
 #, fuzzy
 msgid "{count, plural, one {# Command Terminal running (resting)} other {# Command Terminals running (resting)}}"
-msgstr "{count, plural, one {# terminal de commande en cours d'exécution (au repos)} many {# de terminaux de commande en cours d'exécution (au repos)} other {# terminaux de commande en cours d'exécution (au repos)}}"
+msgstr "{count, plural, one {# terminal de commandes en cours d'exécution (au repos)} many {# de terminaux de commandes en cours d'exécution (au repos)} other {# terminaux de commandes en cours d'exécution (au repos)}}"
 
 #: src/renderer/components/sidebar/project-sidebar/command-terminal-summary-label.tsx
 #, fuzzy
 msgid "{count, plural, one {# Command Terminal running (working)} other {# Command Terminals running (working)}}"
-msgstr "{count, plural, one {# terminal de commande en cours d'exécution (occupé)} many {# de terminaux de commande en cours d'exécution (occupés)} other {# terminaux de commande en cours d'exécution (occupés)}}"
+msgstr "{count, plural, one {# terminal de commandes en cours d'exécution (occupé)} many {# de terminaux de commandes en cours d'exécution (occupés)} other {# terminaux de commandes en cours d'exécution (occupés)}}"
 
 #: src/renderer/components/sidebar/project-sidebar/SidebarPausedCount.tsx
 #, fuzzy

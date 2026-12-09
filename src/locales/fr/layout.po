@@ -252,7 +252,7 @@ msgstr "Graphe"
 #: src/renderer/components/layout/TitleBar.tsx
 #, fuzzy
 msgid "Hide Command Terminal"
-msgstr "Masquer le terminal de commande"
+msgstr "Masquer le terminal de commandes"
 
 #: src/renderer/components/layout/AppRail.tsx
 #, fuzzy

@@ -16,7 +16,7 @@ msgstr "{count, plural, one {# ticket} many {# de tickets} other {# tickets}}"
 #: src/renderer/components/issue-links/IssuesField.tsx
 #, fuzzy
 msgid "Couldn't look up the issue. {0}"
-msgstr "Impossible de rechercher l'issue. {0}"
+msgstr "Impossible de rechercher le ticket. {0}"
 
 #: src/renderer/components/issue-links/IssueChip.tsx
 #, fuzzy
@@ -33,12 +33,12 @@ msgstr "Tickets"
 #: src/renderer/components/issue-links/IssuesField.tsx
 #, fuzzy
 msgid "Link an issue"
-msgstr "Lier une issue"
+msgstr "Lier un ticket"
 
 #: src/renderer/components/issue-links/IssuesField.tsx
 #, fuzzy
 msgid "Link issue"
-msgstr "Lier l'issue"
+msgstr "Lier le ticket"
 
 #: src/renderer/components/issue-links/IssueKebabItems.tsx
 #, fuzzy
@@ -48,7 +48,7 @@ msgstr "Lier un ticket..."
 #: src/renderer/components/issue-links/IssuesField.tsx
 #, fuzzy
 msgid "Not an issue or pull request link from GitHub, GitLab, Bitbucket, Azure DevOps, Jira, Linear or Trello."
-msgstr "Ce n'est pas un lien d'issue ou de pull request GitHub, GitLab, Bitbucket, Azure DevOps, Jira, Linear ou Trello."
+msgstr "Ce n'est pas un lien de ticket ou de pull request GitHub, GitLab, Bitbucket, Azure DevOps, Jira, Linear ou Trello."
 
 #: src/renderer/components/issue-links/IssueChip.tsx
 #: src/renderer/components/issue-links/IssueKebabItems.tsx
@@ -60,17 +60,17 @@ msgstr "Ouvrir le ticket {displayId}"
 #: src/renderer/components/issue-links/IssuesField.tsx
 #, fuzzy
 msgid "Paste an issue link, or type #n"
-msgstr "Collez un lien d'issue ou saisissez #n"
+msgstr "Collez un lien de ticket ou saisissez #n"
 
 #: src/renderer/components/issue-links/IssuesField.tsx
 #, fuzzy
 msgid "Paste an issue's link, or type #n for an issue in this repository."
-msgstr "Collez le lien d'une issue ou saisissez #n pour une issue de ce dépôt."
+msgstr "Collez le lien d'un ticket ou saisissez #n pour un ticket de ce dépôt."
 
 #: src/renderer/components/issue-links/IssuesField.tsx
 #, fuzzy
 msgid "Remove issue"
-msgstr "Retirer l'issue"
+msgstr "Retirer le ticket"
 
 #: src/renderer/components/issue-links/IssuesField.tsx
 #, fuzzy
@@ -80,12 +80,12 @@ msgstr "C'est la pull request de cette tâche. Elle figure déjà sur la carte."
 #: src/renderer/components/issue-links/IssuesField.tsx
 #, fuzzy
 msgid "That issue was not found."
-msgstr "Cette issue est introuvable."
+msgstr "Ce ticket est introuvable."
 
 #: src/renderer/components/issue-links/IssuesField.tsx
 #, fuzzy
 msgid "This project has no GitHub or Azure DevOps remote to find #n in. Paste the issue's link."
-msgstr "Ce projet n'a aucun dépôt distant GitHub ou Azure DevOps où chercher #n. Collez le lien de l'issue."
+msgstr "Ce projet n'a aucun dépôt distant GitHub ou Azure DevOps où chercher #n. Collez le lien du ticket."
 
 #: src/renderer/components/issue-links/IssuesField.tsx
 #, fuzzy

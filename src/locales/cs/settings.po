@@ -2748,7 +2748,7 @@ msgstr "Plán dokončen"
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Plans each workflow, and nothing starts until one is chosen."
-msgstr "Plánuje každé workflow; dokud není vybrán, nic se nespustí."
+msgstr "Plánuje každé workflow; dokud není vybrán agent, nic se nespustí."
 
 #: src/renderer/components/settings/tabs/NotificationSoundPicker.tsx
 #, fuzzy
@@ -3608,7 +3608,7 @@ msgstr "Skript pro zastavení"
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Stop what an agent left running in its folder when its task is done, back in To Do, or deleted, or its Command Terminal ends."
-msgstr "Ukončí, co agent nechal běžet ve své složce, když je jeho úloha hotová, vrácená do To Do nebo smazaná, nebo když skončí jeho Příkazový terminál."
+msgstr "Ukončí, co agent nechal běžet ve své složce, když je jeho úloha hotová, vrácená do To Do nebo smazaná, nebo když skončí jeho příkazový terminál."
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy

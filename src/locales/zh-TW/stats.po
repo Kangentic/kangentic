@@ -614,7 +614,7 @@ msgstr "本週"
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
 msgid "Time the agent was working per session, and under it the time it waited on you. Covers the {coveredSessionsText} session(s) with activity tracking in this range, which is fewer than the Sessions tile counts."
-msgstr "每個工作階段中代理工作的時間，下方為等待您的時間。涵蓋此範圍內 {coveredSessionsText} 個有活動追蹤的工作階段，少於「工作階段」圖塊的計數。"
+msgstr "每個工作階段中代理工作的時間，下方為等待你的時間。涵蓋此範圍內 {coveredSessionsText} 個有活動追蹤的工作階段，少於「工作階段」圖塊的計數。"
 
 #: src/renderer/components/stats/StatsCustomRangePicker.tsx
 msgid "To"

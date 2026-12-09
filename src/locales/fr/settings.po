@@ -1003,7 +1003,7 @@ msgstr "Commande"
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
 #, fuzzy
 msgid "Command Terminals"
-msgstr "Terminaux de commande"
+msgstr "Terminaux de commandes"
 
 #: src/renderer/components/settings/tabs/KnowledgeGraphTab.tsx
 #, fuzzy
@@ -3566,7 +3566,7 @@ msgstr "Profileur de blocages"
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
 #, fuzzy
 msgid "Start and stop a project's Command Terminal"
-msgstr "Démarrer et arrêter le terminal de commande d'un projet"
+msgstr "Démarrer et arrêter le terminal de commandes d'un projet"
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
 #, fuzzy
@@ -4320,7 +4320,7 @@ msgstr "Indique si les agents peuvent joindre le serveur MCP, ici et depuis tout
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Which agent answers Conditions, names tasks and Command Terminals, and drafts commit messages; nothing runs until one is chosen."
-msgstr "Agent qui répond aux Conditions, nomme les tâches et les Terminaux de commande, et rédige les messages de commit ; rien ne s'exécute tant qu'aucun n'est choisi."
+msgstr "Agent qui répond aux Conditions, nomme les tâches et les Terminaux de commandes, et rédige les messages de commit ; rien ne s'exécute tant qu'aucun n'est choisi."
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
