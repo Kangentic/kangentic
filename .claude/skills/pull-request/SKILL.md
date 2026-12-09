@@ -331,9 +331,10 @@ fails because someone else pushed to the branch, report it and stop - never bare
      A PR whose commits carry a `Release-Note:` line for that issue's symptom closes it. That holds
      even when the reported cause did not reproduce and the task says to wait for the next report.
      The release notes tell users it is fixed, and a recurrence on the release that carries the fix
-     reopens the issue through the /sentry sweep. `Refs #<n>` is only for a PR that ships nothing a
-     user would notice (a tag, a breadcrumb, a count), which leaves the issue open for the real fix.
-     PR #959 wrote `Refs #953` for a fix the 0.64.0 notes announced, and #953 stayed open with no
+     reopens the issue through the /sentry sweep. `Refs #<n>` is only for a PR that ships better
+     reports (a tag, a breadcrumb, a count) for an issue about something users saw, which leaves the
+     issue open for the real fix. An issue that is itself about a report is closed by the PR that
+     improves it, with no `Release-Note:` line. PR #959 wrote `Refs #953` for a fix the 0.64.0 notes announced, and #953 stayed open with no
      word to the people following it.
      The number is a GitHub issue's, never a board task's: a board task number looks the same,
      links to an unrelated issue, and must not appear in anything public.

@@ -481,16 +481,24 @@ parallel worktrees and prefers fewer, larger ones, so:
   each get one line in the report with the reason, and no task. They stay unassigned (see the
   assignment rules below), so offer to archive them in Sentry and do it only on the user's OK.
 
-**For a bug a user could see, also open a public GitHub issue.** Users close the loop through the
-release notes, which link each fix's issue (`/release` Step 3.5), so a filed task whose issue a
-user could notice (a failure toast, a button that did nothing, a crash, a feature that silently
-stopped) gets one. A fix that only improves diagnostics (a tag, a breadcrumb, a count), an issue
-with no visible effect, and everything left unfiled above get none.
+**Give every filed task one public GitHub issue.** One task, one issue, so each fix can be tracked
+from its card to the release notes, which link the issue (`/release` Step 3.5). It holds for a
+sweep's tasks and for the single-issue task below, and for a fix that only improves reports (a
+tag, a breadcrumb, a count). A grouped task's one issue covers everything in the task. What is
+left unfiled above gets none. The one exception is a security problem, which `SECURITY.md` keeps
+out of public issues: file its task with the line `No GitHub issue: security problem`, and say so
+in the report.
 
-- **Write the symptom first.** One line in the words the user saw, past tense:
-  "Restart to update did nothing on Linux computers without a graphical password prompt". It is
-  the issue's title, it goes in the task description as `Symptom:`, and the task tells the fixer
-  to carry it as the fix commit's `Release-Note:` line, which is how it reaches the release notes.
+- **Title a bug a user could see by its symptom** (a failure toast, a button that did nothing, a
+  crash, a feature that silently stopped). One line in the words the user saw, past tense:
+  "Restart to update did nothing on Linux computers without a graphical password prompt". It also
+  goes in the task description as `Symptom:`, and the task tells the fixer to carry it as the fix
+  commit's `Release-Note:` line, which is how it reaches the release notes.
+- **Title a report-only fix by what the report leaves out:** "Error reports from a failed start on
+  a remote host do not say how long the host took to answer". Its task says it only improves
+  reports, and carries no `Symptom:` and no `Release-Note:` line, because no user would notice it.
+- **Title a grouped task's issue by what its problems share,** with one bullet per problem in the
+  body. A task with two symptoms carries a `Symptom:` and a `Release-Note:` line for each.
 - **The body is short prose:** what happened, on which versions and platforms, and that it came
   from error reports. Never a DESKTOP shortId, a Sentry link, a stack frame, a tag value, an
   install count from one machine, a path, or a board task number. The repo is public and the
@@ -500,24 +508,32 @@ with no visible effect, and everything left unfiled above get none.
   event's stack, tags and a link into the project.
 - **File it,** one Bash call, the body written with the Write tool to `.kangentic/ISSUE_BODY.tmp`
   in the checkout the command runs from (the path is relative):
-  `gh issue create --repo Kangentic/kangentic --label bug --assignee @me --title "<symptom>" --body-file .kangentic/ISSUE_BODY.tmp`
-  Word the title so it holds no double quote, backtick or dollar sign. Those are the characters
-  that break or expand inside double quotes, and an apostrophe ("didn't") is safe there.
+  `gh issue create --repo <repo> --label <label> --assignee @me --title "<title>" --body-file .kangentic/ISSUE_BODY.tmp`
+  `<repo>` is `Kangentic/kangentic` for a DESKTOP task, `Kangentic/mobile` for a MOBILE one and
+  `Kangentic/relay` for a RELAY one. `<label>` is `bug` when the task fixes a symptom and
+  `enhancement` when it only improves reports. Word the title so it holds no double quote, backtick
+  or dollar sign. Those are the characters that break or expand inside double quotes, and an
+  apostrophe ("didn't") is safe there.
 - **Assign it to yourself as you file it** (`--assignee @me` above). The repo is public, and an
-  open bug with no assignee reads as free for anyone to pick up, while the board task already
+  open issue with no assignee reads as free for anyone to pick up, while the board task already
   owns the fix. A contributor who starts on it duplicates that work.
-- **Link the issue to the task** with `kangentic_link_issue` (`issue: "#<n>"`), so its card shows
-  the issue. Also record the number in the task's description as `GitHub issue: #<n>`, because the
-  checks below find a task by searching for that line. Add the instruction that the fix PR's
-  body says `Fixes #<n>`, so merging closes the issue and `/release` links it. One issue per
-  symptom: a grouped task with two symptoms gets two issues. `/pull-request` Step 5 says when a PR
-  may write `Refs` instead, and an unreproduced cause is not one of those cases.
+- **Link the issue to the task** with `kangentic_link_issue` (the issue's URL, and `project` for a
+  task on another board), so its card shows the issue. Also record the number in the task's
+  description as `GitHub issue: #<n>`, because the checks below find a task by searching for that
+  line. Add the instruction that the fix PR's body says `Fixes #<n>`, so merging closes the issue
+  and `/release` links it. `/pull-request` Step 5 says when a PR may write `Refs` instead, and an
+  unreproduced cause is not one of those cases.
 - **A recurrence reopens the issue it already has.** When a fixed symptom comes back on a release
   that carries its fix, find the earlier task by the shortId, reopen its issue with
-  `gh issue reopen <n> --repo Kangentic/kangentic --comment "This came back in <version>."`, and
-  link and record the same `GitHub issue: #<n>` in the new task rather than opening a second issue. When
+  `gh issue reopen <n> --repo <repo> --comment "This came back in <version>."`, and link and
+  record the same `GitHub issue: #<n>` in the new task rather than opening a second issue. When
   the reopened issue has no assignee, add yourself in a second call:
-  `gh issue edit <n> --repo Kangentic/kangentic --add-assignee @me`.
+  `gh issue edit <n> --repo <repo> --add-assignee @me`. When one task covers recurrences of
+  several issues, reopen the one for its main symptom, and comment on each of the others that it
+  came back and is tracked in that one.
+- **A report-only issue reopens only when the report still leaves out what it was filed for.** An
+  event that carries the new facts is not a recurrence. It is the lead for the real fix, which is
+  a new task with its own issue.
 
 Before the report, check both directions of the GitHub loop:
 
@@ -529,18 +545,20 @@ Before the report, check both directions of the GitHub loop:
   shortId. When that task names a closed `GitHub issue: #<n>` and the release breakdown shows
   events on a release that carries the fix, apply the reopen rule above.
 - **Open issues a Done task left behind.** Run
-  `gh issue list --repo Kangentic/kangentic --label bug --state open --json number,title,assignees` and look
-  up each one's task with `kangentic_search_tasks` on `GitHub issue: #<n>`. The search matches a
-  substring, so `#95` also finds the task for `#953`. Keep only a task whose line names exactly
-  `#<n>`. An open issue whose task is Done was left behind by a `Refs` PR. Report it with the
+  `gh issue list --repo <repo> --state open --search "label:bug,enhancement" --json number,title,assignees`
+  for each project you swept, and look up each one's task with `kangentic_search_tasks` on
+  `GitHub issue: #<n>`. The search matches a substring, so `#95` also finds the task for `#953`.
+  Keep only a task whose line names exactly
+  `#<n>`, and skip an issue no task names: it is a feature request or someone else's bug. An open
+  issue whose task is Done was left behind by a `Refs` PR. Report it with the
   release its PR shipped in and whether its shortIds have an event on that release or a later
   one, and offer to close it. An open issue whose task is not Done but that has no assignee was
   filed before the assign step: add yourself with the `gh issue edit` line above.
 
-Close the sweep with the filed tasks (number, title, priority, and the files each touches, which
-is what shows the set is safe to run at once), the GitHub issues opened (number and title), the
-issues not filed and why, any recurrence of an assigned issue on the newest release, and the open
-issues left behind by a Done task.
+Close the sweep with the filed tasks (number, title, priority, GitHub issue number, and the files
+each touches, which is what shows the set is safe to run at once), the Sentry issues not filed and
+why, any recurrence of an assigned issue on the newest release, and the open GitHub issues left
+behind by a Done task.
 
 **"Investigate this issue / create a follow-up task."** Retrieve the issue and latest event,
 diagnose (below), then - when asked for a task - create ONE task via the kangentic MCP tools,
@@ -550,7 +568,7 @@ REACT-NATIVE-* one - issues created before the 2026-08 slug rename keep their ol
 duplicates. Title: `Fix DESKTOP-N: <issue title, trimmed>`. Description: the Sentry link,
 shortId, level, event/affected-install counts, environment + release, the diagnosis, and the
 few stack frames or tags that carry it. Create it in Planning (`column: "Planning"`), as a
-sweep does, unless the request names another column.
+sweep does, unless the request names another column, and give it its GitHub issue as above.
 
 Three fields belong in that description because leaving them out is what sends the next
 investigation down a wrong path:

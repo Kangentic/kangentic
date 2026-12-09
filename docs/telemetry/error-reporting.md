@@ -2826,8 +2826,8 @@ this".
   a DESKTOP shortId and carries a `Release-Note:` line as an ordinary Bug Fixes entry in the
   symptom's words, with no shortId, and links one GitHub number per entry (the issue the fix
   closed, else the PR, else the commit of a direct push). A shortId commit with no `Release-Note:` line only improved diagnostics
-  and stays out. The `/sentry` sweep opens a short public GitHub issue for each user-visible bug,
-  read for anything sensitive first; Sentry's own GitHub issue automation stays off, because its
+  and goes in the Other section. The `/sentry` sweep opens one short public GitHub issue for each task it files,
+  a report-only fix included and a security problem excepted, read for anything sensitive first; Sentry's own GitHub issue automation stays off, because its
   issues carry the event's stack, tags and a link into the project.
 
 ## Counted, not reported
