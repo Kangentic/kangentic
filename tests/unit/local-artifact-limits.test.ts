@@ -458,7 +458,7 @@ describe('parseCanvasManifest', () => {
 });
 
 describe('shared local artifact helpers', () => {
-  const summary = { id: 'abcdef012345', name: 'Pricing', kind: 'page', latestVersion: 2, originalKind: 'web', updatedAt: SAVED_AT };
+  const summary = { id: 'abcdef012345', name: 'Pricing', kind: 'page', latestVersion: 2, originalKind: 'web', originalUrl: null, createdAt: SAVED_AT, updatedAt: SAVED_AT };
 
   it('reads an empty index, a missing one and a damaged one as no artifacts', () => {
     expect(parseLocalArtifactSummaries('[]')).toEqual([]);

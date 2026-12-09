@@ -233,6 +233,11 @@ msgstr ""
 msgid "Open artifact"
 msgstr "Abrir artefacto"
 
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Open here"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
 #: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
 #, fuzzy
 msgid "Open in default browser"
@@ -362,6 +367,10 @@ msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
 msgid "This version's files are gone."
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "v{copyLatest}"
 msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx

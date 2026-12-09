@@ -7,10 +7,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { localArtifactsKey, useLocalArtifactsStore } from '../../src/renderer/stores/local-artifacts-store';
 import {
   artifactBytes,
+  pairLinksWithLocalCopies,
   shownVersion,
   versionsNewestFirst,
 } from '../../src/renderer/components/artifacts/view/artifacts-view-model';
-import { versionsBefore } from '../../src/shared/local-artifacts';
+import { pairLinksWithCopies, parseLocalArtifactSummaries, summarizeLocalArtifact, versionsBefore } from '../../src/shared/local-artifacts';
 import type { LocalArtifact } from '../../src/shared/types';
 
 function artifact(overrides: Partial<LocalArtifact> = {}): LocalArtifact {
@@ -57,6 +58,50 @@ describe('artifacts view model', () => {
   it('sums the Original into the artifact size', () => {
     const original = { kind: 'pdf' as const, file: 'brief.pdf', bytes: 1000, savedAt: '2026-12-01T00:00:00.000Z' };
     expect(artifactBytes(artifact({ original }))).toBe(1700);
+  });
+
+  describe('pairing a task link with the copy its first open made', () => {
+    const copyOf = (id: string, url: string, createdAt = '2026-12-01T00:00:00.000Z') =>
+      artifact({ id, versions: [], original: { kind: 'web', url, file: 'index.html', bytes: 10, savedAt: createdAt }, createdAt });
+
+    it('opens the copy saved from the link, and draws no second card for it', () => {
+      const copy = copyOf('copy', 'https://example.test/pricing');
+      const drawn = artifact({ id: 'drawn' });
+      const paired = pairLinksWithLocalCopies(['https://example.test/pricing'], [drawn, copy]);
+      expect(paired.copyByLink.get('https://example.test/pricing')?.id).toBe('copy');
+      expect(paired.ownCards.map((card) => card.id)).toEqual(['drawn']);
+    });
+
+    it('matches a link written without the trailing slash main stores', () => {
+      // Main keeps `new URL(link).href`, which adds the root path's slash.
+      const copy = copyOf('copy', 'https://example.test/');
+      expect(pairLinksWithLocalCopies(['https://example.test'], [copy]).copyByLink.get('https://example.test')?.id).toBe('copy');
+    });
+
+    it('opens the newest of two copies and keeps the older one as its own card', () => {
+      const older = copyOf('older', 'https://example.test/a', '2026-12-01T00:00:00.000Z');
+      const newer = copyOf('newer', 'https://example.test/a', '2026-12-05T00:00:00.000Z');
+      const paired = pairLinksWithLocalCopies(['https://example.test/a'], [older, newer]);
+      expect(paired.copyByLink.get('https://example.test/a')?.id).toBe('newer');
+      expect(paired.ownCards.map((card) => card.id)).toEqual(['older']);
+    });
+
+    it('pairs the board card summaries the same way, so the pill counts a link and its copy once', () => {
+      const copy = summarizeLocalArtifact(copyOf('copy', 'https://example.test/'));
+      const drawn = summarizeLocalArtifact(artifact({ id: 'drawn' }));
+      const paired = pairLinksWithCopies(['https://example.test'], [copy, drawn], (summary) => summary.originalUrl);
+      expect(paired.ownCards.map((card) => card.id)).toEqual(['drawn']);
+      // An index written before the field existed reads as no link: its copy keeps its own place.
+      const [older] = parseLocalArtifactSummaries(JSON.stringify([{ ...copy, id: 'abcdef012345', originalUrl: undefined, createdAt: undefined }]));
+      expect(older).toMatchObject({ originalUrl: null, createdAt: '' });
+    });
+
+    it('leaves a link with no copy unpaired, and a copy of an unlisted link its own card', () => {
+      const stray = copyOf('stray', 'https://example.test/removed');
+      const paired = pairLinksWithLocalCopies(['https://example.test/listed'], [stray]);
+      expect(paired.copyByLink.size).toBe(0);
+      expect(paired.ownCards.map((card) => card.id)).toEqual(['stray']);
+    });
   });
 });
 

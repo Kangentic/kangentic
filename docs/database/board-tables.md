@@ -205,7 +205,7 @@ any other edit. `rowToTask` parses `artifacts` onto the shared `Task` and strips
 `dismissed_artifacts`, which main reads through `getDismissedArtifacts`.
 
 `local_artifacts` indexes the task's local artifacts (#1370), a JSON array of
-`LocalArtifactSummary` (`{ id, name, kind, latestVersion, originalKind, updatedAt }`). The files under
+`LocalArtifactSummary` (`{ id, name, kind, latestVersion, originalKind, originalUrl, createdAt, updatedAt }`). The files under
 `<project>/.kangentic/artifacts/<taskId>/` are the truth: main rewrites the index from disk after every
 save and delete (`refreshLocalArtifactIndex`, one at a time per task) and when an Artifacts view lists
 them. It is not in `update()`'s column list. `TaskRepository.setLocalArtifacts` writes it, returns

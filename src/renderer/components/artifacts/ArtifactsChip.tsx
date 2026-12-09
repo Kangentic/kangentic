@@ -8,6 +8,7 @@ import { StackChevron } from '../StackChevron';
 import { Tooltip } from '../Tooltip';
 import { CARD_REST_CLASS, CARD_SLOT_CLASS, METRIC_CLASS } from '../link-pill-classes';
 import { listArtifacts } from '../../../shared/task-artifacts';
+import { pairLinksWithCopies } from '../../../shared/local-artifacts';
 import type { Task } from '../../../shared/types';
 import { ArtifactsMenu } from './ArtifactsMenu';
 import { openArtifactsView } from './artifacts-focus';
@@ -106,7 +107,9 @@ export function ArtifactsCardChip({ task, testId }: ArtifactsCardChipProps) {
   const { t } = useLingui();
   const accountNameOf = useArtifactAccountNames(task.artifacts);
   const linkItems = useMemo(() => listArtifacts(task.artifacts ?? [], accountNameOf), [task.artifacts, accountNameOf]);
-  const localNames = (task.local_artifacts ?? []).map((artifact) => artifact.name);
+  // A copy a link's first open made counts as that link, as the overview draws it (#1370 [20]).
+  const ownLocal = pairLinksWithCopies((task.artifacts ?? []).map((artifact) => artifact.url), task.local_artifacts ?? [], (summary) => summary.originalUrl).ownCards;
+  const localNames = ownLocal.map((artifact) => artifact.name);
   // A link reads by the name the overview gives it ("My File" for a Figma URL), never its raw URL.
   const linkNames = linkItems.map((item) => item.name);
   const names = [...localNames, ...linkNames];
@@ -116,7 +119,7 @@ export function ArtifactsCardChip({ task, testId }: ArtifactsCardChipProps) {
   const countLabel = t`${plural(count, { one: '# artifact', other: '# artifacts' })}`;
   const handleClick = (event: MouseEvent<HTMLElement>) => {
     event.stopPropagation();
-    const onlyLocal = count === 1 && localNames.length === 1 ? task.local_artifacts?.[0]?.id ?? null : null;
+    const onlyLocal = count === 1 && localNames.length === 1 ? ownLocal[0]?.id ?? null : null;
     openArtifactsView(task.id, onlyLocal);
   };
   return (

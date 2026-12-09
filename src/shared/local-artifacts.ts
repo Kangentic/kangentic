@@ -68,8 +68,61 @@ export function summarizeLocalArtifact(artifact: LocalArtifact): LocalArtifactSu
     kind: artifact.kind,
     latestVersion: latestVersion(artifact),
     originalKind: artifact.original?.kind ?? null,
+    originalUrl: artifact.original?.url ?? null,
+    createdAt: artifact.createdAt,
     updatedAt: artifact.updatedAt,
   };
+}
+
+/** A link as main stores an Original's: `URL.href`, or the text as written when it does not parse. */
+function linkKey(link: string): string {
+  try {
+    return new URL(link.trim()).href;
+  } catch {
+    // report-ok: a link that does not parse is matched as written; nothing failed.
+    return link.trim();
+  }
+}
+
+/**
+ * How a task's links pair with the local copies opened from them (#1370 [20]).
+ * A link opens in the Artifacts view as its Original, so the first open copies
+ * it and later opens reuse that copy. The link keeps its own card (its tool's
+ * logo, its name, its account), and a copy that belongs to a listed link gets
+ * no card of its own and no place in the board card's count. When two copies
+ * came from one link, the newest is the one its card opens; the older keeps a
+ * card, so nothing is hidden. The overview and the board card's pill both
+ * pair through here, so they count the same artifacts.
+ */
+export interface LinkCopies<Copy> {
+  /** The copy a link's card opens, by the link as the task lists it. */
+  copyByLink: Map<string, Copy>;
+  /** The local artifacts that keep cards of their own, in their order. */
+  ownCards: Copy[];
+}
+
+export function pairLinksWithCopies<Copy extends { id: string; createdAt: string }>(
+  links: readonly string[],
+  copies: readonly Copy[],
+  sourceUrlOf: (copy: Copy) => string | null | undefined,
+): LinkCopies<Copy> {
+  const newestByKey = new Map<string, Copy>();
+  for (const copy of copies) {
+    const source = sourceUrlOf(copy);
+    if (!source) continue;
+    const key = linkKey(source);
+    const held = newestByKey.get(key);
+    if (!held || copy.createdAt > held.createdAt) newestByKey.set(key, copy);
+  }
+  const copyByLink = new Map<string, Copy>();
+  const paired = new Set<string>();
+  for (const link of links) {
+    const copy = newestByKey.get(linkKey(link));
+    if (!copy) continue;
+    copyByLink.set(link, copy);
+    paired.add(copy.id);
+  }
+  return { copyByLink, ownCards: copies.filter((copy) => !paired.has(copy.id)) };
 }
 
 /** The `tasks.local_artifacts` column read back. Anything malformed is dropped, never thrown. */
@@ -94,6 +147,9 @@ export function parseLocalArtifactSummaries(text: string | null | undefined): Lo
       kind: candidate.kind,
       latestVersion: isVersionNumber(candidate.latestVersion) ? candidate.latestVersion : null,
       originalKind: isOriginalKind(candidate.originalKind) ? candidate.originalKind : null,
+      // An index written before these fields reads as no link and no age, until the next save rewrites it.
+      originalUrl: typeof candidate.originalUrl === 'string' ? candidate.originalUrl : null,
+      createdAt: typeof candidate.createdAt === 'string' ? candidate.createdAt : '',
       updatedAt: typeof candidate.updatedAt === 'string' ? candidate.updatedAt : '',
     });
   }

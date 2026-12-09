@@ -223,6 +223,11 @@ msgstr "Nothing goes on the web unless you ask."
 msgid "Open artifact"
 msgstr "Open artifact"
 
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Open here"
+msgstr "Open here"
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
 #: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
 msgid "Open in default browser"
 msgstr "Open in default browser"
@@ -348,6 +353,10 @@ msgstr "This task's next agent gets it in its first message."
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
 msgid "This version's files are gone."
 msgstr "This version's files are gone."
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "v{copyLatest}"
+msgstr "v{copyLatest}"
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 msgid "v{latest}"

@@ -223,7 +223,7 @@ nameless rows borrowed the project's name for their link.
 | Place | One artifact | Several |
 |---|---|---|
 | Board card | The Wallpaper mark and the name; a click opens the task's window on the Artifacts view | One stacked pill with the Wallpaper mark and the first artifact's name, then a chevron; a click opens the Artifacts view |
-| Task window header | The Artifacts button opens the Artifacts view, a card per link and per saved page or canvas | The same |
+| Task window header | The Artifacts button opens the Artifacts view, a card per link and per saved page or canvas; a link card opens its link there as its Original, and Ctrl+click opens the default browser | The same |
 | Completed task strip | The count; a click opens it | The count; a click opens the menu |
 | Task window actions menu | Show artifacts opens the Artifacts view | The same |
 

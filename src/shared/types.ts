@@ -991,6 +991,9 @@ export interface LocalArtifactSummary {
   /** The newest version, or null while only the Original exists. */
   latestVersion: number | null;
   originalKind: LocalArtifactOriginalKind | null;
+  /** The link the Original was copied from, which pairs it with the task's link of that address. */
+  originalUrl: string | null;
+  createdAt: string;
   updatedAt: string;
 }
 
