@@ -352,7 +352,7 @@ describe('handleMoveTaskToProject', () => {
     const sourceTaskRepo = new TaskRepository(sourceDb);
     const created = sourceTaskRepo.create({ title: 'Task with an artifact', description: '', swimlane_id: sourceTodo.id });
     sourceTaskRepo.setLocalArtifacts(created.id, [
-      { id: 'aaaaaaaaaaaa', name: 'Pricing', kind: 'page', latestVersion: 1, originalKind: null, updatedAt: '2026-01-01T00:00:00.000Z' },
+      { id: 'aaaaaaaaaaaa', name: 'Pricing', kind: 'page', latestVersion: 1, originalKind: null, originalUrl: null, createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' },
     ]);
 
     const response = handleMoveTaskToProject({ taskId: created.id }, source, target);

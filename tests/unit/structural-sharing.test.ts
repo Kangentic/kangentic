@@ -131,7 +131,7 @@ describe('applyStructuralSharing: issue links (#1317)', () => {
 
 describe('applyStructuralSharing: local artifacts', () => {
   const saved = (latestVersion: number): NonNullable<Task['local_artifacts']> => [
-    { id: 'art-pricing', name: 'Pricing', kind: 'page', latestVersion, originalKind: null, updatedAt: '2026-12-01T00:00:00.000Z' },
+    { id: 'art-pricing', name: 'Pricing', kind: 'page', latestVersion, originalKind: null, originalUrl: null, createdAt: '2026-12-01T00:00:00.000Z', updatedAt: '2026-12-01T00:00:00.000Z' },
   ];
 
   it('keeps the reference for an identical list and takes the new one after a save', () => {

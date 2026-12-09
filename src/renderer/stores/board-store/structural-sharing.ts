@@ -222,6 +222,7 @@ function sameLocalArtifacts(previous: NonNullable<Task['local_artifacts']>, next
     const after = next[index];
     if (before.id !== after.id || before.name !== after.name || before.kind !== after.kind) return false;
     if (before.latestVersion !== after.latestVersion || before.originalKind !== after.originalKind || before.updatedAt !== after.updatedAt) return false;
+    if (before.originalUrl !== after.originalUrl || before.createdAt !== after.createdAt) return false;
   }
   return true;
 }

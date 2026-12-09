@@ -1,6 +1,6 @@
 import type { LocalArtifact, LocalArtifactVersion } from '../../../../shared/types';
 import type { ViewerVersionRef } from '../../../../shared/artifact-viewer-protocol';
-import { latestVersion } from '../../../../shared/local-artifacts';
+import { latestVersion, pairLinksWithCopies, type LinkCopies } from '../../../../shared/local-artifacts';
 
 /**
  * What the Artifacts view decides without a DOM (#1370): which version shows,
@@ -34,4 +34,9 @@ export function artifactBytes(artifact: LocalArtifact): number {
 /** Bytes a list of versions holds. */
 export function versionsBytes(versions: readonly LocalArtifactVersion[]): number {
   return versions.reduce((total, version) => total + version.bytes, 0);
+}
+
+/** The overview's pairing of the task's links with their copies (`pairLinksWithCopies`, #1370 [20]). */
+export function pairLinksWithLocalCopies(links: readonly string[], local: readonly LocalArtifact[]): LinkCopies<LocalArtifact> {
+  return pairLinksWithCopies(links, local, (artifact) => artifact.original?.url);
 }

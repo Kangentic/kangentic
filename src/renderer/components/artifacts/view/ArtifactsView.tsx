@@ -6,7 +6,8 @@ import { useSessionStore } from '../../../stores/session-store';
 import { localArtifactsKey, useLocalArtifactsStore } from '../../../stores/local-artifacts-store';
 import { useConfigStore, shownTheme } from '../../../stores/config-store';
 import { useToastStore } from '../../../stores/toast-store';
-import { useLinkOpener } from '../../../hooks/useLinkOpener';
+import { formatComboSegments } from '../../../utils/keybindings';
+import { MODIFIED_CLICK_COMBO, PLAIN_CLICK_COMBO } from '../../../utils/link-open';
 import { ipcFailureToastFields } from '../../../lib/ipc-error';
 import { formatBytes } from '../../../lib/format-bytes';
 import { formatPublishTime, formatTimeAgo } from '../../../lib/datetime';
@@ -24,7 +25,7 @@ import { ArtifactNotesPanel } from './ArtifactNotesPanel';
 import { EMPTY_NOTES_DRAFT, addStroke, notesToSend, notesVersion, pickElement, viewerMarks, type ArtifactNotesDraft } from './artifact-notes-model';
 import { motionReduced } from '../../../utils/motion-reduced';
 import { ArtifactNameMenu, ArtifactVersionMenu, type ArtifactDeleteRequest } from './ArtifactVersionMenu';
-import { artifactBytes, shownVersion, versionsBytes } from './artifacts-view-model';
+import { artifactBytes, pairLinksWithLocalCopies, shownVersion, versionsBytes } from './artifacts-view-model';
 import { latestVersion, versionsBefore } from '../../../../shared/local-artifacts';
 import { fileToBase64 } from './file-to-base64';
 import { ArtifactsIntroCard } from './ArtifactsIntroCard';
@@ -249,10 +250,21 @@ function ArtifactsOverview({ task, projectId, showing, artifacts, failed, newCan
   const { t } = useLingui();
   const accountNameOf = useArtifactAccountNames(task.artifacts);
   const links = useMemo(() => listArtifacts(task.artifacts ?? [], accountNameOf), [task.artifacts, accountNameOf]);
-  const opener = useLinkOpener(task.id);
-  const local = artifacts ?? [];
+  const local = useMemo(() => artifacts ?? [], [artifacts]);
+  // A link opens here as its Original (#1370 [20], [41]), so its card opens the
+  // copy the first open made, and that copy draws no second card.
+  const { copyByLink, ownCards } = useMemo(
+    () => pairLinksWithLocalCopies(links.map((item) => item.artifact.url), local),
+    [links, local],
+  );
+  const linkClickRows = useMemo(() => [
+    { id: 'here', label: t`Open here`, keys: formatComboSegments(PLAIN_CLICK_COMBO) },
+    { id: 'default', label: t`Open in default browser`, keys: formatComboSegments(MODIFIED_CLICK_COMBO) },
+  ], [t]);
   const [dragOver, setDragOver] = useState(false);
   const [bringing, setBringing] = useState(false);
+  // The link whose first open is copying it, for its card's spinner.
+  const [bringingLink, setBringingLink] = useState<string | null>(null);
   const [link, setLink] = useState('');
   const retaking = useLocalArtifactsStore((state) => state.retaking);
   const retakeKeyPrefix = `${localArtifactsKey(projectId, task.id)}:`;
@@ -323,6 +335,21 @@ function ArtifactsOverview({ task, projectId, showing, artifacts, failed, newCan
     void bringIn(() => useLocalArtifactsStore.getState().snapshotOriginal(projectId, task.id, value));
   };
 
+  const openLink = (url: string, withModifier: boolean) => {
+    if (withModifier) {
+      void window.electronAPI.shell.openExternal(url);
+      return;
+    }
+    const copy = copyByLink.get(url);
+    if (copy) {
+      onOpen(copy.id);
+      return;
+    }
+    if (bringing) return;
+    setBringingLink(url);
+    void bringIn(() => useLocalArtifactsStore.getState().snapshotOriginal(projectId, task.id, url)).finally(() => setBringingLink(null));
+  };
+
   const dropProps = { onDragOver, onDragLeave: () => setDragOver(false), onDrop };
 
   if (artifacts !== null && local.length === 0 && links.length === 0) {
@@ -382,7 +409,7 @@ function ArtifactsOverview({ task, projectId, showing, artifacts, failed, newCan
         <p className="mb-3 text-xs text-danger" role="alert"><Trans>Couldn't list this task's artifacts.</Trans></p>
       )}
       <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-2">
-        {local.map((artifact) => {
+        {ownCards.map((artifact) => {
           const latest = latestVersion(artifact);
           return (
             <button
@@ -409,31 +436,47 @@ function ArtifactsOverview({ task, projectId, showing, artifacts, failed, newCan
             </button>
           );
         })}
-        {links.map((item) => (
-          <Tooltip key={item.artifact.url} label={item.tool} destination={item.artifact.url} rows={opener.rows} describe={false}>
-            <button
-              type="button"
-              onClick={(event) => opener.open(item.artifact.url, event)}
-              className={CARD_CLASS}
-              data-testid="artifacts-view-link-card"
-              data-artifact-url={item.artifact.url}
-            >
-              <span className="flex flex-shrink-0 text-fg-muted"><ArtifactPlatformLogo platformId={item.platformId} size={16} /></span>
-              <span className="flex min-w-0 flex-1 flex-col">
-                <span className="truncate text-xs font-medium text-fg">{item.name}</span>
-                {/* Links published from two accounts name the account that opens each (task #1248). */}
-                {item.account ? (
-                  <span className="flex min-w-0 items-baseline gap-2 text-[11px] text-fg-faint" data-testid="artifact-row-account">
-                    <span className="min-w-0 flex-1 truncate">{item.account.name}</span>
-                    <span className="whitespace-nowrap">{formatPublishTime(item.account.publishedAt)}</span>
-                  </span>
-                ) : (
-                  <span className="truncate text-[11px] text-fg-faint">{item.tool}</span>
-                )}
-              </span>
-            </button>
-          </Tooltip>
-        ))}
+        {links.map((item) => {
+          const copy = copyByLink.get(item.artifact.url) ?? null;
+          const copyLatest = copy ? latestVersion(copy) : null;
+          const busy = bringingLink === item.artifact.url || (copy !== null && Boolean(retaking[`${retakeKeyPrefix}${copy.id}`]));
+          return (
+            <Tooltip key={item.artifact.url} label={item.tool} destination={item.artifact.url} rows={linkClickRows} describe={false}>
+              <button
+                type="button"
+                onClick={(event) => openLink(item.artifact.url, event.ctrlKey || event.metaKey)}
+                className={CARD_CLASS}
+                data-testid="artifacts-view-link-card"
+                data-artifact-url={item.artifact.url}
+                data-artifact-id={copy?.id}
+                aria-busy={busy || undefined}
+              >
+                <span className="flex flex-shrink-0 text-fg-muted">
+                  {busy
+                    ? <Loader2 size={16} className="animate-spin" aria-hidden="true" data-testid="artifacts-view-link-card-busy" />
+                    : <ArtifactPlatformLogo platformId={item.platformId} size={16} />}
+                </span>
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="truncate text-xs font-medium text-fg">{item.name}</span>
+                  {/* Links published from two accounts name the account that opens each (task #1248). */}
+                  {item.account ? (
+                    <span className="flex min-w-0 items-baseline gap-2 text-[11px] text-fg-faint" data-testid="artifact-row-account">
+                      <span className="min-w-0 flex-1 truncate">{item.account.name}</span>
+                      <span className="whitespace-nowrap">{formatPublishTime(item.account.publishedAt)}</span>
+                    </span>
+                  ) : copy ? (
+                    <span className="flex items-baseline gap-2 text-[11px] text-fg-faint">
+                      <span className="font-mono">{copyLatest !== null ? t`v${copyLatest}` : t`Original`}</span>
+                      <span className="truncate">{formatTimeAgo(copy.updatedAt)}</span>
+                    </span>
+                  ) : (
+                    <span className="truncate text-[11px] text-fg-faint">{item.tool}</span>
+                  )}
+                </span>
+              </button>
+            </Tooltip>
+          );
+        })}
       </div>
     </div>
   );

@@ -206,7 +206,7 @@ test.describe('Artifacts on a board card', () => {
 
   // One page for the To Do card with three artifacts. The steps read the card, then its click
   // opens the Artifacts view, which the last two steps read.
-  test('a card with three artifacts: the row fill, the stacked pill, the view a click opens, an unrecognised link and a link card', async () => {
+  test('a card with three artifacts: the row fill, the stacked pill, the view a click opens, an unrecognised link and a link card opened both ways', async () => {
     test.setTimeout(45_000);
     const page = await openBoard({ tasks: [{ id: 'task-many', title: 'Many links', lane: 'To Do', artifacts: [FIGMA, MIRO, WIKI] }] });
     const many = chip(page, 'task-many');
@@ -243,9 +243,31 @@ test.describe('Artifacts on a board card', () => {
       await expect(page.locator(`[data-testid="artifacts-view-link-card"][data-artifact-url="${FIGMA}"]`)).toContainText('My File');
     });
 
-    await test.step('a link card opens its link in the default browser', async () => {
-      await linkCards(page).nth(1).click();
+    await test.step('Ctrl+click on a link card opens the link in the default browser', async () => {
+      await linkCards(page).nth(1).click({ modifiers: ['ControlOrMeta'] });
       await expect.poll(() => openedUrls(page)).toEqual([MIRO]);
+      await expect(page.getByTestId('artifacts-view-back')).toHaveCount(0);
+    });
+
+    // Decision [20]: the view opens every artifact, links included, as the link's Original.
+    await test.step('a click opens the link here, and its copy takes no second card', async () => {
+      const miro = page.locator(`[data-testid="artifacts-view-link-card"][data-artifact-url="${MIRO}"]`);
+      await miro.click();
+      await expect(page.getByTestId('artifacts-view-back')).toBeVisible();
+      expect(await openedUrls(page)).toEqual([MIRO]);
+
+      await page.getByTestId('artifacts-view-back').click();
+      await expect(linkCards(page)).toHaveCount(3);
+      await expect(page.getByTestId('artifacts-view-card')).toHaveCount(0);
+      const copyId = await miro.getAttribute('data-artifact-id');
+      expect(copyId).toBeTruthy();
+
+      // A second click opens the same copy rather than copying the link again.
+      await miro.click();
+      await expect(page.getByTestId('artifacts-view-back')).toBeVisible();
+      await page.getByTestId('artifacts-view-back').click();
+      await expect(page.getByTestId('artifacts-view-card')).toHaveCount(0);
+      await expect(miro).toHaveAttribute('data-artifact-id', copyId ?? '');
     });
   });
 
