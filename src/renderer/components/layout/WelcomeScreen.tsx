@@ -93,8 +93,8 @@ function DetectionRow({ name, testId, found, version, installUrl, loading, authe
             ) : quietSignedOut ? (
               <div className="flex items-center gap-1 min-w-0">
                 {/* Truncates rather than wrapping: a long translation must not push the line
-                    over the agent's name in a one-third card. */}
-                <span className="text-xs text-fg-faint truncate"><Trans>Not signed in</Trans></span>
+                    over the agent's name in a one-third card. The tip has the whole text. */}
+                <Tooltip label={t`Not signed in`}><span className="text-xs text-fg-faint truncate"><Trans>Not signed in</Trans></span></Tooltip>
                 {loginCommand && (
                   <>
                     <span className="text-xs text-fg-faint shrink-0">-</span>
@@ -114,7 +114,7 @@ function DetectionRow({ name, testId, found, version, installUrl, loading, authe
               </span>
             ) : (
               <div className="flex items-center gap-1 min-w-0">
-                <span className="text-xs text-fg-faint truncate"><Trans>Not installed</Trans></span>
+                <Tooltip label={t`Not installed`}><span className="text-xs text-fg-faint truncate"><Trans>Not installed</Trans></span></Tooltip>
                 {installUrl && (
                   <>
                     <span className="text-xs text-fg-faint shrink-0">-</span>
