@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { copyName } from '../../src/renderer/components/settings/tabs/board-prompt-copy-name';
+import { copyName } from '../../src/renderer/components/settings/saved-item-copy-name';
 
 describe('copyName', () => {
   it('appends the suffix, then numbers from 2 while the earlier names are taken', () => {

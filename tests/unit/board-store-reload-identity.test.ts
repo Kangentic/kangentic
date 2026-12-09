@@ -106,7 +106,7 @@ function makeLane(id: string, name: string, position: number, role: 'todo' | 'do
 }
 
 function makeShortcut(id: string, label: string, command: string, source: 'team' | 'local'): ShortcutRow {
-  return { id, label, command, icon: 'zap', display: 'both', source };
+  return { id, label, command, icon: 'zap', source };
 }
 
 function makeAutomation(id: string, swimlaneId: string, message: string): ColumnAutomation {
