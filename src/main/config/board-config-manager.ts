@@ -32,7 +32,10 @@ import {
 import { fileHoldsUnreadableAutomations } from './board-config/apply-automations';
 import {
   hashFilePath,
+  hashString,
   contentMatchesFile,
+  contentMatchesRaw,
+  serializeBoardJson,
   atomicWriteJson,
   computeFingerprint,
 } from './board-config/atomic-write';
@@ -41,18 +44,75 @@ import { COLUMN_FIELD_DEFAULTS } from './board-config/column-field-defaults';
 import { buildSplitBoardConfigFromDb, jsonEqual } from './board-config/split-config';
 import { RefusalError } from '../../shared/error-reporting/refusal';
 import { createChokepointReporter } from '../analytics/handled-report';
+import { agentPathsForProjectPath } from '../remote/host-paths';
+import {
+  HOST_TEAM_POLL_MS,
+  HOST_TEAM_PENDING_REASON,
+  HOST_TEAM_TOO_LARGE_REASON,
+  HOST_TEAM_UNREACHABLE_REASON,
+  HOST_TEAM_WRITE_FAILED_REASON,
+  TEAM_NOT_APPLIED_PREFIX,
+  hostTeamFilePath,
+  readHostTeamFile,
+  writeHostTeamFile,
+} from '../remote/remote-board-config';
 
 /**
  * One report per defect in the board config's own work. `stage` says which step:
  * `write_back` is the export of the board to `kangentic.json` after an edit or an
- * open. Never a column, a path or the file's text.
+ * open. `host_read` / `host_write` / `host_poll` are a remote project's team
+ * file on its host. Never a column, a path or the file's text.
  */
 const boardConfigReporter = createChokepointReporter('board_config');
 
-/** How often, and how far apart, a write-back retries a file a lock is holding. */
-const WRITE_BACK_LOCK_RETRIES = 3;
+/** What this computer last knew of a remote project's `kangentic.json` on its host. */
+interface RemoteTeamState {
+  hostId: string;
+  hostPath: string;
+  /**
+   * The text the board reads: the host's as last read, or the text a push is
+   * sending. undefined: not read yet. null: the host said it is absent.
+   */
+  content: string | null | undefined;
+  /** The text the host last confirmed, by a read or by a write that landed. Each push expects it. */
+  confirmed: string | null | undefined;
+  /**
+   * Why the last ask of the host failed: a read that got no answer, or a push
+   * that failed (`HOST_TEAM_WRITE_FAILED_REASON`). Null once a read answers.
+   * It can sit beside `tooLarge`, and readers check `tooLarge` first.
+   */
+  unreachableReason: string | null;
+  /** The last read reached the helper's cap, so the file is never applied or written. */
+  tooLarge: boolean;
+  /** The open-time apply/export has run against a definitive host answer. */
+  applied: boolean;
+  /**
+   * A board edit is in the database and never reached the host. While the
+   * host still holds `confirmed`, the next export sends it, and no apply of
+   * the host's older text runs first.
+   */
+  unsavedEdit: boolean;
+  /** Bumped by every write here, so a read that started before one drops its answer. */
+  writeGeneration: number;
+  /** Bumped by a conflict, so the pushes queued behind it are dropped. */
+  pushEpoch: number;
+  pushesInFlight: number;
+  /** Pushes run one at a time, each expecting what the one before it wrote. */
+  pushQueue: Promise<void>;
+  pullInFlight: Promise<void> | null;
+  /** When a read last answered. A project with no poll reads again before an export. */
+  readAt: number;
+  /** When a read last started, so a lookup on a host that is down asks at most once per poll interval. */
+  pullStartedAt: number;
+}
+
+/**
+ * How often, and how far apart, a write-back retries: a file a lock is
+ * holding, or a remote project's host file it reads again first.
+ */
+const WRITE_BACK_RETRIES = 3;
 const WRITE_BACK_LOCK_RETRY_MS = 500;
-/** How long after its own write the watcher ignores a team-file change. */
+/** How long after its own write the watcher, or a remote project's poll, ignores a team-file change. */
 const WRITE_SUPPRESSION_MS = 1000;
 
 const NOT_AN_OBJECT_REASON = 'The file is not a JSON object.';
@@ -208,6 +268,9 @@ function carriesColumns(config: BoardConfig): boolean {
  * Only watches the active (viewed) project. When the user switches projects,
  * attach() runs applyConfigOnOpen() which picks up any changes that happened
  * while the project was inactive. No background watchers for inactive projects.
+ * A remote project's `kangentic.json` is its host's: the active one is polled
+ * every `HOST_TEAM_POLL_MS` instead of watched, and writes are pushed to the
+ * host (see `RemoteTeamState`). Its `kangentic.local.json` stays here.
  *
  * Reads of the ACTIVE project's two files are memoized: getDefaultBaseBranch()
  * fires on every task finalization and every renderer CONFIG_GET, and used to
@@ -247,6 +310,15 @@ export class BoardConfigManager {
    *  closed is not seen, and the docs say so. */
   private readonly appliedLocalByProject = new Map<string, Partial<BoardConfig> | null>();
   private onConfigApplied: (() => void) | null = null;
+  /**
+   * Last known host team file, by this computer's shell folder for that
+   * project. Never pruned: an entry may hold an unsaved edit, and there is
+   * one per remote project.
+   */
+  private readonly remoteTeamByPath = new Map<string, RemoteTeamState>();
+  /** The active project is local, as looked up once at attach (see `remoteTeamOf`). */
+  private activeTeamIsLocal = false;
+  private activeRemotePoll: ReturnType<typeof setInterval> | null = null;
 
   constructor(options?: { ephemeral?: boolean }) {
     this.isEphemeral = options?.ephemeral ?? false;
@@ -266,24 +338,36 @@ export class BoardConfigManager {
     // attach and only writes the DB, so it needs no invalidation of its own.)
     this.invalidateConfigCache();
 
-    const teamFilePath = path.join(projectPath, TEAM_FILE);
     const localFilePath = path.join(projectPath, LOCAL_FILE);
-
-    this.teamWatcher = new FileWatcher({
-      filePath: teamFilePath,
-      onChange: () => this.onFileChanged(projectId, 'team'),
-      debounceMs: 300,
-    });
-
     this.localWatcher = new FileWatcher({
       filePath: localFilePath,
       onChange: () => this.onFileChanged(projectId, 'local'),
       debounceMs: 300,
     });
+
+    // A remote project's team file is the host's: it is polled, never watched
+    // here, since the shell folder holds no copy of it.
+    const remote = this.remoteTeamOf(projectPath);
+    this.activeTeamIsLocal = remote === null;
+    if (remote) {
+      void this.pullRemoteTeam(projectPath);
+      this.activeRemotePoll = setInterval(() => {
+        void this.pollRemoteTeam(projectPath);
+      }, HOST_TEAM_POLL_MS);
+      this.activeRemotePoll.unref?.();
+      return;
+    }
+
+    this.teamWatcher = new FileWatcher({
+      filePath: path.join(projectPath, TEAM_FILE),
+      onChange: () => this.onFileChanged(projectId, 'team'),
+      debounceMs: 300,
+    });
   }
 
   /**
-   * Clear active project state, close file watchers, and cancel write-back timer.
+   * Clear active project state, close file watchers and the host poll, and
+   * cancel the write-back timer.
    */
   detach(): void {
     if (this.writeBackDebounceTimer) {
@@ -298,8 +382,13 @@ export class BoardConfigManager {
       this.localWatcher.close();
       this.localWatcher = null;
     }
+    if (this.activeRemotePoll) {
+      clearInterval(this.activeRemotePoll);
+      this.activeRemotePoll = null;
+    }
     this.activeProjectId = null;
     this.activeProjectPath = null;
+    this.activeTeamIsLocal = false;
     this.isWritingBack = false;
     this.lastTeamContentHash = null;
     this.lastLocalContentHash = null;
@@ -311,9 +400,375 @@ export class BoardConfigManager {
     this.cachedLocalOverrides = undefined;
   }
 
+  /**
+   * The host team-file record for a remote project, created on first look.
+   * Null for a local project, and for an ephemeral manager (it must not reach
+   * a host).
+   *
+   * The lookup is a query of the projects table, and this runs several times
+   * per settings save and write-back, so its answer is kept: a remote
+   * project's record by path, and the active project's "local" from attach.
+   * A project's host and its folder there are fixed when it is created.
+   */
+  private remoteTeamOf(projectPath: string): RemoteTeamState | null {
+    if (this.isEphemeral) return null;
+    const known = this.remoteTeamByPath.get(projectPath);
+    if (known) return known;
+    if (projectPath === this.activeProjectPath && this.activeTeamIsLocal) return null;
+    const paths = agentPathsForProjectPath(projectPath);
+    if (paths.location !== 'host' || !paths.hostId) return null;
+    const state: RemoteTeamState = {
+      hostId: paths.hostId,
+      hostPath: hostTeamFilePath(paths.projectFolder),
+      content: undefined,
+      confirmed: undefined,
+      unreachableReason: null,
+      tooLarge: false,
+      applied: false,
+      unsavedEdit: false,
+      writeGeneration: 0,
+      pushEpoch: 0,
+      pushesInFlight: 0,
+      pushQueue: Promise.resolve(),
+      pullInFlight: null,
+      readAt: 0,
+      pullStartedAt: 0,
+    };
+    this.remoteTeamByPath.set(projectPath, state);
+    return state;
+  }
+
+  /**
+   * Why a remote team file cannot be used, the host text, or `undefined` to
+   * read this disk.
+   */
+  private remoteTeamReadOutcome(projectPath: string):
+    | { kind: 'problem'; problem: ReadProblem }
+    | { kind: 'missing' }
+    | { kind: 'raw'; raw: string }
+    | undefined {
+    const state = this.remoteTeamOf(projectPath);
+    if (!state) return undefined;
+    this.requestUnreadHostFile(state, projectPath);
+    if (state.tooLarge) return { kind: 'problem', problem: { reason: HOST_TEAM_TOO_LARGE_REASON, transient: false } };
+    if (state.unreachableReason) return { kind: 'problem', problem: { reason: state.unreachableReason, transient: false } };
+    if (state.content === undefined) return { kind: 'problem', problem: { reason: HOST_TEAM_PENDING_REASON, transient: true } };
+    if (state.content === null || state.content.trim() === '') return { kind: 'missing' };
+    return { kind: 'raw', raw: state.content };
+  }
+
+  /**
+   * Host team-file text for a loader. `undefined` means this is not a remote
+   * project (read this disk). `null` means missing, too large, or not fetched.
+   */
+  private readRemoteTeamRawForLoad(projectPath: string): string | null | undefined {
+    const state = this.remoteTeamOf(projectPath);
+    if (!state) return undefined;
+    this.requestUnreadHostFile(state, projectPath);
+    if (state.tooLarge || state.content === undefined) return null;
+    return state.content;
+  }
+
+  /**
+   * Start a read of a host file this session has not read: a remote project
+   * that is not open, such as a Stop script lookup or a settings save after a
+   * restart. Nothing else reads it until the project opens. The caller answers
+   * from what is held now, and a later call has the host's text. A host that
+   * is down is asked at most once per poll interval.
+   */
+  private requestUnreadHostFile(state: RemoteTeamState, projectPath: string): void {
+    if (state.content !== undefined || state.pullInFlight) return;
+    if (Date.now() - state.pullStartedAt < HOST_TEAM_POLL_MS) return;
+    this.pullRemoteTeam(projectPath).catch((error: unknown) => {
+      boardConfigReporter.report(error, { tags: { stage: 'host_read' } });
+    });
+  }
+
+  private pullRemoteTeam(projectPath: string): Promise<void> {
+    const state = this.remoteTeamOf(projectPath);
+    if (!state) return Promise.resolve();
+    if (state.pullInFlight) return state.pullInFlight;
+    state.pullStartedAt = Date.now();
+    const work = this.doPullRemoteTeam(state, projectPath);
+    state.pullInFlight = work;
+    return work.finally(() => {
+      if (state.pullInFlight === work) state.pullInFlight = null;
+    });
+  }
+
+  private async doPullRemoteTeam(state: RemoteTeamState, projectPath: string): Promise<void> {
+    const generation = state.writeGeneration;
+    const snapshot = await readHostTeamFile(state.hostId, state.hostPath);
+    // A write here since the read started, or one still on its way: the host's
+    // answer is older than what the board holds, and would undo it.
+    if (state.writeGeneration !== generation || state.pushesInFlight > 0) return;
+    if (snapshot.status === 'unreachable') {
+      if (snapshot.error !== undefined) boardConfigReporter.report(snapshot.error, { tags: { stage: 'host_read' } });
+      state.unreachableReason = HOST_TEAM_UNREACHABLE_REASON;
+      return;
+    }
+    state.readAt = Date.now();
+    state.unreachableReason = null;
+    if (snapshot.status === 'too-large') {
+      state.tooLarge = true;
+      return;
+    }
+    state.tooLarge = false;
+    const next = snapshot.status === 'missing' ? null : snapshot.content;
+    // A teammate changed the file while an edit here waited for the host. Both
+    // cannot be in it: the teammate's stays, the board offers it as a change,
+    // and the edit stays in this database.
+    if (state.unsavedEdit && state.confirmed !== undefined && next !== state.confirmed) state.unsavedEdit = false;
+    state.confirmed = next;
+    if (state.content === next) return;
+    state.content = next;
+    if (projectPath === this.activeProjectPath) this.invalidateConfigCache();
+  }
+
+  private async pollRemoteTeam(projectPath: string): Promise<void> {
+    if (this.isWritingBack) return;
+    const state = this.remoteTeamOf(projectPath);
+    if (!state || state.pushesInFlight > 0) return;
+    const previous = state.content;
+    const previouslyUnreachable = state.unreachableReason !== null;
+    await this.pullRemoteTeam(projectPath);
+    if (projectPath !== this.activeProjectPath || !this.activeProjectId) return;
+    if (state.unreachableReason !== null || state.tooLarge || state.content === undefined) return;
+    if (!state.applied) {
+      this.applyRemoteTeamOnOpen(this.activeProjectId, projectPath);
+      return;
+    }
+    if (state.unsavedEdit) {
+      // The host is back and still holds the text the edit was made on: send
+      // the board again. A push that fails marks it unsaved once more.
+      state.unsavedEdit = false;
+      this.exportFromDb();
+      return;
+    }
+    if (state.content === previous && !previouslyUnreachable) return;
+    this.invalidateConfigCache();
+    this.offerHostTextAsChange(this.activeProjectId, state.content);
+  }
+
+  /**
+   * Tell the open board the host holds a file it has not seen. A missing file
+   * is not offered, and neither is text the board already has.
+   */
+  private offerHostTextAsChange(projectId: string, content: string | null | undefined): void {
+    if (typeof content !== 'string') return;
+    const hash = hashString(content);
+    if (hash === this.lastTeamContentHash) return;
+    this.lastTeamContentHash = hash;
+    this.sendChangedEvent(projectId);
+  }
+
+  /**
+   * The delayed first apply when the host was down at open and came back.
+   * Same work as the deferred open reconcile: apply if the file is there,
+   * then export, then the board's warnings.
+   */
+  private applyRemoteTeamOnOpen(projectId: string, projectPath: string): void {
+    let warnings: string[] = [];
+    try {
+      if (this.existsForPath(projectPath)) {
+        warnings = this.applyConfigOnOpen();
+      }
+      this.exportFromDb();
+    } catch (error) {
+      boardConfigReporter.report(error, { tags: { stage: 'host_poll' } });
+      warnings = [...warnings, `${TEAM_NOT_APPLIED_PREFIX} The log has the details.`];
+    }
+    // Applied or not, this open has had its answer. An apply that threw, or an
+    // export that was skipped (an unreadable local file, with no team file to
+    // apply), would otherwise run again, and replace the banner, every 2 seconds.
+    this.markRemoteTeamApplied(projectPath);
+    this.sendOpenWarnings(projectId, warnings);
+  }
+
+  private matchTeamContent(
+    projectPath: string,
+    newConfig: Partial<BoardConfig>,
+  ): { matches: boolean; contentHash: string | null } {
+    const state = this.remoteTeamOf(projectPath);
+    if (state) {
+      const raw = state.content === undefined ? null : state.content;
+      return contentMatchesRaw(raw, newConfig);
+    }
+    return contentMatchesFile(path.join(projectPath, TEAM_FILE), newConfig);
+  }
+
+  private hashTeamContent(projectPath: string): string | null {
+    const state = this.remoteTeamOf(projectPath);
+    if (state) return state.content ? hashString(state.content) : null;
+    return hashFilePath(path.join(projectPath, TEAM_FILE));
+  }
+
+  private markRemoteTeamApplied(projectPath: string): void {
+    const state = this.remoteTeamByPath.get(projectPath);
+    if (state) state.applied = true;
+  }
+
+  /**
+   * Write `kangentic.json`. A remote project updates the cache and queues the
+   * bytes for the host, so the caller returns before the host has them. A
+   * local project writes this disk.
+   */
+  private writeTeamConfig(projectPath: string, value: unknown, isActive: boolean): string {
+    const state = this.remoteTeamOf(projectPath);
+    if (!state) {
+      const hash = atomicWriteJson(path.join(projectPath, TEAM_FILE), value);
+      if (isActive) this.lastTeamContentHash = hash;
+      return hash;
+    }
+    const serialized = serializeBoardJson(value);
+    const hash = hashString(serialized);
+    state.content = serialized;
+    state.writeGeneration += 1;
+    if (isActive) this.lastTeamContentHash = hash;
+    this.queueRemotePush(projectPath, state, serialized);
+    return hash;
+  }
+
+  /**
+   * Push after the pushes already queued, so each one expects the text the
+   * one before it wrote. Two at once would both expect the same text, and the
+   * second would read as a teammate's conflict.
+   */
+  private queueRemotePush(projectPath: string, state: RemoteTeamState, content: string): void {
+    const epoch = state.pushEpoch;
+    state.pushesInFlight += 1;
+    state.pushQueue = state.pushQueue
+      .then(() => this.pushRemoteTeam(projectPath, state, content, epoch))
+      .then(
+        () => { state.pushesInFlight -= 1; },
+        (error: unknown) => {
+          state.pushesInFlight -= 1;
+          boardConfigReporter.report(error, { tags: { stage: 'host_write' } });
+        },
+      );
+  }
+
+  private async pushRemoteTeam(projectPath: string, state: RemoteTeamState, content: string, epoch: number): Promise<void> {
+    // A conflict or a failed push ahead of this one. The database holds this
+    // edit, and the next read of the host decides where it goes.
+    if (state.pushEpoch !== epoch) return;
+    const expectedHostText = state.confirmed === undefined ? null : state.confirmed;
+    const result = await writeHostTeamFile(state.hostId, state.hostPath, content, expectedHostText);
+    if (result === 'written') {
+      state.confirmed = content;
+      if (state.content === content) state.unsavedEdit = false;
+      return;
+    }
+    if (result === 'conflict') {
+      await this.adoptHostTextAfterConflict(projectPath, state);
+      return;
+    }
+    if (result.error !== undefined) boardConfigReporter.report(result.error, { tags: { stage: 'host_write' } });
+    console.warn(`[BOARD_CONFIG] ${HOST_TEAM_WRITE_FAILED_REASON}`);
+    // The board reads what the host holds again, and the pushes queued behind
+    // this one are dropped. The edit stays in the database, and the poll or
+    // the next open sends it once the host answers with that text.
+    state.pushEpoch += 1;
+    state.unreachableReason = HOST_TEAM_WRITE_FAILED_REASON;
+    state.unsavedEdit = true;
+    state.content = state.confirmed;
+    if (projectPath === this.activeProjectPath) this.invalidateConfigCache();
+  }
+
+  /**
+   * A teammate's edit reached the host first. Their file stays, the pushes
+   * queued behind this one are dropped, and the open board is offered their
+   * change. The edit here stays in this database.
+   */
+  private async adoptHostTextAfterConflict(projectPath: string, state: RemoteTeamState): Promise<void> {
+    state.pushEpoch += 1;
+    state.unsavedEdit = false;
+    // A pull would drop its answer while this push counts as in flight, so
+    // the host is read here directly.
+    const snapshot = await readHostTeamFile(state.hostId, state.hostPath);
+    state.writeGeneration += 1;
+    if (snapshot.status === 'present' || snapshot.status === 'missing') {
+      const hostText = snapshot.status === 'missing' ? null : snapshot.content;
+      state.confirmed = hostText;
+      state.content = hostText;
+      state.readAt = Date.now();
+    } else {
+      if (snapshot.status === 'unreachable' && snapshot.error !== undefined) {
+        boardConfigReporter.report(snapshot.error, { tags: { stage: 'host_read' } });
+      }
+      // What the host holds is unknown, so nothing writes over it until a read answers.
+      state.confirmed = undefined;
+      state.content = undefined;
+    }
+    if (projectPath !== this.activeProjectPath || !this.activeProjectId) return;
+    this.invalidateConfigCache();
+    this.offerHostTextAsChange(this.activeProjectId, state.content);
+  }
+
+  /**
+   * Run a write-back again once the host has answered a fresh read: the first
+   * read of an open, or a project with no poll whose copy may be stale.
+   */
+  private retryWriteBackAfterPull(projectId: string, projectPath: string, attempt: number): void {
+    void this.pullRemoteTeam(projectPath).then(
+      () => { this.doWriteBack(projectId, projectPath, attempt + 1); },
+      (error: unknown) => { boardConfigReporter.report(error, { tags: { stage: 'host_read' } }); },
+    );
+  }
+
   /** Check if kangentic.json exists for a given project path. */
   existsForPath(projectPath: string): boolean {
+    const state = this.remoteTeamOf(projectPath);
+    if (state) {
+      if (state.tooLarge) return true;
+      if (state.content === undefined) return false;
+      return state.content !== null && state.content.trim() !== '';
+    }
     return fs.existsSync(path.join(projectPath, TEAM_FILE));
+  }
+
+  /**
+   * Wait for a remote project's first host read before the open-time apply and
+   * export. A local project returns at once. A failed ask is not treated as a
+   * missing file: the caller must not write over a team file it has not seen.
+   */
+  readyForReconcile(): Promise<void> | void {
+    if (!this.activeProjectPath) return;
+    const state = this.remoteTeamOf(this.activeProjectPath);
+    if (!state) return;
+    return this.pullRemoteTeam(this.activeProjectPath);
+  }
+
+  /**
+   * Why the open-time apply/export must not run, or null when it can.
+   * A remote project whose host has not answered, or whose ask failed, must
+   * not treat the team file as missing and write over it.
+   */
+  teamReconcileBlockedReason(): string | null {
+    if (!this.activeProjectPath) return null;
+    const state = this.remoteTeamOf(this.activeProjectPath);
+    if (!state) return null;
+    if (state.tooLarge) return HOST_TEAM_TOO_LARGE_REASON;
+    if (state.unreachableReason) return state.unreachableReason;
+    if (state.content === undefined) return HOST_TEAM_PENDING_REASON;
+    return null;
+  }
+
+  /**
+   * Seed the host team-file cache from a read that already happened (MCP
+   * `kangentic_register_project`), so a later write has an `expect` without
+   * waiting for the first open.
+   */
+  rememberHostTeamFile(projectPath: string, raw: string | null): void {
+    const state = this.remoteTeamOf(projectPath);
+    if (!state) return;
+    // Kept as the host holds it, blank included: a push expects these exact
+    // bytes, and a blank file is still a file. Readers treat blank as missing.
+    state.content = raw;
+    state.confirmed = raw;
+    state.readAt = Date.now();
+    state.unreachableReason = null;
+    state.tooLarge = false;
   }
 
   /** Check if kangentic.json exists for the active project. */
@@ -347,8 +802,13 @@ export class BoardConfigManager {
       }
     }
     let config: ConfigShape | null;
+    const hostRaw = fileName === TEAM_FILE ? this.readRemoteTeamRawForLoad(projectPath) : undefined;
     try {
-      config = parse(fs.readFileSync(path.join(projectPath, fileName), 'utf-8'));
+      if (hostRaw !== undefined) {
+        config = hostRaw === null || hostRaw.trim() === '' ? null : parse(hostRaw);
+      } else {
+        config = parse(fs.readFileSync(path.join(projectPath, fileName), 'utf-8'));
+      }
     } catch {
       config = null;
     }
@@ -432,15 +892,22 @@ export class BoardConfigManager {
    */
   private readProblem(projectPath: string, fileName: string): ReadProblem | null {
     let raw: string;
-    try {
-      raw = fs.readFileSync(path.join(projectPath, fileName), 'utf-8');
-    } catch (error) {
-      const code = (error as NodeJS.ErrnoException).code;
-      if (code === 'ENOENT') return null;
-      return {
-        reason: readErrorReason(code),
-        transient: code === 'EBUSY' || code === 'EPERM' || code === 'EAGAIN',
-      };
+    const remoteProblem = fileName === TEAM_FILE ? this.remoteTeamReadOutcome(projectPath) : undefined;
+    if (remoteProblem !== undefined) {
+      if (remoteProblem.kind === 'problem') return remoteProblem.problem;
+      if (remoteProblem.kind === 'missing') return null;
+      raw = remoteProblem.raw;
+    } else {
+      try {
+        raw = fs.readFileSync(path.join(projectPath, fileName), 'utf-8');
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code;
+        if (code === 'ENOENT') return null;
+        return {
+          reason: readErrorReason(code),
+          transient: code === 'EBUSY' || code === 'EPERM' || code === 'EAGAIN',
+        };
+      }
     }
     // An empty file (an interrupted write, or `touch`) holds nothing to lose,
     // so it reads as missing and the next write re-creates it, as before.
@@ -483,12 +950,21 @@ export class BoardConfigManager {
    */
   private readExistingForWrite(projectPath: string, fileName: string, fallback: Partial<BoardConfig>): Partial<BoardConfig> {
     let raw: string;
-    try {
-      raw = fs.readFileSync(path.join(projectPath, fileName), 'utf-8');
-    } catch (error) {
-      const code = (error as NodeJS.ErrnoException).code;
-      if (code === 'ENOENT') return fallback;
-      throw new BoardConfigUnreadableError(fileName, readErrorReason(code));
+    const remoteProblem = fileName === TEAM_FILE ? this.remoteTeamReadOutcome(projectPath) : undefined;
+    if (remoteProblem !== undefined) {
+      if (remoteProblem.kind === 'problem') {
+        throw new BoardConfigUnreadableError(fileName, remoteProblem.problem.reason, { newerFormat: remoteProblem.problem.newerFormat });
+      }
+      if (remoteProblem.kind === 'missing') return fallback;
+      raw = remoteProblem.raw;
+    } else {
+      try {
+        raw = fs.readFileSync(path.join(projectPath, fileName), 'utf-8');
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code;
+        if (code === 'ENOENT') return fallback;
+        throw new BoardConfigUnreadableError(fileName, readErrorReason(code));
+      }
     }
     if (raw.trim() === '') return fallback;
     let parsed: unknown;
@@ -551,21 +1027,19 @@ export class BoardConfigManager {
 
   /**
    * Apply a board config read from somewhere other than this computer's disk,
-   * once: a remote project's `kangentic.json` and `kangentic.local.json` as its
-   * host holds them, when `kangentic_register_project` registers it. The text is
-   * parsed and merged by the same rules as a file here, and the board config of
-   * a remote project lives in its shell folder after this, as for any remote
-   * project (`docs/platforms/ssh-remote.md`).
+   * once: a remote project's `kangentic.json` when `kangentic_register_project`
+   * registers it. The text is parsed by the same rules as a file here. After
+   * that, attach/poll and write-back keep the host file in step. A new project
+   * has no `kangentic.local.json`: personal overrides stay on this computer,
+   * and none exist yet.
    *
-   * `teamRaw` null is no team file: nothing is applied. A team file that cannot
-   * be read is a warning and nothing is applied; a local file that cannot be
-   * read is a warning and the team file applies on its own, as `applyConfig`
-   * does. Returns the effective `defaultBaseBranch` so the caller can report it.
+   * `teamRaw` null or blank is no team file: nothing is applied. A team file
+   * that cannot be read is a warning and nothing is applied. Returns the
+   * file's `defaultBaseBranch` so the caller can report it.
    */
   applyConfigFromContent(
     projectId: string,
     teamRaw: string | null,
-    localRaw: string | null,
   ): { warnings: string[]; applied: boolean; defaultBaseBranch: string | undefined } {
     if (teamRaw === null || teamRaw.trim() === '') return { warnings: [], applied: false, defaultBaseBranch: undefined };
     let team: BoardConfig;
@@ -577,25 +1051,12 @@ export class BoardConfigManager {
       return { warnings: [`${TEAM_FILE} could not be read, so the default columns were kept. ${reason}`], applied: false, defaultBaseBranch: undefined };
     }
     migrateBoardColumnFields(team);
-    const warnings: string[] = [];
-    let config = team;
-    if (localRaw !== null && localRaw.trim() !== '') {
-      try {
-        const local = parseConfigObject(localRaw) as Partial<BoardConfig>;
-        if (local.columns) migrateBoardColumnFields(local as BoardConfig);
-        config = mergeBoardConfigs(team, local);
-      } catch (error) {
-        // report-ok: as for the team file above, the user's file to fix, and the team file still applies.
-        const reason = error instanceof Error ? error.message : String(error);
-        warnings.push(`${LOCAL_FILE} could not be read, so its overrides were not applied. ${reason}`);
-      }
-    }
-    const defaultBaseBranch = typeof config.defaultBaseBranch === 'string' && config.defaultBaseBranch.trim() !== ''
-      ? config.defaultBaseBranch
+    const defaultBaseBranch = typeof team.defaultBaseBranch === 'string' && team.defaultBaseBranch.trim() !== ''
+      ? team.defaultBaseBranch
       : undefined;
-    const result = applyBoardConfigToDb(projectId, config);
+    const result = applyBoardConfigToDb(projectId, team);
     this.onConfigApplied?.();
-    return { warnings: [...warnings, ...result.warnings], applied: result.applied, defaultBaseBranch };
+    return { warnings: result.warnings, applied: result.applied, defaultBaseBranch };
   }
 
   /** Called after a config reaches a database: a column's agent limit may have changed. */
@@ -626,13 +1087,12 @@ export class BoardConfigManager {
     this.invalidateConfigCache();
     this.assertWritable(this.activeProjectPath, TEAM_FILE, 'setDefaultBaseBranch');
 
-    const filePath = path.join(this.activeProjectPath, TEAM_FILE);
     const existing = this.readExistingForWrite(this.activeProjectPath, TEAM_FILE, emptyTeamConfig());
 
     existing.defaultBaseBranch = value;
     (existing as BoardConfig)._modifiedBy = this.fingerprint;
 
-    const fileCheck = contentMatchesFile(filePath, existing);
+    const fileCheck = this.matchTeamContent(this.activeProjectPath, existing);
     if (fileCheck.matches) {
       this.lastTeamContentHash = fileCheck.contentHash;
       return;
@@ -640,7 +1100,7 @@ export class BoardConfigManager {
 
     this.isWritingBack = true;
     try {
-      this.lastTeamContentHash = atomicWriteJson(filePath, existing);
+      this.writeTeamConfig(this.activeProjectPath, existing, true);
     } catch (error) {
       console.warn('[BOARD_CONFIG] setDefaultBaseBranch failed:', error);
     } finally {
@@ -685,7 +1145,6 @@ export class BoardConfigManager {
     const writesLocal = 'stopScript' in localConfig;
     if (!writesLocal) this.assertWritable(projectPath, TEAM_FILE, 'setStopScript');
 
-    const filePath = path.join(projectPath, writesLocal ? LOCAL_FILE : TEAM_FILE);
     const existing = writesLocal ? localConfig : this.readExistingForWrite(projectPath, TEAM_FILE, emptyTeamConfig());
 
     const trimmed = script?.trim() ?? '';
@@ -703,7 +1162,9 @@ export class BoardConfigManager {
       else this.lastTeamContentHash = contentHash;
     };
 
-    const fileCheck = contentMatchesFile(filePath, existing);
+    const fileCheck = writesLocal
+      ? contentMatchesFile(path.join(projectPath, LOCAL_FILE), existing)
+      : this.matchTeamContent(projectPath, existing);
     if (fileCheck.matches) {
       // Not the local hash: a matching local file may hold a hand edit the
       // watcher has yet to deliver (see `writeLocalOverrides`).
@@ -713,7 +1174,11 @@ export class BoardConfigManager {
 
     if (isActive) this.isWritingBack = true;
     try {
-      rememberWrittenHash(atomicWriteJson(filePath, existing));
+      rememberWrittenHash(
+        writesLocal
+          ? atomicWriteJson(path.join(projectPath, LOCAL_FILE), existing)
+          : this.writeTeamConfig(projectPath, existing, isActive),
+      );
     } catch (error) {
       console.warn('[BOARD_CONFIG] setStopScript failed:', error);
       throw error;
@@ -779,7 +1244,6 @@ export class BoardConfigManager {
     if (isActive) this.invalidateConfigCache();
     this.assertWritable(targetPath, TEAM_FILE, 'setBoardProfiles');
 
-    const filePath = path.join(targetPath, TEAM_FILE);
     const profilesWithIds = profiles.map((profile) => ({
       ...profile,
       id: profile.id || crypto.randomUUID(),
@@ -796,7 +1260,7 @@ export class BoardConfigManager {
     }
     (existing as BoardConfig)._modifiedBy = this.fingerprint;
 
-    const fileCheck = contentMatchesFile(filePath, existing);
+    const fileCheck = this.matchTeamContent(targetPath, existing);
     if (fileCheck.matches) {
       if (isActive) this.lastTeamContentHash = fileCheck.contentHash;
       return;
@@ -804,8 +1268,7 @@ export class BoardConfigManager {
 
     if (isActive) this.isWritingBack = true;
     try {
-      const contentHash = atomicWriteJson(filePath, existing);
-      if (isActive) this.lastTeamContentHash = contentHash;
+      this.writeTeamConfig(targetPath, existing, isActive);
     } catch (error) {
       console.warn('[BOARD_CONFIG] setBoardProfiles failed:', error);
     } finally {
@@ -870,7 +1333,6 @@ export class BoardConfigManager {
 
     const fileName = target === 'team' ? TEAM_FILE : LOCAL_FILE;
     this.assertWritable(this.activeProjectPath, fileName, `setShortcuts(${target})`);
-    const filePath = path.join(this.activeProjectPath, fileName);
 
     // Ensure all actions have an id. A `display` key an older build wrote is
     // dropped: every shortcut shows in the header and the menu (#1403).
@@ -888,7 +1350,9 @@ export class BoardConfigManager {
       (existing as BoardConfig)._modifiedBy = this.fingerprint;
     }
 
-    const fileCheck = contentMatchesFile(filePath, existing);
+    const fileCheck = target === 'team'
+      ? this.matchTeamContent(this.activeProjectPath, existing)
+      : contentMatchesFile(path.join(this.activeProjectPath, LOCAL_FILE), existing);
     if (fileCheck.matches) {
       // Not the local hash: a matching local file may hold a hand edit the
       // watcher has yet to deliver (see `writeLocalOverrides`).
@@ -898,11 +1362,10 @@ export class BoardConfigManager {
 
     this.isWritingBack = true;
     try {
-      const contentHash = atomicWriteJson(filePath, existing);
       if (target === 'team') {
-        this.lastTeamContentHash = contentHash;
+        this.writeTeamConfig(this.activeProjectPath, existing, true);
       } else {
-        this.lastLocalContentHash = contentHash;
+        this.lastLocalContentHash = atomicWriteJson(path.join(this.activeProjectPath, LOCAL_FILE), existing);
       }
     } catch (error) {
       console.warn(`[BOARD_CONFIG] setShortcuts(${target}) failed:`, error);
@@ -1017,6 +1480,11 @@ export class BoardConfigManager {
    * clears on its own is being retried). The MCP tools put the reason in their
    * reply: the change is in the database, and an agent told only "updated"
    * would report a save that never reached the file the team shares.
+   *
+   * For a remote project, null means the bytes are queued for the host. A
+   * push that fails after this returns keeps the edit in the database, and
+   * the open project's poll sends it once the host answers with the text it
+   * was made on.
    */
   writeBackForProject(projectId: string, projectPath: string): string | null {
     if (this.isEphemeral) return null;
@@ -1046,13 +1514,29 @@ export class BoardConfigManager {
     // The local file is checked too: it is what says which fields and columns
     // are personal, so a write-back that cannot read it would put them all in
     // kangentic.json (GitHub #806).
+    const remote = this.remoteTeamOf(projectPath);
+    // A remote project with no poll here may hold a stale copy of the host's
+    // file. Read it again first, so the export builds on what the host holds
+    // and its push does not meet a conflict of this computer's own making.
+    if (remote && !isActive && attempt < WRITE_BACK_RETRIES && Date.now() - remote.readAt > HOST_TEAM_POLL_MS) {
+      this.retryWriteBackAfterPull(projectId, projectPath, attempt);
+      return null;
+    }
     for (const fileName of [TEAM_FILE, LOCAL_FILE]) {
       const problem = this.readProblem(projectPath, fileName);
       if (problem === null) continue;
-      if (problem.transient && attempt < WRITE_BACK_LOCK_RETRIES) {
-        setTimeout(() => this.doWriteBack(projectId, projectPath, attempt + 1), WRITE_BACK_LOCK_RETRY_MS);
+      const isRemoteTeam = remote !== null && fileName === TEAM_FILE;
+      if (problem.transient && attempt < WRITE_BACK_RETRIES) {
+        // The host's file has not been read yet: read it, rather than wait
+        // for a read nothing else may start (a project that is not open).
+        if (isRemoteTeam) this.retryWriteBackAfterPull(projectId, projectPath, attempt);
+        else setTimeout(() => this.doWriteBack(projectId, projectPath, attempt + 1), WRITE_BACK_LOCK_RETRY_MS);
         return null;
       }
+      // The host cannot be reached, and its text before the edit is known:
+      // the edit waits in the database, and the poll sends it once the host
+      // answers with that text.
+      if (isRemoteTeam && remote.unreachableReason !== null && remote.confirmed !== undefined) remote.unsavedEdit = true;
       const skipped = problem.newerFormat ? problem.reason : `${fileName} could not be read. ${problem.reason}`;
       console.warn(`[BOARD_CONFIG] Write-back skipped: ${skipped}`);
       return skipped;
@@ -1100,15 +1584,16 @@ export class BoardConfigManager {
         fingerprint: this.fingerprint,
       });
 
-      const teamFilePath = path.join(projectPath, TEAM_FILE);
-      const fileCheck = contentMatchesFile(teamFilePath, split.team);
+      const fileCheck = this.matchTeamContent(projectPath, split.team);
       if (fileCheck.matches) {
         if (isActive) this.lastTeamContentHash = fileCheck.contentHash;
+        // The host already holds the board, so nothing is left to send.
+        if (remote && remote.content === remote.confirmed) remote.unsavedEdit = false;
       } else {
         if (isActive) this.isWritingBack = true;
-        const contentHash = atomicWriteJson(teamFilePath, split.team);
-        if (isActive) this.lastTeamContentHash = contentHash;
+        this.writeTeamConfig(projectPath, split.team, isActive);
       }
+      this.markRemoteTeamApplied(projectPath);
 
       // Only an existing local file is rewritten: the split returns columns
       // for it only when it was read, and never creates one.
@@ -1173,7 +1658,7 @@ export class BoardConfigManager {
     const isActive = projectId === this.activeProjectId && projectPath === this.activeProjectPath;
     const problem = this.readProblem(projectPath, LOCAL_FILE);
     if (problem !== null) {
-      if (problem.transient && attempt < WRITE_BACK_LOCK_RETRIES) {
+      if (problem.transient && attempt < WRITE_BACK_RETRIES) {
         setTimeout(() => this.removeLocalColumn(projectId, projectPath, columnId, attempt + 1), WRITE_BACK_LOCK_RETRY_MS);
         return;
       }
@@ -1211,7 +1696,7 @@ export class BoardConfigManager {
     // re-reads the files.
     this.invalidateConfigCache();
     const result = this.applyConfig(projectId, projectPath);
-    this.lastTeamContentHash = hashFilePath(path.join(projectPath, TEAM_FILE));
+    this.lastTeamContentHash = this.hashTeamContent(projectPath);
     this.lastLocalContentHash = hashFilePath(path.join(projectPath, LOCAL_FILE));
     // A fixed file clears what the last open reported, so a later fetch does
     // not bring back a banner for a problem that is gone.
@@ -1318,12 +1803,22 @@ export class BoardConfigManager {
     this.mainWindow.webContents.send(IPC.BOARD_CONFIG_CHANGED, projectId);
   }
 
-  /** Apply the active project's config to its DB on project open. */
+  /**
+   * Apply the active project's config to its DB on project open. A remote
+   * project with an edit the host never got skips the apply: the host still
+   * holds the text that edit was made on (`doPullRemoteTeam` clears the mark
+   * otherwise), so applying it would undo the edit, and the export that
+   * follows sends it.
+   */
   applyConfigOnOpen(): string[] {
     if (!this.activeProjectId || !this.activeProjectPath) return [];
-    const result = this.applyConfig(this.activeProjectId, this.activeProjectPath);
-    this.lastTeamContentHash = hashFilePath(path.join(this.activeProjectPath, TEAM_FILE));
+    const remote = this.remoteTeamOf(this.activeProjectPath);
+    const result = remote?.unsavedEdit
+      ? { warnings: [] }
+      : this.applyConfig(this.activeProjectId, this.activeProjectPath);
+    this.lastTeamContentHash = this.hashTeamContent(this.activeProjectPath);
     this.lastLocalContentHash = hashFilePath(path.join(this.activeProjectPath, LOCAL_FILE));
+    this.markRemoteTeamApplied(this.activeProjectPath);
     return result.warnings;
   }
 }

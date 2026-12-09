@@ -41,6 +41,8 @@ import { RemoteHostService } from '../../src/main/remote/remote-host-service';
 import { RemoteAgentUnsupportedError, RemoteHostRemovedError, RemoteProgramUpdatingError, resolveRemoteLaunch, setRemoteLaunchResolver } from '../../src/main/remote/remote-launch';
 import { remoteGitRunnerFor, setRemoteGitResolver } from '../../src/main/git/remote-git';
 import { listAgentsOnHost, resetAgentListForTests } from '../../src/main/agent/agent-list';
+import { setRemoteProjectLookup } from '../../src/main/remote/host-paths';
+import { HOST_TEAM_FILE_MAX_BYTES, readHostTeamFile, setRemoteTeamFileHost, writeHostTeamFile } from '../../src/main/remote/remote-board-config';
 import * as path from 'node:path';
 
 /** The project table: what a person picks from, and the rows that also include a removed host's. */
@@ -68,6 +70,32 @@ afterEach(() => {
   vi.useRealTimers();
   setRemoteLaunchResolver(null);
   setRemoteGitResolver(null);
+  setRemoteProjectLookup(null);
+  setRemoteTeamFileHost(null);
+});
+
+// What a user loses if this breaks: the board config is handed no host, so every remote project's board
+// says the host is not connected and its kangentic.json is never read or written.
+describe('the host file access createRemoteHosting hands the board config', () => {
+  it('reads and writes a team file through the host service', async () => {
+    const hosting = createRemoteHosting({
+      sessionManager: makeSessionManager() as never,
+      projects: () => projectsOf([]),
+      log: () => undefined,
+    });
+    const readFile = vi.spyOn(hosting.hostService, 'readFile').mockResolvedValue({ exists: true, content: '{"version":1}' });
+    const writeFiles = vi.spyOn(hosting.hostService, 'writeFiles').mockResolvedValue({ written: 1 });
+    const teamPath = '/home/dev/app/kangentic.json';
+
+    expect(await readHostTeamFile('host-1', teamPath)).toEqual({ status: 'present', content: '{"version":1}' });
+    // The helper's default cap is the same number today, so only the argument shows the cap was passed on.
+    expect(readFile).toHaveBeenCalledWith('host-1', teamPath, HOST_TEAM_FILE_MAX_BYTES);
+
+    expect(await writeHostTeamFile('host-1', teamPath, '{"version":2}', '{"version":1}')).toBe('written');
+    expect(writeFiles).toHaveBeenCalledWith('host-1', [
+      { path: teamPath, content: '{"version":2}', expect: '{"version":1}', keepExistingMode: true },
+    ]);
+  });
 });
 
 describe('a link reporting its state', () => {

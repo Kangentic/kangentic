@@ -32,6 +32,7 @@ import { readWorktreeHeadUnqueued } from '../../git/worktree-head';
 import { remoteGitRunnerFor } from '../../git/remote-git';
 import { probeGitOnHost } from '../../git/remote-git-probe';
 import type { HelperSessionRecord } from '../../remote/protocol/messages';
+import { TEAM_NOT_APPLIED_PREFIX } from '../../remote/remote-board-config';
 import { agentRegistry } from '../../agent/agent-registry';
 import { getProjectDb, getExistingProjectDb, closeProjectDb, projectDbPath } from '../../db/database';
 import { timeSyncWork } from '../../diagnostics/event-loop-lag';
@@ -775,33 +776,52 @@ function notifyRunsInterrupted(context: IpcContext, projectId: string): (count: 
 function deferBoardConfigReconcile(context: IpcContext, projectId: string, projectName: string): void {
   setImmediate(() => {
     if (context.currentProjectId !== projectId) return;
-    runWithProjectLogContext(projectName, () => {
-      let configWarnings: string[] = [];
-      try {
-        if (context.boardConfigManager.exists()) {
-          configWarnings = context.boardConfigManager.applyConfigOnOpen();
-          for (const warning of configWarnings) {
-            console.warn('[BOARD_CONFIG] Initial reconcile:', warning);
+    // A remote project's team file is on its host: wait for the first read,
+    // so the open never applies or exports against a file it has not seen.
+    const hostRead = context.boardConfigManager.readyForReconcile();
+    const reconcile = (): void => {
+      if (context.currentProjectId !== projectId) return;
+      runWithProjectLogContext(projectName, () => {
+        let configWarnings: string[] = [];
+        try {
+          const blocked = context.boardConfigManager.teamReconcileBlockedReason();
+          if (blocked) {
+            configWarnings = [`${TEAM_NOT_APPLIED_PREFIX} ${blocked}`];
+          } else {
+            if (context.boardConfigManager.exists()) {
+              configWarnings = context.boardConfigManager.applyConfigOnOpen();
+              for (const warning of configWarnings) {
+                console.warn('[BOARD_CONFIG] Initial reconcile:', warning);
+              }
+            }
+            // Always export DB state to kangentic.json so teams can commit it
+            context.boardConfigManager.exportFromDb();
           }
+        } catch (error) {
+          console.error('[PROJECT_OPEN] Deferred board config work failed:', error);
+          reportRecoveryPassFailure('deferred_board_config', error);
+          // The error itself goes to the log above, not to the banner: its message
+          // can carry an absolute path, and the banner is on screen in demos and
+          // screen shares.
+          configWarnings = [...configWarnings, `${TEAM_NOT_APPLIED_PREFIX} The log has the details.`];
         }
-        // Always export DB state to kangentic.json so teams can commit it
-        context.boardConfigManager.exportFromDb();
-      } catch (error) {
-        console.error('[PROJECT_OPEN] Deferred board config work failed:', error);
+        // These used to reach only the log, so a broken file left the board on
+        // stale data with nothing on screen saying why. Sent even when empty, so
+        // the previous project's banner does not stay up.
+        context.boardConfigManager.sendOpenWarnings(projectId, configWarnings);
+      });
+    };
+    if (hostRead) {
+      // The read reports its own failures and never rejects. A rejection here
+      // is a defect, and the reconcile still runs: it then reads the team
+      // file as not read yet and applies nothing.
+      void hostRead.then(reconcile, (error: unknown) => {
         reportRecoveryPassFailure('deferred_board_config', error);
-        // The error itself goes to the log above, not to the banner: its message
-        // can carry an absolute path, and the banner is on screen in demos and
-        // screen shares.
-        configWarnings = [
-          ...configWarnings,
-          'kangentic.json could not be applied, so the board loaded from the local database. The log has the details.',
-        ];
-      }
-      // These used to reach only the log, so a broken file left the board on
-      // stale data with nothing on screen saying why. Sent even when empty, so
-      // the previous project's banner does not stay up.
-      context.boardConfigManager.sendOpenWarnings(projectId, configWarnings);
-    });
+        reconcile();
+      });
+      return;
+    }
+    reconcile();
   });
 }
 

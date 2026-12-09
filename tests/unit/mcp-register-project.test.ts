@@ -109,6 +109,7 @@ import type { RegisterProjectOutcome } from '../../src/main/agent/mcp-http/regis
 import { runHandler } from '../../src/main/agent/mcp-http/handler-helpers';
 import { mcpCommandReporter } from '../../src/main/agent/mcp-http/tool-reporting';
 import { setRemoteGitResolver, type RemoteGitRunner } from '../../src/main/git/remote-git';
+import { HOST_TEAM_FILE_MAX_BYTES, HOST_TEAM_TOO_LARGE_REASON } from '../../src/main/remote/remote-board-config';
 import { IPC } from '../../src/shared/ipc-channels';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
 import type { CommandContext } from '../../src/main/agent/commands';
@@ -672,8 +673,8 @@ describe('remote refusals and the host\'s own files', () => {
     expect(projectRepo.listIncludingHidden()).toHaveLength(1);
   });
 
-  it('takes the host\'s kangentic.local.json over its team file for the base branch', async () => {
-    const { remoteHosting } = hostWith({
+  it('does not read the host\'s kangentic.local.json, so the team file names the base branch', async () => {
+    const { remoteHosting, readFile } = hostWith({
       [`${HOST_ROOT}/web/kangentic.json`]: JSON.stringify(TEAM_BOARD),
       [`${HOST_ROOT}/web/kangentic.local.json`]: JSON.stringify({ defaultBaseBranch: 'dev' }),
     });
@@ -681,22 +682,10 @@ describe('remote refusals and the host\'s own files', () => {
 
     const outcome = await registerProjectForAgent(context, undefined, { path: `${HOST_ROOT}/web`, host: 'lab' });
 
-    expect(outcome.baseBranch).toMatchObject({ effective: 'dev', source: 'kangentic.json' });
-  });
-
-  it('keeps the host\'s team board when only reading its kangentic.local.json fails', async () => {
-    const { remoteHosting, readFile } = hostWith({});
-    readFile.mockImplementation(async (_hostId: string, filePath: string) => {
-      if (filePath.endsWith('/kangentic.local.json')) throw new Error('link is down');
-      return { exists: true, content: JSON.stringify(TEAM_BOARD) };
-    });
-    context = makeContext(remoteHosting);
-
-    const outcome = await registerProjectForAgent(context, undefined, { path: `${HOST_ROOT}/web`, host: 'lab' });
-
-    expect(outcome.board.source).toBe('kangentic.json');
-    expect(outcome.board.columns).toEqual(['To Do', 'Build', 'Ship', 'Done']);
-    expect(outcome.board.warnings.join(' ')).toMatch(/kangentic\.local\.json could not be read from the host, so its overrides were not applied/);
+    expect(outcome.baseBranch).toMatchObject({ effective: 'trunk', source: 'kangentic.json' });
+    expect(readFile.mock.calls.map((call) => call[1])).not.toEqual(
+      expect.arrayContaining([expect.stringContaining('kangentic.local.json')]),
+    );
   });
 
   it('registers on default columns with a warning when the host\'s kangentic.json does not parse', async () => {
@@ -722,6 +711,25 @@ describe('remote refusals and the host\'s own files', () => {
     expect(outcome.board.warnings.join(' ')).toMatch(/could not be read from the host, so the default columns were kept.*link is down/);
     expect(mcpCommandReporter.report).toHaveBeenCalledTimes(1);
     expect(mcpCommandReporter.report).toHaveBeenCalledWith(expect.any(Error), { tags: { command: 'register_project', step: 'host_board_read' } });
+  });
+});
+
+// What a user loses if this breaks: a team board file over the helper's read cap arrives cut short with
+// no sign. Registering from it would apply a board missing its tail, and remembering it would let the
+// next export write that shortened board over the teammates' file on the host.
+describe('a host kangentic.json at the read cap', () => {
+  it('registers on the default columns with the too-large warning, and remembers nothing of the file', async () => {
+    const { remoteHosting } = hostWith({ [`${HOST_ROOT}/web/kangentic.json`]: 'x'.repeat(HOST_TEAM_FILE_MAX_BYTES) });
+    context = makeContext(remoteHosting);
+    const remember = vi.spyOn(context.boardConfigManager, 'rememberHostTeamFile');
+
+    const outcome = await registerProjectForAgent(context, undefined, { path: `${HOST_ROOT}/web`, host: 'lab' });
+
+    expect(projectRepo.getById(outcome.project.id)).toBeDefined();
+    expect(outcome.board.source).toBe('default columns');
+    expect(outcome.board.columns).toContain('To Do');
+    expect(outcome.board.warnings.join(' ')).toContain(HOST_TEAM_TOO_LARGE_REASON);
+    expect(remember).not.toHaveBeenCalled();
   });
 });
 

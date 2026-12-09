@@ -29,6 +29,7 @@ import { createRemoteWorktreeResolver } from './remote-worktrees';
 import { setRemoteGitResolver } from '../git/remote-git';
 import { createRemoteGitResolver } from './host-git';
 import { setRemoteProjectLookup } from './host-paths';
+import { setRemoteTeamFileHost } from './remote-board-config';
 import { hostAccessOf, setHostAccessLookup } from './host-transfer';
 import { RemoteHostService } from './remote-host-service';
 import { createSpawnAgentProbe, probeAgentOnHost, type HostAgentProbe } from './host-agent-probe';
@@ -270,6 +271,10 @@ export function createRemoteHosting(deps: RemoteHostingDeps): RemoteHosting {
     deps.projects().listIncludingHidden().find((project) => project.remote && samePath(project.path, projectPath))?.remote ?? null;
   // What an agent is told about a path, for a caller that holds only the project's path (a prompt's variables).
   setRemoteProjectLookup(remoteOfProjectPath);
+  setRemoteTeamFileHost({
+    readFile: (hostId, filePath, maxBytes) => hostService.readFile(hostId, filePath, maxBytes),
+    writeFiles: (hostId, files) => hostService.writeFiles(hostId, files),
+  });
   setHostAccessLookup((hostId) => hostAccessOf(hostService, hostId));
   // A remote project's worktrees are made and removed on its host, by the git there.
   setRemoteWorktreeResolver(createRemoteWorktreeResolver({

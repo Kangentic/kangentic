@@ -32,8 +32,11 @@ vi.mock('../../src/main/config/board-config/build-config', () => ({
 vi.mock('../../src/main/config/board-config/atomic-write', () => ({
   atomicWriteJson: vi.fn(() => 'hash-written'),
   contentMatchesFile: vi.fn(() => ({ matches: false, contentHash: 'hash-current' })),
+  contentMatchesRaw: vi.fn(() => ({ matches: false, contentHash: 'hash-current' })),
+  serializeBoardJson: vi.fn((value: unknown) => JSON.stringify(value, null, 2) + '\n'),
   computeFingerprint: vi.fn(() => 'fingerprint-test'),
   hashFilePath: vi.fn(() => 'hash-file'),
+  hashString: vi.fn(() => 'hash-string'),
 }));
 
 import { BoardConfigManager } from '../../src/main/config/board-config-manager';

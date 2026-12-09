@@ -197,10 +197,16 @@ occurs.
    this path.
 2. **On an external edit to `kangentic.json` while the project is open**, the file watcher applies
    the change at once, or raises a reconciliation banner when `skipBoardConfigConfirm` is off. An edit to
-   `kangentic.local.json` applies at once, as File Watching and Reconciliation below describes.
+   `kangentic.local.json` applies at once, as File Watching and Reconciliation below describes. That
+   section also says how a project on an SSH host learns of an edit.
 3. **On `kangentic_register_project`**, when the new project's folder has a `kangentic.json`,
    Kangentic applies it at registration, before any task moves in. A project on an SSH host reads
-   the host's copy once. See [Project tools](../integrations/mcp-server/project-tools.md#kangentic_register_project).
+   the host's copy and then keeps it in step the same way a local project does: later host edits
+   apply while the project is open, and board edits write back to the host. Personal overrides
+   stay in this computer's `kangentic.local.json`. See [Project tools](../integrations/mcp-server/project-tools.md#kangentic_register_project).
+   A board edit that cannot reach the host stays in the database and goes to the host once it
+   answers again, as long as nobody changed the file there meanwhile; when a teammate did, their
+   file wins and is offered as a change ([SSH remote](../platforms/ssh-remote.md)).
 
 The open-time apply is why a hand-edited `kangentic.json` sticks: the app is not merely writing
 to the file, it reads it back as the source of truth for column identity every time the project
@@ -242,6 +248,12 @@ its `profiles[].columns` entries in the same edit.
 
 Kangentic watches both `kangentic.json` and `kangentic.local.json` for changes while the project is
 open, and treats them differently.
+
+A project on an SSH host keeps `kangentic.json` on the host. Kangentic does not watch it. It reads
+the host's copy every 2 seconds while the project is open, and the open-time apply waits for the
+first read. A host that cannot answer is not a missing file, and a file of 1 MB or more is not
+read. `kangentic.local.json` stays on this computer and is watched as usual. See
+[SSH remote](../platforms/ssh-remote.md) for how writes and conflicts work.
 
 - **`kangentic.json`.** A change from outside the app (a teammate's commit you pulled) applies at
   once, because `skipBoardConfigConfirm` (Auto-apply changes, on Settings > Board's kangentic.json card) is on by default. With it

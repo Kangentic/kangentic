@@ -6,6 +6,8 @@ import {
   hashString,
   hashFilePath,
   contentMatchesFile,
+  contentMatchesRaw,
+  serializeBoardJson,
   atomicWriteJson,
   computeFingerprint,
 } from '../../src/main/config/board-config/atomic-write';
@@ -71,6 +73,21 @@ describe('board-config/atomic-write', () => {
 
     it('returns matches=false and contentHash=null for missing file', () => {
       const result = contentMatchesFile(path.join(tempDir, 'missing.json'), { version: 1 });
+      expect(result.matches).toBe(false);
+      expect(result.contentHash).toBeNull();
+    });
+  });
+
+  describe('contentMatchesRaw', () => {
+    it('matches the same object the serializer would write', () => {
+      const config = { version: 1, columns: [], actions: [], transitions: [] };
+      const result = contentMatchesRaw(serializeBoardJson(config), config);
+      expect(result.matches).toBe(true);
+      expect(result.contentHash).toBe(hashString(serializeBoardJson(config)));
+    });
+
+    it('treats null as a missing file', () => {
+      const result = contentMatchesRaw(null, { version: 1 });
       expect(result.matches).toBe(false);
       expect(result.contentHash).toBeNull();
     });

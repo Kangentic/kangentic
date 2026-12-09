@@ -45,6 +45,12 @@ import { atomicWriteJson } from '../../config/board-config/atomic-write';
 import { getProjectDb } from '../../db/database';
 import { SwimlaneRepository } from '../../db/repositories/swimlane-repository';
 import { agentPathsForProject } from '../../remote/host-paths';
+import {
+  HOST_TEAM_FILE_MAX_BYTES,
+  HOST_TEAM_TOO_LARGE_REASON,
+  classifyHostTeamRead,
+  hostTeamFilePath,
+} from '../../remote/remote-board-config';
 import { mcpCommandReporter } from './tool-reporting';
 
 /** A git read here or on a host. Each is one short command, so a slow one is a host that cannot answer. */
@@ -232,23 +238,27 @@ async function registerOnHost(
   // The board config is read once from the host, before anything is created,
   // so a read that fails leaves a warning and the default columns, never half a project.
   const boardWarnings: string[] = [];
-  const teamRaw = await readHostBoardFile(context, hostId, `${probe.path}/${TEAM_FILE}`, boardWarnings);
-  const localRaw = teamRaw === null ? null : await readHostBoardFile(context, hostId, `${probe.path}/${LOCAL_FILE}`, boardWarnings);
+  const teamFile = await readHostBoardFile(context, hostId, hostTeamFilePath(probe.path), boardWarnings);
 
   const project = await createProjectFromInput(context, { name, path: '', remote: { hostId, path: probe.path } });
   // The project exists from here, so the sidebar hears of it even when a later step throws.
   try {
+    if (teamFile.status === 'present' || teamFile.status === 'missing') {
+      context.boardConfigManager.rememberHostTeamFile(
+        // host-value-ok: the board config manager keys its host-file cache by the shell folder, the path attach() gets; it maps to the host itself
+        project.path,
+        teamFile.status === 'present' ? teamFile.content : null,
+      );
+    }
     let boardSource: RegisterProjectOutcome['board']['source'] = 'default columns';
     let teamBranch: string | undefined;
-    if (teamRaw !== null) {
-      const applied = context.boardConfigManager.applyConfigFromContent(project.id, teamRaw, localRaw);
+    if (teamFile.status === 'present') {
+      const applied = context.boardConfigManager.applyConfigFromContent(project.id, teamFile.content);
       boardWarnings.push(...applied.warnings);
       if (applied.applied) boardSource = 'kangentic.json';
       teamBranch = applied.defaultBaseBranch;
     }
 
-    // A remote project's board config lives in its shell folder, which holds no
-    // team file, so the project config is the one place the choice is kept.
     const branch = await chooseBaseBranch(context, project, requestedBranch, teamBranch);
 
     const paths = agentPathsForProject(project);
@@ -333,20 +343,28 @@ function isPlainBranchName(name: string): boolean {
     && !/[\s~^:?*[\\]/.test(name);
 }
 
-async function readHostBoardFile(context: IpcContext, hostId: string, filePath: string, warnings: string[]): Promise<string | null> {
+type HostBoardRead =
+  | { status: 'present'; content: string }
+  | { status: 'missing' }
+  | { status: 'failed' };
+
+async function readHostBoardFile(context: IpcContext, hostId: string, filePath: string, warnings: string[]): Promise<HostBoardRead> {
   const hostService = context.remoteHosting?.hostService;
-  if (!hostService) return null;
+  if (!hostService) return { status: 'failed' };
   try {
-    const result = await hostService.readFile(hostId, filePath);
-    return result.exists ? result.content : null;
+    const snapshot = classifyHostTeamRead(await hostService.readFile(hostId, filePath, HOST_TEAM_FILE_MAX_BYTES));
+    if (snapshot.status === 'too-large') {
+      warnings.push(`${HOST_TEAM_TOO_LARGE_REASON} The default columns were kept.`);
+      return { status: 'failed' };
+    }
+    if (snapshot.status === 'present') return { status: 'present', content: snapshot.content };
+    if (snapshot.status === 'missing') return { status: 'missing' };
+    return { status: 'failed' };
   } catch (error) {
     mcpCommandReporter.report(error, { tags: { command: 'register_project', step: 'host_board_read' } });
     const reason = error instanceof Error ? error.message : String(error);
-    const fileName = path.posix.basename(filePath);
-    // The team file is the board. Without the local file the team board still applies.
-    const consequence = fileName === LOCAL_FILE ? 'its overrides were not applied' : 'the default columns were kept';
-    warnings.push(`${fileName} could not be read from the host, so ${consequence}. ${reason}`);
-    return null;
+    warnings.push(`${path.posix.basename(filePath)} could not be read from the host, so the default columns were kept. ${reason}`);
+    return { status: 'failed' };
   }
 }
 
