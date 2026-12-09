@@ -129,6 +129,10 @@ export function useCommandBar() {
       // the Monitor's terminal row, the sidebar indicator) lands on the board,
       // never over that page.
       closeCrossProjectPages();
+      // Settings dims the content area, the panel included, so opening the panel
+      // closes it (#1405). Here on the open path, not in an effect on the open
+      // flag, which would also fire on a remount or a restore.
+      useConfigStore.getState().leaveSettings();
       // Reconcile the singleton window population to THIS project's live transient
       // sessions BEFORE the layer mounts, so a carried-over window can never mount
       // (and spawn) under the wrong project. Skipped when the layer is already open:
@@ -234,6 +238,9 @@ export function useCommandBar() {
     // On a page that spans projects the shortcut does nothing. It stays bound,
     // so the key is still consumed and never reaches a terminal on the page.
     if (isCrossProjectPageShowing()) return;
+    // As the title-bar pill does (`openFromChrome`): with the panel already open under
+    // Settings, closing Settings uncovers it instead of hiding it behind the dim.
+    if (useConfigStore.getState().leaveSettings() && isOpen) return;
     if (isOpen) close();
     else open();
   });

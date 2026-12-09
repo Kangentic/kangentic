@@ -497,14 +497,88 @@ test('the app rail names every feature, opens each, stays in reach, and goes bac
       await expect(page.locator('[data-testid="settings-panel"]').first()).toBeVisible();
       await expect(settings).toHaveAttribute('data-active', 'true');
       await expect(settings).toHaveAccessibleDescription(/^Close settings/);
-      // The panel's backdrop dims the whole window, rail included, so a real
-      // pointer press over the Settings item lands on the backdrop and closes
-      // the panel. Playwright's click would wait forever on the covered button.
-      const box = await settings.boundingBox();
-      if (!box) throw new Error('settings item has no layout');
-      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      // The dim covers the content area only (#1405), so the Settings item is a
+      // real button under the pointer, and it closes the panel.
+      await settings.click();
       await expect(page.locator('[data-testid="settings-panel"]')).toHaveCount(0);
       await expect(settings).toHaveAttribute('data-active', 'false');
+    });
+
+    await test.step('with Settings open the rail, title bar and status bar stay live, and a rail item closes Settings and goes there', async () => {
+      const panel = page.locator('[data-testid="settings-panel"]');
+      const openSettings = async () => {
+        await item(page, 'settings-button').click();
+        await expect(panel).toBeVisible();
+      };
+
+      await openSettings();
+      // Nothing of the panel or its dim covers the chrome: every rail item, the
+      // title bar's pill and the status bar take the pointer.
+      for (const { testId } of NAMED_ITEMS) {
+        expect(await isReachable(page, testId), `${testId} is covered while Settings is open`).toBe(true);
+      }
+      expect(await isReachable(page, 'quick-session-button'), 'the Command Terminal pill is covered').toBe(true);
+      expect(await isReachable(page, 'app-status-bar'), 'the status bar is covered').toBe(true);
+      // The drawer slides out from the rail and settles a gap off its edge, not at the
+      // window's right.
+      const readGeometry = () => page.evaluate(() => {
+        const railRect = document.querySelector('[data-testid="app-rail"]')!.getBoundingClientRect();
+        const panelRect = document.querySelector('[data-testid="settings-panel"]')!.getBoundingClientRect();
+        return { gap: panelRect.left - railRect.right, rightRoom: window.innerWidth - panelRect.right };
+      });
+      await expect.poll(async () => (await readGeometry()).gap).toBeGreaterThan(4);
+      const geometry = await readGeometry();
+      expect(geometry.gap).toBeLessThan(16);
+      expect(geometry.rightRoom).toBeGreaterThan(100);
+      // Settings lights alone: Projects, lit for the board under the dim, goes dark.
+      await expect(item(page, 'settings-button')).toHaveAttribute('data-active', 'true');
+      await expect(item(page, 'app-rail-projects')).toHaveAttribute('data-active', 'false');
+      await expect(item(page, 'app-rail-projects')).toHaveAccessibleDescription(/^Back to the board/);
+
+      // A rail item's tip draws over the dim, not under it.
+      await item(page, 'app-rail-workflows').hover();
+      const tip = page.getByRole('tooltip');
+      await expect(tip).toBeVisible();
+      // The tip takes no pointer, so hit testing skips it; lift that for the probe alone,
+      // so the hit answers which of the tip and the dim paints on top.
+      await expect.poll(() => tip.evaluate((element) => {
+        const tipElement = element as HTMLElement;
+        const previous = tipElement.style.pointerEvents;
+        tipElement.style.pointerEvents = 'auto';
+        const rect = tipElement.getBoundingClientRect();
+        const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+        tipElement.style.pointerEvents = previous;
+        return hit !== null && (tipElement === hit || tipElement.contains(hit));
+      })).toBe(true);
+
+      // A rail item is a deliberate move: Settings closes and Workflows shows.
+      await item(page, 'app-rail-workflows').click();
+      await expect(panel).toHaveCount(0);
+      await expect(page.locator('[data-testid="workflows-page"]')).toBeVisible();
+      await expect(item(page, 'app-rail-workflows')).toHaveAttribute('data-active', 'true');
+
+      // Settings over a page that is already showing: its item uncovers the page
+      // rather than toggling it shut.
+      await openSettings();
+      await expect(item(page, 'app-rail-workflows')).toHaveAttribute('data-active', 'false');
+      await item(page, 'app-rail-workflows').click();
+      await expect(panel).toHaveCount(0);
+      await expect(page.locator('[data-testid="workflows-page"]')).toBeVisible();
+
+      // Projects goes back to the board: Settings closes and so does the page under it.
+      await openSettings();
+      await item(page, 'app-rail-projects').click();
+      await expect(panel).toHaveCount(0);
+      await expect(page.locator('[data-testid="workflows-page"]')).toHaveCount(0);
+      await expect(item(page, 'app-rail-projects')).toHaveAttribute('data-active', 'true');
+
+      // A page's shortcut does what its rail item does.
+      await openSettings();
+      await page.keyboard.press('ControlOrMeta+Shift+M');
+      await expect(panel).toHaveCount(0);
+      await expect(page.locator('[data-testid="monitor-page"]')).toBeVisible();
+      await item(page, 'app-rail-projects').click();
+      await expect(page.locator('[data-testid="monitor-page"]')).toHaveCount(0);
     });
 
     await test.step('a maximized task window leaves the rail clickable', async () => {
@@ -579,6 +653,32 @@ test('the app rail names every feature, opens each, stays in reach, and goes bac
       await expect(pill).toHaveAttribute('aria-label', 'Command Terminal');
       await item(page, 'app-rail-projects').click();
       await expect(page.locator('[data-testid="announcements-page"]')).toHaveCount(0);
+    });
+
+    await test.step('opening the Command Terminal closes Settings, by its pill or its shortcut', async () => {
+      const panel = page.locator('[data-testid="settings-panel"]');
+      // The title bar is clear of Settings' dim, so the pill takes the click.
+      await item(page, 'settings-button').click();
+      await expect(panel).toBeVisible();
+      await pill.click();
+      await expect(panel).toHaveCount(0);
+      await expect(pill).toHaveAttribute('aria-label', 'Hide Command Terminal');
+      // Settings opened over the panel: the pill uncovers it rather than hiding it.
+      await item(page, 'settings-button').click();
+      await expect(panel).toBeVisible();
+      await pill.click();
+      await expect(panel).toHaveCount(0);
+      await expect(pill).toHaveAttribute('aria-label', 'Hide Command Terminal');
+      await pill.click();
+      await expect(pill).toHaveAttribute('aria-label', 'Command Terminal');
+      // The shortcut opens the panel the same way.
+      await item(page, 'settings-button').click();
+      await expect(panel).toBeVisible();
+      await page.keyboard.press('Control+Shift+P');
+      await expect(panel).toHaveCount(0);
+      await expect(pill).toHaveAttribute('aria-label', 'Hide Command Terminal');
+      await pill.click();
+      await expect(pill).toHaveAttribute('aria-label', 'Command Terminal');
     });
 
     await test.step('the Update item is always there, its cloud follows the update, and it opens the Updates page', async () => {

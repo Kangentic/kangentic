@@ -21,6 +21,7 @@ import { Tooltip } from '../Tooltip';
 import { IconSlot } from '../IconSlot';
 import { UpdateStateIcon, updateNeedsAttention, useUpdateStateTip } from '../updates/update-state';
 import { APP_RAIL_WIDTH_CLASS, BOARD_TOOLBAR_HEIGHT_PX, PANEL_FOOTER_HEIGHT_PX } from './app-chrome';
+import { openFromChrome } from './chrome-navigation';
 
 /**
  * Projects is the left cell of the header row: its fill starts on the title bar's
@@ -142,6 +143,11 @@ function RailRule() {
  * its own window leaves the rail on Projects, and its item brings that window
  * to the front.
  *
+ * Settings opens as a drawer beside the rail, and its dim leaves the rail clear
+ * (#1405). While it shows, Settings is the only lit item, and any other item
+ * closes Settings and goes where it says (`openFromChrome`): the rail looks live
+ * there, so a click that only closed Settings would be a dead click.
+ *
  * Every name carries an `app rail item` context that states its letter limit,
  * so it is its own message in the catalogs. The same English word elsewhere
  * ("Settings" as a panel title, "Usage" as a page heading) has room for a long
@@ -217,10 +223,17 @@ export function AppRail({ projectsOpen, projectsAvailable, onToggleProjects, onO
   const workflowsShowing = workflowsOpen && !workflowsPopOut.isOpen;
   const viewShowing = monitorShowing || knowledgeGraphShowing || statsShowing || workflowsShowing || announcementsOpen || updatesOpen;
 
+  // Settings lights alone while it shows: the page or board under its dim is not
+  // where the user is (#1405). Each item below reads its lit state through this.
+  const lit = (showing: boolean) => showing && !settingsOpen;
+
   // Projects is where a view's close lands, so with one showing it goes back to
-  // the board. With none showing it shows or hides the project panel.
+  // the board. With none showing it shows or hides the project panel. With
+  // Settings open it also goes back to the board: Settings closes, and so does
+  // any page under it.
   const handleProjects = () => {
-    if (viewShowing) {
+    const leftSettings = useConfigStore.getState().leaveSettings();
+    if (viewShowing || leftSettings) {
       useMonitorStore.getState().close();
       useKnowledgeGraphStore.getState().close();
       useUsageDashboardStore.getState().close();
@@ -242,7 +255,8 @@ export function AppRail({ projectsOpen, projectsAvailable, onToggleProjects, onO
     }
   };
 
-  const projectsTip = viewShowing
+  const backToBoard = viewShowing || settingsOpen;
+  const projectsTip = backToBoard
     ? t`Back to the board`
     : projectsOpen ? t`Hide projects` : t`Show projects`;
 
@@ -264,9 +278,9 @@ export function AppRail({ projectsOpen, projectsAvailable, onToggleProjects, onO
         icon={<Folder size={20} />}
         ariaLabel={t`Projects`}
         tip={projectsTip}
-        keys={viewShowing ? undefined : 'view.toggleSidebar'}
-        active={!viewShowing}
-        disabled={!projectsAvailable && !viewShowing}
+        keys={backToBoard ? undefined : 'view.toggleSidebar'}
+        active={lit(!viewShowing)}
+        disabled={!projectsAvailable && !backToBoard}
         onClick={handleProjects}
         testId="app-rail-projects"
         fit={PROJECTS_FIT}
@@ -283,8 +297,10 @@ export function AppRail({ projectsOpen, projectsAvailable, onToggleProjects, onO
         ariaLabel={t`Quick Find`}
         tip={t`Quick Find`}
         keys="search.togglePalette"
+        // Not through `lit`: Find and its shortcut close Settings on the way in,
+        // and the palette is a dialog over everything, so it stays lit while open.
         active={searchOpen}
-        onClick={onOpenSearch}
+        onClick={() => openFromChrome(searchOpen, onOpenSearch)}
         testId="open-search-button"
       />
       <RailRule />
@@ -297,8 +313,8 @@ export function AppRail({ projectsOpen, projectsAvailable, onToggleProjects, onO
         ariaLabel={t`Agent Monitor`}
         tip={monitorPopOut.isOpen ? t`Focus agent monitor window` : t`Agent Monitor`}
         keys={monitorPopOut.isOpen ? undefined : 'monitor.toggle'}
-        active={monitorShowing}
-        onClick={() => (monitorPopOut.isOpen ? monitorPopOut.focus() : toggleMonitor())}
+        active={lit(monitorShowing)}
+        onClick={() => openFromChrome(monitorShowing, () => (monitorPopOut.isOpen ? monitorPopOut.focus() : toggleMonitor()))}
         testId="agent-monitor-button"
       />
       <RailItem
@@ -307,8 +323,10 @@ export function AppRail({ projectsOpen, projectsAvailable, onToggleProjects, onO
         ariaLabel={t`Knowledge Graph`}
         tip={knowledgeGraphPopOut.isOpen ? t`Focus Knowledge Graph window` : t`Knowledge Graph`}
         keys={knowledgeGraphPopOut.isOpen ? undefined : 'knowledgeGraph.toggle'}
-        active={knowledgeGraphShowing}
-        onClick={() => (knowledgeGraphPopOut.isOpen ? knowledgeGraphPopOut.focus() : toggleKnowledgeGraph(currentProject?.id ?? null))}
+        active={lit(knowledgeGraphShowing)}
+        onClick={() => openFromChrome(knowledgeGraphShowing, () => (
+          knowledgeGraphPopOut.isOpen ? knowledgeGraphPopOut.focus() : toggleKnowledgeGraph(currentProject?.id ?? null)
+        ))}
         // Only the lazy chunk is warmed: the snapshot read is cheap, and the
         // expensive part is a background pass that hovering must not start.
         onMouseEnter={warmKnowledgeGraph}
@@ -320,8 +338,8 @@ export function AppRail({ projectsOpen, projectsAvailable, onToggleProjects, onO
         ariaLabel={t`Usage Stats`}
         tip={statsPopOut.isOpen ? t`Focus usage stats window` : t`Usage Stats`}
         keys={statsPopOut.isOpen ? undefined : 'stats.toggle'}
-        active={statsShowing}
-        onClick={() => (statsPopOut.isOpen ? statsPopOut.focus() : toggleStats())}
+        active={lit(statsShowing)}
+        onClick={() => openFromChrome(statsShowing, () => (statsPopOut.isOpen ? statsPopOut.focus() : toggleStats()))}
         onMouseEnter={handleStatsHover}
         testId="usage-stats-button"
       />
@@ -343,8 +361,10 @@ export function AppRail({ projectsOpen, projectsAvailable, onToggleProjects, onO
         ariaLabel={t`Workflows`}
         tip={workflowsPopOut.isOpen ? t`Focus workflows window` : t`Workflows`}
         keys={workflowsPopOut.isOpen ? undefined : 'view.toggleWorkflows'}
-        active={workflowsShowing}
-        onClick={() => (workflowsPopOut.isOpen ? workflowsPopOut.focus() : useWorkflowsPageStore.getState().toggleFromRail())}
+        active={lit(workflowsShowing)}
+        onClick={() => openFromChrome(workflowsShowing, () => (
+          workflowsPopOut.isOpen ? workflowsPopOut.focus() : useWorkflowsPageStore.getState().toggleFromRail()
+        ))}
         testId="app-rail-workflows"
       />
 
@@ -370,8 +390,8 @@ export function AppRail({ projectsOpen, projectsAvailable, onToggleProjects, onO
         )}
         ariaLabel={t`Updates`}
         tip={updateTip}
-        active={updatesOpen}
-        onClick={toggleUpdates}
+        active={lit(updatesOpen)}
+        onClick={() => openFromChrome(updatesOpen, toggleUpdates)}
         testId="update-available-button"
       />
       <RailItem
@@ -380,8 +400,8 @@ export function AppRail({ projectsOpen, projectsAvailable, onToggleProjects, onO
         ariaLabel={t`Announcements`}
         tip={t`Announcements`}
         tipDetail={unreadAnnouncements > 0 ? plural(unreadAnnouncements, { one: '# unread', other: '# unread' }) : undefined}
-        active={announcementsOpen}
-        onClick={toggleAnnouncements}
+        active={lit(announcementsOpen)}
+        onClick={() => openFromChrome(announcementsOpen, toggleAnnouncements)}
         testId="announcements-button"
         badge={unreadAnnouncements > 0 ? (
           // `flex` shrink-wraps the badge, since a plain inline span's line box

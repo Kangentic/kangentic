@@ -896,7 +896,7 @@ export function KnowledgeGraphBody({ onChooseAnswerAgent, onRevealTask, onOpenSe
           right corner, which cut them short; it now sits in the camera toolbar
           centred at the bottom of the map, between the panels. */}
       {selectedNode ? (
-        <div data-graph-chrome="right" className="overlay-panel-in absolute bottom-3 right-3 top-3 z-10 w-[26rem]">
+        <div data-graph-chrome="right" className="overlay-inspector-in absolute bottom-3 right-3 top-3 z-10 w-[26rem]">
           <div className="h-full overflow-hidden rounded-lg border border-edge bg-surface-raised/85 shadow-xl backdrop-blur-md">
             <KnowledgeGraphNodeDetail
               node={selectedNode}
@@ -913,7 +913,7 @@ export function KnowledgeGraphBody({ onChooseAnswerAgent, onRevealTask, onOpenSe
           </div>
         </div>
       ) : chatOpen ? (
-        <div data-graph-chrome="right" className="overlay-panel-in absolute bottom-3 right-3 top-3 z-10 w-[25.25rem]">
+        <div data-graph-chrome="right" className="overlay-inspector-in absolute bottom-3 right-3 top-3 z-10 w-[25.25rem]">
           <KnowledgeGraphChat
             thread={thread}
             agentName={askAgentName}
