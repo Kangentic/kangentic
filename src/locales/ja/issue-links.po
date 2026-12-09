@@ -16,7 +16,7 @@ msgstr "{count, plural, other {# 件のイシュー}}"
 #: src/renderer/components/issue-links/IssuesField.tsx
 #, fuzzy
 msgid "Couldn't look up the issue. {0}"
-msgstr "Issue を検索できませんでした。{0}"
+msgstr "イシューを検索できませんでした。{0}"
 
 #: src/renderer/components/issue-links/IssueChip.tsx
 #, fuzzy
@@ -28,17 +28,17 @@ msgstr "イシューを編集"
 #: src/renderer/components/issue-links/IssuesField.tsx
 #, fuzzy
 msgid "Issues"
-msgstr "Issue"
+msgstr "イシュー"
 
 #: src/renderer/components/issue-links/IssuesField.tsx
 #, fuzzy
 msgid "Link an issue"
-msgstr "Issue をリンク"
+msgstr "イシューをリンク"
 
 #: src/renderer/components/issue-links/IssuesField.tsx
 #, fuzzy
 msgid "Link issue"
-msgstr "Issue をリンク"
+msgstr "イシューをリンク"
 
 #: src/renderer/components/issue-links/IssueKebabItems.tsx
 #, fuzzy
@@ -48,7 +48,7 @@ msgstr "イシューをリンク..."
 #: src/renderer/components/issue-links/IssuesField.tsx
 #, fuzzy
 msgid "Not an issue or pull request link from GitHub, GitLab, Bitbucket, Azure DevOps, Jira, Linear or Trello."
-msgstr "GitHub、GitLab、Bitbucket、Azure DevOps、Jira、Linear、Trello の Issue または pull request のリンクではありません。"
+msgstr "GitHub、GitLab、Bitbucket、Azure DevOps、Jira、Linear、Trello のイシューまたは pull request のリンクではありません。"
 
 #: src/renderer/components/issue-links/IssueChip.tsx
 #: src/renderer/components/issue-links/IssueKebabItems.tsx
@@ -60,17 +60,17 @@ msgstr "イシュー {displayId} を開く"
 #: src/renderer/components/issue-links/IssuesField.tsx
 #, fuzzy
 msgid "Paste an issue link, or type #n"
-msgstr "Issue のリンクを貼り付けるか、#n と入力"
+msgstr "イシューのリンクを貼り付けるか、#n と入力"
 
 #: src/renderer/components/issue-links/IssuesField.tsx
 #, fuzzy
 msgid "Paste an issue's link, or type #n for an issue in this repository."
-msgstr "Issue のリンクを貼り付けるか、このリポジトリの Issue の場合は #n と入力します。"
+msgstr "イシューのリンクを貼り付けるか、このリポジトリのイシューの場合は #n と入力します。"
 
 #: src/renderer/components/issue-links/IssuesField.tsx
 #, fuzzy
 msgid "Remove issue"
-msgstr "Issue を削除"
+msgstr "イシューを削除"
 
 #: src/renderer/components/issue-links/IssuesField.tsx
 #, fuzzy
@@ -80,12 +80,12 @@ msgstr "これはこのタスク自身の pull request です。すでにカー�
 #: src/renderer/components/issue-links/IssuesField.tsx
 #, fuzzy
 msgid "That issue was not found."
-msgstr "その Issue は見つかりませんでした。"
+msgstr "そのイシューは見つかりませんでした。"
 
 #: src/renderer/components/issue-links/IssuesField.tsx
 #, fuzzy
 msgid "This project has no GitHub or Azure DevOps remote to find #n in. Paste the issue's link."
-msgstr "このプロジェクトには、#n を検索できる GitHub または Azure DevOps のリモートがありません。Issue のリンクを貼り付けてください。"
+msgstr "このプロジェクトには、#n を検索できる GitHub または Azure DevOps のリモートがありません。イシューのリンクを貼り付けてください。"
 
 #: src/renderer/components/issue-links/IssuesField.tsx
 #, fuzzy

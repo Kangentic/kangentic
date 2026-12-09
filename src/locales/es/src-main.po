@@ -800,12 +800,12 @@ msgstr "No hay ninguna URL de servidor configurada"
 #: src/main/boards/shared/connect-messages.ts
 #, fuzzy
 msgid "Not connected to {service}."
-msgstr "Sin conexión con {service}."
+msgstr "No hay conexión con {service}."
 
 #: src/main/boards/adapters/asana/adapter.ts
 #, fuzzy
 msgid "Not connected to Asana. Click \"Connect Asana\" to paste a Personal Access Token."
-msgstr "Sin conexión con Asana. Haz clic en \"Conectar Asana\" para pegar un token de acceso personal."
+msgstr "No hay conexión con Asana. Haz clic en \"Conectar Asana\" para pegar un token de acceso personal."
 
 #: src/main/boards/adapters/trello/client.ts
 #, fuzzy
@@ -815,7 +815,7 @@ msgstr "No hay conexión con Trello. Haz clic en \"Conectar Trello\" para conect
 #: src/main/boards/adapters/obsidian/vault-reader.ts
 #, fuzzy
 msgid "Not in a vault: {folder}"
-msgstr "No está en un almacén: {folder}"
+msgstr "No está en una bóveda: {folder}"
 
 #: src/main/window-open-policy.ts
 #, fuzzy

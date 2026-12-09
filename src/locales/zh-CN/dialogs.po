@@ -606,7 +606,7 @@ msgstr "此列中已使用。"
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
 #, fuzzy
 msgid "Always first and never deleted; turn it off or set a Condition to let the column's own message go first."
-msgstr "始终位于首位且不会被删除;将其关闭或设置条件,即可让列自身的消息先发送。"
+msgstr "始终位于首位且不会被删除；将其关闭或设置条件，即可让列自身的消息先发送。"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
 msgid "An agent checks your statement"
@@ -1682,7 +1682,7 @@ msgstr "新输入"
 #: src/renderer/components/dialogs/git/useGitActions.tsx
 #, fuzzy
 msgid "From {pushRepository}, {pushBranch}"
-msgstr "从 {pushRepository},{pushBranch}"
+msgstr "从 {pushRepository}，{pushBranch}"
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 msgid "From session totals"
@@ -3431,7 +3431,7 @@ msgstr "标题"
 #: src/renderer/components/dialogs/git/useGitActions.tsx
 #, fuzzy
 msgid "To {pushRepository}, {pushBranch}"
-msgstr "到 {pushRepository},{pushBranch}"
+msgstr "到 {pushRepository}，{pushBranch}"
 
 #: src/renderer/components/dialogs/board-manager/ColumnsOverview.tsx
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx

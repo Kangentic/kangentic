@@ -268,7 +268,7 @@ msgstr "命令终端 {slotNumber}"
 #: src/shared/board/board-prompts.ts
 #, fuzzy
 msgid "Compare the agent, model and effort each column runs with what its tasks needed. Use Kangentic's usage and task stats for cost, time, turns and outcome by column and model. Point out where a cheaper model or lower effort would likely do as well, and where tasks struggled and need more, with the numbers behind each. If there is too little history, recommend settings from best practices for the kind of work each column does, and tell me to run this again once more tasks have gone through. Change nothing until I approve."
-msgstr "将每一列使用的智能体、模型和推理强度与该列任务的实际需要进行比较。使用 Kangentic 的用量和任务统计数据,按列和模型查看成本、时间、轮次和结果。指出哪些地方换用更便宜的模型或更低的推理强度可能同样有效,哪些地方任务进展困难、需要更高配置,并分别给出依据的数字。如果历史记录太少,请针对每一列所做的工作类型,根据最佳实践推荐设置,并告诉我等更多任务流转完成后再运行一次。在我批准之前,不要做任何更改。"
+msgstr "将每一列使用的智能体、模型和推理强度与该列任务的实际需要进行比较。使用 Kangentic 的用量和任务统计数据，按列和模型查看成本、时间、轮次和结果。指出哪些地方换用更便宜的模型或更低的推理强度可能同样有效，哪些地方任务进展困难、需要更高配置，并分别给出依据的数字。如果历史记录太少，请针对每一列所做的工作类型，根据最佳实践推荐设置，并告诉我等更多任务流转完成后再运行一次。在我批准之前，不要做任何更改。"
 
 #: src/shared/usage-stats/background-call-jobs.ts
 msgid "Condition checks"
@@ -554,7 +554,7 @@ msgstr "链接"
 #: src/shared/board/board-prompts.ts
 #, fuzzy
 msgid "Look through my past conversations in this project for messages I send again and again, worded the same or nearly so. Leave out anything a column automation or an agent command already does. Recommend up to five prompts to save, each with a name, the message and how often I sent something like it. If there is too little history, suggest prompts that suit this board and repository from best practices, and tell me to run this again once I have more conversations. Save only the ones I pick."
-msgstr "查看我在此项目中的历史对话,找出我反复发送的、措辞相同或几乎相同的消息。排除列自动化或智能体命令已能完成的内容。推荐最多五条值得保存的提示词,每条都列出名称、消息内容以及我发送类似消息的频率。如果历史记录太少,请根据最佳实践推荐适合此看板和仓库的提示词,并告诉我等有更多对话后再运行一次。只保存我选中的提示词。"
+msgstr "查看我在此项目中的历史对话，找出我反复发送的、措辞相同或几乎相同的消息。排除列自动化或智能体命令已能完成的内容。推荐最多五条值得保存的提示词，每条都列出名称、消息内容以及我发送类似消息的频率。如果历史记录太少，请根据最佳实践推荐适合此看板和仓库的提示词，并告诉我等有更多对话后再运行一次。只保存我选中的提示词。"
 
 #: src/shared/templates/task-template-vars.ts
 msgid "Main project checkout path. Always the base repo, even when the task has a worktree."
@@ -997,7 +997,7 @@ msgstr "重启 Kangentic"
 #: src/shared/board/board-prompts.ts
 #, fuzzy
 msgid "Review how this project's board is set up and how work moves through it. Use Kangentic's tools to read the columns with their automations and agent settings, and the recent tasks: where they moved, stalled or came back. Recommend changes to columns and automations, each with the evidence behind it. If the board has too little history to judge, recommend from best practices and from this repository's own scripts, tests and CI, and tell me to run this again once more tasks have gone through. Change nothing until I approve, then make the changes I approve."
-msgstr "审查此项目看板的设置方式以及工作在其中的流转情况。使用 Kangentic 的工具读取各列及其自动化和智能体设置,并读取最近的任务:它们移到了哪里、在哪里停滞或被退回。推荐对列和自动化的更改,并分别给出依据。如果看板的历史记录太少,无法判断,请根据最佳实践以及此仓库自身的脚本、测试和 CI 给出建议,并告诉我等更多任务流转完成后再运行一次。在我批准之前,不要做任何更改;批准后,再执行我批准的更改。"
+msgstr "审查此项目看板的设置方式以及工作在其中的流转情况。使用 Kangentic 的工具读取各列及其自动化和智能体设置，并读取最近的任务：它们移到了哪里、在哪里停滞或被退回。推荐对列和自动化的更改，并分别给出依据。如果看板的历史记录太少，无法判断，请根据最佳实践以及此仓库自身的脚本、测试和 CI 给出建议，并告诉我等更多任务流转完成后再运行一次。在我批准之前，不要做任何更改；批准后，再执行我批准的更改。"
 
 #: src/shared/board/board-prompts.ts
 #, fuzzy
@@ -1016,7 +1016,7 @@ msgstr "审查最新更改并修复发现的所有问题"
 #: src/shared/board/board-prompts.ts
 #, fuzzy
 msgid "Review this project's backlog and the tasks waiting in To Do. For each item, check the repository, its history and any linked issue or pull request for whether the work is already done, no longer applies, repeats another item, or lacks what an agent needs to start. Recommend keep, update (with the new wording), merge, promote or remove for each, and say why. If there are only a few items, review those, suggest how to write items an agent can start from, and tell me to run this again as the backlog grows. Change nothing until I approve."
-msgstr "审查此项目的待办列表以及在 To Do 中等待的任务。对于每一项,检查仓库、其历史记录以及任何关联的议题或拉取请求,判断该工作是否已完成、不再适用、与其他项重复,或缺少智能体开始工作所需的信息。为每一项推荐保留、更新(附上新措辞)、合并、提升或移除,并说明原因。如果只有少数几项,请审查这些项,建议如何编写能让智能体直接着手的条目,并告诉我随着待办列表增长再运行一次。在我批准之前,不要做任何更改。"
+msgstr "审查此项目的待办列表以及在 To Do 中等待的任务。对于每一项，检查仓库、其历史记录以及任何关联的议题或拉取请求，判断该工作是否已完成、不再适用、与其他项重复，或缺少智能体开始工作所需的信息。为每一项推荐保留、更新(附上新措辞)、合并、提升或移除，并说明原因。如果只有少数几项，请审查这些项，建议如何编写能让智能体直接着手的条目，并告诉我随着待办列表增长再运行一次。在我批准之前，不要做任何更改。"
 
 #: src/shared/board/board-prompts.ts
 #, fuzzy

@@ -28,7 +28,7 @@ msgstr "Hibajegyek szerkesztése"
 #: src/renderer/components/issue-links/IssuesField.tsx
 #, fuzzy
 msgid "Issues"
-msgstr "Issue-k"
+msgstr "Hibajegyek"
 
 #: src/renderer/components/issue-links/IssuesField.tsx
 #, fuzzy

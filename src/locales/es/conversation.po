@@ -36,7 +36,7 @@ msgstr "Agente"
 #: src/renderer/components/conversation/ConversationView.tsx
 #, fuzzy
 msgid "Aider chat started at {aiderStartTime}"
-msgstr "Chat de Aider iniciado a las {aiderStartTime}"
+msgstr "Chat de Aider iniciado: {aiderStartTime}"
 
 #: src/renderer/components/conversation/ConversationBody.tsx
 #, fuzzy

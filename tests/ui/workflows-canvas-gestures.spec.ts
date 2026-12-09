@@ -404,6 +404,17 @@ test.describe('Workflows canvas gestures', () => {
     }
   });
 
+  test('an arrow is named for a screen reader with the task that waits first, then the one it waits for', async () => {
+    const { browser, page } = await launch('draft');
+    try {
+      // The seed's one link has "Token table" blocking "Token picker".
+      await expect(page.locator('.react-flow__edge')).toHaveCount(1);
+      await expect(page.locator('.react-flow__edge')).toHaveAttribute('aria-label', '"Token picker" waits for "Token table"');
+    } finally {
+      await browser.close();
+    }
+  });
+
   test('over a task that can take the link it rings, its port fills, and the link it makes stays in the accent until the selection moves', async () => {
     const { browser, page } = await launch('draft');
     try {

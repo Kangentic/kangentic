@@ -3680,7 +3680,7 @@ msgstr "Aufgabendetails"
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
 #, fuzzy
 msgid "Task edits"
-msgstr "Aufgaben bearbeiten"
+msgstr "Aufgabenbearbeitung"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -4200,12 +4200,12 @@ msgstr "Konversation und Terminal einer Aufgabe live verfolgen"
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
 #, fuzzy
 msgid "Watch agents and get notifications, nothing more"
-msgstr "Agents beobachten und Benachrichtigungen erhalten, sonst nichts"
+msgstr "Agenten beobachten und Benachrichtigungen erhalten, sonst nichts"
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
 #, fuzzy
 msgid "Watch agents, boards and changes"
-msgstr "Agents, Boards und Änderungen beobachten"
+msgstr "Agenten, Boards und Änderungen beobachten"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy

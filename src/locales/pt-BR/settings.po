@@ -3608,7 +3608,7 @@ msgstr "Script de parada"
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Stop what an agent left running in its folder when its task is done, back in To Do, or deleted, or its Command Terminal ends."
-msgstr "Encerra o que um agente deixou em execução na pasta quando a tarefa é concluída, volta para To Do ou é excluída, ou quando o Terminal de comandos dela termina."
+msgstr "Encerra o que um agente deixou em execução na pasta quando a tarefa é concluída, volta para To Do ou é excluída, ou quando o Terminal de comandos dele termina."
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy

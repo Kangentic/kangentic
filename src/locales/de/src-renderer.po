@@ -799,7 +799,7 @@ msgstr "Modell oder Aufwand konnte nicht angewendet werden"
 #: src/renderer/stores/workflow-store.ts
 #, fuzzy
 msgid "Couldn't change plan approval"
-msgstr "Planfreigabe konnte nicht geändert werden"
+msgstr "Plangenehmigung konnte nicht geändert werden"
 
 #: src/renderer/stores/workflow-store.ts
 #, fuzzy

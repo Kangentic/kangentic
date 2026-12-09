@@ -490,7 +490,7 @@ msgstr "v{version}"
 #: src/renderer/components/layout/WelcomeScreen.tsx
 #, fuzzy
 msgid "Watch an agent work and type back to steer it"
-msgstr "Kövesse az ágens munkáját, és írjon neki, hogy irányítsa"
+msgstr "Kövesse az ügynök munkáját, és írjon neki, hogy irányítsa"
 
 #: src/renderer/components/layout/WelcomeScreen.tsx
 #, fuzzy
@@ -511,4 +511,4 @@ msgstr "Folyamat"
 #: src/renderer/components/layout/WelcomeScreen.tsx
 #, fuzzy
 msgid "You can look around now and install an agent later."
-msgstr "Most körülnézhet, és később is telepíthet ágenst."
+msgstr "Most körülnézhet, és később is telepíthet ügynököt."

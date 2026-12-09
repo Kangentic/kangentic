@@ -1705,7 +1705,7 @@ msgstr "El nem távolítható feladatmappánál az, hogy az alkalmazás közvetl
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
 msgid "For an agent that failed to start, where its hooks found Node.js and a fixed code for a program the shell could not find (never its name)"
-msgstr "Nem induló ágensnél az, hogy a hookjai hol találták meg a Node.js-t, és egy rögzített kód a parancsértelmező által nem talált programról (soha nem a neve)"
+msgstr "Nem induló ügynöknél az, hogy a hookjai hol találták meg a Node.js-t, és egy rögzített kód a parancsértelmező által nem talált programról (soha nem a neve)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
@@ -1995,7 +1995,7 @@ msgstr "Az alkalmazás telepítése, telefon párosítása és leküldéses ért
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Issues"
-msgstr "Issue-k"
+msgstr "Hibajegyek"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -3403,7 +3403,7 @@ msgstr "A feladatok címkéinek megjelenítése a kártyán"
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Show each task's linked issues on its card"
-msgstr "A feladatok kapcsolódó issue-jainak megjelenítése a kártyán"
+msgstr "A feladatok kapcsolódó hibajegyeinek megjelenítése a kártyán"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy

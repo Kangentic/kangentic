@@ -44,12 +44,12 @@ msgstr "{count, plural, other {# 個工作流程}}"
 #: src/renderer/components/workflows/WorkflowProgressPill.tsx
 #, fuzzy
 msgid "{doneCount} of {taskCount, plural, one {# task} other {# tasks}} done, {workingCount} working"
-msgstr "{taskCount, plural, other {已完成 {doneCount}/# 項任務,{workingCount} 項進行中}}"
+msgstr "{taskCount, plural, other {已完成 {doneCount}/# 項任務，{workingCount} 項進行中}}"
 
 #: src/renderer/components/workflows/WorkflowProgressPill.tsx
 #, fuzzy
 msgid "{doneCount} of {taskCount, plural, one {# task} other {# tasks}} done, {workingCount} working, {needsYouCount} waiting on you"
-msgstr "{taskCount, plural, other {已完成 {doneCount}/# 項任務,{workingCount} 項進行中,{needsYouCount} 項等待您處理}}"
+msgstr "{taskCount, plural, other {已完成 {doneCount}/# 項任務，{workingCount} 項進行中，{needsYouCount} 項等待你處理}}"
 
 #: src/renderer/components/workflows/workflow-text.ts
 msgid "{doneCount} of {taskCount} done"
@@ -798,4 +798,4 @@ msgstr "工作中"
 #: src/renderer/components/workflows/WorkflowHeader.tsx
 #, fuzzy
 msgid "You paused #{displayId}. Resume starts it again."
-msgstr "您已暫停 #{displayId}。按「繼續」可重新啟動。"
+msgstr "你已暫停 #{displayId}。按「繼續」可重新啟動。"

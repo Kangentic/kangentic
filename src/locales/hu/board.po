@@ -715,13 +715,13 @@ msgstr "Várakozás szabad helyre itt: {columnName}."
 #: src/renderer/components/board/activity-line.ts
 #, fuzzy
 msgid "Waiting for your approval"
-msgstr "Jóváhagyására vár"
+msgstr "Az Ön jóváhagyására vár"
 
 #: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts
 #, fuzzy
 msgid "Waiting for your approval for {duration}"
-msgstr "Jóváhagyására vár: {duration}"
+msgstr "Az Ön jóváhagyására vár: {duration}"
 
 #: src/renderer/components/board/activity-line.ts
 #, fuzzy

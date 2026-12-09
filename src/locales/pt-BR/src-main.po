@@ -383,7 +383,7 @@ msgstr "CLI do Azure não encontrada"
 #: src/main/boards/adapters/azure-devops/client.ts
 #, fuzzy
 msgid "Azure CLI not found. Install it from https://aka.ms/azure-cli"
-msgstr "Azure CLI não encontrada. Instale-a em https://aka.ms/azure-cli"
+msgstr "CLI do Azure não encontrada. Instale-a em https://aka.ms/azure-cli"
 
 #: src/main/boards/adapters/azure-devops/client.ts
 #, fuzzy

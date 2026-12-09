@@ -3050,7 +3050,7 @@ msgstr "{pullBaseLabel}에서 끌어오기"
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
 msgid "Pull from pull request"
-msgstr "끌어오기 요청에서 풀"
+msgstr "끌어오기 요청에서 끌어오기"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPullRequestSection.tsx
 #: src/renderer/components/dialogs/task-detail/TaskDetailEditForm.tsx

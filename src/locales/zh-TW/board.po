@@ -55,7 +55,7 @@ msgstr "{count, plural, other {展開 {columnName} 欄，# 個任務}}"
 #: src/renderer/components/board/HostDegradedStrip.tsx
 #, fuzzy
 msgid "{hostName} is unreachable. Its agents keep running."
-msgstr "無法連線至 {hostName}。其代理程式仍在執行。"
+msgstr "無法連線至 {hostName}。其代理仍在執行。"
 
 #: src/renderer/components/board/column-automations.tsx
 msgid "{total, plural, one {# automation runs here: {enterCount} on enter, {exitCount} on exit} other {# automations run here: {enterCount} on enter, {exitCount} on exit}}"
@@ -408,7 +408,7 @@ msgstr "重新連線至 {hostName}"
 #: src/renderer/components/board/HostDegradedStrip.tsx
 #, fuzzy
 msgid "Reconnecting to {hostName}. Its agents keep running."
-msgstr "正在重新連線至 {hostName}。其代理程式仍在執行。"
+msgstr "正在重新連線至 {hostName}。其代理仍在執行。"
 
 #: src/renderer/components/board/Swimlane.tsx
 msgid "Removed from team config"
@@ -597,7 +597,7 @@ msgstr "檢視對話"
 #: src/renderer/components/board/task-card-view.tsx
 #, fuzzy
 msgid "Waiting for a free agent slot."
-msgstr "正在等待可用的代理程式位置。"
+msgstr "正在等待可用的代理位置。"
 
 #: src/renderer/components/board/task-card-view.tsx
 #, fuzzy

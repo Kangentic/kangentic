@@ -75,7 +75,7 @@ msgstr "Terminal de commandes"
 #: src/renderer/components/command-bar/CommandTerminalRail.tsx
 #, fuzzy
 msgid "Command Terminals"
-msgstr "Terminaux de commande"
+msgstr "Terminaux de commandes"
 
 #: src/renderer/components/command-bar/CommandTerminalMenuItems.tsx
 #, fuzzy
@@ -189,7 +189,7 @@ msgstr "Masquer les modifications"
 #: src/renderer/components/command-bar/CommandTerminalPanel.tsx
 #, fuzzy
 msgid "Hide Command Terminal"
-msgstr "Masquer le terminal de commande"
+msgstr "Masquer le terminal de commandes"
 
 #: src/renderer/components/command-bar/CommandTerminalPanel.tsx
 #, fuzzy

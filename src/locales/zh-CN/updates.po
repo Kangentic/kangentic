@@ -110,7 +110,7 @@ msgstr "在 GitHub 上查看完整说明"
 #: src/renderer/components/updates/UpdatesPage.tsx
 #, fuzzy
 msgid "Install it from a terminal:"
-msgstr "请在终端中安装:"
+msgstr "请在终端中安装："
 
 #: src/renderer/components/updates/update-state.tsx
 #, fuzzy

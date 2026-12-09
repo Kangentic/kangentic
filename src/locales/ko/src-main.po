@@ -50,7 +50,7 @@ msgstr "{agentName}은(는) 원격 실행을 지원하지 않습니다"
 #: src/main/agent/adapters/grok/grok-adapter.ts
 #, fuzzy
 msgid "{agentName} loads Kangentic's tools only in a folder you trusted in it. Trust {folderPath} in grok, then close Settings to retry."
-msgstr "{agentName}은(는) 자체적으로 신뢰한 폴더에서만 Kangentic의 도구를 로드합니다. grok에서 {folderPath} 폴더를 신뢰한 다음 설정을 닫아 다시 시도하세요."
+msgstr "{agentName}은(는) grok에서 신뢰한 폴더에서만 Kangentic의 도구를 로드합니다. grok에서 {folderPath} 폴더를 신뢰한 다음 설정을 닫아 다시 시도하세요."
 
 #: src/main/agent/adapters/kimi/mcp-config.ts
 #, fuzzy
@@ -196,7 +196,7 @@ msgstr "\"{columnName}\"의 자동화에 이름이 없습니다. 건너뛰었습
 #: src/main/config/board-config/apply-automations.ts
 #, fuzzy
 msgid "An automation on \"{columnName}\" is not an object. Skipped."
-msgstr "\"{columnName}\"의 자동화가 개체가 아닙니다. 건너뛰었습니다."
+msgstr "\"{columnName}\"의 자동화가 객체가 아닙니다. 건너뛰었습니다."
 
 #: src/main/boards/adapters/linear/oauth.ts
 #, fuzzy
@@ -277,7 +277,7 @@ msgstr "\"{columnName}\"의 자동화 \"{name}\"에 있는 condition이 {textSha
 #: src/main/config/board-config/apply-automations.ts
 #, fuzzy
 msgid "Automation \"{name}\" on \"{columnName}\" has a condition that is not text or an object."
-msgstr "\"{columnName}\"의 자동화 \"{name}\"에 있는 condition이 텍스트나 개체가 아닙니다."
+msgstr "\"{columnName}\"의 자동화 \"{name}\"에 있는 condition이 텍스트나 객체가 아닙니다."
 
 #: src/main/config/board-config/apply-automations.ts
 #, fuzzy

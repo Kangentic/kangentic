@@ -895,7 +895,7 @@ msgstr "Il clic apre i link in"
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Click, type and drag, or read-only when off."
-msgstr "Clic, digitazione e trascinamento; se no, sola lettura."
+msgstr "Clic, digitazione e trascinamento; se disattivato, sola lettura."
 
 #: src/renderer/components/settings/tabs/BehaviorTab.tsx
 #, fuzzy
@@ -3566,7 +3566,7 @@ msgstr "Profiler dei blocchi"
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
 #, fuzzy
 msgid "Start and stop a project's Command Terminal"
-msgstr "Avvia e arresta il Terminale dei comandi di un progetto"
+msgstr "Avvia e arresta il Terminale comandi di un progetto"
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
 #, fuzzy

@@ -491,12 +491,12 @@ msgstr "重新啟動後生效，且不會改變代理輸出或終端機文字。
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
 #, fuzzy
 msgid "Applies to agents that report usage: {agentNames}."
-msgstr "適用於會回報用量的代理程式：{agentNames}。"
+msgstr "適用於會回報用量的代理：{agentNames}。"
 
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
 #, fuzzy
 msgid "Applies to agents that report usage."
-msgstr "適用於會回報用量的代理程式。"
+msgstr "適用於會回報用量的代理。"
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Apply a detected kangentic.json change immediately instead of asking to confirm."
@@ -1501,7 +1501,7 @@ msgstr "一般"
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
 #, fuzzy
 msgid "Get a push when an agent needs you"
-msgstr "代理需要您時接收推播通知"
+msgstr "代理需要你時接收推播通知"
 
 #: src/renderer/components/settings/settings-tabs.ts
 msgid "Git"
@@ -1704,7 +1704,7 @@ msgstr "檢查橋接"
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
 #, fuzzy
 msgid "Install an agent that signs in, and its accounts show here."
-msgstr "安裝需要登入的代理程式後，其帳戶會顯示於此。"
+msgstr "安裝需要登入的代理後，其帳戶會顯示於此。"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -1718,7 +1718,7 @@ msgstr "安裝 App、配對手機與推播通知。"
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Issues"
-msgstr "問題"
+msgstr "議題"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -1758,7 +1758,7 @@ msgstr "Kangentic 因連續失敗已關閉此功能。"
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
 msgid "Kangentic uses your SSH config, agent and keys, the way a terminal does."
-msgstr "Kangentic 會使用您的 SSH 設定、代理程式和金鑰，與終端機的做法相同。"
+msgstr "Kangentic 會使用你的 SSH 設定、代理程式和金鑰，與終端機的做法相同。"
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 msgid "Kangentic-operated relay"
@@ -2003,7 +2003,7 @@ msgstr "未設定欄或任務覆寫時，新工作階段使用的模型"
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
 #, fuzzy
 msgid "More agents"
-msgstr "更多代理程式"
+msgstr "更多代理"
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
 #, fuzzy
@@ -2093,7 +2093,7 @@ msgstr "新快捷鍵"
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
 #, fuzzy
 msgid "No agents with accounts"
-msgstr "沒有具帳戶的代理程式"
+msgstr "沒有具帳戶的代理"
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 msgid "No camera? Copy the link and paste it into the app."
@@ -2371,7 +2371,7 @@ msgstr "計畫已完成"
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Plans each workflow, and nothing starts until one is chosen."
-msgstr "規劃各工作流程；未選定前不會啟動任何項目。"
+msgstr "規劃各工作流程；未選定代理前不會啟動任何工作流程。"
 
 #: src/renderer/components/settings/tabs/NotificationSoundPicker.tsx
 #, fuzzy
@@ -2930,7 +2930,7 @@ msgstr "在卡片上顯示每個任務的標籤"
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Show each task's linked issues on its card"
-msgstr "在卡片上顯示每個任務連結的問題"
+msgstr "在卡片上顯示每個任務連結的議題"
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Show each task's priority meter on its card"
@@ -3432,7 +3432,7 @@ msgstr "這會將所有快速鍵還原為預設值，並移除你的自訂繫結
 #: src/renderer/components/settings/tabs/BrowserTab.tsx
 #, fuzzy
 msgid "This wipes cookies, localStorage, IndexedDB, service workers, and HTTP/auth caches for the Kangentic browser across all tasks and projects. You will be signed out of any sites."
-msgstr "這會清除 Kangentic 瀏覽器在所有任務與專案中的 Cookie、localStorage、IndexedDB、Service Worker 及 HTTP/驗證快取。您將會從所有網站登出。"
+msgstr "這會清除 Kangentic 瀏覽器在所有任務與專案中的 Cookie、localStorage、IndexedDB、Service Worker 及 HTTP/驗證快取。你將會從所有網站登出。"
 
 #: src/renderer/components/settings/tabs/NotificationSoundPicker.tsx
 #, fuzzy
@@ -3569,12 +3569,12 @@ msgstr "系統為淺色時使用一個佈景主題，深色時使用另一個。
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
 msgid "Use the password once to add a key Kangentic makes. It is never stored"
-msgstr "使用密碼一次,以新增 Kangentic 產生的金鑰。密碼絕不會儲存"
+msgstr "使用密碼一次，以新增 Kangentic 產生的金鑰。密碼絕不會儲存"
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
 msgid "Use your own ssh setup: its config, agent and keys, as a terminal does"
-msgstr "使用您自己的 ssh 設定:包含其組態、代理程式和金鑰,與終端機相同"
+msgstr "使用你自己的 ssh 設定：包含其組態、代理程式和金鑰，與終端機相同"
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Used / total tokens"
@@ -3583,7 +3583,7 @@ msgstr "已用 / 總 Token 數"
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
 msgid "Used once to add a key Kangentic makes for this host. It is never stored."
-msgstr "僅使用一次,以新增 Kangentic 為此主機產生的金鑰。絕不會儲存。"
+msgstr "僅使用一次，以新增 Kangentic 為此主機產生的金鑰。絕不會儲存。"
 
 #: src/renderer/components/settings/tabs/agent-execution-fields.tsx
 msgid "Username"
@@ -3633,12 +3633,12 @@ msgstr "即時檢視任務的對話與終端機"
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
 #, fuzzy
 msgid "Watch agents and get notifications, nothing more"
-msgstr "僅可檢視代理程式及接收通知"
+msgstr "僅可檢視代理及接收通知"
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
 #, fuzzy
 msgid "Watch agents, boards and changes"
-msgstr "檢視代理程式、看板和變更"
+msgstr "檢視代理、看板和變更"
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "What each card shows under its title: the agent's latest message, its recent messages, or the task description."
@@ -3711,7 +3711,7 @@ msgstr "應用程式持有大量檔案控制代碼時，其持有數量與種類
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
 msgid "When the computer runs low on memory, ranges for how much the app, its agents and other programs were using"
-msgstr "電腦記憶體不足時，應用程式、其代理程式與其他程式各自使用記憶體的範圍"
+msgstr "電腦記憶體不足時，應用程式、其代理與其他程式各自使用記憶體的範圍"
 
 #: src/renderer/components/settings/tabs/GitTab.tsx
 msgid "Where new work starts, and how current it stays."

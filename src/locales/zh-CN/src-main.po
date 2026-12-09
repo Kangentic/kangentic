@@ -20,22 +20,22 @@ msgstr "“{columnName}”中有多个名为“{name}”的自动化。已将后
 #: src/main/config/board-config/apply-automations.ts
 #, fuzzy
 msgid "\"{columnName}\" uses autoCommand, which file format {version} no longer reads. Kept the column's current automations."
-msgstr "“{columnName}”使用了 autoCommand,文件格式 {version} 已不再读取它。已保留该列当前的自动化。"
+msgstr "“{columnName}”使用了 autoCommand，文件格式 {version} 已不再读取它。已保留该列当前的自动化。"
 
 #: src/main/ipc/helpers/task-git.ts
 #, fuzzy
 msgid "\"{taskTitle}\": could not fetch latest \"{baseBranch}\" from origin (authentication failed). Starting from the last fetched state."
-msgstr "“{taskTitle}”: 无法从 origin 获取最新的“{baseBranch}”(身份验证失败)。将从上次获取的状态开始。"
+msgstr "“{taskTitle}”：无法从 origin 获取最新的“{baseBranch}”(身份验证失败)。将从上次获取的状态开始。"
 
 #: src/main/ipc/helpers/task-git.ts
 #, fuzzy
 msgid "\"{taskTitle}\": could not fetch latest \"{baseBranch}\" from origin (fetch timed out). Starting from the last fetched state."
-msgstr "“{taskTitle}”: 无法从 origin 获取最新的“{baseBranch}”(获取超时)。将从上次获取的状态开始。"
+msgstr "“{taskTitle}”：无法从 origin 获取最新的“{baseBranch}”(获取超时)。将从上次获取的状态开始。"
 
 #: src/main/ipc/helpers/task-git.ts
 #, fuzzy
 msgid "\"{taskTitle}\": could not fetch latest \"{baseBranch}\" from origin (network unreachable). Starting from the last fetched state."
-msgstr "“{taskTitle}”: 无法从 origin 获取最新的“{baseBranch}”(无法访问网络)。将从上次获取的状态开始。"
+msgstr "“{taskTitle}”：无法从 origin 获取最新的“{baseBranch}”(无法访问网络)。将从上次获取的状态开始。"
 
 #: src/main/agent/adapters/cursor/cursor-adapter.ts
 #, fuzzy
@@ -50,7 +50,7 @@ msgstr "{agentName} 不支持远程执行"
 #: src/main/agent/adapters/grok/grok-adapter.ts
 #, fuzzy
 msgid "{agentName} loads Kangentic's tools only in a folder you trusted in it. Trust {folderPath} in grok, then close Settings to retry."
-msgstr "{agentName} 仅在你于其中信任的文件夹内加载 Kangentic 的工具。请在 grok 中信任 {folderPath},然后关闭“设置”以重试。"
+msgstr "{agentName} 仅在你于其中信任的文件夹内加载 Kangentic 的工具。请在 grok 中信任 {folderPath}，然后关闭“设置”以重试。"
 
 #: src/main/agent/adapters/kimi/mcp-config.ts
 #, fuzzy
@@ -248,17 +248,17 @@ msgstr "“{columnName}”中的自动化“{name}”包含此版本无法读取
 #: src/main/config/board-config/apply-automations.ts
 #, fuzzy
 msgid "Automation \"{name}\" on \"{columnName}\" has a {key} in {fileKey}. A text match reads the agent's last message, so it works in {turnEndKey} only."
-msgstr "“{columnName}”中的自动化“{name}”在 {fileKey} 中设置了 {key}。文本匹配读取的是智能体的最后一条消息,因此仅在 {turnEndKey} 中有效。"
+msgstr "“{columnName}”中的自动化“{name}”在 {fileKey} 中设置了 {key}。文本匹配读取的是智能体的最后一条消息，因此仅在 {turnEndKey} 中有效。"
 
 #: src/main/config/board-config/apply-automations.ts
 #, fuzzy
 msgid "Automation \"{name}\" on \"{columnName}\" has a {key} pattern \"{pattern}\" with no letter, number or *, so it can never match."
-msgstr "“{columnName}”中的自动化“{name}”的 {key} 模式“{pattern}”不含字母、数字或 *,因此永远无法匹配。"
+msgstr "“{columnName}”中的自动化“{name}”的 {key} 模式“{pattern}”不含字母、数字或 *，因此永远无法匹配。"
 
 #: src/main/config/board-config/apply-automations.ts
 #, fuzzy
 msgid "Automation \"{name}\" on \"{columnName}\" has a {key} with no letter, number or *, so no last line can match it and the row never runs."
-msgstr "“{columnName}”中的自动化“{name}”的 {key} 不含字母、数字或 *,因此没有任何最后一行能与之匹配,该条目永远不会运行。"
+msgstr "“{columnName}”中的自动化“{name}”的 {key} 不含字母、数字或 *，因此没有任何最后一行能与之匹配，该条目永远不会运行。"
 
 #: src/main/config/board-config/apply-automations.ts
 #, fuzzy
@@ -303,12 +303,12 @@ msgstr "“{columnName}”中的自动化“{name}”的 finalLine 不是文本�
 #: src/main/config/board-config/apply-automations.ts
 #, fuzzy
 msgid "Automation \"{name}\" on \"{columnName}\" has a maxRuns of {maxRuns}, which is not a whole number of at least 1. It runs without a limit."
-msgstr "“{columnName}”中的自动化“{name}”的 maxRuns 为 {maxRuns},不是大于或等于 1 的整数。它将不受次数限制地运行。"
+msgstr "“{columnName}”中的自动化“{name}”的 maxRuns 为 {maxRuns}，不是大于或等于 1 的整数。它将不受次数限制地运行。"
 
 #: src/main/config/board-config/apply-automations.ts
 #, fuzzy
 msgid "Automation \"{name}\" on \"{columnName}\" has a maxRuns of {maxRuns}, which is not a whole number of at least 1. Its limit is read as {readAs}."
-msgstr "“{columnName}”中的自动化“{name}”的 maxRuns 为 {maxRuns},不是大于或等于 1 的整数。其限制将按 {readAs} 读取。"
+msgstr "“{columnName}”中的自动化“{name}”的 maxRuns 为 {maxRuns}，不是大于或等于 1 的整数。其限制将按 {readAs} 读取。"
 
 #: src/main/config/board-config/apply-automations.ts
 #, fuzzy
@@ -333,17 +333,17 @@ msgstr "“{columnName}”中的自动化“{name}”同时有 condition 和 fin
 #: src/main/config/board-config/apply-automations.ts
 #, fuzzy
 msgid "Automation \"{name}\" on \"{columnName}\" is a {typeLabel} row, which runs only in {offeredKeys}, not {fileKey}. Skipped."
-msgstr "“{columnName}”中的自动化“{name}”是 {typeLabel} 条目,只能在 {offeredKeys} 中运行,不能在 {fileKey} 中运行。已跳过。"
+msgstr "“{columnName}”中的自动化“{name}”是 {typeLabel} 条目，只能在 {offeredKeys} 中运行，不能在 {fileKey} 中运行。已跳过。"
 
 #: src/main/config/board-config/apply-automations.ts
 #, fuzzy
 msgid "Automation \"{name}\" on \"{columnName}\" uses {key}, which file format {version} no longer reads."
-msgstr "“{columnName}”中的自动化“{name}”使用了 {key},文件格式 {version} 已不再读取它。"
+msgstr "“{columnName}”中的自动化“{name}”使用了 {key}，文件格式 {version} 已不再读取它。"
 
 #: src/main/config/board-config/apply-automations.ts
 #, fuzzy
 msgid "Automation \"{name}\" on \"{columnName}\" uses a condition written as text, which file format {version} no longer reads."
-msgstr "“{columnName}”中的自动化“{name}”使用了文本形式的 condition,文件格式 {version} 已不再读取这种形式。"
+msgstr "“{columnName}”中的自动化“{name}”使用了文本形式的 condition，文件格式 {version} 已不再读取这种形式。"
 
 #: src/main/config/board-config/apply-automations.ts
 #, fuzzy
@@ -353,7 +353,7 @@ msgstr "“{columnName}”中的自动化“{name}”使用了已停用的类型
 #: src/main/config/board-config/apply-automations.ts
 #, fuzzy
 msgid "Automation \"{name}\" on \"{columnName}\" uses the send_command type, which file format {version} no longer reads."
-msgstr "“{columnName}”中的自动化“{name}”使用了 send_command 类型,文件格式 {version} 已不再读取该类型。"
+msgstr "“{columnName}”中的自动化“{name}”使用了 send_command 类型，文件格式 {version} 已不再读取该类型。"
 
 #: src/main/diagnostics/renderer-recovery.ts
 msgid "Available system memory at the time: {availableMb} MB."
@@ -416,12 +416,12 @@ msgstr "列“{columnName}”的角色“{role}”未知。已视为自定义列
 #: src/main/config/board-config/apply-config.ts
 #, fuzzy
 msgid "Column \"{columnName}\" uses an old permissionMode value, which file format {version} no longer reads. Kept its current permission mode."
-msgstr "列“{columnName}”使用了旧的 permissionMode 值,文件格式 {version} 不再读取该值。已保留其当前权限模式。"
+msgstr "列“{columnName}”使用了旧的 permissionMode 值，文件格式 {version} 不再读取该值。已保留其当前权限模式。"
 
 #: src/main/config/board-config/apply-config.ts
 #, fuzzy
 msgid "Column \"{columnName}\" uses permissionStrategy, which file format {version} no longer reads. Kept its current permission mode."
-msgstr "列“{columnName}”使用了 permissionStrategy,文件格式 {version} 不再读取该项。已保留其当前权限模式。"
+msgstr "列“{columnName}”使用了 permissionStrategy，文件格式 {version} 不再读取该项。已保留其当前权限模式。"
 
 #: src/main/notifications/desktop-notifier.ts
 msgid "Command Terminal - {projectName}"
@@ -492,7 +492,7 @@ msgstr "Droid 不会向 Kangentic 实时传输遥测数据。\n"
 #: src/main/boards/adapters/obsidian/vault-reader.ts
 #, fuzzy
 msgid "Folder not found: {folder}"
-msgstr "找不到文件夹:{folder}"
+msgstr "找不到文件夹：{folder}"
 
 #: src/main/diagnostics/renderer-recovery.ts
 msgid "Free system memory (commit) at the time: {remainingMb} MB."
@@ -506,7 +506,7 @@ msgstr "请释放磁盘空间以安装此更新。"
 #: src/main/boards/adapters/github-common/gh-client.ts
 #, fuzzy
 msgid "gh CLI not authenticated. Run: gh auth login"
-msgstr "gh CLI 未通过身份验证。请运行:gh auth login"
+msgstr "gh CLI 未通过身份验证。请运行：gh auth login"
 
 #: src/main/boards/adapters/github-common/gh-client.ts
 #, fuzzy
@@ -523,7 +523,7 @@ msgstr "未找到 gh CLI。请从 https://cli.github.com 安装"
 #: src/main/boards/adapters/github-common/gh-client.ts
 #, fuzzy
 msgid "GitHub Projects requires the \"project\" scope. Run: gh auth refresh -s project"
-msgstr "GitHub Projects 需要“project”权限范围。请运行:gh auth refresh -s project"
+msgstr "GitHub Projects 需要“project”权限范围。请运行：gh auth refresh -s project"
 
 #: src/main/boards/adapters/gitlab/oauth.ts
 msgctxt "GitLab sign-in browser page"
@@ -538,32 +538,32 @@ msgstr "GitLab 登录超时。"
 #: src/main/config/board-config/apply-automations.ts
 #, fuzzy
 msgid "In \"{columnName}\", {keys} must be a list. Kept the column's current automations."
-msgstr "在“{columnName}”中,{keys} 必须是列表。已保留该列当前的自动化。"
+msgstr "在“{columnName}”中，{keys} 必须是列表。已保留该列当前的自动化。"
 
 #: src/main/config/board-config/apply-automations.ts
 #, fuzzy
 msgid "In \"{columnName}\", {keys} must be lists. Kept the column's current automations."
-msgstr "在“{columnName}”中,{keys} 必须都是列表。已保留该列当前的自动化。"
+msgstr "在“{columnName}”中，{keys} 必须都是列表。已保留该列当前的自动化。"
 
 #: src/main/config/board-config/apply-automations.ts
 #, fuzzy
 msgid "In \"{columnName}\", automations must be an object with {keys} lists. Kept the column's current automations."
-msgstr "在“{columnName}”中,自动化必须是包含 {keys} 列表的对象。已保留该列当前的自动化。"
+msgstr "在“{columnName}”中，自动化必须是包含 {keys} 列表的对象。已保留该列当前的自动化。"
 
 #: src/main/config/board-config/apply-config.ts
 #, fuzzy
 msgid "In \"{columnName}\", its first message has a condition that is not text. Kept the column's current first message Condition."
-msgstr "在“{columnName}”中,首条消息的条件不是文本。已保留该列当前的首条消息条件。"
+msgstr "在“{columnName}”中，首条消息的条件不是文本。已保留该列当前的首条消息条件。"
 
 #: src/main/config/board-config/apply-config.ts
 #, fuzzy
 msgid "In \"{columnName}\", its first message has a filter priority {priorities} that is not one of this project's priority levels. Kept the column's current first message Condition."
-msgstr "在“{columnName}”中,首条消息的筛选优先级 {priorities} 不属于此项目的优先级级别。已保留该列当前的首条消息条件。"
+msgstr "在“{columnName}”中，首条消息的筛选优先级 {priorities} 不属于此项目的优先级级别。已保留该列当前的首条消息条件。"
 
 #: src/main/config/board-config/apply-config.ts
 #, fuzzy
 msgid "In \"{columnName}\", its first message has a filter that is not {shape}. Kept the column's current first message Condition."
-msgstr "在“{columnName}”中,首条消息的筛选器不是 {shape}。已保留该列当前的首条消息条件。"
+msgstr "在“{columnName}”中，首条消息的筛选器不是 {shape}。已保留该列当前的首条消息条件。"
 
 #: src/main/config/write-failure-notice.ts
 #, fuzzy
@@ -597,7 +597,7 @@ msgstr "Kangentic 无法识别智能体“{agentName}”。"
 #: src/main/config/board-config-manager.ts
 #, fuzzy
 msgid "kangentic.json could not be read, so board edits are not saved to it until it is fixed. {reason}"
-msgstr "无法读取 kangentic.json,修复之前,对看板的编辑不会保存到该文件。{reason}"
+msgstr "无法读取 kangentic.json，修复之前，对看板的编辑不会保存到该文件。{reason}"
 
 #: src/main/config/board-config/config-helpers.ts
 #, fuzzy
@@ -657,7 +657,7 @@ msgstr "kangentic.json 中未定义任何列。"
 #: src/main/config/board-config-manager.ts
 #, fuzzy
 msgid "kangentic.json holds automations this build cannot read, so board edits are not saved to it until the file is fixed."
-msgstr "kangentic.json 包含此版本无法读取的自动化,修复该文件之前,对看板的编辑不会保存到其中。"
+msgstr "kangentic.json 包含此版本无法读取的自动化，修复该文件之前，对看板的编辑不会保存到其中。"
 
 #: src/main/config/board-config/apply-config.ts
 #, fuzzy
@@ -677,22 +677,22 @@ msgstr "kangentic.json 缺少 version 字段。"
 #: src/main/config/board-config/apply-config.ts
 #, fuzzy
 msgid "kangentic.json uses {key}, which file format {version} no longer reads. Skipped."
-msgstr "kangentic.json 使用了 {key},文件格式 {version} 不再读取该项。已跳过。"
+msgstr "kangentic.json 使用了 {key}，文件格式 {version} 不再读取该项。已跳过。"
 
 #: src/main/config/board-config/apply-config.ts
 #, fuzzy
 msgid "kangentic.json uses a shortcut display, which file format {version} no longer reads. Every shortcut shows in the header and the menu."
-msgstr "kangentic.json 使用了快捷方式的 display 设置,文件格式 {version} 不再读取该项。所有快捷方式都会显示在标题栏和菜单中。"
+msgstr "kangentic.json 使用了快捷方式的 display 设置，文件格式 {version} 不再读取该项。所有快捷方式都会显示在标题栏和菜单中。"
 
 #: src/main/config/board-config/config-helpers.ts
 #, fuzzy
 msgid "kangentic.json was saved by a newer version of Kangentic (file format {fileFormat}, this build reads format {readableFormat}). The board shows what this build can read, and board edits are not saved to the file until you update."
-msgstr "kangentic.json 由更新版本的 Kangentic 保存(文件格式为 {fileFormat},此版本可读取格式 {readableFormat})。看板仅显示此版本可读取的内容,在你更新之前,对看板的编辑不会保存到该文件。"
+msgstr "kangentic.json 由更新版本的 Kangentic 保存(文件格式为 {fileFormat}，此版本可读取格式 {readableFormat})。看板仅显示此版本可读取的内容，在你更新之前，对看板的编辑不会保存到该文件。"
 
 #: src/main/config/board-config-manager.ts
 #, fuzzy
 msgid "kangentic.local.json could not be read, so its overrides were not applied. {reason}"
-msgstr "无法读取 kangentic.local.json,因此未应用其中的覆盖设置。{reason}"
+msgstr "无法读取 kangentic.local.json，因此未应用其中的覆盖设置。{reason}"
 
 #: src/main/boards/adapters/trello/oauth.ts
 #, fuzzy
@@ -793,7 +793,7 @@ msgstr "未连接到 Trello。请点击“连接 Trello”进行连接。"
 #: src/main/boards/adapters/obsidian/vault-reader.ts
 #, fuzzy
 msgid "Not in a vault: {folder}"
-msgstr "不在仓库中:{folder}"
+msgstr "不在仓库中：{folder}"
 
 #: src/main/window-open-policy.ts
 msgid "Not secure - {host}"
@@ -884,12 +884,12 @@ msgstr "退出"
 #: src/main/config/board-config-manager.ts
 #, fuzzy
 msgid "Reading it failed with {code}."
-msgstr "读取失败,错误代码:{code}。"
+msgstr "读取失败，错误代码：{code}。"
 
 #: src/main/config/board-config-manager.ts
 #, fuzzy
 msgid "Reading it failed with an unknown error."
-msgstr "读取失败,发生未知错误。"
+msgstr "读取失败，发生未知错误。"
 
 #: src/main/ipc/handlers/mobile-bridge.ts
 #, fuzzy
@@ -949,7 +949,7 @@ msgstr "此版本不支持使用 Linear 登录。"
 #: src/main/agent/adapters/codex/codex-adapter.ts
 #, fuzzy
 msgid "Skips Codex's optional ChatGPT Apps connector, which can hang startup. Doesn't touch your global config."
-msgstr "跳过 Codex 的可选 ChatGPT Apps 连接器,该连接器可能导致启动挂起。不会更改你的全局配置。"
+msgstr "跳过 Codex 的可选 ChatGPT Apps 连接器，该连接器可能导致启动挂起。不会更改你的全局配置。"
 
 #: src/main/notifications/custom-sound.ts
 #, fuzzy
@@ -960,7 +960,7 @@ msgstr "声音文件"
 #: src/main/agent/adapters/warp/warp-adapter.ts
 #, fuzzy
 msgid "Telemetry: none"
-msgstr "遥测:无"
+msgstr "遥测：无"
 
 #: src/main/agent/adapters/antigravity/antigravity-adapter.ts
 #: src/main/agent/adapters/droid/droid-adapter.ts
@@ -1037,7 +1037,7 @@ msgstr "服务器运行的是 OpenCode {openCode2Version}，而本地 OpenCode �
 #: src/main/agent/adapters/opencode/remote-client-v2.ts
 #, fuzzy
 msgid "The server runs OpenCode {version}, and the local OpenCode is version 2"
-msgstr "服务器运行的是 OpenCode {version},而本地 OpenCode 为版本 2"
+msgstr "服务器运行的是 OpenCode {version}，而本地 OpenCode 为版本 2"
 
 #: src/main/ipc/helpers/task-git.ts
 #, fuzzy
@@ -1148,7 +1148,7 @@ msgstr "未知站点"
 #: src/main/ipc/handlers/backlog.ts
 #, fuzzy
 msgid "Unsupported source: {source}"
-msgstr "不支持的来源: {source}"
+msgstr "不支持的来源：{source}"
 
 #: src/main/boards/adapters/bitbucket/oauth.ts
 #, fuzzy

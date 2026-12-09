@@ -1059,7 +1059,7 @@ msgstr "崩溃报告"
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
 #, fuzzy
 msgid "Create, edit and delete tasks; pause workflows"
-msgstr "创建、编辑和删除任务;暂停工作流"
+msgstr "创建、编辑和删除任务；暂停工作流"
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "CSS font-family for the terminal"
@@ -1332,7 +1332,7 @@ msgstr "所有快捷键均为默认值"
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
 #, fuzzy
 msgid "Everything, including what later updates add"
-msgstr "所有权限,包括后续更新新增的权限"
+msgstr "所有权限，包括后续更新新增的权限"
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Execution"
@@ -2311,7 +2311,7 @@ msgstr "私钥路径"
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
 #, fuzzy
 msgid "Pause a task's agent, keeping its conversation"
-msgstr "暂停任务的智能体,并保留其对话"
+msgstr "暂停任务的智能体，并保留其对话"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -2531,7 +2531,7 @@ msgstr "重新绑定"
 #: src/renderer/components/settings/tabs/HotkeysTab.tsx
 #, fuzzy
 msgid "Rebind any hotkey, with conflicts and taken combos flagged."
-msgstr "重新绑定任意快捷键,并标出冲突和已被占用的组合键。"
+msgstr "重新绑定任意快捷键，并标出冲突和已被占用的组合键。"
 
 #: src/renderer/components/settings/tabs/DictationTab.tsx
 msgid "Rebind in the Hotkeys settings"
@@ -3754,12 +3754,12 @@ msgstr "由哪个智能体规划各工作流，位于工作流页面的左侧窗
 #: src/renderer/components/settings/tabs/BehaviorTab.tsx
 #, fuzzy
 msgid "Which browser a click opens, with Cmd+Click for the other."
-msgstr "点击时使用的浏览器,Cmd+点击则使用另一个。"
+msgstr "点击时使用的浏览器，Cmd+点击则使用另一个。"
 
 #: src/renderer/components/settings/tabs/BehaviorTab.tsx
 #, fuzzy
 msgid "Which browser a click opens, with Ctrl+Click for the other."
-msgstr "点击时使用的浏览器,Ctrl+点击则使用另一个。"
+msgstr "点击时使用的浏览器，Ctrl+点击则使用另一个。"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy

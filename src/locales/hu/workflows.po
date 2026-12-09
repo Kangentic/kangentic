@@ -883,7 +883,7 @@ msgstr "Önre vár"
 #: src/renderer/components/workflows/WorkflowInspector.tsx
 #, fuzzy
 msgid "When its agent is done, the card waits for you."
-msgstr "Ha az ágense végzett, a kártya Önre vár."
+msgstr "Ha az ügynöke végzett, a kártya Önre vár."
 
 #: src/renderer/components/workflows/TaskWorkflowPanel.tsx
 #, fuzzy

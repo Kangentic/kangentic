@@ -1181,7 +1181,7 @@ msgstr "Graphe des commits"
 #: src/renderer/components/dialogs/git/useGitActions.tsx
 #, fuzzy
 msgid "Commit or discard the changes first"
-msgstr "Faites d'abord un commit des modifications ou ignorez-les"
+msgstr "Faites d'abord un commit des modifications ou abandonnez-les"
 
 #: src/renderer/components/dialogs/git/GitMenuItems.tsx
 #, fuzzy

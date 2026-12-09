@@ -94,7 +94,7 @@ msgstr "貼上到這裡"
 #: src/renderer/components/linear/LinearSetupDialog.tsx
 #, fuzzy
 msgid "Paste your key"
-msgstr "貼上您的金鑰"
+msgstr "貼上你的金鑰"
 
 #: src/renderer/components/linear/LinearSetupDialog.tsx
 #, fuzzy

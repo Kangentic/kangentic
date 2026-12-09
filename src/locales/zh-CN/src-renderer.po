@@ -996,7 +996,7 @@ msgstr "可拖动项已离开放置区域。"
 #: src/renderer/utils/dnd-accessibility.ts
 #, fuzzy
 msgid "Draggable item was dropped at position {position} of {total}."
-msgstr "可拖动项已放置到第 {position} 位,共 {total} 位。"
+msgstr "可拖动项已放置到第 {position} 位，共 {total} 位。"
 
 #: src/renderer/utils/dnd-accessibility.ts
 #, fuzzy
@@ -1011,7 +1011,7 @@ msgstr "可拖动项已移到放置区域上方。"
 #: src/renderer/utils/dnd-accessibility.ts
 #, fuzzy
 msgid "Draggable item was moved to position {position} of {total}."
-msgstr "可拖动项已移动到第 {position} 位,共 {total} 位。"
+msgstr "可拖动项已移动到第 {position} 位，共 {total} 位。"
 
 #: src/renderer/utils/dnd-accessibility.ts
 #, fuzzy
@@ -1964,7 +1964,7 @@ msgstr "「To Do」必须保持为第一列。"
 #: src/renderer/utils/dnd-accessibility.ts
 #, fuzzy
 msgid "To pick up a draggable item, press the space bar. While dragging, use the arrow keys to move the item. Press space again to drop the item in its new position, or press escape to cancel."
-msgstr "要拾取可拖动项,请按空格键。拖动时,使用方向键移动该项。再次按空格键可将其放置到新位置,按 Esc 键可取消。"
+msgstr "要拾取可拖动项，请按空格键。拖动时，使用方向键移动该项。再次按空格键可将其放置到新位置，按 Esc 键可取消。"
 
 #: src/renderer/hooks/useProjectRelocation.tsx
 msgid "To:"

@@ -895,7 +895,7 @@ msgstr "Al hacer clic, abrir enlaces en"
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Click, type and drag, or read-only when off."
-msgstr "Hacer clic, escribir y arrastrar; si no, solo lectura."
+msgstr "Hacer clic, escribir y arrastrar; si se desactiva, solo lectura."
 
 #: src/renderer/components/settings/tabs/BehaviorTab.tsx
 #, fuzzy
@@ -1995,7 +1995,7 @@ msgstr "Instalar la app, emparejar un teléfono y notificaciones push."
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Issues"
-msgstr "Issues"
+msgstr "Incidencias"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -3297,7 +3297,7 @@ msgstr "Seleccionar idioma de visualización"
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Send a saved prompt to a new terminal or a running agent."
-msgstr "Envía un prompt guardado a una terminal nueva o agente activo."
+msgstr "Envía un prompt guardado a un terminal nuevo o a un agente activo."
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
 #, fuzzy
@@ -3403,7 +3403,7 @@ msgstr "Mostrar las etiquetas de cada tarea en su tarjeta"
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Show each task's linked issues on its card"
-msgstr "Mostrar las issues vinculadas de cada tarea en su tarjeta"
+msgstr "Mostrar las incidencias vinculadas de cada tarea en su tarjeta"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -3566,7 +3566,7 @@ msgstr "Perfilador de bloqueos"
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
 #, fuzzy
 msgid "Start and stop a project's Command Terminal"
-msgstr "Iniciar y detener la terminal de comandos de un proyecto"
+msgstr "Iniciar y detener el terminal de comandos de un proyecto"
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
 #, fuzzy
@@ -4072,7 +4072,7 @@ msgstr "Tipo"
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
 #, fuzzy
 msgid "Type keys into an agent's terminal"
-msgstr "Escribir en la terminal de un agente"
+msgstr "Escribir en el terminal de un agente"
 
 #: src/renderer/components/settings/tabs/TerminalTab.tsx
 #, fuzzy
@@ -4195,7 +4195,7 @@ msgstr "Esperando a tu teléfono…"
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
 #, fuzzy
 msgid "Watch a task's conversation and terminal live"
-msgstr "Ver en vivo la conversación y la terminal de una tarea"
+msgstr "Ver en vivo la conversación y el terminal de una tarea"
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
 #, fuzzy

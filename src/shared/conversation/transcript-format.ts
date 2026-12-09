@@ -287,9 +287,8 @@ function renderSystemEntry(
     return `_${clean}_`;
   }
   if (subtype === 'session_boundary') {
-    // Already a ready-to-display label (e.g. "New session - Claude Code
-    // (isolated: Executing)"), unlike the other subtypes whose text is raw
-    // payload behind a canned label.
+    // Already a ready-to-display label ("New session" or "Resumed session"),
+    // unlike the other subtypes whose text is raw payload behind a canned label.
     return `## ${clean}`;
   }
   // command_output

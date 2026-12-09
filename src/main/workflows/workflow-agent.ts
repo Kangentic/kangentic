@@ -272,8 +272,7 @@ export async function restartWorkflowAgentOn(
     sessionStartContext,
   );
   if (restarted.unavailable || restarted.setupNeeded) {
-    const reason = restarted.unavailable ?? 'the Workflow agent setting is not complete';
-    console.warn(`[WORKFLOW-AGENT] Stopped to move to another account, but could not start again: ${reason}`);
+    console.warn(`[WORKFLOW-AGENT] Stopped to move to another account, but could not start again: ${notStartedForLog(restarted)}`);
     return 'failed';
   }
   return restarted.session?.accountId === accountId ? 'moved' : 'failed';
@@ -337,8 +336,7 @@ async function restartWithAccess(context: IpcContext, workflowId: string): Promi
     // is owed: that start reads the grant. A start a Pause stopped after the
     // agent ended has no reason to give.
     if (restarted.unavailable || restarted.setupNeeded) {
-      const reason = restarted.unavailable ?? 'the Workflow agent setting is not complete';
-      console.warn(`[WORKFLOW-AGENT] Stopped to read new project access, but could not start again: ${reason}`);
+      console.warn(`[WORKFLOW-AGENT] Stopped to read new project access, but could not start again: ${notStartedForLog(restarted)}`);
     }
   } catch (error) {
     // The agent was told it may read more checkouts and cannot: it keeps running
@@ -359,6 +357,11 @@ async function restartWithAccess(context: IpcContext, workflowId: string): Promi
 /** Nothing started, and the pane shows `reason` as written, so it arrives in the user's language. */
 function unavailable(reason: string): WorkflowAgentStatus {
   return { session: null, unavailable: reason, setupNeeded: false, startsOnRequest: false };
+}
+
+/** Why nothing started, for the log, which stays English: `unavailable` is in the user's language. */
+function notStartedForLog(status: WorkflowAgentStatus): string {
+  return status.setupNeeded ? 'the Workflow agent setting is not complete' : 'the agent is unavailable, and its pane says why';
 }
 
 /** Nothing started because the Workflow agent setting is not complete: the pane asks for it. */

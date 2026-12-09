@@ -1181,7 +1181,7 @@ msgstr "Commitgráf"
 #: src/renderer/components/dialogs/git/useGitActions.tsx
 #, fuzzy
 msgid "Commit or discard the changes first"
-msgstr "Előbb véglegesítse vagy vesse el a módosításokat"
+msgstr "Előbb commitolja vagy vesse el a módosításokat"
 
 #: src/renderer/components/dialogs/git/GitMenuItems.tsx
 #, fuzzy

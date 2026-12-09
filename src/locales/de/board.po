@@ -715,13 +715,13 @@ msgstr "Warten auf freien Slot in {columnName}."
 #: src/renderer/components/board/activity-line.ts
 #, fuzzy
 msgid "Waiting for your approval"
-msgstr "Wartet auf Freigabe"
+msgstr "Wartet auf Ihre Genehmigung"
 
 #: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts
 #, fuzzy
 msgid "Waiting for your approval for {duration}"
-msgstr "Wartet seit {duration} auf Freigabe"
+msgstr "Wartet seit {duration} auf Ihre Genehmigung"
 
 #: src/renderer/components/board/activity-line.ts
 #, fuzzy

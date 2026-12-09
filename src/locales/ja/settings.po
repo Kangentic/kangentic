@@ -1995,7 +1995,7 @@ msgstr "アプリのインストール、スマートフォンのペアリング
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Issues"
-msgstr "Issue"
+msgstr "イシュー"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
