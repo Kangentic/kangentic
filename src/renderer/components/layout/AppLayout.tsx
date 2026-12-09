@@ -4,6 +4,7 @@ import { Trans } from '@lingui/react/macro';
 import { TitleBar } from './TitleBar';
 import { AppRail } from './AppRail';
 import { APP_RAIL_WIDTH_CLASS } from './app-chrome';
+import { openFromChrome } from './chrome-navigation';
 import { SurfaceBoundary } from './SurfaceBoundary';
 import { StatusBar } from './StatusBar';
 import { ProjectSidebar } from '../sidebar/ProjectSidebar';
@@ -231,8 +232,9 @@ export function AppLayout() {
   // button (only rendered while the layer is open) so the two actions are never
   // overloaded onto one control again.
   const handleCommandTerminalButton = useCallback(() => {
-    if (commandBarIsOpen) closeCommandBar();
-    else openCommandBar();
+    // The title bar stays clear of Settings' dim, so the pill is live while it is
+    // open. With the panel already up under Settings, closing Settings uncovers it.
+    openFromChrome(commandBarIsOpen, () => (commandBarIsOpen ? closeCommandBar() : openCommandBar()));
   }, [commandBarIsOpen, openCommandBar, closeCommandBar]);
   // Plain Ctrl+F focuses the board search on the board view; otherwise it falls back to the global search palette
   // (resolved inside useSearchPalette).
@@ -377,14 +379,22 @@ export function AppLayout() {
     else if (currentProject) openProjectSettings(currentProject.path, currentProject.name);
     else setSettingsOpen(true);
   });
-  useKeybinding('stats.toggle', () => (statsPopOut.isOpen ? statsPopOut.focus() : useUsageDashboardStore.getState().toggle()));
-  useKeybinding('monitor.toggle', () => (monitorPopOut.isOpen ? monitorPopOut.focus() : useMonitorStore.getState().toggle()));
-  useKeybinding('view.toggleWorkflows', () => (workflowsPopOut.isOpen ? workflowsPopOut.focus() : useWorkflowsPageStore.getState().toggleFromRail()));
-  useKeybinding('knowledgeGraph.toggle', () => (
+  // A page's shortcut does what its rail item does (`AppRail`), Settings included:
+  // with Settings open it closes Settings and goes there (`openFromChrome`).
+  useKeybinding('stats.toggle', () => openFromChrome(statsOpen && !statsPopOut.isOpen, () => (
+    statsPopOut.isOpen ? statsPopOut.focus() : useUsageDashboardStore.getState().toggle()
+  )));
+  useKeybinding('monitor.toggle', () => openFromChrome(monitorOpen && !monitorPopOut.isOpen, () => (
+    monitorPopOut.isOpen ? monitorPopOut.focus() : useMonitorStore.getState().toggle()
+  )));
+  useKeybinding('view.toggleWorkflows', () => openFromChrome(workflowsOpen && !workflowsPopOut.isOpen, () => (
+    workflowsPopOut.isOpen ? workflowsPopOut.focus() : useWorkflowsPageStore.getState().toggleFromRail()
+  )));
+  useKeybinding('knowledgeGraph.toggle', () => openFromChrome(knowledgeGraphOpen && !knowledgeGraphPopOut.isOpen, () => (
     knowledgeGraphPopOut.isOpen
       ? knowledgeGraphPopOut.focus()
       : useKnowledgeGraphStore.getState().toggle(currentProject?.id ?? null)
-  ));
+  )));
   useKeybinding('view.toggleSidebar', () => sidebar.toggle());
   // With no session the panel is not on screen, so the shortcut would flip only the saved
   // collapse, out of sight, and the project's first agent would then open folded.

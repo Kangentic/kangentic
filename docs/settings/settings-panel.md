@@ -7,6 +7,9 @@ sources:
   - resource: src/renderer/components/settings/settings-tabs.ts
   - resource: src/renderer/components/settings/settings-registry.ts
   - resource: src/renderer/components/settings/settings-search.tsx
+  - resource: src/renderer/components/settings/shared.tsx
+    title: SettingsPanelShell
+  - resource: src/renderer/components/layout/chrome-navigation.ts
   - resource: src/shared/keybindings/keybindings.ts
     title: KEYBINDINGS
   - resource: src/renderer/components/settings/tabs/HotkeysTab.tsx
@@ -15,6 +18,12 @@ sources:
 # Settings panel
 
 The panel uses a VS Code-style layout: a sidebar with tab navigation on the left and the active settings pane on the right. It opens from Settings on the app rail or the gear icon on each project row in the sidebar, and a project switcher dropdown in its header switches between projects. A search bar at the top filters settings by keyword. Search uses multi-token matching (all tokens must appear in the setting name or description). Results are grouped by tab with match count badges on the sidebar; tabs with zero matches are dimmed. Press Ctrl+F (Cmd+F on macOS) to focus the search bar, Escape to clear the filter. The [user guide's Settings section](../user-guide/settings.md) lists every tab with its group and tier.
+
+## The drawer and the chrome
+
+The panel is a drawer that slides out from the rail's edge over the project panel. It floats 8px off the rail, the title bar and the status bar (`SettingsPanelShell` in `settings/shared.tsx`). It stays modal, but its dim covers only the content area, so the rail, title bar and status bar stay bright and live. With the status bar hidden, the dim runs to the window's bottom.
+
+A click on the dim, Escape, the X or the Settings item closes it. Any other rail item closes Settings and goes where it says (`openFromChrome` in `layout/chrome-navigation.ts`), and so do its shortcut, the Command Terminal pill and shortcut, and the version pill. Projects goes back to the board. A page already open under Settings is uncovered, not toggled shut. While the drawer shows, the Settings item is the only lit one, and it reopens on the last tab.
 
 ## Project and system tabs
 

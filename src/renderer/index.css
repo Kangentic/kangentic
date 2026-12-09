@@ -943,11 +943,15 @@
 @keyframes command-bar-in  { from { opacity: 0; transform: translateY(-20px) } }
 @keyframes command-bar-out { to   { opacity: 0; transform: translateY(-20px) } }
 
-/* Panel slide-in/out from the window's right: the Settings panel, and the
-   Knowledge Graph's inspector inside its page. The pages the app rail opens
+/* The Settings drawer slides out from the app rail's edge, the direction #1249
+   set for views. Its backdrop clips it there, so the extra 0.5rem (the drawer's
+   gap from the rail) starts it fully hidden. The pages the app rail opens
    (Monitor, Graph, Usage, Announcements) play no motion at all. */
-@keyframes settings-panel-in { from { transform: translateX(100%) } }
-@keyframes settings-panel-out { to   { transform: translateX(100%) } }
+@keyframes settings-panel-in { from { transform: translateX(calc(-100% - 0.5rem)) } }
+@keyframes settings-panel-out { to   { transform: translateX(calc(-100% - 0.5rem)) } }
+
+/* The Knowledge Graph's inspector slides in from its page's right edge. */
+@keyframes inspector-panel-in { from { transform: translateX(100%) } }
 
 /* Popover / menu: grow from the trigger (transform-origin set inline by the anchor) */
 @keyframes popover-in  { from { opacity: 0; transform: scale(0.96) } }
@@ -970,6 +974,7 @@
 
 .overlay-panel-in     { animation: settings-panel-in   var(--panel-enter-duration)   var(--overlay-enter-ease) forwards; }
 .overlay-panel-out    { animation: settings-panel-out  var(--panel-exit-duration)    var(--overlay-exit-ease)  forwards; }
+.overlay-inspector-in { animation: inspector-panel-in  var(--panel-enter-duration)   var(--overlay-enter-ease) forwards; }
 
 .overlay-command-bar-in  { animation: command-bar-in   var(--command-bar-enter-duration) var(--overlay-enter-ease) forwards; }
 .overlay-command-bar-out { animation: command-bar-out  var(--command-bar-exit-duration)  var(--overlay-exit-ease)  forwards; }
@@ -1116,7 +1121,7 @@
      timer instead of ending at once. */
   .overlay-backdrop-in, .overlay-backdrop-out,
   .overlay-content-in, .overlay-content-out,
-  .overlay-panel-in, .overlay-panel-out,
+  .overlay-panel-in, .overlay-panel-out, .overlay-inspector-in,
   .overlay-command-bar-in, .overlay-command-bar-out,
   .overlay-popover-in, .overlay-popover-out {
     animation-duration: 0.01ms !important;
