@@ -2667,23 +2667,14 @@ describe('Synthetic session_end', () => {
 
     // Write a session_end event from Claude Code's hook
     appendEvent(eventsPath, { ts: Date.now(), type: EventType.SessionEnd });
-    await waitForWatcher();
-
-    const eventsBefore = manager.getEventsForSession(session.id);
-    const sessionEndCountBefore = eventsBefore.filter(
-      (event) => event.type === EventType.SessionEnd
-    ).length;
+    const sessionEndCount = () => manager.getEventsForSession(session.id)
+      .filter((event) => event.type === EventType.SessionEnd).length;
+    await vi.waitFor(() => expect(sessionEndCount()).toBe(1), { timeout: 3000 });
 
     await manager.suspend(session.id);
     spawnedSessionId = null;
 
-    const eventsAfter = manager.getEventsForSession(session.id);
-    const sessionEndCountAfter = eventsAfter.filter(
-      (event) => event.type === EventType.SessionEnd
-    ).length;
-
-    // Should not have added another session_end
-    expect(sessionEndCountAfter).toBe(sessionEndCountBefore);
+    expect(sessionEndCount()).toBe(1);
   });
 
   it('suspend creates event cache entry if none existed', async () => {

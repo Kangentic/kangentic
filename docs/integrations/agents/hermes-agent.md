@@ -16,7 +16,7 @@ Hermes Agent in Kangentic's agent picker. Kangentic launches the classic termina
 
 ## Launch and resume
 
-The Model field accepts a provider's model ID and passes it as `-m` on a fresh start. Kangentic reads
+The Model field accepts a provider's model ID and passes it as `--model` on a fresh start. Kangentic reads
 available reasoning effort levels from the installed CLI's `chat --help`. Default uses the profile's
 approval settings. Bypass passes Hermes's `--yolo` flag for a fresh session. All other Kangentic
 modes, including Plan, use Hermes Default.
