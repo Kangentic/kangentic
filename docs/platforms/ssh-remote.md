@@ -306,7 +306,7 @@ An adapter says how its transcript reaches this computer in one of three ways, a
 | Claude Code | The one file it appends to under `~/.claude/projects/<slug>/`, filed under the slug of the folder on the host | `remoteTranscriptFiles()` |
 | Cursor CLI | The one file it appends to under `~/.cursor/projects/<slug>/agent-transcripts/<id>/`, filed under the slug of the folder on the host | `remoteTranscriptFiles()` |
 | Qwen Code | The one file it appends to under `~/.qwen/projects/<slug>/chats/`, filed under the slug of the folder on the host | `remoteTranscriptFiles()` |
-| Grok Build | `chat_history.jsonl` (viewer, index, archive) and `updates.jsonl` (token ledger) under `~/.grok/sessions/<cwd key>/<id>/`, keyed by the folder on the host | `remoteTranscriptFiles()` |
+| Grok Build | 2.x unified `~/.grok/agent-host/projects/<slug>/agent-transcripts/<id>/<id>.jsonl` (viewer, index, archive), plus 1.x `chat_history.jsonl` and `updates.jsonl` under `~/.grok/sessions/<cwd key>/<id>/` for hosts still on 1.x. `usage.json` is rewritten in place and is not copied. Occupancy and the live model come from the TUI (`usageFromOutput`) | `remoteTranscriptFiles()` |
 | Antigravity CLI | `~/.gemini/antigravity-cli/brain/<id>/.system_generated/logs/transcript.jsonl`, named once the conversation's id is known | `remoteTranscriptFiles()` |
 | Kimi Code | `~/.kimi-code/session_index.jsonl` from the session's start, then the wire it names, `<session folder>/agents/main/wire.jsonl` | `remoteTranscriptIndex()`, `remoteTranscriptFiles()` |
 | Goose | `goose session export --name <name> --format json` | `remoteTranscriptSnapshot()` |
