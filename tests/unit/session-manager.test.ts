@@ -2705,6 +2705,25 @@ describe('Spawning count', () => {
     expect(manager.getFreeAgentSlots()).toBe(DEFAULT_CONFIG.agent.maxConcurrentSessions);
   });
 
+  it('setMaxConcurrent(null) is no limit: free slots read Infinity and no spawn queues', async () => {
+    manager.setMaxConcurrent(1);
+    expect(manager.getFreeAgentSlots()).toBe(1);
+
+    manager.setMaxConcurrent(null);
+    expect(manager.getFreeAgentSlots()).toBe(Number.POSITIVE_INFINITY);
+
+    vi.mocked(pty.spawn).mockImplementation(() => createMockPty().mockPty as unknown as pty.IPty);
+    const results = await Promise.all(
+      Array.from({ length: 4 }, (_, index) =>
+        manager.spawn({ taskId: `task-unlimited-${index}`, command: '', cwd: tmpDir }),
+      ),
+    );
+
+    expect(results.filter((session) => session.status === 'running')).toHaveLength(4);
+    expect(results.filter((session) => session.status === 'queued')).toHaveLength(0);
+    expect(manager.getFreeAgentSlots()).toBe(Number.POSITIVE_INFINITY);
+  });
+
   it('5 concurrent spawn calls with maxConcurrent=3 - exactly 3 running + 2 queued', async () => {
     manager.setMaxConcurrent(3);
 

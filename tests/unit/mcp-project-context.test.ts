@@ -768,6 +768,34 @@ describe('buildCommandContextForProject - getPrResolveOptions', () => {
 // here. A failed read must never fail the task lookup it decorates.
 // ---------------------------------------------------------------------------
 
+describe('buildCommandContextForProject - readAgentSlots', () => {
+  const PROJECT_PATH = '/projects/example';
+
+  function makeSlotsContext(agent: Record<string, unknown>) {
+    const project = makeProject({ id: DEFAULT_ID, path: PROJECT_PATH });
+    const getEffectiveConfig = vi.fn(() => ({ agent }));
+    const ipcContext = {
+      projectRepo: { getById: vi.fn(() => project), list: vi.fn(() => [project]) },
+      configManager: { getEffectiveConfig },
+      sessionManager: { agentSlotsInUse: 3, queuedCount: 2 },
+    } as unknown as IpcContext;
+    return { context: buildCommandContextForProject(ipcContext, DEFAULT_ID)!, getEffectiveConfig };
+  }
+
+  it('reports the sessions holding a slot, the queued count and the configured cap for the target project', () => {
+    const { context, getEffectiveConfig } = makeSlotsContext({ maxConcurrentSessions: 8 });
+
+    expect(context.readAgentSlots!()).toEqual({ running: 3, queued: 2, cap: 8 });
+    expect(getEffectiveConfig).toHaveBeenCalledWith(PROJECT_PATH);
+  });
+
+  it('reports no cap while the Agent queue switch is off, whatever the number says', () => {
+    const { context } = makeSlotsContext({ maxConcurrentSessionsEnabled: false, maxConcurrentSessions: 8 });
+
+    expect(context.readAgentSlots!()).toEqual({ running: 3, queued: 2, cap: null });
+  });
+});
+
 describe('buildCommandContextForProject - readTaskKnowledge', () => {
   beforeEach(() => {
     vi.clearAllMocks();
