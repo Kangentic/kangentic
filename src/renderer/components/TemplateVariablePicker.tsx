@@ -5,6 +5,7 @@ import { OverlayPopover } from './OverlayPopover';
 import { Tooltip } from './Tooltip';
 import { usePopoverPosition } from '../hooks/usePopoverPosition';
 import { templateVarsFor, type TaskTemplateContextName } from '../../shared/templates/task-template-vars';
+import type { TemplateVariableOption } from '../utils/template-vars';
 import { translateText } from '../i18n/translate';
 
 /**
@@ -27,9 +28,11 @@ import { translateText } from '../i18n/translate';
  * handler checks BOTH refs for the same reason - once portaled, a click inside
  * the menu is "outside" the trigger's subtree.
  */
-export function TemplateVariablePicker({ onInsert, context, testId = 'template-variable', exclude, disabled = false }: {
+export function TemplateVariablePicker({ onInsert, context, variables: explicitVariables, testId = 'template-variable', exclude, disabled = false }: {
   onInsert: (variable: string) => void;
-  context: TaskTemplateContextName;
+  context?: TaskTemplateContextName;
+  /** The variables to list when they are not the task catalog's (a shortcut's Command). */
+  variables?: readonly TemplateVariableOption[];
   /** The trigger is `<testId>-trigger` and the menu `<testId>-menu`. */
   testId?: string;
   /**
@@ -45,8 +48,9 @@ export function TemplateVariablePicker({ onInsert, context, testId = 'template-v
   const menuRef = useRef<HTMLDivElement>(null);
   const excludeKey = exclude?.join(',') ?? '';
   const variables = useMemo(
-    () => templateVarsFor(context).filter((templateVar) => !excludeKey.split(',').includes(templateVar.name)),
-    [context, excludeKey],
+    (): readonly TemplateVariableOption[] => (explicitVariables ?? (context ? templateVarsFor(context) : []))
+      .filter((templateVar) => !excludeKey.split(',').includes(templateVar.name)),
+    [explicitVariables, context, excludeKey],
   );
 
   const { style } = usePopoverPosition(

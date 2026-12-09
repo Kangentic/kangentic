@@ -113,7 +113,7 @@ const shortcutPreConfig = buildPreConfig([], `
   window.electronAPI.boardConfig.getShortcuts = async function () {
     var current = await window.electronAPI.projects.getCurrent();
     if (!current || current.id !== '${PROJECT_B}') return [];
-    return [{ id: 'shortcut-launch', label: '${SHORTCUT_LABEL}', icon: '${NON_CORE_ICON}', command: 'echo launch', display: 'header' }];
+    return [{ id: 'shortcut-launch', label: '${SHORTCUT_LABEL}', icon: '${NON_CORE_ICON}', command: 'echo launch' }];
   };
 `);
 

@@ -284,6 +284,10 @@ msgstr "Keep Working"
 msgid "Local worktree will be deleted"
 msgstr "Local worktree will be deleted"
 
+#: src/renderer/components/board/PromptsMenu.tsx
+msgid "Manage prompts"
+msgstr "Manage prompts"
+
 #: src/renderer/components/board/BoardDialogs.tsx
 msgid "Move"
 msgstr "Move"
@@ -311,6 +315,10 @@ msgstr "Next in line..."
 #: src/renderer/components/board/DoneSwimlane.tsx
 msgid "No completed tasks yet"
 msgstr "No completed tasks yet"
+
+#: src/renderer/components/board/PromptsMenu.tsx
+msgid "No prompts yet"
+msgstr "No prompts yet"
 
 #: src/renderer/components/board/ArchivedTaskContextMenu.tsx
 msgctxt "Action"

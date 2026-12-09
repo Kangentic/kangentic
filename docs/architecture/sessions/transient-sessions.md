@@ -9,6 +9,7 @@ sources:
   - resource: src/renderer/stores/session-store/transient-recovery.ts
   - resource: src/shared/command-terminal/command-terminal-name.ts
   - resource: src/main/board-prompts/send-board-prompt.ts
+  - resource: src/main/board-prompts/prompt-template.ts
   - resource: src/main/ipc/helpers/remote-command-terminals.ts
   - resource: src/main/pty/session-registry.ts
     title: ManagedSession.commandTerminalNamedByUser and its mapping in toSession
@@ -119,8 +120,10 @@ Terminal window both rely on that.
 ### Saved prompt delivery
 
 The board toolbar's Prompts menu sends the project and saved prompt IDs to the same start handler. Main reads that
-project's personal settings, snapshots the text, and refuses a removed prompt before starting a
-PTY. The new conversation counts as used. Its slot cannot be replaced by an Earlier selection.
+project's prompts from its board files, snapshots the text, and refuses a removed prompt before
+starting a PTY. A Command Terminal has no task, so the prompt's task template variables are
+dropped (`interpolatePromptWithoutTask`). The new conversation counts as used. Its slot cannot be
+replaced by an Earlier selection.
 
 The adapter puts the opening text on the command line when it can preserve it. A typed opening
 waits through queue promotion and for the agent's input to accept bracketed paste. It submits
@@ -131,10 +134,14 @@ the saved text.
 A saved prompt can also go to an agent that is already running (`send-board-prompt.ts`). A
 Command Terminal's menu sends it over `session:sendBoardPrompt`, refused unless the session is a
 running, writable Command Terminal. A task's header and menu send it over `task:sendBoardPrompt`
-with the project stamped at the click. A live, writable session gets the text pasted and answers
-`sent`. Any other task holds it through held-messages and answers `held`, and its next agent
-gets it in its opening message. Both read the text from the project's settings at the send, so
-a prompt removed since the menu opened is refused.
+with the project stamped at the click. A live, writable session gets the text pasted, with the
+task's template variables filled in (`interpolatePromptForTask`, `src/main/board-prompts/prompt-template.ts`),
+and answers `sent`. Any other task holds it through held-messages and answers `held`, and its
+next agent gets it in its opening message. A held prompt is stored as written with the row's
+`template` flag set, and its variables are filled in when the row is claimed, from the task as it
+is then. A held message a person wrote has no flag and is never interpolated. Both read the text
+from the project's board files at the send, so a prompt removed since the menu opened is
+refused. A starter goes in the UI language, as a prompt the user typed would.
 
 ### Resume
 

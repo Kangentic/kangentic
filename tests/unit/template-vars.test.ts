@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { resolveShortcutCommand } from '../../src/renderer/utils/template-vars';
+import { resolveShortcutCommand, SHORTCUT_TEMPLATE_VARS, type ShortcutContext } from '../../src/renderer/utils/template-vars';
 
 describe('resolveShortcutCommand', () => {
   const context = {
@@ -81,5 +81,27 @@ describe('resolveShortcutCommand', () => {
     const branchContext = { ...context, branchName: 'feature/x;touch${IFS}pwned&`id`' };
     expect(resolveShortcutCommand('git log {{branchName}}', branchContext))
       .toBe('git log feature/xtouchIFSpwnedid');
+  });
+});
+
+describe('SHORTCUT_TEMPLATE_VARS', () => {
+  // A distinct marker per field, so a chip that resolves the wrong field shows.
+  const markers: Record<keyof ShortcutContext, string> = {
+    cwd: 'CWD-MARK',
+    branchName: 'BRANCH-MARK',
+    taskTitle: 'TITLE-MARK',
+    projectPath: 'PROJECT-MARK',
+  };
+
+  it('offers exactly the four names the resolver takes, each as its own chip', () => {
+    expect(SHORTCUT_TEMPLATE_VARS.map((variable) => variable.name).sort()).toEqual(Object.keys(markers).sort());
+    for (const variable of SHORTCUT_TEMPLATE_VARS) expect(variable.chip).toBe(`{{${variable.name}}}`);
+  });
+
+  it('resolves every chip it offers to the field of the same name, and leaves a name it does not offer alone', () => {
+    for (const variable of SHORTCUT_TEMPLATE_VARS) {
+      expect(resolveShortcutCommand(variable.chip, markers)).toBe(markers[variable.name as keyof ShortcutContext]);
+    }
+    expect(resolveShortcutCommand('{{title}} {{branch}} {{task_xml}}', markers)).toBe('{{title}} {{branch}} {{task_xml}}');
   });
 });

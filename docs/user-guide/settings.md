@@ -228,15 +228,17 @@ Per-project. The Browser tab holds this project's [Kangentic browser](task-detai
 
 ## Shortcuts
 
-The Shortcuts tab lets you add custom command buttons to the task detail dialog. Each shortcut has a label, icon, shell command, and display location (header bar, kebab menu, or both).
+The Shortcuts tab lets you add custom command buttons to the task window. Each shortcut has a label, an icon and a shell command, and shows in both the task window's header and its ... menu. Click a row to edit it in place; its grip sets the order, and Duplicate copies it below itself. **Add shortcut** at the bottom of the list opens a new one.
 
-Commands support [template variables](../settings/board-config.md#shortcuts), resolved at runtime from the active task's context.
+Commands support [template variables](../settings/board-config.md#shortcuts), resolved at runtime from the active task's context. Type `{{` in the Command field, or use the variable button beside it, to insert one.
 
-Shortcuts can be scoped as **Team** (saved in `kangentic.json`, shared via git) or **Personal** (saved in `kangentic.local.json`, local-only). Presets are available for common tools (VS Code, Cursor, GitHub Desktop, terminal emulators, file managers).
+Shortcuts can be scoped as **Team** (saved in `kangentic.json`, shared via git) or **Personal** (saved in `kangentic.local.json`, local-only).
 
 ## Prompts
 
-Save a name, an icon and a message in **Settings > Prompts**. Each row has Edit, Duplicate and Remove, and its grip sets the order every Prompts menu lists them in. **Add prompt** at the bottom of the list opens a new one.
+Save a name, an icon and a message in **Settings > Prompts**. Click a row to edit it in place. Each row has Duplicate and Remove, and its grip sets the order every Prompts menu lists them in. **Add prompt** at the bottom of the list opens a new one, and **Presets** beside it lists the starters, with a check on each one already in the list.
+
+A message can use task [template variables](../architecture/automations/transition-engine.md#template-variables) such as `{{title}}`. They are filled in from the task the prompt is sent to, and left out when it starts a Command Terminal. Every Prompts menu ends with **Manage prompts**, which opens this tab.
 
 There are three ways to use a prompt:
 
@@ -246,7 +248,9 @@ There are three ways to use a prompt:
 
 An agent can save one for you too. Ask it to add a prompt for something you type often, and it uses the [prompt tools](../integrations/mcp-server/prompt-tools.md).
 
-Prompts belong to your registered project and are saved in its local settings. **Plan a workflow** is included with Kangentic and is always listed. Customize it in place, or Restore default to undo that. It asks for a goal and can prepare a draft using the workflow tools. When a draft is ready, open [Workflows](workflows.md) to review and start it.
+Each prompt is **Team** (saved in `kangentic.json`, shared via git) or **Personal** (saved in `kangentic.local.json` on this computer), chosen under its message. Team is the default.
+
+Kangentic ships four starters, tagged **Built in** until you change one: **Review my board**, **Right-size models**, **Review my backlog** and **Suggest prompts to save**. Edit one and only your change is saved, in the scope you pick. Remove one and Presets puts it back.
 
 ## Scope
 

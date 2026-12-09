@@ -350,6 +350,10 @@ msgstr "作業を続ける"
 msgid "Local worktree will be deleted"
 msgstr "ローカルのワークツリーは削除されます"
 
+#: src/renderer/components/board/PromptsMenu.tsx
+msgid "Manage prompts"
+msgstr ""
+
 #: src/renderer/components/board/BoardDialogs.tsx
 #, fuzzy
 msgid "Move"
@@ -384,6 +388,10 @@ msgstr "次に実行..."
 #, fuzzy
 msgid "No completed tasks yet"
 msgstr "完了済みタスクはまだありません"
+
+#: src/renderer/components/board/PromptsMenu.tsx
+msgid "No prompts yet"
+msgstr ""
 
 #: src/renderer/components/board/ArchivedTaskContextMenu.tsx
 #, fuzzy

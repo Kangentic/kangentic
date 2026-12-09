@@ -311,6 +311,10 @@ msgstr "Terminale comandi"
 msgid "Command Terminal - {projectName}"
 msgstr "Terminale comandi - {projectName}"
 
+#: src/shared/board/board-prompts.ts
+msgid "Compare the agent, model and effort each column runs with what its tasks needed. Use Kangentic's usage and task stats for cost, time, turns and outcome by column and model. Point out where a cheaper model or lower effort would likely do as well, and where tasks struggled and need more, with the numbers behind each. If there is too little history, recommend settings from best practices for the kind of work each column does, and tell me to run this again once more tasks have gone through. Change nothing until I approve."
+msgstr ""
+
 #: src/shared/usage-stats/background-call-jobs.ts
 #, fuzzy
 msgid "Condition checks"
@@ -643,6 +647,10 @@ msgstr "Leggero"
 msgctxt "hotkey"
 msgid "Link"
 msgstr "Collegamento"
+
+#: src/shared/board/board-prompts.ts
+msgid "Look through my past conversations in this project for messages I send again and again, worded the same or nearly so. Leave out anything a column automation or an agent command already does. Recommend up to five prompts to save, each with a name, the message and how often I sent something like it. If there is too little history, suggest prompts that suit this board and repository from best practices, and tell me to run this again once I have more conversations. Save only the ones I pick."
+msgstr ""
 
 #: src/shared/templates/task-template-vars.ts
 #, fuzzy
@@ -1169,10 +1177,30 @@ msgstr "Reimposta zoom"
 msgid "Restart Kangentic"
 msgstr "Riavvia Kangentic"
 
+#: src/shared/board/board-prompts.ts
+msgid "Review how this project's board is set up and how work moves through it. Use Kangentic's tools to read the columns with their automations and agent settings, and the recent tasks: where they moved, stalled or came back. Recommend changes to columns and automations, each with the evidence behind it. If the board has too little history to judge, recommend from best practices and from this repository's own scripts, tests and CI, and tell me to run this again once more tasks have gone through. Change nothing until I approve, then make the changes I approve."
+msgstr ""
+
+#: src/shared/board/board-prompts.ts
+msgid "Review my backlog"
+msgstr ""
+
+#: src/shared/board/board-prompts.ts
+msgid "Review my board"
+msgstr ""
+
 #: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "Review the latest changes and fix any issues you find"
 msgstr "Esamina le ultime modifiche e correggi eventuali problemi trovati"
+
+#: src/shared/board/board-prompts.ts
+msgid "Review this project's backlog and the tasks waiting in To Do. For each item, check the repository, its history and any linked issue or pull request for whether the work is already done, no longer applies, repeats another item, or lacks what an agent needs to start. Recommend keep, update (with the new wording), merge, promote or remove for each, and say why. If there are only a few items, review those, suggest how to write items an agent can start from, and tell me to run this again as the backlog grows. Change nothing until I approve."
+msgstr ""
+
+#: src/shared/board/board-prompts.ts
+msgid "Right-size models"
+msgstr ""
 
 #: src/shared/automations/automation-manifest.ts
 #, fuzzy
@@ -1410,6 +1438,10 @@ msgstr "Inizia con \"Ready for\", ma non è \"Ready for review\""
 #, fuzzy
 msgid "Starts with \"Ready for\", or is \"Done\""
 msgstr "Inizia con \"Ready for\" o è \"Done\""
+
+#: src/shared/board/board-prompts.ts
+msgid "Suggest prompts to save"
+msgstr ""
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy

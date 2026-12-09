@@ -60,7 +60,7 @@ import { runTerminalLayoutChange, terminalLayoutScopeOf } from '../../utils/term
 import type { AgentCommand, Session } from '../../../shared/types';
 import { useCommandTerminalLayer } from './command-terminal-context';
 import { CommandTerminalMenuItems } from './CommandTerminalMenuItems';
-import { isHeaderShortcut, isMenuShortcut, runCommandTerminalShortcut } from './command-terminal-shortcuts';
+import { runCommandTerminalShortcut, runnableShortcuts } from './command-terminal-shortcuts';
 import { CommandTerminalNameField } from './CommandTerminalNameField';
 import { useCommandTerminalRename } from './useCommandTerminalRename';
 import { StopButtonIcon } from './StopButtonIcon';
@@ -357,9 +357,8 @@ export function CommandTerminalWindow({ managedWindow, isMaximized }: CommandTer
   // it still opens after the pill has folded into the overflow menu).
   const kebabWrapRef = useRef<HTMLDivElement>(null);
 
-  const headerShortcuts = useMemo(() => shortcuts.filter(isHeaderShortcut), [shortcuts]);
-
-  const menuShortcuts = useMemo(() => shortcuts.filter(isMenuShortcut), [shortcuts]);
+  // Every runnable shortcut is a header pill and a menu row both.
+  const headerShortcuts = useMemo(() => runnableShortcuts(shortcuts), [shortcuts]);
 
   // Quick-access pills fold into the kebab in DESCENDING priority as the window
   // narrows, so the title always wins the space fight (useHeaderPillOverflow).
@@ -385,21 +384,6 @@ export function CommandTerminalWindow({ managedWindow, isMaximized }: CommandTer
   });
   const showPill = (id: string) => !hiddenPillIds.has(id);
 
-  // A header-only shortcut that folded must surface in the kebab so the overflow
-  // stays the complete action set. The built-in pills (Commands / Open folder /
-  // Changes) are always in the kebab already; a 'both'-display shortcut is already
-  // a menu shortcut, so it is skipped here.
-  const overflowMenuShortcuts = useMemo(
-    () => [
-      ...menuShortcuts,
-      ...headerShortcuts.filter(
-        (action) =>
-          hiddenPillIds.has(`shortcut:${action.id ?? action.label}`)
-          && !menuShortcuts.some((menuAction) => (menuAction.id ?? menuAction.label) === (action.id ?? action.label)),
-      ),
-    ],
-    [menuShortcuts, headerShortcuts, hiddenPillIds],
-  );
 
   const projectId = useProjectStore((s) => s.currentProject?.id ?? null);
   const windowTitle = rename.displayName;
@@ -1034,7 +1018,7 @@ export function CommandTerminalWindow({ managedWindow, isMaximized }: CommandTer
                   onCloseBrowser={handleCloseBrowser}
                   terminalFind={terminalFind.available ? { open: terminalFind.open, onToggle: terminalFind.toggle } : undefined}
                   git={git}
-                  shortcuts={overflowMenuShortcuts}
+                  shortcuts={headerShortcuts}
                   onShortcut={handleShortcutExecute}
                   stopping={stopping}
                   onStop={() => { void handleTerminate(); }}

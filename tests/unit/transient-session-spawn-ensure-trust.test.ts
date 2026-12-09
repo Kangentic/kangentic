@@ -124,7 +124,7 @@ interface MockContext {
   currentProjectId: string | null;
   projectRepo: { getById: ReturnType<typeof vi.fn> };
   configManager: { getEffectiveConfig: ReturnType<typeof vi.fn>; loadProjectOverrides: ReturnType<typeof vi.fn> };
-  boardConfigManager: { getDefaultBaseBranchForPath: ReturnType<typeof vi.fn> };
+  boardConfigManager: { getDefaultBaseBranchForPath: ReturnType<typeof vi.fn>; getPromptEntriesForPath: ReturnType<typeof vi.fn> };
   mcpServerHandle: null;
   sessionManager: {
     spawn: ReturnType<typeof vi.fn>;
@@ -156,13 +156,14 @@ function createMockContext(): MockContext {
         git: { worktreesEnabled: false, defaultBaseBranch: 'main' },
         mcpServer: { enabled: false },
       })),
-      loadProjectOverrides: vi.fn(() => ({
-        boardPrompts: { custom: [{ id: 'example', name: 'Example', body: PROMPT }] },
-      })),
+      loadProjectOverrides: vi.fn(() => null),
     },
     // The checkout target resolves the board-shared default first
     // (resolveProjectDefaultBaseBranch); none here, so config's 'main' wins.
-    boardConfigManager: { getDefaultBaseBranchForPath: vi.fn(() => undefined) },
+    boardConfigManager: {
+      getDefaultBaseBranchForPath: vi.fn(() => undefined),
+      getPromptEntriesForPath: vi.fn(() => ({ team: [{ id: 'example', name: 'Example', message: PROMPT }], local: [] })),
+    },
     mcpServerHandle: null,
     sessionManager: {
       spawn: vi.fn(async () => ({ id: 'session-1' })),
@@ -272,8 +273,8 @@ describe('SESSION_SPAWN_TRANSIENT handler: ensureTrust runs before buildCommand'
 
   it('snapshots a saved prompt for the named project before launching and starts a used slot', async () => {
     const resultPromise = callSpawnHandler(context, { projectId: 'proj-1', boardPromptId: 'example' });
-    expect(context.configManager.loadProjectOverrides).toHaveBeenCalledWith(PROJECT_ROOT);
-    context.configManager.loadProjectOverrides.mockReturnValue(null);
+    expect(context.boardConfigManager.getPromptEntriesForPath).toHaveBeenCalledWith(PROJECT_ROOT);
+    context.boardConfigManager.getPromptEntriesForPath.mockReturnValue({ team: [], local: [] });
     ensureTrustDeferred.resolve();
     await resultPromise;
 

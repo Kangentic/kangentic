@@ -108,7 +108,7 @@ export const MCP_TOOL_MANIFEST: McpToolManifestEntry[] = [
   { name: 'kangentic_delete_board_profile', label: 'Delete Board Profile', blurb: 'remove a profile; tasks riding it fall back to each column\'s own settings', category: 'board' },
   { name: 'kangentic_list_prompts', label: 'List Prompts', blurb: 'see the project\'s saved prompts in menu order, with their messages', category: 'board' },
   { name: 'kangentic_create_prompt', label: 'Create Prompt', blurb: 'save a message the user sends often to the Prompts menu', category: 'board' },
-  { name: 'kangentic_update_prompt', label: 'Update Prompt', blurb: 'rename, rewrite, re-icon or move a saved prompt, the built-in included', category: 'board' },
+  { name: 'kangentic_update_prompt', label: 'Update Prompt', blurb: 'rename, rewrite, re-icon, move or rescope a saved prompt, a starter included', category: 'board' },
   { name: 'kangentic_delete_prompt', label: 'Delete Prompt', blurb: 'remove a saved prompt from the Prompts menu', category: 'board' },
   { name: 'kangentic_board_summary', label: 'Board Summary', blurb: 'counts, label vocabulary, active sessions, and aggregate cost across the board', category: 'board' },
   { name: 'kangentic_get_usage_stats', label: 'Usage Stats', blurb: 'tokens, cost, burn rate, and by-model / by-agent / by-effort / by-subagent-type usage for a project or all projects over a time range', category: 'board' },

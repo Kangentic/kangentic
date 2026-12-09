@@ -26,6 +26,7 @@ import { resolveBrowserAutomationConfig } from '../../browser/browser-automation
 import { canResumeConversationById } from '../../agent/shared/workflow-agent-capability';
 import { resolveFreshAgentSessionId } from '../../agent/shared/fresh-agent-session-id';
 import { resolveSavedPromptMessage, sendBoardPromptToCommandTerminal } from '../../board-prompts/send-board-prompt';
+import { interpolatePromptWithoutTask } from '../../board-prompts/prompt-template';
 import { RefusalError } from '../../../shared/error-reporting/refusal';
 import { isUnixLikeShell, quoteArgKeepsNewlines } from '../../shared/paths';
 import { resolveSpawnCli } from '../../remote/remote-launch';
@@ -305,7 +306,8 @@ export async function startCommandTerminal(
       if (restore || input.resumeAgentSessionId || typeof input.boardPromptId !== 'string') {
         throw new RefusalError('A saved prompt can only start a fresh Command Terminal.');
       }
-      boardPrompt = resolveSavedPromptMessage(context, project.path, input.boardPromptId);
+      // A Command Terminal has no task, so the prompt's task variables are dropped.
+      boardPrompt = interpolatePromptWithoutTask(resolveSavedPromptMessage(context, project.path, input.boardPromptId));
     }
 
     // A resume runs on the agent that held the conversation, which may not be

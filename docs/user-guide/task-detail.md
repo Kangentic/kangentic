@@ -95,7 +95,7 @@ Click a task card to open the detail dialog. From here you can:
   - **Edit** - switch to edit mode for title and description
   - **Open worktree** / **Open project folder** - open the task's directory in your file manager; the label names which one it is
   - **View conversation** - same as the header pill
-  - **Prompts** - submenu of the same saved prompts as the header button
+  - **Prompts** - submenu of the same saved prompts as the header button, ending with **Manage prompts**, which opens Settings > Prompts
   - **Pull from** the base branch - fetch it and fast-forward the task's branch to it
   - **Commit...**, **Push** (**Publish branch** the first time) and **Create pull request...** - see [Commit, push and create a pull request](#commit-push-and-create-a-pull-request). Each shows when there is something for it to do.
   - **Refresh pull request** and **Open pull request** - read the linked pull request's state again, or open it. Both show once a PR is linked. PR URLs are populated automatically when an agent runs `gh pr create` or `gh pr view` (GitHub), explicitly via the `kangentic_create_task` / `kangentic_update_task` MCP tools (any platform), or manually through the PR URL field in edit mode. Those, and Create pull request, are the only ways to link a PR: writing a PR URL into the task description does not link it, so you can cite another task's PR as background without it being mistaken for this task's own. Also a clickable badge on the task card.

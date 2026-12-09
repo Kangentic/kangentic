@@ -14,7 +14,7 @@
  *     CompletedTasksDialog's DataTable, whose <td> is directly
  *     `overflow-hidden` (DataTable.tsx:331) - the worst case, clipped to a
  *     single ~40px row.
- *   - ShortcutsTab's Presets menu (src/renderer/components/settings/tabs/ShortcutsTab.tsx):
+ *   - Settings > Prompts Presets menu (src/renderer/components/settings/tabs/BoardPromptsTab.tsx):
  *     mounts inside the settings panel's `overflow-y-auto` tab body
  *     (settings/shared.tsx:207).
  *
@@ -27,9 +27,9 @@
  * None of PromotePopover/RestorePopover/the Presets menu has an in-menu
  * "expand in place" control like ModelCombobox's pinned-versions toggle
  * (see combobox-portal-clipping.spec.ts), so the "click inside doesn't
- * dismiss" test here instead clicks the popover's own non-interactive label
- * text (the "Move to" / "Restore to" header, or a preset category header) -
- * a plain text node with no onClick, so a click landing on it is a clean
+ * dismiss" test here instead clicks something inside the popover that closes
+ * nothing (the "Move to" / "Restore to" header, or a starter the list already
+ * holds) - so a click landing on it is a clean
  * DOM-containment discriminator: OverlayPopover's fixed two-ref check reads
  * it as "inside" (popoverRef contains it) and leaves the menu open, while a
  * reverted single-ref check (only the trigger ref) reads it as "outside" and
@@ -45,7 +45,7 @@
  *     synchronous mousedown-triggered close beats the option button's own
  *     click, so the selection silently no-ops. Both tests are independent
  *     regression guards for the two-ref fix here.
- *   - ShortcutsTab's Presets menu closes on `pointerdown` (capture phase).
+ *   - The Prompts Presets menu closes on `pointerdown` (capture phase).
  *     The same single-ref reversion reds only the "click inside doesn't
  *     dismiss" test; "selecting still works" stays green, because
  *     OverlayPopover keeps the node mounted through its ~100ms exit
@@ -450,12 +450,13 @@ test.describe('RestorePopover (completed tasks dialog row action)', () => {
 });
 
 // ---------------------------------------------------------------------------
-// ShortcutsTab Presets menu
+// Settings > Prompts Presets menu
 // ---------------------------------------------------------------------------
 
-const SHORTCUTS_PROJECT_ID = 'proj-shortcuts-presets-clip';
+const PROMPTS_PROJECT_ID = 'proj-prompts-presets-clip';
+const PROMPTS_PROJECT_PATH = '/mock/prompts-presets-clip';
 
-async function launchInShortcutsTab(): Promise<{ browser: Browser; page: Page }> {
+async function launchInPromptsTab(): Promise<{ browser: Browser; page: Page }> {
   await waitForViteReady(VITE_URL);
   const browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
@@ -466,9 +467,9 @@ async function launchInShortcutsTab(): Promise<{ browser: Browser; page: Page }>
     window.__mockPreConfigure(function (state) {
       var ts = new Date().toISOString();
       state.projects.push({
-        id: '${SHORTCUTS_PROJECT_ID}',
-        name: 'Shortcuts Presets Clip Test',
-        path: '/mock/shortcuts-presets-clip',
+        id: '${PROMPTS_PROJECT_ID}',
+        name: 'Prompts Presets Clip Test',
+        path: '${PROMPTS_PROJECT_PATH}',
         github_url: null,
         default_agent: 'claude',
         last_opened: ts,
@@ -476,32 +477,13 @@ async function launchInShortcutsTab(): Promise<{ browser: Browser; page: Page }>
       });
       state.DEFAULT_SWIMLANES.forEach(function (swimlane, index) {
         state.swimlanes.push(Object.assign({}, swimlane, {
-          id: 'lane-spc-' + swimlane.name.toLowerCase().replace(/\\s+/g, '-'),
+          id: 'lane-ppc-' + swimlane.name.toLowerCase().replace(/\\s+/g, '-'),
           position: index,
           created_at: ts,
         }));
       });
-      return { currentProjectId: '${SHORTCUTS_PROJECT_ID}' };
+      return { currentProjectId: '${PROMPTS_PROJECT_ID}' };
     });
-  `);
-
-  // Spy on boardConfig.setShortcuts so the "selecting still works" test can
-  // assert the committed payload without racing the mock's getShortcuts(),
-  // which always returns [] and would otherwise clobber the just-added
-  // local row back to empty via ShortcutsTab's `useEffect([shortcuts])`.
-  await page.addInitScript(`
-    window.__setShortcutsCalls = [];
-    var originalSetShortcuts = null;
-    var setShortcutsCheckInterval = setInterval(function () {
-      if (window.electronAPI && window.electronAPI.boardConfig && window.electronAPI.boardConfig.setShortcuts && !originalSetShortcuts) {
-        originalSetShortcuts = window.electronAPI.boardConfig.setShortcuts;
-        window.electronAPI.boardConfig.setShortcuts = async function (actions, target) {
-          window.__setShortcutsCalls.push({ actions: actions, target: target });
-          return originalSetShortcuts(actions, target);
-        };
-        clearInterval(setShortcutsCheckInterval);
-      }
-    }, 10);
   `);
 
   await gotoVite(page, VITE_URL);
@@ -511,27 +493,21 @@ async function launchInShortcutsTab(): Promise<{ browser: Browser; page: Page }>
   return { browser, page };
 }
 
-async function readSetShortcutsCalls(page: Page): Promise<Array<{ actions: Array<{ label: string }>; target: string }>> {
-  return page.evaluate(() => (window as unknown as {
-    __setShortcutsCalls: Array<{ actions: Array<{ label: string }>; target: string }>;
-  }).__setShortcutsCalls ?? []);
-}
-
-/** Navigate to Settings > Shortcuts and open the Presets menu. */
+/** Navigate to Settings > Prompts and open the Presets menu. */
 async function openPresetsMenu(page: Page): Promise<void> {
   await waitForBoard(page);
   await page.locator('[data-testid="settings-button"]').click();
   await page.locator('h2:has-text("Settings")').waitFor({ state: 'visible', timeout: 3000 });
-  await page.getByRole('button', { name: 'Shortcuts', exact: true }).click();
-  await page.locator('[data-testid="add-shortcut"]').waitFor({ state: 'visible', timeout: 3000 });
+  await page.locator('[data-testid="settings-tab-boardPrompts"]').click();
+  await page.locator('[data-testid="board-prompt-new"]').waitFor({ state: 'visible', timeout: 3000 });
 
-  await page.locator('[data-testid="shortcut-presets"]').click();
-  await page.locator('[data-testid="shortcut-presets-menu"]').waitFor({ state: 'visible', timeout: 3000 });
+  await page.locator('[data-testid="board-prompt-presets"]').click();
+  await page.locator('[data-testid="board-prompt-presets-menu"]').waitFor({ state: 'visible', timeout: 3000 });
 }
 
-test.describe('ShortcutsTab Presets menu', () => {
+test.describe('Prompts Presets menu', () => {
   test('portal escapes the settings panel scroller', async () => {
-    const { browser, page } = await launchInShortcutsTab();
+    const { browser, page } = await launchInPromptsTab();
     try {
       await openPresetsMenu(page);
 
@@ -540,7 +516,7 @@ test.describe('ShortcutsTab Presets menu', () => {
       // settings/shared.tsx:207).
       const escapedSettingsPanel = await page.evaluate(() => {
         const panel = document.querySelector('[data-testid="settings-panel"]');
-        const menuElement = document.querySelector('[data-testid="shortcut-presets-menu"]');
+        const menuElement = document.querySelector('[data-testid="board-prompt-presets-menu"]');
         return !!panel && !!menuElement && !panel.contains(menuElement);
       });
       expect(escapedSettingsPanel).toBe(true);
@@ -549,39 +525,45 @@ test.describe('ShortcutsTab Presets menu', () => {
     }
   });
 
-  test('a click on a preset category header does not count as outside and does not dismiss the menu', async () => {
-    const { browser, page } = await launchInShortcutsTab();
+  test('a click on a starter already listed does not count as outside and does not dismiss the menu', async () => {
+    const { browser, page } = await launchInPromptsTab();
     try {
       await openPresetsMenu(page);
 
-      const menu = page.locator('[data-testid="shortcut-presets-menu"]');
-      // Category header ("Editors") is a plain non-interactive div with no
-      // onClick - same discriminator shape as the two popovers above.
-      await menu.getByText('Editors', { exact: true }).click();
+      const menu = page.locator('[data-testid="board-prompt-presets-menu"]');
+      // A listed starter has no click action and does not close the menu itself, so
+      // only the outside-click handler could dismiss it: same discriminator shape as
+      // the two popovers above.
+      // force: a listed starter is aria-disabled, which Playwright's actionability would wait on forever.
+      await menu.getByTestId('board-prompt-preset-review-board').click({ force: true });
 
       // Intentional fixed wait: NON-occurrence assertion, and required so
       // OverlayPopover's exit animation can't mask a wrongly-closing menu.
       await page.waitForTimeout(400);
       await expect(menu).toBeVisible();
-      await expect(menu.getByRole('button', { name: 'Cursor' })).toBeVisible();
+      await expect(menu.getByText('Right-size models', { exact: true })).toBeVisible();
     } finally {
       await browser.close();
     }
   });
 
-  test('selecting a preset commits a new shortcut', async () => {
-    const { browser, page } = await launchInShortcutsTab();
+  test('selecting a removed starter puts it back on the list', async () => {
+    const { browser, page } = await launchInPromptsTab();
     try {
+      await waitForBoard(page);
+      await page.evaluate((projectPath) => window.electronAPI.boardConfig.applyPromptChange(projectPath, {
+        kind: 'delete', id: 'starter:right-size-models',
+      }), PROMPTS_PROJECT_PATH);
       await openPresetsMenu(page);
 
-      const menu = page.locator('[data-testid="shortcut-presets-menu"]');
-      await menu.getByRole('button', { name: 'Cursor' }).click();
+      const menu = page.locator('[data-testid="board-prompt-presets-menu"]');
+      await menu.locator('[data-testid="board-prompt-preset-right-size-models"]').click();
 
-      await expect.poll(async () => {
-        const calls = await readSetShortcutsCalls(page);
-        return calls.some((call) => call.target === 'team' && call.actions.some((action) => action.label === 'Cursor'));
-      }).toBe(true);
+      await expect.poll(async () => page.evaluate(
+        () => (window.__mockPromptChanges ?? []).some((entry) => entry.change.kind === 'add-starter' && entry.change.starterId === 'right-size-models'),
+      )).toBe(true);
       await expect(menu).not.toBeVisible();
+      await expect(page.locator('[data-testid="board-prompt-row-starter:right-size-models"]')).toBeVisible();
     } finally {
       await browser.close();
     }

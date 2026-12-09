@@ -6,7 +6,9 @@ import type { TurnEndedPayload } from '../pty/session-manager';
 import { MOVE_MESSAGE_MAX_CHARS } from '../agent/commands/move-message-limit';
 import { getProjectDb } from '../db/database';
 import { createChokepointReporter } from '../analytics/handled-report';
-import { SentSessionMessageRepository } from '../db/repositories/sent-session-message-repository';
+import { SentSessionMessageRepository, type HeldSessionMessage } from '../db/repositories/sent-session-message-repository';
+import { interpolateTaskTemplate } from '../agent/shared';
+import { promptTemplateVarsForTask } from '../board-prompts/prompt-template';
 import { SessionRepository } from '../db/repositories/session-repository';
 import { TaskRepository } from '../db/repositories/task-repository';
 import { SwimlaneRepository } from '../db/repositories/swimlane-repository';
@@ -78,6 +80,12 @@ export interface HoldTaskMessageInput {
    * takes (a rate-limit slot). A string refuses the hold with that error.
    */
   admit?: () => string | null;
+  /**
+   * The message is a saved prompt, whose task template variables resolve when
+   * an agent gets it rather than now (#1403). Only `send-board-prompt.ts` sets
+   * it, so a person's own `{{` text always arrives as written.
+   */
+  template?: boolean;
 }
 
 /**
@@ -116,6 +124,7 @@ export function holdTaskMessage(context: IpcContext, input: HoldTaskMessageInput
   const row = new SentSessionMessageRepository(db).insertHeld({
     taskId: task.id,
     message: input.message,
+    template: input.template === true,
     caller_session_id: input.callerSessionId ?? null,
     caller_task_id: input.callerTaskId ?? null,
     caller_project_id: input.callerProjectId ?? null,
@@ -154,7 +163,8 @@ export interface OpeningMessage {
  * column's message, the task's own command, or a plan continuation, already
  * interpolated), then the held messages after a blank line. With no lead the
  * held messages are the whole opening message. Held text is never
- * interpolated: what was sent arrives as written.
+ * interpolated here: what was sent arrives as written, except a held saved
+ * prompt, whose variables `claimHeldMessages` already resolved.
  */
 export function composeOpeningMessage(lead: string | undefined, heldText: string | undefined): OpeningMessage {
   const hasLead = lead !== undefined && lead.trim() !== '';
@@ -217,6 +227,26 @@ const HELD_FLUSH_SETTLE_MS = 1_000;
 const heldMessagesReporter = createChokepointReporter('held_messages');
 
 /**
+ * The held rows' text as the agent gets it. A saved prompt's task variables
+ * resolve now, against the task as it is when its agent starts; every other
+ * row is sent as written.
+ */
+function heldTexts(context: IpcContext, projectId: string, taskId: string, rows: readonly HeldSessionMessage[]): string[] {
+  if (!rows.some((row) => row.template)) return rows.map((row) => row.message);
+  try {
+    const task = new TaskRepository(getProjectDb(projectId)).getById(taskId);
+    if (!task) return rows.map((row) => row.message);
+    const vars = promptTemplateVarsForTask(context, projectId, task);
+    return rows.map((row) => (row.template ? interpolateTaskTemplate(row.message, vars) : row.message));
+  } catch (error) {
+    // The prompt still goes out, its variables as written, rather than holding up the start.
+    console.error(`[held-messages] Could not resolve a held prompt's variables for task ${taskId.slice(0, 8)}:`, error);
+    heldMessagesReporter.report(error, { tags: { stage: 'template' } });
+    return rows.map((row) => row.message);
+  }
+}
+
+/**
  * Claim the task's held messages that no other delivery holds. Null when there
  * are none. The claim reads the database once; the rows stay `held` until it
  * settles.
@@ -268,7 +298,7 @@ export function claimHeldMessages(context: IpcContext, projectId: string, taskId
     projectId,
     taskId,
     ids,
-    text: formatHeldMessages(claimable.map((row) => row.message)),
+    text: formatHeldMessages(heldTexts(context, projectId, taskId, claimable)),
     commit(sessionId: string): void {
       if (!settle()) return;
       writeThenUnreserve('Delivered held messages', (repository) => repository.markDeliveredFromHold(ids, sessionId));

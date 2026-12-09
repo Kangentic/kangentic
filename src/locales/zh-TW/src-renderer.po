@@ -1395,10 +1395,6 @@ msgstr "在此貼上或拖放檔案"
 msgid "Pick the folder that holds your code."
 msgstr "選擇存放程式碼的資料夾。"
 
-#: src/renderer/utils/board-prompt-name.ts
-msgid "Plan a workflow"
-msgstr ""
-
 #: src/renderer/App.tsx
 msgid "Plan complete"
 msgstr "計畫已完成"
@@ -1768,6 +1764,10 @@ msgstr "自動化未啟動。"
 msgid "The description is too long to start an agent with."
 msgstr "描述太長，無法用它啟動代理。"
 
+#: src/renderer/utils/template-vars.ts
+msgid "The folder the shortcut runs in: the task's worktree, else the project."
+msgstr ""
+
 #: src/renderer/utils/crash-notice.ts
 #, fuzzy
 msgid "The last run ended in a crash at {crashedAt}."
@@ -1802,6 +1802,10 @@ msgstr "專案資料夾本身就是 Git 工作樹"
 msgid "The project list may be out of sync. Try again."
 msgstr "專案清單可能未同步，請再試一次。"
 
+#: src/renderer/utils/template-vars.ts
+msgid "The project's folder."
+msgstr ""
+
 #: src/renderer/stores/board-store/task-slice.ts
 msgid "The running agent picks it up the next time it resumes."
 msgstr "執行中的代理會在下次恢復時套用此變更。"
@@ -1820,9 +1824,17 @@ msgstr "無法讀取殼層"
 msgid "The shell has ended"
 msgstr "殼層已結束"
 
+#: src/renderer/utils/template-vars.ts
+msgid "The task's branch, or the terminals' branch in a Command Terminal."
+msgstr ""
+
 #: src/renderer/pop-out/roots/PopOutChangesRoot.tsx
 msgid "The task's changes could not be read"
 msgstr "無法讀取此任務的變更"
+
+#: src/renderer/utils/template-vars.ts
+msgid "The task's title. Empty in a Command Terminal."
+msgstr ""
 
 #: src/renderer/utils/crash-notice.ts
 #, fuzzy

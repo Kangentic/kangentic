@@ -18,7 +18,7 @@ import { hasJsxOptOutMarker, hasLineOnlyOptOutMarker } from './helpers/opt-out-m
 // regression guards are tests/ui/combobox-portal-clipping.spec.ts (Combobox /
 // FontCombobox / ModelCombobox / BranchPicker) and
 // tests/ui/popover-clipping-promote-restore-shortcuts.spec.ts (PromotePopover /
-// RestorePopover / ShortcutsTab's Presets menu), which assert the menu is not a
+// RestorePopover / the Settings > Prompts Presets menu), which assert the menu is not a
 // descendant of its clipping ancestor.
 //
 // TWO scans, because a menu can position itself in flow two different ways and a

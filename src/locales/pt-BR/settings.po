@@ -512,12 +512,8 @@ msgstr "e"
 msgid "Animations"
 msgstr "Animações"
 
-#: src/renderer/components/settings/AppSettingsPanel.tsx
-msgid "Another prompt already has that name."
-msgstr ""
-
-#: src/renderer/components/settings/AppSettingsPanel.tsx
-msgid "Another prompt has the default name. Rename it first."
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Another prompt already has this name."
 msgstr ""
 
 #: src/renderer/components/settings/tabs/DictationTab.tsx
@@ -544,21 +540,6 @@ msgstr "Inicializações do app, sistema operacional e versão, arquitetura e id
 #, fuzzy
 msgid "Appearance"
 msgstr "Aparência"
-
-#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
-#, fuzzy
-msgid "Appears in both the header bar and kebab menu"
-msgstr "Aparece na barra de cabeçalho e no menu de opções"
-
-#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
-#, fuzzy
-msgid "Appears in the task detail header bar only"
-msgstr "Aparece apenas na barra de cabeçalho dos detalhes da tarefa"
-
-#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
-#, fuzzy
-msgid "Appears in the task detail kebab menu only"
-msgstr "Aparece apenas no menu de opções dos detalhes da tarefa"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -722,12 +703,6 @@ msgstr "Layout do quadro"
 msgid "Boards"
 msgstr ""
 
-#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
-#, fuzzy
-msgctxt "shortcut display"
-msgid "Both"
-msgstr "Ambos"
-
 #: src/renderer/components/settings/tabs/ChangesTab.tsx
 #, fuzzy
 msgctxt "diff scope"
@@ -766,8 +741,12 @@ msgstr "Dados do navegador limpos"
 msgid "Build server"
 msgstr "Servidor de build"
 
+#: src/renderer/components/settings/saved-list.tsx
+msgctxt "saved item scope"
+msgid "Built in"
+msgstr ""
+
 #: src/renderer/components/settings/accounts/AccountLoginDialog.tsx
-#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
@@ -846,7 +825,7 @@ msgstr "Escolha um agente"
 msgid "Choose each permission"
 msgstr ""
 
-#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+#: src/renderer/components/settings/saved-list.tsx
 msgid "Choose icon"
 msgstr "Escolher ícone"
 
@@ -1110,6 +1089,11 @@ msgctxt "duplicated prompt name"
 msgid "copy"
 msgstr ""
 
+#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
+msgctxt "duplicated shortcut name"
+msgid "copy"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/AgentTab.tsx
 #, fuzzy
 msgctxt "verb"
@@ -1281,10 +1265,6 @@ msgstr "Arquivo personalizado..."
 msgid "Custom relay address"
 msgstr "Endereço de relay personalizado"
 
-#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
-msgid "Customize"
-msgstr ""
-
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Customize the terminal background, foreground, and cursor color"
@@ -1437,12 +1417,6 @@ msgstr "Descartar alterações não salvas?"
 msgid "Disconnected"
 msgstr "Desconectado"
 
-#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
-#, fuzzy
-msgctxt "noun"
-msgid "Display"
-msgstr "Exibição"
-
 #: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/tabs/LanguageTab.tsx
 #, fuzzy
@@ -1465,7 +1439,7 @@ msgstr "Baixando"
 msgid "Drag to reorder"
 msgstr "Arraste para reordenar"
 
-#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+#: src/renderer/components/settings/saved-list.tsx
 msgid "Duplicate"
 msgstr ""
 
@@ -1473,10 +1447,6 @@ msgstr ""
 #, fuzzy
 msgid "Each agent session gets a local MCP server and discovers these tools on its own. Tasks an agent creates appear on the board with a toast."
 msgstr "Cada sessão de agente recebe um servidor MCP local e descobre essas ferramentas por conta própria. As tarefas criadas por um agente aparecem no quadro com uma notificação."
-
-#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
-msgid "Edit"
-msgstr "Editar"
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
@@ -1493,11 +1463,6 @@ msgstr ""
 msgid "Edit phone"
 msgstr ""
 
-#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
-#, fuzzy
-msgid "Editors"
-msgstr "Editores"
-
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Effort"
@@ -1508,7 +1473,6 @@ msgstr "Esforço"
 msgid "Elapsed time"
 msgstr "Tempo decorrido"
 
-#: src/renderer/components/settings/AppSettingsPanel.tsx
 #: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 msgid "Enter a name and a plain-text message."
 msgstr ""
@@ -1605,11 +1569,6 @@ msgstr "Ordenação de arquivos"
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
 msgid "File uploads"
 msgstr ""
-
-#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
-#, fuzzy
-msgid "Files & Terminal"
-msgstr "Arquivos e terminal"
 
 #: src/renderer/components/settings/tabs/GitTab.tsx
 #, fuzzy
@@ -1733,7 +1692,6 @@ msgid "Get a push when an agent needs you"
 msgstr ""
 
 #: src/renderer/components/settings/settings-tabs.ts
-#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
 #, fuzzy
 msgid "Git"
 msgstr "Git"
@@ -1777,12 +1735,6 @@ msgstr "Renderização por hardware e animações em todo o app."
 #, fuzzy
 msgid "Hardware rendering for the app window and terminals."
 msgstr "Renderização por hardware para a janela do app e os terminais."
-
-#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
-#, fuzzy
-msgctxt "shortcut display"
-msgid "Header"
-msgstr "Cabeçalho"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -1932,30 +1884,10 @@ msgstr "A largura de uma coluna com tarefas, ou Preencher para dividir a largura
 msgid "How you hear about each event."
 msgstr "Como você é avisado de cada evento."
 
-#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
-#, fuzzy
-msgid "Icon"
-msgstr "Ícone"
-
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Ignore whitespace"
 msgstr "Ignorar espaços em branco"
-
-#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
-#, fuzzy
-msgid "In the task window header and its menu"
-msgstr "No cabeçalho da janela da tarefa e no menu dela"
-
-#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
-#, fuzzy
-msgid "In the task window header only"
-msgstr "Apenas no cabeçalho da janela da tarefa"
-
-#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
-#, fuzzy
-msgid "In the task window menu only"
-msgstr "Apenas no menu da janela da tarefa"
 
 #: src/renderer/components/settings/keybindings/HotkeyRow.tsx
 #, fuzzy
@@ -2293,12 +2225,6 @@ msgstr "Servidor MCP"
 msgid "MCP Server"
 msgstr "Servidor MCP"
 
-#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
-#, fuzzy
-msgctxt "shortcut display"
-msgid "Menu"
-msgstr "Menu"
-
 #: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 #, fuzzy
 msgid "Message"
@@ -2481,11 +2407,6 @@ msgstr "Sem resposta"
 msgid "No settings found for “{query}”"
 msgstr "Nenhuma configuração encontrada para “{query}”"
 
-#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
-#, fuzzy
-msgid "No shortcuts configured. Add one below or choose a preset."
-msgstr "Nenhum atalho configurado. Adicione um abaixo ou escolha uma predefinição."
-
 #: src/renderer/components/settings/accounts/AccountRow.tsx
 #, fuzzy
 msgid "No subscription"
@@ -2599,6 +2520,8 @@ msgstr "Só localhost e hosts privados, nunca sites públicos."
 msgid "Only the final clip is sent. The live preview stays on this machine."
 msgstr "Somente o trecho final é enviado. A visualização ao vivo permanece nesta máquina."
 
+#: src/renderer/components/settings/saved-list.tsx
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 #: src/renderer/components/settings/tabs/ShortcutsTab.tsx
 #, fuzzy
 msgid "Only yours, in kangentic.local.json"
@@ -2734,16 +2657,13 @@ msgstr "Permissões"
 msgid "Persistent console logs"
 msgstr "Logs de console persistentes"
 
+#: src/renderer/components/settings/saved-list.tsx
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 #: src/renderer/components/settings/tabs/ShortcutsTab.tsx
 #, fuzzy
-msgctxt "shortcut scope"
+msgctxt "saved item scope"
 msgid "Personal"
 msgstr "Pessoal"
-
-#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
-#, fuzzy
-msgid "Personal shortcut in kangentic.local.json"
-msgstr "Atalho pessoal em kangentic.local.json"
 
 #: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
@@ -2782,7 +2702,7 @@ msgstr "Reproduzir {name}"
 msgid "Post-worktree script"
 msgstr "Script pós-árvore de trabalho"
 
-#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 #, fuzzy
 msgid "Presets"
 msgstr "Predefinições"
@@ -3074,9 +2994,9 @@ msgid "Remote"
 msgstr "Remota"
 
 #: src/renderer/components/settings/accounts/AccountRow.tsx
+#: src/renderer/components/settings/saved-list.tsx
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
 #: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
-#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
 msgid "Remove"
@@ -3130,7 +3050,7 @@ msgstr "Renderização"
 msgid "Reorder"
 msgstr "Reordenar"
 
-#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+#: src/renderer/components/settings/saved-list.tsx
 msgid "Reorder {name}"
 msgstr ""
 
@@ -3171,10 +3091,6 @@ msgstr "Reiniciar com aceleração gráfica?"
 #, fuzzy
 msgid "Restart without graphics acceleration?"
 msgstr "Reiniciar sem aceleração gráfica?"
-
-#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
-msgid "Restore default"
-msgstr ""
 
 #: src/renderer/components/settings/tabs/HotkeysTab.tsx
 #, fuzzy
@@ -3252,7 +3168,6 @@ msgstr "Executado nesta máquina, exceto com refinamento na nuvem."
 msgid "Runs one short turn to see if {agentName} takes this account again"
 msgstr "Executa um turno curto para ver se {agentName} volta a aceitar esta conta"
 
-#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 #: src/renderer/components/settings/tabs/EditPhoneDialog.tsx
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
@@ -3275,6 +3190,7 @@ msgstr "Escaneie um QR code com o app móvel Kangentic para parear um novo celul
 msgid "Scan this code with the Kangentic app on your phone."
 msgstr "Escaneie este código com o app Kangentic no seu celular."
 
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 #: src/renderer/components/settings/tabs/ShortcutsTab.tsx
 #, fuzzy
 msgid "Scope"
@@ -3368,11 +3284,8 @@ msgstr "Configuração não salva"
 msgid "Settings"
 msgstr "Configurações"
 
-#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
-#, fuzzy
-msgid "Shared with team via kangentic.json"
-msgstr "Compartilhado com a equipe via kangentic.json"
-
+#: src/renderer/components/settings/saved-list.tsx
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 #: src/renderer/components/settings/tabs/ShortcutsTab.tsx
 #, fuzzy
 msgid "Shared with the team in kangentic.json"
@@ -3387,6 +3300,10 @@ msgstr "Shell"
 #, fuzzy
 msgid "Shell name"
 msgstr "Nome do shell"
+
+#: src/renderer/components/settings/saved-list.tsx
+msgid "Ships with Kangentic. Edit it to save your own copy."
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/settings-tabs.ts
@@ -3712,9 +3629,11 @@ msgstr "Tarefas"
 msgid "Tasks embedded"
 msgstr "Tarefas incorporadas"
 
+#: src/renderer/components/settings/saved-list.tsx
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 #: src/renderer/components/settings/tabs/ShortcutsTab.tsx
 #, fuzzy
-msgctxt "shortcut scope"
+msgctxt "saved item scope"
 msgid "Team"
 msgstr "Equipe"
 
@@ -3902,10 +3821,6 @@ msgstr "O app complementar para celular para acompanhar agentes, responder promp
 msgid "The project's code and docs, so answers can explain it."
 msgstr "O código e a documentação do projeto, para que as respostas possam explicá-lo."
 
-#: src/renderer/components/settings/AppSettingsPanel.tsx
-msgid "The prompt could not be updated. Reopen the editor and try again."
-msgstr ""
-
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "The self-hosted relay to dial when Relay is set to Custom."
@@ -3969,6 +3884,10 @@ msgstr "Esta é a chave que {0} apresenta."
 #, fuzzy
 msgid "This project's path to the agent CLI (auto-detected if empty)"
 msgstr "Caminho da CLI do agente neste projeto (detectado automaticamente se vazio)"
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "This prompt changed elsewhere. Open it again to edit it."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/HotkeysTab.tsx
 #, fuzzy

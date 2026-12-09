@@ -133,7 +133,6 @@ const preConfigScript = `
           label: label,
           icon: 'zap',
           command: 'echo ' + index,
-          display: 'header',
         };
       });
     };

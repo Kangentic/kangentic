@@ -56,7 +56,7 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
   // ── General ──
   { id: 'project.location', tabId: 'general', label: msg`Project location`, description: msg`Folder on disk this project points at. Move it to a new location; all tasks, history, and worktrees move with it.`, scope: 'project', keywords: ['path', 'folder', 'directory', 'move', 'relocate', 'change directory', 'locate'] },
 
-  { id: 'boardPrompts', tabId: 'boardPrompts', label: msg`Prompts`, description: msg`Send a saved prompt to a new terminal or a running agent.`, scope: 'project', keywords: ['board prompts', 'saved prompt', 'message', 'agent', 'command terminal', 'plan a workflow'] },
+  { id: 'boardPrompts', tabId: 'boardPrompts', label: msg`Prompts`, description: msg`Send a saved prompt to a new terminal or a running agent.`, scope: 'project', keywords: ['board prompts', 'saved prompt', 'message', 'agent', 'command terminal', 'presets', 'starter', 'review my board', 'right-size models', 'review my backlog', 'suggest prompts to save', 'team', 'personal', 'variable'] },
 
   // ── Theme ──
   { id: 'themeFollowsSystem', tabId: 'theme', label: msg`Follow system appearance`, description: msg`Use one theme when the system is light and another when it is dark.`, scope: 'project', keywords: ['os', 'auto', 'automatic', 'dark mode', 'light mode', 'match'] },
@@ -181,7 +181,7 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
   { id: 'browserAutomation.allowEval', tabId: 'browserAutomation', label: msg`Allow eval`, description: msg`Run any JavaScript in the page, with its cookies.`, scope: 'global', keywords: ['eval', 'javascript', 'execute', 'runtime', 'arbitrary', 'security', 'kangentic_browser_eval'] },
 
   // ── Shortcuts ──
-  { id: 'shortcuts', tabId: 'shortcuts', label: msg`Shortcuts`, description: msg`Custom commands accessible from the task detail dialog`, scope: 'project', keywords: ['command', 'shortcut', 'tool', 'open', 'launch', 'tortoisegit', 'vscode', 'terminal', 'explorer', 'quick action'] },
+  { id: 'shortcuts', tabId: 'shortcuts', label: msg`Shortcuts`, description: msg`Custom commands accessible from the task detail dialog`, scope: 'project', keywords: ['command', 'shortcut', 'tool', 'open', 'launch', 'editor', 'terminal', 'quick action', 'variable', 'team', 'personal'] },
 
   // ── MCP Server ──
   { id: 'mcpServer.enabled', tabId: 'mcpServer', label: msg`MCP server`, description: msg`Give agents tools to work with your board.`, scope: 'global', keywords: ['mcp', 'tools', 'create task', 'agent', 'board', 'query', 'session', 'stats', 'kangentic', 'available tools', 'how it works'] },

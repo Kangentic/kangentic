@@ -34,21 +34,26 @@ async function createConfigManager() {
   return new ConfigManager();
 }
 
-describe('personal board prompt config', () => {
-  it('loads a saved library after restart and keeps its contents out of defaults and other projects', async () => {
+describe('legacy board prompt config (read-only until the next prompt edit)', () => {
+  it('keeps a library saved before #1403 in its project only, cleaned, and out of the global config', async () => {
     const firstProject = path.join(tmpDir, 'first');
     const secondProject = path.join(tmpDir, 'second');
     const prompt = { id: 'daily', name: 'Daily', body: 'First line\n\n日本語', icon: 'layers' };
-    const library = { custom: [prompt], builtIn: { name: 'Plan the week' } };
     const first = await createConfigManager();
-    expect(first.saveProjectOverrides(firstProject, { boardPrompts: library })).toBe(true);
-    expect(first.save({ boardPrompts: library })).toBe(true);
+    expect(first.saveProjectOverrides(firstProject, { boardPrompts: { custom: [prompt, { id: 'bad', name: '  ', body: 'x', icon: 'layers' }] } })).toBe(true);
+    expect(first.save({})).toBe(true);
 
     const restarted = await createConfigManager();
-    expect(restarted.getEffectiveConfig(firstProject).boardPrompts).toEqual(library);
-    expect(restarted.getEffectiveConfig(secondProject).boardPrompts).toEqual({ custom: [] });
-    expect(restarted.load().boardPrompts).toEqual({ custom: [] });
+    expect(restarted.loadProjectOverrides(firstProject)?.boardPrompts).toEqual({ custom: [prompt] });
+    expect(restarted.loadProjectOverrides(secondProject)?.boardPrompts).toBeUndefined();
+    expect(restarted.load()).not.toHaveProperty('boardPrompts');
     expect(restarted.getProjectOverridableDefaults()).not.toHaveProperty('boardPrompts');
+  });
+
+  it('never saves a project library into the global config file', async () => {
+    const manager = await createConfigManager();
+    manager.save({ boardPrompts: { custom: [] } } as never);
+    expect(fs.readFileSync(configPath, 'utf-8')).not.toContain('boardPrompts');
   });
 });
 

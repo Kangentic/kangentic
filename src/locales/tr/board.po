@@ -350,6 +350,10 @@ msgstr "Çalışmaya devam et"
 msgid "Local worktree will be deleted"
 msgstr "Yerel çalışma ağacı silinecek"
 
+#: src/renderer/components/board/PromptsMenu.tsx
+msgid "Manage prompts"
+msgstr ""
+
 #: src/renderer/components/board/BoardDialogs.tsx
 #, fuzzy
 msgid "Move"
@@ -384,6 +388,10 @@ msgstr "Sıradaki..."
 #, fuzzy
 msgid "No completed tasks yet"
 msgstr "Henüz tamamlanan görev yok"
+
+#: src/renderer/components/board/PromptsMenu.tsx
+msgid "No prompts yet"
+msgstr ""
 
 #: src/renderer/components/board/ArchivedTaskContextMenu.tsx
 #, fuzzy

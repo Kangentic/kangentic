@@ -291,6 +291,10 @@ msgstr "继续工作"
 msgid "Local worktree will be deleted"
 msgstr "本地工作树将被删除"
 
+#: src/renderer/components/board/PromptsMenu.tsx
+msgid "Manage prompts"
+msgstr ""
+
 #: src/renderer/components/board/BoardDialogs.tsx
 msgid "Move"
 msgstr "移动"
@@ -319,6 +323,10 @@ msgstr "即将开始..."
 #: src/renderer/components/board/DoneSwimlane.tsx
 msgid "No completed tasks yet"
 msgstr "暂无已完成任务"
+
+#: src/renderer/components/board/PromptsMenu.tsx
+msgid "No prompts yet"
+msgstr ""
 
 #: src/renderer/components/board/ArchivedTaskContextMenu.tsx
 msgctxt "Action"

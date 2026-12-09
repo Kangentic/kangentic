@@ -183,7 +183,12 @@ describe('kangentic.json file format version', () => {
     const existingTeamConfig: BoardConfig = {
       version: CURRENT_VERSION,
       columns: [],
-      shortcuts: [{ id: 'shortcut-1', label: 'Open in editor', icon: 'code', command: 'code "{{cwd}}"', display: 'both' }],
+      shortcuts: [{ id: 'shortcut-1', label: 'Open in editor', icon: 'code', command: 'code "{{cwd}}"' }],
+      // Format 5 (#1403): a prompt of the user's own and a starter with every field.
+      prompts: [
+        { id: 'prompt-1', name: 'Summarize', icon: 'list', message: 'Summarize {{title}}' },
+        { starter: 'review-board', name: 'Audit', icon: 'scale', message: 'Audit the board', removed: true },
+      ],
       profiles: [{
         id: 'profile-1',
         name: 'Heavy',
@@ -261,10 +266,15 @@ describe('kangentic.json file format version', () => {
 
     // Shortcuts and Board Profiles have no database representation: the export
     // carries them across from the file as they are, so their shape is the file's.
-    it('every shortcut, profile and profile entry key', () => {
+    it('every shortcut, prompt, profile and profile entry key', () => {
       const lines = signature();
       const covered = (prefix: string) => lines.some((line) => line.startsWith(prefix));
       for (const key of readInterfaceFieldNames('ShortcutConfig')) expect(covered(`shortcuts[].${key}`), `shortcuts[].${key}`).toBe(true);
+      for (const promptInterface of ['OwnPromptEntry', 'StarterPromptEntry']) {
+        for (const key of readInterfaceFieldNames(promptInterface, 'src/shared/board/board-prompts.ts')) {
+          expect(covered(`prompts[].${key}`), `prompts[].${key}`).toBe(true);
+        }
+      }
       for (const key of readInterfaceFieldNames('BoardProfile')) expect(covered(`profiles[].${key}`), `profiles[].${key}`).toBe(true);
       for (const key of readInterfaceFieldNames('BoardProfileEntry')) {
         expect(covered(`profiles[].columns.{key}.${key}`), `profiles[].columns.{key}.${key}`).toBe(true);
@@ -300,8 +310,10 @@ describe('kangentic.json file format version', () => {
 
     // The file says 2 or 3 only when a column needs it, so a build that predates
     // the new keys keeps reading and writing every board that does not use them.
-    it('stamps the format a board needs: 4 for a Without list or a first message Condition, 3 for a first message, 2 for a Task filter or both kinds, otherwise 1', () => {
-      expect(buildMaximalBoard().version).toBe(4);
+    it('stamps the format a board needs: 5 for a prompt, 4 for a Without list or a first message Condition, 3 for a first message, 2 for a Task filter or both kinds, otherwise 1', () => {
+      expect(buildMaximalBoard().version).toBe(5);
+      expect(fileFormatVersionFor([], [{ starter: 'review-board' }])).toBe(5);
+      expect(fileFormatVersionFor([], [])).toBe(1);
       expect(fileFormatVersionFor([{ id: 'a', name: 'A', automations: { firstMessage: { condition: 'Is it a bug?' } } }])).toBe(4);
       expect(fileFormatVersionFor([{ id: 'a', name: 'A', automations: { firstMessage: { filter: { labels: ['bug'] } } } }])).toBe(4);
       expect(fileFormatVersionFor([
@@ -333,6 +345,7 @@ describe('kangentic.json file format version', () => {
       legacyPermissionValue: (_lines, file) => !file.columns.some((column) => isLegacyPermissionValue(column.permissionMode)),
       actions: (lines) => !lines.some((line) => line.startsWith('actions')),
       transitions: (lines) => !lines.some((line) => line.startsWith('transitions')),
+      shortcutDisplay: (lines) => !lines.some((line) => line.startsWith('shortcuts[].display')),
     };
 
     it('has a check for every LEGACY_FILE_KEYS entry', () => {

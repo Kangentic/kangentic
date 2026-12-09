@@ -15,7 +15,7 @@ vi.mock('../../src/main/pop-out/window-broadcast', () => ({ broadcast: vi.fn() }
 
 import { broadcast } from '../../src/main/pop-out/window-broadcast';
 import { applyProjectBoardPromptChange, type PromptStoreHost } from '../../src/main/board-prompts/prompt-store';
-import type { BoardPromptEntry, BoardPromptInput } from '../../src/shared/board-prompts';
+import type { BoardPromptEntry, BoardPromptInput } from '../../src/shared/board/board-prompts';
 import { IPC } from '../../src/shared/ipc-channels';
 import { englishText } from '../../src/shared/i18n/english';
 import type { AppConfig } from '../../src/shared/types';

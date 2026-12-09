@@ -79,11 +79,12 @@ function createContext(boardPromptBody = 'Review the diff') {
         git: { worktreesEnabled: false, defaultBaseBranch: 'main' },
         mcpServer: { enabled: false },
       })),
-      loadProjectOverrides: vi.fn(() => ({
-        boardPrompts: { custom: [{ id: 'saved', name: 'Saved', body: boardPromptBody }] },
-      })),
+      loadProjectOverrides: vi.fn(() => null),
     },
-    boardConfigManager: { getDefaultBaseBranchForPath: vi.fn(() => undefined) },
+    boardConfigManager: {
+      getDefaultBaseBranchForPath: vi.fn(() => undefined),
+      getPromptEntriesForPath: vi.fn(() => ({ team: [{ id: 'saved', name: 'Saved', message: boardPromptBody }], local: [] })),
+    },
     mcpServerHandle: null,
     sessionManager: {
       spawn: vi.fn(async (): Promise<Record<string, unknown>> => ({ id: 'session-1', status: 'running' })),

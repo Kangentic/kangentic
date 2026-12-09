@@ -33,6 +33,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { plural } from '@lingui/core/macro';
 import { templateVarsFor } from '../../shared/templates/task-template-vars';
 import type { TaskTemplateContextName, TaskTemplateVarInfo } from '../../shared/templates/task-template-vars';
+import type { TemplateVariableOption } from '../utils/template-vars';
 import {
   detectTemplateVariableTrigger,
   spliceAtRange,
@@ -50,6 +51,10 @@ import { translateText } from '../i18n/translate';
  * field's `rows` decides the height.
  */
 const LAYER_CLASS = 'w-full px-3 py-1.5 text-sm font-sans leading-5 tracking-normal '
+  + 'whitespace-pre-wrap break-words resize-none';
+
+/** The same, in the monospace face a shell command reads in (a shortcut's Command). */
+const MONO_LAYER_CLASS = 'w-full px-3 py-1.5 text-xs font-mono leading-5 tracking-normal '
   + 'whitespace-pre-wrap break-words resize-none';
 
 /**
@@ -121,7 +126,16 @@ export interface TemplateTextFieldProps {
   value: string;
   onChange: (value: string) => void;
   /** Which catalog this field offers, so a spawn prompt never offers a move's variables. */
-  context: TaskTemplateContextName;
+  context?: TaskTemplateContextName;
+  /** The variables this field offers when they are not the task catalog's (a shortcut's Command). */
+  variables?: readonly TemplateVariableOption[];
+  /** Both layers in the monospace face, for a shell command. */
+  mono?: boolean;
+  /**
+   * One line: Enter inserts no newline, and a pasted newline becomes a space. It
+   * grows up to three rows when a long value wraps; `rows` is ignored.
+   */
+  singleLine?: boolean;
   testId: string;
   rows?: number;
   placeholder?: string;
@@ -166,8 +180,11 @@ const VERTICAL_PADDING_PX = 12;
 
 export function TemplateTextField({
   value,
-  onChange,
+  onChange: onChangeRaw,
   context,
+  variables,
+  mono = false,
+  singleLine = false,
   testId,
   rows = 3,
   placeholder,
@@ -182,7 +199,13 @@ export function TemplateTextField({
 }: TemplateTextFieldProps) {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const mirrorRef = useRef<HTMLDivElement | null>(null);
-  const maxGrowRows = grow?.maxRows ?? null;
+  // A one-line value still wraps when long, so it grows to show the whole command.
+  const maxGrowRows = grow?.maxRows ?? (singleLine ? 3 : null);
+  // One string for both layers, chosen once, so the paint never drifts from the caret.
+  const layerClass = mono ? MONO_LAYER_CLASS : LAYER_CLASS;
+  const onChange = useCallback((next: string) => {
+    onChangeRaw(singleLine ? next.replace(/\r?\n/g, ' ') : next);
+  }, [onChangeRaw, singleLine]);
 
   // Grow with the text: measure the content at its natural height, then cap it.
   // A layout effect, so the field is never painted at the old height for a frame
@@ -198,7 +221,10 @@ export function TemplateTextField({
   const [trigger, setTrigger] = useState<{ query: string; rangeStart: number; rangeEnd: number } | null>(null);
   const [storedActiveIndex, setActiveIndex] = useState(0);
 
-  const available = useMemo(() => templateVarsFor(context), [context]);
+  const available = useMemo(
+    (): readonly TemplateVariableOption[] => variables ?? (context ? templateVarsFor(context) : []),
+    [variables, context],
+  );
   const known = useMemo(() => new Set(available.map((info) => info.name as string)), [available]);
 
   const segments = useMemo(() => splitTemplateSegments(value), [value]);
@@ -207,7 +233,7 @@ export function TemplateTextField({
     [segments, known],
   );
 
-  const matches = useMemo((): readonly TaskTemplateVarInfo[] => {
+  const matches = useMemo((): readonly TemplateVariableOption[] => {
     if (!trigger) return [];
     const query = trigger.query.toLowerCase();
     return available.filter((info) => info.name.toLowerCase().includes(query));
@@ -253,7 +279,7 @@ export function TemplateTextField({
     });
   }, [onChange]);
 
-  const accept = useCallback((info: TaskTemplateVarInfo) => {
+  const accept = useCallback((info: TemplateVariableOption) => {
     if (!trigger) return;
     const { text, cursor } = spliceAtRange(
       value,
@@ -291,7 +317,14 @@ export function TemplateTextField({
   }, [insertRef, insertAtCaret]);
 
   const handleKeyDown =(event: React.KeyboardEvent<HTMLTextAreaElement>): void => {
-    if (!trigger || matches.length === 0) return;
+    if (!trigger || matches.length === 0) {
+      // A one-line field takes Enter as done, not as a new line.
+      if (singleLine && event.key === 'Enter') {
+        event.preventDefault();
+        textareaRef.current?.blur();
+      }
+      return;
+    }
     // Stop BEFORE the dialog sees it. This field lives inside a nested dialog
     // whose own Escape handler closes it, and closing the whole editor because
     // someone dismissed an autocomplete is the wrong outcome.
@@ -340,7 +373,7 @@ export function TemplateTextField({
             ref={mirrorRef}
             aria-hidden="true"
             data-testid={`${testId}-mirror`}
-            className={`${LAYER_CLASS} pointer-events-none absolute inset-0 overflow-hidden text-fg-tertiary`}
+            className={`${layerClass} pointer-events-none absolute inset-0 overflow-hidden text-fg-tertiary`}
           >
             {segments.map((segment, index) => (
               segment.variable === null
@@ -377,7 +410,7 @@ export function TemplateTextField({
             data-testid={testId}
             aria-label={ariaLabel}
             value={value}
-            rows={maxGrowRows === null ? rows : 1}
+            rows={maxGrowRows !== null ? 1 : rows}
             placeholder={placeholder}
             disabled={disabled}
             onChange={(event) => { onChange(event.target.value); refreshTrigger(); }}
@@ -391,7 +424,7 @@ export function TemplateTextField({
             // double every character against the mirror's copy. The caret and
             // the selection still come from here, which is what keeps native
             // selection painting and IME correct.
-            className={`${LAYER_CLASS} relative block bg-transparent text-transparent caret-fg-tertiary placeholder-fg-muted focus:outline-none overflow-y-auto ${fill ? 'h-full' : ''}`}
+            className={`${layerClass} relative block bg-transparent text-transparent caret-fg-tertiary placeholder-fg-muted focus:outline-none overflow-y-auto ${fill ? 'h-full' : ''}`}
           />
           {endAdornment && (
             // On the first line, so it stays beside the text it explains as the field grows.

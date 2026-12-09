@@ -1,15 +1,19 @@
 ---
 type: Reference
 title: Board config files
-description: How kangentic.json and kangentic.local.json define the shared board, which way each sync runs, how a hand edit ghosts or deletes a column, the file schema with its onEnter, onTurnEnd and onExit arrays and a column's firstMessage, the file format version and what an older build does with a newer file, which bad rows are skipped or keep their column, and where Shortcuts and Board Profiles are stored.
-tags: [board, kangentic-json, sync, profiles, shortcuts]
+description: How kangentic.json and kangentic.local.json define the shared board, which way each sync runs, how a hand edit ghosts or deletes a column, the file schema with its onEnter, onTurnEnd and onExit arrays and a column's firstMessage, the file format version and what an older build does with a newer file, which bad rows are skipped or keep their column, and where Shortcuts, saved Prompts and Board Profiles are stored.
+tags: [board, kangentic-json, sync, profiles, shortcuts, prompts]
 sources:
   - resource: src/main/config/board-config/
   - resource: src/main/config/board-config-manager.ts
   - resource: src/shared/types.ts
     title: BoardConfig, BoardColumnConfig, BoardFirstMessageConfig, BoardAutomationFilter, TaskFilterList, BoardProfile
   - resource: src/renderer/utils/template-vars.ts
-    title: ShortcutContext, resolveShortcutCommand
+    title: ShortcutContext, resolveShortcutCommand, SHORTCUT_TEMPLATE_VARS
+  - resource: src/shared/board/board-prompts.ts
+    title: BoardPromptEntry, PROMPT_STARTERS, resolveBoardPrompts, applyBoardPromptChange
+  - resource: src/shared/board/board-prompts-legacy.ts
+  - resource: src/main/board-prompts/prompt-store.ts
 ---
 # Board config files
 
@@ -20,7 +24,7 @@ Shortcuts are custom command buttons displayed in the task detail dialog header 
 - **Team shortcuts** in `kangentic.json` (committed, shared)
 - **Personal shortcuts** in `kangentic.local.json` (gitignored, local-only)
 
-Each shortcut has a label, Lucide icon name, shell command, and display location (header, menu, or both).
+Each shortcut has a label, Lucide icon name and shell command. Every shortcut with a command shows in both the task window's header and its menu. Format 5 retired the per-shortcut `display` key: a save no longer writes it, and a read ignores it.
 
 Template variables available in shortcut commands (defined in `src/renderer/utils/template-vars.ts`):
 
@@ -32,6 +36,48 @@ Template variables available in shortcut commands (defined in `src/renderer/util
 | `{{projectPath}}` | Project root directory path |
 
 IPC channels for shortcuts are in the Board Config group: `boardConfig:getShortcuts` and `boardConfig:setShortcuts`. A change to `kangentic.local.json` is applied to the open board, and `boardConfig:localApplied` tells the renderer to reload the board and its shortcuts.
+
+## Prompts
+
+Saved prompts sit under a top-level `prompts` list in the same two files, as Shortcuts do: a team
+prompt in `kangentic.json` and a personal one in `kangentic.local.json`. Settings > Prompts and the
+[prompt tools](../integrations/mcp-server/prompt-tools.md) write them through
+`applyBoardPromptChange` (`src/shared/board/board-prompts.ts`), and `prompt-store.ts` writes only the
+files a change touched.
+
+Kangentic ships four starters (`PROMPT_STARTERS`): Review my board, Right-size models, Review my
+backlog and Suggest prompts to save. A starter no file names is listed first, in shipped order and
+in the UI language, tagged Built in. An entry is one of two shapes:
+
+```json
+"prompts": [
+  { "id": "6f3d9c21-...", "name": "Review this PR", "icon": "git-pull-request", "message": "Review {{branchName}} against {{baseBranch}}." },
+  { "starter": "right-size-models", "message": "Check the model of every column against its work." },
+  { "starter": "review-backlog", "removed": true }
+]
+```
+
+- **Your own prompt** carries an `id`, a `name`, a `message` and an optional `icon`.
+- **A starter entry** names its starter and holds only the fields that differ from the shipped
+  text. A bare `{ "starter" }` holds its place in a reordered list. `removed: true` hides it, and
+  Settings > Prompts > Presets deletes that entry to bring it back.
+
+The menu lists the untouched starters, then the team file's entries in file order, then the local
+file's. A starter named in both files takes the local entry. A list that is not an array reads as
+none, and an entry with an unknown starter, a duplicate id or invalid text is dropped.
+
+A message may use the task template variables. They are filled in when the prompt reaches a task's
+agent, at claim time for one held for the task's next agent, and dropped for a Command Terminal,
+which has no task.
+
+**Prompts saved before format 5** lived in `.kangentic/config.json` (`boardPrompts`). While the
+local file has no `prompts` key, the read converts them (`board-prompts-legacy.ts`): each custom
+prompt becomes a personal prompt, a customized Plan a workflow becomes one too, and the four
+starters are listed as removed, so the menu looks as it did. Nothing is written on read. The next
+prompt write saves that local list and clears the old key.
+
+IPC channels are in the Board Config group: `boardConfig:getPrompts`,
+`boardConfig:applyPromptChange`, and the `boardConfig:promptsChanged` push.
 
 ## Board Profiles
 
@@ -300,6 +346,7 @@ Ghost columns are invisible on the board but still exist in the database. Once a
   "defaultBaseBranch": "main",
   "stopScript": "npm run stop",
   "shortcuts": [],
+  "prompts": [],
   "profiles": [
     {
       "id": "uuid",
@@ -446,7 +493,10 @@ message from the default, so a board that never touched the row keeps its older 
 (#1303) added the first message's `filter` and `condition`, and a filter kind's
 `{ "with", "without" }` form. The export stamps it only when some first message has a Condition or
 some row's `filter` uses the object form. A version 3 build would send that first message to every
-task, and reads an object-form kind as a guard it does not know.
+task, and reads an object-form kind as a guard it does not know. Version 5 (#1403) added the
+top-level `prompts` list and stopped writing a shortcut's `display`. The export stamps it only when
+the file holds a prompt. A version 4 build reads a shortcut with no `display` as shown in both
+places, which is what every shortcut now does.
 
 A build that opens a file of a newer version than it reads:
 
@@ -472,7 +522,8 @@ wrote and a newer one replaced is listed in `LEGACY_FILE_KEYS` with the last ver
 carry it: `finalLine`, a string `condition`, the `send_command` type and its `command` key,
 `autoCommand` (its `autoCommandMode` has no entry of its own and is read as the converted
 message's mode), `permissionStrategy` and the old `permissionMode` values, and
-the top-level `actions` and `transitions`. All are version 1. In a file at or below that version the
+the top-level `actions` and `transitions`. All are version 1, except a shortcut's `display`, which
+is version 4 and is dropped with no conversion. In a file at or below that version the
 key is converted: a plain string under `condition` is an Agent evaluation, and a `finalLine` is a
 Text match of one pattern whose leading `!` is taken off. An `autoCommand` on To Do or Done is the
 exception: neither column can run a message, so it is skipped with no warning. The export writes none of them and stamps

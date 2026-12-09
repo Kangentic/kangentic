@@ -1660,10 +1660,6 @@ msgstr "Illesszen be vagy húzzon ide fájlokat"
 msgid "Pick the folder that holds your code."
 msgstr "Válassza ki a kódját tartalmazó mappát."
 
-#: src/renderer/utils/board-prompt-name.ts
-msgid "Plan a workflow"
-msgstr ""
-
 #: src/renderer/App.tsx
 #, fuzzy
 msgid "Plan complete"
@@ -2101,6 +2097,10 @@ msgstr "Az automatizálás nem indult el."
 msgid "The description is too long to start an agent with."
 msgstr "A leírás túl hosszú egy ügynök indításához."
 
+#: src/renderer/utils/template-vars.ts
+msgid "The folder the shortcut runs in: the task's worktree, else the project."
+msgstr ""
+
 #: src/renderer/utils/crash-notice.ts
 #, fuzzy
 msgid "The last run ended in a crash at {crashedAt}."
@@ -2141,6 +2141,10 @@ msgstr "A projektmappa maga is egy git worktree"
 msgid "The project list may be out of sync. Try again."
 msgstr "Lehet, hogy a projektlista nincs szinkronban. Próbálja újra."
 
+#: src/renderer/utils/template-vars.ts
+msgid "The project's folder."
+msgstr ""
+
 #: src/renderer/stores/board-store/task-slice.ts
 #, fuzzy
 msgid "The running agent picks it up the next time it resumes."
@@ -2161,10 +2165,18 @@ msgstr "A shell nem olvasható"
 msgid "The shell has ended"
 msgstr "A shell befejeződött"
 
+#: src/renderer/utils/template-vars.ts
+msgid "The task's branch, or the terminals' branch in a Command Terminal."
+msgstr ""
+
 #: src/renderer/pop-out/roots/PopOutChangesRoot.tsx
 #, fuzzy
 msgid "The task's changes could not be read"
 msgstr "A feladat módosításai nem olvashatók be"
+
+#: src/renderer/utils/template-vars.ts
+msgid "The task's title. Empty in a Command Terminal."
+msgstr ""
 
 #: src/renderer/utils/crash-notice.ts
 #, fuzzy
