@@ -97,7 +97,9 @@ const ACTIVITY_MARK_CONSUMERS = [
   // the empty state) are deliberately NOT on this list. Every mark means a live
   // agent STATE, so an identity glyph drawn from the set claims the surface is
   // idle; those three use a plain lucide icon instead.
-  'src/renderer/components/monitor/MonitorTable.tsx',
+  // The table's Activity cell and the Workflows list's draw their mark through the one shared
+  // cell, so the table file itself no longer renders a mark.
+  'src/renderer/components/board/ActivityCellContent.tsx',
   'src/renderer/components/monitor/MonitorCard.tsx',
   'src/renderer/components/monitor/MonitorSummaryCards.tsx',
 ];
