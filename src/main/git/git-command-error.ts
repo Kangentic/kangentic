@@ -45,7 +45,12 @@ export type GitFailureCause =
    */
   | 'broken_ref'
   | 'not_a_repository'
-  /** A worktree's `.git` file that is empty or names no folder: git cannot find the repository it points at. */
+  /**
+   * A worktree's `.git` file that is empty, names no folder, or names a folder that holds no
+   * repository: git cannot find the repository it points at. An older git says the last one as
+   * `gitfile does not point to a valid repository` (CI's git, Sentry DESKTOP-5N); a newer one
+   * says `not a git repository`, which is `not_a_repository`.
+   */
   | 'broken_gitfile'
   /**
    * A repository a newer git wrote: a format version or a `extensions.*` key this
@@ -81,7 +86,7 @@ const GIT_REFUSALS: ReadonlyArray<readonly [GitFailureCause, RegExp]> = [
   // `%(*objectname)` says the second.
   ['broken_ref', /^fatal: (?:malformed object at '|missing object [0-9a-f]+ for )/m],
   ['not_a_repository', GIT_NOT_A_REPOSITORY],
-  ['broken_gitfile', /^fatal: (?:invalid gitfile format|no path in gitfile): /m],
+  ['broken_gitfile', /^fatal: (?:invalid gitfile format|no path in gitfile|gitfile does not point to a valid repository): /m],
   ['newer_repository_format', /^fatal: (?:unknown repository extensions? found:|Expected git repo version <= \d+, found \d+)/m],
   ['dubious_ownership', /^fatal: detected dubious ownership in repository\b/m],
   ['ref_lock', GIT_REF_LOCK],
