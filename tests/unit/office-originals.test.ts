@@ -112,6 +112,32 @@ describe('a Word file', () => {
     expect(readable).toContain('![picture](pictures/1-image1.png)');
     expect(readable).not.toContain('base64');
   });
+
+  // Word's own "List Bullet" names its list in styles.xml, and the paragraph says only the style.
+  it('reads the list a paragraph gets from its style, or the style that one is based on', () => {
+    const listStyles = `<w:styles ${W}>`
+      + '<w:style w:type="paragraph" w:styleId="ListBullet"><w:name w:val="List Bullet"/><w:pPr><w:numPr><w:numId w:val="1"/></w:numPr></w:pPr></w:style>'
+      + '<w:style w:type="paragraph" w:styleId="MyBullet"><w:basedOn w:val="ListBullet"/></w:style>'
+      + '<w:style w:type="paragraph" w:styleId="ListNumber"><w:pPr><w:numPr><w:numId w:val="2"/></w:numPr></w:pPr></w:style>'
+      + '<w:style w:type="paragraph" w:styleId="Loop"><w:basedOn w:val="Loop"/></w:style>'
+      + '</w:styles>';
+    const paragraph = (style: string, text: string, numPr = '') => `<w:p><w:pPr><w:pStyle w:val="${style}"/>${numPr}</w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`;
+    const { page } = converted('list.docx', zip({
+      'word/document.xml': `<w:document ${W}><w:body>${[
+        paragraph('ListBullet', 'From the style'),
+        paragraph('MyBullet', 'From its base'),
+        paragraph('ListNumber', 'Numbered'),
+        // A numId of 0 is how Word takes one paragraph out of its style's list.
+        paragraph('ListBullet', 'Taken out', '<w:numPr><w:numId w:val="0"/></w:numPr>'),
+        paragraph('Loop', 'Plain'),
+      ].join('')}</w:body></w:document>`,
+      'word/styles.xml': listStyles,
+      'word/numbering.xml': numbering,
+    }));
+    expect(page).toMatch(/<ul>\s*<li>From the style<\/li>\s*<li>From its base<\/li>\s*<\/ul>\s*<ol>\s*<li>Numbered<\/li>\s*<\/ol>/);
+    expect(page).toContain('<p>Taken out</p>');
+    expect(page).toContain('<p>Plain</p>');
+  });
 });
 
 describe('an Excel file', () => {
@@ -148,6 +174,13 @@ describe('an Excel file', () => {
     expect(page).not.toContain('PHONETIC');
     expect(readable).toContain('## Summary');
     expect(readable).toContain('| North East |  | 3 |');
+  });
+
+  it('shows a number to 15 digits, as Excel does, and leaves text alone', () => {
+    const row = '<row r="1"><c r="A1"><v>8.800000000000001</v></c><c r="B1" t="n"><v>1.2345678901234567E-5</v></c><c r="C1"><v>3414.4</v></c>'
+      + '<c r="D1" t="str"><v>1234567890123456789</v></c></row>';
+    const { page } = converted('numbers.xlsx', workbook({ Numbers: row }));
+    expect(page).toContain('<tr><td>8.8</td><td>0.0000123456789012346</td><td>3414.4</td><td>1234567890123456789</td></tr>');
   });
 
   it('stops a long sheet at the row limit and says so', () => {
