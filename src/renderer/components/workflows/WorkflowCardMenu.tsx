@@ -100,14 +100,12 @@ export function WorkflowCardMenu({ viewTask, position, onClose, onOpenOnBoard, o
     // A column's own name is data; the stand-in is for a column that has left the list.
     const targetName = swimlanes.find((lane) => lane.id === targetSwimlaneId)?.name ?? t({ message: 'column', context: 'stand-in for a column name' });
     if (onThisBoard) {
-      const { tasks, moveTask } = useBoardStore.getState();
-      const position = tasks.filter((candidate) => candidate.swimlane_id === targetSwimlaneId).length;
-      void moveTask({ taskId, targetSwimlaneId, targetPosition: position }, false, currentProjectId).then((result) => {
+      void useBoardStore.getState().moveTask({ taskId, targetSwimlaneId }, false, currentProjectId).then((result) => {
         if (result.ok && !useBoardStore.getState().pendingMoveConfirm) reportMoved(targetName);
       });
       return;
     }
-    void window.electronAPI.tasks.move({ taskId, targetSwimlaneId, targetPosition: 0 }, viewTask.projectId)
+    void window.electronAPI.tasks.move({ taskId, targetSwimlaneId }, viewTask.projectId)
       .then(() => reportMoved(targetName))
       // report-ok: main's IPC wrap reports a handler's rejection, and the toast shows
       // main's reason.

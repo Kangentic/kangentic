@@ -20,7 +20,7 @@ import type { LanePinSlice } from './lane-pin-slice';
 export interface CompletingTask {
   taskId: string;
   targetSwimlaneId: string;
-  targetPosition: number;
+  targetPosition: number | undefined;
   originSwimlaneId: string;
   task: Task;
   startRect: { left: number; top: number; width: number; height: number };

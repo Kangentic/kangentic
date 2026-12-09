@@ -2130,7 +2130,11 @@
         var oldSwimlaneId = task.swimlane_id;
         var oldPosition = task.position;
         var newSwimlaneId = input.targetSwimlaneId;
-        var newPosition = input.targetPosition;
+        // No position is the end of the column, read before the shifts below, as
+        // TaskRepository.move takes it.
+        var newPosition = input.targetPosition !== undefined ? input.targetPosition : tasks.reduce(function (highest, columnTask) {
+          return columnTask.swimlane_id === newSwimlaneId ? Math.max(highest, columnTask.position) : highest;
+        }, -1) + 1;
 
         if (oldSwimlaneId === newSwimlaneId) {
           // Same-column reorder: shift positions between old and new

@@ -14,6 +14,7 @@ import { getProjectRepos } from '../ipc/helpers/project-repos';
 import { removeSessionFolders } from '../ipc/helpers/session-folders';
 import { closeTaskWindows } from '../ipc/helpers/task-windows';
 import { readTaskRunningWork } from '../ipc/helpers/task-running-work';
+import { readRunGroups } from '../ipc/helpers/column-run-groups';
 import { resolveEffectiveBaseBranch } from '../ipc/helpers/task-git';
 import { deliverMessageAfterMove } from '../automations/turn-end/deliver-message';
 import { turnStartedByOwner } from '../automations/turn-end/owner-turn';
@@ -349,6 +350,8 @@ export function buildCommandContextForProject(
       void deliverMessageAfterMove(ipcContext, projectId, input.taskId, columnName, message);
     },
 
+    readRunGroups: () => readRunGroups(ipcContext.sessionManager, projectId),
+
     onTasksReordered: (swimlane, orderedTaskIds) => {
       // SWIMLANE_UPDATED_BY_AGENT, not TASK_UPDATED_BY_AGENT, and the channel
       // rather than `onSwimlaneUpdated`.
@@ -366,6 +369,9 @@ export function buildCommandContextForProject(
       // reorder changes neither the column's config nor any session.
       sendToRenderer(ipcContext.mainWindow, IPC.SWIMLANE_UPDATED_BY_AGENT, swimlane.id, swimlane.name, projectId);
       ipcContext.boardEvents.emitBoardChanged({ projectId, change: 'task-updated', ids: orderedTaskIds });
+      // In a column with an agent limit the order is its line, so the next
+      // task to start, and each waiting card's place, may have changed.
+      ipcContext.sessionManager.drainQueue();
     },
 
     onSwimlaneUpdated: (swimlane, previous) => {

@@ -35,7 +35,8 @@ non-archived tasks. This is the same slot vocabulary
 [kangentic_move_task](task-tools.md#kangentic_move_task)'s `position` and
 [kangentic_reorder_tasks](task-tools.md#kangentic_reorder_tasks) accept, so the listing can be read and handed
 straight back. It is deliberately not the raw stored `tasks.position` value, which develops gaps
-as tasks are archived.
+as tasks are archived. A column with an [agent limit](column-tools.md#kangentic_update_column) lists
+as the board draws it: running agents, then tasks in line, then paused tasks and tasks with no agent.
 
 Each task also reports its labels, rendered as `[a, b]` after the title - the same shape the
 backlog rows in [kangentic_search_tasks](search-tools.md#kangentic_search_tasks) already use, so board and backlog

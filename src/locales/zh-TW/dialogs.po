@@ -2376,8 +2376,8 @@ msgstr "其他任務會以該欄中下一則符合任務的訊息開頭。"
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
-msgid "Other tasks wait in this column and start in the order they arrived."
-msgstr "其他任務會在此欄等候，並依抵達順序開始。"
+msgid "Other tasks wait below it and start from the top down."
+msgstr "其他任務會在其下方等候，並由上而下依序開始。"
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 msgctxt "column header"

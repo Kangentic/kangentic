@@ -35,6 +35,8 @@ import {
   computeReorderedIds,
   resolveRawPosition,
 } from './task-ordering';
+import { columnTasksInOrder, runGroupsForColumn } from './column-task-order';
+import { anchorToRawPosition, idsWithTaskAtAnchor, runDropAt } from '../../../shared/sessions/column-run-order';
 import { needsRunningWorkCheck, refuseRunningWork, teardownOfColumn } from './running-work-guard';
 import { handleCreateBacklogTask, BACKLOG_DESCRIPTION_MAX_LENGTH } from './backlog-commands';
 import { isLabelListOrAbsent, LABELS_NOT_A_LIST, priorityScaleError, priorityScaleOf, splitLabelEntries } from './label-and-priority';
@@ -1219,8 +1221,22 @@ export const handleMoveTask: CommandHandler = (
     }
     // Slot is evaluated against the column WITHOUT this task, so the last legal
     // slot is one less than the column's length.
-    const slot = clampSlot(parsedSlot.slot, laneIds.length - 1);
-    const orderedIds = computeIdsWithTaskAtSlot(laneIds, task.id, slot);
+    let slot = clampSlot(parsedSlot.slot, laneIds.length - 1);
+    let orderedIds: string[];
+    const runGroupOf = runGroupsForColumn(context, targetSwimlane);
+    if (runGroupOf) {
+      // The slot is one the board draws, where the running agents are on top.
+      // It is written into the position order, the column's line, so nothing
+      // but this task changes place.
+      const drawn = columnTasksInOrder(context, taskRepo, targetSwimlane);
+      const others = drawn.filter((laneTask) => laneTask.id !== task.id);
+      const drop = runDropAt(others, runGroupOf, slot, runGroupOf(task.id));
+      slot = drop.slot;
+      const unmoved = drawn.findIndex((laneTask) => laneTask.id === task.id) === slot;
+      orderedIds = unmoved ? laneIds : idsWithTaskAtAnchor(laneIds, task.id, drop.anchor);
+    } else {
+      orderedIds = computeIdsWithTaskAtSlot(laneIds, task.id, slot);
+    }
     taskRepo.reorderWithinSwimlane(targetSwimlane.id, orderedIds);
     context.onTasksReordered(targetSwimlane, orderedIds);
 
@@ -1244,13 +1260,21 @@ export const handleMoveTask: CommandHandler = (
     // legal (appending) slot. An ordinal has to be translated into a RAW position
     // before it reaches the repository: the two diverge as soon as archiving has
     // left the lane's positions gapped. See `resolveRawPosition`.
-    const targetTasks = taskRepo.list(targetSwimlane.id);
-    const slot = parsedSlot ? clampSlot(parsedSlot.slot, targetTasks.length) : targetTasks.length;
-    const targetPosition = resolveRawPosition(
-      targetTasks.map((laneTask) => laneTask.position),
-      slot,
-      taskRepo.nextPositionInSwimlane(targetSwimlane.id),
-    );
+    const targetTasks = columnTasksInOrder(context, taskRepo, targetSwimlane);
+    let slot = parsedSlot ? clampSlot(parsedSlot.slot, targetTasks.length) : targetTasks.length;
+    let targetPosition: number | undefined;
+    const runGroupOf = runGroupsForColumn(context, targetSwimlane);
+    if (runGroupOf) {
+      const drop = runDropAt(targetTasks, runGroupOf, slot, 'inLine');
+      slot = drop.slot;
+      targetPosition = anchorToRawPosition(targetTasks, drop.anchor, null);
+    } else {
+      targetPosition = resolveRawPosition(
+        targetTasks.map((laneTask) => laneTask.position),
+        slot,
+        taskRepo.nextPositionInSwimlane(targetSwimlane.id),
+      );
+    }
 
     // The calling session, when it is the task's live one. A move that ends it
     // waits for this turn to end first, so the call and this reply reach the
@@ -1381,8 +1405,9 @@ const REORDER_ECHO_LIMIT = 25;
 /**
  * Re-sequence tasks within a single column.
  *
- * Presentation only: it never changes a task's column, session, or worktree,
- * which is exactly why it does not go anywhere near `onTaskMove`. See
+ * It never changes a task's column, session, or worktree, which is exactly why
+ * it does not go anywhere near `onTaskMove`. In a column with an agent limit it
+ * changes which waiting task starts next. See
  * `computeReorderedIds` for the prefix semantics and
  * `TaskRepository.reorderWithinSwimlane` for why the write is a dense rewrite
  * and why it is not under `withTaskLock`.
@@ -1456,7 +1481,10 @@ export const handleReorderTasks: CommandHandler = (
   taskRepo.reorderWithinSwimlane(swimlane.id, orderedIds);
   context.onTasksReordered(swimlane, orderedIds);
 
-  const displayOrder = orderedIds.map((id) => `#${laneTaskById.get(id)!.display_id}`);
+  // The order the board draws, which in a column with an agent limit puts the
+  // running agents on top and the tasks with none at the bottom.
+  const shownTasks = columnTasksInOrder(context, taskRepo, swimlane);
+  const displayOrder = shownTasks.map((shownTask) => `#${shownTask.display_id}`);
   const echoed = displayOrder.slice(0, REORDER_ECHO_LIMIT).join(', ');
   const overflowSuffix = displayOrder.length > REORDER_ECHO_LIMIT
     ? `, and ${displayOrder.length - REORDER_ECHO_LIMIT} more`
@@ -1467,9 +1495,9 @@ export const handleReorderTasks: CommandHandler = (
     message: `Reordered ${swimlane.name}. New order: ${echoed}${overflowSuffix}.`,
     data: {
       column: swimlane.name,
-      order: orderedIds.map((id, index) => ({
-        id,
-        displayId: laneTaskById.get(id)!.display_id,
+      order: shownTasks.map((shownTask, index) => ({
+        id: shownTask.id,
+        displayId: shownTask.display_id,
         position: index,
       })),
     },

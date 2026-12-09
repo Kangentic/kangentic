@@ -867,13 +867,21 @@ export class TaskRepository {
    * and a workflow task's step history, and a move it missed would let a
    * turn-end row run twice in one visit. A reorder within the column records
    * nothing, since the task did not enter a column.
+   *
+   * With no `targetPosition` the task goes to the end of the column. A caller
+   * never works the end out from a task count: positions have gaps, so a count
+   * can name a place mid-column, which in a column with an agent limit is a
+   * place in line.
    */
   move(input: TaskMoveInput, provenance: TaskMoveProvenance): void {
-    const { taskId, targetSwimlaneId, targetPosition } = input;
+    const { taskId, targetSwimlaneId } = input;
     const task = this.getById(taskId);
     if (!task) throw new RefusalError(`Task ${taskId} not found`);
 
     const tx = writeTransaction(this.db, () => {
+      // Read before the shifts below: the end is past every row, so they cannot lower it into one.
+      const targetPosition = input.targetPosition ?? this.nextPositionInSwimlane(targetSwimlaneId);
+
       // Remove from old position - shift down tasks above in old swimlane
       this.db.prepare('UPDATE tasks SET position = position - 1 WHERE swimlane_id = ? AND position > ?')
         .run(task.swimlane_id, task.position);
@@ -952,8 +960,9 @@ export class TaskRepository {
    * per-task and documented non-reentrant, so there is no correct way to hold it
    * for the N tasks a reorder mutates. The rule's own carve-out covers this
    * instead - the whole rewrite is synchronous, so it cannot interleave with
-   * anything and there is no race to serialize. Two accepted residuals, both
-   * presentation-only and both self-healing on the next drag or reorder:
+   * anything and there is no race to serialize. Two accepted residuals, each a
+   * card one place off (in a column with an agent limit, a place in line) and
+   * each put right by the next drag or reorder:
    * `handleTaskMove` captures a task's `originalPosition` before its unlocked
    * git I/O and restores it on rollback, so a reorder landing inside that window
    * makes the rollback restore a stale position; and `handleMoveTask`'s

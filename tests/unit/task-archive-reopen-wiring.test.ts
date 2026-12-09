@@ -121,7 +121,7 @@ describe('a restore of a workflow task out of Done', () => {
       currentProjectId: 'proj-123',
       currentProjectPath: '/mock/project',
       mainWindow: { isDestroyed: vi.fn(() => false), webContents: { send: vi.fn() } },
-      sessionManager: { listSessions: vi.fn(() => []), getActivityCache: vi.fn(() => ({})) },
+      sessionManager: { listSessions: vi.fn(() => []), getActivityCache: vi.fn(() => ({})), drainQueue: vi.fn() },
       configManager: { getEffectiveConfig: vi.fn(() => ({ git: { defaultBaseBranch: 'main' } })) },
       boardConfigManager: { getDefaultBaseBranch: vi.fn(() => null), getBoardProfiles: vi.fn(() => []) },
       terminalSubmitScheduler: { scheduleKeystrokes: vi.fn() },

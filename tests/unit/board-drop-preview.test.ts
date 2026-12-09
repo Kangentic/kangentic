@@ -243,6 +243,9 @@ describe('laneTasksForDrop', () => {
       makeTask('b', LANE, 1),
     ];
     expect(laneTasksForDrop(tasks, LANE, 'dragged').map((task) => task.id)).toEqual(['a', 'b', 'c']);
+    // A limited column's cards are drawn in run order.
+    const groupOf = (taskId: string) => (taskId === 'c' ? 'holding' : taskId === 'b' ? 'inLine' : 'parked');
+    expect(laneTasksForDrop(tasks, LANE, 'dragged', groupOf).map((task) => task.id)).toEqual(['c', 'b', 'a']);
   });
 });
 

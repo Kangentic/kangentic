@@ -39,6 +39,10 @@ sources:
     title: markAgentNeverRan, the never-ran mark's freshness rule
   - resource: src/main/transition-engine/session-lifecycle.ts
     title: a queued record's promotion takes the never-ran mark off
+  - resource: src/main/transition-engine/owed-messages.ts
+    title: the messages a queued start still has to type
+  - resource: src/main/ipc/helpers/owed-message-delivery.ts
+    title: keeps them on the record, and types them at the next session
 ---
 # Resume
 
@@ -96,6 +100,29 @@ while the resume waited brought the agent back at a quiet prompt with no turn, a
 moved the card. The enter row that put the message on the queued command reads "Queued. It goes with
 the agent, which starts when the column has room." in the run log (`QUEUED_WITH_THE_AGENT`), not
 `Sent`.
+
+## A queued start owes the messages it was to type
+
+A task's first agent opens on the task's prompt, and a column's slash command cannot follow that on
+one command line. So the command is typed once the agent is up. While the agent is queued behind the
+column's limit, only the in-memory `TerminalSubmitScheduler` held that command, so a Pause then a
+Resume, or a quit, lost it. Now the queued record keeps it too, in `owed_messages`
+(`src/main/transition-engine/owed-messages.ts`): the column it is for, and each message with its
+mode and its run log row. Held messages are left out, since they have rows of their own.
+
+`oweMessagesWhileQueued` (`src/main/ipc/helpers/owed-message-delivery.ts`) writes it when the
+message is sent, and the promotion clears it (`clearQueuedMarks`). A Pause, a quit and a crash leave
+it. While the task is still in that column (`owedMessagesOf`):
+
+- The Resume button and startup recovery type the messages at the new session, after its opening
+  (`deliverOwedMessages`). A start that queues again owes them on its new record.
+- A command the person chose from the Commands menu takes their place.
+- Opening the task declines, as it does for an owed prompt.
+- The recap of an expired conversation withholds them, as it withholds a column's message.
+
+The Pause ends the scheduled delivery with nothing typed. That report is dropped while the record
+still owes the message (`isStillOwed`), so no "Command didn't run" toast appears for a command that
+Resume will send. A delivery that ends any other way is reported.
 
 ## Resume on open
 

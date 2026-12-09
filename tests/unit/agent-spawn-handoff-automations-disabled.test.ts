@@ -36,6 +36,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { AutoCommandMode, Swimlane, Task } from '../../src/shared/types';
 import type { SpawnOutcome } from '../../src/main/transition-engine/transition-engine';
+import { serializeOwedMessages, type OwedMessage } from '../../src/main/transition-engine/owed-messages';
+import type { InjectionReport } from '../../src/main/transition-engine/terminal-submit-scheduler';
 
 const mockTaskGetById = vi.fn();
 const mockEnsureTaskWorktree = vi.fn();
@@ -168,7 +170,7 @@ function makeTask(overrides: Partial<Task> = {}): Task {
   } as Task;
 }
 
-function makeContext() {
+function makeContext(sessionManager: Record<string, unknown> = {}) {
   return {
     projectRepo: {
       getById: vi.fn(() => ({
@@ -176,7 +178,7 @@ function makeContext() {
       })),
     },
     boardConfigManager: { getBoardProfiles: vi.fn(() => []), getDefaultBaseBranch: vi.fn(() => null) },
-    sessionManager: { findLiveSessionByTaskId: vi.fn(() => undefined) },
+    sessionManager: { findLiveSessionByTaskId: vi.fn(() => undefined), getSession: vi.fn(() => undefined), ...sessionManager },
     mainWindow: { isDestroyed: vi.fn(() => false), webContents: { send: vi.fn() } },
     terminalSubmitScheduler: { scheduleKeystrokes: vi.fn() },
     configManager: {
@@ -213,7 +215,7 @@ const handoffSessionRepo = {
     cwd: '/mock/project',
   }),
   getLatestForTaskByTypeAndIsolation: () => undefined,
-} as never;
+};
 
 /** An ordinary resume: the conversation did not expire, so the handoff delivers as it always did. */
 const ORDINARY_OUTCOME: SpawnOutcome = { startOver: null, recapOnly: false, unsentPrompt: null };
@@ -258,6 +260,11 @@ describe('spawnAgent: a cross-agent handoff for a task with its automations disa
     outcome?: SpawnOutcome;
     /** Leave the column with no Send message row. Defaults to a column that has one. */
     withoutColumnMessage?: boolean;
+    /** The new session's registry. Defaults to one that holds no row for it. */
+    sessionManager?: Record<string, unknown>;
+    /** The session records. Defaults to the previous agent's alone. */
+    sessionRepo?: Record<string, unknown>;
+    recordAutoCommandOutcome?: (...callArguments: unknown[]) => void;
   }): Promise<void> {
     const { automationsDisabled, columnMessageMode = 'immediate', taskAutoCommand = null } = scenario;
     const argumentAutomationsDisabled = scenario.argumentAutomationsDisabled ?? automationsDisabled;
@@ -272,14 +279,18 @@ describe('spawnAgent: a cross-agent handoff for a task with its automations disa
     }));
 
     await spawnAgent({
-      context: makeContext(),
+      context: makeContext(scenario.sessionManager),
       engine: {
         executeTransition: mockExecuteTransition,
         runLegacySpawnAgent: mockRunLegacySpawnAgent,
         resumeSuspendedSession: mockResumeSuspendedSession,
       } as never,
-      tasks: { getById: (...args: unknown[]) => mockTaskGetById(...args), update: vi.fn() } as never,
-      sessionRepo: handoffSessionRepo,
+      tasks: {
+        getById: (...args: unknown[]) => mockTaskGetById(...args),
+        update: vi.fn(),
+        recordAutoCommandOutcome: scenario.recordAutoCommandOutcome ?? vi.fn(),
+      } as never,
+      sessionRepo: { ...handoffSessionRepo, ...scenario.sessionRepo } as never,
       task: makeTask({ agent: 'codex', auto_command: taskAutoCommand, automations_disabled: argumentAutomationsDisabled }),
       fromSwimlaneId: 'lane-previous',
       toLane: makeLane({ agent_override: 'claude', handoff_context: true }),
@@ -401,5 +412,47 @@ describe('spawnAgent: a cross-agent handoff for a task with its automations disa
 
     // Red: gating on the `task` argument holds a message the task is owed.
     expect(openingMessage()).toBe(COLUMN_TEXT);
+  });
+
+  // A handoff into a full column queues, and its record keeps the column's
+  // message for the next start. Without this, pausing the waiting card tells
+  // the user the message failed, though the Resume will send it.
+  describe('queued behind a full column', () => {
+    async function pauseQueuedHandoff(recordStatus: 'suspended' | 'exited') {
+      const recordAutoCommandOutcome = vi.fn();
+      let owedMessages: string | null = null;
+      await runHandoff({
+        automationsDisabled: false,
+        columnMessageMode: 'deferred',
+        recordAutoCommandOutcome,
+        sessionManager: { getSession: vi.fn(() => ({ id: 'session-new', status: 'queued' })), agentStartPending: vi.fn(() => false) },
+        sessionRepo: {
+          findByAnyId: () => ({ id: 'session-new', status: recordStatus, owed_messages: owedMessages }),
+          markMessagesOwed: (_sessionId: string, swimlaneId: string, messages: ReadonlyArray<OwedMessage>) => {
+            owedMessages = serializeOwedMessages(swimlaneId, messages);
+            return true;
+          },
+        },
+      });
+      const { onOutcome } = mockDeliverAgentMessageInBackground.mock.calls[0][1] as { onOutcome: (report: InjectionReport) => void };
+      onOutcome({
+        taskId: TASK_ID, sessionId: 'session-new', commands: [COLUMN_TEXT], outcome: 'failed', unconfirmedCommands: [COLUMN_TEXT],
+        discardedDraft: null, interruptedTurn: false, escalated: false, textReachedAgent: false,
+      });
+      return { recordAutoCommandOutcome, owedMessages };
+    }
+
+    it('keeps the column message on its record and reports no failure when the card is paused', async () => {
+      const { recordAutoCommandOutcome, owedMessages } = await pauseQueuedHandoff('suspended');
+
+      expect(owedMessages).toBe(serializeOwedMessages(LANE_ID, [{ message: COLUMN_TEXT, mode: 'deferred' }]));
+      expect(recordAutoCommandOutcome).not.toHaveBeenCalled();
+    });
+
+    it('reports the failure when its session ended and nothing will send it again (the control)', async () => {
+      const { recordAutoCommandOutcome } = await pauseQueuedHandoff('exited');
+
+      expect(recordAutoCommandOutcome).toHaveBeenCalledWith(TASK_ID, expect.objectContaining({ state: 'failed' }));
+    });
   });
 });

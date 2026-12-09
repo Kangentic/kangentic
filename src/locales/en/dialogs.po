@@ -2279,8 +2279,8 @@ msgid "Other tasks open on the column's next message that matches them."
 msgstr "Other tasks open on the column's next message that matches them."
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
-msgid "Other tasks wait in this column and start in the order they arrived."
-msgstr "Other tasks wait in this column and start in the order they arrived."
+msgid "Other tasks wait below it and start from the top down."
+msgstr "Other tasks wait below it and start from the top down."
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 msgctxt "column header"

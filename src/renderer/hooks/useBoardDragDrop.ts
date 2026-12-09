@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { i18n } from '@lingui/core';
 import { msg } from '@lingui/core/runtime-macro';
 import {
@@ -21,6 +21,7 @@ import {
 import { arrayMove } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { useBoardStore } from '../stores/board-store';
+import { useSessionStore } from '../stores/session-store';
 import { useToastStore } from '../stores/toast-store';
 import { useProjectStore } from '../stores/project-store';
 import { useConfigStore } from '../stores/config-store';
@@ -41,9 +42,12 @@ import {
   laneTasksForDrop,
   placeDropSlot,
   rawDropPosition,
+  restorePosition,
   releaseDropSettle,
   settleDropGap,
 } from '../utils/board-drop-preview';
+import { arrivingRunGroup, cardRunState, runGroupOfColumn, type ColumnRunGroups } from '../utils/column-run-groups';
+import { anchorToRawPosition, runDropAt, type RunOrderAnchor } from '../../shared/sessions/column-run-order';
 import type { Task, Swimlane as SwimlaneType } from '../../shared/types';
 import { ipcFailureToastFields } from '../lib/ipc-error';
 
@@ -63,6 +67,8 @@ interface UseBoardDragDropParams {
   archivedTasks: Task[];
   /** The columns drawn as a collapsed strip (#1056), which take drops by the pointer alone. */
   collapsedLaneIds: ReadonlySet<string>;
+  /** The cards of the columns with an agent limit by run group, as drawn. Held still for a whole drag. */
+  runGroupsRef: RefObject<ColumnRunGroups>;
 }
 
 interface UseBoardDragDropResult {
@@ -109,7 +115,30 @@ function expandDroppedOnLane(laneId: string): void {
   if (projectId) useConfigStore.getState().setColumnCollapsed(projectId, laneId, false);
 }
 
-export function useBoardDragDrop({ swimlanes, tasks, archivedTasks, collapsedLaneIds }: UseBoardDragDropParams): UseBoardDragDropResult {
+/**
+ * Where a card dragged into another column lands, for the drop gap and the drop
+ * alike. A column with an agent limit draws its cards in run order, and takes
+ * the card in its line wherever the pointer is: never above a running card, and
+ * among the paused ones it joins the line's end.
+ */
+function arrivalAt(
+  event: Pick<DragMoveEvent, 'active' | 'over' | 'collisions'>,
+  laneTasks: readonly Task[],
+  lane: SwimlaneType | undefined,
+  runGroups: ColumnRunGroups,
+): { slot: number; anchor: RunOrderAnchor | null } {
+  const slot = getInsertionIndex(event, laneTasks);
+  const runGroupOf = lane ? runGroupOfColumn(runGroups, lane.id) : null;
+  if (!lane || !runGroupOf) return { slot, anchor: null };
+  const taskId = String(event.active.id);
+  const { _sessionByTaskId, spawnProgress } = useSessionStore.getState();
+  // A restore from Done starts the agent whatever paused it.
+  const restoring = !useBoardStore.getState().tasks.some((task) => task.id === taskId);
+  const { pausedByUser } = cardRunState(_sessionByTaskId.get(taskId), spawnProgress[taskId] ?? null);
+  return runDropAt(laneTasks, runGroupOf, slot, arrivingRunGroup(lane, pausedByUser && !restoring));
+}
+
+export function useBoardDragDrop({ swimlanes, tasks, archivedTasks, collapsedLaneIds, runGroupsRef }: UseBoardDragDropParams): UseBoardDragDropResult {
   const moveTask = useBoardStore((s) => s.moveTask);
   const setCompletingTask = useBoardStore((s) => s.setCompletingTask);
   const addCompletingTaskId = useBoardStore((s) => s.addCompletingTaskId);
@@ -384,10 +413,10 @@ export function useBoardDragDrop({ swimlanes, tasks, archivedTasks, collapsedLan
     if (cached && cached.tasks === tasksNow && cached.laneId === laneId && cached.activeId === activeId) {
       return cached.laneTasks;
     }
-    const laneTasks = laneTasksForDrop(tasksNow, laneId, activeId);
+    const laneTasks = laneTasksForDrop(tasksNow, laneId, activeId, runGroupOfColumn(runGroupsRef.current, laneId));
     laneTasksCacheRef.current = { tasks: tasksNow, laneId, activeId, laneTasks };
     return laneTasks;
-  }, []);
+  }, [runGroupsRef]);
 
   /** Close the gap open in `previous`'s lane, if that lane still renders. */
   const closePreviousGap = useCallback((previous: { laneId: string }) => {
@@ -447,7 +476,7 @@ export function useBoardDragDrop({ swimlanes, tasks, archivedTasks, collapsedLan
     const ghost = event.active.rect.current.translated;
     if (!ghost) return;
     const laneTasks = laneTasksFor(laneId, activeId);
-    const slot = getInsertionIndex(event, laneTasks);
+    const { slot } = arrivalAt(event, laneTasks, swimlanes.find((lane) => lane.id === laneId), runGroupsRef.current);
     if (previous && previous.laneId === laneId && previous.slot === slot) return;
 
     if (previous && previous.laneId !== laneId) closePreviousGap(previous);
@@ -461,7 +490,7 @@ export function useBoardDragDrop({ swimlanes, tasks, archivedTasks, collapsedLan
     placeDropSlot(list, laneTasks, slot, ghost.height, () => document.querySelector<HTMLElement>('.drag-overlay [data-task-id]'));
     applyDropGap(list, laneTasks, slot, ghost.height + CARD_GAP_PX);
     dropGapRef.current = { laneId, slot };
-  }, [findSwimlane, doneLaneId, swimlanes, laneTasksFor, closePreviousGap]);
+  }, [findSwimlane, doneLaneId, swimlanes, laneTasksFor, closePreviousGap, runGroupsRef]);
 
   /** Keep the gap open until the dropped card lands in `laneId` (settleDropHandoff). */
   const beginDropHandoff = useCallback((laneId: string, taskId: string) => {
@@ -712,7 +741,14 @@ export function useBoardDragDrop({ swimlanes, tasks, archivedTasks, collapsedLan
       // A drop on a collapsed column opens it, as for a move below.
       expandDroppedOnLane(targetSwimlaneId);
       // Restored where the cards parted for it, by the same rule as a move.
-      const position = getInsertionIndex(event, laneTasksForDrop(state.tasks, targetSwimlaneId, taskId));
+      const restoreGroupOf = runGroupOfColumn(runGroupsRef.current, targetSwimlaneId);
+      const arrival = arrivalAt(
+        event,
+        laneTasksForDrop(state.tasks, targetSwimlaneId, taskId, restoreGroupOf),
+        restoreTargetLane,
+        runGroupsRef.current,
+      );
+      const position = restorePosition(laneTasksForDrop(state.tasks, targetSwimlaneId, taskId), taskId, arrival);
       await state.unarchiveTask({ id: taskId, targetSwimlaneId, position });
       return;
     }
@@ -723,7 +759,13 @@ export function useBoardDragDrop({ swimlanes, tasks, archivedTasks, collapsedLan
         useBoardStore.getState().loadBoard();
         return;
       }
-      await reorderTaskInColumn(taskId, targetSwimlaneId, active.id as string, over.id as string);
+      await reorderTaskInColumn(
+        taskId,
+        targetSwimlaneId,
+        active.id as string,
+        over.id as string,
+        runGroupOfColumn(runGroupsRef.current, targetSwimlaneId),
+      );
       return;
     }
 
@@ -743,8 +785,21 @@ export function useBoardDragDrop({ swimlanes, tasks, archivedTasks, collapsedLan
     // The same function the drop gap used, so the card lands where the gap was.
     // A move takes a raw position, so the slot is anchored on the lane's own
     // positions, which can have gaps.
-    const dropLaneTasks = laneTasksForDrop(state.tasks, targetSwimlaneId, taskId);
-    const targetPosition = rawDropPosition(dropLaneTasks, getInsertionIndex(event, dropLaneTasks));
+    const dropLaneTasks = laneTasksForDrop(
+      state.tasks,
+      targetSwimlaneId,
+      taskId,
+      runGroupOfColumn(runGroupsRef.current, targetSwimlaneId),
+    );
+    const arrival = arrivalAt(
+      event,
+      dropLaneTasks,
+      swimlanes.find((lane) => lane.id === targetSwimlaneId),
+      runGroupsRef.current,
+    );
+    const targetPosition = arrival.anchor
+      ? anchorToRawPosition(dropLaneTasks, arrival.anchor, null)
+      : rawDropPosition(dropLaneTasks, arrival.slot);
 
     // Project this drop targets, captured synchronously before any await. A Done
     // drop defers its persist ~700ms (the FlyingCard flight) and is threaded
@@ -890,7 +945,7 @@ export function useBoardDragDrop({ swimlanes, tasks, archivedTasks, collapsedLan
         variant: 'error',
       });
     }
-  }, [moveTask, setCompletingTask, addCompletingTaskId, requestDoneConfirmAnimated, requestDoneConfirmDirect, findSwimlane, swimlanes, reorderSwimlanes, reorderTaskInColumn, updateDropHighlight, beginDropHandoff, clearDropGap]);
+  }, [moveTask, setCompletingTask, addCompletingTaskId, requestDoneConfirmAnimated, requestDoneConfirmDirect, findSwimlane, swimlanes, reorderSwimlanes, reorderTaskInColumn, updateDropHighlight, beginDropHandoff, clearDropGap, runGroupsRef]);
 
   const handleDragCancel = useCallback(() => {
     // Flush any updates that were held while the drag was active.

@@ -85,7 +85,7 @@ import type { EarlyAgentHandle } from '../../transition-engine/early-agent';
 import { reconcileTaskSessionRef, restartSessionForSettingsChange } from './session-reconcile';
 import { abortInFlightMove, registerMoveController, releaseMoveController } from './task-move-controllers';
 import { markOwnCallSession, waitForOwnAgentTurn } from './own-call-turn-wait';
-import type { AutoCommandMode, Project, Task, Swimlane, SessionRecord, TaskUpdateInput } from '../../../shared/types';
+import type { AutoCommandMode, Project, Task, TaskMoveInput, Swimlane, SessionRecord, TaskUpdateInput } from '../../../shared/types';
 import { RefusalError } from '../../../shared/error-reporting/refusal';
 import { reportMoveSpawnFailure } from '../helpers/spawn-failure';
 import { createChokepointReporter } from '../../analytics/handled-report';
@@ -353,7 +353,7 @@ function ownerAnswerUnlessAborted(answer: Promise<boolean>, signal: AbortSignal)
 
 export async function handleTaskMove(
   context: IpcContext,
-  input: { taskId: string; targetSwimlaneId: string; targetPosition: number },
+  input: TaskMoveInput,
   origin: TaskMoveOrigin,
   projectId?: string | null,
   projectPath?: string | null,

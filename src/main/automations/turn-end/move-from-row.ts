@@ -49,7 +49,7 @@ export async function moveTaskFromRow(
 
   await handleTaskMove(
     context,
-    { taskId: task.id, targetSwimlaneId: target.column.id, targetPosition: repos.tasks.list(target.column.id).length },
+    { taskId: task.id, targetSwimlaneId: target.column.id },
     'automation',
     projectId,
     projectPath,

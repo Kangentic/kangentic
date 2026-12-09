@@ -2597,7 +2597,7 @@ export function BoardManagerDialog({ initialColumnId, onClose }: BoardManagerDia
                     <div className={SECTION_FULL_SPAN}>
                       <ToggleCard
                         label={t`Run one agent in this column at a time`}
-                        description={t`Other tasks wait in this column and start in the order they arrived.`}
+                        description={t`Other tasks wait below it and start from the top down.`}
                         info={t`Counts tasks whose agent is working or waiting on you. Max concurrent sessions in Settings still applies.`}
                         disabled={activeProfileId !== null}
                         checked={draft.max_agents !== null}

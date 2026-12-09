@@ -2,6 +2,7 @@ import type Database from 'better-sqlite3';
 import type { PerToolStat, SessionRecord, SessionRecordStatus, SessionSummary, StartBlockedReason, SuspendedBy } from '../../../shared/types';
 import { mergeToolBreakdowns, type ToolCallTotals } from '../../usage-stats/tool-call-totals';
 import { HELD_PAUSE_SOURCES } from '../../transition-engine/held-pause';
+import { serializeOwedMessages, type OwedMessage } from '../../transition-engine/owed-messages';
 import { writeTransaction } from '../transaction';
 
 /**
@@ -19,7 +20,7 @@ import { writeTransaction } from '../transaction';
  * fillTranscriptPath the SessionStart hook's.
  */
 type SessionInsertInput = Omit<SessionRecord,
-  'total_cost_usd' | 'total_input_tokens' | 'total_output_tokens' | 'model_id' | 'model_display_name' | 'used_percentage' | 'applied_model' | 'applied_effort' | 'total_duration_ms' | 'tool_call_count' | 'lines_added' | 'lines_removed' | 'files_changed' | 'tool_breakdown' | 'compaction_count' | 'last_pty_cols' | 'last_pty_rows' | 'result_tokens_read_at' | 'transcript_path' | 'cli_target' | 'start_head_sha' | 'launch_failed_at' | 'agent_never_ran_at' | 'prompt_owed_swimlane_id' | 'start_blocked_reason' | 'open_turn' | 'carried_owner_turn'
+  'total_cost_usd' | 'total_input_tokens' | 'total_output_tokens' | 'model_id' | 'model_display_name' | 'used_percentage' | 'applied_model' | 'applied_effort' | 'total_duration_ms' | 'tool_call_count' | 'lines_added' | 'lines_removed' | 'files_changed' | 'tool_breakdown' | 'compaction_count' | 'last_pty_cols' | 'last_pty_rows' | 'result_tokens_read_at' | 'transcript_path' | 'cli_target' | 'start_head_sha' | 'launch_failed_at' | 'agent_never_ran_at' | 'prompt_owed_swimlane_id' | 'owed_messages' | 'queued_at' | 'start_blocked_reason' | 'open_turn' | 'carried_owner_turn'
 > & { cli_target?: string | null; start_head_sha?: string | null; transcript_path?: string | null };
 
 /**
@@ -253,9 +254,10 @@ export class SessionRepository {
     // What this session's own agent already reported comes first: it is this
     // run's word, where the inherited path is an earlier run's.
     const transcriptPath = record.transcript_path ?? inheritedTranscriptPath;
+    const queuedAt = record.status === 'queued' ? new Date().toISOString() : null;
     this.db.prepare(`
-      INSERT INTO sessions (id, task_id, session_type, isolated_swimlane_id, agent_session_id, command, cwd, permission_mode, prompt, status, exit_code, started_at, suspended_at, exited_at, suspended_by, cli_target, transcript_path, start_head_sha, account_id)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO sessions (id, task_id, session_type, isolated_swimlane_id, agent_session_id, command, cwd, permission_mode, prompt, status, exit_code, started_at, suspended_at, exited_at, suspended_by, cli_target, transcript_path, start_head_sha, account_id, queued_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       record.id,
       record.task_id,
@@ -276,6 +278,7 @@ export class SessionRepository {
       transcriptPath,
       record.start_head_sha ?? null,
       record.account_id ?? null,
+      queuedAt,
     );
     return {
       ...record,
@@ -300,6 +303,8 @@ export class SessionRepository {
       launch_failed_at: null,
       agent_never_ran_at: null,
       prompt_owed_swimlane_id: null,
+      owed_messages: null,
+      queued_at: queuedAt,
       start_blocked_reason: null,
       last_pty_cols: null,
       last_pty_rows: null,
@@ -531,9 +536,26 @@ export class SessionRepository {
     return result.changes > 0;
   }
 
-  /** Take the owed-prompt mark off a queued record whose command is running now (its promotion). */
-  clearPromptOwed(id: string): void {
-    this.db.prepare('UPDATE sessions SET prompt_owed_swimlane_id = NULL WHERE id = ?').run(id);
+  /**
+   * Keep the messages a queued record still has to type at its agent, with the
+   * column that sent them (`SessionRecord.owed_messages`). Only a queued row is
+   * marked: a running one's messages are being typed.
+   */
+  markMessagesOwed(id: string, swimlaneId: string, messages: ReadonlyArray<OwedMessage>): boolean {
+    const result = this.db.prepare(
+      "UPDATE sessions SET owed_messages = ? WHERE id = ? AND status = 'queued'"
+    ).run(serializeOwedMessages(swimlaneId, messages), id);
+    return result.changes > 0;
+  }
+
+  /**
+   * Take a queued record's marks off it at its promotion: it waits no more, its
+   * command runs now, and its typed messages are sent once its agent is up.
+   */
+  clearQueuedMarks(id: string): void {
+    this.db.prepare(
+      'UPDATE sessions SET prompt_owed_swimlane_id = NULL, owed_messages = NULL, queued_at = NULL WHERE id = ?'
+    ).run(id);
   }
 
   /**
@@ -683,14 +705,14 @@ export class SessionRepository {
    *
    * It passes over an exited row that names no conversation and that
    * Kangentic's own marks prove never ran one (`agent_never_ran_at`, or
-   * `prompt_owed_swimlane_id`, which only a queued record carries). Such a row
-   * is what a queued launch leaves when a move ends its wait
+   * `prompt_owed_swimlane_id` or `owed_messages`, which only a queued record
+   * carries). Such a row is what a queued launch leaves when a move ends its wait
    * (`settleQueuedRecord`, `endKeptFreshStart`), and what a wrongly settled replay left on top of
    * a live conversation. Stopping at it started a fresh agent over a
    * conversation an older row still names. The skip reads `status` too, so a
    * caller that retires the answer never passes over a row still in use.
    *
-   * A row with no id and neither mark is NOT passed over: it is an agent whose
+   * A row with no id and no such mark is NOT passed over: it is an agent whose
    * id was never captured, and the task's newest work may be in it, so the
    * caller starts fresh as it always has.
    */
@@ -699,7 +721,7 @@ export class SessionRepository {
       `SELECT * FROM sessions
        WHERE task_id = ? AND session_type = ? AND isolated_swimlane_id IS ?
          AND NOT (status = 'exited' AND agent_session_id IS NULL
-                  AND (agent_never_ran_at IS NOT NULL OR prompt_owed_swimlane_id IS NOT NULL))
+                  AND (agent_never_ran_at IS NOT NULL OR prompt_owed_swimlane_id IS NOT NULL OR owed_messages IS NOT NULL))
        ORDER BY started_at DESC LIMIT 1`
     ).get(taskId, sessionType, isolatedSwimlaneId) as SessionRecord | undefined;
   }

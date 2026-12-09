@@ -206,6 +206,77 @@ beforeEach(() => {
   tasksApi.listArchivedPreview.mockResolvedValue({ tasks: [], totalCount: 0 });
 });
 
+/**
+ * A drag inside a column with an agent limit, whose cards are drawn in run
+ * order. The card must land in the store where main's move will put it, at the
+ * raw position sent, or it jumps when the reload arrives.
+ */
+describe('reorderTaskInColumn in a column with an agent limit', () => {
+  // Drawn: running, first, second, paused. The stored positions say otherwise, and have gaps.
+  const positions: Record<string, number> = { paused: 0, first: 2, running: 5, second: 9 };
+  const groups: Record<string, 'holding' | 'inLine' | 'parked'> = { running: 'holding', first: 'inLine', second: 'inLine', paused: 'parked' };
+
+  async function drag(taskId: string, overId: string) {
+    const { getState } = buildHarness({
+      tasks: Object.entries(positions).map(([id, position]) => makeTask({ id, title: id, swimlane_id: 'lane-limited', position })),
+    });
+    // The reload is left out, so what is read back is the optimistic write.
+    tasksApi.move.mockRejectedValue(new Error('not asked to land'));
+    await getState().reorderTaskInColumn(taskId, 'lane-limited', taskId, overId, (id) => groups[id]);
+    const order = [...getState().tasks].sort((left, right) => left.position - right.position).map((task) => task.id);
+    return { order, sent: tasksApi.move.mock.calls[0]?.[0] as TaskMoveInput | undefined };
+  }
+
+  it('moves a waiting card to first in line when it is dropped on the running one', async () => {
+    const { order, sent } = await drag('second', 'running');
+    expect(sent).toEqual({ taskId: 'second', targetSwimlaneId: 'lane-limited', targetPosition: 2 });
+    expect(order).toEqual(['paused', 'second', 'first', 'running']);
+  });
+
+  it('sends no position for a card dropped among the paused ones, which joins the end', async () => {
+    const { order, sent } = await drag('first', 'paused');
+    expect(sent).toEqual({ taskId: 'first', targetSwimlaneId: 'lane-limited' });
+    expect(order).toEqual(['paused', 'running', 'second', 'first']);
+  });
+
+  it('writes nothing for the running card dragged down, which goes back on top', async () => {
+    const { order, sent } = await drag('running', 'paused');
+    expect(sent).toBeUndefined();
+    expect(order).toEqual(['paused', 'first', 'running', 'second']);
+  });
+});
+
+/**
+ * What a user loses without it: a card moved into a column by a menu or an
+ * agent (no drop position) is drawn among the target's cards until the reload,
+ * then jumps to the end where main put it.
+ */
+describe('moveTask with no target position', () => {
+  it('puts the card at the end of the target column, past gapped positions, and closes up the source', async () => {
+    const { getState } = buildHarness({
+      tasks: [
+        makeTask({ id: 'moving', title: 'moving', swimlane_id: 'lane-source', position: 0 }),
+        makeTask({ id: 'behind', title: 'behind', swimlane_id: 'lane-source', position: 1 }),
+        makeTask({ id: 'top', title: 'top', swimlane_id: 'lane-target', position: 0 }),
+        makeTask({ id: 'gapped', title: 'gapped', swimlane_id: 'lane-target', position: 7 }),
+      ],
+      swimlanes: [makeSwimlane('lane-source'), makeSwimlane('lane-target')],
+    });
+    // The reload is left out, so what is read back is the optimistic write.
+    tasksApi.move.mockRejectedValue(new Error('not asked to land'));
+    tasksApi.list.mockResolvedValue([]);
+
+    await getState().moveTask({ taskId: 'moving', targetSwimlaneId: 'lane-target' }, true);
+
+    const placed = Object.fromEntries(getState().tasks.map((task) => [task.id, [task.swimlane_id, task.position]]));
+    // Past the highest position (7), not at the count of cards (2) where it would sit among them.
+    expect(placed.moving).toEqual(['lane-target', 8]);
+    expect(placed.gapped).toEqual(['lane-target', 7]);
+    expect(placed.top).toEqual(['lane-target', 0]);
+    expect(placed.behind).toEqual(['lane-source', 0]);
+  });
+});
+
 describe('moveTask - per-task generation supersession', () => {
   it("a DIFFERENT task's move claiming a generation does NOT suppress this task's own reload (the regression)", async () => {
     const taskA = makeTask({ id: 'task-a', title: 'Task A' });

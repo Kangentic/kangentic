@@ -39,7 +39,7 @@ the left, the column's automations on the right.
 | **After Plan Mode** | For plan-mode columns: where the task goes when the plan is approved. Pick a column, shown with its icon in its color; picking the column itself keeps the task where it is |
 | **Hand off context when the agent changes** | The new agent picks up the previous agent's conversation instead of starting from the task description |
 | **Which conversation this column uses** | Main continues the task's conversation, and Isolated starts a new one on every entry. An isolated column suits a code review or any pass that should not inherit the work before it. A split icon marks an isolated column in the column list, in **All columns**, and on this control's Isolated option |
-| **Run one agent in this column at a time** | Other tasks wait in this column and start in the order they arrived, for a column whose work must not overlap, such as merging. See [Running one agent at a time](#running-one-agent-at-a-time) |
+| **Run one agent in this column at a time** | Other tasks wait below it and start from the top down, for a column whose work must not overlap, such as merging. See [Running one agent at a time](#running-one-agent-at-a-time) |
 
 The column's message to its agent is no longer a field here. It is an automation, and it lives in
 the list on the right: see [Automations](#automations) below.
@@ -52,10 +52,13 @@ When a column's agent override differs from the current session's agent, moving 
 ## Running one agent at a time
 
 Turn on **Run one agent in this column at a time**, at the bottom of a column's Sessions section,
-and one task's agent runs there while the rest wait their turn.
+and one task's agent runs there while the rest wait their turn. The column's cards sort in the order
+they will run: the running task on top, then the tasks in line, then the paused ones.
 
 - An agent holds the column while it is working or waiting on you. A paused or queued task does not.
-- The order is when each task entered the column. Dragging cards within the column does not change it, and a task that leaves joins the end if it comes back.
+- Drag a card up or down to change the line. The running card stays on top, so a card dropped above it is first in line.
+- A card you drag in from another column joins the line where you drop it. One that an agent, an automation or a workflow moves in joins the end.
+- A paused card, or one with no agent, sits below the line. Resuming it puts it back in its place in line.
 - A task that arrives with its agent still running has that agent paused, and on its turn it resumes the same conversation.
 - Every start and resume waits its turn, and **Max concurrent sessions** in Settings still applies on top.
 - Turning it on stops nothing: agents already running in the column carry on, and the limit applies from the next start.

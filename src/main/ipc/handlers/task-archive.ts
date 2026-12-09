@@ -251,6 +251,8 @@ export function registerTaskArchiveHandlers(context: IpcContext): void {
       throw error;
     } finally {
       announceTaskWrite(context, event, resolvedProjectId, { change: 'task-updated', ids: [input.id] });
+      // A drop can put the card ahead of tasks waiting for the column.
+      context.sessionManager.drainQueue();
     }
   });
 

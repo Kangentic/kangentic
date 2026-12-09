@@ -92,6 +92,11 @@ function fakeSessionManager(): Record<string, unknown> {
     listSessions: () => registryRows,
     getActivityCache: () => activityStates,
     getActivityReason: (sessionId: string) => activityReasons[sessionId] ?? null,
+    listColumnHolders: () => [
+      { projectId: 'proj-1', taskId: 't-running', sessionId: 'sess-running' },
+      { projectId: 'proj-2', taskId: 't-paused', sessionId: 'sess-other' },
+    ],
+    listColumnClaims: () => new Set(['t-running', 't-queued']),
   };
 }
 
@@ -487,6 +492,26 @@ describe('handleReadBoard', () => {
       expect(page.archivedTasks.find((row) => row.id === 't-plain')?.workflow).toBeNull();
       expect(workflowWireFacts).toHaveBeenCalledWith(context, 'proj-1', [plainTask, workflowTask]);
     });
+  });
+
+  it('sends a column with an agent limit in the order it runs, and every other by position', async () => {
+    const row = (id: string, swimlaneId: string, position: number) => ({ id, swimlane_id: swimlaneId, position, session_id: null });
+    tasksList.mockReturnValue([
+      row('t-paused', 'lane-limited', 0),
+      row('t-queued', 'lane-limited', 4),
+      row('t-running', 'lane-limited', 9),
+      row('t-elsewhere', 'lane-plain', 7),
+    ]);
+    swimlanesList.mockReturnValue([
+      { id: 'lane-limited', role: null, auto_spawn: true, max_agents: 1 },
+      { id: 'lane-plain', role: null, auto_spawn: true, max_agents: null },
+    ]);
+
+    const response = await handleReadBoard(fakeRequest({ projectId: 'proj-1' }), fakeSession(), boardContext(), new SubscriptionRegistry(), noSpawnProgressFeed, noQueuePlaceFeed, noPushRegistrations);
+
+    const { tasks } = response.payload as unknown as { tasks: Array<{ id: string; position: number }> };
+    expect(Object.fromEntries(tasks.map((task) => [task.id, task.position])))
+      .toEqual({ 't-running': 0, 't-queued': 1, 't-paused': 2, 't-elsewhere': 7 });
   });
 
   it('unsubscribe tears down the board subscription', async () => {

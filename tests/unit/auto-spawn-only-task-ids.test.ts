@@ -800,17 +800,17 @@ describe('autoSpawnTasks: a skipped spawn releases its command\'s hold', () => {
 /**
  * Startup fires a project's spawns together, and whichever spawned first would
  * take a limited column's slot. The pass hands its batch to the spawns in the
- * order the tasks entered their column, not the order discovery found them.
+ * order of the column's cards, not the order discovery found them.
  *
- * Red-green: drop the `orderByColumnEntry` wrapper at the spawn pass in
+ * Red-green: drop the `orderByColumnLine` wrapper at the spawn pass in
  * auto-spawn.ts and the first test spawns in discovery order.
  */
-describe('autoSpawnTasks: a limited column\'s tasks spawn in the order they entered it', () => {
+describe('autoSpawnTasks: a limited column\'s tasks spawn from its top card down', () => {
   const lostRegistry = (): RegistryRow[] => [
-    { id: 'session-lost-late', taskId: 'task-late', status: 'exited' },
-    { id: 'session-lost-early', taskId: 'task-early', status: 'exited' },
+    { id: 'session-lost-lower', taskId: 'task-lower', status: 'exited' },
+    { id: 'session-lost-upper', taskId: 'task-upper', status: 'exited' },
   ];
-  const capped = (taskId: string, enteredAt: string) => ({ taskId, swimlaneId: ACTIVE_LANE, swimlaneName: ACTIVE_LANE, maxAgents: 1, enteredAt });
+  const capped = (taskId: string, position: number) => ({ taskId, swimlaneId: ACTIVE_LANE, swimlaneName: ACTIVE_LANE, maxAgents: 1, position });
   const spawnedTaskIds = (sessionManager: Awaited<ReturnType<typeof runScopedAutoSpawn>>): string[] => (
     sessionManager.spawn.mock.calls.map((call) => (call[0] as unknown as { taskId: string }).taskId)
   );
@@ -822,41 +822,41 @@ describe('autoSpawnTasks: a limited column\'s tasks spawn in the order they ente
     mockCappedColumnTasks.mockReset();
     mockCappedColumnTasks.mockReturnValue([]);
     mockSwimlaneList.mockReturnValue([activeLane()]);
-    // Discovery lists the later entrant first, so entry order is not list order.
-    mockTaskList.mockReturnValue([task('task-late'), task('task-early')]);
-    mockPrepareAgentSpawn.mockImplementationOnce(async () => preparedSpawn('task-late') as never);
-    mockPrepareAgentSpawn.mockImplementationOnce(async () => preparedSpawn('task-early') as never);
+    // Discovery lists the lower card first, so the column's order is not list order.
+    mockTaskList.mockReturnValue([task('task-lower'), task('task-upper')]);
+    mockPrepareAgentSpawn.mockImplementationOnce(async () => preparedSpawn('task-lower') as never);
+    mockPrepareAgentSpawn.mockImplementationOnce(async () => preparedSpawn('task-upper') as never);
   });
 
   afterEach(() => {
     mockCappedColumnTasks.mockReturnValue([]);
   });
 
-  it('spawns the task that entered the column first before the one that entered later', async () => {
+  it('spawns the higher card before the lower one', async () => {
     mockCappedColumnTasks.mockReturnValue([
-      capped('task-late', '2026-01-02T00:00:00.000Z'),
-      capped('task-early', '2026-01-01T00:00:00.000Z'),
+      capped('task-lower', 2),
+      capped('task-upper', 1),
     ]);
 
     const sessionManager = await runScopedAutoSpawn(
       lostRegistry(),
-      new Set(['task-late', 'task-early']),
-      new Set(['session-lost-late', 'session-lost-early']),
+      new Set(['task-lower', 'task-upper']),
+      new Set(['session-lost-lower', 'session-lost-upper']),
     );
 
-    expect(spawnedTaskIds(sessionManager)).toEqual(['task-early', 'task-late']);
+    expect(spawnedTaskIds(sessionManager)).toEqual(['task-upper', 'task-lower']);
   });
 
   // The control for the test above: with no limited column the batch keeps the
-  // order discovery gave it, so the reorder there is the entry order's doing.
+  // order discovery gave it, so the reorder there is the column's doing.
   it('control: tasks in no limited column keep the order discovery found them in', async () => {
     const sessionManager = await runScopedAutoSpawn(
       lostRegistry(),
-      new Set(['task-late', 'task-early']),
-      new Set(['session-lost-late', 'session-lost-early']),
+      new Set(['task-lower', 'task-upper']),
+      new Set(['session-lost-lower', 'session-lost-upper']),
     );
 
-    expect(spawnedTaskIds(sessionManager)).toEqual(['task-late', 'task-early']);
+    expect(spawnedTaskIds(sessionManager)).toEqual(['task-lower', 'task-upper']);
   });
 });
 

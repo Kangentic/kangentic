@@ -2811,8 +2811,8 @@ msgstr "A többi feladat az oszlop következő, rájuk illő üzenetével indul.
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
-msgid "Other tasks wait in this column and start in the order they arrived."
-msgstr "A többi feladat ebben az oszlopban vár, és érkezési sorrendben indul."
+msgid "Other tasks wait below it and start from the top down."
+msgstr "A többi feladat alatta vár, és fentről lefelé indul."
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 #, fuzzy
