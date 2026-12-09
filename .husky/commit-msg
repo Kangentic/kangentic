@@ -1,1 +1,20 @@
 npx --no -- commitlint --edit "$1"
+
+# A message file that a failed Write left behind repeats HEAD's message exactly, so refuse that.
+# Clauses in order:
+# 1. The message equals HEAD's once both are run through git stripspace, which drops trailing
+#    whitespace and extra blank lines. The cheapest selective test runs first, and a first commit
+#    (no HEAD) fails it quietly.
+# 2. A merge is exempt.
+# 3. A cherry-pick being finished with git commit is exempt.
+# 4. An amend, or a new commit made with -C HEAD, keeps HEAD's author date, which git exports to
+#    this hook as GIT_AUTHOR_DATE, so it may repeat the message. An amend with --reset-author or
+#    --date gets a new author date and is refused: reword it, or pass --no-verify.
+# A rebase (a pick, or --continue after a conflict) and a plain cherry-pick never run this hook.
+if [ "$(git stripspace <"$1")" = "$(git log -1 --format=%B 2>/dev/null | git stripspace)" ] \
+  && ! git rev-parse -q --verify MERGE_HEAD >/dev/null \
+  && ! git rev-parse -q --verify CHERRY_PICK_HEAD >/dev/null \
+  && [ "${GIT_AUTHOR_DATE-}" != "@$(git log -1 --format=%ad --date=raw)" ]; then
+  echo "This commit repeats the previous commit's message. Write the new message to the file you pass to git commit -F, and Read that file first if Write refuses." >&2
+  exit 1
+fi

@@ -198,6 +198,8 @@ and releases already come every few days. The rule is `.claude/rules/scratch-pro
 
 All commits must use [Conventional Commits](https://www.conventionalcommits.org/) format. A husky commit-msg hook runs commitlint to enforce this. The config in `package.json` extends `@commitlint/config-conventional` with one change: footer lines have no length cap, because a `/code-review` commit carries its `Refuted:` and `Decisions:` ledger as one trailer-shaped line per item, and a later pass reads each item back from that one line (`tests/unit/review-ledger-commitlint.test.ts`). The commit skills (`/commit`, `/pull-request`, `/merge-pull-request`, `/merge-back`) auto-generate conventional commit messages from diffs.
 
+The skills write the message to `.kangentic/COMMIT_MSG.tmp` and run `git commit -F` on it. After a compaction, Claude Code's Write tool refuses to overwrite a file it has not read, so a leftover file once committed under the previous commit's message. Two hooks stop that. `.husky/post-commit` deletes the file after every commit, so a failed Write leaves `git commit -F` nothing to read. The commit-msg hook also refuses a message identical to HEAD's. An amend that keeps HEAD's author date, a merge, and a cherry-pick being finished pass, and a rebase never runs the hook. An amend with `--reset-author` or `--date` is refused, so reword it or pass `--no-verify` (`tests/unit/commit-message-hooks.test.ts`).
+
 Common prefixes: `feat:`, `fix:`, `refactor:`, `chore:`, `docs:`, `test:`, `perf:`, `ci:`, `build:`. Add `!` after the type for breaking changes (e.g., `feat!:`).
 
 ### Release Permissions
