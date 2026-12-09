@@ -27,8 +27,9 @@ Each row owns one running Command Terminal on an SSH host. The project database 
 project. The row records the Kangentic session UUID, host, process tag, slot, agent, both checkout
 paths, and the available conversation and terminal settings. The session UUID identifies the PTY
 even before the CLI reports its conversation ID. Launch saves the row before asking the host to
-start a PTY. The row survives desktop quit and is cleared when the terminal ends or the host
-confirms that its PTY is gone. Opening prompt text is omitted from this table.
+start a PTY. The row survives desktop quit and is cleared when the terminal ends, when the host
+confirms that its PTY is gone, or when the app can never take it back (see
+[Restored after a restart](../architecture/sessions/transient-sessions.md#restored-after-a-restart)). Opening prompt text is omitted from this table.
 
 | Column | Type | Constraints | Default |
 |--------|------|-------------|---------|

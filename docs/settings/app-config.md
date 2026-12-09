@@ -392,7 +392,7 @@ Terminals. Global-only. How each agent is chosen and started is in
 
 ## boardPrompts
 
-`boardPrompts` is a legacy key. Saved prompts used to live here, in `.kangentic/config.json`: `custom` held each custom prompt, `builtIn` the changes to the old shipped Plan a workflow, and `order` the menu order. Since #1403 prompts live in the board files ([Prompts](board-config.md#prompts)). The key is only read, while the project's `kangentic.local.json` has no `prompts` list, and the next prompt write moves it there and clears it here. Nothing writes it otherwise.
+`boardPrompts` is a legacy key. Saved prompts used to live here, in `.kangentic/config.json`: `custom` held each custom prompt, `builtIn` the changes to the old shipped Plan a workflow, and `order` the menu order. Since #1403 prompts live in the board files ([Prompts](board-config.md#prompts)). The key is only read, while the project's `kangentic.local.json` has no `prompts` list, and the next prompt write moves it there and clears it here. Nothing writes it otherwise, and one in the global `config.json` is dropped on load.
 
 ## Settings rows with no AppConfig key
 

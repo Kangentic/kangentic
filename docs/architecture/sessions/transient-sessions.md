@@ -162,9 +162,12 @@ terminal ends.
 ### Restored after a restart
 
 SSH Command Terminals retain their session ID, project, host, task tag and slot in the project's
-ownership table. Desktop quit leaves the host PTY running. On reconnect the desktop matches the
-record to the live PTY on that host and adopts it through the relay. Only the host can confirm
-that the recorded PTY is gone. The process below describes local conversation restoration.
+ownership table. Desktop quit leaves the host PTY running. When the project opens, and again when
+its host connects, the desktop matches the record to the live PTY on that host and adopts it
+through the relay. Only the host can confirm that the recorded PTY is gone. A record this app can
+never take back is ended, so it does not hold its slot at every launch: its agent is one this
+version does not know, its slot is unreadable, or the project now lives elsewhere. The process
+below describes local conversation restoration.
 
 `command-terminal-restore.ts` (`src/main/ipc/handlers/`) brings back what was running when the app
 last went away. The signal is a used `command_terminal_history` row with no `ended_at`. A quit

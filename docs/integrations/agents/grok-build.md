@@ -28,9 +28,10 @@ TUI). Grok deliberately clones Claude Code's surface - Claude-compatible hooks, 
 makes this the second full-harness adapter after Claude. Every empirical claim below was
 verified against grok 1.0.0 (3cd0d0cbce) on Windows and is re-checkable with
 `node scripts/probe-grok.js` (headless checks spend a few tiny free-tier turns; add
-`--skip-pty` to skip the interactive leg). The exception is
-[Built from documentation](#built-from-documentation): those behaviors come from Grok's own
-docs and have not been run against the CLI.
+`--skip-pty` to skip the interactive leg). There are two exceptions. The 2.x claims (the
+agent-host layout, the status bar) were measured on grok 2.0.15 on a live SSH host. The behaviors
+in [Built from documentation](#built-from-documentation) come from Grok's own docs and have not
+been run against the CLI.
 
 **Sessions (caller-owned ids).** `-s/--session-id <uuid>` names a NEW session only (reusing
 an existing uuid errors with "Session ID ... is already in use"); `--resume <uuid>` resumes.
@@ -168,7 +169,7 @@ so entries get a parse-time stamp and synthesized uuids). A 2.x line is parsed w
 helpers: a user turn takes its `<timestamp>` clock at minute precision and the assistant
 lines after it carry that clock, and a window or page that opens mid-turn reads the clock from
 before its first line, as Cursor's does. `transcriptUsage` reads `updates.jsonl`, or 2.x
-`usage.json` when there is no 1.x ledger; `transcriptToolCounts` reads `updates.jsonl` only
+`usage.json` when the 1.x ledger is missing, names no finished turn or was read only in part; `transcriptToolCounts` reads `updates.jsonl` only
 (Claude-parity lifetime rollup). `summarize` runs the plain-output print mode
 (`--output-format plain -p`) with the answer run's deny rules (see the [Auto-Name](auto-name.md) table). It names
 its session with `-s <uuid>` and removes that session's folder from `~/.grok/sessions`
@@ -206,7 +207,9 @@ for these behaviors are named `tests/fixtures/grok-hooks/grok-docs-1.0.45-*`, ap
 | The subagent tool is `spawn_subagent`. | `subagentSpawnToolName` | 01-getting-started.md and 16-subagents.md, 1.0.0 |
 
 `modelDisplayName` names a learned model id from `~/.grok/models_cache.json`, the cache
-discovery already reads, and answers null for an id the cache does not name.
+discovery already reads, and answers null for an id the cache does not name. A model name read off
+the 2.x status bar is stored as that cache's id, or as the painted name when the cache lists no
+match (`grokModelIdFromDisplayName`).
 
 Still needs a run against a current Grok:
 
@@ -293,7 +296,7 @@ The session store, the trust store and the models cache are the distro's (its ow
 
 ## SSH
 
-A Grok on a remote host over SSH (#913) runs as `grok`, found by the host's login `PATH` (`remoteCliName`; the detector's `~/.grok/bin/grok` fallback is for this computer), so it must be installed and signed in there. It is checked only against a fake host in `tests/unit/grok-ssh-remote.test.ts`, never against a real Grok or host.
+A Grok on a remote host over SSH (#913) runs as `grok`, found by the host's login `PATH` (`remoteCliName`; the detector's `~/.grok/bin/grok` fallback is for this computer), so it must be installed and signed in there. The 2.x transcript layout and status bar were measured on a live host. The rest of this section is checked only against a fake host in `tests/unit/grok-ssh-remote.test.ts`.
 
 - **Synced files.** `remoteFiles()` declares the host's `~/.grok/trusted_folders.toml` (home) and the project's `.grok/config.toml`, `.grok/hooks/kangentic.json` and `.kangentic/grok-wsl-hook.sh` (project). The user's `config.toml` is edited surgically: the managed block is the stdio bridge, with `${KANGENTIC_MCP_BRIDGE_SCRIPT}`, `${KANGENTIC_MCP_URL}` and `${KANGENTIC_MCP_TOKEN}` filled from the session's environment (the script as its path on the host), so no token is in any file. The hooks file calls the script copy by its host path, and the session passes no events path of this computer. When the session releases, the block and the hooks file are removed on the host too, and a `config.toml` Kangentic created is deleted. The script copy stays. Files Kangentic creates are added to the host's `.git/info/exclude`.
 - **Trust** follows the local policy: a task worktree gets its own entry in the host's `trusted_folders.toml`, a decided ancestor needs none, and a project folder is never trusted by Kangentic. A remote project has no task worktrees (every task works in the one project folder), so Kangentic adds no entry on a host and the folder is trusted only when the user answers Grok's prompt in the terminal or has run `grok` there. Grok skips project hooks and MCP in a folder the user has not trusted on the host, so a project folder you have not run `grok` in there once runs on the activity timer without Kangentic's tools. `GROK_HOME` is not honored on a host.

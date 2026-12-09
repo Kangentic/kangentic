@@ -113,11 +113,12 @@ A fork the host no longer names (a deleted one) is stored as `UNNAMED_FORK_REPOS
 URL reaches, so a first link to it offers nothing either.
 When the author turned off edits by maintainers and the viewer cannot push there
 (`pr_maintainer_can_push` false), Push stays on screen, disabled, and its tooltip says who does not
-allow it. A host that does not say (Bitbucket, Azure DevOps, and GitHub when the viewer's permission
+allow it. That covers a push to the fork's URL; one through a remote the checkout has for the fork
+is never disabled ahead of time. A host that does not say (Bitbucket, Azure DevOps, and GitHub when the viewer's permission
 on the fork is unknown) offers Push, and a refusal is a failed push like any other.
 
-**The PR has newer commits** (`pullRequestAhead`) when its head sha is not in the checkout: the
-contributor pushed since. The line reads "Pull request has newer commits" with a Pull button, and
+**The PR has newer commits** (`pullRequestAhead`) when it comes from a fork Kangentic can reach and
+its head sha is not in the checkout: the contributor pushed since. The line reads "Pull request has newer commits" with a Pull button, and
 the window menu has Pull from pull request under Pull from main.
 
 `useGitWorkState` shares one read per folder between every window that shows it, with at least 3

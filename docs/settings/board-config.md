@@ -24,7 +24,7 @@ Shortcuts are custom command buttons displayed in the task detail dialog header 
 - **Team shortcuts** in `kangentic.json` (committed, shared)
 - **Personal shortcuts** in `kangentic.local.json` (gitignored, local-only)
 
-Each shortcut has a label, Lucide icon name and shell command. Every shortcut with a command shows in both the task window's header and its menu. Format 5 retired the per-shortcut `display` key: a save no longer writes it, and a read ignores it.
+Each shortcut has a label, Lucide icon name and shell command. Every shortcut with a command shows in both the task window's header and its menu. Format 5 retired the per-shortcut `display` key: a save no longer writes it, a read of an older file drops it, and a format 5 file that has one gets a warning.
 
 A new shortcut is saved once it has both a label and a command, and an edit that blanks either one is not saved. A file with no shortcuts has no `shortcuts` key.
 
@@ -77,7 +77,8 @@ which has no task.
 local file has no `prompts` key, the read converts them (`board-prompts-legacy.ts`): each custom
 prompt becomes a personal prompt, a customized Plan a workflow becomes one too, and the four
 starters are listed as removed, so the menu looks as it did. Nothing is written on read. The next
-prompt write saves that local list and clears the old key.
+prompt write saves that local list and clears the old key. An emptied personal list stays in the
+file as `prompts: []`, so the old key is never read again.
 
 IPC channels are in the Board Config group: `boardConfig:getPrompts`,
 `boardConfig:applyPromptChange`, and the `boardConfig:promptsChanged` push.

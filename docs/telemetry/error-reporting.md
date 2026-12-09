@@ -1549,8 +1549,8 @@ in one Sentry org, one triage surface.
     whose folder was made since the spawn and whose id no other session of this run captured,
     which until DESKTOP-6Z it did not answer at all), `node_on_path` (`yes`, `login_shell`, `no`,
     `unknown`: where a bare `node` came from for the session's hooks, the same answer the launch
-    reports send, below. A session stamped at its spawn answers with that stamp; one with none
-    falls back to a lookup on main's PATH at the window. A session in a WSL distro or on a host, a
+    reports send, below. A session stamped at its spawn answers with that stamp; one with none, or
+    one stamped `unknown`, falls back to a lookup on main's PATH at the window. A session in a WSL distro or on a host, a
     failed lookup and one past 2 s read `unknown`. A node installed after Kangentic started reads
     `no` and may still run the hooks, so `no` is a hint) and `login` (`signed_in`, `signed_out`, `unknown`: whether the CLI holds a
     login, from the adapter's `sessionId.loginEvidence`, asked at the window about the home the
@@ -2045,15 +2045,15 @@ in one Sentry org, one triage surface.
   A term found after the head reads `line_piece` before a term that ends the head reads
   `head_tail`, since a split can start a piece at any byte. It reads `line_piece` before `prelude`
   too, since a short piece such as `e` is in both. Only a local spawn keeps its typed line,
-  so a launch on an SSH host and a launch through a launcher file send no `unrecognized_term`.
-  Neither does a term Windows PowerShell 5.1 wraps across two lines, which the one-line match
-  cannot read.
+  so a launch on an SSH host and a launch through a launcher file send neither `unrecognized_term`
+  nor the `missing_program` below. A term Windows PowerShell 5.1 wraps across two lines sends no
+  `unrecognized_term` either, since the one-line match cannot read it.
 
   A `command_not_found` from a POSIX shell (bash or dash's `<shell>: [line N: ]<term>: [command ]not
   found`, zsh's `zsh: command not found: <term>`) adds `missing_program` instead, read off the
   newest such line and compared on the machine the same way (`missingProgramOf`,
   `src/main/pty/launch-output-class.ts`):
-  - `node`: the term is `node` or `node.exe`, a hook's event bridge that found no node.
+  - `node`: the term's file name is `node` or `node.exe`, a hook's event bridge that found no node.
   - `head`: the term is the command the typed line runs (its POSIX `clear; ` and `export`
     prelude skipped), or that command's file name.
   - `other`: any other program.
@@ -2080,7 +2080,7 @@ in one Sentry org, one triage surface.
   (the lookup had not answered, or the hooks run in a WSL distro or on a host). On Windows,
   Kangentic asks Git for Windows' own `bash.exe` for its login shell's node at boot and appends
   that folder to main's PATH (`src/main/agent/shared/hook-node.ts`), so every later session's
-  hooks find it; a spawn of such an adapter waits up to 5 s for that lookup. macOS and Linux merge
+  hooks find it; a local spawn of such an adapter waits up to 5 s for that lookup. macOS and Linux merge
   the login shell's PATH at boot already (`restoreShellEnv`).
 
   Sentry DESKTOP-3Q on 0.66.0 said PowerShell did not recognize a term with the head present on
@@ -2248,7 +2248,7 @@ in one Sentry org, one triage surface.
   `errno: HOST_NO_ANSWER` from the code. `link_state` checks the link's own split: a `down` on a
   `HOST_NO_ANSWER` event would say the split is wrong. The same wait at a host step of the spawn
   (the relay's registration, or the spawn on the host) reaches `recordSpawnFailure` at `pty_spawn`,
-  which sends the same `host_method`, `ran_for` and `link_state` under the cause `host_no_answer`,
+  which sends the same `host_method`, `ran_for`, `link_state` and `errno` under the cause `host_no_answer`,
   as a `RemoteHostNoAnswerError` from its own line with a fixed message, and keeps its `app_error`
   count. Sentry DESKTOP-78, a `writeFiles` registration at startup recovery, read `other` with none
   of them and grouped with every plain spawn failure (`isHostNoAnswerError` matches it by name and

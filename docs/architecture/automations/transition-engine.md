@@ -108,7 +108,7 @@ A paste that fails (`PasteSubmitError`) is recorded on its run, its notice and a
 
 ### `run_script`: Run script
 
-Runs a script as an ordinary child process, in the task's worktree when it has one and the project checkout when it does not. Done's On task enter group always runs in the project checkout, even when a failed removal left a worktree path on the task. There is no working-directory setting; the legacy `workingDir` key is ignored and dropped on save.
+Runs a script as an ordinary child process, in the task's worktree when it has one and the project checkout when it does not. Done's On task enter group always runs in the project checkout, even when a failed removal left a worktree path on the task. The rest of that group, its variables and its Condition check, sees a task with no worktree too, so `{{worktreePath}}` is empty (`automationTaskView`). There is no working-directory setting; the legacy `workingDir` key is ignored and dropped on save.
 
 | Field | Type | Description |
 |-------|------|-------------|

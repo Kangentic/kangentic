@@ -387,9 +387,9 @@ behavior below is the resume contract.
 
 Reading the table by class:
 
-- **cwd-keyed per-session file that `--resume` reads:** Gemini, Qwen, Kimi, Droid, Grok. The
+- **cwd-keyed per-session file that `--resume` reads:** Gemini, Qwen, Kimi, Droid, Grok 1.x. The
   resume target is a file under a directory derived from the cwd (basename, slug, a `sha256`
-  prefix, or Grok's `encodeURIComponent`), so moving the project to a path with a different cwd-derived key,
+  prefix, or Grok 1.x's `encodeURIComponent`), so moving the project to a path with a different cwd-derived key,
   or deleting that file, makes the stored id unresolvable. These rows come from each relocation
   module's model of its CLI, not from a measured resume in another folder; Droid's and Grok's are
   the least certain.

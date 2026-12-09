@@ -113,6 +113,7 @@ chokepoint: the sign-in terminal (`src/main/accounts/account-login.ts`), a raw P
    - If under limit, call `doSpawn()`:
      - Drain EVERY existing registry row for the task, not just the first match (`SessionRegistry.listByTaskId`): kill each PTY, detach its files while preserving them on disk, clear its per-session caches, then carry scrollback and geometry over from the most recently started row that is not the id being reused (a queued placeholder being promoted reuses its own id and has no scrollback). This is what keeps the in-memory registry at one row per task; a spawn that evicted only the first match left a second stale row listed ahead of the live PTY.
      - Resolve shell and arguments (platform-specific)
+     - For a local session whose agent's hooks run `node`, wait up to 5 s for the boot lookup that finds one (`awaitHookNode`) and stamp the answer on the session (`nodeOnPathAtSpawn`). A session on a host or in a WSL distro does not wait. See [Windows](../../platforms/windows.md)
      - Spawn the PTY in the `kangentic-pty-host` utility process (`PtyHostClient.spawn`; node-pty
        runs only there, see [PTY host](crash-recovery.md#pty-host)). The host reads the carry-over before it drops
        the task's earlier sessions. A Windows ConPTY whose output never connected is spawned once more
@@ -277,7 +278,7 @@ command, and then "Didn't start" with the tip "The agent never reported that it 
 
 ## Queue
 
-- Configurable max concurrent sessions (`config.agent.maxConcurrentSessions`, config default: 8). `SessionManager` builds its `SessionQueue` with that same default, and the configured value is applied through `setMaxConcurrent()` when config loads at startup. Every reader goes through `agentSessionCap`, which returns null while `config.agent.maxConcurrentSessionsEnabled` is off; `setMaxConcurrent(null)` is no limit (`Infinity` inside the queue only).
+- Configurable max concurrent sessions (`config.agent.maxConcurrentSessions`, config default: 8). `SessionManager` builds its `SessionQueue` with that same default, and the configured value is applied through `setMaxConcurrent()` when config loads at startup. Every reader goes through `agentSessionCap`, which returns null while `config.agent.maxConcurrentSessionsEnabled` is off; `setMaxConcurrent(null)` is no limit (`Infinity` inside the queue and from `getFreeAgentSlots`, never on a wire).
 - When the limit is reached, the session receives a `queued` status placeholder. A shell pane is exempt: it runs no agent, so no agent limit holds it.
 - When a running session exits or is suspended, `notifySlotFreed()` promotes the next queued entry.
 - Reentrancy-safe: a `_processing` flag prevents concurrent promotion, and a `_dirty` flag ensures re-iteration if the queue changed during a spawn await.
