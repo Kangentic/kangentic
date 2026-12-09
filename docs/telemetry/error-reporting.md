@@ -1934,7 +1934,7 @@ in one Sentry org, one triage surface.
   | `stage` | Fires when | Error name |
   |---|---|---|
   | `preflight` | A worktree, checkout, session folder or adapter step failed before any PTY, or a Command Terminal, workflow agent or startup recovery start threw | `AgentLaunchPreflightError` |
-  | `pty_spawn` | The shell did not spawn, or a spawn on an SSH host failed at its registration or its PTY spawn there (`remote_step`). Its `source` stays `pty_spawn` | `PtyOutputNotConnectedError`, `PtyHostTimeoutError`, `PtyHostExitedError`, `RemoteSpawnRefusedLiveError` or `RemoteSpawnRefusedRetiringError` (below), or the plain `Error` every earlier issue was grouped on |
+  | `pty_spawn` | The shell did not spawn, or a spawn on an SSH host failed at its registration or its PTY spawn there (`remote_step`). Its `source` stays `pty_spawn` | `PtyOutputNotConnectedError`, `PtyHostTimeoutError`, `PtyHostExitedError`, `RemoteSpawnRefusedLiveError`, `RemoteSpawnRefusedRetiringError` or `RemoteHostNoAnswerError` (below), or the plain `Error` every earlier issue was grouped on |
   | `shell_exit` | The shell exited on its own with no sign the agent ran | `AgentLaunchShellExitError` |
   | `never_started` | The sweep, or a timer where the sweep cannot judge, found no agent and no sign one ran; or a launch on an SSH host whose adapter reports its start and whose output named its cause; or a never-captured launch whose shell never ran the typed line, whose agent showed no sign of its own and that is still running at the ceiling (`judge` `id_ceiling`, sent from the `agent_session_id` report) | `AgentLaunchNeverStartedError` |
   | `agent_exited` | A CLI named its own startup failure (`describeStartupFailure`), or a never-captured session's agent ran, then ended on its own under a minute later, or later with output that names a failure, with no prompt, no session store and no deliberate kill, or a never-captured session's settled print, read before any stop, showed its agent exited (`other_from` `agent_exited`) with no prompt, nothing typed into it and no session store (cause `no_conversation`, sent from the `agent_session_id` report with its tags, the launch tags below, `output_class`, `other_from`, `exit_code` and `exit_by`). For a shell the agent-absence sweep retired, the agent's end is the shell's last output, since the sweep can kill it minutes later. A session whose launch already reported sends no capture report | `AgentLaunchAgentExitedError` |
@@ -2246,7 +2246,13 @@ in one Sentry org, one triage surface.
   `link_state` (main's own view of the link over the wait, from the `remote-link` events it hears:
   `connected` throughout, `dropped` and back, `down` at the end, or `unknown` with no report yet), and
   `errno: HOST_NO_ANSWER` from the code. `link_state` checks the link's own split: a `down` on a
-  `HOST_NO_ANSWER` event would say the split is wrong. DESKTOP-4N's newest 0.64.0 event was a `HostRequestUnansweredError`
+  `HOST_NO_ANSWER` event would say the split is wrong. The same wait at a host step of the spawn
+  (the relay's registration, or the spawn on the host) reaches `recordSpawnFailure` at `pty_spawn`,
+  which sends the same `host_method`, `ran_for` and `link_state` under the cause `host_no_answer`,
+  as a `RemoteHostNoAnswerError` from its own line with a fixed message, and keeps its `app_error`
+  count. Sentry DESKTOP-78, a `writeFiles` registration at startup recovery, read `other` with none
+  of them and grouped with every plain spawn failure (`isHostNoAnswerError` matches it by name and
+  code). DESKTOP-4N's newest 0.64.0 event was a `HostRequestUnansweredError`
   at `worktree_other`, and its breadcrumbs show the host timing out other requests in the minutes
   before it, so it was most likely that wait, which still files. The remote worktree create already
   waits 240 s (`CREATE_TIMEOUT_MS`), so no wait changed. It is not every `isExpectedFailure` class:

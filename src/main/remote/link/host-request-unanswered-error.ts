@@ -31,6 +31,9 @@ const CODE_OF_REASON: Readonly<Record<HostRequestUnansweredReason, string>> = {
   no_answer: 'HOST_NO_ANSWER',
 };
 
+/** The code of a request whose wait ran out on a link that was up, for a report that names it as its `errno`. */
+export const HOST_NO_ANSWER_CODE = CODE_OF_REASON.no_answer;
+
 export class HostRequestUnansweredError extends Error {
   readonly code: string;
 
@@ -55,6 +58,17 @@ export function isHostLinkStoppedError(error: unknown): boolean {
  */
 export function isHostLinkDownError(error: unknown): boolean {
   return hasUnansweredCode(error, CODE_OF_REASON.link_down);
+}
+
+/**
+ * True for a request whose wait ran out on a link that was up for most of it, bare or as the `cause`
+ * of a wrapper, read by name and code like `isHostLinkStoppedError`. It is the one unanswered outcome
+ * that is filed: a host too slow for its wait is ours to look at.
+ */
+export function isHostNoAnswerError(error: unknown): boolean {
+  if (hasUnansweredCode(error, CODE_OF_REASON.no_answer)) return true;
+  const cause = (error as { cause?: unknown } | null | undefined)?.cause;
+  return cause !== undefined && cause !== error && hasUnansweredCode(cause, CODE_OF_REASON.no_answer);
 }
 
 function hasUnansweredCode(error: unknown, code: string): boolean {

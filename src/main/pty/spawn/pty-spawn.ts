@@ -8,8 +8,9 @@ import { redactPaths } from '../../../shared/error-reporting/sentry-breadcrumbs'
 import { parseWslShellSpec } from '../process-tag/task-process-tag';
 import { childProcessEnv } from '../../shared/child-env';
 import { PTY_OUTPUT_NOT_CONNECTED_CODE } from '../host/root-pid-gate';
-import { claimLaunchReport, ptyHostRequestTags, sendAtOutcome, settledPtyHostTimeoutTags, shellLabelOf, type LaunchTags } from '../agent-launch-report';
+import { claimLaunchReport, hostRequestWaitTags, ptyHostRequestTags, sendAtOutcome, settledPtyHostTimeoutTags, shellLabelOf, type LaunchTags } from '../agent-launch-report';
 import { hostRequestCauseOf } from '../host/pty-host-request-errors';
+import { HOST_NO_ANSWER_CODE, isHostNoAnswerError } from '../../remote/link/host-request-unanswered-error';
 import { SPAWN_REFUSED_LIVE_CODE, SPAWN_REFUSED_RETIRING_CODE } from '../../remote/protocol/messages';
 import { liveRefusalOf } from '../../remote/live-spawn-refusal';
 import { ranForBucket } from '../../analytics/handled-report';
@@ -394,6 +395,13 @@ const HOST_REFUSAL_MESSAGES: Partial<Record<SpawnFailureKind, { message: string;
 };
 
 /**
+ * The fixed message and name of a host step whose request got no answer on a link that was up
+ * (`HOST_NO_ANSWER`). Its own name, because `HostRequestUnansweredError` is an expected class and
+ * would be skipped.
+ */
+const REMOTE_HOST_NO_ANSWER = { message: 'A host request got no answer within its wait', errorName: 'RemoteHostNoAnswerError' };
+
+/**
  * Emit the spawn-failure analytics event. Split from diagnose so tests
  * of diagnose don't need to mock analytics.
  */
@@ -406,7 +414,10 @@ export function recordSpawnFailure(params: {
   remoteLinkRefusal?: boolean;
   /** Set for a spawn on an SSH host: the call that failed there. */
   remoteStep?: RemoteSpawnStep;
-  /** The thrown error, read for a pty host request that got no answer (`hostRequestCauseOf`). */
+  /**
+   * The thrown error, read for a pty host request that got no answer (`hostRequestCauseOf`), and at
+   * a host step for a host request that got none on a link that was up (`isHostNoAnswerError`).
+   */
   error?: unknown;
 }): void {
   // A host spawn's file is the host-login placeholder, which the shell list would read as `other`.
@@ -441,12 +452,17 @@ export function recordSpawnFailure(params: {
   // A pty host that did not answer the spawn, or exited first, is not a spawn
   // node-pty refused, so it gets its own cause (Sentry DESKTOP-69 read `other`).
   const hostCause = hostRequestCauseOf(params.error);
+  // A host step (the relay's registration, the spawn) whose request waited out its wait on a link
+  // that was up. It gets its own cause and the wait's facts, as at `preflight` (Sentry DESKTOP-78
+  // read `other` with neither). A link that was down or stopped never reaches here: it is a refusal.
+  // A pty host timeout or exit keeps its own cause and its report at the outcome.
+  const hostNoAnswer = hostCause === null && params.remoteStep !== undefined && isHostNoAnswerError(params.error);
   // What became of a refusal beside a live PTY: whether a wait or a hangup cleared it, and for how long it was
   // settled. Only a refusal that still stood reaches here.
   const liveRefusal = params.diagnostic.kind === 'remote-refused-live' ? liveRefusalOf(params.error) : null;
   const tags = claimLaunchReport({
     stage: 'pty_spawn',
-    cause: hostCause ?? params.diagnostic.kind,
+    cause: hostCause ?? (hostNoAnswer ? 'host_no_answer' : params.diagnostic.kind),
     tags: {
       ...params.launchTags,
       shell,
@@ -455,6 +471,8 @@ export function recordSpawnFailure(params: {
       cwdExists: existsTag(params.diagnostic.cwdExists),
       ...(params.remoteStep ? { remote_step: params.remoteStep } : {}),
       ...ptyHostRequestTags(params.error),
+      // The code, even when a wrapper carries it as its `cause` and the diagnostic read none.
+      ...(hostNoAnswer ? { ...hostRequestWaitTags(params.error), errno: HOST_NO_ANSWER_CODE } : {}),
       ...(params.diagnostic.kind === 'remote-refused-live' ? { live_refusal: liveRefusal?.outcome ?? 'not_settled' } : {}),
       ...(liveRefusal ? { ran_for: ranForBucket(liveRefusal.ranForMs) } : {}),
     },
@@ -465,6 +483,13 @@ export function recordSpawnFailure(params: {
     const refused = new Error(hostRefusal.message);
     refused.name = hostRefusal.errorName;
     reportHandledError(refused, tags);
+    return;
+  }
+  if (hostNoAnswer) {
+    // Its own type and line, so it opens its own issue, with a fixed message.
+    const noAnswer = new Error(REMOTE_HOST_NO_ANSWER.message);
+    noAnswer.name = REMOTE_HOST_NO_ANSWER.errorName;
+    reportHandledError(noAnswer, tags);
     return;
   }
   // `redactPaths` runs first: `sanitizeErrorMessage` stops a Windows path at its

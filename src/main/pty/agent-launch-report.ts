@@ -768,8 +768,9 @@ const HOST_METHOD = /^[A-Za-z]{1,40}$/;
  * worktree create waits four), and the link's state over the wait as main heard it (`link_state`).
  * Sentry DESKTOP-4N's 0.64.0 event had none of them, and its 0.69.0 event could not say the link was
  * down: `link_state` is main's own view, a check on the link's split of a drop from a slow host.
+ * `recordSpawnFailure` sends the same tags for a host step's request at `pty_spawn` (Sentry DESKTOP-78).
  */
-function hostRequestWaitTags(error: unknown): Record<string, string> {
+export function hostRequestWaitTags(error: unknown): Record<string, string> {
   const wait = hostRequestWaitOf(error);
   if (!wait) return {};
   return {
