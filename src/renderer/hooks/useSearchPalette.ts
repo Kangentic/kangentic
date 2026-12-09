@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useKeybinding } from './useKeybinding';
+import { useConfigStore } from '../stores/config-store';
 
 /** Preserved across HMR so the search palette stays mounted during hot
  *  module replacement instead of resetting to closed. */
@@ -54,8 +55,10 @@ export function useSearchPalette(options: UseSearchPaletteOptions = {}) {
   }, []);
   const close = useCallback(() => setIsOpen(false), []);
 
-  // Ctrl/Cmd+Shift+F always toggles the palette.
+  // Ctrl/Cmd+Shift+F always toggles the palette. With Settings open it closes
+  // Settings first, as the rail's Find item does (`openFromChrome`).
   useKeybinding('search.togglePalette', () => {
+    if (useConfigStore.getState().leaveSettings() && isOpen) return;
     if (isOpen) close();
     else open();
   });
