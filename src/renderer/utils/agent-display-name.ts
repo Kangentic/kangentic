@@ -109,6 +109,12 @@ const AGENT_META: Record<string, AgentMeta> = {
     installUrl: 'https://kilo.ai/docs/cli',
     loginCommand: 'kilo auth login',
   },
+  hermes: {
+    display: 'Hermes Agent',
+    short: 'Hermes',
+    installUrl: 'https://hermes-agent.nousresearch.com/docs/getting-started/quickstart',
+    loginCommand: 'hermes setup',
+  },
 };
 
 /**

@@ -66,7 +66,7 @@ Post-spawn: handoff DB record updated with target session ID
 
 ## Session History File Locations
 
-Each agent adapter implements `locateSessionHistoryFile(agentSessionId, cwd)` to find the native session file. The full per-agent table (file patterns + lookup methods for all 15 supported adapters) lives in [Session History File Location](adapter-interface.md#session-history-file-location); maintained there as the single source of truth.
+Each agent adapter implements `locateSessionHistoryFile(agentSessionId, cwd)` to find the native session file. The full per-agent table (file patterns + lookup methods for all 17 supported adapters) lives in [Session History File Location](adapter-interface.md#session-history-file-location); maintained there as the single source of truth.
 
 ## Prompt Delivery
 
@@ -80,7 +80,7 @@ Read this file for context on what was done, decisions made, and current state.
 
 For a target agent that Kangentic's MCP server is wired into (any adapter that declares `kangenticMcp`, not only Claude), it also appends: "You can also use the `kangentic_get_session_history` MCP tool to read the prior session content directly."
 
-When the source agent has no session file to point at (Cursor, Oz, Ollama and Goose return none, and Aider has none until it writes the session's `.aider.chat.history.<id>.md`), the prompt falls back to: "No session history file is available. Check `git log` for prior changes on this branch."
+When the source agent has no session file to point at (Cursor, Oz, Ollama, Goose and Hermes return none, and Aider has none until it writes the session's `.aider.chat.history.<id>.md`), the prompt falls back to: "No session history file is available. Check `git log` for prior changes on this branch."
 
 The prompt is built entirely by `buildSessionHistoryReference()` with no per-adapter customization needed.
 
@@ -102,7 +102,7 @@ Handoff records are stored in the `handoffs` table for audit trail:
 
 ## MCP Access
 
-Claude Code sessions can access handoff metadata via the `kangentic_get_handoff_context` MCP tool, which returns the session history file path and handoff metadata. The `kangentic_get_transcript` tool provides structured access to session transcripts for Claude, Droid, Codex, Gemini, Qwen, Kimi, OpenCode, Kilo, Grok, Antigravity, Cursor, Copilot, and Goose sessions, and for Aider from the session's own chat history file (other agents fall back to raw scrollback). See [Session tools](../mcp-server/session-tools.md) for details.
+Claude Code sessions can access handoff metadata via the `kangentic_get_handoff_context` MCP tool, which returns the session history file path and handoff metadata. The `kangentic_get_transcript` tool provides structured access to session transcripts for Claude, Droid, Codex, Gemini, Qwen, Kimi, OpenCode, Kilo, Grok, Antigravity, Cursor, Copilot, Goose, and Hermes sessions, and for Aider from the session's own chat history file (other agents fall back to raw scrollback). See [Session tools](../mcp-server/session-tools.md) for details.
 
 ## Disabling Session History Passthrough
 

@@ -20,9 +20,11 @@ import { resolveProjectDefaultBaseBranch } from '../helpers/default-base-branch'
 import { trackFeatureUsed } from '../../analytics/usage';
 import { agentRegistry } from '../../agent/agent-registry';
 import { AgentCliNotFoundError } from '../../agent/shared/agent-cli-not-found';
+import { confirmResumeTarget } from '../../agent/shared/confirm-resume-target';
 import { resolveShimLaunch } from '../../agent/shared/shim-launch';
 import { isSameCliPlace, shellForTarget, toStoredCliTarget } from '../../agent/shared/cli-target';
 import { resolveBrowserAutomationConfig } from '../../browser/browser-automation-config';
+import { resolveTerminalBackground } from '../../../shared/terminal/terminal-background';
 import { canResumeConversationById } from '../../agent/shared/workflow-agent-capability';
 import { resolveFreshAgentSessionId } from '../../agent/shared/fresh-agent-session-id';
 import { resolveSavedPromptMessage, sendBoardPromptToCommandTerminal } from '../../board-prompts/send-board-prompt';
@@ -439,6 +441,7 @@ export async function startCommandTerminal(
       shell,
       mcpServerEnabled: config.mcpServer.enabled,
       browserAutomationEnabled: resolveBrowserAutomationConfig(config.browserAutomation).enabled,
+      terminalBackground: resolveTerminalBackground(config.terminal?.colors),
       // Names the caller, as a task's spawn does (`prepare-spawn.ts`), so the
       // MCP server can tell this terminal's agent from a human client: it
       // resolves to the terminal's slot (`resolveMcpCaller`), which keys its
@@ -510,6 +513,7 @@ export async function startCommandTerminal(
       commandOptions.sessionId = createdAgentSessionId;
       commandOptions.resume = false;
     }
+    if (commandOptions.resume && adapter.runtime?.confirmResumeTarget) await confirmResumeTarget(adapter, commandOptions);
     const command = adapter.buildCommand(commandOptions);
 
     let extraEnv: Record<string, string> | null;

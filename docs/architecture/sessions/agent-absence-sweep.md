@@ -533,7 +533,7 @@ holds an id. See
 
 **Which agents can report this.** Only Claude and Droid declare `reportsAgentStart`. The flag is
 static and read at spawn, so it has to hold for every way an adapter launches, print and resume
-included, and a wrong `true` pauses a healthy task. Audited over all 16 adapters:
+included, and a wrong `true` pauses a healthy task. Audited over all 17 adapters:
 
 | Adapters | Why not |
 |---|---|
@@ -543,6 +543,7 @@ included, and a wrong `true` pauses a healthy task. Audited over all 16 adapters
 | `antigravity`, `codex`, `copilot`, `grok`, `qwen-code` | A print launch has no TUI, and its hooks are unmeasured, or skipped in an untrusted folder |
 | `opencode` | Closest: always a TUI locally. A remote attach and a resumed launch are unmeasured |
 | `kilo` | Same TUI and plugin as `opencode`, with the same unmeasured remote attach and resume |
+| `hermes` | Its signed session ID is the only signal, and it is measured on macOS only |
 
 Droid's flag rests on a hook measured in `droid exec`, not in a signed-in TUI. It stays, because its
 session file gives it a second signal: the id the poll finds counts as evidence, so a run whose hook

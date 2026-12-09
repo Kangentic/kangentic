@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: Agent adapter interface
-description: The AgentAdapter methods and required properties, the sixteen-agent matrix of resume flags and MCP delivery, which agents may take their first prompt typed, agent resolution order, per-agent first-output and exit key sequences, session history file locations, the launch overlay lift, and the task_xml prompt template.
+description: The AgentAdapter methods and required properties, the seventeen-agent matrix of resume flags and MCP delivery, which agents may take their first prompt typed, agent resolution order, per-agent first-output and exit key sequences, session history file locations, the launch overlay lift, and the task_xml prompt template.
 tags: [agents, adapters]
 sources:
   - resource: src/main/agent/agent-adapter.ts
@@ -15,7 +15,7 @@ sources:
 ---
 # Agent adapter interface
 
-Kangentic supports sixteen AI coding agents: Claude Code, Codex CLI, Gemini CLI, Antigravity CLI, Qwen Code, Cursor CLI, GitHub Copilot CLI, OpenCode, Kilo CLI, Aider, Oz CLI (Warp), Kimi Code, Droid, Ollama, Grok Build, and Goose CLI. Each agent is wrapped behind a common `AgentAdapter` interface that handles CLI detection, command building, permission mapping, session lifecycle hooks, and cross-agent handoff. This concept covers the shared contract. Each agent's own details are in its concept in this folder, listed in the [index](index.md).
+Kangentic supports seventeen AI coding agents: Claude Code, Codex CLI, Gemini CLI, Antigravity CLI, Qwen Code, Cursor CLI, GitHub Copilot CLI, OpenCode, Kilo CLI, Aider, Oz CLI (Warp), Kimi Code, Droid, Ollama, Grok Build, Goose CLI, and Hermes Agent. Each agent is wrapped behind a common `AgentAdapter` interface that handles CLI detection, command building, permission mapping, session lifecycle hooks, and cross-agent handoff. This concept covers the shared contract. Each agent's own details are in its concept in this folder, listed in the [index](index.md).
 
 ## Agent Adapter Interface
 
@@ -42,7 +42,7 @@ The optional members, methods included (`discoverCapabilities`, `getExitSequence
 
 | Property | Type | Purpose |
 |----------|------|---------|
-| `name` | `string` | Unique identifier (`'claude'`, `'codex'`, `'gemini'`, `'qwen'`, `'cursor'`, `'copilot'`, `'opencode'`, `'aider'`, `'warp'`, `'kimi'`, `'droid'`, `'ollama'`, `'grok'`, `'antigravity'`, `'goose'`, `'kilo'`) |
+| `name` | `string` | Unique identifier (`'claude'`, `'codex'`, `'gemini'`, `'qwen'`, `'cursor'`, `'copilot'`, `'opencode'`, `'aider'`, `'warp'`, `'kimi'`, `'droid'`, `'ollama'`, `'grok'`, `'antigravity'`, `'goose'`, `'kilo'`, `'hermes'`) |
 | `displayName` | `string` | Human-readable product name |
 | `sessionType` | `SessionRecord['session_type']` | Value stored in the sessions DB table |
 | `supportsCallerSessionId` | `boolean` | True when the CLI accepts a caller-supplied session ID via `--session-id` (Claude, Qwen, Copilot and Gemini, among others), or when the caller's id names the conversation some other way (Aider: the id names its chat history file, see [Aider](aider.md#chat-history-and-resume)). When false, Kangentic captures the agent's own ID via `runtime.sessionId` for `--resume`, or, for an adapter with `createSessionId` (Cursor's `create-chat`), asks the CLI for an ID before a fresh start. See `createSessionId` and `reportsLaunchSessionId` in [optional-properties.md](optional-properties.md). |
@@ -71,6 +71,7 @@ The optional members, methods included (`discoverCapabilities`, `getExitSequence
 | Grok Build | `grok-adapter.ts` | `grok` | `--session-id <uuid>` (caller-owned) / `--resume <id>` | `typed` | Yes (events.jsonl via Claude-compatible hooks; usage from `updates.jsonl` tail on 1.x, occupancy and model from the TUI status bar on 2.x) | No (wholly-owned `.grok/hooks/kangentic.json` + `.grok/config.toml` sentinel block) | `[mcp_servers.kangentic]` block in `<cwd>/.grok/config.toml` with `${VAR}` env refs + `buildEnv` URL/token | Yes (`~/.grok/trusted_folders.toml`, cascades from project root) |
 | Antigravity CLI | `antigravity-adapter.ts` | `agy` | `--conversation <id>` | `command-line` | Yes (events.jsonl via `.agents/hooks.json`, plus status.json from a per-session status line when `--help` lists `--settings`) | Yes (`.agents/hooks.json`, named-hook merge; a per-session `--settings` file that carries the status line and the saved trust and guard keys) | Workspace plugin `.agents/plugins/kangentic/` (`serverUrl` + token header) | Yes (`trustedWorkspaces` in `~/.gemini/antigravity-cli/settings.json`) |
 | Goose CLI | `goose-adapter.ts` | `goose` | `-r -n <name>` (caller-owned name) | `command-line` | Yes (events.jsonl via the `.agents/plugins/kangentic-goose/` hook plugin; usage from `sessions.db`; built from Goose's docs) | No (wholly-owned plugin folder) | Not wired | No |
+| Hermes Agent | `hermes-adapter.ts` | `hermes` | `chat --cli --resume <id>` (captured) | `command-line` | Terminal activity and turn ends (OSC 7501), signed ID (OSC 7577), history and usage from SQLite | No | Disabled, see [gateway limits](hermes-agent.md#gateway-and-platform-limits) | No |
 
 The Resume Prompt column is `resumePromptDelivery`. A `command-line` agent's resume command
 carries the message (a column's message, a plan continuation, a handoff pointer, held messages).
@@ -128,6 +129,7 @@ no prompt in a fresh git repository on Windows (120 by 32 cells), watching for 1
 | Not declared | Codex, OpenCode, Copilot, Grok, Antigravity, Qwen | Each entered the alternate screen within 2.3 s and drew its boot screens inside it: Codex's sign-in, OpenCode's update offer, a selection menu over Copilot's input box, Grok's data-sharing opt-in, Antigravity's sign-in and folder trust. Qwen showed none in the run, but draws nothing before the alternate screen, so its recorded update and MCP approval screens are inside it too. Being in the alternate screen does not mean the input box is up |
 | Not declared | Kilo | Measured on 7.8.40: the alternate screen at 1.0 to 2.5 s. It is OpenCode 1's TUI, whose update offer draws inside it |
 | Not declared yet | Goose | Opens `goose session` with no prompt; not installed where the others were measured |
+| Not declared | Hermes Agent | The classic CLI accepts the opening prompt on its launch command. |
 | Not declared | Aider | `--message` sends one message and exits; without it Aider is an interactive chat, a different run |
 | Not declared | Cursor | With a prompt, only its `default`, `acceptEdits` and `plan` modes are interactive, and every other mode is a `stream-json` print run. With none, every mode opens its session screen, so the mode it runs in changes with the prompt. That promptless launch has not been measured |
 | Not declared | Ollama | A prompt is one turn that exits; without one `ollama run` opens a REPL |
@@ -194,6 +196,7 @@ below for what does.
 | Grok Build | `\x1b[?25l` (cursor hide) | Rust alt-screen TUI; the cursor-hide arrives in the very first output chunk, before the alt-screen switch (verified via node-pty against grok 1.0.0) |
 | Antigravity CLI | `data.length > 0` | First paint (logo + welcome banner) arrives as one plain-text burst well under a second after spawn (verified against agy 1.1.13) |
 | Goose CLI | `data.length > 0` | Streams output immediately (no alternate screen buffer) |
+| Hermes Agent | `data.length > 0` | The classic CLI starts writing before the launch has settled. |
 
 **A detector match is never proof the agent is running.** A shell can emit the same escape
 during its own startup: the startup frame of pwsh 7.6 and of Windows PowerShell carries
@@ -273,6 +276,7 @@ An adapter whose `consoleCloseIsGraceful(platform)` answers true is never typed 
 | Grok Build | `Ctrl+C`, `/quit` | `/quit` exits cleanly (probe-verified exit 0) and prints the conversation dump that transcript cleanup anchors on |
 | Antigravity CLI | `Ctrl+C`, `Ctrl+C` | First Ctrl+C prints "press ctrl+c again to exit" (or cancels a running turn); the second exits gracefully, printing the `agy --conversation=<uuid>` resume summary (the fromOutput capture source) and flushing `cache/last_conversations.json`. Measured on 1.1.13. The CLI reference now lists `/exit` (alias `/quit`), unmeasured, so the pair stays |
 | Goose CLI | `Ctrl+C`, `/exit` | Goose's Ctrl+C is contextual: it clears the line if text is entered, interrupts the request if one is processing, and exits only when the line is already empty. A kill usually lands mid-turn, where Ctrl+C alone only interrupts, so the explicit `/exit` is what ends the session before the teardown grace expires |
+| Hermes Agent | `Esc`, `Ctrl+C`, pause, `Ctrl+C` | Interrupts the turn before closing the viewer. The sequence has no Enter, so it cannot submit an approval. |
 
 A sequence that ends in Enter can answer an open permission prompt: Claude's old `\x03` + `/exit\r` approved the pending tool, because the Enter landed on the highlighted Yes. `scripts/probe-agent-dialog-exit.js` checks the other agents for that, by typing each one's sequence into its own shell-command prompt. Measured 2026-10-19 on Windows:
 
@@ -302,6 +306,7 @@ During cross-agent handoff, each adapter's `locateSessionHistoryFile()` finds th
 | Grok Build | `$GROK_HOME` (else `~/.grok`) `/agent-host/projects/<slug>/agent-transcripts/<sessionId>/<sessionId>.jsonl` when that 2.x file exists, else `/sessions/<encodeURIComponent(cwd)>/<sessionId>/chat_history.jsonl` | Deterministic path construction (session id is caller-owned via `-s`) plus a strict existence check, scoped to the given cwd (the `resume-cwd-migration` reachability gate depends on a cross-cwd match NOT counting). 2.x wins when both generations are on disk. It names the transcript `parseTranscriptWindow` walks, so the index, archive and message trail offset the right file. The attach-time `runtime.sessionHistory.locate` tails `updates.jsonl` for 1.x telemetry instead, and additionally polls ~60s and falls back to a sessions-root scan for encoding mismatches. Off for an SSH host. |
 | Antigravity CLI | `~/.gemini/antigravity-cli/brain/<conversationId>/.system_generated/logs/transcript.jsonl` | Direct path computation from the conversation id, with a short existence poll (the transcript appears when the first turn starts). For an SSH place, the mirrored copy of the host's file once it has arrived |
 | Goose CLI | `<data dir>/sessions/sessions.db` (SQLite, shared by every session) | Returns null for a local session: no file is this session's own. For an SSH place it returns `<mirror>/.kangentic/transcripts/goose/<id>.json` once the host's export has arrived. The transcript methods read the database by the caller-supplied `--name` instead, and resume rides on that name |
+| Hermes Agent | `state.db` in the active Hermes profile (SQLite, shared by every session) | The locator returns null. The transcript reader selects a conversation by its captured ID. |
 
 ## Prompt Templates
 

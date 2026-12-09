@@ -52,6 +52,7 @@ const COMMAND_LINE_FIRST_PROMPT: Record<string, string> = {
   droid: `${NEVER_ENTERS_ALTERNATE_SCREEN} (its sign-in is drawn on the main screen)`,
   gemini: `${NEVER_ENTERS_ALTERNATE_SCREEN} (its folder trust is drawn on the main screen)`,
   goose: 'not installed where this was measured; interactive with no prompt, but its first screen is unconfirmed',
+  hermes: 'classic chat may show provider setup or hook consent before it takes typed input; a query seeds the first turn',
   grok: `${BOOT_SCREEN_INSIDE_ALTERNATE_SCREEN} (its data-sharing opt-in)`,
   kilo: `${BOOT_SCREEN_INSIDE_ALTERNATE_SCREEN} (measured on 7.8.40: the alternate screen at 1.0 to 2.5 s; it is OpenCode 1's TUI, whose update offer draws there)`,
   kimi: NEVER_ENTERS_ALTERNATE_SCREEN,

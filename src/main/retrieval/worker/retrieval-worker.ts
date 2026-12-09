@@ -26,6 +26,7 @@ import { createCheckpointPacer } from './checkpoint-pacing';
 import { checkpointRunner } from './checkpoint-runner';
 import { startEventLoopWatchdog } from '../../utility-process/event-loop-watchdog';
 import { installWriteBudget } from '../write-budget';
+import { setAgentStateReporter } from '../../agent/shared/agent-state-report';
 import { retrievalHandlers, type WorkerContext } from './methods';
 import { closedProjectFailure, projectClosedError } from './closed-projects';
 import { createWorkerAppNap, type WorkerAppNap } from './worker-app-nap';
@@ -89,6 +90,10 @@ function initialize(message: InitMessage): void {
     post,
   });
   if (message.appNapHeld) workerAppNap.applyHeld(true);
+  setAgentStateReporter((agent, code, error) => {
+    const { errorName, errorCode } = errorShapeOf(error);
+    post({ type: 'handledError', code, agent, errorName, errorCode: errorCode?.startsWith('SQLITE_') ? errorCode : undefined });
+  });
   configureProjectDbAccess({ projectsDir: message.projectsDir, migrate: false });
   // Checkpoints are PASSIVE and come from two places only: main's 5 s request
   // (checkpoint-driver.ts), which covers what the pty host writes, and the

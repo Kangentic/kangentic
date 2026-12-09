@@ -1,6 +1,7 @@
 import { LoaderCircle } from 'lucide-react';
 import { useConfigStore } from '../stores/config-store';
-import { resolveTerminalBackground, resolveTerminalForeground } from '../hooks/useTerminal';
+import { resolveTerminalForeground } from '../hooks/useTerminal';
+import { resolveTerminalBackground } from '../../shared/terminal/terminal-background';
 
 interface LaunchOverlayProps {
   label: string;

@@ -41,6 +41,7 @@ import { KimiAdapter } from '../../src/main/agent/adapters/kimi/kimi-adapter';
 import { DroidAdapter } from '../../src/main/agent/adapters/droid/droid-adapter';
 import { GrokAdapter } from '../../src/main/agent/adapters/grok/grok-adapter';
 import { AntigravityAdapter } from '../../src/main/agent/adapters/antigravity/antigravity-adapter';
+import { HermesAdapter } from '../../src/main/agent/adapters/hermes/hermes-adapter';
 import type { AgentAdapter, SpawnCommandOptions } from '../../src/main/agent/agent-adapter';
 import type { PermissionMode } from '../../src/shared/types';
 
@@ -118,17 +119,18 @@ function extractFlags(command: string): string[] {
 }
 
 /** Run `<cliPath> --help` and return stdout+stderr. */
-function readHelpText(cliPath: string): string {
+function readHelpText(cliPath: string, helpSubcommand?: string): string {
+  const args = helpSubcommand ? [helpSubcommand, '--help'] : ['--help'];
   try {
     if (process.platform === 'win32') {
-      return execSync(`"${cliPath}" --help`, {
+      return execSync(`"${cliPath}" ${args.join(' ')}`, {
         timeout: 5000,
         encoding: 'utf-8',
         windowsHide: true,
         maxBuffer: 1024 * 1024,
       });
     }
-    return execFileSync(cliPath, ['--help'], {
+    return execFileSync(cliPath, args, {
       timeout: 5000,
       encoding: 'utf-8',
       maxBuffer: 1024 * 1024,
@@ -170,6 +172,8 @@ function findUnknownFlags(
 interface ProbeAdapter {
   name: string;
   adapter: AgentAdapter;
+  helpSubcommand?: string;
+  sessionId?: string;
 }
 
 const ADAPTERS: ProbeAdapter[] = [
@@ -186,6 +190,7 @@ const ADAPTERS: ProbeAdapter[] = [
   { name: 'droid', adapter: new DroidAdapter() },
   { name: 'grok', adapter: new GrokAdapter() },
   { name: 'antigravity', adapter: new AntigravityAdapter() },
+  { name: 'hermes', adapter: new HermesAdapter(), helpSubcommand: 'chat', sessionId: `local-${'0'.repeat(64)}` },
 ];
 
 /**
@@ -293,7 +298,7 @@ function directoryHasFiles(root: string, pattern: RegExp, depth = 5): boolean {
 }
 
 describe('agent CLI validation (against live --help and disk state)', () => {
-  for (const { name, adapter } of ADAPTERS) {
+  for (const { name, adapter, helpSubcommand, sessionId } of ADAPTERS) {
     describe(name, () => {
       let cliPath: string | null = null;
       let helpText = '';
@@ -305,7 +310,7 @@ describe('agent CLI validation (against live --help and disk state)', () => {
           return;
         }
         cliPath = info.path;
-        helpText = readHelpText(cliPath);
+        helpText = readHelpText(cliPath, helpSubcommand);
         if (helpText.length === 0) {
           console.log(`[probe] ${name}: --help returned empty output; skipping`);
           cliPath = null;
@@ -334,7 +339,7 @@ describe('agent CLI validation (against live --help and disk state)', () => {
         const command = adapter.buildCommand(makeOptions({
           agentPath: cliPath,
           resume: true,
-          sessionId: '00000000-0000-0000-0000-000000000000',
+          sessionId: sessionId ?? '00000000-0000-0000-0000-000000000000',
         }));
         const unknown = findUnknownFlags(name, helpText, command);
         if (unknown.length > 0) {

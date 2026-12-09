@@ -66,6 +66,8 @@ import { ClaudeSessionHistoryParser } from '../../src/main/agent/adapters/claude
 import { QwenAdapter } from '../../src/main/agent/adapters/qwen-code/qwen-adapter';
 import { QwenSessionHistoryParser } from '../../src/main/agent/adapters/qwen-code/session-history-parser';
 import { traceTerminal } from '../../src/main/pty/terminal-trace';
+import { retrievalClient } from '../../src/main/retrieval/retrieval-client';
+import { HermesAdapter } from '../../src/main/agent/adapters/hermes/hermes-adapter';
 
 const claudeAdapter = new ClaudeAdapter();
 import { DEFAULT_CONFIG, EventType } from '../../src/shared/types';
@@ -147,6 +149,61 @@ beforeEach(() => {
 
 afterEach(() => {
   fs.rmSync(tmpDir, { recursive: true, force: true });
+});
+
+describe('turn-end confirmation', () => {
+  it('emits synchronously for an agent without a persisted-turn hook', async () => {
+    const manager = new SessionManager();
+    vi.mocked(pty.spawn).mockReturnValue(createMockPty().mockPty as unknown as pty.IPty);
+    const session = await manager.spawn({ taskId: 'sync-turn', command: '', cwd: tmpDir });
+    try {
+      const ended = vi.fn();
+      manager.on('turn-ended', ended);
+      turnEndCallbacks(manager).onTurnEnded(session.id, 100, 1);
+      expect(ended).toHaveBeenCalledOnce();
+    } finally {
+      await manager.suspend(session.id);
+    }
+  });
+
+  it.each([
+    ['confirmed', true, 'turn-ended'],
+    ['confirmed', false, null],
+    ['unconfirmed', true, null],
+    ['unreadable', true, 'turn-end-unreadable'],
+  ] as const)('handles %s with latest=%s', async (result, latest, expectedEvent) => {
+    const manager = new SessionManager();
+    vi.mocked(pty.spawn).mockReturnValue(createMockPty().mockPty as unknown as pty.IPty);
+    const session = await manager.spawn({ taskId: 'checked-turn', command: '', cwd: tmpDir, agentParser: new HermesAdapter() });
+    const call = vi.spyOn(retrievalClient, 'call').mockResolvedValueOnce(result);
+    const isLatest = vi.spyOn(manager, 'isLatestTurn').mockReturnValue(latest);
+    try {
+      const { registry } = manager as unknown as { registry: { get(id: string): { agentName: string; agentSessionId?: string } } };
+      Object.assign(registry.get(session.id), { agentName: 'hermes', agentSessionId: 'saved-conversation' });
+      const events: string[] = [];
+      const verifying = vi.fn();
+      manager.on('turn-end-verifying', verifying);
+      for (const name of ['turn-ended', 'turn-end-unreadable']) manager.on(name, () => events.push(name));
+      turnEndCallbacks(manager).onTurnEnded(session.id, 100, 1);
+      expect(verifying).toHaveBeenCalledWith(session.id);
+      expect(events).toEqual([]);
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      expect(call).toHaveBeenCalledWith('transcript.confirmTurnEnd', {
+        agentName: 'hermes', agentSessionId: 'saved-conversation', turnStartedAt: 100,
+      });
+      expect(events).toEqual(expectedEvent === null ? [] : [expectedEvent]);
+    } finally {
+      call.mockRestore();
+      isLatest.mockRestore();
+      await manager.suspend(session.id);
+    }
+  });
+
+  function turnEndCallbacks(manager: SessionManager) {
+    return (manager as unknown as { telemetry: { callbacks: {
+      onTurnEnded(sessionId: string, turnStartedAt: number, workSerial: number): void;
+    } } }).telemetry.callbacks;
+  }
 });
 
 // ---------------------------------------------------------------------------
@@ -2610,23 +2667,14 @@ describe('Synthetic session_end', () => {
 
     // Write a session_end event from Claude Code's hook
     appendEvent(eventsPath, { ts: Date.now(), type: EventType.SessionEnd });
-    await waitForWatcher();
-
-    const eventsBefore = manager.getEventsForSession(session.id);
-    const sessionEndCountBefore = eventsBefore.filter(
-      (event) => event.type === EventType.SessionEnd
-    ).length;
+    const sessionEndCount = () => manager.getEventsForSession(session.id)
+      .filter((event) => event.type === EventType.SessionEnd).length;
+    await vi.waitFor(() => expect(sessionEndCount()).toBe(1), { timeout: 3000 });
 
     await manager.suspend(session.id);
     spawnedSessionId = null;
 
-    const eventsAfter = manager.getEventsForSession(session.id);
-    const sessionEndCountAfter = eventsAfter.filter(
-      (event) => event.type === EventType.SessionEnd
-    ).length;
-
-    // Should not have added another session_end
-    expect(sessionEndCountAfter).toBe(sessionEndCountBefore);
+    expect(sessionEndCount()).toBe(1);
   });
 
   it('suspend creates event cache entry if none existed', async () => {

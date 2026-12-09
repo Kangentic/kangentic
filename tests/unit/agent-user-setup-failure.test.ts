@@ -64,6 +64,7 @@ const LOGIN_SENTENCES: ReadonlyArray<[string, string]> = [
   ['antigravity', "Error: authentication required. Run 'agy login' to log in."],
   ['antigravity', "Error: authentication required. Run 'agy login' to log in, then retry."],
   ['antigravity', 'Print mode: not logged in and no controlling terminal; cannot complete interactive login'],
+  ['hermes', 'Run setup now? [Y/n]'],
   ['cursor', "Error: Authentication required. Run 'cursor-agent login', pass --api-key/--auth-token, or set CURSOR_API_KEY/CURSOR_AUTH_TOKEN."],
   ['cursor', '⚠ Warning: The provided API key is invalid.'],
   ['droid', 'Not authenticated. Please log in using /login or set a valid FACTORY_API_KEY environment variable.'],
@@ -81,6 +82,11 @@ describe('a login failure the CLI names', () => {
   it.each(LOGIN_SENTENCES)('%s: %s', (agent, sentence) => {
     expect(identify(agent, shellRun(sentence))).toBe('login_required');
   });
+});
+
+it('Hermes names a resume refused because of a conflicting creation flag', () => {
+  const refusal = 'Error: Resume retains gateway session policy; creation overrides are unsupported on resume. -m/--model differs from this session\'s launch: resume without it and use /model after resuming to switch.';
+  expect(identify('hermes', shellRun(refusal))).toBe('bad_configuration');
 });
 
 describe('a repainted TUI frame, whose rows arrive as cursor moves', () => {

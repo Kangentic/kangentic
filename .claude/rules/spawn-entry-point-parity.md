@@ -145,6 +145,11 @@ contract was kept in sync across three files by prose comments alone.
   (`resolveBrowserAutomationConfig(config.browserAutomation).enabled`). While the Agent Browser is
   on it is the only browser an agent drives, and the Claude adapter turns that into
   `--append-system-prompt` text and `--no-chrome` (task #977). A site that leaves it out spawns with no policy and no sign.
+- Every resume awaits `confirmResumeTarget(<receiver>, options)` before building a command. The
+  engine's early launch uses the same builder but only starts a fresh conversation.
+- Every command passes the terminal background resolved from `config.terminal.colors`. Task
+  launches forward it through the transition engine's config. An adapter that sets its own
+  theme uses that background without asking the terminal to send a reply into the PTY.
 - **A command that cannot start is refused at the one place every spawn passes.** `performSpawn`
   asks `launchRefusal` (`typed-launch.ts`) before it has a PTY, ahead of the sibling drain, so no
   path needs a check of its own. It throws `AgentCommandTooLongError` for a command past its
@@ -200,7 +205,9 @@ contract was kept in sync across three files by prose comments alone.
   `rideHeldCarriedByReplay(` call outside `handlers/projects.ts` and the held-messages module
   that defines it, with a companion assertion that `projects.ts` still calls it, and (k) any `liftsIdlePause`
   reference outside `helpers/agent-spawn.ts` and `handlers/task-move.ts`, with a companion
-  assertion that the move path still passes it. That
+  assertion that the move path still passes it, and (l) any `<receiver>.buildCommand(` call site
+  without an earlier awaited resume check on that receiver or resolved `terminalBackground` in
+  its options. That
   scan proves line order, not control flow; the runtime ordering
   on the Command Terminal path is pinned separately by
   `tests/unit/transient-session-spawn-ensure-trust.test.ts`, which drives the handler and fails

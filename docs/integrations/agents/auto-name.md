@@ -46,6 +46,7 @@ Implementations live next to each adapter. The run's `cwd` is the shared answer 
 | Aider | (headless answer run only; summarize not wired) | n/a |
 | Ollama | (headless answer run only; summarize not wired) | n/a |
 | Goose CLI | Its answer run: `goose run -i - --no-session -q [--model]` with `GOOSE_MODE=chat` (no tools). Built from Goose's docs, not run against an installed Goose | stdin |
+| Hermes Agent | Unsupported | n/a |
 
 ## Configuration knobs
 

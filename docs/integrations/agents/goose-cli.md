@@ -113,7 +113,7 @@ No hook marks a wait on the user. From 1.56, Goose's CLI writes a program status
 ESC ] 7501 ; state=<state>[:kind=permission|question]:app=goose[:msg=<base64>] ESC \
 ```
 
-`state` is `idle`, `working`, `done`, `error`, `blocked` or `clear`, and `kind` rides only on `blocked`. Goose writes it only when stdout is a terminal and `GOOSE_CLI_PROGRAM_STATUS` is not turned off. `runtime.streamOutput` runs `GooseProgramStatusParser` (`program-status-parser.ts`) over the PTY output. The reading itself lives in `src/main/agent/shared/program-status-parser.ts`, which Codex's adapter configures with its own kinds (see [Codex CLI](codex-cli.md)); Goose's file holds only its kinds, its settled states and its carry limit. The parser holds a sequence split across chunks, and reports the waits only:
+`state` is `idle`, `working`, `done`, `error`, `blocked` or `clear`, and `kind` rides only on `blocked`. Goose writes it only when stdout is a terminal and `GOOSE_CLI_PROGRAM_STATUS` is not turned off. `runtime.streamOutput` runs `GooseProgramStatusParser` (`program-status-parser.ts`) over the PTY output. The reading itself lives in `src/main/agent/shared/program-status-parser.ts`, which Codex's adapter configures with its own kinds (see [Codex CLI](codex-cli.md)). Goose's file holds only its kinds, settled states and carry limit. [Hermes](hermes-agent.md) uses the same scanner to read both status and signed conversation IDs. The parser holds a sequence split across chunks, and reports the waits only:
 
 - `blocked` is the permission wait, `kind=question` a question and `kind=permission` an approval. A `blocked` with no kind is left unknown.
 - `working` after a wait writes the PTY tracker's own resume event (`prompt`, `PromptReason.PtyActivity`), which clears it.

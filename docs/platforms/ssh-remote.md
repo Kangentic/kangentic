@@ -275,6 +275,8 @@ A probe an agent's CLI answers (its hook trust, a chat id, a model list) runs on
 
 ## Agents
 
+Hermes Agent supports local execution. Its WSL and SSH launch targets are unsupported.
+
 All 15 adapters that declare `supportsWslCli` declare `remoteCliName` and run on a host. **None has been started by the app with its real CLI.** Each is covered by unit tests against a fake host. The one exception to "real" is transcripts: real Kimi Code, Goose, OpenCode, Codex, Gemini, Aider and Droid conversations have crossed the real helper and relay in Docker (see [Transcripts](#transcripts)), run from a test, not through a spawn, and an export has crossed a real `ssh` with the connection killed partway (`scripts/ssh-link-rig.mjs`, which CI runs). The mock CLIs of the first 14 have run on a real sshd in a Docker container through the real app (Kimi Code joined after that run, so it has only the unit tests). That run added the host over ssh with a password, made a remote project, and started tasks for 14 agents (eight at once in one host folder). It confirmed, for the agents that start there:
 
 - the agent runs on the host under the host program's own Node, and its trust, settings and MCP files are written there with hook paths of the host;

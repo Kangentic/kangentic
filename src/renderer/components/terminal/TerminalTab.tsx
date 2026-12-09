@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { resolveTerminalBackground, useTerminal } from '../../hooks/useTerminal';
+import { useTerminal } from '../../hooks/useTerminal';
+import { resolveTerminalBackground } from '../../../shared/terminal/terminal-background';
 import { useTerminalFileDrop } from '../../hooks/useTerminalFileDrop';
 import { FileDropOverlay } from './FileDropOverlay';
 import { TerminalFindBar } from './TerminalFindBar';

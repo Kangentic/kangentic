@@ -153,6 +153,7 @@ const {
   CARRIED_IN_TURN_REASON,
   AGENT_NOT_IDLE_REASON,
   NEEDS_OWNER_HOLD_REASON,
+  TURN_END_UNREADABLE_REASON,
 } = await import('../../src/main/automations/turn-end/turn-end-runner');
 const { markOwnCallSession } = await import('../../src/main/ipc/handlers/own-call-turn-wait');
 
@@ -344,6 +345,32 @@ describe('a turn end and the rows it may run', () => {
   const skippedRows = () => runs.listForTask(taskId).filter((run) => run.status === 'skipped' && run.type !== 'column_stopped');
   /** Each skip as [row id, reason], sorted, so a test pins which row got which reason and how many. */
   const skipPairs = () => skippedRows().map((run) => [run.automation_id, run.detail]).sort();
+
+  it('records an unreadable conversation once per visit without advancing the task or workflow', async () => {
+    hoisted.rows = [row()];
+    enterColumnAt(secondsAgo(30));
+    const unreadable = async () => {
+      sessionManager.emit('turn-end-unreadable', {
+        sessionId: SESSION_ID, taskId, projectId: PROJECT_ID, agentSessionId: 'agent-session-1',
+        isolatedSwimlaneId: null, turnStartedAt: Date.now(), workSerial: WORK_SERIAL, transcriptAnchor: null,
+      }, false);
+      await new Promise<void>((resolve) => setImmediate(resolve));
+    };
+
+    await unreadable();
+    await unreadable();
+    expect(skipPairs()).toEqual([[row().id, TURN_END_UNREADABLE_REASON]]);
+    enterColumnAt(secondsAgo(1));
+    // The second visit must start after the first recorded skip.
+    database.prepare('UPDATE automation_runs SET started_at = ? WHERE task_id = ?').run(secondsAgo(10), taskId);
+    await unreadable();
+    expect(skipPairs()).toEqual([
+      [row().id, TURN_END_UNREADABLE_REASON], [row().id, TURN_END_UNREADABLE_REASON],
+    ]);
+    expect(hoisted.waitForTurnCompletion).not.toHaveBeenCalled();
+    expect(hoisted.executeTransition).not.toHaveBeenCalled();
+    expect(hoisted.runWorkflowStep).not.toHaveBeenCalled();
+  });
 
   describe('the visit gate', () => {
     // Every mover but a plan approval: a drag, the agent moving its own task, a

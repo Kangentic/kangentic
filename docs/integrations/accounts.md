@@ -1113,6 +1113,7 @@ What ships is what was run on real accounts, or cannot touch a conversation:
 | Codex, Gemini CLI, Grok Build | Built, not enabled | Written from each CLI's source and docs. No second account was available to run them on. |
 | Qwen Code | Built, not enabled | A key file per account, from the bundle's source. Nothing was run. |
 | Kimi Code, Copilot, OpenCode, Goose, Antigravity, Ollama | Not built | See the end of this section. |
+| Hermes Agent | Unsupported | The CLI uses the active Hermes profile and its own provider credentials. |
 
 **Built, not enabled** means the declaration, its tests and its docs are in the tree
 (`adapters/<agent>/accounts.ts`) and the adapter does not declare `accounts`, so the agent has no

@@ -11,13 +11,18 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { AiderAdapter } from '../../src/main/agent/adapters/aider';
 import { GooseAdapter } from '../../src/main/agent/adapters/goose';
+import { HermesAdapter } from '../../src/main/agent/adapters/hermes';
 import { OllamaAdapter } from '../../src/main/agent/adapters/ollama';
 import { parseGooseVersion } from '../../src/main/agent/adapters/goose/detector';
 import { GooseProgramStatusParser } from '../../src/main/agent/adapters/goose/program-status-parser';
 import { parseOllamaModelList } from '../../src/main/agent/adapters/ollama/capability-discovery';
-import { EventType, IdleReason, PromptReason, type AdapterRuntimeStrategy } from '../../src/shared/types';
+import { EventType, IdleReason, PromptReason, type AdapterRuntimeStrategy, type ExitSequenceStep } from '../../src/shared/types';
 
 interface RunningMock {
   child: ChildProcessWithoutNullStreams;
@@ -77,8 +82,14 @@ function idleDetector(runtime: AdapterRuntimeStrategy): (data: string) => boolea
 }
 
 /** Write the adapter's exit sequence key by key, as the session layer does, and wait for the process to end. */
-async function typeExitSequence(mock: RunningMock, sequence: string[]): Promise<number | null> {
-  for (const keys of sequence) mock.child.stdin.write(keys);
+async function typeExitSequence(mock: RunningMock, sequence: ExitSequenceStep[]): Promise<number | null> {
+  for (const keys of sequence) {
+    if (typeof keys === 'string') {
+      if (!mock.child.stdin.destroyed) mock.child.stdin.write(keys);
+    } else {
+      await new Promise((resolve) => setTimeout(resolve, keys.delayMs));
+    }
+  }
   return mock.exited;
 }
 
@@ -163,6 +174,37 @@ describe('mock-goose', () => {
     const cleared = parser.parseTelemetry(mock.output().split('MOCK_GOOSE_WAITING:permission')[1] ?? '');
     expect(cleared?.events).toEqual([expect.objectContaining({ type: EventType.Prompt, detail: PromptReason.PtyActivity })]);
   });
+});
+
+it('mock-hermes emits a signed session and stores the finished turn before announcing it', async () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'kangentic-mock-hermes-'));
+  try {
+    const adapter = new HermesAdapter();
+    const token = 'kangentic-hermes-fixture-token-0001';
+    const mock = startMock('mock-hermes.js', ['chat', '--cli', '--query=Read the fixture'], {
+      HERMES_HOME: directory,
+      OSC7577_TOKEN: token,
+    });
+    await mock.waitForOutput((output) => output.includes('MOCK_HERMES_TURN_DONE'));
+    const result = adapter.runtime.streamOutput?.createParser({ OSC7577_TOKEN: token }).parseTelemetry(mock.output());
+    expect(result?.agentSessionId).toMatch(/^local-[a-f0-9]{64}$/);
+    expect(result?.events?.at(-1)?.type).toBe(EventType.Idle);
+    const database = new DatabaseSync(path.join(directory, 'state.db'), { readOnly: true });
+    try {
+      expect(database.prepare('SELECT role, content FROM messages WHERE session_id = ? ORDER BY id').all(result?.agentSessionId ?? '')).toEqual([
+        { role: 'user', content: 'Read the fixture' },
+        { role: 'assistant', content: 'Finished.\n\nVerdict: Pass' },
+      ]);
+      expect(database.prepare('SELECT intent, status, outcome FROM session_admissions WHERE target_session_id = ?').get(result?.agentSessionId ?? '')).toEqual({
+        intent: 'queue', status: 'terminal', outcome: 'completed',
+      });
+    } finally {
+      database.close();
+    }
+    expect(await typeExitSequence(mock, adapter.getExitSequence())).toBe(0);
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
 });
 
 describe('mock-ollama', () => {

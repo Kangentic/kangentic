@@ -42,6 +42,8 @@ import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import { app, utilityProcess, type UtilityProcess } from 'electron';
 import { PATHS } from '../config/paths';
+import { agentRegistry } from '../agent/agent-registry';
+import { isAgentStateFailureCode } from '../agent/shared/agent-state-report';
 import { recordRelayedSyncSpan } from '../diagnostics/event-loop-lag';
 import { recordRetrievalWriteHold } from '../diagnostics/sqlite-busy-holders';
 import { MAIN_TIMER_LATE_MS, lateTimerBucket } from '../utility-process/late-timer';
@@ -817,12 +819,16 @@ function reportFailedCall(method: RetrievalMethod, error: Error): void {
 
 const reportedWorkerFailures = new Set<string>();
 
-/** A failure the worker relayed by a fixed code (`HandledErrorMessage`), reported once per code per run. */
+/** A failure the worker relayed by a fixed code, reported once per code and agent per run. */
 function reportRetrievalWorkerFailure(message: Extract<FromWorkerMessage, { type: 'handledError' }>): void {
   // The worker's App Nap opt-out failed: every event says so, whatever main holds.
   if (RETRIEVAL_APP_NAP_FAILURE_CODES.has(message.code)) noteAppNapProcessFailure();
-  if (reportedWorkerFailures.has(message.code)) return;
-  reportedWorkerFailures.add(message.code);
+  const agent = message.agent;
+  const agentStateFailure = isAgentStateFailureCode(message.code);
+  if (agentStateFailure && (typeof agent !== 'string' || !agentRegistry.has(agent))) return;
+  const reportKey = agentStateFailure ? `${message.code}:${agent}` : message.code;
+  if (reportedWorkerFailures.has(reportKey)) return;
+  reportedWorkerFailures.add(reportKey);
   const error = new Error(`The retrieval worker reported ${message.code}`) as NodeJS.ErrnoException;
   error.name = message.errorName ?? 'Error';
   if (message.errorCode) error.code = message.errorCode;
@@ -830,6 +836,7 @@ function reportRetrievalWorkerFailure(message: Extract<FromWorkerMessage, { type
   // message, and the message itself never crossed the process line. Both are
   // checked here, since a type does not survive the wire.
   const tags: Record<string, string> = { code: message.code };
+  if (agentStateFailure && agent) tags.agent = agent;
   if (message.loadCause !== undefined) tags.load_cause = isVecLoadCause(message.loadCause) ? message.loadCause : 'other';
   if (typeof message.fileExists === 'boolean') tags.vec_file_exists = message.fileExists ? 'yes' : 'no';
   if (typeof message.dirExists === 'boolean') tags.vec_dir_exists = message.dirExists ? 'yes' : 'no';

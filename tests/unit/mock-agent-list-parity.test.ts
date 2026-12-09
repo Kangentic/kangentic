@@ -161,6 +161,14 @@ describe('mock-electron-api agents.list() fixture stays in sync with the agent r
     ).toEqual(expected);
   });
 
+  it("the mock Hermes entry offers the adapter's permission modes and free-form model field", async () => {
+    const adapter = agentRegistry.getOrThrow('hermes');
+    const mockEntry = (await readMockAgentList()).find((entry) => entry.name === 'hermes');
+    expect(mockEntry?.permissions).toEqual(adapter.permissions);
+    expect(mockEntry?.defaultPermission).toBe(adapter.defaultPermission);
+    expect(mockEntry?.capabilities?.supportsModelOverride).toBe(true);
+  });
+
   // Which agents Settings > Workflows offers is read off these two fields, so a
   // mock entry that drifts from its adapter leaves every UI spec offering a
   // different set of Workflow agents than the app does.

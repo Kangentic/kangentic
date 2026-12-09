@@ -47,6 +47,7 @@ export const README_KEEP = [
   'Goose CLI',
   'Grok Build',
   'Kilo CLI',
+  'Hermes Agent',
   'Kimi Code',
   'Warp (Oz CLI)',
   'Claude Desktop',

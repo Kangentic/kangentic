@@ -53,6 +53,7 @@ export const REPORTER_FUNCTIONS: readonly string[] = [
   'reportStopScriptFailure',
   'reportWorktreeRemovalFailure',
   'reportRetrievalWorkerFailure',
+  'reportAgentStateFailure',
   'reportEmbedInitFailure',
   'reportDictationFailure',
   'reportPrepareFailure',

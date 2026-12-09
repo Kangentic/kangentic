@@ -193,6 +193,21 @@ function collectReceiverCalls(methodName: string): ReceiverCall[] {
   return calls;
 }
 
+function findBuildSitesMissingLine(patternForSite: (site: ReceiverCall) => RegExp): string[] {
+  const buildSites = collectReceiverCalls('buildCommand');
+  expect(buildSites.length, 'expected at least one buildCommand( call site').toBeGreaterThan(0);
+  return buildSites.filter((site) => {
+    const lines = fs.readFileSync(path.join(REPO_ROOT, site.relativePath), 'utf-8').split('\n');
+    // A second build in a file cannot use the first one's setup as proof.
+    const previousSiteLine = Math.max(0, ...buildSites
+      .filter((other) => other.relativePath === site.relativePath && other.line < site.line)
+      .map((other) => other.line));
+    const pattern = patternForSite(site);
+    return !lines.slice(previousSiteLine, site.line - 1)
+      .some((line) => !isCommentLine(line) && pattern.test(line));
+  }).map((site) => site.location);
+}
+
 // `executeSingleAutomation` is in here with the two spawn sinks even though it
 // cannot spawn. It reaches the same engine from outside it, so leaving it
 // unscanned would mean a second public entry point growing its own callers
@@ -370,6 +385,16 @@ describe('spawn entry-point parity: every buildCommand site resolves the shim la
   });
 });
 
+describe('spawn entry-point parity: every buildCommand site verifies resumes', () => {
+  it('checks the resume target before building with the same adapter', () => {
+    const missing = findBuildSitesMissingLine(({ receiver }) => {
+      const escaped = receiver.replaceAll('$', '\\$');
+      return new RegExp(`\\bawait\\s+confirmResumeTarget\\s*\\(\\s*${escaped}\\s*,`);
+    });
+    expect(missing, `Resume target not checked before buildCommand(:\n${missing.join('\n')}\nSee ${RULE_FILE}.`).toEqual([]);
+  });
+});
+
 describe('spawn entry-point parity: every buildCommand site holds by session id and can release', () => {
   // An adapter that writes a file every session in a folder shares (Gemini's
   // settings, Cursor's mcp.json, ...) holds it under CommandOptions.ptySessionId,
@@ -383,24 +408,7 @@ describe('spawn entry-point parity: every buildCommand site holds by session id 
   const PROPERTY_LINE = /^\s*ptySessionId\s*[:,]/;
 
   it('every buildCommand( call site passes ptySessionId in its command options', () => {
-    const buildSites = collectReceiverCalls('buildCommand');
-    expect(buildSites.length, 'expected at least one buildCommand( call site').toBeGreaterThan(0);
-    // Each site looks only above itself and below the file's previous site, so a
-    // second site in a file cannot pass on the first one's property.
-    const missing = buildSites
-      .filter((site) => {
-        const lines = fs.readFileSync(path.join(REPO_ROOT, site.relativePath), 'utf-8').split('\n');
-        const previousSiteLine = Math.max(
-          0,
-          ...buildSites
-            .filter((other) => other.relativePath === site.relativePath && other.line < site.line)
-            .map((other) => other.line),
-        );
-        return !lines
-          .slice(previousSiteLine, site.line - 1)
-          .some((line) => !isCommentLine(line) && PROPERTY_LINE.test(line));
-      })
-      .map((site) => site.location);
+    const missing = findBuildSitesMissingLine(() => PROPERTY_LINE);
     expect(
       missing,
       `buildCommand( without a ptySessionId property in the command options above it:\n`
@@ -419,22 +427,7 @@ describe('spawn entry-point parity: every buildCommand site holds by session id 
     // engine's appConfig, which agent-spawn.ts reads from the config. A
     // literal `true` or `false` would pass a presence check and fail the user.
     const switchLine = /^\s*browserAutomationEnabled:\s*(?:resolveBrowserAutomationConfig\(|appConfig\.browserAutomationEnabled\b)/;
-    const buildSites = collectReceiverCalls('buildCommand');
-    expect(buildSites.length, 'expected at least one buildCommand( call site').toBeGreaterThan(0);
-    const missing = buildSites
-      .filter((site) => {
-        const lines = fs.readFileSync(path.join(REPO_ROOT, site.relativePath), 'utf-8').split('\n');
-        const previousSiteLine = Math.max(
-          0,
-          ...buildSites
-            .filter((other) => other.relativePath === site.relativePath && other.line < site.line)
-            .map((other) => other.line),
-        );
-        return !lines
-          .slice(previousSiteLine, site.line - 1)
-          .some((line) => !isCommentLine(line) && switchLine.test(line));
-      })
-      .map((site) => site.location);
+    const missing = findBuildSitesMissingLine(() => switchLine);
     expect(
       missing,
       `buildCommand( without a browserAutomationEnabled property in the command options above it:\n`
@@ -442,6 +435,13 @@ describe('spawn entry-point parity: every buildCommand site holds by session id 
         + `Pass resolveBrowserAutomationConfig(config.browserAutomation).enabled, so the agent gets `
         + `the browser policy while the Agent Browser is on. See ${RULE_FILE}.`,
     ).toEqual([]);
+  });
+
+  it('every buildCommand( call site passes the resolved terminalBackground', () => {
+    const backgroundLine = /^\s*terminalBackground:\s*(?:resolveTerminalBackground\(config\.terminal\??\.colors\)|appConfig\.terminalBackground\b)/;
+    const missing = findBuildSitesMissingLine(() => backgroundLine);
+    expect(missing, `Terminal background not resolved before buildCommand(:\n${missing.join('\n')}\nSee ${RULE_FILE}.`).toEqual([]);
+    expect(fileHasNonCommentCall('src/main/ipc/helpers/agent-spawn.ts', 'resolveTerminalBackground')).toBe(true);
   });
 
   it('every file with a buildCommand( call site also calls releaseCommandHold(', () => {

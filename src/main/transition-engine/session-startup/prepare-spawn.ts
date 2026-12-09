@@ -9,12 +9,14 @@ import type { AgentAdapter } from '../../agent/agent-adapter';
 import type { McpHttpServerHandle } from '../../agent/mcp-http-server';
 import { appendCallerSession } from '../../agent/mcp-http/caller-url';
 import { resolveBrowserAutomationConfig } from '../../browser/browser-automation-config';
+import { resolveTerminalBackground } from '../../../shared/terminal/terminal-background';
 import type { AppConfig, BoardProfile, PermissionMode, ResumeEvidenceSummary, SessionIdCreationOutcome, SessionRecord, SpawnRemote, StoredCliTarget, Swimlane, Task } from '../../../shared/types';
 import type { AgentAccountKind } from '../../../shared/agent/agent-accounts';
 import { pullHostFilesFor, pushHostFilesForSpawn, withHostFilePull, type HostFilePull } from '../../remote/host-file-sync';
 import { resolveSpawnCli } from '../../remote/remote-launch';
 import type { TaskRepository } from '../../db/repositories/task-repository';
 import { runSpawnPreamble, resolveEffectivePermissionMode, keepsSessionPermissionMode, projectModelDefaultsApply } from '../spawn-preamble';
+import { confirmResumeTarget } from '../../agent/shared/confirm-resume-target';
 import { applyProfileToLane, findTaskProfile } from '../column-strategy';
 import { sessionOutputPaths } from '../session-paths';
 import { notePlanApprovalSpawn, planSpawnNeedsBypass } from '../../plan-approval/plan-approval-spawns';
@@ -457,6 +459,7 @@ async function prepareSpawnWithPull(hostFilePull: HostFilePull, input: {
     shell,
     mcpServerEnabled: config.mcpServer?.enabled ?? true,
     browserAutomationEnabled: resolveBrowserAutomationConfig(config.browserAutomation).enabled,
+    terminalBackground: resolveTerminalBackground(config.terminal?.colors),
     // Carries this session's own id so the MCP server can identify the caller
     // (see appendCallerSession). Stamped, never looked up, so it cannot drift.
     mcpServerUrl: appendCallerSession(input.mcpServerHandle?.urlForProject(projectId), sessionRecordId),
@@ -502,6 +505,7 @@ async function prepareSpawnWithPull(hostFilePull: HostFilePull, input: {
     ),
   };
 
+  if (commandOptions.resume && adapter.runtime?.confirmResumeTarget) await confirmResumeTarget(adapter, commandOptions);
   const command = adapter.buildCommand(commandOptions);
   notePlanApprovalSpawn(sessionRecordId, { sessionDir, bypassAvailable });
   // A conversation made on an agent server for this spawn, which no caller will

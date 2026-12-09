@@ -15,6 +15,7 @@ import { getDevPortForTask } from '../../dev-ports/dev-port-allocator';
 import { agentRegistry } from '../../agent/agent-registry';
 import { placeOfRecord } from '../../agent/shared/cli-target';
 import { resolveBrowserAutomationConfig } from '../../browser/browser-automation-config';
+import { resolveTerminalBackground } from '../../../shared/terminal/terminal-background';
 import { buildSessionHistoryReference } from '../../agent/handoff/session-history-reference';
 import { DEFAULT_AGENT, NEVER_AUTO_SPAWN_ROLES } from '../../../shared/types';
 import type { Task, Swimlane, Project, AutoCommandMode, LaunchStartPath } from '../../../shared/types';
@@ -195,6 +196,7 @@ export function createTransitionEngine(
         gitConfig,
         mcpServerEnabled: config.mcpServer?.enabled ?? true,
         browserAutomationEnabled: resolveBrowserAutomationConfig(config.browserAutomation).enabled,
+        terminalBackground: resolveTerminalBackground(config.terminal?.colors),
         mcpServerUrl: context.mcpServerHandle?.urlForProject(projectId),
         mcpServerToken: context.mcpServerHandle?.token,
         defaultAgent: project?.default_agent ?? DEFAULT_AGENT,

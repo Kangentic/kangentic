@@ -9,7 +9,7 @@
  * to multiline mode. Dropping the option from any adapter regresses prompt
  * delivery for tasks with multi-line descriptions.
  *
- * Coverage: codex, aider, opencode, droid, warp, ollama, grok, antigravity.
+ * Coverage: codex, aider, opencode, droid, warp, ollama, grok, antigravity, hermes.
  * (claude, gemini, copilot, qwen-code are covered in their own test files. Kimi
  * Code is the opposite case: it takes no prompt on its command line, and its
  * test below holds the prompt off it.)
@@ -61,6 +61,7 @@ import { WarpAdapter } from '../../src/main/agent/adapters/warp';
 import { OllamaAdapter } from '../../src/main/agent/adapters/ollama';
 import { GrokCommandBuilder } from '../../src/main/agent/adapters/grok';
 import { AntigravityCommandBuilder } from '../../src/main/agent/adapters/antigravity';
+import { HermesAdapter } from '../../src/main/agent/adapters/hermes';
 
 // ---------------------------------------------------------------------------
 // Shared test data
@@ -82,6 +83,19 @@ const EXPECTED_FRAGMENT = '\n  <title>Fix login</title>';
 // ---------------------------------------------------------------------------
 
 describe('Adapter multiline prompt - regression guard for { multiline: true }', () => {
+  it('Hermes preserves newlines when the caller supplies no per-launch query file', () => {
+    const command = new HermesAdapter().buildCommand({
+      agentPath: '/usr/bin/hermes',
+      taskId: 'task-1',
+      cwd: '/project',
+      permissionMode: 'default',
+      shell: 'bash',
+      prompt: MULTILINE_XML,
+    });
+    expect(command).toContain('--query=');
+    expect(command).toContain(EXPECTED_FRAGMENT);
+  });
+
   it('CodexCommandBuilder preserves newlines in prompt under bash', () => {
     const builder = new CodexCommandBuilder();
     const command = builder.buildCodexCommand({

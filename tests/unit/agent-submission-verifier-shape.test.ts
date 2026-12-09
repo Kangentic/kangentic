@@ -129,6 +129,12 @@ const ADAPTER_CLASSES = [
     verifiesSlashSubmission: false, requiresAgentSessionId: true,
     reason: 'Kilo keeps OpenCode 1\'s session database, but its flush-on-submit timing was not measured on 7.8.40, so no verifier yet; slash input runs in the TUI and is never stored, as in OpenCode',
   },
+  {
+    name: 'hermes', importPath: '../../src/main/agent/adapters/hermes/hermes-adapter', className: 'HermesAdapter',
+    commandInjection: 'null', escalates: false,
+    verifiesSlashSubmission: true, requiresAgentSessionId: true,
+    reason: 'flush on submit for the gateway-owned SQLite history has not been measured',
+  },
 ] as const;
 
 function reasonFor(name: string): string {

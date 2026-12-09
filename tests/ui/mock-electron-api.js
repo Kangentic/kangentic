@@ -5439,6 +5439,16 @@
             ],
             defaultPermission: 'default',
           },
+          {
+            name: 'hermes', displayName: 'Hermes Agent', found: false, path: null, version: null,
+            // KEEP IN SYNC with HermesAdapter.permissions and model override.
+            permissions: [
+              { mode: 'default', label: 'Default' },
+              { mode: 'bypassPermissions', label: 'Bypass Permissions' },
+            ],
+            defaultPermission: 'default',
+            capabilities: { supportsModelOverride: true },
+          },
         ];
         var inventory = defaults.map(function (agent) {
           var override = overrides[agent.name];

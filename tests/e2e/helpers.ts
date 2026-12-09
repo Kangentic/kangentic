@@ -5,7 +5,7 @@ import os from 'node:os';
 import { execSync, spawn } from 'node:child_process';
 import type { Session, Swimlane, Task } from '../../src/shared/types';
 
-export type AgentName = 'claude' | 'codex' | 'gemini' | 'cursor' | 'warp' | 'opencode' | 'kimi' | 'qwen' | 'droid' | 'grok' | 'antigravity';
+export type AgentName = 'claude' | 'codex' | 'gemini' | 'cursor' | 'warp' | 'opencode' | 'kimi' | 'qwen' | 'droid' | 'grok' | 'antigravity' | 'hermes';
 
 // --- Test data isolation ---
 // Each test run uses its own data directory so E2E tests never pollute
@@ -278,7 +278,7 @@ export async function launchApp(options?: {
     }));
   }
 
-  const args = [mainEntry];
+  const args = [mainEntry, '--mute-audio'];
   if (options?.cwd) {
     args.push(`--cwd=${options.cwd}`);
   }
@@ -374,6 +374,8 @@ export async function launchApp(options?: {
           // The same for Codex: its trust entries, hooks and rollouts stay in the
           // run's data dir instead of the developer's real ~/.codex.
           CODEX_HOME: codexHomeForDataDir(dataDir),
+          // Both the Hermes mock and the transcript worker use this profile store.
+          HERMES_HOME: path.join(dataDir, 'hermes-home'),
         },
         colorScheme: 'dark',
       });

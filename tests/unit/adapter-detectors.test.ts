@@ -45,6 +45,7 @@ import { OpenCodeDetector } from '../../src/main/agent/adapters/opencode/detecto
 import { GooseDetector } from '../../src/main/agent/adapters/goose/detector';
 import { GrokDetector } from '../../src/main/agent/adapters/grok/detector';
 import { AntigravityDetector } from '../../src/main/agent/adapters/antigravity/detector';
+import { HermesDetector } from '../../src/main/agent/adapters/hermes/detector';
 import { WarpDetector } from '../../src/main/agent/adapters/warp/version-detector';
 import { AiderAdapter } from '../../src/main/agent/adapters/aider';
 import { KimiAdapter } from '../../src/main/agent/adapters/kimi';
@@ -90,6 +91,8 @@ const rows: DetectorRow[] = [
   { adapter: 'grok (another vendor answering)', create: () => new GrokDetector(), binary: 'grok', raw: 'codex-cli 0.128.0\n', version: null },
   { adapter: 'antigravity', create: () => new AntigravityDetector(), binary: 'agy', raw: '1.1.13\n', version: '1.1.13' },
   { adapter: 'antigravity (a tool answering on the same name)', create: () => new AntigravityDetector(), binary: 'agy', raw: 'agy: command not recognised\n', version: null },
+  { adapter: 'hermes', create: () => new HermesDetector(), binary: 'hermes', raw: 'Hermes Agent v0.23.6 (mock)\n', version: '0.23.6' },
+  { adapter: 'hermes (another tool answering on the same name)', create: () => new HermesDetector(), binary: 'hermes', raw: 'Hermes JavaScript engine 0.23.6\n', version: null },
   { adapter: 'warp', create: () => new WarpDetector(), binary: 'oz', raw: 'Warp version: Some("v0.2026.04.08.08.36.stable_02")\n', version: 'v0.2026.04.08.08.36.stable_02' },
   { adapter: 'aider', create: () => new AiderAdapter(), binary: 'aider', raw: 'aider 0.86.1\n', version: '0.86.1' },
   { adapter: 'kimi', create: () => new KimiAdapter(), binary: 'kimi', raw: '2.4.1\n', version: '2.4.1' },

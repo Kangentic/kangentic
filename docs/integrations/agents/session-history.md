@@ -384,6 +384,7 @@ behavior below is the resume contract.
 | Ollama | (no resume - `ollama run` has no CLI-level session ids) | none | n/a | n/a | n/a | n/a |
 | Antigravity | `agy --conversation <id>` | `~/.gemini/antigravity-cli/conversations/<id>.db` (SQLite; the parseable transcript sits beside it under `brain/<id>/`) | conversation id (global store) | no | **no** (the locator returns the brain-dir `transcript.jsonl`, which resume itself does not read) | on the command line, `-i` (`-p` non-interactive) |
 | Goose | `goose run -r -n <name>` / `goose session -r -n <name>` | Goose's own session store, resolved by name | caller-owned name (global store) | no | **no** (locator returns null; the shared `sessions.db` is read by name instead) | on the command line, `-t` |
+| Hermes Agent | `hermes chat --cli --resume <id>` | `state.db` in the active Hermes profile | full session ID | no | **no** (the locator returns null because the database is shared) | on the command line |
 
 Reading the table by class:
 
@@ -399,7 +400,7 @@ Reading the table by class:
   [Where a Claude transcript is](#where-a-claude-transcript-is)); moving the project still needs
   `onProjectRelocated`.
 - **id-keyed / global store (cwd-independent):** Codex, OpenCode, Copilot, Cursor, Antigravity,
-  and Goose.
+  Goose and Hermes.
   Resume resolves by session id against a global location, so the working directory does not gate it.
   Codex scans `~/.codex/sessions/` by id (`codex-rs find_thread_path_by_id_str`; the per-rollout
   cwd only filters the interactive picker, which has an `--all` escape hatch). OpenCode keys the
@@ -411,6 +412,8 @@ Reading the table by class:
   caller-supplied `--name` against Goose's own session store, so resume is cwd-independent.
   Kangentic reads that store's SQLite database by the same name for the transcript and usage, and
   `locateSessionHistoryFile` returns null because the database is shared by every session. For an SSH place it returns the copy of the host's `goose session export` instead, which is the conversation's own file.
+  Hermes uses the captured ID to find the conversation in its active profile. Kangentic reads
+  the conversation in place and gives handoffs access only to the scoped transcript.
 - **caller-named file in the cwd, no CLI session id:** Aider. Kangentic names each session's
   history `.aider.chat.history.<id>.md` with `--chat-history-file`, and `--restore-chat-history`
   reloads it. The file sits in the working directory, so it moves with the project, and a deleted
