@@ -245,6 +245,27 @@ test.describe('Canvas viewer page', () => {
     });
   });
 
+  test('a page, which takes every press itself, sends its back button and nothing else', async ({ page }) => {
+    test.setTimeout(30_000);
+    await serveViewer(page);
+    await gotoViewer(page, `?a=${TOKEN}`);
+    expect((await showVersion(page, { version: 1, kind: 'page' })).ok).toBe(true);
+    await takeEvents(page);
+    let pageFrame: Frame | undefined;
+    await expect.poll(() => {
+      pageFrame = page.frames().find((frame) => frame.url().endsWith('/v1/index.html'));
+      return pageFrame !== undefined;
+    }, { timeout: 5000 }).toBe(true);
+    const view = await currentView(page);
+
+    // The pan and the Escape arrive first; the back gesture after them proves both were read.
+    await postFromFrame(pageFrame as Frame, { kngGesture: { kind: 'pan', dx: 40, dy: 40 } });
+    await postFromFrame(pageFrame as Frame, { kngGesture: { kind: 'escape' } });
+    await postFromFrame(pageFrame as Frame, { kngGesture: { kind: 'back' } });
+    await expect.poll(() => takeEvents(page)).toEqual([{ type: 'back' }]);
+    expect(await currentView(page)).toEqual(view);
+  });
+
   test('show() names why it failed, in its result and in the event the renderer reads', async ({ page }) => {
     test.setTimeout(30_000);
     // Version 2 has no canvas.json, 3 holds a manifest with no boards, 4 answers 500, 5 loses the network.
