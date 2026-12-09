@@ -114,7 +114,10 @@ report only from that board's own frame. A board starts at 16 by 10 of its width
 Content sized in viewport units grows with its frame, so a growth that repeats the last one, or the
 eighth, stops the growing: a board with a `100vh` section keeps the height it reached, and scrolls
 once it is made live. A board is a still the pointer pans across until Play or a double click makes
-it live; Esc, a click outside it, or its Live button puts it back.
+it live; Esc, a click outside it, or its Live button puts it back. The canvas has an edge: a pan
+stops where the boards and their padding end (`clampPan` in `view-math.ts`), so no empty space opens
+past them. A view the renderer restores is taken again as the boards grow, so it lands where the user
+left it once the boards are tall enough, unless the user moves the view first.
 
 The Artifacts view hosts the viewer in a `<webview>` on its own in-memory partition,
 `ARTIFACT_VIEWER_PARTITION`. Main tells that guest from a Browser pane by its session, so two

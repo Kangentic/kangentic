@@ -14,6 +14,7 @@ import {
   MIN_ZOOM,
   acceptBoardHeight,
   boardTops,
+  clampPan,
   initialView,
   sanitizeView,
   zoomAt,
@@ -50,6 +51,32 @@ describe('initialView and boardTops', () => {
       CANVAS_PADDING + BOARD_HEADER_HEIGHT + 500 + BOARD_GAP,
       CANVAS_PADDING + (BOARD_HEADER_HEIGHT + BOARD_GAP) * 2 + 800,
     ]);
+  });
+});
+
+describe('clampPan', () => {
+  it('stops content taller than the view with its edge at the view edge, never past it', () => {
+    // 1000 tall at 100% in a 400 tall view: y runs from -600 to 0.
+    expect(clampPan({ x: 0, y: -5000, zoom: 1 }, 500, 1000, 800, 400).y).toBe(-600);
+    expect(clampPan({ x: 0, y: 300, zoom: 1 }, 500, 1000, 800, 400).y).toBe(0);
+    expect(clampPan({ x: 0, y: -250, zoom: 1 }, 500, 1000, 800, 400).y).toBe(-250);
+  });
+
+  it('keeps content that fits inside the view', () => {
+    // 500 wide in an 800 wide view: x runs from 0 to 300.
+    expect(clampPan({ x: -40, y: 0, zoom: 1 }, 500, 300, 800, 400).x).toBe(0);
+    expect(clampPan({ x: 900, y: 0, zoom: 1 }, 500, 300, 800, 400).x).toBe(300);
+  });
+
+  it('measures the content at the view zoom', () => {
+    // 500 by 300 at 4x is 2000 by 1200 in an 800 by 400 view.
+    expect(clampPan({ x: -5000, y: -5000, zoom: 4 }, 500, 300, 800, 400)).toEqual({ x: -1200, y: -800, zoom: 4 });
+  });
+
+  it('leaves the view alone while the content or the view has no size', () => {
+    const view = { x: -900, y: 900, zoom: 1 };
+    expect(clampPan(view, 0, 0, 800, 400)).toEqual(view);
+    expect(clampPan(view, 500, 300, 0, 0)).toEqual(view);
   });
 });
 

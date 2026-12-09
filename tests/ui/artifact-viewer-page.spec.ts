@@ -8,7 +8,9 @@
  *   board is a sandboxed frame running agent-written script);
  * - show() names why it failed, in its result and in the event the renderer
  *   reads through `next()`, and a show that a newer one replaced never lands;
- * - setView and zoomBy refuse what is not a finite view and clamp the zoom.
+ * - setView and zoomBy refuse what is not a finite view and clamp the zoom;
+ * - the view stops where the boards end, and a restored view waits for the
+ *   boards to grow into it.
  *
  * What a user loses if this goes: a board any script can resize, a failure the
  * Artifacts view cannot explain, a slow old version drawn over the newer one the
@@ -391,10 +393,10 @@ test.describe('Canvas viewer page', () => {
     });
 
     await test.step('a finite view is taken, with the zoom held inside its bounds', async () => {
-      expect(await callViewer(page, 'setView', [{ x: 10, y: 20, zoom: MAX_ZOOM * 25 }])).toBe(true);
-      expect(await currentView(page)).toEqual({ x: 10, y: 20, zoom: MAX_ZOOM });
-      expect(await callViewer(page, 'setView', [{ x: -5, y: 7, zoom: MIN_ZOOM / 100 }])).toBe(true);
-      expect(await currentView(page)).toEqual({ x: -5, y: 7, zoom: MIN_ZOOM });
+      expect(await callViewer(page, 'setView', [{ x: -10, y: -20, zoom: MAX_ZOOM * 25 }])).toBe(true);
+      expect(await currentView(page)).toEqual({ x: -10, y: -20, zoom: MAX_ZOOM });
+      expect(await callViewer(page, 'setView', [{ x: 5, y: 7, zoom: MIN_ZOOM / 100 }])).toBe(true);
+      expect(await currentView(page)).toEqual({ x: 5, y: 7, zoom: MIN_ZOOM });
     });
 
     await test.step('zoomBy ignores a factor that is not a positive finite number', async () => {
@@ -418,10 +420,48 @@ test.describe('Canvas viewer page', () => {
     await test.step('a page artifact is a board on the canvas, so setView and zoomBy move it too', async () => {
       const shown = await showVersion(page, { version: 2, kind: 'page' });
       expect(shown).toEqual({ ok: true, kind: 'page', boards: 1 });
-      expect(await callViewer(page, 'setView', [{ x: 1, y: 2, zoom: 2 }])).toBe(true);
-      expect(await currentView(page)).toEqual({ x: 1, y: 2, zoom: 2 });
+      expect(await callViewer(page, 'setView', [{ x: -1, y: -2, zoom: 2 }])).toBe(true);
+      expect(await currentView(page)).toEqual({ x: -1, y: -2, zoom: 2 });
       await callViewer(page, 'zoomBy', [1000]);
       expect((await currentView(page)).zoom).toBe(MAX_ZOOM);
+    });
+  });
+
+  test('the view stops where the boards end, and a restored view waits for the boards to grow', async ({ page }) => {
+    test.setTimeout(30_000);
+    // Shorter than the two starting boards, so the canvas has somewhere to pan to.
+    await page.setViewportSize({ width: 800, height: 400 });
+    await openViewer(page);
+    const canvasBox = async () => {
+      const box = await page.locator('#canvas').boundingBox();
+      if (!box) throw new Error('the canvas has no box');
+      return box;
+    };
+    const layerEdges = () => page.locator('#layer').evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      return { top: rect.top, bottom: rect.bottom };
+    });
+
+    await test.step('wheeling past the last board stops with its bottom at the view bottom', async () => {
+      const canvas = await canvasBox();
+      await page.mouse.move(canvas.x + canvas.width / 2, canvas.y + canvas.height / 2);
+      for (let turn = 0; turn < 20; turn += 1) await page.mouse.wheel(0, 600);
+      await expect.poll(async () => Math.abs((await layerEdges()).bottom - (canvas.y + canvas.height))).toBeLessThan(1.5);
+    });
+
+    await test.step('wheeling back past the first board stops with its top at the view top', async () => {
+      const canvas = await canvasBox();
+      for (let turn = 0; turn < 20; turn += 1) await page.mouse.wheel(0, -600);
+      await expect.poll(async () => Math.abs((await layerEdges()).top - canvas.y)).toBeLessThan(1.5);
+    });
+
+    await test.step('a restored view below the boards is held until a board grows into it', async () => {
+      const restoredY = -1500;
+      expect(await callViewer(page, 'setView', [{ x: 0, y: restoredY, zoom: 1 }])).toBe(true);
+      // The boards are still their starting height, so the view stops at their end.
+      expect((await currentView(page)).y).toBeGreaterThan(restoredY);
+      await postFromFrame(await boardFrame(page, 0), { kngBoardHeight: 2400 });
+      await expect.poll(async () => (await currentView(page)).y).toBe(restoredY);
     });
   });
 });

@@ -51,6 +51,31 @@ export function zoomAt(view: ViewState, nextZoom: number, pointerX: number, poin
   };
 }
 
+/**
+ * One axis of the pan limit. Content larger than the view stops with its edge
+ * at the view's edge, so empty space never opens past it. Content that fits
+ * moves only inside the view.
+ */
+function clampAxis(offset: number, contentSize: number, viewportSize: number): number {
+  const lowest = Math.min(0, viewportSize - contentSize);
+  const highest = Math.max(0, viewportSize - contentSize);
+  return Math.min(highest, Math.max(lowest, offset));
+}
+
+/**
+ * The view moved no further than the boards reach. `contentWidth` and
+ * `contentHeight` are the boards and their padding at 100%. A view or content
+ * with no size yet is left where it is.
+ */
+export function clampPan(view: ViewState, contentWidth: number, contentHeight: number, viewportWidth: number, viewportHeight: number): ViewState {
+  if (contentWidth <= 0 || contentHeight <= 0 || viewportWidth <= 0 || viewportHeight <= 0) return view;
+  return {
+    x: clampAxis(view.x, contentWidth * view.zoom, viewportWidth),
+    y: clampAxis(view.y, contentHeight * view.zoom, viewportHeight),
+    zoom: view.zoom,
+  };
+}
+
 /** The zoom factor one wheel event asks for; a pinch arrives as a wheel with Ctrl. */
 export function wheelZoomFactor(deltaY: number): number {
   return Math.exp(-deltaY * 0.0015);
