@@ -29,6 +29,7 @@ export const IPC = {
   DEV_SEED_GIT_CHANGES: 'dev:seedGitChanges',
   DEV_SEED_LARGE_CONVERSATION: 'dev:seedLargeConversation',
   DEV_SEED_USAGE_DATA: 'dev:seedUsageData',
+  DEV_SEED_ARTIFACTS: 'dev:seedArtifacts',
   DEV_SIMULATE_LOW_MEMORY: 'dev:simulateLowMemory',
   DEV_SEED_KNOWLEDGE_GRAPH: 'dev:seedKnowledgeGraph',
   DEV_SEED_KNOWLEDGE_GRAPH_REAL: 'dev:seedKnowledgeGraphReal',

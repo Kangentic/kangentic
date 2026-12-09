@@ -1311,6 +1311,7 @@ if (__KANGENTIC_DEV__) {
     seedGitChanges: (targetPaths: string[]) => ipcRenderer.invoke(IPC.DEV_SEED_GIT_CHANGES, targetPaths),
     seedLargeConversation: (count: number) => ipcRenderer.invoke(IPC.DEV_SEED_LARGE_CONVERSATION, count),
     seedUsageData: (days: number) => ipcRenderer.invoke(IPC.DEV_SEED_USAGE_DATA, days),
+    seedArtifacts: (projectId: string, taskId: string) => ipcRenderer.invoke(IPC.DEV_SEED_ARTIFACTS, projectId, taskId),
     simulateLowMemory: (on: boolean) => ipcRenderer.invoke(IPC.DEV_SIMULATE_LOW_MEMORY, on),
     seedKnowledgeGraph: (options: { documentCount?: number; chunksPerDocument?: number; embeddingBacklog?: number }) =>
       ipcRenderer.invoke(IPC.DEV_SEED_KNOWLEDGE_GRAPH, options),

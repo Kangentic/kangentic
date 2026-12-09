@@ -10537,6 +10537,12 @@ export interface DevSeedUsageDataResult {
   projects: number;
 }
 
+/** Summary of a dev test-harness artifacts seed (see DEV_SEED_ARTIFACTS). */
+export interface DevSeedArtifactsResult {
+  /** Artifacts the task holds after the seed. */
+  artifacts: number;
+}
+
 /** Summary of a dev test-harness large-conversation seed (see DEV_SEED_LARGE_CONVERSATION). */
 export interface DevSeedLargeConversationResult {
   /** The throwaway task's Kangentic session record id. */
@@ -10608,6 +10614,12 @@ export interface ElectronAPI {
      * fresh batch.
      */
     seedUsageData: (days: number) => Promise<DevSeedUsageDataResult>;
+    /**
+     * Give a task one sample artifact per kind of file the Artifacts view
+     * draws, plus a canvas with three versions, from the files in
+     * `tests/fixtures/artifact-samples/`.
+     */
+    seedArtifacts: (projectId: string, taskId: string) => Promise<DevSeedArtifactsResult>;
     /**
      * Read every host memory sample as low memory (or stop), so the workflow's
      * memory gate can be watched without exhausting the machine. Turning it
