@@ -33,8 +33,9 @@ Rules shared by the family:
   newlines and tabs. The message cap is the held message cap, so a prompt sent to a task with no
   running agent can always be held.
 - **A message may use task template variables** (`{{title}}`, `{{branchName}}` and the rest of
-  the spawn set). They are filled in when the prompt is sent to a task, and dropped when it goes
-  to a Command Terminal, which has no task.
+  the spawn set). They are filled in when the prompt is sent to a task, or at claim time for a
+  prompt held for the task's next agent, and dropped when it goes to a Command Terminal, which has
+  no task.
 - **An icon is a Lucide name in kebab-case.** An unknown name is refused with the five closest
   names. A new prompt with no icon gets the default message icon. The known names are the
   committed `src/main/board-prompts/icon-names.json`, which `scripts/generate-icon-names.mjs` writes from the
