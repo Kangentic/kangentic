@@ -2,19 +2,24 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { collectRelocationPairs, renameOrMergeDirectory, atomicWriteFileWithBackup } from '../../shared/relocation-utils';
 import { grokHomeDir, cwdToSessionsDirName } from './session-paths';
+import { cursorProjectSlug } from '../cursor/session-paths';
 import { normalizeForCompare } from './trust-manager';
 
 /**
  * Migrate Grok Build's per-project data when a Kangentic project (or a
  * single task worktree) is relocated.
  *
- * Two path-keyed stores live OUTSIDE the project folder:
+ * Three path-keyed stores live OUTSIDE the project folder:
  *
- * 1. `~/.grok/sessions/<encodeURIComponent(cwd)>/` - the per-cwd session
- *    store. Renaming the encoded directory keeps `--resume`, the telemetry
- *    tail, and the transcript parser pointed at the moved data (the Droid
- *    slug-rename precedent).
- * 2. `~/.grok/trusted_folders.toml` - folder-trust entries keyed by the
+ * 1. `~/.grok/sessions/<encodeURIComponent(cwd)>/` - the Grok 1.x per-cwd
+ *    session store. Renaming the encoded directory keeps `--resume`, the
+ *    telemetry tail, and the transcript parser pointed at the moved data (the
+ *    Droid slug-rename precedent).
+ * 2. `~/.grok/agent-host/projects/<slug>/` - the Grok 2.x per-cwd folder that
+ *    holds `agent-transcripts/`, the file every transcript reader opens. The
+ *    slug is many-to-one (`/a/b-c` and `/a/b/c` share one), so the folder is
+ *    merged into the new slug, never overwriting what is already there.
+ * 3. `~/.grok/trusted_folders.toml` - folder-trust entries keyed by the
  *    absolute path. Header paths under the old location are rewritten so
  *    the relocated project keeps its trust decision (the Codex
  *    `[projects.'...']` precedent).
@@ -25,6 +30,7 @@ import { normalizeForCompare } from './trust-manager';
  */
 export async function migrateGrokProjectData(oldProjectPath: string, newProjectPath: string): Promise<void> {
   const sessionsRoot = path.join(grokHomeDir(), 'sessions');
+  const agentHostProjectsRoot = path.join(grokHomeDir(), 'agent-host', 'projects');
   const pairs = collectRelocationPairs(oldProjectPath, newProjectPath);
 
   for (const pair of pairs) {
@@ -35,6 +41,20 @@ export async function migrateGrokProjectData(oldProjectPath: string, newProjectP
       );
     } catch (error) {
       console.warn(`[GROK_RELOCATE] Failed to migrate sessions for ${pair.oldAbsolute}:`, error);
+    }
+    try {
+      const oldSlugDir = path.join(agentHostProjectsRoot, cursorProjectSlug(pair.oldAbsolute));
+      const newSlugDir = path.join(agentHostProjectsRoot, cursorProjectSlug(pair.newAbsolute));
+      // The merge is one level deep, so a new slug folder that already holds
+      // `agent-transcripts/` would keep the old one whole under the old slug.
+      // Merge the transcripts folder itself first; session ids are unique, so
+      // only a same-id folder stays behind.
+      if (fs.existsSync(newSlugDir)) {
+        renameOrMergeDirectory(path.join(oldSlugDir, 'agent-transcripts'), path.join(newSlugDir, 'agent-transcripts'));
+      }
+      renameOrMergeDirectory(oldSlugDir, newSlugDir);
+    } catch (error) { // report-ok: the merge deletes nothing, so a failed move leaves every transcript under the old slug to move again
+      console.warn(`[GROK_RELOCATE] Failed to migrate agent-host transcripts for ${pair.oldAbsolute}:`, error);
     }
   }
 
