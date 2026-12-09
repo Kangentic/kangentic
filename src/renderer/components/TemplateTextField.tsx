@@ -32,7 +32,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { plural } from '@lingui/core/macro';
 import { templateVarsFor } from '../../shared/templates/task-template-vars';
-import type { TaskTemplateContextName, TaskTemplateVarInfo } from '../../shared/templates/task-template-vars';
+import type { TaskTemplateContextName } from '../../shared/templates/task-template-vars';
 import type { TemplateVariableOption } from '../utils/template-vars';
 import {
   detectTemplateVariableTrigger,
