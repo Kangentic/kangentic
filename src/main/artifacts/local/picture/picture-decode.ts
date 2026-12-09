@@ -1,16 +1,15 @@
 /**
- * A TIFF or an HEIC as the PNG the viewer shows (#1370 [43]). Runs on the
+ * An HEIC as the PNG the viewer shows (#1370 [43]). Runs on the
  * picture thread (`picture-thread-entry.ts`), never on main: an HEIC decode
  * loads a 2 MB WebAssembly build of libheif and a 12 MP picture takes about a
  * second to decode, scale and encode.
  *
  * libheif-js is LGPL-3.0, so it ships as its own unmodified package beside the
  * app (an esbuild external, unpacked) and is never bundled into Kangentic's
- * code. UTIF is MIT and bundled.
+ * code.
  */
 
 import zlib from 'node:zlib';
-import utif from 'utif';
 import libheif from 'libheif-js/wasm-bundle';
 import {
   MAX_PICTURE_EDGE,
@@ -18,7 +17,6 @@ import {
   MAX_PICTURE_PNG_BYTES,
   PictureFileError,
   type DecodedPicture,
-  type PictureFormat,
 } from './picture-formats';
 
 export interface RgbaPicture {
@@ -48,52 +46,13 @@ function checkPixels(width: number, height: number, limits: PictureLimits): void
   if (width * height > limits.maxPixels) throw new PictureFileError('The picture has more pixels than are drawn.');
 }
 
-function isTiff(bytes: Uint8Array): boolean {
-  if (bytes.length < 8) return false;
-  const littleEndian = bytes[0] === 0x49 && bytes[1] === 0x49 && bytes[2] === 0x2a && bytes[3] === 0x00;
-  const bigEndian = bytes[0] === 0x4d && bytes[1] === 0x4d && bytes[2] === 0x00 && bytes[3] === 0x2a;
-  return littleEndian || bigEndian;
-}
-
 /** An ISO media file (`ftyp` box first), the container an HEIC is. libheif judges the rest. */
 function isIsoMedia(bytes: Uint8Array): boolean {
   return bytes.length >= 12 && bytes[4] === 0x66 && bytes[5] === 0x74 && bytes[6] === 0x79 && bytes[7] === 0x70;
 }
 
-function firstTagValue(value: unknown): number | null {
-  return Array.isArray(value) && typeof value[0] === 'number' ? value[0] : null;
-}
-
-/** The first page of a TIFF. */
-function decodeTiff(bytes: Uint8Array, limits: PictureLimits): RgbaPicture {
-  if (!isTiff(bytes)) throw new PictureFileError('The file is not a TIFF.');
-  let pages;
-  try {
-    pages = utif.decode(bytes);
-  } catch {
-    // report-ok: a TIFF UTIF cannot parse is the person's file, shown as its card
-    throw new PictureFileError('The TIFF could not be read.');
-  }
-  const page = pages.find((candidate) => firstTagValue(candidate.t256) !== null && firstTagValue(candidate.t257) !== null);
-  if (!page) throw new PictureFileError('The TIFF holds no image.');
-  checkPixels(firstTagValue(page.t256) ?? 0, firstTagValue(page.t257) ?? 0, limits);
-  try {
-    utif.decodeImage(bytes, page, pages);
-    const width = page.width ?? 0;
-    const height = page.height ?? 0;
-    checkPixels(width, height, limits);
-    const rgba = utif.toRGBA8(page);
-    if (rgba.length < width * height * 4) throw new PictureFileError('The TIFF image is incomplete.');
-    return { width, height, rgba };
-  } catch (error) {
-    if (error instanceof PictureFileError) throw error;
-    // report-ok: a compression or layout UTIF does not support is the person's file, shown as its card
-    throw new PictureFileError('The TIFF image could not be decoded.');
-  }
-}
-
 /** The first image of an HEIC or HEIF, turned upright as its file says. */
-async function decodeHeic(bytes: Uint8Array, limits: PictureLimits): Promise<RgbaPicture> {
+export async function decodeHeic(bytes: Uint8Array, limits: PictureLimits): Promise<RgbaPicture> {
   if (!isIsoMedia(bytes)) throw new PictureFileError('The file is not an HEIC.');
   let images;
   try {
@@ -115,10 +74,6 @@ async function decodeHeic(bytes: Uint8Array, limits: PictureLimits): Promise<Rgb
   } finally {
     for (const each of images) each.free();
   }
-}
-
-export async function decodeToRgba(format: PictureFormat, bytes: Uint8Array, limits: PictureLimits = DEFAULT_LIMITS): Promise<RgbaPicture> {
-  return format === 'tiff' ? decodeTiff(bytes, limits) : decodeHeic(bytes, limits);
 }
 
 /** The size that fits `maxEdge` on the longer side, keeping the shape. Never larger than the picture. */
@@ -228,17 +183,21 @@ export function encodePng(picture: RgbaPicture): Buffer {
 }
 
 /**
- * The PNG shown for a TIFF or an HEIC: no longer than `maxEdge` on its longer
- * side, and scaled down further until it fits one file of a version.
+ * A picture as a PNG no longer than `maxEdge` on its longer side, scaled down
+ * further until it fits one file of a version.
  */
-export async function pictureToPng(format: PictureFormat, bytes: Uint8Array, limits: PictureLimits = DEFAULT_LIMITS): Promise<DecodedPicture> {
-  const decoded = await decodeToRgba(format, bytes, limits);
-  let edge = Math.min(limits.maxEdge, Math.max(decoded.width, decoded.height));
+export function pngThatFits(picture: RgbaPicture, limits: PictureLimits = DEFAULT_LIMITS): DecodedPicture {
+  let edge = Math.min(limits.maxEdge, Math.max(picture.width, picture.height));
   for (;;) {
-    const size = fittedSize(decoded.width, decoded.height, edge);
-    const png = encodePng(scaleDown(decoded, size.width, size.height));
+    const size = fittedSize(picture.width, picture.height, edge);
+    const png = encodePng(scaleDown(picture, size.width, size.height));
     if (png.length <= limits.maxPngBytes) return { png, width: size.width, height: size.height };
     edge = Math.floor(edge * SHRINK_STEP);
     if (edge < SMALLEST_EDGE) throw new Error('A PNG of the picture does not fit one file of a version.');
   }
+}
+
+/** The PNG shown for an HEIC. */
+export async function pictureToPng(bytes: Uint8Array, limits: PictureLimits = DEFAULT_LIMITS): Promise<DecodedPicture> {
+  return pngThatFits(await decodeHeic(bytes, limits), limits);
 }

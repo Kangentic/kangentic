@@ -1,5 +1,5 @@
 /**
- * The picture thread: a `worker_threads` Worker that turns one TIFF or HEIC
+ * The picture thread: a `worker_threads` Worker that turns one HEIC
  * into the PNG the viewer shows, then ends. Main starts one per picture
  * (`picture-thread-client.ts`), so a decode never holds main's event loop and
  * libheif's WebAssembly heap is gone with the thread.
@@ -20,7 +20,7 @@ function reply(message: PictureThreadReply): void {
 
 async function run(request: PictureThreadRequest): Promise<void> {
   try {
-    const picture = await pictureToPng(request.format, request.bytes);
+    const picture = await pictureToPng(request.bytes);
     reply({ type: 'picture', png: new Uint8Array(picture.png.buffer, picture.png.byteOffset, picture.png.byteLength), width: picture.width, height: picture.height });
   } catch (error) {
     // report-ok: a thread never reports (error-reporting.md); it relays the class name and main reports it

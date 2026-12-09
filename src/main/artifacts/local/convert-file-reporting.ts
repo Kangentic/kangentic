@@ -1,7 +1,7 @@
 /**
- * `convertFileWithPictures` and `convertFileAt` for main's callers: a TIFF or
- * HEIC is decoded on the picture thread, and a reader or decoder that failed on
- * its own bug is reported here, so the pure converter imports no Sentry and no
+ * `convertFileWithPictures` and `convertFileAt` for main's callers: an HEIC
+ * is decoded on the picture thread, and a reader or decoder that failed on its
+ * own bug is reported here, so the pure converter imports no Sentry and no
  * thread. The file still comes back as its card, so the person's drop or the
  * agent's save goes through.
  */

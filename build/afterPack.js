@@ -315,7 +315,7 @@ module.exports = async function afterPack(context) {
   // The worker runs its WAL checkpoints on a worker thread that loads
   // better-sqlite3 itself: start it the same way and checkpoint one WAL.
   verifyRetrievalCheckpointThreadLoads({ unpackedRoot, electronBinaryPath });
-  // Main decodes a TIFF or HEIC added to an artifact on a worker thread that
+  // Main decodes an HEIC added to an artifact on a worker thread that
   // loads libheif-js from the unpacked tree: start it the same way and decode one.
   verifyPictureThreadLoads({ unpackedRoot, electronBinaryPath });
 

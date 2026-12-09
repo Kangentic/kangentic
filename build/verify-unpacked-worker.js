@@ -600,7 +600,7 @@ function buildPictureThreadLoadScript(unpackedRoot, heicPath = PICTURE_PROBE_HEI
     `const root = fs.realpathSync(${JSON.stringify(unpackedRoot)});`,
     `const bytes = new Uint8Array(fs.readFileSync(${JSON.stringify(heicPath)}));`,
     "const finish = (code, text) => { (code === 0 ? process.stdout : process.stderr).write(text + '\\n'); process.exit(code); };",
-    "const worker = new Worker(path.join(root, '.vite', 'build', 'artifact-picture-thread.js'), { workerData: { format: 'heic', bytes } });",
+    "const worker = new Worker(path.join(root, '.vite', 'build', 'artifact-picture-thread.js'), { workerData: { bytes } });",
     "const timer = setTimeout(() => finish(1, 'the picture thread started but never answered'), 30000);",
     "worker.on('error', (error) => { clearTimeout(timer); finish(1, 'the picture thread failed: ' + (error && error.stack ? error.stack : String(error))); });",
     "worker.on('message', (message) => {",
@@ -630,7 +630,7 @@ function verifyPictureThreadLoads({ unpackedRoot, electronBinaryPath, spawn = ex
     const stderr = error && typeof error.stderr === 'string' ? error.stderr.trim() : '';
     throw new Error(
       `[afterPack] the artifact picture thread cannot decode an HEIC from ${unpackedRoot} under ${electronBinaryPath}. ` +
-        'Every TIFF and HEIC added to an artifact would show as its card. ' +
+        'Every HEIC added to an artifact would show as its card. ' +
         'Check .vite/build/artifact-picture-thread.js and libheif-js in `asarUnpack` in electron-builder.yml.\n' +
         (stderr || String(error)),
     );

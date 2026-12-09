@@ -310,7 +310,7 @@ const MAIN_BUNDLES = [
   { label: 'retrieval worker', entry: 'src/main/retrieval/worker/retrieval-worker.ts', outfile: '.vite/build/retrieval-worker.js' },
   // Its checkpoint thread.
   { label: 'retrieval checkpoint thread', entry: 'src/main/retrieval/worker/checkpoint-thread/checkpoint-thread-entry.ts', outfile: '.vite/build/retrieval-checkpoint-thread.js' },
-  // The artifact picture thread: a TIFF or HEIC to the PNG the viewer shows.
+  // The artifact picture thread: an HEIC to the PNG the viewer shows.
   { label: 'artifact picture thread', entry: 'src/main/artifacts/local/picture/picture-thread-entry.ts', outfile: '.vite/build/artifact-picture-thread.js' },
   // The pty host, its spawn worker and its transcript worker.
   { label: 'pty host', entry: 'src/main/pty/host/pty-host-entry.ts', outfile: '.vite/build/pty-host.js' },

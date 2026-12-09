@@ -18,7 +18,7 @@ import { MAX_ARTIFACT_FILE_BYTES } from '../../../shared/artifacts/local-artifac
 import type { ArtifactCopySource, ArtifactFileInput } from './local-artifact-store';
 import { MAX_TABLE_ROWS, escapeHtml } from './file-originals-shared';
 import { OFFICE_EXTENSIONS, OfficeFileError, officeBlocks, officeHtml, officeMarkdown, type OfficeFormat } from './office-originals';
-import { MAX_PICTURE_FILE_BYTES, PictureFileError, pictureFormatOf, type PictureDecoder, type PictureFormat } from './picture/picture-formats';
+import { MAX_PICTURE_FILE_BYTES, PictureFileError, isHeic, type PictureDecoder } from './picture/picture-formats';
 
 export { MAX_TABLE_ROWS, escapeHtml };
 
@@ -38,7 +38,7 @@ export interface ConvertedFile {
    * A reader that failed on its own bug, not on the file: the file still shows
    * as its card, and the caller reports this. Kept off this module so it stays pure.
    */
-  defect?: { format: OfficeFormat | PictureFormat; error: unknown };
+  defect?: { format: OfficeFormat | 'heic'; error: unknown };
 }
 
 const IMAGE_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.avif', '.bmp', '.ico', '.jxl']);
@@ -362,22 +362,22 @@ export interface FileAtPath {
   readBytes: (maxBytes: number) => Promise<Buffer>;
 }
 
-/** The PNG kept beside a TIFF or HEIC: the file's own name with `.png`, which never matches the file or the page. */
+/** The PNG kept beside an HEIC: the file's own name with `.png`, which never matches the file or the page. */
 function pictureCopyName(kept: string): string {
   const base = path.basename(kept, path.extname(kept));
   return base.length > 0 ? `${base}.png` : 'picture.png';
 }
 
 /**
- * A TIFF or HEIC shown through a PNG made from it (#1370 [43]). The file is kept
- * as given, the PNG beside it is what the page shows and what an agent reads.
+ * An HEIC shown through a PNG made from it (#1370 [43]). The file is kept as
+ * given, the PNG beside it is what the page shows and what an agent reads.
  * A file the decoder cannot read is its card; a decoder that failed on its own
  * bug is the card too, with the error handed back as `defect`.
  */
-async function pictureFile(format: PictureFormat, fileName: string, kept: ArtifactFileInput, size: number, bytes: Buffer, decodePicture: PictureDecoder): Promise<ConvertedFile> {
+async function pictureFile(fileName: string, kept: ArtifactFileInput, size: number, bytes: Buffer, decodePicture: PictureDecoder): Promise<ConvertedFile> {
   const title = path.basename(fileName);
   try {
-    const picture = await decodePicture(format, bytes);
+    const picture = await decodePicture(bytes);
     const copy = pictureCopyName(kept.path);
     return {
       kind: 'image',
@@ -392,13 +392,13 @@ async function pictureFile(format: PictureFormat, fileName: string, kept: Artifa
     // report-ok: a picture the decoder cannot read is an expected outcome and shows as its card. Any other error is
     // the decoder's bug, handed back as `defect`, which convertFileReporting reports.
     const card: ConvertedFile = { kind: 'image', files: [kept, { path: PAGE_ENTRY_FILE, bytes: wrapperPage(title, fileCard(title, size)) }] };
-    return error instanceof PictureFileError ? card : { ...card, defect: { format, error } };
+    return error instanceof PictureFileError ? card : { ...card, defect: { format: 'heic', error } };
   }
 }
 
 /**
  * Any file at a path as what the viewer opens, at any size. A file the browser
- * draws, and HTML, are copied as they are and never read here. A TIFF or HEIC is
+ * draws, and HTML, are copied as they are and never read here. An HEIC is
  * read and turned into a PNG when `decodePicture` is given. Another type is read
  * and drawn as `convertFile` draws it when it is small enough, and kept beside
  * its card when it is not.
@@ -416,11 +416,10 @@ export async function convertFileAt(file: FileAtPath, decodePicture?: PictureDec
     files: [{ path: kept, copyFrom: file.copyFrom }, { path: PAGE_ENTRY_FILE, bytes: wrapperPage(title, body) }],
   });
   if (drawn) return pageWith(drawn.kind, drawn.body);
-  const pictureFormat = pictureFormatOf(extension);
-  if (pictureFormat) {
+  if (isHeic(extension)) {
     if (!decodePicture || file.copyFrom.size > MAX_PICTURE_FILE_BYTES) return pageWith('image', fileCard(title, file.copyFrom.size));
     const bytes = await file.readBytes(MAX_PICTURE_FILE_BYTES);
-    return pictureFile(pictureFormat, file.fileName, { path: kept, copyFrom: file.copyFrom }, file.copyFrom.size, bytes, decodePicture);
+    return pictureFile(file.fileName, { path: kept, copyFrom: file.copyFrom }, file.copyFrom.size, bytes, decodePicture);
   }
   if (file.copyFrom.size <= MAX_DRAWN_FILE_BYTES) {
     const converted = convertFile(file.fileName, await file.readBytes(MAX_DRAWN_FILE_BYTES));
@@ -431,19 +430,18 @@ export async function convertFileAt(file: FileAtPath, decodePicture?: PictureDec
 }
 
 /**
- * `convertFile`, with a TIFF or HEIC turned into a PNG by `decodePicture`, as
+ * `convertFile`, with an HEIC turned into a PNG by `decodePicture`, as
  * `convertFileAt` does for a file at a path.
  */
 export async function convertFileWithPictures(fileName: string, bytes: Buffer, decodePicture: PictureDecoder): Promise<ConvertedFile> {
   const extension = path.extname(fileName).toLowerCase();
-  const pictureFormat = pictureFormatOf(extension);
-  if (!pictureFormat) return convertFile(fileName, bytes);
-  return pictureFile(pictureFormat, fileName, { path: keptName(fileName, extension), bytes }, bytes.length, bytes, decodePicture);
+  if (!isHeic(extension)) return convertFile(fileName, bytes);
+  return pictureFile(fileName, { path: keptName(fileName, extension), bytes }, bytes.length, bytes, decodePicture);
 }
 
 /**
  * Any file as what the viewer opens. HTML is the page itself; every other file
- * is kept as given, with a page that shows it. A TIFF or HEIC is shown as its
+ * is kept as given, with a page that shows it. An HEIC is shown as its
  * card here; `convertFileWithPictures` draws it.
  */
 export function convertFile(fileName: string, bytes: Buffer): ConvertedFile {
@@ -460,7 +458,7 @@ export function convertFile(fileName: string, bytes: Buffer): ConvertedFile {
 
   const drawn = browserDrawnPage(extension, kept, title, bytes.length);
   if (drawn) return page(drawn.kind, drawn.body);
-  if (pictureFormatOf(extension)) return page('image', fileCard(title, bytes.length));
+  if (isHeic(extension)) return page('image', fileCard(title, bytes.length));
 
   const officeFormat = OFFICE_EXTENSIONS[extension];
   if (officeFormat) {

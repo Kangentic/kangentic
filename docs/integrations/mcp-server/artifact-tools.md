@@ -67,7 +67,7 @@ becomes an Original (`src/main/artifacts/local/file-originals.ts`):
 |------|----------|
 | PDF | The PDF viewer |
 | PNG, JPEG, GIF, WebP, AVIF, SVG, BMP, ICO, JPEG XL | The picture |
-| TIFF, HEIC, HEIF | A PNG made from it when it is added, at most 4096 pixels on the longer side. The first page of a TIFF, the first image of an HEIC |
+| HEIC, HEIF | A PNG of its first image, made when it is added, at most 4096 pixels on the longer side |
 | MP4, M4V, WebM, MOV, OGV | A video player that seeks (the server answers range requests) |
 | MP3, M4A, AAC, WAV, FLAC, Ogg, Opus | An audio player |
 | Markdown | Drawn with GitHub tables, task lists and footnotes. Raw HTML in it shows as text |
@@ -77,8 +77,8 @@ becomes an Original (`src/main/artifacts/local/file-originals.ts`):
 | Excel (`.xlsx`) | Each visible sheet in workbook order, as a table of its first 2,000 rows. A cell shows the value Excel last computed, and a date shows as the serial number Excel stores |
 | PowerPoint (`.pptx`) | Each slide in presentation order: its title, text, tables, pictures and speaker notes |
 | Any other UTF-8 text (code, JSON, YAML, logs) | Text. JSON is indented |
-| Anything else, or a picture or video the app cannot decode | A card with its type, name and size |
-| A text, table, notebook or Office file over 25 MB, or a TIFF or HEIC over 200 MB or 64 megapixels | The same card: drawing it would hold it all in memory. The file is kept whole beside it |
+| Anything else, a TIFF included, or a picture or video the app cannot decode | A card with its type, name and size |
+| A text, table, notebook or Office file over 25 MB, or an HEIC over 200 MB or 64 megapixels | The same card: drawing it would hold it all in memory. The file is kept whole beside it |
 
 An agent cannot read a Word, Excel or PowerPoint file, so each also gets `readable.md` beside it: the
 same headings, text, tables and notes as Markdown. Its pictures are files in `pictures/`, which the
@@ -87,14 +87,14 @@ holds. The Original's record names the copy (`readable`), and
 `kangentic_artifact_read` and the Edit message point the agent at it. The file is read in main with
 no network (`office-originals.ts`), and one that does not open as its format shows as its card.
 
-No browser draws a TIFF or an HEIC, so each is turned into a PNG named after the file
+No browser draws an HEIC, so it is turned into a PNG named after the file
 (`IMG_0042.heic` gets `IMG_0042.png`) when it is added. The page shows the PNG, and the record names
 it as the `readable` copy an agent reads. The decode runs on a worker thread in main, one picture at a
-time, and the thread ends after each one (`src/main/artifacts/local/picture/`). UTIF reads the TIFF.
-libheif-js, a WebAssembly build of libheif under LGPL-3.0, reads the HEIC: it ships as its own
+time, and the thread ends after each one (`src/main/artifacts/local/picture/`).
+libheif-js, a WebAssembly build of libheif under LGPL-3.0, reads it. It ships as its own
 unmodified package, unpacked beside the app and never bundled into Kangentic's code, so it can be
 replaced. A larger picture is scaled down for the PNG, and the Original keeps every pixel. A file
-neither decoder can read shows as its card.
+it cannot read shows as its card, and so does every TIFF, since Kangentic ships no TIFF decoder.
 
 A folder is copied whole, skipping
 links and any `.git`, `node_modules` or `.kangentic` folder in it. A folder with a `canvas.json`
