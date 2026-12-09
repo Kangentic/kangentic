@@ -45,6 +45,8 @@ interface ArtifactViewerFrameProps {
   onStroke?: (board: number, boardTitle: string, points: ViewerPoint[]) => void;
   /** A click on a still board picked this element. */
   onPick?: (board: number, boardTitle: string, element: ArtifactPickedElement) => void;
+  /** The mouse's back button was pressed over the canvas. */
+  onBack?: () => void;
   /** What the view asks of the canvas: glide to a mark, capture what shows. */
   handleRef?: Ref<ArtifactViewerHandle>;
 }
@@ -67,7 +69,7 @@ const PNG_DATA_URL_PREFIX = 'data:image/png;base64,';
  */
 export function ArtifactViewerFrame({
   projectId, taskId, artifactId, version, pdf, theme, initialView, onView, liveLinkUrl, originalSavedAt, onLiveLinkClosed,
-  marks, onStroke, onPick, handleRef,
+  marks, onStroke, onPick, onBack, handleRef,
 }: ArtifactViewerFrameProps) {
   const { t } = useLingui();
   const webviewRef = useRef<WebviewElement | null>(null);
@@ -95,6 +97,8 @@ export function ArtifactViewerFrame({
   useEffect(() => { onStrokeRef.current = onStroke; }, [onStroke]);
   const onPickRef = useRef(onPick);
   useEffect(() => { onPickRef.current = onPick; }, [onPick]);
+  const onBackRef = useRef(onBack);
+  useEffect(() => { onBackRef.current = onBack; }, [onBack]);
   // Bumped on every `loaded`: a show clears the page's marks, so they go again.
   const [loadedGeneration, setLoadedGeneration] = useState(0);
 
@@ -224,6 +228,7 @@ export function ArtifactViewerFrame({
         setLiveBoard(null);
         setLoadedGeneration((generation) => generation + 1);
       } else if (event.type === 'live') setLiveBoard(event.board);
+      else if (event.type === 'back') onBackRef.current?.();
       else if (event.type === 'stroke') onStrokeRef.current?.(event.board, event.boardTitle, event.points);
       else if (event.type === 'pick') {
         const { board, boardTitle } = event;

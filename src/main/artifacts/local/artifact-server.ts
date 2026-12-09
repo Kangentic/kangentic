@@ -20,6 +20,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createChokepointReporter } from '../../analytics/handled-report';
+import { MOUSE_BACK_BUTTON } from '../../../shared/artifact-viewer-protocol';
 import { isSafeRelativeFile } from '../../../shared/canvas-manifest';
 import { MAX_ARTIFACT_FILE_BYTES, versionOfFolder, ORIGINAL_FOLDER } from '../../../shared/local-artifacts';
 import { isInsideRoot, type ArtifactReadHandle } from './artifact-fs';
@@ -167,10 +168,11 @@ export function boardHeightReporter(origin: string): string {
   const target = JSON.stringify(origin);
   // A live board takes the pointer and the keyboard, so it also hands the
   // canvas what stays the canvas's on a live board (#1370): a middle-button
-  // drag pans, Ctrl+wheel zooms, and Escape leaves live. A board that forges
-  // them moves only the view.
+  // drag pans, Ctrl+wheel zooms, Escape leaves live, and the mouse's back
+  // button goes back to the overview. A board that forges them moves only the view.
   const gestures = `const send=(gesture)=>window.parent.postMessage({kngGesture:gesture},${target});`
     + `addEventListener('keydown',(event)=>{if(event.key==='Escape'&&!event.isComposing)send({kind:'escape'});});`
+    + `addEventListener('mouseup',(event)=>{if(event.button!==${MOUSE_BACK_BUTTON})return;event.preventDefault();send({kind:'back'});});`
     + `addEventListener('wheel',(event)=>{if(!(event.ctrlKey||event.metaKey))return;event.preventDefault();send({kind:'zoom',deltaY:event.deltaY*(event.deltaMode===1?16:1),x:event.clientX,y:event.clientY});},{passive:false});`
     + `let panning=false;addEventListener('pointerdown',(event)=>{if(event.button!==1)return;event.preventDefault();panning=true;try{event.target.setPointerCapture(event.pointerId);}catch{}});`
     + `addEventListener('pointermove',(event)=>{if(!panning)return;send({kind:'pan',dx:event.movementX,dy:event.movementY});});`

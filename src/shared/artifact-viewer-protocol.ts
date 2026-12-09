@@ -89,8 +89,13 @@ export interface ViewerMark {
 export const VIEWER_MAX_STROKES = 40;
 export const VIEWER_MAX_STROKE_POINTS = 600;
 
+/** `MouseEvent.button` of a mouse's back (fourth) button. */
+export const MOUSE_BACK_BUTTON = 3;
+
 export type ViewerEvent =
   | { type: 'loaded'; version: ViewerVersionRef; kind: ViewerArtifactKind; boards: number }
+  /** The mouse's back button was pressed over the canvas or a live board. */
+  | { type: 'back' }
   | { type: 'failed'; version: ViewerVersionRef | null; reason: ViewerShowFailure; detail: string | null }
   | { type: 'view'; x: number; y: number; zoom: number }
   /** A board was made live (its page takes the pointer), or `null` when none is. */

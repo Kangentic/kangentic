@@ -19,6 +19,7 @@
 import { CANVAS_MANIFEST_FILE, PAGE_ENTRY_FILE, isRecord, parseCanvasManifest, type CanvasBoard } from '../shared/canvas-manifest';
 import { ORIGINAL_FOLDER, versionFolder } from '../shared/local-artifacts';
 import {
+  MOUSE_BACK_BUTTON,
   VIEWER_GLOBAL,
   VIEWER_MAX_STROKES,
   VIEWER_MAX_STROKE_POINTS,
@@ -344,8 +345,17 @@ function applyBoardGesture(entry: MountedBoard, gesture: Record<string, unknown>
   } else if (gesture.kind === 'escape') {
     // A key typed into the live board never reaches this document, so the board sends its Escape.
     setLive(null);
+  } else if (gesture.kind === 'back') {
+    emit({ type: 'back' });
   }
 }
+
+// The mouse's back button over the canvas or a still board goes back to the overview.
+window.addEventListener('mouseup', (event) => {
+  if (event.button !== MOUSE_BACK_BUTTON) return;
+  event.preventDefault();
+  emit({ type: 'back' });
+});
 
 window.addEventListener('message', (event) => {
   const entry = mounted.find((candidate) => candidate.frame.contentWindow === event.source);
