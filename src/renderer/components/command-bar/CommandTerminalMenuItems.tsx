@@ -125,6 +125,7 @@ export function CommandTerminalMenuItems({
         <PromptsFlyout
           projectPath={promptsProjectPath}
           onPick={(promptId) => { close(); promptSender.toCommandTerminal(promptSessionId, promptId); }}
+          onClose={close}
           testIdPrefix={testIdPrefix}
         />
       )}

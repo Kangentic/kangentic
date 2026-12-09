@@ -1,8 +1,10 @@
 /**
- * The saved prompt tools' handlers, over a context that stores the library in
- * memory as `.kangentic/config.json` would. What an agent loses if these go: a
- * prompt saved under a name that already exists, a deleted built-in, an icon
- * the menu cannot draw, or a refusal that does not say how to recover.
+ * The saved prompt tools' handlers, over a context that keeps the two prompt
+ * lists in memory as the board files would hold them. The rules run for real
+ * (`applyBoardPromptChange`). What an agent loses if these go: a prompt saved
+ * under a name that already exists, a prompt saved in the wrong file, a deleted
+ * starter that cannot come back, an icon the menu cannot draw, or a refusal that
+ * does not say how to recover.
  */
 import { describe, expect, it } from 'vitest';
 import {
@@ -13,55 +15,86 @@ import {
 } from '../../src/main/agent/commands/prompt-commands';
 import type { CommandContext, CommandResponse } from '../../src/main/agent/commands/types';
 import {
-  BUILT_IN_BOARD_PROMPT_ID,
+  applyBoardPromptChange,
   DEFAULT_BOARD_PROMPT_ICON,
+  PROMPT_STARTERS,
   resolveBoardPrompts,
-  type BoardPromptLibrary,
+  starterPromptId,
+  type BoardPromptChange,
+  type BoardPromptFiles,
 } from '../../src/shared/board/board-prompts';
+import { englishText } from '../../src/shared/i18n/english';
+import { RefusalError } from '../../src/shared/error-reporting/refusal';
 
 interface PromptStore {
   context: CommandContext;
-  saved: () => unknown;
+  saved: () => BoardPromptFiles;
+  prompts: () => ReturnType<typeof resolveBoardPrompts>;
   writes: () => number;
 }
 
-function promptStore(initial?: BoardPromptLibrary, persists = true): PromptStore {
-  let library: unknown = initial;
+function promptStore(options: { initial?: BoardPromptFiles; throwOnWrite?: boolean } = {}): PromptStore {
+  let files: BoardPromptFiles = options.initial ?? { team: [], local: [] };
   let writeCount = 0;
   const context = {
-    getBoardPromptLibrary: () => library,
-    setBoardPromptLibrary: (next: BoardPromptLibrary) => {
+    getBoardPromptFiles: () => files,
+    applyBoardPromptChange: (change: BoardPromptChange) => {
+      const result = applyBoardPromptChange(files, change, englishText);
+      if (!result.ok) return result;
+      if (options.throwOnWrite) throw new RefusalError('kangentic.json was written by a newer Kangentic.');
       writeCount++;
-      if (persists) library = next;
-      return persists;
+      files = result.files;
+      return result;
     },
   } as unknown as CommandContext;
-  return { context, saved: () => library, writes: () => writeCount };
+  return { context, saved: () => files, prompts: () => resolveBoardPrompts(files, englishText), writes: () => writeCount };
 }
 
 async function run(response: CommandResponse | Promise<CommandResponse>): Promise<CommandResponse> {
   return response;
 }
 
+const STARTER_NAMES = PROMPT_STARTERS.map((starter) => englishText(starter.name));
+
 describe('kangentic prompt tools', () => {
-  it('saves a new prompt last with the default icon', async () => {
+  it('saves a new prompt last, Team by default, with the default icon', async () => {
     const store = promptStore();
     const response = await run(handleCreatePrompt({ name: 'Review this PR', message: 'Review the open PR.\r\nList blockers.' }, store.context));
     expect(response.success).toBe(true);
-    const prompts = resolveBoardPrompts(store.saved());
-    expect(prompts.map((prompt) => prompt.name)).toEqual(['Plan a workflow', 'Review this PR']);
-    expect(prompts[1].icon).toBe(DEFAULT_BOARD_PROMPT_ICON);
-    expect(prompts[1].body).toBe('Review the open PR.\nList blockers.');
-    expect(response.message).toContain('position 2 of 2');
+    const prompts = store.prompts();
+    expect(prompts.map((prompt) => prompt.name)).toEqual([...STARTER_NAMES, 'Review this PR']);
+    expect(prompts[4]).toMatchObject({ icon: DEFAULT_BOARD_PROMPT_ICON, body: 'Review the open PR.\nList blockers.', tag: 'team', file: 'team' });
+    expect(response.message).toContain('position 5 of 5');
+    expect(response.message).toContain('team prompt');
+    expect(store.saved().local).toEqual([]);
+  });
+
+  it('saves a personal prompt in the Personal file', async () => {
+    const store = promptStore();
+    const response = await run(handleCreatePrompt({ name: 'Mine', message: 'only me', scope: 'personal' }, store.context));
+    expect(response.success).toBe(true);
+    expect(store.saved().team).toEqual([]);
+    expect(store.saved().local).toHaveLength(1);
+    expect(store.prompts().at(-1)).toMatchObject({ name: 'Mine', tag: 'personal' });
+    expect((response.data as { scope: string }).scope).toBe('personal');
+  });
+
+  it('refuses a scope that is neither team nor personal and saves nothing', async () => {
+    const store = promptStore();
+    const response = await run(handleCreatePrompt({ name: 'Mine', message: 'x', scope: 'everyone' }, store.context));
+    expect(response.success).toBe(false);
+    expect(response.error).toContain('"team"');
+    expect(response.error).toContain('"personal"');
+    expect(store.writes()).toBe(0);
   });
 
   it('places a prompt at a 1-based position', async () => {
     const store = promptStore();
     await run(handleCreatePrompt({ name: 'First', message: 'one', position: 1, icon: 'rocket' }, store.context));
-    expect(resolveBoardPrompts(store.saved()).map((prompt) => prompt.name)).toEqual(['First', 'Plan a workflow']);
+    expect(store.prompts().map((prompt) => prompt.name)).toEqual(['First', ...STARTER_NAMES]);
   });
 
-  it('refuses a duplicate name with the existing id, case-insensitively', async () => {
+  it('refuses a duplicate name with the existing id, case-insensitively, a starter included', async () => {
     const store = promptStore();
     const created = await run(handleCreatePrompt({ name: 'Ship it', message: 'go' }, store.context));
     const id = (created.data as { id: string }).id;
@@ -69,6 +102,9 @@ describe('kangentic prompt tools', () => {
     expect(clash.success).toBe(false);
     expect(clash.error).toContain(id);
     expect(clash.error).toContain('kangentic_update_prompt');
+    const starterClash = await run(handleCreatePrompt({ name: 'review MY board', message: 'again' }, store.context));
+    expect(starterClash.success).toBe(false);
+    expect(starterClash.error).toContain(starterPromptId('review-board'));
   });
 
   it('refuses an unknown icon with the closest names and saves nothing', async () => {
@@ -88,51 +124,86 @@ describe('kangentic prompt tools', () => {
     expect(store.writes()).toBe(0);
   });
 
-  it('customizes the built-in on update and refuses its delete', async () => {
+  it('changes a starter on update, writing only what differs, and the tool names the scope it is now', async () => {
     const store = promptStore();
-    const updated = await run(handleUpdatePrompt({ prompt: 'plan a workflow', icon: 'map' }, store.context));
+    const updated = await run(handleUpdatePrompt({ prompt: 'review my board', icon: 'map' }, store.context));
     expect(updated.success).toBe(true);
-    const builtIn = resolveBoardPrompts(store.saved()).find((prompt) => prompt.id === BUILT_IN_BOARD_PROMPT_ID);
-    expect(builtIn?.icon).toBe('map');
-
-    const deleted = await run(handleDeletePrompt({ prompt: BUILT_IN_BOARD_PROMPT_ID }, store.context));
-    expect(deleted.success).toBe(false);
-    expect(deleted.error).toContain('kangentic_update_prompt');
+    expect(store.saved().team).toEqual([{ starter: 'review-board', icon: 'map' }]);
+    expect(store.prompts().find((prompt) => prompt.starterId === 'review-board')).toMatchObject({ icon: 'map', tag: 'team' });
+    expect(updated.message).toContain('now team');
   });
 
-  it('updates and deletes a custom prompt by name, and names the list on a miss', async () => {
+  it('moves a prompt between files with scope on update', async () => {
+    const store = promptStore();
+    const created = await run(handleCreatePrompt({ name: 'Draft', message: 'old' }, store.context));
+    const id = (created.data as { id: string }).id;
+    const moved = await run(handleUpdatePrompt({ prompt: 'Draft', scope: 'personal' }, store.context));
+    expect(moved.success).toBe(true);
+    expect(store.saved().team).toEqual([]);
+    expect(store.saved().local.map((entry) => ('id' in entry ? entry.id : null))).toEqual([id]);
+    expect((moved.data as { scope: string }).scope).toBe('personal');
+  });
+
+  it('updates and deletes an own prompt by name, and names the list on a miss', async () => {
     const store = promptStore();
     await run(handleCreatePrompt({ name: 'Draft', message: 'old' }, store.context));
     expect((await run(handleUpdatePrompt({ prompt: 'draft', message: 'new', position: 1 }, store.context))).success).toBe(true);
-    const prompts = resolveBoardPrompts(store.saved());
-    expect(prompts[0]).toMatchObject({ name: 'Draft', body: 'new' });
+    expect(store.prompts()[0]).toMatchObject({ name: 'Draft', body: 'new' });
 
     expect((await run(handleDeletePrompt({ prompt: 'Draft' }, store.context))).success).toBe(true);
     const miss = await run(handleDeletePrompt({ prompt: 'Draft' }, store.context));
     expect(miss.success).toBe(false);
-    expect(miss.error).toContain('"Plan a workflow"');
+    expect(miss.error).toContain('"Review my board"');
+  });
+
+  it('deletes a starter and says Settings > Prompts > Presets puts it back', async () => {
+    const store = promptStore();
+    const deleted = await run(handleDeletePrompt({ prompt: starterPromptId('right-size-models') }, store.context));
+    expect(deleted.success).toBe(true);
+    expect(deleted.message).toContain('Presets');
+    expect(store.prompts().map((prompt) => prompt.name)).not.toContain('Right-size models');
+    expect(store.saved().team).toEqual([{ starter: 'right-size-models', removed: true }]);
+
+    // An own prompt's delete carries no such note.
+    await run(handleCreatePrompt({ name: 'Draft', message: 'x' }, store.context));
+    const own = await run(handleDeletePrompt({ prompt: 'Draft' }, store.context));
+    expect(own.message).not.toContain('Presets');
   });
 
   it('refuses an update that changes nothing', async () => {
     const store = promptStore();
-    const response = await run(handleUpdatePrompt({ prompt: 'Plan a workflow' }, store.context));
+    const response = await run(handleUpdatePrompt({ prompt: 'Review my board' }, store.context));
     expect(response.success).toBe(false);
     expect(store.writes()).toBe(0);
   });
 
-  it('reports a write that did not reach disk', async () => {
-    const store = promptStore(undefined, false);
+  it('reports a board file that cannot be written as a refusal with its reason', async () => {
+    const store = promptStore({ throwOnWrite: true });
     const response = await run(handleCreatePrompt({ name: 'Lost', message: 'x' }, store.context));
     expect(response.success).toBe(false);
     expect(response.error).toContain('could not be saved');
+    expect(response.error).toContain('newer Kangentic');
   });
 
-  it('lists every prompt in order with its message', async () => {
+  it('answers that prompts are unavailable from a caller with no prompt store', async () => {
+    const response = await run(handleListPrompts({}, {} as CommandContext));
+    expect(response.success).toBe(false);
+    expect(response.error).toContain('cannot be read or changed');
+  });
+
+  it('lists every prompt in order with its scope and message', async () => {
     const store = promptStore();
-    await run(handleCreatePrompt({ name: 'Second', message: 'two' }, store.context));
+    await run(handleCreatePrompt({ name: 'Second', message: 'two', scope: 'personal' }, store.context));
     const listed = await run(handleListPrompts({}, store.context));
-    const rows = listed.data as Array<{ position: number; name: string; builtIn: boolean; message: string }>;
-    expect(rows.map((row) => [row.position, row.name, row.builtIn])).toEqual([[1, 'Plan a workflow', true], [2, 'Second', false]]);
-    expect(rows[1].message).toBe('two');
+    const rows = listed.data as Array<{ position: number; name: string; scope: string; message: string }>;
+    expect(rows.map((row) => [row.position, row.name, row.scope])).toEqual([
+      [1, STARTER_NAMES[0], 'built-in'],
+      [2, STARTER_NAMES[1], 'built-in'],
+      [3, STARTER_NAMES[2], 'built-in'],
+      [4, STARTER_NAMES[3], 'built-in'],
+      [5, 'Second', 'personal'],
+    ]);
+    expect(rows[4].message).toBe('two');
+    expect(rows[0].message).toBe(englishText(PROMPT_STARTERS[0].message));
   });
 });

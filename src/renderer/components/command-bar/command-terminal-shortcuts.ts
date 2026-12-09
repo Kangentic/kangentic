@@ -18,22 +18,11 @@ export function runCommandTerminalShortcut(action: { command: string }, projectP
   window.electronAPI.shell.exec(resolved, cwd);
 }
 
-/** A runnable shortcut the ... menu lists (`display` unset, `menu` or `both`). */
-export function isMenuShortcut(action: ShortcutConfig): boolean {
-  return !!action.command && (!action.display || action.display === 'menu' || action.display === 'both');
-}
-
-/** A runnable shortcut the header shows as a pill (`display` unset, `header` or `both`). */
-export function isHeaderShortcut(action: ShortcutConfig): boolean {
-  return !!action.command && (!action.display || action.display === 'header' || action.display === 'both');
-}
-
 /**
- * Every shortcut a hidden terminal's row menu lists: the menu's own, then the
- * header-only ones, since none of that terminal's header pills are on screen.
+ * The board's shortcuts that have a command to run, in their saved order. Every
+ * one shows both as a header pill and in the ... menu, so a pill that folds away
+ * is already in the menu (#1403). A task window's header uses it too.
  */
-export function rowMenuShortcuts(shortcuts: ShortcutConfig[]): ShortcutConfig[] {
-  const inMenu = shortcuts.filter(isMenuShortcut);
-  const headerOnly = shortcuts.filter((action) => isHeaderShortcut(action) && !isMenuShortcut(action));
-  return [...inMenu, ...headerOnly];
+export function runnableShortcuts(shortcuts: ShortcutConfig[]): ShortcutConfig[] {
+  return shortcuts.filter((action) => !!action.command);
 }

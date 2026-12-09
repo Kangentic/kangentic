@@ -2,71 +2,24 @@
  * The board's shortcuts as a Command Terminal runs them
  * (src/renderer/components/command-bar/command-terminal-shortcuts.ts).
  *
- * Which shortcuts a terminal's ... menu lists, which its header shows as pills,
- * and which a hidden terminal's row menu in the rail lists (every one, since none
- * of that terminal's header pills are on screen). Plus the run itself: a shortcut
- * runs in the project root, on the branch the terminals share.
+ * Every shortcut with a command shows in a terminal (as a header pill and in its
+ * ... menu, #1403), and runs in the project root, on the branch the terminals share.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  isHeaderShortcut,
-  isMenuShortcut,
-  rowMenuShortcuts,
   runCommandTerminalShortcut,
+  runnableShortcuts,
 } from '../../src/renderer/components/command-bar/command-terminal-shortcuts';
 import type { ShortcutConfig } from '../../src/shared/types';
 
-function shortcut(label: string, display?: ShortcutConfig['display'], command = `run ${label}`): ShortcutConfig {
-  return { label, command, display };
+function shortcut(label: string, command = 'run ' + label): ShortcutConfig {
+  return { label, command };
 }
 
-describe('isMenuShortcut / isHeaderShortcut', () => {
-  it('treats an unset display as both menu and header', () => {
-    expect(isMenuShortcut(shortcut('a'))).toBe(true);
-    expect(isHeaderShortcut(shortcut('a'))).toBe(true);
-  });
-
-  it('puts a menu-only shortcut in the menu and not the header', () => {
-    expect(isMenuShortcut(shortcut('a', 'menu'))).toBe(true);
-    expect(isHeaderShortcut(shortcut('a', 'menu'))).toBe(false);
-  });
-
-  it('puts a header-only shortcut in the header and not the menu', () => {
-    expect(isMenuShortcut(shortcut('a', 'header'))).toBe(false);
-    expect(isHeaderShortcut(shortcut('a', 'header'))).toBe(true);
-  });
-
-  it('puts a both shortcut in each', () => {
-    expect(isMenuShortcut(shortcut('a', 'both'))).toBe(true);
-    expect(isHeaderShortcut(shortcut('a', 'both'))).toBe(true);
-  });
-
-  it('lists nothing that has no command to run', () => {
-    expect(isMenuShortcut(shortcut('a', 'both', ''))).toBe(false);
-    expect(isHeaderShortcut(shortcut('a', 'both', ''))).toBe(false);
-    expect(isMenuShortcut(shortcut('a', undefined, ''))).toBe(false);
-    expect(isHeaderShortcut(shortcut('a', undefined, ''))).toBe(false);
-  });
-});
-
-describe('rowMenuShortcuts', () => {
-  it('lists the menu shortcuts first, then the header-only ones, each once', () => {
-    const result = rowMenuShortcuts([
-      shortcut('header-only', 'header'),
-      shortcut('menu-only', 'menu'),
-      shortcut('both', 'both'),
-      shortcut('unset'),
-    ]);
-    expect(result.map((action) => action.label)).toEqual(['menu-only', 'both', 'unset', 'header-only']);
-  });
-
-  it('leaves out a shortcut with no command', () => {
-    const result = rowMenuShortcuts([shortcut('empty', 'header', ''), shortcut('kept', 'menu')]);
-    expect(result.map((action) => action.label)).toEqual(['kept']);
-  });
-
-  it('returns an empty list for no shortcuts', () => {
-    expect(rowMenuShortcuts([])).toEqual([]);
+describe('runnableShortcuts', () => {
+  it('keeps the shortcuts that have a command, in saved order, and leaves out one with none', () => {
+    const result = runnableShortcuts([shortcut('first'), shortcut('empty', ''), shortcut('second')]);
+    expect(result.map((action) => action.label)).toEqual(['first', 'second']);
   });
 });
 

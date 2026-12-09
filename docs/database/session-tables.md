@@ -253,6 +253,9 @@ Provenance for messages sent into a session via `kangentic_send_session_message`
 | status | TEXT | NOT NULL | |
 | error | TEXT | | NULL |
 | created_at | TEXT | NOT NULL | |
+| template | INTEGER | NOT NULL | 0 |
+
+`template` is 1 on a held saved prompt only. Its `message` is stored as written, and its task template variables are filled in when the hold is claimed. Every other row is 0 and is delivered exactly as written, so a person's own `{{` text is never rewritten.
 
 Indexes: `idx_session_messages_sent_session_id` on (session_id), `idx_session_messages_sent_task_status` on (task_id, status).
 

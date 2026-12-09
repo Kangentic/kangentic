@@ -1,5 +1,8 @@
 import type { PopOutAdoption, PopOutDescriptor, PopOutKind, PopOutParamsByKind } from './pop-out/pop-out';
-import type { BoardPromptLibrary } from './board/board-prompts';
+import type {
+  BoardPromptChange, BoardPromptChangeResult, BoardPromptEntry, BoardPromptFiles,
+} from './board/board-prompts';
+import type { LegacyBoardPromptLibrary } from './board/board-prompts-legacy';
 import type { ModelLicenseId } from './dictation/model-licenses';
 import type { EmbeddingTier } from './retrieval/embedding-models';
 import type { DictationMode } from './dictation/dictation-presets';
@@ -5103,8 +5106,12 @@ export interface AppConfig {
   themeDark: ThemeMode;
   sidebarVisible: boolean;
   boardLayout: 'horizontal' | 'vertical';
-  /** Saved prompts for this project: custom prompts, the built-in's customization and the menu order. */
-  boardPrompts: BoardPromptLibrary;
+  /**
+   * Saved prompts from before prompts moved into the board files (#1403). Read as
+   * the user's Personal prompts until the next prompt edit moves them into
+   * `kangentic.local.json` and clears this key. Never written otherwise.
+   */
+  boardPrompts?: LegacyBoardPromptLibrary;
   cardDensity: 'compact' | 'default' | 'comfortable';
   /**
    * What a board card prints under its title: the agent's latest message alone
@@ -6028,7 +6035,6 @@ export const DEFAULT_CONFIG: AppConfig = {
   themeDark: 'dark',
   sidebarVisible: true,
   boardLayout: 'horizontal',
-  boardPrompts: { custom: [] },
   cardDensity: 'default',
   cardPreview: 'agent-latest-message',
   columnWidth: 'default',
@@ -9926,14 +9932,16 @@ export interface BoardTransitionConfig {
   actions: string[]; // action names
 }
 
-export type ShortcutDisplay = 'header' | 'menu' | 'both';
-
+/**
+ * A command the task window's header and menu run. Every shortcut shows in
+ * both: the header folds one that does not fit into its menu. A `display` key
+ * an older build wrote (file format 4 and earlier) is read and dropped.
+ */
 export interface ShortcutConfig {
   id?: string;           // UUID for merge identity (assigned on write-back)
   label: string;         // "Open in VS Code"
   icon?: string;         // Lucide icon key: 'code', 'git-branch', etc. Default: 'hammer'
   command: string;       // "code \"{{cwd}}\"" -- template with variables
-  display?: ShortcutDisplay; // where the shortcut appears (default: 'both')
 }
 
 /**
@@ -10015,6 +10023,12 @@ export interface BoardConfig {
   actions?: BoardActionConfig[];
   transitions?: BoardTransitionConfig[];
   shortcuts?: ShortcutConfig[];
+  /**
+   * Saved prompts: the user's own, and starters holding only what differs from
+   * the shipped ones (`src/shared/board/board-prompts.ts`). Team prompts here,
+   * Personal ones in `kangentic.local.json`. Format 5 (#1403).
+   */
+  prompts?: BoardPromptEntry[];
   /**
    * Named alternate strategy ladders (see BoardProfile). Absent / empty means
    * every task runs the columns' own settings, i.e. the synthetic "Default"
@@ -11651,6 +11665,16 @@ export interface ElectronAPI {
     onBoardProfilesChanged: (callback: (projectId: string) => void) => () => void;
     getShortcuts: () => Promise<(ShortcutConfig & { source: 'team' | 'local' })[]>;
     setShortcuts: (actions: ShortcutConfig[], target: 'team' | 'local') => Promise<void>;
+    /**
+     * The `prompts` list of each board file of the project at `projectPath`,
+     * cleaned, with prompts saved before #1403 read as Personal ones. The
+     * caller resolves them (`resolveBoardPrompts`) in its own language.
+     */
+    getPrompts: (projectPath: string) => Promise<BoardPromptFiles>;
+    /** Apply one prompt edit to the project at `projectPath` and save it, or answer why not. */
+    applyPromptChange: (projectPath: string, change: BoardPromptChange) => Promise<BoardPromptChangeResult>;
+    /** A project's prompts changed, through Settings or an MCP tool, in any window. */
+    onPromptsChanged: (callback: (projectPath: string) => void) => () => void;
     setDefaultBaseBranch: (branch: string) => Promise<void>;
     /**
      * The project the Settings panel is editing, which can be one whose board is not

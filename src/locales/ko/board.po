@@ -350,6 +350,10 @@ msgstr "계속 작업"
 msgid "Local worktree will be deleted"
 msgstr "로컬 작업 트리가 삭제됩니다"
 
+#: src/renderer/components/board/PromptsMenu.tsx
+msgid "Manage prompts"
+msgstr ""
+
 #: src/renderer/components/board/BoardDialogs.tsx
 #, fuzzy
 msgid "Move"
@@ -384,6 +388,10 @@ msgstr "다음 순서 대기 중..."
 #, fuzzy
 msgid "No completed tasks yet"
 msgstr "완료된 작업이 아직 없습니다"
+
+#: src/renderer/components/board/PromptsMenu.tsx
+msgid "No prompts yet"
+msgstr ""
 
 #: src/renderer/components/board/ArchivedTaskContextMenu.tsx
 #, fuzzy

@@ -26,23 +26,26 @@ import path from 'node:path';
 
 const TYPES_FILE = 'src/shared/types.ts';
 
-function readTypesSource(): string {
-  return fs.readFileSync(path.resolve(__dirname, '../../..', TYPES_FILE), 'utf-8');
+function readTypesSource(sourceFile: string = TYPES_FILE): string {
+  return fs.readFileSync(path.resolve(__dirname, '../../..', sourceFile), 'utf-8');
 }
 
-/** Field names declared on an exported interface, in declaration order. */
-export function readInterfaceFieldNames(interfaceName: string): string[] {
-  const source = readTypesSource();
+/**
+ * Field names declared on an exported interface, in declaration order. Reads
+ * `src/shared/types.ts` unless another repo-relative file is named.
+ */
+export function readInterfaceFieldNames(interfaceName: string, sourceFile: string = TYPES_FILE): string[] {
+  const source = readTypesSource(sourceFile);
   const match = source.match(new RegExp(`export interface ${interfaceName} \\{([\\s\\S]*?)\\n\\}`));
   if (!match) {
-    throw new Error(`Could not find "export interface ${interfaceName}" in ${TYPES_FILE}`);
+    throw new Error(`Could not find "export interface ${interfaceName}" in ${sourceFile}`);
   }
   const fieldNames = Array.from(
     match[1].matchAll(/^\s{2}([a-z_][a-z0-9_]*)\??:/gim),
     (fieldMatch) => fieldMatch[1],
   );
   if (fieldNames.length === 0) {
-    throw new Error(`Parsed interface ${interfaceName} in ${TYPES_FILE} but found no fields`);
+    throw new Error(`Parsed interface ${interfaceName} in ${sourceFile} but found no fields`);
   }
   return fieldNames;
 }

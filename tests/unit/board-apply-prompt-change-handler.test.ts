@@ -44,7 +44,7 @@ vi.mock('../../src/main/i18n/main-i18n', () => ({ translateText: vi.fn(() => '')
 
 import { registerBoardHandlers } from '../../src/main/ipc/handlers/board';
 import { applyProjectBoardPromptChange } from '../../src/main/board-prompts/prompt-store';
-import { RefusalError } from '../../src/shared/refusal';
+import { RefusalError } from '../../src/shared/error-reporting/refusal';
 import { IPC } from '../../src/shared/ipc-channels';
 
 describe('BOARD_CONFIG_APPLY_PROMPT_CHANGE handler', () => {

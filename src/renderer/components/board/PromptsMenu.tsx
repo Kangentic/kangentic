@@ -7,10 +7,11 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { useLingui } from '@lingui/react/macro';
-import { ChevronLeft, ChevronRight, Feather, LoaderCircle, MessageSquareText } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Feather, LoaderCircle, MessageSquareText, Settings } from 'lucide-react';
 import { usePopoverPosition } from '../../hooks/usePopoverPosition';
 import { useProjectBoardPrompts } from '../../hooks/useProjectBoardPrompts';
-import { boardPromptName } from '../../utils/board-prompt-name';
+import { useConfigStore } from '../../stores/config-store';
+import { useProjectStore } from '../../stores/project-store';
 import { RegistryIcon } from '../../utils/swimlane-icons';
 import { IconSlot } from '../IconSlot';
 import { OverlayPopover } from '../OverlayPopover';
@@ -18,15 +19,32 @@ import type { BoardPrompt } from '../../../shared/board/board-prompts';
 
 const ITEM_CLASS = 'flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-fg-tertiary hover:bg-surface-hover hover:text-fg focus:bg-surface-hover focus:text-fg focus:outline-none';
 
-/** One row per prompt: its icon and name. */
-function PromptRows({ prompts, pendingPromptId, onPick, testIdPrefix }: {
+/** Settings > Prompts for the menu's own project, which may not be the board on screen. */
+function openPromptSettings(projectPath: string): void {
+  const project = useProjectStore.getState().projects.find((candidate) => candidate.path === projectPath);
+  const projectName = project?.name ?? projectPath.split(/[\\/]/).filter(Boolean).pop() ?? projectPath;
+  useConfigStore.getState().openProjectSettings(projectPath, projectName, 'boardPrompts');
+}
+
+/**
+ * One row per prompt, its icon and name, then a divider and Manage prompts. An
+ * empty list says so above Manage prompts, so the menu always has a way in.
+ */
+function PromptRows({ prompts, pendingPromptId, onPick, onManage, testIdPrefix }: {
   prompts: BoardPrompt[];
   pendingPromptId?: string;
   onPick: (promptId: string) => void;
+  onManage: () => void;
   testIdPrefix: string;
 }) {
+  const { t } = useLingui();
   return (
     <>
+      {prompts.length === 0 && (
+        <div className="px-3 py-1.5 text-xs text-fg-faint" data-testid={`${testIdPrefix}-empty`}>
+          {t`No prompts yet`}
+        </div>
+      )}
       {prompts.map((prompt) => (
         <button
           key={prompt.id}
@@ -43,9 +61,22 @@ function PromptRows({ prompts, pendingPromptId, onPick, testIdPrefix }: {
               ? <LoaderCircle size={14} className="animate-spin" />
               : <RegistryIcon name={prompt.icon} fallback={MessageSquareText} size={14} className="shrink-0" />}
           </IconSlot>
-          <span className="truncate">{boardPromptName(prompt)}</span>
+          <span className="truncate">{prompt.name}</span>
         </button>
       ))}
+      <div className="my-1 border-t border-edge-input/50" role="separator" />
+      <button
+        type="button"
+        role="menuitem"
+        tabIndex={-1}
+        className={ITEM_CLASS}
+        data-testid={`${testIdPrefix}-manage`}
+        onClick={onManage}
+      >
+        {/* The gear: it opens Settings, as the project menu's Settings does. */}
+        <Settings size={14} className="shrink-0" />
+        <span className="truncate">{t`Manage prompts`}</span>
+      </button>
     </>
   );
 }
@@ -131,7 +162,16 @@ export function PromptsPopover({ open, onClose, triggerRef, menuId, projectPath,
       className="fixed z-[2147483646] w-64 max-h-[min(24rem,var(--popover-available-height,24rem))] overflow-y-auto rounded-md border border-edge-input bg-surface-raised py-1 shadow-xl"
       data-testid={testId}
     >
-      <PromptRows prompts={prompts} pendingPromptId={pendingPromptId} onPick={onPick} testIdPrefix={optionTestIdPrefix} />
+      <PromptRows
+        prompts={prompts}
+        pendingPromptId={pendingPromptId}
+        onPick={onPick}
+        onManage={() => {
+          onClose(false);
+          if (projectPath) openPromptSettings(projectPath);
+        }}
+        testIdPrefix={optionTestIdPrefix}
+      />
     </OverlayPopover>
   );
 }
@@ -141,9 +181,11 @@ export function PromptsPopover({ open, onClose, triggerRef, menuId, projectPath,
  * the way Move to is. It lives inside a portaled menu (KebabMenu, a context
  * menu), so its flyout is positioned against that menu, not portaled itself.
  */
-export function PromptsFlyout({ projectPath, onPick, testIdPrefix }: {
+export function PromptsFlyout({ projectPath, onPick, onClose, testIdPrefix }: {
   projectPath: string | null;
   onPick: (promptId: string) => void;
+  /** Closes the menu the flyout lives in, before Manage prompts opens Settings. */
+  onClose: () => void;
   testIdPrefix: string;
 }) {
   const { t } = useLingui();
@@ -155,7 +197,8 @@ export function PromptsFlyout({ projectPath, onPick, testIdPrefix }: {
   const flyoutStyle = useMemo<CSSProperties>(() => ({
     transformOrigin: placement.horizontal === 'left' ? 'right center' : 'left center',
   }), [placement.horizontal]);
-  if (!projectPath || prompts.length === 0) return null;
+  // An empty list still shows the row: its flyout says so and leads to Settings.
+  if (!projectPath) return null;
   return (
     <div
       ref={triggerRef}
@@ -183,7 +226,15 @@ export function PromptsFlyout({ projectPath, onPick, testIdPrefix }: {
           className="absolute w-56 max-h-[300px] overflow-y-auto bg-surface-raised border border-edge-input rounded-md shadow-xl z-50 py-1 overlay-popover-in"
           data-testid={`${testIdPrefix}-prompts-menu`}
         >
-          <PromptRows prompts={prompts} onPick={onPick} testIdPrefix={`${testIdPrefix}-prompt`} />
+          <PromptRows
+            prompts={prompts}
+            onPick={onPick}
+            onManage={() => {
+              onClose();
+              openPromptSettings(projectPath);
+            }}
+            testIdPrefix={`${testIdPrefix}-prompt`}
+          />
         </div>
       )}
     </div>

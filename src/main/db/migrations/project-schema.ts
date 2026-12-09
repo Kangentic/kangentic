@@ -2308,6 +2308,15 @@ export function runProjectMigrations(db: Database.Database): void {
   }
 
   rewriteTaskFiltersToTwoLists(db);
+
+  // Migration: a held saved prompt (#1403). A saved prompt may hold task
+  // template variables, which resolve against the agent that gets it, so a held
+  // one is stored as written and marked. 0 on every other row, whose text
+  // arrives exactly as it was sent.
+  const sentMessageColumns = new Set((db.pragma('table_info(session_messages_sent)') as Array<{ name: string }>).map((column) => column.name));
+  if (!sentMessageColumns.has('template')) {
+    db.exec('ALTER TABLE session_messages_sent ADD COLUMN template INTEGER NOT NULL DEFAULT 0');
+  }
 }
 
 /**

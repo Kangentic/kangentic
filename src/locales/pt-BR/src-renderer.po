@@ -1660,10 +1660,6 @@ msgstr "Cole ou solte arquivos aqui"
 msgid "Pick the folder that holds your code."
 msgstr "Selecione a pasta que contém seu código."
 
-#: src/renderer/utils/board-prompt-name.ts
-msgid "Plan a workflow"
-msgstr ""
-
 #: src/renderer/App.tsx
 #, fuzzy
 msgid "Plan complete"
@@ -2101,6 +2097,10 @@ msgstr "A automação não foi iniciada."
 msgid "The description is too long to start an agent with."
 msgstr "A descrição é longa demais para iniciar um agente."
 
+#: src/renderer/utils/template-vars.ts
+msgid "The folder the shortcut runs in: the task's worktree, else the project."
+msgstr ""
+
 #: src/renderer/utils/crash-notice.ts
 #, fuzzy
 msgid "The last run ended in a crash at {crashedAt}."
@@ -2141,6 +2141,10 @@ msgstr "A pasta do projeto já é uma árvore de trabalho git"
 msgid "The project list may be out of sync. Try again."
 msgstr "A lista de projetos pode estar dessincronizada. Tente novamente."
 
+#: src/renderer/utils/template-vars.ts
+msgid "The project's folder."
+msgstr ""
+
 #: src/renderer/stores/board-store/task-slice.ts
 #, fuzzy
 msgid "The running agent picks it up the next time it resumes."
@@ -2161,10 +2165,18 @@ msgstr "Não foi possível ler o shell"
 msgid "The shell has ended"
 msgstr "O shell foi encerrado"
 
+#: src/renderer/utils/template-vars.ts
+msgid "The task's branch, or the terminals' branch in a Command Terminal."
+msgstr ""
+
 #: src/renderer/pop-out/roots/PopOutChangesRoot.tsx
 #, fuzzy
 msgid "The task's changes could not be read"
 msgstr "Não foi possível ler as alterações da tarefa"
+
+#: src/renderer/utils/template-vars.ts
+msgid "The task's title. Empty in a Command Terminal."
+msgstr ""
 
 #: src/renderer/utils/crash-notice.ts
 #, fuzzy

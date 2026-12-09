@@ -3,7 +3,7 @@ import path from 'node:path';
 import { PATHS, ensureDirs } from './paths';
 import type { AppConfig, DeepPartial, PermissionMode, ThemeMode } from '../../shared/types';
 import { DEFAULT_CONFIG } from '../../shared/types';
-import { normalizeBoardPromptLibrary } from '../../shared/board/board-prompts';
+import { normalizeLegacyBoardPromptLibrary } from '../../shared/board/board-prompts-legacy';
 import { deepMerge, deepMergeConfig } from '../../shared/config/object-utils';
 import { safeWriteJson } from '../safe-write';
 import { reportSyncWriteFailure } from './write-failure-notice';
@@ -517,7 +517,7 @@ export class ConfigManager {
     if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return { overrides: null, rewritten: false };
     const overrides = parsed as Record<string, unknown>;
     if (overrides.boardPrompts !== undefined) {
-      overrides.boardPrompts = normalizeBoardPromptLibrary(overrides.boardPrompts);
+      overrides.boardPrompts = normalizeLegacyBoardPromptLibrary(overrides.boardPrompts);
     }
     let rewritten = false;
 
@@ -587,7 +587,7 @@ export class ConfigManager {
     const configPath = path.join(projectPath, '.kangentic', 'config.json');
     const normalized = overrides?.boardPrompts === undefined ? overrides : {
       ...overrides,
-      boardPrompts: normalizeBoardPromptLibrary(overrides.boardPrompts),
+      boardPrompts: normalizeLegacyBoardPromptLibrary(overrides.boardPrompts),
     };
     const persisted = safeWriteJson(configPath, normalized, 'config_project_override');
     if (persisted) {

@@ -32,8 +32,13 @@ import { boardFilterUsesModes } from '../../../shared/automations/automation-fil
  * and a filter kind's `{ "with", "without" }` form. Stamped only on a file that
  * uses one: a format 3 build would send that first message to every task, and
  * read a two-list kind as a guard it does not know.
+ *
+ * Format 5 (#1403) added the top-level `prompts` list and retired a shortcut's
+ * `display`. Stamped only on a file that holds a prompt: a format 4 build
+ * rebuilds the file without a key it does not know, so it would delete every
+ * Team prompt on its first column edit.
  */
-export const CURRENT_VERSION = 4;
+export const CURRENT_VERSION = 5;
 
 /** The last format that wrote none of format 2's keys. */
 const FORMAT_WITHOUT_CONDITION_LINES = 1;
@@ -47,18 +52,22 @@ const FORMAT_WITH_FIRST_MESSAGE = 3;
 /** The format that added the first message's Condition and a kind's Without list. */
 const FORMAT_WITH_WITHOUT_LISTS = 4;
 
+/** The format that added the top-level `prompts` list. */
+export const FORMAT_WITH_PROMPTS = 5;
+
 /** A column's first message, under its `automations` (see `BoardFirstMessageConfig`). */
 export const FIRST_MESSAGE_FILE_KEY = 'firstMessage';
 
 /**
  * The format a file of these columns needs: the oldest one that can hold
- * everything in them. Format 4 when some column's first message has a
- * Condition, or some filter kind is written in its two-list form. Format 3 when
- * some column carries a first message. Format 2 when some row has a `filter`,
- * or a `condition` with both kinds, since an older build reads either one as a
- * guard it does not know and keeps its column instead.
+ * everything in them. Format 5 when the file holds a prompt. Format 4 when some
+ * column's first message has a Condition, or some filter kind is written in its
+ * two-list form. Format 3 when some column carries a first message. Format 2
+ * when some row has a `filter`, or a `condition` with both kinds, since an older
+ * build reads either one as a guard it does not know and keeps its column instead.
  */
-export function fileFormatVersionFor(columns: readonly BoardColumnConfig[]): number {
+export function fileFormatVersionFor(columns: readonly BoardColumnConfig[], prompts?: unknown): number {
+  if (Array.isArray(prompts) && prompts.length > 0) return FORMAT_WITH_PROMPTS;
   let version = FORMAT_WITHOUT_CONDITION_LINES;
   for (const column of columns) {
     const automations: unknown = column.automations;
@@ -142,6 +151,8 @@ export const LEGACY_FILE_KEYS = {
   actions: { label: 'actions', lastVersion: 1 },
   /** The top-level `transitions` list, before column automations. */
   transitions: { label: 'transitions', lastVersion: 1 },
+  /** A shortcut's `display` (header, menu or both), before every shortcut showed in both. */
+  shortcutDisplay: { label: 'a shortcut display', lastVersion: 4 },
 } as const satisfies Record<string, { label: string; lastVersion: number }>;
 
 export type LegacyFileKey = keyof typeof LEGACY_FILE_KEYS;

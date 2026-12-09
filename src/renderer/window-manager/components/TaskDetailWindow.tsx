@@ -39,6 +39,7 @@ import { useIsAgentDrivingSession } from '../../stores/agent-drive-store';
 import { closeBrowserForTask } from '../../components/browser/close-browser';
 import { useConfigStore } from '../../stores/config-store';
 import { resolveShortcutCommand } from '../../utils/template-vars';
+import { runnableShortcuts } from '../../components/command-bar/command-terminal-shortcuts';
 import { taskDescriptionOverage } from '../../../shared/board/task-description-limit';
 import { useKeybinding } from '../../hooks/useKeybinding';
 import { ConfirmDialog } from '../../components/dialogs/ConfirmDialog';
@@ -738,15 +739,7 @@ export function TaskDetailWindow({
     [swimlanes, task.swimlane_id, isArchived],
   );
 
-  const headerShortcuts = useMemo(
-    () => shortcuts.filter((action) => action.command && (!action.display || action.display === 'header' || action.display === 'both')),
-    [shortcuts],
-  );
-
-  const menuShortcuts = useMemo(
-    () => shortcuts.filter((action) => action.command && (!action.display || action.display === 'menu' || action.display === 'both')),
-    [shortcuts],
-  );
+  const headerShortcuts = useMemo(() => runnableShortcuts(shortcuts), [shortcuts]);
 
   const executeShortcut = useCallback((action: ShortcutConfig) => {
     const cwd = task.worktree_path ?? projectPath ?? '';
@@ -989,7 +982,6 @@ export function TaskDetailWindow({
       onMoveTo={actions.handleMoveTo}
       moveTargets={moveTargets}
       headerShortcuts={headerShortcuts}
-      menuShortcuts={menuShortcuts}
       executeShortcut={executeShortcut}
       projectPath={projectPath}
       canShowChanges={sessionState.canShowChanges}

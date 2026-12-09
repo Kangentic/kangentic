@@ -1067,6 +1067,13 @@ const api: ElectronAPI = {
     },
     getShortcuts: () => ipcRenderer.invoke(IPC.BOARD_CONFIG_GET_SHORTCUTS),
     setShortcuts: (actions, target) => ipcRenderer.invoke(IPC.BOARD_CONFIG_SET_SHORTCUTS, actions, target),
+    getPrompts: (projectPath) => ipcRenderer.invoke(IPC.BOARD_CONFIG_GET_PROMPTS, projectPath),
+    applyPromptChange: (projectPath, change) => ipcRenderer.invoke(IPC.BOARD_CONFIG_APPLY_PROMPT_CHANGE, projectPath, change),
+    onPromptsChanged: (callback) => {
+      const handler = (_event: Electron.IpcRendererEvent, projectPath: string) => callback(projectPath);
+      ipcRenderer.on(IPC.BOARD_CONFIG_PROMPTS_CHANGED, handler);
+      return () => ipcRenderer.removeListener(IPC.BOARD_CONFIG_PROMPTS_CHANGED, handler);
+    },
     setDefaultBaseBranch: (branch: string) => ipcRenderer.invoke(IPC.BOARD_CONFIG_SET_DEFAULT_BASE_BRANCH, branch),
     setStopScript: (projectId: string, script: string | null) => ipcRenderer.invoke(IPC.BOARD_CONFIG_SET_STOP_SCRIPT, projectId, script),
   },

@@ -10,6 +10,7 @@ import {
   isNewerFileFormat,
   legacyKeyReadable,
   newerFormatReason,
+  readObjectList,
   retiredKeyPhrase,
   validateBoardConfig,
 } from './config-helpers';
@@ -93,6 +94,12 @@ export function applyBoardConfigToDb(
   }
   if (!transitionsReadable && config.transitions !== undefined) {
     warnings.push(`${TEAM_FILE} ${retiredKeyPhrase('transitions', config.version)} Skipped.`);
+  }
+  // Every shortcut shows in the header and the menu now. A format 4 file's
+  // `display` is read and dropped quietly; a newer file that still has one says so.
+  if (!legacyKeyReadable('shortcutDisplay', config.version)
+    && readObjectList<Record<string, unknown>>(config.shortcuts).some((shortcut) => shortcut.display !== undefined)) {
+    warnings.push(`${TEAM_FILE} ${retiredKeyPhrase('shortcutDisplay', config.version)} Every shortcut shows in the header and the menu.`);
   }
   const fileActions = actionsReadable ? (config.actions || []) : [];
   const fileTransitions = transitionsReadable ? (config.transitions || []) : [];

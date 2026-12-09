@@ -134,7 +134,7 @@ const ICON_STORIES: Readonly<Record<string, IconStory>> = {
       'components/settings/tabs/BoardPromptsTab.tsx',
     ],
   },
-  CopyPlus: { story: 'duplicate a saved prompt', files: ['components/settings/tabs/BoardPromptsTab.tsx'] },
+  CopyPlus: { story: 'duplicate a saved prompt or shortcut', files: ['components/settings/saved-list.tsx'] },
 };
 
 /** A glyph that reads as another one, so it is held to that icon's story. */

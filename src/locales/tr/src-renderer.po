@@ -1660,10 +1660,6 @@ msgstr "Dosyaları buraya yapıştırın veya bırakın"
 msgid "Pick the folder that holds your code."
 msgstr "Kodunuzu içeren klasörü seçin."
 
-#: src/renderer/utils/board-prompt-name.ts
-msgid "Plan a workflow"
-msgstr ""
-
 #: src/renderer/App.tsx
 #, fuzzy
 msgid "Plan complete"
@@ -2101,6 +2097,10 @@ msgstr "Otomasyon başlamadı."
 msgid "The description is too long to start an agent with."
 msgstr "Açıklama, bir ajan başlatmak için çok uzun."
 
+#: src/renderer/utils/template-vars.ts
+msgid "The folder the shortcut runs in: the task's worktree, else the project."
+msgstr ""
+
 #: src/renderer/utils/crash-notice.ts
 #, fuzzy
 msgid "The last run ended in a crash at {crashedAt}."
@@ -2141,6 +2141,10 @@ msgstr "Proje klasörünün kendisi bir git çalışma ağacı"
 msgid "The project list may be out of sync. Try again."
 msgstr "Proje listesi eşitlenmemiş olabilir. Yeniden deneyin."
 
+#: src/renderer/utils/template-vars.ts
+msgid "The project's folder."
+msgstr ""
+
 #: src/renderer/stores/board-store/task-slice.ts
 #, fuzzy
 msgid "The running agent picks it up the next time it resumes."
@@ -2161,10 +2165,18 @@ msgstr "Kabuk okunamadı"
 msgid "The shell has ended"
 msgstr "Kabuk sona erdi"
 
+#: src/renderer/utils/template-vars.ts
+msgid "The task's branch, or the terminals' branch in a Command Terminal."
+msgstr ""
+
 #: src/renderer/pop-out/roots/PopOutChangesRoot.tsx
 #, fuzzy
 msgid "The task's changes could not be read"
 msgstr "Görevin değişiklikleri okunamadı"
+
+#: src/renderer/utils/template-vars.ts
+msgid "The task's title. Empty in a Command Terminal."
+msgstr ""
 
 #: src/renderer/utils/crash-notice.ts
 #, fuzzy

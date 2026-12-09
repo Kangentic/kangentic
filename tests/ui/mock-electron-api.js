@@ -450,7 +450,6 @@
     themeDark: 'dark',
     sidebarVisible: true,
     boardLayout: 'horizontal',
-    boardPrompts: { custom: [] },
     cardDensity: 'default',
     cardPreview: 'agent-latest-message',
     columnWidth: 'default',
@@ -1090,6 +1089,108 @@
   let mockBoardProfiles = window.__mockBoardProfiles
     ? JSON.parse(JSON.stringify(window.__mockBoardProfiles))
     : [];
+
+  // Saved prompts live in the two board files, as main keeps them (#1403):
+  // { [projectPath]: { team: BoardPromptEntry[], local: BoardPromptEntry[] } }.
+  // Seed with window.__mockBoardPromptFiles. A project nobody seeded has no
+  // entries, so it lists the four starters as shipped. The renderer resolves the
+  // lists itself (src/shared/board/board-prompts.ts), so this stand-in only stores them.
+  const mockBoardPromptFiles = window.__mockBoardPromptFiles
+    ? JSON.parse(JSON.stringify(window.__mockBoardPromptFiles))
+    : {};
+  const mockBoardPromptListeners = [];
+  const MOCK_PROMPT_STARTER_IDS = ['review-board', 'right-size-models', 'review-backlog', 'suggest-prompts'];
+
+  function mockPromptFilesFor(projectPath) {
+    if (!mockBoardPromptFiles[projectPath]) mockBoardPromptFiles[projectPath] = { team: [], local: [] };
+    return mockBoardPromptFiles[projectPath];
+  }
+
+  function mockPromptEntryKey(entry) {
+    return entry.starter ? 'starter:' + entry.starter : entry.id;
+  }
+
+  /**
+   * The menu order of a project's prompts as ids, as `resolveBoardPrompts`
+   * orders them: starters no entry names first in shipped order, then the Team
+   * file, then the Personal file, removed starters left out. A starter entry in
+   * the Team file before the first own prompt keeps the shipped places of the
+   * untouched ones around it well enough for the mock's purposes.
+   */
+  function mockPromptOrder(files) {
+    const named = new Set(files.team.concat(files.local).filter(function (entry) { return entry.starter; }).map(function (entry) { return entry.starter; }));
+    const untouched = MOCK_PROMPT_STARTER_IDS.filter(function (starter) { return !named.has(starter); }).map(function (starter) { return 'starter:' + starter; });
+    const listed = function (entries) { return entries.filter(function (entry) { return !entry.removed; }).map(mockPromptEntryKey); };
+    const localKeys = new Set(files.local.map(mockPromptEntryKey));
+    return untouched.concat(listed(files.team).filter(function (key) { return !localKeys.has(key); }), listed(files.local));
+  }
+
+  /** Rebuild both files in `order`, Team first: an untouched starter is written bare to hold its place. */
+  function mockArrangePrompts(files, order) {
+    const byKey = {};
+    files.team.forEach(function (entry) { byKey[mockPromptEntryKey(entry)] = { entry: entry, file: 'team' }; });
+    files.local.forEach(function (entry) { byKey[mockPromptEntryKey(entry)] = { entry: entry, file: 'local' }; });
+    const team = [];
+    const local = [];
+    order.forEach(function (key) {
+      const found = byKey[key];
+      if (found && found.file === 'local') local.push(found.entry);
+      else team.push(found ? found.entry : { starter: key.slice('starter:'.length) });
+    });
+    const removed = function (entries) { return entries.filter(function (entry) { return entry.removed; }); };
+    return { team: team.concat(removed(files.team)), local: local.concat(removed(files.local)) };
+  }
+
+  function mockApplyPromptChange(projectPath, change) {
+    const files = JSON.parse(JSON.stringify(mockPromptFilesFor(projectPath)));
+    const order = mockPromptOrder(files);
+    const withoutKey = function (entries, key) { return entries.filter(function (entry) { return mockPromptEntryKey(entry) !== key; }); };
+    const placed = function (ids, id, position) {
+      const rest = ids.filter(function (existing) { return existing !== id; });
+      if (typeof position !== 'number') return rest.concat([id]);
+      const index = Math.min(Math.max(position - 1, 0), rest.length);
+      return rest.slice(0, index).concat([id], rest.slice(index));
+    };
+    let next;
+    if (change.kind === 'reorder') {
+      if (change.ids.length !== order.length || !change.ids.every(function (id) { return order.indexOf(id) !== -1; })) return { ok: false, reason: 'stale' };
+      next = mockArrangePrompts(files, change.ids);
+    } else if (change.kind === 'add-starter') {
+      const key = 'starter:' + change.starterId;
+      next = { team: withoutKey(files.team, key), local: withoutKey(files.local, key) };
+    } else if (change.kind === 'delete') {
+      if (order.indexOf(change.id) === -1) return { ok: false, reason: 'stale' };
+      const starter = change.id.indexOf('starter:') === 0 ? change.id.slice('starter:'.length) : null;
+      const inLocal = files.local.some(function (entry) { return mockPromptEntryKey(entry) === change.id; });
+      const removal = starter ? [{ starter: starter, removed: true }] : [];
+      next = inLocal
+        ? { team: withoutKey(files.team, change.id), local: withoutKey(files.local, change.id).concat(removal) }
+        : { team: withoutKey(files.team, change.id).concat(removal), local: withoutKey(files.local, change.id) };
+    } else {
+      const prompt = change.prompt;
+      if (!prompt.name.trim() || !prompt.body.trim()) return { ok: false, reason: 'invalid' };
+      const starter = prompt.id.indexOf('starter:') === 0 ? prompt.id.slice('starter:'.length) : null;
+      const entry = starter
+        ? { starter: starter, name: prompt.name.trim(), icon: prompt.icon, message: prompt.body }
+        : { id: prompt.id, name: prompt.name.trim(), icon: prompt.icon, message: prompt.body };
+      if (change.kind === 'create' && order.indexOf(prompt.id) !== -1) return { ok: false, reason: 'stale' };
+      if (change.kind === 'update' && order.indexOf(prompt.id) === -1) return { ok: false, reason: 'stale' };
+      const wasLocal = files.local.some(function (item) { return mockPromptEntryKey(item) === prompt.id; });
+      const scope = change.scope || (wasLocal ? 'personal' : 'team');
+      const team = withoutKey(files.team, prompt.id);
+      const local = withoutKey(files.local, prompt.id);
+      if (scope === 'personal') local.push(entry); else team.push(entry);
+      const ids = change.kind === 'create'
+        ? placed(order.concat([prompt.id]), prompt.id, change.position)
+        : (change.position === undefined ? order : placed(order, prompt.id, change.position));
+      next = mockArrangePrompts({ team: team, local: local }, ids);
+    }
+    // Main writes and broadcasts only when a file changes, so a no-op change sends nothing.
+    const changed = JSON.stringify(next) !== JSON.stringify(files);
+    mockBoardPromptFiles[projectPath] = next;
+    if (changed) mockBoardPromptListeners.slice().forEach(function (listener) { listener(projectPath); });
+    return { ok: true, files: JSON.parse(JSON.stringify(next)) };
+  }
 
   /**
    * Copy `window.__mockAutomations` into the live array, once. Called from
@@ -3649,9 +3750,8 @@
         var resumeId = input.resumeAgentSessionId || null;
         if (input.boardPromptId) {
           var promptProject = projects.find(function (project) { return project.id === input.projectId; });
-          var promptLibrary = promptProject && projectConfigs[promptProject.path] && projectConfigs[promptProject.path].boardPrompts;
-          var customPrompts = (promptLibrary && promptLibrary.custom) || [];
-          if (input.boardPromptId !== 'built-in-plan-workflow' && !customPrompts.some(function (prompt) { return prompt.id === input.boardPromptId; })) {
+          var promptOrder = promptProject ? mockPromptOrder(mockPromptFilesFor(promptProject.path)) : [];
+          if (promptOrder.indexOf(input.boardPromptId) === -1) {
             throw new Error('That prompt is no longer saved in this project.');
           }
         }
@@ -7547,6 +7647,25 @@
       onBoardProfilesChanged: function (/* callback(projectId) */) { return noop; },
       getShortcuts: async function () { return []; },
       setShortcuts: async function (/* actions, target */) {},
+      getPrompts: async function (projectPath) {
+        return JSON.parse(JSON.stringify(mockPromptFilesFor(projectPath)));
+      },
+      // Every applied change is logged on window.__mockPromptChanges for a spec to read.
+      // Set window.__mockPromptChangeRejects to a message and the write fails with it, as a
+      // board file main could not write does; nothing is stored or logged then.
+      applyPromptChange: async function (projectPath, change) {
+        if (window.__mockPromptChangeRejects) throw new Error(window.__mockPromptChangeRejects);
+        if (!window.__mockPromptChanges) window.__mockPromptChanges = [];
+        window.__mockPromptChanges.push({ projectPath: projectPath, change: JSON.parse(JSON.stringify(change)) });
+        return mockApplyPromptChange(projectPath, change);
+      },
+      onPromptsChanged: function (callback) {
+        mockBoardPromptListeners.push(callback);
+        return function () {
+          const index = mockBoardPromptListeners.indexOf(callback);
+          if (index >= 0) mockBoardPromptListeners.splice(index, 1);
+        };
+      },
       setDefaultBaseBranch: async function (/* branch */) {},
       setStopScript: async function (projectId, script) {
         // Main writes the board config file and overlays it at config:get, so a

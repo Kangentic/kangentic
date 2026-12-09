@@ -350,6 +350,10 @@ msgstr "Pokračovat v práci"
 msgid "Local worktree will be deleted"
 msgstr "Místní pracovní strom bude smazán"
 
+#: src/renderer/components/board/PromptsMenu.tsx
+msgid "Manage prompts"
+msgstr ""
+
 #: src/renderer/components/board/BoardDialogs.tsx
 #, fuzzy
 msgid "Move"
@@ -384,6 +388,10 @@ msgstr "Další na řadě..."
 #, fuzzy
 msgid "No completed tasks yet"
 msgstr "Zatím žádné dokončené úkoly"
+
+#: src/renderer/components/board/PromptsMenu.tsx
+msgid "No prompts yet"
+msgstr ""
 
 #: src/renderer/components/board/ArchivedTaskContextMenu.tsx
 #, fuzzy

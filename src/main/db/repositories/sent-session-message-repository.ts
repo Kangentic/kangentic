@@ -12,6 +12,9 @@ export interface HeldMessageCaller {
   caller_project_id: string | null;
 }
 
+/** A held row, with whether it is a saved prompt whose task variables resolve on delivery. */
+export type HeldSessionMessage = SentSessionMessage & { template: boolean };
+
 /**
  * Provenance for messages sent into a session.
  *
@@ -76,8 +79,12 @@ export class SentSessionMessageRepository {
     return { id, ...record, task_id: session.task_id, created_at: createdAt };
   }
 
-  /** Hold a message for a task's next agent: a `held` row with no session yet. */
-  insertHeld(input: { taskId: string; message: string } & HeldMessageCaller): SentSessionMessage {
+  /**
+   * Hold a message for a task's next agent: a `held` row with no session yet.
+   * `template` marks a saved prompt, whose task variables resolve when an agent
+   * gets it (#1403).
+   */
+  insertHeld(input: { taskId: string; message: string; template?: boolean } & HeldMessageCaller): SentSessionMessage {
     const id = uuidv4();
     const createdAt = new Date().toISOString();
     const row: SentSessionMessage = {
@@ -93,17 +100,18 @@ export class SentSessionMessageRepository {
       created_at: createdAt,
     };
     this.db.prepare(`
-      INSERT INTO session_messages_sent (${COLUMNS})
-      VALUES (?, NULL, ?, ?, ?, ?, ?, 'held', NULL, ?)
-    `).run(id, row.task_id, row.caller_session_id, row.caller_task_id, row.caller_project_id, row.message, createdAt);
+      INSERT INTO session_messages_sent (${COLUMNS}, template)
+      VALUES (?, NULL, ?, ?, ?, ?, ?, 'held', NULL, ?, ?)
+    `).run(id, row.task_id, row.caller_session_id, row.caller_task_id, row.caller_project_id, row.message, createdAt, input.template ? 1 : 0);
     return row;
   }
 
   /** A task's held messages, oldest first: the order they go to its next agent in. */
-  listHeldForTask(taskId: string): SentSessionMessage[] {
-    return this.db.prepare(
-      `SELECT ${COLUMNS} FROM session_messages_sent WHERE task_id = ? AND status = 'held' ORDER BY created_at, rowid`,
-    ).all(taskId) as SentSessionMessage[];
+  listHeldForTask(taskId: string): HeldSessionMessage[] {
+    const rows = this.db.prepare(
+      `SELECT ${COLUMNS}, template FROM session_messages_sent WHERE task_id = ? AND status = 'held' ORDER BY created_at, rowid`,
+    ).all(taskId) as Array<SentSessionMessage & { template: number }>;
+    return rows.map((row) => ({ ...row, template: row.template === 1 }));
   }
 
   /**

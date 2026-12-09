@@ -262,7 +262,7 @@ Replaced the `action:*` and `transition:*` channels, which had no renderer calle
 | `automation:runFailed` | on | Push event when a run failed or was interrupted, rationed per automation |
 | `automation:runsInterrupted` | on | Push event after the project-open sweep, one summary per open |
 
-## Board Config (14 channels)
+## Board Config (17 channels)
 | Channel | Pattern | Purpose |
 |---------|---------|---------|
 | `boardConfig:exists` | invoke | Check if `kangentic.json` exists for the active project |
@@ -277,5 +277,8 @@ Replaced the `action:*` and `transition:*` channels, which had no renderer calle
 | `boardConfig:getShortcuts` | invoke | Get task detail dialog shortcuts |
 | `boardConfig:setShortcuts` | invoke | Update task detail dialog shortcuts |
 | `boardConfig:localApplied` | on | Event: a `kangentic.local.json` change was applied; reload the board and shortcuts |
+| `boardConfig:getPrompts` | invoke | Get a project's saved prompt entries from both board files: `(projectPath)` -> `{ team, local }` |
+| `boardConfig:applyPromptChange` | invoke | Apply one saved prompt change (create, update, delete, reorder, add-starter): `(projectPath, change)` -> `{ ok: true, files }` or a refusal (`invalid`, `duplicate-name`, `stale`) |
+| `boardConfig:promptsChanged` | on | Event: a project's saved prompts changed (a Settings save or a prompt tool); carries the project path |
 | `boardConfig:setDefaultBaseBranch` | invoke | Set the team-shared default base branch in `kangentic.json` |
 | `boardConfig:setStopScript` | invoke | Set a project's Stop script, named by project id, in `kangentic.json`, or in `kangentic.local.json` when that holds the key. Null or blank removes the team key or leaves an empty local value. Rejects on an unknown project, a file that exists but cannot be read, and a failed write |

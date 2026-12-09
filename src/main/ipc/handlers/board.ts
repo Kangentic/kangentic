@@ -10,6 +10,9 @@ import { refreshPlanApprovals } from '../../plan-approval/plan-approval-writer';
 import type { AutomationRunAgainResult, BoardProfile, ShortcutConfig } from '../../../shared/types';
 import type { IpcContext } from '../ipc-context';
 import { RefusalError } from '../../../shared/error-reporting/refusal';
+import { isBoardPromptChange, type BoardPromptFiles } from '../../../shared/board/board-prompts';
+import { applyProjectBoardPromptChange, readProjectPromptFiles } from '../../board-prompts/prompt-store';
+import { translateText } from '../../i18n/main-i18n';
 
 /** Schedule the write-back to kangentic.json, which creates the file when the project has none. */
 function triggerWriteBack(context: IpcContext): void {
@@ -281,6 +284,27 @@ export function registerBoardHandlers(context: IpcContext): void {
 
   ipcMain.handle(IPC.BOARD_CONFIG_SET_SHORTCUTS, (_, actions: ShortcutConfig[], target: 'team' | 'local') => {
     context.boardConfigManager.setShortcuts(actions, target);
+  });
+
+  // Prompts are read and written for the project a menu or Settings names,
+  // which need not be the open one. Only a registered project's files.
+  const knownProjectPath = (projectPath: unknown): string => {
+    if (typeof projectPath !== 'string' || !context.projectRepo.list().some((project) => project.path === projectPath)) {
+      throw new RefusalError('Unknown project path');
+    }
+    return projectPath;
+  };
+
+  ipcMain.handle(IPC.BOARD_CONFIG_GET_PROMPTS, (_, projectPath: unknown): BoardPromptFiles => {
+    return readProjectPromptFiles(context, knownProjectPath(projectPath)).files;
+  });
+
+  ipcMain.handle(IPC.BOARD_CONFIG_APPLY_PROMPT_CHANGE, (_, projectPath: unknown, change: unknown) => {
+    const path = knownProjectPath(projectPath);
+    if (!isBoardPromptChange(change)) throw new RefusalError('Invalid prompt change');
+    // The Settings editor shows a starter in the UI language, so its difference
+    // from the shipped text is measured in that language too.
+    return applyProjectBoardPromptChange(context, path, change, translateText);
   });
 
   ipcMain.handle(IPC.BOARD_CONFIG_SET_DEFAULT_BASE_BRANCH, (_, branch: string) => {

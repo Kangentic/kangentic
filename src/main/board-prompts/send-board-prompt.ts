@@ -19,16 +19,26 @@ import { translatePasteSubmitError } from '../ipc/helpers/paste-error-message';
 import { PasteSubmitError } from '../pty/terminal-submit';
 import { agentRegistry } from '../agent/agent-registry';
 import { holdTaskMessage } from '../held-messages/held-messages';
+import { translateText } from '../i18n/main-i18n';
+import { readProjectPromptFiles } from './prompt-store';
+import { interpolatePromptForTask, interpolatePromptWithoutTask } from './prompt-template';
 
 const SUBMIT_SOURCE = 'board-prompt';
 
 /**
  * The message of the prompt `promptId` saved in the project at `projectPath`,
- * built-in included, with its line endings made `\n`. Refused when it is gone.
+ * starters included, with its line endings made `\n` and its task variables
+ * still in place. Refused when it is gone.
+ *
+ * A starter is resolved in the UI language (`translateText`), not English. That
+ * is a deliberate exception to "text an agent reads stays English"
+ * (`.claude/rules/i18n.md`): the person picked a prompt they read in Settings
+ * and in the menu, and it goes to the agent as their own message, in their
+ * language, as a prompt they typed would (design pick 4A, #1403).
  */
 export function resolveSavedPromptMessage(context: IpcContext, projectPath: string, promptId: unknown): string {
   if (typeof promptId !== 'string' || promptId.length === 0) throw new RefusalError('Pick a saved prompt.');
-  const prompts = resolveBoardPrompts(context.configManager.loadProjectOverrides(projectPath)?.boardPrompts);
+  const prompts = resolveBoardPrompts(readProjectPromptFiles(context, projectPath).files, translateText);
   const body = prompts.find((prompt) => prompt.id === promptId)?.body;
   if (body === undefined) throw new RefusalError('That prompt is no longer saved in this project.');
   return body.replace(/\r\n?/g, '\n');
@@ -73,12 +83,14 @@ export async function sendBoardPromptToTask(
   const liveSession = context.sessionManager.findLiveSessionByTaskId(taskId);
   const sessionId = liveSession && context.sessionManager.isWritable(liveSession.id) ? liveSession.id : null;
   if (!sessionId) {
-    // holdTaskMessage refuses Done, archived and over-long messages with its own reason.
-    const outcome = holdTaskMessage(context, { projectId: resolvedProjectId, taskId, message });
+    // Held as written and marked, so its variables name the task as it is when
+    // its agent starts. holdTaskMessage refuses Done, archived and over-long
+    // messages with its own reason.
+    const outcome = holdTaskMessage(context, { projectId: resolvedProjectId, taskId, message, template: true });
     if (outcome.status === 'refused') throw new RefusalError(outcome.error);
     return { outcome: 'held' };
   }
-  await pasteIntoAgent(context, sessionId, message);
+  await pasteIntoAgent(context, sessionId, interpolatePromptForTask(context, resolvedProjectId, task, message));
   return { outcome: 'sent' };
 }
 
@@ -98,6 +110,7 @@ export async function sendBoardPromptToCommandTerminal(
   if (!session || !projectPath) throw new RefusalError('That Command Terminal is no longer running.');
   const message = resolveSavedPromptMessage(context, projectPath, promptId);
   if (!context.sessionManager.isWritable(session.id)) throw new RefusalError('That Command Terminal is still starting. Try again in a moment.');
-  await pasteIntoAgent(context, session.id, message);
+  // A Command Terminal has no task, so the prompt's task variables are dropped.
+  await pasteIntoAgent(context, session.id, interpolatePromptWithoutTask(message));
   return { outcome: 'sent' };
 }

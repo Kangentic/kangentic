@@ -20,7 +20,7 @@ import { commandTerminalChangesEntityId } from '../../stores/session-store/task-
 import { selectShellPaneOpen } from '../../stores/session-store/shell-pane-slice';
 import { resolveProjectRoot } from '../../../shared/git/git-utils';
 import type { CommandTerminalMenuActions } from './CommandTerminalMenuItems';
-import { rowMenuShortcuts, runCommandTerminalShortcut } from './command-terminal-shortcuts';
+import { runCommandTerminalShortcut, runnableShortcuts } from './command-terminal-shortcuts';
 import { useCommandTerminalBrowserAlive } from './command-terminal-browser';
 import { closeBrowserForTask } from '../browser/close-browser';
 import { commandTerminalBrowserOwner } from '../../../shared/browser/browser-owner';
@@ -46,7 +46,7 @@ export function useRailTerminalMenuActions(
   const rawProjectPath = useProjectStore((state) => state.currentProject?.path ?? null);
   const projectPath = useMemo(() => (rawProjectPath ? resolveProjectRoot(rawProjectPath) : null), [rawProjectPath]);
   const shortcuts = useBoardStore((state) => state.shortcuts);
-  const menuShortcuts = useMemo(() => rowMenuShortcuts(shortcuts), [shortcuts]);
+  const menuShortcuts = useMemo(() => runnableShortcuts(shortcuts), [shortcuts]);
   const changesOpen = useSessionStore((state) => state.changesOpenTasks.has(commandTerminalChangesEntityId(terminal.slot)));
   const browserOpen = useSessionStore((state) =>
     projectId !== null && state.browserOpenTasks.has(commandTerminalBrowserOwner(projectId, terminal.slot)));

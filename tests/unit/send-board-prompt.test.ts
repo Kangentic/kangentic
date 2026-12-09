@@ -25,6 +25,7 @@ vi.mock('../../src/main/db/database', () => ({ getProjectDb: vi.fn(() => ({})) }
 vi.mock('../../src/main/held-messages/held-messages', () => ({
   holdTaskMessage: (...args: unknown[]) => mocks.holdTaskMessage(...args),
 }));
+vi.mock('../../src/main/dev-ports/dev-port-allocator', () => ({ getDevPortForTask: () => null }));
 vi.mock('../../src/main/agent/agent-registry', () => ({
   agentRegistry: { get: (name: string) => mocks.agentGet(name) },
 }));
@@ -40,17 +41,23 @@ import {
 } from '../../src/main/board-prompts/send-board-prompt';
 import { PasteSubmitError } from '../../src/main/pty/terminal-submit';
 import { RefusalError } from '../../src/shared/error-reporting/refusal';
-import { BUILT_IN_BOARD_PROMPT_ID } from '../../src/shared/board/board-prompts';
+import { PROMPT_STARTERS, starterPromptId } from '../../src/shared/board/board-prompts';
+import { englishText } from '../../src/shared/i18n/english';
 
 const CURRENT_ID = 'proj-1';
 const CURRENT_PATH = '/projects/one';
 const OTHER_ID = 'proj-2';
 const OTHER_PATH = '/projects/two';
 
-const LIBRARIES: Record<string, unknown> = {
-  [CURRENT_PATH]: { boardPrompts: { custom: [{ id: 'review', name: 'Review', body: 'Review project one.' }] } },
-  [OTHER_PATH]: { boardPrompts: { custom: [{ id: 'review', name: 'Review', body: 'Line one\r\nLine two\rLine three' }] } },
+const PROMPT_FILES: Record<string, { team: unknown[]; local: unknown[] | undefined }> = {
+  [CURRENT_PATH]: {
+    team: [{ id: 'review', name: 'Review', message: 'Review project one.' }, { id: 'titled', name: 'Titled', message: 'Look at {{title}} now. [{{nope}}]' }],
+    local: [],
+  },
+  [OTHER_PATH]: { team: [], local: [{ id: 'review', name: 'Review', message: 'Line one\r\nLine two\rLine three' }] },
 };
+
+const TASK = { id: 'task-1', title: 'Fix the login', display_id: 7, branch_name: 'fix/login', worktree_path: null, description: '' };
 
 interface SessionFields {
   id: string;
@@ -67,8 +74,13 @@ function createContext() {
     projectRepo: {
       getById: vi.fn((id: string) => (id === OTHER_ID ? { id, path: OTHER_PATH } : undefined)),
     },
+    boardConfigManager: {
+      getDefaultBaseBranch: vi.fn((): string | null => null),
+      getPromptEntriesForPath: vi.fn((projectPath: string) => PROMPT_FILES[projectPath] ?? { team: [], local: [] }),
+    },
     configManager: {
-      loadProjectOverrides: vi.fn((projectPath: string) => LIBRARIES[projectPath]),
+      loadProjectOverrides: vi.fn((): unknown => null),
+      getEffectiveConfig: vi.fn(() => ({ git: { defaultBaseBranch: 'main' } })),
     },
     sessionManager: {
       findLiveSessionByTaskId: vi.fn((): SessionFields | undefined => undefined),
@@ -105,8 +117,8 @@ describe('sendBoardPromptToTask', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     context = createContext();
-    mocks.getTaskById.mockReturnValue({ id: 'task-1' });
-    mocks.getProjectRepos.mockReturnValue({ tasks: { getById: mocks.getTaskById } });
+    mocks.getTaskById.mockReturnValue(TASK);
+    mocks.getProjectRepos.mockReturnValue({ tasks: { getById: mocks.getTaskById }, attachments: { getPathsForTask: () => [] } });
     mocks.holdTaskMessage.mockReturnValue({ status: 'held', displayId: 7, rowId: 'row-1' });
     mocks.agentGet.mockReturnValue({ getSubmissionVerifier: vi.fn(() => verifier) });
   });
@@ -142,6 +154,7 @@ describe('sendBoardPromptToTask', () => {
       projectId: CURRENT_ID,
       taskId: 'task-1',
       message: 'Review project one.',
+      template: true,
     });
     expect(context.terminalSubmit.submitContent).not.toHaveBeenCalled();
   });
@@ -196,7 +209,7 @@ describe('sendBoardPromptToTask', () => {
 
     expect(error).toBeInstanceOf(RefusalError);
     expect(error.message).toBe('No project is open');
-    expect(context.configManager.loadProjectOverrides).not.toHaveBeenCalled();
+    expect(context.boardConfigManager.getPromptEntriesForPath).not.toHaveBeenCalled();
   });
 
   it('refuses a task that does not exist and holds nothing', async () => {
@@ -216,6 +229,7 @@ describe('sendBoardPromptToTask', () => {
       projectId: OTHER_ID,
       taskId: 'task-1',
       message: 'Line one\nLine two\nLine three',
+      template: true,
     });
   });
 
@@ -232,13 +246,53 @@ describe('sendBoardPromptToTask', () => {
     expect(mocks.holdTaskMessage).not.toHaveBeenCalled();
   });
 
-  it('sends the built-in prompt even when the project saved no library', async () => {
-    context.configManager.loadProjectOverrides.mockReturnValue(undefined as never);
+  it('sends a starter nobody changed, in the UI language, when the project saved no prompts at all', async () => {
+    context.boardConfigManager.getPromptEntriesForPath.mockReturnValue({ team: [], local: undefined });
 
-    await expect(send(context, 'task-1', BUILT_IN_BOARD_PROMPT_ID)).resolves.toEqual({ outcome: 'held' });
+    await expect(send(context, 'task-1', starterPromptId('review-board'))).resolves.toEqual({ outcome: 'held' });
 
+    // The test catalog is English, so the translated starter reads as its English message.
     const message = (mocks.holdTaskMessage.mock.calls[0][1] as { message: string }).message;
-    expect(message.length).toBeGreaterThan(0);
+    expect(message).toBe(englishText(PROMPT_STARTERS[0].message));
+  });
+
+  it('sends a starter the project changed with the changed text', async () => {
+    context.boardConfigManager.getPromptEntriesForPath.mockReturnValue({
+      team: [{ starter: 'review-board', message: 'Own review text' }],
+      local: [],
+    });
+
+    await send(context, 'task-1', starterPromptId('review-board'));
+
+    expect((mocks.holdTaskMessage.mock.calls[0][1] as { message: string }).message).toBe('Own review text');
+  });
+
+  it('pastes a live prompt with its task variables resolved: {{title}} is the task title, an unknown one is dropped', async () => {
+    context.sessionManager.findLiveSessionByTaskId.mockReturnValue({ id: 'session-1' });
+
+    await send(context, 'task-1', 'titled');
+
+    expect(context.terminalSubmit.submitContent).toHaveBeenCalledWith('session-1', 'Look at Fix the login now. []', expect.anything());
+  });
+
+  it('holds the RAW message with template: true, so its variables resolve when the next agent starts', async () => {
+    await send(context, 'task-1', 'titled');
+
+    expect(mocks.holdTaskMessage).toHaveBeenCalledWith(context, {
+      projectId: CURRENT_ID,
+      taskId: 'task-1',
+      message: 'Look at {{title}} now. [{{nope}}]',
+      template: true,
+    });
+  });
+
+  it('reads the old per-computer library as Personal prompts while the Personal file has no prompts key', async () => {
+    context.boardConfigManager.getPromptEntriesForPath.mockReturnValue({ team: [], local: undefined });
+    context.configManager.loadProjectOverrides.mockReturnValue({ boardPrompts: { custom: [{ id: 'old', name: 'Old', body: 'Saved before', icon: 'rocket' }] } });
+
+    await send(context, 'task-1', 'old');
+
+    expect((mocks.holdTaskMessage.mock.calls[0][1] as { message: string }).message).toBe('Saved before');
   });
 });
 
@@ -249,6 +303,12 @@ describe('resolveSavedPromptMessage', () => {
     expect(() => resolveSavedPromptMessage(context as never, CURRENT_PATH, undefined)).toThrow('Pick a saved prompt.');
     expect(() => resolveSavedPromptMessage(context as never, CURRENT_PATH, 'gone'))
       .toThrow('That prompt is no longer saved in this project.');
+  });
+
+  it('keeps its task variables in place, for the caller to resolve', () => {
+    const context = createContext();
+
+    expect(resolveSavedPromptMessage(context as never, CURRENT_PATH, 'titled')).toBe('Look at {{title}} now. [{{nope}}]');
   });
 
   it('normalizes every line ending to a newline', () => {
@@ -271,8 +331,8 @@ describe('sendBoardPromptToCommandTerminal', () => {
   it('reads the prompt from the terminal own project, never the current one', async () => {
     await expect(sendToTerminal(context, 'terminal-1', 'review')).resolves.toEqual({ outcome: 'sent' });
 
-    expect(context.configManager.loadProjectOverrides).toHaveBeenCalledWith(OTHER_PATH);
-    expect(context.configManager.loadProjectOverrides).not.toHaveBeenCalledWith(CURRENT_PATH);
+    expect(context.boardConfigManager.getPromptEntriesForPath).toHaveBeenCalledWith(OTHER_PATH);
+    expect(context.boardConfigManager.getPromptEntriesForPath).not.toHaveBeenCalledWith(CURRENT_PATH);
     expect(context.terminalSubmit.submitContent).toHaveBeenCalledWith(
       'terminal-1',
       'Line one\nLine two\nLine three',
@@ -316,6 +376,17 @@ describe('sendBoardPromptToCommandTerminal', () => {
     const noPrompt = await rejection(sendToTerminal(context, 'terminal-1', undefined as unknown as string));
     expect(noPrompt.message).toBe('Pick a saved prompt.');
     expect(context.terminalSubmit.submitContent).not.toHaveBeenCalled();
+  });
+
+  it('drops task variables, since a Command Terminal has no task', async () => {
+    context.boardConfigManager.getPromptEntriesForPath.mockReturnValue({
+      team: [{ id: 'titled', name: 'Titled', message: 'Look at {{title}} on {{branchName}}.' }],
+      local: [],
+    });
+
+    await sendToTerminal(context, 'terminal-1', 'titled');
+
+    expect(context.terminalSubmit.submitContent).toHaveBeenCalledWith('terminal-1', 'Look at on .', expect.anything());
   });
 
   it('refuses a prompt deleted from the terminal project before pasting', async () => {

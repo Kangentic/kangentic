@@ -4,25 +4,29 @@
  * goes through `applyBoardPromptChange`, the function Settings uses, so an
  * agent's edit follows the same rules as the user's.
  *
- * Prompts are addressed by name (case-insensitive) or id. The built-in "Plan a
- * workflow" is always listed; an update to it saves a customization, and a
- * delete is refused with the way to change it instead.
+ * Prompts are addressed by name (case-insensitive) or id. Each one has a scope:
+ * `built-in` is one of the starters Kangentic ships, unchanged; `team` is saved
+ * in `kangentic.json` and shared through git; `personal` is saved in
+ * `kangentic.local.json` on this computer. A starter can be changed or deleted
+ * like any other prompt; deleting one hides it, and Settings > Prompts >
+ * Presets puts it back.
  */
 
 import { randomUUID } from 'node:crypto';
 import {
-  applyBoardPromptChange,
   boardPromptNameKey,
   resolveBoardPrompts,
-  isBuiltInBoardPromptCustomized,
-  BUILT_IN_BOARD_PROMPT_ID,
   BOARD_PROMPT_MESSAGE_MAX_CHARS,
   BOARD_PROMPT_NAME_MAX_CHARS,
   DEFAULT_BOARD_PROMPT_ICON,
   type BoardPrompt,
   type BoardPromptChange,
+  type BoardPromptInput,
   type BoardPromptRefusal,
+  type BoardPromptScope,
 } from '../../../shared/board/board-prompts';
+import { englishText } from '../../../shared/i18n/english';
+import { RefusalError } from '../../../shared/error-reporting/refusal';
 import { closestIconNames, isKnownIconName, ICON_NAME_MAX_CHARS } from '../../board-prompts/prompt-icons';
 import type { CommandContext, CommandHandler, CommandResponse } from './types';
 
@@ -36,7 +40,7 @@ function findPrompt(prompts: BoardPrompt[], selector: string): BoardPrompt | und
 }
 
 function promptNames(prompts: BoardPrompt[]): string {
-  return prompts.map((prompt) => `"${prompt.name}"`).join(', ');
+  return prompts.length > 0 ? prompts.map((prompt) => `"${prompt.name}"`).join(', ') : 'none';
 }
 
 /** The icon to save, or the refusal that names the closest known icons. */
@@ -60,6 +64,12 @@ function checkPosition(position: unknown): { ok: true; position: number | undefi
   return { ok: true, position: value };
 }
 
+function checkScope(scope: unknown): { ok: true; scope: BoardPromptScope | undefined } | { ok: false; error: string } {
+  if (scope === undefined || scope === null || scope === '') return { ok: true, scope: undefined };
+  if (scope === 'team' || scope === 'personal') return { ok: true, scope };
+  return { ok: false, error: 'scope is "team" (saved in kangentic.json, shared through git) or "personal" (saved in kangentic.local.json on this computer).' };
+}
+
 function messageOf(value: unknown): string | undefined {
   return typeof value === 'string' ? value.replace(/\r\n?/g, '\n') : undefined;
 }
@@ -74,38 +84,50 @@ function refusalText(result: BoardPromptRefusal, prompts: BoardPrompt[]): string
     }
     case 'stale':
       return `That prompt is no longer saved in this project. ${LIST_HINT}`;
-    case 'built-in':
-      return 'The built-in prompt cannot be deleted. Change its name, message or icon with kangentic_update_prompt instead.';
   }
+}
+
+/** The project's prompts as the menu lists them, in English. */
+function listedPrompts(context: CommandContext): BoardPrompt[] | null {
+  if (!context.getBoardPromptFiles) return null;
+  return resolveBoardPrompts(context.getBoardPromptFiles(), englishText);
 }
 
 /** Apply one change and save it, or answer why not. */
 function save(context: CommandContext, change: BoardPromptChange): { ok: true; prompts: BoardPrompt[] } | { ok: false; error: string } {
-  if (!context.getBoardPromptLibrary || !context.setBoardPromptLibrary) return { ok: false, error: NO_PROMPT_STORE };
-  const saved = context.getBoardPromptLibrary();
-  const result = applyBoardPromptChange(saved, change);
-  if (!result.ok) return { ok: false, error: refusalText(result, resolveBoardPrompts(saved)) };
-  if (!context.setBoardPromptLibrary(result.library)) {
-    return { ok: false, error: 'The prompt could not be saved to this project\'s .kangentic/config.json. Try again.' };
+  if (!context.getBoardPromptFiles || !context.applyBoardPromptChange) return { ok: false, error: NO_PROMPT_STORE };
+  const before = resolveBoardPrompts(context.getBoardPromptFiles(), englishText);
+  let result;
+  try {
+    result = context.applyBoardPromptChange(change);
+  } catch (error) {
+    // A board file that cannot be written is a refusal the store throws on purpose (a newer
+    // or unreadable kangentic.json); the agent gets its sentence to act on. Anything else
+    // goes on to the MCP chokepoint, which reports it.
+    if (!(error instanceof RefusalError)) throw error;
+    return { ok: false, error: `The prompt could not be saved: ${error.message}` };
   }
-  return { ok: true, prompts: resolveBoardPrompts(result.library) };
+  if (!result.ok) return { ok: false, error: refusalText(result, before) };
+  return { ok: true, prompts: resolveBoardPrompts(result.files, englishText) };
 }
 
 function placeOf(prompts: BoardPrompt[], id: string): number {
   return prompts.findIndex((prompt) => prompt.id === id) + 1;
 }
 
+function scopeOf(prompts: BoardPrompt[], id: string): string {
+  return prompts.find((prompt) => prompt.id === id)?.tag ?? 'team';
+}
+
 export const handleListPrompts: CommandHandler = (_params, context): CommandResponse => {
-  if (!context.getBoardPromptLibrary) return { success: false, error: NO_PROMPT_STORE };
-  const saved = context.getBoardPromptLibrary();
-  const customized = isBuiltInBoardPromptCustomized(saved);
-  const prompts = resolveBoardPrompts(saved).map((prompt, index) => ({
+  const listed = listedPrompts(context);
+  if (!listed) return { success: false, error: NO_PROMPT_STORE };
+  const prompts = listed.map((prompt, index) => ({
     position: index + 1,
     id: prompt.id,
     name: prompt.name,
     icon: prompt.icon,
-    builtIn: prompt.id === BUILT_IN_BOARD_PROMPT_ID,
-    ...(prompt.id === BUILT_IN_BOARD_PROMPT_ID ? { customized } : {}),
+    scope: prompt.tag,
     message: prompt.body,
   }));
   return { success: true, data: prompts, message: JSON.stringify(prompts, null, 2) };
@@ -116,58 +138,64 @@ export const handleCreatePrompt: CommandHandler = (params, context): CommandResp
   if (!icon.ok) return { success: false, error: icon.error };
   const position = checkPosition(params.position);
   if (!position.ok) return { success: false, error: position.error };
-  const prompt: BoardPrompt = {
+  const scope = checkScope(params.scope);
+  if (!scope.ok) return { success: false, error: scope.error };
+  const prompt: BoardPromptInput = {
     id: randomUUID(),
     name: String(params.name ?? ''),
     body: messageOf(params.message) ?? '',
     icon: icon.icon ?? DEFAULT_BOARD_PROMPT_ICON,
   };
-  const outcome = save(context, { kind: 'create', prompt, position: position.position });
+  const outcome = save(context, { kind: 'create', prompt, scope: scope.scope ?? 'team', position: position.position });
   if (!outcome.ok) return { success: false, error: outcome.error };
   const place = placeOf(outcome.prompts, prompt.id);
+  const savedScope = scopeOf(outcome.prompts, prompt.id);
   return {
     success: true,
-    data: { id: prompt.id, name: prompt.name.trim(), icon: prompt.icon, position: place },
-    message: `Saved prompt "${prompt.name.trim()}" (id ${prompt.id}) at position ${place} of ${outcome.prompts.length} in the Prompts menu.`,
+    data: { id: prompt.id, name: prompt.name.trim(), icon: prompt.icon, position: place, scope: savedScope },
+    message: `Saved ${savedScope} prompt "${prompt.name.trim()}" (id ${prompt.id}) at position ${place} of ${outcome.prompts.length} in the Prompts menu.`,
   };
 };
 
 export const handleUpdatePrompt: CommandHandler = (params, context): CommandResponse => {
-  if (!context.getBoardPromptLibrary) return { success: false, error: NO_PROMPT_STORE };
+  const prompts = listedPrompts(context);
+  if (!prompts) return { success: false, error: NO_PROMPT_STORE };
   const selector = String(params.prompt ?? '').trim();
   if (!selector) return { success: false, error: `Name the prompt to change, by name or id. ${LIST_HINT}` };
-  const prompts = resolveBoardPrompts(context.getBoardPromptLibrary());
   const target = findPrompt(prompts, selector);
   if (!target) return { success: false, error: `No prompt matches "${selector}". This project's prompts: ${promptNames(prompts)}.` };
   const icon = checkIcon(params.icon);
   if (!icon.ok) return { success: false, error: icon.error };
   const position = checkPosition(params.position);
   if (!position.ok) return { success: false, error: position.error };
+  const scope = checkScope(params.scope);
+  if (!scope.ok) return { success: false, error: scope.error };
   const name = typeof params.name === 'string' ? params.name : undefined;
   const body = messageOf(params.message);
-  if (name === undefined && body === undefined && icon.icon === undefined && position.position === undefined) {
-    return { success: false, error: 'Provide at least one of name, message, icon or position to change.' };
+  if (name === undefined && body === undefined && icon.icon === undefined && position.position === undefined && scope.scope === undefined) {
+    return { success: false, error: 'Provide at least one of name, message, icon, position or scope to change.' };
   }
-  const updated: BoardPrompt = { ...target, name: name ?? target.name, body: body ?? target.body, icon: icon.icon ?? target.icon };
-  const outcome = save(context, { kind: 'update', prompt: updated, position: position.position });
+  const updated: BoardPromptInput = { id: target.id, name: name ?? target.name, body: body ?? target.body, icon: icon.icon ?? target.icon };
+  const outcome = save(context, { kind: 'update', prompt: updated, scope: scope.scope, position: position.position });
   if (!outcome.ok) return { success: false, error: outcome.error };
   const place = placeOf(outcome.prompts, target.id);
-  const builtInNote = target.id === BUILT_IN_BOARD_PROMPT_ID ? ' The built-in prompt keeps this customization until it is reset in Settings.' : '';
+  const savedScope = scopeOf(outcome.prompts, target.id);
   return {
     success: true,
-    data: { id: target.id, name: updated.name.trim(), icon: updated.icon, position: place },
-    message: `Updated prompt "${updated.name.trim()}" (id ${target.id}), position ${place} of ${outcome.prompts.length}.${builtInNote}`,
+    data: { id: target.id, name: updated.name.trim(), icon: updated.icon, position: place, scope: savedScope },
+    message: `Updated prompt "${updated.name.trim()}" (id ${target.id}), now ${savedScope}, position ${place} of ${outcome.prompts.length}.`,
   };
 };
 
 export const handleDeletePrompt: CommandHandler = (params, context): CommandResponse => {
-  if (!context.getBoardPromptLibrary) return { success: false, error: NO_PROMPT_STORE };
+  const prompts = listedPrompts(context);
+  if (!prompts) return { success: false, error: NO_PROMPT_STORE };
   const selector = String(params.prompt ?? '').trim();
   if (!selector) return { success: false, error: `Name the prompt to delete, by name or id. ${LIST_HINT}` };
-  const prompts = resolveBoardPrompts(context.getBoardPromptLibrary());
   const target = findPrompt(prompts, selector);
   if (!target) return { success: false, error: `No prompt matches "${selector}". This project's prompts: ${promptNames(prompts)}.` };
   const outcome = save(context, { kind: 'delete', id: target.id });
   if (!outcome.ok) return { success: false, error: outcome.error };
-  return { success: true, data: { id: target.id, name: target.name }, message: `Deleted prompt "${target.name}".` };
+  const starterNote = target.starterId ? ' It is a built-in starter: Settings > Prompts > Presets puts it back.' : '';
+  return { success: true, data: { id: target.id, name: target.name }, message: `Deleted prompt "${target.name}".${starterNote}` };
 };

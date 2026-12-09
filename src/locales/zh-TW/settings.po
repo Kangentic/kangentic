@@ -445,12 +445,8 @@ msgstr "與"
 msgid "Animations"
 msgstr "動畫"
 
-#: src/renderer/components/settings/AppSettingsPanel.tsx
-msgid "Another prompt already has that name."
-msgstr ""
-
-#: src/renderer/components/settings/AppSettingsPanel.tsx
-msgid "Another prompt has the default name. Rename it first."
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Another prompt already has this name."
 msgstr ""
 
 #: src/renderer/components/settings/tabs/DictationTab.tsx
@@ -474,18 +470,6 @@ msgstr "應用程式啟動、作業系統與版本、架構及應用程式語言
 #: src/renderer/components/settings/tabs/ThemeTab.tsx
 msgid "Appearance"
 msgstr "外觀"
-
-#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
-msgid "Appears in both the header bar and kebab menu"
-msgstr "同時顯示於標題列與更多選單"
-
-#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
-msgid "Appears in the task detail header bar only"
-msgstr "僅顯示於任務詳細資料標題列"
-
-#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
-msgid "Appears in the task detail kebab menu only"
-msgstr "僅顯示於任務詳細資料更多選單"
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Applies after a restart, and does not change agent output or terminal text."
@@ -624,11 +608,6 @@ msgstr "看板版面配置"
 msgid "Boards"
 msgstr ""
 
-#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
-msgctxt "shortcut display"
-msgid "Both"
-msgstr "兩者"
-
 #: src/renderer/components/settings/tabs/ChangesTab.tsx
 msgctxt "diff scope"
 msgid "Branch"
@@ -661,8 +640,12 @@ msgstr "已清除瀏覽器資料"
 msgid "Build server"
 msgstr "建置伺服器"
 
+#: src/renderer/components/settings/saved-list.tsx
+msgctxt "saved item scope"
+msgid "Built in"
+msgstr ""
+
 #: src/renderer/components/settings/accounts/AccountLoginDialog.tsx
-#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 #: src/renderer/components/settings/tabs/SshTab.tsx
 msgid "Cancel"
@@ -730,7 +713,7 @@ msgstr "選擇代理"
 msgid "Choose each permission"
 msgstr ""
 
-#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+#: src/renderer/components/settings/saved-list.tsx
 msgid "Choose icon"
 msgstr "選擇圖示"
 
@@ -949,6 +932,11 @@ msgctxt "duplicated prompt name"
 msgid "copy"
 msgstr ""
 
+#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
+msgctxt "duplicated shortcut name"
+msgid "copy"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/AgentTab.tsx
 msgctxt "verb"
 msgid "Copy"
@@ -1097,10 +1085,6 @@ msgstr "自訂檔案..."
 msgid "Custom relay address"
 msgstr "自訂中繼位址"
 
-#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
-msgid "Customize"
-msgstr ""
-
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Customize the terminal background, foreground, and cursor color"
 msgstr "自訂終端機的背景、前景與游標色彩"
@@ -1226,11 +1210,6 @@ msgstr "要捨棄未儲存的變更嗎？"
 msgid "Disconnected"
 msgstr "已中斷連線"
 
-#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
-msgctxt "noun"
-msgid "Display"
-msgstr "顯示位置"
-
 #: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/tabs/LanguageTab.tsx
 msgid "Display language"
@@ -1250,17 +1229,13 @@ msgstr "正在下載"
 msgid "Drag to reorder"
 msgstr "拖曳以重新排序"
 
-#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+#: src/renderer/components/settings/saved-list.tsx
 msgid "Duplicate"
 msgstr ""
 
 #: src/renderer/components/settings/tabs/McpServerTab.tsx
 msgid "Each agent session gets a local MCP server and discovers these tools on its own. Tasks an agent creates appear on the board with a toast."
 msgstr "每個代理工作階段都會取得一個本機 MCP 伺服器，並自行探索這些工具。代理建立的任務會出現在看板上，並顯示提示。"
-
-#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
-msgid "Edit"
-msgstr "編輯"
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
 msgctxt "host row action"
@@ -1276,10 +1251,6 @@ msgstr ""
 msgid "Edit phone"
 msgstr ""
 
-#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
-msgid "Editors"
-msgstr "編輯器"
-
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Effort"
 msgstr "推理強度"
@@ -1288,7 +1259,6 @@ msgstr "推理強度"
 msgid "Elapsed time"
 msgstr "已用時間"
 
-#: src/renderer/components/settings/AppSettingsPanel.tsx
 #: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 msgid "Enter a name and a plain-text message."
 msgstr ""
@@ -1372,10 +1342,6 @@ msgstr "檔案排序"
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
 msgid "File uploads"
 msgstr ""
-
-#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
-msgid "Files & Terminal"
-msgstr "檔案與終端機"
 
 #: src/renderer/components/settings/tabs/GitTab.tsx
 msgid "Files to copy into a worktree"
@@ -1485,7 +1451,6 @@ msgid "Get a push when an agent needs you"
 msgstr ""
 
 #: src/renderer/components/settings/settings-tabs.ts
-#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
 msgid "Git"
 msgstr "Git"
 
@@ -1521,11 +1486,6 @@ msgstr "整個應用程式的硬體轉譯與動態效果。"
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Hardware rendering for the app window and terminals."
 msgstr "應用程式視窗與終端機的硬體轉譯。"
-
-#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
-msgctxt "shortcut display"
-msgid "Header"
-msgstr "標題列"
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Hide whitespace-only changes in the diff to filter reformatting noise."
@@ -1654,25 +1614,9 @@ msgstr "有任務的欄寬。選「鋪滿」則各欄均分視窗。"
 msgid "How you hear about each event."
 msgstr "各事件的通知方式。"
 
-#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
-msgid "Icon"
-msgstr "圖示"
-
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Ignore whitespace"
 msgstr "忽略空白字元"
-
-#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
-msgid "In the task window header and its menu"
-msgstr "顯示於任務視窗標題列及其選單"
-
-#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
-msgid "In the task window header only"
-msgstr "僅顯示於任務視窗標題列"
-
-#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
-msgid "In the task window menu only"
-msgstr "僅顯示於任務視窗選單"
 
 #: src/renderer/components/settings/keybindings/HotkeyRow.tsx
 msgid "In use by another app"
@@ -1964,11 +1908,6 @@ msgstr "MCP 伺服器"
 msgid "MCP Server"
 msgstr "MCP 伺服器"
 
-#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
-msgctxt "shortcut display"
-msgid "Menu"
-msgstr "選單"
-
 #: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 msgid "Message"
 msgstr "訊息"
@@ -2126,10 +2065,6 @@ msgstr "沒有回應"
 msgid "No settings found for “{query}”"
 msgstr "找不到符合「{query}」的設定"
 
-#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
-msgid "No shortcuts configured. Add one below or choose a preset."
-msgstr "尚未設定捷徑。請在下方新增，或選擇預設集。"
-
 #: src/renderer/components/settings/accounts/AccountRow.tsx
 #, fuzzy
 msgid "No subscription"
@@ -2226,6 +2161,8 @@ msgstr "僅限 localhost 與私有主機，絕不包含公開網站。"
 msgid "Only the final clip is sent. The live preview stays on this machine."
 msgstr "只會傳送最終片段。即時預覽會留在這部電腦上。"
 
+#: src/renderer/components/settings/saved-list.tsx
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 #: src/renderer/components/settings/tabs/ShortcutsTab.tsx
 msgid "Only yours, in kangentic.local.json"
 msgstr "僅屬於你，儲存於 kangentic.local.json"
@@ -2344,14 +2281,12 @@ msgstr "權限"
 msgid "Persistent console logs"
 msgstr "持續保存主控台記錄"
 
+#: src/renderer/components/settings/saved-list.tsx
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 #: src/renderer/components/settings/tabs/ShortcutsTab.tsx
-msgctxt "shortcut scope"
+msgctxt "saved item scope"
 msgid "Personal"
 msgstr "個人"
-
-#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
-msgid "Personal shortcut in kangentic.local.json"
-msgstr "個人捷徑，儲存於 kangentic.local.json"
 
 #: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
@@ -2384,7 +2319,7 @@ msgstr "播放 {name}"
 msgid "Post-worktree script"
 msgstr "工作樹建立後指令碼"
 
-#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 msgid "Presets"
 msgstr "預設集"
 
@@ -2628,9 +2563,9 @@ msgid "Remote"
 msgstr "遠端"
 
 #: src/renderer/components/settings/accounts/AccountRow.tsx
+#: src/renderer/components/settings/saved-list.tsx
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
 #: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
-#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
 #: src/renderer/components/settings/tabs/SshTab.tsx
 msgid "Remove"
 msgstr "移除"
@@ -2678,7 +2613,7 @@ msgstr "轉譯"
 msgid "Reorder"
 msgstr "重新排序"
 
-#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+#: src/renderer/components/settings/saved-list.tsx
 msgid "Reorder {name}"
 msgstr ""
 
@@ -2712,10 +2647,6 @@ msgstr "要重新啟動並啟用圖形加速嗎？"
 #: src/renderer/components/settings/tabs/PerformanceTab.tsx
 msgid "Restart without graphics acceleration?"
 msgstr "要重新啟動並停用圖形加速嗎？"
-
-#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
-msgid "Restore default"
-msgstr ""
 
 #: src/renderer/components/settings/tabs/HotkeysTab.tsx
 msgid "Restore every hotkey to its default"
@@ -2782,7 +2713,6 @@ msgstr "除非選擇雲端精修，否則在本機執行。"
 msgid "Runs one short turn to see if {agentName} takes this account again"
 msgstr "執行一次簡短回合，確認 {agentName} 是否再次接受此帳戶"
 
-#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 #: src/renderer/components/settings/tabs/EditPhoneDialog.tsx
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
@@ -2801,6 +2731,7 @@ msgstr "用 Kangentic 行動應用程式掃描 QR 碼，即可配對新手機。
 msgid "Scan this code with the Kangentic app on your phone."
 msgstr "用手機上的 Kangentic 應用程式掃描此 QR 碼。"
 
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 #: src/renderer/components/settings/tabs/ShortcutsTab.tsx
 msgid "Scope"
 msgstr "範圍"
@@ -2881,10 +2812,8 @@ msgstr "設定未儲存"
 msgid "Settings"
 msgstr "設定"
 
-#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
-msgid "Shared with team via kangentic.json"
-msgstr "透過 kangentic.json 與團隊共用"
-
+#: src/renderer/components/settings/saved-list.tsx
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 #: src/renderer/components/settings/tabs/ShortcutsTab.tsx
 msgid "Shared with the team in kangentic.json"
 msgstr "在 kangentic.json 中與團隊共用"
@@ -2896,6 +2825,10 @@ msgstr "Shell"
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Shell name"
 msgstr "Shell 名稱"
+
+#: src/renderer/components/settings/saved-list.tsx
+msgid "Ships with Kangentic. Edit it to save your own copy."
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/settings-tabs.ts
@@ -3189,8 +3122,10 @@ msgstr "任務"
 msgid "Tasks embedded"
 msgstr "已嵌入的任務"
 
+#: src/renderer/components/settings/saved-list.tsx
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 #: src/renderer/components/settings/tabs/ShortcutsTab.tsx
-msgctxt "shortcut scope"
+msgctxt "saved item scope"
 msgid "Team"
 msgstr "團隊"
 
@@ -3348,10 +3283,6 @@ msgstr "手機配套應用程式，可查看代理、回應提示詞及檢閱差
 msgid "The project's code and docs, so answers can explain it."
 msgstr "專案的程式碼與文件，讓回答能引用說明。"
 
-#: src/renderer/components/settings/AppSettingsPanel.tsx
-msgid "The prompt could not be updated. Reopen the editor and try again."
-msgstr ""
-
 #: src/renderer/components/settings/settings-registry.ts
 msgid "The self-hosted relay to dial when Relay is set to Custom."
 msgstr "中繼設為「自訂」時要連線的自架中繼伺服器。"
@@ -3408,6 +3339,10 @@ msgstr "這是 {0} 出示的金鑰。"
 #: src/renderer/components/settings/settings-registry.ts
 msgid "This project's path to the agent CLI (auto-detected if empty)"
 msgstr "此專案的代理 CLI 路徑（留空時自動偵測）"
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "This prompt changed elsewhere. Open it again to edit it."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/HotkeysTab.tsx
 msgid "This restores every hotkey to its default. Your custom bindings will be removed."

@@ -1,230 +1,240 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { DndContext, closestCenter, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
-import { SortableContext, verticalListSortingStrategy, useSortable, arrayMove } from '@dnd-kit/sortable';
-import { CSS } from '@dnd-kit/utilities';
+import { SortableContext, verticalListSortingStrategy, arrayMove } from '@dnd-kit/sortable';
 import { useLingui, Trans } from '@lingui/react/macro';
-import { CopyPlus, Feather, GripVertical, MessageSquareText, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Check, ChevronDown, Feather, MessageSquareText, Plus } from 'lucide-react';
 import {
-  BUILT_IN_BOARD_PROMPT_ID, DEFAULT_BOARD_PROMPT_ICON, isBuiltInBoardPromptCustomized, isValidBoardPromptContent,
-  resolveBoardPrompts, type BoardPrompt, type BoardPromptChange,
+  DEFAULT_BOARD_PROMPT_ICON, PROMPT_STARTERS, isValidBoardPromptContent, removedPromptStarters, resolveBoardPrompts,
+  type BoardPrompt, type BoardPromptChange, type BoardPromptChangeResult, type BoardPromptFiles, type BoardPromptRefusal,
+  type BoardPromptScope,
 } from '../../../../shared/board/board-prompts';
-import type { ConfigSetResult } from '../../../../shared/types';
-import { boardPromptName } from '../../../utils/board-prompt-name';
+import { useProjectBoardPromptFiles } from '../../../hooks/useProjectBoardPrompts';
+import { usePopoverPosition } from '../../../hooks/usePopoverPosition';
+import { translateText } from '../../../i18n/translate';
 import { RegistryIcon } from '../../../utils/swimlane-icons';
 import { useHmrGeneration } from '../../../utils/hmr-generation';
 import { IntentKeyboardSensor } from '../../../utils/intent-keyboard-sensor';
 import { KEYBOARD_SENSOR_OPTIONS, POINTER_SENSOR_OPTIONS } from '../../../utils/dnd-sensor-options';
 import { ConfirmDialog } from '../../dialogs/ConfirmDialog';
-import { IconPickerDialog } from '../../dialogs/IconPickerDialog';
-import { Tooltip } from '../../Tooltip';
-import { copyName } from './board-prompt-copy-name';
+import { OverlayPopover } from '../../OverlayPopover';
+import { SegmentedControl } from '../../SegmentedControl';
+import { TemplateTextField, type TemplateTextFieldInsert } from '../../TemplateTextField';
+import { TemplateVariablePicker } from '../../TemplateVariablePicker';
+import { copyName } from '../saved-item-copy-name';
 import { settingProps } from '../settings-registry';
-import { CardAddRow, CardTile, SettingsCard } from '../settings-card';
+import { CardTile, SettingsCard } from '../settings-card';
+import { FOOTER_SECONDARY_CLASS, IconSquareButton, SavedItemRow, SavedListFooter } from '../saved-list';
 import { INPUT_CLASS } from '../shared';
 
-const SECONDARY_BUTTON_CLASS = 'inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded border border-edge-input bg-surface-control px-2.5 py-1 text-xs text-fg-secondary transition-colors hover:border-accent/50 hover:text-fg disabled:cursor-default disabled:opacity-50';
-/** The row actions Settings > SSH uses, so the app has one look for them. */
-const ROW_ACTION_CLASS = 'rounded p-1.5 text-fg-faint hover:text-fg hover:bg-surface-hover transition-colors disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-fg-faint';
-const ROW_REMOVE_CLASS = 'rounded p-1.5 text-fg-faint hover:text-danger hover:bg-danger/10 transition-colors disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-fg-faint';
-
-type Draft = { kind: 'create' | 'update'; prompt: BoardPrompt };
-
-interface PromptEditorProps {
-  draft: Draft;
-  saving: boolean;
-  builtInCustomized: boolean;
-  onEdit: (patch: Partial<BoardPrompt>) => void;
-  onCancel: () => void;
-  onSave: () => void;
-  onRestoreDefault: () => void;
+/** The prompt being edited, as typed, before it is saved. */
+interface PromptDraft {
+  id: string;
+  name: string;
+  body: string;
+  icon: string;
+  scope: BoardPromptScope;
+  /** Added with Add prompt and not saved yet: it saves once it has a name and a message. */
+  isNew: boolean;
+  /** Why the last save was refused, shown under the editor. */
+  error: string | null;
 }
 
-/** The editor, in the place of the row it edits, or above Add prompt for a new one. */
-function PromptEditor({ draft, saving, builtInCustomized, onEdit, onCancel, onSave, onRestoreDefault }: PromptEditorProps) {
-  const { t } = useLingui();
-  const [showIconPicker, setShowIconPicker] = useState(false);
-  const [invalid, setInvalid] = useState(false);
-  const nameInput = useRef<HTMLInputElement>(null);
-  const editingBuiltIn = draft.prompt.id === BUILT_IN_BOARD_PROMPT_ID;
+type ChangeHandler = (change: BoardPromptChange) => Promise<BoardPromptChangeResult | null>;
 
-  useEffect(() => {
-    nameInput.current?.focus();
-  }, []);
-
-  return (
-    <CardTile testId="board-prompt-editor">
-      <form onSubmit={(event) => {
-        event.preventDefault();
-        if (!isValidBoardPromptContent(draft.prompt.name, draft.prompt.body)) {
-          setInvalid(true);
-          return;
-        }
-        onSave();
-      }}>
-        <fieldset disabled={saving} className="space-y-3">
-          <div className="flex items-end gap-2">
-            <Tooltip label={t`Choose icon`}>
-              <button
-                type="button"
-                data-testid="board-prompt-icon"
-                aria-label={t`Choose icon`}
-                className="flex h-[30px] w-[30px] shrink-0 cursor-pointer items-center justify-center rounded border border-edge-input bg-surface-control text-fg-secondary transition-colors hover:border-accent/50 hover:text-fg"
-                onClick={() => setShowIconPicker(true)}
-              >
-                <RegistryIcon name={draft.prompt.icon} fallback={MessageSquareText} size={15} />
-              </button>
-            </Tooltip>
-            <label className="block min-w-0 flex-1 text-xs text-fg-muted">
-              <Trans>Name</Trans>
-              <input
-                ref={nameInput}
-                type="text"
-                data-testid="board-prompt-name"
-                className={`${INPUT_CLASS} mt-1`}
-                value={boardPromptName(draft.prompt)}
-                onChange={(event) => { setInvalid(false); onEdit({ name: event.target.value }); }}
-              />
-            </label>
-          </div>
-          <label className="block text-xs text-fg-muted">
-            <Trans>Message</Trans>
-            <textarea
-              data-testid="board-prompt-body"
-              className={`${INPUT_CLASS} mt-1 resize-y`}
-              rows={5}
-              value={draft.prompt.body}
-              onChange={(event) => { setInvalid(false); onEdit({ body: event.target.value }); }}
-            />
-          </label>
-          {invalid && <p role="alert" className="text-sm text-danger"><Trans>Enter a name and a plain-text message.</Trans></p>}
-          <div className="flex items-center justify-end gap-2">
-            {editingBuiltIn && builtInCustomized && (
-              <button type="button" data-testid="board-prompt-restore" onClick={onRestoreDefault} className={`${SECONDARY_BUTTON_CLASS} mr-auto`}>
-                <Trans>Restore default</Trans>
-              </button>
-            )}
-            <button type="button" data-testid="board-prompt-cancel" onClick={onCancel} className={SECONDARY_BUTTON_CLASS}>
-              <Trans>Cancel</Trans>
-            </button>
-            <button type="submit" data-testid="board-prompt-save" className="cursor-pointer rounded bg-accent-emphasis px-3 py-1 text-xs font-medium text-accent-on enabled:hover:bg-accent disabled:cursor-default disabled:opacity-50">
-              <Trans>Save</Trans>
-            </button>
-          </div>
-        </fieldset>
-      </form>
-      {showIconPicker && (
-        <IconPickerDialog
-          selectedIcon={draft.prompt.icon}
-          hideNone
-          onSelect={(icon) => { if (icon) onEdit({ icon }); setShowIconPicker(false); }}
-          onClose={() => setShowIconPicker(false)}
-        />
-      )}
-    </CardTile>
-  );
+function sameIds(prompts: BoardPrompt[], ids: string[]): boolean {
+  return prompts.length === ids.length && prompts.every((prompt, index) => prompt.id === ids[index]);
 }
 
-interface PromptRowProps {
-  prompt: BoardPrompt;
-  actionsDisabled: boolean;
-  onEdit: () => void;
-  onDuplicate: () => void;
-  onRemove: () => void;
+function draftOf(prompt: BoardPrompt): PromptDraft {
+  return { id: prompt.id, name: prompt.name, body: prompt.body, icon: prompt.icon, scope: prompt.file ?? 'team', isNew: false, error: null };
 }
 
-function PromptRow({ prompt, actionsDisabled, onEdit, onDuplicate, onRemove }: PromptRowProps) {
-  const { t } = useLingui();
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: prompt.id, disabled: actionsDisabled });
-  const style: CSSProperties = {
-    transform: CSS.Transform.toString(transform),
-    transition: transition || undefined,
-    opacity: isDragging ? 0.4 : 1,
-    zIndex: isDragging ? 10 : undefined,
-    position: 'relative',
-  };
-  const name = boardPromptName(prompt);
-  const builtIn = prompt.id === BUILT_IN_BOARD_PROMPT_ID;
-  const editLabel = builtIn ? t`Customize` : t`Edit`;
-  return (
-    <CardTile ref={setNodeRef} style={style} testId={`board-prompt-row-${prompt.id}`} className="flex items-center gap-2">
-      {/* light-dismiss-ok: the settings panel mounts as a SIBLING of AppLayout's marked shell
-          subtree, so a click in it resolves to no `data-dismiss-layer` scope and cannot dismiss
-          a task window; the grip needs no marker of its own. */}
-      {/* select-none-ok: the grip draws an icon and no text. */}
-      <div
-        className="flex shrink-0 cursor-grab active:cursor-grabbing text-fg-disabled hover:text-fg-muted"
-        aria-label={t`Reorder ${name}`}
-        data-testid={`board-prompt-grip-${prompt.id}`}
-        {...attributes}
-        {...listeners}
-      >
-        <GripVertical size={14} />
-      </div>
-      <RegistryIcon name={prompt.icon} fallback={MessageSquareText} size={15} className="shrink-0 text-fg-muted" />
-      <span className="min-w-0 flex-1 truncate text-sm text-fg">{name}</span>
-      <div className="flex shrink-0 items-center gap-0.5">
-        <Tooltip label={editLabel}>
-          <button
-            type="button"
-            data-testid={`board-prompt-edit-${prompt.id}`}
-            aria-label={editLabel}
-            className={ROW_ACTION_CLASS}
-            disabled={actionsDisabled}
-            onClick={onEdit}
-          >
-            <Pencil size={14} />
-          </button>
-        </Tooltip>
-        <Tooltip label={t`Duplicate`}>
-          <button
-            type="button"
-            data-testid={`board-prompt-duplicate-${prompt.id}`}
-            aria-label={t`Duplicate`}
-            className={ROW_ACTION_CLASS}
-            disabled={actionsDisabled}
-            onClick={onDuplicate}
-          >
-            <CopyPlus size={14} />
-          </button>
-        </Tooltip>
-        {/* The built-in cannot be removed. Its slot stays empty so every row's actions line up. */}
-        {builtIn ? <span aria-hidden="true" className="w-[26px]" /> : (
-          <Tooltip label={t`Remove`}>
-            <button
-              type="button"
-              data-testid={`board-prompt-delete-${prompt.id}`}
-              aria-label={t`Remove`}
-              className={ROW_REMOVE_CLASS}
-              disabled={actionsDisabled}
-              onClick={onRemove}
-            >
-              <Trash2 size={14} />
-            </button>
-          </Tooltip>
-        )}
-      </div>
-    </CardTile>
-  );
-}
-
-export function BoardPromptsTab({ library, onChange }: {
-  library: unknown;
-  onChange: (change: BoardPromptChange) => Promise<ConfigSetResult>;
+/** The editor: icon and name on one row, the message with its variables, then where it is saved. */
+function PromptEditor({ draft, onEdit, onCommit, onScope, onIcon }: {
+  draft: PromptDraft;
+  onEdit: (patch: Partial<Pick<PromptDraft, 'name' | 'body'>>) => void;
+  onCommit: () => void;
+  onScope: (scope: BoardPromptScope) => void;
+  onIcon: (icon: string) => void;
 }) {
   const { t } = useLingui();
-  const [draft, setDraft] = useState<Draft | null>(null);
+  const nameInput = useRef<HTMLInputElement>(null);
+  const insertRef = useRef<TemplateTextFieldInsert | null>(null);
+  // A new prompt starts at its name; an existing one opens without moving focus.
+  const startsEmpty = draft.isNew;
+  useEffect(() => {
+    if (startsEmpty) nameInput.current?.focus();
+  }, [startsEmpty]);
+  const glyph = <RegistryIcon name={draft.icon} fallback={MessageSquareText} size={15} />;
+
+  return (
+    <>
+      <div className="flex items-end gap-2">
+        <IconSquareButton glyph={glyph} selectedIcon={draft.icon} onSelect={onIcon} testId="board-prompt-icon" />
+        <label className="block min-w-0 flex-1 text-xs text-fg-muted">
+          <Trans>Name</Trans>
+          <input
+            ref={nameInput}
+            type="text"
+            data-testid="board-prompt-name"
+            className={`${INPUT_CLASS} mt-1`}
+            value={draft.name}
+            onChange={(event) => onEdit({ name: event.target.value })}
+            onBlur={onCommit}
+            onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }}
+          />
+        </label>
+      </div>
+      <div className="text-xs text-fg-muted">
+        <Trans>Message</Trans>
+        <div className="mt-1 flex">
+          <div className="min-w-0 flex-1">
+            <TemplateTextField
+              value={draft.body}
+              onChange={(body) => onEdit({ body })}
+              onBlur={onCommit}
+              context="spawn"
+              testId="board-prompt-body"
+              ariaLabel={t`Message`}
+              rows={5}
+              insertRef={insertRef}
+              joinedRight
+            />
+          </div>
+          <TemplateVariablePicker
+            context="spawn"
+            testId="board-prompt-variable"
+            onInsert={(chip) => insertRef.current?.(chip)}
+          />
+        </div>
+      </div>
+      <SegmentedControl<BoardPromptScope>
+        options={[
+          { value: 'team', label: t({ message: 'Team', context: 'saved item scope' }), tip: t`Shared with the team in kangentic.json` },
+          { value: 'personal', label: t({ message: 'Personal', context: 'saved item scope' }), tip: t`Only yours, in kangentic.local.json` },
+        ]}
+        value={draft.scope}
+        onChange={onScope}
+        ariaLabel={t`Scope`}
+        testId="board-prompt-scope"
+        quiet
+        fullWidth
+      />
+      {draft.error && <p role="alert" data-testid="board-prompt-error" className="text-sm text-danger">{draft.error}</p>}
+    </>
+  );
+}
+
+/** The Presets menu: the starters, a check on each one listed; a pick puts a removed one back. */
+function PresetsMenu({ removed, disabled, onAdd }: {
+  removed: ReadonlySet<string>;
+  disabled: boolean;
+  onAdd: (starterId: (typeof PROMPT_STARTERS)[number]['id']) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const { style, placement } = usePopoverPosition(triggerRef, menuRef, open, {
+    mode: 'dropdown', strategy: 'fixed', matchTriggerWidth: true,
+  });
+
+  useEffect(() => {
+    if (!open) return;
+    // The menu is portaled out of the trigger's subtree, so both refs count as inside.
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (triggerRef.current?.contains(target) || menuRef.current?.contains(target)) return;
+      setOpen(false);
+    };
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.stopPropagation();
+      setOpen(false);
+      triggerRef.current?.focus();
+    };
+    document.addEventListener('pointerdown', handlePointerDown, true);
+    document.addEventListener('keydown', handleKey, true);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown, true);
+      document.removeEventListener('keydown', handleKey, true);
+    };
+  }, [open]);
+
+  return (
+    <>
+      <button
+        ref={triggerRef}
+        type="button"
+        data-testid="board-prompt-presets"
+        aria-expanded={open}
+        disabled={disabled}
+        onClick={() => setOpen((current) => !current)}
+        className={FOOTER_SECONDARY_CLASS}
+      >
+        <Trans>Presets</Trans>
+        <ChevronDown size={12} aria-hidden="true" />
+      </button>
+      <OverlayPopover
+        open={open}
+        popoverRef={menuRef}
+        style={style}
+        portal
+        transformOrigin={placement.vertical === 'above' ? 'bottom center' : 'top center'}
+        className="fixed z-[2147483646] max-h-[320px] overflow-y-auto rounded-md border border-edge-input bg-surface-raised py-1 shadow-xl"
+        data-testid="board-prompt-presets-menu"
+      >
+        {PROMPT_STARTERS.map((starter) => {
+          const listed = !removed.has(starter.id);
+          return (
+            <button
+              key={starter.id}
+              type="button"
+              data-testid={`board-prompt-preset-${starter.id}`}
+              data-listed={listed ? 'true' : 'false'}
+              aria-disabled={listed}
+              onClick={() => {
+                if (listed) return;
+                onAdd(starter.id);
+                setOpen(false);
+              }}
+              className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs transition-colors ${
+                listed ? 'cursor-default text-fg-muted' : 'cursor-pointer text-fg-tertiary hover:bg-surface-hover hover:text-fg'
+              }`}
+            >
+              <RegistryIcon name={starter.icon} fallback={MessageSquareText} size={14} className="shrink-0" />
+              <span className="min-w-0 flex-1 truncate">{translateText(starter.name)}</span>
+              {listed && <Check size={13} aria-hidden="true" className="shrink-0 text-accent" />}
+            </button>
+          );
+        })}
+      </OverlayPopover>
+    </>
+  );
+}
+
+export function BoardPromptsTab({ projectPath, onChange }: { projectPath: string; onChange: ChangeHandler }) {
+  const { t } = useLingui();
+  const files = useProjectBoardPromptFiles(projectPath);
+  const saved = useMemo(() => (files ? resolveBoardPrompts(files, translateText) : []), [files]);
+  const removed = useMemo(() => new Set<string>(files ? removedPromptStarters(files) : []), [files]);
+  const [draft, setDraft] = useState<PromptDraft | null>(null);
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<BoardPrompt | null>(null);
-  // A drag's order shows at once, before its write lands and the library catches up.
-  const [pendingOrder, setPendingOrder] = useState<string[] | null>(null);
-  const writeInFlight = useRef(false);
-  // Each keystroke in the editor re-renders the tab; the saved library only changes on a write.
-  const saved = useMemo(() => resolveBoardPrompts(library), [library]);
-  const builtInCustomized = useMemo(() => isBuiltInBoardPromptCustomized(library), [library]);
+  // A drag's order shows at once and stays until the list reads the write back.
+  // Main tells the windows before it answers, so the answer lands before that read.
+  // `basis` is the list the order was shown over; a list read since replaces it.
+  const [pendingOrder, setPendingOrder] = useState<{ ids: string[]; basis: BoardPrompt[] } | null>(null);
+  if (pendingOrder && (pendingOrder.basis !== saved || sameIds(saved, pendingOrder.ids))) setPendingOrder(null);
+  // One write at a time, in the order they were asked for: a blur and a click can land together.
+  const writeChain = useRef<Promise<unknown>>(Promise.resolve());
+  // New prompts a create has saved, so a second save of the same draft updates it.
+  const createdIds = useRef(new Set<string>());
+  // What was last sent for each new prompt, so a blur that changed nothing sends nothing.
+  const sentContent = useRef(new Map<string, string>());
+
   const prompts = useMemo(() => pendingOrder
-    ? pendingOrder.map((id) => saved.find((prompt) => prompt.id === id)).filter((prompt): prompt is BoardPrompt => prompt !== undefined)
+    ? pendingOrder.ids.map((id) => saved.find((prompt) => prompt.id === id)).filter((prompt): prompt is BoardPrompt => prompt !== undefined)
     : saved, [pendingOrder, saved]);
-  const busy = draft !== null || saving;
 
   // The grip carries dnd-kit's attributes (a Tab stop announced as sortable), so
   // it gets the shared keyboard sensor (keyboard-drag-intent.md).
@@ -235,34 +245,152 @@ export function BoardPromptsTab({ library, onChange }: {
   // Re-key DndContext on HMR; see src/renderer/utils/hmr-generation.ts.
   const hmrGeneration = useHmrGeneration();
 
-  const save = async (change: BoardPromptChange): Promise<boolean> => {
-    if (writeInFlight.current) return false;
-    writeInFlight.current = true;
-    setSaving(true);
-    try {
-      const result = await onChange(change);
-      return result.persisted;
-    } finally {
-      writeInFlight.current = false;
-      setSaving(false);
+  const refusalText = (refusal: BoardPromptRefusal): string => {
+    switch (refusal.reason) {
+      case 'invalid': return t`Enter a name and a plain-text message.`;
+      case 'duplicate-name': return t`Another prompt already has this name.`;
+      case 'stale': return t`This prompt changed elsewhere. Open it again to edit it.`;
     }
   };
 
-  const saveDraft = async (change: BoardPromptChange) => {
-    if (await save(change)) setDraft(null);
+  /**
+   * Run one change after any in flight. A function is called when the change's
+   * turn comes, so it can read what the writes ahead of it saved. Resolves to the
+   * refusal text, null once saved, or undefined when the write failed.
+   */
+  const send = (
+    request: BoardPromptChange | (() => BoardPromptChange),
+    onSaved?: (change: BoardPromptChange, files: BoardPromptFiles) => void,
+  ): Promise<string | null | undefined> => {
+    const run = async (): Promise<string | null | undefined> => {
+      setSaving(true);
+      try {
+        const change = typeof request === 'function' ? request() : request;
+        const result = await onChange(change);
+        if (!result) return undefined;
+        if (result.ok) onSaved?.(change, result.files);
+        return result.ok ? null : refusalText(result);
+      } finally {
+        setSaving(false);
+      }
+    };
+    // report-ok: the chain only orders writes; `onChange` reports and toasts its own failure,
+    // so a rejection reaching here was already reported, and the next write still runs.
+    const next = writeChain.current.then(run, run);
+    writeChain.current = next;
+    return next;
   };
 
-  const startCopy = (source: BoardPrompt) => {
+  /** Show a save's outcome on the draft it was for, if that draft is still open. */
+  const settle = (id: string, outcome: string | null | undefined, savedNew: boolean): void => {
+    if (outcome === undefined) return;
+    setDraft((current) => {
+      if (!current || current.id !== id) return current;
+      return { ...current, error: outcome, isNew: savedNew && outcome === null ? false : current.isNew };
+    });
+  };
+
+  /** Save the draft as it stands, when it differs from what is saved. True when nothing is left unsaved. */
+  const commit = async (current: PromptDraft, scope?: BoardPromptScope): Promise<boolean> => {
+    const input = { id: current.id, name: current.name, body: current.body, icon: current.icon };
+    const before = saved.find((prompt) => prompt.id === current.id);
+    if (current.isNew || (!before && createdIds.current.has(current.id))) {
+      if (!isValidBoardPromptContent(current.name, current.body)) {
+        // Saved once it has a name and a message; until then there is nothing to refuse.
+        if (current.isNew) return current.name.trim() === '' && current.body.trim() === '';
+        settle(current.id, refusalText({ reason: 'invalid' }), false);
+        return false;
+      }
+      const content = JSON.stringify([input, scope ?? null]);
+      if (sentContent.current.get(current.id) === content) return true;
+      sentContent.current.set(current.id, content);
+      // A blur and an icon pick can both save a new prompt before the first save
+      // answers. Each decides at its turn in the chain, so only the first creates.
+      const outcome = await send(
+        () => createdIds.current.has(current.id)
+          ? { kind: 'update', prompt: input, ...(scope ? { scope } : {}) }
+          : { kind: 'create', prompt: input, scope: scope ?? current.scope },
+        () => { createdIds.current.add(current.id); },
+      );
+      // A refused or failed save leaves the same content free to be sent again.
+      if (outcome !== null) sentContent.current.delete(current.id);
+      settle(current.id, outcome, true);
+      return outcome === null;
+    }
+    if (!before) return true;
+    const fieldsChanged = before.name !== current.name || before.body !== current.body || before.icon !== current.icon;
+    if (!fieldsChanged && scope === undefined) return true;
+    if (!isValidBoardPromptContent(current.name, current.body)) {
+      settle(current.id, refusalText({ reason: 'invalid' }), false);
+      return false;
+    }
+    const outcome = await send({ kind: 'update', prompt: input, ...(scope ? { scope } : {}) });
+    settle(current.id, outcome, false);
+    return outcome === null;
+  };
+
+  const toggle = (prompt: BoardPrompt): void => {
+    if (draft?.id === prompt.id) {
+      const closing = draft;
+      void commit(closing).then((done) => {
+        if (done) setDraft((current) => (current?.id === closing.id ? null : current));
+      });
+      return;
+    }
+    if (draft) void commit(draft);
+    setDraft(draftOf(prompt));
+  };
+
+  const editDraft = (patch: Partial<Pick<PromptDraft, 'name' | 'body'>>): void => {
+    setDraft((current) => current && { ...current, ...patch, error: null });
+  };
+
+  const changeScope = (scope: BoardPromptScope): void => {
+    if (!draft) return;
+    const next = { ...draft, scope };
+    setDraft(next);
+    if (!next.isNew) void commit(next, scope);
+  };
+
+  const changeIcon = (icon: string): void => {
+    if (!draft) return;
+    const next = { ...draft, icon };
+    setDraft(next);
+    void commit(next);
+  };
+
+  const startNew = (): void => {
+    if (draft) void commit(draft);
+    setDraft({ id: crypto.randomUUID(), name: '', body: '', icon: DEFAULT_BOARD_PROMPT_ICON, scope: 'team', isNew: true, error: null });
+  };
+
+  const duplicate = (source: BoardPrompt, index: number): void => {
     const suffix = t({ message: 'copy', context: 'duplicated prompt name' });
-    setDraft({ kind: 'create', prompt: {
+    const prompt = {
       id: crypto.randomUUID(),
-      name: copyName(boardPromptName(source), prompts.map(boardPromptName), suffix),
+      name: copyName(source.name, saved.map((candidate) => candidate.name), suffix),
       body: source.body,
       icon: source.icon,
-    } });
+    };
+    const scope = source.file ?? 'team';
+    // Inserted right after its source; `position` counts menu rows from 1.
+    const created = (): void => { createdIds.current.add(prompt.id); };
+    void send({ kind: 'create', prompt, scope, position: index + 2 }, created).then((outcome) => {
+      if (outcome === null) setDraft({ ...prompt, scope, isNew: false, error: null });
+    });
   };
 
-  const handleDragEnd = (event: DragEndEvent) => {
+  const remove = (prompt: BoardPrompt): void => {
+    // A starter comes back from Presets, so it goes without asking; a prompt of your own does not.
+    if (prompt.starterId) {
+      if (draft?.id === prompt.id) setDraft(null);
+      void send({ kind: 'delete', id: prompt.id });
+      return;
+    }
+    setDeleteTarget(prompt);
+  };
+
+  const handleDragEnd = (event: DragEndEvent): void => {
     const { active, over } = event;
     if (!over || active.id === over.id) return;
     const ids = prompts.map((prompt) => prompt.id);
@@ -270,16 +398,38 @@ export function BoardPromptsTab({ library, onChange }: {
     const newIndex = ids.indexOf(String(over.id));
     if (oldIndex === -1 || newIndex === -1) return;
     const reordered = arrayMove(ids, oldIndex, newIndex);
-    setPendingOrder(reordered);
-    void save({ kind: 'reorder', ids: reordered }).finally(() => setPendingOrder(null));
+    const basis = saved;
+    setPendingOrder({ ids: reordered, basis });
+    // The files may not hold the order exactly (Team comes before Personal), and
+    // a write that changed nothing is never read back: show what was saved.
+    const landed = (_change: BoardPromptChange, savedFiles: BoardPromptFiles): void => {
+      const savedOrder = resolveBoardPrompts(savedFiles, translateText).map((prompt) => prompt.id);
+      setPendingOrder((current) => (current?.basis === basis ? { ids: savedOrder, basis } : current));
+    };
+    void send({ kind: 'reorder', ids: reordered }, landed).then((outcome) => {
+      if (outcome !== null) setPendingOrder((current) => (current?.basis === basis ? null : current));
+    });
   };
 
-  const deleteTargetName = deleteTarget ? boardPromptName(deleteTarget) : '';
-  const editDraft = (patch: Partial<BoardPrompt>) => setDraft((previous) => previous && { ...previous, prompt: { ...previous.prompt, ...patch } });
-  const cancelDraft = () => setDraft(null);
-  const restoreDefault = () => void saveDraft({ kind: 'reset-built-in' });
-  // What both editors share: one in place of the row it edits, one above Add prompt.
-  const editorProps = { saving, builtInCustomized, onEdit: editDraft, onCancel: cancelDraft, onRestoreDefault: restoreDefault };
+  // Closing Settings with Escape or its shortcut unmounts a focused field without
+  // a blur, so the draft is saved here (ui-conventions.md, the unmount flush).
+  const flushRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    flushRef.current = () => { if (draft) void commit(draft); };
+  });
+  useEffect(() => () => flushRef.current(), []);
+
+  const editor = draft && (
+    <PromptEditor
+      key={draft.id}
+      draft={draft}
+      onEdit={editDraft}
+      onCommit={() => void commit(draft)}
+      onScope={changeScope}
+      onIcon={changeIcon}
+    />
+  );
+  const deleteTargetName = deleteTarget?.name ?? '';
 
   return (
     <>
@@ -289,31 +439,39 @@ export function BoardPromptsTab({ library, onChange }: {
     >
       <DndContext key={hmrGeneration} sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
         <SortableContext items={prompts.map((prompt) => prompt.id)} strategy={verticalListSortingStrategy}>
-          {/* An HMR re-key remounts this editor (focus back to Name, icon picker shut);
-              its draft lives here, so nothing typed is lost. Dev only, accepted. */}
-          {prompts.map((prompt) => (draft?.kind === 'update' && draft.prompt.id === prompt.id
-            ? <PromptEditor key={draft.prompt.id} draft={draft} onSave={() => void saveDraft(draft)} {...editorProps} />
-            : (
-              <PromptRow
-                key={prompt.id}
-                prompt={prompt}
-                actionsDisabled={busy}
-                onEdit={() => setDraft({ kind: 'update', prompt })}
-                onDuplicate={() => startCopy(prompt)}
-                onRemove={() => setDeleteTarget(prompt)}
-              />
-            )))}
+          {prompts.map((prompt, index) => (
+            <SavedItemRow
+              key={prompt.id}
+              sortableId={prompt.id}
+              name={prompt.name}
+              glyph={<RegistryIcon name={prompt.icon} fallback={MessageSquareText} size={15} className="shrink-0 text-fg-muted" />}
+              tag={prompt.tag}
+              open={draft?.id === prompt.id}
+              disabled={saving}
+              onToggle={() => toggle(prompt)}
+              onDuplicate={() => duplicate(prompt, index)}
+              onRemove={() => remove(prompt)}
+              testIdPrefix="board-prompt"
+              testIdSuffix={prompt.id}
+            >
+              {draft?.id === prompt.id && editor}
+            </SavedItemRow>
+          ))}
         </SortableContext>
       </DndContext>
-      {draft?.kind === 'create' && <PromptEditor key={draft.prompt.id} draft={draft} onSave={() => void saveDraft(draft)} {...editorProps} />}
-      <CardAddRow
-        testId="board-prompt-new"
-        disabled={busy}
-        onClick={() => setDraft({ kind: 'create', prompt: { id: crypto.randomUUID(), name: '', body: '', icon: DEFAULT_BOARD_PROMPT_ICON } })}
-      >
-        <Plus size={13} aria-hidden="true" />
-        <Trans>Add prompt</Trans>
-      </CardAddRow>
+      {/* A new prompt edits here until the list holds it, including the moment
+          between its save and the list reading it back. */}
+      {draft && !prompts.some((prompt) => prompt.id === draft.id) && (
+        <CardTile testId="board-prompt-editor-new" className="flex flex-col gap-3">{editor}</CardTile>
+      )}
+      <SavedListFooter
+        addLabel={t`Add prompt`}
+        addIcon={<Plus size={13} aria-hidden="true" />}
+        onAdd={startNew}
+        addTestId="board-prompt-new"
+        disabled={saving || files === null}
+        secondary={<PresetsMenu removed={removed} disabled={saving || files === null} onAdd={(starterId) => void send({ kind: 'add-starter', starterId })} />}
+      />
     </SettingsCard>
     {deleteTarget && (
       <ConfirmDialog
@@ -325,7 +483,8 @@ export function BoardPromptsTab({ library, onChange }: {
         onConfirm={() => {
           const target = deleteTarget;
           setDeleteTarget(null);
-          void save({ kind: 'delete', id: target.id });
+          if (draft?.id === target.id) setDraft(null);
+          void send({ kind: 'delete', id: target.id });
         }}
         onCancel={() => setDeleteTarget(null)}
       />

@@ -1337,10 +1337,6 @@ msgstr "Paste or drop files here"
 msgid "Pick the folder that holds your code."
 msgstr "Pick the folder that holds your code."
 
-#: src/renderer/utils/board-prompt-name.ts
-msgid "Plan a workflow"
-msgstr "Plan a workflow"
-
 #: src/renderer/App.tsx
 msgid "Plan complete"
 msgstr "Plan complete"
@@ -1694,6 +1690,10 @@ msgstr "The automation did not start."
 msgid "The description is too long to start an agent with."
 msgstr "The description is too long to start an agent with."
 
+#: src/renderer/utils/template-vars.ts
+msgid "The folder the shortcut runs in: the task's worktree, else the project."
+msgstr "The folder the shortcut runs in: the task's worktree, else the project."
+
 #: src/renderer/utils/crash-notice.ts
 msgid "The last run ended in a crash at {crashedAt}."
 msgstr "The last run ended in a crash at {crashedAt}."
@@ -1726,6 +1726,10 @@ msgstr "The project folder is itself a git worktree"
 msgid "The project list may be out of sync. Try again."
 msgstr "The project list may be out of sync. Try again."
 
+#: src/renderer/utils/template-vars.ts
+msgid "The project's folder."
+msgstr "The project's folder."
+
 #: src/renderer/stores/board-store/task-slice.ts
 msgid "The running agent picks it up the next time it resumes."
 msgstr "The running agent picks it up the next time it resumes."
@@ -1742,9 +1746,17 @@ msgstr "The shell could not be read"
 msgid "The shell has ended"
 msgstr "The shell has ended"
 
+#: src/renderer/utils/template-vars.ts
+msgid "The task's branch, or the terminals' branch in a Command Terminal."
+msgstr "The task's branch, or the terminals' branch in a Command Terminal."
+
 #: src/renderer/pop-out/roots/PopOutChangesRoot.tsx
 msgid "The task's changes could not be read"
 msgstr "The task's changes could not be read"
+
+#: src/renderer/utils/template-vars.ts
+msgid "The task's title. Empty in a Command Terminal."
+msgstr "The task's title. Empty in a Command Terminal."
 
 #: src/renderer/utils/crash-notice.ts
 msgid "The window crashed and reloaded"

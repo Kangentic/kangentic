@@ -1158,24 +1158,23 @@ const SETTINGS_TABS_SCENES: Record<string, { ready: string; alt: string; focus?:
     alt: 'Settings on the Browser tab: the Browser pane toggle, the default URL a task opens, and a control to clear the browser\'s data.',
     choreography: [switchSetting('browser.enabled', false, 2600), { cut: true }, switchSetting('browser.enabled', true)],
   },
-  // The Presets menu opened over its preset shortcuts and closed again without adding one.
+  // The pointer over Add shortcut, which is not clicked: a saved shortcut is a write a visitor
+  // would have to undo.
   shortcuts: {
     ready: '[data-testid="add-shortcut"]',
-    alt: 'Settings on the Shortcuts tab: the project\'s command shortcuts, none configured here, with Add shortcut and Presets controls.',
+    alt: 'Settings on the Shortcuts tab: the project\'s command shortcuts, none configured here, with an Add shortcut button.',
     choreography: [
-      { click: '[data-testid="shortcut-presets"]', waitFor: '[data-testid="shortcut-presets-menu"]', ms: 900 },
-      { hover: '[data-testid="shortcut-presets-menu"] button', ms: 1600 },
-      { click: '[data-testid="shortcut-presets"]', waitFor: gone('[data-testid="shortcut-presets-menu"]'), ms: 1000 },
+      { hover: '[data-testid="add-shortcut"]', ms: 1800 },
     ],
   },
-  // The pointer over Add prompt, then over the built-in Plan a workflow's Customize. Neither is
-  // clicked: a saved prompt is a write a visitor would have to undo.
+  // The Presets menu opened over the four starter prompts and closed again without adding one.
   boardPrompts: {
-    ready: '[data-testid="board-prompt-row-built-in-plan-workflow"]',
-    alt: 'Settings on the Prompts tab: the project\'s saved prompts in menu order, here the built-in Plan a workflow with Customize and Duplicate, and an Add prompt row.',
+    ready: '[data-testid="board-prompt-row-starter:review-board"]',
+    alt: 'Settings on the Prompts tab: the project\'s saved prompts in menu order, the four built-in starters tagged Built in, with Add prompt and Presets buttons below.',
     choreography: [
-      { hover: '[data-testid="board-prompt-new"]', ms: 1400 },
-      { hover: '[data-testid="board-prompt-edit-built-in-plan-workflow"]', ms: 1600 },
+      { click: '[data-testid="board-prompt-presets"]', waitFor: '[data-testid="board-prompt-presets-menu"]', ms: 900 },
+      { hover: '[data-testid="board-prompt-presets-menu"] button', ms: 1600 },
+      { click: '[data-testid="board-prompt-presets"]', waitFor: gone('[data-testid="board-prompt-presets-menu"]'), ms: 1000 },
     ],
   },
   // Deutsch picked from the Language picker, whose menu lists each shipped language by its own

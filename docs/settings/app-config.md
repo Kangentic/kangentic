@@ -389,16 +389,17 @@ Terminals. Global-only. How each agent is chosen and started is in
 
 ## boardPrompts
 
-`boardPrompts` is the project's saved prompt library in `.kangentic/config.json`. `custom` holds each custom prompt's stable ID, name, multiline body and icon. `builtIn` holds only what the user changed on the shipped prompt (its name, body or icon); a field left out keeps the default. `order` lists every prompt's ID in menu order, the shipped prompt included, and is absent until the user reorders them. An empty library still shows the shipped prompt.
+`boardPrompts` is a legacy key. Saved prompts used to live here, in `.kangentic/config.json`: `custom` held each custom prompt, `builtIn` the changes to the old shipped Plan a workflow, and `order` the menu order. Since #1403 prompts live in the board files ([Prompts](board-config.md#prompts)). The key is only read, while the project's `kangentic.local.json` has no `prompts` list, and the next prompt write moves it there and clears it here. Nothing writes it otherwise.
 
 ## Settings rows with no AppConfig key
 
-Not every id in `settings-registry.ts` is a key in this file. These six rows write no key here, and no other section covers them:
+Not every id in `settings-registry.ts` is a key in this file. These seven rows write no key here, and no other section covers them:
 
 | Registry id | Tab | Where its value lives |
 |-------------|-----|-----------------------|
 | `project.location` | General | The project's `path` on its row in the global database (see the [projects table](../database/storage-model.md#projects-table)) |
 | `shortcuts` | Shortcuts | `shortcuts` in `kangentic.json` and `kangentic.local.json` (see [Shortcuts](board-config.md#shortcuts)) |
+| `boardPrompts` | Prompts | `prompts` in `kangentic.json` and `kangentic.local.json` (see [Prompts](board-config.md#prompts)). The legacy `boardPrompts` key above is only read |
 | `mcpServer.connection` | MCP Server | Nothing is stored. The row runs a live connection check each time the tab opens, and Test connection runs it again |
 | `privacy.info` | Privacy | Nothing is stored. The row is a notice |
 | `ssh.hosts` | SSH | Rows in the global database's `ssh_hosts` table (see [Storage model](../database/storage-model.md#ssh_hosts-table)) |

@@ -9,6 +9,7 @@ import type {
   BoardColumnAutomations,
   BoardFirstMessageConfig,
   ColumnAutomation,
+  ShortcutConfig,
   Swimlane,
 } from '../../../shared/types';
 import { DEFAULT_PRIORITY_CONFIG } from '../../../shared/types';
@@ -236,9 +237,9 @@ export function assembleBoardConfig(
   fingerprint: string,
 ): BoardConfig {
   const boardConfig: BoardConfig = {
-    // The oldest format that holds these columns, so a board that uses no
-    // format 2 key stays readable by a teammate's older build (#872).
-    version: fileFormatVersionFor(columns),
+    // The oldest format that holds these columns and prompts, so a board that
+    // uses no newer key stays readable by a teammate's older build (#872).
+    version: fileFormatVersionFor(columns, existingTeamConfig?.prompts),
     columns,
   };
 
@@ -253,8 +254,16 @@ export function assembleBoardConfig(
   // key without a DB representation is DESTROYED unless it is carried across
   // here. Adding a config-only key elsewhere and forgetting this block means it
   // silently vanishes the first time anyone edits a column.
-  if (existingTeamConfig?.shortcuts && existingTeamConfig.shortcuts.length > 0) {
-    boardConfig.shortcuts = existingTeamConfig.shortcuts;
+  if (Array.isArray(existingTeamConfig?.shortcuts) && existingTeamConfig.shortcuts.length > 0) {
+    // A shortcut's `display` is retired (LEGACY_FILE_KEYS.shortcutDisplay).
+    boardConfig.shortcuts = existingTeamConfig.shortcuts.map((shortcut) => {
+      if (!isJsonObject(shortcut) || !('display' in shortcut)) return shortcut;
+      const { display: _retired, ...rest } = shortcut as ShortcutConfig & { display?: unknown };
+      return rest;
+    });
+  }
+  if (Array.isArray(existingTeamConfig?.prompts) && existingTeamConfig.prompts.length > 0) {
+    boardConfig.prompts = existingTeamConfig.prompts;
   }
   if (existingTeamConfig?.profiles && existingTeamConfig.profiles.length > 0) {
     boardConfig.profiles = existingTeamConfig.profiles;

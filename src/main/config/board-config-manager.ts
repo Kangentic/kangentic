@@ -10,11 +10,13 @@ import type {
   BoardProfile,
   ShortcutConfig,
 } from '../../shared/types';
+import type { BoardPromptEntry } from '../../shared/board/board-prompts';
 import { boardPriorityLevels } from './board-config/priority-levels';
 import {
   AUTOMATION_OWNERSHIP_KEYS,
   ownsColumnAutomations,
   fileFormatVersionFor,
+  FORMAT_WITH_PROMPTS,
   TEAM_FILE,
   LOCAL_FILE,
   migrateBoardColumnFields,
@@ -870,10 +872,13 @@ export class BoardConfigManager {
     this.assertWritable(this.activeProjectPath, fileName, `setShortcuts(${target})`);
     const filePath = path.join(this.activeProjectPath, fileName);
 
-    // Ensure all actions have an id
-    const actionsWithIds = actions.map((action) => ({
-      ...action,
-      id: action.id || crypto.randomUUID(),
+    // Ensure all actions have an id. A `display` key an older build wrote is
+    // dropped: every shortcut shows in the header and the menu (#1403).
+    const actionsWithIds = actions.map(({ id, label, icon, command }) => ({
+      id: id || crypto.randomUUID(),
+      label,
+      ...(icon !== undefined ? { icon } : {}),
+      command,
     }));
 
     const existing = this.readExistingForWrite(this.activeProjectPath, fileName, target === 'team' ? emptyTeamConfig() : {});
@@ -911,6 +916,77 @@ export class BoardConfigManager {
     // (columns, actions, transitions). The ShortcutsTab reloads directly via
     // loadShortcuts() after saving. Sending BOARD_CONFIG_CHANGED would trigger
     // the "Board configuration changed" reconciliation dialog unnecessarily.
+  }
+
+  // --- Prompts ---
+
+  /**
+   * The raw `prompts` list of each board file, for a project that need not be
+   * the active one: a task header or Command Terminal menu can belong to a
+   * project whose board is not open. `src/shared/board/board-prompts.ts` resolves them.
+   * `local` is undefined when `kangentic.local.json` has no `prompts` key, which
+   * is how the prompt store knows to fall back to prompts saved before #1403.
+   */
+  getPromptEntriesForPath(projectPath: string): { team: unknown[]; local: unknown[] | undefined } {
+    const localPrompts = this.loadLocalOverridesForPath(projectPath)?.prompts;
+    return {
+      team: readObjectList<unknown>(this.loadTeamConfigForPath(projectPath)?.prompts),
+      local: localPrompts === undefined ? undefined : readObjectList<unknown>(localPrompts),
+    };
+  }
+
+  /**
+   * Write one board file's `prompts` list. An empty list drops the key, so a
+   * board that never touched a prompt stays byte-identical. Like `setShortcuts`
+   * it sends no BOARD_CONFIG_CHANGED: prompts do not change the board, and the
+   * prompt store pushes its own change. A failed write throws to the caller.
+   */
+  setPrompts(entries: BoardPromptEntry[], target: 'team' | 'local', projectPath: string): void {
+    const isActive = projectPath === this.activeProjectPath;
+    if (isActive) this.invalidateConfigCache();
+    const fileName = target === 'team' ? TEAM_FILE : LOCAL_FILE;
+    this.assertWritable(projectPath, fileName, `setPrompts(${target})`);
+    const filePath = path.join(projectPath, fileName);
+
+    const existing = this.readExistingForWrite(projectPath, fileName, target === 'team' ? emptyTeamConfig() : {});
+    if (entries.length > 0) {
+      existing.prompts = entries;
+    } else if (target === 'local') {
+      // Personal keeps an empty list: it says the prompts saved before #1403
+      // were moved here, so they are not read again.
+      existing.prompts = [];
+    } else {
+      delete existing.prompts;
+    }
+    if (target === 'team') {
+      const teamConfig = existing as BoardConfig;
+      // A prompt needs format 5, or a format 4 build would rebuild the file
+      // without it. Never lowered: the columns may need what the file says.
+      if (entries.length > 0 && !(typeof teamConfig.version === 'number' && teamConfig.version >= FORMAT_WITH_PROMPTS)) {
+        teamConfig.version = FORMAT_WITH_PROMPTS;
+      }
+      teamConfig._modifiedBy = this.fingerprint;
+    }
+
+    const fileCheck = contentMatchesFile(filePath, existing);
+    if (fileCheck.matches) {
+      if (isActive && target === 'team') this.lastTeamContentHash = fileCheck.contentHash;
+      return;
+    }
+    if (isActive) this.isWritingBack = true;
+    try {
+      const contentHash = atomicWriteJson(filePath, existing);
+      if (isActive) {
+        if (target === 'team') this.lastTeamContentHash = contentHash;
+        else this.lastLocalContentHash = contentHash;
+      }
+    } finally {
+      if (isActive) {
+        setTimeout(() => {
+          this.isWritingBack = false;
+        }, 1000);
+      }
+    }
   }
 
   // --- Write-back (DB -> file) ---

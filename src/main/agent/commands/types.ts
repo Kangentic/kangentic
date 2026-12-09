@@ -1,5 +1,5 @@
 import type Database from 'better-sqlite3';
-import type { BoardPromptLibrary } from '../../../shared/board/board-prompts';
+import type { BoardPromptChange, BoardPromptChangeResult, BoardPromptFiles } from '../../../shared/board/board-prompts';
 import type { AutomationRunAgainResult, BoardProfile, GitTaskChangesResult, SessionSummary, Task, TaskReport, Swimlane } from '../../../shared/types';
 import type { PRResolveOptions } from '../../pr/shared/pr-connector';
 import type { TaskKnowledge } from '../../retrieval/task-knowledge';
@@ -83,17 +83,17 @@ export interface CommandContext {
    */
   setBoardProfiles: (profiles: BoardProfile[]) => void;
   /**
-   * This project's saved prompt library as stored in `.kangentic/config.json`
-   * (`boardPrompts`), unnormalized. Bound to the request's project like the
-   * profiles. Optional because test suites hand-build a context; the prompt
-   * tools refuse with a plain message without it.
+   * This project's saved prompts as its two board files hold them (Team in
+   * `kangentic.json`, Personal in `kangentic.local.json`). Bound to the
+   * request's project like the profiles. Optional because test suites
+   * hand-build a context; the prompt tools refuse with a plain message without it.
    */
-  getBoardPromptLibrary?: () => unknown;
+  getBoardPromptFiles?: () => BoardPromptFiles;
   /**
-   * Save this project's prompt library, replacing it, and tell every open
-   * window to re-read it. Returns whether the write reached disk.
+   * Apply one prompt edit by the rules Settings uses, save the files it changed
+   * and tell every open window. Throws when a board file cannot be written.
    */
-  setBoardPromptLibrary?: (library: BoardPromptLibrary) => boolean;
+  applyBoardPromptChange?: (change: BoardPromptChange) => BoardPromptChangeResult;
   onTaskCreated: (task: Task, columnName: string, swimlaneId: string) => void;
   onTaskUpdated: (task: Task) => void;
   /**

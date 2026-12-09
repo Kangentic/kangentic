@@ -1,146 +1,182 @@
 /**
- * Settings > Prompts in a browser: the editor opens in place, a failed save
- * keeps the draft, each save lands in the project Settings is editing, the
- * built-in is customized in place and restored, and a remove asks first.
+ * Settings > Prompts in a browser (#1403). The four starters are listed and tagged Built in, a
+ * row opens its editor in place, an edit commits on blur and moves a starter to Team or Personal,
+ * a removed starter comes back from Presets, Add prompt and Duplicate make your own, and a remove
+ * of your own asks first. Reordering is a pointer drag from the grip, and a write that fails
+ * leaves the list and the typed draft as they were.
  */
-import { expect, test } from '@playwright/test';
-import { BUILT_IN_BOARD_PROMPT_ID } from '../../src/shared/board/board-prompts';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { PROMPT_STARTERS, starterPromptId } from '../../src/shared/board/board-prompts';
 import { createProject, launchPage } from './helpers';
 
-test('Prompts keeps failed drafts, edits in place and saves to the selected Settings project', async () => {
+const STARTER_IDS = PROMPT_STARTERS.map((starter) => starterPromptId(starter.id));
+const REVIEW_BOARD = starterPromptId('review-board');
+const RIGHT_SIZE_MODELS = starterPromptId('right-size-models');
+const REVIEW_BACKLOG = starterPromptId('review-backlog');
+
+/** Open Settings on the Prompts tab of the project just created and return its card. */
+async function openPromptsTab(page: Page): Promise<Locator> {
+  await page.getByTestId('settings-button').click();
+  await page.getByTestId('settings-tab-list').getByRole('button', { name: 'Prompts', exact: true }).click();
+  const library = page.getByTestId('settings-card-boardPrompts');
+  await expect(library).toBeVisible();
+  return library;
+}
+
+/** The ids of the rows in the list, top to bottom. */
+function rowIdsOf(library: Locator): Promise<string[]> {
+  return library.locator('[data-testid^="board-prompt-row-"]').evaluateAll(
+    (rows) => rows.map((row) => (row.getAttribute('data-testid') ?? '').slice('board-prompt-row-'.length)),
+  );
+}
+
+function changesOf(page: Page) {
+  return page.evaluate(() => window.__mockPromptChanges ?? []);
+}
+
+function savedFilesOf(page: Page, projectPath: string) {
+  return page.evaluate((target) => window.electronAPI.boardConfig.getPrompts(target), projectPath);
+}
+
+test('Prompts lists the starters, and Add prompt, Duplicate and Remove work on your own', async () => {
   const { browser, page } = await launchPage();
   try {
     await createProject(page, 'Prompt Alpha');
-    await createProject(page, 'Prompt Beta');
-    const alpha = '/mock/projects/Prompt Alpha';
-    const beta = '/mock/projects/Prompt Beta';
-    await page.evaluate((projectPath) => window.electronAPI.config.setProjectOverridesByPath(projectPath, {
-      git: { prAutoRefresh: false },
-    }), alpha);
-    const overridesOf = (projectPath: string) => page.evaluate((target) => window.electronAPI.config.getProjectOverridesByPath(target), projectPath);
+    const library = await openPromptsTab(page);
+    const rows = library.locator('[data-testid^="board-prompt-row-"]');
+    const name = library.getByTestId('board-prompt-name');
+    const body = library.getByTestId('board-prompt-body');
+    const tagOf = (promptId: string) => library.getByTestId(`board-prompt-tag-${promptId}`);
 
-    await page.getByTestId('settings-button').click();
-    await page.getByTestId('settings-tab-list').getByRole('button', { name: 'Prompts', exact: true }).click();
-    const library = page.getByTestId('settings-card-boardPrompts');
-    const editor = library.getByTestId('board-prompt-editor');
-    const name = editor.getByTestId('board-prompt-name');
-    const body = editor.getByTestId('board-prompt-body');
-    const save = editor.getByTestId('board-prompt-save');
-    const project = page.getByTestId('settings-project-switcher');
-    const betaMessage = '  Draft message\n\nこんにちは 🌻 $item\t';
-    const alphaMessage = 'A different message\nIn a different board.';
+    await test.step('the four starters are listed, tagged Built in, with no Restore row or empty line', async () => {
+      await expect(rows).toHaveCount(4);
+      expect(await rowIdsOf(library)).toEqual(STARTER_IDS);
+      for (const promptId of STARTER_IDS) await expect(tagOf(promptId)).toHaveAttribute('data-tag', 'built-in');
+      await expect(rows.first()).toContainText('Review my board');
+      await expect(library.getByText('Plan a workflow')).toHaveCount(0);
+      await expect(library.getByTestId('board-prompt-restore')).toHaveCount(0);
+    });
 
-    await expect(project).toHaveValue(beta);
-    await library.getByTestId('board-prompt-new').click();
-    await expect(name).toBeFocused();
-    await expect(library.getByTestId('board-prompt-new')).toBeDisabled();
-    await save.click();
-    await expect(editor.getByRole('alert')).toContainText('Enter a name');
-    await name.fill('Daily workflow');
-    await body.fill(betaMessage);
+    await test.step('Add prompt opens a new editor, saves once it has a name and a message, and Duplicate copies it', async () => {
+      await library.getByTestId('board-prompt-new').click();
+      await expect(library.getByTestId('board-prompt-editor-new')).toBeVisible();
+      await expect(name).toBeFocused();
+      await name.fill('Weekly review');
+      // The name alone is not a prompt yet: nothing is written until the message is there too.
+      await body.fill('Look at the week.');
+      await name.click();
+      await expect(library.getByTestId('board-prompt-editor-new')).toHaveCount(0);
+      const ownRow = rows.filter({ hasText: 'Weekly review' });
+      await expect(ownRow).toHaveCount(1);
+      const ownId = ((await ownRow.getAttribute('data-testid')) ?? '').slice('board-prompt-row-'.length);
+      await expect(tagOf(ownId)).toHaveAttribute('data-tag', 'team');
+      const created = (await changesOf(page)).at(-1);
+      expect(created?.change).toMatchObject({ kind: 'create', scope: 'team', prompt: { name: 'Weekly review', body: 'Look at the week.' } });
 
-    await page.evaluate(() => { window.__mockConfigSetPersisted = false; });
-    await save.click();
-    await expect(page.getByTestId('toast').filter({ hasText: 'Setting not saved' })).toBeVisible();
-    await expect(name).toHaveValue('Daily workflow');
-    await expect(body).toHaveValue(betaMessage);
-    expect((await overridesOf(beta))?.boardPrompts).toBeUndefined();
+      await library.getByTestId(`board-prompt-duplicate-${ownId}`).click();
+      await expect(rows).toHaveCount(6);
+      await expect(name).toHaveValue('Weekly review copy');
+      await expect(body).toHaveValue('Look at the week.');
+      const ids = await rowIdsOf(library);
+      const copyId = ids[ids.indexOf(ownId) + 1];
+      expect(copyId).toBeTruthy();
+      await expect(library.getByTestId(`board-prompt-row-${copyId}`)).toContainText('Weekly review copy');
 
-    await page.evaluate(() => { window.__mockConfigSetPersisted = true; });
-    await save.click();
-    await expect(editor).toHaveCount(0);
-    const betaRows = library.locator('[data-testid^="board-prompt-row-"]');
-    await expect(betaRows).toHaveCount(2);
-    await expect(betaRows.nth(1)).toContainText('Daily workflow');
-
-    // A different project in Settings gets its own list.
-    await project.selectOption(alpha);
-    await expect(library.getByText('Daily workflow')).toHaveCount(0);
-    await library.getByTestId(`board-prompt-duplicate-${BUILT_IN_BOARD_PROMPT_ID}`).click();
-    await expect(name).toHaveValue('Plan a workflow copy');
-    await expect(body).toHaveValue(/wait for my approval before saving it/);
-    await name.fill('Daily workflow');
-    await body.fill(alphaMessage);
-    await save.click();
-    await expect(editor).toHaveCount(0);
-
-    const [alphaConfig, betaConfig] = await Promise.all([overridesOf(alpha), overridesOf(beta)]);
-    expect(alphaConfig?.git?.prAutoRefresh).toBe(false);
-    expect(alphaConfig?.boardPrompts?.custom).toMatchObject([{ name: 'Daily workflow', body: alphaMessage }]);
-    expect(betaConfig?.boardPrompts?.custom).toMatchObject([{ name: 'Daily workflow', body: betaMessage }]);
-    expect(alphaConfig?.boardPrompts?.custom?.[0].id).not.toBe(betaConfig?.boardPrompts?.custom?.[0].id);
-
-    // The built-in is customized in the place of its row, then restored.
-    await library.getByTestId(`board-prompt-edit-${BUILT_IN_BOARD_PROMPT_ID}`).click();
-    await expect(library.locator('[data-testid^="board-prompt-row-"], [data-testid="board-prompt-editor"]').first())
-      .toHaveAttribute('data-testid', 'board-prompt-editor');
-    await expect(editor.getByTestId('board-prompt-restore')).toHaveCount(0);
-    await name.fill('Plan the week');
-    await save.click();
-    await expect(library.getByTestId(`board-prompt-row-${BUILT_IN_BOARD_PROMPT_ID}`)).toContainText('Plan the week');
-    await expect(library.getByTestId(`board-prompt-delete-${BUILT_IN_BOARD_PROMPT_ID}`)).toHaveCount(0);
-    await library.getByTestId(`board-prompt-edit-${BUILT_IN_BOARD_PROMPT_ID}`).click();
-    await editor.getByTestId('board-prompt-restore').click();
-    await expect(library.getByTestId(`board-prompt-row-${BUILT_IN_BOARD_PROMPT_ID}`)).toContainText('Plan a workflow');
-    expect((await overridesOf(alpha))?.boardPrompts?.builtIn).toBeUndefined();
-
-    // A draft left open is dropped when Settings moves to another project.
-    const alphaPromptId = alphaConfig?.boardPrompts?.custom?.[0].id ?? '';
-    await library.getByTestId(`board-prompt-edit-${alphaPromptId}`).click();
-    await name.fill('Unfinished draft');
-    await project.selectOption(beta);
-    await expect(editor).toHaveCount(0);
-
-    // A remove asks first: Cancel keeps the prompt, Remove removes it.
-    const betaPromptId = betaConfig?.boardPrompts?.custom?.[0].id ?? '';
-    await library.getByTestId(`board-prompt-delete-${betaPromptId}`).click();
-    await page.getByTestId('board-prompt-delete-confirm-cancel').click();
-    await expect(library.getByTestId(`board-prompt-row-${betaPromptId}`)).toBeVisible();
-    expect((await overridesOf(beta))?.boardPrompts?.custom).toHaveLength(1);
-    await library.getByTestId(`board-prompt-delete-${betaPromptId}`).click();
-    await page.getByTestId('board-prompt-delete-confirm-confirm').click();
-    await expect(library.getByTestId(`board-prompt-row-${betaPromptId}`)).toHaveCount(0);
-    await project.selectOption(alpha);
-    await expect(library.getByTestId(`board-prompt-row-${alphaPromptId}`)).toContainText('Daily workflow');
+      // A remove of your own asks first: Cancel keeps it, Remove removes it.
+      await library.getByTestId(`board-prompt-delete-${copyId}`).click();
+      await page.getByTestId('board-prompt-delete-confirm-cancel').click();
+      await expect(library.getByTestId(`board-prompt-row-${copyId}`)).toBeVisible();
+      await library.getByTestId(`board-prompt-delete-${copyId}`).click();
+      await page.getByTestId('board-prompt-delete-confirm-confirm').click();
+      await expect(library.getByTestId(`board-prompt-row-${copyId}`)).toHaveCount(0);
+      await library.getByTestId(`board-prompt-delete-${ownId}`).click();
+      await page.getByTestId('board-prompt-delete-confirm-confirm').click();
+      await expect(rows).toHaveCount(4);
+    });
   } finally {
     await browser.close();
   }
 });
 
-// Its own page: the failed write toasts through the per-setting cooldown, which the page above spends.
-// A pointer drag, not the keyboard: dnd-kit's arrow move lifts the row here but a Playwright
-// Space drop never reorders it (board-keyboard-drag-intent.spec.ts makes the same call).
-test('Prompts reorder from the grip, persist the order, and return to it when the write fails', async () => {
+// Its own page: the first one spends its time budget on the steps above.
+test('Prompts edits a starter in place, moves its scope, and restores a removed starter from Presets', async () => {
+  const { browser, page } = await launchPage();
+  try {
+    await createProject(page, 'Prompt Beta');
+    const beta = '/mock/projects/Prompt Beta';
+    const library = await openPromptsTab(page);
+    const rows = library.locator('[data-testid^="board-prompt-row-"]');
+    const name = library.getByTestId('board-prompt-name');
+    const body = library.getByTestId('board-prompt-body');
+    const tagOf = (promptId: string) => library.getByTestId(`board-prompt-tag-${promptId}`);
+    await expect(rows).toHaveCount(4);
+
+    await test.step('editing a starter message saves it and the tag becomes Team', async () => {
+      await library.getByTestId(`board-prompt-summary-${REVIEW_BOARD}`).click();
+      await body.fill('Check the board for stuck cards.');
+      await name.click();
+      await expect(tagOf(REVIEW_BOARD)).toHaveAttribute('data-tag', 'team');
+      const saved = (await changesOf(page)).at(-1);
+      expect(saved?.change).toMatchObject({
+        kind: 'update',
+        prompt: { id: REVIEW_BOARD, body: 'Check the board for stuck cards.' },
+      });
+      await expect.poll(async () => (await savedFilesOf(page, beta)).team.some(
+        (entry) => entry.starter === 'review-board' && entry.message === 'Check the board for stuck cards.',
+      )).toBe(true);
+    });
+
+    await test.step('the Scope switch moves it to Personal', async () => {
+      await library.getByTestId('board-prompt-scope').getByRole('radio', { name: 'Personal' }).click();
+      await expect(tagOf(REVIEW_BOARD)).toHaveAttribute('data-tag', 'personal');
+      await expect.poll(async () => {
+        const files = await savedFilesOf(page, beta);
+        return files.local.some((entry) => entry.starter === 'review-board') && !files.team.some((entry) => entry.starter === 'review-board');
+      }).toBe(true);
+      // The summary closes the editor in place.
+      await library.getByTestId(`board-prompt-summary-${REVIEW_BOARD}`).click();
+      await expect(body).toHaveCount(0);
+    });
+
+    await test.step('removing a starter asks nothing, Presets shows it unchecked, and a pick brings it back', async () => {
+      await library.getByTestId(`board-prompt-delete-${RIGHT_SIZE_MODELS}`).click();
+      await expect(library.getByTestId(`board-prompt-row-${RIGHT_SIZE_MODELS}`)).toHaveCount(0);
+      await expect(page.getByTestId('board-prompt-delete-confirm-confirm')).toHaveCount(0);
+
+      await library.getByTestId('board-prompt-presets').click();
+      const menu = page.getByTestId('board-prompt-presets-menu');
+      await expect(menu).toBeVisible();
+      await expect(menu.getByTestId('board-prompt-preset-right-size-models')).toHaveAttribute('data-listed', 'false');
+      await expect(menu.getByTestId('board-prompt-preset-review-backlog')).toHaveAttribute('data-listed', 'true');
+
+      // A listed starter is already on the list: picking it does nothing and leaves the menu open.
+      const writesBefore = (await changesOf(page)).length;
+      // force: a listed starter is aria-disabled, which Playwright's actionability would wait on forever.
+      await menu.getByTestId('board-prompt-preset-review-backlog').click({ force: true });
+      await expect(menu).toBeVisible();
+      expect((await changesOf(page)).length).toBe(writesBefore);
+
+      await menu.getByTestId('board-prompt-preset-right-size-models').click();
+      await expect(menu).toHaveCount(0);
+      await expect(library.getByTestId(`board-prompt-row-${RIGHT_SIZE_MODELS}`)).toBeVisible();
+      await expect(tagOf(RIGHT_SIZE_MODELS)).toHaveAttribute('data-tag', 'built-in');
+      expect((await changesOf(page)).at(-1)?.change).toMatchObject({ kind: 'add-starter', starterId: 'right-size-models' });
+    });
+  } finally {
+    await browser.close();
+  }
+});
+
+// Its own page: both writes fail, and each failure toasts.
+test('Prompts reorder from the grip, and a write that fails returns the list to its saved order', async () => {
   const { browser, page } = await launchPage();
   try {
     await createProject(page, 'Prompt Epsilon');
-    const epsilon = '/mock/projects/Prompt Epsilon';
-    const orderOf = () => page.evaluate(
-      async (target) => (await window.electronAPI.config.getProjectOverridesByPath(target))?.boardPrompts?.order,
-      epsilon,
-    );
+    const library = await openPromptsTab(page);
+    expect(await rowIdsOf(library)).toEqual(STARTER_IDS);
 
-    await page.getByTestId('settings-button').click();
-    await page.getByTestId('settings-tab-list').getByRole('button', { name: 'Prompts', exact: true }).click();
-    const library = page.getByTestId('settings-card-boardPrompts');
-    const editor = library.getByTestId('board-prompt-editor');
-    const rows = library.locator('[data-testid^="board-prompt-row-"]');
-    for (const name of ['Second prompt', 'Third prompt']) {
-      await library.getByTestId('board-prompt-new').click();
-      await editor.getByTestId('board-prompt-name').fill(name);
-      await editor.getByTestId('board-prompt-body').fill(`${name} message`);
-      await editor.getByTestId('board-prompt-save').click();
-      await expect(editor).toHaveCount(0);
-    }
-    await expect(rows).toHaveText(['Plan a workflow', 'Second prompt', 'Third prompt']);
-    expect(await orderOf()).toBeUndefined();
-    const customIds = await page.evaluate(
-      async (target) => ((await window.electronAPI.config.getProjectOverridesByPath(target))?.boardPrompts?.custom ?? []).map((prompt) => prompt.id),
-      epsilon,
-    );
-    const [secondId, thirdId] = customIds;
-
-    // Drag a row's grip onto the row above it, with the pointer, from live geometry.
+    // A pointer drag, not the keyboard: dnd-kit's arrow move lifts the row here but a Playwright
+    // Space drop never reorders it (board-keyboard-drag-intent.spec.ts makes the same call).
     const moveUp = async (promptId: string, aboveId: string) => {
       const grip = await library.getByTestId(`board-prompt-grip-${promptId}`).boundingBox();
       const above = await library.getByTestId(`board-prompt-row-${aboveId}`).boundingBox();
@@ -154,81 +190,214 @@ test('Prompts reorder from the grip, persist the order, and return to it when th
       await page.mouse.up();
     };
 
-    await moveUp(thirdId, secondId);
-    await expect(rows).toHaveText(['Plan a workflow', 'Third prompt', 'Second prompt']);
-    await expect.poll(orderOf).toEqual([BUILT_IN_BOARD_PROMPT_ID, thirdId, secondId]);
+    await moveUp(REVIEW_BACKLOG, RIGHT_SIZE_MODELS);
+    const reordered = [STARTER_IDS[0], REVIEW_BACKLOG, RIGHT_SIZE_MODELS, STARTER_IDS[3]];
+    await expect.poll(() => rowIdsOf(library)).toEqual(reordered);
+    await expect.poll(async () => (await changesOf(page)).at(-1)?.change).toMatchObject({ kind: 'reorder', ids: reordered });
 
     // A write that fails leaves the saved order, and the list goes back to it.
-    await page.evaluate(() => { window.__mockConfigSetRejects = 'Unknown project path'; });
-    await moveUp(secondId, thirdId);
+    await page.evaluate(() => { window.__mockPromptChangeRejects = 'The board file is not writable.'; });
+    await moveUp(RIGHT_SIZE_MODELS, REVIEW_BACKLOG);
     await expect(page.getByTestId('toast').filter({ hasText: 'Setting not saved' })).toBeVisible();
-    await expect(rows).toHaveText(['Plan a workflow', 'Third prompt', 'Second prompt']);
-    expect(await orderOf()).toEqual([BUILT_IN_BOARD_PROMPT_ID, thirdId, secondId]);
+    await expect.poll(() => rowIdsOf(library)).toEqual(reordered);
   } finally {
     await browser.close();
   }
 });
 
-// Its own page: a refused save toasts through the same per-setting cooldown the failed save
-// above spends, so the duplicate message can only show on a page that has not toasted yet.
-test('Prompts refuses a name another prompt holds, case and space ignored, and leaves the list unchanged', async () => {
+// Its own page: a second failed write would be a second toast beside the one above.
+test('Prompts keeps a typed draft when its write fails, and saves it once the write works', async () => {
   const { browser, page } = await launchPage();
   try {
     await createProject(page, 'Prompt Gamma');
-    const gamma = '/mock/projects/Prompt Gamma';
-    const overridesOf = () => page.evaluate((target) => window.electronAPI.config.getProjectOverridesByPath(target), gamma);
+    const library = await openPromptsTab(page);
+    const body = library.getByTestId('board-prompt-body');
+    const name = library.getByTestId('board-prompt-name');
 
-    await page.getByTestId('settings-button').click();
-    await page.getByTestId('settings-tab-list').getByRole('button', { name: 'Prompts', exact: true }).click();
-    const library = page.getByTestId('settings-card-boardPrompts');
-    const editor = library.getByTestId('board-prompt-editor');
-    const rows = library.locator('[data-testid^="board-prompt-row-"]');
-    await expect(rows).toHaveCount(1);
-    const before = await overridesOf();
+    await library.getByTestId(`board-prompt-summary-${REVIEW_BOARD}`).click();
+    await page.evaluate(() => { window.__mockPromptChangeRejects = 'The board file is not writable.'; });
+    await body.fill('A draft the file refused.');
+    await name.click();
+    await expect(page.getByTestId('toast').filter({ hasText: 'Setting not saved' })).toBeVisible();
+    await expect(body).toHaveValue('A draft the file refused.');
+    await expect(library.getByTestId(`board-prompt-tag-${REVIEW_BOARD}`)).toHaveAttribute('data-tag', 'built-in');
 
-    await library.getByTestId('board-prompt-new').click();
-    await editor.getByTestId('board-prompt-name').fill('  plan A workflow ');
-    await editor.getByTestId('board-prompt-body').fill('Another message');
-    await editor.getByTestId('board-prompt-save').click();
-
-    await expect(page.getByTestId('toast').filter({ hasText: 'Another prompt already has that name.' })).toBeVisible();
-    await expect(editor.getByTestId('board-prompt-name')).toHaveValue('  plan A workflow ');
-    await expect(rows).toHaveCount(1);
-    expect(await overridesOf()).toEqual(before);
+    await page.evaluate(() => { window.__mockPromptChangeRejects = undefined; });
+    await body.focus();
+    await name.click();
+    await expect(library.getByTestId(`board-prompt-tag-${REVIEW_BOARD}`)).toHaveAttribute('data-tag', 'team');
+    await expect(body).toHaveValue('A draft the file refused.');
   } finally {
     await browser.close();
   }
 });
 
-// Its own page, for the same cooldown: Restore default has its own refusal copy.
-test('Restore default refuses while another prompt holds the default name, and keeps the customized built-in', async () => {
+type PromptGateWindow = Window & {
+  __promptReads?: string[];
+  __holdPromptReads?: boolean;
+  __releasePromptReads?: () => void;
+};
+
+type LooseBoardConfig = { getPrompts: (projectPath: string) => Promise<unknown> };
+
+/**
+ * Wrap getPrompts so each call is logged on `__promptReads`, and, while `hold` is true, answers
+ * only once `__releasePromptReads` runs. The answer is read first, so a held read still reports
+ * what was saved when it was asked for.
+ */
+async function watchPromptReads(page: Page, hold: boolean): Promise<void> {
+  await page.evaluate((holdReads) => {
+    const gateWindow = window as unknown as PromptGateWindow;
+    const boardConfig = window.electronAPI.boardConfig as unknown as LooseBoardConfig;
+    const original = boardConfig.getPrompts.bind(boardConfig);
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    gateWindow.__promptReads = [];
+    gateWindow.__holdPromptReads = holdReads;
+    gateWindow.__releasePromptReads = () => { gateWindow.__holdPromptReads = false; release(); };
+    boardConfig.getPrompts = async (projectPath: string) => {
+      gateWindow.__promptReads?.push(projectPath);
+      const result = await original(projectPath);
+      if (gateWindow.__holdPromptReads) await gate;
+      return result;
+    };
+  }, hold);
+}
+
+function releasePromptReads(page: Page): Promise<void> {
+  return page.evaluate(() => { (window as unknown as PromptGateWindow).__releasePromptReads?.(); });
+}
+
+function promptReadsOf(page: Page): Promise<string[]> {
+  return page.evaluate(() => (window as unknown as PromptGateWindow).__promptReads ?? []);
+}
+
+// Its own page: the list's re-read is held, which no other case wants.
+test('Prompts shows a dragged order at once and keeps it until the list reads the write back', async () => {
   const { browser, page } = await launchPage();
   try {
-    await createProject(page, 'Prompt Delta');
+    await createProject(page, 'Prompt Theta');
+    const library = await openPromptsTab(page);
+    expect(await rowIdsOf(library)).toEqual(STARTER_IDS);
+    await watchPromptReads(page, true);
 
-    await page.getByTestId('settings-button').click();
-    await page.getByTestId('settings-tab-list').getByRole('button', { name: 'Prompts', exact: true }).click();
-    const library = page.getByTestId('settings-card-boardPrompts');
-    const editor = library.getByTestId('board-prompt-editor');
-    const builtInRow = library.getByTestId(`board-prompt-row-${BUILT_IN_BOARD_PROMPT_ID}`);
+    const grip = await library.getByTestId(`board-prompt-grip-${REVIEW_BACKLOG}`).boundingBox();
+    const above = await library.getByTestId(`board-prompt-row-${RIGHT_SIZE_MODELS}`).boundingBox();
+    if (!grip || !above) throw new Error('A prompt row is not laid out');
+    const startX = grip.x + grip.width / 2;
+    const startY = grip.y + grip.height / 2;
+    await page.mouse.move(startX, startY);
+    await page.mouse.down();
+    await page.mouse.move(startX, startY - 12, { steps: 4 });
+    await page.mouse.move(startX, above.y + above.height / 2 - 4, { steps: 10 });
+    await page.mouse.up();
 
-    // Customize the built-in away from its default name, then take that name with a custom prompt.
-    await library.getByTestId(`board-prompt-edit-${BUILT_IN_BOARD_PROMPT_ID}`).click();
-    await editor.getByTestId('board-prompt-name').fill('Plan the week');
-    await editor.getByTestId('board-prompt-save').click();
-    await expect(builtInRow).toContainText('Plan the week');
+    const reordered = [STARTER_IDS[0], REVIEW_BACKLOG, RIGHT_SIZE_MODELS, STARTER_IDS[3]];
+    await expect.poll(() => rowIdsOf(library)).toEqual(reordered);
+    // The write has been applied and announced, and the list's re-read is still held: the new
+    // order must not fall back to the old one while the read is out.
+    await expect.poll(async () => (await changesOf(page)).at(-1)?.change).toMatchObject({ kind: 'reorder', ids: reordered });
+    await expect.poll(async () => (await promptReadsOf(page)).length).toBeGreaterThan(0);
+    expect(await rowIdsOf(library)).toEqual(reordered);
+
+    await releasePromptReads(page);
+    await expect.poll(() => rowIdsOf(library)).toEqual(reordered);
+  } finally {
+    await browser.close();
+  }
+});
+
+// Its own page: the list's re-read is held between the create and the edit that follows it.
+test('Prompts creates a new prompt once when it is saved twice before the list reloads', async () => {
+  const { browser, page } = await launchPage();
+  try {
+    await createProject(page, 'Prompt Iota');
+    const iota = '/mock/projects/Prompt Iota';
+    const library = await openPromptsTab(page);
+    const rows = library.locator('[data-testid^="board-prompt-row-"]');
+    const name = library.getByTestId('board-prompt-name');
+    const body = library.getByTestId('board-prompt-body');
+    await expect(rows).toHaveCount(4);
+    await watchPromptReads(page, true);
+
     await library.getByTestId('board-prompt-new').click();
-    await editor.getByTestId('board-prompt-name').fill('Plan a workflow');
-    await editor.getByTestId('board-prompt-body').fill('Mine now.');
-    await editor.getByTestId('board-prompt-save').click();
-    await expect(editor).toHaveCount(0);
+    await name.fill('Double check');
+    await body.fill('First message.');
+    await name.click();
+    await expect.poll(async () => (await changesOf(page)).map((entry) => entry.change.kind)).toEqual(['create']);
 
-    await library.getByTestId(`board-prompt-edit-${BUILT_IN_BOARD_PROMPT_ID}`).click();
-    await editor.getByTestId('board-prompt-restore').click();
-    await expect(page.getByTestId('toast').filter({ hasText: 'Another prompt has the default name. Rename it first.' })).toBeVisible();
-    // The editor stays open on the customized built-in, and nothing was restored.
-    await expect(editor.getByTestId('board-prompt-name')).toHaveValue('Plan the week');
-    await expect(editor.getByTestId('board-prompt-restore')).toBeVisible();
+    // The list has not read the create back, so the editor is still the new prompt's.
+    await body.fill('Second message.');
+    await name.click();
+    await expect.poll(async () => (await changesOf(page)).at(-1)?.change).toMatchObject({
+      kind: 'update',
+      prompt: { name: 'Double check', body: 'Second message.' },
+    });
+    // The first save created it, and nothing after it created it again.
+    expect((await changesOf(page)).filter((entry) => entry.change.kind === 'create')).toHaveLength(1);
+
+    await releasePromptReads(page);
+    await expect(rows.filter({ hasText: 'Double check' })).toHaveCount(1);
+    await expect(rows).toHaveCount(5);
+    const files = await savedFilesOf(page, iota);
+    const saved = files.team.filter((entry) => entry.name === 'Double check');
+    expect(saved).toHaveLength(1);
+    expect(saved[0].message).toBe('Second message.');
+  } finally {
+    await browser.close();
+  }
+});
+
+// Its own page: it counts the reads a push causes.
+test('Prompts ignores a change pushed for another project and follows one for its own', async () => {
+  const { browser, page } = await launchPage();
+  try {
+    await createProject(page, 'Prompt Kappa');
+    const kappa = '/mock/projects/Prompt Kappa';
+    const library = await openPromptsTab(page);
+    const rows = library.locator('[data-testid^="board-prompt-row-"]');
+    await expect(rows).toHaveCount(4);
+    await watchPromptReads(page, false);
+
+    const createFor = (projectPath: string, promptId: string, promptName: string) => page.evaluate(async (target) => {
+      await window.electronAPI.boardConfig.applyPromptChange(target.projectPath, {
+        kind: 'create',
+        prompt: { id: target.promptId, name: target.promptName, body: 'A message.', icon: 'feather' },
+        scope: 'team',
+      });
+    }, { projectPath, promptId, promptName });
+
+    // The mock tells its listeners before the call returns, and a read starts inside the
+    // listener, so every read the push causes is logged by the time this resolves.
+    await createFor('/mock/projects/Another Project', 'other-project-prompt', 'Elsewhere');
+    expect(await promptReadsOf(page)).toEqual([]);
+    await expect(rows).toHaveCount(4);
+    await expect(library.getByText('Elsewhere')).toHaveCount(0);
+
+    // Control: the same push for the open project reads again and lists the prompt.
+    await createFor(kappa, 'own-project-prompt', 'Right here');
+    await expect(library.getByText('Right here')).toBeVisible();
+    expect((await promptReadsOf(page)).every((projectPath) => projectPath === kappa)).toBe(true);
+    expect((await promptReadsOf(page)).length).toBeGreaterThan(0);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('Prompts rows open from the keyboard: Tab reaches the name, Enter opens the editor', async () => {
+  const { browser, page } = await launchPage();
+  try {
+    await createProject(page, 'Prompt Lambda');
+    const library = await openPromptsTab(page);
+    const nameButton = library.getByTestId(`board-prompt-name-${REVIEW_BOARD}`);
+    await expect(nameButton).toHaveAttribute('aria-expanded', 'false');
+
+    await library.getByTestId(`board-prompt-grip-${REVIEW_BOARD}`).focus();
+    await page.keyboard.press('Tab');
+    await expect(nameButton).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(nameButton).toHaveAttribute('aria-expanded', 'true');
+    await expect(library.getByTestId('board-prompt-body')).toBeVisible();
   } finally {
     await browser.close();
   }

@@ -139,8 +139,8 @@ interface TaskDetailHeaderProps {
   onDelete: () => void;
   onMoveTo: (targetSwimlaneId: string) => void;
   moveTargets: Swimlane[];
+  /** Every runnable shortcut, shown as a header pill and as a ... menu row (#1403). */
   headerShortcuts: ShortcutConfig[];
-  menuShortcuts: ShortcutConfig[];
   executeShortcut: (action: ShortcutConfig) => void;
   projectPath: string | null;
   canShowChanges: boolean;
@@ -198,7 +198,6 @@ export function TaskDetailHeader({
   onMoveTo,
   moveTargets,
   headerShortcuts,
-  menuShortcuts,
   executeShortcut,
   projectPath,
   canShowChanges,
@@ -342,20 +341,6 @@ export function TaskDetailHeader({
   const hiddenPillIds = useHeaderPillOverflow(headerRef, leadingRef, trailingRef, titleSpanRef, pillsRef, pillSpecs);
   const showPill = (id: string) => !hiddenPillIds.has(id);
 
-  // A header-only shortcut that collapsed must surface in the kebab so the overflow
-  // stays the complete action set. Built-in pills are always in the kebab already;
-  // a 'both'-display shortcut is already a menu shortcut, so it is skipped here.
-  const overflowMenuShortcuts = useMemo(
-    () => [
-      ...menuShortcuts,
-      ...headerShortcuts.filter(
-        (action) =>
-          hiddenPillIds.has(`shortcut:${action.id ?? action.label}`)
-          && !menuShortcuts.some((menuAction) => (menuAction.id ?? menuAction.label) === (action.id ?? action.label)),
-      ),
-    ],
-    [menuShortcuts, headerShortcuts, hiddenPillIds],
-  );
 
   return (
     <div ref={headerRef} className="flex items-center gap-3 px-4 h-[54px] min-w-0">
@@ -675,7 +660,7 @@ export function TaskDetailHeader({
               onDelete={onDelete}
               onMoveTo={onMoveTo}
               moveTargets={moveTargets}
-              menuShortcuts={overflowMenuShortcuts}
+              menuShortcuts={headerShortcuts}
               executeShortcut={executeShortcut}
               projectPath={projectPath}
               onSendPrompt={canSendPrompt ? sendPrompt : undefined}
@@ -1073,6 +1058,7 @@ function TaskDetailKebabItems({
         <PromptsFlyout
           projectPath={projectPath}
           onPick={(promptId) => { closeAll(); onSendPrompt(promptId); }}
+          onClose={closeAll}
           testIdPrefix="kebab"
         />
       )}
