@@ -62,6 +62,9 @@ const layer = document.getElementById('layer') as HTMLDivElement;
 const page = document.getElementById('page') as HTMLIFrameElement;
 const documentFrame = document.getElementById('document') as HTMLIFrameElement;
 
+// A narrower view (Split, a smaller window) moves the right edge Play is pinned to.
+new ResizeObserver(() => pinActionsInView()).observe(canvas);
+
 /** A page or a PDF fills the view, so the canvas keys and view commands do nothing. */
 function pageShowing(): boolean {
   return !page.hidden || !documentFrame.hidden;
@@ -135,7 +138,28 @@ function next(): Promise<ViewerEvent[]> {
 function applyView(nextView: ViewState): void {
   view = { x: nextView.x, y: nextView.y, zoom: clampZoom(nextView.zoom) };
   layer.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.zoom})`;
+  pinActionsInView();
   emit({ type: 'view', x: view.x, y: view.y, zoom: view.zoom });
+}
+
+/** Room kept between a pinned Play and the canvas's right edge, in screen pixels. */
+const ACTION_EDGE_MARGIN = 12;
+
+/**
+ * Keep each board's Play on screen. It sits at the board's right edge, and a
+ * board wider than the view opens at 100% with that edge past the canvas
+ * (a link's page is 1280 wide), so Play slides left to the view's right edge,
+ * never past the board's own left.
+ */
+function pinActionsInView(): void {
+  const visibleRight = (canvas.clientWidth - view.x) / view.zoom - ACTION_EDGE_MARGIN / view.zoom;
+  for (const entry of mounted) {
+    const boardLeft = Number.parseFloat(entry.element.style.left) || 0;
+    const overflow = boardLeft + entry.board.width - visibleRight;
+    const room = Math.max(0, entry.board.width - entry.action.offsetWidth);
+    const shift = Math.min(Math.max(0, overflow), room);
+    entry.action.style.transform = shift > 0 ? `translateX(${-shift}px)` : '';
+  }
 }
 
 function homeView(): ViewState {
@@ -158,6 +182,7 @@ function layoutBoards(): void {
   const bottom = lastIndex >= 0 ? tops[lastIndex] + BOARD_HEADER_HEIGHT + mounted[lastIndex].growth.height : 0;
   layer.style.width = `${width + CANVAS_PADDING * 2}px`;
   layer.style.height = `${bottom + CANVAS_PADDING}px`;
+  pinActionsInView();
 }
 
 function setLive(index: number | null): void {
@@ -169,6 +194,8 @@ function setLive(index: number | null): void {
     entry.element.dataset.live = String(live);
     renderAction(entry, live);
   });
+  // Live and Play are not the same width.
+  pinActionsInView();
   if (target === null) canvas.focus({ preventScroll: true });
   emit({ type: 'live', board: target });
 }
@@ -200,7 +227,7 @@ function renderAction(entry: MountedBoard, live: boolean): void {
   }
 }
 
-function mountBoard(board: CanvasBoard, index: number, folderUrl: string): MountedBoard {
+function mountBoard(board: CanvasBoard, index: number, folderUrl: string, onlyBoard: boolean): MountedBoard {
   const element = document.createElement('section');
   element.className = 'board';
   element.dataset.live = 'false';
@@ -208,10 +235,14 @@ function mountBoard(board: CanvasBoard, index: number, folderUrl: string): Mount
 
   const header = document.createElement('div');
   header.className = 'board-header';
-  const title = document.createElement('h2');
-  title.className = 'board-title';
-  title.textContent = board.title;
-  header.append(title);
+  // The artifact's name is on the pill, so a canvas of one board shows no
+  // title of its own: only its options and Play (#1370 [41]).
+  if (!onlyBoard) {
+    const title = document.createElement('h2');
+    title.className = 'board-title';
+    title.textContent = board.title;
+    header.append(title);
+  }
   if (board.options && board.options.length > 0) {
     const options = document.createElement('div');
     options.className = 'board-options';
@@ -292,6 +323,9 @@ function applyBoardGesture(entry: MountedBoard, gesture: Record<string, unknown>
     const pointerX = frameBounds.left + gesture.x * view.zoom - canvasBounds.left;
     const pointerY = frameBounds.top + gesture.y * view.zoom - canvasBounds.top;
     applyView(zoomAt(view, view.zoom * wheelZoomFactor(gesture.deltaY), pointerX, pointerY));
+  } else if (gesture.kind === 'escape') {
+    // A key typed into the live board never reaches this document, so the board sends its Escape.
+    setLive(null);
   }
 }
 
@@ -375,7 +409,8 @@ async function show(request: unknown): Promise<ViewerShowResult> {
     emit({ type: 'loaded', version, kind: 'page', boards: 0 });
     return { ok: true, kind: 'page', boards: 0 };
   }
-  mounted = boards.map((board, index) => mountBoard(board, index, folderUrl));
+  const onlyBoard = boards.length === 1;
+  mounted = boards.map((board, index) => mountBoard(board, index, folderUrl, onlyBoard));
   layoutBoards();
   applyView(sanitizeView(request.view) ?? homeView());
   canvas.focus({ preventScroll: true });

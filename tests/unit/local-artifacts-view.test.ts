@@ -98,6 +98,34 @@ describe('local artifacts store', () => {
     expect(useLocalArtifactsStore.getState().byKey[localArtifactsKey('p1', 't1')]?.artifacts?.[0]?.name).toBe('Newer');
   });
 
+  it('a retake asked for while one runs makes one more after it, never a dropped or a parallel one', async () => {
+    // A person leaves live (copy A starts), goes live again, signs in and leaves while A
+    // still runs. A started before the sign-in, so one more copy must follow it.
+    const resolvers: Array<() => void> = [];
+    const retakeOriginal = vi.fn<(taskId: string, artifactId: string, projectId: string) => Promise<void>>(
+      () => new Promise<void>((resolve) => { resolvers.push(resolve); }),
+    );
+    vi.stubGlobal('window', { electronAPI: { localArtifacts: { list, retakeOriginal } } });
+    useLocalArtifactsStore.setState({ retaking: {}, retakeAgain: {} });
+    const store = useLocalArtifactsStore.getState();
+
+    const first = store.retakeOriginal('p1', 't1', 'a1');
+    expect(retakeOriginal).toHaveBeenCalledTimes(1);
+    // Two more asks while A runs fold into one follow-up, and none runs beside A.
+    await store.retakeOriginal('p1', 't1', 'a1');
+    await store.retakeOriginal('p1', 't1', 'a1');
+    expect(retakeOriginal).toHaveBeenCalledTimes(1);
+
+    resolvers[0]();
+    await vi.waitFor(() => expect(retakeOriginal).toHaveBeenCalledTimes(2));
+    expect(useLocalArtifactsStore.getState().retaking['p1:t1:a1']).toBe(true);
+    resolvers[1]();
+    await first;
+    expect(retakeOriginal).toHaveBeenCalledTimes(2);
+    expect(useLocalArtifactsStore.getState().retaking['p1:t1:a1']).toBeUndefined();
+    expect(useLocalArtifactsStore.getState().retakeAgain['p1:t1:a1']).toBeUndefined();
+  });
+
   it('keeps what it had and marks a failed list', async () => {
     list.mockResolvedValueOnce([artifact()]);
     await useLocalArtifactsStore.getState().fetchTask('p1', 't1');

@@ -153,6 +153,155 @@ test.describe('Artifacts view', () => {
     await expect(page.getByTestId('artifacts-intro')).toHaveCount(0);
   });
 
+  test('each overview open copies again only a link Original with no version yet', async () => {
+    test.setTimeout(30_000);
+    const original = (kind: string, url: string | null) => ({ kind, ...(url ? { url } : {}), file: 'index.html', bytes: 10, savedAt: '2026-12-01T10:00:00.000Z' });
+    const artifact = (id: string, name: string, source: Record<string, unknown>, versions: number) => ({
+      id, taskId: 'task-art', name, kind: 'page', original: source,
+      versions: versions > 0 ? [{ number: 1, savedAt: '2026-12-02T10:00:00.000Z', bytes: 10 }] : [],
+      nextVersion: versions + 1, createdAt: '2026-12-01T10:00:00.000Z', updatedAt: '2026-12-01T10:00:00.000Z',
+    });
+    const page = await openTaskWindow({
+      'task-art': [
+        artifact('art-signin', 'Checkout', original('web', 'https://example.com/checkout'), 0),
+        artifact('art-frozen', 'Pricing', original('web', 'https://example.com/pricing'), 1),
+        artifact('art-dropped', 'Mock', original('image', null), 0),
+      ],
+    });
+    const retakes = () => page.evaluate(() => ((window as unknown as { __mockRetakeOriginalCalls?: { artifactId: string; projectId: string }[] }).__mockRetakeOriginalCalls ?? []));
+
+    await page.getByTestId('artifacts-view-toggle').click();
+    await expect(page.getByTestId('artifacts-view-card')).toHaveCount(3);
+    await expect.poll(retakes).toEqual([{ taskId: 'task-art', artifactId: 'art-signin', projectId: PROJECT_ID }]);
+
+    // Hidden and shown again is a new open: the link is copied once more.
+    await page.getByTestId('artifacts-view-toggle').click();
+    await page.getByTestId('artifacts-view-toggle').click();
+    await expect.poll(async () => (await retakes()).map((call) => call.artifactId)).toEqual(['art-signin', 'art-signin']);
+  });
+
+  test('a live link board opens the site in the task jar, and each way out copies the Original again once', async () => {
+    test.setTimeout(45_000);
+    const page = await openTaskWindow({
+      'task-art': [{
+        id: 'art-signin', taskId: 'task-art', name: 'Checkout', kind: 'page',
+        original: { kind: 'web', url: 'https://example.com/checkout', file: 'index.html', bytes: 10, savedAt: '2026-12-01T10:00:00.000Z' },
+        versions: [], nextVersion: 1, createdAt: '2026-12-01T10:00:00.000Z', updatedAt: '2026-12-01T10:00:00.000Z',
+      }],
+    });
+    const retakes = () => page.evaluate(() => ((window as unknown as { __mockRetakeOriginalCalls?: unknown[] }).__mockRetakeOriginalCalls ?? []).length);
+    const GUEST_ID = 4242;
+
+    await page.getByTestId('artifacts-view-toggle').click();
+    await expect.poll(retakes).toBe(1);
+    await page.getByTestId('artifacts-view-card').first().click();
+    await page.getByTestId('artifact-viewer-webview').waitFor({ state: 'attached' });
+
+    // The mock has no viewer page: stand in for its show, its event queue and setLive.
+    await page.evaluate(() => {
+      const element = document.querySelector('[data-testid="artifact-viewer-webview"]') as HTMLElement & { executeJavaScript: (code: string) => Promise<unknown> };
+      const state = { queued: [] as unknown[], waiter: null as ((events: unknown[]) => void) | null, setLiveCalls: 0, shows: 0 };
+      const host = window as unknown as { __viewerStub: typeof state; __pushViewerEvent: (event: unknown) => void };
+      host.__viewerStub = state;
+      host.__pushViewerEvent = (event) => {
+        if (state.waiter) {
+          const waiter = state.waiter;
+          state.waiter = null;
+          waiter([event]);
+        } else state.queued.push(event);
+      };
+      element.executeJavaScript = (code) => {
+        if (code.includes('.show(')) {
+          state.shows += 1;
+          return Promise.resolve({ ok: true });
+        }
+        if (code.includes('.setLive(null)')) state.setLiveCalls += 1;
+        if (!code.includes('.next()')) return Promise.resolve(undefined);
+        return new Promise((resolve) => {
+          if (state.queued.length > 0) resolve(state.queued.splice(0));
+          else state.waiter = resolve;
+        });
+      };
+      element.dispatchEvent(new Event('dom-ready'));
+    });
+
+    const overlay = page.getByTestId('artifact-live-link');
+    const goLive = async () => {
+      await page.evaluate(() => (window as unknown as { __pushViewerEvent: (event: unknown) => void }).__pushViewerEvent({ type: 'live', board: 0 }));
+      await expect(overlay).toBeVisible();
+      const live = page.getByTestId('artifact-live-link-webview');
+      await expect(live).toHaveAttribute('src', 'https://example.com/checkout');
+      // The task's own jar, never the viewer's partition.
+      await expect(live).toHaveAttribute('partition', 'persist:kng-projartifactsview-taskart');
+      await page.evaluate((guestId) => {
+        const element = document.querySelector('[data-testid="artifact-live-link-webview"]') as HTMLElement & { getWebContentsId: () => number; focus: () => void };
+        element.getWebContentsId = () => guestId;
+        element.dispatchEvent(new Event('dom-ready'));
+      }, GUEST_ID);
+    };
+
+    await test.step('Escape typed into the page leaves live', async () => {
+      await goLive();
+      await expect.poll(() => page.evaluate(() => (window as unknown as { __mockLiveLinkGuests?: number[] }).__mockLiveLinkGuests ?? [])).toEqual([GUEST_ID]);
+      // Another guest's Escape is not this page's.
+      await page.evaluate(() => (window as unknown as { __mockLiveLinkEscape: (id: number) => void }).__mockLiveLinkEscape(7));
+      await expect(overlay).toBeVisible();
+      await page.evaluate((guestId) => (window as unknown as { __mockLiveLinkEscape: (id: number) => void }).__mockLiveLinkEscape(guestId), GUEST_ID);
+      await expect(overlay).toHaveCount(0);
+      await expect.poll(retakes).toBe(2);
+      await expect.poll(() => page.evaluate(() => (window as unknown as { __viewerStub: { setLiveCalls: number } }).__viewerStub.setLiveCalls)).toBe(1);
+    });
+
+    await test.step('the Live chip leaves live', async () => {
+      await goLive();
+      await page.getByTestId('artifact-live-link-chip').click();
+      await expect(overlay).toHaveCount(0);
+      await expect.poll(retakes).toBe(3);
+    });
+
+    await test.step('a press outside the page leaves live', async () => {
+      await goLive();
+      await page.evaluate(() => document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
+      await expect(overlay).toHaveCount(0);
+      await expect.poll(retakes).toBe(4);
+    });
+
+    await test.step('Escape in the app leaves live and keeps the task window open', async () => {
+      await goLive();
+      await page.getByTestId('artifact-live-link-chip').focus();
+      await page.keyboard.press('Escape');
+      await expect(overlay).toHaveCount(0);
+      await expect(page.getByTestId('task-detail-dialog')).toBeVisible();
+      await expect.poll(retakes).toBe(5);
+    });
+
+    await test.step('a new copy that lands while live is drawn only after leaving, so it cannot end the live board', async () => {
+      const shows = () => page.evaluate(() => (window as unknown as { __viewerStub: { shows: number } }).__viewerStub.shows);
+      // The last leave's copy has been drawn once it settles.
+      let settled = -1;
+      await expect.poll(async () => {
+        const now = await shows();
+        const same = now === settled;
+        settled = now;
+        return same;
+      }, { intervals: [300] }).toBe(true);
+      await goLive();
+      // A copy from an earlier leave lands while this board is live.
+      const listCalls = () => page.evaluate(() => (window as unknown as { __mockLocalArtifactListCalls?: number }).__mockLocalArtifactListCalls ?? 0);
+      const listedBefore = await listCalls();
+      await page.evaluate((projectId) => window.electronAPI.localArtifacts.retakeOriginal('task-art', 'art-signin', projectId), PROJECT_ID);
+      await expect.poll(retakes).toBe(6);
+      // The change push lists the task again; two frames later the view has drawn what it holds.
+      await expect.poll(listCalls).toBeGreaterThan(listedBefore);
+      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      expect(await shows()).toBe(settled);
+      await expect(overlay).toBeVisible();
+      await page.getByTestId('artifact-live-link-chip').click();
+      await expect(overlay).toHaveCount(0);
+      await expect.poll(shows).toBeGreaterThan(settled);
+    });
+  });
+
   test('an artifact opens on its newest version, and a version delete is confirmed', async () => {
     test.setTimeout(45_000);
     const page = await openTaskWindow(true);

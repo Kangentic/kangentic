@@ -79,6 +79,12 @@ the same array.
     because a focused text field and a terminal are the two places it acts. It acts on a key from
     its own `data-terminal-host` pane, and yields to IME composition and an open
     `[data-dismissable-layer]`. `tests/ui/terminal-find-bar.spec.ts` pins it.
+    A LIVE LINK PAGE in the Artifacts view is the same shape: `LiveLinkPage` adds a capture-phase
+    `document` listener only while the live page shows, leaves live and calls
+    `stopImmediatePropagation`, so the press does not also close the task window. It yields
+    through `escapeOwnedElsewhere`. A key typed into the page itself never reaches the document,
+    so main matches Escape at that guest in `before-input-event` and sends
+    `ARTIFACTS_LIVE_LINK_ESCAPE`. `tests/ui/artifacts-view.spec.ts` pins both.
     Escape is registered display-only as
     `dialog.dismiss` and is not rebindable; none of the three shapes adds an entry, since a
     second entry for the same physical key would only invent a phantom conflict.

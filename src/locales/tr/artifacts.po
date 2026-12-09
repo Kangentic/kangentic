@@ -55,6 +55,10 @@ msgstr ""
 msgid "Back to all artifacts"
 msgstr ""
 
+#: src/renderer/components/artifacts/view/LiveLinkPage.tsx
+msgid "Back to the saved copy"
+msgstr ""
+
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 msgid "Bring in"
 msgstr ""
@@ -188,6 +192,7 @@ msgid "Link to bring in"
 msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+#: src/renderer/components/artifacts/view/LiveLinkPage.tsx
 msgid "Live"
 msgstr ""
 

@@ -8,11 +8,12 @@ import type { ArtifactNoteInput, LocalArtifact } from '../../src/shared/types';
  */
 
 // The link snapshot opens an offscreen page; nothing here loads one.
-vi.mock('../../src/main/browser/browser-lane-manager', () => ({ withSnapshotPage: vi.fn() }));
+vi.mock('../../src/main/browser/browser-lane-manager', () => ({ withSnapshotPage: vi.fn(), DEFAULT_LANE_WIDTH: 1280 }));
+const { parseCanvasManifest } = await import('../../src/shared/canvas-manifest');
 
 const { buildEditMessage, buildNewCanvasMessage, buildNotesMessage, formatNote } = await import('../../src/main/artifacts/local/artifact-messages');
 const { checkedNotes } = await import('../../src/main/artifacts/local/artifact-delivery');
-const { linkKind, originalFromFile, originalFromFigma } = await import('../../src/main/artifacts/local/artifact-originals');
+const { FIGMA_PICTURE_FILE, figmaOriginal, linkKind, originalFromFile } = await import('../../src/main/artifacts/local/artifact-originals');
 
 function artifact(overrides: Partial<LocalArtifact> = {}): LocalArtifact {
   return {
@@ -150,8 +151,33 @@ describe('linkKind', () => {
     expect(() => linkKind('file:///C:/secret.html')).toThrow('That is not a web address.');
   });
 
-  it('keeps a Figma link as a link named from its path', () => {
-    const original = originalFromFigma(new URL('https://www.figma.com/design/abc/Home-Page'));
-    expect(original).toMatchObject({ name: 'Home Page', kind: 'figma', url: 'https://www.figma.com/design/abc/Home-Page' });
+  it('keeps a Figma link named from its path, with the picture the page showed', () => {
+    const url = new URL('https://www.figma.com/design/abc/Home-Page');
+    const pictured = figmaOriginal(url, Buffer.from('png'));
+    expect(pictured).toMatchObject({ name: 'Home Page', kind: 'figma', url: 'https://www.figma.com/design/abc/Home-Page' });
+    expect(pictured.files.map((file) => file.path)).toEqual([FIGMA_PICTURE_FILE, 'index.html', 'canvas.json']);
+    expect(pictured.files[1].bytes.toString()).toContain(`<img src="${FIGMA_PICTURE_FILE}"`);
+    // A page that drew nothing gives no picture, and the Original names the link instead.
+    const unpictured = figmaOriginal(url, null);
+    expect(unpictured.files.map((file) => file.path)).toEqual(['index.html', 'canvas.json']);
+    expect(unpictured.files[0].bytes.toString()).toContain('Figma file: https://www.figma.com/design/abc/Home-Page');
+  });
+
+  it('makes a link Original one board, so the view gives it a Play that opens the site', () => {
+    const original = figmaOriginal(new URL('https://www.figma.com/design/abc/Home-Page'), Buffer.from('png'), 'Home Page - Figma');
+    const manifestFile = original.files.find((file) => file.path === 'canvas.json');
+    const parsed = parseCanvasManifest(manifestFile?.bytes.toString() ?? '');
+    // The viewer reads it with the same parser, so a board it refuses would show nothing.
+    expect(parsed).toEqual({ manifest: { boards: [{ file: 'index.html', title: 'Home Page', width: 1280 }] } });
+    // The Original's own file stays the first one, not the manifest.
+    expect(original.files[0].path).toBe(FIGMA_PICTURE_FILE);
+  });
+
+  it('names a Figma Original from the page title over its link', () => {
+    const community = new URL('https://www.figma.com/community/file/1035203688168086460');
+    expect(figmaOriginal(community, null, 'Material 3 Design Kit | Figma').name).toBe('Material 3 Design Kit');
+    expect(figmaOriginal(community, null, 'Home Page - Figma').name).toBe('Home Page');
+    expect(figmaOriginal(community, null, `Pricing ${String.fromCharCode(0x2013)} Figma`).name).toBe('Pricing');
+    expect(figmaOriginal(new URL('https://www.figma.com/design/abc/Home-Page'), null, '').name).toBe('Home Page');
   });
 });

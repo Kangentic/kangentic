@@ -131,6 +131,24 @@ describe('LocalArtifactStore', () => {
     expect(await store.list(TASK_ID)).toEqual([]);
   });
 
+  it('retakes a link Original only until its first version, and freezes it after', async () => {
+    const linked = await store.saveOriginal({ taskId: TASK_ID, name: 'Checkout', kind: 'web', url: 'https://example.com/checkout', files: page('<p>sign in</p>') });
+    const retaken = await store.retakeOriginal(TASK_ID, linked.id, page('<p>signed in</p>'));
+    expect(retaken.retaken).toBe(true);
+    expect((await store.readFile(TASK_ID, linked.id, 'original', 'index.html'))?.toString()).toBe('<p>signed in</p>');
+    // A copy taken again is no new work: the overview's order and "time ago" stay.
+    expect(retaken.artifact.updatedAt).toBe(linked.updatedAt);
+
+    await store.saveVersion({ taskId: TASK_ID, artifactId: linked.id, files: page('<p>v1</p>') });
+    const frozen = await store.retakeOriginal(TASK_ID, linked.id, page('<p>changed again</p>'));
+    expect(frozen.retaken).toBe(false);
+    expect((await store.readFile(TASK_ID, linked.id, 'original', 'index.html'))?.toString()).toBe('<p>signed in</p>');
+
+    // A dropped file has no link to load again.
+    const dropped = await store.saveOriginal({ taskId: TASK_ID, name: 'Mock', kind: 'image', files: [{ path: 'mock.png', bytes: Buffer.from([1]) }] });
+    expect((await store.retakeOriginal(TASK_ID, dropped.id, page())).retaken).toBe(false);
+  });
+
   it('never lets a save still writing put a deleted task folder back', async () => {
     const taskFolder = path.join(projectPath, '.kangentic', 'artifacts', TASK_ID);
     const { artifact } = await store.saveVersion({ taskId: TASK_ID, name: 'Board', files: page() });

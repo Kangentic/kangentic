@@ -70,7 +70,12 @@ export const IPC = {
   ARTIFACTS_SEND: 'artifacts:send',
   ARTIFACTS_IMPORT_FILE: 'artifacts:importFile',
   ARTIFACTS_SNAPSHOT_ORIGINAL: 'artifacts:snapshotOriginal',
+  ARTIFACTS_RETAKE_ORIGINAL: 'artifacts:retakeOriginal',
   ARTIFACTS_CHANGED: 'artifacts:changed',
+  // A link's board made live shows the real site in a webview of its own; main
+  // learns its guest so an Escape typed into the site leaves live.
+  ARTIFACTS_LIVE_LINK_GUEST: 'artifacts:liveLinkGuest',
+  ARTIFACTS_LIVE_LINK_ESCAPE: 'artifacts:liveLinkEscape',
   TASK_MOVED_BY_MOBILE: 'task:movedByMobile',
   // A move Kangentic made on its own: a Move to column automation at a turn
   // end, or a workflow starting or advancing a task. Quiet: the board reloads,

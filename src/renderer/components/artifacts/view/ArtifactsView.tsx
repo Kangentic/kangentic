@@ -204,6 +204,7 @@ export function ArtifactsView({ task, projectId, showing, layout, onLayoutChange
           <ArtifactsOverview
             task={task}
             projectId={projectId}
+            showing={showing}
             artifacts={artifacts}
             failed={entry?.failed ?? false}
             newCanvasBuilding={building !== null && building.artifactId === null}
@@ -230,6 +231,8 @@ function toastHeld(text: { title: string; message: string }): void {
 interface ArtifactsOverviewProps {
   task: Task;
   projectId: string;
+  /** The view is on screen; each time it comes back, link Originals are copied again. */
+  showing: boolean;
   artifacts: LocalArtifact[] | null;
   failed: boolean;
   newCanvasBuilding: boolean;
@@ -239,7 +242,7 @@ interface ArtifactsOverviewProps {
 
 const CARD_CLASS = 'flex min-w-0 items-center gap-3 rounded-md border border-edge bg-surface-raised px-3 py-2.5 text-left transition-colors hover:border-accent/40 hover:bg-surface-hover';
 
-function ArtifactsOverview({ task, projectId, artifacts, failed, newCanvasBuilding, onOpen, emptyHint }: ArtifactsOverviewProps) {
+function ArtifactsOverview({ task, projectId, showing, artifacts, failed, newCanvasBuilding, onOpen, emptyHint }: ArtifactsOverviewProps) {
   const { t } = useLingui();
   const accountNameOf = useArtifactAccountNames(task.artifacts);
   const links = useMemo(() => listArtifacts(task.artifacts ?? [], accountNameOf), [task.artifacts, accountNameOf]);
@@ -248,6 +251,26 @@ function ArtifactsOverview({ task, projectId, artifacts, failed, newCanvasBuildi
   const [dragOver, setDragOver] = useState(false);
   const [bringing, setBringing] = useState(false);
   const [link, setLink] = useState('');
+  const retaking = useLocalArtifactsStore((state) => state.retaking);
+  const retakeKeyPrefix = `${localArtifactsKey(projectId, task.id)}:`;
+
+  // Each time the overview opens, a link with no version yet is copied again,
+  // so a page the person has since signed in to shows what it shows now
+  // (#1370 [41]). The card keeps the old copy until the new one is written.
+  // One at a time: each loads the page in a hidden window for seconds.
+  const retakenThisOpenRef = useRef(false);
+  useEffect(() => {
+    if (!showing) {
+      retakenThisOpenRef.current = false;
+      return;
+    }
+    if (artifacts === null || retakenThisOpenRef.current) return;
+    retakenThisOpenRef.current = true;
+    const stale = artifacts.filter((artifact) => artifact.original?.url && artifact.versions.length === 0);
+    void (async () => {
+      for (const artifact of stale) await useLocalArtifactsStore.getState().retakeOriginal(projectId, task.id, artifact.id);
+    })();
+  }, [showing, artifacts, projectId, task.id]);
 
   const bringIn = async (work: () => Promise<LocalArtifact>) => {
     setBringing(true);
@@ -370,7 +393,9 @@ function ArtifactsOverview({ task, projectId, artifacts, failed, newCanvasBuildi
               data-testid="artifacts-view-card"
               data-artifact-id={artifact.id}
             >
-              <Wallpaper size={16} className="flex-shrink-0 text-fg-muted" aria-hidden="true" />
+              {retaking[`${retakeKeyPrefix}${artifact.id}`]
+                ? <Loader2 size={16} className="flex-shrink-0 animate-spin text-fg-muted" aria-hidden="true" data-testid="artifacts-view-card-retaking" />
+                : <Wallpaper size={16} className="flex-shrink-0 text-fg-muted" aria-hidden="true" />}
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="truncate text-xs font-medium text-fg">{artifact.name}</span>
                 <span className="flex items-baseline gap-2 text-[11px] text-fg-faint">
@@ -464,6 +489,14 @@ function ArtifactDetail({ task, projectId, artifact, showing, theme, building, i
     if (building) setNoVersion(false);
     else if (previousBuilding && (latest ?? 0) <= (previousBuilding.latestAtSend ?? 0)) setNoVersion(true);
   }
+
+  // Leaving a link's live site copies the Original again, until v1 freezes it (#1370 [41]).
+  const artifactId = artifact.id;
+  const originalFrozen = artifact.versions.length > 0;
+  const onLiveLinkClosed = useCallback(() => {
+    if (originalFrozen) return;
+    void useLocalArtifactsStore.getState().retakeOriginal(projectId, task.id, artifactId);
+  }, [originalFrozen, projectId, task.id, artifactId]);
 
   const edit = async () => {
     try {
@@ -580,6 +613,9 @@ function ArtifactDetail({ task, projectId, artifact, showing, theme, building, i
           theme={theme}
           initialView={firstView}
           onView={onView}
+          liveLinkUrl={artifact.original?.url ?? null}
+          originalSavedAt={artifact.original?.savedAt ?? null}
+          onLiveLinkClosed={onLiveLinkClosed}
         />
       ) : (
         <div className="flex-1" />

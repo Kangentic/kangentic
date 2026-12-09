@@ -44,6 +44,29 @@ describe('withBoardHeightReporter', () => {
     expect(served('<body><p>İİİ</p></BODY></html>', origin)).toBe(`<body><p>İİİ</p>${reporter}</BODY></html>`);
   });
 
+  it('sends an Escape typed into a board to the canvas, so a live board can be left from inside it', () => {
+    const body = /^<script>([\s\S]*)<\/script>$/.exec(boardHeightReporter(origin))?.[1];
+    if (!body) throw new Error('the reporter is not one script');
+    const posted: { message: unknown; target: string }[] = [];
+    const listeners = new Map<string, (event: Record<string, unknown>) => void>();
+    const parent = { postMessage: (message: unknown, target: string) => posted.push({ message, target }) };
+    const run = new Function('window', 'addEventListener', 'ResizeObserver', 'document', body);
+    run(
+      { parent },
+      (type: string, listener: (event: Record<string, unknown>) => void) => listeners.set(type, listener),
+      class { observe(): void { /* the height is not under test */ } },
+      { documentElement: { scrollHeight: 100 } },
+    );
+    posted.length = 0;
+    const keydown = listeners.get('keydown');
+    if (!keydown) throw new Error('the reporter listens for no key');
+    keydown({ key: 'a', isComposing: false });
+    keydown({ key: 'Escape', isComposing: true });
+    expect(posted).toEqual([]);
+    keydown({ key: 'Escape', isComposing: false });
+    expect(posted).toEqual([{ message: { kngGesture: { kind: 'escape' } }, target: origin }]);
+  });
+
   it('posts only to the server origin and only from a framed page', () => {
     const reporter = boardHeightReporter(origin);
     expect(reporter).toContain(`postMessage({kngBoardHeight:height},"${origin}")`);

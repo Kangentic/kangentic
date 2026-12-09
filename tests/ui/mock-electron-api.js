@@ -1355,6 +1355,12 @@
   // ({ taskId: LocalArtifact[] }) when a task is first asked for, then kept here.
   var localArtifactsByTask = {};
   var localArtifactListeners = [];
+  var liveLinkEscapeListeners = [];
+  if (typeof window !== 'undefined') {
+    window.__mockLiveLinkEscape = function (webContentsId) {
+      liveLinkEscapeListeners.slice().forEach(function (listener) { listener(webContentsId); });
+    };
+  }
   function localArtifactsOf(taskId) {
     if (!Object.prototype.hasOwnProperty.call(localArtifactsByTask, taskId)) {
       var seeds = typeof window !== 'undefined' ? window.__mockLocalArtifacts : null;
@@ -2986,6 +2992,7 @@
     localArtifacts: {
       // projectId is taken for parity with the preload: the mock holds one project's artifacts.
       list: async function (taskId, _projectId) {
+        if (typeof window !== 'undefined') window.__mockLocalArtifactListCalls = (window.__mockLocalArtifactListCalls || 0) + 1;
         return JSON.parse(JSON.stringify(localArtifactsOf(taskId)));
       },
       // No loopback server in a browser: the view's frame shows nothing.
@@ -3015,6 +3022,35 @@
         var host = parsed.hostname.replace(/^www\./, '');
         var kind = /(^|\.)figma\.com$/.test(host) ? 'figma' : /(^|\.)claude\.ai$/.test(host) ? 'claude' : 'web';
         return addMockOriginal(projectId, taskId, host, { kind: kind, url: parsed.href, file: 'index.html' });
+      },
+      // No page loads in a browser, so a retake writes nothing; the calls are kept for a spec to read.
+      retakeOriginal: async function (taskId, artifactId, projectId) {
+        if (typeof window !== 'undefined') {
+          if (!window.__mockRetakeOriginalCalls) window.__mockRetakeOriginalCalls = [];
+          window.__mockRetakeOriginalCalls.push({ taskId: taskId, artifactId: artifactId, projectId: projectId });
+        }
+        var found = localArtifactsOf(taskId).find(function (entry) { return entry.id === artifactId; });
+        if (!found) throw new Error('That artifact is gone.');
+        // As main does: a link with no version yet is copied again and announced.
+        if (found.original && found.original.url && found.versions.length === 0) {
+          found.original = Object.assign({}, found.original, { savedAt: new Date().toISOString() });
+          announceLocalArtifactChange(projectId, taskId, artifactId);
+        }
+        return JSON.parse(JSON.stringify(found));
+      },
+      // A live link board's webview. A test reads the ids it marked and sends
+      // an Escape typed into one with __mockLiveLinkEscape(id).
+      markLiveLinkGuest: async function (webContentsId) {
+        if (typeof window !== 'undefined') {
+          if (!window.__mockLiveLinkGuests) window.__mockLiveLinkGuests = [];
+          window.__mockLiveLinkGuests.push(webContentsId);
+        }
+      },
+      onLiveLinkEscape: function (callback) {
+        liveLinkEscapeListeners.push(callback);
+        return function () {
+          liveLinkEscapeListeners = liveLinkEscapeListeners.filter(function (listener) { return listener !== callback; });
+        };
       },
       delete: async function (taskId, artifactId, projectId) {
         var artifacts = localArtifactsOf(taskId);

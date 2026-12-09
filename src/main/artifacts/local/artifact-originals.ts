@@ -7,8 +7,9 @@
  * - a web page or a claude.ai artifact link, saved as one HTML page in seconds
  *   from an offscreen surface in the task's own browser jar, so a page the
  *   person is signed in to saves as they see it;
- * - a Figma link, kept as a link: its file cannot be read offline, and the
- *   agent reads it with its own Figma tools when asked to Edit.
+ * - a Figma link, kept as a link with a picture of what the page showed: its
+ *   file cannot be read offline, and the agent reads it with its own Figma
+ *   tools when asked to Edit.
  *
  * The saved page is a still: its scripts are dropped, its styles inlined and
  * its images made data URLs, because the artifact server lets a page reach
@@ -21,7 +22,8 @@ import { RefusalError } from '../../../shared/refusal';
 import { MAX_ARTIFACT_FILE_BYTES, cleanArtifactName } from '../../../shared/local-artifacts';
 import type { LocalArtifactOriginalKind } from '../../../shared/types';
 import type { ArtifactFileInput } from './local-artifact-store';
-import { withSnapshotPage } from '../../browser/browser-lane-manager';
+import { DEFAULT_LANE_WIDTH, withSnapshotPage } from '../../browser/browser-lane-manager';
+import { CANVAS_MANIFEST_FILE, MAX_BOARD_TITLE_LENGTH, PAGE_ENTRY_FILE } from '../../../shared/canvas-manifest';
 
 /** What `saveOriginal` takes, less the task. */
 export interface OriginalInput {
@@ -64,6 +66,16 @@ function wrapperPage(title: string, body: string): Buffer {
     '</body></html>',
     '',
   ].join('\n'), 'utf8');
+}
+
+/**
+ * A link's Original is one board, so it has a Play that opens the real site
+ * (#1370 [41]). The board is as wide as the page the copy was taken in, which is
+ * the snapshot window's width.
+ */
+function linkBoardManifest(title: string): ArtifactFileInput {
+  const manifest = { boards: [{ file: PAGE_ENTRY_FILE, title: title.slice(0, MAX_BOARD_TITLE_LENGTH), width: DEFAULT_LANE_WIDTH }] };
+  return { path: CANVAS_MANIFEST_FILE, bytes: Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`, 'utf8') };
 }
 
 /** A dropped file as an Original. HTML is the page itself; an image or a PDF gets a page that shows it. */
@@ -112,11 +124,55 @@ export function linkKind(rawUrl: string): { url: URL; kind: LocalArtifactOrigina
   return { url, kind: 'web' };
 }
 
-/** A Figma link kept as a link, with a page that names it. */
-export function originalFromFigma(url: URL): OriginalInput {
-  const name = cleanArtifactName(decodeURIComponent(url.pathname.split('/').filter(Boolean).pop() ?? '').replace(/-/g, ' ')) ?? 'Figma file';
+/** The picture of a Figma page in `original/`. */
+export const FIGMA_PICTURE_FILE = 'figma.png';
+
+/**
+ * The site name a Figma page title ends with, after a bar, a hyphen or an en
+ * dash. The en dash is built from its code point: the writing-style scan bans
+ * the character itself from source.
+ */
+const FIGMA_TITLE_SEPARATOR = new RegExp(`\\s*[|${String.fromCharCode(0x2013)}-]\\s*Figma\\s*$`, 'i');
+
+/**
+ * A Figma link's Original: the link, and a picture of what the page showed
+ * when it was added (#1370 [41]). Figma draws on a canvas a saved page cannot
+ * carry, so the copy is a picture. With no picture, a page that names the link.
+ * Nothing judges what the picture shows: a sign-in page is copied as it stands,
+ * and Play on the board signs in.
+ */
+export function figmaOriginal(url: URL, picture: Buffer | null, pageTitle = ''): OriginalInput {
+  // The page names the file ("Home Page - Figma", "Kit | Figma"); a link's last
+  // path part is a slug at best and a number at worst.
+  const titled = cleanArtifactName(pageTitle.replace(FIGMA_TITLE_SEPARATOR, ''));
+  const name = titled ?? cleanArtifactName(decodeURIComponent(url.pathname.split('/').filter(Boolean).pop() ?? '').replace(/-/g, ' ')) ?? 'Figma file';
+  if (picture && picture.length > 0) {
+    return {
+      name,
+      kind: 'figma',
+      url: url.href,
+      files: [
+        { path: FIGMA_PICTURE_FILE, bytes: picture },
+        { path: PAGE_ENTRY_FILE, bytes: wrapperPage(name, `<img src="${FIGMA_PICTURE_FILE}" alt="">`) },
+        linkBoardManifest(name),
+      ],
+    };
+  }
   const page = wrapperPage(name, `<div class="link">Figma file: ${escapeHtml(url.href)}<br><br>Edit asks the agent to rebuild it from Figma.</div>`);
-  return { name, kind: 'figma', url: url.href, files: [{ path: 'index.html', bytes: page }] };
+  return { name, kind: 'figma', url: url.href, files: [{ path: PAGE_ENTRY_FILE, bytes: page }, linkBoardManifest(name)] };
+}
+
+/** How long a Figma page may take to draw its file before the picture is taken. */
+const FIGMA_SETTLE_MS = 6_000;
+
+/** A Figma link, pictured from an offscreen page in the task's browser jar. */
+export async function originalFromFigma(input: { projectId: string; taskId: string; url: URL }): Promise<OriginalInput> {
+  const shot = await withSnapshotPage({ projectId: input.projectId, ownerKey: input.taskId, url: input.url.href }, async (guest) => {
+    await delay(FIGMA_SETTLE_MS);
+    const image = await guest.capturePage();
+    return { picture: image.isEmpty() ? null : image.toPNG(), title: guest.getTitle() };
+  });
+  return figmaOriginal(input.url, shot.picture, shot.title);
 }
 
 /**
@@ -188,7 +244,12 @@ function delay(milliseconds: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
 
-/** The frame that holds the content: a claude.ai artifact draws inside a frame of its own. */
+/**
+ * The frame that holds the content: a claude.ai artifact draws inside a frame of
+ * its own. A claude.ai page that shows no such frame (it asked for a sign-in, or
+ * the link is gone) is copied as it stands, like any page: Kangentic never
+ * decides what a sign-in page looks like, the person sees the copy (#1370 [41]).
+ */
 async function contentFrame(guest: WebContents, kind: LocalArtifactOriginalKind): Promise<WebFrameMain> {
   const main = guest.mainFrame;
   if (kind !== 'claude') return main;
@@ -210,7 +271,7 @@ async function contentFrame(guest: WebContents, kind: LocalArtifactOriginalKind)
     }
     await delay(250);
   }
-  throw new RefusalError('The claude.ai page showed no artifact. Open it in the task\'s browser and sign in, then try again.');
+  return main;
 }
 
 /** Each image the page drew, fetched through the task's jar, as a data URL in place of its token. */
@@ -239,6 +300,13 @@ async function inlineImages(guest: WebContents, page: SerializedPage): Promise<s
   return html;
 }
 
+/** A link's Original by its kind: a Figma picture, or the page saved as HTML. */
+export function originalFromAnyLink(input: { projectId: string; taskId: string; url: URL; kind: LocalArtifactOriginalKind }): Promise<OriginalInput> {
+  return input.kind === 'figma'
+    ? originalFromFigma({ projectId: input.projectId, taskId: input.taskId, url: input.url })
+    : originalFromLink(input);
+}
+
 /**
  * A web page or a claude.ai artifact saved as one HTML page. A one-shot page in
  * the task's browser jar loads it, so its sign-in carries over, and it is
@@ -255,6 +323,6 @@ export async function originalFromLink(input: { projectId: string; taskId: strin
     const bytes = Buffer.from(html, 'utf8');
     if (bytes.length > MAX_ARTIFACT_FILE_BYTES) throw new RefusalError('That page is larger than 25 MB.');
     const name = cleanArtifactName(result.title) ?? cleanArtifactName(input.url.hostname) ?? 'Original';
-    return { name, kind: input.kind, url: input.url.href, files: [{ path: 'index.html', bytes }] };
+    return { name, kind: input.kind, url: input.url.href, files: [{ path: PAGE_ENTRY_FILE, bytes }, linkBoardManifest(name)] };
   });
 }

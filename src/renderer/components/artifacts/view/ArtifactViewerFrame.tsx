@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type Ref } from 'react';
+import { useCallback, useEffect, useRef, useState, type Ref } from 'react';
+import { LiveLinkPage } from './LiveLinkPage';
 import { useLingui } from '@lingui/react/macro';
 import { CircleAlert } from 'lucide-react';
 import { PLUGINS_ATTRIBUTE, type WebviewElement } from '../../browser/webview-types';
@@ -27,6 +28,12 @@ interface ArtifactViewerFrameProps {
   initialView?: ViewerViewState | null;
   /** The canvas was panned or zoomed and has come to rest. */
   onView?: (view: ViewerViewState) => void;
+  /** A link's Original: its board made live opens this site over the canvas (#1370 [41]). */
+  liveLinkUrl?: string | null;
+  /** When the Original was last copied, so a new copy redraws the board. */
+  originalSavedAt?: string | null;
+  /** The live site closed; the Original is copied again from what it shows now. */
+  onLiveLinkClosed?: () => void;
 }
 
 /**
@@ -36,7 +43,9 @@ interface ArtifactViewerFrameProps {
  * from the viewer's long poll, `next()` (`src/shared/artifact-viewer-protocol.ts`).
  * A guest cannot post to its embedder, so the poll is the only way back.
  */
-export function ArtifactViewerFrame({ projectId, taskId, artifactId, version, pdf, theme, initialView, onView }: ArtifactViewerFrameProps) {
+export function ArtifactViewerFrame({
+  projectId, taskId, artifactId, version, pdf, theme, initialView, onView, liveLinkUrl, originalSavedAt, onLiveLinkClosed,
+}: ArtifactViewerFrameProps) {
   const { t } = useLingui();
   const webviewRef = useRef<WebviewElement | null>(null);
   // The saved place applies to the first show only; a later version opens where
@@ -54,6 +63,24 @@ export function ArtifactViewerFrame({ projectId, taskId, artifactId, version, pd
   // The theme the page loads with. A later change is a command, not a reload.
   const themeRef = useRef(theme);
   useEffect(() => { themeRef.current = theme; }, [theme]);
+  // The board the viewer made live, as its events say.
+  const [liveBoard, setLiveBoard] = useState<number | null>(null);
+  const onLiveLinkClosedRef = useRef(onLiveLinkClosed);
+  useEffect(() => { onLiveLinkClosedRef.current = onLiveLinkClosed; }, [onLiveLinkClosed]);
+  const liveLinkShowing = Boolean(liveLinkUrl) && version === 'original' && liveBoard !== null;
+  // The copy of the Original the canvas draws. A new copy that lands while a
+  // board is live waits for the person to leave: drawing it remounts the boards,
+  // which would end the live board they just opened. Adjusted while rendering.
+  const [drawnOriginalSavedAt, setDrawnOriginalSavedAt] = useState(originalSavedAt);
+  if (liveBoard === null && drawnOriginalSavedAt !== originalSavedAt) setDrawnOriginalSavedAt(originalSavedAt);
+
+  const leaveLive = useCallback(() => {
+    setLiveBoard(null);
+    webviewRef.current?.executeJavaScript(`window.${VIEWER_GLOBAL}.setLive(null)`).catch(() => {
+      // report-ok: the viewer reloaded or detached; a new page starts with no board live
+    });
+  }, []);
+  const onLiveLinkPageClosed = useCallback(() => onLiveLinkClosedRef.current?.(), []);
 
   const failureText = (reason: ViewerShowFailure): string => {
     switch (reason) {
@@ -113,9 +140,10 @@ export function ArtifactViewerFrame({ projectId, taskId, artifactId, version, pd
       if (!cancelled) setFailure({ reason: t`Couldn't load this artifact.`, detail: describeIpcError(error) });
     });
     return () => { cancelled = true; };
-    // failureText reads only `t`, which is listed.
+    // failureText reads only `t`, which is listed. `drawnOriginalSavedAt` is not
+    // read: a new copy of the Original is a reason to draw it again.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- failureText is rebuilt each render from t
-  }, [readyGeneration, version, pdf, t]);
+  }, [readyGeneration, version, pdf, t, drawnOriginalSavedAt]);
 
   useEffect(() => {
     const webview = webviewRef.current;
@@ -133,7 +161,10 @@ export function ArtifactViewerFrame({ projectId, taskId, artifactId, version, pd
     let stopped = false;
     const handle = (event: ViewerEvent) => {
       if (event.type === 'failed') setFailure({ reason: failureText(event.reason), detail: event.detail });
-      else if (event.type === 'loaded') setFailure(null);
+      else if (event.type === 'loaded') {
+        setFailure(null);
+        setLiveBoard(null);
+      } else if (event.type === 'live') setLiveBoard(event.board);
       else if (event.type === 'view') {
         const view = { x: event.x, y: event.y, zoom: event.zoom };
         lastViewRef.current = view;
@@ -169,6 +200,15 @@ export function ArtifactViewerFrame({ projectId, taskId, artifactId, version, pd
           {...PLUGINS_ATTRIBUTE}
           style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }}
           data-testid="artifact-viewer-webview"
+        />
+      )}
+      {liveLinkShowing && liveLinkUrl && (
+        <LiveLinkPage
+          projectId={projectId}
+          taskId={taskId}
+          url={liveLinkUrl}
+          onLeave={leaveLive}
+          onClosed={onLiveLinkPageClosed}
         />
       )}
       {failure && (
