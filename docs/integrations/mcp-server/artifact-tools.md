@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: Artifact tools
-description: "MCP tools for local artifacts: kangentic_artifact_save writes an HTML page, any single file, or a canvas.json canvas as a new immutable version under the project's .kangentic/artifacts folder (on the host for an SSH project), and kangentic_artifact_list and kangentic_artifact_read name its versions and the folder they are in."
+description: "MCP tools for local artifacts: kangentic_artifact_save writes an HTML page, any single file, or a canvas.json canvas as a version (one per agent turn) under the project's .kangentic/artifacts folder (on the host for an SSH project), and kangentic_artifact_list and kangentic_artifact_read name its versions and the folder they are in."
 tags: [mcp, artifacts, canvas]
 sources:
   - resource: src/main/agent/mcp-http/artifact-tools.ts
@@ -31,8 +31,11 @@ republishes every round, which is why the Design column saves here instead.
 
 Files live under `<project>/.kangentic/artifacts/<taskId>/<artifactId>/`: `artifact.json`, an
 `original/` folder when the owner started the artifact from a link or a file, and one `v<N>/`
-folder per save. A saved version never changes, and its number is never reused: delete v3 and the
-next save is still v5. For a project on an SSH host the folder is on the host, and every path a
+folder per build. One agent turn is one build: its first save of an artifact makes the version, and
+each later save in that turn replaces it whole (`artifact-builds.ts` names the turn by the calling
+session and the time its turn began). Once the turn ends the version never changes, and its number
+is never reused: delete v3 and the next save is still v5. A replaced version gets a new revision in
+its served address (`v3.r<revision>`), so the view and the browser load its new files. For a project on an SSH host the folder is on the host, and every path a
 tool takes or returns is the host's.
 
 A refusal says what to fix: a missing `name`, an unknown `artifactId`, a canvas that lists a board

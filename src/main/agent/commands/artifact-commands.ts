@@ -18,6 +18,8 @@ import { readHostSource, readLocalSource } from '../../artifacts/local/artifact-
 import { READABLE_COPY_FILE } from '../../artifacts/local/file-originals';
 import { LocalArtifactRefusal, type ArtifactFileInput, type LocalArtifactStore } from '../../artifacts/local/local-artifact-store';
 import { artifactStoreFor, hostUnavailableRefusal, localArtifactEvents, refreshLocalArtifactIndex } from '../../artifacts/local/local-artifact-service';
+import { buildTurnOf, buildVersionFor, noteBuildSave } from '../../artifacts/local/artifact-builds';
+import { artifactServerKey, runningArtifactServer } from '../../artifacts/local/artifact-server';
 import { createChokepointReporter } from '../../analytics/handled-report';
 import { resolveTask } from './task-resolver';
 import type { CommandContext, CommandResponse } from './types';
@@ -100,7 +102,13 @@ export async function handleArtifactSave(params: Record<string, unknown>, contex
     } else {
       files = await readLocalSource(sourcePath);
     }
-    const saved = await store.saveVersion({ taskId: task.id, artifactId, name, files });
+    // One build is one version (#1370 [47]): a save in the turn that already saved
+    // this artifact replaces that turn's version.
+    const turn = buildTurnOf(context.callerSessionId, (sessionId) => context.getSessionTurnStartedAt?.(sessionId) ?? null);
+    const replaceVersion = artifactId ? buildVersionFor(context.projectId, task.id, artifactId, turn) : undefined;
+    const saved = await store.saveVersion({ taskId: task.id, artifactId, name, files, replaceVersion });
+    noteBuildSave(context.projectId, task.id, saved.artifact.id, turn, saved.version);
+    if (saved.replaced) runningArtifactServer()?.forgetVersion(artifactServerKey(context.projectId, task.id, saved.artifact.id), saved.version);
     // The version is saved from here on. A failed index write must not tell the agent
     // the save failed, or it saves again and makes a second version. The next list
     // rewrites the index from disk.
@@ -115,10 +123,15 @@ export async function handleArtifactSave(params: Record<string, unknown>, contex
     const what = saved.artifact.kind === 'canvas' ? 'canvas' : 'page';
     const lead = saved.created
       ? `Saved "${saved.artifact.name}" as a new ${what}, v1 (artifact ${saved.artifact.id}).`
-      : `Saved v${saved.version} of "${saved.artifact.name}" (artifact ${saved.artifact.id}).`;
+      : saved.replaced
+        ? `Saved over v${saved.version} of "${saved.artifact.name}" (artifact ${saved.artifact.id}), the version this turn is building.`
+        : `Saved v${saved.version} of "${saved.artifact.name}" (artifact ${saved.artifact.id}).`;
+    const next = turn
+      ? `Until your turn ends, each save with artifactId ${saved.artifact.id} replaces v${saved.version}; your next turn's first save makes a new version.`
+      : `Pass artifactId ${saved.artifact.id} to save the next version.`;
     return {
       success: true,
-      message: `${lead} It is in the project, in the task's Artifacts view, and was not published anywhere. Pass artifactId ${saved.artifact.id} to save the next version.`,
+      message: `${lead} It is in the project, in the task's Artifacts view, and was not published anywhere. ${next}`,
       data: {
         artifactId: saved.artifact.id,
         version: saved.version,

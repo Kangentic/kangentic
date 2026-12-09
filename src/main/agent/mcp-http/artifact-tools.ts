@@ -16,12 +16,14 @@ export function registerArtifactTools(
   resolver: RequestResolver,
   // The task whose agent is calling, resolved from the request's caller segment; null for a caller with no task.
   callerTaskId: string | null = null,
+  // The calling session, from the request's caller segment: a save in the turn that already saved an artifact replaces that turn's version.
+  callerSessionId: string | null = null,
 ): void {
   // --- kangentic_artifact_save ---
   server.registerTool(
     'kangentic_artifact_save',
     {
-      description: 'Save an HTML page or a design canvas as one of the task\'s artifacts. It stays in the project, off the web, and shows in the task\'s Artifacts view, where the owner reviews it and sends you notes. Every save is a new version (v1, v2, ...) that never changes. '
+      description: 'Save an HTML page or a design canvas as one of the task\'s artifacts. It stays in the project, off the web, and shows in the task\'s Artifacts view, where the owner reviews it and sends you notes. One turn is one version (v1, v2, ...): your first save of an artifact in a turn makes the version, later saves in that turn replace it, so save as you go, and once the turn ends that version never changes. '
         + 'path is an .html file (saved as a page), one file of any other type (a picture, PDF, video, Markdown or other text, a Word, Excel or PowerPoint file, shown as it is), or a folder. A folder holds an index.html (a page) or a canvas.json (a canvas): {"boards": [{"file": "boards/pricing.html", "title": "Pricing", "width": 1280, "options": [{"label": "1"}, {"label": "2", "recommended": true}]}]}. '
         + 'Boards are stacked top to bottom and the view measures their heights; each board is its own HTML file drawn at its width. Pages and boards are refused every fetch and connection to another origin and open no windows, so inline styles, scripts and images, or keep them in the folder. '
         + 'Omit artifactId for a new artifact (name it); pass it to save the next version. This tool publishes nothing. Put a page on the web only when the owner asks for that.',
@@ -39,7 +41,7 @@ export function registerArtifactTools(
       name,
       artifactId,
       taskId,
-    }, { ...ctx, callerTaskId }, 'Failed to save the artifact')),
+    }, { ...ctx, callerTaskId, callerSessionId }, 'Failed to save the artifact')),
   );
 
   // --- kangentic_artifact_list ---

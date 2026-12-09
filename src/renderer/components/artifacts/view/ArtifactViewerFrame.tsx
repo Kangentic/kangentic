@@ -26,6 +26,8 @@ interface ArtifactViewerFrameProps {
   taskId: string;
   artifactId: string;
   version: ViewerVersionRef;
+  /** The shown version's revision: a new one (its build saved again) loads it again in place. */
+  revision?: string | null;
   /** A PDF Original's file, shown by Chromium's PDF viewer while the Original is open. */
   pdf?: string | null;
   theme: ViewerTheme;
@@ -68,7 +70,7 @@ const PNG_DATA_URL_PREFIX = 'data:image/png;base64,';
  * A guest cannot post to its embedder, so the poll is the only way back.
  */
 export function ArtifactViewerFrame({
-  projectId, taskId, artifactId, version, pdf, theme, initialView, onView, liveLinkUrl, originalSavedAt, onLiveLinkClosed,
+  projectId, taskId, artifactId, version, revision, pdf, theme, initialView, onView, liveLinkUrl, originalSavedAt, onLiveLinkClosed,
   marks, onStroke, onPick, onBack, handleRef,
 }: ArtifactViewerFrameProps) {
   const { t } = useLingui();
@@ -80,6 +82,8 @@ export function ArtifactViewerFrame({
   useEffect(() => { onViewRef.current = onView; }, [onView]);
   // The newest place the canvas came to rest at, so a reload of the page restores it.
   const lastViewRef = useRef<ViewerViewState | null>(initialView ?? null);
+  // The version the page last showed: a new revision of it keeps the place the canvas is at.
+  const shownVersionRef = useRef<ViewerVersionRef | null>(null);
   const [viewerUrl, setViewerUrl] = useState<string | null>(null);
   const [failure, setFailure] = useState<{ reason: string; detail: string | null } | null>(null);
   // Bumped on every dom-ready, so a reload of the viewer shows the version again
@@ -177,10 +181,12 @@ export function ArtifactViewerFrame({
     const webview = webviewRef.current;
     if (!webview || readyGeneration === 0) return;
     let cancelled = false;
-    const view = pendingViewRef.current;
+    const view = pendingViewRef.current ?? (shownVersionRef.current === version ? lastViewRef.current : null);
     pendingViewRef.current = null;
+    shownVersionRef.current = version;
     const request: ViewerShowRequest = {
       version,
+      ...(revision ? { revision } : {}),
       labels: { play: t`Play`, live: t`Live`, recommended: t`Recommended` },
       ...(view ? { view } : {}),
       ...(version === 'original' && pdf ? { pdf } : {}),
@@ -196,7 +202,7 @@ export function ArtifactViewerFrame({
     // failureText reads only `t`, which is listed. `drawnOriginalSavedAt` is not
     // read: a new copy of the Original is a reason to draw it again.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- failureText is rebuilt each render from t
-  }, [readyGeneration, version, pdf, t, drawnOriginalSavedAt]);
+  }, [readyGeneration, version, revision, pdf, t, drawnOriginalSavedAt]);
 
   useEffect(() => {
     const webview = webviewRef.current;

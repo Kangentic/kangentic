@@ -22,7 +22,7 @@ import path from 'node:path';
 import { createChokepointReporter } from '../../analytics/handled-report';
 import { MOUSE_BACK_BUTTON } from '../../../shared/artifact-viewer-protocol';
 import { isSafeRelativeFile } from '../../../shared/canvas-manifest';
-import { MAX_ARTIFACT_FILE_BYTES, versionOfFolder, ORIGINAL_FOLDER } from '../../../shared/local-artifacts';
+import { MAX_ARTIFACT_FILE_BYTES, versionOfUrlSegment, ORIGINAL_FOLDER } from '../../../shared/local-artifacts';
 import { isInsideRoot, type ArtifactReadHandle } from './artifact-fs';
 
 /** Reads one file of one version (or the Original) of a registered artifact; null when it is not there. */
@@ -218,7 +218,7 @@ export type ArtifactRequest =
   | { kind: 'viewer'; file: string }
   | null;
 
-/** `/a/<token>/<v3|original>/<file>` or `/viewer/<file>`; anything else, or an unsafe file, is null. */
+/** `/a/<token>/<v3|v3.r<revision>|original>/<file>` or `/viewer/<file>`; anything else, or an unsafe file, is null. */
 export function parseArtifactRequestPath(rawUrl: string): ArtifactRequest {
   let pathname: string;
   try {
@@ -241,7 +241,7 @@ export function parseArtifactRequestPath(rawUrl: string): ArtifactRequest {
   const token = decoded[1];
   if (!/^[a-f0-9]{48}$/.test(token)) return null;
   const folder = decoded[2];
-  const version = folder === ORIGINAL_FOLDER ? 'original' : versionOfFolder(folder);
+  const version = folder === ORIGINAL_FOLDER ? 'original' : versionOfUrlSegment(folder);
   if (version === null) return null;
   const file = decoded.slice(3).join('/');
   return isSafeRelativeFile(file) ? { kind: 'artifact', token, version, file } : null;
@@ -354,7 +354,7 @@ export class ArtifactServer {
     this.evictPrefix(`${token}/`);
   }
 
-  /** Drop cached files of one version, after that version is deleted. */
+  /** Drop cached files of one version, after that version is deleted or a build replaced it. */
   forgetVersion(key: string, version: number): void {
     const token = this.tokensByKey.get(key);
     if (!token) return;
@@ -441,11 +441,12 @@ export class ArtifactServer {
       response.end();
       return;
     }
-    // Only a version is cached: it never changes. The Original is read fresh each
-    // time, here and in the browser, in case it is ever taken again.
+    // Only a version is cached. A build that replaces it drops this cache
+    // (forgetVersion) and gives it a new revision, so a browser asks for the new
+    // address. The Original is read fresh each time, in case it is taken again.
     const cacheable = parsed.version !== 'original';
     const cacheKey = `${parsed.token}/${parsed.version}/${parsed.file}`;
-    // A version never changes and its number is never reused, so the browser may keep it.
+    // A revision's files never change and its address is never reused, so the browser may keep them.
     const cacheControl = cacheable ? 'private, max-age=31536000, immutable' : 'no-cache';
     const contentType = contentTypeOf(parsed.file);
     let bytes = cacheable ? this.cache.get(cacheKey) ?? null : null;
@@ -643,6 +644,11 @@ export function getArtifactServer(): Promise<ArtifactServer> {
 }
 
 /** The server if it is running, without starting it. */
+/** The server's name for one artifact, stable for the launch. */
+export function artifactServerKey(projectId: string, taskId: string, artifactId: string): string {
+  return `${projectId}:${taskId}:${artifactId}`;
+}
+
 export function runningArtifactServer(): ArtifactServer | null {
   return started;
 }

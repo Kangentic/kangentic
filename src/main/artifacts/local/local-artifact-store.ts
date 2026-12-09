@@ -2,8 +2,11 @@
  * A task's local artifacts on disk (#1370), on this computer or a remote
  * project's host (`ArtifactFs`).
  *
- * Every save is a new `v<N>/` folder that never changes, written into a staging
- * folder and renamed in whole, so a reader never sees half a version. The
+ * Every save is a `v<N>/` folder written into a staging folder and renamed in
+ * whole, so a reader never sees half a version. A save is a new version, except
+ * that one build is one version (#1370 [47]): a save that names the latest
+ * version as its build's replaces that folder whole, and once the build's turn
+ * ends nothing names it again. The
  * record (`artifact.json`) is written last, so a version that is on disk but
  * not in the record is a save that did not finish; the next save of that
  * artifact removes it. Version numbers only grow (`nextVersion`): a deleted v3
@@ -256,6 +259,12 @@ export interface SaveVersionInput {
   /** Required for a new artifact; renames an existing one when given. */
   name?: string;
   files: readonly ArtifactFileInput[];
+  /**
+   * The version this save's build is drawing (#1370 [47]): the save replaces it
+   * instead of adding one, when it is still the artifact's latest. Anything else,
+   * a deleted version or a newer one, makes a new version as usual.
+   */
+  replaceVersion?: number;
 }
 
 export interface SaveOriginalInput {
@@ -440,8 +449,12 @@ export class LocalArtifactStore {
     }
   }
 
-  /** Save a new version: a new artifact when `artifactId` is omitted. */
-  async saveVersion(input: SaveVersionInput): Promise<{ artifact: LocalArtifact; version: number; created: boolean }> {
+  /**
+   * Save a new version: a new artifact when `artifactId` is omitted. With
+   * `replaceVersion` naming the latest version, the save replaces that version's
+   * files instead, and `replaced` says so.
+   */
+  async saveVersion(input: SaveVersionInput): Promise<{ artifact: LocalArtifact; version: number; created: boolean; replaced: boolean }> {
     checkIds(input.taskId, input.artifactId);
     const kind = checkVersionFiles(input.files);
     const name = input.name === undefined ? null : cleanArtifactName(input.name);
@@ -471,7 +484,7 @@ export class LocalArtifactStore {
           updatedAt: savedAt,
         };
         await this.writeRecord(artifact);
-        return { artifact, version: 1, created: true };
+        return { artifact, version: 1, created: true, replaced: false };
       }).catch(async (error: unknown) => {
         await this.discardNewArtifact(input.taskId, artifactId, staged);
         throw error;
@@ -489,6 +502,21 @@ export class LocalArtifactStore {
       const current = await this.get(input.taskId, artifactId);
       if (!current) throw missing();
       await this.removeUnrecordedVersions(current);
+      const latest = current.versions[current.versions.length - 1] ?? null;
+      if (latest && input.replaceVersion === latest.number) {
+        // The build's own version: its files are replaced whole, as a save places any version.
+        await this.placeStaged(staged, folder, versionFolder(latest.number));
+        const savedAt = now();
+        const artifact: LocalArtifact = {
+          ...current,
+          name: name ?? current.name,
+          kind,
+          versions: [...current.versions.slice(0, -1), { number: latest.number, savedAt, bytes: staged.bytes }],
+          updatedAt: savedAt,
+        };
+        await this.writeRecord(artifact);
+        return { artifact, version: latest.number, created: false, replaced: true };
+      }
       const number = current.nextVersion;
       if (!isVersionNumber(number)) throw new LocalArtifactRefusal('This artifact has had as many versions as one may. Save a new artifact instead.');
       await this.placeStaged(staged, folder, versionFolder(number));
@@ -503,7 +531,7 @@ export class LocalArtifactStore {
         updatedAt: savedAt,
       };
       await this.writeRecord(artifact);
-      return { artifact, version: number, created: false };
+      return { artifact, version: number, created: false, replaced: false };
     }).catch(async (error: unknown) => {
       await this.discardStaged(staged);
       throw error;

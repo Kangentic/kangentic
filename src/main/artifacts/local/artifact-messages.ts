@@ -41,7 +41,7 @@ export function buildNotesMessage(artifact: LocalArtifact, version: number | 'or
   const lines = [
     tag,
     `The owner left ${notes.length === 1 ? 'a note' : `${notes.length} notes`} on ${versionLabel(version)} of the local artifact "${artifact.name}".`,
-    `Read it with ${READ_TOOL} if you need its files, make the changes, then save the result with ${SAVE_TOOL}, taskId "${artifact.taskId}" and artifactId "${artifact.id}", which makes it the next version. ${STAYS_LOCAL}`,
+    `Read it with ${READ_TOOL} if you need its files, make the changes, then save the result with ${SAVE_TOOL}, taskId "${artifact.taskId}" and artifactId "${artifact.id}", which makes it the next version. Every later save this turn replaces that version, so save as you go. ${STAYS_LOCAL}`,
   ];
   if (capturePath) lines.push(`The view with each note's numbered mark: @${capturePath}`);
   lines.push('', ...notes.map(formatNote), '</artifact>');
@@ -73,7 +73,7 @@ export function buildEditMessage(artifact: LocalArtifact, notes: readonly Artifa
     tag,
     `Build v1 of the local artifact "${artifact.name}" from its Original. ${source}`,
     'Match it first: the same sections in the same order, the same sizes, text and colors. v1 is the Original rebuilt as HTML, not a redesign.',
-    `A page is one index.html. Several screens are a canvas: canvas.json plus one HTML file per board. Save it with ${SAVE_TOOL}, taskId "${artifact.taskId}" and artifactId "${artifact.id}", which makes it v1. Save as you go: each save is a new version the owner watches arrive. ${STAYS_LOCAL}`,
+    `A page is one index.html. Several screens are a canvas: canvas.json plus one HTML file per board. Save it with ${SAVE_TOOL}, taskId "${artifact.taskId}" and artifactId "${artifact.id}", which makes it v1. Save as you go: the owner watches each save arrive, and every save this turn replaces v1, so the build stays one version. ${STAYS_LOCAL}`,
   ];
   if (notes.length > 0) {
     lines.push('Once it matches, make these changes too:');

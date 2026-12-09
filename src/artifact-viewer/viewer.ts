@@ -18,7 +18,7 @@
  */
 
 import { CANVAS_MANIFEST_FILE, MIN_BOARD_WIDTH, PAGE_ENTRY_FILE, isRecord, parseCanvasManifest, type CanvasBoard } from '../shared/canvas-manifest';
-import { ORIGINAL_FOLDER, versionFolder } from '../shared/local-artifacts';
+import { ORIGINAL_FOLDER, versionUrlSegment } from '../shared/local-artifacts';
 import {
   MOUSE_BACK_BUTTON,
   VIEWER_GLOBAL,
@@ -677,7 +677,9 @@ async function show(request: unknown): Promise<ViewerShowResult> {
   const version = request.version;
   takeLabels(request.labels);
   if (!baseUrl) return fail(version, 'no_token', null);
-  const folderUrl = `${baseUrl}${version === 'original' ? ORIGINAL_FOLDER : versionFolder(version)}/`;
+  // A revision names this save of the version, so a version its build replaced loads fresh.
+  const revision = typeof request.revision === 'string' && /^[0-9a-z]{1,12}$/.test(request.revision) ? request.revision : null;
+  const folderUrl = `${baseUrl}${version === 'original' ? ORIGINAL_FOLDER : versionUrlSegment(version, revision)}/`;
 
   let boards: CanvasBoard[] | null = null;
   if (request.kind !== 'page') {
@@ -880,5 +882,6 @@ const standaloneVersion = new URLSearchParams(location.search).get('v');
 if (standaloneVersion !== null) {
   const version: unknown = standaloneVersion === 'original' ? 'original' : Number(standaloneVersion);
   const pdf = new URLSearchParams(location.search).get('pdf');
-  void show({ version, ...(pdf !== null ? { pdf } : {}) });
+  const revision = new URLSearchParams(location.search).get('r');
+  void show({ version, ...(pdf !== null ? { pdf } : {}), ...(revision !== null ? { revision } : {}) });
 }

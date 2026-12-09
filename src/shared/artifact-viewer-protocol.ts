@@ -39,6 +39,8 @@ export interface ViewerShowRequest {
   labels?: Partial<ViewerLabels>;
   /** A PDF Original's file in `original/`, shown by Chromium's PDF viewer instead of the page. */
   pdf?: string;
+  /** The version's revision (`versionRevision`), so a version its build replaced loads fresh. */
+  revision?: string;
 }
 
 /** A PDF file name the viewer may frame without a sandbox: one file in its folder, ending in `.pdf`. */

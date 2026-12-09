@@ -28,7 +28,7 @@ import { EMPTY_NOTES_DRAFT, addStroke, notesToSend, notesVersion, pickElement, v
 import { motionReduced } from '../../../utils/motion-reduced';
 import { ArtifactNameMenu, ArtifactVersionMenu, type ArtifactDeleteRequest } from './ArtifactVersionMenu';
 import { artifactBytes, pairLinksWithLocalCopies, shownVersion, versionsBytes } from './artifacts-view-model';
-import { MAX_ARTIFACT_FILE_BYTES, latestVersion, versionsBefore } from '../../../../shared/local-artifacts';
+import { MAX_ARTIFACT_FILE_BYTES, latestVersion, versionRevision, versionsBefore } from '../../../../shared/local-artifacts';
 import { fileToBase64 } from './file-to-base64';
 import { ArtifactsIntroCard } from './ArtifactsIntroCard';
 import { reportRendererFailure } from '../../../utils/renderer-failure';
@@ -564,6 +564,9 @@ async function openInDefaultBrowser(projectId: string, taskId: string, artifact:
     const { viewerUrl } = await window.electronAPI.localArtifacts.urls(taskId, artifact.id, projectId);
     const url = new URL(viewerUrl);
     url.searchParams.set('v', String(shown));
+    const savedAt = shown === 'original' ? null : artifact.versions.find((entry) => entry.number === shown)?.savedAt ?? null;
+    const revision = savedAt ? versionRevision(savedAt) : null;
+    if (revision) url.searchParams.set('r', revision);
     if (shown === 'original' && artifact.original?.kind === 'pdf' && artifact.original.file) url.searchParams.set('pdf', artifact.original.file);
     await window.electronAPI.shell.openExternal(url.href);
   } catch (error) {
@@ -590,6 +593,9 @@ function ArtifactDetail({ task, projectId, artifact, showing, theme, building, i
   const [picked, setPicked] = useState<ViewerVersionRef | null>(null);
   const [pendingDelete, setPendingDelete] = useState<ArtifactDeleteRequest | null>(null);
   const shown = shownVersion(artifact, picked);
+  // A build saves over its version until its turn ends (#1370 [47]); each save is a new revision.
+  const shownSavedAt = shown === 'original' ? null : artifact.versions.find((entry) => entry.number === shown)?.savedAt ?? null;
+  const shownRevision = shownSavedAt ? versionRevision(shownSavedAt) : null;
   // Notes go to the Design agent's own session when one is set, so the field names it.
   const designAgent = useConfigStore((state) => designAgentChoice(state.config.artifacts).agent);
   const latest = latestVersion(artifact);
@@ -779,6 +785,7 @@ function ArtifactDetail({ task, projectId, artifact, showing, theme, building, i
           taskId={task.id}
           artifactId={artifact.id}
           version={shown}
+          revision={shownRevision}
           pdf={artifact.original?.kind === 'pdf' ? artifact.original.file ?? null : null}
           theme={theme}
           initialView={firstView}

@@ -87,7 +87,7 @@ async function serveViewer(page: Page, manifest: ManifestResponder = (_version, 
         body: fs.readFileSync(file),
       });
     }
-    const artifactFile = new RegExp(`^/a/${TOKEN}/v(\\d+)/(.+)$`).exec(pathname);
+    const artifactFile = new RegExp(`^/a/${TOKEN}/v(\\d+)(?:\\.r[0-9a-z]+)?/(.+)$`).exec(pathname);
     if (artifactFile && artifactFile[2] === 'canvas.json') return manifest(Number(artifactFile[1]), route);
     if (artifactFile && artifactFile[2].endsWith('.html')) {
       return route.fulfill({ status: 200, contentType: CONTENT_TYPES['.html'], body: BOARD_HTML });
@@ -143,6 +143,18 @@ async function postFromFrame(frame: Frame, message: unknown): Promise<void> {
 }
 
 test.describe('Canvas viewer page', () => {
+  test('a version shown at a revision loads its boards from that revision\'s address', async ({ page }) => {
+    test.setTimeout(30_000);
+    await serveViewer(page);
+    await gotoViewer(page, `?a=${TOKEN}`);
+    expect((await showVersion(page, { version: 1, kind: 'canvas', revision: 'mk2x9f0a' })).ok).toBe(true);
+    const frame = await boardFrame(page, 0);
+    expect(frame.url()).toContain(`/a/${TOKEN}/v1.rmk2x9f0a/`);
+    // A revision that is not one is dropped, never put into the address.
+    expect((await showVersion(page, { version: 1, kind: 'canvas', revision: '../x' })).ok).toBe(true);
+    await expect.poll(() => page.frames().some((candidate) => candidate.url().includes(`/a/${TOKEN}/v1/`))).toBe(true);
+  });
+
   test('a board height report is taken only from that board\'s own frame', async ({ page }) => {
     test.setTimeout(30_000);
     await openViewer(page);

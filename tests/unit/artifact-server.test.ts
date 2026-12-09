@@ -100,6 +100,13 @@ describe('parseArtifactRequestPath', () => {
     expect(parseArtifactRequestPath('/viewer/viewer.js?x=1')).toEqual({ kind: 'viewer', file: 'viewer.js' });
   });
 
+  it('reads a version at a revision, so a version its build replaced has a new address', () => {
+    expect(parseArtifactRequestPath(`/a/${TOKEN}/v3.rmk2x9f0a/boards/pricing.html`)).toEqual({ kind: 'artifact', token: TOKEN, version: 3, file: 'boards/pricing.html' });
+    expect(parseArtifactRequestPath(`/a/${TOKEN}/v3.r/index.html`)).toBeNull();
+    expect(parseArtifactRequestPath(`/a/${TOKEN}/v3.rABC/index.html`)).toBeNull();
+    expect(parseArtifactRequestPath(`/a/${TOKEN}/original.r1/index.html`)).toBeNull();
+  });
+
   it('refuses a path out of the folder, a bad token and a bad version', () => {
     expect(parseArtifactRequestPath(`/a/${TOKEN}/v1/../../secret`)).toBeNull();
     expect(parseArtifactRequestPath(`/a/${TOKEN}/v1/%2e%2e/secret`)).toBeNull();

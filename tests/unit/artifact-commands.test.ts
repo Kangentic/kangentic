@@ -97,6 +97,28 @@ describe('local artifact MCP handlers', () => {
     expect(fs.readFileSync(savedBoard, 'utf8')).toBe('<h1>Pricing v2</h1>');
   });
 
+  it('makes one version per turn: a save in the turn that already saved replaces it, the next turn adds one', async () => {
+    let turnStartedAt = 1000;
+    const context: CommandContext = { ...makeContext(db, projectPath, task.id), callerSessionId: 'session-a', getSessionTurnStartedAt: () => turnStartedAt };
+    const first = await handleArtifactSave({ path: writeCanvas('turn-1a', 'Draft'), name: 'Pricing page' }, context);
+    const artifactId = (first.data as { artifactId: string }).artifactId;
+    expect(first.message).toContain('Until your turn ends');
+
+    const again = await handleArtifactSave({ path: writeCanvas('turn-1b', 'Finished'), artifactId }, context);
+    expect(again.message).toContain('Saved over v1 of "Pricing page"');
+    expect((again.data as { version: number }).version).toBe(1);
+    const board = (version: number) => path.join(projectPath, '.kangentic', 'artifacts', task.id, artifactId, `v${version}`, 'boards', 'pricing.html');
+    expect(fs.readFileSync(board(1), 'utf8')).toBe('<h1>Finished</h1>');
+    // The board hears each save, so the view follows the build.
+    expect(events.map((event) => event.version)).toEqual([1, 1]);
+
+    turnStartedAt = 2000;
+    const nextTurn = await handleArtifactSave({ path: writeCanvas('turn-2', 'Second build'), artifactId }, context);
+    expect(nextTurn.message).toContain('Saved v2 of "Pricing page"');
+    expect(fs.readFileSync(board(1), 'utf8')).toBe('<h1>Finished</h1>');
+    expect(fs.readFileSync(board(2), 'utf8')).toBe('<h1>Second build</h1>');
+  });
+
   it('saves a single HTML file as a page', async () => {
     const file = path.join(root, 'page.html');
     fs.writeFileSync(file, '<p>hello</p>');
