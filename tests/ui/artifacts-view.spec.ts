@@ -144,6 +144,13 @@ test.describe('Artifacts view', () => {
       await expect(progress).toContainText('sent to the host');
       await expect(progress.getByRole('progressbar')).toHaveAttribute('aria-valuenow', String(2 * 1024 * 1024));
 
+      // The copy lives in the store, so closing the view mid-copy and opening it again finds it still going.
+      await page.getByTestId('artifacts-view-toggle').click();
+      await expect(page.getByTestId('artifacts-view')).toHaveCount(0);
+      await page.getByTestId('artifacts-view-toggle').click();
+      await expect(progress).toContainText('Walkthrough.mp4');
+      await expect(progress.getByRole('progressbar')).toHaveAttribute('aria-valuenow', String(2 * 1024 * 1024));
+
       await page.getByTestId('artifacts-view-import-cancel').click();
       await expect(progress).toHaveCount(0);
       await expect(page.getByTestId('artifacts-view-empty')).toBeVisible();
