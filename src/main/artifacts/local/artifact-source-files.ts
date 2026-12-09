@@ -41,7 +41,7 @@ function baseName(filePath: string): string {
  * is. It is copied from where it is, at any size, and read only when drawing it
  * needs its bytes.
  */
-async function asPage(copyFrom: ArtifactCopySource, readBytes: () => Promise<Buffer>): Promise<ArtifactFileInput[]> {
+async function asPage(copyFrom: ArtifactCopySource, readBytes: (maxBytes: number) => Promise<Buffer>): Promise<ArtifactFileInput[]> {
   return (await convertFileAtReporting({ fileName: baseName(copyFrom.path), copyFrom, readBytes })).files;
 }
 
@@ -152,11 +152,11 @@ export async function readHostSource(access: HostCommandAccess, sourcePath: stri
     // the link, and only a file drawn from its text is sent here.
     const probe = await readHostRange(access, sourcePath, 0, 0);
     if (probe.kind === 'missing') throw gone(sourcePath);
-    return asPage({ place: 'host', path: sourcePath, size: probe.size }, async () => {
-      const read = await readHostBytes(access, sourcePath, MAX_ARTIFACT_FILE_BYTES);
+    return asPage({ place: 'host', path: sourcePath, size: probe.size }, async (maxBytes) => {
+      const read = await readHostBytes(access, sourcePath, maxBytes);
       if (read.kind === 'missing') throw gone(sourcePath);
       if (read.kind === 'bytes') return read.bytes;
-      throw new LocalArtifactRefusal(`${sourcePath} grew past ${MAX_ARTIFACT_FILE_BYTES} bytes while it was being saved.`);
+      throw new LocalArtifactRefusal(`${sourcePath} grew past ${maxBytes} bytes while it was being saved.`);
     });
   }
 

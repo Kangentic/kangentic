@@ -130,37 +130,37 @@ describe('checkedNotes', () => {
 describe('originalFromFile', () => {
   const base64 = (text: string) => Buffer.from(text).toString('base64');
 
-  it('keeps an HTML page as the page itself', () => {
-    const original = originalFromFile('Landing.html', base64('<h1>Hi</h1>'));
+  it('keeps an HTML page as the page itself', async () => {
+    const original = await originalFromFile('Landing.html', base64('<h1>Hi</h1>'));
     expect(original).toMatchObject({ name: 'Landing', kind: 'web' });
     expect(original.files.map((file) => file.path)).toEqual(['index.html']);
   });
 
-  it('wraps an image or a PDF in a page that shows it', () => {
-    const image = originalFromFile('shot.PNG', base64('png'));
+  it('wraps an image or a PDF in a page that shows it', async () => {
+    const image = await originalFromFile('shot.PNG', base64('png'));
     expect(image.kind).toBe('image');
     expect(image.files.map((file) => file.path)).toEqual(['shot.PNG', 'index.html']);
     expect(image.files[1].bytes.toString()).toContain('<img src="shot.PNG"');
-    const pdf = originalFromFile('Spec v2.pdf', base64('%PDF'));
+    const pdf = await originalFromFile('Spec v2.pdf', base64('%PDF'));
     expect(pdf.kind).toBe('pdf');
     expect(pdf.files[1].bytes.toString()).toContain('<embed src="Spec%20v2.pdf" type="application/pdf">');
   });
 
-  it('never lets a dropped name reach outside original/', () => {
-    const image = originalFromFile('../../etc/evil.png', base64('png'));
+  it('never lets a dropped name reach outside original/', async () => {
+    const image = await originalFromFile('../../etc/evil.png', base64('png'));
     expect(image.files[0].path).toBe('evil.png');
   });
 
-  it('takes a file of any type, and refuses only an empty one', () => {
-    const unknown = originalFromFile('archive.zip', Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x00, 0x00]).toString('base64'));
+  it('takes a file of any type, and refuses only an empty one', async () => {
+    const unknown = await originalFromFile('archive.zip', Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x00, 0x00]).toString('base64'));
     expect(unknown.kind).toBe('file');
     expect(unknown.files.map((file) => file.path)).toEqual(['archive.zip', 'index.html']);
-    expect(() => originalFromFile('empty.png', '')).toThrow('That file is empty.');
+    await expect(originalFromFile('empty.png', '')).rejects.toThrow('That file is empty.');
   });
 
-  it('carries no defect field into the Original it hands the store', () => {
+  it('carries no defect field into the Original it hands the store', async () => {
     // A .docx that is not a zip is the person's file: shown as its card, nothing to report.
-    const notAZip = originalFromFile('notes.docx', Buffer.from('not a zip').toString('base64'));
+    const notAZip = await originalFromFile('notes.docx', Buffer.from('not a zip').toString('base64'));
     expect(notAZip.kind).toBe('document');
     expect(notAZip.readable).toBeUndefined();
     expect('defect' in notAZip).toBe(false);

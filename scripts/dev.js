@@ -223,7 +223,7 @@ const esbuildCommon = {
   platform: 'node',
   target: 'node24',
   format: 'cjs',
-  external: ['electron', 'better-sqlite3', 'node-pty', 'sherpa-onnx-node', 'sqlite-vec', '@huggingface/transformers', 'koffi'],
+  external: ['electron', 'better-sqlite3', 'node-pty', 'sherpa-onnx-node', 'sqlite-vec', '@huggingface/transformers', 'koffi', 'libheif-js'],
   conditions: ['require'],
   define: {
     'MAIN_WINDOW_VITE_DEV_SERVER_URL': JSON.stringify(`http://localhost:${port}`),
@@ -310,6 +310,8 @@ const MAIN_BUNDLES = [
   { label: 'retrieval worker', entry: 'src/main/retrieval/worker/retrieval-worker.ts', outfile: '.vite/build/retrieval-worker.js' },
   // Its checkpoint thread.
   { label: 'retrieval checkpoint thread', entry: 'src/main/retrieval/worker/checkpoint-thread/checkpoint-thread-entry.ts', outfile: '.vite/build/retrieval-checkpoint-thread.js' },
+  // The artifact picture thread: a TIFF or HEIC to the PNG the viewer shows.
+  { label: 'artifact picture thread', entry: 'src/main/artifacts/local/picture/picture-thread-entry.ts', outfile: '.vite/build/artifact-picture-thread.js' },
   // The pty host, its spawn worker and its transcript worker.
   { label: 'pty host', entry: 'src/main/pty/host/pty-host-entry.ts', outfile: '.vite/build/pty-host.js' },
   { label: 'pty host spawn worker', entry: 'src/main/pty/host/spawn-worker/spawn-worker-entry.ts', outfile: '.vite/build/pty-host-spawn-worker.js' },

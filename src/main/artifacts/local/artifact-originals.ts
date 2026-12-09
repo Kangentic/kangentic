@@ -85,13 +85,13 @@ export async function originalFromPath(fileName: unknown, sourcePath: unknown, t
 }
 
 /** A dropped file with no place on disk, as an Original: its bytes came with it, so it holds what one file in memory may. */
-export function originalFromFile(fileName: unknown, dataBase64: unknown): OriginalInput {
+export async function originalFromFile(fileName: unknown, dataBase64: unknown): Promise<OriginalInput> {
   if (typeof fileName !== 'string' || typeof dataBase64 !== 'string') throw new RefusalError('That file could not be read.');
   const bytes = Buffer.from(dataBase64, 'base64');
   if (bytes.length === 0) throw new RefusalError('That file is empty.');
   if (bytes.length > MAX_ARTIFACT_FILE_BYTES) throw new RefusalError('That file is larger than 25 MB.');
   const name = cleanArtifactName(path.basename(fileName, path.extname(fileName))) ?? 'Original';
-  return { name, ...convertFileReporting(fileName, bytes) };
+  return { name, ...(await convertFileReporting(fileName, bytes)) };
 }
 
 /** Which kind of link this is, or a refusal for one that is not a web address. */
