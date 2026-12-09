@@ -41,6 +41,7 @@ import {
   CANVAS_PADDING,
   acceptBoardHeight,
   boardTops,
+  clampPan,
   clampZoom,
   columnWidth,
   initialView,
@@ -71,7 +72,10 @@ const layer = document.getElementById('layer') as HTMLDivElement;
 const documentFrame = document.getElementById('document') as HTMLIFrameElement;
 
 // A narrower view (Split, a smaller window) moves the right edge Play is pinned to.
-new ResizeObserver(() => pinActionsInView()).observe(canvas);
+new ResizeObserver(() => {
+  reclampView();
+  pinActionsInView();
+}).observe(canvas);
 
 /** A PDF fills the view in Chromium's own viewer, so the canvas keys and view commands do nothing. */
 function pageShowing(): boolean {
@@ -161,11 +165,34 @@ function next(): Promise<ViewerEvent[]> {
 // The view
 // ---------------------------------------------------------------------------
 
-function applyView(nextView: ViewState): void {
-  view = { x: nextView.x, y: nextView.y, zoom: clampZoom(nextView.zoom) };
+/** The boards and their padding at 100%, as `layoutBoards` last sized the layer. */
+let contentSize = { width: 0, height: 0 };
+/**
+ * A view the renderer restored. It is set before the boards report their
+ * heights, so the pan limit is taken again from it as they grow, until the
+ * user moves the view.
+ */
+let restoreTarget: ViewState | null = null;
+
+function applyView(nextView: ViewState, origin: 'user' | 'restore' = 'user'): void {
+  restoreTarget = origin === 'restore' ? { ...nextView } : null;
+  const zoomed = { x: nextView.x, y: nextView.y, zoom: clampZoom(nextView.zoom) };
+  // A canvas has an edge: the view stops where the boards end.
+  view = clampPan(zoomed, contentSize.width, contentSize.height, canvas.clientWidth, canvas.clientHeight);
   layer.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.zoom})`;
   pinActionsInView();
   emit({ type: 'view', x: view.x, y: view.y, zoom: view.zoom });
+}
+
+/** Take the pan limit again after the boards or the view changed size. */
+function reclampView(): void {
+  if (pageShowing()) return;
+  if (restoreTarget) {
+    applyView(restoreTarget, 'restore');
+    return;
+  }
+  const clamped = clampPan(view, contentSize.width, contentSize.height, canvas.clientWidth, canvas.clientHeight);
+  if (clamped.x !== view.x || clamped.y !== view.y) applyView(clamped);
 }
 
 /** Room kept between a pinned Play and the canvas's right edge, in screen pixels. */
@@ -206,8 +233,10 @@ function layoutBoards(): void {
   });
   const lastIndex = mounted.length - 1;
   const bottom = lastIndex >= 0 ? tops[lastIndex] + BOARD_HEADER_HEIGHT + mounted[lastIndex].growth.height : 0;
-  layer.style.width = `${width + CANVAS_PADDING * 2}px`;
-  layer.style.height = `${bottom + CANVAS_PADDING}px`;
+  contentSize = { width: width + CANVAS_PADDING * 2, height: bottom + CANVAS_PADDING };
+  layer.style.width = `${contentSize.width}px`;
+  layer.style.height = `${contentSize.height}px`;
+  reclampView();
   pinActionsInView();
   // A board that grew moves the boards below it, and a badge kept inside its board.
   renderAllMarks();
@@ -338,6 +367,8 @@ function clearArtifact(): void {
   layer.replaceChildren();
   mounted = [];
   liveBoard = null;
+  contentSize = { width: 0, height: 0 };
+  restoreTarget = null;
   // The renderer sends the marks for what loads next once it hears `loaded`.
   marks = [];
   markGesture = null;
@@ -671,7 +702,9 @@ async function show(request: unknown): Promise<ViewerShowResult> {
   const onlyBoard = boards.length === 1;
   mounted = boards.map((board, index) => mountBoard(board, index, folderUrl, onlyBoard));
   layoutBoards();
-  applyView(sanitizeView(request.view) ?? homeView());
+  const restored = sanitizeView(request.view);
+  if (restored) applyView(restored, 'restore');
+  else applyView(homeView());
   canvas.focus({ preventScroll: true });
   emit({ type: 'loaded', version, kind, boards: boards.length });
   return { ok: true, kind, boards: boards.length };
@@ -816,7 +849,7 @@ const viewerApi: ViewerCommands = Object.freeze({
   setView: (value: unknown): boolean => {
     const nextView = sanitizeView(value);
     if (!nextView || pageShowing()) return false;
-    applyView(nextView);
+    applyView(nextView, 'restore');
     return true;
   },
   reset: (): void => {
