@@ -1,4 +1,6 @@
 import fs from 'node:fs';
+import { msg } from '@lingui/core/runtime-macro';
+import { translateText } from '../../../i18n/main-i18n';
 import { identifyDroidUserSetupFailure } from './startup-failure';
 import type { UserSetupMatch } from '../../../../shared/error-reporting/user-configuration-error';
 import { DroidDetector } from './detector';
@@ -254,13 +256,12 @@ export class DroidAdapter implements AgentAdapter {
    * otherwise spin forever - declare an unavailable affordance pointing
    * users at the in-TUI surfaces. See docs/integrations/agents/droid.md.
    */
-  readonly liveTelemetryUnsupported: AgentLiveTelemetryUnsupported = {
-    unavailableLabel: 'Telemetry: TUI only',
-    unavailableTitle:
-      'Droid does not stream live telemetry to Kangentic.\n' +
-      'Run /cost or /context inside the Droid TUI to see model, tokens, and cost.\n' +
-      'Tracked upstream: Factory-AI/factory (see docs/integrations/agents/droid.md).',
-  };
+  get liveTelemetryUnsupported(): AgentLiveTelemetryUnsupported {
+    return {
+      unavailableLabel: translateText(msg`Telemetry: TUI only`),
+      unavailableTitle: translateText(msg`Droid does not stream live telemetry to Kangentic.\nRun /cost or /context inside the Droid TUI to see model, tokens, and cost.\nTracked upstream: Factory-AI/factory (see docs/integrations/agents/droid.md).`),
+    };
+  }
 
   /**
    * Delivers the Kangentic MCP token to the Droid process. The project's

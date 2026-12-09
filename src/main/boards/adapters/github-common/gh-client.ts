@@ -1,4 +1,6 @@
 import which from 'which';
+import { msg } from '@lingui/core/runtime-macro';
+import { translateText } from '../../../i18n/main-i18n';
 import { execFileAsync } from '../../../utility-process/off-main-exec';
 import { childProcessEnv } from '../../../shared/child-env';
 import type { ExternalIssue } from '../../../../shared/types';
@@ -857,14 +859,14 @@ export class GitHubImporter {
   async checkAuth(): Promise<{ authenticated: boolean; error?: string }> {
     const ghPath = await this.detect();
     if (!ghPath) {
-      return { authenticated: false, error: 'gh CLI not found. Install it from https://cli.github.com' };
+      return { authenticated: false, error: translateText(msg`gh CLI not found. Install it from https://cli.github.com`) };
     }
     try {
       await execGh(ghPath, ['auth', 'status'], { timeout: COMMAND_TIMEOUT });
       return { authenticated: true };
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
-      return { authenticated: false, error: `gh CLI not authenticated. Run: gh auth login\n${message}` };
+      return { authenticated: false, error: `${translateText(msg`gh CLI not authenticated. Run: gh auth login`)}\n${message}` };
     }
   }
 
@@ -1368,7 +1370,7 @@ export class GitHubImporter {
   /** Check if gh CLI has the project scope for GitHub Projects access. */
   async checkProjectScope(): Promise<{ hasScope: boolean; error?: string }> {
     const ghPath = await this.detect();
-    if (!ghPath) return { hasScope: false, error: 'gh CLI not found' };
+    if (!ghPath) return { hasScope: false, error: translateText(msg`gh CLI not found`) };
     try {
       // Try listing projects for current user - will fail if no project scope
       await execGh(ghPath, ['project', 'list', '--owner', '@me', '--limit', '1', '--format', 'json'], { timeout: COMMAND_TIMEOUT });
@@ -1376,7 +1378,7 @@ export class GitHubImporter {
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       if (message.includes('scope') || message.includes('permission') || message.includes('401')) {
-        return { hasScope: false, error: 'GitHub Projects requires the "project" scope. Run: gh auth refresh -s project' };
+        return { hasScope: false, error: translateText(msg`GitHub Projects requires the "project" scope. Run: gh auth refresh -s project`) };
       }
       // If it fails for another reason (e.g., no projects), that's fine
       return { hasScope: true };

@@ -1,11 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import {
-  COMMAND_TERMINAL_BASE_TITLE,
   COMMAND_TERMINAL_NAME_MAX_LENGTH,
   commandTerminalSlotNumber,
   commandTerminalTitle,
   normalizeCommandTerminalName,
 } from '../../src/shared/command-terminal/command-terminal-name';
+import { englishText } from '../../src/shared/i18n/english';
+import type { TextTranslator } from '../../src/shared/i18n/text';
 
 /**
  * A user's rename is normalized in ONE place: main stores what this returns,
@@ -13,6 +14,14 @@ import {
  * never disagree about what "Command Terminal 2" or a blank entry means.
  */
 describe('normalizeCommandTerminalName', () => {
+  it('clears the name for the default title typed in English or in the UI language', () => {
+    const translate: TextTranslator = (text, values) => englishText(text, values).replace('Command Terminal', 'Befehlsterminal');
+
+    expect(normalizeCommandTerminalName('Befehlsterminal 2', 'slot-2', translate)).toBeNull();
+    expect(normalizeCommandTerminalName('Command Terminal 2', 'slot-2', translate)).toBeNull();
+    expect(normalizeCommandTerminalName('Befehlsterminal 3', 'slot-2', translate)).toBe('Befehlsterminal 3');
+  });
+
   it('puts the name on one line and trims it', () => {
     expect(normalizeCommandTerminalName('  Fix\n the   parser\t ', 'slot-1')).toBe('Fix the parser');
   });
@@ -62,7 +71,7 @@ describe('commandTerminalTitle', () => {
 
   it('keeps numbers stable across a sparse slot set', () => {
     // Closing slot 2 of 3 must leave "1" and "3", not renumber the survivors.
-    expect(['slot-1', 'slot-3'].map(commandTerminalTitle)).toEqual([
+    expect(['slot-1', 'slot-3'].map((slot) => commandTerminalTitle(slot))).toEqual([
       'Command Terminal 1',
       'Command Terminal 3',
     ]);
@@ -72,7 +81,7 @@ describe('commandTerminalTitle', () => {
     // Main learns the slot from the renderer at spawn, so a session spawned
     // without one is real, not defensive padding. It must not print "NaN".
     for (const slot of [null, undefined, '', 'slot-', 'slot-abc', 'not-a-slot']) {
-      expect(commandTerminalTitle(slot)).toBe(COMMAND_TERMINAL_BASE_TITLE);
+      expect(commandTerminalTitle(slot)).toBe('Command Terminal');
     }
   });
 });

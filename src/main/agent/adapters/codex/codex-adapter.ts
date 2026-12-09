@@ -1,3 +1,5 @@
+import { msg } from '@lingui/core/runtime-macro';
+import { translateText } from '../../../i18n/main-i18n';
 import { codexNamesMissingConversation, codexNamesStartupScreen, codexStartupScreenWaitsOnUser, describeCodexStartupFailure, identifyCodexUserSetupFailure } from './startup-failure';
 import type { UserSetupMatch } from '../../../../shared/error-reporting/user-configuration-error';
 import { CodexDetector } from './detector';
@@ -91,12 +93,14 @@ export class CodexAdapter implements AgentAdapter {
    * is never touched. See command-builder.ts for where `disableApps`
    * becomes the CLI flag.
    */
-  readonly launchOptions: readonly AgentLaunchOptionInfo[] = [{
-    id: 'disableApps',
-    label: 'Disable ChatGPT Apps',
-    description: "Skips Codex's optional ChatGPT Apps connector, which can hang startup. Doesn't touch your global config.",
-    default: false,
-  }];
+  get launchOptions(): readonly AgentLaunchOptionInfo[] {
+    return [{
+      id: 'disableApps',
+      label: translateText(msg`Disable ChatGPT Apps`),
+      description: translateText(msg`Skips Codex's optional ChatGPT Apps connector, which can hang startup. Doesn't touch your global config.`),
+      default: false,
+    }];
+  }
 
   private readonly detector = new CodexDetector();
   private readonly commandBuilder = new CodexCommandBuilder();

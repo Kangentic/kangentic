@@ -61,6 +61,7 @@ import { CommandTerminalLayerProvider } from './command-terminal-context';
 import { COMMAND_TERMINAL_FLOOR, commandTerminalAreaMinWidth, commandTerminalGridMinimum } from './command-terminal-grid-fit';
 import { PanelWidthContext, type PanelWidthChange } from './panel-edge-push';
 import { planCommandWindowReconciliation } from './command-window-reconcile';
+import { translateText } from '../../i18n/translate';
 import { MAX_COMMAND_TERMINALS, commandTerminalSlotId, commandTerminalTitle } from '../../../shared/command-terminal/command-terminal-name';
 import { resolveProjectRoot } from '../../../shared/git/git-utils';
 import { selectLiveCommandTerminalSlots, transientKey } from '../../stores/session-store/transient-session-slice';
@@ -199,7 +200,7 @@ function openCommandTerminalWindowInSlot(slot: string): string {
     kind: 'command-terminal',
     anchor: slot,
     sessionId: null,
-    title: commandTerminalTitle(slot),
+    title: commandTerminalTitle(slot, translateText),
     // Always flat, not just on restore. A terminal-hosting window must never
     // animate in: the entrance is a `scale()` transform, which does NOT change
     // the border box (so ResizeObserver stays silent) but DOES change

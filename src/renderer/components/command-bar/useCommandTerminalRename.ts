@@ -14,6 +14,7 @@ import { i18n } from '@lingui/core';
 import { msg } from '@lingui/core/runtime-macro';
 import { useSessionStore } from '../../stores/session-store';
 import { useToastStore } from '../../stores/toast-store';
+import { translateText } from '../../i18n/translate';
 import { commandTerminalDisplayName, normalizeCommandTerminalName } from '../../../shared/command-terminal/command-terminal-name';
 import { ipcFailureToastFields } from '../../lib/ipc-error';
 
@@ -60,7 +61,7 @@ export function useCommandTerminalRename(sessionId: string | null, slot: string)
   const commit = useCallback((value: string, byKey: boolean) => {
     setEditing(false);
     if (!sessionId) return;
-    const next = normalizeCommandTerminalName(value, slot);
+    const next = normalizeCommandTerminalName(value, slot, translateText);
     if (next === label && (!byKey || namedByUser)) return;
     setPending({ label: next });
     window.electronAPI.sessions.renameTransient(sessionId, next)
@@ -82,7 +83,7 @@ export function useCommandTerminalRename(sessionId: string | null, slot: string)
 
   return {
     label,
-    displayName: commandTerminalDisplayName(label, slot),
+    displayName: commandTerminalDisplayName(label, slot, translateText),
     editing,
     disabledReason: sessionId ? null : i18n._(msg`Available once the terminal starts`),
     startEditing,

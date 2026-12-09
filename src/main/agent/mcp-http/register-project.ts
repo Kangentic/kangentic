@@ -28,6 +28,7 @@ import fs from 'node:fs';
 import type { IpcContext } from '../../ipc/ipc-context';
 import type { AppConfig, Project, ValueLocation } from '../../../shared/types';
 import { RefusalError } from '../../../shared/error-reporting/refusal';
+import { englishText } from '../../../shared/i18n/english';
 import { isGitRepo } from '../../git/git-checks';
 import { isKangenticWorktree } from '../../git/kangentic-worktree-path';
 import { runGitWithTimeout } from '../../git/git-spawn';
@@ -171,7 +172,7 @@ async function registerHere(
     const boardWarnings: string[] = [];
     let boardSource: RegisterProjectOutcome['board']['source'] = 'default columns';
     if (fs.existsSync(path.join(folder, TEAM_FILE))) {
-      const applied = context.boardConfigManager.applyConfig(project.id, folder);
+      const applied = context.boardConfigManager.applyConfig(project.id, folder, englishText);
       boardWarnings.push(...applied.warnings);
       if (applied.applied) boardSource = 'kangentic.json';
     }

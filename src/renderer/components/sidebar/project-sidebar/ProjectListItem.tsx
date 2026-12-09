@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect, memo } from 'react';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
+import { SORTABLE_ATTRIBUTES } from '../../../utils/dnd-accessibility';
 import { useShallow } from 'zustand/react/shallow';
 import { Ellipsis } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
@@ -85,7 +86,7 @@ function ProjectListItemImpl({
     transform,
     transition,
     isDragging,
-  } = useSortable({ id: project.id });
+  } = useSortable({ id: project.id, attributes: SORTABLE_ATTRIBUTES });
 
   const [editName, setEditName] = useState(project.name);
   const renameInputRef = useRef<HTMLInputElement>(null);

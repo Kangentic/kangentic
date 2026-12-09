@@ -1,5 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { msg } from '@lingui/core/runtime-macro';
+import { translateText } from '../../../i18n/main-i18n';
 import { ensureLocalGitExcludes } from '../../shared/git-exclude';
 import { kangenticMcpServer } from '../../shared/kangentic-mcp-server';
 import { WSL_MCP_TOKEN_ENV } from '../../shared/wsl-hook-transport';
@@ -126,7 +128,7 @@ export function writeKimiProjectMcpConfig(directory: string, entry: JsonObject):
 export function kimiProjectMcpConfigProblem(directory: string): string | null {
   const configPath = configPathOf(directory);
   return readConfig(configPath).kind === 'unusable'
-    ? `${configPath} is not JSON Kangentic can add its server to`
+    ? translateText(msg`${{ configPath }} is not JSON Kangentic can add its server to`)
     : null;
 }
 

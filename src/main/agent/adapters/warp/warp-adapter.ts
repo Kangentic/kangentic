@@ -1,3 +1,5 @@
+import { msg } from '@lingui/core/runtime-macro';
+import { translateText } from '../../../i18n/main-i18n';
 import { identifyWarpUserSetupFailure } from './startup-failure';
 import type { UserSetupMatch } from '../../../../shared/error-reporting/user-configuration-error';
 import { WarpDetector } from './version-detector';
@@ -83,12 +85,12 @@ export class WarpAdapter implements AgentAdapter {
    * status file, hook or stream format is documented
    * (https://docs.warp.dev/reference/cli/cli).
    */
-  readonly liveTelemetryUnsupported: AgentLiveTelemetryUnsupported = {
-    unavailableLabel: 'Telemetry: none',
-    unavailableTitle:
-      'Oz CLI does not report live telemetry to Kangentic.\n'
-      + 'Its own output in the terminal shows what the run did.',
-  };
+  get liveTelemetryUnsupported(): AgentLiveTelemetryUnsupported {
+    return {
+      unavailableLabel: translateText(msg`Telemetry: none`),
+      unavailableTitle: translateText(msg`Oz CLI does not report live telemetry to Kangentic.\nIts own output in the terminal shows what the run did.`),
+    };
+  }
 
   private readonly detector = new WarpDetector();
 

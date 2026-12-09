@@ -2,6 +2,8 @@ import { identifyCursorUserSetupFailure } from './startup-failure';
 import type { UserSetupMatch } from '../../../../shared/error-reporting/user-configuration-error';
 import fs from 'node:fs';
 import path from 'node:path';
+import { msg } from '@lingui/core/runtime-macro';
+import { translateText } from '../../../i18n/main-i18n';
 import { execAsync, execFileAsync } from '../../../utility-process/off-main-exec';
 import { AgentDetector } from '../../shared/agent-detector';
 import { DiscoveryWarmup, SPAWN_DISCOVERY_SETTLE_MS } from '../../shared/discovery-warmup';
@@ -587,9 +589,9 @@ export class CursorAdapter implements AgentAdapter {
    * without Kangentic's tools.
    */
   kangenticMcpBlockedReason(workingDirectory: string): string | null {
-    const problem = cursorProjectMcpConfigProblem(workingDirectory);
-    if (!problem) return null;
-    return `${this.displayName} cannot load Kangentic's tools here: ${problem}. Fix or remove it, then close Settings to retry.`;
+    const configPath = cursorProjectMcpConfigProblem(workingDirectory);
+    if (!configPath) return null;
+    return translateText(msg`${{ agentName: this.displayName }} cannot load Kangentic's tools here: ${{ configPath }} is not JSON Kangentic can add its server to. Fix or remove it, then close Settings to retry.`);
   }
 
   /**

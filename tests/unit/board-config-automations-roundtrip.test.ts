@@ -33,6 +33,7 @@ const { planColumnAutomations, fileHoldsUnreadableAutomations } = await import('
 const { CURRENT_VERSION, fileFormatVersionFor, migrateBoardColumnFields, newerFormatReason } = await import('../../src/main/config/board-config/config-helpers');
 
 import { openTestDatabase } from './helpers/test-database';
+import { englishText } from '../../src/shared/i18n/english';
 
 describe('kangentic.json automations round-trip', () => {
   const openDatabases: DatabaseType.Database[] = [];
@@ -995,7 +996,7 @@ describe('kangentic.json automations round-trip', () => {
       const { warnings, applied } = applyBoardConfigToDb('p1', JSON.parse(JSON.stringify(newer)) as BoardConfig);
 
       expect(applied).toBe(true);
-      expect(warnings).toContain(newerFormatReason(CURRENT_VERSION + 1));
+      expect(warnings).toContain(englishText(newerFormatReason(CURRENT_VERSION + 1)));
       expect(columnNamed(build(), 'Executing')?.color).toBe('#123456');
     });
   });

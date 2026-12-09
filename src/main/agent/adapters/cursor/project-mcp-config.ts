@@ -102,15 +102,13 @@ export function writeCursorProjectMcpConfig(
 }
 
 /**
- * Why `writeCursorProjectMcpConfig` would leave `<directory>` without
- * Kangentic's entry, or null when it would not: the folder's `.cursor/mcp.json`
- * is one Kangentic cannot merge into.
+ * The config file that would make `writeCursorProjectMcpConfig` leave
+ * `<directory>` without Kangentic's entry, or null when it would not: the
+ * folder's `.cursor/mcp.json` is one Kangentic cannot merge into.
  */
 export function cursorProjectMcpConfigProblem(directory: string): string | null {
   const configPath = configPathOf(directory);
-  return readConfig(configPath).kind === 'unusable'
-    ? `${configPath} is not JSON Kangentic can add its server to`
-    : null;
+  return readConfig(configPath).kind === 'unusable' ? configPath : null;
 }
 
 /**

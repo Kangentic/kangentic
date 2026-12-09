@@ -1,3 +1,4 @@
+import { msg } from '@lingui/core/runtime-macro';
 import {
   TRELLO_API_BASE,
   TRELLO_CARD_FIELDS,
@@ -23,13 +24,14 @@ import {
   type FileAttachmentRef,
 } from '../../shared';
 import { RefusalError } from '../../../../shared/error-reporting/refusal';
+import { englishText } from '../../../../shared/i18n/english';
 import type { TrelloBoardSummary } from '../../../../shared/types';
 
 /** HTTP request timeout in milliseconds. Matches the downloadFile helper. */
 const REQUEST_TIMEOUT_MS = 30_000;
 
 /** The message every "not connected" path shows, so the banner's Connect Trello button applies. */
-export const TRELLO_NOT_CONNECTED_MESSAGE = 'Not connected to Trello. Click "Connect Trello" to connect.';
+export const TRELLO_NOT_CONNECTED_MESSAGE = msg`Not connected to Trello. Click "Connect Trello" to connect.`;
 
 /** Which half of a credential Trello refused, read from its 401 text. */
 export type TrelloCredentialField = 'apiKey' | 'token';
@@ -291,7 +293,7 @@ export class TrelloClient {
 
   private async requireCredential(): Promise<{ credential: TrelloCredential; version: number }> {
     const { credential, version } = await this.loadCredentialEntry();
-    if (!credential) throw new RefusalError(TRELLO_NOT_CONNECTED_MESSAGE);
+    if (!credential) throw new RefusalError(englishText(TRELLO_NOT_CONNECTED_MESSAGE));
     return { credential, version };
   }
 

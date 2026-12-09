@@ -13,6 +13,7 @@ import {
   prerequisiteToCheckCli,
   registerSourceUrlParser,
 } from '../../shared';
+import { translateText } from '../../../i18n/main-i18n';
 import { isNoAnswerStatus, networkCode } from '../../shared/network-error';
 import type { ParsedIssueLink } from '../../../../shared/issue-links/issue-reference';
 import { RefusalError } from '../../../../shared/error-reporting/refusal';
@@ -63,7 +64,7 @@ export class LinearAdapter implements BoardAdapter {
 
   async checkPrerequisites(): Promise<PrerequisiteResult> {
     if (!(await this.client.hasCredential())) {
-      return { cliOk: true, authOk: false, message: NOT_CONNECTED_MESSAGE };
+      return { cliOk: true, authOk: false, message: translateText(NOT_CONNECTED_MESSAGE) };
     }
     try {
       await this.client.getViewer();

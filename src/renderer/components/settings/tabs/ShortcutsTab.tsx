@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { DndContext, closestCenter, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { SortableContext, verticalListSortingStrategy, arrayMove } from '@dnd-kit/sortable';
+import { DND_ACCESSIBILITY } from '../../../utils/dnd-accessibility';
 import { Plus, Hammer } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useBoardStore } from '../../../stores/board-store';
@@ -396,7 +397,7 @@ export function ShortcutsTab() {
         description={t`Custom commands in the task window's header and menu.`}
         searchIds={['shortcuts']}
       >
-      <DndContext key={hmrGeneration} sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+      <DndContext accessibility={DND_ACCESSIBILITY} key={hmrGeneration} sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
         <SortableContext items={sortableIds} strategy={verticalListSortingStrategy}>
             {rows.map((action) => {
               const open = draft?.id === action.id ? draft : null;

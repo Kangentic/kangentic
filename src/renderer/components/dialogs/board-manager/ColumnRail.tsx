@@ -16,6 +16,7 @@ import {
   arrayMove,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
+import { DND_ACCESSIBILITY, SORTABLE_ATTRIBUTES } from '../../../utils/dnd-accessibility';
 import { Tooltip } from '../../Tooltip';
 import { IsolatedIcon } from '../../IsolatedBadge';
 import { RegistryIcon, useSwimlaneIconName } from '../../../utils/swimlane-icons';
@@ -87,6 +88,7 @@ function ColumnRailRow({ row, active, sortable, onSelect }: {
   const agentOverrideLabel = row.agentOverrideLabel;
   const automationCount = row.automationCount;
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    attributes: SORTABLE_ATTRIBUTES,
     id: row.id,
     disabled: !sortable,
   });
@@ -282,6 +284,7 @@ export function ColumnRail({
           <ColumnRailRow row={todoRow} active={todoRow.id === activeId} sortable={false} onSelect={onSelect} />
         )}
         <DndContext
+          accessibility={DND_ACCESSIBILITY}
           key={hmrGeneration}
           sensors={sensors}
           collisionDetection={closestCenter}

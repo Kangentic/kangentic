@@ -1,3 +1,7 @@
+import { msg } from '@lingui/core/runtime-macro';
+import { englishText } from '../i18n/english';
+import type { TextTranslator } from '../i18n/text';
+
 /**
  * How a Command Terminal names itself, in ONE place because two processes render
  * it: the renderer draws the window's title bar, and main writes the Agent
@@ -28,8 +32,6 @@
  * rule holds everywhere else - nothing renumbers because a sibling opened or
  * closed.
  */
-
-export const COMMAND_TERMINAL_BASE_TITLE = 'Command Terminal';
 
 /**
  * How many Command Terminals one project may run at once. Main owns the cap and
@@ -68,10 +70,15 @@ export function isCommandTerminalSlotId(slot: string): boolean {
     && slot === commandTerminalSlotId(slotNumber);
 }
 
-/** Display title for a Command Terminal window or monitor row. */
-export function commandTerminalTitle(slot: string | null | undefined): string {
+/**
+ * Display title for a Command Terminal window or monitor row. A user's reader passes its
+ * process's `translateText`; an agent's takes the English default.
+ */
+export function commandTerminalTitle(slot: string | null | undefined, translate: TextTranslator = englishText): string {
   const slotNumber = commandTerminalSlotNumber(slot);
-  return slotNumber === null ? COMMAND_TERMINAL_BASE_TITLE : `${COMMAND_TERMINAL_BASE_TITLE} ${slotNumber}`;
+  return slotNumber === null
+    ? translate(msg`Command Terminal`)
+    : translate(msg`Command Terminal ${{ slotNumber }}`);
 }
 
 /**
@@ -80,9 +87,13 @@ export function commandTerminalTitle(slot: string | null | undefined): string {
  * title bar, the Agent Monitor row, a phone's snapshot and start answer, and the
  * push notification, so all of them print the same words.
  */
-export function commandTerminalDisplayName(label: string | null | undefined, slot: string | null | undefined): string {
+export function commandTerminalDisplayName(
+  label: string | null | undefined,
+  slot: string | null | undefined,
+  translate: TextTranslator = englishText,
+): string {
   const trimmed = label?.trim();
-  return trimmed ? trimmed : commandTerminalTitle(slot);
+  return trimmed ? trimmed : commandTerminalTitle(slot, translate);
 }
 
 /** The longest name a user may give a terminal, as the mobile device name's cap. */
@@ -91,11 +102,15 @@ export const COMMAND_TERMINAL_NAME_MAX_LENGTH = 64;
 /**
  * The name a user's rename stores: on one line, trimmed, and cut to
  * `COMMAND_TERMINAL_NAME_MAX_LENGTH`. Null clears the name, for an empty entry
- * and for the slot's own title, so typing "Command Terminal 2" back in is the
- * same as clearing it. Main applies it, and the name field applies it to decide
+ * and for the slot's own title, in English or the language `translate` speaks, so
+ * typing "Command Terminal 2" back in is the same as clearing it. Main applies it, and the name field applies it to decide
  * whether a commit changed anything.
  */
-export function normalizeCommandTerminalName(raw: string | null | undefined, slot: string | null | undefined): string | null {
+export function normalizeCommandTerminalName(
+  raw: string | null | undefined,
+  slot: string | null | undefined,
+  translate: TextTranslator = englishText,
+): string | null {
   const line = (raw ?? '')
     .replace(/\s+/g, ' ')
     .trim()
@@ -104,7 +119,7 @@ export function normalizeCommandTerminalName(raw: string | null | undefined, slo
     // half it leaves, which would draw as a replacement character.
     .replace(/[\uD800-\uDBFF]$/, '')
     .trim();
-  if (!line || line === commandTerminalTitle(slot)) return null;
+  if (!line || line === commandTerminalTitle(slot) || line === commandTerminalTitle(slot, translate)) return null;
   return line;
 }
 

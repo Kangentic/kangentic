@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { msg } from '@lingui/core/runtime-macro';
 import { ipcMain } from 'electron';
 import { IPC } from '../../../shared/ipc-channels';
 import { getProjectDb } from '../../db/database';
@@ -13,6 +14,7 @@ import { AttachmentRepository } from '../../db/repositories/attachment-repositor
 import { BacklogAttachmentRepository } from '../../db/repositories/backlog-attachment-repository';
 import { SessionRepository } from '../../db/repositories/session-repository';
 import { cleanupTaskResources, createTransitionEngine, getProjectRepos, ensureTaskWorktree, ensureTaskBranchCheckout, notifySpawnBlocked, spawnAgent, openAttachmentFile } from '../helpers';
+import { translateText } from '../../i18n/main-i18n';
 import { isAbortError } from '../../shared/abort-utils';
 import { createProgressCallback, clearSpawnProgress } from '../../transition-engine/spawn-progress';
 import { resolveProjectContext } from '../helpers/project-repos';
@@ -580,7 +582,7 @@ export function registerBacklogHandlers(context: IpcContext): void {
   ipcMain.handle(IPC.BACKLOG_IMPORT_CHECK_CLI, async (_, source: ExternalSource, repository?: string) => {
     const adapter = boardRegistry.get(source);
     if (!adapter) {
-      return { available: false, authenticated: false, error: `Unsupported source: ${source}` };
+      return { available: false, authenticated: false, error: translateText(msg`Unsupported source: ${{ source }}`) };
     }
     return adapter.checkCli(typeof repository === 'string' ? repository : undefined);
   });

@@ -1,6 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import type { MessageDescriptor } from '@lingui/core';
+import { msg } from '@lingui/core/runtime-macro';
 import { gitAt } from '../../git/git-client';
+import { translateText } from '../../i18n/main-i18n';
 import { IPC } from '../../../shared/ipc-channels';
 import { TaskRepository } from '../../db/repositories/task-repository';
 import { WorktreeManager, GitQueuePriority, prepareStaleWorktreeForCreation, type GitWaitProgress, type WorktreeCreateResult, type WorktreeSetup } from '../../git/worktree-manager';
@@ -384,12 +387,19 @@ export function notifySpawnWarning(
   );
 }
 
-/** User-facing phrase per toast-worthy failure class. */
-const FETCH_FAILURE_PHRASES: Partial<Record<FetchFailureReason, string>> = {
-  timeout: 'fetch timed out',
-  auth: 'authentication failed',
-  network: 'network unreachable',
-};
+/** The toast for a base that could not be fetched, or null for a failure class that only notes. */
+function fetchFailureMessage(reason: FetchFailureReason, taskTitle: string, baseBranch: string): MessageDescriptor | null {
+  switch (reason) {
+    case 'timeout':
+      return msg`"${{ taskTitle }}": could not fetch latest "${{ baseBranch }}" from origin (fetch timed out). Starting from the last fetched state.`;
+    case 'auth':
+      return msg`"${{ taskTitle }}": could not fetch latest "${{ baseBranch }}" from origin (authentication failed). Starting from the last fetched state.`;
+    case 'network':
+      return msg`"${{ taskTitle }}": could not fetch latest "${{ baseBranch }}" from origin (network unreachable). Starting from the last fetched state.`;
+    default:
+      return null;
+  }
+}
 
 /**
  * Build the fetchIfStale outcome observer for a spawn path fetching
@@ -413,12 +423,12 @@ function makeBaseFetchOutcomeHandler(
     const { reason } = outcome;
     if (reason === 'abort' || reason === 'no-remote' || reason === 'branch-missing') return;
     setSpawnStaleNote(context.mainWindow, task.id, 'base fetch failed', probeGeneration);
-    const phrase = FETCH_FAILURE_PHRASES[reason];
-    if (!phrase) return;
+    const message = fetchFailureMessage(reason, task.title, baseBranch);
+    if (!message) return;
     notifySpawnWarning(
       context,
       task,
-      `"${task.title}": could not fetch latest '${baseBranch}' from origin (${phrase}). Starting from the last fetched state.`,
+      translateText(message),
       projectId,
       reason,
     );
@@ -870,7 +880,7 @@ function reportBackgroundSetupFailure(context: IpcContext, task: Task, error: un
   notifySpawnWarning(
     context,
     task,
-    shortenForNotice(firstLine || 'The setup script failed.', 200),
+    shortenForNotice(firstLine || translateText(msg`The setup script failed.`), 200),
     projectId,
     `setup-script-failed:${task.id}`,
     'setup-script-failed',

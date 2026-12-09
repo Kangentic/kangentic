@@ -30,7 +30,9 @@ import {
   withBackoff,
   type DownloadedAttachment,
 } from '../../shared';
+import { notConnectedMessage } from '../../shared/connect-messages';
 import { RefusalError } from '../../../../shared/error-reporting/refusal';
+import { englishText } from '../../../../shared/i18n/english';
 
 /** HTTP timeout for one GraphQL request. Matches the downloadFile helper. */
 const REQUEST_TIMEOUT_MS = 30_000;
@@ -38,7 +40,7 @@ const REQUEST_TIMEOUT_MS = 30_000;
 /** Paging walks whose cursors the client keeps, one per team and watermark. */
 const CURSOR_CACHE_MAX_WALKS = 16;
 
-export const NOT_CONNECTED_MESSAGE = 'Not connected to Linear.';
+export const NOT_CONNECTED_MESSAGE = notConnectedMessage('Linear');
 
 export interface LinearViewer {
   id: string;
@@ -406,7 +408,7 @@ export class LinearClient {
   /** The stored credential, with an OAuth access token renewed when it is about to expire. */
   private async freshCredential(): Promise<LinearCredential> {
     const credential = await this.getCredential();
-    if (!credential) throw new RefusalError(NOT_CONNECTED_MESSAGE);
+    if (!credential) throw new RefusalError(englishText(NOT_CONNECTED_MESSAGE));
     if (credential.kind !== 'oauth') return credential;
     const expiresAtMs = Date.parse(credential.expiresAt);
     if (Number.isFinite(expiresAtMs) && expiresAtMs - Date.now() >= LINEAR_TOKEN_REFRESH_MARGIN_MS) return credential;

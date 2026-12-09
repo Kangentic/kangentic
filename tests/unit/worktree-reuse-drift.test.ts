@@ -286,7 +286,7 @@ describe('worktree reuse drift probe', () => {
       expect(send).toHaveBeenCalledWith(
         IPC.TASK_SPAWN_WARNING,
         task.id,
-        expect.stringContaining("could not fetch latest 'main' from origin (network unreachable)"),
+        expect.stringContaining('could not fetch latest "main" from origin (network unreachable)'),
         undefined,
         'base-not-refreshed',
       );

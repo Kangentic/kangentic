@@ -7,6 +7,9 @@ import type {
 } from '../../../../shared/types';
 import type { ParsedIssueLink } from '../../../../shared/issue-links/issue-reference';
 import { RefusalError, SignInRefusedError } from '../../../../shared/error-reporting/refusal';
+import { englishText } from '../../../../shared/i18n/english';
+import { translateText } from '../../../i18n/main-i18n';
+import { notConnectedMessage, rejectedTokenMessage } from '../../shared/connect-messages';
 import { isNoAnswerStatus, networkCode } from '../../shared/network-error';
 import {
   type AdapterStatus,
@@ -52,7 +55,7 @@ import {
 registerSourceUrlParser('gitlab', { parse: parseGitLabUrl, buildLabel: buildGitLabLabel });
 
 /** The line every surface shows when GitLab refuses the saved sign-in and sends no text of its own. */
-const GITLAB_REJECTED_SAVED_TOKEN = 'GitLab rejected the saved token.';
+const GITLAB_REJECTED_SAVED_TOKEN = rejectedTokenMessage('GitLab');
 
 /** A project or group's upload, as a full link on its server: `<base>/<path>/uploads/<secret>/<file>`. */
 const UPLOAD_PATH = /^\/(.+)\/uploads\/([0-9a-f]{16,})\/([^/?#]+)$/;
@@ -71,7 +74,7 @@ export interface GitLabAdapterDependencies {
 function refusalFrom(error: unknown): unknown {
   if (!(error instanceof GitLabHttpError)) return error;
   // The status is read here, not through `isAuthRefusal`: that guard would narrow the rest to `never`.
-  if (error.status === 401) return new SignInRefusedError(error.providerMessage ?? GITLAB_REJECTED_SAVED_TOKEN);
+  if (error.status === 401) return new SignInRefusedError(error.providerMessage ?? englishText(GITLAB_REJECTED_SAVED_TOKEN));
   return new RefusalError(error.providerMessage ?? error.message);
 }
 
@@ -147,17 +150,17 @@ export class GitLabAdapter implements BoardAdapter {
     if (!repository) {
       return Object.keys(credentials).length > 0
         ? { cliOk: true, authOk: true }
-        : { cliOk: true, authOk: false, message: 'Not connected to GitLab.' };
+        : { cliOk: true, authOk: false, message: translateText(notConnectedMessage('GitLab')) };
     }
     const ref = decodeGitLabRepository(repository);
     const credential = credentialForUrl(credentials, `${ref.base}/${ref.path}`);
-    if (!credential) return { cliOk: true, authOk: false, message: `Not connected to ${serverLabel(ref.base)}.` };
+    if (!credential) return { cliOk: true, authOk: false, message: translateText(notConnectedMessage(serverLabel(ref.base))) };
     try {
       await (await this.clientFor(credential)).currentUser();
       return { cliOk: true, authOk: true };
     } catch (error) { // report-ok: a refused sign-in is the answer the Import dialog shows; any other failure is left to the fetch that follows, which reports it
       if (isAuthRefusal(error)) {
-        return { cliOk: true, authOk: false, message: error.providerMessage ?? GITLAB_REJECTED_SAVED_TOKEN };
+        return { cliOk: true, authOk: false, message: error.providerMessage ?? translateText(GITLAB_REJECTED_SAVED_TOKEN) };
       }
       // Anything else (the server is down, a renewal that failed on the network)
       // is not a sign-in problem: let the fetch report it with Retry.
@@ -205,7 +208,7 @@ export class GitLabAdapter implements BoardAdapter {
   private async credentialFor(ref: GitLabSourceRef): Promise<GitLabCredential> {
     const credentials = await this.dependencies.loadCredentials();
     const credential = credentials[ref.base] ?? credentialForUrl(credentials, `${ref.base}/${ref.path}`);
-    if (!credential) throw new RefusalError(`Not connected to ${serverLabel(ref.base)}.`);
+    if (!credential) throw new RefusalError(englishText(notConnectedMessage(serverLabel(ref.base))));
     return credential;
   }
 
@@ -222,7 +225,7 @@ export class GitLabAdapter implements BoardAdapter {
     const credentials = await this.dependencies.loadCredentials();
     const linkUrl = `${lexical.base}/${lexical.path}`;
     const credential = credentialForUrl(credentials, linkUrl);
-    if (!credential) throw new RefusalError(`Not connected to ${serverLabel(lexical.base)}.`);
+    if (!credential) throw new RefusalError(englishText(notConnectedMessage(serverLabel(lexical.base))));
 
     const base = credential.site;
     const path = linkUrl.slice(base.length + 1);

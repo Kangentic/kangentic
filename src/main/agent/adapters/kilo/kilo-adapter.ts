@@ -1,4 +1,6 @@
 import fs from 'node:fs';
+import { msg } from '@lingui/core/runtime-macro';
+import { translateText } from '../../../i18n/main-i18n';
 import { KiloDetector } from './detector';
 import { buildKiloCommand, buildKiloEnv, KILO_KANGENTIC_TOOL_ALLOW } from './command-builder';
 import { abandonKiloServerSession, createKiloServerSession, kiloServerTarget, probeKiloServer } from './remote-client';
@@ -175,12 +177,12 @@ export class KiloAdapter implements AgentAdapter {
    * A local session's plugin writes `status.json`, and the card shows this
    * label only until it names a model. Remote mode runs no plugin.
    */
-  readonly liveTelemetryUnsupported: AgentLiveTelemetryUnsupported = {
-    unavailableLabel: 'Telemetry: TUI only',
-    unavailableTitle:
-      'A local Kilo CLI session reports telemetry once its first turn starts. A remote one never does.\n'
-      + 'The TUI shows the model, context and cost.',
-  };
+  get liveTelemetryUnsupported(): AgentLiveTelemetryUnsupported {
+    return {
+      unavailableLabel: translateText(msg`Telemetry: TUI only`),
+      unavailableTitle: translateText(msg`A local Kilo CLI session reports telemetry once its first turn starts. A remote one never does.\nThe TUI shows the model, context and cost.`),
+    };
+  }
 
   private readonly detector = new KiloDetector();
 

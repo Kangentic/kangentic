@@ -1,3 +1,5 @@
+import type { MessageDescriptor } from '@lingui/core';
+import { msg } from '@lingui/core/runtime-macro';
 import type {
   AutomationConfig,
   AutomationTrigger,
@@ -24,9 +26,18 @@ import {
   systemColumnNeverRuns,
 } from '../../../shared/automations/automation-manifest';
 import { englishText } from '../../../shared/i18n/english';
+import type { TextTranslator } from '../../../shared/i18n/text';
 import { legacyTextMatch, normalizeTextMatch, textMatchCanMatch, unmatchablePattern } from '../../../shared/automations/final-line-match';
 import { uniqueName } from '../../automations/column-message';
-import { isJsonObject, isMalformedList, isNewerFileFormat, legacyKeyReadable, retiredKeyPhrase } from './config-helpers';
+import {
+  collectBoardWarnings,
+  describeVersion,
+  isJsonObject,
+  isMalformedList,
+  isNewerFileFormat,
+  legacyKeyReadable,
+  type BoardWarnings,
+} from './config-helpers';
 
 /**
  * Convert one column's `kangentic.json` entry into the automations it should
@@ -63,6 +74,8 @@ export interface ColumnAutomationReadOptions {
   formatVersion?: unknown;
   /** The project's priority levels, which a row's `filter` names. Defaults to the default levels. */
   priorityLevels?: readonly PriorityLevelName[];
+  /** The language the warnings come back in. Defaults to English. */
+  translate?: TextTranslator;
 }
 
 /**
@@ -138,8 +151,9 @@ export function fileHoldsUnreadableAutomations(
 }
 
 export function planColumnAutomations(column: BoardColumnConfig, options: ColumnAutomationReadOptions = {}): ColumnAutomationPlan {
-  const warnings: string[] = [];
+  const warnings = collectBoardWarnings(options.translate ?? englishText);
   const rows: AutomationWriteInput[] = [];
+  const columnName = column.name;
   const formatVersion = options.formatVersion;
   const priorityLevels = options.priorityLevels ?? DEFAULT_PRIORITY_CONFIG;
 
@@ -152,10 +166,9 @@ export function planColumnAutomations(column: BoardColumnConfig, options: Column
   // export that follows would write that deletion into the committed file.
   const automations: unknown = column.automations;
   if (isMalformedAutomations(automations)) {
-    warnings.push(
-      `In "${column.name}", automations must be an object with ${listFileKeys()} lists. Kept the column's current automations.`,
-    );
-    return { rows, warnings, keepExisting: true };
+    const keys = AUTOMATION_TRIGGERS.map((trigger) => AUTOMATION_TRIGGER_FILE_KEYS[trigger]).join(', ');
+    warnings.push(msg`In "${{ columnName }}", automations must be an object with ${{ keys }} lists. Kept the column's current automations.`);
+    return { rows, warnings: warnings.lines, keepExisting: true };
   }
 
   if (column.automations) {
@@ -167,11 +180,11 @@ export function planColumnAutomations(column: BoardColumnConfig, options: Column
       .filter((trigger) => isMalformedList(groups[trigger]))
       .map((trigger) => AUTOMATION_TRIGGER_FILE_KEYS[trigger]);
     if (malformedKeys.length > 0) {
-      const verb = malformedKeys.length === 1 ? 'must be a list' : 'must be lists';
-      warnings.push(
-        `In "${column.name}", ${malformedKeys.join(' and ')} ${verb}. Kept the column's current automations.`,
-      );
-      return { rows, warnings, keepExisting: true };
+      const keys = malformedKeys.join(', ');
+      warnings.push(malformedKeys.length === 1
+        ? msg`In "${{ columnName }}", ${{ keys }} must be a list. Kept the column's current automations.`
+        : msg`In "${{ columnName }}", ${{ keys }} must be lists. Kept the column's current automations.`);
+      return { rows, warnings: warnings.lines, keepExisting: true };
     }
 
     // Names are unique PER COLUMN, across both groups, because that is what
@@ -187,16 +200,15 @@ export function planColumnAutomations(column: BoardColumnConfig, options: Column
       const group = groups[trigger];
       if (!Array.isArray(group)) continue;
       for (const entry of group as unknown[]) {
-        const read = readRow(entry, trigger, column.name, column.role ?? null, formatVersion, priorityLevels, warnings);
+        const read = readRow(entry, trigger, columnName, column.role ?? null, formatVersion, priorityLevels, warnings);
         if (read.kind === 'unreadable') unreadable = true;
         if (read.kind !== 'row') continue;
         const row = read.row;
-        const deduped = uniqueName(row.name, takenNames);
-        if (deduped !== row.name) {
-          warnings.push(
-            `"${column.name}" has more than one automation named "${row.name}". Renamed the later one to "${deduped}".`,
-          );
-          row.name = deduped;
+        const name = row.name;
+        const newName = uniqueName(name, takenNames);
+        if (newName !== name) {
+          warnings.push(msg`"${{ columnName }}" has more than one automation named "${{ name }}". Renamed the later one to "${{ newName }}".`);
+          row.name = newName;
         }
         takenNames.push(row.name);
         rows.push(row);
@@ -205,8 +217,8 @@ export function planColumnAutomations(column: BoardColumnConfig, options: Column
     // One row the reader could not fully read keeps the whole column, because
     // the rows' order is their run order and a partial list would reorder it.
     if (unreadable) {
-      warnings.push(`"${column.name}" has an automation this build cannot read. Kept the column's current automations.`);
-      return { rows: [], warnings, keepExisting: true };
+      warnings.push(msg`"${{ columnName }}" has an automation this build cannot read. Kept the column's current automations.`);
+      return { rows: [], warnings: warnings.lines, keepExisting: true };
     }
   }
 
@@ -217,8 +229,9 @@ export function planColumnAutomations(column: BoardColumnConfig, options: Column
     ? rawAutoCommand.trim() !== ''
     : rawAutoCommand !== undefined && rawAutoCommand !== null;
   if (autoCommandCarriesValue && !legacyKeyReadable('autoCommand', formatVersion)) {
-    warnings.push(`"${column.name}" ${retiredKeyPhrase('autoCommand', formatVersion)} Kept the column's current automations.`);
-    return { rows: [], warnings, keepExisting: true };
+    const version = describeVersion(formatVersion);
+    warnings.push(msg`"${{ columnName }}" uses autoCommand, which file format ${{ version }} no longer reads. Kept the column's current automations.`);
+    return { rows: [], warnings: warnings.lines, keepExisting: true };
   }
 
   // The legacy message. Applied only when the column declares no automations of
@@ -241,7 +254,7 @@ export function planColumnAutomations(column: BoardColumnConfig, options: Column
     });
   }
 
-  return { rows, warnings, keepExisting: false };
+  return { rows, warnings: warnings.lines, keepExisting: false };
 }
 
 /**
@@ -263,21 +276,22 @@ function readRow(
   columnRole: SwimlaneRole | null,
   formatVersion: unknown,
   priorityLevels: readonly PriorityLevelName[],
-  warnings: string[],
+  warnings: BoardWarnings,
 ): RowRead {
   // `"onEnter": [null]` used to throw reading `.name` off null.
   if (!isJsonObject(rawEntry)) {
-    warnings.push(`An automation on "${columnName}" is not an object. Skipped.`);
+    warnings.push(msg`An automation on "${{ columnName }}" is not an object. Skipped.`);
     return SKIPPED;
   }
   const entry = rawEntry as BoardAutomationConfig;
 
   const name = typeof entry.name === 'string' ? entry.name.trim() : '';
   if (!name) {
-    warnings.push(`An automation on "${columnName}" has no name. Skipped.`);
+    warnings.push(msg`An automation on "${{ columnName }}" has no name. Skipped.`);
     return SKIPPED;
   }
-  const rowLabel = `Automation "${name}" on "${columnName}"`;
+  const rowPlace: RowPlace = { name, columnName };
+  const version = describeVersion(formatVersion);
 
   const rawType = typeof entry.type === 'string' ? entry.type : '';
 
@@ -287,7 +301,7 @@ function readRow(
   // duplicate of the move path, so dropping it changes no behavior. Failing the
   // whole config over one would take the board down with it.
   if (isRetiredActionType(rawType)) {
-    warnings.push(`${rowLabel} uses the retired type "${rawType}". Skipped.`);
+    warnings.push(msg`Automation "${{ name }}" on "${{ columnName }}" uses the retired type "${{ rawType }}". Skipped.`);
     return SKIPPED;
   }
 
@@ -295,22 +309,22 @@ function readRow(
   // `message`. A file format past it no longer carries it, and a row that
   // still does is not one this build can vouch for.
   if (rawType === 'send_command' && !legacyKeyReadable('sendCommandType', formatVersion)) {
-    warnings.push(`${rowLabel} ${retiredKeyPhrase('sendCommandType', formatVersion)}`);
+    warnings.push(msg`Automation "${{ name }}" on "${{ columnName }}" uses the send_command type, which file format ${{ version }} no longer reads.`);
     return { kind: 'unreadable' };
   }
   const type = rawType === 'send_command' ? 'send_message' : rawType;
   if (!isAutomationType(type)) {
-    warnings.push(`${rowLabel} has an unknown type "${rawType}". Skipped.`);
+    warnings.push(msg`Automation "${{ name }}" on "${{ columnName }}" has an unknown type "${{ rawType }}". Skipped.`);
     return SKIPPED;
   }
 
   // A type filed under a trigger it is not offered on (a Move to column row in
   // onEnter, written by hand) would run inside the move that triggered it.
   if (!isTypeOfferedOnTrigger(type, trigger)) {
-    warnings.push(
-      `${rowLabel} is a ${englishText(AUTOMATION_MANIFEST[type].label)} row, which runs only in `
-      + `${offeredFileKeys(type)}, not ${AUTOMATION_TRIGGER_FILE_KEYS[trigger]}. Skipped.`,
-    );
+    const typeLabel = warnings.translate(AUTOMATION_MANIFEST[type].label);
+    const offeredKeys = offeredFileKeys(type);
+    const fileKey = AUTOMATION_TRIGGER_FILE_KEYS[trigger];
+    warnings.push(msg`Automation "${{ name }}" on "${{ columnName }}" is a ${{ typeLabel }} row, which runs only in ${{ offeredKeys }}, not ${{ fileKey }}. Skipped.`);
     return SKIPPED;
   }
 
@@ -331,7 +345,8 @@ function readRow(
     const understood = understoodRowKeys(type);
     const unknownKeys = Object.keys(entry).filter((key) => !understood.has(key));
     if (unknownKeys.length > 0) {
-      warnings.push(`${rowLabel} has ${unknownKeys.map((key) => `"${key}"`).join(', ')}, which this build cannot read.`);
+      const keys = unknownKeys.map((key) => `"${key}"`).join(', ');
+      warnings.push(msg`Automation "${{ name }}" on "${{ columnName }}" has ${{ keys }}, which this build cannot read.`);
       unreadable = true;
     }
   }
@@ -340,20 +355,22 @@ function readRow(
   // review loop is the worst outcome a bad edit can have here.
   const rawMaxRuns: unknown = entry.maxRuns;
   if (rawMaxRuns !== undefined && rawMaxRuns !== null && typeof rawMaxRuns !== 'number') {
-    warnings.push(`${rowLabel} has a maxRuns that is not a number.`);
+    warnings.push(msg`Automation "${{ name }}" on "${{ columnName }}" has a maxRuns that is not a number.`);
     unreadable = true;
   } else if (typeof rawMaxRuns === 'number' && !isWholeMaxRuns(rawMaxRuns)) {
     // A number the MCP writer refuses (0, -1, 2.5) is read, not refused, and said so.
     const readAs = normalizeMaxRuns(rawMaxRuns);
-    warnings.push(
-      `${rowLabel} has a maxRuns of ${rawMaxRuns}, which is not a whole number of at least 1. `
-      + (readAs === null ? 'It runs without a limit.' : `Its limit is read as ${readAs}.`),
-    );
+    // As text: a number placeholder would format in the reader's locale, and this
+    // quotes what the file says.
+    const maxRuns = String(rawMaxRuns);
+    warnings.push(readAs === null
+      ? msg`Automation "${{ name }}" on "${{ columnName }}" has a maxRuns of ${{ maxRuns }}, which is not a whole number of at least 1. It runs without a limit.`
+      : msg`Automation "${{ name }}" on "${{ columnName }}" has a maxRuns of ${{ maxRuns }}, which is not a whole number of at least 1. Its limit is read as ${{ readAs }}.`);
   }
 
   if (type === 'send_message' && entry.message === undefined && entry.command !== undefined
     && !legacyKeyReadable('commandField', formatVersion)) {
-    warnings.push(`${rowLabel} ${retiredKeyPhrase('commandField', formatVersion)}`);
+    warnings.push(retiredRowKey(rowPlace, 'command', version));
     unreadable = true;
   }
 
@@ -362,15 +379,16 @@ function readRow(
   // to skip, so the column keeps what it has, as for any guard it cannot read.
   const filterRead = taskFilterFromBoard(entry.filter, priorityLevels);
   if (filterRead.malformed) {
-    warnings.push(`${rowLabel} has a filter that is not ${BOARD_FILTER_SHAPE}.`);
+    const shape = BOARD_FILTER_SHAPE;
+    warnings.push(msg`Automation "${{ name }}" on "${{ columnName }}" has a filter that is not ${{ shape }}.`);
     unreadable = true;
   } else if (filterRead.unknownPriorities.length > 0) {
-    const names = filterRead.unknownPriorities.map((priorityName) => `"${priorityName}"`).join(', ');
-    warnings.push(`${rowLabel} has a filter priority ${names} that is not one of this project's priority levels.`);
+    const priorities = filterRead.unknownPriorities.map((priorityName) => `"${priorityName}"`).join(', ');
+    warnings.push(msg`Automation "${{ name }}" on "${{ columnName }}" has a filter priority ${{ priorities }} that is not one of this project's priority levels.`);
     unreadable = true;
   }
 
-  const read = readCondition(entry, trigger, rowLabel, formatVersion, warnings);
+  const read = readCondition(entry, trigger, rowPlace, formatVersion, warnings);
   if (read.unreadable || unreadable) return { kind: 'unreadable' };
   const { condition, finalLine, source } = read;
   return {
@@ -388,6 +406,17 @@ function readRow(
       max_runs: normalizeMaxRuns(typeof rawMaxRuns === 'number' ? rawMaxRuns : null),
     },
   };
+}
+
+/** Which row a warning is about. */
+interface RowPlace {
+  name: string;
+  columnName: string;
+}
+
+/** A row's key an older file format wrote, in a file past it. `key` is as the file spells it. */
+function retiredRowKey({ name, columnName }: RowPlace, key: string, version: string): MessageDescriptor {
+  return msg`Automation "${{ name }}" on "${{ columnName }}" uses ${{ key }}, which file format ${{ version }} no longer reads.`;
 }
 
 /**
@@ -427,10 +456,12 @@ export function understoodRowKeys(type: string): Set<string> {
 function readCondition(
   entry: BoardAutomationConfig,
   trigger: AutomationTrigger,
-  rowLabel: string,
+  rowPlace: RowPlace,
   formatVersion: unknown,
-  warnings: string[],
+  warnings: BoardWarnings,
 ): { condition: string | null; finalLine: string | null; source: TextMatchSource; unreadable: boolean } {
+  const { name, columnName } = rowPlace;
+  const version = describeVersion(formatVersion);
   const rawCondition: unknown = entry.condition;
   const rawFinalLine: unknown = entry.finalLine;
   let condition: string | null = null;
@@ -443,7 +474,7 @@ function readCondition(
     if (legacyKeyReadable('textCondition', formatVersion)) {
       condition = normalizeCondition(rawCondition);
     } else if (rawCondition.trim() !== '') {
-      warnings.push(`${rowLabel} ${retiredKeyPhrase('textCondition', formatVersion)}`);
+      warnings.push(msg`Automation "${{ name }}" on "${{ columnName }}" uses a condition written as text, which file format ${{ version }} no longer reads.`);
       unreadable = true;
     }
   } else if (conditionIsObject) {
@@ -455,7 +486,7 @@ function readCondition(
       if (typeof agentValue === 'string') {
         condition = normalizeCondition(agentValue);
       } else {
-        warnings.push(`${rowLabel} has a condition.agent that is not text.`);
+        warnings.push(msg`Automation "${{ name }}" on "${{ columnName }}" has a condition.agent that is not text.`);
         unreadable = true;
       }
     }
@@ -467,22 +498,25 @@ function readCondition(
       const longForm = isJsonObject(value) ? readTextMatchLongForm(value) : null;
       const lines = isJsonObject(value) ? longForm?.lines ?? null : textMatchValueLines(value);
       if (lines === null) {
+        const shape = TEXT_MATCH_LONG_FORM_SHAPE;
         warnings.push(isJsonObject(value)
-          ? `${rowLabel} has a condition.text that is not { "from": "agent" | "user", "patterns": ... }.`
-          : `${rowLabel} has a condition.text that is not text or a list of text.`);
+          ? msg`Automation "${{ name }}" on "${{ columnName }}" has a condition.text that is not ${{ shape }}.`
+          : msg`Automation "${{ name }}" on "${{ columnName }}" has a condition.text that is not text or a list of text.`);
         unreadable = true;
       } else {
-        const textMatch = readTextMatch(lines.join('\n'), 'condition.text', trigger, rowLabel, warnings);
+        const textMatch = readTextMatch(lines.join('\n'), 'condition.text', trigger, rowPlace, warnings);
         if (textMatch.misplaced) unreadable = true;
         objectText = textMatch.text;
         if (objectText !== null) source = longForm?.source ?? 'agent';
       }
     } else if (!knownKinds) {
-      warnings.push(`${rowLabel} has a condition that is not { "text": ... }, { "agent": ... } or both.`);
+      const textShape = '{ "text": ... }';
+      const agentShape = '{ "agent": ... }';
+      warnings.push(msg`Automation "${{ name }}" on "${{ columnName }}" has a condition that is not ${{ textShape }}, ${{ agentShape }} or both.`);
       unreadable = true;
     }
   } else if (rawCondition !== undefined && rawCondition !== null) {
-    warnings.push(`${rowLabel} has a condition that is not text or an object.`);
+    warnings.push(msg`Automation "${{ name }}" on "${{ columnName }}" has a condition that is not text or an object.`);
     unreadable = true;
   }
 
@@ -490,13 +524,13 @@ function readCondition(
   const finalLineBlank = rawFinalLine === undefined || rawFinalLine === null
     || (typeof rawFinalLine === 'string' && rawFinalLine.trim() === '');
   if (!finalLineBlank && !legacyKeyReadable('finalLine', formatVersion)) {
-    warnings.push(`${rowLabel} ${retiredKeyPhrase('finalLine', formatVersion)}`);
+    warnings.push(retiredRowKey(rowPlace, 'finalLine', version));
     unreadable = true;
   } else if (!finalLineBlank && typeof rawFinalLine !== 'string') {
-    warnings.push(`${rowLabel} has a finalLine that is not text.`);
+    warnings.push(msg`Automation "${{ name }}" on "${{ columnName }}" has a finalLine that is not text.`);
     unreadable = true;
   } else if (typeof rawFinalLine === 'string' && !finalLineBlank) {
-    const textMatch = readTextMatch(legacyTextMatch(rawFinalLine), 'finalLine', trigger, rowLabel, warnings);
+    const textMatch = readTextMatch(legacyTextMatch(rawFinalLine), 'finalLine', trigger, rowPlace, warnings);
     if (textMatch.misplaced) unreadable = true;
     legacyText = textMatch.text;
   }
@@ -510,8 +544,9 @@ function readCondition(
   // charge, so an emptied edit never unguards the row.
   const objectGaveCondition = objectText !== null || (conditionIsObject && condition !== null);
   if (legacyText !== null && (objectGaveCondition || condition !== null)) {
-    const kept = objectGaveCondition ? 'the condition' : 'the finalLine';
-    warnings.push(`${rowLabel} has both a condition and a finalLine. It keeps ${kept}.`);
+    warnings.push(objectGaveCondition
+      ? msg`Automation "${{ name }}" on "${{ columnName }}" has both a condition and a finalLine. It keeps the condition.`
+      : msg`Automation "${{ name }}" on "${{ columnName }}" has both a condition and a finalLine. It keeps the finalLine.`);
   }
   const finalLine = objectText ?? (objectGaveCondition ? null : legacyText);
   // A legacy string condition next to a legacy finalLine gives way to it.
@@ -524,6 +559,9 @@ function readCondition(
     unreadable: false,
   };
 }
+
+/** The long form's shape, as a warning about one that does not have it quotes it. */
+const TEXT_MATCH_LONG_FORM_SHAPE = '{ "from": "agent" | "user", "patterns": ... }';
 
 /**
  * The long form of `condition.text`: whose message it reads and its patterns.
@@ -557,31 +595,25 @@ function readTextMatch(
   text: string,
   key: 'finalLine' | 'condition.text',
   trigger: AutomationTrigger,
-  rowLabel: string,
-  warnings: string[],
+  { name, columnName }: RowPlace,
+  warnings: BoardWarnings,
 ): { text: string | null; misplaced: boolean } {
   const normalized = normalizeTextMatch(text);
   if (normalized === null) return { text: null, misplaced: false };
   if (trigger !== 'turn_end') {
-    warnings.push(
-      `${rowLabel} has a ${key} in ${AUTOMATION_TRIGGER_FILE_KEYS[trigger]}. `
-      + `A text match reads the agent's last message, so it works in ${AUTOMATION_TRIGGER_FILE_KEYS.turn_end} only.`,
-    );
+    const fileKey = AUTOMATION_TRIGGER_FILE_KEYS[trigger];
+    const turnEndKey = AUTOMATION_TRIGGER_FILE_KEYS.turn_end;
+    warnings.push(msg`Automation "${{ name }}" on "${{ columnName }}" has a ${{ key }} in ${{ fileKey }}. A text match reads the agent's last message, so it works in ${{ turnEndKey }} only.`);
     return { text: null, misplaced: true };
   }
   const unmatchable = unmatchablePattern(normalized);
   if (!textMatchCanMatch(normalized)) {
-    warnings.push(`${rowLabel} has a ${key} with no letter, number or *, so no last line can match it and the row never runs.`);
+    warnings.push(msg`Automation "${{ name }}" on "${{ columnName }}" has a ${{ key }} with no letter, number or *, so no last line can match it and the row never runs.`);
   } else if (unmatchable !== null) {
-    warnings.push(`${rowLabel} has a ${key} pattern "${unmatchable}" with no letter, number or *, so it can never match.`);
+    const pattern = unmatchable;
+    warnings.push(msg`Automation "${{ name }}" on "${{ columnName }}" has a ${{ key }} pattern "${{ pattern }}" with no letter, number or *, so it can never match.`);
   }
   return { text: normalized, misplaced: false };
-}
-
-/** "onEnter, onTurnEnd and onExit", from the one trigger list. */
-function listFileKeys(): string {
-  const keys = AUTOMATION_TRIGGERS.map((trigger) => AUTOMATION_TRIGGER_FILE_KEYS[trigger]);
-  return `${keys.slice(0, -1).join(', ')} and ${keys[keys.length - 1]}`;
 }
 
 /** The file keys a type may be filed under. */
@@ -589,7 +621,7 @@ function offeredFileKeys(type: AutomationType): string {
   return AUTOMATION_TRIGGERS
     .filter((trigger) => isTypeOfferedOnTrigger(type, trigger))
     .map((trigger) => AUTOMATION_TRIGGER_FILE_KEYS[trigger])
-    .join(' or ');
+    .join(', ');
 }
 
 /** Read only the keys the type declares, so a stray key in a hand-edited file is dropped. */

@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
+import { SORTABLE_ATTRIBUTES } from '../../utils/dnd-accessibility';
 import { useLingui } from '@lingui/react/macro';
 import { TaskChangesDialog } from '../dialogs/TaskChangesDialog';
 import { SendToBacklogDialog } from './SendToBacklogDialog';
@@ -58,6 +59,7 @@ const TaskCardInner = function TaskCard({ task, isDragOverlay, compact, onDelete
     transition,
     isDragging,
   } = useSortable({
+    attributes: SORTABLE_ATTRIBUTES,
     id: task.id,
     data: { type: 'task' },
   });

@@ -1,7 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { app, BrowserWindow, ipcMain, Notification, dialog, shell, globalShortcut, clipboard, nativeImage } from 'electron';
+import { msg } from '@lingui/core/runtime-macro';
 import { onReported } from '../../analytics/ipc-handler-report';
+import { translateText } from '../../i18n/main-i18n';
+import { probeFailureStatus } from '../../agent/shared/server-probe-messages';
 import { IPC } from '../../../shared/ipc-channels';
 import { comboToAccelerator } from '../../../shared/keybindings/keybindings';
 import { WorktreeManager } from '../../git/worktree-manager';
@@ -459,19 +462,19 @@ export function registerSystemHandlers(context: IpcContext): void {
   ipcMain.handle(IPC.AGENT_PROBE_EXECUTION_SERVER, async (_event, agentName: string): Promise<RemoteServerStatus> => {
     const adapter = agentRegistry.get(agentName);
     if (!adapter?.remoteExecution) {
-      return { reachable: false, reason: `${agentName} does not support remote execution` };
+      return { reachable: false, reason: translateText(msg`${{ agentName }} does not support remote execution`) };
     }
     const config = context.configManager.load();
     const server = config.agent.executionServers[agentName];
     if (!server) {
-      return { reachable: false, reason: 'No server configured' };
+      return { reachable: false, reason: translateText(msg`No server configured`) };
     }
     try {
       return await adapter.remoteExecution.probeServer(server);
     } catch (error) {
       // report-ok: a server that cannot be reached is the answer, and Test connection in the
       // Agent settings tab shows this reason.
-      return { reachable: false, reason: error instanceof Error ? error.message : 'Unknown error' };
+      return probeFailureStatus(error);
     }
   });
 

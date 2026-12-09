@@ -47,7 +47,7 @@ describe('validateBoardConfig', () => {
       ],
     });
     const result = validateBoardConfig(config);
-    expect(result).toContain("duplicate column name 'Backlog'");
+    expect(result).toContain('duplicate column name "Backlog"');
   });
 
   it('returns fatal error for duplicate action names', () => {
@@ -58,7 +58,7 @@ describe('validateBoardConfig', () => {
       ],
     });
     const result = validateBoardConfig(config);
-    expect(result).toContain("duplicate action name 'Kill Session'");
+    expect(result).toContain('duplicate action name "Kill Session"');
   });
 
   it('does not treat version > current as fatal (handled as warning in reconcile)', () => {

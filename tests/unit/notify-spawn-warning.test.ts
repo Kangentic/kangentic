@@ -59,7 +59,7 @@ function makeContext(send: (...args: unknown[]) => void): IpcContext {
   } as unknown as IpcContext;
 }
 
-const MESSAGE = "\"A task\": could not fetch latest 'main' from origin (network unreachable). Starting from the last fetched state.";
+const MESSAGE = '"A task": could not fetch latest "main" from origin (network unreachable). Starting from the last fetched state.';
 
 describe('notifySpawnWarning', () => {
   beforeEach(() => {

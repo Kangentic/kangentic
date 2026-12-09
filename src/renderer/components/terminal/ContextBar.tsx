@@ -8,7 +8,7 @@ import { useConfigStore } from '../../stores/config-store';
 import { useProjectStore } from '../../stores/project-store';
 import { accountNameFor, useAccountsStore } from '../../stores/accounts-store';
 import { getProgressColor } from '../../utils/progress-color';
-import { liveRateLimitWindows, rateLimitWindowsForAccount, rateLimitWindowsForAgent, rateLimitWindowsShortestFirst, sessionRateLimitAgent } from '../../utils/rate-limit-window';
+import { liveRateLimitWindows, rateLimitWindowLabel, rateLimitWindowsForAccount, rateLimitWindowsForAgent, rateLimitWindowsShortestFirst, sessionRateLimitAgent } from '../../utils/rate-limit-window';
 import { formatTokenCount, isContextWindowKnown, isContextOccupancyKnown, contextWindowDisplayPercent } from '../../utils/format-tokens';
 import { formatCost, formatDuration } from '../../utils/format-session';
 import { formatTimeAgo } from '../../lib/datetime';
@@ -80,7 +80,7 @@ function RateLimitBar({ limitWindow, now }: { limitWindow: RateLimitWindow; now:
 
   return (
     <span className="flex items-center gap-1.5 flex-1 min-w-0">
-      <Icon size={11} className="text-fg-faint flex-shrink-0" aria-label={limitWindow.label} />
+      <Icon size={11} className="text-fg-faint flex-shrink-0" aria-label={rateLimitWindowLabel(limitWindow.label)} />
       <RateLimitTrack limitWindow={limitWindow} now={now} />
       <span className="flex-shrink-0">{roundedUsedPercentage}%</span>
     </span>
@@ -105,7 +105,7 @@ function RateLimitBlocks({ rateLimits, accountName }: { rateLimits: RateLimitWin
           <div key={limitWindow.id} className="flex flex-col gap-0.5" data-testid="rate-limits-tip-window">
             <div className="flex items-center gap-1.5">
               <Icon size={12} className="shrink-0 text-tooltip-rich-muted" aria-hidden="true" />
-              <span className="whitespace-nowrap font-semibold">{limitWindow.label}</span>
+              <span className="whitespace-nowrap font-semibold">{rateLimitWindowLabel(limitWindow.label)}</span>
               <span className="ml-auto pl-7 tabular-nums text-fg-secondary">{Math.round(limitWindow.usedPercentage)}%</span>
             </div>
             <span className="whitespace-nowrap pl-[18px] text-tooltip-rich-muted">{formatResetTime(limitWindow.resetsAt)}</span>
@@ -175,7 +175,7 @@ function RateLimitsPill({ rateLimits: reportedWindows, capturedAt, sessionId, ac
 
   // What a screen reader hears: each window's share and reset. The tip draws the same.
   const spokenWindows = rateLimits
-    .map((limitWindow) => `${limitWindow.label} ${Math.round(limitWindow.usedPercentage)}%. ${formatResetTime(limitWindow.resetsAt)}`)
+    .map((limitWindow) => `${rateLimitWindowLabel(limitWindow.label)} ${Math.round(limitWindow.usedPercentage)}%. ${formatResetTime(limitWindow.resetsAt)}`)
     .join('. ');
   const spoken = accountName ? `${accountName}. ${spokenWindows}` : spokenWindows;
   return (

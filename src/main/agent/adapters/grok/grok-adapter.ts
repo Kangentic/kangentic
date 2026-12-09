@@ -3,6 +3,8 @@ import type { UserSetupMatch } from '../../../../shared/error-reporting/user-con
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { msg } from '@lingui/core/runtime-macro';
+import { translateText } from '../../../i18n/main-i18n';
 import { execAsync, execFileAsync } from '../../../utility-process/off-main-exec';
 import { quoteCmdExecutable } from '../../../../shared/utils/shell-quote';
 import { GrokDetector } from './detector';
@@ -246,7 +248,7 @@ export class GrokAdapter implements AgentAdapter {
     // empty otherwise, so it can never prove the folder untrusted: say nothing rather than guess.
     if (place?.kind === 'ssh') return null;
     if (isFolderTrusted(workingDirectory, place ?? null)) return null;
-    return `${this.displayName} loads Kangentic's tools only in a folder you trusted in it. Trust ${path.resolve(workingDirectory)} in grok, then close Settings to retry.`;
+    return translateText(msg`${{ agentName: this.displayName }} loads Kangentic's tools only in a folder you trusted in it. Trust ${{ folderPath: path.resolve(workingDirectory) }} in grok, then close Settings to retry.`);
   }
 
   buildCommand(options: SpawnCommandOptions): string {

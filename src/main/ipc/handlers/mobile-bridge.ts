@@ -1,6 +1,8 @@
+import { msg } from '@lingui/core/runtime-macro';
 import { ipcMain } from 'electron';
 import { IPC } from '../../../shared/ipc-channels';
 import { relayHealthUrl, validateRelayUrl } from '../../../shared/mobile-bridge/relay';
+import { probeFailureStatus } from '../../agent/shared/server-probe-messages';
 import { translateText } from '../../i18n/main-i18n';
 import type {
   MobileBridgeStatus,
@@ -86,7 +88,10 @@ export function registerMobileBridgeHandlers(context: IpcContext): void {
       // cost of a cold request (DNS + TLS + response), not a warm round trip,
       // which is the honest figure for "what does dialing this relay cost".
       const latencyMs = Math.round(performance.now() - startedAt);
-      if (!response.ok) return { reachable: false, reason: `Relay responded with HTTP ${response.status}` };
+      if (!response.ok) {
+        const status = String(response.status);
+        return { reachable: false, reason: translateText(msg`Relay responded with HTTP ${{ status }}`) };
+      }
       // Any 2xx counts as reachable, and `version` is optional in the body:
       // a relay that reports none (self-hosted, or older than the field) is
       // still working, so requiring it would report it as unreachable.
@@ -96,7 +101,7 @@ export function registerMobileBridgeHandlers(context: IpcContext): void {
     } catch (error) {
       // report-ok: a relay that is down or slow is the answer, and the Test result beside
       // the relay field shows this reason.
-      return { reachable: false, reason: error instanceof Error ? error.message : 'Unknown error' };
+      return probeFailureStatus(error);
     }
   });
 

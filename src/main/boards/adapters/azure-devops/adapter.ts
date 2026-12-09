@@ -18,6 +18,8 @@ import {
   DOWNLOAD_CONCURRENCY,
   extractInlineImageUrls,
 } from '../../shared';
+import { msg } from '@lingui/core/runtime-macro';
+import { translateText } from '../../../i18n/main-i18n';
 import { AzureDevOpsImporter, AzUnavailableError, AzTransientError } from './client';
 import type { ParsedIssueLink } from '../../../../shared/issue-links/issue-reference';
 import { parseAzureDevOpsUrl, buildAzureDevOpsLabel, isAzureDevOpsAuthedDownloadUrl } from './url-parser';
@@ -46,7 +48,7 @@ export class AzureDevOpsAdapter implements BoardAdapter {
   async checkPrerequisites(): Promise<PrerequisiteResult> {
     const available = await this.azure.detect();
     if (!available) {
-      return { cliOk: false, authOk: false, message: 'Azure CLI not found. Install it from https://aka.ms/azure-cli' };
+      return { cliOk: false, authOk: false, message: translateText(msg`Azure CLI not found. Install it from https://aka.ms/azure-cli`) };
     }
     const authResult = await this.azure.checkAuth();
     if (!authResult.authenticated) {

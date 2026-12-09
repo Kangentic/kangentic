@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { DndContext, closestCenter, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { SortableContext, verticalListSortingStrategy, arrayMove } from '@dnd-kit/sortable';
+import { DND_ACCESSIBILITY } from '../../../utils/dnd-accessibility';
 import { useLingui, Trans } from '@lingui/react/macro';
 import { Check, ChevronDown, Feather, MessageSquareText, Plus } from 'lucide-react';
 import {
@@ -437,7 +438,7 @@ export function BoardPromptsTab({ projectPath, onChange }: { projectPath: string
       {...settingProps('boardPrompts')}
       icon={<Feather size={15} aria-hidden="true" />}
     >
-      <DndContext key={hmrGeneration} sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+      <DndContext accessibility={DND_ACCESSIBILITY} key={hmrGeneration} sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
         <SortableContext items={prompts.map((prompt) => prompt.id)} strategy={verticalListSortingStrategy}>
           {prompts.map((prompt, index) => (
             <SavedItemRow

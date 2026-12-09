@@ -22,6 +22,7 @@ import { queuePlacesByTaskId } from '../../../shared/sessions/queue-place';
 import { agentSessionCap } from '../../../shared/agent/agent-session-cap';
 import { priorityScaleFrom } from '../../agent/commands/label-and-priority';
 import { readQueueSnapshot } from '../../ipc/helpers/queue-snapshot';
+import { translateText } from '../../i18n/main-i18n';
 import { commandTerminalDisplayName, commandTerminalSlotNumber } from '../../../shared/command-terminal/command-terminal-name';
 import { isCommandTerminalSession } from '../../../shared/sessions/session-owner';
 import type { BridgeSession } from '../session/bridge-session';
@@ -66,7 +67,7 @@ function listCommandTerminalWires(context: IpcContext, projectId: string): Comma
       sessionId: terminalSession.id,
       projectId,
       slot: slotNumber,
-      name: commandTerminalDisplayName(terminalSession.commandTerminalLabel, terminalSession.commandTerminalSlot),
+      name: commandTerminalDisplayName(terminalSession.commandTerminalLabel, terminalSession.commandTerminalSlot, translateText),
       named: Boolean(terminalSession.commandTerminalLabel),
       activity: {
         state: activityCache[terminalSession.id] ?? null,

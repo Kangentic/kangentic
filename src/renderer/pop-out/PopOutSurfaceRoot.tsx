@@ -109,7 +109,7 @@ export function PopOutSurfaceRoot({ descriptor, seed }: { descriptor: PopOutDesc
   const commandTerminalTitle = useSessionStore((state) => {
     if (!commandTerminal) return null;
     const session = findLiveCommandTerminalSession(state.sessions, commandTerminal.projectId, commandTerminal.slot);
-    return session ? commandTerminalDisplayName(session.commandTerminalLabel, commandTerminal.slot) : null;
+    return session ? commandTerminalDisplayName(session.commandTerminalLabel, commandTerminal.slot, translateText) : null;
   });
   const taskTitle = commandTerminalTitle ?? boardTaskTitle;
   // The per-file surface titles by its FILE plus the task anchor: the frame

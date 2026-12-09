@@ -6,6 +6,7 @@
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
+import { SORTABLE_ATTRIBUTES } from '../../utils/dnd-accessibility';
 import { useLingui } from '@lingui/react/macro';
 import { CopyPlus, GripVertical, Trash2 } from 'lucide-react';
 import { IconPickerDialog } from '../dialogs/IconPickerDialog';
@@ -81,7 +82,7 @@ export function SavedItemRow({
 }: SavedItemRowProps) {
   const { t } = useLingui();
   const name = savedName || namePlaceholder;
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: sortableId, disabled: disabled || unsaved });
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: sortableId, disabled: disabled || unsaved, attributes: SORTABLE_ATTRIBUTES });
   const style: CSSProperties = {
     transform: CSS.Transform.toString(transform),
     transition: transition || undefined,

@@ -1,3 +1,5 @@
+import type { MessageDescriptor } from '@lingui/core';
+import { msg } from '@lingui/core/runtime-macro';
 import { v4 as uuidv4 } from 'uuid';
 import { SwimlaneRepository, deleteSwimlaneRowWithReferences } from '../../db/repositories/swimlane-repository';
 import { ActionRepository } from '../../db/repositories/action-repository';
@@ -5,21 +7,24 @@ import { getProjectDb } from '../../db/database';
 import type { BoardColumnConfig, BoardConfig, PlanApproval, SwimlaneRole } from '../../../shared/types';
 import { normalizeSwimlaneRole } from '../../../shared/types';
 import {
-  TEAM_FILE,
+  collectBoardWarnings,
+  describeVersion,
   isLegacyPermissionValue,
   isNewerFileFormat,
   legacyKeyReadable,
   newerFormatReason,
   readObjectList,
-  retiredKeyPhrase,
   validateBoardConfig,
 } from './config-helpers';
+import { BOARD_FILTER_SHAPE } from '../../../shared/automations/automation-filter';
+import { englishText } from '../../../shared/i18n/english';
+import type { TextTranslator } from '../../../shared/i18n/text';
 import { AutomationRepository } from '../../db/repositories/automation-repository';
 import { configDeclaresAutomations, configIsAutomationAware, planColumnAutomations } from './apply-automations';
 import { boardPriorityLevels } from './priority-levels';
 import { writeTransaction } from '../../db/transaction';
 import { COLUMN_FIELD_DEFAULTS } from './column-field-defaults';
-import { readFirstMessageConfig } from '../../../shared/automations/first-message';
+import { readFirstMessageConfig, type FirstMessageConditionProblem } from '../../../shared/automations/first-message';
 
 /**
  * Column keys, by column id, whose value must be reset to the default rather
@@ -54,6 +59,9 @@ export type ColumnFieldResets = Map<string, Set<keyof BoardColumnConfig>>;
  * Pure in the sense that it touches only the DB (via repositories) and
  * the passed-in config object - no file I/O, no network.
  *
+ * `translate` is the language the warnings come back in: the UI's for the
+ * board's banner, English for an agent.
+ *
  * `applied` is false when nothing reached the database (no config, or one the
  * validator rejected), so a caller can tell the `resetFields` it passed were
  * never used.
@@ -61,12 +69,13 @@ export type ColumnFieldResets = Map<string, Set<keyof BoardColumnConfig>>;
 export function applyBoardConfigToDb(
   projectId: string,
   effectiveConfig: BoardConfig | null,
-  options: { resetFields?: ColumnFieldResets } = {},
+  options: { resetFields?: ColumnFieldResets; translate?: TextTranslator } = {},
 ): { warnings: string[]; applied: boolean } {
-  const warnings: string[] = [];
-  if (!effectiveConfig) return { warnings, applied: false };
+  const translate = options.translate ?? englishText;
+  const warnings = collectBoardWarnings(translate);
+  if (!effectiveConfig) return { warnings: warnings.lines, applied: false };
 
-  const fatalError = validateBoardConfig(effectiveConfig);
+  const fatalError = validateBoardConfig(effectiveConfig, translate);
   if (fatalError) {
     return { warnings: [fatalError], applied: false };
   }
@@ -87,19 +96,20 @@ export function applyBoardConfigToDb(
 
   // The top-level lists an older format wrote. Read only where that format
   // still carries them; past it they are skipped, and said so.
+  const version = describeVersion(config.version);
   const actionsReadable = legacyKeyReadable('actions', config.version);
   const transitionsReadable = legacyKeyReadable('transitions', config.version);
   if (!actionsReadable && config.actions !== undefined) {
-    warnings.push(`${TEAM_FILE} ${retiredKeyPhrase('actions', config.version)} Skipped.`);
+    warnings.push(retiredTopLevelList('actions', version));
   }
   if (!transitionsReadable && config.transitions !== undefined) {
-    warnings.push(`${TEAM_FILE} ${retiredKeyPhrase('transitions', config.version)} Skipped.`);
+    warnings.push(retiredTopLevelList('transitions', version));
   }
   // Every shortcut shows in the header and the menu now. A format 4 file's
   // `display` is read and dropped quietly; a newer file that still has one says so.
   if (!legacyKeyReadable('shortcutDisplay', config.version)
     && readObjectList<Record<string, unknown>>(config.shortcuts).some((shortcut) => shortcut.display !== undefined)) {
-    warnings.push(`${TEAM_FILE} ${retiredKeyPhrase('shortcutDisplay', config.version)} Every shortcut shows in the header and the menu.`);
+    warnings.push(msg`kangentic.json uses a shortcut display, which file format ${{ version }} no longer reads. Every shortcut shows in the header and the menu.`);
   }
   const fileActions = actionsReadable ? (config.actions || []) : [];
   const fileTransitions = transitionsReadable ? (config.transitions || []) : [];
@@ -132,7 +142,9 @@ export function applyBoardConfigToDb(
       const declaredRole: unknown = column.role;
       const normalized = normalizeSwimlaneRole(declaredRole);
       if (normalized === null && declaredRole !== undefined && declaredRole !== null) {
-        warnings.push(`Column "${column.name}" has an unknown role "${column.role}". Treated as a custom column.`);
+        const columnName = column.name;
+        const role = String(declaredRole);
+        warnings.push(msg`Column "${{ columnName }}" has an unknown role "${{ role }}". Treated as a custom column.`);
       }
       column.role = normalized ?? undefined;
     }
@@ -143,11 +155,12 @@ export function applyBoardConfigToDb(
     // permission mode rather than take an old value no mode is named.
     for (const column of config.columns) {
       const legacyFields = column as unknown as Record<string, unknown>;
+      const columnName = column.name;
       if (legacyFields.permissionStrategy !== undefined && !legacyKeyReadable('permissionStrategy', config.version)) {
-        warnings.push(`Column "${column.name}" ${retiredKeyPhrase('permissionStrategy', config.version)} Kept its current permission mode.`);
+        warnings.push(msg`Column "${{ columnName }}" uses permissionStrategy, which file format ${{ version }} no longer reads. Kept its current permission mode.`);
       }
       if (isLegacyPermissionValue(column.permissionMode) && !legacyKeyReadable('legacyPermissionValue', config.version)) {
-        warnings.push(`Column "${column.name}" ${retiredKeyPhrase('legacyPermissionValue', config.version)} Kept its current permission mode.`);
+        warnings.push(msg`Column "${{ columnName }}" uses an old permissionMode value, which file format ${{ version }} no longer reads. Kept its current permission mode.`);
         column.permissionMode = undefined;
       }
     }
@@ -163,7 +176,7 @@ export function applyBoardConfigToDb(
         color: '#6b7280',
         autoSpawn: false,
       });
-      warnings.push('kangentic.json is missing a To Do column. Added default.');
+      warnings.push(msg`kangentic.json is missing a To Do column. Added default.`);
     }
 
     const hasDone = config.columns.some((column) => column.role === 'done');
@@ -178,7 +191,7 @@ export function applyBoardConfigToDb(
         autoSpawn: false,
         archived: true,
       });
-      warnings.push('kangentic.json is missing a done column. Added default.');
+      warnings.push(msg`kangentic.json is missing a done column. Added default.`);
     }
 
     // Enforce position: To Do first, Done last.
@@ -186,14 +199,14 @@ export function applyBoardConfigToDb(
     if (todoIndex > 0) {
       const [todoColumn] = config.columns.splice(todoIndex, 1);
       config.columns.unshift(todoColumn);
-      warnings.push('To Do column must be first. Position corrected.');
+      warnings.push(msg`To Do column must be first. Position corrected.`);
     }
 
     const doneIndex = config.columns.findIndex((column) => column.role === 'done');
     if (doneIndex >= 0 && doneIndex < config.columns.length - 1) {
       const [doneColumn] = config.columns.splice(doneIndex, 1);
       config.columns.push(doneColumn);
-      warnings.push('Done column must be last. Position corrected.');
+      warnings.push(msg`Done column must be last. Position corrected.`);
     }
 
     // --- Reconcile columns ---
@@ -227,7 +240,7 @@ export function applyBoardConfigToDb(
         ? null
         : readFirstMessageConfig(columnConfig.automations, firstMessagePriorityLevels);
       if (firstMessageRead?.conditionProblem) {
-        warnings.push(`In "${columnConfig.name}", ${firstMessageRead.conditionProblem}. Kept the column's current first message Condition.`);
+        warnings.push(firstMessageConditionWarning(columnConfig.name, firstMessageRead.conditionProblem));
       }
       const firstMessage = firstMessageRead === null
         ? { first_message_enabled: true, first_message: null, first_message_filter: null, first_message_condition: null }
@@ -336,8 +349,8 @@ export function applyBoardConfigToDb(
         // `automations` value here is a malformed one (a well-formed value would
         // have made the file aware), planned only so it is warned about.
         if (!automationAware && !automationsReset(lane.id) && columnConfig.autoCommand === undefined && columnConfig.automations === undefined) continue;
-        const plan = planColumnAutomations(columnConfig, { formatVersion: config.version, priorityLevels: boardPriorityLevels(projectId) });
-        warnings.push(...plan.warnings);
+        const plan = planColumnAutomations(columnConfig, { formatVersion: config.version, priorityLevels: boardPriorityLevels(projectId), translate });
+        warnings.lines.push(...plan.warnings);
         // A malformed container is reported, not applied. Replacing would
         // delete the column's rows over a typo.
         if (plan.keepExisting) continue;
@@ -410,13 +423,15 @@ export function applyBoardConfigToDb(
       for (const transitionConfig of fileTransitions) {
         const toLane = laneByName.get(transitionConfig.to);
         if (!toLane) {
-          warnings.push(`Transition references unknown column '${transitionConfig.to}'. Skipped.`);
+          const columnName = transitionConfig.to;
+          warnings.push(msg`Transition references unknown column "${{ columnName }}". Skipped.`);
           continue;
         }
 
         const fromId = transitionConfig.from === '*' ? '*' : laneByName.get(transitionConfig.from)?.id;
         if (!fromId) {
-          warnings.push(`Transition references unknown column '${transitionConfig.from}'. Skipped.`);
+          const columnName = transitionConfig.from;
+          warnings.push(msg`Transition references unknown column "${{ columnName }}". Skipped.`);
           continue;
         }
 
@@ -427,7 +442,7 @@ export function applyBoardConfigToDb(
           const actionName = transitionConfig.actions[order];
           const action = actionByName.get(actionName);
           if (!action) {
-            warnings.push(`Transition references unknown action '${actionName}'. Skipped.`);
+            warnings.push(msg`Transition references unknown action "${{ actionName }}". Skipped.`);
             continue;
           }
 
@@ -463,11 +478,33 @@ export function applyBoardConfigToDb(
           id: sourceLane.id,
           plan_exit_target_id: null,
         });
-        warnings.push(`planExitTarget references unknown column '${columnConfig.planExitTarget}'. Cleared.`);
+        const columnName = columnConfig.planExitTarget;
+        warnings.push(msg`planExitTarget references unknown column "${{ columnName }}". Cleared.`);
       }
     }
   });
 
   transaction();
-  return { warnings, applied: true };
+  return { warnings: warnings.lines, applied: true };
+}
+
+/** A top-level list an older file format wrote, in a file past it. */
+function retiredTopLevelList(key: 'actions' | 'transitions', version: string): MessageDescriptor {
+  return msg`kangentic.json uses ${{ key }}, which file format ${{ version }} no longer reads. Skipped.`;
+}
+
+/** Why a column's first message kept the Condition it has. */
+function firstMessageConditionWarning(columnName: string, problem: FirstMessageConditionProblem): MessageDescriptor {
+  switch (problem.kind) {
+    case 'filter-shape': {
+      const shape = BOARD_FILTER_SHAPE;
+      return msg`In "${{ columnName }}", its first message has a filter that is not ${{ shape }}. Kept the column's current first message Condition.`;
+    }
+    case 'unknown-priorities': {
+      const priorities = problem.priorities.map((priority) => `"${priority}"`).join(', ');
+      return msg`In "${{ columnName }}", its first message has a filter priority ${{ priorities }} that is not one of this project's priority levels. Kept the column's current first message Condition.`;
+    }
+    case 'condition-not-text':
+      return msg`In "${{ columnName }}", its first message has a condition that is not text. Kept the column's current first message Condition.`;
+  }
 }

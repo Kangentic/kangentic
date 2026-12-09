@@ -3,7 +3,9 @@ import path from 'node:path';
 import { resolveSpawnAccount } from '../accounts/account-service';
 import { buildSessionEnv } from '../accounts/account-env';
 import type { RestartOutcome } from '../accounts/account-session-move';
+import { msg } from '@lingui/core/runtime-macro';
 import { v4 as uuidv4 } from 'uuid';
+import { translateText } from '../i18n/main-i18n';
 import type { IpcContext } from '../ipc/ipc-context';
 import type { ActivityState, OpeningPromptDelivery, Project, Session, SessionIdCreationOutcome, Workflow, WorkflowAgentStatus, WorkflowAgentSummary } from '../../shared/types';
 import { resolveProjectRoot } from '../../shared/git/git-utils';
@@ -354,6 +356,7 @@ async function restartWithAccess(context: IpcContext, workflowId: string): Promi
   }
 }
 
+/** Nothing started, and the pane shows `reason` as written, so it arrives in the user's language. */
 function unavailable(reason: string): WorkflowAgentStatus {
   return { session: null, unavailable: reason, setupNeeded: false, startsOnRequest: false };
 }
@@ -661,11 +664,11 @@ async function startWorkflowAgentWithPull(
 ): Promise<WorkflowAgentStatus> {
   // The home is the id a pane or a resume named, which can outlive its project.
   const homeDb = getExistingProjectDb(homeProjectId);
-  if (!homeDb) return unavailable('This workflow no longer exists.');
+  if (!homeDb) return unavailable(translateText(msg`This workflow no longer exists.`));
   const repository = new WorkflowRepository(homeDb);
   const workflow = repository.getById(workflowId);
-  if (!workflow) return unavailable('This workflow no longer exists.');
-  if (workflow.state === 'done') return unavailable(`${workflow.title} is complete.`);
+  if (!workflow) return unavailable(translateText(msg`This workflow no longer exists.`));
+  if (workflow.state === 'done') return unavailable(translateText(msg`${{ workflowTitle: workflow.title }} is complete.`));
   // With no grid measured for this start, the size it last ran at: the latest
   // resize recorded on the workflow, else this run's last start, so a start
   // after a restart draws its first frame at the pane's size rather than the
@@ -675,7 +678,7 @@ async function startWorkflowAgentWithPull(
     if (recorded?.cols !== undefined && recorded.rows !== undefined) grid = { cols: recorded.cols, rows: recorded.rows };
   }
   const project = context.projectRepo.getById(homeProjectId);
-  if (!project) return unavailable('This workflow\'s project is no longer in Kangentic.');
+  if (!project) return unavailable(translateText(msg`This workflow's project is no longer in Kangentic.`));
 
   const projectRoot = resolveProjectRoot(project.path);
   const config = context.configManager.getEffectiveConfig(projectRoot);
@@ -698,9 +701,9 @@ async function startWorkflowAgentWithPull(
   const keepsRecordedAgent = recordedAdapter !== undefined && canBeWorkflowAgent(recordedAdapter);
   const agentName = keepsRecordedAgent && recordedAgentName ? recordedAgentName : choice.agent;
   const adapter = agentRegistry.get(agentName);
-  if (!adapter) return unavailable(`Kangentic does not know the agent "${agentName}".`);
+  if (!adapter) return unavailable(translateText(msg`Kangentic does not know the agent "${{ agentName }}".`));
   if (!config.mcpServer.enabled || !context.mcpServerHandle) {
-    return unavailable('The workflow agent works through Kangentic\'s MCP server, which is off. Turn it on in Settings, MCP Server.');
+    return unavailable(translateText(msg`The workflow agent works through Kangentic's MCP server, which is off. Turn it on in Settings, MCP Server.`));
   }
   // The CLI and where it runs, decided as the task spawns decide it (`resolveSpawnCli`): on a remote project the
   // host's own, in the host's project folder, so the plan is made against the real code and not an empty folder
@@ -712,7 +715,7 @@ async function startWorkflowAgentWithPull(
     // report-ok: a host or distro that cannot be read is an answer, and the pane shows its message.
     return unavailable(error instanceof Error ? error.message : String(error));
   }
-  if (!spawnCli) return unavailable(`Kangentic cannot find ${adapter.displayName} on this machine.`);
+  if (!spawnCli) return unavailable(translateText(msg`Kangentic cannot find ${{ agentName: adapter.displayName }} on this machine.`));
   const { cliPath, cliTarget, remoteLaunch } = spawnCli;
   // An agent whose CLI would start here without Kangentic's tools could not save
   // a plan; it says why, and the user's fix is retried on the next Settings close.
@@ -852,7 +855,7 @@ async function startWorkflowAgentWithPull(
     if (!workflowStillOpen(context, homeProjectId, workflowId)) {
       hostFilePull.sync?.abandon();
       releaseCommandHold(adapter, projectRoot, sessionId);
-      return unavailable('This workflow no longer exists.');
+      return unavailable(translateText(msg`This workflow no longer exists.`));
     }
     // The restarts for read access and for a move to another account are the
     // starts Kangentic makes on its own. A Pause pressed while one found the CLI

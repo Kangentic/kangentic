@@ -1,5 +1,7 @@
 import path from 'node:path';
 import which from 'which';
+import { msg } from '@lingui/core/runtime-macro';
+import { translateText } from '../../../i18n/main-i18n';
 import { execFileAsync } from '../../../utility-process/off-main-exec';
 import type { ExternalIssue } from '../../../../shared/types';
 import { convertHtmlToMarkdown, extractInlineImageUrls, formatCommentsSection } from '../../shared';
@@ -726,28 +728,28 @@ export class AzureDevOpsImporter {
   async checkAuth(): Promise<{ authenticated: boolean; error?: string }> {
     const available = await this.detect();
     if (!available) {
-      return { authenticated: false, error: 'Azure CLI not found. Install it from https://aka.ms/azure-cli' };
+      return { authenticated: false, error: translateText(msg`Azure CLI not found. Install it from https://aka.ms/azure-cli`) };
     }
     try {
       await execAz(['account', 'show'], { timeout: COMMAND_TIMEOUT });
       return { authenticated: true };
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
-      return { authenticated: false, error: `Azure CLI not authenticated. Run: az login\n${message}` };
+      return { authenticated: false, error: `${translateText(msg`Azure CLI not authenticated. Run: az login`)}\n${message}` };
     }
   }
 
   /** Check if the azure-devops CLI extension is installed. */
   async checkDevOpsExtension(): Promise<{ installed: boolean; error?: string }> {
     const available = await this.detect();
-    if (!available) return { installed: false, error: 'Azure CLI not found' };
+    if (!available) return { installed: false, error: translateText(msg`Azure CLI not found`) };
     try {
       await execAz(['extension', 'show', '--name', 'azure-devops'], { timeout: COMMAND_TIMEOUT });
       return { installed: true };
     } catch {
       return {
         installed: false,
-        error: 'Azure DevOps CLI extension required. Run: az extension add --name azure-devops',
+        error: translateText(msg`Azure DevOps CLI extension required. Run: az extension add --name azure-devops`),
       };
     }
   }

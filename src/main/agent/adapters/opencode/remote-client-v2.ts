@@ -1,3 +1,4 @@
+import { msg } from '@lingui/core/runtime-macro';
 import type {
   AgentExecutionServer,
   AgentExecutionServerAuth,
@@ -5,6 +6,14 @@ import type {
   TranscriptBlock,
   TranscriptEntry,
 } from '../../../../shared/types';
+import { translateText } from '../../../i18n/main-i18n';
+import {
+  noServerUrlStatus,
+  passwordRequiredStatus,
+  probeFailureStatus,
+  serverHttpErrorStatus,
+  wrongPasswordStatus,
+} from '../../shared/server-probe-messages';
 import { parseWindowBytes } from '../../shared/transcript-truncation';
 import {
   authHeaders,
@@ -111,7 +120,7 @@ export async function probeOpenCodeV2Server(
   server: AgentExecutionServer,
   fetchImpl: OpenCodeV2Fetch = fetch,
 ): Promise<RemoteServerStatus> {
-  if (!server.url) return { reachable: false, reason: 'No server URL configured' };
+  if (!server.url) return noServerUrlStatus();
   const target = { ...server, url: server.url };
   try {
     const response = await fetchImpl(`${trimTrailingSlash(target.url)}/api/info`, {
@@ -126,23 +135,20 @@ export async function probeOpenCodeV2Server(
         if (mismatch) return mismatch;
       }
       const hasPassword = server.auth.kind === 'basic' && Boolean(server.auth.password);
-      return {
-        reachable: false,
-        reason: hasPassword ? 'Authentication failed - check the password' : 'The server requires a password',
-      };
+      return hasPassword ? wrongPasswordStatus() : passwordRequiredStatus();
     }
-    if (!response.ok) return { reachable: false, reason: `Server responded with HTTP ${response.status}` };
+    if (!response.ok) return serverHttpErrorStatus(response.status);
     const version = await versionFromBody(response);
     if (version === null || openCodeMajorVersion(version) === 1) {
       // An OpenCode 1 server answers /api/info with its web app's HTML. The
       // local CLI and the server must be the same major, so the probe names
       // the server's version from its own health route.
       const mismatch = await openCode1MismatchStatus(target, fetchImpl);
-      return mismatch ?? { reachable: false, reason: 'The server did not answer as an OpenCode 2 server' };
+      return mismatch ?? { reachable: false, reason: translateText(msg`The server did not answer as an OpenCode 2 server`) };
     }
     return { reachable: true, version };
   } catch (error) {
-    return { reachable: false, reason: error instanceof Error ? error.message : 'Unknown error' };
+    return probeFailureStatus(error);
   }
 }
 
@@ -175,7 +181,10 @@ async function openCode1MismatchStatus(
     if (!response.ok) return null;
     const version = await versionFromBody(response);
     if (version === null || openCodeMajorVersion(version) !== 1) return null;
-    return { reachable: false, reason: `The server runs OpenCode ${version}, and the local OpenCode is version 2` };
+    return {
+      reachable: false,
+      reason: translateText(msg`The server runs OpenCode ${{ version }}, and the local OpenCode is version 2`),
+    };
   } catch {
     return null;
   }
