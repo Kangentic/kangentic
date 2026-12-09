@@ -906,7 +906,7 @@ red test can still guard an expensive miss.
 | unit/codex-trust-manager.test.ts | 21 | 0 | 2 | 0/0/0 |  | keep | no signal against it |
 | unit/codex-wsl-spawn.test.ts | 8 | 0 | 2 | 0/0/0 |  | keep | no signal against it |
 | unit/column-archived-filter-single-source.test.ts | 6 | 0 | 2 | 0/0/0 |  | keep | no signal against it |
-| unit/column-capacity-entry-order.test.ts | 11 | 0 | 1 | 0/0/0 |  | keep | no signal against it |
+| unit/column-capacity-line.test.ts | 11 | 0 | 1 | 0/0/0 |  | keep | no signal against it |
 | unit/column-capacity.test.ts | 26 | 0 | 1 | 0/0/0 |  | keep | no signal against it |
 | unit/column-commands-create-session-track.test.ts | 14 | 0 | 4 | 0/0/1 |  | keep | red with a product change in the window |
 | unit/column-commands-description.test.ts | 54 | 0 | 13 | 0/0/1 | mcp-column-field-parity | keep | named as a rule enforcement |
