@@ -1021,6 +1021,8 @@ export function CommandTerminalWindow({ managedWindow, isMaximized }: CommandTer
                   projectPath={projectPath}
                   onOpenFolder={() => { if (projectPath) window.electronAPI.shell.openPath(projectPath); }}
                   onCommands={() => setShowCommandPalette(true)}
+                  promptSessionId={sessionRunning ? sessionId : null}
+                  promptsProjectPath={rawProjectPath}
                   onSwitchBranch={() => setBranchMenuOpen(true)}
                   changesOpen={changesOpen}
                   onToggleChanges={handleToggleChanges}

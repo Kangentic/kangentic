@@ -121,6 +121,8 @@ chokepoint: the sign-in terminal (`src/main/accounts/account-login.ts`), a raw P
        the second attempt started waits it out, because node-pty holds a kill until a ConPTY's first
        output. A spawn that still fails gets an exited placeholder whose terminal says why
        (`handleSpawnFailure`).
+     - Reattaching an existing host PTY restores its relay and screen using the original session ID.
+       The live CLI keeps its files, state and input, and the relay skips resume seed copying.
      - A start an SSH host refused because the task's earlier PTY is still alive there
        (`SPAWN_REFUSED_LIVE`) is settled before the siblings' host rings are dropped
        (`remote/live-spawn-refusal.ts`, see [SSH remote hosts](../../platforms/ssh-remote.md)): a wait for

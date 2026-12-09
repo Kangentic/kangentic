@@ -495,6 +495,7 @@ export function awaitQueuedSessionStart(context: IpcContext, sessionId: string, 
     const finish = (started: boolean): void => {
       sessionManager.off('session-changed', onChanged);
       sessionManager.off('exit', onExit);
+      sessionManager.off('session-removed', onExit);
       signal?.removeEventListener('abort', onAbort);
       resolve(started);
     };
@@ -507,8 +508,12 @@ export function awaitQueuedSessionStart(context: IpcContext, sessionId: string, 
     const onAbort = (): void => finish(false);
     sessionManager.on('session-changed', onChanged);
     sessionManager.on('exit', onExit);
+    sessionManager.on('session-removed', onExit);
     signal?.addEventListener('abort', onAbort, { once: true });
+    // Promotion or cancellation can finish before the caller's spawn await resumes.
+    const status = sessionManager.getSession(sessionId)?.status;
     if (signal?.aborted) finish(false);
+    else if (status !== 'queued') finish(status === 'running');
   });
 }
 
@@ -542,6 +547,8 @@ export async function deliverOpeningPromptAndWait(
     prompt: string;
     verifier: CommandVerifier | null;
     signal?: AbortSignal;
+    /** A saved prompt is literal content and gets one submit, even if confirmation is lost. */
+    singleSubmit?: boolean;
   },
 ): Promise<{ outcome: 'failed' | 'cancelled'; reason: string } | null> {
   const taskLabel = input.taskId.slice(0, 8);
@@ -551,6 +558,9 @@ export async function deliverOpeningPromptAndWait(
     if (!ready && !isSessionLive(context, input.sessionId)) {
       console.warn(`[agent-message] Task ${taskLabel}: the agent exited before its opening prompt was sent`);
       return { outcome: 'failed', reason: 'The agent exited before its first prompt was sent.' };
+    }
+    if (!ready && input.singleSubmit) {
+      return { outcome: 'failed', reason: 'The agent did not start in time for its first prompt.' };
     }
     // An adopted early agent is already past this. A launch that held its prompt
     // back for its length is not, and the paste's Enter would answer that screen.
@@ -573,12 +583,22 @@ export async function deliverOpeningPromptAndWait(
       console.log(`[agent-message] Task ${taskLabel}: opening prompt not sent (the agent exited)`);
       return { outcome: 'failed', reason: 'The agent exited before its first prompt was sent.' };
     }
+    if (input.singleSubmit && (settled !== 'completed' || context.sessionManager.bracketedPasteMode(input.sessionId) !== true)) {
+      return { outcome: 'failed', reason: 'The terminal did not become ready for its first prompt.' };
+    }
     // A timeout still sends: the agent has been ready a while and only its
     // screen is busy, which typed input waits out in the CLI's own buffer.
-    if (shouldPaste(input.prompt)) {
+    if (input.singleSubmit || shouldPaste(input.prompt)) {
       await context.terminalSubmit.submitContent(input.sessionId, input.prompt, {
         source: `automation:${taskLabel}`,
         signal,
+        // A saved prompt is an opening prompt, so it keeps the default origin: Kangentic's
+        // own text (TypedOrigin), recorded so a Text match never reads it as the person's.
+        ...(input.singleSubmit ? {
+          automated: true,
+          clearanceTimeoutMs: OPENING_INPUT_WAIT_MS,
+          retryEnter: false,
+        } : {}),
       });
     } else {
       await deliverExitMessage(
@@ -589,6 +609,10 @@ export async function deliverOpeningPromptAndWait(
     return null;
   } catch (error) {
     if (signal.aborted) return { outcome: 'cancelled', reason: OPENING_ABORT_REASON };
+    if (input.singleSubmit) {
+      console.warn(`[agent-message] Task ${taskLabel}: the opening prompt could not be confirmed`);
+      return { outcome: 'failed', reason: 'Its first prompt could not be confirmed.' };
+    }
     const detail = error instanceof Error ? error.message : String(error);
     console.error(`[agent-message] Task ${taskLabel}: the opening prompt could not be sent: ${detail}`);
     return { outcome: 'failed', reason: `Its first prompt could not be sent: ${detail}` };

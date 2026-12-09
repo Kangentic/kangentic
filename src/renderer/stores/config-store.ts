@@ -6,6 +6,7 @@ import type { CommandTerminalRailState } from '../../shared/command-terminal-rai
 import { DEFAULT_CONFIG, resolveTheme } from '../../shared/types';
 import { deepMergeConfig } from '../../shared/object-utils';
 import { hasModelIdShape, parseModelId } from '../../shared/model-id';
+import { reportRendererFailure } from '../utils/renderer-failure';
 import { invalidateAllProjects } from './project-cache';
 
 /**
@@ -31,6 +32,7 @@ interface ConfigModuleState {
   modelRescanLastAtMs: number;
   /** The tail of the project-override write chain; see `updateProjectOverride`. */
   projectOverrideWrites: Promise<void>;
+  projectOverridesRead?: symbol;
 }
 
 const configModuleState = sharedModuleState<ConfigModuleState>(
@@ -235,8 +237,12 @@ interface ConfigStore {
    *  Writes to the project the panel is editing when the write runs, unless
    *  `targetProjectPath` names one. Pass it from a handler that awaits before it
    *  writes, captured at the gesture. The switcher can move the panel during the
-   *  await, and the write has to land on the project the user changed. */
-  updateProjectOverride: (partial: DeepPartial<AppConfig>, targetProjectPath?: string) => Promise<ConfigSetResult>;
+   *  await, and the write has to land on the project the user changed. A function
+   *  computes a patch from the latest saved file once its turn in the chain starts. */
+  updateProjectOverride: (
+    partial: DeepPartial<AppConfig> | ((current: DeepPartial<AppConfig>) => DeepPartial<AppConfig>),
+    targetProjectPath?: string,
+  ) => Promise<ConfigSetResult>;
 
 }
 
@@ -670,11 +676,7 @@ const configStoreInitializer: StateCreator<ConfigStore> = (set, get) => {
         projectSettingsInitialTab: initialTab || null,
         ...(currentPath !== projectPath ? { projectOverrides: null } : {}),
       });
-      window.electronAPI.config.getProjectOverridesByPath(projectPath).then((overrides) => {
-        if (get().projectSettingsPath === projectPath) {
-          set({ projectOverrides: overrides });
-        }
-      });
+      void get().loadProjectOverrides().catch((error: unknown) => reportRendererFailure('settings', 'load', error));
     },
 
     clearProjectSettingsTarget: () => {
@@ -689,8 +691,10 @@ const configStoreInitializer: StateCreator<ConfigStore> = (set, get) => {
     loadProjectOverrides: async () => {
       const projectPath = get().projectSettingsPath;
       if (!projectPath) return;
+      const read = Symbol();
+      configModuleState.projectOverridesRead = read;
       const overrides = await window.electronAPI.config.getProjectOverridesByPath(projectPath);
-      if (get().projectSettingsPath === projectPath) {
+      if (get().projectSettingsPath === projectPath && configModuleState.projectOverridesRead === read) {
         set({ projectOverrides: overrides });
       }
     },
@@ -709,6 +713,7 @@ const configStoreInitializer: StateCreator<ConfigStore> = (set, get) => {
       // these still-valid values in the first place.
       const capturedProjectPath = targetProjectPath ?? get().projectSettingsPath;
       const capturedProjectOverrides = get().projectOverrides;
+      const edit = typeof partial === 'function' ? partial : null;
       // Each write merges over the PREVIOUS write's result, not over the snapshot
       // both read at call time. The Theme tab commits on every arrow key and can
       // fire a tile commit and the follow-system toggle inside one round trip;
@@ -717,7 +722,7 @@ const configStoreInitializer: StateCreator<ConfigStore> = (set, get) => {
       // first - the capture above is a FALLBACK for when the live copy has been
       // cleared by a close that raced this same commit, not a replacement for it.
       const write = async (): Promise<ConfigSetResult> => {
-        const projectPath = targetProjectPath ?? get().projectSettingsPath ?? capturedProjectPath;
+        const projectPath = targetProjectPath ?? (edit ? capturedProjectPath : get().projectSettingsPath ?? capturedProjectPath);
         // Nothing was attempted, so nothing failed. Reporting `persisted: false` here
         // would make the settings panel toast "this setting did not save" for the
         // no-project-open no-op, which is a different thing entirely.
@@ -732,15 +737,20 @@ const configStoreInitializer: StateCreator<ConfigStore> = (set, get) => {
         const liveTargetOverrides = targetProjectPath && get().projectSettingsPath === targetProjectPath
           ? get().projectOverrides
           : null;
-        const current = targetProjectPath
-          ? liveTargetOverrides ?? (await window.electronAPI.config.getProjectOverridesByPath(targetProjectPath)) ?? {}
-          : get().projectOverrides ?? capturedProjectOverrides ?? {};
-        const merged = deepMergeConfig(current, partial) as DeepPartial<AppConfig>;
+        // A per-item edit reads the saved file inside the write chain, so even a
+        // draft opened before an earlier write merges over that earlier result.
+        const current = edit
+          ? (await window.electronAPI.config.getProjectOverridesByPath(projectPath)) ?? {}
+          : targetProjectPath
+            ? liveTargetOverrides ?? (await window.electronAPI.config.getProjectOverridesByPath(targetProjectPath)) ?? {}
+            : get().projectOverrides ?? capturedProjectOverrides ?? {};
+        const patch = typeof partial === 'function' ? partial(current) : partial;
+        const merged = deepMergeConfig(current, patch);
         const result = await window.electronAPI.config.setProjectOverridesByPath(projectPath, merged);
         // CLI paths are per project: a path change reloads the agent inventory, as a
         // global agent write does in updateConfig. Unforced, so it never re-probes a
         // CLI whose path did not change.
-        if (partial.agent?.cliPaths) {
+        if (patch.agent?.cliPaths) {
           // report-ok: main's IPC wrap reports a handler's rejection, and the list already
           // shown stays.
           get().loadAgentList().catch(() => undefined);
@@ -753,9 +763,14 @@ const configStoreInitializer: StateCreator<ConfigStore> = (set, get) => {
         // project would merge this project's overrides over that one's global config.
         // Neither was reachable before the capture-at-call-time fallback above, because
         // the cleared path made this whole branch a no-op.
-        if (get().projectSettingsPath === projectPath) {
-          const effective = deepMergeConfig(get().globalConfig, merged);
-          set({ projectOverrides: merged, config: effective });
+        if (get().projectSettingsPath === projectPath && (!edit || result.persisted)) {
+          configModuleState.projectOverridesRead = undefined;
+          if (edit) {
+            set({ projectOverrides: merged });
+          } else {
+            const effective = deepMergeConfig(get().globalConfig, merged);
+            set({ projectOverrides: merged, config: effective });
+          }
         }
         return result;
       };

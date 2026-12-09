@@ -2,7 +2,9 @@ import { ipcMain } from 'electron';
 import type { WebContents } from 'electron';
 import { IPC } from '../../../shared/ipc-channels';
 import { popOutWindowManager } from '../../pop-out/pop-out-window-manager';
-import type { PopOutKind, PopOutParams } from '../../../shared/pop-out';
+import type { PopOutKind, PopOutParams, PopOutProjectParams } from '../../../shared/pop-out';
+import { isCommandTerminalSession } from '../../../shared/session-owner';
+import { isLiveSessionStatus } from '../../../shared/session-liveness';
 import type { IpcContext } from '../ipc-context';
 
 /** Renderers whose teardown already clears their prewarm asks, by webContents id. */
@@ -36,7 +38,7 @@ function watchPrewarmSender(sender: WebContents): void {
   });
 }
 
-export function registerPopOutHandlers(_context: IpcContext): void {
+export function registerPopOutHandlers(context: IpcContext): void {
   ipcMain.handle(IPC.POPOUT_OPEN, (_event, kind: PopOutKind, params: PopOutParams, seed?: unknown) => {
     // Boolean, never the BrowserWindow (not serializable): false = the kind's
     // maxInstances cap refused the open, so the caller can tell the user.
@@ -46,8 +48,15 @@ export function registerPopOutHandlers(_context: IpcContext): void {
   ipcMain.handle(IPC.POPOUT_CLOSE, (_event, kind: PopOutKind, params: PopOutParams) => {
     popOutWindowManager.close(kind, params);
   });
-  ipcMain.handle(IPC.POPOUT_FOCUS, (_event, kind: PopOutKind, params: PopOutParams) => {
-    popOutWindowManager.focus(kind, params);
+  ipcMain.handle(IPC.POPOUT_FOCUS, (event, kind: PopOutKind, params: PopOutParams) => {
+    if (kind !== 'command-terminal') return popOutWindowManager.focus(kind, params);
+    const { projectId, focusSessionId } = params as PopOutProjectParams;
+    if (!focusSessionId) return popOutWindowManager.focus(kind, params);
+    if (context.mainWindow?.webContents !== event.sender || context.currentProjectId !== projectId) return false;
+    const session = context.sessionManager.getSession(focusSessionId);
+    if (!session || session.projectId !== projectId || !session.commandTerminalSlot
+        || !isCommandTerminalSession(session) || !isLiveSessionStatus(session.status)) return false;
+    return popOutWindowManager.focus(kind, params, session);
   });
   ipcMain.handle(IPC.POPOUT_IS_OPEN, (_event, kind: PopOutKind, params: PopOutParams) => {
     return popOutWindowManager.has(kind, params);

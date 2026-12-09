@@ -624,6 +624,25 @@ describe('telling the app a host connected for the first time', () => {
     sessionManager.emit('remote-link', { hostId: 'host-2', state: 'connected', detail: null });
     expect(connected).toEqual(['host-1', 'host-2']);
   });
+
+  it('reports a later return as a reconnect, so an interrupted Command Terminal take-back is tried again', () => {
+    const sessionManager = makeSessionManager();
+    const heard: string[] = [];
+    createRemoteHosting({
+      sessionManager: sessionManager as never,
+      projects: () => projectsOf([]),
+      onHostFirstConnected: () => heard.push('first'),
+      onHostReconnected: () => heard.push('reconnected'),
+      log: () => undefined,
+    });
+
+    sessionManager.emit('remote-link', { hostId: 'host-1', state: 'connected', detail: null });
+    sessionManager.emit('remote-link', { hostId: 'host-1', state: 'reconnecting', detail: null });
+    expect(heard).toEqual(['first']);
+    sessionManager.emit('remote-link', { hostId: 'host-1', state: 'connected', detail: null });
+
+    expect(heard).toEqual(['first', 'reconnected']);
+  });
 });
 
 describe('tidying old program versions on a host', () => {

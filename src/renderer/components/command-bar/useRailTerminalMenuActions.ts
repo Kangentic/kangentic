@@ -55,6 +55,10 @@ export function useRailTerminalMenuActions(
     selectShellPaneOpen(state, projectId, { kind: 'command-terminal', slot: terminal.slot }));
   const branch = useSessionStore((state) =>
     projectId ? state.transientSessions[transientKey(projectId, terminal.slot)]?.branch ?? null : null);
+  const sessionId = useSessionStore((state) =>
+    projectId ? state.transientSessions[transientKey(projectId, terminal.slot)]?.sessionId ?? null : null);
+  const sessionRunning = useSessionStore((state) =>
+    sessionId !== null && state.sessions.some((session) => session.id === sessionId && session.status === 'running'));
   const { onBringToFront, onStop, stopping, onRename, renameDisabledReason } = handlers;
 
   const bringUpAnd = (action: CommandTerminalWindowAction): void => {
@@ -69,6 +73,9 @@ export function useRailTerminalMenuActions(
     projectPath,
     onOpenFolder: () => { if (projectPath) window.electronAPI.shell.openPath(projectPath); },
     onCommands: () => bringUpAnd('commands'),
+    // Pasted where the terminal is, like a shortcut: nothing opens inside it.
+    promptSessionId: sessionRunning ? sessionId : null,
+    promptsProjectPath: rawProjectPath,
     onSwitchBranch: () => bringUpAnd('switch-branch'),
     changesOpen,
     onToggleChanges: () => bringUpAnd('toggle-changes'),

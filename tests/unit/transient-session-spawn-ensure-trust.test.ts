@@ -94,12 +94,23 @@ vi.mock('../../src/main/agent/agent-registry', () => ({
   },
 }));
 
+vi.mock('../../src/main/ipc/helpers/remote-command-terminals', () => ({
+  remoteCommandTerminalSlots: () => new Set(),
+  recordRemoteCommandTerminal: () => () => {},
+  settleFailedRemoteCommandTerminal: async () => {},
+}));
+
+vi.mock('../../src/main/transition-engine/turn-completion', () => ({
+  waitForTurnCompletion: async () => 'completed',
+}));
+
 // ---------------------------------------------------------------------------
 // Import under test (after all mocks are registered)
 // ---------------------------------------------------------------------------
 
 import { registerTransientSessionHandlers } from '../../src/main/ipc/handlers/transient-sessions';
 import { IPC } from '../../src/shared/ipc-channels';
+import { setRemoteLaunchResolver } from '../../src/main/remote/remote-launch';
 import type { SpawnTransientSessionInput } from '../../src/shared/types';
 
 // ---------------------------------------------------------------------------
@@ -107,14 +118,24 @@ import type { SpawnTransientSessionInput } from '../../src/shared/types';
 // ---------------------------------------------------------------------------
 
 const PROJECT_ROOT = 'C:/Users/dev/proj';
+const PROMPT = 'Look at "ship" and \'test\'.\nThen review 中文 and $HOME.';
 
 interface MockContext {
   currentProjectId: string | null;
   projectRepo: { getById: ReturnType<typeof vi.fn> };
-  configManager: { getEffectiveConfig: ReturnType<typeof vi.fn> };
+  configManager: { getEffectiveConfig: ReturnType<typeof vi.fn>; loadProjectOverrides: ReturnType<typeof vi.fn> };
   boardConfigManager: { getDefaultBaseBranchForPath: ReturnType<typeof vi.fn> };
   mcpServerHandle: null;
-  sessionManager: { spawn: ReturnType<typeof vi.fn>; getShell: ReturnType<typeof vi.fn>; listSessions: ReturnType<typeof vi.fn> };
+  sessionManager: {
+    spawn: ReturnType<typeof vi.fn>;
+    getShell: ReturnType<typeof vi.fn>;
+    getSession: ReturnType<typeof vi.fn>;
+    listSessions: ReturnType<typeof vi.fn>;
+    awaitAgentReady: ReturnType<typeof vi.fn>;
+    awaitInputReady: ReturnType<typeof vi.fn>;
+    bracketedPasteMode: ReturnType<typeof vi.fn>;
+  };
+  terminalSubmit: { submitContent: ReturnType<typeof vi.fn> };
 }
 
 function createMockContext(): MockContext {
@@ -135,6 +156,9 @@ function createMockContext(): MockContext {
         git: { worktreesEnabled: false, defaultBaseBranch: 'main' },
         mcpServer: { enabled: false },
       })),
+      loadProjectOverrides: vi.fn(() => ({
+        boardPrompts: { custom: [{ id: 'example', name: 'Example', body: PROMPT }] },
+      })),
     },
     // The checkout target resolves the board-shared default first
     // (resolveProjectDefaultBaseBranch); none here, so config's 'main' wins.
@@ -142,12 +166,17 @@ function createMockContext(): MockContext {
     mcpServerHandle: null,
     sessionManager: {
       spawn: vi.fn(async () => ({ id: 'session-1' })),
+      getSession: vi.fn(() => ({ id: 'session-1', status: 'running' })),
       // The handler reads the PTY shell for quoting and shim resolution
       // (see transient-session-spawn-shim-launch.test.ts for that wiring).
       getShell: vi.fn(async () => 'bash'),
       // No live terminals: the slot allocation (startCommandTerminal) reads it.
       listSessions: vi.fn(() => []),
+      awaitAgentReady: vi.fn(async () => true),
+      awaitInputReady: vi.fn(async () => true),
+      bracketedPasteMode: vi.fn(() => true),
     },
+    terminalSubmit: { submitContent: vi.fn(async () => {}) },
   };
 }
 
@@ -179,6 +208,7 @@ describe('SESSION_SPAWN_TRANSIENT handler: ensureTrust runs before buildCommand'
   beforeEach(() => {
     vi.clearAllMocks();
     capturedHandlers.clear();
+    setRemoteLaunchResolver(null);
     gitRevparseMock.mockResolvedValue('main\n');
     gitCheckoutMock.mockResolvedValue(undefined);
     gitMergeMock.mockResolvedValue(undefined);
@@ -238,5 +268,103 @@ describe('SESSION_SPAWN_TRANSIENT handler: ensureTrust runs before buildCommand'
     ensureTrustDeferred.resolve();
     await resultPromise;
     expect(buildCommandMock).toHaveBeenCalledWith(expect.objectContaining({ capturePromptText: true }));
+  });
+
+  it('snapshots a saved prompt for the named project before launching and starts a used slot', async () => {
+    const resultPromise = callSpawnHandler(context, { projectId: 'proj-1', boardPromptId: 'example' });
+    expect(context.configManager.loadProjectOverrides).toHaveBeenCalledWith(PROJECT_ROOT);
+    context.configManager.loadProjectOverrides.mockReturnValue(null);
+    ensureTrustDeferred.resolve();
+    await resultPromise;
+
+    expect(buildCommandMock).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ prompt: PROMPT }));
+    expect(context.sessionManager.spawn).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      openingPrompt: 'command_line',
+      projectId: 'proj-1',
+      hasUserInput: true,
+    }));
+    expect(context.terminalSubmit.submitContent).not.toHaveBeenCalled();
+  });
+
+  it('refuses a deleted prompt before launching and gives the slot back', async () => {
+    await expect(callSpawnHandler(context, { projectId: 'proj-1', slot: 'slot-1', boardPromptId: 'deleted' }))
+      .rejects.toThrow('That prompt is no longer saved in this project.');
+    expect(context.sessionManager.spawn).not.toHaveBeenCalled();
+
+    ensureTrustDeferred.resolve();
+    await expect(callSpawnHandler(context, { projectId: 'proj-1', slot: 'slot-1', boardPromptId: 'example' })).resolves.toMatchObject({ slot: 'slot-1' });
+  });
+
+  it('types a fresh prompt once and keeps delivery failures out of diagnostics', async () => {
+    mockAgentRegistryGetOrThrow.mockReturnValue({
+      ...mockAgentRegistryGetOrThrow(),
+      freshPromptDelivery: 'typed',
+    });
+    context.terminalSubmit.submitContent.mockRejectedValue(new Error(PROMPT));
+    ensureTrustDeferred.resolve();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      await expect(callSpawnHandler(context, { projectId: 'proj-1', boardPromptId: 'example' }))
+        .resolves.toMatchObject({ session: { id: 'session-1' }, promptDeliveryError: true });
+      expect(buildCommandMock).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ prompt: undefined }));
+      expect(context.sessionManager.spawn).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ openingPrompt: 'typed' }));
+      expect(context.terminalSubmit.submitContent).toHaveBeenCalledExactlyOnceWith('session-1', PROMPT, expect.objectContaining({ retryEnter: false }));
+      expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('the opening prompt could not be confirmed'));
+      expect(JSON.stringify(warn.mock.calls)).not.toContain(JSON.stringify(PROMPT).slice(1, -1));
+      expect(error).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+      error.mockRestore();
+    }
+  });
+
+  it('keeps a typed prompt away from a terminal whose input is not ready for a paste', async () => {
+    mockAgentRegistryGetOrThrow.mockReturnValue({
+      ...mockAgentRegistryGetOrThrow(),
+      freshPromptDelivery: 'typed',
+    });
+    context.sessionManager.bracketedPasteMode.mockReturnValue(false);
+    ensureTrustDeferred.resolve();
+    await expect(callSpawnHandler(context, { projectId: 'proj-1', boardPromptId: 'example' }))
+      .resolves.toMatchObject({ promptDeliveryError: true });
+    expect(context.terminalSubmit.submitContent).not.toHaveBeenCalled();
+  });
+
+  it('uses the registered SSH project path and never detects the local CLI for a remote launch', async () => {
+    const detect = mockAgentRegistryGetOrThrow().detect;
+    const remote = { hostId: 'host-1', cwd: '/project/real', shellName: 'bash' };
+    context.projectRepo.getById.mockReturnValue({
+      path: PROJECT_ROOT,
+      default_agent: 'claude',
+      remote: { hostId: remote.hostId, path: remote.cwd },
+    });
+    const input = { projectId: 'proj-1', boardPromptId: 'example' };
+    await expect(callSpawnHandler(context, input)).rejects.toThrow('The project host is not available.');
+    expect(detect).not.toHaveBeenCalled();
+    expect(context.sessionManager.spawn).not.toHaveBeenCalled();
+
+    const place = {
+      kind: 'ssh' as const,
+      hostId: remote.hostId,
+      shellName: remote.shellName,
+      linuxCliPath: 'claude',
+      home: '/home/dev',
+      localHome: '/mirror',
+      roots: [{ local: PROJECT_ROOT, host: remote.cwd }],
+    };
+    const resolve = vi.fn(async () => ({ remote, place }));
+    setRemoteLaunchResolver({ resolve, resolveShell: async () => null });
+    try {
+      ensureTrustDeferred.resolve();
+      await callSpawnHandler(context, input);
+      expect(resolve).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ projectPath: PROJECT_ROOT, cwd: PROJECT_ROOT }));
+      expect(detect).not.toHaveBeenCalled();
+      expect(ensureTrustMock).toHaveBeenCalledExactlyOnceWith(PROJECT_ROOT, place);
+      expect(buildCommandMock).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ cwd: PROJECT_ROOT, prompt: PROMPT }));
+      expect(context.sessionManager.spawn).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ cwd: PROJECT_ROOT, remote }));
+    } finally {
+      setRemoteLaunchResolver(null);
+    }
   });
 });

@@ -339,6 +339,11 @@ msgctxt "Agent status"
 msgid "Paused while idle"
 msgstr "Paused while idle"
 
+#: src/renderer/components/board/PromptsButton.tsx
+#: src/renderer/components/board/PromptsMenu.tsx
+msgid "Prompts"
+msgstr "Prompts"
+
 #: src/renderer/components/board/task-card-view.tsx
 msgid "Queued..."
 msgstr "Queued..."

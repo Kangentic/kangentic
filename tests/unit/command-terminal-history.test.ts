@@ -82,7 +82,11 @@ class FakeSessions extends EventEmitter {
   }
 }
 
-function setup(options: { available?: (agentSessionId: string) => boolean; claimRestore?: (projectId: string) => void } = {}) {
+function setup(options: {
+  available?: (agentSessionId: string) => boolean;
+  claimRestore?: (projectId: string) => void;
+  remoteConversationIds?: (projectId: string) => readonly string[];
+} = {}) {
   const database = openTestDatabase();
   openDatabases.push(database);
   runProjectMigrations(database);
@@ -98,6 +102,7 @@ function setup(options: { available?: (agentSessionId: string) => boolean; claim
     conversationEnded,
     searchText: async () => ({ indexingOff: false, hits: [] }),
     claimRestore: options.claimRestore,
+    remoteConversationIds: options.remoteConversationIds,
   });
   history.start();
   histories.push(history);
@@ -831,5 +836,32 @@ describe('CommandTerminalHistory', () => {
     const { sessions, history } = setup();
     sessions.add('pty-1', { agentSessionId: 'conversation-a' });
     expect(history.claimResume(PROJECT_ID, 'conversation-a')).toBe(false);
+  });
+
+  it('treats a conversation an SSH terminal row holds as live with no local session: not listed, not claimable, rename and remove refused, unused row kept', async () => {
+    const remoteHeld = new Set<string>();
+    const fixture = setup({ remoteConversationIds: (projectId) => (projectId === PROJECT_ID ? [...remoteHeld] : []) });
+    const { history, repository, sessions } = fixture;
+    endedConversation(fixture, 'conversation-a');
+    // An unused row (nobody typed) that a remote terminal holds across a desktop restart.
+    sessions.add('pty-unused');
+    sessions.reportAgentId('pty-unused', 'conversation-unused');
+    expect(repository.get('conversation-unused')).toBeTruthy();
+    sessions.sessions.delete('pty-unused');
+
+    // Nothing remote holds it yet: listed and claimable.
+    expect(await history.list(PROJECT_ID)).toMatchObject([{ agentSessionId: 'conversation-a' }]);
+
+    remoteHeld.add('conversation-a');
+    remoteHeld.add('conversation-unused');
+    expect(await history.list(PROJECT_ID)).toEqual([]);
+    expect(history.claimResume(PROJECT_ID, 'conversation-a')).toBe(false);
+    expect(history.rename(PROJECT_ID, 'conversation-a', 'New name')).toBe(false);
+    expect(history.remove(PROJECT_ID, 'conversation-a')).toBe(false);
+    expect(repository.get('conversation-a')).toBeTruthy();
+    expect(repository.get('conversation-unused')).toBeTruthy();
+
+    // Another project's remote rows say nothing about this one.
+    expect(history.claimResume('project-other', 'conversation-a')).toBe(true);
   });
 });

@@ -3016,6 +3016,22 @@ describe('performSpawn - a session on a remote host (#913)', () => {
       expect(context.remoteSessions!.register).toHaveBeenCalledWith(expect.objectContaining({ resumeSeed: null }));
     });
 
+    it('copies nothing on the host for a take-back, whose agent already runs in its folder', async () => {
+      const context = makeContext();
+      const remoteResumeSeed = vi.fn(() => ({ source: path.join(shellFolder, 'old'), target: path.join(shellFolder, 'new') }));
+      const rejoinedPty = { ptyId: 7, pid: null, kill: vi.fn() };
+
+      // A take-back is also marked `resuming`, since the agent goes on with its conversation.
+      await performSpawn(
+        remoteInput({ agentParser: { remoteResumeSeed } as unknown as SpawnSessionInput['agentParser'], agentSessionId: 'abc', resuming: true }),
+        context,
+        { pty: rejoinedPty as never },
+      );
+
+      expect(remoteResumeSeed).not.toHaveBeenCalled();
+      expect(context.remoteSessions!.register).toHaveBeenCalledWith(expect.objectContaining({ reattach: true, resumeSeed: null }));
+    });
+
     it('copies no transcript when the spawn has no conversation id yet, or the agent declares none', async () => {
       const context = makeContext();
       const remoteTranscriptFiles = vi.fn(() => ['/mirror/x.jsonl']);

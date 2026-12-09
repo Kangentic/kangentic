@@ -357,6 +357,7 @@
   // Every popOut.setPrewarmDemand(kind, wanted) ask, in order. Its own list:
   // the call log above is asserted whole by specs that count opens.
   let popOutPrewarmCalls = [];
+  let popOutCommandTerminalRevealSubscribers = [];
 
   /**
    * Mirror of shared/pop-out.ts popOutInstanceKey, for the mock's isOpen(). This file is
@@ -449,6 +450,7 @@
     themeDark: 'dark',
     sidebarVisible: true,
     boardLayout: 'horizontal',
+    boardPrompts: { custom: [] },
     cardDensity: 'default',
     cardPreview: 'agent-latest-message',
     columnWidth: 'default',
@@ -2684,6 +2686,20 @@
         if (commentOverride) return commentOverride;
         return { outcome: 'sent' };
       },
+      // A saved prompt sent from a task's header or menu. Calls are recorded in
+      // window.__mockSendBoardPromptCalls as { taskId, promptId, projectId };
+      // window.__mockSendBoardPromptResult (an object, or a function that may
+      // throw) overrides the default, which is 'sent' while the task has a
+      // running session and 'held' otherwise, as main answers.
+      sendBoardPrompt: async function (taskId, promptId, projectId) {
+        window.__mockSendBoardPromptCalls = window.__mockSendBoardPromptCalls || [];
+        window.__mockSendBoardPromptCalls.push({ taskId: taskId, promptId: promptId, projectId: projectId === undefined ? null : projectId });
+        var promptOverride = window.__mockSendBoardPromptResult;
+        if (typeof promptOverride === 'function') return promptOverride(taskId, promptId, projectId);
+        if (promptOverride) return promptOverride;
+        var running = sessions.some(function (session) { return session.taskId === taskId && session.status === 'running'; });
+        return { outcome: running ? 'sent' : 'held' };
+      },
       // The Issues field's lookup. Real resolution parses six trackers and asks
       // each one for its title; the mock knows GitHub only: an issue URL, a
       // pull request URL (refused when it is the task's own pr_url, linked
@@ -3631,17 +3647,27 @@
         // Main resumes the conversation on its own agent, and a resumed terminal
         // holds that conversation (and counts as used) from its first frame.
         var resumeId = input.resumeAgentSessionId || null;
+        if (input.boardPromptId) {
+          var promptProject = projects.find(function (project) { return project.id === input.projectId; });
+          var promptLibrary = promptProject && projectConfigs[promptProject.path] && projectConfigs[promptProject.path].boardPrompts;
+          var customPrompts = (promptLibrary && promptLibrary.custom) || [];
+          if (input.boardPromptId !== 'built-in-plan-workflow' && !customPrompts.some(function (prompt) { return prompt.id === input.boardPromptId; })) {
+            throw new Error('That prompt is no longer saved in this project.');
+          }
+        }
         // Mirrors main's allocation (startCommandTerminal): a requested slot is
         // honored, and a start that names none takes the project's lowest free one.
         var slot = input.slot || null;
+        var usedSlots = sessions
+          .filter(function (existing) { return existing.transient && !existing.workflowId && existing.projectId === input.projectId && existing.status !== 'exited'; })
+          .map(function (existing) { return existing.commandTerminalSlot; });
+        if (slot && usedSlots.indexOf(slot) !== -1) throw new Error('That Command Terminal slot is already in use.');
         if (!slot) {
-          var usedSlots = sessions
-            .filter(function (existing) { return existing.transient && existing.projectId === input.projectId && existing.status !== 'exited'; })
-            .map(function (existing) { return existing.commandTerminalSlot; });
           for (var slotNumber = 1; slotNumber <= 4 && !slot; slotNumber += 1) {
             if (usedSlots.indexOf('slot-' + slotNumber) === -1) slot = 'slot-' + slotNumber;
           }
         }
+        if (!slot) throw new Error('This project already has four Command Terminals.');
         var session = {
           id: id,
           taskId: id,
@@ -3668,7 +3694,9 @@
           session.resuming = true;
           session.hasUserInput = true;
         }
+        if (input.boardPromptId) session.hasUserInput = true;
         sessions.push(session);
+        if (input.boardPromptId && window.__mockFireStatus) window.__mockFireStatus(id, Object.assign({}, session));
         return { session: session, slot: slot, branch: branch };
       },
       setTransientBranch: async function (sessionId, branch) {
@@ -3691,6 +3719,20 @@
       // terminal is marked named by the user either way, and the row goes out
       // on the status push, as main's session-changed does.
       // Call log for assertions: window.__mockRenameTransientCalls.
+      // A saved prompt sent to a running Command Terminal. Calls are recorded in
+      // window.__mockSendTerminalPromptCalls as { sessionId, promptId }. Main
+      // refuses a session that is not a running terminal, and so does this.
+      sendBoardPrompt: async function (sessionId, promptId) {
+        if (typeof window !== 'undefined') {
+          window.__mockSendTerminalPromptCalls = window.__mockSendTerminalPromptCalls || [];
+          window.__mockSendTerminalPromptCalls.push({ sessionId: sessionId, promptId: promptId });
+        }
+        var terminal = sessions.find(function (candidate) { return candidate.id === sessionId; });
+        if (!terminal || !terminal.transient || terminal.workflowId || terminal.status !== 'running') {
+          throw new Error('That Command Terminal is no longer running.');
+        }
+        return { outcome: 'sent' };
+      },
       renameTransient: async function (sessionId, name) {
         if (typeof window !== 'undefined') {
           window.__mockRenameTransientCalls = window.__mockRenameTransientCalls || [];
@@ -4493,8 +4535,11 @@
       },
       setProjectOverridesByPath: async function (projectPath, overrides) {
         rejectConfigSetIfConfigured();
-        projectConfigs[projectPath] = overrides;
-        return configSetResult();
+        var result = configSetResult();
+        if (result.persisted) projectConfigs[projectPath] = overrides;
+        var activeProject = projects.find(function (project) { return project.id === currentProjectId; });
+        if (activeProject && activeProject.path === projectPath) window.__mockEmitConfigChanged();
+        return result;
       },
       syncDefaultToProjects: async function () {
         return 0;
@@ -7812,7 +7857,23 @@
       // The seed is logged with the open: no window here receives it.
       open: function (kind, params, seed) { popOutCalls.push({ type: 'open', kind: kind, params: params, seed: seed }); return Promise.resolve(popOutOpenResult); },
       close: function (kind, params) { popOutCalls.push({ type: 'close', kind: kind, params: params }); return Promise.resolve(); },
-      focus: function (kind, params) { popOutCalls.push({ type: 'focus', kind: kind, params: params }); return Promise.resolve(); },
+      focus: function (kind, params) {
+        popOutCalls.push({ type: 'focus', kind: kind, params: params });
+        if (popOutOpenKeys.indexOf(popOutKeyOf(kind, params)) === -1) return Promise.resolve(false);
+        if (kind === 'command-terminal' && params.focusSessionId) {
+          var session = sessions.find(function (row) { return row.id === params.focusSessionId && row.projectId === params.projectId; });
+          if (!session) return Promise.resolve(false);
+          popOutCommandTerminalRevealSubscribers.slice().forEach(function (callback) { callback(session); });
+        }
+        return Promise.resolve(true);
+      },
+      onCommandTerminalReveal: function (callback) {
+        popOutCommandTerminalRevealSubscribers.push(callback);
+        return function () {
+          var index = popOutCommandTerminalRevealSubscribers.indexOf(callback);
+          if (index !== -1) popOutCommandTerminalRevealSubscribers.splice(index, 1);
+        };
+      },
       isOpen: function (kind, params) { return Promise.resolve(popOutOpenKeys.indexOf(popOutKeyOf(kind, params)) !== -1); },
       // Resolves the same set __mockFirePopOutChanged last pushed, so App.tsx's
       // mount-time loadOpen() (and its HMR re-sync) cannot land late and clobber

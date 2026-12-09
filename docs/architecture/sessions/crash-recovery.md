@@ -86,9 +86,11 @@ suspended to swap the program (`resumeSessionsAfterProgramUpdate`, see
 a column's `auto_spawn` gate: Kangentic stopped those agents itself, and leaving one paused would
 stop work nobody asked to stop. To Do and Done still get no agent. It runs no step 8.
 
-Command Terminals have no record for this pipeline to read. Their own pass restores them after
-the tasks, at a cold open and after a pty host crash alike: see
-[Transient sessions](transient-sessions.md#restored-after-a-restart).
+Command Terminals recover after the task pass. An SSH Command Terminal has a local ownership
+record with its exact PTY ID. When the host confirms that PTY is alive, main rebinds it to its
+original slot and leaves its opening message alone. Until then, the record holds the slot and
+keeps host and local cleanup from removing the session. A disconnected host retries on reconnect.
+Local Command Terminals use the conversation-based [restart pass](transient-sessions.md#restored-after-a-restart).
 
 Both passes spawn each task under its lifecycle lock (`withTaskLock`), after reading the task again,
 because their preparation awaits the shell and every agent's detection. A task is skipped when its

@@ -1122,12 +1122,17 @@ window's claim, so a mounted `ShellPane` registers itself (`registerShellPaneMou
 publisher of the focused set adds the mounted shells: the main window's coordinator (rule 6), the
 detached Command Terminal window and the detached Agent Monitor.
 
-## One title-bar toggle
+## The title-bar toggle and saved prompts
 
-The title bar holds one control, and it is the Command Terminal's: a plain open/close **toggle**
-(`useCommandBar().open` / `close`, `TitleBar.tsx`'s `quick-session-button`) that never spawns a
-terminal, so there is always a discoverable one-click way to hide the panel even when it is
-maximized over the backdrop. Until the panel, a second **New terminal** button sat to its left
+The Command Terminal button is a plain open/close **toggle** (`useCommandBar().open` / `close`,
+`TitleBar.tsx`'s `quick-session-button`). It can hide the panel with one click when it is
+maximized over the backdrop. A saved prompt starts a fresh session in the current project from
+the board toolbar's **Prompts** menu (`PromptsButton`). A running terminal's own menu has a
+Prompts flyout that sends to its agent instead. Main resolves the saved prompt by project and ID
+when it reserves the Command Terminal slot. The renderer reveals that slot after the session starts. The same path
+works when the panel is in its own window.
+
+Until the panel, a second **New terminal** button sat to the left of the toggle
 while the layer was open, so the title bar shifted as the panel opened and closed. It moved into
 the panel, where it disables with its reason once the project's windows and live terminals
 together hold `MAX_COMMAND_TERMINALS` slots. It first went to the rail's foot, which put it about
@@ -1152,17 +1157,17 @@ The toggle is a labeled pill at the title bar's right end, before the window but
 app rail it was the left-most icon in a row of icon-only buttons (Quick Find, Agent Monitor,
 Knowledge Graph, Usage Stats, Announcements, Settings), whose names showed only in tooltips. Those
 moved to the app rail (`AppRail.tsx`), where each shows its name under its icon. Command Terminal
-stayed in the title bar because it is the one feature tied to the open project. The pill shows
+stayed in the title bar because it is tied to the open project. The pill shows
 its name, so its tooltip never repeats it: it says what the terminals are doing, or what the next
 press does. With the panel open the pill is filled.
 
 A page that spans projects has no Command Terminal. The Workflows page came first (task #1376).
 There an open workflow homed in another project sat under the current project's name, and the pill
 offered that project's terminals. Usage, the Monitor and the Graph followed (task #1383), since each
-shows every project's agents, spend or conversations. On these pages the title bar shows neither
-the pill nor the project name (`TitleBar`'s `showProjectContext`), and the page and the panel are
-never up together. Opening the page hides the panel, whose terminals keep running and reattach on
-the board. Usage used to leave an open panel over itself, which with no pill on the page would
+shows every project's agents, spend or conversations. On these pages the title bar hides the
+project name and Command Terminal (`TitleBar`'s `showProjectContext`). The page
+and the panel are never up together. Opening the page hides the panel, whose terminals keep running
+and reattach on the board. Usage used to leave an open panel over itself, which with no pill on the page would
 have had no way to hide it. Ctrl+Shift+P does nothing on the page, and stays bound so the key never
 reaches a terminal there. Every other way of opening the panel (a notification, the Monitor's
 terminal row, the sidebar indicator) closes the page first, in `useCommandBar`'s `showPanel`, so the
@@ -1196,7 +1201,7 @@ The toggle glyph's stroke color is the aggregate activity of the project's termi
 (active-green working, attention-amber needs-you, muted rest, via the central `--kng-active` and
 `--kng-attention` tokens), and the working state blinks its whole prompt like a live shell
 cursor (`.kng-blink`, shipped with the mark). The pill takes a faint tint and a soft edge of that
-color and its name stays neutral, so the title bar's one control is not the window's focal point. The working glyph marched a travelling dash until 2026-08-07; a
+color and its name stays neutral. The working glyph marched a travelling dash until 2026-08-07. A
 rounded rect cannot carry a composited travelling dash, so the working chip was redesigned
 rather than left stalling.
 

@@ -7,6 +7,7 @@ import { Tooltip } from '../Tooltip';
 import { SegmentedControl } from '../SegmentedControl';
 import { ToolbarSearchFilter } from '../ToolbarSearchFilter';
 import { ImportPopover } from '../backlog/ImportPopover';
+import { PromptsButton } from './PromptsButton';
 import { LabelsPopover } from '../backlog/manage-labels/LabelsPopover';
 import { PrioritiesPopover } from '../backlog/manage-labels/PrioritiesPopover';
 import { useBoardStore } from '../../stores/board-store';
@@ -26,7 +27,14 @@ import {
   useToolbarCollapseStep,
 } from './toolbar-collapse';
 
-export const ViewToggle = React.memo(function ViewToggle() {
+interface ViewToggleProps {
+  /** Starts a saved prompt in a new Command Terminal. */
+  onLaunchPrompt: (projectId: string, promptId: string) => void;
+  /** The prompt whose Command Terminal is starting, if any. */
+  pendingPromptId?: string;
+}
+
+export const ViewToggle = React.memo(function ViewToggle({ onLaunchPrompt, pendingPromptId }: ViewToggleProps) {
   const { t } = useLingui();
   const activeView = useBoardStore((state) => state.activeView);
   const setActiveView = useBoardStore((state) => state.setActiveView);
@@ -266,6 +274,7 @@ export const ViewToggle = React.memo(function ViewToggle() {
           cluster to the right now. */}
       {activeView === 'board' ? (
         <div key="board-actions" className="ml-2 flex items-center gap-2 shrink-0">
+          <PromptsButton collapse={collapse.promptsControl} labelHidden={filterLabelsHidden} pendingPromptId={pendingPromptId} onLaunch={onLaunchPrompt} />
           {/* Opens the Column Manager on All columns (#1368). It wears the Filter
               button's outline, so it reads as a control of the board, and adding a
               column is the manager rail's Add column row. */}
@@ -297,6 +306,7 @@ export const ViewToggle = React.memo(function ViewToggle() {
             </button>
           </Tooltip>
           <ImportPopover onOpenImportDialog={setImportSource} collapse={collapse.filterControl} labelHidden={filterLabelsHidden} />
+          <PromptsButton collapse={collapse.promptsControl} labelHidden={filterLabelsHidden} pendingPromptId={pendingPromptId} onLaunch={onLaunchPrompt} />
         </div>
       )}
     </div>

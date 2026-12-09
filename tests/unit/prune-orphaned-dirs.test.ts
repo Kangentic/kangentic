@@ -210,6 +210,25 @@ describe('pruneStaleResources -- async background cleanup', () => {
     logSpy.mockRestore();
   });
 
+  it('keeps the session folder of an id the caller names (a remote Command Terminal waiting to be taken back) and removes its neighbour', async () => {
+    const taskRepo = makeMockTaskRepo([]);
+    const sessionRepo = makeMockSessionRepo();
+    const sessionManager = makeMockSessionManager();
+
+    setupReaddir({
+      [SESSIONS_DIR]: [dirEntry('remote-terminal-session'), dirEntry('dead-session-uuid')],
+    });
+
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    await pruneOrphanedDirectories(ownershipOf(PROJECT), taskRepo, sessionRepo, sessionManager, new Set(['remote-terminal-session']));
+    await runWithTimers();
+
+    expect(mockRm).toHaveBeenCalledTimes(1);
+    expect(mockRm).toHaveBeenCalledWith(path.join(SESSIONS_DIR, 'dead-session-uuid'), expect.objectContaining({ recursive: true, force: true }));
+    expect(mockRm).not.toHaveBeenCalledWith(path.join(SESSIONS_DIR, 'remote-terminal-session'), expect.anything());
+    logSpy.mockRestore();
+  });
+
   it('sets orphaned task directories aside, since their attachments have no other copy', async () => {
     const taskRepo = makeMockTaskRepo([]);
     const sessionRepo = makeMockSessionRepo();

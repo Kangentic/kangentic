@@ -623,7 +623,7 @@ export async function performSpawn(
         ...(rejoin ? { reattach: true } : {}),
         ...(transcripts ? { transcripts } : {}),
         // Only a resume: finding the earlier folder reads every session record of the project.
-        resumeSeed: input.resuming && input.agentSessionId && input.cliTarget
+        resumeSeed: !rejoin && input.resuming && input.agentSessionId && input.cliTarget
           ? input.agentParser?.remoteResumeSeed?.({ agentSessionId: input.agentSessionId, cliTarget: input.cliTarget, sessionDirectory }) ?? null
           : null,
       });

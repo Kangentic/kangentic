@@ -339,6 +339,7 @@ describe('the announced list covers every renderer-driven task mutation', () => 
     TASK_SET_DETAIL_VIEW_STATE: 'a layout blob the board never shows, saved on a debounce while a pane resizes',
     TASK_PR_SEND_CHECKS: 'writes no task row: it pastes into the agent or holds a message the next spawn claims',
     TASK_CHANGES_COMMENT: 'writes no task row: it pastes into the agent or holds a message the next spawn claims',
+    TASK_SEND_BOARD_PROMPT: 'writes no task row: it pastes into the agent or holds a message the next spawn claims',
     GIT_STAGE_FILES: 'writes the git index only, never a task row; the diff watcher shows the change',
     GIT_DISCARD_FILE: 'writes a working-tree file only, never a task row; the diff watcher shows the change',
   };

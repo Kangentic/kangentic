@@ -1459,7 +1459,8 @@ test.describe('Workflow tasks on the board', () => {
       await header.locator('[data-pill-id="workflow"]').waitFor({ state: 'visible' });
       const pillIds = await header.locator('[data-pill-id]').evaluateAll((pills) => pills.map((pill) => pill.getAttribute('data-pill-id')));
       expect(pillIds.indexOf('conversation')).toBeGreaterThanOrEqual(0);
-      expect(pillIds.indexOf('workflow')).toBe(pillIds.indexOf('conversation') + 1);
+      // Prompts sits between them.
+      expect(pillIds.slice(pillIds.indexOf('conversation'))).toEqual(['conversation', 'prompts', 'workflow']);
       // The session header keeps its own divider before the window controls; the form's is separate.
       await expect(header.locator('[data-testid="edit-titlebar-divider"]')).toHaveCount(0);
     } finally {

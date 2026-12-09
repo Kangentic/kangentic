@@ -418,6 +418,11 @@ msgctxt "Agent status"
 msgid "Paused while idle"
 msgstr "Bei Inaktivität pausiert"
 
+#: src/renderer/components/board/PromptsButton.tsx
+#: src/renderer/components/board/PromptsMenu.tsx
+msgid "Prompts"
+msgstr ""
+
 #: src/renderer/components/board/task-card-view.tsx
 #, fuzzy
 msgid "Queued..."

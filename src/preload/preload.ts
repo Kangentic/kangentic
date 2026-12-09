@@ -88,6 +88,16 @@ if (popOutDescriptor?.kind === 'browser') {
   });
 }
 
+// A detached Command Terminal panel subscribes to its reveal in an effect, after
+// its first commit, and main sends a reveal for a page still loading on its
+// did-finish-load, which can come first. Held here, it waits for that subscriber.
+const commandTerminalReveals = createBufferedPush<[session: Session]>();
+if (popOutDescriptor?.kind === 'command-terminal' || warmPopOutKind === 'command-terminal') {
+  ipcRenderer.on(IPC.POPOUT_COMMAND_TERMINAL_REVEAL, (_event, session: Session) => {
+    commandTerminalReveals.deliver(session);
+  });
+}
+
 // Forward window error events to the main-process diagnostics subsystem as
 // crash records, which are always captured. Runs at preload time so it
 // survives even if `index.tsx` throws on boot. Console output is not
@@ -176,6 +186,7 @@ const api: ElectronAPI = {
     resolveIssueLink: (text, projectId, taskId) => ipcRenderer.invoke(IPC.TASK_RESOLVE_ISSUE_LINK, text, projectId, taskId),
     listPrChecks: (taskId, projectId) => ipcRenderer.invoke(IPC.TASK_PR_CHECKS, taskId, projectId),
     sendPrChecks: (taskId, projectId) => ipcRenderer.invoke(IPC.TASK_PR_SEND_CHECKS, taskId, projectId),
+    sendBoardPrompt: (taskId, promptId, projectId) => ipcRenderer.invoke(IPC.TASK_SEND_BOARD_PROMPT, taskId, promptId, projectId),
     sendChangesComment: (taskId, input, projectId) => ipcRenderer.invoke(IPC.TASK_CHANGES_COMMENT, taskId, input, projectId),
     setDetailViewState: (taskId, state, projectId) => ipcRenderer.invoke(IPC.TASK_SET_DETAIL_VIEW_STATE, taskId, state, projectId),
     onAutoMoved: (callback) => {
@@ -437,6 +448,7 @@ const api: ElectronAPI = {
     killTransient: (id, options) => ipcRenderer.invoke(IPC.SESSION_KILL_TRANSIENT, id, options),
     setTransientBranch: (sessionId: string, branch: string) => ipcRenderer.invoke(IPC.SESSION_SET_TRANSIENT_BRANCH, sessionId, branch),
     renameTransient: (sessionId: string, name: string | null) => ipcRenderer.invoke(IPC.SESSION_RENAME_TRANSIENT, sessionId, name),
+    sendBoardPrompt: (sessionId: string, promptId: string) => ipcRenderer.invoke(IPC.SESSION_SEND_BOARD_PROMPT, sessionId, promptId),
     startShell: (projectId, owner) => ipcRenderer.invoke(IPC.SESSION_SHELL_START, projectId, owner),
     listCommandTerminalHistory: (projectId: string) => ipcRenderer.invoke(IPC.COMMAND_TERMINAL_HISTORY_LIST, projectId),
     waitForCommandTerminalRestore: (projectId: string) => ipcRenderer.invoke(IPC.COMMAND_TERMINAL_RESTORE_WAIT, projectId),
@@ -687,6 +699,7 @@ const api: ElectronAPI = {
       ipcRenderer.invoke(IPC.POPOUT_CLOSE, kind, params),
     focus: <K extends PopOutKind>(kind: K, params: PopOutParamsByKind[K]) =>
       ipcRenderer.invoke(IPC.POPOUT_FOCUS, kind, params),
+    onCommandTerminalReveal: (callback) => commandTerminalReveals.subscribe(callback),
     isOpen: <K extends PopOutKind>(kind: K, params: PopOutParamsByKind[K]) =>
       ipcRenderer.invoke(IPC.POPOUT_IS_OPEN, kind, params),
     listOpen: () => ipcRenderer.invoke(IPC.POPOUT_LIST_OPEN),

@@ -1168,6 +1168,16 @@ const SETTINGS_TABS_SCENES: Record<string, { ready: string; alt: string; focus?:
       { click: '[data-testid="shortcut-presets"]', waitFor: gone('[data-testid="shortcut-presets-menu"]'), ms: 1000 },
     ],
   },
+  // The pointer over Add prompt, then over the built-in Plan a workflow's Customize. Neither is
+  // clicked: a saved prompt is a write a visitor would have to undo.
+  boardPrompts: {
+    ready: '[data-testid="board-prompt-row-built-in-plan-workflow"]',
+    alt: 'Settings on the Prompts tab: the project\'s saved prompts in menu order, here the built-in Plan a workflow with Customize and Duplicate, and an Add prompt row.',
+    choreography: [
+      { hover: '[data-testid="board-prompt-new"]', ms: 1400 },
+      { hover: '[data-testid="board-prompt-edit-built-in-plan-workflow"]', ms: 1600 },
+    ],
+  },
   // Deutsch picked from the Language picker, whose menu lists each shipped language by its own
   // name and code. The restart prompt it opens is the pose, so the poster, a still and the rest
   // are the Switch to Deutsch? prompt. Live, Restart now switches the whole frame to German in
@@ -1543,7 +1553,8 @@ const automationPickerType = (type: string): string => `[data-testid="column-aut
 const DICTATION_FIELD_LISTENING = '[data-testid="dictation-live-chip"][data-placement="below"] [data-testid="dictation-recording-dot"][data-tone="active"]';
 const WORKFLOW_AUTH_CARD = `[data-testid="workflow-canvas-card"][data-workflow-task-key="${TASK_AUTH}"]`;
 const AUTH_CARD = `[data-task-id="${TASK_AUTH}"]`;
-const TASK_TITLEBAR = '[data-testid="task-detail-titlebar"]';
+/** Where a drag takes hold of the task window: its title, since the title bar's own centre is under a header button. */
+const TASK_WINDOW_GRIP = '[data-testid="task-detail-titlebar"] [data-testid="task-title-text"]';
 /**
  * Points on the board at the 1600 by 1000 frame, where no element marks the spot: the top of To Do
  * (above the middle of its first card, so a dropped card goes in first), and empty space at the foot
@@ -2831,11 +2842,13 @@ export const SCENES: Record<string, SceneDefinition> = {
     // The snap zone is the last few pixels before the edge; the point is a fraction of the frame
     // because an edge has no element to name.
     choreography: [
-      { drag: { from: TASK_TITLEBAR, to: { x: 0.997, y: 0.5 }, hold: true }, waitFor: '[data-testid="snap-preview"]' },
+      { drag: { from: TASK_WINDOW_GRIP, to: { x: 0.997, y: 0.5 }, hold: true }, waitFor: '[data-testid="snap-preview"]' },
       { pose: true },
       { drop: true, ms: 3000 },
       { cut: true },
-      { drag: { from: TASK_TITLEBAR, to: { x: 0.5, y: 0.2 } } },
+      // Where the title has to go for the window to land where it began: leaving the dock, the
+      // floating window is pushed back inside the board, so the grab point is not under the title's start.
+      { drag: { from: TASK_WINDOW_GRIP, to: { x: 0.455, y: 0.19 } } },
     ],
   },
 };

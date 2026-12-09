@@ -71,7 +71,8 @@ test.describe('Settings Panel', () => {
     await expect(page.getByRole('button', { name: 'Agent', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Git' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Shortcuts' })).toBeVisible();
-    await expect(page.getByTestId('settings-tab-list').getByRole('button', { name: 'Board' })).toBeVisible();
+    await expect(page.getByTestId('settings-tab-list').getByRole('button', { name: 'Board', exact: true })).toBeVisible();
+    await expect(page.getByTestId('settings-tab-list').getByRole('button', { name: 'Prompts', exact: true })).toBeVisible();
     await expect(page.getByTestId('settings-tab-list').getByRole('button', { name: 'Task', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Changes' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Terminal', exact: true })).toBeVisible();
@@ -195,7 +196,7 @@ test.describe('Settings Panel', () => {
 
   test('shows Board tab with width and config sync settings, and no longer Animations', async () => {
     await openSettings();
-    await page.getByTestId('settings-tab-list').getByRole('button', { name: 'Board' }).click();
+    await page.getByTestId('settings-tab-list').getByRole('button', { name: 'Board', exact: true }).click();
     await expect(page.getByText('Column width', { exact: true })).toBeVisible();
     // The kangentic.json card: moved here from Behavior - it is board data
     // reconciliation, not session/window behavior. The card is named for the
@@ -1752,7 +1753,7 @@ test.describe('Project Settings via Sidebar', () => {
     await expect(page.getByRole('button', { name: 'Terminal', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Agent', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Git' })).toBeVisible();
-    await expect(page.getByTestId('settings-tab-list').getByRole('button', { name: 'Board' })).toBeVisible();
+    await expect(page.getByTestId('settings-tab-list').getByRole('button', { name: 'Board', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'MCP Server' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Behavior' })).toBeVisible();
 

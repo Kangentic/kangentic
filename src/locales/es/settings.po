@@ -334,6 +334,10 @@ msgstr "Agregar cuenta"
 msgid "Add host"
 msgstr "Agregar host"
 
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Add prompt"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/ShortcutsTab.tsx
 #, fuzzy
 msgid "Add shortcut"
@@ -507,6 +511,14 @@ msgstr "y"
 #, fuzzy
 msgid "Animations"
 msgstr "Animaciones"
+
+#: src/renderer/components/settings/AppSettingsPanel.tsx
+msgid "Another prompt already has that name."
+msgstr ""
+
+#: src/renderer/components/settings/AppSettingsPanel.tsx
+msgid "Another prompt has the default name. Rename it first."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/DictationTab.tsx
 #, fuzzy
@@ -755,6 +767,7 @@ msgid "Build server"
 msgstr "Servidor de compilación"
 
 #: src/renderer/components/settings/accounts/AccountLoginDialog.tsx
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
@@ -832,6 +845,10 @@ msgstr "Elegir un agente"
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
 msgid "Choose each permission"
 msgstr ""
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Choose icon"
+msgstr "Elegir icono"
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
@@ -1088,6 +1105,11 @@ msgstr "Copiado"
 msgid "Copied!"
 msgstr "¡Copiado!"
 
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgctxt "duplicated prompt name"
+msgid "copy"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/AgentTab.tsx
 #, fuzzy
 msgctxt "verb"
@@ -1231,7 +1253,7 @@ msgstr "Personalizado"
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
 msgctxt "phone permissions"
 msgid "Custom"
-msgstr ""
+msgstr "Personalizado"
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 #, fuzzy
@@ -1258,6 +1280,10 @@ msgstr "Archivo personalizado..."
 #, fuzzy
 msgid "Custom relay address"
 msgstr "Dirección de relay personalizada"
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Customize"
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -1439,10 +1465,18 @@ msgstr "Descargando"
 msgid "Drag to reorder"
 msgstr "Arrastre para reordenar"
 
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Duplicate"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/McpServerTab.tsx
 #, fuzzy
 msgid "Each agent session gets a local MCP server and discovers these tools on its own. Tasks an agent creates appear on the board with a toast."
 msgstr "Cada sesión de agente obtiene un servidor MCP local y descubre estas herramientas por sí sola. Las tareas que crea un agente aparecen en el tablero con una notificación."
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Edit"
+msgstr "Editar"
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
@@ -1473,6 +1507,11 @@ msgstr "Esfuerzo"
 #, fuzzy
 msgid "Elapsed time"
 msgstr "Tiempo transcurrido"
+
+#: src/renderer/components/settings/AppSettingsPanel.tsx
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Enter a name and a plain-text message."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/AgentTab.tsx
 #, fuzzy
@@ -2260,6 +2299,11 @@ msgctxt "shortcut display"
 msgid "Menu"
 msgstr "Menú"
 
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+#, fuzzy
+msgid "Message"
+msgstr "Mensaje"
+
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
 msgid "Messages"
 msgstr ""
@@ -2337,6 +2381,7 @@ msgstr "Silenciar notificaciones"
 msgid "My SSH config"
 msgstr "Mi configuración SSH"
 
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 #: src/renderer/components/settings/tabs/EditPhoneDialog.tsx
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
@@ -2831,6 +2876,11 @@ msgid "Project location"
 msgstr "Ubicación del proyecto"
 
 #: src/renderer/components/settings/settings-registry.ts
+#: src/renderer/components/settings/settings-tabs.ts
+msgid "Prompts"
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/tabs/GitTab.tsx
 #, fuzzy
 msgid "Pull requests"
@@ -3025,11 +3075,16 @@ msgstr "Remota"
 
 #: src/renderer/components/settings/accounts/AccountRow.tsx
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 #: src/renderer/components/settings/tabs/ShortcutsTab.tsx
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
 msgid "Remove"
 msgstr "Quitar"
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Remove {deleteTargetName}? This can't be undone."
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -3045,6 +3100,10 @@ msgstr "¿Quitar la cuenta?"
 #, fuzzy
 msgid "Remove host"
 msgstr "Quitar host"
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Remove prompt"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
@@ -3070,6 +3129,10 @@ msgstr "Renderizado"
 #, fuzzy
 msgid "Reorder"
 msgstr "Reordenar"
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Reorder {name}"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/HotkeysTab.tsx
 #, fuzzy
@@ -3108,6 +3171,10 @@ msgstr "¿Reiniciar con aceleración gráfica?"
 #, fuzzy
 msgid "Restart without graphics acceleration?"
 msgstr "¿Reiniciar sin aceleración gráfica?"
+
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+msgid "Restore default"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/HotkeysTab.tsx
 #, fuzzy
@@ -3185,6 +3252,7 @@ msgstr "Se ejecuta en este equipo salvo que elijas refinar en la nube."
 msgid "Runs one short turn to see if {agentName} takes this account again"
 msgstr "Ejecuta un turno breve para ver si {agentName} vuelve a aceptar esta cuenta"
 
+#: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 #: src/renderer/components/settings/tabs/EditPhoneDialog.tsx
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #: src/renderer/components/settings/tabs/WorkflowAgentPromptField.tsx
@@ -3244,6 +3312,10 @@ msgstr ""
 #, fuzzy
 msgid "Select display language"
 msgstr "Seleccionar idioma de visualización"
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Send a saved prompt to a new terminal or a running agent."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
 msgid "Send an agent a message"
@@ -3829,6 +3901,10 @@ msgstr "La aplicación complementaria para el teléfono para supervisar agentes,
 #, fuzzy
 msgid "The project's code and docs, so answers can explain it."
 msgstr "El código y la documentación del proyecto, para que las respuestas puedan explicarlo."
+
+#: src/renderer/components/settings/AppSettingsPanel.tsx
+msgid "The prompt could not be updated. Reopen the editor and try again."
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy

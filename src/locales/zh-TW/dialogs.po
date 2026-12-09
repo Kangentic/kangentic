@@ -2546,6 +2546,10 @@ msgctxt "condition kind"
 msgid "Prompt"
 msgstr "提示詞"
 
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+msgid "Prompts"
+msgstr ""
+
 #: src/renderer/components/dialogs/git/GitMenuItems.tsx
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
 #, fuzzy
@@ -2867,6 +2871,10 @@ msgstr "選取提交以檢視其變更"
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
 msgid "Select a file to view changes"
 msgstr "選取檔案以檢視變更"
+
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+msgid "Send a saved prompt"
+msgstr ""
 
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx

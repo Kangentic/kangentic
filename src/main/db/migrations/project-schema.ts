@@ -2670,6 +2670,25 @@ function migrateWorkflows(db: Database.Database): void {
       db.exec(`ALTER TABLE tasks ADD COLUMN ${columnName} ${columnType} DEFAULT NULL`);
     }
   }
+
+  // A remote Command Terminal can survive desktop quit before the CLI reports a conversation id.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS remote_command_terminals (
+      session_id TEXT NOT NULL PRIMARY KEY,
+      host_id TEXT NOT NULL,
+      task_tag TEXT NOT NULL,
+      slot TEXT NOT NULL UNIQUE,
+      cwd TEXT NOT NULL,
+      host_cwd TEXT NOT NULL,
+      agent_name TEXT NOT NULL,
+      agent_session_id TEXT,
+      branch TEXT,
+      permission_mode TEXT,
+      used INTEGER NOT NULL,
+      cols INTEGER,
+      rows INTEGER
+    )
+  `);
 }
 
 /**
