@@ -151,6 +151,11 @@ msgstr "Použít"
 msgid "Archive"
 msgstr "Archivovat"
 
+#: src/renderer/components/board/activity-line.ts
+msgid "Asking you a question"
+msgstr ""
+
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts
 #, fuzzy
 msgid "Asking you a question for {duration}"
@@ -304,17 +309,28 @@ msgstr "Upravit"
 msgid "Edit column"
 msgstr "Upravit sloupec"
 
+#: src/renderer/components/board/activity-line.ts
+msgctxt "Agent status"
+msgid "Finished"
+msgstr ""
+
+#: src/renderer/components/board/activity-line.ts
+msgid "Finished {when}"
+msgstr ""
+
 #: src/renderer/components/board/task-card-view.tsx
 #, fuzzy
 msgid "Folder missing"
 msgstr "Chybí složka"
 
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/useActivityReasonTip.ts
 #, fuzzy
 msgctxt "Agent status"
 msgid "Idle"
 msgstr "Nečinný"
 
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts
 #, fuzzy
 msgid "Idle for {duration}"
@@ -414,12 +430,14 @@ msgstr "Pozastavit automatizace"
 msgid "Pause session"
 msgstr "Pozastavit relaci"
 
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/task-card-view.tsx
 #, fuzzy
 msgctxt "Agent status"
 msgid "Paused"
 msgstr "Pozastaveno"
 
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/task-card-view.tsx
 #, fuzzy
 msgctxt "Agent status"
@@ -429,6 +447,11 @@ msgstr "Pozastaveno při nečinnosti"
 #: src/renderer/components/board/PromptsButton.tsx
 #: src/renderer/components/board/PromptsMenu.tsx
 msgid "Prompts"
+msgstr ""
+
+#: src/renderer/components/board/activity-line.ts
+msgctxt "Agent status"
+msgid "Queued"
 msgstr ""
 
 #: src/renderer/components/board/task-card-view.tsx
@@ -512,6 +535,10 @@ msgstr "Obnovování agenta..."
 msgid "Running {toolName}"
 msgstr "Spouští {toolName}"
 
+#: src/renderer/components/board/activity-line.ts
+msgid "Running {toolName} for {duration}"
+msgstr ""
+
 #: src/renderer/components/board/ViewToggle.tsx
 #, fuzzy
 msgid "Search backlog..."
@@ -548,6 +575,7 @@ msgstr "Zobrazit změny"
 msgid "Starting agent..."
 msgstr "Spouštění agenta..."
 
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts
 #, fuzzy
 msgctxt "Agent status"
@@ -616,6 +644,7 @@ msgstr "Stránce v prohlížeči tohoto terminálu došla paměť. Otevřete ter
 msgid "The terminal could not start. Its window shows why."
 msgstr "Terminál se nepodařilo spustit. Důvod je uveden v jeho okně."
 
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts
 #: src/renderer/components/board/useActivityReasonTip.ts
 #, fuzzy
@@ -674,11 +703,21 @@ msgstr "Čeká se na volný slot agenta."
 msgid "Waiting for a slot in {columnName}."
 msgstr "Čeká se na slot ve sloupci {columnName}."
 
+#: src/renderer/components/board/activity-line.ts
+msgid "Waiting for your approval"
+msgstr ""
+
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts
 #, fuzzy
 msgid "Waiting for your approval for {duration}"
 msgstr "Čeká na vaše schválení po dobu {duration}"
 
+#: src/renderer/components/board/activity-line.ts
+msgid "Waiting on you"
+msgstr ""
+
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts
 #, fuzzy
 msgid "Waiting on you for {duration}"

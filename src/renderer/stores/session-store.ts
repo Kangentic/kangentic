@@ -13,6 +13,7 @@ import { planTransientRecovery } from './session-store/transient-recovery';
 import { registerSessionLifecycleHooks } from './session-lifecycle-hooks';
 import { mergeRateLimitSnapshot } from '../utils/rate-limit-window';
 import { claimArrivalFocus } from '../utils/terminal-arrival-focus';
+import { forgetReasonStarts, noteReasonStart } from '../utils/activity-reason-start';
 import { refreshPinnedStore, sharedModuleState } from './hmr-store-pin';
 
 const MAX_EVENTS_PER_SESSION = 500;
@@ -509,6 +510,10 @@ const sessionStoreInitializer: StateCreator<SessionStore> = (set, get, api) => (
         }
       }
     }
+    if (cachedReasons) {
+      const receivedAt = Date.now();
+      for (const [sessionId, reason] of Object.entries(cachedReasons)) noteReasonStart(sessionId, reason, receivedAt);
+    }
     set({
       sessions: mergedSessions,
       // In the same commit as the list, so the panel's switch key changes in the render
@@ -821,6 +826,7 @@ const sessionStoreInitializer: StateCreator<SessionStore> = (set, get, api) => (
   },
 
   removeSession: (sessionId) => {
+    forgetReasonStarts([sessionId]);
     set((state) => (
       // Same reference when nothing is held: Zustand skips the notify, so a
       // removal for a session this window never saw (another project's, or a
@@ -860,6 +866,9 @@ const sessionStoreInitializer: StateCreator<SessionStore> = (set, get, api) => (
   },
 
   updateActivity: (sessionId, state, reason) => {
+    // The Activity column names a reason only once it has lasted a while. Noted
+    // before the set, so the updater stays pure.
+    if (reason !== undefined) noteReasonStart(sessionId, reason, Date.now());
     set((s) => {
       const updates: Partial<SessionStore> = {
         sessionActivity: { ...s.sessionActivity, [sessionId]: state },

@@ -50,17 +50,29 @@ workflow loads React Flow (`LazyWorkflowsView`), so `@xyflow/react` stays out of
   `workflowsFinishedFolded`, and a search shows its matches through a fold without changing it.
   The project filter is the shared `ProjectsPicker` (the Knowledge Graph's, made generic), and
   New workflow's `NewWorkflowMenu` asks which project the workflow agent starts in.
-  `WorkflowProgressPill` (`workflow-progress.ts`: a bar per task up to 12, then one shared bar)
-  draws on each row and in the open header, and counts as working only the tasks whose agent is
-  not paused (`workingTaskCount`).
-- **A row** is one 40px line: name, project chips, state chip, progress, Created, Duration and a
-  chevron. The whole row opens the workflow, and its name is the button Tab reaches. A project
+  `WorkflowProgressPill` draws on each row and in the open header from live per-task state:
+  `useWorkflowLiveState(summary)` reads each board task's session, activity and reason from the
+  session store (three `useShallow` selectors, for sessions, activities and reasons, so one task's
+  change re-renders one row), and the pure
+  `workflowLiveState` (`workflow-live-tasks.ts`) counts done, working (`isActive`, or an agent
+  ending its own call) and waiting on you (`requiresUserInteraction`), and builds each live task's
+  `activityLine`. `progressShape` (`workflow-progress.ts`) picks one of three shapes on a fixed
+  118px track: `per-task` (a dot per task up to 12), `split` (past 12 tasks with at most 8 live, a
+  done bar, a dot per live task, an idle bar) and `share` (past 8 live, a bar per kind by share).
+  A working dot carries `.kng-pill-breathe`, anchored to the document timeline.
+- **A row** is one 40px line: name, state chip, project chips, progress, Activity, Created,
+  Duration and a chevron. Activity is `ActivityCellContent`, the Agent Monitor table's cell, for
+  the most urgent live task (a wait first, the oldest first, then a working one), with a tip that
+  lists every live task by `WorkflowBoardTask.displayId`; a workflow not shown as running, or with
+  no live task, has a faint dash. The whole row opens the workflow, and its name is the button Tab reaches. A project
   chip is a link pill (`CARD_REST_CLASS`) that leaves the page for that project's board
   (`show-project-board.ts`, which Open on board shares), switching projects when another is open.
   In the detached window a chip is a plain tag, since that window has no board. Chips that do not
   fit their column collapse to two and "+N". The columns follow the list's own width, a container
-  query on the list: below 1140px Projects and Duration go and Progress comes before State; past
-  1350px the gaps grow to 40px and each Progress pill stretches to its column (`stretch`).
+  query on the list, and the order never changes. Progress is 196px, which holds the pill's 118px
+  track with a three-digit count. Below 1140px Projects, Created and Duration are hidden. From
+  1140px Projects and Duration show and Created stays hidden. Past 1550px Created shows, the gaps
+  grow to 24px and each Progress pill stretches to its column (`stretch`).
   The state chip is Running's activity mark, Paused's `CirclePause`, Draft's `PencilSparkles`
   and Finished's `CircleCheckBig`.
 - **The shown state.** `workflowShownState` (`src/shared/workflows/workflow-shown-state.ts`) reads a
@@ -157,8 +169,10 @@ src/renderer/components/workflows/
   WorkflowsPageBody.tsx    # the list, or one workflow through LazyWorkflowsView
   WorkflowsListBody.tsx    # toolbar, Running, Paused, Draft and Finished sections, rows
   NewWorkflowMenu.tsx      # New workflow's "Pick a project" menu
-  WorkflowProgressPill.tsx # the progress bars and done/total count
-  workflow-progress.ts     # pure: the pill's shape
+  WorkflowProgressPill.tsx # the progress dots and bars, breathing working dots, done/total count
+  workflow-progress.ts     # pure: the pill's shape (per-task, split, share)
+  useWorkflowLiveState.ts  # a workflow's tasks' live sessions, read from the session store
+  workflow-live-tasks.ts   # pure: live counts and each live task's activity line, most urgent first
   WorkflowStateChip.tsx    # Draft, Running, Paused, Finished
   WorkflowsDetailLayer.tsx # the page's task-window layer
   useWorkflowsDetailOwnership.ts # the layer's ownership host, mounted at renderer lifetime

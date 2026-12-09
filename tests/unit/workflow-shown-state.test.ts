@@ -9,7 +9,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { WorkflowPausedTask, WorkflowState, WorkflowSummary } from '../../src/shared/types';
-import { resumeTipSubject, workflowShownState, workingTaskCount } from '../../src/shared/workflows/workflow-shown-state';
+import { resumeTipSubject, workflowShownState } from '../../src/shared/workflows/workflow-shown-state';
 
 type ShownInput = Pick<WorkflowSummary, 'workflow' | 'inProgressCount' | 'pausedTasks'>;
 
@@ -37,11 +37,6 @@ describe('workflowShownState', () => {
     expect(workflowShownState(summaryOf('draft', 0, []))).toBe('draft');
     expect(workflowShownState(summaryOf('paused', 1, []))).toBe('paused');
     expect(workflowShownState(summaryOf('done', 0, []))).toBe('done');
-  });
-
-  it('counts only the working tasks whose agent is not paused', () => {
-    expect(workingTaskCount(summaryOf('running', 3, [idle16]))).toBe(2);
-    expect(workingTaskCount(summaryOf('running', 1, [idle16]))).toBe(0);
   });
 });
 

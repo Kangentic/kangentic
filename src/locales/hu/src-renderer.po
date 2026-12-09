@@ -248,6 +248,11 @@ msgstr "{count, plural, one {# feladat befejezettnek számítva} other {# felada
 msgid "{count, plural, one {Unknown variable: {variableNames}. It will be sent as written.} other {Unknown variables: {variableNames}. They will be sent as written.}}"
 msgstr "{count, plural, one {Ismeretlen változó: {variableNames}. Változatlanul lesz elküldve.} other {Ismeretlen változók: {variableNames}. Változatlanul lesznek elküldve.}}"
 
+#: src/renderer/utils/format-session.ts
+#, fuzzy
+msgid "{days}d"
+msgstr "{days} n"
+
 #: src/renderer/lib/account-toasts.ts
 #, fuzzy
 msgid "{failed, plural, one {# running session could not move.} other {# running sessions could not move.}}"
@@ -275,6 +280,11 @@ msgstr "{failedCount, plural, one {{taskCount, plural, one {# feladat} other {# 
 
 #: src/renderer/utils/format-session.ts
 #, fuzzy
+msgid "{hours}h"
+msgstr "{hours} ó"
+
+#: src/renderer/utils/format-session.ts
+#, fuzzy
 msgid "{hours}h {minutes}m"
 msgstr "{hours} ó {minutes} p"
 
@@ -297,6 +307,11 @@ msgstr "{keptCount, plural, one {„{taskTitle}”: # folyamat még fut.} other 
 #, fuzzy
 msgid "{keptCount, plural, one {# process from {taskCount, plural, other {# tasks}} is still running.} other {# processes from {taskCount, plural, other {# tasks}} are still running.}}"
 msgstr "{keptCount, plural, one {{taskCount, plural, one {# feladat} other {# feladat}}: # folyamat még fut.} other {{taskCount, plural, one {# feladat} other {# feladat}}: # folyamat még fut.}}"
+
+#: src/renderer/utils/format-session.ts
+#, fuzzy
+msgid "{minutes}m"
+msgstr "{minutes} p"
 
 #: src/renderer/utils/format-session.ts
 #, fuzzy

@@ -248,6 +248,11 @@ msgstr "{count, plural, other {# 件のタスクを完了として集計しま�
 msgid "{count, plural, one {Unknown variable: {variableNames}. It will be sent as written.} other {Unknown variables: {variableNames}. They will be sent as written.}}"
 msgstr "{count, plural, other {不明な変数: {variableNames}。記述どおりに送信されます。}}"
 
+#: src/renderer/utils/format-session.ts
+#, fuzzy
+msgid "{days}d"
+msgstr "{days}日"
+
 #: src/renderer/lib/account-toasts.ts
 #, fuzzy
 msgid "{failed, plural, one {# running session could not move.} other {# running sessions could not move.}}"
@@ -275,6 +280,11 @@ msgstr "{failedCount, plural, other {{taskCount, plural, other {# 個のタス�
 
 #: src/renderer/utils/format-session.ts
 #, fuzzy
+msgid "{hours}h"
+msgstr "{hours}時間"
+
+#: src/renderer/utils/format-session.ts
+#, fuzzy
 msgid "{hours}h {minutes}m"
 msgstr "{hours}時間{minutes}分"
 
@@ -297,6 +307,11 @@ msgstr "{keptCount, plural, other {「{taskTitle}」の # 個のプロセスが�
 #, fuzzy
 msgid "{keptCount, plural, one {# process from {taskCount, plural, other {# tasks}} is still running.} other {# processes from {taskCount, plural, other {# tasks}} are still running.}}"
 msgstr "{keptCount, plural, other {{taskCount, plural, other {# 個のタスク}}の # 個のプロセスがまだ実行中です。}}"
+
+#: src/renderer/utils/format-session.ts
+#, fuzzy
+msgid "{minutes}m"
+msgstr "{minutes}分"
 
 #: src/renderer/utils/format-session.ts
 #, fuzzy

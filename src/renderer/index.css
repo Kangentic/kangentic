@@ -880,6 +880,22 @@
   50%      { opacity: 0.15; }
 }
 
+/* A working task's dot on a workflow's Progress pill: it breathes while the
+   task's agent works, and a dot waiting on you holds still in amber. 2800ms, the
+   PR pulse's period and twice the activity marks' shared 1400ms, so it never
+   beats against a working mark nearby. Opacity only, composited, and
+   `WorkflowProgressPill` anchors it to the document timeline, so every working
+   dot breathes in phase and a re-mount or project switch never restarts it.
+   With motion off the animation is zeroed and the dot rests at full strength. */
+.kng-pill-breathe {
+  animation: pill-breathe 2800ms ease-in-out infinite;
+}
+
+@keyframes pill-breathe {
+  0%, 100% { opacity: 1; }
+  50%      { opacity: 0.35; }
+}
+
 
 /* Brief brightness + scale pulse for live-updating values */
 @keyframes value-update {
@@ -1091,6 +1107,12 @@
 
   /* The drafting sparkle rests at full size; its label carries the state. */
   .kng-twinkle {
+    animation: none;
+  }
+
+  /* A workflow's working dots rest at full strength; their color and the pill's
+     tip say they are working. */
+  .kng-pill-breathe {
     animation: none;
   }
 

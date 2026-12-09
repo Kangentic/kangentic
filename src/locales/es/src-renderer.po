@@ -248,6 +248,11 @@ msgstr "{count, plural, one {Se contó # tarea como finalizada} many {Se contaro
 msgid "{count, plural, one {Unknown variable: {variableNames}. It will be sent as written.} other {Unknown variables: {variableNames}. They will be sent as written.}}"
 msgstr "{count, plural, one {Variable desconocida: {variableNames}. Se enviará tal cual.} many {Variables desconocidas: {variableNames}. Se enviarán tal cual.} other {Variables desconocidas: {variableNames}. Se enviarán tal cual.}}"
 
+#: src/renderer/utils/format-session.ts
+#, fuzzy
+msgid "{days}d"
+msgstr "{days} d"
+
 #: src/renderer/lib/account-toasts.ts
 #, fuzzy
 msgid "{failed, plural, one {# running session could not move.} other {# running sessions could not move.}}"
@@ -275,6 +280,11 @@ msgstr "{failedCount, plural, one {No se pudo detener # proceso de {taskCount, p
 
 #: src/renderer/utils/format-session.ts
 #, fuzzy
+msgid "{hours}h"
+msgstr "{hours} h"
+
+#: src/renderer/utils/format-session.ts
+#, fuzzy
 msgid "{hours}h {minutes}m"
 msgstr "{hours} h {minutes} min"
 
@@ -297,6 +307,11 @@ msgstr "{keptCount, plural, one {# proceso de \"{taskTitle}\" sigue en ejecució
 #, fuzzy
 msgid "{keptCount, plural, one {# process from {taskCount, plural, other {# tasks}} is still running.} other {# processes from {taskCount, plural, other {# tasks}} are still running.}}"
 msgstr "{keptCount, plural, one {# proceso de {taskCount, plural, one {# tarea} many {# de tareas} other {# tareas}} sigue en ejecución.} many {# de procesos de {taskCount, plural, one {# tarea} many {# de tareas} other {# tareas}} siguen en ejecución.} other {# procesos de {taskCount, plural, one {# tarea} many {# de tareas} other {# tareas}} siguen en ejecución.}}"
+
+#: src/renderer/utils/format-session.ts
+#, fuzzy
+msgid "{minutes}m"
+msgstr "{minutes} min"
 
 #: src/renderer/utils/format-session.ts
 #, fuzzy

@@ -248,6 +248,11 @@ msgstr "{count, plural, one {# задача засчитана как завер
 msgid "{count, plural, one {Unknown variable: {variableNames}. It will be sent as written.} other {Unknown variables: {variableNames}. They will be sent as written.}}"
 msgstr "{count, plural, one {Неизвестная переменная: {variableNames}. Она будет отправлена как есть.} few {Неизвестные переменные: {variableNames}. Они будут отправлены как есть.} many {Неизвестные переменные: {variableNames}. Они будут отправлены как есть.} other {Неизвестные переменные: {variableNames}. Они будут отправлены как есть.}}"
 
+#: src/renderer/utils/format-session.ts
+#, fuzzy
+msgid "{days}d"
+msgstr "{days} д"
+
 #: src/renderer/lib/account-toasts.ts
 #, fuzzy
 msgid "{failed, plural, one {# running session could not move.} other {# running sessions could not move.}}"
@@ -275,6 +280,11 @@ msgstr "{failedCount, plural, one {Не удалось остановить # п
 
 #: src/renderer/utils/format-session.ts
 #, fuzzy
+msgid "{hours}h"
+msgstr "{hours} ч"
+
+#: src/renderer/utils/format-session.ts
+#, fuzzy
 msgid "{hours}h {minutes}m"
 msgstr "{hours} ч {minutes} мин"
 
@@ -297,6 +307,11 @@ msgstr "{keptCount, plural, one {# процесс задачи «{taskTitle}» �
 #, fuzzy
 msgid "{keptCount, plural, one {# process from {taskCount, plural, other {# tasks}} is still running.} other {# processes from {taskCount, plural, other {# tasks}} are still running.}}"
 msgstr "{keptCount, plural, one {# процесс из {taskCount, plural, one {# задачи} few {# задач} many {# задач} other {# задачи}} всё ещё выполняется.} few {# процесса из {taskCount, plural, one {# задачи} few {# задач} many {# задач} other {# задачи}} всё ещё выполняются.} many {# процессов из {taskCount, plural, one {# задачи} few {# задач} many {# задач} other {# задачи}} всё ещё выполняются.} other {# процесса из {taskCount, plural, one {# задачи} few {# задач} many {# задач} other {# задачи}} всё ещё выполняются.}}"
+
+#: src/renderer/utils/format-session.ts
+#, fuzzy
+msgid "{minutes}m"
+msgstr "{minutes} мин"
 
 #: src/renderer/utils/format-session.ts
 #, fuzzy

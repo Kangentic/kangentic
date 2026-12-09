@@ -1,6 +1,6 @@
 import type { WorkflowPausedTask, WorkflowState, WorkflowSummary } from '../types';
 
-/** What the shown state reads: the stored workflow, its working count and its paused tasks. */
+/** What the shown state reads: the stored workflow, its in-progress count and its paused tasks. */
 export type ShownStateSummary = Pick<WorkflowSummary, 'workflow' | 'inProgressCount' | 'pausedTasks'>;
 
 /**
@@ -26,11 +26,6 @@ export function workflowShownState(summary: ShownStateSummary): WorkflowState {
 /** A running workflow shown Paused because its tasks paused, not one a Pause stopped. */
 export function isShownPausedByTasks(summary: ShownStateSummary): boolean {
   return summary.workflow.state === 'running' && workflowShownState(summary) === 'paused';
-}
-
-/** Working tasks whose agent is not paused, for the progress pill's "N working". */
-export function workingTaskCount(summary: Pick<WorkflowSummary, 'inProgressCount' | 'pausedTasks'>): number {
-  return Math.max(0, summary.inProgressCount - summary.pausedTasks.length);
 }
 
 /**

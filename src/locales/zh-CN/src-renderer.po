@@ -210,6 +210,10 @@ msgstr "{count, plural, other {已将 # 个任务计为已完成}}"
 msgid "{count, plural, one {Unknown variable: {variableNames}. It will be sent as written.} other {Unknown variables: {variableNames}. They will be sent as written.}}"
 msgstr "{count, plural, other {未知变量：{variableNames}。将按原样发送。}}"
 
+#: src/renderer/utils/format-session.ts
+msgid "{days}d"
+msgstr "{days} 天"
+
 #: src/renderer/lib/account-toasts.ts
 #, fuzzy
 msgid "{failed, plural, one {# running session could not move.} other {# running sessions could not move.}}"
@@ -232,6 +236,10 @@ msgid "{failedCount, plural, one {Couldn't stop # process from {taskCount, plura
 msgstr "{failedCount, plural, other {无法停止 {taskCount, plural, other {# 个任务}}的 # 个进程。}}"
 
 #: src/renderer/utils/format-session.ts
+msgid "{hours}h"
+msgstr "{hours} 小时"
+
+#: src/renderer/utils/format-session.ts
 msgid "{hours}h {minutes}m"
 msgstr "{hours} 小时 {minutes} 分钟"
 
@@ -250,6 +258,10 @@ msgstr "{keptCount, plural, other {「{taskTitle}」的 # 个进程仍在运行�
 #: src/renderer/lib/leftover-processes.ts
 msgid "{keptCount, plural, one {# process from {taskCount, plural, other {# tasks}} is still running.} other {# processes from {taskCount, plural, other {# tasks}} are still running.}}"
 msgstr "{keptCount, plural, other {{taskCount, plural, other {# 个任务}}的 # 个进程仍在运行。}}"
+
+#: src/renderer/utils/format-session.ts
+msgid "{minutes}m"
+msgstr "{minutes} 分钟"
 
 #: src/renderer/utils/format-session.ts
 msgid "{minutes}m {seconds}s"

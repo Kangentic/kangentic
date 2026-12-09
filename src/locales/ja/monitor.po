@@ -45,6 +45,11 @@ msgid "Active"
 msgstr "アクティブ"
 
 #: src/renderer/components/monitor/MonitorTable.tsx
+msgctxt "activity column"
+msgid "Activity"
+msgstr ""
+
+#: src/renderer/components/monitor/MonitorTable.tsx
 #, fuzzy
 msgid "Agent"
 msgstr "エージェント"
@@ -68,11 +73,6 @@ msgstr "表示中の全プロジェクトで応答を待っているエージェ
 #, fuzzy
 msgid "All projects"
 msgstr "すべてのプロジェクト"
-
-#: src/renderer/components/monitor/monitor-view-model.ts
-#, fuzzy
-msgid "Asking you a question {when}"
-msgstr "{when}から質問中"
 
 #: src/renderer/components/monitor/MonitorTable.tsx
 #, fuzzy
@@ -122,11 +122,6 @@ msgstr "既定"
 
 #: src/renderer/components/monitor/MonitorTable.tsx
 #, fuzzy
-msgid "Doing now"
-msgstr "現在の作業"
-
-#: src/renderer/components/monitor/MonitorTable.tsx
-#, fuzzy
 msgid "Effort"
 msgstr "エフォート"
 
@@ -140,17 +135,10 @@ msgstr "エージェントモニターを読み込めませんでした"
 msgid "Filter sessions"
 msgstr "セッションをフィルター"
 
-#: src/renderer/components/monitor/monitor-view-model.ts
 #: src/renderer/components/monitor/MonitorCard.tsx
-#: src/renderer/components/monitor/MonitorTable.tsx
 #, fuzzy
 msgid "Finished"
 msgstr "完了"
-
-#: src/renderer/components/monitor/monitor-view-model.ts
-#, fuzzy
-msgid "Finished {when}"
-msgstr "{when}に完了"
 
 #: src/renderer/components/monitor/MonitorToolbar.tsx
 #, fuzzy
@@ -239,7 +227,6 @@ msgstr "ボードで開く"
 #: src/renderer/components/monitor/monitor-view-model.ts
 #: src/renderer/components/monitor/MonitorCard.tsx
 #: src/renderer/components/monitor/MonitorSummaryCards.tsx
-#: src/renderer/components/monitor/MonitorTable.tsx
 #, fuzzy
 msgctxt "Agent status"
 msgid "Paused"
@@ -344,25 +331,14 @@ msgstr "テーブル"
 msgid "Task"
 msgstr "タスク"
 
-#: src/renderer/components/monitor/monitor-view-model.ts
-#, fuzzy
-msgid "Waiting for your approval {when}"
-msgstr "{when}から承認待ち"
-
-#: src/renderer/components/monitor/monitor-view-model.ts
-#, fuzzy
-msgid "Waiting on you {when}"
-msgstr "{when}から応答待ち"
-
 #: src/renderer/components/monitor/MonitorCard.tsx
 #, fuzzy
 msgid "Waiting to start"
 msgstr "開始待ち"
 
 #: src/renderer/components/monitor/MonitorTable.tsx
-#, fuzzy
-msgid "Whether the agent is working, waiting on you, paused, or finished"
-msgstr "エージェントが作業中、応答待ち、一時停止中、完了のいずれか"
+msgid "What the agent is doing, or how long it has waited on you"
+msgstr ""
 
 #: src/renderer/components/monitor/MonitorTable.tsx
 #, fuzzy

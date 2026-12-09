@@ -8616,7 +8616,7 @@
             counts.working += 1;
             var pausedTask = pausedTaskOf(task);
             if (pausedTask) pausedTasks.push(pausedTask);
-            boardTasks[task.id] = { waitingFor: [], hasLinks: hasLinks(task.id), stallReason: noteStall(task) };
+            boardTasks[task.id] = { displayId: task.display_id, waitingFor: [], hasLinks: hasLinks(task.id), stallReason: noteStall(task) };
             return;
           }
           var waitingFor = links.filter(function (link) {
@@ -8629,7 +8629,7 @@
             return blocker ? '#' + blocker.display_id : 'a task';
           });
           counts[waitingFor.length > 0 ? 'blocked' : 'queued'] += 1;
-          boardTasks[task.id] = { waitingFor: waitingFor, hasLinks: hasLinks(task.id), stallReason: noteStall(task) };
+          boardTasks[task.id] = { displayId: task.display_id, waitingFor: waitingFor, hasLinks: hasLinks(task.id), stallReason: noteStall(task) };
         });
         return {
           workflow: JSON.parse(JSON.stringify(workflow)), taskCount: created.length, doneCount: counts.done,

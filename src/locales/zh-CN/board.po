@@ -125,6 +125,11 @@ msgstr "应用"
 msgid "Archive"
 msgstr "归档"
 
+#: src/renderer/components/board/activity-line.ts
+msgid "Asking you a question"
+msgstr ""
+
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts
 #, fuzzy
 msgid "Asking you a question for {duration}"
@@ -253,15 +258,26 @@ msgstr "编辑"
 msgid "Edit column"
 msgstr "编辑列"
 
+#: src/renderer/components/board/activity-line.ts
+msgctxt "Agent status"
+msgid "Finished"
+msgstr ""
+
+#: src/renderer/components/board/activity-line.ts
+msgid "Finished {when}"
+msgstr ""
+
 #: src/renderer/components/board/task-card-view.tsx
 msgid "Folder missing"
 msgstr "文件夹缺失"
 
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/useActivityReasonTip.ts
 msgctxt "Agent status"
 msgid "Idle"
 msgstr "空闲"
 
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts
 msgid "Idle for {duration}"
 msgstr "已空闲 {duration}"
@@ -345,11 +361,13 @@ msgstr "暂停自动化"
 msgid "Pause session"
 msgstr "暂停会话"
 
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/task-card-view.tsx
 msgctxt "Agent status"
 msgid "Paused"
 msgstr "已暂停"
 
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/task-card-view.tsx
 msgctxt "Agent status"
 msgid "Paused while idle"
@@ -358,6 +376,11 @@ msgstr "空闲时已暂停"
 #: src/renderer/components/board/PromptsButton.tsx
 #: src/renderer/components/board/PromptsMenu.tsx
 msgid "Prompts"
+msgstr ""
+
+#: src/renderer/components/board/activity-line.ts
+msgctxt "Agent status"
+msgid "Queued"
 msgstr ""
 
 #: src/renderer/components/board/task-card-view.tsx
@@ -428,6 +451,10 @@ msgstr "正在恢复智能体..."
 msgid "Running {toolName}"
 msgstr "正在运行 {toolName}"
 
+#: src/renderer/components/board/activity-line.ts
+msgid "Running {toolName} for {duration}"
+msgstr ""
+
 #: src/renderer/components/board/ViewToggle.tsx
 msgid "Search backlog..."
 msgstr "搜索待办列表..."
@@ -457,6 +484,7 @@ msgstr "显示更改"
 msgid "Starting agent..."
 msgstr "正在启动智能体..."
 
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts
 #, fuzzy
 msgctxt "Agent status"
@@ -517,6 +545,7 @@ msgstr "此终端浏览器中的页面内存不足。打开终端以重新加载
 msgid "The terminal could not start. Its window shows why."
 msgstr "终端无法启动。窗口中会显示原因。"
 
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts
 #: src/renderer/components/board/useActivityReasonTip.ts
 msgctxt "Agent status"
@@ -566,11 +595,21 @@ msgstr "正在等待空闲的代理槽位。"
 msgid "Waiting for a slot in {columnName}."
 msgstr "正在等待 {columnName} 中的槽位。"
 
+#: src/renderer/components/board/activity-line.ts
+msgid "Waiting for your approval"
+msgstr ""
+
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts
 #, fuzzy
 msgid "Waiting for your approval for {duration}"
 msgstr "已等待你的批准 {duration}"
 
+#: src/renderer/components/board/activity-line.ts
+msgid "Waiting on you"
+msgstr ""
+
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts
 #, fuzzy
 msgid "Waiting on you for {duration}"

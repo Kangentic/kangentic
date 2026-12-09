@@ -121,9 +121,9 @@ measurements, and the upstream geometry history live in
 ## Scope
 
 Renderer code that renders an activity mark. `IconSlot` has been adopted at `StopButtonIcon`,
-`PauseButtonIcon` and `MonitorCard`'s `StateGlyph`. That is
-what has been ADOPTED, not where the hazard exists: `MonitorTable`'s `StateCell` (inside
-`DataTable`'s clickable `<tr>`) has the same element-type swap and is still unwrapped.
+`PauseButtonIcon`, `MonitorCard`'s `StateGlyph` and `ActivityCellContent`, the Activity cell the
+Agent Monitor's table and a Workflows row share (a finished session's lucide check swaps with the
+mark inside a clickable row). That is what has been ADOPTED; a new branching icon is the hazard.
 The app rail's Workflows item is a mark flip only (`workflow-idle` and `workflow-working`, toned by
 the call site), so it needs no slot. The Workflows crumb is not even a flip: it always draws
 `workflow-idle`, untoned, because it names the list and not a live state. `TaskCard` is a mark flip only, with its reason in a Tooltip around the mark, so it is

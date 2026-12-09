@@ -3,16 +3,18 @@ import {
   applyProjectScope,
   bucketOf,
   filterRows,
-  formatMonitorStatus,
   groupRows,
   isLiveBucket,
   monitorActivityMark,
+  monitorActivitySortValue,
+  monitorLineInput,
   monitorSlotKind,
   sortRows,
   summarize,
   toRenderUnits,
   BUCKET_ORDER,
 } from '../../src/renderer/components/monitor/monitor-view-model';
+import { activityLine } from '../../src/renderer/components/board/activity-line';
 import { DEFAULT_CONFIG } from '../../src/shared/types';
 import type { MonitorSessionRow, MonitorView } from '../../src/shared/types';
 import { stripMarkdown } from '../../src/renderer/utils/strip-markdown';
@@ -104,14 +106,35 @@ describe('monitorActivityMark', () => {
   });
 });
 
-describe('formatMonitorStatus for a wait', () => {
-  const since = Date.now() - 2 * 60_000;
+// The bucket and the Activity column read an agent ending its own call the same
+// way, so a row's section, its card glyph and its Activity cell never disagree.
+describe('bucketOf agrees with the Activity column', () => {
+  it('buckets an agent ending its own call as working, and a plain idle as waiting', () => {
+    const since = Date.UTC(2026, 11, 9, 12, 0, 0);
+    const ending = makeRow({ activity: 'idle', activityReason: { kind: 'idle', since, inOwnCall: true } });
+    const waiting = makeRow({ activity: 'idle', activityReason: { kind: 'idle', since } });
+    expect(bucketOf(ending)).toBe('working');
+    expect(bucketOf(waiting)).toBe('needs-you');
+    expect(activityLine(monitorLineInput(ending, null, false), since).state).toBe('working');
+    expect(activityLine(monitorLineInput(waiting, null, false), since).state).toBe('needs-you');
+  });
+});
 
-  it('names what the wait is for, and leaves a finished turn unlabelled', () => {
-    expect(formatMonitorStatus(makeRow({ activityReason: { kind: 'permission', since, waitKind: 'question' } }))).toMatch(/^Asking you a question /);
-    expect(formatMonitorStatus(makeRow({ activityReason: { kind: 'permission', since, waitKind: 'approval' } }))).toMatch(/^Waiting for your approval /);
-    expect(formatMonitorStatus(makeRow({ activityReason: { kind: 'permission', since } }))).toMatch(/^Waiting on you /);
-    expect(formatMonitorStatus(makeRow({ activityReason: { kind: 'idle', since } }))).not.toMatch(/^(Asking|Waiting)/);
+// The Activity column sorts by state, not by its words: waits first with the
+// oldest on top, then working, paused, queued and finished.
+describe('monitorActivitySortValue', () => {
+  it('orders by state, and within the waits by how long each has waited', () => {
+    const now = Date.UTC(2026, 11, 9, 12, 0, 0);
+    const oldWait = makeRow({ sessionId: 'old', activity: 'permission', activityReason: { kind: 'permission', since: now - 8 * 3_600_000 } });
+    const newWait = makeRow({ sessionId: 'new', activity: 'idle', activityReason: { kind: 'idle', since: now - 60_000 } });
+    const working = makeRow({ sessionId: 'working', activity: 'thinking' });
+    const paused = makeRow({ sessionId: 'paused', status: 'suspended' });
+    const queued = makeRow({ sessionId: 'queued', status: 'queued' });
+    const finished = makeRow({ sessionId: 'finished', status: 'exited', exitedAt: '2026-12-09T11:00:00.000Z' });
+    const ordered = [finished, working, queued, newWait, paused, oldWait]
+      .sort((left, right) => monitorActivitySortValue(left) - monitorActivitySortValue(right))
+      .map((row) => row.sessionId);
+    expect(ordered).toEqual(['old', 'new', 'working', 'paused', 'queued', 'finished']);
   });
 });
 

@@ -38,6 +38,11 @@ msgid "Active"
 msgstr "Active"
 
 #: src/renderer/components/monitor/MonitorTable.tsx
+msgctxt "activity column"
+msgid "Activity"
+msgstr "Activity"
+
+#: src/renderer/components/monitor/MonitorTable.tsx
 msgid "Agent"
 msgstr "Agent"
 
@@ -56,10 +61,6 @@ msgstr "Agents waiting on a response from you, across every project in view"
 #: src/renderer/components/monitor/MonitorToolbar.tsx
 msgid "All projects"
 msgstr "All projects"
-
-#: src/renderer/components/monitor/monitor-view-model.ts
-msgid "Asking you a question {when}"
-msgstr "Asking you a question {when}"
 
 #: src/renderer/components/monitor/MonitorTable.tsx
 msgid "Automations"
@@ -99,10 +100,6 @@ msgid "Default"
 msgstr "Default"
 
 #: src/renderer/components/monitor/MonitorTable.tsx
-msgid "Doing now"
-msgstr "Doing now"
-
-#: src/renderer/components/monitor/MonitorTable.tsx
 msgid "Effort"
 msgstr "Effort"
 
@@ -114,15 +111,9 @@ msgstr "Failed to load the agent monitor"
 msgid "Filter sessions"
 msgstr "Filter sessions"
 
-#: src/renderer/components/monitor/monitor-view-model.ts
 #: src/renderer/components/monitor/MonitorCard.tsx
-#: src/renderer/components/monitor/MonitorTable.tsx
 msgid "Finished"
 msgstr "Finished"
-
-#: src/renderer/components/monitor/monitor-view-model.ts
-msgid "Finished {when}"
-msgstr "Finished {when}"
 
 #: src/renderer/components/monitor/MonitorToolbar.tsx
 msgid "Group"
@@ -195,7 +186,6 @@ msgstr "Open on board"
 #: src/renderer/components/monitor/monitor-view-model.ts
 #: src/renderer/components/monitor/MonitorCard.tsx
 #: src/renderer/components/monitor/MonitorSummaryCards.tsx
-#: src/renderer/components/monitor/MonitorTable.tsx
 msgctxt "Agent status"
 msgid "Paused"
 msgstr "Paused"
@@ -280,21 +270,13 @@ msgstr "Table"
 msgid "Task"
 msgstr "Task"
 
-#: src/renderer/components/monitor/monitor-view-model.ts
-msgid "Waiting for your approval {when}"
-msgstr "Waiting for your approval {when}"
-
-#: src/renderer/components/monitor/monitor-view-model.ts
-msgid "Waiting on you {when}"
-msgstr "Waiting on you {when}"
-
 #: src/renderer/components/monitor/MonitorCard.tsx
 msgid "Waiting to start"
 msgstr "Waiting to start"
 
 #: src/renderer/components/monitor/MonitorTable.tsx
-msgid "Whether the agent is working, waiting on you, paused, or finished"
-msgstr "Whether the agent is working, waiting on you, paused, or finished"
+msgid "What the agent is doing, or how long it has waited on you"
+msgstr "What the agent is doing, or how long it has waited on you"
 
 #: src/renderer/components/monitor/MonitorTable.tsx
 msgid "Whether the column's automations run for the task"

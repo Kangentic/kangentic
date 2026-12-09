@@ -13,6 +13,7 @@ import { usePopoverPosition } from '../../hooks/usePopoverPosition';
 import { usePortaledMenuDismiss } from '../../hooks/usePortaledMenuDismiss';
 import { WorkflowsPageHeader } from './WorkflowsPageHeader';
 import { WorkflowProgressPill } from './WorkflowProgressPill';
+import { useWorkflowLiveState } from './useWorkflowLiveState';
 import { WorkflowStateChip } from './WorkflowStateChip';
 import { WorkflowGlyph } from './WorkflowStrip';
 import { WorkflowBreadcrumb } from './WorkflowBreadcrumb';
@@ -105,6 +106,12 @@ function WorkflowNameMenu({ summary, onRename, onDelete }: { summary: WorkflowSu
       </OverlayPopover>
     </>
   );
+}
+
+/** The open workflow's pill, from each task's live session, as the list row draws it. */
+function HeaderProgressPill({ summary }: { summary: WorkflowSummary }) {
+  const { counts } = useWorkflowLiveState(summary);
+  return <WorkflowProgressPill counts={counts} />;
 }
 
 interface WorkflowHeaderProps {
@@ -272,7 +279,7 @@ export function WorkflowHeader({
           <>
             <Rule spaced />
             {lifecycle}
-            <WorkflowProgressPill summary={summary} />
+            <HeaderProgressPill summary={summary} />
             {summary.stalledTasks.length > 0 && (
               <Tooltip label={stalledTip(summary.stalledTasks)}>
                 <span

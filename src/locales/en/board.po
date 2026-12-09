@@ -123,6 +123,11 @@ msgstr "Apply"
 msgid "Archive"
 msgstr "Archive"
 
+#: src/renderer/components/board/activity-line.ts
+msgid "Asking you a question"
+msgstr "Asking you a question"
+
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts
 msgid "Asking you a question for {duration}"
 msgstr "Asking you a question for {duration}"
@@ -247,15 +252,26 @@ msgstr "Edit"
 msgid "Edit column"
 msgstr "Edit column"
 
+#: src/renderer/components/board/activity-line.ts
+msgctxt "Agent status"
+msgid "Finished"
+msgstr "Finished"
+
+#: src/renderer/components/board/activity-line.ts
+msgid "Finished {when}"
+msgstr "Finished {when}"
+
 #: src/renderer/components/board/task-card-view.tsx
 msgid "Folder missing"
 msgstr "Folder missing"
 
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/useActivityReasonTip.ts
 msgctxt "Agent status"
 msgid "Idle"
 msgstr "Idle"
 
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts
 msgid "Idle for {duration}"
 msgstr "Idle for {duration}"
@@ -337,11 +353,13 @@ msgstr "Pause automations"
 msgid "Pause session"
 msgstr "Pause session"
 
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/task-card-view.tsx
 msgctxt "Agent status"
 msgid "Paused"
 msgstr "Paused"
 
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/task-card-view.tsx
 msgctxt "Agent status"
 msgid "Paused while idle"
@@ -351,6 +369,11 @@ msgstr "Paused while idle"
 #: src/renderer/components/board/PromptsMenu.tsx
 msgid "Prompts"
 msgstr "Prompts"
+
+#: src/renderer/components/board/activity-line.ts
+msgctxt "Agent status"
+msgid "Queued"
+msgstr "Queued"
 
 #: src/renderer/components/board/task-card-view.tsx
 msgid "Queued..."
@@ -417,6 +440,10 @@ msgstr "Resuming agent..."
 msgid "Running {toolName}"
 msgstr "Running {toolName}"
 
+#: src/renderer/components/board/activity-line.ts
+msgid "Running {toolName} for {duration}"
+msgstr "Running {toolName} for {duration}"
+
 #: src/renderer/components/board/ViewToggle.tsx
 msgid "Search backlog..."
 msgstr "Search backlog..."
@@ -446,6 +473,7 @@ msgstr "Show changes"
 msgid "Starting agent..."
 msgstr "Starting agent..."
 
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts
 msgctxt "Agent status"
 msgid "Stopped"
@@ -501,6 +529,7 @@ msgstr "The page in this terminal's browser ran out of memory. Open the terminal
 msgid "The terminal could not start. Its window shows why."
 msgstr "The terminal could not start. Its window shows why."
 
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts
 #: src/renderer/components/board/useActivityReasonTip.ts
 msgctxt "Agent status"
@@ -548,10 +577,20 @@ msgstr "Waiting for a free agent slot."
 msgid "Waiting for a slot in {columnName}."
 msgstr "Waiting for a slot in {columnName}."
 
+#: src/renderer/components/board/activity-line.ts
+msgid "Waiting for your approval"
+msgstr "Waiting for your approval"
+
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts
 msgid "Waiting for your approval for {duration}"
 msgstr "Waiting for your approval for {duration}"
 
+#: src/renderer/components/board/activity-line.ts
+msgid "Waiting on you"
+msgstr "Waiting on you"
+
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts
 msgid "Waiting on you for {duration}"
 msgstr "Waiting on you for {duration}"

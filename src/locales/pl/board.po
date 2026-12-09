@@ -151,6 +151,11 @@ msgstr "Zastosuj"
 msgid "Archive"
 msgstr "Archiwizuj"
 
+#: src/renderer/components/board/activity-line.ts
+msgid "Asking you a question"
+msgstr ""
+
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts
 #, fuzzy
 msgid "Asking you a question for {duration}"
@@ -304,17 +309,28 @@ msgstr "Edytuj"
 msgid "Edit column"
 msgstr "Edytuj kolumnę"
 
+#: src/renderer/components/board/activity-line.ts
+msgctxt "Agent status"
+msgid "Finished"
+msgstr ""
+
+#: src/renderer/components/board/activity-line.ts
+msgid "Finished {when}"
+msgstr ""
+
 #: src/renderer/components/board/task-card-view.tsx
 #, fuzzy
 msgid "Folder missing"
 msgstr "Brak folderu"
 
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/useActivityReasonTip.ts
 #, fuzzy
 msgctxt "Agent status"
 msgid "Idle"
 msgstr "Bezczynny"
 
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts
 #, fuzzy
 msgid "Idle for {duration}"
@@ -414,12 +430,14 @@ msgstr "Wstrzymaj automatyzacje"
 msgid "Pause session"
 msgstr "Wstrzymaj sesję"
 
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/task-card-view.tsx
 #, fuzzy
 msgctxt "Agent status"
 msgid "Paused"
 msgstr "Wstrzymany"
 
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/task-card-view.tsx
 #, fuzzy
 msgctxt "Agent status"
@@ -429,6 +447,11 @@ msgstr "Wstrzymany podczas bezczynności"
 #: src/renderer/components/board/PromptsButton.tsx
 #: src/renderer/components/board/PromptsMenu.tsx
 msgid "Prompts"
+msgstr ""
+
+#: src/renderer/components/board/activity-line.ts
+msgctxt "Agent status"
+msgid "Queued"
 msgstr ""
 
 #: src/renderer/components/board/task-card-view.tsx
@@ -512,6 +535,10 @@ msgstr "Wznawianie agenta..."
 msgid "Running {toolName}"
 msgstr "Wykonywanie {toolName}"
 
+#: src/renderer/components/board/activity-line.ts
+msgid "Running {toolName} for {duration}"
+msgstr ""
+
 #: src/renderer/components/board/ViewToggle.tsx
 #, fuzzy
 msgid "Search backlog..."
@@ -548,6 +575,7 @@ msgstr "Pokaż zmiany"
 msgid "Starting agent..."
 msgstr "Uruchamianie agenta..."
 
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts
 #, fuzzy
 msgctxt "Agent status"
@@ -616,6 +644,7 @@ msgstr "Stronie w przeglądarce tego terminala zabrakło pamięci. Otwórz termi
 msgid "The terminal could not start. Its window shows why."
 msgstr "Nie można uruchomić terminala. Przyczyna jest widoczna w jego oknie."
 
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts
 #: src/renderer/components/board/useActivityReasonTip.ts
 #, fuzzy
@@ -674,11 +703,21 @@ msgstr "Oczekiwanie na wolne miejsce dla agenta."
 msgid "Waiting for a slot in {columnName}."
 msgstr "Oczekiwanie na miejsce w kolumnie {columnName}."
 
+#: src/renderer/components/board/activity-line.ts
+msgid "Waiting for your approval"
+msgstr ""
+
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts
 #, fuzzy
 msgid "Waiting for your approval for {duration}"
 msgstr "Oczekuje na twoją zgodę od {duration}"
 
+#: src/renderer/components/board/activity-line.ts
+msgid "Waiting on you"
+msgstr ""
+
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts
 #, fuzzy
 msgid "Waiting on you for {duration}"

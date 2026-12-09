@@ -151,6 +151,11 @@ msgstr "Применить"
 msgid "Archive"
 msgstr "Архивировать"
 
+#: src/renderer/components/board/activity-line.ts
+msgid "Asking you a question"
+msgstr ""
+
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts
 #, fuzzy
 msgid "Asking you a question for {duration}"
@@ -304,17 +309,28 @@ msgstr "Изменить"
 msgid "Edit column"
 msgstr "Изменить столбец"
 
+#: src/renderer/components/board/activity-line.ts
+msgctxt "Agent status"
+msgid "Finished"
+msgstr ""
+
+#: src/renderer/components/board/activity-line.ts
+msgid "Finished {when}"
+msgstr ""
+
 #: src/renderer/components/board/task-card-view.tsx
 #, fuzzy
 msgid "Folder missing"
 msgstr "Папка отсутствует"
 
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/useActivityReasonTip.ts
 #, fuzzy
 msgctxt "Agent status"
 msgid "Idle"
 msgstr "Простаивает"
 
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts
 #, fuzzy
 msgid "Idle for {duration}"
@@ -414,12 +430,14 @@ msgstr "Приостановить автоматизации"
 msgid "Pause session"
 msgstr "Приостановить сеанс"
 
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/task-card-view.tsx
 #, fuzzy
 msgctxt "Agent status"
 msgid "Paused"
 msgstr "Приостановлен"
 
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/task-card-view.tsx
 #, fuzzy
 msgctxt "Agent status"
@@ -429,6 +447,11 @@ msgstr "Приостановлен при простое"
 #: src/renderer/components/board/PromptsButton.tsx
 #: src/renderer/components/board/PromptsMenu.tsx
 msgid "Prompts"
+msgstr ""
+
+#: src/renderer/components/board/activity-line.ts
+msgctxt "Agent status"
+msgid "Queued"
 msgstr ""
 
 #: src/renderer/components/board/task-card-view.tsx
@@ -512,6 +535,10 @@ msgstr "Возобновление агента..."
 msgid "Running {toolName}"
 msgstr "Выполняется {toolName}"
 
+#: src/renderer/components/board/activity-line.ts
+msgid "Running {toolName} for {duration}"
+msgstr ""
+
 #: src/renderer/components/board/ViewToggle.tsx
 #, fuzzy
 msgid "Search backlog..."
@@ -548,6 +575,7 @@ msgstr "Показать изменения"
 msgid "Starting agent..."
 msgstr "Запуск агента..."
 
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts
 #, fuzzy
 msgctxt "Agent status"
@@ -616,6 +644,7 @@ msgstr "Странице в браузере этого терминала не 
 msgid "The terminal could not start. Its window shows why."
 msgstr "Не удалось запустить терминал. Причина показана в его окне."
 
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts
 #: src/renderer/components/board/useActivityReasonTip.ts
 #, fuzzy
@@ -674,11 +703,21 @@ msgstr "Ожидание свободного слота агента."
 msgid "Waiting for a slot in {columnName}."
 msgstr "Ожидание слота в колонке {columnName}."
 
+#: src/renderer/components/board/activity-line.ts
+msgid "Waiting for your approval"
+msgstr ""
+
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts
 #, fuzzy
 msgid "Waiting for your approval for {duration}"
 msgstr "Ожидание вашего подтверждения: {duration}"
 
+#: src/renderer/components/board/activity-line.ts
+msgid "Waiting on you"
+msgstr ""
+
+#: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts
 #, fuzzy
 msgid "Waiting on you for {duration}"

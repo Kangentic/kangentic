@@ -200,6 +200,10 @@ msgstr "{count, plural, one {Counted # task as finished} other {Counted # tasks 
 msgid "{count, plural, one {Unknown variable: {variableNames}. It will be sent as written.} other {Unknown variables: {variableNames}. They will be sent as written.}}"
 msgstr "{count, plural, one {Unknown variable: {variableNames}. It will be sent as written.} other {Unknown variables: {variableNames}. They will be sent as written.}}"
 
+#: src/renderer/utils/format-session.ts
+msgid "{days}d"
+msgstr "{days}d"
+
 #: src/renderer/lib/account-toasts.ts
 msgid "{failed, plural, one {# running session could not move.} other {# running sessions could not move.}}"
 msgstr "{failed, plural, one {# running session could not move.} other {# running sessions could not move.}}"
@@ -221,6 +225,10 @@ msgid "{failedCount, plural, one {Couldn't stop # process from {taskCount, plura
 msgstr "{failedCount, plural, one {Couldn't stop # process from {taskCount, plural, other {# tasks}}.} other {Couldn't stop # processes from {taskCount, plural, other {# tasks}}.}}"
 
 #: src/renderer/utils/format-session.ts
+msgid "{hours}h"
+msgstr "{hours}h"
+
+#: src/renderer/utils/format-session.ts
 msgid "{hours}h {minutes}m"
 msgstr "{hours}h {minutes}m"
 
@@ -239,6 +247,10 @@ msgstr "{keptCount, plural, one {# process from \"{taskTitle}\" is still running
 #: src/renderer/lib/leftover-processes.ts
 msgid "{keptCount, plural, one {# process from {taskCount, plural, other {# tasks}} is still running.} other {# processes from {taskCount, plural, other {# tasks}} are still running.}}"
 msgstr "{keptCount, plural, one {# process from {taskCount, plural, other {# tasks}} is still running.} other {# processes from {taskCount, plural, other {# tasks}} are still running.}}"
+
+#: src/renderer/utils/format-session.ts
+msgid "{minutes}m"
+msgstr "{minutes}m"
 
 #: src/renderer/utils/format-session.ts
 msgid "{minutes}m {seconds}s"

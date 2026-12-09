@@ -349,7 +349,7 @@ function summarize(context: IpcContext, homeProjectId: string, workflow: Workflo
     if (place !== 'done') {
       const stallReason = stallOf(projectId, task);
       if (stallReason !== null) stalledTasks.push({ taskId: task.id, displayId: task.display_id, reason: stallReason });
-      boardTasks[task.id] = { waitingFor, hasLinks: linked.has(task.id), stallReason };
+      boardTasks[task.id] = { displayId: task.display_id, waitingFor, hasLinks: linked.has(task.id), stallReason };
     }
   }
   const summary: WorkflowSummary = {
