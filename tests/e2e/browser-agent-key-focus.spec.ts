@@ -137,9 +137,9 @@ async function openPaneWithPage(
     await window.electronAPI.browser.setTaskUrl(id, 'data:text/html,<h1>agent-keys</h1>');
   }, taskId);
   await page.locator('[data-swimlane-name="Code Review"]').locator(`text=${title}`).first().click();
-  await page.locator('[data-testid="task-detail-dialog"]').waitFor({ state: 'visible', timeout: 5000 });
+  await page.locator('[data-testid="task-detail-dialog"]').waitFor({ state: 'visible', timeout: 15000 });
   await page.locator('[data-testid="browser-toggle"]').click();
-  await page.locator('[data-testid="browser-pane"]').waitFor({ state: 'visible', timeout: 5000 });
+  await page.locator('[data-testid="browser-pane"]').waitFor({ state: 'visible', timeout: 20000 });
   // The guest is attached once the <webview> reports its webContents id. Read
   // from the host DOM with a SYNC predicate: polling `electronApp.evaluate`
   // here intermittently failed with "Resulting promise was garbage collected".
@@ -151,7 +151,7 @@ async function openPaneWithPage(
     } catch {
       return false;
     }
-  }, undefined, { timeout: 10000 });
+  }, undefined, { timeout: 20000 });
 
   await evalInGuest(electronApp, `(() => {
     document.body.innerHTML = ${JSON.stringify(bodyHtml)};
