@@ -1065,7 +1065,7 @@ in one Sentry org, one triage surface.
     `watch`: `tree`, `git_meta`, `git_logs`, and `rearm`: `held` when the watch armed again,
     `polling` when it could not and a 10 s poll keeps the panel current instead; no path is sent),
     `worktree_removal` (tags `profile`,
-    `timed_out`, `holders`, `refused`, `platform`, `caller`, `path_class` and `syscall`, below), `preload` (our own windows only),
+    `timed_out`, `holders`, `holder_tree`, `refused`, `platform`, `caller`, `path_class`, `syscall` and `reaped`, below), `preload` (our own windows only),
     `pop_out_load` (tags `kind`, `error_code` and `stage`: `open` for a window a user opened,
     `warm` for a hidden warm window whose page did not load, `warm_build` for one that could not
     be built), `dictation` (tag `stage`: `download` and `prepare`
@@ -2962,6 +2962,49 @@ this".
   a removal makes), `other`, or `none`. The path itself never leaves: it holds the task's folder
   name. The process readers are not widened to read an untagged process's working directory to
   explain the rest. Their gates forbid it by design.
+
+  Two more fixed values say what `holders` alone could not, after DESKTOP-3P came back on 0.71.0
+  as a `done_fallback` and `done_retry_delayed` pair 15 seconds apart on one Windows install, both
+  `holders: some` on the folder's own `rmdir`. `holder_tree` is `kangentic` when a holder the scan
+  named descends from Kangentic's main process (`descendsFrom` in `zombie-reaper.ts`: a pty host
+  child, another task's agent, a `/preview`), `outside` when every named holder is outside the
+  app, and `none` when none was named. The self-skip set leaves out main's ancestors only, so its
+  descendants can be named, and `holders` alone does not say whose they are. The walk takes a
+  parent link only when the child was created after that parent, so a parent pid Windows has
+  handed on does not make a stranger read as Kangentic's. It is part of the event's shape, so a
+  run reports each value. `reaped` is `some` when this attempt's reap ended a process and `none` otherwise. It
+  describes one attempt, so it is sent with the report and kept out of its latch key. Neither
+  sends a holder's name or command line. Those stay in the local `[WORKTREE] remove finished`
+  line, which now marks each holder `tree=kangentic` or `tree=outside`. No holder kind is sent:
+  naming the kind would mean classifying image names, and the two values answer the question this
+  section used to leave open.
+
+  The 0.71.0 pair also showed a defect in the holder scan. The reap scans through the 5-second
+  scan cache, and when it ended a process the second attempt's holder scan read the same cached
+  rows, so it could name a process the reap had just ended. That inflated `holders: some`, and it
+  could put a dead pid in the "Held by" line a re-creation shows (`staleWorktreeError`). The reap
+  now drops both scan caches once it ends anything (`endCandidates`), and a scan already in
+  flight then stores nothing, so the holder scan reads the processes still there. That shifts
+  some events. A reap that ended the only holder, followed by a holder scan that finds nothing,
+  now reads `holders: none`. On Windows an `EBUSY` on the folder itself, or on the `rmdir` of a folder inside it, with no timeout and no refusal, then
+  takes the counted `no_holder_seen` path for `done_fallback`, `done_retry_delayed` and
+  `startup_retry` instead of reporting, under the owner's decisions of 2026-11-25, 2026-12-01 and
+  2026-12-02 above. `done_retry_final` still reports it. The tags cannot say whether the 0.71.0
+  pair was this case, because nothing then recorded whether the reap ended anything.
+
+  The churn read was checked as a holder too, on 2026-12-09. A Done move fires its churn capture
+  into the worktree just before the removal, and that read runs six git processes with the
+  worktree as their working directory, which no command-line scan can see. Measured on Windows
+  with real git (a 400-file repository, 60 changed files, the `moderate` profile), firing the read
+  and then calling `removeWorktree` directly, without the wait described next: the read failed in
+  20 of 20 runs because the folder went first (the 12 that recorded a code were all `ENOENT`),
+  and in 1 of the 20 `git worktree remove` failed with "Permission denied" on the worktree folder
+  while git ran inside it, which the manual removal then recovered. With the read awaited first,
+  it succeeded in 12 of 12 (0.3 to 0.7 s), and every removal succeeded 0.1 to 0.2 s after it.
+  The app already awaits it: `deleteTaskWorktree` calls `waitForChurnRead`, bounded by
+  `CHURN_READ_WAIT_MS` (15 s), before it moves the worktree aside or removes it in place. So no
+  Kangentic git process is in the folder at the Done move's first attempt unless the read
+  outlives that bound, and no ordering change was needed.
 - **A recoverable utility crash is counted, not reported.** Only the crash that exhausts the
   restart cap produces a Sentry issue, and only once per latch, except an embed worker that could not
   load a native module (`ERR_DLOPEN_FAILED`), which is reported on its first crash because it

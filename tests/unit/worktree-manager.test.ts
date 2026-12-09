@@ -1869,7 +1869,7 @@ describe('WorktreeManager -- stale branch recovery', () => {
 
     const mgr = new WorktreeManager('/project');
     stubHuskRemovalFailure(mgr, [
-      { pid: 12345, image: 'node.exe', commandLine: 'node.exe scripts/dev.js' },
+      { pid: 12345, image: 'node.exe', commandLine: 'node.exe scripts/dev.js', fromKangentic: false },
     ]);
 
     const error = await mgr

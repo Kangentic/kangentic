@@ -1427,6 +1427,10 @@ msgid "For a pull request read whose output could not be read, a fixed code for 
 msgstr "提取要求讀取的輸出無法讀取時，描述其形式的固定代碼與大小範圍（絕不包含輸出內容）"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "For a task folder that could not be removed, whether the app had just stopped a process there and whether what held it was the app's own (never which program)"
+msgstr ""
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
 msgid "For an agent that failed to start, where its hooks found Node.js and a fixed code for a program the shell could not find (never its name)"
 msgstr ""
 
