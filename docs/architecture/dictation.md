@@ -38,8 +38,14 @@ a focused text field outranks every terminal tier - any input, textarea, or rich
 in the app, plus fields inside an embedded browser's guest page; a terminal is the fallback, not the
 rule. A password field REFUSES outright rather than falling through to a terminal, and says so on the
 chip. Because the default binding is a mouse button that also means "back", press DURATION separates
-the two: a hold dictates, and a tap under `NAVIGATION_TAP_MS` instead navigates an active Browser
-pane's history. That split applies only to a button push-to-talk holds (`pushToTalkMouseButtons`):
+the two: a hold dictates, and a tap under `NAVIGATION_TAP_MS` (200 ms) cancels the session it
+started and takes one step back or forward. Back goes to a Browser pane that can go back, else to
+the page's own back, such as an open workflow's. A tap always cancels, whether or not anything
+moved, and a tap on a bound Middle button goes nowhere. The chip stays hidden for the tap window:
+the store's `concealed` holds it, and the window's timer `reveal()`s it and writes the partial held
+back meanwhile, so a tap never shows the chip or types into the target. A start that lands after
+the window passed shows the chip at once. An error or a busy notice inside the window clears
+`concealed`. That split applies only to a button push-to-talk holds (`pushToTalkMouseButtons`):
 dictation on and a mouse binding, in any window, since every window runs its own push-to-talk
 (below). Every other back or forward press is plain navigation in `useBrowserMouseNavigation`, so the
 buttons still navigate with dictation off and in a popped-out pane. See `docs/architecture/embedded-browser/decision-log.md` decisions 21 and 24 for the target rules in full.
@@ -145,8 +151,10 @@ Mouse back and forward navigation lives beside it in `useBrowserMouseNavigation`
 window through `WindowDictation`, whether dictation is on or off. A button push-to-talk holds is
 `useDictation`'s, which tells a tap from a hold; any other is the navigation hook's. Both read
 `pushToTalkMouseButtons`, which answers the same in every window, so one of them acts on each press.
-In a popped-out pane a hold on the default Mouse:Back dictates and a tap navigates, as in the main
-window.
+Both take a step through one function, `navigateFromMouse` (`utils/page-back-registry.ts`): forward
+is a Browser pane's alone, and back goes to a pane that can go back, then to the page registered
+last (`registerPageBack`). In a popped-out pane a hold on the default Mouse:Back dictates and a tap
+navigates, as in the main window.
 
 ## A hold and its release
 

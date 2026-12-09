@@ -16,8 +16,8 @@
 import { useEffect } from 'react';
 import { useConfigStore } from '../../stores/config-store';
 import { useWorkflowsPageStore } from '../../stores/workflows-page-store';
-import { workflowsWindowManager } from '../../window-manager';
 import { BESIDE_RAIL_CLASS } from '../layout/app-chrome';
+import { workflowsPageBackBlocked } from './workflow-back';
 import { WorkflowsDetailLayer } from './WorkflowsDetailLayer';
 import { WorkflowsPageBody } from './WorkflowsPageBody';
 
@@ -28,13 +28,13 @@ export function WorkflowsPage() {
   // Structural Escape (the documented dialog-Escape exception to the keybindings
   // registry): on an open workflow it goes back to the list, on the list it
   // closes the page. Bubble phase, so a popover's capture-phase Escape wins
-  // first; gated so a Settings drawer above keeps its own, and while a task
-  // window is open, which closes itself on the same key.
+  // first; gated so a Settings drawer or dialog above keeps its own, and while
+  // a task window is open, which closes itself on the same key. The mouse back
+  // button asks the same guard (`workflowsPageBackBlocked`).
   useEffect(() => {
     function handleEscape(event: KeyboardEvent) {
       if (event.key !== 'Escape' || event.defaultPrevented) return;
-      if (useConfigStore.getState().settingsOpen) return;
-      if (Object.keys(workflowsWindowManager.store.getState().windows).length > 0) return;
+      if (workflowsPageBackBlocked()) return;
       const target = event.target;
       if (target instanceof HTMLElement && (target.isContentEditable || target.closest('input, textarea, select, .xterm'))) return;
       const page = useWorkflowsPageStore.getState();

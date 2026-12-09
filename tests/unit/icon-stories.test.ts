@@ -58,6 +58,8 @@ const ICON_STORIES: Readonly<Record<string, IconStory>> = {
       'components/shell-pane/ShellPane.tsx',
       'components/sidebar/ProjectSidebar.tsx',
       'components/sidebar/project-sidebar/ProjectContextMenu.tsx',
+      // The open workflow's first crumb, the project's board it goes back to.
+      'components/workflows/WorkflowBreadcrumb.tsx',
       'components/workflows/WorkflowStrip.tsx',
     ],
   },

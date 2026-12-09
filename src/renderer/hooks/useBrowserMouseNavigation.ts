@@ -1,11 +1,8 @@
 import { useEffect } from 'react';
 import { mouseComboToButton } from '../../shared/keybindings';
 import { isRebindCaptureActive } from '../utils/rebind-state';
-import {
-  resolveBrowserNavigationTarget,
-  resolveBrowserNavigationTargetForGuest,
-  type BrowserNavigationTarget,
-} from '../utils/browser-navigation-registry';
+import { resolveBrowserNavigationTarget, resolveBrowserNavigationTargetForGuest } from '../utils/browser-navigation-registry';
+import { navigateFromMouse } from '../utils/page-back-registry';
 import { usePushToTalkMouseButtons, type NavigationMouseButton } from '../utils/push-to-talk-buttons';
 
 /** `PointerEvent.button` for each navigation button, read from the keybindings
@@ -18,22 +15,11 @@ const BUTTON_BY_POINTER: ReadonlyMap<number, NavigationMouseButton> = new Map(
   }),
 );
 
-/** Navigate the pane one step, if it has a page to go to. Reports whether it did. */
-function navigatePane(pane: BrowserNavigationTarget | null, button: NavigationMouseButton): boolean {
-  if (!pane) return false;
-  if (button === 'forward') {
-    if (!pane.canGoForward()) return false;
-    pane.goForward();
-    return true;
-  }
-  if (!pane.canGoBack()) return false;
-  pane.goBack();
-  return true;
-}
-
 /**
  * Mouse back and forward navigate the Browser pane, the same as its toolbar
  * arrows, in whichever window the pane is in and whether dictation is on or off.
+ * With no pane to take it, back takes the page's own step
+ * (`page-back-registry.ts`): an open workflow goes back where it came from.
  *
  * Mounted once per window through `WindowDictation`: in `AppLayout` and in every
  * pop-out root. A button push-to-talk holds in this window is left to
@@ -58,7 +44,7 @@ export function useBrowserMouseNavigation(): void {
       if (isRebindCaptureActive()) return;
       const button = BUTTON_BY_POINTER.get(event.button);
       if (!button || pushToTalkButtons.has(button)) return;
-      if (!navigatePane(resolveBrowserNavigationTarget(), button)) return;
+      if (!navigateFromMouse(resolveBrowserNavigationTarget(), button)) return;
       event.preventDefault();
       event.stopPropagation();
     };
@@ -71,7 +57,7 @@ export function useBrowserMouseNavigation(): void {
     if (!subscribe) return;
     return subscribe((event) => {
       if (event.phase !== 'up' || pushToTalkButtons.has(event.button)) return;
-      navigatePane(resolveBrowserNavigationTargetForGuest(event.webContentsId), event.button);
+      navigateFromMouse(resolveBrowserNavigationTargetForGuest(event.webContentsId), event.button);
     });
   }, [pushToTalkButtons]);
 }

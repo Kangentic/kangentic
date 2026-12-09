@@ -19,22 +19,25 @@ import {
   resolveBrowserNavigationTarget,
   resolveBrowserNavigationTargetForGuest,
 } from '../utils/browser-navigation-registry';
+import { navigateFromMouse } from '../utils/page-back-registry';
 import { isPopOutWindow } from '../pop-out/read-descriptor';
 import {
   PUSH_TO_TALK_ACTION_ID as ACTION_ID,
   usePushToTalkCombo,
   usePushToTalkMouseButtons,
+  type NavigationMouseButton,
 } from '../utils/push-to-talk-buttons';
 
 /**
- * Below this, a press is a CLICK rather than a hold, and means "navigate the
- * Browser pane" instead of "dictate".
+ * Below this, a press is a CLICK rather than a hold, and means "take one back
+ * or forward step" (`navigateFromMouse`) instead of "dictate".
  *
  * Mouse:Back is both push-to-talk and the near-universal browser Back button,
  * and the two are separable because push-to-talk is a hold. A tap this short
  * yields an utterance with no usable audio in it - it was already dead input -
  * so reclaiming it costs nothing. Dictation still STARTS on press, so a real
- * hold loses none of its first word; a short release cancels it and navigates.
+ * hold loses none of its first word; a short release cancels it and takes the
+ * step, if there is one.
  *
  * Only a MOUSE combo takes this path. A keyboard binding keeps the old
  * behaviour, since no browser navigates on a tapped key.
@@ -218,6 +221,12 @@ export function useDictation(): void {
    *  as part of the user's press and misfile a real tap as a hold. `timeStamp` is
    *  stamped when the browser created the event, so it measures the finger. */
   const pressedAtRef = useRef<number | null>(null);
+  /** False while a mouse press is still inside its tap window, where a release
+   *  is a back tap and not dictation. The chip is held back until it passes
+   *  (`concealed` in the dictation store), so a tap never flashes it. A
+   *  recording that begins after the window (a cold engine) shows at once. */
+  const tapWindowElapsedRef = useRef(true);
+  const tapWindowTimerRef = useRef<number | null>(null);
   // Latest config read by the press/release handlers without re-arming them.
   // Written on commit (a layout effect), never during render, which the
   // compiler rules forbid.
@@ -247,6 +256,33 @@ export function useDictation(): void {
   const eraseLiveText = useCallback(() => {
     sinkRef.current?.clear();
   }, []);
+
+  /** End the tap window early: the hold ended, or the press was a tap. */
+  const closeTapWindow = useCallback(() => {
+    if (tapWindowTimerRef.current !== null) window.clearTimeout(tapWindowTimerRef.current);
+    tapWindowTimerRef.current = null;
+    tapWindowElapsedRef.current = true;
+  }, []);
+
+  /**
+   * A mouse press opens its tap window. When the press outlasts it, the hold is
+   * dictation after all: show the chip, and type the partial that arrived while
+   * it was hidden.
+   */
+  const openTapWindow = useCallback(() => {
+    closeTapWindow();
+    tapWindowElapsedRef.current = false;
+    tapWindowTimerRef.current = window.setTimeout(() => {
+      tapWindowTimerRef.current = null;
+      tapWindowElapsedRef.current = true;
+      const state = useDictationStore.getState();
+      if (!state.concealed) return;
+      state.reveal();
+      if (state.partialText.length > 0 && optionsRef.current.experience === 'live') {
+        sinkRef.current?.write(sanitizeInline(state.partialText));
+      }
+    }, NAVIGATION_TAP_MS);
+  }, [closeTapWindow]);
 
   const startDictation = useCallback(async (): Promise<void> => {
     // Ignore a press while already recording or finishing. Callers ask
@@ -298,7 +334,9 @@ export function useDictation(): void {
       state.setPartial(preview);
       // Live experience: replace the previous partial with the new one straight
       // in the focused target (an append-only streaming engine feels live).
-      if (optionsRef.current.experience === 'live') {
+      // Not while the press may still be a back tap: each partial is the whole
+      // utterance so far, so the reveal writes the latest one.
+      if (optionsRef.current.experience === 'live' && !state.concealed) {
         sinkRef.current?.write(sanitizeInline(preview));
       }
     });
@@ -421,6 +459,8 @@ export function useDictation(): void {
         element: resolved?.kind === 'input' ? resolved.element : null,
         contentEditableElement: resolved?.kind === 'contenteditable' ? resolved.element : null,
         refusal,
+        // Hidden while a mouse press may still be a back tap.
+        concealed: !tapWindowElapsedRef.current,
         // Anchored even on a refusal, so the explanation appears against the
         // field the user is looking at rather than in a far corner.
         // Narrowed on `target.kind` rather than cast: the two facts (a probe ran,
@@ -507,6 +547,7 @@ export function useDictation(): void {
 
   const cancelDictation = useCallback(async (): Promise<void> => {
     activeRef.current = false;
+    closeTapWindow();
     stopCapture();
     const { dictationSessionId } = useDictationStore.getState();
     if (dictationSessionId) {
@@ -518,7 +559,7 @@ export function useDictation(): void {
     }
     cleanupSubscriptions();
     useDictationStore.getState().reset();
-  }, [cleanupSubscriptions, stopCapture]);
+  }, [cleanupSubscriptions, closeTapWindow, stopCapture]);
 
   /** Clear / start over: wipe any live-typed text from the terminal and abort the
    *  current utterance (the user redoes it on the next press). Used by the Clear
@@ -619,10 +660,11 @@ export function useDictation(): void {
     if (!activeRef.current) return;
     pressedAtRef.current = null;
     guestPressedAtRef.current = null;
+    closeTapWindow();
     traceHold('end', reason, buttons);
     holdStartedAtRef.current = null;
     void finalizeOnRelease();
-  }, [finalizeOnRelease, traceHold]);
+  }, [closeTapWindow, finalizeOnRelease, traceHold]);
 
   /**
    * Move a hold that is already recording to a text field, for a person who
@@ -791,6 +833,9 @@ export function useDictation(): void {
       const buttons = 'buttons' in event ? event.buttons : null;
       if (!handlePress({ repeat, recoveryReason: 'second-press', buttons })) return;
       pressedAtRef.current = event.timeStamp;
+      // Only a mouse press can be a back tap. A key shows its chip at once.
+      if (combo && isMouseCombo(combo)) openTapWindow();
+      else closeTapWindow();
       startDictationSafely();
     },
     { enabled, capture: true, preventDefault: !combo || !isMouseCombo(combo), stopPropagation: true, chordedPress: true },
@@ -798,27 +843,25 @@ export function useDictation(): void {
 
   /**
    * A press too short to be a hold: cancel the dictation it optimistically
-   * started and navigate the Browser pane instead.
+   * started, with nothing shown and nothing typed, and take one back (or
+   * forward) step instead (`navigateFromMouse`): the Browser pane under the
+   * pointer, else the page's own back.
    *
    * Returns whether it handled the release, so the normal finalize path knows to
-   * stand down. Only fires for a MOUSE combo over an active pane that can
-   * actually go back - so a tap with no pane under the pointer, or at the start
-   * of history, still finalizes as a (empty) dictation rather than silently
-   * doing nothing different.
+   * stand down. Only a MOUSE combo reaches it. A tap with nowhere to go still
+   * cancels: a press that short holds no words, so finalizing it would only send
+   * an empty dictation. `direction` is null for a bound button that is neither
+   * Back nor Forward (Mouse:Middle), whose tap cancels and goes nowhere.
    */
-  const handleNavigationTap = useCallback((forward: boolean, releasedAt: number): boolean => {
+  const handleNavigationTap = useCallback((direction: NavigationMouseButton | null, releasedAt: number): boolean => {
     const pressedAt = pressedAtRef.current;
     pressedAtRef.current = null;
     if (pressedAt === null || releasedAt - pressedAt >= NAVIGATION_TAP_MS) return false;
-    const pane = resolveBrowserNavigationTarget();
-    if (!pane) return false;
-    if (forward ? !pane.canGoForward() : !pane.canGoBack()) return false;
-    // Cancel BEFORE navigating, so the engine session is torn down and the chip
-    // dismissed rather than left recording into a page that just changed.
+    // Cancel BEFORE navigating, so the engine session is torn down rather than
+    // left recording into a page that just changed.
     traceHold('end', 'navigation-tap', null);
     void cancelDictation();
-    if (forward) pane.goForward();
-    else pane.goBack();
+    if (direction) navigateFromMouse(resolveBrowserNavigationTarget(), direction);
     return true;
   }, [cancelDictation, traceHold]);
 
@@ -847,6 +890,7 @@ export function useDictation(): void {
       if (event.phase === 'down') {
         if (!handlePress({ repeat: false, recoveryReason: 'guest-second-press', buttons: null })) return;
         guestPressedAtRef.current = event.at;
+        openTapWindow();
         startDictationSafely();
         return;
       }
@@ -860,20 +904,14 @@ export function useDictation(): void {
       guestPressedAtRef.current = null;
       const wasTap = pressedAt !== null && event.at - pressedAt < NAVIGATION_TAP_MS;
       if (wasTap) {
-        const pane = resolveBrowserNavigationTargetForGuest(event.webContentsId);
-        const canNavigate = pane
-          && (event.button === 'forward' ? pane.canGoForward() : pane.canGoBack());
-        if (canNavigate) {
-          traceHold('end', 'navigation-tap', null);
-          void cancelDictation();
-          if (event.button === 'forward') pane.goForward();
-          else pane.goBack();
-          return;
-        }
+        traceHold('end', 'navigation-tap', null);
+        void cancelDictation();
+        navigateFromMouse(resolveBrowserNavigationTargetForGuest(event.webContentsId), event.button);
+        return;
       }
       endHold('guest-up', null);
     });
-  }, [enabled, boundToMouseBack, boundToMouseForward, startDictationSafely, handlePress, endHold, cancelDictation, traceHold]);
+  }, [enabled, boundToMouseBack, boundToMouseForward, startDictationSafely, handlePress, endHold, cancelDictation, traceHold, openTapWindow]);
 
   // The OS window lost focus, so a release can land anywhere and tell nobody.
   // From main, not the DOM: `window` blur also fires when a click moves focus into
@@ -890,6 +928,13 @@ export function useDictation(): void {
   useEffect(() => {
     if (!enabled || !combo) return;
     if (isMouseCombo(combo)) {
+      // A mouse TAP takes a step (`navigateFromMouse`), not dictation. The
+      // direction is read from the BOUND button, not assumed: a chord holding
+      // both resolves to Back, matching what that button means everywhere else.
+      // A bound button that is neither (Mouse:Middle) has no direction.
+      const tapDirection: NavigationMouseButton | null = boundToMouseBack
+        ? 'back'
+        : boundToMouseForward ? 'forward' : null;
       const onPointer = (event: PointerEvent): void => {
         if (isRebindCaptureActive()) return;
         if (!activeRef.current) return;
@@ -901,11 +946,7 @@ export function useDictation(): void {
           event.preventDefault();
           event.stopPropagation();
         }
-        // A mouse TAP means "navigate the Browser pane", not "dictate". The
-        // direction is read from the BOUND button, not assumed: a chord holding
-        // both resolves to Back, matching what that button means everywhere else.
-        if (holdEnd.mayNavigate
-          && handleNavigationTap(boundToMouseForward && !boundToMouseBack, event.timeStamp)) return;
+        if (holdEnd.mayNavigate && handleNavigationTap(tapDirection, event.timeStamp)) return;
         endHold(holdEnd.reason, event.buttons);
       };
       const eventTypes = ['pointerup', 'pointermove', 'pointercancel'] as const;
@@ -963,6 +1004,7 @@ export function useDictation(): void {
       // mount is gone, so its post-await guard tears the capture down instead of
       // orphaning the AudioContext + MediaStream (a stuck-on mic after a remount).
       activeRef.current = false;
+      closeTapWindow();
       stopCapture();
       cleanupSubscriptions();
       // The store OUTLIVES this hook: it is pinned in `import.meta.hot.data`, so
@@ -981,6 +1023,6 @@ export function useDictation(): void {
       }
       useDictationStore.getState().reset();
     },
-    [cleanupSubscriptions, stopCapture],
+    [cleanupSubscriptions, closeTapWindow, stopCapture],
   );
 }

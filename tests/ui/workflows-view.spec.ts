@@ -81,6 +81,8 @@ interface SeedExtras {
   sendBackOnlyLane?: string;
   /** A paused agent session on each of these tasks, with who paused it, as a card's Pause or the idle timeout leaves one. */
   pausedSessions?: Array<{ taskId: string; suspendedBy: 'user' | 'auto' }>;
+  /** The open project's name, which the breadcrumb's first crumb shows. Defaults to kangentic. */
+  projectName?: string;
 }
 
 function seedScript(seed: Seed, sidebarWidth: number, iconlessColumn: string | null = null, extras: SeedExtras = {}): string {
@@ -172,7 +174,7 @@ function seedScript(seed: Seed, sidebarWidth: number, iconlessColumn: string | n
       // The Workflow agent, so each workflow's agent starts as in a set-up install.
       state.config.workflows = { agent: 'claude', model: 'haiku', effort: null };
       ${extras.skipDeleteConfirm ? 'state.config.skipDeleteConfirm = true;' : ''}
-      state.projects.push({ id: '${PROJECT_ID}', name: 'kangentic', path: '/mock/kangentic', github_url: null, default_agent: 'claude', group_id: null, position: 0, last_opened: seededAt, created_at: seededAt });
+      state.projects.push({ id: '${PROJECT_ID}', name: ${JSON.stringify(extras.projectName ?? 'kangentic')}, path: '/mock/kangentic', github_url: null, default_agent: 'claude', group_id: null, position: 0, last_opened: seededAt, created_at: seededAt });
       state.DEFAULT_SWIMLANES.forEach(function (swimlane, index) {
         state.swimlanes.push(Object.assign({}, swimlane, { id: 'lane-' + index, position: index, created_at: seededAt }));
       });
@@ -208,6 +210,7 @@ async function launch(seed: Seed, options: { width?: number; sidebarWidth?: numb
     outsideTasks: options.outsideTasks,
     sendBackOnlyLane: options.sendBackOnlyLane,
     pausedSessions: options.pausedSessions,
+    projectName: options.projectName,
   }));
   await gotoVite(page, VITE_URL);
   await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
@@ -754,25 +757,113 @@ test.describe('Workflows header', () => {
       for (const label of ['Workflows', 'Running', '2/9']) {
         expect(wideText, `"${label}" is missing from the header at full width`).toContain(label);
       }
+      // The name chip's own width at full width. While the breadcrumb still has
+      // a word to shed, nothing may squeeze the name under that or 120px,
+      // whichever is less (#1401). Past the last step the row is out of room.
+      const nameWidth = () => page.evaluate(() => (document.querySelector('[data-testid="workflow-name"]') as HTMLElement).getBoundingClientRect().width);
+      const nameFloor = Math.min(await nameWidth(), 120);
       const broken: string[] = [];
       let baseline = -1;
       for (let width = 964; width <= 1700; width += 20) {
         await page.setViewportSize({ width, height: 700 });
+        // The step is picked on the resize, a frame after it.
+        await settleFrames(page, 3);
         const reading = await page.evaluate(() => {
           const header = document.querySelector('[data-testid="workflow-header"]') as HTMLElement;
           const headerRight = Math.round(header.getBoundingClientRect().right);
-          const ids = ['workflows-back', 'workflow-name', 'workflow-pause', 'workflow-progress-pill', 'workflow-find'];
+          const ids = ['workflow-crumb-origin', 'workflows-back', 'workflow-name', 'workflow-pause', 'workflow-progress-pill', 'workflow-find'];
           const overflow = ids.filter((id) => {
             const element = document.querySelector(`[data-testid="${id}"]`);
             return element !== null && Math.round(element.getBoundingClientRect().right) > headerRight + 1;
           });
-          return { height: Math.round(header.getBoundingClientRect().height), overflow };
+          const name = (document.querySelector('[data-testid="workflow-name"]') as HTMLElement).getBoundingClientRect().width;
+          const step = Number(document.querySelector('[data-testid="workflow-breadcrumb"]')?.getAttribute('data-crumb-step') ?? '-1');
+          return { height: Math.round(header.getBoundingClientRect().height), overflow, name, step };
         });
         if (baseline < 0) baseline = reading.height;
         if (Math.abs(reading.height - baseline) > 1) broken.push(`${width}px: header is ${reading.height}px, baseline ${baseline}px`);
         for (const id of reading.overflow) broken.push(`${width}px: ${id} ends past the header's edge`);
+        if (reading.step < 2 && reading.name < nameFloor - 1) {
+          broken.push(`${width}px: the name is ${Math.round(reading.name)}px at step ${reading.step}, under ${Math.round(nameFloor)}px`);
+        }
       }
       expect(broken, 'the header breaks between its steps').toEqual([]);
+    } finally {
+      await browser.close();
+    }
+  });
+
+  // #1401. What a user loses if this goes: a breadcrumb that pushes the
+  // workflow's name off the row at the floor, or a crumb that lost its word
+  // with nothing left to say what it is.
+  test('the breadcrumb sheds the project word, then Workflows, and a hidden word moves to its tip', async () => {
+    const longName = 'kangentic-platform-services-monorepo';
+    const { browser, page } = await launch('running', { width: 1700, sidebarWidth: 400, projectName: longName });
+    try {
+      const crumbs = byTestId(page, 'workflow-breadcrumb');
+      const origin = byTestId(page, 'workflow-crumb-origin');
+      const workflows = byTestId(page, 'workflows-back');
+      const originWord = origin.locator('[data-crumb-origin-word]');
+
+      // A tip that only repeats its trigger's aria-label adds no description,
+      // so each tip is read by hovering it.
+      const tip = page.getByRole('tooltip');
+
+      await test.step('wide: both words show, and the long project word is cut at 220px with its name in the tip', async () => {
+        await expect(crumbs).toHaveAttribute('data-crumb-step', '0');
+        await expect(originWord).toBeVisible();
+        const cut = await originWord.evaluate((element) => ({ width: element.getBoundingClientRect().width, cut: element.scrollWidth > element.clientWidth }));
+        expect(cut.width).toBeLessThanOrEqual(221);
+        expect(cut.cut, 'the long name is cut').toBe(true);
+        await origin.hover();
+        await expect(tip).toHaveText(longName);
+      });
+
+      await test.step('at the 964px floor both words go, each crumb keeps its name and tip, and the name gives ground last', async () => {
+        await page.mouse.move(1, 1);
+        await page.setViewportSize({ width: 964, height: 700 });
+        await expect(crumbs).toHaveAttribute('data-crumb-step', '2');
+        await expect(originWord).toBeHidden();
+        await expect(workflows.locator('span')).toBeHidden();
+        await expect(origin).toHaveAccessibleName(longName);
+        await expect(workflows).toHaveAccessibleName('Workflows');
+        await workflows.hover();
+        await expect(tip).toHaveText('Workflows');
+        // With both words gone the crumbs have nothing left to give, and the row
+        // (Running, progress, Find, Open in new window, none of which shrink)
+        // leaves the name 108px of its 159px, measured, under the 120px name floor.
+        // This pins that it gets no narrower than that.
+        const name = await byTestId(page, 'workflow-name').evaluate((element) => element.getBoundingClientRect().width);
+        expect(name).toBeGreaterThanOrEqual(104);
+      });
+
+      await test.step('widening again brings the words back', async () => {
+        await page.setViewportSize({ width: 1700, height: 700 });
+        await expect(crumbs).toHaveAttribute('data-crumb-step', '0');
+        await expect(originWord).toBeVisible();
+      });
+    } finally {
+      await browser.close();
+    }
+  });
+
+  test('opened from the list, the first crumb is the open board\'s project: it leaves for the board, and Workflows goes to the list', async () => {
+    const { browser, page } = await launch('running');
+    try {
+      const origin = byTestId(page, 'workflow-crumb-origin');
+      // No origin: nothing opened it from a board, and the workflow has tasks on the open one.
+      await expect(origin).toHaveAttribute('data-crumb-kind', 'project');
+      await expect(origin).toHaveAccessibleName('kangentic');
+      await expect(byTestId(page, 'workflow-name')).toHaveAttribute('aria-current', 'page');
+
+      await byTestId(page, 'workflows-back').click();
+      await expect(page.locator('[data-testid="workflows-row"]')).toHaveCount(1);
+      await workflowRow(page, 'Usage budgets').locator('[data-testid="workflows-row-name"]').click();
+      await expect(origin).toHaveAccessibleName('kangentic');
+
+      await origin.click();
+      await expect(byTestId(page, 'workflows-view')).toHaveCount(0);
+      await expect(page.locator('[data-swimlane-name="To Do"]')).toBeVisible();
     } finally {
       await browser.close();
     }

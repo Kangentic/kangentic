@@ -328,7 +328,22 @@ test('Open in new window lands on the workflow it detached from, and on the list
       await expect(page.locator('[data-testid="workflow-name"]')).toContainText('Harden the API');
       // Already its own window: no Open in new window in its header.
       await expect(page.locator('[data-testid="pop-out-button-workflows"]')).toHaveCount(0);
-      // Back still reaches the list inside the detached window.
+      // #1401: no board beside it, so the breadcrumb starts at Workflows.
+      await expect(page.locator('[data-testid="workflow-crumb-origin"]')).toHaveCount(0);
+      await expect(page.locator('[data-testid="workflows-back"]')).toBeVisible();
+      // A mouse back tap goes up to the list, the one place this window can go back to.
+      await page.evaluate(async () => {
+        const fire = (type: 'pointerdown' | 'pointerup', buttons: number): void => {
+          document.body.dispatchEvent(new PointerEvent(type, { button: 3, buttons, pointerType: 'mouse', bubbles: true, cancelable: true }));
+        };
+        fire('pointerdown', 8);
+        await new Promise((resolve) => setTimeout(resolve, 30));
+        fire('pointerup', 0);
+      });
+      await expect(page.locator('[data-testid="workflows-list"]')).toBeVisible();
+      // The Workflows crumb reaches the list too.
+      await workflowRow(page, 'Harden the API').locator('[data-testid="workflows-row-name"]').click();
+      await expect(page.locator('[data-testid="workflows-view"]')).toBeVisible();
       await page.locator('[data-testid="workflows-back"]').click();
       await expect(page.locator('[data-testid="workflows-list"]')).toBeVisible();
     });
@@ -397,8 +412,8 @@ test('each section\'s fold is remembered: Running, Paused and Draft hide their r
   }
 });
 
-// #1376. What a user loses if these go: a Back that sits where the list's title
-// does, so going back moves nothing, and a title bar that never offers one
+// #1376, #1401. What a user loses if these go: a breadcrumb whose first crumb sits
+// where the list's title does, so opening a workflow moves nothing, and a title bar that never offers one
 // project's Command Terminal on a page about every project's workflows.
 type ZustandStoreMap = Record<string, { getState: () => Record<string, unknown> }>;
 
@@ -410,7 +425,7 @@ function readPanelAndPage(page: Page) {
   });
 }
 
-test('Back sits on the list title, and the page has no Command Terminal', async () => {
+test('the first crumb sits on the list title, and the page has no Command Terminal', async () => {
   const { browser, page } = await launch();
   const session = () => readPanelAndPage(page);
   // The 1px rule between the Command Terminal toggle and the window buttons.
@@ -420,34 +435,34 @@ test('Back sits on the list title, and the page has no Command Terminal', async 
     return Array.from(cluster.children).filter((child) => getComputedStyle(child).width === '1px').length;
   });
   try {
-    await test.step('Back\'s arrow and word sit at the list title\'s icon and word, with no rule before the name', async () => {
+    await test.step('the first crumb\'s icon and word sit at the list title\'s, with no rule before the name', async () => {
       await openWorkflowsPage(page);
       const listTitle = await page.evaluate(() => {
         const title = document.querySelector('[data-testid="surface-header-workflows"] h1') as HTMLElement;
         return { iconX: (title.previousElementSibling as Element).getBoundingClientRect().x, wordX: title.getBoundingClientRect().x };
       });
       await openWorkflowOnPage(page, 'Harden the API');
-      const back = await page.evaluate(() => {
-        const button = document.querySelector('[data-testid="workflows-back"]') as HTMLElement;
+      // Opened from the list, so no origin: the first crumb is a project.
+      await expect(page.getByTestId('workflow-crumb-origin')).toHaveAttribute('data-crumb-kind', 'project');
+      const crumb = await page.evaluate(() => {
+        const button = document.querySelector('[data-testid="workflow-crumb-origin"]') as HTMLElement;
         const icon = button.querySelector('svg') as SVGElement;
-        const word = Array.from(button.childNodes).find((node) => node.nodeType === Node.TEXT_NODE) as Text;
-        const range = document.createRange();
-        range.selectNodeContents(word);
+        const word = button.querySelector('[data-crumb-origin-word]') as HTMLElement;
         const iconBox = icon.getBoundingClientRect();
-        // The arrow is 16px in the 18px slot, so its slot starts 1px before it.
-        return { slotX: iconBox.x - (18 - iconBox.width) / 2, wordX: range.getBoundingClientRect().x, weight: getComputedStyle(button).fontWeight };
+        // The icon is 16px in the 18px slot, so its slot starts 1px before it.
+        return { slotX: iconBox.x - (18 - iconBox.width) / 2, wordX: word.getBoundingClientRect().x, weight: getComputedStyle(button).fontWeight };
       });
-      expect(Math.abs(back.slotX - listTitle.iconX), 'the arrow\'s slot is the list icon\'s').toBeLessThanOrEqual(1);
-      expect(Math.abs(back.wordX - listTitle.wordX), 'the word does not move').toBeLessThanOrEqual(1);
-      expect(back.weight, 'medium, under the name\'s weight').toBe('500');
+      expect(Math.abs(crumb.slotX - listTitle.iconX), 'the icon\'s slot is the list icon\'s').toBeLessThanOrEqual(1);
+      expect(Math.abs(crumb.wordX - listTitle.wordX), 'the word does not move').toBeLessThanOrEqual(1);
+      expect(crumb.weight, 'medium, under the name\'s weight').toBe('500');
       const between = await page.evaluate(() => {
-        const button = document.querySelector('[data-testid="workflows-back"]') as Element;
+        const button = document.querySelector('[data-testid="workflow-crumb-origin"]') as Element;
         const name = document.querySelector('[data-testid="workflow-name"]') as Element;
         return Array.from(document.querySelectorAll('[data-testid="workflow-header-divider"]')).filter((rule) =>
           (button.compareDocumentPosition(rule) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
           && (name.compareDocumentPosition(rule) & Node.DOCUMENT_POSITION_PRECEDING) !== 0).length;
       });
-      expect(between, 'no rule between Back and the name').toBe(0);
+      expect(between, 'no rule between the crumbs and the name').toBe(0);
       // The one rule left, between the name and the lifecycle button, is spaced 6px each side.
       const afterName = await page.evaluate(() => {
         const name = document.querySelector('[data-testid="workflow-name"]') as Element;

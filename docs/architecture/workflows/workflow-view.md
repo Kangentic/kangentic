@@ -20,6 +20,7 @@ sources:
   - resource: src/main/workflows/workflow-paused-tasks.ts
   - resource: src/main/workflows/workflow-session-refresh.ts
   - resource: src/main/agent/commands/workflow-commands.ts
+  - resource: src/renderer/utils/page-back-registry.ts
 ---
 # Workflows page
 
@@ -96,7 +97,7 @@ workflow loads React Flow (`LazyWorkflowsView`), so `@xyflow/react` stays out of
   rendered by `WorkflowsDetailLayer` through the Monitor's per-project host, so a task on any board
   opens over the canvas. `useWorkflowsDetailOwnership` reports the layer as host `'workflows'`, so
   opening a task here closes its board window and the reverse, through main's displacement. The
-  windows live only while their workflow stays open: `closeAllWorkflowWindows` drops them on Back,
+  windows live only while their workflow stays open: `closeAllWorkflowWindows` drops them on the way back to the list,
   on another workflow, on `close()` and on a detach, so the layer has no workspace persistence and
   never parks. A late open that lands after the page left its workflow mounts nothing. Open on
   board closes the page and opens the task on its board; a detached page has none. Light dismiss
@@ -107,13 +108,45 @@ workflow loads React Flow (`LazyWorkflowsView`), so `@xyflow/react` stays out of
   `paneDragThreshold` and `nodeDragThreshold`, and both measure a press the same way (straight-line
   travel, latched once crossed). The card root (`WorkflowTaskNode`) carries `data-no-dismiss`,
   because its ports show a crosshair rather than a pointer cursor.
-- **The open header** (`WorkflowHeader`): Back to the list, the name with its chevron menu
-  (Rename, Delete workflow, after which the page shows the list), the lifecycle button, the
+- **The open header** (`WorkflowHeader`): a breadcrumb (#1401), the lifecycle button, the
   progress pill, Find a task (`workflow-find`, which narrows the canvas by title or number in place
-  of the board's filters), and Open in new window. Back is a quiet button (medium weight, muted,
-  a fill on hover) whose 16px arrow sits in the list title's 18px icon slot and whose word sits at
-  the list title's x, so going back moves nothing (task #1376). No rule follows it. The one rule
-  between the name and the lifecycle button has 12px on each side.
+  of the board's filters), and Open in new window. The one rule between the name and the lifecycle
+  button has 12px on each side.
+- **The breadcrumb** (`WorkflowBreadcrumb`) is a `nav` with an `ol`: the origin crumb when there is
+  one (`workflow-crumb-origin`, below), then Workflows (`workflows-back`, the rail's `workflow-idle`
+  mark at the 16 floor, untoned), and the name with its chevron menu (Rename, Delete workflow, after which the page shows the list) as the current
+  page. Each crumb is a quiet button (medium weight, muted, a fill on hover). The first crumb's 16px
+  icon sits in the list title's 18px icon slot and its word at the list title's x, so the step from
+  list to workflow moves nothing (task #1376). Which crumb comes first is `resolveFirstCrumb`
+  (`workflow-breadcrumb.ts`), from the page store's `origin`:
+  - **Opened from a board** (a card's Open workflow, a refused move's toast, task detail's
+    Workflow panel over the board): that project (`Folder`), which leaves the page through
+    `showProjectBoard`, so the board's task windows are where they were.
+  - **Opened from task detail over the Agent Monitor**: the Agent Monitor (`SquareActivity`), which
+    closes the page and reopens the Monitor, or raises its own window when it is detached. Monitor
+    task windows survive its close, so the window it came from is there. A task window over the
+    Knowledge Graph records the open project's board: the Graph is not an origin, so its crumb
+    goes to that board.
+  - **No origin** (the list, the rail, New workflow): the open project when the workflow has a
+    task on its board (the board store's tasks, else the list entry's `projectIds`), otherwise
+    the home project.
+  - **Detached**: none, so the window reads Workflows and the name.
+
+  `currentWorkflowOrigin()` (`workflow-origin.ts`) reads the origin at the click, before the
+  caller closes the Monitor. It lives beside the components, not in the store, so a Pattern E
+  store does not import another. `showList()`, `close()` and an origin-less `openWorkflow` clear
+  it, so the page forgets where it came from at the first step off the workflow.
+
+  When the row runs short, `useBreadcrumbCollapse` measures the crumbs at each step with the name
+  out of the count, and `chooseCollapseStep` (the board toolbar's) picks the first step that leaves
+  the name its own width up to 120px (`breadcrumbNameRoom`). Step 1 hides the first crumb's word,
+  step 2 the Workflows word too, each through a `data-collapse-*` attribute on the `nav`. The
+  project word also caps at 220px. A crumb's Tooltip names it only while its word is cut or hidden.
+- **The mouse back button** on an open workflow goes where the first crumb goes, or to the list
+  when there is no origin, the origin's project is gone, or the page is detached (`pageBackTarget`). `WorkflowsView` registers it
+  in `utils/page-back-registry.ts`, and `navigateFromMouse` takes one back step: a Browser pane
+  that can go back first, then the page. It refuses where Escape does (`workflowsPageBackBlocked`:
+  the settings panel, a page task window, or a registered overlay such as the Delete confirm).
 
 ```
 src/renderer/components/workflows/
@@ -129,7 +162,12 @@ src/renderer/components/workflows/
   WorkflowStateChip.tsx    # Draft, Running, Paused, Finished
   WorkflowsDetailLayer.tsx # the page's task-window layer
   useWorkflowsDetailOwnership.ts # the layer's ownership host, mounted at renderer lifetime
-  WorkflowHeader.tsx       # Back, name menu (Rename, Delete), Start / Running / Resume, progress, Find a task
+  WorkflowHeader.tsx       # the breadcrumb, Start / Running / Resume, progress, Find a task
+  WorkflowBreadcrumb.tsx   # where you came from, Workflows, and the name menu (Rename, Delete)
+  workflow-breadcrumb.ts   # pure: the first crumb, the mouse back target, the collapse steps
+  useBreadcrumbCollapse.ts # measures the crumbs and picks the step
+  workflow-origin.ts       # where a workflow is being opened from, read at the click
+  workflow-back.ts         # goes to a crumb's target; the guard Escape and the mouse back share
   WorkflowCanvas.tsx       # React Flow: nodes, lane-routed edges, tools, Find a task hiding
   WorkflowTaskNode.tsx     # one card: ports, the full-card link target, the drop hint
   WorkflowCanvasCard.tsx   # the board's card body under the workflow strip, as tall as its content

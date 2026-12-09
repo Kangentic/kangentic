@@ -26,18 +26,34 @@ export type WorkflowsPageView =
   | { kind: 'list' }
   | { kind: 'workflow'; homeProjectId: string; workflowId: string };
 
+/**
+ * Where an open workflow was opened from, which the breadcrumb's first crumb
+ * names and the mouse back tap returns to: a project's board, or the Agent
+ * Monitor (a task window there). Null when the list, the rail or a detached
+ * window opened it, and the crumb then falls back to a project
+ * (`resolveFirstCrumb`).
+ */
+export type WorkflowOrigin =
+  | { kind: 'board'; projectId: string }
+  | { kind: 'monitor' };
+
 const LIST_VIEW: WorkflowsPageView = { kind: 'list' };
 
 export interface WorkflowsPageStore {
   pageOpen: boolean;
   view: WorkflowsPageView;
+  /**
+   * Where the open workflow came from. Forgotten at the first step off it (the
+   * list, or closing the page), so a later rail restore shows a project crumb.
+   */
+  origin: WorkflowOrigin | null;
   /** Show the page on the view it had. */
   open: () => void;
   close: () => void;
   /** Back to the list. */
   showList: () => void;
   /** Show the page on one workflow, and one of its tasks in the inspector. */
-  openWorkflow: (homeProjectId: string, workflowId: string, taskKey?: string | null) => void;
+  openWorkflow: (homeProjectId: string, workflowId: string, taskKey?: string | null, origin?: WorkflowOrigin | null) => void;
   /** The rail item and Mod+Shift+L: open the page, or on the page, go to its list. */
   toggleFromRail: () => void;
 }
@@ -58,6 +74,7 @@ function isSameWorkflow(view: WorkflowsPageView, homeProjectId: string, workflow
 const workflowsPageStoreInitializer: StateCreator<WorkflowsPageStore> = (set, get) => ({
   pageOpen: false,
   view: LIST_VIEW,
+  origin: null,
 
   open: () => {
     if (get().pageOpen) return;
@@ -70,16 +87,16 @@ const workflowsPageStoreInitializer: StateCreator<WorkflowsPageStore> = (set, ge
 
   close: () => {
     closeAllWorkflowWindows();
-    if (get().pageOpen) set({ pageOpen: false });
+    if (get().pageOpen || get().origin !== null) set({ pageOpen: false, origin: null });
   },
 
   showList: () => {
     closeAllWorkflowWindows();
-    set({ view: LIST_VIEW });
+    set({ view: LIST_VIEW, origin: null });
     useWorkflowStore.getState().selectWorkflow(null, null);
   },
 
-  openWorkflow: (homeProjectId, workflowId, taskKey = null) => {
+  openWorkflow: (homeProjectId, workflowId, taskKey = null, origin = null) => {
     // While the page is detached, its window is the page: this one shows no
     // page, so raise that window instead of opening one here that would appear
     // unasked the moment the window closes. A pop-out's own store is never
@@ -89,7 +106,7 @@ const workflowsPageStoreInitializer: StateCreator<WorkflowsPageStore> = (set, ge
       return;
     }
     if (!isSameWorkflow(get().view, homeProjectId, workflowId)) closeAllWorkflowWindows();
-    set({ pageOpen: true, view: { kind: 'workflow', homeProjectId, workflowId } });
+    set({ pageOpen: true, view: { kind: 'workflow', homeProjectId, workflowId }, origin });
     useWorkflowStore.getState().selectWorkflow(homeProjectId, workflowId, taskKey);
   },
 
