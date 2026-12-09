@@ -19,14 +19,17 @@ import { removeLinksInWorkflowHome } from './workflow-home-links';
 import { isPlanApproval } from '../../../shared/plan-approval';
 import { TaskMoveRepository, type CappedColumnTask } from './task-move-repository';
 import { RefusalError } from '../../../shared/refusal';
+import { NO_PR_HEAD } from '../../../shared/git-work-state';
 import { IssueLinkRepository, ISSUE_LINKS_SELECT_COLUMN, parseIssueLinksColumn } from './issue-link-repository';
 
 /**
  * Raw row from SQLite - labels and skipped columns stored as JSON strings, the
  * switch as 0/1, plus the main-only columns `rowToTask` strips.
  */
-interface TaskRow extends Omit<Task, 'labels' | 'skipped_swimlane_ids' | 'wait_swimlane_ids' | 'automations_disabled' | 'artifacts' | 'issue_links'> {
+interface TaskRow extends Omit<Task, 'labels' | 'skipped_swimlane_ids' | 'wait_swimlane_ids' | 'automations_disabled' | 'artifacts' | 'issue_links' | 'pr_maintainer_can_push'> {
   labels: string;
+  /** 0/1, or null when the host does not say. Absent on a row read before the column existed. */
+  pr_maintainer_can_push?: number | null;
   /** The task's issue links as a JSON array (`ISSUE_LINKS_SELECT_COLUMN`). */
   issue_links_json?: string | null;
   skipped_swimlane_ids: string | null;
@@ -66,7 +69,18 @@ function rowToTask(row: TaskRow): Task {
     canvas_y: row.canvas_y ?? null,
     plan_approval: isPlanApproval(row.plan_approval) ? row.plan_approval : null,
     automations_disabled: Boolean(row.automations_disabled),
+    pr_head_sha: row.pr_head_sha ?? null,
+    pr_head_branch: row.pr_head_branch ?? null,
+    pr_head_repository: row.pr_head_repository ?? null,
+    pr_maintainer_can_push: row.pr_maintainer_can_push === null || row.pr_maintainer_can_push === undefined
+      ? null
+      : Boolean(row.pr_maintainer_can_push),
+    pr_head_local_sha: row.pr_head_local_sha ?? null,
   };
+}
+
+function storedFlag(value: boolean | null): number | null {
+  return value === null ? null : value ? 1 : 0;
 }
 
 /**
@@ -438,6 +452,8 @@ export class TaskRepository {
       pr_url: null,
       pr_state: null,
       pr_merge_readiness: null,
+      // Left to the columns' NULL default by the INSERT below.
+      ...NO_PR_HEAD,
       head_sha: null,
       pushed_branch: null,
       external_id: input.externalId ?? null,
@@ -775,10 +791,10 @@ export class TaskRepository {
     // keeps it, since the commit the branch was cut at has not changed.
     const forgetsBranch = input.branch_name === null ? 1 : 0;
     this.db.prepare(`
-      UPDATE tasks SET title = ?, description = ?, swimlane_id = ?, position = ?, agent = ?, session_id = ?, worktree_path = ?, branch_name = ?, pr_number = ?, pr_url = ?, pr_state = ?, pr_merge_readiness = ?, head_sha = ?, pushed_branch = ?, base_branch = ?, resolved_base_branch = ?, use_worktree = ?, labels = ?, priority = ?, model_override = ?, effort_override = ?, agent_override = ?, permission_mode = ?, profile_id = ?, run_mode = ?, automations_disabled = ?, updated_at = ?,
+      UPDATE tasks SET title = ?, description = ?, swimlane_id = ?, position = ?, agent = ?, session_id = ?, worktree_path = ?, branch_name = ?, pr_number = ?, pr_url = ?, pr_state = ?, pr_merge_readiness = ?, pr_head_sha = ?, pr_head_branch = ?, pr_head_repository = ?, pr_maintainer_can_push = ?, pr_head_local_sha = ?, head_sha = ?, pushed_branch = ?, base_branch = ?, resolved_base_branch = ?, use_worktree = ?, labels = ?, priority = ?, model_override = ?, effort_override = ?, agent_override = ?, permission_mode = ?, profile_id = ?, run_mode = ?, automations_disabled = ?, updated_at = ?,
         fork_point_sha = CASE WHEN ? = 1 THEN NULL ELSE fork_point_sha END
       WHERE id = ?
-    `).run(updated.title, updated.description, updated.swimlane_id, updated.position, updated.agent, updated.session_id, updated.worktree_path, updated.branch_name, updated.pr_number, updated.pr_url, updated.pr_state, updated.pr_merge_readiness, updated.head_sha, updated.pushed_branch, updated.base_branch, updated.resolved_base_branch, updated.use_worktree, JSON.stringify(updated.labels), updated.priority, updated.model_override, updated.effort_override, updated.agent_override, updated.permission_mode, updated.profile_id, updated.run_mode, updated.automations_disabled ? 1 : 0, updated.updated_at, forgetsBranch, updated.id);
+    `).run(updated.title, updated.description, updated.swimlane_id, updated.position, updated.agent, updated.session_id, updated.worktree_path, updated.branch_name, updated.pr_number, updated.pr_url, updated.pr_state, updated.pr_merge_readiness, updated.pr_head_sha, updated.pr_head_branch, updated.pr_head_repository, storedFlag(updated.pr_maintainer_can_push), updated.pr_head_local_sha, updated.head_sha, updated.pushed_branch, updated.base_branch, updated.resolved_base_branch, updated.use_worktree, JSON.stringify(updated.labels), updated.priority, updated.model_override, updated.effort_override, updated.agent_override, updated.permission_mode, updated.profile_id, updated.run_mode, updated.automations_disabled ? 1 : 0, updated.updated_at, forgetsBranch, updated.id);
 
     let artifacts: TaskArtifact[] = existing.artifacts;
     if (artifactChanges) {

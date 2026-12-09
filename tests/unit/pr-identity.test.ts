@@ -19,8 +19,13 @@ vi.mock('../../src/main/pr/pr-linking', () => ({
 
 import { PR_IDENTITY_COLUMNS, holdsPRIdentity, type PRIdentityColumn } from '../../src/main/pr/pr-identity';
 import { forgetPRLinkOnTodoReset } from '../../src/main/pr/pr-link-reset';
+import { NO_PR_HEAD } from '../../src/shared/git-work-state';
 
-const SIX_COLUMNS = ['pr_url', 'pr_number', 'pr_state', 'pr_merge_readiness', 'pushed_branch', 'head_sha'];
+const IDENTITY_COLUMNS = [
+  'pr_url', 'pr_number', 'pr_state', 'pr_merge_readiness', 'pushed_branch', 'head_sha',
+  // The PR's head as the host last named it, and the head last seen in the checkout (#1397).
+  'pr_head_sha', 'pr_head_branch', 'pr_head_repository', 'pr_maintainer_can_push', 'pr_head_local_sha',
+];
 
 function emptyIdentityRow(): Record<PRIdentityColumn, null> {
   return {
@@ -30,25 +35,43 @@ function emptyIdentityRow(): Record<PRIdentityColumn, null> {
     pr_merge_readiness: null,
     pushed_branch: null,
     head_sha: null,
+    pr_head_sha: null,
+    pr_head_branch: null,
+    pr_head_repository: null,
+    pr_maintainer_can_push: null,
+    pr_head_local_sha: null,
   };
 }
 
-const populatedValues: Record<PRIdentityColumn, string | number> = {
+const populatedValues: Record<PRIdentityColumn, string | number | boolean> = {
   pr_url: 'https://github.com/owner/repo/pull/12',
   pr_number: 12,
   pr_state: 'open',
   pr_merge_readiness: 'ready',
   pushed_branch: 'feature/thing',
   head_sha: 'abc123',
+  pr_head_sha: 'def456',
+  pr_head_branch: 'contributor-branch',
+  pr_head_repository: 'contributor/repo',
+  pr_maintainer_can_push: true,
+  pr_head_local_sha: 'def456',
 };
 
 describe('PR_IDENTITY_COLUMNS', () => {
-  it('is exactly the six columns a To Do reset forgets', () => {
-    expect([...PR_IDENTITY_COLUMNS].sort()).toEqual([...SIX_COLUMNS].sort());
+  it('is exactly the columns a To Do reset forgets', () => {
+    expect([...PR_IDENTITY_COLUMNS].sort()).toEqual([...IDENTITY_COLUMNS].sort());
   });
 
   it('lists each column once', () => {
     expect(new Set(PR_IDENTITY_COLUMNS).size).toBe(PR_IDENTITY_COLUMNS.length);
+  });
+
+  it('holds every head column the linker clears with NO_PR_HEAD', () => {
+    // A head column added to NO_PR_HEAD but not here would survive a To Do reset.
+    const identityColumns: readonly string[] = PR_IDENTITY_COLUMNS;
+    for (const column of Object.keys(NO_PR_HEAD)) {
+      expect(identityColumns).toContain(column);
+    }
   });
 });
 
@@ -57,7 +80,7 @@ describe('holdsPRIdentity', () => {
     expect(holdsPRIdentity(emptyIdentityRow() as never)).toBe(false);
   });
 
-  it.each(SIX_COLUMNS)('is true when only %s is set', (column) => {
+  it.each(IDENTITY_COLUMNS)('is true when only %s is set', (column) => {
     const row = { ...emptyIdentityRow(), [column]: populatedValues[column as PRIdentityColumn] };
     expect(holdsPRIdentity(row as never)).toBe(true);
   });

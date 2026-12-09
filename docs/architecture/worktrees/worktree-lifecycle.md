@@ -499,7 +499,7 @@ Task moved back from Done (into any non-todo, non-done column)
   → Status: running
 
 Task moved to To Do
-  → For a task that did its own work, the PR link (pr_url, pr_number, pr_state, pr_merge_readiness), pushed_branch and head_sha are cleared in the tick that commits the lane, and its merge-verdict re-polls are cancelled (forgetPRLinkOnTodoReset)
+  → For a task that did its own work, the PR link (pr_url, pr_number, pr_state, pr_merge_readiness), its pr_head_* and pr_maintainer_can_push columns, pushed_branch and head_sha are cleared in the tick that commits the lane, and its merge-verdict re-polls are cancelled (forgetPRLinkOnTodoReset)
   → Pop-out windows closed and offscreen browser lane destroyed (closeTaskWindows) before the reap and the removal
   → Full cleanup: session killed, session records and their folders removed (`removeSessionFolders`), worktree removed, branch deleted (if config.git.autoCleanup)
   → Agent adapters notified so they can drop per-directory state (see below)

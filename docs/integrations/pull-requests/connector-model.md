@@ -11,10 +11,11 @@ sources:
   - resource: src/main/pr/shared/pr-base-history.ts
   - resource: src/main/pr/pr-registry.ts
   - resource: src/main/pr/shared/ci-log-tail.ts
+  - resource: src/main/pr/shared/remote-url-path.ts
   - resource: src/main/pr/failed-checks-delivery.ts
   - resource: src/main/git/git-remotes.ts
   - resource: src/shared/types.ts
-    title: PRState, PRMergeReadiness, PR_MERGE_READINESS_VALUES
+    title: PRState, PRMergeReadiness, PR_MERGE_READINESS_VALUES, PRHead
   - resource: src/main/pr/adapters/
   - resource: src/renderer/stores/pr-sign-in-store.ts
   - resource: src/renderer/utils/after-sign-in-saved.ts
@@ -88,6 +89,7 @@ Every hosting provider implements this contract. The registry calls it without k
 | `createBlockedReason?(repoCwd)` | optional | Why this connector's Create would be refused before it is tried, as a `PRCreateBlock` (`src/shared/types.ts`): `{ kind: 'sign-in-missing' \| 'sign-in-read-only', provider }`, where `provider` is the connector's `name`. Null when nothing blocks it, and when the connector cannot tell: an unknown never blocks, because the create's own refusal still names the fix. `GitWorkState.createPullRequestBlocked` carries it, and the Changes panel's next step and the Create pull request menu item stay on screen, off, with the fix in their tooltip. GitLab and Bitbucket implement it; a CLI connector's sign-in is the CLI's. |
 | `signInMissingFor?(prUrl)` | optional | The host's name ("Bitbucket") when Kangentic holds no sign-in for the server the pull request at `prUrl` lives on, or holds one the host last answered 401 for; else null. Saved state and the connector's own last answer only, never a network wait. `pullRequestSignInsMissing` in `pr-registry.ts` asks the connector whose `extract` claims each link, dedupes the links, and reports a throw and leaves that link out. The renderer's `pr-sign-in-store` batches the asks, re-asks one link as a PR pill's tip starts to open, and re-asks all of them after a Connect dialog saves; the pill's tip then adds "Connect `<host>` in Backlog > Import Tasks". GitLab and Bitbucket implement it. |
 | `commitWebUrl?(remoteUrls, sha)` | optional | The commit's page on the platform's web host, built from the remote URLs alone: pure, no subprocess, no network, null when this connector does not own the remote. `commitWebLinks` in `pr-registry.ts` calls it on the connector that claims the repository's PRIMARY remote, and `git:commitGraph` and `git:taskChanges` stamp the result on each commit the remote has, which is what the Changes panel's History hashes link to. GitHub builds it from the parsed host, owner and repo (https, scp-style, ssh://, and GitHub Enterprise remotes); Azure DevOps constructs it as it does the PR URL, since the API returns no web link; GitLab is `<origin>/<path>/-/commit/<sha>`; Bitbucket is the repository's web page plus `/commits/<sha>`. |
+| `headRepositoryUrl?(originUrl, repository)` | optional | The git URL of a fork PR's head repository, built from origin's URL with its repository path swapped for `repository` (the `PRHead.repository` this connector reported), so the push and fetch use origin's protocol, host and sign-in. Pure, null when it cannot be built. The shared split and join is `remote-url-path.ts`. `pullRequestHeadLocation` in `pr-registry.ts` calls it on the owner of the PRIMARY remote, and returns a remote's name instead when one already points at that repository (compared through `remoteRepository`). [Git actions](../../architecture/worktrees/git-actions.md) pushes and pulls there. All four connectors implement it: GitHub, GitLab and Bitbucket swap the `owner/repo` (or the project's full path) at the end of the URL; Azure DevOps swaps the https URL's `<project>/_git/<name>`, or the ssh URL's last `<project>/<name>`. |
 
 ### Verb taxonomy
 
@@ -118,6 +120,7 @@ Result of an authoritative API resolve. Richer than `DetectedPR` because it come
 | `state` | yes | Normalized `PRState` (`'open' \| 'draft' \| 'merged' \| 'closed'`). |
 | `baseRefName` | optional | The PR's base branch, used to prefer a base-matching candidate during disambiguation. |
 | `updatedAt` | optional | Last-updated timestamp, used as the final tiebreak when several PRs match. |
+| `head` | optional | `PRHead` (`src/shared/types.ts`): the head commit `sha` as the host reports it (Bitbucket Cloud's is 12 characters, so it is never compared with `===`), the head `branch`, the head `repository` as a host path, null for a PR whose head is in the base repository and `UNNAMED_FORK_REPOSITORY` for a fork the host no longer names (a deleted one), which `pullRequestHeadLocation` places nowhere so nothing is pushed, pulled or published for it, and `maintainerCanPush`, false only when the host says the viewer cannot push to the fork, null when it does not say. Omitted when the tier did not read it. The linker stores it on the task ([PR linking](pr-linking.md)). |
 | `mergeReadiness` | optional | Normalized `PRMergeReadiness` (`'ready' \| 'failing' \| 'blocked' \| 'conflicting' \| 'queued' \| 'running' \| 'unknown'`) when this resolve could judge it. Omitted means the tier or connector cannot determine it and the linker keeps the stored verdict; it never means "not ready". `unknown` is a real answer (the platform has no verdict yet); see "Merge readiness" below for how the linker treats it. |
 
 ### `PRResolveOptions`

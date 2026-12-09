@@ -13,18 +13,28 @@ import os from 'node:os';
 import path from 'node:path';
 import { parsePorcelainStatus, readGitWorkDetail, readGitWorkState } from '../../src/main/git/work-state';
 import { invalidateRemoteUrlsCache } from '../../src/main/git/git-remotes';
-import { availableGitActions, commitFileCount, gitNextStep, gitWorkBadge, taskGitBase, type GitWorkState } from '../../src/shared/git-work-state';
+import { UNNAMED_FORK_REPOSITORY } from '../../src/shared/types';
+import {
+  availableGitActions, commitFileCount, gitNextStep, gitWorkBadge, taskGitBase, taskPrHead, type GitWorkPrHead, type GitWorkState,
+} from '../../src/shared/git-work-state';
 
 // The real registry answers unless a case sets a block, which a stand-in host connector would report.
 const availabilityOverride = vi.hoisted(() => ({
   value: null as null | { canCreate: boolean; blocked: { kind: 'sign-in-read-only'; provider: string } | null },
 }));
+// Where a fork PR's head lives. The connectors build a host URL (their own tests pin that);
+// here it is a bare repository on disk, so real git pushes and fetches it.
+const headLocation = vi.hoisted(() => ({ value: null as null | { remote: string } | { url: string } }));
 vi.mock('../../src/main/pr/pr-registry', async (importOriginal) => {
   const original = await importOriginal<typeof import('../../src/main/pr/pr-registry')>();
   return {
     ...original,
     createPullRequestAvailability: (repoCwd: string) => (
       availabilityOverride.value ? Promise.resolve(availabilityOverride.value) : original.createPullRequestAvailability(repoCwd)
+    ),
+    // The real registry decides an unnamed fork, so the marker is read where the app reads it.
+    pullRequestHeadLocation: async (repoCwd: string, repository: string) => (
+      repository === UNNAMED_FORK_REPOSITORY ? original.pullRequestHeadLocation(repoCwd, repository) : headLocation.value
     ),
   };
 });
@@ -65,6 +75,7 @@ beforeEach(() => {
 
 afterEach(() => {
   availabilityOverride.value = null;
+  headLocation.value = null;
   fs.rmSync(root, { recursive: true, force: true });
 });
 
@@ -197,7 +208,7 @@ describe('readGitWorkDetail', () => {
     git(checkout, 'checkout', '-q', '--detach');
     const state = await read();
     expect(state.branch).toBeNull();
-    expect(availableGitActions({ state, hasPullRequest: false })).toEqual({ commit: false, push: null, createPullRequest: false });
+    expect(availableGitActions({ state, hasPullRequest: false })).toEqual({ commit: false, push: null, pullPullRequest: false, createPullRequest: false });
   });
 
   it('reads a repository with no remote as nothing to push', async () => {
@@ -254,7 +265,7 @@ describe('a branch that adds nothing to its base', () => {
     expect(state).toMatchObject({ unpushedCommitCount: 3, addsNothingToBase: true });
     expect(state.aheadOfBaseCount).toBeGreaterThan(0);
     expect(gitWorkBadge({ prFixCount: 0, state })).toBeNull();
-    expect(availableGitActions({ state, hasPullRequest: false })).toEqual({ commit: false, push: null, createPullRequest: false });
+    expect(availableGitActions({ state, hasPullRequest: false })).toEqual({ commit: false, push: null, pullPullRequest: false, createPullRequest: false });
   });
 
   it('reads a squash-merged branch before any merge back as adding nothing', async () => {
@@ -323,14 +334,43 @@ describe('parsePorcelainStatus', () => {
 const CLEAN: GitWorkState = {
   branch: 'topic', onBaseBranch: false, uncommittedFileCount: 0, stagedFileCount: 0, conflictedFileCount: 0,
   unpushedCommitCount: 0, aheadOfBaseCount: 0, addsNothingToBase: false, hasRemote: true, pushTarget: 'topic', canCreatePullRequest: true,
-  createPullRequestBlocked: null,
+  createPullRequestBlocked: null, pushRepository: null, pushBlockedBy: null, pullRequestAhead: false,
 };
+/** A fork PR's branch: pushed to the fork, never published to origin, with no pull request to create. */
+const FORK: GitWorkState = { ...CLEAN, pushRepository: 'contributor/repo', canCreatePullRequest: false };
 
 describe('taskGitBase', () => {
   it('takes the chosen base, then the one the worktree was cut from, then the default', () => {
     expect(taskGitBase({ base_branch: 'release', resolved_base_branch: 'develop' }, 'main')).toBe('release');
     expect(taskGitBase({ base_branch: null, resolved_base_branch: 'develop' }, 'main')).toBe('develop');
     expect(taskGitBase({ base_branch: null, resolved_base_branch: null }, 'main')).toBe('main');
+  });
+});
+
+describe('taskPrHead', () => {
+  const task = {
+    pr_state: 'open' as const, pr_head_sha: 'a'.repeat(40), pr_head_local_sha: 'b'.repeat(40), pr_head_branch: 'contrib',
+    pr_head_repository: 'contributor/repo', pr_maintainer_can_push: false,
+  };
+  const noHead = { pr_head_sha: null, pr_head_local_sha: null, pr_head_branch: null, pr_head_repository: null, pr_maintainer_can_push: null };
+
+  it('hands the work state the stored head of a live pull request', () => {
+    const head = { sha: 'a'.repeat(40), localSha: 'b'.repeat(40), branch: 'contrib', repository: 'contributor/repo', maintainerCanPush: false };
+    expect(taskPrHead(task)).toEqual(head);
+    expect(taskPrHead({ ...task, pr_state: 'draft' })).toEqual(head);
+    // A link the host has not answered a state for yet keeps its head.
+    expect(taskPrHead({ ...task, pr_state: null })).toEqual(head);
+  });
+
+  // Work after a merge or a close must not go to the fork, and nothing is left to pull from it.
+  it.each(['merged', 'closed'] as const)('reads a %s pull request as having no head', (prState) => {
+    expect(taskPrHead({ ...task, pr_state: prState })).toBeNull();
+  });
+
+  it('is null with no head read, and kept for a fork known only by its repository', () => {
+    expect(taskPrHead({ ...noHead, pr_state: 'open' })).toBeNull();
+    // Dropping this one would offer Publish branch to origin for a fork's work.
+    expect(taskPrHead({ ...noHead, pr_state: 'open', pr_head_repository: 'contributor/repo' })).toMatchObject({ repository: 'contributor/repo' });
   });
 });
 
@@ -364,5 +404,153 @@ describe('gitNextStep', () => {
     ['a published branch that adds nothing', { aheadOfBaseCount: 3, addsNothingToBase: true }, false, null],
   ])('%s', (_name, change, hasPullRequest, expected) => {
     expect(gitNextStep({ state: { ...CLEAN, ...change }, hasPullRequest })).toBe(expected);
+  });
+
+  it.each([
+    ['at the pull request head', {}, null],
+    ['commits on top', { unpushedCommitCount: 1 }, 'push'],
+    // No way to reach the fork: never Publish branch to origin, which #1397 offered.
+    ['commits on top with no way to the fork', { unpushedCommitCount: 1, pushTarget: null }, null],
+    ['the pull request has newer commits', { pullRequestAhead: true }, 'pull-pull-request'],
+    ['newer commits and commits on top', { pullRequestAhead: true, unpushedCommitCount: 1 }, 'pull-pull-request'],
+    ['uncommitted files first', { pullRequestAhead: true, uncommittedFileCount: 1 }, 'commit'],
+  ])('a fork pull request: %s', (_name, change, expected) => {
+    expect(gitNextStep({ state: { ...FORK, ...change }, hasPullRequest: true })).toBe(expected);
+  });
+});
+
+describe('the ready badge', () => {
+  it('shows only when nothing else is on the button', () => {
+    expect(gitWorkBadge({ prFixCount: 0, prReady: true, state: CLEAN })).toBe('pr-ready');
+    expect(gitWorkBadge({ prFixCount: 0, prReady: true, state: { ...CLEAN, uncommittedFileCount: 1 } })).toBe('uncommitted');
+    expect(gitWorkBadge({ prFixCount: 0, prReady: true, state: { ...CLEAN, unpushedCommitCount: 1 } })).toBe('unpushed');
+    expect(gitWorkBadge({ prFixCount: 0, prReady: false, state: CLEAN })).toBeNull();
+  });
+});
+
+describe('a fork pull request on real git', () => {
+  let fork: string;
+  let headSha: string;
+  const prHead = (change: Partial<GitWorkPrHead> = {}): GitWorkPrHead => ({
+    sha: headSha, localSha: null, branch: 'contrib', repository: 'contributor/repo', maintainerCanPush: null, ...change,
+  });
+  const readFork = (change: Partial<GitWorkPrHead> = {}) => readGitWorkDetail({ projectPath: checkout, baseBranch: 'main', prHead: prHead(change) });
+
+  /** The contributor's branch `contrib` in a fork on disk, holding `one`, reached by URL. */
+  beforeEach(() => {
+    git(root, 'init', '-q', '--bare', '-b', 'main', 'fork.git');
+    fork = path.join(root, 'fork.git');
+    commit('one');
+    git(checkout, 'push', '-q', fork, 'HEAD:refs/heads/contrib');
+    headSha = git(checkout, 'rev-parse', 'HEAD').trim();
+    headLocation.value = { url: fork };
+  });
+
+  /** A commit the contributor pushed from elsewhere, which this checkout has never seen. */
+  function contributorPushes(): string {
+    git(root, 'clone', '-q', '-b', 'contrib', fork, 'contributor');
+    const contributor = path.join(root, 'contributor');
+    git(contributor, 'config', 'user.name', 'Contributor');
+    git(contributor, 'config', 'user.email', 'contributor@example.com');
+    git(contributor, 'config', 'commit.gpgsign', 'false');
+    fs.writeFileSync(path.join(contributor, 'theirs'), 'theirs');
+    git(contributor, 'add', '-A');
+    git(contributor, 'commit', '-q', '-m', 'theirs');
+    git(contributor, 'push', '-q', 'origin', 'contrib');
+    return git(contributor, 'rev-parse', 'HEAD').trim();
+  }
+
+  it('reads the pull request head as pushed, with nothing to publish to origin', async () => {
+    const state = await readFork();
+    expect(state).toMatchObject({
+      unpushedCommitCount: 0, pushTarget: 'contrib', pushRemote: null, pushUrl: fork,
+      pushRepository: 'contributor/repo', pullRequestAhead: false, canCreatePullRequest: false,
+    });
+    expect(gitWorkBadge({ prFixCount: 0, state })).toBeNull();
+    expect(gitNextStep({ state, hasPullRequest: true })).toBeNull();
+  });
+
+  it('counts commits on top of the head, and offers a push to the fork', async () => {
+    commit('two');
+    const state = await readFork();
+    expect(state).toMatchObject({ unpushedCommitCount: 1, pushTarget: 'contrib', pushRepository: 'contributor/repo' });
+    expect(availableGitActions({ state, hasPullRequest: true }).push).toBe('push');
+  });
+
+  it('names the owner when edits by maintainers are off', async () => {
+    expect(await readFork({ maintainerCanPush: false })).toMatchObject({ pushBlockedBy: 'contributor' });
+    expect(await readFork({ maintainerCanPush: null })).toMatchObject({ pushBlockedBy: null });
+  });
+
+  it('reads a head the checkout lacks as newer commits, and keeps work on the old head pushed', async () => {
+    const newer = contributorPushes();
+    const state = await readFork({ sha: newer, localSha: headSha });
+    expect(state).toMatchObject({ pullRequestAhead: true, pullRequestHeadSha: newer, unpushedCommitCount: 0 });
+    expect(gitNextStep({ state, hasPullRequest: true })).toBe('pull-pull-request');
+  });
+
+  it('names the first segment of an Azure-style path as the owner', async () => {
+    expect(await readFork({ repository: 'contoso/project/repo', maintainerCanPush: false })).toMatchObject({
+      pushRepository: 'contoso/project/repo', pushBlockedBy: 'contoso',
+    });
+  });
+
+  it('names no blocker when a remote names the fork, since the push goes through the user\'s own remote', async () => {
+    git(checkout, 'remote', 'add', 'contributor', fork);
+    invalidateRemoteUrlsCache();
+    headLocation.value = { remote: 'contributor' };
+    expect(await readFork({ maintainerCanPush: false })).toMatchObject({ pushRepository: null, pushBlockedBy: null });
+  });
+
+  it('reads a head in the base repository as no fork: no fork target, nothing to pull', async () => {
+    const newer = contributorPushes();
+    const state = await readFork({ repository: null, sha: newer, localSha: headSha, branch: 'task-branch' });
+    expect(state).toMatchObject({ pushUrl: null, pushRepository: null, pushBlockedBy: null, pullRequestAhead: false, pullRequestHeadSha: null });
+    expect(state.pushTarget).not.toBe('contrib');
+  });
+
+  it('looks up no head sha before the first commit', async () => {
+    const empty = path.join(root, 'empty');
+    git(root, 'init', '-q', '-b', 'main', 'empty');
+    fs.writeFileSync(path.join(empty, 'file.txt'), 'a');
+    const state = await readGitWorkDetail({ projectPath: empty, baseBranch: 'main', prHead: prHead() });
+    // headSha is a commit of the other checkout, which this one cannot hold: read without error, nothing unpushed.
+    expect(state).toMatchObject({ branch: 'main', unpushedCommitCount: 0, pushTarget: 'contrib', pushUrl: fork });
+  });
+
+  it('offers no pull on a detached HEAD even when the head is newer', async () => {
+    const newer = contributorPushes();
+    git(checkout, 'checkout', '-q', '--detach');
+    const state = await readFork({ sha: newer, localSha: headSha });
+    expect(state.branch).toBeNull();
+    expect(state.pullRequestAhead).toBe(false);
+    expect(availableGitActions({ state, hasPullRequest: true }).pullPullRequest).toBe(false);
+  });
+
+  it('keeps the remote path when a remote already names the fork', async () => {
+    git(checkout, 'remote', 'add', 'contributor', fork);
+    invalidateRemoteUrlsCache();
+    headLocation.value = { remote: 'contributor' };
+    expect(await readFork()).toMatchObject({ pushRemote: 'contributor', pushTarget: 'contrib', pushUrl: null, pushRepository: null });
+  });
+
+  it('offers nothing when the fork cannot be reached, never Publish branch', async () => {
+    headLocation.value = null;
+    commit('two');
+    const state = await readFork();
+    expect(state).toMatchObject({ pushTarget: null, pushRepository: 'contributor/repo', pullRequestAhead: false });
+    expect(availableGitActions({ state, hasPullRequest: true }).push).toBeNull();
+  });
+
+  // A deleted fork read on a first link: no stored head to keep, and a null repository would publish to origin.
+  it('offers neither Push, Pull nor Publish branch for a fork the host no longer names', async () => {
+    git(checkout, 'checkout', '-q', '-b', 'review');
+    commit('two');
+    const unnamed = await readFork({ repository: UNNAMED_FORK_REPOSITORY, sha: '0'.repeat(40) });
+    expect(unnamed).toMatchObject({ pushTarget: null, pushUrl: null, pullRequestAhead: false, canCreatePullRequest: false });
+    expect(availableGitActions({ state: unnamed, hasPullRequest: true })).toMatchObject({ push: null, pullPullRequest: false });
+    // What a head with no repository would have offered: the bug.
+    const sameRepository = await readFork({ repository: null, sha: '0'.repeat(40) });
+    expect(availableGitActions({ state: sameRepository, hasPullRequest: true }).push).toBe('publish');
   });
 });

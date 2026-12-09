@@ -6,7 +6,7 @@ Thank you for your interest in contributing to Kangentic! This guide covers ever
 
 Discussions are for discussing. Issues are concrete work: each one is a single feature or bug that someone can pick up.
 
-- Feature requests start in [Discussions > Ideas](https://github.com/Kangentic/kangentic/discussions/categories/ideas). A post with several ideas is fine there. When we take an idea on, we open one issue for it and link it back to the discussion.
+- Feature requests start in [Discussions > Ideas](https://github.com/Kangentic/kangentic/discussions/categories/ideas). A post with several ideas is fine there. When we take an idea on, we open one issue for it and link it back to the discussion. A proposal for a feature, design, or architecture change starts here too, before any code (see [Propose before you build](#propose-before-you-build)).
 - Questions go in [Discussions > Q&A](https://github.com/Kangentic/kangentic/discussions/categories/q-a).
 - Bugs go in [Issues](https://github.com/Kangentic/kangentic/issues/new/choose), one bug per issue, through the Bug Report form.
 
@@ -176,13 +176,85 @@ The list is illustrative, not exhaustive. A new subsystem gets a new scope. Exam
 - `feat(board): add keyboard shortcut for moving tasks between columns`
 - `docs: clarify the E2E test setup`
 
+## Propose before you build
+
+Bug fixes and maintenance go straight to a PR. A new feature, or a change to Kangentic's design (what
+people see) or architecture (how it works underneath), starts as a proposal, even a small one, so we
+agree on its shape before anyone writes the code.
+
+### What needs a proposal
+
+A UI or UX change that:
+
+- adds a control, panel, dialog, menu, settings tab, or title-bar item
+- moves, removes, or renames something people already use
+- changes how the board, a task window, or the Command Terminal lays out or behaves
+
+Or any change that:
+
+- adds a feature, a setting, or a concept people have to learn, or changes a default
+- adds a subsystem, or changes how an existing one works (sessions, worktrees, column automations,
+  the activity engine)
+- changes what Kangentic stores (a database migration, a `kangentic.json` field) or what agents are
+  given (an MCP tool, a hook)
+- adds a runtime dependency or a background process
+
+If you are not sure, ask in Ideas. A short question there costs less than a rewrite.
+
+No proposal is needed for bug fixes, maintenance, docs, tests, copy fixes, spacing and alignment,
+translations, or bringing code or a screen in line with the conventions above. For a
+visual fix, include a before and after screenshot in the PR.
+
+### What a proposal holds
+
+Post it in [Discussions > Ideas](https://github.com/Kangentic/kangentic/discussions/categories/ideas),
+or on the feature's issue if it has one. It needs two things:
+
+- **The problem.** What someone is trying to do and where Kangentic falls short today.
+- **The shape of the change.** For a UI or UX change, draw it on the real screen it lands on: an
+  annotated screenshot, a mockup, a short clip, or a link to a design canvas. Any tool is fine.
+  `npm start`, or the web demo (`npm run build:demo`, then `npm run demo:serve` and open
+  `/demo/stage.html`), gives you a real screen to draw on. For anything else, describe how it works: which parts of Kangentic it touches,
+  what changes for someone using it, and what it stores, migrates, or adds.
+
+More detail helps if you have it, and can be worked out in the thread if you do not. For UI, that is
+the empty and error states, the narrow window (the app's floor is 964x600), and the exact copy. For
+anything else, it is the alternatives you considered.
+
+A UI or UX change is judged against the UI conventions above and the rule files behind them:
+[ui-conventions.md](.claude/rules/ui-conventions.md),
+[settings-card-design.md](.claude/rules/settings-card-design.md),
+[toast-shape.md](.claude/rules/toast-shape.md), and [one-tooltip.md](.claude/rules/one-tooltip.md).
+
+A maintainer answers with a go-ahead, changes to the shape, or a reason it does not fit. The go-ahead
+in that thread is the sign-off. Link it from your PR, and build to the shape that was agreed.
+
+Maintainers hold their own work to the same bar. On our board, a feature or architecture change gets
+a plan, and a UI change a design canvas, and each is signed off before any code is written.
+
+### PRs that skip the proposal
+
+These are still welcome. Sometimes working code is the clearest way to show an idea. Review then
+starts with the shape rather than the code, and the outcome can be:
+
+- a request to reshape it before the code is reviewed
+- a maintainer reworking it on your branch
+- the idea folded into a maintainer's own change, with credit to you
+- a decline, when it does not fit where the product is going
+
+None of these is a judgment of your code. A shape that changes in review usually means rewriting much
+of the code behind it, and a proposal is the cheaper place to find that out.
+
 ## Pull Requests
 
-1. Fork the repo and create a branch from `main`
+1. Fork the repo and create a branch from `main`. For a feature, design, or architecture change,
+   agree on its shape first (see [Propose before you build](#propose-before-you-build))
 2. Make your changes and add or update tests for them
 3. Run the quick local pass above (`lint`, `typecheck`, unit, UI)
 4. Sign the CLA when prompted on your first PR
-5. Open the PR. The template prompts you for What / Why / How / Tests and a short checklist
+5. Open the PR once the change is ready for review. Work in progress stays on your branch until
+   then, not in a draft PR. The template prompts you for What / Why / How / Tests and a short
+   checklist
 6. Put `Fixes #<n>` in the description for the issue it resolves, so the merge closes it
 
 ### What to expect
@@ -196,8 +268,10 @@ The list is illustrative, not exhaustive. A new subsystem gets a new scope. Exam
   directly (that requires write access), so to re-trigger a run for a failure unrelated to your
   change (for example a flaky test), push a new commit (an empty `git commit --allow-empty` is fine)
   or close and reopen the PR. You can also ask a maintainer to re-run it.
-- A maintainer may push follow-up commits to your branch for design polish or hardening before
-  merging. This is normal and not a reflection on your work; it is how we keep the bar consistent.
+- A maintainer may push follow-up commits to your branch for polish or hardening before merging.
+  This is normal and not a reflection on your work; it is how we keep the bar consistent. A change
+  that skipped the proposal can need more than polish (see
+  [Propose before you build](#propose-before-you-build)).
 - Small, focused PRs are easier to review and merge faster.
 
 ### Approvals and merging
@@ -213,12 +287,6 @@ you want a different squash), just say so in the PR thread.
 
 Repeat contributors may be given the Triage role, which lets you assign issues (see Finding Work).
 Merging stays with the maintainer.
-
-### UI contributions
-
-UI changes get a maintainer design review against the UI conventions above (shared primitives, font
-floor, theme-adaptive colors, no hover-only controls, visual subtraction over addition). Including a
-screenshot or short clip in the PR makes that review much faster and is always appreciated.
 
 ### How maintainers land your PR
 
@@ -256,9 +324,9 @@ Anyone can work on an open issue that has no assignee. An assignee means someone
 - Contributors with the Triage role can assign an unassigned issue to themselves. A maintainer
   gives that role to regular contributors.
 - Issues labeled **good first issue** are a good place to start.
-- For something larger, agree on the approach first: comment on its issue, or start a discussion in
-  [Ideas](https://github.com/Kangentic/kangentic/discussions/categories/ideas) if there is no issue
-  yet.
+- For a feature, design, or architecture change, agree on its shape first: comment on its issue, or
+  start a discussion in [Ideas](https://github.com/Kangentic/kangentic/discussions/categories/ideas)
+  if there is no issue yet (see [Propose before you build](#propose-before-you-build)).
 - Put `Fixes #<n>` in your PR description, so merging the PR closes the issue.
 - If an assigned issue goes quiet, a maintainer may reassign it.
 

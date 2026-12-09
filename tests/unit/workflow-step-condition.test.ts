@@ -405,6 +405,79 @@ describe('stepExitVerdict', () => {
     });
   });
 
+  // A forward row's Agent evaluation outranks its Text match: a row that skipped
+  // on its Condition's no did not move the task, and the step must not move it
+  // in the row's place. Executing's On to Code Review on `Findings: applied`,
+  // with work still listed above the line.
+  describe('a forward row held by its Condition', () => {
+    const executing = columnNamed('Executing');
+    const onToReview = (conditionHold?: StepExitRow['conditionHold']): StepExitRow => ({
+      ...exitTo('Findings: applied', 'Code Review'),
+      ...(conditionHold ? { conditionHold } : {}),
+    });
+    const NOT_MET = onToReview({ kind: 'not-met', rowName: 'On to Code Review', reason: 'milestones 2 to 7 are still listed as not built' });
+    const UNASKED = onToReview({ kind: 'unasked', rowName: 'On to Code Review' });
+    const REPLY = 'Still to build: milestones 2 to 7.\n\nFindings: applied';
+
+    it('refuses a line whose only forward match answered no, and says what the Condition said', () => {
+      expect(stepExitVerdict(executing, [NOT_MET], REPLY)).toEqual({
+        accepted: false,
+        reason: 'the final line, "Findings: applied", matches On to Code Review, but its Condition answered no: milestones 2 to 7 are still listed as not built',
+      });
+    });
+
+    it('refuses a Condition no that gave no reason', () => {
+      const bare = onToReview({ kind: 'not-met', rowName: 'On to Code Review', reason: null });
+      expect(stepExitVerdict(executing, [bare], REPLY)).toEqual({
+        accepted: false,
+        reason: 'the final line, "Findings: applied", matches On to Code Review, but its Condition answered no',
+      });
+    });
+
+    it('refuses a Condition no whose reason is only whitespace, with no trailing colon', () => {
+      const blank = onToReview({ kind: 'not-met', rowName: 'On to Code Review', reason: '   ' });
+      expect(stepExitVerdict(executing, [blank], REPLY)).toEqual({
+        accepted: false,
+        reason: 'the final line, "Findings: applied", matches On to Code Review, but its Condition answered no',
+      });
+    });
+
+    it('refuses a line whose forward row the runner has not asked yet', () => {
+      expect(stepExitVerdict(executing, [UNASKED], REPLY)).toEqual({
+        accepted: false,
+        reason: 'the final line, "Findings: applied", moves the task on through On to Code Review only once its Condition is checked at a turn end',
+      });
+    });
+
+    it('accepts the line when the row has no hold: a yes, or no Condition at all', () => {
+      expect(stepExitVerdict(executing, [onToReview()], REPLY)).toEqual({ accepted: true });
+    });
+
+    it('accepts the line when another forward row with no hold matches it too', () => {
+      expect(stepExitVerdict(executing, [NOT_MET, exitTo('Findings: *', 'Testing')], REPLY)).toEqual({ accepted: true });
+    });
+
+    it('keeps the plain not-an-exit reason for a line the held row does not match', () => {
+      expect(stepExitVerdict(executing, [NOT_MET], 'Running the tests now.')).toEqual({
+        accepted: false,
+        reason: 'the final line, "Running the tests now.", is not one Executing moves the task on from',
+      });
+    });
+
+    it('still refuses a line a send-back row matches beside the held one', () => {
+      const back = exitTo('Findings: applied', 'Planning');
+      expect(stepExitVerdict(executing, [NOT_MET, back], REPLY)).toMatchObject({ accepted: false, reason: expect.stringContaining('sends the task back to Planning') });
+    });
+
+    it('stops the card under a Wait, as for a line no row matches', () => {
+      expect(stepExitVerdict(executing, [NOT_MET], REPLY, { waits: true })).toEqual({ accepted: true, stopsHere: true });
+    });
+
+    it('does not turn the column into a person\'s gate', () => {
+      expect(isSendBackOnly(executing, [NOT_MET])).toBe(false);
+    });
+  });
+
   it('quotes a long final line cut short', () => {
     const verdict = stepExitVerdict(codeReview, REVIEW_ROWS, 'x'.repeat(300));
     expect(verdict).toMatchObject({ accepted: false });
@@ -508,6 +581,18 @@ describe('columnExitRows', () => {
     const skippingTesting = { route_start_swimlane_id: null, route_last_swimlane_id: null, skipped_swimlane_ids: ['testing'] };
     const [exit] = columnExitRows([row({})], FULL_BOARD, REVIEW, skippingTesting);
     expect(exit.target?.id).toBe('done');
+  });
+
+  it('carries the hold the caller gives a row, and adds nothing for a row it holds not', () => {
+    const gated = row({ id: 'gated', name: 'On to Testing', condition: 'Every finding is applied' });
+    const plain = row({ id: 'plain', final_line: 'Verdict: Merge' });
+    const exits = columnExitRows([gated, plain], FULL_BOARD, REVIEW, null, (candidate) => (
+      candidate.id === 'gated' ? { kind: 'not-met', rowName: candidate.name, reason: 'two findings are open' } : undefined
+    ));
+    expect(exits).toEqual([
+      { finalLine: 'Verdict: Ready', source: 'agent', target: FULL_BOARD[3], conditionHold: { kind: 'not-met', rowName: 'On to Testing', reason: 'two findings are open' } },
+      { finalLine: 'Verdict: Merge', source: 'agent', target: FULL_BOARD[3] },
+    ]);
   });
 
   it('keeps a send-back row on the column it names even when the route skips that column', () => {

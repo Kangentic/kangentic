@@ -21,6 +21,7 @@ export const gitActionsReporter = createChokepointReporter('git_actions');
 export type AskedGitAction =
   | { step: 'commit'; message: string; stagedOnly: boolean; pushAfter: boolean; pushTo: string | null }
   | { step: 'push'; pushTo: string | null }
+  | { step: 'pull'; pullFrom: string | null; headSha: string }
   | { step: 'create-pull-request'; pullRequest: GitCreatePullRequestInput; head: string };
 
 /** Kept free under the hold limit beyond the parts measured. */
@@ -54,6 +55,13 @@ function leadAndParts(asked: AskedGitAction, failedStep: GitActionFailure['step'
     return {
       lead: `The user's pull request from ${asked.head} into ${pullRequest.baseBranch} could not be created. Fix the cause, then create it${pullRequest.draft ? ' as a draft' : ''} with exactly this title and body.`,
       parts: pullRequestParts(pullRequest),
+    };
+  }
+  if (asked.step === 'pull') {
+    const from = asked.pullFrom ? ` from ${asked.pullFrom}` : '';
+    return {
+      lead: `The user pulled the pull request's newer commits${from} into this checkout, and git could not fast-forward to ${asked.headSha}: this branch has commits the pull request does not. Bring the pull request's head in (rebase this branch onto it, or merge it), then push. Never force push.`,
+      parts: [],
     };
   }
   const pushTo = asked.step === 'create-pull-request' ? asked.head : asked.pushTo;

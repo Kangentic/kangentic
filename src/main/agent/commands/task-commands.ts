@@ -27,6 +27,7 @@ import { isInWorkflow } from '../../workflows/workflow-home';
 import { setTaskPlanApproval } from '../../workflows/workflow-task-plan-approval';
 import { requireWorkflowRuntimeContext } from '../../workflows/workflow-runtime';
 import { isPlanApproval } from '../../../shared/plan-approval';
+import { NO_PR_HEAD } from '../../../shared/git-work-state';
 import { WORKFLOW_REFUSALS } from '../../../shared/workflow-refusals';
 import {
   clampSlot,
@@ -611,6 +612,7 @@ function applyTaskUpdate(
   if ((newPrUrl !== null || newPrNumber !== null) && !prLinkUnchanged) {
     updates.pr_state = null;
     updates.pr_merge_readiness = null;
+    Object.assign(updates, NO_PR_HEAD);
   }
   if (newAgent !== null) updates.agent = newAgent;
   if (newPriority !== null) updates.priority = Number(newPriority);
@@ -941,7 +943,7 @@ export const handleLinkPr: CommandHandler = async (
       const servers = await readyIssueLinkServers();
       const sameAsLink = (task.issue_links ?? []).filter((link) => isSamePullRequest(link.url, prUrl, servers)).map((link) => link.url);
       task = taskRepo.update({
-        id: task.id, pr_url: prUrl, pr_number: prNumber, pr_state: null, pr_merge_readiness: null,
+        id: task.id, pr_url: prUrl, pr_number: prNumber, pr_state: null, pr_merge_readiness: null, ...NO_PR_HEAD,
         ...(sameAsLink.length > 0 ? { issueLinkChanges: { remove: sameAsLink } } : {}),
       });
     }
