@@ -2,8 +2,8 @@ import { AppWindow, Bot, CloudDownload, LinkHorizontal } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
 import type { AppConfig, LinkClickTarget, WindowLightDismiss } from '../../../../shared/types';
 import { IS_MAC } from '../../../utils/keybindings';
-import { INPUT_CLASS, useScopedUpdate } from '../shared';
-import { SettingsCard, CardRow, CardToggleRow, CardChoiceRow } from '../settings-card';
+import { useScopedUpdate } from '../shared';
+import { SettingsCard, CardToggleRow, CardChoiceRow } from '../settings-card';
 import { settingProps } from '../settings-registry';
 
 export function BehaviorTab({ globalConfig }: { globalConfig: AppConfig }) {
@@ -23,18 +23,11 @@ export function BehaviorTab({ globalConfig }: { globalConfig: AppConfig }) {
       <SettingsCard
         icon={<Bot size={16} />}
         label={t`Sessions`}
-        description={t`How many agents run at once and what happens when idle.`}
-        searchIds={['agent.maxConcurrentSessions', 'autoFocusIdleSession', 'agent.autoResumeSessionsOnRestart', 'stopLeftoverProcesses']}
+        description={t`What happens to sessions when idle, on restart and when done.`}
+        searchIds={['autoFocusIdleSession', 'agent.autoResumeSessionsOnRestart', 'stopLeftoverProcesses']}
       >
-        <CardRow {...settingProps('agent.maxConcurrentSessions')}>
-          <input
-            type="number"
-            value={globalConfig.agent.maxConcurrentSessions}
-            onChange={(event) => updateGlobal({ agent: { maxConcurrentSessions: Number(event.target.value) } })}
-            min={1}
-            className={INPUT_CLASS}
-          />
-        </CardRow>
+        {/* How many agents run at once moved to Performance > Agent queue (#1409): it is a
+            limit on what the machine runs, beside Pausing agents and Stay awake. */}
         <CardToggleRow
           {...settingProps('autoFocusIdleSession')}
           checked={globalConfig.autoFocusIdleSession}
@@ -85,8 +78,8 @@ export function BehaviorTab({ globalConfig }: { globalConfig: AppConfig }) {
         icon={<LinkHorizontal size={16} />}
         label={t({ message: 'Links', context: 'settings card' })}
         description={IS_MAC
-          ? t`Which browser a click opens. Cmd+Click opens the other.`
-          : t`Which browser a click opens. Ctrl+Click opens the other.`}
+          ? t`Which browser a click opens, with Cmd+Click for the other.`
+          : t`Which browser a click opens, with Ctrl+Click for the other.`}
         searchIds={['linkClickTarget']}
       >
         <CardChoiceRow<LinkClickTarget>

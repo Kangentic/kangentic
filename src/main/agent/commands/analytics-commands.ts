@@ -20,8 +20,9 @@ import { listActiveSwimlanes, listBoardColumns, isBoardColumn } from './column-r
 import { readBoundedTail } from './bounded-tail-read';
 import { resolveTask } from './task-resolver';
 import { legDeltas } from '../../usage-stats/leg-deltas';
+import { DEFAULT_CONFIG } from '../../../shared/types';
 import type { SessionSummary, SubagentUsageTotals, Task, TaskFanOut } from '../../../shared/types';
-import type { CommandContext, CommandHandler, CommandResponse } from './types';
+import type { AgentSlotsReading, CommandContext, CommandHandler, CommandResponse } from './types';
 import { describePriorityScale, labelColorsOf, priorityScaleOf } from './label-and-priority';
 import { describeLabelPalette } from '../../../shared/board/label-palette';
 
@@ -327,6 +328,19 @@ export function formatLabelVocabulary(
   return lines;
 }
 
+/**
+ * The live agent cap, so an agent stops reporting the docs' default as the cap (#1409). The
+ * slots are this computer's and shared by every project, which the line says, since an agent
+ * reads a board summary as the project's own.
+ */
+export function describeAgentSlots(slots: AgentSlotsReading): string {
+  const scope = 'Agent slots (this computer, all projects)';
+  // With no cap an entry can still wait on its column's own limit, so the queued count stays.
+  if (slots.cap === null) return `${scope}: ${slots.running} running, ${slots.queued} queued, no limit.`;
+  return `${scope}: ${slots.running} of ${slots.cap} running, ${slots.queued} queued. `
+    + `Set by Max concurrent sessions (default ${DEFAULT_CONFIG.agent.maxConcurrentSessions}).`;
+}
+
 export const handleBoardSummary: CommandHandler = async (
   _params: Record<string, unknown>,
   context: CommandContext,
@@ -394,6 +408,7 @@ export const handleBoardSummary: CommandHandler = async (
   const { counts: labelCounts, labelledItems } = tallyLabelUsage(labelLists);
   const labelColors = labelColorsOf(context);
   const priorityScale = priorityScaleOf(context);
+  const agentSlots = context.readAgentSlots?.() ?? null;
 
   const lines = [
     `Board Summary:`,
@@ -409,6 +424,7 @@ export const handleBoardSummary: CommandHandler = async (
     `Backlog tasks: ${backlogTasks.length}`,
     `Completed tasks: ${archivedTasks.length}`,
     `Active sessions: ${activeSessions}`,
+    ...(agentSlots ? [describeAgentSlots(agentSlots)] : []),
     ``,
     `Cumulative metrics (${tasksWithMetrics} task${tasksWithMetrics !== 1 ? 's' : ''} with data):`,
     `  Total cost: $${totalCost.toFixed(4)}`,
@@ -427,6 +443,9 @@ export const handleBoardSummary: CommandHandler = async (
       backlogTasks: backlogTasks.length,
       completedTasks: archivedTasks.length,
       activeSessions,
+      // A fact about this computer, not the project's host: an agent on an SSH host reads the
+      // queue it shares with every project here.
+      ...(agentSlots ? { agentSlots: { ...agentSlots, location: 'local' as const } } : {}),
       totalCost,
       totalTokens,
       totalDuration,

@@ -2400,8 +2400,13 @@ export class SessionManager extends EventEmitter {
     this.terminalRepaintRestores.delete(sessionId);
   }
 
-  setMaxConcurrent(max: number): void {
-    this.sessionQueue.setMaxConcurrent(max);
+  /**
+   * The app-wide agent cap, from `agentSessionCap`. Null is no limit (the Agent queue switch is
+   * off): the queue then holds an agent only for its column's own limit. Infinity stays inside the
+   * queue and never reaches config or a wire.
+   */
+  setMaxConcurrent(max: number | null): void {
+    this.sessionQueue.setMaxConcurrent(max ?? Number.POSITIVE_INFINITY);
   }
 
   setIdleTimeout(minutes: number): void {
@@ -3141,11 +3146,21 @@ export class SessionManager extends EventEmitter {
   }
 
   /**
+   * Agent slots in use across every project: running and starting agents, the count the queue
+   * holds against the cap. A shell pane runs no agent and is not counted.
+   */
+  get agentSlotsInUse(): number {
+    return this.activeCount;
+  }
+
+  /**
    * Agent slots free right now: the app-wide cap less every running, starting
    * and queued session. The workflow engine starts no more tasks than this, so
    * To Do stays its durable queue and nothing piles into the in-memory one. An
    * entry waiting on its column claims no slot: it could not take one if it
-   * were free, and counting it would read the whole app as full.
+   * were free, and counting it would read the whole app as full. Infinity while
+   * the Agent queue is off (`setMaxConcurrent(null)`): callers only compare and
+   * count down, and it never goes on a wire.
    */
   getFreeAgentSlots(): number {
     const claimedByQueue = this.sessionQueue.length - this.sessionQueue.blockedCount;

@@ -102,9 +102,17 @@ Both parameters are optional: with neither, or when neither matches, it answers 
 
 ## kangentic_board_summary
 
-Get a high-level board overview: task counts per column, the board's label vocabulary with each label's color, the label palette, the project's priority scale, active sessions, completed tasks, and aggregate cost/token metrics.
+Get a high-level board overview: task counts per column, the board's label vocabulary with each label's color, the label palette, the project's priority scale, active sessions, this computer's agent slots, completed tasks, and aggregate cost/token metrics.
 
 Its one parameter is the optional `project` selector.
+
+The agent slots line follows `Active sessions:`. It reads `Agent slots (this computer, all
+projects): N of CAP running, Q queued. Set by Max concurrent sessions (default 8).`, or `N running,
+Q queued, no limit.` with the Agent queue switch off, where Q is what waits on a column's own limit. The counts are the session queue's own: agents running
+or starting, shell panes left out, across every project on this computer, so a project's
+`Active sessions` count can be lower. It exists because an agent asked for the cap reported the
+docs' default instead of the live value. `data.agentSlots` carries `{ running, queued, cap,
+location: 'local' }`, with `cap` null for no limit.
 
 The column list covers the whole ladder, done column included. That column reports its completed
 count rather than a live task count, for the reason given under

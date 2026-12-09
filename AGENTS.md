@@ -308,7 +308,7 @@ indexes it and Cursor gets no copy.
 - `scratch-probes.md` - a committed `scripts/probe-*` is named where its decision lives, or deleted; probe branches and runs on GitHub are cleaned up at merge and at release.
 - `task-template-vars-parity.md` - promptTemplate keywords are declared once in `TASK_TEMPLATE_VARS`.
 - `settings-tab-scope.md` - a setting's tab must match its persistence scope.
-- `settings-card-design.md` - every settings tab is `SettingsCard`s whose bodies hold only tiles; depth lifts, switches align, descriptions fit one line, short fixed choices are segmented controls.
+- `settings-card-design.md` - every settings tab is `SettingsCard`s whose bodies hold only tiles; depth lifts, switches align, descriptions are one sentence on one line, short fixed choices are segmented controls.
 - `derived-detail-ownership.md` - task-detail ownership is a host's COMPLETE mounted set, reconciled, never accumulated.
 - `retained-pane-never-remounts.md` - a window with an open Browser pane is RETAINED across a project switch; hide it with `opacity: 0`.
 - `terminal-arrival-focus.md` - an arriving terminal never decides its own focus; route it through `mayTakeArrivalFocus`.

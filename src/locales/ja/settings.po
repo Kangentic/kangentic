@@ -411,6 +411,10 @@ msgstr "エージェント待機中"
 msgid "Agent output"
 msgstr ""
 
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Agent queue"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
 msgid "Agent session starts, exit codes, and duration"
@@ -876,9 +880,8 @@ msgid "Click opens links in"
 msgstr "クリック時のリンクの開き先"
 
 #: src/renderer/components/settings/settings-registry.ts
-#, fuzzy
-msgid "Click, type and drag. Off is read-only."
-msgstr "クリック、入力、ドラッグ。オフでは読み取り専用です。"
+msgid "Click, type and drag, or read-only when off."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/BehaviorTab.tsx
 #, fuzzy
@@ -1187,6 +1190,10 @@ msgstr "サインインを開始できませんでした"
 #, fuzzy
 msgid "Count merge bypass as ready"
 msgstr "マージのバイパスを準備完了とみなす"
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Counts agents across every project on this computer; a shell pane takes no slot."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
@@ -1819,10 +1826,9 @@ msgstr "アイドルタイマーで一時停止されるまで、エージェン
 msgid "How long toasts appear, in seconds"
 msgstr "トーストの表示時間 (秒)"
 
-#: src/renderer/components/settings/tabs/BehaviorTab.tsx
-#, fuzzy
-msgid "How many agents run at once and what happens when idle."
-msgstr "同時に実行するエージェント数とアイドル時の動作。"
+#: src/renderer/components/settings/settings-registry.ts
+msgid "How many agents run at once before the rest wait in line."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/NotificationsTab.tsx
 #, fuzzy
@@ -2123,11 +2129,6 @@ msgstr "ライト"
 #, fuzzy
 msgid "Light, when the system is light"
 msgstr "ライト (システムがライトの場合)"
-
-#: src/renderer/components/settings/settings-registry.ts
-#, fuzzy
-msgid "Limit how many agents can run at the same time"
-msgstr "同時に実行できるエージェントの数を制限します"
 
 #: src/renderer/components/settings/accounts/AccountRow.tsx
 #, fuzzy
@@ -2528,9 +2529,8 @@ msgid "Only yours, in kangentic.local.json"
 msgstr "自分専用 (kangentic.local.json)"
 
 #: src/renderer/components/settings/settings-registry.ts
-#, fuzzy
-msgid "Open other URLs. Off keeps agents on the page you loaded."
-msgstr "他のURLを開く。オフ時はエージェントを開いたページに留める。"
+msgid "Open other URLs, or stay on the page you loaded when off."
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -2688,9 +2688,8 @@ msgid "Plan complete"
 msgstr "プラン完了"
 
 #: src/renderer/components/settings/settings-registry.ts
-#, fuzzy
-msgid "Plans each workflow. Nothing starts until one is chosen."
-msgstr "各ワークフローを計画します。選択するまで何も開始しません。"
+msgid "Plans each workflow, and nothing starts until one is chosen."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/NotificationSoundPicker.tsx
 #, fuzzy
@@ -2874,9 +2873,8 @@ msgid "Rebind"
 msgstr "再割り当て"
 
 #: src/renderer/components/settings/tabs/HotkeysTab.tsx
-#, fuzzy
-msgid "Rebind any hotkey. Conflicts and taken combos are flagged."
-msgstr "ホットキーを再割り当てできます。競合や使用中のキーは警告されます。"
+msgid "Rebind any hotkey, with conflicts and taken combos flagged."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/DictationTab.tsx
 #, fuzzy
@@ -4036,9 +4034,8 @@ msgid "Usage bar and percentage"
 msgstr "使用量バーと割合"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
-#, fuzzy
-msgid "Usage counts with an analytics ID. Never your content."
-msgstr "分析 ID 付きの使用回数。コンテンツは含みません。"
+msgid "Usage counts with an analytics ID, never your content."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/TerminalTab.tsx
 #, fuzzy
@@ -4130,6 +4127,10 @@ msgstr ""
 #, fuzzy
 msgid "What each card shows under its title: the agent's latest message, its recent messages, or the task description."
 msgstr "各カードのタイトル下に表示する内容: エージェントの最新メッセージ、最近のメッセージ、またはタスクの説明。"
+
+#: src/renderer/components/settings/tabs/BehaviorTab.tsx
+msgid "What happens to sessions when idle, on restart and when done."
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -4252,14 +4253,12 @@ msgid "Which agent plans each workflow, in the Workflows page's left pane. No wo
 msgstr "ワークフローページの左ペインで各ワークフローを計画するエージェント。選択するまでワークフロー エージェントは起動しません。"
 
 #: src/renderer/components/settings/tabs/BehaviorTab.tsx
-#, fuzzy
-msgid "Which browser a click opens. Cmd+Click opens the other."
-msgstr "クリック時に開くブラウザーです。Cmd+クリックでもう一方で開きます。"
+msgid "Which browser a click opens, with Cmd+Click for the other."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/BehaviorTab.tsx
-#, fuzzy
-msgid "Which browser a click opens. Ctrl+Click opens the other."
-msgstr "クリック時に開くブラウザーです。Ctrl+クリックでもう一方で開きます。"
+msgid "Which browser a click opens, with Ctrl+Click for the other."
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy

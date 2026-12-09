@@ -116,16 +116,76 @@ test.describe('Settings > Performance > Pausing agents', () => {
     }
   });
 
-  test('Behavior no longer lists an idle timeout', async () => {
+  test('Behavior no longer lists an idle timeout or the agent cap', async () => {
     const { browser, page } = await launchPage();
     try {
       await createProject(page, `settings-pausing-agents-behavior-${Date.now()}`);
       await openSettings(page);
       await openTab(page, 'Behavior');
-      await expect(page.getByTestId('setting-row-agent.maxConcurrentSessions')).toBeVisible();
+      await expect(page.getByTestId('setting-row-autoFocusIdleSession')).toBeVisible();
 
       await expect(page.getByText('Idle timeout', { exact: false })).toHaveCount(0);
       await expect(page.getByTestId('settings-card-pausing-agents')).toHaveCount(0);
+      await expect(page.getByTestId('setting-row-agent.maxConcurrentSessions')).toHaveCount(0);
+    } finally {
+      await browser.close();
+    }
+  });
+});
+
+/**
+ * Settings > Performance > Agent queue (#1409). The cap left Behavior for this card, above
+ * Pausing agents. Its header switch is on by default with the cap at 8. Off means no limit and
+ * hides the stepper, and the number is kept for when the switch comes back on. The stepper
+ * commits per step, never per keystroke, so clearing the field to type 20 cannot save 0 or 2.
+ */
+interface AgentQueueSlice {
+  agent: { maxConcurrentSessionsEnabled: boolean; maxConcurrentSessions: number };
+}
+
+async function readAgentQueue(page: Page): Promise<AgentQueueSlice['agent']> {
+  const globalConfig = await page.evaluate(() => window.electronAPI.config.getGlobal());
+  return (globalConfig as AgentQueueSlice).agent;
+}
+
+test.describe('Settings > Performance > Agent queue', () => {
+  test('sits above Pausing agents; the stepper writes the cap, and off hides it and keeps the number', async () => {
+    const { browser, page } = await launchPage();
+    try {
+      await openPausingAgents(page);
+      const card = page.getByTestId('settings-card-agent-queue');
+      const queueSwitch = page.getByTestId('setting-row-agent.maxConcurrentSessionsEnabled');
+
+      await test.step('on by default at 8, above Pausing agents', async () => {
+        await expect(card).toBeVisible();
+        await expect(queueSwitch).toHaveAttribute('aria-checked', 'true');
+        await expect(page.getByTestId('max-concurrent-sessions-value')).toHaveValue('8');
+        const queueBox = await card.boundingBox();
+        const pausingBox = await page.getByTestId('settings-card-pausing-agents').boundingBox();
+        expect(queueBox && pausingBox && queueBox.y < pausingBox.y).toBe(true);
+      });
+
+      await test.step('the stepper writes the cap', async () => {
+        await page.getByTestId('max-concurrent-sessions-increment').click();
+        await expect.poll(async () => (await readAgentQueue(page)).maxConcurrentSessions, { timeout: 3000 }).toBe(9);
+        const value = page.getByTestId('max-concurrent-sessions-value');
+        await value.fill('20');
+        await value.press('Enter');
+        await expect.poll(async () => (await readAgentQueue(page)).maxConcurrentSessions, { timeout: 3000 }).toBe(20);
+      });
+
+      await test.step('off means no limit: the stepper goes and the number is kept', async () => {
+        await queueSwitch.click();
+        await expect.poll(async () => (await readAgentQueue(page)).maxConcurrentSessionsEnabled, { timeout: 3000 }).toBe(false);
+        await expect(page.getByTestId('setting-row-agent.maxConcurrentSessions')).toHaveCount(0);
+        expect((await readAgentQueue(page)).maxConcurrentSessions).toBe(20);
+      });
+
+      await test.step('on again shows the kept number', async () => {
+        await queueSwitch.click();
+        await expect.poll(async () => (await readAgentQueue(page)).maxConcurrentSessionsEnabled, { timeout: 3000 }).toBe(true);
+        await expect(page.getByTestId('max-concurrent-sessions-value')).toHaveValue('20');
+      });
     } finally {
       await browser.close();
     }

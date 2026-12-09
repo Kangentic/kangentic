@@ -495,6 +495,7 @@
     agent: {
       permissionMode: 'acceptEdits',
       cliPaths: {},
+      maxConcurrentSessionsEnabled: true,
       maxConcurrentSessions: 8,
       idleTimeoutEnabled: true,
       idleTimeoutMinutes: 30,

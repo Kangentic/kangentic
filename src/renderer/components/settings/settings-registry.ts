@@ -175,8 +175,8 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
 
   // ── Browser Automation (global policy: agent control of the Browser pane) ──
   { id: 'browserAutomation.enabled', tabId: 'browserAutomation', label: msg`Browser automation`, description: msg`Let agents drive the Kangentic browser.`, scope: 'global', keywords: ['agent', 'mcp', 'automation', 'playwright', 'drive', 'control', 'webview', 'screenshot', 'click', 'enable', 'kangentic_browser', 'agent browser'] },
-  { id: 'browserAutomation.allowInteraction', tabId: 'browserAutomation', label: msg`Allow interaction`, description: msg`Click, type and drag. Off is read-only.`, scope: 'global', keywords: ['click', 'type', 'keypress', 'drag', 'observe', 'read only', 'interact'] },
-  { id: 'browserAutomation.allowNavigation', tabId: 'browserAutomation', label: msg`Allow navigation`, description: msg`Open other URLs. Off keeps agents on the page you loaded.`, scope: 'global', keywords: ['navigate', 'url', 'loadurl', 'goto'] },
+  { id: 'browserAutomation.allowInteraction', tabId: 'browserAutomation', label: msg`Allow interaction`, description: msg`Click, type and drag, or read-only when off.`, scope: 'global', keywords: ['click', 'type', 'keypress', 'drag', 'observe', 'read only', 'interact'] },
+  { id: 'browserAutomation.allowNavigation', tabId: 'browserAutomation', label: msg`Allow navigation`, description: msg`Open other URLs, or stay on the page you loaded when off.`, scope: 'global', keywords: ['navigate', 'url', 'loadurl', 'goto'] },
   { id: 'browserAutomation.restrictNavigationToLocalhost', tabId: 'browserAutomation', label: msg`Only localhost`, description: msg`Only localhost and private hosts, never public sites.`, scope: 'global', keywords: ['localhost', 'private', 'restrict', 'security', 'navigate', 'lan'] },
   { id: 'browserAutomation.allowEval', tabId: 'browserAutomation', label: msg`Allow eval`, description: msg`Run any JavaScript in the page, with its cookies.`, scope: 'global', keywords: ['eval', 'javascript', 'execute', 'runtime', 'arbitrary', 'security', 'kangentic_browser_eval'] },
 
@@ -193,7 +193,6 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
   { id: 'autoUpdate', tabId: 'behavior', label: msg`Automatic updates`, description: msg`Install new versions on their own while no agent is working.`, scope: 'global', keywords: ['update', 'upgrade', 'auto update', 'install', 'restart', 'new version', 'release', 'download'] },
 
   // ── Behavior > Sessions ──
-  { id: 'agent.maxConcurrentSessions', tabId: 'behavior', label: msg`Max concurrent sessions`, description: msg`Limit how many agents can run at the same time`, scope: 'global', section: msg`Sessions`, keywords: ['parallel', 'limit', 'queue', 'memory'] },
   { id: 'autoFocusIdleSession', tabId: 'behavior', label: msg`Auto-focus idle sessions`, description: msg`Automatically switch the bottom panel to idle sessions. Idle tabs stay highlighted either way.`, scope: 'global', section: msg`Sessions`, keywords: ['switch', 'panel', 'attention'] },
   { id: 'agent.autoResumeSessionsOnRestart', tabId: 'behavior', label: msg`Auto-resume agents on restart`, description: msg`Resume agent sessions that were running when the project last closed. Turn off if resuming many at once slows your machine.`, scope: 'global', section: msg`Sessions`, keywords: ['resume', 'restart', 'startup', 'suspend', 'pause', 'stampede', 'auto', 'sessions', 'agents'] },
   { id: 'stopLeftoverProcesses', tabId: 'behavior', label: msg`Stop leftover processes`, description: msg`Stop what an agent left running in its folder when its task is done, back in To Do, or deleted, or its Command Terminal ends.`, scope: 'global', section: msg`Sessions`, keywords: ['kill', 'background', 'dev server', 'port', 'orphan', 'reap', 'process', 'done', 'cleanup'] },
@@ -207,6 +206,12 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
   // Moved here from Board > Window: it toggles `.no-motion` on <html>
   // (config-store.ts), so it was never board chrome.
   { id: 'animationsEnabled', tabId: 'performance', label: msg`Animations`, description: msg`Transition and motion effects.`, scope: 'global', keywords: ['motion', 'reduce', 'transition', 'disable', 'accessibility', 'animation', 'performance'] },
+
+  // ── Performance > Agent queue ──
+  // Moved from Behavior > Sessions (#1409). The card's switch is the limit itself: off runs every
+  // agent at once, and the number is kept for when it comes back on.
+  { id: 'agent.maxConcurrentSessionsEnabled', tabId: 'performance', label: msg`Agent queue`, description: msg`How many agents run at once before the rest wait in line.`, scope: 'global', keywords: ['queue', 'limit', 'parallel', 'concurrent', 'unlimited', 'no limit', 'memory', 'agents', 'sessions', 'max concurrent sessions'] },
+  { id: 'agent.maxConcurrentSessions', tabId: 'performance', label: msg`Max concurrent sessions`, description: msg`Counts agents across every project on this computer; a shell pane takes no slot.`, scope: 'global', section: msg`Agent queue`, keywords: ['parallel', 'limit', 'queue', 'memory', 'concurrent', 'agents'] },
 
   // ── Performance > Pausing agents ──
   // The label answers the card's description, "When Kangentic pauses agents
@@ -253,7 +258,7 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
   { id: 'dictation.remote', tabId: 'dictation', label: msg`Cloud endpoint`, description: msg`OpenAI-compatible /v1/audio/transcriptions endpoint for the final text, used when Refinement model is Cloud endpoint. Only the final clip is sent; the live preview stays on this machine.`, scope: 'global', section: msg`Transcription`, keywords: ['remote', 'cloud', 'openai', 'endpoint', 'api', 'url', 'voice', 'dictation', 'refinement', 'custom'] },
 
   // ── Workflows ──
-  { id: 'workflows.agentCard', tabId: 'workflows', label: msg`Workflow agent`, description: msg`Plans each workflow. Nothing starts until one is chosen.`, scope: 'global', keywords: ['workflow', 'agent', 'planner', 'planning', 'plan', 'model', 'effort', 'claude', 'haiku', 'sonnet', 'opus'] },
+  { id: 'workflows.agentCard', tabId: 'workflows', label: msg`Workflow agent`, description: msg`Plans each workflow, and nothing starts until one is chosen.`, scope: 'global', keywords: ['workflow', 'agent', 'planner', 'planning', 'plan', 'model', 'effort', 'claude', 'haiku', 'sonnet', 'opus'] },
   { id: 'workflows.agent', tabId: 'workflows', label: msg`Agent`, description: msg`Which agent plans each workflow, in the Workflows page's left pane. No workflow agent starts until one is chosen.`, scope: 'global', section: msg`Workflow agent`, keywords: ['workflow', 'agent', 'planner', 'planning', 'plan', 'claude', 'pane'] },
   { id: 'workflows.model', tabId: 'workflows', label: msg`Model`, description: msg`The model it plans with. Required when the agent takes one.`, scope: 'global', section: msg`Workflow agent`, keywords: ['workflow', 'agent', 'planner', 'model', 'cost', 'tokens', 'haiku', 'sonnet', 'opus'] },
   { id: 'workflows.effort', tabId: 'workflows', label: msg`Effort`, description: msg`Unset runs at the agent's own level.`, scope: 'global', section: msg`Workflow agent`, keywords: ['workflow', 'agent', 'planner', 'effort', 'reasoning', 'speed', 'low', 'high'] },

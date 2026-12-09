@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import path from 'node:path';
-import { DESCRIPTION_BUDGET, registryDescriptions, scanRealSettings, scanSnippet } from './helpers/settings-card-scan';
+import { DESCRIPTION_BUDGET, hasSecondSentence, registryDescriptions, scanRealSettings, scanSnippet } from './helpers/settings-card-scan';
 
 // Guards the settings card design (`.claude/rules/settings-card-design.md`).
 // Five things a new tab or a new setting can quietly break, and that no type or
@@ -23,7 +23,8 @@ import { DESCRIPTION_BUDGET, registryDescriptions, scanRealSettings, scanSnippet
 //    context's text column, with room left for the wider macOS and Linux fonts:
 //    a header or row beside a switch has 373px, a header with no switch 421px, a
 //    nested row 343px. Tooltip (`InfoTip`) text is not shown inline and has no
-//    budget.
+//    budget. A shown description is also one sentence (#1409): a second thought
+//    joins with a clause or moves to the InfoTip.
 // 5. A short fixed choice, two to four options, is a segmented control
 //    (`CardChoiceRow`, or `SegmentedControl` inside a tile), never a `<Select>`:
 //    every option shows at once and any is one click away. A set whose labels
@@ -58,6 +59,35 @@ describe('settings card design', () => {
       .filter((entry) => entry.text.length > DESCRIPTION_BUDGET[entry.context])
       .map((entry) => `${entry.file}:${entry.line} ${entry.owner}: ${entry.text.length} > ${DESCRIPTION_BUDGET[entry.context]} (${entry.context}) "${entry.text}"`);
     expect(over, 'Shorten the description; the whole sentence has to fit on one line').toEqual([]);
+  });
+
+  it('every description a card shows is one sentence', () => {
+    const { descriptions } = realSettings();
+    const twoSentences = descriptions
+      .filter((entry) => hasSecondSentence(entry.text))
+      .map((entry) => `${entry.file}:${entry.line} ${entry.owner}: "${entry.text}"`);
+    expect(twoSentences, 'Join the second thought with a clause, or move it to the InfoTip').toEqual([]);
+  });
+
+  // Red-green: drop the conditional case from the scan's `expressionTexts` and the Links card's
+  // two branches are read as nothing, so neither is measured.
+  it('measures both branches of a conditional description, and flags a second sentence', () => {
+    const { descriptions } = scanSnippet('branches.tsx', `
+      export function Branches() {
+        return (
+          <SettingsCard icon={null} label="Links" description={IS_MAC ? t\`Opens here. Cmd+Click opens the other.\` : t\`Opens here, with Ctrl+Click for the other.\`}>
+            <CardTile>ok</CardTile>
+          </SettingsCard>
+        );
+      }
+    `);
+    expect(descriptions.map((entry) => entry.text)).toEqual([
+      'Opens here. Cmd+Click opens the other.',
+      'Opens here, with Ctrl+Click for the other.',
+    ]);
+    expect(descriptions.map((entry) => hasSecondSentence(entry.text))).toEqual([true, false]);
+    expect(hasSecondSentence('Needs indexing')).toBe(false);
+    expect(hasSecondSentence('Shown for {projectName}.')).toBe(false);
   });
 
   it('reads the real settings tree, so no check passes vacuously', () => {

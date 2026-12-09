@@ -128,23 +128,22 @@ test.describe('settings write failure toast', () => {
     }
   });
 
-  test('a field that still writes per keystroke toasts once, not once per character', async () => {
-    // Text fields now commit on blur (SettingTextInput), but plain NUMBER fields still
-    // write on every keystroke: typing "120" into Max concurrent sessions writes 1, then
-    // 12, then 120. The Theme tab's swatch grid is the same shape on every arrow key.
-    // That is what the per-key cooldown is for, and it is why this case uses a number
-    // field. (The idle timer's Minutes idle stepper commits on blur or Enter instead.)
+  test('a burst of writes to one setting toasts once, not once per write', async () => {
+    // A stepper writes once per step, so three quick clicks on Max concurrent sessions are
+    // three writes to one leaf. The Theme tab's swatch grid is the same shape on every
+    // arrow key. That is what the per-key cooldown is for. (The cap's field used to write
+    // per keystroke on Behavior; it moved to Performance as a stepper in #1409.)
     const { browser, page } = await launchPage();
     try {
       await createProject(page, `settings-write-failure-burst-${Date.now()}`);
       await openSettings(page);
       await failEveryConfigWrite(page);
-      await openTab(page, 'Behavior');
+      await openTab(page, 'Performance');
 
-      const maxSessions = page.getByTestId('setting-row-agent.maxConcurrentSessions').locator('input');
-      await maxSessions.click();
-      await maxSessions.fill('');
-      await maxSessions.type('120', { delay: 20 });
+      const increment = page.getByTestId('max-concurrent-sessions-increment');
+      await increment.click();
+      await increment.click();
+      await increment.click();
 
       await expect(failureToasts(page)).toHaveCount(1, { timeout: 5000 });
       // Hold past the last keystroke to prove nothing further arrives, rather than

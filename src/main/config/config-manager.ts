@@ -268,6 +268,17 @@ export class ConfigManager {
       this.save(this.config);
     }
 
+    // One-time migration: drop a leftover top-level claude.* block that sits beside agent.*. The
+    // migration above runs only when agent.* is missing, so a file that gained agent.* some other
+    // way kept both, and nothing reads claude.* (#1409: it held maxConcurrentSessions 8 beside
+    // agent's 20, and an agent reading the file reported the cap as 8). Only the top-level key:
+    // per-agent maps keyed `claude` (discoveredContextWindowsByAgent, cliPaths) are untouched.
+    // Runs after the idle migration above, which reads parsed.claude when agent.* is absent.
+    if (parsed && 'claude' in parsed && 'agent' in parsed) {
+      delete (this.config as unknown as Record<string, unknown>).claude;
+      this.save(this.config);
+    }
+
     // One-time migration: legacy permission mode values -> new names
     const pm = this.config.agent.permissionMode as string;
     const migrationMap: Record<string, string> = {
@@ -574,6 +585,18 @@ export class ConfigManager {
     if (overrideGit && typeof overrideGit === 'object' && migrateLegacyGitKeys(overrideGit)) {
       this.saveProjectOverrides(projectPath, overrides as Partial<AppConfig>);
       rewritten = true;
+    }
+
+    // The agent cap is global-only: the session queue is this computer's, shared by every
+    // project. A project file can still hold it (the claude.* migration above carries a legacy
+    // maxConcurrentSessions over), and through the merge it would set the cap, or turn the
+    // queue off, while that project is open. Dropped in memory only, so every reader of the
+    // effective config (the queue, the board summary, the phone, the task window) reads the
+    // global value, and the file is left as it is.
+    const overrideAgent = overrides.agent as Record<string, unknown> | undefined;
+    if (overrideAgent && typeof overrideAgent === 'object') {
+      delete overrideAgent.maxConcurrentSessions;
+      delete overrideAgent.maxConcurrentSessionsEnabled;
     }
 
     return { overrides: overrides as Partial<AppConfig>, rewritten };

@@ -98,7 +98,7 @@ These settings appear only in App Settings and cannot be overridden per-project:
 - `diffDefaultScope`, `diffIgnoreWhitespace`, `diffCollapseUnchanged`, `diffWrapLines`, `diffUseInlineWhenNarrow`, `diffFileSort`, `diffFlatList`
 - `monitor` (the Agent Monitor's own toolbar controls, not a Settings-panel entry)
 - `restoreWindowPosition`
-- `agent.maxConcurrentSessions`, `agent.autoResumeSessionsOnRestart`
+- `agent.maxConcurrentSessionsEnabled`, `agent.maxConcurrentSessions` (the Performance tab's Agent queue card), `agent.autoResumeSessionsOnRestart`
 - `agent.executionServers` (per-agent remote-server url + auth; the Agent tab's Server URL / Authentication fields, shown when the selected agent declares remote-execution support)
 - `agent.launchOptions` (per-agent boolean startup toggles; the Agent tab's Launch Options rows, shown when the selected agent declares launch-option capability)
 - `terminal.*` (shell, font size, font family, cursor style, panel height, show preview, colors - the whole namespace is global-only)

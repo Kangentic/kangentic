@@ -6,6 +6,7 @@
  */
 import { IPC } from '../../shared/ipc-channels';
 import { isCommandTerminalSession } from '../../shared/sessions/session-owner';
+import { agentSessionCap } from '../../shared/agent/agent-session-cap';
 import { getProjectDb } from '../db/database';
 import { autoSpawnForTask, reapTaskLeftovers } from '../ipc/helpers';
 import { handleTaskMove } from '../ipc/handlers/task-move';
@@ -131,6 +132,14 @@ export function buildCommandContextForProject(
       }
     },
     getSessionTurnStartedAt: (sessionId) => ipcContext.sessionManager.workTurnStartedAt(sessionId),
+    // The cap is global-only and a project file's copy is dropped on read (parseProjectOverrides),
+    // so the effective config of any project reads the value the queue was given
+    // (applyRuntimeConfig, register-all).
+    readAgentSlots: () => ({
+      running: ipcContext.sessionManager.agentSlotsInUse,
+      queued: ipcContext.sessionManager.queuedCount,
+      cap: agentSessionCap(ipcContext.configManager.getEffectiveConfig(projectPath).agent),
+    }),
     // Explicit path, not the active project: a cross-project tool call must
     // resolve its profile selector against the board it is targeting. The same
     // reason applies to the write - an agent syncing profiles between projects

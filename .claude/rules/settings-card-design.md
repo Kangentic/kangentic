@@ -86,11 +86,13 @@ stated here and held by the components.
   left to that control. A header with a switch behaves the same way, and its click target is
   tile-shaped: inset like a tile, with a tile gap between it and the first tile, so its hover
   fill never runs into the option below.
-- **Every description a card shows fits on one line.** That covers a header's description, a
-  row's `inlineDescription`, and a `requirement` tag. The budgets are 60 characters beside a
-  switch, 66 in a header with no switch, and 54 in a nested row. Anything longer goes in the
-  row's `InfoTip`, which has no budget. See `ui-conventions.md` for the rest of the copy
-  conventions.
+- **Every description a card shows is one sentence on one line.** That covers a header's
+  description, a row's `inlineDescription`, and a `requirement` tag. The budgets are 60
+  characters beside a switch, 66 in a header with no switch, and 54 in a nested row. A caveat
+  folds in with a clause ("Plans each workflow, and nothing starts until one is chosen."), never
+  a second sentence. Anything longer goes in the row's `InfoTip`, which has no budget and no
+  sentence limit. A description with no full stop at all (`Needs indexing`) is fine. See
+  `ui-conventions.md` for the rest of the copy conventions.
 - **Labels are plain nouns in sentence case, and the card supplies the context.** Inside the
   Knowledge Graph card the agent's rows are Agent, Model and Effort, not "Answering model". Keep the longer
   phrase as a search keyword and put the card's name in the registry entry's `section`.
@@ -101,7 +103,8 @@ stated here and held by the components.
   the dev-only `DevToolsSections.tsx`. It fails on a tab that renders anything but cards at its top
   level, on a card body child that is not a tile, on a `CardTile` that sets its own fill or
   padding, on a `Select` with two to four static options and no `choice-select-ok` marker, and
-  on a shown description over its budget. The body check looks through fragments,
+  on a shown description over its budget or with a second sentence (both branches of a
+  conditional description are measured). The body check looks through fragments,
   conditionals, `.map()` callbacks and dnd-kit's wrappers, and accepts any component whose every
   return is a tile. Every detector runs over known-bad input, and the scan pins that it visited
   every tab, so it cannot pass vacuously. Runs in CI via `npm run test:unit`.
