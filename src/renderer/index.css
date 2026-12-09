@@ -988,10 +988,11 @@
 .overlay-content-in   { animation: dialog-content-in   var(--overlay-enter-duration) var(--overlay-enter-ease) forwards; }
 .overlay-content-out  { animation: dialog-content-out  var(--overlay-exit-duration)  var(--overlay-exit-ease)  forwards; }
 
-/* The Artifacts view's Design agent drawer (#1370): its terminal slides up out of
-   the handle and back down, on the panel's tokens. */
-@keyframes design-drawer-in  { from { transform: translateY(100%) } }
-@keyframes design-drawer-out { to   { transform: translateY(100%) } }
+/* The Artifacts view's Design agent drawer (#1370): the drawer, handle on top,
+   slides up from where the closed handle sat and back down, on the panel's tokens.
+   The travel is the terminal's height, set inline as --design-drawer-travel. */
+@keyframes design-drawer-in  { from { transform: translateY(var(--design-drawer-travel, 100%)) } }
+@keyframes design-drawer-out { to   { transform: translateY(var(--design-drawer-travel, 100%)) } }
 .design-drawer-in  { animation: design-drawer-in  var(--panel-enter-duration) var(--overlay-enter-ease) forwards; }
 .design-drawer-out { animation: design-drawer-out var(--panel-exit-duration)  var(--overlay-exit-ease)  forwards; }
 
