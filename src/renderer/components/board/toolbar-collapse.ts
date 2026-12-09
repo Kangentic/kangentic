@@ -14,7 +14,8 @@
  * The ladder, widest to floor:
  *
  *   step 0       everything at full, search up to its 21rem cap
- *   step 1       Priorities, Labels, Filter and Import Tasks go icon-only
+ *   step 1       Priorities, Labels, Filter and Import Tasks go icon-only, and
+ *                Prompts keeps only its icon and chevron
  *   step 2       Board / Backlog go icon-only, keeping their counts
  *   step 3       Column Manager / New Task go icon-only, and the two dividers
  *                become gaps
@@ -275,6 +276,14 @@ export interface ToolbarCollapseClasses {
   /** Column Manager, or New Task. Last to give, at step 3: a primary action's word is worth most. */
   primaryAction: ToolbarControlCollapse;
   /**
+   * Prompts, beside the primary action on both branches. It drops its word at
+   * step 1 with Import Tasks, the other menu trigger, and keeps its chevron, so
+   * it sizes to its content instead of taking the 36px square. Collapsed, the icon
+   * and chevron sit 2px apart inside 6px of padding: 40px, where the label's own
+   * spacing made 48, and those 8px held a 1000+ backlog's search over its floor.
+   */
+  promptsControl: ToolbarControlCollapse;
+  /**
    * The two group dividers. At step 3 they become 8px of gap instead of a rule:
    * with every control already an icon they are the only pixels left on the row
    * carrying no function, and the 26px they give back is the difference between
@@ -296,6 +305,10 @@ export const TOOLBAR_COLLAPSE: ToolbarCollapseClasses = {
   primaryAction: {
     button: 'shrink-0 justify-center px-3 group-data-[collapse-primary]/toolbar:w-9 group-data-[collapse-primary]/toolbar:h-[34px] group-data-[collapse-primary]/toolbar:px-0',
     label: 'group-data-[collapse-primary]/toolbar:hidden',
+  },
+  promptsControl: {
+    button: 'shrink-0 justify-center px-3 gap-1.5 group-data-[collapse-filters]/toolbar:h-[34px] group-data-[collapse-filters]/toolbar:px-1.5 group-data-[collapse-filters]/toolbar:gap-0.5',
+    label: 'group-data-[collapse-filters]/toolbar:hidden',
   },
   divider: 'h-5 shrink-0 w-px mx-2.5 bg-edge/50 group-data-[collapse-primary]/toolbar:w-0 group-data-[collapse-primary]/toolbar:mx-1 group-data-[collapse-primary]/toolbar:bg-transparent',
 };

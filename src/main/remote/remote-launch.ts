@@ -18,6 +18,7 @@ import type { AgentAdapter } from '../agent/agent-adapter';
 import { cliPathForTarget, isUnderLocalRoot, localPathToHost, resolveCliTarget, type CliTarget, type SshCliPlace } from '../agent/shared/cli-target';
 import type { ProjectRemote, SpawnRemote } from '../../shared/types';
 import { UserConfigurationError } from '../../shared/user-configuration-error';
+import { RefusalError } from '../../shared/refusal';
 import type { HostAgentProbe } from './host-agent-probe';
 import type { HelperRequestMap, HostCommandRequest, HostCommandResult, HostFileWrite } from './protocol/messages';
 
@@ -112,9 +113,12 @@ export async function resolveSpawnCli(input: {
   cwd: string;
   adapter: Pick<AgentAdapter, 'name' | 'displayName' | 'remoteCliName' | 'detect' | 'supportsWslCli'>;
   cliPathOverride: string | null;
+  /** The caller knows this project is registered on a host. */
+  requireRemote?: boolean;
 }): Promise<SpawnCli | null> {
   const remoteLaunch = await resolveRemoteLaunch({ projectPath: input.projectPath, cwd: input.cwd, adapter: input.adapter });
   if (remoteLaunch) return { cliPath: remoteLaunch.place.linuxCliPath, cliTarget: remoteLaunch.place, remoteLaunch, version: null };
+  if (input.requireRemote) throw new RefusalError('The project host is not available. Reconnect it and try again.');
   const detection = await input.adapter.detect(input.cliPathOverride);
   if (!detection.found || !detection.path) return null;
   const cliTarget = await resolveCliTarget(detection.path, input.adapter.supportsWslCli === true);

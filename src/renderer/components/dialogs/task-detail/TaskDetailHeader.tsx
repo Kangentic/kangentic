@@ -1,9 +1,9 @@
-import { useState, useRef, useMemo, useEffect, type ReactNode } from 'react';
+import { useState, useRef, useMemo, useEffect, useCallback, useId, type ReactNode } from 'react';
 import { useLingui } from '@lingui/react/macro';
 import { plural } from '@lingui/core/macro';
 import { useCopyDisplayId } from './useCopyDisplayId';
 import type { BrowserCrashKind } from '../../../../shared/browser-crash';
-import { X, Trash2, Pencil, LoaderCircle, ArrowDown, FolderGit2, FolderGit, GitPullRequest, GitCompare, ArrowRightLeft, ChevronRight, ChevronLeft, CirclePause, CirclePlay, CircleStop, Clock, SquareChevronRight, Archive, Inbox, Copy, Check, Globe, RefreshCw, PictureInPicture2, MessageSquare, AlignLeft, Search, Terminal, Workflow as WorkflowIcon } from 'lucide-react';
+import { X, Trash2, Pencil, LoaderCircle, ArrowDown, FolderGit2, FolderGit, GitPullRequest, GitCompare, ArrowRightLeft, ChevronRight, ChevronLeft, CirclePause, CirclePlay, CircleStop, Clock, SquareChevronRight, Archive, Inbox, Copy, Check, Globe, RefreshCw, PictureInPicture2, MessageSquare, AlignLeft, Search, Terminal, Workflow as WorkflowIcon, Feather } from 'lucide-react';
 import { usePopoverPosition } from '../../../hooks/usePopoverPosition';
 import { ShortcutGlyph, SwimlaneIcon, shortcutIcon } from '../../../utils/swimlane-icons';
 import { ActivityMark } from '../../ActivityMark';
@@ -37,6 +37,8 @@ import { GitMenuItems } from '../git/GitMenuItems';
 import { useGitActions, type GitActions, type GitCheckout } from '../git/useGitActions';
 import { taskGitBase } from '../../../../shared/git-work-state';
 import { asSentence, ipcFailureToastFields } from '../../../lib/ipc-error';
+import { PromptsFlyout, PromptsPopover } from '../../board/PromptsMenu';
+import { usePromptSender } from '../../../hooks/usePromptSender';
 import type { Task, AgentCommand, ShortcutConfig, Swimlane } from '../../../../shared/types';
 
 /**
@@ -300,6 +302,19 @@ export function TaskDetailHeader({
   // header shortcut that is not already a menu item folds into the kebab (Commands,
   // Open folder, and View conversation all have kebab entries). Commands is
   // kebab-only (no header pill) - it is a menu, not a one-tap toggle.
+  // A saved prompt goes to the task's agent, or is held for its next one. Main
+  // refuses a Done or archived task, which is exactly when there is no shell either.
+  const canSendPrompt = canShowShell && projectPath !== null;
+  const promptSender = usePromptSender();
+  const sendPrompt = (promptId: string): void => promptSender.toTask(task.id, promptId, hostProjectId || null);
+  const [promptsOpen, setPromptsOpen] = useState(false);
+  const promptsAnchorRef = useRef<HTMLDivElement>(null);
+  const promptsMenuId = useId();
+  const closePrompts = useCallback((refocusTrigger: boolean) => {
+    setPromptsOpen(false);
+    // Escape or Tab hands the keyboard back to the button that opened the menu.
+    if (refocusTrigger) promptsAnchorRef.current?.querySelector<HTMLButtonElement>('button')?.focus();
+  }, []);
   const hasArtifacts = (task.artifacts?.length ?? 0) > 0;
   const hasIssues = (task.issue_links?.length ?? 0) > 0;
   const pillSpecs = useMemo<HeaderPillSpec[]>(() => {
@@ -317,11 +332,12 @@ export function TaskDetailHeader({
     // The task's issues (#1317), beside Artifacts and folding with it, into the menu's own issue items.
     if (hasIssues) specs.push({ id: 'issues', priority: 19 });
     if (canOpenConversation) specs.push({ id: 'conversation', priority: 18 });
+    if (canSendPrompt) specs.push({ id: 'prompts', priority: 17 });
     for (const action of headerShortcuts) {
       specs.push({ id: `shortcut:${action.id ?? action.label}`, priority: 10 });
     }
     return specs;
-  }, [terminalFind.available, task.worktree_path, projectPath, canShowWorkflow, onToggleWorkflow, canShowChanges, canShowShell, canShowBrowser, hasArtifacts, hasIssues, canOpenConversation, headerShortcuts]);
+  }, [terminalFind.available, task.worktree_path, projectPath, canShowWorkflow, onToggleWorkflow, canShowChanges, canShowShell, canShowBrowser, hasArtifacts, hasIssues, canOpenConversation, canSendPrompt, headerShortcuts]);
 
   const hiddenPillIds = useHeaderPillOverflow(headerRef, leadingRef, trailingRef, titleSpanRef, pillsRef, pillSpecs);
   const showPill = (id: string) => !hiddenPillIds.has(id);
@@ -573,6 +589,32 @@ export function TaskDetailHeader({
             </div>
           )}
 
+          {/* Prompts: a saved prompt sent to this task's agent, or held for its
+              next one. Folds into the kebab's Prompts flyout. */}
+          {showPill('prompts') && canSendPrompt && (
+            <div ref={promptsAnchorRef} data-pill-id="prompts" className="flex-shrink-0">
+              <HeaderActionButton
+                icon={Feather}
+                onClick={() => setPromptsOpen(!promptsOpen)}
+                expanded={promptsOpen}
+                tipEnabled={!promptsOpen}
+                tip={t`Send a saved prompt`}
+                ariaLabel={t`Prompts`}
+                testId="task-prompts-button"
+              />
+              <PromptsPopover
+                open={promptsOpen}
+                onClose={closePrompts}
+                triggerRef={promptsAnchorRef}
+                menuId={promptsMenuId}
+                projectPath={projectPath}
+                onPick={(promptId) => { setPromptsOpen(false); sendPrompt(promptId); }}
+                testId="task-prompts-menu"
+                optionTestIdPrefix="task-prompt-option"
+              />
+            </div>
+          )}
+
           {/* Workflow panel toggle pill, last of the built-in pills (board 9),
               beside the window's own controls. Its fold priority stays above
               Changes (pillSpecs), whatever its place in the row. */}
@@ -636,6 +678,7 @@ export function TaskDetailHeader({
               menuShortcuts={overflowMenuShortcuts}
               executeShortcut={executeShortcut}
               projectPath={projectPath}
+              onSendPrompt={canSendPrompt ? sendPrompt : undefined}
               canShowChanges={canShowChanges}
               changesOpen={changesOpen}
               onToggleChanges={onToggleChanges}
@@ -720,6 +763,8 @@ interface TaskDetailKebabItemsProps {
   menuShortcuts: ShortcutConfig[];
   executeShortcut: (action: ShortcutConfig) => void;
   projectPath: string | null;
+  /** Sends a saved prompt to the task's agent; absent where none can be sent (Done, archived). */
+  onSendPrompt?: (promptId: string) => void;
   canShowChanges: boolean;
   changesOpen: boolean;
   onToggleChanges: () => void;
@@ -767,6 +812,7 @@ function TaskDetailKebabItems({
   menuShortcuts,
   executeShortcut,
   projectPath,
+  onSendPrompt,
   canShowChanges,
   changesOpen,
   onToggleChanges,
@@ -1020,6 +1066,15 @@ function TaskDetailKebabItems({
             </div>
           )}
         </div>
+      )}
+
+      {/* Prompts - a saved prompt for this task's agent, in a flyout like Move to. */}
+      {onSendPrompt && (
+        <PromptsFlyout
+          projectPath={projectPath}
+          onPick={(promptId) => { closeAll(); onSendPrompt(promptId); }}
+          testIdPrefix="kebab"
+        />
       )}
 
       {/* Move to - flyout submenu */}

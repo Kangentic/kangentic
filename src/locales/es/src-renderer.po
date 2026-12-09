@@ -596,6 +596,10 @@ msgstr "Precaución"
 msgid "Change not saved to disk"
 msgstr "Cambio no guardado en disco"
 
+#: src/renderer/hooks/useCommandBar.ts
+msgid "Check the terminal to see if the opening message arrived."
+msgstr ""
+
 #: src/renderer/lib/pr-state.ts
 #, fuzzy
 msgctxt "PR state on a board card"
@@ -779,6 +783,10 @@ msgstr "No se pudo cambiar dónde espera la tarea"
 #, fuzzy
 msgid "Couldn't check account"
 msgstr "No se pudo comprobar la cuenta"
+
+#: src/renderer/hooks/useCommandBar.ts
+msgid "Couldn't check out branch"
+msgstr "No se pudo cambiar a la rama"
 
 #: src/renderer/stores/board-store/task-completion-slice.ts
 #, fuzzy
@@ -978,6 +986,10 @@ msgstr "No se pudo reanudar el agente del flujo de trabajo"
 msgid "Couldn't run again"
 msgstr "No se pudo volver a ejecutar"
 
+#: src/renderer/hooks/useCommandBar.ts
+msgid "Couldn't run the prompt"
+msgstr ""
+
 #: src/renderer/stores/board-store/swimlane-slice.ts
 #, fuzzy
 msgid "Couldn't save profiles"
@@ -992,6 +1004,10 @@ msgstr "No se pudo guardar el diseño"
 #, fuzzy
 msgid "Couldn't save the task"
 msgstr "No se pudo guardar la tarea"
+
+#: src/renderer/hooks/usePromptSender.ts
+msgid "Couldn't send the prompt"
+msgstr ""
 
 #: src/renderer/utils/terminal-links/register-terminal-links.ts
 #, fuzzy
@@ -1238,6 +1254,11 @@ msgstr "Aceleración gráfica desactivada"
 #, fuzzy
 msgid "Has an open window."
 msgstr "Tiene una ventana abierta."
+
+#: src/renderer/hooks/usePromptSender.ts
+#, fuzzy
+msgid "Held for the next agent"
+msgstr "Reservado para el próximo agente"
 
 #: src/renderer/window-manager/components/TaskDetailWindow.tsx
 #, fuzzy
@@ -1639,6 +1660,10 @@ msgstr "Pega o suelta archivos aquí"
 msgid "Pick the folder that holds your code."
 msgstr "Elija la carpeta que contiene su código."
 
+#: src/renderer/utils/board-prompt-name.ts
+msgid "Plan a workflow"
+msgstr ""
+
 #: src/renderer/App.tsx
 #, fuzzy
 msgid "Plan complete"
@@ -1708,6 +1733,10 @@ msgstr "Proyecto no disponible"
 #, fuzzy
 msgid "Projects"
 msgstr "Proyectos"
+
+#: src/renderer/hooks/useCommandBar.ts
+msgid "Prompt delivery uncertain"
+msgstr ""
 
 #: src/renderer/components/PrLink.tsx
 #, fuzzy
@@ -2161,6 +2190,10 @@ msgstr "Este proyecto ya no está en Kangentic."
 #, fuzzy
 msgid "This task is no longer available."
 msgstr "Esta tarea ya no está disponible."
+
+#: src/renderer/hooks/usePromptSender.ts
+msgid "This task's next agent gets the prompt first."
+msgstr ""
 
 #: src/renderer/window-manager/components/TaskDetailWindow.tsx
 #, fuzzy

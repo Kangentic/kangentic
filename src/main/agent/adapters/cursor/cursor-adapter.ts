@@ -509,6 +509,7 @@ export class CursorAdapter implements AgentAdapter {
             ? options.prompt.replace(/"/g, "'")
             : options.prompt,
           shell,
+          { multiline: true },
         )
       : null;
 

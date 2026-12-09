@@ -253,6 +253,7 @@ describe('project-scoped surfaces', () => {
       IPC.SESSION_PTY_RESIZED,
       IPC.GIT_DIFF_CHANGED,
       IPC.COMMAND_TERMINAL_HISTORY_CHANGED,
+      IPC.POPOUT_COMMAND_TERMINAL_REVEAL,
       IPC.CONFIG_CHANGED,
     ]) {
       expect(channels).toContain(channel);

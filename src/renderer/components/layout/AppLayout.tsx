@@ -12,7 +12,7 @@ import { ViewToggle } from '../board/ViewToggle';
 import { BacklogView } from '../backlog/BacklogView';
 import { BacklogDialogs } from '../backlog/BacklogDialogs';
 import { TerminalPanel } from '../terminal/TerminalPanel';
-import { SettingsPanel } from '../settings/SettingsPanel';
+import { SettingsPanel } from '../settings/LazySettingsPanel';
 import {
   CommandTerminalLayer,
   useCloseCommandWindowOnRemoval,
@@ -677,7 +677,7 @@ export function AppLayout() {
         )}
 
         <div className="flex-1 flex flex-col min-w-0" ref={terminalContentColRef}>
-          {currentProject && <ViewToggle />}
+          {currentProject && <ViewToggle onLaunchPrompt={commandBar.launchBoardPrompt} pendingPromptId={commandBar.pendingBoardPromptId} />}
           {currentProject ? (
             <>
               <HostDegradedStrip project={currentProject} />

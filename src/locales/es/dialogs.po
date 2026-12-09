@@ -3018,6 +3018,10 @@ msgctxt "condition kind"
 msgid "Prompt"
 msgstr "Prompt"
 
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+msgid "Prompts"
+msgstr ""
+
 #: src/renderer/components/dialogs/git/GitMenuItems.tsx
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
 #, fuzzy
@@ -3395,6 +3399,10 @@ msgstr "Seleccione un commit para ver sus cambios"
 #, fuzzy
 msgid "Select a file to view changes"
 msgstr "Seleccione un archivo para ver los cambios"
+
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+msgid "Send a saved prompt"
+msgstr ""
 
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx

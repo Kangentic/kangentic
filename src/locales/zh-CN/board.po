@@ -347,6 +347,11 @@ msgctxt "Agent status"
 msgid "Paused while idle"
 msgstr "空闲时已暂停"
 
+#: src/renderer/components/board/PromptsButton.tsx
+#: src/renderer/components/board/PromptsMenu.tsx
+msgid "Prompts"
+msgstr ""
+
 #: src/renderer/components/board/task-card-view.tsx
 msgid "Queued..."
 msgstr "排队中..."

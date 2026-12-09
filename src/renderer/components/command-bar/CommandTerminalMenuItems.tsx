@@ -14,6 +14,8 @@ import { ShortcutGlyph } from '../../utils/swimlane-icons';
 import { GitMenuItems } from '../dialogs/git/GitMenuItems';
 import type { GitActions } from '../dialogs/git/useGitActions';
 import type { ShortcutConfig } from '../../../shared/types';
+import { PromptsFlyout } from '../board/PromptsMenu';
+import { usePromptSender } from '../../hooks/usePromptSender';
 
 export interface CommandTerminalMenuActions {
   onRename: () => void;
@@ -23,6 +25,10 @@ export interface CommandTerminalMenuActions {
   projectPath: string | null;
   onOpenFolder: () => void;
   onCommands: () => void;
+  /** The running agent a saved prompt goes to; no Prompts item while the terminal is starting. */
+  promptSessionId: string | null;
+  /** The project whose saved prompts the Prompts item lists (its registered path). */
+  promptsProjectPath: string | null;
   onSwitchBranch: () => void;
   changesOpen: boolean;
   onToggleChanges: () => void;
@@ -62,6 +68,8 @@ export function CommandTerminalMenuItems({
   projectPath,
   onOpenFolder,
   onCommands,
+  promptSessionId,
+  promptsProjectPath,
   onSwitchBranch,
   changesOpen,
   onToggleChanges,
@@ -79,6 +87,7 @@ export function CommandTerminalMenuItems({
   onStop,
 }: CommandTerminalMenuItemsProps) {
   const { t } = useLingui();
+  const promptSender = usePromptSender();
   return (
     <>
       {/* First: it is about this terminal itself. */}
@@ -112,6 +121,13 @@ export function CommandTerminalMenuItems({
         onClick={() => { close(); onCommands(); }}
         data-testid={`${testIdPrefix}-commands`}
       />
+      {promptSessionId && (
+        <PromptsFlyout
+          projectPath={promptsProjectPath}
+          onPick={(promptId) => { close(); promptSender.toCommandTerminal(promptSessionId, promptId); }}
+          testIdPrefix={testIdPrefix}
+        />
+      )}
       <KebabMenuItem
         icon={<GitBranch size={14} />}
         label={t`Switch branch`}

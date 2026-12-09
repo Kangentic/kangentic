@@ -479,6 +479,10 @@ msgstr "Caution"
 msgid "Change not saved to disk"
 msgstr "Change not saved to disk"
 
+#: src/renderer/hooks/useCommandBar.ts
+msgid "Check the terminal to see if the opening message arrived."
+msgstr "Check the terminal to see if the opening message arrived."
+
 #: src/renderer/lib/pr-state.ts
 msgctxt "PR state on a board card"
 msgid "Checks"
@@ -627,6 +631,10 @@ msgstr "Couldn't change where the task waits"
 #: src/renderer/stores/accounts-store.ts
 msgid "Couldn't check account"
 msgstr "Couldn't check account"
+
+#: src/renderer/hooks/useCommandBar.ts
+msgid "Couldn't check out branch"
+msgstr "Couldn't check out branch"
 
 #: src/renderer/stores/board-store/task-completion-slice.ts
 msgid "Couldn't complete task"
@@ -787,6 +795,10 @@ msgstr "Couldn't resume the workflow agent"
 msgid "Couldn't run again"
 msgstr "Couldn't run again"
 
+#: src/renderer/hooks/useCommandBar.ts
+msgid "Couldn't run the prompt"
+msgstr "Couldn't run the prompt"
+
 #: src/renderer/stores/board-store/swimlane-slice.ts
 msgid "Couldn't save profiles"
 msgstr "Couldn't save profiles"
@@ -798,6 +810,10 @@ msgstr "Couldn't save the layout"
 #: src/renderer/stores/workflow-store.ts
 msgid "Couldn't save the task"
 msgstr "Couldn't save the task"
+
+#: src/renderer/hooks/usePromptSender.ts
+msgid "Couldn't send the prompt"
+msgstr "Couldn't send the prompt"
 
 #: src/renderer/utils/terminal-links/register-terminal-links.ts
 msgid "Couldn't show file"
@@ -995,6 +1011,10 @@ msgstr "Graphics acceleration off"
 #: src/renderer/lib/leftover-processes.ts
 msgid "Has an open window."
 msgstr "Has an open window."
+
+#: src/renderer/hooks/usePromptSender.ts
+msgid "Held for the next agent"
+msgstr "Held for the next agent"
 
 #: src/renderer/window-manager/components/TaskDetailWindow.tsx
 msgid "Hide workflow"
@@ -1317,6 +1337,10 @@ msgstr "Paste or drop files here"
 msgid "Pick the folder that holds your code."
 msgstr "Pick the folder that holds your code."
 
+#: src/renderer/utils/board-prompt-name.ts
+msgid "Plan a workflow"
+msgstr "Plan a workflow"
+
 #: src/renderer/App.tsx
 msgid "Plan complete"
 msgstr "Plan complete"
@@ -1372,6 +1396,10 @@ msgstr "Project not available"
 #: src/renderer/components/ProjectsPicker.tsx
 msgid "Projects"
 msgstr "Projects"
+
+#: src/renderer/hooks/useCommandBar.ts
+msgid "Prompt delivery uncertain"
+msgstr "Prompt delivery uncertain"
 
 #: src/renderer/components/PrLink.tsx
 msgid "Pull request"
@@ -1737,6 +1765,10 @@ msgstr "This project is no longer in Kangentic."
 #: src/renderer/window-manager/components/WindowContent.tsx
 msgid "This task is no longer available."
 msgstr "This task is no longer available."
+
+#: src/renderer/hooks/usePromptSender.ts
+msgid "This task's next agent gets the prompt first."
+msgstr "This task's next agent gets the prompt first."
 
 #: src/renderer/window-manager/components/TaskDetailWindow.tsx
 msgid "This will create an isolated worktree for this task. Your session history will be preserved and the agent will continue from where it left off in the new worktree."

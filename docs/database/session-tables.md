@@ -14,11 +14,37 @@ sources:
   - resource: src/main/activity-engine/activity-interval-store.ts
   - resource: src/main/pty/buffer/transcript-writer.ts
   - resource: src/main/db/repositories/command-terminal-history-repository.ts
+  - resource: src/main/db/repositories/remote-command-terminal-repository.ts
   - resource: src/main/ipc/helpers/command-terminal-history.ts
   - resource: src/main/ipc/handlers/session-transcript-path.ts
     title: the writers of sessions.transcript_path
 ---
 # Session tables
+
+## remote_command_terminals table
+
+Each row owns one running Command Terminal on an SSH host. The project database identifies the
+project. The row records the Kangentic session UUID, host, process tag, slot, agent, both checkout
+paths, and the available conversation and terminal settings. The session UUID identifies the PTY
+even before the CLI reports its conversation ID. Launch saves the row before asking the host to
+start a PTY. The row survives desktop quit and is cleared when the terminal ends or the host
+confirms that its PTY is gone. Opening prompt text is omitted from this table.
+
+| Column | Type | Constraints | Default |
+|--------|------|-------------|---------|
+| session_id | TEXT | PRIMARY KEY, NOT NULL | |
+| host_id | TEXT | NOT NULL | |
+| task_tag | TEXT | NOT NULL | |
+| slot | TEXT | NOT NULL, UNIQUE | |
+| cwd | TEXT | NOT NULL | |
+| host_cwd | TEXT | NOT NULL | |
+| agent_name | TEXT | NOT NULL | |
+| agent_session_id | TEXT | | NULL |
+| branch | TEXT | | NULL |
+| permission_mode | TEXT | | NULL |
+| used | INTEGER | NOT NULL | |
+| cols | INTEGER | | NULL |
+| rows | INTEGER | | NULL |
 
 ## sessions table
 

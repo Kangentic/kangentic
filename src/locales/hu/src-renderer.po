@@ -596,6 +596,10 @@ msgstr "Vigyázat"
 msgid "Change not saved to disk"
 msgstr "A módosítás nincs lemezre mentve"
 
+#: src/renderer/hooks/useCommandBar.ts
+msgid "Check the terminal to see if the opening message arrived."
+msgstr ""
+
 #: src/renderer/lib/pr-state.ts
 #, fuzzy
 msgctxt "PR state on a board card"
@@ -779,6 +783,10 @@ msgstr "Nem sikerült módosítani, hol várakozzon a feladat"
 #, fuzzy
 msgid "Couldn't check account"
 msgstr "Nem sikerült ellenőrizni a fiókot"
+
+#: src/renderer/hooks/useCommandBar.ts
+msgid "Couldn't check out branch"
+msgstr "Nem sikerült kivenni az ágat"
 
 #: src/renderer/stores/board-store/task-completion-slice.ts
 #, fuzzy
@@ -978,6 +986,10 @@ msgstr "Nem sikerült folytatni a munkafolyamat ügynökét"
 msgid "Couldn't run again"
 msgstr "Nem sikerült újra futtatni"
 
+#: src/renderer/hooks/useCommandBar.ts
+msgid "Couldn't run the prompt"
+msgstr ""
+
 #: src/renderer/stores/board-store/swimlane-slice.ts
 #, fuzzy
 msgid "Couldn't save profiles"
@@ -992,6 +1004,10 @@ msgstr "Nem sikerült menteni az elrendezést"
 #, fuzzy
 msgid "Couldn't save the task"
 msgstr "Nem sikerült menteni a feladatot"
+
+#: src/renderer/hooks/usePromptSender.ts
+msgid "Couldn't send the prompt"
+msgstr ""
 
 #: src/renderer/utils/terminal-links/register-terminal-links.ts
 #, fuzzy
@@ -1238,6 +1254,11 @@ msgstr "Grafikus gyorsítás kikapcsolva"
 #, fuzzy
 msgid "Has an open window."
 msgstr "Nyitott ablaka van."
+
+#: src/renderer/hooks/usePromptSender.ts
+#, fuzzy
+msgid "Held for the next agent"
+msgstr "Megőrizve a következő ügynöknek"
 
 #: src/renderer/window-manager/components/TaskDetailWindow.tsx
 #, fuzzy
@@ -1639,6 +1660,10 @@ msgstr "Illesszen be vagy húzzon ide fájlokat"
 msgid "Pick the folder that holds your code."
 msgstr "Válassza ki a kódját tartalmazó mappát."
 
+#: src/renderer/utils/board-prompt-name.ts
+msgid "Plan a workflow"
+msgstr ""
+
 #: src/renderer/App.tsx
 #, fuzzy
 msgid "Plan complete"
@@ -1708,6 +1733,10 @@ msgstr "A projekt nem érhető el"
 #, fuzzy
 msgid "Projects"
 msgstr "Projektek"
+
+#: src/renderer/hooks/useCommandBar.ts
+msgid "Prompt delivery uncertain"
+msgstr ""
 
 #: src/renderer/components/PrLink.tsx
 #, fuzzy
@@ -2161,6 +2190,10 @@ msgstr "Ez a projekt már nem szerepel a Kangenticben."
 #, fuzzy
 msgid "This task is no longer available."
 msgstr "Ez a feladat már nem érhető el."
+
+#: src/renderer/hooks/usePromptSender.ts
+msgid "This task's next agent gets the prompt first."
+msgstr ""
 
 #: src/renderer/window-manager/components/TaskDetailWindow.tsx
 #, fuzzy

@@ -510,6 +510,10 @@ msgstr "小心"
 msgid "Change not saved to disk"
 msgstr "更改未保存到磁盘"
 
+#: src/renderer/hooks/useCommandBar.ts
+msgid "Check the terminal to see if the opening message arrived."
+msgstr ""
+
 #: src/renderer/lib/pr-state.ts
 #, fuzzy
 msgctxt "PR state on a board card"
@@ -664,6 +668,10 @@ msgstr "无法更改任务的等待位置"
 #, fuzzy
 msgid "Couldn't check account"
 msgstr "无法检查账户"
+
+#: src/renderer/hooks/useCommandBar.ts
+msgid "Couldn't check out branch"
+msgstr "无法检出分支"
 
 #: src/renderer/stores/board-store/task-completion-slice.ts
 msgid "Couldn't complete task"
@@ -829,6 +837,10 @@ msgstr "无法恢复工作流智能体"
 msgid "Couldn't run again"
 msgstr "无法重新运行"
 
+#: src/renderer/hooks/useCommandBar.ts
+msgid "Couldn't run the prompt"
+msgstr ""
+
 #: src/renderer/stores/board-store/swimlane-slice.ts
 msgid "Couldn't save profiles"
 msgstr "无法保存配置方案"
@@ -840,6 +852,10 @@ msgstr "无法保存布局"
 #: src/renderer/stores/workflow-store.ts
 msgid "Couldn't save the task"
 msgstr "无法保存任务"
+
+#: src/renderer/hooks/usePromptSender.ts
+msgid "Couldn't send the prompt"
+msgstr ""
 
 #: src/renderer/utils/terminal-links/register-terminal-links.ts
 msgid "Couldn't show file"
@@ -1043,6 +1059,10 @@ msgstr "图形加速已关闭"
 #: src/renderer/lib/leftover-processes.ts
 msgid "Has an open window."
 msgstr "有打开的窗口。"
+
+#: src/renderer/hooks/usePromptSender.ts
+msgid "Held for the next agent"
+msgstr "留给下一个智能体"
 
 #: src/renderer/window-manager/components/TaskDetailWindow.tsx
 msgid "Hide workflow"
@@ -1375,6 +1395,10 @@ msgstr "在此粘贴或拖放文件"
 msgid "Pick the folder that holds your code."
 msgstr "选择存放代码的文件夹。"
 
+#: src/renderer/utils/board-prompt-name.ts
+msgid "Plan a workflow"
+msgstr ""
+
 #: src/renderer/App.tsx
 msgid "Plan complete"
 msgstr "计划完成"
@@ -1431,6 +1455,10 @@ msgstr "项目不可用"
 #, fuzzy
 msgid "Projects"
 msgstr "项目"
+
+#: src/renderer/hooks/useCommandBar.ts
+msgid "Prompt delivery uncertain"
+msgstr ""
 
 #: src/renderer/components/PrLink.tsx
 msgid "Pull request"
@@ -1816,6 +1844,10 @@ msgstr "此项目已不在 Kangentic 中。"
 #: src/renderer/window-manager/components/WindowContent.tsx
 msgid "This task is no longer available."
 msgstr "此任务已不可用。"
+
+#: src/renderer/hooks/usePromptSender.ts
+msgid "This task's next agent gets the prompt first."
+msgstr ""
 
 #: src/renderer/window-manager/components/TaskDetailWindow.tsx
 msgid "This will create an isolated worktree for this task. Your session history will be preserved and the agent will continue from where it left off in the new worktree."

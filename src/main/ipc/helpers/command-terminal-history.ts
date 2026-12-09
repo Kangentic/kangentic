@@ -114,6 +114,8 @@ export interface CommandTerminalHistoryDeps {
    * once the restore holds its own, and it must never delete or backfill them.
    */
   claimRestore?(projectId: string): void;
+  /** Conversations still owned by an SSH PTY while it waits for the desktop to reattach. */
+  remoteConversationIds?(projectId: string): readonly string[];
 }
 
 /**
@@ -296,6 +298,7 @@ export class CommandTerminalHistory {
    * over each other's transcript. The project's Earlier list drops it at once.
    */
   claimResume(projectId: string, agentSessionId: string): boolean {
+    if (this.deps.remoteConversationIds?.(projectId).includes(agentSessionId)) return false;
     if (this.resumesInFlight.has(agentSessionId)) return false;
     for (const held of this.heldBySession.values()) {
       if (held.agentSessionId === agentSessionId) return false;
@@ -440,7 +443,8 @@ export class CommandTerminalHistory {
 
   /** The conversations the project's live terminals hold or a resume is starting. */
   private liveConversationIds(projectId: string): Set<string> {
-    const live = new Set<string>(this.resumesInFlight.keys());
+    const live = new Set<string>(this.deps.remoteConversationIds?.(projectId));
+    for (const agentSessionId of this.resumesInFlight.keys()) live.add(agentSessionId);
     for (const session of this.deps.sessionManager.listSessions()) {
       if (session.projectId === projectId && session.agentSessionId && session.status !== 'exited') {
         live.add(session.agentSessionId);

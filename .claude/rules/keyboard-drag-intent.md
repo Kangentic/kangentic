@@ -6,6 +6,7 @@ paths:
   - "src/renderer/components/dialogs/board-manager/**"
   - "src/renderer/components/backlog/manage-labels/PrioritiesPopover.tsx"
   - "src/renderer/components/settings/tabs/ShortcutsTab.tsx"
+  - "src/renderer/components/settings/tabs/BoardPromptsTab.tsx"
   - "src/renderer/components/DataTable.tsx"
 ---
 
@@ -83,7 +84,7 @@ field of the same dialog drops it.
 
 - **Test:** `tests/unit/intent-keyboard-sensor.test.ts` scans `src/renderer/**` and fails on any
   `KeyboardSensor` identifier outside the sensor module (an aliased import is caught at the
-  import), pins that the six sorting sites register `IntentKeyboardSensor` so the scan cannot pass
+  import), pins that the seven sorting sites register `IntentKeyboardSensor` so the scan cannot pass
   vacuously, pins the two dnd-kit internals the subclass reaches through its one cast
   (`KeyboardSensor.prototype.detach` and the single `onKeyDown` activator), fails a subclass field
   that shadows a base instance member, pins that `.drag-overlay` carries no transform while
@@ -121,8 +122,8 @@ field of the same dialog drops it.
 
 ## Scope
 
-The six `DndContext` sites that sort by keyboard (`useBoardDragDrop`, `useBacklogDragDrop`,
-`ColumnRail`, `AutomationsPane`, `PrioritiesPopover`, `ShortcutsTab`), the sensor module, and the
+The seven `DndContext` sites that sort by keyboard (`useBoardDragDrop`, `useBacklogDragDrop`,
+`ColumnRail`, `AutomationsPane`, `PrioritiesPopover`, `ShortcutsTab`, `BoardPromptsTab`), the sensor module, and the
 board's `DragOverlay`. The sidebar's project list (`useSidebarDragDrop`) is the one pointer-only
 site, for the reason above. Escape is pinned by `tests/ui/board-keyboard-drag-intent.spec.ts`
 against a `BaseDialog` (Board Manager): the lift cancels, the dialog stays open, and the next

@@ -36,6 +36,10 @@ agent "prompt text"
 
 User confirms changes in the PTY. `permissionMode === 'default'`.
 
+The builder preserves multiline prompt text when the shell's argument quoting supports it.
+A saved prompt uses the Command Terminal's typed opening path when its text would change on the
+command line. The launch decides whether to create a chat after deciding how to send the prompt.
+
 ### New Session (Interactive, skip approvals)
 
 ```

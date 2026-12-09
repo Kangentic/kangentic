@@ -84,6 +84,7 @@ export interface RemoteHostingDeps {
    * tasks. The program update waits for what it returns, so it counts the agents recovery took back.
    */
   onHostFirstConnected?: (hostId: string) => void | Promise<void>;
+  onHostReconnected?: (hostId: string) => void | Promise<void>;
   /**
    * This app's sessions as an update of a host's program needs them (`ipc/helpers/program-update-sessions.ts`).
    * Without it no host's program is replaced.
@@ -256,6 +257,10 @@ export function createRemoteHosting(deps: RemoteHostingDeps): RemoteHosting {
         // the look still runs, and finds any agent it did not take back as a terminal nobody holds.
         .catch(() => undefined)
         .then(() => programUpdater?.consider(hostId));
+    } else if (event.state === 'connected') {
+      void Promise.resolve(deps.onHostReconnected?.(event.hostId))
+        // report-ok: project recovery reports its own failure.
+        .catch(() => undefined);
     }
   });
 

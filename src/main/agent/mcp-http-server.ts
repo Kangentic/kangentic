@@ -47,6 +47,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { makeTaskCounter, type TaskCounter } from './mcp-http/handler-helpers';
 import { registerTaskTools } from './mcp-http/task-tools';
 import { registerProfileTools } from './mcp-http/profile-tools';
+import { registerPromptTools } from './mcp-http/prompt-tools';
 import { registerAutomationTools } from './mcp-http/automation-tools';
 import { registerWorkflowTools } from './mcp-http/workflow-tools';
 import { registerSessionTools } from './mcp-http/session-tools';
@@ -454,6 +455,7 @@ export function buildConfiguredMcpServer(
   const browserOwner = callerBrowserOwner(browser.projectId, caller);
   registerTaskTools(mcpServer, resolver, taskCounter, toolArgumentNotices, callerTaskId ?? null, browser.callerSessionId ?? null);
   registerProfileTools(mcpServer, resolver);
+  registerPromptTools(mcpServer, resolver);
   registerAutomationTools(mcpServer, resolver, callerTaskId ?? null);
   registerWorkflowTools(mcpServer, resolver, { taskId: callerTaskId ?? null, sessionId: browser.callerSessionId ?? null });
   registerSessionTools(mcpServer, resolver, callerTaskId ?? null);

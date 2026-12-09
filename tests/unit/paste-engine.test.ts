@@ -640,6 +640,25 @@ describe('PasteEngine.pasteAndSubmit', () => {
     });
   });
 
+  it('writes one Enter when the caller requests a single submission and evidence is missing', async () => {
+    const promise = engine.pasteAndSubmit('s1', 'first\nsecond', { retryEnter: false });
+    const result = expect(promise).rejects.toMatchObject({
+      code: 'no-submission-evidence',
+      facts: { retried: false },
+    });
+
+    await tick();
+    mockSessionManager.flushDrain();
+    await tick();
+    vi.advanceTimersByTime(1100);
+    await tick();
+    mockSessionManager.flushDrain();
+    await tick();
+    vi.advanceTimersByTime(3001);
+    await result;
+    expect(mockSessionManager.writeCalls.map(({ data }) => data)).toEqual(['\r']);
+  });
+
   it('counts the retry window\'s output toward its bucket', async () => {
     const promise = engine.pasteAndSubmit('s1', 'hello', { timeoutMs: 30000 });
     promise.catch(() => undefined);

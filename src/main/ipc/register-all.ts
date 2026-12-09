@@ -50,6 +50,7 @@ import {
   activateAllProjects as activateAllProjectsImpl,
   recoverSessionsAfterPtyHostLoss,
   recoverRemoteProjectsOnHost,
+  recoverRemoteCommandTerminalsOnHost,
   getLastOpenedProject as getLastOpenedProjectImpl,
 } from './handlers/projects';
 import { registerTaskCrudHandlers } from './handlers/task-crud';
@@ -108,6 +109,7 @@ import { CommandTerminalNamer } from '../agent/shared/command-terminal-namer';
 import { CommandTerminalLeftoverReaper } from './helpers/command-terminal-leftovers';
 import { stopEndedCommandTerminalBackgroundSession } from './helpers/command-terminal-background-session';
 import { CommandTerminalHistory } from './helpers/command-terminal-history';
+import { endRemoteCommandTerminal, listRemoteCommandTerminals, settleFailedRemoteCommandTerminal, updateRemoteCommandTerminalConversation } from './helpers/remote-command-terminals';
 import { CommandTerminalHistoryRepository } from '../db/repositories/command-terminal-history-repository';
 import { agentRegistry } from '../agent/agent-registry';
 import { registerAccountHandlers } from './handlers/accounts';
@@ -234,6 +236,7 @@ export function registerAllIpc(mainWindow: BrowserWindow, mcpServerHandle: McpHt
     // A project opened before its host connected kept its paused tasks resumable; resume them now.
     // It catches and reports its own failure (remote_projects), so it never rejects.
     onHostFirstConnected: (hostId) => recoverRemoteProjectsOnHost(requireContext(), hostId),
+    onHostReconnected: (hostId) => recoverRemoteCommandTerminalsOnHost(requireContext(), hostId),
     // After an update of the app, a host's older program is replaced once its agents are between turns.
     programUpdateSessions: programUpdateSessionDeps(requireContext),
   });
@@ -542,9 +545,38 @@ export function registerAllIpc(mainWindow: BrowserWindow, mcpServerHandle: McpHt
     conversationEnded: (projectId, agentSessionId) => retrievalService.scheduleCommandTerminalIndex(requireContext(), projectId, agentSessionId),
     searchText: (projectId, query) => retrievalService.searchCommandTerminalText(requireContext(), projectId, query),
     claimRestore: (projectId) => claimCommandTerminalRestore(requireContext(), projectId),
+    remoteConversationIds: (projectId) => requireContext().projectRepo.getById(projectId)?.remote
+      ? listRemoteCommandTerminals(projectId).flatMap((record) => record.agentSessionId ? [record.agentSessionId] : [])
+      : [],
   });
   commandTerminalHistory.start();
   context.commandTerminalHistory = commandTerminalHistory;
+  sessionManager.on('agent-session-id', (sessionId: string, _taskId: string, projectId: string, agentSessionId: string) => {
+    const session = sessionManager.getSession(sessionId);
+    if (!session || !isCommandTerminalSession(session)) return;
+    try {
+      if (!requireContext().projectRepo.getById(projectId)?.remote) return;
+      updateRemoteCommandTerminalConversation(projectId, sessionId, agentSessionId);
+    } catch (error) {
+      handlerStepReporter.report(error, { tags: { area: 'command_terminal', step: 'remote_conversation' } });
+    }
+  });
+  sessionManager.on('session-removed', (sessionId: string, session?: Session) => {
+    if (!session || !isCommandTerminalSession(session)) return;
+    try {
+      const liveContext = requireContext();
+      const project = liveContext.projectRepo.getById(session.projectId);
+      if (!project?.remote) return;
+      // A cancelled queue row never reached the host, but a failed spawn may just have lost its reply.
+      if (session.exitCode === -1 && !session.commandTerminalRespawn) {
+        void settleFailedRemoteCommandTerminal(liveContext, project, sessionId);
+        return;
+      }
+      endRemoteCommandTerminal(session.projectId, sessionId);
+    } catch (error) {
+      handlerStepReporter.report(error, { tags: { area: 'command_terminal', step: 'remote_end' } });
+    }
+  });
 
   // Each live task session's plan approval decision, which the agent's plan
   // approval hook reads when the plan prompt appears.

@@ -122,6 +122,17 @@ const ICON_STORIES: Readonly<Record<string, IconStory>> = {
   BellDot: { story: 'an unread notification badge', files: ['components/settings/tabs/NotificationsTab.tsx'] },
   Timer: { story: 'elapsed time', files: ['components/terminal/ContextBar.tsx', 'components/workflows/WorkflowsListBody.tsx'] },
   Hourglass: { story: 'agent active time', files: ['components/stats/KpiTiles.tsx', 'components/terminal/ContextBar.tsx'] },
+  Feather: {
+    story: 'saved prompts',
+    files: [
+      'components/board/PromptsButton.tsx',
+      'components/board/PromptsMenu.tsx',
+      'components/dialogs/task-detail/TaskDetailHeader.tsx',
+      'components/settings/AppSettingsPanel.tsx',
+      'components/settings/tabs/BoardPromptsTab.tsx',
+    ],
+  },
+  CopyPlus: { story: 'duplicate a saved prompt', files: ['components/settings/tabs/BoardPromptsTab.tsx'] },
 };
 
 /** A glyph that reads as another one, so it is held to that icon's story. */

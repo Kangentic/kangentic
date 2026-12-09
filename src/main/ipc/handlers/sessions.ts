@@ -20,6 +20,7 @@ import { linkPR, autoLinkPRForTask, recordPushedBranchForSession } from '../../p
 import { prReporter } from '../../pr/pr-report';
 import { listTaskPrChecks, sendFailedPrChecks } from '../../pr/failed-checks-delivery';
 import { sendChangesComment } from '../../changes-comments/send-comment';
+import { sendBoardPromptToTask } from '../../board-prompts/send-board-prompt';
 import { planExitTargetFor } from '../helpers/plan-exit-target';
 import { markResumeMiss } from '../helpers/resume-miss';
 import { readTaskLastMessage, readTaskReport, readTaskRoute } from '../helpers/task-report';
@@ -43,7 +44,7 @@ import { resumeTaskOnOpen } from './session-resume-on-open';
 import { pauseTaskSession, type PauseTaskSessionOutcome } from './session-pause';
 import { startParkedStop } from '../../stop-script/parked-stop-service';
 import { isSessionInOwnCall } from './own-call-turn-wait';
-import type { ActivityReason, ActivityState, AssistantMessageTrailEntry, PtyResizeOrigin, Session, StartBlockedReason, TaskResolvePrResult, PRChecks, PrChecksSendResult, ChangesCommentInput, ChangesCommentResult } from '../../../shared/types';
+import type { ActivityReason, ActivityState, AssistantMessageTrailEntry, PtyResizeOrigin, Session, StartBlockedReason, TaskResolvePrResult, PRChecks, PrChecksSendResult, BoardPromptSendResult, ChangesCommentInput, ChangesCommentResult } from '../../../shared/types';
 import type { AgentStartRefusedError } from '../../pty/spawn/pty-spawn';
 import { agentRegistry } from '../../agent/agent-registry';
 import { parseStoredCliTarget } from '../../agent/shared/cli-target';
@@ -1332,6 +1333,12 @@ function registerSessionRecoveryHandlers(context: IpcContext): void {
   // or held for its next one. Writes no task row, so nothing to announce.
   ipcMain.handle(IPC.TASK_CHANGES_COMMENT, async (_event, taskId: string, input: ChangesCommentInput, projectId?: string | null): Promise<ChangesCommentResult> => {
     return sendChangesComment(context, taskId, input, projectId);
+  });
+
+  // A saved prompt picked from a task's header or menu, pasted into its running
+  // agent or held for its next one. Writes no task row, so nothing to announce.
+  ipcMain.handle(IPC.TASK_SEND_BOARD_PROMPT, async (_event, taskId: string, promptId: string, projectId?: string | null): Promise<BoardPromptSendResult> => {
+    return sendBoardPromptToTask(context, taskId, promptId, projectId);
   });
 
   // Auto-move task once the user APPROVES the plan (ExitPlanMode completes).

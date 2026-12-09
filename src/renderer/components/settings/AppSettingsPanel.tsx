@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef } from 'react';
 import type { ElementType } from 'react';
 import { useLingui } from '@lingui/react/macro';
-import { Bell, Bot, Brain, Bug, FolderCog, Gauge, GitBranch, GitCompare, Globe, Hammer, Keyboard, Languages, Mic, MousePointerClick, Palette, Plug, Server, ShieldCheck, SlidersHorizontal, Smartphone, SquareKanban, StickyNote, Terminal, Users, Workflow as WorkflowIcon } from 'lucide-react';
+import { Bell, Bot, Brain, Bug, Feather, FolderCog, Gauge, GitBranch, GitCompare, Globe, Hammer, Keyboard, Languages, Mic, MousePointerClick, Palette, Plug, Server, ShieldCheck, SlidersHorizontal, Smartphone, SquareKanban, StickyNote, Terminal, Users, Workflow as WorkflowIcon } from 'lucide-react';
 import { useConfigStore } from '../../stores/config-store';
 import { useToastStore } from '../../stores/toast-store';
 import { ipcFailureToastFields } from '../../lib/ipc-error';
@@ -9,7 +9,9 @@ import { reportRendererFailure } from '../../utils/renderer-failure';
 import { SettingsPanelProvider, SearchTabGroupHeader, NoSearchResults } from './shared';
 import type { SettingsTabDefinition, SettingScope, SettingsContentProps } from './shared';
 import { SETTINGS_TABS } from './settings-tabs';
-import type { AppConfig, DeepPartial } from '../../../shared/types';
+import type { AppConfig, ConfigSetResult, DeepPartial } from '../../../shared/types';
+import { applyBoardPromptChange, type BoardPromptChange, type BoardPromptRefusal } from '../../../shared/board-prompts';
+import { RefusalError } from '../../../shared/refusal';
 import { deepMergeConfig } from '../../../shared/object-utils';
 import { ShortcutsTab } from './tabs/ShortcutsTab';
 import { TerminalTab } from './tabs/TerminalTab';
@@ -36,6 +38,8 @@ import { GeneralTab } from './tabs/GeneralTab';
 import { ThemeTab } from './tabs/ThemeTab';
 import { LanguageTab } from './tabs/LanguageTab';
 import { AccountsTab } from './tabs/AccountsTab';
+import { BoardPromptsTab } from './tabs/BoardPromptsTab';
+import { useSettingsProject } from './use-settings-project';
 
 /** How long one setting stays quiet after its failed-write toast. Deliberately aligned
  *  with the cooldown on notifySpawnWarning (`src/main/ipc/helpers/task-git.ts`), which
@@ -78,6 +82,7 @@ const TAB_ICONS: Record<string, ElementType> = {
   git: GitBranch,
   browser: Globe,
   shortcuts: Hammer,
+  boardPrompts: Feather,
   language: Languages,
   accounts: Users,
   board: SquareKanban,
@@ -138,6 +143,7 @@ export function SettingsContent({ activeTab, isSearching, searchQuery, matchingT
   const updateConfig = useConfigStore((state) => state.updateConfig);
   const updateProjectOverride = useConfigStore((state) => state.updateProjectOverride);
   const agentList = useConfigStore((state) => state.agentList);
+  const settingsProject = useSettingsProject();
 
   // Effective config for per-project tabs: global merged with project overrides
   const effectiveConfig = useMemo(
@@ -164,31 +170,30 @@ export function SettingsContent({ activeTab, isSearching, searchQuery, matchingT
    *  This is the only caller that knows a write represents a deliberate user gesture -
    *  `config.set` also carries window layouts, model caches and announcement
    *  dismissals - which is why the check lives here and not in the IPC handler. */
-  const updateSetting = useCallback((partial: DeepPartial<AppConfig>, scope: SettingScope, projectPath?: string) => {
+  const reportSettingWrite = useCallback((write: Promise<ConfigSetResult>, settingKey: string, shouldToast?: () => boolean) => {
     const reportFailure = (message: string, reported = false) => {
+      if (shouldToast && !shouldToast()) return;
       // One user gesture can still be many writes: NUMBER fields commit on every
       // keystroke (typing "120" writes 1, then 12, then 120), the Theme tab commits on
       // every arrow key, and the CLI path and remote-execution fields stay per-keystroke
       // by design (see SettingTextInput). Without this an outage toasts per character.
       // Collapse per setting, matching the 60s cooldown notifySpawnWarning uses for the
       // same "per condition, not per event" reason.
-      const settingKey = settingCooldownKey(partial);
       const lastAt = lastFailureToastByKeyRef.current.get(settingKey) ?? 0;
       if (Date.now() - lastAt < FAILED_WRITE_TOAST_COOLDOWN_MS) return;
       lastFailureToastByKeyRef.current.set(settingKey, Date.now());
       useToastStore.getState().addToast({ title: t`Setting not saved`, message, reported, variant: 'error', durationMs: 12000 });
     };
 
-    const write = scope === 'project' ? updateProjectOverride(partial, projectPath) : updateConfig(partial);
-    void write.then(
-      ({ persisted }) => {
-        if (persisted) return;
+    return write.then(
+      (result) => {
         // Deliberately NOT the same sentence main pushes. That one names the machine
         // condition ("...because the disk is full"); this one names what the user just
         // did. On the first failure of an outage both can be up, and they read as one
         // cause and one consequence rather than as the same bug twice. "Its settings
         // file" covers the global config and a project's `.kangentic/config.json` alike.
-        reportFailure(t`Kangentic could not write its settings file.`);
+        if (!result.persisted) reportFailure(t`Kangentic could not write its settings file.`);
+        return result;
       },
       // A REJECTED write is a different failure from a write that degraded: the two
       // project-scoped channels throw for an unknown or unopened project. It used to
@@ -208,9 +213,39 @@ export function SettingsContent({ activeTab, isSearching, searchQuery, matchingT
         reportRendererFailure('settings', 'write', error);
         const fields = ipcFailureToastFields(error, t`The change was not written.`);
         reportFailure(fields.message, fields.reported);
+        return { persisted: false };
       },
     );
-  }, [updateProjectOverride, updateConfig, t]);
+  }, [t]);
+
+  const updateSetting = useCallback((partial: DeepPartial<AppConfig>, scope: SettingScope, projectPath?: string) => {
+    const write = scope === 'project' ? updateProjectOverride(partial, projectPath) : updateConfig(partial);
+    void reportSettingWrite(write, settingCooldownKey(partial));
+  }, [reportSettingWrite, updateProjectOverride, updateConfig]);
+
+  // A switch over every reason, so a reason added to BoardPromptRefusal fails the build here.
+  const boardPromptRefusalText = (reason: BoardPromptRefusal['reason'], changeKind: BoardPromptChange['kind']): string => {
+    switch (reason) {
+      case 'duplicate-name':
+        return changeKind === 'reset-built-in'
+          ? t`Another prompt has the default name. Rename it first.`
+          : t`Another prompt already has that name.`;
+      case 'invalid':
+        return t`Enter a name and a plain-text message.`;
+      case 'stale':
+      case 'built-in':
+        return t`The prompt could not be updated. Reopen the editor and try again.`;
+    }
+  };
+
+  const saveBoardPrompt = (projectPath: string, change: BoardPromptChange) => {
+    const write = updateProjectOverride((current) => {
+      const result = applyBoardPromptChange(current.boardPrompts, change);
+      if (!result.ok) throw new RefusalError(boardPromptRefusalText(result.reason, change.kind));
+      return { boardPrompts: result.library };
+    }, projectPath);
+    return reportSettingWrite(write, 'boardPrompts', () => useConfigStore.getState().projectSettingsPath === projectPath);
+  };
 
   const renderTab = (tabId: string) => {
     switch (tabId) {
@@ -221,6 +256,13 @@ export function SettingsContent({ activeTab, isSearching, searchQuery, matchingT
       case 'git': return <GitTab config={effectiveConfig} />;
       case 'browser': return <BrowserTab config={effectiveConfig} />;
       case 'shortcuts': return <ShortcutsTab />;
+      case 'boardPrompts': return settingsProject && (
+        <BoardPromptsTab
+          key={settingsProject.path}
+          library={projectOverrides?.boardPrompts}
+          onChange={(change) => saveBoardPrompt(settingsProject.path, change)}
+        />
+      );
       case 'developer': return <DeveloperTab globalConfig={globalConfig} />;
       case 'language': return <LanguageTab />;
       case 'accounts': return <AccountsTab globalConfig={globalConfig} />;

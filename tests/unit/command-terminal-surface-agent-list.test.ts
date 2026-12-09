@@ -37,6 +37,7 @@ const onCrashedSurfacesMock = vi.fn();
     agents: { list: agentsListMock, onListChanged: agentsOnListChangedMock },
     sessions: sessionPushMocks,
     browser: { onCrashedSurfaces: onCrashedSurfacesMock },
+    popOut: { onCommandTerminalReveal: vi.fn(() => () => {}) },
   },
 };
 

@@ -101,6 +101,8 @@ export interface PopOutProjectParams {
   projectId: string;
   /** Boot seed: the project's name, for the window title. */
   projectName: string;
+  /** A user has started this Command Terminal and wants it shown in the existing window. */
+  focusSessionId?: string;
 }
 
 /**
@@ -575,6 +577,7 @@ export const POP_OUT_SURFACES: Readonly<Record<PopOutKind, PopOutSurfaceMeta>> =
     needsWebview: true,
     resolveTitle: (params) => ({ ...COMMAND_TERMINAL_TITLE, values: { projectName: (params as PopOutProjectParams).projectName } }),
     channels: [
+      IPC.POPOUT_COMMAND_TERMINAL_REVEAL,
       // This window runs no App.tsx, so it keeps its own session replica live
       // from the same pushes the main window's App.tsx maps.
       IPC.SESSION_STATUS,

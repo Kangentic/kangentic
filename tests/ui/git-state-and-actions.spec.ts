@@ -76,7 +76,9 @@ async function openTask(page: Page): Promise<Locator> {
 
 const openMenu = async (dialog: Locator): Promise<Locator> => {
   await dialog.getByRole('button', { name: 'Actions' }).click();
-  const menu = dialog.page().getByRole('menu');
+  // The window menu itself. In a short window it opens under the pointer, which can open the
+  // Prompts flyout inside it, a menu of its own.
+  const menu = dialog.page().getByRole('menu').first();
   await menu.waitFor({ state: 'visible' });
   return menu;
 };
