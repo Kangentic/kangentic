@@ -2,7 +2,7 @@ import { type StateCreator } from 'zustand';
 import { useProjectStore } from '../project-store';
 import type { ChangesFileGroup, ConversationTabRequest, GitDiffScope, Task, TaskDetailViewState } from '../../../shared/types';
 import type { SessionStore } from './types';
-import type { BrowserCrashKind } from '../../../shared/browser-crash';
+import type { BrowserCrashKind } from '../../../shared/browser/browser-crash';
 import { sharedModuleState } from '../hmr-store-pin';
 import { reportRendererFailure } from '../../utils/renderer-failure';
 

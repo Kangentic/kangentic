@@ -51,7 +51,7 @@ const { workflowStepApplies } = await import('../../src/main/workflows/workflow-
 
 import { openTestDatabase } from './helpers/test-database';
 import { planAcrossBoards, taskTitled } from './helpers/workflow-plans';
-import { WORKFLOW_REFUSALS } from '../../src/shared/workflow-refusals';
+import { WORKFLOW_REFUSALS } from '../../src/shared/workflows/workflow-refusals';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
 import type { Workflow } from '../../src/shared/types';
 

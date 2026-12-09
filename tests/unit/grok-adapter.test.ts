@@ -56,7 +56,7 @@ import { ensureAnswerHomeTrust, ensureWorktreeTrust, isFolderTrusted, normalizeF
 import { migrateGrokProjectData } from '../../src/main/agent/adapters/grok/project-relocation';
 import { EventType } from '../../src/shared/types';
 import type { PermissionMode } from '../../src/shared/types';
-import { toForwardSlash } from '../../src/shared/paths';
+import { toForwardSlash } from '../../src/main/shared/paths';
 import {
   buildForPlatform,
   CLI_ENVIRONMENT_REFERENCE,

@@ -8,7 +8,7 @@ import { rendererTerminalDefaults } from '../../../utils/native-terminal-default
 import { copySelectionToClipboard } from '../../../utils/terminal-clipboard';
 import { resolveTerminalFontSize, resolveTerminalLineHeight } from '../../../utils/terminal-font-size';
 import { swallowXtversionQuery, TERMINAL_VT_EXTENSIONS } from '../../../utils/terminal-query-replies';
-import { activateUnicode11 } from '../../../../shared/xterm-unicode11';
+import { activateUnicode11 } from '../../../../shared/terminal/xterm-unicode11';
 
 /**
  * The terminal an account's sign-in runs in (task #1057). It shows an agent CLI's own login

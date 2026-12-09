@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { AgentAdapter } from '../agent/agent-adapter';
-import { isHiddenAccount, type AgentAccount, type AgentAccountStatus, type AgentAccountsCard, type AgentAccountsConfig, type AgentAccountsList, type ListedAgent } from '../../shared/agent-accounts';
+import { isHiddenAccount, type AgentAccount, type AgentAccountStatus, type AgentAccountsCard, type AgentAccountsConfig, type AgentAccountsList, type ListedAgent } from '../../shared/agent/agent-accounts';
 import type { RateLimitWindow, ResumeAccountMatch } from '../../shared/types';
 import type { AgentAccountRepository } from '../db/repositories/agent-account-repository';
 import { accountsRootOf, provisionAccountFolder, type AccountFolderProblemCode } from './account-folder';

@@ -9,7 +9,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { WorkflowPausedTask, WorkflowState, WorkflowSummary } from '../../src/shared/types';
-import { resumeTipSubject, workflowShownState, workingTaskCount } from '../../src/shared/workflow-shown-state';
+import { resumeTipSubject, workflowShownState, workingTaskCount } from '../../src/shared/workflows/workflow-shown-state';
 
 type ShownInput = Pick<WorkflowSummary, 'workflow' | 'inProgressCount' | 'pausedTasks'>;
 

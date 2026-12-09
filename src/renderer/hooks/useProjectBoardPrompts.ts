@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { resolveBoardPrompts, type BoardPrompt } from '../../shared/board-prompts';
+import { resolveBoardPrompts, type BoardPrompt } from '../../shared/board/board-prompts';
 import { reportRendererFailure } from '../utils/renderer-failure';
 
 /**

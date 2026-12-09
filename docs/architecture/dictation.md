@@ -21,9 +21,9 @@ sources:
   - resource: src/main/utility-process/event-loop-watchdog.ts
     title: the worker's watchdog, prefixed [dictation-worker]
   - resource: src/main/transcription/models/model-registry.ts
-  - resource: src/shared/dictation-presets.ts
+  - resource: src/shared/dictation/dictation-presets.ts
     title: DICTATION_PRESETS, resolveDictationSlots
-  - resource: src/shared/pop-out.ts
+  - resource: src/shared/pop-out/pop-out.ts
     title: DICTATION_CHANNELS
   - resource: src/main/transcription/dictation-session-owners.ts
   - resource: src/renderer/components/dictation/WindowDictation.tsx
@@ -98,7 +98,7 @@ refuses downloads nothing, so it spends no replacement and the next failed load 
 that parses but is the wrong kind of model still exits the worker, and this does not reach it.
 
 The Mode choice is a preset for each language. Main resolves it to models each session
-(`resolveDictationSlots` in `src/shared/dictation-presets.ts`), so a preset follows the lineup
+(`resolveDictationSlots` in `src/shared/dictation/dictation-presets.ts`), so a preset follows the lineup
 when it changes, and a model it no longer runs is replaced by a download, as on a first install.
 Each step up costs a bigger download for better text, and every preset transcribes in a fraction
 of real time on a CPU:

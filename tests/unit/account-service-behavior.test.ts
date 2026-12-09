@@ -24,7 +24,7 @@ import { dropInheritedAccountHomes, resetInheritedAccountHomes } from '../../src
 import type { AgentAdapter } from '../../src/main/agent/agent-adapter';
 import { runGlobalMigrations } from '../../src/main/db/migrations/global-schema';
 import { AgentAccountRepository } from '../../src/main/db/repositories/agent-account-repository';
-import type { AgentAccountsConfig } from '../../src/shared/agent-accounts';
+import type { AgentAccountsConfig } from '../../src/shared/agent/agent-accounts';
 import type { RateLimitWindow } from '../../src/shared/types';
 import type { HostSchedulingGap } from '../../src/main/pty/host/host-scheduling-gap';
 import { HOST_STDERR_SETTLE_MS } from '../../src/main/pty/host/pty-host-request-errors';

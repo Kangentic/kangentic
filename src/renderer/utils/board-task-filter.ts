@@ -1,5 +1,5 @@
 import type { Task } from '../../shared/types';
-import { parseTicketQuery, matchesTicketPrefix } from '../../shared/ticket-query';
+import { parseTicketQuery, matchesTicketPrefix } from '../../shared/board/ticket-query';
 
 /**
  * The board's search and filter, as one rule. The board and the Workflows
@@ -12,7 +12,7 @@ export interface BoardTaskFilter {
   labelFilters: ReadonlySet<string>;
   /** The query, trimmed and lowercased; empty matches every task. */
   normalizedSearch: string;
-  /** A `#<digits>` query filters by ticket number (prefix) instead of text. See src/shared/ticket-query.ts. */
+  /** A `#<digits>` query filters by ticket number (prefix) instead of text. See src/shared/board/ticket-query.ts. */
   ticketDigits: ReturnType<typeof parseTicketQuery>;
 }
 

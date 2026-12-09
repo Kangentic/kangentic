@@ -1,7 +1,7 @@
 /**
  * Task-template-variable parity guard (see .claude/rules/task-template-vars-parity.md).
  *
- * src/shared/task-template-vars.ts is the single declaration of the 12
+ * src/shared/templates/task-template-vars.ts is the single declaration of the 12
  * task-template keywords (auto_command + spawn_agent promptTemplate share it).
  * It drives the UI chip list (BoardManagerDialog.tsx), the main-process
  * resolver map (task-template-resolvers.ts), and the docs tables. This test
@@ -25,7 +25,7 @@ import {
   TEMPLATE_VARIABLE_PATTERN,
   templateVarsFor,
   templateUsesVar,
-} from '../../src/shared/task-template-vars';
+} from '../../src/shared/templates/task-template-vars';
 import { TASK_TEMPLATE_RESOLVERS, resolveTaskTemplateVars } from '../../src/main/agent/shared/task-template-resolvers';
 import { interpolateTaskTemplate } from '../../src/main/agent/shared/template-utils';
 import type { Task } from '../../src/shared/types';
@@ -510,7 +510,7 @@ describe('the Template variable menu is sourced from the catalog', () => {
   );
 
   it('renders the variable list by mapping one context of the shared catalog', () => {
-    expect(pickerSource).toMatch(/from '\.\.\/\.\.\/shared\/task-template-vars'/);
+    expect(pickerSource).toMatch(/from '\.\.\/\.\.\/shared\/templates\/task-template-vars'/);
     // One context of the catalog. The context filter is still the shared
     // declaration, and offering a keyword where it cannot resolve is the thing
     // `contexts` exists to prevent.

@@ -10,7 +10,7 @@ import { TaskRepository } from './db/repositories/task-repository';
 import { UsageHistoryRepository } from './db/repositories/usage-history-repository';
 import { markRecordSuspended, settleQueuedRecord } from './transition-engine/session-lifecycle';
 import { captureSessionMetrics, captureWorkflowAgentUsage } from './ipc/handlers/session-metrics';
-import { isWorkflowAgentSession } from '../shared/session-owner';
+import { isWorkflowAgentSession } from '../shared/sessions/session-owner';
 import { stopMetricsSnapshotTimer } from './ipc/handlers/metrics-snapshot-timer';
 import { stopAccounts } from './ipc/handlers/accounts';
 import { recordAbandonedLaunches } from './pty/abandoned-launches';

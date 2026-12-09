@@ -15,9 +15,9 @@ sources:
     title: renameCommandTerminal, setCommandTerminalLabel, endCommandTerminal
   - resource: src/main/ipc/helpers/command-terminal-leftovers.ts
   - resource: src/main/ipc/helpers/command-terminal-background-session.ts
-  - resource: src/shared/command-terminal-name.ts
-  - resource: src/shared/command-terminal-rail.ts
-  - resource: src/shared/command-terminal-panel.ts
+  - resource: src/shared/command-terminal/command-terminal-name.ts
+  - resource: src/shared/command-terminal/command-terminal-rail.ts
+  - resource: src/renderer/utils/command-terminal-panel.ts
     title: The panel's place per grid shape
   - resource: src/renderer/utils/folding-edge-drag.ts
   - resource: src/renderer/components/terminal/context-bar-fold.ts
@@ -31,7 +31,7 @@ sources:
   - resource: src/renderer/pop-out/roots/PopOutCommandTerminalRoot.tsx
   - resource: src/renderer/pop-out/surfaces/command-terminal-surface.tsx
   - resource: src/renderer/hooks/useCommandBar.ts
-  - resource: src/shared/terminal-input-content.ts
+  - resource: src/main/pty/terminal-input-content.ts
   - resource: src/renderer/components/layout/TitleBar.tsx
   - resource: src/renderer/components/layout/app-chrome.ts
     title: The app rail's edge, where the panel's layer starts
@@ -41,7 +41,7 @@ sources:
   - resource: src/main/ipc/helpers/command-terminal-browser.ts
     title: A terminal's browser ends with the terminal
   - resource: src/main/browser/command-terminal-browser-store.ts
-  - resource: src/shared/browser-owner.ts
+  - resource: src/shared/browser/browser-owner.ts
 ---
 # Command Terminal
 
@@ -238,7 +238,7 @@ neutral selected-row fill (blue is Add terminal's alone). A mark's click brings 
 is its row menu. The strip has no Stop and no Earlier.
 
 Width and fold are one global setting, `AppConfig.commandTerminalRail`, kept across projects and
-restarts (`src/shared/command-terminal-rail.ts`, `useCommandTerminalRail`). What the rail shows is
+restarts (`src/shared/command-terminal/command-terminal-rail.ts`, `useCommandTerminalRail`). What the rail shows is
 resolved from it: in a row too narrow for the saved width beside the terminals' grid at its 630px
 floor, the rail shows narrower, down to 200, and the saved width comes back when there is room.
 Nothing writes the narrowed width back. The panel and
@@ -411,7 +411,7 @@ SessionManager's own events, in main:
   task's conversation is not a terminal's.
 - **A row is listed only once someone used the terminal.** `Session.hasUserInput` is set in main
   from the input's content. The pty host judges it (`writeCarriesUserContent`,
-  `src/shared/terminal-input-content.ts`, on a `'user'` write, whether it came on a renderer's own
+  `src/main/pty/terminal-input-content.ts`, on a `'user'` write, whether it came on a renderer's own
   port or from main) and reports it as a `userInput` event (the first at once, later ones
   throttled, see [Output streaming](../sessions/output-streaming.md)), which main turns into
   `markUserInput`; a `TerminalSubmit.submitContent` paste calls `markUserInput` directly: a keystroke, a
@@ -973,7 +973,7 @@ windows is reconciled to the current project's live Command Terminal sessions on
 `command-window-reconcile.ts`).
 
 The place is kept per grid shape (`AppConfig.commandTerminalPanelByShape`,
-`src/shared/command-terminal-panel.ts`): one terminal, two side by side, and three or four,
+`src/renderer/utils/command-terminal-panel.ts`): one terminal, two side by side, and three or four,
 which share a place because both are two columns by two rows with the same minimum, so a fourth
 terminal never moves the panel. The shape comes from how many terminals the panel tiles; Expand
 is transient and never switches places. It was one place shared by every count, and that shipped
@@ -1037,7 +1037,7 @@ and the Running row's menu, the green `BrowserAliveGlobe` after a Running row's 
 mark's corner (red, with its own tip, while the page has stopped, from main's `browser:crashedSurfaces`
 push), the Monitor row's globe, and pop out, to a window named for the terminal as a task's
 is for its task (`PopOutSurfaceRoot.tsx`). It is keyed by the slot's owner key,
-`command-terminal::<projectId>::<slot>` (`src/shared/browser-owner.ts`), in the same session-store
+`command-terminal::<projectId>::<slot>` (`src/shared/browser/browser-owner.ts`), in the same session-store
 sets a task uses. The key carries the project because the sets are flat and the pane outlives a
 project switch, and the slot rather than the session because a branch switch or a resume in place
 respawns the slot under a new id.

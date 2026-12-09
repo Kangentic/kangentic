@@ -15,10 +15,10 @@ sources:
   - resource: src/main/agent/mcp-http/browser-tools.ts
   - resource: src/main/window-open-policy.ts
   - resource: src/main/permission-policy.ts
-  - resource: src/shared/browser-partition.ts
-  - resource: src/shared/external-url.ts
-  - resource: src/shared/browser-pane-guest-shortcuts.ts
-  - resource: src/shared/keyboard-combo-match.ts
+  - resource: src/shared/browser/browser-partition.ts
+  - resource: src/shared/browser/external-url.ts
+  - resource: src/shared/browser/browser-pane-guest-shortcuts.ts
+  - resource: src/shared/keybindings/keyboard-combo-match.ts
   - resource: src/renderer/window-manager/bridge/useBrowserPaneRequestBridge.ts
   - resource: src/main/index.ts
     title: web-contents-created handler
@@ -41,7 +41,7 @@ sources:
   - resource: src/preload/passkey-conditional-shim.ts
   - resource: src/main/browser/cdp/drive-tier-context.ts
   - resource: src/main/browser/guest-crash-state.ts
-  - resource: src/shared/browser-crash.ts
+  - resource: src/shared/browser/browser-crash.ts
   - resource: src/main/browser/browser-lane-handoff.ts
   - resource: src/main/browser/browser-pane-detach.ts
   - resource: src/main/browser/pop-out-link-relay.ts
@@ -49,13 +49,13 @@ sources:
   - resource: src/main/browser/jar-seeder.ts
   - resource: src/main/browser/cookie-seed.ts
   - resource: src/main/browser/loopback-host.ts
-  - resource: src/shared/zoom-steps.ts
+  - resource: src/shared/browser/zoom-steps.ts
   - resource: src/main/browser/browser-automation-config.ts
   - resource: src/main/browser/dev-server-error.ts
   - resource: src/main/browser/command-terminal-browser-store.ts
   - resource: src/main/browser/no-caller-refusal.ts
   - resource: src/main/ipc/helpers/command-terminal-browser.ts
-  - resource: src/shared/browser-owner.ts
+  - resource: src/shared/browser/browser-owner.ts
   - resource: src/renderer/hooks/useBrowserMouseNavigation.ts
   - resource: src/renderer/utils/browser-navigation-registry.ts
 ---
@@ -92,7 +92,7 @@ The webview is hardened in `src/main/index.ts`:
     window on the guest's own session, and denies every other scheme. See decisions 10 to 12.
     The popup is a plain `'window'`, so this handler's guest setup never reaches it.
     `hardenWebviewPopupWindow` gives it its own `zoom-changed` handler (the guest's wheel step,
-    `wheelZoomTarget` in `src/shared/zoom-steps.ts`), Ctrl/Cmd `=` `-` `0` and F5 / Ctrl+R, and
+    `wheelZoomTarget` in `src/shared/browser/zoom-steps.ts`), Ctrl/Cmd `=` `-` `0` and F5 / Ctrl+R, and
     `zoomMode: 'isolated'` like the guest.
   - `installEmbeddedBrowserSessionPolicy` (`browser/guest-session-policy.ts`) sets
     `setPermissionRequestHandler` AND `setPermissionCheckHandler`, both reading
@@ -112,23 +112,23 @@ The webview is hardened in `src/main/index.ts`:
     composition. The guard spans the
     whole burst including its quiet tail, so a back-to-back agent run holds it continuously.
     Outside a drive it also takes Select element and Draw (`guestShortcutFor`,
-    `src/shared/browser-pane-guest-shortcuts.ts`): a key typed into the guest never reaches the
+    `src/shared/browser/browser-pane-guest-shortcuts.ts`): a key typed into the guest never reaches the
     host document, so the pane's own bindings cannot see one, and right after a click in the
     page the tools would not answer their keys. The page never gets the key, and the pane hosting
     the guest runs the action (`browser:paneShortcut`). That costs a page its own use of the two
     keys: a web terminal that copies on `Ctrl+Shift+C` does not get it while its page has focus.
     Undo and Send stay with the page, whose text fields use `Ctrl/Cmd+Z` and `Ctrl/Cmd+Enter`.
-    The match is the renderer's own (`keyStateMatchesCombo`, `src/shared/keyboard-combo-match.ts`),
+    The match is the renderer's own (`keyStateMatchesCombo`, `src/shared/keybindings/keyboard-combo-match.ts`),
     plus one rule: the other primary modifier must be up.
 - Non-webview contents (the main window, and any pop-out window) get a `setWindowOpenHandler`
-  too: always deny the popup, and route an allowed URL (`src/shared/external-url.ts`'s
+  too: always deny the popup, and route an allowed URL (`src/shared/browser/external-url.ts`'s
   `EXTERNAL_OPEN_SCHEMES`) out to the OS default browser instead. This is what stops a
   `window.open()` call - including the one xterm's OSC-8 link fallback used to trigger - from
   spawning a bare, chrome-less `BrowserWindow`.
 
 The webview runs in its own renderer process. The host renderer cannot reach into it; the only channel is `webview.executeJavaScript()` (used by the Select element picker and the annotation layer) and the navigation/capture APIs.
 
-**Cookie isolation:** the webview partition is keyed PER TASK via `browserPartitionForTask(projectId, taskId)` in `src/shared/browser-partition.ts` (returns `persist:kng-<projectId>-<taskId>`, ids hyphen-stripped). Keyed by the TASK, not the worktree path, so the jar follows the task through any relocate/rename/Done round-trip - the path can change, the id cannot. Browser cookies are scoped to HOST not port, so two tasks running dev servers on `localhost:4200` and `:4300` would clobber each other's `localhost` session under one shared jar - therefore each task gets its own persistent jar for loopback hosts (`localhost`, `*.localhost`, `127.0.0.0/8`, `::1`), while a per-project identity jar (`persist:kng-<projectId>-identity`) shares the non-loopback (IdP) login across tasks (decision 33). The names are self-describing so the sweep and the clear-storage pass parse a jar back to its project + task. The renderer (`<webview partition>`) and the main process (lane, seeder, clear-storage) derive the same name from the same ids. The legacy single jar `BROWSER_PARTITION` (`persist:kangentic-browser`) remains for the no-project fallback and is also wiped by **Clear browser data**. A project's Command Terminals share one jar, `persist:kng-<projectId>-terminals` (decision 43): every jar consumer asks `browserPartitionForOwner(projectId, ownerKey)`, which maps a Command Terminal owner key to it and a task id to the task's own.
+**Cookie isolation:** the webview partition is keyed PER TASK via `browserPartitionForTask(projectId, taskId)` in `src/shared/browser/browser-partition.ts` (returns `persist:kng-<projectId>-<taskId>`, ids hyphen-stripped). Keyed by the TASK, not the worktree path, so the jar follows the task through any relocate/rename/Done round-trip - the path can change, the id cannot. Browser cookies are scoped to HOST not port, so two tasks running dev servers on `localhost:4200` and `:4300` would clobber each other's `localhost` session under one shared jar - therefore each task gets its own persistent jar for loopback hosts (`localhost`, `*.localhost`, `127.0.0.0/8`, `::1`), while a per-project identity jar (`persist:kng-<projectId>-identity`) shares the non-loopback (IdP) login across tasks (decision 33). The names are self-describing so the sweep and the clear-storage pass parse a jar back to its project + task. The renderer (`<webview partition>`) and the main process (lane, seeder, clear-storage) derive the same name from the same ids. The legacy single jar `BROWSER_PARTITION` (`persist:kangentic-browser`) remains for the no-project fallback and is also wiped by **Clear browser data**. A project's Command Terminals share one jar, `persist:kng-<projectId>-terminals` (decision 43): every jar consumer asks `browserPartitionForOwner(projectId, ownerKey)`, which maps a Command Terminal owner key to it and a task id to the task's own.
 
 ### Capture and prompt payload
 
@@ -220,7 +220,7 @@ Shipped MCP tools let an agent drive THIS pane: screenshot, click, type, keypres
 - **Opening and closing the pane:** an agent opens its OWN task's pane (or its own Command Terminal's) with `kangentic_browser_open_pane` and puts panes away with `kangentic_browser_close_pane`, so hitting `no-pane-open` is no longer a dead end that forces it to stop and ask the user. Pane open state is renderer-owned (`browserOpenTasks`) while the MCP server is main-process, so this crosses the process boundary: `src/main/browser/browser-pane-opener.ts` validates every precondition in main (the open project, the per-project `browser.enabled` gate, the task row, the URL), pushes `BROWSER_PANE_OPEN_REQUEST` / `BROWSER_PANE_CLOSE_REQUEST` fire-and-forget, and then awaits the PANE REGISTRY rather than an acknowledgement. A close also closes the task's detached Browser window, if one is open, after that push: closing the window docks it back, so the flag has to be cleared first. That is deliberate: a reply saying "I set the flag" would not mean the pane is driveable, whereas a registered live guest does. The renderer half is `useBrowserPaneRequestBridge` (mounted by `WindowLayer`'s `BoardBridges`), which sets the pane's open flag first (for an `own-work` call on a pane not yet open, the HOLD instead, so the pane mounts behind the terminal; `applyAgentPaneOpen`, decision 46) and then, when nothing hosts the pane, mounts the task's detail window born parked (`openWindow({ parked: true })`), so the pane mounts with its host rather than changing tree shape one commit later. The push carries the call's `purpose`, and on the warm path an `own-work` call sends none. It never shows, raises or focuses a window and never reaches `setDetailTaskId` or `requestOpen`: a user's own click on the card later un-parks that window with the same guest. A task that has not reached the board yet is waited for, for as long as main waits on the pane. Opening seeds the task's URL sidecar first, because a pane with no URL renders the empty state and registers no guest at all. See [Browser panes](../../integrations/mcp-server/browser-panes.md#browser-automation-tool-surface-kangentic_browser_) for the tools' arguments and scoping.
 - **Registration:** the renderer registers each open pane's guest webContents id (`webview.getWebContentsId()`) with the main process on `dom-ready`, via `BROWSER_PANE_REGISTER` / `BROWSER_PANE_UNREGISTER` IPC, and unregisters that same guest id on unmount. The main-process pane registry (`src/main/browser/browser-pane-registry.ts`) mints a surface HANDLE per guest (`pane_<8hex>`; a lane's is `lane_<8hex>`) and records the guest's taskId and owning agent session beside it, so the tools target one tab per handle for that tab's whole life: re-registering the same guest (a `/clear` rotates the owning session) updates the owner in place and keeps the handle, a different guest always gets a new one, and a handle whose guest is gone answers `surface-gone` naming the replacement (see decision 34). Main also tracks the guest's own `destroyed` / `did-navigate` so the registry stays honest across a hard reload. The tracked URL is a fallback, not the reported value: `kangentic_browser_list_panes` reads each pane's URL live from the guest, because `did-navigate` never fires for same-document navigation and a dev server's SPA routing, `pushState`, and fragment changes would otherwise leave the cache reporting a URL the pane had left. The cache is used only when the guest is gone or has no URL to report yet.
 - **Driving (in-process):** the driver (`src/main/browser/browser-pane-driver.ts`) resolves the target, attaches Chrome DevTools Protocol to the guest webContents, and runs the shared CDP helpers in `src/main/browser/cdp/` (the same content-agnostic driver the dev inspection bridge uses through a compat shim). No HTTP bridge, no lockfile: the pane is in the same process as the MCP server. Only the `interact`, `navigate` and `eval` tiers take the pane: they raise the agent-input signal and arm the passkey guard. An `observe` call takes no veil, pointer block, key routing or arm, and `assertMayActOnPage` refuses an input or scroll send inside one (decision 50, and [which tools lock the pane](../../integrations/mcp-server/browser-panes.md#which-tools-lock-the-pane)). Debuggers detach synchronously on `before-quit`.
-- **Command Terminals:** each one has this pane too, keyed by its owner key `command-terminal::<projectId>::<slot>` (`src/shared/browser-owner.ts`) in every place a task id keys a task's. Its agent's MCP URL names its session, which resolves to its slot (`resolveMcpCaller`), so it drives its own pane and never a task's by default. The pane never renders inside the Command Terminal panel, which unmounts on every hide: `CommandTerminalBrowserHost` keeps it mounted and lays it over the slot the window draws, hiding it at `opacity: 0` while no slot shows it (decision 43). Its layout is saved per project and slot (`command-terminal-browser-store.ts`), and main closes its pane, pop-out and lane when the terminal ends (`ipc/helpers/command-terminal-browser.ts`). See [Command Terminal](../renderer/command-terminal.md#browser-pane).
+- **Command Terminals:** each one has this pane too, keyed by its owner key `command-terminal::<projectId>::<slot>` (`src/shared/browser/browser-owner.ts`) in every place a task id keys a task's. Its agent's MCP URL names its session, which resolves to its slot (`resolveMcpCaller`), so it drives its own pane and never a task's by default. The pane never renders inside the Command Terminal panel, which unmounts on every hide: `CommandTerminalBrowserHost` keeps it mounted and lays it over the slot the window draws, hiding it at `opacity: 0` while no slot shows it (decision 43). Its layout is saved per project and slot (`command-terminal-browser-store.ts`), and main closes its pane, pop-out and lane when the terminal ends (`ipc/helpers/command-terminal-browser.ts`). See [Command Terminal](../renderer/command-terminal.md#browser-pane).
 - **Gating:** the global **Browser automation** settings tab (master enable + per-capability switches: interaction, navigation, eval, restrict-to-localhost) is read live per tool call. `eval` is off by default. See [Browser panes](../../integrations/mcp-server/browser-panes.md#browser-automation-tool-surface-kangentic_browser_) and `.claude/rules/browser-automation-driver.md`.
 
 ## Cross-platform notes

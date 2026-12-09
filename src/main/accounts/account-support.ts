@@ -5,7 +5,7 @@
  */
 
 import type { RateLimitWindow } from '../../shared/types';
-import type { AgentUsageWindowShape } from '../../shared/agent-accounts';
+import type { AgentUsageWindowShape } from '../../shared/agent/agent-accounts';
 import type { ExecRunFailure } from '../utility-process/off-main-exec';
 
 /**

@@ -1,10 +1,10 @@
 import { identifyWarpUserSetupFailure } from './startup-failure';
-import type { UserSetupMatch } from '../../../../shared/user-configuration-error';
+import type { UserSetupMatch } from '../../../../shared/error-reporting/user-configuration-error';
 import { WarpDetector } from './version-detector';
 import { writeWarpMcpConfig } from './mcp-config';
 import { cliPathForTarget } from '../../shared/cli-target';
 import { interpolateTemplate } from '../../shared/template-utils';
-import { quoteArg, isUnixLikeShell } from '../../../../shared/paths';
+import { quoteArg, isUnixLikeShell } from '../../../shared/paths';
 import type { AgentAdapter, AgentInfo, DetectOptions, SpawnCommandOptions } from '../../agent-adapter';
 import type {
   AgentCapabilities,

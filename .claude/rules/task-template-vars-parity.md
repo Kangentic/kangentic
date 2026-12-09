@@ -1,6 +1,6 @@
 ---
 paths:
-  - "src/shared/task-template-vars.ts"
+  - "src/shared/templates/task-template-vars.ts"
   - "src/main/agent/shared/task-template-resolvers.ts"
   - "src/main/agent/shared/template-utils.ts"
   - "src/main/ipc/helpers/agent-spawn.ts"
@@ -23,7 +23,7 @@ empty for the ~99% of tasks with no per-task override, instead of falling throug
 project's configured default. Every automated Code Review auto-command silently ran with no base
 ref for over a week before anyone noticed.
 
-The fix is one source of truth: `src/shared/task-template-vars.ts` (`TASK_TEMPLATE_VAR_NAMES` /
+The fix is one source of truth: `src/shared/templates/task-template-vars.ts` (`TASK_TEMPLATE_VAR_NAMES` /
 `TASK_TEMPLATE_VARS`) declares the keywords once; `src/main/agent/shared/task-template-resolvers.ts`
 (`TASK_TEMPLATE_RESOLVERS`, a `Record<TaskTemplateVarName, ...>`) resolves each one exactly once;
 the UI chips render from the shared catalog; and both docs tables are checked against it.
@@ -33,7 +33,7 @@ the UI chips render from the shared catalog; and both docs tables are checked ag
 When you add, rename, or remove a task-template keyword:
 
 1. **Catalog:** add/rename/remove the entry in `TASK_TEMPLATE_VAR_NAMES` and `TASK_TEMPLATE_VARS`
-   (`src/shared/task-template-vars.ts`). This is the only hand-edited list.
+   (`src/shared/templates/task-template-vars.ts`). This is the only hand-edited list.
 2. **Resolver:** add/rename/remove the matching key in `TASK_TEMPLATE_RESOLVERS`
    (`src/main/agent/shared/task-template-resolvers.ts`). The `Record<TaskTemplateVarName, ...>`
    shape makes a missing resolver a `tsc` failure, not a silent gap.
@@ -85,7 +85,7 @@ When you add, rename, or remove a task-template keyword:
 
 The task-template keyword system (`auto_command` and `spawn_agent` `promptTemplate`) and its two
 enumerating surfaces (the Automation tab's chip list, and the two docs tables). The Shortcut
-command template system (`src/shared/template-vars.ts`, `{{cwd}}` / `{{branchName}}` /
+command template system (`src/renderer/utils/template-vars.ts`, `{{cwd}}` / `{{branchName}}` /
 `{{taskTitle}}` / `{{projectPath}}`) is a separate, unrelated system and out of scope. The general
 `interpolateTemplate` used by `send_command` / `run_script` / `webhook` keeps its own (unscoped,
 literal-passthrough) behavior and is not governed by the drop-and-collapse rule above.

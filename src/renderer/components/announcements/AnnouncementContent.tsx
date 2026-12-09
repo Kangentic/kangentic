@@ -2,7 +2,7 @@ import { useLingui } from '@lingui/react/macro';
 import { MarkdownRenderer } from '../MarkdownRenderer';
 import { QrImage } from '../QrImage';
 import { ExternalLinkButton } from '../ExternalLinkButton';
-import type { Announcement, AnnouncementLink } from '../../../shared/announcements';
+import type { Announcement, AnnouncementLink } from '../../../shared/release/announcements';
 
 function AnnouncementLinkButton({ link }: { link: AnnouncementLink }) {
   return <ExternalLinkButton label={link.label} url={link.url} testId="announcement-link" />;

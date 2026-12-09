@@ -11,7 +11,7 @@
  * Tier: Unit (vitest, pure function).
  */
 import { describe, it, expect } from 'vitest';
-import { encodeTerminalKey, type TerminalKeyInput } from '../../src/shared/terminal-key-encoding';
+import { encodeTerminalKey, type TerminalKeyInput } from '../../src/main/browser/terminal-key-encoding';
 
 function key(overrides: Partial<TerminalKeyInput> & { key: string }): TerminalKeyInput {
   return { control: false, alt: false, meta: false, shift: false, ...overrides };

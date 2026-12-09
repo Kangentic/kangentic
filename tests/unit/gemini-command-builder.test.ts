@@ -10,7 +10,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { quoteArg } from '../../src/shared/paths';
+import { quoteArg } from '../../src/main/shared/paths';
 import { GeminiCommandBuilder } from '../../src/main/agent/adapters/gemini';
 import { GEMINI_BACKGROUND_COMMAND_SPEC, removeHooks } from '../../src/main/agent/adapters/gemini/hook-manager';
 import { backgroundShellHintSpecOf } from '../../src/main/agent/shared/background-command-hooks';

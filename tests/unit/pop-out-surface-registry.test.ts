@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { POP_OUT_SURFACES } from '../../src/shared/pop-out';
+import { POP_OUT_SURFACES } from '../../src/shared/pop-out/pop-out';
 import { IPC } from '../../src/shared/ipc-channels';
 
 /**
@@ -175,7 +175,7 @@ describe('pop-out surface registry', () => {
 
     expect(
       rendererKinds.sort(),
-      `POP_OUT_SURFACES (src/shared/pop-out.ts) kinds must match the kinds declared across ` +
+      `POP_OUT_SURFACES (src/shared/pop-out/pop-out.ts) kinds must match the kinds declared across ` +
       `src/renderer/pop-out/surfaces/*-surface.tsx. shared=[${sharedKinds.join(',')}] renderer=[${rendererKinds.sort().join(',')}]`,
     ).toEqual(sharedKinds);
 

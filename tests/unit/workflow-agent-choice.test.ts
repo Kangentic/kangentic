@@ -1,5 +1,5 @@
 /**
- * The Workflow agent's one rule (`src/shared/workflow-agent-choice.ts`), read by
+ * The Workflow agent's one rule (`src/shared/workflows/workflow-agent-choice.ts`), read by
  * the Workflows view's pane and main's start alike: nothing starts until an
  * agent that can be a workflow's agent is chosen, with a model when its CLI
  * takes one. There is no fallback to the project's default agent, which is what
@@ -7,7 +7,7 @@
  * at low.
  */
 import { describe, it, expect } from 'vitest';
-import { workflowAgentChoice, workflowAgentSetupGap } from '../../src/shared/workflow-agent-choice';
+import { workflowAgentChoice, workflowAgentSetupGap } from '../../src/shared/workflows/workflow-agent-choice';
 
 const claude = { name: 'claude', found: true, supportsWorkflowAgent: true, capabilities: { supportsModelOverride: true } };
 const answerOnly = { name: 'codex', found: true, supportsWorkflowAgent: false, capabilities: { supportsModelOverride: true } };

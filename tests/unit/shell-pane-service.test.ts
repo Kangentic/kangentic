@@ -28,7 +28,7 @@ import {
   isCommandTerminalSession,
   isShellPaneSession,
   shellPaneOwnerMatches,
-} from '../../src/shared/session-owner';
+} from '../../src/shared/sessions/session-owner';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
 import type { Session, SpawnSessionInput } from '../../src/shared/types';
 

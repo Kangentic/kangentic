@@ -26,7 +26,7 @@ sources:
 
 List all session records for a task with metadata: start/end times, exit codes, suspension reasons, cost, token counts, and duration.
 
-A resume is a new record that reports the conversation's running total, so each record's cost and runtime are its own share (`legDeltas`, `src/shared/leg-deltas.ts`) and the records add up to `kangentic_get_task_stats`. A record that reported no usage has no share and reads as no cost and no runtime. The structured data also carries each record's running reading as `cumulativeCost` and `cumulativeDurationMs`.
+A resume is a new record that reports the conversation's running total, so each record's cost and runtime are its own share (`legDeltas`, `src/main/usage-stats/leg-deltas.ts`) and the records add up to `kangentic_get_task_stats`. A record that reported no usage has no share and reads as no cost and no runtime. The structured data also carries each record's running reading as `cumulativeCost` and `cumulativeDurationMs`.
 
 Each record's `cwd` is where the agent worked, and `location` says which machine that is. On a project on an SSH host it is the host's path, `localCwd` holds this computer's stand-in, and `eventsLocation: 'local'` says the record's events are held on this computer.
 

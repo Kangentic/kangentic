@@ -5,7 +5,7 @@ import {
   RESERVED_AUTOMATION_KEYS,
   automationFieldUnavailableReason,
   isTypeOfferedOnTrigger,
-} from '../../src/shared/automation-manifest';
+} from '../../src/shared/automations/automation-manifest';
 import type { AutomationType } from '../../src/shared/types';
 import { englishText } from '../../src/shared/i18n/english';
 

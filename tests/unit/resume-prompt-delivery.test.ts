@@ -6,7 +6,7 @@
  * read as an option, or cut off by cmd.exe's 8,191-character line; a prompt
  * that is typed when it could ride only loses the cheaper path.
  *
- * Also pins `quoteArgKeepsNewlines` (src/shared/paths.ts), the shell half of
+ * Also pins `quoteArgKeepsNewlines` (src/main/shared/paths.ts), the shell half of
  * that decision, and holds it to what `quoteArg(..., { multiline: true })`
  * really does, so the two cannot drift apart.
  *
@@ -22,7 +22,7 @@ import {
 } from '../../src/main/transition-engine/resume-prompt-delivery';
 import { commandLineLength } from '../../src/main/agent/shared/prompt-budget';
 import type { ShimLaunchStrategy } from '../../src/main/agent/shared/shim-launch';
-import { quoteArg, quoteArgKeepsNewlines } from '../../src/shared/paths';
+import { quoteArg, quoteArgKeepsNewlines } from '../../src/main/shared/paths';
 
 type RidesInput = Parameters<typeof resumePromptRidesCommandLine>[0];
 

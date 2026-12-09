@@ -9,7 +9,7 @@ import chimeUrl from '../assets/sounds/chime.wav?url';
 import fallUrl from '../assets/sounds/fall.wav?url';
 import riseUrl from '../assets/sounds/rise.wav?url';
 import tickUrl from '../assets/sounds/tick.wav?url';
-import { type BUILT_IN_SOUNDS, EVENT_SOUND_MAX_MS, effectiveNotificationConfig, resolveEventSound } from '../../shared/notification-settings';
+import { type BUILT_IN_SOUNDS, EVENT_SOUND_MAX_MS, effectiveNotificationConfig, resolveEventSound } from '../../shared/notifications/notification-settings';
 import type { NotificationConfig, NotificationEventKey, NotificationSound } from '../../shared/types';
 import { useConfigStore } from '../stores/config-store';
 

@@ -37,7 +37,7 @@ import { isRemoteLinkRefusal, reportPreflightFailure, resetLaunchReports } from 
 import { AgentCwdMissingError } from '../../src/main/pty/spawn/pty-spawn';
 import { AgentCommandTooLongError } from '../../src/main/pty/spawn/agent-start-refused';
 import { HostUnreachableError } from '../../src/main/remote/link/host-unreachable-error';
-import { isUserConfigurationError } from '../../src/shared/user-configuration-error';
+import { isUserConfigurationError } from '../../src/shared/error-reporting/user-configuration-error';
 import { EXPECTED_FAILURE_NAMES, isReported } from '../../src/main/analytics/handled-report';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
 import type { Task } from '../../src/shared/types';

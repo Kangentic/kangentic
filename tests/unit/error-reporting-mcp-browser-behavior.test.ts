@@ -130,7 +130,7 @@ import { attachDebugger, getDeviceMetrics, isDebuggerAttached, SCREENSHOT_TIMEOU
 import { captureScreenshotWithBudget } from '../../src/main/browser/cdp/screenshot';
 import { noteWake, resetWakeClockForTests } from '../../src/main/browser/wake-clock';
 import { noteCpuSpeedLimit, resetCpuSpeedLimitForTests } from '../../src/main/browser/cpu-speed-limit';
-import { RefusalError } from '../../src/shared/refusal';
+import { RefusalError } from '../../src/shared/error-reporting/refusal';
 import { runHandler } from '../../src/main/agent/mcp-http/handler-helpers';
 import type { CommandContext } from '../../src/main/agent/commands/types';
 import {

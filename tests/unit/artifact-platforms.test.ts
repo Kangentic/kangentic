@@ -24,7 +24,7 @@ import {
   findLinks,
   isPrivateHost,
   parseArtifactUrl,
-} from '../../src/shared/artifact-platforms';
+} from '../../src/shared/artifacts/artifact-platforms';
 import { ARTIFACT_PLATFORM_MARKS } from '../../src/renderer/components/artifact-platform-marks';
 
 const NOTION_ID = '1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d';

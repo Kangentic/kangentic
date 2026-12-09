@@ -6,13 +6,13 @@ tags: [workflows, agent, planning, mcp]
 sources:
   - resource: src/main/workflows/workflow-agent.ts
   - resource: src/main/workflows/workflow-agent-prompt.ts
-  - resource: src/shared/workflow-agent-prompt.ts
+  - resource: src/shared/workflows/workflow-agent-prompt.ts
     title: DEFAULT_WORKFLOW_AGENT_PROMPT
   - resource: src/main/workflows/workflow-agent-record.ts
   - resource: src/main/workflows/workflow-agent-effort.ts
-  - resource: src/shared/workflow-agent-choice.ts
+  - resource: src/shared/workflows/workflow-agent-choice.ts
     title: workflowAgentSetupGap
-  - resource: src/shared/workflow-agent-first-open.ts
+  - resource: src/shared/workflows/workflow-agent-first-open.ts
     title: awaitsFirstAgent
 ---
 # Workflow agent
@@ -39,7 +39,7 @@ The `workflows.*` and `automation.*` keys, with their types and defaults, are li
 
 ## The planning session
 
-**The workflow agent is a transient session carrying `workflowId`** (`src/shared/session-owner.ts`).
+**The workflow agent is a transient session carrying `workflowId`** (`src/shared/sessions/session-owner.ts`).
 Transient keeps it out of everything a task session drives: `sessions.task_id` is a foreign key to
 tasks, so its conversation is recorded on the workflow instead (`agent_name`, `agent_session_id`).
 `isCommandTerminalSession` keeps it out of what a Command Terminal has: the title-bar count, the
@@ -77,13 +77,13 @@ with `kangentic_get_workflow` before it saves anything, because a save replaces 
 It is not resumed at boot; the view's pane opens it. An open on a workflow with tasks and no agent ever
 recorded (`agent_name` null) starts nothing and answers `startsOnRequest`; the pane's Ask for
 changes starts it through the Resume path, so arrival never holds the plan. The rule is
-`awaitsFirstAgent` (`src/shared/workflow-agent-first-open.ts`), which the pane also reads from
+`awaitsFirstAgent` (`src/shared/workflows/workflow-agent-first-open.ts`), which the pane also reads from
 the picker's summary to open folded to its strip on that workflow, without writing its own
 collapse, and to keep its setup state from promising a start when Settings closes.
 
 ## Columns and the Wait rule
 
-The first message's default is `DEFAULT_WORKFLOW_AGENT_PROMPT` (`src/shared/workflow-agent-prompt.ts`),
+The first message's default is `DEFAULT_WORKFLOW_AGENT_PROMPT` (`src/shared/workflows/workflow-agent-prompt.ts`),
 which a user can replace with `workflows.agentPrompt`. Its `{{columns}}` keyword
 (`describeColumnsForPlanning`, `src/main/workflows/workflow-agent-prompt.ts`) prints one line per
 column between To Do and Done. Each line ends with a Wait clause (#1333), read from the column's
@@ -113,7 +113,7 @@ with `kangentic_list_columns` before it routes a task onto it. Without this, a t
 project's board was routed with none of that board's purposes, and a task that drew nothing stopped
 in a column for design work (#1375).
 
-The routing rule itself is `WORKFLOW_ROUTE_RULE` (`src/shared/workflow-route-rule.ts`). The prompt
+The routing rule itself is `WORKFLOW_ROUTE_RULE` (`src/shared/workflows/workflow-route-rule.ts`). The prompt
 and the `skip` field of the MCP planning tools carry the same text, so a task's own agent planning
 over MCP reads the rule the in-app planner reads.
 

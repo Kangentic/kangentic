@@ -1,6 +1,6 @@
 ---
 paths:
-  - "src/shared/xterm-unicode11.ts"
+  - "src/shared/terminal/xterm-unicode11.ts"
   - "src/renderer/hooks/useTerminal.ts"
   - "src/main/pty/buffer/headless-frame.ts"
   - "src/main/pty/virtual-screen.ts"
@@ -27,7 +27,7 @@ disagreeing on a width diverge worse than both being wrong together.
 ## The rule
 
 - **Every `new Terminal(`** (from `@xterm/xterm` or `@xterm/headless`) calls
-  `activateUnicode11(terminal)` from `src/shared/xterm-unicode11.ts` immediately after
+  `activateUnicode11(terminal)` from `src/shared/terminal/xterm-unicode11.ts` immediately after
   construction, before any `write()` or `open()`. Both of the helper's lines are required:
   `loadAddon` alone only registers the provider (the terminal stays on V6), and the
   `unicode.activeVersion = '11'` switch requires `allowProposedApi: true` in the constructor

@@ -30,7 +30,7 @@ import { isRemoteLinkRefusal, preflightTagsOf, resetLaunchReports } from '../../
 import { processNotStartedError } from '../../src/main/pty/host/root-pid-gate';
 import { HOST_STDERR_SETTLE_MS, PtyHostExitedError, PtyHostTimeoutError, noteTimeoutFacts, type PtyHostLateAnswer } from '../../src/main/pty/host/pty-host-request-errors';
 import { fromPtyHostError, toPtyHostError } from '../../src/main/pty/host/protocol';
-import { buildSpawnClearPrelude } from '../../src/shared/paths';
+import { buildSpawnClearPrelude } from '../../src/main/shared/paths';
 import { HOST_NOT_CONNECTED_SENTENCE, HOST_UNREACHABLE_ERROR_NAME, HostUnreachableError } from '../../src/main/remote/link/host-unreachable-error';
 import { parseWslShellSpec } from '../../src/main/pty/process-tag/task-process-tag';
 import { SPAWN_REFUSED_LIVE_CODE, SPAWN_REFUSED_RETIRING_CODE } from '../../src/main/remote/protocol/messages';

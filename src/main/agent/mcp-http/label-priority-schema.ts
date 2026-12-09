@@ -4,7 +4,7 @@
  * them hardcodes a scale the user can change.
  */
 import { z } from 'zod/v4';
-import { describeLabelPalette, HEX_LABEL_COLOR } from '../../../shared/label-palette';
+import { describeLabelPalette, HEX_LABEL_COLOR } from '../../../shared/board/label-palette';
 
 /** One label: a plain name, or a name with a hex color from the palette. */
 export const LABEL_ENTRY_SCHEMA = z.union([

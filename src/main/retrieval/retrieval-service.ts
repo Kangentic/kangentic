@@ -38,10 +38,10 @@ import { resolveProjectDefaultBaseBranch } from '../ipc/helpers/default-base-bra
 import { graphService } from './graph-facade';
 import {
   NO_SOURCE, sourceStatusOf, sumIndexCounts, summaryStatusOf, waitingCorporaOf, type SummaryActivity,
-} from '../../shared/index-summary';
+} from '../../shared/retrieval/index-summary';
 import { createSummaryScheduler } from './summary/summary-scheduler';
 import { resolveAnswerRun } from './answer-run';
-import { codeSweepPlan, taskSummariesOn, type CodeSweepPlan } from '../../shared/answer-agent';
+import { codeSweepPlan, taskSummariesOn, type CodeSweepPlan } from '../../shared/retrieval/answer-agent';
 import { withAnswerRunDirectory } from '../agent/shared/answer-run-directory';
 import { startRecordedCall } from '../background-calls/record-background-call';
 import { backgroundCallSink } from '../ipc/helpers/background-call-sink';
@@ -49,8 +49,8 @@ import { embedEngine } from './embedder/embed-engine';
 import { resolveEmbeddingModel, type EmbeddingModelDef } from './embedder/embedding-config';
 import { isEmbeddingModelPresent, downloadEmbeddingModel } from './embedder/embedding-model';
 import { isLocalEmbeddingSupported } from './embedder/embedding-runtime-support';
-import { requiresUserInteraction } from '../../shared/activity-state';
-import { isRuntimeDefect } from '../../shared/handled-error-copy';
+import { requiresUserInteraction } from '../../shared/activity-engine/activity-state';
+import { isRuntimeDefect } from '../../shared/error-reporting/handled-error-copy';
 import { createChokepointReporter } from '../analytics/handled-report';
 import type { IpcContext } from '../ipc/ipc-context';
 import type { Embedder } from './types';

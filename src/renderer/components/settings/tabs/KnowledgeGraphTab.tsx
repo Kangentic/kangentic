@@ -10,11 +10,11 @@ import { settingProps } from '../settings-registry';
 import { useConfigStore } from '../../../stores/config-store';
 import { useToastStore } from '../../../stores/toast-store';
 import { ConfirmDialog } from '../../dialogs/ConfirmDialog';
-import { agentJobChoice, answerSetupGap, taskSummariesOn } from '../../../../shared/answer-agent';
+import { agentJobChoice, answerSetupGap, taskSummariesOn } from '../../../../shared/retrieval/answer-agent';
 import { AnswerAgentRows } from './answer-agent-rows';
-import { SUMMARY_BATCH_SIZE } from '../../../../shared/task-summaries';
-import { EMBEDDING_MODELS, resolveEmbeddingModel } from '../../../../shared/embedding-models';
-import { licenseLinks } from '../../../../shared/model-licenses';
+import { SUMMARY_BATCH_SIZE } from '../../../../shared/retrieval/task-summaries';
+import { EMBEDDING_MODELS, resolveEmbeddingModel } from '../../../../shared/retrieval/embedding-models';
+import { licenseLinks } from '../../../../shared/dictation/model-licenses';
 import { alwaysOnLine, codeLine, CODE_INFO, sourceRequirements, SUMMARIES_INFO, summariesLine } from './index-sources';
 import { KNOWLEDGE_GRAPH_UNAVAILABLE_TAG, knowledgeGraphOn, knowledgeGraphSupported, knowledgeGraphUnsupportedLine } from '../../../lib/knowledge-graph-support';
 import type {

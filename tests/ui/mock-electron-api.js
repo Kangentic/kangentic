@@ -36,7 +36,7 @@
   // so the web demo's Language picker offers what the app ships.
   // tests/unit/i18n-locales.test.ts pins it against that list.
   const DEFAULT_SHIPPED_LOCALES = ['en', 'zh-CN', 'zh-TW', 'fr', 'de', 'it', 'es', 'ja', 'ko', 'ru', 'pt-BR', 'tr', 'pl', 'cs', 'hu'];
-  // KEEP IN SYNC with AUTOMATION_TRIGGERS in src/shared/automation-manifest.ts:
+  // KEEP IN SYNC with AUTOMATION_TRIGGERS in src/shared/automations/automation-manifest.ts:
   // the three groups, in the order a task meets them.
   const AUTOMATION_TRIGGER_ORDER = ['enter', 'turn_end', 'exit'];
   let automationsHydrated = false;
@@ -360,7 +360,7 @@
   let popOutCommandTerminalRevealSubscribers = [];
 
   /**
-   * Mirror of shared/pop-out.ts popOutInstanceKey, for the mock's isOpen(). This file is
+   * Mirror of shared/pop-out/pop-out.ts popOutInstanceKey, for the mock's isOpen(). This file is
    * loaded via addInitScript as plain browser JS, so it cannot import the real builder and
    * has to hand-copy it. Two things drift silently if pop-out.ts changes: the global-kind
    * list below duplicates GLOBAL_KINDS, and the segment order duplicates the builder's.
@@ -729,7 +729,7 @@
 
   // Artifact edits, as main applies them on tasks.update. The mock is plain JS and
   // cannot import TypeScript, so this is a small copy of the rules. The real ones
-  // live in src/shared/task-artifacts.ts and tests/unit/task-artifacts.test.ts
+  // live in src/shared/artifacts/task-artifacts.ts and tests/unit/task-artifacts.test.ts
   // owns them. The key, the 50 link limit and the link length limit are main's
   // (`artifactKey`, `MAX_TASK_ARTIFACTS`, `MAX_ARTIFACT_URL_LENGTH`). Differences
   // kept on purpose: a removed link is remembered per task in memory so a
@@ -740,7 +740,7 @@
   var MAX_MOCK_TASK_ARTIFACTS = 50;
   var MAX_MOCK_ARTIFACT_URL_LENGTH = 8192;
 
-  // One key per artifact, as `artifactKey` in src/shared/artifact-platforms.ts
+  // One key per artifact, as `artifactKey` in src/shared/artifacts/artifact-platforms.ts
   // builds it: the host lowercased with no "www.", a trailing slash dropped, and
   // the path, query and fragment as written (a Figma file key is case-sensitive).
   function artifactKeyOf(url) {
@@ -908,7 +908,7 @@
     return taskList.map(withAttachmentCount);
   }
 
-  // Intentionally simpler than src/shared/object-utils.ts deepMerge: this mock
+  // Intentionally simpler than src/shared/config/object-utils.ts deepMerge: this mock
   // always recurses key-by-key and never replaces flat maps. That means typed
   // struct merge bugs (e.g. the contextBar showRateLimits regression) cannot be
   // caught here -- guard them with a unit test on the real deepMerge instead.
@@ -1099,7 +1099,7 @@
    */
   /**
    * A Text match as the repository stores it (`normalizeTextMatch` in
-   * `src/shared/final-line-match.ts`): one pattern per line, each trimmed,
+   * `src/shared/automations/final-line-match.ts`): one pattern per line, each trimmed,
    * blank lines dropped, or null when none is left.
    */
   function mockNormalizeTextMatch(value) {
@@ -1110,7 +1110,7 @@
 
   /**
    * A row's Task lines as the repository stores them (`normalizeTaskFilter` in
-   * `src/shared/automation-filter.ts`): each kind's With and Without lists of
+   * `src/shared/automations/automation-filter.ts`): each kind's With and Without lists of
    * whole levels and trimmed labels, deduped, a bare list read as With (#1303),
    * or null when all four lists are empty.
    */
@@ -2510,7 +2510,7 @@
           return t.id === input.id;
         });
         if (idx < 0) throw new Error('Archived task not found: ' + input.id);
-        // Mirrors TASK_UNARCHIVE and restoredLaneOrder (src/shared/restore-lane-order.ts):
+        // Mirrors TASK_UNARCHIVE and restoredLaneOrder (src/shared/board/restore-lane-order.ts):
         // a whole-number index inside the lane, the end slot included, places
         // the restored task there and writes the lane's order back as dense
         // positions. Without one the mock keeps its long-standing position 0,
@@ -7298,7 +7298,7 @@
         'board-tool-write', 'register-push', 'start-session', 'pause-session',
         'command-terminal', 'upload-attachment',
       ];
-      // Mirrors src/shared/mobile-permission-levels.ts's MOBILE_VIEW_VERBS; the parity test reads it as text.
+      // Mirrors src/shared/mobile-bridge/mobile-permission-levels.ts's MOBILE_VIEW_VERBS; the parity test reads it as text.
       var VIEW_CAPABILITY_SET = ['read-stream', 'read-board', 'read-diff', 'board-tool-read', 'register-push'];
 
       // Mirrors levelForCapabilities: an exact preset set is that preset, any other set is custom.
@@ -7962,7 +7962,7 @@
       }
 
       // Mirrors main's checks before a start, over the mock's own agent list:
-      // `workflowAgentSetupGap` (src/shared/workflow-agent-choice.ts), so no start
+      // `workflowAgentSetupGap` (src/shared/workflows/workflow-agent-choice.ts), so no start
       // until Settings > Workflows names an agent that can be a workflow's agent,
       // with a model when its CLI takes one; then the CLI's detection, which main
       // reports as unavailable when it is not installed. Null when a start may run.
@@ -7996,7 +7996,7 @@
           return { session: JSON.parse(JSON.stringify(before)), unavailable: null, setupNeeded: false, startsOnRequest: false };
         }
         // As main's `planNoAgentHasSeen`, by the rule it shares with the pane
-        // (`awaitsFirstAgent`, src/shared/workflow-agent-first-open.ts): an open
+        // (`awaitsFirstAgent`, src/shared/workflows/workflow-agent-first-open.ts): an open
         // on a workflow with tasks and no agent ever recorded starts nothing,
         // before any setting check. The tasks are the draft's before Start and
         // the board's after. The pane's Ask for changes comes back as a resume.
@@ -8151,7 +8151,7 @@
         if (projectId && projectId !== homeOf(entry)) row.projectId = projectId;
       }
 
-      // KEEP IN SYNC with src/shared/workflow-route.ts.
+      // KEEP IN SYNC with src/shared/workflows/workflow-route.ts.
       function candidates(projectId) {
         return boardLanes(projectId).filter(function (lane) {
           return !lane.is_archived && !lane.is_ghost && lane.role !== 'todo' && lane.role !== 'done';
@@ -8182,11 +8182,11 @@
       }
       // A lane id is unique across boards, so finding one needs no board.
       function laneOf(id) { return swimlanes.find(function (lane) { return lane.id === id; }); }
-      // KEEP IN SYNC with todoColumn and doneColumn in src/shared/workflow-route.ts.
+      // KEEP IN SYNC with todoColumn and doneColumn in src/shared/workflows/workflow-route.ts.
       function todoLane(projectId) { return boardLanes(projectId).find(function (lane) { return lane.role === 'todo' && !lane.is_ghost; }); }
       function doneLane(projectId) { return boardLanes(projectId).find(function (lane) { return lane.role === 'done' && !lane.is_ghost; }); }
       // `waits` is { asked: ids, board: ids }; a skipped step waits for no one.
-      // KEEP IN SYNC with step() in src/shared/workflow-route.ts.
+      // KEEP IN SYNC with step() in src/shared/workflows/workflow-route.ts.
       function step(lane, state, waits) {
         var wait = null;
         if (waits && state !== 'skipped') {
@@ -8229,7 +8229,7 @@
         return (ids || []).filter(function (id) { return onRoute.indexOf(id) !== -1 && board.indexOf(id) === -1; });
       }
       // KEEP IN SYNC with refuseWaitIds in src/main/workflows/workflow-wait.ts
-      // and the texts in src/shared/workflow-refusals.ts.
+      // and the texts in src/shared/workflows/workflow-refusals.ts.
       function refuseWaits(route, projectId, ids, label) {
         var list = candidates(projectId);
         var onRoute = routeColumns(route, projectId);
@@ -8259,7 +8259,7 @@
       }
       // Why a board task cannot join a workflow, or null when it can.
       // KEEP IN SYNC with joinRefusal in src/main/workflows/workflow-service.ts
-      // and the texts in src/shared/workflow-refusals.ts.
+      // and the texts in src/shared/workflows/workflow-refusals.ts.
       function joinRefusalOf(task, projectId) {
         var label = '#' + task.display_id;
         if (placeOf(task) === 'done') return label + ' is done. Only a task not yet in Done can join a workflow.';
@@ -8318,7 +8318,7 @@
         return { todo: endOf(todoLane(projectId)), done: endOf(doneLane(projectId)) };
       }
 
-      // KEEP IN SYNC with taskPlanApproval (src/shared/plan-approval.ts) and its
+      // KEEP IN SYNC with taskPlanApproval (src/shared/workflows/plan-approval.ts) and its
       // main reader (src/main/plan-approval/workflow-plan-approval.ts): a task's
       // own value wins; left alone, it is Automatic only when every plan column
       // on its OWN route is Automatic on an agent that can approve plans; where no
@@ -8505,7 +8505,7 @@
             return blocker ? placeOf(blocker) !== 'done' : blockerHeld(link);
           }).map(function (link) {
             var blocker = created.find(function (candidate) { return candidate.id === link.blocker_task_id; });
-            // 'a task' is UNNAMED_BLOCKER_LABEL (src/shared/workflow-waiting.ts), which this plain script cannot import.
+            // 'a task' is UNNAMED_BLOCKER_LABEL (src/shared/workflows/workflow-waiting.ts), which this plain script cannot import.
             return blocker ? '#' + blocker.display_id : 'a task';
           });
           counts[waitingFor.length > 0 ? 'blocked' : 'queued'] += 1;
@@ -8576,7 +8576,7 @@
       }
 
       // A planned task's run settings (WorkflowTaskRunSettings), in the task
-      // row's shape. KEEP IN SYNC with src/shared/workflow-run-settings.ts.
+      // row's shape. KEEP IN SYNC with src/shared/workflows/workflow-run-settings.ts.
       // A plain passthrough of what the form sent, like buildTaskRow: main's
       // profile-vs-pin exclusivity is not copied here.
       var RUN_SETTINGS_FIELDS = ['base_branch', 'use_worktree', 'run_mode', 'profile_id', 'agent_override', 'model_override', 'effort_override', 'permission_mode'];
@@ -9057,7 +9057,7 @@
           // leaves the links as they were, as main's does.
           var remaining = links.filter(function (link) { return !(link.blocker_task_id === blocker.id && link.blocked_task_id === blocked.id); });
           if (linked) {
-            // KEEP IN SYNC with src/shared/workflow-refusals.ts.
+            // KEEP IN SYNC with src/shared/workflows/workflow-refusals.ts.
             if (placeOf(blocked) !== 'todo') throw new Error('#' + blocked.display_id + ' has started. Only a task in To Do can wait for another.');
             if (placeOf(blocker) === 'done') throw new Error('#' + blocker.display_id + ' is done. Waiting for it changes nothing.');
             var edges = remaining.filter(function (link) { return link.workflow_id === workflowId; }).map(function (link) { return { blocker: link.blocker_task_id, blocked: link.blocked_task_id }; });

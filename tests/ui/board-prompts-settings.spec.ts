@@ -4,7 +4,7 @@
  * built-in is customized in place and restored, and a remove asks first.
  */
 import { expect, test } from '@playwright/test';
-import { BUILT_IN_BOARD_PROMPT_ID } from '../../src/shared/board-prompts';
+import { BUILT_IN_BOARD_PROMPT_ID } from '../../src/shared/board/board-prompts';
 import { createProject, launchPage } from './helpers';
 
 test('Prompts keeps failed drafts, edits in place and saves to the selected Settings project', async () => {

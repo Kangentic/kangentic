@@ -1,7 +1,7 @@
 import { popOutWindowManager } from '../../pop-out/pop-out-window-manager';
 import { destroyLanesForTask } from '../../browser/browser-lane-manager';
 import { forgetAgentControl } from '../../browser/passkey-guard';
-import { parsePopOutInstanceKey } from '../../../shared/pop-out';
+import { parsePopOutInstanceKey } from '../../../shared/pop-out/pop-out';
 import { handlerStepReporter } from './handler-step-report';
 
 /**

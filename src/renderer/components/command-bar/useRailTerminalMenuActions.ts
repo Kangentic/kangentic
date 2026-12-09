@@ -18,12 +18,12 @@ import { useSessionStore } from '../../stores/session-store';
 import { transientKey, type CommandTerminalWindowAction } from '../../stores/session-store/transient-session-slice';
 import { commandTerminalChangesEntityId } from '../../stores/session-store/task-changes-panel-slice';
 import { selectShellPaneOpen } from '../../stores/session-store/shell-pane-slice';
-import { resolveProjectRoot } from '../../../shared/git-utils';
+import { resolveProjectRoot } from '../../../shared/git/git-utils';
 import type { CommandTerminalMenuActions } from './CommandTerminalMenuItems';
 import { rowMenuShortcuts, runCommandTerminalShortcut } from './command-terminal-shortcuts';
 import { useCommandTerminalBrowserAlive } from './command-terminal-browser';
 import { closeBrowserForTask } from '../browser/close-browser';
-import { commandTerminalBrowserOwner } from '../../../shared/browser-owner';
+import { commandTerminalBrowserOwner } from '../../../shared/browser/browser-owner';
 
 /** A terminal as the rail lists it. */
 export interface RailCommandTerminal {

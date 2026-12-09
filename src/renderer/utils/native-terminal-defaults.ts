@@ -1,4 +1,4 @@
-import { nativeTerminalDefaults, type TerminalAppearanceDefaults } from '../../shared/terminal-native-defaults';
+import { nativeTerminalDefaults, type TerminalAppearanceDefaults } from '../../shared/terminal/terminal-native-defaults';
 
 /**
  * This platform's native terminal font, size and cursor, the renderer's fallback

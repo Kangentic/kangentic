@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { quoteArg, isUnixLikeShell } from '../../../../shared/paths';
+import { quoteArg, isUnixLikeShell } from '../../../shared/paths';
 import { interpolateTemplate } from '../../shared/template-utils';
 import { copyBridgeInto } from '../../shared/workspace-bridge-copy';
 import { ensureLocalGitExcludes } from '../../shared/git-exclude';

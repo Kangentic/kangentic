@@ -4,7 +4,7 @@
  * pair is pinned in workflow-refusals.test.ts.
  */
 import { describe, it, expect } from 'vitest';
-import { UNNAMED_BLOCKER_LABEL, waitingLabel } from '../../src/shared/workflow-waiting';
+import { UNNAMED_BLOCKER_LABEL, waitingLabel } from '../../src/shared/workflows/workflow-waiting';
 import { translateText } from '../../src/renderer/i18n/translate';
 import { countsLine, progressBarTitle, progressText, stalledLine, stalledTip, tasksText } from '../../src/renderer/components/workflows/workflow-text';
 import { buildWorkflowAriaLabelConfig } from '../../src/renderer/components/workflows/workflow-aria-labels';

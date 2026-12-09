@@ -32,7 +32,7 @@ import { ActivityEngine, type ActivityEngineOptions } from '../../src/main/activ
 import { MAX_PENDING_EXEMPT_SHELL_TOOL_IDS, MAX_TRACKED_SUBAGENT_IDS } from '../../src/main/activity-engine/engine/shapes';
 import { EventType, IdleReason } from '../../src/shared/types';
 import type { ActivityState, ActivityReason, SessionEvent } from '../../src/shared/types';
-import { NO_ACTIVITY_HOLD_FLAG } from '../../src/shared/background-shell-hold';
+import { NO_ACTIVITY_HOLD_FLAG } from '../../src/shared/activity-engine/background-shell-hold';
 
 /** Load a sanitized real-capture replay fixture (one JSON event per line). */
 function loadReplayFixture(name: string): SessionEvent[] {

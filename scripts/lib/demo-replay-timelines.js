@@ -98,7 +98,7 @@ const FRAME_INTERVAL_MS = 250;
 
 /**
  * A headless terminal at the recording's grid, on the Unicode 11 width table every xterm in the
- * app runs (src/shared/xterm-unicode11.ts). One constructor for the three scripts that replay a
+ * app runs (src/shared/terminal/xterm-unicode11.ts). One constructor for the three scripts that replay a
  * recording's bytes, so none of them can drift to a different width table or scrollback.
  */
 function createReplayTerminal(cols, rows) {

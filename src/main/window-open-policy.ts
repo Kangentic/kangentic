@@ -3,12 +3,12 @@ import {
   EMBEDDED_BROWSER_SCHEMES,
   EXTERNAL_OPEN_SCHEMES,
   isAllowedExternalUrl,
-} from '../shared/external-url';
+} from '../shared/browser/external-url';
 import { translateText } from './i18n/main-i18n';
 import { detectEmbeddedSignInRefusal, type EmbeddedSignInRefusal } from './browser/embedded-signin-refusal';
 import { markBrowserGuestWebContents } from './analytics/renderer-classification';
 import { isLoopbackHost } from './browser/loopback-host';
-import { stepZoom, wheelZoomTarget } from '../shared/zoom-steps';
+import { stepZoom, wheelZoomTarget } from '../shared/browser/zoom-steps';
 
 /**
  * Builds the `setWindowOpenHandler` callback for non-webview WebContents (the

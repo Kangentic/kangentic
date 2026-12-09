@@ -9,7 +9,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { quoteArg } from '../../src/shared/paths';
+import { quoteArg } from '../../src/main/shared/paths';
 import { CopilotCommandBuilder } from '../../src/main/agent/adapters/copilot';
 import type { CopilotCommandOptions } from '../../src/main/agent/adapters/copilot';
 import { copilotModelFlagValue } from '../../src/main/agent/adapters/copilot/command-builder';

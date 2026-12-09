@@ -17,7 +17,7 @@
 //      a code question's, the split CODE_FLOOR in related-work.ts sits between.
 //   5. Throughput in passages per second.
 //
-// Models: every entry in src/shared/embedding-models.ts, plus any candidate
+// Models: every entry in src/shared/retrieval/embedding-models.ts, plus any candidate
 // passed as --model <hfId>[@revision]:<cls|mean>[:<query prefix>]. Weights
 // download from Hugging Face into a cache under the OS temp directory.
 //
@@ -28,7 +28,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { pipeline, env } from '@huggingface/transformers';
-import { EMBEDDING_MODELS } from '../src/shared/embedding-models.ts';
+import { EMBEDDING_MODELS } from '../src/shared/retrieval/embedding-models.ts';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SEARCH_CUTOFF = 0.15; // SEMANTIC_RELEVANCE_CUTOFF in src/main/retrieval/memory-search.ts

@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { toForwardSlash, quoteArg, isUnixLikeShell } from '../../../../shared/paths';
+import { toForwardSlash, quoteArg, isUnixLikeShell } from '../../../shared/paths';
 import { interpolateTemplate } from '../../shared/template-utils';
 import { resolveBridgeScript } from '../../shared/bridge-utils';
 import { ensureLocalGitExcludes, SettingsTrackingLedger } from '../../shared/git-exclude';

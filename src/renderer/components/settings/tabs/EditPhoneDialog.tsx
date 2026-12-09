@@ -16,7 +16,7 @@ import {
   capabilitiesForLevel,
   levelForCapabilities,
   sameVerbSet,
-} from '../../../../shared/mobile-permission-levels';
+} from '../../../../shared/mobile-bridge/mobile-permission-levels';
 import { BaseDialog, DialogFooterActions } from '../../dialogs/BaseDialog';
 import { SegmentedControl, type SegmentedControlOption } from '../../SegmentedControl';
 import { Pill } from '../../Pill';

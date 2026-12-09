@@ -1,7 +1,7 @@
 import { promises as fsPromises } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { toWslPath } from '../../shared/paths';
+import { toWslPath } from '../shared/paths';
 import type { McpConnectionCheck } from '../../shared/types';
 import { childProcessEnv } from '../shared/child-env';
 import { listInWslEnv } from '../pty/process-tag/task-process-tag';

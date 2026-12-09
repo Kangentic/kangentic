@@ -123,7 +123,7 @@ describe('afterSign: spawn-helper gate on the signed app', () => {
   });
 
   it('checks the signed Team ID on a darwin leg, and fails before notarizing when it drifted', async () => {
-    // A secret that disagrees with src/shared/apple-team-id.json throws before
+    // A secret that disagrees with src/shared/release/apple-team-id.json throws before
     // codesign or notarytool run, so this needs no Mac.
     vi.stubEnv('APPLE_ID', 'release@example.com');
     vi.stubEnv('APPLE_APP_SPECIFIC_PASSWORD', 'app-specific-password');

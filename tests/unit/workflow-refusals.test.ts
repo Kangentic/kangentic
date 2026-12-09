@@ -1,5 +1,5 @@
 /**
- * What a workflow guard says (`src/shared/workflow-refusals.ts`), pinned to the
+ * What a workflow guard says (`src/shared/workflows/workflow-refusals.ts`), pinned to the
  * sentences the literal version of this module wrote before it became messages.
  *
  * Main throws `WORKFLOW_REFUSALS` (over IPC and MCP), an agent reads it, the phone
@@ -9,7 +9,7 @@
  * English session shows the same sentence from both, and each row below checks both.
  *
  * Every expected string is the template literal of the pre-change `WORKFLOW_REFUSALS`
- * object (`git show HEAD:src/shared/workflow-refusals.ts`) with the row's arguments
+ * object (`git show HEAD:src/shared/workflows/workflow-refusals.ts`) with the row's arguments
  * filled in, written out by hand rather than read back from the code under test.
  *
  * Red-green: rewording any `msg` in workflow-refusals.ts, swapping the two
@@ -17,7 +17,7 @@
  * eagerly built string each fail a test here.
  */
 import { afterEach, describe, expect, it } from 'vitest';
-import { WORKFLOW_REFUSALS, WORKFLOW_REFUSAL_MESSAGES, workflowTaskLabel } from '../../src/shared/workflow-refusals';
+import { WORKFLOW_REFUSALS, WORKFLOW_REFUSAL_MESSAGES, workflowTaskLabel } from '../../src/shared/workflows/workflow-refusals';
 import { englishI18n } from '../../src/shared/i18n/english';
 import { translateText } from '../../src/renderer/i18n/translate';
 

@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import { identifyDroidUserSetupFailure } from './startup-failure';
-import type { UserSetupMatch } from '../../../../shared/user-configuration-error';
+import type { UserSetupMatch } from '../../../../shared/error-reporting/user-configuration-error';
 import { DroidDetector } from './detector';
 import { DROID_HOOK_SETTINGS_FILE, DroidCommandBuilder, removeMcpConfig, droidMcpWiringEnabled } from './command-builder';
 import { captureSessionIdFromFilesystem, locateSessionFile } from './session-id-capture';

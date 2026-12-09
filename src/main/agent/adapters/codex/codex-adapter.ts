@@ -1,5 +1,5 @@
 import { codexNamesMissingConversation, codexNamesStartupScreen, codexStartupScreenWaitsOnUser, describeCodexStartupFailure, identifyCodexUserSetupFailure } from './startup-failure';
-import type { UserSetupMatch } from '../../../../shared/user-configuration-error';
+import type { UserSetupMatch } from '../../../../shared/error-reporting/user-configuration-error';
 import { CodexDetector } from './detector';
 import { CodexCommandBuilder } from './command-builder';
 import { removeHooks as removeCodexHooks } from './hook-manager';

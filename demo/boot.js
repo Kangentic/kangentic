@@ -152,7 +152,7 @@
   // button, in the registry's own spelling, held for the frame); anything else (a hover, a
   // drag, a right-click) is a pointer gesture, which only a scene's choreography carries.
   var BOOT_STEP_KEYS = ['click', 'type', 'text', 'press', 'waitFor'];
-  // Mouse buttons as src/shared/keybindings.ts spells them for a hotkey: `button` is the code a
+  // Mouse buttons as src/shared/keybindings/keybindings.ts spells them for a hotkey: `button` is the code a
   // pointer event reports, `flag` its bit in the event's `buttons` mask, which is what the
   // renderer's matcher reads on pointerdown (src/renderer/utils/keybindings.ts). The bit is not
   // 1 << code: middle is code 1 but bit 4, since bit 2 is the right button.

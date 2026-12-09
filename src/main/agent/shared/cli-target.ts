@@ -1,6 +1,6 @@
 import os from 'node:os';
 import path from 'node:path';
-import { parseWslUncPath, toForwardSlash, toWslPath } from '../../../shared/paths';
+import { parseWslUncPath, toForwardSlash, toWslPath } from '../../shared/paths';
 import type { StoredCliTarget } from '../../../shared/types';
 import { isHostCommandNotStarted, type HostCommandRequest, type HostCommandResult, type HostFileWrite, type JsonPatchRequest, type JsonPatchResult } from '../../remote/protocol/messages';
 import { childProcessEnv } from '../../shared/child-env';

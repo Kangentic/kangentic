@@ -7,7 +7,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 import path from 'node:path';
-import { BUILT_IN_BOARD_PROMPT_ID } from '../../src/shared/board-prompts';
+import { BUILT_IN_BOARD_PROMPT_ID } from '../../src/shared/board/board-prompts';
 import type { SpawnTransientSessionInput } from '../../src/shared/types';
 import { gotoVite, waitForViteReady } from './helpers';
 

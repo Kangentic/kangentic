@@ -17,8 +17,8 @@ import * as path from 'node:path';
 import type { AgentAdapter } from '../agent/agent-adapter';
 import { cliPathForTarget, isUnderLocalRoot, localPathToHost, resolveCliTarget, type CliTarget, type SshCliPlace } from '../agent/shared/cli-target';
 import type { ProjectRemote, SpawnRemote } from '../../shared/types';
-import { UserConfigurationError } from '../../shared/user-configuration-error';
-import { RefusalError } from '../../shared/refusal';
+import { UserConfigurationError } from '../../shared/error-reporting/user-configuration-error';
+import { RefusalError } from '../../shared/error-reporting/refusal';
 import type { HostAgentProbe } from './host-agent-probe';
 import type { HelperRequestMap, HostCommandRequest, HostCommandResult, HostFileWrite } from './protocol/messages';
 

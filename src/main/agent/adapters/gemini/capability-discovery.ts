@@ -12,7 +12,7 @@
  */
 
 import { execAsync, execFileAsync } from '../../../utility-process/off-main-exec';
-import { quoteCmdExecutable } from '../../../../shared/shell-quote';
+import { quoteCmdExecutable } from '../../../../shared/utils/shell-quote';
 import path from 'node:path';
 import { geminiHomeDir } from './gemini-home';
 import { execCliForTarget, resolveCliTarget, type CliPlace, type CliTarget } from '../../shared/cli-target';

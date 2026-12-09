@@ -673,7 +673,7 @@ test.describe('Index card', () => {
 });
 
 // onnxruntime-node ships no Intel macOS binding, so there the local model cannot load at all
-// (src/shared/embedding-runtime.ts). The mock reports an Intel Mac through __mockPlatform and
+// (src/shared/retrieval/embedding-runtime.ts). The mock reports an Intel Mac through __mockPlatform and
 // __mockArch. launchWithState turns the Knowledge Graph ON in config first, so these also prove
 // the card does not take the raw config value: a config carried from another machine says on.
 const INTEL_MAC_SCRIPT = "window.__mockPlatform = 'darwin'; window.__mockArch = 'x64';";

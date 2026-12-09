@@ -1,6 +1,6 @@
 /**
  * The mark each artifact platform draws (`VendorMark.tsx`), keyed by the platform's id in
- * `src/shared/artifact-platforms.ts`.
+ * `src/shared/artifacts/artifact-platforms.ts`.
  *
  * Geometry: Simple Icons (CC0), and lobehub/lobe-icons (MIT) for Adobe, OpenAI, Lovable and
  * Microsoft, which Simple Icons no longer carries. Every mark paints `currentColor` only, so the

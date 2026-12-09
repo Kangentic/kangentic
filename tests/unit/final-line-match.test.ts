@@ -1,6 +1,6 @@
 /**
  * Text match: the Condition kind checked in code against the last line of the
- * agent's final message (`src/shared/final-line-match.ts`).
+ * agent's final message (`src/shared/automations/final-line-match.ts`).
  *
  * The endings below are the tails of real replies this board's agents wrote,
  * taken from the recorded cases the Condition eval replays (its `build` step
@@ -33,7 +33,7 @@ import {
   textMatchLines,
   textMatchMatches,
   unmatchablePattern,
-} from '../../src/shared/final-line-match';
+} from '../../src/shared/automations/final-line-match';
 import { renderClosingBlock } from '../../scripts/review-verdict.mjs';
 
 /** Executing: the agent's answer to Apply findings, ending on the line the column moves on. */

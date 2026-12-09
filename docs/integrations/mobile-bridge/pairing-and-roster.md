@@ -4,7 +4,7 @@ title: Pairing and device roster
 description: "How a phone pairs: the QR payload, single-use token and derived relay slot, the token-bound Noise PSK chosen over SPAKE2, SAS comparison and the pairing-confirm frame, the Ed25519-signed device roster, drop-plus-rekey revocation, and the permission levels a phone keeps across launches."
 tags: [mobile, pairing, roster, noise]
 sources:
-  - resource: src/shared/mobile-permission-levels.ts
+  - resource: src/shared/mobile-bridge/mobile-permission-levels.ts
   - resource: packages/protocol/src/capabilities/levels.ts
   - resource: src/main/mobile-bridge/dev-quick-pair.ts
   - resource: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
@@ -59,7 +59,7 @@ Revocation is also **announced**: before the drop, `revokeDevice()` sends a `Fra
 
 A new phone gets **Full control**: `DEFAULT_PAIRING_CAPABILITIES` is every verb (`[...CAPABILITY_VERBS]`), and `confirmSas` writes the entry at level `full`. The phone is an extension of the user's own desktop, not a third-party integration. The same person holds both devices, and the QR scan plus SAS comparison (the pairing-confirm frame, see [SAS confirmation](#sas-confirmation-and-the-pairing-confirm-frame)) already prove they hold both, so pairing asks nothing more. The protocol still defines no shell, file, or arbitrary-command verb, and **unpair remains the kill switch**.
 
-Settings > Mobile Devices then narrows a phone to one of three levels (`MobileAccessLevel`). The level rules live in `@kangentic/protocol` (`capabilities/levels.ts`), so the phone names its own grant the same way, and `src/shared/mobile-permission-levels.ts` re-exports them:
+Settings > Mobile Devices then narrows a phone to one of three levels (`MobileAccessLevel`). The level rules live in `@kangentic/protocol` (`capabilities/levels.ts`), so the phone names its own grant the same way, and `src/shared/mobile-bridge/mobile-permission-levels.ts` re-exports them:
 
 - **View only** is exactly `MOBILE_VIEW_VERBS`: `read-stream`, `read-board`, `read-diff`, `board-tool-read` and `register-push`. Notifications are in it, since a push is how a watching phone learns an agent needs it.
 - **Full control** is every verb, including the ones later updates add.

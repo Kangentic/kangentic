@@ -351,7 +351,7 @@ unapplied.
      swimlane and knowledge-graph unions and interfaces), the IPC Anchors (channels and group
      counts), the Database Anchors (table schemas, seed data, migration list), the Handoff DB
      columns row, and the Pop-out surfaces row. Its Step 2 entries are `src/shared/types.ts`,
-     `src/shared/ipc-channels.ts`, `src/shared/automation-manifest.ts`, `src/main/ipc/handlers/**`,
+     `src/shared/ipc-channels.ts`, `src/shared/automations/automation-manifest.ts`, `src/main/ipc/handlers/**`,
      and every entry under `src/main/db/` (the migrations glob and `handoff-repository.ts`).
    - **Settings and config (AppConfig, DEFAULT_CONFIG, settings registry, settings tabs, board
      config, template vars).** `AppConfig` / `DEFAULT_CONFIG`, `ThemeMode`, `BoardConfig`,
@@ -555,7 +555,7 @@ Generate a concise, user-friendly summary for the GitHub Release draft body. Thi
    are fixes.
 2. **Group into the changelog's sections, in the changelog's order.** The app's Updates page
    renders these notes in exactly these sections, with a count each, so the headings are fixed
-   (`src/shared/release-notes-sections.ts` reads them):
+   (`src/renderer/components/updates/release-notes-sections.ts` reads them):
    - `## Breaking changes`: only if applicable.
    - `## Features`: features and enhancements.
    - `## Fixes`: fixes a user would notice.

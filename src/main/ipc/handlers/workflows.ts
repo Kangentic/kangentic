@@ -9,8 +9,8 @@ import type {
   WorkflowStartReport,
   WorkflowTaskInput,
 } from '../../../shared/types';
-import { isPlanApproval } from '../../../shared/plan-approval';
-import { WORKFLOW_REFUSALS } from '../../../shared/workflow-refusals';
+import { isPlanApproval } from '../../../shared/workflows/plan-approval';
+import { WORKFLOW_REFUSALS } from '../../../shared/workflows/workflow-refusals';
 import type { IpcContext } from '../ipc-context';
 import {
   deleteNeverStartedTasks,

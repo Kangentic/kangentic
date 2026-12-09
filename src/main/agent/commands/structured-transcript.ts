@@ -8,7 +8,7 @@ import {
   TRANSCRIPT_CHAR_BUDGET_MAX,
   TRANSCRIPT_DATA_NOTE,
   type TranscriptView,
-} from '../../../shared/transcript-format';
+} from '../../../shared/conversation/transcript-format';
 import { truncateEntries } from '../transcript-cache';
 import type { CommandResponse } from './types';
 import type { TranscriptEntry } from '../../../shared/types';

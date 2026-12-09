@@ -1,5 +1,5 @@
 import type { ActivityReason, ActivityState, Session } from '../../shared/types';
-import { dispositionOf } from '../../shared/activity-state';
+import { dispositionOf } from '../../shared/activity-engine/activity-state';
 import type { SessionManager } from '../pty/session-manager';
 import { ActivityIntervalStore, type OpenIntervalInput } from './activity-interval-store';
 

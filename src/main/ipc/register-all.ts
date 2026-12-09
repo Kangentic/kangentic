@@ -70,7 +70,7 @@ import { registerLeftoverProcessHandlers } from './handlers/leftover-processes';
 import { startMetricsSnapshotTimer } from './handlers/metrics-snapshot-timer';
 import { isCommandTerminalSlotStarting, registerTransientSessionHandlers } from './handlers/transient-sessions';
 import { registerShellPaneHandlers } from './handlers/shell-pane';
-import { isCommandTerminalSession } from '../../shared/session-owner';
+import { isCommandTerminalSession } from '../../shared/sessions/session-owner';
 import {
   claimCommandTerminalRestore,
   claimLostCommandTerminal,
@@ -103,7 +103,7 @@ import { BoardEventBus } from '../mobile-bridge/board-event-bus';
 import { DesktopNotifier } from '../notifications/desktop-notifier';
 import { AppBadge } from '../notifications/app-badge';
 import { createAppBadgeDisplay } from '../notifications/app-badge-display';
-import { effectiveNotificationConfig } from '../../shared/notification-settings';
+import { effectiveNotificationConfig } from '../../shared/notifications/notification-settings';
 import { ActivityIntervalRecorder } from '../activity-engine/activity-interval-recorder';
 import { CommandTerminalNamer } from '../agent/shared/command-terminal-namer';
 import { CommandTerminalLeftoverReaper } from './helpers/command-terminal-leftovers';
@@ -131,7 +131,7 @@ import { TranscriptRepository } from '../db/repositories/transcript-repository';
 import { SessionRepository } from '../db/repositories/session-repository';
 import { fillEarlierRunResultTokens } from './handlers/session-metrics';
 import { getProjectRepos } from './helpers';
-import { KANGENTIC_HOSTED_RELAY_URL, resolveRelayUrl } from '../../shared/relay';
+import { KANGENTIC_HOSTED_RELAY_URL, resolveRelayUrl } from '../../shared/mobile-bridge/relay';
 import type { IpcContext } from './ipc-context';
 import { createRemoteHosting } from '../remote/remote-hosting';
 import { programUpdateSessionDeps } from './helpers/program-update-sessions';

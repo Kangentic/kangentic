@@ -30,7 +30,7 @@ import {
   withBackoff,
   type DownloadedAttachment,
 } from '../../shared';
-import { RefusalError } from '../../../../shared/refusal';
+import { RefusalError } from '../../../../shared/error-reporting/refusal';
 
 /** HTTP timeout for one GraphQL request. Matches the downloadFile helper. */
 const REQUEST_TIMEOUT_MS = 30_000;

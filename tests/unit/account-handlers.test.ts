@@ -153,7 +153,7 @@ const { withTaskLock } = await import('../../src/main/ipc/task-lifecycle-lock');
 const { forgetRecapSession, markRecapSession, recapKindOf, resetRecapSessionsForTests, whenRecapTurnEnds } = await import('../../src/main/automations/turn-end/recap-turns');
 
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
-import type { AgentAccount } from '../../src/shared/agent-accounts';
+import type { AgentAccount } from '../../src/shared/agent/agent-accounts';
 
 const TEN_MINUTES_MS = 10 * 60 * 1000;
 const PROJECT_ID = 'project-1';

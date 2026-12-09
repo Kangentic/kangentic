@@ -17,8 +17,8 @@ import {
   systemColumnEnterRefusal,
   systemColumnNeverRuns,
   USER_MESSAGES_UNREPORTED_REASON,
-} from '../../src/shared/automation-manifest';
-import type { AutomationColumnFacts } from '../../src/shared/automation-manifest';
+} from '../../src/shared/automations/automation-manifest';
+import type { AutomationColumnFacts } from '../../src/shared/automations/automation-manifest';
 import { englishText } from '../../src/shared/i18n/english';
 import type { AutomationType } from '../../src/shared/types';
 

@@ -1,6 +1,6 @@
 import type Database from 'better-sqlite3';
 import type { AgentReply } from '../../agent/shared/agent-reply';
-import type { UserMessageRead } from '../../../shared/final-line-match';
+import type { UserMessageRead } from '../../../shared/automations/final-line-match';
 import { personMessagesInTurn } from './typed-message-ledger';
 import type { TranscriptAnchor } from '../../agent/shared/transcript-anchor';
 import type { SessionRepository } from '../../db/repositories/session-repository';

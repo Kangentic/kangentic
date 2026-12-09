@@ -7,7 +7,7 @@ sources:
   - resource: src/main/ipc/handlers/transient-sessions.ts
   - resource: src/main/ipc/handlers/command-terminal-restore.ts
   - resource: src/renderer/stores/session-store/transient-recovery.ts
-  - resource: src/shared/command-terminal-name.ts
+  - resource: src/shared/command-terminal/command-terminal-name.ts
   - resource: src/main/board-prompts/send-board-prompt.ts
   - resource: src/main/ipc/helpers/remote-command-terminals.ts
   - resource: src/main/pty/session-registry.ts
@@ -62,7 +62,7 @@ next terminal, and closes after 60 s if none arrives. `planTransientRecovery`
    PTY is left unreachable.
 
 Step 3 is the one case where a terminal is renumbered; see
-`src/shared/command-terminal-name.ts` for why that is preferred to orphaning it. A window that
+`src/shared/command-terminal/command-terminal-name.ts` for why that is preferred to orphaning it. A window that
 mounts before recovery runs adopts an unpaired live PTY for its slot rather than spawning
 (`findAdoptableTransientSession`), so the duplicate cannot be recreated by a race.
 

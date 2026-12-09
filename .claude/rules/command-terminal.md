@@ -287,7 +287,7 @@ alternatives live in [docs/architecture/renderer/command-terminal.md](../../docs
   The kebab and the row menu render one item list (`CommandTerminalMenuItems`), so they cannot
   drift.
 - **The rail's width and fold are one GLOBAL setting, and what it shows is resolved, never
-  written.** `AppConfig.commandTerminalRail` (`src/shared/command-terminal-rail.ts`) holds the
+  written.** `AppConfig.commandTerminalRail` (`src/shared/command-terminal/command-terminal-rail.ts`) holds the
   width its edge drag set (200 to 400, 300 by default) and whether it is folded to its 37px strip.
   `resolveRailWidth` narrows the SHOWN rail, down to 200, so the grid keeps its floor in a narrow
   row, and never saves the narrowed width. **The rail is part of the panel:** its edge drag, a
@@ -331,7 +331,7 @@ alternatives live in [docs/architecture/renderer/command-terminal.md](../../docs
 - **GEOMETRY is global, POPULATION is per-project, and the reconcile runs BEFORE the layer
   mounts.** The panel's place and the terminals' layout (`AppConfig.commandTerminalWorkspace`)
   are shared across all projects. The place is kept per grid shape
-  (`AppConfig.commandTerminalPanelByShape`, `src/shared/command-terminal-panel.ts`): one
+  (`AppConfig.commandTerminalPanelByShape`, `src/renderer/utils/command-terminal-panel.ts`): one
   terminal, two, and three or four, which share one place because they share the 2 by 2 grid's
   minimum. The shape comes from the tiled count, never from Expand. A shape with no place starts
   from the nearest saved shape's center, then the single place from before shapes
@@ -428,7 +428,7 @@ alternatives live in [docs/architecture/renderer/command-terminal.md](../../docs
   count, the slot cap and re-pairing, window reconciliation, the history, the Monitor's terminal
   rows, the end on a PTY exit or suspend, `endCommandTerminal`, the namer, the leftover reap, and
   the phone's terminal list, lifecycle feed and push context) asks `isCommandTerminalSession`
-  (`src/shared/session-owner.ts`), never `transient` alone. A workflow agent ended as a terminal
+  (`src/shared/sessions/session-owner.ts`), never `transient` alone. A workflow agent ended as a terminal
   loses the row its Workflows pane reads, so its Pause turns into a restart.
 - **Arm the pending-open flag only once a project switch is CONFIRMED.** The sidebar indicator
   switches project and reopens the panel via the same `setPendingOpenCommandTerminal` flag the

@@ -19,9 +19,9 @@ import {
   extractInlineImageUrls,
 } from '../../shared';
 import { AzureDevOpsImporter, AzUnavailableError, AzTransientError } from './client';
-import type { ParsedIssueLink } from '../../../../shared/issue-reference';
+import type { ParsedIssueLink } from '../../../../shared/issue-links/issue-reference';
 import { parseAzureDevOpsUrl, buildAzureDevOpsLabel, isAzureDevOpsAuthedDownloadUrl } from './url-parser';
-import { RefusalError } from '../../../../shared/refusal';
+import { RefusalError } from '../../../../shared/error-reporting/refusal';
 
 registerSourceUrlParser('azure_devops', { parse: parseAzureDevOpsUrl, buildLabel: buildAzureDevOpsLabel });
 

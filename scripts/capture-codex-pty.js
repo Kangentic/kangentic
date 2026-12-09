@@ -80,7 +80,7 @@ function parseArguments(argv) {
 }
 
 /**
- * The control-code removal of `stripAnsiControlCodes` (src/shared/ansi-strip.ts), without the
+ * The control-code removal of `stripAnsiControlCodes` (src/shared/terminal/ansi-strip.ts), without the
  * whitespace clean-up `stripAnsiEscapes` adds after it, so `waitFor` reads what a person would.
  */
 function stripAnsi(text) {

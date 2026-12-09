@@ -151,7 +151,7 @@ vi.mock('../../src/main/agent/agent-registry', () => ({
 // ---------------------------------------------------------------------------
 
 import { relocateProject } from '../../src/main/ipc/handlers/project-relocate';
-import { replacePathPrefix } from '../../src/shared/paths';
+import { replacePathPrefix } from '../../src/main/shared/paths';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
 import type { Project, Session } from '../../src/shared/types';
 

@@ -1,6 +1,6 @@
 /**
- * Unit tests for the shared attachment on-disk naming helpers
- * (src/shared/attachment-filename.ts).
+ * Unit tests for the attachment on-disk naming helpers
+ * (src/main/db/attachment-filename.ts).
  *
  * Both AttachmentRepository and BacklogAttachmentRepository derive an
  * attachment's disk filename from `attachmentDiskName(id, filename)`, and
@@ -12,7 +12,7 @@
  * Tier: Unit (vitest, no browser, no Electron, no filesystem).
  */
 import { describe, it, expect } from 'vitest';
-import { sanitizeAttachmentFilename, attachmentDiskName } from '../../src/shared/attachment-filename';
+import { sanitizeAttachmentFilename, attachmentDiskName } from '../../src/main/db/attachment-filename';
 
 describe('sanitizeAttachmentFilename', () => {
   it('passes a safe name through unchanged', () => {

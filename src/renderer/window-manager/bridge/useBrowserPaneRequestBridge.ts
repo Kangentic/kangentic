@@ -31,7 +31,7 @@ import { usePopOutStore } from '../../stores/pop-out-store';
 import { useProjectStore } from '../../stores/project-store';
 import { useSessionStore } from '../../stores/session-store';
 import { useWindowStore } from '../store/window-store';
-import { isCommandTerminalBrowserOwner } from '../../../shared/browser-owner';
+import { isCommandTerminalBrowserOwner } from '../../../shared/browser/browser-owner';
 import { BROWSER_PANE_OPEN_TIMEOUT_MS, type Task } from '../../../shared/types';
 import { resolvePaneOpenAction } from './pane-open-action';
 import { monitorMountsDetail, taskDetailWindowInput } from './window-parking';

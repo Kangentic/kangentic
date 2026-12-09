@@ -26,7 +26,7 @@ import { setRemoteWorktreeResolver, type RemoteWorktreeBackend } from '../../src
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
 import type { Task, AppConfig, Project } from '../../src/shared/types';
 import { DEFAULT_CONFIG } from '../../src/shared/types';
-import { isAbortError } from '../../src/shared/abort-utils';
+import { isAbortError } from '../../src/main/shared/abort-utils';
 
 const ensureWorktreeMock = vi.fn().mockResolvedValue({ worktreePath: '/local/worktree/feature-x-abcd1234', branchName: 'feature-x' });
 const setUpWorktreeMock = vi.fn().mockResolvedValue(undefined);

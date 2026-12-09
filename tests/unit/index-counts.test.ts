@@ -9,7 +9,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { corporaOf, readIndexCounts, summaryCountsOf, type CorpusTotalsRow, type SummaryCountSource } from '../../src/main/retrieval/index-counts';
 import type { RetrievalStore } from '../../src/main/retrieval/retrieval-store';
-import { NO_SUMMARIES, waitingCorporaOf } from '../../src/shared/index-summary';
+import { NO_SUMMARIES, waitingCorporaOf } from '../../src/shared/retrieval/index-summary';
 import type { SummaryChoiceCount } from '../../src/shared/types';
 
 const WRITTEN_WITH: SummaryChoiceCount[] = [{ agent: 'claude', model: 'claude-sonnet-5-5', effort: 'low', count: 4 }];

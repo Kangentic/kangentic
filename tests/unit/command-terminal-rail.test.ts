@@ -1,5 +1,5 @@
 /**
- * The Command Terminal rail's shown width (src/shared/command-terminal-rail.ts).
+ * The Command Terminal rail's shown width (src/shared/command-terminal/command-terminal-rail.ts).
  *
  * The user's width is global and kept across restarts, so the rule that
  * matters is that a narrow window SHOWS the rail narrower without the saved
@@ -14,7 +14,7 @@ import {
   COMMAND_RAIL_MIN_WIDTH_PX,
   resolveRailWidth,
   savedRailWidth,
-} from '../../src/shared/command-terminal-rail';
+} from '../../src/shared/command-terminal/command-terminal-rail';
 
 /** The terminals' grid at the 630px floor (`commandTerminalGridMinimum`): one terminal, and two side by side. */
 const TERMINAL_FLOOR = 630;

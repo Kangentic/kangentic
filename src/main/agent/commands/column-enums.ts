@@ -24,7 +24,7 @@ import type {
   SessionSpawnStrategy,
   SessionTarget,
 } from '../../../shared/types';
-import { PLAN_APPROVALS } from '../../../shared/plan-approval';
+import { PLAN_APPROVALS } from '../../../shared/workflows/plan-approval';
 
 export const VALID_PERMISSION_MODES: PermissionMode[] = ['default', 'plan', 'acceptEdits', 'dontAsk', 'bypassPermissions', 'auto'];
 export const VALID_SESSION_TARGETS: SessionTarget[] = ['main', 'isolated'];

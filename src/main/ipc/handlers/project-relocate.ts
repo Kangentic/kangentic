@@ -17,12 +17,12 @@ import { applySuspendDbWrites } from './session-reconcile';
 import { abortInFlightResume } from './session-resume-controllers';
 import { trackEvent } from '../../analytics/analytics';
 import { agentRegistry } from '../../agent/agent-registry';
-import { replacePathPrefix } from '../../../shared/paths';
+import { replacePathPrefix } from '../../shared/paths';
 import { discardProjectSpares } from '../helpers/spare-worktrees';
 import { handlerStepReporter } from '../helpers/handler-step-report';
 import type { ProjectRelocateOptions, ProjectRelocateResult, ProjectRelocateWarning } from '../../../shared/types';
 import type { IpcContext } from '../ipc-context';
-import { RefusalError } from '../../../shared/refusal';
+import { RefusalError } from '../../../shared/error-reporting/refusal';
 
 /**
  * Platform-correct path equality via `path.relative` (case-insensitive on

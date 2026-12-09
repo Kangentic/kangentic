@@ -17,7 +17,7 @@
 
 import type { EventEmitter } from 'node:events';
 import type { Session, SessionStatus } from '../../shared/types';
-import { isShellPaneSession } from '../../shared/session-owner';
+import { isShellPaneSession } from '../../shared/sessions/session-owner';
 import type { StayAwakeBlocker, StayAwakeFailureReporter } from './stay-awake-blocker';
 
 /** The fixed lines the holder logs. `scripts/package-smoke.mjs` reads them. */

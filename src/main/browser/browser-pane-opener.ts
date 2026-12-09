@@ -17,7 +17,7 @@ import {
 } from './browser-pane-driver';
 import type { ResolvedBrowserAutomationConfig } from './browser-automation-config';
 import { openLane, destroyLane, hasLaneForTask } from './browser-lane-manager';
-import { parseCommandTerminalBrowserOwner } from '../../shared/browser-owner';
+import { parseCommandTerminalBrowserOwner } from '../../shared/browser/browser-owner';
 import { NO_CALLER_BROWSER_DETAIL } from './no-caller-refusal';
 import { BROWSER_PANE_OPEN_TIMEOUT_MS, type BrowserPaneOpenPurpose } from '../../shared/types';
 import { setBrowserPaneReason, clearBrowserPaneReason, getBrowserPaneReason } from './browser-pane-reason';

@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type Database from 'better-sqlite3';
-import { isSamePath } from '../../shared/paths';
+import { isSamePath } from '../shared/paths';
 import { safeWriteJson } from '../safe-write';
 import { isSpareWorktreeFolder } from '../git/spare-worktree';
 import { worktreeFoldersOf } from '../ipc/helpers/spare-worktrees';

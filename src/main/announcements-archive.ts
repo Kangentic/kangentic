@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { atomicWriteJson } from './config/board-config/atomic-write';
 import { PATHS } from './config/paths';
-import { parseAnnouncement, type AnnouncementArchiveEntry } from '../shared/announcements';
+import { parseAnnouncement, type AnnouncementArchiveEntry } from '../shared/release/announcements';
 
 /**
  * The local announcements archive: this client's own copy of every

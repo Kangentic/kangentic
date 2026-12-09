@@ -10,7 +10,7 @@ import { compositeCapture } from './captureComposite';
 import { withinTimeout } from './guest-capture';
 import { BrowserEmptyState } from './BrowserEmptyState';
 import { BrowserCrashedState } from './BrowserCrashedState';
-import { browserCrashKind, type BrowserCrashKind } from '../../../shared/browser-crash';
+import { browserCrashKind, type BrowserCrashKind } from '../../../shared/browser/browser-crash';
 import { useBrowserUrl } from './useBrowserUrl';
 import { INSPECT_CANCEL_SCRIPT, INSPECT_SCRIPT } from './inspectScript';
 import { useBrowserAnnotations } from './annotations/useBrowserAnnotations';
@@ -32,11 +32,11 @@ import { PopOutButton } from '../../pop-out/PopOutButton';
 import { isPopOutWindow } from '../../pop-out/read-descriptor';
 import { Tooltip } from '../Tooltip';
 import { tipLabel } from '../../utils/tooltip';
-import { browserPartitionForOwner } from '../../../shared/browser-partition';
+import { browserPartitionForOwner } from '../../../shared/browser/browser-partition';
 import type { BrowserPaneVisibility, BrowserPickedElement, BrowserViewportOverride } from '../../../shared/types';
 import type { AnnotationLayerState } from './annotations/annotationLayerScript';
 import { ALLOW_POPUPS_ATTRIBUTE, type WebviewElement } from './webview-types';
-import { MIN_ZOOM, MAX_ZOOM, stepZoom } from '../../../shared/zoom-steps';
+import { MIN_ZOOM, MAX_ZOOM, stepZoom } from '../../../shared/browser/zoom-steps';
 import { asSentence, ipcErrorWasReported, ipcFailureToastFields, rejectionMessage } from '../../lib/ipc-error';
 import { reportRendererFailure } from '../../utils/renderer-failure';
 
@@ -238,7 +238,7 @@ function BrowserPaneActive({
   // Per-task persistent cookie jar, locked on mount (an Electron webview
   // partition cannot change after attach). Keyed by task identity so it follows
   // the task through any worktree path change; the identity jar shares the IdP
-  // login across the project. See shared/browser-partition.ts.
+  // login across the project. See shared/browser/browser-partition.ts.
   const [partition] = useState(() => browserPartitionForOwner(projectId, taskId));
   const [drawMode, setDrawMode] = useState(false);
   const [note, setNote] = useState('');

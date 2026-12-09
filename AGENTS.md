@@ -59,7 +59,8 @@ src/
     components/   # Board, dialogs, layout, terminal, sidebar
     hooks/        # useTerminal
     stores/       # Zustand stores (board, config, project, session)
-  shared/         # Types and IPC channel constants
+  shared/         # Code two processes run: types.ts, ipc-channels.ts, and one folder per domain
+                  #   (agent/, git/, workflows/...), named after its src/main or renderer folder
   locales/        # Lingui PO catalogs, one per area per locale (lingui.config.ts)
 tests/
   e2e/            # Playwright E2E tests
@@ -268,6 +269,7 @@ indexes it and Cursor gets no copy.
 - `guarded-sync-writes.md` - a synchronous write is routed through `safeWriteJson` or marked `// sync-write-ok:` with a reason.
 - `error-reporting.md` - a catch reports, rethrows, or says `// report-ok:` why not; a report sends a fixed message, enum tags and no user text, never from a worker.
 - `ipc-7-layer-parity.md` - wire an IPC endpoint through all 7 layers.
+- `shared-domain-folders.md` - `src/shared` holds only code two processes run, in domain folders with no barrels, importing no main, renderer, Electron or Node module.
 - `project-scoped-ipc.md` - renderer-driven task/session mutations forward an explicit interaction-time `projectId`.
 - `esbuild-cjs-imports.md` - ES `import`, not bare `require()`, in bundled main/preload code.
 - `dependency-block-parity.md` - `dependencies` is the esbuild externals plus what `electron-builder.yml` names; everything bundled is a devDependency.
@@ -281,7 +283,7 @@ indexes it and Cursor gets no copy.
 - `board-config-parity.md` - team-shared swimlane fields round-trip to `kangentic.json`.
 - `board-adapter-coverage.md` - a new board integration gets its docs row, and a browser sign-in its daily check row, owner steps and a pasted key beside it.
 - `external-scripts-parity.md` - unbundled bridge/plugin scripts register in `EXTERNAL_SCRIPTS` and are copied by both `build.js` and `dev.js`.
-- `activity-state-classification.md` - bucket `ActivityState` idle-vs-active only via `src/shared/activity-state.ts`.
+- `activity-state-classification.md` - bucket `ActivityState` idle-vs-active only via `src/shared/activity-engine/activity-state.ts`.
 - `activity-marks.md` - marks come from `@kangentic/branding` via `ActivityMark`; composited motion only; `IconSlot` for element-type swaps.
 - `command-terminal.md` - slot-keyed windows in an auto-tiled panel, main-owned slots and cap, global geometry against per-project population, a reattach that never checks out, a terminal that ends when its agent exits, no pause that reaches one, a running terminal that survives a restart, resumable Earlier conversations, and a detached window that never shows beside the panel.
 - `board-completing-task-chokepoint.md` - hide in-flight Done-completing tasks at KanbanBoard's `tasksPerLane`, never per-lane.

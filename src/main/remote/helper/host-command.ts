@@ -23,7 +23,7 @@
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import * as path from 'node:path';
-import { isFishShell, isNushellShell } from '../../../shared/shell-quote';
+import { isFishShell, isNushellShell } from '../../../shared/utils/shell-quote';
 import { hostCommandReplyOf, type HostCommandRequest, type HostCommandResult } from '../protocol/messages';
 
 const BEGIN_MARKER = '__KANGENTIC_BEGIN__';

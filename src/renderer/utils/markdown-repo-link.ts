@@ -9,7 +9,7 @@
  * uses, with every `.` and `..` already resolved: main refuses any path that
  * still carries a `..` segment (isRepoRelativePath in diff-service.ts).
  */
-import { EXTERNAL_OPEN_SCHEMES } from '../../shared/external-url';
+import { EXTERNAL_OPEN_SCHEMES } from '../../shared/browser/external-url';
 
 export type MarkdownHrefTarget =
   | { kind: 'external'; url: string }

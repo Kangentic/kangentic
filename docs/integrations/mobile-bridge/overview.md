@@ -6,7 +6,7 @@ tags: [mobile, bridge, protocol, layout]
 sources:
   - resource: src/main/mobile-bridge/
   - resource: packages/protocol/src/
-  - resource: src/shared/relay.ts
+  - resource: src/shared/mobile-bridge/relay.ts
     title: resolveRelayMode, resolveRelayUrl
   - resource: .github/workflows/publish-protocol.yml
 ---
@@ -23,7 +23,7 @@ The bridge ships in production builds: the Mobile Devices settings tab, its `mob
 Two affordances stay deliberately `__KANGENTIC_DEV__`-gated and are dead-code-eliminated from packaged builds:
 
 - **`src/main/mobile-bridge/dev-quick-pair.ts`** - a dev-only backdoor for the mobile dev rig. It mirrors a tiny handshake through the repo's gitignored `.kangentic/mobile-dev-pairing/` directory and adopts the rig's persistent phone key straight into the signed roster at Full control, named "Dev phone" with the dev-rig mark, no QR/SAS ceremony. A phone already in the roster keeps its level, grant and name on later runs (see [Permission levels](pairing-and-roster.md#permission-levels)). Every call site is gated so this can never reach a real user.
-- **The `'local'` relay mode** - `ws://127.0.0.1:8080`, for pointing a dev build at a relay running on the same machine (`kangentic-relay`'s own dev server). The Select only offers it in a dev build, and `resolveRelayMode()` (`src/shared/relay.ts`) also gates the *mode itself* on `__KANGENTIC_DEV__`: `mobileBridge.*` is global config in a shared configDir, so a persisted `relayMode: 'local'` (saved from a dev build, or hand-edited) could otherwise survive into a production build on the same machine and silently dial plaintext loopback. A production build falls through to the hosted relay instead. `resolveRelayUrl()` switches on `resolveRelayMode()` rather than `inferRelayMode()`, and the settings Select binds to it too - one gate, so the mode the UI shows can never disagree with the URL the bridge dials. (Binding the Select to the raw stored mode was the earlier bug: in a production build it rendered a blank dropdown, since a controlled `<select>` whose value has no matching `<option>` selects nothing.)
+- **The `'local'` relay mode** - `ws://127.0.0.1:8080`, for pointing a dev build at a relay running on the same machine (`kangentic-relay`'s own dev server). The Select only offers it in a dev build, and `resolveRelayMode()` (`src/shared/mobile-bridge/relay.ts`) also gates the *mode itself* on `__KANGENTIC_DEV__`: `mobileBridge.*` is global config in a shared configDir, so a persisted `relayMode: 'local'` (saved from a dev build, or hand-edited) could otherwise survive into a production build on the same machine and silently dial plaintext loopback. A production build falls through to the hosted relay instead. `resolveRelayUrl()` switches on `resolveRelayMode()` rather than `inferRelayMode()`, and the settings Select binds to it too - one gate, so the mode the UI shows can never disagree with the URL the bridge dials. (Binding the Select to the raw stored mode was the earlier bug: in a production build it rendered a blank dropdown, since a controlled `<select>` whose value has no matching `<option>` selects nothing.)
 
 ## Layout
 
@@ -131,5 +131,5 @@ Its version and release cadence are **deliberately decoupled from Kangentic's ow
 
 - [Mobile Companion App Research](../../research/mobile-companion-app.md) - Full product rationale, transport decision (relay-first), security architecture, notification design, and phasing this doc summarizes.
 - [Mobile Bridge](../../architecture/ipc/app-channels.md#mobile-bridge-14-channels) - IPC channel table.
-- [Settings](../../settings/index.md) - `AppConfig.mobileBridge` (`enabled`, `relayMode`, `relayUrl`) and `src/shared/relay.ts`'s resolver/validator.
+- [Settings](../../settings/index.md) - `AppConfig.mobileBridge` (`enabled`, `relayMode`, `relayUrl`) and `src/shared/mobile-bridge/relay.ts`'s resolver/validator.
 - [Board Integration](../boards.md) - The analogous per-provider adapter pattern this bridge's `Transport` swap point mirrors in spirit.

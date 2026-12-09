@@ -16,7 +16,7 @@ import { trackFeatureUsed } from '../analytics/usage';
 import { createChokepointReporter, isNetworkFailure } from '../analytics/handled-report';
 import type { ResolvedModel } from './engines/transcription-engine';
 import { DictationClient, FinalizeTimeoutError, dictationClient, type FinalizeLateOutcome } from './dictation-client';
-import { RefusalError } from '../../shared/refusal';
+import { RefusalError } from '../../shared/error-reporting/refusal';
 
 /** What a finalize timeout report says about the engine, read off the selection
  *  at `start`. Every value is a registry id or kind, never user text. */

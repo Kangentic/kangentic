@@ -25,7 +25,7 @@ import { encodeHookSpec } from '../../src/main/agent/shared/hook-utils';
 import { wslHookPaths, wslHookReplyCommand } from '../../src/main/agent/shared/wsl-hook-transport';
 import type { CliTarget } from '../../src/main/agent/shared/cli-target';
 import { PATHS } from '../../src/main/config/paths';
-import { quoteArg } from '../../src/shared/paths';
+import { quoteArg } from '../../src/main/shared/paths';
 import type { CommandOptions } from '../../src/main/agent/agent-adapter';
 
 interface HookEntry { matcher: string; hooks: Array<{ command: string }> }

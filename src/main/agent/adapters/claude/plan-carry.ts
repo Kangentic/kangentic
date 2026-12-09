@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { isSamePath } from '../../../../shared/paths';
+import { isSamePath } from '../../../shared/paths';
 import type { ConversationCarryInput } from '../../../accounts/account-support';
 import { claudeProjectSlug } from './transcript-parser';
 

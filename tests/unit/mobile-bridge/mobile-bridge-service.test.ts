@@ -29,7 +29,7 @@ import {
 } from '@kangentic/protocol';
 import type { BridgeIdentity } from '../../../src/main/mobile-bridge/identity';
 import type { MobileAccessLevel } from '../../../src/shared/types';
-import { MOBILE_VIEW_VERBS } from '../../../src/shared/mobile-permission-levels';
+import { MOBILE_VIEW_VERBS } from '../../../src/shared/mobile-bridge/mobile-permission-levels';
 
 // The async safeStorage API the auth helpers use. Turning it off puts the
 // service in the "secure storage unavailable" state.

@@ -386,7 +386,7 @@ export type TextTargetEdit =
  * Decode intercepted-keystroke bytes back into an edit. PURE.
  *
  * The interception path encodes the user's key with `encodeTerminalKey`
- * (`src/shared/terminal-key-encoding.ts`) because its original destination was a
+ * (`src/main/browser/terminal-key-encoding.ts`) because its original destination was a
  * PTY. When the destination turns out to be a text field instead, that has to be
  * undone - and only for the cases that are unambiguous.
  *

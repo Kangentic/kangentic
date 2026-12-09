@@ -14,7 +14,7 @@
  */
 
 import type { PtyHostCommand, PtyHostError, PtyHostEvent, PtyHostMethod, PtyHostRequestMap } from '../../pty/host/protocol';
-import type { FromPtyHostPortMessage, ToPtyHostPortMessage } from '../../../shared/pty-port-protocol';
+import type { FromPtyHostPortMessage, ToPtyHostPortMessage } from '../../../shared/pty/pty-port-protocol';
 import type { ExitSequenceStep } from '../../../shared/types';
 
 /** One PTY the helper holds, as the link needs it to rebuild its own state. */

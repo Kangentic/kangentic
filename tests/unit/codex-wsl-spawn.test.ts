@@ -19,7 +19,7 @@ import { ensureWorktreeTrust } from '../../src/main/agent/adapters/codex/trust-m
 import { codexHomeDir } from '../../src/main/agent/adapters/codex/config-toml';
 import { cliPathForTarget, hostPathForTarget, type CliTarget } from '../../src/main/agent/shared/cli-target';
 import { WSL_HOOK_SCRIPT, wslHookPaths } from '../../src/main/agent/shared/wsl-hook-transport';
-import { quoteArg } from '../../src/shared/paths';
+import { quoteArg } from '../../src/main/shared/paths';
 import type { CliChildProcess } from '../../src/main/utility-process/off-main-cli';
 
 const SHELL = 'wsl -d Ubuntu';

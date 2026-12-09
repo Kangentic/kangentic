@@ -20,7 +20,7 @@ import type { ProcessInfo, ProcessTreeProbe } from '../../src/main/activity-engi
 import { looksLikeShellId } from '../../src/main/activity-engine/background-shell/looks-like-shell-id';
 import { EventType } from '../../src/shared/types';
 import type { ActivityState, ActivityReason, SessionUsage, SessionEvent } from '../../src/shared/types';
-import { NO_ACTIVITY_HOLD_FLAG } from '../../src/shared/background-shell-hold';
+import { NO_ACTIVITY_HOLD_FLAG } from '../../src/shared/activity-engine/background-shell-hold';
 
 // ==== Minimal mock process-tree probe ====
 

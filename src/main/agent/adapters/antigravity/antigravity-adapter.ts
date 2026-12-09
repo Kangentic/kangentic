@@ -1,5 +1,5 @@
 import { identifyAntigravityUserSetupFailure } from './startup-failure';
-import type { UserSetupMatch } from '../../../../shared/user-configuration-error';
+import type { UserSetupMatch } from '../../../../shared/error-reporting/user-configuration-error';
 import fs from 'node:fs';
 import { AntigravityDetector } from './detector';
 import { AGY_SESSION_SETTINGS_FILE, AntigravityCommandBuilder, antigravityMcpWiringEnabled } from './command-builder';

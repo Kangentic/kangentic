@@ -1,4 +1,4 @@
-import { compareVersions } from '../../../../shared/version-compare';
+import { compareVersions } from '../../../../shared/release/version-compare';
 import type { SettingsChangeSpec } from '../../agent-adapter';
 import { catalogAcceptsEffort, type CodexModelCatalog } from './model-catalog';
 

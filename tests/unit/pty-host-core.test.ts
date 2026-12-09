@@ -38,7 +38,7 @@ import type { PtyHostCommand, PtyHostEvent, PtyHostRawSpawnParams, PtyHostSpawnP
 import { HostUnavailableError } from '../../src/main/utility-process/off-main-pty';
 import type { AgentParser } from '../../src/shared/types';
 import { CLAUDE_HISTORY_VIEW } from '../../src/main/agent/adapters/claude/history-view';
-import type { FromPtyHostPortMessage } from '../../src/shared/pty-port-protocol';
+import type { FromPtyHostPortMessage } from '../../src/shared/pty/pty-port-protocol';
 import { createFakeRendererPort, type FakeRendererPort } from './helpers/fake-renderer-port';
 
 /** The renderer every core here has a port for. */

@@ -3,8 +3,8 @@ import path from 'node:path';
 import { PATHS, ensureDirs } from './paths';
 import type { AppConfig, DeepPartial, PermissionMode, ThemeMode } from '../../shared/types';
 import { DEFAULT_CONFIG } from '../../shared/types';
-import { normalizeBoardPromptLibrary } from '../../shared/board-prompts';
-import { deepMerge, deepMergeConfig } from '../../shared/object-utils';
+import { normalizeBoardPromptLibrary } from '../../shared/board/board-prompts';
+import { deepMerge, deepMergeConfig } from '../../shared/config/object-utils';
 import { safeWriteJson } from '../safe-write';
 import { reportSyncWriteFailure } from './write-failure-notice';
 import { dataDirFailureTags } from './data-dir-failure';
@@ -12,7 +12,7 @@ import { migrateLegacyGitKeys } from './legacy-git-keys';
 import { migrateLegacyIdleTimeout } from './legacy-idle-timeout';
 import { migrateLegacyMemoryKeys } from './legacy-memory-keys';
 import { timeSyncWork } from '../diagnostics/event-loop-lag';
-import { PREVIOUS_TERMINAL_DEFAULTS, isPreviousTerminalDefault, nativeTerminalDefaults } from '../../shared/terminal-native-defaults';
+import { PREVIOUS_TERMINAL_DEFAULTS, isPreviousTerminalDefault, nativeTerminalDefaults } from '../../shared/terminal/terminal-native-defaults';
 
 /** `DEFAULT_CONFIG` with this platform's native terminal font, size and cursor, as a
  *  fresh copy: the shallow spread the load paths used shared `DEFAULT_CONFIG`'s nested

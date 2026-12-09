@@ -60,7 +60,7 @@ import { retrievalClient } from '../../retrieval/retrieval-client';
 import { repairToolBreakdownDurations } from '../helpers/tool-breakdown-repair';
 import type { Project, ProjectCreateInput, ProjectGroup, Task, ProjectSearchEntriesInput, ProjectRelocateOptions, ProjectPathProbe, ProjectEnsureGitResult, ProjectOpenByPathOverrides } from '../../../shared/types';
 import type { IpcContext } from '../ipc-context';
-import { RefusalError } from '../../../shared/refusal';
+import { RefusalError } from '../../../shared/error-reporting/refusal';
 import { reportRecoveryPassFailure } from '../helpers/recovery-report';
 import { announceTaskWrite } from '../helpers/task-write-announce';
 import { refreshIssueLinkTitles } from '../../issue-links/issue-link-refresh';

@@ -2,13 +2,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { IpcContext } from '../ipc/ipc-context';
 import type { Task } from '../../shared/types';
-import { taskGitBase, taskPrHead, type GitActionTarget } from '../../shared/git-work-state';
+import { taskGitBase, taskPrHead, type GitActionTarget } from '../../shared/git/git-work-state';
 import { getProjectRepos, resolveProjectContext } from '../ipc/helpers/project-repos';
 import { resolveProjectDefaultBaseBranch } from '../ipc/helpers/default-base-branch';
 import { isTurnSettled } from '../pty/turn-settled';
 import { readGitWorkDetail, type GitWorkDetail } from '../git/work-state';
 import { remoteGitRunnerFor } from '../git/remote-git';
-import { RefusalError } from '../../shared/refusal';
+import { RefusalError } from '../../shared/error-reporting/refusal';
 
 /** The checkout an action runs in, resolved by main: the renderer names a task or a terminal, never a folder. */
 export interface ResolvedGitTarget {

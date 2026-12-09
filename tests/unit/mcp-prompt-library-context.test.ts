@@ -59,7 +59,7 @@ vi.mock('../../src/main/pop-out/window-broadcast', () => ({
 import { buildCommandContextForProject } from '../../src/main/agent/mcp-project-context';
 import { IPC } from '../../src/shared/ipc-channels';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
-import type { BoardPromptLibrary } from '../../src/shared/board-prompts';
+import type { BoardPromptLibrary } from '../../src/shared/board/board-prompts';
 import type { Project } from '../../src/shared/types';
 
 const ACTIVE_ID = '11111111-1111-4111-8111-111111111111';

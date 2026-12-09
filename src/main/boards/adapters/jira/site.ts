@@ -1,5 +1,5 @@
 import type { JiraDeployment } from '../../../../shared/types';
-import { RefusalError } from '../../../../shared/refusal';
+import { RefusalError } from '../../../../shared/error-reporting/refusal';
 
 /**
  * Path segments Jira serves directly under its base URL. Whatever comes before

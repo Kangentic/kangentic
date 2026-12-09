@@ -2,9 +2,9 @@ import { ipcMain } from 'electron';
 import type { WebContents } from 'electron';
 import { IPC } from '../../../shared/ipc-channels';
 import { popOutWindowManager } from '../../pop-out/pop-out-window-manager';
-import type { PopOutKind, PopOutParams, PopOutProjectParams } from '../../../shared/pop-out';
-import { isCommandTerminalSession } from '../../../shared/session-owner';
-import { isLiveSessionStatus } from '../../../shared/session-liveness';
+import type { PopOutKind, PopOutParams, PopOutProjectParams } from '../../../shared/pop-out/pop-out';
+import { isCommandTerminalSession } from '../../../shared/sessions/session-owner';
+import { isLiveSessionStatus } from '../../../shared/sessions/session-liveness';
 import type { IpcContext } from '../ipc-context';
 
 /** Renderers whose teardown already clears their prewarm asks, by webContents id. */

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { Terminal } from '@xterm/headless';
 import { PtyBufferManager } from '../../src/main/pty/buffer/pty-buffer-manager';
-import { activateUnicode11 } from '../../src/shared/xterm-unicode11';
+import { activateUnicode11 } from '../../src/shared/terminal/xterm-unicode11';
 import win10HandoffFixture from '../fixtures/conpty-win10-handoff.json';
 
 /**

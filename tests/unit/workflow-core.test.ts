@@ -10,7 +10,7 @@ import {
   startColumn,
   type RouteColumn,
   type RouteFields,
-} from '../../src/shared/workflow-route';
+} from '../../src/shared/workflows/workflow-route';
 import {
   blockersDone,
   inFlightKey,
@@ -22,7 +22,7 @@ import {
   type CoreTask,
   type CoreWorkflow,
 } from '../../src/main/workflows/engine/workflow-engine-core';
-import { workflowMoveRefusal, workflowMoveRefusalMessage, type WorkflowMoveCheck } from '../../src/shared/workflow-lock';
+import { workflowMoveRefusal, workflowMoveRefusalMessage, type WorkflowMoveCheck } from '../../src/shared/workflows/workflow-lock';
 import { englishText } from '../../src/shared/i18n/english';
 import { translateText } from '../../src/renderer/i18n/translate';
 

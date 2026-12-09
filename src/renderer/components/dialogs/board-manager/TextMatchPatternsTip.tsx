@@ -3,7 +3,7 @@ import { CaseSensitive, Info, List } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { Tooltip } from '../../Tooltip';
 import { translateText } from '../../../i18n/translate';
-import { TEXT_MATCH_EXAMPLES } from '../../../../shared/final-line-match';
+import { TEXT_MATCH_EXAMPLES } from '../../../../shared/automations/final-line-match';
 
 /**
  * The info icon after the Text match hint, and the rich tip it opens

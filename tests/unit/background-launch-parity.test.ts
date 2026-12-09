@@ -9,7 +9,7 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { BACKGROUND_LAUNCH_ARG, DEV_RESTART_BACKGROUND_LINE } from '../../src/shared/background-launch';
+import { BACKGROUND_LAUNCH_ARG, DEV_RESTART_BACKGROUND_LINE } from '../../src/main/background-launch';
 import { buildBackgroundLaunch } from '../../scripts/worktree-preview.js';
 
 const repoRoot = path.resolve(__dirname, '..', '..');

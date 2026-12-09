@@ -4,7 +4,7 @@ import { AutomationRepository } from '../../db/repositories/automation-repositor
 import { setColumnMessage, setColumnMessageMode } from '../../automations/column-message';
 import { resolveColumnMessage } from '../../transition-engine/column-strategy';
 import { pruneDeletedColumnFromProfiles } from '../../config/board-config/prune-profile-references';
-import { snapSpawnStrategyToTarget } from '../../../shared/session-track';
+import { snapSpawnStrategyToTarget } from '../../../shared/sessions/session-track';
 import { resolveColumn, listActiveSwimlanes } from './column-resolver';
 import {
   VALID_PERMISSION_MODES,
@@ -25,9 +25,9 @@ import type {
   Swimlane,
 } from '../../../shared/types';
 import { writeTransaction } from '../../db/transaction';
-import { DEFAULT_FIRST_MESSAGE, normalizeFirstMessage, normalizeFirstMessageCondition } from '../../../shared/first-message';
-import { taskFilterFromBoard, taskFilterReadProblem, taskFilterToBoard } from '../../../shared/automation-filter';
-import { AGENT_CONDITION_MAX_LENGTH } from '../../../shared/final-line-match';
+import { DEFAULT_FIRST_MESSAGE, normalizeFirstMessage, normalizeFirstMessageCondition } from '../../../shared/automations/first-message';
+import { taskFilterFromBoard, taskFilterReadProblem, taskFilterToBoard } from '../../../shared/automations/automation-filter';
+import { AGENT_CONDITION_MAX_LENGTH } from '../../../shared/automations/final-line-match';
 import { boardPriorityLevels, type PriorityLevelName } from '../../config/board-config/priority-levels';
 
 /** The defaults a brand-new column starts at, matching the two NOT NULL column DEFAULTs. */

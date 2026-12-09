@@ -1,4 +1,4 @@
-import { RefusalError } from '../../../../shared/refusal';
+import { RefusalError } from '../../../../shared/error-reporting/refusal';
 
 /**
  * Parse a Trello board URL, returning the board's short link as `repository`. Trello's API takes

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { sliceTranscriptAroundUuid } from '../../src/shared/transcript-format';
+import { sliceTranscriptAroundUuid } from '../../src/shared/conversation/transcript-format';
 import type { TranscriptEntry } from '../../src/shared/types';
 
 /**

@@ -197,7 +197,7 @@ import { checkWithRetry, downloadWithRetry, getUpdateStatus, initUpdater, update
 import type { UpdateStatus } from '../../src/shared/types';
 import { BrowserWindow } from 'electron';
 import { PtyHostTimeoutError } from '../../src/main/pty/host/pty-host-request-errors';
-import appleTeamId from '../../src/shared/apple-team-id.json';
+import appleTeamId from '../../src/shared/release/apple-team-id.json';
 
 // ---------------------------------------------------------------------------
 // Helpers

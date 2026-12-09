@@ -17,7 +17,7 @@ import { chromium, type Browser, type Page } from '@playwright/test';
 import path from 'node:path';
 import { waitForViteReady, gotoVite } from './helpers';
 import { PROJECT_PATH_MISSING_PREFIX } from '../../src/shared/ipc-channels';
-import { COMMAND_TERMINAL_NOTIFICATION_TASK_ID } from '../../src/shared/notification-constants';
+import { COMMAND_TERMINAL_NOTIFICATION_TASK_ID } from '../../src/shared/notifications/notification-constants';
 
 // Each test launches its own browser/page, so the file can fan out across workers.
 test.describe.configure({ mode: 'parallel' });

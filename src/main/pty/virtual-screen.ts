@@ -26,7 +26,7 @@
  * glyph leaves the other half in place, and BS over one moves a single column
  * - no consumer parses frames where that matters.
  */
-import { wcwidthV11 } from '../../shared/xterm-unicode11';
+import { wcwidthV11 } from '../../shared/terminal/xterm-unicode11';
 
 const DEFAULT_COLS = 200;
 const DEFAULT_ROWS = 50;

@@ -6,7 +6,7 @@ import { useProjectStore } from '../stores/project-store';
 import { useSessionStore } from '../stores/session-store';
 import { useToastStore } from '../stores/toast-store';
 import { usePopOutStore } from '../stores/pop-out-store';
-import { popOutInstanceKey } from '../../shared/pop-out';
+import { popOutInstanceKey } from '../../shared/pop-out/pop-out';
 import { useKeybinding } from './useKeybinding';
 import { closeCrossProjectPages, isCrossProjectPageShowing } from './useCrossProjectPage';
 import { reconcileCommandTerminalWindows } from '../components/command-bar/CommandTerminalLayer';

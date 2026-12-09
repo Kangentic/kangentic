@@ -20,8 +20,8 @@
  */
 
 import { execAsync, execFileAsync } from '../../../utility-process/off-main-exec';
-import { quoteArg } from '../../../../shared/paths';
-import { quoteCmdExecutable } from '../../../../shared/shell-quote';
+import { quoteArg } from '../../../shared/paths';
+import { quoteCmdExecutable } from '../../../../shared/utils/shell-quote';
 import { execCliForTarget, resolveCliTarget, type CliTarget } from '../../shared/cli-target';
 import type { AgentCapabilities } from '../../../../shared/types';
 

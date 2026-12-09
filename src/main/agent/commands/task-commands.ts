@@ -26,9 +26,9 @@ import { isInWorkflow } from '../../workflows/workflow-home';
 // imports the session handlers.
 import { setTaskPlanApproval } from '../../workflows/workflow-task-plan-approval';
 import { requireWorkflowRuntimeContext } from '../../workflows/workflow-runtime';
-import { isPlanApproval } from '../../../shared/plan-approval';
-import { NO_PR_HEAD } from '../../../shared/git-work-state';
-import { WORKFLOW_REFUSALS } from '../../../shared/workflow-refusals';
+import { isPlanApproval } from '../../../shared/workflows/plan-approval';
+import { NO_PR_HEAD } from '../../../shared/git/git-work-state';
+import { WORKFLOW_REFUSALS } from '../../../shared/workflows/workflow-refusals';
 import {
   clampSlot,
   computeIdsWithTaskAtSlot,
@@ -39,7 +39,7 @@ import { needsRunningWorkCheck, refuseRunningWork, teardownOfColumn } from './ru
 import { handleCreateBacklogTask, BACKLOG_DESCRIPTION_MAX_LENGTH } from './backlog-commands';
 import { isLabelListOrAbsent, LABELS_NOT_A_LIST, priorityScaleError, priorityScaleOf, splitLabelEntries } from './label-and-priority';
 import { resolveProfileSelector } from './profile-commands';
-import { applyArtifactChanges, cleanArtifactName } from '../../../shared/task-artifacts';
+import { applyArtifactChanges, cleanArtifactName } from '../../../shared/artifacts/task-artifacts';
 import {
   alreadyLinkedNotes,
   artifactRoomRefusal,
@@ -52,17 +52,17 @@ import {
 import { linkPRForTask } from '../../pr/pr-linking';
 import { isConnectorPullRequestUrl } from '../../pr/pr-registry';
 import { prReadinessNote } from '../../pr/pr-readiness-note';
-import { prNumberFromUrl, pullRequestUrlWithoutSuffix } from '../../../shared/pr-url';
+import { prNumberFromUrl, pullRequestUrlWithoutSuffix } from '../../../shared/git/pr-url';
 import { WorktreeManager } from '../../git/worktree-manager';
 import { isProjectGitRepo } from '../../git/git-checks';
 import { RemoteGitUnavailableError } from '../../git/remote-git';
 import { isSafeBranchName } from '../../git/push-command';
 import type { CommandContext, CommandHandler, CommandResponse } from './types';
 import { NEVER_AUTO_SPAWN_ROLES, type Task, type TaskIssueLink, type TaskUpdateInput, type PermissionMode, type PlanApproval, type TaskRunMode, type Swimlane } from '../../../shared/types';
-import { isSamePullRequest, parseIssueLink } from '../../../shared/issue-reference';
+import { isSamePullRequest, parseIssueLink } from '../../../shared/issue-links/issue-reference';
 import { readyIssueLinkServers } from '../../issue-links/issue-link-servers';
 import { resolveIssueLink } from '../../issue-links/resolve-issue-link';
-import { TASK_DESCRIPTION_MAX_LENGTH, taskDescriptionOverage, taskDescriptionRefusal } from '../../../shared/task-description-limit';
+import { TASK_DESCRIPTION_MAX_LENGTH, taskDescriptionOverage, taskDescriptionRefusal } from '../../../shared/board/task-description-limit';
 
 // For `task-tools.ts` and the tests that mock this module in its place.
 export { TASK_DESCRIPTION_MAX_LENGTH };
@@ -142,7 +142,7 @@ export function computeUpdatedDescription(
  * agreement, and mirrors `buildPrFields` in the task-detail edit form, which
  * derives the number from the URL through the same shared helper.
  *
- * The implementation lives in `src/shared/pr-url.ts` so this and the renderer's
+ * The implementation lives in `src/shared/git/pr-url.ts` so this and the renderer's
  * `buildPrFields` cannot drift apart: they used to carry separate `/pull/(\d+)`
  * regexes, which silently produced a null number for every Azure DevOps
  * `/pullrequest/<id>` URL.

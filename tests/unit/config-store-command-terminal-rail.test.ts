@@ -25,7 +25,7 @@ import {
   DEFAULT_CONFIG,
   type CommandTerminalPanelGeometry,
 } from '../../src/shared/types';
-import type { CommandTerminalRailState } from '../../src/shared/command-terminal-rail';
+import type { CommandTerminalRailState } from '../../src/shared/command-terminal/command-terminal-rail';
 
 const PANEL: CommandTerminalPanelGeometry = { x: 0.1, y: 0.1, w: 0.6, h: 0.7, maximized: false };
 const OTHER_PANEL: CommandTerminalPanelGeometry = { x: 0.3, y: 0.2, w: 0.5, h: 0.5, maximized: true };

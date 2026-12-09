@@ -28,7 +28,7 @@ const { runProjectMigrations } = await import('../../src/main/db/migrations/proj
 const { SwimlaneRepository } = await import('../../src/main/db/repositories/swimlane-repository');
 const { AutomationRepository } = await import('../../src/main/db/repositories/automation-repository');
 const { boardWaitReader, readBoardWaits } = await import('../../src/main/workflows/workflow-wait');
-const { routeCandidates } = await import('../../src/shared/workflow-route');
+const { routeCandidates } = await import('../../src/shared/workflows/workflow-route');
 
 import { openTestDatabase } from './helpers/test-database';
 

@@ -21,7 +21,7 @@ import { removeGeminiChat } from '../../src/main/agent/adapters/gemini/answer-st
 import { cliPathForTarget, type CliTarget } from '../../src/main/agent/shared/cli-target';
 import { wslHookPaths } from '../../src/main/agent/shared/wsl-hook-transport';
 import type { SpawnCommandOptions } from '../../src/main/agent/agent-adapter';
-import { quoteArg } from '../../src/shared/paths';
+import { quoteArg } from '../../src/main/shared/paths';
 
 const TOKEN = 'gemini-wsl-token-0123456789';
 const MCP_URL = 'http://127.0.0.1:47123/mcp/project-1/session-1';

@@ -1,7 +1,7 @@
 ---
 paths:
   - "src/main/automations/**"
-  - "src/shared/automation-manifest.ts"
+  - "src/shared/automations/automation-manifest.ts"
   - "src/main/transition-engine/transition-engine.ts"
   - "src/main/config/board-config/**"
   - "src/renderer/components/dialogs/board-manager/**"
@@ -20,7 +20,7 @@ registry, one folder per type, and a manifest the renderer reads.
 
 ## The rule
 
-- **A type is declared exactly once**, in `AUTOMATION_MANIFEST` (`src/shared/automation-manifest.ts`):
+- **A type is declared exactly once**, in `AUTOMATION_MANIFEST` (`src/shared/automations/automation-manifest.ts`):
   label, description, icon, `status`, `needs`, `fields`, `timeoutMs`, `retry`. That one entry
   drives the picker, the Edit automation dialog's fields, the `kangentic.json` validator, the row
   sentence and the docs table. Never hand-write a type's fields at a consumer.
@@ -42,7 +42,7 @@ registry, one folder per type, and a manifest the renderer reads.
   are row keys, not fields.
 - **Condition, Text match and Frequency are the runner's, never an adapter's.** The runner skips a
   row whose Frequency is spent, whose Text match missed the agent's last line (checked in code,
-  `src/shared/final-line-match.ts`), or whose Condition the Automation agent answered no, records
+  `src/shared/automations/final-line-match.ts`), or whose Condition the Automation agent answered no, records
   the answer on the run, and treats a skip as no run. An adapter never reads any of them.
 - **`describe(config)` must not throw on any input**, including `{}` and a config full of
   unsubstituted `{{variables}}`. A half-built draft renders through it: the picker adds an
@@ -90,7 +90,7 @@ rows and the file reader warns and skips them. `spawn_agent` is the one legacy a
 custom `promptTemplate` has no other home.
 
 Does not govern the trigger set. There are three triggers, `enter`, `turn_end` and `exit`, declared
-once in `AUTOMATION_TRIGGERS` (`src/shared/automation-manifest.ts`), which every consumer iterates.
+once in `AUTOMATION_TRIGGERS` (`src/shared/automations/automation-manifest.ts`), which every consumer iterates.
 The `trigger` column is TEXT, so a fourth is a manifest change, not a migration. A type that runs
 on only some triggers declares them (`triggers`, with `triggerUnavailableReason`); Move to column
 runs at a turn end only, because on enter or exit its move would run inside the move that fired it.

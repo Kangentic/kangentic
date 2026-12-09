@@ -8,7 +8,7 @@ import {
   MCP_TOOL_MANIFEST,
   mcpToolDocsUrl,
   type McpToolCategoryId,
-} from '../../../../shared/mcp-tool-manifest';
+} from '../mcp-tool-manifest';
 import { ReportedError, useScopedUpdate } from '../shared';
 import { SettingsCard, CardTile, CardGroupTile } from '../settings-card';
 import { settingProps } from '../settings-registry';

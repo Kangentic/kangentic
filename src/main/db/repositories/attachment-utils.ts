@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { RefusalError } from '../../../shared/refusal';
+import { RefusalError } from '../../../shared/error-reporting/refusal';
 
 const EXTENSION_MEDIA_TYPES: Record<string, string> = {
   '.png': 'image/png',

@@ -1,8 +1,8 @@
-import { isEmbeddingRuntimeSupported } from '../../../shared/embedding-runtime';
+import { isEmbeddingRuntimeSupported } from '../../../shared/retrieval/embedding-runtime';
 
 /**
  * Whether this process can load the local embedding model
- * (`src/shared/embedding-runtime.ts`). Every main-side gate on
+ * (`src/shared/retrieval/embedding-runtime.ts`). Every main-side gate on
  * `knowledgeGraph.enabled` that leads to the model (the embed engine, the model
  * download, the task summaries, the source code sweep) reads this beside the
  * config, so a config carrying `enabled: true` on Intel macOS still never forks

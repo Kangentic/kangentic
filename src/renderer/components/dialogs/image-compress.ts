@@ -1,7 +1,7 @@
 import { i18n } from '@lingui/core';
 import { msg } from '@lingui/core/runtime-macro';
 import { useToastStore } from '../../stores/toast-store';
-import { IMAGE_LONG_EDGE_CAP, resolveResizeTarget } from '../../../shared/image-fidelity';
+import { IMAGE_LONG_EDGE_CAP, resolveResizeTarget } from '../../../shared/board/image-fidelity';
 import { isImageMediaType, resolveMediaType } from './attachment-utils';
 
 /**
@@ -22,7 +22,7 @@ import { isImageMediaType, resolveMediaType } from './attachment-utils';
  * wrong bar in a three-bar chart in 5 of 7, confidently and without ever
  * flagging doubt. At the 2000px cap the same 84 probes produced zero errors, and
  * cost no more, because the chain normalizes above ~2.25MP anyway. See
- * `src/shared/image-fidelity.ts` for the measurements.
+ * `src/shared/board/image-fidelity.ts` for the measurements.
  *
  * We target a 1.5MB blob so the base64 payload (~2MB) fits with comfortable
  * headroom under the 5MB cap.

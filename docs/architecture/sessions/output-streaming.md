@@ -10,7 +10,7 @@ sources:
   - resource: src/main/pty/host/pty-host-core.ts
   - resource: src/main/pty/host/history-view.ts
   - resource: src/preload/pty-port-client.ts
-  - resource: src/shared/pty-port-protocol.ts
+  - resource: src/shared/pty/pty-port-protocol.ts
   - resource: src/main/pty/host/spawn-worker/spawn-worker-entry.ts
   - resource: src/devtools/main/scroll-latency-report.ts
   - resource: src/main/pty/buffer/headless-frame.ts
@@ -36,7 +36,7 @@ sources:
   - resource: src/main/diagnostics/pty-round-trip-probe.ts
   - resource: src/renderer/utils/terminal-mount-registry.ts
   - resource: src/main/ipc/handlers/session-grid-persistence.ts
-  - resource: src/shared/xterm-unicode11.ts
+  - resource: src/shared/terminal/xterm-unicode11.ts
 ---
 # Output streaming
 
@@ -348,7 +348,7 @@ spawn 56 to 67 ms with the build inside) to 3 (spawn 51 to 54 ms, React only).
   history. Every parser on this
   path - the headless grid,
   the renderer xterm that replays it, and the hand-rolled `VirtualScreen` probes - runs the
-  Unicode 11 width table via `src/shared/xterm-unicode11.ts`, because xterm's default V6 table
+  Unicode 11 width table via `src/shared/terminal/xterm-unicode11.ts`, because xterm's default V6 table
   scores emoji single-width and drifts every autowrapped row of an agent TUI frame one column
   per emoji (see `.claude/rules/xterm-unicode11-parity.md`).
 - **Do not trim the byte replay to the last full-screen clear.** Tried and reverted: it cut a

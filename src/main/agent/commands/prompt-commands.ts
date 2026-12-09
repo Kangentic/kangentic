@@ -22,7 +22,7 @@ import {
   type BoardPrompt,
   type BoardPromptChange,
   type BoardPromptRefusal,
-} from '../../../shared/board-prompts';
+} from '../../../shared/board/board-prompts';
 import { closestIconNames, isKnownIconName, ICON_NAME_MAX_CHARS } from '../../board-prompts/prompt-icons';
 import type { CommandContext, CommandHandler, CommandResponse } from './types';
 

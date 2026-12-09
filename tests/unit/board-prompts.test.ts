@@ -3,7 +3,7 @@ import {
   applyBoardPromptChange, BOARD_PROMPT_MESSAGE_MAX_CHARS, BOARD_PROMPT_NAME_MAX_CHARS, BUILT_IN_BOARD_PROMPT_ID, DEFAULT_BOARD_PROMPT_ICON,
   isBuiltInBoardPromptCustomized, normalizeBoardPromptLibrary, resolveBoardPrompts,
   type BoardPrompt, type BoardPromptChange, type BoardPromptChangeResult, type BoardPromptLibrary,
-} from '../../src/shared/board-prompts';
+} from '../../src/shared/board/board-prompts';
 import { MOVE_MESSAGE_MAX_CHARS } from '../../src/main/agent/commands/move-message-limit';
 import { DEFAULT_CONFIG, type AppConfig, type DeepPartial } from '../../src/shared/types';
 import { useConfigStore } from '../../src/renderer/stores/config-store';

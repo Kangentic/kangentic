@@ -118,7 +118,7 @@ frontmatter at the top of a concept is metadata, never part of the enumeration b
 
 ## Shortcut Template Variable Anchors
 
-1. Read `src/shared/template-vars.ts`
+1. Read `src/renderer/utils/template-vars.ts`
 2. Extract all exported template variable names (`{{cwd}}`, `{{branchName}}`, `{{taskTitle}}`,
    `{{projectPath}}`) and their descriptions
 3. Read `docs/settings/board-config.md#shortcuts` (canonical)
@@ -127,7 +127,7 @@ frontmatter at the top of a concept is metadata, never part of the enumeration b
 
 ## Task Template Variable Anchors (auto_command / spawn_agent promptTemplate)
 
-1. Read `src/shared/task-template-vars.ts` (`TASK_TEMPLATE_VAR_NAMES` / `TASK_TEMPLATE_VARS`)
+1. Read `src/shared/templates/task-template-vars.ts` (`TASK_TEMPLATE_VAR_NAMES` / `TASK_TEMPLATE_VARS`)
 2. Extract every keyword name (currently 27) and their `chip`/`description` fields
 3. Read `docs/architecture/automations/transition-engine.md` ("## Template Variables", canonical) and
    `docs/architecture/system-overview.md` (the "Template variables available" line, cross-reference)

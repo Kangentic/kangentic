@@ -32,8 +32,8 @@ import { AutomationRunRepository } from '../../src/main/db/repositories/automati
 import { TaskMoveRepository } from '../../src/main/db/repositories/task-move-repository';
 import { SwimlaneRepository } from '../../src/main/db/repositories/swimlane-repository';
 import { IPC } from '../../src/shared/ipc-channels';
-import { nextOnRoute } from '../../src/shared/workflow-route';
-import { matchFinalLine } from '../../src/shared/final-line-match';
+import { nextOnRoute } from '../../src/shared/workflows/workflow-route';
+import { matchFinalLine } from '../../src/shared/automations/final-line-match';
 import { supersedeTurnEndWork, trackTurnEndFollowUp } from '../../src/main/automations/turn-end/turn-end-passes';
 import { resetAbandonedTurnsForTests } from '../../src/main/automations/turn-end/abandoned-turns';
 import {

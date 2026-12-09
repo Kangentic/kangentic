@@ -1,6 +1,6 @@
 import type { SessionManager } from './session-manager';
 import type { PasteEngine, PasteOnlyOptions, PasteOptions } from './paste-engine';
-import { sanitizeForPty } from '../../shared/paths';
+import { sanitizeForPty } from '../shared/paths';
 import { EventType, IdleReason, PromptReason, type SessionEvent } from '../../shared/types';
 import { waitForOutputSettle } from './output-settle';
 import { automatedKeysRefusal, waitUntilAutomatedKeysClear } from './automated-keys-guard';

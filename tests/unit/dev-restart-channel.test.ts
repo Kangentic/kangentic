@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { DEV_RESTART_BACKGROUND_LINE } from '../../src/shared/background-launch';
+import { DEV_RESTART_BACKGROUND_LINE } from '../../src/main/background-launch';
 
 /**
  * scripts/dev.js - the restart channel the Graphics acceleration toggle uses

@@ -7,7 +7,7 @@ sources:
   - resource: src/main/agent/mcp-http/prompt-tools.ts
   - resource: src/main/agent/commands/prompt-commands.ts
   - resource: src/main/board-prompts/prompt-icons.ts
-  - resource: src/shared/board-prompts.ts
+  - resource: src/shared/board/board-prompts.ts
 ---
 # Prompt tools
 
@@ -19,7 +19,7 @@ says "I type this a lot, save it as a prompt", and keep the list tidy.
 
 Prompts are saved per project in `.kangentic/config.json` (`boardPrompts`), the same place
 Settings > Prompts writes. Every tool takes `project`; without it the call goes to the caller's
-own project. Every write goes through `applyBoardPromptChange` (`src/shared/board-prompts.ts`),
+own project. Every write goes through `applyBoardPromptChange` (`src/shared/board/board-prompts.ts`),
 the function Settings uses, and every open window's Prompts menu updates once it lands.
 
 Rules shared by the family:
@@ -32,7 +32,7 @@ Rules shared by the family:
   running agent can always be held.
 - **An icon is a Lucide name in kebab-case.** An unknown name is refused with the five closest
   names. A new prompt with no icon gets the default message icon. The known names are the
-  committed `src/shared/icon-names.json`, which `scripts/generate-icon-names.mjs` writes from the
+  committed `src/main/board-prompts/icon-names.json`, which `scripts/generate-icon-names.mjs` writes from the
   installed lucide-react and `tests/unit/icon-names.test.ts` keeps equal to it.
 - **The built-in "Plan a workflow" is always listed.** An update saves a customization, which the
   user can reset in Settings > Prompts. A delete is refused, and the error points at

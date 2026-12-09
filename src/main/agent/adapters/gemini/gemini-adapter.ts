@@ -1,5 +1,5 @@
 import { identifyGeminiUserSetupFailure } from './startup-failure';
-import type { UserSetupMatch } from '../../../../shared/user-configuration-error';
+import type { UserSetupMatch } from '../../../../shared/error-reporting/user-configuration-error';
 import { GeminiDetector } from './detector';
 import { GeminiCommandBuilder, GEMINI_WSL_HOOK_COPY_NAME } from './command-builder';
 import type { RemoteFileDeclaration } from '../../shared/remote-files';

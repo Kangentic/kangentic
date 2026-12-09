@@ -12,8 +12,8 @@ import {
   escapeForJsonString,
   escapeForUrl,
   stripShellMetacharacters,
-} from '../../src/shared/template-escape';
-import { resolveShortcutCommand } from '../../src/shared/template-vars';
+} from '../../src/shared/templates/template-escape';
+import { resolveShortcutCommand } from '../../src/renderer/utils/template-vars';
 
 describe('stripShellMetacharacters', () => {
   it('defuses a title that would chain a second command', () => {

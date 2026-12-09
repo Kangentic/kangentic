@@ -88,8 +88,8 @@ import { IPC } from '../../src/shared/ipc-channels';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
 import type { TaskSwitchBranchInput } from '../../src/shared/types';
 
-import { RefusalError } from '../../src/shared/refusal';
-import { WORKTREE_REFUSALS } from '../../src/shared/worktree-refusals';
+import { RefusalError } from '../../src/shared/error-reporting/refusal';
+import { WORKTREE_REFUSALS } from '../../src/shared/git/worktree-refusals';
 import { isExpectedFailure } from '../../src/main/analytics/handled-report';
 import type { WorktreeSkipReason } from '../../src/shared/types';
 

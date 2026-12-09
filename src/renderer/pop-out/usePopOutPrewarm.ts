@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import type { PopOutKind } from '../../shared/pop-out';
+import type { PopOutKind } from '../../shared/pop-out/pop-out';
 import { reportRendererFailure } from '../utils/renderer-failure';
 
 function reportDemand(kind: PopOutKind, wanted: boolean): void {

@@ -25,7 +25,7 @@ import { runProjectMigrations } from '../../src/main/db/migrations/project-schem
 import { AutomationRunRepository } from '../../src/main/db/repositories/automation-run-repository';
 import { TaskMoveRepository } from '../../src/main/db/repositories/task-move-repository';
 import { SwimlaneRepository } from '../../src/main/db/repositories/swimlane-repository';
-import { AUTOMATIONS_DISABLED_REASON as AUTOMATIONS_DISABLED_REASON_DESCRIPTOR } from '../../src/shared/automation-manifest';
+import { AUTOMATIONS_DISABLED_REASON as AUTOMATIONS_DISABLED_REASON_DESCRIPTOR } from '../../src/shared/automations/automation-manifest';
 import { englishText } from '../../src/shared/i18n/english';
 import { openTestDatabase } from './helpers/test-database';
 

@@ -289,7 +289,7 @@ function labelOf(position: number): string {
  * call (`background_calls.id`), what happens next, and the trimmed reply cut
  * to `UNANSWERED_REPLY_LOG_CHARS`. A warning because only warnings and errors
  * reach the log file without Persist Console Logs. `[automations]` is not a
- * Sentry breadcrumb tag (`shared/sentry-breadcrumbs.ts`), so the reply's text,
+ * Sentry breadcrumb tag (`shared/error-reporting/sentry-breadcrumbs.ts`), so the reply's text,
  * written from the task's own, stays in the local log.
  */
 function warnUnanswered(labels: ReadonlyArray<string>, callId: string, reply: string, consequence: string): void {

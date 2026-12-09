@@ -12,7 +12,7 @@ import { Tooltip } from '../../Tooltip';
 import { useSessionStore } from '../../../stores/session-store';
 import { useProjectStore } from '../../../stores/project-store';
 import { selectCommandTerminalSummary } from '../../../stores/session-store/transient-session-slice';
-import { requiresUserInteraction } from '../../../../shared/activity-state';
+import { requiresUserInteraction } from '../../../../shared/activity-engine/activity-state';
 import type { Project, ProjectPausedTask } from '../../../../shared/types';
 
 /** One stable empty list, so a project with no paused cards never re-renders its row. */

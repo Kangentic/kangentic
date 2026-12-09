@@ -27,7 +27,7 @@ vi.mock('@sentry/electron/renderer', () => ({
 
 import { componentNamesOf, initRendererErrorReporting, reportCaughtRenderError, reportHandledRendererError } from '../../src/renderer/error-reporting';
 import { reportRendererFailure, resetRendererFailureReports, setRendererFailureSink } from '../../src/renderer/utils/renderer-failure';
-import { filterBreadcrumb } from '../../src/shared/sentry-breadcrumbs';
+import { filterBreadcrumb } from '../../src/shared/error-reporting/sentry-breadcrumbs';
 
 const RENDERER_ROOT = path.resolve(__dirname, '../../src/renderer');
 

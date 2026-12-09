@@ -16,7 +16,7 @@ import type { ToolbarControlCollapse } from '../board/toolbar-collapse';
 import { reportRendererFailure } from '../../utils/renderer-failure';
 import { afterSignInSaved } from '../../utils/after-sign-in-saved';
 import { describeIpcError, ipcErrorClassName } from '../../lib/ipc-error';
-import { SIGN_IN_REFUSED_ERROR_NAME } from '../../../shared/refusal';
+import { SIGN_IN_REFUSED_ERROR_NAME } from '../../../shared/error-reporting/refusal';
 
 interface ImportPopoverProps {
   onOpenImportDialog: (source: ImportSource) => void;

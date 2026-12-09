@@ -43,8 +43,8 @@
  * terminal keeps its id (task #1200). A later reap that fails too runs no third.
  */
 import type { Session, StoredCliTarget } from '../../../shared/types';
-import { commandTerminalDisplayName } from '../../../shared/command-terminal-name';
-import { isCommandTerminalSession } from '../../../shared/session-owner';
+import { commandTerminalDisplayName } from '../../../shared/command-terminal/command-terminal-name';
+import { isCommandTerminalSession } from '../../../shared/sessions/session-owner';
 import { parseWslShellSpec } from '../../pty/process-tag/task-process-tag';
 import type { EndedCommandTerminal } from './command-terminal-background-session';
 

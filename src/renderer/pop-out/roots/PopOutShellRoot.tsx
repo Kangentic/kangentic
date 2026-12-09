@@ -7,7 +7,7 @@ import { selectShellPaneSession } from '../../stores/session-store/shell-pane-sl
 import { reportRendererFailure } from '../../utils/renderer-failure';
 import { syncFocusedTerminals } from '../../utils/focused-terminals';
 import { ShellPane } from '../../components/shell-pane/ShellPane';
-import { shellPaneOwnerFromPopOutParams, type PopOutTaskParams } from '../../../shared/pop-out';
+import { shellPaneOwnerFromPopOutParams, type PopOutTaskParams } from '../../../shared/pop-out/pop-out';
 
 type LoadState = 'loading' | 'ready' | 'failed';
 

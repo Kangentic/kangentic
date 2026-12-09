@@ -1,7 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { geminiHomeDir } from './gemini-home';
-import { resolveForwardSlash } from '../../../../shared/paths';
+import { resolveForwardSlash } from '../../../shared/paths';
 import { createSerialLock } from '../../shared/relocation-utils';
 import { cliPathForTarget, cliPlatformForTarget, type CliPlace } from '../../shared/cli-target';
 

@@ -50,11 +50,11 @@ import type {
   Task,
 } from '../../src/shared/types';
 import { EventType } from '../../src/shared/types';
-import { commandTerminalBrowserOwner } from '../../src/shared/browser-owner';
+import { commandTerminalBrowserOwner } from '../../src/shared/browser/browser-owner';
 import type { ManagedSessionSummary } from '../../src/main/pty/session-registry';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
 import type { MonitorSnapshotSources } from '../../src/main/monitor/monitor-snapshot-sources';
-import type { StepColumn } from '../../src/shared/workflow-route';
+import type { StepColumn } from '../../src/shared/workflows/workflow-route';
 
 // ---------------------------------------------------------------------------
 // Hoisted mocks

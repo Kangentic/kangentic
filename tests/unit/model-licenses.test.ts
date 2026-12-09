@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { MODEL_LICENSES, licenseLinks } from '../../src/shared/model-licenses';
+import { MODEL_LICENSES, licenseLinks } from '../../src/shared/dictation/model-licenses';
 
 /**
  * The links the Dictation and Knowledge Graph tabs show on their License line.

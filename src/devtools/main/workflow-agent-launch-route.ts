@@ -16,8 +16,8 @@ import { getExistingProjectDb } from '../../main/db/database';
 import { WorkflowRepository } from '../../main/db/repositories/workflow-repository';
 import { buildWorkflowAgentFirstMessage } from '../../main/workflows/workflow-agent-prompt';
 import { appendWorkflowAgentCaller } from '../../main/agent/mcp-http/caller-url';
-import { workflowAgentPromptTemplate } from '../../shared/workflow-agent-prompt';
-import { resolveProjectRoot } from '../../shared/git-utils';
+import { workflowAgentPromptTemplate } from '../../shared/workflows/workflow-agent-prompt';
+import { resolveProjectRoot } from '../../shared/git/git-utils';
 
 interface JsonResponder {
   json: (statusCode: number, body: unknown) => void;

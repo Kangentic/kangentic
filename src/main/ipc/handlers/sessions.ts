@@ -28,9 +28,9 @@ import { announceTaskWrite } from '../helpers/task-write-announce';
 import { handleTaskMove } from './task-move';
 import { trackEvent } from '../../analytics/analytics';
 import { trackFeatureUsed, trackMilestone } from '../../analytics/usage';
-import { parseModelId } from '../../../shared/model-id';
-import { requiresUserInteraction } from '../../../shared/activity-state';
-import { isCommandTerminalSession, isShellPaneSession } from '../../../shared/session-owner';
+import { parseModelId } from '../../../shared/agent/model-id';
+import { requiresUserInteraction } from '../../../shared/activity-engine/activity-state';
+import { isCommandTerminalSession, isShellPaneSession } from '../../../shared/sessions/session-owner';
 import { captureSessionMetrics, readTranscriptToolResultTokens, refineTranscriptTokens, refineTranscriptToolCounts } from './session-metrics';
 import { captureGitChurn, resolveDefaultBaseBranch } from './git-stats-capture';
 import { markRecordExited, markRecordSuspended, promoteRecord, recoverStaleSessionId } from '../../transition-engine/session-lifecycle';
@@ -56,7 +56,7 @@ import { registerArtifactDetection } from '../../artifacts/artifact-detection';
 import type { IpcContext } from '../ipc-context';
 import { broadcast } from '../../pop-out/window-broadcast';
 import { EMPTY_QUEUE_SNAPSHOT, readQueueSnapshot } from '../helpers/queue-snapshot';
-import { RefusalError } from '../../../shared/refusal';
+import { RefusalError } from '../../../shared/error-reporting/refusal';
 import { createChokepointReporter } from '../../analytics/handled-report';
 
 /**

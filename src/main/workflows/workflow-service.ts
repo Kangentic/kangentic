@@ -22,11 +22,11 @@ import type {
   WorkflowStepPlan,
   WorkflowTaskRunSettings,
 } from '../../shared/types';
-import { isTaskPaused, resumeBlockReasonForTask } from '../../shared/session-resume-eligibility';
-import { routeCandidates, routeColumns, taskPlace, todoColumn, doneColumn, type RouteFields } from '../../shared/workflow-route';
-import { WORKFLOW_REFUSALS } from '../../shared/workflow-refusals';
-import { DEFAULT_RUN_SETTINGS, PERMISSION_MODES, RUN_MODES, hasRunSettings, isPermissionMode, isRunMode } from '../../shared/workflow-run-settings';
-import { isValidGitBranchName } from '../../shared/git-utils';
+import { isTaskPaused, resumeBlockReasonForTask } from '../../shared/sessions/session-resume-eligibility';
+import { routeCandidates, routeColumns, taskPlace, todoColumn, doneColumn, type RouteFields } from '../../shared/workflows/workflow-route';
+import { WORKFLOW_REFUSALS } from '../../shared/workflows/workflow-refusals';
+import { DEFAULT_RUN_SETTINGS, PERMISSION_MODES, RUN_MODES, hasRunSettings, isPermissionMode, isRunMode } from '../../shared/workflows/workflow-run-settings';
+import { isValidGitBranchName } from '../../shared/git/git-utils';
 import { getExistingProjectDb, getProjectDb } from '../db/database';
 import { AutomationRunRepository } from '../db/repositories/automation-run-repository';
 import { writeTransaction } from '../db/transaction';
@@ -65,7 +65,7 @@ import { isInWorkflow } from './workflow-home';
 import { safeLanes } from './workflow-lanes';
 import { isNeverStarted } from './workflow-never-started';
 import { pausedWorkflowTasks } from './workflow-paused-tasks';
-import { isShownPausedByTasks } from '../../shared/workflow-shown-state';
+import { isShownPausedByTasks } from '../../shared/workflows/workflow-shown-state';
 import { deleteTaskWithCleanup } from '../ipc/helpers/task-delete';
 import { resolveProjectContext } from '../ipc/helpers/project-repos';
 import { announceTaskBoardChange } from '../ipc/helpers/task-write-announce';
@@ -91,7 +91,7 @@ import {
   readTaskPlanStepIds,
   type PlannedPlanSource,
 } from '../plan-approval/workflow-plan-approval';
-import { normalizeTaskPlanApproval, planStepWaitsForPerson } from '../../shared/plan-approval';
+import { normalizeTaskPlanApproval, planStepWaitsForPerson } from '../../shared/workflows/plan-approval';
 
 /**
  * The operations on a workflow: everything an agent (over MCP) or the

@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { ListedAgent } from '../../shared/agent-accounts';
+import type { ListedAgent } from '../../shared/agent/agent-accounts';
 import { safeWriteJson } from '../safe-write';
 
 /**

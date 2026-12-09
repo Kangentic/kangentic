@@ -4,7 +4,7 @@ import type { AppConfig } from '../../../../shared/types';
 import { useScopedUpdate } from '../shared';
 import { SettingsCard, CardToggleRow, SettingTag } from '../settings-card';
 import { settingProps } from '../settings-registry';
-import { effectiveCombo } from '../../../../shared/keybindings';
+import { effectiveCombo } from '../../../../shared/keybindings/keybindings';
 import { formatCombo } from '../../../utils/keybindings';
 import { DevToolsSections } from '../../../../devtools/renderer/DevToolsSections';
 

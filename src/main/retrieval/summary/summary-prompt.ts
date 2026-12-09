@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { SUMMARY_BATCH_SIZE } from '../../../shared/task-summaries';
+import { SUMMARY_BATCH_SIZE } from '../../../shared/retrieval/task-summaries';
 import { defusePromptTags, promptTagPattern } from '../prompt-tags';
 
 /**

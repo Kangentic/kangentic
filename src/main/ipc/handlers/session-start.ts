@@ -38,9 +38,9 @@ import { notifySpawnBlocked } from '../helpers/task-git';
 import { reconcileTaskSessionRef } from './session-reconcile';
 import { resumeRefusalBeforeLock, resumeTaskSession, type ResumeAcceptance } from './session-resume';
 import { resumeTaskOnOpen, type OpenResumeOutcome } from './session-resume-on-open';
-import { isTaskPaused, resumeBlockMessage, resumeBlockReasonForTask, taskSessionStatesOf } from '../../../shared/session-resume-eligibility';
+import { isTaskPaused, resumeBlockMessage, resumeBlockReasonForTask, taskSessionStatesOf } from '../../../shared/sessions/session-resume-eligibility';
 import type { IpcContext } from '../ipc-context';
-import { RefusalError } from '../../../shared/refusal';
+import { RefusalError } from '../../../shared/error-reporting/refusal';
 
 export type StartTaskSessionResult =
   /** The task already has a live session. Nothing was spawned. */

@@ -1,9 +1,9 @@
 import { BrowserWindow, nativeImage, screen } from 'electron';
 import type { ConfigManager } from '../config/config-manager';
 import { applyDevTaskbarIdentity, resolveBackgroundColor, resolveIconPath, resolveRendererIndexPath, resolvePopOutBounds, savePopOutBounds } from '../window-utils';
-import { POP_OUT_SURFACES, POPOUT_ARG_PREFIX, POPOUT_WARM_ARG_PREFIX, popOutInstanceKey, resolveSurfaceTitle } from '../../shared/pop-out';
+import { POP_OUT_SURFACES, POPOUT_ARG_PREFIX, POPOUT_WARM_ARG_PREFIX, popOutInstanceKey, resolveSurfaceTitle } from '../../shared/pop-out/pop-out';
 import { translateText } from '../i18n/main-i18n';
-import type { PopOutAdoption, PopOutChangesFileParams, PopOutDescriptor, PopOutKind, PopOutParams, PopOutProjectParams, PopOutTaskParams } from '../../shared/pop-out';
+import type { PopOutAdoption, PopOutChangesFileParams, PopOutDescriptor, PopOutKind, PopOutParams, PopOutProjectParams, PopOutTaskParams } from '../../shared/pop-out/pop-out';
 import { cascadePopOutPosition } from './cascade';
 import { trackFeatureUsed } from '../analytics/usage';
 import { isErrorReportingActive } from '../analytics/error-reporting';

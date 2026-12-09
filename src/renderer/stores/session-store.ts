@@ -5,7 +5,7 @@ import { useProjectStore } from './project-store';
 import { useConfigStore } from './config-store';
 import type { SessionStore, PendingTuiAnchor } from './session-store/types';
 import { buildSessionByTaskId, hasSessionState, withSessionUpserted, withoutSessionsIndexed } from './session-store/session-index';
-import { isLiveSessionStatus } from '../../shared/session-liveness';
+import { isLiveSessionStatus } from '../../shared/sessions/session-liveness';
 import { createTaskChangesPanelSlice } from './session-store/task-changes-panel-slice';
 import { createTransientSessionSlice, type TransientSessionEntry } from './session-store/transient-session-slice';
 import { createShellPaneSlice, type PreservedShellPaneState } from './session-store/shell-pane-slice';

@@ -1,7 +1,7 @@
 /**
  * Whether the Knowledge Graph can run in this build, and its effective switch.
  *
- * Its local model has no build for every platform (`src/shared/embedding-runtime.ts`:
+ * Its local model has no build for every platform (`src/shared/retrieval/embedding-runtime.ts`:
  * none for Intel Macs), and main never runs it there whatever the config says.
  * So every renderer reader of `knowledgeGraph.enabled` goes through
  * `knowledgeGraphOn`, never the raw value: a config holding `enabled: true` on
@@ -12,7 +12,7 @@
 
 import { i18n } from '@lingui/core';
 import { msg } from '@lingui/core/runtime-macro';
-import { embeddingRuntimeGapName, isEmbeddingRuntimeSupported } from '../../shared/embedding-runtime';
+import { embeddingRuntimeGapName, isEmbeddingRuntimeSupported } from '../../shared/retrieval/embedding-runtime';
 import { translateText } from '../i18n/translate';
 import type { AppConfig } from '../../shared/types';
 

@@ -46,12 +46,12 @@ import {
   type AutomationDraftsByColumn,
 } from './board-manager/automation-drafts';
 import type { AutomationTrigger, AutomationType } from '../../../shared/types';
-import { agentCannotApprovePlans } from '../../../shared/plan-approval';
-import { canTriggerRun } from '../../../shared/automation-manifest';
-import { normalizeFirstMessage, normalizeFirstMessageCondition } from '../../../shared/first-message';
-import { normalizeTaskFilter, taskFilterToJson } from '../../../shared/automation-filter';
+import { agentCannotApprovePlans } from '../../../shared/workflows/plan-approval';
+import { canTriggerRun } from '../../../shared/automations/automation-manifest';
+import { normalizeFirstMessage, normalizeFirstMessageCondition } from '../../../shared/automations/first-message';
+import { normalizeTaskFilter, taskFilterToJson } from '../../../shared/automations/automation-filter';
 import { translateText } from '../../i18n/translate';
-import { automationAgentReady } from '../../../shared/answer-agent';
+import { automationAgentReady } from '../../../shared/retrieval/answer-agent';
 import { IconPickerDialog } from './IconPickerDialog';
 import { ModelCombobox } from './ModelCombobox';
 import { Combobox } from './Combobox';
@@ -71,7 +71,7 @@ import { useAgentCapabilityResolution } from '../../hooks/useAgentCapabilityReso
 import { unionKnownModels, useModelAliases, useModelContextWindows, useModelDisplayNames } from '../../hooks/useKnownModels';
 import { useKeybinding } from '../../hooks/useKeybinding';
 import { buildOfferedIdsByDisplayName, modelAliasTitle, modelRowLabel } from '../../utils/format-tokens';
-import { newerModelFor } from '../../../shared/model-id';
+import { newerModelFor } from '../../../shared/agent/model-id';
 import {
   getPermissionLabel,
   DEFAULT_PERMISSIONS,
@@ -92,8 +92,8 @@ import {
 import { ProfileBar } from './board-manager/ProfileBar';
 import { ProfileNameDialog } from './board-manager/ProfileNameDialog';
 import { TemplateVariablePicker } from '../TemplateVariablePicker';
-import { pruneProfileReferencesForColumn } from '../../../shared/board-profile-references';
-import { snapSpawnStrategyToTarget } from '../../../shared/session-track';
+import { pruneProfileReferencesForColumn } from '../../../shared/board/board-profile-references';
+import { snapSpawnStrategyToTarget } from '../../../shared/sessions/session-track';
 import { asSentence, describeIpcError, ipcErrorWasReported, ipcFailureToastFields, rejectionMessage } from '../../lib/ipc-error';
 import { reportRendererFailure } from '../../utils/renderer-failure';
 import { cachePerCatalog } from '../../i18n/catalog-cache';
@@ -2570,7 +2570,7 @@ export function BoardManagerDialog({ initialColumnId, onClose }: BoardManagerDia
                           // Snap the spawn policy to the sensible default for the
                           // chosen track. The rule is shared with the MCP column
                           // handlers so the two writers cannot drift; see
-                          // src/shared/session-track.ts for why it lives there.
+                          // src/shared/sessions/session-track.ts for why it lives there.
                           //
                           // This control no longer OFFERS the spawn strategy, but it
                           // still has to write it. Both columns are NOT NULL with a

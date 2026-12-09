@@ -3,7 +3,7 @@
  * byte reader and the image view can never disagree about what is an image.
  */
 import { describe, it, expect } from 'vitest';
-import { imageKindForPath, imageMimeTypeForPath, isGitLfsPointer, IMAGE_PREVIEW_MAX_BYTES } from '../../src/shared/image-preview';
+import { imageKindForPath, imageMimeTypeForPath, isGitLfsPointer, IMAGE_PREVIEW_MAX_BYTES } from '../../src/shared/git/image-preview';
 
 describe('imageKindForPath', () => {
   it('classifies every raster format Chromium decodes, case-insensitively', () => {

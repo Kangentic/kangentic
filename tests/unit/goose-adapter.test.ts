@@ -7,7 +7,7 @@
  * mock `which`, `node:fs`, and the shared `execVersion` probe.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { quoteArg } from '../../src/shared/paths';
+import { quoteArg } from '../../src/main/shared/paths';
 import type { SpawnCommandOptions } from '../../src/main/agent/agent-adapter';
 import type { PermissionMode } from '../../src/shared/types';
 import { ActivityDetection, DEFAULT_CONFIG } from '../../src/shared/types';
@@ -406,7 +406,7 @@ describe('GooseAdapter', () => {
         // multi-line task envelope survives shell delivery intact. Without
         // that option, quoteArg falls through to sanitizeForPty, which
         // collapses \n to a space - this is the regression the option
-        // guards against (see quoteArg's docstring in src/shared/paths.ts).
+        // guards against (see quoteArg's docstring in src/main/shared/paths.ts).
         // This adapter is not covered by the cross-adapter
         // tests/unit/adapter-multiline-prompt.test.ts guard, so it is
         // pinned here instead.

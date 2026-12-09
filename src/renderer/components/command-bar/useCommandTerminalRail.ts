@@ -35,7 +35,7 @@ import {
   resolveRailWidth,
   savedRailWidth,
   type CommandTerminalRailState,
-} from '../../../shared/command-terminal-rail';
+} from '../../../shared/command-terminal/command-terminal-rail';
 
 const DEFAULT_RAIL: CommandTerminalRailState = { width: COMMAND_RAIL_DEFAULT_WIDTH_PX, collapsed: false };
 

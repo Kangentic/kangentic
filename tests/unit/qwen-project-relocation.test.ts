@@ -26,7 +26,7 @@ vi.mock('node:os', async () => {
 
 import { migrateQwenProjectData } from '../../src/main/agent/adapters/qwen-code/project-relocation';
 import { qwenProjectSlug } from '../../src/main/agent/adapters/qwen-code/session-history-parser';
-import { resolveForwardSlash } from '../../src/shared/paths';
+import { resolveForwardSlash } from '../../src/main/shared/paths';
 
 let tmpBase: string;
 let OLD_PATH: string;

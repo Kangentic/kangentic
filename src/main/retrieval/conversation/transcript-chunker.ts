@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import type { TranscriptEntry } from '../../../shared/types';
-import { sanitizeTranscriptText } from '../../../shared/ansi-strip';
+import { sanitizeTranscriptText } from '../../../shared/terminal/ansi-strip';
 import { estimateTokens } from '../token-estimate';
 import type { ChunkInput } from '../types';
 

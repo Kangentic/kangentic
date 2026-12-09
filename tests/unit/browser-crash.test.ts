@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { browserCrashKind } from '../../src/shared/browser-crash';
+import { browserCrashKind } from '../../src/shared/browser/browser-crash';
 
 describe('browserCrashKind', () => {
   it('reads both memory reasons as out of memory', () => {

@@ -20,7 +20,7 @@
 import type { HostRoundTripEvent, HostRoundTripReading } from '../../main/diagnostics/pty-round-trip-probe';
 import { FLUSH_INTERVAL_MS } from '../../main/pty/buffer/pty-buffer-manager';
 import type { RendererRoundTripEvent, RendererRoundTripReading } from '../../renderer/utils/scroll-latency-probe';
-import type { RoundTripInput } from '../../shared/round-trip-input';
+import type { RoundTripInput } from '../../shared/pty/round-trip-input';
 
 export interface LatencyStats {
   count: number;

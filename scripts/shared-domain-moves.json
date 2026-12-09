@@ -1,0 +1,156 @@
+{
+  "src/shared/activity-state.ts": "src/shared/activity-engine/activity-state.ts",
+  "src/shared/background-shell-hold.ts": "src/shared/activity-engine/background-shell-hold.ts",
+
+  "src/shared/agent-accounts.ts": "src/shared/agent/agent-accounts.ts",
+  "src/shared/background-command-spec.ts": "src/shared/agent/background-command-spec.ts",
+  "src/shared/effort-levels.ts": "src/shared/agent/effort-levels.ts",
+  "src/shared/model-id.ts": "src/shared/agent/model-id.ts",
+
+  "src/shared/artifact-platforms.ts": "src/shared/artifacts/artifact-platforms.ts",
+  "src/shared/task-artifacts.ts": "src/shared/artifacts/task-artifacts.ts",
+
+  "src/shared/automation-describe.ts": "src/shared/automations/automation-describe.ts",
+  "src/shared/automation-filter.ts": "src/shared/automations/automation-filter.ts",
+  "src/shared/automation-manifest.ts": "src/shared/automations/automation-manifest.ts",
+  "src/shared/final-line-match.ts": "src/shared/automations/final-line-match.ts",
+  "src/shared/first-message.ts": "src/shared/automations/first-message.ts",
+
+  "src/shared/board-profile-references.ts": "src/shared/board/board-profile-references.ts",
+  "src/shared/board-prompts.ts": "src/shared/board/board-prompts.ts",
+  "src/shared/image-fidelity.ts": "src/shared/board/image-fidelity.ts",
+  "src/shared/label-palette.ts": "src/shared/board/label-palette.ts",
+  "src/shared/restore-lane-order.ts": "src/shared/board/restore-lane-order.ts",
+  "src/shared/task-description-limit.ts": "src/shared/board/task-description-limit.ts",
+  "src/shared/task-move-origin.ts": "src/shared/board/task-move-origin.ts",
+  "src/shared/ticket-query.ts": "src/shared/board/ticket-query.ts",
+
+  "src/shared/browser-crash.ts": "src/shared/browser/browser-crash.ts",
+  "src/shared/browser-owner.ts": "src/shared/browser/browser-owner.ts",
+  "src/shared/browser-pane-guest-shortcuts.ts": "src/shared/browser/browser-pane-guest-shortcuts.ts",
+  "src/shared/browser-partition.ts": "src/shared/browser/browser-partition.ts",
+  "src/shared/external-url.ts": "src/shared/browser/external-url.ts",
+  "src/shared/zoom-steps.ts": "src/shared/browser/zoom-steps.ts",
+
+  "src/shared/command-terminal-name.ts": "src/shared/command-terminal/command-terminal-name.ts",
+  "src/shared/command-terminal-rail.ts": "src/shared/command-terminal/command-terminal-rail.ts",
+
+  "src/shared/object-utils.ts": "src/shared/config/object-utils.ts",
+
+  "src/shared/conversation-event.ts": "src/shared/conversation/conversation-event.ts",
+  "src/shared/conversation-history.ts": "src/shared/conversation/conversation-history.ts",
+  "src/shared/tool-diff.ts": "src/shared/conversation/tool-diff.ts",
+  "src/shared/transcript-format.ts": "src/shared/conversation/transcript-format.ts",
+
+  "src/shared/dictation-languages.ts": "src/shared/dictation/dictation-languages.ts",
+  "src/shared/dictation-presets.ts": "src/shared/dictation/dictation-presets.ts",
+  "src/shared/model-licenses.ts": "src/shared/dictation/model-licenses.ts",
+
+  "src/shared/benign-renderer-errors.ts": "src/shared/error-reporting/benign-renderer-errors.ts",
+  "src/shared/handled-error-copy.ts": "src/shared/error-reporting/handled-error-copy.ts",
+  "src/shared/ipc-rejection.ts": "src/shared/error-reporting/ipc-rejection.ts",
+  "src/shared/refusal.ts": "src/shared/error-reporting/refusal.ts",
+  "src/shared/reported-failure-marker.ts": "src/shared/error-reporting/reported-failure-marker.ts",
+  "src/shared/sentry-breadcrumbs.ts": "src/shared/error-reporting/sentry-breadcrumbs.ts",
+  "src/shared/sentry-data-collection.ts": "src/shared/error-reporting/sentry-data-collection.ts",
+  "src/shared/user-configuration-error.ts": "src/shared/error-reporting/user-configuration-error.ts",
+
+  "src/shared/git-minimum-version.ts": "src/shared/git/git-minimum-version.ts",
+  "src/shared/git-utils.ts": "src/shared/git/git-utils.ts",
+  "src/shared/git-work-state.ts": "src/shared/git/git-work-state.ts",
+  "src/shared/image-preview.ts": "src/shared/git/image-preview.ts",
+  "src/shared/pr-url.ts": "src/shared/git/pr-url.ts",
+  "src/shared/refresh-intervals.ts": "src/shared/git/refresh-intervals.ts",
+  "src/shared/worktree-choice.ts": "src/shared/git/worktree-choice.ts",
+  "src/shared/worktree-refusals.ts": "src/shared/git/worktree-refusals.ts",
+
+  "src/shared/issue-reference.ts": "src/shared/issue-links/issue-reference.ts",
+
+  "src/shared/keybindings.ts": "src/shared/keybindings/keybindings.ts",
+  "src/shared/keyboard-combo-match.ts": "src/shared/keybindings/keyboard-combo-match.ts",
+
+  "src/shared/mobile-permission-levels.ts": "src/shared/mobile-bridge/mobile-permission-levels.ts",
+  "src/shared/relay.ts": "src/shared/mobile-bridge/relay.ts",
+
+  "src/shared/notification-constants.ts": "src/shared/notifications/notification-constants.ts",
+  "src/shared/notification-settings.ts": "src/shared/notifications/notification-settings.ts",
+
+  "src/shared/pop-out.ts": "src/shared/pop-out/pop-out.ts",
+  "src/shared/pop-out-arg.ts": "src/shared/pop-out/pop-out-arg.ts",
+
+  "src/shared/pty-host.ts": "src/shared/pty/pty-host.ts",
+  "src/shared/pty-port-protocol.ts": "src/shared/pty/pty-port-protocol.ts",
+  "src/shared/round-trip-input.ts": "src/shared/pty/round-trip-input.ts",
+
+  "src/shared/announcements.ts": "src/shared/release/announcements.ts",
+  "src/shared/apple-team-id.json": "src/shared/release/apple-team-id.json",
+  "src/shared/release-urls.ts": "src/shared/release/release-urls.ts",
+  "src/shared/version-compare.ts": "src/shared/release/version-compare.ts",
+
+  "src/shared/answer-agent.ts": "src/shared/retrieval/answer-agent.ts",
+  "src/shared/embedding-models.ts": "src/shared/retrieval/embedding-models.ts",
+  "src/shared/embedding-runtime.ts": "src/shared/retrieval/embedding-runtime.ts",
+  "src/shared/embedding-runtime-gaps.json": "src/shared/retrieval/embedding-runtime-gaps.json",
+  "src/shared/index-summary.ts": "src/shared/retrieval/index-summary.ts",
+  "src/shared/knowledge-graph-task-fields.ts": "src/shared/retrieval/knowledge-graph-task-fields.ts",
+  "src/shared/task-summaries.ts": "src/shared/retrieval/task-summaries.ts",
+
+  "src/shared/context-occupancy.ts": "src/shared/sessions/context-occupancy.ts",
+  "src/shared/queue-place.ts": "src/shared/sessions/queue-place.ts",
+  "src/shared/session-liveness.ts": "src/shared/sessions/session-liveness.ts",
+  "src/shared/session-owner.ts": "src/shared/sessions/session-owner.ts",
+  "src/shared/session-resume-eligibility.ts": "src/shared/sessions/session-resume-eligibility.ts",
+  "src/shared/session-track.ts": "src/shared/sessions/session-track.ts",
+
+  "src/shared/task-template-vars.ts": "src/shared/templates/task-template-vars.ts",
+  "src/shared/template-escape.ts": "src/shared/templates/template-escape.ts",
+
+  "src/shared/ansi-strip.ts": "src/shared/terminal/ansi-strip.ts",
+  "src/shared/terminal-link-limits.ts": "src/shared/terminal/terminal-link-limits.ts",
+  "src/shared/terminal-native-defaults.ts": "src/shared/terminal/terminal-native-defaults.ts",
+  "src/shared/terminal-paste.ts": "src/shared/terminal/terminal-paste.ts",
+  "src/shared/xterm-unicode11.ts": "src/shared/terminal/xterm-unicode11.ts",
+
+  "src/shared/background-call-jobs.ts": "src/shared/usage-stats/background-call-jobs.ts",
+
+  "src/shared/shell-quote.ts": "src/shared/utils/shell-quote.ts",
+  "src/shared/slugify.ts": "src/shared/utils/slugify.ts",
+
+  "src/shared/plan-approval.ts": "src/shared/workflows/plan-approval.ts",
+  "src/shared/workflow-agent-choice.ts": "src/shared/workflows/workflow-agent-choice.ts",
+  "src/shared/workflow-agent-first-open.ts": "src/shared/workflows/workflow-agent-first-open.ts",
+  "src/shared/workflow-agent-prompt.ts": "src/shared/workflows/workflow-agent-prompt.ts",
+  "src/shared/workflow-lock.ts": "src/shared/workflows/workflow-lock.ts",
+  "src/shared/workflow-refusals.ts": "src/shared/workflows/workflow-refusals.ts",
+  "src/shared/workflow-route.ts": "src/shared/workflows/workflow-route.ts",
+  "src/shared/workflow-route-rule.ts": "src/shared/workflows/workflow-route-rule.ts",
+  "src/shared/workflow-run-settings.ts": "src/shared/workflows/workflow-run-settings.ts",
+  "src/shared/workflow-shown-state.ts": "src/shared/workflows/workflow-shown-state.ts",
+  "src/shared/workflow-waiting.ts": "src/shared/workflows/workflow-waiting.ts",
+
+  "src/shared/abort-utils.ts": "src/main/shared/abort-utils.ts",
+  "src/shared/paths.ts": "src/main/shared/paths.ts",
+  "src/shared/priority-scale.ts": "src/main/shared/priority-scale.ts",
+  "src/shared/attachment-filename.ts": "src/main/db/attachment-filename.ts",
+  "src/shared/background-launch.ts": "src/main/background-launch.ts",
+  "src/shared/developer-flag-defaults.ts": "src/main/developer-flag-defaults.ts",
+  "src/shared/held-pause.ts": "src/main/transition-engine/held-pause.ts",
+  "src/shared/hyperlink-env.ts": "src/main/pty/hyperlink-env.ts",
+  "src/shared/terminal-input-content.ts": "src/main/pty/terminal-input-content.ts",
+  "src/shared/icon-names.json": "src/main/board-prompts/icon-names.json",
+  "src/shared/leg-deltas.ts": "src/main/usage-stats/leg-deltas.ts",
+  "src/shared/period-cutoff.ts": "src/main/usage-stats/period-cutoff.ts",
+  "src/shared/tool-call-totals.ts": "src/main/usage-stats/tool-call-totals.ts",
+  "src/shared/terminal-key-encoding.ts": "src/main/browser/terminal-key-encoding.ts",
+  "src/shared/windows-path-budget.ts": "src/main/git/windows-path-budget.ts",
+  "src/shared/worktree-folder.ts": "src/main/git/worktree-folder.ts",
+  "src/shared/workflow-needs-owner.ts": "src/main/workflows/workflow-needs-owner.ts",
+  "src/shared/workflow-no-changes.ts": "src/main/workflows/workflow-no-changes.ts",
+
+  "src/shared/changes-pick-diff.ts": "src/renderer/components/dialogs/task-detail/changes/changes-pick-diff.ts",
+  "src/shared/release-notes-sections.ts": "src/renderer/components/updates/release-notes-sections.ts",
+  "src/shared/mcp-tool-manifest.ts": "src/renderer/components/settings/mcp-tool-manifest.ts",
+  "src/shared/split-path-list.ts": "src/renderer/components/settings/split-path-list.ts",
+  "src/shared/command-terminal-panel.ts": "src/renderer/utils/command-terminal-panel.ts",
+  "src/shared/template-vars.ts": "src/renderer/utils/template-vars.ts"
+}

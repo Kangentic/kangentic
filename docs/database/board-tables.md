@@ -169,7 +169,7 @@ The nine workflow columns are NULL on an ordinary task. `workflow_id` names the 
 `workflow_project_id` the project whose database holds it (the task's own project unless the
 workflow put it on another board). The route is `route_start_swimlane_id` (NULL: the first column
 after To Do), `route_last_swimlane_id` (NULL: the column before Done) and `skipped_swimlane_ids` (a
-JSON array, NULL for none), read through `src/shared/workflow-route.ts`. `wait_swimlane_ids` (a
+JSON array, NULL for none), read through `src/shared/workflows/workflow-route.ts`. `wait_swimlane_ids` (a
 JSON array, NULL for none) is the task's Asked Waits (#1333): the route columns where the card
 stops for the user once that column's agent is done, because the user or the project's
 instructions asked for it. A Board Wait, a column whose own rows make it a person's gate, is read
@@ -183,7 +183,7 @@ without bumping `updated_at`, so a canvas drag never re-indexes the task.
 `plan_approval` is a workflow task's own plan approval: `automatic`, `manual`, or NULL. NULL
 follows the plan columns on its route (a route column whose permission mode, after the task's Board
 Profile, is `plan`): Automatic only when every one is Automatic and runs an agent that can approve
-plans, Manual otherwise (`taskPlanApproval`, `src/shared/plan-approval.ts`). Where no plan column's
+plans, Manual otherwise (`taskPlanApproval`, `src/shared/workflows/plan-approval.ts`). Where no plan column's
 agent can approve plans it reads Manual whatever is stored. A value equal to the columns' own is
 stored as NULL (`normalizeTaskPlanApproval`), so the task keeps following them. While the workflow
 still holds a legacy value (`workflows.plan_approval`, below), NULL would read as that value, so a
@@ -362,14 +362,14 @@ runs; NULL (or blank) means the row has no Agent evaluation. `final_line` is the
 match line, which may sit beside `condition` and `filter_json` on one row, all of them holding
 (#872): patterns checked in code against the agent's last line, or the user's messages in
 the turn when `text_match_source` is `'user'`, with no agent call
-(`src/shared/final-line-match.ts`), one per line joined by a line break, each trimmed with blank
+(`src/shared/automations/final-line-match.ts`), one per line joined by a line break, each trimmed with blank
 lines dropped (`normalizeTextMatch`). A pattern that starts with `!` means not. A row may hold both
 kinds, and both must hold (#872): the runner checks the Text match first. `AutomationRepository.replaceForColumn`
 stores `final_line` only on a `turn_end` row, so a writer that slips past the editor, the file
 reader and the MCP refusals still cannot leave a Text match on a trigger with no final message.
 `filter_json` is the Condition's Task lines (#872), each kind two lists since #1303:
 `{ "priorities": { "with": [levels], "without": [levels] }, "labels": { "with": [...], "without": [...] } }`,
-levels by number as `tasks.priority` holds them (`src/shared/automation-filter.ts`). `with` holds
+levels by number as `tasks.priority` holds them (`src/shared/automations/automation-filter.ts`). `with` holds
 for a task that has one of its values and `without` for one that has none, each list checked only
 when it has entries. The database always stores this object form, and the reader still takes a bare
 list as `with`. An older build reads an object-form kind as no Task lines, so it runs the row for

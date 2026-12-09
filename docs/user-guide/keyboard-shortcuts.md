@@ -4,7 +4,7 @@ title: Keyboard shortcuts
 description: Every default shortcut by area (general toggles, terminal and project cycling, task detail, description editor, window snapping and dragging, terminal copy and paste), which ones are rebindable in Settings > Hotkeys, and which are fixed.
 tags: [shortcuts, hotkeys, keybindings]
 sources:
-  - resource: src/shared/keybindings.ts
+  - resource: src/shared/keybindings/keybindings.ts
     title: KEYBINDINGS
   - resource: src/renderer/hooks/useCycleShortcuts.ts
   - resource: src/renderer/utils/cycle-targets.ts

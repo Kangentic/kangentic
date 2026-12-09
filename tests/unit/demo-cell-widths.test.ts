@@ -7,7 +7,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { buildCellWidthTable } from '../captures/helpers/demo-scrollback';
-import { wcwidthV11 } from '../../src/shared/xterm-unicode11';
+import { wcwidthV11 } from '../../src/shared/terminal/xterm-unicode11';
 
 function inRanges(ranges: number[], codepoint: number): boolean {
   let low = 0;

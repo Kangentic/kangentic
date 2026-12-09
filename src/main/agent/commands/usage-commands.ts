@@ -1,5 +1,5 @@
 import type { UsageDashboardStats, UsageStatsScope, UsageTimePeriod } from '../../../shared/types';
-import { BACKGROUND_CALL_JOB_LABELS } from '../../../shared/background-call-jobs';
+import { BACKGROUND_CALL_JOB_LABELS } from '../../../shared/usage-stats/background-call-jobs';
 import { englishText } from '../../../shared/i18n/english';
 import { usageStatsService } from '../../usage-stats/usage-stats-service';
 import { INDEX_RESTARTING } from '../../retrieval/retrieval-queries';

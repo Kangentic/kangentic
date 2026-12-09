@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import which from 'which';
 import { EventType, type SessionIdHookLoadEvidence, type SessionIdHookLoadPhase, type StoredCliTarget } from '../../../../shared/types';
-import { toForwardSlash } from '../../../../shared/paths';
+import { toForwardSlash } from '../../../shared/paths';
 import { EVENTS_PATH_FROM_ENVIRONMENT, isKangenticHookCommand, safelyUpdateSettingsFile } from '../../shared/hook-utils';
 import { copyEventBridgeInto } from '../../shared/workspace-bridge-copy';
 import {

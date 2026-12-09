@@ -6,7 +6,7 @@ tags: [agents, activity, background-shells]
 sources:
   - resource: src/main/agent/shared/background-command-hooks.ts
   - resource: src/main/agent/shared/background-shell-hint-hook.ts
-  - resource: src/shared/background-command-spec.ts
+  - resource: src/shared/agent/background-command-spec.ts
   - resource: src/main/agent/agent-adapter.ts
     title: backgroundCommands
 ---
@@ -41,7 +41,7 @@ An agent that does not declare emits no background start or end, gets no hint, a
 
 ## How a hook-driven declaration is wired
 
-Each declaring adapter keeps one `BackgroundCommandSpec` (`src/shared/background-command-spec.ts`) in its adapter folder: which tool calls are a launch (tool names, `when` and `unless` conditions on the payload, where the id sits, and the literal text that frames an id inside result text), which are a stop, and the hint's reply envelope. Shared builders in `src/main/agent/shared/background-command-hooks.ts` turn it into directives and the hint command, so the hold and the hint answer the same calls.
+Each declaring adapter keeps one `BackgroundCommandSpec` (`src/shared/agent/background-command-spec.ts`) in its adapter folder: which tool calls are a launch (tool names, `when` and `unless` conditions on the payload, where the id sits, and the literal text that frames an id inside result text), which are a stop, and the hint's reply envelope. Shared builders in `src/main/agent/shared/background-command-hooks.ts` turn it into directives and the hint command, so the hold and the hint answer the same calls.
 
 - The launch and the stop ride the adapter's existing post-tool `tool_end` entry as two more directives, `appendBackgroundLaunch` and `appendBackgroundStop`. The event bridge writes their `background_shell_start` and `background_shell_end` lines beside the tool's own event, in one append. A separate entry would cost a second hook process per tool call, and Copilot and Grok run one event's hooks one after another, measured at 0.6 to 0.9 s each.
 - The start carries no `toolId`. A start with one closes that pending tool, and the tool's own `tool_end` would then decrement the count a second time. With no tool id for the memo, a launch whose command carries `--kangentic-no-activity-hold` reports it on the start itself (`noActivityHold`).

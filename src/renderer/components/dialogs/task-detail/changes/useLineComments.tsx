@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import type { Monaco, MonacoDiffEditor } from '@monaco-editor/react';
 import type { editor as MonacoEditorNamespace, IDisposable } from 'monaco-editor';
-import { buildPickDiff, pickLabel } from '../../../../../shared/changes-pick-diff';
+import { buildPickDiff, pickLabel } from './changes-pick-diff';
 import { attachLinePick, deletedZoneRows, PICKED_DELETED_MARGIN_CLASS, PICKED_DELETED_ROW_CLASS, type ActivePick } from './line-pick';
 import { LineCommentField } from './LineCommentField';
 

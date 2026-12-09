@@ -14,7 +14,7 @@ import { captureSessionIdFromFilesystem, droidSessionsDirForCwd } from '../../sr
 import { droidTranscriptFilePath } from '../../src/main/agent/adapters/droid/transcript-parser';
 import { cliPathForTarget, toStoredCliTarget, type CliTarget } from '../../src/main/agent/shared/cli-target';
 import { wslHookPaths } from '../../src/main/agent/shared/wsl-hook-transport';
-import { quoteArg, toForwardSlash } from '../../src/shared/paths';
+import { quoteArg, toForwardSlash } from '../../src/main/shared/paths';
 import type { SpawnCommandOptions } from '../../src/main/agent/agent-adapter';
 
 const MCP_URL = 'http://127.0.0.1:47123/mcp/project-1';

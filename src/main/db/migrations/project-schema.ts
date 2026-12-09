@@ -5,11 +5,11 @@ import { parseStringList } from '../string-list';
 import { seedDefaultSwimlanes } from './default-data';
 import { migrateSpawnAgentConfig } from './spawn-agent-config-migration';
 import { runAutomationsMigration } from './automations-migration';
-import { worktreeFolderFromPath } from '../../../shared/worktree-folder';
+import { worktreeFolderFromPath } from '../../git/worktree-folder';
 import { SWIMLANE_ROLES } from '../../../shared/types';
-import { artifactKey } from '../../../shared/artifact-platforms';
-import { NO_CONNECTED_SERVERS, parseIssueLink } from '../../../shared/issue-reference';
-import { artifactNamesByKey, borrowArtifactNames, foldArtifacts, parseStoredArtifacts } from '../../../shared/task-artifacts';
+import { artifactKey } from '../../../shared/artifacts/artifact-platforms';
+import { NO_CONNECTED_SERVERS, parseIssueLink } from '../../../shared/issue-links/issue-reference';
+import { artifactNamesByKey, borrowArtifactNames, foldArtifacts, parseStoredArtifacts } from '../../../shared/artifacts/task-artifacts';
 import { writeTransaction } from '../transaction';
 
 const WORKFLOW_HOLDS_RELEASED_FLAG = 'workflow_task_holds_released_at';
@@ -1207,7 +1207,7 @@ export function runProjectMigrations(db: Database.Database): void {
   // a session spent in one `ActivityDisposition` bucket ('idle' - needing the
   // user, covering both ActivityState idle and permission - or 'active' -
   // the agent working on its own, ActivityState thinking; see
-  // shared/activity-state.ts's dispositionOf). The engine itself is
+  // shared/activity-engine/activity-state.ts's dispositionOf). The engine itself is
   // in-memory only (recentTransitions is a debug-only bounded ring, wiped on
   // deleteSession/dispose), and the one on-disk trace (events.jsonl) is
   // neither faithful - it records raw hook events, not committed
@@ -2427,7 +2427,7 @@ function createIssueLinksTable(db: Database.Database): void {
 
 /**
  * Migration: a leading `!` on a Text match now means "not"
- * (`src/shared/final-line-match.ts`). Before, punctuation was ignored, so a
+ * (`src/shared/automations/final-line-match.ts`). Before, punctuation was ignored, so a
  * saved `!Ready` meant `Ready`; this takes that `!` (and any spaces after it)
  * off every saved pattern so the row keeps doing what it did. A pattern that
  * is nothing but `!` is left as written: it never ran, and it still cannot.

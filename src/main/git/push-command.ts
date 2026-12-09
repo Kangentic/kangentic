@@ -21,7 +21,7 @@
  * The cap the hook bridge applies to `tool_input.command` before it becomes
  * `event.detail` (`FIELD_CAP` in `event-bridge.js`). The bridge is unbundled
  * CommonJS, so the value is duplicated here by hand, the same way
- * `src/shared/background-shell-hold.ts` carries its sentinel;
+ * `src/shared/activity-engine/background-shell-hold.ts` carries its sentinel;
  * `tests/unit/hook-detail-cap-parity.test.ts` keeps the two equal.
  */
 export const HOOK_DETAIL_CAP = 2000;

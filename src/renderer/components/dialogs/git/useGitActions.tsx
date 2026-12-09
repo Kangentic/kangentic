@@ -7,9 +7,9 @@ import { useSessionStore } from '../../../stores/session-store';
 import { useToastStore } from '../../../stores/toast-store';
 import { refreshGitWorkState, useGitWorkState } from '../../../hooks/useGitWorkState';
 import { asSentence, ipcFailureToastFields } from '../../../lib/ipc-error';
-import { automationAgentReady } from '../../../../shared/answer-agent';
-import { isActive } from '../../../../shared/activity-state';
-import { isLiveSessionStatus } from '../../../../shared/session-liveness';
+import { automationAgentReady } from '../../../../shared/retrieval/answer-agent';
+import { isActive } from '../../../../shared/activity-engine/activity-state';
+import { isLiveSessionStatus } from '../../../../shared/sessions/session-liveness';
 import {
   availableGitActions,
   gitNextStep,
@@ -20,7 +20,7 @@ import {
   type GitActionTarget,
   type GitNextStep,
   type GitWorkState,
-} from '../../../../shared/git-work-state';
+} from '../../../../shared/git/git-work-state';
 import type { Task } from '../../../../shared/types';
 import { CommitDialog } from './CommitDialog';
 import { CreatePullRequestDialog } from './CreatePullRequestDialog';

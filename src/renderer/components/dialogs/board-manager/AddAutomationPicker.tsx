@@ -2,8 +2,8 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 're
 import { i18n } from '@lingui/core';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { translateText } from '../../../i18n/translate';
-import { AUTOMATION_MANIFEST, AUTOMATION_TRIGGER_PHRASES } from '../../../../shared/automation-manifest';
-import { describeAutomationMarks } from '../../../../shared/automation-describe';
+import { AUTOMATION_MANIFEST, AUTOMATION_TRIGGER_PHRASES } from '../../../../shared/automations/automation-manifest';
+import { describeAutomationMarks } from '../../../../shared/automations/automation-describe';
 import type { AutomationTrigger, AutomationType, Swimlane } from '../../../../shared/types';
 import { DEFAULT_PRIORITY_CONFIG } from '../../../../shared/types';
 import { useConfigStore } from '../../../stores/config-store';

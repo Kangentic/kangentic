@@ -10,7 +10,7 @@ import { defaultSshSetupDeps } from '../../remote/ssh-setup';
 import type { IpcContext } from '../ipc-context';
 import { TaskRepository } from '../../db/repositories/task-repository';
 import { getExistingProjectDb } from '../../db/database';
-import { isLiveSessionStatus } from '../../../shared/session-liveness';
+import { isLiveSessionStatus } from '../../../shared/sessions/session-liveness';
 import { suspendProjectForHiding, takeHiddenProjectOutOfApp } from '../helpers/hide-project';
 import { cleanupProject, revealHostProjects } from './projects';
 import { notifyProjectListChanged } from '../helpers/project-list-changed';

@@ -22,7 +22,7 @@ import { Tooltip } from '../Tooltip';
 import { useConfigStore } from '../../stores/config-store';
 import { useSessionStore } from '../../stores/session-store';
 import { DetachableSurfaceHeader } from '../../pop-out/DetachableSurfaceHeader';
-import type { PopOutTaskParams } from '../../../shared/pop-out';
+import type { PopOutTaskParams } from '../../../shared/pop-out/pop-out';
 import type { ShellPaneViewMode } from '../../stores/session-store/shell-pane-slice';
 
 const HEADER_BUTTON_CLASS = 'p-1.5 rounded text-fg-muted hover:text-fg hover:bg-surface-hover transition-colors';

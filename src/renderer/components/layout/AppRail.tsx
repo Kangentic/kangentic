@@ -11,7 +11,7 @@ import { useKnowledgeGraphStore } from '../../stores/knowledge-graph-store';
 import { useAnnouncementsStore, selectUnreadAnnouncementCount } from '../../stores/announcements-store';
 import { useWorkflowsPageStore } from '../../stores/workflows-page-store';
 import { useWorkflowStore } from '../../stores/workflow-store';
-import { workflowShownState } from '../../../shared/workflow-shown-state';
+import { workflowShownState } from '../../../shared/workflows/workflow-shown-state';
 import { ActivityMark } from '../ActivityMark';
 import { usePopOut } from '../../pop-out/usePopOut';
 import { warmStatsDashboard } from '../stats/LazyStatsDashboard';

@@ -3,7 +3,7 @@ import path from 'node:path';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { CodexSessionHistoryParser, resetCodexCallMemosForTests } from '../../src/main/agent/adapters/codex/session-history-parser';
 import { EventType, AgentTool, type SessionEvent } from '../../src/shared/types';
-import { NO_ACTIVITY_HOLD_FLAG } from '../../src/shared/background-shell-hold';
+import { NO_ACTIVITY_HOLD_FLAG } from '../../src/shared/activity-engine/background-shell-hold';
 
 /**
  * CodexSessionHistoryParser unit tests. Uses inline JSONL fixtures derived from

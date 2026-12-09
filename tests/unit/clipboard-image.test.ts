@@ -13,7 +13,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { NativeImage } from 'electron';
 import { capClipboardImage, pruneClipboardTempDir } from '../../src/main/ipc/helpers/clipboard-image';
-import { IMAGE_LONG_EDGE_CAP } from '../../src/shared/image-fidelity';
+import { IMAGE_LONG_EDGE_CAP } from '../../src/shared/board/image-fidelity';
 
 // ---------------------------------------------------------------------------
 // capClipboardImage

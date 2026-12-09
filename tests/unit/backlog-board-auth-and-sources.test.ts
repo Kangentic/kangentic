@@ -81,7 +81,7 @@ vi.mock('../../src/main/boards/adapters/trello', () => ({ registerTrelloIpcHandl
 
 import { registerBacklogHandlers } from '../../src/main/ipc/handlers/backlog';
 import { registerSourceUrlParser } from '../../src/main/boards/shared';
-import { RefusalError } from '../../src/shared/refusal';
+import { RefusalError } from '../../src/shared/error-reporting/refusal';
 import { IPC } from '../../src/shared/ipc-channels';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
 

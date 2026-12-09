@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { toForwardSlash, quoteArg, isUnixLikeShell } from '../../../../shared/paths';
-import { HYPERLINK_ENV_KEY } from '../../../../shared/hyperlink-env';
+import { toForwardSlash, quoteArg, isUnixLikeShell } from '../../../shared/paths';
+import { HYPERLINK_ENV_KEY } from '../../../pty/hyperlink-env';
 import { resolveBridgeScript } from '../../shared/bridge-utils';
 import { interpolateTemplate } from '../../shared/template-utils';
 import { toClaudeModelArgument } from './model-display-name';

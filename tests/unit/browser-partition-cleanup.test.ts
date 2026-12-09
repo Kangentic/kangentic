@@ -18,7 +18,7 @@ import {
   browserPartitionForProjectIdentity,
   browserPartitionForTask,
   partitionDirName,
-} from '../../src/shared/browser-partition';
+} from '../../src/shared/browser/browser-partition';
 
 const {
   mockExistsSync,

@@ -1,5 +1,5 @@
 import type { AgentTool, EventType, PermissionWaitKind } from '../../../shared/types';
-import type { BackgroundCallMatch, BackgroundLaunchMatch } from '../../../shared/background-command-spec';
+import type { BackgroundCallMatch, BackgroundLaunchMatch } from '../../../shared/agent/background-command-spec';
 
 /**
  * Typed builders for event-bridge directives.

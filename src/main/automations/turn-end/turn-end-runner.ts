@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { automationMoveTargetName, canColumnRun, canTaskRunAutomations } from '../../../shared/automation-manifest';
+import { automationMoveTargetName, canColumnRun, canTaskRunAutomations } from '../../../shared/automations/automation-manifest';
 import { englishText } from '../../../shared/i18n/english';
 import type { ColumnAutomation, Swimlane, Task, TaskMoveRecordOrigin } from '../../../shared/types';
 import type { IpcContext } from '../../ipc/ipc-context';
@@ -42,9 +42,9 @@ import {
   setRecoveryAttemptRunner,
 } from '../../workflows/workflow-recovery';
 import { clearHeldMove, getHeldMove, getRecoveryEntry, setHeldMove, type HeldMove } from '../../workflows/workflow-recovery-state';
-import { needsOwnerQuestion } from '../../../shared/workflow-needs-owner';
-import { noChangesReason } from '../../../shared/workflow-no-changes';
-import { finalMatchLine, type UserMessageRead } from '../../../shared/final-line-match';
+import { needsOwnerQuestion } from '../../workflows/workflow-needs-owner';
+import { noChangesReason } from '../../workflows/workflow-no-changes';
+import { finalMatchLine, type UserMessageRead } from '../../../shared/automations/final-line-match';
 import { setWorkflowCatchUp } from '../../workflows/workflow-catch-up';
 import type { AutomationRunRepository, RunConditionAnswer } from '../../db/repositories/automation-run-repository';
 import type { TaskVisit } from '../../db/repositories/task-move-repository';
@@ -70,7 +70,7 @@ import {
   userWorkMark,
   type AbandonedTurn,
 } from './abandoned-turns';
-import { dispositionOf } from '../../../shared/activity-state';
+import { dispositionOf } from '../../../shared/activity-engine/activity-state';
 import { EventType, PromptReason } from '../../../shared/types';
 import type { ActivityState, SessionEvent, SessionResumer } from '../../../shared/types';
 import type { TranscriptAnchor } from '../../agent/shared/transcript-anchor';

@@ -6,10 +6,10 @@ import {
   renderTranscriptBudgeted,
   planApprovalLabel,
   planApprovalMessage,
-} from '../../src/shared/transcript-format';
+} from '../../src/shared/conversation/transcript-format';
 import { englishText } from '../../src/shared/i18n/english';
 import { translateText } from '../../src/renderer/i18n/translate';
-import { sanitizeTranscriptText } from '../../src/shared/ansi-strip';
+import { sanitizeTranscriptText } from '../../src/shared/terminal/ansi-strip';
 import type { TranscriptEntry } from '../../src/shared/types';
 
 // Build escape/control sequences from char codes so no raw control bytes
@@ -22,7 +22,7 @@ describe('plan approval label', () => {
   // The tag a plan carries for who approved it. The Plan card in the conversation
   // viewer shows `planApprovalMessage` in the session language; a copied plan and the
   // markdown an agent reads carry `planApprovalLabel`, which is always English. The
-  // sentences are the pre-change literals (`git show HEAD:src/shared/transcript-format.ts`).
+  // sentences are the pre-change literals (`git show HEAD:src/shared/conversation/transcript-format.ts`).
   it('says who approved a plan, in English, for a copied plan and for an agent', () => {
     expect(planApprovalLabel('automatic')).toBe('Approved automatically');
     expect(planApprovalLabel('user')).toBe('Approved by you');

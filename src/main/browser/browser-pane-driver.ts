@@ -32,8 +32,8 @@ import { popOutWindowManager } from '../pop-out/pop-out-window-manager';
 import { sinceWakeBucket } from './wake-clock';
 import type { CpuSpeedLimitBucket } from './cpu-speed-limit';
 import { readDisplayServer } from './display-server';
-import { isRuntimeDefect } from '../../shared/handled-error-copy';
-import { browserCrashKind } from '../../shared/browser-crash';
+import { isRuntimeDefect } from '../../shared/error-reporting/handled-error-copy';
+import { browserCrashKind } from '../../shared/browser/browser-crash';
 import { guestCrashReason, isGuestCrashed } from './guest-crash-state';
 import { hostSchedulingGap, type HostSchedulingGap, type HostSchedulingGapMark } from '../pty/host/host-scheduling-gap';
 import { appMayBeDescheduled } from '../pty/host/pty-host-report';
@@ -392,7 +392,7 @@ const PANE_NOT_FOCUSED_DETAIL =
   + 'key is clicked first, in the same call. If you already passed one, focus left the pane after the '
   + 'click. Keys sent before this point in the call were delivered, so account for them before retrying.';
 
-/** The `page-crashed` refusal, in the words the pane's cover uses (shared/browser-crash.ts). */
+/** The `page-crashed` refusal, in the words the pane's cover uses (shared/browser/browser-crash.ts). */
 function pageCrashedDetail(handle: string, webContentsId: number): string {
   const why = browserCrashKind(guestCrashReason(webContentsId)) === 'out-of-memory' ? 'it ran out of memory' : 'it crashed';
   return `The page in Browser surface ${handle} stopped because ${why}. Call kangentic_browser_navigate with a URL to load it `

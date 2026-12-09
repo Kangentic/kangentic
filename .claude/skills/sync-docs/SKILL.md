@@ -72,7 +72,7 @@ each rule are in `research/okf-knowledge-format.md`.
   is documented there. A whole subsystem folder or a shared mega-file (`src/shared/types.ts`)
   flags the concept on unrelated changes; name the symbols in `title` when a shared file is
   unavoidable, so the lookup prints them and a change to other symbols skips the concept. A file
-  that a parity test already ties to the docs (`src/shared/mcp-tool-manifest.ts`, checked by
+  that a parity test already ties to the docs (`src/renderer/components/settings/mcp-tool-manifest.ts`, checked by
   `mcp-tool-list-parity.test.ts`) belongs only to the concept that documents the file itself.
 - Every folder holding markdown has an `index.md` listing each concept as
   `* [Title](file.md) - description` with the concept's exact description, and linking each
@@ -158,7 +158,7 @@ Anchors are enumerable source-code structures that must be exhaustively listed i
 |--------|-----------|------------|
 | Settings tabs | `src/renderer/components/settings/settings-tabs.ts` (`SETTINGS_TABS` array) | user-guide/settings.md (canonical prose), settings/settings-panel.md (groups, tiers and what each tab holds) |
 | Settings registry | `src/renderer/components/settings/settings-registry.ts` entries | settings/app-config.md |
-| Pop-out surfaces | `src/shared/pop-out.ts` (`PopOutKind`) | architecture/ipc/app-channels.md (Pop-out Windows section) |
+| Pop-out surfaces | `src/shared/pop-out/pop-out.ts` (`PopOutKind`) | architecture/ipc/app-channels.md (Pop-out Windows section) |
 
 ### Agent Adapter Anchors
 
@@ -182,15 +182,15 @@ Anchors are enumerable source-code structures that must be exhaustively listed i
 
 | Anchor | Source file | Target doc |
 |--------|-----------|------------|
-| Template variables | `src/shared/template-vars.ts` | settings/board-config.md (canonical, the Shortcuts section), user-guide/settings.md and integrations/agents/adapter-interface.md (cross-reference only) |
-| Task template variables (auto_command / promptTemplate) | `src/shared/task-template-vars.ts` | architecture/automations/transition-engine.md (canonical, "Template Variables"), architecture/system-overview.md (the same list on purpose, because `tests/unit/task-template-vars-parity.test.ts` fails unless every chip is in both) |
+| Template variables | `src/renderer/utils/template-vars.ts` | settings/board-config.md (canonical, the Shortcuts section), user-guide/settings.md and integrations/agents/adapter-interface.md (cross-reference only) |
+| Task template variables (auto_command / promptTemplate) | `src/shared/templates/task-template-vars.ts` | architecture/automations/transition-engine.md (canonical, "Template Variables"), architecture/system-overview.md (the same list on purpose, because `tests/unit/task-template-vars-parity.test.ts` fails unless every chip is in both) |
 
 ### Integration Anchors
 
 | Anchor | Source file | Target doc |
 |--------|-----------|------------|
-| MCP tool manifest | `src/shared/mcp-tool-manifest.ts` (`MCP_TOOL_MANIFEST`) | integrations/mcp-server/ (one heading per tool, in the concept for its family). Also enforced mechanically by `tests/unit/mcp-tool-list-parity.test.ts`. |
-| Automation adapters | `src/shared/automation-manifest.ts` (`AUTOMATION_MANIFEST`) and `src/main/automations/automation-registry.ts` | architecture/automations/transition-engine.md (canonical, one heading per type with its fields, escaping, timeout and retry), architecture/system-overview.md (the folder layout beside `pr/` and `boards/`), settings/cascade.md and integrations/mcp-server/automation-tools.md (type summary tables). Registry-to-manifest parity is enforced by `tests/unit/automation-adapter-parity.test.ts`; the DOCS side is not mechanically checked. |
+| MCP tool manifest | `src/renderer/components/settings/mcp-tool-manifest.ts` (`MCP_TOOL_MANIFEST`) | integrations/mcp-server/ (one heading per tool, in the concept for its family). Also enforced mechanically by `tests/unit/mcp-tool-list-parity.test.ts`. |
+| Automation adapters | `src/shared/automations/automation-manifest.ts` (`AUTOMATION_MANIFEST`) and `src/main/automations/automation-registry.ts` | architecture/automations/transition-engine.md (canonical, one heading per type with its fields, escaping, timeout and retry), architecture/system-overview.md (the folder layout beside `pr/` and `boards/`), settings/cascade.md and integrations/mcp-server/automation-tools.md (type summary tables). Registry-to-manifest parity is enforced by `tests/unit/automation-adapter-parity.test.ts`; the DOCS side is not mechanically checked. |
 | Board adapters | `src/main/boards/board-registry.ts` (registered providers) | integrations/boards.md (provider table, including each provider's stable/stub status), user-guide/backlog.md (the sources a user can import from) |
 | PR adapters | `src/main/pr/pr-registry.ts` (`connectors`) | integrations/pull-requests/connector-model.md (Connector Status; keep planned-but-unimplemented providers marked as such) |
 | External scripts registry | `scripts/copy-external-scripts.js` (`EXTERNAL_SCRIPTS`) | No `docs/` target by design. Enforced by `tests/unit/external-scripts-parity.test.ts` and `.claude/rules/external-scripts-parity.md`; listed here so an auditor does not report it as a missing-doc gap. |
@@ -250,13 +250,13 @@ Each entry has a one-line rationale so future edits know what the entry was prot
 - `src/shared/ipc-channels.ts`
   WHY: every IPC channel string is enumerated by group in architecture/ipc/ (per-group tables, group counts in section headers).
 
-- `src/shared/template-vars.ts`
+- `src/renderer/utils/template-vars.ts`
   WHY: the Shortcut template variable list is mirrored in settings/board-config.md (canonical) and cross-referenced in user-guide/settings.md and integrations/agents/adapter-interface.md.
 
-- `src/shared/task-template-vars.ts`
-  WHY: the template-variable catalog every automation field, the per-task auto_command, and the legacy spawn_agent promptTemplate read (27 names: task_xml, workflow_xml, title, description, taskId, taskNumber, projectPath, projectName, worktreePath, branchName, baseBranch, prUrl, prNumber, prState, issueKey, issueUrl, labels, attachments, artifacts, port, plus the 5 automation-only names column, fromColumn, toColumn, trigger, agentReply, plus the 2 workflow-agent-only names columns and brief_xml) is tabulated in architecture/automations/transition-engine.md "Template Variables" and cross-referenced in architecture/system-overview.md. Each entry's `contexts` decides where it is offered, and `availability` flags the ones that are usually empty; the table's PROSE (the keyword count, which context uses which interpolator) is not mechanically checked and is where this anchor has drifted before. Mechanically enforced by tests/unit/task-template-vars-parity.test.ts; see .claude/rules/task-template-vars-parity.md. Distinct from src/shared/template-vars.ts (the unrelated Shortcut command system). integrations/agents/adapter-interface.md's "Prompt Templates" section names only a few keywords (task_xml, workflow_xml, title, description, attachments) and links to transition-engine.md for the rest, so it needs a hand check only when one of those is renamed.
+- `src/shared/templates/task-template-vars.ts`
+  WHY: the template-variable catalog every automation field, the per-task auto_command, and the legacy spawn_agent promptTemplate read (27 names: task_xml, workflow_xml, title, description, taskId, taskNumber, projectPath, projectName, worktreePath, branchName, baseBranch, prUrl, prNumber, prState, issueKey, issueUrl, labels, attachments, artifacts, port, plus the 5 automation-only names column, fromColumn, toColumn, trigger, agentReply, plus the 2 workflow-agent-only names columns and brief_xml) is tabulated in architecture/automations/transition-engine.md "Template Variables" and cross-referenced in architecture/system-overview.md. Each entry's `contexts` decides where it is offered, and `availability` flags the ones that are usually empty; the table's PROSE (the keyword count, which context uses which interpolator) is not mechanically checked and is where this anchor has drifted before. Mechanically enforced by tests/unit/task-template-vars-parity.test.ts; see .claude/rules/task-template-vars-parity.md. Distinct from src/renderer/utils/template-vars.ts (the unrelated Shortcut command system). integrations/agents/adapter-interface.md's "Prompt Templates" section names only a few keywords (task_xml, workflow_xml, title, description, attachments) and links to transition-engine.md for the rest, so it needs a hand check only when one of those is renamed.
 
-- `src/shared/automation-manifest.ts`
+- `src/shared/automations/automation-manifest.ts`
   WHY: each automation type declares itself once here (label, icon, `status`, `needs`, fields with their per-field `escape`, `timeoutMs`, `retry`), and architecture/automations/transition-engine.md tabulates all of it. Also holds `RETIRED_ACTION_TYPES`, `EXIT_GROUP_BUDGET_MS` and `DEFAULT_SCRIPT_TIMEOUT_MINUTES`, each of which is quoted as a number in the docs. Registry-to-manifest parity is mechanical (`tests/unit/automation-adapter-parity.test.ts`); the docs side is not, so an added type or a changed budget needs a hand pass. See .claude/rules/automation-adapters.md.
 
 - `src/main/agent/agent-adapter.ts`
@@ -313,7 +313,7 @@ Each entry has a one-line rationale so future edits know what the entry was prot
 - `src/main/retrieval/retrieval-service.ts`
   WHY: when task summary passes are asked for (project open, board change, the once-a-launch ask of every project, a settings change that resolves a writer, Rebuild), what the Settings Index card counts (every indexed project), and Rebuild's reach are described in architecture/knowledge-graph.md, user-guide/knowledge-graph.md's Index card paragraphs, and architecture/ipc/session-channels.md's `knowledgeGraph:status` and `knowledgeGraph:rebuildIndex` rows. None of those are enumerable, so this is a prose check: the open-project wording survived a change to all projects once before.
 
-- `src/shared/index-summary.ts`
+- `src/shared/retrieval/index-summary.ts`
   WHY: one fold and one set of line rules for both Index views, the Settings card and the map's Index panel (`sumIndexCounts` and the panel's `sumIndex`, `summaryStatusOf`, `sourceStatusOf`, and `isIndexedProject`, the set "All projects" means). user-guide/knowledge-graph.md and architecture/knowledge-graph.md say what each view counts and that the two read the same; a change here changes both.
 
 - `electron-builder.yml`
@@ -337,7 +337,7 @@ Each entry has a one-line rationale so future edits know what the entry was prot
   WHY: shared agent helpers (cli-print.ts, cli-answer.ts, auto-name.ts, prompt-xml.ts, agent-detector.ts, bridge-utils.ts, hook-utils.ts, exec-version.ts) back multiple concepts (settings/app-config.md, the integrations/agents/ concepts, platforms/shells-and-paths.md). Small directory; safe to glob.
 
 - `src/main/agent/mcp-http/**`
-  WHY: MCP tool registrations (task-tools.ts, session-tools.ts, search-tools.ts, project-tools.ts, diagnostics-tools.ts, browser-tools.ts) are enumerated in the integrations/mcp-server/ concepts. Adding a new tool is a docs-affecting event. The settings panel renders the same tools from `src/shared/mcp-tool-manifest.ts` (`MCP_TOOL_MANIFEST`); `tests/unit/mcp-tool-list-parity.test.ts` asserts every registered tool is in the manifest and has a heading in one of those concepts (see `.claude/rules/mcp-tool-list-parity.md`).
+  WHY: MCP tool registrations (task-tools.ts, session-tools.ts, search-tools.ts, project-tools.ts, diagnostics-tools.ts, browser-tools.ts) are enumerated in the integrations/mcp-server/ concepts. Adding a new tool is a docs-affecting event. The settings panel renders the same tools from `src/renderer/components/settings/mcp-tool-manifest.ts` (`MCP_TOOL_MANIFEST`); `tests/unit/mcp-tool-list-parity.test.ts` asserts every registered tool is in the manifest and has a heading in one of those concepts (see `.claude/rules/mcp-tool-list-parity.md`).
 
 - `src/main/agent/commands/**`
   WHY: MCP command implementations (column-resolver.ts, handoff-commands.ts, task-commands.ts, backlog-commands.ts, search-commands.ts, etc.) are cited in integrations/mcp-server/how-it-works.md's components table and the tool concepts. Adding or renaming a command file is a docs-affecting event. Small directory; safe to glob.

@@ -40,7 +40,7 @@ import { ClaudeAdapter } from '../../src/main/agent/adapters/claude/claude-adapt
 import { discoverClaudeStaticCapabilities } from '../../src/main/agent/adapters/claude/capability-discovery';
 import { cliPathForTarget, type CliTarget } from '../../src/main/agent/shared/cli-target';
 import { wslHookPaths } from '../../src/main/agent/shared/wsl-hook-transport';
-import { quoteArg } from '../../src/shared/paths';
+import { quoteArg } from '../../src/main/shared/paths';
 
 const SHELL = 'wsl -d Ubuntu';
 let projectDirectory: string;

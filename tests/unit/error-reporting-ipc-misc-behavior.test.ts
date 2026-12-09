@@ -692,7 +692,7 @@ describe('System handlers', () => {
       '../../src/main/git/git-checks': () => ({ isGitRepo: vi.fn(() => true), isProjectGitRepo: vi.fn(() => true) }),
     });
     const handlers = await registerSystem({ currentProjectId: 'project-1', currentProjectPath: projectFolder });
-    const { RefusalError } = await import('../../src/shared/refusal');
+    const { RefusalError } = await import('../../src/shared/error-reporting/refusal');
 
     const rejection = await Promise.resolve(handlerOf(handlers, IPC.GIT_LIST_BRANCHES)({}, null)).then(
       () => null,

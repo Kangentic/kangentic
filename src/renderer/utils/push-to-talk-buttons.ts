@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { useConfigStore } from '../stores/config-store';
-import { effectiveCombo, mouseComboTokens } from '../../shared/keybindings';
+import { effectiveCombo, mouseComboTokens } from '../../shared/keybindings/keybindings';
 
 /** The two mouse buttons a Browser pane navigates on. */
 export type NavigationMouseButton = 'back' | 'forward';

@@ -23,7 +23,7 @@ import type { EventLoopLagReport, SyncWorkStats } from '../../main/diagnostics/e
 import type { HostRoundTripReading } from '../../main/diagnostics/pty-round-trip-probe';
 import type { SessionManager } from '../../main/pty/session-manager';
 import type { RendererRoundTripReading } from '../../renderer/utils/scroll-latency-probe';
-import type { RoundTripInput } from '../../shared/round-trip-input';
+import type { RoundTripInput } from '../../shared/pty/round-trip-input';
 import { dispatchKeypress, dispatchMouseEvent, runtimeEvaluate, typeText } from './cdp';
 import { buildScrollLatencyReport } from './scroll-latency-report';
 import { summarizeBusyProfile } from './stall-profiler';

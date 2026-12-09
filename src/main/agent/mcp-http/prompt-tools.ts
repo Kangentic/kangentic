@@ -3,7 +3,7 @@ import { z } from 'zod/v4';
 import { callHandler, withProject, PROJECT_SELECTOR_DESCRIPTION } from './handler-helpers';
 import { READ_ONLY_ANNOTATIONS, MUTATING_ANNOTATIONS } from './annotations';
 import type { RequestResolver } from './project-resolver';
-import { BOARD_PROMPT_MESSAGE_MAX_CHARS, BOARD_PROMPT_NAME_MAX_CHARS } from '../../../shared/board-prompts';
+import { BOARD_PROMPT_MESSAGE_MAX_CHARS, BOARD_PROMPT_NAME_MAX_CHARS } from '../../../shared/board/board-prompts';
 import { ICON_NAME_MAX_CHARS } from '../../board-prompts/prompt-icons';
 
 const PROMPT_SELECTOR_DESCRIPTION = 'The prompt\'s name (case-insensitive) or id. Use kangentic_list_prompts to see them.';

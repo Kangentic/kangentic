@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { DetachableSurfaceHeader } from '../../pop-out/DetachableSurfaceHeader';
 import { readPopOutDescriptor } from '../../pop-out/read-descriptor';
 import { PAGE_HEADER_CLASS } from '../layout/app-chrome';
-import type { PopOutWorkflowsParams } from '../../../shared/pop-out';
+import type { PopOutWorkflowsParams } from '../../../shared/pop-out/pop-out';
 
 /**
  * The Workflows page's header row, the same 51px on its list and on an open

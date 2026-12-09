@@ -7,8 +7,8 @@ sources:
   - resource: src/main/analytics/error-reporting.ts
   - resource: src/main/artifacts/artifact-domain-report.ts
   - resource: src/renderer/error-reporting.ts
-  - resource: src/shared/sentry-data-collection.ts
-  - resource: src/shared/sentry-breadcrumbs.ts
+  - resource: src/shared/error-reporting/sentry-data-collection.ts
+  - resource: src/shared/error-reporting/sentry-breadcrumbs.ts
   - resource: src/main/analytics/redact-event-paths.ts
   - resource: src/main/shared/project-roots.ts
   - resource: src/main/db/repositories/project-repository.ts
@@ -27,12 +27,12 @@ sources:
   - resource: src/main/utility-process/event-loop-watchdog.ts
   - resource: src/main/pty/host/utility-pty-host-transport.ts
   - resource: src/main/pty/host/host-scheduling-gap.ts
-  - resource: src/shared/benign-renderer-errors.ts
+  - resource: src/shared/error-reporting/benign-renderer-errors.ts
   - resource: src/renderer/monaco-error-funnel.ts
   - resource: src/main/diagnostics/gpu-health.ts
   - resource: src/main/updater.ts
   - resource: src/main/updater-mac-signing.ts
-  - resource: src/shared/apple-team-id.json
+  - resource: src/shared/release/apple-team-id.json
   - resource: build/verify-signed-team-id.js
   - resource: src/main/pty/agent-launch-report.ts
   - resource: src/main/pty/launch-network-state.ts
@@ -60,9 +60,9 @@ sources:
   - resource: src/main/browser/display-server.ts
   - resource: src/main/browser/cpu-speed-limit.ts
   - resource: src/main/analytics/ipc-handler-report.ts
-  - resource: src/shared/handled-error-copy.ts
-  - resource: src/shared/ipc-rejection.ts
-  - resource: src/shared/refusal.ts
+  - resource: src/shared/error-reporting/handled-error-copy.ts
+  - resource: src/shared/error-reporting/ipc-rejection.ts
+  - resource: src/shared/error-reporting/refusal.ts
   - resource: src/main/agent/mcp-http/tool-reporting.ts
   - resource: src/main/ipc/helpers/recovery-report.ts
   - resource: src/main/ipc/helpers/spawn-failure.ts
@@ -77,7 +77,7 @@ sources:
   - resource: src/renderer/components/layout/SurfaceBoundary.tsx
   - resource: src/preload/push-callback-guard.ts
   - resource: src/main/diagnostics/push-callback-report.ts
-  - resource: src/shared/reported-failure-marker.ts
+  - resource: src/shared/error-reporting/reported-failure-marker.ts
   - resource: src/renderer/lib/ipc-error.ts
   - resource: src/main/analytics/crash-notice.ts
   - resource: src/renderer/utils/crash-notice.ts
@@ -135,7 +135,7 @@ in one Sentry org, one triage surface.
   user's home directory never reaches Sentry through an app stack frame; breadcrumbs are a separate
   path, below), `dataCollection` turns off everything the SDK would collect on its own, and
   Sentry's server-side data scrubbing is on by default. Sentry 8 replaced `sendDefaultPii` with
-  `dataCollection` and collects every field it leaves out, so `src/shared/sentry-data-collection.ts`
+  `dataCollection` and collects every field it leaves out, so `src/shared/error-reporting/sentry-data-collection.ts`
   spells out all of them, off, and both processes pass it: no IP address, cookies, HTTP headers or
   bodies, query strings, local variables, or GraphQL, AI, database and queue payloads. Headers and
   bodies matter in main because the MCP HTTP server runs there, and an error raised while it handles
@@ -228,7 +228,7 @@ in one Sentry org, one triage surface.
     `'browser-guest' process exited with ...`. The page is the user's, not ours, and a pane page
     that actually crashes still arrives once, as the reduced native warning described under
     "A Browser pane page's crash becomes a warning without the page" below.
-  - `BENIGN_RENDERER_ERRORS` (`src/shared/benign-renderer-errors.ts`) is spread in, so the one
+  - `BENIGN_RENDERER_ERRORS` (`src/shared/error-reporting/benign-renderer-errors.ts`) is spread in, so the one
     registry drives the monaco error funnel, the UI-test collector, and Sentry. Patterns there
     must stay unanchored: monaco re-throws as `message + '\n\n' + stack`.
 - **One monaco error is reported as handled, with diff context.** Monaco catches an event
@@ -498,7 +498,7 @@ in one Sentry org, one triage surface.
   filtered them, and `normalizePathsIntegration` never touches them, so a sample of 23 production
   events carried home paths, agent command lines, task titles, column prompt text, branch names,
   project and file paths inside click selectors, and a Browser pane search URL.
-  `filterBreadcrumb` (`src/shared/sentry-breadcrumbs.ts`) is now the `beforeBreadcrumb` in both
+  `filterBreadcrumb` (`src/shared/error-reporting/sentry-breadcrumbs.ts`) is now the `beforeBreadcrumb` in both
   processes. It has to be both: main adds a forwarded renderer crumb with `scope.addBreadcrumb`,
   which never calls main's hook. Dropping a crumb before it is added also keeps it out of the ring;
   on one event, `[agent-push]` debug lines had evicted every click. By category:
@@ -2747,7 +2747,7 @@ this".
   takes the SDK's word; the crash notice, which has no toast to hold up, waits for the 2xx.
 - **How the fact reaches the toast.** An IPC rejection reaches the renderer as message text only,
   so the IPC wrap rethrows a sent error as a copy whose message ends in `REPORTED_FAILURE_MARKER`
-  (`src/shared/reported-failure-marker.ts`). `describeIpcError` strips it from every reason, and a failure toast passes
+  (`src/shared/error-reporting/reported-failure-marker.ts`). `describeIpcError` strips it from every reason, and a failure toast passes
   `ipcFailureToastFields(error)` (or `ipcErrorWasReported(error)`), so the toast's `reported` field
   draws the line. `tests/unit/toast-reported-fields.test.ts` keeps new toast sites passing it.
   An error from an inner chokepoint the handler rethrew is marked too: it is in the sent set.
@@ -2784,7 +2784,7 @@ this".
   eight tags and `host_gap`. The agent gets the error's own message either way.
   Decision 44 in `docs/architecture/embedded-browser/decision-log.md` holds the measurement.
 - **User-configuration errors are a deliberate exclusion.** `reportHandledError`
-  early-returns on a `UserConfigurationError` (`src/shared/user-configuration-error.ts`). A
+  early-returns on a `UserConfigurationError` (`src/shared/error-reporting/user-configuration-error.ts`). A
   missing agent CLI (`AgentCliNotFoundError`) is the user's environment, not a defect we can ship
   a fix for, so it is surfaced in the app instead - the spawn-blocked toast names the agent and
   points at the CLI path override in Settings > Agent - while `spawn_failed` still counts it, so
@@ -3149,7 +3149,7 @@ this".
   - `our-team`: the copy is ours, so look at the release's signing.
   - `unreadable`: codesign failed.
 
-  "Our team" is the Team ID in `src/shared/apple-team-id.json`. `build/afterSign.js` fails a
+  "Our team" is the Team ID in `src/shared/release/apple-team-id.json`. `build/afterSign.js` fails a
   release leg whose signature or `APPLE_TEAM_ID` disagrees with that file, so the tag cannot go
   stale quietly. Once the tag is known, the branch also sets the status to `blocked`, and the
   Updates page header tells the user to download Kangentic again, with a link to the latest

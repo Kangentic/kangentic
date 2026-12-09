@@ -24,7 +24,7 @@ import { useToastStore } from '../../renderer/stores/toast-store';
 import { useSessionStore } from '../../renderer/stores/session-store';
 import { useUsageDashboardStore } from '../../renderer/stores/usage-dashboard-store';
 import { useConfigStore } from '../../renderer/stores/config-store';
-import { EMBEDDING_MODELS } from '../../shared/embedding-models';
+import { EMBEDDING_MODELS } from '../../shared/retrieval/embedding-models';
 import { asSentence, describeIpcError } from '../../renderer/lib/ipc-error';
 
 /** The app title bar's height (`top-10`). It is an OS drag region, so the panel

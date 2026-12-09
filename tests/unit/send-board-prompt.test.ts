@@ -39,8 +39,8 @@ import {
   sendBoardPromptToTask,
 } from '../../src/main/board-prompts/send-board-prompt';
 import { PasteSubmitError } from '../../src/main/pty/terminal-submit';
-import { RefusalError } from '../../src/shared/refusal';
-import { BUILT_IN_BOARD_PROMPT_ID } from '../../src/shared/board-prompts';
+import { RefusalError } from '../../src/shared/error-reporting/refusal';
+import { BUILT_IN_BOARD_PROMPT_ID } from '../../src/shared/board/board-prompts';
 
 const CURRENT_ID = 'proj-1';
 const CURRENT_PATH = '/projects/one';

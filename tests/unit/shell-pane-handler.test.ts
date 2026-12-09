@@ -17,7 +17,7 @@ vi.mock('../../src/main/shell-pane/shell-pane-service', () => ({ startShellPane:
 import { registerShellPaneHandlers } from '../../src/main/ipc/handlers/shell-pane';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
 import { IPC } from '../../src/shared/ipc-channels';
-import { RefusalError } from '../../src/shared/refusal';
+import { RefusalError } from '../../src/shared/error-reporting/refusal';
 
 const context = {} as IpcContext;
 

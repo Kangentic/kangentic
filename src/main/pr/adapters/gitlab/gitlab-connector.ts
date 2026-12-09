@@ -42,8 +42,8 @@ import { disambiguatePRCandidates } from '../../shared/pr-disambiguate';
 import { RefusedSignIns } from '../../shared/refused-sign-ins';
 import { dropCandidatesSharingBaseHistory } from '../../shared/pr-base-history';
 import { readRemoteUrls } from '../../../git/git-remotes';
-import { stripAnsiControlCodes } from '../../../../shared/ansi-strip';
-import { RefusalError } from '../../../../shared/refusal';
+import { stripAnsiControlCodes } from '../../../../shared/terminal/ansi-strip';
+import { RefusalError } from '../../../../shared/error-reporting/refusal';
 import { GitLabClient } from '../../../boards/adapters/gitlab/client';
 import {
   cachedGitLabCredentials,

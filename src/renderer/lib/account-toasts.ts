@@ -1,6 +1,6 @@
 import { i18n } from '@lingui/core';
 import { msg, plural } from '@lingui/core/runtime-macro';
-import type { AgentAccountPlanCheckResult, AgentAccountSwitched, AgentAccountSwitchResult, AgentAccountsAllFull, AgentAccountsFollowing } from '../../shared/agent-accounts';
+import type { AgentAccountPlanCheckResult, AgentAccountSwitched, AgentAccountSwitchResult, AgentAccountsAllFull, AgentAccountsFollowing } from '../../shared/agent/agent-accounts';
 import { agentDisplayName } from '../utils/agent-display-name';
 import { formatDuration } from '../utils/format-session';
 import { formatMonthDayTime } from './datetime';

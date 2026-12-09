@@ -1,7 +1,7 @@
 import type { AnswerStreamEvent } from './shared/cli-answer';
 import type { CliPlace, CliTarget, SshCliPlace } from './shared/cli-target';
 import type { RemoteFileDeclaration } from './shared/remote-files';
-import type { BackgroundCommandSupport } from '../../shared/background-command-spec';
+import type { BackgroundCommandSupport } from '../../shared/agent/background-command-spec';
 import type { AgentAccountSupport } from '../accounts/account-support';
 import type { ResolvedAccount } from '../accounts/account-service';
 import type {
@@ -35,7 +35,7 @@ import type {
   SessionIdCreation,
   AgentStartupScreen,
 } from '../../shared/types';
-import type { UserSetupMatch } from '../../shared/user-configuration-error';
+import type { UserSetupMatch } from '../../shared/error-reporting/user-configuration-error';
 
 /**
  * Result of `AgentAdapter.parseTranscript`. `entries` is the parsed

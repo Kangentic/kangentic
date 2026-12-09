@@ -74,7 +74,7 @@ import {
   type BrowserPaneOpenerHost,
 } from '../../src/main/browser/browser-pane-opener';
 import { IPC } from '../../src/shared/ipc-channels';
-import { commandTerminalBrowserOwner } from '../../src/shared/browser-owner';
+import { commandTerminalBrowserOwner } from '../../src/shared/browser/browser-owner';
 import type { BrowserPaneOpenPurpose } from '../../src/shared/types';
 import {
   getBrowserPaneReason,

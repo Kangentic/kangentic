@@ -4,7 +4,7 @@ import { msg } from '@lingui/core/runtime-macro';
 import { useSessionStore } from '../stores/session-store';
 import { useBoardStore } from '../stores/board-store';
 import type { Session, SessionUsage, ActivityState, SessionDisplayState, SwimlaneRole } from '../../shared/types';
-import type { SessionLifecyclePhase } from '../../shared/session-resume-eligibility';
+import type { SessionLifecyclePhase } from '../../shared/sessions/session-resume-eligibility';
 
 // ---------------------------------------------------------------------------
 // Unified task progress derivation
@@ -72,7 +72,7 @@ function deriveOverlayLabel(
 // Both tables below are `satisfies Record<SessionDisplayState['kind'], ...>`, so
 // adding a kind to the union fails `npm run typecheck` until every consumer has
 // been told what to do with it. Same mechanism as ACTIVITY_DISPOSITION in
-// shared/activity-state.ts (see .claude/rules/activity-state-classification.md).
+// shared/activity-engine/activity-state.ts (see .claude/rules/activity-state-classification.md).
 // ---------------------------------------------------------------------------
 
 /** Which face the task-detail body paints. */

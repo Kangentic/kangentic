@@ -19,8 +19,8 @@ import {
   type BitbucketPullRequestSummary,
 } from '../../src/main/boards/adapters/bitbucket/mapper';
 import { BitbucketHttpError } from '../../src/main/boards/adapters/bitbucket/bitbucket-error';
-import { RefusalError, SignInRefusedError } from '../../src/shared/refusal';
-import type { ParsedIssueLink } from '../../src/shared/issue-reference';
+import { RefusalError, SignInRefusedError } from '../../src/shared/error-reporting/refusal';
+import type { ParsedIssueLink } from '../../src/shared/issue-links/issue-reference';
 
 const SAVED_AT = '2026-11-17T00:00:00.000Z';
 const CLOUD_TOKEN: BitbucketCredential = {

@@ -1,4 +1,4 @@
-import { isShellPaneSession } from '../../../shared/session-owner';
+import { isShellPaneSession } from '../../../shared/sessions/session-owner';
 import { parseCapabilityRequestPayload, type CapabilityRequestMessage, type CapabilityResponseMessage, type InteractiveTerminalResponsePayload } from '@kangentic/protocol';
 import type { IpcContext } from '../../ipc/ipc-context';
 import type { SubscriptionRegistry } from '../session/subscription-registry';

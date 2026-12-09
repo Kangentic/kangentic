@@ -20,9 +20,9 @@ const {
   IPC_HANDLER_KEY_CAP,
 } = await import('../../src/main/analytics/ipc-handler-report');
 const { markReported, sendHandledFailure } = await import('../../src/main/analytics/handled-report');
-const { REPORTED_FAILURE_MARKER } = await import('../../src/shared/reported-failure-marker');
-const { RefusalError } = await import('../../src/shared/refusal');
-const { IPC_REJECTION_DUPLICATE_PATTERN } = await import('../../src/shared/ipc-rejection');
+const { REPORTED_FAILURE_MARKER } = await import('../../src/shared/error-reporting/reported-failure-marker');
+const { RefusalError } = await import('../../src/shared/error-reporting/refusal');
+const { IPC_REJECTION_DUPLICATE_PATTERN } = await import('../../src/shared/error-reporting/ipc-rejection');
 const { GitCommandError } = await import('../../src/main/git/git-command-error');
 
 type Listener = (event: unknown, ...args: unknown[]) => unknown;

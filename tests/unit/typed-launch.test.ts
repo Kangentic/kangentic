@@ -33,7 +33,7 @@ import {
 } from '../../src/main/pty/spawn/agent-start-refused';
 import type { BatchShimGiveUpDetail } from '../../src/main/agent/shared/npm-shim-target';
 import { classifyLaunchOutput } from '../../src/main/pty/agent-launch-report';
-import { buildSpawnClearPrelude, quoteArg } from '../../src/shared/paths';
+import { buildSpawnClearPrelude, quoteArg } from '../../src/main/shared/paths';
 import { accountHomeEnvOf } from '../../src/main/pty/spawn/account-home-env';
 import type { AgentParser } from '../../src/shared/types';
 

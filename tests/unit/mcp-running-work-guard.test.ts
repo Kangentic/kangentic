@@ -31,7 +31,7 @@ import { WorkflowRepository } from '../../src/main/db/repositories/workflow-repo
 import { handleDeleteTask, handleMoveTask } from '../../src/main/agent/commands/task-commands';
 import { handleRunAutomation, handleSetAutomations } from '../../src/main/agent/commands/automation-commands';
 import { runningWorkRefusal } from '../../src/main/agent/commands/running-work-guard';
-import { WORKFLOW_REFUSALS } from '../../src/shared/workflow-refusals';
+import { WORKFLOW_REFUSALS } from '../../src/shared/workflows/workflow-refusals';
 import type { CommandContext, CommandResponse, TaskRunningWork } from '../../src/main/agent/commands/types';
 import type { Task } from '../../src/shared/types';
 

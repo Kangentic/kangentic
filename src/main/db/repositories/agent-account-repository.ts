@@ -2,7 +2,7 @@ import { v4 as uuidv4 } from 'uuid';
 import type Database from 'better-sqlite3';
 import { getGlobalDb } from '../database';
 import { writeTransaction } from '../transaction';
-import { accountDisplayName, isHiddenAccount, type AgentAccount, type AgentAccountKind, type AgentAccountStatus } from '../../../shared/agent-accounts';
+import { accountDisplayName, isHiddenAccount, type AgentAccount, type AgentAccountKind, type AgentAccountStatus } from '../../../shared/agent/agent-accounts';
 import type { RateLimitWindow } from '../../../shared/types';
 
 interface AgentAccountRow {

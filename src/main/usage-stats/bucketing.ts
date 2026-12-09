@@ -8,8 +8,8 @@ import type {
   UsageKpis,
   UsageTimePeriod,
 } from '../../shared/types';
-import { computePeriodCutoff } from '../../shared/period-cutoff';
-import { baseModelLabel, parseModelId } from '../../shared/model-id';
+import { computePeriodCutoff } from './period-cutoff';
+import { baseModelLabel, parseModelId } from '../../shared/agent/model-id';
 import type {
   UsageCostGroupRow,
   UsageRollupRow,
@@ -582,7 +582,7 @@ export function mergeSubagentTotals(perProject: SubagentUsageTotals[][]): Subage
 /**
  * Per-model breakdown from the SQL dimension rollup, regrouped on the parsed
  * BASE model id so dated pins and `[1m]` variants of one model merge into a
- * single row (pure string-shape normalization from shared/model-id.ts - no
+ * single row (pure string-shape normalization from shared/agent/model-id.ts - no
  * agent branching; this is why the merge cannot live in the SQL GROUP BY).
  * Sorted by total tokens descending; null-model rows group together at their
  * natural rank (the renderer labels them "(unknown)"). Rollup rows arrive

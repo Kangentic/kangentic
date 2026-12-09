@@ -21,7 +21,7 @@ import {
   type CommandTerminalStartErrorCode,
 } from '../../ipc/handlers/transient-sessions';
 import { AgentCliNotFoundError } from '../../agent/shared/agent-cli-not-found';
-import { commandTerminalDisplayName, commandTerminalHistoryName, commandTerminalSlotNumber } from '../../../shared/command-terminal-name';
+import { commandTerminalDisplayName, commandTerminalHistoryName, commandTerminalSlotNumber } from '../../../shared/command-terminal/command-terminal-name';
 import type { IpcContext } from '../../ipc/ipc-context';
 import { resolveKnownProject } from './known-project';
 import { mobileBridgeReporter } from '../mobile-bridge-report';

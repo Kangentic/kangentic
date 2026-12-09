@@ -2,7 +2,7 @@
  * The line for an agent slot, as the cards and the task detail read it.
  */
 import { describe, it, expect, vi } from 'vitest';
-import { queuePlaceOf, queuePlacesByTaskId } from '../../src/shared/queue-place';
+import { queuePlaceOf, queuePlacesByTaskId } from '../../src/shared/sessions/queue-place';
 import type { QueueSnapshot, QueueTask } from '../../src/shared/types';
 import type { QueuedInput } from '../../src/main/pty/session-queue';
 import type { CappedColumnTask } from '../../src/main/db/repositories/task-move-repository';

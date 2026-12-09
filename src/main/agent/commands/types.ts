@@ -1,5 +1,5 @@
 import type Database from 'better-sqlite3';
-import type { BoardPromptLibrary } from '../../../shared/board-prompts';
+import type { BoardPromptLibrary } from '../../../shared/board/board-prompts';
 import type { AutomationRunAgainResult, BoardProfile, GitTaskChangesResult, SessionSummary, Task, TaskReport, Swimlane } from '../../../shared/types';
 import type { PRResolveOptions } from '../../pr/shared/pr-connector';
 import type { TaskKnowledge } from '../../retrieval/task-knowledge';

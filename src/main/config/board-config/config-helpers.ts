@@ -7,9 +7,9 @@ import type {
   PermissionMode,
   ShortcutConfig,
 } from '../../../shared/types';
-import { AUTOMATION_TRIGGER_FILE_KEYS } from '../../../shared/automation-manifest';
-import { RefusalError } from '../../../shared/refusal';
-import { boardFilterUsesModes } from '../../../shared/automation-filter';
+import { AUTOMATION_TRIGGER_FILE_KEYS } from '../../../shared/automations/automation-manifest';
+import { RefusalError } from '../../../shared/error-reporting/refusal';
+import { boardFilterUsesModes } from '../../../shared/automations/automation-filter';
 
 /**
  * The `kangentic.json` file format this build reads and writes. Bump it on any

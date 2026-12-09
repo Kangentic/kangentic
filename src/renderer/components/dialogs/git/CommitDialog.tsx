@@ -5,7 +5,7 @@ import { plural } from '@lingui/core/macro';
 import { BaseDialog, DialogFooterActions } from '../BaseDialog';
 import { ToggleSwitch } from '../../settings/shared';
 import { useConfigStore } from '../../../stores/config-store';
-import { commitFileCount, type GitActionTarget, type GitWorkState } from '../../../../shared/git-work-state';
+import { commitFileCount, type GitActionTarget, type GitWorkState } from '../../../../shared/git/git-work-state';
 import { DraftTextField } from './DraftTextField';
 
 interface CommitDialogProps {

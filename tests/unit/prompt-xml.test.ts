@@ -7,8 +7,8 @@ import {
   buildWorkflowXml,
   mapHandoffSessionPath,
 } from '../../src/main/agent/shared/prompt-xml';
-import { MARK_BACKGROUND_SERVICE_TOOL } from '../../src/shared/background-shell-hold';
-import { toWslPath } from '../../src/shared/paths';
+import { MARK_BACKGROUND_SERVICE_TOOL } from '../../src/shared/activity-engine/background-shell-hold';
+import { toWslPath } from '../../src/main/shared/paths';
 import { cliPathForTarget, type CliPlace } from '../../src/main/agent/shared/cli-target';
 
 describe('mapHandoffSessionPath', () => {

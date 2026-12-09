@@ -79,7 +79,7 @@ import {
   weekStartOf,
   withConversationContext,
 } from '../../scripts/eval-condition-check.mjs';
-import { matchFinalLine } from '../../src/shared/final-line-match';
+import { matchFinalLine } from '../../src/shared/automations/final-line-match';
 import { finalAgentReply } from '../../src/main/agent/shared/agent-reply';
 import { buildConditionPrompt } from '../../src/main/automations/condition-check/condition-prompt';
 

@@ -9,7 +9,7 @@ import { readLanguageInfo, saveLanguageForRestart } from './i18n/language-handle
 import path from 'node:path';
 import fs from 'node:fs';
 import { relaunchApp, devRestartFileFrom, isRestartRequested } from './app-relaunch';
-import { BACKGROUND_LAUNCH_ARG } from '../shared/background-launch';
+import { BACKGROUND_LAUNCH_ARG } from './background-launch';
 import { installBackgroundPreviewCheck, previewStaysInBackground } from './background-preview';
 import { showMinimizedInactive } from './platform/show-minimized-inactive';
 import { registerAllIpc, getSessionManager, getTerminalSubmitScheduler, getBoardConfigManager, getCurrentProjectId, getOptionalIpcContext, openProjectByPath, deleteProjectFromIndex, pruneStaleWorktreeProjects, activateAllProjects, getLastOpenedProject } from './ipc/register-all';
@@ -45,8 +45,8 @@ import { retirePageThatClosedItself } from './browser/browser-pane-opener';
 import { agentInputReason } from './browser/browser-pane-reason';
 import { setAgentInputSender, isAgentDriving } from './browser/agent-input-signal';
 import { setViewportOverrideSender } from './browser/viewport-override-store';
-import { encodeTerminalKey } from '../shared/terminal-key-encoding';
-import { guestShortcutFor } from '../shared/browser-pane-guest-shortcuts';
+import { encodeTerminalKey } from './browser/terminal-key-encoding';
+import { guestShortcutFor } from '../shared/browser/browser-pane-guest-shortcuts';
 import { createRequestResolver } from './agent/mcp-project-context';
 import { IPC, PROJECT_PATH_MISSING_PREFIX } from '../shared/ipc-channels';
 import { ConfigManager } from './config/config-manager';
@@ -145,9 +145,9 @@ import { notifyAdaptersWorktreeRemoved, sweepAdaptersRemovedFolderTrust } from '
 import { writeClipboardImage } from './ipc/helpers/clipboard-image';
 import { restoreShellEnv } from './shell-env';
 import { isFirstPartyPermissionAllowed } from './permission-policy';
-import { EXTERNAL_OPEN_SCHEMES, isAllowedExternalUrl } from '../shared/external-url';
-import { wheelZoomTarget } from '../shared/zoom-steps';
-import { defaultDeveloperFlag, type DeveloperFlagKey } from '../shared/developer-flag-defaults';
+import { EXTERNAL_OPEN_SCHEMES, isAllowedExternalUrl } from '../shared/browser/external-url';
+import { wheelZoomTarget } from '../shared/browser/zoom-steps';
+import { defaultDeveloperFlag, type DeveloperFlagKey } from './developer-flag-defaults';
 import {
   createExternalWindowOpenHandler,
   createWebviewWindowOpenHandler,

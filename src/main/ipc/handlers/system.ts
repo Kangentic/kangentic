@@ -3,7 +3,7 @@ import path from 'node:path';
 import { app, BrowserWindow, ipcMain, Notification, dialog, shell, globalShortcut, clipboard, nativeImage } from 'electron';
 import { onReported } from '../../analytics/ipc-handler-report';
 import { IPC } from '../../../shared/ipc-channels';
-import { comboToAccelerator } from '../../../shared/keybindings';
+import { comboToAccelerator } from '../../../shared/keybindings/keybindings';
 import { WorktreeManager } from '../../git/worktree-manager';
 import { resolveRefForDisplay } from '../../git/base-ref';
 import type { GitResolveRefResult } from '../../../shared/types';
@@ -11,7 +11,7 @@ import { gitFetchScheduler } from '../../git/git-fetch-scheduler';
 import { isGitRepo, isProjectGitRepo } from '../../git/git-checks';
 import { dubiousOwnershipRefusalText, isNotARepositoryError } from '../../git/git-command-error';
 import { remoteGitRunnerFor } from '../../git/remote-git';
-import { deepMergeConfig } from '../../../shared/object-utils';
+import { deepMergeConfig } from '../../../shared/config/object-utils';
 import { getProjectDb } from '../../db/database';
 import { HandoffRepository } from '../../db/repositories/handoff-repository';
 import { syncProjectMcpConfig } from './projects';
@@ -28,16 +28,16 @@ import { resolveAutomationAgent, runNamingCall } from '../../automations/automat
 import { automationAgentDeps } from '../helpers/automation-agent-deps';
 import { backgroundCallSink } from '../helpers/background-call-sink';
 import { broadcast } from '../../pop-out/window-broadcast';
-import { resolveRelayUrl } from '../../../shared/relay';
-import { EXTERNAL_OPEN_SCHEMES, isAllowedExternalUrl } from '../../../shared/external-url';
+import { resolveRelayUrl } from '../../../shared/mobile-bridge/relay';
+import { EXTERNAL_OPEN_SCHEMES, isAllowedExternalUrl } from '../../../shared/browser/external-url';
 import { readClipboardImage, writePastedImage } from '../helpers/clipboard-image';
 import { openPathBounded } from '../helpers/open-path';
 import { handlerStepReporter, isDefectOrEnvironmentFailure } from '../helpers/handler-step-report';
 import { resolveShellLaunch } from '../../pty/spawn/shell-launch';
 import { childProcessEnv } from '../../shared/child-env';
 import { spawnOffMain } from '../../utility-process/off-main-spawn';
-import { COMMAND_TERMINAL_NOTIFICATION_TASK_ID } from '../../../shared/notification-constants';
-import { desktopSoundPlan, effectiveNotificationConfig, resolveEventSound } from '../../../shared/notification-settings';
+import { COMMAND_TERMINAL_NOTIFICATION_TASK_ID } from '../../../shared/notifications/notification-constants';
+import { desktopSoundPlan, effectiveNotificationConfig, resolveEventSound } from '../../../shared/notifications/notification-settings';
 import { pickCustomSound, readCustomSound } from '../../notifications/custom-sound';
 import type {
   NotificationEventKey,
@@ -52,7 +52,7 @@ import type {
   SelectFileOptions,
 } from '../../../shared/types';
 import type { IpcContext } from '../ipc-context';
-import { RefusalError } from '../../../shared/refusal';
+import { RefusalError } from '../../../shared/error-reporting/refusal';
 
 /** Reports a defect in the agent inventory's read after a launch settles. */
 const agentListReporter = createChokepointReporter('agent_list');
@@ -894,7 +894,7 @@ export function registerSystemHandlers(context: IpcContext): void {
   // or 5K grab does not land on disk and cross the bridge at full size. This
   // costs no fidelity and saves no tokens: the cap sits at the knee where the
   // chain normalizes anyway, so the dropped pixels are ones the model would
-  // never have seen. See `src/shared/image-fidelity.ts` for what was measured.
+  // never have seen. See `src/shared/board/image-fidelity.ts` for what was measured.
   ipcMain.handle(IPC.CLIPBOARD_READ_IMAGE, async (): Promise<string | null> => {
     const image = await readClipboardImage(clipboard, (bytes) => nativeImage.createFromBuffer(bytes));
     if (!image) return null;

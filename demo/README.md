@@ -554,7 +554,7 @@ scene that says none:
   its origin goes out. Origin `agent` is a `kangentic_move_task` landing (`TASK_UPDATED_BY_AGENT`);
   origin `workflow` is a workflow step or an engine start (`TASK_MOVED_BY_AUTOMATION` and the
   workflow's change). A workflow move is the engine's to choose, never the scene's, so the
-  registry test replays each one through `src/shared/workflow-route.ts`: a step needs a session
+  registry test replays each one through `src/shared/workflows/workflow-route.ts`: a step needs a session
   whose turn ended on its own, an Automation agent, and the next column on the task's route; a
   start needs every blocker in Done and the route's first column. The seed schedules the actions
   inside `scheduleSessionClock`, so they fire whether or not a terminal is open, and

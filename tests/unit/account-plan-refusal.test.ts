@@ -21,7 +21,7 @@ import type { AgentAdapter } from '../../src/main/agent/agent-adapter';
 import { accountsReporter } from '../../src/main/accounts/account-report';
 import { runGlobalMigrations } from '../../src/main/db/migrations/global-schema';
 import { AgentAccountRepository } from '../../src/main/db/repositories/agent-account-repository';
-import type { AgentAccount, AgentAccountsConfig } from '../../src/shared/agent-accounts';
+import type { AgentAccount, AgentAccountsConfig } from '../../src/shared/agent/agent-accounts';
 
 const NOW_MS = 1_800_000_000_000;
 const NOW = NOW_MS / 1000;

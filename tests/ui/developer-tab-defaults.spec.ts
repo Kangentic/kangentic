@@ -5,7 +5,7 @@
  *
  * This pins the intent documented at the two call sites (DeveloperTab.tsx's
  * inline `??` defaults and their mirror, `defaultDeveloperFlag` in
- * src/shared/developer-flag-defaults.ts, consumed by src/main/index.ts's
+ * src/main/developer-flag-defaults.ts, consumed by src/main/index.ts's
  * safeReadDeveloperFlag):
  *   - Persistent Console Logs defaults ON in any dev build (regular npm start
  *     dogfooding AND /preview) - its write path is async-queued, so it has no

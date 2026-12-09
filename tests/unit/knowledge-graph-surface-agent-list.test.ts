@@ -37,7 +37,7 @@ vi.mock('../../src/renderer/pop-out/roots/PopOutKnowledgeGraphRoot', () => ({
 
 import { useConfigStore } from '../../src/renderer/stores/config-store';
 import { knowledgeGraphSurface } from '../../src/renderer/pop-out/surfaces/knowledge-graph-surface';
-import { POP_OUT_SURFACES } from '../../src/shared/pop-out';
+import { POP_OUT_SURFACES } from '../../src/shared/pop-out/pop-out';
 import { IPC } from '../../src/shared/ipc-channels';
 
 describe('knowledgeGraphSurface bootstrap: agent list changed', () => {

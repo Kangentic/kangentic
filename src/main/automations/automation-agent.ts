@@ -1,12 +1,12 @@
-import { answerSetupGap, automationAgentChoice, resolveAnswerAgent } from '../../shared/answer-agent';
-import { effortLevelsForModel } from '../../shared/effort-levels';
+import { answerSetupGap, automationAgentChoice, resolveAnswerAgent } from '../../shared/retrieval/answer-agent';
+import { effortLevelsForModel } from '../../shared/agent/effort-levels';
 import { agentCliNotFoundMessage } from '../agent/shared/agent-cli-not-found';
 import { ensureAnswerHomeDirectory, withAnswerRunDirectory } from '../agent/shared/answer-run-directory';
 import { startRecordedCall, type BackgroundCallSink } from '../background-calls/record-background-call';
 import type { AgentAdapter } from '../agent/agent-adapter';
 import type { AppConfig, BackgroundCallJob } from '../../shared/types';
 import { getAccountService, type BackgroundRunAccount } from '../accounts/account-service';
-import { isAbortError } from '../../shared/abort-utils';
+import { isAbortError } from '../shared/abort-utils';
 
 /**
  * Which agent the Automation agent setting (`AppConfig.automation`) resolves to,

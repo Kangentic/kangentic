@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { resolveShortcutCommand } from '../../src/shared/template-vars';
+import { resolveShortcutCommand } from '../../src/renderer/utils/template-vars';
 
 describe('resolveShortcutCommand', () => {
   const context = {

@@ -34,7 +34,7 @@ import { RemoteHostService } from './remote-host-service';
 import { createSpawnAgentProbe, probeAgentOnHost, type HostAgentProbe } from './host-agent-probe';
 import { invalidateHostAgentList } from '../agent/agent-list';
 import type { ProjectRemote } from '../../shared/types';
-import { isRuntimeDefect } from '../../shared/handled-error-copy';
+import { isRuntimeDefect } from '../../shared/error-reporting/handled-error-copy';
 import { remoteHostReporter, remoteProgramUpdateReporter } from './remote-report';
 import { RemoteSessionRelay } from './remote-session-relay';
 import { createLiveSpawnRefusalSettler } from './live-spawn-refusal';

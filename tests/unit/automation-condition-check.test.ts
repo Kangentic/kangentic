@@ -24,7 +24,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type * as ConditionCheckModule from '../../src/main/automations/condition-check/condition-check';
 import type { ConditionCheckDeps, ConditionCheckOutcome } from '../../src/main/automations/condition-check/condition-check';
 import { buildConditionPrompt, parseConditionReply, type ConditionPromptInput } from '../../src/main/automations/condition-check/condition-prompt';
-import { describeAutomationGuards } from '../../src/shared/automation-describe';
+import { describeAutomationGuards } from '../../src/shared/automations/automation-describe';
 import { englishI18n } from '../../src/shared/i18n/english';
 import type { AgentAdapter } from '../../src/main/agent/agent-adapter';
 import type { AppConfig } from '../../src/shared/types';

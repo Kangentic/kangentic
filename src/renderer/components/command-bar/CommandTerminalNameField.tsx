@@ -9,7 +9,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useLingui } from '@lingui/react/macro';
-import { COMMAND_TERMINAL_NAME_MAX_LENGTH } from '../../../shared/command-terminal-name';
+import { COMMAND_TERMINAL_NAME_MAX_LENGTH } from '../../../shared/command-terminal/command-terminal-name';
 
 interface CommandTerminalNameFieldProps {
   /** The name the field opens with: what the terminal is called now. */

@@ -24,9 +24,9 @@ const {
   NETWORK_ERRNOS,
 } = await import('../../src/main/analytics/handled-report');
 const { setShuttingDown } = await import('../../src/main/shutdown-state');
-const { RefusalError } = await import('../../src/shared/refusal');
+const { RefusalError } = await import('../../src/shared/error-reporting/refusal');
 const { PasteSubmitError } = await import('../../src/main/pty/paste-engine');
-const { isRuntimeDefect } = await import('../../src/shared/handled-error-copy');
+const { isRuntimeDefect } = await import('../../src/shared/error-reporting/handled-error-copy');
 
 function errnoError(code: string, message = `${code}: failed, open 'C:\\Users\\dev\\project\\file'`): NodeJS.ErrnoException {
   const error = new Error(message) as NodeJS.ErrnoException;

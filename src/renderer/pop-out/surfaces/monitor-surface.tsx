@@ -1,4 +1,4 @@
-import { deepEqual } from '../../../shared/object-utils';
+import { deepEqual } from '../../../shared/config/object-utils';
 import { useConfigStore } from '../../stores/config-store';
 import { useMonitorStore } from '../../stores/monitor-store';
 import { useSessionStore } from '../../stores/session-store';

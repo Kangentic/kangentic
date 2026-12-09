@@ -117,7 +117,7 @@ function renderedContext(): StubCanvasContext {
 // ---------------------------------------------------------------------------
 
 import { compressClipboardImage, MIN_COMPRESS_BYTES } from '../../src/renderer/components/dialogs/image-compress';
-import { IMAGE_LONG_EDGE_CAP } from '../../src/shared/image-fidelity';
+import { IMAGE_LONG_EDGE_CAP } from '../../src/shared/board/image-fidelity';
 
 // ---------------------------------------------------------------------------
 // Fixtures

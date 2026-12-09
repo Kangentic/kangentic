@@ -72,7 +72,7 @@
  * The glued direction (child composing narrower - the spawn-race defect this
  * measurement exists for) is the reliable one.
  */
-import { wcwidthV11 } from '../../shared/xterm-unicode11';
+import { wcwidthV11 } from '../../shared/terminal/xterm-unicode11';
 
 /** Recent-tail scan bound, in UTF-16 code units (the ring's own unit). */
 export const COMPOSED_WIDTH_TAIL_CHARS = 48 * 1024;

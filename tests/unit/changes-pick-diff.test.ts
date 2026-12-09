@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { alignDiffLines, buildPickDiff, pickLabel, type PickLineChange } from '../../src/shared/changes-pick-diff';
+import { alignDiffLines, buildPickDiff, pickLabel, type PickLineChange } from '../../src/renderer/components/dialogs/task-detail/changes/changes-pick-diff';
 
 const original = ['a', 'b', 'c', 'd', 'e'].join('\n') + '\n';
 // b replaced by B1 and B2, d removed, f added at the end.

@@ -30,7 +30,7 @@ import { getCatalogs } from '@lingui/cli/api';
 import { i18n } from '@lingui/core';
 import { SHIPPED_LOCALES, SOURCE_LOCALE } from '../../src/shared/i18n/locales';
 import { englishText } from '../../src/shared/i18n/english';
-import { TASK_TEMPLATE_VARS } from '../../src/shared/task-template-vars';
+import { TASK_TEMPLATE_VARS } from '../../src/shared/templates/task-template-vars';
 import { LANGUAGE_PROMPT_MESSAGES } from '../../src/renderer/components/language/language-messages';
 import { SETTINGS_REGISTRY, SETTINGS_BY_ID } from '../../src/renderer/components/settings/settings-registry';
 import { computeSearchResults } from '../../src/renderer/components/settings/settings-search';
@@ -287,8 +287,8 @@ describe("main's esbuild bundle", () => {
 
   it('bundles a shared list of descriptors with the build options and resolves them in English', async () => {
     const run = await bundleAndRun('entry', [
-      `import { KEYBINDINGS } from ${importPath('src/shared/keybindings')};`,
-      `import { TASK_TEMPLATE_VARS } from ${importPath('src/shared/task-template-vars')};`,
+      `import { KEYBINDINGS } from ${importPath('src/shared/keybindings/keybindings')};`,
+      `import { TASK_TEMPLATE_VARS } from ${importPath('src/shared/templates/task-template-vars')};`,
       `import { translateText } from ${importPath('src/main/i18n/main-i18n')};`,
       `import { englishText } from ${importPath('src/shared/i18n/english')};`,
       "const label = KEYBINDINGS.find((binding) => binding.id === 'settings.toggle').label;",
@@ -309,11 +309,11 @@ describe("main's esbuild bundle", () => {
     // The Frequency plural is the one the runtime macro threw on when it took a
     // raw number: Vitest compiles the macro with the Vite plugin and never saw it.
     const run = await bundleAndRun('entry-values', [
-      `import { WORKFLOW_REFUSALS } from ${importPath('src/shared/workflow-refusals')};`,
-      `import { WORKTREE_REFUSALS } from ${importPath('src/shared/worktree-refusals')};`,
-      `import { describeAutomationFrequency, describeAutomationMarksInWords } from ${importPath('src/shared/automation-describe')};`,
-      `import { KNOWLEDGE_GRAPH_TASK_FIELDS } from ${importPath('src/shared/knowledge-graph-task-fields')};`,
-      `import { waitingLabel } from ${importPath('src/shared/workflow-waiting')};`,
+      `import { WORKFLOW_REFUSALS } from ${importPath('src/shared/workflows/workflow-refusals')};`,
+      `import { WORKTREE_REFUSALS } from ${importPath('src/shared/git/worktree-refusals')};`,
+      `import { describeAutomationFrequency, describeAutomationMarksInWords } from ${importPath('src/shared/automations/automation-describe')};`,
+      `import { KNOWLEDGE_GRAPH_TASK_FIELDS } from ${importPath('src/shared/retrieval/knowledge-graph-task-fields')};`,
+      `import { waitingLabel } from ${importPath('src/shared/workflows/workflow-waiting')};`,
       `import { translateText } from ${importPath('src/main/i18n/main-i18n')};`,
       `import { englishI18n, englishText } from ${importPath('src/shared/i18n/english')};`,
       "const pullRequest = KNOWLEDGE_GRAPH_TASK_FIELDS.find((field) => field.key === 'pr');",
@@ -371,7 +371,7 @@ describe('the sandboxed preload', () => {
     const lingui = reached.filter((input) => input.includes('node_modules/@lingui/'));
     expect(
       lingui,
-      'The preload imports a module that holds msg descriptors. Import the constant from a module with no Lingui import (see src/shared/pop-out-arg.ts).',
+      'The preload imports a module that holds msg descriptors. Import the constant from a module with no Lingui import (see src/shared/pop-out/pop-out-arg.ts).',
     ).toEqual([]);
   });
 });

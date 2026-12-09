@@ -7,7 +7,7 @@ import {
   removeHooks,
 } from '../../src/main/agent/adapters/gemini';
 import { extractDetail } from '../../src/main/agent/shared/directive-builders';
-import { toForwardSlash } from '../../src/shared/paths';
+import { toForwardSlash } from '../../src/main/shared/paths';
 import {
   buildForPlatform,
   CLI_ENVIRONMENT_REFERENCE,

@@ -1,5 +1,5 @@
 /**
- * Each platform's native terminal defaults (src/shared/terminal-native-defaults.ts):
+ * Each platform's native terminal defaults (src/shared/terminal/terminal-native-defaults.ts):
  * what its own default terminal draws, from Windows Terminal's profiles.schema.json
  * and GNOME's gsettings schemas.
  */
@@ -9,7 +9,7 @@ import {
   PREVIOUS_TERMINAL_DEFAULTS,
   isPreviousTerminalDefault,
   nativeTerminalDefaults,
-} from '../../src/shared/terminal-native-defaults';
+} from '../../src/shared/terminal/terminal-native-defaults';
 
 describe('nativeTerminalDefaults', () => {
   it('gives Windows Windows Terminal\'s Cascadia Mono and bar cursor at 14px, Consolas behind it', () => {

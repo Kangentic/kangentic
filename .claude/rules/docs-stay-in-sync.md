@@ -2,7 +2,7 @@
 paths:
   - "src/shared/types.ts"
   - "src/shared/ipc-channels.ts"
-  - "src/shared/template-vars.ts"
+  - "src/renderer/utils/template-vars.ts"
   - "src/main/db/migrations/**"
   - "src/main/agent/adapters/**"
   - "src/renderer/components/settings/**"

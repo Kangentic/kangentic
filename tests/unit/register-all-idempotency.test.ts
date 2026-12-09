@@ -12,9 +12,9 @@
  * Command Terminal reaper's background-session stop.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { KANGENTIC_HOSTED_RELAY_URL } from '../../src/shared/relay';
+import { KANGENTIC_HOSTED_RELAY_URL } from '../../src/shared/mobile-bridge/relay';
 import { IPC } from '../../src/shared/ipc-channels';
-import { PTY_HOST_LOST_EXIT_CODE } from '../../src/shared/pty-host';
+import { PTY_HOST_LOST_EXIT_CODE } from '../../src/shared/pty/pty-host';
 import { DEFAULT_CONFIG, WORKSPACE_SCHEMA_VERSION } from '../../src/shared/types';
 import type { Project, RendererErrorContext, Session } from '../../src/shared/types';
 import type { IdentityTreeStop } from '../../src/main/git/zombie-reaper';
@@ -433,7 +433,7 @@ describe('registerAllIpc idempotency', () => {
     // constructor takes before configManager is available, and not the raw
     // '' relayUrl either: resolveRelayUrl() never returns '', it infers
     // 'hosted' mode from the missing mobileBridge key and falls back to the
-    // hosted relay (src/shared/relay.ts).
+    // hosted relay (src/shared/mobile-bridge/relay.ts).
     expect(mobileBridgeReconcileSpy).toHaveBeenCalledTimes(1);
     expect(mobileBridgeReconcileSpy).toHaveBeenCalledWith({
       enabled: false,

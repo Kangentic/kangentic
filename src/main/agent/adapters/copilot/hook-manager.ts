@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { toForwardSlash } from '../../../../shared/paths';
+import { toForwardSlash } from '../../../shared/paths';
 import { AgentTool, EventType, IdleReason } from '../../../../shared/types';
 import { resolveBridgeScript } from '../../shared/bridge-utils';
 import { buildBridgeCommand, isKangenticHookCommand, quoteBridgePath, type HookShell } from '../../shared/hook-utils';
@@ -9,7 +9,7 @@ import {
 } from '../../shared/directive-builders';
 import { backgroundLaunchDirective, backgroundStopDirectives, backgroundToolMatcher } from '../../shared/background-command-hooks';
 import { BACKGROUND_SHELL_HINT_TEXT } from '../../shared/background-shell-hint-hook';
-import type { BackgroundCommandSpec } from '../../../../shared/background-command-spec';
+import type { BackgroundCommandSpec } from '../../../../shared/agent/background-command-spec';
 import { copilotHomeDir } from './copilot-home';
 import type { CliPlace } from '../../shared/cli-target';
 

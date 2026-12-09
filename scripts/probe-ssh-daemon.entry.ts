@@ -37,7 +37,7 @@ import {
   type RendererPort,
 } from '../src/main/pty/host/protocol';
 import { WorkerSpawnService, type SpawnWorkerHandle } from '../src/main/pty/host/worker-spawn-service';
-import type { FromPtyHostPortMessage } from '../src/shared/pty-port-protocol';
+import type { FromPtyHostPortMessage } from '../src/shared/pty/pty-port-protocol';
 
 const RENDERER_ID = 1;
 const COALESCE_MS = 250;

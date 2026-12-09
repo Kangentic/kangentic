@@ -8,7 +8,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { describe, expect, it, vi } from 'vitest';
 import { RELEASES_URL, createReleaseHistory, parseGitHubReleases, versionFromTag } from '../../src/main/updater-release-history';
-import { compareVersions } from '../../src/shared/version-compare';
+import { compareVersions } from '../../src/shared/release/version-compare';
 
 const RELEASES = [
   { tag_name: 'v0.65.0', published_at: '2026-11-27T10:00:00Z', body: '## Fixes\n- a', draft: false, prerelease: false },

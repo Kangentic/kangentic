@@ -4,8 +4,8 @@ import { execFileAsync } from '../../../utility-process/off-main-exec';
 import type { ExternalIssue } from '../../../../shared/types';
 import { convertHtmlToMarkdown, extractInlineImageUrls, formatCommentsSection } from '../../shared';
 import { AZURE_CLOSED_STATES, buildWiqlQuery, buildWorkItemIdsWiql } from './wiql';
-import { RefusalError } from '../../../../shared/refusal';
-import { UserConfigurationError } from '../../../../shared/user-configuration-error';
+import { RefusalError } from '../../../../shared/error-reporting/refusal';
+import { UserConfigurationError } from '../../../../shared/error-reporting/user-configuration-error';
 import { execFailureWithoutCommandLine, reportUnclassifiedDefect } from '../../shared/unclassified-defect';
 
 

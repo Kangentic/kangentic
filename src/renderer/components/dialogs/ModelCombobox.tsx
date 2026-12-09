@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useMemo } from 'react';
 import { Check, ChevronDown, X } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { newerModelFor, planModelPickerRows, type ModelDisplayGroup } from '../../../shared/model-id';
+import { newerModelFor, planModelPickerRows, type ModelDisplayGroup } from '../../../shared/agent/model-id';
 import type { ModelAliasOption } from '../../../shared/types';
 import {
   aliasRowView,

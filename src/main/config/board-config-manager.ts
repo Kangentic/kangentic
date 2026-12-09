@@ -37,7 +37,7 @@ import {
 import { applyBoardConfigToDb, type ColumnFieldResets } from './board-config/apply-config';
 import { COLUMN_FIELD_DEFAULTS } from './board-config/column-field-defaults';
 import { buildSplitBoardConfigFromDb, jsonEqual } from './board-config/split-config';
-import { RefusalError } from '../../shared/refusal';
+import { RefusalError } from '../../shared/error-reporting/refusal';
 import { createChokepointReporter } from '../analytics/handled-report';
 
 /**

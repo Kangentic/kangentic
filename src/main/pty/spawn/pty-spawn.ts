@@ -1,10 +1,10 @@
 import fs from 'node:fs';
 import os from 'node:os';
-import { isUncPath, isCmdShell, isFishShell, isNushellShell, isPowerShellShell } from '../../../shared/paths';
-import { escapeForPowerShellSingleQuoted, escapePercentForCmd } from '../../../shared/shell-quote';
+import { isUncPath, isCmdShell, isFishShell, isNushellShell, isPowerShellShell } from '../../shared/paths';
+import { escapeForPowerShellSingleQuoted, escapePercentForCmd } from '../../../shared/utils/shell-quote';
 import { trackEvent, sanitizeErrorMessage } from '../../analytics/analytics';
 import { reportHandledError } from '../../analytics/error-reporting';
-import { redactPaths } from '../../../shared/sentry-breadcrumbs';
+import { redactPaths } from '../../../shared/error-reporting/sentry-breadcrumbs';
 import { parseWslShellSpec } from '../process-tag/task-process-tag';
 import { childProcessEnv } from '../../shared/child-env';
 import { PTY_OUTPUT_NOT_CONNECTED_CODE } from '../host/root-pid-gate';

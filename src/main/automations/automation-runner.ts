@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { canColumnRun, EXIT_GROUP_BUDGET_MS } from '../../shared/automation-manifest';
+import { canColumnRun, EXIT_GROUP_BUDGET_MS } from '../../shared/automations/automation-manifest';
 import { englishText } from '../../shared/i18n/english';
-import { matchFinalLine, matchUserMessage, type FinalLineMatch, type UserMessageRead } from '../../shared/final-line-match';
+import { matchFinalLine, matchUserMessage, type FinalLineMatch, type UserMessageRead } from '../../shared/automations/final-line-match';
 import type { AutomationRunStatus, AutomationType, ColumnAutomation, Swimlane } from '../../shared/types';
 import type { AutomationRunRepository, RunConditionAnswer } from '../db/repositories/automation-run-repository';
 import { automationRegistry, type AutomationRegistry } from './automation-registry';

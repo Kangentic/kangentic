@@ -4,7 +4,7 @@ import { app, nativeTheme, screen, type BrowserWindow } from 'electron';
 import { PATHS } from './config/paths';
 import { DEFAULT_CONFIG, THEME_BACKGROUNDS, resolveTheme } from '../shared/types';
 import type { AppConfig, ThemeChoice } from '../shared/types';
-import type { PopOutKind } from '../shared/pop-out';
+import type { PopOutKind } from '../shared/pop-out/pop-out';
 import type { ConfigManager } from './config/config-manager';
 
 /**

@@ -24,7 +24,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest';
 import type { SessionRecord, Task } from '../../src/shared/types';
-import { PTY_HOST_LOST_EXIT_CODE } from '../../src/shared/pty-host';
+import { PTY_HOST_LOST_EXIT_CODE } from '../../src/shared/pty/pty-host';
 
 // Incident agent_session_id for task #172 ($8.82, 145 tools) - used verbatim so
 // this unit test is the empirical red-green for the recovered conversation.

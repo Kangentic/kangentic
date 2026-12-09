@@ -1,4 +1,4 @@
-import type { AgentAccount, AgentAccountOrderMode, AgentAccountsCard } from '../../shared/agent-accounts';
+import type { AgentAccount, AgentAccountOrderMode, AgentAccountsCard } from '../../shared/agent/agent-accounts';
 
 /**
  * How Settings > Accounts lays out its agents (task #1064). Pure, so the rules are unit-tested.

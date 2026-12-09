@@ -26,7 +26,7 @@ import {
   resetTypedMessageLedgerForTest,
 } from '../../src/main/automations/turn-end/typed-message-ledger';
 import { SessionTypedMessageRepository, TYPED_MESSAGES_KEPT_PER_SESSION, typedMessageKey } from '../../src/main/db/repositories/session-typed-message-repository';
-import { matchUserMessage } from '../../src/shared/final-line-match';
+import { matchUserMessage } from '../../src/shared/automations/final-line-match';
 
 const SESSION_ID = 'session-design';
 const PROJECT_ID = 'project-a';

@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { finalLinesOf, identifyLoginFailure } from '../../shared/user-setup-failure';
-import type { UserSetupMatch } from '../../../../shared/user-configuration-error';
+import type { UserSetupMatch } from '../../../../shared/error-reporting/user-configuration-error';
 import { geminiHomeDir } from './gemini-home';
 
 /**

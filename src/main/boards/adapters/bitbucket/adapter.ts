@@ -5,8 +5,8 @@ import type {
   ImportFetchInput,
   ImportFetchResult,
 } from '../../../../shared/types';
-import { RefusalError, SignInRefusedError } from '../../../../shared/refusal';
-import type { ParsedIssueLink } from '../../../../shared/issue-reference';
+import { RefusalError, SignInRefusedError } from '../../../../shared/error-reporting/refusal';
+import type { ParsedIssueLink } from '../../../../shared/issue-links/issue-reference';
 import { isNoAnswerStatus, networkCode } from '../../shared/network-error';
 import {
   type AdapterStatus,

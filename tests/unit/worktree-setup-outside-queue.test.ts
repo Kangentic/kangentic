@@ -28,7 +28,7 @@ import {
 import { isWorktreeCreationInFlight } from '../../src/main/git/worktree-creation-registry';
 import { clearFetchCache } from '../../src/main/git/fetch-throttle';
 import { ensureTaskWorktree } from '../../src/main/ipc/helpers/task-git';
-import { isAbortError } from '../../src/shared/abort-utils';
+import { isAbortError } from '../../src/main/shared/abort-utils';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
 import type { Task } from '../../src/shared/types';
 

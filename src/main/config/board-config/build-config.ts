@@ -14,9 +14,9 @@ import type {
 import { DEFAULT_PRIORITY_CONFIG } from '../../../shared/types';
 import { FIRST_MESSAGE_FILE_KEY, fileFormatVersionFor, isJsonObject } from './config-helpers';
 import { COLUMN_FIELD_DEFAULTS } from './column-field-defaults';
-import { serializeFirstMessage } from '../../../shared/first-message';
-import { boardConditionOf } from '../../../shared/final-line-match';
-import { taskFilterToBoard } from '../../../shared/automation-filter';
+import { serializeFirstMessage } from '../../../shared/automations/first-message';
+import { boardConditionOf } from '../../../shared/automations/final-line-match';
+import { taskFilterToBoard } from '../../../shared/automations/automation-filter';
 import { boardPriorityLevels, type PriorityLevelName } from './priority-levels';
 import {
   AUTOMATION_MANIFEST,
@@ -24,7 +24,7 @@ import {
   AUTOMATION_TRIGGER_FILE_KEYS,
   isAutomationType,
   isRetiredActionType,
-} from '../../../shared/automation-manifest';
+} from '../../../shared/automations/automation-manifest';
 import { understoodRowKeys } from './apply-automations';
 
 /**

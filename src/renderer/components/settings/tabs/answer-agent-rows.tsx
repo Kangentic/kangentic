@@ -7,8 +7,8 @@ import { useAgentCapabilityResolution } from '../../../hooks/useAgentCapabilityR
 import { useModelAliases, useModelContextWindows, useModelDisplayNames } from '../../../hooks/useKnownModels';
 import { ModelCombobox } from '../../dialogs/ModelCombobox';
 import { Combobox } from '../../dialogs/Combobox';
-import type { AgentJobChoice } from '../../../../shared/answer-agent';
-import { effortLevelsForModel } from '../../../../shared/effort-levels';
+import type { AgentJobChoice } from '../../../../shared/retrieval/answer-agent';
+import { effortLevelsForModel } from '../../../../shared/agent/effort-levels';
 import type { AgentDetectionInfo } from '../../../../shared/types';
 
 /** What the rows write: any of the three, null clearing it. */

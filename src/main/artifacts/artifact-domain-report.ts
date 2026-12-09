@@ -12,7 +12,7 @@
  * off. Listed in Settings > Privacy and `docs/telemetry/error-reporting.md`.
  */
 
-import { artifactPlatformOf, isPrivateHost, parseArtifactUrl } from '../../shared/artifact-platforms';
+import { artifactPlatformOf, isPrivateHost, parseArtifactUrl } from '../../shared/artifacts/artifact-platforms';
 import type { TaskArtifact, TaskArtifactSource } from '../../shared/types';
 import { isErrorReportingActive, reportHandledMessage } from '../analytics/error-reporting';
 import { claimArtifactDomainReport } from '../analytics/usage';

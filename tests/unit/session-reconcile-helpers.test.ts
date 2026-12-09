@@ -91,7 +91,7 @@ vi.mock('../../src/main/ipc/helpers', () => ({
 
 // Import under test AFTER all mocks are registered.
 import { reconcileTaskSessionRef } from '../../src/main/ipc/handlers/session-reconcile';
-import { RefusalError } from '../../src/shared/refusal';
+import { RefusalError } from '../../src/shared/error-reporting/refusal';
 import { isExpectedFailure } from '../../src/main/analytics/handled-report';
 
 function thrownBy(action: () => unknown): unknown {

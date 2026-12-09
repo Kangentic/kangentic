@@ -12,7 +12,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { EventEmitter } from 'node:events';
 import { DesktopNotifier, workflowLabel, type DesktopNotifierOptions } from '../../src/main/notifications/desktop-notifier';
-import { PTY_HOST_LOST_EXIT_CODE, PTY_HOST_LOST_NOTICE_WINDOW_MS } from '../../src/shared/pty-host';
+import { PTY_HOST_LOST_EXIT_CODE, PTY_HOST_LOST_NOTICE_WINDOW_MS } from '../../src/shared/pty/pty-host';
 import type { NotificationConfig, NotificationInput, Session } from '../../src/shared/types';
 
 class FakeSessionManager extends EventEmitter {

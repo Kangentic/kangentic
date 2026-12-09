@@ -2,14 +2,14 @@ import PQueue from 'p-queue';
 import { agentRegistry } from '../../agent/agent-registry';
 import { retrievalClient } from '../../retrieval/retrieval-client';
 import { parseToolBreakdown, type EarlierRunRecord, type SessionRepository } from '../../db/repositories/session-repository';
-import { sumToolResultTokens } from '../../../shared/tool-call-totals';
+import { sumToolResultTokens } from '../../usage-stats/tool-call-totals';
 import type { UsageHistoryRepository } from '../../db/repositories/usage-history-repository';
 import { isClosedConnectionError } from '../../db/sqlite-error';
 import type { SessionManager } from '../../pty/session-manager';
 import type { SessionRecord, Session, StoredCliTarget } from '../../../shared/types';
 import { parseStoredCliTarget } from '../../agent/shared/cli-target';
 import { workflowAgentEffort } from '../../workflows/workflow-agent-effort';
-import { isContextOccupancyKnown } from '../../../shared/context-occupancy';
+import { isContextOccupancyKnown } from '../../../shared/sessions/context-occupancy';
 import { handlerStepReporter } from '../helpers/handler-step-report';
 
 /**

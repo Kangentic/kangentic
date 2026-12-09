@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useConfigStore } from '../stores/config-store';
 import type { ModelAliasOption } from '../../shared/types';
-import { hasModelIdShape } from '../../shared/model-id';
+import { hasModelIdShape } from '../../shared/agent/model-id';
 
 /**
  * Single source of truth for "what models can this agent run".

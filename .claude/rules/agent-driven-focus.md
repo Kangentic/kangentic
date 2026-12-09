@@ -300,7 +300,7 @@ reveals what that one cannot avoid.
   never have been delivered, which is indistinguishable from being exempt.
 
   Main therefore `preventDefault()`s it, encodes it with `encodeTerminalKey`
-  (`src/shared/terminal-key-encoding.ts`), and pushes it over `BROWSER_USER_KEY_DURING_DRIVE`; the
+  (`src/main/browser/terminal-key-encoding.ts`), and pushes it over `BROWSER_USER_KEY_DURING_DRIVE`; the
   pane routes it to the terminal the user was typing in. Verified end to end: characters typed into
   a driven guest left the page untouched and appeared on the terminal's prompt, and an Enter
   executed the command. Do not "simplify" this to dropping the keystroke - a lost character is

@@ -17,7 +17,7 @@
 
 import type Database from 'better-sqlite3';
 import { getOpenProjectDb, openProjectDbIds } from './database';
-import { errorCodeOf } from '../../shared/handled-error-copy';
+import { errorCodeOf } from '../../shared/error-reporting/handled-error-copy';
 
 function rollbackQuietly(db: Database.Database): void {
   try {

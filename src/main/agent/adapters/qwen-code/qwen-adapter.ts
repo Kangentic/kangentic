@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import { identifyQwenUserSetupFailure } from './startup-failure';
-import type { UserSetupMatch } from '../../../../shared/user-configuration-error';
+import type { UserSetupMatch } from '../../../../shared/error-reporting/user-configuration-error';
 import { QwenDetector } from './detector';
 import { QwenCommandBuilder, QWEN_WSL_HOOK_COPY_NAME } from './command-builder';
 import type { RemoteFileDeclaration } from '../../shared/remote-files';

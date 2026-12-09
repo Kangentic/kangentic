@@ -1,11 +1,11 @@
 /**
- * The `Needs owner:` line (src/shared/workflow-needs-owner.ts): the one way a
+ * The `Needs owner:` line (src/main/workflows/workflow-needs-owner.ts): the one way a
  * workflow task's agent stops the workflow and notifies the owner. The engine
  * owns it, so every reader takes it from the one constant: the matcher, the
  * nudge, and the `<workflow>` block a workflow task starts with.
  */
 import { describe, it, expect } from 'vitest';
-import { WORKFLOW_NEEDS_OWNER_LINE, needsOwnerQuestion } from '../../src/shared/workflow-needs-owner';
+import { WORKFLOW_NEEDS_OWNER_LINE, needsOwnerQuestion } from '../../src/main/workflows/workflow-needs-owner';
 import { buildWorkflowXml } from '../../src/main/agent/shared/prompt-xml';
 import { nudgeMessage } from '../../src/main/workflows/workflow-recovery';
 

@@ -6,7 +6,7 @@
  * canvas tools, and the board's search applied to the canvas.
  *
  * Every refusal a control shows is the sentence main refuses with
- * (`src/shared/workflow-refusals.ts`), so the disabled reasons asserted here
+ * (`src/shared/workflows/workflow-refusals.ts`), so the disabled reasons asserted here
  * are main's words too.
  *
  * Assertions read state (aria attributes, data attributes, counts), never

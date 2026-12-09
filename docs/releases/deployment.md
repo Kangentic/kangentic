@@ -21,7 +21,7 @@ sources:
   - resource: src/main/updater-release-history.ts
   - resource: src/main/updater-linux-command.ts
   - resource: src/main/updater-setting.ts
-  - resource: src/shared/release-notes-sections.ts
+  - resource: src/renderer/components/updates/release-notes-sections.ts
   - resource: src/renderer/stores/updater-store.ts
   - resource: src/renderer/components/updates/UpdatesPage.tsx
   - resource: src/renderer/hooks/useUpdateToasts.ts
@@ -29,10 +29,10 @@ sources:
   - resource: src/renderer/components/updates/ReleaseSections.tsx
   - resource: src/renderer/components/updates/EarlierReleases.tsx
   - resource: src/renderer/lib/should-show-updated-toast.ts
-  - resource: src/shared/release-urls.ts
-  - resource: src/shared/version-compare.ts
+  - resource: src/shared/release/release-urls.ts
+  - resource: src/shared/release/version-compare.ts
   - resource: build/verify-signed-team-id.js
-  - resource: src/shared/apple-team-id.json
+  - resource: src/shared/release/apple-team-id.json
   - resource: .github/workflows/signing-credentials.yml
   - resource: build/windowsSign.js
   - resource: .github/workflows/agent-clis.yml
@@ -97,7 +97,7 @@ Both are counted and never filed (DESKTOP-4M). A Cancel says nothing, because th
 
 Squirrel.Mac installs an update only when its signature satisfies the designated requirement of the copy that is running. Ours names the bundle identifier and our Team ID, so any release we sign satisfies it. A copy that was re-signed after it left us carries a different requirement. An ad-hoc signature's requirement is its own cdhash, which no release can ever match. Squirrel then refuses every download with `code failed to satisfy specified code requirement(s)` (errSecCSReqFailed), on every check.
 
-The app reports the failure to Sentry as one issue, tagged with how the running copy is signed (`running_signing`; see [Error reporting](../telemetry/error-reporting.md)). `our-team` on that tag means the copy is ours and the release's signing is the suspect. Anything else means the copy was changed on that machine, and then the status turns `blocked`: the Updates page header says to download Kangentic again, with a link to the latest release. A copy signed by us is not blocked, because a fresh download would fetch the same release. The Team ID the app compares against lives in `src/shared/apple-team-id.json`, and `build/afterSign.js` fails a macOS release leg whose signature or `APPLE_TEAM_ID` disagrees with it.
+The app reports the failure to Sentry as one issue, tagged with how the running copy is signed (`running_signing`; see [Error reporting](../telemetry/error-reporting.md)). `our-team` on that tag means the copy is ours and the release's signing is the suspect. Anything else means the copy was changed on that machine, and then the status turns `blocked`: the Updates page header says to download Kangentic again, with a link to the latest release. A copy signed by us is not blocked, because a fresh download would fetch the same release. The Team ID the app compares against lives in `src/shared/release/apple-team-id.json`, and `build/afterSign.js` fails a macOS release leg whose signature or `APPLE_TEAM_ID` disagrees with it.
 
 DESKTOP-2R was the first report: one install refused 0.57.0 and 0.57.1 on every check. One lead is still unverified. The `npx kangentic` launcher extracts the macOS zip with `unzip` rather than `ditto` (`packages/launcher/bin/kangentic.js`). It never re-signs, so it is an unlikely source of an ad-hoc copy, but an install through it has not been checked on a Mac. To settle it, install through `npx kangentic` on a Mac and run:
 
@@ -243,7 +243,7 @@ Two details in the workflow carry weight:
 
 `build/windowsSign.js` gives `Invoke-TrustedSigning` Microsoft's timestamp server (`http://timestamp.acs.microsoft.com`). The timestamp is what keeps a signature good: a Trusted Signing certificate lasts about three days, and Windows judges a signature with no timestamp against today's date, so it stops verifying the day its certificate ends. The module adds a timestamp only when it is given a server. The installers through 0.59.0 were signed without one, so each of those signatures has lapsed and Windows treats those downloads as it treats an unsigned file. `tests/unit/windows-sign.test.ts` holds the argument in the command, and `signing-credentials.yml` signs a file through the hook every night and fails when the signature carries no timestamp.
 
-The Team ID is also committed, in `src/shared/apple-team-id.json`. It is public, since every signed copy prints it in `codesign -dv`. The app reads it to tell its own signature from a re-signed one (see [macOS signature mismatch](#macos-signature-mismatch)). `build/verify-signed-team-id.js`, run from `afterSign`, fails a macOS leg when `APPLE_TEAM_ID` or the signed app's `TeamIdentifier` differs from the file. If the signing team ever changes, update the file in the same change. A build without `APPLE_TEAM_ID` logs that it skipped the check.
+The Team ID is also committed, in `src/shared/release/apple-team-id.json`. It is public, since every signed copy prints it in `codesign -dv`. The app reads it to tell its own signature from a re-signed one (see [macOS signature mismatch](#macos-signature-mismatch)). `build/verify-signed-team-id.js`, run from `afterSign`, fails a macOS leg when `APPLE_TEAM_ID` or the signed app's `TeamIdentifier` differs from the file. If the signing team ever changes, update the file in the same change. A build without `APPLE_TEAM_ID` logs that it skipped the check.
 
 The launcher publishes to npm via Trusted Publishing (OIDC), so no npm token secret is
 required. The `publish-npm` job proves its identity to npm per-run with a short-lived OIDC

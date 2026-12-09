@@ -1,7 +1,7 @@
 import { v4 as uuidv4 } from 'uuid';
 import type Database from 'better-sqlite3';
 import type { TaskIssueLink, TaskIssueLinkChanges } from '../../../shared/types';
-import type { IssueTracker } from '../../../shared/issue-reference';
+import type { IssueTracker } from '../../../shared/issue-links/issue-reference';
 
 /** Whose links a call reads or writes: a board task, or a Backlog item. */
 export type IssueLinkOwner = { taskId: string } | { backlogTaskId: string };

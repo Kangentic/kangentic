@@ -14,7 +14,7 @@
 import { RetrievalStore } from '../retrieval-store';
 import { SummaryStore } from '../summary/summary-store';
 import { readIndexCounts, type CorpusTotalsRow, type IndexCountsOptions } from '../index-counts';
-import { isIndexedProject } from '../../../shared/index-summary';
+import { isIndexedProject } from '../../../shared/retrieval/index-summary';
 import type { KnowledgeGraphIndexCounts } from '../../../shared/types';
 import { hasVecSupport } from '../vec-support';
 import { timeSyncWork } from '../../diagnostics/event-loop-lag';

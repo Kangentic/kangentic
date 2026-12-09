@@ -4,7 +4,7 @@ import { getProjectRepos } from '../../ipc/helpers/project-repos';
 import { handleTaskMove } from '../../ipc/handlers/task-move';
 import { resolveMoveTarget, routeOf } from '../move-target';
 import { deliverMessageAfterMove } from './deliver-message';
-import { RefusalError } from '../../../shared/refusal';
+import { RefusalError } from '../../../shared/error-reporting/refusal';
 
 /**
  * A Move to column row's move (`AutomationContext.moveTask`), shared by the

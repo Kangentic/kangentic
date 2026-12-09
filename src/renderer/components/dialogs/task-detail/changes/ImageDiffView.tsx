@@ -9,7 +9,7 @@ import type { LocalizedText } from '../../../../../shared/i18n/text';
 import { formatBytes } from '../../../../lib/format-bytes';
 import { tipLabel } from '../../../../utils/tooltip';
 import { Tooltip } from '../../../Tooltip';
-import { IMAGE_PREVIEW_MAX_BYTES } from '../../../../../shared/image-preview';
+import { IMAGE_PREVIEW_MAX_BYTES } from '../../../../../shared/git/image-preview';
 import { imageCompareState, type DecodedImageSide, type DiffImageContent, type DiffImageSide, type ImageCompareMode } from './diff-content';
 import { PIXEL_DIFF_COLOR_CSS, usePixelDiff, type PixelDiffState } from './pixel-diff-client';
 

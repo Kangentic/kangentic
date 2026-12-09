@@ -1,7 +1,7 @@
 import { v4 as uuidv4 } from 'uuid';
 import type Database from 'better-sqlite3';
 import type { Task, TaskArtifact, TaskArtifactChanges, TaskCreateInput, TaskUpdateInput, TaskMoveInput, TaskMoveProvenance, TaskWorkflowMembership, ArchivedTasksPreview, AutoCommandState, WorktreeSkipReason, PlanApproval } from '../../../shared/types';
-import { artifactKey, findArtifactLinks, parseArtifactUrl } from '../../../shared/artifact-platforms';
+import { artifactKey, findArtifactLinks, parseArtifactUrl } from '../../../shared/artifacts/artifact-platforms';
 import {
   applyArtifactChanges,
   artifactNamesByKey,
@@ -9,17 +9,17 @@ import {
   MAX_DISMISSED_ARTIFACTS,
   parseStoredArtifacts,
   type ArtifactMergeResult,
-} from '../../../shared/task-artifacts';
-import { worktreeFolderUnderRoot } from '../../../shared/worktree-folder';
+} from '../../../shared/artifacts/task-artifacts';
+import { worktreeFolderUnderRoot } from '../../git/worktree-folder';
 import { devPortRepository } from './dev-port-repository';
 import { writeTransaction } from '../transaction';
 import { cachedStatement } from '../statement-cache';
 import { parseStringList } from '../string-list';
 import { removeLinksInWorkflowHome } from './workflow-home-links';
-import { isPlanApproval } from '../../../shared/plan-approval';
+import { isPlanApproval } from '../../../shared/workflows/plan-approval';
 import { TaskMoveRepository, type CappedColumnTask } from './task-move-repository';
-import { RefusalError } from '../../../shared/refusal';
-import { NO_PR_HEAD } from '../../../shared/git-work-state';
+import { RefusalError } from '../../../shared/error-reporting/refusal';
+import { NO_PR_HEAD } from '../../../shared/git/git-work-state';
 import { IssueLinkRepository, ISSUE_LINKS_SELECT_COLUMN, parseIssueLinksColumn } from './issue-link-repository';
 
 /**

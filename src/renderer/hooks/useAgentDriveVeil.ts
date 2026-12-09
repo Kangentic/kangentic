@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useAgentDriveStore, useIsAgentDrivingSession } from '../stores/agent-drive-store';
 import { useSessionStore } from '../stores/session-store';
-import { requiresUserInteraction } from '../../shared/activity-state';
+import { requiresUserInteraction } from '../../shared/activity-engine/activity-state';
 
 /**
  * The agent-drive signal, shaped for the eye instead of for the input router.

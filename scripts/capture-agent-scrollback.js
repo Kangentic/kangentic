@@ -573,7 +573,7 @@ async function resolveWslLaunch(options) {
   const { execFileSync } = require('node:child_process');
   const { importTsModule } = await import('./lib/bundle-ts-module.mjs');
   const source = (...segments) => path.join(__dirname, '..', 'src', ...segments);
-  const paths = await importTsModule(source('shared', 'paths.ts'));
+  const paths = await importTsModule(source('main', 'shared', 'paths.ts'));
   const distroFacts = await importTsModule(source('main', 'agent', 'shared', 'wsl-distro.ts'));
   const cliTarget = await importTsModule(source('main', 'agent', 'shared', 'cli-target.ts'));
   const inDistro = (folder, flag) => {

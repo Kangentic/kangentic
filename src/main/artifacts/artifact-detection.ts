@@ -19,8 +19,8 @@
  * "has no transcript reader" is a capability read off the adapter.
  */
 
-import { exposeHyperlinkTargets } from '../../shared/ansi-strip';
-import { artifactPlatformOf, findArtifactLinks } from '../../shared/artifact-platforms';
+import { exposeHyperlinkTargets } from '../../shared/terminal/ansi-strip';
+import { artifactPlatformOf, findArtifactLinks } from '../../shared/artifacts/artifact-platforms';
 import type { TaskArtifactInput, TaskArtifactSource } from '../../shared/types';
 import { agentRegistry } from '../agent/agent-registry';
 import type { MessageTrailTracker } from '../agent/message-trail-tracker';

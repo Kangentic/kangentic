@@ -11,7 +11,7 @@ import {
   MOBILE_VIEW_VERBS,
   capabilitiesForLevel,
   levelForCapabilities,
-} from '../../src/shared/mobile-permission-levels';
+} from '../../src/shared/mobile-bridge/mobile-permission-levels';
 import { MOBILE_PERMISSION_LABELS } from '../../src/renderer/components/settings/tabs/mobile-permission-labels';
 
 describe('phone permission groups', () => {

@@ -27,7 +27,7 @@ import { buildCodexHookOverrides, codexHookDefinitions, codexHookStateOverride, 
 import { CodexHookTrustCheck, readCodexHookTrust, trustEntriesOf } from '../../src/main/agent/adapters/codex/hook-trust';
 import { CodexCommandBuilder, type CodexCommandOptions } from '../../src/main/agent/adapters/codex/command-builder';
 import type { CliChildProcess } from '../../src/main/utility-process/off-main-cli';
-import { adaptCommandForShell, buildSpawnClearPrelude, quoteArg } from '../../src/shared/paths';
+import { adaptCommandForShell, buildSpawnClearPrelude, quoteArg } from '../../src/main/shared/paths';
 import { buildTypedLaunch } from '../../src/main/pty/spawn/typed-launch';
 import { directLaunchOfBatchShim } from '../../src/main/agent/shared/npm-shim-target';
 import {

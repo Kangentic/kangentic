@@ -14,7 +14,7 @@ import {
 } from '../../shared';
 import { GitHubImporter } from '../github-common';
 import { parseGitHubProjectsUrl, buildGitHubProjectsLabel } from './url-parser';
-import { RefusalError } from '../../../../shared/refusal';
+import { RefusalError } from '../../../../shared/error-reporting/refusal';
 
 registerSourceUrlParser('github_projects', { parse: parseGitHubProjectsUrl, buildLabel: buildGitHubProjectsLabel });
 

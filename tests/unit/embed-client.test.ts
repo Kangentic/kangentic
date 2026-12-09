@@ -32,7 +32,7 @@ vi.mock('../../src/main/analytics/handled-report', () => ({
 import { EmbedClient, resolveDeviceChain } from '../../src/main/retrieval/embedder/embed-client';
 import { UtilityRestartPolicy, resetUtilityCrashTelemetryForTests } from '../../src/main/utility-process/restart-policy';
 import { HEAVY_IDLE_SHUTDOWN_MS, WORKER_COMMIT_CEILING_BYTES } from '../../src/main/utility-process/commit-ceiling';
-import type { EmbeddingModelDef } from '../../src/shared/embedding-models';
+import type { EmbeddingModelDef } from '../../src/shared/retrieval/embedding-models';
 
 // Mirrors the private IDLE_SHUTDOWN_MS in embed-client.ts.
 const IDLE_SHUTDOWN_MS = 30 * 60_000;

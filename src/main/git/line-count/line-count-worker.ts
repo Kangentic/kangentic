@@ -11,7 +11,7 @@
  */
 
 import { countLinesInFiles, firstOfEachFailure } from './count-lines';
-import { errorCodeOf, errorNameOf, syscallOf } from '../../../shared/handled-error-copy';
+import { errorCodeOf, errorNameOf, syscallOf } from '../../../shared/error-reporting/handled-error-copy';
 
 interface CountMessage {
   type: 'count';

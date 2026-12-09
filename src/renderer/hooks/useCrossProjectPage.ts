@@ -3,7 +3,7 @@ import { useKnowledgeGraphStore } from '../stores/knowledge-graph-store';
 import { useUsageDashboardStore } from '../stores/usage-dashboard-store';
 import { useWorkflowsPageStore } from '../stores/workflows-page-store';
 import { usePopOutStore } from '../stores/pop-out-store';
-import { popOutInstanceKey } from '../../shared/pop-out';
+import { popOutInstanceKey } from '../../shared/pop-out/pop-out';
 
 /**
  * The pages that span projects: Usage, the Agent Monitor, the Knowledge Graph

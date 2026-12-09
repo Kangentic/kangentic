@@ -53,7 +53,7 @@ import {
 import { trackEvent } from '../../src/main/analytics/analytics';
 import { isReported } from '../../src/main/analytics/handled-report';
 import { AGENT_START_CEILING_MS } from '../../src/main/pty/lifecycle/agent-output-tracker';
-import { AgentUserSetupError } from '../../src/shared/user-configuration-error';
+import { AgentUserSetupError } from '../../src/shared/error-reporting/user-configuration-error';
 import { cliVersionTag } from '../../src/main/agent/shared/cli-version-tag';
 import { AgentCliNotFoundError } from '../../src/main/agent/shared/agent-cli-not-found';
 import { WorktreeSetupScriptError } from '../../src/main/git/worktree-errors';
@@ -70,7 +70,7 @@ import { OpenCodeAdapter } from '../../src/main/agent/adapters/opencode';
 import { CodexAdapter } from '../../src/main/agent/adapters/codex/codex-adapter';
 import { AntigravityAdapter } from '../../src/main/agent/adapters/antigravity/antigravity-adapter';
 import { launchOutputDetailTags, otherFromOf, shellAtBarePrompt, unrecognizedTermOf } from '../../src/main/pty/launch-output-class';
-import { buildSpawnClearPrelude } from '../../src/shared/paths';
+import { buildSpawnClearPrelude } from '../../src/main/shared/paths';
 import { FINAL_OUTPUT_TAIL_CHARACTERS } from '../../src/main/agent/shared/user-setup-failure';
 import { npmDirectCmdShim } from '../fixtures/npm-shim-fixtures';
 import { batchShimGiveUpDetailOf } from '../../src/main/agent/shared/npm-shim-target';

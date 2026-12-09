@@ -4,8 +4,8 @@ import { BacklogRepository } from '../../db/repositories/backlog-repository';
 import { listActiveSwimlanes } from './column-resolver';
 import { priorityName, priorityScaleOf } from './label-and-priority';
 import type { Task, BacklogTask, ValueLocation } from '../../../shared/types';
-import { parseTicketQuery, matchesTicketPrefix } from '../../../shared/ticket-query';
-import { isPullRequestLink } from '../../../shared/issue-reference';
+import { parseTicketQuery, matchesTicketPrefix } from '../../../shared/board/ticket-query';
+import { isPullRequestLink } from '../../../shared/issue-links/issue-reference';
 import { issueLinkServers } from '../../issue-links/issue-link-servers';
 import type { CommandContext, CommandHandler, CommandResponse } from './types';
 import { taskKnowledgeFor } from './task-knowledge-lines';
@@ -158,7 +158,7 @@ export const handleSearchTasks: CommandHandler = (
 
   // A `#<digits>` query is a ticket lookup: match board tasks by display_id
   // (prefix) rather than text. Backlog items have no display_id, so they are
-  // never returned for a ticket query. See src/shared/ticket-query.ts.
+  // never returned for a ticket query. See src/shared/board/ticket-query.ts.
   const ticketDigits = parseTicketQuery(query);
 
   const db = context.getProjectDb();

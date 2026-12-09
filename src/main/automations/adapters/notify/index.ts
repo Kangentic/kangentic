@@ -1,6 +1,6 @@
-import { AUTOMATION_MANIFEST } from '../../../../shared/automation-manifest';
+import { AUTOMATION_MANIFEST } from '../../../../shared/automations/automation-manifest';
 import type { AutomationConfig } from '../../../../shared/types';
-import { describeAutomation } from '../../../../shared/automation-describe';
+import { describeAutomation } from '../../../../shared/automations/automation-describe';
 import { englishI18n } from '../../../../shared/i18n/english';
 import type { AutomationAdapter } from '../../shared/automation-adapter';
 

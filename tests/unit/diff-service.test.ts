@@ -57,7 +57,7 @@ import { DiffService, RACY_FINGERPRINT_SUFFIX, RECENT_WRITE_WINDOW_MS } from '..
 import { gitWorktreeReporter } from '../../src/main/git/git-worktree-report';
 import { LINE_COUNT_CONCURRENCY } from '../../src/main/git/line-count/count-lines';
 import type { GitObjectRead, GitObjectReadOptions } from '../../src/main/git/git-object-reader';
-import { IMAGE_PREVIEW_MAX_BYTES } from '../../src/shared/image-preview';
+import { IMAGE_PREVIEW_MAX_BYTES } from '../../src/shared/git/image-preview';
 import { nextEventLoopTurn, trackCallsInFlight, trackOpenFileHandles } from './helpers/file-call-trackers';
 
 /** Backs the countFileLines bounded stat+open read path (see

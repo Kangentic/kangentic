@@ -1,7 +1,7 @@
 import type { MessageDescriptor } from '@lingui/core';
 import { msg } from '@lingui/core/runtime-macro';
 import { NAMED_THEMES } from '../../../shared/types';
-import { AUTO_FETCH_INTERVAL_MS, PR_REFRESH_INTERVAL_MS } from '../../../shared/refresh-intervals';
+import { AUTO_FETCH_INTERVAL_MS, PR_REFRESH_INTERVAL_MS } from '../../../shared/git/refresh-intervals';
 import { translateText } from '../../i18n/translate';
 import type { SettingScope } from './setting-scope';
 import { SETTINGS_TABS } from './settings-tabs';

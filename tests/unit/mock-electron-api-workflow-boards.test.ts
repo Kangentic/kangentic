@@ -25,7 +25,7 @@
  * board's To Do (src/main/workflows/workflow-service.ts), Start moves the source task from the
  * HOME board's To Do to the HOME board's Done (supersedeSourceTask), a route is read against the
  * columns of the task's own board, and a ghost lane is skipped by todoColumn and doneColumn
- * (src/shared/workflow-route.ts).
+ * (src/shared/workflows/workflow-route.ts).
  */
 import fs from 'node:fs';
 import path from 'node:path';

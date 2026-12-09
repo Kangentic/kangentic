@@ -12,7 +12,7 @@
  */
 
 import { retrievalClient } from './retrieval-client';
-import { NO_SUMMARY_ACTIVITY, waitingCorporaOf, type SummaryActivity } from '../../shared/index-summary';
+import { NO_SUMMARY_ACTIVITY, waitingCorporaOf, type SummaryActivity } from '../../shared/retrieval/index-summary';
 import type { KnowledgeGraphBuildProgress, KnowledgeGraphIndexCorpus, KnowledgeGraphSnapshotWire } from '../../shared/types';
 
 let onChanged: ((projectId: string) => void) | undefined;

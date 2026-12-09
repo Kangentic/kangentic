@@ -2,12 +2,12 @@ import { v4 as uuidv4 } from 'uuid';
 import type Database from 'better-sqlite3';
 import type { Swimlane, SwimlaneCreateInput, SwimlaneUpdateInput, SwimlaneRole, PermissionMode, SessionTarget, SessionSpawnStrategy } from '../../../shared/types';
 import { normalizeSwimlaneRole } from '../../../shared/types';
-import { isPlanApproval } from '../../../shared/plan-approval';
-import { normalizeFirstMessage, normalizeFirstMessageCondition } from '../../../shared/first-message';
-import { normalizeTaskFilter, remapTaskFilterPriorities, taskFilterFromJson, taskFilterToJson } from '../../../shared/automation-filter';
+import { isPlanApproval } from '../../../shared/workflows/plan-approval';
+import { normalizeFirstMessage, normalizeFirstMessageCondition } from '../../../shared/automations/first-message';
+import { normalizeTaskFilter, remapTaskFilterPriorities, taskFilterFromJson, taskFilterToJson } from '../../../shared/automations/automation-filter';
 import { writeTransaction } from '../transaction';
 import { renameAutomationColumnReferences } from './automation-repository';
-import { RefusalError } from '../../../shared/refusal';
+import { RefusalError } from '../../../shared/error-reporting/refusal';
 
 /** Raw row shape returned by better-sqlite3 for the swimlanes table. */
 interface SwimlaneRow {

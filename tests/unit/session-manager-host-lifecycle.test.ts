@@ -42,8 +42,8 @@ vi.mock('../../src/main/pty/spawn/shell-resolver', () => {
   return { ShellResolver: MockShellResolver };
 });
 
-vi.mock('../../src/shared/paths', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../src/shared/paths')>()),
+vi.mock('../../src/main/shared/paths', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/main/shared/paths')>()),
   adaptCommandForShell: (command: string) => command,
   buildSpawnClearPrelude: () => '',
   isUncPath: (candidatePath: string) => /^[\\/]{2}[^\\/]/.test(candidatePath),
@@ -80,7 +80,7 @@ import type {
   PtyHostMethod,
   PtyHostRequestMap,
 } from '../../src/main/pty/host/protocol';
-import { PTY_HOST_LOST_EXIT_CODE } from '../../src/shared/pty-host';
+import { PTY_HOST_LOST_EXIT_CODE } from '../../src/shared/pty/pty-host';
 
 /**
  * The in-process host core, with a hand on the host's lifecycle and event

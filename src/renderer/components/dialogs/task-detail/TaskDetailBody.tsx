@@ -30,7 +30,7 @@ import { onIdle } from '../../../utils/on-idle';
 import { ChangesPanelSkeleton } from './changes/ChangesPanelSkeleton';
 import { ShellPane } from '../../shell-pane/ShellPane';
 import { selectShellPaneOpen, selectShellPaneSession } from '../../../stores/session-store/shell-pane-slice';
-import { shellPopOutParams } from '../../../../shared/pop-out';
+import { shellPopOutParams } from '../../../../shared/pop-out/pop-out';
 
 const ChangesPanel = lazy(() => import('./changes/ChangesPanel').then((module) => ({ default: module.ChangesPanel })));
 

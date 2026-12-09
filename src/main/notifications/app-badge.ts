@@ -14,7 +14,7 @@
  * step the board has stopped (`automations/stopped-mark.ts`): its check found it
  * waiting on the user, or its recovery ran out, so only a person can move it.
  */
-import { requiresUserInteraction } from '../../shared/activity-state';
+import { requiresUserInteraction } from '../../shared/activity-engine/activity-state';
 import type { ActivityState, NotificationConfig } from '../../shared/types';
 import type { SessionManager } from '../pty/session-manager';
 

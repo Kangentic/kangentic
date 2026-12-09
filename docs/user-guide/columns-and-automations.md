@@ -5,9 +5,9 @@ description: "Editing a column in the Column Manager (agent, model, effort and p
 tags: [columns, automations, triggers, plan-mode]
 sources:
   - resource: src/renderer/components/dialogs/board-manager/
-  - resource: src/shared/automation-manifest.ts
+  - resource: src/shared/automations/automation-manifest.ts
     title: AUTOMATION_MANIFEST
-  - resource: src/shared/first-message.ts
+  - resource: src/shared/automations/first-message.ts
     title: the built-in Send first message row
 ---
 # Columns and automations

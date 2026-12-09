@@ -108,7 +108,7 @@ vi.mock('../../src/main/pr/pr-registry', async (importOriginal) => {
 
 import { handleCreateTask, handleUpdateTask, handleLinkPr } from '../../src/main/agent/commands/task-commands';
 import type { CommandContext } from '../../src/main/agent/commands/types';
-import { NO_PR_HEAD } from '../../src/shared/git-work-state';
+import { NO_PR_HEAD } from '../../src/shared/git/git-work-state';
 
 const HEAD_COLUMNS = ['pr_head_sha', 'pr_head_branch', 'pr_head_repository', 'pr_maintainer_can_push', 'pr_head_local_sha'] as const;
 
@@ -499,7 +499,7 @@ describe('handleUpdateTask: a PR link write that re-points nothing', () => {
 
 // ---------------------------------------------------------------------------
 // The PR head columns move with the PR they were read for: a head never
-// outlives the link it describes (NO_PR_HEAD in src/shared/git-work-state.ts).
+// outlives the link it describes (NO_PR_HEAD in src/shared/git/git-work-state.ts).
 // ---------------------------------------------------------------------------
 
 describe('handleUpdateTask: the PR head columns follow the link', () => {

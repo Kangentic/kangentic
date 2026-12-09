@@ -100,8 +100,8 @@ vi.mock('../../src/main/pr/pr-registry', () => ({
 // identity) so the cwd-fixup-order tests can override it per-call via
 // mockImplementationOnce to prove the fixup command bypasses it (see
 // "writes the fixup command RAW" below).
-vi.mock('../../src/shared/paths', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../src/shared/paths')>()),
+vi.mock('../../src/main/shared/paths', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/main/shared/paths')>()),
   adaptCommandForShell: vi.fn((cmd: string) => cmd),
   // Default to no prelude so the write-order assertions below stay
   // byte-exact; the dedicated prelude test overrides this with a marker.
@@ -149,7 +149,7 @@ import { AgentBatchShimUnresolvedError } from '../../src/main/pty/spawn/agent-st
 import { handleSpawnFailure } from '../../src/main/pty/spawn/spawn-failure-handler';
 import { safeKillPty } from '../../src/main/pty/lifecycle/pty-kill';
 import { removeAdapterHooks } from '../../src/main/pty/lifecycle/adapter-lifecycle';
-import { adaptCommandForShell, buildSpawnClearPrelude } from '../../src/shared/paths';
+import { adaptCommandForShell, buildSpawnClearPrelude } from '../../src/main/shared/paths';
 import * as ptyModule from 'node-pty';
 import { InProcessPtyHostTransport, PtyHostClient } from '../../src/main/pty/host/pty-host-client';
 import { toStoredCliTarget } from '../../src/main/agent/shared/cli-target';

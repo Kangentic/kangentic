@@ -34,7 +34,7 @@ breaks on the next platform.
   PowerShell quoting, WSL exe/arg splitting, and POSIX shells (the patterns the `platform-guard`
   agent checks).
 - **A Windows exec command head is built with `quoteCmdExecutable`**
-  (`src/shared/shell-quote.ts`), never `"${path}"` by hand. cmd expands a `%NAME%` in the head,
+  (`src/shared/utils/shell-quote.ts`), never `"${path}"` by hand. cmd expands a `%NAME%` in the head,
   then cannot find the path.
 - **File operations are Windows-aware:** `fs.rmSync` / `fs.rm` use `{ force: true }` (and
   `{ recursive: true }` for trees) because Windows locks open files. Do not assume an unlink

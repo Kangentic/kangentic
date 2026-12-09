@@ -26,8 +26,8 @@ import { handlerStepReporter } from '../helpers/handler-step-report';
 import type { GitBlameInput, GitBranchSummaryInput, GitCommitGraphCommit, GitCommitGraphInput, GitDiffFilesInput, GitFileContentInput, GitFileHistoryInput, GitFileImageInput, GitPendingChangesInput, GitPendingChangesResult, GitTaskChangesInput, GitTaskChangesResult, GitWorktreeHeadInput, GitWorktreeHeadResult, PRState } from '../../../shared/types';
 import type { IpcContext } from '../ipc-context';
 import { broadcast } from '../../pop-out/window-broadcast';
-import { RefusalError } from '../../../shared/refusal';
-import type { GitWorkState, GitWorkStateInput } from '../../../shared/git-work-state';
+import { RefusalError } from '../../../shared/error-reporting/refusal';
+import type { GitWorkState, GitWorkStateInput } from '../../../shared/git/git-work-state';
 
 /** A task stores two PR head commits (`pr_head_sha`, `pr_head_local_sha`); each costs a `rev-parse`. */
 const PENDING_CHANGES_HEAD_SHAS_MAX = 2;

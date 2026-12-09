@@ -9,7 +9,7 @@ import { BaseDialog, DialogFooterActions } from '../../dialogs/BaseDialog';
 import { ConfirmDialog } from '../../dialogs/ConfirmDialog';
 import { maximizedDialogLayout, MaximizeToggleButton } from '../../dialogs/dialog-maximize';
 import { useKeybinding } from '../../../hooks/useKeybinding';
-import { DEFAULT_WORKFLOW_AGENT_PROMPT } from '../../../../shared/workflow-agent-prompt';
+import { DEFAULT_WORKFLOW_AGENT_PROMPT } from '../../../../shared/workflows/workflow-agent-prompt';
 
 /**
  * Settings > Workflows' Workflow agent prompt: the whole first message a new

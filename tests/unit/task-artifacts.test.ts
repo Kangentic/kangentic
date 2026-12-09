@@ -9,7 +9,7 @@
  * `nameReplaces` and a re-add takes a publish title away.
  */
 import { describe, it, expect } from 'vitest';
-import { artifactKey } from '../../src/shared/artifact-platforms';
+import { artifactKey } from '../../src/shared/artifacts/artifact-platforms';
 import {
   MAX_DISMISSED_ARTIFACTS,
   MAX_TASK_ARTIFACTS,
@@ -22,7 +22,7 @@ import {
   listArtifacts,
   parseStoredArtifacts,
   type ArtifactState,
-} from '../../src/shared/task-artifacts';
+} from '../../src/shared/artifacts/task-artifacts';
 import type { TaskArtifact } from '../../src/shared/types';
 
 const NOW = '2026-01-02T03:04:05.000Z';

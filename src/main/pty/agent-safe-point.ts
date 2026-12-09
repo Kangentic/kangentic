@@ -5,7 +5,7 @@
  * (`remote/program-update.ts`).
  */
 
-import { requiresUserInteraction } from '../../shared/activity-state';
+import { requiresUserInteraction } from '../../shared/activity-engine/activity-state';
 import type { SessionManager } from './session-manager';
 
 /**

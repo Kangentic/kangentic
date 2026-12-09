@@ -3,7 +3,7 @@
  * terminal's header (its pills and its ... menu) and its row menu in the rail.
  */
 
-import { resolveShortcutCommand } from '../../../shared/template-vars';
+import { resolveShortcutCommand } from '../../utils/template-vars';
 import type { ShortcutConfig } from '../../../shared/types';
 
 /** A shortcut runs in the project root, on the branch the terminals share. */

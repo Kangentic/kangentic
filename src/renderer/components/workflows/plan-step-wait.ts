@@ -1,6 +1,6 @@
 import type { PlanApproval, WorkflowRouteStep, WorkflowStepWait, WorkflowViewTask } from '../../../shared/types';
-import { WORKFLOW_REFUSAL_MESSAGES } from '../../../shared/workflow-refusals';
-import { agentCannotApprovePlans, planStepWaitTip, planStepWaitsForPerson } from '../../../shared/plan-approval';
+import { WORKFLOW_REFUSAL_MESSAGES } from '../../../shared/workflows/workflow-refusals';
+import { agentCannotApprovePlans, planStepWaitTip, planStepWaitsForPerson } from '../../../shared/workflows/plan-approval';
 import { translateText } from '../../i18n/translate';
 
 /**

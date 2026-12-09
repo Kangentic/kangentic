@@ -5,13 +5,13 @@ description: "How the workflow engine runs linked tasks: the pure core and its m
 tags: [workflows, engine, scheduling]
 sources:
   - resource: src/main/workflows/
-  - resource: src/shared/workflow-route.ts
-  - resource: src/shared/workflow-route-rule.ts
-  - resource: src/shared/workflow-lock.ts
-  - resource: src/shared/workflow-refusals.ts
-  - resource: src/shared/workflow-needs-owner.ts
-  - resource: src/shared/workflow-no-changes.ts
-  - resource: src/shared/final-line-match.ts
+  - resource: src/shared/workflows/workflow-route.ts
+  - resource: src/shared/workflows/workflow-route-rule.ts
+  - resource: src/shared/workflows/workflow-lock.ts
+  - resource: src/shared/workflows/workflow-refusals.ts
+  - resource: src/main/workflows/workflow-needs-owner.ts
+  - resource: src/main/workflows/workflow-no-changes.ts
+  - resource: src/shared/automations/final-line-match.ts
   - resource: src/main/pty/turn-settled.ts
 ---
 # Workflow engine
@@ -19,9 +19,9 @@ sources:
 A workflow is a set of linked tasks that run through their boards on their own (#732). It lives in
 its home project's database with its links (`workflows`, `task_links`); its tasks live on their own
 boards. A task's route (the columns it visits) is one pure shared module,
-`src/shared/workflow-route.ts`, and so is who may move a workflow task,
-`src/shared/workflow-lock.ts`, which main and the board both ask. Every refusal sentence is in
-`src/shared/workflow-refusals.ts`. Main throws `WORKFLOW_REFUSALS`, in English. The view resolves the
+`src/shared/workflows/workflow-route.ts`, and so is who may move a workflow task,
+`src/shared/workflows/workflow-lock.ts`, which main and the board both ask. Every refusal sentence is in
+`src/shared/workflows/workflow-refusals.ts`. Main throws `WORKFLOW_REFUSALS`, in English. The view resolves the
 paired `WORKFLOW_REFUSAL_MESSAGES` descriptors with `translateText`, so the two read the same in
 English and differ in a translated locale.
 
@@ -221,7 +221,7 @@ src/main/workflows/
     Done from mid-route also takes the next route column.
   - **An agent that finds no change needed ends the task.** A reply whose last line is
     `No changes needed: <why>` goes straight to Done, past the rest of the route, in any column
-    (`noChangesReason`, `src/shared/workflow-no-changes.ts`; owner's decision, 2026-11-05). The
+    (`noChangesReason`, `src/main/workflows/workflow-no-changes.ts`; owner's decision, 2026-11-05). The
     reason is required, so a review that ends on those words alone is not the line. The turn-end
     runner reads it before the rows, because a row with no Text match would otherwise message the
     agent and take this turn's step with it. Kangentic checks the branch with `readWorktreeWork`:
@@ -250,7 +250,7 @@ src/main/workflows/
     `{{columns}}` line, so a route through it is a stop the planner chose. `{{columns}}` covers the
     columns of every board the workflow's tasks are on or its agent was granted, not only its own. The default planning
     prompt has it choose each route from the columns' purposes (the "Its purpose:" on a line)
-    before the visit counts. That rule is `WORKFLOW_ROUTE_RULE` (`src/shared/workflow-route-rule.ts`),
+    before the visit counts. That rule is `WORKFLOW_ROUTE_RULE` (`src/shared/workflows/workflow-route-rule.ts`),
     which the `skip` field of `kangentic_save_workflow` and `kangentic_add_workflow_task` also
     carries, so a task's own agent that plans over MCP reads it too. A route left at its default
     that reaches a Board Wait with a purpose gets that purpose in the save, start and add replies
@@ -309,7 +309,7 @@ src/main/workflows/
     names the plan steps where a person approves the plan, for the Wait line.
   - **Only the agent's own word stops a task, bar one column shape** (owner's decision, 2026-10-31). A reply whose last
     line is `Needs owner: <question>` is `waiting`, matched in code before any check runs
-    (`needsOwnerQuestion`, `src/shared/workflow-needs-owner.ts`). It costs no check, and it works
+    (`needsOwnerQuestion`, `src/main/workflows/workflow-needs-owner.ts`). It costs no check, and it works
     in a human gate too. Case and markdown marks are forgiven, and the label ends at a colon or a
     spaced dash, so a last sentence that only starts with the words is not the line. The
     `<workflow>` block and every nudge tell the agent to end on that line only for a change from the

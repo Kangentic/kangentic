@@ -21,7 +21,7 @@ import {
   type HookShell,
 } from '../../src/main/agent/shared/hook-utils';
 import { buildPlanApprovalCommand } from '../../src/main/agent/shared/plan-approval-hook';
-import { toForwardSlash } from '../../src/shared/paths';
+import { toForwardSlash } from '../../src/main/shared/paths';
 import {
   CLI_ENVIRONMENT_REFERENCE,
   HOOK_PROBE_SEGMENT,

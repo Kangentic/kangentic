@@ -1,5 +1,5 @@
 /**
- * The Command Terminal panel's place per grid shape (`src/shared/command-terminal-panel.ts`):
+ * The Command Terminal panel's place per grid shape (`src/renderer/utils/command-terminal-panel.ts`):
  * which shape a count tiles in, which saved place a shape shows, and how a shape with no place
  * of its own grows around another's center. A wrong answer here moves a user's panel somewhere
  * they did not put it, or leaves it at the bigger shape's box after a Stop.
@@ -11,7 +11,7 @@ import {
   growPlaceAroundCenter,
   readPanelPlaces,
   resolvePanelPlace,
-} from '../../src/shared/command-terminal-panel';
+} from '../../src/renderer/utils/command-terminal-panel';
 import type { CommandTerminalPanelGeometry, CommandTerminalPanelPlaces } from '../../src/shared/types';
 
 const AREA = { width: 2000, height: 1000 };

@@ -3,7 +3,7 @@
  *
  * Sweeps long-edge target x quality across synthetic 1080p, 1440p (2K), and
  * 4K noise screenshots and prints a results table. Use this to re-tune
- * IMAGE_LONG_EDGE_CAP (src/shared/image-fidelity.ts) / TARGET_BYTES /
+ * IMAGE_LONG_EDGE_CAP (src/shared/board/image-fidelity.ts) / TARGET_BYTES /
  * QUALITY_LADDER when monitor sizes shift or the Anthropic vision API budget
  * changes.
  *

@@ -53,7 +53,7 @@ const defaultDeps: SummaryPassDeps = {
  * wrote twice or left blank, each with its task id, and the first lines that
  * carry no label. Those tell a format miss from a refusal, which the count of
  * unanswered tasks alone cannot. The `[retrieval]` tag is not a Sentry
- * breadcrumb tag (`shared/sentry-breadcrumbs.ts`), so the reply's text, written
+ * breadcrumb tag (`shared/error-reporting/sentry-breadcrumbs.ts`), so the reply's text, written
  * from the tasks' own, stays in the local log.
  */
 function logReplyGaps(projectId: string, batch: ReadonlyArray<SummaryCandidate>, gaps: SummaryReplyGaps, then?: string): void {

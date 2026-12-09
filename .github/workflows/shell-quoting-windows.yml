@@ -26,13 +26,13 @@ on:
   pull_request:
     branches: [main]
     paths:
-      - 'src/shared/shell-quote.ts'
-      - 'src/shared/paths.ts'
+      - 'src/shared/utils/shell-quote.ts'
+      - 'src/main/shared/paths.ts'
       - 'src/main/pty/spawn/typed-launch.ts'
       - 'src/main/agent/shared/npm-shim-target.ts'
       - 'src/main/agent/shared/user-setup-failure.ts'
       - 'src/main/pty/agent-launch-report.ts'
-      - 'src/shared/ansi-strip.ts'
+      - 'src/shared/terminal/ansi-strip.ts'
       - 'src/main/agent/shared/cli-print.ts'
       - 'src/main/agent/shared/hook-utils.ts'
       - 'src/main/agent/shared/plan-approval-hook.ts'
@@ -72,13 +72,13 @@ on:
   push:
     branches: [main]
     paths:
-      - 'src/shared/shell-quote.ts'
-      - 'src/shared/paths.ts'
+      - 'src/shared/utils/shell-quote.ts'
+      - 'src/main/shared/paths.ts'
       - 'src/main/pty/spawn/typed-launch.ts'
       - 'src/main/agent/shared/npm-shim-target.ts'
       - 'src/main/agent/shared/user-setup-failure.ts'
       - 'src/main/pty/agent-launch-report.ts'
-      - 'src/shared/ansi-strip.ts'
+      - 'src/shared/terminal/ansi-strip.ts'
       - 'src/main/agent/shared/cli-print.ts'
       - 'src/main/agent/shared/hook-utils.ts'
       - 'src/main/agent/shared/plan-approval-hook.ts'

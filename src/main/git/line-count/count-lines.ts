@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import { mapWithConcurrency } from '../../shared/map-with-concurrency';
-import { errorCodeOf, errorNameOf } from '../../../shared/handled-error-copy';
+import { errorCodeOf, errorNameOf } from '../../../shared/error-reporting/handled-error-copy';
 
 /** First-N bytes checked for a null byte to detect binary content (same
  *  heuristic git itself uses). */

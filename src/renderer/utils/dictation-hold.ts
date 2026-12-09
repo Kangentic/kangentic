@@ -4,7 +4,7 @@
  * measured event order (docs/architecture/dictation.md).
  */
 
-import { isMouseCombo } from '../../shared/keybindings';
+import { isMouseCombo } from '../../shared/keybindings/keybindings';
 import type { DictationHoldEndReason } from '../../shared/types';
 import { isMouseComboButton, matchesMouseRelease } from './keybindings';
 

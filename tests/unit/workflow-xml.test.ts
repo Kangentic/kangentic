@@ -5,7 +5,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import type { Task } from '../../src/shared/types';
-import { DEFAULT_SPAWN_PROMPT_TEMPLATE } from '../../src/shared/task-template-vars';
+import { DEFAULT_SPAWN_PROMPT_TEMPLATE } from '../../src/shared/templates/task-template-vars';
 import { buildWorkflowXml } from '../../src/main/agent/shared/prompt-xml';
 import { resolveTaskTemplateVars } from '../../src/main/agent/shared/task-template-resolvers';
 import { interpolateTaskTemplate } from '../../src/main/agent/shared/template-utils';

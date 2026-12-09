@@ -1,7 +1,7 @@
 import type Database from 'better-sqlite3';
 import { getOpenProjectDb } from '../../db/database';
 import { SessionTypedMessageRepository, typedMessageKey } from '../../db/repositories/session-typed-message-repository';
-import type { UserMessageRead } from '../../../shared/final-line-match';
+import type { UserMessageRead } from '../../../shared/automations/final-line-match';
 import type { TurnUserMessages } from '../../agent/shared/agent-reply';
 
 /**

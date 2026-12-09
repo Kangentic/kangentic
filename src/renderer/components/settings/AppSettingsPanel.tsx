@@ -10,9 +10,9 @@ import { SettingsPanelProvider, SearchTabGroupHeader, NoSearchResults } from './
 import type { SettingsTabDefinition, SettingScope, SettingsContentProps } from './shared';
 import { SETTINGS_TABS } from './settings-tabs';
 import type { AppConfig, ConfigSetResult, DeepPartial } from '../../../shared/types';
-import { applyBoardPromptChange, type BoardPromptChange, type BoardPromptRefusal } from '../../../shared/board-prompts';
-import { RefusalError } from '../../../shared/refusal';
-import { deepMergeConfig } from '../../../shared/object-utils';
+import { applyBoardPromptChange, type BoardPromptChange, type BoardPromptRefusal } from '../../../shared/board/board-prompts';
+import { RefusalError } from '../../../shared/error-reporting/refusal';
+import { deepMergeConfig } from '../../../shared/config/object-utils';
 import { ShortcutsTab } from './tabs/ShortcutsTab';
 import { TerminalTab } from './tabs/TerminalTab';
 import { AgentTab } from './tabs/AgentTab';

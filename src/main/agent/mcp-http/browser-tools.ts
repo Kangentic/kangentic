@@ -317,7 +317,7 @@ export function registerBrowserTools(
   dependencies: BrowserToolDependencies,
   // From `callerBrowserOwner` (caller-task.ts), passed in so one request
   // looks it up once. It is the caller's task id, or its Command Terminal's
-  // owner key (`src/shared/browser-owner.ts`): the browser pipeline keys a
+  // owner key (`src/shared/browser/browser-owner.ts`): the browser pipeline keys a
   // surface by that one string, so it rides the `callerTaskId` fields below.
   callerTaskId: string | undefined,
 ): void {

@@ -15,7 +15,7 @@ import path from 'node:path';
 import { CommandBuilder } from '../../src/main/agent/adapters/claude/command-builder';
 import { cliPathForTarget, type SshCliPlace } from '../../src/main/agent/shared/cli-target';
 import { wslHookPaths } from '../../src/main/agent/shared/wsl-hook-transport';
-import { quoteArg } from '../../src/shared/paths';
+import { quoteArg } from '../../src/main/shared/paths';
 
 const SHELL = 'fish';
 const HOST_PROJECT = '/home/dev/projects/api';

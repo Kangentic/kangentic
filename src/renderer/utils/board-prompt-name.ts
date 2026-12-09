@@ -1,5 +1,5 @@
 import { msg } from '@lingui/core/runtime-macro';
-import { isBuiltInBoardPromptNameDefault, type BoardPrompt } from '../../shared/board-prompts';
+import { isBuiltInBoardPromptNameDefault, type BoardPrompt } from '../../shared/board/board-prompts';
 import { translateText } from '../i18n/translate';
 
 const builtInName = msg`Plan a workflow`;

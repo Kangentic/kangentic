@@ -17,7 +17,7 @@ import { attachAdapter, disposeAdapterAttachment, removeAdapterHooks } from './a
 import { safeKillPty } from './pty-kill';
 import { assertAgentCwdExists } from '../spawn/agent-start-refused';
 import { resolveShellArgs, buildSpawnEnv, resolveSpawnCwd, SPAWN_SETTABLE_CLAUDE_CODE_KEYS } from '../spawn/pty-spawn';
-import { HYPERLINK_ENV_KEY } from '../../../shared/hyperlink-env';
+import { HYPERLINK_ENV_KEY } from '../hyperlink-env';
 import { addTaskProcessTag, listInWslEnv, parseWslShellSpec, TASK_PROCESS_TAG_ENV } from '../process-tag/task-process-tag';
 import { WSL_HOOK_DIRECTORY_ENV, wslHookPaths } from '../../agent/shared/wsl-hook-transport';
 import { handleSpawnFailure } from '../spawn/spawn-failure-handler';
@@ -40,7 +40,7 @@ import { buildTypedLaunch, launcherFilePath, launchRefusal, TYPED_LINE_BYTE_BUDG
 import { accountHomeEnvOf } from '../spawn/account-home-env';
 import { sessionManagerReporter } from '../session-manager-report';
 import { noteSessionIdCaptureWindowOpened } from '../agent-launch-report';
-import { isShellPaneSession } from '../../../shared/session-owner';
+import { isShellPaneSession } from '../../../shared/sessions/session-owner';
 
 /**
  * Default PTY dimensions a session is spawned at, before any renderer-driven

@@ -25,7 +25,7 @@
  * changes (`onStateChange`), for its crash or stall report.
  */
 
-import { errorNameOf } from '../../shared/handled-error-copy';
+import { errorNameOf } from '../../shared/error-reporting/handled-error-copy';
 
 /** `NSActivityUserInitiated & ~NSActivityIdleSystemSleepDisabled` from `NSProcessInfo.h`:
  *  `(0x00FFFFFF | 1 << 20) & ~(1 << 20)`. */

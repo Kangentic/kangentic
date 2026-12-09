@@ -10,7 +10,7 @@ import {
   TRANSCRIPT_TAIL_MAX,
   TRANSCRIPT_DATA_NOTE,
   type TranscriptView,
-} from '../../../shared/transcript-format';
+} from '../../../shared/conversation/transcript-format';
 import { retrievalClient } from '../../retrieval/retrieval-client';
 import { collectRemoteTargets } from '../../retrieval/remote-targets';
 import type { CommandContext, CommandResponse } from './types';

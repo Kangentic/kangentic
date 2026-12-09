@@ -11,7 +11,7 @@ import {
   type AgentAccountKeyFileResult,
   type AgentAccountOrderMode,
   type AgentAccountsCard,
-} from '../../../../shared/agent-accounts';
+} from '../../../../shared/agent/agent-accounts';
 import { useAccountsStore } from '../../../stores/accounts-store';
 import { useToastStore } from '../../../stores/toast-store';
 import { accountSwitchingCards, isAccountOrderEditable, isOwnLoginRemovable, partitionAccountCards } from '../../../utils/account-cards';

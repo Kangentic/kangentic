@@ -28,8 +28,8 @@ import { titleRowMark, type AgentActivityMarkName, type TitleRowMark } from './a
 import { useActivityReasonTip } from './useActivityReasonTip';
 import { Tooltip } from '../Tooltip';
 import { AutomationsDisabledStrip } from './AutomationsDisabledStrip';
-import { canTaskRunAutomations } from '../../../shared/automation-manifest';
-import type { BrowserCrashKind } from '../../../shared/browser-crash';
+import { canTaskRunAutomations } from '../../../shared/automations/automation-manifest';
+import type { BrowserCrashKind } from '../../../shared/browser/browser-crash';
 
 /**
  * What a task card shows, shared by the board's `TaskCard` and the Workflows

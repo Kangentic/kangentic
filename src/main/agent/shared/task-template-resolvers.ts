@@ -1,11 +1,11 @@
 import type { AutomationTrigger, Task } from '../../../shared/types';
-import { sanitizeForPty } from '../../../shared/paths';
-import { TASK_TEMPLATE_VAR_NAMES, type TaskTemplateVarName } from '../../../shared/task-template-vars';
+import { sanitizeForPty } from '../../shared/paths';
+import { TASK_TEMPLATE_VAR_NAMES, type TaskTemplateVarName } from '../../../shared/templates/task-template-vars';
 import { agentPathsForProjectPath } from '../../remote/host-paths';
 import { buildTaskXml, buildWorkflowXml, type WorkflowXmlInput } from './prompt-xml';
-import { artifactPlatformOf } from '../../../shared/artifact-platforms';
-import { artifactDisplayName } from '../../../shared/task-artifacts';
-import { isPullRequestLink } from '../../../shared/issue-reference';
+import { artifactPlatformOf } from '../../../shared/artifacts/artifact-platforms';
+import { artifactDisplayName } from '../../../shared/artifacts/task-artifacts';
+import { isPullRequestLink } from '../../../shared/issue-links/issue-reference';
 import { issueLinkServers } from '../../issue-links/issue-link-servers';
 
 /** A task's first linked issue that is not a pull request (#1369). */

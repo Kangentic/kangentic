@@ -434,7 +434,7 @@ describe('error reporting runtime behavior (module-state gated)', () => {
       // file, so there is only ever one class there.
       const errorReporting = await importFreshErrorReporting();
       const { UserConfigurationError } = await import(
-        '../../src/shared/user-configuration-error'
+        '../../src/shared/error-reporting/user-configuration-error'
       );
       errorReporting.initErrorReporting();
 
@@ -492,7 +492,7 @@ describe('error reporting runtime behavior (module-state gated)', () => {
 
     it('is false for a user configuration error', async () => {
       const errorReporting = await importFreshErrorReporting();
-      const { UserConfigurationError } = await import('../../src/shared/user-configuration-error');
+      const { UserConfigurationError } = await import('../../src/shared/error-reporting/user-configuration-error');
       errorReporting.initErrorReporting();
       expect(errorReporting.reportHandledError(new UserConfigurationError('Codex CLI not found on PATH.'), { source: 'spawn' })).toBe(false);
     });
@@ -713,7 +713,7 @@ describe('error reporting runtime behavior (module-state gated)', () => {
       const errorReporting = await importFreshErrorReporting();
       // Imported after the reset, so it is the same module instance
       // error-reporting.ts just loaded.
-      const { keepPowerMonitorBreadcrumb } = await import('../../src/shared/sentry-breadcrumbs');
+      const { keepPowerMonitorBreadcrumb } = await import('../../src/shared/error-reporting/sentry-breadcrumbs');
       mocks.sentryMock.electronBreadcrumbsIntegration.mockClear();
       errorReporting.initErrorReporting();
 
@@ -830,7 +830,7 @@ describe('error reporting runtime behavior (module-state gated)', () => {
       const errorReporting = await importFreshErrorReporting();
       // Imported after the reset, so it is the same module instance
       // error-reporting.ts just loaded.
-      const { filterBreadcrumb } = await import('../../src/shared/sentry-breadcrumbs');
+      const { filterBreadcrumb } = await import('../../src/shared/error-reporting/sentry-breadcrumbs');
       errorReporting.initErrorReporting();
 
       const options = mocks.sentryMock.init.mock.calls[0][0] as { beforeBreadcrumb: unknown };

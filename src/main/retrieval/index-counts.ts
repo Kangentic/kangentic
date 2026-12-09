@@ -9,7 +9,7 @@
 
 import type { RetrievalStore } from './retrieval-store';
 import { INDEX_CORPORA, isEmbeddedCorpus } from './corpora';
-import { NO_SUMMARIES, NO_SUMMARY_ACTIVITY } from '../../shared/index-summary';
+import { NO_SUMMARIES, NO_SUMMARY_ACTIVITY } from '../../shared/retrieval/index-summary';
 import type {
   KnowledgeGraphIndexCorpusSummary, KnowledgeGraphIndexCounts, KnowledgeGraphSummaryCounts, SummaryChoiceCount,
 } from '../../shared/types';

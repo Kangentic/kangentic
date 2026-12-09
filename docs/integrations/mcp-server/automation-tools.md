@@ -9,7 +9,7 @@ sources:
   - resource: src/main/agent/commands/running-work-guard.ts
   - resource: src/main/automations/sent-message-runs.ts
     title: an enter message's Sent row revised from its delivery's outcome
-  - resource: src/shared/automation-manifest.ts
+  - resource: src/shared/automations/automation-manifest.ts
     title: AUTOMATION_MANIFEST
 ---
 # Column automation tools

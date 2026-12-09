@@ -40,7 +40,7 @@ import { TransitionEngine } from '../../src/main/transition-engine/transition-en
 import { AGENT_PAUSED_REASON, SENT_WITH_THE_MOVE } from '../../src/main/automations/automation-runner';
 import { reviseSentRun, SUPERSEDED_BEFORE_SENT } from '../../src/main/automations/sent-message-runs';
 import type { InjectionReport } from '../../src/main/transition-engine/terminal-submit-scheduler';
-import { AUTOMATIONS_DISABLED_REASON as AUTOMATIONS_DISABLED_REASON_DESCRIPTOR } from '../../src/shared/automation-manifest';
+import { AUTOMATIONS_DISABLED_REASON as AUTOMATIONS_DISABLED_REASON_DESCRIPTOR } from '../../src/shared/automations/automation-manifest';
 import { englishText } from '../../src/shared/i18n/english';
 
 /** The English the engine stores and an agent reads; the constant is a descriptor. */

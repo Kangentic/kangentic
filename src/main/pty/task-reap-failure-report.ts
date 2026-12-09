@@ -33,7 +33,7 @@
 
 import { reportHandledError, type ErrorReportContexts } from '../analytics/error-reporting';
 import { sanitizeErrorMessage, trackEvent } from '../analytics/analytics';
-import { redactPaths } from '../../shared/sentry-breadcrumbs';
+import { redactPaths } from '../../shared/error-reporting/sentry-breadcrumbs';
 import { isShuttingDown } from '../shutdown-state';
 import { hostRequestCauseOf } from './host/pty-host-request-errors';
 import { settledHostGapSince, type HostSchedulingGap, type HostSchedulingGapMark } from './host/host-scheduling-gap';

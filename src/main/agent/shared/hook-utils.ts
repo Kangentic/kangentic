@@ -1,8 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { escapePercentForCmd, isBareShellToken, POWERSHELL_CURLY_DOUBLE_QUOTE_CHARACTERS } from '../../../shared/shell-quote';
-import { toForwardSlash } from '../../../shared/paths';
-import { MARK_BACKGROUND_SERVICE_TOOL } from '../../../shared/background-shell-hold';
+import { escapePercentForCmd, isBareShellToken, POWERSHELL_CURLY_DOUBLE_QUOTE_CHARACTERS } from '../../../shared/utils/shell-quote';
+import { toForwardSlash } from '../../shared/paths';
+import { MARK_BACKGROUND_SERVICE_TOOL } from '../../../shared/activity-engine/background-shell-hold';
 import type { SessionEvent } from '../../../shared/types';
 import { resolveBridgeScript } from './bridge-utils';
 
@@ -164,7 +164,7 @@ const SINGLE_QUOTED_RUN = new RegExp(`^${SINGLE_QUOTED_CLASS}+$`);
  * PowerShell reads `''` inside single quotes as a quote, so `'$''$'` would hand
  * the bridge `$'$`. A path with none of them stays `"path"`.
  *
- * `escapeForDoubleQuotedShell` (`src/shared/shell-quote.ts`) quotes a line
+ * `escapeForDoubleQuotedShell` (`src/shared/utils/shell-quote.ts`) quotes a line
  * typed at a prompt. This quotes one argument a CLI hands to `-c` or
  * `-Command`, where single quotes keep every character above literal.
  */
@@ -192,7 +192,7 @@ function windowsUnquotedPrefix(filePath: string): string {
 
 /**
  * Quote for `cmd /d /s /c "<command>"`. A `%` is escaped by `escapePercentForCmd`
- * (`src/shared/shell-quote.ts`), as `quoteCmdExecutable` escapes it. A `$` steps
+ * (`src/shared/utils/shell-quote.ts`), as `quoteCmdExecutable` escapes it. A `$` steps
  * outside the quotes, where cmd leaves it alone, so a CLI that expands `$NAME`
  * in the command first never finds a name after it.
  */

@@ -12,8 +12,8 @@ import { ActivityMark } from '../../ActivityMark';
 import { IconSlot } from '../../IconSlot';
 import { Pill, TINTED_PILL_EDGE, TINTED_PILL_FILL } from '../../Pill';
 import { Tooltip } from '../../Tooltip';
-import { isActive } from '../../../../shared/activity-state';
-import type { QueuePlace } from '../../../../shared/queue-place';
+import { isActive } from '../../../../shared/activity-engine/activity-state';
+import type { QueuePlace } from '../../../../shared/sessions/queue-place';
 import type { QueueTask } from '../../../../shared/types';
 
 const ROW_FRAME = 'flex flex-1 min-w-0 items-center gap-2 border rounded-lg px-3.5 py-3 text-left';

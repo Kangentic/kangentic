@@ -21,7 +21,7 @@ import { remoteExportPath, type SshCliPlace } from '../src/main/agent/shared/cli
 import { prepareWslHookTransport } from '../src/main/agent/shared/wsl-hook-transport';
 import { PtyHostClient } from '../src/main/pty/host/pty-host-client';
 import type { RendererPort } from '../src/main/pty/host/protocol';
-import type { FromPtyHostPortMessage } from '../src/shared/pty-port-protocol';
+import type { FromPtyHostPortMessage } from '../src/shared/pty/pty-port-protocol';
 import { RemoteLink, type RemoteLinkState } from '../src/main/remote/link/remote-link';
 import { openSshStream } from '../src/main/remote/link/ssh-connection';
 import { createSshRunner } from '../src/main/remote/link/ssh-run';

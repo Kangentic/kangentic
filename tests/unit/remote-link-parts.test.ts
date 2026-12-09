@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { duplexPair } from 'node:stream';
 import { RemoteLink } from '../../src/main/remote/link/remote-link';
 import type { PtyHostEvent, RendererPort } from '../../src/main/pty/host/protocol';
-import type { FromPtyHostPortMessage } from '../../src/shared/pty-port-protocol';
+import type { FromPtyHostPortMessage } from '../../src/shared/pty/pty-port-protocol';
 import { ResumeEndpoint, type GapInfo, type PeerHello } from '../../src/main/remote/protocol/resume-endpoint';
 import { splitMessage } from '../../src/main/remote/protocol/message-parts';
 import { makeHelperRig, settle, spawnParams } from './helpers/remote-link-rig';

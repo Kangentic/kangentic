@@ -2,9 +2,9 @@ import { EventEmitter } from 'node:events';
 import { promises as fsPromises } from 'node:fs';
 import path from 'node:path';
 import { v4 as uuidv4 } from 'uuid';
-import { isAbortError } from '../../shared/abort-utils';
-import { findLiveCommandTerminalSession, findLiveShellPaneSession, isCommandTerminalSession, isShellPaneSession, isWorkflowAgentSession, shellPaneOwnerMatches } from '../../shared/session-owner';
-import { commandTerminalDisplayName, normalizeCommandTerminalName } from '../../shared/command-terminal-name';
+import { isAbortError } from '../shared/abort-utils';
+import { findLiveCommandTerminalSession, findLiveShellPaneSession, isCommandTerminalSession, isShellPaneSession, isWorkflowAgentSession, shellPaneOwnerMatches } from '../../shared/sessions/session-owner';
+import { commandTerminalDisplayName, normalizeCommandTerminalName } from '../../shared/command-terminal/command-terminal-name';
 
 /**
  * Renderer key used when a caller does not identify itself (headless callers, and
@@ -50,7 +50,7 @@ import type { RemoteSessionRelay } from '../remote/remote-session-relay';
 import type { LiveSpawnRefusalSettler } from '../remote/live-spawn-refusal';
 import type { WriteOrigin } from './prompt-draft-ledger';
 import type { RendererPort } from './host/protocol';
-import type { ScrollbackInvokeResult } from '../../shared/pty-port-protocol';
+import type { ScrollbackInvokeResult } from '../../shared/pty/pty-port-protocol';
 import { recordTerminalTrace, traceTerminal } from './terminal-trace';
 import { InProcessPtyHostTransport, PTY_HOST_LOST_EXIT_CODE, PtyHostClient, type PtyHostTransport } from './host/pty-host-client';
 import type {
@@ -67,7 +67,7 @@ import type { QuitBy } from '../quit-cause';
 import { DEFAULT_CONFIG, EventType, PromptReason } from '../../shared/types';
 import type { HistoryViewOpenResult, ShellPaneOwner, SuspendedBy } from '../../shared/types';
 import { reportUnrecognizedHistoryView } from './history-view-report';
-import { isActive } from '../../shared/activity-state';
+import { isActive } from '../../shared/activity-engine/activity-state';
 import type {
   PermissionMode,
   Session,
@@ -93,7 +93,7 @@ import type {
 import type { TranscriptAnchor, TranscriptPositionSource } from '../agent/shared/transcript-anchor';
 import { hostPathForTarget, isPlainIdName, placeFromStored } from '../agent/shared/cli-target';
 import { headlessCliPath } from '../agent/shared/shim-launch';
-import { mergeToolBreakdowns, type ToolCallTotals } from '../../shared/tool-call-totals';
+import { mergeToolBreakdowns, type ToolCallTotals } from '../usage-stats/tool-call-totals';
 import { execFileAsync } from '../utility-process/off-main-exec';
 import { TASK_PROCESS_TAG_ENV, isValidTaskTagValue, parseWslShellSpec, type WslShellSpec } from './process-tag/task-process-tag';
 import { reapTaggedProcessesInWsl, wslReapSpecs } from './process-tag/wsl-reap';
@@ -4123,7 +4123,7 @@ export class SessionManager extends EventEmitter {
     // re-delivered once the child demonstrably exists. The criterion is
     // "the stream has not entered the alt buffer yet", NOT the first-output
     // latch: pwsh 7.6's startup preamble carries the cursor-hide escape that
-    // adapter first-output detectors match (src/shared/paths.ts,
+    // adapter first-output detectors match (src/main/shared/paths.ts,
     // buildSpawnClearPrelude), so on that shell the latch reads "agent up"
     // within tens of ms of spawn while the agent is seconds away - exactly
     // the window whose resize is lost (task #573's live recurrence,

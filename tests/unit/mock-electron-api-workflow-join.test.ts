@@ -4,13 +4,13 @@
  * already started, and a task in Done, archived, or in a workflow cannot.
  *
  * The expected texts and rules come from main (src/main/workflows/workflow-service.ts and
- * src/shared/workflow-refusals.ts), which the mock must answer the same way. Loaded through
+ * src/shared/workflows/workflow-refusals.ts), which the mock must answer the same way. Loaded through
  * helpers/load-mock-electron-api.ts, one fresh mock per case.
  */
 import { describe, expect, it } from 'vitest';
 import { loadMockElectronApi, plain } from './helpers/load-mock-electron-api';
 import type { MockObject, MockSeedState } from './helpers/load-mock-electron-api';
-import { WORKFLOW_REFUSALS } from '../../src/shared/workflow-refusals';
+import { WORKFLOW_REFUSALS } from '../../src/shared/workflows/workflow-refusals';
 
 const BOARD = 'board-a';
 const WORKFLOW_ID = 'wf-join';

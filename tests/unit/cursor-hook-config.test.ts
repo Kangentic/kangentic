@@ -26,7 +26,7 @@ import type { CliPlace } from '../../src/main/agent/shared/cli-target';
 import { isKangenticHookCommand } from '../../src/main/agent/shared/hook-utils';
 import { copyWslHookScriptInto, prepareWslHookTransport } from '../../src/main/agent/shared/wsl-hook-transport';
 import { WslHookInbox } from '../../src/main/pty/readers/wsl-hook-inbox';
-import { toForwardSlash } from '../../src/shared/paths';
+import { toForwardSlash } from '../../src/main/shared/paths';
 import { gitBashPath, HOOK_PROBE_SEGMENT, installedShOrPowerShellHosts, runAsHookShell } from './helpers/shell-argv-probe';
 
 const BRIDGE = path.resolve(__dirname, '../../src/main/agent/event-bridge.js');

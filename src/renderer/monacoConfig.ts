@@ -31,7 +31,7 @@ loader.config({ monaco });
 // kinds of error and delegates every other one to monaco's real default, so no
 // genuine error is masked:
 // - It swallows the known-benign errors in BENIGN_RENDERER_ERRORS (see
-//   src/shared/benign-renderer-errors.ts), such as the DiffEditor disposal
+//   src/shared/error-reporting/benign-renderer-errors.ts), such as the DiffEditor disposal
 //   error. On unmount, @monaco-editor/react disposes the two TextModels before
 //   the widget resets its model, so a disposal listener throws "TextModel got
 //   disposed before DiffEditorWidget model got reset" on a routine panel

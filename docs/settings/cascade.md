@@ -10,7 +10,7 @@ sources:
   - resource: src/main/safe-write.ts
   - resource: src/shared/types.ts
     title: Swimlane
-  - resource: src/shared/automation-manifest.ts
+  - resource: src/shared/automations/automation-manifest.ts
     title: AUTOMATION_MANIFEST
 ---
 # Configuration cascade

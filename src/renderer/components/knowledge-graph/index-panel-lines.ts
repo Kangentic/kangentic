@@ -5,7 +5,7 @@
  * pinned by a unit test.
  *
  * The numbers come from the graph's own index summary, summed over the projects
- * on the map with `sumIndex` (`shared/index-summary.ts`). The Settings card sums
+ * on the map with `sumIndex` (`shared/retrieval/index-summary.ts`). The Settings card sums
  * the same per-project record over every indexed project through the same
  * functions, so on All projects the two read the same figures. The summary
  * carries no rate, so a running line shows its share without a time left.
@@ -30,7 +30,7 @@ import type {
   KnowledgeGraphIndexCorpus,
   KnowledgeGraphIndexSummary,
 } from '../../../shared/types';
-import { NO_SOURCE, sourceStatusOf, summaryStatusOf } from '../../../shared/index-summary';
+import { NO_SOURCE, sourceStatusOf, summaryStatusOf } from '../../../shared/retrieval/index-summary';
 import { settingProps } from '../settings/settings-registry';
 import { formatBytes } from '../../lib/format-bytes';
 import { translateText } from '../../i18n/translate';

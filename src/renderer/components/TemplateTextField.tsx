@@ -31,8 +31,8 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { plural } from '@lingui/core/macro';
-import { templateVarsFor } from '../../shared/task-template-vars';
-import type { TaskTemplateContextName, TaskTemplateVarInfo } from '../../shared/task-template-vars';
+import { templateVarsFor } from '../../shared/templates/task-template-vars';
+import type { TaskTemplateContextName, TaskTemplateVarInfo } from '../../shared/templates/task-template-vars';
 import {
   detectTemplateVariableTrigger,
   spliceAtRange,

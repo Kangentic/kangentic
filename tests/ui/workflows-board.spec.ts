@@ -6,8 +6,8 @@
  * links overlay), and New workflow from a To Do card.
  *
  * Every reason asserted here is the sentence main refuses with
- * (`src/shared/workflow-refusals.ts`), asked through the same predicate
- * (`src/shared/workflow-lock.ts`). Assertions read state (attributes, text,
+ * (`src/shared/workflows/workflow-refusals.ts`), asked through the same predicate
+ * (`src/shared/workflows/workflow-lock.ts`). Assertions read state (attributes, text,
  * counts), never pixel geometry (.claude/rules/cross-platform-parity.md).
  */
 import { test, expect, chromium, type Browser, type Page } from '@playwright/test';

@@ -7,7 +7,7 @@ import { browserPaneRegistry } from './browser-pane-registry';
  * `docs/architecture/embedded-browser/decision-log.md`).
  *
  * Keyed by OWNER (a task id, or a Command Terminal's owner key from
- * `src/shared/browser-owner.ts`), never by registry entry: an entry is per
+ * `src/shared/browser/browser-owner.ts`), never by registry entry: an entry is per
  * guest and is forgotten on every remount, while the reason belongs to the
  * owner's one surface across all of them.
  *

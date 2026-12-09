@@ -56,7 +56,7 @@ const { LinearClient, sortStatesInBoardOrder, resetLinearRefreshForTests } = awa
   '../../src/main/boards/adapters/linear/client'
 );
 const { LinearError } = await import('../../src/main/boards/adapters/linear/linear-error');
-const { RefusalError } = await import('../../src/shared/refusal');
+const { RefusalError } = await import('../../src/shared/error-reporting/refusal');
 const { mapLinearIssues, stateOrderByIdFrom } = await import('../../src/main/boards/adapters/linear/mapper');
 
 const VIEWER = { id: 'user-1', name: 'Dana Park', displayName: 'dana', email: null, organization: { urlKey: 'acme' } };

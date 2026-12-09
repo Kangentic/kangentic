@@ -39,7 +39,7 @@ import { AgentCliNotFoundError } from '../../src/main/agent/shared/agent-cli-not
 import { GitUserStateError } from '../../src/main/git/worktree-errors';
 import type { ManagedSession } from '../../src/main/pty/session-registry';
 import type { AgentParser } from '../../src/shared/types';
-import type { UserSetupMatch } from '../../src/shared/user-configuration-error';
+import type { UserSetupMatch } from '../../src/shared/error-reporting/user-configuration-error';
 
 /** An adapter that knows two of its CLI's own failures, as a real one would. */
 const ADAPTER = {

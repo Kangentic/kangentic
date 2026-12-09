@@ -56,9 +56,9 @@ const WORKTREE_MARKER = '.kangentic/worktrees/';
 // by the PreToolUse hook. It must appear in the printed `Watch:` command below,
 // because the /preview skill instructs the agent to run what was printed.
 //
-// Hand-duplicated from `src/shared/background-shell-hold.ts`, which this
+// Hand-duplicated from `src/shared/activity-engine/background-shell-hold.ts`, which this
 // CommonJS script cannot import (same as WORKTREE_MARKER above vs
-// `src/shared/git-utils.ts`). `tests/unit/no-activity-hold-sentinel-parity.test.ts`
+// `src/shared/git/git-utils.ts`). `tests/unit/no-activity-hold-sentinel-parity.test.ts`
 // pins the copies together.
 const NO_ACTIVITY_HOLD_FLAG = '--kangentic-no-activity-hold';
 

@@ -12,7 +12,7 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { PtyPortClient, type PtyPortEndpoint } from '../../src/preload/pty-port-client';
-import type { ScrollbackInvokeResult, ToPtyHostPortMessage } from '../../src/shared/pty-port-protocol';
+import type { ScrollbackInvokeResult, ToPtyHostPortMessage } from '../../src/shared/pty/pty-port-protocol';
 
 interface FakeEndpoint extends PtyPortEndpoint {
   sent: ToPtyHostPortMessage[];

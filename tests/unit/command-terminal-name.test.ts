@@ -5,7 +5,7 @@ import {
   commandTerminalSlotNumber,
   commandTerminalTitle,
   normalizeCommandTerminalName,
-} from '../../src/shared/command-terminal-name';
+} from '../../src/shared/command-terminal/command-terminal-name';
 
 /**
  * A user's rename is normalized in ONE place: main stores what this returns,

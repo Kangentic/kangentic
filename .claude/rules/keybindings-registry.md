@@ -1,7 +1,7 @@
 ---
 paths:
   - "src/renderer/**"
-  - "src/shared/keybindings.ts"
+  - "src/shared/keybindings/keybindings.ts"
 ---
 # Rule: renderer shortcuts go through the central keybinding registry
 
@@ -9,13 +9,13 @@ Keyboard shortcuts used to be registered ad-hoc as scattered `useEffect` +
 `window/document.addEventListener('keydown')` handlers, each hard-coding its own combo inline.
 That made shortcuts undiscoverable and uncustomizable, let the same combo silently clash across
 files, and meant adding a shortcut touched nothing the settings UI could see. The central
-registry (`src/shared/keybindings.ts`) is now the single source of truth: handlers read their
+registry (`src/shared/keybindings/keybindings.ts`) is now the single source of truth: handlers read their
 combo from it, the Hotkeys settings tab lists and rebinds them, and conflict detection runs over
 the same array.
 
 ## The rule
 
-- **Declare every renderer shortcut in `KEYBINDINGS`** (`src/shared/keybindings.ts`) as one
+- **Declare every renderer shortcut in `KEYBINDINGS`** (`src/shared/keybindings/keybindings.ts`) as one
   `KeybindingDefinition` (id, label, group, scope, defaultCombo, rebindable, and optionally
   terminalUnsafe / devOnly / defaultComboAlt). Action ids are stable and never renamed: user
   overrides key on them.
@@ -119,6 +119,6 @@ dialog Escape handling are the documented exceptions above. Main-process acceler
 global-shortcut availability probe in `handlers/system.ts`) consume the registry's
 `comboToAccelerator` but are not themselves `useKeybinding` consumers. A key typed into a Browser
 pane's page never reaches the app's document, so main matches Select element and Draw at the
-guest (`guestShortcutFor`, `src/shared/browser-pane-guest-shortcuts.ts`) through the renderer's
-own matcher (`src/shared/keyboard-combo-match.ts`). It reads no user overrides, so only a
+guest (`guestShortcutFor`, `src/shared/browser/browser-pane-guest-shortcuts.ts`) through the renderer's
+own matcher (`src/shared/keybindings/keyboard-combo-match.ts`). It reads no user overrides, so only a
 `rebindable: false` entry may join that list, which `browser-pane-guest-shortcuts.test.ts` pins.

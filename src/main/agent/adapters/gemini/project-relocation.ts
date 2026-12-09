@@ -1,7 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { geminiHomeDir } from './gemini-home';
-import { replacePathPrefix } from '../../../../shared/paths';
+import { replacePathPrefix } from '../../../shared/paths';
 import {
   collectRelocationPairs,
   renameOrMergeDirectory,

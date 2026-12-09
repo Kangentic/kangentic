@@ -1,5 +1,5 @@
 /**
- * Unit tests for src/shared/browser-partition.ts.
+ * Unit tests for src/shared/browser/browser-partition.ts.
  *
  * The pane's cookie jar is keyed by TASK IDENTITY (project id + task id), not by
  * the worktree path, so it follows the task through any relocate/rename/Done
@@ -19,7 +19,7 @@ import {
   isLegacyWorktreeJarDirName,
   parseKngPartitionDir,
   partitionDirName,
-} from '../../src/shared/browser-partition';
+} from '../../src/shared/browser/browser-partition';
 
 const PROJECT = '11111111-2222-3333-4444-555555555555';
 const PROJECT_NORM = '11111111222233334444555555555555';

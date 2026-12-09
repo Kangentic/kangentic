@@ -8,7 +8,7 @@ import {
   parseIssueLink,
   parseIssueReference,
   type IssueLinkServers,
-} from '../../src/shared/issue-reference';
+} from '../../src/shared/issue-links/issue-reference';
 
 describe('parseIssueReference', () => {
   it('reads a GitHub issue URL into its canonical link', () => {

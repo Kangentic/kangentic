@@ -7,7 +7,7 @@ import type {
 import type { ModelDef, ModelEngineKind } from '../models/model-registry';
 import { getModel, modelLanguages } from '../models/model-registry';
 import { selectTier } from '../hardware/select-tier';
-import { NO_MODEL, TIER_DEFAULT_PRESET, presetModels, resolveDictationSlots } from '../../../shared/dictation-presets';
+import { NO_MODEL, TIER_DEFAULT_PRESET, presetModels, resolveDictationSlots } from '../../../shared/dictation/dictation-presets';
 import { SHERPA_HYBRID_INFO, SHERPA_ONLINE_INFO, SHERPA_WHISPER_INFO, REMOTE_OPENAI_INFO } from './engine-infos';
 
 /** A slot's model id resolved to its definition. `NO_MODEL` is an empty slot.

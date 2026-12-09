@@ -18,7 +18,7 @@ sources:
   - resource: src/main/agent/event-bridge.js
   - resource: src/main/notifications/desktop-notifier.ts
   - resource: src/main/notifications/app-badge.ts
-  - resource: src/shared/activity-state.ts
+  - resource: src/shared/activity-engine/activity-state.ts
   - resource: src/renderer/components/board/ActivityReasonTooltip.tsx
   - resource: src/renderer/components/board/activity-reason-text.ts
   - resource: src/renderer/components/board/agent-wait.ts
@@ -269,7 +269,7 @@ cancelled by the 400ms stability window still appears there with no matching sta
 watchdog-synthesized idle commits with no raw event at all).
 
 `src/main/activity-engine/activity-interval-recorder.ts` durably records every committed
-`ActivityDisposition` transition (`shared/activity-state.ts`'s `dispositionOf` - `'active'` for
+`ActivityDisposition` transition (`shared/activity-engine/activity-state.ts`'s `dispositionOf` - `'active'` for
 `thinking`, `'idle'` for both `idle` and `permission`) to the per-project
 `session_activity_intervals` table (migration in `src/main/db/migrations/project-schema.ts`,
 alongside `conversation_turn_usage`), one row per interval (not per transition - a

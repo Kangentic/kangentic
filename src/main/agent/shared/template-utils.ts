@@ -1,4 +1,4 @@
-import { TEMPLATE_VARIABLE_PATTERN } from '../../../shared/task-template-vars';
+import { TEMPLATE_VARIABLE_PATTERN } from '../../../shared/templates/task-template-vars';
 
 /**
  * Replace `{{key}}` placeholders in a template string with values from `vars`.

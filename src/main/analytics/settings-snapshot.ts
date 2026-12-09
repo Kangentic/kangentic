@@ -1,6 +1,6 @@
 import { DEFAULT_CONFIG, type AppConfig } from '../../shared/types';
-import { EMBEDDING_MODELS, DEFAULT_EMBEDDING_MODEL_ID } from '../../shared/embedding-models';
-import { resolveRelayMode } from '../../shared/relay';
+import { EMBEDDING_MODELS, DEFAULT_EMBEDDING_MODEL_ID } from '../../shared/retrieval/embedding-models';
+import { resolveRelayMode } from '../../shared/mobile-bridge/relay';
 import { resolveBrowserAutomationConfig } from '../browser/browser-automation-config';
 import type { ConfigManager } from '../config/config-manager';
 import { trackEvent } from './analytics';

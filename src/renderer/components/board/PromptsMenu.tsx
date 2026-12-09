@@ -14,7 +14,7 @@ import { boardPromptName } from '../../utils/board-prompt-name';
 import { RegistryIcon } from '../../utils/swimlane-icons';
 import { IconSlot } from '../IconSlot';
 import { OverlayPopover } from '../OverlayPopover';
-import type { BoardPrompt } from '../../../shared/board-prompts';
+import type { BoardPrompt } from '../../../shared/board/board-prompts';
 
 const ITEM_CLASS = 'flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-fg-tertiary hover:bg-surface-hover hover:text-fg focus:bg-surface-hover focus:text-fg focus:outline-none';
 

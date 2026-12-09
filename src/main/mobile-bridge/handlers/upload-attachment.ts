@@ -14,7 +14,7 @@ import {
   type UploadAttachmentResponsePayload,
 } from '@kangentic/protocol';
 import type { IpcContext } from '../../ipc/ipc-context';
-import { isShellPaneSession } from '../../../shared/session-owner';
+import { isShellPaneSession } from '../../../shared/sessions/session-owner';
 import type { BridgeSession } from '../session/bridge-session';
 import { mobileUploadStore, type UploadStore } from '../uploads/upload-store';
 import { pasteUploadsIntoSession } from '../uploads/paste-uploads';

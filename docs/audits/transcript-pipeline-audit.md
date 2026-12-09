@@ -23,7 +23,7 @@ files on a dogfooding machine (`~/.claude/projects/<slug>/*.jsonl`, `~/.codex`, 
   boundaries + `isCompactSummary` summaries surface as explicit `## Conversation compacted`
   sections instead of misleading `## User` turns.
 - **Clean output guarantee.** All rendered transcript text passes through
-  `sanitizeTranscriptText` (`src/shared/ansi-strip.ts`), so terminal escapes or control bytes
+  `sanitizeTranscriptText` (`src/shared/terminal/ansi-strip.ts`), so terminal escapes or control bytes
   captured inside tool output never leak into the markdown.
 - **Orphaned `tool_result` entries** are rendered in a trailing section instead of being
   silently dropped.

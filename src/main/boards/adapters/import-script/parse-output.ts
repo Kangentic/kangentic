@@ -1,4 +1,4 @@
-import { RefusalError } from '../../../../shared/refusal';
+import { RefusalError } from '../../../../shared/error-reporting/refusal';
 
 /** One item a script printed. `body` is empty when the script omitted it. */
 export interface ScriptImportItem {

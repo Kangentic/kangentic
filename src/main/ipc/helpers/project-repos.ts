@@ -9,7 +9,7 @@ import { TaskLinkRepository } from '../../db/repositories/task-link-repository';
 import { BackgroundCallRepository } from '../../db/repositories/background-call-repository';
 import { getProjectDb } from '../../db/database';
 import type { IpcContext } from '../ipc-context';
-import { RefusalError } from '../../../shared/refusal';
+import { RefusalError } from '../../../shared/error-reporting/refusal';
 
 export function getProjectRepos(context: IpcContext, projectId?: string | null): {
   tasks: TaskRepository;

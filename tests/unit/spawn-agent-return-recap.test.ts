@@ -25,7 +25,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { Task, Swimlane, SessionRecord } from '../../src/shared/types';
-import type { AgentAccount } from '../../src/shared/agent-accounts';
+import type { AgentAccount } from '../../src/shared/agent/agent-accounts';
 import type { PendingPrompt } from '../../src/main/automations/shared/automation-adapter';
 import type { SpawnOutcome } from '../../src/main/transition-engine/transition-engine';
 import type { InjectionReport } from '../../src/main/transition-engine/terminal-submit-scheduler';

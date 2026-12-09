@@ -1,6 +1,6 @@
 import { ACTIVITY_TAB } from '../../shared/types';
 import type { ActivityState, SessionStatus } from '../../shared/types';
-import { requiresUserInteraction } from '../../shared/activity-state';
+import { requiresUserInteraction } from '../../shared/activity-engine/activity-state';
 
 interface AutoFocusInput {
   sessionId: string;
@@ -52,7 +52,7 @@ export function resolveAutoFocusTarget(input: AutoFocusInput): string | null {
 
   // "Paused" (requires user interaction) groups 'idle' and 'permission' - the
   // agent is waiting on the human and the user should see it. The single source
-  // of truth for that bucketing is shared/activity-state.ts; the renderer still
+  // of truth for that bucketing is shared/activity-engine/activity-state.ts; the renderer still
   // differentiates the two visually (lock icon vs idle dot) elsewhere.
   if (requiresUserInteraction(newState)) {
     // Don't switch if user is already viewing a running paused session

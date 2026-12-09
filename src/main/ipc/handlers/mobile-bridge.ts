@@ -1,6 +1,6 @@
 import { ipcMain } from 'electron';
 import { IPC } from '../../../shared/ipc-channels';
-import { relayHealthUrl, validateRelayUrl } from '../../../shared/relay';
+import { relayHealthUrl, validateRelayUrl } from '../../../shared/mobile-bridge/relay';
 import { translateText } from '../../i18n/main-i18n';
 import type {
   MobileBridgeStatus,

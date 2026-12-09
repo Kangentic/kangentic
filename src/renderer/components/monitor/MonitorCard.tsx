@@ -41,7 +41,7 @@ import { isStoppedReason } from '../board/agent-wait';
 import { stripMarkdown } from '../../utils/strip-markdown';
 import { useConfigStore } from '../../stores/config-store';
 import { useSessionStore } from '../../stores/session-store';
-import { commandTerminalBrowserOwner } from '../../../shared/browser-owner';
+import { commandTerminalBrowserOwner } from '../../../shared/browser/browser-owner';
 import { bucketOf, formatMonitorStatus, monitorActivityMark, monitorSlotKind, needsUser } from './monitor-view-model';
 
 /**

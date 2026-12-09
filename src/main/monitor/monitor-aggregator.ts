@@ -32,16 +32,16 @@ import type {
   Swimlane,
   WorkflowBoardEnds,
 } from '../../shared/types';
-import { commandTerminalDisplayName } from '../../shared/command-terminal-name';
-import { commandTerminalBrowserOwner } from '../../shared/browser-owner';
-import { isContextOccupancyKnown } from '../../shared/context-occupancy';
-import { canTaskRunAutomations } from '../../shared/automation-manifest';
-import { boardEnds, routeSteps, taskPlace } from '../../shared/workflow-route';
+import { commandTerminalDisplayName } from '../../shared/command-terminal/command-terminal-name';
+import { commandTerminalBrowserOwner } from '../../shared/browser/browser-owner';
+import { isContextOccupancyKnown } from '../../shared/sessions/context-occupancy';
+import { canTaskRunAutomations } from '../../shared/automations/automation-manifest';
+import { boardEnds, routeSteps, taskPlace } from '../../shared/workflows/workflow-route';
 import { getProjectDb } from '../db/database';
 import { SessionRepository } from '../db/repositories/session-repository';
 import { getProjectRepos } from '../ipc/helpers/project-repos';
 import type { MonitorSnapshotSources } from './monitor-snapshot-sources';
-import { isShellPaneSession } from '../../shared/session-owner';
+import { isShellPaneSession } from '../../shared/sessions/session-owner';
 
 /**
  * How long an exited session stays visible as "recently finished". Exited entries

@@ -10,7 +10,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { INLINE_PROMPT_BUDGET, commandLineLength, fitCommandLine } from '../../src/main/agent/shared/prompt-budget';
-import { quoteArg } from '../../src/shared/paths';
+import { quoteArg } from '../../src/main/shared/paths';
 
 /** cmd.exe's longest command line, which the whole built command has to fit. */
 const CMD_LINE_LIMIT = 8_191;

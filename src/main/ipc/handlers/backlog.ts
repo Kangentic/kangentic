@@ -13,14 +13,14 @@ import { AttachmentRepository } from '../../db/repositories/attachment-repositor
 import { BacklogAttachmentRepository } from '../../db/repositories/backlog-attachment-repository';
 import { SessionRepository } from '../../db/repositories/session-repository';
 import { cleanupTaskResources, createTransitionEngine, getProjectRepos, ensureTaskWorktree, ensureTaskBranchCheckout, notifySpawnBlocked, spawnAgent, openAttachmentFile } from '../helpers';
-import { isAbortError } from '../../../shared/abort-utils';
+import { isAbortError } from '../../shared/abort-utils';
 import { createProgressCallback, clearSpawnProgress } from '../../transition-engine/spawn-progress';
 import { resolveProjectContext } from '../helpers/project-repos';
 import { announceTaskBoardChange, announceTaskWrite } from '../helpers/task-write-announce';
 import { handlerStepReporter } from '../helpers/handler-step-report';
 import { withTaskLock } from '../task-lifecycle-lock';
 import { supersedeMessageDeliveries } from '../../automations/turn-end/turn-end-passes';
-import { WORKFLOW_REFUSALS } from '../../../shared/workflow-refusals';
+import { WORKFLOW_REFUSALS } from '../../../shared/workflows/workflow-refusals';
 import { workflowTitleOf } from '../../workflows/workflow-lock-check';
 import { isInWorkflow } from '../../workflows/workflow-home';
 import { linkPR } from '../../pr/pr-linking';
@@ -49,8 +49,8 @@ import { registerLinearIpcHandlers } from '../../boards/adapters/linear';
 import { registerTrelloIpcHandlers } from '../../boards/adapters/trello';
 import { registerGitLabIpcHandlers } from '../../boards/adapters/gitlab';
 import { registerBitbucketIpcHandlers } from '../../boards/adapters/bitbucket';
-import { priorityIndexForName, priorityScaleFrom } from '../../../shared/priority-scale';
-import { RefusalError } from '../../../shared/refusal';
+import { priorityIndexForName, priorityScaleFrom } from '../../shared/priority-scale';
+import { RefusalError } from '../../../shared/error-reporting/refusal';
 
 /**
  * Per-task AbortControllers for in-flight backlog promotions.

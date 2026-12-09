@@ -39,7 +39,7 @@ import {
   sessionToggleOffer,
   taskSessionStatesOf,
   type SessionLifecyclePhase,
-} from '../../src/shared/session-resume-eligibility';
+} from '../../src/shared/sessions/session-resume-eligibility';
 import { englishText } from '../../src/shared/i18n/english';
 import { translateText } from '../../src/renderer/i18n/translate';
 import type { Task } from '../../src/shared/types';
@@ -113,7 +113,7 @@ describe('resumeBlockReason', () => {
   });
 
   // The sentences are typed out from the pre-change module (`git show
-  // HEAD:src/shared/session-resume-eligibility.ts`), which returned these literals from a
+  // HEAD:src/shared/sessions/session-resume-eligibility.ts`), which returned these literals from a
   // `switch`. Reading one map through two accessors cannot fail on its own, so each
   // accessor is held to the literal.
   const REFUSAL_SENTENCES = {
@@ -166,7 +166,7 @@ describe('SESSION_RESUME routes both lane checks through the shared predicate', 
   });
 
   it('imports the shared eligibility predicate', () => {
-    expect(source).toMatch(/from '\.\.\/\.\.\/\.\.\/shared\/session-resume-eligibility'/);
+    expect(source).toMatch(/from '\.\.\/\.\.\/\.\.\/shared\/sessions\/session-resume-eligibility'/);
   });
 
   it('has no hand-rolled lane rejection left', () => {

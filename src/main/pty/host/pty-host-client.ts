@@ -10,7 +10,7 @@
 
 import { EventEmitter } from 'node:events';
 import type { AgentParser, HistoryViewOpenResult } from '../../../shared/types';
-import { PTY_HOST_LOST_EXIT_CODE } from '../../../shared/pty-host';
+import { PTY_HOST_LOST_EXIT_CODE } from '../../../shared/pty/pty-host';
 import type { TranscriptSink } from '../buffer/transcript-writer';
 import { HostUnavailableError, type OffMainPty, type OffMainPtyOptions } from '../../utility-process/off-main-pty';
 import type { CliChildProcess, CliStdin, OffMainCliOptions } from '../../utility-process/off-main-cli';
@@ -35,7 +35,7 @@ import {
   type SeedFrameResult,
 } from './protocol';
 import type { RemoteHostRequest, RemoteSessionRoute } from '../../remote/protocol/messages';
-import type { ScrollbackInvokeResult } from '../../../shared/pty-port-protocol';
+import type { ScrollbackInvokeResult } from '../../../shared/pty/pty-port-protocol';
 import type { StopProcessRequest, StopProcessResult, TaggedReapRequest, TaggedReapResult, TaskProbeRequest, TaskProbeResult } from '../process-tag/tagged-reap';
 import type { HostMemoryCensusRequest, HostMemoryCensusResult } from '../process-tag/memory-census';
 import type { AgentExitWaitResult } from './exited-root-wait';

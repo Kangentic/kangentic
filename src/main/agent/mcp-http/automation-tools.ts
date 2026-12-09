@@ -7,12 +7,12 @@ import {
   AUTOMATION_TRIGGERS,
   DEFAULT_SCRIPT_TIMEOUT_MINUTES,
   stableAutomationTypes,
-} from '../../../shared/automation-manifest';
+} from '../../../shared/automations/automation-manifest';
 import {
   AGENT_CONDITION_MAX_LENGTH,
   TEXT_MATCH_MAX_PATTERNS,
   TEXT_MATCH_MAX_PATTERN_LENGTH,
-} from '../../../shared/final-line-match';
+} from '../../../shared/automations/final-line-match';
 import type { RequestResolver } from './project-resolver';
 
 /** The manifest's own bounds for the script budget, so this tool cannot drift from the dialog. */

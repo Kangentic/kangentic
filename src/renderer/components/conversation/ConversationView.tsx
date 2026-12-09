@@ -50,11 +50,11 @@ import { reconcileDisplayRows, isSlashCommandRow, speakerGroup, type DisplayRow,
 import { FAR_FROM_BOTTOM_PX, isScrolledToBottom, logicalAtOffset, offsetAtLogical } from './scrollbar-math';
 import { ESTIMATED_ROW_HEIGHT, computeSettleScrollTop, type SettleVirtualItem } from './settle-scroll';
 import type { EdgeStatus } from './use-conversation-paging';
-import { planApprovalMessage, presentedPlan, renderAssistantBlocksMarkdown } from '../../../shared/transcript-format';
+import { planApprovalMessage, presentedPlan, renderAssistantBlocksMarkdown } from '../../../shared/conversation/transcript-format';
 import { translateText } from '../../i18n/translate';
-import { sanitizeTranscriptText } from '../../../shared/ansi-strip';
-import { humanizeModelId } from '../../../shared/model-id';
-import { parseFileEditTool, computeLineDiff, diffStats, type FileEdit } from '../../../shared/tool-diff';
+import { sanitizeTranscriptText } from '../../../shared/terminal/ansi-strip';
+import { humanizeModelId } from '../../../shared/agent/model-id';
+import { parseFileEditTool, computeLineDiff, diffStats, type FileEdit } from '../../../shared/conversation/tool-diff';
 import { formatTime } from '../../lib/datetime';
 import { ColumnGlyph } from '../../utils/swimlane-icons';
 import { IsolatedIcon } from '../IsolatedBadge';

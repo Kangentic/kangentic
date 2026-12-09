@@ -21,7 +21,7 @@
  */
 
 import { monitorEventLoopDelay, type ELDHistogram } from 'node:perf_hooks';
-import { isSingleKeystroke, isSingleMouseReport } from '../../shared/round-trip-input';
+import { isSingleKeystroke, isSingleMouseReport } from '../../shared/pty/round-trip-input';
 
 /** `write`: bytes main sent to a session's PTY. `data`: a chunk the PTY
  *  produced. `flush`: a chunk the host posted to main for a focused session.

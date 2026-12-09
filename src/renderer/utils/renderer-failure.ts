@@ -19,8 +19,8 @@
  * Each `area:op:name` reports once per run, at most 25 of them. Never throws.
  */
 
-import { errorNameOf, pathFreeCopy, type HandledErrorContexts } from '../../shared/handled-error-copy';
-import { isIpcRejectionMainSaw } from '../../shared/ipc-rejection';
+import { errorNameOf, pathFreeCopy, type HandledErrorContexts } from '../../shared/error-reporting/handled-error-copy';
+import { isIpcRejectionMainSaw } from '../../shared/error-reporting/ipc-rejection';
 
 export type RendererFailureSink = (
   error: Error,
