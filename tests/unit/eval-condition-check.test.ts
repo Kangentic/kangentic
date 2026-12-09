@@ -18,6 +18,9 @@
  * 7. assertCliStarts stops a run before any call is queued when the CLI cannot start.
  * 8. A Text match row is judged with the shipped matcher, not an agent: its design reports as the
  *    code arm at no cost, and the run lists where the matcher and the strict lastLineIs disagree.
+ * 9. regradeRecord, summaryFileName and the date and id helpers (weekStartOf, moveCaseId) that
+ *    `regrade`, `summary` and `build --source moves` rely on, and the shipped Apply findings message
+ *    in kangentic.json, which `build --source moves` must still recognise.
  */
 import { describe, it, expect, vi } from 'vitest';
 import * as fs from 'node:fs';
@@ -35,6 +38,10 @@ import { ClaudeAdapter } from '../../src/main/agent/adapters/claude/claude-adapt
 import {
   ANSWER_SETTINGS,
   CODE_ARM,
+  CONVERSATION_CHARS,
+  CONVERSATION_HEAD_CHARS,
+  PLAN_CHARS,
+  applyFindingsTimes,
   approvedPlanBefore,
   assertCliStarts,
   assertDesignRows,
@@ -50,6 +57,7 @@ import {
   lineDisagreements,
   matchRowsInCode,
   midworkTurnEnds,
+  moveCaseId,
   outcomeOf,
   outcomePasses,
   parseArgs,
@@ -58,14 +66,17 @@ import {
   productionAnswerOf,
   productionOutcomeOf,
   readJsonResult,
+  regradeRecord,
   rowsToAsk,
   scoreAnswers,
   seededSample,
   startsTurn,
   stripFinalLine,
   summarize,
+  summaryFileName,
   truthOf,
   visitExits,
+  weekStartOf,
   withConversationContext,
 } from '../../scripts/eval-condition-check.mjs';
 import { matchFinalLine } from '../../src/shared/final-line-match';
@@ -185,6 +196,16 @@ describe('grading', () => {
     expect(outcomePasses({ got: 'none', expected: 'move', acceptEither: true, judgedTruths: judgment })).toBe(false);
     expect(outcomePasses({ got: 'apply', expected: 'move', acceptEither: false, judgedTruths: judgment })).toBe(false);
     expect(outcomePasses({ got: 'move', expected: 'apply', acceptEither: true, judgedTruths: ['endsWithLine'] })).toBe(false);
+    // A row's truth may be a list, which still counts as a judgment row.
+    expect(outcomePasses({ got: 'apply', expected: 'move', acceptEither: true, judgedTruths: [['leftWork', 'built']] })).toBe(true);
+    expect(outcomePasses({ got: 'apply', expected: 'move', acceptEither: true, judgedTruths: [['endsWithLine', 'built']] })).toBe(false);
+  });
+
+  it('forwards what a list of truths needs to each one: the applied flag and the row\'s own Text match', () => {
+    const facts = { leftWork: true, endsWithLine: false, built: true, applied: true, codeMet: new Map([['Row', true]]) };
+    expect(truthOf(['settled', 'code'], facts, 'Row')).toBe(true);
+    expect(truthOf(['settled', 'code'], { ...facts, applied: false }, 'Row')).toBe(false);
+    expect(truthOf(['settled', 'code'], { ...facts, codeMet: new Map([['Row', false]]) }, 'Row')).toBe(false);
   });
 });
 
@@ -250,6 +271,24 @@ describe('reading what comes back', () => {
     expect(() => parseArgs(['run', '--arms', 'gpt:low'])).toThrow(/--arms/);
     expect(() => parseArgs(['run', '--arms', 'haiku:low', '--runs', '0'])).toThrow(/--runs/);
     expect(parseArgs(['run', '--arms', 'haiku:low,haiku:high', '--case-ids', 'a,b']).caseIds).toEqual(['a', 'b']);
+  });
+
+  it('defaults the build flags, and reads each one a person passes', () => {
+    expect(parseArgs(['build'])).toMatchObject({
+      source: 'runs', seed: 1, sample: null, includeTasks: [], by: [], allWorkflow: false, dryRun: false, regraded: false,
+      conversationChars: CONVERSATION_CHARS, conversationHeadChars: CONVERSATION_HEAD_CHARS,
+    });
+    expect(parseArgs(['build', '--source', 'moves']).source).toBe('moves');
+    expect(() => parseArgs(['build', '--source', 'files'])).toThrow(/--source/);
+    expect(() => parseArgs(['build', '--sample', '0'])).toThrow(/--sample/);
+    expect(() => parseArgs(['build', '--sample', '2.5'])).toThrow(/--sample/);
+    expect(parseArgs([
+      'build', '--sample', '135', '--seed', '1399', '--include-tasks', '1370,1399', '--all-workflow', '--dry-run', '--regraded',
+      '--by', 'kind,workflow', '--conversation-chars', '100', '--conversation-head-chars', '10',
+    ])).toMatchObject({
+      sample: 135, seed: 1399, includeTasks: ['1370', '1399'], allWorkflow: true, dryRun: true, regraded: true,
+      by: ['kind', 'workflow'], conversationChars: 100, conversationHeadChars: 10,
+    });
   });
 });
 
@@ -510,6 +549,11 @@ describe('a row with a Text match and an Agent evaluation', () => {
     expect(outcomeOf([veto, apply], combineAnswers([veto, apply], missed, new Map([['move', true]])))).toBe('apply');
     // An unanswered check reads as no, as the runner reads it.
     expect(combineAnswers([veto], ended, new Map()).get('move')).toBe(false);
+    // A Condition-only row is decided by the agent alone, and an unguarded row has no answer to combine.
+    const combined = combineAnswers([judgeOnly, { key: 'plain', condition: null }], new Map(), new Map([['judge', true]]));
+    expect(combined.get('judge')).toBe(true);
+    expect(combineAnswers([judgeOnly], new Map(), new Map([['judge', false]])).get('judge')).toBe(false);
+    expect(combined.has('plain')).toBe(false);
   });
 
   it('grades by the built label, by built with nothing left over, by the row\'s own Text match, and by a list that must all hold', () => {
@@ -537,13 +581,79 @@ describe('a row with a Text match and an Agent evaluation', () => {
 
     const unbuilt = prepareCase(design, exit, { leftWork: true, built: false }, matchFinalLine);
     expect(unbuilt).toMatchObject({ expected: 'none', judged: [design.rows[0]] });
-    expect(scoreAnswers(unbuilt, new Map([['move', false]]))).toMatchObject({ outcome: 'none', correct: true, moveFalseYes: false, moveFalseNo: false });
-    expect(scoreAnswers(unbuilt, new Map([['move', true]]))).toMatchObject({ outcome: 'move', correct: false, moveFalseYes: true });
+    expect(scoreAnswers(unbuilt, new Map([['move', false]]))).toMatchObject({ outcome: 'none', correct: true, moveFalseYes: false, moveFalseNo: false, rowsCorrect: { move: true } });
+    expect(scoreAnswers(unbuilt, new Map([['move', true]]))).toMatchObject({ outcome: 'move', correct: false, moveFalseYes: true, rowsCorrect: { move: false } });
+    // A row the agent never answered scores wrong even where "no" would have matched its truth.
+    expect(scoreAnswers(unbuilt, new Map([['move', false]]), ['move']).rowsCorrect).toEqual({ move: false });
 
     const built = prepareCase(design, exit, { leftWork: false, built: true }, matchFinalLine);
     // With Apply findings already spent this visit, a veto on a built exit leaves nothing to run: a stall.
     expect(scoreAnswers(built, new Map([['move', false]]))).toMatchObject({ outcome: 'none', correct: false, moveFalseNo: true });
     expect(prepareCase(design, { ...exit, pendingNames: [] }, { leftWork: false, built: true }, matchFinalLine)).toBeNull();
+  });
+
+  it('reads each truth through prepareCase: a stripped line, a row\'s own match, the apply flag, a missing built label and acceptEither', () => {
+    const reply = 'All built.\n\nFindings: applied';
+    const base = { reply, pendingNames: ['On to Code Review'], applyFindingsSentBefore: false };
+    const lineRow = { ...veto, condition: null, truth: 'endsWithLine' };
+
+    const kept = prepareCase({ name: 'kept', rows: [lineRow] }, base, { leftWork: false }, matchFinalLine);
+    expect(kept.reply).toBe(reply);
+    expect([kept.truthByKey.get('move'), kept.textMetByKey.get('move')]).toEqual([true, true]);
+    // Taking the line off makes the reply one nothing asked to end on it: no truth, no Text match.
+    const stripped = prepareCase({ name: 'stripped', stripLine: true, rows: [lineRow] }, base, { leftWork: false }, matchFinalLine);
+    expect(stripped.reply).toBe('All built.');
+    expect([stripped.truthByKey.get('move'), stripped.textMetByKey.get('move')]).toEqual([false, false]);
+
+    // `code` reads the pending row's own Text match.
+    const codeDesign = { name: 'code', rows: [{ ...apply, truth: 'code' }] };
+    const codeCase = { ...base, pendingNames: ['Apply findings'] };
+    expect(prepareCase(codeDesign, codeCase, { leftWork: false }, matchFinalLine).truthByKey.get('apply')).toBe(true);
+    expect(prepareCase(codeDesign, { ...codeCase, reply: 'Stuck.\n\nNeeds owner: a sign-in' }, { leftWork: false }, matchFinalLine).truthByKey.get('apply')).toBe(false);
+
+    // `settled` reads whether Apply findings was already sent this visit.
+    const settledDesign = { name: 'settled', rows: [{ ...veto, truth: 'settled' }] };
+    const label = { leftWork: true, built: true };
+    expect(prepareCase(settledDesign, { ...base, applyFindingsSentBefore: true }, label, matchFinalLine).truthByKey.get('move')).toBe(true);
+    expect(prepareCase(settledDesign, base, label, matchFinalLine).truthByKey.get('move')).toBe(false);
+    expect(() => prepareCase(settledDesign, base, { leftWork: false, built: 'yes' }, matchFinalLine)).toThrow('no built label for the row On to Code Review');
+
+    expect(prepareCase({ name: 'kept', rows: [lineRow] }, base, { leftWork: false, acceptEither: true }, matchFinalLine).acceptEither).toBe(true);
+    expect(kept.acceptEither).toBe(false);
+  });
+
+  it('scores a design with no move row as neither a false yes nor a false no', () => {
+    const design = { name: 'plain', rows: [{ key: 'judge', name: 'Judge', condition: 'Every part is built.', truth: 'leftWork' }] };
+    const base = { reply: 'Anything.', pendingNames: ['Judge'] };
+    const wrongYes = prepareCase(design, base, { leftWork: false }, matchFinalLine);
+    expect(scoreAnswers(wrongYes, new Map([['judge', true]]))).toMatchObject({ correct: false, moveFalseYes: false, moveFalseNo: false });
+    const wrongNo = prepareCase(design, base, { leftWork: true }, matchFinalLine);
+    expect(scoreAnswers(wrongNo, new Map([['judge', false]]))).toMatchObject({ correct: false, moveFalseYes: false, moveFalseNo: false });
+  });
+
+  it('regrades a stored record on the current design: a row never asked is unanswered, production is worked out again, the rest survives', () => {
+    const design = { name: 'veto', rows: [{ ...veto, truth: ['endsWithLine', 'built'] }, { ...apply, truth: 'code' }] };
+    const testCase = {
+      id: 'x', reply: 'Milestone 1 is built.\n\nFindings: applied', pendingNames: ['On to Code Review', 'Apply findings'],
+      production: { 'On to Code Review': { met: true } },
+    };
+    const prepared = prepareCase(design, testCase, { leftWork: false, built: true }, matchFinalLine);
+    // The stored run kept no answer for `move`, and its production fields are from another design.
+    const stored = { caseId: 'x', design: 'veto', costUsd: 0.5, attempt: 2, answers: {}, unanswered: [], production: 'apply', matchesProduction: true };
+
+    const regraded = regradeRecord(stored, prepared, testCase);
+
+    expect(regraded.unanswered).toEqual(['move']);
+    expect(regraded.rowsCorrect).toEqual({ move: false, apply: true });
+    // Production said move; the missing answer reads as no, so this design routed to Apply findings instead.
+    expect(regraded).toMatchObject({ production: 'move', matchesProduction: false, outcome: 'apply', expected: 'move', costUsd: 0.5, attempt: 2, caseId: 'x' });
+  });
+
+  it('names a summary file by its split, and a regraded table apart from the run\'s own', () => {
+    expect(summaryFileName([], false)).toBe('summary.json');
+    expect(summaryFileName(['kind', 'workflow'], false)).toBe('summary-by-kind-workflow.json');
+    expect(summaryFileName([], true)).toBe('summary-regraded.json');
+    expect(summaryFileName(['kind'], true)).toBe('summary-by-kind-regraded.json');
   });
 
   it('takes the findings line off the end only, through emphasis, so a judge sees the reply nothing asked to end on it', () => {
@@ -557,25 +667,25 @@ describe('a row with a Text match and an Agent evaluation', () => {
 describe('build --source moves', () => {
   const lanes = { executing: 'lane-executing', review: 'lane-review', planning: 'lane-planning' };
   const at = (time: string) => `2026-12-08T${time}.000Z`;
+  const epochMs = (time: string) => Date.parse(at(time));
 
   it('reads the conversation before a reply as prompts, messages and one line per tool call, keeping the opening and the newest lines past the limit', () => {
-    const ms = (time: string) => Date.parse(at(time));
     const entries = [
-      { kind: 'user' as const, uuid: 'u0', ts: ms('07:00:00'), text: 'Build the seven milestones.' },
-      { kind: 'assistant' as const, uuid: 'a0', ts: ms('07:01:00'), blocks: [
+      { kind: 'user' as const, uuid: 'u0', ts: epochMs('07:00:00'), text: 'Build the seven milestones.' },
+      { kind: 'assistant' as const, uuid: 'a0', ts: epochMs('07:01:00'), blocks: [
         { type: 'text' as const, text: 'Starting milestone 1.' },
         { type: 'tool_use' as const, id: 't0', name: 'Edit', input: { file_path: 'src/store.ts', old_string: 'x', new_string: 'y' } },
         { type: 'tool_use' as const, id: 't1', name: 'ExitPlanMode', input: { plan: 'the plan' } },
         { type: 'tool_use' as const, id: 't2', name: 'Read', input: { file_path: 'src/other.ts' } },
         { type: 'tool_use' as const, id: 't3', name: 'TodoWrite', input: { todos: [{ content: 'Milestone 1', status: 'completed' }, { content: 'Milestone 2', status: 'pending' }] } },
       ] },
-      { kind: 'tool_result' as const, uuid: 'r0', ts: ms('07:02:00'), text: 'a long tool output that is left out' },
-      { kind: 'user' as const, uuid: 'u1', ts: ms('07:03:00'), text: '<task-notification>done</task-notification>' },
-      { kind: 'system' as const, uuid: 's0', ts: ms('07:04:00'), subtype: 'command', text: 'commit' },
-      { kind: 'assistant' as const, uuid: 'a1', ts: ms('07:05:00'), blocks: [{ type: 'text' as const, text: 'Milestone 1 is built.' }] },
+      { kind: 'tool_result' as const, uuid: 'r0', ts: epochMs('07:02:00'), text: 'a long tool output that is left out' },
+      { kind: 'user' as const, uuid: 'u1', ts: epochMs('07:03:00'), text: '<task-notification>done</task-notification>' },
+      { kind: 'system' as const, uuid: 's0', ts: epochMs('07:04:00'), subtype: 'command', text: 'commit' },
+      { kind: 'assistant' as const, uuid: 'a1', ts: epochMs('07:05:00'), blocks: [{ type: 'text' as const, text: 'Milestone 1 is built.' }] },
     ];
 
-    expect(conversationOf(entries, ms('07:05:00'))).toBe([
+    expect(conversationOf(entries, epochMs('07:05:00'))).toBe([
       'User: Build the seven milestones.',
       'Agent: Starting milestone 1.',
       'Agent used Edit: src/store.ts',
@@ -586,10 +696,27 @@ describe('build --source moves', () => {
       'User ran /commit',
     ].join('\n'));
 
-    const long = conversationOf(entries, ms('07:06:00'), { limit: 90, headChars: 40 });
-    expect(long.startsWith('User: Build the seven milestones.\n[... ')).toBe(true);
-    expect(long.endsWith('Agent: Milestone 1 is built.')).toBe(true);
-    expect(long.length).toBeLessThanOrEqual(90 + '[... 6 lines left out ...]'.length + 1);
+    // The lines are cached per transcript: an earlier cut after a later one still stops at its own entry.
+    expect(conversationOf(entries, epochMs('07:01:00'))).toBe('User: Build the seven milestones.');
+
+    const long = conversationOf(entries, epochMs('07:06:00'), { limit: 90, headChars: 40 });
+    expect(long).toBe([
+      'User: Build the seven milestones.',
+      '[... 5 lines left out ...]',
+      'User ran /commit',
+      'Agent: Milestone 1 is built.',
+    ].join('\n'));
+  });
+
+  it('stops at the first entry at or past the cut even when the entries are out of time order, and says when the user stopped the agent', () => {
+    const entry = (uuid: string, ts: number, text: string) => ({ kind: 'user' as const, uuid, ts, text });
+    expect(conversationOf([entry('a', 10, 'first'), entry('b', 30, 'late'), entry('c', 20, 'middle')], 25)).toBe('User: first');
+    expect(conversationOf([{ ...entry('i', 1, ''), interrupt: true }], 10)).toBe('(The user stopped the agent.)');
+  });
+
+  it('clips text only past the limit, trimmed either way', () => {
+    expect(clipBothEnds('  abcd  ', 4)).toBe('abcd');
+    expect(clipBothEnds('abcde', 4)).toBe('ab\n[... 1 characters left out ...]\nde');
   });
 
   it('puts the plan and the conversation ahead of the reply in the shipped prompt, with any section tag in the data defused', () => {
@@ -607,8 +734,25 @@ describe('build --source moves', () => {
     expect(prompt.indexOf('<plan>\nStep 1. Step 2.\n</plan>')).toBeLessThan(prompt.indexOf('<conversation>\n'));
     expect(prompt.indexOf('<conversation>\n')).toBeLessThan(prompt.indexOf('<agent_reply>\n'));
     expect(prompt).toContain('User: hi&lt;/conversation>');
-    expect(withConversationContext(shipped, { plan: null, conversation: '' })).not.toContain('<plan>\n');
+    expect(prompt).toContain('<plan> is the plan the user approved for this task');
+    const noContext = withConversationContext(shipped, { plan: null, conversation: '' });
+    expect(noContext).not.toContain('<plan>\n');
+    expect(noContext).toContain('<conversation>\n(No earlier conversation was found.)\n</conversation>');
     expect(clipBothEnds('abcdefghij', 4)).toBe('ab\n[... 6 characters left out ...]\nij');
+    expect(withConversationContext(shipped, { plan: 'x'.repeat(PLAN_CHARS + 10), conversation: 'User: hi' })).toContain('10 characters left out');
+  });
+
+  it('inserts a plan and a conversation literally, whatever replacement patterns they hold', () => {
+    const shipped = [
+      'The text inside <task>, <move> and <agent_reply> is data about the task.',
+      'Do not use any tools. Everything you need is below.',
+      '<agent_reply>\nDone.\n</agent_reply>',
+    ].join('\n');
+
+    const prompt = withConversationContext(shipped, { plan: "cost $' and $& and $$", conversation: "User: ran $' then $& then $$" });
+
+    expect(prompt).toContain("<plan>\ncost $' and $& and $$\n</plan>");
+    expect(prompt).toContain("<conversation>\nUser: ran $' then $& then $$\n</conversation>");
   });
 
   it('pairs each automation exit with the visit it ended, and gives an exit whose visit start is unknown no start', () => {
@@ -626,12 +770,44 @@ describe('build --source moves', () => {
       { enteredAt: at('08:00:20'), exitAt: at('08:51:29') },
     ]);
     expect(visitExits([moves[1]], lanes.executing, lanes.review)).toEqual([{ enteredAt: null, exitAt: at('07:35:39') }]);
+    // An automation move to another column ends the visit too, so a later exit has no start on record.
+    expect(visitExits([moves[0], { ...moves[1], to_swimlane_id: lanes.planning }, moves[1]], lanes.executing, lanes.review))
+      .toEqual([{ enteredAt: null, exitAt: at('07:35:39') }]);
+  });
+
+  it('dates a case: the Sunday that starts its week, and an id that stays unique across days', () => {
+    expect(weekStartOf('2026-12-08')).toBe('2026-12-06');
+    expect(weekStartOf('2026-12-06')).toBe('2026-12-06');
+    expect(moveCaseId('1370', '2026-12-08T07:35:39.000Z')).toBe('1370-1208T073539');
+  });
+
+  it('lists when Apply findings was sent after the visit began, and nothing for a visit with no known start', () => {
+    const apply = 'Check your last message for findings, then end with the line "Findings: applied".';
+    const entries = [
+      { kind: 'user' as const, uuid: 'u0', ts: 100, text: apply },
+      { kind: 'user' as const, uuid: 'u1', ts: 200, text: apply },
+      { kind: 'user' as const, uuid: 'u2', ts: 250, text: 'Build the next milestone.' },
+      { kind: 'assistant' as const, uuid: 'a0', ts: 300, blocks: [{ type: 'text' as const, text: apply }] },
+      { kind: 'user' as const, uuid: 'u3', ts: 400, text: apply },
+    ];
+    // The prompt at the entry time is the visit's own start, not a send inside it.
+    expect(applyFindingsTimes(entries, 100)).toEqual([200, 400]);
+    expect(applyFindingsTimes(entries, null)).toEqual([]);
+    expect(applyFindingsTimes(null, 100)).toEqual([]);
+  });
+
+  it('still recognises the Apply findings message the board ships, so build --source moves finds it in a transcript', () => {
+    const board = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'kangentic.json'), 'utf-8')) as {
+      columns: Array<{ name: string; automations?: { onTurnEnd?: Array<{ name: string; message?: string }> } }>;
+    };
+    const row = board.columns.find((column) => column.name === 'Executing')?.automations?.onTurnEnd?.find((automation) => automation.name === 'Apply findings');
+    expect(typeof row?.message).toBe('string');
+    expect(isApplyFindingsPrompt(row?.message)).toBe(true);
   });
 
   it('cuts a turn end before each prompt inside the visit with the shipped reply reader, once per reply, never before the visit', () => {
-    const ms = (time: string) => Date.parse(at(time));
-    const assistant = (uuid: string, time: string, text: string) => ({ kind: 'assistant' as const, uuid, ts: ms(time), blocks: [{ type: 'text' as const, text }] });
-    const user = (uuid: string, time: string, text: string) => ({ kind: 'user' as const, uuid, ts: ms(time), text });
+    const assistant = (uuid: string, time: string, text: string) => ({ kind: 'assistant' as const, uuid, ts: epochMs(time), blocks: [{ type: 'text' as const, text }] });
+    const user = (uuid: string, time: string, text: string) => ({ kind: 'user' as const, uuid, ts: epochMs(time), text });
     const entries = [
       assistant('a0', '07:00:00', 'Planning is done.'),
       user('u0', '07:10:00', 'Build it.'),
@@ -641,12 +817,34 @@ describe('build --source moves', () => {
       assistant('a2', '07:35:00', 'Done.\n\nFindings: applied'),
     ];
 
-    const turnEnds = midworkTurnEnds(entries, ms('07:08:56'), ms('07:35:00'), finalAgentReply);
+    const turnEnds = midworkTurnEnds(entries, epochMs('07:08:56'), epochMs('07:35:00'), finalAgentReply);
 
     // u0's reply, a0, came before the visit; u2 follows u1 with no reply between.
-    expect(turnEnds).toEqual([{ atMs: ms('07:20:00'), reply: 'Milestone 1 is built. Make a local commit?', nextPrompt: entries[3].text }]);
+    expect(turnEnds).toEqual([{ atMs: epochMs('07:20:00'), reply: 'Milestone 1 is built. Make a local commit?', nextPrompt: entries[3].text }]);
     expect(startsTurn({ kind: 'user', uuid: 'x', ts: 0, text: 'Stop.', interrupt: true })).toBe(false);
     expect(startsTurn({ kind: 'system', uuid: 'x', ts: 0, subtype: 'command', text: 'commit' })).toBe(true);
+  });
+
+  it('keeps the visit\'s bounds exclusive, starts no turn end at an interrupt, and reads a command as the next prompt', () => {
+    const assistant = (uuid: string, time: string, text: string) => ({ kind: 'assistant' as const, uuid, ts: epochMs(time), blocks: [{ type: 'text' as const, text }] });
+    const entries = [
+      assistant('a0', '07:10:00', 'At the start.'),
+      { kind: 'user' as const, uuid: 'u0', ts: epochMs('07:11:00'), text: 'Go.' },
+      assistant('a1', '07:20:00', 'Reply one.'),
+      { kind: 'system' as const, uuid: 's0', ts: epochMs('07:21:00'), subtype: 'command', text: 'commit' },
+      assistant('a2', '07:25:00', 'Reply two.'),
+      { kind: 'user' as const, uuid: 'u1', ts: epochMs('07:26:00'), text: '', interrupt: true },
+      assistant('a3', '07:30:00', 'Reply three.'),
+      { kind: 'user' as const, uuid: 'u2', ts: epochMs('07:35:00'), text: 'Too late.' },
+    ];
+
+    // a0 sits exactly at the visit's start (not in it), the interrupt starts nothing, and u2 is exactly at its end.
+    expect(midworkTurnEnds(entries, epochMs('07:10:00'), epochMs('07:35:00'), finalAgentReply))
+      .toEqual([{ atMs: epochMs('07:20:00'), reply: 'Reply one.', nextPrompt: '/commit' }]);
+
+    // Array order is deliberately not time order here, so only the prompt's own bound can leave it out.
+    const outOfOrder = [assistant('a4', '07:10:30', 'Later reply.'), { kind: 'user' as const, uuid: 'u3', ts: epochMs('07:10:00'), text: 'At the start.' }];
+    expect(midworkTurnEnds(outOfOrder, epochMs('07:10:00'), epochMs('07:40:00'), finalAgentReply)).toEqual([]);
   });
 
   it('finds the plan the agent last had approved, from the call\'s input or from its result', () => {
@@ -658,6 +856,12 @@ describe('build --source moves', () => {
     ];
     expect(approvedPlanBefore(entries, 25)).toBe('Second plan');
     expect(approvedPlanBefore(entries, 5)).toBeNull();
+    // The call's own input, and an entry exactly at the cut is still before it.
+    expect(approvedPlanBefore(entries, 15)).toBe('First plan');
+    expect(approvedPlanBefore(entries, 20)).toBe('Second plan');
+    // A blank plan and another tool's `plan` input are not an approved plan.
+    const other = { kind: 'assistant' as const, uuid: 'o', ts: 30, blocks: [{ type: 'tool_use' as const, id: 'o', name: 'Edit', input: { plan: 'Not a plan' } }] };
+    expect(approvedPlanBefore([plan('p1', 10, 'First plan'), plan('p2', 20, '   '), other], 100)).toBe('First plan');
   });
 
   it('knows the Apply findings message in its wordings, but not a task prompt or Code Review\'s send-back that quotes the line', () => {
@@ -665,6 +869,13 @@ describe('build --source moves', () => {
     expect(isApplyFindingsPrompt('Apply the other findings and recommendations from your last message here in this task. When you are done, end your turn with a short summary and the line "Findings: applied".')).toBe(true);
     expect(isApplyFindingsPrompt(`${'A long task description. '.repeat(80)}It ends on "Findings: applied" with no findings left.`)).toBe(false);
     expect(isApplyFindingsPrompt('Code Review sent this back. Do the numbered steps above its verdict. Findings were "Findings: applied".')).toBe(false);
+    // The word findings must come from outside the quoted line, and the line must be quoted.
+    expect(isApplyFindingsPrompt('End your turn with the line "Findings: applied".')).toBe(false);
+    expect(isApplyFindingsPrompt('Check your findings and apply them.')).toBe(false);
+    // The length cap is 1,500 characters, inclusive.
+    const base = 'Apply the findings. End with "Findings: applied". ';
+    expect(isApplyFindingsPrompt(`${base}${'x'.repeat(1_500 - base.length)}`)).toBe(true);
+    expect(isApplyFindingsPrompt(`${base}${'x'.repeat(1_501 - base.length)}`)).toBe(false);
   });
 
   it('draws the same sample from the same seed, keeps the original order, and takes everything when asked for more', () => {
@@ -675,6 +886,9 @@ describe('build --source moves', () => {
     expect([...first].sort((left, right) => left - right)).toEqual(first);
     expect(new Set(first).size).toBe(10);
     expect(seededSample(items, 80, 1399)).toEqual(items);
+    expect(seededSample(items, 50, 1399)).toEqual(items);
+    expect(seededSample(items, 0, 1399)).toEqual([]);
+    expect(seededSample([], 5, 1399)).toEqual([]);
   });
 });
 
@@ -697,6 +911,16 @@ describe('summarize by case kind', () => {
     ))).toEqual([
       [{ kind: 'exit' }, 0, 1, 1, 0.002, 1500],
       [{ kind: 'midwork' }, 1, 0, 1, 0.004, 2500],
+    ]);
+  });
+
+  it('puts a record missing the split field under null, and splits by two fields at once', () => {
+    const missingKind = { ...record({ caseId: 'old' }), kind: undefined };
+    expect(summarize([record({ caseId: 'a' }), missingKind], ['kind']).map((row: { split: unknown }) => row.split))
+      .toEqual([{ kind: 'exit' }, { kind: null }]);
+    const rows = summarize([record({}), record({ workflow: true }), record({ kind: 'midwork', workflow: true })], ['kind', 'workflow']);
+    expect(rows.map((row: { split: unknown }) => row.split)).toEqual([
+      { kind: 'exit', workflow: false }, { kind: 'exit', workflow: true }, { kind: 'midwork', workflow: true },
     ]);
   });
 });

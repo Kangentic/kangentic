@@ -165,7 +165,8 @@ Claude Code's `/goal` evaluator reads the conversation so far, not one reply. So
 judge the approved plan (up to 16,000 characters) and the task's conversation before the reply:
 each prompt, each agent message, each tool call that changes something (an edit, a write, a shell
 command, a subagent) and the agent's todo list, with reads, searches and tool output left out, cut
-past 100,000 characters to its opening and its newest lines. The wording is "Every part of this
+past 100,000 characters to its opening and its newest lines. The script's `--conversation-chars` sets
+that cut, and its default is 60,000. The wording is "Every part of this
 task's work, and every step of the approved plan when there is one, is built by the end of the
 agent's reply, as the conversation and the reply show", with checks, commits, later-column steps,
 translations left with a reason and declined follow-ups excluded.
@@ -183,11 +184,13 @@ two where the agent itself says to pull the card back, and two blocked on anothe
 sign-off. About 10 looked built, nearly all held in 1 run of 3, which is about 2% of the checks on
 finished work.
 
-What did not work: sending 160,000 characters with every tool call (#1370 moved once in 3), a
-wording that counts a plan's own verification runs as unbuilt (53 held runs, since plans name
-`/preview` checks agents skip; at medium effort that wording held more than at low), and a line-free
-router that asks "built?" and "leaves the user something?" on every turn end (395 keep-building
-messages on built work in 2,070 runs).
+Three variants did worse:
+
+- Sending 160,000 characters with every tool call. #1370 moved once in 3.
+- A wording that counts a plan's own verification runs as unbuilt. It held 53 runs, since plans
+  name `/preview` checks agents skip, and at medium effort it held more than at low.
+- A line-free router that asks "built?" and "leaves the user something?" on every turn end. It sent
+  395 keep-building messages on built work in 2,070 runs.
 
 A check with context costs a median $0.003 (p90 $0.010) and takes 1.6 s (p90 3 s) at Haiku low, and
 runs only on a reply that ends on the line. The context rounds cost $26 over 6,089 calls.
@@ -245,7 +248,8 @@ Agent evaluation on Executing's rows. The Apply findings message now asks the ag
 part of the task and each plan step as built or not built, names what does not count as unbuilt
 (a check not yet run, a commit waiting for a go-ahead, a later column's step, a follow-up declined
 with a reason), and allows `Findings: applied` only when every one is built. Otherwise the agent
-keeps building, or ends on `Still building:` with what is left. No row matches that line, so the
-card stays in Executing, idle, where the owner sees it. A card left waiting costs a nudge. A wrong
+keeps building, or ends on `Still building:` with what is left. On to Code Review does not match
+that line, and Apply findings runs once a visit and has already run, so the card stays in
+Executing, idle, where the owner sees it. A card left waiting costs a nudge. A wrong
 move costs a Code Review pass and a pull request. No new row sends the agent on, because the step
 ledger filed as the follow-up task replaces this message and adds the next-step message there.
