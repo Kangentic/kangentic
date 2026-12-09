@@ -159,7 +159,7 @@ export function registerLocalArtifactHandlers(context: IpcContext): void {
   ipcMain.handle(IPC.ARTIFACTS_IMPORT_FILE, async (event, taskId: unknown, input: unknown, projectId: unknown): Promise<LocalArtifact> => {
     const scope = scopeOf(context, projectId, taskId);
     const file = typeof input === 'object' && input !== null ? input as Record<string, unknown> : {};
-    if (typeof file.sourcePath !== 'string') return saveOriginalOf(context, scope, originalFromFile(file.fileName, file.dataBase64));
+    if (typeof file.sourcePath !== 'string') return saveOriginalOf(context, scope, await originalFromFile(file.fileName, file.dataBase64));
     const importId = typeof file.importId === 'string' && IMPORT_ID_PATTERN.test(file.importId) ? file.importId : null;
     const importKey = importId === null ? null : `${scope.projectId}:${importId}`;
     const controller = new AbortController();
