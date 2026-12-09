@@ -8406,6 +8406,11 @@ export interface AgentParser {
    */
   readonly reportsAgentStart?: boolean;
   /**
+   * Optional: this agent's hooks start the event bridge as a bare `node`. Read at
+   * spawn onto the session row. See `AgentAdapter.hooksRunNode`.
+   */
+  readonly hooksRunNode?: boolean;
+  /**
    * How a resume carries its message, and whether the agent resumes at all
    * (`'no-resume'`: every start is fresh). Read at spawn onto the session row, so
    * the idle timeout leaves an agent alone that a pause would end for good. See

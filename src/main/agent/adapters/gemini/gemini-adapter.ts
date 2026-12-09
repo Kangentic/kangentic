@@ -76,6 +76,8 @@ function geminiRunTranscriptPath(input: TranscriptReadInput): string | null {
  */
 export class GeminiAdapter implements AgentAdapter {
   readonly name = 'gemini';
+  /** Its hooks start the event bridge as a bare `node` (`AgentAdapter.hooksRunNode`). */
+  readonly hooksRunNode = true;
   // Accounts are built (`accounts.ts`, `GEMINI_ACCOUNT_SUPPORT`) and not enabled: no second Google
   // account was available to run them on. This adapter declares none until they are run with two.
   readonly displayName = 'Gemini CLI';

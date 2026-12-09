@@ -269,6 +269,11 @@ the exceptions, below), and `quoteBridgePath`
 quotes each path for it, through `buildBridgeCommand`, `buildPlanApprovalCommand` and the Claude
 and Copilot status-line builders. On macOS and Linux every CLI uses `sh -c` or `bash -c`.
 
+The `node` at the head of each command is bare, so it resolves on the PATH the session inherited.
+Claude runs its hooks in a Git Bash with no profile, so a node that only a bash profile adds is
+missing there; Kangentic puts that node's folder on main's PATH at boot ([Windows: hooks that start
+node](../../platforms/windows.md#windows-hooks-that-start-node)).
+
 | CLI (version) | Windows hooks | Windows status line | macOS and Linux | Replaces `$NAME` itself | How it was found |
 |---|---|---|---|---|---|
 | Claude Code 2.1.303 | Git Bash, `bash.exe -c`, when Claude finds Git Bash; otherwise PowerShell, `-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command` | The same as its hooks | `/bin/sh -c` | No | Git Bash probed; PowerShell from its hooks and status line docs and source |

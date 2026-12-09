@@ -7,6 +7,7 @@ import { resolveBridgeScript } from '../../shared/bridge-utils';
 import { extractDetail, extractTool, extractToolId } from '../../shared/directive-builders';
 import type { CliPlace } from '../../shared/cli-target';
 import { copyWslHookScriptInto, prepareWslHookTransport, wslHookEventCommand } from '../../shared/wsl-hook-transport';
+import { appendPathFolder, gitForWindowsBinCandidates, pathKeyOf, windowsPathFolders } from '../../shared/git-for-windows';
 
 /**
  * Goose's hooks, wired to Kangentic's event bridge.
@@ -100,29 +101,6 @@ export interface GooseHooksFile {
 export type GooseEventCommand = (eventType: string, ...directives: string[]) => string;
 
 /**
- * Where Git for Windows puts `sh.exe`. First the Git already on PATH: its
- * installer's default PATH choice adds `<root>\cmd`, which holds `git.exe` and
- * not `sh`, so a Git installed to any folder is found through its `cmd` folder's
- * sibling `bin`. Then the installer's default roots: a machine install under
- * Program Files (64- or 32-bit) and a per-user install under
- * `%LOCALAPPDATA%\Programs`. A `bin` folder holds only `sh`, `bash` and `git`.
- */
-function gitForWindowsBinCandidates(
-  environment: NodeJS.ProcessEnv,
-  pathFolders: readonly string[],
-  exists: (filePath: string) => boolean,
-): string[] {
-  const fromPath = pathFolders
-    .filter((folder) => path.win32.basename(folder).toLowerCase() === 'cmd' && exists(path.win32.join(folder, 'git.exe')))
-    .map((folder) => path.win32.join(path.win32.dirname(folder), 'bin'));
-  const defaults = [environment.ProgramFiles, environment.ProgramW6432, environment['ProgramFiles(x86)']]
-    .filter((root): root is string => Boolean(root))
-    .map((root) => path.win32.join(root, 'Git', 'bin'));
-  if (environment.LOCALAPPDATA) defaults.push(path.win32.join(environment.LOCALAPPDATA, 'Programs', 'Git', 'bin'));
-  return [...fromPath, ...defaults];
-}
-
-/**
  * On Windows, the PATH a Goose session needs so its hooks run: Goose starts
  * every hook with `sh -c` and has no Windows branch, so with no `sh` on PATH
  * (a PowerShell or cmd terminal) every hook fails to start and no turn end
@@ -136,15 +114,14 @@ export function gooseWindowsHookPath(
   environment: NodeJS.ProcessEnv = process.env,
   exists: (filePath: string) => boolean = fs.existsSync,
 ): Record<string, string> | null {
-  const pathKey = Object.keys(environment).find((key) => key.toUpperCase() === 'PATH') ?? 'Path';
+  const pathKey = pathKeyOf(environment);
   const currentPath = environment[pathKey] ?? '';
-  // Windows accepts a quoted PATH entry, such as "C:\Program Files\Git\cmd".
-  const folders = currentPath.split(';').map((folder) => folder.trim().replace(/^"(.*)"$/, '$1')).filter(Boolean);
+  const folders = windowsPathFolders(currentPath);
   const holdsSh = (folder: string): boolean => exists(path.win32.join(folder, 'sh.exe'));
   if (folders.some(holdsSh)) return null;
   const gitBin = gitForWindowsBinCandidates(environment, folders, exists).find(holdsSh);
   if (!gitBin) return null;
-  return { [pathKey]: currentPath ? `${currentPath.replace(/;+$/, '')};${gitBin}` : gitBin };
+  return { [pathKey]: appendPathFolder(currentPath, gitBin) };
 }
 
 function rule(command: string): GooseHookRule {

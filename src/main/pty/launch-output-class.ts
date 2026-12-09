@@ -94,6 +94,18 @@ const CMD_UNRECOGNIZED_TERM = /^'([^']+)' is not recognized as an internal or ex
 const POWERSHELL_UNRECOGNIZED_TERM = /^[^:]+\s?: The term '([^']+)' is not recognized/;
 const QUOTED_TERM_SHAPES: readonly RegExp[] = [CMD_UNRECOGNIZED_TERM, POWERSHELL_UNRECOGNIZED_TERM];
 
+/**
+ * The `command_not_found` lines of a POSIX shell, the term as their first group.
+ * zsh: `zsh: command not found: claude`. bash and dash: `bash: claude: command not
+ * found`, `sh: 1: claude: not found`. Git Bash running a Claude hook (`bash -c`):
+ * `/usr/bin/bash: line 1: node: command not found`, measured under Claude Code
+ * 2.1.340 by `scripts/probe-claude-hook-node.js`. Shared with `OUTPUT_SHAPES`.
+ * zsh's term is optional: its line can name none, and still decides the class.
+ */
+const ZSH_COMMAND_NOT_FOUND = /^(?:[\w./-]*\/)?[a-z]*sh:\s(?:\d+:\s)?command not found:(?:\s*(\S.*))?/;
+const SH_COMMAND_NOT_FOUND = /^(?:[\w./-]*\/)?[a-z]*sh:\s(?:line \d+:\s)?(?:\d+:\s)?([^:]+):\s(?:command )?not found$/;
+const POSIX_NOT_FOUND_SHAPES: readonly RegExp[] = [ZSH_COMMAND_NOT_FOUND, SH_COMMAND_NOT_FOUND];
+
 const LINE_TOO_LONG_SENTENCES: readonly RegExp[] = [
   /^The input line is too long\.$/,
   /^The command line is too long\.$/,
@@ -139,10 +151,9 @@ const OUTPUT_SHAPES: ReadonlyArray<{ outputClass: LaunchOutputClass; shapes: rea
   {
     outputClass: 'command_not_found',
     shapes: [
-      // zsh: `zsh: command not found: claude`
-      /^(?:[\w./-]*\/)?[a-z]*sh:\s(?:\d+:\s)?command not found:/,
-      // bash, dash: `bash: claude: command not found`, `sh: 1: claude: not found`
-      /^(?:[\w./-]*\/)?[a-z]*sh:\s(?:line \d+:\s)?(?:\d+:\s)?[^:]+:\s(?:command )?not found$/,
+      // zsh, bash, dash
+      ZSH_COMMAND_NOT_FOUND,
+      SH_COMMAND_NOT_FOUND,
       // cmd
       CMD_UNRECOGNIZED_TERM,
       // PowerShell
@@ -578,12 +589,21 @@ const WINDOWS_CLEAR_PRELUDES: readonly string[] = [buildSpawnClearPrelude('power
  * quotes none (a POSIX shell's, fish's, nushell's) or no line decides it.
  */
 function quotedTermOf(rawScrollback: string): string | null {
+  // cmd can quote the term inside the double quotes it was typed in
+  // (`'"C:\...\claude.exe"' is not recognized`), which the head's text has not.
+  return termOfDecidingLine(rawScrollback, QUOTED_TERM_SHAPES)?.replace(/^"+|"+$/g, '') ?? null;
+}
+
+/**
+ * Group 1 of the first of `termShapes` that matches the newest line deciding the
+ * class, as the line has it, or null when that line matches none of them (or
+ * names no term) or no line decides it.
+ */
+function termOfDecidingLine(rawScrollback: string, termShapes: readonly RegExp[]): string | null {
   for (const line of finalLinesOf(rawScrollback)) {
-    for (const shape of QUOTED_TERM_SHAPES) {
-      const quoted = shape.exec(line);
-      // cmd can quote the term inside the double quotes it was typed in
-      // (`'"C:\...\claude.exe"' is not recognized`), which the head's text has not.
-      if (quoted) return quoted[1].replace(/^"+|"+$/g, '');
+    for (const shape of termShapes) {
+      const named = shape.exec(line);
+      if (named) return named[1] ?? null;
     }
     if (OUTPUT_SHAPES.some(({ shapes }) => shapes.some((shape) => shape.test(line)))) return null;
   }
@@ -601,6 +621,25 @@ function typedLineHeadOf(typedLine: string): { text: string; end: number } | nul
   let start = prelude.length;
   const callOperator = /^&\s+/.exec(typedLine.slice(start));
   if (callOperator) start += callOperator[0].length;
+  return headAt(typedLine, start);
+}
+
+/**
+ * What a POSIX typed line puts ahead of its command: the clear prelude, then an
+ * `export NAME=<value>; ` for each account variable it reasserts
+ * (`buildEnvReassertPrelude`), each value bare, single-quoted with `'\''` for an
+ * apostrophe, or double-quoted.
+ */
+const POSIX_LINE_PRELUDE = /^clear; (?:export [A-Za-z_][A-Za-z0-9_]*=(?:'(?:[^']|'\\'')*'|"(?:[^"\\]|\\.)*"|[^\s;]*); )*/;
+
+/** The program a POSIX typed line runs, unquoted, or null when the line has no clear prelude. */
+function posixTypedLineHeadOf(typedLine: string): string | null {
+  const prelude = POSIX_LINE_PRELUDE.exec(typedLine);
+  return prelude ? headAt(typedLine, prelude[0].length)?.text ?? null : null;
+}
+
+/** The command word that starts at `start`, unquoted, and where it ends in the line. */
+function headAt(typedLine: string, start: number): { text: string; end: number } | null {
   const quote = typedLine[start];
   if (quote === '"') {
     const closing = typedLine.indexOf('"', start + 1);
@@ -635,12 +674,52 @@ export function unrecognizedTermOf(rawScrollback: string, typedLine: string | nu
 }
 
 /**
+ * What a POSIX shell's `command_not_found` named, for a launch whose deciding line
+ * quotes no term. Sentry DESKTOP-76 on 0.71.0 read `command_not_found` with no
+ * `unrecognized_term` for a Claude started from Windows PowerShell 5.1: Claude
+ * runs its hooks in Git Bash, which could not find `node`.
+ *
+ * - `node`: the hooks' runtime, `node` or `node.exe` by its file name.
+ * - `head`: the command the typed line runs, whole or by its file name.
+ * - `other`: anything else.
+ */
+export type MissingProgram = 'node' | 'head' | 'other';
+
+/** The term the newest line that decides the class names, when that line is a POSIX shell's `command_not_found`. */
+function posixMissingTermOf(rawScrollback: string): string | null {
+  return termOfDecidingLine(rawScrollback, POSIX_NOT_FOUND_SHAPES)?.trim() || null;
+}
+
+/** A path's last part, by either separator. */
+function fileNameOf(pathText: string): string {
+  return pathText.slice(Math.max(pathText.lastIndexOf('/'), pathText.lastIndexOf('\\')) + 1);
+}
+
+/**
+ * Compare the program a POSIX shell could not find with the hooks' runtime and the
+ * line that was typed, here on the machine. Only the word leaves: the term can be
+ * a path, and the line holds the task's prompt. Null when the deciding line is not
+ * a POSIX shell's or there is no typed line to compare with.
+ */
+export function missingProgramOf(rawScrollback: string, typedLine: string | null | undefined): MissingProgram | null {
+  if (!typedLine) return null;
+  const term = posixMissingTermOf(rawScrollback);
+  if (!term) return null;
+  const termName = fileNameOf(term);
+  if (/^node(?:\.exe)?$/i.test(termName)) return 'node';
+  const head = posixTypedLineHeadOf(typedLine) ?? typedLineHeadOf(typedLine)?.text;
+  if (head && (term === head || termName === fileNameOf(head))) return 'head';
+  return 'other';
+}
+
+/**
  * The tags a launch's class adds, read from the same output: `other_from` and
  * `clear_shape` (`spawnClearShapeOf`) for output that named no cause, with
  * `other_unknown_by` (`OtherUnknownBy`) when `other_from` reads `unknown`,
- * `startup_screen` for the screen a launch stopped at, and `unrecognized_term`
- * for a term PowerShell or cmd could not run, against `typedLine` (main's copy of
- * what the spawn typed, never sent). Fixed words only.
+ * `startup_screen` for the screen a launch stopped at, `unrecognized_term`
+ * for a term PowerShell or cmd could not run, and `missing_program` for a program
+ * a POSIX shell could not find, each against `typedLine` (main's copy of what the
+ * spawn typed, never sent). Fixed words only.
  */
 export function launchOutputDetailTags(
   rawScrollback: string,
@@ -656,7 +735,9 @@ export function launchOutputDetailTags(
   }
   if (outputClass === 'command_not_found') {
     const unrecognizedTerm = unrecognizedTermOf(rawScrollback, typedLine);
-    return unrecognizedTerm ? { unrecognized_term: unrecognizedTerm } : {};
+    if (unrecognizedTerm) return { unrecognized_term: unrecognizedTerm };
+    const missingProgram = missingProgramOf(rawScrollback, typedLine);
+    return missingProgram ? { missing_program: missingProgram } : {};
   }
   if (outputClass === 'startup_screen') {
     const screen = agentParser?.namesStartupScreen?.(rawScrollback);

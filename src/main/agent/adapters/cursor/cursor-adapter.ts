@@ -249,6 +249,8 @@ function isAboutPayload(value: unknown): value is { model: string } {
  */
 export class CursorAdapter implements AgentAdapter {
   readonly name = 'cursor';
+  /** Its hooks start the event bridge as a bare `node` (`AgentAdapter.hooksRunNode`). */
+  readonly hooksRunNode = true;
   /**
    * Accounts (task #1057): each is an API key in a file the user owns, put in the session's env
    * at spawn. Cursor's own message names both variables (startup-failure.ts). The CLI's browser

@@ -15,6 +15,7 @@ import { isLiveSessionStatus } from '../../shared/sessions/session-liveness';
 import { EventType, IdleReason, PromptReason } from '../../shared/types';
 import type { LaunchStartPath, OpeningPromptDelivery, ResumeEvidenceSummary, SessionEvent, SessionIdCreationOutcome, ShellPaneOwner, StartBlockedReason, SuspendedBy } from '../../shared/types';
 import type { LaunchOutputClass } from './launch-output-class';
+import type { HookNodeState } from '../agent/shared/hook-node';
 import type { AgentAccountKind } from '../../shared/agent/agent-accounts';
 import type { AgentProcessPresence } from './host/agent-process-presence';
 import type { TypedLaunchRoute } from './spawn/typed-launch';
@@ -174,6 +175,14 @@ export interface ManagedSession {
   agentStartObservedAt?: number | null;
   /** The agent reports its own start (`AgentParser.reportsAgentStart`, read at spawn). */
   reportsAgentStart?: boolean;
+  /** The agent's hooks start a bare `node` (`AgentParser.hooksRunNode`, read at spawn). */
+  hooksRunNode?: boolean;
+  /**
+   * Where a bare `node` came from for this session's hooks, stamped at spawn from the
+   * hook-node lookup (`hookNodeStateNow`) so the quit's synchronous record has it.
+   * `unknown` for a session whose hooks run in a WSL distro or on a host.
+   */
+  nodeOnPathAtSpawn?: HookNodeState;
   /** This session's launch failure was reported, whatever its stage. A session reports once. */
   launchFailureNoted?: boolean;
   /**

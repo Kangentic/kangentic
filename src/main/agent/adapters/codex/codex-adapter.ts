@@ -53,6 +53,8 @@ const SPAWN_READS_SETTLE_MS = 8_000;
  */
 export class CodexAdapter implements AgentAdapter {
   readonly name = 'codex';
+  /** Its hooks start the event bridge as a bare `node` (`AgentAdapter.hooksRunNode`). */
+  readonly hooksRunNode = true;
   // Accounts are built (`accounts.ts`, `CODEX_ACCOUNT_SUPPORT`) and not enabled: no ChatGPT login was
   // available to run them on. This adapter declares none until they are run with two accounts.
 

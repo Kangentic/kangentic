@@ -140,6 +140,13 @@ vi.mock('../../src/main/pty/agent-launch-report', async (importOriginal) => {
   };
 });
 
+// The hook-node lookup, answered by each test: a spawn of a node-hook adapter waits on it.
+const hookNode = vi.hoisted(() => ({
+  awaitHookNode: vi.fn(async (_waitMs: number) => 'yes' as const),
+  hookNodeStateNow: vi.fn((): 'yes' | 'login_shell' | 'no' | 'unknown' => 'yes'),
+}));
+vi.mock('../../src/main/agent/shared/hook-node', () => hookNode);
+
 // ---- Import under test (after all vi.mock hoisting) ----
 import { performSpawn, DEFAULT_PTY_COLS, DEFAULT_PTY_ROWS } from '../../src/main/pty/lifecycle/session-spawn-flow';
 import { SessionRegistry } from '../../src/main/pty/session-registry';
@@ -737,6 +744,37 @@ describe('performSpawn - a command too long to type', () => {
     expect(silent.registry.get('silent-session')?.reportsAgentStart).toBe(false);
   });
 
+  // Sentry DESKTOP-76: hooks that start a bare `node` read it off the env built here, so a
+  // spawn that early waits for the lookup that adds a login shell's node to main's PATH.
+  it('waits for the hook-node lookup before building the env of an agent whose hooks start node, and stamps its answer', async () => {
+    let settle: (state: 'login_shell') => void = () => undefined;
+    hookNode.awaitHookNode.mockImplementationOnce(() => new Promise((resolve) => { settle = resolve; }));
+    hookNode.hookNodeStateNow.mockReturnValueOnce('login_shell');
+    vi.mocked(buildSpawnEnv).mockClear();
+    const context = makeContext();
+    const spawned = performSpawn(
+      makeInput({ id: 'node-hook-session', agentParser: { ...makeAdapter({}), hooksRunNode: true } as AgentParser }),
+      context,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(hookNode.awaitHookNode).toHaveBeenCalledWith(5_000);
+    expect(buildSpawnEnv).not.toHaveBeenCalled();
+
+    settle('login_shell');
+    await spawned;
+    const session = context.registry.get('node-hook-session');
+    expect(session?.hooksRunNode).toBe(true);
+    expect(session?.nodeOnPathAtSpawn).toBe('login_shell');
+  });
+
+  it('neither waits nor stamps an answer for an agent whose hooks need no node', async () => {
+    hookNode.awaitHookNode.mockClear();
+    const context = makeContext();
+    await performSpawn(makeInput({ id: 'plain-session', agentParser: makeAdapter({}) }), context);
+    expect(hookNode.awaitHookNode).not.toHaveBeenCalled();
+    expect(context.registry.get('plain-session')?.nodeOnPathAtSpawn).toBe('unknown');
+  });
+
   it('records that a pause would end the conversation of an agent that cannot resume', async () => {
     const noResume = makeContext();
     await performSpawn(
@@ -1208,6 +1246,27 @@ describe('performSpawn - an agent CLI installed in a WSL distro', () => {
 
     expect(wslEnvEntries()).toEqual(['USERPROFILE/p', 'KANGENTIC_TASK_ID/u']);
     expect(context.registry.get(input.id!)?.cliTarget).toBeNull();
+  });
+
+  // The hooks of an agent in a distro run there, so main's PATH is not theirs: no wait, no stamp.
+  // Red-green: dropping `!wslShell` fails the first case, dropping `!input.cliTarget` the second.
+  it.each([
+    { name: 'a WSL shell with a Windows CLI', shell: 'wsl -d Ubuntu', cliTarget: undefined },
+    { name: 'a CLI target on a shell that is not WSL', shell: 'bash', cliTarget: { kind: 'wsl' as const, distro: 'Ubuntu' } },
+  ])('neither waits for the hook-node lookup nor stamps its answer for $name', async ({ shell, cliTarget }) => {
+    hookNode.awaitHookNode.mockClear();
+    hookNode.hookNodeStateNow.mockReturnValue('yes');
+    const context = makeContext();
+    const input = makeInput({
+      shell,
+      ...(cliTarget ? { cliTarget } : {}),
+      agentParser: { ...makeAdapter({}), hooksRunNode: true } as AgentParser,
+    });
+    await performSpawn(input, context);
+
+    expect(hookNode.awaitHookNode).not.toHaveBeenCalled();
+    expect(context.registry.get(input.id!)?.hooksRunNode).toBe(true);
+    expect(context.registry.get(input.id!)?.nodeOnPathAtSpawn).toBe('unknown');
   });
 });
 
@@ -3197,6 +3256,16 @@ describe('performSpawn - a session on a remote host (#913)', () => {
 
       await expect(performSpawn(remoteInput({ cliTarget: null }), makeContext())).rejects.toThrow('host connection');
       await expect(performSpawn(remoteInput({ statusOutputPath: undefined }), makeContext())).rejects.toThrow('host connection');
+    });
+
+    it('neither waits for the hook-node lookup nor stamps its answer: the hooks run on the host', async () => {
+      hookNode.awaitHookNode.mockClear();
+      hookNode.hookNodeStateNow.mockReturnValue('yes');
+      const context = makeContext();
+      await performSpawn(remoteInput({ agentParser: { ...makeAdapter({}), hooksRunNode: true } as AgentParser }), context);
+
+      expect(hookNode.awaitHookNode).not.toHaveBeenCalled();
+      expect(context.registry.get(makeInput().id!)?.nodeOnPathAtSpawn).toBe('unknown');
     });
 
     it('is never touched by a session on this computer', async () => {

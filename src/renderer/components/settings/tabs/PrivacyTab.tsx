@@ -98,6 +98,7 @@ export function PrivacyTab() {
             <li><Trans>For a failed automation, its trigger and, for a pasted message, fixed codes for what the paste saw and a size range for the output after it (never the output)</Trans></li>
             <li><Trans>For a pull request read whose output could not be read, a fixed code for its shape and a size range (never the output)</Trans></li>
             <li><Trans>For an agent that failed to start, whether the computer was online and could look up names (never which network)</Trans></li>
+            <li><Trans>For an agent that failed to start, where its hooks found Node.js and a fixed code for a program the shell could not find (never its name)</Trans></li>
             <li><Trans>For dictation that did not finish in time, the engine and model type, a range for how long the hold lasted, and how the dictation process answered (never what was said)</Trans></li>
             <li><Trans>With an error, the app&apos;s state as fixed ranges: time running, time since the computer woke, which window it came from, whether the window was showing or focused, how long since it was last focused, and whether the processor was slowed</Trans></li>
             <li><Trans>With an error on a Mac, whether App Nap was held off</Trans></li>

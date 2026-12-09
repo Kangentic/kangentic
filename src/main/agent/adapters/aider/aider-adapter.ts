@@ -127,6 +127,8 @@ function buildWslNotificationsCommand(eventsOutputPath: string, place: CliPlace)
  */
 export class AiderAdapter implements AgentAdapter {
   readonly name = 'aider';
+  /** Its idle notification command starts the event bridge as a bare `node` (`AgentAdapter.hooksRunNode`). */
+  readonly hooksRunNode = true;
   /**
    * Accounts (task #1057): each is an API key in a file the user owns, put in the session's env
    * at spawn. Aider has no login: it reads its provider keys from the environment, and from the

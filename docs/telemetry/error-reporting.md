@@ -1544,13 +1544,12 @@ in one Sentry org, one triage surface.
     of `opencode.db` made since the spawn in the session's cwd, which until DESKTOP-3A was only
     whether the file existed, and for Kimi a `session_index.jsonl` session of the session's cwd
     whose folder was made since the spawn and whose id no other session of this run captured,
-    which until DESKTOP-6Z it did not answer at all), `node_on_path` (`yes`, `no`, `unknown`: whether a bare `node` resolves on
-    main's PATH, the one a local session's shell starts from, asked at the window. The command
-    hooks Kangentic installs start the event bridge as `node`, so `no` says main found none for
-    them; OpenCode's hooks run as a plugin inside OpenCode and need none. A session in a WSL
-    distro or on a host, a failed lookup and one past 2 s read `unknown`. A node that only a shell
-    profile adds reads `no` though the hooks still find it, since a PowerShell session loads its
-    profile, and so does one installed after Kangentic started, so `no` is a hint) and `login` (`signed_in`, `signed_out`, `unknown`: whether the CLI holds a
+    which until DESKTOP-6Z it did not answer at all), `node_on_path` (`yes`, `login_shell`, `no`,
+    `unknown`: where a bare `node` came from for the session's hooks, the same answer the launch
+    reports send, below. A session stamped at its spawn answers with that stamp; one with none
+    falls back to a lookup on main's PATH at the window. A session in a WSL distro or on a host, a
+    failed lookup and one past 2 s read `unknown`. A node installed after Kangentic started reads
+    `no` and may still run the hooks, so `no` is a hint) and `login` (`signed_in`, `signed_out`, `unknown`: whether the CLI holds a
     login, from the adapter's `sessionId.loginEvidence`, asked at the window about the home the
     session ran in, its account's folder or the agent's own. Codex reads `auth.json` there and
     runs `codex login status` only when there is none; every other agent, a CLI in a distro or on
@@ -2047,6 +2046,40 @@ in one Sentry org, one triage surface.
   Neither does a term Windows PowerShell 5.1 wraps across two lines, which the one-line match
   cannot read.
 
+  A `command_not_found` from a POSIX shell (bash or dash's `<shell>: [line N: ]<term>: [command ]not
+  found`, zsh's `zsh: command not found: <term>`) adds `missing_program` instead, read off the
+  newest such line and compared on the machine the same way (`missingProgramOf`,
+  `src/main/pty/launch-output-class.ts`):
+  - `node`: the term is `node` or `node.exe`, a hook's event bridge that found no node.
+  - `head`: the term is the command the typed line runs (its POSIX `clear; ` and `export`
+    prelude skipped), or that command's file name.
+  - `other`: any other program.
+
+  Sentry DESKTOP-76 (#1021) read `command_not_found` with no `unrecognized_term`: a Claude started
+  from Windows PowerShell 5.1 on Windows 10, so the deciding line came from a POSIX shell, not
+  PowerShell. Claude runs each hook and its status line in Git Bash (`bash -c`, no profile), and
+  `scripts/probe-claude-hook-node.js` printed `/usr/bin/bash: line 1: node: command not found` for
+  every hook of a Claude whose node only a bash profile adds ([Windows: hooks that start
+  node](../platforms/windows.md#windows-hooks-that-start-node)). The capture is pinned in
+  `launch-output-captures.json` (`powershell51HookNodeMissing`). It was recorded on Windows 11,
+  whose ConPTY passes Claude's alt screen: the screen draws the hook error inside a box, so the
+  whole capture does not classify `command_not_found`, and on Windows 11 the alt screen marks the
+  agent started and no launch report is sent at all. The test reads the measured line itself. On
+  Windows 10 the hooks are the only start sign, which is the launch that reports. Two whole Git
+  Bash streams are pinned beside it (`gitBashSource`): a head no folder holds reads
+  `missing_program: head`, and `node` inside a non-login `bash -c`, the shape of Claude's hooks,
+  reads `node`. Whether a whole Windows 10 Claude capture classifies `command_not_found` is
+  unmeasured, since no Windows 10 machine was at hand.
+
+  Every launch report of an adapter whose hooks start a bare `node` (`AgentAdapter.hooksRunNode`)
+  adds `node_on_path`, stamped at the spawn so the quit's record has it (`launchTagsOf`): `yes`
+  (on main's PATH), `login_shell` (added from Git Bash's login profile, below), `no`, or `unknown`
+  (the lookup had not answered, or the hooks run in a WSL distro or on a host). On Windows,
+  Kangentic asks Git for Windows' own `bash.exe` for its login shell's node at boot and appends
+  that folder to main's PATH (`src/main/agent/shared/hook-node.ts`), so every later session's
+  hooks find it; a spawn of such an adapter waits up to 5 s for that lookup. macOS and Linux merge
+  the login shell's PATH at boot already (`restoreShellEnv`).
+
   Sentry DESKTOP-3Q on 0.66.0 said PowerShell did not recognize a term with the head present on
   disk, and could not say which term. Measured on PowerShell 7.7 and 5.1 on 2026-11-30: the typed
   line quotes every head, and a front loss that cuts into the quote leaves one open, so PowerShell
@@ -2364,6 +2397,23 @@ in one Sentry org, one triage surface.
   `index_lock`, `corrupt_index`, `permission`, `no_space`, or `other`. It is read from git's
   stderr only, since a failed `show` can print file text first, and
   `tests/unit/git-failure-cause-real-git.test.ts` produces each phrase but the full disk.
+  Every `GitCommandError` also carries `gitSubcommand`, which a report sends as `git_subcommand`:
+  the first word of the command after git's global options (`-C`, `-c`, `--git-dir` and the rest
+  that take a value), read against a fixed list of the commands Kangentic runs (`status`, `diff`,
+  `merge-base`, `rev-parse`, `worktree` and so on), else `other`, or `unknown` for an error built
+  without its arguments. It is in the chokepoint latch key beside `git_cause`, since every git
+  failure throws from one line.
+
+  Sentry DESKTOP-5N, a churn read's `git status` that exited 128 with `git_cause=other`, was
+  probed with the churn read's exact arguments in a linked worktree on git 2.51.0 (the same test
+  file): a worktree whose admin folder under `.git/worktrees/` is gone, and a `.git` file naming a
+  folder that is not a repository, both read `not_a_repository` (`fatal: not a git repository:`);
+  an index with a required extension this git does not know reads `corrupt_index` (`error: index
+  uses <ext> extension, which we do not understand`, then `fatal: index file corrupt`); an index
+  entry whose blob is gone does not fail `git status` at all, which compares hashes and never
+  reads the blob; and only the newer repository format read `other`, which is now its own cause.
+  The incident's line may be none of these, so the next event's `git_subcommand` and `git_cause`
+  are what settle it.
   A preflight event sends `git_cause` too, read from the error or the one it wraps
   (`errorShapeTags`, `src/main/pty/agent-launch-report.ts`), along with `git_os_reason`: the
   reason the OS gave, read off the end of git's own `error:` or `fatal:` line (`gitOsReason`), with
@@ -2397,23 +2447,6 @@ in one Sentry org, one triage surface.
   exits 129, so `not_a_repository` also matches the `warning: Not a git repository. Use
   --no-index` line and the `usage: git diff --no-index` line. Kangentic
   never runs `git diff --no-index` itself. One git runner is not named this way yet:
-  Every `GitCommandError` also carries `gitSubcommand`, which a report sends as `git_subcommand`:
-  the first word of the command after git's global options (`-C`, `-c`, `--git-dir` and the rest
-  that take a value), read against a fixed list of the commands Kangentic runs (`status`, `diff`,
-  `merge-base`, `rev-parse`, `worktree` and so on), else `other`, or `unknown` for an error built
-  without its arguments. It is in the chokepoint latch key beside `git_cause`, since every git
-  failure throws from one line.
-
-  Sentry DESKTOP-5N, a churn read's `git status` that exited 128 with `git_cause=other`, was
-  probed with the churn read's exact arguments in a linked worktree on git 2.51.0 (the same test
-  file): a worktree whose admin folder under `.git/worktrees/` is gone, and a `.git` file naming a
-  folder that is not a repository, both read `not_a_repository` (`fatal: not a git repository:`);
-  an index with a required extension this git does not know reads `corrupt_index` (`error: index
-  uses <ext> extension, which we do not understand`, then `fatal: index file corrupt`); an index
-  entry whose blob is gone does not fail `git status` at all, which compares hashes and never
-  reads the blob; and only the newer repository format read `other`, which is now its own cause.
-  The incident's line may be none of these, so the next event's `git_subcommand` and `git_cause`
-  are what settle it.
   `spawnWithAbort` (fetch, prune, `branch -D`). Blame, the branch summary, the commit graph and
   file history read through `gitAt` now, so their failures are `GitCommandError`s too. No preflight report sends an error's message: the event is the stage's
   built error (`Agent launch failed: preflight (<cause>)`) carrying the original's frames, with
@@ -2461,8 +2494,8 @@ in one Sentry org, one triage surface.
 
   Nothing inside the quit can read the host's ring, so the record's `output_class` is the class the
   start bound's read last found (`checkPendingLaunchOutput`, with `other_from` and `clear_shape`
-  for `other`, `startup_screen` for a screen and `unrecognized_term` for a term PowerShell or cmd
-  could not run), or
+  for `other`, `startup_screen` for a screen, `unrecognized_term` for a term PowerShell or cmd
+  could not run and `missing_program` for one a POSIX shell could not find), or
   `not_read` when none ran, and it names the cause as a kill's class does
   (`reportRecordedAbandonedLaunch`). The ready ceiling could not carry this: a launch whose typed
   line printed anything marks the agent ready and disarms it, which is DESKTOP-2N's

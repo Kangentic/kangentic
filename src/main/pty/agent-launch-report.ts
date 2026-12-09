@@ -33,6 +33,7 @@ import { isAbortError } from '../shared/abort-utils';
 import { AgentUserSetupError, isUserConfigurationError, type UserSetupFailure } from '../../shared/error-reporting/user-configuration-error';
 import { shellProgramName } from '../../shared/utils/shell-quote';
 import { AGENT_STARTUP_SCREENS } from '../../shared/types';
+import type { HookNodeState } from '../agent/shared/hook-node';
 import type {
   AgentStartupScreen,
   LaunchStartPath,
@@ -274,7 +275,19 @@ export function launchTagsOf(session: ManagedSession, now: number = Date.now()):
     // typed, never read back through a guard.
     permission_mode: knownWordTag(session.permissionMode, isPermissionMode),
     account_kind: knownWordTag(session.accountKind, isAgentAccountKind),
+    // Where the hooks' bare `node` came from, at the spawn: with none, no hook of an agent
+    // whose hooks are its only start sign ever runs (DESKTOP-76).
+    ...(session.hooksRunNode === true ? { node_on_path: nodeOnPathAtSpawnTag(session) } : {}),
   };
+}
+
+const HOOK_NODE_STATES: ReadonlySet<string> = new Set<HookNodeState>(['yes', 'login_shell', 'no', 'unknown']);
+
+/** The spawn's hook-node answer as a tag, `unknown` for hooks that run off this computer or a value from anywhere else. */
+function nodeOnPathAtSpawnTag(session: ManagedSession): HookNodeState {
+  if (placeTagOf(session) !== 'local') return 'unknown';
+  const stamped = session.nodeOnPathAtSpawn;
+  return typeof stamped === 'string' && HOOK_NODE_STATES.has(stamped) ? stamped : 'unknown';
 }
 
 /** A value as its own word when it is one the guard knows, `none` when absent, else `other`. */
@@ -1310,8 +1323,8 @@ function captureSourceTag(source: unknown): string {
   return typeof source === 'string' && CAPTURE_SOURCE_TAGS.has(source) ? source : 'unknown';
 }
 
-/** Whether a bare `node` resolves where the session's hooks would look for it. */
-type NodeOnPathEvidence = 'yes' | 'no' | 'unknown';
+/** Whether a bare `node` resolves where the session's hooks would look for it (`HookNodeState`). */
+type NodeOnPathEvidence = HookNodeState;
 
 /** The longest the `node` lookup may take before it reads `unknown`. */
 const NODE_EVIDENCE_WAIT_MS = 2_000;
@@ -1326,12 +1339,18 @@ const NODE_EVIDENCE_WAIT_MS = 2_000;
  * minutes late, with no SessionStart seen, on an install whose Codex sessions
  * missed their ids too). `unknown` for a session whose hooks run somewhere
  * else, in a WSL distro or on a host, and for a lookup that fails or overruns.
- * A node that only the shell's profile adds (a PowerShell profile running a
- * version manager), or one installed after Kangentic started, reads `no` here
- * and still runs the hooks, so `no` is a hint rather than proof.
+ * A session stamped at its spawn (`nodeOnPathAtSpawn`) answers with that stamp, so
+ * this report and the launch reports agree, `login_shell` included: the node a Git
+ * Bash login profile added (`hook-node.ts`). One installed after Kangentic started
+ * reads `no` there and may still run the hooks, so `no` is a hint rather than proof.
+ * A node that only a PowerShell profile adds does not reach Claude's hooks, which run
+ * in Git Bash (DESKTOP-76).
  */
 function nodeOnPathEvidence(session: ManagedSession): Promise<NodeOnPathEvidence> {
   if (session.hostId || session.cliTarget || parseWslShellSpec(session.shell) !== null) return Promise.resolve('unknown');
+  const stamped = session.nodeOnPathAtSpawn;
+  // A spawn stamped `unknown` (its lookup still running) asks the live lookup below instead.
+  if (stamped !== undefined && stamped !== 'unknown') return Promise.resolve(stamped);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<'unknown'>((resolve) => {
     timer = setTimeout(() => resolve('unknown'), NODE_EVIDENCE_WAIT_MS);

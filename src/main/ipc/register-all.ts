@@ -24,6 +24,7 @@ import { requestHostMemoryCensus, requestPtyHostAppNapCheck } from '../pty/host/
 import { setPtyHostAppNapCheckRequester } from '../platform/app-nap-main';
 import { PTY_HOST_STALL_AT_QUIT_FILE_NAME } from '../pty/host/pty-host-report';
 import { setOffMainExecutor } from '../utility-process/off-main-exec';
+import { resolveHookNode } from '../agent/shared/hook-node';
 import { setOffMainPtySpawner } from '../utility-process/off-main-pty';
 import { setOffMainCliSpawner } from '../utility-process/off-main-cli';
 import { setIdentityTreeStop } from '../git/zombie-reaper';
@@ -260,6 +261,9 @@ export function registerAllIpc(mainWindow: BrowserWindow, mcpServerHandle: McpHt
   // And the worktree-removal reap's kills on Windows, by the creation time its
   // scan read, so a pid that changed hands since is never killed.
   setIdentityTreeStop((target) => sessionManager.stopProcessByCreationTime(target.pid, target.startedAtMs));
+  // Put the node a login shell finds on PATH for the hooks, now that its shell can
+  // start off main. Not awaited: a spawn of a node-hook adapter waits for it, bounded.
+  void resolveHookNode();
   // Raw terminal transcripts, each written to its session's own project. The
   // pty host writes them over its own connection; this sink is what the host
   // core uses if it ever falls back to running in this process. A project

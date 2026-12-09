@@ -1,12 +1,14 @@
 ---
 type: Reference
 title: Windows
-description: "Windows-only behavior: the AUMID that ties the taskbar icon to the installer shortcut, what Windows 10's ConPTY sends for a clear and the alt screen, the MSVC runtime shipped beside onnxruntime, core.longpaths for worktrees, why MAX_PATH rarely binds and where it does (ninja, CMake), and how CHROME_CRASHPAD_PIPE_NAME is kept from terminal children."
+description: "Windows-only behavior: the AUMID that ties the taskbar icon to the installer shortcut, what Windows 10's ConPTY sends for a clear and the alt screen, the node a bash profile adds put on PATH for Git Bash hooks, the MSVC runtime shipped beside onnxruntime, core.longpaths for worktrees, why MAX_PATH rarely binds and where it does (ninja, CMake), and how CHROME_CRASHPAD_PIPE_NAME is kept from terminal children."
 tags: [windows, aumid, conpty, msvc-runtime, long-paths, crashpad]
 sources:
   - resource: src/main/git/windows-path-budget.ts
   - resource: src/main/pty/buffer/spawn-handoff.ts
   - resource: src/main/shared/child-env.ts
+  - resource: src/main/agent/shared/hook-node.ts
+  - resource: src/main/agent/shared/git-for-windows.ts
   - resource: src/main/window-utils.ts
   - resource: build/msvc-runtime.js
 ---
@@ -61,6 +63,20 @@ Every agent launch types the shell's clear in front of the agent command, and th
 Windows 10 22H2 (10.0.19045) gave the same shapes for cmd and Windows PowerShell 5.1. Its pwsh 7 cells never ran the stub, so pwsh 7 there is unmeasured.
 
 The same run with node-pty's bundled host (`useConptyDll: true`) sent `\x1b[H\x1b[2J\x1b[3J` and passed `\x1b[?1049h` through, as Windows 11 does. Kangentic does not switch Windows 10 to it. Under the bundled host node-pty reports a shell's exit only once every process attached to its console has left (measured on Windows 11 with a shell that exited while a child it started kept running: the inbox host reported the exit at 3.3 s, the bundled host only at 7.9 s, once the child was killed). The dead-shell cleanup in `.claude/rules/pty-teardown-grace.md` starts at that exit, and Claude's exit on a console close was measured only on the inbox host.
+
+## Windows: hooks that start node
+
+Every agent whose hooks Kangentic installs as command lines starts the event bridge as a bare `node` (`AgentAdapter.hooksRunNode`). Claude Code on Windows runs each hook and its status line in Git Bash as `bash -c`, which reads no profile, so `node` resolves only on the PATH the session inherited. A user whose node only a bash profile adds (an nvm or fnm line in `.bash_profile`) has node in a Git Bash terminal and nowhere else. Started from PowerShell, every one of that Claude's hooks fails, and on Windows 10, where the alt screen never reaches the stream (above), the hooks are the only start sign, so the launch never shows as running (Sentry DESKTOP-76, #1021).
+
+`scripts/probe-claude-hook-node.js` measured it on 2026-12-09 with Claude Code 2.1.340 on Windows 11 build 26300, in a sandboxed home with the API pointed at a closed port, so nothing signs in or is billed. It types a Kangentic-shaped line into Windows PowerShell 5.1 with every folder holding `node.exe` taken off its PATH and Git's folders left on, and a SessionStart hook and status line that run `node <marker>`:
+
+- `node-missing`: no node anywhere. Neither ran, and Claude printed `SessionStart:startup hook failed /usr/bin/bash: line 1: node: command not found`.
+- `profile-only`: node's folder exported only by the home's `.bash_profile`. Neither ran, with the same line, so a login profile does not reach Claude's `bash -c`.
+- `profile-only-resolved`: the same profile, with node's folder appended to the PATH PowerShell started with. Both ran.
+
+So at boot `src/main/agent/shared/hook-node.ts` asks `which('node')` on main's PATH. When that finds nothing on Windows, it runs Git for Windows' own `bash.exe` (found through the same candidates as Goose's hook PATH, `src/main/agent/shared/git-for-windows.ts`, never a bare `bash`, which can be WSL's) as an interactive login shell, reads the path `type -P node` prints between markers, and appends that folder to main's PATH, after everything already there. Every local session's environment is built from main's at spawn (`buildSpawnEnv`), so each later session, and the Git Bash its hooks run in, finds node. A spawn of a node-hook adapter waits up to 5 s for the lookup, which matters only for a spawn at startup. `KANGENTIC_SHELL_ENV=off` skips the shell. macOS and Linux need none of this: `restoreShellEnv` merges the login shell's PATH at boot. Every launch report of such an adapter says which way it went, as `node_on_path` ([Error reporting](../telemetry/error-reporting.md)).
+
+`tests/unit/hook-node.test.ts` runs the chain on Windows with real shells: node only in a temp home's `.bash_profile`, then Windows PowerShell 5.1 starting `bash.exe -c "node ..."` with the session environment `buildSpawnEnv` builds. Without the lookup the hook fails with `node: command not found`; after it the hook runs. It runs in `.github/workflows/shell-quoting-windows.yml`.
 
 ## The MSVC runtime beside onnxruntime
 

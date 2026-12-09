@@ -1664,6 +1664,10 @@ msgid "For a pull request read whose output could not be read, a fixed code for 
 msgstr "Per una lettura di pull request il cui output non è stato leggibile, un codice fisso per la sua struttura e un intervallo di dimensioni (mai l'output)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "For an agent that failed to start, where its hooks found Node.js and a fixed code for a program the shell could not find (never its name)"
+msgstr ""
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
 msgid "For an agent that failed to start, whether the computer was online and could look up names (never which network)"
 msgstr "Per un agente che non è riuscito ad avviarsi, se il computer era online e poteva risolvere i nomi (mai quale rete)"

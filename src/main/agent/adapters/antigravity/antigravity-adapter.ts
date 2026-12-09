@@ -89,6 +89,8 @@ const HOOK_CONVERSATION_RE = new RegExp(`"conversationId"\\s*:\\s*"(${CONVERSATI
  */
 export class AntigravityAdapter implements AgentAdapter {
   readonly name = 'antigravity';
+  /** Its hooks start the event bridge as a bare `node` (`AgentAdapter.hooksRunNode`). */
+  readonly hooksRunNode = true;
   readonly displayName = 'Antigravity CLI';
   readonly sessionType = 'antigravity_agent';
   readonly processNames: readonly string[] = ['agy'];

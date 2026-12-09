@@ -1664,6 +1664,10 @@ msgid "For a pull request read whose output could not be read, a fixed code for 
 msgstr "Olyan pull request-lekérdezésnél, amelynek kimenete nem volt olvasható, egy rögzített kód a formájáról és egy mérettartomány (soha nem maga a kimenet)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "For an agent that failed to start, where its hooks found Node.js and a fixed code for a program the shell could not find (never its name)"
+msgstr ""
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
 msgid "For an agent that failed to start, whether the computer was online and could look up names (never which network)"
 msgstr "Nem induló ágensnél az, hogy a számítógép online volt-e, és fel tudott-e oldani neveket (soha nem az, hogy melyik hálózat)"

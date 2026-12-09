@@ -135,6 +135,8 @@ interface GooseSessionLaunch {
 
 export class GooseAdapter implements AgentAdapter {
   readonly name = 'goose';
+  /** Its hooks start the event bridge as a bare `node` (`AgentAdapter.hooksRunNode`). */
+  readonly hooksRunNode = true;
   readonly displayName = 'Goose CLI';
   readonly sessionType = 'goose_agent';
   readonly processNames: readonly string[] = ['goose'];
