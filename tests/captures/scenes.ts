@@ -1231,14 +1231,23 @@ const SETTINGS_TABS_SCENES: Record<string, { ready: string; alt: string; focus?:
   task: {
     ready: '[data-testid="setting-row-cardDensity"]',
     alt: 'Settings on the Task tab: card density, card preview, ticket numbers, and a switch for each pill the context bar shows.',
+    // The drawer floats inside the window, so the pill switches sit below its fold: each row is
+    // scrolled to before its click, and the tab is put back at its top behind the cut.
     choreography: [
+      { scroll: settingRow('contextBar.showVersion'), ms: 500 },
       switchSetting('contextBar.showVersion', false, 1200),
+      { scroll: settingRow('contextBar.showCost'), ms: 300 },
       switchSetting('contextBar.showCost', false, 1200),
+      { scroll: settingRow('contextBar.showToolCalls'), ms: 300 },
       switchSetting('contextBar.showToolCalls', false, 2200),
       { cut: true },
+      { scroll: settingRow('contextBar.showVersion') },
       switchSetting('contextBar.showVersion', true),
+      { scroll: settingRow('contextBar.showCost') },
       switchSetting('contextBar.showCost', true),
+      { scroll: settingRow('contextBar.showToolCalls') },
       switchSetting('contextBar.showToolCalls', true),
+      { scroll: settingRow('cardDensity') },
     ],
   },
   // The diff set to Inline, long lines wrapped, and files sorted by status. Then the cut, and the
@@ -1286,13 +1295,14 @@ const SETTINGS_TABS_SCENES: Record<string, { ready: string; alt: string; focus?:
     choreography: [switchSetting('animationsEnabled', false, 2400), { cut: true }, switchSetting('animationsEnabled', true)],
   },
   // Rebind on the first hotkey, which opens its capture box asking for a key, and a click beside
-  // it, which cancels as a click away does. No key is pressed, so no binding changes.
+  // it, which cancels as a click away does. No key is pressed, so no binding changes. The click
+  // lands on the drawer's own header: a point further right is the dim, which closes Settings.
   hotkeys: {
     ready: '[data-testid="hotkeys-tab"]',
     alt: 'Settings on the Hotkeys tab: every keyboard shortcut with its current binding and a Rebind control, with a reset to defaults above the list.',
     choreography: [
       { click: '[data-testid="key-capture-input"]', waitFor: '[data-testid="key-capture-box"]', ms: 2800 },
-      { click: { x: 0.72, y: 0.28 }, waitFor: gone('[data-testid="key-capture-box"]'), ms: 1000 },
+      { click: { x: 0.08, y: 0.08 }, waitFor: gone('[data-testid="key-capture-box"]'), ms: 1000 },
     ],
   },
   notifications: {
