@@ -45,6 +45,11 @@ msgid "Active"
 msgstr "Ativo"
 
 #: src/renderer/components/monitor/MonitorTable.tsx
+msgctxt "activity column"
+msgid "Activity"
+msgstr ""
+
+#: src/renderer/components/monitor/MonitorTable.tsx
 #, fuzzy
 msgid "Agent"
 msgstr "Agente"
@@ -68,11 +73,6 @@ msgstr "Agentes aguardando sua resposta, em todos os projetos visíveis"
 #, fuzzy
 msgid "All projects"
 msgstr "Todos os projetos"
-
-#: src/renderer/components/monitor/monitor-view-model.ts
-#, fuzzy
-msgid "Asking you a question {when}"
-msgstr "Fazendo uma pergunta a você {when}"
 
 #: src/renderer/components/monitor/MonitorTable.tsx
 #, fuzzy
@@ -122,11 +122,6 @@ msgstr "Padrão"
 
 #: src/renderer/components/monitor/MonitorTable.tsx
 #, fuzzy
-msgid "Doing now"
-msgstr "Fazendo agora"
-
-#: src/renderer/components/monitor/MonitorTable.tsx
-#, fuzzy
 msgid "Effort"
 msgstr "Esforço"
 
@@ -140,17 +135,10 @@ msgstr "Falha ao carregar o monitor de agentes"
 msgid "Filter sessions"
 msgstr "Filtrar sessões"
 
-#: src/renderer/components/monitor/monitor-view-model.ts
 #: src/renderer/components/monitor/MonitorCard.tsx
-#: src/renderer/components/monitor/MonitorTable.tsx
 #, fuzzy
 msgid "Finished"
 msgstr "Concluído"
-
-#: src/renderer/components/monitor/monitor-view-model.ts
-#, fuzzy
-msgid "Finished {when}"
-msgstr "Concluído {when}"
 
 #: src/renderer/components/monitor/MonitorToolbar.tsx
 #, fuzzy
@@ -239,7 +227,6 @@ msgstr "Abrir no quadro"
 #: src/renderer/components/monitor/monitor-view-model.ts
 #: src/renderer/components/monitor/MonitorCard.tsx
 #: src/renderer/components/monitor/MonitorSummaryCards.tsx
-#: src/renderer/components/monitor/MonitorTable.tsx
 #, fuzzy
 msgctxt "Agent status"
 msgid "Paused"
@@ -344,25 +331,14 @@ msgstr "Tabela"
 msgid "Task"
 msgstr "Tarefa"
 
-#: src/renderer/components/monitor/monitor-view-model.ts
-#, fuzzy
-msgid "Waiting for your approval {when}"
-msgstr "Aguardando sua aprovação {when}"
-
-#: src/renderer/components/monitor/monitor-view-model.ts
-#, fuzzy
-msgid "Waiting on you {when}"
-msgstr "Aguardando você {when}"
-
 #: src/renderer/components/monitor/MonitorCard.tsx
 #, fuzzy
 msgid "Waiting to start"
 msgstr "Aguardando início"
 
 #: src/renderer/components/monitor/MonitorTable.tsx
-#, fuzzy
-msgid "Whether the agent is working, waiting on you, paused, or finished"
-msgstr "Se o agente está trabalhando, aguardando você, pausado ou concluído"
+msgid "What the agent is doing, or how long it has waited on you"
+msgstr ""
 
 #: src/renderer/components/monitor/MonitorTable.tsx
 #, fuzzy

@@ -13,9 +13,9 @@
  * open after it is cleared.
  *
  * The columns follow the list's own width (a container query): below 1140px
- * (the detached window) Projects and Duration go and Progress comes before
- * State; past 1350px (a window past about 1440px) the gaps and the Progress
- * column grow, and each Progress pill stretches to its column.
+ * (the detached window) Projects and Duration go; past 1550px Created shows,
+ * the gaps and columns grow, and each Progress pill stretches to its column.
+ * Progress and Activity read each task's live session (`useWorkflowLiveState`).
  *
  * It works with no project open: the page sits above every board.
  */
@@ -48,26 +48,33 @@ import { NewWorkflowMenu } from './NewWorkflowMenu';
 import { NoWorkflowsIllustration } from './NoWorkflowsIllustration';
 import { WorkflowGlyph } from './WorkflowStrip';
 import { showProjectBoard } from './show-project-board';
+import { useWorkflowLiveState } from './useWorkflowLiveState';
+import type { WorkflowLiveTask } from './workflow-live-tasks';
+import { ActivityMark } from '../ActivityMark';
+import { ActivityCellContent, type ActivityCellTip } from '../board/ActivityCellContent';
+import { activityLineMarkClass } from '../board/activity-line';
+import { useMinuteNow } from '../../utils/minute-clock';
 import { isRunSpanCounting, rowClock, runSpanMs } from './workflow-run-span';
 
 /**
- * One line per workflow, by the list's width. Narrow (the detached window):
- * name, progress, state, created, chevron. Full: name, projects, state,
- * progress, created, duration, chevron. Wide: the same with wider columns and
- * 40px gaps. Every class is a complete literal, since Tailwind scans source.
+ * One line per workflow, by the list's width, in one order at every width:
+ * name, state, projects, progress, activity, created, duration, chevron.
+ * Narrow (the detached window) keeps name, state, progress, activity and the
+ * chevron. Full adds projects and duration. Wide adds created, with wider
+ * columns and 24px gaps. Every class is a complete literal, since Tailwind
+ * scans source.
+ *
+ * Progress is 196px: the pill's 118px track plus its padding, gap and a
+ * three-digit count ("120/150") measured 191.5px, and the full layout's
+ * columns and gaps still sum to the 1140px it starts at.
  */
-const ROW_GRID = 'grid items-center gap-x-4 grid-cols-[minmax(0,1fr)_210px_96px_118px_16px] '
-  + '@[1140px]:grid-cols-[minmax(180px,1fr)_300px_96px_200px_128px_76px_16px] '
-  + '@[1350px]:grid-cols-[minmax(180px,1fr)_380px_110px_340px_160px_100px_16px] @[1350px]:gap-x-10';
+const ROW_GRID = 'grid items-center gap-x-4 grid-cols-[minmax(0,1fr)_96px_196px_minmax(0,1fr)_16px] '
+  + '@[1140px]:grid-cols-[minmax(180px,1fr)_96px_220px_196px_260px_76px_16px] '
+  + '@[1550px]:grid-cols-[minmax(180px,1fr)_110px_300px_240px_300px_140px_100px_16px] @[1550px]:gap-x-6';
 
-/** Narrow puts Progress before State and drops Projects and Duration; full and wide keep source order. */
-const CELL_NAME = 'order-1 @[1140px]:order-none';
 const CELL_PROJECTS = 'hidden @[1140px]:flex';
-const CELL_STATE = 'order-3 @[1140px]:order-none';
-const CELL_PROGRESS = 'order-2 @[1140px]:order-none';
-const CELL_CREATED = 'order-4 @[1140px]:order-none';
+const CELL_CREATED = 'hidden @[1550px]:block';
 const CELL_DURATION = 'hidden @[1140px]:flex';
-const CELL_CHEVRON = 'order-5 @[1140px]:order-none';
 
 /** How many project chips a row keeps when every one will not fit. */
 const SHOWN_PROJECT_CHIPS = 2;
@@ -157,9 +164,47 @@ function ProjectChips({ projects, linked }: { projects: ReadonlyArray<{ id: stri
   );
 }
 
+/**
+ * A row's Activity cell: the most urgent running task (a wait on you, oldest
+ * first, then a working one) with the same mark, words and wait chip as the
+ * Agent Monitor's cell. With more than one running task the tip lists every
+ * one. A workflow that is not running, or has no agent running, shows a faint
+ * dash.
+ */
+function WorkflowActivityCell({ live }: { live: readonly WorkflowLiveTask[] }) {
+  const { t } = useLingui();
+  const now = useMinuteNow();
+  const [first] = live;
+  if (!first) {
+    return <span className="text-fg-faint" data-testid="workflows-row-activity" data-activity-state="none" aria-hidden>-</span>;
+  }
+  const count = live.length;
+  const tip: ActivityCellTip | null = count > 1
+    ? {
+        label: t`${plural(count, { one: '# task running', other: '# tasks running' })}`,
+        rows: live.map((task) => {
+          const displayId = task.displayId;
+          const text = task.line.tipText;
+          return {
+            id: task.taskId,
+            keys: [],
+            // A task id beside already translated text: nothing here to translate.
+            label: `#${displayId} ${text}`,
+            icon: task.line.mark === 'finished'
+              ? null
+              : <ActivityMark mark={task.line.mark} size={12} className={activityLineMarkClass(task.line.tone)} />,
+          };
+        }),
+      }
+    : null;
+  return <ActivityCellContent line={first.line} now={now} tip={tip} testId="workflows-row-activity" />;
+}
+
 // Memoized: a push keeps each unchanged row's entry (shareEntries), and the
-// clock reaches only running rows, so a reload or a tick re-renders the rows
-// that changed.
+// list's clock reaches only running rows, so a reload or a tick re-renders the
+// rows that changed. `useWorkflowLiveState` reads the minute clock in every
+// row, so each row also renders once a minute: a single pass of a few
+// selectors, which is cheaper than a second clock for running rows alone.
 const WorkflowRow = memo(function WorkflowRow({ entry, shownState, names, linked, now }: {
   entry: WorkflowListEntry;
   shownState: WorkflowState;
@@ -171,6 +216,7 @@ const WorkflowRow = memo(function WorkflowRow({ entry, shownState, names, linked
   const { summary, homeProjectId, projectIds } = entry;
   const { workflow } = summary;
   const spanMs = runSpanMs(entry.summary, now);
+  const liveState = useWorkflowLiveState(summary);
   const projects = useMemo(
     () => projectIds.flatMap((projectId) => {
       const name = names.get(projectId);
@@ -189,7 +235,7 @@ const WorkflowRow = memo(function WorkflowRow({ entry, shownState, names, linked
       data-workflow-id={workflow.id}
       data-state={shownState}
     >
-      <span className={`flex min-w-0 items-center gap-2 ${CELL_NAME}`}>
+      <span className="flex min-w-0 items-center gap-2">
         <WorkflowGlyph colorSlot={workflow.color_slot} />
         <Tooltip label={workflow.title}>
           <button type="button" className="min-w-0 truncate text-left text-sm font-medium text-fg focus:outline-none" data-testid="workflows-row-name">
@@ -197,11 +243,14 @@ const WorkflowRow = memo(function WorkflowRow({ entry, shownState, names, linked
           </button>
         </Tooltip>
       </span>
+      <span className="flex min-w-0"><WorkflowStateChip state={shownState} /></span>
       <span className={`min-w-0 ${CELL_PROJECTS}`}>
         <ProjectChips projects={projects} linked={linked} />
       </span>
-      <span className={`flex min-w-0 ${CELL_STATE}`}><WorkflowStateChip state={shownState} /></span>
-      <span className={`flex min-w-0 ${CELL_PROGRESS}`}><WorkflowProgressPill summary={summary} stretch /></span>
+      <span className="flex min-w-0"><WorkflowProgressPill counts={liveState.counts} stretch /></span>
+      <span className="flex min-w-0 text-xs" data-testid="workflows-row-activity-cell">
+        <WorkflowActivityCell live={shownState === 'running' ? liveState.live : []} />
+      </span>
       <span className={`min-w-0 truncate text-xs tabular-nums text-fg-tertiary ${CELL_CREATED}`} data-testid="workflows-row-created">
         {formatPublishTime(workflow.created_at)}
       </span>
@@ -213,7 +262,7 @@ const WorkflowRow = memo(function WorkflowRow({ entry, shownState, names, linked
           </span>
         )}
       </span>
-      <span className={`flex items-center ${CELL_CHEVRON}`}>
+      <span className="flex items-center">
         <ChevronRight size={16} className="text-fg-faint/60 transition-colors group-hover/row:text-fg-muted" aria-hidden data-testid="workflows-row-chevron" />
       </span>
     </div>
@@ -387,13 +436,14 @@ export function WorkflowsListBody() {
       {/* The container the columns read their width from: the list, not the window. */}
       <div className="@container flex min-h-0 flex-1 flex-col px-4" data-testid="workflows-columns">
         <div className={`${ROW_GRID} shrink-0 px-[13px] pb-2.5 text-[11px] font-semibold uppercase tracking-wide text-fg-faint`} data-testid="workflows-column-headers">
-          <span className={CELL_NAME}><Trans>Name</Trans></span>
+          <span><Trans>Name</Trans></span>
+          <span><Trans context="workflow list column">State</Trans></span>
           <span className={CELL_PROJECTS}><Trans>Projects</Trans></span>
-          <span className={CELL_STATE}><Trans context="workflow list column">State</Trans></span>
-          <span className={CELL_PROGRESS}><Trans>Progress</Trans></span>
+          <span><Trans>Progress</Trans></span>
+          <span><Trans context="activity column">Activity</Trans></span>
           <span className={CELL_CREATED}><Trans>Created</Trans></span>
           <span className={CELL_DURATION}><Trans context="workflow list column">Duration</Trans></span>
-          <span className={CELL_CHEVRON} aria-hidden />
+          <span aria-hidden />
         </div>
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pb-4" data-testid="workflows-sections">
           {SECTIONS.map(({ state, title, testId, foldKey }) => {

@@ -17,11 +17,20 @@ stops waiting for it.
 **The Workflows page.** Workflows is an item on the app rail, under Usage (Mod+Shift+L). It
 opens on a list of every workflow on every project in four sections: Running, Paused, Draft and
 Finished, each newest first. A section with no workflows is not shown. Each section's heading folds
-it, and the fold is remembered. Each row shows the workflow's name, the projects its tasks are on
-(its home first), its state, its progress, when it was made, and how long it has run. A row opens
-its workflow, and a project chip on it opens that project's board instead (in a Workflows window of
-its own a chip is a plain tag, since that window has no board). When the list is narrower than
-about 1140px, the projects and the run time are left out. The toolbar narrows the list to some projects,
+it, and the fold is remembered. Each row shows the workflow's name, its state, the projects its
+tasks are on (its home first), its progress, its activity, when it was made, and how long it has
+run. A row opens its workflow, and a project chip on it opens that project's board instead (in a
+Workflows window of its own a chip is a plain tag, since that window has no board). When the list
+is narrower than about 1140px, the projects and the run time are left out, and the date it was made
+shows only past about 1550px.
+
+The progress pill has one dot per task: green for done, blue and slowly breathing for an agent
+working, amber for one waiting on you, and grey for a task with nothing running. Past 12 tasks the
+done and the idle tasks become one bar each, and past 8 live agents every kind is one bar sized by
+its share. Its tooltip counts each. **Activity** names the most urgent task of a running workflow,
+in the Agent Monitor's words: a task waiting on you first, the one that has waited longest, with
+an amber clock chip, then a working one. Its tooltip lists every task with an agent running. A
+workflow with no agent running shows a faint dash. The toolbar narrows the list to some projects,
 searches it by name (a match shows even inside a folded section), and holds New workflow. The rail
 item's mark is green while a workflow runs (one whose every working task is paused reads Paused and
 does not count) and amber when a running or paused one has a stalled

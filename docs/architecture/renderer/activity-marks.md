@@ -9,6 +9,8 @@ sources:
   - resource: src/renderer/components/board/useActivityReasonTip.ts
   - resource: src/renderer/components/terminal/TerminalPanel.tsx
   - resource: src/renderer/components/IconSlot.tsx
+  - resource: src/renderer/components/board/ActivityCellContent.tsx
+  - resource: src/renderer/components/workflows/WorkflowProgressPill.tsx
   - resource: src/renderer/utils/icon-registry.ts
   - resource: src/renderer/utils/icon-catalog.ts
 ---
@@ -90,7 +92,7 @@ two-thirds strength, faint in the muted gray. The new bars are soft at 125% and 
 scaling, where their edges land half a pixel off.
 
 The Agent Monitor draws it too, for a paused or queued session: the Paused summary tile, a card's
-state glyph (in `MonitorCard`'s `IconSlot`) and the table's state cell, each at the size of the
+state glyph (in `MonitorCard`'s `IconSlot`) and the table's Activity cell (`ActivityCellContent`), each at the size of the
 marks beside it. The workflow Paused chip and the waiting bar still draw lucide's `CirclePause`,
 because a paused workflow is not a paused agent. The Pause and Resume controls stay lucide too.
 
@@ -233,16 +235,24 @@ reach. Those render every branch through `components/IconSlot.tsx`, a fixed-size
 width with `grow`) all branches share: React reconciles the one span in place across the swap, so the node under the
 pointer survives, and the span absorbs the pointer on the glyph's behalf.
 
-Adopted so far: `StopButtonIcon`, `PauseButtonIcon` and `MonitorCard`'s `StateGlyph`. The
+Adopted so far: `StopButtonIcon`, `PauseButtonIcon`, `MonitorCard`'s `StateGlyph` and
+`ActivityCellContent`, the Activity cell of the Agent Monitor's table and a Workflows row, which
+replaced the table's unwrapped `StateCell` (#1407). The
 Workflows tab in `ViewToggle` was one until #1351 moved Workflows to the app rail, whose item is
 always an `ActivityMark` (`workflow-idle` or `workflow-working`), a mark flip. `StateGlyph` is why the neutralization is scoped
 to the glyph rather than put on the button, since its clickable is a whole card carrying other
 interactive children. It also shows where a tip goes on a slotted mark: the card's `Tooltip` wraps
 the `IconSlot`, which forwards the pointer, focus and `aria-description` props the Tooltip clones
-onto it, because the mark inside takes no pointer and a tip around it would never open. Still
-unwrapped, with the same element-type swap: `MonitorTable`'s `StateCell` (inside `DataTable`'s
-clickable `<tr>`). `TerminalPanel`'s session tab left that list when it moved from a lucide
-spinner and a dot to one `ActivityMark` in every state (#1135): it is a mark flip, like `TaskCard`.
+onto it, because the mark inside takes no pointer and a tip around it would never open.
+`TerminalPanel`'s session tab left the unwrapped list when it moved from a lucide spinner and a
+dot to one `ActivityMark` in every state (#1135): it is a mark flip, like `TaskCard`.
+
+A Workflows progress pill's working dot is not a mark, but it moves beside one, so it keeps the
+marks' clock. `.kng-pill-breathe` (`index.css`) fades the dot to 35% and back over 2800ms, twice
+the shared 1400ms period, so it never beats against a working mark in the same row.
+`WorkflowProgressPill` anchors each animation's `startTime` to 0 on the document timeline, as
+`PrLink` does for its pulse, so every dot in the app breathes in phase and a project switch never
+restarts it. `.no-motion` and `prefers-reduced-motion` stop it with the dot at full strength.
 
 ## Geometry and sizing
 

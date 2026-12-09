@@ -38,6 +38,11 @@ msgid "Active"
 msgstr "作用中"
 
 #: src/renderer/components/monitor/MonitorTable.tsx
+msgctxt "activity column"
+msgid "Activity"
+msgstr ""
+
+#: src/renderer/components/monitor/MonitorTable.tsx
 msgid "Agent"
 msgstr "代理"
 
@@ -56,11 +61,6 @@ msgstr "正在等候你回應的代理，涵蓋檢視範圍內的所有專案"
 #: src/renderer/components/monitor/MonitorToolbar.tsx
 msgid "All projects"
 msgstr "所有專案"
-
-#: src/renderer/components/monitor/monitor-view-model.ts
-#, fuzzy
-msgid "Asking you a question {when}"
-msgstr "正在向您提問 {when}"
 
 #: src/renderer/components/monitor/MonitorTable.tsx
 msgid "Automations"
@@ -100,10 +100,6 @@ msgid "Default"
 msgstr "預設"
 
 #: src/renderer/components/monitor/MonitorTable.tsx
-msgid "Doing now"
-msgstr "目前動作"
-
-#: src/renderer/components/monitor/MonitorTable.tsx
 msgid "Effort"
 msgstr "推理強度"
 
@@ -115,15 +111,9 @@ msgstr "無法載入代理監控"
 msgid "Filter sessions"
 msgstr "篩選工作階段"
 
-#: src/renderer/components/monitor/monitor-view-model.ts
 #: src/renderer/components/monitor/MonitorCard.tsx
-#: src/renderer/components/monitor/MonitorTable.tsx
 msgid "Finished"
 msgstr "已完成"
-
-#: src/renderer/components/monitor/monitor-view-model.ts
-msgid "Finished {when}"
-msgstr "完成於 {when}"
 
 #: src/renderer/components/monitor/MonitorToolbar.tsx
 msgid "Group"
@@ -196,7 +186,6 @@ msgstr "在看板上開啟"
 #: src/renderer/components/monitor/monitor-view-model.ts
 #: src/renderer/components/monitor/MonitorCard.tsx
 #: src/renderer/components/monitor/MonitorSummaryCards.tsx
-#: src/renderer/components/monitor/MonitorTable.tsx
 msgctxt "Agent status"
 msgid "Paused"
 msgstr "已暫停"
@@ -281,23 +270,13 @@ msgstr "表格"
 msgid "Task"
 msgstr "任務"
 
-#: src/renderer/components/monitor/monitor-view-model.ts
-#, fuzzy
-msgid "Waiting for your approval {when}"
-msgstr "等待您核准 {when}"
-
-#: src/renderer/components/monitor/monitor-view-model.ts
-#, fuzzy
-msgid "Waiting on you {when}"
-msgstr "等待您回應 {when}"
-
 #: src/renderer/components/monitor/MonitorCard.tsx
 msgid "Waiting to start"
 msgstr "等候開始"
 
 #: src/renderer/components/monitor/MonitorTable.tsx
-msgid "Whether the agent is working, waiting on you, paused, or finished"
-msgstr "代理正在工作、等待你回應、已暫停或已完成"
+msgid "What the agent is doing, or how long it has waited on you"
+msgstr ""
 
 #: src/renderer/components/monitor/MonitorTable.tsx
 msgid "Whether the column's automations run for the task"

@@ -21,6 +21,26 @@ const MINUTE_MS = 60 * SECOND_MS;
 const HOUR_MS = 60 * MINUTE_MS;
 const DAY_MS = 24 * HOUR_MS;
 
+/**
+ * A wait as one coarse unit: "36m", then whole hours ("8h"), then whole days
+ * ("2d"). Null under a minute, so nothing on the Activity column ever counts
+ * seconds. Rounded down, so a value that ticks once a minute never runs ahead.
+ * Null for a value that is not a number too (a reason's `since` that is missing).
+ */
+export function formatCoarseDuration(milliseconds: number): string | null {
+  if (!(milliseconds >= MINUTE_MS)) return null;
+  if (milliseconds < HOUR_MS) {
+    const minutes = Math.floor(milliseconds / MINUTE_MS);
+    return i18n._(msg`${{ minutes }}m`);
+  }
+  if (milliseconds < DAY_MS) {
+    const hours = Math.floor(milliseconds / HOUR_MS);
+    return i18n._(msg`${{ hours }}h`);
+  }
+  const days = Math.floor(milliseconds / DAY_MS);
+  return i18n._(msg`${{ days }}d`);
+}
+
 /** "9d 9h", "1h 59m", "37m 37s", "5s": the two largest units, a zero second one dropped ("16d", "20m"). */
 export function formatSpan(milliseconds: number): string {
   const totalSeconds = Math.max(0, Math.round(milliseconds / SECOND_MS));

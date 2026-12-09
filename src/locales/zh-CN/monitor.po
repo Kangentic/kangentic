@@ -38,6 +38,11 @@ msgid "Active"
 msgstr "活跃"
 
 #: src/renderer/components/monitor/MonitorTable.tsx
+msgctxt "activity column"
+msgid "Activity"
+msgstr ""
+
+#: src/renderer/components/monitor/MonitorTable.tsx
 msgid "Agent"
 msgstr "智能体"
 
@@ -56,11 +61,6 @@ msgstr "当前视图中所有项目里等待你回复的智能体"
 #: src/renderer/components/monitor/MonitorToolbar.tsx
 msgid "All projects"
 msgstr "所有项目"
-
-#: src/renderer/components/monitor/monitor-view-model.ts
-#, fuzzy
-msgid "Asking you a question {when}"
-msgstr "{when}起向你提问"
 
 #: src/renderer/components/monitor/MonitorTable.tsx
 msgid "Automations"
@@ -100,10 +100,6 @@ msgid "Default"
 msgstr "默认"
 
 #: src/renderer/components/monitor/MonitorTable.tsx
-msgid "Doing now"
-msgstr "当前操作"
-
-#: src/renderer/components/monitor/MonitorTable.tsx
 msgid "Effort"
 msgstr "推理强度"
 
@@ -115,15 +111,9 @@ msgstr "加载智能体监控失败"
 msgid "Filter sessions"
 msgstr "筛选会话"
 
-#: src/renderer/components/monitor/monitor-view-model.ts
 #: src/renderer/components/monitor/MonitorCard.tsx
-#: src/renderer/components/monitor/MonitorTable.tsx
 msgid "Finished"
 msgstr "已完成"
-
-#: src/renderer/components/monitor/monitor-view-model.ts
-msgid "Finished {when}"
-msgstr "完成于 {when}"
 
 #: src/renderer/components/monitor/MonitorToolbar.tsx
 msgid "Group"
@@ -196,7 +186,6 @@ msgstr "在看板上打开"
 #: src/renderer/components/monitor/monitor-view-model.ts
 #: src/renderer/components/monitor/MonitorCard.tsx
 #: src/renderer/components/monitor/MonitorSummaryCards.tsx
-#: src/renderer/components/monitor/MonitorTable.tsx
 msgctxt "Agent status"
 msgid "Paused"
 msgstr "已暂停"
@@ -281,23 +270,13 @@ msgstr "表格"
 msgid "Task"
 msgstr "任务"
 
-#: src/renderer/components/monitor/monitor-view-model.ts
-#, fuzzy
-msgid "Waiting for your approval {when}"
-msgstr "{when}起等待你的批准"
-
-#: src/renderer/components/monitor/monitor-view-model.ts
-#, fuzzy
-msgid "Waiting on you {when}"
-msgstr "{when}起等待你处理"
-
 #: src/renderer/components/monitor/MonitorCard.tsx
 msgid "Waiting to start"
 msgstr "等待启动"
 
 #: src/renderer/components/monitor/MonitorTable.tsx
-msgid "Whether the agent is working, waiting on you, paused, or finished"
-msgstr "智能体是在工作、等待你操作、已暂停还是已完成"
+msgid "What the agent is doing, or how long it has waited on you"
+msgstr ""
 
 #: src/renderer/components/monitor/MonitorTable.tsx
 msgid "Whether the column's automations run for the task"

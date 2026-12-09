@@ -30,19 +30,26 @@ msgid "{blockedCount} blocked"
 msgstr "{blockedCount}개 차단됨"
 
 #: src/renderer/components/workflows/WorkflowsListBody.tsx
+msgid "{count, plural, one {# task running} other {# tasks running}}"
+msgstr ""
+
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
 #, fuzzy
 msgid "{count, plural, one {# workflow} other {# workflows}}"
 msgstr "{count, plural, other {워크플로 #개}}"
+
+#: src/renderer/components/workflows/WorkflowProgressPill.tsx
+msgid "{doneCount} of {taskCount, plural, one {# task} other {# tasks}} done, {workingCount} working"
+msgstr ""
+
+#: src/renderer/components/workflows/WorkflowProgressPill.tsx
+msgid "{doneCount} of {taskCount, plural, one {# task} other {# tasks}} done, {workingCount} working, {needsYouCount} waiting on you"
+msgstr ""
 
 #: src/renderer/components/workflows/workflow-text.ts
 #, fuzzy
 msgid "{doneCount} of {taskCount} done"
 msgstr "{taskCount}개 중 {doneCount}개 완료"
-
-#: src/renderer/components/workflows/WorkflowProgressPill.tsx
-#, fuzzy
-msgid "{doneCount} of {taskCount} tasks done, {workingCount} working"
-msgstr "작업 {taskCount}개 중 {doneCount}개 완료, {workingCount}개 진행 중"
 
 #: src/renderer/components/workflows/workflow-text.ts
 #, fuzzy
@@ -144,6 +151,11 @@ msgstr "프로젝트 정보"
 msgctxt "task activity"
 msgid "Active"
 msgstr "활성"
+
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+msgctxt "activity column"
+msgid "Activity"
+msgstr ""
 
 #: src/renderer/components/workflows/WorkflowCanvas.tsx
 #, fuzzy

@@ -15,7 +15,7 @@
 import { test, expect } from '@playwright/test';
 import { chromium, type Browser, type Locator, type Page } from '@playwright/test';
 import path from 'node:path';
-import { waitForViteReady, gotoVite } from './helpers';
+import { waitForViteReady, gotoVite, computedColor } from './helpers';
 
 test.describe.configure({ mode: 'parallel' });
 
@@ -263,11 +263,13 @@ function singleProjectMonitorPreConfig(): string {
   `;
 }
 
-async function launchWithState(preConfigScript: string): Promise<{ browser: Browser; page: Page }> {
+async function launchWithState(preConfigScript: string, clockTime?: Date): Promise<{ browser: Browser; page: Page }> {
   await waitForViteReady(VITE_URL);
   const browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
   const page = await context.newPage();
+  // A fake clock that still runs in real time, so the app boots as usual and a spec moves it with fastForward.
+  if (clockTime) await page.clock.install({ time: clockTime });
 
   await page.addInitScript({ path: MOCK_SCRIPT });
   await page.addInitScript(preConfigScript);
@@ -626,6 +628,61 @@ test.describe('agent monitor', () => {
       await expect(rowOf('Landing copy pass')).toContainText('Auto (Classifier)');
       // Unset reads as the agent's own default.
       await expect(rowOf('Paused work')).toContainText('Default');
+    } finally {
+      await browser.close();
+    }
+  });
+
+  test('the table\'s Activity column: the mark in the cell, a clock chip only on a wait, columns that step out as it narrows', async () => {
+    // A question asked an hour and a half ago, well inside "1h" whatever the minute clock reads.
+    const { browser, page } = await launchWithState(`${monitorPreConfig()}
+      ${patchMonitorRowsScript({
+        'sess-working': { activity: 'permission', activityReason: { kind: 'permission', since: Date.now() - 5_400_000, waitKind: 'question' } },
+      })}`);
+    try {
+      await openMonitor(page);
+      await page.locator('[data-testid="monitor-layout-table"]').click();
+      const header = (key: string) => page.locator(`th[data-column-key="${key}"]`).first();
+
+      await test.step('one Activity column, with no separate state column', async () => {
+        await expect(header('activity')).toHaveText('Activity');
+        await expect(page.locator('th[data-column-key="state"]')).toHaveCount(0);
+        await expect(page.locator('th[data-column-key="doing"]')).toHaveCount(0);
+      });
+
+      await test.step('a wait names what it waits for, with its mark and an amber clock chip in whole units', async () => {
+        const waiting = (await tableCellOf(page, 'sess-working', 'activity')).locator('[data-testid="monitor-table-activity"]');
+        await expect(waiting).toHaveAttribute('data-activity-state', 'needs-you');
+        await expect(waiting).toContainText('Asking you a question');
+        await expect(waiting.locator('svg[data-mark]')).toHaveAttribute('data-mark', 'agent-question');
+        await expect(waiting.locator('[data-testid="activity-wait-chip"]')).toHaveText('1h');
+        expect(await waiting.locator('[data-testid="activity-wait-chip"]').evaluate((element) => getComputedStyle(element).color))
+          .toBe(await computedColor(page, 'var(--color-attention)'));
+      });
+
+      await test.step('a working agent reads Thinking, and carries no chip', async () => {
+        const working = (await tableCellOf(page, 'sess-other-project', 'activity')).locator('[data-testid="monitor-table-activity"]');
+        await expect(working).toHaveAttribute('data-activity-state', 'working');
+        await expect(working).toContainText('Thinking');
+        await expect(working.locator('[data-testid="activity-wait-chip"]')).toHaveCount(0);
+      });
+
+      await test.step('at 1440 Agent and Effort step out, and Workflow stays', async () => {
+        await page.setViewportSize({ width: 1440, height: 1080 });
+        await expect(header('agent')).toBeHidden();
+        await expect(header('effort')).toBeHidden();
+        await expect(header('workflow')).toBeVisible();
+      });
+
+      await test.step('at the 964 floor only Task, Column, Runtime, Context and Activity remain, and no Activity text is cut', async () => {
+        await page.setViewportSize({ width: 964, height: 700 });
+        for (const key of ['workflow', 'automations', 'model', 'permission']) await expect(header(key)).toBeHidden();
+        for (const key of ['task', 'column', 'runtime', 'context', 'activity']) await expect(header(key)).toBeVisible();
+        const cut = await page.locator('[data-testid="monitor-table-activity"] .truncate').evaluateAll(
+          (spans) => spans.filter((span) => span.scrollWidth > span.clientWidth + 1).map((span) => span.textContent),
+        );
+        expect(cut).toEqual([]);
+      });
     } finally {
       await browser.close();
     }
@@ -2376,6 +2433,113 @@ test.describe('agent monitor: held tasks in the list and the table', () => {
       const terminalCell = await tableCellOf(page, 'sess-command-terminal', 'automations');
       await expect(terminalCell).toHaveText('-');
       await expect(terminalCell.locator('[data-testid="monitor-table-automations-disabled"]')).toHaveCount(0);
+    } finally {
+      await browser.close();
+    }
+  });
+});
+
+test.describe('agent monitor: the Activity line over time and by sort', () => {
+  test('the table\'s Activity cell names a tool after the settle time, ticks on the minute, and sorts waits, working, finished', async () => {
+    test.slow();
+    // One project, so the table is ONE table with ONE sort state. 12:00:05 sits just after a minute
+    // boundary, so a 60s fast-forward crosses exactly one and the 11s settle step crosses none.
+    const { browser, page } = await launchWithState(`${monitorPreConfig()}
+      ${patchMonitorRowsScript({
+        'sess-other-project': { projectId: PROJECT_A, projectName: 'Monitor Alpha' },
+        'sess-command-terminal': { projectId: PROJECT_A, projectName: 'Monitor Alpha' },
+      })}`, new Date('2026-06-01T12:00:05.000Z'));
+    try {
+      await openMonitor(page);
+      await page.locator('[data-testid="monitor-layout-table"]').click();
+      await expect(page.locator('[data-testid="monitor-table-row"]')).toHaveCount(4);
+
+      // From here on the rows carry times read off the page's own (fake) clock: a question asked
+      // 70s before the current minute began, and a session that exited 2 minutes before it (the
+      // minute clock reads whole minutes, so the text is measured from the minute's start).
+      await page.evaluate(() => {
+        const now = Math.floor(Date.now() / 60_000) * 60_000;
+        window.__mockFireMonitorChanged?.((window.__mockMonitorRows ?? []).map((row) => {
+          if (row.sessionId === 'sess-other-project') {
+            return Object.assign({}, row, { activity: 'permission', activityReason: { kind: 'permission', since: now - 70_000, waitKind: 'question' } });
+          }
+          if (row.sessionId === 'sess-paused') {
+            return Object.assign({}, row, { status: 'exited', exitedAt: new Date(now - 120_000).toISOString() });
+          }
+          return row;
+        }));
+      });
+      const cellText = async (sessionId: string) => (await tableCellOf(page, sessionId, 'activity')).locator('[data-testid="monitor-table-activity"]');
+
+      await test.step('a tool reads Thinking first, then its name once it has lasted the settle time', async () => {
+        await page.evaluate(() => (window as unknown as {
+          __mockFireActivity: (id: string, state: string, reason: unknown, projectId: string, taskId: string) => void;
+        }).__mockFireActivity('sess-working', 'thinking', { kind: 'tool', pendingCount: 1, currentTool: 'Bash' }, 'proj-monitor-a', 'task-a'));
+        const working = await cellText('sess-working');
+        await expect(working).toContainText('Thinking');
+        await expect(working).not.toContainText('Running Bash');
+        await page.clock.fastForward(11_000);
+        await expect(working).toContainText('Running Bash');
+      });
+
+      await test.step('a wait chip and "Finished N minutes ago" advance when the clock crosses a minute', async () => {
+        const waiting = await cellText('sess-other-project');
+        const finished = await cellText('sess-paused');
+        await expect(waiting.locator('[data-testid="activity-wait-chip"]')).toHaveText('1m');
+        await expect(finished).toContainText('2 minutes ago');
+        await page.clock.fastForward(60_000);
+        await expect(waiting.locator('[data-testid="activity-wait-chip"]')).toHaveText('2m');
+        await expect(finished).toContainText('3 minutes ago');
+      });
+
+      await test.step('the Activity header sorts a wait above working above finished, and the reverse back down', async () => {
+        const rowOrder = () => page.locator('[data-testid="monitor-table-row"]')
+          .evaluateAll((rows) => rows.map((row) => row.getAttribute('data-row-id') ?? ''));
+        // The monitor lists oldest first, so the working row starts above the wait: the sort has to move it.
+        await expect.poll(async () => { const order = await rowOrder(); return order.indexOf('sess-working') < order.indexOf('sess-other-project'); }).toBe(true);
+        const header = page.locator('th[data-column-key="activity"]');
+        await header.click();
+        await expect(header).toHaveAttribute('aria-sort', 'ascending');
+        await expect.poll(async () => {
+          const order = await rowOrder();
+          return order.indexOf('sess-other-project') < order.indexOf('sess-working') && order.indexOf('sess-working') < order.indexOf('sess-paused');
+        }).toBe(true);
+        await header.click();
+        await expect(header).toHaveAttribute('aria-sort', 'descending');
+        await expect.poll(async () => {
+          const order = await rowOrder();
+          return order.indexOf('sess-paused') < order.indexOf('sess-working') && order.indexOf('sess-working') < order.indexOf('sess-other-project');
+        }).toBe(true);
+      });
+    } finally {
+      await browser.close();
+    }
+  });
+
+  test('the list row prints the Activity line, and a card with no reason carries the line as its glyph tip', async () => {
+    // sess-paused finished five minutes ago: a line only the Activity text can say ("Finished 5
+    // minutes ago"), where the card's own glyph name is the bare "Finished".
+    const { browser, page } = await launchWithState(`${monitorPreConfig()}
+      window.__mockMonitorRows = window.__mockMonitorRows.map(function (row) {
+        return row.sessionId === 'sess-paused'
+          ? Object.assign({}, row, { status: 'exited', exitedAt: new Date(Math.floor(Date.now() / 60000) * 60000 - 300000).toISOString() })
+          : row;
+      });`, new Date('2026-06-01T12:00:05.000Z'));
+    try {
+      await openMonitor(page);
+
+      await test.step('the list row shows the line beside the glyph', async () => {
+        await page.locator('[data-testid="monitor-layout-list"]').click();
+        await expect(monitorCardOf(page, 'sess-working').locator('[data-testid="monitor-row-activity"]')).toContainText('Thinking');
+        await expect(monitorCardOf(page, 'sess-paused').locator('[data-testid="monitor-row-activity"]')).toContainText('Finished 5 minutes ago');
+      });
+
+      await test.step('the card glyph\'s tip is the line when the row has no reason', async () => {
+        await page.locator('[data-testid="monitor-layout-cards"]').click();
+        const glyphSlot = monitorCardOf(page, 'sess-paused').locator('svg[aria-label="Finished"]').locator('xpath=..');
+        await glyphSlot.hover();
+        await expect(page.getByRole('tooltip').filter({ hasText: 'Finished 5 minutes ago' })).toBeVisible();
+      });
     } finally {
       await browser.close();
     }

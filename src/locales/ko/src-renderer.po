@@ -248,6 +248,11 @@ msgstr "{count, plural, other {작업 #개를 완료로 집계함}}"
 msgid "{count, plural, one {Unknown variable: {variableNames}. It will be sent as written.} other {Unknown variables: {variableNames}. They will be sent as written.}}"
 msgstr "{count, plural, other {알 수 없는 변수: {variableNames}. 입력한 그대로 전송됩니다.}}"
 
+#: src/renderer/utils/format-session.ts
+#, fuzzy
+msgid "{days}d"
+msgstr "{days}일"
+
 #: src/renderer/lib/account-toasts.ts
 #, fuzzy
 msgid "{failed, plural, one {# running session could not move.} other {# running sessions could not move.}}"
@@ -275,6 +280,11 @@ msgstr "{failedCount, plural, other {{taskCount, plural, other {작업 #개}}의
 
 #: src/renderer/utils/format-session.ts
 #, fuzzy
+msgid "{hours}h"
+msgstr "{hours}시간"
+
+#: src/renderer/utils/format-session.ts
+#, fuzzy
 msgid "{hours}h {minutes}m"
 msgstr "{hours}시간 {minutes}분"
 
@@ -297,6 +307,11 @@ msgstr "{keptCount, plural, other {\"{taskTitle}\"의 프로세스 #개가 아�
 #, fuzzy
 msgid "{keptCount, plural, one {# process from {taskCount, plural, other {# tasks}} is still running.} other {# processes from {taskCount, plural, other {# tasks}} are still running.}}"
 msgstr "{keptCount, plural, other {{taskCount, plural, other {작업 #개}}의 프로세스 #개가 아직 실행 중입니다.}}"
+
+#: src/renderer/utils/format-session.ts
+#, fuzzy
+msgid "{minutes}m"
+msgstr "{minutes}분"
 
 #: src/renderer/utils/format-session.ts
 #, fuzzy

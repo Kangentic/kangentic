@@ -7928,6 +7928,8 @@ export interface WorkflowAgentSummary {
 
 /** A started workflow's task as its board card shows it: the footer and the lock. */
 export interface WorkflowBoardTask {
+  /** The task's #N ticket number, for the Workflows list's Activity tip ("#31 Asking you a question"). */
+  displayId: number;
   /**
    * The tasks it waits for that are not done, as the footer names them: "#413",
    * or "a task" for one whose project's database would not open.

@@ -83,6 +83,13 @@ interface SeedExtras {
   pausedSessions?: Array<{ taskId: string; suspendedBy: 'user' | 'auto' }>;
   /** The open project's name, which the breadcrumb's first crumb shows. Defaults to kangentic. */
   projectName?: string;
+  /**
+   * A running agent on each of these tasks with its activity, as main's
+   * activity engine reports it: `thinking` works, `permission` waits on a
+   * question asked an hour and a half ago (well inside "1h", so the shared
+   * minute clock's rounding cannot move it).
+   */
+  liveSessions?: Array<{ taskId: string; activity: 'thinking' | 'permission' }>;
 }
 
 function seedScript(seed: Seed, sidebarWidth: number, iconlessColumn: string | null = null, extras: SeedExtras = {}): string {
@@ -144,6 +151,13 @@ function seedScript(seed: Seed, sidebarWidth: number, iconlessColumn: string | n
        id: 'paused-${taskId}', taskId: '${taskId}', projectId: '${PROJECT_ID}',
        pid: null, status: 'suspended', suspendedBy: '${suspendedBy}', shell: 'bash', cwd: '/mock/kangentic', startedAt: seededAt, exitCode: null,
      });`).join('\n');
+  const liveSessions = (extras.liveSessions ?? []).map(({ taskId, activity }) =>
+    `state.sessions.push({
+       id: 'live-${taskId}', taskId: '${taskId}', projectId: '${PROJECT_ID}',
+       pid: 9500, status: 'running', shell: 'bash', cwd: '/mock/kangentic', startedAt: seededAt, exitCode: null,
+     });
+     state.activityCache['live-${taskId}'] = '${activity}';
+     ${activity === 'permission' ? `state.activityReasonCache['live-${taskId}'] = { kind: 'permission', since: Date.now() - 5400000, waitKind: 'question' };` : ''}`).join('\n');
   const outsideTasks = extras.outsideTasks
     ? `[[1208, 'Fix the release notes link', 3], [1209, 'Bump the protocol', 6], [1212, 'Tidy the changelog', 0]].forEach(function (row, index) {
          state.tasks.push({
@@ -193,6 +207,7 @@ function seedScript(seed: Seed, sidebarWidth: number, iconlessColumn: string | n
       ${outsideTasks}
       ${sessionSeed}
       ${pausedSessions}
+      ${liveSessions}
       return { currentProjectId: '${PROJECT_ID}' };
     });
   `;
@@ -211,6 +226,7 @@ async function launch(seed: Seed, options: { width?: number; sidebarWidth?: numb
     sendBackOnlyLane: options.sendBackOnlyLane,
     pausedSessions: options.pausedSessions,
     projectName: options.projectName,
+    liveSessions: options.liveSessions,
   }));
   await gotoVite(page, VITE_URL);
   await page.locator('[data-swimlane-name="To Do"]').waitFor({ state: 'visible', timeout: 15000 });
@@ -292,7 +308,10 @@ test.describe('Workflows header', () => {
   // mark" is asserted by workflows-canvas.spec.ts 'draws a workflow's cards'.
 
   test('a running workflow shows Running, its progress, and pauses and resumes in place', async () => {
-    const { browser, page } = await launch('running');
+    // #414 (Executing) has an agent working and #413 (Merge) one asking a question.
+    const { browser, page } = await launch('running', {
+      liveSessions: [{ taskId: 't414', activity: 'thinking' }, { taskId: 't413', activity: 'permission' }],
+    });
     try {
       await expect(byTestId(page, 'workflow-name')).toContainText('Usage budgets');
       await expect(byTestId(page, 'workflow-pause')).toHaveAttribute('aria-label', 'Running. Pause workflow');
@@ -304,16 +323,23 @@ test.describe('Workflows header', () => {
       await expect(byTestId(page, 'workflow-delete')).toHaveAccessibleName('Delete workflow');
       await page.keyboard.press('Escape');
       await expect(byTestId(page, 'workflow-name-menu')).toHaveCount(0);
-      // Two done, two working, five waiting: one bar per task.
+      // Two done, one agent working, one waiting on you, five with nothing
+      // running: one dot per task, each from its task's live session.
       const pill = byTestId(page, 'workflow-progress-pill');
       await expect(byTestId(page, 'workflow-progress-count')).toHaveText('2/9');
-      await expect(pill).toHaveAccessibleName('2 of 9 tasks done, 2 working');
+      await expect(pill).toHaveAccessibleName('2 of 9 tasks done, 1 working, 1 waiting on you');
       await expect(pill.locator('i[data-bar="done"]')).toHaveCount(2);
-      await expect(pill.locator('i[data-bar="working"]')).toHaveCount(2);
-      await expect(pill.locator('i[data-bar="waiting"]')).toHaveCount(5);
-      // The done bar is the active (green) token, as the list row draws it.
+      await expect(pill.locator('i[data-bar="working"]')).toHaveCount(1);
+      await expect(pill.locator('i[data-bar="needs-you"]')).toHaveCount(1);
+      await expect(pill.locator('i[data-bar="idle"]')).toHaveCount(5);
+      // Done is the active (green) token and a wait the attention (amber) one, as the list row draws them.
       expect(await pill.locator('i[data-bar="done"]').first().evaluate((element) => getComputedStyle(element).backgroundColor))
         .toBe(await computedColor(page, 'var(--color-active)'));
+      expect(await pill.locator('i[data-bar="needs-you"]').evaluate((element) => getComputedStyle(element).backgroundColor))
+        .toBe(await computedColor(page, 'var(--color-attention)'));
+      // The working dot breathes, anchored to the document timeline so every one is in phase.
+      expect(await pill.locator('i[data-bar="working"]').evaluate((element) => element.getAnimations().map((animation) => animation.startTime)))
+        .toEqual([0]);
 
       const lifecycleBox = await byTestId(page, 'workflow-pause').boundingBox();
       const pillBox = await pill.boundingBox();
@@ -329,6 +355,29 @@ test.describe('Workflows header', () => {
       await expect(byTestId(page, 'workflow-resume')).toHaveAccessibleName('Resume');
       await byTestId(page, 'workflow-resume').click();
       await expect(byTestId(page, 'workflow-pause')).toBeVisible();
+    } finally {
+      await browser.close();
+    }
+  });
+
+  test('the list row\'s Activity names the task waiting on you, with every running task in its tip', async () => {
+    const { browser, page } = await launch('running', {
+      liveSessions: [{ taskId: 't414', activity: 'thinking' }, { taskId: 't413', activity: 'permission' }],
+    });
+    try {
+      await byTestId(page, 'workflows-back').click();
+      const activity = workflowRow(page, 'Usage budgets').locator('[data-testid="workflows-row-activity"]');
+      // The wait comes before the working task, in amber, with its clock chip in whole hours.
+      await expect(activity).toHaveAttribute('data-activity-state', 'needs-you');
+      await expect(activity).toContainText('Asking you a question');
+      await expect(activity.locator('[data-testid="activity-wait-chip"]')).toHaveText('1h');
+      // The tip lists both running tasks, the wait first.
+      await expect(activity).toHaveAccessibleDescription(/2 tasks running/);
+      await activity.hover();
+      const tipRows = page.locator('[data-tooltip-row]');
+      await expect(tipRows).toHaveCount(2);
+      await expect(tipRows.nth(0)).toContainText('#413 Asking you a question for 1h');
+      await expect(tipRows.nth(1)).toContainText('#414 Thinking');
     } finally {
       await browser.close();
     }
@@ -735,6 +784,11 @@ test.describe('Workflows header', () => {
         await expect(page.locator('[data-testid="workflows-paused"] [data-testid="workflows-row-name"]')).toHaveText(['Usage budgets']);
         await expect(byTestId(page, 'workflows-running')).toHaveCount(0);
         await expect(workflowRow(page, 'Usage budgets').locator('[data-testid="workflow-state-chip"]')).toHaveAttribute('data-state', 'paused');
+        // Shown Paused, the row is not shown running, so its Activity is the faint dash and no line.
+        const activity = workflowRow(page, 'Usage budgets').locator('[data-testid="workflows-row-activity"]');
+        await expect(activity).toHaveAttribute('data-activity-state', 'none');
+        await expect(activity).toHaveText('-');
+        await expect(activity.locator('svg')).toHaveCount(0);
       });
       await test.step('Resume wakes both agents, and the workflow reads Running again', async () => {
         await workflowRow(page, 'Usage budgets').locator('[data-testid="workflows-row-name"]').click();

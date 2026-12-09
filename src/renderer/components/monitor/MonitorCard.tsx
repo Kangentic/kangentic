@@ -42,7 +42,9 @@ import { stripMarkdown } from '../../utils/strip-markdown';
 import { useConfigStore } from '../../stores/config-store';
 import { useSessionStore } from '../../stores/session-store';
 import { commandTerminalBrowserOwner } from '../../../shared/browser/browser-owner';
-import { bucketOf, formatMonitorStatus, monitorActivityMark, monitorSlotKind, needsUser } from './monitor-view-model';
+import { ActivityCellContent } from '../board/ActivityCellContent';
+import { bucketOf, monitorActivityMark, monitorSlotKind, needsUser } from './monitor-view-model';
+import { useMonitorActivityLine } from './useMonitorActivityLine';
 
 /**
  * One agent session, rendered as the board's task card.
@@ -147,15 +149,29 @@ function StateGlyph({ row, variant }: { row: MonitorSessionRow; variant: 'card' 
   if (!content) return null;
   const slot = <IconSlot size={16} className="shrink-0">{content.glyph}</IconSlot>;
   if (variant === 'row') return slot;
+  return <CardStateTip row={row} reasonText={reasonText} name={content.name}>{slot}</CardStateTip>;
+}
+
+/**
+ * The card glyph's tip. Its own component so that only the card asks for the
+ * Activity line: the list row prints that line beside the glyph already.
+ */
+function CardStateTip({ row, reasonText, name, children }: {
+  row: MonitorSessionRow;
+  reasonText: string;
+  name: string;
+  children: React.ReactElement;
+}) {
+  const { line } = useMonitorActivityLine(row);
   // A stopped card has no tip, as on the board: an empty label holds it shut.
-  const tip = isStoppedReason(row.activityReason) ? '' : row.activityReason ? reasonText : formatMonitorStatus(row);
+  const tip = isStoppedReason(row.activityReason) ? '' : row.activityReason ? reasonText : line.tipText;
   return (
     <Tooltip
       label={tip}
       icon={row.activityReason ? activityReasonIcon(row.activityReason) : undefined}
-      describe={tip !== content.name}
+      describe={tip !== name}
     >
-      {slot}
+      {children}
     </Tooltip>
   );
 }
@@ -354,7 +370,7 @@ function AutomationsPausedSlice({ className }: { className: string }) {
  * 11px time centered beside 12px text rode visibly above it.
  */
 function MonitorDenseCard({ row, onOpen, onContextMenu, hideProject = false }: MonitorCardProps) {
-  const activityLine = formatMonitorStatus(row);
+  const { line, now } = useMonitorActivityLine(row);
   const showTaskNumbers = useConfigStore((state) => state.config.showTaskNumbers);
   const handleContextMenu = useCardContextMenu(row, onContextMenu);
   return (
@@ -384,9 +400,9 @@ function MonitorDenseCard({ row, onOpen, onContextMenu, hideProject = false }: M
           <TicketNumber displayId={row.displayId} testId="monitor-row-display-id" className="select-text" />
         )}
         <span className="flex-1" />
-        <span className="inline-flex items-baseline gap-2 min-w-0" data-testid="monitor-row-activity">
-          <span className={`text-xs truncate min-w-0 max-w-[30ch] select-text ${needsUser(row) ? 'text-attention' : 'text-fg-faint'}`}>
-            {activityLine}
+        <span className="inline-flex items-center gap-2 min-w-0" data-testid="monitor-row-activity">
+          <span className="text-xs min-w-0 max-w-[36ch]">
+            <ActivityCellContent line={line} now={now} showMark={false} />
           </span>
           {row.status !== 'exited' && (
             <ElapsedTime startedAt={row.startedAt} className="shrink-0 tabular-nums text-[11px] text-fg-faint" />

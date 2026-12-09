@@ -11,12 +11,10 @@
 import { i18n, type MessageDescriptor } from '@lingui/core';
 import { msg } from '@lingui/core/runtime-macro';
 import { isActive, requiresUserInteraction } from '../../../shared/activity-engine/activity-state';
-import { formatActivityReasonText } from '../board/activity-reason-text';
-import { agentActivityMark, type AgentWaitKind } from '../board/agent-wait';
-import { formatRelativeTime } from '../../lib/datetime';
+import { activityLineSortValue, type ActivityLineInput } from '../board/activity-line';
+import { agentActivityMark } from '../board/agent-wait';
 import type { ActivityMarkName } from '../ActivityMark';
 import type {
-  ActivityReason,
   MonitorSessionRow,
   MonitorStateBucket,
   MonitorView,
@@ -64,11 +62,18 @@ export function bucketLabel(bucket: MonitorStateBucket): string {
  * waiting on the user or working. The two extra buckets here come from session
  * STATUS rather than activity: suspended/queued sessions are parked ("idle"), and
  * exited ones are "finished".
+ *
+ * It agrees with the Activity column (`activityLine`) on the one wait that is
+ * not a wait: an agent ending its own call (a move or a pause it made) is
+ * about to end its session, so its row stays working rather than amber.
  */
 export function bucketOf(row: MonitorSessionRow): MonitorStateBucket {
   if (row.status === 'exited') return 'finished';
   if (row.status === 'suspended' || row.status === 'queued') return 'idle';
-  return requiresUserInteraction(row.activity ?? undefined) ? 'needs-you' : 'working';
+  if (!requiresUserInteraction(row.activity ?? undefined)) return 'working';
+  // activity-state-ok: reads the reason's own kind to take its inOwnCall field.
+  if (row.activityReason?.kind === 'idle' && row.activityReason.inOwnCall) return 'working';
+  return 'needs-you';
 }
 
 /**
@@ -156,58 +161,31 @@ function hasDescription(row: MonitorSessionRow): boolean {
   return typeof row.description === 'string' && row.description.length > 0;
 }
 
-/**
- * Label for a permission wait's `since` line, by what the wait is for.
- *
- * Plain `idle` is deliberately UNLABELLED: the amber tone, the envelope, and the
- * "Needs you" section header already say idle three times before any word does,
- * so the pill just reports when ("9 minutes ago"). A wait keeps its label because
- * it says something the colour cannot: the agent asked a question or wants an
- * approval, not merely finished. A wait whose agent did not report its kind
- * says only that it waits on you.
- *
- * Each entry is the whole line around the relative time ("Asking you a question
- * 2 minutes ago"), one message, so a language can put the time where it reads.
- */
-const WAIT_PHRASES: Record<AgentWaitKind, (when: string) => string> = {
-  question: (when) => i18n._(msg`Asking you a question ${{ when }}`),
-  approval: (when) => i18n._(msg`Waiting for your approval ${{ when }}`),
-  unknown: (when) => i18n._(msg`Waiting on you ${{ when }}`),
-};
-
-/** The kind of wait a `since`-carrying reason is, or null for a finished turn. */
-function sinceReasonWaitKind(reason: Extract<ActivityReason, { since: number }>): AgentWaitKind | null {
-  // activity-state-ok: reads the reason's own kind to name the wait it is, not a bucket.
-  return reason.kind === 'permission' ? reason.waitKind ?? 'unknown' : null;
+/** A row's input to the shared Activity line (`activityLine`). */
+export function monitorLineInput(
+  row: MonitorSessionRow,
+  reasonStartedAt: number | null,
+  reasonSettled: boolean,
+): ActivityLineInput {
+  return {
+    status: row.status,
+    activity: row.activity,
+    reason: row.activityReason,
+    suspendedBy: row.suspendedBy,
+    exitedAt: row.exitedAt,
+    isCommandTerminal: row.isCommandTerminal,
+    reasonStartedAt,
+    reasonSettled,
+  };
 }
 
 /**
- * The row's "doing now" text.
- *
- * Where the engine gives us a `since` instant, this reports WHEN the agent
- * entered the state ("Idle 2 minutes ago") rather than a live-counting duration
- * ("Idle for 2m 0s"). A ticking counter draws the eye to whichever row happens to
- * be incrementing, which is noise on a screen whose whole job is to show you the
- * one row that needs you; a settled "2 minutes ago" reads at a glance and reuses
- * the relative-time format the rest of the app already speaks.
- *
- * Reason variants with no `since` (a running tool, subagents, a background shell)
- * are not durations at all, so they keep the engine's own phrasing.
+ * The Activity column's sort value: by state (waiting on you, working, paused,
+ * queued, finished), and within a wait the oldest first. It builds no text, since
+ * the table calls it twice per comparison.
  */
-export function formatMonitorStatus(row: MonitorSessionRow): string {
-  const reason = row.activityReason;
-  if (reason && 'since' in reason) {
-    const waitKind = sinceReasonWaitKind(reason);
-    const when = formatRelativeTime(reason.since);
-    return waitKind ? WAIT_PHRASES[waitKind](when) : when;
-  }
-  if (reason) return formatActivityReasonText(reason);
-  if (row.status === 'exited') {
-    if (!row.exitedAt) return i18n._(msg`Finished`);
-    const when = formatRelativeTime(row.exitedAt);
-    return i18n._(msg`Finished ${{ when }}`).trim();
-  }
-  return '';
+export function monitorActivitySortValue(row: MonitorSessionRow): number {
+  return activityLineSortValue(monitorLineInput(row, null, false));
 }
 
 /** True when the agent is actively working, for the green-spinner affordance. */

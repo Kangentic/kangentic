@@ -30,19 +30,26 @@ msgid "{blockedCount} blocked"
 msgstr "{blockedCount} bloqueadas"
 
 #: src/renderer/components/workflows/WorkflowsListBody.tsx
+msgid "{count, plural, one {# task running} other {# tasks running}}"
+msgstr ""
+
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
 #, fuzzy
 msgid "{count, plural, one {# workflow} other {# workflows}}"
 msgstr "{count, plural, one {# flujo de trabajo} other {# flujos de trabajo}}"
+
+#: src/renderer/components/workflows/WorkflowProgressPill.tsx
+msgid "{doneCount} of {taskCount, plural, one {# task} other {# tasks}} done, {workingCount} working"
+msgstr ""
+
+#: src/renderer/components/workflows/WorkflowProgressPill.tsx
+msgid "{doneCount} of {taskCount, plural, one {# task} other {# tasks}} done, {workingCount} working, {needsYouCount} waiting on you"
+msgstr ""
 
 #: src/renderer/components/workflows/workflow-text.ts
 #, fuzzy
 msgid "{doneCount} of {taskCount} done"
 msgstr "{doneCount} de {taskCount} completadas"
-
-#: src/renderer/components/workflows/WorkflowProgressPill.tsx
-#, fuzzy
-msgid "{doneCount} of {taskCount} tasks done, {workingCount} working"
-msgstr "{doneCount} de {taskCount} tareas completadas, {workingCount} en curso"
 
 #: src/renderer/components/workflows/workflow-text.ts
 #, fuzzy
@@ -144,6 +151,11 @@ msgstr "Acerca del proyecto"
 msgctxt "task activity"
 msgid "Active"
 msgstr "Activa"
+
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+msgctxt "activity column"
+msgid "Activity"
+msgstr ""
 
 #: src/renderer/components/workflows/WorkflowCanvas.tsx
 #, fuzzy

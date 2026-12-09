@@ -248,6 +248,11 @@ msgstr "{count, plural, one {Jako dokončená byla započítána # úloha} few {
 msgid "{count, plural, one {Unknown variable: {variableNames}. It will be sent as written.} other {Unknown variables: {variableNames}. They will be sent as written.}}"
 msgstr "{count, plural, one {Neznámá proměnná: {variableNames}. Bude odeslána tak, jak je napsána.} few {Neznámé proměnné: {variableNames}. Budou odeslány tak, jak jsou napsány.} many {Neznámé proměnné: {variableNames}. Budou odeslány tak, jak jsou napsány.} other {Neznámé proměnné: {variableNames}. Budou odeslány tak, jak jsou napsány.}}"
 
+#: src/renderer/utils/format-session.ts
+#, fuzzy
+msgid "{days}d"
+msgstr "{days} d"
+
 #: src/renderer/lib/account-toasts.ts
 #, fuzzy
 msgid "{failed, plural, one {# running session could not move.} other {# running sessions could not move.}}"
@@ -275,6 +280,11 @@ msgstr "{failedCount, plural, one {Nepodařilo se zastavit # proces z {taskCount
 
 #: src/renderer/utils/format-session.ts
 #, fuzzy
+msgid "{hours}h"
+msgstr "{hours} h"
+
+#: src/renderer/utils/format-session.ts
+#, fuzzy
 msgid "{hours}h {minutes}m"
 msgstr "{hours} h {minutes} min"
 
@@ -297,6 +307,11 @@ msgstr "{keptCount, plural, one {# proces z úlohy „{taskTitle}“ stále bě�
 #, fuzzy
 msgid "{keptCount, plural, one {# process from {taskCount, plural, other {# tasks}} is still running.} other {# processes from {taskCount, plural, other {# tasks}} are still running.}}"
 msgstr "{keptCount, plural, one {# proces z {taskCount, plural, one {# úlohy} few {# úloh} many {# úlohy} other {# úloh}} stále běží.} few {# procesy z {taskCount, plural, one {# úlohy} few {# úloh} many {# úlohy} other {# úloh}} stále běží.} many {# procesu z {taskCount, plural, one {# úlohy} few {# úloh} many {# úlohy} other {# úloh}} stále běží.} other {# procesů z {taskCount, plural, one {# úlohy} few {# úloh} many {# úlohy} other {# úloh}} stále běží.}}"
+
+#: src/renderer/utils/format-session.ts
+#, fuzzy
+msgid "{minutes}m"
+msgstr "{minutes} min"
 
 #: src/renderer/utils/format-session.ts
 #, fuzzy

@@ -210,43 +210,70 @@ test('a project chip leaves the page for that project\'s board, and the rest of 
     // A press on the row outside its chips opens the workflow, not a board.
     await openWorkflowsPage(page);
     const row = workflowRow(page, 'Harden the API');
-    const createdBox = await row.locator('[data-testid="workflows-row-created"]').boundingBox();
-    if (!createdBox || createdBox.width === 0) throw new Error('the Created cell is not laid out');
-    await page.mouse.click(createdBox.x + createdBox.width / 2, createdBox.y + createdBox.height / 2);
+    const activityBox = await row.locator('[data-testid="workflows-row-activity-cell"]').boundingBox();
+    if (!activityBox || activityBox.width === 0) throw new Error('the Activity cell is not laid out');
+    await page.mouse.click(activityBox.x + activityBox.width / 2, activityBox.y + activityBox.height / 2);
     await expect(page.locator('[data-testid="workflow-name-text"]')).toHaveText('Harden the API');
   } finally {
     await browser.close();
   }
 });
 
-test('the columns follow the list\'s width: wide gaps past 1440, Progress first and no Projects when narrow', async () => {
-  // The list is a container: full from 1140px of list, wide from 1350px. The rail and the
-  // page's padding take the rest of the window, so 1300 is full, 2000 wide and 1100 narrow.
+test('the columns follow the list\'s width in one order: Created only when wide, no Projects when narrow', async () => {
+  // The list is a container: full from 1140px of list, wide from 1550px. The rail and the
+  // page's padding take the rest of the window, so 1300 and 1440 are full, 2000 wide and 1100 narrow.
   const { browser, page } = await launch();
   try {
     await openWorkflowsPage(page);
     const columnGap = () => page.locator('[data-testid="workflows-column-headers"]').evaluate((element) => parseFloat(getComputedStyle(element).columnGap));
-    const projectsShown = () => workflowRow(page, 'Harden the API').locator('[data-testid="workflows-row-projects"]').isVisible();
+    const row = workflowRow(page, 'Harden the API');
+    const projectsShown = () => row.locator('[data-testid="workflows-row-projects"]').isVisible();
+    const createdShown = () => row.locator('[data-testid="workflows-row-created"]').isVisible();
+    /** The left edge of each named cell of the row, read in one pass, in the order given. */
+    const leftEdges = (testIds: string[]) => row.evaluate((element, ids) => ids.map((id) => {
+      const cell = element.querySelector(`[data-testid="${id}"]`);
+      return cell ? cell.getBoundingClientRect().left : Number.NaN;
+    }), testIds);
+    const isAscending = (values: number[]) => values.every((value, index) => index === 0 || value > values[index - 1]);
+    /**
+     * How far the pill passes its grid cell's right edge with a three-digit count
+     * ("120/150", the widest a real workflow reaches) written into it: the
+     * Progress column has to hold the pill's fixed track plus that count.
+     */
+    const progressOverflow = () => row.locator('[data-testid="workflow-progress-pill"]').evaluate((pill) => {
+      const count = pill.querySelector('[data-testid="workflow-progress-count"]');
+      const cell = pill.parentElement;
+      if (!count || !cell) return Number.NaN;
+      const original = count.textContent;
+      count.textContent = '120/150';
+      const overflow = pill.getBoundingClientRect().right - cell.getBoundingClientRect().right;
+      count.textContent = original;
+      return overflow;
+    });
 
-    await test.step('at 1300 the full layout: 16px gaps, Projects and Duration shown, State before Progress', async () => {
+    await test.step('at 1300 the full layout: 16px gaps, Name, State, Projects, Progress, Activity, Duration', async () => {
       await page.setViewportSize({ width: 1300, height: 950 });
       await expect.poll(columnGap).toBe(16);
       expect(await projectsShown()).toBe(true);
-      const row = workflowRow(page, 'Harden the API');
-      const stateBox = await row.locator('[data-testid="workflow-state-chip"]').boundingBox();
-      const progressBox = await row.locator('[data-testid="workflow-progress-pill"]').boundingBox();
-      expect(stateBox && progressBox && stateBox.x < progressBox.x).toBe(true);
+      expect(await createdShown()).toBe(false);
+      expect(isAscending(await leftEdges([
+        'workflows-row-name', 'workflow-state-chip', 'workflows-row-projects', 'workflow-progress-pill', 'workflows-row-activity-cell', 'workflows-row-duration',
+      ]))).toBe(true);
+      expect(await progressOverflow()).toBeLessThanOrEqual(0.5);
     });
 
     await test.step('at 1440, the width the list was signed off at, still the full layout', async () => {
       await page.setViewportSize({ width: 1440, height: 950 });
       await expect.poll(columnGap).toBe(16);
       expect(await projectsShown()).toBe(true);
+      expect(await createdShown()).toBe(false);
     });
 
-    await test.step('at 2000 the gaps grow to 40px and the progress pills fill one shared width', async () => {
+    await test.step('at 2000 the gaps grow to 24px, Created shows, and the progress pills fill one shared width', async () => {
       await page.setViewportSize({ width: 2000, height: 950 });
-      await expect.poll(columnGap).toBe(40);
+      await expect.poll(columnGap).toBe(24);
+      await expect.poll(createdShown).toBe(true);
+      expect(isAscending(await leftEdges(['workflows-row-activity-cell', 'workflows-row-created', 'workflows-row-duration']))).toBe(true);
       const widths = await page.locator('[data-testid="workflows-row"] [data-testid="workflow-progress-pill"]').evaluateAll(
         (pills) => pills.map((pill) => pill.getBoundingClientRect().width),
       );
@@ -254,14 +281,19 @@ test('the columns follow the list\'s width: wide gaps past 1440, Progress first 
       for (const width of widths) expect(Math.abs(width - widths[0])).toBeLessThan(2);
     });
 
-    await test.step('narrow, as the detached window can be, Projects goes and Progress comes before State', async () => {
+    await test.step('narrow, as the detached window can be, Projects and Duration go and the order holds', async () => {
       await page.setViewportSize({ width: 1100, height: 950 });
       await expect.poll(projectsShown).toBe(false);
       await expect(workflowRow(page, 'Ship invoices').locator('[data-testid="workflows-row-duration"]')).toBeHidden();
-      const row = workflowRow(page, 'Harden the API');
-      const stateBox = await row.locator('[data-testid="workflow-state-chip"]').boundingBox();
-      const progressBox = await row.locator('[data-testid="workflow-progress-pill"]').boundingBox();
-      expect(stateBox && progressBox && progressBox.x < stateBox.x).toBe(true);
+      expect(isAscending(await leftEdges([
+        'workflows-row-name', 'workflow-state-chip', 'workflow-progress-pill', 'workflows-row-activity-cell',
+      ]))).toBe(true);
+      expect(await progressOverflow()).toBeLessThanOrEqual(0.5);
+    });
+
+    await test.step('a workflow with no agent running, and a finished one, show a faint dash for Activity', async () => {
+      await expect(row.locator('[data-testid="workflows-row-activity"]')).toHaveText('-');
+      await expect(workflowRow(page, 'Ship invoices').locator('[data-testid="workflows-row-activity"]')).toHaveText('-');
     });
   } finally {
     await browser.close();
