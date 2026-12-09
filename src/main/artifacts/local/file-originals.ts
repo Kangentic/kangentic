@@ -63,6 +63,10 @@ const PAGE_STYLE = [
   '.center{display:flex;justify-content:center}',
   'img,video{max-width:100%;height:auto;display:block}',
   'embed{width:100%;height:100vh;border:0}',
+  // A video fits the frame whole, letterboxed, so its controls never sit below the fold.
+  '.media{height:100vh;display:flex;align-items:center;justify-content:center;background:#000}',
+  '.media video{max-width:100%;max-height:100vh;width:auto;height:auto}',
+  '.media .card{background:#fff}',
   'audio{width:min(560px,100%);margin:48px auto;display:block}',
   '.link{padding:48px;color:#333}',
   '.text{margin:0;padding:24px;font:13px/1.5 ui-monospace,"Cascadia Code",Consolas,monospace;white-space:pre-wrap;word-break:break-word;tab-size:4}',
@@ -335,7 +339,7 @@ function browserDrawnPage(extension: string, kept: string, title: string, size: 
     return { kind: 'image', body: `<div class="center">${playable(`<img src="${source}" alt="" decoding="async" onerror="${SHOW_CARD}">`, title, size)}</div>` };
   }
   if (VIDEO_EXTENSIONS.has(extension)) {
-    return { kind: 'video', body: playable(`<video src="${source}" controls preload="metadata" onerror="${SHOW_CARD}"></video>`, title, size) };
+    return { kind: 'video', body: `<div class="media">${playable(`<video src="${source}" controls preload="metadata" onerror="${SHOW_CARD}"></video>`, title, size)}</div>` };
   }
   if (AUDIO_EXTENSIONS.has(extension)) {
     return { kind: 'audio', body: playable(`<audio src="${source}" controls preload="metadata" onerror="${SHOW_CARD}"></audio>`, title, size) };
