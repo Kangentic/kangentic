@@ -1,6 +1,7 @@
 /**
  * E2E coverage: an agent saves a canvas through MCP, and the task window's
- * Artifacts view shows it (#1370).
+ * Artifacts view shows it; a note sent from the view reaches the agent's PTY,
+ * and the agent's next save moves the view to v2 (#1370).
  *
  * The wiring only this tier has, all of it at once: `kangentic_artifact_save`
  * called over the app's real MCP server as the task's own agent (no taskId, so
@@ -21,7 +22,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type { ElectronApplication, Page } from '@playwright/test';
 import { test, expect } from './shared-app';
-import { createTask, getSwimlaneIds, getTaskIdByTitle, moveTaskIpc } from './helpers';
+import { createTask, getSwimlaneIds, getTaskIdByTitle, moveTaskIpc, waitForTaskScrollback } from './helpers';
 import { ARTIFACT_VIEWER_PARTITION } from '../../src/shared/artifact-viewer-protocol';
 import type { Session } from '../../src/shared/types';
 
@@ -97,7 +98,7 @@ async function drawnBoard(electronApp: ElectronApplication): Promise<DrawnBoard 
 }
 
 test.describe('Local artifacts', () => {
-  test('a canvas an agent saves shows in the open Artifacts view as v1', async ({ freshProject, sharedApp }) => {
+  test('a canvas an agent saves shows in the open Artifacts view as v1, and a note brings v2', async ({ freshProject, sharedApp }) => {
     const { page, tmpDir } = freshProject;
     const sourceDir = fs.mkdtempSync(path.join(os.tmpdir(), 'kng-e2e-artifact-'));
     let client: Client | null = null;
@@ -131,6 +132,26 @@ test.describe('Local artifacts', () => {
         return board && { version: board.version, heading: board.heading, grown: board.frameHeight >= BOARD_CONTENT_HEIGHT };
       }, { timeout: 15_000, intervals: [100, 250, 500] }).toEqual({ version: 'v1', heading: 'First draft', grown: true });
       await expect(dialog.locator('[data-testid="artifact-viewer-failure"]')).toHaveCount(0);
+
+      // A note sent from the view reaches the task's own agent through its PTY, which echoes it.
+      const note = `Make the header blue ${runId}`;
+      const field = dialog.locator('[data-testid="artifact-notes-input"]');
+      await field.fill(note);
+      await field.press('Control+Enter');
+      await expect(field).toHaveValue('');
+      await waitForTaskScrollback(page, taskId, note);
+
+      // The agent answers with its next save, and the open view moves to v2 on the push.
+      const saved = JSON.stringify(result.content).match(/artifact ([A-Za-z0-9_-]+)\)/);
+      expect(saved, JSON.stringify(result.content)).not.toBeNull();
+      writeCanvas(sourceDir, 'Second draft');
+      const second = await client.callTool({ name: 'kangentic_artifact_save', arguments: { path: sourceDir, artifactId: saved?.[1] } });
+      expect(second.isError === true, JSON.stringify(second.content)).toBe(false);
+      await expect(dialog.locator('[data-testid="artifact-version-chip"]')).toContainText('v2');
+      await expect.poll(async () => {
+        const board = await drawnBoard(sharedApp.app);
+        return board && { version: board.version, heading: board.heading };
+      }, { timeout: 15_000, intervals: [100, 250, 500] }).toEqual({ version: 'v2', heading: 'Second draft' });
     } finally {
       await client?.close();
       fs.rmSync(sourceDir, { recursive: true, force: true });
