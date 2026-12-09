@@ -11,6 +11,13 @@ import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import { guardConsoleInput, releaseConsoleInput, writeToExitedConsole } from '../../src/main/pty/spawn/exited-console-input';
 
+/** A console input shaped like node-pty's real one, a `net.Socket`: an 'error' with no listener throws. */
+class FakeInputSocket extends EventEmitter {
+  writable = true;
+  destroyed = false;
+  write(_data: string): boolean { return true; }
+}
+
 function fakeTerminal(input: { writable?: boolean; destroyed?: boolean; throws?: boolean } = {}) {
   const write = vi.fn((_data: string) => {
     if (input.throws) throw new Error('EPIPE');
@@ -45,11 +52,6 @@ describe('writeToExitedConsole', () => {
   it('listens for a late write error on the pipe, which node-pty leaves unheard', () => {
     // A real socket: an 'error' emitted with no listener throws, which in the
     // pty host would end every PTY it holds. Red without the listener.
-    class FakeInputSocket extends EventEmitter {
-      writable = true;
-      destroyed = false;
-      write(_data: string): boolean { return true; }
-    }
     const inSocket = new FakeInputSocket();
     const terminal = { _agent: { inSocket } };
 
@@ -62,12 +64,6 @@ describe('writeToExitedConsole', () => {
   });
 
   describe('guardConsoleInput', () => {
-    class FakeInputSocket extends EventEmitter {
-      writable = true;
-      destroyed = false;
-      write(_data: string): boolean { return true; }
-    }
-
     it('hears a late write error on the input with one listener and hands it on', () => {
       // Red without the listener: an unheard 'error' on a real socket throws.
       const inSocket = new FakeInputSocket();

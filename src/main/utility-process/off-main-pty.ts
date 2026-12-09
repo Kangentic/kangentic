@@ -73,8 +73,12 @@ export async function spawnOffMainPty(file: string, args: string[] | string, req
   const nodePty = await import('node-pty');
   const pty = nodePty.spawn(file, args, options);
   // node-pty leaves its ConPTY input's 'error' unheard, and here that is an
-  // uncaught exception in main (Sentry DESKTOP-77). A refused write costs only
-  // this one probe its input, which is no reason to end the app.
-  guardConsoleInput(pty, () => undefined);
+  // uncaught exception in main (Sentry DESKTOP-77).
+  guardConsoleInput(pty, () => {
+    // report-ok: after the probe's kill a refused write is the expected outcome
+    // (microsoft/node-pty#976), and before it a refusal costs this one probe its
+    // input, not the app. The host reports a live PTY's; this fallback runs only
+    // when no host is registered or reachable.
+  });
   return pty;
 }

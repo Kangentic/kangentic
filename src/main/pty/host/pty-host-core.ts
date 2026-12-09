@@ -1449,7 +1449,9 @@ export class PtyHostCore {
     return pidGate.outcome.then((outcome): PtyHostRawSpawnResult => {
       if (outcome.kind === 'failed') {
         // Not spawned again: only a session spawn is retried. The failure
-        // rejects to the probe's caller (`spawnOffMainPty`).
+        // rejects to the probe's caller (`spawnOffMainPty`). Marked exited, as a
+        // failed session spawn is, so its input's late error is dropped (`guardInput`).
+        raw.exited = true;
         pidGate.discard();
         this.rawPtys.delete(ptyId);
         return { ok: false, error: toPtyHostError(processNotStartedError(outcome.exitCode, this.now() - raw.spawnedAtMs, pidGate.longestStallMs)) };
@@ -1473,7 +1475,7 @@ export class PtyHostCore {
    * write is the expected outcome (microsoft/node-pty#976), as is a write during a
    * quit. On a live PTY, typed or queued input was lost, so main hears of it once.
    */
-  private guardInput(holder: RawPtyEntry, pty: nodePty.IPty): void {
+  private guardInput(holder: Pick<RawPtyEntry, 'pty' | 'killed' | 'exited'>, pty: nodePty.IPty): void {
     guardConsoleInput(pty, (error) => {
       if (holder.killed || holder.exited || holder.pty !== pty || this.shuttingDown) return;
       this.handledErrors.report('console_input_write', error);
