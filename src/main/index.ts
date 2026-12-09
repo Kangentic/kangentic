@@ -27,6 +27,7 @@ import { createRendererReloadGate, isRecoverableRendererDeath, formatHostMemoryD
 // Dev-only (dropped from prod via __KANGENTIC_DEV__ dead-code elimination).
 import { createPreviewClone, fillPreviewClone, registerEphemeralProjectDevIpc } from '../devtools/main/ephemeral-projects';
 import { resolvePreviewTaskLabel } from '../devtools/main/preview-task-title';
+import { registerSeedArtifactsDevIpc } from '../devtools/main/seed-artifacts';
 import { registerSeedGitChangesDevIpc } from '../devtools/main/seed-git-changes';
 import { registerSeedLargeConversationDevIpc } from '../devtools/main/seed-large-conversation';
 import { registerSeedUsageDataDevIpc } from '../devtools/main/seed-usage-data';
@@ -1863,6 +1864,9 @@ const createWindow = () => {
           // real capture repositories, so the usage dashboard has rich charts
           // to show in an ephemeral preview.
           registerSeedUsageDataDevIpc(getOptionalIpcContext);
+          // The TestHarness "Seed Artifacts" button: one sample artifact per kind
+          // of file, read from the worktree under test.
+          registerSeedArtifactsDevIpc(getOptionalIpcContext, cwd);
           // The TestHarness "Simulate Low Memory" toggle: every sample reads as
           // low memory, so the workflow's memory gate can be watched in a
           // preview without exhausting the machine. Turning it on evaluates the

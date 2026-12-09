@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" width="640" height="400">
+  <rect width="320" height="200" fill="#f6efe6"/>
+  <circle cx="160" cy="84" r="52" fill="#1f3a5f"/>
+  <path d="M124 96q12-14 24 0t24 0 24 0" fill="none" stroke="#f6efe6" stroke-width="6" stroke-linecap="round"/>
+  <path d="M160 48v32l22 0z" fill="#e8895c"/>
+  <text x="160" y="172" font-family="Georgia, serif" font-size="26" text-anchor="middle" fill="#1f3a5f">Harbor Coffee</text>
+</svg>

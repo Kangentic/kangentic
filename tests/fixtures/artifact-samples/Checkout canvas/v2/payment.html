@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Payment</title><style>
+*{box-sizing:border-box}body{margin:0;padding:36px;font:16px/1.5 system-ui,sans-serif;background:#fff;color:#555}
+h1{margin:0 0 20px;font:600 28px/1.2 system-ui;color:#555}
+.row{display:flex;align-items:center;gap:16px;background:#f3f3f3;border-radius:12px;padding:16px;margin-bottom:12px}.grow{flex:1}
+.thumb{width:56px;height:56px;border-radius:10px;background:#ddd;flex:none}
+.bar{height:14px;border-radius:7px;background:#ddd}button{font:inherit;cursor:pointer}
+.step{width:34px;height:34px;border-radius:8px;border:1px solid #ccc;background:#fff}
+.pay{display:block;width:100%;margin-top:20px;border:0;border-radius:10px;padding:16px;background:#8a8a8a;color:#fff;font-weight:600}
+.field{display:block;width:100%;padding:14px;border:1px solid #ccc;border-radius:8px;font:inherit;margin-bottom:12px;background:#fff}
+.wallets{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:20px}.wallets button{border:1px solid #ccc;border-radius:10px;padding:14px;background:#fff}
+.wallets [aria-pressed=true]{border-color:#8a8a8a;box-shadow:0 0 0 2px #8a8a8a}
+</style></head><body><h1>Pay</h1><div class="wallets"><button aria-pressed="true">Apple Pay</button><button aria-pressed="false">Google Pay</button></div><input class="field" placeholder="Card number"><input class="field" placeholder="Email for the receipt"><button class="pay">Place order</button><script>document.querySelectorAll('.wallets button').forEach((button,_,all)=>button.onclick=()=>all.forEach((each)=>each.setAttribute('aria-pressed',each===button)));</script></body></html>
