@@ -40,8 +40,15 @@ const MAX_PART_BYTES = 64 * 1024 * 1024;
 const MAX_TOTAL_BYTES = 192 * 1024 * 1024;
 /** Bytes one picture may hold to be drawn in the page. */
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
-/** Bytes all pictures together may hold in one page. */
+/**
+ * Bytes all pictures together may hold. They are written beside the page as
+ * files, so with the 25 MB file they stay under a version's 80 MB.
+ */
 const MAX_IMAGES_TOTAL_BYTES = 24 * 1024 * 1024;
+/** Pictures kept for one file: a version holds at most 400 files. */
+const MAX_PICTURES = 200;
+/** The folder beside the page that holds an Office file's pictures. */
+export const PICTURES_FOLDER = 'pictures';
 const MAX_SHEETS = 50;
 const MAX_SHEET_COLUMNS = 200;
 const MAX_SLIDES = 500;
@@ -258,19 +265,40 @@ function relationships(parts: Parts, partName: string): ReadonlyMap<string, Rela
   return found;
 }
 
-/** Pictures drawn into one page, within the page's budget. */
+/** A picture kept beside the page, by its path there. */
+export interface OfficePicture {
+  path: string;
+  bytes: Uint8Array;
+}
+
+/**
+ * Pictures kept beside the page as files, within the budget. A picture two
+ * slides share is kept once. The page and `readable.md` both point at the file,
+ * so an agent can open it too.
+ */
 class PictureBudget {
   private spent = 0;
+  private readonly kept = new Map<string, OfficePicture>();
 
   constructor(private readonly parts: Parts) {}
 
-  dataUri(zipName: string | undefined): string | null {
+  /** The picture's path beside the page, or null when it is missing or past the budget. */
+  keep(zipName: string | undefined): string | null {
     if (!zipName) return null;
+    const already = this.kept.get(zipName);
+    if (already) return already.path;
     const bytes = this.parts[zipName];
-    const mime = PICTURE_TYPES[path.posix.extname(zipName).toLowerCase()];
-    if (!bytes || !mime || this.spent + bytes.length > MAX_IMAGES_TOTAL_BYTES) return null;
+    if (!bytes || !PICTURE_TYPES[path.posix.extname(zipName).toLowerCase()]) return null;
+    if (this.kept.size >= MAX_PICTURES || this.spent + bytes.length > MAX_IMAGES_TOTAL_BYTES) return null;
+    const base = path.posix.basename(zipName).replace(/[^A-Za-z0-9._-]/g, '_').replace(/^\.+/, '');
+    const picture = { path: `${PICTURES_FOLDER}/${this.kept.size + 1}-${base || 'picture'}`, bytes };
     this.spent += bytes.length;
-    return `data:${mime};base64,${Buffer.from(bytes).toString('base64')}`;
+    this.kept.set(zipName, picture);
+    return picture.path;
+  }
+
+  pictures(): OfficePicture[] {
+    return [...this.kept.values()];
   }
 }
 
@@ -287,7 +315,7 @@ export type OfficeBlock =
   | { kind: 'heading'; level: number; runs: Run[] }
   | { kind: 'paragraph'; runs: Run[]; list: { ordered: boolean; level: number } | null }
   | { kind: 'table'; rows: string[][]; headerRow: boolean; cutAt: number | null }
-  | { kind: 'picture'; dataUri: string }
+  | { kind: 'picture'; source: string }
   | { kind: 'notes'; text: string }
   | { kind: 'rule' };
 
@@ -389,12 +417,11 @@ interface WordTable {
   headerRow: boolean;
 }
 
-function wordBlocks(parts: Parts): OfficeBlock[] {
+function wordBlocks(parts: Parts, pictures: PictureBudget): OfficeBlock[] {
   const document = requiredPart(parts, 'word/document.xml');
   const links = relationships(parts, 'word/document.xml');
   const headingLevels = wordHeadingLevels(parts);
   const isNumbered = wordNumbering(parts);
-  const pictures = new PictureBudget(parts);
   const blocks: OfficeBlock[] = [];
   const paragraphs: WordParagraph[] = [];
   const tables: WordTable[] = [];
@@ -428,7 +455,7 @@ function wordBlocks(parts: Parts): OfficeBlock[] {
       else if (paragraph.numId !== null && paragraph.numId !== '0') blocks.push({ kind: 'paragraph', runs, list: { ordered: isNumbered(paragraph.numId, paragraph.level), level: paragraph.level } });
       else blocks.push({ kind: 'paragraph', runs, list: null });
     }
-    for (const dataUri of paragraph.pictures) blocks.push({ kind: 'picture', dataUri });
+    for (const source of paragraph.pictures) blocks.push({ kind: 'picture', source });
   };
 
   for (const event of walk(document, WORD_SKIPPED)) {
@@ -495,8 +522,8 @@ function wordBlocks(parts: Parts): OfficeBlock[] {
       case 'imagedata':
         if (opened) {
           const relation = links.get(relationAttribute(event.attributes, event.name === 'blip' ? 'embed' : 'id') ?? '');
-          const dataUri = relation && !relation.external ? pictures.dataUri(relation.target) : null;
-          if (dataUri && currentParagraph() && !tables[tables.length - 1]?.cell) currentParagraph().pictures.push(dataUri);
+          const source = relation && !relation.external ? pictures.keep(relation.target) : null;
+          if (source && currentParagraph() && !tables[tables.length - 1]?.cell) currentParagraph().pictures.push(source);
         }
         break;
       case 'tbl':
@@ -742,8 +769,8 @@ function slideText(xml: string, links: ReadonlyMap<string, Relationship>, pictur
       case 'blip':
         if (opened && pictures) {
           const relation = links.get(relationAttribute(event.attributes, 'embed') ?? '');
-          const dataUri = relation && !relation.external ? pictures.dataUri(relation.target) : null;
-          if (dataUri) blocks.push({ kind: 'picture', dataUri });
+          const source = relation && !relation.external ? pictures.keep(relation.target) : null;
+          if (source) blocks.push({ kind: 'picture', source });
         }
         break;
       case 'tbl':
@@ -776,10 +803,9 @@ function slideText(xml: string, links: ReadonlyMap<string, Relationship>, pictur
   return { title, blocks };
 }
 
-function powerPointBlocks(parts: Parts): OfficeBlock[] {
+function powerPointBlocks(parts: Parts, pictures: PictureBudget): OfficeBlock[] {
   const presentation = requiredPart(parts, 'ppt/presentation.xml');
   const links = relationships(parts, 'ppt/presentation.xml');
-  const pictures = new PictureBudget(parts);
   const slideParts: string[] = [];
   for (const event of xmlEvents(presentation)) {
     if (event.type !== 'open' || event.name !== 'sldId') continue;
@@ -866,7 +892,7 @@ export function officeHtml(blocks: readonly OfficeBlock[], format: OfficeFormat)
         if (block.cutAt !== null) html.push(`<div class="more">1 - ${block.cutAt.toLocaleString('en-US')} …</div>`);
         break;
       case 'picture':
-        html.push(`<p><img src="${block.dataUri}" alt=""></p>`);
+        html.push(`<p><img src="${escapeHtml(encodeURI(block.source))}" alt=""></p>`);
         break;
       case 'notes':
         html.push(`<aside class="notes">${escapeHtml(block.text).replace(/\n/g, '<br>')}</aside>`);
@@ -898,7 +924,7 @@ function markdownCell(text: string): string {
   return text.replace(/\|/g, '\\|').replace(/\n/g, '<br>');
 }
 
-/** The readable copy an agent reads in place of the zip. Pictures are named, not embedded. */
+/** The readable copy an agent reads in place of the zip. A picture links its file beside it. */
 export function officeMarkdown(blocks: readonly OfficeBlock[], fileName: string): string {
   const lines: string[] = [`<!-- A readable copy of ${fileName}, made by Kangentic. The file itself is beside it. -->`, ''];
   for (const block of blocks) {
@@ -921,7 +947,7 @@ export function officeMarkdown(blocks: readonly OfficeBlock[], fileName: string)
         break;
       }
       case 'picture':
-        lines.push('[picture]', '');
+        lines.push(`![picture](${encodeURI(block.source)})`, '');
         break;
       case 'notes':
         lines.push(...block.text.split('\n').map((line) => `> ${line}`), '');
@@ -940,10 +966,10 @@ export const OFFICE_EXTENSIONS: Readonly<Record<string, OfficeFormat>> = {
   '.pptx': 'pptx', '.pptm': 'pptx', '.potx': 'pptx',
 };
 
-/** An Office file's blocks. Throws `OfficeFileError` for a file that is not one. */
-export function officeBlocks(format: OfficeFormat, bytes: Uint8Array): OfficeBlock[] {
+/** An Office file's blocks and the pictures they point at. Throws `OfficeFileError` for a file that is not one. */
+export function officeBlocks(format: OfficeFormat, bytes: Uint8Array): { blocks: OfficeBlock[]; pictures: OfficePicture[] } {
   const parts = unzipParts(format, bytes);
-  if (format === 'docx') return wordBlocks(parts);
-  if (format === 'xlsx') return excelBlocks(parts);
-  return powerPointBlocks(parts);
+  const pictures = new PictureBudget(parts);
+  const blocks = format === 'docx' ? wordBlocks(parts, pictures) : format === 'xlsx' ? excelBlocks(parts) : powerPointBlocks(parts, pictures);
+  return { blocks, pictures: pictures.pictures() };
 }

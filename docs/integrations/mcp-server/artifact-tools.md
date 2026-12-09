@@ -70,7 +70,9 @@ becomes an Original (`src/main/artifacts/local/file-originals.ts`):
 | Anything else, or a picture or video the app cannot decode | A card with its type, name and size |
 
 An agent cannot read a Word, Excel or PowerPoint file, so each also gets `readable.md` beside it: the
-same headings, text, tables and notes as Markdown. The Original's record names it (`readable`), and
+same headings, text, tables and notes as Markdown. Its pictures are files in `pictures/`, which the
+page and `readable.md` both link, so a picture-heavy deck never makes a page past the 25 MB a file
+holds. The Original's record names the copy (`readable`), and
 `kangentic_artifact_read` and the Edit message point the agent at it. The file is read in main with
 no network (`office-originals.ts`), and one that does not open as its format shows as its card.
 

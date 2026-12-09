@@ -210,7 +210,7 @@ export async function handleArtifactRead(params: Record<string, unknown>, contex
     const lines = [`"${artifact.name}" (${artifact.kind}), ${label}. Its files are in ${folder}`];
     if (version === 'original' && artifact.original) {
       lines.push(`The Original is ${artifact.original.kind}${artifact.original.url ? ` from ${artifact.original.url}` : ''}${artifact.original.file ? `, file ${artifact.original.file}` : ''}.`);
-      if (artifact.original.readable) lines.push(`You cannot read that file as it is. Read ${artifact.original.readable} beside it, a copy of its text, tables and notes.`);
+      if (artifact.original.readable) lines.push(`You cannot read that file as it is. Read ${artifact.original.readable} beside it, a readable copy of it.`);
     } else if (artifact.kind === 'canvas') {
       const manifestBytes = await store.readFile(task.id, artifact.id, version, CANVAS_MANIFEST_FILE);
       const parsed = manifestBytes ? parseCanvasManifest(manifestBytes.toString('utf8')) : null;
