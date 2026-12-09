@@ -33,6 +33,7 @@ describe("dnd-kit's screen-reader text is ours", () => {
     const offenders: string[] = [];
     let contexts = 0;
     let sortables = 0;
+    let sortableCalls = 0;
     for (const filePath of collectSourceFiles(SCAN_DIR)) {
       const source = fs.readFileSync(filePath, 'utf-8');
       const report = (index: number) => {
@@ -47,10 +48,12 @@ describe("dnd-kit's screen-reader text is ours", () => {
         sortables += 1;
         if (!match[0].includes('attributes: SORTABLE_ATTRIBUTES')) report(match.index);
       }
+      sortableCalls += [...source.matchAll(/\buseSortable\s*[(<]/g)].length;
     }
-    // Eight contexts and eight sortables today; a scan that finds none has stopped matching.
+    // Eight of each when this was written; a scan that finds none has stopped matching.
     expect(contexts).toBeGreaterThanOrEqual(8);
     expect(sortables).toBeGreaterThanOrEqual(8);
+    expect(sortables, 'Pass useSortable its options as an inline object, so this scan can read them.').toBe(sortableCalls);
     expect(
       offenders,
       `Pass DND_ACCESSIBILITY / SORTABLE_ATTRIBUTES (src/renderer/utils/dnd-accessibility.ts):\n${offenders.join('\n')}`,
