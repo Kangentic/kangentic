@@ -15,11 +15,28 @@ import { gfm, gfmHtml } from 'micromark-extension-gfm';
 import { CANVAS_MANIFEST_FILE, PAGE_ENTRY_FILE } from '../../../shared/canvas-manifest';
 import type { LocalArtifactOriginalKind } from '../../../shared/types';
 import type { ArtifactFileInput } from './local-artifact-store';
+import { MAX_TABLE_ROWS, escapeHtml } from './file-originals-shared';
+import { OFFICE_EXTENSIONS, OfficeFileError, officeBlocks, officeHtml, officeMarkdown, type OfficeFormat } from './office-originals';
+
+export { MAX_TABLE_ROWS, escapeHtml };
+
+/** The agent-readable copy kept beside a file an agent cannot read (an Office file). */
+export const READABLE_COPY_FILE = 'readable.md';
 
 export interface ConvertedFile {
   kind: LocalArtifactOriginalKind;
-  /** The file as given first, then the page the viewer opens. One entry when the file is the page. */
+  /**
+   * The file as given first, then a readable copy when there is one, then the
+   * page the viewer opens. One entry when the file is the page.
+   */
   files: ArtifactFileInput[];
+  /** The copy an agent reads in place of a file it cannot read, by its name in the folder. */
+  readable?: string;
+  /**
+   * A reader that failed on its own bug, not on the file: the file still shows
+   * as its card, and the caller reports this. Kept off this module so it stays pure.
+   */
+  defect?: { format: OfficeFormat; error: unknown };
 }
 
 const IMAGE_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.avif', '.bmp', '.ico', '.jxl']);
@@ -27,17 +44,11 @@ const VIDEO_EXTENSIONS = new Set(['.mp4', '.m4v', '.webm', '.mov', '.ogv']);
 const AUDIO_EXTENSIONS = new Set(['.mp3', '.m4a', '.aac', '.wav', '.flac', '.ogg', '.oga', '.opus']);
 const MARKDOWN_EXTENSIONS = new Set(['.md', '.markdown', '.mdown', '.mkd']);
 
-/** Rows of a CSV or TSV drawn as a table. The file itself keeps every row. */
-export const MAX_TABLE_ROWS = 2_000;
 const MAX_TABLE_COLUMNS = 200;
 /** Characters of text drawn on the page. The file itself keeps all of it. */
 export const MAX_TEXT_CHARACTERS = 2_000_000;
 /** Bytes looked at for a NUL, the mark of a binary file. */
 const BINARY_SNIFF_BYTES = 8_000;
-
-export function escapeHtml(value: string): string {
-  return value.replace(/[&<>"]/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[character] ?? character);
-}
 
 /** A plain file name for a version or `original/`: no folders, no characters a path would trip on. */
 export function safeFileName(fileName: string, fallback: string): string {
@@ -72,6 +83,11 @@ const PAGE_STYLE = [
   '.nb .err{background:#fff0f0;color:#82071e}',
   '.nb .out-img{display:block;margin-top:8px;max-width:100%}',
   '.nb .out-html{margin-top:8px;overflow:auto}',
+  '.office .sheet-wrap{overflow:auto;margin:0 0 16px}',
+  '.office.xlsx{max-width:none}',
+  '.office .notes{margin:12px 0;padding:8px 12px;background:#f6f8fa;border-radius:6px;color:#57606a;font-size:13px}',
+  '.office hr{border:0;border-top:1px solid #d0d7de;margin:32px 0}',
+  '.office img{max-width:100%}',
   '.card{margin:64px auto;width:min(360px,calc(100% - 32px));display:flex;gap:16px;align-items:center;padding:20px;border:1px solid #d0d7de;border-radius:10px}',
   '.sheet{flex:none;width:48px;height:60px;border:2px solid #8c959f;border-radius:4px;display:flex;align-items:flex-end;justify-content:center;padding-bottom:6px;box-sizing:border-box;font:600 10px/1 system-ui,sans-serif;color:#57606a;text-transform:uppercase}',
   '.facts{min-width:0}',
@@ -331,6 +347,27 @@ export function convertFile(fileName: string, bytes: Buffer): ConvertedFile {
   }
   if (AUDIO_EXTENSIONS.has(extension)) {
     return page('audio', playable(`<audio src="${source}" controls preload="metadata" onerror="${SHOW_CARD}"></audio>`, title, bytes.length));
+  }
+
+  const officeFormat = OFFICE_EXTENSIONS[extension];
+  if (officeFormat) {
+    try {
+      const blocks = officeBlocks(officeFormat, bytes);
+      return {
+        kind: 'document',
+        files: [
+          { path: kept, bytes },
+          { path: READABLE_COPY_FILE, bytes: Buffer.from(officeMarkdown(blocks, title), 'utf8') },
+          { path: PAGE_ENTRY_FILE, bytes: wrapperPage(title, officeHtml(blocks, officeFormat)) },
+        ],
+        readable: READABLE_COPY_FILE,
+      };
+    } catch (error) {
+      // report-ok: a file that is not what its extension says is an expected outcome and shows as its card. Any other
+      // error is this reader's bug, handed back as `defect`, which convertFileReporting reports.
+      const card = page('document', fileCard(title, bytes.length));
+      return error instanceof OfficeFileError ? card : { ...card, defect: { format: officeFormat, error } };
+    }
   }
 
   const text = decodeText(bytes);

@@ -72,6 +72,9 @@ describe('buildEditMessage', () => {
     const pdf = buildEditMessage(artifact({ original: { kind: 'pdf', bytes: 1, savedAt: '' } }), [], null);
     expect(pdf).toContain('kangentic_artifact_read, version "original"');
     expect(pdf).not.toContain('Once it matches');
+    // An agent cannot read a Word file, so it is pointed at the copy beside it.
+    const word = buildEditMessage(artifact({ original: { kind: 'document', file: 'plan.docx', readable: 'readable.md', bytes: 1, savedAt: '' } }), [], null);
+    expect(word).toContain('Read readable.md beside it instead');
   });
 
   it('carries notes as the first change once it matches', () => {
@@ -153,6 +156,14 @@ describe('originalFromFile', () => {
     expect(unknown.kind).toBe('file');
     expect(unknown.files.map((file) => file.path)).toEqual(['archive.zip', 'index.html']);
     expect(() => originalFromFile('empty.png', '')).toThrow('That file is empty.');
+  });
+
+  it('carries no defect field into the Original it hands the store', () => {
+    // A .docx that is not a zip is the person's file: shown as its card, nothing to report.
+    const notAZip = originalFromFile('notes.docx', Buffer.from('not a zip').toString('base64'));
+    expect(notAZip.kind).toBe('document');
+    expect(notAZip.readable).toBeUndefined();
+    expect('defect' in notAZip).toBe(false);
   });
 });
 

@@ -134,6 +134,7 @@ function parseRecord(text: string, taskId: string, artifactId: string): LocalArt
       kind: value.original.kind,
       ...(typeof value.original.url === 'string' ? { url: value.original.url } : {}),
       ...(typeof value.original.file === 'string' ? { file: value.original.file } : {}),
+      ...(typeof value.original.readable === 'string' && isSafeRelativeFile(value.original.readable) ? { readable: value.original.readable } : {}),
       bytes: typeof value.original.bytes === 'number' ? value.original.bytes : 0,
       savedAt: typeof value.original.savedAt === 'string' ? value.original.savedAt : now(),
     }
@@ -220,6 +221,8 @@ export interface SaveOriginalInput {
   url?: string;
   /** What `original/` holds. Empty for a link kept as a link (Figma). */
   files: readonly ArtifactFileInput[];
+  /** Which of `files` is the copy an agent reads, for a file it cannot read. */
+  readable?: string;
 }
 
 export class LocalArtifactStore {
@@ -389,6 +392,7 @@ export class LocalArtifactStore {
           kind: input.kind,
           ...(input.url ? { url: input.url } : {}),
           ...(input.files[0] ? { file: input.files[0].path } : {}),
+          ...(input.readable && input.files.some((file) => file.path === input.readable) ? { readable: input.readable } : {}),
           bytes,
           savedAt,
         },
