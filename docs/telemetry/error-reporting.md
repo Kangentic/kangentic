@@ -2391,7 +2391,8 @@ in one Sentry org, one triage surface.
   the repository no longer holds), `broken_ref` (a ref that names an object the repository does
   not hold, which fails a read that parses every listed ref's object, Sentry DESKTOP-6B),
   `not_a_repository`, `broken_gitfile` (a worktree's `.git`
-  file that is empty or names no folder), `newer_repository_format` (a repository a newer git
+  file that is empty, names no folder, or names a folder holding no repository, which an older git
+  words as `gitfile does not point to a valid repository`), `newer_repository_format` (a repository a newer git
   wrote: `fatal: unknown repository extension found:` for an `extensions.*` key this git does not
   know, or `fatal: Expected git repo version <= 1, found 2`), `dubious_ownership`, `ref_lock`,
   `index_lock`, `corrupt_index`, `permission`, `no_space`, or `other`. It is read from git's
@@ -2407,7 +2408,9 @@ in one Sentry org, one triage surface.
   Sentry DESKTOP-5N, a churn read's `git status` that exited 128 with `git_cause=other`, was
   probed with the churn read's exact arguments in a linked worktree on git 2.51.0 (the same test
   file): a worktree whose admin folder under `.git/worktrees/` is gone, and a `.git` file naming a
-  folder that is not a repository, both read `not_a_repository` (`fatal: not a git repository:`);
+  folder that is not a repository, both read `fatal: not a git repository:` on git 2.51
+  (`not_a_repository`) and `fatal: gitfile does not point to a valid repository:` on CI's older
+  git, which read `other` until it joined `broken_gitfile`;
   an index with a required extension this git does not know reads `corrupt_index` (`error: index
   uses <ext> extension, which we do not understand`, then `fatal: index file corrupt`); an index
   entry whose blob is gone does not fail `git status` at all, which compares hashes and never

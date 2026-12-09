@@ -268,16 +268,26 @@ describe('the churn read\'s git status in a linked worktree (Sentry DESKTOP-5N)'
     return error;
   }
 
-  it('reads a worktree whose admin folder is gone as not a repository', async () => {
+  /**
+   * A `.git` file that points at nothing usable reads one of two ways, by git's version:
+   * Windows git 2.51 says `not a git repository`, and CI's older git says `gitfile does not
+   * point to a valid repository`. The second read `other` until it joined `broken_gitfile`.
+   */
+  function expectUnusableGitfileCause(error: GitCommandError): void {
+    const newerWording = /^fatal: not a git repository: /m.test(error.stderr);
+    const olderWording = /^fatal: gitfile does not point to a valid repository: /m.test(error.stderr);
+    expect(newerWording || olderWording, error.stderr).toBe(true);
+    expect(error.gitCause).toBe(newerWording ? 'not_a_repository' : 'broken_gitfile');
+  }
+
+  it('reads a worktree whose admin folder is gone as a repository git cannot find', async () => {
     const { worktree, adminFolder } = linkedWorktree('admin-gone');
     fs.rmSync(adminFolder, { recursive: true, force: true });
 
-    const error = await churnRefusal(worktree);
-    expect(error.stderr).toMatch(/^fatal: not a git repository: /m);
-    expect(error.gitCause).toBe('not_a_repository');
+    expectUnusableGitfileCause(await churnRefusal(worktree));
   });
 
-  it('reads a .git file that names a folder holding no repository as not a repository', async () => {
+  it('reads a .git file that names a folder holding no repository as one git cannot find', async () => {
     const { worktree } = linkedWorktree('gitfile-elsewhere');
     const plainFolder = path.join(workspace, 'acme-5n-plain');
     fs.mkdirSync(plainFolder);
@@ -285,7 +295,13 @@ describe('the churn read\'s git status in a linked worktree (Sentry DESKTOP-5N)'
     fs.rmSync(gitFile, { force: true });
     fs.writeFileSync(gitFile, `gitdir: ${plainFolder}\n`);
 
-    expect((await churnRefusal(worktree)).gitCause).toBe('not_a_repository');
+    expectUnusableGitfileCause(await churnRefusal(worktree));
+  });
+
+  // The older wording, pinned on every git: the line is the exact text the CI git printed.
+  it('names the older git wording for a gitfile that points at nothing usable', () => {
+    const olderLine = 'fatal: gitfile does not point to a valid repository: /tmp/acme/worktree/.git\n';
+    expect(gitFailureCause(olderLine)).toBe('broken_gitfile');
   });
 
   it('reads an index a newer git wrote, with a required extension this git does not know, as a corrupt index', async () => {
