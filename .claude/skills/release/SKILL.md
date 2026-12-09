@@ -615,8 +615,7 @@ Generate a concise, user-friendly summary for the GitHub Release draft body. Thi
 1. Stage the changed files: `git add package.json package-lock.json packages/launcher/package.json CHANGELOG.md RELEASE_NOTES.md`
    (If this is a first release with no version bump, only stage `CHANGELOG.md RELEASE_NOTES.md`)
 2. Write the commit message using the **Write tool** to `.kangentic/COMMIT_MSG.tmp` (a
-   main-checkout path, and the file normally already holds a previous release's message, so read
-   it first if the tool refuses to overwrite an unread file):
+   main-checkout path). The post-commit hook deletes it after each commit, so Write it fresh:
    ```
    chore(release): vX.Y.Z
    ```

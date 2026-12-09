@@ -153,7 +153,8 @@ locally, especially the E2E tier.
 
 Commit messages must follow [Conventional Commits](https://www.conventionalcommits.org/): a
 `commit-msg` git hook runs commitlint with `@commitlint/config-conventional` and rejects messages
-that do not conform. The format is:
+that do not conform. The same hook also refuses a message identical to the previous commit's,
+unless the commit is an amend, a merge, or a cherry-pick being finished. The format is:
 
 ```
 type(scope): subject
