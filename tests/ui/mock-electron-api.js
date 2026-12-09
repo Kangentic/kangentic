@@ -3021,7 +3021,7 @@
           : /\.(png|jpe?g|gif|webp|svg|avif|bmp|ico|jxl)$/.test(lower) ? 'image'
           : /\.(mp4|m4v|webm|mov|ogv)$/.test(lower) ? 'video'
           : /\.(mp3|m4a|aac|wav|flac|ogg|oga|opus)$/.test(lower) ? 'audio'
-          : /\.(md|markdown|txt|csv|tsv|json|ya?ml|log)$/.test(lower) ? 'text'
+          : /\.(md|markdown|txt|csv|tsv|json|ya?ml|log|ipynb)$/.test(lower) ? 'text'
           : 'file';
         return addMockOriginal(projectId, taskId, fileName.replace(/\.[^.]+$/, ''), { kind: kind, file: kind === 'web' ? 'index.html' : fileName });
       },

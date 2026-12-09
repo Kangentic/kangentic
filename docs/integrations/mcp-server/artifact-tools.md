@@ -58,6 +58,7 @@ becomes an Original (`src/main/artifacts/local/file-originals.ts`):
 | MP4, M4V, WebM, MOV, OGV | A video player that seeks (the server answers range requests) |
 | MP3, M4A, AAC, WAV, FLAC, Ogg, Opus | An audio player |
 | Markdown | Drawn with GitHub tables, task lists and footnotes. Raw HTML in it shows as text |
+| Jupyter notebook | Its cells as Jupyter shows them: Markdown drawn, code with its prompt, and each output (text, pictures, HTML tables, tracebacks) |
 | CSV, TSV | A table of its first 2,000 rows |
 | Any other UTF-8 text (code, JSON, YAML, logs) | Text. JSON is indented |
 | Anything else, or a picture or video the app cannot decode | A card with its type, name and size |
