@@ -31,8 +31,8 @@ Template variables available in shortcut commands (defined in `src/renderer/util
 | Variable | Value |
 |----------|-------|
 | `{{cwd}}` | Working directory (worktree path or project path) |
-| `{{branchName}}` | Git branch name (shell-sanitized: git allows `;`, `$`, `&` and backticks in a ref name) |
-| `{{taskTitle}}` | Task title (shell-sanitized to prevent injection) |
+| `{{branchName}}` | Git branch name, or the terminals' branch in a Command Terminal (shell-sanitized: git allows `;`, `$`, `&` and backticks in a ref name) |
+| `{{taskTitle}}` | Task title, empty in a Command Terminal (shell-sanitized to prevent injection) |
 | `{{projectPath}}` | Project root directory path |
 
 IPC channels for shortcuts are in the Board Config group: `boardConfig:getShortcuts` and `boardConfig:setShortcuts`. A change to `kangentic.local.json` is applied to the open board, and `boardConfig:localApplied` tells the renderer to reload the board and its shortcuts.
@@ -46,8 +46,8 @@ prompt in `kangentic.json` and a personal one in `kangentic.local.json`. Setting
 files a change touched.
 
 Kangentic ships four starters (`PROMPT_STARTERS`): Review my board, Right-size models, Review my
-backlog and Suggest prompts to save. A starter no file names is listed first, in shipped order and
-in the UI language, tagged Built in. An entry is one of two shapes:
+backlog and Suggest prompts to save. A starter no file names is listed at its shipped place, in the
+UI language, tagged Built in. An entry is one of two shapes:
 
 ```json
 "prompts": [
@@ -62,8 +62,9 @@ in the UI language, tagged Built in. An entry is one of two shapes:
   text. A bare `{ "starter" }` holds its place in a reordered list. `removed: true` hides it, and
   Settings > Prompts > Presets deletes that entry to bring it back.
 
-The menu lists the untouched starters, then the team file's entries in file order, then the local
-file's. A starter named in both files takes the local entry. A list that is not an array reads as
+An untouched starter sits at its shipped place among the team file's starter entries, ahead of the
+first prompt of your own. The team file's entries follow in file order, then the local file's. A
+starter named in both files takes the local entry. A list that is not an array reads as
 none, and an entry with an unknown starter, a duplicate id or invalid text is dropped.
 
 A message may use the task template variables. They are filled in when the prompt reaches a task's
