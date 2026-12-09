@@ -7,20 +7,13 @@
 import { VIEWER_MAX_STROKE_POINTS, type ViewerPoint, type ViewerRect } from '../shared/artifact-viewer-protocol';
 import type { ViewState } from './view-math';
 
-export { markBox, strokesBox } from '../shared/artifact-marks';
-
-/** A press that moves less than this many screen pixels is a click: it picks an element. */
-export const CLICK_SLOP_PX = 4;
+export { CLICK_SLOP_PX, markBox, movedPastSlop, strokesBox } from '../shared/artifact-marks';
 
 /** Board pixels between two kept points of a stroke. */
 const STROKE_MIN_STEP = 2;
 
 /** Half a badge, in board pixels: the badge is 18 wide. */
 export const BADGE_RADIUS = 9;
-
-export function movedPastSlop(startX: number, startY: number, x: number, y: number): boolean {
-  return Math.hypot(x - startX, y - startY) >= CLICK_SLOP_PX;
-}
 
 /** The stroke with `point` added, unless it is too close to the last point or the stroke is full. */
 export function appendStrokePoint(points: ViewerPoint[], point: ViewerPoint): ViewerPoint[] {

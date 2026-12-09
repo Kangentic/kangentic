@@ -23,7 +23,7 @@
  *
  * What IS testable in headless Chromium:
  *   - URL bar validation (client-side check before webview.loadURL)
- *   - Draw button toggle state (pure React state -- no webview needed)
+ *   - Mark button toggle state (pure React state -- no webview needed)
  *   - Note input default placeholder
  *   - Pin/save-as-project-default button enabled state and save call
  *   - Pin button disabled when URL matches project default
@@ -210,25 +210,26 @@ test.describe('BrowserPaneActive - URL bar', () => {
   });
 });
 
-test.describe('BrowserPaneActive - draw toggle', () => {
-  // Draw mode toggle (button click and Ctrl+Shift+D shortcut) always calls
-  // cancelInspect() when enabling. cancelInspect() calls
-  // webviewRef.current?.executeJavaScript(...).catch(() => undefined).
-  // In headless Chromium executeJavaScript is not a function on the DOM
-  // element so the call throws synchronously before .catch can handle it,
-  // crashing the React component via the ErrorBoundary.
-  //
-  // These tests are intentionally absent from the UI tier. Draw mode toggle
-  // is covered at the E2E level where a real Electron webview element has
-  // the executeJavaScript method available.
-
-  test('draw button is present and shows the correct initial state', async () => {
-    // We can verify the button renders and is in the non-active state without
-    // clicking it (no cancelInspect call, no webview method access).
+test.describe('BrowserPaneActive - Mark toggle', () => {
+  // Turning Mark on sends the page nothing (the hover outline waits for the
+  // pointer to move over the page), so the headless <webview>, which has none
+  // of Electron's methods, survives the toggle.
+  test('Mark turns on over the page and off again, and the page takes the pointer only while it is off', async () => {
     await openBrowserPane(sharedPage);
-    const drawButton = sharedPage.locator('[data-testid="browser-draw-toggle"]');
-    await expect(drawButton).toBeVisible();
-    await expect(drawButton).not.toHaveClass(/bg-accent/);
+    const markButton = sharedPage.locator('[data-testid="browser-inspect-toggle"]');
+    const overlay = sharedPage.locator('[data-testid="browser-overlay"]');
+    await expect(markButton).toHaveAttribute('aria-pressed', 'false');
+    await expect(overlay).toHaveCSS('pointer-events', 'none');
+
+    await markButton.click();
+    await expect(markButton).toHaveAttribute('aria-pressed', 'true');
+    await expect(overlay).toHaveCSS('pointer-events', 'auto');
+    await expect(sharedPage.locator('[data-testid="browser-webview"]')).toHaveCSS('pointer-events', 'none');
+
+    await markButton.click();
+    await expect(markButton).toHaveAttribute('aria-pressed', 'false');
+    await expect(overlay).toHaveCSS('pointer-events', 'none');
+    await expect(sharedPage.locator('[data-testid="browser-pane"]')).toBeVisible();
   });
 });
 
@@ -241,8 +242,7 @@ test.describe('BrowserPaneActive - note input', () => {
   });
 
   test('note input accepts typing without crashing the pane', async () => {
-    // Verify the note input is functional. Draw mode toggling is skipped
-    // (crashes the component in headless; see draw toggle describe block comment).
+    // Verify the note input is functional.
     await openBrowserPane(sharedPage);
     const noteInput = sharedPage.locator('[data-testid="browser-note-input"]');
     await noteInput.fill('test annotation');

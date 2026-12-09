@@ -75,7 +75,7 @@ it live; Esc, a click outside it, or its Live button puts it back.
 
 The Artifacts view hosts the viewer in a `<webview>` on its own in-memory partition,
 `ARTIFACT_VIEWER_PARTITION`. Main tells that guest from a Browser pane by its session, so two
-things meant for a pane leave it alone: the Select element and Draw shortcuts, and Ctrl+wheel
+things meant for a pane leave it alone: the Mark shortcut, and Ctrl+wheel
 zoom, which on a live board would otherwise scale the whole viewer page.
 
 Marks are drawn by the viewer in a layer inside each board's transformed box, so they pan and zoom

@@ -1,52 +1,18 @@
 /**
  * UI tests for BrowserPaneActive keyboard shortcuts.
  *
- * BrowserPane registers a CAPTURE-phase document-level keydown listener that
- * handles:
- *   Ctrl+Shift+D / Meta+Shift+D  -- Toggle Draw
- *   Ctrl+Shift+C / Meta+Shift+C  -- Toggle Select element
- *   Esc (while a mode is on)     -- End the mode WITHOUT closing the dialog
+ * BrowserPane binds, through the keybinding registry:
+ *   Ctrl+Shift+C / Meta+Shift+C  -- Toggle Mark (a click on the page picks, a drag draws)
+ *   Esc (while Mark is on)       -- End Mark WITHOUT closing the window
  *
- * The "in a form field" guard skips both when the target is an INPUT or
- * TEXTAREA other than one of the pane's own notes.
+ * The form-field guard skips Mark's key when the target is an INPUT or TEXTAREA
+ * other than one of the pane's own notes.
  *
- * Headless caveats:
- *   - <webview> is mounted in the DOM as an unknown HTML element. Its Electron-
- *     specific methods (loadURL, executeJavaScript, getURL, etc.) are absent.
- *   - Ctrl+Shift+D / draw button click call cancelInspect() which calls
- *     webviewRef.current?.executeJavaScript(...). In headless this throws
- *     synchronously (executeJavaScript is not a function on an HTMLElement),
- *     crashing BrowserPaneActive via the ErrorBoundary. Draw mode needs a test
- *     that stubs executeJavaScript on the webview first, as the toolbar tips
- *     case for Undo and Clear does.
- *   - Ctrl+Shift+C calls startInspect() -> webviewRef.current?.executeJavaScript(INSPECT_SCRIPT).
- *     Same crash. Inspect shortcuts cannot be tested in the UI tier.
- *   - Ctrl+Enter (plain Enter with ctrlKey) handling moved in the PR that
- *     introduced this spec: the shortcut is now handled by the note <input>'s
- *     own onKeyDown, NOT by the document-level listener. A document-level
- *     Ctrl+Enter dispatch (from outside the note input) is therefore a no-op.
- *     The in-input path calls handleSend() -> webview.executeJavaScript() ->
- *     crash in headless. Enter+Shift is a new guard (the onKeyDown bails on
- *     event.shiftKey) that can be tested here because the guard fires BEFORE
- *     the webview call.
- *
- * What IS testable in the UI tier:
- *   - Ctrl+Shift+D in a form field (URL input) is a no-op -> draw mode stays off.
- *     This is testable because we never click outside the form field so the
- *     document listener fires but the inFormField guard prevents any draw mode
- *     change and therefore no executeJavaScript call is made.
- *   - Ctrl+Shift+C in a form field (URL input) is a no-op -> inspect stays off.
- *     Same reasoning: inFormField guard fires, no startInspect, no crash.
- *   - Esc at document level when inspect is NOT active does not close the dialog.
- *     We dispatch Esc while the pane has non-inspect focus and assert the dialog
- *     stays open. This validates the guard without needing a real inspect mode.
- *   - Ctrl+Enter from outside the note input (document dispatch) is a no-op.
- *     The send shortcut now lives in the input's own onKeyDown, so a document-
- *     level Ctrl+Enter never reaches handleSend. Pane stays mounted (no crash).
- *   - Shift+Enter inside the note input is a no-op -> send NOT triggered.
- *     The input onKeyDown bails immediately when event.shiftKey is true (new
- *     guard introduced alongside the Ctrl+Enter -> plain Enter unification).
- *     Testable here because the guard fires before the webview call.
+ * Headless caveats: <webview> mounts as an unknown HTML element with none of
+ * Electron's methods. Turning Mark on sends the page nothing (the hover outline
+ * waits for the pointer to move over the page), so the toggle itself is safe
+ * here. Send calls the guest, so the Enter cases are NEGATIVES whose pane would
+ * fall over if the guard let Send run.
  *
  * Every Enter case here is a NEGATIVE. The affirmative one lives in
  * tests/ui/browser-pane-agent-input-focus.spec.ts, beside the intercepted-Enter
@@ -55,20 +21,13 @@
  * error strip, and the strip appearing is what proves Send ran. Read it before
  * changing the note input's onKeyDown.
  *
- * Draw mode and inspect mode shortcut tests (the affirmative paths) belong in
- * tests/e2e/ where a real Electron webview provides executeJavaScript.
- *
- * Performance note: all 8 tests use the same pre-configured mock state and a
- * single browser instance shared via beforeAll/afterAll. Each test gets fresh
- * React and mock state via page.goto() in beforeEach, which re-runs all
- * registered addInitScript callbacks on the context. A page navigation is
- * ~200-400ms vs ~1-2s for a full chromium.launch(), saving ~7 launch cycles.
+ * Each test gets fresh React and mock state via page.goto() in beforeEach, on
+ * one browser shared through beforeAll/afterAll.
  */
 import { test, expect } from '@playwright/test';
 import { chromium, type Browser, type Page } from '@playwright/test';
 import path from 'node:path';
 import { waitForViteReady, gotoVite } from './helpers';
-import { INSPECT_CANCEL_SCRIPT, INSPECT_SCRIPT } from '../../src/renderer/components/browser/inspectScript';
 
 // Each describe is isolated per worker (separate process; page.goto() in beforeEach resets
 // state), so the file's tests can fan out across the UI workers safely.
@@ -193,29 +152,6 @@ async function openBrowserPane(page: Page): Promise<void> {
 }
 
 test.describe('BrowserPaneActive keyboard shortcuts - form-field guards', () => {
-  test('Ctrl+Shift+D in the URL bar (INPUT) does NOT toggle draw mode', async () => {
-    // The inFormField guard in the document-level listener prevents Ctrl+Shift+D
-    // from calling setDrawMode when the event target is an INPUT element.
-    // The draw button must remain in non-active state after the shortcut.
-    await openBrowserPane(sharedPage);
-
-    const urlInput = sharedPage.locator('[data-testid="browser-url-input"]');
-    const drawButton = sharedPage.locator('[data-testid="browser-draw-toggle"]');
-
-    // Verify draw is initially off.
-    await expect(drawButton).toHaveAttribute('aria-pressed', 'false');
-
-    // Focus the URL input and fire the shortcut.
-    await urlInput.click();
-    await sharedPage.keyboard.press('Control+Shift+d');
-
-    // The draw button must remain non-active (guard fired).
-    // If the guard had NOT fired, executeJavaScript would be called and
-    // the component would crash -- an implicit crash assertion.
-    await expect(drawButton).toHaveAttribute('aria-pressed', 'false');
-    await expect(sharedPage.locator('[data-testid="browser-pane"]')).toBeVisible();
-  });
-
   test('Ctrl+Enter outside the note input does NOT trigger send', async () => {
     // Regression: previously the document-level capture-phase listener fired
     // handleSend() on Ctrl+Enter from anywhere, hijacking the terminal's newline
@@ -270,24 +206,23 @@ test.describe('BrowserPaneActive keyboard shortcuts - form-field guards', () => 
     await expect(sharedPage.locator('[data-testid="task-detail-dialog"]')).toBeVisible();
   });
 
-  test('Ctrl+Shift+C in the URL bar (INPUT) does NOT start Select element', async () => {
-    // The form-field guard keeps Select element's key out of the URL bar. (A
-    // note of the pane is the one field it answers in, so the key that turned
-    // the mode on can turn it off while the user writes.) The button must stay
-    // off and the component must not crash.
+  test('Ctrl+Shift+C in the URL bar (INPUT) does NOT turn Mark on', async () => {
+    // The form-field guard keeps Mark's key out of the URL bar. (A note of the
+    // pane is the one field it answers in, so the key that turned the mode on
+    // can turn it off while the user writes.)
     await openBrowserPane(sharedPage);
 
     const urlInput = sharedPage.locator('[data-testid="browser-url-input"]');
     const inspectButton = sharedPage.locator('[data-testid="browser-inspect-toggle"]');
 
-    // Select element is initially off.
+    // Mark is initially off.
     await expect(inspectButton).toHaveAttribute('aria-pressed', 'false');
 
     // Focus the URL bar and fire the shortcut.
     await urlInput.click();
     await sharedPage.keyboard.press('Control+Shift+c');
 
-    // Inspect must remain off (guard fired).
+    // Mark must remain off (guard fired).
     await expect(inspectButton).toHaveAttribute('aria-pressed', 'false');
     // Dialog and pane must still be visible.
     await expect(sharedPage.locator('[data-testid="task-detail-dialog"]')).toBeVisible();
@@ -296,12 +231,10 @@ test.describe('BrowserPaneActive keyboard shortcuts - form-field guards', () => 
 });
 
 test.describe('BrowserPaneActive keyboard shortcuts - Esc handling', () => {
-  test('Esc at document level reaches the window close when inspect is NOT active', async () => {
-    // BrowserPane's capture-phase Esc handler only fires cancelInspect() when
-    // inspectActive === true. When inspect is off, Esc propagates normally to
-    // the parent window's bubble-phase handler, which closes the window. This
-    // confirms the BrowserPane Esc handler is NOT incorrectly eating the event
-    // when inspect is inactive.
+  test('Esc at document level reaches the window close when Mark is NOT on', async () => {
+    // BrowserPane's capture-phase Esc handler only acts while Mark is on. With
+    // it off, Esc propagates to the window's bubble-phase handler, which closes
+    // the window.
     //
     // The fixture's task has a RUNNING session and the pane is open, so the
     // close PARKS the window (hidden in place so its guest survives for the
@@ -570,17 +503,16 @@ test.describe('BrowserPaneActive toolbar tips', () => {
     await expect(undo).toBeDisabled();
     await expect(sharedPage.locator('[data-testid="browser-note-input"]')).toBeVisible();
 
-    // Turning draw mode on cancels Select element through the guest's executeJavaScript, which
-    // the headless <webview> stub lacks (the file header explains the crash). A resolved promise
-    // is all that call needs, so the toggle and a real drag on the canvas work.
+    // A drag in Mark mode moves the hover outline in the page, which the headless <webview>
+    // stub cannot run. A resolved promise is all those calls need.
     await sharedPage.evaluate(() => {
       const webview = document.querySelector('[data-testid="browser-webview"]');
       if (!webview) throw new Error('no webview stub');
       Object.assign(webview, { executeJavaScript: () => Promise.resolve() });
     });
-    await sharedPage.locator('[data-testid="browser-draw-toggle"]').click();
+    await sharedPage.locator('[data-testid="browser-inspect-toggle"]').click();
     const canvasBox = await sharedPage.locator('[data-testid="browser-overlay"]').boundingBox();
-    if (!canvasBox) throw new Error('the draw canvas has no geometry');
+    if (!canvasBox) throw new Error('the mark canvas has no geometry');
     await sharedPage.mouse.move(canvasBox.x + 40, canvasBox.y + 140);
     await sharedPage.mouse.down();
     await sharedPage.mouse.move(canvasBox.x + 120, canvasBox.y + 190, { steps: 4 });
@@ -598,48 +530,15 @@ test.describe('BrowserPaneActive toolbar tips', () => {
   });
 });
 
-test.describe('BrowserPaneActive keyboard shortcuts - pane-active gating (inspect/draw)', () => {
-  // Regression guard for the multi-pane collision fix: Draw and Select element now
-  // require `paneActive` (hover OR focus-within), the same gate zoom already
-  // had, not just the `notFormField` guard covered above. With more than one
-  // BrowserPane mounted at once (a second task's pane, a retained
-  // backgrounded-project pane), a bare `notFormField` gate used to fire
-  // Inspect/Draw on every mounted pane simultaneously. These tests fire the
-  // shortcuts with a non-form-field target while the pane is neither hovered
-  // nor focused (mirrors the "Ctrl+= does NOT fire..." zoom test above) and
-  // assert the pane-local callbacks never ran.
+test.describe('BrowserPaneActive keyboard shortcuts - pane-active gating (Mark)', () => {
+  // Regression guard for the multi-pane collision fix: Mark requires
+  // `paneActive` (hover OR focus-within), the same gate zoom has, not just the
+  // form-field guard covered above. With more than one BrowserPane mounted (a
+  // second task's pane, a retained backgrounded-project pane), a bare
+  // form-field gate fired the key on every mounted pane at once.
 
-  test('Ctrl+Shift+D does NOT toggle draw mode when the pane is neither hovered nor focused', async () => {
-    // Draw is a plain toggle with nothing to settle, so the button staying off
-    // is proof the callback did not run.
-    await openBrowserPane(sharedPage);
-    const drawButton = sharedPage.locator('[data-testid="browser-draw-toggle"]');
-    await expect(drawButton).toHaveAttribute('aria-pressed', 'false');
-
-    const paneBox = await sharedPage.locator('[data-testid="browser-pane"]').boundingBox();
-    if (paneBox) {
-      await sharedPage.mouse.move(paneBox.x + paneBox.width / 2, paneBox.y + paneBox.height / 2);
-    }
-    await sharedPage.evaluate(() => {
-      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-    });
-    await sharedPage.mouse.move(0, 0);
-
-    await sharedPage.keyboard.press('Control+Shift+d');
-
-    await expect(drawButton).toHaveAttribute('aria-pressed', 'false');
-    await expect(sharedPage.locator('[data-testid="browser-pane"]')).toBeVisible();
-  });
-
-  test('Ctrl+Shift+C does NOT start Select element when the pane is neither hovered nor focused', async () => {
-    // startInspect() sets inspectActive true, awaits
-    // webviewRef.current?.executeJavaScript(INSPECT_SCRIPT), and its own
-    // try/catch swallows the resulting TypeError into the visible error strip
-    // (data-testid="browser-send-error") rather than crashing the pane -- so
-    // unlike the draw-mode case above, "pane stays mounted" alone would not
-    // distinguish "gate blocked the call" from "gate let it through but the
-    // call failed gracefully". The error-strip absence is the assertion that
-    // actually proves startInspect was never invoked.
+  test('Ctrl+Shift+C does NOT turn Mark on when the pane is neither hovered nor focused', async () => {
+    // Mark is a plain toggle, so the button staying off proves the callback did not run.
     await openBrowserPane(sharedPage);
     const inspectButton = sharedPage.locator('[data-testid="browser-inspect-toggle"]');
     await expect(inspectButton).toHaveAttribute('aria-pressed', 'false');
@@ -657,13 +556,12 @@ test.describe('BrowserPaneActive keyboard shortcuts - pane-active gating (inspec
 
     await expect(inspectButton).toHaveAttribute('aria-pressed', 'false');
     await expect(sharedPage.locator('[data-testid="browser-pane"]')).toBeVisible();
-    await expect(sharedPage.locator('[data-testid="browser-send-error"]')).not.toBeVisible();
   });
 });
 
-test.describe('BrowserPaneActive tool shortcuts typed into the page', () => {
+test.describe('BrowserPaneActive Mark shortcut typed into the page', () => {
   // A key typed into the <webview> guest never reaches the app's document, so
-  // main matches Select element and Draw at the guest and pushes the action
+  // main matches Mark's key at the guest and pushes the action
   // (IPC.BROWSER_PANE_SHORTCUT). The pane runs it only for its own guest.
   const GUEST_ID = 4242;
 
@@ -682,105 +580,35 @@ test.describe('BrowserPaneActive tool shortcuts typed into the page', () => {
     }, webContentsId), { timeout: 5000 }).toBeGreaterThan(0);
   }
 
-  test('a Draw shortcut from this pane\'s guest toggles Draw, and one from another guest does not', async () => {
+  test('a Mark shortcut from this pane\'s guest toggles Mark and sends the page nothing, and one from another guest does not', async () => {
     await openBrowserPane(sharedPage);
     await registerGuest(sharedPage, GUEST_ID);
-    const drawButton = sharedPage.locator('[data-testid="browser-draw-toggle"]');
-    await expect(drawButton).toHaveAttribute('aria-pressed', 'false');
-
-    await sharedPage.evaluate(() => window.__mockBrowser?.emitPaneShortcut(9999, 'browser.draw'));
-    await expect(drawButton).toHaveAttribute('aria-pressed', 'false');
-
-    await sharedPage.evaluate((guestId: number) => window.__mockBrowser?.emitPaneShortcut(guestId, 'browser.draw'), GUEST_ID);
-    await expect(drawButton).toHaveAttribute('aria-pressed', 'true');
-
-    await sharedPage.evaluate((guestId: number) => window.__mockBrowser?.emitPaneShortcut(guestId, 'browser.draw'), GUEST_ID);
-    await expect(drawButton).toHaveAttribute('aria-pressed', 'false');
-  });
-
-  /**
-   * Gives the stand-in guest an `executeJavaScript` that records every script and keeps the
-   * Select element picker pending until the cancel script ends it, as a real page does.
-   */
-  async function recordGuestScripts(page: Page, inspectScript: string, cancelScript: string): Promise<void> {
-    await page.evaluate(([pickerSource, cancelSource]) => {
+    await sharedPage.evaluate(() => {
       const webview = document.querySelector('[data-testid="browser-webview"]');
       if (!webview) throw new Error('browser-webview element not found in DOM');
       const scripts: string[] = [];
-      let endPicker: ((value: null) => void) | null = null;
       (window as unknown as { __guestScripts: string[] }).__guestScripts = scripts;
       Object.assign(webview, {
         executeJavaScript: (code: string) => {
           scripts.push(code);
-          if (code === pickerSource) {
-            return new Promise((resolve) => { endPicker = resolve; });
-          }
-          if (code === cancelSource && endPicker) {
-            const resolve = endPicker;
-            endPicker = null;
-            resolve(null);
-          }
           return Promise.resolve();
         },
       });
-    }, [inspectScript, cancelScript]);
-  }
+    });
+    const guestScripts = (): Promise<string[]> =>
+      sharedPage.evaluate(() => [...((window as unknown as { __guestScripts: string[] }).__guestScripts)]);
+    const markButton = sharedPage.locator('[data-testid="browser-inspect-toggle"]');
+    await expect(markButton).toHaveAttribute('aria-pressed', 'false');
 
-  const guestScripts = (page: Page): Promise<string[]> =>
-    page.evaluate(() => [...((window as unknown as { __guestScripts: string[] }).__guestScripts)]);
+    await sharedPage.evaluate(() => window.__mockBrowser?.emitPaneShortcut(9999, 'browser.inspect'));
+    await expect(markButton).toHaveAttribute('aria-pressed', 'false');
 
-  const pushPaneShortcut = (page: Page, guestId: number, actionId: 'browser.inspect' | 'browser.draw'): Promise<void> =>
-    page.evaluate(([id, action]) => {
-      window.__mockBrowser?.emitPaneShortcut(id as number, action as 'browser.inspect' | 'browser.draw');
-    }, [guestId, actionId] as const);
+    await sharedPage.evaluate((guestId: number) => window.__mockBrowser?.emitPaneShortcut(guestId, 'browser.inspect'), GUEST_ID);
+    await expect(markButton).toHaveAttribute('aria-pressed', 'true');
+    // Nothing armed in the page: a mode that waits on the page could strand it.
+    expect(await guestScripts()).toEqual([]);
 
-  test('a Select element shortcut from this pane\'s guest toggles Select element, and one from another guest does not', async () => {
-    await openBrowserPane(sharedPage);
-    await registerGuest(sharedPage, GUEST_ID);
-    await recordGuestScripts(sharedPage, INSPECT_SCRIPT, INSPECT_CANCEL_SCRIPT);
-    const inspectButton = sharedPage.locator('[data-testid="browser-inspect-toggle"]');
-    await expect(inspectButton).toHaveAttribute('aria-pressed', 'false');
-
-    await pushPaneShortcut(sharedPage, 9999, 'browser.inspect');
-    await expect(inspectButton).toHaveAttribute('aria-pressed', 'false');
-    expect(await guestScripts(sharedPage)).toEqual([]);
-
-    await pushPaneShortcut(sharedPage, GUEST_ID, 'browser.inspect');
-    await expect(inspectButton).toHaveAttribute('aria-pressed', 'true');
-    await expect.poll(() => guestScripts(sharedPage)).toContain(INSPECT_SCRIPT);
-
-    await pushPaneShortcut(sharedPage, GUEST_ID, 'browser.inspect');
-    await expect(inspectButton).toHaveAttribute('aria-pressed', 'false');
-    await expect.poll(() => guestScripts(sharedPage)).toContain(INSPECT_CANCEL_SCRIPT);
-  });
-
-  test('a Draw shortcut ends a running Select element, and sends the page nothing when Select element is off', async () => {
-    await openBrowserPane(sharedPage);
-    await registerGuest(sharedPage, GUEST_ID);
-    await recordGuestScripts(sharedPage, INSPECT_SCRIPT, INSPECT_CANCEL_SCRIPT);
-    const inspectButton = sharedPage.locator('[data-testid="browser-inspect-toggle"]');
-    const drawButton = sharedPage.locator('[data-testid="browser-draw-toggle"]');
-
-    // Select element off: Draw turns on and the page is sent no cancel script.
-    await pushPaneShortcut(sharedPage, GUEST_ID, 'browser.draw');
-    await expect(drawButton).toHaveAttribute('aria-pressed', 'true');
-    expect((await guestScripts(sharedPage)).filter((script) => script === INSPECT_CANCEL_SCRIPT)).toHaveLength(0);
-    await pushPaneShortcut(sharedPage, GUEST_ID, 'browser.draw');
-    await expect(drawButton).toHaveAttribute('aria-pressed', 'false');
-    expect((await guestScripts(sharedPage)).filter((script) => script === INSPECT_CANCEL_SCRIPT)).toHaveLength(0);
-
-    // Select element on: Draw turns on, Select element ends, and the page is told to end its picker.
-    await pushPaneShortcut(sharedPage, GUEST_ID, 'browser.inspect');
-    await expect(inspectButton).toHaveAttribute('aria-pressed', 'true');
-    await expect.poll(() => guestScripts(sharedPage)).toContain(INSPECT_SCRIPT);
-    await pushPaneShortcut(sharedPage, GUEST_ID, 'browser.draw');
-    await expect(drawButton).toHaveAttribute('aria-pressed', 'true');
-    await expect(inspectButton).toHaveAttribute('aria-pressed', 'false');
-    await expect.poll(async () => (await guestScripts(sharedPage)).filter((script) => script === INSPECT_CANCEL_SCRIPT).length)
-      .toBe(1);
-
-    // Leave Draw off for the next test.
-    await pushPaneShortcut(sharedPage, GUEST_ID, 'browser.draw');
-    await expect(drawButton).toHaveAttribute('aria-pressed', 'false');
+    await sharedPage.evaluate((guestId: number) => window.__mockBrowser?.emitPaneShortcut(guestId, 'browser.inspect'), GUEST_ID);
+    await expect(markButton).toHaveAttribute('aria-pressed', 'false');
   });
 });

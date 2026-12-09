@@ -1,19 +1,17 @@
-// Element-picker script injected into the webview via
-// `webview.executeJavaScript()`. Activates a hover-outline overlay and a
-// one-shot click handler that captures a structured fingerprint of the
-// clicked element. Esc cancels and resolves null.
+// Mark mode's page scripts, run in the webview with `executeJavaScript()`
+// (#1370 [17]). Mark mode is one canvas over the page: a drag on it draws, and
+// a press that moves less than the click slop picks the page element under
+// the pointer. The canvas takes every press, so the page never sees one, and
+// the pane asks the page only these questions:
 //
-// Select element mode stays on across picks, and the pane injects this again
-// after each answer. A guard installed once per document swallows the page's
-// presses for as long as the mode is on (`__kangenticInspectMode`), on `window`
-// in the capture phase, so no page listener ever sees one: a menu the page had
-// open stays open, and a quick second click never activates the link under it.
-// The armed picker takes its pick from inside that guard
-// (`__kangenticInspectPick`), not from a listener of its own the page could
-// run ahead of. The pane ends a picker through `__kangenticInspectCancel`,
-// never by sending the page a key: a page menu closes on Escape. An Escape
-// typed between one picker and the next is the guard's: it ends the mode and
-// marks it (`__kangenticInspectEnded`), so the next picker resolves null.
+//   - `pickAtPointScript` names the element at a point with a structured
+//     fingerprint, or null when the point holds nothing of the page.
+//   - `hoverAtPointScript` outlines the element a click there would pick.
+//   - `MARK_HOVER_CLEAR_SCRIPT` takes the outline away.
+//
+// Nothing is dispatched into the page. The old Select element mode armed a
+// picker in the page and guarded every press there; with the canvas on top
+// there is no press to guard.
 //
 // The fingerprint is what an AI coding agent actually needs to grep the
 // codebase: selector, ARIA role + accessible name (Playwright-style),
@@ -46,94 +44,34 @@ export interface PickedElement {
   }>;
 }
 
+/** The attribute on the hover outline Mark mode draws in the page. */
+export const MARK_OUTLINE_ATTRIBUTE = 'data-kangentic-inspector';
+
 /**
- * Ends Select element in the page: the armed picker through its own hook (its
- * script resolves null), the guard's mode, and any leftover hover outline.
- * Nothing is dispatched into the page. A synthetic Escape used to end the
- * picker, and it closed whatever menu the page had open.
+ * The page element at a point in the guest's CSS px. An annotation badge sits
+ * over the page in its own shadow root and reads as the layer's host out
+ * here, so the element is the one beneath it, never the badge, and never the
+ * hover outline.
  */
-export const INSPECT_CANCEL_SCRIPT = `
-(function () {
-  if (typeof window.__kangenticInspectCancel === 'function') window.__kangenticInspectCancel();
-  window.__kangenticInspectActive = false;
-  window.__kangenticInspectMode = false;
-  window.__kangenticInspectEnded = false;
-  var overlay = document.querySelector('[data-kangentic-inspector]');
-  if (overlay) overlay.remove();
-})();
+const ELEMENT_AT_POINT = `
+    function isOurs(el) {
+      return !!el && !!el.hasAttribute
+        && (el.hasAttribute('${MARK_OUTLINE_ATTRIBUTE}') || el.hasAttribute('${ANNOTATION_LAYER_HOST_ATTRIBUTE}'));
+    }
+    function elementAtPoint(x, y) {
+      var stack = document.elementsFromPoint(x, y);
+      for (var index = 0; index < stack.length; index += 1) {
+        var candidate = stack[index];
+        if (isOurs(candidate)) continue;
+        if (candidate === document.documentElement) return null;
+        return candidate;
+      }
+      return null;
+    }
 `;
 
-export const INSPECT_SCRIPT = `
-(function () {
-  return new Promise((resolve) => {
-    if (window.__kangenticInspectActive) {
-      resolve(null);
-      return;
-    }
-    // The user's Escape landed between the last picker and this one.
-    if (window.__kangenticInspectEnded) {
-      window.__kangenticInspectEnded = false;
-      resolve(null);
-      return;
-    }
-    window.__kangenticInspectActive = true;
-    window.__kangenticInspectMode = true;
-
-    // Installed once per document. No press reaches the page while the mode
-    // is on; the armed picker reads its click here. A press on the annotation
-    // layer (a badge, which reads as the layer's host out here) is left to the
-    // layer, which keeps it from the page itself, except the click an armed
-    // picker takes: that picks the page element under the badge.
-    if (!window.__kangenticInspectGuard) {
-      const guard = (event) => {
-        if (!window.__kangenticInspectMode) return;
-        if (event.type === 'keydown') {
-          // An armed picker takes its own Escape. Between two pickers there is
-          // none, so the user's Escape ends the mode here, short of the page.
-          if (event.key !== 'Escape' || window.__kangenticInspectPick) return;
-          event.preventDefault();
-          event.stopPropagation();
-          if (event.stopImmediatePropagation) event.stopImmediatePropagation();
-          window.__kangenticInspectMode = false;
-          window.__kangenticInspectEnded = true;
-          return;
-        }
-        const target = event.target;
-        if (target && target.hasAttribute && target.hasAttribute('${ANNOTATION_LAYER_HOST_ATTRIBUTE}')) {
-          if (event.type !== 'click' || !window.__kangenticInspectPick) return;
-        }
-        event.preventDefault();
-        event.stopPropagation();
-        if (event.stopImmediatePropagation) event.stopImmediatePropagation();
-        if (event.type === 'click' && window.__kangenticInspectPick) window.__kangenticInspectPick(event);
-      };
-      window.__kangenticInspectGuard = guard;
-      for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'auxclick', 'dblclick', 'keydown']) {
-        window.addEventListener(type, guard, true);
-      }
-    }
-
-    const overlay = document.createElement('div');
-    overlay.setAttribute('data-kangentic-inspector', '1');
-    overlay.style.cssText = [
-      'position:fixed',
-      'pointer-events:none',
-      'z-index:2147483647',
-      'border:2px solid #ff3b3b',
-      'background:rgba(255,59,59,0.12)',
-      'box-sizing:border-box',
-      'top:0',
-      'left:0',
-      'width:0',
-      'height:0',
-      'transition:top 30ms ease-out,left 30ms ease-out,width 30ms ease-out,height 30ms ease-out',
-    ].join(';');
-    document.documentElement.appendChild(overlay);
-
-    function isOurOverlay(el) {
-      return el && el.hasAttribute && el.hasAttribute('data-kangentic-inspector');
-    }
-
+/** The fingerprint helpers, one copy shared by every script that names an element. */
+const FINGERPRINT = `
     const ROLE_MAP = {
       a: 'link', button: 'button', img: 'img',
       h1: 'heading', h2: 'heading', h3: 'heading', h4: 'heading', h5: 'heading', h6: 'heading',
@@ -212,7 +150,7 @@ export const INSPECT_SCRIPT = `
           parts.unshift({ element: current, segment: tag + '#' + escape(current.id) });
           break;
         } else if (testId) {
-          segment += '[data-testid="' + testId.replace(/["\\\\]/g, '\\\\$&') + '"]';
+          segment += '[data-testid="' + testId.replace(/["\\\\]/g, '\\\\__HELPERS__') + '"]';
         } else if (current.classList && current.classList.length) {
           segment += '.' + Array.from(current.classList).slice(0, 2).map(escape).join('.');
         }
@@ -269,72 +207,98 @@ export const INSPECT_SCRIPT = `
         ancestors,
       };
     }
+`;
 
-    function cleanup() {
-      window.__kangenticInspectActive = false;
-      if (window.__kangenticInspectPick === onClick) window.__kangenticInspectPick = null;
-      if (window.__kangenticInspectCancel === cancel) window.__kangenticInspectCancel = null;
-      document.removeEventListener('mousemove', onMove, true);
-      window.removeEventListener('keydown', onKey, true);
-      try { overlay.remove(); } catch (e) { /* ignore */ }
-    }
+function finitePoint(value: number): number {
+  return Number.isFinite(value) ? value : 0;
+}
 
-    // How the pane ends this picker: nothing is sent to the page.
-    function cancel() {
-      cleanup();
-      resolve(null);
-    }
+/** The fingerprint of the page element at `(x, y)`, in the guest's CSS px, or null. */
+export function pickAtPointScript(x: number, y: number): string {
+  return `
+(function () {
+${ELEMENT_AT_POINT}
+${FINGERPRINT}
+  var el = elementAtPoint(${finitePoint(x)}, ${finitePoint(y)});
+  return el ? captureFingerprint(el) : null;
+})();
+`;
+}
 
-    // The element under the pointer. An annotation badge sits over the page in
-    // its own shadow root, so an event on it reads as the layer's host; the
-    // pick is the page element beneath it, never the badge.
-    function pageTarget(event) {
-      const target = event.target;
-      if (!target || !target.hasAttribute || !target.hasAttribute('${ANNOTATION_LAYER_HOST_ATTRIBUTE}')) return target;
-      const stack = document.elementsFromPoint(event.clientX, event.clientY);
-      for (const candidate of stack) {
-        if (isOurOverlay(candidate)) continue;
-        if (candidate.hasAttribute && candidate.hasAttribute('${ANNOTATION_LAYER_HOST_ATTRIBUTE}')) continue;
-        return candidate;
-      }
-      return null;
-    }
+// A capture holds the outline off, so a pick's capture never shows it: the
+// pointer is still over the picked element when its capture is taken. A count,
+// since two captures can overlap, and a page global, so a new document starts
+// with none.
+const MARK_CAPTURE_HOLDS = '__kangenticMarkCaptureHolds';
 
-    function onMove(event) {
-      const target = pageTarget(event);
-      if (!target || isOurOverlay(target)) return;
-      const rect = target.getBoundingClientRect();
-      overlay.style.top = rect.top + 'px';
-      overlay.style.left = rect.left + 'px';
-      overlay.style.width = rect.width + 'px';
-      overlay.style.height = rect.height + 'px';
-    }
+/** Outlines the element a click at `(x, y)` would pick. Answers nothing. */
+export function hoverAtPointScript(x: number, y: number): string {
+  return `
+(function () {
+${ELEMENT_AT_POINT}
+  var outline = document.querySelector('[${MARK_OUTLINE_ATTRIBUTE}]');
+  if (window.${MARK_CAPTURE_HOLDS} > 0) {
+    if (outline) outline.remove();
+    return;
+  }
+  var el = elementAtPoint(${finitePoint(x)}, ${finitePoint(y)});
+  if (!el) {
+    if (outline) outline.remove();
+    return;
+  }
+  if (!outline) {
+    outline = document.createElement('div');
+    outline.setAttribute('${MARK_OUTLINE_ATTRIBUTE}', '1');
+    outline.style.cssText = [
+      'position:fixed',
+      'pointer-events:none',
+      'z-index:2147483647',
+      'border:2px solid #ff3b3b',
+      'background:rgba(255,59,59,0.12)',
+      'box-sizing:border-box',
+      'transition:top 30ms ease-out,left 30ms ease-out,width 30ms ease-out,height 30ms ease-out',
+    ].join(';');
+    document.documentElement.appendChild(outline);
+  }
+  var rect = el.getBoundingClientRect();
+  outline.style.top = rect.top + 'px';
+  outline.style.left = rect.left + 'px';
+  outline.style.width = rect.width + 'px';
+  outline.style.height = rect.height + 'px';
+})();
+`;
+}
 
-    // Called by the guard, which has already kept the click from the page.
-    function onClick(event) {
-      const target = pageTarget(event);
-      if (!target || isOurOverlay(target)) return;
-      const fingerprint = captureFingerprint(target);
-      cleanup();
-      resolve(fingerprint);
-    }
+/** Takes the hover outline away. */
+export const MARK_HOVER_CLEAR_SCRIPT = `
+(function () {
+  var outline = document.querySelector('[${MARK_OUTLINE_ATTRIBUTE}]');
+  if (outline) outline.remove();
+})();
+`;
 
-    // The user's Escape ends Select element and goes no further: a menu the
-    // page had open stays open.
-    function onKey(event) {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        event.stopPropagation();
-        if (event.stopImmediatePropagation) event.stopImmediatePropagation();
-        window.__kangenticInspectMode = false;
-        cancel();
-      }
-    }
-
-    window.__kangenticInspectPick = onClick;
-    window.__kangenticInspectCancel = cancel;
-    document.addEventListener('mousemove', onMove, true);
-    window.addEventListener('keydown', onKey, true);
+/**
+ * Holds the outline off for a capture. Answers once a frame without it has
+ * painted, at once when there was none to take away.
+ */
+export const MARK_CAPTURE_HOLD_SCRIPT = `
+(function () {
+  window.${MARK_CAPTURE_HOLDS} = (window.${MARK_CAPTURE_HOLDS} || 0) + 1;
+  var outline = document.querySelector('[${MARK_OUTLINE_ATTRIBUTE}]');
+  if (!outline) return true;
+  outline.remove();
+  return new Promise(function (resolve) {
+    var done = false;
+    var finish = function () { if (!done) { done = true; resolve(true); } };
+    requestAnimationFrame(function () { requestAnimationFrame(finish); });
+    setTimeout(finish, 250);
   });
+})();
+`;
+
+/** Ends one capture's hold. */
+export const MARK_CAPTURE_RELEASE_SCRIPT = `
+(function () {
+  window.${MARK_CAPTURE_HOLDS} = Math.max(0, (window.${MARK_CAPTURE_HOLDS} || 0) - 1);
 })();
 `;

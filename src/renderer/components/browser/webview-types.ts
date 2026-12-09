@@ -10,6 +10,18 @@ export interface NativeImageLike {
   getSize(): { width: number; height: number };
 }
 
+/** Electron's `MouseWheelInputEvent`, the one input `sendInputEvent` is given here. */
+export interface WebviewWheelInputEvent {
+  type: 'mouseWheel';
+  /** In the guest's view coordinates: host px from its top left, not CSS px after zoom. */
+  x: number;
+  y: number;
+  deltaX: number;
+  deltaY: number;
+  canScroll?: boolean;
+  modifiers?: Array<'shift' | 'control' | 'alt' | 'meta'>;
+}
+
 export interface WebviewElement extends HTMLElement {
   src: string;
   loadURL(url: string): Promise<void>;
@@ -22,6 +34,8 @@ export interface WebviewElement extends HTMLElement {
   isLoading(): boolean;
   capturePage(rect?: { x: number; y: number; width: number; height: number }): Promise<NativeImageLike>;
   executeJavaScript<T = unknown>(code: string, userGesture?: boolean): Promise<T>;
+  /** Sends the page an input event, hit-tested inside the guest. */
+  sendInputEvent(event: WebviewWheelInputEvent): Promise<void>;
   setZoomFactor(factor: number): void;
   getZoomFactor(): number;
   /** Id of the guest webContents, used to register the pane for MCP targeting. Throws until attached. */

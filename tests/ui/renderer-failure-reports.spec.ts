@@ -669,7 +669,7 @@ test.describe('failure reports from the renderer, on a running task', () => {
     await expectNoFrameHold(page, 8000);
   });
 
-  test('Browser pane: Select element, Draw and Send each report their own failure and keep the user in the pane', async () => {
+  test('Browser pane: a Mark pick, a Mark stroke and Send each report their own failure and keep the user in the pane', async () => {
     const dialog = await openTaskWindow();
     await clearToasts(page);
     // The pane's draft load answered with a failure in the first test, which this one does not drive.
@@ -683,7 +683,7 @@ test.describe('failure reports from the renderer, on a running task', () => {
     await page.evaluate((message) => {
       const webview = document.querySelector('[data-testid="browser-webview"]');
       if (!webview) throw new Error('no webview stub');
-      const mode = { inspect: 'wait', scroll: 'plain' };
+      const mode = { inspect: 'plain', scroll: 'plain' };
       (window as unknown as { __guestMode: typeof mode }).__guestMode = mode;
       Object.assign(webview, {
         getURL: () => 'http://localhost:5173/',
@@ -694,10 +694,10 @@ test.describe('failure reports from the renderer, on a running task', () => {
           getSize: () => ({ width: 1, height: 1 }),
         }),
         executeJavaScript: (code: string) => {
-          if (code.includes('__kangenticInspectActive = true')) {
-            return mode.inspect === 'fail' ? Promise.reject(new TypeError(message)) : new Promise(() => undefined);
+          // A Mark click asks the page what is under the point.
+          if (code.includes('captureFingerprint(el) : null')) {
+            return mode.inspect === 'fail' ? Promise.reject(new TypeError(message)) : Promise.resolve(null);
           }
-          if (code.includes('__kangenticInspectActive = false')) return Promise.resolve();
           if (code.includes('.render(')) return Promise.resolve({ scrollX: 0, scrollY: 0, width: 800, height: 600, url: 'http://localhost:5173/', items: {} });
           // A scroll position whose arithmetic is a TypeError: BigInt does not mix with a number.
           if (code.includes('.scroll()')) return Promise.resolve(mode.scroll === 'bigint' ? { x: BigInt(1), y: BigInt(1) } : { x: 0, y: 0 });
@@ -707,22 +707,28 @@ test.describe('failure reports from the renderer, on a running task', () => {
     }, LEAKY_TYPE_ERROR_MESSAGE);
     const sendError = page.locator('[data-testid="browser-send-error"]');
 
-    await test.step('browser/inspect reports a pick script that throws, and the mode ends with a line saying so', async () => {
+    const mark = page.locator('[data-testid="browser-inspect-toggle"]');
+
+    await test.step('browser/inspect reports a pick script that throws, with a line saying so, and Mark stays on', async () => {
       await page.evaluate(() => { (window as unknown as { __guestMode: { inspect: string } }).__guestMode.inspect = 'fail'; });
-      await page.locator('[data-testid="browser-inspect-toggle"]').click();
+      await mark.click();
+      await expect(mark).toHaveAttribute('aria-pressed', 'true');
+      const box = await page.locator('[data-testid="browser-overlay"]').boundingBox();
+      if (!box) throw new Error('no mark canvas');
+      await page.mouse.click(box.x + 120, box.y + 80);
       await expectOneReport(page, { area: 'browser', operation: 'inspect', errorName: 'TypeError' });
       await expect(sendError).toBeVisible();
-      await expect(page.locator('[data-testid="browser-inspect-toggle"]')).toHaveAttribute('aria-pressed', 'false');
+      await expect(page.locator('[data-testid="annotation-row-1"]')).toHaveCount(0);
+      await expect(mark).toHaveAttribute('aria-pressed', 'true');
+      await page.evaluate(() => { (window as unknown as { __guestMode: { inspect: string } }).__guestMode.inspect = 'plain'; });
     });
 
     await test.step('browser/stroke_end reports a stroke that cannot become a mark, and no annotation appears', async () => {
       await clearReports(page);
       await page.evaluate(() => { (window as unknown as { __guestMode: { scroll: string } }).__guestMode.scroll = 'bigint'; });
-      const draw = page.locator('[data-testid="browser-draw-toggle"]');
-      await draw.click();
-      await expect(draw).toHaveAttribute('aria-pressed', 'true');
+      const draw = mark;
       const box = await page.locator('[data-testid="browser-overlay"]').boundingBox();
-      if (!box) throw new Error('no draw canvas');
+      if (!box) throw new Error('no mark canvas');
       await page.mouse.move(box.x + 60, box.y + 120);
       await page.mouse.down();
       await page.mouse.move(box.x + 150, box.y + 160, { steps: 4 });

@@ -390,12 +390,7 @@ msgctxt "task status"
 msgid "Done"
 msgstr "Completada"
 
-#: src/shared/keybindings/keybindings.ts
-#, fuzzy
-msgid "Draw on the page"
-msgstr "Dibujar en la página"
-
-#: src/shared/dictation/dictation-languages.ts
+#: src/shared/dictation-languages.ts
 #, fuzzy
 msgctxt "spoken language"
 msgid "Dutch"
@@ -672,7 +667,11 @@ msgstr "Busca en mis conversaciones anteriores de este proyecto mensajes que env
 msgid "Main project checkout path. Always the base repo, even when the task has a worktree."
 msgstr "Ruta del checkout principal del proyecto. Siempre es el repositorio base, aunque la tarea tenga un árbol de trabajo."
 
-#: src/shared/automations/final-line-match.ts
+#: src/shared/keybindings.ts
+msgid "Mark the page"
+msgstr ""
+
+#: src/shared/final-line-match.ts
 #, fuzzy
 msgid "Matching a message runs on agent turn end only."
 msgstr "La coincidencia de mensajes solo se ejecuta al final del turno del agente."
@@ -1278,11 +1277,6 @@ msgstr "Script"
 #, fuzzy
 msgid "Search the focused terminal's output, taking this key from any program there that reads it."
 msgstr "Busca en la salida del terminal enfocado y le quita esta tecla a cualquier programa del terminal que la lea."
-
-#: src/shared/keybindings/keybindings.ts
-#, fuzzy
-msgid "Select element"
-msgstr "Seleccionar elemento"
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy

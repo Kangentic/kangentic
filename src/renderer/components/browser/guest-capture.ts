@@ -1,3 +1,4 @@
+import { MARK_CAPTURE_HOLD_SCRIPT, MARK_CAPTURE_RELEASE_SCRIPT } from './inspectScript';
 import type { NativeImageLike, WebviewElement } from './webview-types';
 
 // A `<webview>` call can come back with nothing, or never settle, while the guest
@@ -29,12 +30,28 @@ export interface GuestFrame {
 
 const EMPTY_PNG_DATA_URL = 'data:image/png;base64,';
 
+const OUTLINE_HOLD_TIMEOUT_MS = 500;
+
+/** Runs a Mark outline script, giving up quietly: a guest that cannot run it has no outline to show. */
+async function runOutlineScript(webview: WebviewElement, script: string): Promise<void> {
+  if (typeof webview.executeJavaScript !== 'function') return;
+  // report-ok: a guest that navigated or is gone has no outline to hold off.
+  await withinTimeout(webview.executeJavaScript(script).catch(() => null), OUTLINE_HOLD_TIMEOUT_MS);
+}
+
 /** One capture of the guest: null when it timed out or held no pixels. A rejection passes through. */
 export async function captureGuestFrame(webview: WebviewElement): Promise<GuestFrame | null> {
-  const image = await withinTimeout(webview.capturePage());
-  if (!image) return null;
-  const dataUrl = image.toDataURL();
-  return dataUrl.length > EMPTY_PNG_DATA_URL.length ? { image, dataUrl } : null;
+  // Mark's hover outline sits on the element a pick just took, so the capture
+  // of that pick holds it off.
+  await runOutlineScript(webview, MARK_CAPTURE_HOLD_SCRIPT);
+  try {
+    const image = await withinTimeout(webview.capturePage());
+    if (!image) return null;
+    const dataUrl = image.toDataURL();
+    return dataUrl.length > EMPTY_PNG_DATA_URL.length ? { image, dataUrl } : null;
+  } finally {
+    void runOutlineScript(webview, MARK_CAPTURE_RELEASE_SCRIPT);
+  }
 }
 
 /** Captures until a frame comes back, or null after `attempts` of them gave none. */

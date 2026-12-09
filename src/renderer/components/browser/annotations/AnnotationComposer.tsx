@@ -43,7 +43,7 @@ interface AnnotationComposerProps {
   rows: AnnotationRowView[];
   canStartNext: boolean;
   atCap: boolean;
-  /** A mode (Select element or Draw) is on: folded, the active row still shows. */
+  /** Mark mode is on: folded, the active row still shows. */
   modeActive: boolean;
   /** How tall the list may grow before it scrolls (`annotationRowsMaxHeight`). */
   rowsMaxHeight: number;

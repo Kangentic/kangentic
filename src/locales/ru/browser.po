@@ -79,6 +79,10 @@ msgctxt "Action"
 msgid "Clear"
 msgstr "Очистить"
 
+#: src/renderer/components/browser/annotations/AnnotationBar.tsx
+msgid "Click an element or drag to draw"
+msgstr ""
+
 #: src/renderer/components/browser/BrowserPane.tsx
 #, fuzzy
 msgid "Close browser"
@@ -103,16 +107,6 @@ msgstr "Не удалось отправить агенту"
 #, fuzzy
 msgid "Default URL saved"
 msgstr "URL по умолчанию сохранён"
-
-#: src/renderer/components/browser/annotations/AnnotationBar.tsx
-#, fuzzy
-msgid "Draw"
-msgstr "Рисовать"
-
-#: src/renderer/components/browser/annotations/AnnotationBar.tsx
-#, fuzzy
-msgid "Draw on the page"
-msgstr "Рисовать на странице"
 
 #: src/renderer/components/browser/BrowserEmptyState.tsx
 #, fuzzy
@@ -173,6 +167,11 @@ msgstr "Локальный сервер разработки, тестовая �
 #, fuzzy
 msgid "Made on {madeOn}. Still sent, with the capture taken there."
 msgstr "Создана на {madeOn}. Всё равно будет отправлена со снимком, сделанным там."
+
+#: src/renderer/components/browser/annotations/AnnotationBar.tsx
+msgctxt "Browser pane tool that picks elements and draws on the page"
+msgid "Mark"
+msgstr ""
 
 #: src/renderer/components/browser/annotations/AnnotationBar.tsx
 #, fuzzy
@@ -302,11 +301,6 @@ msgstr "Сохранить как URL проекта по умолчанию"
 #, fuzzy
 msgid "Save as project default for all tasks"
 msgstr "Сохранить как URL проекта по умолчанию для всех задач"
-
-#: src/renderer/components/browser/annotations/AnnotationBar.tsx
-#, fuzzy
-msgid "Select element"
-msgstr "Выбрать элемент"
 
 #: src/renderer/components/browser/annotations/AnnotationComposer.tsx
 #: src/renderer/components/browser/BrowserPane.tsx

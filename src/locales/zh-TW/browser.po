@@ -65,6 +65,10 @@ msgctxt "Action"
 msgid "Clear"
 msgstr "清除"
 
+#: src/renderer/components/browser/annotations/AnnotationBar.tsx
+msgid "Click an element or drag to draw"
+msgstr ""
+
 #: src/renderer/components/browser/BrowserPane.tsx
 msgid "Close browser"
 msgstr "關閉瀏覽器"
@@ -84,14 +88,6 @@ msgstr "無法傳送給代理"
 #: src/renderer/components/browser/BrowserPane.tsx
 msgid "Default URL saved"
 msgstr "已儲存預設 URL"
-
-#: src/renderer/components/browser/annotations/AnnotationBar.tsx
-msgid "Draw"
-msgstr "繪圖"
-
-#: src/renderer/components/browser/annotations/AnnotationBar.tsx
-msgid "Draw on the page"
-msgstr "在頁面上繪製"
 
 #: src/renderer/components/browser/BrowserEmptyState.tsx
 msgid "Enter a valid http:// or https:// URL."
@@ -142,6 +138,11 @@ msgstr "本機開發伺服器、預備環境、正式環境，或任何 http(s) 
 #: src/renderer/components/browser/annotations/AnnotationComposer.tsx
 msgid "Made on {madeOn}. Still sent, with the capture taken there."
 msgstr "標註於 {madeOn}。仍會傳送，並附上當時的擷圖。"
+
+#: src/renderer/components/browser/annotations/AnnotationBar.tsx
+msgctxt "Browser pane tool that picks elements and draws on the page"
+msgid "Mark"
+msgstr ""
 
 #: src/renderer/components/browser/annotations/AnnotationBar.tsx
 msgid "Move the annotation bar"
@@ -246,10 +247,6 @@ msgstr "儲存為專案預設值"
 #: src/renderer/components/browser/BrowserPane.tsx
 msgid "Save as project default for all tasks"
 msgstr "儲存為專案預設值，套用於所有任務"
-
-#: src/renderer/components/browser/annotations/AnnotationBar.tsx
-msgid "Select element"
-msgstr "選取元素"
 
 #: src/renderer/components/browser/annotations/AnnotationComposer.tsx
 #: src/renderer/components/browser/BrowserPane.tsx

@@ -79,6 +79,10 @@ msgctxt "Action"
 msgid "Clear"
 msgstr "Törlés"
 
+#: src/renderer/components/browser/annotations/AnnotationBar.tsx
+msgid "Click an element or drag to draw"
+msgstr ""
+
 #: src/renderer/components/browser/BrowserPane.tsx
 #, fuzzy
 msgid "Close browser"
@@ -103,16 +107,6 @@ msgstr "Nem sikerült elküldeni az ügynöknek"
 #, fuzzy
 msgid "Default URL saved"
 msgstr "Alapértelmezett URL mentve"
-
-#: src/renderer/components/browser/annotations/AnnotationBar.tsx
-#, fuzzy
-msgid "Draw"
-msgstr "Rajzolás"
-
-#: src/renderer/components/browser/annotations/AnnotationBar.tsx
-#, fuzzy
-msgid "Draw on the page"
-msgstr "Rajzolás az oldalra"
 
 #: src/renderer/components/browser/BrowserEmptyState.tsx
 #, fuzzy
@@ -173,6 +167,11 @@ msgstr "Helyi fejlesztői szerver, staging, éles környezet vagy bármely http(
 #, fuzzy
 msgid "Made on {madeOn}. Still sent, with the capture taken there."
 msgstr "Készült: {madeOn}. Ettől még elküldésre kerül, az ott készült felvétellel."
+
+#: src/renderer/components/browser/annotations/AnnotationBar.tsx
+msgctxt "Browser pane tool that picks elements and draws on the page"
+msgid "Mark"
+msgstr ""
 
 #: src/renderer/components/browser/annotations/AnnotationBar.tsx
 #, fuzzy
@@ -302,11 +301,6 @@ msgstr "Mentés projekt alapértelmezettként"
 #, fuzzy
 msgid "Save as project default for all tasks"
 msgstr "Mentés projekt alapértelmezettként minden feladathoz"
-
-#: src/renderer/components/browser/annotations/AnnotationBar.tsx
-#, fuzzy
-msgid "Select element"
-msgstr "Elem kijelölése"
 
 #: src/renderer/components/browser/annotations/AnnotationComposer.tsx
 #: src/renderer/components/browser/BrowserPane.tsx

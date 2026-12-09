@@ -390,12 +390,7 @@ msgctxt "task status"
 msgid "Done"
 msgstr "완료"
 
-#: src/shared/keybindings/keybindings.ts
-#, fuzzy
-msgid "Draw on the page"
-msgstr "페이지에 그리기"
-
-#: src/shared/dictation/dictation-languages.ts
+#: src/shared/dictation-languages.ts
 #, fuzzy
 msgctxt "spoken language"
 msgid "Dutch"
@@ -672,7 +667,11 @@ msgstr "이 프로젝트의 지난 대화를 살펴보고 내가 똑같거나 �
 msgid "Main project checkout path. Always the base repo, even when the task has a worktree."
 msgstr "기본 프로젝트 체크아웃 경로. 작업에 작업 트리가 있어도 항상 기본 리포지토리입니다."
 
-#: src/shared/automations/final-line-match.ts
+#: src/shared/keybindings.ts
+msgid "Mark the page"
+msgstr ""
+
+#: src/shared/final-line-match.ts
 #, fuzzy
 msgid "Matching a message runs on agent turn end only."
 msgstr "메시지 일치 검사는 에이전트 턴이 끝날 때만 실행됩니다."
@@ -1278,11 +1277,6 @@ msgstr "스크립트"
 #, fuzzy
 msgid "Search the focused terminal's output, taking this key from any program there that reads it."
 msgstr "포커스된 터미널의 출력을 검색합니다. 터미널에서 실행 중인 프로그램이 이 키를 읽더라도 검색에 사용됩니다."
-
-#: src/shared/keybindings/keybindings.ts
-#, fuzzy
-msgid "Select element"
-msgstr "요소 선택"
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy

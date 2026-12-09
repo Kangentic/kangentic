@@ -1,24 +1,23 @@
 import { effectiveCombo } from '../keybindings/keybindings';
 import { keyStateMatchesCombo } from '../keybindings/keyboard-combo-match';
 
-// The Browser pane's tool shortcuts, matched in main against a key typed INTO
+// The Browser pane's tool shortcut, matched in main against a key typed INTO
 // the page. A key typed into a `<webview>` guest goes to the page and never
 // reaches the app's own document, so `useKeybinding` cannot see it: right after
-// a click in the page (opening the menu the user wants to mark), Select element
-// and Draw would not answer their keys at all. Main matches these at the guest's
-// `before-input-event`, keeps them from the page, and pushes them to the pane
-// (`IPC.BROWSER_PANE_SHORTCUT`).
+// a click in the page (opening the menu the user wants to mark), Mark would not
+// answer its key at all. Main matches it at the guest's `before-input-event`,
+// keeps it from the page, and pushes it to the pane (`IPC.BROWSER_PANE_SHORTCUT`).
 //
-// Only the two tool toggles. Undo (`Mod+Z`) and Send (`Mod+Enter`) are the
-// page's own keys in its text fields, so taking them would break text undo and
-// form submit in every page. The two that are taken cost a page its own use of
-// them: a web terminal that copies on Ctrl+Shift+C does not get that key while
-// its page has focus.
+// Only the Mark toggle. Undo (`Mod+Z`) and Send (`Mod+Enter`) are the page's
+// own keys in its text fields, so taking them would break text undo and form
+// submit in every page. The one that is taken costs a page its own use of it:
+// a web terminal that copies on Ctrl+Shift+C does not get that key while its
+// page has focus.
 //
-// Both are `rebindable: false`, and main reads no user overrides, so the combo
+// It is `rebindable: false`, and main reads no user overrides, so the combo
 // main matches is always the one the pane binds.
 
-export const GUEST_INTERCEPTED_BROWSER_SHORTCUTS = ['browser.inspect', 'browser.draw'] as const;
+export const GUEST_INTERCEPTED_BROWSER_SHORTCUTS = ['browser.inspect'] as const;
 
 export type GuestBrowserShortcut = (typeof GUEST_INTERCEPTED_BROWSER_SHORTCUTS)[number];
 

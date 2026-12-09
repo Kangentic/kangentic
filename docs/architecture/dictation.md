@@ -194,7 +194,7 @@ measuring harness.
 
 A hold's target is decided once, at the press, from keyboard focus. Drawing holds that focus on the
 Browser pane's note input, so a hold while annotating goes to the note and is sent with the strokes.
-A hold already running when the drawing starts, by turning Draw on or by a stroke, moves to the note:
+A hold already running when the drawing starts, by turning Mark on or by a stroke, moves to the note:
 what it had typed at its first target is erased, and the current partial is written in the note. A
 refused hold (a password field) does not move.
 
