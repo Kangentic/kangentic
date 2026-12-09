@@ -31,7 +31,7 @@ import {
   resolveBucketing,
 } from '../../src/main/usage-stats/bucketing';
 import { resolvePreviousWindow } from '../../src/main/usage-stats/bucketing';
-import { computePeriodCutoff } from '../../src/shared/period-cutoff';
+import { computePeriodCutoff } from '../../src/main/usage-stats/period-cutoff';
 import type {
   UsageCostGroupRow,
   UsageRollupRow,

@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { quoteArg, isUnixLikeShell, toForwardSlash } from '../../../../shared/paths';
+import { quoteArg, isUnixLikeShell, toForwardSlash } from '../../../shared/paths';
 import { interpolateTemplate } from '../../shared/template-utils';
 import {
   antigravityHooksPath,

@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import type { SerializedWorkspace } from '../../src/shared/types';
-import { nativeTerminalDefaults, PREVIOUS_TERMINAL_DEFAULTS } from '../../src/shared/terminal-native-defaults';
+import { nativeTerminalDefaults, PREVIOUS_TERMINAL_DEFAULTS } from '../../src/shared/terminal/terminal-native-defaults';
 
 let tmpDir: string;
 let configPath: string;
@@ -244,7 +244,7 @@ describe('Config Manager -- mobileBridge relay resolution across the default mer
 
     const cm = await createConfigManager();
     const config = cm.load();
-    const { resolveRelayUrl } = await import('../../src/shared/relay');
+    const { resolveRelayUrl } = await import('../../src/shared/mobile-bridge/relay');
 
     expect(config.mobileBridge?.relayMode).toBeUndefined();
     expect(resolveRelayUrl(config.mobileBridge)).toBe('wss://self-hosted.example.com/');
@@ -253,7 +253,7 @@ describe('Config Manager -- mobileBridge relay resolution across the default mer
   it('resolves to the hosted relay for a fresh config with no relay settings', async () => {
     const cm = await createConfigManager();
     const config = cm.load();
-    const { KANGENTIC_HOSTED_RELAY_URL, resolveRelayUrl } = await import('../../src/shared/relay');
+    const { KANGENTIC_HOSTED_RELAY_URL, resolveRelayUrl } = await import('../../src/shared/mobile-bridge/relay');
 
     expect(resolveRelayUrl(config.mobileBridge)).toBe(KANGENTIC_HOSTED_RELAY_URL);
   });
@@ -265,7 +265,7 @@ describe('Config Manager -- mobileBridge relay resolution across the default mer
 
     const cm = await createConfigManager();
     const config = cm.load();
-    const { KANGENTIC_HOSTED_RELAY_URL, resolveRelayUrl } = await import('../../src/shared/relay');
+    const { KANGENTIC_HOSTED_RELAY_URL, resolveRelayUrl } = await import('../../src/shared/mobile-bridge/relay');
 
     expect(resolveRelayUrl(config.mobileBridge)).toBe(KANGENTIC_HOSTED_RELAY_URL);
   });
@@ -1233,7 +1233,7 @@ describe('Config Manager -- native terminal defaults', () => {
   // that ran under the old shared default has those written to disk (save() writes the
   // whole blob), so a one-time migration moves it, and only while it never chose its own.
   async function nativeForThisPlatform() {
-    const { nativeTerminalDefaults } = await import('../../src/shared/terminal-native-defaults');
+    const { nativeTerminalDefaults } = await import('../../src/shared/terminal/terminal-native-defaults');
     return nativeTerminalDefaults(process.platform);
   }
 

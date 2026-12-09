@@ -45,7 +45,7 @@ const PREPARE_TIMEOUT_MS = 10 * 60 * 1000;
 /** How long a stopped POSIX run gets to end its own tool processes before it is killed outright. */
 const STOP_GRACE_MS = 5000;
 
-/** The comparison src/shared/paths.ts isSamePath makes: case-insensitive on Windows only. */
+/** The comparison src/main/shared/paths.ts isSamePath makes: case-insensitive on Windows only. */
 function sameDirectory(left, right) {
   const normalize = (value) => (process.platform === 'win32' ? path.resolve(value).toLowerCase() : path.resolve(value));
   return normalize(left) === normalize(right);

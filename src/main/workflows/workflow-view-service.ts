@@ -20,10 +20,10 @@ import type {
   WorkflowViewLink,
   WorkflowViewTask,
 } from '../../shared/types';
-import { boardEnds, plannedRouteSteps, routeFromColumns, routeSteps, taskPlace } from '../../shared/workflow-route';
-import { WORKFLOW_REFUSALS } from '../../shared/workflow-refusals';
-import { DEFAULT_RUN_SETTINGS, hasRunSettings } from '../../shared/workflow-run-settings';
-import { UNNAMED_BLOCKER_LABEL } from '../../shared/workflow-waiting';
+import { boardEnds, plannedRouteSteps, routeFromColumns, routeSteps, taskPlace } from '../../shared/workflows/workflow-route';
+import { WORKFLOW_REFUSALS } from '../../shared/workflows/workflow-refusals';
+import { DEFAULT_RUN_SETTINGS, hasRunSettings } from '../../shared/workflows/workflow-run-settings';
+import { UNNAMED_BLOCKER_LABEL } from '../../shared/workflows/workflow-waiting';
 import { getExistingProjectDb, getProjectDb } from '../db/database';
 import { TaskRepository } from '../db/repositories/task-repository';
 import { TaskMoveRepository } from '../db/repositories/task-move-repository';

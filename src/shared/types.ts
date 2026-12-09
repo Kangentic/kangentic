@@ -1,15 +1,15 @@
-import type { PopOutAdoption, PopOutDescriptor, PopOutKind, PopOutParamsByKind } from './pop-out';
-import type { BoardPromptLibrary } from './board-prompts';
-import type { ModelLicenseId } from './model-licenses';
-import type { EmbeddingTier } from './embedding-models';
-import type { DictationMode } from './dictation-presets';
-import type { BackgroundCommandSupport } from './background-command-spec';
+import type { PopOutAdoption, PopOutDescriptor, PopOutKind, PopOutParamsByKind } from './pop-out/pop-out';
+import type { BoardPromptLibrary } from './board/board-prompts';
+import type { ModelLicenseId } from './dictation/model-licenses';
+import type { EmbeddingTier } from './retrieval/embedding-models';
+import type { DictationMode } from './dictation/dictation-presets';
+import type { BackgroundCommandSupport } from './agent/background-command-spec';
 import type {
   AnnouncementArchiveEntry,
   AnnouncementsChangedPayload,
-} from './announcements';
+} from './release/announcements';
 import type { AppLocale } from './i18n/locales';
-import type { UserSetupMatch } from './user-configuration-error';
+import type { UserSetupMatch } from './error-reporting/user-configuration-error';
 import type {
   GitActionResult,
   GitActionTarget,
@@ -22,11 +22,11 @@ import type {
   GitStageFilesInput,
   GitWorkState,
   GitWorkStateInput,
-} from './git-work-state';
-import type { GuestBrowserShortcut } from './browser-pane-guest-shortcuts';
-import type { BrowserCrashKind } from './browser-crash';
-import type { IssueTracker } from './issue-reference';
-import { PREVIOUS_TERMINAL_DEFAULTS } from './terminal-native-defaults';
+} from './git/git-work-state';
+import type { GuestBrowserShortcut } from './browser/browser-pane-guest-shortcuts';
+import type { BrowserCrashKind } from './browser/browser-crash';
+import type { IssueTracker } from './issue-links/issue-reference';
+import { PREVIOUS_TERMINAL_DEFAULTS } from './terminal/terminal-native-defaults';
 import {
   DEFAULT_AGENT_ACCOUNTS_CONFIG,
   type AgentAccountKeyFileResult,
@@ -41,8 +41,8 @@ import {
   type AgentAccountsFollowing,
   type AgentAccountsList,
   type AgentAccountKind,
-} from './agent-accounts';
-import { COMMAND_RAIL_DEFAULT_WIDTH_PX, type CommandTerminalRailState } from './command-terminal-rail';
+} from './agent/agent-accounts';
+import { COMMAND_RAIL_DEFAULT_WIDTH_PX, type CommandTerminalRailState } from './command-terminal/command-terminal-rail';
 
 // === Database Models ===
 
@@ -284,7 +284,7 @@ export interface AgentCapabilities {
    * takes its own levels in place of `effortLevels`. A path that passes a
    * level for a known model (the headless answer, summary and automation
    * runs, and the settings rows that choose for them) reads it through
-   * `effortLevelsForModel` (`src/shared/effort-levels.ts`). The agent-wide
+   * `effortLevelsForModel` (`src/shared/agent/effort-levels.ts`). The agent-wide
    * pickers and checks read `effortLevels`, which such a CLI leaves empty: its
    * interactive session takes no effort flag.
    */
@@ -912,7 +912,7 @@ export type TaskArtifactNameFrom = 'publish' | 'borrowed';
 /**
  * One link a task keeps as an artifact (#1056): a design, a diagram, a
  * requirements document, a Claude artifact. The platform (its logo and name) is
- * read from the link each time (`src/shared/artifact-platforms.ts`), never
+ * read from the link each time (`src/shared/artifacts/artifact-platforms.ts`), never
  * stored, so a newly recognised platform lights up links saved before it.
  */
 export interface TaskArtifact {
@@ -1215,7 +1215,7 @@ export interface Task {
   canvas_y: number | null;
   /**
    * A workflow task's own plan approval, overriding its plan columns', or null
-   * to follow them (`taskPlanApproval`, `src/shared/plan-approval.ts`). A
+   * to follow them (`taskPlanApproval`, `src/shared/workflows/plan-approval.ts`). A
    * workflow column like the route: written by the workflow paths only, and
    * cleared when the task leaves its workflow.
    */
@@ -1383,7 +1383,7 @@ export type SessionSpawnStrategy = 'create_or_resume' | 'always_spawn_new';
  *   prompt for another server's MCP tool the project allows; a question the
  *   agent asks the user always waits.
  * A workflow task can override it for itself (`Task.plan_approval`, see
- * `src/shared/plan-approval.ts`).
+ * `src/shared/workflows/plan-approval.ts`).
  */
 export type PlanApproval = 'automatic' | 'manual';
 
@@ -1403,7 +1403,7 @@ export interface Swimlane {
   auto_command: string | null;
   /** When this column's auto_command fires (see AutoCommandMode). Defaults to 'immediate'. */
   auto_command_mode: AutoCommandMode;
-  /** Whether the column's built-in "Send first message" row is on (src/shared/first-message.ts). Defaults to true. */
+  /** Whether the column's built-in "Send first message" row is on (src/shared/automations/first-message.ts). Defaults to true. */
   first_message_enabled: boolean;
   /** That row's message, with template variables. Null for the default, `DEFAULT_FIRST_MESSAGE`. */
   first_message: string | null;
@@ -1555,7 +1555,7 @@ export interface SwimlaneTransition {
 
 /**
  * An automation type id. Each one is an adapter under `src/main/automations/`,
- * declared once in `AUTOMATION_MANIFEST` (`src/shared/automation-manifest.ts`).
+ * declared once in `AUTOMATION_MANIFEST` (`src/shared/automations/automation-manifest.ts`).
  *
  * `spawn_agent` is the ONE legacy id: it is never offered for a new automation,
  * but a migrated row carrying a custom `promptTemplate` still runs, because a
@@ -1649,7 +1649,7 @@ export interface ColumnAutomation {
   /**
    * The Condition's other kind, Text match: the line the agent's final message
    * must end on, `*` a wildcard, checked in code with no agent call
-   * (`src/shared/final-line-match.ts`). Turn end only, since only a turn end
+   * (`src/shared/automations/final-line-match.ts`). Turn end only, since only a turn end
    * has a final message. A row may hold both kinds, and both must hold: the
    * Text match is checked first, so a miss never pays for an Agent
    * evaluation. Null means no Text match.
@@ -1940,14 +1940,14 @@ export interface Session {
   transient?: boolean;
   /**
    * Set on a workflow's own agent: a transient session that is no Command
-   * Terminal. Its `taskId` is the workflow's id. See src/shared/session-owner.ts.
+   * Terminal. Its `taskId` is the workflow's id. See src/shared/sessions/session-owner.ts.
    */
   workflowId?: string | null;
   /**
    * Set on a shell pane's session (#1302): a plain shell beside a task's agent or
    * a Command Terminal's, transient and running no agent. Its `taskId` is its own
    * uuid, never the owner's, so it never stands in for the owner's agent. See
-   * src/shared/session-owner.ts.
+   * src/shared/sessions/session-owner.ts.
    */
   shellFor?: ShellPaneOwner | null;
   /**
@@ -1988,7 +1988,7 @@ export interface Session {
   commandTerminalRespawn?: boolean;
   /**
    * Someone typed, pasted or sent something into this session's terminal
-   * (`writeCarriesUserContent`, src/shared/terminal-input-content.ts), or it
+   * (`writeCarriesUserContent`, src/main/pty/terminal-input-content.ts), or it
    * resumed a conversation. Set once, in main, and announced on
    * `session-changed`. An unused Command Terminal is replaced in place when the
    * user resumes an earlier conversation from it, and leaves no history row.
@@ -2025,7 +2025,7 @@ export type SessionRecordStatus = 'running' | 'queued' | 'suspended' | 'exited' 
  * Kangentic no longer writes it, and a row that carries it reads as a held
  * pause. `'system'`: a quit, a move or a settings restart. `'user'`, `'auto'`
  * and `'low_memory'` hold the task paused until the user resumes it
- * (`isHeldPause`, `src/shared/held-pause.ts`), except that a restart resumes a
+ * (`isHeldPause`, `src/main/transition-engine/held-pause.ts`), except that a restart resumes a
  * `'low_memory'` row on a running workflow's task, and the owner opening or
  * moving the task ends an `'auto'` pause (`isLiftableIdlePause`); `'system'`
  * holds nothing.
@@ -4189,7 +4189,7 @@ export interface GitFileImageInput extends GitFileContentInput {
 /**
  * One side of an image file as main read it for the Changes panel. `size` is
  * the file's byte length. Bytes travel only under `IMAGE_PREVIEW_MAX_BYTES`
- * (`src/shared/image-preview.ts`); a larger side reports its size alone.
+ * (`src/shared/git/image-preview.ts`); a larger side reports its size alone.
  * `fingerprint` names the bytes without carrying them: the blob id for a side
  * read from git, the size and modified time for a working-tree file. A
  * working-tree file read just after a write gets a fingerprint marked racy,
@@ -4568,7 +4568,7 @@ export interface DictationRemoteEndpoint {
 export interface DictationStartOptions {
   engineMode: DictationEngineMode;
   /** The preset or `custom`; main resolves a preset's models itself
-   *  (`src/shared/dictation-presets.ts`). Absent = derived from the ids. */
+   *  (`src/shared/dictation/dictation-presets.ts`). Absent = derived from the ids. */
   mode?: DictationMode;
   /** The FINAL (accurate) model id in Custom, or null/undefined for the machine's
    *  default preset, or `'none'` for no post-processing pass. */
@@ -4766,7 +4766,7 @@ export interface OnboardingBaseline {
 
 /**
  * The attention bucket a row falls into. Derived ONLY via `requiresUserInteraction()`
- * / `isActive()` from `src/shared/activity-state.ts` - never by comparing an
+ * / `isActive()` from `src/shared/activity-engine/activity-state.ts` - never by comparing an
  * `ActivityState` to a literal (enforced by
  * `tests/unit/activity-state-classification.test.ts`).
  */
@@ -5492,7 +5492,7 @@ export interface AppConfig {
      *  carries it as `memory.semanticEnabled`, which `legacy-memory-keys.ts`
      *  moves here once. */
     enabled?: boolean;
-    /** Selected embedding model id (see src/shared/embedding-models.ts). Default
+    /** Selected embedding model id (see src/shared/retrieval/embedding-models.ts). Default
      *  'granite-r2'. Switching re-embeds the index in the background. */
     localModel?: string;
     /** Which hardware the embedding model runs on. 'auto' (default) prefers a GPU
@@ -5556,7 +5556,7 @@ export interface AppConfig {
      * ON unless switched off. It spends about one call per ten tasks, in the
      * background, but only once the Knowledge Graph has an agent, and its
      * switch stays usable while it waits, so it can be turned off before a call
-     * is made. Read through `taskSummariesOn` (`src/shared/answer-agent.ts`) so
+     * is made. Read through `taskSummariesOn` (`src/shared/retrieval/answer-agent.ts`) so
      * main and the renderer agree that an unset value is on. Switching it off
      * keeps the summaries already written.
      */
@@ -5571,7 +5571,7 @@ export interface AppConfig {
      * couple of hours on a CPU) and keeps about 4 KB of vectors per passage, so
      * it waits for the Knowledge Graph (`enabled`) and a Knowledge Graph
      * agent, the only reader of the code index. Read through `codeIndexOn`
-     * (`src/shared/answer-agent.ts`). Switching it off clears the code index,
+     * (`src/shared/retrieval/answer-agent.ts`). Switching it off clears the code index,
      * which the branch can always rebuild.
      */
     sourceCode?: boolean;
@@ -5586,7 +5586,7 @@ export interface AppConfig {
    * Its own choice, not the Knowledge Graph's and not the project's default
    * agent: a user may run workflows without the Knowledge Graph, and a check
    * that silently spent on the project's agent is exactly what the Knowledge
-   * Graph's explicit choice was made to end (`src/shared/answer-agent.ts`). Unset
+   * Graph's explicit choice was made to end (`src/shared/retrieval/answer-agent.ts`). Unset
    * means no Condition can be switched on and nothing is spent.
    *
    * Resolved like `agentJobChoice`: an adapter NAME, a model id cleared whenever
@@ -5605,12 +5605,12 @@ export interface AppConfig {
    * `agentPrompt` is the whole first message a new workflow's agent gets,
    * envelope included (`{{brief_xml}}` is to it what `{{task_xml}}` is to a
    * column prompt). Unset, or blank, sends `DEFAULT_WORKFLOW_AGENT_PROMPT`
-   * (`src/shared/workflow-agent-prompt.ts`). An edit applies to workflows whose
+   * (`src/shared/workflows/workflow-agent-prompt.ts`). An edit applies to workflows whose
    * agent starts after it; a running conversation keeps what it was sent.
    *
    * `agent`, `model` and `effort` are the Workflow agent: what every workflow's
    * own agent runs on. Required before any workflow agent starts, with no
-   * fallback to the project's default agent (`src/shared/workflow-agent-choice.ts`):
+   * fallback to the project's default agent (`src/shared/workflows/workflow-agent-choice.ts`):
    * the pane asks for it until it is set. `model` is cleared whenever `agent`
    * changes and is required when the agent's CLI takes one; `effort` is optional
    * (unset runs at the CLI's own level). Read on every start, a Resume included.
@@ -5644,7 +5644,7 @@ export interface AppConfig {
      *  `'none'` = no live preview. A preset ignores it. */
     liveModelId?: string | null;
     /** Quality preset, shown as Best (`accurate`), Balanced (`balanced`) and Light
-     *  (`fast`). A preset names its models through `src/shared/dictation-presets.ts`,
+     *  (`fast`). A preset names its models through `src/shared/dictation/dictation-presets.ts`,
      *  resolved by main each session, so it follows the lineup; `custom` uses the
      *  two ids above. Absent = derived (`effectiveMode`). */
     mode?: DictationMode;
@@ -5679,11 +5679,11 @@ export interface AppConfig {
     enabled?: boolean;
     /**
      * 'hosted' dials the Kangentic-hosted relay; 'local' dials a relay
-     * running on 127.0.0.1 (dev builds only - see src/shared/relay.ts's
+     * running on 127.0.0.1 (dev builds only - see src/shared/mobile-bridge/relay.ts's
      * LOCAL_DEV_RELAY_URL); 'custom' uses relayUrl. Default 'hosted'.
      */
     relayMode?: 'hosted' | 'local' | 'custom';
-    /** The relay address to dial. Only consulted when relayMode === 'custom'; resolve through src/shared/relay.ts's resolveRelayUrl rather than reading this directly. */
+    /** The relay address to dial. Only consulted when relayMode === 'custom'; resolve through src/shared/mobile-bridge/relay.ts's resolveRelayUrl rather than reading this directly. */
     relayUrl?: string;
   };
 
@@ -5899,7 +5899,7 @@ export interface AppConfig {
    *  the same shape shows the same place. A shape gets its place when the panel
    *  first shows it after a count change, or is moved, resized or maximized.
    *  Renderer-authoritative, always written whole. See
-   *  src/shared/command-terminal-panel.ts. */
+   *  src/renderer/utils/command-terminal-panel.ts. */
   commandTerminalPanelByShape: CommandTerminalPanelPlaces;
   /** GLOBAL width of the Command Terminal panel's rail, as the user dragged its
    *  edge (200 to 400, 300 by default), and whether it is folded to its 37px
@@ -5907,7 +5907,7 @@ export interface AppConfig {
    *  and kept across restarts. A narrow window shows the rail narrower without
    *  rewriting it. Written by both the panel and the detached window, so the
    *  renderer re-reads it from disk rather than preserving its own copy. See
-   *  src/shared/command-terminal-rail.ts. */
+   *  src/shared/command-terminal/command-terminal-rail.ts. */
   commandTerminalRail: CommandTerminalRailState;
   /** The project the Command Terminal panel is showing for, or null while it is
    *  hidden. Written as the panel opens and hides, never at quit, so a panel left
@@ -5947,7 +5947,7 @@ export interface AppConfig {
   discoveredContextWindowsByAgent: Record<string, Record<string, number>>;
   /** User keybinding overrides: registry action id -> canonical combo string
    *  (e.g. 'Mod+Shift+K'). Absent/empty means use the registry default. Global
-   *  only (per-machine), like `developer.*`. See `src/shared/keybindings.ts`. */
+   *  only (per-machine), like `developer.*`. See `src/shared/keybindings/keybindings.ts`. */
   hotkeyOverrides: Record<string, string>;
 }
 
@@ -6249,7 +6249,7 @@ export const DEFAULT_CONFIG: AppConfig = {
     // replaced wholesale), which means any value set here fills in over a
     // config written before relayMode existed. Seeding 'hosted' therefore
     // defeated resolveRelayUrl's "relayMode missing but relayUrl set =>
-    // custom" compat inference (src/shared/relay.ts) for exactly the users it
+    // custom" compat inference (src/shared/mobile-bridge/relay.ts) for exactly the users it
     // was written for: a self-hoster upgrading from the pre-relayMode schema
     // would silently be switched onto the Kangentic-hosted relay. Leaving it
     // undefined lets that inference run. An explicit user choice still
@@ -7057,7 +7057,7 @@ export type MobileCapabilityVerb = (typeof MOBILE_CAPABILITY_VERBS)[number];
 
 /**
  * A paired phone's permission level. Full control and View only are presets
- * (`src/shared/mobile-permission-levels.ts`); Custom is any other set. The
+ * (`src/shared/mobile-bridge/mobile-permission-levels.ts`); Custom is any other set. The
  * level decides what a launch grants when an update adds a verb: Full gets
  * every new verb, View only gets new view verbs, Custom gets none.
  */
@@ -7428,7 +7428,7 @@ export interface TaskMoveProvenance {
  * `paused` holds every task's session suspended; `done` is every task in Done.
  * This is the stored state. A running workflow whose every working task a
  * person or the idle timeout paused is SHOWN as paused (`workflowShownState`,
- * `src/shared/workflow-shown-state.ts`) without its stored state changing.
+ * `src/shared/workflows/workflow-shown-state.ts`) without its stored state changing.
  */
 export type WorkflowState = 'draft' | 'running' | 'paused' | 'done';
 
@@ -7749,7 +7749,7 @@ export interface WorkflowViewTask {
 
 /**
  * A workflow task's plan approval as main resolves it (`taskPlanApproval`,
- * `src/shared/plan-approval.ts`): what the task carries, what its plan columns
+ * `src/shared/workflows/plan-approval.ts`): what the task carries, what its plan columns
  * give, and what happens. The inspector, the decision each session's approver
  * reads, and the MCP tools all read this one shape.
  */
@@ -9527,9 +9527,9 @@ export interface SpawnSessionInput {
   resumedBy?: SessionResumer;
   /** True for ephemeral command terminal sessions. */
   transient?: boolean;
-  /** Set for a workflow's own agent (transient, never a Command Terminal). See src/shared/session-owner.ts. */
+  /** Set for a workflow's own agent (transient, never a Command Terminal). See src/shared/sessions/session-owner.ts. */
   workflowId?: string | null;
-  /** Set for a shell pane (transient, no agent, never a Command Terminal). See src/shared/session-owner.ts. */
+  /** Set for a shell pane (transient, no agent, never a Command Terminal). See src/shared/sessions/session-owner.ts. */
   shellFor?: ShellPaneOwner | null;
   /**
    * The `KANGENTIC_TASK_ID` the PTY is tagged with, when it is not `taskId`. A
@@ -9539,7 +9539,7 @@ export interface SpawnSessionInput {
   processTag?: string;
   /** For a transient session, its durable Command Terminal slot (`slot-1`, ...),
    *  as `startCommandTerminal` allocated it. Recorded so every surface names the
-   *  terminal the same way. See src/shared/command-terminal-name.ts. */
+   *  terminal the same way. See src/shared/command-terminal/command-terminal-name.ts. */
   commandTerminalSlot?: string | null;
   /** For a transient session, the branch it was actually spawned on (the RESOLVED
    *  branch, after any checkout fallback). Recorded so the monitor can tell you
@@ -11114,7 +11114,7 @@ export interface ElectronAPI {
   };
 
   // Pop-out windows: detach a registered surface (stats, changes, browser, a single
-  // file's diff) into its own OS-level BrowserWindow. See src/shared/pop-out.ts.
+  // file's diff) into its own OS-level BrowserWindow. See src/shared/pop-out/pop-out.ts.
   popOut: {
     /** Resolves false when the kind's `maxInstances` cap refused the open (no
      *  window was created or focused); true otherwise. `seed` is content the
@@ -12000,7 +12000,7 @@ export interface ElectronAPI {
   platform: string;
   /** `process.arch` (`x64`, `arm64`). Read with `platform` where a feature
    *  depends on the build, as the Knowledge Graph does on Intel Macs
-   *  (`src/shared/embedding-runtime.ts`). */
+   *  (`src/shared/retrieval/embedding-runtime.ts`). */
   arch: string;
 
   // Web utilities
@@ -12438,7 +12438,7 @@ export interface KnowledgeGraphIndexCorpusSummary {
 
 /**
  * What the index holds, every corpus, and its task summaries: one project's, or
- * several summed (`sumIndexCounts` in `shared/index-summary.ts`). The Settings
+ * several summed (`sumIndexCounts` in `shared/retrieval/index-summary.ts`). The Settings
  * card sums these; the map's Index panel sums `KnowledgeGraphIndexSummary`,
  * which adds the size on disk.
  */
@@ -12763,7 +12763,7 @@ export interface KnowledgeGraphCodeStatus {
 
 /**
  * Task summaries for one project, or for every project summed (`sumSummaryCounts`
- * in `shared/index-summary.ts`). The retrieval worker reads the counts; main adds
+ * in `shared/retrieval/index-summary.ts`). The retrieval worker reads the counts; main adds
  * what its summary scheduler is doing. Both Index views sum this one record,
  * so the Settings card and the map's panel cannot disagree.
  */

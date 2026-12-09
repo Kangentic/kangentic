@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { mouseComboToButton } from '../../shared/keybindings';
+import { mouseComboToButton } from '../../shared/keybindings/keybindings';
 import { isRebindCaptureActive } from '../utils/rebind-state';
 import { resolveBrowserNavigationTarget, resolveBrowserNavigationTargetForGuest } from '../utils/browser-navigation-registry';
 import { navigateFromMouse } from '../utils/page-back-registry';

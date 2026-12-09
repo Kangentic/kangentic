@@ -6,12 +6,12 @@ import type { RestartOutcome } from '../accounts/account-session-move';
 import { v4 as uuidv4 } from 'uuid';
 import type { IpcContext } from '../ipc/ipc-context';
 import type { ActivityState, OpeningPromptDelivery, Project, Session, SessionIdCreationOutcome, Workflow, WorkflowAgentStatus, WorkflowAgentSummary } from '../../shared/types';
-import { resolveProjectRoot } from '../../shared/git-utils';
-import { workflowAgentPromptTemplate } from '../../shared/workflow-agent-prompt';
-import { workflowAgentChoice, workflowAgentSetupGap } from '../../shared/workflow-agent-choice';
-import { awaitsFirstAgent } from '../../shared/workflow-agent-first-open';
-import { WORKFLOW_REFUSALS } from '../../shared/workflow-refusals';
-import { isActive } from '../../shared/activity-state';
+import { resolveProjectRoot } from '../../shared/git/git-utils';
+import { workflowAgentPromptTemplate } from '../../shared/workflows/workflow-agent-prompt';
+import { workflowAgentChoice, workflowAgentSetupGap } from '../../shared/workflows/workflow-agent-choice';
+import { awaitsFirstAgent } from '../../shared/workflows/workflow-agent-first-open';
+import { WORKFLOW_REFUSALS } from '../../shared/workflows/workflow-refusals';
+import { isActive } from '../../shared/activity-engine/activity-state';
 import { getExistingProjectDb, getProjectDb } from '../db/database';
 import { isClosedConnectionError } from '../db/sqlite-error';
 import { WorkflowRepository } from '../db/repositories/workflow-repository';
@@ -38,7 +38,7 @@ import { workflowBoardProjectIds, workflowTasks } from './workflow-tasks';
 import { notifyWorkflowChanged } from './workflow-changed';
 import { workflowEngineReporter } from './workflow-report';
 import { forgetWorkflowAgentEffort, recordWorkflowAgentEffort } from './workflow-agent-effort';
-import { RefusalError } from '../../shared/refusal';
+import { RefusalError } from '../../shared/error-reporting/refusal';
 
 /**
  * A workflow's own agent: the agent that plans it, in the Workflows view's left
@@ -48,7 +48,7 @@ import { RefusalError } from '../../shared/refusal';
  * session drives (the `sessions` table, whose `task_id` is a foreign key to
  * tasks; turn-end automations; activity intervals; notifications), and carries
  * `workflowId`, which keeps it out of everything a Command Terminal has (a window
- * slot, the title-bar count, the Monitor). See src/shared/session-owner.ts. Its
+ * slot, the title-bar count, the Monitor). See src/shared/sessions/session-owner.ts. Its
  * conversation is recorded on the workflow itself (`agent_name`,
  * `agent_session_id`), so it resumes by id however its session ended.
  *
@@ -681,7 +681,7 @@ async function startWorkflowAgentWithPull(
   const config = context.configManager.getEffectiveConfig(projectRoot);
   // The Workflow agent setting, with no fallback to the project's default agent:
   // until it is complete nothing starts, and the pane asks for it
-  // (`src/shared/workflow-agent-choice.ts`). The list is the cached inventory the
+  // (`src/shared/workflows/workflow-agent-choice.ts`). The list is the cached inventory the
   // renderer reads too, warm from its bootstrap, so the pane and this check agree.
   const choice = workflowAgentChoice(config.workflows);
   const agents = await listAgents(config.agent.cliPaths);

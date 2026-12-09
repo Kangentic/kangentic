@@ -29,9 +29,9 @@ import { trackEvent } from '../analytics/analytics';
 import { reportHandledError } from '../analytics/error-reporting';
 import { isReported, markReported, pathFreeCopy } from '../analytics/handled-report';
 import { isShuttingDown } from '../shutdown-state';
-import { isAbortError } from '../../shared/abort-utils';
-import { AgentUserSetupError, isUserConfigurationError, type UserSetupFailure } from '../../shared/user-configuration-error';
-import { shellProgramName } from '../../shared/shell-quote';
+import { isAbortError } from '../shared/abort-utils';
+import { AgentUserSetupError, isUserConfigurationError, type UserSetupFailure } from '../../shared/error-reporting/user-configuration-error';
+import { shellProgramName } from '../../shared/utils/shell-quote';
 import { AGENT_STARTUP_SCREENS } from '../../shared/types';
 import type {
   AgentStartupScreen,
@@ -53,8 +53,8 @@ import { cliIdentitySinceDetection, type CliIdentitySinceDetection } from '../ag
 import { cliVersionTag } from '../agent/shared/cli-version-tag';
 import { batchShimEnvironmentOf, batchShimGiveUpDetailOf, isWindowsBatchShim, type BatchShimGiveUpDetail } from '../agent/shared/npm-shim-target';
 import { WorktreeSetupScriptError } from '../git/worktree-errors';
-import { isAgentAccountKind } from '../../shared/agent-accounts';
-import { isPermissionMode } from '../../shared/workflow-run-settings';
+import { isAgentAccountKind } from '../../shared/agent/agent-accounts';
+import { isPermissionMode } from '../../shared/workflows/workflow-run-settings';
 import type { AgentProcessPresence } from './host/agent-process-presence';
 import { classifyLaunchOutput, isLaunchOutputClass, launchOutputDetailTags, type LaunchOutputClass } from './launch-output-class';
 import { networkStateIfKnown, networkStateNow, type NetworkState } from './launch-network-state';

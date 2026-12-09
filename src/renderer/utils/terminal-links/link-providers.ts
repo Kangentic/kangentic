@@ -1,5 +1,5 @@
 import type { ILink, ILinkProvider } from '@xterm/xterm';
-import { TERMINAL_LINK_SCHEMES, isAllowedExternalUrl } from '../../../shared/external-url';
+import { TERMINAL_LINK_SCHEMES, isAllowedExternalUrl } from '../../../shared/browser/external-url';
 import { cellRangeOf, readLogicalLine, type TerminalBufferLike } from './buffer-line-text';
 import { isLinkOpenGesture } from '../link-open';
 import type { TerminalLinkGesture } from './link-gesture';

@@ -23,7 +23,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it, expect } from 'vitest';
 import { MOBILE_CAPABILITY_VERBS } from '../../src/shared/types';
-import { MOBILE_VIEW_VERBS } from '../../src/shared/mobile-permission-levels';
+import { MOBILE_VIEW_VERBS } from '../../src/shared/mobile-bridge/mobile-permission-levels';
 import { CAPABILITY_VERBS } from '../../packages/protocol/src/capabilities/verbs';
 
 const MOCK_BRIDGE_PATH = path.join(__dirname, '..', 'ui', 'mock-electron-api.js');

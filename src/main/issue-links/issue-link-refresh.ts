@@ -1,7 +1,7 @@
 import type Database from 'better-sqlite3';
 import type { IssueLookupResult } from '../boards/shared';
 import { IssueLinkRepository } from '../db/repositories/issue-link-repository';
-import { parseIssueLink, type IssueLinkServers, type ParsedIssueLink } from '../../shared/issue-reference';
+import { parseIssueLink, type IssueLinkServers, type ParsedIssueLink } from '../../shared/issue-links/issue-reference';
 import { lookUpIssue } from './resolve-issue-link';
 import { readyIssueLinkServers } from './issue-link-servers';
 

@@ -53,7 +53,7 @@ import { DictationClient, FINALIZE_LATE_WAIT_MS } from '../../src/main/transcrip
 import { selectEngine, type EngineSelection } from '../../src/main/transcription/engines/engine-selection';
 import type { ModelDef } from '../../src/main/transcription/models/model-registry';
 import { TranscriptionService, lateByBucket, heldForBucket } from '../../src/main/transcription/transcription-service';
-import { RefusalError } from '../../src/shared/refusal';
+import { RefusalError } from '../../src/shared/error-reporting/refusal';
 
 // Mirrors the private FINALIZE_TIMEOUT_MS in dictation-client.ts.
 const FINALIZE_TIMEOUT_MS = 30_000;

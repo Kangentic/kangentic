@@ -3,7 +3,7 @@ import { FolderOpen, FileText, GitBranch, Terminal, CircleCheckBig, CircleExclam
 import { plural } from '@lingui/core/macro';
 import { Plural, Trans, useLingui } from '@lingui/react/macro';
 import { DOCS_URLS } from '../../../shared/docs-links';
-import { MINIMUM_GIT_VERSION_DISPLAY } from '../../../shared/git-minimum-version';
+import { MINIMUM_GIT_VERSION_DISPLAY } from '../../../shared/git/git-minimum-version';
 import { useConfigStore } from '../../stores/config-store';
 import { agentInstallUrl, agentLoginCommand, RECOMMENDED_AGENT_ORDER } from '../../utils/agent-display-name';
 import { useAddProject } from '../../hooks/useAddProject';

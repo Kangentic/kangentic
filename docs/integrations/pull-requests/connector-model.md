@@ -59,7 +59,7 @@ src/main/pr/
   pr-refresh-scheduler.ts # per-project queue: each PR 2 min after its last check
 
 src/main/git/git-remotes.ts  # cached `git remote -v` read (provider-agnostic)
-src/shared/pr-url.ts         # PR number from a PR URL, shared with the renderer
+src/shared/git/pr-url.ts         # PR number from a PR URL, shared with the renderer
 ```
 
 The pattern intentionally mirrors `src/main/boards/adapters/` and `src/main/agent/adapters/` (one folder per provider, a central registry, no provider-specific branching in shared code). See [Board Integration](../boards.md) for the analogous board-import system.

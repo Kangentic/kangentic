@@ -47,7 +47,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { IPC } from '../../src/shared/ipc-channels';
-import { IMAGE_LONG_EDGE_CAP, resolveResizeTarget } from '../../src/shared/image-fidelity';
+import { IMAGE_LONG_EDGE_CAP, resolveResizeTarget } from '../../src/shared/board/image-fidelity';
 
 // ---------------------------------------------------------------------------
 // Hoisted mocks - must be declared before any imports that trigger them.
@@ -96,7 +96,7 @@ vi.mock('../../src/main/db/database', () => ({ getProjectDb: vi.fn() }));
 vi.mock('../../src/main/db/repositories/handoff-repository', () => ({
   HandoffRepository: class { listByTaskId = vi.fn(() => []); },
 }));
-vi.mock('../../src/shared/object-utils', () => ({
+vi.mock('../../src/shared/config/object-utils', () => ({
   deepMergeConfig: vi.fn((a: unknown, b: unknown) => ({ ...(a as object), ...(b as object) })),
 }));
 vi.mock('node:child_process', () => ({

@@ -44,9 +44,9 @@ import {
   type StoredCliTarget,
 } from '../../../shared/types';
 import { serializeCliTarget } from '../../agent/shared/cli-target';
-import { normalizeCommandTerminalName } from '../../../shared/command-terminal-name';
-import { parseModelId } from '../../../shared/model-id';
-import { isCommandTerminalSession } from '../../../shared/session-owner';
+import { normalizeCommandTerminalName } from '../../../shared/command-terminal/command-terminal-name';
+import { parseModelId } from '../../../shared/agent/model-id';
+import { isCommandTerminalSession } from '../../../shared/sessions/session-owner';
 import { handlerStepReporter } from './handler-step-report';
 import type { CommandTerminalHistoryRepository, CommandTerminalHistoryRow } from '../../db/repositories/command-terminal-history-repository';
 

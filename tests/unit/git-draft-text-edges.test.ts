@@ -36,7 +36,7 @@ vi.mock('../../src/main/pr/pr-registry', () => ({ createPullRequestAvailability:
 import { draftGitText, resetGitDraftsForTests } from '../../src/main/git-actions/draft-text';
 import type { ResolvedGitTarget } from '../../src/main/git-actions/action-target';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
-import type { GitDraftInput } from '../../src/shared/git-work-state';
+import type { GitDraftInput } from '../../src/shared/git/git-work-state';
 
 const SECRET = 'SECRET-OUTSIDE-THE-CHECKOUT';
 

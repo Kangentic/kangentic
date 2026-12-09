@@ -1,6 +1,6 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { resolveForwardSlash, isSamePath } from '../../../../shared/paths';
+import { resolveForwardSlash, isSamePath } from '../../../shared/paths';
 import { createSerialLock, atomicWriteFileWithBackup } from '../../shared/relocation-utils';
 import { cliPathForTarget, type CliPlace } from '../../shared/cli-target';
 import { qwenHomeDir } from './qwen-home';

@@ -1,7 +1,7 @@
 import { i18n } from '@lingui/core';
 import { msg } from '@lingui/core/runtime-macro';
 import type { ActivityReason, ActivityState } from '../../shared/types';
-import { requiresUserInteraction } from '../../shared/activity-state';
+import { requiresUserInteraction } from '../../shared/activity-engine/activity-state';
 import { agentWaitKind } from '../components/board/agent-wait';
 import type { ToastVariant } from '../stores/toast-store';
 

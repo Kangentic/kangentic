@@ -1,6 +1,6 @@
 import { Terminal, type ITerminalAddon } from '@xterm/headless';
 import { SerializeAddon } from '@xterm/addon-serialize';
-import { activateUnicode11 } from '../../../shared/xterm-unicode11';
+import { activateUnicode11 } from '../../../shared/terminal/xterm-unicode11';
 import { timeSyncWork } from '../../diagnostics/event-loop-lag';
 import { SERIALIZED_SCROLLBACK_LINES } from '../host/protocol';
 import type { TerminalCursor } from './terminal-mode-reset';

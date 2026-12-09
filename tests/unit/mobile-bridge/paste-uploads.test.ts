@@ -8,7 +8,7 @@ import { describe, it, expect } from 'vitest';
 import type { StoredCliTarget } from '../../../src/shared/types';
 import { uploadPacketsForSession } from '../../../src/main/mobile-bridge/uploads/paste-uploads';
 import type { AgentPathOutcome, StagedUpload } from '../../../src/main/mobile-bridge/uploads/upload-store';
-import { convertPathForShell } from '../../../src/shared/terminal-paste';
+import { convertPathForShell } from '../../../src/shared/terminal/terminal-paste';
 
 function upload(localPath: string, mediaType: string): StagedUpload {
   return {

@@ -17,7 +17,7 @@ import {
   DEFAULT_BOARD_PROMPT_ICON,
   resolveBoardPrompts,
   type BoardPromptLibrary,
-} from '../../src/shared/board-prompts';
+} from '../../src/shared/board/board-prompts';
 
 interface PromptStore {
   context: CommandContext;

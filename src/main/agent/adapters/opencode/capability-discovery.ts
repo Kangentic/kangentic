@@ -16,7 +16,7 @@ import { execAsync, execFileAsync } from '../../../utility-process/off-main-exec
 import { execCliForTarget, resolveCliTarget, type CliTarget } from '../../shared/cli-target';
 import { ensureAnswerHomeDirectory, withAnswerRunDirectory } from '../../shared/answer-run-directory';
 import { childProcessEnv } from '../../../shared/child-env';
-import { quoteCmdExecutable } from '../../../../shared/shell-quote';
+import { quoteCmdExecutable } from '../../../../shared/utils/shell-quote';
 import type { AgentCapabilities } from '../../../../shared/types';
 import { buildHooks } from './hook-manager';
 import { isOpenCodeV2 } from './version';

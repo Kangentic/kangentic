@@ -207,8 +207,8 @@ import { isGitRepo, isInsideWorktree, isKangenticWorktree } from '../../src/main
 import { clearFetchCache } from '../../src/main/git/fetch-throttle';
 import { linkNodeModules, removeNodeModulesPath } from '../../src/main/git/node-modules-link';
 import { getInstalledGitVersion } from '../../src/main/git/git-version';
-import { isAbortError } from '../../src/shared/abort-utils';
-import { worktreeFolderFromPath } from '../../src/shared/worktree-folder';
+import { isAbortError } from '../../src/main/shared/abort-utils';
+import { worktreeFolderFromPath } from '../../src/main/git/worktree-folder';
 import { runWorktreeCreation } from '../../src/main/git/worktree-creation-registry';
 import { taskWorktreePathFor } from '../../src/main/git/task-worktree-folder';
 import {
@@ -217,7 +217,7 @@ import {
   WorktreeSetupScriptError,
   worktreeFailureCause,
 } from '../../src/main/git/worktree-errors';
-import { isUserConfigurationError } from '../../src/shared/user-configuration-error';
+import { isUserConfigurationError } from '../../src/shared/error-reporting/user-configuration-error';
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 

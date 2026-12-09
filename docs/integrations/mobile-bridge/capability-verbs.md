@@ -29,7 +29,7 @@ sources:
   - resource: src/main/mobile-bridge/uploads/paste-uploads.ts
   - resource: src/main/mobile-bridge/uploads/resolve-uploads.ts
   - resource: src/main/mobile-bridge/uploads/upload-sweep.ts
-  - resource: src/shared/terminal-paste.ts
+  - resource: src/shared/terminal/terminal-paste.ts
   - resource: src/main/ipc/handlers/session-start.ts
   - resource: src/main/ipc/handlers/session-pause.ts
   - resource: src/main/ipc/handlers/session-resume.ts

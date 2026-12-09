@@ -11,7 +11,7 @@ import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
 import { mapSupportedModels, readClaudeModelList } from '../../src/main/agent/adapters/claude/model-list-handshake';
-import { planModelPickerRows } from '../../src/shared/model-id';
+import { planModelPickerRows } from '../../src/shared/agent/model-id';
 import type { CliChildProcess } from '../../src/main/utility-process/off-main-cli';
 import type { spawnCli } from '../../src/main/agent/shared/cli-print';
 

@@ -26,7 +26,7 @@ import { msg, plural } from '@lingui/core/macro';
 import type { MessageDescriptor } from '@lingui/core';
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { AppConfig, WorkflowListEntry, WorkflowState } from '../../../shared/types';
-import { workflowShownState } from '../../../shared/workflow-shown-state';
+import { workflowShownState } from '../../../shared/workflows/workflow-shown-state';
 import { useWorkflowStore } from '../../stores/workflow-store';
 import { useWorkflowsPageStore } from '../../stores/workflows-page-store';
 import { useProjectStore } from '../../stores/project-store';

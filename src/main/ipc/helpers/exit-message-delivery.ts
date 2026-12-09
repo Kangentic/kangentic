@@ -3,7 +3,7 @@ import type { IpcContext } from '../ipc-context';
 import type { InjectionReport } from '../../transition-engine/terminal-submit-scheduler';
 import type { CommandVerifier } from '../../pty/terminal-submit';
 import { KeysReachedPermissionPromptError } from '../../pty/automated-keys-guard';
-import { RefusalError } from '../../../shared/refusal';
+import { RefusalError } from '../../../shared/error-reporting/refusal';
 
 /** What the run log says when the exit group's budget stops a message. */
 export const EXIT_BUDGET_ABORT_REASON = 'The message was not delivered before the exit budget ran out.';

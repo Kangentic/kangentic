@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { ClipboardItem, NativeImage, clipboard as ElectronClipboard } from 'electron';
-import { IMAGE_LONG_EDGE_CAP, resolveResizeTarget } from '../../../shared/image-fidelity';
+import { IMAGE_LONG_EDGE_CAP, resolveResizeTarget } from '../../../shared/board/image-fidelity';
 
 /**
  * Pasted-image handling for the terminal: the Ctrl+V clipboard read and capture,

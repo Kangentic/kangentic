@@ -1,5 +1,5 @@
 import { identifyOpenCodeUserSetupFailure } from './startup-failure';
-import type { UserSetupMatch } from '../../../../shared/user-configuration-error';
+import type { UserSetupMatch } from '../../../../shared/error-reporting/user-configuration-error';
 import fs from 'node:fs';
 import path from 'node:path';
 import { OpenCodeDetector } from './detector';
@@ -88,7 +88,7 @@ import type {
   TranscriptUsage,
 } from '../../../../shared/types';
 import { ActivityDetection } from '../../../../shared/types';
-import { effortLevelsForModel } from '../../../../shared/effort-levels';
+import { effortLevelsForModel } from '../../../../shared/agent/effort-levels';
 
 /** What the transcript readers are asked with: the session, where it ran, and an optional time window. */
 interface OpenCodeTranscriptReadInput {

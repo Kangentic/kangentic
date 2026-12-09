@@ -14,7 +14,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
-import { DEFAULT_WORKFLOW_AGENT_PROMPT } from '../../src/shared/workflow-agent-prompt';
+import { DEFAULT_WORKFLOW_AGENT_PROMPT } from '../../src/shared/workflows/workflow-agent-prompt';
 
 const { getExistingProjectDb, buildWorkflowAgentFirstMessage } = vi.hoisted(() => ({
   getExistingProjectDb: vi.fn((projectId: string) => (projectId === 'proj-1' ? { name: 'proj-1 database' } : null)),

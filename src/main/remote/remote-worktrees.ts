@@ -22,15 +22,15 @@
 
 import * as fs from 'node:fs/promises';
 import { localPathToHost, type SshCliPlace } from '../agent/shared/cli-target';
-import { computeAutoBranchName, slugify } from '../../shared/slugify';
-import { storedWorktreeChoice, taskUsesWorktree } from '../../shared/worktree-choice';
+import { computeAutoBranchName, slugify } from '../../shared/utils/slugify';
+import { storedWorktreeChoice, taskUsesWorktree } from '../../shared/git/worktree-choice';
 import { isSafeBranchName } from '../git/push-command';
 import { taskWorktreeFolderFor, taskWorktreePathFor } from '../git/task-worktree-folder';
 import type { RemoteWorktreeBackend, RemoteWorktreeResolver, RemoteWorktreeTask } from '../git/remote-worktree';
 import type { EnsureWorktreeResult } from '../git/worktree-manager';
 import type { HostCommandRequest, HostCommandResult } from './protocol/messages';
 import { remoteHostReporter } from './remote-report';
-import { RefusalError } from '../../shared/refusal';
+import { RefusalError } from '../../shared/error-reporting/refusal';
 
 const CREATE_TIMEOUT_MS = 240_000;
 const REMOVE_TIMEOUT_MS = 60_000;

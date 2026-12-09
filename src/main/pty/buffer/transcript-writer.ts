@@ -6,7 +6,7 @@ export interface TranscriptSink {
 // The ANSI/control-code stripper now lives in shared/ so the renderer and the
 // shared transcript formatter can reuse it. Re-exported here to keep the PTY
 // lifecycle import sites (resize-manager, session-id-manager, tests) stable.
-import { TRAILING_PARTIAL_ESCAPE, carryForPartialEscape, stripAnsiEscapes } from '../../../shared/ansi-strip';
+import { TRAILING_PARTIAL_ESCAPE, carryForPartialEscape, stripAnsiEscapes } from '../../../shared/terminal/ansi-strip';
 import { timeSyncWork } from '../../diagnostics/event-loop-lag';
 export { stripAnsiEscapes };
 

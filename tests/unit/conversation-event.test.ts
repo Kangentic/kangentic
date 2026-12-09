@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { normalizeTranscript, CONVERSATION_EVENT_SCHEMA_VERSION } from '../../src/shared/conversation-event';
+import { normalizeTranscript, CONVERSATION_EVENT_SCHEMA_VERSION } from '../../src/shared/conversation/conversation-event';
 import type { TranscriptEntry } from '../../src/shared/types';
 
 describe('normalizeTranscript', () => {

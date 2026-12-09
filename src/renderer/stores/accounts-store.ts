@@ -12,7 +12,7 @@ import {
   type AgentAccountLoginRequest,
   type AgentAccountSwitchResult,
   type AgentAccountsCard,
-} from '../../shared/agent-accounts';
+} from '../../shared/agent/agent-accounts';
 
 /** The sign-in whose terminal the Add account dialog shows. */
 export interface AccountLoginInFlight {

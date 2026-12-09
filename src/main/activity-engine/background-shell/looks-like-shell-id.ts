@@ -1,4 +1,4 @@
-import { SHELL_ID_PATTERN_SOURCE } from '../../../shared/background-command-spec';
+import { SHELL_ID_PATTERN_SOURCE } from '../../../shared/agent/background-command-spec';
 
 const SHELL_ID_PATTERN = new RegExp(SHELL_ID_PATTERN_SOURCE);
 

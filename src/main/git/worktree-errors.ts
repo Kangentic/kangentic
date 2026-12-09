@@ -4,7 +4,7 @@
  * without reading text that holds their branch names.
  */
 
-import { UserConfigurationError } from '../../shared/user-configuration-error';
+import { UserConfigurationError } from '../../shared/error-reporting/user-configuration-error';
 import { GIT_NO_SPACE, GIT_NOT_A_REPOSITORY, GIT_PERMISSION_DENIED, GIT_REF_LOCK } from './git-command-error';
 
 /**

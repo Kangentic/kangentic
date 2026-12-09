@@ -1,5 +1,5 @@
 import type { Swimlane } from '../../shared/types';
-import { isForwardOf, isOnRoute, nextOnRoute, type RouteFields } from '../../shared/workflow-route';
+import { isForwardOf, isOnRoute, nextOnRoute, type RouteFields } from '../../shared/workflows/workflow-route';
 
 /**
  * Where a "move this task" request lands: a column named by the caller, or the

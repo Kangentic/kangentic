@@ -9,7 +9,7 @@ import { trackMessageDelivery } from './turn-end-passes';
 import { AGENT_READY_CEILING_MS } from '../../pty/lifecycle/agent-output-tracker';
 import { isSlashCommand } from '../../pty/slash-command';
 import { PasteSubmitError, userFacingDetailOf } from '../../pty/paste-engine';
-import { RefusalError } from '../../../shared/refusal';
+import { RefusalError } from '../../../shared/error-reporting/refusal';
 
 /**
  * How a column's message reaches a live agent: typed as keystrokes, or pasted.

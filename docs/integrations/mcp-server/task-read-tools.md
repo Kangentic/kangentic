@@ -10,7 +10,7 @@ sources:
   - resource: src/main/agent/commands/inventory-commands.ts
   - resource: src/main/agent/commands/search-commands.ts
   - resource: src/main/agent/commands/label-and-priority.ts
-  - resource: src/shared/label-palette.ts
+  - resource: src/shared/board/label-palette.ts
   - resource: src/main/agent/commands/task-report-commands.ts
   - resource: src/main/agent/commands/analytics-commands.ts
   - resource: src/main/agent/commands/usage-commands.ts
@@ -128,7 +128,7 @@ its name (`regression #f97316 (4)`), so a caller can see which labels are colore
 are taken. Passing an existing label back as a plain string still keeps its color.
 
 **Label palette.** A `Label palette` line names the colors the Labels editor offers
-(`src/shared/label-palette.ts`), the same list the label tools' descriptions carry, so an agent that
+(`src/shared/board/label-palette.ts`), the same list the label tools' descriptions carry, so an agent that
 colors a new label picks a color a person could have picked. Nothing is colored for it: a plain name
 stays uncolored.
 

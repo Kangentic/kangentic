@@ -22,9 +22,9 @@ import { createProgressCallback, clearSpawnProgress } from '../../transition-eng
 import { clearHeldMessages } from '../../held-messages/held-messages';
 import type { TaskRepository } from '../../db/repositories/task-repository';
 import type { SwimlaneRole, Task, TaskUnarchiveInput } from '../../../shared/types';
-import { restoredLaneOrder } from '../../../shared/restore-lane-order';
+import { restoredLaneOrder } from '../../../shared/board/restore-lane-order';
 import type { IpcContext } from '../ipc-context';
-import { RefusalError } from '../../../shared/refusal';
+import { RefusalError } from '../../../shared/error-reporting/refusal';
 import { checkWorkflowMove, isReopenMove } from '../../workflows/workflow-lock-check';
 import type { ReopenRecord } from '../../workflows/workflow-reopen';
 

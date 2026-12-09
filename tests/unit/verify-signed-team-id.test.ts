@@ -1,6 +1,6 @@
 /**
  * build/verify-signed-team-id.js - the release check that keeps the committed
- * Team ID (src/shared/apple-team-id.json) true. The app compares its own
+ * Team ID (src/shared/release/apple-team-id.json) true. The app compares its own
  * signature against that file to tag DESKTOP-2R, so a stale value would quietly
  * mislabel every event as another team's. A release leg that holds the
  * APPLE_TEAM_ID secret fails instead.
@@ -21,7 +21,7 @@ const { verifySignedTeamId, signedTeamIdentifier } = require('../../build/verify
   }) => void;
   signedTeamIdentifier: (display: string) => string | null;
 };
-const committed = require('../../src/shared/apple-team-id.json') as { teamId: string };
+const committed = require('../../src/shared/release/apple-team-id.json') as { teamId: string };
 
 const APP_PATH = '/tmp/mac-out/Kangentic.app';
 

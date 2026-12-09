@@ -8,7 +8,7 @@
  * Tier: Unit.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { EVENT_SOUND_MAX_MS } from '../../src/shared/notification-settings';
+import { EVENT_SOUND_MAX_MS } from '../../src/shared/notifications/notification-settings';
 import { DEFAULT_CONFIG, type NotificationConfig, type NotificationSound } from '../../src/shared/types';
 
 const savedNotifications = vi.hoisted(() => ({ value: null as unknown as NotificationConfig }));

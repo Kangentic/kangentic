@@ -14,7 +14,7 @@ import { i18n } from '@lingui/core';
 import { msg } from '@lingui/core/runtime-macro';
 import { useSessionStore } from '../../stores/session-store';
 import { useToastStore } from '../../stores/toast-store';
-import { commandTerminalDisplayName, normalizeCommandTerminalName } from '../../../shared/command-terminal-name';
+import { commandTerminalDisplayName, normalizeCommandTerminalName } from '../../../shared/command-terminal/command-terminal-name';
 import { ipcFailureToastFields } from '../../lib/ipc-error';
 
 export interface CommandTerminalRename {

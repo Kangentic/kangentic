@@ -24,7 +24,7 @@ which the route does not visit (skipped, or past its last column) moves the task
 column instead. A row that sends the task back keeps the column it names.
 
 A route is chosen from the columns' purposes, by one rule (`WORKFLOW_ROUTE_RULE`,
-`src/shared/workflow-route-rule.ts`) that the in-app planner's first message and the `skip` field of
+`src/shared/workflows/workflow-route-rule.ts`) that the in-app planner's first message and the `skip` field of
 [kangentic_save_workflow](#kangentic_save_workflow) and
 [kangentic_add_workflow_task](#kangentic_add_workflow_task) share: a column whose purpose names the
 work it is for goes only on tasks doing that work, a column only a person moves a card out of goes

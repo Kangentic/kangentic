@@ -1,7 +1,7 @@
 const { spawnSync } = require('child_process');
 
 /**
- * The release check behind src/shared/apple-team-id.json.
+ * The release check behind src/shared/release/apple-team-id.json.
  *
  * The app compares its own signature against that committed Team ID to tag a
  * Squirrel.Mac signature refusal (DESKTOP-2R): `our-team` points at the
@@ -48,7 +48,7 @@ function verifySignedTeamId({
   }
   if (secretTeamId !== expectedTeamId) {
     throw new Error(
-      `[afterSign] APPLE_TEAM_ID (${secretTeamId}) does not match src/shared/apple-team-id.json (${expectedTeamId}). `
+      `[afterSign] APPLE_TEAM_ID (${secretTeamId}) does not match src/shared/release/apple-team-id.json (${expectedTeamId}). `
       + 'Update the file to the team that signs releases, or the app will tag its own signature as another team.',
     );
   }
@@ -56,10 +56,10 @@ function verifySignedTeamId({
   if (signedTeamId !== expectedTeamId) {
     throw new Error(
       `[afterSign] ${appPath} is signed by team ${signedTeamId ?? '(none)'}, expected ${expectedTeamId} `
-      + 'from src/shared/apple-team-id.json.',
+      + 'from src/shared/release/apple-team-id.json.',
     );
   }
-  log(`[afterSign] Team ID check passed: signed by ${signedTeamId}, matching src/shared/apple-team-id.json.`);
+  log(`[afterSign] Team ID check passed: signed by ${signedTeamId}, matching src/shared/release/apple-team-id.json.`);
 }
 
 module.exports = { verifySignedTeamId, signedTeamIdentifier };

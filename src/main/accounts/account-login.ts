@@ -1,6 +1,6 @@
 import os from 'node:os';
 import { randomUUID } from 'node:crypto';
-import { quoteCmdExecutable } from '../../shared/shell-quote';
+import { quoteCmdExecutable } from '../../shared/utils/shell-quote';
 import { cliRunsThroughShell, quoteForCmdShell } from '../agent/shared/cli-print';
 import { childProcessEnv } from '../shared/child-env';
 import { spawnOffMainPty, type OffMainPty } from '../utility-process/off-main-pty';

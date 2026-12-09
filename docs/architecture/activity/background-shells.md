@@ -5,7 +5,7 @@ description: "How a backgrounded shell holds a task thinking: named versus anony
 tags: [activity, background-shells, process-tree, watcher]
 sources:
   - resource: src/main/activity-engine/background-shell/
-  - resource: src/shared/background-shell-hold.ts
+  - resource: src/shared/activity-engine/background-shell-hold.ts
   - resource: src/main/agent/mcp-http/background-shell-tools.ts
   - resource: src/main/agent/background-shell-hint-bridge.js
   - resource: src/main/agent/shared/background-shell-hint-hook.ts
@@ -35,7 +35,7 @@ A third set, **`exemptBackgroundShellIds: Set<string>`**, holds shells that do n
 
 This exists because the engine cannot distinguish two genuinely different things that produce identical events. A background `npm install` or test run is real agent work and must hold the session active. A dev server the agent leaves running, or `/preview`'s exit watcher, is a service, and it lives for hours. Both are alive, both are correctly detected. Without a way out, a service held the task active through every Stop, so the column's On agent turn end automations never ran and a workflow step stalled (task #857). Only the agent knows which kind a shell is, so the agent says so, in one of two ways.
 
-**At launch, with the flag.** `NO_ACTIVITY_HOLD_FLAG` (`--kangentic-no-activity-hold`, defined in `src/shared/background-shell-hold.ts`) in the command it launches:
+**At launch, with the flag.** `NO_ACTIVITY_HOLD_FLAG` (`--kangentic-no-activity-hold`, defined in `src/shared/activity-engine/background-shell-hold.ts`) in the command it launches:
 
 ```
 node scripts/worktree-preview.js --wait --port=5174 --kangentic-no-activity-hold

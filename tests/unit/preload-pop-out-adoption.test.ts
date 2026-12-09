@@ -14,8 +14,8 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { IPC } from '../../src/shared/ipc-channels';
-import { POPOUT_WARM_ARG_PREFIX } from '../../src/shared/pop-out-arg';
-import type { PopOutAdoption, PopOutDescriptor } from '../../src/shared/pop-out';
+import { POPOUT_WARM_ARG_PREFIX } from '../../src/shared/pop-out/pop-out-arg';
+import type { PopOutAdoption, PopOutDescriptor } from '../../src/shared/pop-out/pop-out';
 import type { ElectronAPI } from '../../src/shared/types';
 
 const electron = vi.hoisted(() => ({

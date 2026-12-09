@@ -24,11 +24,11 @@ import type {
   KnowledgeGraphClustering, KnowledgeGraphCoverageSummary, KnowledgeGraphEdge, KnowledgeGraphGranularity,
   KnowledgeGraphIndexSummary, KnowledgeGraphStatus, MonitorRowTrack, PerToolStat, ProjectRemote, SshHostConnectionState,
 } from '../../../src/shared/types';
-import { boardEnds, routeSteps, taskPlace, type StepColumn } from '../../../src/shared/workflow-route';
-import { resolveEmbeddingModel } from '../../../src/shared/embedding-models';
-import { COMMAND_RAIL_COLLAPSED_WIDTH_PX } from '../../../src/shared/command-terminal-rail';
+import { boardEnds, routeSteps, taskPlace, type StepColumn } from '../../../src/shared/workflows/workflow-route';
+import { resolveEmbeddingModel } from '../../../src/shared/retrieval/embedding-models';
+import { COMMAND_RAIL_COLLAPSED_WIDTH_PX } from '../../../src/shared/command-terminal/command-terminal-rail';
 import { APP_RAIL_WIDTH_PX } from '../../../src/renderer/components/layout/app-chrome';
-import { NO_SOURCE, sourceStatusOf, sumIndexCounts, summaryStatusOf } from '../../../src/shared/index-summary';
+import { NO_SOURCE, sourceStatusOf, sumIndexCounts, summaryStatusOf } from '../../../src/shared/retrieval/index-summary';
 import archivedRunsFixture from '../fixtures/demo/archived/runs.json';
 import historyFixture from '../fixtures/demo/archived/history.json';
 import knowledgeGraphFixture from '../fixtures/demo/graph/knowledge-graph.json';

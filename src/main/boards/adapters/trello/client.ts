@@ -22,7 +22,7 @@ import {
   type DownloadedAttachment,
   type FileAttachmentRef,
 } from '../../shared';
-import { RefusalError } from '../../../../shared/refusal';
+import { RefusalError } from '../../../../shared/error-reporting/refusal';
 import type { TrelloBoardSummary } from '../../../../shared/types';
 
 /** HTTP request timeout in milliseconds. Matches the downloadFile helper. */

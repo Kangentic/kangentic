@@ -1,6 +1,6 @@
 /**
  * Main-process embedding constants + a re-export of the shared model registry.
- * The registry itself lives in `src/shared/embedding-models.ts` so the renderer
+ * The registry itself lives in `src/shared/retrieval/embedding-models.ts` so the renderer
  * settings dropdown and this engine read one source of truth.
  */
 
@@ -11,7 +11,7 @@ export {
   embeddingModelFiles,
   type EmbeddingModelDef,
   type EmbeddingTier,
-} from '../../../shared/embedding-models';
+} from '../../../shared/retrieval/embedding-models';
 
 export const EMBEDDING_MAX_BATCH = 16;
 

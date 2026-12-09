@@ -24,12 +24,12 @@ import {
   AUTOMATION_TRIGGER_LABELS,
   AUTOMATION_TRIGGER_PHRASES,
   canColumnRun,
-} from '../../src/shared/automation-manifest';
-import { describeAutomation, describeAutomationMarksInWords } from '../../src/shared/automation-describe';
-import { WORKFLOW_REFUSALS, WORKFLOW_REFUSAL_MESSAGES } from '../../src/shared/workflow-refusals';
-import { workflowMoveRefusal, workflowMoveRefusalMessage, type WorkflowMoveCheck } from '../../src/shared/workflow-lock';
-import { resumeBlockMessage, resumeBlockRefusal, resumeBlockReasonOfMessage } from '../../src/shared/session-resume-eligibility';
-import { planApprovalLabel, planApprovalMessage } from '../../src/shared/transcript-format';
+} from '../../src/shared/automations/automation-manifest';
+import { describeAutomation, describeAutomationMarksInWords } from '../../src/shared/automations/automation-describe';
+import { WORKFLOW_REFUSALS, WORKFLOW_REFUSAL_MESSAGES } from '../../src/shared/workflows/workflow-refusals';
+import { workflowMoveRefusal, workflowMoveRefusalMessage, type WorkflowMoveCheck } from '../../src/shared/workflows/workflow-lock';
+import { resumeBlockMessage, resumeBlockRefusal, resumeBlockReasonOfMessage } from '../../src/shared/sessions/session-resume-eligibility';
+import { planApprovalLabel, planApprovalMessage } from '../../src/shared/conversation/transcript-format';
 import { automationRegistry } from '../../src/main/automations/automation-registry';
 import { PSEUDO_LOCALE, PSEUDO_MARKER, activatePseudoLocale, restoreEnglishLocale } from './helpers/pseudo-locale';
 

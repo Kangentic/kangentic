@@ -9,7 +9,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { BrowserWindow } from 'electron';
 import { IPC } from '../../src/shared/ipc-channels';
 import { relayLinkToPopOut, type PopOutLinkRelayWindows } from '../../src/main/browser/pop-out-link-relay';
-import type { PopOutTaskParams } from '../../src/shared/pop-out';
+import type { PopOutTaskParams } from '../../src/shared/pop-out/pop-out';
 
 const PROJECT_ID = 'proj-1';
 const OWNER_KEY = 'task-1';

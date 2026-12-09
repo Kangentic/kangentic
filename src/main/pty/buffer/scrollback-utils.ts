@@ -1,4 +1,4 @@
-import { skipTruncatedStringSequence } from '../../../shared/ansi-strip';
+import { skipTruncatedStringSequence } from '../../../shared/terminal/ansi-strip';
 
 /**
  * When scrollback is sliced at MAX_SCROLLBACK, the slice may start in the

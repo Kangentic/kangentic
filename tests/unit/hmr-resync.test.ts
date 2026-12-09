@@ -176,7 +176,7 @@ describe('HMR store re-sync', () => {
       './pop-out/read-descriptor': 'tells a pop-out window from the main one',
       './pop-out/PopOutSurfaceRoot': 'the pop-out root, a component module',
       './error-reporting': 'installs the error handlers before anything renders',
-      '../shared/reported-failure-marker': 'a small leaf with rejectionMessage; lib/ipc-error.ts re-exports it and must not be imported here',
+      '../shared/error-reporting/reported-failure-marker': 'a small leaf with rejectionMessage; lib/ipc-error.ts re-exports it and must not be imported here',
       './index.css': 'the stylesheet, which Vite hot-swaps on its own',
     };
     expectOnlyListedImports({

@@ -40,7 +40,7 @@ import { retrievalClient } from '../../main/retrieval/retrieval-client';
 import { TaskRepository } from '../../main/db/repositories/task-repository';
 import { SessionRepository } from '../../main/db/repositories/session-repository';
 import { SwimlaneRepository } from '../../main/db/repositories/swimlane-repository';
-import { resolveEmbeddingModel } from '../../shared/embedding-models';
+import { resolveEmbeddingModel } from '../../shared/retrieval/embedding-models';
 import {
   CLUSTER_NOISE,
   CHUNK_NOISE,

@@ -96,8 +96,8 @@ import {
   readAgyHelpText,
 } from '../../src/main/agent/adapters/antigravity/capability-discovery';
 import { AGY_SESSION_SETTINGS_FILE } from '../../src/main/agent/adapters/antigravity/command-builder';
-import { isBareShellToken } from '../../src/shared/shell-quote';
-import { toForwardSlash } from '../../src/shared/paths';
+import { isBareShellToken } from '../../src/shared/utils/shell-quote';
+import { toForwardSlash } from '../../src/main/shared/paths';
 import { resolveBridgeScript } from '../../src/main/agent/shared/bridge-utils';
 import { AntigravityStatusParser } from '../../src/main/agent/adapters/antigravity/status-parser';
 import { setParseWindowBytesForTests } from '../../src/main/agent/shared/transcript-truncation';

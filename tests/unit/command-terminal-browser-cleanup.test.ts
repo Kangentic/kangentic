@@ -43,7 +43,7 @@ import {
   markCommandTerminalRespawn,
   RESPAWN_SETTLE_MS,
 } from '../../src/main/ipc/helpers/command-terminal-browser';
-import { commandTerminalBrowserOwner } from '../../src/shared/browser-owner';
+import { commandTerminalBrowserOwner } from '../../src/shared/browser/browser-owner';
 import {
   setBrowserPaneReason,
   getBrowserPaneReason,

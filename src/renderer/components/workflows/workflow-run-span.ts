@@ -1,4 +1,4 @@
-import { isShownPausedByTasks, type ShownStateSummary } from '../../../shared/workflow-shown-state';
+import { isShownPausedByTasks, type ShownStateSummary } from '../../../shared/workflows/workflow-shown-state';
 
 /**
  * When a workflow shown Paused because its tasks paused stopped: the latest of

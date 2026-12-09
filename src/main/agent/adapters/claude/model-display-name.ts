@@ -9,7 +9,7 @@
  * code. Model-name humanizing delegates to the shared `humanizeModelId`.
  */
 
-import { humanizeModelId, resolveModelSelector, resolveSpacedModelName } from '../../../../shared/model-id';
+import { humanizeModelId, resolveModelSelector, resolveSpacedModelName } from '../../../../shared/agent/model-id';
 import type { AgentCapabilities, ModelAliasOption } from '../../../../shared/types';
 
 /**

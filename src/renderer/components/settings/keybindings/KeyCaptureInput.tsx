@@ -3,7 +3,7 @@ import type { MessageDescriptor } from '@lingui/core';
 import { msg } from '@lingui/core/macro';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { comboFromEvent, heldMouseTokens, formatCombo, IS_MAC, MODIFIER_KEY_NAMES } from '../../../utils/keybindings';
-import { normalizeCombo } from '../../../../shared/keybindings';
+import { normalizeCombo } from '../../../../shared/keybindings/keybindings';
 import { setRebindCaptureActive } from '../../../utils/rebind-state';
 import { KeyCombo } from './KeyCombo';
 

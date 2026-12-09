@@ -82,7 +82,7 @@ vi.mock('../../src/main/db/database', () => ({ getProjectDb: vi.fn() }));
 vi.mock('../../src/main/db/repositories/handoff-repository', () => ({
   HandoffRepository: class { listByTaskId = vi.fn(() => []); },
 }));
-vi.mock('../../src/shared/object-utils', () => ({
+vi.mock('../../src/shared/config/object-utils', () => ({
   deepMergeConfig: vi.fn((base: unknown, overrides: unknown) => ({ ...(base as object), ...(overrides as object) })),
 }));
 vi.mock('node:child_process', () => ({

@@ -11,9 +11,9 @@
 
 import type { IpcContext } from '../ipc/ipc-context';
 import type { BoardPromptSendResult } from '../../shared/types';
-import { resolveBoardPrompts } from '../../shared/board-prompts';
-import { isCommandTerminalSession } from '../../shared/session-owner';
-import { RefusalError } from '../../shared/refusal';
+import { resolveBoardPrompts } from '../../shared/board/board-prompts';
+import { isCommandTerminalSession } from '../../shared/sessions/session-owner';
+import { RefusalError } from '../../shared/error-reporting/refusal';
 import { getProjectRepos, resolveProjectContext } from '../ipc/helpers/project-repos';
 import { translatePasteSubmitError } from '../ipc/helpers/paste-error-message';
 import { PasteSubmitError } from '../pty/terminal-submit';

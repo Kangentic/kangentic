@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ILink } from '@xterm/xterm';
 import { Terminal } from '@xterm/headless';
-import { activateUnicode11 } from '../../src/shared/xterm-unicode11';
+import { activateUnicode11 } from '../../src/shared/terminal/xterm-unicode11';
 
 // link-targets reads the click setting from the config store; every test here
 // hands it in instead, so the store only has to import.

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { computeLineDiff, parseFileEditTool, parsePlanTool, diffStats } from '../../src/shared/tool-diff';
-import { renderToolCallMarkdown } from '../../src/shared/transcript-format';
+import { computeLineDiff, parseFileEditTool, parsePlanTool, diffStats } from '../../src/shared/conversation/tool-diff';
+import { renderToolCallMarkdown } from '../../src/shared/conversation/transcript-format';
 
 describe('parsePlanTool', () => {
   it('reads a presented plan by its shape, the way Claude\'s ExitPlanMode carries it', () => {

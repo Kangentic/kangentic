@@ -8,7 +8,7 @@
  * panel listed 10 of 46 registered tools, missing the whole browser and backlog
  * families.
  *
- * src/shared/mcp-tool-manifest.ts is now the one list both surfaces read. This
+ * src/renderer/components/settings/mcp-tool-manifest.ts is now the one list both surfaces read. This
  * test (pure source analysis, runs in CI) makes drift unmergeable by asserting:
  *   (a) every registered tool has a manifest entry (a new tool fails until listed);
  *   (b) every manifest entry names a real registered tool (a renamed/removed
@@ -25,7 +25,7 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { MCP_TOOL_MANIFEST } from '../../src/shared/mcp-tool-manifest';
+import { MCP_TOOL_MANIFEST } from '../../src/renderer/components/settings/mcp-tool-manifest';
 import { READ_ONLY_ANNOTATIONS, MUTATING_ANNOTATIONS } from '../../src/main/agent/mcp-http/annotations';
 
 const REPO_ROOT = path.resolve(__dirname, '../..');
@@ -147,7 +147,7 @@ describe('mcp tool-list parity', () => {
     expect(
       missing,
       `These tools are registered under src/main/agent/mcp-http/*-tools.ts but missing from `
-        + `MCP_TOOL_MANIFEST (src/shared/mcp-tool-manifest.ts). Add an entry with a label, blurb, `
+        + `MCP_TOOL_MANIFEST (src/renderer/components/settings/mcp-tool-manifest.ts). Add an entry with a label, blurb, `
         + `and category:\n${missing.join('\n')}`,
     ).toEqual([]);
   });
@@ -157,7 +157,7 @@ describe('mcp tool-list parity', () => {
     expect(
       phantom,
       `These MCP_TOOL_MANIFEST entries name no registered tool (renamed or removed?). Remove or `
-        + `fix them in src/shared/mcp-tool-manifest.ts:\n${phantom.join('\n')}`,
+        + `fix them in src/renderer/components/settings/mcp-tool-manifest.ts:\n${phantom.join('\n')}`,
     ).toEqual([]);
   });
 

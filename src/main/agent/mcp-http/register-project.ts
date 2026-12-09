@@ -27,7 +27,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import type { IpcContext } from '../../ipc/ipc-context';
 import type { AppConfig, Project, ValueLocation } from '../../../shared/types';
-import { RefusalError } from '../../../shared/refusal';
+import { RefusalError } from '../../../shared/error-reporting/refusal';
 import { isGitRepo } from '../../git/git-checks';
 import { isKangenticWorktree } from '../../git/kangentic-worktree-path';
 import { runGitWithTimeout } from '../../git/git-spawn';

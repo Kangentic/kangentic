@@ -11,7 +11,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { PopOutChangesFileParams } from '../../src/shared/pop-out';
+import type { PopOutChangesFileParams } from '../../src/shared/pop-out/pop-out';
 
 // vi.mock() calls are hoisted above every other statement in this file, so any
 // outer variable a factory references must be declared through vi.hoisted() -
@@ -149,7 +149,7 @@ import {
   PREWARM_FAILURE_LIMIT,
   PREWARM_LINGER_MS,
 } from '../../src/main/pop-out/pop-out-window-manager';
-import { POP_OUT_SURFACES, POPOUT_ARG_PREFIX, POPOUT_WARM_ARG_PREFIX, resolveSurfaceTitle } from '../../src/shared/pop-out';
+import { POP_OUT_SURFACES, POPOUT_ARG_PREFIX, POPOUT_WARM_ARG_PREFIX, resolveSurfaceTitle } from '../../src/shared/pop-out/pop-out';
 import { cascadePopOutPosition } from '../../src/main/pop-out/cascade';
 import { initMainI18n } from '../../src/main/i18n/main-i18n';
 import { readLocaleArgument } from '../../src/shared/i18n/locales';

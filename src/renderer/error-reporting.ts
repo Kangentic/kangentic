@@ -1,7 +1,7 @@
 import { init as sentryInit, captureException } from '@sentry/electron/renderer';
-import { filterBreadcrumb } from '../shared/sentry-breadcrumbs';
-import { SENTRY_DATA_COLLECTION } from '../shared/sentry-data-collection';
-import { errorNameOf, pathFreeCopy } from '../shared/handled-error-copy';
+import { filterBreadcrumb } from '../shared/error-reporting/sentry-breadcrumbs';
+import { SENTRY_DATA_COLLECTION } from '../shared/error-reporting/sentry-data-collection';
+import { errorNameOf, pathFreeCopy } from '../shared/error-reporting/handled-error-copy';
 import { readPopOutDescriptor, readWarmPopOutKind } from './pop-out/read-descriptor';
 import { setRendererFailureSink } from './utils/renderer-failure';
 

@@ -176,7 +176,7 @@ comment-only edit still refreshes in place. Replay a commit's edit with
 module the entry imports that is neither a Fast Refresh boundary nor self-accepting has the same
 fate, because its update reaches the entry with nothing in between to take it. `lib/ipc-error.ts`
 reloaded the page on every edit while the entry imported `rejectionMessage` from it (both
-measured with the probe). That function now lives in the leaf `src/shared/reported-failure-marker.ts`,
+measured with the probe). That function now lives in the leaf `src/shared/error-reporting/reported-failure-marker.ts`,
 which the entry imports, and `ipc-error.ts` re-exports it. In a burst the reload comes last, since
 Vite's client applies its messages one at a time and the reload waits behind every update queued
 ahead of it. The number of re-syncs has no part in it. Keep the entry's own imports few, and

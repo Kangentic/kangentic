@@ -1,8 +1,8 @@
 import type { AgentAdapter } from '../agent/agent-adapter';
 import { ensureAnswerHomeDirectory } from '../agent/shared/answer-run-directory';
 import { appendAnswerCaller } from '../agent/mcp-http/caller-url';
-import { agentJobChoice, answerSetupGap, resolveAnswerAgent, type AgentJob } from '../../shared/answer-agent';
-import { effortLevelsForModel } from '../../shared/effort-levels';
+import { agentJobChoice, answerSetupGap, resolveAnswerAgent, type AgentJob } from '../../shared/retrieval/answer-agent';
+import { effortLevelsForModel } from '../../shared/agent/effort-levels';
 import type { IpcContext } from '../ipc/ipc-context';
 import type { BackgroundRunAccount } from '../accounts/account-service';
 

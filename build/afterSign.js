@@ -1,7 +1,7 @@
 const path = require('path');
 const { verifyPackagedSpawnHelpers } = require('./install-spawn-helper');
 const { verifySignedTeamId } = require('./verify-signed-team-id');
-const { teamId: committedTeamId } = require('../src/shared/apple-team-id.json');
+const { teamId: committedTeamId } = require('../src/shared/release/apple-team-id.json');
 
 module.exports = async function afterSign(context) {
   if (context.electronPlatformName !== 'darwin') return;

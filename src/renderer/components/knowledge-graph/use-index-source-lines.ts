@@ -17,7 +17,7 @@
 import { useMemo } from 'react';
 import { sourceRequirements } from '../settings/tabs/index-sources';
 import { useConfigStore } from '../../stores/config-store';
-import { agentJobChoice, answerSetupGap, taskSummariesOn } from '../../../shared/answer-agent';
+import { agentJobChoice, answerSetupGap, taskSummariesOn } from '../../../shared/retrieval/answer-agent';
 import { knowledgeGraphOn, knowledgeGraphSupported } from '../../lib/knowledge-graph-support';
 import type { CardSourceLineProps } from '../settings/settings-card';
 import type { KnowledgeGraphIndexSummary } from '../../../shared/types';

@@ -52,7 +52,7 @@ export function AgentLogo({ agent, size = 18, label }: { agent: string; size?: n
 
 /**
  * The mark of the tool an artifact lives in, keyed by its platform id
- * (`src/shared/artifact-platforms.ts`). The plain link icon for a link Kangentic does not
+ * (`src/shared/artifacts/artifact-platforms.ts`). The plain link icon for a link Kangentic does not
  * recognise, and for a platform with no mark yet.
  */
 export function ArtifactPlatformLogo({ platformId, size = 14, label }: { platformId: string | null; size?: number; label?: string }) {

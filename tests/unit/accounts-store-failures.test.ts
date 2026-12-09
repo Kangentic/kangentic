@@ -4,7 +4,7 @@
  * `window.electronAPI.accounts`. Tier: Unit.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { AgentAccount, AgentAccountsCard, AgentAccountsList } from '../../src/shared/agent-accounts';
+import type { AgentAccount, AgentAccountsCard, AgentAccountsList } from '../../src/shared/agent/agent-accounts';
 
 vi.mock('../../src/renderer/stores/config-store', () => ({
   useConfigStore: {

@@ -1,5 +1,5 @@
 import { identifyLoginFailure } from '../../shared/user-setup-failure';
-import type { UserSetupMatch } from '../../../../shared/user-configuration-error';
+import type { UserSetupMatch } from '../../../../shared/error-reporting/user-configuration-error';
 
 /** The Oz CLI's own words, read out of the Warp v0.2026.04.08 binary. */
 const LOGIN_SENTENCES: readonly RegExp[] = [

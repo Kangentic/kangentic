@@ -18,7 +18,7 @@ import { configDeclaresAutomations, configIsAutomationAware, planColumnAutomatio
 import { boardPriorityLevels } from './priority-levels';
 import { writeTransaction } from '../../db/transaction';
 import { COLUMN_FIELD_DEFAULTS } from './column-field-defaults';
-import { readFirstMessageConfig } from '../../../shared/first-message';
+import { readFirstMessageConfig } from '../../../shared/automations/first-message';
 
 /**
  * Column keys, by column id, whose value must be reset to the default rather

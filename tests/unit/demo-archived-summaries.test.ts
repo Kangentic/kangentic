@@ -27,7 +27,7 @@ import {
 } from '../../tests/captures/helpers/demo-dataset';
 import { DEMO_COMPLETED_TASK_ID, DEMO_COMPLETED_TASK_REPORT, DEMO_COMPLETED_TASK_SUMMARY, demoCompletedTaskReportInput } from '../../tests/captures/helpers/demo-task-report';
 import { assembleTaskReport } from '../../src/main/ipc/helpers/task-report-assemble';
-import { mergeToolBreakdowns } from '../../src/shared/tool-call-totals';
+import { mergeToolBreakdowns } from '../../src/main/usage-stats/tool-call-totals';
 import type { TaskReport } from '../../src/shared/types';
 import { archivedClonePath, archivedCloneSegments, scratchClonePath, scratchRootFromArgv } from '../../scripts/lib/demo-archived-clone.mjs';
 

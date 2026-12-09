@@ -1,6 +1,6 @@
-import { readableTerminalText } from '../../../../shared/ansi-strip';
+import { readableTerminalText } from '../../../../shared/terminal/ansi-strip';
 import { FINAL_OUTPUT_TAIL_CHARACTERS, finalLinesOf, identifyLoginFailure } from '../../shared/user-setup-failure';
-import type { UserSetupMatch } from '../../../../shared/user-configuration-error';
+import type { UserSetupMatch } from '../../../../shared/error-reporting/user-configuration-error';
 import type { AgentStartupScreen } from '../../../../shared/types';
 import { namedStartupScreen, type StartupScreenWords } from '../../shared/startup-screen';
 

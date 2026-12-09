@@ -35,7 +35,7 @@ import { DEMO_COMPLETED_TASK_CHANGES, DEMO_COMPLETED_TASK_ID, DEMO_COMPLETED_TAS
 import { DEMO_BROWSER_ANNOTATION_DRAFT } from './helpers/demo-browser-annotations';
 import { DEFAULT_CONFIG } from '../../src/shared/types';
 import { DEMO_FONT_STACKS, DEMO_TERMINAL_LINE_HEIGHT } from '../../scripts/lib/demo-fonts.mjs';
-import { commandTerminalTitle } from '../../src/shared/command-terminal-name';
+import { commandTerminalTitle } from '../../src/shared/command-terminal/command-terminal-name';
 import announcementsFeed from '../../announcements.json';
 import contosoHistory from './fixtures/demo/history/contoso-web.json';
 import invoicePdfPlan from './fixtures/demo/workflow-plans/wf-cw-invoice-pdf.json';

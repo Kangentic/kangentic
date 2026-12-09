@@ -18,8 +18,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { EventType } from '../../src/shared/types';
-import type { BackgroundCallMatch, BackgroundCommandSpec } from '../../src/shared/background-command-spec';
-import { NO_ACTIVITY_HOLD_FLAG } from '../../src/shared/background-shell-hold';
+import type { BackgroundCallMatch, BackgroundCommandSpec } from '../../src/shared/agent/background-command-spec';
+import { NO_ACTIVITY_HOLD_FLAG } from '../../src/shared/activity-engine/background-shell-hold';
 import { backgroundShellHintSpecOf } from '../../src/main/agent/shared/background-command-hooks';
 import {
   appendBackgroundLaunch,

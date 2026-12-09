@@ -278,7 +278,7 @@ describe('session_resume steps', () => {
     });
 
     it('sends nothing for a refusal the user already sees', async () => {
-      const { RefusalError } = await import('../../src/shared/refusal');
+      const { RefusalError } = await import('../../src/shared/error-reporting/refusal');
       installOpenMocks(async () => { throw new RefusalError(`No room for ${USER_TEXT}`); });
       const { resumeTaskOnOpen } = await import('../../src/main/ipc/handlers/session-resume-on-open');
 

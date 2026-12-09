@@ -52,7 +52,7 @@ const { BacklogRepository } = await import('../../src/main/db/repositories/backl
 const { AttachmentRepository } = await import('../../src/main/db/repositories/attachment-repository');
 const { BacklogAttachmentRepository } = await import('../../src/main/db/repositories/backlog-attachment-repository');
 const { installIpcHandlerReporting, resetIpcHandlerReportingForTests } = await import('../../src/main/analytics/ipc-handler-report');
-const { RefusalError } = await import('../../src/shared/refusal');
+const { RefusalError } = await import('../../src/shared/error-reporting/refusal');
 
 import { openTestDatabase } from './helpers/test-database';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';

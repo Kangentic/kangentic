@@ -36,7 +36,7 @@ import {
   bucketDeviationCount,
 } from '../../src/main/analytics/settings-snapshot';
 import { resolveBrowserAutomationConfig } from '../../src/main/browser/browser-automation-config';
-import { resolveRelayMode } from '../../src/shared/relay';
+import { resolveRelayMode } from '../../src/shared/mobile-bridge/relay';
 import { SETTINGS_REGISTRY } from '../../src/renderer/components/settings/settings-registry';
 import { SETTINGS_TABS } from '../../src/renderer/components/settings/settings-tabs';
 import { DEFAULT_CONFIG, type AppConfig } from '../../src/shared/types';

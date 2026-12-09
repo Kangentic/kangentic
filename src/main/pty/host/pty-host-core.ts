@@ -18,10 +18,10 @@
 import type { spawn } from 'node:child_process';
 import * as nodePty from 'node-pty';
 import type { ActivityState, AgentParser, ExitSequenceStep, StreamOutputParser } from '../../../shared/types';
-import type { FromPtyHostPortMessage, ScrollbackInvokeResult, ToPtyHostPortMessage } from '../../../shared/pty-port-protocol';
+import type { FromPtyHostPortMessage, ScrollbackInvokeResult, ToPtyHostPortMessage } from '../../../shared/pty/pty-port-protocol';
 import { createWriteQueue, type WriteQueue } from '../write-queue';
 import { PromptDraftLedger, type WriteOrigin } from '../prompt-draft-ledger';
-import { writeCarriesUserContent } from '../../../shared/terminal-input-content';
+import { writeCarriesUserContent } from '../terminal-input-content';
 import { PtyBufferManager } from '../buffer/pty-buffer-manager';
 import { TranscriptWriter, type TranscriptSink } from '../buffer/transcript-writer';
 import { BackpressureController, STALE_PAUSE_CHECK_MS } from '../buffer/backpressure-controller';

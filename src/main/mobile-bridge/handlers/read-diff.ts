@@ -10,7 +10,7 @@ import { DiffService } from '../../git/diff-service';
 import { getProjectRepos } from '../../ipc/helpers/project-repos';
 import { resolveProjectDefaultBaseBranch } from '../../ipc/helpers/default-base-branch';
 import type { IpcContext } from '../../ipc/ipc-context';
-import { resolveProjectRoot } from '../../../shared/git-utils';
+import { resolveProjectRoot } from '../../../shared/git/git-utils';
 import type { BridgeSession } from '../session/bridge-session';
 import type { SubscriptionRegistry } from '../session/subscription-registry';
 import { resolveKnownProject } from './known-project';

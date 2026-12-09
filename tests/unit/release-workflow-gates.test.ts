@@ -1195,7 +1195,7 @@ describe('the /release-workflow brief waits only for jobs release.yml still has'
 // launched before a tag exists. A runner the release gains and this workflow lacks is a platform
 // whose first packaged launch happens after the tag, which is the gap the workflow was added to
 // close. Its path filter has the mirror hazard: build/afterPack.js reads
-// src/shared/embedding-runtime-gaps.json to decide whether a missing embed runtime is a known gap
+// src/shared/retrieval/embedding-runtime-gaps.json to decide whether a missing embed runtime is a known gap
 // or a packaging fault, so an edit to that file changes the packaged result and must trigger the
 // smoke run.
 //
@@ -1266,7 +1266,7 @@ describe('package-smoke.yml mirrors the release workflow', () => {
   });
 
   it('re-runs when the embedding runtime gap list changes', () => {
-    expect(smokePathFilter(smokeWorkflowSource)).toContain('src/shared/embedding-runtime-gaps.json');
+    expect(smokePathFilter(smokeWorkflowSource)).toContain('src/shared/retrieval/embedding-runtime-gaps.json');
   });
 });
 

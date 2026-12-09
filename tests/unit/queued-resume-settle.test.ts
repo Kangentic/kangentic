@@ -20,7 +20,7 @@ import { openTestDatabase } from './helpers/test-database';
 import { runProjectMigrations } from '../../src/main/db/migrations/project-schema';
 import { SessionRepository } from '../../src/main/db/repositories/session-repository';
 import { SwimlaneRepository } from '../../src/main/db/repositories/swimlane-repository';
-import { isHeldPause } from '../../src/shared/held-pause';
+import { isHeldPause } from '../../src/main/transition-engine/held-pause';
 import type { SessionRecord } from '../../src/shared/types';
 
 vi.mock('../../src/main/browser/browser-lane-manager', () => ({ destroyLanesForSession: vi.fn() }));

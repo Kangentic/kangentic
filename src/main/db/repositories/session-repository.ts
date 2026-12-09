@@ -1,7 +1,7 @@
 import type Database from 'better-sqlite3';
 import type { PerToolStat, SessionRecord, SessionRecordStatus, SessionSummary, StartBlockedReason, SuspendedBy } from '../../../shared/types';
-import { mergeToolBreakdowns, type ToolCallTotals } from '../../../shared/tool-call-totals';
-import { HELD_PAUSE_SOURCES } from '../../../shared/held-pause';
+import { mergeToolBreakdowns, type ToolCallTotals } from '../../usage-stats/tool-call-totals';
+import { HELD_PAUSE_SOURCES } from '../../transition-engine/held-pause';
 import { writeTransaction } from '../transaction';
 
 /**

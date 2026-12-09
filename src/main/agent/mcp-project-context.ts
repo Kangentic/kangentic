@@ -5,7 +5,7 @@
  * agent tool call mutates the board.
  */
 import { IPC } from '../../shared/ipc-channels';
-import { isCommandTerminalSession } from '../../shared/session-owner';
+import { isCommandTerminalSession } from '../../shared/sessions/session-owner';
 import { getProjectDb } from '../db/database';
 import { autoSpawnForTask, reapTaskLeftovers } from '../ipc/helpers';
 import { handleTaskMove } from '../ipc/handlers/task-move';
@@ -38,7 +38,7 @@ import { RequestResolver } from './mcp-http/project-resolver';
 import { prResolveOptionsFromGitConfig, prRepollInFlightFromGitConfig } from '../pr/pr-linking';
 import type { TaskKnowledge } from '../retrieval/task-knowledge';
 import { retrievalClient } from '../retrieval/retrieval-client';
-import { taskSummariesOn } from '../../shared/answer-agent';
+import { taskSummariesOn } from '../../shared/retrieval/answer-agent';
 import { agentPathsForProject } from '../remote/host-paths';
 import { hostAccessFor } from '../remote/host-transfer';
 

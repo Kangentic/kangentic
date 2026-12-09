@@ -68,7 +68,7 @@ const SCRIPT_NAME = 'scripts/check-distribution.mjs';
 const BUILDER_FILE = 'electron-builder.yml';
 const LAUNCHER_FILE = 'packages/launcher/package.json';
 const DOCS_LINKS_FILE = 'src/shared/docs-links.ts';
-const RELAY_FILE = 'src/shared/relay.ts';
+const RELAY_FILE = 'src/shared/mobile-bridge/relay.ts';
 
 /** Every file a value is read from. The workflow's path filter names each of them. */
 const SOURCE_FILES = [BUILDER_FILE, LAUNCHER_FILE, DOCS_LINKS_FILE, RELAY_FILE];

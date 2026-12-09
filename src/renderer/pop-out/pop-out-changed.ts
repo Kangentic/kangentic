@@ -1,4 +1,4 @@
-import { parsePopOutInstanceKey, parseProjectPopOutInstanceKey, shellPaneOwnerFromPopOutParams } from '../../shared/pop-out';
+import { parsePopOutInstanceKey, parseProjectPopOutInstanceKey, shellPaneOwnerFromPopOutParams } from '../../shared/pop-out/pop-out';
 import { shellPaneEntityId } from '../stores/session-store/shell-pane-slice';
 import { usePopOutStore } from '../stores/pop-out-store';
 import { useProjectStore } from '../stores/project-store';

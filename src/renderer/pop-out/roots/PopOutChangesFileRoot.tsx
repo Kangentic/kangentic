@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { LoaderCircle } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { PanelErrorBoundary } from '../../components/PanelErrorBoundary';
-import type { PopOutChangesFileParams } from '../../../shared/pop-out';
+import type { PopOutChangesFileParams } from '../../../shared/pop-out/pop-out';
 import type { GitDiffFileEntry } from '../../../shared/types';
 // No Monaco in this module's graph, so the root chunk stays light.
 import { diffContentEqual, diffContentFromSeed, fetchDiffContent, type DiffContent, type DiffContentScope } from '../../components/dialogs/task-detail/changes/diff-content';

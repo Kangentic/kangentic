@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import { decideIdentity, duplicateLoginRows, oneRowPerLogin, sameLogin } from '../../src/main/accounts/account-identity';
 import { automaticOrder, nextAccountWithRoom } from '../../src/main/accounts/account-order';
-import type { AgentAccount, AgentAccountStatus } from '../../src/shared/agent-accounts';
+import type { AgentAccount, AgentAccountStatus } from '../../src/shared/agent/agent-accounts';
 
 const NOW = 1_800_000_000;
 

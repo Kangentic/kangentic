@@ -1,5 +1,5 @@
 import { app, safeStorage } from 'electron';
-import { RefusalError } from '../../../shared/refusal';
+import { RefusalError } from '../../../shared/error-reporting/refusal';
 
 /**
  * Credential storage helpers built on Electron's safeStorage, through its ASYNC

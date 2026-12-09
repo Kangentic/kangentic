@@ -17,12 +17,12 @@ import {
 import { isGenuineEncryptionAvailable } from '../boards/shared/auth';
 import { trackFeatureUsed } from '../analytics/usage';
 import { trackEvent } from '../analytics/analytics';
-import { validateRelayUrl } from '../../shared/relay';
+import { validateRelayUrl } from '../../shared/mobile-bridge/relay';
 import { englishText } from '../../shared/i18n/english';
-import { commandTerminalDisplayName } from '../../shared/command-terminal-name';
-import { isCommandTerminalSession, isShellPaneSession, isWorkflowAgentSession } from '../../shared/session-owner';
+import { commandTerminalDisplayName } from '../../shared/command-terminal/command-terminal-name';
+import { isCommandTerminalSession, isShellPaneSession, isWorkflowAgentSession } from '../../shared/sessions/session-owner';
 import type { MobileAccessLevel, MobileBridgeStatus, MobileBridgeTransportState, MobileDeviceConnectionState } from '../../shared/types';
-import { capabilitiesForLevel, levelForCapabilities, sameVerbSet } from '../../shared/mobile-permission-levels';
+import { capabilitiesForLevel, levelForCapabilities, sameVerbSet } from '../../shared/mobile-bridge/mobile-permission-levels';
 import { sendEvent } from './handlers/send-event';
 import { DevQuickPair } from './dev-quick-pair';
 import { DiffWatcher } from '../git/diff-watcher';
@@ -54,7 +54,7 @@ import { SpawnStallWatcher } from './push/spawn-stall-watcher';
 import { getProjectRepos } from '../ipc/helpers/project-repos';
 import { isRunningWorkflowStepTask } from '../workflows/workflow-home';
 import type { IpcContext } from '../ipc/ipc-context';
-import { RefusalError } from '../../shared/refusal';
+import { RefusalError } from '../../shared/error-reporting/refusal';
 
 export interface MobileBridgeConfig {
   enabled: boolean;
@@ -584,7 +584,7 @@ export class MobileBridgeService extends EventEmitter {
     const wasEnabled = this.config.enabled;
     this.config = config;
     if (__KANGENTIC_DEV__) {
-      // config.relayUrl is always resolved (see src/shared/relay.ts's
+      // config.relayUrl is always resolved (see src/shared/mobile-bridge/relay.ts's
       // resolveRelayUrl at both reconcile() call sites) and therefore never
       // '', so there is no longer a meaningful empty-URL case to gate on here.
       this.reconcileDevQuickPair();

@@ -8,7 +8,7 @@ import { passThroughTransaction } from './helpers/transaction-double';
 import { describe, it, expect, vi } from 'vitest';
 import { handleCreateColumn, handleUpdateColumn } from '../../src/main/agent/commands/column-commands';
 import { handleGetColumnDetail } from '../../src/main/agent/commands/analytics-commands';
-import { DEFAULT_FIRST_MESSAGE } from '../../src/shared/first-message';
+import { DEFAULT_FIRST_MESSAGE } from '../../src/shared/automations/first-message';
 import type { CommandContext } from '../../src/main/agent/commands/types';
 
 interface SwimlaneRowDouble {

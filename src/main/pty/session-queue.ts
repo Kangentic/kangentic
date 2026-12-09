@@ -1,7 +1,7 @@
 import type { SpawnSessionInput } from '../../shared/types';
 import { isShuttingDown } from '../shutdown-state';
 import { sessionManagerReporter } from './session-manager-report';
-import { isShellPaneSession } from '../../shared/session-owner';
+import { isShellPaneSession } from '../../shared/sessions/session-owner';
 
 interface QueueEntry {
   input: SpawnSessionInput & { id: string };

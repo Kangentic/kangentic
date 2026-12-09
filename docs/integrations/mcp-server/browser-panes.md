@@ -21,7 +21,7 @@ sources:
   - resource: src/main/agent/shared/browser-policy-hook.ts
   - resource: src/main/browser/no-caller-refusal.ts
   - resource: src/main/agent/mcp-http/caller-task.ts
-  - resource: src/shared/browser-owner.ts
+  - resource: src/shared/browser/browser-owner.ts
   - resource: src/main/browser/passkey-guard.ts
   - resource: src/main/browser/browser-pane-driver.ts
   - resource: src/main/browser/cdp/drive-tier-context.ts
@@ -134,7 +134,7 @@ Cookie isolation is per task (`persist:kng-<projectId>-<taskId>`) so concurrent 
 
 ### Command Terminal panes
 
-Every Command Terminal has its own Browser pane, the task window's pane at parity, and its agent drives it with the same tools. Its MCP URL names its session, as a task's agent's does, and `resolveMcpCaller` (`src/main/agent/mcp-http/caller-task.ts`) resolves that session to its Command Terminal slot. It never hands out the session's synthetic task id, so the task-keyed tools (the workflow lock, dev ports, steering, automations) see no task. The browser tools key the terminal's surface by its owner key, `command-terminal::<projectId>::<slot>` (`src/shared/browser-owner.ts`), which rides every field a task id rides: the registry entry, the lane, the saved URL, the pop-out window key. `list_panes` reports `owner` (`task` or `command-terminal`), `commandTerminalSlot` and `commandTerminalName` (the name its header shows), so that `taskId` value is never read as a task.
+Every Command Terminal has its own Browser pane, the task window's pane at parity, and its agent drives it with the same tools. Its MCP URL names its session, as a task's agent's does, and `resolveMcpCaller` (`src/main/agent/mcp-http/caller-task.ts`) resolves that session to its Command Terminal slot. It never hands out the session's synthetic task id, so the task-keyed tools (the workflow lock, dev ports, steering, automations) see no task. The browser tools key the terminal's surface by its owner key, `command-terminal::<projectId>::<slot>` (`src/shared/browser/browser-owner.ts`), which rides every field a task id rides: the registry entry, the lane, the saved URL, the pop-out window key. `list_panes` reports `owner` (`task` or `command-terminal`), `commandTerminalSlot` and `commandTerminalName` (the name its header shows), so that `taskId` value is never read as a task.
 
 - **It resolves only its own surface.** A bare call from a Command Terminal never takes the single pane open in the project, which it used to whenever exactly one task had a pane. An explicit `taskId` or handle from `list_panes` still reaches a task's pane in the same project.
 - **`open_pane` shows nothing.** With the panel hidden, it stays hidden: the pane mounts out of sight and the user opening the panel shows it. With the project backgrounded, the surface comes up offscreen as a task's does. The terminal must be running, or the call answers `command-terminal-not-running`.

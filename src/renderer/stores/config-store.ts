@@ -1,11 +1,11 @@
 import { create, type StateCreator } from 'zustand';
 import { refreshPinnedStore, sharedModuleState } from './hmr-store-pin';
-import { readPanelPlaces } from '../../shared/command-terminal-panel';
+import { readPanelPlaces } from '../utils/command-terminal-panel';
 import type { AppConfig, CommandTerminalPanelPlaces, ConfigSetResult, DeepPartial, AgentDetectionInfo, OnboardingBaseline, OnboardingStepKey, SerializedWorkspace, ThemeMode } from '../../shared/types';
-import type { CommandTerminalRailState } from '../../shared/command-terminal-rail';
+import type { CommandTerminalRailState } from '../../shared/command-terminal/command-terminal-rail';
 import { DEFAULT_CONFIG, resolveTheme } from '../../shared/types';
-import { deepMergeConfig } from '../../shared/object-utils';
-import { hasModelIdShape, parseModelId } from '../../shared/model-id';
+import { deepMergeConfig } from '../../shared/config/object-utils';
+import { hasModelIdShape, parseModelId } from '../../shared/agent/model-id';
 import { reportRendererFailure } from '../utils/renderer-failure';
 import { invalidateAllProjects } from './project-cache';
 

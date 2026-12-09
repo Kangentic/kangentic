@@ -8,7 +8,7 @@ import {
   selectActiveAnnouncements,
   type Announcement,
   type AnnouncementsChangedPayload,
-} from '../shared/announcements';
+} from '../shared/release/announcements';
 import { readAnnouncementArchive, writeAnnouncementArchive } from './announcements-archive';
 
 const CHECK_INTERVAL_MS = 4 * 60 * 60 * 1000; // 4 hours, matching the updater cadence

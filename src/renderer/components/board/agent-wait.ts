@@ -1,5 +1,5 @@
 import type { ActivityReason, ActivityState, PermissionWaitKind, SessionDisplayState } from '../../../shared/types';
-import { isActive, requiresUserInteraction } from '../../../shared/activity-state';
+import { isActive, requiresUserInteraction } from '../../../shared/activity-engine/activity-state';
 import type { ActivityMarkName } from '../ActivityMark';
 
 /**

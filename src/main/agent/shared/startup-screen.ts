@@ -1,4 +1,4 @@
-import { readableTerminalText } from '../../../shared/ansi-strip';
+import { readableTerminalText } from '../../../shared/terminal/ansi-strip';
 import { FINAL_OUTPUT_TAIL_CHARACTERS } from './user-setup-failure';
 import type { AgentStartupScreen } from '../../../shared/types';
 

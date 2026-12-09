@@ -1,9 +1,9 @@
 import type { PermissionMode, PlanApproval, TaskRunMode, Workflow, WorkflowAgentFailure } from '../../../shared/types';
-import { resolveEffortSelector, resolveSpacedModelName } from '../../../shared/model-id';
-import { PERMISSION_MODES, RUN_MODES, isPermissionMode, isRunMode } from '../../../shared/workflow-run-settings';
-import { isPlanApproval, taskPlanApprovalSentence } from '../../../shared/plan-approval';
-import { WORKFLOW_REFUSALS } from '../../../shared/workflow-refusals';
-import { workflowShownState } from '../../../shared/workflow-shown-state';
+import { resolveEffortSelector, resolveSpacedModelName } from '../../../shared/agent/model-id';
+import { PERMISSION_MODES, RUN_MODES, isPermissionMode, isRunMode } from '../../../shared/workflows/workflow-run-settings';
+import { isPlanApproval, taskPlanApprovalSentence } from '../../../shared/workflows/plan-approval';
+import { WORKFLOW_REFUSALS } from '../../../shared/workflows/workflow-refusals';
+import { workflowShownState } from '../../../shared/workflows/workflow-shown-state';
 import { summarizeWorkflow } from '../../workflows/workflow-view-service';
 import { WorkflowRepository } from '../../db/repositories/workflow-repository';
 import { TaskRepository } from '../../db/repositories/task-repository';
@@ -49,7 +49,7 @@ import {
 } from '../../workflows/workflow-service';
 import type { CommandContext, CommandHandler, CommandResponse } from './types';
 import { LABELS_NOT_A_LIST, priorityScaleError, priorityScaleOf, splitLabelEntries } from './label-and-priority';
-import { HEX_LABEL_COLOR } from '../../../shared/label-palette';
+import { HEX_LABEL_COLOR } from '../../../shared/board/label-palette';
 
 /**
  * The MCP workflow commands: thin shells over `workflow-service.ts`, which

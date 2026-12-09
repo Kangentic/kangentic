@@ -84,7 +84,7 @@ export const DESIGNATION_ESCAPE = /\x1b[\x20-\x2f]+[\x30-\x7e]/g;
  * string-type sequences (OSC window titles carry paths; DCS/APC/PM/SOS
  * likewise) are removed whole, terminator OPTIONAL so a sequence split at a
  * chunk boundary still cannot leak its payload. That split tolerance is why
- * this does not reuse shared/ansi-strip.ts's stripAnsiControlCodes: that
+ * this does not reuse shared/terminal/ansi-strip.ts's stripAnsiControlCodes: that
  * stripper requires the terminator (correct for its transcript consumers,
  * which see whole strings), and an unterminated tail there would leak here.
  * CSI uses the full ECMA-48 byte ranges (params 0x30-0x3f, intermediates

@@ -1,14 +1,14 @@
 /**
  * Unit tests for the pop-out window engine's shared descriptor contract
- * (src/shared/pop-out.ts): popOutInstanceKey and isPopOutKind. Both processes
+ * (src/shared/pop-out/pop-out.ts): popOutInstanceKey and isPopOutKind. Both processes
  * (main's window registry and the renderer's pop-out store) rely on
  * popOutInstanceKey to agree on instance identity -- a drift here would let a
  * second task's pop-out collide with the first's, or a global surface fail to
  * collapse to a single key.
  */
 import { describe, it, expect } from 'vitest';
-import { commandTerminalBrowserOwner } from '../../src/shared/browser-owner';
-import { popOutInstanceKey,parsePopOutInstanceKey, parseProjectPopOutInstanceKey, shellPopOutParams, shellPaneOwnerFromPopOutParams, isPopOutKind, isProjectPopOutKind, resolveSurfaceTitle, formatTaskAnchor, POP_OUT_SURFACES, POPOUT_KINDS } from '../../src/shared/pop-out';
+import { commandTerminalBrowserOwner } from '../../src/shared/browser/browser-owner';
+import { popOutInstanceKey,parsePopOutInstanceKey, parseProjectPopOutInstanceKey, shellPopOutParams, shellPaneOwnerFromPopOutParams, isPopOutKind, isProjectPopOutKind, resolveSurfaceTitle, formatTaskAnchor, POP_OUT_SURFACES, POPOUT_KINDS } from '../../src/shared/pop-out/pop-out';
 import { englishText } from '../../src/shared/i18n/english';
 import { IPC } from '../../src/shared/ipc-channels';
 
@@ -79,7 +79,7 @@ describe('POP_OUT_SURFACES fan-out declarations', () => {
   /**
    * The monitor is currently the ONLY pop-out surface that can host a task
    * detail (and therefore a live terminal) for a project the board is not on
-   * (see the channels comment in src/shared/pop-out.ts). Without this channel
+   * (see the channels comment in src/shared/pop-out/pop-out.ts). Without this channel
    * declared, a PTY reshaped under that detached terminal would never receive
    * the width-drift self-heal's echo (windowsForChannel filters the broadcast
    * on this list) and the divergence would never recover in that window -

@@ -29,7 +29,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { __testing } from '../../scripts/check-distribution.mjs';
 import { DOCS_BASE_URL } from '../../src/shared/docs-links';
-import { KANGENTIC_HOSTED_RELAY_URL } from '../../src/shared/relay';
+import { KANGENTIC_HOSTED_RELAY_URL } from '../../src/shared/mobile-bridge/relay';
 
 const {
   SOURCE_FILES,
@@ -275,9 +275,9 @@ describe('the shipped values it reads', () => {
     },
     {
       change: 'the relay address renamed',
-      file: 'src/shared/relay.ts',
+      file: 'src/shared/mobile-bridge/relay.ts',
       edit: (text: string) => text.replace('export const KANGENTIC_HOSTED_RELAY_URL =', 'export const HOSTED_RELAY ='),
-      message: 'KANGENTIC_HOSTED_RELAY_URL is no longer a quoted string in src/shared/relay.ts',
+      message: 'KANGENTIC_HOSTED_RELAY_URL is no longer a quoted string in src/shared/mobile-bridge/relay.ts',
     },
     {
       change: 'the launcher package with no name',
@@ -675,7 +675,7 @@ describe('main', () => {
   it('fails with one row, and asks nothing, when a source file is gone', async () => {
     vi.spyOn(console, 'log').mockImplementation(() => undefined);
     const { dependencies, requests } = dependenciesFor(world());
-    const root = checkoutWith((file, text) => (file === 'src/shared/relay.ts' ? null : text));
+    const root = checkoutWith((file, text) => (file === 'src/shared/mobile-bridge/relay.ts' ? null : text));
     expect(await main({ repoRoot: root, env: {}, dependencies })).toBe(1);
     const lines = printedLines();
     expect(lines).toHaveLength(2);

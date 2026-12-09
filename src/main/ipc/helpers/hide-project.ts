@@ -10,7 +10,7 @@ import type { Project } from '../../../shared/types';
 import { clearConversationExpired } from './pending-conversation-expired';
 import { closeProjectTaskWindows } from './task-windows';
 import { handlerStepReporter } from './handler-step-report';
-import { isShellPaneSession } from '../../../shared/session-owner';
+import { isShellPaneSession } from '../../../shared/sessions/session-owner';
 
 /**
  * What removing an SSH host does to the running app for each of its projects (#913), in two steps either side of

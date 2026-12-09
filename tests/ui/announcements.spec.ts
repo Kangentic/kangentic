@@ -16,7 +16,7 @@ import { test, expect, chromium } from '@playwright/test';
 import path from 'node:path';
 import { launchPage, createProject, waitForViteReady, gotoVite } from './helpers';
 import type { Browser, Page } from '@playwright/test';
-import type { Announcement } from '../../src/shared/announcements';
+import type { Announcement } from '../../src/shared/release/announcements';
 
 const MOCK_SCRIPT = path.join(__dirname, 'mock-electron-api.js');
 const VITE_URL = `http://localhost:${process.env.PLAYWRIGHT_VITE_PORT || '5173'}`;

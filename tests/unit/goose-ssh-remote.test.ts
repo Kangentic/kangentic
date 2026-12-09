@@ -12,7 +12,7 @@ import { GooseAdapter } from '../../src/main/agent/adapters/goose';
 import type { SpawnCommandOptions } from '../../src/main/agent/agent-adapter';
 import type { CliTarget } from '../../src/main/agent/shared/cli-target';
 import { settleHostFiles } from '../../src/main/remote/host-file-sync';
-import { quoteArg, toForwardSlash } from '../../src/shared/paths';
+import { quoteArg, toForwardSlash } from '../../src/main/shared/paths';
 import { makeFakeSshWorkspace, type FakeSshWorkspace } from './helpers/fake-ssh-host';
 import { hostJson, spawnOnHost } from './ssh-adapter-spawn-harness';
 

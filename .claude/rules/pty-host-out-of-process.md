@@ -7,7 +7,7 @@ paths:
   - "src/main/ipc/register-all.ts"
   - "src/main/ipc/handlers/sessions.ts"
   - "src/preload/pty-port-client.ts"
-  - "src/shared/pty-port-protocol.ts"
+  - "src/shared/pty/pty-port-protocol.ts"
   - "build/verify-unpacked-worker.js"
 ---
 # Rule: every PTY runs in the pty host, never in main

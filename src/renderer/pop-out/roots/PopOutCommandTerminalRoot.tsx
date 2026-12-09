@@ -12,7 +12,7 @@ import { transientKey } from '../../stores/session-store/transient-session-slice
 import { selectMountedShellPaneKey, shellPaneSessionIdsFromKey } from '../../stores/session-store/shell-pane-slice';
 import { syncFocusedTerminals } from '../../utils/focused-terminals';
 import { closeThisWindow } from '../../utils/window-closing';
-import type { PopOutProjectParams } from '../../../shared/pop-out';
+import type { PopOutProjectParams } from '../../../shared/pop-out/pop-out';
 
 type LoadState = 'loading' | 'ready' | 'missing' | 'failed';
 

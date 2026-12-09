@@ -5,7 +5,7 @@ description: "The headless agent that answers a column's Agent evaluation Condit
 tags: [automations, automation-agent, conditions, naming]
 sources:
   - resource: src/main/automations/automation-agent.ts
-  - resource: src/shared/answer-agent.ts
+  - resource: src/shared/retrieval/answer-agent.ts
     title: automationAgentChoice, automationAgentReady, namingAgentReady
   - resource: src/main/automations/condition-check/condition-check.ts
   - resource: src/main/workflows/workflow-step.ts
@@ -31,7 +31,7 @@ Knowledge Graph's agent and the project's default agent. The keys are listed in
 ## No fallback
 
 `resolveAutomationAgent` resolves the setting through `automationAgentChoice`
-(`src/shared/answer-agent.ts`) and never falls back to another agent, so nothing spends on an
+(`src/shared/retrieval/answer-agent.ts`) and never falls back to another agent, so nothing spends on an
 agent nobody chose. While the setting is unset or its agent cannot run the job:
 
 - A row with an Agent evaluation is skipped with "Set up an Automation agent in Settings > Workflows
@@ -61,7 +61,7 @@ retries it on its recovery's schedule (see
 ## The workflow step's asks
 
 Before any ask, a reply whose last line is `Needs owner: <question>` waits on the owner. It is
-matched in code (`src/shared/workflow-needs-owner.ts`), so no check runs and none can overrule it.
+matched in code (`src/main/workflows/workflow-needs-owner.ts`), so no check runs and none can overrule it.
 
 The first ask is `workflowStepCondition`: is the step done, with the agent not waiting on the user.
 It is the wording measured on 2026-10-04, and only its yes moves the task. A yes still moves

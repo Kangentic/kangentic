@@ -3,9 +3,9 @@ import { app } from 'electron';
 import * as Sentry from '@sentry/electron/main';
 import type { ErrorEvent, EventHint } from '@sentry/electron/main';
 import { crashNoticeHolder } from './crash-notice';
-import { isUserConfigurationError } from '../../shared/user-configuration-error';
-import { BENIGN_RENDERER_ERRORS } from '../../shared/benign-renderer-errors';
-import { IPC_REJECTION_DUPLICATE_PATTERN } from '../../shared/ipc-rejection';
+import { isUserConfigurationError } from '../../shared/error-reporting/user-configuration-error';
+import { BENIGN_RENDERER_ERRORS } from '../../shared/error-reporting/benign-renderer-errors';
+import { IPC_REJECTION_DUPLICATE_PATTERN } from '../../shared/error-reporting/ipc-rejection';
 import type { HostMemorySample } from '../../shared/types';
 import {
   correctNativeCrashEvent,
@@ -19,9 +19,9 @@ import {
   filterBreadcrumb,
   keepPowerMonitorBreadcrumb,
   RELAY_DIAL_BREADCRUMB_CATEGORY,
-} from '../../shared/sentry-breadcrumbs';
+} from '../../shared/error-reporting/sentry-breadcrumbs';
 import type { RelayDialOutcome } from '../mobile-bridge/transport/relay-client';
-import { SENTRY_DATA_COLLECTION } from '../../shared/sentry-data-collection';
+import { SENTRY_DATA_COLLECTION } from '../../shared/error-reporting/sentry-data-collection';
 import { redactEventPaths } from './redact-event-paths';
 import { rendererNameForReporting } from './renderer-classification';
 import type { PreviousRun } from './run-uptime';
@@ -515,7 +515,7 @@ export function tagRunState(event: ErrorEvent, hint: EventHint): ErrorEvent {
  * normalizePathsIntegration rewrites stack-frame paths and URLs relative to
  * the app root (so the user's home directory never reaches Sentry through an
  * app stack frame), `dataCollection` turns off everything the SDK would collect
- * on its own (src/shared/sentry-data-collection.ts: IP address, cookies, HTTP
+ * on its own (src/shared/error-reporting/sentry-data-collection.ts: IP address, cookies, HTTP
  * headers and bodies, local variables), and Sentry's server-side data
  * scrubbing is on by default. Further rules belong in the Sentry UI (Advanced
  * Data Scrubbing), with one exception here: `beforeSendEvent` rewrites every
@@ -531,7 +531,7 @@ export function tagRunState(event: ErrorEvent, hint: EventHint): ErrorEvent {
  * machine, so the rewrite above reaches them too.
  *
  * BREADCRUMBS are an exception to that stance, filtered on the machine by
- * `beforeBreadcrumb` (src/shared/sentry-breadcrumbs.ts). normalizePathsIntegration never touches
+ * `beforeBreadcrumb` (src/shared/error-reporting/sentry-breadcrumbs.ts). normalizePathsIntegration never touches
  * them, and no server-side rule can recognize a task title or a column prompt
  * inside a console line, so the policy runs before a crumb enters the ring.
  *
@@ -588,7 +588,7 @@ export function initErrorReporting(options: { previousRun?: PreviousRun | null }
     Sentry.init({
       dsn: SENTRY_DSN,
       // Every field spelled out and off: Sentry 8 collects whatever is left
-      // out (src/shared/sentry-data-collection.ts).
+      // out (src/shared/error-reporting/sentry-data-collection.ts).
       dataCollection: SENTRY_DATA_COLLECTION,
       // Sentry 8 turned this on by default. The SDK's own childProcessIntegration
       // reports every GPU and renderer exit through captureMessage, and a
@@ -599,7 +599,7 @@ export function initErrorReporting(options: { previousRun?: PreviousRun | null }
       // MainProcessSession is release health, which we do not collect. The
       // default ElectronBreadcrumbs is swapped for one that skips
       // `powerMonitor.speed-limit-change`, which flooded main's ring on a
-      // throttled CPU (keepPowerMonitorBreadcrumb, src/shared/sentry-breadcrumbs.ts).
+      // throttled CPU (keepPowerMonitorBreadcrumb, src/shared/error-reporting/sentry-breadcrumbs.ts).
       // Removed by name and appended, rather than left to the SDK's dedupe.
       // Built here, not at module load, so a test that never calls this
       // callback needs no mock for it.
@@ -698,7 +698,7 @@ export function initErrorReporting(options: { previousRun?: PreviousRun | null }
         ...BENIGN_RENDERER_ERRORS,
       ],
       // Drops or rewrites every breadcrumb main records, before it takes a
-      // slot in the ring (src/shared/sentry-breadcrumbs.ts). Renderer crumbs
+      // slot in the ring (src/shared/error-reporting/sentry-breadcrumbs.ts). Renderer crumbs
       // skip this hook, so the renderer installs the same policy itself.
       beforeBreadcrumb: filterBreadcrumb,
     });

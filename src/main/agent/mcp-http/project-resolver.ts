@@ -26,7 +26,7 @@ import type { Embedder } from '../../retrieval/types';
 import { getProjectDb } from '../../db/database';
 import { TaskRepository } from '../../db/repositories/task-repository';
 import { resolveProjectDefaultBaseBranch } from '../../ipc/helpers/default-base-branch';
-import { isSamePath } from '../../../shared/paths';
+import { isSamePath } from '../../shared/paths';
 import type { WorktreeBaseRefInput } from '../../git/worktree-list';
 import { registerProjectForAgent, type RegisterProjectInput, type RegisterProjectOutcome } from './register-project';
 

@@ -680,7 +680,7 @@ async function loadAppModules() {
   const esbuild = await import('esbuild');
   const entry = [
     "export { buildConditionPrompt, parseConditionReply } from './src/main/automations/condition-check/condition-prompt.ts';",
-    "export { matchFinalLine } from './src/shared/final-line-match.ts';",
+    "export { matchFinalLine } from './src/shared/automations/final-line-match.ts';",
     "export { finalAgentReply } from './src/main/agent/shared/agent-reply.ts';",
     "export { parseClaudeTranscript, locateClaudeTranscriptFile } from './src/main/agent/adapters/claude/transcript-parser.ts';",
     "export { setParseWindowBytesForTests } from './src/main/agent/shared/transcript-truncation.ts';",

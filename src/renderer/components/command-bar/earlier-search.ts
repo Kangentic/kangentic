@@ -5,7 +5,7 @@
  * query requires every word (`escapeFtsMatchQuery`).
  */
 
-import { commandTerminalHistoryName } from '../../../shared/command-terminal-name';
+import { commandTerminalHistoryName } from '../../../shared/command-terminal/command-terminal-name';
 import type { CommandTerminalHistoryEntry } from '../../../shared/types';
 
 /** Text with the stretch of it that matched. */

@@ -1,4 +1,4 @@
-import { humanizeModelId } from '../../../../shared/model-id';
+import { humanizeModelId } from '../../../../shared/agent/model-id';
 
 /**
  * Readers for the lines Aider writes to its chat history markdown and prints

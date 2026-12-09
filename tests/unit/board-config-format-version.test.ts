@@ -22,7 +22,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import type DatabaseType from 'better-sqlite3';
 import type { AutomationWriteInput, BoardConfig } from '../../src/shared/types';
-import type { AutomationField } from '../../src/shared/automation-manifest';
+import type { AutomationField } from '../../src/shared/automations/automation-manifest';
 
 const harness = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock('../../src/main/db/database', () => ({
@@ -34,7 +34,7 @@ const { buildBoardConfigFromDb } = await import('../../src/main/config/board-con
 const { AutomationRepository } = await import('../../src/main/db/repositories/automation-repository');
 const { SwimlaneRepository } = await import('../../src/main/db/repositories/swimlane-repository');
 const { AUTOMATION_MANIFEST, AUTOMATION_TRIGGERS, AUTOMATION_TRIGGER_FILE_KEYS, isTypeOfferedOnTrigger } =
-  await import('../../src/shared/automation-manifest');
+  await import('../../src/shared/automations/automation-manifest');
 const { CURRENT_VERSION, LEGACY_FILE_KEYS, fileFormatVersionFor, isLegacyPermissionValue } = await import('../../src/main/config/board-config/config-helpers');
 
 import { openTestDatabase } from './helpers/test-database';

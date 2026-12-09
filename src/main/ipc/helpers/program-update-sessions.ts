@@ -11,7 +11,7 @@
  */
 
 import type { Session } from '../../../shared/types';
-import { isCommandTerminalSession, isShellPaneSession, isWorkflowAgentSession } from '../../../shared/session-owner';
+import { isCommandTerminalSession, isShellPaneSession, isWorkflowAgentSession } from '../../../shared/sessions/session-owner';
 import { hasMoveFollowUp, hasPendingMessageDelivery, hasTurnEndGroup } from '../../automations/turn-end/turn-end-passes';
 import { hasHeldDeliveryPending } from '../../held-messages/held-messages';
 import { getInFlightSpawnProgress } from '../../transition-engine/spawn-progress';

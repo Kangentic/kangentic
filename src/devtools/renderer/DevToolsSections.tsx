@@ -1,7 +1,7 @@
 import { Network, Compass, Megaphone, Sparkles, Wrench } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { AppConfig, UpdateStatus } from '../../shared/types';
-import type { Announcement, AnnouncementArchiveEntry } from '../../shared/announcements';
+import type { Announcement, AnnouncementArchiveEntry } from '../../shared/release/announcements';
 import { DOCS_URLS } from '../../shared/docs-links';
 import { useScopedUpdate } from '../../renderer/components/settings/shared';
 import { useConfigStore } from '../../renderer/stores/config-store';

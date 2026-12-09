@@ -3,7 +3,7 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import { ReactFlowProvider } from '@xyflow/react';
 import '@xyflow/react/dist/base.css';
 import type { Task, WorkflowViewTask } from '../../../shared/types';
-import { WORKFLOW_REFUSAL_MESSAGES } from '../../../shared/workflow-refusals';
+import { WORKFLOW_REFUSAL_MESSAGES } from '../../../shared/workflows/workflow-refusals';
 import { translateText } from '../../i18n/translate';
 import { summaryOf, useWorkflowStore } from '../../stores/workflow-store';
 import { useWorkflowsPageStore } from '../../stores/workflows-page-store';

@@ -4,7 +4,7 @@ title: Windows
 description: "Windows-only behavior: the AUMID that ties the taskbar icon to the installer shortcut, what Windows 10's ConPTY sends for a clear and the alt screen, the MSVC runtime shipped beside onnxruntime, core.longpaths for worktrees, why MAX_PATH rarely binds and where it does (ninja, CMake), and how CHROME_CRASHPAD_PIPE_NAME is kept from terminal children."
 tags: [windows, aumid, conpty, msvc-runtime, long-paths, crashpad]
 sources:
-  - resource: src/shared/windows-path-budget.ts
+  - resource: src/main/git/windows-path-budget.ts
   - resource: src/main/pty/buffer/spawn-handoff.ts
   - resource: src/main/shared/child-env.ts
   - resource: src/main/window-utils.ts
@@ -158,7 +158,7 @@ A short worktree root **does** help, as the table above shows, but it can never 
 Kangentic controls neither where the user's project lives nor how deep a toolchain builds beneath it.
 Bounding its own contribution is the honest limit of what it can promise.
 
-`src/shared/windows-path-budget.ts` therefore holds no reserves. It recognizes a path-length failure
+`src/main/git/windows-path-budget.ts` therefore holds no reserves. It recognizes a path-length failure
 **after** one has happened, from the error text (`ENAMETOOLONG`, "filename or extension is too long",
 "Filename too long", "Filename longer than", "manifest 'build.ninja' still dirty after"), matching
 through a wrapped `cause` chain, and `describeWorktreePathLengthCause` appends an explanation so the

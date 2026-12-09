@@ -2,7 +2,7 @@ import { ipcMain } from 'electron';
 import { IPC } from '../../../shared/ipc-channels';
 import type { LiveSessionRow, UsageCustomWindow, UsageDayDrill, UsageStatsScope, UsageTimePeriod } from '../../../shared/types';
 import { usageStatsService } from '../../usage-stats/usage-stats-service';
-import { isCommandTerminalSession, isShellPaneSession } from '../../../shared/session-owner';
+import { isCommandTerminalSession, isShellPaneSession } from '../../../shared/sessions/session-owner';
 import type { SessionManager } from '../../pty/session-manager';
 import type { IpcContext } from '../ipc-context';
 

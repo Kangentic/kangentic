@@ -21,8 +21,8 @@
  */
 
 import type { Session } from '../../../shared/types';
-import { isLiveSessionStatus } from '../../../shared/session-liveness';
-import { isCommandTerminalSession } from '../../../shared/session-owner';
+import { isLiveSessionStatus } from '../../../shared/sessions/session-liveness';
+import { isCommandTerminalSession } from '../../../shared/sessions/session-owner';
 import { buildTransientSessionEntry, type TransientSessionEntry, transientKey } from './transient-session-slice';
 
 /**

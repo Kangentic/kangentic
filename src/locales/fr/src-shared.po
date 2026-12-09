@@ -7,1755 +7,1755 @@ msgstr ""
 "X-Generator: @lingui/cli\n"
 "Language: fr\n"
 
-#: src/shared/task-artifacts.ts
+#: src/shared/artifacts/task-artifacts.ts
 #, fuzzy
 msgid "{baseName}, frame {frame}"
 msgstr "{baseName}, image {frame}"
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "{blockedLabel} already waits for {blockerLabel}."
 msgstr "{blockedLabel} attend déjà {blockerLabel}."
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "{columnName} is in skip, so it cannot also be in wait. Take it out of one list."
 msgstr "{columnName} figure dans skip et ne peut donc pas figurer aussi dans wait. Retirez-la de l'une des listes."
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "{columnName} is not on {label}'s route, which runs {routeFirst} to {routeLast}."
 msgstr "{columnName} ne fait pas partie du parcours de {label}, qui va de {routeFirst} à {routeLast}."
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "{columnName} runs in plan mode, so a Wait there is manual plan approval. Pass planApproval \"manual\", or take {columnName} out of wait."
 msgstr "{columnName} s'exécute en mode plan ; une attente y vaut donc approbation manuelle du plan. Passez planApproval \"manual\" ou retirez {columnName} de wait."
 
-#: src/shared/workflow-waiting.ts
+#: src/shared/workflows/workflow-waiting.ts
 #, fuzzy
 msgid "{count, plural, one {Blocked by # task...} other {Blocked by # tasks...}}"
 msgstr "{count, plural, one {Bloquée par # tâche...} many {Bloquée par # de tâches...} other {Bloquée par # tâches...}}"
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "{label} has passed {columnName}. Its plan approval can no longer change."
 msgstr "{label} a dépassé {columnName}. Son approbation du plan ne peut plus changer."
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "{label} has reached {columnName}. Only the columns after it can change."
 msgstr "{label} a atteint {columnName}. Seules les colonnes suivantes peuvent changer."
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "{label} has started. Only a task in To Do can wait for another."
 msgstr "{label} a démarré. Seule une tâche dans À faire peut en attendre une autre."
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "{label} has started. Removing the link changes nothing."
 msgstr "{label} a démarré. Supprimer le lien ne change rien."
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "{label} is already in a workflow."
 msgstr "{label} est déjà dans un workflow."
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "{label} is done and stays with its workflow."
 msgstr "{label} est terminée et reste dans son workflow."
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "{label} is done. Its plan approval can no longer change."
 msgstr "{label} est terminée. Son approbation du plan ne peut plus changer."
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "{label} is done. Only a task not yet in Done can join a workflow."
 msgstr "{label} est terminée. Seule une tâche qui n'est pas encore dans Terminé peut rejoindre un workflow."
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "{label} is done. Removing the link changes nothing."
 msgstr "{label} est terminée. Supprimer le lien ne change rien."
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "{label} is done. Waiting for it changes nothing."
 msgstr "{label} est terminée. L'attendre ne change rien."
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "{label} is in {workflowTitle}, so its automations cannot be paused. To review its plan, set planApproval to manual. To wait on something outside, end a turn on the \"Needs owner:\" line. If it must never start on its own, leave it out of the workflow. To stop work, pause the workflow."
 msgstr "{label} est dans {workflowTitle}, ses automatisations ne peuvent donc pas être mises en pause. Pour examiner son plan, définissez planApproval sur manual. Pour attendre un élément extérieur, terminez un tour sur la ligne « Needs owner: ». Si elle ne doit jamais démarrer seule, laissez-la hors du workflow. Pour arrêter le travail, mettez le workflow en pause."
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "{label} is in {workflowTitle}, which is paused. Resume it to move its tasks."
 msgstr "{label} est dans {workflowTitle}, qui est en pause. Reprenez-le pour déplacer ses tâches."
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "{label} is in {workflowTitle}. To send it back to To Do and keep its links, pause the workflow and call kangentic_send_workflow_task_to_todo."
 msgstr "{label} est dans {workflowTitle}. Pour la renvoyer dans À faire en conservant ses liens, mettez le workflow en pause et appelez kangentic_send_workflow_task_to_todo."
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "{label} is locked while {workflowTitle} runs."
 msgstr "{label} est verrouillée pendant l'exécution de {workflowTitle}."
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "{label} is not in a workflow. Its column's Plan approval decides; change that with kangentic_update_column."
 msgstr "{label} n'est dans aucun workflow. L'approbation du plan de sa colonne s'applique ; modifiez-la avec kangentic_update_column."
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "{maxRuns, plural, =1 {At most once until you move the task.} other {At most # times until you move the task.}}"
 msgstr "{maxRuns, plural, =1 {Au plus une fois tant que vous ne déplacez pas la tâche.} one {Au plus # fois tant que vous ne déplacez pas la tâche.} many {Au plus # fois tant que vous ne déplacez pas la tâche.} other {Au plus # fois tant que vous ne déplacez pas la tâche.}}"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "{maxRuns, plural, =1 {at most once until you move the task} other {at most # times until you move the task}}"
 msgstr "{maxRuns, plural, =1 {au plus une fois tant que vous ne déplacez pas la tâche} one {au plus # fois tant que vous ne déplacez pas la tâche} many {au plus # fois tant que vous ne déplacez pas la tâche} other {au plus # fois tant que vous ne déplacez pas la tâche}}"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "{maxRuns, plural, =1 {Frequency: at most once until you move the task.} other {Frequency: at most # times until you move the task.}}"
 msgstr "{maxRuns, plural, =1 {Fréquence : au plus une fois tant que vous ne déplacez pas la tâche.} one {Fréquence : au plus # fois tant que vous ne déplacez pas la tâche.} many {Fréquence : au plus # fois tant que vous ne déplacez pas la tâche.} other {Fréquence : au plus # fois tant que vous ne déplacez pas la tâche.}}"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "{method} to {host}"
 msgstr "{method} vers {host}"
 
-#: src/shared/knowledge-graph-task-fields.ts
+#: src/shared/retrieval/knowledge-graph-task-fields.ts
 #, fuzzy
 msgid "{state, select, open {PR {number} open} draft {PR {number} draft} merged {PR {number} merged} closed {PR {number} closed} other {PR {number} {state}}}"
 msgstr "{state, select, open {PR {number} ouverte} draft {PR {number} en brouillon} merged {PR {number} fusionnée} closed {PR {number} fermée} other {PR {number} {state}}}"
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "{workflowTitle} has tasks on {boards}, whose SSH host was removed. Add the host again to resume it."
 msgstr "{workflowTitle} a des tâches sur {boards}, dont l'hôte SSH a été supprimé. Ajoutez de nouveau l'hôte pour le reprendre."
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "A task cannot wait for itself."
 msgstr "Une tâche ne peut pas s'attendre elle-même."
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "A task in {columnName} has no worktree to run in."
 msgstr "Une tâche dans {columnName} n'a pas d'arborescence de travail où s'exécuter."
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "A task visits at least one column."
 msgstr "Une tâche passe par au moins une colonne."
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "A workflow task's <workflow> block: its route, its neighbours, and how its turns are judged."
 msgstr "Bloc <workflow> d'une tâche de workflow : son parcours, ses voisins et la façon dont ses tours sont évalués."
 
-#: src/shared/pop-out.ts
+#: src/shared/pop-out/pop-out.ts
 #, fuzzy
 msgid "Agent Monitor"
 msgstr "Moniteur d'agents"
 
-#: src/shared/final-line-match.ts
+#: src/shared/automations/final-line-match.ts
 #, fuzzy
 msgid "Any line but this one"
 msgstr "Toute ligne sauf celle-ci"
 
-#: src/shared/transcript-format.ts
+#: src/shared/conversation/transcript-format.ts
 #, fuzzy
 msgid "Approved automatically"
 msgstr "Approuvé automatiquement"
 
-#: src/shared/transcript-format.ts
+#: src/shared/conversation/transcript-format.ts
 #, fuzzy
 msgid "Approved by you"
 msgstr "Approuvé par vous"
 
-#: src/shared/dictation-languages.ts
+#: src/shared/dictation/dictation-languages.ts
 #, fuzzy
 msgctxt "spoken language"
 msgid "Arabic"
 msgstr "Arabe"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "At a turn end the turn is over, so it sends at once."
 msgstr "En fin de tour, le tour est terminé : l'envoi est donc immédiat."
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "Attached file paths, one per line (empty if none)."
 msgstr "Chemins des fichiers joints, un par ligne (vide s'il n'y en a aucun)."
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "Automations are paused for this task."
 msgstr "Les automatisations sont suspendues pour cette tâche."
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "Available when the workflow agent finishes"
 msgstr "Disponible lorsque l'agent du workflow a terminé"
 
-#: src/shared/dictation-presets.ts
+#: src/shared/dictation/dictation-presets.ts
 #, fuzzy
 msgctxt "quality preset"
 msgid "Balanced"
 msgstr "Équilibré"
 
-#: src/shared/dictation-presets.ts
-#: src/shared/embedding-models.ts
+#: src/shared/dictation/dictation-presets.ts
+#: src/shared/retrieval/embedding-models.ts
 #, fuzzy
 msgctxt "quality preset"
 msgid "Best"
 msgstr "Optimal"
 
-#: src/shared/workflow-waiting.ts
+#: src/shared/workflows/workflow-waiting.ts
 #, fuzzy
 msgid "Blocked by {blocker}..."
 msgstr "Bloquée par {blocker}..."
 
-#: src/shared/workflow-waiting.ts
+#: src/shared/workflows/workflow-waiting.ts
 #, fuzzy
 msgid "Blocked by a task..."
 msgstr "Bloquée par une tâche..."
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgctxt "automation field"
 msgid "Body"
 msgstr "Corps"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgctxt "hotkey"
 msgid "Bold"
 msgstr "Gras"
 
-#: src/shared/pop-out.ts
+#: src/shared/pop-out/pop-out.ts
 #, fuzzy
 msgid "Browser"
 msgstr "Navigateur"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "Call webhook"
 msgstr "Appeler un webhook"
 
-#: src/shared/pop-out.ts
+#: src/shared/pop-out/pop-out.ts
 #, fuzzy
 msgid "Changes"
 msgstr "Modifications"
 
-#: src/shared/dictation-languages.ts
+#: src/shared/dictation/dictation-languages.ts
 #, fuzzy
 msgctxt "spoken language"
 msgid "Chinese"
 msgstr "Chinois"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Clear stuck modes in the focused terminal and repaint it, keeping a running agent's screen."
 msgstr "Effacer les modes bloqués du terminal actif et le redessiner. Un agent en cours d'exécution conserve son écran."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgctxt "hotkey"
 msgid "Close"
 msgstr "Fermer"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Close the focused task detail window by clicking its title bar with this button (default middle mouse button). Rebind to any keyboard chord or mouse button (middle / side)."
 msgstr "Ferme la fenêtre de détail de tâche active en cliquant sur sa barre de titre avec ce bouton (bouton central de la souris par défaut). Réaffectable à n'importe quel raccourci clavier ou bouton de souris (central / latéral)."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Close the open panel: the command terminal, the task detail dialog, or a create dialog (New Task / New Backlog Task). Escape also closes any modal."
 msgstr "Ferme le panneau ouvert : le terminal de commandes, la boîte de dialogue de détail de tâche ou une boîte de dialogue de création (Nouvelle tâche / Nouvelle tâche de backlog). Échap ferme également toute fenêtre modale."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Close window (click header)"
 msgstr "Fermer la fenêtre (clic sur l'en-tête)"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Collapse or expand the bottom terminal panel."
 msgstr "Réduit ou développe le panneau de terminal inférieur."
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgctxt "automation field"
 msgid "Column"
 msgstr "Colonne"
 
-#: src/shared/pop-out.ts
+#: src/shared/pop-out/pop-out.ts
 #, fuzzy
 msgid "Command Terminal"
 msgstr "Terminal de commandes"
 
-#: src/shared/pop-out.ts
+#: src/shared/pop-out/pop-out.ts
 #, fuzzy
 msgid "Command Terminal - {projectName}"
 msgstr "Terminal de commandes - {projectName}"
 
-#: src/shared/background-call-jobs.ts
+#: src/shared/usage-stats/background-call-jobs.ts
 #, fuzzy
 msgid "Condition checks"
 msgstr "Vérifications de conditions"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "Condition: {clauses}."
 msgstr "Condition : {clauses}."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgctxt "hotkey"
 msgid "Copy"
 msgstr "Copier"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Copy selection"
 msgstr "Copier la sélection"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Copy the selected diff text to the clipboard."
 msgstr "Copie le texte de diff sélectionné dans le presse-papiers."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Copy the selected terminal text (Ctrl+Shift+C always copies). With no selection, Ctrl+C cancels the running command instead."
 msgstr "Copie le texte sélectionné du terminal (Ctrl+Maj+C copie toujours). Sans sélection, Ctrl+C annule plutôt la commande en cours."
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgctxt "automation field"
 msgid "Delivery"
 msgstr "Envoi"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "Delivery: waits for the current turn to end."
 msgstr "Envoi : attend la fin du tour en cours."
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "Dev-server port this task reserved. Usually empty - one exists only once an agent asks for it."
 msgstr "Port du serveur de développement réservé par cette tâche. Généralement vide : il n'existe que lorsqu'un agent le demande."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Dismiss dialog"
 msgstr "Fermer la boîte de dialogue"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "does not read {pattern}"
 msgstr "ne contient pas {pattern}"
 
-#: src/shared/knowledge-graph-task-fields.ts
+#: src/shared/retrieval/knowledge-graph-task-fields.ts
 #, fuzzy
 msgctxt "task status"
 msgid "Done"
 msgstr "Terminée"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Draw on the page"
 msgstr "Dessiner sur la page"
 
-#: src/shared/dictation-languages.ts
+#: src/shared/dictation/dictation-languages.ts
 #, fuzzy
 msgctxt "spoken language"
 msgid "Dutch"
 msgstr "Néerlandais"
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "Effective base branch: the task's override, else the project's configured default."
 msgstr "Branche de base effective : celle définie par la tâche, sinon la valeur par défaut configurée du projet."
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "Empty for a task outside a workflow."
 msgstr "Vide pour une tâche hors workflow."
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "Empty for a workflow made from nothing."
 msgstr "Vide pour un workflow créé à partir de rien."
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "Empty on task enter, and for an agent whose transcript Kangentic cannot read."
 msgstr "Vide à l'entrée de la tâche, et pour un agent dont Kangentic ne peut pas lire la transcription."
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "Empty until a PR is linked."
 msgstr "Vide tant qu'aucune PR n'est liée."
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "Empty until an agent reserves a port."
 msgstr "Vide tant qu'aucun agent n'a réservé de port."
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "Empty until the task has a branch."
 msgstr "Vide tant que la tâche n'a pas de branche."
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "Empty until the task has a worktree."
 msgstr "Vide tant que la tâche n'a pas d'arborescence de travail."
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "Empty until the task has an artifact."
 msgstr "Vide tant que la tâche n'a pas d'artefact."
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "Empty until the task is linked to a tracker issue."
 msgstr "Vide tant que la tâche n'est pas liée à un ticket du gestionnaire de tickets."
 
-#: src/shared/dictation-languages.ts
+#: src/shared/dictation/dictation-languages.ts
 #, fuzzy
 msgctxt "spoken language"
 msgid "English"
 msgstr "Anglais"
 
-#: src/shared/relay.ts
+#: src/shared/mobile-bridge/relay.ts
 #, fuzzy
 msgid "Enter a full relay URL, e.g. wss://relay.example.com."
 msgstr "Saisissez une URL de relais complète, par ex. wss://relay.example.com."
 
-#: src/shared/pop-out.ts
+#: src/shared/pop-out/pop-out.ts
 #, fuzzy
 msgid "File Diff"
 msgstr "Diff de fichier"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Find in conversation"
 msgstr "Rechercher dans la conversation"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Find in terminal"
 msgstr "Rechercher dans le terminal"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Find on board"
 msgstr "Rechercher dans le tableau"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Focus the board search, or open Quick Find if not on the board."
 msgstr "Active la recherche du tableau, ou ouvre la recherche rapide hors du tableau."
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "Follows {columnName}. A task has one plan approval."
 msgstr "Suit {columnName}. Une tâche n'a qu'une seule approbation du plan."
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "for label {labels}"
 msgstr "pour l'étiquette {labels}"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 msgid "for label without {labels}"
 msgstr ""
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "for priority {levels}"
 msgstr "pour la priorité {levels}"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 msgid "for priority without {levels}"
 msgstr ""
 
-#: src/shared/dictation-languages.ts
+#: src/shared/dictation/dictation-languages.ts
 #, fuzzy
 msgctxt "spoken language"
 msgid "French"
 msgstr "Français"
 
-#: src/shared/dictation-languages.ts
+#: src/shared/dictation/dictation-languages.ts
 #, fuzzy
 msgctxt "spoken language"
 msgid "German"
 msgstr "Allemand"
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "Git branch name (empty if the task has none)."
 msgstr "Nom de la branche Git (vide si la tâche n'en a pas)."
 
-#: src/shared/background-call-jobs.ts
+#: src/shared/usage-stats/background-call-jobs.ts
 #, fuzzy
 msgid "Git drafts"
 msgstr "Brouillons Git"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "Give up after"
 msgstr "Abandonner après"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Go to the next running agent or Command Terminal terminal in this project."
 msgstr "Accéder au terminal suivant en cours d'exécution (agent ou terminal de commandes) dans ce projet."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Go to the next running agent or Command Terminal terminal, switching project when it is in another."
 msgstr "Accéder au terminal suivant en cours d'exécution (agent ou terminal de commandes), en changeant de projet s'il se trouve dans un autre."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Go to the previous running agent or Command Terminal terminal in this project."
 msgstr "Accéder au terminal précédent en cours d'exécution (agent ou terminal de commandes) dans ce projet."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Go to the previous running agent or Command Terminal terminal, switching project when it is in another."
 msgstr "Accéder au terminal précédent en cours d'exécution (agent ou terminal de commandes), en changeant de projet s'il se trouve dans un autre."
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgctxt "automation field"
 msgid "Headers"
 msgstr "En-têtes"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Hold to dictate; release to populate the focused terminal or text field."
 msgstr "Maintenez pour dicter ; relâchez pour remplir le terminal ou le champ de texte actif."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Insert newline"
 msgstr "Insérer un saut de ligne"
 
-#: src/shared/embedding-runtime.ts
+#: src/shared/retrieval/embedding-runtime.ts
 #, fuzzy
 msgid "Intel Macs"
 msgstr "Mac Intel"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Interrupt (cancel)"
 msgstr "Interrompre (annuler)"
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "It has passed {columnName}, so it can no longer change."
 msgstr "Elle a dépassé {columnName} et ne peut donc plus changer."
 
-#: src/shared/dictation-languages.ts
+#: src/shared/dictation/dictation-languages.ts
 #, fuzzy
 msgctxt "spoken language"
 msgid "Italian"
 msgstr "Italien"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgctxt "hotkey"
 msgid "Italic"
 msgstr "Italique"
 
-#: src/shared/dictation-languages.ts
+#: src/shared/dictation/dictation-languages.ts
 #, fuzzy
 msgctxt "spoken language"
 msgid "Japanese"
 msgstr "Japonais"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Jump to the next change in the diff. Past a file's last change, continues into the next file."
 msgstr "Passe à la modification suivante du diff. Après la dernière modification d'un fichier, continue dans le fichier suivant."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Jump to the previous change in the diff. Before a file's first change, continues into the previous file."
 msgstr "Passe à la modification précédente du diff. Avant la première modification d'un fichier, continue dans le fichier précédent."
 
-#: src/shared/plan-approval.ts
+#: src/shared/workflows/plan-approval.ts
 #, fuzzy
 msgid "Kangentic approves the plan, and the card moves on."
 msgstr "Kangentic approuve le plan, et la carte avance."
 
-#: src/shared/plan-approval.ts
+#: src/shared/workflows/plan-approval.ts
 #, fuzzy
 msgid "Kangentic can't approve {agentName}'s plans, so they wait for you."
 msgstr "Kangentic ne peut pas approuver les plans de {agentName}, ils attendent donc votre validation."
 
-#: src/shared/pop-out.ts
+#: src/shared/pop-out/pop-out.ts
 #, fuzzy
 msgid "Knowledge Graph"
 msgstr "Graphe de connaissances"
 
-#: src/shared/dictation-languages.ts
+#: src/shared/dictation/dictation-languages.ts
 #, fuzzy
 msgctxt "spoken language"
 msgid "Korean"
 msgstr "Coréen"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "Leave empty to send the default JSON payload"
 msgstr "Laisser vide pour envoyer la charge utile JSON par défaut"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "Legacy. The column's Start an agent here setting does this now."
 msgstr "Obsolète. Le paramètre Démarrer un agent ici de la colonne s'en charge désormais."
 
-#: src/shared/dictation-presets.ts
-#: src/shared/embedding-models.ts
+#: src/shared/dictation/dictation-presets.ts
+#: src/shared/retrieval/embedding-models.ts
 #, fuzzy
 msgctxt "quality preset"
 msgid "Light"
 msgstr "Léger"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgctxt "hotkey"
 msgid "Link"
 msgstr "Lien"
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "Main project checkout path. Always the base repo, even when the task has a worktree."
 msgstr "Chemin du checkout principal du projet. Toujours le dépôt de base, même si la tâche a une arborescence de travail."
 
-#: src/shared/final-line-match.ts
+#: src/shared/automations/final-line-match.ts
 #, fuzzy
 msgid "Matching a message runs on agent turn end only."
 msgstr "La correspondance de message s'exécute uniquement à la fin du tour de l'agent."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgctxt "hotkey"
 msgid "Maximize"
 msgstr "Agrandir"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Maximize the open panel: the command terminal, the task detail dialog (view or edit mode), a create dialog (New Task / New Backlog Task), or the Edit Columns dialog."
 msgstr "Agrandit le panneau ouvert : le terminal de commandes, la boîte de dialogue de détail de tâche (mode affichage ou édition), une boîte de dialogue de création (Nouvelle tâche / Nouvelle tâche de backlog) ou la boîte de dialogue Modifier les colonnes."
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgctxt "automation field"
 msgid "Message"
 msgstr "Message"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "Message: {message}"
 msgstr "Message : {message}"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgctxt "automation field"
 msgid "Method"
 msgstr "Méthode"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgctxt "automation field unit"
 msgid "minutes"
 msgstr "minutes"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Move task left"
 msgstr "Déplacer la tâche à gauche"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Move task right"
 msgstr "Déplacer la tâche à droite"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Move the open task one column left and keep its window open."
 msgstr "Déplace la tâche ouverte d'une colonne vers la gauche en gardant sa fenêtre ouverte."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Move the open task one column right and keep its window open."
 msgstr "Déplace la tâche ouverte d'une colonne vers la droite en gardant sa fenêtre ouverte."
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "Move to column"
 msgstr "Déplacer vers la colonne"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "Move to column runs only at a turn end."
 msgstr "Déplacer vers la colonne ne s'exécute qu'en fin de tour."
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "Moves the task to {column}"
 msgstr "Déplace la tâche vers {column}"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "Moves the task to another column, with a message for the agent there."
 msgstr "Déplace la tâche vers une autre colonne, avec un message pour l'agent de celle-ci."
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "Moves the task to the next column"
 msgstr "Déplace la tâche vers la colonne suivante"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "New task"
 msgstr "Nouvelle tâche"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Next change"
 msgstr "Modification suivante"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Next changed file"
 msgstr "Fichier modifié suivant"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Next column"
 msgstr "Colonne suivante"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "Next column is the first choice: the next column on the task's route, or on the board."
 msgstr "Colonne suivante est le premier choix : la colonne suivante sur le parcours de la tâche, ou sur le tableau."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Next project"
 msgstr "Projet suivant"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Next terminal in any project"
 msgstr "Terminal suivant dans n'importe quel projet"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Next terminal in this project"
 msgstr "Terminal suivant dans ce projet"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "No agent runs in {columnName}."
 msgstr "Aucun agent ne s'exécute dans {columnName}."
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "No message yet."
 msgstr "Aucun message pour l'instant."
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "No script yet."
 msgstr "Aucun script pour l'instant."
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "No task it can wait for."
 msgstr "Aucune tâche à attendre."
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "No URL yet."
 msgstr "Aucune URL pour l'instant."
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "No workflow \"{workflowSelector}\" in this project."
 msgstr "Aucun workflow « {workflowSelector} » dans ce projet."
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "Not offered on this trigger."
 msgstr "Non disponible pour ce déclencheur."
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "Nothing runs at a turn end in {column}."
 msgstr "Rien ne s'exécute en fin de tour dans {column}."
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "Notifies \"{title}\""
 msgstr "Notifie « {title} »"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "Notifies you on the desktop and your phone."
 msgstr "Vous notifie sur le bureau et sur votre téléphone."
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "Notifies you on the desktop and your phone. Opening it opens the task."
 msgstr "Vous avertit sur le bureau et sur votre téléphone. L'ouverture de la notification ouvre la tâche."
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "Notify me"
 msgstr "M'avertir"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "on agent turn end"
 msgstr "à la fin du tour de l'agent"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "On agent turn end"
 msgstr "À la fin du tour de l'agent"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "on task enter"
 msgstr "à l'entrée de la tâche"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "On task enter"
 msgstr "À l'entrée de la tâche"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "on task exit"
 msgstr "à la sortie de la tâche"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "On task exit"
 msgstr "À la sortie de la tâche"
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "One line per column on every board its tasks are on: what it runs, its purpose, any sign-off gate, and recent use."
 msgstr "Une ligne par colonne sur chaque tableau où se trouvent ses tâches : ce qu'elle exécute, son objectif, toute étape de validation et son utilisation récente."
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "One per line, as Name: Value."
 msgstr "Un par ligne, au format Nom: Valeur."
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "Only a column between {firstName} and {doneName} can be in wait."
 msgstr "Seule une colonne située entre {firstName} et {doneName} peut figurer dans wait."
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "Only a person moves a card out of {columnName}."
 msgstr "Seule une personne peut sortir une carte de {columnName}."
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "only if {condition}"
 msgstr "uniquement si {condition}"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "Only if {condition}."
 msgstr "Uniquement si {condition}."
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "only if the last line {rule}"
 msgstr "uniquement si la dernière ligne {rule}"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "Only if the last line {rule}."
 msgstr "Uniquement si la dernière ligne {rule}."
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "only if your message {rule}"
 msgstr "uniquement si votre message {rule}"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "Only if your message {rule}."
 msgstr "Uniquement si votre message {rule}."
 
-#: src/shared/knowledge-graph-task-fields.ts
+#: src/shared/retrieval/knowledge-graph-task-fields.ts
 #, fuzzy
 msgctxt "task status"
 msgid "Open"
 msgstr "Ouverte"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Open in-viewer search inside the focused Conversation window."
 msgstr "Ouvrir la recherche intégrée dans la fenêtre Conversation active."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Open or close the command terminal overlay."
 msgstr "Ouvrir ou fermer la superposition du terminal de commandes."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Open or close the cross-project view of every running agent."
 msgstr "Ouvrir ou fermer la vue multiprojet de tous les agents en cours d'exécution."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Open or close the map of what the conversation index has learned."
 msgstr "Ouvrir ou fermer la carte de ce que l'index des conversations a appris."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Open or close the settings panel."
 msgstr "Ouvrir ou fermer le panneau des paramètres."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Open or close the usage statistics dashboard."
 msgstr "Ouvrir ou fermer le tableau de bord des statistiques d'utilisation."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Open the cross-project Quick Find palette."
 msgstr "Ouvrir la palette de recherche rapide multiprojet."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Open the New Task dialog on the board."
 msgstr "Ouvrir la boîte de dialogue Nouvelle tâche sur le tableau."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Open the next project in sidebar order."
 msgstr "Ouvrir le projet suivant dans l'ordre de la barre latérale."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Open the previous project in sidebar order."
 msgstr "Ouvrir le projet précédent dans l'ordre de la barre latérale."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Open the Workflows page; pressed there, go to its list."
 msgstr "Ouvrir la page Workflows ; depuis cette page, accéder à sa liste."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Open workflows"
 msgstr "Ouvrir les workflows"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgctxt "hotkey"
 msgid "Paste"
 msgstr "Coller"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Paste as plain text"
 msgstr "Coller en texte brut"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Paste text or an image into the terminal (Ctrl+Shift+V also pastes)."
 msgstr "Coller du texte ou une image dans le terminal (Ctrl+Maj+V colle aussi)."
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "Pause the workflow to move tasks."
 msgstr "Mettez le workflow en pause pour déplacer des tâches."
 
-#: src/shared/workflow-waiting.ts
+#: src/shared/workflows/workflow-waiting.ts
 #, fuzzy
 msgctxt "workflow state"
 msgid "Paused"
 msgstr "En pause"
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "planApproval is set per task now. Put planApproval on each task entry."
 msgstr "planApproval se définit désormais par tâche. Placez planApproval sur chaque entrée de tâche."
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "planApproval must be \"automatic\", \"manual\", or null."
 msgstr "planApproval doit valoir \"automatic\", \"manual\" ou null."
 
-#: src/shared/dictation-languages.ts
+#: src/shared/dictation/dictation-languages.ts
 #, fuzzy
 msgctxt "spoken language"
 msgid "Polish"
 msgstr "Polonais"
 
-#: src/shared/dictation-languages.ts
+#: src/shared/dictation/dictation-languages.ts
 #, fuzzy
 msgctxt "spoken language"
 msgid "Portuguese"
 msgstr "Portugais"
 
-#: src/shared/knowledge-graph-task-fields.ts
+#: src/shared/retrieval/knowledge-graph-task-fields.ts
 #, fuzzy
 msgid "PR {number}"
 msgstr "PR {number}"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Previous change"
 msgstr "Modification précédente"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Previous changed file"
 msgstr "Fichier modifié précédent"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Previous column"
 msgstr "Colonne précédente"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Previous project"
 msgstr "Projet précédent"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Previous terminal in any project"
 msgstr "Terminal précédent dans n'importe quel projet"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Previous terminal in this project"
 msgstr "Terminal précédent dans ce projet"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgctxt "automation field"
 msgid "Prompt"
 msgstr "Prompt"
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "Pull request number as a string (empty if none)."
 msgstr "Numéro de la pull request sous forme de chaîne (vide s'il n'y en a pas)."
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "Pull request state: open, merged, closed or draft."
 msgstr "État de la pull request : open, merged, closed ou draft."
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "Pull request URL (empty if none)."
 msgstr "URL de la pull request (vide s'il n'y en a pas)."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Push-to-talk (hold)"
 msgstr "Appuyer pour parler (maintenir)"
 
-#: src/shared/workflow-waiting.ts
+#: src/shared/workflows/workflow-waiting.ts
 #, fuzzy
 msgid "Queued..."
 msgstr "En file d'attente..."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Quick Find"
 msgstr "Recherche rapide"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "reads {patterns}"
 msgstr "contient {patterns}"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "reads {patterns}, but not {excluded}"
 msgstr "contient {patterns}, mais pas {excluded}"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "reads neither {first} nor {second}"
 msgstr "ne contient ni {first} ni {second}"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "reads none of {patterns}"
 msgstr "ne contient aucun élément parmi {patterns}"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Rebuild main and preload, then restart. Agents pause and resume."
 msgstr "Recompiler main et preload, puis redémarrer. Les agents sont mis en pause puis reprennent."
 
-#: src/shared/relay.ts
+#: src/shared/mobile-bridge/relay.ts
 #, fuzzy
 msgid "Relay address cannot contain a backslash."
 msgstr "L'adresse du relais ne peut pas contenir de barre oblique inverse."
 
-#: src/shared/relay.ts
+#: src/shared/mobile-bridge/relay.ts
 #, fuzzy
 msgid "Relay address cannot include a #fragment; the pairing slot is carried in the query string."
 msgstr "L'adresse du relais ne peut pas inclure de #fragment ; l'emplacement d'appairage est transmis dans la chaîne de requête."
 
-#: src/shared/relay.ts
+#: src/shared/mobile-bridge/relay.ts
 #, fuzzy
 msgid "Relay address cannot include a username or password."
 msgstr "L'adresse du relais ne peut pas inclure de nom d'utilisateur ni de mot de passe."
 
-#: src/shared/relay.ts
+#: src/shared/mobile-bridge/relay.ts
 #, fuzzy
 msgid "Relay address is too long (max {maxBytes} bytes)."
 msgstr "L'adresse du relais est trop longue (max. {maxBytes} octets)."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Reload page"
 msgstr "Recharger la page"
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "Remove {label} from {workflowTitle} first."
 msgstr "Retirez d'abord {label} de {workflowTitle}."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Reset terminal"
 msgstr "Réinitialiser le terminal"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Reset zoom"
 msgstr "Réinitialiser le zoom"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Restart Kangentic"
 msgstr "Redémarrer Kangentic"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "Review the latest changes and fix any issues you find"
 msgstr "Examinez les dernières modifications et corrigez les problèmes que vous trouvez"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "Run immediately"
 msgstr "Exécuter immédiatement"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "Run immediately interrupts a turn in progress. Wait for current turn sends it when the turn ends."
 msgstr "Exécuter immédiatement interrompt un tour en cours. Attendre le tour en cours l'envoie à la fin du tour."
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "Run script"
 msgstr "Exécuter un script"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "Runs {script}"
 msgstr "Exécute {script}"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "Runs a shell command and waits for it to finish."
 msgstr "Exécute une commande shell et attend qu'elle se termine."
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "Runs in the task's worktree, or the project checkout when it has none."
 msgstr "S'exécute dans l'arborescence de travail de la tâche, ou dans le checkout du projet si elle n'en a pas."
 
-#: src/shared/dictation-languages.ts
+#: src/shared/dictation/dictation-languages.ts
 #, fuzzy
 msgctxt "spoken language"
 msgid "Russian"
 msgstr "Russe"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Save edits"
 msgstr "Enregistrer les modifications"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Save the open form, the same as its Save, Create or Done button."
 msgstr "Enregistrer le formulaire ouvert, comme son bouton Enregistrer, Créer ou Terminé."
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgctxt "automation field"
 msgid "Script"
 msgstr "Script"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Search the focused terminal's output, taking this key from any program there that reads it."
 msgstr "Rechercher dans la sortie du terminal actif, en retirant cette touche à tout programme du terminal qui la lit."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Select element"
 msgstr "Sélectionner un élément"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Select the next file in the Changes panel."
 msgstr "Sélectionner le fichier suivant dans le panneau Modifications."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Select the previous file in the Changes panel."
 msgstr "Sélectionner le fichier précédent dans le panneau Modifications."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Send every annotation"
 msgstr "Envoyer toutes les annotations"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "Send message to agent"
 msgstr "Envoyer un message à l'agent"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "Sends \"{message}\""
 msgstr "Envoie « {message} »"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "Sends a message to the agent working on the task."
 msgstr "Envoie un message à l'agent qui travaille sur la tâche."
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "Sends a request. Retries a network error, 408, 429 or 5xx."
 msgstr "Envoie une requête. Réessaie en cas d'erreur réseau, 408, 429 ou 5xx."
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "Sent to the agent in that column once it is ready."
 msgstr "Envoyé à l'agent de cette colonne dès qu'il est prêt."
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "Sent to the task's agent as if you typed it yourself."
 msgstr "Envoyé à l'agent de la tâche comme si vous l'aviez tapé vous-même."
 
-#: src/shared/pop-out.ts
+#: src/shared/pop-out/pop-out.ts
 msgid "Shell"
 msgstr "Shell"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Show or hide a shell in the project folder, beside the focused Command Terminal."
 msgstr "Affiche ou masque un shell dans le dossier du projet, à côté du terminal de commandes actif."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Show or hide a shell in the task's folder, beside its agent."
 msgstr "Affiche ou masque un shell dans le dossier de la tâche, à côté de son agent."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Show or hide the activity-engine debug overlay."
 msgstr "Afficher ou masquer la superposition de débogage du moteur d'activité."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Show or hide the changes (diff) panel inside the task detail dialog."
 msgstr "Affiche ou masque le panneau des modifications (diff) dans la boîte de dialogue des détails de la tâche."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Show or hide the description panel inside the task detail dialog."
 msgstr "Affiche ou masque le panneau de description dans la boîte de dialogue des détails de la tâche."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Show or hide the focused Command Terminal's Kangentic browser."
 msgstr "Affiche ou masque le navigateur Kangentic du terminal de commandes actif."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Show or hide the Kangentic browser in the task window."
 msgstr "Affiche ou masque le navigateur Kangentic dans la fenêtre de tâche."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Show or hide the project sidebar."
 msgstr "Affiche ou masque la barre latérale des projets."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Snap down: restore when maximized, or move a half-snapped window to its bottom corner (Win11 stateful snap)."
 msgstr "Ancrer en bas : restaure la fenêtre si elle est agrandie, ou déplace une fenêtre ancrée sur une moitié vers son coin inférieur (ancrage avec état de Win11)."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Snap left: to the left half, or from a right corner to the matching left corner (Win11 stateful snap)."
 msgstr "Ancrer à gauche : sur la moitié gauche, ou d'un coin droit vers le coin gauche correspondant (ancrage avec état de Win11)."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Snap right: to the right half, or from a left corner to the matching right corner (Win11 stateful snap)."
 msgstr "Ancrer à droite : sur la moitié droite, ou d'un coin gauche vers le coin droit correspondant (ancrage avec état de Win11)."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Snap up: maximize when floating, or move a half-snapped window to its top corner (Win11 stateful snap)."
 msgstr "Ancrer en haut : agrandit la fenêtre si elle est flottante, ou déplace une fenêtre ancrée sur une moitié vers son coin supérieur (ancrage avec état de Win11)."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Snap window down"
 msgstr "Ancrer la fenêtre en bas"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Snap window left"
 msgstr "Ancrer la fenêtre à gauche"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Snap window right"
 msgstr "Ancrer la fenêtre à droite"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Snap window up"
 msgstr "Ancrer la fenêtre en haut"
 
-#: src/shared/dictation-languages.ts
+#: src/shared/dictation/dictation-languages.ts
 #, fuzzy
 msgctxt "spoken language"
 msgid "Spanish"
 msgstr "Espagnol"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "Start agent"
 msgstr "Démarrer l'agent"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "Start an agent here is off, so no agent ends a turn here."
 msgstr "Démarrer un agent ici est désactivé, donc aucun agent ne termine de tour ici."
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "Start an agent here is off."
 msgstr "Démarrer un agent ici est désactivé."
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "Starts the agent with \"{prompt}\""
 msgstr "Démarre l'agent avec « {prompt} »"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "Starts the agent."
 msgstr "Démarre l'agent."
 
-#: src/shared/final-line-match.ts
+#: src/shared/automations/final-line-match.ts
 #, fuzzy
 msgid "Starts with \"Ready for\""
 msgstr "Commence par « Ready for »"
 
-#: src/shared/final-line-match.ts
+#: src/shared/automations/final-line-match.ts
 #, fuzzy
 msgid "Starts with \"Ready for\", but is not \"Ready for review\""
 msgstr "Commence par « Ready for », mais n'est pas « Ready for review »"
 
-#: src/shared/final-line-match.ts
+#: src/shared/automations/final-line-match.ts
 #, fuzzy
 msgid "Starts with \"Ready for\", or is \"Done\""
 msgstr "Commence par « Ready for », ou est « Done »"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Switch board / backlog"
 msgstr "Basculer tableau / backlog"
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "Task description with a \": \" prefix when non-empty (PTY-sanitized)."
 msgstr "Description de la tâche précédée de « : » si elle n'est pas vide (nettoyée pour le PTY)."
 
-#: src/shared/background-call-jobs.ts
+#: src/shared/usage-stats/background-call-jobs.ts
 #, fuzzy
 msgid "Task summaries"
 msgstr "Résumés de tâches"
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "Task title (PTY-sanitized)."
 msgstr "Titre de la tâche (nettoyé pour le PTY)."
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "Task title and description wrapped in a <task> XML envelope. Default seeded prompt template is '{{task_xml}}{{workflow_xml}}{{attachments}}'."
 msgstr "Titre et description de la tâche encapsulés dans une enveloppe XML <task>. Le modèle de prompt initial par défaut est '{{task_xml}}{{workflow_xml}}{{attachments}}.'"
 
-#: src/shared/background-call-jobs.ts
+#: src/shared/usage-stats/background-call-jobs.ts
 #, fuzzy
 msgid "Task titles"
 msgstr "Titres de tâches"
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "Task UUID."
 msgstr "UUID de la tâche."
 
-#: src/shared/background-call-jobs.ts
+#: src/shared/usage-stats/background-call-jobs.ts
 #, fuzzy
 msgid "Terminal names"
 msgstr "Noms de terminaux"
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "That link closes a loop. A workflow's links cannot go in a circle."
 msgstr "Ce lien ferme une boucle. Les liens d'un workflow ne peuvent pas former de cercle."
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "The agent's reply at the end of its last turn in this column."
 msgstr "La réponse de l'agent à la fin de son dernier tour dans cette colonne."
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "The column the task moved into."
 msgstr "La colonne dans laquelle la tâche est entrée."
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "The column the task moved out of."
 msgstr "La colonne que la tâche a quittée."
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "The column this automation belongs to."
 msgstr "La colonne à laquelle appartient cette automatisation."
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "The linked tracker issue's key, such as a Jira key or a GitHub issue number."
 msgstr "La clé du ticket lié, par exemple une clé Jira ou un numéro de ticket GitHub."
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "The linked tracker issue's URL."
 msgstr "L'URL du ticket lié."
 
-#: src/shared/worktree-refusals.ts
+#: src/shared/git/worktree-refusals.ts
 #, fuzzy
 msgid "The project folder is already a git worktree."
 msgstr "Le dossier du projet est déjà une arborescence de travail git."
 
-#: src/shared/worktree-refusals.ts
+#: src/shared/git/worktree-refusals.ts
 #, fuzzy
 msgid "The project folder is not a git repository."
 msgstr "Le dossier du projet n'est pas un dépôt git."
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "The project's name as it reads in the sidebar."
 msgstr "Le nom du projet tel qu'il apparaît dans la barre latérale."
 
-#: src/shared/worktree-refusals.ts
+#: src/shared/git/worktree-refusals.ts
 #, fuzzy
 msgid "The repository has no commits to branch from yet."
 msgstr "Le dépôt n'a encore aucun commit à partir duquel créer une branche."
 
-#: src/shared/session-resume-eligibility.ts
+#: src/shared/sessions/session-resume-eligibility.ts
 #, fuzzy
 msgid "The task is archived."
 msgstr "La tâche est archivée."
 
-#: src/shared/session-resume-eligibility.ts
+#: src/shared/sessions/session-resume-eligibility.ts
 #, fuzzy
 msgid "The task is in Done."
 msgstr "La tâche est dans Terminé."
 
-#: src/shared/session-resume-eligibility.ts
+#: src/shared/sessions/session-resume-eligibility.ts
 #, fuzzy
 msgid "The task is in To Do."
 msgstr "La tâche est dans À faire."
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "The task's #N, the number people say out loud."
 msgstr "Le #N de la tâche, le numéro que l'on prononce à voix haute."
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "The task's artifact links, one per line with its name. '{{task_xml}}' already includes them."
 msgstr "Les liens des artefacts de la tâche, un par ligne avec son nom. '{{task_xml}}' les inclut déjà."
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "The task's labels, comma-separated."
 msgstr "Les étiquettes de la tâche, séparées par des virgules."
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "This column's agent can't report when it finishes a turn."
 msgstr "L'agent de cette colonne ne peut pas signaler la fin d'un tour."
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "This column's agent doesn't report the messages you send."
 msgstr "L'agent de cette colonne ne signale pas les messages que vous envoyez."
 
-#: src/shared/session-resume-eligibility.ts
+#: src/shared/sessions/session-resume-eligibility.ts
 #, fuzzy
 msgid "This task is archived. Restore it to the board to continue working on it."
 msgstr "Cette tâche est archivée. Restaurez-la sur le tableau pour continuer à travailler dessus."
 
-#: src/shared/session-resume-eligibility.ts
+#: src/shared/sessions/session-resume-eligibility.ts
 #, fuzzy
 msgid "This task is complete. Move it out of Done to continue working on it."
 msgstr "Cette tâche est terminée. Sortez-la de Terminé pour continuer à travailler dessus."
 
-#: src/shared/session-resume-eligibility.ts
+#: src/shared/sessions/session-resume-eligibility.ts
 #, fuzzy
 msgid "This task is in To Do. Move it to another column to start its agent."
 msgstr "Cette tâche est dans À faire. Déplacez-la vers une autre colonne pour démarrer son agent."
 
-#: src/shared/worktree-refusals.ts
+#: src/shared/git/worktree-refusals.ts
 #, fuzzy
 msgid "This task's agent runs on a remote server."
 msgstr "L'agent de cette tâche s'exécute sur un serveur distant."
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgctxt "automation field"
 msgid "Title"
 msgstr "Titre"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Toggle Agent Monitor"
 msgstr "Afficher/masquer le moniteur d'agents"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Toggle between the board and the backlog view."
 msgstr "Bascule entre la vue tableau et la vue backlog."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Toggle Changes panel"
 msgstr "Afficher/masquer le panneau Modifications"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Toggle Command Terminal"
 msgstr "Afficher/masquer le terminal de commandes"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Toggle Command Terminal browser"
 msgstr "Afficher/masquer le navigateur du terminal de commandes"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Toggle Command Terminal shell"
 msgstr "Afficher/masquer le shell du terminal de commandes"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Toggle debug overlay"
 msgstr "Afficher/masquer la superposition de débogage"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Toggle description peek"
 msgstr "Afficher/masquer l'aperçu de la description"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Toggle Kangentic browser"
 msgstr "Afficher/masquer le navigateur Kangentic"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Toggle Knowledge Graph"
 msgstr "Afficher/masquer le graphe de connaissances"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Toggle settings"
 msgstr "Afficher/masquer les paramètres"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Toggle shell"
 msgstr "Afficher/masquer le shell"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Toggle sidebar"
 msgstr "Afficher/masquer la barre latérale"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Toggle terminal panel"
 msgstr "Afficher/masquer le panneau du terminal"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Toggle Usage Stats"
 msgstr "Afficher/masquer les statistiques d'utilisation"
 
-#: src/shared/dictation-languages.ts
+#: src/shared/dictation/dictation-languages.ts
 #, fuzzy
 msgctxt "spoken language"
 msgid "Turkish"
 msgstr "Turc"
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "Turn on Run for {columnName} to wait there."
 msgstr "Activez Run pour {columnName} afin de pouvoir y attendre."
 
-#: src/shared/dictation-languages.ts
+#: src/shared/dictation/dictation-languages.ts
 #, fuzzy
 msgctxt "spoken language"
 msgid "Ukrainian"
 msgstr "Ukrainien"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Undo the last mark"
 msgstr "Annuler la dernière marque"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgctxt "automation field"
 msgid "URL"
 msgstr "URL"
 
-#: src/shared/pop-out.ts
+#: src/shared/pop-out/pop-out.ts
 #, fuzzy
 msgid "Usage Statistics"
 msgstr "Statistiques d'utilisation"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "Wait for current turn"
 msgstr "Attendre le tour en cours"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "waits for the current turn to end"
 msgstr "attend la fin du tour en cours"
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "What the workflow was made from, in a <brief> block with the source task's number."
 msgstr "Ce à partir de quoi le workflow a été créé, dans un bloc <brief> avec le numéro de la tâche source."
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "When this automation runs: enter, turn_end or exit."
 msgstr "Moment d'exécution de cette automatisation : enter, turn_end ou exit."
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "with a message"
 msgstr "avec un message"
 
-#: src/shared/background-call-jobs.ts
+#: src/shared/usage-stats/background-call-jobs.ts
 #, fuzzy
 msgid "Workflow steps"
 msgstr "Étapes du workflow"
 
-#: src/shared/pop-out.ts
+#: src/shared/pop-out/pop-out.ts
 #, fuzzy
 msgid "Workflows"
 msgstr "Workflows"
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "Worktree directory path (empty if the task has none)."
 msgstr "Chemin du répertoire de l'arborescence de travail (vide si la tâche n'en a pas)."
 
-#: src/shared/worktree-refusals.ts
+#: src/shared/git/worktree-refusals.ts
 #, fuzzy
 msgid "Worktrees are turned off for this project."
 msgstr "Les arborescences de travail sont désactivées pour ce projet."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Wrap the selected description text in a markdown link. Fixed."
 msgstr "Transforme le texte sélectionné de la description en lien Markdown. Non modifiable."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Wrap the selected description text in bold markdown. Fixed."
 msgstr "Met en gras le texte sélectionné de la description en Markdown. Non modifiable."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Wrap the selected description text in italic markdown. Fixed."
 msgstr "Met en italique le texte sélectionné de la description en Markdown. Non modifiable."
 
-#: src/shared/plan-approval.ts
+#: src/shared/workflows/plan-approval.ts
 #, fuzzy
 msgid "You approve the plan. Approving moves the card on."
 msgstr "Vous approuvez le plan. L'approbation fait avancer la carte."
 
-#: src/shared/relay.ts
+#: src/shared/mobile-bridge/relay.ts
 #, fuzzy
 msgid "Your phone will refuse to pair with a relay that is not using TLS. Use wss://, or ws:// only for localhost, 127.0.0.1, or [::1]."
 msgstr "Votre téléphone refusera de s'appairer avec un relais qui n'utilise pas TLS. Utilisez wss://, ou ws:// uniquement pour localhost, 127.0.0.1 ou [::1]."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Zoom in"
 msgstr "Zoom avant"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Zoom out"
 msgstr "Zoom arrière"

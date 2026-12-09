@@ -1,6 +1,6 @@
 import { i18n } from '@lingui/core';
 import { msg, plural } from '@lingui/core/runtime-macro';
-import { POP_OUT_SURFACES, type PopOutChangesFileParams, type PopOutChangesFileSeed } from '../../../../../shared/pop-out';
+import { POP_OUT_SURFACES, type PopOutChangesFileParams, type PopOutChangesFileSeed } from '../../../../../shared/pop-out/pop-out';
 import { useToastStore } from '../../../../stores/toast-store';
 import { ipcFailureToastFields } from '../../../../lib/ipc-error';
 

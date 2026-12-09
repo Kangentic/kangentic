@@ -34,9 +34,9 @@
 import fs from 'node:fs';
 import { ipcMain } from 'electron';
 import { IPC } from '../../../shared/ipc-channels';
-import { MAX_COMMAND_TERMINALS, commandTerminalDisplayName, commandTerminalSlotNumber } from '../../../shared/command-terminal-name';
-import { PTY_HOST_LOST_EXIT_CODE } from '../../../shared/pty-host';
-import { isCommandTerminalSession } from '../../../shared/session-owner';
+import { MAX_COMMAND_TERMINALS, commandTerminalDisplayName, commandTerminalSlotNumber } from '../../../shared/command-terminal/command-terminal-name';
+import { PTY_HOST_LOST_EXIT_CODE } from '../../../shared/pty/pty-host';
+import { isCommandTerminalSession } from '../../../shared/sessions/session-owner';
 import type { Project, Session } from '../../../shared/types';
 import type { CommandTerminalHistoryRow } from '../../db/repositories/command-terminal-history-repository';
 import { parseWslShellSpec } from '../../pty/process-tag/task-process-tag';

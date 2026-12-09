@@ -9,8 +9,8 @@
  * stacking (adding back a link removed a moment ago is no change at all).
  */
 
-import { artifactKey, findLinks, parseArtifactUrl } from '../../../shared/artifact-platforms';
-import { applyArtifactChanges } from '../../../shared/task-artifacts';
+import { artifactKey, findLinks, parseArtifactUrl } from '../../../shared/artifacts/artifact-platforms';
+import { applyArtifactChanges } from '../../../shared/artifacts/task-artifacts';
 import type { TaskArtifact, TaskArtifactChanges } from '../../../shared/types';
 
 const sameLink = (left: string, right: string): boolean => artifactKey(left) === artifactKey(right);

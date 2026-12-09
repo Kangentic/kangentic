@@ -1,4 +1,4 @@
-import { accountFreesAt, isLiveRateLimitWindow, type AgentAccount } from '../../shared/agent-accounts';
+import { accountFreesAt, isLiveRateLimitWindow, type AgentAccount } from '../../shared/agent/agent-accounts';
 import type { RateLimitWindow } from '../../shared/types';
 import { loginOf, oneRowPerLogin, sameLogin } from './account-identity';
 

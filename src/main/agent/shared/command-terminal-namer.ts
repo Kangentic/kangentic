@@ -17,7 +17,7 @@
  * refused by `setCommandTerminalLabel`.
  */
 import { EventType, PromptReason, type Session, type SessionEvent } from '../../../shared/types';
-import { isCommandTerminalSession } from '../../../shared/session-owner';
+import { isCommandTerminalSession } from '../../../shared/sessions/session-owner';
 import { runNamingCall, type ResolvedAutomationAgent } from '../../automations/automation-agent';
 import type { BackgroundCallSink } from '../../background-calls/record-background-call';
 import { tryAcquireSummarizeSlot } from './summarize-rate-limit';

@@ -6,7 +6,7 @@ import type { Element, ElementContent } from 'hast';
 import { Info, Lightbulb, LoaderCircle, MessageSquareExclamationPoint, OctagonExclamationPoint, TriangleExclamationPoint, type LucideProps } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
 import { Tooltip } from './Tooltip';
-import { imageKindForPath } from '../../shared/image-preview';
+import { imageKindForPath } from '../../shared/git/image-preview';
 import { loadDocumentPlugins, loadedDocumentPlugins, type DocumentRehypePlugins } from '../utils/markdown-document-plugins';
 import { isMarkdownAlertKind, type MarkdownAlertKind } from '../utils/markdown-alert-kinds';
 import { resolveMarkdownHref, resolveRepoAssetPath } from '../utils/markdown-repo-link';

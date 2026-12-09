@@ -20,7 +20,7 @@ import {
   agentCliNotFoundMessage,
   AgentCliNotFoundError,
 } from '../../src/main/agent/shared/agent-cli-not-found';
-import { isUserConfigurationError } from '../../src/shared/user-configuration-error';
+import { isUserConfigurationError } from '../../src/shared/error-reporting/user-configuration-error';
 
 function everyAdapter() {
   return agentRegistry.list().map((name) => agentRegistry.getOrThrow(name));

@@ -122,7 +122,7 @@ import { handleStartSession } from '../../../src/main/mobile-bridge/handlers/sta
 import { startTaskSession } from '../../../src/main/ipc/handlers/session-start';
 import { resumeTaskSession, type ResumeFailureStep } from '../../../src/main/ipc/handlers/session-resume';
 import { getInFlightSpawnProgress, onSpawnProgressChange, __resetSpawnProgressForTest } from '../../../src/main/transition-engine/spawn-progress';
-import { resumeBlockMessage } from '../../../src/shared/session-resume-eligibility';
+import { resumeBlockMessage } from '../../../src/shared/sessions/session-resume-eligibility';
 import { IPC } from '../../../src/shared/ipc-channels';
 import type { IpcContext } from '../../../src/main/ipc/ipc-context';
 

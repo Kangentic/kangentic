@@ -1,6 +1,6 @@
 import { RotateCcw, TriangleAlert } from 'lucide-react';
 import { Trans } from '@lingui/react/macro';
-import type { BrowserCrashKind } from '../../../shared/browser-crash';
+import type { BrowserCrashKind } from '../../../shared/browser/browser-crash';
 
 /**
  * The cover a Browser pane shows over a page whose renderer process is gone

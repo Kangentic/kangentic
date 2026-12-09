@@ -10,8 +10,8 @@ import type {
   UsageKpis,
   UsageStatsScopeKind,
 } from '../../../shared/types';
-import { isLiveSessionStatus } from '../../../shared/session-liveness';
-import { isCommandTerminalSession, isShellPaneSession } from '../../../shared/session-owner';
+import { isLiveSessionStatus } from '../../../shared/sessions/session-liveness';
+import { isCommandTerminalSession, isShellPaneSession } from '../../../shared/sessions/session-owner';
 import { useUsageDashboardStore, type UsageMetricMode } from '../../stores/usage-dashboard-store';
 import { agentShortName } from '../../utils/agent-display-name';
 

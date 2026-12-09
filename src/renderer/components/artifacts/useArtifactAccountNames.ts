@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { artifactAccountNameFor, useAccountsStore } from '../../stores/accounts-store';
-import { artifactsSpanAccounts } from '../../../shared/task-artifacts';
+import { artifactsSpanAccounts } from '../../../shared/artifacts/task-artifacts';
 import type { TaskArtifact } from '../../../shared/types';
 
 /**

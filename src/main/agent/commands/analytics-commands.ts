@@ -5,11 +5,11 @@ import { SessionRepository } from '../../db/repositories/session-repository';
 import { SwimlaneRepository } from '../../db/repositories/swimlane-repository';
 import { BacklogRepository } from '../../db/repositories/backlog-repository';
 import { AutomationRepository } from '../../db/repositories/automation-repository';
-import { AUTOMATION_TRIGGER_LABELS, AUTOMATION_TRIGGERS } from '../../../shared/automation-manifest';
-import { DEFAULT_FIRST_MESSAGE } from '../../../shared/first-message';
+import { AUTOMATION_TRIGGER_LABELS, AUTOMATION_TRIGGERS } from '../../../shared/automations/automation-manifest';
+import { DEFAULT_FIRST_MESSAGE } from '../../../shared/automations/first-message';
 import { englishI18n, englishText } from '../../../shared/i18n/english';
-import { describeFirstMessageConditionMark, textMatchRule } from '../../../shared/automation-describe';
-import { taskFilterToBoard } from '../../../shared/automation-filter';
+import { describeFirstMessageConditionMark, textMatchRule } from '../../../shared/automations/automation-describe';
+import { taskFilterToBoard } from '../../../shared/automations/automation-filter';
 import { boardPriorityLevels } from '../../config/board-config/priority-levels';
 import { resolveColumnMessage } from '../../transition-engine/column-strategy';
 import { agentRegistry } from '../../agent/agent-registry';
@@ -19,11 +19,11 @@ import { retrievalClient } from '../../retrieval/retrieval-client';
 import { listActiveSwimlanes, listBoardColumns, isBoardColumn } from './column-resolver';
 import { readBoundedTail } from './bounded-tail-read';
 import { resolveTask } from './task-resolver';
-import { legDeltas } from '../../../shared/leg-deltas';
+import { legDeltas } from '../../usage-stats/leg-deltas';
 import type { SessionSummary, SubagentUsageTotals, Task, TaskFanOut } from '../../../shared/types';
 import type { CommandContext, CommandHandler, CommandResponse } from './types';
 import { describePriorityScale, labelColorsOf, priorityScaleOf } from './label-and-priority';
-import { describeLabelPalette } from '../../../shared/label-palette';
+import { describeLabelPalette } from '../../../shared/board/label-palette';
 
 /** Fan-out rows printed before collapsing the tail into a "+N more" line. The
  *  rows are heaviest-first, so the cap keeps the expensive ones. */

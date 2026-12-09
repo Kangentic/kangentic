@@ -41,7 +41,7 @@ vi.mock('../../src/main/ipc/helpers/project-repos', () => ({
 import { registerTransientSessionHandlers } from '../../src/main/ipc/handlers/transient-sessions';
 import { installCommandTerminalBrowserCleanup, RESPAWN_SETTLE_MS } from '../../src/main/ipc/helpers/command-terminal-browser';
 import { destroyLanesForTask } from '../../src/main/browser/browser-lane-manager';
-import { commandTerminalBrowserOwner } from '../../src/shared/browser-owner';
+import { commandTerminalBrowserOwner } from '../../src/shared/browser/browser-owner';
 import { IPC } from '../../src/shared/ipc-channels';
 import type { Session } from '../../src/shared/types';
 

@@ -32,7 +32,7 @@ import {
   recordKangenticTyped,
   resetTypedMessageLedgerForTest,
 } from '../../src/main/automations/turn-end/typed-message-ledger';
-import { matchUserMessage } from '../../src/shared/final-line-match';
+import { matchUserMessage } from '../../src/shared/automations/final-line-match';
 
 const SESSION_ID = 'session-design';
 const PROJECT_ID = 'project-a';

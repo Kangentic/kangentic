@@ -19,7 +19,7 @@ import { DroidAdapter } from '../../src/main/agent/adapters/droid';
 import { captureSessionIdFromFilesystem } from '../../src/main/agent/adapters/droid/session-id-capture';
 import { pullHostFilesFor, settleHostFiles } from '../../src/main/remote/host-file-sync';
 import { toStoredCliTarget } from '../../src/main/agent/shared/cli-target';
-import { quoteArg, toForwardSlash } from '../../src/shared/paths';
+import { quoteArg, toForwardSlash } from '../../src/main/shared/paths';
 import { makeFakeSshWorkspace, type FakeSshWorkspace } from './helpers/fake-ssh-host';
 import { MCP_TOKEN, MCP_URL, SESSION_ID, expectNoLocalPaths, sessionFolders, spawnOnHost, spawnOptions } from './ssh-adapter-spawn-harness';
 

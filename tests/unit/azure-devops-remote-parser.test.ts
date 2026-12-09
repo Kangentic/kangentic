@@ -121,7 +121,7 @@ describe('buildAzurePrWebUrl', () => {
   });
 
   it('produces a URL the shared parser can read the number back out of', async () => {
-    const { prNumberFromUrl } = await import('../../src/shared/pr-url');
+    const { prNumberFromUrl } = await import('../../src/shared/git/pr-url');
     expect(prNumberFromUrl(buildAzurePrWebUrl(AZURE_REMOTE, 1343))).toBe(1343);
   });
 

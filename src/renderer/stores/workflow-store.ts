@@ -19,7 +19,7 @@ import type {
   WorkflowSupersession,
   WorkflowTaskInput,
 } from '../../shared/types';
-import { WORKFLOW_REFUSALS } from '../../shared/workflow-refusals';
+import { WORKFLOW_REFUSALS } from '../../shared/workflows/workflow-refusals';
 import { describeIpcError, asSentence, ipcFailureToastFields } from '../lib/ipc-error';
 import { useProjectStore } from './project-store';
 import { useSessionStore } from './session-store';

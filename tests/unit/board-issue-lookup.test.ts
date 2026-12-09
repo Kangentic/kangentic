@@ -16,7 +16,7 @@ import type { JiraSiteCredential } from '../../src/main/boards/adapters/jira/cre
 import type { LinearCredential } from '../../src/main/boards/adapters/linear/credential-store';
 import type { GitLabCredential } from '../../src/main/boards/adapters/gitlab/credential-store';
 import type { IssueLookupResult } from '../../src/main/boards/shared/types';
-import { parseIssueLink, type ParsedIssueLink } from '../../src/shared/issue-reference';
+import { parseIssueLink, type ParsedIssueLink } from '../../src/shared/issue-links/issue-reference';
 
 vi.mock('electron', () => ({ app: { isReady: () => true }, safeStorage: {}, ipcMain: { handle: vi.fn() } }));
 

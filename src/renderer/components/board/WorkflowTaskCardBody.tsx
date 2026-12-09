@@ -1,7 +1,7 @@
 import React, { useCallback, useMemo, useRef } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import type { AppConfig, Task } from '../../../shared/types';
-import { boardEnds, routeSteps, taskPlace } from '../../../shared/workflow-route';
+import { boardEnds, routeSteps, taskPlace } from '../../../shared/workflows/workflow-route';
 import { useBoardStore } from '../../stores/board-store';
 import { useProjectStore } from '../../stores/project-store';
 import { useWorkflowStore } from '../../stores/workflow-store';

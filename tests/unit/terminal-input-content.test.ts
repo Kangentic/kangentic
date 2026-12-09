@@ -6,7 +6,7 @@
  * position, focus), and counting them would mark every terminal used.
  */
 import { describe, expect, it } from 'vitest';
-import { writeCarriesUserContent } from '../../src/shared/terminal-input-content';
+import { writeCarriesUserContent } from '../../src/main/pty/terminal-input-content';
 
 describe('writeCarriesUserContent', () => {
   it.each([

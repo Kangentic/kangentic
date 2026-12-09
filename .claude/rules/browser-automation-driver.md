@@ -89,7 +89,7 @@ the two surfaces forking the CDP driver (so click/type/screenshot semantics drif
   `currentProject` and a pop-out window's separate store holds it stale across a project switch.
 - **A surface's owner is a task or a Command Terminal, and every caller with a session resolves
   only its own.** A Command Terminal's owner key is `command-terminal::<projectId>::<slot>`
-  (`src/shared/browser-owner.ts`). It rides every field the pipeline already keys by task id: the
+  (`src/shared/browser/browser-owner.ts`). It rides every field the pipeline already keys by task id: the
   registry entry, the lanes, the URL sidecar, the open and close pushes, the Browser pop-out key,
   and the renderer's sets. A Command Terminal's MCP URL names its session (`transient-sessions.ts`),
   and `resolveMcpCaller` (`mcp-http/caller-task.ts`) resolves it to its slot. It never hands out the

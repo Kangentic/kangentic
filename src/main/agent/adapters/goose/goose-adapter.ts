@@ -9,7 +9,7 @@ import { buildSummarizePrompt, titleFromAnswer } from '../../shared/auto-name';
 import { ensureLocalGitExcludes } from '../../shared/git-exclude';
 import { SharedFolderHolds } from '../../shared/shared-folder-holds';
 import { parseBridgeEventLine } from '../../shared/hook-utils';
-import { quoteArg, isUnixLikeShell } from '../../../../shared/paths';
+import { quoteArg, isUnixLikeShell } from '../../../shared/paths';
 import type {
   AgentAdapter,
   AgentInfo, DetectOptions,

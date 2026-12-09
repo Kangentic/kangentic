@@ -17,7 +17,7 @@ import {
 import { convertHtmlToMarkdown } from '../utils/markdown-paste-html';
 import { reportRendererFailure } from '../utils/renderer-failure';
 import { matchesCombo } from '../utils/keybindings';
-import { effectiveCombo } from '../../shared/keybindings';
+import { effectiveCombo } from '../../shared/keybindings/keybindings';
 
 // Fixed (non-rebindable) formatting combos, registered in KEYBINDINGS for
 // display/conflict-detection only; actual handling lives in

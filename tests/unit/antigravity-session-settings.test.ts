@@ -28,8 +28,8 @@ import { resetAntigravityCapabilityCacheForTests, setAntigravityHelpFeaturesForT
 import { cliPathForTarget, type CliTarget } from '../../src/main/agent/shared/cli-target';
 import { wslHookPaths, wslStatusLineCommand } from '../../src/main/agent/shared/wsl-hook-transport';
 import { resolveBridgeScript } from '../../src/main/agent/shared/bridge-utils';
-import { isBareShellToken } from '../../src/shared/shell-quote';
-import { toForwardSlash } from '../../src/shared/paths';
+import { isBareShellToken } from '../../src/shared/utils/shell-quote';
+import { toForwardSlash } from '../../src/main/shared/paths';
 
 const FEATURES = { sessionSettings: true, modes: ['accept-edits', 'auto', 'plan'] };
 

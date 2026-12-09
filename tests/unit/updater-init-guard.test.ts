@@ -55,7 +55,7 @@ import * as fs from 'fs';
 import { initUpdater, updaterLogger } from '../../src/main/updater';
 import { AUTO_RESTART_IDLE_SECONDS, AUTO_RESTART_POLL_MS, RESTART_SETTLE_MS } from '../../src/main/updater-restart-waiter';
 import { IPC } from '../../src/shared/ipc-channels';
-import { filterBreadcrumb } from '../../src/shared/sentry-breadcrumbs';
+import { filterBreadcrumb } from '../../src/shared/error-reporting/sentry-breadcrumbs';
 
 // Only populated on the full-wiring path (packaged + manifest present), where
 // initUpdater assigns this window as `updaterWindow` and later sends the
@@ -264,7 +264,7 @@ describe('initUpdater manifest guard', () => {
 
 /**
  * electron-updater logs through `autoUpdater.logger`, which defaults to the bare
- * console. The Sentry breadcrumb policy (src/shared/sentry-breadcrumbs.ts)
+ * console. The Sentry breadcrumb policy (src/shared/error-reporting/sentry-breadcrumbs.ts)
  * keeps `[electron-updater]` lines and always drops debug, so the tag and the
  * debug routing are what decide whether a line reaches the breadcrumb trail.
  */

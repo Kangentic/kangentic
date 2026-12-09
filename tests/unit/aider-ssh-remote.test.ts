@@ -17,7 +17,7 @@ import { toStoredCliTarget, type CliTarget } from '../../src/main/agent/shared/c
 import { wslHookPaths } from '../../src/main/agent/shared/wsl-hook-transport';
 import { pullHostFilesFor } from '../../src/main/remote/host-file-sync';
 import { HostWorktrees } from '../../src/main/remote/remote-worktrees';
-import { quoteArg, toForwardSlash } from '../../src/shared/paths';
+import { quoteArg, toForwardSlash } from '../../src/main/shared/paths';
 import { makeFakeSshWorkspace, type FakeSshWorkspace } from './helpers/fake-ssh-host';
 
 const SHELL = 'bash';

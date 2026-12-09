@@ -11,7 +11,7 @@ import { needsAgentReply } from '../../automations/row-guards';
 import { showAutomationNotification } from '../../automations/shared/show-automation-notification';
 import { createProgressCallback, clearSpawnProgress } from '../../transition-engine/spawn-progress';
 import { withTaskLock } from '../task-lifecycle-lock';
-import { automationMovesTask, isExitAgentRow } from '../../../shared/automation-manifest';
+import { automationMovesTask, isExitAgentRow } from '../../../shared/automations/automation-manifest';
 import type { IpcContext } from '../ipc-context';
 import type { AutomationContext } from '../../automations/shared/automation-adapter';
 import type { AutomationRunAgainResult, ColumnAutomation, Swimlane, Task } from '../../../shared/types';

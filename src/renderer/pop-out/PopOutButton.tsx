@@ -2,7 +2,7 @@ import { SquareArrowUpRightExit } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
 import { usePopOut } from './usePopOut';
 import { Tooltip } from '../components/Tooltip';
-import type { PopOutKind, PopOutParamsByKind } from '../../shared/pop-out';
+import type { PopOutKind, PopOutParamsByKind } from '../../shared/pop-out/pop-out';
 
 /** Always-visible pop-out control for a surface's in-app header. Opens the surface's
  *  detached window, or focuses it if already open. */

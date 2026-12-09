@@ -13,7 +13,7 @@ import { initRendererErrorReporting, reportCaughtRenderError } from './error-rep
 // above it, so an edit to any plain module it imports reloads the whole dev app and
 // every live Browser pane guest with it. ipc-error.ts is edited often; this is not.
 // tests/unit/hmr-resync.test.ts lists what the entry may import.
-import { rejectionMessage } from '../shared/reported-failure-marker';
+import { rejectionMessage } from '../shared/error-reporting/reported-failure-marker';
 import faviconHref from '@kangentic/branding/assets/brandmark-small.svg?url';
 import './index.css';
 
@@ -43,7 +43,7 @@ if (!document.querySelector('link[rel="icon"]')) {
 
 // A pop-out window (usage stats, git changes, the Browser pane) carries a surface
 // descriptor via additionalArguments / URL hash; mount its minimal root instead of
-// the full app. See src/renderer/pop-out/ and src/shared/pop-out.ts.
+// the full app. See src/renderer/pop-out/ and src/shared/pop-out/pop-out.ts.
 const popOutDescriptor = readPopOutDescriptor();
 // A warm pop-out window: built hidden for a kind, with no descriptor until an
 // open adopts it. Its shell waits for one, then mounts the same root.

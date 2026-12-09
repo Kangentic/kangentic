@@ -16,15 +16,15 @@ import {
   stableAutomationTypes,
   type AutomationColumnFacts,
   type AutomationRunnability,
-} from '../../../../shared/automation-manifest';
+} from '../../../../shared/automations/automation-manifest';
 import { i18n } from '@lingui/core';
 import { msg, plural } from '@lingui/core/runtime-macro';
-import { describeAutomation } from '../../../../shared/automation-describe';
+import { describeAutomation } from '../../../../shared/automations/automation-describe';
 import { englishText } from '../../../../shared/i18n/english';
 import { translateText } from '../../../i18n/translate';
-import { conditionKindsAsStored, textMatchSourceOf } from '../../../../shared/final-line-match';
-import { TEMPLATE_VARIABLE_PATTERN } from '../../../../shared/task-template-vars';
-import { normalizeTaskFilter } from '../../../../shared/automation-filter';
+import { conditionKindsAsStored, textMatchSourceOf } from '../../../../shared/automations/final-line-match';
+import { TEMPLATE_VARIABLE_PATTERN } from '../../../../shared/templates/task-template-vars';
+import { normalizeTaskFilter } from '../../../../shared/automations/automation-filter';
 import type {
   AutomationConfig,
   AutomationTaskFilter,

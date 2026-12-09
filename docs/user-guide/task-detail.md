@@ -12,14 +12,14 @@ sources:
   - resource: src/renderer/components/PrLink.tsx
   - resource: src/renderer/components/issue-links/
   - resource: src/main/issue-links/
-  - resource: src/shared/issue-reference.ts
+  - resource: src/shared/issue-links/issue-reference.ts
   - resource: src/renderer/lib/pr-state.ts
   - resource: src/renderer/hooks/usePrChecks.ts
   - resource: src/main/git/task-changes.ts
   - resource: src/main/git/diff-service.ts
   - resource: src/main/git/remote-presence.ts
   - resource: src/main/changes-comments/
-  - resource: src/shared/changes-pick-diff.ts
+  - resource: src/renderer/components/dialogs/task-detail/changes/changes-pick-diff.ts
 ---
 # Task detail and terminal panel
 

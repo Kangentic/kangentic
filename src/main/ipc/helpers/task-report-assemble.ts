@@ -31,9 +31,9 @@ import type {
   TaskReportSummaryState,
   TaskReportTotals,
 } from '../../../shared/types';
-import { legDeltas } from '../../../shared/leg-deltas';
-import { baseModelLabel, parseModelId } from '../../../shared/model-id';
-import { isBackgroundCallJob } from '../../../shared/background-call-jobs';
+import { legDeltas } from '../../usage-stats/leg-deltas';
+import { baseModelLabel, parseModelId } from '../../../shared/agent/model-id';
+import { isBackgroundCallJob } from '../../../shared/usage-stats/background-call-jobs';
 import { parseToolBreakdown, type TaskReportSessionRecord } from '../../db/repositories/session-repository';
 import type { TaskBackgroundCallRow } from '../../db/repositories/background-call-repository';
 import type { TaskModelUsageRow } from '../../retrieval/conversation/conversation-usage-store';

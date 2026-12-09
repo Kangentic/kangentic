@@ -9,8 +9,8 @@ import type {
   ColumnAutomation,
 } from '../../../shared/types';
 import { NEVER_AUTO_SPAWN_ROLES } from '../../../shared/types';
-import { isAutomationTrigger } from '../../../shared/automation-manifest';
-import { MOVED_BY_A_PERSON } from '../../../shared/task-move-origin';
+import { isAutomationTrigger } from '../../../shared/automations/automation-manifest';
+import { MOVED_BY_A_PERSON } from '../../../shared/board/task-move-origin';
 
 /**
  * The durable half of "did my automation run".

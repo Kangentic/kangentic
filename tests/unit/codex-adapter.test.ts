@@ -412,8 +412,8 @@ describe('Codex Adapter', () => {
 
     // The override carries an `=`, which is outside quoteArg's bare-token set, so
     // it is always quoted, and in the form the target shell parses. The expected
-    // strings are derived from quoteArg's rules in src/shared/paths.ts and
-    // escapeForDoubleQuotedShell in src/shared/shell-quote.ts: PowerShell and cmd
+    // strings are derived from quoteArg's rules in src/main/shared/paths.ts and
+    // escapeForDoubleQuotedShell in src/shared/utils/shell-quote.ts: PowerShell and cmd
     // both use a flat double-quoted token, and neither escaper changes this
     // payload (no backslash, double quote, backtick or `$` in it), so the two
     // come out identical. The test does not call quoteArg to build its answer.

@@ -95,7 +95,7 @@ three things staying in step, and each is enforced rather than remembered.
 - **A timeline is what main does, never a show.** Its action changes the mock's state the way
   main's handler would and sends the push main sends for it (an agent's `kangentic_move_task`
   landing is a move with origin `agent` and `TASK_UPDATED_BY_AGENT`; a workflow step or an engine
-  start is a move with origin `workflow`, checked against `src/shared/workflow-route.ts`; a
+  start is a move with origin `workflow`, checked against `src/shared/workflows/workflow-route.ts`; a
   workflow agent's `kangentic_save_workflow` landing is a `plan`, the draft main's savePlan stores,
   read back from the plan file the recording saved), on the recording's own
   clock (`at: 'end'`, where the capture cut it), and `loop=1` undoes it as the session starts over.
@@ -365,7 +365,7 @@ three things staying in step, and each is enforced rather than remembered.
   recording and a card and lane the scene holds, each `plan` to the plan file its workflow agent's
   recording saved, on the workflow the scene creates, with a turn the player waits for
   (`SEND_TURN_TIMEOUT_MS`), each workflow-origin move to the column main would
-  move it to (`src/shared/workflow-route.ts`), every scene to a declared motion, and a workflow
+  move it to (`src/shared/workflows/workflow-route.ts`), every scene to a declared motion, and a workflow
   whose agent the matrix recorded to the plan that recording saved (its `workflow-plans/` file),
   shown by a scene that names a Workflow agent. Runs via `npm run test:unit`.
 - **Test (behavior, CI):** `tests/demo/static-demo.spec.ts` boots EVERY bootable scene in the

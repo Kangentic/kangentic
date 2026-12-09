@@ -1,4 +1,4 @@
-import type { IssueLinkServers } from '../../shared/issue-reference';
+import type { IssueLinkServers } from '../../shared/issue-links/issue-reference';
 import { connectedGitLabSites, warmGitLabCredentialCache } from '../boards/adapters/gitlab/credential-store';
 import { createChokepointReporter } from '../analytics/handled-report';
 

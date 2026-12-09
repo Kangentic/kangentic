@@ -7,7 +7,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createFirstMessageGate, firstMessageConditionId, type FirstMessageGateInput } from '../../src/main/automations/first-message-gate';
 import { CONDITION_CHECK_WAIT_MS, type ConditionCheckResult } from '../../src/main/automations/automation-runner';
-import { DEFAULT_FIRST_MESSAGE } from '../../src/shared/first-message';
+import { DEFAULT_FIRST_MESSAGE } from '../../src/shared/automations/first-message';
 import type { AutomationTaskFilter, Swimlane } from '../../src/shared/types';
 
 const NOT_BUG: AutomationTaskFilter = { priorities: { with: [], without: [] }, labels: { with: [], without: ['bug'] } };

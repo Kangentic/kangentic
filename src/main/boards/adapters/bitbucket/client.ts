@@ -1,4 +1,4 @@
-import { RefusalError } from '../../../../shared/refusal';
+import { RefusalError } from '../../../../shared/error-reporting/refusal';
 import { retryAfterMsFrom, withBackoff } from '../../shared/rate-limit';
 import { BitbucketHttpError, bitbucketMessageFrom } from './bitbucket-error';
 import {

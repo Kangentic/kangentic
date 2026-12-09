@@ -9,7 +9,7 @@ import { StackChevron } from '../StackChevron';
 import { Tooltip } from '../Tooltip';
 import { ArtifactPlatformLogo } from '../VendorMark';
 import { CARD_PRESSED_CLASS, CARD_REST_CLASS, CARD_SLOT_CLASS, METRIC_CLASS } from '../link-pill-classes';
-import { listArtifacts } from '../../../shared/task-artifacts';
+import { listArtifacts } from '../../../shared/artifacts/task-artifacts';
 import type { Task } from '../../../shared/types';
 import { ArtifactsMenu } from './ArtifactsMenu';
 import { useArtifactAccountNames } from './useArtifactAccountNames';

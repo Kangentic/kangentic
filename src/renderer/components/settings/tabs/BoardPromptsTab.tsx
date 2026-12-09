@@ -7,7 +7,7 @@ import { CopyPlus, Feather, GripVertical, MessageSquareText, Pencil, Plus, Trash
 import {
   BUILT_IN_BOARD_PROMPT_ID, DEFAULT_BOARD_PROMPT_ICON, isBuiltInBoardPromptCustomized, isValidBoardPromptContent,
   resolveBoardPrompts, type BoardPrompt, type BoardPromptChange,
-} from '../../../../shared/board-prompts';
+} from '../../../../shared/board/board-prompts';
 import type { ConfigSetResult } from '../../../../shared/types';
 import { boardPromptName } from '../../../utils/board-prompt-name';
 import { RegistryIcon } from '../../../utils/swimlane-icons';

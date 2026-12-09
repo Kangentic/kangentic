@@ -59,7 +59,7 @@ describe('carryExitMessage', () => {
   });
 
   it('refuses a message one character over the limit, and carries nothing', async () => {
-    const { RefusalError } = await import('../../src/shared/refusal');
+    const { RefusalError } = await import('../../src/shared/error-reporting/refusal');
     const carried: Array<{ message: string; runId: string }> = [];
     const message = 'x'.repeat(MOVE_MESSAGE_MAX_CHARS + 1);
 

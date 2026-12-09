@@ -158,7 +158,7 @@ vi.mock('../../src/main/boards/adapters/gitlab', () => ({ registerGitLabIpcHandl
 import { registerBacklogHandlers } from '../../src/main/ipc/handlers/backlog';
 import { writeTransaction } from '../../src/main/db/transaction';
 import { IPC } from '../../src/shared/ipc-channels';
-import { RefusalError } from '../../src/shared/refusal';
+import { RefusalError } from '../../src/shared/error-reporting/refusal';
 import type { ImportExecuteInput } from '../../src/shared/types';
 
 interface TestContext {

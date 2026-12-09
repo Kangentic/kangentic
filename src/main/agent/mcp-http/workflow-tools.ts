@@ -3,11 +3,11 @@ import { z } from 'zod/v4';
 import { callHandler, withProject, PROJECT_SELECTOR_DESCRIPTION } from './handler-helpers';
 import { READ_ONLY_ANNOTATIONS, MUTATING_ANNOTATIONS } from './annotations';
 import type { RequestResolver } from './project-resolver';
-import { TASK_DESCRIPTION_MAX_LENGTH } from '../../../shared/task-description-limit';
-import { PERMISSION_MODES, RUN_MODES } from '../../../shared/workflow-run-settings';
+import { TASK_DESCRIPTION_MAX_LENGTH } from '../../../shared/board/task-description-limit';
+import { PERMISSION_MODES, RUN_MODES } from '../../../shared/workflows/workflow-run-settings';
 import { MAX_WORKFLOW_TASKS } from '../../workflows/workflow-limits';
 import { LABEL_ENTRY_GUIDE, LABEL_ENTRY_SCHEMA, PRIORITY_GUIDE, PRIORITY_SCHEMA } from './label-priority-schema';
-import { WORKFLOW_ROUTE_RULE_FOR_TOOLS } from '../../../shared/workflow-route-rule';
+import { WORKFLOW_ROUTE_RULE_FOR_TOOLS } from '../../../shared/workflows/workflow-route-rule';
 
 /**
  * The workflow tools (#732): a workflow is a set of linked tasks that run

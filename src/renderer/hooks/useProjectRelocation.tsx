@@ -8,7 +8,7 @@ import { useToastStore } from '../stores/toast-store';
 import { ConfirmDialog } from '../components/dialogs/ConfirmDialog';
 import type { Project, ProjectMoveProgress } from '../../shared/types';
 import { ipcFailureToastFields } from '../lib/ipc-error';
-import { isShellPaneSession } from '../../shared/session-owner';
+import { isShellPaneSession } from '../../shared/sessions/session-owner';
 
 interface PendingMove {
   project: Project;

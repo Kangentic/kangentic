@@ -26,7 +26,7 @@ import { useProjectStore } from '../../src/renderer/stores/project-store';
 import { useConfigStore } from '../../src/renderer/stores/config-store';
 import { workflowsWindowManager } from '../../src/renderer/window-manager/store/window-store';
 import { createOverlayEntry } from '../../src/renderer/utils/overlay-gate';
-import { popOutInstanceKey } from '../../src/shared/pop-out';
+import { popOutInstanceKey } from '../../src/shared/pop-out/pop-out';
 
 beforeEach(() => {
   vi.clearAllMocks();

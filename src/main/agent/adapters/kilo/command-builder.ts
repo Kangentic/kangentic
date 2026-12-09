@@ -1,5 +1,5 @@
-import { quoteArg } from '../../../../shared/paths';
-import { UserConfigurationError } from '../../../../shared/user-configuration-error';
+import { quoteArg } from '../../../shared/paths';
+import { UserConfigurationError } from '../../../../shared/error-reporting/user-configuration-error';
 import { activityPluginUrl, openCodeKangenticMcpEntry, quotePrompt } from '../opencode/command-builder';
 import { packagedPluginScript } from '../opencode/hook-manager';
 import { kiloSupportsAutoApprove } from './version';

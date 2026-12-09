@@ -2,9 +2,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { app, ipcMain, session, webContents } from 'electron';
 import { IPC } from '../../../shared/ipc-channels';
-import { browserPartitionForOwner } from '../../../shared/browser-partition';
-import { parseCommandTerminalBrowserOwner } from '../../../shared/browser-owner';
-import { isCommandTerminalSlotId } from '../../../shared/command-terminal-name';
+import { browserPartitionForOwner } from '../../../shared/browser/browser-partition';
+import { parseCommandTerminalBrowserOwner } from '../../../shared/browser/browser-owner';
+import { isCommandTerminalSlotId } from '../../../shared/command-terminal/command-terminal-name';
 import { installCommandTerminalBrowserCleanup } from '../helpers/command-terminal-browser';
 import { isRestorableAfterHostLoss } from './command-terminal-restore';
 import { isCommandTerminalSlotStarting } from './transient-sessions';
@@ -27,7 +27,7 @@ import { setBrowserPaneOpenerHost, offscreenSurfaceUrl } from '../../browser/bro
 import { installLaneHandoff } from '../../browser/browser-lane-handoff';
 import { destroyLane, laneTaskIds, setLaneChangeListener } from '../../browser/browser-lane-manager';
 import { guestCrashReason, setGuestCrashChangeListener } from '../../browser/guest-crash-state';
-import { browserCrashKind, type BrowserCrashKind } from '../../../shared/browser-crash';
+import { browserCrashKind, type BrowserCrashKind } from '../../../shared/browser/browser-crash';
 import { broadcast } from '../../pop-out/window-broadcast';
 import { popOutWindowManager } from '../../pop-out/pop-out-window-manager';
 import { relayLinkToPopOut } from '../../browser/pop-out-link-relay';
@@ -57,7 +57,7 @@ import {
   saveAnnotationCapture,
   saveAnnotationDraft,
 } from '../../browser/annotation-drafts';
-import { RefusalError } from '../../../shared/refusal';
+import { RefusalError } from '../../../shared/error-reporting/refusal';
 
 // Embedded webview capture-and-send. Persists the composited PNG
 // under the session's existing on-disk directory at

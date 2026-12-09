@@ -8,7 +8,7 @@ import { getCatalogs } from '@lingui/cli/api';
 import { formatter } from '@lingui/format-po';
 import { compileMessage } from '@lingui/message-utils/compileMessage';
 import { generateMessageId } from '@lingui/message-utils/generateMessageId';
-import { wcwidthV11 } from '../../src/shared/xterm-unicode11';
+import { wcwidthV11 } from '../../src/shared/terminal/xterm-unicode11';
 import {
   buildIcu, categoryExamples, pluralCategories, prepareMessage, restoreForm, targetKeys,
 } from '../../scripts/i18n/messages.mjs';

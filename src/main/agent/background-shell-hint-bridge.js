@@ -56,7 +56,7 @@ const SHELL_ID_PLACEHOLDER = '{{shellId}}';
 // BEGIN background-call-match
 // Shared verbatim by event-bridge.js and background-shell-hint-bridge.js (a
 // workspace copy of either bridge is one file, so it cannot require a module). The shape is
-// BackgroundCallMatch in src/shared/background-command-spec.ts.
+// BackgroundCallMatch in src/shared/agent/background-command-spec.ts.
 // tests/unit/background-call-match-parity.test.ts keeps the two copies equal.
 const BACKGROUND_MATCH_SCAN_CAP = 64 * 1024;
 // Mirrors `looksLikeShellId` (src/main/activity-engine/background-shell/looks-like-shell-id.ts).

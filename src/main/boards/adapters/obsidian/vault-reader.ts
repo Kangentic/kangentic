@@ -1,4 +1,4 @@
-import { RefusalError } from '../../../../shared/refusal';
+import { RefusalError } from '../../../../shared/error-reporting/refusal';
 import { mapChecklistItems } from './checklist-mapper';
 import { buildVaultIndex } from './embeds';
 import { mapNote } from './note-mapper';

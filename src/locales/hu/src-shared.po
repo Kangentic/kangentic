@@ -7,1755 +7,1755 @@ msgstr ""
 "X-Generator: @lingui/cli\n"
 "Language: hu\n"
 
-#: src/shared/task-artifacts.ts
+#: src/shared/artifacts/task-artifacts.ts
 #, fuzzy
 msgid "{baseName}, frame {frame}"
 msgstr "{baseName}, {frame}. képkocka"
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "{blockedLabel} already waits for {blockerLabel}."
 msgstr "{blockedLabel} már vár erre: {blockerLabel}."
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "{columnName} is in skip, so it cannot also be in wait. Take it out of one list."
 msgstr "{columnName} a skip listában van, így nem szerepelhet a wait listában is. Vegye ki az egyik listából."
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "{columnName} is not on {label}'s route, which runs {routeFirst} to {routeLast}."
 msgstr "{columnName} nem része {label} útvonalának, amely {routeFirst} és {routeLast} között halad."
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "{columnName} runs in plan mode, so a Wait there is manual plan approval. Pass planApproval \"manual\", or take {columnName} out of wait."
 msgstr "{columnName} tervmódban fut, így az ottani várakozás kézi tervjóváhagyást jelent. Adja meg a planApproval \"manual\" értéket, vagy vegye ki a wait listából ezt az oszlopot: {columnName}."
 
-#: src/shared/workflow-waiting.ts
+#: src/shared/workflows/workflow-waiting.ts
 #, fuzzy
 msgid "{count, plural, one {Blocked by # task...} other {Blocked by # tasks...}}"
 msgstr "{count, plural, one {# feladat blokkolja...} other {# feladat blokkolja...}}"
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "{label} has passed {columnName}. Its plan approval can no longer change."
 msgstr "{label} túljutott ezen az oszlopon: {columnName}. A tervjóváhagyása már nem módosítható."
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "{label} has reached {columnName}. Only the columns after it can change."
 msgstr "{label} elérte ezt az oszlopot: {columnName}. Csak az ezt követő oszlopok módosíthatók."
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "{label} has started. Only a task in To Do can wait for another."
 msgstr "{label} már elindult. Csak a Teendők oszlopban lévő feladat várhat egy másikra."
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "{label} has started. Removing the link changes nothing."
 msgstr "{label} már elindult. A kapcsolat eltávolítása nem változtat semmin."
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "{label} is already in a workflow."
 msgstr "{label} már egy munkafolyamatban van."
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "{label} is done and stays with its workflow."
 msgstr "{label} kész, és a munkafolyamatában marad."
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "{label} is done. Its plan approval can no longer change."
 msgstr "{label} kész. A tervjóváhagyása már nem módosítható."
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "{label} is done. Only a task not yet in Done can join a workflow."
 msgstr "{label} kész. Csak a Kész oszlopba még nem került feladat csatlakozhat munkafolyamathoz."
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "{label} is done. Removing the link changes nothing."
 msgstr "{label} kész. A kapcsolat eltávolítása nem változtat semmin."
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "{label} is done. Waiting for it changes nothing."
 msgstr "{label} kész. A rá való várakozás nem változtat semmin."
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "{label} is in {workflowTitle}, so its automations cannot be paused. To review its plan, set planApproval to manual. To wait on something outside, end a turn on the \"Needs owner:\" line. If it must never start on its own, leave it out of the workflow. To stop work, pause the workflow."
 msgstr "{label} a(z) {workflowTitle} munkafolyamatban van, ezért az automatizálásai nem szüneteltethetők. A terv áttekintéséhez állítsa a planApproval értékét manual értékre. Külső tényezőre való várakozáshoz zárja a kört a „Needs owner:” sorral. Ha soha nem indulhat el magától, hagyja ki a munkafolyamatból. A munka leállításához szüneteltesse a munkafolyamatot."
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "{label} is in {workflowTitle}, which is paused. Resume it to move its tasks."
 msgstr "{label} a szüneteltetett {workflowTitle} munkafolyamatban van. Folytassa a munkafolyamatot a feladatai áthelyezéséhez."
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "{label} is in {workflowTitle}. To send it back to To Do and keep its links, pause the workflow and call kangentic_send_workflow_task_to_todo."
 msgstr "{label} a(z) {workflowTitle} munkafolyamatban van. Ha vissza szeretné küldeni a To Do oszlopba a hivatkozásai megtartásával, szüneteltesse a munkafolyamatot, és hívja meg a kangentic_send_workflow_task_to_todo eszközt."
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "{label} is locked while {workflowTitle} runs."
 msgstr "{label} zárolva van, amíg a(z) {workflowTitle} fut."
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "{label} is not in a workflow. Its column's Plan approval decides; change that with kangentic_update_column."
 msgstr "{label} nincs munkafolyamatban. Az oszlopának Tervjóváhagyás beállítása dönt; ezt a kangentic_update_column eszközzel módosíthatja."
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "{maxRuns, plural, =1 {At most once until you move the task.} other {At most # times until you move the task.}}"
 msgstr "{maxRuns, plural, =1 {Legfeljebb egyszer a feladat áthelyezéséig.} one {Legfeljebb # alkalommal a feladat áthelyezéséig.} other {Legfeljebb # alkalommal a feladat áthelyezéséig.}}"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "{maxRuns, plural, =1 {at most once until you move the task} other {at most # times until you move the task}}"
 msgstr "{maxRuns, plural, =1 {legfeljebb egyszer a feladat áthelyezéséig} one {legfeljebb # alkalommal a feladat áthelyezéséig} other {legfeljebb # alkalommal a feladat áthelyezéséig}}"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "{maxRuns, plural, =1 {Frequency: at most once until you move the task.} other {Frequency: at most # times until you move the task.}}"
 msgstr "{maxRuns, plural, =1 {Gyakoriság: legfeljebb egyszer a feladat áthelyezéséig.} one {Gyakoriság: legfeljebb # alkalommal a feladat áthelyezéséig.} other {Gyakoriság: legfeljebb # alkalommal a feladat áthelyezéséig.}}"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "{method} to {host}"
 msgstr "{method} ide: {host}"
 
-#: src/shared/knowledge-graph-task-fields.ts
+#: src/shared/retrieval/knowledge-graph-task-fields.ts
 #, fuzzy
 msgid "{state, select, open {PR {number} open} draft {PR {number} draft} merged {PR {number} merged} closed {PR {number} closed} other {PR {number} {state}}}"
 msgstr "{state, select, open {PR {number} nyitott} draft {PR {number} piszkozat} merged {PR {number} egyesítve} closed {PR {number} lezárva} other {PR {number} {state}}}"
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "{workflowTitle} has tasks on {boards}, whose SSH host was removed. Add the host again to resume it."
 msgstr "A(z) {workflowTitle} munkafolyamatnak vannak feladatai a következőkön: {boards}, amelyek SSH-gazdagépét eltávolították. A folytatáshoz adja hozzá újra a gazdagépet."
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "A task cannot wait for itself."
 msgstr "Egy feladat nem várhat önmagára."
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "A task in {columnName} has no worktree to run in."
 msgstr "Egy feladatnak nincs munkafája, amelyben futhatna itt: {columnName}."
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "A task visits at least one column."
 msgstr "Egy feladat legalább egy oszlopot érint."
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "A workflow task's <workflow> block: its route, its neighbours, and how its turns are judged."
 msgstr "Egy munkafolyamat-feladat <workflow> blokkja: az útvonala, a szomszédai és a körei értékelésének módja."
 
-#: src/shared/pop-out.ts
+#: src/shared/pop-out/pop-out.ts
 #, fuzzy
 msgid "Agent Monitor"
 msgstr "Ágensfigyelő"
 
-#: src/shared/final-line-match.ts
+#: src/shared/automations/final-line-match.ts
 #, fuzzy
 msgid "Any line but this one"
 msgstr "Bármely sor, kivéve ezt"
 
-#: src/shared/transcript-format.ts
+#: src/shared/conversation/transcript-format.ts
 #, fuzzy
 msgid "Approved automatically"
 msgstr "Automatikusan jóváhagyva"
 
-#: src/shared/transcript-format.ts
+#: src/shared/conversation/transcript-format.ts
 #, fuzzy
 msgid "Approved by you"
 msgstr "Ön hagyta jóvá"
 
-#: src/shared/dictation-languages.ts
+#: src/shared/dictation/dictation-languages.ts
 #, fuzzy
 msgctxt "spoken language"
 msgid "Arabic"
 msgstr "arab"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "At a turn end the turn is over, so it sends at once."
 msgstr "Kör végén a kör már lezárult, így azonnal elküldi."
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "Attached file paths, one per line (empty if none)."
 msgstr "Csatolt fájlok elérési útjai, soronként egy (üres, ha nincs ilyen)."
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "Automations are paused for this task."
 msgstr "Az automatizálások szüneteltetve vannak ennél a feladatnál."
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "Available when the workflow agent finishes"
 msgstr "Elérhető, amikor a munkafolyamat-ügynök végez"
 
-#: src/shared/dictation-presets.ts
+#: src/shared/dictation/dictation-presets.ts
 #, fuzzy
 msgctxt "quality preset"
 msgid "Balanced"
 msgstr "Kiegyensúlyozott"
 
-#: src/shared/dictation-presets.ts
-#: src/shared/embedding-models.ts
+#: src/shared/dictation/dictation-presets.ts
+#: src/shared/retrieval/embedding-models.ts
 #, fuzzy
 msgctxt "quality preset"
 msgid "Best"
 msgstr "Legjobb"
 
-#: src/shared/workflow-waiting.ts
+#: src/shared/workflows/workflow-waiting.ts
 #, fuzzy
 msgid "Blocked by {blocker}..."
 msgstr "{blocker} blokkolja..."
 
-#: src/shared/workflow-waiting.ts
+#: src/shared/workflows/workflow-waiting.ts
 #, fuzzy
 msgid "Blocked by a task..."
 msgstr "Egy feladat blokkolja..."
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgctxt "automation field"
 msgid "Body"
 msgstr "Törzs"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgctxt "hotkey"
 msgid "Bold"
 msgstr "Félkövér"
 
-#: src/shared/pop-out.ts
+#: src/shared/pop-out/pop-out.ts
 #, fuzzy
 msgid "Browser"
 msgstr "Böngésző"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "Call webhook"
 msgstr "Webhook hívása"
 
-#: src/shared/pop-out.ts
+#: src/shared/pop-out/pop-out.ts
 #, fuzzy
 msgid "Changes"
 msgstr "Módosítások"
 
-#: src/shared/dictation-languages.ts
+#: src/shared/dictation/dictation-languages.ts
 #, fuzzy
 msgctxt "spoken language"
 msgid "Chinese"
 msgstr "kínai"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Clear stuck modes in the focused terminal and repaint it, keeping a running agent's screen."
 msgstr "A beragadt terminálmódok törlése a fókuszban lévő terminálban, és annak újrarajzolása. A futó ágens megtartja a képernyőjét."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgctxt "hotkey"
 msgid "Close"
 msgstr "Bezárás"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Close the focused task detail window by clicking its title bar with this button (default middle mouse button). Rebind to any keyboard chord or mouse button (middle / side)."
 msgstr "A fókuszban lévő feladatrészletek-ablak bezárása a címsorára kattintva ezzel a gombbal (alapértelmezés: középső egérgomb). Bármely billentyűkombinációhoz vagy egérgombhoz (középső / oldalsó) hozzárendelhető."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Close the open panel: the command terminal, the task detail dialog, or a create dialog (New Task / New Backlog Task). Escape also closes any modal."
 msgstr "A megnyitott panel bezárása: a parancsterminál, a feladatrészletek párbeszédablak vagy egy létrehozási párbeszédablak (Új feladat / Új backlogfeladat). Az Escape bármely modális ablakot is bezár."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Close window (click header)"
 msgstr "Ablak bezárása (kattintás a fejlécre)"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Collapse or expand the bottom terminal panel."
 msgstr "Az alsó terminálpanel összecsukása vagy kibontása."
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgctxt "automation field"
 msgid "Column"
 msgstr "Oszlop"
 
-#: src/shared/pop-out.ts
+#: src/shared/pop-out/pop-out.ts
 #, fuzzy
 msgid "Command Terminal"
 msgstr "Parancsterminál"
 
-#: src/shared/pop-out.ts
+#: src/shared/pop-out/pop-out.ts
 #, fuzzy
 msgid "Command Terminal - {projectName}"
 msgstr "Parancsterminál - {projectName}"
 
-#: src/shared/background-call-jobs.ts
+#: src/shared/usage-stats/background-call-jobs.ts
 #, fuzzy
 msgid "Condition checks"
 msgstr "Feltételellenőrzések"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "Condition: {clauses}."
 msgstr "Feltétel: {clauses}."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgctxt "hotkey"
 msgid "Copy"
 msgstr "Másolás"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Copy selection"
 msgstr "Kijelölés másolása"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Copy the selected diff text to the clipboard."
 msgstr "A kijelölt diff-szöveg másolása a vágólapra."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Copy the selected terminal text (Ctrl+Shift+C always copies). With no selection, Ctrl+C cancels the running command instead."
 msgstr "A kijelölt terminálszöveg másolása (a Ctrl+Shift+C mindig másol). Kijelölés nélkül a Ctrl+C ehelyett megszakítja a futó parancsot."
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgctxt "automation field"
 msgid "Delivery"
 msgstr "Kézbesítés"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "Delivery: waits for the current turn to end."
 msgstr "Kézbesítés: megvárja az aktuális kör végét."
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "Dev-server port this task reserved. Usually empty - one exists only once an agent asks for it."
 msgstr "A feladat által lefoglalt fejlesztői szerver portja. Általában üres – csak akkor létezik, ha egy ágens kér egyet."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Dismiss dialog"
 msgstr "Párbeszédablak elvetése"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "does not read {pattern}"
 msgstr "nem tartalmazza ezt: {pattern}"
 
-#: src/shared/knowledge-graph-task-fields.ts
+#: src/shared/retrieval/knowledge-graph-task-fields.ts
 #, fuzzy
 msgctxt "task status"
 msgid "Done"
 msgstr "Kész"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Draw on the page"
 msgstr "Rajzolás az oldalra"
 
-#: src/shared/dictation-languages.ts
+#: src/shared/dictation/dictation-languages.ts
 #, fuzzy
 msgctxt "spoken language"
 msgid "Dutch"
 msgstr "holland"
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "Effective base branch: the task's override, else the project's configured default."
 msgstr "Tényleges alapág: a feladat felülbírálása, ennek hiányában a projektben beállított alapértelmezés."
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "Empty for a task outside a workflow."
 msgstr "Munkafolyamaton kívüli feladatnál üres."
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "Empty for a workflow made from nothing."
 msgstr "Üres, ha a munkafolyamat a semmiből készült."
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "Empty on task enter, and for an agent whose transcript Kangentic cannot read."
 msgstr "Üres a feladatba lépéskor, illetve olyan ágensnél, amelynek átiratát a Kangentic nem tudja olvasni."
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "Empty until a PR is linked."
 msgstr "Üres, amíg nincs csatolva PR."
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "Empty until an agent reserves a port."
 msgstr "Üres, amíg egy ágens nem foglal le portot."
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "Empty until the task has a branch."
 msgstr "Üres, amíg a feladatnak nincs ága."
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "Empty until the task has a worktree."
 msgstr "Üres, amíg a feladatnak nincs worktree-je."
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "Empty until the task has an artifact."
 msgstr "Üres, amíg a feladathoz nem tartozik artefaktum."
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "Empty until the task is linked to a tracker issue."
 msgstr "Üres, amíg a feladat nincs összekapcsolva egy hibakövető jeggyel."
 
-#: src/shared/dictation-languages.ts
+#: src/shared/dictation/dictation-languages.ts
 #, fuzzy
 msgctxt "spoken language"
 msgid "English"
 msgstr "angol"
 
-#: src/shared/relay.ts
+#: src/shared/mobile-bridge/relay.ts
 #, fuzzy
 msgid "Enter a full relay URL, e.g. wss://relay.example.com."
 msgstr "Adjon meg egy teljes relay URL-t, pl. wss://relay.example.com."
 
-#: src/shared/pop-out.ts
+#: src/shared/pop-out/pop-out.ts
 #, fuzzy
 msgid "File Diff"
 msgstr "Fájleltérések"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Find in conversation"
 msgstr "Keresés a beszélgetésben"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Find in terminal"
 msgstr "Keresés a terminálban"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Find on board"
 msgstr "Keresés a táblán"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Focus the board search, or open Quick Find if not on the board."
 msgstr "Fókusz a tábla keresőmezőjére, vagy a Gyorskeresés megnyitása, ha nem a táblán van."
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "Follows {columnName}. A task has one plan approval."
 msgstr "{columnName} után következik. Egy feladatnak egyetlen tervjóváhagyása van."
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "for label {labels}"
 msgstr "címke: {labels}"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 msgid "for label without {labels}"
 msgstr ""
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "for priority {levels}"
 msgstr "prioritás: {levels}"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 msgid "for priority without {levels}"
 msgstr ""
 
-#: src/shared/dictation-languages.ts
+#: src/shared/dictation/dictation-languages.ts
 #, fuzzy
 msgctxt "spoken language"
 msgid "French"
 msgstr "francia"
 
-#: src/shared/dictation-languages.ts
+#: src/shared/dictation/dictation-languages.ts
 #, fuzzy
 msgctxt "spoken language"
 msgid "German"
 msgstr "német"
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "Git branch name (empty if the task has none)."
 msgstr "Git-ág neve (üres, ha a feladatnak nincs ilyen)."
 
-#: src/shared/background-call-jobs.ts
+#: src/shared/usage-stats/background-call-jobs.ts
 #, fuzzy
 msgid "Git drafts"
 msgstr "Git-vázlatok"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "Give up after"
 msgstr "Feladás ennyi idő után"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Go to the next running agent or Command Terminal terminal in this project."
 msgstr "Ugrás a következő futó ügynök- vagy parancsterminálhoz ebben a projektben."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Go to the next running agent or Command Terminal terminal, switching project when it is in another."
 msgstr "Ugrás a következő futó ügynök- vagy parancsterminálhoz, projektet váltva, ha az egy másik projektben van."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Go to the previous running agent or Command Terminal terminal in this project."
 msgstr "Ugrás az előző futó ügynök- vagy parancsterminálhoz ebben a projektben."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Go to the previous running agent or Command Terminal terminal, switching project when it is in another."
 msgstr "Ugrás az előző futó ügynök- vagy parancsterminálhoz, projektet váltva, ha az egy másik projektben van."
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgctxt "automation field"
 msgid "Headers"
 msgstr "Fejlécek"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Hold to dictate; release to populate the focused terminal or text field."
 msgstr "Tartsa lenyomva a diktáláshoz; felengedéskor a szöveg a fókuszban lévő terminálba vagy szövegmezőbe kerül."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Insert newline"
 msgstr "Új sor beszúrása"
 
-#: src/shared/embedding-runtime.ts
+#: src/shared/retrieval/embedding-runtime.ts
 #, fuzzy
 msgid "Intel Macs"
 msgstr "Intel-alapú Mac gépek"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Interrupt (cancel)"
 msgstr "Megszakítás (mégse)"
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "It has passed {columnName}, so it can no longer change."
 msgstr "Már túljutott ezen az oszlopon: {columnName}, így már nem módosítható."
 
-#: src/shared/dictation-languages.ts
+#: src/shared/dictation/dictation-languages.ts
 #, fuzzy
 msgctxt "spoken language"
 msgid "Italian"
 msgstr "olasz"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgctxt "hotkey"
 msgid "Italic"
 msgstr "Dőlt"
 
-#: src/shared/dictation-languages.ts
+#: src/shared/dictation/dictation-languages.ts
 #, fuzzy
 msgctxt "spoken language"
 msgid "Japanese"
 msgstr "japán"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Jump to the next change in the diff. Past a file's last change, continues into the next file."
 msgstr "Ugrás a diff következő módosítására. A fájl utolsó módosítása után a következő fájlban folytatódik."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Jump to the previous change in the diff. Before a file's first change, continues into the previous file."
 msgstr "Ugrás a diff előző módosítására. A fájl első módosítása előtt az előző fájlban folytatódik."
 
-#: src/shared/plan-approval.ts
+#: src/shared/workflows/plan-approval.ts
 #, fuzzy
 msgid "Kangentic approves the plan, and the card moves on."
 msgstr "A Kangentic jóváhagyja a tervet, és a kártya továbblép."
 
-#: src/shared/plan-approval.ts
+#: src/shared/workflows/plan-approval.ts
 #, fuzzy
 msgid "Kangentic can't approve {agentName}'s plans, so they wait for you."
 msgstr "A Kangentic nem tudja jóváhagyni a(z) {agentName} terveit, ezért azok a te jóváhagyásodra várnak."
 
-#: src/shared/pop-out.ts
+#: src/shared/pop-out/pop-out.ts
 #, fuzzy
 msgid "Knowledge Graph"
 msgstr "Tudásgráf"
 
-#: src/shared/dictation-languages.ts
+#: src/shared/dictation/dictation-languages.ts
 #, fuzzy
 msgctxt "spoken language"
 msgid "Korean"
 msgstr "koreai"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "Leave empty to send the default JSON payload"
 msgstr "Hagyja üresen az alapértelmezett JSON-adat küldéséhez"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "Legacy. The column's Start an agent here setting does this now."
 msgstr "Elavult. Ezt már az oszlop Ügynök indítása itt beállítása végzi."
 
-#: src/shared/dictation-presets.ts
-#: src/shared/embedding-models.ts
+#: src/shared/dictation/dictation-presets.ts
+#: src/shared/retrieval/embedding-models.ts
 #, fuzzy
 msgctxt "quality preset"
 msgid "Light"
 msgstr "Könnyű"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgctxt "hotkey"
 msgid "Link"
 msgstr "Hivatkozás"
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "Main project checkout path. Always the base repo, even when the task has a worktree."
 msgstr "A projekt fő checkout útvonala. Mindig az alaptároló, akkor is, ha a feladatnak van worktree-je."
 
-#: src/shared/final-line-match.ts
+#: src/shared/automations/final-line-match.ts
 #, fuzzy
 msgid "Matching a message runs on agent turn end only."
 msgstr "Az üzenetillesztés csak az ügynök körének végén fut le."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgctxt "hotkey"
 msgid "Maximize"
 msgstr "Teljes méret"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Maximize the open panel: the command terminal, the task detail dialog (view or edit mode), a create dialog (New Task / New Backlog Task), or the Edit Columns dialog."
 msgstr "A megnyitott panel teljes méretűre állítása: a parancsterminál, a feladatrészletek párbeszédablak (megtekintő vagy szerkesztő mód), egy létrehozási párbeszédablak (Új feladat / Új backlogfeladat) vagy az Oszlopok szerkesztése párbeszédablak."
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgctxt "automation field"
 msgid "Message"
 msgstr "Üzenet"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "Message: {message}"
 msgstr "Üzenet: {message}"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgctxt "automation field"
 msgid "Method"
 msgstr "Metódus"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgctxt "automation field unit"
 msgid "minutes"
 msgstr "perc"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Move task left"
 msgstr "Feladat mozgatása balra"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Move task right"
 msgstr "Feladat mozgatása jobbra"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Move the open task one column left and keep its window open."
 msgstr "A megnyitott feladat mozgatása egy oszloppal balra, az ablaka nyitva marad."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Move the open task one column right and keep its window open."
 msgstr "A megnyitott feladat mozgatása egy oszloppal jobbra, az ablaka nyitva marad."
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "Move to column"
 msgstr "Áthelyezés oszlopba"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "Move to column runs only at a turn end."
 msgstr "Az Áthelyezés oszlopba csak kör végén fut."
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "Moves the task to {column}"
 msgstr "Áthelyezi a feladatot ide: {column}"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "Moves the task to another column, with a message for the agent there."
 msgstr "Áthelyezi a feladatot egy másik oszlopba, az ott lévő ügynöknek szóló üzenettel."
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "Moves the task to the next column"
 msgstr "Áthelyezi a feladatot a következő oszlopba"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "New task"
 msgstr "Új feladat"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Next change"
 msgstr "Következő módosítás"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Next changed file"
 msgstr "Következő módosított fájl"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Next column"
 msgstr "Következő oszlop"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "Next column is the first choice: the next column on the task's route, or on the board."
 msgstr "Az első lehetőség a Következő oszlop: a feladat útvonalán vagy a táblán következő oszlop."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Next project"
 msgstr "Következő projekt"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Next terminal in any project"
 msgstr "Következő terminál bármely projektben"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Next terminal in this project"
 msgstr "Következő terminál ebben a projektben"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "No agent runs in {columnName}."
 msgstr "Egy ügynök sem fut itt: {columnName}."
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "No message yet."
 msgstr "Még nincs üzenet."
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "No script yet."
 msgstr "Még nincs szkript."
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "No task it can wait for."
 msgstr "Nincs olyan feladat, amelyre várhatna."
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "No URL yet."
 msgstr "Még nincs URL."
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "No workflow \"{workflowSelector}\" in this project."
 msgstr "Nincs „{workflowSelector}” nevű munkafolyamat ebben a projektben."
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "Not offered on this trigger."
 msgstr "Ennél az eseményindítónál nem érhető el."
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "Nothing runs at a turn end in {column}."
 msgstr "Kör végén semmi sem fut itt: {column}."
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "Notifies \"{title}\""
 msgstr "Értesít: „{title}”"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "Notifies you on the desktop and your phone."
 msgstr "Értesítést küld az asztalon és a telefonon."
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "Notifies you on the desktop and your phone. Opening it opens the task."
 msgstr "Értesítést küld az asztalon és a telefonon. Megnyitásakor megnyílik a feladat."
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "Notify me"
 msgstr "Értesítés küldése"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "on agent turn end"
 msgstr "ügynök körének végén"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "On agent turn end"
 msgstr "Ügynök körének végén"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "on task enter"
 msgstr "feladat érkezésekor"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "On task enter"
 msgstr "Feladat érkezésekor"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "on task exit"
 msgstr "feladat távozásakor"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "On task exit"
 msgstr "Feladat távozásakor"
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "One line per column on every board its tasks are on: what it runs, its purpose, any sign-off gate, and recent use."
 msgstr "Oszloponként egy sor minden táblán, amelyen a feladatai szerepelnek: mit futtat, mi a célja, van-e jóváhagyási kapu, és mikor használták legutóbb."
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "One per line, as Name: Value."
 msgstr "Soronként egy, Név: Érték formában."
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "Only a column between {firstName} and {doneName} can be in wait."
 msgstr "Csak {firstName} és {doneName} közötti oszlop lehet a wait listában."
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "Only a person moves a card out of {columnName}."
 msgstr "Ebből az oszlopból csak személy mozgathat ki kártyát: {columnName}."
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "only if {condition}"
 msgstr "csak ha {condition}"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "Only if {condition}."
 msgstr "Csak ha {condition}."
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "only if the last line {rule}"
 msgstr "csak ha az utolsó sor {rule}"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "Only if the last line {rule}."
 msgstr "Csak ha az utolsó sor {rule}."
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "only if your message {rule}"
 msgstr "csak ha az üzenete {rule}"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "Only if your message {rule}."
 msgstr "Csak ha az üzenete {rule}."
 
-#: src/shared/knowledge-graph-task-fields.ts
+#: src/shared/retrieval/knowledge-graph-task-fields.ts
 #, fuzzy
 msgctxt "task status"
 msgid "Open"
 msgstr "Nyitott"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Open in-viewer search inside the focused Conversation window."
 msgstr "Keresés megnyitása a fókuszban lévő Beszélgetés ablakon belül."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Open or close the command terminal overlay."
 msgstr "A parancsterminál-átfedés megnyitása vagy bezárása."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Open or close the cross-project view of every running agent."
 msgstr "Az összes futó ágens projekteken átívelő nézetének megnyitása vagy bezárása."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Open or close the map of what the conversation index has learned."
 msgstr "A beszélgetésindex által megtanultak térképének megnyitása vagy bezárása."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Open or close the settings panel."
 msgstr "A beállítások panel megnyitása vagy bezárása."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Open or close the usage statistics dashboard."
 msgstr "A használati statisztikák irányítópultjának megnyitása vagy bezárása."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Open the cross-project Quick Find palette."
 msgstr "A projekteken átívelő Gyorskeresés paletta megnyitása."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Open the New Task dialog on the board."
 msgstr "Az Új feladat párbeszédpanel megnyitása a táblán."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Open the next project in sidebar order."
 msgstr "A következő projekt megnyitása az oldalsáv sorrendjében."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Open the previous project in sidebar order."
 msgstr "Az előző projekt megnyitása az oldalsáv sorrendjében."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Open the Workflows page; pressed there, go to its list."
 msgstr "A Munkafolyamatok oldal megnyitása; ott lenyomva a listájához ugrik."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Open workflows"
 msgstr "Munkafolyamatok megnyitása"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgctxt "hotkey"
 msgid "Paste"
 msgstr "Beillesztés"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Paste as plain text"
 msgstr "Beillesztés egyszerű szövegként"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Paste text or an image into the terminal (Ctrl+Shift+V also pastes)."
 msgstr "Szöveg vagy kép beillesztése a terminálba (a Ctrl+Shift+V is beilleszt)."
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "Pause the workflow to move tasks."
 msgstr "A feladatok áthelyezéséhez szüneteltesse a munkafolyamatot."
 
-#: src/shared/workflow-waiting.ts
+#: src/shared/workflows/workflow-waiting.ts
 #, fuzzy
 msgctxt "workflow state"
 msgid "Paused"
 msgstr "Szüneteltetve"
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "planApproval is set per task now. Put planApproval on each task entry."
 msgstr "A planApproval mostantól feladatonként állítható be. Adja meg a planApproval értéket minden feladatbejegyzésnél."
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "planApproval must be \"automatic\", \"manual\", or null."
 msgstr "A planApproval értéke csak \"automatic\", \"manual\" vagy null lehet."
 
-#: src/shared/dictation-languages.ts
+#: src/shared/dictation/dictation-languages.ts
 #, fuzzy
 msgctxt "spoken language"
 msgid "Polish"
 msgstr "lengyel"
 
-#: src/shared/dictation-languages.ts
+#: src/shared/dictation/dictation-languages.ts
 #, fuzzy
 msgctxt "spoken language"
 msgid "Portuguese"
 msgstr "portugál"
 
-#: src/shared/knowledge-graph-task-fields.ts
+#: src/shared/retrieval/knowledge-graph-task-fields.ts
 #, fuzzy
 msgid "PR {number}"
 msgstr "PR {number}"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Previous change"
 msgstr "Előző módosítás"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Previous changed file"
 msgstr "Előző módosított fájl"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Previous column"
 msgstr "Előző oszlop"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Previous project"
 msgstr "Előző projekt"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Previous terminal in any project"
 msgstr "Előző terminál bármely projektben"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Previous terminal in this project"
 msgstr "Előző terminál ebben a projektben"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgctxt "automation field"
 msgid "Prompt"
 msgstr "Prompt"
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "Pull request number as a string (empty if none)."
 msgstr "Pull request száma szövegként (üres, ha nincs ilyen)."
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "Pull request state: open, merged, closed or draft."
 msgstr "Pull request állapota: open, merged, closed vagy draft."
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "Pull request URL (empty if none)."
 msgstr "Pull request URL-je (üres, ha nincs ilyen)."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Push-to-talk (hold)"
 msgstr "Push-to-talk (nyomva tartás)"
 
-#: src/shared/workflow-waiting.ts
+#: src/shared/workflows/workflow-waiting.ts
 #, fuzzy
 msgid "Queued..."
 msgstr "Várólistán..."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Quick Find"
 msgstr "Gyorskeresés"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "reads {patterns}"
 msgstr "tartalmazza ezt: {patterns}"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "reads {patterns}, but not {excluded}"
 msgstr "tartalmazza ezt: {patterns}, de ezt nem: {excluded}"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "reads neither {first} nor {second}"
 msgstr "nem tartalmazza sem ezt: {first}, sem ezt: {second}"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "reads none of {patterns}"
 msgstr "egyiket sem tartalmazza ezek közül: {patterns}"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Rebuild main and preload, then restart. Agents pause and resume."
 msgstr "A main és a preload újraépítése, majd újraindítás. Az ügynökök szünetelnek, majd folytatódnak."
 
-#: src/shared/relay.ts
+#: src/shared/mobile-bridge/relay.ts
 #, fuzzy
 msgid "Relay address cannot contain a backslash."
 msgstr "A relay címe nem tartalmazhat fordított perjelet."
 
-#: src/shared/relay.ts
+#: src/shared/mobile-bridge/relay.ts
 #, fuzzy
 msgid "Relay address cannot include a #fragment; the pairing slot is carried in the query string."
 msgstr "A relay címe nem tartalmazhat #fragmentet; a párosítási slot a lekérdezési karakterláncban szerepel."
 
-#: src/shared/relay.ts
+#: src/shared/mobile-bridge/relay.ts
 #, fuzzy
 msgid "Relay address cannot include a username or password."
 msgstr "A relay címe nem tartalmazhat felhasználónevet vagy jelszót."
 
-#: src/shared/relay.ts
+#: src/shared/mobile-bridge/relay.ts
 #, fuzzy
 msgid "Relay address is too long (max {maxBytes} bytes)."
 msgstr "A relay címe túl hosszú (max. {maxBytes} bájt)."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Reload page"
 msgstr "Oldal újratöltése"
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "Remove {label} from {workflowTitle} first."
 msgstr "Előbb távolítsa el a(z) {label} feladatot a(z) {workflowTitle} munkafolyamatból."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Reset terminal"
 msgstr "Terminál visszaállítása"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Reset zoom"
 msgstr "Nagyítás visszaállítása"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Restart Kangentic"
 msgstr "A Kangentic újraindítása"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "Review the latest changes and fix any issues you find"
 msgstr "Tekintsd át a legutóbbi módosításokat, és javítsd ki a talált hibákat"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "Run immediately"
 msgstr "Azonnali futtatás"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "Run immediately interrupts a turn in progress. Wait for current turn sends it when the turn ends."
 msgstr "Az Azonnali futtatás megszakítja a folyamatban lévő kört. A Várakozás az aktuális körre a kör végén küldi el."
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "Run script"
 msgstr "Szkript futtatása"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "Runs {script}"
 msgstr "Futtatja: {script}"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "Runs a shell command and waits for it to finish."
 msgstr "Shellparancsot futtat, és megvárja, amíg befejeződik."
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "Runs in the task's worktree, or the project checkout when it has none."
 msgstr "A feladat munkafájában fut, vagy ha nincs ilyen, a projekt munkapéldányában."
 
-#: src/shared/dictation-languages.ts
+#: src/shared/dictation/dictation-languages.ts
 #, fuzzy
 msgctxt "spoken language"
 msgid "Russian"
 msgstr "orosz"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Save edits"
 msgstr "Módosítások mentése"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Save the open form, the same as its Save, Create or Done button."
 msgstr "A megnyitott űrlap mentése, ugyanúgy, mint a Mentés, Létrehozás vagy Kész gombbal."
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgctxt "automation field"
 msgid "Script"
 msgstr "Szkript"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Search the focused terminal's output, taking this key from any program there that reads it."
 msgstr "Keresés a fókuszban lévő terminál kimenetében. Ez a billentyű elsőbbséget élvez a terminálban futó, azt figyelő programokkal szemben."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Select element"
 msgstr "Elem kijelölése"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Select the next file in the Changes panel."
 msgstr "A következő fájl kijelölése a Módosítások panelen."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Select the previous file in the Changes panel."
 msgstr "Az előző fájl kijelölése a Módosítások panelen."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Send every annotation"
 msgstr "Minden annotáció küldése"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "Send message to agent"
 msgstr "Üzenet küldése az ügynöknek"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "Sends \"{message}\""
 msgstr "Elküldi: „{message}”"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "Sends a message to the agent working on the task."
 msgstr "Üzenetet küld a feladaton dolgozó ügynöknek."
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "Sends a request. Retries a network error, 408, 429 or 5xx."
 msgstr "Kérést küld. Hálózati hiba, 408, 429 vagy 5xx esetén újrapróbálja."
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "Sent to the agent in that column once it is ready."
 msgstr "Az adott oszlop ügynöke kapja meg, amint készen áll."
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "Sent to the task's agent as if you typed it yourself."
 msgstr "A feladat ügynöke úgy kapja meg, mintha te magad írtad volna be."
 
-#: src/shared/pop-out.ts
+#: src/shared/pop-out/pop-out.ts
 msgid "Shell"
 msgstr "Shell"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Show or hide a shell in the project folder, beside the focused Command Terminal."
 msgstr "Shell megjelenítése vagy elrejtése a projektmappában, a fókuszban lévő parancsterminál mellett."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Show or hide a shell in the task's folder, beside its agent."
 msgstr "Shell megjelenítése vagy elrejtése a feladat mappájában, az ügynöke mellett."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Show or hide the activity-engine debug overlay."
 msgstr "Az aktivitásmotor hibakereső átfedésének megjelenítése vagy elrejtése."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Show or hide the changes (diff) panel inside the task detail dialog."
 msgstr "A módosítások (diff) panel megjelenítése vagy elrejtése a feladat részletei párbeszédablakban."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Show or hide the description panel inside the task detail dialog."
 msgstr "A leírás panel megjelenítése vagy elrejtése a feladat részletei párbeszédablakban."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Show or hide the focused Command Terminal's Kangentic browser."
 msgstr "A fókuszban lévő parancsterminál Kangentic böngészőjének megjelenítése vagy elrejtése."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Show or hide the Kangentic browser in the task window."
 msgstr "A Kangentic böngésző megjelenítése vagy elrejtése a feladatablakban."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Show or hide the project sidebar."
 msgstr "A projekt oldalsávjának megjelenítése vagy elrejtése."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Snap down: restore when maximized, or move a half-snapped window to its bottom corner (Win11 stateful snap)."
 msgstr "Illesztés lefelé: teljes méretnél visszaállítás, félig illesztett ablaknál áthelyezés az alsó sarokba (Win11 állapotalapú illesztés)."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Snap left: to the left half, or from a right corner to the matching left corner (Win11 stateful snap)."
 msgstr "Illesztés balra: a bal felére, vagy jobb sarokból a megfelelő bal sarokba (Win11 állapotalapú illesztés)."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Snap right: to the right half, or from a left corner to the matching right corner (Win11 stateful snap)."
 msgstr "Illesztés jobbra: a jobb felére, vagy bal sarokból a megfelelő jobb sarokba (Win11 állapotalapú illesztés)."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Snap up: maximize when floating, or move a half-snapped window to its top corner (Win11 stateful snap)."
 msgstr "Illesztés felfelé: lebegő ablaknál teljes méret, félig illesztett ablaknál áthelyezés a felső sarokba (Win11 állapotalapú illesztés)."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Snap window down"
 msgstr "Ablak illesztése lefelé"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Snap window left"
 msgstr "Ablak illesztése balra"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Snap window right"
 msgstr "Ablak illesztése jobbra"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Snap window up"
 msgstr "Ablak illesztése felfelé"
 
-#: src/shared/dictation-languages.ts
+#: src/shared/dictation/dictation-languages.ts
 #, fuzzy
 msgctxt "spoken language"
 msgid "Spanish"
 msgstr "spanyol"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "Start agent"
 msgstr "Ügynök indítása"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "Start an agent here is off, so no agent ends a turn here."
 msgstr "Az Ügynök indítása itt ki van kapcsolva, így itt egy ügynök sem fejez be kört."
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "Start an agent here is off."
 msgstr "Az Ügynök indítása itt ki van kapcsolva."
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "Starts the agent with \"{prompt}\""
 msgstr "Elindítja az ügynököt ezzel: „{prompt}”"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "Starts the agent."
 msgstr "Elindítja az ügynököt."
 
-#: src/shared/final-line-match.ts
+#: src/shared/automations/final-line-match.ts
 #, fuzzy
 msgid "Starts with \"Ready for\""
 msgstr "„Ready for” kezdetű"
 
-#: src/shared/final-line-match.ts
+#: src/shared/automations/final-line-match.ts
 #, fuzzy
 msgid "Starts with \"Ready for\", but is not \"Ready for review\""
 msgstr "„Ready for” kezdetű, de nem „Ready for review”"
 
-#: src/shared/final-line-match.ts
+#: src/shared/automations/final-line-match.ts
 #, fuzzy
 msgid "Starts with \"Ready for\", or is \"Done\""
 msgstr "„Ready for” kezdetű, vagy „Done”"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Switch board / backlog"
 msgstr "Váltás tábla / backlog"
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "Task description with a \": \" prefix when non-empty (PTY-sanitized)."
 msgstr "Feladat leírása \": \" előtaggal, ha nem üres (PTY-hez megtisztítva)."
 
-#: src/shared/background-call-jobs.ts
+#: src/shared/usage-stats/background-call-jobs.ts
 #, fuzzy
 msgid "Task summaries"
 msgstr "Feladat-összefoglalók"
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "Task title (PTY-sanitized)."
 msgstr "Feladat címe (PTY-hez megtisztítva)."
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "Task title and description wrapped in a <task> XML envelope. Default seeded prompt template is '{{task_xml}}{{workflow_xml}}{{attachments}}'."
 msgstr "A feladat címe és leírása <task> XML-burokba csomagolva. Az alapértelmezett promptsablon: '{{task_xml}}{{workflow_xml}}{{attachments}}.'"
 
-#: src/shared/background-call-jobs.ts
+#: src/shared/usage-stats/background-call-jobs.ts
 #, fuzzy
 msgid "Task titles"
 msgstr "Feladatcímek"
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "Task UUID."
 msgstr "Feladat UUID-ja."
 
-#: src/shared/background-call-jobs.ts
+#: src/shared/usage-stats/background-call-jobs.ts
 #, fuzzy
 msgid "Terminal names"
 msgstr "Terminálnevek"
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "That link closes a loop. A workflow's links cannot go in a circle."
 msgstr "Ez a kapcsolat kört zárna. A munkafolyamat kapcsolatai nem alkothatnak kört."
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "The agent's reply at the end of its last turn in this column."
 msgstr "Az ágens válasza az ebben az oszlopban töltött utolsó köre végén."
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "The column the task moved into."
 msgstr "Az oszlop, amelybe a feladat átkerült."
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "The column the task moved out of."
 msgstr "Az oszlop, amelyből a feladat kikerült."
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "The column this automation belongs to."
 msgstr "Az oszlop, amelyhez ez az automatizálás tartozik."
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "The linked tracker issue's key, such as a Jira key or a GitHub issue number."
 msgstr "A csatolt hibakövető jegy kulcsa, például Jira-kulcs vagy GitHub-issue száma."
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "The linked tracker issue's URL."
 msgstr "A csatolt hibakövető jegy URL-je."
 
-#: src/shared/worktree-refusals.ts
+#: src/shared/git/worktree-refusals.ts
 #, fuzzy
 msgid "The project folder is already a git worktree."
 msgstr "A projektmappa már egy git worktree."
 
-#: src/shared/worktree-refusals.ts
+#: src/shared/git/worktree-refusals.ts
 #, fuzzy
 msgid "The project folder is not a git repository."
 msgstr "A projektmappa nem git-tárház."
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "The project's name as it reads in the sidebar."
 msgstr "A projekt neve, ahogy az oldalsávon megjelenik."
 
-#: src/shared/worktree-refusals.ts
+#: src/shared/git/worktree-refusals.ts
 #, fuzzy
 msgid "The repository has no commits to branch from yet."
 msgstr "A tárházban még nincs commit, amelyből ágat lehetne létrehozni."
 
-#: src/shared/session-resume-eligibility.ts
+#: src/shared/sessions/session-resume-eligibility.ts
 #, fuzzy
 msgid "The task is archived."
 msgstr "A feladat archiválva van."
 
-#: src/shared/session-resume-eligibility.ts
+#: src/shared/sessions/session-resume-eligibility.ts
 #, fuzzy
 msgid "The task is in Done."
 msgstr "A feladat a Kész oszlopban van."
 
-#: src/shared/session-resume-eligibility.ts
+#: src/shared/sessions/session-resume-eligibility.ts
 #, fuzzy
 msgid "The task is in To Do."
 msgstr "A feladat a Teendők oszlopban van."
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "The task's #N, the number people say out loud."
 msgstr "A feladat #N száma, amellyel szóban hivatkoznak rá."
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "The task's artifact links, one per line with its name. '{{task_xml}}' already includes them."
 msgstr "A feladat artefaktumhivatkozásai, soronként egy, a nevükkel együtt. A(z) '{{task_xml}}' már tartalmazza őket."
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "The task's labels, comma-separated."
 msgstr "A feladat címkéi, vesszővel elválasztva."
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "This column's agent can't report when it finishes a turn."
 msgstr "Ennek az oszlopnak az ügynöke nem tudja jelezni, ha befejez egy kört."
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "This column's agent doesn't report the messages you send."
 msgstr "Ennek az oszlopnak az ügynöke nem jelzi az elküldött üzeneteket."
 
-#: src/shared/session-resume-eligibility.ts
+#: src/shared/sessions/session-resume-eligibility.ts
 #, fuzzy
 msgid "This task is archived. Restore it to the board to continue working on it."
 msgstr "Ez a feladat archiválva van. A további munkához állítsa vissza a táblára."
 
-#: src/shared/session-resume-eligibility.ts
+#: src/shared/sessions/session-resume-eligibility.ts
 #, fuzzy
 msgid "This task is complete. Move it out of Done to continue working on it."
 msgstr "Ez a feladat elkészült. A további munkához helyezze át a Kész oszlopból."
 
-#: src/shared/session-resume-eligibility.ts
+#: src/shared/sessions/session-resume-eligibility.ts
 #, fuzzy
 msgid "This task is in To Do. Move it to another column to start its agent."
 msgstr "Ez a feladat a Teendők oszlopban van. Az ügynök indításához helyezze át egy másik oszlopba."
 
-#: src/shared/worktree-refusals.ts
+#: src/shared/git/worktree-refusals.ts
 #, fuzzy
 msgid "This task's agent runs on a remote server."
 msgstr "A feladat ügynöke távoli kiszolgálón fut."
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgctxt "automation field"
 msgid "Title"
 msgstr "Cím"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Toggle Agent Monitor"
 msgstr "Ügynökfigyelő be/ki"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Toggle between the board and the backlog view."
 msgstr "Váltás a tábla és a backlog nézet között."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Toggle Changes panel"
 msgstr "Módosítások panel be/ki"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Toggle Command Terminal"
 msgstr "Parancsterminál be/ki"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Toggle Command Terminal browser"
 msgstr "Parancsterminál-böngésző be/ki"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Toggle Command Terminal shell"
 msgstr "Parancsterminál-shell be/ki"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Toggle debug overlay"
 msgstr "Hibakeresési réteg be/ki"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Toggle description peek"
 msgstr "Leírás betekintő be/ki"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Toggle Kangentic browser"
 msgstr "Kangentic böngésző be/ki"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Toggle Knowledge Graph"
 msgstr "Tudásgráf be/ki"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Toggle settings"
 msgstr "Beállítások be/ki"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Toggle shell"
 msgstr "Shell be/ki"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Toggle sidebar"
 msgstr "Oldalsáv be/ki"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Toggle terminal panel"
 msgstr "Terminálpanel be/ki"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Toggle Usage Stats"
 msgstr "Használati statisztika be/ki"
 
-#: src/shared/dictation-languages.ts
+#: src/shared/dictation/dictation-languages.ts
 #, fuzzy
 msgctxt "spoken language"
 msgid "Turkish"
 msgstr "török"
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "Turn on Run for {columnName} to wait there."
 msgstr "A várakozáshoz kapcsolja be a Futtatás beállítást ennél az oszlopnál: {columnName}."
 
-#: src/shared/dictation-languages.ts
+#: src/shared/dictation/dictation-languages.ts
 #, fuzzy
 msgctxt "spoken language"
 msgid "Ukrainian"
 msgstr "ukrán"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Undo the last mark"
 msgstr "Utolsó jelölés visszavonása"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgctxt "automation field"
 msgid "URL"
 msgstr "URL"
 
-#: src/shared/pop-out.ts
+#: src/shared/pop-out/pop-out.ts
 #, fuzzy
 msgid "Usage Statistics"
 msgstr "Használati statisztikák"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "Wait for current turn"
 msgstr "Várakozás az aktuális körre"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "waits for the current turn to end"
 msgstr "megvárja az aktuális kör végét"
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "What the workflow was made from, in a <brief> block with the source task's number."
 msgstr "Amiből a munkafolyamat készült, egy <brief> blokkban, a forrásfeladat számával."
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "When this automation runs: enter, turn_end or exit."
 msgstr "Mikor fut ez az automatizálás: enter, turn_end vagy exit."
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "with a message"
 msgstr "üzenettel"
 
-#: src/shared/background-call-jobs.ts
+#: src/shared/usage-stats/background-call-jobs.ts
 #, fuzzy
 msgid "Workflow steps"
 msgstr "Munkafolyamat-lépések"
 
-#: src/shared/pop-out.ts
+#: src/shared/pop-out/pop-out.ts
 #, fuzzy
 msgid "Workflows"
 msgstr "Munkafolyamatok"
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "Worktree directory path (empty if the task has none)."
 msgstr "A worktree könyvtárának elérési útja (üres, ha a feladatnak nincs ilyen)."
 
-#: src/shared/worktree-refusals.ts
+#: src/shared/git/worktree-refusals.ts
 #, fuzzy
 msgid "Worktrees are turned off for this project."
 msgstr "A worktree-k ki vannak kapcsolva ehhez a projekthez."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Wrap the selected description text in a markdown link. Fixed."
 msgstr "A kijelölt leírásszöveg markdown hivatkozásba foglalása. Rögzített."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Wrap the selected description text in bold markdown. Fixed."
 msgstr "A kijelölt leírásszöveg félkövér markdown formázása. Rögzített."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Wrap the selected description text in italic markdown. Fixed."
 msgstr "A kijelölt leírásszöveg dőlt markdown formázása. Rögzített."
 
-#: src/shared/plan-approval.ts
+#: src/shared/workflows/plan-approval.ts
 #, fuzzy
 msgid "You approve the plan. Approving moves the card on."
 msgstr "Te hagyod jóvá a tervet. A jóváhagyással a kártya továbblép."
 
-#: src/shared/relay.ts
+#: src/shared/mobile-bridge/relay.ts
 #, fuzzy
 msgid "Your phone will refuse to pair with a relay that is not using TLS. Use wss://, or ws:// only for localhost, 127.0.0.1, or [::1]."
 msgstr "A telefon nem párosítható olyan relay-jel, amely nem használ TLS-t. Használja a wss:// protokollt, a ws://-t pedig csak localhost, 127.0.0.1 vagy [::1] esetén."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Zoom in"
 msgstr "Nagyítás"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Zoom out"
 msgstr "Kicsinyítés"

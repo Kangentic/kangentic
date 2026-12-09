@@ -6,7 +6,7 @@ tags: [announcements, feed, archive]
 sources:
   - resource: src/main/announcements.ts
   - resource: src/main/announcements-archive.ts
-  - resource: src/shared/announcements.ts
+  - resource: src/shared/release/announcements.ts
     title: Announcement feed schema and selection
   - resource: src/renderer/components/announcements/AnnouncementsPage.tsx
     title: The Announcements page (Latest, Earlier, read marks)
@@ -39,7 +39,7 @@ card is wide enough. **Earlier** sits over the rest as cards, each showing its d
 the start of its body. A card opens in place, at the page's full width, and shows what the latest
 shows. An unread card has a blue edge and a **New** chip, and a read one says **Read**.
 
-Feed schema (`src/shared/announcements.ts`): each entry carries `id`, `title` (the heading on
+Feed schema (`src/shared/release/announcements.ts`): each entry carries `id`, `title` (the heading on
 the page and on its Earlier card), `body` (markdown intro), `links` (label + https URL; a link flagged `qr: true` renders a large
 scannable QR code above its button, for phone-destined links like store opt-in pages), optional
 `sections` (titled sub-messages, each `{ heading?, body?, links? }`, for one announcement that

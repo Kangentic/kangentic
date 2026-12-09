@@ -25,8 +25,8 @@
 
 import type { BrowserWindow } from 'electron';
 import { IPC } from '../../shared/ipc-channels';
-import type { PopOutTaskParams } from '../../shared/pop-out';
-import { EMBEDDED_BROWSER_SCHEMES, isAllowedExternalUrl } from '../../shared/external-url';
+import type { PopOutTaskParams } from '../../shared/pop-out/pop-out';
+import { EMBEDDED_BROWSER_SCHEMES, isAllowedExternalUrl } from '../../shared/browser/external-url';
 
 /** The part of `PopOutWindowManager` the relay uses, so a test can stand in for it. */
 export interface PopOutLinkRelayWindows {

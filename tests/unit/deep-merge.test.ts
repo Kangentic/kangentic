@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { deepMerge, deepMergeConfig } from '../../src/shared/object-utils';
+import { deepMerge, deepMergeConfig } from '../../src/shared/config/object-utils';
 
 describe('deepMerge', () => {
   it('merges nested objects recursively when they contain non-primitive values', () => {

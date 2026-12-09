@@ -10,7 +10,7 @@ sources:
   - resource: src/main/browser/cdp/guest-capture-hold.ts
   - resource: src/main/browser/guest-drive-queue.ts
   - resource: src/main/browser/guest-crash-state.ts
-  - resource: src/shared/browser-crash.ts
+  - resource: src/shared/browser/browser-crash.ts
   - resource: src/main/browser/dev-server-error.ts
   - resource: src/main/agent/mcp-http/browser-capture-file.ts
 ---

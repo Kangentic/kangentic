@@ -6,14 +6,14 @@ import { IPC } from '../../../shared/ipc-channels';
 import { resolveSpawnAccount } from '../../accounts/account-service';
 import { buildSessionEnv } from '../../accounts/account-env';
 import type { RestartOutcome } from '../../accounts/account-session-move';
-import { resolveProjectRoot } from '../../../shared/git-utils';
-import { isCommandTerminalSession } from '../../../shared/session-owner';
+import { resolveProjectRoot } from '../../../shared/git/git-utils';
+import { isCommandTerminalSession } from '../../../shared/sessions/session-owner';
 import {
   MAX_COMMAND_TERMINALS,
   commandTerminalSlotId,
   commandTerminalTitle,
   isCommandTerminalSlotId,
-} from '../../../shared/command-terminal-name';
+} from '../../../shared/command-terminal/command-terminal-name';
 import { fetchIfStale } from '../../git/fetch-throttle';
 import { gitAt, type GitClient } from '../../git/git-client';
 import { resolveProjectDefaultBaseBranch } from '../helpers/default-base-branch';
@@ -26,8 +26,8 @@ import { resolveBrowserAutomationConfig } from '../../browser/browser-automation
 import { canResumeConversationById } from '../../agent/shared/workflow-agent-capability';
 import { resolveFreshAgentSessionId } from '../../agent/shared/fresh-agent-session-id';
 import { resolveSavedPromptMessage, sendBoardPromptToCommandTerminal } from '../../board-prompts/send-board-prompt';
-import { RefusalError } from '../../../shared/refusal';
-import { isUnixLikeShell, quoteArgKeepsNewlines } from '../../../shared/paths';
+import { RefusalError } from '../../../shared/error-reporting/refusal';
+import { isUnixLikeShell, quoteArgKeepsNewlines } from '../../shared/paths';
 import { resolveSpawnCli } from '../../remote/remote-launch';
 import { pullHostFilesFor, pushHostFilesForSpawn, type HostFileSync } from '../../remote/host-file-sync';
 import { awaitQueuedSessionStart, deliverOpeningPromptAndWait } from '../../automations/turn-end/agent-message-delivery';

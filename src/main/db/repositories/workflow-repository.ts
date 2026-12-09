@@ -9,11 +9,11 @@ import type {
   WorkflowState,
   WorkflowSupersession,
 } from '../../../shared/types';
-import { readRunSettings } from '../../../shared/workflow-run-settings';
-import { isPlanApproval } from '../../../shared/plan-approval';
+import { readRunSettings } from '../../../shared/workflows/workflow-run-settings';
+import { isPlanApproval } from '../../../shared/workflows/plan-approval';
 import { cachedStatement } from '../statement-cache';
 import { dbReporter } from '../db-report';
-import { RefusalError } from '../../../shared/refusal';
+import { RefusalError } from '../../../shared/error-reporting/refusal';
 
 /**
  * The `workflows` table: a set of linked tasks with its own agent, stored in

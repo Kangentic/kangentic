@@ -1,5 +1,5 @@
 import { DEFAULT_PRIORITY_CONFIG } from '../../../shared/types';
-import type { PriorityLevelName } from '../../../shared/automation-filter';
+import type { PriorityLevelName } from '../../../shared/automations/automation-filter';
 
 export type { PriorityLevelName };
 

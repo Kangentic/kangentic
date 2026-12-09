@@ -18,7 +18,7 @@ import {
 } from '../../../src/main/mobile-bridge/handlers/wire-mappers';
 import { BOARD_TASK_ARTIFACT_URL_WIRE_MAX_LENGTH, BOARD_TASK_ARTIFACTS_WIRE_MAX, parseBoardColumnWire, parseBoardTaskWire } from '@kangentic/protocol';
 import type { JsonValue } from '@kangentic/protocol';
-import { artifactDisplayName } from '../../../src/shared/task-artifacts';
+import { artifactDisplayName } from '../../../src/shared/artifacts/task-artifacts';
 import type { SuspendedBy, Swimlane, Task, TaskArtifact } from '../../../src/shared/types';
 
 function makeTask(overrides: Partial<Task> = {}): Task {

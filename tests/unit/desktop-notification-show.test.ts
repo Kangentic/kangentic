@@ -64,7 +64,7 @@ vi.mock('../../src/main/config/apply-runtime-config', () => ({ applyRuntimeConfi
 vi.mock('../../src/main/ipc/handlers/projects', () => ({ syncProjectMcpConfig: vi.fn() }));
 
 import { notificationIdentity, showDesktopNotification } from '../../src/main/ipc/handlers/system';
-import { COMMAND_TERMINAL_NOTIFICATION_TASK_ID } from '../../src/shared/notification-constants';
+import { COMMAND_TERMINAL_NOTIFICATION_TASK_ID } from '../../src/shared/notifications/notification-constants';
 import { IPC } from '../../src/shared/ipc-channels';
 import { DEFAULT_CONFIG } from '../../src/shared/types';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';

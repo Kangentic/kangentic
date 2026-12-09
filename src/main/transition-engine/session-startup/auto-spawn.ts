@@ -13,7 +13,7 @@ import { serializeCliTarget } from '../../agent/shared/cli-target';
 import { ConfigManager } from '../../config/config-manager';
 import type { BoardProfile, Swimlane, Task } from '../../../shared/types';
 import { NEVER_AUTO_SPAWN_ROLES } from '../../../shared/types';
-import { isAbortError } from '../../../shared/abort-utils';
+import { isAbortError } from '../../shared/abort-utils';
 import { isShuttingDown } from '../../shutdown-state';
 import { withTaskLock } from '../../ipc/task-lifecycle-lock';
 import { orderByColumnEntry } from '../column-capacity';

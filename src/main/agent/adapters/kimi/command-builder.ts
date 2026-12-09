@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { quoteArg } from '../../../../shared/paths';
+import { quoteArg } from '../../../shared/paths';
 import { interpolateTemplate } from '../../shared/template-utils';
 import type { PermissionMode } from '../../../../shared/types';
 import type { SpawnCommandOptions } from '../../agent-adapter';

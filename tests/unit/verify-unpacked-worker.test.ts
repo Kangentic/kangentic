@@ -24,7 +24,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { isEmbeddingRuntimeSupported } from '../../src/shared/embedding-runtime';
+import { isEmbeddingRuntimeSupported } from '../../src/shared/retrieval/embedding-runtime';
 
 const require = createRequire(import.meta.url);
 const {

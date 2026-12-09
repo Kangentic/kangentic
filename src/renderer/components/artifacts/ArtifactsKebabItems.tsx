@@ -7,7 +7,7 @@ import { KebabMenuItem } from '../KebabMenu';
 import { ArtifactPlatformLogo } from '../VendorMark';
 import { ARTIFACT_ROW_LAYOUT_CLASS, ArtifactRowContent } from './ArtifactsMenu';
 import { useArtifactAccountNames } from './useArtifactAccountNames';
-import { listArtifacts } from '../../../shared/task-artifacts';
+import { listArtifacts } from '../../../shared/artifacts/task-artifacts';
 import type { Task } from '../../../shared/types';
 
 /**

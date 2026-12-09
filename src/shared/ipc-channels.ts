@@ -159,7 +159,7 @@ export const IPC = {
    * host, at preload start. Main brokers a `MessageChannelMain`, hands one end
    * to the host and posts the other back on PTY_PORT. A terminal's keystrokes,
    * output and acks travel on that port and never through main
-   * (`src/shared/pty-port-protocol.ts`). Preload-internal: no ElectronAPI method.
+   * (`src/shared/pty/pty-port-protocol.ts`). Preload-internal: no ElectronAPI method.
    */
   PTY_PORT_REQUEST: 'pty:portRequest',
   /** Main -> renderer (`webContents.postMessage`, the port in `event.ports`): the
@@ -311,7 +311,7 @@ export const IPC = {
   WINDOW_CAPTURE_REGION: 'window:captureRegion',
 
   // Pop-out windows: detach a registered UI surface (stats, changes, browser) into its
-  // own OS-level BrowserWindow. See src/shared/pop-out.ts for the surface registry.
+  // own OS-level BrowserWindow. See src/shared/pop-out/pop-out.ts for the surface registry.
   POPOUT_OPEN: 'popOut:open',
   POPOUT_CLOSE: 'popOut:close',
   POPOUT_FOCUS: 'popOut:focus',

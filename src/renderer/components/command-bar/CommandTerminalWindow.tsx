@@ -44,16 +44,16 @@ import { findAdoptableTransientSession } from '../../stores/session-store/transi
 import { commandTerminalChangesEntityId } from '../../stores/session-store/task-changes-panel-slice';
 import { selectShellPaneOpen, selectShellPaneSession, shellPaneEntityId } from '../../stores/session-store/shell-pane-slice';
 import { ShellPane } from '../shell-pane/ShellPane';
-import { shellPopOutParams } from '../../../shared/pop-out';
+import { shellPopOutParams } from '../../../shared/pop-out/pop-out';
 import { useBoardStore } from '../../stores/board-store';
 import { useConfigStore } from '../../stores/config-store';
 import { useProjectStore } from '../../stores/project-store';
 import { useToastStore } from '../../stores/toast-store';
 import { shortcutIcon } from '../../utils/swimlane-icons';
-import { resolveProjectRoot } from '../../../shared/git-utils';
-import { isActive, requiresUserInteraction } from '../../../shared/activity-state';
-import { commandTerminalTitle } from '../../../shared/command-terminal-name';
-import { isLiveSessionStatus } from '../../../shared/session-liveness';
+import { resolveProjectRoot } from '../../../shared/git/git-utils';
+import { isActive, requiresUserInteraction } from '../../../shared/activity-engine/activity-state';
+import { commandTerminalTitle } from '../../../shared/command-terminal/command-terminal-name';
+import { isLiveSessionStatus } from '../../../shared/sessions/session-liveness';
 import { useLayerStore, windowIdsInReadingOrder } from '../../window-manager';
 import type { ManagedWindow } from '../../window-manager';
 import { runTerminalLayoutChange, terminalLayoutScopeOf } from '../../utils/terminal-layout-transition';
@@ -75,7 +75,7 @@ import { useIsAgentDrivingSession } from '../../stores/agent-drive-store';
 import { useKeybinding } from '../../hooks/useKeybinding';
 import { usePopOut } from '../../pop-out/usePopOut';
 import { closeBrowserForTask } from '../browser/close-browser';
-import { commandTerminalBrowserOwner } from '../../../shared/browser-owner';
+import { commandTerminalBrowserOwner } from '../../../shared/browser/browser-owner';
 import {
   COMMAND_TERMINAL_BROWSER_SLOT_ATTRIBUTE,
   announceCommandTerminalBrowserSlot,

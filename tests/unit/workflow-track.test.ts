@@ -6,7 +6,7 @@
  * color). Drawing is checked in the UI tier (workflows-view, workflows-board).
  */
 import { describe, it, expect } from 'vitest';
-import { boardEnds, plannedRouteSteps, routeSteps } from '../../src/shared/workflow-route';
+import { boardEnds, plannedRouteSteps, routeSteps } from '../../src/shared/workflows/workflow-route';
 import { trackStops } from '../../src/renderer/components/workflows/workflow-track';
 
 const lane = (id: string, position: number, role: 'todo' | 'done' | null, color: string | null = null) => ({

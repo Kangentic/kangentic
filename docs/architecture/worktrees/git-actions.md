@@ -4,7 +4,7 @@ title: Git actions
 description: The state behind the Changes button's badge and the Changes panel's line (what counts as not pushed, where a push goes, a fork PR's push and pull), the Done move's lost-commit count, Commit, Push, Pull from pull request and Create pull request run by Kangentic, whole-file stage, unstage and discard, which failures go to the agent and which to a toast, and how the Automation agent drafts a message.
 tags: [git, worktrees, commit, push, pull-requests]
 sources:
-  - resource: src/shared/git-work-state.ts
+  - resource: src/shared/git/git-work-state.ts
   - resource: src/main/git/work-state.ts
   - resource: src/main/git/branch-adds-nothing.ts
   - resource: src/main/git/local-only-commits.ts
@@ -25,7 +25,7 @@ and to fix a step that failed.
 ## Work state
 
 `readGitWorkDetail` (`src/main/git/work-state.ts`) reads one checkout: `git status --porcelain=v2
---branch`, two counts and the remotes. It never fetches. `src/shared/git-work-state.ts` turns the
+--branch`, two counts and the remotes. It never fetches. `src/shared/git/git-work-state.ts` turns the
 state into decisions, so the badge, the tooltip, the line and the menus cannot disagree:
 `gitWorkBadge` (a PR problem, then uncommitted files, then commits not pushed, then a green check
 for an open PR whose checks passed and that is ready to merge), `gitNextStep` (commit, pull the

@@ -1,7 +1,7 @@
 ---
 paths:
   - "src/main/pop-out/**"
-  - "src/shared/pop-out.ts"
+  - "src/shared/pop-out/pop-out.ts"
   - "src/main/index.ts"
   - "src/renderer/pop-out/**"
 ---
@@ -92,7 +92,7 @@ pop-outs, and do not conflate the two layers.
   suspend (Pause, Stop, a column that starts no agent) closes nothing, because the user may still
   be testing in those windows. A new terminal transition calls it too.
 - **Every `PopOutKind` has a shared metadata entry** in `POP_OUT_SURFACES`
-  (`src/shared/pop-out.ts`): title, default bounds/min size, `needsWebview`, and the push
+  (`src/shared/pop-out/pop-out.ts`): title, default bounds/min size, `needsWebview`, and the push
   `channels` fanned to that surface's open windows, plus optionally `resolveTitle` (a
   per-instance OS/taskbar title derived from params, read via `resolveSurfaceTitle` by both
   processes), `maxInstances` (a kind-wide window cap, enforced in
@@ -184,7 +184,7 @@ pop-outs, and do not conflate the two layers.
 
 ## Scope
 
-The pop-out window engine: `src/main/pop-out/**`, `src/shared/pop-out.ts`,
+The pop-out window engine: `src/main/pop-out/**`, `src/shared/pop-out/pop-out.ts`,
 `src/renderer/pop-out/**`, and the pop-out-specific edits to `src/main/index.ts`
 (`createWindow()`'s `configure()` call and the main-window `close` and `closed` handlers). Does not cover the
 in-app DOM window manager (`src/renderer/window-manager/`), which is a separate, unrelated system.

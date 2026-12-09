@@ -31,7 +31,7 @@ sources:
   - resource: src/main/agent/adapters/qwen-code/trust-manager.ts
   - resource: src/main/agent/adapters/grok/trust-manager.ts
   - resource: src/main/agent/adapters/antigravity/trust-manager.ts
-  - resource: src/shared/mcp-tool-manifest.ts
+  - resource: src/renderer/components/settings/mcp-tool-manifest.ts
     title: MCP_TOOL_MANIFEST
 ---
 # How the MCP server works

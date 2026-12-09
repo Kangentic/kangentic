@@ -14,8 +14,8 @@ import {
   registerSourceUrlParser,
 } from '../../shared';
 import { isNoAnswerStatus, networkCode } from '../../shared/network-error';
-import type { ParsedIssueLink } from '../../../../shared/issue-reference';
-import { RefusalError } from '../../../../shared/refusal';
+import type { ParsedIssueLink } from '../../../../shared/issue-links/issue-reference';
+import { RefusalError } from '../../../../shared/error-reporting/refusal';
 import { LinearClient, NOT_CONNECTED_MESSAGE } from './client';
 import { LinearError } from './linear-error';
 import { mapLinearIssues, stateOrderByIdFrom } from './mapper';

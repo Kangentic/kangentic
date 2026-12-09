@@ -579,7 +579,7 @@ function startedAfterCrash(appStartTime: unknown, crashTime: Date | undefined): 
  * whichever of our own processes triggered the scan, so on a foreign dump both
  * describe the wrong process), the dump's own Crashpad annotations, which the
  * SDK read out of that process's memory, and the breadcrumbs. The breadcrumb
- * policy (src/shared/sentry-breadcrumbs.ts) keeps the `SHELL_EXEC` command line
+ * policy (src/shared/error-reporting/sentry-breadcrumbs.ts) keeps the `SHELL_EXEC` command line
  * out of the trail, but Node's child_process breadcrumb still carries the
  * spawned file's name, and a dump found at startup can carry an older build's
  * unfiltered trail, so either can name exactly the program the `module` tag
@@ -673,7 +673,7 @@ export function restoreOwnRendererProcessTag(event: ErrorEvent): void {
  * the page's memory; the caller strips that attachment. What stays is enough to
  * see whether guests crash and why: the exit reason and code
  * (`contexts.electron.details`), the versions, the OS, and our own scope.
- * Breadcrumbs stay because the breadcrumb policy (src/shared/sentry-breadcrumbs.ts)
+ * Breadcrumbs stay because the breadcrumb policy (src/shared/error-reporting/sentry-breadcrumbs.ts)
  * already drops every guest URL from them.
  */
 export function toBrowserGuestCrashWarning(event: ErrorEvent): ErrorEvent {

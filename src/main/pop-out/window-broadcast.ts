@@ -4,7 +4,7 @@ import { popOutWindowManager } from './pop-out-window-manager';
 
 /**
  * Fan a main -> renderer push to the main window AND every open pop-out window whose
- * surface declared `channel` in its fan-out list (src/shared/pop-out.ts). Guards every
+ * surface declared `channel` in its fan-out list (src/shared/pop-out/pop-out.ts). Guards every
  * destroyed target, mirrors once into the IPC traffic recorder (mirroring the existing
  * sendToRenderer chokepoint in mcp-project-context.ts), and never throws.
  *

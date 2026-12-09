@@ -4,7 +4,7 @@ import { cancelVerdictRepollsForTask } from './pr-linking';
 import { holdsPRIdentity, type PRIdentityColumn } from './pr-identity';
 import type { TaskRepository } from '../db/repositories/task-repository';
 import type { Task } from '../../shared/types';
-import { NO_PR_HEAD } from '../../shared/git-work-state';
+import { NO_PR_HEAD } from '../../shared/git/git-work-state';
 import type { IpcContext } from '../ipc/ipc-context';
 
 /**

@@ -11,7 +11,7 @@ import {
   detectConflicts,
   effectiveCombo,
   type KeyGroup,
-} from '../../../../shared/keybindings';
+} from '../../../../shared/keybindings/keybindings';
 import { IS_MAC } from '../../../utils/keybindings';
 import { useScopedUpdate } from '../shared';
 import { SettingsCard } from '../settings-card';

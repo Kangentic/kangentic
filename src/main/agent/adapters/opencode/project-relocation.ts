@@ -1,6 +1,6 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { replacePathPrefix, toForwardSlash } from '../../../../shared/paths';
+import { replacePathPrefix, toForwardSlash } from '../../../shared/paths';
 import { loadBetterSqlite3, openCodeDbPath } from './session-history-parser';
 import { writeTransaction } from '../../../db/transaction';
 

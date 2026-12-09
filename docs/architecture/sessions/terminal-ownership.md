@@ -24,13 +24,13 @@ sources:
   - resource: src/renderer/utils/terminal-links/register-terminal-links.ts
   - resource: src/main/terminal-links/resolve-link-path.ts
   - resource: src/main/terminal-links/link-path-service.ts
-  - resource: src/shared/ansi-strip.ts
-  - resource: src/shared/hyperlink-env.ts
-  - resource: src/shared/terminal-link-limits.ts
+  - resource: src/shared/terminal/ansi-strip.ts
+  - resource: src/main/pty/hyperlink-env.ts
+  - resource: src/shared/terminal/terminal-link-limits.ts
   - resource: src/renderer/hooks/useTerminalFileDrop.ts
-  - resource: src/shared/terminal-paste.ts
+  - resource: src/shared/terminal/terminal-paste.ts
   - resource: src/main/pty/write-queue.ts
-  - resource: src/shared/external-url.ts
+  - resource: src/shared/browser/external-url.ts
     title: TERMINAL_LINK_SCHEMES
 ---
 # Terminal ownership and clipboard
@@ -90,8 +90,8 @@ sources:
 Terminal paste operations use xterm.js's built-in `terminal.paste()` method, which brackets the text (`ESC[200~ ... ESC[201~`) exactly when the foreground app enabled mode 2004 and leaves it plain otherwise. The paste path is unified:
 
 - **Ctrl+V / Cmd+V** - intercepted by a custom key handler, reads clipboard, calls `terminal.paste()`
-- **Ctrl+V with a clipboard image** - the image is saved to a temp PNG by the main process (`clipboard:readImage`) and its shell-quoted path goes through the same `terminal.paste()`; what is pasted (the bare path, or the adapter's fallback template) comes from the agent's `PastedImageCapability` (`resolveImagePasteText` in `src/shared/terminal-paste.ts`)
-- **File drop** - `useTerminalFileDrop` delivers every dropped path through `useTerminal`'s `paste` handle, one `terminal.paste()` per file so each path is its own packet under bracketed-paste mode; never a raw `sessions.write`. The path conversion, quoting, image text and packet split are `src/shared/terminal-paste.ts`, which main's paste of a phone's upload shares, so a phone's file reaches the agent as a dropped one does. A drop onto a terminal whose agent is at a permission prompt (`sessionActivity` is `permission`) pastes nothing and shows a "File not sent" toast, because the prompt would take the path as its answer, and Claude Code was seen keeping bracketed paste on there. The state is read again after any PNG copy below, so a prompt that opens during that wait refuses the drop too. An image in a format the agent cannot attach from a path (`needsImageNormalization`) is first re-encoded as PNG in the renderer (`encodeImageFileAsPng`, Chromium's decoder) and saved by main through `clipboard:saveImage`, and the copy's path is what gets pasted
+- **Ctrl+V with a clipboard image** - the image is saved to a temp PNG by the main process (`clipboard:readImage`) and its shell-quoted path goes through the same `terminal.paste()`; what is pasted (the bare path, or the adapter's fallback template) comes from the agent's `PastedImageCapability` (`resolveImagePasteText` in `src/shared/terminal/terminal-paste.ts`)
+- **File drop** - `useTerminalFileDrop` delivers every dropped path through `useTerminal`'s `paste` handle, one `terminal.paste()` per file so each path is its own packet under bracketed-paste mode; never a raw `sessions.write`. The path conversion, quoting, image text and packet split are `src/shared/terminal/terminal-paste.ts`, which main's paste of a phone's upload shares, so a phone's file reaches the agent as a dropped one does. A drop onto a terminal whose agent is at a permission prompt (`sessionActivity` is `permission`) pastes nothing and shows a "File not sent" toast, because the prompt would take the path as its answer, and Claude Code was seen keeping bracketed paste on there. The state is read again after any PNG copy below, so a prompt that opens during that wait refuses the drop too. An image in a format the agent cannot attach from a path (`needsImageNormalization`) is first re-encoded as PNG in the renderer (`encodeImageFileAsPng`, Chromium's decoder) and saved by main through `clipboard:saveImage`, and the copy's path is what gets pasted
 - **Context menu paste** - follows the same clipboard-read-then-paste path
 - **A paste from main** - main has no xterm to ask, so it keeps its own copy of mode 2004, reported by the pty host as `pasteMode` (`SessionManager.bracketedPasteMode`, null until reported). A phone's upload paste writes nothing while that copy reads off, because a dialog may have focus then. It also writes nothing while the activity engine holds the session at a permission prompt (`SessionManager.permissionPromptOpen`), since Claude Code was seen with an approval open and the mode still on
 - **Built-in xterm paste suppressed** - a `paste` event listener on the xterm helper textarea prevents the browser's native paste from double-sending text through xterm's `onData` handler
@@ -126,7 +126,7 @@ echoes can carry one - so activation is gated rather than handed to the OS direc
 installs a `linkHandler` (`src/renderer/utils/terminal-link-handler.ts`) that opens only on a click
 the link gesture accepts (a plain click, or Ctrl click, Cmd on a Mac, where Ctrl+click is a right
 click), checks the URL against `TERMINAL_LINK_SCHEMES` (`http:` / `https:` only, no `mailto:`)
-from `src/shared/external-url.ts`, and routes an allowed URL to the browser that click names (see
+from `src/shared/browser/external-url.ts`, and routes an allowed URL to the browser that click names (see
 Terminal links below); anything else is dropped with a warning. Supplying this handler also replaces
 xterm's built-in fallback, which would otherwise show a native `confirm()` dialog and then open the
 URL in a bare, chrome-less `window.open()` window. The handler deliberately leaves

@@ -17,7 +17,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { loadMockElectronApi, plain } from './helpers/load-mock-electron-api';
-import { WORKFLOW_REFUSALS } from '../../src/shared/workflow-refusals';
+import { WORKFLOW_REFUSALS } from '../../src/shared/workflows/workflow-refusals';
 
 interface BacklogItem {
   id: string;

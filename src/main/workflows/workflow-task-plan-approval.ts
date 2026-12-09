@@ -1,6 +1,6 @@
 import type { PlanApproval, Task, TaskPlanApproval } from '../../shared/types';
-import { WORKFLOW_REFUSALS } from '../../shared/workflow-refusals';
-import { normalizeTaskPlanApproval } from '../../shared/plan-approval';
+import { WORKFLOW_REFUSALS } from '../../shared/workflows/workflow-refusals';
+import { normalizeTaskPlanApproval } from '../../shared/workflows/plan-approval';
 import { getExistingProjectDb, getProjectDb } from '../db/database';
 import { TaskRepository } from '../db/repositories/task-repository';
 import { SwimlaneRepository } from '../db/repositories/swimlane-repository';

@@ -15,7 +15,7 @@ import { IdentityReadError, type AccountIdentity, type FolderAccountSupport } fr
 import type { AgentAdapter } from '../../src/main/agent/agent-adapter';
 import { runGlobalMigrations } from '../../src/main/db/migrations/global-schema';
 import { AgentAccountRepository } from '../../src/main/db/repositories/agent-account-repository';
-import type { AgentAccount } from '../../src/shared/agent-accounts';
+import type { AgentAccount } from '../../src/shared/agent/agent-accounts';
 import type { RateLimitWindow } from '../../src/shared/types';
 
 const AGENT = 'test-agent';

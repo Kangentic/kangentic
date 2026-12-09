@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { RefusalError } from '../../../../shared/refusal';
+import { RefusalError } from '../../../../shared/error-reporting/refusal';
 import { findVaultRoot, isDirectory } from './vault';
 
 /**

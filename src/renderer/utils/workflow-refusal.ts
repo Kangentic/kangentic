@@ -1,7 +1,7 @@
 import { i18n } from '@lingui/core';
 import { msg } from '@lingui/core/runtime-macro';
 import type { Swimlane, SwimlaneRole, Task } from '../../shared/types';
-import { isStoppedOnBoard } from '../../shared/workflow-lock';
+import { isStoppedOnBoard } from '../../shared/workflows/workflow-lock';
 import { useProjectStore } from '../stores/project-store';
 import { useSessionStore } from '../stores/session-store';
 import { useToastStore } from '../stores/toast-store';

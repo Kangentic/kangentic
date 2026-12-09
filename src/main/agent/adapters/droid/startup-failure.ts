@@ -1,5 +1,5 @@
 import { identifyLoginFailure } from '../../shared/user-setup-failure';
-import type { UserSetupMatch } from '../../../../shared/user-configuration-error';
+import type { UserSetupMatch } from '../../../../shared/error-reporting/user-configuration-error';
 
 /**
  * Droid's own words, read out of the 0.218.0 binary. Its settings errors are not

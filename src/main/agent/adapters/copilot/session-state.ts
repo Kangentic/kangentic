@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { resolveProjectRoot } from '../../../../shared/git-utils';
+import { resolveProjectRoot } from '../../../../shared/git/git-utils';
 import { copilotHomeDir } from './copilot-home';
 import type { CliPlace } from '../../shared/cli-target';
 

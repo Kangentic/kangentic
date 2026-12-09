@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { LoaderCircle, Sparkles } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
-import { namingAgentReady } from '../../shared/answer-agent';
+import { namingAgentReady } from '../../shared/retrieval/answer-agent';
 import { useConfigStore } from '../stores/config-store';
 import { useProjectStore } from '../stores/project-store';
 import { useToastStore } from '../stores/toast-store';

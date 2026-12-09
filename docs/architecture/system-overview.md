@@ -13,9 +13,9 @@ sources:
   - resource: src/main/transition-engine/column-strategy.ts
   - resource: src/main/transition-engine/transition-engine.ts
   - resource: src/main/automations/automation-registry.ts
-  - resource: src/shared/automation-manifest.ts
+  - resource: src/shared/automations/automation-manifest.ts
     title: AUTOMATION_MANIFEST
-  - resource: src/shared/task-template-vars.ts
+  - resource: src/shared/templates/task-template-vars.ts
     title: Task template variable catalog
   - resource: src/main/pty/session-manager.ts
   - resource: src/main/pty/session-queue.ts
@@ -216,7 +216,7 @@ outside the task lock, one pass per task, and a Move to column row in it moves t
 
 Each type is an adapter under `src/main/automations/adapters/`, registered in
 `automation-registry.ts` and declared once in `AUTOMATION_MANIFEST`
-(`src/shared/automation-manifest.ts`), which the renderer reads for the picker, the dialog's
+(`src/shared/automations/automation-manifest.ts`), which the renderer reads for the picker, the dialog's
 fields, and the row sentence. The engine dispatches through the registry, so a new type is one
 folder and one manifest entry. See `.claude/rules/automation-adapters.md` for the contract.
 
@@ -241,7 +241,7 @@ paths, and the legacy-action migration alike, so a hand-written file that predat
 opens. Neither alias is written back. See
 [Configuration cascade](../settings/cascade.md#column-automations).
 
-Template variables available: `{{title}}`, `{{description}}`, `{{task_xml}}`, `{{workflow_xml}}` (a workflow task's `<workflow>` block, empty for any other task), `{{taskId}}`, `{{taskNumber}}`, `{{projectPath}}`, `{{projectName}}`, `{{worktreePath}}`, `{{branchName}}`, `{{baseBranch}}`, `{{prUrl}}`, `{{prNumber}}`, `{{prState}}`, `{{issueKey}}`, `{{issueUrl}}`, `{{labels}}`, `{{attachments}}`, `{{artifacts}}`, `{{port}}`, plus `{{column}}`, `{{fromColumn}}`, `{{toColumn}}`, `{{trigger}}` and `{{agentReply}}` in a column automation, where there is a move to read them from. A workflow agent's first message (Settings > Workflows) has no task: it offers `{{projectName}}`, `{{projectPath}}` and `{{baseBranch}}`, plus its own `{{columns}}` (for its board and every other board its tasks are on or its agent was granted: what each column runs, its purpose, whether only a person moves a card out of it, how recent tasks went through it, and its Wait clause) and `{{brief_xml}}` (what the workflow was made from). One declaration (`src/shared/task-template-vars.ts`) drives the `auto_command` field, the `spawn_agent` promptTemplate, and the Automation section's "Template variable" picker, which lists each variable with its description - see [Transition Engine](automations/transition-engine.md#template-variables).
+Template variables available: `{{title}}`, `{{description}}`, `{{task_xml}}`, `{{workflow_xml}}` (a workflow task's `<workflow>` block, empty for any other task), `{{taskId}}`, `{{taskNumber}}`, `{{projectPath}}`, `{{projectName}}`, `{{worktreePath}}`, `{{branchName}}`, `{{baseBranch}}`, `{{prUrl}}`, `{{prNumber}}`, `{{prState}}`, `{{issueKey}}`, `{{issueUrl}}`, `{{labels}}`, `{{attachments}}`, `{{artifacts}}`, `{{port}}`, plus `{{column}}`, `{{fromColumn}}`, `{{toColumn}}`, `{{trigger}}` and `{{agentReply}}` in a column automation, where there is a move to read them from. A workflow agent's first message (Settings > Workflows) has no task: it offers `{{projectName}}`, `{{projectPath}}` and `{{baseBranch}}`, plus its own `{{columns}}` (for its board and every other board its tasks are on or its agent was granted: what each column runs, its purpose, whether only a person moves a card out of it, how recent tasks went through it, and its Wait clause) and `{{brief_xml}}` (what the workflow was made from). One declaration (`src/shared/templates/task-template-vars.ts`) drives the `auto_command` field, the `spawn_agent` promptTemplate, and the Automation section's "Template variable" picker, which lists each variable with its description - see [Transition Engine](automations/transition-engine.md#template-variables).
 
 ## PTY Session Manager
 
@@ -403,7 +403,7 @@ src/main/automations/
   column-message.ts         # which row is the column's message, for the profile overlay
 ```
 
-The manifest (`src/shared/automation-manifest.ts`) is renderer-safe and holds each type's label,
+The manifest (`src/shared/automations/automation-manifest.ts`) is renderer-safe and holds each type's label,
 description, icon name, `needs`, fields, timeout and retry policy.
 `tests/unit/automation-adapter-parity.test.ts` fails if the registry and the manifest disagree.
 

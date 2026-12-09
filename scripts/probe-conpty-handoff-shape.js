@@ -48,7 +48,7 @@ function buildHelpers() {
         "export { AgentOutputTracker } from './src/main/pty/lifecycle/agent-output-tracker';",
         "export { findSpawnHandoffClear, hasPrintableOutput } from './src/main/pty/buffer/spawn-handoff';",
         "export { buildTypedLaunch } from './src/main/pty/spawn/typed-launch';",
-        "export { quoteArg } from './src/shared/paths';",
+        "export { quoteArg } from './src/main/shared/paths';",
       ].join('\n'),
       resolveDir: repoRoot,
       loader: 'ts',

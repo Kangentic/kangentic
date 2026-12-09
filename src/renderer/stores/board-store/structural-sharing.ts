@@ -1,5 +1,5 @@
 import type { Task, Swimlane } from '../../../shared/types';
-import { taskFilterToJson } from '../../../shared/automation-filter';
+import { taskFilterToJson } from '../../../shared/automations/automation-filter';
 
 /**
  * Reuse the previous object reference for every element whose field-by-field

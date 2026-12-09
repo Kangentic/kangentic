@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import type { UserMessageRead } from '../../shared/final-line-match';
+import type { UserMessageRead } from '../../shared/automations/final-line-match';
 import { recordKangenticTypedInProject } from '../automations/turn-end/typed-message-ledger';
 import type {
   Task,
@@ -22,7 +22,7 @@ import type {
 } from '../../shared/types';
 import { runAutomations, SENT_WITH_THE_MOVE, type AgentStartReport, type AutomationRunSummary, type ConditionCheckResult, type JoinedCondition } from '../automations/automation-runner';
 import { applyParkedRevision } from '../automations/sent-message-runs';
-import { automationNeedsAgent, canTaskRunAutomations } from '../../shared/automation-manifest';
+import { automationNeedsAgent, canTaskRunAutomations } from '../../shared/automations/automation-manifest';
 import { englishText } from '../../shared/i18n/english';
 import type { AutomationContext, PendingPrompt } from '../automations/shared/automation-adapter';
 import type { ConditionCheckCall, ConditionCheckLimits, ConditionCheckOutcome } from '../automations/condition-check/condition-check';
@@ -30,7 +30,7 @@ import type { ConditionPromptInput } from '../automations/condition-check/condit
 import type { AutomationRepository } from '../db/repositories/automation-repository';
 import type { AutomationRunRepository, RunConditionAnswer } from '../db/repositories/automation-run-repository';
 import { interpolateTaskTemplate } from '../agent/shared/template-utils';
-import { DEFAULT_SPAWN_PROMPT_TEMPLATE } from '../../shared/task-template-vars';
+import { DEFAULT_SPAWN_PROMPT_TEMPLATE } from '../../shared/templates/task-template-vars';
 import { readWorkflowPromptFacts } from '../workflows/workflow-prompt-facts';
 import { SessionManager } from '../pty/session-manager';
 import { releaseCommandHold } from '../pty/lifecycle/adapter-lifecycle';

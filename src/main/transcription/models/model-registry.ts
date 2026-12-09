@@ -1,5 +1,5 @@
-import { COHERE_TRANSCRIBE_LANGUAGE_CODES, MULTILINGUAL_LANGUAGE_CODES, PARAKEET_V3_LANGUAGE_CODES } from '../../../shared/dictation-languages';
-import type { ModelLicenseId } from '../../../shared/model-licenses';
+import { COHERE_TRANSCRIBE_LANGUAGE_CODES, MULTILINGUAL_LANGUAGE_CODES, PARAKEET_V3_LANGUAGE_CODES } from '../../../shared/dictation/dictation-languages';
+import type { ModelLicenseId } from '../../../shared/dictation/model-licenses';
 import type { DictationAccuracyLabel, DictationModelEngineKind } from '../../../shared/types';
 
 /** A single downloadable model file. `file` is its on-disk name under the
@@ -540,7 +540,7 @@ const WHISPER_SMALL_MULTI: ModelDef = {
 
 // Order breaks ties in the dropdowns, which sort by accuracy rank. Which model
 // a machine gets by default lives in the shared preset table
-// (`src/shared/dictation-presets.ts`), not here.
+// (`src/shared/dictation/dictation-presets.ts`), not here.
 export const MODELS: readonly ModelDef[] = [
   COHERE_TRANSCRIBE,
   PARAKEET_TDT_06B_V3,

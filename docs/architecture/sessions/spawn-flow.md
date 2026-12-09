@@ -11,15 +11,15 @@ sources:
   - resource: src/main/pty/session-manager.ts
   - resource: src/main/pty/session-queue.ts
   - resource: src/main/transition-engine/session-isolation.ts
-  - resource: src/shared/task-description-limit.ts
+  - resource: src/shared/board/task-description-limit.ts
   - resource: src/main/pty/spawn/typed-launch.ts
   - resource: src/main/pty/spawn/pty-spawn.ts
   - resource: src/main/pty/spawn/agent-start-refused.ts
   - resource: src/main/transition-engine/agent-cwd.ts
   - resource: src/main/pty/lifecycle/session-spawn-flow.ts
   - resource: src/main/transition-engine/resume-prompt-delivery.ts
-  - resource: src/shared/session-track.ts
-  - resource: src/shared/abort-utils.ts
+  - resource: src/shared/sessions/session-track.ts
+  - resource: src/main/shared/abort-utils.ts
   - resource: src/main/ipc/handlers/session-resume-controllers.ts
   - resource: src/main/ipc/handlers/task-move.ts
   - resource: src/main/transition-engine/session-startup/auto-spawn.ts
@@ -197,7 +197,7 @@ for a process, and 8,191 through cmd.exe, whether cmd.exe is the shell or a `.cm
 runs the agent. `commandLineLimit` (`src/main/pty/spawn/typed-launch.ts`) is the one answer. Linux
 limits one argument to 131,072 bytes, on its own and in a WSL distro (`launchRunsOnLinux`), which a
 description under the limit cannot reach and an imported one can. macOS has no limit per argument.
-`TASK_DESCRIPTION_MAX_LENGTH` (`src/shared/task-description-limit.ts`, 27,500) is set so a task at
+`TASK_DESCRIPTION_MAX_LENGTH` (`src/shared/board/task-description-limit.ts`, 27,500) is set so a task at
 the limit fits a native program or an npm `.ps1` or sh sibling. It covers MCP, the New Task dialog
 and the task window. `task-crud.ts` refuses a save that goes past it or grows a description already
 over it, so a longer older task keeps its other edits. A board import has no limit, and takes the
@@ -302,7 +302,7 @@ A task can run on multiple parallel, independently-resumable sessions. Two ortho
 - **`session_target`** (`main` | `isolated`, default `main`) - which session track a task runs on. `main` is the task's shared main conversation (resumed as the task moves between normal columns); `isolated` is this column's own separate, context-isolated session, keyed by the swimlane id. Resolved by `resolveSessionTarget` / `resolveIsolatedSwimlaneId`; the discriminator is `sessions.isolated_swimlane_id` (`NULL` = main, swimlane id = isolated).
 - **`session_spawn_strategy`** (`create_or_resume` | `always_spawn_new`, default `create_or_resume`) - what to do with that track on entry. `create_or_resume` resumes the track's session if one exists, else spawns it; `always_spawn_new` always spawns fresh, retiring the prior session for that `(task, target)`. Read by `resolveForceFresh`, which is a plain comparison for any stored column: the DB column is `NOT NULL DEFAULT 'create_or_resume'` and `SwimlaneRepository.create` writes a concrete string, so the context-aware fallback in that function never evaluates for a real lane and survives only for a partial object.
 
-  **"Isolated means a fresh pass each entry" is enforced by the WRITERS, not the resolver.** The two interactive writers pair the fields through one shared rule, `snapSpawnStrategyToTarget` (`src/shared/session-track.ts`): moving a column to `isolated` carries its strategy to `always_spawn_new`, and back to `main` returns it to `create_or_resume`, in both cases only when the strategy still sits at the outgoing track's default, so a deliberate pairing survives. The Column Manager's conversation control and the MCP `create_column` / `update_column` handlers both call it, which is what keeps an agent-created review column identical to a hand-made one. The `kangentic.json` sync does NOT pair them: `apply-config.ts` applies each key as written. An app-written file always carries both, since `build-config.ts` emits both whenever either is non-default, but a hand-edited one naming only `sessionTarget: isolated` lands as `isolated` + `create_or_resume`.
+  **"Isolated means a fresh pass each entry" is enforced by the WRITERS, not the resolver.** The two interactive writers pair the fields through one shared rule, `snapSpawnStrategyToTarget` (`src/shared/sessions/session-track.ts`): moving a column to `isolated` carries its strategy to `always_spawn_new`, and back to `main` returns it to `create_or_resume`, in both cases only when the strategy still sits at the outgoing track's default, so a deliberate pairing survives. The Column Manager's conversation control and the MCP `create_column` / `update_column` handlers both call it, which is what keeps an agent-created review column identical to a hand-made one. The `kangentic.json` sync does NOT pair them: `apply-config.ts` applies each key as written. An app-written file always carries both, since `build-config.ts` emits both whenever either is non-default, but a hand-edited one naming only `sessionTarget: isolated` lands as `isolated` + `create_or_resume`.
 
 The four combinations:
 
@@ -352,7 +352,7 @@ When a task moves rapidly between columns (e.g. drag-and-drop corrections), spaw
 4. At each async boundary (CLI detection, worktree creation, PTY spawn), the signal is checked via `signal?.throwIfAborted()`
 5. If aborted, the spawn stops immediately - no PTY process is created
 
-The `isAbortError()` utility in `src/shared/abort-utils.ts` provides a type guard for distinguishing abort errors from real errors in catch blocks.
+The `isAbortError()` utility in `src/main/shared/abort-utils.ts` provides a type guard for distinguishing abort errors from real errors in catch blocks.
 
 A phone Resume of a paused task (`start-session` through `resumeTaskSession`) is a `SESSION_RESUME` in every respect, including the abort: it cancels an in-flight resume for the task exactly as a second desktop Resume click does, by decision, so the phone mirrors the desktop. A resume the task's row already refuses (To Do, Done, archived) cancels nothing: `resumeRefusalBeforeLock` rejects it before the abort. The one difference is how a failure shows. The desktop's invoke rejects and the renderer toasts it. The phone was answered on acceptance, so its `startTaskSession` passes an `onFailed` hook that sends the desktop spawn-blocked notice for a worktree or engine failure, as a failed phone Start does. A cancelled resume cleans up no session state, for the reason `autoSpawnForTask`'s abort gives below, and each canceller settles the task under its own lock. It used to call `removeByTaskId`, which dropped the task's paused row while the newer resume was still in its git phase: a paired phone's feed on that row ended with no `successorSessionId`, and a Pause that cancelled the resume lost the row it meant to keep.
 

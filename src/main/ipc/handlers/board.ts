@@ -9,7 +9,7 @@ import { runWithProjectLogContext } from '../../diagnostics/project-log-context'
 import { refreshPlanApprovals } from '../../plan-approval/plan-approval-writer';
 import type { AutomationRunAgainResult, BoardProfile, ShortcutConfig } from '../../../shared/types';
 import type { IpcContext } from '../ipc-context';
-import { RefusalError } from '../../../shared/refusal';
+import { RefusalError } from '../../../shared/error-reporting/refusal';
 
 /** Schedule the write-back to kangentic.json, which creates the file when the project has none. */
 function triggerWriteBack(context: IpcContext): void {

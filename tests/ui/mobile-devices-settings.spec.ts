@@ -37,7 +37,7 @@
  * webServer can never reach.
  *
  * These literals are hard-coded rather than imported from
- * src/shared/relay.ts, since playwright.config.ts sets no `define` and
+ * src/shared/mobile-bridge/relay.ts, since playwright.config.ts sets no `define` and
  * importing a runtime export from that module into a .spec.ts throws at
  * module load.
  *

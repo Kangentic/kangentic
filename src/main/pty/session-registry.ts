@@ -11,14 +11,14 @@ import type {
   StoredCliTarget,
   StreamOutputParser,
 } from '../../shared/types';
-import { isLiveSessionStatus } from '../../shared/session-liveness';
+import { isLiveSessionStatus } from '../../shared/sessions/session-liveness';
 import { EventType, IdleReason, PromptReason } from '../../shared/types';
 import type { LaunchStartPath, OpeningPromptDelivery, ResumeEvidenceSummary, SessionEvent, SessionIdCreationOutcome, ShellPaneOwner, StartBlockedReason, SuspendedBy } from '../../shared/types';
 import type { LaunchOutputClass } from './launch-output-class';
-import type { AgentAccountKind } from '../../shared/agent-accounts';
+import type { AgentAccountKind } from '../../shared/agent/agent-accounts';
 import type { AgentProcessPresence } from './host/agent-process-presence';
 import type { TypedLaunchRoute } from './spawn/typed-launch';
-import { isShellPaneSession } from '../../shared/session-owner';
+import { isShellPaneSession } from '../../shared/sessions/session-owner';
 
 /** The first sign that an agent ran (`ManagedSession.agentRanBy`). */
 export type AgentRanSignal = 'alt_screen' | 'hook' | 'synthetic_event' | 'session_id';
@@ -83,12 +83,12 @@ export interface ManagedSession {
   transient: boolean;
   /**
    * Set on a workflow's own agent, a transient session that is no Command
-   * Terminal (src/shared/session-owner.ts). Its `taskId` is the workflow's id.
+   * Terminal (src/shared/sessions/session-owner.ts). Its `taskId` is the workflow's id.
    */
   workflowId?: string | null;
   /**
    * Set on a shell pane (#1302), a transient session that runs no agent and is
-   * no Command Terminal (src/shared/session-owner.ts). Its `taskId` is its own.
+   * no Command Terminal (src/shared/sessions/session-owner.ts). Its `taskId` is its own.
    */
   shellFor?: ShellPaneOwner | null;
   /**
@@ -101,7 +101,7 @@ export interface ManagedSession {
    * The Agent Monitor, the window title bar and the phone all NAME a terminal by
    * it. Deriving an ordinal instead (say, by startedAt) produces a number that
    * disagrees with the window as soon as a terminal is closed and its slot
-   * reused. See src/shared/command-terminal-name.ts.
+   * reused. See src/shared/command-terminal/command-terminal-name.ts.
    */
   commandTerminalSlot?: string | null;
   /**

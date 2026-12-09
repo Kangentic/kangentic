@@ -3,7 +3,7 @@ import { createChokepointReporter } from '../../analytics/handled-report';
 import { getOpenProjectDb } from '../../db/database';
 import { SessionRepository } from '../../db/repositories/session-repository';
 import type { TranscriptAnchor } from '../../agent/shared/transcript-anchor';
-import type { UserMessageRead } from '../../../shared/final-line-match';
+import type { UserMessageRead } from '../../../shared/automations/final-line-match';
 import { readUserMessagesInTurn } from './final-reply-reader';
 
 /**

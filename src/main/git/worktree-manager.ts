@@ -1,10 +1,10 @@
 import path from 'node:path';
 import fs from 'node:fs';
 import os from 'node:os';
-import { slugify, computeAutoBranchName, hasAutoBranchShape } from '../../shared/slugify';
+import { slugify, computeAutoBranchName, hasAutoBranchShape } from '../../shared/utils/slugify';
 import type { GitBranchChoice, WorktreeSkipReason } from '../../shared/types';
-import { taskUsesWorktree, storedWorktreeChoice } from '../../shared/worktree-choice';
-import { describeWorktreePathLengthCause } from '../../shared/windows-path-budget';
+import { taskUsesWorktree, storedWorktreeChoice } from '../../shared/git/worktree-choice';
+import { describeWorktreePathLengthCause } from './windows-path-budget';
 import { GitUserStateError, StaleWorktreeDirectoryError, WorktreeSetupScriptError, isRepositoryStateRefusal } from './worktree-errors';
 import { worktreesRootFor, taskWorktreeFolderFor, taskWorktreePathFor } from './task-worktree-folder';
 import { abortWorktreeSetup, isWorktreeCreationInFlight, waitForWorktreeCreation } from './worktree-creation-registry';
@@ -643,7 +643,7 @@ function gitTimeoutWithin(timeoutMs: number, deadline: number | undefined): numb
 /**
  * Compact holder summary for the removal's warn-level log line. The local log
  * file keeps it. Sentry never does: `[WORKTREE]` is not a breadcrumb tag
- * (src/shared/sentry-breadcrumbs.ts), because the line carries the worktree
+ * (src/shared/error-reporting/sentry-breadcrumbs.ts), because the line carries the worktree
  * path and each holder's command line.
  */
 function formatHolderLog(holders: readonly WorktreeHolder[]): string {

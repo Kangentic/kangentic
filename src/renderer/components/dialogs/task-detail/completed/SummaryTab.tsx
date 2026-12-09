@@ -11,7 +11,7 @@ import { openKnowledgeGraphSettings } from '../../../knowledge-graph/open-knowle
 import { sourceRequirements } from '../../../settings/tabs/index-sources';
 import { knowledgeGraphOn, knowledgeGraphSupported } from '../../../../lib/knowledge-graph-support';
 import { useConfigStore } from '../../../../stores/config-store';
-import { agentJobChoice, answerSetupGap } from '../../../../../shared/answer-agent';
+import { agentJobChoice, answerSetupGap } from '../../../../../shared/retrieval/answer-agent';
 import { formatSpan, formatSpanCompact } from '../../../../utils/format-session';
 import { formatDateTime, formatMonthDayTime, formatTimeAgo } from '../../../../lib/datetime';
 import { ColumnPill, elapsedMsOf, LinkButton, OPENS_CONVERSATION_DETAIL, ReportCard } from './report-parts';

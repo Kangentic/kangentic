@@ -21,8 +21,8 @@ import {
   prerequisiteToCheckCli,
   registerSourceUrlParser,
 } from '../../shared';
-import type { ParsedIssueLink } from '../../../../shared/issue-reference';
-import { RefusalError, SignInRefusedError } from '../../../../shared/refusal';
+import type { ParsedIssueLink } from '../../../../shared/issue-links/issue-reference';
+import { RefusalError, SignInRefusedError } from '../../../../shared/error-reporting/refusal';
 import { isNoAnswerStatus, networkCode } from '../../shared/network-error';
 import { JiraClient, JiraHttpError, type JiraCommentRaw, type JiraPage } from './client';
 import { isJiraSignInAvailable } from './constants';

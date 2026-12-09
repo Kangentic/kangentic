@@ -45,7 +45,7 @@ import {
 import { availableGranularities, DEFAULT_GRANULARITY, resolveClustering } from './active-clustering';
 import { availableColorModes } from './color-mode-availability';
 import { answerFocusIndices } from './answer-focus';
-import { answerSetupGap, codeIndexOn, resolveAnswerAgent } from '../../../shared/answer-agent';
+import { answerSetupGap, codeIndexOn, resolveAnswerAgent } from '../../../shared/retrieval/answer-agent';
 import { knowledgeGraphSupported } from '../../lib/knowledge-graph-support';
 import { Tooltip } from '../Tooltip';
 import type { KnowledgeGraphGranularity, KnowledgeGraphRelatedTask } from '../../../shared/types';

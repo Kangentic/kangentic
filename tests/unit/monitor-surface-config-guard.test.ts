@@ -102,7 +102,7 @@ vi.mock('../../src/renderer/pop-out/roots/PopOutMonitorRoot', () => ({
 import { useConfigStore } from '../../src/renderer/stores/config-store';
 import { useMonitorStore } from '../../src/renderer/stores/monitor-store';
 import { monitorSurface } from '../../src/renderer/pop-out/surfaces/monitor-surface';
-import { POP_OUT_SURFACES } from '../../src/shared/pop-out';
+import { POP_OUT_SURFACES } from '../../src/shared/pop-out/pop-out';
 import { IPC } from '../../src/shared/ipc-channels';
 
 function resetStores(): void {

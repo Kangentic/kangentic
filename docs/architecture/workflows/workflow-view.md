@@ -14,8 +14,8 @@ sources:
   - resource: src/renderer/components/board/WorkflowTaskCardBody.tsx
   - resource: src/renderer/components/board/WorkflowLinksOverlay.tsx
   - resource: src/renderer/utils/board-workflow.ts
-  - resource: src/shared/workflow-lock.ts
-  - resource: src/shared/workflow-shown-state.ts
+  - resource: src/shared/workflows/workflow-lock.ts
+  - resource: src/shared/workflows/workflow-shown-state.ts
   - resource: src/renderer/components/layout/AppRail.tsx
   - resource: src/main/workflows/workflow-paused-tasks.ts
   - resource: src/main/workflows/workflow-session-refresh.ts
@@ -63,7 +63,7 @@ workflow loads React Flow (`LazyWorkflowsView`), so `@xyflow/react` stays out of
   1350px the gaps grow to 40px and each Progress pill stretches to its column (`stretch`).
   The state chip is Running's activity mark, Paused's `CirclePause`, Draft's `PencilSparkles`
   and Finished's `CircleCheckBig`.
-- **The shown state.** `workflowShownState` (`src/shared/workflow-shown-state.ts`) reads a
+- **The shown state.** `workflowShownState` (`src/shared/workflows/workflow-shown-state.ts`) reads a
   stored `running` workflow as Paused when it has working tasks and every one has an agent a
   person or the idle timeout paused (`WorkflowSummary.pausedTasks`, `workflow-paused-tasks.ts`,
   from one session registry scan; a `'system'` pause from a quit or a move is left out). The stored
@@ -213,7 +213,7 @@ src/renderer/utils/
   `asked`, `board`, `plan` for a checked plan step, or `none`; `waitMarker`, `plan-step-wait.ts`). The To Do and Done rows have no checkbox: a card waits in To Do
   until it starts, and Done ends it. The checkbox reads `WorkflowRouteStep.wait`
   (`'asked' | 'board' | null`), which `routeSteps` and `plannedRouteSteps`
-  (`src/shared/workflow-route.ts`) fill only when they are given waits; the board card and the
+  (`src/shared/workflows/workflow-route.ts`) fill only when they are given waits; the board card and the
   Monitor pass none, so it is null there. A Board Wait shows checked and disabled with the tip
   "Only a person moves a card out of {column}.", a skipped step shows a disabled checkbox with
   "Turn on Run for {column} to wait there.", and a step the task has reached is locked with the
@@ -246,7 +246,7 @@ src/renderer/utils/
   Tooltip with the full name. When the workflow spans boards, the board name (a Folder icon,
   `workflow-route-board`) sits on a line above the task's title in the inspector header, and above
   the workflow row in task detail's Workflow panel.
-- **The lock on the board** is main's own predicate (`src/shared/workflow-lock.ts`), asked by the
+- **The lock on the board** is main's own predicate (`src/shared/workflows/workflow-lock.ts`), asked by the
   drop and by `moveTask` before the card moves, so a refused card never slides and snaps back.
   A card only its workflow moves (`isLockedOnBoard`) is held to its column for the whole drag
   (`useBoardDragDrop`: its collisions see only that column's cards, and a modifier keeps it from

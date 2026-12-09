@@ -20,9 +20,9 @@ import {
 import { SETTING_LABEL_CLASS } from '../../SettingText';
 import { Tooltip } from '../../Tooltip';
 import { settingProps } from '../settings-registry';
-import { effectiveCombo } from '../../../../shared/keybindings';
+import { effectiveCombo } from '../../../../shared/keybindings/keybindings';
 import { formatCombo } from '../../../utils/keybindings';
-import { orderLanguages } from '../../../../shared/dictation-languages';
+import { orderLanguages } from '../../../../shared/dictation/dictation-languages';
 import {
   DICTATION_PRESETS,
   DICTATION_PRESET_LABELS,
@@ -31,8 +31,8 @@ import {
   presetModels,
   type DictationMode,
   type DictationPreset,
-} from '../../../../shared/dictation-presets';
-import { licenseLinks } from '../../../../shared/model-licenses';
+} from '../../../../shared/dictation/dictation-presets';
+import { licenseLinks } from '../../../../shared/dictation/model-licenses';
 import { translateText } from '../../../i18n/translate';
 
 const PUSH_TO_TALK_ACTION = 'dictation.pushToTalk';

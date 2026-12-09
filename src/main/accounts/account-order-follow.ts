@@ -1,4 +1,4 @@
-import type { AgentAccount, AgentAccountsConfig } from '../../shared/agent-accounts';
+import type { AgentAccount, AgentAccountsConfig } from '../../shared/agent/agent-accounts';
 import { topAccountWithRoom } from './account-order';
 import type { MoveRequestOutcome } from './account-session-move';
 

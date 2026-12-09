@@ -24,7 +24,7 @@ import { UserInterruptCoordinator } from './user-interrupt-coordinator';
 import { OpenWorkLedger, type OpenWork } from './open-work-ledger';
 import { ConversationSwitchGate } from './conversation-switch-gate';
 import { sessionStartOfLine } from '../agent/shared/session-start-hook';
-import { isContextOccupancyKnown } from '../../shared/context-occupancy';
+import { isContextOccupancyKnown } from '../../shared/sessions/context-occupancy';
 import type { SessionIdCaptureSource } from '../pty/lifecycle/session-id-manager';
 
 const MAX_EVENTS_PER_SESSION = 500;

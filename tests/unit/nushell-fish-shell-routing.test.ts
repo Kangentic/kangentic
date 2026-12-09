@@ -10,7 +10,7 @@
  * argument in the cmd.exe double-quote rules.
  *
  * The expected values come from each shell's documented contract (the docstrings
- * in src/shared/shell-quote.ts and src/shared/paths.ts), not from reading the
+ * in src/shared/utils/shell-quote.ts and src/main/shared/paths.ts), not from reading the
  * code under test:
  *
  *   - isPowerShellShell is the PowerShell family only; isUnixLikeShell is true
@@ -38,12 +38,12 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
   isPowerShellShell,
   isUnixLikeShell,
-} from '../../src/shared/shell-quote';
+} from '../../src/shared/utils/shell-quote';
 import {
   adaptCommandForShell,
   buildSpawnClearPrelude,
   quoteArg,
-} from '../../src/shared/paths';
+} from '../../src/main/shared/paths';
 import { convertPathForShell } from '../../src/renderer/utils/terminal-clipboard';
 
 const NU_UNDER_PWSH_DIR = '/home/dev/pwsh-tools/bin/nu';

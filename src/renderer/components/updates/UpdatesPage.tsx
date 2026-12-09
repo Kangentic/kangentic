@@ -5,7 +5,7 @@ import { useConfigStore } from '../../stores/config-store';
 import { useUpdaterStore } from '../../stores/updater-store';
 import { formatMonthDay } from '../../lib/datetime';
 import { bakedReleaseNotes } from '../../lib/baked-release-notes';
-import { parseReleaseSections } from '../../../shared/release-notes-sections';
+import { parseReleaseSections } from './release-notes-sections';
 import type { UpdatePhase, UpdateStatus } from '../../../shared/types';
 import { BESIDE_RAIL_CLASS, PAGE_HEADER_CLASS } from '../layout/app-chrome';
 import { IconSlot } from '../IconSlot';

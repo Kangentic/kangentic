@@ -40,7 +40,7 @@ import {
   type DiffImageContent,
   type ImageCompareMode,
 } from './diff-content';
-import { imageKindForPath } from '../../../../../shared/image-preview';
+import { imageKindForPath } from '../../../../../shared/git/image-preview';
 
 interface DiffViewerProps {
   original: string;
@@ -1658,7 +1658,7 @@ export function DiffViewer({
           // surface. Do not "fix" it by adding keepCurrent*Model + manual
           // disposal. The thrown message is swallowed at monaco's error funnel
           // (monacoConfig.ts wraps errorHandler.unexpectedErrorHandler; pattern
-          // list in src/shared/benign-renderer-errors.ts) so it no longer renders
+          // list in src/shared/error-reporting/benign-renderer-errors.ts) so it no longer renders
           // red in the console, and the test harness filters the same message.
           // Upstream: https://github.com/suren-atoyan/monaco-react/issues/647
           // The content swap (see "Put new content into the mounted editor

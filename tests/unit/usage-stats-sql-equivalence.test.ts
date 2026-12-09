@@ -41,7 +41,7 @@ import {
   mergeUsageTotals,
   type ChartBucketKind,
 } from '../../src/main/usage-stats/bucketing';
-import { humanizeModelId, parseModelId } from '../../src/shared/model-id';
+import { humanizeModelId, parseModelId } from '../../src/shared/agent/model-id';
 import type {
   AgentUsageBreakdown,
   CostSeriesPoint,

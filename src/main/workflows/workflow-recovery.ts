@@ -21,9 +21,9 @@ import { heldBackgroundShells, runWorkflowStep, shortCommand, taskBaseBranch, wo
 import type { WorkflowBlocker } from './workflow-step-condition';
 import { workflowMemoryGate, type GateMemoryReading } from './workflow-memory-gate';
 import { workflowTasks } from './workflow-tasks';
-import { WORKFLOW_NEEDS_OWNER_LINE } from '../../shared/workflow-needs-owner';
-import { WORKFLOW_NO_CHANGES_LINE } from '../../shared/workflow-no-changes';
-import { MARK_BACKGROUND_SERVICE_TOOL } from '../../shared/background-shell-hold';
+import { WORKFLOW_NEEDS_OWNER_LINE } from './workflow-needs-owner';
+import { WORKFLOW_NO_CHANGES_LINE } from './workflow-no-changes';
+import { MARK_BACKGROUND_SERVICE_TOOL } from '../../shared/activity-engine/background-shell-hold';
 import {
   forgetWorkflowRecovery,
   getHeldMove,

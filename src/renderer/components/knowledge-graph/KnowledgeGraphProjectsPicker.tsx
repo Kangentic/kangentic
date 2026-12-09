@@ -9,7 +9,7 @@
 import { useCallback, useMemo } from 'react';
 import { useLingui } from '@lingui/react/macro';
 import type { KnowledgeGraphProjectSummary } from '../../../shared/types';
-import { isIndexedProject } from '../../../shared/index-summary';
+import { isIndexedProject } from '../../../shared/retrieval/index-summary';
 import { ProjectsPicker, type ProjectsPickerItem } from '../ProjectsPicker';
 
 export interface KnowledgeGraphProjectsPickerProps {

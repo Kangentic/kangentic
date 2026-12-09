@@ -4,8 +4,8 @@ title: Artifacts
 description: "The links a task keeps to its designs, diagrams, documents and published pages: the platform table, how a link gets onto a task (a person, an agent over MCP, detection), where it shows, how it opens, and the unrecognised-domain report."
 tags: [artifacts, links, detection, mcp]
 sources:
-  - resource: src/shared/artifact-platforms.ts
-  - resource: src/shared/task-artifacts.ts
+  - resource: src/shared/artifacts/artifact-platforms.ts
+  - resource: src/shared/artifacts/task-artifacts.ts
   - resource: src/main/artifacts/artifact-linking.ts
   - resource: src/main/db/repositories/task-repository.ts
   - resource: src/main/artifacts/artifact-detection.ts
@@ -52,7 +52,7 @@ project carries it, and the task window's handlers strip it from what a person s
 | The agent's own messages | `detected` | Recognised links, documents left out |
 | Terminal output, only for an agent with no transcript reader | `detected` | Recognised links, documents left out |
 
-The rules that hold for all of them (`applyArtifactChanges` in `src/shared/task-artifacts.ts`):
+The rules that hold for all of them (`applyArtifactChanges` in `src/shared/artifacts/task-artifacts.ts`):
 
 - The list stays in the order added, and holds at most 50 links. The edit form and
   `kangentic_update_task` refuse a link past that and say so. A detected link past it is left off.
@@ -96,7 +96,7 @@ Two agents have no transcript reader. For those, `registerArtifactDetection` sca
 
 ## Platforms
 
-`src/shared/artifact-platforms.ts` is the one list. Each platform has a detection class:
+`src/shared/artifacts/artifact-platforms.ts` is the one list. Each platform has a detection class:
 
 - **messages**: picked up wherever the link appears.
 - **description**: picked up from the task description and from a publish only. Agents cite

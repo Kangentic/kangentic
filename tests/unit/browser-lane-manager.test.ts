@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { browserPartitionForTask } from '../../src/shared/browser-partition';
+import { browserPartitionForTask } from '../../src/shared/browser/browser-partition';
 import {
   BROWSER_GUEST_RENDERER_NAME,
   rendererNameForReporting,

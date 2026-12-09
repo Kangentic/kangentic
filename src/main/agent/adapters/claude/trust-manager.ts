@@ -1,7 +1,7 @@
 import { promises as fsPromises } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { toForwardSlash } from '../../../../shared/paths';
+import { toForwardSlash } from '../../../shared/paths';
 import { cliPathForTarget, type CliPlace } from '../../shared/cli-target';
 import { folderExists, goneKangenticMadeFolders, isKangenticMadeFolder, previewProjectRoot, stillGone } from '../../shared/kangentic-made-folder';
 import { claudeJsonPath, isClaudeJsonLockError, withClaudeJsonLock } from './claude-json-lock';

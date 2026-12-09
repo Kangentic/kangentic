@@ -30,7 +30,7 @@ const fresh = process.argv.includes('--fresh');
 // take the user's foreground (#1302). An in-app restart comes back minimized
 // only when the window was minimized as the app asked for it (the restart
 // request's DEV_RESTART_BACKGROUND_LINE); a window the user restored comes back
-// shown. Both literals are hand-duplicated from src/shared/background-launch.ts,
+// shown. Both literals are hand-duplicated from src/main/background-launch.ts,
 // which this CommonJS script cannot import;
 // tests/unit/background-launch-parity.test.ts pins them together.
 const background = process.argv.includes('--background');

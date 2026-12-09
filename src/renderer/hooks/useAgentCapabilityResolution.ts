@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useConfigStore } from '../stores/config-store';
 import type { AgentDetectionInfo } from '../../shared/types';
-import { sessionEffortLevels } from '../../shared/effort-levels';
+import { sessionEffortLevels } from '../../shared/agent/effort-levels';
 import { useKnownModels } from './useKnownModels';
 
 export interface AgentCapabilityResolution {

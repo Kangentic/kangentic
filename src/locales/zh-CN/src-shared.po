@@ -7,1459 +7,1459 @@ msgstr ""
 "X-Generator: @lingui/cli\n"
 "Language: zh-CN\n"
 
-#: src/shared/task-artifacts.ts
+#: src/shared/artifacts/task-artifacts.ts
 msgid "{baseName}, frame {frame}"
 msgstr "{baseName}，第 {frame} 帧"
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 msgid "{blockedLabel} already waits for {blockerLabel}."
 msgstr "{blockedLabel} 已在等待 {blockerLabel}。"
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "{columnName} is in skip, so it cannot also be in wait. Take it out of one list."
 msgstr "{columnName} 已在跳过列表中，不能同时在等待列表中。请将其从其中一个列表移除。"
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "{columnName} is not on {label}'s route, which runs {routeFirst} to {routeLast}."
 msgstr "{columnName} 不在 {label} 的路线上，该路线从 {routeFirst} 到 {routeLast}。"
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "{columnName} runs in plan mode, so a Wait there is manual plan approval. Pass planApproval \"manual\", or take {columnName} out of wait."
 msgstr "{columnName} 以计划模式运行，因此在此处等待即为手动计划审批。请传入 planApproval \"manual\"，或将 {columnName} 从等待列表中移除。"
 
-#: src/shared/workflow-waiting.ts
+#: src/shared/workflows/workflow-waiting.ts
 msgid "{count, plural, one {Blocked by # task...} other {Blocked by # tasks...}}"
 msgstr "{count, plural, other {被 # 个任务阻塞...}}"
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 msgid "{label} has passed {columnName}. Its plan approval can no longer change."
 msgstr "{label} 已越过 {columnName}，其计划审批无法再更改。"
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 msgid "{label} has reached {columnName}. Only the columns after it can change."
 msgstr "{label} 已到达 {columnName}，只能更改其后的列。"
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 msgid "{label} has started. Only a task in To Do can wait for another."
 msgstr "{label} 已开始。只有待办中的任务才能等待其他任务。"
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 msgid "{label} has started. Removing the link changes nothing."
 msgstr "{label} 已开始，移除关联不会产生任何变化。"
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "{label} is already in a workflow."
 msgstr "{label} 已在工作流中。"
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 msgid "{label} is done and stays with its workflow."
 msgstr "{label} 已完成，将保留在其工作流中。"
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 msgid "{label} is done. Its plan approval can no longer change."
 msgstr "{label} 已完成，其计划审批无法再更改。"
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "{label} is done. Only a task not yet in Done can join a workflow."
 msgstr "{label} 已完成。只有尚未进入已完成的任务才能加入工作流。"
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 msgid "{label} is done. Removing the link changes nothing."
 msgstr "{label} 已完成，移除关联不会产生任何变化。"
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 msgid "{label} is done. Waiting for it changes nothing."
 msgstr "{label} 已完成，等待它不会产生任何变化。"
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 msgid "{label} is in {workflowTitle}, so its automations cannot be paused. To review its plan, set planApproval to manual. To wait on something outside, end a turn on the \"Needs owner:\" line. If it must never start on its own, leave it out of the workflow. To stop work, pause the workflow."
 msgstr "{label} 位于 {workflowTitle} 中，因此无法暂停其自动化。要审阅其计划，将 planApproval 设为 manual。要等待外部事项，在 “Needs owner:” 行结束一轮。若它绝不能自行启动，请勿放入工作流。要停止工作，请暂停工作流。"
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 msgid "{label} is in {workflowTitle}, which is paused. Resume it to move its tasks."
 msgstr "{label} 位于已暂停的 {workflowTitle} 中。请恢复该工作流以移动其任务。"
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "{label} is in {workflowTitle}. To send it back to To Do and keep its links, pause the workflow and call kangentic_send_workflow_task_to_todo."
 msgstr "{label} 位于 {workflowTitle} 中。要将其送回待办并保留其链接，请暂停工作流并调用 kangentic_send_workflow_task_to_todo。"
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 msgid "{label} is locked while {workflowTitle} runs."
 msgstr "{workflowTitle} 运行期间，{label} 已锁定。"
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 msgid "{label} is not in a workflow. Its column's Plan approval decides; change that with kangentic_update_column."
 msgstr "{label} 不在工作流中，由其所在列的计划审批决定；可使用 kangentic_update_column 更改。"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 msgid "{maxRuns, plural, =1 {At most once until you move the task.} other {At most # times until you move the task.}}"
 msgstr "{maxRuns, plural, other {在你移动任务前最多运行 # 次。}}"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 msgid "{maxRuns, plural, =1 {at most once until you move the task} other {at most # times until you move the task}}"
 msgstr "{maxRuns, plural, other {在你移动任务前最多运行 # 次}}"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 msgid "{maxRuns, plural, =1 {Frequency: at most once until you move the task.} other {Frequency: at most # times until you move the task.}}"
 msgstr "{maxRuns, plural, other {频率：在你移动任务前最多运行 # 次。}}"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 msgid "{method} to {host}"
 msgstr "{method} 到 {host}"
 
-#: src/shared/knowledge-graph-task-fields.ts
+#: src/shared/retrieval/knowledge-graph-task-fields.ts
 msgid "{state, select, open {PR {number} open} draft {PR {number} draft} merged {PR {number} merged} closed {PR {number} closed} other {PR {number} {state}}}"
 msgstr "{state, select, open {PR {number} 已打开} draft {PR {number} 草稿} merged {PR {number} 已合并} closed {PR {number} 已关闭} other {PR {number} {state}}}"
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 msgid "{workflowTitle} has tasks on {boards}, whose SSH host was removed. Add the host again to resume it."
 msgstr "{workflowTitle} 在 {boards} 上有任务，其 SSH 主机已被移除。请再次添加该主机以恢复。"
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 msgid "A task cannot wait for itself."
 msgstr "任务不能等待自身。"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 msgid "A task in {columnName} has no worktree to run in."
 msgstr "{columnName} 中的任务没有可运行的工作树。"
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 msgid "A task visits at least one column."
 msgstr "任务至少要经过一列。"
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 msgid "A workflow task's <workflow> block: its route, its neighbours, and how its turns are judged."
 msgstr "工作流任务的 <workflow> 块：其路线、相邻任务，以及其轮次的评判方式。"
 
-#: src/shared/pop-out.ts
+#: src/shared/pop-out/pop-out.ts
 msgid "Agent Monitor"
 msgstr "智能体监控"
 
-#: src/shared/final-line-match.ts
+#: src/shared/automations/final-line-match.ts
 msgid "Any line but this one"
 msgstr "除此行以外的任意行"
 
-#: src/shared/transcript-format.ts
+#: src/shared/conversation/transcript-format.ts
 msgid "Approved automatically"
 msgstr "已自动批准"
 
-#: src/shared/transcript-format.ts
+#: src/shared/conversation/transcript-format.ts
 msgid "Approved by you"
 msgstr "已由你批准"
 
-#: src/shared/dictation-languages.ts
+#: src/shared/dictation/dictation-languages.ts
 msgctxt "spoken language"
 msgid "Arabic"
 msgstr "阿拉伯语"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 msgid "At a turn end the turn is over, so it sends at once."
 msgstr "轮次结束时这一轮就结束了，因此会立即发送。"
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 msgid "Attached file paths, one per line (empty if none)."
 msgstr "附件文件路径，每行一个（无附件时为空）。"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 msgid "Automations are paused for this task."
 msgstr "此任务的自动化已暂停。"
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 msgid "Available when the workflow agent finishes"
 msgstr "工作流智能体完成后可用"
 
-#: src/shared/dictation-presets.ts
+#: src/shared/dictation/dictation-presets.ts
 msgctxt "quality preset"
 msgid "Balanced"
 msgstr "均衡"
 
-#: src/shared/dictation-presets.ts
-#: src/shared/embedding-models.ts
+#: src/shared/dictation/dictation-presets.ts
+#: src/shared/retrieval/embedding-models.ts
 msgctxt "quality preset"
 msgid "Best"
 msgstr "最佳"
 
-#: src/shared/workflow-waiting.ts
+#: src/shared/workflows/workflow-waiting.ts
 msgid "Blocked by {blocker}..."
 msgstr "被 {blocker} 阻塞..."
 
-#: src/shared/workflow-waiting.ts
+#: src/shared/workflows/workflow-waiting.ts
 msgid "Blocked by a task..."
 msgstr "被某个任务阻塞..."
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 msgctxt "automation field"
 msgid "Body"
 msgstr "正文"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgctxt "hotkey"
 msgid "Bold"
 msgstr "粗体"
 
-#: src/shared/pop-out.ts
+#: src/shared/pop-out/pop-out.ts
 msgid "Browser"
 msgstr "浏览器"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 msgid "Call webhook"
 msgstr "调用 Webhook"
 
-#: src/shared/pop-out.ts
+#: src/shared/pop-out/pop-out.ts
 msgid "Changes"
 msgstr "更改"
 
-#: src/shared/dictation-languages.ts
+#: src/shared/dictation/dictation-languages.ts
 msgctxt "spoken language"
 msgid "Chinese"
 msgstr "中文"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Clear stuck modes in the focused terminal and repaint it, keeping a running agent's screen."
 msgstr "清除当前终端中卡住的模式并重绘。运行中的智能体会保留其屏幕。"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgctxt "hotkey"
 msgid "Close"
 msgstr "关闭"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Close the focused task detail window by clicking its title bar with this button (default middle mouse button). Rebind to any keyboard chord or mouse button (middle / side)."
 msgstr "用此按钮单击标题栏，即可关闭当前聚焦的任务详情窗口（默认为鼠标中键）。可重新绑定为任意键盘组合键或鼠标按键（中键/侧键）。"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Close the open panel: the command terminal, the task detail dialog, or a create dialog (New Task / New Backlog Task). Escape also closes any modal."
 msgstr "关闭打开的面板：命令终端、任务详情对话框或创建对话框（新建任务/新建待办任务）。按 Esc 也可关闭任何模态框。"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Close window (click header)"
 msgstr "关闭窗口（单击标题栏）"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Collapse or expand the bottom terminal panel."
 msgstr "折叠或展开底部终端面板。"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 msgctxt "automation field"
 msgid "Column"
 msgstr "列"
 
-#: src/shared/pop-out.ts
+#: src/shared/pop-out/pop-out.ts
 msgid "Command Terminal"
 msgstr "命令终端"
 
-#: src/shared/pop-out.ts
+#: src/shared/pop-out/pop-out.ts
 msgid "Command Terminal - {projectName}"
 msgstr "命令终端 - {projectName}"
 
-#: src/shared/background-call-jobs.ts
+#: src/shared/usage-stats/background-call-jobs.ts
 msgid "Condition checks"
 msgstr "条件检查"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 msgid "Condition: {clauses}."
 msgstr "条件：{clauses}。"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgctxt "hotkey"
 msgid "Copy"
 msgstr "复制"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Copy selection"
 msgstr "复制所选内容"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Copy the selected diff text to the clipboard."
 msgstr "将所选差异文本复制到剪贴板。"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Copy the selected terminal text (Ctrl+Shift+C always copies). With no selection, Ctrl+C cancels the running command instead."
 msgstr "复制所选终端文本（Ctrl+Shift+C 始终执行复制）。未选择文本时，Ctrl+C 将改为取消正在运行的命令。"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 msgctxt "automation field"
 msgid "Delivery"
 msgstr "发送方式"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 msgid "Delivery: waits for the current turn to end."
 msgstr "发送方式：等待当前轮次结束。"
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 msgid "Dev-server port this task reserved. Usually empty - one exists only once an agent asks for it."
 msgstr "此任务预留的开发服务器端口。通常为空，仅在智能体请求后才会存在。"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Dismiss dialog"
 msgstr "关闭对话框"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 msgid "does not read {pattern}"
 msgstr "未读到 {pattern}"
 
-#: src/shared/knowledge-graph-task-fields.ts
+#: src/shared/retrieval/knowledge-graph-task-fields.ts
 msgctxt "task status"
 msgid "Done"
 msgstr "已完成"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Draw on the page"
 msgstr "在页面上绘制"
 
-#: src/shared/dictation-languages.ts
+#: src/shared/dictation/dictation-languages.ts
 msgctxt "spoken language"
 msgid "Dutch"
 msgstr "荷兰语"
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 msgid "Effective base branch: the task's override, else the project's configured default."
 msgstr "实际使用的基础分支：任务的覆盖设置，否则为项目配置的默认分支。"
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 msgid "Empty for a task outside a workflow."
 msgstr "不属于工作流的任务为空。"
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 msgid "Empty for a workflow made from nothing."
 msgstr "从零创建的工作流为空。"
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 msgid "Empty on task enter, and for an agent whose transcript Kangentic cannot read."
 msgstr "任务进入时为空；对于 Kangentic 无法读取其记录的智能体也为空。"
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 msgid "Empty until a PR is linked."
 msgstr "关联 PR 之前为空。"
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 msgid "Empty until an agent reserves a port."
 msgstr "智能体预留端口之前为空。"
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 msgid "Empty until the task has a branch."
 msgstr "任务拥有分支之前为空。"
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 msgid "Empty until the task has a worktree."
 msgstr "任务拥有工作树之前为空。"
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 msgid "Empty until the task has an artifact."
 msgstr "任务有产物之前为空。"
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 msgid "Empty until the task is linked to a tracker issue."
 msgstr "任务关联跟踪器议题之前为空。"
 
-#: src/shared/dictation-languages.ts
+#: src/shared/dictation/dictation-languages.ts
 msgctxt "spoken language"
 msgid "English"
 msgstr "英语"
 
-#: src/shared/relay.ts
+#: src/shared/mobile-bridge/relay.ts
 msgid "Enter a full relay URL, e.g. wss://relay.example.com."
 msgstr "请输入完整的中继 URL，例如 wss://relay.example.com。"
 
-#: src/shared/pop-out.ts
+#: src/shared/pop-out/pop-out.ts
 msgid "File Diff"
 msgstr "文件差异"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Find in conversation"
 msgstr "在对话中查找"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Find in terminal"
 msgstr "在终端中查找"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Find on board"
 msgstr "在看板中查找"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Focus the board search, or open Quick Find if not on the board."
 msgstr "聚焦看板搜索；若不在看板上，则打开快速查找。"
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "Follows {columnName}. A task has one plan approval."
 msgstr "跟随 {columnName}。一个任务只有一次计划审批。"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 msgid "for label {labels}"
 msgstr "标签为 {labels}"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 msgid "for label without {labels}"
 msgstr ""
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 msgid "for priority {levels}"
 msgstr "优先级为 {levels}"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 msgid "for priority without {levels}"
 msgstr ""
 
-#: src/shared/dictation-languages.ts
+#: src/shared/dictation/dictation-languages.ts
 msgctxt "spoken language"
 msgid "French"
 msgstr "法语"
 
-#: src/shared/dictation-languages.ts
+#: src/shared/dictation/dictation-languages.ts
 msgctxt "spoken language"
 msgid "German"
 msgstr "德语"
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 msgid "Git branch name (empty if the task has none)."
 msgstr "Git 分支名称（任务没有分支时为空）。"
 
-#: src/shared/background-call-jobs.ts
+#: src/shared/usage-stats/background-call-jobs.ts
 #, fuzzy
 msgid "Git drafts"
 msgstr "Git 草稿"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 msgid "Give up after"
 msgstr "放弃前等待"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Go to the next running agent or Command Terminal terminal in this project."
 msgstr "转到此项目中下一个正在运行的代理或命令终端的终端。"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Go to the next running agent or Command Terminal terminal, switching project when it is in another."
 msgstr "转到下一个正在运行的代理或命令终端的终端，如其位于其他项目则切换项目。"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Go to the previous running agent or Command Terminal terminal in this project."
 msgstr "转到此项目中上一个正在运行的代理或命令终端的终端。"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Go to the previous running agent or Command Terminal terminal, switching project when it is in another."
 msgstr "转到上一个正在运行的代理或命令终端的终端，如其位于其他项目则切换项目。"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 msgctxt "automation field"
 msgid "Headers"
 msgstr "标头"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Hold to dictate; release to populate the focused terminal or text field."
 msgstr "按住以听写；松开后将内容填入当前聚焦的终端或文本框。"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Insert newline"
 msgstr "插入换行"
 
-#: src/shared/embedding-runtime.ts
+#: src/shared/retrieval/embedding-runtime.ts
 msgid "Intel Macs"
 msgstr "Intel 芯片 Mac"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Interrupt (cancel)"
 msgstr "中断（取消）"
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "It has passed {columnName}, so it can no longer change."
 msgstr "它已越过 {columnName}，因此无法再更改。"
 
-#: src/shared/dictation-languages.ts
+#: src/shared/dictation/dictation-languages.ts
 msgctxt "spoken language"
 msgid "Italian"
 msgstr "意大利语"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgctxt "hotkey"
 msgid "Italic"
 msgstr "斜体"
 
-#: src/shared/dictation-languages.ts
+#: src/shared/dictation/dictation-languages.ts
 msgctxt "spoken language"
 msgid "Japanese"
 msgstr "日语"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Jump to the next change in the diff. Past a file's last change, continues into the next file."
 msgstr "跳转到差异中的下一处更改。越过文件的最后一处更改后，继续跳转到下一个文件。"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Jump to the previous change in the diff. Before a file's first change, continues into the previous file."
 msgstr "跳转到差异中的上一处更改。越过文件的第一处更改后，继续跳转到上一个文件。"
 
-#: src/shared/plan-approval.ts
+#: src/shared/workflows/plan-approval.ts
 #, fuzzy
 msgid "Kangentic approves the plan, and the card moves on."
 msgstr "Kangentic 会批准计划，卡片随即进入下一步。"
 
-#: src/shared/plan-approval.ts
+#: src/shared/workflows/plan-approval.ts
 msgid "Kangentic can't approve {agentName}'s plans, so they wait for you."
 msgstr "Kangentic 无法批准 {agentName} 的计划，因此需要由你处理。"
 
-#: src/shared/pop-out.ts
+#: src/shared/pop-out/pop-out.ts
 msgid "Knowledge Graph"
 msgstr "知识图谱"
 
-#: src/shared/dictation-languages.ts
+#: src/shared/dictation/dictation-languages.ts
 msgctxt "spoken language"
 msgid "Korean"
 msgstr "韩语"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 msgid "Leave empty to send the default JSON payload"
 msgstr "留空以发送默认 JSON 负载"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 msgid "Legacy. The column's Start an agent here setting does this now."
 msgstr "旧版功能。现由列的「在此启动智能体」设置完成此操作。"
 
-#: src/shared/dictation-presets.ts
-#: src/shared/embedding-models.ts
+#: src/shared/dictation/dictation-presets.ts
+#: src/shared/retrieval/embedding-models.ts
 msgctxt "quality preset"
 msgid "Light"
 msgstr "轻量"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgctxt "hotkey"
 msgid "Link"
 msgstr "链接"
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 msgid "Main project checkout path. Always the base repo, even when the task has a worktree."
 msgstr "项目主检出路径。始终为基础仓库，即使任务拥有工作树也是如此。"
 
-#: src/shared/final-line-match.ts
+#: src/shared/automations/final-line-match.ts
 msgid "Matching a message runs on agent turn end only."
 msgstr "匹配消息仅在智能体轮次结束时运行。"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgctxt "hotkey"
 msgid "Maximize"
 msgstr "最大化"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Maximize the open panel: the command terminal, the task detail dialog (view or edit mode), a create dialog (New Task / New Backlog Task), or the Edit Columns dialog."
 msgstr "最大化打开的面板：命令终端、任务详情对话框（查看或编辑模式）、创建对话框（新建任务/新建待办任务）或编辑列对话框。"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 msgctxt "automation field"
 msgid "Message"
 msgstr "消息"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 msgid "Message: {message}"
 msgstr "消息：{message}"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 msgctxt "automation field"
 msgid "Method"
 msgstr "方法"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 msgctxt "automation field unit"
 msgid "minutes"
 msgstr "分钟"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Move task left"
 msgstr "向左移动任务"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Move task right"
 msgstr "向右移动任务"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Move the open task one column left and keep its window open."
 msgstr "将打开的任务向左移动一列，并保持其窗口打开。"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Move the open task one column right and keep its window open."
 msgstr "将打开的任务向右移动一列，并保持其窗口打开。"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 msgid "Move to column"
 msgstr "移至列"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 msgid "Move to column runs only at a turn end."
 msgstr "「移至列」仅在轮次结束时运行。"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 msgid "Moves the task to {column}"
 msgstr "将任务移至 {column}"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 msgid "Moves the task to another column, with a message for the agent there."
 msgstr "将任务移至另一列，并向该列的智能体发送消息。"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 msgid "Moves the task to the next column"
 msgstr "将任务移至下一列"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "New task"
 msgstr "新建任务"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Next change"
 msgstr "下一处更改"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Next changed file"
 msgstr "下一个更改的文件"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Next column"
 msgstr "下一列"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 msgid "Next column is the first choice: the next column on the task's route, or on the board."
 msgstr "首选「下一列」：即任务路线上的下一列，或看板上的下一列。"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Next project"
 msgstr "下一个项目"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Next terminal in any project"
 msgstr "任意项目中的下一个终端"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Next terminal in this project"
 msgstr "此项目中的下一个终端"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 msgid "No agent runs in {columnName}."
 msgstr "{columnName} 中没有智能体运行。"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 msgid "No message yet."
 msgstr "尚无消息。"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 msgid "No script yet."
 msgstr "尚无脚本。"
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 msgid "No task it can wait for."
 msgstr "没有可等待的任务。"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 msgid "No URL yet."
 msgstr "尚无 URL。"
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 msgid "No workflow \"{workflowSelector}\" in this project."
 msgstr "此项目中没有工作流「{workflowSelector}」。"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 msgid "Not offered on this trigger."
 msgstr "此触发器不支持此类型。"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 msgid "Nothing runs at a turn end in {column}."
 msgstr "在 {column} 中，轮次结束时不运行任何操作。"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 msgid "Notifies \"{title}\""
 msgstr "通知「{title}」"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 #, fuzzy
 msgid "Notifies you on the desktop and your phone."
 msgstr "在桌面和手机上通知你。"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "Notifies you on the desktop and your phone. Opening it opens the task."
 msgstr "在桌面和手机上通知你。打开通知即可打开任务。"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 msgid "Notify me"
 msgstr "通知我"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 msgid "on agent turn end"
 msgstr "智能体轮次结束时"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 msgid "On agent turn end"
 msgstr "智能体轮次结束时"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 msgid "on task enter"
 msgstr "任务进入时"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 msgid "On task enter"
 msgstr "任务进入时"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 msgid "on task exit"
 msgstr "任务退出时"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 msgid "On task exit"
 msgstr "任务退出时"
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 #, fuzzy
 msgid "One line per column on every board its tasks are on: what it runs, its purpose, any sign-off gate, and recent use."
 msgstr "其任务所在的每个看板上每列一行：运行内容、用途、签核门槛及近期使用。"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 msgid "One per line, as Name: Value."
 msgstr "每行一个，格式为 名称: 值。"
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "Only a column between {firstName} and {doneName} can be in wait."
 msgstr "只有 {firstName} 与 {doneName} 之间的列可以在等待列表中。"
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "Only a person moves a card out of {columnName}."
 msgstr "只有人工才能将卡片移出 {columnName}。"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 msgid "only if {condition}"
 msgstr "仅当 {condition} 时"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 msgid "Only if {condition}."
 msgstr "仅当 {condition} 时。"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 msgid "only if the last line {rule}"
 msgstr "仅当最后一行 {rule}"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 msgid "Only if the last line {rule}."
 msgstr "仅当最后一行 {rule}。"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 msgid "only if your message {rule}"
 msgstr "仅当你的消息 {rule}"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 msgid "Only if your message {rule}."
 msgstr "仅当你的消息 {rule}。"
 
-#: src/shared/knowledge-graph-task-fields.ts
+#: src/shared/retrieval/knowledge-graph-task-fields.ts
 msgctxt "task status"
 msgid "Open"
 msgstr "未完成"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Open in-viewer search inside the focused Conversation window."
 msgstr "在当前聚焦的对话窗口中打开查看器内搜索。"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Open or close the command terminal overlay."
 msgstr "打开或关闭命令终端浮层。"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Open or close the cross-project view of every running agent."
 msgstr "打开或关闭跨项目的所有运行中智能体视图。"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Open or close the map of what the conversation index has learned."
 msgstr "打开或关闭对话索引已学习内容的图谱。"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Open or close the settings panel."
 msgstr "打开或关闭设置面板。"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Open or close the usage statistics dashboard."
 msgstr "打开或关闭使用情况统计仪表板。"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Open the cross-project Quick Find palette."
 msgstr "打开跨项目的快速查找面板。"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Open the New Task dialog on the board."
 msgstr "在看板上打开「新建任务」对话框。"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Open the next project in sidebar order."
 msgstr "按侧边栏顺序打开下一个项目。"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Open the previous project in sidebar order."
 msgstr "按侧边栏顺序打开上一个项目。"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Open the Workflows page; pressed there, go to its list."
 msgstr "打开工作流页面；在该页面中按下则转到其列表。"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Open workflows"
 msgstr "打开工作流"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgctxt "hotkey"
 msgid "Paste"
 msgstr "粘贴"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Paste as plain text"
 msgstr "粘贴为纯文本"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Paste text or an image into the terminal (Ctrl+Shift+V also pastes)."
 msgstr "将文本或图像粘贴到终端（Ctrl+Shift+V 也可粘贴）。"
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "Pause the workflow to move tasks."
 msgstr "请暂停工作流以移动任务。"
 
-#: src/shared/workflow-waiting.ts
+#: src/shared/workflows/workflow-waiting.ts
 msgctxt "workflow state"
 msgid "Paused"
 msgstr "已暂停"
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 msgid "planApproval is set per task now. Put planApproval on each task entry."
 msgstr "planApproval 现在按任务设置。请在每个任务条目上设置 planApproval。"
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 msgid "planApproval must be \"automatic\", \"manual\", or null."
 msgstr "planApproval 必须为 \"automatic\"、\"manual\" 或 null。"
 
-#: src/shared/dictation-languages.ts
+#: src/shared/dictation/dictation-languages.ts
 msgctxt "spoken language"
 msgid "Polish"
 msgstr "波兰语"
 
-#: src/shared/dictation-languages.ts
+#: src/shared/dictation/dictation-languages.ts
 msgctxt "spoken language"
 msgid "Portuguese"
 msgstr "葡萄牙语"
 
-#: src/shared/knowledge-graph-task-fields.ts
+#: src/shared/retrieval/knowledge-graph-task-fields.ts
 msgid "PR {number}"
 msgstr "PR {number}"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Previous change"
 msgstr "上一处更改"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Previous changed file"
 msgstr "上一个更改的文件"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Previous column"
 msgstr "上一列"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Previous project"
 msgstr "上一个项目"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Previous terminal in any project"
 msgstr "任意项目中的上一个终端"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Previous terminal in this project"
 msgstr "此项目中的上一个终端"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 msgctxt "automation field"
 msgid "Prompt"
 msgstr "提示词"
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 msgid "Pull request number as a string (empty if none)."
 msgstr "拉取请求编号，字符串形式（无则为空）。"
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 msgid "Pull request state: open, merged, closed or draft."
 msgstr "拉取请求状态：open、merged、closed 或 draft。"
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 msgid "Pull request URL (empty if none)."
 msgstr "拉取请求 URL（无则为空）。"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Push-to-talk (hold)"
 msgstr "按住说话（长按）"
 
-#: src/shared/workflow-waiting.ts
+#: src/shared/workflows/workflow-waiting.ts
 msgid "Queued..."
 msgstr "排队中..."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Quick Find"
 msgstr "快速查找"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 msgid "reads {patterns}"
 msgstr "读到 {patterns}"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 msgid "reads {patterns}, but not {excluded}"
 msgstr "读到 {patterns}，但不是 {excluded}"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 msgid "reads neither {first} nor {second}"
 msgstr "既未读到 {first} 也未读到 {second}"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 msgid "reads none of {patterns}"
 msgstr "未读到 {patterns} 中的任何一项"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Rebuild main and preload, then restart. Agents pause and resume."
 msgstr "重建 main 和 preload，然后重启。智能体会暂停并恢复。"
 
-#: src/shared/relay.ts
+#: src/shared/mobile-bridge/relay.ts
 msgid "Relay address cannot contain a backslash."
 msgstr "中继地址不能包含反斜杠。"
 
-#: src/shared/relay.ts
+#: src/shared/mobile-bridge/relay.ts
 msgid "Relay address cannot include a #fragment; the pairing slot is carried in the query string."
 msgstr "中继地址不能包含 #fragment；配对槽位通过查询字符串传递。"
 
-#: src/shared/relay.ts
+#: src/shared/mobile-bridge/relay.ts
 msgid "Relay address cannot include a username or password."
 msgstr "中继地址不能包含用户名或密码。"
 
-#: src/shared/relay.ts
+#: src/shared/mobile-bridge/relay.ts
 msgid "Relay address is too long (max {maxBytes} bytes)."
 msgstr "中继地址过长（最多 {maxBytes} 字节）。"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Reload page"
 msgstr "重新加载页面"
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 msgid "Remove {label} from {workflowTitle} first."
 msgstr "请先将 {label} 从 {workflowTitle} 中移除。"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Reset terminal"
 msgstr "重置终端"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Reset zoom"
 msgstr "重置缩放"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Restart Kangentic"
 msgstr "重启 Kangentic"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 msgid "Review the latest changes and fix any issues you find"
 msgstr "审查最新更改并修复发现的所有问题"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 msgid "Run immediately"
 msgstr "立即运行"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 msgid "Run immediately interrupts a turn in progress. Wait for current turn sends it when the turn ends."
 msgstr "「立即运行」会中断进行中的轮次；「等待当前轮次」会在轮次结束时发送。"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 msgid "Run script"
 msgstr "运行脚本"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 msgid "Runs {script}"
 msgstr "运行 {script}"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 msgid "Runs a shell command and waits for it to finish."
 msgstr "运行 shell 命令并等待其完成。"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 msgid "Runs in the task's worktree, or the project checkout when it has none."
 msgstr "在任务的工作树中运行；没有工作树时，则在项目检出目录中运行。"
 
-#: src/shared/dictation-languages.ts
+#: src/shared/dictation/dictation-languages.ts
 msgctxt "spoken language"
 msgid "Russian"
 msgstr "俄语"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Save edits"
 msgstr "保存编辑"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Save the open form, the same as its Save, Create or Done button."
 msgstr "保存当前打开的表单，与其「保存」「创建」或「完成」按钮相同。"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 msgctxt "automation field"
 msgid "Script"
 msgstr "脚本"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Search the focused terminal's output, taking this key from any program there that reads it."
 msgstr "搜索当前聚焦终端的输出；该快捷键会从其中正在读取它的程序处抢走。"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Select element"
 msgstr "选择元素"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Select the next file in the Changes panel."
 msgstr "在「更改」面板中选择下一个文件。"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Select the previous file in the Changes panel."
 msgstr "在「更改」面板中选择上一个文件。"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Send every annotation"
 msgstr "发送全部标注"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 msgid "Send message to agent"
 msgstr "向智能体发送消息"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 msgid "Sends \"{message}\""
 msgstr "发送「{message}」"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 msgid "Sends a message to the agent working on the task."
 msgstr "向处理该任务的智能体发送消息。"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 msgid "Sends a request. Retries a network error, 408, 429 or 5xx."
 msgstr "发送请求。遇到网络错误、408、429 或 5xx 时重试。"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 msgid "Sent to the agent in that column once it is ready."
 msgstr "在该列的智能体就绪后发送给它。"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 msgid "Sent to the task's agent as if you typed it yourself."
 msgstr "发送给任务的智能体，如同你亲自输入。"
 
-#: src/shared/pop-out.ts
+#: src/shared/pop-out/pop-out.ts
 msgid "Shell"
 msgstr "Shell"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Show or hide a shell in the project folder, beside the focused Command Terminal."
 msgstr "在当前命令终端旁显示或隐藏项目文件夹中的 Shell。"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Show or hide a shell in the task's folder, beside its agent."
 msgstr "在任务代理旁显示或隐藏任务文件夹中的 Shell。"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Show or hide the activity-engine debug overlay."
 msgstr "显示或隐藏活动引擎调试浮层。"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Show or hide the changes (diff) panel inside the task detail dialog."
 msgstr "在任务详情对话框中显示或隐藏更改（差异）面板。"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Show or hide the description panel inside the task detail dialog."
 msgstr "在任务详情对话框中显示或隐藏描述面板。"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Show or hide the focused Command Terminal's Kangentic browser."
 msgstr "显示或隐藏当前命令终端的 Kangentic 浏览器。"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Show or hide the Kangentic browser in the task window."
 msgstr "显示或隐藏任务窗口中的 Kangentic 浏览器。"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Show or hide the project sidebar."
 msgstr "显示或隐藏项目侧边栏。"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Snap down: restore when maximized, or move a half-snapped window to its bottom corner (Win11 stateful snap)."
 msgstr "向下贴靠：最大化时还原窗口，或将半屏贴靠的窗口移至对应的下方角落（Win11 状态式贴靠）。"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Snap left: to the left half, or from a right corner to the matching left corner (Win11 stateful snap)."
 msgstr "向左贴靠：贴靠到左半屏，或从右侧角落移至对应的左侧角落（Win11 状态式贴靠）。"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Snap right: to the right half, or from a left corner to the matching right corner (Win11 stateful snap)."
 msgstr "向右贴靠：贴靠到右半屏，或从左侧角落移至对应的右侧角落（Win11 状态式贴靠）。"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Snap up: maximize when floating, or move a half-snapped window to its top corner (Win11 stateful snap)."
 msgstr "向上贴靠：浮动时最大化，或将半屏贴靠的窗口移至对应的上方角落（Win11 状态式贴靠）。"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Snap window down"
 msgstr "向下贴靠窗口"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Snap window left"
 msgstr "向左贴靠窗口"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Snap window right"
 msgstr "向右贴靠窗口"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Snap window up"
 msgstr "向上贴靠窗口"
 
-#: src/shared/dictation-languages.ts
+#: src/shared/dictation/dictation-languages.ts
 msgctxt "spoken language"
 msgid "Spanish"
 msgstr "西班牙语"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 msgid "Start agent"
 msgstr "启动智能体"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 msgid "Start an agent here is off, so no agent ends a turn here."
 msgstr "「在此启动智能体」已关闭，因此此处不会有智能体结束轮次。"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 msgid "Start an agent here is off."
 msgstr "「在此启动智能体」已关闭。"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 msgid "Starts the agent with \"{prompt}\""
 msgstr "以「{prompt}」启动智能体"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 msgid "Starts the agent."
 msgstr "启动智能体。"
 
-#: src/shared/final-line-match.ts
+#: src/shared/automations/final-line-match.ts
 msgid "Starts with \"Ready for\""
 msgstr "以 “Ready for” 开头"
 
-#: src/shared/final-line-match.ts
+#: src/shared/automations/final-line-match.ts
 msgid "Starts with \"Ready for\", but is not \"Ready for review\""
 msgstr "以 “Ready for” 开头，但不是 “Ready for review”"
 
-#: src/shared/final-line-match.ts
+#: src/shared/automations/final-line-match.ts
 msgid "Starts with \"Ready for\", or is \"Done\""
 msgstr "以 “Ready for” 开头，或是 “Done”"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Switch board / backlog"
 msgstr "切换看板/待办列表"
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 msgid "Task description with a \": \" prefix when non-empty (PTY-sanitized)."
 msgstr "任务描述，非空时带有 \": \" 前缀（已做 PTY 清理）。"
 
-#: src/shared/background-call-jobs.ts
+#: src/shared/usage-stats/background-call-jobs.ts
 msgid "Task summaries"
 msgstr "任务摘要"
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 msgid "Task title (PTY-sanitized)."
 msgstr "任务标题（已做 PTY 清理）。"
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 msgid "Task title and description wrapped in a <task> XML envelope. Default seeded prompt template is '{{task_xml}}{{workflow_xml}}{{attachments}}'."
 msgstr "包裹在 <task> XML 信封中的任务标题和描述。默认预置的提示词模板为 '{{task_xml}}{{workflow_xml}}{{attachments}}'。"
 
-#: src/shared/background-call-jobs.ts
+#: src/shared/usage-stats/background-call-jobs.ts
 msgid "Task titles"
 msgstr "任务标题"
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 msgid "Task UUID."
 msgstr "任务 UUID。"
 
-#: src/shared/background-call-jobs.ts
+#: src/shared/usage-stats/background-call-jobs.ts
 msgid "Terminal names"
 msgstr "终端名称"
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 msgid "That link closes a loop. A workflow's links cannot go in a circle."
 msgstr "该关联会形成循环。工作流中的关联不能构成环路。"
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 msgid "The agent's reply at the end of its last turn in this column."
 msgstr "智能体在此列中最后一轮结束时的回复。"
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 msgid "The column the task moved into."
 msgstr "任务移入的列。"
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 msgid "The column the task moved out of."
 msgstr "任务移出的列。"
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 msgid "The column this automation belongs to."
 msgstr "此自动化所属的列。"
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 msgid "The linked tracker issue's key, such as a Jira key or a GitHub issue number."
 msgstr "所关联跟踪器议题的键，例如 Jira 键或 GitHub 议题编号。"
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 msgid "The linked tracker issue's URL."
 msgstr "所关联跟踪器议题的 URL。"
 
-#: src/shared/worktree-refusals.ts
+#: src/shared/git/worktree-refusals.ts
 #, fuzzy
 msgid "The project folder is already a git worktree."
 msgstr "项目文件夹已经是 git 工作树。"
 
-#: src/shared/worktree-refusals.ts
+#: src/shared/git/worktree-refusals.ts
 #, fuzzy
 msgid "The project folder is not a git repository."
 msgstr "项目文件夹不是 git 仓库。"
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 msgid "The project's name as it reads in the sidebar."
 msgstr "项目在侧边栏中显示的名称。"
 
-#: src/shared/worktree-refusals.ts
+#: src/shared/git/worktree-refusals.ts
 #, fuzzy
 msgid "The repository has no commits to branch from yet."
 msgstr "仓库中尚无可用于创建分支的提交。"
 
-#: src/shared/session-resume-eligibility.ts
+#: src/shared/sessions/session-resume-eligibility.ts
 msgid "The task is archived."
 msgstr "该任务已归档。"
 
-#: src/shared/session-resume-eligibility.ts
+#: src/shared/sessions/session-resume-eligibility.ts
 msgid "The task is in Done."
 msgstr "该任务位于「已完成」列。"
 
-#: src/shared/session-resume-eligibility.ts
+#: src/shared/sessions/session-resume-eligibility.ts
 msgid "The task is in To Do."
 msgstr "该任务位于「待办」列。"
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 msgid "The task's #N, the number people say out loud."
 msgstr "任务的 #N，即人们口头称呼的编号。"
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 msgid "The task's artifact links, one per line with its name. '{{task_xml}}' already includes them."
 msgstr "任务的产物链接，每行一个名称。'{{task_xml}}' 已包含它们。"
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 msgid "The task's labels, comma-separated."
 msgstr "任务的标签，以逗号分隔。"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 msgid "This column's agent can't report when it finishes a turn."
 msgstr "此列的智能体无法上报轮次结束。"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 msgid "This column's agent doesn't report the messages you send."
 msgstr "此列的智能体不会报告你发送的消息。"
 
-#: src/shared/session-resume-eligibility.ts
+#: src/shared/sessions/session-resume-eligibility.ts
 msgid "This task is archived. Restore it to the board to continue working on it."
 msgstr "此任务已归档。请将其恢复到看板以继续处理。"
 
-#: src/shared/session-resume-eligibility.ts
+#: src/shared/sessions/session-resume-eligibility.ts
 msgid "This task is complete. Move it out of Done to continue working on it."
 msgstr "此任务已完成。请将其移出「已完成」列以继续处理。"
 
-#: src/shared/session-resume-eligibility.ts
+#: src/shared/sessions/session-resume-eligibility.ts
 msgid "This task is in To Do. Move it to another column to start its agent."
 msgstr "此任务位于「待办」列。请将其移至其他列以启动其智能体。"
 
-#: src/shared/worktree-refusals.ts
+#: src/shared/git/worktree-refusals.ts
 #, fuzzy
 msgid "This task's agent runs on a remote server."
 msgstr "此任务的代理在远程服务器上运行。"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 msgctxt "automation field"
 msgid "Title"
 msgstr "标题"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Toggle Agent Monitor"
 msgstr "切换智能体监控"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Toggle between the board and the backlog view."
 msgstr "在看板视图和待办列表视图之间切换。"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Toggle Changes panel"
 msgstr "切换更改面板"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Toggle Command Terminal"
 msgstr "切换命令终端"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Toggle Command Terminal browser"
 msgstr "切换命令终端浏览器"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Toggle Command Terminal shell"
 msgstr "切换命令终端 Shell"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Toggle debug overlay"
 msgstr "切换调试浮层"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Toggle description peek"
 msgstr "切换描述速览"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Toggle Kangentic browser"
 msgstr "切换 Kangentic 浏览器"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Toggle Knowledge Graph"
 msgstr "切换知识图谱"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Toggle settings"
 msgstr "切换设置"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Toggle shell"
 msgstr "切换 Shell"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Toggle sidebar"
 msgstr "切换侧边栏"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Toggle terminal panel"
 msgstr "切换终端面板"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Toggle Usage Stats"
 msgstr "切换使用统计"
 
-#: src/shared/dictation-languages.ts
+#: src/shared/dictation/dictation-languages.ts
 msgctxt "spoken language"
 msgid "Turkish"
 msgstr "土耳其语"
 
-#: src/shared/workflow-refusals.ts
+#: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
 msgid "Turn on Run for {columnName} to wait there."
 msgstr "为 {columnName} 开启运行后才能在此等待。"
 
-#: src/shared/dictation-languages.ts
+#: src/shared/dictation/dictation-languages.ts
 msgctxt "spoken language"
 msgid "Ukrainian"
 msgstr "乌克兰语"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Undo the last mark"
 msgstr "撤销上一笔标记"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 msgctxt "automation field"
 msgid "URL"
 msgstr "URL"
 
-#: src/shared/pop-out.ts
+#: src/shared/pop-out/pop-out.ts
 msgid "Usage Statistics"
 msgstr "使用统计"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 msgid "Wait for current turn"
 msgstr "等待当前轮次"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 msgid "waits for the current turn to end"
 msgstr "等待当前轮次结束"
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 msgid "What the workflow was made from, in a <brief> block with the source task's number."
 msgstr "工作流的创建来源，放在 <brief> 块中，并附带源任务的编号。"
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 msgid "When this automation runs: enter, turn_end or exit."
 msgstr "此自动化的运行时机：enter、turn_end 或 exit。"
 
-#: src/shared/automation-describe.ts
+#: src/shared/automations/automation-describe.ts
 msgid "with a message"
 msgstr "并附带消息"
 
-#: src/shared/background-call-jobs.ts
+#: src/shared/usage-stats/background-call-jobs.ts
 msgid "Workflow steps"
 msgstr "工作流步骤"
 
-#: src/shared/pop-out.ts
+#: src/shared/pop-out/pop-out.ts
 #, fuzzy
 msgid "Workflows"
 msgstr "工作流"
 
-#: src/shared/task-template-vars.ts
+#: src/shared/templates/task-template-vars.ts
 msgid "Worktree directory path (empty if the task has none)."
 msgstr "工作树目录路径（任务没有工作树时为空）。"
 
-#: src/shared/worktree-refusals.ts
+#: src/shared/git/worktree-refusals.ts
 #, fuzzy
 msgid "Worktrees are turned off for this project."
 msgstr "此项目已关闭工作树。"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Wrap the selected description text in a markdown link. Fixed."
 msgstr "将所选描述文本包裹为 Markdown 链接。不可更改。"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Wrap the selected description text in bold markdown. Fixed."
 msgstr "将所选描述文本包裹为 Markdown 粗体。不可更改。"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Wrap the selected description text in italic markdown. Fixed."
 msgstr "将所选描述文本包裹为 Markdown 斜体。不可更改。"
 
-#: src/shared/plan-approval.ts
+#: src/shared/workflows/plan-approval.ts
 #, fuzzy
 msgid "You approve the plan. Approving moves the card on."
 msgstr "由你批准计划。批准后卡片将进入下一步。"
 
-#: src/shared/relay.ts
+#: src/shared/mobile-bridge/relay.ts
 msgid "Your phone will refuse to pair with a relay that is not using TLS. Use wss://, or ws:// only for localhost, 127.0.0.1, or [::1]."
 msgstr "手机将拒绝与未使用 TLS 的中继配对。请使用 wss://，ws:// 仅限 localhost、127.0.0.1 或 [::1]。"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Zoom in"
 msgstr "放大"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Zoom out"
 msgstr "缩小"

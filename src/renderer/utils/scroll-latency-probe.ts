@@ -19,7 +19,7 @@
  * read is installed from `src/devtools/renderer/install.tsx`.
  */
 
-import type { RoundTripInput } from '../../shared/round-trip-input';
+import type { RoundTripInput } from '../../shared/pty/round-trip-input';
 import { sessionIdOfTerminalTarget } from './terminal-grid-registry';
 
 /** `wheel`: a DOM wheel event over a session's terminal. `key`: a keydown in a

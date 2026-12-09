@@ -1,5 +1,5 @@
 /**
- * A column's first message (src/shared/first-message.ts): the pure rules that
+ * A column's first message (src/shared/automations/first-message.ts): the pure rules that
  * decide what a task's first agent opens on, and what kangentic.json holds.
  * A wrong rule here sends the wrong opening to every agent in a column, or
  * writes a default message into a team file.
@@ -14,7 +14,7 @@ import {
   serializeFirstMessage,
   firstMessageGuardFor,
   type FirstMessageFields,
-} from '../../src/shared/first-message';
+} from '../../src/shared/automations/first-message';
 import { DEFAULT_PRIORITY_CONFIG, type Swimlane } from '../../src/shared/types';
 
 const LEVELS = DEFAULT_PRIORITY_CONFIG;

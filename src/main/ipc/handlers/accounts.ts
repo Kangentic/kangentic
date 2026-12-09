@@ -17,9 +17,9 @@ import {
   type AgentAccountsAllFull,
   type AgentAccountsFollowing,
   type AgentAccountsList,
-} from '../../../shared/agent-accounts';
+} from '../../../shared/agent/agent-accounts';
 import { EventType, type Session, type SessionEvent, type SessionUsage } from '../../../shared/types';
-import { isCommandTerminalSession, isWorkflowAgentSession } from '../../../shared/session-owner';
+import { isCommandTerminalSession, isWorkflowAgentSession } from '../../../shared/sessions/session-owner';
 import { AccountContinuation, CONTINUE_PROMPT } from '../../accounts/account-continuation';
 import { quickSafePoint, type QuickSafePoint } from '../../pty/agent-safe-point';
 import { carryRecapAcross, forgetRecapSession, pauseRecapTurnWait } from '../../automations/turn-end/recap-turns';

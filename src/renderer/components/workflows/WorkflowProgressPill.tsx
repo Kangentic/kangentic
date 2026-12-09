@@ -1,6 +1,6 @@
 import { useLingui } from '@lingui/react/macro';
 import type { WorkflowSummary } from '../../../shared/types';
-import { workingTaskCount } from '../../../shared/workflow-shown-state';
+import { workingTaskCount } from '../../../shared/workflows/workflow-shown-state';
 import { Tooltip } from '../Tooltip';
 import { progressShape, type ProgressBarKind } from './workflow-progress';
 

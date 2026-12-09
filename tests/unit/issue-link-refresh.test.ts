@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import type Database from 'better-sqlite3';
 import type { TaskIssueLink } from '../../src/shared/types';
-import { NO_CONNECTED_SERVERS, type IssueLinkServers } from '../../src/shared/issue-reference';
+import { NO_CONNECTED_SERVERS, type IssueLinkServers } from '../../src/shared/issue-links/issue-reference';
 import { openTestDatabase } from './helpers/test-database';
 
 const readyIssueLinkServersMock = vi.hoisted(() => vi.fn());

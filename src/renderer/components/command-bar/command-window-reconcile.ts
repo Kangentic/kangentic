@@ -16,9 +16,9 @@
  */
 
 import type { SessionStatus } from '../../../shared/types';
-import { commandTerminalSlotNumber } from '../../../shared/command-terminal-name';
-import { isLiveSessionStatus } from '../../../shared/session-liveness';
-import { isCommandTerminalSession } from '../../../shared/session-owner';
+import { commandTerminalSlotNumber } from '../../../shared/command-terminal/command-terminal-name';
+import { isLiveSessionStatus } from '../../../shared/sessions/session-liveness';
+import { isCommandTerminalSession } from '../../../shared/sessions/session-owner';
 
 /** A window's identity for reconciliation: its store id and its durable slot
  *  anchor (`slot-N`). Structural so a real `ManagedWindow` maps in cheaply. */

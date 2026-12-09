@@ -26,7 +26,7 @@ import { buildMissingIndexesWhenQuiet } from '../index-builds';
 import { awaitWriteTurn } from '../write-budget';
 import { agentRegistry } from '../../agent/agent-registry';
 import { adoptRemoteTargets, type RemoteTargets } from '../remote-targets';
-import type { CodeSweepPlan } from '../../../shared/answer-agent';
+import type { CodeSweepPlan } from '../../../shared/retrieval/answer-agent';
 import type { StoredCliTarget, SummaryChoice } from '../../../shared/types';
 import type { WorkerContext } from './methods';
 

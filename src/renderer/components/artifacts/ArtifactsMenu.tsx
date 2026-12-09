@@ -4,7 +4,7 @@ import { Trans } from '@lingui/react/macro';
 import type { LinkOpener } from '../../hooks/useLinkOpener';
 import { LINK_ROW_LAYOUT_CLASS, LinkListMenu, type LinkListEditItem, type LinkListItem } from '../LinkListMenu';
 import { ArtifactPlatformLogo } from '../VendorMark';
-import type { ArtifactListItem } from '../../../shared/task-artifacts';
+import type { ArtifactListItem } from '../../../shared/artifacts/task-artifacts';
 import { formatPublishTime } from '../../lib/datetime';
 
 interface ArtifactsMenuProps {

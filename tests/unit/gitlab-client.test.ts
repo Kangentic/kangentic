@@ -8,7 +8,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { GitLabClient, hasNextPage } from '../../src/main/boards/adapters/gitlab/client';
 import { GitLabHttpError, gitLabMessageFrom } from '../../src/main/boards/adapters/gitlab/gitlab-error';
-import { RefusalError } from '../../src/shared/refusal';
+import { RefusalError } from '../../src/shared/error-reporting/refusal';
 import { retryAfterMsFrom } from '../../src/main/boards/shared/rate-limit';
 import type { GitLabCredential } from '../../src/main/boards/adapters/gitlab/credential-store';
 

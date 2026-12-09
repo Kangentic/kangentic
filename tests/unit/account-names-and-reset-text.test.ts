@@ -13,7 +13,7 @@ import {
   rateLimitWindowKey,
   type AgentAccount,
   type AgentAccountsCard,
-} from '../../src/shared/agent-accounts';
+} from '../../src/shared/agent/agent-accounts';
 import { __setLocaleForTests } from '../../src/renderer/lib/datetime';
 import { accountNameFor } from '../../src/renderer/stores/accounts-store';
 import { describeAccountSwitched, describeAccountSwitchResult, describeAccountsFollowing, describeAccountsAllFull } from '../../src/renderer/lib/account-toasts';

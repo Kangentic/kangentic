@@ -59,7 +59,7 @@ vi.mock('../../src/renderer/pop-out/roots/PopOutCommandTerminalRoot', () => ({
 
 import { useConfigStore } from '../../src/renderer/stores/config-store';
 import { commandTerminalSurface } from '../../src/renderer/pop-out/surfaces/command-terminal-surface';
-import { POP_OUT_SURFACES } from '../../src/shared/pop-out';
+import { POP_OUT_SURFACES } from '../../src/shared/pop-out/pop-out';
 import { IPC } from '../../src/shared/ipc-channels';
 
 describe('commandTerminalSurface bootstrap: agent list changed', () => {

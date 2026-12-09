@@ -3,11 +3,11 @@ import { Check, CircleCheckBig, Layers, Plus, SquareKanban, SquareTerminal, Work
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { PlanApproval, Task, WorkflowBoardEnds, WorkflowDetail, WorkflowJoinCandidate, WorkflowRouteStep, WorkflowViewTask } from '../../../shared/types';
 import { summaryOf, useWorkflowStore } from '../../stores/workflow-store';
-import { workflowShownState } from '../../../shared/workflow-shown-state';
+import { workflowShownState } from '../../../shared/workflows/workflow-shown-state';
 import { FIELD_CONTROL_CLASS } from '../Field';
-import { WORKFLOW_REFUSAL_MESSAGES } from '../../../shared/workflow-refusals';
+import { WORKFLOW_REFUSAL_MESSAGES } from '../../../shared/workflows/workflow-refusals';
 import { translateText } from '../../i18n/translate';
-import { normalizeTaskPlanApproval } from '../../../shared/plan-approval';
+import { normalizeTaskPlanApproval } from '../../../shared/workflows/plan-approval';
 import { planStepWait, waitMarker, type PlanStepWait } from './plan-step-wait';
 import { formatDateTime, formatRelativeTime } from '../../lib/datetime';
 import { ColumnGlyph } from '../../utils/swimlane-icons';

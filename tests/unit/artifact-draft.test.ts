@@ -17,7 +17,7 @@ import {
   linksToAdd,
   previewArtifacts,
 } from '../../src/renderer/components/artifacts/artifact-draft';
-import { hasArtifactChanges } from '../../src/shared/task-artifacts';
+import { hasArtifactChanges } from '../../src/shared/artifacts/task-artifacts';
 import type { TaskArtifact, TaskArtifactChanges } from '../../src/shared/types';
 
 const FIGMA = 'https://www.figma.com/design/AbC123xyz/My-File';

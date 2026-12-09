@@ -4,7 +4,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { hasUserTextMatch, needsAgentReply, textMatchSourceOf } from '../../src/main/automations/row-guards';
-import { textMatchSourceOf as sharedTextMatchSourceOf } from '../../src/shared/final-line-match';
+import { textMatchSourceOf as sharedTextMatchSourceOf } from '../../src/shared/automations/final-line-match';
 import type { ColumnAutomation, TextMatchSource } from '../../src/shared/types';
 
 type Row = Pick<ColumnAutomation, 'condition' | 'final_line' | 'trigger' | 'config'> & { text_match_source?: TextMatchSource | null };

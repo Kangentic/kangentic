@@ -9,7 +9,7 @@ import { PanelErrorBoundary } from '../../components/PanelErrorBoundary';
 import { useTaskChanges } from '../../components/dialogs/task-detail/completed/useTaskReport';
 import { completedChangesEntityId } from '../../components/dialogs/task-detail/completed/CompletedChangesTab';
 import { CompletedChangesEmpty } from '../../components/dialogs/task-detail/completed/CompletedChangesEmpty';
-import type { PopOutTaskParams } from '../../../shared/pop-out';
+import type { PopOutTaskParams } from '../../../shared/pop-out/pop-out';
 import type { Task } from '../../../shared/types';
 
 const ChangesPanel = lazy(() =>

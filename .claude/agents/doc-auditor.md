@@ -34,7 +34,7 @@ When given a list of changed files, map them to anchors:
 - `src/main/agent/agent-adapter.ts`, `src/main/agent/agent-registry.ts`, `src/main/agent/adapters/**` -- Agent Adapter Anchors, whose targets are concepts in `docs/integrations/agents/`
 - `src/renderer/components/settings/settings-tabs.ts` -- Settings tabs anchor (the file that declares `SETTINGS_TABS`; `AppSettingsPanel.tsx` only imports it)
 - `src/renderer/components/settings/settings-registry.ts` -- Settings registry anchor
-- `src/shared/template-vars.ts` -- Template Anchors
+- `src/renderer/utils/template-vars.ts` -- Template Anchors
 
 If a changed file does not map to any anchor, skip it.
 

@@ -21,8 +21,8 @@ import { searchDocKeys, watchAnswerSearches } from '../../agent/mcp-http/answer-
 import { estimateTokens } from '../../retrieval/token-estimate';
 import { timeSyncWork } from '../../diagnostics/event-loop-lag';
 import { broadcast } from '../../pop-out/window-broadcast';
-import { resolveEmbeddingModel } from '../../../shared/embedding-models';
-import { codeIndexOn, taskSummariesOn } from '../../../shared/answer-agent';
+import { resolveEmbeddingModel } from '../../../shared/retrieval/embedding-models';
+import { codeIndexOn, taskSummariesOn } from '../../../shared/retrieval/answer-agent';
 import { isLocalEmbeddingSupported } from '../../retrieval/embedder/embedding-runtime-support';
 import { withAnswerRunDirectory } from '../../agent/shared/answer-run-directory';
 import { ANSWER_CALLER_PREFIX } from '../../agent/mcp-http/caller-url';

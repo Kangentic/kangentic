@@ -45,7 +45,7 @@ import {
 import { AGENT_NOT_STARTED_REASON, TerminalSubmitScheduler } from '../../src/main/transition-engine/terminal-submit-scheduler';
 import { supersedeMessageDeliveries } from '../../src/main/automations/turn-end/turn-end-passes';
 import { PasteSubmitError } from '../../src/main/pty/paste-engine';
-import { RefusalError } from '../../src/shared/refusal';
+import { RefusalError } from '../../src/shared/error-reporting/refusal';
 
 const TASK_ID = 'task-paste-0001';
 const SESSION_ID = 'session-live-1';

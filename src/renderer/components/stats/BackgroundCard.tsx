@@ -4,7 +4,7 @@ import { i18n } from '@lingui/core';
 import { msg } from '@lingui/core/macro';
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { BackgroundCallJob, BackgroundCallTotals, BackgroundUsage } from '../../../shared/types';
-import { BACKGROUND_CALL_JOB_LABELS } from '../../../shared/background-call-jobs';
+import { BACKGROUND_CALL_JOB_LABELS } from '../../../shared/usage-stats/background-call-jobs';
 import { translateText } from '../../i18n/translate';
 import type { UsageMetricMode } from '../../stores/usage-dashboard-store';
 import { formatTokenCount } from '../../utils/format-tokens';

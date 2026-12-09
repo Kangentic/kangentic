@@ -11,7 +11,7 @@ import {
   taskFilterFromJson,
   taskFilterToBoard,
   taskFilterToJson,
-} from '../../src/shared/automation-filter';
+} from '../../src/shared/automations/automation-filter';
 import { DEFAULT_PRIORITY_CONFIG, type AutomationTaskFilter } from '../../src/shared/types';
 
 const LEVELS = DEFAULT_PRIORITY_CONFIG;

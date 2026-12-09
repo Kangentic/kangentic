@@ -4,9 +4,9 @@ import { useScopedUpdate } from '../shared';
 import { CardTile, SettingsCard } from '../settings-card';
 import { settingProps } from '../settings-registry';
 import { useConfigStore } from '../../../stores/config-store';
-import { automationAgentChoice } from '../../../../shared/answer-agent';
-import { workflowAgentChoice } from '../../../../shared/workflow-agent-choice';
-import { DEFAULT_WORKFLOW_AGENT_PROMPT, workflowAgentPromptTemplate } from '../../../../shared/workflow-agent-prompt';
+import { automationAgentChoice } from '../../../../shared/retrieval/answer-agent';
+import { workflowAgentChoice } from '../../../../shared/workflows/workflow-agent-choice';
+import { DEFAULT_WORKFLOW_AGENT_PROMPT, workflowAgentPromptTemplate } from '../../../../shared/workflows/workflow-agent-prompt';
 import type { AppConfig } from '../../../../shared/types';
 import { AnswerAgentRows, type AnswerAgentPatch } from './answer-agent-rows';
 import {
@@ -22,7 +22,7 @@ import {
  * The Workflow agent leads, with its first message right under it: no workflow
  * agent starts until it is chosen, and the Workflows view's pane sends the user
  * here to choose it (`open-workflow-agent-settings.ts`). Its own choice, with no
- * fallback to the project's default agent (`src/shared/workflow-agent-choice.ts`).
+ * fallback to the project's default agent (`src/shared/workflows/workflow-agent-choice.ts`).
  *
  * The Automation agent follows. It answers every automation's Condition (and,
  * with workflows, judges when a column's work is done), and it names tasks and

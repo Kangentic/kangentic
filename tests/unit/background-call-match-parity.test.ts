@@ -9,7 +9,7 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { SHELL_ID_PATTERN_SOURCE } from '../../src/shared/background-command-spec';
+import { SHELL_ID_PATTERN_SOURCE } from '../../src/shared/agent/background-command-spec';
 
 const AGENT_DIR = path.resolve(__dirname, '../../src/main/agent');
 const BEGIN = '// BEGIN background-call-match';

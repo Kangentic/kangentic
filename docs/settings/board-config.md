@@ -8,7 +8,7 @@ sources:
   - resource: src/main/config/board-config-manager.ts
   - resource: src/shared/types.ts
     title: BoardConfig, BoardColumnConfig, BoardFirstMessageConfig, BoardAutomationFilter, TaskFilterList, BoardProfile
-  - resource: src/shared/template-vars.ts
+  - resource: src/renderer/utils/template-vars.ts
     title: ShortcutContext, resolveShortcutCommand
 ---
 # Board config files
@@ -22,7 +22,7 @@ Shortcuts are custom command buttons displayed in the task detail dialog header 
 
 Each shortcut has a label, Lucide icon name, shell command, and display location (header, menu, or both).
 
-Template variables available in shortcut commands (defined in `src/shared/template-vars.ts`):
+Template variables available in shortcut commands (defined in `src/renderer/utils/template-vars.ts`):
 
 | Variable | Value |
 |----------|-------|

@@ -10,7 +10,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import type Database from 'better-sqlite3';
 import { runProjectMigrations } from '../../src/main/db/migrations/project-schema';
 import { SwimlaneRepository } from '../../src/main/db/repositories/swimlane-repository';
-import { DEFAULT_FIRST_MESSAGE } from '../../src/shared/first-message';
+import { DEFAULT_FIRST_MESSAGE } from '../../src/shared/automations/first-message';
 import { openTestDatabase } from './helpers/test-database';
 
 interface RawFirstMessageRow {

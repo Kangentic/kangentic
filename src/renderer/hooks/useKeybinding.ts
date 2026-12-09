@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useConfigStore } from '../stores/config-store';
-import { effectiveCombo, getKeybinding, isMouseCombo } from '../../shared/keybindings';
+import { effectiveCombo, getKeybinding, isMouseCombo } from '../../shared/keybindings/keybindings';
 import { matchesCombo, matchesMouseChordPress, formatCombo } from '../utils/keybindings';
 import { isRebindCaptureActive } from '../utils/rebind-state';
 
@@ -59,7 +59,7 @@ interface UseKeybindingOptions {
  * immediately. The combo may be a keyboard chord (listened for on `keydown`) or a
  * mouse button (`Mouse:Middle` etc., listened for on `pointerdown`), so any action
  * can be rebound to either input. This is the single sanctioned way to bind an app
- * shortcut; see `src/shared/keybindings.ts` for the registry and `.claude/rules/
+ * shortcut; see `src/shared/keybindings/keybindings.ts` for the registry and `.claude/rules/
  * keybindings-registry.md` for the convention.
  */
 export function useKeybinding(

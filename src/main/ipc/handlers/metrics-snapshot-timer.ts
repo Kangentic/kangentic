@@ -3,7 +3,7 @@ import { SessionRepository } from '../../db/repositories/session-repository';
 import { UsageHistoryRepository } from '../../db/repositories/usage-history-repository';
 import { timeSyncWork } from '../../diagnostics/event-loop-lag';
 import { captureSessionMetrics, captureWorkflowAgentUsage } from './session-metrics';
-import { isWorkflowAgentSession } from '../../../shared/session-owner';
+import { isWorkflowAgentSession } from '../../../shared/sessions/session-owner';
 import type { SessionManager } from '../../pty/session-manager';
 import type { Session } from '../../../shared/types';
 import { writeTransaction } from '../../db/transaction';

@@ -51,7 +51,7 @@ describe('a move that failed on its worktree (reportMoveSpawnFailure)', () => {
   });
 
   it('hands a dirty tree to the filter as its own type, and sends nothing for the agent step', async () => {
-    const { isUserConfigurationError } = await import('../../src/shared/user-configuration-error');
+    const { isUserConfigurationError } = await import('../../src/shared/error-reporting/user-configuration-error');
     reportMoveSpawnFailure(task, wrapWorktreeSetupError(new GitUserStateError('uncommitted changes')));
     // The real reportHandledError drops a user-configuration error by its type.
     expect(isUserConfigurationError(reportHandledError.mock.calls[0][0])).toBe(true);

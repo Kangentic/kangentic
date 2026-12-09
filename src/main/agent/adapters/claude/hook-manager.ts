@@ -5,7 +5,7 @@ import { appendBackgroundStop, extractTool, extractToolId, extractSubagentId, ex
 import { PLAN_APPROVAL_MODE, PLAN_APPROVAL_TOOL_INPUT, type PlanApprovalHookSpec } from '../../shared/plan-approval-hook';
 import { BACKGROUND_SHELL_HINT_TEXT, type BackgroundShellHintSpec } from '../../shared/background-shell-hint-hook';
 import { BROWSER_POLICY_DENY_TEXT, browserPolicySpec, type BrowserPolicyHookSpec } from '../../shared/browser-policy-hook';
-import { NO_ACTIVITY_HOLD_FLAG } from '../../../../shared/background-shell-hold';
+import { NO_ACTIVITY_HOLD_FLAG } from '../../../../shared/activity-engine/background-shell-hold';
 import { CLAUDE_PLAN_TOOL_APPROVAL_MATCHER } from './plan-tool-approval';
 import { CLAUDE_SUBAGENT_SPAWN_TOOL } from './subagent-usage-parser';
 

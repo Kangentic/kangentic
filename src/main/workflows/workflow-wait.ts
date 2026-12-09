@@ -1,6 +1,6 @@
 import type { ColumnAutomation, PlanApproval, Swimlane, Task } from '../../shared/types';
-import { doneColumn, routeCandidates, routeColumns, todoColumn, type RouteFields } from '../../shared/workflow-route';
-import { WORKFLOW_REFUSALS } from '../../shared/workflow-refusals';
+import { doneColumn, routeCandidates, routeColumns, todoColumn, type RouteFields } from '../../shared/workflows/workflow-route';
+import { WORKFLOW_REFUSALS } from '../../shared/workflows/workflow-refusals';
 import { getExistingProjectDb } from '../db/database';
 import { AutomationRepository } from '../db/repositories/automation-repository';
 import { WorkflowRequestError } from './workflow-requests';

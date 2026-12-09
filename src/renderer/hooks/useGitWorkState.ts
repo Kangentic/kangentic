@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { useSessionStore } from '../stores/session-store';
-import { isActive } from '../../shared/activity-state';
-import type { GitWorkPrHead, GitWorkState } from '../../shared/git-work-state';
+import { isActive } from '../../shared/activity-engine/activity-state';
+import type { GitWorkPrHead, GitWorkState } from '../../shared/git/git-work-state';
 import { gitWorkStateFolderOf, gitWorkStateKeyOf } from './git-work-state-key';
 
 /** At most one read this often per checkout, so an agent writing files does not run git on every burst. */

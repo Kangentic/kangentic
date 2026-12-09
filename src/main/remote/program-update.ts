@@ -23,7 +23,7 @@
  *   reports under its fixed `stage`.
  */
 
-import { compareVersions } from '../../shared/announcements';
+import { compareVersions } from '../../shared/release/announcements';
 import { ranForBucket } from '../analytics/handled-report';
 import { LIST_CHILDREN_SCRIPT, STOP_DAEMON_SCRIPT, WAIT_FOR_EXIT_SCRIPT } from './program-update-scripts';
 import type { HelperMethod, HelperSnapshot, HostCommandRequest, HostCommandResult, HostProgramInfo, RemoteSessionRoute } from './protocol/messages';

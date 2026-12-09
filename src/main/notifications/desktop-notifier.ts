@@ -48,9 +48,9 @@
  */
 import { msg } from '@lingui/core/runtime-macro';
 import { translateText } from '../i18n/main-i18n';
-import { requiresUserInteraction } from '../../shared/activity-state';
-import { COMMAND_TERMINAL_NOTIFICATION_TASK_ID } from '../../shared/notification-constants';
-import { PTY_HOST_LOST_EXIT_CODE, PTY_HOST_LOST_NOTICE_WINDOW_MS } from '../../shared/pty-host';
+import { requiresUserInteraction } from '../../shared/activity-engine/activity-state';
+import { COMMAND_TERMINAL_NOTIFICATION_TASK_ID } from '../../shared/notifications/notification-constants';
+import { PTY_HOST_LOST_EXIT_CODE, PTY_HOST_LOST_NOTICE_WINDOW_MS } from '../../shared/pty/pty-host';
 import type { ActivityReason, ActivityState, NotificationConfig, NotificationEventKey, NotificationInput } from '../../shared/types';
 import type { SessionManager } from '../pty/session-manager';
 

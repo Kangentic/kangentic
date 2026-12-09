@@ -13,7 +13,7 @@ import {
   desktopSoundPlan,
   effectiveNotificationConfig,
   resolveEventSound,
-} from '../../src/shared/notification-settings';
+} from '../../src/shared/notifications/notification-settings';
 import { DEFAULT_CONFIG, type NotificationConfig } from '../../src/shared/types';
 
 const defaults = (): NotificationConfig => structuredClone(DEFAULT_CONFIG.notifications);

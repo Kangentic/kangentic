@@ -38,7 +38,7 @@ import { CLAUDE_ACCOUNT_SUPPORT } from '../../src/main/agent/adapters/claude/acc
 import { provisionAccountFolder } from '../../src/main/accounts/account-folder';
 import { cliPathForTarget, type CliPlace } from '../../src/main/agent/shared/cli-target';
 import { physicalPathSync } from '../../src/main/agent/adapters/claude/physical-path';
-import { toForwardSlash } from '../../src/shared/paths';
+import { toForwardSlash } from '../../src/main/shared/paths';
 
 describe('declineExternalClaudeMdImports: the dev preview answers the imports question', () => {
   /** A preview project as `scripts/dev.js` makes one: a clone of its own inside a checkout. */

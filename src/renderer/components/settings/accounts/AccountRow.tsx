@@ -2,7 +2,7 @@ import { ArrowLeftRight, Check, EllipsisVertical, GripVertical, KeyRound, Loader
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { accountFreesAt, isSignedOutStatus, type AgentAccount, type AgentAccountStatus, type AgentUsageWindowShape } from '../../../../shared/agent-accounts';
+import { accountFreesAt, isSignedOutStatus, type AgentAccount, type AgentAccountStatus, type AgentUsageWindowShape } from '../../../../shared/agent/agent-accounts';
 import type { RateLimitWindow } from '../../../../shared/types';
 import { formatMonthDayTime } from '../../../lib/datetime';
 import { agentDisplayName } from '../../../utils/agent-display-name';

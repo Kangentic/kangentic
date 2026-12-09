@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AGENT_MARKS } from '../../src/renderer/components/agent-marks';
 import { ARTIFACT_PLATFORM_MARKS } from '../../src/renderer/components/artifact-platform-marks';
-import { ARTIFACT_PLATFORMS } from '../../src/shared/artifact-platforms';
+import { ARTIFACT_PLATFORMS } from '../../src/shared/artifacts/artifact-platforms';
 
 /**
  * The agent marks are copied from the site as element data, and the artifact platform marks from

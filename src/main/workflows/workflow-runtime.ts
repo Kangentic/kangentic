@@ -1,5 +1,5 @@
 import type { IpcContext } from '../ipc/ipc-context';
-import { RefusalError } from '../../shared/refusal';
+import { RefusalError } from '../../shared/error-reporting/refusal';
 
 /**
  * The IPC context the workflow operations act through, set once when the

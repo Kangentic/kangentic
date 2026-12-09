@@ -1,9 +1,9 @@
 import { useEffect, type CSSProperties, type ReactNode } from 'react';
 import { Activity, Brain, ChartColumn, FileDiff, GitBranch, Globe, Minus, Square, SquareTerminal, Terminal, Workflow, X } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
-import { POP_OUT_SURFACES } from '../../shared/pop-out';
+import { POP_OUT_SURFACES } from '../../shared/pop-out/pop-out';
 import { translateText } from '../i18n/translate';
-import type { PopOutKind } from '../../shared/pop-out';
+import type { PopOutKind } from '../../shared/pop-out/pop-out';
 import { Tooltip } from '../components/Tooltip';
 import { escapeOwnedElsewhere } from '../utils/escape-ownership';
 import { closeThisWindow, markWindowClosing } from '../utils/window-closing';
@@ -42,7 +42,7 @@ export function PopOutWindowFrame({ kind, title, documentTitle, children }: { ki
   const { t } = useLingui();
   const meta = POP_OUT_SURFACES[kind];
   const Icon = SURFACE_ICONS[kind];
-  // The surface's own name comes from the shared list (src/shared/pop-out.ts),
+  // The surface's own name comes from the shared list (src/shared/pop-out/pop-out.ts),
   // resolved here, where it draws.
   const displayTitle = title ?? translateText(meta.title);
   const osTitle = documentTitle ?? displayTitle;

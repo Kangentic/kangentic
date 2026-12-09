@@ -4,7 +4,7 @@ import { app, autoUpdater as nativeAutoUpdater, BrowserWindow, ipcMain, net, pow
 import { autoUpdater, type Logger } from 'electron-updater';
 import { msg } from '@lingui/core/runtime-macro';
 import { IPC } from '../shared/ipc-channels';
-import appleTeam from '../shared/apple-team-id.json';
+import appleTeam from '../shared/release/apple-team-id.json';
 import type { LocalizedText } from '../shared/i18n/text';
 import type { UpdatePhase, UpdateStatus } from '../shared/types';
 import { trackEvent, sanitizeErrorMessage } from './analytics/analytics';
@@ -29,7 +29,7 @@ import {
 import { linuxInstallCommand } from './updater-linux-command';
 import { createReleaseHistory, type ReleaseHistory } from './updater-release-history';
 import { setAutoUpdateSettingListener } from './updater-setting';
-import { RELEASES_PAGE_URL, releasePageUrl } from '../shared/release-urls';
+import { RELEASES_PAGE_URL, releasePageUrl } from '../shared/release/release-urls';
 
 /** How often a running app looks for a release (task #1264, decision 1A). */
 export const CHECK_INTERVAL_MS = 15 * 60 * 1000;
@@ -233,7 +233,7 @@ function withoutUrlQueries(error: Error): Error {
  * electron-updater's own log lines, which carry the Squirrel and package
  * manager detail behind most updater failures. Its default logger is the bare
  * console, whose untagged lines the Sentry breadcrumb policy drops
- * (src/shared/sentry-breadcrumbs.ts), so this tags them `[electron-updater]`,
+ * (src/shared/error-reporting/sentry-breadcrumbs.ts), so this tags them `[electron-updater]`,
  * which the policy keeps. Debug goes to console.debug, which the policy always
  * drops: a differential download's blockmap lines still reach the terminal but
  * no longer fill the breadcrumb ring. Each call reads `console` late so it goes

@@ -76,7 +76,7 @@ vi.mock('../../src/main/browser/jar-seeder', () => ({
 // ---------------------------------------------------------------------------
 
 import { registerBrowserHandlers } from '../../src/main/ipc/handlers/browser';
-import { browserPartitionForTask } from '../../src/shared/browser-partition';
+import { browserPartitionForTask } from '../../src/shared/browser/browser-partition';
 
 // ---------------------------------------------------------------------------
 // Fixtures and helpers

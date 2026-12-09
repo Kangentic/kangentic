@@ -1,6 +1,6 @@
 import { TriangleExclamationPoint, Lock, RotateCcw } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
-import type { KeybindingDefinition } from '../../../../shared/keybindings';
+import type { KeybindingDefinition } from '../../../../shared/keybindings/keybindings';
 import { Pill } from '../../Pill';
 import { Tooltip } from '../../Tooltip';
 import { tipLabel } from '../../../utils/tooltip';

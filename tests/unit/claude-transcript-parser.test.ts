@@ -8,7 +8,7 @@ import {
   claudeProjectSlug,
 } from '../../src/main/agent/adapters/claude/transcript-parser';
 import { resetUnrecognizedTextThinkingReportForTests } from '../../src/main/agent/adapters/claude/thinking-signature';
-import { transcriptToMarkdown } from '../../src/shared/transcript-format';
+import { transcriptToMarkdown } from '../../src/shared/conversation/transcript-format';
 
 describe('claudeProjectSlug', () => {
   it('replaces backslashes and colons on Windows-style paths', () => {

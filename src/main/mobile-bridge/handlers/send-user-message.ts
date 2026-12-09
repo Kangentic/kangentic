@@ -1,4 +1,4 @@
-import { isShellPaneSession } from '../../../shared/session-owner';
+import { isShellPaneSession } from '../../../shared/sessions/session-owner';
 import {
   UPLOAD_NEEDS_LIVE_SESSION_ERROR_CODE,
   parseCapabilityRequestPayload,
@@ -10,7 +10,7 @@ import {
 import type { IpcContext } from '../../ipc/ipc-context';
 import type { SubmitContentOptions } from '../../pty/terminal-submit';
 import { holdTaskMessage } from '../../held-messages/held-messages';
-import { isLiveSessionStatus } from '../../../shared/session-liveness';
+import { isLiveSessionStatus } from '../../../shared/sessions/session-liveness';
 import type { BridgeSession } from '../session/bridge-session';
 import { mobileUploadStore, type UploadStore } from '../uploads/upload-store';
 import { resolveFinishedUploads } from '../uploads/resolve-uploads';

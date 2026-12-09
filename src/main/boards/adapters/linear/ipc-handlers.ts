@@ -2,7 +2,7 @@ import { ipcMain, shell } from 'electron';
 import { msg } from '@lingui/core/runtime-macro';
 import { translateText } from '../../../i18n/main-i18n';
 import { IPC } from '../../../../shared/ipc-channels';
-import { RefusalError } from '../../../../shared/refusal';
+import { RefusalError } from '../../../../shared/error-reporting/refusal';
 import type {
   LinearAuthStatus,
   LinearConnectResult,

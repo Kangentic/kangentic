@@ -9,7 +9,7 @@
  */
 
 import type { ReleaseHistoryEntry, ReleaseHistoryResult } from '../shared/types';
-import { compareVersions } from '../shared/version-compare';
+import { compareVersions } from '../shared/release/version-compare';
 
 /** Lowercase, so it matches the breadcrumb policy's Kangentic URL prefixes. */
 export const RELEASES_URL = 'https://api.github.com/repos/kangentic/kangentic/releases?per_page=20';

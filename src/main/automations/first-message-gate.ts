@@ -1,6 +1,6 @@
 import type { ColumnAutomation, Swimlane, Task } from '../../shared/types';
-import { firstMessageGuardFor, firstMessageTemplateFor } from '../../shared/first-message';
-import { matchesTaskFilter } from '../../shared/automation-filter';
+import { firstMessageGuardFor, firstMessageTemplateFor } from '../../shared/automations/first-message';
+import { matchesTaskFilter } from '../../shared/automations/automation-filter';
 import type { RunConditionAnswer } from '../db/repositories/automation-run-repository';
 import type { ConditionCheckLimits } from './condition-check/condition-check';
 import { CONDITION_CHECK_WAIT_MS, type ConditionCheckResult, type JoinedCondition } from './automation-runner';

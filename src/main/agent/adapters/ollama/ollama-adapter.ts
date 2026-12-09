@@ -2,7 +2,7 @@ import { AgentDetector } from '../../shared/agent-detector';
 import { DiscoveryWarmup, SPAWN_DISCOVERY_SETTLE_MS } from '../../shared/discovery-warmup';
 import { standardUnixFallbackPaths } from '../../shared/fallback-paths';
 import { interpolateTemplate } from '../../shared/template-utils';
-import { quoteArg, isUnixLikeShell } from '../../../../shared/paths';
+import { quoteArg, isUnixLikeShell } from '../../../shared/paths';
 import { discoverOllama } from './capability-discovery';
 import { runCliPrintAnswer } from '../../shared/cli-answer';
 import { resolveCliTarget } from '../../shared/cli-target';

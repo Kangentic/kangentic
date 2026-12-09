@@ -1,6 +1,6 @@
 import type { GitFileContentInput, GitFileContentResult, GitImageSide } from '../../../../../shared/types';
-import { imageKindForPath, imageMimeTypeForPath } from '../../../../../shared/image-preview';
-import { CHANGES_FILE_SEED_MAX_CHARS, isChangesFileSeedFor, type PopOutChangesFileSeed } from '../../../../../shared/pop-out';
+import { imageKindForPath, imageMimeTypeForPath } from '../../../../../shared/git/image-preview';
+import { CHANGES_FILE_SEED_MAX_CHARS, isChangesFileSeedFor, type PopOutChangesFileSeed } from '../../../../../shared/pop-out/pop-out';
 import { readAsDataUrl } from '../../../../lib/read-as-data-url';
 
 /**

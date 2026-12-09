@@ -9,7 +9,7 @@
  * `updateWithinTransaction` skip the dismissed list, and the matching test fails.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { artifactKey } from '../../src/shared/artifact-platforms';
+import { artifactKey } from '../../src/shared/artifacts/artifact-platforms';
 import { openTestDatabase } from './helpers/test-database';
 import { runProjectMigrations } from '../../src/main/db/migrations/project-schema';
 import { TaskRepository } from '../../src/main/db/repositories/task-repository';

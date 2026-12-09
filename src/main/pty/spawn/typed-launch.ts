@@ -10,8 +10,8 @@ import {
   parseWslUncPath,
   quoteArg,
   toWslPath,
-} from '../../../shared/paths';
-import { quoteCmdExecutable, shellProgramName } from '../../../shared/shell-quote';
+} from '../../shared/paths';
+import { quoteCmdExecutable, shellProgramName } from '../../../shared/utils/shell-quote';
 import { isWindowsBatchShim, type BatchShimGiveUpDetail, type BatchShimLaunch } from '../../agent/shared/npm-shim-target';
 import {
   AgentBatchShimUnresolvedError,

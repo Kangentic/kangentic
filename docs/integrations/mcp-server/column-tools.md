@@ -140,7 +140,7 @@ already has changes nothing. To get a persistent isolated track (one long side c
 resumes), pass `sessionTarget: "isolated"` and `sessionSpawnStrategy: "create_or_resume"` together.
 
 This mirrors the Column Manager's "Which conversation this column uses" and On enter fields exactly; the rule is shared code
-(`src/shared/session-track.ts`), not two implementations.
+(`src/shared/sessions/session-track.ts`), not two implementations.
 
 **Cross-project edits write the setting but do not reconcile.** When you target another board with
 `project`, the column is updated and persisted to that project's `kangentic.json`, but no session

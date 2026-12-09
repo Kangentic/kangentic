@@ -31,15 +31,15 @@ import { runTerminalLayoutChange, terminalLayoutScopeOf } from '../../utils/term
 import { useSessionStore } from '../../stores/session-store';
 import { selectShellPaneOpen } from '../../stores/session-store/shell-pane-slice';
 import { usePopOutStore } from '../../stores/pop-out-store';
-import { popOutInstanceKey } from '../../../shared/pop-out';
+import { popOutInstanceKey } from '../../../shared/pop-out/pop-out';
 import type { TerminalLinkBrowser } from '../../utils/terminal-links/link-targets';
 import { registerTaskLinkBrowser } from '../../utils/task-link-browser';
 import { popOutLinkBrowser } from '../../utils/pop-out-link-browser';
 import { useIsAgentDrivingSession } from '../../stores/agent-drive-store';
 import { closeBrowserForTask } from '../../components/browser/close-browser';
 import { useConfigStore } from '../../stores/config-store';
-import { resolveShortcutCommand } from '../../../shared/template-vars';
-import { taskDescriptionOverage } from '../../../shared/task-description-limit';
+import { resolveShortcutCommand } from '../../utils/template-vars';
+import { taskDescriptionOverage } from '../../../shared/board/task-description-limit';
 import { useKeybinding } from '../../hooks/useKeybinding';
 import { ConfirmDialog } from '../../components/dialogs/ConfirmDialog';
 import { SendToBacklogDialog } from '../../components/board/SendToBacklogDialog';
@@ -68,7 +68,7 @@ import { isWindowDormant } from '../store/types';
 import { classifySnapZone, nextSnap } from '../dnd/snap-zones';
 import type { SnapDirection } from '../dnd/snap-zones';
 import type { Task, ShortcutConfig, TaskArtifactChanges, TaskIssueLinkChanges, TaskRunMode, SessionDisplayState } from '../../../shared/types';
-import { hasArtifactChanges } from '../../../shared/task-artifacts';
+import { hasArtifactChanges } from '../../../shared/artifacts/task-artifacts';
 import { hasIssueLinkChanges } from '../../components/issue-links/issue-link-draft';
 
 /** No unsaved artifact edits. One object, so resetting to it never reads as a change. */

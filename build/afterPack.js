@@ -19,9 +19,9 @@ const { verifyNoSourceMaps } = require('./verify-no-source-maps');
 const { installSpawnHelper } = require('./install-spawn-helper');
 const { stageMsvcRuntime, verifyMsvcRuntimeBesideBinding } = require('./msvc-runtime');
 // The targets the local embedding model has no build for, shared with the app
-// (src/shared/embedding-runtime.ts), which reports the Knowledge Graph
+// (src/shared/retrieval/embedding-runtime.ts), which reports the Knowledge Graph
 // unavailable on them and never forks the embed worker there.
-const EMBEDDING_RUNTIME_GAPS = require('../src/shared/embedding-runtime-gaps.json');
+const EMBEDDING_RUNTIME_GAPS = require('../src/shared/retrieval/embedding-runtime-gaps.json');
 
 /** onnxruntime-node's binary directory for one target, in an unpacked tree. */
 function onnxruntimeBinaryDir(unpackedRoot, platform, targetArch) {
@@ -50,14 +50,14 @@ function embedWorkerProbePlan({ unpackedRoot, platform, targetArch, gaps = EMBED
   if (gaps.includes(target)) {
     log(
       `[afterPack] embed worker: onnxruntime-node ships no ${target} binding, and ` +
-        `src/shared/embedding-runtime-gaps.json lists ${target}, so the app reports the Knowledge Graph ` +
+        `src/shared/retrieval/embedding-runtime-gaps.json lists ${target}, so the app reports the Knowledge Graph ` +
         'unavailable here and never forks the worker. Skipping the embed worker probe only.',
     );
     return 'skip';
   }
   throw new Error(
     `[afterPack] embed worker: onnxruntime-node has no ${target} binding at ${bindingPath}, and ` +
-      `src/shared/embedding-runtime-gaps.json does not list ${target}. If packaging dropped it, check ` +
+      `src/shared/retrieval/embedding-runtime-gaps.json does not list ${target}. If packaging dropped it, check ` +
       "electron-builder.yml's files and asarUnpack for onnxruntime-node. If onnxruntime-node stopped " +
       'shipping it, list the target there so the Knowledge Graph reports itself unavailable.',
   );

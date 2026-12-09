@@ -11,7 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { checkedPaths, discardFileInTarget, snapshotFileInTarget, stageFilesInTarget } from '../../src/main/git-actions/stage-files';
 import type { ResolvedGitTarget } from '../../src/main/git-actions/action-target';
-import { RefusalError } from '../../src/shared/refusal';
+import { RefusalError } from '../../src/shared/error-reporting/refusal';
 import type { Task } from '../../src/shared/types';
 
 let root: string;

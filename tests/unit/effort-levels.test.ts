@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { effortLevelsForModel, sessionEffortLevels } from '../../src/shared/effort-levels';
+import { effortLevelsForModel, sessionEffortLevels } from '../../src/shared/agent/effort-levels';
 
 const capabilities = {
   effortLevels: ['low', 'medium'],

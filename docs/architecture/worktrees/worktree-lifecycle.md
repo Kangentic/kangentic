@@ -11,9 +11,9 @@ sources:
   - resource: src/main/git/git-checks.ts
   - resource: src/main/git/git-fetch-scheduler.ts
   - resource: src/main/git/fetch-throttle.ts
-  - resource: src/shared/slugify.ts
-  - resource: src/shared/worktree-choice.ts
-  - resource: src/shared/worktree-refusals.ts
+  - resource: src/shared/utils/slugify.ts
+  - resource: src/shared/git/worktree-choice.ts
+  - resource: src/shared/git/worktree-refusals.ts
   - resource: src/main/ipc/handlers/task-branch.ts
   - resource: src/main/ipc/helpers/task-git.ts
   - resource: src/main/transition-engine/session-startup/missing-worktree.ts
@@ -43,7 +43,7 @@ Each task gets its own git worktree so agents work in isolation. Multiple agents
 ## Branch Naming
 
 Format: `{slug}-{taskId8}`, whatever the base branch (`computeAutoBranchName` in
-`src/shared/slugify.ts`).
+`src/shared/utils/slugify.ts`).
 
 - `slug` - the task title, lowercased, each run of non-alphanumerics turned into one hyphen,
   hyphens trimmed from both ends, cut to 20 characters, then trailing hyphens trimmed again
@@ -221,7 +221,7 @@ persisted: the task keeps its worktree.
 | Reason | Condition | Why |
 |--------|-----------|-----|
 | `reused` (return only) | A worktree already exists at `task.worktree_path` and is genuinely present on disk | Idempotent short-circuit inside `WorktreeManager.ensureWorktree` - `worktree_path` stays exactly what it already was. Recreating a live worktree would be wasted work; `ensureTaskWorktree` runs the base-drift probe on this path instead. |
-| `disabled` | `worktreesEnabled` is `false` for the project, or the task's `use_worktree` is `0` | One rule decides it, `taskUsesWorktree` in `src/shared/worktree-choice.ts`, which the New Task dialog and the branch hint read too. The [`git.worktreesEnabled`](../../settings/app-config.md#git) row says how the feature switch and the task's own choice combine. A NULL `use_worktree` means Worktree. Checked after the `reused` short-circuit, so a task with a live worktree keeps it, and before the structural reasons below. |
+| `disabled` | `worktreesEnabled` is `false` for the project, or the task's `use_worktree` is `0` | One rule decides it, `taskUsesWorktree` in `src/shared/git/worktree-choice.ts`, which the New Task dialog and the branch hint read too. The [`git.worktreesEnabled`](../../settings/app-config.md#git) row says how the feature switch and the task's own choice combine. A NULL `use_worktree` means Worktree. Checked after the `reused` short-circuit, so a task with a live worktree keeps it, and before the structural reasons below. |
 | `not-a-repo` | The project is not a git repository | Nothing to branch from. |
 | `nested-worktree` | The project path itself is inside a worktree (`isInsideWorktree(this.projectPath)`) | Prevents nesting a worktree inside a worktree - a worktree checkout is never itself a valid parent for another `git worktree add`. |
 | `no-commits` | The repository has **no commits** (`hasCommits` in `src/main/git/git-checks.ts`) | A freshly `git init`-ed repo has an unborn HEAD: the branch exists in name only, so `git worktree add` fails with `fatal: invalid reference: <branch>`. This is the state Kangentic produces itself when it initialises a repo for a folder that had none (see `ensureGitRepo`), and the user's next action is usually a task move. Worktrees start working on their own once there is a first commit. |
@@ -239,7 +239,7 @@ Turning a worktree on from the edit form (`TASK_SWITCH_BRANCH`'s enable path) tr
 refusal, not a failure. When `ensureTaskWorktree` comes back with no worktree and a recorded reason
 other than `worktree-missing`, the handler puts `use_worktree`, `base_branch` and the skip reason
 back as they were. It then throws a `RefusalError` with that reason's English sentence from
-`src/shared/worktree-refusals.ts`, and the edit form's toast shows the same reason translated.
+`src/shared/git/worktree-refusals.ts`, and the edit form's toast shows the same reason translated.
 The handler clears the skip reason before the call, so a reason left from an earlier start is never
 read as this one, and puts the earlier reason back when the start fails without recording its own.
 No worktree and no recorded reason is still a plain `Error`, reported as a defect

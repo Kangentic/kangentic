@@ -680,7 +680,7 @@ describe('create_task routing check', () => {
 // callHandler, and effort must be lowercased via the REAL
 // resolveEffortSelector (neither is mocked in this file - only
 // handler-helpers is mocked - so this exercises the actual conversion
-// functions from src/shared/model-id.ts).
+// functions from src/shared/agent/model-id.ts).
 // ---------------------------------------------------------------------------
 
 describe('kangentic_create_task agent/model/effort/permissionMode/autoCommand override wiring', () => {

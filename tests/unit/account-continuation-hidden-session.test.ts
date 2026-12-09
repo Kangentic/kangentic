@@ -8,7 +8,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AccountContinuation, CONTINUE_PROMPT, type LimitedSession } from '../../src/main/accounts/account-continuation';
 import { createTaskAccountSwitcher, type TaskAccountSwitcherHandle } from '../../src/main/accounts/account-task-switch';
-import type { AgentAccount } from '../../src/shared/agent-accounts';
+import type { AgentAccount } from '../../src/shared/agent/agent-accounts';
 
 const NOW_MS = 1_800_000_000_000;
 const NOW = NOW_MS / 1000;

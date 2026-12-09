@@ -3,7 +3,7 @@ import path from 'node:path';
 import type { AgentAdapter } from '../agent/agent-adapter';
 import { fileStateOf } from '../agent/shared/confirmed-missing';
 import { hostPathForTarget, isSameCliPlace, placeOfRecord, type CliPlace, type SshCliPlace } from '../agent/shared/cli-target';
-import { isSamePath } from '../../shared/paths';
+import { isSamePath } from '../shared/paths';
 import type { ResumeEvidenceSummary, SessionRecord, SessionUsage } from '../../shared/types';
 import { sessionOutputPaths } from './session-paths';
 

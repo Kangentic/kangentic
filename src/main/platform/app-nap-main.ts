@@ -16,7 +16,7 @@
 
 import { createChokepointReporter, type ChokepointReporter } from '../analytics/handled-report';
 import { noteAppNapProcessFailure } from '../analytics/run-state-tags';
-import { errorNameOf } from '../../shared/handled-error-copy';
+import { errorNameOf } from '../../shared/error-reporting/handled-error-copy';
 import type { AppNapActivity, AppNapCheckResult } from './app-nap-activity';
 
 /** Every App Nap failure main has, tagged with its `AppNapFailureStage`. */

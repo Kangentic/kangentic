@@ -28,7 +28,7 @@ import path from 'node:path';
 // stripAnsiEscapes' newline normalization and trailing-whitespace trim
 // (steps 6-8): those rewrite bytes that may sit inside the JSON payload
 // extracted below.
-import { stripAnsiControlCodes } from '../../../../shared/ansi-strip';
+import { stripAnsiControlCodes } from '../../../../shared/terminal/ansi-strip';
 import type { AgentCallUsage } from '../../../../shared/types';
 import { antigravityUsage, removeAntigravityConversation } from './answer-stream';
 import { ensureWorkspaceTrust } from './trust-manager';

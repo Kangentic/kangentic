@@ -40,7 +40,7 @@ import { packagedPluginScript } from '../../src/main/agent/adapters/opencode/hoo
 import { loadBetterSqlite3 } from '../../src/main/agent/adapters/opencode/session-history-parser';
 import { ActivityEngine } from '../../src/main/activity-engine/engine';
 import { SessionTelemetry } from '../../src/main/activity-engine/session-telemetry';
-import { UserConfigurationError } from '../../src/shared/user-configuration-error';
+import { UserConfigurationError } from '../../src/shared/error-reporting/user-configuration-error';
 import { assessResumeConversationWithEvidence, type ResumeLineageRecord } from '../../src/main/transition-engine/resume-conversation-guard';
 import type { SpawnCommandOptions } from '../../src/main/agent/agent-adapter';
 import type { ResolvedExecutionTarget, SessionEvent } from '../../src/shared/types';

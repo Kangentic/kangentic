@@ -16,7 +16,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { app, session, type Cookie } from 'electron';
-import { partitionDirName } from '../../shared/browser-partition';
+import { partitionDirName } from '../../shared/browser/browser-partition';
 import { cookieDomainMatches, copyCookies } from '../../main/browser/cookie-seed';
 
 interface JsonResponder {

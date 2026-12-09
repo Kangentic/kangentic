@@ -1,5 +1,5 @@
 /**
- * A workflow task's plan approval (`taskPlanApproval`, src/shared/plan-approval.ts),
+ * A workflow task's plan approval (`taskPlanApproval`, src/shared/workflows/plan-approval.ts),
  * shared by main (the decision each session's approver reads, the MCP tools)
  * and the Workflows inspector: the order it resolves in, the guard for an agent
  * that cannot approve plans, the normalization a write goes through, and the
@@ -13,7 +13,7 @@ import {
   taskPlanApproval,
   taskPlanApprovalSentence,
   type WorkflowPlanColumn,
-} from '../../src/shared/plan-approval';
+} from '../../src/shared/workflows/plan-approval';
 import { englishText } from '../../src/shared/i18n/english';
 
 /** The tips are messages; an English session shows these words. */

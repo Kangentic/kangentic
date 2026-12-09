@@ -2,7 +2,7 @@ import { gitAt, type GitClient } from './git-client';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { GitDiffFilesInput, GitDiffFilesResult, GitDiffFileEntry, GitDiffRange, GitDiffScope, GitDiffStatus, GitFileContentInput, GitFileContentResult, GitFileImageInput, GitImageContentResult, GitImageSide } from '../../shared/types';
-import { IMAGE_PREVIEW_MAX_BYTES, isGitLfsPointer } from '../../shared/image-preview';
+import { IMAGE_PREVIEW_MAX_BYTES, isGitLfsPointer } from '../../shared/git/image-preview';
 import { countLinesInFiles, firstOfEachFailure, isMissingPathError, LINE_COUNT_CONCURRENCY } from './line-count/count-lines';
 import { readGitObject } from './git-object-reader';
 import { gitWorktreeReporter } from './git-worktree-report';

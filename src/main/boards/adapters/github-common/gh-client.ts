@@ -8,7 +8,7 @@ import {
   DOWNLOAD_CONCURRENCY,
   extractInlineImageUrls,
 } from '../../shared';
-import { RefusalError } from '../../../../shared/refusal';
+import { RefusalError } from '../../../../shared/error-reporting/refusal';
 import { execFailureWithoutCommandLine, reportUnclassifiedDefect } from '../../shared/unclassified-defect';
 
 

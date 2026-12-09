@@ -1,5 +1,5 @@
 import { IPC } from '../../shared/ipc-channels';
-import { exposeHyperlinkTargets } from '../../shared/ansi-strip';
+import { exposeHyperlinkTargets } from '../../shared/terminal/ansi-strip';
 import { withTaskLock } from '../ipc/task-lifecycle-lock';
 import { readWorktreeHead, hasCommitsAheadOfBase, readRefsPointingAtSha, resolveCommitInCheckout, isAncestorInCheckout } from '../git/worktree-head';
 import { getProjectRepos } from '../ipc/helpers/project-repos';
@@ -23,7 +23,7 @@ import { trackFeatureUsed } from '../analytics/usage';
 import type { TaskRepository } from '../db/repositories/task-repository';
 import type { AppConfig, Task, PRState, PRMergeReadiness, PRLinkStatus, TaskUpdateInput, PRHead } from '../../shared/types';
 import { prReadinessNote } from './pr-readiness-note';
-import { NO_PR_HEAD } from '../../shared/git-work-state';
+import { NO_PR_HEAD } from '../../shared/git/git-work-state';
 import type { IpcContext } from '../ipc/ipc-context';
 
 export interface PRLinkResult {

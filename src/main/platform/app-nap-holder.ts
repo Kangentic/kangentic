@@ -23,7 +23,7 @@
  */
 
 import type { EventEmitter } from 'node:events';
-import { isActive } from '../../shared/activity-state';
+import { isActive } from '../../shared/activity-engine/activity-state';
 import type { ActivityState } from '../../shared/types';
 import type { AppNapActivity, AppNapFailureReporter } from './app-nap-activity';
 

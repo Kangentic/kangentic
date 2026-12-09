@@ -654,7 +654,7 @@ describe('afterPack: computing unpackedRoot for verifyUnpackedWorkerModules', ()
   });
 
   // onnxruntime-node ships no darwin x64 binding, so on the Intel leg the embed worker probe would
-  // fail the package over a worker the app never forks there (src/shared/embedding-runtime.ts).
+  // fail the package over a worker the app never forks there (src/shared/retrieval/embedding-runtime.ts).
   it('on Intel macOS, skips only the embed worker probe, says so, and still runs every other gate', async () => {
     const fakeFuses = installFakeElectronFuses();
     const fakeVerify = installFakeVerifyUnpackedWorker();
@@ -809,7 +809,7 @@ describe('afterPack: embedWorkerProbePlan', () => {
     const afterPack = await importAfterPack();
     expect(() => afterPack.embedWorkerProbePlan({ unpackedRoot, platform: 'darwin', targetArch: 'x64', gaps: [], log: () => {} }))
       .toThrow(/does not list darwin-x64/);
-    const appGaps = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'shared', 'embedding-runtime-gaps.json'), 'utf8')) as string[];
+    const appGaps = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'shared', 'retrieval', 'embedding-runtime-gaps.json'), 'utf8')) as string[];
     expect(appGaps).toContain('darwin-x64');
   });
 });

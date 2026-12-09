@@ -9,8 +9,8 @@
  * popover lets a person rename, reorder and extend. So the bound and the names
  * come from that scale, never from the five levels Kangentic seeds.
  */
-import { HEX_LABEL_COLOR } from '../../../shared/label-palette';
-import { priorityScaleFrom, type PriorityScale } from '../../../shared/priority-scale';
+import { HEX_LABEL_COLOR } from '../../../shared/board/label-palette';
+import { priorityScaleFrom, type PriorityScale } from '../../shared/priority-scale';
 import type { CommandContext } from './types';
 
 export { priorityScaleFrom, type PriorityScale };

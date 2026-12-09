@@ -8,8 +8,8 @@ import type {
   TextMatchSource,
 } from '../../../shared/types';
 import { DEFAULT_PRIORITY_CONFIG } from '../../../shared/types';
-import { BOARD_FILTER_SHAPE, taskFilterFromBoard } from '../../../shared/automation-filter';
-import { readFirstMessageConfig } from '../../../shared/first-message';
+import { BOARD_FILTER_SHAPE, taskFilterFromBoard } from '../../../shared/automations/automation-filter';
+import { readFirstMessageConfig } from '../../../shared/automations/first-message';
 import type { PriorityLevelName } from './priority-levels';
 import type { AutomationWriteInput } from '../../db/repositories/automation-repository';
 import { isWholeMaxRuns, normalizeCondition, normalizeMaxRuns } from '../../db/repositories/automation-repository';
@@ -22,9 +22,9 @@ import {
   isRetiredActionType,
   isTypeOfferedOnTrigger,
   systemColumnNeverRuns,
-} from '../../../shared/automation-manifest';
+} from '../../../shared/automations/automation-manifest';
 import { englishText } from '../../../shared/i18n/english';
-import { legacyTextMatch, normalizeTextMatch, textMatchCanMatch, unmatchablePattern } from '../../../shared/final-line-match';
+import { legacyTextMatch, normalizeTextMatch, textMatchCanMatch, unmatchablePattern } from '../../../shared/automations/final-line-match';
 import { uniqueName } from '../../automations/column-message';
 import { isJsonObject, isMalformedList, isNewerFileFormat, legacyKeyReadable, retiredKeyPhrase } from './config-helpers';
 

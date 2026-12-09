@@ -13,7 +13,7 @@
  * 1. Site scan: every `new Terminal(` under src/ (INCLUDING src/devtools -
  *    the forensics re-parse diagnoses the other parsers and must not lie)
  *    and demo/ (the web build's replay emulator, which ships to visitors)
- *    calls activateUnicode11 from src/shared/xterm-unicode11.ts.
+ *    calls activateUnicode11 from src/shared/terminal/xterm-unicode11.ts.
  * 2. The helper actually switches the table (loadAddon alone is a no-op).
  * 3. virtual-screen.ts takes its widths from wcwidthV11, not its own ranges.
  *
@@ -29,14 +29,14 @@ import { describe, it, expect, vi } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Terminal } from '@xterm/headless';
-import { activateUnicode11, wcwidthV11 } from '../../src/shared/xterm-unicode11';
+import { activateUnicode11, wcwidthV11 } from '../../src/shared/terminal/xterm-unicode11';
 
 const REPO_ROOT = path.resolve(__dirname, '../..');
 const SOURCE_ROOT = path.join(REPO_ROOT, 'src');
 /** Every tree the site scan walks: the app, and the web build's own terminals. */
 const SCAN_ROOTS = [SOURCE_ROOT, path.join(REPO_ROOT, 'demo')];
 const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx']);
-const HELPER_RELATIVE_PATH = 'src/shared/xterm-unicode11.ts';
+const HELPER_RELATIVE_PATH = 'src/shared/terminal/xterm-unicode11.ts';
 
 function collectSourceFiles(directory: string): string[] {
   const files: string[] = [];
@@ -87,13 +87,13 @@ describe('xterm Unicode 11 activation', () => {
       if (constructions === 0) continue;
       const activations = countMatches(lines, /\bactivateUnicode11\s*\(/g);
       const importsHelper = lines.some(
-        (line) => !isCommentLine(line) && stripInlineComments(line).includes('shared/xterm-unicode11'),
+        (line) => !isCommentLine(line) && stripInlineComments(line).includes('shared/terminal/xterm-unicode11'),
       );
       if (!importsHelper || activations < constructions) {
         violations.push(
           `${relativePath}: ${constructions} \`new Terminal(\` but ` +
           `${activations} activateUnicode11(...) call(s)` +
-          (importsHelper ? '' : ' and no import of shared/xterm-unicode11'),
+          (importsHelper ? '' : ' and no import of shared/terminal/xterm-unicode11'),
         );
       }
     }
@@ -131,7 +131,7 @@ describe('xterm Unicode 11 activation', () => {
     }));
     try {
       vi.resetModules();
-      await expect(import('../../src/shared/xterm-unicode11')).rejects.toThrow(
+      await expect(import('../../src/shared/terminal/xterm-unicode11')).rejects.toThrow(
         /registered no width provider/,
       );
     } finally {
@@ -155,7 +155,7 @@ describe('xterm Unicode 11 activation', () => {
     );
     expect(
       source.includes('wcwidthV11'),
-      'VirtualScreen must import wcwidthV11 from src/shared/xterm-unicode11.ts so its grid ' +
+      'VirtualScreen must import wcwidthV11 from src/shared/terminal/xterm-unicode11.ts so its grid ' +
       'can never disagree with the xterm parsers about a character width.',
     ).toBe(true);
   });

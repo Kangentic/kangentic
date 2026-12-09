@@ -42,7 +42,7 @@ import { draftGitText, resetGitDraftsForTests } from '../../src/main/git-actions
 import { buildDraftPrompt, cleanDraft, DRAFT_PROMPT_MAX_CHARS } from '../../src/main/git-actions/draft-prompt';
 import type { ResolvedGitTarget } from '../../src/main/git-actions/action-target';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
-import type { GitDraftInput } from '../../src/shared/git-work-state';
+import type { GitDraftInput } from '../../src/shared/git/git-work-state';
 
 let root: string;
 let checkout: string;

@@ -84,7 +84,7 @@
  *   appendBackgroundStop       { toolField, tools, when, unless, idSources }
  *                              -> likewise a background_shell_end for the id the
  *                                 stop names. Both read the BackgroundCallMatch shape
- *                                 (src/shared/background-command-spec.ts), and both
+ *                                 (src/shared/agent/background-command-spec.ts), and both
  *                                 take only an id matching SHELL_ID_PATTERN.
  *   setWaitKind                { kind }             -> event.waitKind = kind, when kind is
  *                                 'question' or 'approval' (`PermissionWaitKind`).
@@ -207,7 +207,7 @@ function trimUrlTail(candidate) {
 // BEGIN background-call-match
 // Shared verbatim by event-bridge.js and background-shell-hint-bridge.js (a
 // workspace copy of either bridge is one file, so it cannot require a module). The shape is
-// BackgroundCallMatch in src/shared/background-command-spec.ts.
+// BackgroundCallMatch in src/shared/agent/background-command-spec.ts.
 // tests/unit/background-call-match-parity.test.ts keeps the two copies equal.
 const BACKGROUND_MATCH_SCAN_CAP = 64 * 1024;
 // Mirrors `looksLikeShellId` (src/main/activity-engine/background-shell/looks-like-shell-id.ts).

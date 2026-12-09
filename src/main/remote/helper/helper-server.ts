@@ -22,7 +22,7 @@ import { lstatSync, promises as fs, readFileSync } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import type { Duplex } from 'node:stream';
-import { isFishShell, isNushellShell } from '../../../shared/shell-quote';
+import { isFishShell, isNushellShell } from '../../../shared/utils/shell-quote';
 import { FileTail } from './file-tail';
 import { runHostCommand } from './host-command';
 import { readListeningPorts } from './listening-ports';
@@ -40,7 +40,7 @@ import {
   type PtyHostSpawnResult,
   type RendererPort,
 } from '../../pty/host/protocol';
-import type { FromPtyHostPortMessage, ToPtyHostPortMessage } from '../../../shared/pty-port-protocol';
+import type { FromPtyHostPortMessage, ToPtyHostPortMessage } from '../../../shared/pty/pty-port-protocol';
 import type { ExitSequenceStep } from '../../../shared/types';
 import { writeExitSteps } from '../../pty/shutdown/exit-sequence';
 import { ResumeEndpoint, type PeerHello, type ResumeEndpointOptions } from '../protocol/resume-endpoint';

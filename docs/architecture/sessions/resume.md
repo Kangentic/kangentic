@@ -25,7 +25,7 @@ sources:
     title: isTaskOpen and setTaskWindowLookup
   - resource: src/main/task-detail/left-open-task-windows.ts
     title: a window left open in a backgrounded project's saved layout counts as open
-  - resource: src/shared/session-resume-eligibility.ts
+  - resource: src/shared/sessions/session-resume-eligibility.ts
   - resource: src/main/ipc/handlers/session-reconcile.ts
   - resource: src/main/transition-engine/spawn-progress.ts
   - resource: src/main/automations/turn-end/recap-turns.ts
@@ -247,7 +247,7 @@ nothing, so that start passes `suppressAutoCommand` too. A drag out of Done does
 paused branch: Done removed the worktree, so the move restores it, as an unarchive does.
 The read-stream feed tells the phone when that promise holds
 (`resumable`, see [Data feeds](../../integrations/mobile-bridge/data-feeds.md)). It is refused for three states, resolved by one shared
-rule (`sessionToggleOffer` in `src/shared/session-resume-eligibility.ts`, over `resumeBlockReasonForTask`)
+rule (`sessionToggleOffer` in `src/shared/sessions/session-resume-eligibility.ts`, over `resumeBlockReasonForTask`)
 that the main-process handler, the task detail, the card menu row, and the phone's `startTaskSession`
 (`handlers/session-start.ts`, the `start-session` verb) all read, and whose role set startup recovery shares:
 

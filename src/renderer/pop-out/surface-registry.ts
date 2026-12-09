@@ -1,5 +1,5 @@
 import type { ComponentType } from 'react';
-import type { PopOutKind, PopOutParamsByKind } from '../../shared/pop-out';
+import type { PopOutKind, PopOutParamsByKind } from '../../shared/pop-out/pop-out';
 
 export interface SurfaceBootstrapContext {
   /** Aborted when this pop-out window's root unmounts. Every subscription a

@@ -20,7 +20,7 @@ import { ChangesHistorySection } from './ChangesHistorySection';
 import { RAIL_SECTION_HEADER_PX } from './ChangesRailSection';
 import { ChangesNextStep, type ChangesStageTarget } from './ChangesNextStep';
 import { useGitActions, type GitCheckout } from '../../git/useGitActions';
-import { taskGitBase, type GitActionTarget } from '../../../../../shared/git-work-state';
+import { taskGitBase, type GitActionTarget } from '../../../../../shared/git/git-work-state';
 import { ChangesPullRequestSection } from './ChangesPullRequestSection';
 import { describeIpcError, ipcFailureToastFields } from '../../../../lib/ipc-error';
 import { usePrChecks, prFixCount } from '../../../../hooks/usePrChecks';

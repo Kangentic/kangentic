@@ -10,7 +10,7 @@
  */
 import { i18n, type MessageDescriptor } from '@lingui/core';
 import { msg } from '@lingui/core/runtime-macro';
-import { isActive, requiresUserInteraction } from '../../../shared/activity-state';
+import { isActive, requiresUserInteraction } from '../../../shared/activity-engine/activity-state';
 import { formatActivityReasonText } from '../board/activity-reason-text';
 import { agentActivityMark, type AgentWaitKind } from '../board/agent-wait';
 import { formatRelativeTime } from '../../lib/datetime';

@@ -4,7 +4,7 @@ import { useLingui } from '@lingui/react/macro';
 import { OverlayPopover } from './OverlayPopover';
 import { Tooltip } from './Tooltip';
 import { usePopoverPosition } from '../hooks/usePopoverPosition';
-import { templateVarsFor, type TaskTemplateContextName } from '../../shared/task-template-vars';
+import { templateVarsFor, type TaskTemplateContextName } from '../../shared/templates/task-template-vars';
 import { translateText } from '../i18n/translate';
 
 /**

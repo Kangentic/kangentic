@@ -1,6 +1,6 @@
 import { performance } from 'node:perf_hooks';
 import type { Swimlane, Task, Workflow } from '../../shared/types';
-import { startColumn } from '../../shared/workflow-route';
+import { startColumn } from '../../shared/workflows/workflow-route';
 import { getExistingProjectDb, getOpenProjectDb, getProjectDb } from '../db/database';
 import { isSqliteError } from '../db/sqlite-error';
 import { workflowEngineReporter } from './workflow-report';

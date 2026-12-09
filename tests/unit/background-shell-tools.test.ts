@@ -18,8 +18,8 @@ import { urlNamesTaskSessionCaller } from '../../src/main/agent/mcp-http/caller-
 import type { TaskCounter } from '../../src/main/agent/mcp-http/handler-helpers';
 import type { RequestResolver } from '../../src/main/agent/mcp-http/project-resolver';
 import type { BackgroundShellServiceOutcome } from '../../src/main/activity-engine/engine';
-import { MARK_BACKGROUND_SERVICE_TOOL, NO_ACTIVITY_HOLD_FLAG } from '../../src/shared/background-shell-hold';
-import { MCP_TOOL_MANIFEST } from '../../src/shared/mcp-tool-manifest';
+import { MARK_BACKGROUND_SERVICE_TOOL, NO_ACTIVITY_HOLD_FLAG } from '../../src/shared/activity-engine/background-shell-hold';
+import { MCP_TOOL_MANIFEST } from '../../src/renderer/components/settings/mcp-tool-manifest';
 
 type ToolResult = { content: Array<{ text: string }>; isError?: boolean };
 type ToolHandler = (args: { shellIds: string[] }) => Promise<ToolResult>;

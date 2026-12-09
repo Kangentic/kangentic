@@ -1,4 +1,4 @@
-import { rateLimitWindowKey, type AgentUsageWindowShape } from '../../shared/agent-accounts';
+import { rateLimitWindowKey, type AgentUsageWindowShape } from '../../shared/agent/agent-accounts';
 import { RATE_LIMIT_RESET_EPSILON_SECONDS, rateLimitGeneration } from '../../shared/types';
 import type { RateLimitWindow } from '../../shared/types';
 

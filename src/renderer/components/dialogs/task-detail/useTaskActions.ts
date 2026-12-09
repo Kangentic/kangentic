@@ -7,19 +7,19 @@ import { useToastStore } from '../../../stores/toast-store';
 import { useTaskDetailHost } from './task-detail-host';
 import { sendToBacklogAsksFirst } from '../../../utils/send-to-backlog-confirm';
 import type { Task, Session, AgentCommand, Swimlane, PermissionMode, TaskArtifactChanges, TaskIssueLinkChanges, TaskRunMode } from '../../../../shared/types';
-import { hasArtifactChanges } from '../../../../shared/task-artifacts';
+import { hasArtifactChanges } from '../../../../shared/artifacts/task-artifacts';
 import { draftAddIssueLink, hasIssueLinkChanges } from '../../issue-links/issue-link-draft';
 import { pendingIssueLookup } from '../../issue-links/pending-issue-lookups';
 import type { useBranchConfig } from './useBranchConfig';
 import { hasSessionLifecycle } from '../../../utils/task-progress';
-import { prNumberFromUrl } from '../../../../shared/pr-url';
-import { NO_PR_HEAD } from '../../../../shared/git-work-state';
+import { prNumberFromUrl } from '../../../../shared/git/pr-url';
+import { NO_PR_HEAD } from '../../../../shared/git/git-work-state';
 import type { useTaskProgress } from '../../../utils/task-progress';
 import { describeIpcError, asSentence, ipcErrorWasReported, ipcFailureToastFields } from '../../../lib/ipc-error';
 import { sessionFailureBody, sessionToggleFailureToast, toastIfReconnectedResume } from '../../../utils/session-toggle';
 import { openTaskFromNotification } from '../../../utils/open-task-from-notification';
 import { reportRendererFailure } from '../../../utils/renderer-failure';
-import { WORKTREE_REFUSAL_MESSAGES, worktreeRefusalReasonOf } from '../../../../shared/worktree-refusals';
+import { WORKTREE_REFUSAL_MESSAGES, worktreeRefusalReasonOf } from '../../../../shared/git/worktree-refusals';
 import { translateText } from '../../../i18n/translate';
 
 // agent-focus-ok: this file takes no main-process push. The scan reads the

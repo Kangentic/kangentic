@@ -370,7 +370,7 @@ module with no renderer dependency:
 - **Repositories** (`src/main/db/repositories/`) for board state; `handleTaskMove` in
   `src/main/ipc/handlers/task-move.ts` as the reusable move entry point (respects the
   transition engine and task lifecycle locks).
-- **`src/shared/activity-state.ts`** - `requiresUserInteraction()` is the isolated
+- **`src/shared/activity-engine/activity-state.ts`** - `requiresUserInteraction()` is the isolated
   "needs attention" primitive.
 - **`src/main/agent/mcp-http-server.ts`** - the architectural model: localhost-bound, random
   per-launch token, timingSafeEqual auth, per-project routing, stateless per-request handlers.

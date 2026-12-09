@@ -6,7 +6,7 @@ import { TaskRepository } from '../db/repositories/task-repository';
 import { SwimlaneRepository } from '../db/repositories/swimlane-repository';
 import type { TaskMoveRepository } from '../db/repositories/task-move-repository';
 import { SessionManager } from '../pty/session-manager';
-import { worktreeFolderFromPath } from '../../shared/worktree-folder';
+import { worktreeFolderFromPath } from '../git/worktree-folder';
 import { candidateWorktreePathsFor, legacyAutoBranchNameFor } from '../git/task-worktree-folder';
 import { isWorktreeCreationInFlight } from '../git/worktree-creation-registry';
 import { clearWorktreeLinks } from '../git/worktree-links';

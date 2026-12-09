@@ -20,7 +20,7 @@ import {
 } from '../../tests/captures/helpers/demo-dataset';
 import { loadDemoEnds, loadDemoRecordings } from '../../tests/captures/helpers/demo-scrollback';
 import { DEFAULT_CONFIG, type SerializedTileNode, type SerializedWorkspace } from '../../src/shared/types';
-import { nextOnRoute, startColumn, type RouteColumn, type RouteFields } from '../../src/shared/workflow-route';
+import { nextOnRoute, startColumn, type RouteColumn, type RouteFields } from '../../src/shared/workflows/workflow-route';
 import { agentRegistry } from '../../src/main/agent/agent-registry';
 import { canReadTurnUserMessages } from '../../src/main/agent/shared/transcript-reader-capability';
 import { SETTINGS_TABS } from '../../src/renderer/components/settings/settings-tabs';
@@ -420,7 +420,7 @@ describe('scene registry', () => {
 
   it('moves a workflow\'s task only where main would: a finished step to its next column, a start once every blocker is done', () => {
     // A workflow move is the engine's, not the scene's to choose, so each one is replayed here
-    // through the same pure route helpers main uses (src/shared/workflow-route.ts), in the
+    // through the same pure route helpers main uses (src/shared/workflows/workflow-route.ts), in the
     // timeline's own order, over the scene's board as its patches leave it.
     const ends = loadDemoEnds();
     let checked = 0;

@@ -23,7 +23,7 @@
  * settle re-emit either.
  */
 import type { Session } from '../../shared/types';
-import { isShellPaneSession, isWorkflowAgentSession } from '../../shared/session-owner';
+import { isShellPaneSession, isWorkflowAgentSession } from '../../shared/sessions/session-owner';
 import type { SessionManager } from '../pty/session-manager';
 import type { BoardChangedEvent } from './board-event-bus';
 

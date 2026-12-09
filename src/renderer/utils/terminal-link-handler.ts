@@ -1,5 +1,5 @@
 import type { ILinkHandler } from '@xterm/xterm';
-import { TERMINAL_LINK_SCHEMES, isAllowedExternalUrl } from '../../shared/external-url';
+import { TERMINAL_LINK_SCHEMES, isAllowedExternalUrl } from '../../shared/browser/external-url';
 import type { TerminalLinkGesture } from './terminal-links/link-gesture';
 import type { TerminalLinkTargets } from './terminal-links/link-targets';
 

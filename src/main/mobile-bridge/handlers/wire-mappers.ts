@@ -33,9 +33,9 @@ import {
 } from '@kangentic/protocol';
 import { isJsonValue } from '@kangentic/protocol';
 import { NEVER_AUTO_SPAWN_ROLES } from '../../../shared/types';
-import { stripAnsiControlCodes } from '../../../shared/ansi-strip';
-import { artifactDisplayName } from '../../../shared/task-artifacts';
-import type { QueuePlace } from '../../../shared/queue-place';
+import { stripAnsiControlCodes } from '../../../shared/terminal/ansi-strip';
+import { artifactDisplayName } from '../../../shared/artifacts/task-artifacts';
+import type { QueuePlace } from '../../../shared/sessions/queue-place';
 import type {
   ActivityReason,
   BacklogTask,

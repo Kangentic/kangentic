@@ -10,7 +10,7 @@ import { createDictationSink, type DictationSink } from '../utils/dictation-sink
 import { mayAutoSubmit } from '../utils/text-target';
 import { probeGuestField, type GuestFieldProbe } from '../utils/guest-text-target';
 import { startAudioCapture, type AudioCaptureHandle } from '../audio/audio-capture';
-import { isMouseCombo } from '../../shared/keybindings';
+import { isMouseCombo } from '../../shared/keybindings/keybindings';
 import { isMouseComboButton, matchesCombo } from '../utils/keybindings';
 import { decidePress, holdEndFromPointer } from '../utils/dictation-hold';
 import type { DictationHoldEndReason } from '../../shared/types';

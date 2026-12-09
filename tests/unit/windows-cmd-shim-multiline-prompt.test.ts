@@ -41,7 +41,7 @@ import {
   executionPolicyAllowsScripts,
   resetShimLaunchCacheForTests,
 } from '../../src/main/agent/shared/shim-launch';
-import { adaptCommandForShell, isPowerShellShell, quoteArg, sanitizeForPty } from '../../src/shared/paths';
+import { adaptCommandForShell, isPowerShellShell, quoteArg, sanitizeForPty } from '../../src/main/shared/paths';
 
 const execFileAsync = promisify(execFile);
 const IS_WINDOWS = process.platform === 'win32';

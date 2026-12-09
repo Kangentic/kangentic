@@ -19,7 +19,7 @@ import { createElement, type ReactElement } from 'react';
 import { renderToStaticMarkup as renderBareMarkup } from 'react-dom/server';
 import { i18n } from '@lingui/core';
 import { I18nProvider } from '@lingui/react';
-import { popOutInstanceKey } from '../../src/shared/pop-out';
+import { popOutInstanceKey } from '../../src/shared/pop-out/pop-out';
 import { DetachableSurfaceHeader } from '../../src/renderer/pop-out/DetachableSurfaceHeader';
 import { PopOutButton } from '../../src/renderer/pop-out/PopOutButton';
 

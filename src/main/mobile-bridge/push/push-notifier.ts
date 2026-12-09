@@ -137,7 +137,7 @@ import {
   type PushSessionKind,
 } from '@kangentic/protocol';
 import type { ActivityReason, ActivityState, MobileDeviceConnectionState, Session, TaskMoveRecordOrigin } from '../../../shared/types';
-import { isWorkflowAgentSession } from '../../../shared/session-owner';
+import { isWorkflowAgentSession } from '../../../shared/sessions/session-owner';
 import type { SessionManager, TurnEndedPayload } from '../../pty/session-manager';
 import type { BoardChangedEvent, BoardEventBus } from '../board-event-bus';
 import { mobileBridgeReporter } from '../mobile-bridge-report';

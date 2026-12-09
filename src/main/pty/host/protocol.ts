@@ -11,7 +11,7 @@
  * - Events, host to main (`PtyHostEvent`), in the order the host produced them.
  *
  * A terminal's keystrokes and output do not use it. Each renderer has its own
- * port to the host (`RendererPort`, `src/shared/pty-port-protocol.ts`), so
+ * port to the host (`RendererPort`, `src/shared/pty/pty-port-protocol.ts`), so
  * typing never waits on main's event loop. A renderer's scrollback request
  * still comes through main, ordered after the resize main applied first, and
  * its answer goes out on that renderer's port, after the output flushed before
@@ -29,7 +29,7 @@ import type { HostRoundTripReading } from '../../diagnostics/pty-round-trip-prob
 import type { StopProcessRequest, StopProcessResult, TaggedReapRequest, TaggedReapResult, TaskProbeRequest, TaskProbeResult } from '../process-tag/tagged-reap';
 import type { HostMemoryCensusRequest, HostMemoryCensusResult } from '../process-tag/memory-census';
 import type { WriteOrigin } from '../prompt-draft-ledger';
-import type { FromPtyHostPortMessage, ScrollbackInvokeResult } from '../../../shared/pty-port-protocol';
+import type { FromPtyHostPortMessage, ScrollbackInvokeResult } from '../../../shared/pty/pty-port-protocol';
 import type { AgentExitWaitResult } from './exited-root-wait';
 import type { HelperSessionRecord, RemoteHostRequest } from '../../remote/protocol/messages';
 import type { AppNapActivityState, AppNapCheckResult } from '../../platform/app-nap-activity';

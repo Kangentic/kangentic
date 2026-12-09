@@ -13,7 +13,7 @@ import {
   prerequisiteToCheckCli,
   registerSourceUrlParser,
 } from '../../shared';
-import type { ParsedIssueLink } from '../../../../shared/issue-reference';
+import type { ParsedIssueLink } from '../../../../shared/issue-links/issue-reference';
 import { GitHubImporter, GhUnavailableError, GhTransientError } from '../github-common';
 import { parseGitHubIssuesUrl, buildGitHubLabel } from './url-parser';
 

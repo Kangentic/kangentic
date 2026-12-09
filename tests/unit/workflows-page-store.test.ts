@@ -16,7 +16,7 @@ import { useWorkflowsPageStore } from '../../src/renderer/stores/workflows-page-
 import { useWorkflowStore } from '../../src/renderer/stores/workflow-store';
 import { usePopOutStore } from '../../src/renderer/stores/pop-out-store';
 import { workflowsWindowManager } from '../../src/renderer/window-manager/store/window-store';
-import { popOutInstanceKey } from '../../src/shared/pop-out';
+import { popOutInstanceKey } from '../../src/shared/pop-out/pop-out';
 import { useMonitorStore } from '../../src/renderer/stores/monitor-store';
 import { useProjectStore } from '../../src/renderer/stores/project-store';
 import { currentWorkflowOrigin } from '../../src/renderer/components/workflows/workflow-origin';

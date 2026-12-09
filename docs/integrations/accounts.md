@@ -4,7 +4,7 @@ title: Agent accounts
 description: How one agent runs on several logins, an ordered list of accounts per agent, the account folder whose history links back to the agent's own home, the adapter contract, usage per account, and the continuation at a usage limit.
 tags: [accounts, agents, subscriptions, rate-limits, adapters]
 sources:
-  - resource: src/shared/agent-accounts.ts
+  - resource: src/shared/agent/agent-accounts.ts
   - resource: src/main/accounts/
   - resource: src/main/accounts/account-report.ts
   - resource: src/main/accounts/account-continuation.ts
@@ -404,7 +404,7 @@ account's longest window has reset since its last reading, a shorter window does
 Claude account, the 5h reset is hours away, but a week that just rolled over resets in about 7 days.
 That account orders with the accounts that have no reading until the next read. Accounts at their
 limit come next, the one that frees first on top. An account frees when its last full window resets
-(`accountFreesAt`, `src/shared/agent-accounts.ts`), so one with both windows full frees at the later
+(`accountFreesAt`, `src/shared/agent/agent-accounts.ts`), so one with both windows full frees at the later
 reset. Accounts that cannot run go last. While any account has room, the top row is the Active one.
 The Order row says it in one line: "Soonest reset first, full accounts last."
 

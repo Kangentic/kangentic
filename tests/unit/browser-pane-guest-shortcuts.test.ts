@@ -11,8 +11,8 @@ import {
   GUEST_INTERCEPTED_BROWSER_SHORTCUTS,
   guestShortcutFor,
   type GuestKeyInput,
-} from '../../src/shared/browser-pane-guest-shortcuts';
-import { getKeybinding } from '../../src/shared/keybindings';
+} from '../../src/shared/browser/browser-pane-guest-shortcuts';
+import { getKeybinding } from '../../src/shared/keybindings/keybindings';
 
 function keyDown(key: string, modifiers: Partial<GuestKeyInput> = {}): GuestKeyInput {
   return {

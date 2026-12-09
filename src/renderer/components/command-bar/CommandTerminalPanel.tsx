@@ -7,7 +7,7 @@
  *
  * Its place is GLOBAL, like the terminals' layout, and kept per grid shape (one
  * terminal, two, three or four: `AppConfig.commandTerminalPanelByShape`,
- * `shared/command-terminal-panel.ts`): fractions of the area it sits in, so it
+ * `renderer/utils/command-terminal-panel.ts`): fractions of the area it sits in, so it
  * rescales with the window. A terminal started or stopped moves the panel to
  * its new shape's place; a shape with no place grows around the nearest saved
  * shape's center. A move or a resize follows the pointer live and is saved
@@ -28,7 +28,7 @@ import { beginManagerResize, type ManagerResizeGesture } from '../../window-mana
 import { runTerminalLayoutChange } from '../../utils/terminal-layout-transition';
 import type { ContainerSize as PanelSize, PixelRect } from '../../window-manager/store/geometry';
 import type { CommandTerminalPanelGeometry, CommandTerminalPanelPlaces, CommandTerminalPanelShape } from '../../../shared/types';
-import { commandTerminalPanelShape, readPanelPlaces, resolvePanelPlace } from '../../../shared/command-terminal-panel';
+import { commandTerminalPanelShape, readPanelPlaces, resolvePanelPlace } from '../../utils/command-terminal-panel';
 import type { PanelWidthChange } from './panel-edge-push';
 
 /** The panel header's height, which the terminals' area excludes. */

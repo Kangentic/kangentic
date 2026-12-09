@@ -6,7 +6,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type Database from 'better-sqlite3';
 import type { CarriedOwnerTurn, SessionRepository } from '../../src/main/db/repositories/session-repository';
-import type { UserMessageRead } from '../../src/shared/final-line-match';
+import type { UserMessageRead } from '../../src/shared/automations/final-line-match';
 import type { TurnAnchorPayload } from '../../src/main/pty/session-manager';
 import { openMigratedProjectDatabase, insertSessionRecord, insertTask } from './helpers/earlier-run-fixture';
 

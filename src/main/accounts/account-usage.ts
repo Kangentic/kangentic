@@ -1,4 +1,4 @@
-import { isHiddenAccount, type AgentAccount } from '../../shared/agent-accounts';
+import { isHiddenAccount, type AgentAccount } from '../../shared/agent/agent-accounts';
 import type { ChokepointReporter } from '../analytics/handled-report';
 import type { AccountService } from './account-service';
 import { multiAccountAgents } from './account-order';

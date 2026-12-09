@@ -1,7 +1,7 @@
 import type { ColumnAutomation, Swimlane, Task, TextMatchSource } from '../../shared/types';
-import { automationMovesTask, automationMoveTargetName, canColumnRun } from '../../shared/automation-manifest';
-import { finalMatchLine, shownFinalLine, textMatchCanMatch, textMatchMatches } from '../../shared/final-line-match';
-import { doneColumn, isForwardOf, nextOnRoute, routeCandidates, routeColumns, type RouteFields } from '../../shared/workflow-route';
+import { automationMovesTask, automationMoveTargetName, canColumnRun } from '../../shared/automations/automation-manifest';
+import { finalMatchLine, shownFinalLine, textMatchCanMatch, textMatchMatches } from '../../shared/automations/final-line-match';
+import { doneColumn, isForwardOf, nextOnRoute, routeCandidates, routeColumns, type RouteFields } from '../../shared/workflows/workflow-route';
 import { resolveMoveTarget } from '../automations/move-target';
 import { hasFinalLine, textMatchSourceOf } from '../automations/row-guards';
 
@@ -132,7 +132,7 @@ export function workflowStepCondition(
  * This ask replaced the one that decided whether the agent waited on the user
  * or on running work (owner's decision, 2026-10-31). Waiting on the owner is
  * the agent's own call now, made with the `Needs owner:` line
- * (`src/shared/workflow-needs-owner.ts`); running work comes from the hook
+ * (`src/main/workflows/workflow-needs-owner.ts`); running work comes from the hook
  * events (`SessionManager.getOpenWork`), never from the reply's wording, which
  * once read one gate as still running and, three hours later, as not done.
  *

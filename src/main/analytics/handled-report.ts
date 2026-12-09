@@ -18,12 +18,12 @@
 
 import { reportHandledError, type ErrorReportContexts } from './error-reporting';
 import { isShuttingDown } from '../shutdown-state';
-import { isAbortError } from '../../shared/abort-utils';
-import { isUserConfigurationError } from '../../shared/user-configuration-error';
-import { errorCodeOf, errorNameOf, framesOf, isRuntimeDefect, pathFreeCopy, syscallOf } from '../../shared/handled-error-copy';
+import { isAbortError } from '../shared/abort-utils';
+import { isUserConfigurationError } from '../../shared/error-reporting/user-configuration-error';
+import { errorCodeOf, errorNameOf, framesOf, isRuntimeDefect, pathFreeCopy, syscallOf } from '../../shared/error-reporting/handled-error-copy';
 import type { PasteFailureFacts, PasteOutputBucket, PasteSubmitError } from '../pty/paste-engine';
 
-export { errorCodeOf, errorNameOf, pathFreeCopy, syscallOf } from '../../shared/handled-error-copy';
+export { errorCodeOf, errorNameOf, pathFreeCopy, syscallOf } from '../../shared/error-reporting/handled-error-copy';
 
 /**
  * True for a failure that is ours or the machine's: a runtime defect (`TypeError`,

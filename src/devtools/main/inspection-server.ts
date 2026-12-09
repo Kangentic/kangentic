@@ -3,7 +3,7 @@ import * as http from 'node:http';
 import * as path from 'node:path';
 import { app, type BrowserWindow } from 'electron';
 import { Terminal } from '@xterm/headless';
-import { activateUnicode11 } from '../../shared/xterm-unicode11';
+import { activateUnicode11 } from '../../shared/terminal/xterm-unicode11';
 import { ScreenshotNotComposited } from '../../main/browser/cdp/cdp';
 import {
   clickAtCenterOfSelector,

@@ -2,7 +2,7 @@ import { type StateCreator } from 'zustand';
 import { i18n } from '@lingui/core';
 import { msg, plural } from '@lingui/core/runtime-macro';
 import type { Task, TaskUnarchiveInput, TaskBulkDeleteProgress } from '../../../shared/types';
-import { restoredLaneOrder } from '../../../shared/restore-lane-order';
+import { restoredLaneOrder } from '../../../shared/board/restore-lane-order';
 import { useSessionStore } from '../session-store';
 import { withoutSessionsForTasks } from '../session-store/session-index';
 import { useToastStore } from '../toast-store';

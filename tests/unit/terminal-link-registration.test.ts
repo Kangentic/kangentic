@@ -12,7 +12,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ILink, ILinkProvider, ITerminalAddon, Terminal as XtermTerminal } from '@xterm/xterm';
 import { Terminal } from '@xterm/headless';
-import { activateUnicode11 } from '../../src/shared/xterm-unicode11';
+import { activateUnicode11 } from '../../src/shared/terminal/xterm-unicode11';
 
 // The toast store reads the configured duration and cap when it adds a toast.
 vi.mock('../../src/renderer/stores/config-store', () => ({

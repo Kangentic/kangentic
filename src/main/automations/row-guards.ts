@@ -1,8 +1,8 @@
 import type { ColumnAutomation, TextMatchSource } from '../../shared/types';
 import type { AutomationRunRepository } from '../db/repositories/automation-run-repository';
-import { automationNeedsAgent } from '../../shared/automation-manifest';
-import { textMatchSourceOf } from '../../shared/final-line-match';
-import { hasTaskFilter, matchesTaskFilter, type FilterableTaskFacts } from '../../shared/automation-filter';
+import { automationNeedsAgent } from '../../shared/automations/automation-manifest';
+import { textMatchSourceOf } from '../../shared/automations/final-line-match';
+import { hasTaskFilter, matchesTaskFilter, type FilterableTaskFacts } from '../../shared/automations/automation-filter';
 
 /**
  * Whether a row carries a guard the runner applies: a Condition (either kind,

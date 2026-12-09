@@ -13,12 +13,12 @@ import { installHost, type HostAsset, type InstalledHost } from './link/host-ins
 import { createSshRunner, type SshRunner } from './link/ssh-run';
 import { HELPER_METHOD_SINCE, OLDEST_HOST_PROGRAM_VERSION } from './protocol/messages';
 import type { HelperMethod, HelperRequestMap, HelperSessionRecord, HostFileSearch, HostFileWrite, HostInfo, HostProgramInfo, RemoteHostConnection, RemoteHostRequest, RemoteSessionRoute } from './protocol/messages';
-import { compareVersions } from '../../shared/announcements';
+import { compareVersions } from '../../shared/release/announcements';
 import { assertSafeDestination } from './ssh-client';
 import { HOST_NOT_CONNECTED_SENTENCE, HOST_UNREACHABLE_ERROR_NAME, HostUnreachableError } from './link/host-unreachable-error';
 import { noteHostRequestWait, type HostRequestLinkState } from './link/host-request-unanswered-error';
 import type { RemoteLinkState } from './link/remote-link';
-import { RefusalError } from '../../shared/refusal';
+import { RefusalError } from '../../shared/error-reporting/refusal';
 
 export { assertSafeDestination, InvalidSshDestinationError } from './ssh-client';
 

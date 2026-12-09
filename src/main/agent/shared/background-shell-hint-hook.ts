@@ -1,6 +1,6 @@
 import { encodeHookSpec, quoteBridgePath, type HookShell } from './hook-utils';
-import type { BackgroundHintReplyValue } from '../../../shared/background-command-spec';
-import { MARK_BACKGROUND_SERVICE_TOOL } from '../../../shared/background-shell-hold';
+import type { BackgroundHintReplyValue } from '../../../shared/agent/background-command-spec';
+import { MARK_BACKGROUND_SERVICE_TOOL } from '../../../shared/activity-engine/background-shell-hold';
 import type { BackgroundLaunchDirective } from './directive-builders';
 
 /**

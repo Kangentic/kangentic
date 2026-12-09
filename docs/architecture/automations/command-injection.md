@@ -23,7 +23,7 @@ sources:
     title: the exit hook passes agentEndingReason
   - resource: src/main/automations/automation-runner.ts
     title: the agentEndingReason skip
-  - resource: src/shared/automation-manifest.ts
+  - resource: src/shared/automations/automation-manifest.ts
     title: isExitAgentRow
   - resource: src/main/ipc/helpers/move-ends-agent.ts
     title: an exit message is skipped when the move ends the agent

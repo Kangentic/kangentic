@@ -1,7 +1,7 @@
 import { i18n } from '@lingui/core';
 import { msg } from '@lingui/core/runtime-macro';
-import { parseModelId, type ModelDisplayGroup } from '../../shared/model-id';
-import { isContextOccupancyKnown, isContextWindowKnown } from '../../shared/context-occupancy';
+import { parseModelId, type ModelDisplayGroup } from '../../shared/agent/model-id';
+import { isContextOccupancyKnown, isContextWindowKnown } from '../../shared/sessions/context-occupancy';
 import type { ModelAliasOption } from '../../shared/types';
 
 /** Compact token units, smallest first. A cache-read total passes a billion on

@@ -1,4 +1,4 @@
-import { TRAILING_PARTIAL_ESCAPE, carryForPartialEscape } from '../../../shared/ansi-strip';
+import { TRAILING_PARTIAL_ESCAPE, carryForPartialEscape } from '../../../shared/terminal/ansi-strip';
 import { DESIGNATION_ESCAPE, findSpawnHandoffClear, hasPrintableOutput, stripAnsiSequences } from '../buffer/spawn-handoff';
 
 /**

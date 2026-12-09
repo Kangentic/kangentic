@@ -1,8 +1,8 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import { shell } from 'electron';
-import { parseWslUncPath } from '../../shared/paths';
-import { MAX_LINK_PATHS_PER_ROW } from '../../shared/terminal-link-limits';
+import { parseWslUncPath } from '../shared/paths';
+import { MAX_LINK_PATHS_PER_ROW } from '../../shared/terminal/terminal-link-limits';
 import { isWslDistroRunning } from '../agent/shared/wsl-distro';
 import { parseDefaultDistro } from '../pty/process-tag/wsl-reap';
 import { childProcessEnv } from '../shared/child-env';

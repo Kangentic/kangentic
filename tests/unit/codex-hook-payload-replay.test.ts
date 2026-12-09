@@ -27,7 +27,7 @@ import { codexHookDefinitions, CODEX_EVENT_BRIDGE_COPY_NAME, CODEX_WSL_HOOK_COPY
 import { EventType, type SessionEvent } from '../../src/shared/types';
 import { copyWslHookScriptInto, prepareWslHookTransport } from '../../src/main/agent/shared/wsl-hook-transport';
 import { WslHookInbox } from '../../src/main/pty/readers/wsl-hook-inbox';
-import { toForwardSlash } from '../../src/shared/paths';
+import { toForwardSlash } from '../../src/main/shared/paths';
 import { gitBashPath, installedShOrPowerShellHosts } from './helpers/shell-argv-probe';
 
 const EVENT_BRIDGE_SOURCE = path.resolve(__dirname, '../../src/main/agent/event-bridge.js');

@@ -2,20 +2,20 @@ import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import { IPC } from '../shared/ipc-channels';
 import type { BrowserPaneOpenPurpose, QueueSnapshot, StopScriptFailedEvent } from '../shared/types';
 import type { ElectronAPI, WorkflowChangedEvent, WorkflowCompletedEvent, WorkflowStalledEvent, WorkflowReopenNoticeEvent, LeftoverProcessReport, LeftoverStopSettled, AutomationInterruptedSummary, AutomationRunFailure, NotificationEventKey, NotificationInput, Project, PtyResizeOrigin, Session, SessionUsage, ActivityState, ActivityReason, AssistantMessageTrailEntry, SessionEvent, UpdateStatus, UsageTimePeriod, UsageStatsScope, UsageDayDrill, UsageCustomWindow, TaskBulkDeleteProgress, ProjectMoveProgress, DictationModelProgress, MobilePairingSasPayload, MobilePairingConfirmedPayload, MobilePairingEndedPayload, MonitorSnapshot, TaskDetailHost, TaskDetailRemoteOwner, AutoCommandResultNotice, ConversationExpiredNotice, BrowserDownloadDone, BrowserViewportOverride, GuestMouseButtonEvent, RendererErrorContext, KnowledgeGraphAnswerStreamPush, KnowledgeGraphBuildProgress, KnowledgeGraphAnswerContext, DevSeedKnowledgeGraphDemoPlan, McpConnectionFailure, SpawnWarningKind, PausedTasksByProject } from '../shared/types';
-import type { AnnouncementsChangedPayload } from '../shared/announcements';
-import type { BrowserCrashKind } from '../shared/browser-crash';
-import { POPOUT_ARG_PREFIX, POPOUT_WARM_ARG_PREFIX } from '../shared/pop-out-arg';
+import type { AnnouncementsChangedPayload } from '../shared/release/announcements';
+import type { BrowserCrashKind } from '../shared/browser/browser-crash';
+import { POPOUT_ARG_PREFIX, POPOUT_WARM_ARG_PREFIX } from '../shared/pop-out/pop-out-arg';
 import { readLocaleArgument, type AppLocale } from '../shared/i18n/locales';
-import type { PopOutAdoption, PopOutDescriptor, PopOutKind, PopOutParamsByKind } from '../shared/pop-out';
+import type { PopOutAdoption, PopOutDescriptor, PopOutKind, PopOutParamsByKind } from '../shared/pop-out/pop-out';
 import { installRendererCrashCapture, reportPushCallbackFailure } from './diagnostics/renderer-crash-capture';
 import { guardPushCallbacks } from './push-callback-guard';
 import { createBufferedPush } from './buffered-push';
 import { PtyPortClient } from './pty-port-client';
 import { createLocalFontList } from './local-fonts';
-import type { ScrollbackInvokeResult } from '../shared/pty-port-protocol';
+import type { ScrollbackInvokeResult } from '../shared/pty/pty-port-protocol';
 import { installDevtoolsPreloadHooks } from '../devtools/preload/install-globals';
-import type { AgentAccountLoginEnded, AgentAccountSwitched, AgentAccountsAllFull, AgentAccountsFollowing } from '../shared/agent-accounts';
-import type { GuestBrowserShortcut } from '../shared/browser-pane-guest-shortcuts';
+import type { AgentAccountLoginEnded, AgentAccountSwitched, AgentAccountsAllFull, AgentAccountsFollowing } from '../shared/agent/agent-accounts';
+import type { GuestBrowserShortcut } from '../shared/browser/browser-pane-guest-shortcuts';
 
 // Decodes the standard base64 main writes with `Buffer.from(text, 'utf-8').toString('base64')`.
 // Web APIs only, never `Buffer`: this preload is sandboxed, and Electron 45 removes `Buffer`,

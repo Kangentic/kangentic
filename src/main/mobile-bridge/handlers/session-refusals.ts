@@ -6,7 +6,7 @@ import {
   type CapabilityResponseMessage,
 } from '@kangentic/protocol';
 import type { Session } from '../../../shared/types';
-import { isLiveSessionStatus } from '../../../shared/session-liveness';
+import { isLiveSessionStatus } from '../../../shared/sessions/session-liveness';
 import type { PasteUploadsOutcome } from '../uploads/paste-uploads';
 
 /**

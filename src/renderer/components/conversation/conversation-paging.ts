@@ -33,7 +33,7 @@
  */
 
 import { transcriptEntryKey, type ConversationExtent, type TranscriptEntry, type TranscriptHistoryPage } from '../../../shared/types';
-import { HISTORY_WINDOW_MAX_BYTES } from '../../../shared/conversation-history';
+import { HISTORY_WINDOW_MAX_BYTES } from '../../../shared/conversation/conversation-history';
 
 /** A page of history the window holds, as `transcripts.page` returned it. */
 export type HeldBlock = Omit<TranscriptHistoryPage, 'totalPosition' | 'reachedEnd'>;

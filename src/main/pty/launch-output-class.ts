@@ -8,10 +8,10 @@
  * shell printed (`typed-launch-round-trip.test.ts`) on a job with no Electron.
  */
 
-import type { UserSetupFailure } from '../../shared/user-configuration-error';
+import type { UserSetupFailure } from '../../shared/error-reporting/user-configuration-error';
 import type { AgentParser } from '../../shared/types';
-import { readableTerminalText } from '../../shared/ansi-strip';
-import { buildSpawnClearPrelude } from '../../shared/paths';
+import { readableTerminalText } from '../../shared/terminal/ansi-strip';
+import { buildSpawnClearPrelude } from '../shared/paths';
 import { FINAL_OUTPUT_TAIL_CHARACTERS, finalLinesOf } from '../agent/shared/user-setup-failure';
 import { DESIGNATION_ESCAPE, findSpawnHandoffClear, spawnClearShapeOf } from './buffer/spawn-handoff';
 

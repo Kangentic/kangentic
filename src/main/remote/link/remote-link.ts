@@ -30,7 +30,7 @@ import {
 } from '../../pty/host/protocol';
 import type { PtyHostRequestOptions, PtyHostTransport } from '../../pty/host/pty-host-client';
 import { HostHandledErrors } from '../../pty/host/host-handled-error';
-import type { FromPtyHostPortMessage, ToPtyHostPortMessage } from '../../../shared/pty-port-protocol';
+import type { FromPtyHostPortMessage, ToPtyHostPortMessage } from '../../../shared/pty/pty-port-protocol';
 import { FRAME_OVERFLOW_MESSAGE, MAX_FRAME_JSON_BYTES, MAX_FRAME_RAW_BYTES } from '../protocol/frame-codec';
 import { ResumeEndpoint, type GapInfo, type ResumeEndpointOptions } from '../protocol/resume-endpoint';
 import { HostReplyTooLargeError } from '../protocol/host-reply-too-large-error';
