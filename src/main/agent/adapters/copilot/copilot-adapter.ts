@@ -73,6 +73,8 @@ interface TranscriptSourceInput {
  */
 export class CopilotAdapter implements AgentAdapter {
   readonly name = 'copilot';
+  /** Its hooks start the event bridge as a bare `node` (`AgentAdapter.hooksRunNode`). */
+  readonly hooksRunNode = true;
   readonly displayName = 'GitHub Copilot CLI';
   readonly sessionType = 'copilot_agent';
   readonly processNames: readonly string[] = ['copilot', '@github/copilot'];

@@ -318,6 +318,8 @@ export function makeStreamForwarder(onEvent: (event: AnswerStreamEvent) => void)
  */
 export class ClaudeAdapter implements AgentAdapter {
   readonly name = 'claude';
+  /** Its hooks start the event bridge as a bare `node` (`AgentAdapter.hooksRunNode`). */
+  readonly hooksRunNode = true;
   readonly displayName = 'Claude Code';
   readonly sessionType = 'claude_agent';
   readonly processNames: readonly string[] = ['claude', '@anthropic-ai/claude-code'];

@@ -1531,6 +1531,13 @@ describe('SessionManager agent-absence wiring', () => {
       expect(manager.abandonedLaunchTags()[0]).toMatchObject({ output_class: 'command_not_found', unrecognized_term: 'head' });
     });
 
+    // Sentry DESKTOP-76: a Claude whose Git Bash hooks found no node never showed it
+    // started. The quit's record says where node came from at the spawn.
+    it('records where the hooks\' node came from at the spawn, for a quit to send', () => {
+      seedSession({ reportsAgentStart: true, hooksRunNode: true, nodeOnPathAtSpawn: 'no', startedAt: insideStartBound() });
+      expect(manager.abandonedLaunchTags()[0]).toMatchObject({ ended_by: 'quit', node_on_path: 'no' });
+    });
+
     // Sentry DESKTOP-2J: a Claude launch stopped at its bypass warning. The screen is
     // kept for the quit, and it names no failure, so the launch is not retired on it.
     it('keeps the startup screen it read for a quit to record, and leaves the launch to the sweep', async () => {

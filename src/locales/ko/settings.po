@@ -1664,6 +1664,10 @@ msgid "For a pull request read whose output could not be read, a fixed code for 
 msgstr "출력을 읽을 수 없었던 끌어오기 요청 읽기의 경우 출력 형태를 나타내는 고정 코드와 크기 범위(출력 내용은 포함하지 않음)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
+msgid "For an agent that failed to start, where its hooks found Node.js and a fixed code for a program the shell could not find (never its name)"
+msgstr ""
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
 msgid "For an agent that failed to start, whether the computer was online and could look up names (never which network)"
 msgstr "시작에 실패한 에이전트의 경우 컴퓨터의 온라인 여부와 이름 조회 가능 여부(어떤 네트워크인지는 포함하지 않음)"

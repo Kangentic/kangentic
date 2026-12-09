@@ -41,6 +41,14 @@ import { accountHomeEnvOf } from '../spawn/account-home-env';
 import { sessionManagerReporter } from '../session-manager-report';
 import { noteSessionIdCaptureWindowOpened } from '../agent-launch-report';
 import { isShellPaneSession } from '../../../shared/sessions/session-owner';
+import { awaitHookNode, hookNodeStateNow, type HookNodeState } from '../../agent/shared/hook-node';
+
+/**
+ * The longest a spawn of a node-hook adapter waits for the hook-node lookup. The
+ * lookup settles at boot, so only a spawn that early (a startup recovery) waits at
+ * all, and a Git Bash profile slower than this still gets its node for the next spawn.
+ */
+const HOOK_NODE_SPAWN_WAIT_MS = 5_000;
 
 /**
  * Default PTY dimensions a session is spawned at, before any renderer-driven
@@ -511,6 +519,13 @@ export async function performSpawn(
       }
     }
   }
+  // An agent whose hooks start a bare `node` reads it off the PATH built below, so a spawn waits,
+  // bounded, for the lookup that adds a login shell's node to main's PATH (hook-node.ts). It
+  // settles at boot, so only a spawn that early waits at all. Its answer is stamped now, since
+  // the quit's record of a launch is written synchronously.
+  const hooksUseLocalNode = input.agentParser?.hooksRunNode === true && !remotePlan && !wslShell && !input.cliTarget;
+  if (hooksUseLocalNode) await awaitHookNode(HOOK_NODE_SPAWN_WAIT_MS);
+  const nodeOnPathAtSpawn: HookNodeState = hooksUseLocalNode ? hookNodeStateNow() : 'unknown';
   // A remote session sends the plan's environment as it is: `buildSpawnEnv` would merge in main's
   // whole environment, and the helper layers a spawn's variables OVER the host's own, so main's
   // PATH, HOME and TEMP would replace the host's.
@@ -827,6 +842,8 @@ export async function performSpawn(
     ...(remotePlan ? { hostId: remotePlan.hostId } : {}),
     reportsBackgroundCommands: input.agentParser?.backgroundCommands !== undefined,
     reportsAgentStart: input.agentParser?.reportsAgentStart === true,
+    hooksRunNode: input.agentParser?.hooksRunNode === true,
+    nodeOnPathAtSpawn,
     agentParser: input.agentParser,
     agentName: input.agentName ?? 'agent',
     accountId: input.accountId ?? null,

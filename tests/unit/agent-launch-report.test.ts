@@ -69,7 +69,7 @@ import { ClaudeAdapter } from '../../src/main/agent/adapters/claude/claude-adapt
 import { OpenCodeAdapter } from '../../src/main/agent/adapters/opencode';
 import { CodexAdapter } from '../../src/main/agent/adapters/codex/codex-adapter';
 import { AntigravityAdapter } from '../../src/main/agent/adapters/antigravity/antigravity-adapter';
-import { launchOutputDetailTags, otherFromOf, shellAtBarePrompt, unrecognizedTermOf } from '../../src/main/pty/launch-output-class';
+import { launchOutputDetailTags, missingProgramOf, otherFromOf, shellAtBarePrompt, unrecognizedTermOf } from '../../src/main/pty/launch-output-class';
 import { buildSpawnClearPrelude } from '../../src/main/shared/paths';
 import { FINAL_OUTPUT_TAIL_CHARACTERS } from '../../src/main/agent/shared/user-setup-failure';
 import { npmDirectCmdShim } from '../fixtures/npm-shim-fixtures';
@@ -273,6 +273,34 @@ describe('launchTagsOf', () => {
 
   it('counts a retry as the second attempt', () => {
     expect(launchTagsOf(session({ startPath: 'retry' }), NOW).attempt).toBe('2');
+  });
+
+  // Sentry DESKTOP-76: a Claude whose Git Bash hooks found no node never showed it
+  // started, and only the late-id report said whether node was on PATH.
+  describe('node_on_path, for an agent whose hooks start a bare node', () => {
+    it.each(['yes', 'login_shell', 'no'] as const)('sends the spawn\'s answer %s', (state) => {
+      expect(launchTagsOf(session({ hooksRunNode: true, nodeOnPathAtSpawn: state }), NOW).node_on_path).toBe(state);
+    });
+
+    it('reads unknown with no stamp, and for hooks that run in a WSL distro or on a host', () => {
+      expect(launchTagsOf(session({ hooksRunNode: true }), NOW).node_on_path).toBe('unknown');
+      expect(launchTagsOf(session({ hooksRunNode: true, nodeOnPathAtSpawn: 'yes', shell: 'wsl.exe -d Ubuntu' }), NOW).node_on_path).toBe('unknown');
+      expect(launchTagsOf(session({ hooksRunNode: true, nodeOnPathAtSpawn: 'yes', hostId: 'host-1' }), NOW).node_on_path).toBe('unknown');
+    });
+
+    it('reads unknown, never the value, for a stamp that is none of the four words', () => {
+      const bogus = 'C:\\Users\\dev\\bogus' as unknown as 'yes';
+      expect(launchTagsOf(session({ hooksRunNode: true, nodeOnPathAtSpawn: bogus }), NOW).node_on_path).toBe('unknown');
+    });
+
+    it('still carries the tag, as unknown, for a stamp of unknown', () => {
+      const tags = launchTagsOf(session({ hooksRunNode: true, nodeOnPathAtSpawn: 'unknown' }), NOW);
+      expect(tags).toHaveProperty('node_on_path', 'unknown');
+    });
+
+    it('sends nothing for an agent whose hooks need no node', () => {
+      expect(launchTagsOf(session({ nodeOnPathAtSpawn: 'no' }), NOW)).not.toHaveProperty('node_on_path');
+    });
   });
 
   it('buckets the times, so a tag is a fixed value and not a number per event', () => {
@@ -1115,6 +1143,105 @@ describe('reportSessionLaunchFailure', () => {
       expect(tags).toMatchObject({ output_class: 'command_not_found', unrecognized_term: 'head' });
       const sent = JSON.stringify(reportHandledError.mock.calls[0]);
       for (const piece of ['claude.exe', '.local', 'invoices', '6f1d7c2e']) expect(sent).not.toContain(piece);
+    });
+  });
+
+  // Sentry DESKTOP-76 on 0.71.0: a Claude started from Windows PowerShell 5.1 on
+  // Windows 10 read `command_not_found` with no `unrecognized_term`, so the deciding
+  // line was a POSIX shell's. Claude runs its hooks in Git Bash, and with no node on
+  // the PATH it inherited every `node <bridge>` hook failed with bash's own line.
+  describe('a program a POSIX shell could not find', () => {
+    /** The line Git Bash printed under a real Claude Code 2.1.340 whose hook found no node. */
+    const MEASURED_GIT_BASH_LINE = '/usr/bin/bash: line 1: node: command not found';
+    const POSIX_TYPED_LINE = "clear; '/home/dev/.local/bin/claude' --permission-mode auto 'Fix the export button'";
+    const WINDOWS_TYPED_LINE = launchCaptures.windowsTermTypedLines.powershell51HookNodeMissing;
+
+    // The real capture (`scripts/probe-claude-hook-node.js`). Windows 11's ConPTY passes
+    // the alt screen, so this launch logs agent_ran and is never reported; it draws the
+    // hook's line with a move to column 3, which leaves it on the row above. Windows 10's
+    // ConPTY passes no alt screen, and the incident's report shows its render did set the
+    // line apart. What the capture proves is the line itself.
+    it('holds the line Git Bash printed for the captured PowerShell Claude whose hooks found no node', () => {
+      const output = launchCaptures.powershell51HookNodeMissing;
+      expect(output).toContain(MEASURED_GIT_BASH_LINE);
+      expect(output).toContain('\x1b[?1049h');
+      expect(unrecognizedTermOf(output, WINDOWS_TYPED_LINE)).toBeNull();
+    });
+
+    it.each([
+      ['the measured Git Bash line', `${MEASURED_GIT_BASH_LINE}\r\n`, WINDOWS_TYPED_LINE, 'node'],
+      ['bash naming node', 'bash: node: command not found\r\n', POSIX_TYPED_LINE, 'node'],
+      ['dash naming node.exe', 'sh: 1: node.exe: not found\r\n', POSIX_TYPED_LINE, 'node'],
+      ['zsh naming node', 'zsh: command not found: node\r\n', POSIX_TYPED_LINE, 'node'],
+      ['bash naming the head whole', 'bash: /home/dev/.local/bin/claude: command not found\r\n', POSIX_TYPED_LINE, 'head'],
+      ['zsh naming the head by its file name', 'zsh: command not found: claude\r\n', POSIX_TYPED_LINE, 'head'],
+      ['bash naming another program', 'bash: jq: command not found\r\n', POSIX_TYPED_LINE, 'other'],
+    ])('says what %s names', (_label, output, typedLine, word) => {
+      expect(classifyLaunchOutput(output)).toBe('command_not_found');
+      expect(unrecognizedTermOf(output, typedLine)).toBeNull();
+      expect(missingProgramOf(output, typedLine)).toBe(word);
+      expect(launchOutputDetailTags(output, 'command_not_found', undefined, typedLine)).toEqual({ missing_program: word });
+    });
+
+    // Ties the tags to the classifier: whatever line made a real capture read
+    // `command_not_found`, one of the two term tags names it, so a launch report
+    // with that class never arrives with neither (DESKTOP-76's shape).
+    it('names the term in every real capture that reads command_not_found', () => {
+      const fallbackTypedLine = "clear; 'claude' --permission-mode auto 'Fix the export button'";
+      const typedLines: Record<string, string> = launchCaptures.windowsTermTypedLines;
+      const checked: string[] = [];
+      for (const [name, capture] of Object.entries(launchCaptures)) {
+        if (typeof capture !== 'string' || classifyLaunchOutput(capture) !== 'command_not_found') continue;
+        const typedLine = typedLines[name] ?? fallbackTypedLine;
+        const named = unrecognizedTermOf(capture, typedLine) ?? missingProgramOf(capture, typedLine);
+        expect(named, name).not.toBeNull();
+        checked.push(name);
+      }
+      expect(checked).toEqual(expect.arrayContaining(['gitBashMissingBareHead', 'gitBashHookNodeMissing', 'cmdMissingBareHead']));
+    });
+
+    // Real Git Bash, from a whole pty stream with its clear and prompt
+    // (`gitBashSource` in the fixture), not a lone line.
+    it.each([
+      ['gitBashMissingBareHead', 'head'],
+      ['gitBashHookNodeMissing', 'node'],
+    ] as const)('reads %s from real Git Bash as %s', (name, word) => {
+      const typedLine = launchCaptures.windowsTermTypedLines[name];
+      expect(classifyLaunchOutput(launchCaptures[name])).toBe('command_not_found');
+      expect(launchOutputDetailTags(launchCaptures[name], 'command_not_found', undefined, typedLine)).toEqual({ missing_program: word });
+    });
+
+    // The prelude reasserts account variables in each value form (`buildEnvReassertPrelude`),
+    // so the head sits past them. Reduced to `^clear; ` the head would read as `export`.
+    it.each([
+      ['bash naming a bare head', 'bash: claude: command not found\r\n', 'claude'],
+      ['Git Bash naming the head by its path', '/usr/bin/bash: line 1: /home/dev/.local/bin/claude: command not found\r\n', "'/home/dev/.local/bin/claude'"],
+    ])('finds the head past an export prelude in all three value forms, for %s', (_label, output, head) => {
+      const typedLine = `clear; export ANTHROPIC_API_KEY='k'\\''x'; export ACME_HOME="/home/dev/a b"; export ACME_MODE=bare; ${head} --resume x`;
+      expect(missingProgramOf(output, typedLine)).toBe('head');
+    });
+
+    it('says nothing for a zsh line that names no term, though it is a command_not_found', () => {
+      const output = 'zsh: command not found:\r\n';
+      expect(classifyLaunchOutput(output)).toBe('command_not_found');
+      expect(missingProgramOf(output, POSIX_TYPED_LINE)).toBeNull();
+    });
+
+    it('says nothing with no typed line, and for a term PowerShell quoted', () => {
+      expect(missingProgramOf('bash: node: command not found\r\n', null)).toBeNull();
+      expect(missingProgramOf(launchCaptures.powershell51MissingHead, launchCaptures.windowsTermTypedLines.powershell51MissingHead)).toBeNull();
+    });
+
+    it('sends the word from a never-started launch, and nothing of the term or the line', async () => {
+      reportSessionLaunchFailure({
+        session: session({ shell: 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe', typedLine: WINDOWS_TYPED_LINE, agentCliPath: null }),
+        stage: 'never_started',
+        readOutput: async () => `${MEASURED_GIT_BASH_LINE}\r\nbash: secret-tool: command not found\r\n`,
+      });
+      await vi.waitFor(() => expect(reportHandledError).toHaveBeenCalledTimes(1));
+      expect(reportHandledError.mock.calls[0][1]).toMatchObject({ output_class: 'command_not_found', missing_program: 'other' });
+      const sent = JSON.stringify(reportHandledError.mock.calls[0]);
+      for (const piece of ['secret-tool', 'claude.exe', '.local', 'flag-settings']) expect(sent).not.toContain(piece);
     });
   });
 
@@ -2175,6 +2302,24 @@ describe('the session id capture reports', () => {
       nodeLookup.mockResolvedValue(null);
       await settle({ agentName: 'antigravity' }, late);
       expect(reportHandledError.mock.calls[0][1]).toMatchObject({ node_on_path: 'no', hook_seen: 'no', captured_by: 'scrollback' });
+    });
+
+    // So this report and the launch reports agree, `login_shell` included (DESKTOP-76).
+    it('answers from the spawn\'s stamp, without a lookup of its own', async () => {
+      await settle({ agentName: 'antigravity', hooksRunNode: true, nodeOnPathAtSpawn: 'login_shell' }, late);
+      expect(nodeLookup).not.toHaveBeenCalled();
+      expect(reportHandledError.mock.calls[0][1]).toMatchObject({ node_on_path: 'login_shell' });
+    });
+
+    // A spawn that stamped `unknown` (its lookup was still running) leaves the answer to this report.
+    it.each([
+      ['a node on PATH', 'C:\\Users\\dev\\node\\node.exe', 'yes'],
+      ['no node on PATH', null, 'no'],
+    ] as const)('asks the live lookup when the spawn stamped unknown, and reads %s', async (_label, found, expected) => {
+      nodeLookup.mockResolvedValue(found);
+      await settle({ agentName: 'antigravity', hooksRunNode: true, nodeOnPathAtSpawn: 'unknown' }, late);
+      expect(nodeLookup).toHaveBeenCalled();
+      expect(reportHandledError.mock.calls[0][1]).toMatchObject({ node_on_path: expected });
     });
 
     it('reads node_on_path unknown for a lookup that fails, with nothing of the error in the tags', async () => {

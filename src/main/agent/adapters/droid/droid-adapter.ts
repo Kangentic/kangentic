@@ -77,6 +77,8 @@ export function droidExecModelArgs(model?: string | null, effort?: string | null
  */
 export class DroidAdapter implements AgentAdapter {
   readonly name = 'droid';
+  /** Its hooks start the event bridge as a bare `node` (`AgentAdapter.hooksRunNode`). */
+  readonly hooksRunNode = true;
   /**
    * Accounts (task #1057): each is an API key in a file the user owns, put in the session's env
    * at spawn. Droid's own messages name `FACTORY_API_KEY` as the key it reads (startup-failure.ts).

@@ -20,7 +20,9 @@ name: Shell quoting against real Windows shells
 # filter because the round trips run their real output. The typed launch, the shim
 # target and the failure readers are there for cmd-launcher-round-trip.test.ts, which types a line past
 # cmd's limit through a real ConPTY: a batch file does not read a line the way a
-# prompt does, and only a real cmd shows it.
+# prompt does, and only a real cmd shows it. The hook-node lookup is there for
+# hook-node.test.ts, which runs a hook the way Claude runs one from Windows
+# PowerShell 5.1 (a non-login Git Bash) with node only in the bash profile.
 
 on:
   pull_request:
@@ -50,6 +52,11 @@ on:
       - 'src/main/agent/adapters/codex/command-builder.ts'
       - 'src/main/agent/adapters/codex/hook-manager.ts'
       - 'src/main/agent/adapters/cursor/hook-config.ts'
+      - 'src/main/agent/shared/hook-node.ts'
+      - 'src/main/pty/spawn/pty-spawn.ts'
+      - 'src/main/shared/child-env.ts'
+      - 'src/main/utility-process/off-main-exec.ts'
+      - 'src/main/agent/shared/git-for-windows.ts'
       - 'tests/unit/helpers/shell-argv-probe.ts'
       - 'tests/unit/command-builder.test.ts'
       - 'tests/unit/auto-name-clean.test.ts'
@@ -67,6 +74,7 @@ on:
       - 'tests/unit/qwen-command-builder.test.ts'
       - 'tests/unit/codex-hook-overrides.test.ts'
       - 'tests/unit/cursor-hook-config.test.ts'
+      - 'tests/unit/hook-node.test.ts'
       - 'vitest.config.mts'
       - '.github/workflows/shell-quoting-windows.yml'
   push:
@@ -96,6 +104,11 @@ on:
       - 'src/main/agent/adapters/codex/command-builder.ts'
       - 'src/main/agent/adapters/codex/hook-manager.ts'
       - 'src/main/agent/adapters/cursor/hook-config.ts'
+      - 'src/main/agent/shared/hook-node.ts'
+      - 'src/main/pty/spawn/pty-spawn.ts'
+      - 'src/main/shared/child-env.ts'
+      - 'src/main/utility-process/off-main-exec.ts'
+      - 'src/main/agent/shared/git-for-windows.ts'
       - 'tests/unit/helpers/shell-argv-probe.ts'
       - 'tests/unit/command-builder.test.ts'
       - 'tests/unit/auto-name-clean.test.ts'
@@ -113,6 +126,7 @@ on:
       - 'tests/unit/qwen-command-builder.test.ts'
       - 'tests/unit/codex-hook-overrides.test.ts'
       - 'tests/unit/cursor-hook-config.test.ts'
+      - 'tests/unit/hook-node.test.ts'
       - 'vitest.config.mts'
       - '.github/workflows/shell-quoting-windows.yml'
   workflow_dispatch:
@@ -196,3 +210,4 @@ jobs:
           tests/unit/qwen-command-builder.test.ts
           tests/unit/codex-hook-overrides.test.ts
           tests/unit/cursor-hook-config.test.ts
+          tests/unit/hook-node.test.ts

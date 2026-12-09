@@ -1039,6 +1039,18 @@ export interface AgentAdapter {
   readonly reportsAgentStart?: boolean;
 
   /**
+   * Optional: this agent's hooks (or a notification command it runs in their
+   * place) start Kangentic's event bridge as a bare `node`
+   * (`buildBridgeCommand`), so they run only where `node` resolves on the PATH the
+   * session inherits. A spawn waits, bounded, for the hook-node lookup that puts a
+   * login shell's node on main's PATH (`src/main/agent/shared/hook-node.ts`), and the
+   * launch report adds `node_on_path`.
+   *
+   * Default (if not implemented): false, for an agent whose hooks need no node.
+   */
+  readonly hooksRunNode?: boolean;
+
+  /**
    * Optional: how to tell that this agent's turn hung, and how to end it, for
    * the workflow hang check (`src/main/workflows/workflow-hang-check.ts`). A
    * running workflow task whose turn shows working, with no write to its

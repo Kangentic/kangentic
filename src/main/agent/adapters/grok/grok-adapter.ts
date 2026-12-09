@@ -114,6 +114,8 @@ const GROK_SLASH_ARGUMENT = /^[\w.:/@+-]+$/;
  */
 export class GrokAdapter implements AgentAdapter {
   readonly name = 'grok';
+  /** Its hooks start the event bridge as a bare `node` (`AgentAdapter.hooksRunNode`). */
+  readonly hooksRunNode = true;
   // Accounts are built (`accounts.ts`, `GROK_ACCOUNT_SUPPORT`) and not enabled: no session could be
   // run on the installed version. This adapter declares none until `grok login` and a session have
   // been run with `GROK_AUTH_PATH` set.
