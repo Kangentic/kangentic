@@ -1506,8 +1506,9 @@ msgid "Elapsed time"
 msgstr "경과 시간"
 
 #: src/renderer/components/settings/tabs/ShortcutsTab.tsx
+#, fuzzy
 msgid "Enter a label and a command."
-msgstr ""
+msgstr "레이블과 명령을 입력하세요."
 
 #: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 #, fuzzy
@@ -2418,8 +2419,9 @@ msgid "New host key"
 msgstr "새 호스트 키"
 
 #: src/renderer/components/settings/tabs/ShortcutsTab.tsx
+#, fuzzy
 msgid "New shortcut"
-msgstr ""
+msgstr "새 바로 가기"
 
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
 #, fuzzy

@@ -1506,8 +1506,9 @@ msgid "Elapsed time"
 msgstr "Tempo decorrido"
 
 #: src/renderer/components/settings/tabs/ShortcutsTab.tsx
+#, fuzzy
 msgid "Enter a label and a command."
-msgstr ""
+msgstr "Insira um rótulo e um comando."
 
 #: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 #, fuzzy
@@ -2418,8 +2419,9 @@ msgid "New host key"
 msgstr "Nova chave do host"
 
 #: src/renderer/components/settings/tabs/ShortcutsTab.tsx
+#, fuzzy
 msgid "New shortcut"
-msgstr ""
+msgstr "Novo atalho"
 
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
 #, fuzzy
