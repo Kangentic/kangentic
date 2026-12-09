@@ -1356,6 +1356,9 @@
   var localArtifactsByTask = {};
   var localArtifactListeners = [];
   var liveLinkEscapeListeners = [];
+  // Dropped files the mock is "sending to a host", by import id, and who hears their progress.
+  var artifactImportsInFlight = {};
+  var artifactImportProgressListeners = [];
   if (typeof window !== 'undefined') {
     window.__mockLiveLinkEscape = function (webContentsId) {
       liveLinkEscapeListeners.slice().forEach(function (listener) { listener(webContentsId); });
@@ -3026,7 +3029,32 @@
           : 'file';
         var original = { kind: kind, file: kind === 'web' ? 'index.html' : fileName };
         if (kind === 'document') original.readable = 'readable.md';
+        // window.__mockArtifactImportToHost = { totalBytes } plays a copy to a remote
+        // project's host: one progress push at a quarter, then it waits. Cancel rejects
+        // it as main does; __mockFinishArtifactImport() lets it land.
+        var toHost = typeof window !== 'undefined' ? window.__mockArtifactImportToHost : null;
+        if (toHost && input.importId) {
+          var importId = input.importId;
+          var totalBytes = toHost.totalBytes;
+          await new Promise(function (resolve, reject) {
+            artifactImportsInFlight[importId] = { resolve: resolve, reject: reject };
+            window.__mockFinishArtifactImport = function () { resolve(); };
+            setTimeout(function () {
+              artifactImportProgressListeners.forEach(function (listener) { listener({ importId: importId, sentBytes: Math.floor(totalBytes / 4), totalBytes: totalBytes }); });
+            }, 0);
+          }).finally(function () { delete artifactImportsInFlight[importId]; });
+        }
         return addMockOriginal(projectId, taskId, fileName.replace(/\.[^.]+$/, ''), original);
+      },
+      cancelImport: async function (importId, _projectId) {
+        var running = artifactImportsInFlight[importId];
+        if (running) running.reject(new Error('Bringing the file in was canceled.'));
+      },
+      onImportProgress: function (callback) {
+        artifactImportProgressListeners.push(callback);
+        return function () {
+          artifactImportProgressListeners = artifactImportProgressListeners.filter(function (listener) { return listener !== callback; });
+        };
       },
       snapshotOriginal: async function (taskId, url, projectId) {
         var parsed;

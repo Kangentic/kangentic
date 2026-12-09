@@ -69,6 +69,10 @@ export const IPC = {
   ARTIFACTS_DELETE: 'artifacts:delete',
   ARTIFACTS_SEND: 'artifacts:send',
   ARTIFACTS_IMPORT_FILE: 'artifacts:importFile',
+  // A dropped file sent to a host: what has crossed, to the window that dropped
+  // it, and the Cancel that stops it.
+  ARTIFACTS_IMPORT_PROGRESS: 'artifacts:importProgress',
+  ARTIFACTS_CANCEL_IMPORT: 'artifacts:cancelImport',
   ARTIFACTS_SNAPSHOT_ORIGINAL: 'artifacts:snapshotOriginal',
   ARTIFACTS_RETAKE_ORIGINAL: 'artifacts:retakeOriginal',
   ARTIFACTS_CHANGED: 'artifacts:changed',

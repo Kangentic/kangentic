@@ -8,13 +8,13 @@
  * fire `localArtifactEvents`, which this module forwards as `ARTIFACTS_CHANGED`.
  */
 
-import { ipcMain, webContents } from 'electron';
+import { ipcMain, webContents, type WebContents } from 'electron';
 import { markLiveLinkGuest } from '../../artifacts/local/live-link-guests';
 import { pickBoardElement } from '../../artifacts/local/board-pick';
 import { IPC } from '../../../shared/ipc-channels';
 import { RefusalError } from '../../../shared/refusal';
 import { isArtifactTaskId, isLocalArtifactId, versionsBefore } from '../../../shared/local-artifacts';
-import type { ArtifactSendResult, LocalArtifact, LocalArtifactUrls, LocalArtifactsChangedEvent } from '../../../shared/types';
+import type { ArtifactImportProgress, ArtifactSendResult, LocalArtifact, LocalArtifactUrls, LocalArtifactsChangedEvent } from '../../../shared/types';
 import { sendArtifactMessage } from '../../artifacts/local/artifact-delivery';
 import { linkKind, originalFromAnyLink, originalFromFile, originalFromPath, type OriginalInput } from '../../artifacts/local/artifact-originals';
 import { designAgentSessionFor } from '../../artifacts/design-agent';
@@ -156,13 +156,30 @@ export function registerLocalArtifactHandlers(context: IpcContext): void {
     }, input);
   });
 
-  ipcMain.handle(IPC.ARTIFACTS_IMPORT_FILE, async (_event, taskId: unknown, input: unknown, projectId: unknown): Promise<LocalArtifact> => {
+  ipcMain.handle(IPC.ARTIFACTS_IMPORT_FILE, async (event, taskId: unknown, input: unknown, projectId: unknown): Promise<LocalArtifact> => {
     const scope = scopeOf(context, projectId, taskId);
     const file = typeof input === 'object' && input !== null ? input as Record<string, unknown> : {};
-    const original = typeof file.sourcePath === 'string'
-      ? await originalFromPath(file.fileName, file.sourcePath)
-      : originalFromFile(file.fileName, file.dataBase64);
-    return saveOriginalOf(context, scope, original);
+    if (typeof file.sourcePath !== 'string') return saveOriginalOf(context, scope, originalFromFile(file.fileName, file.dataBase64));
+    const importId = typeof file.importId === 'string' && IMPORT_ID_PATTERN.test(file.importId) ? file.importId : null;
+    const importKey = importId === null ? null : `${scope.projectId}:${importId}`;
+    const controller = new AbortController();
+    if (importKey !== null) importsInFlight.set(importKey, controller);
+    try {
+      const original = await originalFromPath(file.fileName, file.sourcePath, {
+        stop: controller.signal,
+        onProgress: importId === null ? undefined : progressTo(event.sender, importId),
+      });
+      return await saveOriginalOf(context, scope, original, controller.signal);
+    } finally {
+      if (importKey !== null) importsInFlight.delete(importKey);
+    }
+  });
+
+  // A person's Cancel on a dropped file. The copy stops at its next piece and its
+  // `importFile` rejects with this refusal; one already saved is left as it is.
+  ipcMain.handle(IPC.ARTIFACTS_CANCEL_IMPORT, (_event, importId: unknown, projectId: unknown): void => {
+    if (typeof importId !== 'string' || typeof projectId !== 'string') return;
+    importsInFlight.get(`${projectId}:${importId}`)?.abort(new RefusalError('Bringing the file in was canceled.'));
   });
 
   ipcMain.handle(IPC.ARTIFACTS_SNAPSHOT_ORIGINAL, async (_event, taskId: unknown, url: unknown, projectId: unknown): Promise<LocalArtifact> => {
@@ -213,12 +230,37 @@ export function registerLocalArtifactHandlers(context: IpcContext): void {
   ));
 }
 
+/** Dropped files copying now, by `projectId:importId`, so a Cancel can reach one. */
+const importsInFlight = new Map<string, AbortController>();
+/** The renderer names an import with a UUID. */
+const IMPORT_ID_PATTERN = /^[A-Za-z0-9-]{8,64}$/;
+/** At most this often a progress push, plus the last one: a chunk lands several times a second. */
+const IMPORT_PROGRESS_INTERVAL_MS = 250;
+
+/** A copy's progress, pushed to the window that dropped the file while it is open. */
+function progressTo(sender: WebContents, importId: string): (sentBytes: number, totalBytes: number) => void {
+  let lastPushAt = 0;
+  return (sentBytes, totalBytes) => {
+    const now = Date.now();
+    if (sentBytes < totalBytes && now - lastPushAt < IMPORT_PROGRESS_INTERVAL_MS) return;
+    lastPushAt = now;
+    if (sender.isDestroyed()) return;
+    const progress: ArtifactImportProgress = { importId, sentBytes, totalBytes };
+    sender.send(IPC.ARTIFACTS_IMPORT_PROGRESS, progress);
+  };
+}
+
 /** A new artifact from what the person brought, then the index, the board and the open view. */
-async function saveOriginalOf(context: IpcContext, scope: Scope, original: OriginalInput): Promise<LocalArtifact> {
+async function saveOriginalOf(context: IpcContext, scope: Scope, original: OriginalInput, stop?: AbortSignal): Promise<LocalArtifact> {
   // The copy runs before the task's lock: a large file can take minutes, or longer to
   // a host, and the task's moves and saves must not wait for it.
   const staged = await scope.store.stageOriginal({ taskId: scope.taskId, ...original });
   return withTaskLock(scope.taskId, async () => {
+    // A Cancel that came after the last piece: the copy is thrown away, not opened.
+    if (stop?.aborted) {
+      await scope.store.discardOriginal(staged);
+      throw stop.reason;
+    }
     const artifact = await scope.store.commitOriginal(staged);
     await afterChange(context, scope, artifact.id);
     return artifact;

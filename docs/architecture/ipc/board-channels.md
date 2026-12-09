@@ -113,7 +113,7 @@ sources:
 | `attachment:getDataUrl` | invoke | Get data URL for display |
 | `attachment:open` | invoke | Open attachment in the system default application. Resolves to `''` on success or an error string the renderer surfaces as a toast; races a timeout so the invoke is always answered, and reveals the file in the file manager when no default app handles it |
 
-## Local artifacts (13 channels)
+## Local artifacts (15 channels)
 A task's local artifacts (#1370), read from and deleted on the machine the project's files live on (the host for an SSH project). Every invoke names the project it was made in as its last argument. Handlers in `src/main/ipc/handlers/local-artifacts.ts`; see [Artifact tools](../../integrations/mcp-server/artifact-tools.md).
 
 | Channel | Pattern | Purpose |
@@ -124,7 +124,9 @@ A task's local artifacts (#1370), read from and deleted on the machine the proje
 | `artifacts:deletePreviousVersions` | invoke | Delete every version older than the one named, under the task lock. Refused when the named version is not one the artifact holds, so a number past the newest never takes every version |
 | `artifacts:delete` | invoke | Delete the whole artifact, its Original included, under the task lock, and drop its server token |
 | `artifacts:send` | invoke | Send a message from the Artifacts view (Edit, or the notes on a version) to the task's agent, or to the Design agent's session when one is set |
-| `artifacts:importFile` | invoke | Make a new artifact whose Original is a dropped file, copied into `original/`: `{ fileName, sourcePath }` for a file on disk, at any size, or `{ fileName, dataBase64 }` for one with no path, up to 25 MB |
+| `artifacts:importFile` | invoke | Make a new artifact whose Original is a dropped file, copied into `original/`: `{ fileName, sourcePath, importId? }` for a file on disk, at any size, or `{ fileName, dataBase64 }` for one with no path, up to 25 MB. A Cancel that lands after the copy but before the artifact is made throws the copy away |
+| `artifacts:cancelImport` | invoke | Stop the copy of the dropped file `importId` names. A copy to a host stops at its next piece, its staging file is removed, and its `artifacts:importFile` rejects with a `RefusalError`. Ignored when no such copy runs in the project named |
+| `artifacts:importProgress` | on | Event: a dropped file's copy to a host moved on. Payload `{ importId, sentBytes, totalBytes }`, at most four a second plus the last. Sent only to the window that dropped the file. A copy on this computer sends none |
 | `artifacts:snapshotOriginal` | invoke | Make a new artifact whose Original is a link: the page loads in the task's browser jar and is saved into `original/` (a Figma link saves a picture). The load runs outside the task lock |
 | `artifacts:retakeOriginal` | invoke | Copy a link's Original again while the artifact has no version yet. The view asks on each overview open and each time a live link board is left; a frozen Original (v1 exists) or one that is not a link comes back unchanged. Announces `artifacts:changed` only when it wrote |
 | `artifacts:liveLinkGuest` | invoke | Tell main which webview guest shows a link's live board, so an Escape typed into that site can leave live. Refused unless the id names a webview guest of the calling window. The guest is never added to the Browser pane registry, so no `kangentic_browser_*` tool can find it |

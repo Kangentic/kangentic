@@ -12,6 +12,10 @@ msgid "{count, plural, one {# artifact} other {# artifacts}}"
 msgstr "{count, plural, one {# artifact} other {# artifacts}}"
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "{sent} of {total} sent to the host"
+msgstr "{sent} of {total} sent to the host"
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
 msgid "A file not saved on this computer can be at most {limit}. Save it, then drop it from its folder."
 msgstr "A file not saved on this computer can be at most {limit}. Save it, then drop it from its folder."
 
@@ -68,6 +72,10 @@ msgstr "Bring your own."
 #: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
 msgid "Building v{building}"
 msgstr "Building v{building}"
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Cancel"
+msgstr "Cancel"
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 msgid "Couldn't ask for a canvas"
@@ -313,6 +321,10 @@ msgstr "Send every note"
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
 msgid "Send notes to the agent"
 msgstr "Send notes to the agent"
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Sent to the host"
+msgstr "Sent to the host"
 
 #: src/renderer/components/artifacts/ArtifactsChip.tsx
 msgid "Show {countLabel}"

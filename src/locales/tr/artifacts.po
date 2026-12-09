@@ -13,6 +13,10 @@ msgid "{count, plural, one {# artifact} other {# artifacts}}"
 msgstr "{count, plural, one {# yapıt} other {# yapıt}}"
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "{sent} of {total} sent to the host"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
 msgid "A file not saved on this computer can be at most {limit}. Save it, then drop it from its folder."
 msgstr ""
 
@@ -74,6 +78,10 @@ msgstr ""
 #: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
 msgid "Building v{building}"
 msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Cancel"
+msgstr "İptal"
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 msgid "Couldn't ask for a canvas"
@@ -326,6 +334,10 @@ msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
 msgid "Send notes to the agent"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Sent to the host"
 msgstr ""
 
 #: src/renderer/components/artifacts/ArtifactsChip.tsx

@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { ArrowLeft, Expand, FileUp, Link2, Loader2, Pencil, PenTool, SquarePlus, SquareTerminal, Wallpaper } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useSessionStore } from '../../../stores/session-store';
-import { localArtifactsKey, useLocalArtifactsStore } from '../../../stores/local-artifacts-store';
+import { ArtifactImportCanceled, localArtifactsKey, useLocalArtifactsStore } from '../../../stores/local-artifacts-store';
 import { useConfigStore, shownTheme } from '../../../stores/config-store';
 import { useToastStore } from '../../../stores/toast-store';
 import { formatComboSegments } from '../../../utils/keybindings';
@@ -256,6 +256,52 @@ interface ArtifactsOverviewProps {
   emptyHint: string;
 }
 
+/**
+ * A dropped file on its way to a remote project's host, with what has crossed
+ * and a Cancel. A copy on this computer reports no progress, so it draws nothing.
+ */
+function ImportProgress({ projectId, taskId, className = '' }: { projectId: string; taskId: string; className?: string }) {
+  const { t } = useLingui();
+  const running = useLocalArtifactsStore((state) => state.imports[localArtifactsKey(projectId, taskId)]);
+  if (!running || running.totalBytes === null) return null;
+  const sent = formatBytes(running.sentBytes);
+  const total = formatBytes(running.totalBytes);
+  const fraction = running.totalBytes > 0 ? Math.min(1, running.sentBytes / running.totalBytes) : 0;
+  const cancel = () => {
+    useLocalArtifactsStore.getState().cancelImport(projectId, taskId).catch((error: unknown) => {
+      reportRendererFailure('local-artifacts', 'cancel-import', error);
+    });
+  };
+  return (
+    <div className={`flex w-full min-w-0 flex-col gap-1.5 rounded-md border border-edge bg-surface-raised px-3 py-2.5 text-left ${className}`} data-testid="artifacts-view-import-progress">
+      <span className="flex min-w-0 items-center gap-2">
+        <FileUp size={16} className="flex-shrink-0 text-fg-muted" aria-hidden="true" />
+        <span className="min-w-0 flex-1 truncate text-xs font-medium text-fg">{running.fileName}</span>
+        <button
+          type="button"
+          onClick={cancel}
+          disabled={running.canceled}
+          className="rounded-md border border-edge px-2 py-0.5 text-xs text-fg-secondary transition-colors hover:bg-surface-hover disabled:opacity-50"
+          data-testid="artifacts-view-import-cancel"
+        >
+          <Trans>Cancel</Trans>
+        </button>
+      </span>
+      <div
+        className="h-1 overflow-hidden rounded-full bg-surface-hover"
+        role="progressbar"
+        aria-label={t`Sent to the host`}
+        aria-valuemin={0}
+        aria-valuemax={running.totalBytes}
+        aria-valuenow={running.sentBytes}
+      >
+        <div className="h-full w-full origin-left bg-accent transition-transform" style={{ transform: `scaleX(${fraction})` }} />
+      </div>
+      <span className="text-[11px] text-fg-faint">{t`${sent} of ${total} sent to the host`}</span>
+    </div>
+  );
+}
+
 const CARD_CLASS = 'flex min-w-0 items-center gap-3 rounded-md border border-edge bg-surface-raised px-3 py-2.5 text-left transition-colors hover:border-accent/40 hover:bg-surface-hover';
 
 function ArtifactsOverview({ task, projectId, showing, artifacts, failed, newCanvasBuilding, onOpen, emptyHint }: ArtifactsOverviewProps) {
@@ -305,7 +351,8 @@ function ArtifactsOverview({ task, projectId, showing, artifacts, failed, newCan
       const artifact = await work();
       onOpen(artifact.id);
     } catch (error) {
-      // report-ok: main's IPC wrap reports a handler's rejection; the toast says why it failed.
+      // report-ok: the person's own Cancel is no failure; otherwise main's IPC wrap reports a handler's rejection and the toast says why it failed.
+      if (error instanceof ArtifactImportCanceled) return;
       useToastStore.getState().addToast({ title: t`Couldn't bring it in`, ...ipcFailureToastFields(error), variant: 'error' });
     } finally {
       setBringing(false);
@@ -402,6 +449,7 @@ function ArtifactsOverview({ task, projectId, showing, artifacts, failed, newCan
           {bringing ? <Loader2 size={18} className="animate-spin text-fg-muted" aria-hidden="true" /> : <FileUp size={18} className="text-fg-muted" aria-hidden="true" />}
           <p className="text-xs text-fg-tertiary"><Trans>Drop any file</Trans></p>
         </div>
+        <ImportProgress projectId={projectId} taskId={task.id} className="max-w-md" />
         <form
           className="flex w-full max-w-md items-center gap-2"
           onSubmit={(event) => { event.preventDefault(); submitLink(); }}
@@ -433,6 +481,7 @@ function ArtifactsOverview({ task, projectId, showing, artifacts, failed, newCan
         <p className="mb-3 text-xs text-danger" role="alert"><Trans>Couldn't list this task's artifacts.</Trans></p>
       )}
       <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-2">
+        <ImportProgress projectId={projectId} taskId={task.id} />
         {ownCards.map((artifact) => {
           const latest = latestVersion(artifact);
           return (
