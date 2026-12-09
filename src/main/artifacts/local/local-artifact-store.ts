@@ -44,7 +44,7 @@ import type {
   LocalArtifactVersion,
 } from '../../../shared/types';
 import { RefusalError } from '../../../shared/refusal';
-import { mapInBatches, stagingName, type ArtifactCopySource, type ArtifactFs, type ArtifactReadHandle } from './artifact-fs';
+import { isAbandonedStaging, mapInBatches, stagingName, type ArtifactCopySource, type ArtifactFs, type ArtifactReadHandle } from './artifact-fs';
 
 export type { ArtifactCopySource, ArtifactReadHandle };
 
@@ -81,10 +81,10 @@ const CREATE_TURN = '+create';
 
 /**
  * Staging folders a save is still filling, outside any turn. A sweep of unfinished
- * saves leaves them alone. A quit forgets them, and the next sweep clears them.
+ * saves leaves them alone. A quit forgets them, and a sweep a day later clears them
+ * (`isAbandonedStaging`), since another app may be filling one this map never saw.
  */
 const stagingInFlight = new Map<string, string>();
-const STAGING_FOLDER = /^\..*\.staging-[0-9a-f]+$/;
 
 /** Files a save wrote into a staging folder, not yet renamed into place. */
 interface StagedFolder {
@@ -326,7 +326,7 @@ export class LocalArtifactStore {
     if (!entries) return;
     // A save still filling a staging folder here keeps the folder, even before its first file lands.
     if ([...stagingInFlight.values()].includes(folder)) return;
-    if (entries.every((entry) => entry.isDirectory && STAGING_FOLDER.test(entry.name))) await this.fileSystem.removeTree(folder);
+    if (entries.every((entry) => entry.isDirectory && isAbandonedStaging(entry.name))) await this.fileSystem.removeTree(folder);
   }
 
   /** A file of a version or of the Original, or null when it is not there. */
@@ -427,7 +427,7 @@ export class LocalArtifactStore {
     for (const entry of entries) {
       const number = versionOfFolder(entry.name);
       const staging = this.fileSystem.join(folder, entry.name);
-      const unfinished = (number !== null && !recorded.has(number)) || (STAGING_FOLDER.test(entry.name) && !stagingInFlight.has(staging));
+      const unfinished = (number !== null && !recorded.has(number)) || (isAbandonedStaging(entry.name) && !stagingInFlight.has(staging));
       if (entry.isDirectory && unfinished) await this.fileSystem.removeTree(this.fileSystem.join(folder, entry.name));
     }
   }
