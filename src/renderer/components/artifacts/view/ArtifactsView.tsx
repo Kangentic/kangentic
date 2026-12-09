@@ -19,7 +19,7 @@ import { useArtifactAccountNames } from '../useArtifactAccountNames';
 import { listArtifacts } from '../../../../shared/task-artifacts';
 import { isActive, requiresUserInteraction } from '../../../../shared/activity-state';
 import { THEME_BASES, type ArtifactSendInput, type ArtifactsPlace, type LocalArtifact, type Task } from '../../../../shared/types';
-import type { ArtifactPickedElement, ViewerPoint, ViewerVersionRef, ViewerViewState } from '../../../../shared/artifact-viewer-protocol';
+import { MOUSE_BACK_BUTTON, type ArtifactPickedElement, type ViewerPoint, type ViewerVersionRef, type ViewerViewState } from '../../../../shared/artifact-viewer-protocol';
 import { ArtifactViewerFrame, type ArtifactViewerHandle } from './ArtifactViewerFrame';
 import { ArtifactNotesPanel } from './ArtifactNotesPanel';
 import { EMPTY_NOTES_DRAFT, addStroke, notesToSend, notesVersion, pickElement, viewerMarks, type ArtifactNotesDraft } from './artifact-notes-model';
@@ -176,7 +176,19 @@ export function ArtifactsView({ task, projectId, showing, layout, onLayoutChange
     : 'relative flex h-full min-h-0 min-w-0 flex-1 flex-col bg-surface';
 
   return (
-    <div className={rootClass} data-testid="artifacts-view" data-layout={layout}>
+    <div
+      className={rootClass}
+      data-testid="artifacts-view"
+      data-layout={layout}
+      onMouseUp={(event) => {
+        // The mouse's back button over the bar or the notes goes back to the overview,
+        // as the canvas does. A portaled dialog or menu is in this tree but not this element.
+        if (event.button !== MOUSE_BACK_BUTTON || !selected) return;
+        if (!event.currentTarget.contains(event.target as Node)) return;
+        event.preventDefault();
+        select(null);
+      }}
+    >
       {selected ? (
         <ArtifactDetail
           key={selected.id}
@@ -724,6 +736,7 @@ function ArtifactDetail({ task, projectId, artifact, showing, theme, building, i
           marks={marks}
           onStroke={onStroke}
           onPick={onPick}
+          onBack={onBack}
           handleRef={viewerRef}
         />
       ) : (

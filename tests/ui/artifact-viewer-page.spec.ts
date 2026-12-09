@@ -21,7 +21,7 @@ import { test, expect, type Frame, type Page, type Route } from '@playwright/tes
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { ViewerEvent, ViewerShowResult, ViewerViewState } from '../../src/shared/artifact-viewer-protocol';
+import { MOUSE_BACK_BUTTON, type ViewerEvent, type ViewerShowResult, type ViewerViewState } from '../../src/shared/artifact-viewer-protocol';
 import { MAX_ZOOM, MIN_ZOOM } from '../../src/artifact-viewer/view-math';
 
 const { buildArtifactViewer } = require('../../scripts/build-artifact-viewer.js') as {
@@ -217,6 +217,32 @@ test.describe('Canvas viewer page', () => {
     await postFromFrame(secondBoard, { kngGesture: { kind: 'escape' } });
     await postFromFrame(firstBoard, { kngGesture: { kind: 'escape' } });
     await expect.poll(() => takeEvents(page)).toEqual([{ type: 'live', board: null }]);
+  });
+
+  test('the mouse back button on the canvas, or sent by the live board, asks to go back', async ({ page }) => {
+    test.setTimeout(30_000);
+    await openViewer(page);
+    const firstBoard = await boardFrame(page, 0);
+    const secondBoard = await boardFrame(page, 1);
+    await takeEvents(page);
+
+    await test.step('the back button over the canvas goes back; the right button does not', async () => {
+      await page.evaluate((button) => {
+        const target = document.querySelector('section.board') ?? document.body;
+        target.dispatchEvent(new MouseEvent('mouseup', { button: 2, bubbles: true }));
+        target.dispatchEvent(new MouseEvent('mouseup', { button, bubbles: true }));
+      }, MOUSE_BACK_BUTTON);
+      await expect.poll(() => takeEvents(page)).toEqual([{ type: 'back' }]);
+    });
+
+    await test.step('only the live board\'s back gesture counts', async () => {
+      await callViewer(page, 'setLive', [0]);
+      expect(await takeEvents(page)).toContainEqual({ type: 'live', board: 0 });
+      // The still board's message arrives first; the live board's later one proves it was read.
+      await postFromFrame(secondBoard, { kngGesture: { kind: 'back' } });
+      await postFromFrame(firstBoard, { kngGesture: { kind: 'back' } });
+      await expect.poll(() => takeEvents(page)).toEqual([{ type: 'back' }]);
+    });
   });
 
   test('show() names why it failed, in its result and in the event the renderer reads', async ({ page }) => {

@@ -24,6 +24,7 @@ import {
 import { localArtifactFs } from '../../src/main/artifacts/local/artifact-fs';
 import { LocalArtifactStore } from '../../src/main/artifacts/local/local-artifact-store';
 import { MAX_ARTIFACT_FILE_BYTES } from '../../src/shared/local-artifacts';
+import { MOUSE_BACK_BUTTON } from '../../src/shared/artifact-viewer-protocol';
 
 const TOKEN = 'a'.repeat(48);
 
@@ -69,6 +70,19 @@ describe('withBoardHeightReporter', () => {
     expect(posted).toEqual([]);
     keydown({ key: 'Escape', isComposing: false });
     expect(posted).toEqual([{ message: { kngGesture: { kind: 'escape' } }, target: origin }]);
+
+    // The mouse's back button inside a live board goes back to the overview; other buttons do not.
+    posted.length = 0;
+    const mouseup = listeners.get('mouseup');
+    if (!mouseup) throw new Error('the reporter listens for no mouse button');
+    let prevented = 0;
+    const press = (button: number) => mouseup({ button, preventDefault: () => { prevented += 1; } });
+    press(0);
+    press(2);
+    expect(posted).toEqual([]);
+    press(MOUSE_BACK_BUTTON);
+    expect(posted).toEqual([{ message: { kngGesture: { kind: 'back' } }, target: origin }]);
+    expect(prevented).toBe(1);
   });
 
   it('posts only to the server origin and only from a framed page', () => {

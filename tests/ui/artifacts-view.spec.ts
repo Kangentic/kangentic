@@ -384,6 +384,17 @@ test.describe('Artifacts view', () => {
       await page.getByTestId('artifacts-view-back').click();
       await expect(page.getByTestId('artifacts-view-overview')).toBeVisible();
     });
+
+    await test.step('so does the mouse back button over the bar, and the right button does not', async () => {
+      await page.getByTestId('artifacts-view-card').first().click();
+      const chip = page.getByTestId('artifact-version-chip');
+      await expect(chip).toBeVisible();
+      // Playwright's mouse has no back button, so the press is dispatched as the browser sends it.
+      await chip.dispatchEvent('mouseup', { button: 2, bubbles: true });
+      await expect(chip).toBeVisible();
+      await chip.dispatchEvent('mouseup', { button: 3, bubbles: true });
+      await expect(page.getByTestId('artifacts-view-overview')).toBeVisible();
+    });
   });
 
   test('notes: Enter adds one, a row removes one, the draft outlives a trip to the overview, and Ctrl+Enter sends all', async () => {
