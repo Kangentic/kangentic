@@ -50,6 +50,17 @@ interface LocalArtifactsStore {
   endBuilding: (projectId: string, taskId: string) => void;
   importFile: (projectId: string, taskId: string, input: ArtifactImportFileInput) => Promise<LocalArtifact>;
   snapshotOriginal: (projectId: string, taskId: string, url: string) => Promise<LocalArtifact>;
+  /**
+   * Copy a link's Original again (#1370 [41]), while it has no version yet.
+   * One retake per artifact at a time: asks while one runs make one more run
+   * after it, since the page may have changed since the running copy began.
+   * A failure keeps the copy the view already shows, so it is reported, not thrown.
+   */
+  retakeOriginal: (projectId: string, taskId: string, artifactId: string) => Promise<void>;
+  /** Artifacts with a retake running, keyed `project:task:artifact`, so a card can say it is refreshing. */
+  retaking: Record<string, true>;
+  /** Artifacts asked to retake while one ran: one more run follows the running one. */
+  retakeAgain: Record<string, true>;
 }
 
 export interface ArtifactBuilding {
@@ -166,6 +177,42 @@ const localArtifactsStoreInitializer: StateCreator<LocalArtifactsStore> = (set, 
   importFile: async (projectId, taskId, input) => window.electronAPI.localArtifacts.importFile(taskId, input, projectId),
 
   snapshotOriginal: async (projectId, taskId, url) => window.electronAPI.localArtifacts.snapshotOriginal(taskId, url, projectId),
+
+  retaking: {},
+  retakeAgain: {},
+
+  retakeOriginal: async (projectId, taskId, artifactId) => {
+    const key = `${localArtifactsKey(projectId, taskId)}:${artifactId}`;
+    // A copy already running started before this ask: a person who signed in
+    // since needs the page as it is now, so one more copy follows it.
+    if (get().retaking[key]) {
+      set((state) => ({ retakeAgain: { ...state.retakeAgain, [key]: true } }));
+      return;
+    }
+    set((state) => ({ retaking: { ...state.retaking, [key]: true } }));
+    try {
+      for (;;) {
+        try {
+          // Main announces a retake that wrote, and that push lists the task again.
+          await window.electronAPI.localArtifacts.retakeOriginal(taskId, artifactId, projectId);
+        } catch (error) {
+          reportRendererFailure('local-artifacts', 'retake-original', error);
+        }
+        if (!get().retakeAgain[key]) break;
+        set((state) => {
+          const retakeAgain = { ...state.retakeAgain };
+          delete retakeAgain[key];
+          return { retakeAgain };
+        });
+      }
+    } finally {
+      set((state) => {
+        const retaking = { ...state.retaking };
+        delete retaking[key];
+        return { retaking };
+      });
+    }
+  },
 });
 
 const createLocalArtifactsStore = () => create<LocalArtifactsStore>(localArtifactsStoreInitializer);

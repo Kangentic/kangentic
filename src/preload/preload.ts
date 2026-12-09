@@ -310,6 +310,13 @@ const api: ElectronAPI = {
     send: (taskId, input, projectId) => ipcRenderer.invoke(IPC.ARTIFACTS_SEND, taskId, input, projectId),
     importFile: (taskId, input, projectId) => ipcRenderer.invoke(IPC.ARTIFACTS_IMPORT_FILE, taskId, input, projectId),
     snapshotOriginal: (taskId, url, projectId) => ipcRenderer.invoke(IPC.ARTIFACTS_SNAPSHOT_ORIGINAL, taskId, url, projectId),
+    retakeOriginal: (taskId, artifactId, projectId) => ipcRenderer.invoke(IPC.ARTIFACTS_RETAKE_ORIGINAL, taskId, artifactId, projectId),
+    markLiveLinkGuest: (webContentsId) => ipcRenderer.invoke(IPC.ARTIFACTS_LIVE_LINK_GUEST, webContentsId),
+    onLiveLinkEscape: (callback) => {
+      const handler = (_event: Electron.IpcRendererEvent, webContentsId: number) => callback(webContentsId);
+      ipcRenderer.on(IPC.ARTIFACTS_LIVE_LINK_ESCAPE, handler);
+      return () => ipcRenderer.removeListener(IPC.ARTIFACTS_LIVE_LINK_ESCAPE, handler);
+    },
     onChanged: (callback) => {
       const handler = (_event: Electron.IpcRendererEvent, changed: LocalArtifactsChangedEvent) => callback(changed);
       ipcRenderer.on(IPC.ARTIFACTS_CHANGED, handler);

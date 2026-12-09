@@ -402,6 +402,32 @@ export class LocalArtifactStore {
     });
   }
 
+  /**
+   * Take a link's Original again: what the page shows now replaces what it
+   * showed before (#1370 [41]). Only while the artifact has no version: once v1
+   * exists, it was built from the Original as it stood, so that copy stays, and
+   * deleting every version lets it refresh again. Checked inside the artifact's
+   * turn, so an agent's save that lands first wins. `retaken` says which.
+   * The artifact's `updatedAt` stays: a copy taken again is no new work, and the
+   * overview orders and labels cards by it.
+   */
+  async retakeOriginal(taskId: string, artifactId: string, files: readonly ArtifactFileInput[]): Promise<{ artifact: LocalArtifact; retaken: boolean }> {
+    checkIds(taskId, artifactId);
+    checkFileInputs(files);
+    return inTurn(taskId, artifactId, async () => {
+      const current = await this.get(taskId, artifactId);
+      if (!current) throw new LocalArtifactRefusal('That artifact is already gone.');
+      if (!current.original?.url || current.versions.length > 0 || files.length === 0) return { artifact: current, retaken: false };
+      const bytes = await this.writeFolder(this.artifactFolder(taskId, artifactId), ORIGINAL_FOLDER, files);
+      const artifact: LocalArtifact = {
+        ...current,
+        original: { ...current.original, file: files[0].path, bytes, savedAt: now() },
+      };
+      await this.writeRecord(artifact);
+      return { artifact, retaken: true };
+    });
+  }
+
   /** Delete some versions. The record lists what is left; the numbers never come back. */
   async deleteVersions(taskId: string, artifactId: string, numbers: readonly number[]): Promise<LocalArtifact> {
     checkIds(taskId, artifactId);

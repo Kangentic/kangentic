@@ -10771,6 +10771,12 @@ export interface ElectronAPI {
     importFile: (taskId: string, input: ArtifactImportFileInput, projectId: string) => Promise<LocalArtifact>;
     /** A web page or claude.ai link saved as a page, or a Figma link kept, as a new artifact's Original. */
     snapshotOriginal: (taskId: string, url: string, projectId: string) => Promise<LocalArtifact>;
+    /** Copy a link's Original again while it has no version; returns the artifact either way. */
+    retakeOriginal: (taskId: string, artifactId: string, projectId: string) => Promise<LocalArtifact>;
+    /** The webview showing a live link board: main forwards an Escape typed into it. */
+    markLiveLinkGuest: (webContentsId: number) => Promise<void>;
+    /** An Escape was typed into a live link board's page (its guest's id). */
+    onLiveLinkEscape: (callback: (webContentsId: number) => void) => () => void;
     /** A version was saved or something was deleted, by an agent or by the user. */
     onChanged: (callback: (event: LocalArtifactsChangedEvent) => void) => () => void;
   };

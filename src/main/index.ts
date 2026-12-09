@@ -49,6 +49,7 @@ import { setViewportOverrideSender } from './browser/viewport-override-store';
 import { encodeTerminalKey } from '../shared/terminal-key-encoding';
 import { guestShortcutFor } from '../shared/browser-pane-guest-shortcuts';
 import { ARTIFACT_VIEWER_PARTITION } from '../shared/artifact-viewer-protocol';
+import { forgetLiveLinkGuest, isLiveLinkGuest } from './artifacts/local/live-link-guests';
 import { createRequestResolver } from './agent/mcp-project-context';
 import { IPC, PROJECT_PATH_MISSING_PREFIX } from '../shared/ipc-channels';
 import { ConfigManager } from './config/config-manager';
@@ -1009,12 +1010,25 @@ app.on('web-contents-created', (_event, contents) => {
     // they are taking it back, so their passkey sign-ins reach the OS again.
     releaseAgentControl(contents);
 
+    // A live link board's page in the Artifacts view (#1370 [41]) is no pane:
+    // none of the pane's tools is its, and its Escape leaves live. The key never
+    // reaches the renderer from a guest, so main sends it to the host window.
+    const liveLinkGuest = isLiveLinkGuest(contents.id);
+    if (liveLinkGuest && input.key === 'Escape' && !input.isComposing) {
+      inputEvent.preventDefault();
+      const liveLinkHostWindow = BrowserWindow.fromWebContents(contents.hostWebContents ?? contents);
+      if (liveLinkHostWindow && !liveLinkHostWindow.isDestroyed()) {
+        liveLinkHostWindow.webContents.send(IPC.ARTIFACTS_LIVE_LINK_ESCAPE, contents.id);
+      }
+      return;
+    }
+
     // A Browser pane tool shortcut (Select element, Draw) typed into the page.
     // A key the guest holds never reaches the app's document, so the pane's own
     // listener cannot see it: right after a click in the page, the tools would
     // not answer their keys. The page never gets it either, so a menu it has
     // open stays open for the tool to mark.
-    const paneShortcut = isArtifactViewerGuest ? null : guestShortcutFor(input, process.platform);
+    const paneShortcut = isArtifactViewerGuest || liveLinkGuest ? null : guestShortcutFor(input, process.platform);
     if (paneShortcut) {
       inputEvent.preventDefault();
       const shortcutHostWindow = BrowserWindow.fromWebContents(contents.hostWebContents ?? contents);
@@ -1078,6 +1092,7 @@ app.on('web-contents-created', (_event, contents) => {
   (contents as NodeJS.EventEmitter).on('close', () => retirePageThatClosedItself(contents.id));
   contents.on('destroyed', () => {
     browserPaneRegistry.unregisterByWebContentsId(contents.id);
+    forgetLiveLinkGuest(contents.id);
     // Release anything still held, for the same reason `mouseLeave` does: a
     // press the guest can no longer report an UP for would otherwise strand
     // dictation recording. `contents.id` is read here already, so it survives

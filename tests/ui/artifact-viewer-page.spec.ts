@@ -146,6 +146,8 @@ test.describe('Canvas viewer page', () => {
     await openViewer(page);
     const boxes = page.locator('section.board');
     await expect(boxes).toHaveCount(2);
+    // A canvas of more than one board names each board over it.
+    await expect(page.locator('section.board .board-title')).toHaveCount(2);
     const firstFrameBox = boxes.nth(0).locator('iframe');
     const secondFrameBox = boxes.nth(1).locator('iframe');
     await expect(firstFrameBox).toHaveCSS('height', `${STARTING_HEIGHT}px`);
@@ -171,6 +173,50 @@ test.describe('Canvas viewer page', () => {
       await expect(secondFrameBox).toHaveCSS('height', '700px');
       await expect(firstFrameBox).toHaveCSS('height', '900px');
     });
+  });
+
+  test('a board wider than the view keeps its Play on screen, and Play makes it live', async ({ page }) => {
+    test.setTimeout(30_000);
+    await page.setViewportSize({ width: 800, height: 600 });
+    // A link's Original: one board as wide as the page it copied.
+    const wideManifest = JSON.stringify({ boards: [{ file: 'board-one.html', title: 'Checkout', width: 1280 }] });
+    await serveViewer(page, (_version, route) => route.fulfill({ status: 200, contentType: 'application/json', body: wideManifest }));
+    await gotoViewer(page, `?a=${TOKEN}`);
+    expect((await showVersion(page, { version: 1, kind: 'canvas' })).ok).toBe(true);
+    await takeEvents(page);
+    const play = page.locator('.board-action');
+    await expect(play).toBeVisible();
+
+    const inView = async () => {
+      const box = await play.boundingBox();
+      if (!box) throw new Error('Play has no box');
+      return box.x >= 0 && box.x + box.width <= 800;
+    };
+    await expect.poll(inView).toBe(true);
+
+    // Panned left by most of the board, Play stays on the board, inside the view.
+    await callViewer(page, 'setView', [{ x: -900, y: 0, zoom: 1 }]);
+    await expect.poll(inView).toBe(true);
+    await callViewer(page, 'setView', [{ x: 0, y: 0, zoom: 1 }]);
+
+    await play.click();
+    await expect.poll(() => takeEvents(page)).toContainEqual({ type: 'live', board: 0 });
+  });
+
+  test('an Escape sent by the live board leaves live, and one from a still board does nothing', async ({ page }) => {
+    test.setTimeout(30_000);
+    await openViewer(page);
+    const firstBoard = await boardFrame(page, 0);
+    const secondBoard = await boardFrame(page, 1);
+    await takeEvents(page);
+
+    await callViewer(page, 'setLive', [0]);
+    expect(await takeEvents(page)).toContainEqual({ type: 'live', board: 0 });
+
+    // The still board's message arrives first; the live board's later one proves it was read.
+    await postFromFrame(secondBoard, { kngGesture: { kind: 'escape' } });
+    await postFromFrame(firstBoard, { kngGesture: { kind: 'escape' } });
+    await expect.poll(() => takeEvents(page)).toEqual([{ type: 'live', board: null }]);
   });
 
   test('show() names why it failed, in its result and in the event the renderer reads', async ({ page }) => {
@@ -261,7 +307,9 @@ test.describe('Canvas viewer page', () => {
 
     // The slower, older show answered after the newer one drew, and drew nothing.
     await expect(page.locator('section.board')).toHaveCount(1);
-    await expect(page.locator('section.board .board-title')).toHaveText('Only board');
+    // The newer show's one board, which carries no title of its own: the pill names the artifact.
+    await expect(page.locator('section.board iframe')).toHaveAttribute('title', 'Only board');
+    await expect(page.locator('section.board .board-title')).toHaveCount(0);
     const events = await takeEvents(page);
     expect(events.filter((event) => event.type === 'loaded')).toEqual([
       { type: 'loaded', version: 2, kind: 'canvas', boards: 1 },

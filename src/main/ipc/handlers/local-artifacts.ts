@@ -8,13 +8,14 @@
  * fire `localArtifactEvents`, which this module forwards as `ARTIFACTS_CHANGED`.
  */
 
-import { ipcMain } from 'electron';
+import { ipcMain, webContents } from 'electron';
+import { markLiveLinkGuest } from '../../artifacts/local/live-link-guests';
 import { IPC } from '../../../shared/ipc-channels';
 import { RefusalError } from '../../../shared/refusal';
 import { isArtifactTaskId, isLocalArtifactId, versionsBefore } from '../../../shared/local-artifacts';
 import type { ArtifactSendResult, LocalArtifact, LocalArtifactUrls, LocalArtifactsChangedEvent } from '../../../shared/types';
 import { sendArtifactMessage } from '../../artifacts/local/artifact-delivery';
-import { linkKind, originalFromFigma, originalFromFile, originalFromLink, type OriginalInput } from '../../artifacts/local/artifact-originals';
+import { linkKind, originalFromAnyLink, originalFromFile, type OriginalInput } from '../../artifacts/local/artifact-originals';
 import { designAgentSessionFor } from '../../artifacts/design-agent';
 import { getProjectDb } from '../../db/database';
 import { TaskRepository } from '../../db/repositories/task-repository';
@@ -165,10 +166,40 @@ export function registerLocalArtifactHandlers(context: IpcContext): void {
     if (typeof url !== 'string') throw new RefusalError('That is not a web address.');
     const link = linkKind(url);
     // The page loads outside the lock: it takes seconds, and a save is its own turn in the store.
-    const original = link.kind === 'figma'
-      ? originalFromFigma(link.url)
-      : await originalFromLink({ projectId: scope.projectId, taskId: scope.taskId, url: link.url, kind: link.kind });
+    const original = await originalFromAnyLink({ projectId: scope.projectId, taskId: scope.taskId, url: link.url, kind: link.kind });
     return saveOriginalOf(context, scope, original);
+  });
+
+  // A link's Original taken again (#1370 [41]): when the person leaves its live
+  // board, and when the overview opens on a link with no version yet.
+  ipcMain.handle(IPC.ARTIFACTS_RETAKE_ORIGINAL, async (_event, taskId: unknown, artifactId: unknown, projectId: unknown): Promise<LocalArtifact> => {
+    const scope = scopeOf(context, projectId, taskId);
+    const validArtifactId = artifactIdOf(artifactId);
+    const artifact = await recordedArtifact(scope, validArtifactId);
+    const source = artifact.original;
+    // A frozen Original (v1 exists) or one that is not a link: nothing to load.
+    if (!source?.url || artifact.versions.length > 0) return artifact;
+    const link = linkKind(source.url);
+    // The page loads outside the lock; the store checks again that no version
+    // landed meanwhile before it writes.
+    const original = await originalFromAnyLink({ projectId: scope.projectId, taskId: scope.taskId, url: link.url, kind: link.kind });
+    return withTaskLock(scope.taskId, async () => {
+      const { artifact: next, retaken } = await scope.store.retakeOriginal(scope.taskId, validArtifactId, original.files);
+      // The server never caches `original/`, so the next read is the new copy.
+      if (retaken) localArtifactEvents.emit('changed', { projectId: scope.projectId, taskId: scope.taskId, artifactId: validArtifactId, version: null });
+      return next;
+    });
+  });
+
+  // The webview of a live link board (#1370 [41]). Only a webview guest this
+  // window hosts is taken, so a renderer cannot mark another window's pane.
+  ipcMain.handle(IPC.ARTIFACTS_LIVE_LINK_GUEST, (event, webContentsId: unknown): void => {
+    if (typeof webContentsId !== 'number' || !Number.isInteger(webContentsId)) throw new RefusalError('That is not a page.');
+    const guest = webContents.fromId(webContentsId);
+    if (!guest || guest.isDestroyed() || guest.getType() !== 'webview' || guest.hostWebContents !== event.sender) {
+      throw new RefusalError('That page is not in this window.');
+    }
+    markLiveLinkGuest(webContentsId);
   });
 }
 
