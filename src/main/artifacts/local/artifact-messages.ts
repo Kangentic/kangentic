@@ -55,18 +55,19 @@ export function buildNotesMessage(artifact: LocalArtifact, version: number | 'or
 export function buildEditMessage(artifact: LocalArtifact, notes: readonly ArtifactNoteInput[], capturePath: string | null): string {
   const original = artifact.original;
   const tag = `<artifact name="${attribute(artifact.name)}" id="${artifact.id}" version="original">`;
+  // A readable copy is checked first: any kind may carry one, and it is the file the agent can open.
   const source = !original
     ? 'It has no Original.'
-    : original.kind === 'figma'
-      ? `Its Original is a Figma file: ${original.url ?? ''}. Read it with the Figma tools you have.`
-      : original.kind === 'image'
-        ? `Its Original is an image. Read it with ${READ_TOOL}, version "original".`
-        : original.kind === 'pdf'
-          ? `Its Original is a PDF. Read it with ${READ_TOOL}, version "original".`
-          : original.kind === 'web' || original.kind === 'claude'
-            ? `Its Original is a saved web page${original.url ? ` (${original.url})` : ''}. Read it with ${READ_TOOL}, version "original".`
-            : original.readable
-              ? `Its Original is the file ${original.file ?? ''} (${original.kind}), which you cannot read as it is. Read ${original.readable} beside it instead, a copy of its text, tables and notes, with ${READ_TOOL}, version "original".`
+    : original.readable
+      ? `Its Original is the file ${original.file ?? ''} (${original.kind}), which you cannot read as it is. Read ${original.readable} beside it instead, a readable copy of it, with ${READ_TOOL}, version "original".`
+      : original.kind === 'figma'
+        ? `Its Original is a Figma file: ${original.url ?? ''}. Read it with the Figma tools you have.`
+        : original.kind === 'image'
+          ? `Its Original is an image. Read it with ${READ_TOOL}, version "original".`
+          : original.kind === 'pdf'
+            ? `Its Original is a PDF. Read it with ${READ_TOOL}, version "original".`
+            : original.kind === 'web' || original.kind === 'claude'
+              ? `Its Original is a saved web page${original.url ? ` (${original.url})` : ''}. Read it with ${READ_TOOL}, version "original".`
               : `Its Original is the file ${original.file ?? ''} (${original.kind}). Read it with ${READ_TOOL}, version "original".`;
   const lines = [
     tag,

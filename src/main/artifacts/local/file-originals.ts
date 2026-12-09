@@ -352,13 +352,14 @@ export function convertFile(fileName: string, bytes: Buffer): ConvertedFile {
   const officeFormat = OFFICE_EXTENSIONS[extension];
   if (officeFormat) {
     try {
-      const blocks = officeBlocks(officeFormat, bytes);
+      const { blocks, pictures } = officeBlocks(officeFormat, bytes);
       return {
         kind: 'document',
         files: [
           { path: kept, bytes },
           { path: READABLE_COPY_FILE, bytes: Buffer.from(officeMarkdown(blocks, title), 'utf8') },
           { path: PAGE_ENTRY_FILE, bytes: wrapperPage(title, officeHtml(blocks, officeFormat)) },
+          ...pictures.map((picture) => ({ path: picture.path, bytes: Buffer.from(picture.bytes) })),
         ],
         readable: READABLE_COPY_FILE,
       };

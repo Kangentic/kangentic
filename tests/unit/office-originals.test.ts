@@ -75,7 +75,10 @@ describe('a Word file', () => {
   it('keeps the file, a readable copy and a page, in that order', () => {
     const result = converted('Rollout plan.docx', docx);
     expect(result.kind).toBe('document');
-    expect(result.names).toEqual(['Rollout plan.docx', READABLE_COPY_FILE, 'index.html']);
+    expect(result.names).toEqual(['Rollout plan.docx', READABLE_COPY_FILE, 'index.html', 'pictures/1-image1.png']);
+    // The picture is its own file, not base64 in the page, so a deck of pictures never pushes the page past a file's cap.
+    const picture = convertFile('Rollout plan.docx', docx).files.find((file) => file.path === 'pictures/1-image1.png');
+    expect(picture?.bytes.equals(PNG_BYTES)).toBe(true);
     expect(convertFile('Rollout plan.docx', docx).readable).toBe(READABLE_COPY_FILE);
   });
 
@@ -93,7 +96,8 @@ describe('a Word file', () => {
     expect(page).toMatch(/<ul>\s*<li>First bullet<\/li>\s*<\/ul>\s*<ol>\s*<li>First step<\/li>\s*<\/ol>/);
     expect(page).toContain('<th>Phase</th>');
     expect(page).toContain('<td>Dana</td>');
-    expect(page).toContain(`<img src="data:image/png;base64,${PNG_BYTES.toString('base64')}"`);
+    expect(page).toContain('<img src="pictures/1-image1.png"');
+    expect(page).not.toContain('base64');
     expect(page).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
     expect(page).not.toContain('<script>');
   });
@@ -105,7 +109,7 @@ describe('a Word file', () => {
     expect(readable).toContain('[Docs](https://example.com/docs)');
     expect(readable).toContain('- First bullet\n1. First step');
     expect(readable).toContain('| Phase | Owner \\| lead |\n| --- | --- |\n| Beta | Dana |');
-    expect(readable).toContain('[picture]');
+    expect(readable).toContain('![picture](pictures/1-image1.png)');
     expect(readable).not.toContain('base64');
   });
 });
@@ -169,7 +173,7 @@ describe('a PowerPoint file', () => {
     'ppt/slides/slide2.xml': `<p:sld ${P}><p:cSld><p:spTree>${shape('ctrTitle', ['Launch review'])}${shape('subTitle', ['Q3'])}${shape('sldNum', ['1'])}</p:spTree></p:cSld></p:sld>`,
     'ppt/slides/_rels/slide2.xml.rels': rels([{ id: 'rId2', target: '../notesSlides/notesSlide1.xml', type: 'notesSlide' }]),
     'ppt/notesSlides/notesSlide1.xml': `<p:notes ${P}><p:cSld><p:spTree>${shape('sldImg', [])}${shape('body', ['Open with the numbers'])}${shape('sldNum', ['1'])}</p:spTree></p:cSld></p:notes>`,
-    'ppt/slides/slide1.xml': `<p:sld ${P}><p:cSld><p:spTree>${shape('title', ['Risks'])}${shape('body', ['Supply', 'Hiring'])}<p:pic><p:blipFill><a:blip r:embed="rIdImg"/></p:blipFill></p:pic></p:spTree></p:cSld></p:sld>`,
+    'ppt/slides/slide1.xml': `<p:sld ${P}><p:cSld><p:spTree>${shape('title', ['Risks'])}${shape('body', ['Supply', 'Hiring'])}<p:pic><p:blipFill><a:blip r:embed="rIdImg"/></p:blipFill></p:pic><p:pic><p:blipFill><a:blip r:embed="rIdImg"/></p:blipFill></p:pic></p:spTree></p:cSld></p:sld>`,
     'ppt/slides/_rels/slide1.xml.rels': rels([{ id: 'rIdImg', target: '../media/image1.png', type: 'image' }]),
     'ppt/media/image1.png': PNG_BYTES,
   });
@@ -181,7 +185,9 @@ describe('a PowerPoint file', () => {
     expect(page).toContain('<p>Q3</p>');
     expect(page).toMatch(/<ul>\s*<li>Supply<\/li>\s*<li>Hiring<\/li>\s*<\/ul>/);
     expect(page).toContain('<aside class="notes">Open with the numbers</aside>');
-    expect(page).toContain('data:image/png;base64,');
+    // A picture drawn twice is kept once.
+    expect(page.match(/<img src="pictures\/1-image1\.png"/g)).toHaveLength(2);
+    expect(convertFile('deck.pptx', deck).files.filter((file) => file.path.startsWith('pictures/'))).toHaveLength(1);
     expect(page).not.toMatch(/<p>1<\/p>/);
     expect(readable).toContain('## 1. Launch review');
     expect(readable).toContain('> Open with the numbers');
