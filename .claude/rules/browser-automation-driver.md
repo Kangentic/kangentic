@@ -164,9 +164,10 @@ the two surfaces forking the CDP driver (so click/type/screenshot semantics drif
      `withGuest` counts it (`browser_capture_unavailable`) instead of reporting it. Efficiency mode
      on Kangentic's own processes did not reproduce it on NVIDIA and AMD graphics (every capture
      under 120 ms), and Chromium lifts the guest out of efficiency mode itself once the hold shows
-     it. The Intel graphics every event ran on is untested (decision 44). Any armed capture that
-     times out in a background app whose main holds its App Nap activity (macOS) is counted too
-     (`not_scheduled`), whatever its hold sides read, as is a timeout inside which the pty host's
+     it. The Intel graphics every event ran on is untested (decision 44). Any armed capture, or
+     any lane capture, that times out in a background app whose main holds its App Nap activity
+     (macOS) is counted too (`not_scheduled`), whatever its hold sides read. A lane never arms, since
+     its offscreen window is never minimized. Also counted is a timeout inside which the pty host's
      watchdog says the OS did not run it, read once the host runs again, since it writes that line
      only then. A focused app still reports (decision 44, macOS).
      The hold cannot help a subtree that is not drawn, so nothing that hides a pane uses
@@ -354,8 +355,9 @@ the two surfaces forking the CDP driver (so click/type/screenshot semantics drif
   under a limit below half is counted once per surface per run and not reported, and that a
   minimized host under the same limit still reports, that an armed timeout in a background app
   with App Nap activity held counts as `not_scheduled` whichever hold sides settled while the same
-  timeout in a focused app reports, and that an unarmed one in the background counts when a pty
-  host gap line lands after the timeout and reports with `host_gap` when none does.
+  timeout in a focused app reports, that a lane timeout there counts the same way and reports in
+  a focused app or with no activity held, and that a host hidden outright in the background counts
+  when a pty host gap line lands after the timeout and reports with `host_gap` when none does.
   `tests/e2e/browser-parked-capture.spec.ts` opens a pane through `open_pane` as the task's own
   agent, so its window is born parked, asserts `list_panes` reads `parked`, and captures it, then
   captures again once the user's click un-parks it. On CI that is the X11 measurement under xvfb,

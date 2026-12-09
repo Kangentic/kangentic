@@ -835,12 +835,26 @@ describe('correctNativeCrashEvent: whether the crashed run had begun quitting', 
     expect(nativeCrash).not.toHaveProperty('previous_run_exit');
   });
 
-  it('names a failsafe exit but leaves quitting unset, since its record time is the kill', () => {
-    const nativeCrash = nativeCrashContextOf({
-      exit: 'failsafe',
-      uptimeSeconds: 600,
-      lastAliveAt: '2026-09-08T14:46:50.000Z',
-    });
+  // A `failsafe` record's `at` is when the failsafe fired, HARD_SHUTDOWN_DEADLINE_MS (6 s) after
+  // the quit began at the earliest. The crash here is 14:46:43.
+  it.each([
+    { label: 'between the quit\'s start and the failsafe', lastAliveAt: '2026-09-08T14:46:45.000Z' },
+    { label: 'after the failsafe, in its teardown', lastAliveAt: '2026-09-08T14:46:42.700Z' },
+    { label: 'in the second the quit began, which the dump stamp truncates', lastAliveAt: '2026-09-08T14:46:49.600Z' },
+  ])('marks a dump from a failsafe quit $label', ({ lastAliveAt }) => {
+    const nativeCrash = nativeCrashContextOf({ exit: 'failsafe', uptimeSeconds: 600, lastAliveAt });
+    expect(nativeCrash?.quit_begun).toBe(true);
+    expect(nativeCrash?.previous_run_exit).toBe('failsafe');
+  });
+
+  // Neither side of the window can say `false`. Before it, the failsafe may simply have fired
+  // late, so the quit may already have begun. Past it, the dump may be a relaunch that died
+  // before it wrote its own record and read this one.
+  it.each([
+    { label: 'a crash before the quit could have begun', lastAliveAt: '2026-09-08T14:46:50.000Z' },
+    { label: 'a crash two seconds past the failsafe', lastAliveAt: '2026-09-08T14:46:41.000Z' },
+  ])('names a failsafe exit but leaves quitting unset for $label', ({ lastAliveAt }) => {
+    const nativeCrash = nativeCrashContextOf({ exit: 'failsafe', uptimeSeconds: 600, lastAliveAt });
     expect(nativeCrash).not.toHaveProperty('quit_begun');
     expect(nativeCrash?.previous_run_exit).toBe('failsafe');
   });
@@ -973,6 +987,17 @@ describe('correctNativeCrashEvent: a crash while quitting groups apart', () => {
     expect(event.level).toBe('fatal');
   });
 
+  // DESKTOP-W on 0.71.0: a Linux GPU fatal found at startup in a run that ended `failsafe`. With
+  // no `quit_begun` it took no fingerprint and was filed as a mid-run recurrence. Red-green: the
+  // failsafe branch used to leave quitting unset whatever the crash time.
+  it('fingerprints a startup-found dump inside a quit the failsafe ended, and keeps it fatal', () => {
+    const event = decide({ exit: 'failsafe', uptimeSeconds: 600, lastAliveAt: '2026-09-08T14:46:45.000Z' });
+    expect(event.contexts?.native_crash?.quit_begun).toBe(true);
+    expect(event.contexts?.native_crash?.previous_run_exit).toBe('failsafe');
+    expect(event.fingerprint).toEqual(QUIT_BEGUN_CRASH_FINGERPRINT);
+    expect(event.level).toBe('fatal');
+  });
+
   it('fingerprints a live crash in a session that is shutting down', () => {
     const event = decide(null, true, liveEvent());
     expect(event.contexts?.native_crash?.quit_begun).toBe(true);
@@ -1011,7 +1036,8 @@ describe('correctNativeCrashEvent: a crash while quitting groups apart', () => {
   it.each([
     { label: 'a live crash mid-run', previousRun: null, live: true },
     { label: 'an abrupt run', previousRun: { exit: 'abrupt', uptimeSeconds: 1200, lastAliveAt: '2026-09-08T14:46:00.000Z' }, live: false },
-    { label: 'a failsafe exit', previousRun: { exit: 'failsafe', uptimeSeconds: 600, lastAliveAt: '2026-09-08T14:46:50.000Z' }, live: false },
+    { label: 'a crash before a failsafe quit could have begun', previousRun: { exit: 'failsafe', uptimeSeconds: 600, lastAliveAt: '2026-09-08T14:46:50.000Z' }, live: false },
+    { label: 'a crash two seconds past a failsafe record', previousRun: { exit: 'failsafe', uptimeSeconds: 600, lastAliveAt: '2026-09-08T14:46:41.000Z' }, live: false },
     { label: 'a crash before a clean quit began', previousRun: { exit: 'clean', uptimeSeconds: 3600, lastAliveAt: '2026-09-08T14:50:00.000Z' }, live: false },
     { label: 'a dump older than the recorded run', previousRun: { exit: 'clean', uptimeSeconds: 300, lastAliveAt: '2026-09-08T15:30:00.000Z' }, live: false },
     { label: 'no run record', previousRun: null, live: false },

@@ -2,6 +2,7 @@ import type { ErrorEvent } from '@sentry/electron/main';
 import { moduleBasename, reportableModuleName } from './reportable-module-name';
 import { BROWSER_GUEST_RENDERER_NAME } from './renderer-classification';
 import type { PreviousRun, RunExit } from './run-uptime';
+import { HARD_SHUTDOWN_DEADLINE_MS } from '../shutdown-deadline';
 
 /**
  * Reads the two facts a native crash event needs but cannot carry, straight out
@@ -480,6 +481,24 @@ function withReleaseVersion(release: string, version: string): string {
  */
 const RUN_START_SLACK_MS = 2 * CRASH_TIME_RESOLUTION_MS;
 
+/**
+ * How far past a `failsafe` record's second a dump still counts as that quit.
+ * Main writes the record and then runs `process.exit(1)`, and Electron's
+ * teardown after it is where a quit-time GPU fatal can land (DESKTOP-W on
+ * 0.71.0). Chosen against the fastest relaunch, not measured: an in-app restart
+ * calls `app.relaunch()`, so the next process starts as this one exits, and if
+ * it died before `initRunUptimeTracking` it reads this same stale record. An
+ * Electron boot, a GPU launch and a failed relaunch ladder inside one second of
+ * the old process's exit is not plausible, so one second keeps the teardown and
+ * leaves that launch unplaced.
+ */
+const FAILSAFE_TEARDOWN_SLACK_MS = CRASH_TIME_RESOLUTION_MS;
+
+/** The start of the whole second `ms` falls in, the resolution a dump's stamp has. */
+function secondOf(ms: number): number {
+  return Math.floor(ms / CRASH_TIME_RESOLUTION_MS) * CRASH_TIME_RESOLUTION_MS;
+}
+
 interface QuitState {
   /** Absent when nothing says either way. */
   quitBegun?: boolean;
@@ -501,8 +520,14 @@ interface QuitState {
  * - `abrupt`: no quit was recorded, so the run had not begun quitting.
  * - `clean`: the record's time is the moment performShutdown began, before its
  *   cleanup, so a crash from then on happened while quitting.
- * - `failsafe`: the record's time is the hard kill, not the quit's start, so
- *   only the exit kind is reported.
+ * - `failsafe`: the record's time is when the hard failsafe fired, which is
+ *   HARD_SHUTDOWN_DEADLINE_MS after the quit began at the earliest. A crash
+ *   from the second of that start through the second after the record's is
+ *   the quit. Anything else stays unknown, never `false`: a timer fires late
+ *   when main's loop is busy, so the deadline before `at` is the LATEST the
+ *   quit could have begun, and a crash just before it may still be quitting.
+ *   Past the window it may be a later launch that died before it could write
+ *   its own record (FAILSAFE_TEARDOWN_SLACK_MS).
  */
 function resolveQuitState(
   foundAtStartup: boolean,
@@ -520,11 +545,17 @@ function resolveQuitState(
   if (crashedAt < runStartedAt - RUN_START_SLACK_MS) return {};
 
   if (previousRun.exit === 'abrupt') return { quitBegun: false, previousRunExit: 'abrupt' };
-  if (previousRun.exit === 'failsafe') return { previousRunExit: 'failsafe' };
+  if (previousRun.exit === 'failsafe') {
+    const quitBeganByInSecond = secondOf(lastAliveAt - HARD_SHUTDOWN_DEADLINE_MS);
+    const teardownEndsInSecond = secondOf(lastAliveAt) + FAILSAFE_TEARDOWN_SLACK_MS;
+    if (crashedAt >= quitBeganByInSecond && crashedAt <= teardownEndsInSecond) {
+      return { quitBegun: true, previousRunExit: 'failsafe' };
+    }
+    return { previousRunExit: 'failsafe' };
+  }
   // The dump's stamp is whole seconds, so compare it with the second the quit
   // began in. A crash in that same second counts as quitting.
-  const quitBeganInSecond =
-    Math.floor(lastAliveAt / CRASH_TIME_RESOLUTION_MS) * CRASH_TIME_RESOLUTION_MS;
+  const quitBeganInSecond = secondOf(lastAliveAt);
   return {
     quitBegun: crashedAt >= quitBeganInSecond,
     previousRunExit: 'clean',
