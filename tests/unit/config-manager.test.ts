@@ -1031,6 +1031,47 @@ describe('Config Manager - terminal.backspaceSendsCtrlH removal', () => {
   });
 });
 
+describe('Config Manager - leftover claude.* block beside agent.*', () => {
+  // #1409: a file held agent.maxConcurrentSessions 20 and a dead claude.maxConcurrentSessions 8.
+  // The claude-to-agent migration runs only when agent.* is missing, so nothing removed the old
+  // block, and an agent reading the file reported the cap as 8.
+
+  it('drops the top-level claude block from memory and the file, keeping agent.* and per-agent claude keys', async () => {
+    fs.writeFileSync(configPath, JSON.stringify({
+      claude: { permissionMode: 'default', maxConcurrentSessions: 8, idleTimeoutMinutes: 30 },
+      agent: { maxConcurrentSessions: 20, cliPaths: { claude: '/usr/bin/claude' } },
+      discoveredContextWindowsByAgent: { claude: { 'model-a': 200000 } },
+    }));
+
+    const cm = await createConfigManager();
+    const config = cm.load();
+
+    expect(config).not.toHaveProperty('claude');
+    expect(config.agent.maxConcurrentSessions).toBe(20);
+
+    const raw = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
+    expect(raw).not.toHaveProperty('claude');
+    expect(raw.agent.maxConcurrentSessions).toBe(20);
+    expect(raw.agent.cliPaths).toEqual({ claude: '/usr/bin/claude' });
+    expect(raw.discoveredContextWindowsByAgent).toEqual({ claude: { 'model-a': 200000 } });
+  });
+
+  it('still migrates a claude-only file into agent.*', async () => {
+    fs.writeFileSync(configPath, JSON.stringify({
+      claude: { permissionMode: 'default', maxConcurrentSessions: 6 },
+    }));
+
+    const cm = await createConfigManager();
+    const config = cm.load();
+
+    expect(config).not.toHaveProperty('claude');
+    expect(config.agent.maxConcurrentSessions).toBe(6);
+    const raw = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
+    expect(raw).not.toHaveProperty('claude');
+    expect(raw.agent.maxConcurrentSessions).toBe(6);
+  });
+});
+
 describe('Config Manager - agent.queueOverflow removal', () => {
   // The Reject choice was never read, so a request at the cap always queued.
   // The setting was removed, and load() strips the key a file written before
@@ -2507,5 +2548,49 @@ describe('Config Manager - project overrides served from memory', () => {
 
     // A first read of its own entry. (What it finds depends on the filesystem's case rules.)
     expect(syncReadsInFolder(readFileSync, 'proj-case')).toBe(1);
+  });
+});
+
+describe('Config Manager - the agent cap is global-only', () => {
+  // The session queue is this computer's, shared by every project. A project file that still
+  // holds the cap (a legacy claude.* migration carries one over) must not set it or turn the
+  // queue off while that project is open. The keys are dropped in memory, never on disk.
+
+  it('reads the global cap and switch for a project file that holds its own, and leaves the file as written', async () => {
+    fs.writeFileSync(configPath, JSON.stringify({
+      agent: { maxConcurrentSessionsEnabled: true, maxConcurrentSessions: 20 },
+    }));
+    const projectDir = path.join(tmpDir, 'proj-cap-override');
+    const overridesPath = path.join(projectDir, '.kangentic', 'config.json');
+    fs.mkdirSync(path.join(projectDir, '.kangentic'), { recursive: true });
+    const projectFileText = JSON.stringify({
+      agent: { maxConcurrentSessionsEnabled: false, maxConcurrentSessions: 2, permissionMode: 'plan' },
+    });
+    fs.writeFileSync(overridesPath, projectFileText);
+
+    const configManager = await createConfigManager();
+    const effectiveAgent = configManager.getEffectiveConfig(projectDir).agent;
+
+    expect(effectiveAgent.maxConcurrentSessionsEnabled).toBe(true);
+    expect(effectiveAgent.maxConcurrentSessions).toBe(20);
+    // The project's other agent settings still apply, so only the two cap keys are dropped.
+    expect(effectiveAgent.permissionMode).toBe('plan');
+
+    const rawProject = JSON.parse(fs.readFileSync(overridesPath, 'utf-8'));
+    expect(rawProject.agent.maxConcurrentSessionsEnabled).toBe(false);
+    expect(rawProject.agent.maxConcurrentSessions).toBe(2);
+  });
+
+  it('ignores a project file that holds only the switch off, so the queue stays on', async () => {
+    const projectDir = path.join(tmpDir, 'proj-switch-only');
+    const overridesPath = path.join(projectDir, '.kangentic', 'config.json');
+    fs.mkdirSync(path.join(projectDir, '.kangentic'), { recursive: true });
+    fs.writeFileSync(overridesPath, JSON.stringify({ agent: { maxConcurrentSessionsEnabled: false } }));
+
+    const configManager = await createConfigManager();
+    const effectiveAgent = configManager.getEffectiveConfig(projectDir).agent;
+
+    expect(effectiveAgent.maxConcurrentSessionsEnabled).toBe(true);
+    expect(JSON.parse(fs.readFileSync(overridesPath, 'utf-8')).agent.maxConcurrentSessionsEnabled).toBe(false);
   });
 });

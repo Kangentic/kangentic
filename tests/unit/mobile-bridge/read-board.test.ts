@@ -1168,6 +1168,16 @@ describe('handleReadBoard', () => {
       expect(tasks.get('t-idle')?.queue_place).toBeNull();
     });
 
+    it('sends no agent cap while the Agent queue switch is off, as null rather than the kept number', async () => {
+      // #1409: off means no limit, and the number stays in config for when it comes back on.
+      tasksList.mockReturnValue([{ id: 't-free' }]);
+      queueSnapshot = { columns: [], global: [queued('t-free', 'sess-free')] };
+
+      const response = await handleReadBoard(fakeRequest({ projectId: 'proj-1' }), fakeSession(), contextWithConfig({ agent: { maxConcurrentSessionsEnabled: false, maxConcurrentSessions: 4 } }), new SubscriptionRegistry(), noSpawnProgressFeed, noQueuePlaceFeed, noPushRegistrations);
+
+      expect(tasksOf(response.payload).get('t-free')?.queue_place).toEqual({ kind: 'global', position: 1, total: 1, column_name: null, max_agents: null });
+    });
+
     it("carries the reason a paused or ended session's start never reached an agent, and none for a live task", async () => {
       tasksList.mockReturnValue([{ id: 't-gone' }, { id: 't-failed' }, { id: 't-live' }, { id: 't-paused-ok' }]);
       registryRows = [

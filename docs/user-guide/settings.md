@@ -267,7 +267,6 @@ These are global-only settings that apply to the entire app.
 | Setting | Description |
 |---------|-------------|
 | Automatic updates | On by default. Kangentic restarts into a downloaded update by itself once no agent is working and the computer has had no input for 15 minutes, and installs it on a normal quit on Windows and macOS. Where installing asks for a password it waits for Restart to update. Off, it still checks and downloads, and installs only when you choose. The Updates page header shows the same switch. |
-| Max Concurrent Sessions | Limit how many agents can run at the same time. A request past the limit waits in the [Session Queue](sessions-and-worktrees.md#session-queue). |
 | Auto-Focus Idle Sessions | Automatically switch the bottom panel to idle sessions. Idle tabs stay highlighted either way. |
 | Auto-Resume Agents on Restart | Resume agent sessions that were running when the project last closed. Turn off if resuming many at once slows your machine. |
 | Stop Leftover Processes | Stop what an agent left running in its folder when its task is done, moved back to To Do, or deleted, or when its Command Terminal ends. Off, nothing is stopped and the toast still lists what kept running. |
@@ -285,6 +284,7 @@ Global-only, like Behavior.
 |---------|-------------|
 | Graphics Acceleration | Hardware rendering for the app window and terminals. A change restarts Kangentic. See [Graphics failures](troubleshooting.md#graphics-failures). |
 | Animations | Transition and motion effects across the app. |
+| Agent queue: Max concurrent sessions | On by default, at 8. How many agents run at once on this computer, across every project; a start past the limit waits in the [Session Queue](sessions-and-worktrees.md#session-queue). Turn the Agent queue switch off for no limit: every agent starts at once, and a column's own limit still holds. The number is kept for when you turn it back on. |
 | Pausing agents: When idle | On by default. Pause an agent that has waited on you for the minutes on its second line, Minutes idle (30 by default), until you open its task or move it into a column that starts agents. An agent whose task is open is never paused. Command Terminals, agents that cannot resume, and agents with a background job open are not paused either. See [Pausing agents](sessions-and-worktrees.md#pausing-agents). |
 | Stay awake | On by default. Keeps your computer from going to sleep on its own while any agent is running, a task's, a Command Terminal's or a workflow's, on this computer or an SSH host, and lets it sleep as usual once none is. A paused agent does not count, and a Command Terminal is never paused, so an open one keeps the computer awake until you close it. Closing the lid, choosing Sleep and a critically low battery still put the computer to sleep. The screen still turns off. |
 

@@ -411,6 +411,10 @@ msgstr "Agente inattivo"
 msgid "Agent output"
 msgstr ""
 
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Agent queue"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
 msgid "Agent session starts, exit codes, and duration"
@@ -876,9 +880,8 @@ msgid "Click opens links in"
 msgstr "Il clic apre i link in"
 
 #: src/renderer/components/settings/settings-registry.ts
-#, fuzzy
-msgid "Click, type and drag. Off is read-only."
-msgstr "Clicca, digita e trascina. Se disattivato, sola lettura."
+msgid "Click, type and drag, or read-only when off."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/BehaviorTab.tsx
 #, fuzzy
@@ -1187,6 +1190,10 @@ msgstr "Impossibile avviare l'accesso"
 #, fuzzy
 msgid "Count merge bypass as ready"
 msgstr "Considera pronto il bypass del merge"
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Counts agents across every project on this computer; a shell pane takes no slot."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
@@ -1819,10 +1826,9 @@ msgstr "Quanto tempo un agente ti attende prima che il timer di inattività lo m
 msgid "How long toasts appear, in seconds"
 msgstr "Durata delle notifiche, in secondi"
 
-#: src/renderer/components/settings/tabs/BehaviorTab.tsx
-#, fuzzy
-msgid "How many agents run at once and what happens when idle."
-msgstr "Quanti agenti eseguire insieme e cosa accade in inattività."
+#: src/renderer/components/settings/settings-registry.ts
+msgid "How many agents run at once before the rest wait in line."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/NotificationsTab.tsx
 #, fuzzy
@@ -2123,11 +2129,6 @@ msgstr "Chiaro"
 #, fuzzy
 msgid "Light, when the system is light"
 msgstr "Chiaro, quando il sistema è chiaro"
-
-#: src/renderer/components/settings/settings-registry.ts
-#, fuzzy
-msgid "Limit how many agents can run at the same time"
-msgstr "Limita quanti agenti possono essere eseguiti contemporaneamente"
 
 #: src/renderer/components/settings/accounts/AccountRow.tsx
 #, fuzzy
@@ -2528,9 +2529,8 @@ msgid "Only yours, in kangentic.local.json"
 msgstr "Solo tue, in kangentic.local.json"
 
 #: src/renderer/components/settings/settings-registry.ts
-#, fuzzy
-msgid "Open other URLs. Off keeps agents on the page you loaded."
-msgstr "Apri altri URL. Se off, gli agenti restano sulla pagina."
+msgid "Open other URLs, or stay on the page you loaded when off."
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -2688,9 +2688,8 @@ msgid "Plan complete"
 msgstr "Piano completato"
 
 #: src/renderer/components/settings/settings-registry.ts
-#, fuzzy
-msgid "Plans each workflow. Nothing starts until one is chosen."
-msgstr "Pianifica ogni workflow. Nulla parte finché non ne scegli uno."
+msgid "Plans each workflow, and nothing starts until one is chosen."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/NotificationSoundPicker.tsx
 #, fuzzy
@@ -2874,9 +2873,8 @@ msgid "Rebind"
 msgstr "Riassegna"
 
 #: src/renderer/components/settings/tabs/HotkeysTab.tsx
-#, fuzzy
-msgid "Rebind any hotkey. Conflicts and taken combos are flagged."
-msgstr "Riassegna i tasti. Conflitti e combinazioni in uso sono segnalati."
+msgid "Rebind any hotkey, with conflicts and taken combos flagged."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/DictationTab.tsx
 #, fuzzy
@@ -4036,9 +4034,8 @@ msgid "Usage bar and percentage"
 msgstr "Barra di utilizzo e percentuale"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
-#, fuzzy
-msgid "Usage counts with an analytics ID. Never your content."
-msgstr "Conteggi di utilizzo con un ID di analisi. Mai i tuoi contenuti."
+msgid "Usage counts with an analytics ID, never your content."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/TerminalTab.tsx
 #, fuzzy
@@ -4130,6 +4127,10 @@ msgstr ""
 #, fuzzy
 msgid "What each card shows under its title: the agent's latest message, its recent messages, or the task description."
 msgstr "Cosa mostra ogni scheda sotto il titolo: l'ultimo messaggio dell'agente, i messaggi recenti o la descrizione dell'attività."
+
+#: src/renderer/components/settings/tabs/BehaviorTab.tsx
+msgid "What happens to sessions when idle, on restart and when done."
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -4252,14 +4253,12 @@ msgid "Which agent plans each workflow, in the Workflows page's left pane. No wo
 msgstr "Quale agente pianifica ogni workflow, nel riquadro sinistro della pagina Workflow. Nessun agente di workflow si avvia finché non ne scegli uno."
 
 #: src/renderer/components/settings/tabs/BehaviorTab.tsx
-#, fuzzy
-msgid "Which browser a click opens. Cmd+Click opens the other."
-msgstr "Il browser aperto da un clic. Cmd+clic apre l'altro."
+msgid "Which browser a click opens, with Cmd+Click for the other."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/BehaviorTab.tsx
-#, fuzzy
-msgid "Which browser a click opens. Ctrl+Click opens the other."
-msgstr "Il browser aperto da un clic. Ctrl+clic apre l'altro."
+msgid "Which browser a click opens, with Ctrl+Click for the other."
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy

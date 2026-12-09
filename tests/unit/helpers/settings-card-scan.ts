@@ -42,6 +42,15 @@ export const DESCRIPTION_BUDGET = {
 } as const;
 export type BudgetContext = keyof typeof DESCRIPTION_BUDGET;
 
+/**
+ * Whether a shown description runs to a second sentence: a terminal `.`, `?` or `!` with more
+ * text after it. A line with no terminal at all ("Needs indexing") is one sentence. A card
+ * shows one sentence; a second thought joins it with a clause or moves to the InfoTip (#1409).
+ */
+export function hasSecondSentence(text: string): boolean {
+  return /[.?!]\s+\S/.test(text);
+}
+
 export interface ShownDescription {
   file: string;
   line: number;
@@ -276,23 +285,36 @@ function scanUnit(unit: SourceUnit, tileComponents: Set<string>, isTabFile: bool
     return undefined;
   };
 
-  const descriptionOf = (element: ts.JsxOpeningLikeElement): string | undefined => {
+  // Every text an expression can show. A conditional shows one of its branches,
+  // so both are measured: the Links card's `IS_MAC ? ... : ...` was read as
+  // nothing, and a two-sentence description sat on it unmeasured (#1409).
+  const expressionTexts = (expression: ts.Expression): string[] => {
+    if (ts.isParenthesizedExpression(expression)) return expressionTexts(expression.expression);
+    if (ts.isConditionalExpression(expression)) {
+      return [...expressionTexts(expression.whenTrue), ...expressionTexts(expression.whenFalse)];
+    }
+    const text = macroText(expression, sourceFile);
+    if (text !== undefined) return [text];
+    if (ts.isPropertyAccessExpression(expression) && ts.isIdentifier(expression.expression)) {
+      const boundId = settingPropsBindings.get(expression.expression.text);
+      const bound = boundId ? registryDescriptions.get(boundId) : undefined;
+      if (bound !== undefined) return [bound];
+    }
+    return [];
+  };
+
+  const descriptionsOf = (element: ts.JsxOpeningLikeElement): string[] => {
     const attribute = attributeNamed(element, 'description', sourceFile);
     if (attribute?.initializer) {
-      if (ts.isStringLiteral(attribute.initializer)) return attribute.initializer.text;
+      if (ts.isStringLiteral(attribute.initializer)) return [attribute.initializer.text];
       if (ts.isJsxExpression(attribute.initializer) && attribute.initializer.expression) {
-        const expression = attribute.initializer.expression;
-        const text = macroText(expression, sourceFile);
-        if (text !== undefined) return text;
-        if (ts.isPropertyAccessExpression(expression) && ts.isIdentifier(expression.expression)) {
-          const boundId = settingPropsBindings.get(expression.expression.text);
-          if (boundId) return registryDescriptions.get(boundId);
-        }
+        return expressionTexts(attribute.initializer.expression);
       }
-      return undefined;
+      return [];
     }
     const id = spreadSettingId(element);
-    return id ? registryDescriptions.get(id) : undefined;
+    const registered = id ? registryDescriptions.get(id) : undefined;
+    return registered !== undefined ? [registered] : [];
   };
 
   const labelOf = (element: ts.JsxOpeningLikeElement): string => {
@@ -341,8 +363,9 @@ function scanUnit(unit: SourceUnit, tileComponents: Set<string>, isTabFile: bool
         cards.push(card);
         const hasSwitch = attributeNamed(opening, 'checked', sourceFile) !== undefined;
         const context: BudgetContext = hasSwitch ? 'beside_switch' : 'no_switch';
-        const description = descriptionOf(opening);
-        if (description !== undefined) descriptions.push({ file: fileLabel, line: lineOf(opening), owner: card, text: description, context });
+        for (const description of descriptionsOf(opening)) {
+          descriptions.push({ file: fileLabel, line: lineOf(opening), owner: card, text: description, context });
+        }
         const unavailable = attributeNamed(opening, 'requirement', sourceFile);
         if (unavailable?.initializer) {
           for (const text of stringLiterals(unavailable.initializer)) {
@@ -382,9 +405,8 @@ function scanUnit(unit: SourceUnit, tileComponents: Set<string>, isTabFile: bool
       }
       // A choice row's shown line sits beside its segmented control, as a toggle's sits beside its switch.
       if ((tag === 'CardToggleRow' || tag === 'CardChoiceRow') && attributeNamed(opening, 'inlineDescription', sourceFile)) {
-        const description = descriptionOf(opening);
         const nested = attributeNamed(opening, 'nested', sourceFile) !== undefined;
-        if (description !== undefined) {
+        for (const description of descriptionsOf(opening)) {
           descriptions.push({ file: fileLabel, line: lineOf(opening), owner: labelOf(opening), text: description, context: nested ? 'nested_row' : 'beside_switch' });
         }
       }

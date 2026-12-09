@@ -411,6 +411,10 @@ msgstr "Ügynök tétlen"
 msgid "Agent output"
 msgstr ""
 
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Agent queue"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
 msgid "Agent session starts, exit codes, and duration"
@@ -876,9 +880,8 @@ msgid "Click opens links in"
 msgstr "Hivatkozások megnyitása kattintásra:"
 
 #: src/renderer/components/settings/settings-registry.ts
-#, fuzzy
-msgid "Click, type and drag. Off is read-only."
-msgstr "Kattintás, gépelés, húzás. Kikapcsolva csak olvasható."
+msgid "Click, type and drag, or read-only when off."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/BehaviorTab.tsx
 #, fuzzy
@@ -1187,6 +1190,10 @@ msgstr "Nem sikerült elindítani a bejelentkezést"
 #, fuzzy
 msgid "Count merge bypass as ready"
 msgstr "Egyesítési megkerülés készként számítva"
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Counts agents across every project on this computer; a shell pane takes no slot."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
@@ -1819,10 +1826,9 @@ msgstr "Mennyi ideig várhat Önre egy ágens, mielőtt a tétlenségi időzít�
 msgid "How long toasts appear, in seconds"
 msgstr "Értesítések megjelenési ideje másodpercben"
 
-#: src/renderer/components/settings/tabs/BehaviorTab.tsx
-#, fuzzy
-msgid "How many agents run at once and what happens when idle."
-msgstr "Hány ágens fut egyszerre, és mi történik tétlen állapotban."
+#: src/renderer/components/settings/settings-registry.ts
+msgid "How many agents run at once before the rest wait in line."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/NotificationsTab.tsx
 #, fuzzy
@@ -2123,11 +2129,6 @@ msgstr "Világos"
 #, fuzzy
 msgid "Light, when the system is light"
 msgstr "Világos, ha a rendszer világos"
-
-#: src/renderer/components/settings/settings-registry.ts
-#, fuzzy
-msgid "Limit how many agents can run at the same time"
-msgstr "Az egyszerre futó ágensek számának korlátozása"
 
 #: src/renderer/components/settings/accounts/AccountRow.tsx
 #, fuzzy
@@ -2528,9 +2529,8 @@ msgid "Only yours, in kangentic.local.json"
 msgstr "Csak az öné, a kangentic.local.json fájlban"
 
 #: src/renderer/components/settings/settings-registry.ts
-#, fuzzy
-msgid "Open other URLs. Off keeps agents on the page you loaded."
-msgstr "Más URL-ek megnyitása. Kikapcsolva csak a betöltött oldal."
+msgid "Open other URLs, or stay on the page you loaded when off."
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -2688,9 +2688,8 @@ msgid "Plan complete"
 msgstr "A terv elkészült"
 
 #: src/renderer/components/settings/settings-registry.ts
-#, fuzzy
-msgid "Plans each workflow. Nothing starts until one is chosen."
-msgstr "Minden munkafolyamatot megtervez. Választásig semmi sem indul."
+msgid "Plans each workflow, and nothing starts until one is chosen."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/NotificationSoundPicker.tsx
 #, fuzzy
@@ -2874,9 +2873,8 @@ msgid "Rebind"
 msgstr "Újrakiosztás"
 
 #: src/renderer/components/settings/tabs/HotkeysTab.tsx
-#, fuzzy
-msgid "Rebind any hotkey. Conflicts and taken combos are flagged."
-msgstr "Bármely billentyű átállítható. Ütköző és foglalt kombók jelölve."
+msgid "Rebind any hotkey, with conflicts and taken combos flagged."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/DictationTab.tsx
 #, fuzzy
@@ -4036,9 +4034,8 @@ msgid "Usage bar and percentage"
 msgstr "Használati sáv és százalék"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
-#, fuzzy
-msgid "Usage counts with an analytics ID. Never your content."
-msgstr "Használati számok analitikai azonosítóval. Az Ön tartalma soha."
+msgid "Usage counts with an analytics ID, never your content."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/TerminalTab.tsx
 #, fuzzy
@@ -4130,6 +4127,10 @@ msgstr ""
 #, fuzzy
 msgid "What each card shows under its title: the agent's latest message, its recent messages, or the task description."
 msgstr "Mit mutat a kártya a címe alatt: az ügynök legutóbbi üzenetét, a legutóbbi üzeneteit vagy a feladat leírását."
+
+#: src/renderer/components/settings/tabs/BehaviorTab.tsx
+msgid "What happens to sessions when idle, on restart and when done."
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -4252,14 +4253,12 @@ msgid "Which agent plans each workflow, in the Workflows page's left pane. No wo
 msgstr "Melyik ügynök tervezi a munkafolyamatokat a Munkafolyamatok oldal bal paneljén. Amíg nincs kiválasztva, nem indul munkafolyamat-ügynök."
 
 #: src/renderer/components/settings/tabs/BehaviorTab.tsx
-#, fuzzy
-msgid "Which browser a click opens. Cmd+Click opens the other."
-msgstr "Melyik böngészőt nyitja meg a kattintás. A Cmd+kattintás a másikat nyitja meg."
+msgid "Which browser a click opens, with Cmd+Click for the other."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/BehaviorTab.tsx
-#, fuzzy
-msgid "Which browser a click opens. Ctrl+Click opens the other."
-msgstr "Melyik böngészőt nyitja meg a kattintás. A Ctrl+kattintás a másikat nyitja meg."
+msgid "Which browser a click opens, with Ctrl+Click for the other."
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy

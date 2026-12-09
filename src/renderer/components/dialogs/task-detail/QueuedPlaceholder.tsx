@@ -14,6 +14,7 @@ import { Pill, TINTED_PILL_EDGE, TINTED_PILL_FILL } from '../../Pill';
 import { Tooltip } from '../../Tooltip';
 import { isActive } from '../../../../shared/activity-engine/activity-state';
 import type { QueuePlace } from '../../../../shared/sessions/queue-place';
+import { agentSessionCap } from '../../../../shared/agent/agent-session-cap';
 import type { QueueTask } from '../../../../shared/types';
 
 const ROW_FRAME = 'flex flex-1 min-w-0 items-center gap-2 border rounded-lg px-3.5 py-3 text-left';
@@ -128,13 +129,23 @@ function WaitingItem({ task, place, self, showProject }: { task: QueueTask; plac
 function QueueReason({ place }: { place: QueuePlace }) {
   const { t } = useLingui();
   const host = useTaskDetailHost();
-  const maxConcurrent = useConfigStore((state) => state.config.agent.maxConcurrentSessions);
+  const maxConcurrent = useConfigStore((state) => agentSessionCap(state.config.agent));
   const setSettingsOpen = useConfigStore((state) => state.setSettingsOpen);
+  const setLastSettingsTab = useConfigStore((state) => state.setLastSettingsTab);
+  // The limit is Settings > Performance > Agent queue, so the link opens that tab rather than
+  // whichever tab was last shown.
+  const openAgentQueueSettings = () => {
+    setLastSettingsTab('performance');
+    setSettingsOpen(true);
+  };
   const linkClass = `${REASON_FRAME} cursor-pointer hover:text-fg hover:underline`;
 
   if (place.kind === 'global') {
+    // With the Agent queue off nothing waits on the app-wide line, so a global place is only the
+    // moment before main's next snapshot drops it, and there is no number to name.
+    if (maxConcurrent === null) return null;
     return (
-      <button type="button" className={linkClass} data-testid="queue-reason" onClick={() => setSettingsOpen(true)}>
+      <button type="button" className={linkClass} data-testid="queue-reason" onClick={openAgentQueueSettings}>
         <ListOrdered size={16} className="shrink-0" />
         <span>
           <Trans>Up to <Plural value={maxConcurrent} one="# agent runs" other="# agents run" /> at a time</Trans>

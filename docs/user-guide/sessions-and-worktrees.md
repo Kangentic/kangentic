@@ -59,7 +59,7 @@ checking either out there would leave the folder on no branch.
 
 When the max concurrent sessions limit is reached, new sessions are queued automatically. Queued tasks show their place in line on their card, such as "Next in line..." or "2 tasks ahead...", and the task window lists the whole line. A task a full column holds back is left out of this line, since it cannot take a free slot. When a running session exits or is suspended, the next queued session promotes automatically (FIFO order). A column can also [run one agent at a time](columns-and-automations.md#running-one-agent-at-a-time), and its tasks then wait in the order they entered it.
 
-The limit counts agents, not memory.
+The limit counts agents, not memory. It is Settings > Performance > Agent queue, 8 by default, and one limit for every project on this computer. Turn that switch off and nothing waits for a slot: every agent starts at once, while a column's own one-at-a-time limit still holds. An agent can read the live numbers from `kangentic_board_summary`.
 
 ## Session Persistence
 

@@ -19,6 +19,7 @@ import type { IpcContext } from '../../ipc/ipc-context';
 import type { Session, StartBlockedReason, Task } from '../../../shared/types';
 import { isPausedTaskSession, isPauseOffered, isResumeOffered, taskSessionStatesOf } from '../../../shared/sessions/session-resume-eligibility';
 import { queuePlacesByTaskId } from '../../../shared/sessions/queue-place';
+import { agentSessionCap } from '../../../shared/agent/agent-session-cap';
 import { priorityScaleFrom } from '../../agent/commands/label-and-priority';
 import { readQueueSnapshot } from '../../ipc/helpers/queue-snapshot';
 import { commandTerminalDisplayName, commandTerminalSlotNumber } from '../../../shared/command-terminal/command-terminal-name';
@@ -199,7 +200,7 @@ export async function handleReadBoard(
   // change reaches the phone as a task-updated for each task whose place moved
   // (QueuePlaceFeed), so a phone re-reads it.
   const queuePlaceByTaskId = queuePlacesByTaskId(readQueueSnapshot(context));
-  const globalMaxAgents = effectiveConfig.agent?.maxConcurrentSessions ?? null;
+  const globalMaxAgents = agentSessionCap(effectiveConfig.agent);
   const toTaskWire = (task: Task, workflow: BoardTaskWorkflowWire | null): BoardTaskWire => {
     const pausedSessionId = pausedSessionIdByTaskId.get(task.id) ?? null;
     const laneRole = laneRoleById.get(task.swimlane_id);

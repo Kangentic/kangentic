@@ -158,6 +158,12 @@ export const SETTINGS_SNAPSHOT_ALLOWLIST: readonly SettingsSnapshotEntry[] = [
     read: (config) => config.knowledgeGraph?.acceleration,
   },
   {
+    id: 'agent.maxConcurrentSessionsEnabled',
+    kind: 'boolean',
+    defaultValue: DEFAULT_CONFIG.agent.maxConcurrentSessionsEnabled,
+    read: (config) => config.agent?.maxConcurrentSessionsEnabled,
+  },
+  {
     id: 'agent.maxConcurrentSessions',
     kind: 'number',
     defaultValue: DEFAULT_CONFIG.agent.maxConcurrentSessions,

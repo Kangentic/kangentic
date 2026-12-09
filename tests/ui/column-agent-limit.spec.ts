@@ -58,6 +58,8 @@ test.describe('column agent limit', () => {
     projectPatch?: Record<string, unknown>;
     /** A second project, "Docs site", holding one queued task, "Audit docs". */
     remoteProject?: boolean;
+    /** Fields written onto the global config's agent block, such as the Agent queue switch. */
+    agentConfigPatch?: Record<string, unknown>;
   }
 
   async function open(snapshot: unknown, monitorRows?: unknown[], seed: Seed = {}): Promise<void> {
@@ -69,6 +71,7 @@ test.describe('column agent limit', () => {
             projects: Array<Record<string, unknown>>;
             tasks: Array<Record<string, unknown>>;
             sessions: Array<Record<string, unknown>>;
+            config: { agent: Record<string, unknown> };
           }
           const mockWindow = window as unknown as { __mockPreConfigure: (configure: (state: SeedState) => void) => void };
           mockWindow.__mockPreConfigure((state) => {
@@ -77,6 +80,7 @@ test.describe('column agent limit', () => {
             if (third && seedArgument.thirdTaskPatch) Object.assign(third, seedArgument.thirdTaskPatch);
             const openProject = state.projects.find((project) => project.id === 'proj-limit');
             if (openProject && seedArgument.projectPatch) Object.assign(openProject, seedArgument.projectPatch);
+            if (seedArgument.agentConfigPatch) Object.assign(state.config.agent, seedArgument.agentConfigPatch);
             if (seedArgument.remoteProject) {
               state.projects.push({ id: 'proj-docs', name: 'Docs site', path: '/mock/docs-site', github_url: null, default_agent: 'claude', default_model: null, default_effort: null, last_opened: timestamp, created_at: timestamp });
               state.sessions.push({ id: 'sess-remote', taskId: 'task-remote', projectId: 'proj-docs', pid: null, status: 'queued', shell: 'bash', cwd: '/mock/docs-site', startedAt: timestamp, exitCode: null });
@@ -320,13 +324,28 @@ test.describe('column agent limit', () => {
       await expect(page.getByText('agent slots in use')).toHaveCount(0);
     });
 
-    test('the reason opens Settings for the agent limit', async () => {
+    test('with the Agent queue off, a global-queue task names no reason, but a column limit still does', async () => {
+      await open(GLOBAL_SNAPSHOT, undefined, { agentConfigPatch: { maxConcurrentSessionsEnabled: false } });
+      await openQueuedTask('Fix login redirect');
+      await expect(page.getByTestId('queued-title')).toHaveText('2 tasks ahead');
+      await expect(page.getByTestId('queue-reason')).toHaveCount(0);
+      await expect(page.getByText(/agents? runs? at a time/)).toHaveCount(0);
+    });
+
+    test('with the Agent queue off, a column limit reason still shows', async () => {
+      await open(COLUMN_SNAPSHOT, undefined, { agentConfigPatch: { maxConcurrentSessionsEnabled: false } });
+      await openQueuedTask('Fix login redirect');
+      await expect(page.getByTestId('queue-reason')).toHaveText('Merge runs one agent at a time');
+    });
+
+    test('the reason opens Settings on the Agent queue card', async () => {
       await open(GLOBAL_SNAPSHOT);
       await openQueuedTask('Fix login redirect');
 
       await page.getByTestId('queue-reason').click();
 
       await expect(page.getByTestId('settings-panel')).toBeVisible();
+      await expect(page.getByTestId('settings-card-agent-queue')).toBeVisible();
     });
 
     test('the reason opens the Column Manager for a column limit, over the window', async () => {

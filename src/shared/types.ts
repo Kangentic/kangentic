@@ -5231,6 +5231,9 @@ export interface AppConfig {
   agent: {
     permissionMode: PermissionMode;
     cliPaths: Record<string, string | null>; // keyed by agent name, null = auto-detect
+    /** Whether the session queue caps how many agents run at once. Off means no limit: every agent starts at once (a column's own limit still holds). Global-only. */
+    maxConcurrentSessionsEnabled: boolean;
+    /** How many agents run at once before the rest wait in the queue. Read only while `maxConcurrentSessionsEnabled`, and kept while it is off. Read it through `agentSessionCap`. */
     maxConcurrentSessions: number;
     /** Pause an agent that has waited on the user `idleTimeoutMinutes`; opening its task brings it back. Never an agent whose task is open (a task window, or its screen on a paired phone), a Command Terminal, which a pause would end, or an agent that cannot resume. Global-only. */
     idleTimeoutEnabled: boolean;
@@ -6106,6 +6109,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   agent: {
     permissionMode: 'acceptEdits',
     cliPaths: {},
+    maxConcurrentSessionsEnabled: true,
     maxConcurrentSessions: 8,
     idleTimeoutEnabled: true,
     idleTimeoutMinutes: 30,

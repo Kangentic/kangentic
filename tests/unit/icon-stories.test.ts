@@ -106,7 +106,7 @@ const ICON_STORIES: Readonly<Record<string, IconStory>> = {
     story: 'subagents',
     files: ['components/board/ActivityReasonTooltip.tsx', 'components/debug/ActivityDebugOverlay.tsx', 'components/stats/KpiTiles.tsx'],
   },
-  ListOrdered: { story: 'a queue', files: ['components/dialogs/task-detail/QueuedPlaceholder.tsx'] },
+  ListOrdered: { story: 'a queue', files: ['components/dialogs/task-detail/QueuedPlaceholder.tsx', 'components/settings/tabs/PerformanceTab.tsx'] },
   Hash: { story: 'a token count', files: ['components/stats/KpiTiles.tsx', 'components/stats/StatsMetricToggle.tsx'] },
   LandPlot: { story: 'knowledge graph regions', files: ['components/knowledge-graph/KnowledgeGraphControls.tsx'] },
   Milestone: { story: 'a git tag', files: ['components/dialogs/task-detail/changes/BaseKindIcon.tsx'] },

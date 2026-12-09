@@ -245,8 +245,80 @@ describe('SessionQueue', () => {
     expect(queue.maxConcurrentSessions).toBe(3);
   });
 
+  it('queues nothing at an Infinity cap, which is how the Agent queue switch reads off', async () => {
+    let active = 40;
+    const spawner = vi.fn(async () => { active += 1; });
+    const queue = new SessionQueue({
+      spawner,
+      getActiveCount: () => active,
+      maxConcurrent: 2,
+    });
+    queue.setMaxConcurrent(Number.POSITIVE_INFINITY);
+
+    expect(queue.shouldQueue()).toBe(false);
+    queue.enqueue(makeQueueInput('t1', 'sess-1'));
+    queue.notifySlotFreed();
+    await vi.waitFor(() => expect(spawner).toHaveBeenCalledTimes(1));
+    expect(queue.length).toBe(0);
+  });
+
+  it('releases every entry waiting on the global cap when the cap becomes Infinity', async () => {
+    let active = 2;
+    const spawner = vi.fn(async () => { active += 1; });
+    const queue = new SessionQueue({ spawner, getActiveCount: () => active, maxConcurrent: 2 });
+    queue.enqueue(makeQueueInput('t1', 'sess-1'));
+    queue.enqueue(makeQueueInput('t2', 'sess-2'));
+    queue.enqueue(makeQueueInput('t3', 'sess-3'));
+    queue.notifySlotFreed();
+    // Held by the cap of 2: nothing starts.
+    await Promise.resolve();
+    expect(spawner).not.toHaveBeenCalled();
+    expect(queue.length).toBe(3);
+
+    queue.setMaxConcurrent(Number.POSITIVE_INFINITY);
+
+    await vi.waitFor(() => expect(spawner).toHaveBeenCalledTimes(3));
+    expect(queue.length).toBe(0);
+  });
+
+  it('kills nothing when the cap drops below the running count: it only holds new entries', async () => {
+    let active = 4;
+    const spawner = vi.fn(async () => { active += 1; });
+    const queue = new SessionQueue({ spawner, getActiveCount: () => active, maxConcurrent: 10 });
+
+    queue.setMaxConcurrent(1);
+
+    // The running four are not the queue's to end, and a new entry waits behind them.
+    expect(active).toBe(4);
+    expect(queue.shouldQueue()).toBe(true);
+    queue.enqueue(makeQueueInput('t1', 'sess-1'));
+    queue.notifySlotFreed();
+    await Promise.resolve();
+    expect(spawner).not.toHaveBeenCalled();
+    expect(queue.length).toBe(1);
+  });
+
   describe('with a gate', () => {
     const allow: QueueGate = { mustWait: () => false, pick: () => 0, countBlocked: () => 0 };
+
+    it('keeps an entry its column holds back queued at an Infinity cap', async () => {
+      const spawner = vi.fn().mockResolvedValue(undefined);
+      const queue = new SessionQueue({ spawner, getActiveCount: () => 40, maxConcurrent: 2 });
+      queue.setGate({
+        mustWait: (input) => input.taskId === 'full-column',
+        pick: (queued) => queued.findIndex((input) => input.taskId !== 'full-column'),
+        countBlocked: () => 1,
+      });
+      queue.enqueue(makeQueueInput('full-column', 'sess-blocked'));
+
+      queue.setMaxConcurrent(Number.POSITIVE_INFINITY);
+      await Promise.resolve();
+
+      expect(spawner).not.toHaveBeenCalled();
+      expect(queue.length).toBe(1);
+      expect(queue.shouldQueue({ taskId: 'full-column' })).toBe(true);
+      expect(queue.shouldQueue({ taskId: 'other' })).toBe(false);
+    });
 
     it('a blocked head does not hold up the entries behind it', async () => {
       const spawner = vi.fn().mockResolvedValue(undefined);

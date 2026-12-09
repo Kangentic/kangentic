@@ -104,6 +104,7 @@ import { DesktopNotifier } from '../notifications/desktop-notifier';
 import { AppBadge } from '../notifications/app-badge';
 import { createAppBadgeDisplay } from '../notifications/app-badge-display';
 import { effectiveNotificationConfig } from '../../shared/notifications/notification-settings';
+import { agentSessionCap } from '../../shared/agent/agent-session-cap';
 import { ActivityIntervalRecorder } from '../activity-engine/activity-interval-recorder';
 import { CommandTerminalNamer } from '../agent/shared/command-terminal-namer';
 import { CommandTerminalLeftoverReaper } from './helpers/command-terminal-leftovers';
@@ -587,7 +588,7 @@ export function registerAllIpc(mainWindow: BrowserWindow, mcpServerHandle: McpHt
   // applies it again (applyRuntimeConfig), but the deferred boot resume of
   // every project (activateAllProjects) can run with no project open, and it
   // would otherwise start sessions under the compile-time default.
-  sessionManager.setMaxConcurrent(effectiveConfig.agent.maxConcurrentSessions);
+  sessionManager.setMaxConcurrent(agentSessionCap(effectiveConfig.agent));
   // Agent accounts (task #1057): every spawn chokepoint asks this service which account a
   // session runs on, so it is set before anything can spawn.
   registerAccountHandlers(context);

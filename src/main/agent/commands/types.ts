@@ -8,6 +8,14 @@ import type { AgentPaths } from '../../remote/host-paths';
 import type { HostAccess } from '../../remote/host-transfer';
 import type { PreparedAttachments } from './attachment-input';
 
+/** What `CommandContext.readAgentSlots` reports: this computer's agent slots, all projects. */
+export interface AgentSlotsReading {
+  running: number;
+  queued: number;
+  /** The Max concurrent sessions cap, or null for no limit (the Agent queue switch is off). */
+  cap: number | null;
+}
+
 export interface CommandContext {
   /**
    * The project this call is scoped to. Bound to the REQUEST's project, not the
@@ -263,6 +271,14 @@ export interface CommandContext {
    * suites hand-build a context; without it the handlers read it themselves.
    */
   listSessionSummaries?: () => Promise<Record<string, SessionSummary>>;
+  /**
+   * The app-wide agent slots on this computer, across every project: agents running or
+   * starting, agents queued, and the cap the queue holds them to (null when the Agent queue
+   * switch is off and there is no limit). `kangentic_board_summary` prints it so an agent reads
+   * the live cap instead of guessing it from the docs' default (#1409). Optional because test
+   * suites hand-build a context; absent, the line is left out.
+   */
+  readAgentSlots?: () => AgentSlotsReading;
   /**
    * The completed task view's report for one task (`readTaskReport`), for
    * `get_task_report`. Takes the task's UUID, never a display id. Optional

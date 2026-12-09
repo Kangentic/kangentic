@@ -336,6 +336,10 @@ msgstr "Agent idle"
 msgid "Agent output"
 msgstr "Agent output"
 
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Agent queue"
+msgstr "Agent queue"
+
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 msgid "Agent session starts, exit codes, and duration"
 msgstr "Agent session starts, exit codes, and duration"
@@ -718,8 +722,8 @@ msgid "Click opens links in"
 msgstr "Click opens links in"
 
 #: src/renderer/components/settings/settings-registry.ts
-msgid "Click, type and drag. Off is read-only."
-msgstr "Click, type and drag. Off is read-only."
+msgid "Click, type and drag, or read-only when off."
+msgstr "Click, type and drag, or read-only when off."
 
 #: src/renderer/components/settings/tabs/BehaviorTab.tsx
 msgid "Clicking outside never closes a task window"
@@ -973,6 +977,10 @@ msgstr "Couldn't start sign-in"
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Count merge bypass as ready"
 msgstr "Count merge bypass as ready"
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Counts agents across every project on this computer; a shell pane takes no slot."
+msgstr "Counts agents across every project on this computer; a shell pane takes no slot."
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 msgid "Crash and error reports go to Sentry so bugs can be diagnosed and fixed. Stack traces are recorded with machine-specific paths removed from app code; no task content, code, or personal data is attached."
@@ -1493,9 +1501,9 @@ msgstr "How long an agent waits on you before the idle timer pauses it."
 msgid "How long toasts appear, in seconds"
 msgstr "How long toasts appear, in seconds"
 
-#: src/renderer/components/settings/tabs/BehaviorTab.tsx
-msgid "How many agents run at once and what happens when idle."
-msgstr "How many agents run at once and what happens when idle."
+#: src/renderer/components/settings/settings-registry.ts
+msgid "How many agents run at once before the rest wait in line."
+msgstr "How many agents run at once before the rest wait in line."
 
 #: src/renderer/components/settings/tabs/NotificationsTab.tsx
 msgid "How many show at once, and for how long."
@@ -1739,10 +1747,6 @@ msgstr "Light"
 #: src/renderer/components/settings/tabs/ThemeTab.tsx
 msgid "Light, when the system is light"
 msgstr "Light, when the system is light"
-
-#: src/renderer/components/settings/settings-registry.ts
-msgid "Limit how many agents can run at the same time"
-msgstr "Limit how many agents can run at the same time"
 
 #: src/renderer/components/settings/accounts/AccountRow.tsx
 msgctxt "an account with no usage left"
@@ -2070,8 +2074,8 @@ msgid "Only yours, in kangentic.local.json"
 msgstr "Only yours, in kangentic.local.json"
 
 #: src/renderer/components/settings/settings-registry.ts
-msgid "Open other URLs. Off keeps agents on the page you loaded."
-msgstr "Open other URLs. Off keeps agents on the page you loaded."
+msgid "Open other URLs, or stay on the page you loaded when off."
+msgstr "Open other URLs, or stay on the page you loaded when off."
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Open the surfaces a dev session cannot reach on its own."
@@ -2202,8 +2206,8 @@ msgid "Plan complete"
 msgstr "Plan complete"
 
 #: src/renderer/components/settings/settings-registry.ts
-msgid "Plans each workflow. Nothing starts until one is chosen."
-msgstr "Plans each workflow. Nothing starts until one is chosen."
+msgid "Plans each workflow, and nothing starts until one is chosen."
+msgstr "Plans each workflow, and nothing starts until one is chosen."
 
 #: src/renderer/components/settings/tabs/NotificationSoundPicker.tsx
 msgid "Play {name}"
@@ -2354,8 +2358,8 @@ msgid "Rebind"
 msgstr "Rebind"
 
 #: src/renderer/components/settings/tabs/HotkeysTab.tsx
-msgid "Rebind any hotkey. Conflicts and taken combos are flagged."
-msgstr "Rebind any hotkey. Conflicts and taken combos are flagged."
+msgid "Rebind any hotkey, with conflicts and taken combos flagged."
+msgstr "Rebind any hotkey, with conflicts and taken combos flagged."
 
 #: src/renderer/components/settings/tabs/DictationTab.tsx
 msgid "Rebind in the Hotkeys settings"
@@ -3306,8 +3310,8 @@ msgid "Usage bar and percentage"
 msgstr "Usage bar and percentage"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
-msgid "Usage counts with an analytics ID. Never your content."
-msgstr "Usage counts with an analytics ID. Never your content."
+msgid "Usage counts with an analytics ID, never your content."
+msgstr "Usage counts with an analytics ID, never your content."
 
 #: src/renderer/components/settings/tabs/TerminalTab.tsx
 msgid "Use {TERMINAL_FONT_SIZE_MIN} to {TERMINAL_FONT_SIZE_MAX}."
@@ -3385,6 +3389,10 @@ msgstr "Watch agents, boards and changes"
 #: src/renderer/components/settings/settings-registry.ts
 msgid "What each card shows under its title: the agent's latest message, its recent messages, or the task description."
 msgstr "What each card shows under its title: the agent's latest message, its recent messages, or the task description."
+
+#: src/renderer/components/settings/tabs/BehaviorTab.tsx
+msgid "What happens to sessions when idle, on restart and when done."
+msgstr "What happens to sessions when idle, on restart and when done."
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "What Quick Find and the Knowledge Graph search."
@@ -3483,12 +3491,12 @@ msgid "Which agent plans each workflow, in the Workflows page's left pane. No wo
 msgstr "Which agent plans each workflow, in the Workflows page's left pane. No workflow agent starts until one is chosen."
 
 #: src/renderer/components/settings/tabs/BehaviorTab.tsx
-msgid "Which browser a click opens. Cmd+Click opens the other."
-msgstr "Which browser a click opens. Cmd+Click opens the other."
+msgid "Which browser a click opens, with Cmd+Click for the other."
+msgstr "Which browser a click opens, with Cmd+Click for the other."
 
 #: src/renderer/components/settings/tabs/BehaviorTab.tsx
-msgid "Which browser a click opens. Ctrl+Click opens the other."
-msgstr "Which browser a click opens. Ctrl+Click opens the other."
+msgid "Which browser a click opens, with Ctrl+Click for the other."
+msgstr "Which browser a click opens, with Ctrl+Click for the other."
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Which changes a freshly opened Changes panel shows: working (staged and uncommitted edits) or the full branch vs its base."

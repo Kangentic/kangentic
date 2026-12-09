@@ -1275,8 +1275,8 @@ const SETTINGS_TABS_SCENES: Record<string, { ready: string; alt: string; focus?:
     ],
   },
   behavior: {
-    ready: '[data-testid="setting-row-agent.maxConcurrentSessions"]',
-    alt: 'Settings on the Behavior tab: the concurrent session cap, idle focus and timeout, auto-resume, and how windows dismiss and restore.',
+    ready: '[data-testid="setting-row-autoFocusIdleSession"]',
+    alt: 'Settings on the Behavior tab: idle focus, auto-resume, stopping leftover processes, how windows dismiss and restore, and which browser opens links.',
     // Windows set to stay open on a click outside. Then the cut, and it is put back behind it.
     choreography: [
       pickSetting(settingRadio('windowLightDismiss', 'Off'), 2000),
@@ -1290,7 +1290,7 @@ const SETTINGS_TABS_SCENES: Record<string, { ready: string; alt: string; focus?:
   // which only takes effect on a restart.
   performance: {
     ready: '[data-testid="setting-row-graphicsAccelerationEnabled"]',
-    alt: 'Settings on the Performance tab: switches for graphics acceleration and for animations.',
+    alt: 'Settings on the Performance tab: switches for graphics acceleration and for animations, the agent queue with its cap on how many agents run at once, and when idle agents pause.',
     choreography: [switchSetting('animationsEnabled', false, 2400), { cut: true }, switchSetting('animationsEnabled', true)],
   },
   // Rebind on the first hotkey, which opens its capture box asking for a key, and a click beside

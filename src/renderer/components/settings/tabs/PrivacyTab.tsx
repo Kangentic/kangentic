@@ -82,7 +82,7 @@ export function PrivacyTab() {
       <SettingsCard
         icon={<ChartColumn size={16} />}
         label={t`Analytics`}
-        description={t`Usage counts with an analytics ID. Never your content.`}
+        description={t`Usage counts with an analytics ID, never your content.`}
         searchIds={['privacy.info']}
       >
         <CardTile>

@@ -274,7 +274,7 @@ command, and then "Didn't start" with the tip "The agent never reported that it 
 
 ## Queue
 
-- Configurable max concurrent sessions (`config.agent.maxConcurrentSessions`, config default: 8). `SessionManager` builds its `SessionQueue` with that same default, and the configured value is applied through `setMaxConcurrent()` when config loads at startup.
+- Configurable max concurrent sessions (`config.agent.maxConcurrentSessions`, config default: 8). `SessionManager` builds its `SessionQueue` with that same default, and the configured value is applied through `setMaxConcurrent()` when config loads at startup. Every reader goes through `agentSessionCap`, which returns null while `config.agent.maxConcurrentSessionsEnabled` is off; `setMaxConcurrent(null)` is no limit (`Infinity` inside the queue only).
 - When the limit is reached, the session receives a `queued` status placeholder. A shell pane is exempt: it runs no agent, so no agent limit holds it.
 - When a running session exits or is suspended, `notifySlotFreed()` promotes the next queued entry.
 - Reentrancy-safe: a `_processing` flag prevents concurrent promotion, and a `_dirty` flag ensures re-iteration if the queue changed during a spawn await.

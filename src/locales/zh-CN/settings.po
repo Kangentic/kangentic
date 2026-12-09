@@ -360,6 +360,10 @@ msgstr "智能体空闲"
 msgid "Agent output"
 msgstr ""
 
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Agent queue"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 msgid "Agent session starts, exit codes, and duration"
 msgstr "智能体会话启动、退出代码和持续时间"
@@ -755,8 +759,8 @@ msgid "Click opens links in"
 msgstr "单击打开链接于"
 
 #: src/renderer/components/settings/settings-registry.ts
-msgid "Click, type and drag. Off is read-only."
-msgstr "点击、输入和拖动。关闭时为只读。"
+msgid "Click, type and drag, or read-only when off."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/BehaviorTab.tsx
 msgid "Clicking outside never closes a task window"
@@ -1019,6 +1023,10 @@ msgstr "无法开始登录"
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Count merge bypass as ready"
 msgstr "将合并绕过视为就绪"
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Counts agents across every project on this computer; a shell pane takes no slot."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 msgid "Crash and error reports go to Sentry so bugs can be diagnosed and fixed. Stack traces are recorded with machine-specific paths removed from app code; no task content, code, or personal data is attached."
@@ -1559,9 +1567,9 @@ msgstr "智能体等待你多久后会被空闲计时器暂停。"
 msgid "How long toasts appear, in seconds"
 msgstr "提示显示时长（秒）"
 
-#: src/renderer/components/settings/tabs/BehaviorTab.tsx
-msgid "How many agents run at once and what happens when idle."
-msgstr "同时运行的智能体数量及空闲时的行为。"
+#: src/renderer/components/settings/settings-registry.ts
+msgid "How many agents run at once before the rest wait in line."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/NotificationsTab.tsx
 #, fuzzy
@@ -1819,10 +1827,6 @@ msgstr "浅色"
 #: src/renderer/components/settings/tabs/ThemeTab.tsx
 msgid "Light, when the system is light"
 msgstr "浅色，系统为浅色时"
-
-#: src/renderer/components/settings/settings-registry.ts
-msgid "Limit how many agents can run at the same time"
-msgstr "限制同时运行的智能体数量"
 
 #: src/renderer/components/settings/accounts/AccountRow.tsx
 #, fuzzy
@@ -2168,8 +2172,8 @@ msgid "Only yours, in kangentic.local.json"
 msgstr "仅你自己可用，保存在 kangentic.local.json 中"
 
 #: src/renderer/components/settings/settings-registry.ts
-msgid "Open other URLs. Off keeps agents on the page you loaded."
-msgstr "打开其他 URL。关闭时，智能体只能停留在已加载的页面。"
+msgid "Open other URLs, or stay on the page you loaded when off."
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Open the surfaces a dev session cannot reach on its own."
@@ -2307,8 +2311,8 @@ msgid "Plan complete"
 msgstr "计划完成"
 
 #: src/renderer/components/settings/settings-registry.ts
-msgid "Plans each workflow. Nothing starts until one is chosen."
-msgstr "为每个工作流制定计划。选定智能体前不会启动任何工作流。"
+msgid "Plans each workflow, and nothing starts until one is chosen."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/NotificationSoundPicker.tsx
 #, fuzzy
@@ -2464,8 +2468,8 @@ msgid "Rebind"
 msgstr "重新绑定"
 
 #: src/renderer/components/settings/tabs/HotkeysTab.tsx
-msgid "Rebind any hotkey. Conflicts and taken combos are flagged."
-msgstr "重新绑定任意快捷键。冲突和已占用的组合会被标记。"
+msgid "Rebind any hotkey, with conflicts and taken combos flagged."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/DictationTab.tsx
 msgid "Rebind in the Hotkeys settings"
@@ -3472,9 +3476,8 @@ msgid "Usage bar and percentage"
 msgstr "用量条和百分比"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
-#, fuzzy
-msgid "Usage counts with an analytics ID. Never your content."
-msgstr "使用次数及分析 ID。绝不包含你的内容。"
+msgid "Usage counts with an analytics ID, never your content."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/TerminalTab.tsx
 msgid "Use {TERMINAL_FONT_SIZE_MIN} to {TERMINAL_FONT_SIZE_MAX}."
@@ -3556,6 +3559,10 @@ msgstr ""
 #: src/renderer/components/settings/settings-registry.ts
 msgid "What each card shows under its title: the agent's latest message, its recent messages, or the task description."
 msgstr "各卡片标题下显示的内容：智能体的最新消息、近期消息或任务描述。"
+
+#: src/renderer/components/settings/tabs/BehaviorTab.tsx
+msgid "What happens to sessions when idle, on restart and when done."
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "What Quick Find and the Knowledge Graph search."
@@ -3660,12 +3667,12 @@ msgid "Which agent plans each workflow, in the Workflows page's left pane. No wo
 msgstr "由哪个智能体规划各工作流，位于工作流页面的左侧窗格。选择之前不会启动任何工作流智能体。"
 
 #: src/renderer/components/settings/tabs/BehaviorTab.tsx
-msgid "Which browser a click opens. Cmd+Click opens the other."
-msgstr "单击打开哪个浏览器。Cmd+Click 打开另一个。"
+msgid "Which browser a click opens, with Cmd+Click for the other."
+msgstr ""
 
 #: src/renderer/components/settings/tabs/BehaviorTab.tsx
-msgid "Which browser a click opens. Ctrl+Click opens the other."
-msgstr "单击打开哪个浏览器。Ctrl+Click 打开另一个。"
+msgid "Which browser a click opens, with Ctrl+Click for the other."
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
