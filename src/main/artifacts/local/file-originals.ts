@@ -63,6 +63,15 @@ const PAGE_STYLE = [
   '.grid{margin:16px;font-size:13px}',
   '.grid th{background:#f6f8fa;font-weight:600}',
   '.more{padding:0 16px 16px;color:#656d76;font-size:12px}',
+  '.nb .cell{margin:0 0 16px}',
+  '.nb .code{display:flex;gap:8px}',
+  '.nb .prompt{flex:none;width:48px;text-align:right;color:#656d76;font:12px/1.5 ui-monospace,Consolas,monospace;padding-top:12px}',
+  '.nb .body{flex:1;min-width:0}',
+  '.nb .src{margin:0}',
+  '.nb .out{margin:8px 0 0;padding:4px 12px;background:none;white-space:pre-wrap}',
+  '.nb .err{background:#fff0f0;color:#82071e}',
+  '.nb .out-img{display:block;margin-top:8px;max-width:100%}',
+  '.nb .out-html{margin-top:8px;overflow:auto}',
   '.card{margin:64px auto;width:min(360px,calc(100% - 32px));display:flex;gap:16px;align-items:center;padding:20px;border:1px solid #d0d7de;border-radius:10px}',
   '.sheet{flex:none;width:48px;height:60px;border:2px solid #8c959f;border-radius:4px;display:flex;align-items:flex-end;justify-content:center;padding-bottom:6px;box-sizing:border-box;font:600 10px/1 system-ui,sans-serif;color:#57606a;text-transform:uppercase}',
   '.facts{min-width:0}',
@@ -208,6 +217,88 @@ function markdownBody(text: string): string {
   return `<article class="doc">${micromark(text, { extensions: [gfm()], htmlExtensions: [gfmHtml()] })}</article>`;
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** A notebook's multiline field: a string, or the list of lines nbformat writes. */
+function joinedSource(value: unknown): string {
+  if (typeof value === 'string') return value;
+  return Array.isArray(value) ? value.filter((line): line is string => typeof line === 'string').join('') : '';
+}
+
+/** Terminal colour codes a traceback carries. */
+const ANSI_SEQUENCE = /\x1b\[[0-9;]*[A-Za-z]/g;
+
+const NOTEBOOK_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif'] as const;
+
+/** One output of a code cell, as the notebook's own front end would choose to show it. */
+function notebookOutput(output: Record<string, unknown>): string {
+  const type = output.output_type;
+  if (type === 'stream') return `<pre class="out">${escapeHtml(joinedSource(output.text))}</pre>`;
+  if (type === 'error') {
+    const traceback = Array.isArray(output.traceback) ? output.traceback.filter((line): line is string => typeof line === 'string').join('\n') : '';
+    const shown = traceback || `${String(output.ename ?? '')}: ${String(output.evalue ?? '')}`;
+    return `<pre class="out err">${escapeHtml(shown.replace(ANSI_SEQUENCE, ''))}</pre>`;
+  }
+  if ((type === 'execute_result' || type === 'display_data') && isRecord(output.data)) {
+    const data = output.data;
+    for (const mime of NOTEBOOK_IMAGE_TYPES) {
+      const encoded = joinedSource(data[mime]).replace(/\s/g, '');
+      if (/^[A-Za-z0-9+/=]+$/.test(encoded)) return `<img class="out-img" src="data:${mime};base64,${encoded}" alt="">`;
+    }
+    const svg = joinedSource(data['image/svg+xml']);
+    if (svg) return `<img class="out-img" src="data:image/svg+xml;base64,${Buffer.from(svg, 'utf8').toString('base64')}" alt="">`;
+    // HTML output is drawn as the notebook drew it. The page is sandboxed and reaches no network, as any page here.
+    const html = joinedSource(data['text/html']);
+    if (html) return `<div class="out-html">${html}</div>`;
+    const markdown = joinedSource(data['text/markdown']);
+    if (markdown) return `<div class="out-html">${micromark(markdown, { extensions: [gfm()], htmlExtensions: [gfmHtml()] })}</div>`;
+    const plain = joinedSource(data['text/plain']);
+    if (plain) return `<pre class="out">${escapeHtml(plain)}</pre>`;
+  }
+  return '';
+}
+
+/**
+ * A Jupyter notebook drawn the way Jupyter shows it: Markdown cells as prose,
+ * code cells with their outputs. Null when the file is not a notebook, so it
+ * is shown as its JSON text instead.
+ */
+export function notebookBody(text: string): string | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    // report-ok: a .ipynb that is not JSON is shown as text
+    return null;
+  }
+  if (!isRecord(parsed) || !Array.isArray(parsed.cells)) return null;
+  const metadata = isRecord(parsed.metadata) ? parsed.metadata : {};
+  const languageInfo = isRecord(metadata.language_info) ? metadata.language_info : {};
+  const language = typeof languageInfo.name === 'string' ? languageInfo.name : '';
+  const cells = parsed.cells.filter(isRecord).map((cell) => {
+    const source = joinedSource(cell.source);
+    if (cell.cell_type === 'markdown') {
+      return `<section class="cell md">${micromark(source, { extensions: [gfm()], htmlExtensions: [gfmHtml()] })}</section>`;
+    }
+    if (cell.cell_type === 'code') {
+      const count = typeof cell.execution_count === 'number' ? String(cell.execution_count) : ' ';
+      const outputs = Array.isArray(cell.outputs) ? cell.outputs.filter(isRecord).map(notebookOutput).join('') : '';
+      return [
+        '<section class="cell code">',
+        `<div class="prompt">[${escapeHtml(count)}]</div>`,
+        '<div class="body">',
+        `<pre class="src"${language ? ` data-language="${escapeHtml(language)}"` : ''}>${escapeHtml(source)}</pre>`,
+        outputs,
+        '</div></section>',
+      ].join('');
+    }
+    return `<section class="cell raw"><pre class="src">${escapeHtml(source)}</pre></section>`;
+  });
+  return `<article class="doc nb">${cells.join('\n')}</article>`;
+}
+
 /** The name the file keeps beside the page: never the page's own name or a canvas manifest's. */
 function keptName(fileName: string, extension: string): string {
   const name = safeFileName(fileName, `original${extension || '.bin'}`);
@@ -245,6 +336,10 @@ export function convertFile(fileName: string, bytes: Buffer): ConvertedFile {
   const text = decodeText(bytes);
   if (text !== null) {
     if (MARKDOWN_EXTENSIONS.has(extension)) return page('text', markdownBody(text));
+    if (extension === '.ipynb') {
+      const notebook = notebookBody(text);
+      if (notebook !== null) return page('text', notebook);
+    }
     if (extension === '.csv') return page('text', tableBody(text, ','));
     if (extension === '.tsv' || extension === '.tab') return page('text', tableBody(text, '\t'));
     return page('text', textBody(text, extension));

@@ -76,6 +76,54 @@ describe('convertFile', () => {
   });
 });
 
+describe('a Jupyter notebook', () => {
+  const ONE_PIXEL_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  const notebook = {
+    nbformat: 4,
+    nbformat_minor: 5,
+    metadata: { language_info: { name: 'python' } },
+    cells: [
+      { cell_type: 'markdown', metadata: {}, source: ['# Load\n', 'Reads **sales**.'] },
+      {
+        cell_type: 'code', execution_count: 3, metadata: {}, source: 'df = load()\ndf.head()',
+        outputs: [
+          { output_type: 'stream', name: 'stdout', text: ['rows: 12\n'] },
+          { output_type: 'display_data', metadata: {}, data: { 'image/png': `${ONE_PIXEL_PNG}\n`, 'text/plain': ['<Figure>'] } },
+          { output_type: 'execute_result', execution_count: 3, metadata: {}, data: { 'text/plain': ['   a  b\n', '0  1  2'] } },
+        ],
+      },
+      {
+        cell_type: 'code', execution_count: 4, metadata: {}, source: ['1 / 0'],
+        outputs: [{ output_type: 'error', ename: 'ZeroDivisionError', evalue: 'division by zero', traceback: ['\u001b[0;31mZeroDivisionError\u001b[0m: division by zero'] }],
+      },
+      { cell_type: 'raw', metadata: {}, source: '<raw & kept>' },
+    ],
+  };
+
+  it('draws Markdown cells, code with its prompt, and each output as Jupyter shows it', () => {
+    const converted = convertFile('analysis.ipynb', Buffer.from(JSON.stringify(notebook)));
+    expect(converted.kind).toBe('text');
+    expect(converted.files[0].path).toBe('analysis.ipynb');
+    const page = pageOf(converted);
+    expect(page).toContain('<h1>Load</h1>');
+    expect(page).toContain('<strong>sales</strong>');
+    expect(page).toContain('<div class="prompt">[3]</div>');
+    expect(page).toContain('data-language="python">df = load()\ndf.head()</pre>');
+    expect(page).toContain('<pre class="out">rows: 12\n</pre>');
+    expect(page).toContain(`<img class="out-img" src="data:image/png;base64,${ONE_PIXEL_PNG}" alt="">`);
+    expect(page).not.toContain('&lt;Figure&gt;');
+    expect(page).toContain('<pre class="out">   a  b\n0  1  2</pre>');
+    expect(page).toContain('<pre class="out err">ZeroDivisionError: division by zero</pre>');
+    expect(page).toContain('&lt;raw &amp; kept&gt;');
+  });
+
+  it('shows a .ipynb that is not a notebook as its text', () => {
+    const page = pageOf(convertFile('broken.ipynb', Buffer.from('{"cells": 3}')));
+    expect(page).toContain('<pre class="text">');
+    expect(page).toContain('&quot;cells&quot;: 3');
+  });
+});
+
 describe('the helpers', () => {
   it('cuts a table at its row limit and says so', () => {
     const rows = Array.from({ length: MAX_TABLE_ROWS + 5 }, (_, index) => `${index}`).join('\n');
