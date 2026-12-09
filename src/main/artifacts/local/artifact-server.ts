@@ -22,10 +22,22 @@ import path from 'node:path';
 import { createChokepointReporter } from '../../analytics/handled-report';
 import { isSafeRelativeFile } from '../../../shared/canvas-manifest';
 import { versionOfFolder, ORIGINAL_FOLDER } from '../../../shared/local-artifacts';
-import { isInsideRoot } from './artifact-fs';
+import { isInsideRoot, type ArtifactReadHandle } from './artifact-fs';
 
 /** Reads one file of one version (or the Original) of a registered artifact; null when it is not there. */
 export type ArtifactFileReader = (version: number | 'original', relativePath: string) => Promise<Buffer | null>;
+
+/**
+ * Opens one file of a registered artifact for ranged reads, at any size; null
+ * when it is not there. With one registered, a large file or a video is sent in
+ * the spans the browser asks for, never read whole.
+ */
+export type ArtifactFileOpener = (version: number | 'original', relativePath: string) => Promise<ArtifactReadHandle | null>;
+
+/** A file at or under this size is read whole, kept in the cache, and sent at once. */
+export const STREAM_THRESHOLD_BYTES = 4 * 1024 * 1024;
+/** The most read from a file for one write to the socket. */
+const STREAM_PIECE_BYTES = 1024 * 1024;
 
 const artifactServerReporter = createChokepointReporter('artifact_server');
 
@@ -182,6 +194,19 @@ const MAX_CACHE_BYTES = 64 * 1024 * 1024;
 
 interface Registration {
   read: ArtifactFileReader;
+  open: ArtifactFileOpener | null;
+}
+
+/** A file sent as the spans asked for, read through its handle. */
+function isStreamed(contentType: string, size: number): boolean {
+  if (contentType.startsWith('text/html')) return false;
+  return contentType.startsWith('video/') || contentType.startsWith('audio/') || size > STREAM_THRESHOLD_BYTES;
+}
+
+/** A validator for a file that can change in place (the Original): its size and its time. */
+export function entityTagOf(size: number, modifiedMs: number | null): string | null {
+  if (modifiedMs === null) return null;
+  return `"${size.toString(16)}-${Math.floor(modifiedMs).toString(16)}"`;
 }
 
 /** What a request path names. Exported for its unit test. */
@@ -304,15 +329,15 @@ export class ArtifactServer {
    * The token for one artifact, the same for the rest of this launch. `key`
    * names the artifact (project, task, artifact); `read` is asked for its files.
    */
-  register(key: string, read: ArtifactFileReader): string {
+  register(key: string, read: ArtifactFileReader, open: ArtifactFileOpener | null = null): string {
     const existing = this.tokensByKey.get(key);
     if (existing) {
-      this.registrations.set(existing, { read });
+      this.registrations.set(existing, { read, open });
       return existing;
     }
     const token = randomBytes(24).toString('hex');
     this.tokensByKey.set(key, token);
-    this.registrations.set(token, { read });
+    this.registrations.set(token, { read, open });
     return token;
   }
 
@@ -417,14 +442,45 @@ export class ArtifactServer {
     // time, here and in the browser, in case it is ever taken again.
     const cacheable = parsed.version !== 'original';
     const cacheKey = `${parsed.token}/${parsed.version}/${parsed.file}`;
+    // A version never changes and its number is never reused, so the browser may keep it.
+    const cacheControl = cacheable ? 'private, max-age=31536000, immutable' : 'no-cache';
+    const contentType = contentTypeOf(parsed.file);
     let bytes = cacheable ? this.cache.get(cacheKey) ?? null : null;
+    let entityTag: string | null = null;
     if (bytes) {
       // Touch: move it to the end of the eviction order.
       this.cache.delete(cacheKey);
       this.cache.set(cacheKey, bytes);
     } else {
       const generation = this.generations.get(parsed.token) ?? 0;
-      bytes = await registration.read(parsed.version, parsed.file);
+      if (registration.open) {
+        const handle = await registration.open(parsed.version, parsed.file);
+        if (!handle) {
+          response.statusCode = 404;
+          response.end();
+          return;
+        }
+        entityTag = cacheable ? null : entityTagOf(handle.size, handle.modifiedMs);
+        if (entityTag && request.headers['if-none-match'] === entityTag) {
+          await handle.close();
+          response.statusCode = 304;
+          response.setHeader('ETag', entityTag);
+          response.setHeader('Cache-Control', cacheControl);
+          response.end();
+          return;
+        }
+        if (isStreamed(contentType, handle.size)) {
+          await this.stream(request, response, handle, { contentType, csp: contentType === 'application/pdf' ? this.pdfCsp : this.fileCsp, cacheControl, entityTag });
+          return;
+        }
+        try {
+          bytes = await handle.read(0, handle.size);
+        } finally {
+          await handle.close();
+        }
+      } else {
+        bytes = await registration.read(parsed.version, parsed.file);
+      }
       // Kept only when no delete or unregister came while the read ran.
       const unchanged = this.registrations.get(parsed.token) === registration && (this.generations.get(parsed.token) ?? 0) === generation;
       if (bytes && cacheable && unchanged) this.remember(cacheKey, bytes);
@@ -434,9 +490,7 @@ export class ArtifactServer {
       response.end();
       return;
     }
-    // A version never changes and its number is never reused, so the browser may keep it.
-    const cacheControl = cacheable ? 'private, max-age=31536000, immutable' : 'no-cache';
-    const contentType = contentTypeOf(parsed.file);
+    if (entityTag) response.setHeader('ETag', entityTag);
     // The cache keeps the file as saved; the reporter is added on the way out.
     if (contentType.startsWith('text/html')) bytes = withBoardHeightReporter(bytes, this.origin);
     // No Cross-Origin-Resource-Policy here: a sandboxed board's opaque origin makes
@@ -474,6 +528,68 @@ export class ArtifactServer {
       return;
     }
     response.end(bytes);
+  }
+
+  /**
+   * Send a file through its handle, one piece at a time, in the span the
+   * browser asked for. A video starts on its first piece and seeks with a new
+   * span, so neither this process nor a host ever reads the file whole. A piece
+   * waits for the socket to drain, and a closed connection (the browser seeking
+   * elsewhere, the view closed) stops the reads.
+   */
+  private async stream(request: IncomingMessage, response: ServerResponse, handle: ArtifactReadHandle, headers: { contentType: string; csp: string; cacheControl: string; entityTag: string | null }): Promise<void> {
+    try {
+      const size = handle.size;
+      response.setHeader('Accept-Ranges', 'bytes');
+      // A range that names a different validator than the file's is answered whole.
+      const ifRange = request.headers['if-range'];
+      const rangeHeader = ifRange && headers.entityTag && ifRange !== headers.entityTag ? undefined : request.headers.range;
+      const range = requestedRange(rangeHeader, size);
+      if (range === 'unsatisfiable') {
+        response.statusCode = 416;
+        response.setHeader('Content-Range', `bytes */${size}`);
+        response.end();
+        return;
+      }
+      const start = range ? range.start : 0;
+      const end = range ? range.end : size - 1;
+      response.statusCode = range ? 206 : 200;
+      if (range) response.setHeader('Content-Range', `bytes ${start}-${end}/${size}`);
+      response.setHeader('Content-Type', headers.contentType);
+      response.setHeader('Content-Length', String(Math.max(0, end - start + 1)));
+      response.setHeader('Content-Security-Policy', headers.csp);
+      response.setHeader('Cache-Control', headers.cacheControl);
+      if (headers.entityTag) response.setHeader('ETag', headers.entityTag);
+      if (request.method === 'HEAD' || size === 0) {
+        response.end();
+        return;
+      }
+      let closed = false;
+      const markClosed = () => { closed = true; };
+      response.once('close', markClosed);
+      let offset = start;
+      while (offset <= end && !closed) {
+        const piece = await handle.read(offset, Math.min(STREAM_PIECE_BYTES, end - offset + 1));
+        if (closed) break;
+        if (piece.length === 0) throw new Error('The file ended before its span.');
+        offset += piece.length;
+        if (!response.write(piece)) await new Promise<void>((resolve) => {
+          const resume = () => { response.off('drain', resume); response.off('close', resume); resolve(); };
+          response.once('drain', resume);
+          response.once('close', resume);
+        });
+      }
+      response.off('close', markClosed);
+      if (!closed) response.end();
+    } catch (error) {
+      // Headers are out, so the browser sees a cut response, which a media element retries with a new span.
+      if (!response.headersSent) throw error;
+      response.destroy();
+      // report-ok: a file read that failed mid-send (a host that dropped, a file removed while playing) ends the response; the next span asks again
+      console.warn('[artifact-server] A streamed file stopped mid-send:', error instanceof Error ? error.name : 'unknown');
+    } finally {
+      await handle.close();
+    }
   }
 }
 

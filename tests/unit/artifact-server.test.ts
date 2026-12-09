@@ -17,9 +17,12 @@ import {
   runningArtifactServer,
   isAllowedHost,
   parseArtifactRequestPath,
+  STREAM_THRESHOLD_BYTES,
   VIEWER_CSP,
   withBoardHeightReporter,
 } from '../../src/main/artifacts/local/artifact-server';
+import { localArtifactFs } from '../../src/main/artifacts/local/artifact-fs';
+import { LocalArtifactStore } from '../../src/main/artifacts/local/local-artifact-store';
 
 const TOKEN = 'a'.repeat(48);
 
@@ -108,14 +111,14 @@ describe('isAllowedHost', () => {
 
 interface Answer { status: number; headers: http.IncomingHttpHeaders; body: string }
 
-function request(port: number, urlPath: string, options: { host?: string; method?: string; range?: string } = {}): Promise<Answer> {
+function request(port: number, urlPath: string, options: { host?: string; method?: string; range?: string; headers?: Record<string, string> } = {}): Promise<Answer> {
   return new Promise((resolve, reject) => {
     const outgoing = http.request({
       host: '127.0.0.1',
       port,
       path: urlPath,
       method: options.method ?? 'GET',
-      headers: { host: options.host ?? `127.0.0.1:${port}`, ...(options.range ? { range: options.range } : {}) },
+      headers: { host: options.host ?? `127.0.0.1:${port}`, ...(options.range ? { range: options.range } : {}), ...options.headers },
     }, (response) => {
       const chunks: Buffer[] = [];
       response.on('data', (chunk: Buffer) => chunks.push(chunk));
@@ -410,5 +413,98 @@ describe('ArtifactServer caching and the viewer', () => {
     } finally {
       viewerFolder = scratch;
     }
+  });
+});
+
+describe('ArtifactServer, a large file copied in and sent in spans', () => {
+  const TASK = 'e6c16486-2e84-4348-85f6-a36480245a20';
+  /** Past the size read whole, so it goes through the handle. Digits, so the body reads as text. */
+  const LARGE = STREAM_THRESHOLD_BYTES + 1234;
+  let server: ArtifactServer;
+  let projectPath: string;
+  let sourceFolder: string;
+  let token: string;
+  const opened: string[] = [];
+
+  beforeAll(async () => {
+    projectPath = fs.mkdtempSync(path.join(os.tmpdir(), 'kng-artifact-stream-'));
+    sourceFolder = fs.mkdtempSync(path.join(os.tmpdir(), 'kng-artifact-source-'));
+    const digits = Buffer.alloc(LARGE);
+    for (let index = 0; index < LARGE; index += 1) digits[index] = 48 + (index % 10);
+    const video = path.join(sourceFolder, 'clip.mp4');
+    const log = path.join(sourceFolder, 'run.log');
+    fs.writeFileSync(video, digits);
+    fs.writeFileSync(log, digits);
+    const store = new LocalArtifactStore(localArtifactFs(projectPath));
+    const artifact = await store.saveOriginal({
+      taskId: TASK,
+      name: 'Clip',
+      kind: 'video',
+      files: [
+        { path: 'clip.mp4', copyFrom: { place: 'local', path: video, size: LARGE } },
+        { path: 'run.log', copyFrom: { place: 'local', path: log, size: LARGE } },
+        { path: 'index.html', bytes: Buffer.from('<p>page</p>') },
+      ],
+    });
+    server = await ArtifactServer.start({ viewerRoot: () => null });
+    token = server.register(
+      `p:${TASK}:${artifact.id}`,
+      () => { throw new Error('a file with an opener is never read whole through the reader'); },
+      (version, file) => {
+        opened.push(file);
+        return store.openFile(TASK, artifact.id, version, file);
+      },
+    );
+  });
+
+  afterAll(() => {
+    server.close();
+    fs.rmSync(projectPath, { recursive: true, force: true, maxRetries: 3 });
+    fs.rmSync(sourceFolder, { recursive: true, force: true, maxRetries: 3 });
+  });
+
+  it('copies a file past every byte limit in whole, and sends a seek the span it asked for', async () => {
+    const seek = await request(server.port, `/a/${token}/original/clip.mp4`, { range: `bytes=${LARGE - 12}-` });
+    expect(seek.status).toBe(206);
+    expect(seek.headers['content-range']).toBe(`bytes ${LARGE - 12}-${LARGE - 1}/${LARGE}`);
+    const lastTwelve = Array.from({ length: 12 }, (_unused, index) => String((LARGE - 12 + index) % 10)).join('');
+    expect(seek.body).toBe(lastTwelve);
+    const middle = await request(server.port, `/a/${token}/original/clip.mp4`, { range: 'bytes=1000005-1000009' });
+    expect(middle.body).toBe('56789');
+    const past = await request(server.port, `/a/${token}/original/clip.mp4`, { range: `bytes=${LARGE}-` });
+    expect(past.status).toBe(416);
+  });
+
+  it('streams a large file of any type whole, with its length, and answers a HEAD with no body', async () => {
+    const whole = await request(server.port, `/a/${token}/original/run.log`);
+    expect(whole.status).toBe(200);
+    expect(whole.headers['accept-ranges']).toBe('bytes');
+    expect(whole.headers['content-length']).toBe(String(LARGE));
+    expect(whole.body.length).toBe(LARGE);
+    expect(whole.body.slice(0, 12)).toBe('012345678901');
+    const head = await request(server.port, `/a/${token}/original/run.log`, { method: 'HEAD' });
+    expect(head.headers['content-length']).toBe(String(LARGE));
+    expect(head.body).toBe('');
+  });
+
+  it('tags the Original by its size and time, and answers an unchanged one with 304', async () => {
+    const first = await request(server.port, `/a/${token}/original/clip.mp4`, { range: 'bytes=0-1' });
+    const tag = first.headers.etag;
+    expect(typeof tag).toBe('string');
+    expect(first.headers['cache-control']).toBe('no-cache');
+    const again = await request(server.port, `/a/${token}/original/clip.mp4`, { headers: { 'if-none-match': String(tag) } });
+    expect(again.status).toBe(304);
+    expect(again.body).toBe('');
+    // A range taken against another copy of the file is answered whole.
+    const stale = await request(server.port, `/a/${token}/original/clip.mp4`, { range: 'bytes=0-1', headers: { 'if-range': '"0-0"' } });
+    expect(stale.status).toBe(200);
+  });
+
+  it('still reads a page whole, through its handle, to add the height reporter', async () => {
+    const page = await request(server.port, `/a/${token}/original/index.html`);
+    expect(page.status).toBe(200);
+    expect(page.body).toBe(served('<p>page</p>', server.origin));
+    expect(opened).toContain('index.html');
+    expect((await request(server.port, `/a/${token}/original/missing.mp4`)).status).toBe(404);
   });
 });

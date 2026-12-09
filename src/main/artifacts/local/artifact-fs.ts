@@ -9,7 +9,7 @@
  * a host. Callers build paths through `join`, never by hand.
  */
 
-import fs from 'node:fs/promises';
+import fs, { type FileHandle } from 'node:fs/promises';
 import type { Dirent, Stats } from 'node:fs';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
@@ -22,6 +22,27 @@ export interface ArtifactDirEntry {
   isDirectory: boolean;
 }
 
+/**
+ * A file a save copies from where it already is, never loaded whole: a dropped
+ * video, or a file too large to draw that is kept beside its card. `place` is the
+ * machine `path` names, so a host store can copy a file already on the host in place.
+ */
+export interface ArtifactCopySource {
+  place: ValueLocation;
+  path: string;
+  size: number;
+}
+
+/** A file opened for reads of any span, so a large one is served a piece at a time. */
+export interface ArtifactReadHandle {
+  size: number;
+  /** When it was last written, or null where that is not known (a host). */
+  modifiedMs: number | null;
+  /** Up to `length` bytes from `start`. Shorter only at the end of the file. */
+  read(start: number, length: number): Promise<Buffer>;
+  close(): Promise<void>;
+}
+
 export interface ArtifactFs {
   location: ValueLocation;
   /** `<project>/.kangentic/artifacts` on the machine the files live on. */
@@ -29,8 +50,16 @@ export interface ArtifactFs {
   join(...parts: string[]): string;
   /** A file's bytes, or null when it is not there. Refuses a file past `maxBytes`. */
   readFile(filePath: string, maxBytes: number): Promise<Buffer | null>;
+  /** A file opened for ranged reads, or null when it is not there. */
+  openRead(filePath: string): Promise<ArtifactReadHandle | null>;
   /** Write a file whole, making its folders. A reader never sees half of it. */
   writeFile(filePath: string, bytes: Buffer): Promise<void>;
+  /**
+   * Copy a file in without holding it in memory, making its folders. A reader never
+   * sees half of it. Returns the bytes written. A source on a machine this store
+   * cannot reach is refused.
+   */
+  copyIn(filePath: string, source: ArtifactCopySource): Promise<number>;
   /** A folder's entries, or null when it is not there. */
   listDir(folderPath: string): Promise<ArtifactDirEntry[] | null>;
   /** Bytes under a folder, links not followed. 0 when it is not there. */
@@ -133,48 +162,100 @@ export function localArtifactFs(projectPath: string): ArtifactFs {
     return sizes.reduce((total, size) => total + size, 0);
   };
 
+  /**
+   * A plain file inside the artifacts folder, or null. lstat sees only the last
+   * name. A link in a folder above it (a person can make one in here) would lead
+   * out of the artifacts folder, so the real path is checked too.
+   */
+  const plainFileInside = async (filePath: string): Promise<Stats | null> => {
+    guard(filePath);
+    let stat: Stats;
+    try {
+      stat = await fs.lstat(filePath);
+    } catch (error) {
+      if (isMissing(error)) return null;
+      throw error;
+    }
+    if (!stat.isFile()) return null;
+    let realRoot: string;
+    let realFile: string;
+    try {
+      [realRoot, realFile] = await Promise.all([fs.realpath(root), fs.realpath(filePath)]);
+    } catch (error) {
+      // Removed between the lstat and here, as a delete running beside the read does.
+      if (isMissing(error)) return null;
+      throw error;
+    }
+    return isInsideRoot(realRoot, realFile) ? stat : null;
+  };
+
+  /** Write through a `.tmp` beside the target, then rename it in, so a reader never sees half a file. */
+  const writeThroughStaging = async (filePath: string, write: (staging: string) => Promise<void>): Promise<void> => {
+    guard(filePath);
+    await guardRealParent(filePath);
+    await fs.mkdir(path.dirname(filePath), { recursive: true });
+    const staging = `${filePath}.${randomBytes(4).toString('hex')}.tmp`;
+    try {
+      await write(staging);
+      // Windows refuses a rename for a moment while antivirus or the indexer holds the new file.
+      await retryTransient(() => fs.rename(staging, filePath));
+    } catch (error) {
+      await fs.rm(staging, { force: true }).catch(() => undefined); // report-ok: the write's own error is thrown next, and a stray .tmp is cleared with its folder
+      throw error;
+    }
+  };
+
   return {
     location: 'local',
     root,
     join: (...parts) => path.join(...parts),
     async readFile(filePath, maxBytes) {
-      guard(filePath);
-      let stat: Stats;
-      try {
-        stat = await fs.lstat(filePath);
-      } catch (error) {
-        if (isMissing(error)) return null;
-        throw error;
-      }
-      if (!stat.isFile()) return null;
-      // lstat sees only the last name. A link in a folder above it (a person can make
-      // one in here) would lead out of the artifacts folder, so the real path is checked too.
-      let realRoot: string;
-      let realFile: string;
-      try {
-        [realRoot, realFile] = await Promise.all([fs.realpath(root), fs.realpath(filePath)]);
-      } catch (error) {
-        // Removed between the lstat and here, as a delete running beside the read does.
-        if (isMissing(error)) return null;
-        throw error;
-      }
-      if (!isInsideRoot(realRoot, realFile)) return null;
+      const stat = await plainFileInside(filePath);
+      if (!stat) return null;
       if (stat.size > maxBytes) throw new Error(`${path.basename(filePath)} is ${stat.size} bytes, over the ${maxBytes}-byte limit.`);
       return fs.readFile(filePath);
     },
-    async writeFile(filePath, bytes) {
-      guard(filePath);
-      await guardRealParent(filePath);
-      await fs.mkdir(path.dirname(filePath), { recursive: true });
-      const staging = `${filePath}.${randomBytes(4).toString('hex')}.tmp`;
+    async openRead(filePath) {
+      if (!(await plainFileInside(filePath))) return null;
+      let handle: FileHandle;
       try {
-        await fs.writeFile(staging, bytes);
-        // Windows refuses a rename for a moment while antivirus or the indexer holds the new file.
-        await retryTransient(() => fs.rename(staging, filePath));
+        handle = await fs.open(filePath, 'r');
       } catch (error) {
-        await fs.rm(staging, { force: true }).catch(() => undefined); // report-ok: the write's own error is thrown next, and a stray .tmp is cleared with its folder
+        if (isMissing(error)) return null;
         throw error;
       }
+      // The size and time of what was opened: a rename over the path after this does not change them.
+      const opened = await handle.stat();
+      return {
+        size: opened.size,
+        modifiedMs: opened.mtimeMs,
+        async read(start, length) {
+          const span = Math.max(0, Math.min(length, opened.size - start));
+          const buffer = Buffer.allocUnsafe(span);
+          let filled = 0;
+          while (filled < span) {
+            const { bytesRead } = await handle.read(buffer, filled, span - filled, start + filled);
+            if (bytesRead === 0) break;
+            filled += bytesRead;
+          }
+          return filled === span ? buffer : buffer.subarray(0, filled);
+        },
+        close: () => handle.close(),
+      };
+    },
+    async writeFile(filePath, bytes) {
+      await writeThroughStaging(filePath, (staging) => fs.writeFile(staging, bytes));
+    },
+    async copyIn(filePath, source) {
+      if (source.place !== 'local') throw new Error('A file on a host cannot be copied into a project on this computer.');
+      let written = 0;
+      await writeThroughStaging(filePath, async (staging) => {
+        // The system's own copy: no bytes pass through this process, and a file system
+        // that clones (APFS, ReFS, Btrfs) does it at once.
+        await fs.copyFile(source.path, staging);
+        written = (await fs.lstat(staging)).size;
+      });
+      return written;
     },
     async listDir(folderPath) {
       guard(folderPath);

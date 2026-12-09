@@ -16,7 +16,7 @@ import { RefusalError } from '../../../shared/refusal';
 import { isArtifactTaskId, isLocalArtifactId, versionsBefore } from '../../../shared/local-artifacts';
 import type { ArtifactSendResult, LocalArtifact, LocalArtifactUrls, LocalArtifactsChangedEvent } from '../../../shared/types';
 import { sendArtifactMessage } from '../../artifacts/local/artifact-delivery';
-import { linkKind, originalFromAnyLink, originalFromFile, type OriginalInput } from '../../artifacts/local/artifact-originals';
+import { linkKind, originalFromAnyLink, originalFromFile, originalFromPath, type OriginalInput } from '../../artifacts/local/artifact-originals';
 import { designAgentSessionFor } from '../../artifacts/design-agent';
 import { getProjectDb } from '../../db/database';
 import { TaskRepository } from '../../db/repositories/task-repository';
@@ -100,6 +100,7 @@ export function registerLocalArtifactHandlers(context: IpcContext): void {
     const token = server.register(
       serverKey(scope.projectId, scope.taskId, validArtifactId),
       (version, file) => artifactStoreFor(scope.place).readFile(scope.taskId, validArtifactId, version, file),
+      (version, file) => artifactStoreFor(scope.place).openFile(scope.taskId, validArtifactId, version, file),
     );
     return { viewerUrl: server.viewerUrl({ a: token }) };
   });
@@ -158,7 +159,9 @@ export function registerLocalArtifactHandlers(context: IpcContext): void {
   ipcMain.handle(IPC.ARTIFACTS_IMPORT_FILE, async (_event, taskId: unknown, input: unknown, projectId: unknown): Promise<LocalArtifact> => {
     const scope = scopeOf(context, projectId, taskId);
     const file = typeof input === 'object' && input !== null ? input as Record<string, unknown> : {};
-    const original = originalFromFile(file.fileName, file.dataBase64);
+    const original = typeof file.sourcePath === 'string'
+      ? await originalFromPath(file.fileName, file.sourcePath)
+      : originalFromFile(file.fileName, file.dataBase64);
     return saveOriginalOf(context, scope, original);
   });
 
@@ -212,8 +215,11 @@ export function registerLocalArtifactHandlers(context: IpcContext): void {
 
 /** A new artifact from what the person brought, then the index, the board and the open view. */
 async function saveOriginalOf(context: IpcContext, scope: Scope, original: OriginalInput): Promise<LocalArtifact> {
+  // The copy runs before the task's lock: a large file can take minutes, or longer to
+  // a host, and the task's moves and saves must not wait for it.
+  const staged = await scope.store.stageOriginal({ taskId: scope.taskId, ...original });
   return withTaskLock(scope.taskId, async () => {
-    const artifact = await scope.store.saveOriginal({ taskId: scope.taskId, ...original });
+    const artifact = await scope.store.commitOriginal(staged);
     await afterChange(context, scope, artifact.id);
     return artifact;
   });

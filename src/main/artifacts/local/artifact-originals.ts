@@ -16,6 +16,7 @@
  * nothing off the loopback origin.
  */
 
+import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { WebContents, WebFrameMain } from 'electron';
 import { RefusalError } from '../../../shared/refusal';
@@ -25,7 +26,7 @@ import type { ArtifactFileInput } from './local-artifact-store';
 import { DEFAULT_LANE_WIDTH, withSnapshotPage } from '../../browser/browser-lane-manager';
 import { CANVAS_MANIFEST_FILE, MAX_BOARD_TITLE_LENGTH, PAGE_ENTRY_FILE } from '../../../shared/canvas-manifest';
 import { escapeHtml, wrapperPage } from './file-originals';
-import { convertFileReporting } from './convert-file-reporting';
+import { convertFileAtReporting, convertFileReporting } from './convert-file-reporting';
 
 /** What `saveOriginal` takes, less the task. */
 export interface OriginalInput {
@@ -54,7 +55,35 @@ function linkBoardManifest(title: string): ArtifactFileInput {
   return { path: CANVAS_MANIFEST_FILE, bytes: Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`, 'utf8') };
 }
 
-/** A dropped file as an Original, of any type (#1370 [42]): the file as given, and a page that shows it. */
+/**
+ * A dropped file on this computer as an Original, of any type and size (#1370
+ * [42]): copied from where it is, never read whole, with a page that shows it.
+ * The path is the one Electron gave the renderer for the dropped file.
+ */
+export async function originalFromPath(fileName: unknown, sourcePath: unknown): Promise<OriginalInput> {
+  if (typeof sourcePath !== 'string' || !path.isAbsolute(sourcePath)) throw new RefusalError('That file could not be read.');
+  let size: number;
+  try {
+    const stat = await fs.stat(sourcePath);
+    if (!stat.isFile()) throw new RefusalError('That is not a file.');
+    size = stat.size;
+  } catch (error) {
+    if (error instanceof RefusalError) throw error;
+    // report-ok: a dropped file moved or deleted since the drop is the person's own, refused with a sentence
+    throw new RefusalError('That file could not be read.');
+  }
+  if (size === 0) throw new RefusalError('That file is empty.');
+  const shownName = typeof fileName === 'string' && fileName.length > 0 ? fileName : path.basename(sourcePath);
+  const name = cleanArtifactName(path.basename(shownName, path.extname(shownName))) ?? 'Original';
+  const converted = await convertFileAtReporting({
+    fileName: shownName,
+    copyFrom: { place: 'local', path: sourcePath, size },
+    readBytes: () => fs.readFile(sourcePath),
+  });
+  return { name, ...converted };
+}
+
+/** A dropped file with no place on disk, as an Original: its bytes came with it, so it holds what one file in memory may. */
 export function originalFromFile(fileName: unknown, dataBase64: unknown): OriginalInput {
   if (typeof fileName !== 'string' || typeof dataBase64 !== 'string') throw new RefusalError('That file could not be read.');
   const bytes = Buffer.from(dataBase64, 'base64');

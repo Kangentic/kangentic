@@ -44,12 +44,22 @@ import type {
   LocalArtifactVersion,
 } from '../../../shared/types';
 import { RefusalError } from '../../../shared/refusal';
-import { mapInBatches, stagingName, type ArtifactFs } from './artifact-fs';
+import { mapInBatches, stagingName, type ArtifactCopySource, type ArtifactFs, type ArtifactReadHandle } from './artifact-fs';
 
-/** One file of a save, by its path inside the version folder. */
-export interface ArtifactFileInput {
-  path: string;
-  bytes: Buffer;
+export type { ArtifactCopySource, ArtifactReadHandle };
+
+/**
+ * One file of a save, by its path inside the version folder: bytes made here, or
+ * a file copied from where it is. Only bytes count toward the size limits, since
+ * they are held in memory. A copied file has none: it is the person's own file,
+ * on their own disk, and never passes through this process whole.
+ */
+export type ArtifactFileInput =
+  | { path: string; bytes: Buffer }
+  | { path: string; copyFrom: ArtifactCopySource };
+
+export function inputBytes(file: ArtifactFileInput): number {
+  return 'bytes' in file ? file.bytes.length : file.copyFrom.size;
 }
 
 /**
@@ -68,6 +78,38 @@ const RECORD_MAX_BYTES = 1024 * 1024;
 const IO_CONCURRENCY = 8;
 /** The turn key a task's new artifacts share. Not an artifact id, so it never meets one's chain. */
 const CREATE_TURN = '+create';
+
+/**
+ * Staging folders a save is still filling, outside any turn. A sweep of unfinished
+ * saves leaves them alone. A quit forgets them, and the next sweep clears them.
+ */
+const stagingInFlight = new Map<string, string>();
+const STAGING_FOLDER = /^\..*\.staging-[0-9a-f]+$/;
+
+/** Files a save wrote into a staging folder, not yet renamed into place. */
+interface StagedFolder {
+  taskId: string;
+  path: string;
+  bytes: number;
+  /** The task's delete count when the copy began; a delete since took the copy with it. */
+  deletes: number;
+}
+
+/**
+ * How many times each task's folder was deleted in this run. A save copies its
+ * files before its turn, so a task delete can run between the copy and the
+ * rename; the save then finds the count moved and is refused, never putting the
+ * deleted folder back.
+ */
+const taskDeleteCounts = new Map<string, number>();
+
+/** A new artifact's Original, copied in and waiting for `commitOriginal`. */
+export interface StagedOriginal {
+  readonly input: SaveOriginalInput;
+  readonly name: string;
+  readonly artifactId: string;
+  readonly staged: StagedFolder | null;
+}
 
 const writeChains = new Map<string, Promise<unknown>>();
 /** Writes of each task still running, which a task delete waits for. */
@@ -171,6 +213,7 @@ function checkFileInputs(files: readonly ArtifactFileInput[]): Set<string> {
     if (foldedNames.has(folded)) throw new LocalArtifactRefusal(`"${file.path}" is in the save twice (names that differ only in case are one file on Windows and macOS).`);
     foldedNames.add(folded);
     names.add(file.path);
+    if (!('bytes' in file)) continue;
     if (file.bytes.length > MAX_ARTIFACT_FILE_BYTES) {
       throw new LocalArtifactRefusal(`"${file.path}" is ${file.bytes.length} bytes; one file holds at most ${MAX_ARTIFACT_FILE_BYTES}.`);
     }
@@ -188,6 +231,7 @@ export function checkVersionFiles(files: readonly ArtifactFileInput[]): LocalArt
   const names = checkFileInputs(files);
   const manifestFile = files.find((file) => file.path === CANVAS_MANIFEST_FILE);
   if (manifestFile) {
+    if (!('bytes' in manifestFile)) throw new LocalArtifactRefusal(`${CANVAS_MANIFEST_FILE} is too large to be a canvas manifest.`);
     const parsed = parseCanvasManifest(manifestFile.bytes.toString('utf8'));
     if ('error' in parsed) throw new LocalArtifactRefusal(parsed.error);
     const missing = parsed.manifest.boards.filter((board) => !names.has(board.file)).map((board) => board.file);
@@ -265,7 +309,24 @@ export class LocalArtifactStore {
     // The records are read a few at a time: on a remote host each one is a round trip.
     const records = await mapInBatches(artifactIds, IO_CONCURRENCY, (artifactId) => this.get(taskId, artifactId));
     const artifacts = records.filter((artifact): artifact is LocalArtifact => artifact !== null);
+    const unrecorded = artifactIds.filter((_artifactId, index) => records[index] === null);
+    for (const artifactId of unrecorded) await this.removeAbandonedArtifact(taskId, artifactId);
     return artifacts.sort((left, right) => left.createdAt.localeCompare(right.createdAt));
+  }
+
+  /**
+   * A folder with no record that holds nothing but the staging of a save no
+   * longer running: a new artifact whose copy was cut off by a quit. Anything else
+   * in it (a version, an Original) keeps the folder, since a torn record must not
+   * cost the files beside it.
+   */
+  private async removeAbandonedArtifact(taskId: string, artifactId: string): Promise<void> {
+    const folder = this.artifactFolder(taskId, artifactId);
+    const entries = await this.fileSystem.listDir(folder);
+    if (!entries) return;
+    // A save still filling a staging folder here keeps the folder, even before its first file lands.
+    if ([...stagingInFlight.values()].includes(folder)) return;
+    if (entries.every((entry) => entry.isDirectory && STAGING_FOLDER.test(entry.name))) await this.fileSystem.removeTree(folder);
   }
 
   /** A file of a version or of the Original, or null when it is not there. */
@@ -275,22 +336,86 @@ export class LocalArtifactStore {
     return this.fileSystem.readFile(this.fileSystem.join(folder, ...relativePath.split('/')), MAX_ARTIFACT_FILE_BYTES);
   }
 
+  /** A file of a version or of the Original opened for ranged reads, at any size, or null when it is not there. */
+  async openFile(taskId: string, artifactId: string, version: number | 'original', relativePath: string): Promise<ArtifactReadHandle | null> {
+    if (!isSafeRelativeFile(relativePath)) return null;
+    const folder = this.contentFolder(taskId, artifactId, version);
+    return this.fileSystem.openRead(this.fileSystem.join(folder, ...relativePath.split('/')));
+  }
+
   private async writeRecord(artifact: LocalArtifact): Promise<void> {
     await this.fileSystem.writeFile(this.recordPath(artifact.taskId, artifact.id), Buffer.from(`${JSON.stringify(artifact, null, 2)}\n`, 'utf8'));
+  }
+
+  private async writeInput(folder: string, file: ArtifactFileInput): Promise<number> {
+    const target = this.fileSystem.join(folder, ...file.path.split('/'));
+    if ('copyFrom' in file) return this.fileSystem.copyIn(target, file.copyFrom);
+    await this.fileSystem.writeFile(target, file.bytes);
+    return file.bytes.length;
   }
 
   /** Write `files` into a staging folder beside `target`, then rename it in whole. Returns its bytes. */
   private async writeFolder(parent: string, target: string, files: readonly ArtifactFileInput[]): Promise<number> {
     const staging = this.fileSystem.join(parent, stagingName(target));
     try {
-      await mapInBatches(files, IO_CONCURRENCY, (file) => this.fileSystem.writeFile(this.fileSystem.join(staging, ...file.path.split('/')), file.bytes));
+      const sizes = await mapInBatches(files, IO_CONCURRENCY, (file) => this.writeInput(staging, file));
       await this.fileSystem.removeTree(this.fileSystem.join(parent, target));
       await this.fileSystem.renameFolder(staging, this.fileSystem.join(parent, target));
-      return files.reduce((total, file) => total + file.bytes.length, 0);
+      return sizes.reduce((total, size) => total + size, 0);
     } catch (error) {
       await this.fileSystem.removeTree(staging).catch(() => undefined); // report-ok: the write's own error is thrown next
       throw error;
     }
+  }
+
+  /**
+   * Write `files` into a new staging folder in `parent`, before the save takes its
+   * turn, so a long copy (a video, a file sent to a host) never holds up the task's
+   * other saves. It runs in a turn of its own, which a task delete still waits for.
+   */
+  private async stageFolder(taskId: string, parent: string, files: readonly ArtifactFileInput[], before?: () => Promise<void>): Promise<StagedFolder> {
+    const staging = this.fileSystem.join(parent, stagingName('save'));
+    stagingInFlight.set(staging, parent);
+    let deletes = 0;
+    try {
+      const sizes = await inTurn(taskId, `+stage:${staging}`, async () => {
+        // In the turn, so it runs after a task delete asked for first, and a delete asked for later waits for the copy.
+        await before?.();
+        deletes = taskDeleteCounts.get(taskId) ?? 0;
+        return mapInBatches(files, IO_CONCURRENCY, (file) => this.writeInput(staging, file));
+      });
+      return { taskId, path: staging, bytes: sizes.reduce((total, size) => total + size, 0), deletes };
+    } catch (error) {
+      await this.discardStaged({ taskId, path: staging, bytes: 0, deletes });
+      throw error;
+    }
+  }
+
+  /** Rename a staged folder in as `target`, inside the save's turn. */
+  private async placeStaged(staged: StagedFolder, parent: string, target: string): Promise<void> {
+    if ((taskDeleteCounts.get(staged.taskId) ?? 0) !== staged.deletes) {
+      throw new LocalArtifactRefusal('This task was deleted while the files were being saved.');
+    }
+    const destination = this.fileSystem.join(parent, target);
+    await this.fileSystem.removeTree(destination);
+    await this.fileSystem.renameFolder(staged.path, destination);
+    stagingInFlight.delete(staged.path);
+  }
+
+  private async discardStaged(staged: StagedFolder): Promise<void> {
+    try {
+      await this.fileSystem.removeTree(staged.path);
+    } catch { // report-ok: the save's own error is what its caller receives; the next sweep clears what this left
+    } finally {
+      stagingInFlight.delete(staged.path);
+    }
+  }
+
+  /** A new artifact's folder after a save of it failed: what it held is the failed save's alone. */
+  private async discardNewArtifact(taskId: string, artifactId: string, staged: StagedFolder | null): Promise<void> {
+    if (staged) await this.discardStaged(staged);
+    // report-ok: the save's own error is what its caller receives; a folder left with no record is swept by the next list
+    await this.fileSystem.removeTree(this.artifactFolder(taskId, artifactId)).catch(() => undefined);
   }
 
   /** Version folders on disk the record does not list: saves that never finished. */
@@ -301,7 +426,8 @@ export class LocalArtifactStore {
     const recorded = new Set(artifact.versions.map((version) => version.number));
     for (const entry of entries) {
       const number = versionOfFolder(entry.name);
-      const unfinished = (number !== null && !recorded.has(number)) || /^\..*\.staging-[0-9a-f]+$/.test(entry.name);
+      const staging = this.fileSystem.join(folder, entry.name);
+      const unfinished = (number !== null && !recorded.has(number)) || (STAGING_FOLDER.test(entry.name) && !stagingInFlight.has(staging));
       if (entry.isDirectory && unfinished) await this.fileSystem.removeTree(this.fileSystem.join(folder, entry.name));
     }
   }
@@ -324,12 +450,14 @@ export class LocalArtifactStore {
     if (input.artifactId === undefined) {
       if (name === null) throw new LocalArtifactRefusal('A new artifact needs a name.');
       const artifactId = newArtifactId();
+      const folder = this.artifactFolder(input.taskId, artifactId);
+      const staged = await this.stageFolder(input.taskId, folder, input.files);
       // One task's creates share one turn, so the count read here is still true at
       // the write, and a task delete never runs between them.
       return inTurn(input.taskId, CREATE_TURN, async () => {
         await this.refuseWhenFull(input.taskId, ' Save a new version of one of them, or ask the owner to delete one.');
-        const folder = this.artifactFolder(input.taskId, artifactId);
-        const bytes = await this.writeFolder(folder, versionFolder(1), input.files);
+        await this.placeStaged(staged, folder, versionFolder(1));
+        const bytes = staged.bytes;
         const savedAt = now();
         const artifact: LocalArtifact = {
           id: artifactId,
@@ -344,18 +472,27 @@ export class LocalArtifactStore {
         };
         await this.writeRecord(artifact);
         return { artifact, version: 1, created: true };
+      }).catch(async (error: unknown) => {
+        await this.discardNewArtifact(input.taskId, artifactId, staged);
+        throw error;
       });
     }
 
     const artifactId = input.artifactId;
+    const missing = () => new LocalArtifactRefusal(`This task has no artifact ${artifactId}. kangentic_artifact_list names its artifacts; omit artifactId to make a new one.`);
+    const folder = this.artifactFolder(input.taskId, artifactId);
+    // Checked before the copy, so a wrong id never makes a folder; checked again in the turn.
+    const staged = await this.stageFolder(input.taskId, folder, input.files, async () => {
+      if (!(await this.get(input.taskId, artifactId))) throw missing();
+    });
     return inTurn(input.taskId, artifactId, async () => {
       const current = await this.get(input.taskId, artifactId);
-      if (!current) throw new LocalArtifactRefusal(`This task has no artifact ${artifactId}. kangentic_artifact_list names its artifacts; omit artifactId to make a new one.`);
+      if (!current) throw missing();
       await this.removeUnrecordedVersions(current);
       const number = current.nextVersion;
       if (!isVersionNumber(number)) throw new LocalArtifactRefusal('This artifact has had as many versions as one may. Save a new artifact instead.');
-      const folder = this.artifactFolder(input.taskId, artifactId);
-      const bytes = await this.writeFolder(folder, versionFolder(number), input.files);
+      await this.placeStaged(staged, folder, versionFolder(number));
+      const bytes = staged.bytes;
       const savedAt = now();
       const artifact: LocalArtifact = {
         ...current,
@@ -367,20 +504,43 @@ export class LocalArtifactStore {
       };
       await this.writeRecord(artifact);
       return { artifact, version: number, created: false };
+    }).catch(async (error: unknown) => {
+      await this.discardStaged(staged);
+      throw error;
     });
   }
 
   /** Start an artifact from what a person brought: a file, or a link saved as a page. */
   async saveOriginal(input: SaveOriginalInput): Promise<LocalArtifact> {
+    return this.commitOriginal(await this.stageOriginal(input));
+  }
+
+  /**
+   * Copy a new Original's files in, before any lock or turn: a large file can take
+   * minutes to copy, or to send to a host, and nothing else of the task waits on it.
+   * `commitOriginal` makes it an artifact; `discardOriginal` throws it away.
+   */
+  async stageOriginal(input: SaveOriginalInput): Promise<StagedOriginal> {
     checkIds(input.taskId);
     const name = cleanArtifactName(input.name);
     if (name === null) throw new LocalArtifactRefusal('The name is empty.');
     checkFileInputs(input.files);
     const artifactId = newArtifactId();
+    const staged = input.files.length > 0 ? await this.stageFolder(input.taskId, this.artifactFolder(input.taskId, artifactId), input.files) : null;
+    return { input, name, artifactId, staged };
+  }
+
+  async discardOriginal(staged: StagedOriginal): Promise<void> {
+    await this.discardNewArtifact(staged.input.taskId, staged.artifactId, staged.staged);
+  }
+
+  async commitOriginal(stagedOriginal: StagedOriginal): Promise<LocalArtifact> {
+    const { input, name, artifactId, staged } = stagedOriginal;
     return inTurn(input.taskId, CREATE_TURN, async () => {
       await this.refuseWhenFull(input.taskId, '');
       const folder = this.artifactFolder(input.taskId, artifactId);
-      const bytes = input.files.length > 0 ? await this.writeFolder(folder, ORIGINAL_FOLDER, input.files) : 0;
+      if (staged) await this.placeStaged(staged, folder, ORIGINAL_FOLDER);
+      const bytes = staged?.bytes ?? 0;
       const savedAt = now();
       const artifact: LocalArtifact = {
         id: artifactId,
@@ -403,6 +563,9 @@ export class LocalArtifactStore {
       };
       await this.writeRecord(artifact);
       return artifact;
+    }).catch(async (error: unknown) => {
+      await this.discardNewArtifact(input.taskId, artifactId, staged);
+      throw error;
     });
   }
 
@@ -465,7 +628,10 @@ export class LocalArtifactStore {
   async deleteTask(taskId: string): Promise<void> {
     checkIds(taskId);
     const started = [...(taskWrites.get(taskId) ?? []), taskDeletes.get(taskId) ?? Promise.resolve()];
-    const run = Promise.allSettled(started).then(() => this.fileSystem.removeTree(this.taskFolder(taskId)));
+    const run = Promise.allSettled(started).then(() => {
+      taskDeleteCounts.set(taskId, (taskDeleteCounts.get(taskId) ?? 0) + 1);
+      return this.fileSystem.removeTree(this.taskFolder(taskId));
+    });
     // report-ok: only the delete's end is kept for later writes to wait on; this method's caller receives the error itself.
     const settled = run.then(() => undefined, () => undefined);
     taskDeletes.set(taskId, settled);

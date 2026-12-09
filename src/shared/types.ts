@@ -1060,11 +1060,15 @@ export interface ArtifactSendResult {
   sessionId: string | null;
 }
 
-/** A file dropped on the Artifacts view, brought in as a new artifact's Original. */
-export interface ArtifactImportFileInput {
-  fileName: string;
-  dataBase64: string;
-}
+/**
+ * A file dropped on the Artifacts view, brought in as a new artifact's Original.
+ * A file with a place on disk is copied from there, at any size. A file with
+ * none (dragged from a web page) carries its bytes, within the size one file
+ * holds in memory.
+ */
+export type ArtifactImportFileInput =
+  | { fileName: string; sourcePath: string }
+  | { fileName: string; dataBase64: string };
 
 /** How the Artifacts view sits in the task window: over the body, or beside the terminal. */
 export type ArtifactsViewMode = 'full' | 'split';

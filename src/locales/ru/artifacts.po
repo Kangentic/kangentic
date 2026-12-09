@@ -12,6 +12,10 @@ msgstr ""
 msgid "{count, plural, one {# artifact} other {# artifacts}}"
 msgstr "{count, plural, one {# артефакт} few {# артефакта} many {# артефактов} other {# артефакта}}"
 
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "A file not saved on this computer can be at most {limit}. Save it, then drop it from its folder."
+msgstr ""
+
 #: src/renderer/components/artifacts/ArtifactsField.tsx
 #, fuzzy
 msgid "A task keeps at most {limit} artifacts. Remove one to add another."
