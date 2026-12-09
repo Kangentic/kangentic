@@ -393,11 +393,21 @@ function isUnexplainedFolderRefusal(attempt: GitRemovalAttempt): boolean {
  * `holders: none` is no evidence against a kept process: the holder scan reads
  * command lines, and a process holding the folder only as its working directory
  * cannot be seen on Windows.
+ *
+ * Two more fixed values say what the holder count cannot. `holder_tree` is
+ * whether a holder it names is Kangentic's own (`kangentic`, a descendant of
+ * the main process), only outside the app (`outside`), or none was named
+ * (`none`); it is part of the shape, so a run reports each. `reaped` is whether
+ * this attempt's reap ended a process (`some` or `none`), one occurrence's fact
+ * kept out of the latch key. Never a holder's name or command line: those stay
+ * in the local `[WORKTREE] remove finished` line.
  */
 function reportWorktreeRemovalFailure(input: {
   profile: WorktreeRemovalProfile;
   timedOut: boolean;
   holders: boolean;
+  holderTree: HolderTree;
+  reapedAny: boolean;
   attempt: GitRemovalAttempt;
   caller: WorktreeRemovalCaller;
   reapLeftRunning: boolean;
@@ -429,18 +439,36 @@ function reportWorktreeRemovalFailure(input: {
       profile: input.profile,
       timed_out: String(input.timedOut),
       holders: input.holders ? 'some' : 'none',
+      holder_tree: input.holderTree,
       refused: String(input.attempt.refused === true),
       caller: input.caller,
       path_class: input.attempt.pathClass ?? 'none',
       syscall: input.attempt.syscall ?? 'none',
       platform: process.platform,
     },
-    // How long the folder has stayed since the Done move, for the last scheduled retry. One
-    // occurrence's fact, so it stays out of the latch key.
-    ...(input.caller === 'done_retry_final' && input.stayedForMs !== undefined
-      ? { detailTags: { stayed_for: stayedForBucket(input.stayedForMs) } }
-      : {}),
+    // Whether this attempt's reap ended a process, and how long the folder has stayed since
+    // the Done move for the last scheduled retry. One occurrence's facts, so they stay out of
+    // the latch key.
+    detailTags: {
+      reaped: input.reapedAny ? 'some' : 'none',
+      ...(input.caller === 'done_retry_final' && input.stayedForMs !== undefined
+        ? { stayed_for: stayedForBucket(input.stayedForMs) }
+        : {}),
+    },
   });
+}
+
+/** Whether a named holder is Kangentic's own, as the closed `holder_tree` tag. */
+type HolderTree = 'kangentic' | 'outside' | 'none';
+
+/** One holder's side, shared by the tag and the local log line so the two cannot drift. */
+function holderTreeLabel(holder: WorktreeHolder): Exclude<HolderTree, 'none'> {
+  return holder.fromKangentic ? 'kangentic' : 'outside';
+}
+
+function holderTreeOf(holders: readonly WorktreeHolder[]): HolderTree {
+  if (holders.length === 0) return 'none';
+  return holders.some((holder) => holderTreeLabel(holder) === 'kangentic') ? 'kangentic' : 'outside';
 }
 
 /**
@@ -649,7 +677,7 @@ function gitTimeoutWithin(timeoutMs: number, deadline: number | undefined): numb
 function formatHolderLog(holders: readonly WorktreeHolder[]): string {
   if (holders.length === 0) return ' holders=none';
   const described = holders
-    .map((holder) => `pid=${holder.pid} cmd=${holder.commandLine.slice(0, 200)}`)
+    .map((holder) => `pid=${holder.pid} tree=${holderTreeLabel(holder)} cmd=${holder.commandLine.slice(0, 200)}`)
     .join(' | ');
   return ` holders=${holders.length} ${described}`;
 }
@@ -2007,6 +2035,7 @@ export class WorktreeManager {
     // pinning node_modules. Reap any such process SCOPED TO THIS WORKTREE, then
     // retry once. This is the ONLY place the scan runs, so it never taxes a
     // clean move. Skipped in tests (the E2E janitor owns leaked-process sweeps).
+    let reapedAny = false;
     if (process.env.NODE_ENV !== 'test') {
       const reapStartedAt = Date.now();
       const reaped = await reapProcessesForWorktree({
@@ -2015,7 +2044,8 @@ export class WorktreeManager {
         failureReporter: gitWorktreeReporter,
       });
       console.log(`[WORKTREE] remove step=reap done in ${Date.now() - reapStartedAt}ms (killed=${reaped.length})`);
-      if (reaped.length > 0) {
+      reapedAny = reaped.length > 0;
+      if (reapedAny) {
         // The holder is dead, so this should be immediate. A short budget, not
         // a second full one: if it is still stuck, more grinding will not help.
         const second = await this.tryGitRemoval(
@@ -2034,9 +2064,11 @@ export class WorktreeManager {
     }
 
     // Still pinned (nothing to reap, or the pin is AV / an editor / something we
-    // do not own). Name whoever we can see holding it: the reap's scan is
-    // cached for 5s, so this is free right here and it is the only chance to
-    // turn "could not be removed" into something the user can act on.
+    // do not own). Name whoever we can see holding it: it is the only chance to
+    // turn "could not be removed" into something the user can act on. After a
+    // reap that ended nothing the reap's 5s scan answers it for free; after one
+    // that ended a process the cache is dropped and this scans again, so a
+    // process the reap ended is never named.
     const holders = process.env.NODE_ENV === 'test'
       ? []
       : await describeWorktreeHolders(worktreePath, REAP_SCAN_TIMEOUT_MS[profile]);
@@ -2059,6 +2091,8 @@ export class WorktreeManager {
       profile,
       timedOut,
       holders: holders.length > 0,
+      holderTree: holderTreeOf(holders),
+      reapedAny,
       attempt: lastAttempt,
       caller: options?.caller ?? 'other',
       reapLeftRunning: options?.reapLeftRunning === true,

@@ -194,6 +194,20 @@ const SCAN_CACHE_TTL_MS = 5_000;
 let cachedAllScan: { rows: ProcessRow[]; capturedAt: number } | null = null;
 
 /**
+ * Bumped each time a reap ends a process and drops both caches. A scan stores
+ * its rows only when the generation it started in still holds, so a scan that
+ * began before the kill and returns after it cannot put the dead process back.
+ */
+let scanCacheGeneration = 0;
+
+/** Drop both scan caches, and any scan already in flight, after a process ended. */
+function dropScanCaches(): void {
+  cachedScan = null;
+  cachedAllScan = null;
+  scanCacheGeneration += 1;
+}
+
+/**
  * Normalize a path for case-insensitive substring comparison on Windows
  * and forward-slash matching on every platform. Returns lowercase on
  * Windows, original case elsewhere.
@@ -359,8 +373,9 @@ export async function scanProcessesCached(scanTimeoutMs: number): Promise<Proces
   if (cachedScan && Date.now() - cachedScan.capturedAt < SCAN_CACHE_TTL_MS) {
     return cachedScan.rows;
   }
+  const generation = scanCacheGeneration;
   const rows = await _internals.scanProcesses(scanTimeoutMs);
-  if (rows.length > 0) {
+  if (rows.length > 0 && generation === scanCacheGeneration) {
     cachedScan = { rows, capturedAt: Date.now() };
   }
   return rows;
@@ -400,8 +415,9 @@ export async function scanAllProcessesCached(scanTimeoutMs: number): Promise<Pro
   if (cachedAllScan && Date.now() - cachedAllScan.capturedAt < SCAN_CACHE_TTL_MS) {
     return cachedAllScan.rows;
   }
+  const generation = scanCacheGeneration;
   const rows = await _internals.scanAllProcesses(scanTimeoutMs);
-  if (rows.length > 0) {
+  if (rows.length > 0 && generation === scanCacheGeneration) {
     cachedAllScan = { rows, capturedAt: Date.now() };
   }
   return rows;
@@ -749,6 +765,49 @@ export interface WorktreeHolder {
   /** Best-effort image name derived from the command line's first token. */
   image: string;
   commandLine: string;
+  /**
+   * Whether the holder descends from Kangentic's main process (a pty host
+   * child, another task's agent, a `/preview`). The self-skip set leaves out
+   * main's ancestors only, so its descendants can be named.
+   */
+  fromKangentic: boolean;
+}
+
+/**
+ * Whether `pid` descends from `ancestorPid` in this scan. A link from a child
+ * to its recorded parent is taken only when the child was created after that
+ * parent: Windows keeps a dead parent's pid on its children and hands the pid
+ * on, so an older child names a parent that is not its own. A row with no
+ * creation time (every POSIX row) cannot be checked, and its link is taken.
+ * Bounded like `buildSelfSkipSet`, against corrupt or cyclic data.
+ */
+export function descendsFrom(rows: readonly ProcessRow[], pid: number, ancestorPid: number): boolean {
+  return descendsFromIndexed(indexRowsByPid(rows), pid, ancestorPid);
+}
+
+function indexRowsByPid(rows: readonly ProcessRow[]): Map<number, ProcessRow> {
+  const byPid = new Map<number, ProcessRow>();
+  for (const row of rows) byPid.set(row.pid, row);
+  return byPid;
+}
+
+function descendsFromIndexed(byPid: ReadonlyMap<number, ProcessRow>, pid: number, ancestorPid: number): boolean {
+  let cursor = byPid.get(pid);
+  let depth = 0;
+  while (cursor && depth < 32) {
+    if (cursor.ppid <= 0 || cursor.ppid === cursor.pid) return false;
+    const parent = byPid.get(cursor.ppid);
+    if (
+      parent
+      && cursor.startedAtMs !== undefined
+      && parent.startedAtMs !== undefined
+      && cursor.startedAtMs < parent.startedAtMs
+    ) return false;
+    if (cursor.ppid === ancestorPid) return true;
+    cursor = parent;
+    depth += 1;
+  }
+  return false;
 }
 
 /**
@@ -802,14 +861,19 @@ export function findWorktreePathHolders(
   const needle = worktreeNeedleFor(worktreePath);
 
   const holders: WorktreeHolder[] = [];
+  // Built on the first holder and shared by the rest, so a scan that names no
+  // holder indexes nothing.
+  let rowsByPid: Map<number, ProcessRow> | null = null;
   for (const row of rows) {
     if (skipPids.has(row.pid)) continue;
     // Deliberately the SAME matcher the killing path runs, not a copy of it.
     if (!rowReferencesWorktree(row, needle)) continue;
+    rowsByPid ??= indexRowsByPid(rows);
     holders.push({
       pid: row.pid,
       image: processImageName(row.commandLine),
       commandLine: row.commandLine,
+      fromKangentic: descendsFromIndexed(rowsByPid, row.pid, process.pid),
     });
   }
   return holders;
@@ -817,9 +881,10 @@ export function findWorktreePathHolders(
 
 /**
  * Name the processes holding `worktreePath`. Reuses `scanAllProcessesCached`, so
- * when this runs right after the reap on the same removal it costs nothing: the
- * 5s TTL still holds that scan. Never throws; an empty list is the degraded
- * answer.
+ * when this runs right after a reap that ended nothing it costs nothing: the
+ * 5s TTL still holds that scan. A reap that ended a process drops the cache
+ * (`endCandidates`), so this scans afresh and never names a process the reap
+ * already ended. Never throws; an empty list is the degraded answer.
  */
 export async function describeWorktreeHolders(
   worktreePath: string,
@@ -948,8 +1013,19 @@ function candidateLabel(candidate: ReapedProcess): string {
  * End each candidate with what it started, and return those now gone. On
  * Windows with the pty host's Stop registered, by identity there (see the
  * header). Otherwise by pid (`killProcess`), one at a time.
+ *
+ * Once anything ended, both scan caches are dropped (`dropScanCaches`). They
+ * hold rows taken before the kill, and a tree kill also takes children that are
+ * not in the returned list, so the holder scan right after a failed removal
+ * would name processes that are gone (Sentry DESKTOP-3P).
  */
 async function endCandidates(candidates: readonly ReapedProcess[]): Promise<ReapedProcess[]> {
+  const ended = await endCandidatesKeepingScanCaches(candidates);
+  if (ended.length > 0) dropScanCaches();
+  return ended;
+}
+
+async function endCandidatesKeepingScanCaches(candidates: readonly ReapedProcess[]): Promise<ReapedProcess[]> {
   const stopByIdentity = process.platform === 'win32' ? identityTreeStop : null;
   if (stopByIdentity) return stopCandidatesByIdentity(candidates, stopByIdentity);
   const killed: ReapedProcess[] = [];
