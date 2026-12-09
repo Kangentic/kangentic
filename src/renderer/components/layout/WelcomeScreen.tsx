@@ -113,14 +113,14 @@ function DetectionRow({ name, testId, found, version, installUrl, loading, authe
                 {version ? <Trans>v{version}</Trans> : <Trans>Installed</Trans>}
               </span>
             ) : (
-              <div className="flex items-center gap-1">
-                <span className="text-xs text-fg-faint"><Trans>Not installed</Trans></span>
+              <div className="flex items-center gap-1 min-w-0">
+                <span className="text-xs text-fg-faint truncate"><Trans>Not installed</Trans></span>
                 {installUrl && (
                   <>
-                    <span className="text-xs text-fg-faint">-</span>
+                    <span className="text-xs text-fg-faint shrink-0">-</span>
                     <button
                       type="button"
-                      className={`inline-flex items-center gap-0.5 text-xs ${TEXT_LINK_CLASS}`}
+                      className={`inline-flex items-center gap-0.5 shrink-0 text-xs ${TEXT_LINK_CLASS}`}
                       onClick={() => window.electronAPI.shell.openExternal(installUrl)}
                     >
                       <Trans>Install</Trans>
