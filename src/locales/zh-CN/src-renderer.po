@@ -210,7 +210,18 @@ msgstr "{count, plural, other {已将 # 个任务计为已完成}}"
 msgid "{count, plural, one {Unknown variable: {variableNames}. It will be sent as written.} other {Unknown variables: {variableNames}. They will be sent as written.}}"
 msgstr "{count, plural, other {未知变量：{variableNames}。将按原样发送。}}"
 
+#: src/renderer/utils/rate-limit-window.ts
+#, fuzzy
+msgid "{count}h session"
+msgstr "{count} 小时会话"
+
+#: src/renderer/utils/rate-limit-window.ts
+#, fuzzy
+msgid "{count}m session"
+msgstr "{count} 分钟会话"
+
 #: src/renderer/utils/format-session.ts
+#: src/renderer/utils/rate-limit-window.ts
 msgid "{days}d"
 msgstr "{days} 天"
 
@@ -382,6 +393,11 @@ msgstr "#{displayId} 仍保留在“待办”中。{reason}"
 msgid "1 project"
 msgstr "1 个项目"
 
+#: src/renderer/utils/rate-limit-window.ts
+#, fuzzy
+msgid "7d weekly"
+msgstr "7 天每周"
+
 #: src/renderer/lib/pr-state.ts
 msgid "A check or build failed as of the last PR refresh"
 msgstr "上次刷新拉取请求时，有检查或构建失败"
@@ -523,8 +539,9 @@ msgid "Change not saved to disk"
 msgstr "更改未保存到磁盘"
 
 #: src/renderer/hooks/useCommandBar.ts
+#, fuzzy
 msgid "Check the terminal to see if the opening message arrived."
-msgstr ""
+msgstr "请查看终端，确认开场消息是否已送达。"
 
 #: src/renderer/lib/pr-state.ts
 #, fuzzy
@@ -850,8 +867,9 @@ msgid "Couldn't run again"
 msgstr "无法重新运行"
 
 #: src/renderer/hooks/useCommandBar.ts
+#, fuzzy
 msgid "Couldn't run the prompt"
-msgstr ""
+msgstr "无法运行提示词"
 
 #: src/renderer/stores/board-store/swimlane-slice.ts
 msgid "Couldn't save profiles"
@@ -866,8 +884,9 @@ msgid "Couldn't save the task"
 msgstr "无法保存任务"
 
 #: src/renderer/hooks/usePromptSender.ts
+#, fuzzy
 msgid "Couldn't send the prompt"
-msgstr ""
+msgstr "无法发送提示词"
 
 #: src/renderer/utils/terminal-links/register-terminal-links.ts
 msgid "Couldn't show file"
@@ -968,6 +987,36 @@ msgstr "拖动失败"
 #: src/renderer/components/DataTable.tsx
 msgid "Drag to reorder"
 msgstr "拖动以重新排序"
+
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "Draggable item is no longer over a drop area."
+msgstr "可拖动项已离开放置区域。"
+
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "Draggable item was dropped at position {position} of {total}."
+msgstr "可拖动项已放置到第 {position} 位,共 {total} 位。"
+
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "Draggable item was dropped."
+msgstr "可拖动项已放下。"
+
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "Draggable item was moved over a drop area."
+msgstr "可拖动项已移到放置区域上方。"
+
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "Draggable item was moved to position {position} of {total}."
+msgstr "可拖动项已移动到第 {position} 位,共 {total} 位。"
+
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "Dragging was cancelled. Draggable item was dropped."
+msgstr "已取消拖动。可拖动项已放下。"
 
 #: src/renderer/hooks/useTerminalFileDrop.ts
 #, fuzzy
@@ -1407,6 +1456,11 @@ msgstr "在此粘贴或拖放文件"
 msgid "Pick the folder that holds your code."
 msgstr "选择存放代码的文件夹。"
 
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "Picked up draggable item."
+msgstr "已拾取可拖动项。"
+
 #: src/renderer/App.tsx
 msgid "Plan complete"
 msgstr "计划完成"
@@ -1414,6 +1468,11 @@ msgstr "计划完成"
 #: src/renderer/App.tsx
 msgid "Plan complete: {taskTitle}"
 msgstr "计划已完成：{taskTitle}"
+
+#: src/renderer/utils/rate-limit-window.ts
+#, fuzzy
+msgid "Plan credits"
+msgstr "套餐额度"
 
 #: src/renderer/window-manager/components/ConversationWindow.tsx
 msgid "Pop out"
@@ -1465,8 +1524,9 @@ msgid "Projects"
 msgstr "项目"
 
 #: src/renderer/hooks/useCommandBar.ts
+#, fuzzy
 msgid "Prompt delivery uncertain"
-msgstr ""
+msgstr "无法确定提示词是否已送达"
 
 #: src/renderer/components/PrLink.tsx
 msgid "Pull request"
@@ -1671,6 +1731,12 @@ msgstr "部分工作树仍保留"
 msgid "Something went wrong"
 msgstr "出现问题"
 
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgctxt "screen reader: an item that can be dragged into a new order"
+msgid "sortable"
+msgstr "可排序"
+
 #: src/renderer/utils/format-tokens.ts
 msgid "Specific versions"
 msgstr "特定版本"
@@ -1777,8 +1843,9 @@ msgid "The description is too long to start an agent with."
 msgstr "描述太长，无法用它启动智能体。"
 
 #: src/renderer/utils/template-vars.ts
+#, fuzzy
 msgid "The folder the shortcut runs in: the task's worktree, else the project."
-msgstr ""
+msgstr "快捷方式的运行文件夹：任务的工作树，若没有则为项目文件夹。"
 
 #: src/renderer/utils/crash-notice.ts
 #, fuzzy
@@ -1815,8 +1882,9 @@ msgid "The project list may be out of sync. Try again."
 msgstr "项目列表可能未同步。请重试。"
 
 #: src/renderer/utils/template-vars.ts
+#, fuzzy
 msgid "The project's folder."
-msgstr ""
+msgstr "项目的文件夹。"
 
 #: src/renderer/stores/board-store/task-slice.ts
 msgid "The running agent picks it up the next time it resumes."
@@ -1837,16 +1905,18 @@ msgid "The shell has ended"
 msgstr "Shell 已结束"
 
 #: src/renderer/utils/template-vars.ts
+#, fuzzy
 msgid "The task's branch, or the terminals' branch in a Command Terminal."
-msgstr ""
+msgstr "任务的分支；在命令终端中则为终端的分支。"
 
 #: src/renderer/pop-out/roots/PopOutChangesRoot.tsx
 msgid "The task's changes could not be read"
 msgstr "无法读取任务的更改"
 
 #: src/renderer/utils/template-vars.ts
+#, fuzzy
 msgid "The task's title. Empty in a Command Terminal."
-msgstr ""
+msgstr "任务的标题。在命令终端中为空。"
 
 #: src/renderer/utils/crash-notice.ts
 #, fuzzy
@@ -1870,8 +1940,9 @@ msgid "This task is no longer available."
 msgstr "此任务已不可用。"
 
 #: src/renderer/hooks/usePromptSender.ts
+#, fuzzy
 msgid "This task's next agent gets the prompt first."
-msgstr ""
+msgstr "此任务的下一个智能体将首先收到该提示词。"
 
 #: src/renderer/window-manager/components/TaskDetailWindow.tsx
 msgid "This will create an isolated worktree for this task. Your session history will be preserved and the agent will continue from where it left off in the new worktree."
@@ -1889,6 +1960,11 @@ msgstr "提示"
 #: src/renderer/hooks/useBoardDragDrop.ts
 msgid "To Do must stay the first column."
 msgstr "「To Do」必须保持为第一列。"
+
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "To pick up a draggable item, press the space bar. While dragging, use the arrow keys to move the item. Press space again to drop the item in its new position, or press escape to cancel."
+msgstr "要拾取可拖动项,请按空格键。拖动时,使用方向键移动该项。再次按空格键可将其放置到新位置,按 Esc 键可取消。"
 
 #: src/renderer/hooks/useProjectRelocation.tsx
 msgid "To:"
@@ -1926,6 +2002,11 @@ msgstr "未知错误"
 #, fuzzy
 msgid "Updated to v{version}"
 msgstr "已更新到 v{version}"
+
+#: src/renderer/utils/rate-limit-window.ts
+#, fuzzy
+msgid "Usage"
+msgstr "使用情况"
 
 #: src/renderer/hooks/useUpdateToasts.ts
 msgid "Version {version} is ready to install."

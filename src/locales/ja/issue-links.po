@@ -8,70 +8,86 @@ msgstr ""
 "Language: ja\n"
 
 #: src/renderer/components/issue-links/IssueChip.tsx
+#, fuzzy
 msgid "{count, plural, one {# issue} other {# issues}}"
-msgstr ""
+msgstr "{count, plural, other {# 件のイシュー}}"
 
 #. placeholder {0}: describeIpcError(error)
 #: src/renderer/components/issue-links/IssuesField.tsx
+#, fuzzy
 msgid "Couldn't look up the issue. {0}"
-msgstr ""
+msgstr "Issue を検索できませんでした。{0}"
 
 #: src/renderer/components/issue-links/IssueChip.tsx
+#, fuzzy
 msgid "Edit issues"
-msgstr ""
+msgstr "イシューを編集"
 
 #: src/renderer/components/issue-links/IssueChip.tsx
 #: src/renderer/components/issue-links/IssueKebabItems.tsx
 #: src/renderer/components/issue-links/IssuesField.tsx
+#, fuzzy
 msgid "Issues"
-msgstr ""
+msgstr "Issue"
 
 #: src/renderer/components/issue-links/IssuesField.tsx
+#, fuzzy
 msgid "Link an issue"
-msgstr ""
+msgstr "Issue をリンク"
 
 #: src/renderer/components/issue-links/IssuesField.tsx
+#, fuzzy
 msgid "Link issue"
-msgstr ""
+msgstr "Issue をリンク"
 
 #: src/renderer/components/issue-links/IssueKebabItems.tsx
+#, fuzzy
 msgid "Link issue..."
-msgstr ""
+msgstr "イシューをリンク..."
 
 #: src/renderer/components/issue-links/IssuesField.tsx
+#, fuzzy
 msgid "Not an issue or pull request link from GitHub, GitLab, Bitbucket, Azure DevOps, Jira, Linear or Trello."
-msgstr ""
+msgstr "GitHub、GitLab、Bitbucket、Azure DevOps、Jira、Linear、Trello の Issue または pull request のリンクではありません。"
 
 #: src/renderer/components/issue-links/IssueChip.tsx
 #: src/renderer/components/issue-links/IssueKebabItems.tsx
 #: src/renderer/components/issue-links/IssuesField.tsx
+#, fuzzy
 msgid "Open issue {displayId}"
-msgstr ""
+msgstr "イシュー {displayId} を開く"
 
 #: src/renderer/components/issue-links/IssuesField.tsx
+#, fuzzy
 msgid "Paste an issue link, or type #n"
-msgstr ""
+msgstr "Issue のリンクを貼り付けるか、#n と入力"
 
 #: src/renderer/components/issue-links/IssuesField.tsx
+#, fuzzy
 msgid "Paste an issue's link, or type #n for an issue in this repository."
-msgstr ""
+msgstr "Issue のリンクを貼り付けるか、このリポジトリの Issue の場合は #n と入力します。"
 
 #: src/renderer/components/issue-links/IssuesField.tsx
+#, fuzzy
 msgid "Remove issue"
-msgstr ""
+msgstr "Issue を削除"
 
 #: src/renderer/components/issue-links/IssuesField.tsx
+#, fuzzy
 msgid "That is this task's own pull request. It is on the card already."
-msgstr ""
+msgstr "これはこのタスク自身の pull request です。すでにカードに表示されています。"
 
 #: src/renderer/components/issue-links/IssuesField.tsx
+#, fuzzy
 msgid "That issue was not found."
-msgstr ""
+msgstr "その Issue は見つかりませんでした。"
 
 #: src/renderer/components/issue-links/IssuesField.tsx
+#, fuzzy
 msgid "This project has no GitHub or Azure DevOps remote to find #n in. Paste the issue's link."
-msgstr ""
+msgstr "このプロジェクトには、#n を検索できる GitHub または Azure DevOps のリモートがありません。Issue のリンクを貼り付けてください。"
 
 #: src/renderer/components/issue-links/IssuesField.tsx
+#, fuzzy
 msgid "Title not looked up yet"
-msgstr ""
+msgstr "タイトル未取得"

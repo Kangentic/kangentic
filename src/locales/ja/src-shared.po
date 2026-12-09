@@ -301,6 +301,7 @@ msgctxt "automation field"
 msgid "Column"
 msgstr "列"
 
+#: src/shared/command-terminal/command-terminal-name.ts
 #: src/shared/pop-out/pop-out.ts
 #, fuzzy
 msgid "Command Terminal"
@@ -311,9 +312,15 @@ msgstr "コマンドターミナル"
 msgid "Command Terminal - {projectName}"
 msgstr "コマンドターミナル - {projectName}"
 
+#: src/shared/command-terminal/command-terminal-name.ts
+#, fuzzy
+msgid "Command Terminal {slotNumber}"
+msgstr "コマンドターミナル {slotNumber}"
+
 #: src/shared/board/board-prompts.ts
+#, fuzzy
 msgid "Compare the agent, model and effort each column runs with what its tasks needed. Use Kangentic's usage and task stats for cost, time, turns and outcome by column and model. Point out where a cheaper model or lower effort would likely do as well, and where tasks struggled and need more, with the numbers behind each. If there is too little history, recommend settings from best practices for the kind of work each column does, and tell me to run this again once more tasks have gone through. Change nothing until I approve."
-msgstr ""
+msgstr "各列で実行しているエージェント、モデル、エフォートを、その列のタスクが実際に必要としたものと比較してください。列別・モデル別のコスト、時間、ターン数、結果には、Kangentic の使用状況とタスクの統計を使ってください。より安価なモデルや低いエフォートでも同等の結果が見込める箇所と、タスクが難航していて増強が必要な箇所を、それぞれ根拠となる数値とともに示してください。履歴が少なすぎる場合は、各列の作業の種類に応じたベストプラクティスから設定を提案し、より多くのタスクが処理されてから再度実行するよう伝えてください。私が承認するまで何も変更しないでください。"
 
 #: src/shared/usage-stats/background-call-jobs.ts
 #, fuzzy
@@ -486,8 +493,9 @@ msgid "for label {labels}"
 msgstr "ラベルが {labels}"
 
 #: src/shared/automations/automation-describe.ts
+#, fuzzy
 msgid "for label without {labels}"
-msgstr ""
+msgstr "ラベルが {labels} 以外"
 
 #: src/shared/automations/automation-describe.ts
 #, fuzzy
@@ -495,8 +503,9 @@ msgid "for priority {levels}"
 msgstr "優先度が {levels}"
 
 #: src/shared/automations/automation-describe.ts
+#, fuzzy
 msgid "for priority without {levels}"
-msgstr ""
+msgstr "優先度が {levels} 以外"
 
 #: src/shared/dictation/dictation-languages.ts
 #, fuzzy
@@ -649,8 +658,9 @@ msgid "Link"
 msgstr "リンク"
 
 #: src/shared/board/board-prompts.ts
+#, fuzzy
 msgid "Look through my past conversations in this project for messages I send again and again, worded the same or nearly so. Leave out anything a column automation or an agent command already does. Recommend up to five prompts to save, each with a name, the message and how often I sent something like it. If there is too little history, suggest prompts that suit this board and repository from best practices, and tell me to run this again once I have more conversations. Save only the ones I pick."
-msgstr ""
+msgstr "このプロジェクトの過去の会話から、同じまたはほぼ同じ文面で私が何度も送っているメッセージを探してください。列の自動化やエージェントのコマンドですでに行われているものは除いてください。保存するプロンプトを最大 5 つ提案し、それぞれに名前、メッセージ、類似のメッセージを送った頻度を添えてください。履歴が少なすぎる場合は、このボードとリポジトリに合うプロンプトをベストプラクティスから提案し、会話が増えてから再度実行するよう伝えてください。私が選んだものだけを保存してください。"
 
 #: src/shared/templates/task-template-vars.ts
 #, fuzzy
@@ -960,7 +970,7 @@ msgstr "使用状況の統計ダッシュボードを開閉します。"
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Open the cross-project Quick Find palette."
-msgstr "プロジェクト横断の Quick Find パレットを開きます。"
+msgstr "プロジェクト横断のクイック検索パレットを開きます。"
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
@@ -1105,7 +1115,7 @@ msgstr "キュー待機中..."
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Quick Find"
-msgstr "Quick Find"
+msgstr "クイック検索"
 
 #: src/shared/automations/automation-describe.ts
 #, fuzzy
@@ -1178,16 +1188,19 @@ msgid "Restart Kangentic"
 msgstr "Kangentic を再起動"
 
 #: src/shared/board/board-prompts.ts
+#, fuzzy
 msgid "Review how this project's board is set up and how work moves through it. Use Kangentic's tools to read the columns with their automations and agent settings, and the recent tasks: where they moved, stalled or came back. Recommend changes to columns and automations, each with the evidence behind it. If the board has too little history to judge, recommend from best practices and from this repository's own scripts, tests and CI, and tell me to run this again once more tasks have gone through. Change nothing until I approve, then make the changes I approve."
-msgstr ""
+msgstr "このプロジェクトのボードの構成と、その中での作業の流れをレビューしてください。Kangentic のツールを使って、列とその自動化およびエージェント設定、最近のタスクを読み取り、タスクがどこで移動、停滞、または差し戻されたかを確認してください。列と自動化の変更を、それぞれ根拠とともに提案してください。ボードの履歴が少なすぎて判断できない場合は、ベストプラクティスと、このリポジトリ自体のスクリプト、テスト、CI をもとに提案し、より多くのタスクが処理されてから再度実行するよう伝えてください。私が承認するまで何も変更せず、承認後に、承認した変更を行ってください。"
 
 #: src/shared/board/board-prompts.ts
+#, fuzzy
 msgid "Review my backlog"
-msgstr ""
+msgstr "バックログをレビュー"
 
 #: src/shared/board/board-prompts.ts
+#, fuzzy
 msgid "Review my board"
-msgstr ""
+msgstr "ボードをレビュー"
 
 #: src/shared/automations/automation-manifest.ts
 #, fuzzy
@@ -1195,12 +1208,14 @@ msgid "Review the latest changes and fix any issues you find"
 msgstr "最新の変更をレビューし、見つかった問題を修正してください"
 
 #: src/shared/board/board-prompts.ts
+#, fuzzy
 msgid "Review this project's backlog and the tasks waiting in To Do. For each item, check the repository, its history and any linked issue or pull request for whether the work is already done, no longer applies, repeats another item, or lacks what an agent needs to start. Recommend keep, update (with the new wording), merge, promote or remove for each, and say why. If there are only a few items, review those, suggest how to write items an agent can start from, and tell me to run this again as the backlog grows. Change nothing until I approve."
-msgstr ""
+msgstr "このプロジェクトのバックログと、To Do で待機中のタスクをレビューしてください。項目ごとに、リポジトリとその履歴、リンクされた issue や pull request を確認し、作業がすでに完了していないか、不要になっていないか、他の項目と重複していないか、エージェントが着手するのに必要な情報が欠けていないかを調べてください。それぞれについて、維持、更新 (新しい文面を添えて)、統合、昇格、削除のいずれかを提案し、理由を述べてください。項目が少ししかない場合は、それらをレビューし、エージェントが着手できる項目の書き方を提案して、バックログが増えたら再度実行するよう伝えてください。私が承認するまで何も変更しないでください。"
 
 #: src/shared/board/board-prompts.ts
+#, fuzzy
 msgid "Right-size models"
-msgstr ""
+msgstr "モデルを最適化"
 
 #: src/shared/automations/automation-manifest.ts
 #, fuzzy
@@ -1440,8 +1455,9 @@ msgid "Starts with \"Ready for\", or is \"Done\""
 msgstr "「Ready for」で始まる、または「Done」である"
 
 #: src/shared/board/board-prompts.ts
+#, fuzzy
 msgid "Suggest prompts to save"
-msgstr ""
+msgstr "保存するプロンプトを提案"
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy

@@ -301,6 +301,7 @@ msgctxt "automation field"
 msgid "Column"
 msgstr "Sütun"
 
+#: src/shared/command-terminal/command-terminal-name.ts
 #: src/shared/pop-out/pop-out.ts
 #, fuzzy
 msgid "Command Terminal"
@@ -311,9 +312,15 @@ msgstr "Komut terminali"
 msgid "Command Terminal - {projectName}"
 msgstr "Komut terminali - {projectName}"
 
+#: src/shared/command-terminal/command-terminal-name.ts
+#, fuzzy
+msgid "Command Terminal {slotNumber}"
+msgstr "Komut terminali {slotNumber}"
+
 #: src/shared/board/board-prompts.ts
+#, fuzzy
 msgid "Compare the agent, model and effort each column runs with what its tasks needed. Use Kangentic's usage and task stats for cost, time, turns and outcome by column and model. Point out where a cheaper model or lower effort would likely do as well, and where tasks struggled and need more, with the numbers behind each. If there is too little history, recommend settings from best practices for the kind of work each column does, and tell me to run this again once more tasks have gone through. Change nothing until I approve."
-msgstr ""
+msgstr "Her sütunun kullandığı ajanı, modeli ve efor düzeyini, görevlerinin gerçekte neye ihtiyaç duyduğuyla karşılaştır. Sütun ve model bazında maliyet, süre, tur sayısı ve sonuç için Kangentic'in kullanım ve görev istatistiklerinden yararlan. Daha ucuz bir modelin veya daha düşük eforun muhtemelen aynı işi göreceği yerleri ve görevlerin zorlanıp daha fazlasına ihtiyaç duyduğu yerleri, her birinin dayandığı sayılarla birlikte belirt. Geçmiş çok azsa her sütunun yaptığı iş türüne uygun en iyi uygulamalara göre ayarlar öner ve daha fazla görev tamamlandığında bunu yeniden çalıştırmamı söyle. Ben onaylayana kadar hiçbir şeyi değiştirme."
 
 #: src/shared/usage-stats/background-call-jobs.ts
 #, fuzzy
@@ -486,8 +493,9 @@ msgid "for label {labels}"
 msgstr "{labels} etiketi için"
 
 #: src/shared/automations/automation-describe.ts
+#, fuzzy
 msgid "for label without {labels}"
-msgstr ""
+msgstr "{labels} dışındaki etiketler için"
 
 #: src/shared/automations/automation-describe.ts
 #, fuzzy
@@ -495,8 +503,9 @@ msgid "for priority {levels}"
 msgstr "{levels} önceliği için"
 
 #: src/shared/automations/automation-describe.ts
+#, fuzzy
 msgid "for priority without {levels}"
-msgstr ""
+msgstr "{levels} dışındaki öncelikler için"
 
 #: src/shared/dictation/dictation-languages.ts
 #, fuzzy
@@ -649,8 +658,9 @@ msgid "Link"
 msgstr "Bağlantı"
 
 #: src/shared/board/board-prompts.ts
+#, fuzzy
 msgid "Look through my past conversations in this project for messages I send again and again, worded the same or nearly so. Leave out anything a column automation or an agent command already does. Recommend up to five prompts to save, each with a name, the message and how often I sent something like it. If there is too little history, suggest prompts that suit this board and repository from best practices, and tell me to run this again once I have more conversations. Save only the ones I pick."
-msgstr ""
+msgstr "Bu projedeki geçmiş konuşmalarımı incele ve aynı ya da neredeyse aynı ifadelerle tekrar tekrar gönderdiğim mesajları bul. Bir sütun otomasyonunun veya ajan komutunun zaten yaptığı şeyleri dışarıda bırak. Kaydedilecek en fazla beş istem öner; her biri için bir ad, mesajın kendisini ve benzer bir mesajı ne sıklıkta gönderdiğimi belirt. Geçmiş çok azsa en iyi uygulamalardan yola çıkarak bu panoya ve depoya uygun istemler öner ve daha fazla konuşmam olduğunda bunu yeniden çalıştırmamı söyle. Yalnızca seçtiklerimi kaydet."
 
 #: src/shared/templates/task-template-vars.ts
 #, fuzzy
@@ -1178,16 +1188,19 @@ msgid "Restart Kangentic"
 msgstr "Kangentic'i yeniden başlat"
 
 #: src/shared/board/board-prompts.ts
+#, fuzzy
 msgid "Review how this project's board is set up and how work moves through it. Use Kangentic's tools to read the columns with their automations and agent settings, and the recent tasks: where they moved, stalled or came back. Recommend changes to columns and automations, each with the evidence behind it. If the board has too little history to judge, recommend from best practices and from this repository's own scripts, tests and CI, and tell me to run this again once more tasks have gone through. Change nothing until I approve, then make the changes I approve."
-msgstr ""
+msgstr "Bu projenin panosunun nasıl kurulduğunu ve işlerin panoda nasıl ilerlediğini incele. Kangentic'in araçlarını kullanarak sütunları, otomasyonları ve ajan ayarlarıyla birlikte oku; son görevlerin de nereye taşındığına, nerede takıldığına veya geri döndüğüne bak. Sütunlar ve otomasyonlar için değişiklikler öner ve her birinin dayandığı kanıtı belirt. Panonun geçmişi değerlendirme yapmak için çok azsa en iyi uygulamalara ve bu deponun kendi betiklerine, testlerine ve CI yapısına göre öneride bulun ve daha fazla görev tamamlandığında bunu yeniden çalıştırmamı söyle. Ben onaylayana kadar hiçbir şeyi değiştirme, sonra onayladığım değişiklikleri yap."
 
 #: src/shared/board/board-prompts.ts
+#, fuzzy
 msgid "Review my backlog"
-msgstr ""
+msgstr "İş listemi incele"
 
 #: src/shared/board/board-prompts.ts
+#, fuzzy
 msgid "Review my board"
-msgstr ""
+msgstr "Panomu incele"
 
 #: src/shared/automations/automation-manifest.ts
 #, fuzzy
@@ -1195,12 +1208,14 @@ msgid "Review the latest changes and fix any issues you find"
 msgstr "Son değişiklikleri incele ve bulduğun sorunları düzelt"
 
 #: src/shared/board/board-prompts.ts
+#, fuzzy
 msgid "Review this project's backlog and the tasks waiting in To Do. For each item, check the repository, its history and any linked issue or pull request for whether the work is already done, no longer applies, repeats another item, or lacks what an agent needs to start. Recommend keep, update (with the new wording), merge, promote or remove for each, and say why. If there are only a few items, review those, suggest how to write items an agent can start from, and tell me to run this again as the backlog grows. Change nothing until I approve."
-msgstr ""
+msgstr "Bu projenin iş listesini ve To Do sütununda bekleyen görevleri incele. Her öğe için depoyu, deponun geçmişini ve bağlantılı issue veya pull request'leri kontrol ederek işin zaten yapılmış olup olmadığına, geçerliliğini yitirip yitirmediğine, başka bir öğeyi tekrarlayıp tekrarlamadığına veya ajanın başlaması için gerekenlerin eksik olup olmadığına bak. Her biri için koruma, güncelleme (yeni metniyle), birleştirme, panoya taşıma veya kaldırma öner ve nedenini belirt. Yalnızca birkaç öğe varsa onları incele, bir ajanın işe başlayabileceği öğelerin nasıl yazılacağına dair öneride bulun ve iş listesi büyüdükçe bunu yeniden çalıştırmamı söyle. Ben onaylayana kadar hiçbir şeyi değiştirme."
 
 #: src/shared/board/board-prompts.ts
+#, fuzzy
 msgid "Right-size models"
-msgstr ""
+msgstr "Modelleri ihtiyaca göre ayarla"
 
 #: src/shared/automations/automation-manifest.ts
 #, fuzzy
@@ -1440,8 +1455,9 @@ msgid "Starts with \"Ready for\", or is \"Done\""
 msgstr "\"Ready for\" ile başlar veya \"Done\" ifadesidir"
 
 #: src/shared/board/board-prompts.ts
+#, fuzzy
 msgid "Suggest prompts to save"
-msgstr ""
+msgstr "Kaydedilecek istemler öner"
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy

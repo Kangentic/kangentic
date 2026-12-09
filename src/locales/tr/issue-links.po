@@ -8,70 +8,86 @@ msgstr ""
 "Language: tr\n"
 
 #: src/renderer/components/issue-links/IssueChip.tsx
+#, fuzzy
 msgid "{count, plural, one {# issue} other {# issues}}"
-msgstr ""
+msgstr "{count, plural, one {# sorun} other {# sorun}}"
 
 #. placeholder {0}: describeIpcError(error)
 #: src/renderer/components/issue-links/IssuesField.tsx
+#, fuzzy
 msgid "Couldn't look up the issue. {0}"
-msgstr ""
+msgstr "Sorun bilgileri alınamadı. {0}"
 
 #: src/renderer/components/issue-links/IssueChip.tsx
+#, fuzzy
 msgid "Edit issues"
-msgstr ""
+msgstr "Sorunları düzenle"
 
 #: src/renderer/components/issue-links/IssueChip.tsx
 #: src/renderer/components/issue-links/IssueKebabItems.tsx
 #: src/renderer/components/issue-links/IssuesField.tsx
+#, fuzzy
 msgid "Issues"
-msgstr ""
+msgstr "Sorunlar"
 
 #: src/renderer/components/issue-links/IssuesField.tsx
+#, fuzzy
 msgid "Link an issue"
-msgstr ""
+msgstr "Bir sorun bağla"
 
 #: src/renderer/components/issue-links/IssuesField.tsx
+#, fuzzy
 msgid "Link issue"
-msgstr ""
+msgstr "Sorun bağla"
 
 #: src/renderer/components/issue-links/IssueKebabItems.tsx
+#, fuzzy
 msgid "Link issue..."
-msgstr ""
+msgstr "Sorun bağla..."
 
 #: src/renderer/components/issue-links/IssuesField.tsx
+#, fuzzy
 msgid "Not an issue or pull request link from GitHub, GitLab, Bitbucket, Azure DevOps, Jira, Linear or Trello."
-msgstr ""
+msgstr "Bu bir GitHub, GitLab, Bitbucket, Azure DevOps, Jira, Linear veya Trello sorun ya da pull request bağlantısı değil."
 
 #: src/renderer/components/issue-links/IssueChip.tsx
 #: src/renderer/components/issue-links/IssueKebabItems.tsx
 #: src/renderer/components/issue-links/IssuesField.tsx
+#, fuzzy
 msgid "Open issue {displayId}"
-msgstr ""
+msgstr "{displayId} sorununu aç"
 
 #: src/renderer/components/issue-links/IssuesField.tsx
+#, fuzzy
 msgid "Paste an issue link, or type #n"
-msgstr ""
+msgstr "Sorun bağlantısı yapıştırın veya #n yazın"
 
 #: src/renderer/components/issue-links/IssuesField.tsx
+#, fuzzy
 msgid "Paste an issue's link, or type #n for an issue in this repository."
-msgstr ""
+msgstr "Bir sorunun bağlantısını yapıştırın veya bu depodaki bir sorun için #n yazın."
 
 #: src/renderer/components/issue-links/IssuesField.tsx
+#, fuzzy
 msgid "Remove issue"
-msgstr ""
+msgstr "Sorunu kaldır"
 
 #: src/renderer/components/issue-links/IssuesField.tsx
+#, fuzzy
 msgid "That is this task's own pull request. It is on the card already."
-msgstr ""
+msgstr "Bu, görevin kendi pull request'i. Zaten kartta yer alıyor."
 
 #: src/renderer/components/issue-links/IssuesField.tsx
+#, fuzzy
 msgid "That issue was not found."
-msgstr ""
+msgstr "Bu sorun bulunamadı."
 
 #: src/renderer/components/issue-links/IssuesField.tsx
+#, fuzzy
 msgid "This project has no GitHub or Azure DevOps remote to find #n in. Paste the issue's link."
-msgstr ""
+msgstr "Bu projede #n için arama yapılacak bir GitHub veya Azure DevOps uzak deposu yok. Sorunun bağlantısını yapıştırın."
 
 #: src/renderer/components/issue-links/IssuesField.tsx
+#, fuzzy
 msgid "Title not looked up yet"
-msgstr ""
+msgstr "Başlık henüz alınmadı"

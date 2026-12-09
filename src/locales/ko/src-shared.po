@@ -301,6 +301,7 @@ msgctxt "automation field"
 msgid "Column"
 msgstr "열"
 
+#: src/shared/command-terminal/command-terminal-name.ts
 #: src/shared/pop-out/pop-out.ts
 #, fuzzy
 msgid "Command Terminal"
@@ -311,9 +312,15 @@ msgstr "명령 터미널"
 msgid "Command Terminal - {projectName}"
 msgstr "명령 터미널 - {projectName}"
 
+#: src/shared/command-terminal/command-terminal-name.ts
+#, fuzzy
+msgid "Command Terminal {slotNumber}"
+msgstr "명령 터미널 {slotNumber}"
+
 #: src/shared/board/board-prompts.ts
+#, fuzzy
 msgid "Compare the agent, model and effort each column runs with what its tasks needed. Use Kangentic's usage and task stats for cost, time, turns and outcome by column and model. Point out where a cheaper model or lower effort would likely do as well, and where tasks struggled and need more, with the numbers behind each. If there is too little history, recommend settings from best practices for the kind of work each column does, and tell me to run this again once more tasks have gone through. Change nothing until I approve."
-msgstr ""
+msgstr "각 열에서 실행하는 에이전트, 모델, 노력 수준을 해당 열의 작업에 실제로 필요했던 수준과 비교해 줘. Kangentic의 사용량 및 작업 통계를 사용해 비용, 시간, 턴 수, 결과를 열별, 모델별로 확인해 줘. 더 저렴한 모델이나 더 낮은 노력 수준으로도 비슷한 결과를 낼 만한 곳과 작업이 어려움을 겪어 더 높은 수준이 필요한 곳을 각각 근거 수치와 함께 알려 줘. 기록이 너무 적으면 각 열에서 하는 작업의 종류에 맞춰 모범 사례를 바탕으로 설정을 추천하고, 더 많은 작업이 진행된 후 이 프롬프트를 다시 실행하라고 알려 줘. 내가 승인할 때까지 아무것도 변경하지 마."
 
 #: src/shared/usage-stats/background-call-jobs.ts
 #, fuzzy
@@ -486,8 +493,9 @@ msgid "for label {labels}"
 msgstr "레이블 {labels} 대상"
 
 #: src/shared/automations/automation-describe.ts
+#, fuzzy
 msgid "for label without {labels}"
-msgstr ""
+msgstr "레이블 {labels} 제외"
 
 #: src/shared/automations/automation-describe.ts
 #, fuzzy
@@ -495,8 +503,9 @@ msgid "for priority {levels}"
 msgstr "우선순위 {levels} 대상"
 
 #: src/shared/automations/automation-describe.ts
+#, fuzzy
 msgid "for priority without {levels}"
-msgstr ""
+msgstr "우선순위 {levels} 제외"
 
 #: src/shared/dictation/dictation-languages.ts
 #, fuzzy
@@ -649,8 +658,9 @@ msgid "Link"
 msgstr "링크"
 
 #: src/shared/board/board-prompts.ts
+#, fuzzy
 msgid "Look through my past conversations in this project for messages I send again and again, worded the same or nearly so. Leave out anything a column automation or an agent command already does. Recommend up to five prompts to save, each with a name, the message and how often I sent something like it. If there is too little history, suggest prompts that suit this board and repository from best practices, and tell me to run this again once I have more conversations. Save only the ones I pick."
-msgstr ""
+msgstr "이 프로젝트의 지난 대화를 살펴보고 내가 똑같거나 거의 같은 표현으로 반복해서 보내는 메시지를 찾아 줘. 열 자동화나 에이전트 명령이 이미 처리하는 것은 제외해 줘. 저장할 프롬프트를 최대 5개 추천하고, 각각 이름, 메시지, 비슷한 메시지를 보낸 횟수를 함께 알려 줘. 기록이 너무 적으면 모범 사례를 바탕으로 이 보드와 리포지토리에 맞는 프롬프트를 제안하고, 대화가 더 쌓인 후 이 프롬프트를 다시 실행하라고 알려 줘. 내가 고른 것만 저장해 줘."
 
 #: src/shared/templates/task-template-vars.ts
 #, fuzzy
@@ -1178,16 +1188,19 @@ msgid "Restart Kangentic"
 msgstr "Kangentic 다시 시작"
 
 #: src/shared/board/board-prompts.ts
+#, fuzzy
 msgid "Review how this project's board is set up and how work moves through it. Use Kangentic's tools to read the columns with their automations and agent settings, and the recent tasks: where they moved, stalled or came back. Recommend changes to columns and automations, each with the evidence behind it. If the board has too little history to judge, recommend from best practices and from this repository's own scripts, tests and CI, and tell me to run this again once more tasks have gone through. Change nothing until I approve, then make the changes I approve."
-msgstr ""
+msgstr "이 프로젝트의 보드가 어떻게 구성되어 있고 작업이 보드에서 어떻게 진행되는지 검토해 줘. Kangentic의 도구를 사용해 열과 해당 자동화 및 에이전트 설정을 읽고, 최근 작업이 어디로 이동했고 어디서 멈추거나 되돌아왔는지 확인해 줘. 열과 자동화의 변경 사항을 각각 근거와 함께 추천해 줘. 보드의 기록이 너무 적어 판단하기 어려우면 모범 사례와 이 리포지토리의 스크립트, 테스트, CI를 바탕으로 추천하고, 더 많은 작업이 진행된 후 이 프롬프트를 다시 실행하라고 알려 줘. 내가 승인할 때까지 아무것도 변경하지 말고, 승인한 후에는 승인한 변경만 적용해 줘."
 
 #: src/shared/board/board-prompts.ts
+#, fuzzy
 msgid "Review my backlog"
-msgstr ""
+msgstr "내 백로그 검토"
 
 #: src/shared/board/board-prompts.ts
+#, fuzzy
 msgid "Review my board"
-msgstr ""
+msgstr "내 보드 검토"
 
 #: src/shared/automations/automation-manifest.ts
 #, fuzzy
@@ -1195,12 +1208,14 @@ msgid "Review the latest changes and fix any issues you find"
 msgstr "최근 변경 사항을 검토하고 발견된 문제를 수정하세요"
 
 #: src/shared/board/board-prompts.ts
+#, fuzzy
 msgid "Review this project's backlog and the tasks waiting in To Do. For each item, check the repository, its history and any linked issue or pull request for whether the work is already done, no longer applies, repeats another item, or lacks what an agent needs to start. Recommend keep, update (with the new wording), merge, promote or remove for each, and say why. If there are only a few items, review those, suggest how to write items an agent can start from, and tell me to run this again as the backlog grows. Change nothing until I approve."
-msgstr ""
+msgstr "이 프로젝트의 백로그와 To Do에서 대기 중인 작업을 검토해 줘. 각 항목에 대해 리포지토리와 그 기록, 연결된 이슈나 끌어오기 요청을 확인해서 이미 완료되었는지, 더 이상 해당되지 않는지, 다른 항목과 중복되는지, 에이전트가 시작하는 데 필요한 정보가 부족한지 살펴봐 줘. 항목마다 유지, 업데이트(새 문구 포함), 병합, 승격, 제거 중 하나를 추천하고 이유를 알려 줘. 항목이 몇 개뿐이면 그 항목을 검토하고, 에이전트가 바로 시작할 수 있는 항목을 작성하는 방법을 제안한 다음, 백로그가 늘어나면 이 프롬프트를 다시 실행하라고 알려 줘. 내가 승인할 때까지 아무것도 변경하지 마."
 
 #: src/shared/board/board-prompts.ts
+#, fuzzy
 msgid "Right-size models"
-msgstr ""
+msgstr "모델 최적화"
 
 #: src/shared/automations/automation-manifest.ts
 #, fuzzy
@@ -1440,8 +1455,9 @@ msgid "Starts with \"Ready for\", or is \"Done\""
 msgstr "\"Ready for\"로 시작하거나 \"Done\"과 일치"
 
 #: src/shared/board/board-prompts.ts
+#, fuzzy
 msgid "Suggest prompts to save"
-msgstr ""
+msgstr "저장할 프롬프트 제안"
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy

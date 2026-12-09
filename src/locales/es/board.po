@@ -128,8 +128,9 @@ msgid "{unpushedCommitCount, plural, one {<0>{commitCountText} commit exists onl
 msgstr "{unpushedCommitCount, plural, one {<0>{commitCountText} commit solo existe en la rama <1>{displayBranch}</1> y se perderá al eliminar la rama</0>} many {<2>{commitCountText} commits solo existen en la rama <3>{displayBranch}</3> y se perderán al eliminar la rama</2>} other {<2>{commitCountText} commits solo existen en la rama <3>{displayBranch}</3> y se perderán al eliminar la rama</2>}}"
 
 #: src/renderer/components/board/task-card-view.tsx
+#, fuzzy
 msgid "A terminal for this task is still running on its host."
-msgstr ""
+msgstr "Un terminal de esta tarea sigue en ejecución en su host."
 
 #: src/renderer/components/board/Swimlane.tsx
 #, fuzzy
@@ -152,8 +153,9 @@ msgid "Archive"
 msgstr "Archivar"
 
 #: src/renderer/components/board/activity-line.ts
+#, fuzzy
 msgid "Asking you a question"
-msgstr ""
+msgstr "Haciéndote una pregunta"
 
 #: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts
@@ -310,13 +312,15 @@ msgid "Edit column"
 msgstr "Editar columna"
 
 #: src/renderer/components/board/activity-line.ts
+#, fuzzy
 msgctxt "Agent status"
 msgid "Finished"
-msgstr ""
+msgstr "Finalizado"
 
 #: src/renderer/components/board/activity-line.ts
+#, fuzzy
 msgid "Finished {when}"
-msgstr ""
+msgstr "Finalizado {when}"
 
 #: src/renderer/components/board/task-card-view.tsx
 #, fuzzy
@@ -367,8 +371,9 @@ msgid "Local worktree will be deleted"
 msgstr "Se eliminará el árbol de trabajo local"
 
 #: src/renderer/components/board/PromptsMenu.tsx
+#, fuzzy
 msgid "Manage prompts"
-msgstr ""
+msgstr "Administrar prompts"
 
 #: src/renderer/components/board/BoardDialogs.tsx
 #, fuzzy
@@ -406,8 +411,9 @@ msgid "No completed tasks yet"
 msgstr "Aún no hay tareas completadas"
 
 #: src/renderer/components/board/PromptsMenu.tsx
+#, fuzzy
 msgid "No prompts yet"
-msgstr ""
+msgstr "Aún no hay prompts"
 
 #: src/renderer/components/board/ArchivedTaskContextMenu.tsx
 #, fuzzy
@@ -446,13 +452,15 @@ msgstr "En pausa por inactividad"
 
 #: src/renderer/components/board/PromptsButton.tsx
 #: src/renderer/components/board/PromptsMenu.tsx
+#, fuzzy
 msgid "Prompts"
-msgstr ""
+msgstr "Prompts"
 
 #: src/renderer/components/board/activity-line.ts
+#, fuzzy
 msgctxt "Agent status"
 msgid "Queued"
-msgstr ""
+msgstr "En cola"
 
 #: src/renderer/components/board/task-card-view.tsx
 #, fuzzy
@@ -536,8 +544,9 @@ msgid "Running {toolName}"
 msgstr "Ejecutando {toolName}"
 
 #: src/renderer/components/board/activity-line.ts
+#, fuzzy
 msgid "Running {toolName} for {duration}"
-msgstr ""
+msgstr "Ejecutando {toolName} desde hace {duration}"
 
 #: src/renderer/components/board/ViewToggle.tsx
 #, fuzzy
@@ -704,8 +713,9 @@ msgid "Waiting for a slot in {columnName}."
 msgstr "Esperando un espacio en {columnName}."
 
 #: src/renderer/components/board/activity-line.ts
+#, fuzzy
 msgid "Waiting for your approval"
-msgstr ""
+msgstr "Esperando tu aprobación"
 
 #: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts
@@ -714,8 +724,9 @@ msgid "Waiting for your approval for {duration}"
 msgstr "Esperando tu aprobación desde hace {duration}"
 
 #: src/renderer/components/board/activity-line.ts
+#, fuzzy
 msgid "Waiting on you"
-msgstr ""
+msgstr "Esperándote"
 
 #: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts

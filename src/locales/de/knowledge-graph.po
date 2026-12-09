@@ -70,7 +70,7 @@ msgstr "{hours} Std."
 #: src/renderer/components/knowledge-graph/KnowledgeGraphCanvas.tsx
 #, fuzzy
 msgid "{hours}h {minutes}m"
-msgstr "{hours} h {minutes} min"
+msgstr "{hours}h {minutes}min"
 
 #: src/renderer/components/knowledge-graph/KnowledgeGraphCanvas.tsx
 #, fuzzy
@@ -364,7 +364,7 @@ msgstr "Indexierung fehlgeschlagen"
 #: src/renderer/components/knowledge-graph/LazyKnowledgeGraph.tsx
 #, fuzzy
 msgid "Failed to load the Knowledge Graph"
-msgstr "Knowledge Graph konnte nicht geladen werden"
+msgstr "Der Wissensgraph konnte nicht geladen werden"
 
 #: src/renderer/components/knowledge-graph/KnowledgeGraphControls.tsx
 #, fuzzy

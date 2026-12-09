@@ -8,70 +8,86 @@ msgstr ""
 "Language: ru\n"
 
 #: src/renderer/components/issue-links/IssueChip.tsx
+#, fuzzy
 msgid "{count, plural, one {# issue} other {# issues}}"
-msgstr ""
+msgstr "{count, plural, one {# проблема} few {# проблемы} many {# проблем} other {# проблемы}}"
 
 #. placeholder {0}: describeIpcError(error)
 #: src/renderer/components/issue-links/IssuesField.tsx
+#, fuzzy
 msgid "Couldn't look up the issue. {0}"
-msgstr ""
+msgstr "Не удалось найти issue. {0}"
 
 #: src/renderer/components/issue-links/IssueChip.tsx
+#, fuzzy
 msgid "Edit issues"
-msgstr ""
+msgstr "Изменить проблемы"
 
 #: src/renderer/components/issue-links/IssueChip.tsx
 #: src/renderer/components/issue-links/IssueKebabItems.tsx
 #: src/renderer/components/issue-links/IssuesField.tsx
+#, fuzzy
 msgid "Issues"
-msgstr ""
+msgstr "Задачи трекера"
 
 #: src/renderer/components/issue-links/IssuesField.tsx
+#, fuzzy
 msgid "Link an issue"
-msgstr ""
+msgstr "Привязать issue"
 
 #: src/renderer/components/issue-links/IssuesField.tsx
+#, fuzzy
 msgid "Link issue"
-msgstr ""
+msgstr "Привязать issue"
 
 #: src/renderer/components/issue-links/IssueKebabItems.tsx
+#, fuzzy
 msgid "Link issue..."
-msgstr ""
+msgstr "Связать с задачей..."
 
 #: src/renderer/components/issue-links/IssuesField.tsx
+#, fuzzy
 msgid "Not an issue or pull request link from GitHub, GitLab, Bitbucket, Azure DevOps, Jira, Linear or Trello."
-msgstr ""
+msgstr "Это не ссылка на issue или pull request из GitHub, GitLab, Bitbucket, Azure DevOps, Jira, Linear или Trello."
 
 #: src/renderer/components/issue-links/IssueChip.tsx
 #: src/renderer/components/issue-links/IssueKebabItems.tsx
 #: src/renderer/components/issue-links/IssuesField.tsx
+#, fuzzy
 msgid "Open issue {displayId}"
-msgstr ""
+msgstr "Открыть проблему {displayId}"
 
 #: src/renderer/components/issue-links/IssuesField.tsx
+#, fuzzy
 msgid "Paste an issue link, or type #n"
-msgstr ""
+msgstr "Вставьте ссылку на issue или введите #n"
 
 #: src/renderer/components/issue-links/IssuesField.tsx
+#, fuzzy
 msgid "Paste an issue's link, or type #n for an issue in this repository."
-msgstr ""
+msgstr "Вставьте ссылку на issue или введите #n для issue из этого репозитория."
 
 #: src/renderer/components/issue-links/IssuesField.tsx
+#, fuzzy
 msgid "Remove issue"
-msgstr ""
+msgstr "Удалить issue"
 
 #: src/renderer/components/issue-links/IssuesField.tsx
+#, fuzzy
 msgid "That is this task's own pull request. It is on the card already."
-msgstr ""
+msgstr "Это pull request самой задачи. Он уже есть на карточке."
 
 #: src/renderer/components/issue-links/IssuesField.tsx
+#, fuzzy
 msgid "That issue was not found."
-msgstr ""
+msgstr "Этот issue не найден."
 
 #: src/renderer/components/issue-links/IssuesField.tsx
+#, fuzzy
 msgid "This project has no GitHub or Azure DevOps remote to find #n in. Paste the issue's link."
-msgstr ""
+msgstr "У этого проекта нет удалённого репозитория GitHub или Azure DevOps, в котором можно найти #n. Вставьте ссылку на issue."
 
 #: src/renderer/components/issue-links/IssuesField.tsx
+#, fuzzy
 msgid "Title not looked up yet"
-msgstr ""
+msgstr "Название ещё не получено"

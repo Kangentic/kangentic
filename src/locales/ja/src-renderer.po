@@ -248,7 +248,18 @@ msgstr "{count, plural, other {# 件のタスクを完了として集計しま�
 msgid "{count, plural, one {Unknown variable: {variableNames}. It will be sent as written.} other {Unknown variables: {variableNames}. They will be sent as written.}}"
 msgstr "{count, plural, other {不明な変数: {variableNames}。記述どおりに送信されます。}}"
 
+#: src/renderer/utils/rate-limit-window.ts
+#, fuzzy
+msgid "{count}h session"
+msgstr "{count}時間セッション"
+
+#: src/renderer/utils/rate-limit-window.ts
+#, fuzzy
+msgid "{count}m session"
+msgstr "{count}分セッション"
+
 #: src/renderer/utils/format-session.ts
+#: src/renderer/utils/rate-limit-window.ts
 #, fuzzy
 msgid "{days}d"
 msgstr "{days}日"
@@ -448,6 +459,11 @@ msgstr "#{displayId} は To Do のままです。{reason}"
 msgid "1 project"
 msgstr "1 件のプロジェクト"
 
+#: src/renderer/utils/rate-limit-window.ts
+#, fuzzy
+msgid "7d weekly"
+msgstr "7日間 (週間)"
+
 #: src/renderer/lib/pr-state.ts
 #, fuzzy
 msgid "A check or build failed as of the last PR refresh"
@@ -612,8 +628,9 @@ msgid "Change not saved to disk"
 msgstr "変更がディスクに保存されていません"
 
 #: src/renderer/hooks/useCommandBar.ts
+#, fuzzy
 msgid "Check the terminal to see if the opening message arrived."
-msgstr ""
+msgstr "最初のメッセージが届いたかどうかをターミナルで確認してください。"
 
 #: src/renderer/lib/pr-state.ts
 #, fuzzy
@@ -1002,8 +1019,9 @@ msgid "Couldn't run again"
 msgstr "再実行できませんでした"
 
 #: src/renderer/hooks/useCommandBar.ts
+#, fuzzy
 msgid "Couldn't run the prompt"
-msgstr ""
+msgstr "プロンプトを実行できませんでした"
 
 #: src/renderer/stores/board-store/swimlane-slice.ts
 #, fuzzy
@@ -1021,8 +1039,9 @@ msgid "Couldn't save the task"
 msgstr "タスクを保存できませんでした"
 
 #: src/renderer/hooks/usePromptSender.ts
+#, fuzzy
 msgid "Couldn't send the prompt"
-msgstr ""
+msgstr "プロンプトを送信できませんでした"
 
 #: src/renderer/utils/terminal-links/register-terminal-links.ts
 #, fuzzy
@@ -1144,6 +1163,36 @@ msgstr "ドラッグに失敗しました"
 #, fuzzy
 msgid "Drag to reorder"
 msgstr "ドラッグして並べ替え"
+
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "Draggable item is no longer over a drop area."
+msgstr "ドラッグ可能な項目がドロップ領域の外に出ました。"
+
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "Draggable item was dropped at position {position} of {total}."
+msgstr "ドラッグ可能な項目を {total} 件中 {position} 番目の位置にドロップしました。"
+
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "Draggable item was dropped."
+msgstr "ドラッグ可能な項目をドロップしました。"
+
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "Draggable item was moved over a drop area."
+msgstr "ドラッグ可能な項目をドロップ領域の上に移動しました。"
+
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "Draggable item was moved to position {position} of {total}."
+msgstr "ドラッグ可能な項目を {total} 件中 {position} 番目の位置に移動しました。"
+
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "Dragging was cancelled. Draggable item was dropped."
+msgstr "ドラッグをキャンセルしました。ドラッグ可能な項目をドロップしました。"
 
 #: src/renderer/hooks/useTerminalFileDrop.ts
 #, fuzzy
@@ -1675,6 +1724,11 @@ msgstr "ここにファイルを貼り付けまたはドロップ"
 msgid "Pick the folder that holds your code."
 msgstr "コードがあるフォルダーを選択してください。"
 
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "Picked up draggable item."
+msgstr "ドラッグ可能な項目をつかみました。"
+
 #: src/renderer/App.tsx
 #, fuzzy
 msgid "Plan complete"
@@ -1684,6 +1738,11 @@ msgstr "プラン完了"
 #, fuzzy
 msgid "Plan complete: {taskTitle}"
 msgstr "プラン完了: {taskTitle}"
+
+#: src/renderer/utils/rate-limit-window.ts
+#, fuzzy
+msgid "Plan credits"
+msgstr "プランのクレジット"
 
 #: src/renderer/window-manager/components/ConversationWindow.tsx
 #, fuzzy
@@ -1746,8 +1805,9 @@ msgid "Projects"
 msgstr "プロジェクト"
 
 #: src/renderer/hooks/useCommandBar.ts
+#, fuzzy
 msgid "Prompt delivery uncertain"
-msgstr ""
+msgstr "プロンプトの送信を確認できません"
 
 #: src/renderer/components/PrLink.tsx
 #, fuzzy
@@ -1987,6 +2047,12 @@ msgstr "一部のワークツリーが残っています"
 msgid "Something went wrong"
 msgstr "問題が発生しました"
 
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgctxt "screen reader: an item that can be dragged into a new order"
+msgid "sortable"
+msgstr "並べ替え可能"
+
 #: src/renderer/utils/format-tokens.ts
 #, fuzzy
 msgid "Specific versions"
@@ -2113,8 +2179,9 @@ msgid "The description is too long to start an agent with."
 msgstr "説明が長すぎるため、エージェントを開始できません。"
 
 #: src/renderer/utils/template-vars.ts
+#, fuzzy
 msgid "The folder the shortcut runs in: the task's worktree, else the project."
-msgstr ""
+msgstr "ショートカットを実行するフォルダー。タスクのワークツリー、ない場合はプロジェクトのフォルダー。"
 
 #: src/renderer/utils/crash-notice.ts
 #, fuzzy
@@ -2157,8 +2224,9 @@ msgid "The project list may be out of sync. Try again."
 msgstr "プロジェクト一覧が同期されていない可能性があります。もう一度お試しください。"
 
 #: src/renderer/utils/template-vars.ts
+#, fuzzy
 msgid "The project's folder."
-msgstr ""
+msgstr "プロジェクトのフォルダー。"
 
 #: src/renderer/stores/board-store/task-slice.ts
 #, fuzzy
@@ -2181,8 +2249,9 @@ msgid "The shell has ended"
 msgstr "シェルは終了しました"
 
 #: src/renderer/utils/template-vars.ts
+#, fuzzy
 msgid "The task's branch, or the terminals' branch in a Command Terminal."
-msgstr ""
+msgstr "タスクのブランチ。コマンドターミナルではターミナルのブランチ。"
 
 #: src/renderer/pop-out/roots/PopOutChangesRoot.tsx
 #, fuzzy
@@ -2190,8 +2259,9 @@ msgid "The task's changes could not be read"
 msgstr "タスクの変更を読み取れませんでした"
 
 #: src/renderer/utils/template-vars.ts
+#, fuzzy
 msgid "The task's title. Empty in a Command Terminal."
-msgstr ""
+msgstr "タスクのタイトル。コマンドターミナルでは空。"
 
 #: src/renderer/utils/crash-notice.ts
 #, fuzzy
@@ -2219,8 +2289,9 @@ msgid "This task is no longer available."
 msgstr "このタスクは利用できなくなりました。"
 
 #: src/renderer/hooks/usePromptSender.ts
+#, fuzzy
 msgid "This task's next agent gets the prompt first."
-msgstr ""
+msgstr "このタスクの次のエージェントに、このプロンプトが最初に渡されます。"
 
 #: src/renderer/window-manager/components/TaskDetailWindow.tsx
 #, fuzzy
@@ -2242,6 +2313,11 @@ msgstr "ヒント"
 #, fuzzy
 msgid "To Do must stay the first column."
 msgstr "To Do は先頭の列から移動できません。"
+
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "To pick up a draggable item, press the space bar. While dragging, use the arrow keys to move the item. Press space again to drop the item in its new position, or press escape to cancel."
+msgstr "ドラッグ可能な項目をつかむには、Space キーを押します。ドラッグ中は、矢印キーで項目を移動します。もう一度 Space キーを押すと新しい位置に項目をドロップし、Esc キーを押すとキャンセルします。"
 
 #: src/renderer/hooks/useProjectRelocation.tsx
 #, fuzzy
@@ -2287,6 +2363,11 @@ msgstr "不明なエラー"
 #, fuzzy
 msgid "Updated to v{version}"
 msgstr "v{version} に更新しました"
+
+#: src/renderer/utils/rate-limit-window.ts
+#, fuzzy
+msgid "Usage"
+msgstr "使用状況"
 
 #: src/renderer/hooks/useUpdateToasts.ts
 #, fuzzy

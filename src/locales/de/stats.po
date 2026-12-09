@@ -162,6 +162,17 @@ msgstr "{tokenCount} Token"
 msgid "{tokensPerHourText} tokens/hr"
 msgstr "{tokensPerHourText} Tokens/h"
 
+#: src/renderer/components/stats/KpiTiles.tsx
+#, fuzzy
+msgid "{usdPerHourText}/hr"
+msgstr "{usdPerHourText}/h"
+
+#: src/renderer/components/stats/KpiTiles.tsx
+#, fuzzy
+msgctxt "per hour, after a cost"
+msgid "/hr"
+msgstr "/h"
+
 #: src/renderer/components/stats/BackgroundCard.tsx
 #, fuzzy
 msgid "About background calls"
@@ -347,7 +358,7 @@ msgstr "Cache-Lesezugriffe im Verhältnis zur gesamten Eingabe"
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
 msgid "Cache Reads"
-msgstr "Cache-Lesevorgänge"
+msgstr "Cache-Lesen"
 
 #: src/renderer/components/stats/BackgroundHistoryCard.tsx
 #: src/renderer/components/stats/useStatsData.ts
@@ -383,7 +394,7 @@ msgstr "CLI-Aufrufe, wobei jede Fortsetzung einer Unterhaltung separat zählt"
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
 msgid "Compactions"
-msgstr "Komprimierungen"
+msgstr "Komprimiert"
 
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy

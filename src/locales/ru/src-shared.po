@@ -301,6 +301,7 @@ msgctxt "automation field"
 msgid "Column"
 msgstr "Колонка"
 
+#: src/shared/command-terminal/command-terminal-name.ts
 #: src/shared/pop-out/pop-out.ts
 #, fuzzy
 msgid "Command Terminal"
@@ -311,9 +312,15 @@ msgstr "Командный терминал"
 msgid "Command Terminal - {projectName}"
 msgstr "Командный терминал — {projectName}"
 
+#: src/shared/command-terminal/command-terminal-name.ts
+#, fuzzy
+msgid "Command Terminal {slotNumber}"
+msgstr "Командный терминал {slotNumber}"
+
 #: src/shared/board/board-prompts.ts
+#, fuzzy
 msgid "Compare the agent, model and effort each column runs with what its tasks needed. Use Kangentic's usage and task stats for cost, time, turns and outcome by column and model. Point out where a cheaper model or lower effort would likely do as well, and where tasks struggled and need more, with the numbers behind each. If there is too little history, recommend settings from best practices for the kind of work each column does, and tell me to run this again once more tasks have gone through. Change nothing until I approve."
-msgstr ""
+msgstr "Сравни агента, модель и уровень усилий, с которыми работает каждая колонка, с тем, что требовалось её задачам. Используй статистику использования и задач Kangentic: стоимость, время, число ходов и результат по колонкам и моделям. Укажи, где более дешёвая модель или меньший уровень усилий, скорее всего, справятся не хуже, а где задачи шли с трудом и требуют большего, и приведи цифры по каждому случаю. Если истории слишком мало, порекомендуй настройки на основе лучших практик для того вида работы, который выполняет каждая колонка, и предложи мне запустить эту проверку снова, когда будет выполнено больше задач. Ничего не меняй без моего одобрения."
 
 #: src/shared/usage-stats/background-call-jobs.ts
 #, fuzzy
@@ -473,7 +480,7 @@ msgstr "Найти на доске"
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Focus the board search, or open Quick Find if not on the board."
-msgstr "Перейти к поиску по доске или открыть Quick Find, если доска не открыта."
+msgstr "Перейти к поиску по доске или открыть быстрый поиск, если доска не открыта."
 
 #: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
@@ -486,8 +493,9 @@ msgid "for label {labels}"
 msgstr "для метки {labels}"
 
 #: src/shared/automations/automation-describe.ts
+#, fuzzy
 msgid "for label without {labels}"
-msgstr ""
+msgstr "для метки, кроме {labels}"
 
 #: src/shared/automations/automation-describe.ts
 #, fuzzy
@@ -495,8 +503,9 @@ msgid "for priority {levels}"
 msgstr "для приоритета {levels}"
 
 #: src/shared/automations/automation-describe.ts
+#, fuzzy
 msgid "for priority without {levels}"
-msgstr ""
+msgstr "для приоритета, кроме {levels}"
 
 #: src/shared/dictation/dictation-languages.ts
 #, fuzzy
@@ -649,8 +658,9 @@ msgid "Link"
 msgstr "Ссылка"
 
 #: src/shared/board/board-prompts.ts
+#, fuzzy
 msgid "Look through my past conversations in this project for messages I send again and again, worded the same or nearly so. Leave out anything a column automation or an agent command already does. Recommend up to five prompts to save, each with a name, the message and how often I sent something like it. If there is too little history, suggest prompts that suit this board and repository from best practices, and tell me to run this again once I have more conversations. Save only the ones I pick."
-msgstr ""
+msgstr "Найди в моих прошлых разговорах в этом проекте сообщения, которые я отправляю снова и снова в одной и той же или почти одинаковой формулировке. Не включай то, что уже делает автоматизация колонки или команда агента. Порекомендуй не более пяти промптов для сохранения: для каждого укажи название, текст сообщения и как часто я отправляю что-то подобное. Если истории слишком мало, предложи промпты на основе лучших практик, подходящие для этой доски и репозитория, и посоветуй мне запустить этот анализ снова, когда разговоров станет больше. Сохрани только те, которые я выберу."
 
 #: src/shared/templates/task-template-vars.ts
 #, fuzzy
@@ -1178,16 +1188,19 @@ msgid "Restart Kangentic"
 msgstr "Перезапустить Kangentic"
 
 #: src/shared/board/board-prompts.ts
+#, fuzzy
 msgid "Review how this project's board is set up and how work moves through it. Use Kangentic's tools to read the columns with their automations and agent settings, and the recent tasks: where they moved, stalled or came back. Recommend changes to columns and automations, each with the evidence behind it. If the board has too little history to judge, recommend from best practices and from this repository's own scripts, tests and CI, and tell me to run this again once more tasks have gone through. Change nothing until I approve, then make the changes I approve."
-msgstr ""
+msgstr "Проверь, как настроена доска этого проекта и как по ней движется работа. С помощью инструментов Kangentic изучи колонки с их автоматизациями и настройками агентов, а также недавние задачи: куда они перемещались, где застревали и откуда возвращались. Порекомендуй изменения в колонках и автоматизациях, обосновав каждое данными. Если истории доски слишком мало для выводов, дай рекомендации на основе лучших практик, а также скриптов, тестов и CI этого репозитория, и предложи мне запустить эту проверку снова, когда будет выполнено больше задач. Ничего не меняй без моего одобрения, а затем внеси одобренные изменения."
 
 #: src/shared/board/board-prompts.ts
+#, fuzzy
 msgid "Review my backlog"
-msgstr ""
+msgstr "Проверить мой бэклог"
 
 #: src/shared/board/board-prompts.ts
+#, fuzzy
 msgid "Review my board"
-msgstr ""
+msgstr "Проверить мою доску"
 
 #: src/shared/automations/automation-manifest.ts
 #, fuzzy
@@ -1195,12 +1208,14 @@ msgid "Review the latest changes and fix any issues you find"
 msgstr "Проверь последние изменения и исправь найденные проблемы"
 
 #: src/shared/board/board-prompts.ts
+#, fuzzy
 msgid "Review this project's backlog and the tasks waiting in To Do. For each item, check the repository, its history and any linked issue or pull request for whether the work is already done, no longer applies, repeats another item, or lacks what an agent needs to start. Recommend keep, update (with the new wording), merge, promote or remove for each, and say why. If there are only a few items, review those, suggest how to write items an agent can start from, and tell me to run this again as the backlog grows. Change nothing until I approve."
-msgstr ""
+msgstr "Проверь бэклог этого проекта и задачи, ожидающие в To Do. Для каждого элемента проверь репозиторий, его историю и все связанные issue или pull request: возможно, работа уже выполнена, больше не актуальна, повторяет другой элемент или в описании не хватает того, что нужно агенту для начала. Для каждого порекомендуй: оставить, обновить (с новой формулировкой), объединить, перенести на доску или удалить, и объясни почему. Если элементов мало, проверь их, подскажи, как описывать элементы, чтобы агент мог сразу начать работу, и предложи мне запустить эту проверку снова, когда бэклог вырастет. Ничего не меняй без моего одобрения."
 
 #: src/shared/board/board-prompts.ts
+#, fuzzy
 msgid "Right-size models"
-msgstr ""
+msgstr "Подобрать оптимальные модели"
 
 #: src/shared/automations/automation-manifest.ts
 #, fuzzy
@@ -1440,8 +1455,9 @@ msgid "Starts with \"Ready for\", or is \"Done\""
 msgstr "Начинается с «Ready for» или равно «Done»"
 
 #: src/shared/board/board-prompts.ts
+#, fuzzy
 msgid "Suggest prompts to save"
-msgstr ""
+msgstr "Предложить промпты для сохранения"
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy

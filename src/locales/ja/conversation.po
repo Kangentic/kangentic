@@ -33,6 +33,11 @@ msgstr "{resultLength, plural, other {すべて表示 (# 文字)}}"
 msgid "Agent"
 msgstr "エージェント"
 
+#: src/renderer/components/conversation/ConversationView.tsx
+#, fuzzy
+msgid "Aider chat started at {aiderStartTime}"
+msgstr "Aider チャットの開始日時: {aiderStartTime}"
+
 #: src/renderer/components/conversation/ConversationBody.tsx
 #, fuzzy
 msgid "All"
@@ -103,6 +108,11 @@ msgstr "以前のメッセージを読み込み中"
 msgid "Loading later messages"
 msgstr "以降のメッセージを読み込み中"
 
+#: src/renderer/components/conversation/ConversationView.tsx
+#, fuzzy
+msgid "New session"
+msgstr "新しいセッション"
+
 #: src/renderer/components/conversation/ConversationSearchBar.tsx
 #, fuzzy
 msgid "Next match"
@@ -145,6 +155,11 @@ msgstr "結果"
 
 #: src/renderer/components/conversation/ConversationView.tsx
 #, fuzzy
+msgid "Resumed session"
+msgstr "再開されたセッション"
+
+#: src/renderer/components/conversation/ConversationView.tsx
+#, fuzzy
 msgctxt "Action"
 msgid "Retry"
 msgstr "再試行"
@@ -168,6 +183,11 @@ msgstr "読み込み済みのメッセージを検索"
 #, fuzzy
 msgid "Search this conversation"
 msgstr "この会話を検索"
+
+#: src/renderer/components/conversation/ConversationView.tsx
+#, fuzzy
+msgid "Session resumed"
+msgstr "セッションを再開しました"
 
 #: src/renderer/components/conversation/ConversationView.tsx
 #, fuzzy

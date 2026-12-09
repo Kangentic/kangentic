@@ -140,7 +140,7 @@ msgstr "Zkopírovat <0>{loginCommand}</0>"
 #: src/renderer/components/layout/WelcomeScreen.tsx
 #, fuzzy
 msgid "Copy login"
-msgstr "Kopírovat přihlášení"
+msgstr "Kopírovat login"
 
 #: src/renderer/components/layout/ToastItem.tsx
 #, fuzzy
@@ -190,7 +190,7 @@ msgstr "Nepodařilo se načíst nástěnku"
 #: src/renderer/components/layout/SurfaceBoundary.tsx
 #, fuzzy
 msgid "Failed to load the Command Terminal panel"
-msgstr "Nepodařilo se načíst panel Command Terminal"
+msgstr "Nepodařilo se načíst panel Příkazový terminál"
 
 #: src/renderer/components/layout/SurfaceBoundary.tsx
 #, fuzzy

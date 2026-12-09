@@ -106,8 +106,9 @@ msgid "{unpushedCommitCount, plural, one {<0>{commitCountText} commit exists onl
 msgstr "{unpushedCommitCount, plural, other {<2>{commitCountText} 个提交仅存在于分支 <3>{displayBranch}</3> 上，删除分支后将丢失</2>}}"
 
 #: src/renderer/components/board/task-card-view.tsx
+#, fuzzy
 msgid "A terminal for this task is still running on its host."
-msgstr ""
+msgstr "此任务的一个终端仍在其主机上运行。"
 
 #: src/renderer/components/board/Swimlane.tsx
 msgid "Add task"
@@ -126,8 +127,9 @@ msgid "Archive"
 msgstr "归档"
 
 #: src/renderer/components/board/activity-line.ts
+#, fuzzy
 msgid "Asking you a question"
-msgstr ""
+msgstr "正在向你提问"
 
 #: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts
@@ -259,13 +261,15 @@ msgid "Edit column"
 msgstr "编辑列"
 
 #: src/renderer/components/board/activity-line.ts
+#, fuzzy
 msgctxt "Agent status"
 msgid "Finished"
-msgstr ""
+msgstr "已完成"
 
 #: src/renderer/components/board/activity-line.ts
+#, fuzzy
 msgid "Finished {when}"
-msgstr ""
+msgstr "{when}完成"
 
 #: src/renderer/components/board/task-card-view.tsx
 msgid "Folder missing"
@@ -308,8 +312,9 @@ msgid "Local worktree will be deleted"
 msgstr "本地工作树将被删除"
 
 #: src/renderer/components/board/PromptsMenu.tsx
+#, fuzzy
 msgid "Manage prompts"
-msgstr ""
+msgstr "管理提示词"
 
 #: src/renderer/components/board/BoardDialogs.tsx
 msgid "Move"
@@ -341,8 +346,9 @@ msgid "No completed tasks yet"
 msgstr "暂无已完成任务"
 
 #: src/renderer/components/board/PromptsMenu.tsx
+#, fuzzy
 msgid "No prompts yet"
-msgstr ""
+msgstr "暂无提示词"
 
 #: src/renderer/components/board/ArchivedTaskContextMenu.tsx
 msgctxt "Action"
@@ -375,13 +381,15 @@ msgstr "空闲时已暂停"
 
 #: src/renderer/components/board/PromptsButton.tsx
 #: src/renderer/components/board/PromptsMenu.tsx
+#, fuzzy
 msgid "Prompts"
-msgstr ""
+msgstr "提示词"
 
 #: src/renderer/components/board/activity-line.ts
+#, fuzzy
 msgctxt "Agent status"
 msgid "Queued"
-msgstr ""
+msgstr "排队中"
 
 #: src/renderer/components/board/task-card-view.tsx
 msgid "Queued..."
@@ -452,8 +460,9 @@ msgid "Running {toolName}"
 msgstr "正在运行 {toolName}"
 
 #: src/renderer/components/board/activity-line.ts
+#, fuzzy
 msgid "Running {toolName} for {duration}"
-msgstr ""
+msgstr "{toolName} 已运行 {duration}"
 
 #: src/renderer/components/board/ViewToggle.tsx
 msgid "Search backlog..."
@@ -596,8 +605,9 @@ msgid "Waiting for a slot in {columnName}."
 msgstr "正在等待 {columnName} 中的槽位。"
 
 #: src/renderer/components/board/activity-line.ts
+#, fuzzy
 msgid "Waiting for your approval"
-msgstr ""
+msgstr "等待你的批准"
 
 #: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts
@@ -606,8 +616,9 @@ msgid "Waiting for your approval for {duration}"
 msgstr "已等待你的批准 {duration}"
 
 #: src/renderer/components/board/activity-line.ts
+#, fuzzy
 msgid "Waiting on you"
-msgstr ""
+msgstr "等待你处理"
 
 #: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts

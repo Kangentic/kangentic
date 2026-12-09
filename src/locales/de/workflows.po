@@ -29,9 +29,15 @@ msgstr "{0, plural, one {# Task ist pausiert. „Fortsetzen“ startet ihn erneu
 msgid "{blockedCount} blocked"
 msgstr "{blockedCount} blockiert"
 
+#: src/renderer/components/workflows/WorkflowCanvas.tsx
+#, fuzzy
+msgid "{blockedLabel} waits for {blockerLabel}"
+msgstr "{blockedLabel} wartet auf {blockerLabel}"
+
 #: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
 msgid "{count, plural, one {# task running} other {# tasks running}}"
-msgstr ""
+msgstr "{count, plural, one {# Aufgabe wird ausgeführt} other {# Aufgaben werden ausgeführt}}"
 
 #: src/renderer/components/workflows/WorkflowsListBody.tsx
 #, fuzzy
@@ -39,12 +45,14 @@ msgid "{count, plural, one {# workflow} other {# workflows}}"
 msgstr "{count, plural, one {# Workflow} other {# Workflows}}"
 
 #: src/renderer/components/workflows/WorkflowProgressPill.tsx
+#, fuzzy
 msgid "{doneCount} of {taskCount, plural, one {# task} other {# tasks}} done, {workingCount} working"
-msgstr ""
+msgstr "{taskCount, plural, one {{doneCount} von # Aufgabe erledigt, {workingCount} in Arbeit} other {{doneCount} von # Aufgaben erledigt, {workingCount} in Arbeit}}"
 
 #: src/renderer/components/workflows/WorkflowProgressPill.tsx
+#, fuzzy
 msgid "{doneCount} of {taskCount, plural, one {# task} other {# tasks}} done, {workingCount} working, {needsYouCount} waiting on you"
-msgstr ""
+msgstr "{taskCount, plural, one {{doneCount} von # Aufgabe erledigt, {workingCount} in Arbeit, {needsYouCount} warten auf Sie} other {{doneCount} von # Aufgaben erledigt, {workingCount} in Arbeit, {needsYouCount} warten auf Sie}}"
 
 #: src/renderer/components/workflows/workflow-text.ts
 #, fuzzy
@@ -153,9 +161,10 @@ msgid "Active"
 msgstr "Aktiv"
 
 #: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
 msgctxt "activity column"
 msgid "Activity"
-msgstr ""
+msgstr "Aktivität"
 
 #: src/renderer/components/workflows/WorkflowCanvas.tsx
 #, fuzzy
@@ -843,7 +852,7 @@ msgstr "Dieser Workflow hat noch keine Tasks."
 #, fuzzy
 msgctxt "column role"
 msgid "To Do"
-msgstr "Zu erledigen"
+msgstr "Offen"
 
 #: src/renderer/components/workflows/WorkflowAgentPane.tsx
 #, fuzzy

@@ -128,8 +128,9 @@ msgid "{unpushedCommitCount, plural, one {<0>{commitCountText} commit exists onl
 msgstr "{unpushedCommitCount, plural, other {<2>커밋 {commitCountText}개가 <3>{displayBranch}</3> 분기에만 있으며 분기를 삭제하면 손실됩니다</2>}}"
 
 #: src/renderer/components/board/task-card-view.tsx
+#, fuzzy
 msgid "A terminal for this task is still running on its host."
-msgstr ""
+msgstr "이 작업의 터미널이 호스트에서 아직 실행 중입니다."
 
 #: src/renderer/components/board/Swimlane.tsx
 #, fuzzy
@@ -152,8 +153,9 @@ msgid "Archive"
 msgstr "보관"
 
 #: src/renderer/components/board/activity-line.ts
+#, fuzzy
 msgid "Asking you a question"
-msgstr ""
+msgstr "질문 대기 중"
 
 #: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts
@@ -310,13 +312,15 @@ msgid "Edit column"
 msgstr "열 편집"
 
 #: src/renderer/components/board/activity-line.ts
+#, fuzzy
 msgctxt "Agent status"
 msgid "Finished"
-msgstr ""
+msgstr "완료됨"
 
 #: src/renderer/components/board/activity-line.ts
+#, fuzzy
 msgid "Finished {when}"
-msgstr ""
+msgstr "{when} 완료됨"
 
 #: src/renderer/components/board/task-card-view.tsx
 #, fuzzy
@@ -367,8 +371,9 @@ msgid "Local worktree will be deleted"
 msgstr "로컬 작업 트리가 삭제됩니다"
 
 #: src/renderer/components/board/PromptsMenu.tsx
+#, fuzzy
 msgid "Manage prompts"
-msgstr ""
+msgstr "프롬프트 관리"
 
 #: src/renderer/components/board/BoardDialogs.tsx
 #, fuzzy
@@ -406,8 +411,9 @@ msgid "No completed tasks yet"
 msgstr "완료된 작업이 아직 없습니다"
 
 #: src/renderer/components/board/PromptsMenu.tsx
+#, fuzzy
 msgid "No prompts yet"
-msgstr ""
+msgstr "아직 프롬프트 없음"
 
 #: src/renderer/components/board/ArchivedTaskContextMenu.tsx
 #, fuzzy
@@ -446,13 +452,15 @@ msgstr "유휴 상태로 일시 중지됨"
 
 #: src/renderer/components/board/PromptsButton.tsx
 #: src/renderer/components/board/PromptsMenu.tsx
+#, fuzzy
 msgid "Prompts"
-msgstr ""
+msgstr "프롬프트"
 
 #: src/renderer/components/board/activity-line.ts
+#, fuzzy
 msgctxt "Agent status"
 msgid "Queued"
-msgstr ""
+msgstr "대기열에 있음"
 
 #: src/renderer/components/board/task-card-view.tsx
 #, fuzzy
@@ -536,8 +544,9 @@ msgid "Running {toolName}"
 msgstr "{toolName} 실행 중"
 
 #: src/renderer/components/board/activity-line.ts
+#, fuzzy
 msgid "Running {toolName} for {duration}"
-msgstr ""
+msgstr "{duration} 동안 {toolName} 실행 중"
 
 #: src/renderer/components/board/ViewToggle.tsx
 #, fuzzy
@@ -704,8 +713,9 @@ msgid "Waiting for a slot in {columnName}."
 msgstr "{columnName}의 슬롯을 기다리는 중입니다."
 
 #: src/renderer/components/board/activity-line.ts
+#, fuzzy
 msgid "Waiting for your approval"
-msgstr ""
+msgstr "승인 대기 중"
 
 #: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts
@@ -714,8 +724,9 @@ msgid "Waiting for your approval for {duration}"
 msgstr "{duration} 동안 승인 대기 중"
 
 #: src/renderer/components/board/activity-line.ts
+#, fuzzy
 msgid "Waiting on you"
-msgstr ""
+msgstr "사용자 대기 중"
 
 #: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts

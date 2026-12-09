@@ -140,7 +140,7 @@ msgstr "<0>{loginCommand}</0> kopieren"
 #: src/renderer/components/layout/WelcomeScreen.tsx
 #, fuzzy
 msgid "Copy login"
-msgstr "Login-Befehl kopieren"
+msgstr "Login kopieren"
 
 #: src/renderer/components/layout/ToastItem.tsx
 #, fuzzy

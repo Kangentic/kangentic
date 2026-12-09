@@ -95,8 +95,9 @@ msgid "{behind} behind base branch"
 msgstr "{behind} za základní větví"
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
 msgid "{blockedBy} does not allow edits by maintainers"
-msgstr ""
+msgstr "{blockedBy} nepovoluje úpravy od správců"
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
 #, fuzzy
@@ -269,9 +270,10 @@ msgid "{name} enabled"
 msgstr "{name}: povoleno"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgctxt "condition mode"
 msgid "{name} match"
-msgstr ""
+msgstr "Shoda: {name}"
 
 #: src/renderer/components/dialogs/board-manager/ColumnsOverview.tsx
 #, fuzzy
@@ -691,8 +693,9 @@ msgid "Already used on this column."
 msgstr "V tomto sloupci už použito."
 
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
+#, fuzzy
 msgid "Always first and never deleted; turn it off or set a Condition to let the column's own message go first."
-msgstr ""
+msgstr "Vždy první a nelze ji odstranit; chcete-li, aby se nejdříve odeslala vlastní zpráva sloupce, vypněte ji nebo nastavte podmínku."
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
 #, fuzzy
@@ -780,8 +783,9 @@ msgid "Available when the agent finishes its turn"
 msgstr "Dostupné, až agent dokončí svůj tah"
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
 msgid "Available when the agent stops"
-msgstr ""
+msgstr "Dostupné, až se agent zastaví"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
 #, fuzzy
@@ -1175,8 +1179,9 @@ msgid "Commit graph"
 msgstr "Graf commitů"
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
 msgid "Commit or discard the changes first"
-msgstr ""
+msgstr "Nejprve změny commitněte nebo zahoďte"
 
 #: src/renderer/components/dialogs/git/GitMenuItems.tsx
 #, fuzzy
@@ -1965,8 +1970,9 @@ msgid "Fresh input"
 msgstr "Nový vstup"
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
 msgid "From {pushRepository}, {pushBranch}"
-msgstr ""
+msgstr "Z: {pushRepository}, {pushBranch}"
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 #, fuzzy
@@ -2799,8 +2805,9 @@ msgid "Optional"
 msgstr "Volitelné"
 
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
+#, fuzzy
 msgid "Other tasks open on the column's next message that matches them."
-msgstr ""
+msgstr "Ostatní úlohy se otevřou s další zprávou sloupce, která jim odpovídá."
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -3019,8 +3026,9 @@ msgid "Prompt"
 msgstr "Prompt"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "Prompts"
-msgstr ""
+msgstr "Prompty"
 
 #: src/renderer/components/dialogs/git/GitMenuItems.tsx
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
@@ -3029,9 +3037,10 @@ msgid "Publish branch"
 msgstr "Publikovat větev"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+#, fuzzy
 msgctxt "git action"
 msgid "Pull"
-msgstr ""
+msgstr "Pull"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
@@ -3039,8 +3048,9 @@ msgid "Pull from {pullBaseLabel}"
 msgstr "Provést pull z {pullBaseLabel}"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "Pull from pull request"
-msgstr ""
+msgstr "Stáhnout z pull requestu"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPullRequestSection.tsx
 #: src/renderer/components/dialogs/task-detail/TaskDetailEditForm.tsx
@@ -3060,12 +3070,14 @@ msgid "Pull request created"
 msgstr "Pull request byl vytvořen"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+#, fuzzy
 msgid "Pull request has newer commits"
-msgstr ""
+msgstr "Pull request má novější commity"
 
 #: src/renderer/components/dialogs/git/git-badge.tsx
+#, fuzzy
 msgid "Pull request ready"
-msgstr ""
+msgstr "Pull request připraven"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
@@ -3401,8 +3413,9 @@ msgid "Select a file to view changes"
 msgstr "Vyberte soubor k zobrazení změn"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "Send a saved prompt"
-msgstr ""
+msgstr "Odeslat uložený prompt"
 
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
@@ -4051,8 +4064,9 @@ msgid "Title"
 msgstr "Název"
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
 msgid "To {pushRepository}, {pushBranch}"
-msgstr ""
+msgstr "Do: {pushRepository}, {pushBranch}"
 
 #: src/renderer/components/dialogs/board-manager/ColumnsOverview.tsx
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
@@ -4234,9 +4248,10 @@ msgid "Use <0>{trimmedQuery}</0>"
 msgstr "Použít <0>{trimmedQuery}</0>"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgctxt "condition mode"
 msgid "Used by the other {name} line"
-msgstr ""
+msgstr "Použito na druhém řádku {name}"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
@@ -4337,14 +4352,16 @@ msgid "Window limit reached"
 msgstr "Dosažen limit oken"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgctxt "condition mode"
 msgid "With"
-msgstr ""
+msgstr "Obsahuje"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgctxt "condition mode"
 msgid "Without"
-msgstr ""
+msgstr "Neobsahuje"
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 #, fuzzy

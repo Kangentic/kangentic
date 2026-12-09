@@ -248,7 +248,18 @@ msgstr "{count, plural, other {작업 #개를 완료로 집계함}}"
 msgid "{count, plural, one {Unknown variable: {variableNames}. It will be sent as written.} other {Unknown variables: {variableNames}. They will be sent as written.}}"
 msgstr "{count, plural, other {알 수 없는 변수: {variableNames}. 입력한 그대로 전송됩니다.}}"
 
+#: src/renderer/utils/rate-limit-window.ts
+#, fuzzy
+msgid "{count}h session"
+msgstr "{count}시간 세션"
+
+#: src/renderer/utils/rate-limit-window.ts
+#, fuzzy
+msgid "{count}m session"
+msgstr "{count}분 세션"
+
 #: src/renderer/utils/format-session.ts
+#: src/renderer/utils/rate-limit-window.ts
 #, fuzzy
 msgid "{days}d"
 msgstr "{days}일"
@@ -448,6 +459,11 @@ msgstr "#{displayId}은(는) 할 일에 남아 있습니다. {reason}"
 msgid "1 project"
 msgstr "프로젝트 1개"
 
+#: src/renderer/utils/rate-limit-window.ts
+#, fuzzy
+msgid "7d weekly"
+msgstr "7일 주간"
+
 #: src/renderer/lib/pr-state.ts
 #, fuzzy
 msgid "A check or build failed as of the last PR refresh"
@@ -612,8 +628,9 @@ msgid "Change not saved to disk"
 msgstr "변경 내용이 디스크에 저장되지 않음"
 
 #: src/renderer/hooks/useCommandBar.ts
+#, fuzzy
 msgid "Check the terminal to see if the opening message arrived."
-msgstr ""
+msgstr "터미널에서 첫 메시지가 도착했는지 확인하세요."
 
 #: src/renderer/lib/pr-state.ts
 #, fuzzy
@@ -1002,8 +1019,9 @@ msgid "Couldn't run again"
 msgstr "다시 실행할 수 없음"
 
 #: src/renderer/hooks/useCommandBar.ts
+#, fuzzy
 msgid "Couldn't run the prompt"
-msgstr ""
+msgstr "프롬프트를 실행할 수 없음"
 
 #: src/renderer/stores/board-store/swimlane-slice.ts
 #, fuzzy
@@ -1021,8 +1039,9 @@ msgid "Couldn't save the task"
 msgstr "작업을 저장할 수 없음"
 
 #: src/renderer/hooks/usePromptSender.ts
+#, fuzzy
 msgid "Couldn't send the prompt"
-msgstr ""
+msgstr "프롬프트를 보낼 수 없음"
 
 #: src/renderer/utils/terminal-links/register-terminal-links.ts
 #, fuzzy
@@ -1144,6 +1163,36 @@ msgstr "끌기 실패"
 #, fuzzy
 msgid "Drag to reorder"
 msgstr "드래그하여 순서 변경"
+
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "Draggable item is no longer over a drop area."
+msgstr "드래그 가능한 항목이 더 이상 놓기 영역 위에 있지 않습니다."
+
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "Draggable item was dropped at position {position} of {total}."
+msgstr "드래그 가능한 항목을 {total}개 중 {position}번째 위치에 놓았습니다."
+
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "Draggable item was dropped."
+msgstr "드래그 가능한 항목을 놓았습니다."
+
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "Draggable item was moved over a drop area."
+msgstr "드래그 가능한 항목을 놓기 영역 위로 이동했습니다."
+
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "Draggable item was moved to position {position} of {total}."
+msgstr "드래그 가능한 항목을 {total}개 중 {position}번째 위치로 이동했습니다."
+
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "Dragging was cancelled. Draggable item was dropped."
+msgstr "드래그가 취소되었습니다. 드래그 가능한 항목을 놓았습니다."
 
 #: src/renderer/hooks/useTerminalFileDrop.ts
 #, fuzzy
@@ -1675,6 +1724,11 @@ msgstr "여기에 파일을 붙여넣거나 끌어다 놓으세요"
 msgid "Pick the folder that holds your code."
 msgstr "코드가 있는 폴더를 선택하세요."
 
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "Picked up draggable item."
+msgstr "드래그 가능한 항목을 집었습니다."
+
 #: src/renderer/App.tsx
 #, fuzzy
 msgid "Plan complete"
@@ -1684,6 +1738,11 @@ msgstr "계획 완료"
 #, fuzzy
 msgid "Plan complete: {taskTitle}"
 msgstr "계획 완료: {taskTitle}"
+
+#: src/renderer/utils/rate-limit-window.ts
+#, fuzzy
+msgid "Plan credits"
+msgstr "플랜 크레딧"
 
 #: src/renderer/window-manager/components/ConversationWindow.tsx
 #, fuzzy
@@ -1746,8 +1805,9 @@ msgid "Projects"
 msgstr "프로젝트"
 
 #: src/renderer/hooks/useCommandBar.ts
+#, fuzzy
 msgid "Prompt delivery uncertain"
-msgstr ""
+msgstr "프롬프트 전달 여부 불확실"
 
 #: src/renderer/components/PrLink.tsx
 #, fuzzy
@@ -1987,6 +2047,12 @@ msgstr "일부 작업 트리가 남아 있음"
 msgid "Something went wrong"
 msgstr "문제가 발생했습니다"
 
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgctxt "screen reader: an item that can be dragged into a new order"
+msgid "sortable"
+msgstr "정렬 가능"
+
 #: src/renderer/utils/format-tokens.ts
 #, fuzzy
 msgid "Specific versions"
@@ -2113,8 +2179,9 @@ msgid "The description is too long to start an agent with."
 msgstr "설명이 너무 길어 에이전트를 시작할 수 없습니다."
 
 #: src/renderer/utils/template-vars.ts
+#, fuzzy
 msgid "The folder the shortcut runs in: the task's worktree, else the project."
-msgstr ""
+msgstr "바로 가기가 실행되는 폴더: 작업의 작업 트리, 없으면 프로젝트 폴더입니다."
 
 #: src/renderer/utils/crash-notice.ts
 #, fuzzy
@@ -2157,8 +2224,9 @@ msgid "The project list may be out of sync. Try again."
 msgstr "프로젝트 목록이 동기화되지 않았을 수 있습니다. 다시 시도하세요."
 
 #: src/renderer/utils/template-vars.ts
+#, fuzzy
 msgid "The project's folder."
-msgstr ""
+msgstr "프로젝트의 폴더입니다."
 
 #: src/renderer/stores/board-store/task-slice.ts
 #, fuzzy
@@ -2181,8 +2249,9 @@ msgid "The shell has ended"
 msgstr "셸이 종료되었습니다"
 
 #: src/renderer/utils/template-vars.ts
+#, fuzzy
 msgid "The task's branch, or the terminals' branch in a Command Terminal."
-msgstr ""
+msgstr "작업의 분기 또는 명령 터미널의 경우 터미널의 분기입니다."
 
 #: src/renderer/pop-out/roots/PopOutChangesRoot.tsx
 #, fuzzy
@@ -2190,8 +2259,9 @@ msgid "The task's changes could not be read"
 msgstr "작업의 변경 사항을 읽을 수 없습니다"
 
 #: src/renderer/utils/template-vars.ts
+#, fuzzy
 msgid "The task's title. Empty in a Command Terminal."
-msgstr ""
+msgstr "작업의 제목입니다. 명령 터미널에서는 비어 있습니다."
 
 #: src/renderer/utils/crash-notice.ts
 #, fuzzy
@@ -2219,8 +2289,9 @@ msgid "This task is no longer available."
 msgstr "이 작업은 더 이상 사용할 수 없습니다."
 
 #: src/renderer/hooks/usePromptSender.ts
+#, fuzzy
 msgid "This task's next agent gets the prompt first."
-msgstr ""
+msgstr "이 작업의 다음 에이전트가 프롬프트를 먼저 받습니다."
 
 #: src/renderer/window-manager/components/TaskDetailWindow.tsx
 #, fuzzy
@@ -2242,6 +2313,11 @@ msgstr "팁"
 #, fuzzy
 msgid "To Do must stay the first column."
 msgstr "할 일 열은 첫 번째 열로 유지해야 합니다."
+
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "To pick up a draggable item, press the space bar. While dragging, use the arrow keys to move the item. Press space again to drop the item in its new position, or press escape to cancel."
+msgstr "드래그 가능한 항목을 집으려면 스페이스바를 누르세요. 드래그하는 동안 화살표 키로 항목을 이동하세요. 스페이스바를 다시 눌러 항목을 새 위치에 놓거나 Esc 키를 눌러 취소하세요."
 
 #: src/renderer/hooks/useProjectRelocation.tsx
 #, fuzzy
@@ -2287,6 +2363,11 @@ msgstr "알 수 없는 오류"
 #, fuzzy
 msgid "Updated to v{version}"
 msgstr "v{version}(으)로 업데이트됨"
+
+#: src/renderer/utils/rate-limit-window.ts
+#, fuzzy
+msgid "Usage"
+msgstr "사용량"
 
 #: src/renderer/hooks/useUpdateToasts.ts
 #, fuzzy

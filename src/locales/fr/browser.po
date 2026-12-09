@@ -335,8 +335,9 @@ msgid "The Kangentic browser opens it for this project."
 msgstr "Le navigateur Kangentic l'ouvre pour ce projet."
 
 #: src/renderer/components/browser/captureComposite.ts
+#, fuzzy
 msgid "The page gave no screenshot"
-msgstr ""
+msgstr "La page n’a fourni aucune capture d’écran"
 
 #: src/renderer/components/browser/BrowserCrashedState.tsx
 #, fuzzy

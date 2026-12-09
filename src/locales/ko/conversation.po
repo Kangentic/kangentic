@@ -33,6 +33,11 @@ msgstr "{resultLength, plural, other {모두 표시(#자)}}"
 msgid "Agent"
 msgstr "에이전트"
 
+#: src/renderer/components/conversation/ConversationView.tsx
+#, fuzzy
+msgid "Aider chat started at {aiderStartTime}"
+msgstr "Aider 채팅 시작: {aiderStartTime}"
+
 #: src/renderer/components/conversation/ConversationBody.tsx
 #, fuzzy
 msgid "All"
@@ -103,6 +108,11 @@ msgstr "이전 메시지 불러오는 중"
 msgid "Loading later messages"
 msgstr "이후 메시지 불러오는 중"
 
+#: src/renderer/components/conversation/ConversationView.tsx
+#, fuzzy
+msgid "New session"
+msgstr "새 세션"
+
 #: src/renderer/components/conversation/ConversationSearchBar.tsx
 #, fuzzy
 msgid "Next match"
@@ -145,6 +155,11 @@ msgstr "결과"
 
 #: src/renderer/components/conversation/ConversationView.tsx
 #, fuzzy
+msgid "Resumed session"
+msgstr "재개된 세션"
+
+#: src/renderer/components/conversation/ConversationView.tsx
+#, fuzzy
 msgctxt "Action"
 msgid "Retry"
 msgstr "다시 시도"
@@ -168,6 +183,11 @@ msgstr "로드된 메시지 검색"
 #, fuzzy
 msgid "Search this conversation"
 msgstr "이 대화에서 검색"
+
+#: src/renderer/components/conversation/ConversationView.tsx
+#, fuzzy
+msgid "Session resumed"
+msgstr "세션 재개됨"
 
 #: src/renderer/components/conversation/ConversationView.tsx
 #, fuzzy

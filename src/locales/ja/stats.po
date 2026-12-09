@@ -95,7 +95,7 @@ msgstr "{jobName}。"
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
 msgid "{liveSessionCount} active now"
-msgstr "{liveSessionCount} 件がアクティブ"
+msgstr "{liveSessionCount} 件稼働中"
 
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
@@ -161,6 +161,17 @@ msgstr "{tokenCount} トークン"
 #, fuzzy
 msgid "{tokensPerHourText} tokens/hr"
 msgstr "{tokensPerHourText} トークン/時"
+
+#: src/renderer/components/stats/KpiTiles.tsx
+#, fuzzy
+msgid "{usdPerHourText}/hr"
+msgstr "{usdPerHourText}/時"
+
+#: src/renderer/components/stats/KpiTiles.tsx
+#, fuzzy
+msgctxt "per hour, after a cost"
+msgid "/hr"
+msgstr "/時"
 
 #: src/renderer/components/stats/BackgroundCard.tsx
 #, fuzzy
@@ -347,7 +358,7 @@ msgstr "全入力に占めるキャッシュ読み取り"
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
 msgid "Cache Reads"
-msgstr "キャッシュ読み取り"
+msgstr "キャッシュ読取"
 
 #: src/renderer/components/stats/BackgroundHistoryCard.tsx
 #: src/renderer/components/stats/useStatsData.ts
@@ -719,7 +730,7 @@ msgstr "エージェントがこれらの呼び出しの使用量を報告しな
 #: src/renderer/components/stats/StatsDashboardBody.tsx
 #, fuzzy
 msgid "The Knowledge Graph index is restarting. The figures refresh when it is back."
-msgstr "Knowledge Graph インデックスを再起動しています。復帰すると数値が更新されます。"
+msgstr "ナレッジグラフのインデックスを再起動しています。復帰すると数値が更新されます。"
 
 #: src/renderer/components/stats/period-options.ts
 #, fuzzy
@@ -819,7 +830,7 @@ msgstr "ツール呼び出し"
 #: src/renderer/components/stats/PerProjectTable.tsx
 #, fuzzy
 msgid "Top Agent"
-msgstr "トップエージェント"
+msgstr "最多エージェント"
 
 #: src/renderer/components/stats/BackgroundCard.tsx
 #, fuzzy

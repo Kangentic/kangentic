@@ -248,7 +248,18 @@ msgstr "{count, plural, one {# görev tamamlanmış sayıldı} other {# görev t
 msgid "{count, plural, one {Unknown variable: {variableNames}. It will be sent as written.} other {Unknown variables: {variableNames}. They will be sent as written.}}"
 msgstr "{count, plural, one {Bilinmeyen değişken: {variableNames}. Yazıldığı gibi gönderilecek.} other {Bilinmeyen değişkenler: {variableNames}. Yazıldığı gibi gönderilecek.}}"
 
+#: src/renderer/utils/rate-limit-window.ts
+#, fuzzy
+msgid "{count}h session"
+msgstr "{count} sa oturum"
+
+#: src/renderer/utils/rate-limit-window.ts
+#, fuzzy
+msgid "{count}m session"
+msgstr "{count} dk oturum"
+
 #: src/renderer/utils/format-session.ts
+#: src/renderer/utils/rate-limit-window.ts
 #, fuzzy
 msgid "{days}d"
 msgstr "{days} g"
@@ -286,7 +297,7 @@ msgstr "{hours} sa"
 #: src/renderer/utils/format-session.ts
 #, fuzzy
 msgid "{hours}h {minutes}m"
-msgstr "{hours} sa {minutes} dk"
+msgstr "{hours}sa {minutes}dk"
 
 #: src/renderer/App.tsx
 #, fuzzy
@@ -316,7 +327,7 @@ msgstr "{minutes} dk"
 #: src/renderer/utils/format-session.ts
 #, fuzzy
 msgid "{minutes}m {seconds}s"
-msgstr "{minutes} dk {seconds} sn"
+msgstr "{minutes}dk {seconds}sn"
 
 #: src/renderer/lib/account-toasts.ts
 #, fuzzy
@@ -447,6 +458,11 @@ msgstr "#{displayId} Yapılacaklar sütununda kalıyor. {reason}"
 #, fuzzy
 msgid "1 project"
 msgstr "1 proje"
+
+#: src/renderer/utils/rate-limit-window.ts
+#, fuzzy
+msgid "7d weekly"
+msgstr "7 g haftalık"
 
 #: src/renderer/lib/pr-state.ts
 #, fuzzy
@@ -612,8 +628,9 @@ msgid "Change not saved to disk"
 msgstr "Değişiklik diske kaydedilmedi"
 
 #: src/renderer/hooks/useCommandBar.ts
+#, fuzzy
 msgid "Check the terminal to see if the opening message arrived."
-msgstr ""
+msgstr "Açılış mesajının ulaşıp ulaşmadığını görmek için terminali kontrol edin."
 
 #: src/renderer/lib/pr-state.ts
 #, fuzzy
@@ -1002,8 +1019,9 @@ msgid "Couldn't run again"
 msgstr "Yeniden çalıştırılamadı"
 
 #: src/renderer/hooks/useCommandBar.ts
+#, fuzzy
 msgid "Couldn't run the prompt"
-msgstr ""
+msgstr "İstem çalıştırılamadı"
 
 #: src/renderer/stores/board-store/swimlane-slice.ts
 #, fuzzy
@@ -1021,8 +1039,9 @@ msgid "Couldn't save the task"
 msgstr "Görev kaydedilemedi"
 
 #: src/renderer/hooks/usePromptSender.ts
+#, fuzzy
 msgid "Couldn't send the prompt"
-msgstr ""
+msgstr "İstem gönderilemedi"
 
 #: src/renderer/utils/terminal-links/register-terminal-links.ts
 #, fuzzy
@@ -1144,6 +1163,36 @@ msgstr "Sürükleme başarısız oldu"
 #, fuzzy
 msgid "Drag to reorder"
 msgstr "Yeniden sıralamak için sürükleyin"
+
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "Draggable item is no longer over a drop area."
+msgstr "Sürüklenebilir öğe artık bir bırakma alanının üzerinde değil."
+
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "Draggable item was dropped at position {position} of {total}."
+msgstr "Sürüklenebilir öğe bırakıldı. Konum: {position}/{total}."
+
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "Draggable item was dropped."
+msgstr "Sürüklenebilir öğe bırakıldı."
+
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "Draggable item was moved over a drop area."
+msgstr "Sürüklenebilir öğe bir bırakma alanının üzerine taşındı."
+
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "Draggable item was moved to position {position} of {total}."
+msgstr "Sürüklenebilir öğe taşındı. Konum: {position}/{total}."
+
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "Dragging was cancelled. Draggable item was dropped."
+msgstr "Sürükleme iptal edildi. Sürüklenebilir öğe bırakıldı."
 
 #: src/renderer/hooks/useTerminalFileDrop.ts
 #, fuzzy
@@ -1675,6 +1724,11 @@ msgstr "Dosyaları buraya yapıştırın veya bırakın"
 msgid "Pick the folder that holds your code."
 msgstr "Kodunuzu içeren klasörü seçin."
 
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "Picked up draggable item."
+msgstr "Sürüklenebilir öğe alındı."
+
 #: src/renderer/App.tsx
 #, fuzzy
 msgid "Plan complete"
@@ -1684,6 +1738,11 @@ msgstr "Plan tamamlandı"
 #, fuzzy
 msgid "Plan complete: {taskTitle}"
 msgstr "Plan tamamlandı: {taskTitle}"
+
+#: src/renderer/utils/rate-limit-window.ts
+#, fuzzy
+msgid "Plan credits"
+msgstr "Plan kredileri"
 
 #: src/renderer/window-manager/components/ConversationWindow.tsx
 #, fuzzy
@@ -1746,8 +1805,9 @@ msgid "Projects"
 msgstr "Projeler"
 
 #: src/renderer/hooks/useCommandBar.ts
+#, fuzzy
 msgid "Prompt delivery uncertain"
-msgstr ""
+msgstr "İstemin iletilip iletilmediği belirsiz"
 
 #: src/renderer/components/PrLink.tsx
 #, fuzzy
@@ -1987,6 +2047,12 @@ msgstr "Bazı çalışma ağaçları kaldı"
 msgid "Something went wrong"
 msgstr "Bir sorun oluştu"
 
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgctxt "screen reader: an item that can be dragged into a new order"
+msgid "sortable"
+msgstr "sıralanabilir"
+
 #: src/renderer/utils/format-tokens.ts
 #, fuzzy
 msgid "Specific versions"
@@ -2113,8 +2179,9 @@ msgid "The description is too long to start an agent with."
 msgstr "Açıklama, bir ajan başlatmak için çok uzun."
 
 #: src/renderer/utils/template-vars.ts
+#, fuzzy
 msgid "The folder the shortcut runs in: the task's worktree, else the project."
-msgstr ""
+msgstr "Kısayolun çalıştığı klasör: görevin çalışma ağacı, yoksa proje."
 
 #: src/renderer/utils/crash-notice.ts
 #, fuzzy
@@ -2157,8 +2224,9 @@ msgid "The project list may be out of sync. Try again."
 msgstr "Proje listesi eşitlenmemiş olabilir. Yeniden deneyin."
 
 #: src/renderer/utils/template-vars.ts
+#, fuzzy
 msgid "The project's folder."
-msgstr ""
+msgstr "Projenin klasörü."
 
 #: src/renderer/stores/board-store/task-slice.ts
 #, fuzzy
@@ -2181,8 +2249,9 @@ msgid "The shell has ended"
 msgstr "Kabuk sona erdi"
 
 #: src/renderer/utils/template-vars.ts
+#, fuzzy
 msgid "The task's branch, or the terminals' branch in a Command Terminal."
-msgstr ""
+msgstr "Görevin dalı veya Komut Terminali'nde terminallerin dalı."
 
 #: src/renderer/pop-out/roots/PopOutChangesRoot.tsx
 #, fuzzy
@@ -2190,8 +2259,9 @@ msgid "The task's changes could not be read"
 msgstr "Görevin değişiklikleri okunamadı"
 
 #: src/renderer/utils/template-vars.ts
+#, fuzzy
 msgid "The task's title. Empty in a Command Terminal."
-msgstr ""
+msgstr "Görevin başlığı. Komut Terminali'nde boştur."
 
 #: src/renderer/utils/crash-notice.ts
 #, fuzzy
@@ -2219,8 +2289,9 @@ msgid "This task is no longer available."
 msgstr "Bu görev artık kullanılamıyor."
 
 #: src/renderer/hooks/usePromptSender.ts
+#, fuzzy
 msgid "This task's next agent gets the prompt first."
-msgstr ""
+msgstr "İstem önce bu görevin sonraki ajanına iletilecek."
 
 #: src/renderer/window-manager/components/TaskDetailWindow.tsx
 #, fuzzy
@@ -2242,6 +2313,11 @@ msgstr "İpucu"
 #, fuzzy
 msgid "To Do must stay the first column."
 msgstr "Yapılacaklar ilk sütun olarak kalmalıdır."
+
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "To pick up a draggable item, press the space bar. While dragging, use the arrow keys to move the item. Press space again to drop the item in its new position, or press escape to cancel."
+msgstr "Sürüklenebilir bir öğeyi almak için boşluk çubuğuna basın. Sürüklerken öğeyi taşımak için ok tuşlarını kullanın. Öğeyi yeni konumuna bırakmak için yeniden boşluk çubuğuna, iptal etmek için Escape tuşuna basın."
 
 #: src/renderer/hooks/useProjectRelocation.tsx
 #, fuzzy
@@ -2287,6 +2363,11 @@ msgstr "Bilinmeyen hata"
 #, fuzzy
 msgid "Updated to v{version}"
 msgstr "v{version} sürümüne güncellendi"
+
+#: src/renderer/utils/rate-limit-window.ts
+#, fuzzy
+msgid "Usage"
+msgstr "Kullanım"
 
 #: src/renderer/hooks/useUpdateToasts.ts
 #, fuzzy

@@ -248,7 +248,18 @@ msgstr "{count, plural, one {# attività conteggiata come completata} many {# di
 msgid "{count, plural, one {Unknown variable: {variableNames}. It will be sent as written.} other {Unknown variables: {variableNames}. They will be sent as written.}}"
 msgstr "{count, plural, one {Variabile sconosciuta: {variableNames}. Verrà inviata così com'è.} many {Variabili sconosciute: {variableNames}. Verranno inviate così come sono.} other {Variabili sconosciute: {variableNames}. Verranno inviate così come sono.}}"
 
+#: src/renderer/utils/rate-limit-window.ts
+#, fuzzy
+msgid "{count}h session"
+msgstr "Sessione di {count} h"
+
+#: src/renderer/utils/rate-limit-window.ts
+#, fuzzy
+msgid "{count}m session"
+msgstr "Sessione di {count} min"
+
 #: src/renderer/utils/format-session.ts
+#: src/renderer/utils/rate-limit-window.ts
 #, fuzzy
 msgid "{days}d"
 msgstr "{days} g"
@@ -448,6 +459,11 @@ msgstr "#{displayId} rimane in Da fare. {reason}"
 msgid "1 project"
 msgstr "1 progetto"
 
+#: src/renderer/utils/rate-limit-window.ts
+#, fuzzy
+msgid "7d weekly"
+msgstr "Settimanale (7 g)"
+
 #: src/renderer/lib/pr-state.ts
 #, fuzzy
 msgid "A check or build failed as of the last PR refresh"
@@ -612,8 +628,9 @@ msgid "Change not saved to disk"
 msgstr "Modifica non salvata su disco"
 
 #: src/renderer/hooks/useCommandBar.ts
+#, fuzzy
 msgid "Check the terminal to see if the opening message arrived."
-msgstr ""
+msgstr "Controlla il terminale per verificare se il messaggio iniziale è arrivato."
 
 #: src/renderer/lib/pr-state.ts
 #, fuzzy
@@ -1002,8 +1019,9 @@ msgid "Couldn't run again"
 msgstr "Impossibile eseguire di nuovo"
 
 #: src/renderer/hooks/useCommandBar.ts
+#, fuzzy
 msgid "Couldn't run the prompt"
-msgstr ""
+msgstr "Impossibile eseguire il prompt"
 
 #: src/renderer/stores/board-store/swimlane-slice.ts
 #, fuzzy
@@ -1021,8 +1039,9 @@ msgid "Couldn't save the task"
 msgstr "Impossibile salvare l'attività"
 
 #: src/renderer/hooks/usePromptSender.ts
+#, fuzzy
 msgid "Couldn't send the prompt"
-msgstr ""
+msgstr "Impossibile inviare il prompt"
 
 #: src/renderer/utils/terminal-links/register-terminal-links.ts
 #, fuzzy
@@ -1144,6 +1163,36 @@ msgstr "Trascinamento non riuscito"
 #, fuzzy
 msgid "Drag to reorder"
 msgstr "Trascina per riordinare"
+
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "Draggable item is no longer over a drop area."
+msgstr "L'elemento trascinabile non è più sopra un'area di rilascio."
+
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "Draggable item was dropped at position {position} of {total}."
+msgstr "L'elemento trascinabile è stato rilasciato nella posizione {position} di {total}."
+
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "Draggable item was dropped."
+msgstr "L'elemento trascinabile è stato rilasciato."
+
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "Draggable item was moved over a drop area."
+msgstr "L'elemento trascinabile è stato spostato sopra un'area di rilascio."
+
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "Draggable item was moved to position {position} of {total}."
+msgstr "L'elemento trascinabile è stato spostato nella posizione {position} di {total}."
+
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "Dragging was cancelled. Draggable item was dropped."
+msgstr "Trascinamento annullato. L'elemento trascinabile è stato rilasciato."
 
 #: src/renderer/hooks/useTerminalFileDrop.ts
 #, fuzzy
@@ -1675,6 +1724,11 @@ msgstr "Incolla o trascina qui i file"
 msgid "Pick the folder that holds your code."
 msgstr "Seleziona la cartella che contiene il codice."
 
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "Picked up draggable item."
+msgstr "Elemento trascinabile selezionato."
+
 #: src/renderer/App.tsx
 #, fuzzy
 msgid "Plan complete"
@@ -1684,6 +1738,11 @@ msgstr "Piano completato"
 #, fuzzy
 msgid "Plan complete: {taskTitle}"
 msgstr "Piano completato: {taskTitle}"
+
+#: src/renderer/utils/rate-limit-window.ts
+#, fuzzy
+msgid "Plan credits"
+msgstr "Crediti del piano"
 
 #: src/renderer/window-manager/components/ConversationWindow.tsx
 #, fuzzy
@@ -1746,8 +1805,9 @@ msgid "Projects"
 msgstr "Progetti"
 
 #: src/renderer/hooks/useCommandBar.ts
+#, fuzzy
 msgid "Prompt delivery uncertain"
-msgstr ""
+msgstr "Consegna del prompt incerta"
 
 #: src/renderer/components/PrLink.tsx
 #, fuzzy
@@ -1987,6 +2047,12 @@ msgstr "Alcuni alberi di lavoro sono rimasti"
 msgid "Something went wrong"
 msgstr "Si è verificato un problema"
 
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgctxt "screen reader: an item that can be dragged into a new order"
+msgid "sortable"
+msgstr "ordinabile"
+
 #: src/renderer/utils/format-tokens.ts
 #, fuzzy
 msgid "Specific versions"
@@ -2113,8 +2179,9 @@ msgid "The description is too long to start an agent with."
 msgstr "La descrizione è troppo lunga per avviare un agente."
 
 #: src/renderer/utils/template-vars.ts
+#, fuzzy
 msgid "The folder the shortcut runs in: the task's worktree, else the project."
-msgstr ""
+msgstr "La cartella in cui viene eseguita la scorciatoia: l'albero di lavoro dell'attività, altrimenti il progetto."
 
 #: src/renderer/utils/crash-notice.ts
 #, fuzzy
@@ -2157,8 +2224,9 @@ msgid "The project list may be out of sync. Try again."
 msgstr "L'elenco dei progetti potrebbe non essere sincronizzato. Riprova."
 
 #: src/renderer/utils/template-vars.ts
+#, fuzzy
 msgid "The project's folder."
-msgstr ""
+msgstr "La cartella del progetto."
 
 #: src/renderer/stores/board-store/task-slice.ts
 #, fuzzy
@@ -2181,8 +2249,9 @@ msgid "The shell has ended"
 msgstr "La shell è terminata"
 
 #: src/renderer/utils/template-vars.ts
+#, fuzzy
 msgid "The task's branch, or the terminals' branch in a Command Terminal."
-msgstr ""
+msgstr "Il ramo dell'attività o, in un terminale dei comandi, il ramo dei terminali."
 
 #: src/renderer/pop-out/roots/PopOutChangesRoot.tsx
 #, fuzzy
@@ -2190,8 +2259,9 @@ msgid "The task's changes could not be read"
 msgstr "Impossibile leggere le modifiche dell'attività"
 
 #: src/renderer/utils/template-vars.ts
+#, fuzzy
 msgid "The task's title. Empty in a Command Terminal."
-msgstr ""
+msgstr "Il titolo dell'attività. Vuoto in un terminale dei comandi."
 
 #: src/renderer/utils/crash-notice.ts
 #, fuzzy
@@ -2219,8 +2289,9 @@ msgid "This task is no longer available."
 msgstr "Questa attività non è più disponibile."
 
 #: src/renderer/hooks/usePromptSender.ts
+#, fuzzy
 msgid "This task's next agent gets the prompt first."
-msgstr ""
+msgstr "Il prossimo agente di questa attività riceverà prima il prompt."
 
 #: src/renderer/window-manager/components/TaskDetailWindow.tsx
 #, fuzzy
@@ -2242,6 +2313,11 @@ msgstr "Suggerimento"
 #, fuzzy
 msgid "To Do must stay the first column."
 msgstr "Da fare deve restare la prima colonna."
+
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "To pick up a draggable item, press the space bar. While dragging, use the arrow keys to move the item. Press space again to drop the item in its new position, or press escape to cancel."
+msgstr "Per selezionare un elemento trascinabile, premi la barra spaziatrice. Durante il trascinamento, usa i tasti di direzione per spostare l'elemento. Premi di nuovo la barra spaziatrice per rilasciare l'elemento nella nuova posizione oppure premi ESC per annullare."
 
 #: src/renderer/hooks/useProjectRelocation.tsx
 #, fuzzy
@@ -2287,6 +2363,11 @@ msgstr "Errore sconosciuto"
 #, fuzzy
 msgid "Updated to v{version}"
 msgstr "Aggiornato alla v{version}"
+
+#: src/renderer/utils/rate-limit-window.ts
+#, fuzzy
+msgid "Usage"
+msgstr "Utilizzo"
 
 #: src/renderer/hooks/useUpdateToasts.ts
 #, fuzzy

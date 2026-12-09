@@ -29,9 +29,15 @@ msgstr "{0, plural, one {# attività è in pausa. Riprendi la riavvia.} many {# 
 msgid "{blockedCount} blocked"
 msgstr "{blockedCount} bloccate"
 
+#: src/renderer/components/workflows/WorkflowCanvas.tsx
+#, fuzzy
+msgid "{blockedLabel} waits for {blockerLabel}"
+msgstr "{blockedLabel} è in attesa di {blockerLabel}"
+
 #: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
 msgid "{count, plural, one {# task running} other {# tasks running}}"
-msgstr ""
+msgstr "{count, plural, one {# attività in esecuzione} many {# attività in esecuzione} other {# attività in esecuzione}}"
 
 #: src/renderer/components/workflows/WorkflowsListBody.tsx
 #, fuzzy
@@ -39,12 +45,14 @@ msgid "{count, plural, one {# workflow} other {# workflows}}"
 msgstr "{count, plural, one {# workflow} other {# workflow}}"
 
 #: src/renderer/components/workflows/WorkflowProgressPill.tsx
+#, fuzzy
 msgid "{doneCount} of {taskCount, plural, one {# task} other {# tasks}} done, {workingCount} working"
-msgstr ""
+msgstr "{taskCount, plural, one {{doneCount} di # attività completata, {workingCount} in corso} many {{doneCount} di # di attività completate, {workingCount} in corso} other {{doneCount} di # attività completate, {workingCount} in corso}}"
 
 #: src/renderer/components/workflows/WorkflowProgressPill.tsx
+#, fuzzy
 msgid "{doneCount} of {taskCount, plural, one {# task} other {# tasks}} done, {workingCount} working, {needsYouCount} waiting on you"
-msgstr ""
+msgstr "{taskCount, plural, one {{doneCount} di # attività completata, {workingCount} in corso, {needsYouCount} in attesa di un tuo intervento} many {{doneCount} di # di attività completate, {workingCount} in corso, {needsYouCount} in attesa di un tuo intervento} other {{doneCount} di # attività completate, {workingCount} in corso, {needsYouCount} in attesa di un tuo intervento}}"
 
 #: src/renderer/components/workflows/workflow-text.ts
 #, fuzzy
@@ -153,9 +161,10 @@ msgid "Active"
 msgstr "Attiva"
 
 #: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
 msgctxt "activity column"
 msgid "Activity"
-msgstr ""
+msgstr "Attività"
 
 #: src/renderer/components/workflows/WorkflowCanvas.tsx
 #, fuzzy

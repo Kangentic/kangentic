@@ -95,8 +95,9 @@ msgid "{behind} behind base branch"
 msgstr "ベースブランチより {behind} 件遅延"
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
 msgid "{blockedBy} does not allow edits by maintainers"
-msgstr ""
+msgstr "{blockedBy} はメンテナーによる編集を許可していません"
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
 #, fuzzy
@@ -269,9 +270,10 @@ msgid "{name} enabled"
 msgstr "{name} を有効化"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgctxt "condition mode"
 msgid "{name} match"
-msgstr ""
+msgstr "{name}の一致"
 
 #: src/renderer/components/dialogs/board-manager/ColumnsOverview.tsx
 #, fuzzy
@@ -657,7 +659,7 @@ msgstr "エージェントのオーバーライド"
 #, fuzzy
 msgctxt "column header"
 msgid "Agent runtime"
-msgstr "エージェント実行時間"
+msgstr "実行時間"
 
 #: src/renderer/components/dialogs/task-detail/completed/CompletedHeaderStrip.tsx
 #, fuzzy
@@ -691,8 +693,9 @@ msgid "Already used on this column."
 msgstr "この列ですでに使用されています。"
 
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
+#, fuzzy
 msgid "Always first and never deleted; turn it off or set a Condition to let the column's own message go first."
-msgstr ""
+msgstr "常に先頭に配置され、削除できません。カラム独自のメッセージを先に送信するには、これをオフにするか、条件を設定してください。"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
 #, fuzzy
@@ -780,8 +783,9 @@ msgid "Available when the agent finishes its turn"
 msgstr "エージェントのターン終了後に利用できます"
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
 msgid "Available when the agent stops"
-msgstr ""
+msgstr "エージェントの停止後に利用できます"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
 #, fuzzy
@@ -1175,8 +1179,9 @@ msgid "Commit graph"
 msgstr "コミットグラフ"
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
 msgid "Commit or discard the changes first"
-msgstr ""
+msgstr "先に変更をコミットまたは破棄してください"
 
 #: src/renderer/components/dialogs/git/GitMenuItems.tsx
 #, fuzzy
@@ -1813,7 +1818,7 @@ msgstr "エフォート"
 #, fuzzy
 msgctxt "board overview column header"
 msgid "Effort"
-msgstr "推論レベル"
+msgstr "推論"
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 #, fuzzy
@@ -1965,8 +1970,9 @@ msgid "Fresh input"
 msgstr "新規入力"
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
 msgid "From {pushRepository}, {pushBranch}"
-msgstr ""
+msgstr "プル元: {pushRepository}、{pushBranch}"
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 #, fuzzy
@@ -2191,7 +2197,7 @@ msgstr "閉じるまで保持されます"
 #: src/renderer/components/dialogs/task-detail/completed/SummaryTab.tsx
 #, fuzzy
 msgid "Knowledge Graph indexing is off"
-msgstr "Knowledge Graph のインデックス作成はオフです"
+msgstr "ナレッジグラフのインデックス作成はオフです"
 
 #: src/renderer/components/dialogs/PriorityLabelsRow.tsx
 #, fuzzy
@@ -2799,8 +2805,9 @@ msgid "Optional"
 msgstr "任意"
 
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
+#, fuzzy
 msgid "Other tasks open on the column's next message that matches them."
-msgstr ""
+msgstr "その他のタスクは、列内で次に条件が一致するメッセージで開始します。"
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -3019,8 +3026,9 @@ msgid "Prompt"
 msgstr "プロンプト"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "Prompts"
-msgstr ""
+msgstr "プロンプト"
 
 #: src/renderer/components/dialogs/git/GitMenuItems.tsx
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
@@ -3029,9 +3037,10 @@ msgid "Publish branch"
 msgstr "ブランチを公開"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+#, fuzzy
 msgctxt "git action"
 msgid "Pull"
-msgstr ""
+msgstr "プル"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
@@ -3039,8 +3048,9 @@ msgid "Pull from {pullBaseLabel}"
 msgstr "{pullBaseLabel} からプル"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "Pull from pull request"
-msgstr ""
+msgstr "pull request からプル"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPullRequestSection.tsx
 #: src/renderer/components/dialogs/task-detail/TaskDetailEditForm.tsx
@@ -3060,12 +3070,14 @@ msgid "Pull request created"
 msgstr "pull request を作成しました"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+#, fuzzy
 msgid "Pull request has newer commits"
-msgstr ""
+msgstr "pull request に新しいコミットがあります"
 
 #: src/renderer/components/dialogs/git/git-badge.tsx
+#, fuzzy
 msgid "Pull request ready"
-msgstr ""
+msgstr "pull request の準備完了"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
@@ -3401,8 +3413,9 @@ msgid "Select a file to view changes"
 msgstr "変更を表示するファイルを選択してください"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "Send a saved prompt"
-msgstr ""
+msgstr "保存済みプロンプトを送信"
 
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
@@ -4051,8 +4064,9 @@ msgid "Title"
 msgstr "タイトル"
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
 msgid "To {pushRepository}, {pushBranch}"
-msgstr ""
+msgstr "プッシュ先: {pushRepository}、{pushBranch}"
 
 #: src/renderer/components/dialogs/board-manager/ColumnsOverview.tsx
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
@@ -4234,9 +4248,10 @@ msgid "Use <0>{trimmedQuery}</0>"
 msgstr "<0>{trimmedQuery}</0> を使用"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgctxt "condition mode"
 msgid "Used by the other {name} line"
-msgstr ""
+msgstr "もう一方の{name}行で使用中"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
@@ -4337,14 +4352,16 @@ msgid "Window limit reached"
 msgstr "ウィンドウ数の上限に達しました"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgctxt "condition mode"
 msgid "With"
-msgstr ""
+msgstr "含む"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgctxt "condition mode"
 msgid "Without"
-msgstr ""
+msgstr "含まない"
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 #, fuzzy

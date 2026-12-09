@@ -7,6 +7,56 @@ msgstr ""
 "X-Generator: @lingui/cli\n"
 "Language: es\n"
 
+#: src/main/config/board-config/apply-automations.ts
+#, fuzzy
+msgid "\"{columnName}\" has an automation this build cannot read. Kept the column's current automations."
+msgstr "\"{columnName}\" tiene una automatización que esta compilación no puede leer. Se conservaron las automatizaciones actuales de la columna."
+
+#: src/main/config/board-config/apply-automations.ts
+#, fuzzy
+msgid "\"{columnName}\" has more than one automation named \"{name}\". Renamed the later one to \"{newName}\"."
+msgstr "\"{columnName}\" tiene más de una automatización llamada \"{name}\". Se cambió el nombre de la posterior a \"{newName}\"."
+
+#: src/main/config/board-config/apply-automations.ts
+#, fuzzy
+msgid "\"{columnName}\" uses autoCommand, which file format {version} no longer reads. Kept the column's current automations."
+msgstr "\"{columnName}\" usa autoCommand, que el formato de archivo {version} ya no lee. Se conservaron las automatizaciones actuales de la columna."
+
+#: src/main/ipc/helpers/task-git.ts
+#, fuzzy
+msgid "\"{taskTitle}\": could not fetch latest \"{baseBranch}\" from origin (authentication failed). Starting from the last fetched state."
+msgstr "\"{taskTitle}\": no se pudo obtener la versión más reciente de \"{baseBranch}\" desde origin (error de autenticación). Se partirá del último estado obtenido."
+
+#: src/main/ipc/helpers/task-git.ts
+#, fuzzy
+msgid "\"{taskTitle}\": could not fetch latest \"{baseBranch}\" from origin (fetch timed out). Starting from the last fetched state."
+msgstr "\"{taskTitle}\": no se pudo obtener la versión más reciente de \"{baseBranch}\" desde origin (se agotó el tiempo de espera). Se partirá del último estado obtenido."
+
+#: src/main/ipc/helpers/task-git.ts
+#, fuzzy
+msgid "\"{taskTitle}\": could not fetch latest \"{baseBranch}\" from origin (network unreachable). Starting from the last fetched state."
+msgstr "\"{taskTitle}\": no se pudo obtener la versión más reciente de \"{baseBranch}\" desde origin (red inaccesible). Se partirá del último estado obtenido."
+
+#: src/main/agent/adapters/cursor/cursor-adapter.ts
+#, fuzzy
+msgid "{agentName} cannot load Kangentic's tools here: {configPath} is not JSON Kangentic can add its server to. Fix or remove it, then close Settings to retry."
+msgstr "{agentName} no puede cargar aquí las herramientas de Kangentic: {configPath} no es un JSON al que Kangentic pueda añadir su servidor. Corríjalo o elimínelo y, después, cierre Configuración para reintentarlo."
+
+#: src/main/ipc/handlers/system.ts
+#, fuzzy
+msgid "{agentName} does not support remote execution"
+msgstr "{agentName} no admite la ejecución remota"
+
+#: src/main/agent/adapters/grok/grok-adapter.ts
+#, fuzzy
+msgid "{agentName} loads Kangentic's tools only in a folder you trusted in it. Trust {folderPath} in grok, then close Settings to retry."
+msgstr "{agentName} solo carga las herramientas de Kangentic en carpetas en las que hayas confiado desde ahí. Confía en {folderPath} en grok y luego cierra Configuración para reintentarlo."
+
+#: src/main/agent/adapters/kimi/mcp-config.ts
+#, fuzzy
+msgid "{configPath} is not JSON Kangentic can add its server to"
+msgstr "{configPath} no es un JSON al que Kangentic pueda agregar su servidor"
+
 #: src/main/notifications/app-badge-display.ts
 #, fuzzy
 msgid "{count, plural, one {# agent needs you} other {# agents need you}}"
@@ -32,6 +82,11 @@ msgstr "{place}. Detenido: {reason}"
 msgid "{place}. Waiting on you: {reason}"
 msgstr "{place}. Esperando tu respuesta: {reason}"
 
+#: src/main/config/board-config/config-helpers.ts
+#, fuzzy
+msgid "{problem} Board loaded from local database."
+msgstr "{problem} Tablero cargado desde la base de datos local."
+
 #: src/main/notifications/desktop-notifier.ts
 #, fuzzy
 msgid "{projectName}: {workflowName}"
@@ -52,10 +107,20 @@ msgstr "{provider} devolvió un error de inicio de sesión"
 msgid "{provider} would not complete this sign-in."
 msgstr "{provider} no completó este inicio de sesión."
 
+#: src/main/boards/shared/connect-messages.ts
+#, fuzzy
+msgid "{service} rejected the saved token."
+msgstr "{service} rechazó el token guardado."
+
 #: src/main/notifications/desktop-notifier.ts
 #, fuzzy
 msgid "{taskTitle} - {place}"
 msgstr "{taskTitle} - {place}"
+
+#: src/main/workflows/workflow-agent.ts
+#, fuzzy
+msgid "{workflowTitle} is complete."
+msgstr "{workflowTitle} se ha completado."
 
 #: src/main/notifications/desktop-notifier.ts
 #, fuzzy
@@ -72,6 +137,20 @@ msgstr "Una clave o un token no tiene espacios. Vuelve a copiarlo desde Trello."
 #, fuzzy
 msgid "A link in this path points to a folder that does not exist."
 msgstr "Un vínculo de esta ruta apunta a una carpeta que no existe."
+
+#: src/main/agent/adapters/kilo/kilo-adapter.ts
+#, fuzzy
+msgid "A local Kilo CLI session reports telemetry once its first turn starts. A remote one never does.\n"
+"The TUI shows the model, context and cost."
+msgstr "Una sesión local de Kilo CLI envía telemetría cuando empieza su primer turno. Una remota nunca lo hace.\n"
+"La TUI muestra el modelo, el contexto y el coste."
+
+#: src/main/agent/adapters/opencode/opencode-adapter.ts
+#, fuzzy
+msgid "A local OpenCode session reports telemetry once its first turn starts. A remote one never does.\n"
+"The TUI shows the model, context and cost."
+msgstr "Una sesión local de OpenCode envía telemetría cuando comienza su primer turno. Una remota nunca lo hace.\n"
+"La TUI muestra el modelo, el contexto y el costo."
 
 #: src/main/notifications/desktop-notifier.ts
 #, fuzzy
@@ -109,11 +188,26 @@ msgctxt "Linear connect error"
 msgid "An API key has no spaces. Copy it again from Linear."
 msgstr "Una clave de API no tiene espacios. Cópiala de nuevo desde Linear."
 
+#: src/main/config/board-config/apply-automations.ts
+#, fuzzy
+msgid "An automation on \"{columnName}\" has no name. Skipped."
+msgstr "Una automatización de \"{columnName}\" no tiene nombre. Se omitió."
+
+#: src/main/config/board-config/apply-automations.ts
+#, fuzzy
+msgid "An automation on \"{columnName}\" is not an object. Skipped."
+msgstr "Una automatización de \"{columnName}\" no es un objeto. Se omitió."
+
 #: src/main/boards/adapters/linear/oauth.ts
 #, fuzzy
 msgctxt "Linear connect error"
 msgid "Another program is using the Linear sign-in ports."
 msgstr "Otro programa está usando los puertos de inicio de sesión de Linear."
+
+#: src/main/boards/adapters/asana/ipc-handlers.ts
+#, fuzzy
+msgid "Asana token validation failed."
+msgstr "No se pudo validar el token de Asana."
 
 #: src/main/boards/adapters/jira/oauth.ts
 #, fuzzy
@@ -145,10 +239,156 @@ msgctxt "Jira connect error"
 msgid "Atlassian's answer had no refresh token."
 msgstr "La respuesta de Atlassian no incluía un token de actualización."
 
+#: src/main/agent/shared/server-probe-messages.ts
+#, fuzzy
+msgid "Authentication failed - check the password"
+msgstr "Error de autenticación: comprueba la contraseña"
+
+#: src/main/agent/shared/server-probe-messages.ts
+#, fuzzy
+msgid "Authentication failed - check the username and password"
+msgstr "Error de autenticación: comprueba el usuario y la contraseña"
+
+#: src/main/config/board-config/apply-automations.ts
+#, fuzzy
+msgid "Automation \"{name}\" on \"{columnName}\" has {keys}, which this build cannot read."
+msgstr "La automatización \"{name}\" de \"{columnName}\" tiene {keys}, que esta compilación no puede leer."
+
+#: src/main/config/board-config/apply-automations.ts
+#, fuzzy
+msgid "Automation \"{name}\" on \"{columnName}\" has a {key} in {fileKey}. A text match reads the agent's last message, so it works in {turnEndKey} only."
+msgstr "La automatización \"{name}\" de \"{columnName}\" tiene {key} en {fileKey}. Una coincidencia de texto lee el último mensaje del agente, por lo que solo funciona en {turnEndKey}."
+
+#: src/main/config/board-config/apply-automations.ts
+#, fuzzy
+msgid "Automation \"{name}\" on \"{columnName}\" has a {key} pattern \"{pattern}\" with no letter, number or *, so it can never match."
+msgstr "La automatización \"{name}\" de \"{columnName}\" tiene un patrón {key} \"{pattern}\" sin letras, números ni *, por lo que nunca puede coincidir."
+
+#: src/main/config/board-config/apply-automations.ts
+#, fuzzy
+msgid "Automation \"{name}\" on \"{columnName}\" has a {key} with no letter, number or *, so no last line can match it and the row never runs."
+msgstr "La automatización \"{name}\" de \"{columnName}\" tiene {key} sin letras, números ni *, por lo que ninguna última línea puede coincidir y la fila nunca se ejecuta."
+
+#: src/main/config/board-config/apply-automations.ts
+#, fuzzy
+msgid "Automation \"{name}\" on \"{columnName}\" has a condition that is not {textShape}, {agentShape} or both."
+msgstr "La automatización \"{name}\" de \"{columnName}\" tiene una condición que no es {textShape}, {agentShape} ni ambos."
+
+#: src/main/config/board-config/apply-automations.ts
+#, fuzzy
+msgid "Automation \"{name}\" on \"{columnName}\" has a condition that is not text or an object."
+msgstr "La automatización \"{name}\" de \"{columnName}\" tiene una condición que no es texto ni un objeto."
+
+#: src/main/config/board-config/apply-automations.ts
+#, fuzzy
+msgid "Automation \"{name}\" on \"{columnName}\" has a condition.agent that is not text."
+msgstr "La automatización \"{name}\" de \"{columnName}\" tiene un condition.agent que no es texto."
+
+#: src/main/config/board-config/apply-automations.ts
+#, fuzzy
+msgid "Automation \"{name}\" on \"{columnName}\" has a condition.text that is not {shape}."
+msgstr "La automatización \"{name}\" de \"{columnName}\" tiene un condition.text que no es {shape}."
+
+#: src/main/config/board-config/apply-automations.ts
+#, fuzzy
+msgid "Automation \"{name}\" on \"{columnName}\" has a condition.text that is not text or a list of text."
+msgstr "La automatización \"{name}\" de \"{columnName}\" tiene un condition.text que no es texto ni una lista de textos."
+
+#: src/main/config/board-config/apply-automations.ts
+#, fuzzy
+msgid "Automation \"{name}\" on \"{columnName}\" has a filter priority {priorities} that is not one of this project's priority levels."
+msgstr "La automatización \"{name}\" de \"{columnName}\" tiene una prioridad de filtro {priorities} que no es uno de los niveles de prioridad de este proyecto."
+
+#: src/main/config/board-config/apply-automations.ts
+#, fuzzy
+msgid "Automation \"{name}\" on \"{columnName}\" has a filter that is not {shape}."
+msgstr "La automatización \"{name}\" de \"{columnName}\" tiene un filtro que no es {shape}."
+
+#: src/main/config/board-config/apply-automations.ts
+#, fuzzy
+msgid "Automation \"{name}\" on \"{columnName}\" has a finalLine that is not text."
+msgstr "La automatización \"{name}\" de \"{columnName}\" tiene un finalLine que no es texto."
+
+#: src/main/config/board-config/apply-automations.ts
+#, fuzzy
+msgid "Automation \"{name}\" on \"{columnName}\" has a maxRuns of {maxRuns}, which is not a whole number of at least 1. It runs without a limit."
+msgstr "La automatización \"{name}\" de \"{columnName}\" tiene un maxRuns de {maxRuns}, que no es un número entero igual o mayor que 1. Se ejecuta sin límite."
+
+#: src/main/config/board-config/apply-automations.ts
+#, fuzzy
+msgid "Automation \"{name}\" on \"{columnName}\" has a maxRuns of {maxRuns}, which is not a whole number of at least 1. Its limit is read as {readAs}."
+msgstr "La automatización \"{name}\" de \"{columnName}\" tiene un maxRuns de {maxRuns}, que no es un número entero igual o mayor que 1. Su límite se lee como {readAs}."
+
+#: src/main/config/board-config/apply-automations.ts
+#, fuzzy
+msgid "Automation \"{name}\" on \"{columnName}\" has a maxRuns that is not a number."
+msgstr "La automatización \"{name}\" de \"{columnName}\" tiene un maxRuns que no es un número."
+
+#: src/main/config/board-config/apply-automations.ts
+#, fuzzy
+msgid "Automation \"{name}\" on \"{columnName}\" has an unknown type \"{rawType}\". Skipped."
+msgstr "La automatización \"{name}\" de \"{columnName}\" tiene un tipo desconocido \"{rawType}\". Se omitió."
+
+#: src/main/config/board-config/apply-automations.ts
+#, fuzzy
+msgid "Automation \"{name}\" on \"{columnName}\" has both a condition and a finalLine. It keeps the condition."
+msgstr "La automatización \"{name}\" de \"{columnName}\" tiene una condición y un finalLine. Conserva la condición."
+
+#: src/main/config/board-config/apply-automations.ts
+#, fuzzy
+msgid "Automation \"{name}\" on \"{columnName}\" has both a condition and a finalLine. It keeps the finalLine."
+msgstr "La automatización \"{name}\" de \"{columnName}\" tiene una condición y un finalLine. Conserva el finalLine."
+
+#: src/main/config/board-config/apply-automations.ts
+#, fuzzy
+msgid "Automation \"{name}\" on \"{columnName}\" is a {typeLabel} row, which runs only in {offeredKeys}, not {fileKey}. Skipped."
+msgstr "La automatización \"{name}\" de \"{columnName}\" es una fila {typeLabel}, que solo se ejecuta en {offeredKeys}, no en {fileKey}. Se omitió."
+
+#: src/main/config/board-config/apply-automations.ts
+#, fuzzy
+msgid "Automation \"{name}\" on \"{columnName}\" uses {key}, which file format {version} no longer reads."
+msgstr "La automatización \"{name}\" de \"{columnName}\" usa {key}, que el formato de archivo {version} ya no lee."
+
+#: src/main/config/board-config/apply-automations.ts
+#, fuzzy
+msgid "Automation \"{name}\" on \"{columnName}\" uses a condition written as text, which file format {version} no longer reads."
+msgstr "La automatización \"{name}\" de \"{columnName}\" usa una condición escrita como texto, que el formato de archivo {version} ya no lee."
+
+#: src/main/config/board-config/apply-automations.ts
+#, fuzzy
+msgid "Automation \"{name}\" on \"{columnName}\" uses the retired type \"{rawType}\". Skipped."
+msgstr "La automatización \"{name}\" de \"{columnName}\" usa el tipo retirado \"{rawType}\". Se omitió."
+
+#: src/main/config/board-config/apply-automations.ts
+#, fuzzy
+msgid "Automation \"{name}\" on \"{columnName}\" uses the send_command type, which file format {version} no longer reads."
+msgstr "La automatización \"{name}\" de \"{columnName}\" usa el tipo send_command, que el formato de archivo {version} ya no lee."
+
 #: src/main/diagnostics/renderer-recovery.ts
 #, fuzzy
 msgid "Available system memory at the time: {availableMb} MB."
 msgstr "Memoria del sistema disponible en ese momento: {availableMb} MB."
+
+#: src/main/boards/adapters/azure-devops/client.ts
+#, fuzzy
+msgid "Azure CLI not authenticated. Run: az login"
+msgstr "Azure CLI no está autenticado. Ejecuta: az login"
+
+#: src/main/boards/adapters/azure-devops/client.ts
+#, fuzzy
+msgid "Azure CLI not found"
+msgstr "No se encontró Azure CLI"
+
+#: src/main/boards/adapters/azure-devops/adapter.ts
+#: src/main/boards/adapters/azure-devops/client.ts
+#, fuzzy
+msgid "Azure CLI not found. Install it from https://aka.ms/azure-cli"
+msgstr "No se encontró la CLI de Azure. Instálala desde https://aka.ms/azure-cli"
+
+#: src/main/boards/adapters/azure-devops/client.ts
+#, fuzzy
+msgid "Azure DevOps CLI extension required. Run: az extension add --name azure-devops"
+msgstr "Se requiere la extensión Azure DevOps CLI. Ejecuta: az extension add --name azure-devops"
 
 #: src/main/boards/adapters/bitbucket/oauth.ts
 #, fuzzy
@@ -178,6 +418,21 @@ msgstr "La respuesta de Bitbucket no incluía un token de actualización."
 #, fuzzy
 msgid "Close"
 msgstr "Cerrar"
+
+#: src/main/config/board-config/apply-config.ts
+#, fuzzy
+msgid "Column \"{columnName}\" has an unknown role \"{role}\". Treated as a custom column."
+msgstr "La columna \"{columnName}\" tiene un rol desconocido \"{role}\". Se trata como una columna personalizada."
+
+#: src/main/config/board-config/apply-config.ts
+#, fuzzy
+msgid "Column \"{columnName}\" uses an old permissionMode value, which file format {version} no longer reads. Kept its current permission mode."
+msgstr "La columna \"{columnName}\" usa un valor antiguo de permissionMode, que el formato de archivo {version} ya no lee. Se conservó su modo de permisos actual."
+
+#: src/main/config/board-config/apply-config.ts
+#, fuzzy
+msgid "Column \"{columnName}\" uses permissionStrategy, which file format {version} no longer reads. Kept its current permission mode."
+msgstr "La columna \"{columnName}\" usa permissionStrategy, que el formato de archivo {version} ya no lee. Se conservó su modo de permisos actual."
 
 #: src/main/notifications/desktop-notifier.ts
 #, fuzzy
@@ -225,10 +480,34 @@ msgctxt "Trello connect error"
 msgid "Could not open the browser for Trello sign-in."
 msgstr "No se pudo abrir el navegador para iniciar sesión en Trello."
 
+#: src/main/agent/adapters/codex/codex-adapter.ts
+#, fuzzy
+msgid "Disable ChatGPT Apps"
+msgstr "Deshabilitar ChatGPT Apps"
+
+#: src/main/config/board-config/apply-config.ts
+#, fuzzy
+msgid "Done column must be last. Position corrected."
+msgstr "La columna Hecho debe ser la última. Se corrigió la posición."
+
 #: src/main/updater.ts
 #, fuzzy
 msgid "Download Kangentic again to keep it updated."
 msgstr "Vuelva a descargar Kangentic para mantenerlo actualizado."
+
+#: src/main/agent/adapters/droid/droid-adapter.ts
+#, fuzzy
+msgid "Droid does not stream live telemetry to Kangentic.\n"
+"Run /cost or /context inside the Droid TUI to see model, tokens, and cost.\n"
+"Tracked upstream: Factory-AI/factory (see docs/integrations/agents/droid.md)."
+msgstr "Droid no transmite telemetría en vivo a Kangentic.\n"
+"Ejecuta /cost o /context dentro de la TUI de Droid para ver el modelo, los tokens y el costo.\n"
+"Seguimiento en el proyecto original: Factory-AI/factory (consulta docs/integrations/agents/droid.md)."
+
+#: src/main/boards/adapters/obsidian/vault-reader.ts
+#, fuzzy
+msgid "Folder not found: {folder}"
+msgstr "No se encontró la carpeta: {folder}"
 
 #: src/main/diagnostics/renderer-recovery.ts
 #, fuzzy
@@ -239,6 +518,28 @@ msgstr "Memoria del sistema libre (commit) en ese momento: {remainingMb} MB."
 #, fuzzy
 msgid "Free up disk space to install this update."
 msgstr "Libere espacio en disco para instalar esta actualización."
+
+#: src/main/boards/adapters/github-common/gh-client.ts
+#, fuzzy
+msgid "gh CLI not authenticated. Run: gh auth login"
+msgstr "gh CLI no está autenticado. Ejecuta: gh auth login"
+
+#: src/main/boards/adapters/github-common/gh-client.ts
+#, fuzzy
+msgid "gh CLI not found"
+msgstr "No se encontró gh CLI"
+
+#: src/main/boards/adapters/github-common/gh-client.ts
+#: src/main/boards/adapters/github-issues/adapter.ts
+#: src/main/boards/adapters/github-projects/adapter.ts
+#, fuzzy
+msgid "gh CLI not found. Install it from https://cli.github.com"
+msgstr "No se encontró gh CLI. Instálalo desde https://cli.github.com"
+
+#: src/main/boards/adapters/github-common/gh-client.ts
+#, fuzzy
+msgid "GitHub Projects requires the \"project\" scope. Run: gh auth refresh -s project"
+msgstr "GitHub Projects requiere el ámbito \"project\". Ejecuta: gh auth refresh -s project"
 
 #: src/main/boards/adapters/gitlab/oauth.ts
 #, fuzzy
@@ -252,6 +553,41 @@ msgctxt "GitLab connect error"
 msgid "GitLab sign-in timed out."
 msgstr "Se agotó el tiempo de espera del inicio de sesión en GitLab."
 
+#: src/main/config/board-config/apply-automations.ts
+#, fuzzy
+msgid "In \"{columnName}\", {keys} must be a list. Kept the column's current automations."
+msgstr "En \"{columnName}\", {keys} debe ser una lista. Se conservaron las automatizaciones actuales de la columna."
+
+#: src/main/config/board-config/apply-automations.ts
+#, fuzzy
+msgid "In \"{columnName}\", {keys} must be lists. Kept the column's current automations."
+msgstr "En \"{columnName}\", {keys} deben ser listas. Se conservaron las automatizaciones actuales de la columna."
+
+#: src/main/config/board-config/apply-automations.ts
+#, fuzzy
+msgid "In \"{columnName}\", automations must be an object with {keys} lists. Kept the column's current automations."
+msgstr "En \"{columnName}\", las automatizaciones deben ser un objeto con listas {keys}. Se conservaron las automatizaciones actuales de la columna."
+
+#: src/main/config/board-config/apply-config.ts
+#, fuzzy
+msgid "In \"{columnName}\", its first message has a condition that is not text. Kept the column's current first message Condition."
+msgstr "En \"{columnName}\", el primer mensaje tiene una condición que no es texto. Se conservó la condición actual del primer mensaje de la columna."
+
+#: src/main/config/board-config/apply-config.ts
+#, fuzzy
+msgid "In \"{columnName}\", its first message has a filter priority {priorities} that is not one of this project's priority levels. Kept the column's current first message Condition."
+msgstr "En \"{columnName}\", el primer mensaje tiene una prioridad de filtro {priorities} que no es uno de los niveles de prioridad de este proyecto. Se conservó la condición actual del primer mensaje de la columna."
+
+#: src/main/config/board-config/apply-config.ts
+#, fuzzy
+msgid "In \"{columnName}\", its first message has a filter that is not {shape}. Kept the column's current first message Condition."
+msgstr "En \"{columnName}\", el primer mensaje tiene un filtro que no es {shape}. Se conservó la condición actual del primer mensaje de la columna."
+
+#: src/main/config/write-failure-notice.ts
+#, fuzzy
+msgid "It may be lost on restart."
+msgstr "Podría perderse al reiniciar."
+
 #: src/main/db/global-db-dialog.ts
 #, fuzzy
 msgid "Kangentic can't create its data folder"
@@ -261,6 +597,121 @@ msgstr "Kangentic no puede crear su carpeta de datos"
 #, fuzzy
 msgid "Kangentic can't read its database"
 msgstr "Kangentic no puede leer su base de datos"
+
+#: src/main/workflows/workflow-agent.ts
+#, fuzzy
+msgid "Kangentic cannot find {agentName} on this machine."
+msgstr "Kangentic no encuentra {agentName} en este equipo."
+
+#: src/main/config/write-failure-notice.ts
+#, fuzzy
+msgid "Kangentic does not have permission, so it may be lost on restart."
+msgstr "Kangentic no tiene permiso, por lo que podría perderse al reiniciar."
+
+#: src/main/workflows/workflow-agent.ts
+#, fuzzy
+msgid "Kangentic does not know the agent \"{agentName}\"."
+msgstr "Kangentic no conoce el agente \"{agentName}\"."
+
+#: src/main/config/board-config-manager.ts
+#, fuzzy
+msgid "kangentic.json could not be read, so board edits are not saved to it until it is fixed. {reason}"
+msgstr "No se pudo leer kangentic.json, por lo que los cambios del tablero no se guardarán en él hasta que se corrija. {reason}"
+
+#: src/main/config/board-config/config-helpers.ts
+#, fuzzy
+msgid "kangentic.json has a column that is not an object."
+msgstr "kangentic.json tiene una columna que no es un objeto."
+
+#: src/main/config/board-config/config-helpers.ts
+#, fuzzy
+msgid "kangentic.json has a column with no name."
+msgstr "kangentic.json tiene una columna sin nombre."
+
+#: src/main/config/board-config/config-helpers.ts
+#, fuzzy
+msgid "kangentic.json has a columns value that is not a list."
+msgstr "kangentic.json tiene un valor columns que no es una lista."
+
+#: src/main/config/board-config/config-helpers.ts
+#, fuzzy
+msgid "kangentic.json has a transition that is not an object."
+msgstr "kangentic.json tiene una transición que no es un objeto."
+
+#: src/main/config/board-config/config-helpers.ts
+#, fuzzy
+msgid "kangentic.json has a transition whose actions is not a list."
+msgstr "kangentic.json tiene una transición cuyo valor actions no es una lista."
+
+#: src/main/config/board-config/config-helpers.ts
+#, fuzzy
+msgid "kangentic.json has a transitions value that is not a list."
+msgstr "kangentic.json tiene un valor transitions que no es una lista."
+
+#: src/main/config/board-config/config-helpers.ts
+#, fuzzy
+msgid "kangentic.json has an action that is not an object."
+msgstr "kangentic.json tiene una acción que no es un objeto."
+
+#: src/main/config/board-config/config-helpers.ts
+#, fuzzy
+msgid "kangentic.json has an actions value that is not a list."
+msgstr "kangentic.json tiene un valor actions que no es una lista."
+
+#: src/main/config/board-config/config-helpers.ts
+#, fuzzy
+msgid "kangentic.json has duplicate action name \"{actionName}\"."
+msgstr "kangentic.json tiene el nombre de acción duplicado \"{actionName}\"."
+
+#: src/main/config/board-config/config-helpers.ts
+#, fuzzy
+msgid "kangentic.json has duplicate column name \"{columnName}\"."
+msgstr "kangentic.json tiene el nombre de columna duplicado \"{columnName}\"."
+
+#: src/main/config/board-config/config-helpers.ts
+#, fuzzy
+msgid "kangentic.json has no columns defined."
+msgstr "kangentic.json no tiene columnas definidas."
+
+#: src/main/config/board-config-manager.ts
+#, fuzzy
+msgid "kangentic.json holds automations this build cannot read, so board edits are not saved to it until the file is fixed."
+msgstr "kangentic.json contiene automatizaciones que esta compilación no puede leer, por lo que los cambios del tablero no se guardarán en él hasta que se corrija el archivo."
+
+#: src/main/config/board-config/apply-config.ts
+#, fuzzy
+msgid "kangentic.json is missing a done column. Added default."
+msgstr "Falta una columna Hecho en kangentic.json. Se agregó la predeterminada."
+
+#: src/main/config/board-config/apply-config.ts
+#, fuzzy
+msgid "kangentic.json is missing a To Do column. Added default."
+msgstr "Falta una columna Por hacer en kangentic.json. Se agregó la predeterminada."
+
+#: src/main/config/board-config/config-helpers.ts
+#, fuzzy
+msgid "kangentic.json is missing the version field."
+msgstr "A kangentic.json le falta el campo version."
+
+#: src/main/config/board-config/apply-config.ts
+#, fuzzy
+msgid "kangentic.json uses {key}, which file format {version} no longer reads. Skipped."
+msgstr "kangentic.json usa {key}, que el formato de archivo {version} ya no lee. Se omitió."
+
+#: src/main/config/board-config/apply-config.ts
+#, fuzzy
+msgid "kangentic.json uses a shortcut display, which file format {version} no longer reads. Every shortcut shows in the header and the menu."
+msgstr "kangentic.json usa una opción de visualización de accesos directos que el formato de archivo {version} ya no lee. Todos los accesos directos se muestran en el encabezado y en el menú."
+
+#: src/main/config/board-config/config-helpers.ts
+#, fuzzy
+msgid "kangentic.json was saved by a newer version of Kangentic (file format {fileFormat}, this build reads format {readableFormat}). The board shows what this build can read, and board edits are not saved to the file until you update."
+msgstr "kangentic.json se guardó con una versión más reciente de Kangentic (formato de archivo {fileFormat}; esta compilación lee el formato {readableFormat}). El tablero muestra lo que esta compilación puede leer, y los cambios del tablero no se guardarán en el archivo hasta que actualices."
+
+#: src/main/config/board-config-manager.ts
+#, fuzzy
+msgid "kangentic.local.json could not be read, so its overrides were not applied. {reason}"
+msgstr "No se pudo leer kangentic.local.json, por lo que no se aplicaron sus anulaciones. {reason}"
 
 #: src/main/boards/adapters/trello/oauth.ts
 #, fuzzy
@@ -336,6 +787,36 @@ msgctxt "Trello connect error"
 msgid "No local port was free for the Trello sign-in."
 msgstr "No había ningún puerto local libre para iniciar sesión en Trello."
 
+#: src/main/ipc/handlers/system.ts
+#, fuzzy
+msgid "No server configured"
+msgstr "Ningún servidor configurado"
+
+#: src/main/agent/shared/server-probe-messages.ts
+#, fuzzy
+msgid "No server URL configured"
+msgstr "No hay ninguna URL de servidor configurada"
+
+#: src/main/boards/shared/connect-messages.ts
+#, fuzzy
+msgid "Not connected to {service}."
+msgstr "Sin conexión con {service}."
+
+#: src/main/boards/adapters/asana/adapter.ts
+#, fuzzy
+msgid "Not connected to Asana. Click \"Connect Asana\" to paste a Personal Access Token."
+msgstr "Sin conexión con Asana. Haz clic en \"Conectar Asana\" para pegar un token de acceso personal."
+
+#: src/main/boards/adapters/trello/client.ts
+#, fuzzy
+msgid "Not connected to Trello. Click \"Connect Trello\" to connect."
+msgstr "No hay conexión con Trello. Haz clic en \"Conectar Trello\" para conectarte."
+
+#: src/main/boards/adapters/obsidian/vault-reader.ts
+#, fuzzy
+msgid "Not in a vault: {folder}"
+msgstr "No está en un almacén: {folder}"
+
 #: src/main/window-open-policy.ts
 #, fuzzy
 msgid "Not secure - {host}"
@@ -346,10 +827,47 @@ msgstr "No seguro - {host}"
 msgid "OK"
 msgstr "Aceptar"
 
+#: src/main/agent/adapters/ollama/ollama-adapter.ts
+#, fuzzy
+msgid "Ollama does not report live telemetry to Kangentic."
+msgstr "Ollama no envía telemetría en tiempo real a Kangentic."
+
 #: src/main/index.ts
 #, fuzzy
 msgid "Open in default browser"
 msgstr "Abrir en el navegador predeterminado"
+
+#: src/main/agent/adapters/warp/warp-adapter.ts
+#, fuzzy
+msgid "Oz CLI does not report live telemetry to Kangentic.\n"
+"Its own output in the terminal shows what the run did."
+msgstr "Oz CLI no envía telemetría en tiempo real a Kangentic.\n"
+"Su propia salida en el terminal muestra lo que hizo la ejecución."
+
+#: src/main/mobile-bridge/pairing/pairing-service.ts
+#, fuzzy
+msgid "Pairing handshake did not complete after the expected messages"
+msgstr "El protocolo de enlace de emparejamiento no se completó tras los mensajes esperados"
+
+#: src/main/mobile-bridge/pairing/pairing-service.ts
+#, fuzzy
+msgid "Pairing handshake did not yield the phone identity key"
+msgstr "El protocolo de enlace de emparejamiento no proporcionó la clave de identidad del teléfono"
+
+#: src/main/mobile-bridge/pairing/pairing-service.ts
+#, fuzzy
+msgid "Pairing handshake failed to construct the response"
+msgstr "El protocolo de enlace de emparejamiento no pudo generar la respuesta"
+
+#: src/main/mobile-bridge/pairing/pairing-service.ts
+#, fuzzy
+msgid "Pairing handshake failed while sending the response"
+msgstr "El protocolo de enlace de emparejamiento falló al enviar la respuesta"
+
+#: src/main/mobile-bridge/pairing/pairing-service.ts
+#, fuzzy
+msgid "Pairing token expired or already used"
+msgstr "El token de emparejamiento ha caducado o ya se ha usado"
 
 #: src/main/index.ts
 #, fuzzy
@@ -374,10 +892,35 @@ msgctxt "Trello connect error"
 msgid "Paste your API key."
 msgstr "Pega tu clave de API."
 
+#: src/main/boards/adapters/asana/ipc-handlers.ts
+#, fuzzy
+msgid "Personal Access Token cannot be empty."
+msgstr "El token de acceso personal no puede estar vacío."
+
+#: src/main/config/board-config/apply-config.ts
+#, fuzzy
+msgid "planExitTarget references unknown column \"{columnName}\". Cleared."
+msgstr "planExitTarget hace referencia a una columna desconocida \"{columnName}\". Se borró."
+
 #: src/main/db/global-db-dialog.ts
 #, fuzzy
 msgid "Quit"
 msgstr "Salir"
+
+#: src/main/config/board-config-manager.ts
+#, fuzzy
+msgid "Reading it failed with {code}."
+msgstr "Error al leerlo: {code}."
+
+#: src/main/config/board-config-manager.ts
+#, fuzzy
+msgid "Reading it failed with an unknown error."
+msgstr "Error desconocido al leerlo."
+
+#: src/main/ipc/handlers/mobile-bridge.ts
+#, fuzzy
+msgid "Relay responded with HTTP {status}"
+msgstr "El relay respondió con HTTP {status}"
 
 #: src/main/db/global-db-dialog.ts
 #, fuzzy
@@ -394,6 +937,16 @@ msgstr "Los agentes en ejecución se están reanudando."
 #, fuzzy
 msgid "Select All"
 msgstr "Seleccionar todo"
+
+#: src/main/agent/shared/server-probe-messages.ts
+#, fuzzy
+msgid "Server reported unhealthy"
+msgstr "El servidor informó de un estado incorrecto"
+
+#: src/main/agent/shared/server-probe-messages.ts
+#, fuzzy
+msgid "Server responded with HTTP {status}"
+msgstr "El servidor respondió con HTTP {status}"
 
 #: src/main/notifications/desktop-notifier.ts
 #, fuzzy
@@ -424,25 +977,128 @@ msgctxt "Linear connect error"
 msgid "Sign in with Linear is not available in this build."
 msgstr "El inicio de sesión con Linear no está disponible en esta compilación."
 
+#: src/main/agent/adapters/codex/codex-adapter.ts
+#, fuzzy
+msgid "Skips Codex's optional ChatGPT Apps connector, which can hang startup. Doesn't touch your global config."
+msgstr "Omite el conector opcional ChatGPT Apps de Codex, que puede bloquear el inicio. No modifica tu configuración global."
+
 #: src/main/notifications/custom-sound.ts
 #, fuzzy
 msgid "Sound files"
 msgstr "Archivos de sonido"
+
+#: src/main/agent/adapters/ollama/ollama-adapter.ts
+#: src/main/agent/adapters/warp/warp-adapter.ts
+#, fuzzy
+msgid "Telemetry: none"
+msgstr "Telemetría: ninguna"
+
+#: src/main/agent/adapters/antigravity/antigravity-adapter.ts
+#: src/main/agent/adapters/droid/droid-adapter.ts
+#: src/main/agent/adapters/kilo/kilo-adapter.ts
+#: src/main/agent/adapters/opencode/opencode-adapter.ts
+#, fuzzy
+msgid "Telemetry: TUI only"
+msgstr "Telemetría: solo TUI"
 
 #: src/main/notifications/desktop-notifier.ts
 #, fuzzy
 msgid "Terminals restarted"
 msgstr "Terminales reiniciados"
 
+#: src/main/boards/adapters/asana/ipc-handlers.ts
+#, fuzzy
+msgid "That does not look like an Asana Personal Access Token. Copy the full token from app.asana.com/0/my-apps."
+msgstr "Eso no parece un token de acceso personal de Asana. Copia el token completo desde app.asana.com/0/my-apps."
+
+#: src/main/remote/host-status.ts
+#, fuzzy
+msgid "The connection has not come up."
+msgstr "No se ha establecido la conexión."
+
+#: src/main/config/write-failure-notice.ts
+#, fuzzy
+msgid "The disk is full, so it may be lost on restart."
+msgstr "El disco está lleno, por lo que podría perderse al reiniciar."
+
 #: src/main/db/global-db-dialog.ts
 #, fuzzy
 msgid "The drive for this folder is not available."
 msgstr "La unidad de esta carpeta no está disponible."
 
+#: src/main/config/write-failure-notice.ts
+#, fuzzy
+msgid "The drive is unavailable, so it may be lost on restart."
+msgstr "La unidad no está disponible, por lo que podría perderse al reiniciar."
+
+#: src/main/config/write-failure-notice.ts
+#, fuzzy
+msgid "The file is in use or read-only, so it may be lost on restart."
+msgstr "El archivo está en uso o es de solo lectura, por lo que podría perderse al reiniciar."
+
+#: src/main/config/board-config-manager.ts
+#, fuzzy
+msgid "The file is not a JSON object."
+msgstr "El archivo no es un objeto JSON."
+
+#: src/main/agent/adapters/kilo/remote-client.ts
+#, fuzzy
+msgid "The server did not answer as a Kilo CLI server"
+msgstr "El servidor no respondió como un servidor de Kilo CLI"
+
+#: src/main/agent/adapters/opencode/remote-client-v2.ts
+#, fuzzy
+msgid "The server did not answer as an OpenCode 2 server"
+msgstr "El servidor no respondió como un servidor de OpenCode 2"
+
+#: src/main/agent/adapters/opencode/remote-client.ts
+#, fuzzy
+msgid "The server did not answer as an OpenCode server"
+msgstr "El servidor no respondió como un servidor de OpenCode"
+
+#: src/main/agent/shared/server-probe-messages.ts
+#, fuzzy
+msgid "The server requires a password"
+msgstr "El servidor requiere una contraseña"
+
+#: src/main/agent/adapters/opencode/remote-client.ts
+#, fuzzy
+msgid "The server runs OpenCode {openCode2Version}, and the local OpenCode is version 1"
+msgstr "El servidor ejecuta OpenCode {openCode2Version} y el OpenCode local es la versión 1"
+
+#: src/main/agent/adapters/opencode/remote-client-v2.ts
+#, fuzzy
+msgid "The server runs OpenCode {version}, and the local OpenCode is version 2"
+msgstr "El servidor ejecuta OpenCode {version} y el OpenCode local es la versión 2"
+
+#: src/main/ipc/helpers/task-git.ts
+#, fuzzy
+msgid "The setup script failed."
+msgstr "Error en el script de configuración."
+
+#: src/main/config/write-failure-notice.ts
+#, fuzzy
+msgid "The volume is read-only, so it may be lost on restart."
+msgstr "El volumen es de solo lectura, por lo que podría perderse al reiniciar."
+
 #: src/main/index.ts
 #, fuzzy
 msgid "The window crashed ({crashReason}) and could not recover after {attempts, plural, one {# attempt} other {# attempts}} in {minutes, plural, one {# minute} other {# minutes}}."
 msgstr "La ventana se cerró inesperadamente ({crashReason}) y no pudo recuperarse tras {attempts, plural, one {# intento} many {# de intentos} other {# intentos}} en {minutes, plural, one {# minuto} many {# de minutos} other {# minutos}}."
+
+#: src/main/workflows/workflow-agent.ts
+#, fuzzy
+msgid "The workflow agent works through Kangentic's MCP server, which is off. Turn it on in Settings, MCP Server."
+msgstr "El agente del flujo de trabajo funciona a través del servidor MCP de Kangentic, que está desactivado. Actívalo en Configuración, Servidor MCP."
+
+#: src/main/agent/adapters/antigravity/antigravity-adapter.ts
+#, fuzzy
+msgid "This Antigravity session has not reported live telemetry to Kangentic.\n"
+"Older agy versions cannot; the agy TUI footer shows the active\n"
+"model and effort."
+msgstr "Esta sesión de Antigravity no ha enviado telemetría en vivo a Kangentic.\n"
+"Las versiones anteriores de agy no pueden hacerlo; el pie de la TUI de agy\n"
+"muestra el modelo y el esfuerzo activos."
 
 #: src/main/boards/adapters/trello/ipc-handlers.ts
 #: src/main/boards/adapters/trello/oauth.ts
@@ -466,6 +1122,36 @@ msgstr "Este inicio de sesión no puede abrir {site}."
 msgid "This usually means another program is holding the file: an antivirus scan, a OneDrive or Dropbox sync, or a failing drive."
 msgstr "Esto suele indicar que otro programa está bloqueando el archivo: un análisis antivirus, una sincronización de OneDrive o Dropbox, o una unidad defectuosa."
 
+#: src/main/workflows/workflow-agent.ts
+#, fuzzy
+msgid "This workflow no longer exists."
+msgstr "Este flujo de trabajo ya no existe."
+
+#: src/main/workflows/workflow-agent.ts
+#, fuzzy
+msgid "This workflow's project is no longer in Kangentic."
+msgstr "El proyecto de este flujo de trabajo ya no está en Kangentic."
+
+#: src/main/mobile-bridge/pairing/pairing-service.ts
+#, fuzzy
+msgid "Timed out waiting for your phone. Pair again."
+msgstr "Se agotó el tiempo de espera del teléfono. Vuelve a emparejarlo."
+
+#: src/main/config/board-config/apply-config.ts
+#, fuzzy
+msgid "To Do column must be first. Position corrected."
+msgstr "La columna Por hacer debe ser la primera. Se corrigió la posición."
+
+#: src/main/config/board-config/apply-config.ts
+#, fuzzy
+msgid "Transition references unknown action \"{actionName}\". Skipped."
+msgstr "La transición hace referencia a una acción desconocida \"{actionName}\". Se omitió."
+
+#: src/main/config/board-config/apply-config.ts
+#, fuzzy
+msgid "Transition references unknown column \"{columnName}\". Skipped."
+msgstr "La transición hace referencia a una columna desconocida \"{columnName}\". Se omitió."
+
 #: src/main/boards/adapters/trello/oauth.ts
 #, fuzzy
 msgctxt "Trello sign-in browser page"
@@ -484,10 +1170,20 @@ msgctxt "Trello connect error"
 msgid "Trello sign-in was declined."
 msgstr "Se rechazó el inicio de sesión en Trello."
 
+#: src/main/agent/shared/server-probe-messages.ts
+#, fuzzy
+msgid "Unknown error"
+msgstr "Error desconocido"
+
 #: src/main/window-open-policy.ts
 #, fuzzy
 msgid "Unknown site"
 msgstr "Sitio desconocido"
+
+#: src/main/ipc/handlers/backlog.ts
+#, fuzzy
+msgid "Unsupported source: {source}"
+msgstr "Origen no compatible: {source}"
 
 #: src/main/boards/adapters/bitbucket/oauth.ts
 #, fuzzy

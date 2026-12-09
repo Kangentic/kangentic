@@ -70,7 +70,7 @@ msgstr "{hours} ч"
 #: src/renderer/components/knowledge-graph/KnowledgeGraphCanvas.tsx
 #, fuzzy
 msgid "{hours}h {minutes}m"
-msgstr "{hours} ч {minutes} мин"
+msgstr "{hours}ч {minutes}мин"
 
 #: src/renderer/components/knowledge-graph/KnowledgeGraphCanvas.tsx
 #, fuzzy
