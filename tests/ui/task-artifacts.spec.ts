@@ -726,6 +726,35 @@ test.describe('Artifacts on the other surfaces', () => {
     await expect(page.locator(`[data-testid="completed-artifacts-menu-row"][data-artifact-url="${WIKI}"]`)).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(metricMenu).toBeHidden();
+    // Escape closes the menu only: the keyboard goes back to the count, and the task stays open.
+    await expect(metric).toBeFocused();
+    await expect(page.getByTestId('completed-task-view')).toBeVisible();
+
+    // The board card no longer opens a link menu, so this is the shared menu's
+    // one keyboard check: the issue pill opens the same LinkListMenu.
+    await test.step('arrows wrap round the rows, and Enter opens a row, closes the menu and returns focus to the count', async () => {
+      await trackOpenExternal(page);
+      await page.keyboard.press('Enter');
+      await expect(metricMenu).toBeVisible();
+      const items = metricMenu.getByRole('menuitem');
+      const itemCount = await items.count();
+      expect(itemCount).toBeGreaterThanOrEqual(3);
+      await expect(items.first()).toBeFocused();
+
+      await page.keyboard.press('ArrowUp');
+      await expect(items.last()).toBeFocused();
+      await page.keyboard.press('ArrowDown');
+      await expect(items.first()).toBeFocused();
+
+      await page.keyboard.press('ArrowDown');
+      await expect(items.nth(1)).toBeFocused();
+      await page.keyboard.press('Enter');
+
+      await expect.poll(() => openedUrls(page)).toEqual([MIRO]);
+      await expect(metricMenu).toBeHidden();
+      await expect(metric).toBeFocused();
+      await expect(page.getByTestId('completed-task-view')).toBeVisible();
+    });
 
     // A narrow strip drops the count, so the actions menu's Show artifacts is the
     // way to the links that is always there.
