@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { FolderOpen, FileText, GitBranch, Terminal, CircleCheckBig, CircleExclamationPoint, Copy, LoaderCircle, RefreshCw, ExternalLink, ChevronDown } from 'lucide-react';
 import { plural } from '@lingui/core/macro';
 import { Plural, Trans, useLingui } from '@lingui/react/macro';
@@ -16,6 +16,28 @@ const CURATED_NOT_FOUND_LIMIT = 3;
 // One accent on this screen: the Open a project fill. Every other link is neutral text, and the
 // underline (not a hue) is what marks it as a link.
 const TEXT_LINK_CLASS = 'text-fg-muted underline underline-offset-2 decoration-fg-faint hover:text-fg cursor-pointer transition-colors';
+
+/**
+ * A quiet status and the link after it, "Not installed - Install". In most languages the two do not
+ * fit one line of a one-third card, so the link drops to a second line there rather than the status
+ * being cut short. The dash sits in the gutter left of the link, and the clip hides that gutter at
+ * the start of a line, so no line opens with a dash. The 4px outside the clip is the link's focus ring.
+ */
+function StatusWithLink({ status, children }: { status: ReactNode; children: ReactNode }) {
+  return (
+    <div className="min-w-0 -ml-1 pl-1 overflow-x-clip">
+      <div className="flex flex-wrap items-center -ml-[11px] text-xs">
+        <span className="pl-[11px] text-fg-faint">{status}</span>
+        {children && (
+          <span className="relative pl-[11px] text-fg-faint">
+            <span className="absolute left-1" aria-hidden>-</span>
+            {children}
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
 
 /** Reusable detection row used for both the Git and agent entries */
 function DetectionRow({ name, testId, found, version, installUrl, loading, authenticated, loginCommand, signInIsAction = false, className }: {
@@ -85,50 +107,40 @@ function DetectionRow({ name, testId, found, version, installUrl, loading, authe
           <div className={`text-sm font-medium leading-5 ${ready || signInRow ? 'text-fg' : 'text-fg-muted'}`}>
             {name}
           </div>
-          <div className="h-4 flex items-center min-w-0">
+          <div className="min-h-4 flex items-center min-w-0">
             {loading ? (
               <span className="text-xs text-fg-faint"><Trans>Checking...</Trans></span>
             ) : signInRow ? (
               <span className="text-xs text-fg-muted"><Trans>Not signed in</Trans></span>
             ) : quietSignedOut ? (
-              <div className="flex items-center gap-1 min-w-0">
-                {/* Truncates rather than wrapping: a long translation must not push the line
-                    over the agent's name in a one-third card. The tip has the whole text. */}
-                <Tooltip label={t`Not signed in`}><span className="text-xs text-fg-faint truncate"><Trans>Not signed in</Trans></span></Tooltip>
+              <StatusWithLink status={<Trans>Not signed in</Trans>}>
                 {loginCommand && (
-                  <>
-                    <span className="text-xs text-fg-faint shrink-0">-</span>
-                    <Tooltip label={copied ? '' : loginCommand}>
-                      <button {...copyLoginProps} className={`inline-flex items-center gap-0.5 shrink-0 text-xs ${TEXT_LINK_CLASS}`}>
-                        {/* No icon: in a third of the grid the status and the link only just fit
-                            one line, and the underline already says it is a link. */}
-                        {copied ? <Trans>Copied!</Trans> : <Trans>Copy login</Trans>}
-                      </button>
-                    </Tooltip>
-                  </>
+                  <Tooltip label={copied ? '' : loginCommand}>
+                    <button {...copyLoginProps} className={`inline-flex items-center gap-0.5 text-xs ${TEXT_LINK_CLASS}`}>
+                      {/* No icon: in a third of the grid the status and the link only just fit
+                          one line, and the underline already says it is a link. */}
+                      {copied ? <Trans>Copied!</Trans> : <Trans>Copy login</Trans>}
+                    </button>
+                  </Tooltip>
                 )}
-              </div>
+              </StatusWithLink>
             ) : found ? (
               <span className="text-xs text-fg-muted">
                 {version ? <Trans>v{version}</Trans> : <Trans>Installed</Trans>}
               </span>
             ) : (
-              <div className="flex items-center gap-1 min-w-0">
-                <Tooltip label={t`Not installed`}><span className="text-xs text-fg-faint truncate"><Trans>Not installed</Trans></span></Tooltip>
+              <StatusWithLink status={<Trans>Not installed</Trans>}>
                 {installUrl && (
-                  <>
-                    <span className="text-xs text-fg-faint shrink-0">-</span>
-                    <button
-                      type="button"
-                      className={`inline-flex items-center gap-0.5 shrink-0 text-xs ${TEXT_LINK_CLASS}`}
-                      onClick={() => window.electronAPI.shell.openExternal(installUrl)}
-                    >
-                      <Trans>Install</Trans>
-                      <ExternalLink size={10} />
-                    </button>
-                  </>
+                  <button
+                    type="button"
+                    className={`inline-flex items-center gap-0.5 text-xs ${TEXT_LINK_CLASS}`}
+                    onClick={() => window.electronAPI.shell.openExternal(installUrl)}
+                  >
+                    <Trans>Install</Trans>
+                    <ExternalLink size={10} />
+                  </button>
                 )}
-              </div>
+              </StatusWithLink>
             )}
           </div>
         </div>
