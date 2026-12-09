@@ -91,7 +91,7 @@ export function PrivacyTab() {
             <li><Trans>App launches, operating system and version, architecture, and app language</Trans></li>
             <li><Trans>App crashes and errors (stack traces with machine-specific paths removed from app code)</Trans></li>
             <li><Trans>For a handled error, its type, a fixed failure code and, for an interface crash, the names of the components it was in (never the error&apos;s own text)</Trans></li>
-            <li><Trans>For a failed git step, fixed codes for what git refused and the reason the system gave (never git&apos;s own text)</Trans></li>
+            <li><Trans>For a failed git step, fixed codes for which git command failed, what git refused and the reason the system gave (never git&apos;s own text)</Trans></li>
             <li><Trans>When the app holds many file handles, ranges for how many it held, of which kinds, and how long it had been running</Trans></li>
             <li><Trans>When a database write had to wait, a range for how long a background write held the database</Trans></li>
             <li><Trans>When the computer runs low on memory, ranges for how much the app, its agents and other programs were using</Trans></li>

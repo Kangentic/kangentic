@@ -1650,9 +1650,8 @@ msgid "For a failed automation, its trigger and, for a pasted message, fixed cod
 msgstr "U neúspěšné automatizace její spouštěč a u vložené zprávy pevné kódy toho, co vložení zaznamenalo, a rozsah velikosti výstupu po něm (nikdy samotný výstup)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
-#, fuzzy
-msgid "For a failed git step, fixed codes for what git refused and the reason the system gave (never git's own text)"
-msgstr "U neúspěšného kroku gitu pevné kódy toho, co git odmítl, a důvodu uvedeného systémem (nikdy samotný text gitu)"
+msgid "For a failed git step, fixed codes for which git command failed, what git refused and the reason the system gave (never git's own text)"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy

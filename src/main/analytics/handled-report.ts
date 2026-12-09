@@ -195,6 +195,23 @@ export function gitCauseOf(error: unknown): string | undefined {
   return undefined;
 }
 
+/** A git subcommand's shape (`merge-base`, `for-each-ref`), so nothing but a fixed word can ride the tag. */
+const GIT_SUBCOMMAND = /^[a-z][a-z-]{0,30}$/;
+
+/**
+ * Which git command failed (`GitCommandError.gitSubcommand`), on the error or one
+ * level down its `cause`, read by shape like `gitCauseOf`. A churn read runs
+ * several, and Sentry DESKTOP-5N could not say which one refused.
+ */
+export function gitSubcommandOf(error: unknown): string | undefined {
+  const wrapped = (error as { cause?: unknown } | null | undefined)?.cause;
+  for (const candidate of [error, wrapped]) {
+    const subcommand = (candidate as { gitSubcommand?: unknown } | null | undefined)?.gitSubcommand;
+    if (typeof subcommand === 'string' && GIT_SUBCOMMAND.test(subcommand)) return subcommand;
+  }
+  return undefined;
+}
+
 /**
  * An Azure DevOps server code, or `none`. The shape of `AZ_SERVER_CODE_PATTERN`
  * in `boards/adapters/azure-devops/client.ts`, anchored and without its global
@@ -404,7 +421,7 @@ export function firstFrameOf(error: unknown): string {
 /**
  * Send one handled failure from `source`, path-free, with the tags every report
  * carries (`source`, `error_name`, and `errno`, `syscall`, `git_cause`,
- * `az_server_code` and the `paste_*` facts when the error has them) plus the
+ * `git_subcommand`, `az_server_code` and the `paste_*` facts when the error has them) plus the
  * caller's own short enums.
  * A failed child process adds `exit_code`, `exit_signal` and `timed_out`, and a
  * wrapper adds `cause_name` and `cause_errno`; a caller's own tag of the same
@@ -434,6 +451,8 @@ export function sendHandledFailure(
   if (syscall) allTags.syscall = syscall;
   const gitCause = gitCauseOf(error);
   if (gitCause) allTags.git_cause = gitCause;
+  const gitSubcommand = gitSubcommandOf(error);
+  if (gitSubcommand) allTags.git_subcommand = gitSubcommand;
   const azServerCode = azServerCodeOf(error);
   if (azServerCode) allTags.az_server_code = azServerCode;
   Object.assign(allTags, pasteFactsOf(error));
@@ -524,8 +543,9 @@ export function createChokepointReporter(source: string, options: ChokepointRepo
           Object.entries(tags).map(([tagKey, value]) => `${tagKey}=${value}`).join(','),
           errorNameOf(error),
           errorCodeOf(error) ?? '',
-          // Every git failure throws from one line, so the cause is what tells two apart.
+          // Every git failure throws from one line, so the cause and the command are what tell two apart.
           gitCauseOf(error) ?? '',
+          gitSubcommandOf(error) ?? '',
           // Every az import failure throws from one line too.
           azServerCodeOf(error) ?? '',
           // Every paste failure is one error class; its code and reason tell the cases apart.

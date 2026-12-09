@@ -47,6 +47,12 @@ export type GitFailureCause =
   | 'not_a_repository'
   /** A worktree's `.git` file that is empty or names no folder: git cannot find the repository it points at. */
   | 'broken_gitfile'
+  /**
+   * A repository a newer git wrote: a format version or a `extensions.*` key this
+   * git does not know (Sentry DESKTOP-5N, where a churn read's `git status` died on
+   * a line nothing named).
+   */
+  | 'newer_repository_format'
   /** The folder belongs to another user and is not in `safe.directory`. */
   | 'dubious_ownership'
   | 'ref_lock'
@@ -76,6 +82,7 @@ const GIT_REFUSALS: ReadonlyArray<readonly [GitFailureCause, RegExp]> = [
   ['broken_ref', /^fatal: (?:malformed object at '|missing object [0-9a-f]+ for )/m],
   ['not_a_repository', GIT_NOT_A_REPOSITORY],
   ['broken_gitfile', /^fatal: (?:invalid gitfile format|no path in gitfile): /m],
+  ['newer_repository_format', /^fatal: (?:unknown repository extensions? found:|Expected git repo version <= \d+, found \d+)/m],
   ['dubious_ownership', /^fatal: detected dubious ownership in repository\b/m],
   ['ref_lock', GIT_REF_LOCK],
   ['index_lock', /^fatal: Unable to create '.*index\.lock': File exists/m],
@@ -160,11 +167,47 @@ export function gitOsReason(stderr: string): GitOsReason {
   return 'other';
 }
 
+/** Global git options (before the subcommand) that take a separate value. */
+export const GIT_GLOBAL_VALUE_OPTIONS: ReadonlySet<string> = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--exec-path']);
+
+/**
+ * The git commands Kangentic runs, by name. A report sends one of these words
+ * (`git_subcommand`), never the arguments, which hold paths, branches and revisions.
+ */
+const GIT_SUBCOMMANDS = [
+  'add', 'blame', 'branch', 'cat-file', 'check-ignore', 'checkout', 'cherry', 'commit', 'config', 'diff',
+  'fetch', 'for-each-ref', 'log', 'ls-files', 'ls-remote', 'merge', 'merge-base', 'pull', 'push', 'rebase',
+  'reflog', 'remote', 'reset', 'restore', 'rev-list', 'rev-parse', 'show', 'show-ref', 'stash', 'status',
+  'switch', 'symbolic-ref', 'update-ref', 'worktree',
+] as const;
+
+/** The fixed word for which git command failed: one of `GIT_SUBCOMMANDS`, `other`, or `unknown` with no arguments. */
+export type GitSubcommand = typeof GIT_SUBCOMMANDS[number] | 'other' | 'unknown';
+
+const KNOWN_SUBCOMMANDS: ReadonlySet<string> = new Set(GIT_SUBCOMMANDS);
+
+/**
+ * The subcommand of `git <args>`: the first word after the global options, read
+ * against the fixed list. Anything else, a revision included, is `other`.
+ */
+export function gitSubcommandOfArgs(args: readonly string[] | undefined): GitSubcommand {
+  if (!args || args.length === 0) return 'unknown';
+  let index = 0;
+  while (index < args.length && args[index].startsWith('-')) {
+    index += GIT_GLOBAL_VALUE_OPTIONS.has(args[index]) ? 2 : 1;
+  }
+  const word = args[index];
+  if (word === undefined) return 'unknown';
+  return KNOWN_SUBCOMMANDS.has(word) ? word as GitSubcommand : 'other';
+}
+
 /** How a git command ended, as `runGitCommand` read it. */
 export interface GitCommandFailure {
   stdout: string;
   stderr: string;
   exitCode: number;
+  /** What git was asked to run, read only for its subcommand (`gitSubcommandOfArgs`). */
+  args?: readonly string[];
 }
 
 /**
@@ -178,6 +221,8 @@ export class GitCommandError extends Error {
   /** The OS's reason on git's own lines (`gitOsReason`), for the launch report's `git_os_reason` tag. */
   readonly osReason: GitOsReason;
   readonly exitCode: number;
+  /** Which git command failed, as a fixed word, for the report's `git_subcommand` tag (Sentry DESKTOP-5N). */
+  readonly gitSubcommand: GitSubcommand;
   /**
    * What git wrote to stderr, apart from stdout, which can hold file text. For
    * a local log line only, never a report: it names paths and branches.
@@ -190,6 +235,7 @@ export class GitCommandError extends Error {
     this.gitCause = gitFailureCause(failure.stderr);
     this.osReason = gitOsReason(failure.stderr);
     this.exitCode = failure.exitCode;
+    this.gitSubcommand = gitSubcommandOfArgs(failure.args);
     this.stderr = failure.stderr;
     // The throw site on top, not this constructor: a chokepoint latches on the
     // first frame, and it would otherwise be the same for every runner.

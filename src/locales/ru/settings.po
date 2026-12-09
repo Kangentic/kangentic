@@ -1650,9 +1650,8 @@ msgid "For a failed automation, its trigger and, for a pasted message, fixed cod
 msgstr "Для неудавшейся автоматизации: её триггер, а для вставленного сообщения фиксированные коды того, что обнаружила вставка, и диапазон размера вывода после неё (но не сам вывод)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
-#, fuzzy
-msgid "For a failed git step, fixed codes for what git refused and the reason the system gave (never git's own text)"
-msgstr "Для неудавшегося шага git: фиксированные коды того, что отклонил git, и причины, указанной системой (но не текст самого git)"
+msgid "For a failed git step, fixed codes for which git command failed, what git refused and the reason the system gave (never git's own text)"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy

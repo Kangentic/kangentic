@@ -14,10 +14,11 @@ import { describe, it, expect, vi, beforeAll, afterAll, afterEach } from 'vitest
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { runGitCommand, runRemoteGitCommand } from '../../src/main/git/git-client';
 import type { RemoteGitRunner } from '../../src/main/git/remote-git';
-import { GitCommandError, gitFailureCause, gitOsReason } from '../../src/main/git/git-command-error';
+import { GitCommandError, gitFailureCause, gitOsReason, gitSubcommandOfArgs } from '../../src/main/git/git-command-error';
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -238,6 +239,133 @@ describe('a refusal from real git', () => {
     } finally {
       fs.chmodSync(lockedRoot, 0o755);
     }
+  });
+});
+
+// Sentry DESKTOP-5N: a churn read's `git status` exited 128 on a line `gitFailureCause`
+// did not know. Each way a linked worktree can stop reading is produced here with the
+// churn read's exact arguments (`GitClient.status`), so the cause each one reads is
+// git's, and a line that read `other` got a cause of its own.
+describe('the churn read\'s git status in a linked worktree (Sentry DESKTOP-5N)', () => {
+  const CHURN_STATUS = ['status', '--porcelain', '-b', '-u', '--null'];
+
+  function linkedWorktree(name: string): { repository: string; worktree: string; adminFolder: string } {
+    const owner = initRepository(`acme-5n-${name}`);
+    commitReadme(owner);
+    const worktree = path.join(workspace, `acme-5n-${name}-worktree`);
+    run(owner, ['worktree', 'add', '-q', '-b', `acme-5n-${name}`, worktree]);
+    const adminFolder = path.resolve(worktree, run(worktree, ['rev-parse', '--git-dir']).trim());
+    // Bounded at the workspace, as the churn read bounds a worktree at its worktrees folder.
+    vi.stubEnv('GIT_CEILING_DIRECTORIES', workspace);
+    return { repository: owner, worktree, adminFolder };
+  }
+
+  async function churnRefusal(worktree: string): Promise<GitCommandError> {
+    const error = await refusalOf(worktree, CHURN_STATUS);
+    expect(error.exitCode).toBe(128);
+    // The command that refused rides every report, whatever the cause.
+    expect(error.gitSubcommand).toBe('status');
+    return error;
+  }
+
+  it('reads a worktree whose admin folder is gone as not a repository', async () => {
+    const { worktree, adminFolder } = linkedWorktree('admin-gone');
+    fs.rmSync(adminFolder, { recursive: true, force: true });
+
+    const error = await churnRefusal(worktree);
+    expect(error.stderr).toMatch(/^fatal: not a git repository: /m);
+    expect(error.gitCause).toBe('not_a_repository');
+  });
+
+  it('reads a .git file that names a folder holding no repository as not a repository', async () => {
+    const { worktree } = linkedWorktree('gitfile-elsewhere');
+    const plainFolder = path.join(workspace, 'acme-5n-plain');
+    fs.mkdirSync(plainFolder);
+    const gitFile = path.join(worktree, '.git');
+    fs.rmSync(gitFile, { force: true });
+    fs.writeFileSync(gitFile, `gitdir: ${plainFolder}\n`);
+
+    expect((await churnRefusal(worktree)).gitCause).toBe('not_a_repository');
+  });
+
+  it('reads an index a newer git wrote, with a required extension this git does not know, as a corrupt index', async () => {
+    const { worktree, adminFolder } = linkedWorktree('index-extension');
+    // A lowercase signature marks an extension git must understand to read the index.
+    const indexPath = path.join(adminFolder, 'index');
+    const index = fs.readFileSync(indexPath);
+    const extensionData = Buffer.from('acme');
+    const extensionHeader = Buffer.alloc(8);
+    extensionHeader.write('kgtx', 0, 'ascii');
+    extensionHeader.writeUInt32BE(extensionData.length, 4);
+    const body = Buffer.concat([index.subarray(0, index.length - 20), extensionHeader, extensionData]);
+    fs.writeFileSync(indexPath, Buffer.concat([body, crypto.createHash('sha1').update(body).digest()]));
+
+    const error = await churnRefusal(worktree);
+    expect(error.stderr).toMatch(/^error: index uses kgtx extension, which we do not understand$/m);
+    expect(error.gitCause).toBe('corrupt_index');
+  });
+
+  it('is not refused for an index entry whose object is gone, which status never reads', async () => {
+    const { repository: owner, worktree } = linkedWorktree('missing-blob');
+    fs.writeFileSync(path.join(worktree, 'acme.txt'), 'staged text\n');
+    run(worktree, ['add', 'acme.txt']);
+    const blob = run(worktree, ['rev-parse', ':acme.txt']).trim();
+    fs.rmSync(path.join(owner, '.git', 'objects', blob.slice(0, 2), blob.slice(2)), { force: true });
+    fs.writeFileSync(path.join(worktree, 'acme.txt'), 'changed text, longer\n');
+
+    await expect(runGitCommand(worktree, CHURN_STATUS)).resolves.toContain('acme.txt');
+  });
+
+  it.each<[string, (owner: string) => void, RegExp]>([
+    ['an extension this git does not know', (owner) => {
+      run(owner, ['config', 'core.repositoryformatversion', '1']);
+      run(owner, ['config', 'extensions.acmeFuture', 'true']);
+    }, /^fatal: unknown repository extension found:$/m],
+    // The version goes last in both of these: once git cannot read the repository,
+    // it refuses its own config writes too.
+    ['two extensions this git does not know', (owner) => {
+      run(owner, ['config', 'extensions.acmeFuture', 'true']);
+      run(owner, ['config', 'extensions.acmeLater', 'true']);
+      run(owner, ['config', 'core.repositoryformatversion', '1']);
+    }, /^fatal: unknown repository extensions found:$/m],
+    ['a format version past this git\'s', (owner) => {
+      run(owner, ['config', 'core.repositoryformatversion', '2']);
+    }, /^fatal: Expected git repo version <= 1, found 2$/m],
+  ])('names a repository with %s as a newer git\'s', async (label, change, gitLine) => {
+    const { repository: owner, worktree } = linkedWorktree(`format-${label.split(' ')[0]}-${label.length}`);
+    change(owner);
+
+    const error = await churnRefusal(worktree);
+    expect(error.stderr).toMatch(gitLine);
+    expect(error.gitCause).toBe('newer_repository_format');
+  });
+});
+
+describe('the subcommand a report names', () => {
+  it.each<[string, string[] | undefined, string]>([
+    ['the first word', ['status', '--porcelain'], 'status'],
+    ['past the global options and their values', ['-c', 'core.quotepath=off', '-C', '/mock/acme', '--no-optional-locks', 'diff', '--stat'], 'diff'],
+    ['a hyphenated command', ['merge-base', 'main', 'HEAD'], 'merge-base'],
+    ['a command not on the list', ['bisect', 'start'], 'other'],
+    ['a revision where a command would be', ['acme-branch'], 'other'],
+    ['no arguments', [], 'unknown'],
+    ['only global options', ['-C', '/mock/acme'], 'unknown'],
+    ['a failure built without its arguments', undefined, 'unknown'],
+  ])('reads %s', (_label, args, subcommand) => {
+    expect(gitSubcommandOfArgs(args)).toBe(subcommand);
+    expect(new GitCommandError({ stdout: '', stderr: 'fatal: x\n', exitCode: 128, args }).gitSubcommand).toBe(subcommand);
+  });
+
+  it('rides a host\'s refusal too', async () => {
+    const runner: RemoteGitRunner = {
+      run: async () => ({ code: 128, stdout: Buffer.from(''), stderr: 'fatal: unknown repository extension found:\n\tacmefuture\n' }),
+      readObject: async () => { throw new Error('unused'); },
+      readWorkingFile: async () => { throw new Error('unused'); },
+      countUntracked: async () => { throw new Error('unused'); },
+      fingerprint: async () => { throw new Error('unused'); },
+    };
+    const error = await runRemoteGitCommand(runner, ['status', '--porcelain']).catch((rejection: unknown) => rejection);
+    expect(error).toMatchObject({ gitSubcommand: 'status', gitCause: 'newer_repository_format' });
   });
 });
 

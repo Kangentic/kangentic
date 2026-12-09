@@ -696,12 +696,19 @@ describe('git_stats steps', () => {
   // Sentry DESKTOP-5N: git died on a fatal line the classifier does not know.
   it('still reports a git failure it cannot name, and keeps git\'s line in the local log only', async () => {
     const { GitCommandError } = await import('../../src/main/git/git-command-error');
-    const unknownFatal = () => new GitCommandError({ stdout: `${USER_TEXT}\n`, stderr: `fatal: something git said about ${USER_TEXT}\n`, exitCode: 128 });
+    // The churn read's own `git status` (`GitClient.status`), as `runGitCommand` hands it on.
+    const unknownFatal = () => new GitCommandError({
+      stdout: `${USER_TEXT}\n`,
+      stderr: `fatal: something git said about ${USER_TEXT}\n`,
+      exitCode: 128,
+      args: ['status', '--porcelain', '-b', '-u', '--null'],
+    });
 
     await captureFailingWith(unknownFatal, '/mock/worktree');
 
     expectOnlyStepReport('git_stats', 'churn_write', 'GitCommandError');
-    expect(stepReports()[0].tags).toMatchObject({ git_cause: 'other' });
+    // Which git command refused, as a fixed word: the churn read runs several.
+    expect(stepReports()[0].tags).toMatchObject({ git_cause: 'other', git_subcommand: 'status' });
     expect(console.warn).toHaveBeenCalledWith(`[GIT_STATS] Churn read failed for task task-ccc: fatal: something git said about ${USER_TEXT}`);
   });
 
