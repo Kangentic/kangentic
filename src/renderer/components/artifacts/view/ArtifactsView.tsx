@@ -26,7 +26,7 @@ import { EMPTY_NOTES_DRAFT, addStroke, notesToSend, notesVersion, pickElement, v
 import { motionReduced } from '../../../utils/motion-reduced';
 import { ArtifactNameMenu, ArtifactVersionMenu, type ArtifactDeleteRequest } from './ArtifactVersionMenu';
 import { artifactBytes, pairLinksWithLocalCopies, shownVersion, versionsBytes } from './artifacts-view-model';
-import { latestVersion, versionsBefore } from '../../../../shared/local-artifacts';
+import { MAX_ARTIFACT_FILE_BYTES, latestVersion, versionsBefore } from '../../../../shared/local-artifacts';
 import { fileToBase64 } from './file-to-base64';
 import { ArtifactsIntroCard } from './ArtifactsIntroCard';
 import { reportRendererFailure } from '../../../utils/renderer-failure';
@@ -305,6 +305,18 @@ function ArtifactsOverview({ task, projectId, showing, artifacts, failed, newCan
     setDragOver(false);
     const file = event.dataTransfer.files[0];
     if (file) {
+      // A file on disk is copied from where it is, at any size, so main never holds it.
+      // One with no place on disk (dragged from a web page) carries its bytes, which have a cap.
+      const sourcePath = window.electronAPI.webUtils.getPathForFile(file);
+      if (sourcePath) {
+        void bringIn(() => useLocalArtifactsStore.getState().importFile(projectId, task.id, { fileName: file.name, sourcePath }));
+        return;
+      }
+      if (file.size > MAX_ARTIFACT_FILE_BYTES) {
+        const limit = formatBytes(MAX_ARTIFACT_FILE_BYTES);
+        useToastStore.getState().addToast({ title: t`Couldn't bring it in`, message: t`A file not saved on this computer can be at most ${limit}. Save it, then drop it from its folder.`, variant: 'error' });
+        return;
+      }
       void bringIn(async () => useLocalArtifactsStore.getState().importFile(projectId, task.id, { fileName: file.name, dataBase64: await fileToBase64(file) }));
       return;
     }

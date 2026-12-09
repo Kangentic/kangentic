@@ -16,7 +16,7 @@ import { runHostCommand } from '../../src/main/remote/helper/host-command';
 import type { HostCommandAccess } from '../../src/main/remote/host-transfer';
 import { LocalArtifactRefusal, LocalArtifactStore, checkVersionFiles } from '../../src/main/artifacts/local/local-artifact-store';
 import { parseCanvasManifest } from '../../src/shared/canvas-manifest';
-import { MAX_ARTIFACT_FILES, versionsBefore } from '../../src/shared/local-artifacts';
+import { MAX_ARTIFACT_FILES, MAX_ARTIFACT_VERSION_BYTES, versionsBefore } from '../../src/shared/local-artifacts';
 import { readHostSource } from '../../src/main/artifacts/local/artifact-source-files';
 
 const TASK_ID = 'e6c16486-2e84-4348-85f6-a36480245a20';
@@ -165,17 +165,69 @@ describe('LocalArtifactStore', () => {
   it('never lets a save still writing put a deleted task folder back', async () => {
     const taskFolder = path.join(projectPath, '.kangentic', 'artifacts', TASK_ID);
     const { artifact } = await store.saveVersion({ taskId: TASK_ID, name: 'Board', files: page() });
-    // Both saves are under way when the delete is asked for: it waits for them, then removes everything.
+    // Both saves are copying when the delete is asked for. It waits for the copies, then
+    // removes everything, and each save is refused rather than putting its folder back.
     const newVersion = store.saveVersion({ taskId: TASK_ID, artifactId: artifact.id, files: page() });
     const newArtifact = store.saveVersion({ taskId: TASK_ID, name: 'Second', files: page() });
     const deleted = store.deleteTask(TASK_ID);
-    await Promise.all([newVersion, newArtifact, deleted]);
+    const [versionResult, artifactResult] = await Promise.allSettled([newVersion, newArtifact, deleted]);
+    for (const result of [versionResult, artifactResult]) {
+      expect(result.status).toBe('rejected');
+      if (result.status === 'rejected') expect(result.reason).toBeInstanceOf(LocalArtifactRefusal);
+    }
     expect(fs.existsSync(taskFolder)).toBe(false);
     // A save asked for after the delete waits for it, then lands whole.
+    // (The copy of a save started after the delete runs after it, so it is not refused.)
     const again = store.deleteTask(TASK_ID);
     const after = store.saveVersion({ taskId: TASK_ID, name: 'After', files: page() });
     await Promise.all([again, after]);
     expect((await store.list(TASK_ID)).map((listed) => listed.name)).toEqual(['After']);
+  });
+
+  it('copies a file named by its path in whole, past the byte limits, and opens it for spans', async () => {
+    const source = path.join(projectPath, 'outside.bin');
+    const size = MAX_ARTIFACT_VERSION_BYTES + 10;
+    // A sparse file: its size is past every limit without writing it out.
+    const descriptor = fs.openSync(source, 'w');
+    fs.writeSync(descriptor, Buffer.from('tail'), 0, 4, size - 4);
+    fs.closeSync(descriptor);
+    const artifact = await store.saveOriginal({ taskId: TASK_ID, name: 'Big', kind: 'file', files: [{ path: 'big.bin', copyFrom: { place: 'local', path: source, size } }] });
+    const handle = await store.openFile(TASK_ID, artifact.id, 'original', 'big.bin');
+    if (!handle) throw new Error('the copied file is not there');
+    try {
+      expect(handle.size).toBe(size);
+      expect((await handle.read(size - 4, 100)).toString('utf8')).toBe('tail');
+    } finally {
+      await handle.close();
+    }
+    expect(await store.openFile(TASK_ID, artifact.id, 'original', '../outside.bin')).toBeNull();
+  });
+
+  it('leaves nothing behind when a staged Original is thrown away', async () => {
+    const staged = await store.stageOriginal({ taskId: TASK_ID, name: 'Dropped', kind: 'file', files: page() });
+    const artifactFolder = path.join(projectPath, '.kangentic', 'artifacts', TASK_ID, staged.artifactId);
+    expect(fs.existsSync(artifactFolder)).toBe(true);
+    await store.discardOriginal(staged);
+    expect(fs.existsSync(artifactFolder)).toBe(false);
+    expect(await store.list(TASK_ID)).toEqual([]);
+  });
+
+  it('sweeps a folder a quit left holding only a copy, and keeps one still copying', async () => {
+    const taskFolder = path.join(projectPath, '.kangentic', 'artifacts', TASK_ID);
+    const abandoned = path.join(taskFolder, 'abandoned001', '.save.staging-0a1b2c3d');
+    fs.mkdirSync(abandoned, { recursive: true });
+    fs.writeFileSync(path.join(abandoned, 'clip.mp4'), 'x');
+    // A torn record beside a version keeps its folder: only a folder of copies is a quit's leftover.
+    const torn = path.join(taskFolder, 'tornrecord01');
+    fs.mkdirSync(path.join(torn, 'v1'), { recursive: true });
+    fs.writeFileSync(path.join(torn, 'artifact.json'), '{');
+    const staged = await store.stageOriginal({ taskId: TASK_ID, name: 'Copying', kind: 'file', files: page() });
+    expect(await store.list(TASK_ID)).toEqual([]);
+    expect(fs.existsSync(path.join(taskFolder, 'abandoned001'))).toBe(false);
+    expect(fs.existsSync(torn)).toBe(true);
+    expect(fs.existsSync(path.join(taskFolder, staged.artifactId))).toBe(true);
+    const artifact = await store.commitOriginal(staged);
+    expect((await store.list(TASK_ID)).map((listed) => listed.id)).toEqual([artifact.id]);
   });
 });
 

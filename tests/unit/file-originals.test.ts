@@ -4,7 +4,7 @@
  * each comes back as the file itself plus a page the viewer opens.
  */
 import { describe, expect, it } from 'vitest';
-import { convertFile, decodeText, formatFileSize, parseDelimited, MAX_TABLE_ROWS } from '../../src/main/artifacts/local/file-originals';
+import { convertFile, convertFileAt, decodeText, formatFileSize, parseDelimited, MAX_DRAWN_FILE_BYTES, MAX_TABLE_ROWS } from '../../src/main/artifacts/local/file-originals';
 import { requestedRange } from '../../src/main/artifacts/local/artifact-server';
 
 function pageOf(converted: ReturnType<typeof convertFile>): string {
@@ -73,6 +73,57 @@ describe('convertFile', () => {
   it('escapes a hostile file name everywhere it is written', () => {
     const page = pageOf(convertFile('<img onerror=x>.bin', Buffer.from([0])));
     expect(page).not.toContain('<img onerror');
+  });
+});
+
+describe('convertFileAt, a file named by its path', () => {
+  const at = (fileName: string, size: number, bytes?: Buffer) => {
+    let reads = 0;
+    const copyFrom = { place: 'local' as const, path: `/mock/source/${fileName}`, size };
+    const file = {
+      fileName,
+      copyFrom,
+      readBytes: async () => {
+        reads += 1;
+        if (!bytes) throw new Error('this file was not to be read');
+        return bytes;
+      },
+    };
+    return { file, copyFrom, reads: () => reads };
+  };
+
+  it('copies a video of any size beside its page, never reading it', async () => {
+    const video = at('demo.mp4', 3 * 1024 * 1024 * 1024);
+    const converted = await convertFileAt(video.file);
+    expect(converted.kind).toBe('video');
+    expect(converted.files[0]).toEqual({ path: 'demo.mp4', copyFrom: video.copyFrom });
+    expect(converted.files[1].path).toBe('index.html');
+    expect(video.reads()).toBe(0);
+  });
+
+  it('copies an HTML file as the page itself, never reading it', async () => {
+    const page = at('report.html', 10);
+    expect((await convertFileAt(page.file)).files).toEqual([{ path: 'index.html', copyFrom: page.copyFrom }]);
+    expect(page.reads()).toBe(0);
+  });
+
+  it('draws a small text file from its bytes, and still copies the file itself', async () => {
+    const text = Buffer.from('a,b\n1,2\n');
+    const csv = at('data.csv', text.length, text);
+    const converted = await convertFileAt(csv.file);
+    expect(csv.reads()).toBe(1);
+    expect(converted).toEqual({ ...convertFile('data.csv', text), files: convertFile('data.csv', text).files.map((entry) => (entry.path === 'data.csv' ? { path: 'data.csv', copyFrom: csv.copyFrom } : entry)) });
+  });
+
+  it('keeps a file too large to draw beside its card, never reading it', async () => {
+    const log = at('build.log', MAX_DRAWN_FILE_BYTES + 1);
+    const converted = await convertFileAt(log.file);
+    expect(log.reads()).toBe(0);
+    expect(converted.kind).toBe('file');
+    expect(converted.files[0]).toEqual({ path: 'build.log', copyFrom: log.copyFrom });
+    const office = await convertFileAt(at('deck.pptx', MAX_DRAWN_FILE_BYTES + 1).file);
+    expect(office.kind).toBe('document');
+    expect(office.readable).toBeUndefined();
   });
 });
 

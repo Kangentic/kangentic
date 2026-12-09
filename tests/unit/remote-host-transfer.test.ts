@@ -9,7 +9,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { hostFileSizes, HostTransferError, readHostBytes, writeHostBytes, type HostCommandAccess } from '../../src/main/remote/host-transfer';
+import { copyHostFile, hostFileSizes, HostTransferError, readHostBytes, readHostRange, writeHostBytes, writeHostFileFrom, type HostCommandAccess } from '../../src/main/remote/host-transfer';
 import { runHostCommand } from '../../src/main/remote/helper/host-command';
 import type { HostCommandRequest, HostCommandResult } from '../../src/main/remote/protocol/messages';
 
@@ -287,5 +287,46 @@ describe.runIf(hasPosixShell)('on a real shell', () => {
     };
     await writeHostBytes(linked, path.join(linkedHome, 'a.txt'), Buffer.from('x'));
     expect(await readHostBytes(linked, path.join(linkedHome, 'a.txt'), 1024)).toEqual({ kind: 'bytes', bytes: Buffer.from('x') });
+  });
+
+  it('sends a file from this computer one piece at a time, and reads back any span of it', async () => {
+    const original = crypto.randomBytes(700 * 1024 + 77);
+    const local = path.join(scratch, 'local.bin');
+    fs.writeFileSync(local, original);
+    const target = path.join(home, 'proj', 'clip.mp4');
+
+    expect(await writeHostFileFrom(host, target, local)).toBe(original.length);
+    expect(fs.readFileSync(target).equals(original)).toBe(true);
+    expect(Math.max(...requestSizes)).toBeLessThan(FRAME_JSON_BYTES);
+
+    expect(await readHostRange(host, target, 0, 0)).toEqual({ kind: 'bytes', size: original.length, bytes: Buffer.alloc(0) });
+    const span = await readHostRange(host, target, 300_001, 350_000);
+    expect(span.kind === 'bytes' && span.bytes.equals(original.subarray(300_001, 650_001))).toBe(true);
+    // A span past the end is cut at the end.
+    const tail = await readHostRange(host, target, original.length - 5, 100);
+    expect(tail.kind === 'bytes' && tail.bytes.equals(original.subarray(original.length - 5))).toBe(true);
+    expect(Math.max(...replySizes)).toBeLessThan(FRAME_JSON_BYTES);
+    expect((await readHostRange(host, path.join(home, 'none.bin'), 0, 10)).kind).toBe('missing');
+  });
+
+  it('copies a file on the host without sending it, and refuses a source outside the home or a link', async () => {
+    const original = crypto.randomBytes(300 * 1024);
+    const source = path.join(home, 'source.bin');
+    fs.writeFileSync(source, original);
+    const target = path.join(home, 'proj', 'deep', 'copy.bin');
+
+    expect(await copyHostFile(host, source, target, original.length)).toBe(original.length);
+    expect(fs.readFileSync(target).equals(original)).toBe(true);
+    // One request: the bytes never crossed.
+    expect(requestSizes.length).toBe(1);
+    expect(fs.readdirSync(path.dirname(target))).toEqual(['copy.bin']);
+
+    const outside = path.join(scratch, 'outside.bin');
+    fs.writeFileSync(outside, 'secret');
+    await expect(copyHostFile(host, outside, path.join(home, 'a.bin'), 6)).rejects.toThrow();
+    fs.symlinkSync(outside, path.join(home, 'link.bin'));
+    await expect(copyHostFile(host, path.join(home, 'link.bin'), path.join(home, 'b.bin'), 6)).rejects.toThrow();
+    expect(fs.existsSync(path.join(home, 'a.bin'))).toBe(false);
+    expect(fs.existsSync(path.join(home, 'b.bin'))).toBe(false);
   });
 });

@@ -14,7 +14,7 @@
 import path from 'node:path';
 import { ARTIFACTS_FOLDER } from '../../../shared/local-artifacts';
 import type { HostCommandRequest } from '../../remote/protocol/messages';
-import { HostTransferError, readHostBytes, writeHostBytes, type HostCommandAccess } from '../../remote/host-transfer';
+import { HostTransferError, copyHostFile, readHostBytes, readHostRange, writeHostBytes, writeHostFileFrom, type HostCommandAccess } from '../../remote/host-transfer';
 import { isInsideRoot, type ArtifactFs, type ArtifactDirEntry } from './artifact-fs';
 
 const HOST_SCRIPT_TIMEOUT_MS = 60_000;
@@ -144,9 +144,32 @@ export function hostArtifactFs(access: HostCommandAccess, hostProjectFolder: str
       if (read.kind === 'too-large') throw new HostTransferError(`${posix.basename(filePath)} is ${read.size} bytes, over the ${maxBytes}-byte limit.`);
       return read.bytes;
     },
+    async openRead(filePath) {
+      guard(filePath);
+      // One ask for the size. Every read after it is checked against that size.
+      const probe = await readHostRange(access, filePath, 0, 0, root);
+      if (probe.kind === 'missing') return null;
+      const size = probe.size;
+      return {
+        size,
+        modifiedMs: null,
+        async read(start, length) {
+          const span = await readHostRange(access, filePath, start, length, root);
+          if (span.kind === 'missing' || span.size !== size) throw new HostTransferError(`${posix.basename(filePath)} changed while it was being read.`);
+          return span.bytes;
+        },
+        close: async () => undefined,
+      };
+    },
     async writeFile(filePath, bytes) {
       guard(filePath);
       await writeHostBytes(access, filePath, bytes, undefined, root);
+    },
+    async copyIn(filePath, source) {
+      guard(filePath);
+      // A file already on the host is copied there, so no byte of it crosses the link.
+      if (source.place === 'host') return copyHostFile(access, source.path, filePath, source.size, root);
+      return writeHostFileFrom(access, filePath, source.path, undefined, root);
     },
     async listDir(folderPath) {
       guard(folderPath);

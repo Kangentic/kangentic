@@ -14,7 +14,8 @@ import { micromark } from 'micromark';
 import { gfm, gfmHtml } from 'micromark-extension-gfm';
 import { CANVAS_MANIFEST_FILE, PAGE_ENTRY_FILE } from '../../../shared/canvas-manifest';
 import type { LocalArtifactOriginalKind } from '../../../shared/types';
-import type { ArtifactFileInput } from './local-artifact-store';
+import { MAX_ARTIFACT_FILE_BYTES } from '../../../shared/local-artifacts';
+import type { ArtifactCopySource, ArtifactFileInput } from './local-artifact-store';
 import { MAX_TABLE_ROWS, escapeHtml } from './file-originals-shared';
 import { OFFICE_EXTENSIONS, OfficeFileError, officeBlocks, officeHtml, officeMarkdown, type OfficeFormat } from './office-originals';
 
@@ -322,6 +323,68 @@ function keptName(fileName: string, extension: string): string {
 }
 
 /**
+ * The page for a file the browser draws from its address, which needs only the
+ * file's name and size, never its bytes: a PDF, a picture, a video or a sound.
+ * The server answers a range of such a file, so a video starts and seeks without
+ * the whole file being read. Null for every other type.
+ */
+function browserDrawnPage(extension: string, kept: string, title: string, size: number): { kind: LocalArtifactOriginalKind; body: string } | null {
+  const source = encodeURI(kept);
+  if (extension === '.pdf') return { kind: 'pdf', body: `<embed src="${source}" type="application/pdf">` };
+  if (IMAGE_EXTENSIONS.has(extension)) {
+    return { kind: 'image', body: `<div class="center">${playable(`<img src="${source}" alt="" decoding="async" onerror="${SHOW_CARD}">`, title, size)}</div>` };
+  }
+  if (VIDEO_EXTENSIONS.has(extension)) {
+    return { kind: 'video', body: playable(`<video src="${source}" controls preload="metadata" onerror="${SHOW_CARD}"></video>`, title, size) };
+  }
+  if (AUDIO_EXTENSIONS.has(extension)) {
+    return { kind: 'audio', body: playable(`<audio src="${source}" controls preload="metadata" onerror="${SHOW_CARD}"></audio>`, title, size) };
+  }
+  return null;
+}
+
+/**
+ * The most of a file read to draw it as a document, text, a table or a notebook.
+ * A larger one is never refused: it is kept as it is beside a card, since drawing
+ * it would hold all of it in memory.
+ */
+export const MAX_DRAWN_FILE_BYTES = MAX_ARTIFACT_FILE_BYTES;
+
+/** A file named by where it is, read only when drawing it needs its bytes. */
+export interface FileAtPath {
+  fileName: string;
+  copyFrom: ArtifactCopySource;
+  readBytes: () => Promise<Buffer>;
+}
+
+/**
+ * Any file at a path as what the viewer opens, at any size. A file the browser
+ * draws, and HTML, are copied as they are and never read here. Another type is
+ * read and drawn as `convertFile` draws it when it is small enough, and kept
+ * beside its card when it is not.
+ */
+export async function convertFileAt(file: FileAtPath): Promise<ConvertedFile> {
+  const extension = path.extname(file.fileName).toLowerCase();
+  const title = path.basename(file.fileName);
+  if (extension === '.html' || extension === '.htm') {
+    return { kind: 'web', files: [{ path: PAGE_ENTRY_FILE, copyFrom: file.copyFrom }] };
+  }
+  const kept = keptName(file.fileName, extension);
+  const drawn = browserDrawnPage(extension, kept, title, file.copyFrom.size);
+  const pageWith = (kind: LocalArtifactOriginalKind, body: string): ConvertedFile => ({
+    kind,
+    files: [{ path: kept, copyFrom: file.copyFrom }, { path: PAGE_ENTRY_FILE, bytes: wrapperPage(title, body) }],
+  });
+  if (drawn) return pageWith(drawn.kind, drawn.body);
+  if (file.copyFrom.size <= MAX_DRAWN_FILE_BYTES) {
+    const converted = convertFile(file.fileName, await file.readBytes());
+    // The file itself is still copied from where it is, not written from the bytes read to draw it.
+    return { ...converted, files: converted.files.map((entry) => (entry.path === kept ? { path: kept, copyFrom: file.copyFrom } : entry)) };
+  }
+  return pageWith(OFFICE_EXTENSIONS[extension] ? 'document' : 'file', fileCard(title, file.copyFrom.size));
+}
+
+/**
  * Any file as what the viewer opens. HTML is the page itself; every other file
  * is kept as given, with a page that shows it.
  */
@@ -332,22 +395,13 @@ export function convertFile(fileName: string, bytes: Buffer): ConvertedFile {
     return { kind: 'web', files: [{ path: PAGE_ENTRY_FILE, bytes }] };
   }
   const kept = keptName(fileName, extension);
-  const source = encodeURI(kept);
   const page = (kind: LocalArtifactOriginalKind, body: string): ConvertedFile => ({
     kind,
     files: [{ path: kept, bytes }, { path: PAGE_ENTRY_FILE, bytes: wrapperPage(title, body) }],
   });
 
-  if (extension === '.pdf') return page('pdf', `<embed src="${source}" type="application/pdf">`);
-  if (IMAGE_EXTENSIONS.has(extension)) {
-    return page('image', `<div class="center">${playable(`<img src="${source}" alt="" onerror="${SHOW_CARD}">`, title, bytes.length)}</div>`);
-  }
-  if (VIDEO_EXTENSIONS.has(extension)) {
-    return page('video', playable(`<video src="${source}" controls preload="metadata" onerror="${SHOW_CARD}"></video>`, title, bytes.length));
-  }
-  if (AUDIO_EXTENSIONS.has(extension)) {
-    return page('audio', playable(`<audio src="${source}" controls preload="metadata" onerror="${SHOW_CARD}"></audio>`, title, bytes.length));
-  }
+  const drawn = browserDrawnPage(extension, kept, title, bytes.length);
+  if (drawn) return page(drawn.kind, drawn.body);
 
   const officeFormat = OFFICE_EXTENSIONS[extension];
   if (officeFormat) {

@@ -11,12 +11,12 @@ import fs from 'node:fs/promises';
 import type { Stats } from 'node:fs';
 import path from 'node:path';
 import { isSafeRelativeFile } from '../../../shared/canvas-manifest';
-import { convertFileReporting } from './convert-file-reporting';
+import { convertFileAtReporting } from './convert-file-reporting';
 import { MAX_ARTIFACT_FILES, MAX_ARTIFACT_FILE_BYTES, MAX_ARTIFACT_VERSION_BYTES } from '../../../shared/local-artifacts';
-import { HostTransferError, readHostBytes, type HostCommandAccess } from '../../remote/host-transfer';
+import { HostTransferError, readHostBytes, readHostRange, type HostCommandAccess } from '../../remote/host-transfer';
 import { mapInBatches } from './artifact-fs';
 import { runHostScript } from './host-artifact-fs';
-import { LocalArtifactRefusal, type ArtifactFileInput } from './local-artifact-store';
+import { LocalArtifactRefusal, type ArtifactCopySource, type ArtifactFileInput } from './local-artifact-store';
 
 /** Folders a save never takes in: version control and dependency trees an agent may leave beside its files. */
 const SKIPPED_FOLDERS = new Set(['.git', 'node_modules', '.kangentic']);
@@ -31,16 +31,18 @@ function tooLarge(): LocalArtifactRefusal {
   return new LocalArtifactRefusal(`The folder holds more than ${MAX_ARTIFACT_VERSION_BYTES} bytes. Save only the artifact's own files.`);
 }
 
-function fileTooLarge(file: string): LocalArtifactRefusal {
-  return new LocalArtifactRefusal(`${file} is larger than ${MAX_ARTIFACT_FILE_BYTES} bytes, the most one file of an artifact holds.`);
+function baseName(filePath: string): string {
+  return filePath.replace(/\\/g, '/').split('/').pop() ?? filePath;
 }
 
 /**
  * A single file is a page. An HTML file is saved as `index.html`; any other type
- * is kept as it is beside a page that shows it (#1370 [42]), the way a dropped file is.
+ * is kept as it is beside a page that shows it (#1370 [42]), the way a dropped file
+ * is. It is copied from where it is, at any size, and read only when drawing it
+ * needs its bytes.
  */
-function asPage(filePath: string, bytes: Buffer): ArtifactFileInput[] {
-  return convertFileReporting(filePath.replace(/\\/g, '/').split('/').pop() ?? filePath, bytes).files;
+async function asPage(copyFrom: ArtifactCopySource, readBytes: () => Promise<Buffer>): Promise<ArtifactFileInput[]> {
+  return (await convertFileAtReporting({ fileName: baseName(copyFrom.path), copyFrom, readBytes })).files;
 }
 
 /** The files at `sourcePath` on this computer. */
@@ -54,8 +56,7 @@ export async function readLocalSource(sourcePath: string): Promise<ArtifactFileI
   }
   if (stat.isSymbolicLink()) throw new LocalArtifactRefusal(`${sourcePath} is a link. Pass the file or folder itself.`);
   if (stat.isFile()) {
-    if (stat.size > MAX_ARTIFACT_FILE_BYTES) throw fileTooLarge(sourcePath);
-    return asPage(sourcePath, await fs.readFile(sourcePath));
+    return asPage({ place: 'local', path: sourcePath, size: stat.size }, () => fs.readFile(sourcePath));
   }
   if (!stat.isDirectory()) throw new LocalArtifactRefusal(`${sourcePath} is neither a file nor a folder.`);
 
@@ -72,9 +73,12 @@ export async function readLocalSource(sourcePath: string): Promise<ArtifactFileI
       }
       if (!entry.isFile()) continue;
       if (files.length >= MAX_ARTIFACT_FILES) throw tooMany();
-      // Sized before it is read, so a stray video beside the page is refused, not loaded.
+      // Sized before it is read: a large file (a video beside the page) is copied, never loaded.
       const size = (await fs.lstat(entryPath)).size;
-      if (size > MAX_ARTIFACT_FILE_BYTES) throw fileTooLarge(relative);
+      if (size > MAX_ARTIFACT_FILE_BYTES) {
+        files.push({ path: relative, copyFrom: { place: 'local', path: entryPath, size } });
+        continue;
+      }
       if (total + size > MAX_ARTIFACT_VERSION_BYTES) throw tooLarge();
       const bytes = await fs.readFile(entryPath);
       total += bytes.length;
@@ -132,14 +136,25 @@ export async function readHostSource(access: HostCommandAccess, sourcePath: stri
   if (lines.includes('missing')) throw new LocalArtifactRefusal(`Nothing is at ${sourcePath} on the host.`);
   if (lines.includes('toomany')) throw tooMany();
 
-  const readOne = async (hostPath: string, shownAs: string): Promise<Buffer> => {
+  const gone = (hostPath: string) => new LocalArtifactRefusal(`${hostPath} went away while it was being saved.`);
+  /** The file's bytes when it is small enough to hold, or its size when it is to be copied on the host. */
+  const readOne = async (hostPath: string): Promise<{ bytes: Buffer } | { size: number }> => {
     const read = await readHostBytes(access, hostPath, MAX_ARTIFACT_FILE_BYTES);
-    if (read.kind === 'missing') throw new LocalArtifactRefusal(`${hostPath} went away while it was being saved.`);
-    if (read.kind === 'too-large') throw fileTooLarge(shownAs);
-    return read.bytes;
+    if (read.kind === 'missing') throw gone(hostPath);
+    if (read.kind === 'bytes') return { bytes: read.bytes };
+    const probe = await readHostRange(access, hostPath, 0, 0);
+    if (probe.kind === 'missing') throw gone(hostPath);
+    return { size: probe.size };
   };
 
-  if (lines.includes('single')) return asPage(sourcePath, await readOne(sourcePath, sourcePath));
+  if (lines.includes('single')) {
+    const read = await readOne(sourcePath);
+    const size = 'bytes' in read ? read.bytes.length : read.size;
+    return asPage({ place: 'host', path: sourcePath, size }, async () => {
+      if ('bytes' in read) return read.bytes;
+      throw new Error('A file past the size drawn whole was asked for its bytes.');
+    });
+  }
 
   const relatives = lines.filter((line) => line.startsWith('file:')).map((line) => line.slice('file:'.length));
   // Checked before any read: a name the save would refuse anyway (a newline split it,
@@ -147,10 +162,13 @@ export async function readHostSource(access: HostCommandAccess, sourcePath: stri
   const unsafe = relatives.find((relative) => !isSafeRelativeFile(relative));
   if (unsafe !== undefined) throw new LocalArtifactRefusal(`"${unsafe}" in ${sourcePath} is not a name an artifact can hold. Rename it or leave it out.`);
   let total = 0;
-  return mapInBatches(relatives, HOST_READ_CONCURRENCY, async (relative) => {
-    const bytes = await readOne(path.posix.join(sourcePath, relative), relative);
-    total += bytes.length;
+  return mapInBatches(relatives, HOST_READ_CONCURRENCY, async (relative): Promise<ArtifactFileInput> => {
+    const hostPath = path.posix.join(sourcePath, relative);
+    const read = await readOne(hostPath);
+    // A large file is copied from where it is on the host, never sent here.
+    if (!('bytes' in read)) return { path: relative, copyFrom: { place: 'host', path: hostPath, size: read.size } };
+    total += read.bytes.length;
     if (total > MAX_ARTIFACT_VERSION_BYTES) throw tooLarge();
-    return { path: relative, bytes };
+    return { path: relative, bytes: read.bytes };
   });
 }

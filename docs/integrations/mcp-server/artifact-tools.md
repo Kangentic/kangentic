@@ -37,7 +37,10 @@ tool takes or returns is the host's.
 
 A refusal says what to fix: a missing `name`, an unknown `artifactId`, a canvas that lists a board
 its folder does not hold, or a save past the limits (400 files, 25 MB a file, 80 MB a version, 50
-artifacts a task).
+artifacts a task). The byte limits apply to what Kangentic reads into memory. A single file of any
+size, and a file over 25 MB inside a folder, is copied from where it is instead, so a long video
+saves whole: on the same disk for a local project, and on the host with `cp` for a host's. The copy
+runs before the save takes its turn, so the task's other saves never wait for it.
 
 ## kangentic_artifact_save
 
@@ -68,6 +71,7 @@ becomes an Original (`src/main/artifacts/local/file-originals.ts`):
 | PowerPoint (`.pptx`) | Each slide in presentation order: its title, text, tables, pictures and speaker notes |
 | Any other UTF-8 text (code, JSON, YAML, logs) | Text. JSON is indented |
 | Anything else, or a picture or video the app cannot decode | A card with its type, name and size |
+| A text, table, notebook or Office file over 25 MB | The same card: drawing it would hold it all in memory. The file is kept whole beside it |
 
 An agent cannot read a Word, Excel or PowerPoint file, so each also gets `readable.md` beside it: the
 same headings, text, tables and notes as Markdown. Its pictures are files in `pictures/`, which the

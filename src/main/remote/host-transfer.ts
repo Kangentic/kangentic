@@ -18,6 +18,7 @@
  * Imports nothing of electron.
  */
 
+import { open } from 'node:fs/promises';
 import type { HostCommandRequest, HostCommandResult } from './protocol/messages';
 import type { RemoteHostService } from './remote-host-service';
 
@@ -251,28 +252,164 @@ export async function hostFileSizes(access: HostCommandAccess, hostPaths: readon
   return answers.map(([, size]) => (size !== undefined && /^\d+$/.test(size) ? Number(size) : null));
 }
 
+/** No limit, for a read that wants a span of a file of any size. The scripts compare it in the shell's own integers. */
+const NO_SIZE_LIMIT = String(Number.MAX_SAFE_INTEGER);
+/** How many chunk asks of one ranged read run at once. Each is its own round trip, so a span arrives about this much sooner. */
+const RANGE_CONCURRENCY = 4;
+
+export type HostRangeRead =
+  | { kind: 'bytes'; size: number; bytes: Buffer }
+  | { kind: 'missing' };
+
+/**
+ * Up to `length` bytes of a host file from `offset`, and the file's size, without reading the rest of it. A span
+ * longer than one chunk is read as several asks, a few at a time. A file whose size changes between them fails, so a
+ * span is never part of one version and part of another. `length` 0 asks only for the size.
+ */
+export async function readHostRange(access: HostCommandAccess, hostPath: string, offset: number, length: number, within?: string): Promise<HostRangeRead> {
+  const what = `read ${hostPath}`;
+  const bound = within === undefined ? [] : [within];
+  const askChunk = async (chunkOffset: number, chunkLength: number): Promise<{ size: number; bytes: Buffer } | null> => {
+    const lines = await ask(access, scriptRequest(READ_SCRIPT, [hostPath, String(chunkOffset), String(chunkLength), NO_SIZE_LIMIT, ...bound]), what);
+    if (lines.includes('refused')) throw refusal(hostPath, within);
+    if (lines.includes('missing')) return null;
+    const sizeText = lineValue(lines, 'size');
+    if (sizeText === null || !/^\d+$/.test(sizeText)) throw new HostTransferError(`The host did not say how large ${hostPath} is.`);
+    return { size: Number(sizeText), bytes: Buffer.from(lineValue(lines, 'out') ?? '', 'base64') };
+  };
+
+  const first = await askChunk(offset, Math.min(length, CHUNK_BYTES));
+  if (first === null) return { kind: 'missing' };
+  const end = Math.min(offset + length, first.size);
+  if (offset >= first.size || end <= offset + first.bytes.length) return { kind: 'bytes', size: first.size, bytes: first.bytes };
+
+  const starts: number[] = [];
+  for (let start = offset + first.bytes.length; start < end; start += CHUNK_BYTES) starts.push(start);
+  const chunks: Buffer[] = new Array<Buffer>(starts.length);
+  let next = 0;
+  const worker = async (): Promise<void> => {
+    while (next < starts.length) {
+      const index = next;
+      next += 1;
+      const start = starts[index];
+      const chunk = await askChunk(start, Math.min(CHUNK_BYTES, end - start));
+      if (chunk === null || chunk.size !== first.size) throw new HostTransferError(`${hostPath} changed while it was being read.`);
+      chunks[index] = chunk.bytes;
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(RANGE_CONCURRENCY, starts.length) }, worker));
+  const bytes = Buffer.concat([first.bytes, ...chunks]);
+  if (bytes.length !== end - offset) throw new HostTransferError(`The host sent less of ${hostPath} than it said it held.`);
+  return { kind: 'bytes', size: first.size, bytes };
+}
+
+/**
+ * Arguments are `source target id within`. Copies a plain file beneath the home to `target` on the same host, through
+ * a staging file renamed in once whole, and reports what landed. The source is held to the home like any read, and
+ * the target to `within` like any write, so a link leads neither one anywhere else. `cp -P` copies a link that
+ * replaced the source after its check as a link, which every later read refuses.
+ */
+const COPY_SCRIPT = `
+${GUARD}
+${WITHIN_CHECK}
+source=$1; target=$2; id=$3; within=$4
+case "$target" in /*) ;; *) echo KG:refused; exit 0 ;; esac
+case "$id" in ''|*[!0-9a-z]*) echo KG:error:bad-id; exit 3 ;; esac
+case "$target/" in */../*|*/./*) echo KG:refused; exit 0 ;; esac
+sparent=\${source%/*}
+[ -d "$sparent/" ] || { echo KG:missing; exit 0; }
+inside_home "$sparent" || { echo KG:refused; exit 0; }
+[ -L "$source" ] && { echo KG:refused; exit 0; }
+[ -f "$source" ] || { echo KG:missing; exit 0; }
+parent=\${target%/*}
+probe=$parent
+while [ -n "$probe" ] && [ ! -d "$probe/" ]; do probe=\${probe%/*}; done
+inside_home "$probe" || { echo KG:refused; exit 0; }
+inside_within "$probe" || { echo KG:refused; exit 0; }
+{ [ -L "$target" ] || [ -d "$target" ]; } && { echo KG:refused; exit 0; }
+mkdir -p "$parent" || { echo KG:error:no-folder; exit 3; }
+inside_home "$parent" || { echo KG:refused; exit 0; }
+inside_within "$parent" || { echo KG:refused; exit 0; }
+staging="$target.$id.tmp"
+cp -P "$source" "$staging" || { rm -f "$staging"; echo KG:error:copy; exit 3; }
+mv -f "$staging" "$target" || { rm -f "$staging"; echo KG:error:rename; exit 3; }
+echo "KG:size:$(wc -c <"$target" | tr -d ' ')"
+echo KG:ok
+`.trim();
+
+/** How fast a copy on a host's own disk is assumed to run at worst, for its time bound. */
+const HOST_COPY_BYTES_PER_SECOND = 20 * 1024 * 1024;
+
+/**
+ * Copy a file already on the host to another path on it, without either byte crossing the link. Returns the bytes
+ * that landed. `within` is a host folder a link may not lead the target out of.
+ */
+export async function copyHostFile(access: HostCommandAccess, sourcePath: string, targetPath: string, sizeHint: number, within?: string): Promise<number> {
+  const what = `copy ${sourcePath}`;
+  const id = transferId();
+  const request = scriptRequest(COPY_SCRIPT, [sourcePath, targetPath, id, within ?? '']);
+  request.timeoutMs = CHUNK_TIMEOUT_MS + Math.ceil((sizeHint / HOST_COPY_BYTES_PER_SECOND) * 1000);
+  const lines = await ask(access, request, what);
+  if (lines.includes('refused')) throw refusal(sourcePath, within);
+  if (lines.includes('missing')) throw new HostTransferError(`${sourcePath} is not on the host.`);
+  const sizeText = lineValue(lines, 'size');
+  if (!lines.includes('ok') || sizeText === null || !/^\d+$/.test(sizeText)) throw new HostTransferError(`The host did not finish when asked to ${what}.`);
+  return Number(sizeText);
+}
+
+function transferId(): string {
+  return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+}
+
+/** Where a write's chunks come from: a buffer in memory, or a file on this computer read a chunk at a time. */
+type ChunkSource = (offset: number, length: number) => Promise<Buffer>;
+
 /**
  * Write a file on the host, making its folders. Replaces a file already there, and leaves nothing behind on a failure.
  * `stop` ends it between chunks, which are the only points a caller can reach: one chunk's ask runs to its own bound.
  * `within` is a host folder a link may not lead the path out of.
  */
 export async function writeHostBytes(access: HostCommandAccess, hostPath: string, bytes: Buffer, stop?: AbortSignal, within?: string): Promise<void> {
+  await writeHostChunks(access, hostPath, bytes.length, async (offset, length) => bytes.subarray(offset, offset + length), stop, within);
+}
+
+/**
+ * Write a file on this computer to the host, holding one chunk in memory at a time, so a file of any size crosses.
+ * A local file that changes size while it is sent fails, like a host read does.
+ */
+export async function writeHostFileFrom(access: HostCommandAccess, hostPath: string, localPath: string, stop?: AbortSignal, within?: string): Promise<number> {
+  const handle = await open(localPath, 'r');
+  try {
+    const size = (await handle.stat()).size;
+    await writeHostChunks(access, hostPath, size, async (offset, length) => {
+      const buffer = Buffer.allocUnsafe(length);
+      const { bytesRead } = await handle.read(buffer, 0, length, offset);
+      if (bytesRead !== length) throw new HostTransferError(`${localPath} changed while it was being sent.`);
+      return buffer;
+    }, stop, within);
+    return size;
+  } finally {
+    await handle.close();
+  }
+}
+
+async function writeHostChunks(access: HostCommandAccess, hostPath: string, total: number, chunkAt: ChunkSource, stop?: AbortSignal, within?: string): Promise<void> {
   const what = `write ${hostPath}`;
   const bound = within === undefined ? [] : [within];
   const outOfTime = new HostTransferError(`Copying ${hostPath} ran out of time.`);
   if (stop?.aborted) throw outOfTime;
-  const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
-  const size = String(bytes.length);
+  const id = transferId();
+  const size = String(total);
   try {
     let sent = 0;
     do {
       if (stop?.aborted) throw outOfTime;
-      const chunk = bytes.subarray(sent, sent + CHUNK_BYTES);
+      const chunk = await chunkAt(sent, Math.min(CHUNK_BYTES, total - sent));
       const step = sent === 0 ? 'first' : 'more';
       const lines = await ask(access, scriptRequest(WRITE_SCRIPT, [hostPath, id, step, size, ...bound], chunk.toString('base64')), what);
       if (lines.includes('refused')) throw refusal(hostPath, within);
       sent += chunk.length;
-    } while (sent < bytes.length);
+    } while (sent < total);
     const lines = await ask(access, scriptRequest(WRITE_SCRIPT, [hostPath, id, 'finish', size, ...bound]), what);
     if (lines.includes('refused')) throw refusal(hostPath, within);
   } catch (error) {
