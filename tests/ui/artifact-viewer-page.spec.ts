@@ -245,25 +245,29 @@ test.describe('Canvas viewer page', () => {
     });
   });
 
-  test('a page, which takes every press itself, sends its back button and nothing else', async ({ page }) => {
+  // A page used to fill the view in a frame of its own, which scrolled. Every
+  // artifact is a canvas: a page is one board, at the view's width, that never scrolls.
+  test('a page is one board on the canvas, laid out at the view\'s width, that never scrolls', async ({ page }) => {
     test.setTimeout(30_000);
     await serveViewer(page);
     await gotoViewer(page, `?a=${TOKEN}`);
-    expect((await showVersion(page, { version: 1, kind: 'page' })).ok).toBe(true);
-    await takeEvents(page);
-    let pageFrame: Frame | undefined;
-    await expect.poll(() => {
-      pageFrame = page.frames().find((frame) => frame.url().endsWith('/v1/index.html'));
-      return pageFrame !== undefined;
-    }, { timeout: 5000 }).toBe(true);
-    const view = await currentView(page);
+    expect(await showVersion(page, { version: 1, kind: 'page' })).toEqual({ ok: true, kind: 'page', boards: 1 });
 
-    // The pan and the Escape arrive first; the back gesture after them proves both were read.
-    await postFromFrame(pageFrame as Frame, { kngGesture: { kind: 'pan', dx: 40, dy: 40 } });
-    await postFromFrame(pageFrame as Frame, { kngGesture: { kind: 'escape' } });
-    await postFromFrame(pageFrame as Frame, { kngGesture: { kind: 'back' } });
-    await expect.poll(() => takeEvents(page)).toEqual([{ type: 'back' }]);
-    expect(await currentView(page)).toEqual(view);
+    const layout = await page.evaluate(() => {
+      const frames = [...document.querySelectorAll<HTMLIFrameElement>('.board-frame iframe')];
+      const canvas = document.getElementById('canvas') as HTMLElement;
+      return {
+        frames: frames.map((frame) => ({ file: new URL(frame.src).pathname.split('/').slice(-2).join('/'), scrolling: frame.getAttribute('scrolling'), width: frame.getBoundingClientRect().width })),
+        canvasWidth: canvas.clientWidth,
+        canvasHidden: canvas.hidden,
+        pageFrame: document.getElementById('page') !== null,
+      };
+    });
+    expect(layout.canvasHidden).toBe(false);
+    expect(layout.pageFrame).toBe(false);
+    expect(layout.frames).toHaveLength(1);
+    expect(layout.frames[0]).toMatchObject({ file: 'v1/index.html', scrolling: 'no' });
+    expect(layout.frames[0].width).toBeLessThanOrEqual(layout.canvasWidth);
   });
 
   test('show() names why it failed, in its result and in the event the renderer reads', async ({ page }) => {
@@ -411,14 +415,13 @@ test.describe('Canvas viewer page', () => {
       expect(await currentView(page)).toEqual(home);
     });
 
-    await test.step('a page artifact has no view to move: setView, zoomBy and reset leave it alone', async () => {
+    await test.step('a page artifact is a board on the canvas, so setView and zoomBy move it too', async () => {
       const shown = await showVersion(page, { version: 2, kind: 'page' });
-      expect(shown).toEqual({ ok: true, kind: 'page', boards: 0 });
-      const before = await currentView(page);
-      expect(await callViewer(page, 'setView', [{ x: 1, y: 2, zoom: 2 }])).toBe(false);
-      await callViewer(page, 'zoomBy', [2]);
-      await callViewer(page, 'reset');
-      expect(await currentView(page)).toEqual(before);
+      expect(shown).toEqual({ ok: true, kind: 'page', boards: 1 });
+      expect(await callViewer(page, 'setView', [{ x: 1, y: 2, zoom: 2 }])).toBe(true);
+      expect(await currentView(page)).toEqual({ x: 1, y: 2, zoom: 2 });
+      await callViewer(page, 'zoomBy', [1000]);
+      expect((await currentView(page)).zoom).toBe(MAX_ZOOM);
     });
   });
 });

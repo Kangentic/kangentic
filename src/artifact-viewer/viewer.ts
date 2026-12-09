@@ -1,8 +1,9 @@
 /**
  * The canvas viewer page (#1370). The Artifacts view loads it from the loopback
  * artifact server (`/viewer/index.html?a=<token>`) inside a `<webview>`, and it
- * lays out one artifact: a page fills the view, a canvas stacks its boards top
- * to bottom in one transformed layer the user pans and zooms.
+ * lays out one artifact as boards stacked top to bottom in one transformed layer
+ * the user pans and zooms. A page is one board at the view's width, and only a
+ * PDF Original leaves the canvas, for Chromium's own viewer.
  *
  * Every board is a frame with `sandbox="allow-scripts"` and no
  * `allow-same-origin`, so its scripts run in an opaque origin and cannot reach
@@ -16,7 +17,7 @@
  * Text the page draws is handed in by the renderer (`labels`), translated there.
  */
 
-import { CANVAS_MANIFEST_FILE, PAGE_ENTRY_FILE, isRecord, parseCanvasManifest, type CanvasBoard } from '../shared/canvas-manifest';
+import { CANVAS_MANIFEST_FILE, MIN_BOARD_WIDTH, PAGE_ENTRY_FILE, isRecord, parseCanvasManifest, type CanvasBoard } from '../shared/canvas-manifest';
 import { ORIGINAL_FOLDER, versionFolder } from '../shared/local-artifacts';
 import {
   MOUSE_BACK_BUTTON,
@@ -67,15 +68,30 @@ const KEYBOARD_ZOOM_STEP = 1.2;
 
 const canvas = document.getElementById('canvas') as HTMLDivElement;
 const layer = document.getElementById('layer') as HTMLDivElement;
-const page = document.getElementById('page') as HTMLIFrameElement;
 const documentFrame = document.getElementById('document') as HTMLIFrameElement;
 
 // A narrower view (Split, a smaller window) moves the right edge Play is pinned to.
 new ResizeObserver(() => pinActionsInView()).observe(canvas);
 
-/** A page or a PDF fills the view, so the canvas keys and view commands do nothing. */
+/** A PDF fills the view in Chromium's own viewer, so the canvas keys and view commands do nothing. */
 function pageShowing(): boolean {
-  return !page.hidden || !documentFrame.hidden;
+  return !documentFrame.hidden;
+}
+
+/** The widest a page's board is laid out, on a very wide view. */
+const MAX_PAGE_BOARD_WIDTH = 1920;
+/** A page's width when the view has no size yet. */
+const FALLBACK_PAGE_BOARD_WIDTH = 1280;
+
+/**
+ * A page is one board on the canvas, never a frame that scrolls (#1370): it is
+ * laid out at the view's width, as a browser lays a page out to its window, and
+ * grows to its full height like any board, so it pans and zooms with the rest.
+ */
+function pageBoard(): CanvasBoard {
+  const room = canvas.clientWidth - 2 * CANVAS_PADDING;
+  const width = room > 0 ? Math.min(MAX_PAGE_BOARD_WIDTH, Math.max(MIN_BOARD_WIDTH, room)) : FALLBACK_PAGE_BOARD_WIDTH;
+  return { file: PAGE_ENTRY_FILE, title: '', width };
 }
 
 const token = new URLSearchParams(location.search).get('a');
@@ -287,6 +303,9 @@ function mountBoard(board: CanvasBoard, index: number, folderUrl: string, onlyBo
   const frame = document.createElement('iframe');
   frame.setAttribute('sandbox', 'allow-scripts');
   frame.setAttribute('referrerpolicy', 'no-referrer');
+  // The canvas pans and zooms; a board never scrolls, nor shows a scrollbar while
+  // its height catches up with its page or once the page passes the height cap.
+  frame.setAttribute('scrolling', 'no');
   frame.title = board.title;
   frame.width = String(board.width);
   frame.style.width = `${board.width}px`;
@@ -323,8 +342,6 @@ function clearArtifact(): void {
   marks = [];
   markGesture = null;
   cancelPendingPick();
-  page.hidden = true;
-  page.removeAttribute('src');
   documentFrame.hidden = true;
   documentFrame.removeAttribute('src');
   canvas.hidden = false;
@@ -359,12 +376,6 @@ window.addEventListener('mouseup', (event) => {
 });
 
 window.addEventListener('message', (event) => {
-  // A page is one frame with no shield, so it takes every press: of its gestures
-  // only the back button means anything here, since a page has no canvas to move.
-  if (!page.hidden && event.source === page.contentWindow) {
-    if (isRecord(event.data) && isRecord(event.data.kngGesture) && event.data.kngGesture.kind === 'back') emit({ type: 'back' });
-    return;
-  }
   const entry = mounted.find((candidate) => candidate.frame.contentWindow === event.source);
   if (!entry || !isRecord(event.data)) return;
   if (isRecord(event.data.kngGesture)) {
@@ -647,25 +658,23 @@ async function show(request: unknown): Promise<ViewerShowResult> {
   }
 
   clearArtifact();
-  if (!boards) {
+  if (!boards && isViewerPdfFile(request.pdf)) {
+    // Chromium's PDF viewer is a plugin, which a sandboxed board frame cannot run.
     canvas.hidden = true;
-    if (isViewerPdfFile(request.pdf)) {
-      documentFrame.hidden = false;
-      documentFrame.src = `${folderUrl}${encodeURIComponent(request.pdf)}`;
-    } else {
-      page.hidden = false;
-      page.src = `${folderUrl}${PAGE_ENTRY_FILE}`;
-    }
+    documentFrame.hidden = false;
+    documentFrame.src = `${folderUrl}${encodeURIComponent(request.pdf)}`;
     emit({ type: 'loaded', version, kind: 'page', boards: 0 });
     return { ok: true, kind: 'page', boards: 0 };
   }
+  const kind = boards ? 'canvas' : 'page';
+  if (!boards) boards = [pageBoard()];
   const onlyBoard = boards.length === 1;
   mounted = boards.map((board, index) => mountBoard(board, index, folderUrl, onlyBoard));
   layoutBoards();
   applyView(sanitizeView(request.view) ?? homeView());
   canvas.focus({ preventScroll: true });
-  emit({ type: 'loaded', version, kind: 'canvas', boards: boards.length });
-  return { ok: true, kind: 'canvas', boards: boards.length };
+  emit({ type: 'loaded', version, kind, boards: boards.length });
+  return { ok: true, kind, boards: boards.length };
 }
 
 // ---------------------------------------------------------------------------
