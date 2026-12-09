@@ -73,6 +73,8 @@ const ACTIVITY_MARK_CONSUMERS = [
   // The board card's body, shared with the Workflows canvas (TaskCard renders it).
   'src/renderer/components/board/task-card-view.tsx',
   'src/renderer/components/workflows/WorkflowHeader.tsx',
+  // The open workflow's Workflows crumb: the rail item's mark, untoned, at the 16 floor.
+  'src/renderer/components/workflows/WorkflowBreadcrumb.tsx',
   'src/renderer/components/workflows/WorkflowInspector.tsx',
   // A running workflow's state chip, on the Workflows list rows and in the inspector.
   'src/renderer/components/workflows/WorkflowStateChip.tsx',

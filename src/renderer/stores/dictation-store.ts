@@ -95,6 +95,15 @@ interface DictationState {
   busyReason: DictationBusyReason | null;
   /** First-use model download progress, or null when not downloading. */
   modelProgress: DictationModelProgress | null;
+  /**
+   * The recording is still inside a mouse press's tap window, where a release
+   * is a back tap rather than dictation (`NAVIGATION_TAP_MS` in `useDictation`).
+   * The chip stays hidden and no partial is typed until the press outlasts it,
+   * so a tap never flashes the chip. Every other status clears it, so an error
+   * or a busy notice always shows. Not in the HMR snapshot: the timer that
+   * reveals it does not survive a reload, so a reload shows the chip.
+   */
+  concealed: boolean;
 
   beginRecording: (
     dictationSessionId: string,
@@ -106,8 +115,12 @@ interface DictationState {
       guestRect?: { webview: GuestAnchorHost; rect: { left: number; top: number; width: number; height: number } } | null;
       willSubmit?: boolean;
       refusal?: 'password' | null;
+      /** Still inside the press's tap window: hold the chip back (`concealed`). */
+      concealed?: boolean;
     },
   ) => void;
+  /** The press outlasted its tap window: show the chip. */
+  reveal: () => void;
   setPartial: (text: string) => void;
   setFinalizing: () => void;
   setError: (message: string) => void;
@@ -150,10 +163,12 @@ const dictationStoreInitializer: StateCreator<DictationState> = (set) => ({
   error: preserved?.error ?? null,
   busyReason: preserved?.busyReason ?? null,
   modelProgress: null,
+  concealed: false,
 
   beginRecording: (dictationSessionId, target) =>
     set({
       status: 'recording',
+      concealed: target.concealed ?? false,
       busyReason: null,
       dictationSessionId,
       targetSessionId: target.sessionId,
@@ -167,11 +182,13 @@ const dictationStoreInitializer: StateCreator<DictationState> = (set) => ({
       finalText: '',
       error: null,
     }),
+  reveal: () => set({ concealed: false }),
   setPartial: (text) => set({ partialText: text }),
-  setFinalizing: () => set({ status: 'finalizing' }),
-  setError: (message) => set({ status: 'error', error: message, busyReason: null }),
+  setFinalizing: () => set({ status: 'finalizing', concealed: false }),
+  setError: (message) => set({ status: 'error', error: message, busyReason: null, concealed: false }),
   setBusy: (sessionId) => set({
     status: 'busy',
+    concealed: false,
     busyReason: 'terminal-paste',
     targetKind: 'terminal',
     targetSessionId: sessionId,
@@ -181,6 +198,7 @@ const dictationStoreInitializer: StateCreator<DictationState> = (set) => ({
   }),
   setBusyInOtherWindow: () => set({
     status: 'busy',
+    concealed: false,
     busyReason: 'other-window',
     targetKind: null,
     targetSessionId: null,
@@ -209,6 +227,7 @@ const dictationStoreInitializer: StateCreator<DictationState> = (set) => ({
       error: null,
       busyReason: null,
       modelProgress: null,
+      concealed: false,
     }),
 });
 

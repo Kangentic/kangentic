@@ -130,6 +130,10 @@ msgstr "Add blocker"
 msgid "Add task"
 msgstr "Add task"
 
+#: src/renderer/components/workflows/WorkflowBreadcrumb.tsx
+msgid "Agent Monitor"
+msgstr "Agent Monitor"
+
 #: src/renderer/components/workflows/WorkflowCanvas.tsx
 msgid "Another project"
 msgstr "Another project"
@@ -151,6 +155,10 @@ msgstr "Blocked by"
 msgctxt "workflow section"
 msgid "Blocking"
 msgstr "Blocking"
+
+#: src/renderer/components/workflows/WorkflowBreadcrumb.tsx
+msgid "Breadcrumb"
+msgstr "Breadcrumb"
 
 #: src/renderer/components/workflows/WorkflowDialogs.tsx
 msgid "Cancel"
@@ -720,7 +728,7 @@ msgstr "Workflow agent is working"
 msgid "Workflow name"
 msgstr "Workflow name"
 
-#: src/renderer/components/workflows/WorkflowHeader.tsx
+#: src/renderer/components/workflows/WorkflowBreadcrumb.tsx
 #: src/renderer/components/workflows/WorkflowsListBody.tsx
 msgid "Workflows"
 msgstr "Workflows"

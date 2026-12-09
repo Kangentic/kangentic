@@ -12,6 +12,7 @@ import { useMonitorStore } from '../../stores/monitor-store';
 import { useKnowledgeGraphStore } from '../../stores/knowledge-graph-store';
 import { useUsageDashboardStore } from '../../stores/usage-dashboard-store';
 import { isPopOutWindow } from '../../pop-out/read-descriptor';
+import { currentWorkflowOrigin } from './workflow-origin';
 import { WorkflowInspector } from './WorkflowInspector';
 import { RemoveTaskDialog } from './WorkflowDialogs';
 import { DONE_COLOR_FALLBACK, findTask } from './workflow-graph';
@@ -107,12 +108,15 @@ export function TaskWorkflowPanel({ task, taskProjectId, onClose }: TaskWorkflow
         onRefuse={(message) => useToastStore.getState().addToast({ title: t`Route step refused`, message, variant: 'warning' })}
         // A popped-out window (the Agent Monitor's) has no Workflows view of its own.
         onOpenWorkflow={inPopOut ? undefined : () => {
-          // Task detail is also hosted over the Agent Monitor, the Knowledge Graph
-          // and Stats; the Workflows page replaces them.
+          // Read before anything closes: the breadcrumb's first crumb names
+          // the page or board this window was over, and goes back to it.
+          const origin = currentWorkflowOrigin();
+          // Task detail is also hosted over the Agent Monitor, the Knowledge
+          // Graph and the Workflows page; the Workflows page replaces the others.
           if (useMonitorStore.getState().monitorOpen) useMonitorStore.getState().close();
           if (useKnowledgeGraphStore.getState().graphOpen) useKnowledgeGraphStore.getState().close();
           if (useUsageDashboardStore.getState().statsOpen) useUsageDashboardStore.getState().close();
-          useWorkflowsPageStore.getState().openWorkflow(homeProjectId, workflowId, task.id);
+          useWorkflowsPageStore.getState().openWorkflow(homeProjectId, workflowId, task.id, origin);
         }}
       />
     );

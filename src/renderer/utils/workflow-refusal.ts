@@ -8,6 +8,7 @@ import { useToastStore } from '../stores/toast-store';
 import { useWorkflowStore } from '../stores/workflow-store';
 import { useWorkflowsPageStore } from '../stores/workflows-page-store';
 import { boardMoveRefusal, boardWorkflowOf, type BoardWorkflow } from './board-workflow';
+import { currentWorkflowOrigin } from '../components/workflows/workflow-origin';
 
 /**
  * A board move a workflow's lock refuses, caught before the card moves: the
@@ -66,7 +67,7 @@ export function refusedRestore(
 
 /** The toast's card opens the workflow on the Workflows page, on this task when one is named. */
 export function openWorkflowFromToast(homeProjectId: string, workflowId: string, taskId: string | undefined): void {
-  useWorkflowsPageStore.getState().openWorkflow(homeProjectId, workflowId, taskId);
+  useWorkflowsPageStore.getState().openWorkflow(homeProjectId, workflowId, taskId, currentWorkflowOrigin());
 }
 
 /**

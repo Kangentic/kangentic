@@ -57,6 +57,8 @@ const PROJECT_PATH = '/mock/dictate-note-test';
 const TASK_ID = 'task-dictate-note';
 const SESSION_ID = 'sess-dictate-note';
 const SEEDED_URL = 'http://localhost:5173/';
+/** The running workflow the task joins when a test asks for one. */
+const WORKFLOW_ID = 'wf-dictate-note';
 
 /** What the mock's `dictation.stop()` resolves with. */
 const FINAL_TRANSCRIPT = 'This is a test of dictation.';
@@ -101,6 +103,12 @@ const preConfig = `
       pr_number: null, pr_url: null, base_branch: 'main',
       archived_at: null, created_at: ts, updated_at: ts,
     });
+    // The workflow tests put the task in a running workflow (see launch's \`workflow\`).
+    if (window.__dictateNoteWorkflow) {
+      var task = state.tasks[state.tasks.length - 1];
+      task.workflow_id = '${WORKFLOW_ID}';
+      task.workflow_project_id = '${PROJECT_ID}';
+    }
 
     return { currentProjectId: '${PROJECT_ID}' };
   });
@@ -136,12 +144,14 @@ interface LaunchOptions {
   mode?: 'accurate' | 'balanced' | 'fast' | 'custom';
   /** Whether dictation is turned on. Defaults to true. */
   dictationEnabled?: boolean;
+  /** The task is in a running workflow, so its card menu offers Open workflow. */
+  workflow?: boolean;
 }
 
 /** A fresh context and page on the shared browser. `autoSubmit` has to be
  *  per-context because it is seeded by an init script, which is why this returns
  *  a page rather than reusing one. */
-async function launch({ autoSubmit, hotkey = 'Alt+Shift+Q', mode, dictationEnabled = true }: LaunchOptions): Promise<Page> {
+async function launch({ autoSubmit, hotkey = 'Alt+Shift+Q', mode, dictationEnabled = true, workflow = false }: LaunchOptions): Promise<Page> {
   const context = await sharedBrowser.newContext({
     viewport: { width: 1600, height: 1000 },
     permissions: ['microphone'],
@@ -162,6 +172,16 @@ async function launch({ autoSubmit, hotkey = 'Alt+Shift+Q', mode, dictationEnabl
     hotkeyOverrides: { 'dictation.pushToTalk': hotkey },
   });
   await page.addInitScript({ path: MOCK_SCRIPT });
+  if (workflow) {
+    // No agent recorded, so opening the workflow starts no workflow agent.
+    await page.addInitScript((workflowId: string) => {
+      const seededWindow = window as unknown as { __dictateNoteWorkflow: boolean; __mockWorkflows: unknown[] };
+      seededWindow.__dictateNoteWorkflow = true;
+      seededWindow.__mockWorkflows = [{
+        workflow: { id: workflowId, title: 'Dictation plan', state: 'running', draft: null, color_slot: 1, agent_name: null },
+      }];
+    }, WORKFLOW_ID);
+  }
   await page.addInitScript(preConfig);
 
   await gotoVite(page, VITE_URL);
@@ -2048,6 +2068,167 @@ test.describe('dictation into the Browser pane note input', () => {
       expect(calls[2]).toContain(JSON.stringify(FINAL_TRANSCRIPT));
       expect(await liveWritePayloads(page)).toEqual([]);
       expect(await captureCalls(page)).toEqual([]);
+    } finally {
+      await page.context().close();
+    }
+  });
+});
+
+/**
+ * #1401. A single tap of the mouse back button goes back, and only a hold
+ * dictates. What a user loses if these go: a tap that flashed the dictation chip
+ * and typed nothing, or that left an open workflow where it was with no pane
+ * to go back in.
+ */
+test.describe('mouse back tap on the Workflows page', () => {
+  interface StoreMap { [name: string]: { getState: () => Record<string, unknown> } }
+
+  /** Opens the task's workflow from its card menu, so the board is where it came from. */
+  async function openWorkflowFromCard(page: Page): Promise<void> {
+    await page.locator(`[data-board-lanes] [data-task-id="${TASK_ID}"]`).click({ button: 'right' });
+    await page.locator('[data-testid="context-open-workflow"]').click();
+    await page.locator('[data-testid="workflows-view"]').waitFor({ state: 'visible', timeout: 15000 });
+    await expect(page.getByTestId('workflow-crumb-origin')).toHaveAttribute('data-crumb-kind', 'project');
+  }
+
+  function workflowsPageOpen(page: Page): Promise<boolean> {
+    return page.evaluate(() => (window as unknown as { __zustandStores: StoreMap })
+      .__zustandStores.workflowsPage.getState().pageOpen === true);
+  }
+
+  /** Records whether the live chip ever mounts from here on. */
+  function watchForChip(page: Page): Promise<void> {
+    return page.evaluate(() => {
+      const watched = window as unknown as { __chipSeen: boolean };
+      watched.__chipSeen = false;
+      new MutationObserver(() => {
+        if (document.querySelector('[data-testid="dictation-live-chip"]')) watched.__chipSeen = true;
+      }).observe(document.body, { childList: true, subtree: true });
+    });
+  }
+
+  function chipSeen(page: Page): Promise<boolean> {
+    return page.evaluate(() => (window as unknown as { __chipSeen: boolean }).__chipSeen);
+  }
+
+  function cancelCalls(page: Page): Promise<string[]> {
+    return page.evaluate(() => (window.electronAPI.dictation as unknown as { __cancelCalls: string[] }).__cancelCalls);
+  }
+
+  function stopCallCount(page: Page): Promise<number> {
+    return page.evaluate(() => (window.electronAPI.dictation as unknown as { __stopCalls: unknown[] }).__stopCalls.length);
+  }
+
+  /** Press and lift Back 30ms apart, in one evaluate so a loaded runner cannot stretch it into a hold. */
+  function backTap(page: Page): Promise<void> {
+    return page.evaluate(async () => {
+      const fire = (type: 'pointerdown' | 'pointerup', buttons: number): void => {
+        document.body.dispatchEvent(new PointerEvent(type, { button: 3, buttons, pointerType: 'mouse', bubbles: true, cancelable: true }));
+      };
+      fire('pointerdown', 8);
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      fire('pointerup', 0);
+    });
+  }
+
+  test('a tap with no pane cancels with no chip, and goes back to the board the workflow came from', async () => {
+    const page = await launch({ autoSubmit: false, hotkey: 'Mouse:Back', workflow: true });
+    try {
+      await openWorkflowFromCard(page);
+      await watchForChip(page);
+      await backTap(page);
+
+      await expect.poll(() => workflowsPageOpen(page), { timeout: 10000 }).toBe(false);
+      await expect(page.locator('[data-swimlane-name="Code Review"]')).toBeVisible();
+      await expect.poll(() => cancelCalls(page), { timeout: 10000 }).toEqual(['mock-dictation-1']);
+      expect(await holdEnds(page)).toEqual(['navigation-tap']);
+      expect(await stopCallCount(page), 'a tap finalizes nothing').toBe(0);
+      expect(await chipSeen(page), 'a tap never shows the chip').toBe(false);
+      expect(await dictationStatus(page)).toBe('idle');
+    } finally {
+      await page.context().close();
+    }
+  });
+
+  test('a tap with the Delete confirm open over the workflow cancels and leaves the page where it is', async () => {
+    const page = await launch({ autoSubmit: false, hotkey: 'Mouse:Back', workflow: true });
+    try {
+      await openWorkflowFromCard(page);
+      await page.getByTestId('workflow-name').click();
+      await page.getByTestId('workflow-delete').click();
+      await expect(page.getByTestId('workflow-delete-confirm')).toBeVisible();
+
+      await backTap(page);
+
+      await expect.poll(() => cancelCalls(page), { timeout: 10000 }).toEqual(['mock-dictation-1']);
+      expect(await workflowsPageOpen(page)).toBe(true);
+      await expect(page.getByTestId('workflow-delete-confirm')).toBeVisible();
+    } finally {
+      await page.context().close();
+    }
+  });
+
+  test('a hold shows the chip, and a start that lands after the tap window shows it at once', async () => {
+    const page = await launch({ autoSubmit: false, hotkey: 'Mouse:Back', workflow: true });
+    try {
+      await openWorkflowFromCard(page);
+      const chip = page.getByTestId('dictation-live-chip');
+
+      await test.step('a hold dictates and shows the chip, and its release does not go back', async () => {
+        await backPointer(page, 'pointerdown');
+        await expect.poll(() => dictationStatus(page), { timeout: 10000 }).toBe('recording');
+        await expect(chip).toBeVisible();
+        await backPointer(page, 'pointerup');
+        await expect.poll(() => dictationStatus(page), { timeout: 10000 }).toBe('idle');
+        expect(await stopCallCount(page)).toBe(1);
+        expect(await workflowsPageOpen(page)).toBe(true);
+      });
+
+      await test.step('a slow start that resolves past the tap window shows the chip on arrival', async () => {
+        await page.evaluate(() => (window.electronAPI.dictation as unknown as { __holdStarts: () => void }).__holdStarts());
+        await backPointer(page, 'pointerdown');
+        // Past the 200ms tap window, with the engine start still pending.
+        await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 400)));
+        await page.evaluate(() => (window.electronAPI.dictation as unknown as {
+          __releaseStart: (index: number, id: string) => void;
+        }).__releaseStart(0, 'mock-dictation-2'));
+        await expect.poll(() => dictationStatus(page), { timeout: 10000 }).toBe('recording');
+        await expect(chip).toBeVisible();
+        await backPointer(page, 'pointerup');
+        await expect.poll(() => dictationStatus(page), { timeout: 10000 }).toBe('idle');
+      });
+    } finally {
+      await page.context().close();
+    }
+  });
+
+  test('push-to-talk on Mouse:Middle: a short middle press cancels and leaves the workflow open', async () => {
+    // Middle is no navigation button, so its tap must not take a back step.
+    const page = await launch({ autoSubmit: false, hotkey: 'Mouse:Middle', workflow: true });
+    try {
+      await openWorkflowFromCard(page);
+      await page.evaluate(async () => {
+        const fire = (type: 'pointerdown' | 'pointerup', buttons: number): void => {
+          document.body.dispatchEvent(new PointerEvent(type, { button: 1, buttons, pointerType: 'mouse', bubbles: true, cancelable: true }));
+        };
+        fire('pointerdown', 4);
+        await new Promise((resolve) => setTimeout(resolve, 30));
+        fire('pointerup', 0);
+      });
+      await expect.poll(() => cancelCalls(page), { timeout: 10000 }).toEqual(['mock-dictation-1']);
+      expect(await workflowsPageOpen(page)).toBe(true);
+    } finally {
+      await page.context().close();
+    }
+  });
+
+  test('with dictation off, a back press on an open workflow goes back to its board', async () => {
+    const page = await launch({ autoSubmit: false, hotkey: 'Mouse:Back', dictationEnabled: false, workflow: true });
+    try {
+      await openWorkflowFromCard(page);
+      await backPointer(page, 'pointerdown');
+      await expect.poll(() => workflowsPageOpen(page), { timeout: 10000 }).toBe(false);
+      expect(await dictationStatus(page)).toBe('idle');
     } finally {
       await page.context().close();
     }

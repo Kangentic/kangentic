@@ -31,10 +31,10 @@ the trigger as an `aria-description`.
   already show: the full value of cut-short text, a disabled reason, a shortcut, live state. A
   label that a JS collapse step hides gets its tip only while hidden, the way `Tabs` gates on
   `iconAlone` and the board toolbar gates on `filtersCollapsed` / `switcherCollapsed` /
-  `primaryCollapsed` (`board/toolbar-collapse.ts`). A tip that reports live state (the
+  `primaryCollapsed` (`board/toolbar-collapse.ts`), and an open workflow's breadcrumb gates each
+  crumb's word on its own step (`workflows/useBreadcrumbCollapse.ts`). A tip that reports live state (the
   Changes button's git state) shows at every step. A label that a container query hides keeps its tip at every
-  width, because a tip cannot follow a container query (`WorkflowHeader`,
-  `CompletedHeaderStrip`).
+  width, because a tip cannot follow a container query (`CompletedHeaderStrip`).
 - **An optional tip passes straight through.** An empty label holds the tip shut, so
   `label={tip ?? ''}` needs no `enabled`. `enabled={false}` is for a tip with text that must stay
   shut, such as a trigger whose menu is open. A disabled control shows why with `tipLabel`

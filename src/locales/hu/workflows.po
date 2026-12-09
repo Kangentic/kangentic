@@ -20,8 +20,9 @@ msgstr "„{taskTitle}”: {reason}"
 
 #. placeholder {0}: tipSubject.count
 #: src/renderer/components/workflows/WorkflowHeader.tsx
+#, fuzzy
 msgid "{0, plural, one {# task is paused. Resume starts it again.} other {# tasks are paused. Resume starts them again.}}"
-msgstr ""
+msgstr "{0, plural, one {# feladat szünetel. A Folytatás újraindítja.} other {# feladat szünetel. A Folytatás újraindítja őket.}}"
 
 #: src/renderer/components/workflows/workflow-text.ts
 #, fuzzy
@@ -39,8 +40,9 @@ msgid "{doneCount} of {taskCount} done"
 msgstr "{doneCount}/{taskCount} kész"
 
 #: src/renderer/components/workflows/WorkflowProgressPill.tsx
+#, fuzzy
 msgid "{doneCount} of {taskCount} tasks done, {workingCount} working"
-msgstr ""
+msgstr "{doneCount}/{taskCount} feladat kész, {workingCount} folyamatban"
 
 #: src/renderer/components/workflows/workflow-text.ts
 #, fuzzy
@@ -123,8 +125,9 @@ msgid "{workflowTitle} is complete."
 msgstr "{workflowTitle} befejeződött."
 
 #: src/renderer/components/workflows/WorkflowHeader.tsx
+#, fuzzy
 msgid "#{displayId} paused while idle in {columnName}. Resume wakes it."
-msgstr ""
+msgstr "#{displayId} szüneteltetve, mert tétlen volt itt: {columnName}. A Folytatás felébreszti."
 
 #: src/renderer/components/workflows/workflow-text.ts
 #, fuzzy
@@ -157,6 +160,11 @@ msgstr "Blokkoló hozzáadása"
 msgid "Add task"
 msgstr "Feladat hozzáadása"
 
+#: src/renderer/components/workflows/WorkflowBreadcrumb.tsx
+#, fuzzy
+msgid "Agent Monitor"
+msgstr "Ágensfigyelő"
+
 #: src/renderer/components/workflows/WorkflowCanvas.tsx
 #, fuzzy
 msgid "Another project"
@@ -183,6 +191,11 @@ msgstr "Blokkoló feladatok"
 msgctxt "workflow section"
 msgid "Blocking"
 msgstr "Blokkolt feladatok"
+
+#: src/renderer/components/workflows/WorkflowBreadcrumb.tsx
+#, fuzzy
+msgid "Breadcrumb"
+msgstr "Navigációs útvonal"
 
 #: src/renderer/components/workflows/WorkflowDialogs.tsx
 #, fuzzy
@@ -277,9 +290,10 @@ msgid "Done"
 msgstr "Kész"
 
 #: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
 msgctxt "workflow list section"
 msgid "Draft"
-msgstr ""
+msgstr "Piszkozat"
 
 #: src/renderer/components/workflows/WorkflowStateChip.tsx
 #, fuzzy
@@ -293,9 +307,10 @@ msgid "Drag to resize"
 msgstr "Húzza az átméretezéshez"
 
 #: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
 msgctxt "workflow list column"
 msgid "Duration"
-msgstr ""
+msgstr "Időtartam"
 
 #: src/renderer/components/workflows/WorkflowsView.tsx
 #, fuzzy
@@ -515,9 +530,10 @@ msgid "Pause session"
 msgstr "Munkamenet szüneteltetése"
 
 #: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
 msgctxt "workflow list section"
 msgid "Paused"
-msgstr ""
+msgstr "Szüneteltetett"
 
 #: src/renderer/components/workflows/WorkflowStateChip.tsx
 #, fuzzy
@@ -652,9 +668,10 @@ msgid "Run order"
 msgstr "Futtatási sorrend"
 
 #: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
 msgctxt "workflow list section"
 msgid "Running"
-msgstr ""
+msgstr "Futó"
 
 #: src/renderer/components/workflows/WorkflowHeader.tsx
 #: src/renderer/components/workflows/WorkflowStateChip.tsx
@@ -883,7 +900,7 @@ msgstr "A munkafolyamat-ügynök dolgozik"
 msgid "Workflow name"
 msgstr "Munkafolyamat neve"
 
-#: src/renderer/components/workflows/WorkflowHeader.tsx
+#: src/renderer/components/workflows/WorkflowBreadcrumb.tsx
 #: src/renderer/components/workflows/WorkflowsListBody.tsx
 #, fuzzy
 msgid "Workflows"
@@ -896,5 +913,6 @@ msgid "Working"
 msgstr "Dolgozik"
 
 #: src/renderer/components/workflows/WorkflowHeader.tsx
+#, fuzzy
 msgid "You paused #{displayId}. Resume starts it again."
-msgstr ""
+msgstr "Szüneteltette ezt: #{displayId}. A Folytatás újraindítja."

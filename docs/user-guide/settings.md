@@ -302,7 +302,7 @@ See [Workflows](workflows.md) and [Columns and automations](columns-and-automati
 
 ## Dictation
 
-Applies to every project (Settings > Dictation, not a per-project override). Voice dictation is off by default. Turn it on, then hold the push-to-talk key and speak. The text goes into the field you have focused, or into the terminal when no text field has focus. A live preview streams in while you talk, and the final text is inserted when you let go. The push-to-talk key is the mouse's back button unless you rebind it in Hotkeys, and a quick tap on it still navigates an active Browser pane's history. Everything runs on this machine unless you choose a cloud refinement.
+Applies to every project (Settings > Dictation, not a per-project override). Voice dictation is off by default. Turn it on, then hold the push-to-talk key and speak. The text goes into the field you have focused, or into the terminal when no text field has focus. A live preview streams in while you talk, and the final text is inserted when you let go. The push-to-talk key is the mouse's back button unless you rebind it in Hotkeys, and a quick tap on it still goes back, in an active Browser pane's history or, with none to go back in, out of an open workflow. Everything runs on this machine unless you choose a cloud refinement.
 
 | Setting | Card | Description |
 |---------|------|-------------|

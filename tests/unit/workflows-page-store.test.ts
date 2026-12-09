@@ -17,6 +17,9 @@ import { useWorkflowStore } from '../../src/renderer/stores/workflow-store';
 import { usePopOutStore } from '../../src/renderer/stores/pop-out-store';
 import { workflowsWindowManager } from '../../src/renderer/window-manager/store/window-store';
 import { popOutInstanceKey } from '../../src/shared/pop-out';
+import { useMonitorStore } from '../../src/renderer/stores/monitor-store';
+import { useProjectStore } from '../../src/renderer/stores/project-store';
+import { currentWorkflowOrigin } from '../../src/renderer/components/workflows/workflow-origin';
 
 const selectWorkflow = vi.fn();
 
@@ -32,7 +35,83 @@ beforeEach(() => {
   useWorkflowStore.setState({ selectWorkflow });
   usePopOutStore.setState({ openInstanceKeys: {} });
   workflowsWindowManager.store.setState({ windows: {}, order: [], focusedWindowId: null });
-  useWorkflowsPageStore.setState({ pageOpen: false, view: { kind: 'list' } });
+  useWorkflowsPageStore.setState({ pageOpen: false, view: { kind: 'list' }, origin: null });
+});
+
+describe('origin (where the breadcrumb goes back to)', () => {
+  it('openWorkflow keeps the origin it is given', () => {
+    useWorkflowsPageStore.getState().openWorkflow('home', 'wf-1', 'task-7', { kind: 'board', projectId: 'proj-a' });
+
+    expect(useWorkflowsPageStore.getState().origin).toEqual({ kind: 'board', projectId: 'proj-a' });
+  });
+
+  it('an open with no origin forgets the last one', () => {
+    useWorkflowsPageStore.getState().openWorkflow('home', 'wf-1', null, { kind: 'monitor' });
+
+    useWorkflowsPageStore.getState().openWorkflow('home', 'wf-2');
+
+    expect(useWorkflowsPageStore.getState().origin).toBeNull();
+  });
+
+  it('showList forgets it, so a later rail restore shows a project crumb', () => {
+    useWorkflowsPageStore.getState().openWorkflow('home', 'wf-1', null, { kind: 'board', projectId: 'proj-a' });
+
+    useWorkflowsPageStore.getState().showList();
+
+    expect(useWorkflowsPageStore.getState().origin).toBeNull();
+  });
+
+  it('close forgets it too, and open after close does not bring it back', () => {
+    useWorkflowsPageStore.getState().openWorkflow('home', 'wf-1', null, { kind: 'monitor' });
+
+    useWorkflowsPageStore.getState().close();
+    useWorkflowsPageStore.getState().open();
+
+    const state = useWorkflowsPageStore.getState();
+    expect(state.origin).toBeNull();
+    expect(state.view).toEqual({ kind: 'workflow', homeProjectId: 'home', workflowId: 'wf-1' });
+  });
+});
+
+describe('currentWorkflowOrigin', () => {
+  beforeEach(() => {
+    useMonitorStore.setState({ monitorOpen: false });
+    useProjectStore.setState({ currentProject: null });
+  });
+
+  const project = { id: 'proj-a', name: 'kangentic', path: '/mock/kangentic' } as unknown as NonNullable<ReturnType<typeof useProjectStore.getState>['currentProject']>;
+
+  it('is the open project\'s board when no page covers it', () => {
+    useProjectStore.setState({ currentProject: project });
+
+    expect(currentWorkflowOrigin()).toEqual({ kind: 'board', projectId: 'proj-a' });
+  });
+
+  it('is the Agent Monitor while its in-app page shows', () => {
+    useProjectStore.setState({ currentProject: project });
+    useMonitorStore.setState({ monitorOpen: true });
+
+    expect(currentWorkflowOrigin()).toEqual({ kind: 'monitor' });
+  });
+
+  it('is the board when the Monitor is in a window of its own', () => {
+    useProjectStore.setState({ currentProject: project });
+    useMonitorStore.setState({ monitorOpen: true });
+    usePopOutStore.getState().setOpen([popOutInstanceKey('monitor', {})]);
+
+    expect(currentWorkflowOrigin()).toEqual({ kind: 'board', projectId: 'proj-a' });
+  });
+
+  it('is null from the Workflows page itself', () => {
+    useProjectStore.setState({ currentProject: project });
+    useWorkflowsPageStore.setState({ pageOpen: true });
+
+    expect(currentWorkflowOrigin()).toBeNull();
+  });
+
+  it('is null with no project open', () => {
+    expect(currentWorkflowOrigin()).toBeNull();
+  });
 });
 
 describe('openWorkflow', () => {

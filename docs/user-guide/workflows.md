@@ -28,9 +28,18 @@ does not count) and amber when a running or paused one has a stalled
 task. From anywhere else the rail item, or the shortcut, brings the page back where you left it;
 on the page it goes back to the list.
 
-**An open workflow.** A row opens its workflow across the page. The header starts with a back
-arrow and Workflows, sitting where the list's title does. It goes back to the list. Then come
-the name, whose chevron menu holds Rename and Delete workflow, the lifecycle button (Start, Running, which pauses it, or Resume), the progress, Find a task, which
+**An open workflow.** A row opens its workflow across the page. The header starts with a
+breadcrumb that reads where you came from, then Workflows, then the workflow's name, with its first
+crumb where the list's title sits. Opened from a board card, the first crumb is that board's project,
+and it takes you back to the board. Opened from a task window over the Agent Monitor, it is the Agent
+Monitor, and it reopens it. Opened from the list or the rail, it is the open project when the
+workflow has tasks on its board, otherwise the workflow's home project. The page forgets where you
+came from once you step off the workflow. In a Workflows window of its own there is no project
+crumb. Workflows goes to the list, and so does Escape. A single tap of the mouse back button goes
+back to where you came from, or to the list when the page was opened from there. When the header runs
+short of room, the project's word goes first and then the Workflows word, and each crumb keeps its
+icon with its name in a tip. The name's chevron menu holds Rename and Delete workflow. Then come
+the lifecycle button (Start, Running, which pauses it, or Resume), the progress, Find a task, which
 narrows the canvas to the tasks whose title or number matches, and Open in new window. The canvas
 in the middle draws each task as its card with the links between them, and the inspector on the
 right shows the run order, or the selected task's route (with its Run and Wait columns, where a

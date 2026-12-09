@@ -4688,7 +4688,7 @@ export type DictationHoldEndReason =
   | 'window-blur'
   /** A press while recording: the release before it was never seen. */
   | 'second-press'
-  /** A short tap over a pane that could go back. It cancelled and navigated. */
+  /** A press released inside the tap window. It cancelled, and went back (a Browser pane, else the page) where there was somewhere to go. */
   | 'navigation-tap'
   /** A Browser pane guest reported the button up. */
   | 'guest-up'

@@ -98,7 +98,17 @@ function seedScript(options: Options): string {
     title,
     finished ? 6 : id === 414 && options.lane414 !== undefined ? options.lane414 : lane,
   ]);
+  // #414's running session as the Agent Monitor lists it.
+  const monitorRows = options.session414 ? [{
+    sessionId: 'sess-414', projectId: PROJECT_ID, projectName: 'kangentic',
+    taskId: 't414', taskTitle: 'Refuse to spawn past the hard cap', outputPeek: [], displayId: 414,
+    columnName: 'Executing', commandTerminalBranch: null, labels: [], prUrl: null, prNumber: null, prState: null,
+    agentName: 'claude', modelDisplayName: 'Opus 5', effort: 'medium', permissionMode: 'auto',
+    startedAt: '2026-01-01T00:00:00.000Z', exitedAt: null, status: 'running', activity: 'thinking', activityReason: null,
+    lastEvent: null, contextPercent: null, isolated: false, isCommandTerminal: false,
+  }] : [];
   return `
+    window.__mockMonitorRows = ${JSON.stringify(monitorRows)};
     window.__mockWorkflows = ${JSON.stringify(options.homeElsewhere ? [decoy, workflow] : [workflow])};
     window.__mockWorkflowLinks = ${JSON.stringify(links)};
     window.__mockWorkflowStalls = ${JSON.stringify(options.stalls ?? {})};
@@ -1419,6 +1429,45 @@ test.describe('Workflow tasks on the board', () => {
       await expect(byTestId(page, 'workflow-name')).toContainText('Usage budgets');
       await expect(byTestId(page, 'workflow-name')).not.toContainText('Decoy plan');
       await expect(byTestId(page, 'workflow-inspector-title')).toContainText('Refuse to spawn past the hard cap');
+
+      // #1401: the first crumb is the board it was opened from, not the workflow's
+      // home, and it goes back there with the page closed.
+      const crumb = byTestId(page, 'workflow-crumb-origin');
+      await expect(crumb).toHaveAttribute('data-crumb-kind', 'project');
+      await expect(crumb).toHaveAccessibleName('kangentic');
+      await crumb.click();
+      await expect(byTestId(page, 'workflows-view')).toHaveCount(0);
+      await expect(boardCard(page, 't414')).toBeVisible();
+      expect(await currentProjectId()).toBe(PROJECT_ID);
+    } finally {
+      await browser.close();
+    }
+  });
+
+  // #1401. What a user loses if this goes: a way back to the Monitor they opened
+  // the workflow from, with the task window they were in still on it.
+  test('Open workflow from a task window over the Agent Monitor names the Monitor, and its crumb reopens it with that window', async () => {
+    const { browser, page } = await launch({ session414: true });
+    try {
+      await byTestId(page, 'agent-monitor-button').click();
+      const monitor = byTestId(page, 'monitor-page');
+      await monitor.waitFor({ state: 'visible', timeout: 10000 });
+      await monitor.locator('[data-session-id="sess-414"] [data-testid="monitor-card-title"]').click();
+      const monitorWindow = page.locator('#monitor-detail-layer-root [data-testid^="window-frame-"]');
+      await expect(monitorWindow).toHaveCount(1);
+      await monitorWindow.locator('[data-testid="workflow-toggle"]').click();
+      await monitorWindow.locator('[data-testid="task-workflow-panel"] [data-testid="workflow-open-task"]').click();
+
+      await expect(byTestId(page, 'workflows-view')).toBeVisible();
+      await expect(monitor).toHaveCount(0);
+      const crumb = byTestId(page, 'workflow-crumb-origin');
+      await expect(crumb).toHaveAttribute('data-crumb-kind', 'monitor');
+      await expect(crumb).toHaveAccessibleName('Agent Monitor');
+
+      await crumb.click();
+      await expect(monitor).toBeVisible();
+      await expect(byTestId(page, 'workflows-view')).toHaveCount(0);
+      await expect(monitorWindow).toHaveCount(1);
     } finally {
       await browser.close();
     }
