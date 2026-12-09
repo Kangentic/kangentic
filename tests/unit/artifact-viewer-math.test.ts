@@ -62,10 +62,26 @@ describe('clampPan', () => {
     expect(clampPan({ x: 0, y: -250, zoom: 1 }, 500, 1000, 800, 400).y).toBe(-250);
   });
 
-  it('keeps content that fits inside the view', () => {
-    // 500 wide in an 800 wide view: x runs from 0 to 300.
-    expect(clampPan({ x: -40, y: 0, zoom: 1 }, 500, 300, 800, 400).x).toBe(0);
-    expect(clampPan({ x: 900, y: 0, zoom: 1 }, 500, 300, 800, 400).x).toBe(300);
+  it('holds content that fits still: centered across, at the top', () => {
+    // 500 by 300 in an 800 by 400 view fits both ways, so no pan moves it.
+    for (const asked of [{ x: -40, y: -30 }, { x: 900, y: 90 }, { x: 150, y: 0 }]) {
+      expect(clampPan({ ...asked, zoom: 1 }, 500, 300, 800, 400)).toEqual({ x: 150, y: 0, zoom: 1 });
+    }
+  });
+
+  it('holds still, centered, when the boards fit but their padding does not', () => {
+    // 420 tall with 48 of padding each side in a 400 view: the boards (324) fit, so no pan
+    // moves it, and the 20 pixels of padding that do not fit split top and bottom.
+    for (const y of [-100, -20, 0, 50]) {
+      expect(clampPan({ x: 150, y, zoom: 1 }, 500, 420, 800, 400).y).toBe(-10);
+    }
+    // One pixel more than the padding can hide, and the view pans again.
+    expect(clampPan({ x: 150, y: -1000, zoom: 1 }, 500, 400 + CANVAS_PADDING * 2 + 1, 800, 400).y).toBe(-(CANVAS_PADDING * 2 + 1));
+  });
+
+  it('holds still only the axis that fits', () => {
+    // 500 wide fits 800; 1000 tall does not fit 400.
+    expect(clampPan({ x: -40, y: -250, zoom: 1 }, 500, 1000, 800, 400)).toEqual({ x: 150, y: -250, zoom: 1 });
   });
 
   it('measures the content at the view zoom', () => {

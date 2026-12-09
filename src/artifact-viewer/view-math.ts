@@ -52,26 +52,32 @@ export function zoomAt(view: ViewState, nextZoom: number, pointerX: number, poin
 }
 
 /**
- * One axis of the pan limit. Content larger than the view stops with its edge
- * at the view's edge, so empty space never opens past it. Content that fits
- * moves only inside the view.
+ * One axis of the pan limit, in screen pixels. Content larger than the view
+ * stops with its edge at the view's edge, so empty space never opens past it.
+ * Content whose boards fit does not move: it sits at `fitted` when its padding
+ * fits too, and centered when only the boards do, so a pan never moves the
+ * view just to show padding.
  */
-function clampAxis(offset: number, contentSize: number, viewportSize: number): number {
-  const lowest = Math.min(0, viewportSize - contentSize);
-  const highest = Math.max(0, viewportSize - contentSize);
-  return Math.min(highest, Math.max(lowest, offset));
+function clampAxis(offset: number, contentSize: number, viewportSize: number, padding: number, fitted: number): number {
+  if (contentSize <= viewportSize) return fitted;
+  if (contentSize - padding * 2 <= viewportSize) return Math.round((viewportSize - contentSize) / 2);
+  return Math.min(0, Math.max(viewportSize - contentSize, offset));
 }
 
 /**
  * The view moved no further than the boards reach. `contentWidth` and
- * `contentHeight` are the boards and their padding at 100%. A view or content
- * with no size yet is left where it is.
+ * `contentHeight` are the boards and their padding at 100%. Along an axis the
+ * boards fit, they hold still where the canvas opens them: centered across, at
+ * the top. A view or content with no size yet is left where it is.
  */
 export function clampPan(view: ViewState, contentWidth: number, contentHeight: number, viewportWidth: number, viewportHeight: number): ViewState {
   if (contentWidth <= 0 || contentHeight <= 0 || viewportWidth <= 0 || viewportHeight <= 0) return view;
+  const scaledWidth = contentWidth * view.zoom;
+  const scaledHeight = contentHeight * view.zoom;
+  const padding = CANVAS_PADDING * view.zoom;
   return {
-    x: clampAxis(view.x, contentWidth * view.zoom, viewportWidth),
-    y: clampAxis(view.y, contentHeight * view.zoom, viewportHeight),
+    x: clampAxis(view.x, scaledWidth, viewportWidth, padding, Math.round((viewportWidth - scaledWidth) / 2)),
+    y: clampAxis(view.y, scaledHeight, viewportHeight, padding, 0),
     zoom: view.zoom,
   };
 }
