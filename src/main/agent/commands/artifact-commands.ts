@@ -127,7 +127,7 @@ export async function handleArtifactSave(params: Record<string, unknown>, contex
         ? `Saved over v${saved.version} of "${saved.artifact.name}" (artifact ${saved.artifact.id}), the version this turn is building.`
         : `Saved v${saved.version} of "${saved.artifact.name}" (artifact ${saved.artifact.id}).`;
     const next = turn
-      ? `Until your turn ends, each save with artifactId ${saved.artifact.id} replaces v${saved.version}; your next turn's first save makes a new version.`
+      ? `Until your turn ends, or the owner's notes reach you, each save with artifactId ${saved.artifact.id} replaces v${saved.version}; the first save after that makes a new version.`
       : `Pass artifactId ${saved.artifact.id} to save the next version.`;
     return {
       success: true,

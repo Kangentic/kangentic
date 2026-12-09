@@ -33,7 +33,10 @@ Files live under `<project>/.kangentic/artifacts/<taskId>/<artifactId>/`: `artif
 `original/` folder when the owner started the artifact from a link or a file, and one `v<N>/`
 folder per build. One agent turn is one build: its first save of an artifact makes the version, and
 each later save in that turn replaces it whole (`artifact-builds.ts` names the turn by the calling
-session and the time its turn began). Once the turn ends the version never changes, and its number
+session and the time its turn began). Notes or Edit sent from the Artifacts view also fix the
+version (`closeArtifactBuild`), because an agent can take a message inside the turn it is in, and
+its next save must not overwrite the version the notes were written on. Once the turn ends or notes
+arrive, the version never changes, and its number
 is never reused: delete v3 and the next save is still v5. A replaced version gets a new revision in
 its served address (`v3.r<revision>`), so the view and the browser load its new files. For a project on an SSH host the folder is on the host, and every path a
 tool takes or returns is the host's.

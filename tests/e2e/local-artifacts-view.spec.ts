@@ -89,7 +89,8 @@ async function drawnBoard(electronApp: ElectronApplication): Promise<DrawnBoard 
       const heading: string = await frame.executeJavaScript('document.querySelector("h1")?.textContent ?? ""');
       const height: string = await guest.mainFrame.executeJavaScript('document.querySelector(".board iframe")?.style.height ?? ""');
       const segments = new URL(frame.url).pathname.split('/');
-      return { version: segments[3], heading, frameHeight: Number.parseFloat(height) };
+      // The segment is `v<N>.<revision>`: a save in the same turn replaces v<N> under a new revision.
+      return { version: segments[3].split('.')[0], heading, frameHeight: Number.parseFloat(height) };
     } catch {
       // The frame went away under the read, as a load replaces it. The poll asks again.
       return null;
@@ -110,7 +111,7 @@ test.describe('Local artifacts', () => {
       await moveTaskIpc(page, taskId, swimlanes.planning);
       const sessionId = await runningSessionIdFor(page, taskId);
 
-      // The view is opened before anything is saved, so the card can only come from the push.
+      // The view is opened before anything is saved, so the canvas can only arrive on the push.
       await page.locator('[data-testid="swimlane"]').locator(`text=${title}`).first().click();
       const dialog = page.locator('[data-testid="task-detail-dialog"]');
       await dialog.waitFor({ state: 'visible', timeout: 5000 });
@@ -124,8 +125,12 @@ test.describe('Local artifacts', () => {
       const result = await client.callTool({ name: 'kangentic_artifact_save', arguments: { path: sourceDir, name: 'Pricing canvas' } });
       expect(result.isError === true, JSON.stringify(result.content)).toBe(false);
 
-      await dialog.locator('[data-testid="artifacts-view-card"]', { hasText: 'Pricing canvas' }).click();
+      // The open view follows the save into the new canvas, with no card to click.
+      await expect(dialog.locator('[data-testid="artifacts-view-name"]')).toContainText('Pricing canvas');
       await expect(dialog.locator('[data-testid="artifact-version-chip"]')).toContainText('v1');
+      // The first-run card dims the view until it is dismissed.
+      await dialog.locator('[data-testid="artifacts-intro-dismiss"]').click();
+      await expect(dialog.locator('[data-testid="artifacts-intro"]')).toHaveCount(0);
       // The board's text and the height it reported, read from the guest's own frames.
       await expect.poll(async () => {
         const board = await drawnBoard(sharedApp.app);
@@ -138,8 +143,11 @@ test.describe('Local artifacts', () => {
       const field = dialog.locator('[data-testid="artifact-notes-input"]');
       await field.fill(note);
       await field.press('Control+Enter');
-      await expect(field).toHaveValue('');
-      await waitForTaskScrollback(page, taskId, note);
+      // The send waits for the agent's prompt, and the mock agent may still be starting.
+      await expect(field).toHaveValue('', { timeout: 30_000 });
+      // ConPTY does not echo pasted text into scrollback (as browser-send-roundtrip.spec.ts notes),
+      // so on Windows the cleared field, which clears only once main took the send, is the check.
+      if (process.platform !== 'win32') await waitForTaskScrollback(page, taskId, note);
 
       // The agent answers with its next save, and the open view moves to v2 on the push.
       const saved = JSON.stringify(result.content).match(/artifact ([A-Za-z0-9_-]+)\)/);

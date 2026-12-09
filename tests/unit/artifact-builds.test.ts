@@ -5,7 +5,7 @@
  * matches too much.
  */
 import { afterEach, describe, expect, it } from 'vitest';
-import { buildTurnOf, buildVersionFor, noteBuildSave, resetArtifactBuilds } from '../../src/main/artifacts/local/artifact-builds';
+import { buildTurnOf, buildVersionFor, closeArtifactBuild, noteBuildSave, resetArtifactBuilds } from '../../src/main/artifacts/local/artifact-builds';
 
 const PROJECT = 'project-1';
 const TASK = 'task-1';
@@ -33,6 +33,16 @@ describe('artifact builds', () => {
     noteBuildSave(PROJECT, TASK, ARTIFACT, null, 1);
     expect(buildVersionFor(PROJECT, TASK, ARTIFACT, null)).toBeUndefined();
     expect(buildTurnOf('session-a', () => 1000)).toEqual({ sessionId: 'session-a', turnStartedAt: 1000 });
+  });
+
+  it('makes a new version after notes reach the agent, even inside the same turn', () => {
+    const turn = { sessionId: 'session-a', turnStartedAt: 1000 };
+    noteBuildSave(PROJECT, TASK, ARTIFACT, turn, 1);
+    noteBuildSave(PROJECT, TASK, 'mnopqrstuvwx', turn, 4);
+    closeArtifactBuild(PROJECT, TASK, ARTIFACT);
+    expect(buildVersionFor(PROJECT, TASK, ARTIFACT, turn)).toBeUndefined();
+    // Only the artifact the notes were on.
+    expect(buildVersionFor(PROJECT, TASK, 'mnopqrstuvwx', turn)).toBe(4);
   });
 
   it('follows the newest version a turn saved', () => {
