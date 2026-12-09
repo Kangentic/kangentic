@@ -327,8 +327,9 @@ function logActiveHandlesAtShutdown(): void {
  * Start the hard failsafe timer. If Electron's normal shutdown hangs (e.g.
  * GPU process won't terminate), this guarantees process termination. On Windows,
  * uses taskkill /T to kill the entire process tree including Chromium children.
- * On macOS and Linux it SIGKILLs main's process group, and main itself when main
- * leads no group, so the `process.exit(1)` after it is never what ends the run.
+ * On macOS and Linux it SIGKILLs main's process group, and main itself when that
+ * group kill throws (usually ESRCH, main leads no group), so the `process.exit(1)`
+ * after it is never what ends the run.
  *
  * `onFired` runs right before the kill, synchronously, so the caller can leave
  * a record that this run ended by force rather than cleanly (the run-uptime
