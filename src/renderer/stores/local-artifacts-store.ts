@@ -48,7 +48,15 @@ interface LocalArtifactsStore {
   /** Send notes, an Edit, or a New canvas ask. Rejects to its caller, which shows why. */
   send: (projectId: string, taskId: string, input: ArtifactSendInput) => Promise<ArtifactSendResult>;
   endBuilding: (projectId: string, taskId: string) => void;
+  /**
+   * Bring a dropped file in. A file on disk gets an import id, so a copy to a
+   * remote project's host reports its progress in `imports` and can be canceled.
+   * A canceled one rejects with `ArtifactImportCanceled`.
+   */
   importFile: (projectId: string, taskId: string, input: ArtifactImportFileInput) => Promise<LocalArtifact>;
+  /** A dropped file copying now, per task. Kept here, so the bar and its Cancel outlive the view. */
+  imports: Record<string, ArtifactImport>;
+  cancelImport: (projectId: string, taskId: string) => Promise<void>;
   snapshotOriginal: (projectId: string, taskId: string, url: string) => Promise<LocalArtifact>;
   /**
    * Copy a link's Original again (#1370 [41]), while it has no version yet.
@@ -69,6 +77,23 @@ export interface ArtifactBuilding {
   /** The newest version when the send went, so the view knows whether the turn saved one. */
   latestAtSend: number | null;
   startedAt: number;
+}
+
+export interface ArtifactImport {
+  importId: string;
+  fileName: string;
+  sentBytes: number;
+  /** Null until the first progress, which only a copy to a host sends. */
+  totalBytes: number | null;
+  canceled: boolean;
+}
+
+/** An import the person canceled: its caller shows nothing, since they asked for it. */
+export class ArtifactImportCanceled extends Error {
+  constructor() {
+    super('The import was canceled.');
+    this.name = 'ArtifactImportCanceled';
+  }
 }
 
 export function localArtifactsKey(projectId: string, taskId: string): string {
@@ -174,7 +199,46 @@ const localArtifactsStoreInitializer: StateCreator<LocalArtifactsStore> = (set, 
     });
   },
 
-  importFile: async (projectId, taskId, input) => window.electronAPI.localArtifacts.importFile(taskId, input, projectId),
+  imports: {},
+
+  importFile: async (projectId, taskId, input) => {
+    if (!('sourcePath' in input)) return window.electronAPI.localArtifacts.importFile(taskId, input, projectId);
+    const key = localArtifactsKey(projectId, taskId);
+    const importId = crypto.randomUUID();
+    const setImport = (update: (current: ArtifactImport) => ArtifactImport) => set((state) => {
+      const current = state.imports[key];
+      if (!current || current.importId !== importId) return state;
+      return { imports: { ...state.imports, [key]: update(current) } };
+    });
+    set((state) => ({ imports: { ...state.imports, [key]: { importId, fileName: input.fileName, sentBytes: 0, totalBytes: null, canceled: false } } }));
+    // Main sends progress only to the window that dropped the file, so this window listens for its own.
+    const unsubscribe = window.electronAPI.localArtifacts.onImportProgress((progress) => {
+      if (progress.importId !== importId) return;
+      setImport((current) => ({ ...current, sentBytes: progress.sentBytes, totalBytes: progress.totalBytes }));
+    });
+    try {
+      return await window.electronAPI.localArtifacts.importFile(taskId, { ...input, importId }, projectId);
+    } catch (error) {
+      if (get().imports[key]?.importId === importId && get().imports[key]?.canceled) throw new ArtifactImportCanceled();
+      throw error;
+    } finally {
+      unsubscribe();
+      set((state) => {
+        if (state.imports[key]?.importId !== importId) return state;
+        const imports = { ...state.imports };
+        delete imports[key];
+        return { imports };
+      });
+    }
+  },
+
+  cancelImport: async (projectId, taskId) => {
+    const key = localArtifactsKey(projectId, taskId);
+    const running = get().imports[key];
+    if (!running || running.canceled) return;
+    set((state) => ({ imports: { ...state.imports, [key]: { ...running, canceled: true } } }));
+    await window.electronAPI.localArtifacts.cancelImport(running.importId, projectId);
+  },
 
   snapshotOriginal: async (projectId, taskId, url) => window.electronAPI.localArtifacts.snapshotOriginal(taskId, url, projectId),
 

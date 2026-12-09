@@ -11,6 +11,7 @@ import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { copyHostFile, hostFileSizes, HostTransferError, readHostBytes, readHostRange, writeHostBytes, writeHostFileFrom, type HostCommandAccess } from '../../src/main/remote/host-transfer';
 import { runHostCommand } from '../../src/main/remote/helper/host-command';
+import { RefusalError } from '../../src/shared/refusal';
 import type { HostCommandRequest, HostCommandResult } from '../../src/main/remote/protocol/messages';
 
 /** A request or reply must fit a frame's JSON body. */
@@ -116,6 +117,62 @@ describe('a write that runs out of time', () => {
     await expect(writeHostBytes(access, '/home/dev/a.bin', Buffer.alloc(300 * 1024), controller.signal)).rejects.toThrow(/ran out of time/);
 
     expect(steps).toEqual(['first', 'abort']);
+  });
+});
+
+describe('a dropped file sent to a host with progress and a Cancel', () => {
+  let folder: string;
+  let localFile: string;
+  // Three chunks: 144 KiB, 144 KiB, then the 12 KiB left.
+  const FILE_BYTES = 300 * 1024;
+
+  beforeEach(() => {
+    folder = fs.mkdtempSync(path.join(os.tmpdir(), 'kng-host-progress-'));
+    localFile = path.join(folder, 'clip.mp4');
+    fs.writeFileSync(localFile, crypto.randomBytes(FILE_BYTES));
+  });
+  afterEach(() => {
+    fs.rmSync(folder, { recursive: true, force: true });
+  });
+
+  function recordingHost(onStep?: (step: string) => void): { access: HostCommandAccess; steps: string[] } {
+    const steps: string[] = [];
+    return {
+      steps,
+      access: {
+        runCommand: async (request) => {
+          const step = request.args[5] ?? '';
+          steps.push(step);
+          onStep?.(step);
+          return { code: 0, stdout: 'KG:ok\n', stderr: '', timedOut: false };
+        },
+      },
+    };
+  }
+
+  it('reports the bytes across after every chunk, ending at the whole file', async () => {
+    const { access } = recordingHost();
+    const reports: Array<[number, number]> = [];
+    await writeHostFileFrom(access, '/home/dev/clip.mp4', localFile, undefined, undefined, (sent, total) => reports.push([sent, total]));
+    expect(reports).toEqual([[144 * 1024, FILE_BYTES], [288 * 1024, FILE_BYTES], [FILE_BYTES, FILE_BYTES]]);
+  });
+
+  it('throws the Cancel refusal itself, not a timeout, and drops the host staging file', async () => {
+    const controller = new AbortController();
+    const cancel = new RefusalError('Bringing the file in was canceled.');
+    const { access, steps } = recordingHost((step) => { if (step === 'first') controller.abort(cancel); });
+
+    const sending = writeHostFileFrom(access, '/home/dev/clip.mp4', localFile, controller.signal);
+
+    await expect(sending).rejects.toBe(cancel);
+    expect(steps).toEqual(['first', 'abort']);
+  });
+
+  it('still reads a stop with any other reason as running out of time', async () => {
+    const controller = new AbortController();
+    const { access } = recordingHost((step) => { if (step === 'first') controller.abort(new Error('budget spent')); });
+
+    await expect(writeHostFileFrom(access, '/home/dev/clip.mp4', localFile, controller.signal)).rejects.toThrow(/ran out of time/);
   });
 });
 

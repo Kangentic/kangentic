@@ -1067,8 +1067,16 @@ export interface ArtifactSendResult {
  * holds in memory.
  */
 export type ArtifactImportFileInput =
-  | { fileName: string; sourcePath: string }
+  /** `importId` names the copy, for its progress and its Cancel. */
+  | { fileName: string; sourcePath: string; importId?: string }
   | { fileName: string; dataBase64: string };
+
+/** How much of a dropped file has crossed to a remote project's host. */
+export interface ArtifactImportProgress {
+  importId: string;
+  sentBytes: number;
+  totalBytes: number;
+}
 
 /** How the Artifacts view sits in the task window: over the body, or beside the terminal. */
 export type ArtifactsViewMode = 'full' | 'split';
@@ -10790,6 +10798,10 @@ export interface ElectronAPI {
     send: (taskId: string, input: ArtifactSendInput, projectId: string) => Promise<ArtifactSendResult>;
     /** A dropped image, PDF or HTML page becomes a new artifact's Original. */
     importFile: (taskId: string, input: ArtifactImportFileInput, projectId: string) => Promise<LocalArtifact>;
+    /** Stop a dropped file's copy; its `importFile` rejects and nothing is kept. */
+    cancelImport: (importId: string, projectId: string) => Promise<void>;
+    /** A dropped file's copy to a host moved on. Sent only to the window that dropped it. */
+    onImportProgress: (callback: (progress: ArtifactImportProgress) => void) => () => void;
     /** A web page or claude.ai link saved as a page, or a Figma link kept, as a new artifact's Original. */
     snapshotOriginal: (taskId: string, url: string, projectId: string) => Promise<LocalArtifact>;
     /** Copy a link's Original again while it has no version; returns the artifact either way. */

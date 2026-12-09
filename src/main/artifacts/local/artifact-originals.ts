@@ -22,7 +22,7 @@ import type { WebContents, WebFrameMain } from 'electron';
 import { RefusalError } from '../../../shared/refusal';
 import { MAX_ARTIFACT_FILE_BYTES, cleanArtifactName } from '../../../shared/local-artifacts';
 import type { LocalArtifactOriginalKind } from '../../../shared/types';
-import type { ArtifactFileInput } from './local-artifact-store';
+import type { ArtifactCopySource, ArtifactFileInput } from './local-artifact-store';
 import { DEFAULT_LANE_WIDTH, withSnapshotPage } from '../../browser/browser-lane-manager';
 import { CANVAS_MANIFEST_FILE, MAX_BOARD_TITLE_LENGTH, PAGE_ENTRY_FILE } from '../../../shared/canvas-manifest';
 import { escapeHtml, wrapperPage } from './file-originals';
@@ -58,9 +58,10 @@ function linkBoardManifest(title: string): ArtifactFileInput {
 /**
  * A dropped file on this computer as an Original, of any type and size (#1370
  * [42]): copied from where it is, never read whole, with a page that shows it.
- * The path is the one Electron gave the renderer for the dropped file.
+ * The path is the one Electron gave the renderer for the dropped file. `transfer`
+ * rides the copy: a person's Cancel, and progress for a copy sent to a host.
  */
-export async function originalFromPath(fileName: unknown, sourcePath: unknown): Promise<OriginalInput> {
+export async function originalFromPath(fileName: unknown, sourcePath: unknown, transfer: Pick<ArtifactCopySource, 'stop' | 'onProgress'> = {}): Promise<OriginalInput> {
   if (typeof sourcePath !== 'string' || !path.isAbsolute(sourcePath)) throw new RefusalError('That file could not be read.');
   let size: number;
   try {
@@ -77,7 +78,7 @@ export async function originalFromPath(fileName: unknown, sourcePath: unknown): 
   const name = cleanArtifactName(path.basename(shownName, path.extname(shownName))) ?? 'Original';
   const converted = await convertFileAtReporting({
     fileName: shownName,
-    copyFrom: { place: 'local', path: sourcePath, size },
+    copyFrom: { place: 'local', path: sourcePath, size, ...transfer },
     readBytes: () => fs.readFile(sourcePath),
   });
   return { name, ...converted };

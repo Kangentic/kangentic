@@ -130,6 +130,29 @@ test.describe('Artifacts view', () => {
     await page.getByTestId('artifacts-view-full').click();
     await expect(page.getByTestId('artifacts-view')).toHaveAttribute('data-layout', 'full');
 
+    await test.step('a file sent to a host shows what has crossed, and Cancel keeps nothing and says nothing', async () => {
+      await page.evaluate(() => {
+        (window as unknown as { __mockArtifactImportToHost: { totalBytes: number } }).__mockArtifactImportToHost = { totalBytes: 8 * 1024 * 1024 };
+      });
+      await page.getByTestId('artifacts-view-drop-zone').evaluate((zone) => {
+        const transfer = new DataTransfer();
+        transfer.items.add(new File([new Uint8Array([0, 0, 0, 0x18])], 'Walkthrough.mp4'));
+        zone.dispatchEvent(new DragEvent('drop', { dataTransfer: transfer, bubbles: true, cancelable: true }));
+      });
+      const progress = page.getByTestId('artifacts-view-import-progress');
+      await expect(progress).toContainText('Walkthrough.mp4');
+      await expect(progress).toContainText('sent to the host');
+      await expect(progress.getByRole('progressbar')).toHaveAttribute('aria-valuenow', String(2 * 1024 * 1024));
+
+      await page.getByTestId('artifacts-view-import-cancel').click();
+      await expect(progress).toHaveCount(0);
+      await expect(page.getByTestId('artifacts-view-empty')).toBeVisible();
+      await expect(page.getByText("Couldn't bring it in")).toHaveCount(0);
+      await page.evaluate(() => {
+        (window as unknown as { __mockArtifactImportToHost: null }).__mockArtifactImportToHost = null;
+      });
+    });
+
     // A file of a type nothing draws is taken, not refused: it opens as its own artifact.
     await page.getByTestId('artifacts-view-drop-zone').evaluate((zone) => {
       const transfer = new DataTransfer();

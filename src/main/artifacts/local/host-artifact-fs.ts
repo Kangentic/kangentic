@@ -169,7 +169,7 @@ export function hostArtifactFs(access: HostCommandAccess, hostProjectFolder: str
       guard(filePath);
       // A file already on the host is copied there, so no byte of it crosses the link.
       if (source.place === 'host') return copyHostFile(access, source.path, filePath, source.size, root);
-      return writeHostFileFrom(access, filePath, source.path, undefined, root);
+      return writeHostFileFrom(access, filePath, source.path, source.stop, root, source.onProgress);
     },
     async listDir(folderPath) {
       guard(folderPath);

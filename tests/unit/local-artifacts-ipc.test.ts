@@ -35,6 +35,7 @@ const { closeArtifactServer } = await import('../../src/main/artifacts/local/art
 const { runProjectMigrations } = await import('../../src/main/db/migrations');
 const { IPC } = await import('../../src/shared/ipc-channels');
 const { RefusalError } = await import('../../src/shared/refusal');
+const { withTaskLock } = await import('../../src/main/ipc/task-lifecycle-lock');
 
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
 import type { LocalArtifactsChangedEvent } from '../../src/shared/types';
@@ -241,6 +242,52 @@ describe('ARTIFACTS_URLS', () => {
     await expect(call(IPC.ARTIFACTS_URLS, TASK_ID, '../x', PROJECT_ID)).rejects.toBeInstanceOf(RefusalError);
     await expect(call(IPC.ARTIFACTS_URLS, TASK_ID, 'abcdef012345', 'no-such-project')).rejects.toBeInstanceOf(RefusalError);
     await expect(call(IPC.ARTIFACTS_URLS, MISSING_TASK_ID, 'abcdef012345', PROJECT_ID)).rejects.toBeInstanceOf(RefusalError);
+  });
+});
+
+describe('ARTIFACTS_IMPORT_FILE and its Cancel', () => {
+  const IMPORT_ID = '0b1d6f3e-5c2a-4f8e-9d7b-3a1c2e4f6a8b';
+
+  function droppedFile(): string {
+    const sourcePath = path.join(projectDirectory, 'dropped.txt');
+    fs.writeFileSync(sourcePath, 'a dropped file');
+    return sourcePath;
+  }
+
+  it('keeps nothing when the Cancel lands after the copy finished but before the artifact was made', async () => {
+    const sourcePath = droppedFile();
+    // Holding the task's lock parks the import between its copy and its commit,
+    // which is the window a Cancel after the last piece lands in.
+    let releaseLock!: () => void;
+    const lockHeld = new Promise<void>((resolve) => { releaseLock = resolve; });
+    let lockTaken!: () => void;
+    const taken = new Promise<void>((resolve) => { lockTaken = resolve; });
+    const holder = withTaskLock(TASK_ID, async () => { lockTaken(); await lockHeld; });
+    await taken;
+
+    const importing = call(IPC.ARTIFACTS_IMPORT_FILE, TASK_ID, { fileName: 'dropped.txt', sourcePath, importId: IMPORT_ID }, PROJECT_ID);
+    // Let the copy finish and the commit queue behind the held lock.
+    await vi.waitFor(async () => {
+      const stagingFolders = fs.readdirSync(path.join(projectDirectory, '.kangentic', 'artifacts', TASK_ID), { recursive: true }).map(String);
+      expect(stagingFolders.some((entry) => entry.endsWith('dropped.txt'))).toBe(true);
+    });
+    await call(IPC.ARTIFACTS_CANCEL_IMPORT, IMPORT_ID, PROJECT_ID);
+    releaseLock();
+    await holder;
+
+    await expect(importing).rejects.toThrow('Bringing the file in was canceled.');
+    await expect(importing).rejects.toBeInstanceOf(RefusalError);
+    expect(await store().list(TASK_ID)).toEqual([]);
+    const left = fs.readdirSync(path.join(projectDirectory, '.kangentic', 'artifacts', TASK_ID), { recursive: true }).map(String);
+    expect(left.filter((entry) => entry.endsWith('dropped.txt'))).toEqual([]);
+    expect(events).toEqual([]);
+  });
+
+  it('ignores a Cancel naming another project, so the import lands', async () => {
+    const sourcePath = droppedFile();
+    await call(IPC.ARTIFACTS_CANCEL_IMPORT, IMPORT_ID, 'another-project');
+    const artifact = await call(IPC.ARTIFACTS_IMPORT_FILE, TASK_ID, { fileName: 'dropped.txt', sourcePath, importId: IMPORT_ID }, PROJECT_ID) as { id: string };
+    expect((await store().list(TASK_ID)).map((entry) => entry.id)).toEqual([artifact.id]);
   });
 });
 

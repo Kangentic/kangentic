@@ -19,6 +19,7 @@
  */
 
 import { open } from 'node:fs/promises';
+import { RefusalError } from '../../shared/refusal';
 import type { HostCommandRequest, HostCommandResult } from './protocol/messages';
 import type { RemoteHostService } from './remote-host-service';
 
@@ -364,10 +365,14 @@ function transferId(): string {
 /** Where a write's chunks come from: a buffer in memory, or a file on this computer read a chunk at a time. */
 type ChunkSource = (offset: number, length: number) => Promise<Buffer>;
 
+/** After each chunk lands: the bytes written so far, and the file's size. */
+type ChunkProgress = (sentBytes: number, totalBytes: number) => void;
+
 /**
  * Write a file on the host, making its folders. Replaces a file already there, and leaves nothing behind on a failure.
  * `stop` ends it between chunks, which are the only points a caller can reach: one chunk's ask runs to its own bound.
- * `within` is a host folder a link may not lead the path out of.
+ * A stop reads as running out of time, unless its reason is a `RefusalError` (a person's Cancel), which is thrown as
+ * it is. `within` is a host folder a link may not lead the path out of.
  */
 export async function writeHostBytes(access: HostCommandAccess, hostPath: string, bytes: Buffer, stop?: AbortSignal, within?: string): Promise<void> {
   await writeHostChunks(access, hostPath, bytes.length, async (offset, length) => bytes.subarray(offset, offset + length), stop, within);
@@ -377,7 +382,7 @@ export async function writeHostBytes(access: HostCommandAccess, hostPath: string
  * Write a file on this computer to the host, holding one chunk in memory at a time, so a file of any size crosses.
  * A local file that changes size while it is sent fails, like a host read does.
  */
-export async function writeHostFileFrom(access: HostCommandAccess, hostPath: string, localPath: string, stop?: AbortSignal, within?: string): Promise<number> {
+export async function writeHostFileFrom(access: HostCommandAccess, hostPath: string, localPath: string, stop?: AbortSignal, within?: string, onProgress?: ChunkProgress): Promise<number> {
   const handle = await open(localPath, 'r');
   try {
     const size = (await handle.stat()).size;
@@ -386,29 +391,30 @@ export async function writeHostFileFrom(access: HostCommandAccess, hostPath: str
       const { bytesRead } = await handle.read(buffer, 0, length, offset);
       if (bytesRead !== length) throw new HostTransferError(`${localPath} changed while it was being sent.`);
       return buffer;
-    }, stop, within);
+    }, stop, within, onProgress);
     return size;
   } finally {
     await handle.close();
   }
 }
 
-async function writeHostChunks(access: HostCommandAccess, hostPath: string, total: number, chunkAt: ChunkSource, stop?: AbortSignal, within?: string): Promise<void> {
+async function writeHostChunks(access: HostCommandAccess, hostPath: string, total: number, chunkAt: ChunkSource, stop?: AbortSignal, within?: string, onProgress?: ChunkProgress): Promise<void> {
   const what = `write ${hostPath}`;
   const bound = within === undefined ? [] : [within];
-  const outOfTime = new HostTransferError(`Copying ${hostPath} ran out of time.`);
-  if (stop?.aborted) throw outOfTime;
+  const stopped = (): Error => (stop?.reason instanceof RefusalError ? stop.reason : new HostTransferError(`Copying ${hostPath} ran out of time.`));
+  if (stop?.aborted) throw stopped();
   const id = transferId();
   const size = String(total);
   try {
     let sent = 0;
     do {
-      if (stop?.aborted) throw outOfTime;
+      if (stop?.aborted) throw stopped();
       const chunk = await chunkAt(sent, Math.min(CHUNK_BYTES, total - sent));
       const step = sent === 0 ? 'first' : 'more';
       const lines = await ask(access, scriptRequest(WRITE_SCRIPT, [hostPath, id, step, size, ...bound], chunk.toString('base64')), what);
       if (lines.includes('refused')) throw refusal(hostPath, within);
       sent += chunk.length;
+      onProgress?.(sent, total);
     } while (sent < total);
     const lines = await ask(access, scriptRequest(WRITE_SCRIPT, [hostPath, id, 'finish', size, ...bound]), what);
     if (lines.includes('refused')) throw refusal(hostPath, within);

@@ -31,6 +31,10 @@ export interface ArtifactCopySource {
   place: ValueLocation;
   path: string;
   size: number;
+  /** Ends the copy; a copy to a host stops between pieces and throws the signal's reason. */
+  stop?: AbortSignal;
+  /** Bytes across so far, after each piece a copy sends to a host. A copy on one machine reports none. */
+  onProgress?: (sentBytes: number, totalBytes: number) => void;
 }
 
 /** A file opened for reads of any span, so a large one is served a piece at a time. */
@@ -272,6 +276,8 @@ export function localArtifactFs(projectPath: string): ArtifactFs {
     },
     async copyIn(filePath, source) {
       if (source.place !== 'local') throw new Error('A file on a host cannot be copied into a project on this computer.');
+      // The system's copy cannot be stopped partway, so a stop is read only before it starts.
+      source.stop?.throwIfAborted();
       let written = 0;
       await writeThroughStaging(filePath, async (staging) => {
         // The system's own copy: no bytes pass through this process, and a file system
