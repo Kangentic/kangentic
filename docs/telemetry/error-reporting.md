@@ -618,7 +618,7 @@ in one Sentry org, one triage surface.
   message is `Handled <source> failure: <ErrorName>` over the original frames (`pathFreeCopy`),
   never `error.message`, a runtime error's included: V8 quotes the property it could not read and
   Node's `ERR_INVALID_ARG_*` quotes the value it got, either of which can be a title. Tags are `source`,
-  `error_name`, `errno`, `syscall`, `git_cause`, `az_server_code` and the `paste_*` facts when the error carries them, and the chokepoint's own short enums.
+  `error_name`, `errno`, `syscall`, `git_cause`, `git_subcommand`, `az_server_code` and the `paste_*` facts when the error carries them, and the chokepoint's own short enums.
   `git_cause` is what a failed git command refused on (below, with the launch report's worktree
   causes), and it is part of the latch key, because every git failure throws from one line.
   `az_server_code` is the Azure DevOps server code (`TF51005`) that refused an az call on the
@@ -982,7 +982,11 @@ in one Sentry org, one triage surface.
       connection a project delete closed under the read (`isClosedConnectionError`, Sentry
       DESKTOP-64). Every failed read,
       skipped or reported, writes git's first fatal line (or the error's name and code) to the
-      local log under `[GIT_STATS]`, which is not a Sentry breadcrumb.
+      local log under `[GIT_STATS]`, which is not a Sentry breadcrumb. A reported read carries
+      `git_subcommand`, since the read runs `status`, `diff`, `merge-base` and more, and Sentry
+      DESKTOP-5N's `git_cause=other` could not say which one refused. A cause git names that is
+      not a gone folder (`other` included) is never skipped: it is the only sign of a refusal
+      nothing names yet.
     - `handoff`: `handoff_record`, `handoff_prepare`, `handoff_start`, `handoff_finalize`
     - `mcp_watch`: `connection_check`, `session_start_check`
     - `monitor`: `snapshot_fetch`, `snapshot_push`
@@ -2354,7 +2358,9 @@ in one Sentry org, one triage surface.
   the repository no longer holds), `broken_ref` (a ref that names an object the repository does
   not hold, which fails a read that parses every listed ref's object, Sentry DESKTOP-6B),
   `not_a_repository`, `broken_gitfile` (a worktree's `.git`
-  file that is empty or names no folder), `dubious_ownership`, `ref_lock`,
+  file that is empty or names no folder), `newer_repository_format` (a repository a newer git
+  wrote: `fatal: unknown repository extension found:` for an `extensions.*` key this git does not
+  know, or `fatal: Expected git repo version <= 1, found 2`), `dubious_ownership`, `ref_lock`,
   `index_lock`, `corrupt_index`, `permission`, `no_space`, or `other`. It is read from git's
   stderr only, since a failed `show` can print file text first, and
   `tests/unit/git-failure-cause-real-git.test.ts` produces each phrase but the full disk.
@@ -2391,6 +2397,23 @@ in one Sentry org, one triage surface.
   exits 129, so `not_a_repository` also matches the `warning: Not a git repository. Use
   --no-index` line and the `usage: git diff --no-index` line. Kangentic
   never runs `git diff --no-index` itself. One git runner is not named this way yet:
+  Every `GitCommandError` also carries `gitSubcommand`, which a report sends as `git_subcommand`:
+  the first word of the command after git's global options (`-C`, `-c`, `--git-dir` and the rest
+  that take a value), read against a fixed list of the commands Kangentic runs (`status`, `diff`,
+  `merge-base`, `rev-parse`, `worktree` and so on), else `other`, or `unknown` for an error built
+  without its arguments. It is in the chokepoint latch key beside `git_cause`, since every git
+  failure throws from one line.
+
+  Sentry DESKTOP-5N, a churn read's `git status` that exited 128 with `git_cause=other`, was
+  probed with the churn read's exact arguments in a linked worktree on git 2.51.0 (the same test
+  file): a worktree whose admin folder under `.git/worktrees/` is gone, and a `.git` file naming a
+  folder that is not a repository, both read `not_a_repository` (`fatal: not a git repository:`);
+  an index with a required extension this git does not know reads `corrupt_index` (`error: index
+  uses <ext> extension, which we do not understand`, then `fatal: index file corrupt`); an index
+  entry whose blob is gone does not fail `git status` at all, which compares hashes and never
+  reads the blob; and only the newer repository format read `other`, which is now its own cause.
+  The incident's line may be none of these, so the next event's `git_subcommand` and `git_cause`
+  are what settle it.
   `spawnWithAbort` (fetch, prune, `branch -D`). Blame, the branch summary, the commit graph and
   file history read through `gitAt` now, so their failures are `GitCommandError`s too. No preflight report sends an error's message: the event is the stage's
   built error (`Agent launch failed: preflight (<cause>)`) carrying the original's frames, with

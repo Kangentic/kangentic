@@ -1414,9 +1414,8 @@ msgid "For a failed automation, its trigger and, for a pasted message, fixed cod
 msgstr "失败的自动化的触发方式；对于粘贴的消息，还包括描述粘贴所见情况的固定代码，以及之后输出的大小范围（绝不包含输出内容）"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
-#, fuzzy
-msgid "For a failed git step, fixed codes for what git refused and the reason the system gave (never git's own text)"
-msgstr "失败的 git 步骤中，表示 git 拒绝了什么及系统给出的原因的固定代码（绝不包含 git 原文）"
+msgid "For a failed git step, fixed codes for which git command failed, what git refused and the reason the system gave (never git's own text)"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 msgid "For a handled error, its type, a fixed failure code and, for an interface crash, the names of the components it was in (never the error's own text)"

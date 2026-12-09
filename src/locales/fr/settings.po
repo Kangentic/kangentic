@@ -1650,9 +1650,8 @@ msgid "For a failed automation, its trigger and, for a pasted message, fixed cod
 msgstr "Pour une automatisation en échec, son déclencheur et, pour un message collé, des codes fixes sur ce que le collage a observé et une plage de taille pour la sortie qui a suivi (jamais la sortie elle-même)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
-#, fuzzy
-msgid "For a failed git step, fixed codes for what git refused and the reason the system gave (never git's own text)"
-msgstr "Pour une étape git en échec, des codes fixes indiquant ce que git a refusé et la raison donnée par le système (jamais le texte de git lui-même)"
+msgid "For a failed git step, fixed codes for which git command failed, what git refused and the reason the system gave (never git's own text)"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy

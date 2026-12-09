@@ -439,6 +439,27 @@ describe('createChokepointReporter', () => {
     expect(tags).toMatchObject({ channel: 'task:move', ran_for: '<1s', source: 'ipc_handler' });
   });
 
+  // Sentry DESKTOP-5N: every git failure throws from one line, so a churn read's
+  // `status` refusal must not hide behind a `diff` one with the same cause.
+  it('keys a git failure by the command that refused, and sends it as a fixed word only', () => {
+    const reporter = createChokepointReporter('git_stats');
+    const gitFailure = (gitSubcommand: string): Error => Object.assign(new Error('fatal: acme-billing'), { gitCause: 'other', gitSubcommand });
+    expect(reporter.report(gitFailure('status'))).toBe(true);
+    expect(reporter.report(gitFailure('diff'))).toBe(true);
+    expect(reporter.report(gitFailure('status'))).toBe(false);
+
+    sendHandledFailure('git_stats', new Error('wrapped', { cause: gitFailure('merge-base') }));
+    sendHandledFailure('git_stats', Object.assign(new Error('x'), { gitSubcommand: 'status acme-billing' }));
+    // Another error's `subcommand` (a CLI parser's, say) is not git's and never rides the tag.
+    sendHandledFailure('git_stats', Object.assign(new Error('y'), { subcommand: 'status' }));
+    const tagsOf = (call: number): Record<string, string> => reportHandledError.mock.calls[call][1] as Record<string, string>;
+    expect(tagsOf(0).git_subcommand).toBe('status');
+    expect(tagsOf(1).git_subcommand).toBe('diff');
+    expect(tagsOf(2).git_subcommand).toBe('merge-base');
+    expect(tagsOf(3)).not.toHaveProperty('git_subcommand');
+    expect(tagsOf(4)).not.toHaveProperty('git_subcommand');
+  });
+
   it.each([
     [0, '<1s'], [999, '<1s'], [1_000, '1-5s'], [4_999, '1-5s'], [5_000, '5-30s'], [29_999, '5-30s'], [30_000, '30s+'],
   ])('buckets a call that ran %i ms as %s', (elapsedMs, bucket) => {

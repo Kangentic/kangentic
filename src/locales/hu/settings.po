@@ -1650,9 +1650,8 @@ msgid "For a failed automation, its trigger and, for a pasted message, fixed cod
 msgstr "Sikertelen automatizálásnál annak indítója, beillesztett üzenetnél pedig rögzített kódok arról, mit észlelt a beillesztés, valamint az utána érkező kimenet mérettartománya (soha nem maga a kimenet)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
-#, fuzzy
-msgid "For a failed git step, fixed codes for what git refused and the reason the system gave (never git's own text)"
-msgstr "Sikertelen git-lépésnél rögzített kódok arról, mit utasított el a git, és milyen okot adott meg a rendszer (soha nem a git saját szövege)"
+msgid "For a failed git step, fixed codes for which git command failed, what git refused and the reason the system gave (never git's own text)"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
