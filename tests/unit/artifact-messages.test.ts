@@ -148,8 +148,10 @@ describe('originalFromFile', () => {
     expect(image.files[0].path).toBe('evil.png');
   });
 
-  it('refuses what it cannot show', () => {
-    expect(() => originalFromFile('notes.docx', base64('doc'))).toThrow('Drop an image, a PDF or an HTML page.');
+  it('takes a file of any type, and refuses only an empty one', () => {
+    const unknown = originalFromFile('archive.zip', Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x00, 0x00]).toString('base64'));
+    expect(unknown.kind).toBe('file');
+    expect(unknown.files.map((file) => file.path)).toEqual(['archive.zip', 'index.html']);
     expect(() => originalFromFile('empty.png', '')).toThrow('That file is empty.');
   });
 });

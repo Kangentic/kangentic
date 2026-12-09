@@ -376,7 +376,7 @@ function ArtifactsOverview({ task, projectId, showing, artifacts, failed, newCan
           data-drag-over={dragOver ? 'true' : undefined}
         >
           {bringing ? <Loader2 size={18} className="animate-spin text-fg-muted" aria-hidden="true" /> : <FileUp size={18} className="text-fg-muted" aria-hidden="true" />}
-          <p className="text-xs text-fg-tertiary"><Trans>Drop an image, a PDF or a page</Trans></p>
+          <p className="text-xs text-fg-tertiary"><Trans>Drop any file</Trans></p>
         </div>
         <form
           className="flex w-full max-w-md items-center gap-2"

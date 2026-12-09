@@ -1,0 +1,253 @@
+/**
+ * Any file as an artifact's Original, or as a version an agent saves (#1370
+ * [42]). No file is refused: each comes back as the file itself, kept as it was
+ * given, plus an `index.html` the viewer opens. A picture, a PDF, a video or a
+ * sound plays in that page; Markdown is drawn, text and code are shown as text,
+ * CSV and TSV as a table; anything else is a card with its kind and size.
+ *
+ * Pure: no Electron, no network. The file drop and `kangentic_artifact_save`
+ * both come through `convertFile`, so the two never treat a type differently.
+ */
+
+import path from 'node:path';
+import { micromark } from 'micromark';
+import { gfm, gfmHtml } from 'micromark-extension-gfm';
+import { CANVAS_MANIFEST_FILE, PAGE_ENTRY_FILE } from '../../../shared/canvas-manifest';
+import type { LocalArtifactOriginalKind } from '../../../shared/types';
+import type { ArtifactFileInput } from './local-artifact-store';
+
+export interface ConvertedFile {
+  kind: LocalArtifactOriginalKind;
+  /** The file as given first, then the page the viewer opens. One entry when the file is the page. */
+  files: ArtifactFileInput[];
+}
+
+const IMAGE_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.avif', '.bmp', '.ico', '.jxl']);
+const VIDEO_EXTENSIONS = new Set(['.mp4', '.m4v', '.webm', '.mov', '.ogv']);
+const AUDIO_EXTENSIONS = new Set(['.mp3', '.m4a', '.aac', '.wav', '.flac', '.ogg', '.oga', '.opus']);
+const MARKDOWN_EXTENSIONS = new Set(['.md', '.markdown', '.mdown', '.mkd']);
+
+/** Rows of a CSV or TSV drawn as a table. The file itself keeps every row. */
+export const MAX_TABLE_ROWS = 2_000;
+const MAX_TABLE_COLUMNS = 200;
+/** Characters of text drawn on the page. The file itself keeps all of it. */
+export const MAX_TEXT_CHARACTERS = 2_000_000;
+/** Bytes looked at for a NUL, the mark of a binary file. */
+const BINARY_SNIFF_BYTES = 8_000;
+
+export function escapeHtml(value: string): string {
+  return value.replace(/[&<>"]/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[character] ?? character);
+}
+
+/** A plain file name for a version or `original/`: no folders, no characters a path would trip on. */
+export function safeFileName(fileName: string, fallback: string): string {
+  const base = path.basename(fileName.replace(/\\/g, '/')).replace(/[^A-Za-z0-9._ -]/g, '_').replace(/^\.+/, '').trim();
+  return base.length > 0 && base.length <= 120 ? base : fallback;
+}
+
+const PAGE_STYLE = [
+  'html,body{margin:0;background:#fff;color:#1f2328}',
+  'body{font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}',
+  '.center{display:flex;justify-content:center}',
+  'img,video{max-width:100%;height:auto;display:block}',
+  'embed{width:100%;height:100vh;border:0}',
+  'audio{width:min(560px,100%);margin:48px auto;display:block}',
+  '.link{padding:48px;color:#333}',
+  '.text{margin:0;padding:24px;font:13px/1.5 ui-monospace,"Cascadia Code",Consolas,monospace;white-space:pre-wrap;word-break:break-word;tab-size:4}',
+  '.doc{max-width:860px;margin:0 auto;padding:32px 40px}',
+  '.doc pre{background:#f6f8fa;padding:12px;border-radius:6px;overflow:auto}',
+  '.doc code{font-family:ui-monospace,"Cascadia Code",Consolas,monospace;font-size:90%}',
+  '.doc table,.grid{border-collapse:collapse}',
+  '.doc th,.doc td,.grid th,.grid td{border:1px solid #d0d7de;padding:4px 10px;text-align:left;vertical-align:top}',
+  '.doc img{max-width:100%}',
+  '.grid{margin:16px;font-size:13px}',
+  '.grid th{background:#f6f8fa;font-weight:600}',
+  '.more{padding:0 16px 16px;color:#656d76;font-size:12px}',
+  '.card{margin:64px auto;width:min(360px,calc(100% - 32px));display:flex;gap:16px;align-items:center;padding:20px;border:1px solid #d0d7de;border-radius:10px}',
+  '.sheet{flex:none;width:48px;height:60px;border:2px solid #8c959f;border-radius:4px;display:flex;align-items:flex-end;justify-content:center;padding-bottom:6px;box-sizing:border-box;font:600 10px/1 system-ui,sans-serif;color:#57606a;text-transform:uppercase}',
+  '.facts{min-width:0}',
+  '.name{font-weight:600;overflow-wrap:anywhere}',
+  '.size{color:#656d76;font-size:12px}',
+  '[hidden]{display:none!important}',
+].join('');
+
+/** The page the viewer opens for a file: one document, styled here, with no request off the artifact's own folder. */
+export function wrapperPage(title: string, body: string): Buffer {
+  return Buffer.from([
+    '<!doctype html>',
+    '<html><head><meta charset="utf-8">',
+    `<title>${escapeHtml(title)}</title>`,
+    `<style>${PAGE_STYLE}</style>`,
+    '</head><body>',
+    body,
+    '</body></html>',
+    '',
+  ].join('\n'), 'utf8');
+}
+
+export function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ['KB', 'MB', 'GB'];
+  let value = bytes / 1024;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  return `${value >= 10 ? Math.round(value) : value.toFixed(1)} ${units[unit]}`;
+}
+
+/** The card for a file nothing here can draw: its type, name and size. No words, so it reads the same in every language. */
+function fileCard(fileName: string, bytes: number, hidden = false): string {
+  const extension = path.extname(fileName).slice(1, 6) || 'file';
+  return [
+    `<div class="card" id="file-card"${hidden ? ' hidden' : ''}>`,
+    `<div class="sheet">${escapeHtml(extension)}</div>`,
+    '<div class="facts">',
+    `<div class="name">${escapeHtml(fileName)}</div>`,
+    `<div class="size">${formatFileSize(bytes)}</div>`,
+    '</div></div>',
+  ].join('');
+}
+
+/** An element the browser may not be able to play (a JPEG XL, an HEVC video): on error the card shows in its place. */
+function playable(element: string, fileName: string, bytes: number): string {
+  return `${element}${fileCard(fileName, bytes, true)}`;
+}
+
+const SHOW_CARD = 'this.remove();document.getElementById(\'file-card\').hidden=false';
+
+/** Text when the bytes are UTF-8 with no NUL near the start, else null. */
+export function decodeText(bytes: Buffer): string | null {
+  if (bytes.subarray(0, BINARY_SNIFF_BYTES).includes(0)) return null;
+  try {
+    const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
+  } catch {
+    // report-ok: bytes that are not UTF-8 are a binary file, which gets the card
+    return null;
+  }
+}
+
+/** RFC 4180 rows: quoted fields may hold the separator, quotes doubled, and line breaks. */
+export function parseDelimited(text: string, separator: string, maxRows: number): { rows: string[][]; complete: boolean } {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = '';
+  let quoted = false;
+  let index = 0;
+  while (index < text.length) {
+    const character = text[index];
+    if (quoted) {
+      if (character === '"' && text[index + 1] === '"') {
+        field += '"';
+        index += 2;
+        continue;
+      }
+      if (character === '"') quoted = false;
+      else field += character;
+      index += 1;
+      continue;
+    }
+    if (character === '"' && field === '') {
+      quoted = true;
+    } else if (character === separator) {
+      row.push(field);
+      field = '';
+    } else if (character === '\n' || character === '\r') {
+      if (character === '\r' && text[index + 1] === '\n') index += 1;
+      row.push(field);
+      rows.push(row);
+      row = [];
+      field = '';
+      if (rows.length >= maxRows) return { rows, complete: index + 1 >= text.length };
+    } else {
+      field += character;
+    }
+    index += 1;
+  }
+  if (field !== '' || row.length > 0) {
+    row.push(field);
+    rows.push(row);
+  }
+  return { rows, complete: true };
+}
+
+function tableBody(text: string, separator: string): string {
+  const { rows, complete } = parseDelimited(text, separator, MAX_TABLE_ROWS);
+  if (rows.length === 0) return '<pre class="text"></pre>';
+  const cells = (row: string[], tag: 'th' | 'td') => row.slice(0, MAX_TABLE_COLUMNS).map((cell) => `<${tag}>${escapeHtml(cell)}</${tag}>`).join('');
+  const [header, ...body] = rows;
+  const html = [
+    '<table class="grid">',
+    `<thead><tr>${cells(header, 'th')}</tr></thead>`,
+    '<tbody>',
+    ...body.map((row) => `<tr>${cells(row, 'td')}</tr>`),
+    '</tbody></table>',
+  ];
+  // A cut table says where it stopped, in numbers only.
+  if (!complete) html.push(`<div class="more">1 - ${MAX_TABLE_ROWS.toLocaleString('en-US')} …</div>`);
+  return html.join('\n');
+}
+
+function textBody(text: string, extension: string): string {
+  let shown = text;
+  if (extension === '.json') {
+    try {
+      shown = JSON.stringify(JSON.parse(text), null, 2);
+    } catch {
+      // report-ok: JSON that does not parse is shown as it was written
+    }
+  }
+  const cut = shown.length > MAX_TEXT_CHARACTERS;
+  return `<pre class="text">${escapeHtml(cut ? shown.slice(0, MAX_TEXT_CHARACTERS) : shown)}</pre>${cut ? '<div class="more">…</div>' : ''}`;
+}
+
+function markdownBody(text: string): string {
+  // Raw HTML in the file is shown as text, and links with a script protocol are dropped (micromark's defaults).
+  return `<article class="doc">${micromark(text, { extensions: [gfm()], htmlExtensions: [gfmHtml()] })}</article>`;
+}
+
+/** The name the file keeps beside the page: never the page's own name or a canvas manifest's. */
+function keptName(fileName: string, extension: string): string {
+  const name = safeFileName(fileName, `original${extension || '.bin'}`);
+  return name === PAGE_ENTRY_FILE || name === CANVAS_MANIFEST_FILE ? `original-${name}` : name;
+}
+
+/**
+ * Any file as what the viewer opens. HTML is the page itself; every other file
+ * is kept as given, with a page that shows it.
+ */
+export function convertFile(fileName: string, bytes: Buffer): ConvertedFile {
+  const extension = path.extname(fileName).toLowerCase();
+  const title = path.basename(fileName);
+  if (extension === '.html' || extension === '.htm') {
+    return { kind: 'web', files: [{ path: PAGE_ENTRY_FILE, bytes }] };
+  }
+  const kept = keptName(fileName, extension);
+  const source = encodeURI(kept);
+  const page = (kind: LocalArtifactOriginalKind, body: string): ConvertedFile => ({
+    kind,
+    files: [{ path: kept, bytes }, { path: PAGE_ENTRY_FILE, bytes: wrapperPage(title, body) }],
+  });
+
+  if (extension === '.pdf') return page('pdf', `<embed src="${source}" type="application/pdf">`);
+  if (IMAGE_EXTENSIONS.has(extension)) {
+    return page('image', `<div class="center">${playable(`<img src="${source}" alt="" onerror="${SHOW_CARD}">`, title, bytes.length)}</div>`);
+  }
+  if (VIDEO_EXTENSIONS.has(extension)) {
+    return page('video', playable(`<video src="${source}" controls preload="metadata" onerror="${SHOW_CARD}"></video>`, title, bytes.length));
+  }
+  if (AUDIO_EXTENSIONS.has(extension)) {
+    return page('audio', playable(`<audio src="${source}" controls preload="metadata" onerror="${SHOW_CARD}"></audio>`, title, bytes.length));
+  }
+
+  const text = decodeText(bytes);
+  if (text !== null) {
+    if (MARKDOWN_EXTENSIONS.has(extension)) return page('text', markdownBody(text));
+    if (extension === '.csv') return page('text', tableBody(text, ','));
+    if (extension === '.tsv' || extension === '.tab') return page('text', tableBody(text, '\t'));
+    return page('text', textBody(text, extension));
+  }
+  return page('file', fileCard(title, bytes.length));
+}

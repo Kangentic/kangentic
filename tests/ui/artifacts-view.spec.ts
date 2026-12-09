@@ -129,6 +129,16 @@ test.describe('Artifacts view', () => {
     await expect(page.getByTestId('task-detail-body-slot')).not.toHaveAttribute('inert', '');
     await page.getByTestId('artifacts-view-full').click();
     await expect(page.getByTestId('artifacts-view')).toHaveAttribute('data-layout', 'full');
+
+    // A file of a type nothing draws is taken, not refused: it opens as its own artifact.
+    await page.getByTestId('artifacts-view-drop-zone').evaluate((zone) => {
+      const transfer = new DataTransfer();
+      transfer.items.add(new File([new Uint8Array([0x50, 0x4b, 0x03, 0x04])], 'Release bundle.zip'));
+      zone.dispatchEvent(new DragEvent('drop', { dataTransfer: transfer, bubbles: true, cancelable: true }));
+    });
+    await expect(page.getByTestId('artifacts-view-empty')).toHaveCount(0);
+    await expect(page.getByTestId('artifacts-view-name')).toContainText('Release bundle');
+    await expect(page.getByText("Couldn't bring it in")).toHaveCount(0);
   });
 
   test('the first open shows the intro card once, and Escape puts it away for good', async () => {

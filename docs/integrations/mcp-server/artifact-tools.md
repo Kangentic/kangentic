@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: Artifact tools
-description: "MCP tools for local artifacts: kangentic_artifact_save writes an HTML page or a canvas.json canvas as a new immutable version under the project's .kangentic/artifacts folder (on the host for an SSH project), and kangentic_artifact_list and kangentic_artifact_read name its versions and the folder they are in."
+description: "MCP tools for local artifacts: kangentic_artifact_save writes an HTML page, any single file, or a canvas.json canvas as a new immutable version under the project's .kangentic/artifacts folder (on the host for an SSH project), and kangentic_artifact_list and kangentic_artifact_read name its versions and the folder they are in."
 tags: [mcp, artifacts, canvas]
 sources:
   - resource: src/main/agent/mcp-http/artifact-tools.ts
@@ -42,12 +42,27 @@ Save a page or a canvas as a new version.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `path` | string | Yes | Absolute path where the agent runs: an `.html` file, or a folder holding a `canvas.json` or an `index.html` |
+| `path` | string | Yes | Absolute path where the agent runs: an `.html` file, one file of any other type, or a folder holding a `canvas.json` or an `index.html` |
 | `name` | string | For a new artifact | A few words a person reads on the card. Renames an existing artifact when given |
 | `artifactId` | string | No | The artifact to save the next version of. Omit to make a new one |
 | `taskId` | string | No | Task id or `#number`. Defaults to the caller's own task |
 
-A single `.html` file is saved as the page's `index.html`. A folder is copied whole, skipping
+A single `.html` file is saved as the page's `index.html`. A single file of any other type is kept
+as it is, beside an `index.html` that shows it, the same way a file dropped on the Artifacts view
+becomes an Original (`src/main/artifacts/local/file-originals.ts`):
+
+| File | Shown as |
+|------|----------|
+| PDF | The PDF viewer |
+| PNG, JPEG, GIF, WebP, AVIF, SVG, BMP, ICO, JPEG XL | The picture |
+| MP4, M4V, WebM, MOV, OGV | A video player that seeks (the server answers range requests) |
+| MP3, M4A, AAC, WAV, FLAC, Ogg, Opus | An audio player |
+| Markdown | Drawn with GitHub tables, task lists and footnotes. Raw HTML in it shows as text |
+| CSV, TSV | A table of its first 2,000 rows |
+| Any other UTF-8 text (code, JSON, YAML, logs) | Text. JSON is indented |
+| Anything else, or a picture or video the app cannot decode | A card with its type, name and size |
+
+A folder is copied whole, skipping
 links and any `.git`, `node_modules` or `.kangentic` folder in it. A folder with a `canvas.json`
 is a canvas:
 
