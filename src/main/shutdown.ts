@@ -16,6 +16,7 @@ import { stopAccounts } from './ipc/handlers/accounts';
 import { recordAbandonedLaunches } from './pty/abandoned-launches';
 import { quitByNoted } from './quit-cause';
 import { hostOfRecord } from './remote/record-host';
+import { HARD_SHUTDOWN_DEADLINE_MS } from './shutdown-deadline';
 import type { SessionManager } from './pty/session-manager';
 import type { PtyKillReport } from './pty/shutdown/session-shutdown';
 import type { BoardConfigManager } from './config/board-config-manager';
@@ -53,8 +54,6 @@ interface ShutdownDependencies {
   /** Where a launch a person quit on waits for the next launch to report it. */
   abandonedLaunchesFilePath: string;
 }
-
-const HARD_SHUTDOWN_DEADLINE_MS = 6000;
 
 /**
  * Run one best-effort cleanup step inside syncShutdownCleanup.
@@ -328,6 +327,8 @@ function logActiveHandlesAtShutdown(): void {
  * Start the hard failsafe timer. If Electron's normal shutdown hangs (e.g.
  * GPU process won't terminate), this guarantees process termination. On Windows,
  * uses taskkill /T to kill the entire process tree including Chromium children.
+ * On macOS and Linux it SIGKILLs main's process group, and main itself when main
+ * leads no group, so the `process.exit(1)` after it is never what ends the run.
  *
  * `onFired` runs right before the kill, synchronously, so the caller can leave
  * a record that this run ended by force rather than cleanly (the run-uptime
@@ -359,7 +360,23 @@ export function startHardShutdownFailsafe(onFired?: () => void): void {
       try {
         process.kill(-process.pid, 'SIGKILL');
       } catch {
-        // Process may already be dying
+        // report-ok: nothing can be sent this late in a quit, and any failure of
+        // the group kill falls through to a kill of main itself. The usual one
+        // is ESRCH: main leads no process group (a launcher that never called
+        // setpgid), so the group kill reached nobody, main included. Main has
+        // to die here because the process.exit below runs Electron's teardown,
+        // where a GPU relaunch that fails makes Chromium crash the browser on
+        // purpose (Sentry DESKTOP-W on 0.71.0, a dump whose run had recorded
+        // `failsafe`). The pty host was already told to
+        // shut down inside the before-quit drain, well before this deadline.
+        // Chromium's helpers end themselves once main is gone: the zygote
+        // `_exit`s on EOF from the browser, and a child process terminates on
+        // an IPC channel error (zygote_linux.cc, child_thread_impl.cc).
+        try {
+          process.kill(process.pid, 'SIGKILL');
+        } catch {
+          // report-ok: nothing can report from here; process.exit below is the last resort.
+        }
       }
     }
     process.exit(1);

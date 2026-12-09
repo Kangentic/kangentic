@@ -363,7 +363,7 @@ export const UNREPORTED_CATCH_SITES: Readonly<Record<string, number>> = {
   'src/main/shared/process-liveness.ts': 1,
   'src/main/shared/project-roots.ts': 3,
   'src/main/shell-env.ts': 1,
-  'src/main/shutdown.ts': 7,
+  'src/main/shutdown.ts': 6,
   'src/main/stop-script/held-off-stops.ts': 1,
   'src/main/stop-script/parked-stop-service.ts': 2,
   'src/main/stop-script/terminal-stop.ts': 1,

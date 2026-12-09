@@ -138,31 +138,41 @@ function isScreenshotTimeout(error: unknown): error is ScreenshotTimeoutShape {
  * A capture the computer stopped, so it is counted and never sent to Sentry
  * (decision 44 says what was measured). The agent still gets the error's own
  * answer. `cpu_limited` names its cause there. `not_scheduled` is a timeout
- * the OS did not run the work for. Either the hold was armed with the app in
- * the background and main's activity held (`armedCaptureInBackground`), or the
- * pty host's own watchdog says the OS did not run it, which is known only once
- * the host runs again, after the agent has its answer.
+ * the OS did not run the work for. Either the capture was an armed hold or a
+ * lane, with the app in the background and main's activity held
+ * (`neededFrameWhileMacOsTreatedAppAsBackground`), or the pty host's own watchdog
+ * says the OS did not run it, which is known only once the host runs again,
+ * after the agent has its answer.
  */
 type UnavailableCaptureShape = 'cpu_limited' | 'not_scheduled';
 
-function unavailableCaptureShape(error: unknown): UnavailableCaptureShape | null {
+function unavailableCaptureShape(error: unknown, surface: CaptureSurfaceTag): UnavailableCaptureShape | null {
   if (!isScreenshotTimeout(error)) return null;
   if (isCpuLimitedTimeout(error.hostState, error.cpuSpeedLimit)) return 'cpu_limited';
-  if (armedCaptureInBackground(error)) return 'not_scheduled';
+  if (neededFrameWhileMacOsTreatedAppAsBackground(error, surface)) return 'not_scheduled';
   return null;
 }
 
 /**
- * An armed hold in a background app whose main holds its App Nap activity,
- * which only macOS sets, whatever either side of the hold read. A settled side
- * says that renderer ran, not that the compositor drew a frame while macOS
- * treated the app as background. One hidden Mac sent every 0.70.0 shape of
- * Sentry DESKTOP-46: neither side settled, both, and only the host (decision
- * 44). A focused app and an unarmed hold (a host hidden outright, a lane) are
+ * A capture that needed a frame drawn while the app was in the background and
+ * its main held the App Nap activity, which only macOS sets. Two shapes:
+ *
+ * - An armed hold, whatever either side of it read. A settled side says that
+ *   renderer ran, not that the compositor drew a frame while macOS treated the
+ *   app as background. One hidden Mac sent every 0.70.0 shape of Sentry
+ *   DESKTOP-46: neither side settled, both, and only the host (decision 44).
+ * - A lane. Its offscreen window has no host and is never minimized, so its
+ *   hold is always `no_host` and the armed test above can never see it. The
+ *   same reasoning holds: nothing says its compositor drew in that state. The
+ *   one macOS lane event (0.71.0) came from an app in the background with the
+ *   activity held. Lane rendering was measured on Electron 41, on Windows, in
+ *   front, and never on a Mac behind.
+ *
+ * A focused app, an app holding no activity, and a host hidden outright are
  * not counted here: only a pty host gap line counts them.
  */
-function armedCaptureInBackground(error: ScreenshotTimeoutShape): boolean {
-  return error.hold === 'armed' && appMayBeDescheduled();
+function neededFrameWhileMacOsTreatedAppAsBackground(error: ScreenshotTimeoutShape, surface: CaptureSurfaceTag): boolean {
+  return (error.hold === 'armed' || surface === 'lane') && appMayBeDescheduled();
 }
 
 /**
@@ -180,13 +190,14 @@ function countUnavailableCapture(shape: UnavailableCaptureShape, surface: Captur
 }
 
 /**
- * How long an unarmed capture timeout waits for the pty host's watchdog before
- * it is reported, with the app in the background and its App Nap activity held.
- * An armed one there is counted at once (`armedCaptureInBackground`), so this
- * covers a host hidden outright and a lane. A descheduled host writes its
- * `process not scheduled` line only once the OS runs it again, which can be
- * well after the 5 s capture bound: the Mac that sent DESKTOP-46's first macOS
- * event lost 4 to 15 s at a time. The agent's answer does not wait for it.
+ * How long a capture timeout from a host hidden outright waits for the pty
+ * host's watchdog before it is reported, with the app in the background and its
+ * App Nap activity held. An armed hold and a lane there are counted at once
+ * (`neededFrameWhileMacOsTreatedAppAsBackground`), so nothing else waits. A
+ * descheduled host writes its `process not scheduled` line only once the OS
+ * runs it again, which can be well after the 5 s capture bound: the Mac that
+ * sent DESKTOP-46's first macOS event lost 4 to 15 s at a time. The agent's
+ * answer does not wait for it.
  */
 export const CAPTURE_HOST_GAP_WAIT_MS = 15_000;
 const CAPTURE_HOST_GAP_POLL_MS = 1_000;
@@ -217,13 +228,13 @@ function reportDriverError(
  * Count or report a driver error the agent already has its answer for. A
  * capture timeout with a host gap inside its window is counted as
  * `not_scheduled`. With none yet, in the background with the activity held,
- * which only an unarmed hold reaches here, it waits up to
+ * which only a host hidden outright reaches here, it waits up to
  * `CAPTURE_HOST_GAP_WAIT_MS` for the host's line before it reports. Every
  * capture timeout's report says `host_gap`.
  */
 function routeDriverError(error: unknown, capability: BrowserCapability, entry: BrowserPaneEntry): void {
   const surface = captureSurfaceTag(entry);
-  const unavailableShape = unavailableCaptureShape(error);
+  const unavailableShape = unavailableCaptureShape(error, surface);
   if (unavailableShape) {
     countUnavailableCapture(unavailableShape, surface);
     return;

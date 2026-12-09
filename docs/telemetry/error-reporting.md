@@ -15,6 +15,7 @@ sources:
   - resource: src/main/config/write-failure-notice.ts
   - resource: src/main/config/data-dir-failure.ts
   - resource: src/main/analytics/native-crash-event.ts
+  - resource: src/main/shutdown-deadline.ts
   - resource: src/main/diagnostics/host-memory.ts
   - resource: src/main/diagnostics/descriptor-table.ts
   - resource: src/main/diagnostics/sqlite-busy-holders.ts
@@ -397,6 +398,15 @@ in one Sentry org, one triage surface.
   - **What it costs.** The first quit-time fatal after the change opened a new issue with the same
     `HandleFatal` title, DESKTOP-72. That issue is the quit-time half; DESKTOP-W from then on is
     the mid-run one. Existing events keep their grouping.
+  - **A quit the failsafe ended.** DESKTOP-W's 0.71.0 event was a quit-time fatal in a run whose
+    record said `failsafe`, and that branch set no `quit_begun`, so it read as a mid-run
+    recurrence. Its dump carried Chromium's `ever_had_universal_access_exemption` crash key, which
+    the browser sets only when a frame commits a `file://` page, so that process had loaded its
+    window and had run `initRunUptimeTracking`. The single-instance lock keeps any other launch
+    from writing the record meanwhile, so the crashed process wrote `failsafe` itself and then
+    reached the fatal on its own message loop: main survived its own failsafe ([GPU process
+    failures](../platforms/gpu-failures.md)). A `failsafe` dump inside the quit now gets
+    `quit_begun: true` (below), and the failsafe kills main itself when its group kill misses.
   - **How it is checked.** `tests/unit/native-crash-event.test.ts` pins which runs get the
     fingerprint, and `tests/unit/foreign-crash-real-client.test.ts` pins that the real client's
     envelope carries it in the same envelope as the `event.minidump` attachment. Sentry keeps a
@@ -741,12 +751,16 @@ in one Sentry org, one triage surface.
     says that renderer ran, not that the compositor drew a frame while macOS treated the app as
     background. One hidden Mac sent every 0.69.0 and 0.70.0 macOS event of DESKTOP-46 in that
     state, with both sides settled, neither, and only the host, and outran a narrower exemption
-    within one release twice (decision 44). A timeout inside which the pty host's own watchdog
+    within one release twice (decision 44). A lane in that state is counted the same way. Its
+    offscreen window has no host and is never minimized, so its hold always reads `no_host` and
+    the armed rule could not see it. The one macOS lane event, on 0.71.0, waited 15 s for a gap
+    line that never came and reported. The lane before it, on 0.65.0, was Windows under a limit
+    below half, which `cpu_limited` covers. A timeout inside which the pty host's own watchdog
     wrote a `process not scheduled` line counts as `not_scheduled` too: the capture takes the
     host's mark (`hostSchedulingGap`) when it starts, and the driver asks about it once the agent
-    has its answer. The host writes that line only once the OS runs it again, so an unarmed hold (a
-    host hidden outright, a lane) in that background state waits up to 15 s for it
-    (`CAPTURE_HOST_GAP_WAIT_MS`). A focused app, or one holding no activity, reports at once.
+    has its answer. The host writes that line only once the OS runs it again, so a host hidden
+    outright in that background state waits up to 15 s for it (`CAPTURE_HOST_GAP_WAIT_MS`). A
+    focused app, or one holding no activity, reports at once, a lane included.
     Every timeout that is still sent carries `host_gap` (`yes`, `no`, or `unknown` with no host
     stderr to read) as a detail tag, outside the latch key. None is a new data class: the `electron`
     breadcrumbs already carry power events and window focus with their timestamps (the
@@ -2765,8 +2779,8 @@ this".
   capture's `surface`, once per pair per run, and never to Sentry. `cpu_limited` is a visible host
   while the OS held the CPU below half speed (`isCpuLimitedTimeout` in `cdp/cdp.ts`).
   `not_scheduled` is a timeout inside which the pty host's watchdog wrote a `process not scheduled`
-  line, read once the host runs again, or any armed hold in a background app with main's App Nap
-  activity held (the `browser_driver` bullet above). Every other timeout still reports with its
+  line, read once the host runs again, or any armed hold or lane in a background app with main's
+  App Nap activity held (the `browser_driver` bullet above). Every other timeout still reports with its
   eight tags and `host_gap`. The agent gets the error's own message either way.
   Decision 44 in `docs/architecture/embedded-browser/decision-log.md` holds the measurement.
 - **User-configuration errors are a deliberate exclusion.** `reportHandledError`
@@ -3311,8 +3325,15 @@ this".
   last `at` less its uptime). A dump left from an earlier run gets no answer. Inside the run:
   `abrupt` gives `false`; `clean` gives `true` when the crash came in or after the second of the
   record's `at`, which is when `performShutdown` began, and `false` before it (the dump's stamp
-  holds whole seconds); `failsafe` leaves it out, because
-  that `at` is the kill, not the quit's start. `previous_run_exit` names the exit kind whenever the
+  holds whole seconds). A `failsafe` record's `at` is when the hard failsafe fired, 6 s
+  (`HARD_SHUTDOWN_DEADLINE_MS`, `src/main/shutdown-deadline.ts`) after the quit began at the
+  earliest. It gives `true` from the second of `at` less 6 s through the second after `at`'s, and
+  leaves the key out otherwise. Before that window the failsafe may have fired late, since a timer
+  waits for a busy loop, so the quit may already have begun. Past it the dump may be a later
+  launch, such as the one an in-app restart's `app.relaunch()` starts, that died before writing
+  its own record and so read this one. DESKTOP-W's 0.71.0 event, an Ubuntu GPU fatal in a
+  `failsafe` run, went to the mid-run issue because this branch used to leave the key out
+  whatever the crash time. `previous_run_exit` names the exit kind whenever the
   dump was placed in the previous run. An absent `quit_begun` means unknown, never `false`.
   A `true` also sets the `quit-begun` fingerprint (see "Native and guest crashes").
   Note the SDK decrements its 10-minidumps-per-session budget at capture time, before `beforeSend`

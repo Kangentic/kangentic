@@ -5,6 +5,7 @@ description: "The synchronous before-quit sequence in syncShutdownCleanup: metri
 tags: [sessions, shutdown, before-quit, pty-drain]
 sources:
   - resource: src/main/shutdown.ts
+  - resource: src/main/shutdown-deadline.ts
   - resource: src/main/pty/shutdown/before-quit-handler.ts
   - resource: src/main/pty/shutdown/exit-callback-drain.ts
   - resource: src/main/pty/shutdown/session-shutdown.ts
@@ -44,6 +45,6 @@ The count, not just the pid list, is what arms the drain: an empty pid list must
 
 Every path that skips the drain says so: `pty-drain:skip reason=no-pty-killed` for an empty report, which means no host process and no PTY killed, `pty-drain:skip reason=windows-signal` for a signal on Windows, and `pty-drain:skip reason=os-initiated-shutdown` for a Windows `session-end`, which Electron documents as unpreventable. The macOS/Linux powerMonitor `shutdown` event does NOT skip: Electron documents a `preventDefault()` there that asks the OS for time to exit cleanly, so that handler takes it, flushes, and calls `app.quit()`, and the `before-quit` that follows drains normally (logging `pty-drain:note cleanup-ran-earlier` first, since the flush already ran). The rule and its rationale: `.claude/rules/synchronous-shutdown.md`.
 
-A hard failsafe timer (`taskkill /T /F` on Windows, 6 seconds) runs as a backstop in case Electron's shutdown hangs.
+A hard failsafe timer (`taskkill /T /F` on Windows, 6 seconds) runs as a backstop in case Electron's shutdown hangs. On macOS and Linux it SIGKILLs main's process group, and main itself when the group kill fails because main leads no group. Before that self-kill, such a main survived its failsafe, ran `process.exit(1)` through Electron's teardown, and could hit Chromium's GPU fatal there (Sentry DESKTOP-W on 0.71.0, [GPU process failures](../../platforms/gpu-failures.md)).
 
 Sessions are resumable on next launch via `--resume <agent_session_id>` from the saved DB record. The graceful window after the exit sequence is intentionally sacrificed for mature sessions to keep shutdown synchronous and prevent zombie processes; a young session of an agent that is typed into keeps its 1500 ms grace because the timer runs inside the drain, which the quit already waits on. An agent whose console close is its graceful exit (Claude on Windows and Linux) is closed at once at any age and types nothing.
