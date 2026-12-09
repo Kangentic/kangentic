@@ -26,6 +26,16 @@ export function shownVersion(artifact: LocalArtifact, picked: ViewerVersionRef |
   return artifact.original ? 'original' : null;
 }
 
+/**
+ * The version a build is drawing (#1370 [47]: one build is one version). Before
+ * the turn's first save it is the next number; after it, the version that save
+ * made, which each later save of the turn replaces.
+ */
+export function buildingVersionOf(artifact: LocalArtifact, latestAtSend: number | null): number {
+  const latest = latestVersion(artifact);
+  return latest !== null && latest > (latestAtSend ?? 0) ? latest : artifact.nextVersion;
+}
+
 /** Bytes on disk for the whole artifact: every version and the Original. */
 export function artifactBytes(artifact: LocalArtifact): number {
   return artifact.versions.reduce((total, version) => total + version.bytes, artifact.original?.bytes ?? 0);

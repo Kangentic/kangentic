@@ -13,8 +13,8 @@
 import type { AgentPermissionEntry, ArtifactsConfig, PermissionMode } from './types';
 
 /**
- * The session runs in the background with no terminal on screen, so a permission prompt
- * would wait unseen. It defaults to never asking.
+ * The session runs in the background, its terminal shown only when the Artifacts view's
+ * drawer is open, so a permission prompt could wait unseen. It defaults to never asking.
  */
 export const DESIGN_AGENT_DEFAULT_PERMISSION: PermissionMode = 'bypassPermissions';
 

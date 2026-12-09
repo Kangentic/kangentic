@@ -82,7 +82,7 @@ function preConfigScript(seed: Record<string, unknown>): string {
 
 const browsers: Browser[] = [];
 
-async function bootBoard(seed: Record<string, unknown>, options: { introSeen?: boolean } = {}): Promise<Page> {
+async function bootBoard(seed: Record<string, unknown>, options: { introSeen?: boolean; extraInitScript?: string } = {}): Promise<Page> {
   await waitForViteReady(VITE_URL);
   const browser = await chromium.launch({ headless: true });
   browsers.push(browser);
@@ -95,15 +95,16 @@ async function bootBoard(seed: Record<string, unknown>, options: { introSeen?: b
   }
   await page.addInitScript({ path: MOCK_SCRIPT });
   await page.addInitScript(preConfigScript(seed));
+  if (options.extraInitScript) await page.addInitScript(options.extraInitScript);
   await gotoVite(page, VITE_URL);
   await page.waitForLoadState('load');
   await page.waitForSelector('text=Kangentic', { timeout: 15000 });
   return page;
 }
 
-async function openTaskWindow(withArtifacts: boolean | Record<string, unknown>): Promise<Page> {
+async function openTaskWindow(withArtifacts: boolean | Record<string, unknown>, extraInitScript?: string): Promise<Page> {
   const seed = typeof withArtifacts === 'boolean' ? (withArtifacts ? LOCAL_ARTIFACTS : {}) : withArtifacts;
-  const page = await bootBoard(seed);
+  const page = await bootBoard(seed, { extraInitScript });
   await page.locator('[data-task-id="task-art"]').getByText('Artifacts task').first().click();
   await page.getByTestId('task-detail-dialog').waitFor({ state: 'visible', timeout: 5000 });
   return page;
@@ -494,6 +495,90 @@ test.describe('Artifacts view', () => {
       ]);
       // No agent runs in the mock, so main holds it, and only that is reported.
       await expect(page.getByText('Held for the next agent')).toBeVisible();
+    });
+  });
+
+  test('the Design agent drawer: its mark on the handle, a slide open, a drag that every task remembers, gone with the agent', async () => {
+    test.setTimeout(45_000);
+    // A running Design agent for this task: transient, its own task id, named by designAgentFor.
+    const designAgentSeed = `
+      window.__mockPreConfigure(function (state) {
+        state.sessions.push({
+          id: 'sess-design', taskId: 'design-agent-1', projectId: '${PROJECT_ID}', pid: 9200, status: 'running',
+          shell: 'bash', cwd: '/mock/artifacts-view', startedAt: new Date().toISOString(), exitCode: null,
+          resuming: false, transient: true, designAgentFor: 'task-art',
+        });
+        state.activityCache['sess-design'] = 'thinking';
+        return {};
+      });
+    `;
+    const page = await openTaskWindow(true, designAgentSeed);
+    await page.getByTestId('artifacts-view-toggle').click();
+    await page.getByTestId('artifacts-view-card').first().click();
+
+    const handle = page.getByTestId('design-agent-drawer-handle');
+    const body = page.getByTestId('design-agent-drawer-body');
+    const mark = page.getByTestId('design-agent-drawer-mark');
+
+    await test.step('the handle names the agent and wears the board mark for its state', async () => {
+      await expect(handle).toContainText('Design agent');
+      await expect(handle).toHaveAttribute('aria-expanded', 'false');
+      await expect(mark).toHaveAttribute('data-mark', 'agent-working');
+      await expect(body).toHaveCount(0);
+    });
+
+    const bodyHeight = () => body.evaluate((element) => Math.round(element.getBoundingClientRect().height));
+
+    await test.step('a click opens the terminal to the default height', async () => {
+      await handle.click();
+      await expect(handle).toHaveAttribute('aria-expanded', 'true');
+      await expect(page.getByTestId('design-agent-terminal-pane')).toHaveAttribute('data-session-id', 'sess-design');
+      await expect.poll(bodyHeight).toBe(280);
+    });
+
+    await test.step('dragging the top edge up makes it taller and saves one global height', async () => {
+      const edge = page.getByTestId('design-agent-drawer-resize');
+      const box = await edge.boundingBox();
+      if (!box) throw new Error('the resize edge has no box');
+      const x = box.x + box.width / 2;
+      const y = box.y + box.height / 2;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x, y - 60, { steps: 4 });
+      await page.mouse.move(x, y - 100, { steps: 4 });
+      await page.mouse.up();
+      await expect.poll(bodyHeight).toBe(380);
+      await expect.poll(() => page.evaluate(() => {
+        const stores = (window as unknown as { __zustandStores: { config: { getState: () => { config: { artifacts?: { drawerHeight?: number | null } } } } } }).__zustandStores;
+        return stores.config.getState().config.artifacts?.drawerHeight ?? null;
+      })).toBe(380);
+    });
+
+    await test.step('a click closes it, and it opens again at the saved height', async () => {
+      await handle.click();
+      await expect(body).toHaveCount(0);
+      await expect(handle).toHaveAttribute('aria-expanded', 'false');
+      await handle.click();
+      await expect.poll(bodyHeight).toBe(380);
+    });
+
+    await test.step('the mark follows the agent to a wait', async () => {
+      await page.evaluate(() => {
+        const stores = (window as unknown as { __zustandStores: { session: { setState: (update: (state: { sessionActivity: Record<string, string> }) => object) => void } } }).__zustandStores;
+        stores.session.setState((state) => ({ sessionActivity: { ...state.sessionActivity, 'sess-design': 'permission' } }));
+      });
+      await expect(mark).not.toHaveAttribute('data-mark', 'agent-working');
+      await expect(mark).toHaveClass(/text-attention/);
+    });
+
+    await test.step('the drawer goes when the Design agent ends', async () => {
+      await page.evaluate(() => {
+        const stores = (window as unknown as { __zustandStores: { session: { setState: (update: (state: { sessions: Array<{ id: string; status: string }> }) => object) => void } } }).__zustandStores;
+        stores.session.setState((state) => ({
+          sessions: state.sessions.map((session) => (session.id === 'sess-design' ? { ...session, status: 'exited' } : session)),
+        }));
+      });
+      await expect(page.getByTestId('design-agent-drawer')).toHaveCount(0);
     });
   });
 

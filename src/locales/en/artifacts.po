@@ -150,6 +150,10 @@ msgstr "Delete v{version}?"
 msgid "Delete v{versionNumber}"
 msgstr "Delete v{versionNumber}"
 
+#: src/renderer/components/artifacts/view/DesignAgentDrawer.tsx
+msgid "Design agent"
+msgstr "Design agent"
+
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 msgid "Double-click it to try it live."
 msgstr "Double-click it to try it live."
@@ -194,6 +198,10 @@ msgstr "Got it"
 msgid "Held for the next agent"
 msgstr "Held for the next agent"
 
+#: src/renderer/components/artifacts/view/DesignAgentDrawer.tsx
+msgid "Idle"
+msgstr "Idle"
+
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 msgid "Link to bring in"
 msgstr "Link to bring in"
@@ -210,6 +218,10 @@ msgstr "Message {designAgentName} about {artifactName}"
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
 msgid "Message the agent about {artifactName}"
 msgstr "Message the agent about {artifactName}"
+
+#: src/renderer/components/artifacts/view/DesignAgentDrawer.tsx
+msgid "Needs you"
+msgstr "Needs you"
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 msgid "New canvas"
@@ -318,6 +330,10 @@ msgstr "Removes v{version} ({bytes}). This can't be undone."
 msgid "Rename artifact"
 msgstr "Rename artifact"
 
+#: src/renderer/components/artifacts/view/DesignAgentDrawer.tsx
+msgid "Resize the Design agent drawer"
+msgstr "Resize the Design agent drawer"
+
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
 msgid "Send every note"
 msgstr "Send every note"
@@ -389,3 +405,7 @@ msgstr "v{versionNumber}"
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 msgid "Versions."
 msgstr "Versions."
+
+#: src/renderer/components/artifacts/view/DesignAgentDrawer.tsx
+msgid "Working"
+msgstr "Working"

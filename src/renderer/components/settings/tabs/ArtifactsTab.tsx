@@ -16,8 +16,9 @@ import { AnswerAgentRows, type AnswerAgentPatch } from './answer-agent-rows';
  * pages and canvases agents save (#1370).
  *
  * The Design agent card is Agent, Model and Effort like the Workflow agent card, plus
- * Permissions: its session runs in the background with no terminal shown, so a prompt would
- * wait unseen, and the mode defaults to Bypass (`DESIGN_AGENT_DEFAULT_PERMISSION`). Unset, the
+ * Permissions: its session runs in the background, its terminal one click away in the Artifacts
+ * view's drawer, and the mode defaults to Bypass (`DESIGN_AGENT_DEFAULT_PERMISSION`) so it rarely
+ * stops there to ask. Unset, the
  * task's own agent designs, so the Agent row clears back to that.
  */
 export function ArtifactsTab({ globalConfig }: { globalConfig: AppConfig }) {

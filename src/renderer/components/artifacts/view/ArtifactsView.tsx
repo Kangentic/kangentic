@@ -23,11 +23,12 @@ import { isActive, requiresUserInteraction } from '../../../../shared/activity-s
 import { THEME_BASES, type ArtifactSendInput, type ArtifactsPlace, type LocalArtifact, type Task } from '../../../../shared/types';
 import { MOUSE_BACK_BUTTON, type ArtifactPickedElement, type ViewerPoint, type ViewerVersionRef, type ViewerViewState } from '../../../../shared/artifact-viewer-protocol';
 import { ArtifactViewerFrame, type ArtifactViewerHandle } from './ArtifactViewerFrame';
+import { DesignAgentDrawer } from './DesignAgentDrawer';
 import { ArtifactNotesPanel } from './ArtifactNotesPanel';
 import { EMPTY_NOTES_DRAFT, addStroke, notesToSend, notesVersion, pickElement, viewerMarks, type ArtifactNotesDraft } from './artifact-notes-model';
 import { motionReduced } from '../../../utils/motion-reduced';
 import { ArtifactNameMenu, ArtifactVersionMenu, type ArtifactDeleteRequest } from './ArtifactVersionMenu';
-import { artifactBytes, pairLinksWithLocalCopies, shownVersion, versionsBytes } from './artifacts-view-model';
+import { artifactBytes, buildingVersionOf, pairLinksWithLocalCopies, shownVersion, versionsBytes } from './artifacts-view-model';
 import { MAX_ARTIFACT_FILE_BYTES, latestVersion, versionRevision, versionsBefore } from '../../../../shared/local-artifacts';
 import { fileToBase64 } from './file-to-base64';
 import { ArtifactsIntroCard } from './ArtifactsIntroCard';
@@ -123,6 +124,7 @@ export function ArtifactsView({ task, projectId, showing, layout, onLayoutChange
   const theme = useConfigStore((state) => THEME_BASES[shownTheme(state)]);
   const building = useBuildingEnd(projectId, task.id);
   const showIntro = useConfigStore((state) => !state.loading && !state.config.artifactsIntroSeen);
+  const designAgentName = useConfigStore((state) => designAgentChoice(state.config.artifacts).agent);
   const dismissIntro = useCallback(() => {
     void useConfigStore.getState().updateConfig({ artifactsIntroSeen: true })
       .catch((error: unknown) => { reportRendererFailure('artifacts', 'intro_seen', error); });
@@ -231,6 +233,7 @@ export function ArtifactsView({ task, projectId, showing, layout, onLayoutChange
           />
         </>
       )}
+      <DesignAgentDrawer projectId={projectId} taskId={task.id} agentName={designAgentName} />
       {showIntro && showing && <ArtifactsIntroCard onDismiss={dismissIntro} />}
     </div>
   );
@@ -581,7 +584,7 @@ interface ArtifactDetailProps {
   artifact: LocalArtifact;
   showing: boolean;
   theme: 'dark' | 'light';
-  building: { latestAtSend: number | null } | null;
+  building: { latestAtSend: number | null; sessionId: string } | null;
   initialView: ViewerViewState | null;
   onView: (view: ViewerViewState) => void;
   onBack: () => void;
@@ -727,7 +730,7 @@ function ArtifactDetail({ task, projectId, artifact, showing, theme, building, i
   // One slot after the name [40]: Edit while there is only the Original, then
   // the version chip, which a version being drawn takes over with a spinner.
   // Before v1 there is nothing to pick, so there is no chip until a build starts.
-  const buildingVersion = building ? artifact.nextVersion : null;
+  const buildingVersion = building ? buildingVersionOf(artifact, building.latestAtSend) : null;
   const editButton = latest === null && artifact.original && !building ? (
     <button type="button" onClick={() => void edit()} className={HEADER_BUTTON_CLASS} data-testid="artifacts-view-edit">
       <PenTool size={14} aria-hidden="true" />
@@ -764,6 +767,7 @@ function ArtifactDetail({ task, projectId, artifact, showing, theme, building, i
             onDelete={setPendingDelete}
             confirming={pendingDelete !== null && pendingDelete.kind !== 'artifact'}
             building={buildingVersion}
+            buildingSessionId={building?.sessionId ?? null}
           />
         )}
         {noVersion && !building && (

@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { localArtifactsKey, useLocalArtifactsStore } from '../../src/renderer/stores/local-artifacts-store';
 import {
   artifactBytes,
+  buildingVersionOf,
   pairLinksWithLocalCopies,
   shownVersion,
   versionsNewestFirst,
@@ -39,6 +40,17 @@ describe('artifacts view model', () => {
     expect(shownVersion(subject, 2)).toBe(2);
     expect(shownVersion(subject, 3)).toBe(4);
     expect(shownVersion(subject, null)).toBe(4);
+  });
+
+  it('a build names the next version until its first save, then the version that save made', () => {
+    // Sent with v4 the newest: nothing saved yet, so the build is v5.
+    expect(buildingVersionOf(artifact(), 4)).toBe(5);
+    // The turn saved v5 (nextVersion is now 6): later saves of the turn replace v5, so the chip stays v5.
+    const saved = artifact({ versions: [...artifact().versions, { number: 5, savedAt: '2026-12-04T00:00:00.000Z', bytes: 500 }], nextVersion: 6 });
+    expect(buildingVersionOf(saved, 4)).toBe(5);
+    // A first build from the Original: nothing at send, nothing yet, then v1.
+    expect(buildingVersionOf(artifact({ versions: [], nextVersion: 1 }), null)).toBe(1);
+    expect(buildingVersionOf(artifact({ versions: [{ number: 1, savedAt: '2026-12-04T00:00:00.000Z', bytes: 10 }], nextVersion: 2 }), null)).toBe(1);
   });
 
   it('falls back to the Original, then to nothing', () => {

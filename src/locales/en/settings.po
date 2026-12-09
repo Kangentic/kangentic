@@ -3459,8 +3459,8 @@ msgid "What happens to the task's artifacts."
 msgstr "What happens to the task's artifacts."
 
 #: src/renderer/components/settings/settings-registry.ts
-msgid "What it may do without asking. It runs with no terminal shown, so a prompt would wait unseen; Bypass is the default."
-msgstr "What it may do without asking. It runs with no terminal shown, so a prompt would wait unseen; Bypass is the default."
+msgid "What it may do without asking; under Bypass, the default, it rarely stops to ask in the Artifacts view's drawer."
+msgstr "What it may do without asking; under Bypass, the default, it rarely stops to ask in the Artifacts view's drawer."
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "What Quick Find and the Knowledge Graph search."
