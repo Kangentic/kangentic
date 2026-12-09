@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { formatCallDuration, formatCost, formatDuration, formatSpan, formatSpanCompact } from '../../src/renderer/utils/format-session';
+import { formatCallDuration, formatCoarseDuration, formatCost, formatDuration, formatSpan, formatSpanCompact } from '../../src/renderer/utils/format-session';
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
@@ -114,6 +114,19 @@ describe('formatSpanCompact', () => {
     expect(formatSpanCompact(59 * MINUTE + 31 * SECOND)).toBe('1h');
     expect(formatSpanCompact(23 * HOUR + 59 * MINUTE + 31 * SECOND)).toBe('1d');
     expect(formatSpanCompact(HOUR)).toBe('1h');
+  });
+});
+
+describe('formatCoarseDuration', () => {
+  it('is null under a minute, and for a value that is not a number', () => {
+    expect(formatCoarseDuration(59_999)).toBeNull();
+    expect(formatCoarseDuration(NaN)).toBeNull();
+  });
+
+  it('steps from minutes to hours to days at the exact boundaries', () => {
+    expect(formatCoarseDuration(MINUTE)).toBe('1m');
+    expect(formatCoarseDuration(DAY - 1)).toBe('23h');
+    expect(formatCoarseDuration(DAY)).toBe('1d');
   });
 });
 
