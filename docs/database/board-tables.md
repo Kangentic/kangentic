@@ -114,6 +114,11 @@ Per-column session model (two orthogonal axes; see `src/shared/types.ts` and [Is
 | pr_url | TEXT | | NULL |
 | pr_state | TEXT | | NULL |
 | pr_merge_readiness | TEXT | | NULL |
+| pr_head_sha | TEXT | | NULL |
+| pr_head_branch | TEXT | | NULL |
+| pr_head_repository | TEXT | | NULL |
+| pr_maintainer_can_push | INTEGER | | NULL |
+| pr_head_local_sha | TEXT | | NULL |
 | head_sha | TEXT | | NULL |
 | pushed_branch | TEXT | | NULL |
 | resolved_base_branch | TEXT | | NULL |

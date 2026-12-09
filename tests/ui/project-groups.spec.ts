@@ -740,7 +740,12 @@ test.describe('Drag and drop', () => {
 
     await expect.poll(() => listedNames(seed.groupA)).toEqual(['Beta', 'Delta']);
 
-    await page.getByTestId('project-sidebar-search').fill('');
+    // Escape, not `fill('')`: dnd-kit removes any text selection for 50ms after a
+    // drop, and `fill('')` is a select followed by Delete, which then deletes
+    // nothing and leaves the search in place.
+    const search = page.getByTestId('project-sidebar-search');
+    await search.press('Escape');
+    await expect(search).toHaveValue('');
     // Alpha still leads GroupA, and Gamma stays in GroupB, which Delta left.
     await expect.poll(() => listedNames(seed.groupA)).toEqual(['Alpha', 'Beta', 'Delta']);
     await expect.poll(() => listedNames(seed.groupB)).toEqual(['Gamma']);

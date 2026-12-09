@@ -1,4 +1,5 @@
 import type { ColumnAutomation, TextMatchSource } from '../../shared/types';
+import type { AutomationRunRepository } from '../db/repositories/automation-run-repository';
 import { automationNeedsAgent } from '../../shared/automation-manifest';
 import { textMatchSourceOf } from '../../shared/final-line-match';
 import { hasTaskFilter, matchesTaskFilter, type FilterableTaskFacts } from '../../shared/automation-filter';
@@ -11,8 +12,9 @@ import { hasTaskFilter, matchesTaskFilter, type FilterableTaskFacts } from '../.
  * disagree about which rows are guarded. It also holds `heldForOwner`, which is
  * not a guard: it says which rows a `Needs owner:` reply holds back.
  *
- * Its own module, importing only shared code, so the transition engine's
- * column strategy can ask without importing the runner and its adapter registry.
+ * Its own module, importing only shared code and types, so the transition
+ * engine's column strategy and the workflow step can ask without importing the
+ * runner and its adapter registry.
  */
 
 /**
@@ -39,6 +41,24 @@ export function hasFinalLine<Row extends Pick<ColumnAutomation, 'final_line' | '
 /** Whether a row has a Frequency limit. Any number is one: the runner counts runs against it. */
 export function hasFrequencyLimit<Row extends Pick<ColumnAutomation, 'max_runs'>>(automation: Row): automation is Row & { max_runs: number } {
   return typeof automation.max_runs === 'number';
+}
+
+/**
+ * A row whose Frequency limit is spent on this task, with the reason, or null.
+ * Here rather than in the runner, so the workflow step can ask whether a row
+ * still runs without importing the runner's adapter registry.
+ */
+export function frequencyLimitReason(
+  automation: Pick<ColumnAutomation, 'id' | 'max_runs'>,
+  runs: Pick<AutomationRunRepository, 'countRuns'>,
+  taskId: string,
+): string | null {
+  if (!hasFrequencyLimit(automation)) return null;
+  const limit = automation.max_runs;
+  if (runs.countRuns(automation.id, taskId) < limit) return null;
+  return limit === 1
+    ? 'Already ran once on this task, its limit.'
+    : `Already ran ${limit} times on this task, its limit.`;
 }
 
 /**

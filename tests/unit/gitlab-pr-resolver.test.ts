@@ -6,6 +6,7 @@
  * a task's link (a refusal read as "no PR") or sends the user to the wrong fix.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { UNNAMED_FORK_REPOSITORY } from '../../src/shared/types';
 import type { GitLabCredential } from '../../src/main/boards/adapters/gitlab/credential-store';
 
 const state = vi.hoisted(() => ({
@@ -33,7 +34,7 @@ vi.mock('../../src/main/pr/shared/pr-base-history', () => ({
   dropCandidatesSharingBaseHistory: async (_cwd: string, _sha: string, items: unknown[]) => items,
 }));
 
-import { gitLabMRConnector, clearGitLabProjectsSeen, foldGitLabMergeReadiness, resetRefusedGitLabSignIns, stripGitLabLogLine } from '../../src/main/pr/adapters/gitlab/gitlab-connector';
+import { gitLabMRConnector, clearGitLabProjectsSeen, clearGitLabSourceProjects, foldGitLabMergeReadiness, resetRefusedGitLabSignIns, stripGitLabLogLine } from '../../src/main/pr/adapters/gitlab/gitlab-connector';
 import { clearAskedGitLabScopes } from '../../src/main/boards/adapters/gitlab/credential-scopes';
 import { prReporter } from '../../src/main/pr/pr-report';
 import { PRCreateError, PRResolverTransientError, PRResolverUnavailableError, PRSignInRequiredError } from '../../src/main/pr/shared/pr-errors';
@@ -137,6 +138,143 @@ describe('what GitLab never said', () => {
     answer('GET', /\/merge_requests\/31$/, '<html>sign in to the proxy</html>');
     await expect(gitLabMRConnector.resolveByNumber!('/repo', 31)).rejects.toBeInstanceOf(PRResolverTransientError);
     expect(reportHandledError).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * #1397: the head a task stores for a merge request from a fork. A fork is a
+ * different source project than target, and its path and the viewer's push right
+ * come from one read of that project. `maintainerCanPush` is true when the author
+ * allows collaboration or the viewer is a Developer on the fork, false only when
+ * GitLab says both are no, and null when it cannot be told.
+ */
+describe('the merge request head', () => {
+  const HEAD_SHA = 'abcdef1234567890abcdef1234567890abcdef12';
+  const SOURCE_PROJECT = /\/api\/v4\/projects\/2$/;
+  const MR_ROUTE = /\/merge_requests\/31$/;
+
+  function forkMr(fields: Record<string, unknown> = {}) {
+    return mr({ sha: HEAD_SHA, source_branch: 'fork-branch', source_project_id: 2, target_project_id: 1, ...fields });
+  }
+
+  function sourceProjectReads(): number {
+    return state.requests.filter((request) => request.method === 'GET' && SOURCE_PROJECT.test(new URL(request.url).pathname)).length;
+  }
+
+  beforeEach(() => {
+    clearGitLabSourceProjects();
+  });
+
+  it('a merge request inside the project has the sha and branch, no repository and no push answer, and reads no source project', async () => {
+    answer('GET', MR_ROUTE, mr({ sha: HEAD_SHA, allow_collaboration: false }));
+    const resolved = await gitLabMRConnector.resolveByNumber!('/repo', 31);
+    expect(resolved?.head).toEqual({ sha: HEAD_SHA, branch: 'feature', repository: null, maintainerCanPush: null });
+    expect(state.requests.some((request) => /\/projects\/\d+$/.test(new URL(request.url).pathname))).toBe(false);
+  });
+
+  it('a merge request with no head sha has no head', async () => {
+    answer('GET', MR_ROUTE, mr());
+    expect(await gitLabMRConnector.resolveByNumber!('/repo', 31)).not.toHaveProperty('head');
+  });
+
+  it('a fork names the source project\'s path and can be pushed to when the author allows collaboration', async () => {
+    answer('GET', SOURCE_PROJECT, { id: 2, path_with_namespace: 'contributor/project', permissions: { project_access: null, group_access: null } });
+    answer('GET', MR_ROUTE, forkMr({ allow_collaboration: true }));
+    const resolved = await gitLabMRConnector.resolveByNumber!('/repo', 31);
+    expect(resolved?.head).toEqual({ sha: HEAD_SHA, branch: 'fork-branch', repository: 'contributor/project', maintainerCanPush: true });
+  });
+
+  it.each([
+    ['project access', { project_access: { access_level: 30 }, group_access: null }],
+    ['group access', { project_access: null, group_access: { access_level: 40 } }],
+  ])('a fork with collaboration off can still be pushed to by a Developer or above through %s', async (_label, permissions) => {
+    answer('GET', SOURCE_PROJECT, { id: 2, path_with_namespace: 'contributor/project', permissions });
+    answer('GET', MR_ROUTE, forkMr({ allow_collaboration: false }));
+    const resolved = await gitLabMRConnector.resolveByNumber!('/repo', 31);
+    expect(resolved?.head).toMatchObject({ repository: 'contributor/project', maintainerCanPush: true });
+  });
+
+  it('a fork with collaboration off cannot be pushed to by a Reporter', async () => {
+    answer('GET', SOURCE_PROJECT, { id: 2, path_with_namespace: 'contributor/project', permissions: { project_access: { access_level: 20 }, group_access: null } });
+    answer('GET', MR_ROUTE, forkMr({ allow_collaboration: false }));
+    const resolved = await gitLabMRConnector.resolveByNumber!('/repo', 31);
+    expect(resolved?.head).toMatchObject({ repository: 'contributor/project', maintainerCanPush: false });
+  });
+
+  it.each([
+    ['collaboration unstated and the viewer a Reporter', {}, { project_access: { access_level: 20 }, group_access: null }],
+    ['collaboration off and no permissions in the answer', { allow_collaboration: false }, undefined],
+  ])('a fork is unknown, never false, with %s', async (_label, mrFields, permissions) => {
+    answer('GET', SOURCE_PROJECT, { id: 2, path_with_namespace: 'contributor/project', ...(permissions ? { permissions } : {}) });
+    answer('GET', MR_ROUTE, forkMr(mrFields));
+    const resolved = await gitLabMRConnector.resolveByNumber!('/repo', 31);
+    expect(resolved?.head).toMatchObject({ repository: 'contributor/project', maintainerCanPush: null });
+  });
+
+  it('reads the source project once for a second resolve of the same fork', async () => {
+    answer('GET', SOURCE_PROJECT, { id: 2, path_with_namespace: 'contributor/project', permissions: { project_access: { access_level: 30 } } });
+    answer('GET', MR_ROUTE, forkMr({ allow_collaboration: false }));
+    await gitLabMRConnector.resolveByNumber!('/repo', 31);
+    const second = await gitLabMRConnector.resolveByNumber!('/repo', 31);
+    expect(second?.head).toMatchObject({ repository: 'contributor/project', maintainerCanPush: true });
+    expect(sourceProjectReads()).toBe(1);
+  });
+
+  it('a fork whose source project GitLab will not open is an unnamed fork, never the project branch', async () => {
+    answer('GET', SOURCE_PROJECT, { message: '404 Project Not Found' }, 404);
+    answer('GET', MR_ROUTE, forkMr({ allow_collaboration: true }));
+    const resolved = await gitLabMRConnector.resolveByNumber!('/repo', 31);
+    expect(resolved).toMatchObject({ number: 31 });
+    expect(resolved?.head).toEqual(expect.objectContaining({ repository: UNNAMED_FORK_REPOSITORY, maintainerCanPush: null }));
+  });
+
+  it('a fork whose source project GitLab refuses to show (403) is an unnamed fork, and the merge request still links', async () => {
+    answer('GET', SOURCE_PROJECT, { message: '403 Forbidden' }, 403);
+    answer('GET', MR_ROUTE, forkMr({ allow_collaboration: true }));
+    const resolved = await gitLabMRConnector.resolveByNumber!('/repo', 31);
+    expect(resolved).toMatchObject({ number: 31 });
+    expect(resolved?.head).toEqual(expect.objectContaining({ repository: UNNAMED_FORK_REPOSITORY, maintainerCanPush: null }));
+    expect(reportHandledError).not.toHaveBeenCalled();
+  });
+
+  it('remembers a refused source project, so a second resolve does not read it again', async () => {
+    answer('GET', SOURCE_PROJECT, { message: '403 Forbidden' }, 403);
+    answer('GET', MR_ROUTE, forkMr({ allow_collaboration: true }));
+    await gitLabMRConnector.resolveByNumber!('/repo', 31);
+    await gitLabMRConnector.resolveByNumber!('/repo', 31);
+    expect(sourceProjectReads()).toBe(1);
+  });
+
+  it('any other status on the source project still fails the resolve, as a transient answer', async () => {
+    answer('GET', SOURCE_PROJECT, { message: '500 Internal Server Error' }, 500);
+    answer('GET', MR_ROUTE, forkMr({ allow_collaboration: true }));
+    await expect(gitLabMRConnector.resolveByNumber!('/repo', 31)).rejects.toBeInstanceOf(PRResolverTransientError);
+  });
+
+  it('a fork whose source project names no path is an unnamed fork', async () => {
+    answer('GET', SOURCE_PROJECT, { id: 2 });
+    answer('GET', MR_ROUTE, forkMr({ allow_collaboration: true }));
+    const resolved = await gitLabMRConnector.resolveByNumber!('/repo', 31);
+    expect(resolved?.head?.repository).toBe(UNNAMED_FORK_REPOSITORY);
+  });
+});
+
+describe('gitLabMRConnector.headRepositoryUrl', () => {
+  it.each([
+    ['an https remote', 'https://gitlab.com/group/sub/project.git', 'contributor/project', 'https://gitlab.com/contributor/project.git'],
+    ['an https remote without .git', 'https://gitlab.com/group/project', 'contributor/project', 'https://gitlab.com/contributor/project'],
+    ['an scp-style ssh remote', 'git@gitlab.com:group/sub/project.git', 'contributor/project', 'git@gitlab.com:contributor/project.git'],
+    ['an ssh:// remote', 'ssh://git@gitlab.com/group/project.git', 'contributor/project', 'ssh://git@gitlab.com/contributor/project.git'],
+    ['a fork in a subgroup', 'https://gitlab.com/group/project.git', 'team/sub/project', 'https://gitlab.com/team/sub/project.git'],
+  ])('swaps the whole project path of %s', (_label, originUrl, repository, expected) => {
+    expect(gitLabMRConnector.headRepositoryUrl!(originUrl, repository)).toBe(expected);
+  });
+
+  it.each([
+    ['an origin on another provider', 'https://github.com/owner/repo.git', 'contributor/project'],
+    ['a repository path that climbs out', 'https://gitlab.com/group/project.git', 'contributor/../project'],
+  ])('builds nothing for %s', (_label, originUrl, repository) => {
+    expect(gitLabMRConnector.headRepositoryUrl!(originUrl, repository)).toBeNull();
   });
 });
 

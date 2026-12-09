@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { ArrowUp, GitCommitHorizontal, GitPullRequest, LoaderCircle, Minus, Plus } from 'lucide-react';
+import { ArrowDown, ArrowUp, GitCommitHorizontal, GitPullRequest, LoaderCircle, Minus, Plus } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
 import { plural } from '@lingui/core/macro';
 import { Tooltip } from '../../../Tooltip';
@@ -35,7 +35,7 @@ export interface ChangesNextStepStaging {
  */
 export function ChangesNextStep({ git, staging = null }: { git: GitActions; staging?: ChangesNextStepStaging | null }) {
   const { t } = useLingui();
-  const { state, nextStep, busy, disabledReason, commitDisabledReason, createPullRequestDisabledReason } = git;
+  const { state, nextStep, busy, disabledReason, commitDisabledReason, pushDisabledReason, createPullRequestDisabledReason } = git;
   if (!state || nextStep === null) return null;
 
   const fileCount = state.uncommittedFileCount;
@@ -45,6 +45,8 @@ export function ChangesNextStep({ git, staging = null }: { git: GitActions; stag
   let icon: ReactNode;
   let onClick: () => void;
   let reason = disabledReason;
+  /** What an enabled button's tip says that its label does not: where a fork's push goes or its pull comes from. */
+  let tip: string | null = null;
   switch (nextStep) {
     case 'commit':
       if (staging && staging.stagedCount > 0) {
@@ -59,6 +61,14 @@ export function ChangesNextStep({ git, staging = null }: { git: GitActions; stag
       onClick = git.openCommit;
       reason = commitDisabledReason;
       break;
+    case 'pull-pull-request':
+      text = t`Pull request has newer commits`;
+      label = t({ message: 'Pull', context: 'git action' });
+      icon = <ArrowDown size={12} />;
+      onClick = git.pullPullRequest;
+      reason = git.pullDisabledReason;
+      tip = git.pullTip;
+      break;
     case 'publish':
       text = t`Branch not published`;
       label = t`Publish branch`;
@@ -70,6 +80,8 @@ export function ChangesNextStep({ git, staging = null }: { git: GitActions; stag
       label = t({ message: 'Push', context: 'git action' });
       icon = <ArrowUp size={12} />;
       onClick = git.push;
+      reason = pushDisabledReason;
+      tip = git.pushTip;
       break;
     case 'create-pull-request':
       text = t`No pull request`;
@@ -114,7 +126,7 @@ export function ChangesNextStep({ git, staging = null }: { git: GitActions; stag
     <div className="flex flex-shrink-0 items-center gap-2 border-b border-edge px-2 py-2" data-testid="changes-next-step" data-step={nextStep}>
       <span className="min-w-0 flex-1 truncate text-xs text-fg-muted" data-testid="changes-next-step-text">{text}</span>
       {stageButton}
-      <Tooltip label={reason ?? ''}>
+      <Tooltip label={reason ?? tip ?? ''}>
         <button
           type="button"
           onClick={onClick}

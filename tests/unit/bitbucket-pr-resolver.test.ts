@@ -12,6 +12,7 @@
  * the git remotes and the local base-history check are stood in for.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { UNNAMED_FORK_REPOSITORY } from '../../src/shared/types';
 import type { BitbucketCredential } from '../../src/main/boards/adapters/bitbucket/credential-store';
 import type { PRMergeReadiness } from '../../src/main/pr/shared/pr-connector';
 
@@ -455,6 +456,62 @@ describe.each(FLAVORS)('$label pull request state', (flavor) => {
   it('keeps the update time, as an ISO time, for the linker\'s newest-first choice', async () => {
     answer('GET', flavor.pullRequestRoute(31), flavor.rawPullRequest({ state: 'MERGED', updated: '2026-12-03T10:20:30.000Z' }));
     await expect(bitbucketPRConnector.resolveByNumber!('/repo', 31)).resolves.toMatchObject({ updatedAt: '2026-12-03T10:20:30.000Z' });
+  });
+});
+
+/**
+ * #1397: the head a task stores for a pull request from a fork. Bitbucket does
+ * not say who may push to a fork, so `maintainerCanPush` is always null. A fork
+ * the answer does not name (a deleted one) has no head, so a stored head is kept
+ * and the fork is never read as origin's own branch.
+ */
+describe.each(FLAVORS)('$label pull request head', (flavor) => {
+  beforeEach(() => useFlavor(flavor));
+
+  // Cloud cuts the hash to 12 characters, Data Center gives the whole one.
+  const expectedSha = flavor.label === 'Cloud' ? HEAD_SHA.slice(0, 12) : HEAD_SHA;
+  const forkRepository = flavor.label === 'Cloud' ? 'fork/repo' : '~fork/repo';
+
+  it('a pull request inside the repository has the sha and branch, no repository and no push answer', async () => {
+    answer('GET', flavor.pullRequestRoute(31), flavor.rawPullRequest({ state: 'MERGED' }));
+    const resolved = await bitbucketPRConnector.resolveByNumber!('/repo', 31);
+    expect(resolved?.head).toEqual({ sha: expectedSha, branch: 'feature', repository: null, maintainerCanPush: null });
+  });
+
+  it('a pull request from a fork names the fork\'s repository and leaves the push answer unknown', async () => {
+    answer('GET', flavor.pullRequestRoute(31), flavor.rawPullRequest({ state: 'MERGED', fork: true, branch: 'fork-branch' }));
+    const resolved = await bitbucketPRConnector.resolveByNumber!('/repo', 31);
+    expect(resolved?.head).toEqual({ sha: expectedSha, branch: 'fork-branch', repository: forkRepository, maintainerCanPush: null });
+  });
+
+  it('a pull request from a fork the answer does not name is an unnamed fork, never a same-repository head', async () => {
+    const raw = flavor.rawPullRequest({ state: 'MERGED', fork: true });
+    const side = flavor.label === 'Cloud' ? (raw.source as Record<string, unknown>) : (raw.fromRef as Record<string, unknown>);
+    delete side.repository;
+    answer('GET', flavor.pullRequestRoute(31), raw);
+    const resolved = await bitbucketPRConnector.resolveByNumber!('/repo', 31);
+    expect(resolved).toMatchObject({ number: 31, state: 'merged' });
+    expect(resolved?.head?.repository).toBe(UNNAMED_FORK_REPOSITORY);
+  });
+});
+
+describe('bitbucketPRConnector.headRepositoryUrl', () => {
+  it.each([
+    ['a Cloud https remote', CLOUD, 'https://bitbucket.org/ws/repo.git', 'fork/repo', 'https://bitbucket.org/fork/repo.git'],
+    ['a Cloud ssh remote', CLOUD, 'git@bitbucket.org:ws/repo.git', 'fork/repo', 'git@bitbucket.org:fork/repo.git'],
+    ['a Data Center https remote', DATA_CENTER, 'https://bitbucket.example.com/scm/proj/repo.git', '~fork/repo', 'https://bitbucket.example.com/scm/~fork/repo.git'],
+    ['a Data Center ssh remote with a port', DATA_CENTER, 'ssh://git@bitbucket.example.com:7999/proj/repo.git', '~fork/repo', 'ssh://git@bitbucket.example.com:7999/~fork/repo.git'],
+  ])('builds the fork URL from %s', async (_label, flavor, originUrl, repository, expected) => {
+    useFlavor(flavor);
+    expect(bitbucketPRConnector.headRepositoryUrl!(originUrl, repository)).toBe(expected);
+  });
+
+  it.each([
+    ['an origin on another provider', 'https://github.com/owner/repo.git', 'fork/repo'],
+    ['a repository path that climbs out', 'https://bitbucket.org/ws/repo.git', 'fork/../repo'],
+  ])('builds nothing for %s', (_label, originUrl, repository) => {
+    useFlavor(CLOUD);
+    expect(bitbucketPRConnector.headRepositoryUrl!(originUrl, repository)).toBeNull();
   });
 });
 

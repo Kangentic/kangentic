@@ -1,6 +1,6 @@
 /**
  * UI tests for the shared compact PR pill (PrLink) and its detail-header
- * counterpart (the "View pull request #N" kebab entry).
+ * counterpart (the "Open pull request" kebab entry).
  *
  * Seeds a Code Review task with a linked, open PR and a running session (so the
  * detail dialog opens on TaskDetailHeader, not the edit form), then asserts the
@@ -8,7 +8,7 @@
  * glyph and `#287`, the state's tint, no open icon, and a "PR #287" tooltip
  * with the state as its detail and one "Open in default browser" row, since no
  * Kangentic browser is open for the task, which a click and a Ctrl+click both use)
- * and the detail header's `...` kebab "View pull request #287" entry (which opens the same URL). The header's compact icon
+ * and the detail header's `...` kebab "Open pull request" entry (which opens the same URL). The header's compact icon
  * bar itself has no PR pill; the Changes panel opens the PR from its Pull
  * request section (changes-pull-request-section.spec.ts).
  *
@@ -312,7 +312,7 @@ test.describe('PR link: state badge and clickable affordance', () => {
     }
   });
 
-  test('detail header has no PR pill; the kebab "View pull request" entry opens the same URL', async () => {
+  test('detail header has no PR pill; the kebab "Open pull request" entry opens the same URL', async () => {
     const card = page
       .locator('[data-swimlane-name="Code Review"]')
       .locator('text=PR Link Task')
@@ -334,7 +334,7 @@ test.describe('PR link: state badge and clickable affordance', () => {
     });
 
     await dialog.locator('[aria-label="Actions"]').click();
-    const viewPrItem = page.getByRole('button', { name: 'View pull request #287' });
+    const viewPrItem = page.getByRole('button', { name: 'Open pull request', exact: true });
     await expect(viewPrItem).toBeVisible();
     await viewPrItem.click();
 
@@ -439,7 +439,7 @@ test.describe('PR merge readiness on the card pill', () => {
 
     await dialog.locator('[aria-label="Actions"]').click();
     await expect(page.getByRole('button', { name: 'Refresh pull request', exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'View pull request #301', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Open pull request', exact: true })).toBeVisible();
 
     // Same close as the header test above: Control+Shift+W, since a running
     // session's xterm can intercept a bubble-phase Escape.

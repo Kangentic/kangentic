@@ -12,7 +12,7 @@ import type {
   GitStageFilesInput,
 } from '../../../shared/git-work-state';
 import { resolveGitTarget } from '../../git-actions/action-target';
-import { commitTarget, createPullRequestForTarget, pushTarget } from '../../git-actions/git-actions';
+import { commitTarget, createPullRequestForTarget, pullPullRequestForTarget, pushTarget } from '../../git-actions/git-actions';
 import { draftGitText } from '../../git-actions/draft-text';
 import { discardFileInTarget, snapshotFileInTarget, stageFilesInTarget } from '../../git-actions/stage-files';
 import { announceTaskWrite } from '../helpers/task-write-announce';
@@ -37,6 +37,15 @@ export function registerGitActionHandlers(context: IpcContext): void {
     const resolved = resolveGitTarget(context, target, projectId);
     try {
       return await pushTarget(context, resolved);
+    } finally {
+      announceTaskWrite(context, event, resolved.projectId, { change: 'task-updated', ids: writtenTaskIds(target) });
+    }
+  });
+
+  ipcMain.handle(IPC.GIT_PULL_PULL_REQUEST, async (event, target: GitActionTarget, projectId?: string | null): Promise<GitActionResult> => {
+    const resolved = resolveGitTarget(context, target, projectId);
+    try {
+      return await pullPullRequestForTarget(context, resolved);
     } finally {
       announceTaskWrite(context, event, resolved.projectId, { change: 'task-updated', ids: writtenTaskIds(target) });
     }

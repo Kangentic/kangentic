@@ -388,7 +388,8 @@ test.describe('Changes panel: the pull request section', () => {
     await expect(page.locator('[data-testid="changes-pr-progress"]')).toHaveText('2/2');
     await expect(page.locator('[data-testid="changes-pr-progress"]')).toHaveAttribute('data-progress-state', 'passed');
     await expect(page.locator('[data-testid="changes-pr-fix-count"]')).toHaveCount(0);
-    await expect(page.locator('[data-testid="changes-toggle-badge"]')).toHaveCount(0);
+    // The pull request is ready now, so the Changes button swaps the red mark for the ready check.
+    await expect(page.locator('[data-testid="changes-toggle-badge"]')).toHaveAttribute('data-badge', 'ready');
     await closeTask();
   });
 

@@ -95,6 +95,10 @@ msgid "{behind} behind base branch"
 msgstr "{behind} za základní větví"
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
+msgid "{blockedBy} does not allow edits by maintainers"
+msgstr ""
+
+#: src/renderer/components/dialogs/git/useGitActions.tsx
 #, fuzzy
 msgid "{blockProvider} sign-in is read-only"
 msgstr "Přihlášení k {blockProvider} je jen pro čtení"
@@ -775,6 +779,10 @@ msgstr "{savedAutomationColumns, plural, one {automatizace u # sloupce} few {aut
 msgid "Available when the agent finishes its turn"
 msgstr "Dostupné, až agent dokončí svůj tah"
 
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+msgid "Available when the agent stops"
+msgstr ""
+
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
 #, fuzzy
 msgid "Back to all changes"
@@ -1166,6 +1174,10 @@ msgstr "Commitnout změny"
 msgid "Commit graph"
 msgstr "Graf commitů"
 
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+msgid "Commit or discard the changes first"
+msgstr ""
+
 #: src/renderer/components/dialogs/git/GitMenuItems.tsx
 #, fuzzy
 msgid "Commit..."
@@ -1406,6 +1418,7 @@ msgstr "Nelze otevřít „{filename}“"
 msgid "Couldn't open file diff"
 msgstr "Rozdíl souboru nelze otevřít"
 
+#: src/renderer/components/dialogs/git/useGitActions.tsx
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
 msgid "Couldn't pull"
@@ -1950,6 +1963,10 @@ msgstr "Četnost"
 msgctxt "column header"
 msgid "Fresh input"
 msgstr "Nový vstup"
+
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+msgid "From {pushRepository}, {pushBranch}"
+msgstr ""
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 #, fuzzy
@@ -2725,6 +2742,11 @@ msgstr "Otevřít na {providerName}"
 msgid "Open project folder"
 msgstr "Otevřít složku projektu"
 
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
+msgid "Open pull request"
+msgstr "Otevřít pull request"
+
 #: src/renderer/components/dialogs/task-detail/changes/DiffViewOptionsMenu.tsx
 #, fuzzy
 msgid "Open settings"
@@ -3002,10 +3024,19 @@ msgstr "Prompt"
 msgid "Publish branch"
 msgstr "Publikovat větev"
 
+#: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+msgctxt "git action"
+msgid "Pull"
+msgstr ""
+
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
 msgid "Pull from {pullBaseLabel}"
 msgstr "Provést pull z {pullBaseLabel}"
+
+#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+msgid "Pull from pull request"
+msgstr ""
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPullRequestSection.tsx
 #: src/renderer/components/dialogs/task-detail/TaskDetailEditForm.tsx
@@ -3023,6 +3054,14 @@ msgstr "Pull request"
 #, fuzzy
 msgid "Pull request created"
 msgstr "Pull request byl vytvořen"
+
+#: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+msgid "Pull request has newer commits"
+msgstr ""
+
+#: src/renderer/components/dialogs/git/git-badge.tsx
+msgid "Pull request ready"
+msgstr ""
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
@@ -4003,6 +4042,10 @@ msgctxt "pull request"
 msgid "Title"
 msgstr "Název"
 
+#: src/renderer/components/dialogs/git/useGitActions.tsx
+msgid "To {pushRepository}, {pushBranch}"
+msgstr ""
+
 #: src/renderer/components/dialogs/board-manager/ColumnsOverview.tsx
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -4206,11 +4249,6 @@ msgstr "Zobrazit historii"
 #, fuzzy
 msgid "View options"
 msgstr "Možnosti zobrazení"
-
-#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
-#, fuzzy
-msgid "View pull request #{prNumber}"
-msgstr "Zobrazit pull request #{prNumber}"
 
 #: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
 #, fuzzy

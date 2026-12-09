@@ -217,6 +217,9 @@ async function launchWithSeededState(): Promise<{ browser: Browser; page: Page }
   return { browser, page };
 }
 
+/** The PR head columns an edited or cleared link must send as null. */
+const NO_HEAD = { pr_head_sha: null, pr_head_branch: null, pr_head_repository: null, pr_maintainer_can_push: null, pr_head_local_sha: null };
+
 test.describe('PR URL in Edit Form', () => {
   test('PR URL field is hidden in To Do column', async () => {
     const { browser, page } = await launchWithSeededState();
@@ -317,7 +320,7 @@ test.describe('PR URL in Edit Form', () => {
       }, TASK_PLANNING_CLEAR_ID);
 
       await expect.poll(findClearCall, { timeout: 5000 }).not.toBeNull();
-      expect(await findClearCall()).toMatchObject({ pr_url: null, pr_number: null, pr_state: null, pr_merge_readiness: null });
+      expect(await findClearCall()).toMatchObject({ pr_url: null, pr_number: null, pr_state: null, pr_merge_readiness: null, ...NO_HEAD });
     } finally {
       await browser.close();
     }
@@ -382,6 +385,8 @@ test.describe('PR URL in Edit Form', () => {
       // Same shape for the verdict: a re-pointed link must not carry the old
       // PR's merge readiness onto the new one.
       expect(capturedCall?.pr_merge_readiness).toBeNull();
+      // And for the head: a stale one would send Push to the old PR's fork.
+      expect(capturedCall).toMatchObject(NO_HEAD);
     } finally {
       await browser.close();
     }

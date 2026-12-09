@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { IpcContext } from '../ipc/ipc-context';
 import type { Task } from '../../shared/types';
-import { taskGitBase, type GitActionTarget } from '../../shared/git-work-state';
+import { taskGitBase, taskPrHead, type GitActionTarget } from '../../shared/git-work-state';
 import { getProjectRepos, resolveProjectContext } from '../ipc/helpers/project-repos';
 import { resolveProjectDefaultBaseBranch } from '../ipc/helpers/default-base-branch';
 import { isTurnSettled } from '../pty/turn-settled';
@@ -67,6 +67,7 @@ export function readTargetWork(resolved: ResolvedGitTarget): Promise<GitWorkDeta
     cutFromBranch: resolved.task?.resolved_base_branch ?? null,
     pushedBranch: resolved.task?.pushed_branch ?? null,
     prMerged: resolved.task?.pr_state === 'merged',
+    prHead: resolved.task ? taskPrHead(resolved.task) : null,
   });
 }
 

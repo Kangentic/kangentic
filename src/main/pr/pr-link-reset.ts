@@ -4,6 +4,7 @@ import { cancelVerdictRepollsForTask } from './pr-linking';
 import { holdsPRIdentity, type PRIdentityColumn } from './pr-identity';
 import type { TaskRepository } from '../db/repositories/task-repository';
 import type { Task } from '../../shared/types';
+import { NO_PR_HEAD } from '../../shared/git-work-state';
 import type { IpcContext } from '../ipc/ipc-context';
 
 /**
@@ -37,7 +38,7 @@ import type { IpcContext } from '../ipc/ipc-context';
  * the PR is still the task's work there. This module is the one cleanup write
  * that `tests/unit/pushed-branch-cleanup-parity.test.ts` allows to null it. The
  * Backlog sweep reads a leftover branch's tip into `head_sha` only for a row
- * that still holds one of the six columns this clears, so it never gives a
+ * that still holds one of the columns this clears, so it never gives a
  * forgotten task the old commit back.
  *
  * Returns true when it cleared anything.
@@ -68,6 +69,7 @@ export function forgetPRLinkOnTodoReset(
     pr_number: null,
     pr_state: null,
     pr_merge_readiness: null,
+    ...NO_PR_HEAD,
     pushed_branch: null,
     head_sha: null,
   };

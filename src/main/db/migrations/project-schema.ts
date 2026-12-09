@@ -2654,6 +2654,22 @@ function migrateWorkflows(db: Database.Database): void {
   if (!taskArtifactColumns.has('dismissed_artifacts')) {
     db.exec("ALTER TABLE tasks ADD COLUMN dismissed_artifacts TEXT NOT NULL DEFAULT '[]'");
   }
+
+  // The linked PR's head (task #1397): its commit, branch, fork repository and whether the
+  // viewer may push there, so work pushed to a fork by URL reads as pushed. NULL until the
+  // next PR refresh fills them, which every open PR gets, so no backfill.
+  const prHeadColumns: Array<[string, string]> = [
+    ['pr_head_sha', 'TEXT'],
+    ['pr_head_branch', 'TEXT'],
+    ['pr_head_repository', 'TEXT'],
+    ['pr_maintainer_can_push', 'INTEGER'],
+    ['pr_head_local_sha', 'TEXT'],
+  ];
+  for (const [columnName, columnType] of prHeadColumns) {
+    if (!taskArtifactColumns.has(columnName)) {
+      db.exec(`ALTER TABLE tasks ADD COLUMN ${columnName} ${columnType} DEFAULT NULL`);
+    }
+  }
 }
 
 /**

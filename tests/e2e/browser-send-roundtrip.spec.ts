@@ -25,6 +25,10 @@ import fs from 'node:fs';
 
 const runId = Date.now();
 
+// Above the longest Send that still succeeds: three bounded captures (about 10s)
+// and two bounded guest reads of 3s each. A Send past that has failed and says so.
+const SEND_TIMEOUT_MS = 20000;
+
 async function dragTaskToColumn(page: Page, taskTitle: string, targetColumn: string): Promise<void> {
   const card = page.locator('[data-testid="swimlane"]').locator(`text=${taskTitle}`).first();
   await card.waitFor({ state: 'visible', timeout: 5000 });
@@ -82,9 +86,10 @@ async function waitForGuestReady(page: Page): Promise<void> {
  *
  * `waitForGuestReady` proves the guest answers a script, not that it has painted.
  * A capture of a young guest that has not produced its first frame can come back
- * empty or never settle, and Send's own `capturePage()` (`compositeCapture`) has
- * no bound, so a Send clicked on an unpainted guest can spin with no error. This
- * is the same read Send makes, so passing it means Send's capture can return.
+ * empty or never settle. Send bounds and retries its own capture
+ * (`guest-capture.ts`) and then reports a failure, so a Send clicked on an
+ * unpainted guest can fail. This is the same read Send makes, so passing it means
+ * Send's capture can return.
  */
 async function waitForGuestPainted(page: Page): Promise<void> {
   await expect.poll(
@@ -231,7 +236,7 @@ test.describe('Claude Agent -- Browser Send round-trip', () => {
     // Capture file is written under <projectRoot>/.kangentic/sessions/<sid>/captures/
     await expect.poll(
       () => countCapturePngs(tmpDir),
-      { timeout: 15000, intervals: [200, 500, 1000] },
+      { timeout: SEND_TIMEOUT_MS, intervals: [200, 500, 1000] },
     ).toBeGreaterThanOrEqual(1);
 
     // The paste-engine should have shipped the XML-tagged prompt to the
@@ -327,7 +332,7 @@ test.describe('Claude Agent -- Browser Send round-trip', () => {
     // waiting on the guest and a click that did nothing each fail by name.
     await expect.poll(
       () => readSendOutcome(page, tmpDir),
-      { timeout: 15000, intervals: [200, 500, 1000] },
+      { timeout: SEND_TIMEOUT_MS, intervals: [200, 500, 1000] },
     ).toBe('sent');
 
     const scrollback = await waitForEnvelope(page, tmpDir, taskId, '<annotations');

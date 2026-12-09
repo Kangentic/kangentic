@@ -8,16 +8,17 @@ const BADGE_KIND: Record<GitWorkBadge, IconBadgeKind> = {
   'pr-problems': 'problems',
   uncommitted: 'uncommitted',
   unpushed: 'unpushed',
+  'pr-ready': 'ready',
 };
 
-/** The Changes button's one badge, or null with nothing to mark. */
-export function changesBadgeKind(prFixCount: number, state: GitWorkState | null): IconBadgeKind | null {
-  const badge = gitWorkBadge({ prFixCount, state });
+/** The Changes button's one badge, or null with nothing to mark. `prReady`: an open PR ready to merge. */
+export function changesBadgeKind(prFixCount: number, prReady: boolean, state: GitWorkState | null): IconBadgeKind | null {
+  const badge = gitWorkBadge({ prFixCount, prReady, state });
   return badge === null ? null : BADGE_KIND[badge];
 }
 
 /** Each fact the Changes button's tip lists, once, in words, led by its badge. */
-export function useChangesFacts(prFixCount: number, state: GitWorkState | null): TooltipFact[] {
+export function useChangesFacts(prFixCount: number, prReady: boolean, state: GitWorkState | null): TooltipFact[] {
   const { t } = useLingui();
   const facts: TooltipFact[] = [];
   if (prFixCount > 0) {
@@ -25,6 +26,12 @@ export function useChangesFacts(prFixCount: number, state: GitWorkState | null):
       id: 'pr-problems',
       icon: <IconBadge kind="problems" placement="tip" />,
       label: t`${plural(prFixCount, { one: '# problem on the PR', other: '# problems on the PR' })}`,
+    });
+  } else if (prReady) {
+    facts.push({
+      id: 'pr-ready',
+      icon: <IconBadge kind="ready" placement="tip" />,
+      label: t`Pull request ready`,
     });
   }
   const fileCount = state?.uncommittedFileCount ?? 0;

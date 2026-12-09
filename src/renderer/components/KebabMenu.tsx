@@ -151,10 +151,12 @@ interface MenuItemProps {
   disabled?: boolean;
   /** Why a disabled item does nothing, as its tip and its description. */
   disabledReason?: string | null;
+  /** What an enabled item's tip says that its label does not (where a push goes), or null for none. */
+  tip?: string | null;
   'data-testid'?: string;
 }
 
-export function KebabMenuItem({ icon, label, onClick, destructive, disabled, disabledReason, ...rest }: MenuItemProps) {
+export function KebabMenuItem({ icon, label, onClick, destructive, disabled, disabledReason, tip, ...rest }: MenuItemProps) {
   const button = (
     <button
       onClick={onClick}
@@ -166,8 +168,8 @@ export function KebabMenuItem({ icon, label, onClick, destructive, disabled, dis
       {label}
     </button>
   );
-  if (disabledReason === undefined) return button;
-  return <Tooltip label={tipLabel({ disabled, disabledReason })}>{button}</Tooltip>;
+  if (disabledReason === undefined && !tip) return button;
+  return <Tooltip label={tipLabel({ disabled, disabledReason, tip: tip ?? undefined })}>{button}</Tooltip>;
 }
 
 export function KebabMenuDivider() {

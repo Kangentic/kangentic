@@ -856,6 +856,11 @@
       pr_url: null,
       pr_state: null,
       pr_merge_readiness: null,
+      pr_head_sha: null,
+      pr_head_branch: null,
+      pr_head_repository: null,
+      pr_maintainer_can_push: null,
+      pr_head_local_sha: null,
       base_branch: input.baseBranch || null,
       resolved_base_branch: null,
       use_worktree: input.useWorktree != null ? (input.useWorktree ? 1 : 0) : null,
@@ -5869,8 +5874,8 @@
         return Object.assign({
           branch: 'task-branch', onBaseBranch: false, uncommittedFileCount: 0, stagedFileCount: 0,
           conflictedFileCount: 0, unpushedCommitCount: 0, aheadOfBaseCount: 0, addsNothingToBase: false,
-          hasRemote: true, pushTarget: 'task-branch', canCreatePullRequest: false,
-          createPullRequestBlocked: null,
+          hasRemote: true, pushTarget: 'task-branch', pushRepository: null, pushBlockedBy: null,
+          pullRequestAhead: false, canCreatePullRequest: false, createPullRequestBlocked: null,
         }, seeded || {});
       },
       // Test hook: window.__mockPrSignInsMissing = { '<PR url>': '<host name>' } names
@@ -5887,12 +5892,13 @@
         return missing;
       },
       // Git actions. Test hooks: window.__mockGitActionResult = a GitActionResult for
-      // every action (or { commit, push, createPullRequest } for one each);
+      // every action (or { commit, push, pullPullRequest, createPullRequest } for one each);
       // window.__mockGitActionDeferred = true holds the next one until
       // window.__mockGitActionResolve() is called; every call is recorded in
       // window.__mockGitActionCalls as { action, target, input, projectId }.
       commit: function (target, input, projectId) { return runMockGitAction('commit', target, input, projectId); },
       push: function (target, projectId) { return runMockGitAction('push', target, null, projectId); },
+      pullPullRequest: function (target, projectId) { return runMockGitAction('pullPullRequest', target, null, projectId); },
       createPullRequest: function (target, input, projectId) { return runMockGitAction('createPullRequest', target, input, projectId); },
       // Test hooks: window.__mockGitDraft = { text, drafted }; window.__mockGitDraftDeferred
       // = true holds the next draft until window.__mockGitDraftResolve() is called.
@@ -6181,6 +6187,11 @@
             pr_url: null,
             pr_state: null,
             pr_merge_readiness: null,
+            pr_head_sha: null,
+            pr_head_branch: null,
+            pr_head_repository: null,
+            pr_maintainer_can_push: null,
+            pr_head_local_sha: null,
             external_id: item.external_id || null,
             external_source: item.external_source || null,
             external_url: item.external_url || null,
