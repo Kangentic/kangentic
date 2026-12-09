@@ -570,6 +570,8 @@ export function registerAccountHandlers(context: IpcContext): AccountService {
   const runningSessionOf = (session: Session): RunningSession | null => {
     const agent = sessionManager.getSessionAgentName(session.id);
     if (!agent || session.status !== 'running') return null;
+    // A Design agent (#1370) is no task to restart: the next send starts one on the new account.
+    if (session.designAgentFor) return null;
     const kind = isCommandTerminalSession(session) ? 'command-terminal' : isWorkflowAgentSession(session) ? 'workflow' : 'task';
     return {
       sessionId: session.id,

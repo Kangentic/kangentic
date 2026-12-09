@@ -2137,6 +2137,11 @@ export interface Session {
    */
   shellFor?: ShellPaneOwner | null;
   /**
+   * Set on a Design agent's session (#1370): the task whose Artifacts view it designs for.
+   * Transient and never shown; its `taskId` is its own. See src/shared/session-owner.ts.
+   */
+  designAgentFor?: string | null;
+  /**
    * For a transient session, the durable Command Terminal SLOT id (`slot-1`, ...)
    * main allocated at spawn (honoring the slot a desktop window asked for). Null
    * for task agents and for a workflow's own agent.
@@ -4711,8 +4716,28 @@ export type ArtifactsOnDone = 'keep' | 'delete';
 
 /** Settings > Artifacts. Global: it is a choice about this computer's disk, not a project's. */
 export interface ArtifactsConfig {
-  /** Keep the task's local artifacts on a move to Done, or delete them. Default `keep`. */
-  onDone: ArtifactsOnDone;
+  /**
+   * Keep the task's local artifacts on a move to Done, or delete them. Absent reads as `keep`.
+   * Optional so a settings write can name only `designAgent` (`DeepPartial` stops at an
+   * optional object).
+   */
+  onDone?: ArtifactsOnDone;
+  /**
+   * The Design agent: with an agent chosen, the Artifacts view's notes and messages go to a
+   * session of it in the task's worktree, run in the background with no terminal shown, and
+   * the task's own agent keeps coding. Unset, the task's own agent designs. Read through
+   * `designAgentChoice` (`src/shared/design-agent-choice.ts`).
+   */
+  designAgent?: DesignAgentConfig;
+}
+
+/** Settings > Artifacts > Design agent. Every field optional: an absent one is unset. */
+export interface DesignAgentConfig {
+  agent?: string | null;
+  model?: string | null;
+  effort?: string | null;
+  /** Null or absent runs it at `DESIGN_AGENT_DEFAULT_PERMISSION` where the agent offers that mode. */
+  permissionMode?: PermissionMode | null;
 }
 
 // === Dictation (voice-to-text) ===
@@ -9614,6 +9639,8 @@ export type LaunchStartPath =
   | 'retry'
   | 'open'
   | 'phone_open'
+  // The Artifacts view's Design agent (#1370), a hidden transient session in a task's worktree.
+  | 'design_agent'
   // A shell pane (#1302). It runs no agent, so no launch report ever carries it.
   | 'shell_pane';
 
@@ -9782,6 +9809,8 @@ export interface SpawnSessionInput {
   workflowId?: string | null;
   /** Set for a shell pane (transient, no agent, never a Command Terminal). See src/shared/sessions/session-owner.ts. */
   shellFor?: ShellPaneOwner | null;
+  /** Set for a Design agent: the task it designs for (transient, hidden, never a Command Terminal). */
+  designAgentFor?: string | null;
   /**
    * The `KANGENTIC_TASK_ID` the PTY is tagged with, when it is not `taskId`. A
    * task's shell pane is tagged with its task, so the Done reap finds what it

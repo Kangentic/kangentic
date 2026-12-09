@@ -31,8 +31,8 @@ export function StatusBar() {
   const updatesOpen = useUpdaterStore((s) => s.pageOpen);
 
   // A workflow's own agent lives only in the Workflows view, so it is not counted here.
-  // A shell pane runs no agent at all.
-  const projectSessions = allSessions.filter((s) => s.projectId === currentProject?.id && !s.workflowId && !isShellPaneSession(s));
+  // A shell pane runs no agent at all, and a Design agent runs hidden for its task.
+  const projectSessions = allSessions.filter((s) => s.projectId === currentProject?.id && !s.workflowId && !isShellPaneSession(s) && !s.designAgentFor);
   const activeSessions = projectSessions.filter((s) => s.status === 'running').length;
   const queued = projectSessions.filter((s) => s.status === 'queued').length;
 

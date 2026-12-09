@@ -1191,6 +1191,10 @@ msgctxt "card preview"
 msgid "Description"
 msgstr "描述"
 
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Design agent"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/NotificationsTab.tsx
 msgctxt "notification table column"
 msgid "Desktop"
@@ -3183,6 +3187,10 @@ msgctxt "settings tab group"
 msgid "System"
 msgstr "系統"
 
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Takes the Artifacts view's notes. Unset, the task's agent does."
+msgstr ""
+
 #: src/renderer/components/settings/settings-tabs.ts
 msgid "Task"
 msgstr "任務"
@@ -3212,6 +3220,10 @@ msgstr "任務摘要"
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 msgid "Task titles, descriptions, or any user-generated content"
 msgstr "任務標題、描述或任何使用者產生的內容"
+
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgid "Task's agent"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/KnowledgeGraphTab.tsx
 msgid "Tasks"
@@ -3370,6 +3382,10 @@ msgstr "本機模型無法使用，改為顯示關鍵字比對結果。({workerE
 #: src/renderer/components/settings/settings-registry.ts
 msgid "The local model that finds by meaning and draws the map; changing it re-indexes in the background."
 msgstr "依語意搜尋並繪製地圖的本機模型；變更後會在背景重新建立索引。"
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "The model it designs with. Required when the agent takes one."
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "The model it plans with. Required when the agent takes one."
@@ -3682,6 +3698,10 @@ msgid "What happens to the task's artifacts."
 msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
+msgid "What it may do without asking. It runs with no terminal shown, so a prompt would wait unseen; Bypass is the default."
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
 msgid "What Quick Find and the Knowledge Graph search."
 msgstr "快速尋找與知識圖譜的搜尋範圍。"
 
@@ -3781,6 +3801,10 @@ msgstr "由哪個代理回答你的問題並撰寫任務摘要。"
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Which agent CLI to use for new sessions"
 msgstr "新工作階段要使用的代理 CLI"
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Which agent gets the Artifacts view's notes and messages. It runs in the background in the task's worktree while the task's agent keeps coding. Unset, the task's own agent designs."
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy

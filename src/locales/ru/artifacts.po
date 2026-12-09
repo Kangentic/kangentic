@@ -213,6 +213,10 @@ msgid "Live"
 msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
+msgid "Message {designAgentName} about {artifactName}"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
 msgid "Message the agent about {artifactName}"
 msgstr ""
 

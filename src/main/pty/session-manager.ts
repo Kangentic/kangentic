@@ -3,7 +3,7 @@ import { promises as fsPromises } from 'node:fs';
 import path from 'node:path';
 import { v4 as uuidv4 } from 'uuid';
 import { isAbortError } from '../shared/abort-utils';
-import { findLiveCommandTerminalSession, findLiveShellPaneSession, isCommandTerminalSession, isShellPaneSession, isWorkflowAgentSession, shellPaneOwnerMatches } from '../../shared/sessions/session-owner';
+import { findLiveCommandTerminalSession, findLiveShellPaneSession, isCommandTerminalSession, isDesignAgentSession, isShellPaneSession, isWorkflowAgentSession, shellPaneOwnerMatches } from '../../shared/sessions/session-owner';
 import { translateText } from '../i18n/main-i18n';
 import { commandTerminalDisplayName, normalizeCommandTerminalName } from '../../shared/command-terminal/command-terminal-name';
 
@@ -1230,7 +1230,7 @@ export class SessionManager extends EventEmitter {
         // A session on a host whose link is down (#913): its silence is the link's, not a stuck agent's.
         if (session !== undefined && this.isOnHostWithLinkDown(session)) return true;
         return session !== undefined
-          && (isCommandTerminalSession(session) || session.idlePauseLosesConversation === true);
+          && (isCommandTerminalSession(session) || isDesignAgentSession(session) || session.idlePauseLosesConversation === true);
       },
       isTaskOpen: (sessionId) => this.isTaskOpen(sessionId),
       // Silence from a session on a host whose link is down is not a stuck agent (#913): no hook and no
@@ -3317,6 +3317,7 @@ export class SessionManager extends EventEmitter {
         transient: input.transient ?? false,
         workflowId: input.workflowId ?? null,
         shellFor: input.shellFor ?? null,
+        designAgentFor: input.designAgentFor ?? null,
         commandTerminalSlot: input.commandTerminalSlot ?? null,
         commandTerminalBranch: input.commandTerminalBranch ?? null,
         isolatedSwimlaneId: input.isolatedSwimlaneId,
@@ -6525,6 +6526,11 @@ export class SessionManager extends EventEmitter {
    *  `getCommandTerminalSlot` first wherever that matters. */
   getSessionTaskId(sessionId: string): string | undefined {
     return this.registry.getSessionTaskId(sessionId);
+  }
+
+  /** The task a Design agent session designs for (#1370); undefined for any other session. */
+  getDesignAgentFor(sessionId: string): string | undefined {
+    return this.registry.getSession(sessionId)?.designAgentFor ?? undefined;
   }
 
   /** The session's Command Terminal slot, or undefined when the session is

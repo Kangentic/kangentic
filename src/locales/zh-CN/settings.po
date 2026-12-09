@@ -1191,6 +1191,10 @@ msgctxt "card preview"
 msgid "Description"
 msgstr "描述"
 
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Design agent"
+msgstr ""
+
 #: src/renderer/components/settings/tabs/NotificationsTab.tsx
 msgctxt "notification table column"
 msgid "Desktop"
@@ -3183,6 +3187,10 @@ msgctxt "settings tab group"
 msgid "System"
 msgstr "系统"
 
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Takes the Artifacts view's notes. Unset, the task's agent does."
+msgstr ""
+
 #: src/renderer/components/settings/settings-tabs.ts
 msgid "Task"
 msgstr "任务"
@@ -3212,6 +3220,10 @@ msgstr "任务摘要"
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 msgid "Task titles, descriptions, or any user-generated content"
 msgstr "任务标题、描述或任何用户生成的内容"
+
+#: src/renderer/components/settings/tabs/ArtifactsTab.tsx
+msgid "Task's agent"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/KnowledgeGraphTab.tsx
 msgid "Tasks"
@@ -3370,6 +3382,10 @@ msgstr "本地模型不可用，正在显示关键字匹配。({workerError})"
 #: src/renderer/components/settings/settings-registry.ts
 msgid "The local model that finds by meaning and draws the map; changing it re-indexes in the background."
 msgstr "按语义检索并绘制图谱的本地模型；更改后会在后台重新索引。"
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "The model it designs with. Required when the agent takes one."
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 msgid "The model it plans with. Required when the agent takes one."
@@ -3682,6 +3698,10 @@ msgid "What happens to the task's artifacts."
 msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
+msgid "What it may do without asking. It runs with no terminal shown, so a prompt would wait unseen; Bypass is the default."
+msgstr ""
+
+#: src/renderer/components/settings/settings-registry.ts
 msgid "What Quick Find and the Knowledge Graph search."
 msgstr "快速查找和知识图谱搜索的内容。"
 
@@ -3781,6 +3801,10 @@ msgstr "由哪个智能体回答你的问题并撰写任务摘要。"
 #: src/renderer/components/settings/settings-registry.ts
 msgid "Which agent CLI to use for new sessions"
 msgstr "新会话使用的智能体 CLI"
+
+#: src/renderer/components/settings/settings-registry.ts
+msgid "Which agent gets the Artifacts view's notes and messages. It runs in the background in the task's worktree while the task's agent keeps coding. Unset, the task's own agent designs."
+msgstr ""
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy

@@ -93,6 +93,11 @@ export interface ManagedSession {
    */
   shellFor?: ShellPaneOwner | null;
   /**
+   * Set on a Design agent (#1370): the task whose Artifacts view it designs for. Transient,
+   * never shown, no Command Terminal (src/shared/session-owner.ts). Its `taskId` is its own.
+   */
+  designAgentFor?: string | null;
+  /**
    * For a transient (Command Terminal) session, its durable SLOT id (`slot-1`,
    * `slot-2`, ...) within its project. Undefined for task agents.
    *
@@ -537,6 +542,8 @@ export interface ManagedSessionSummary {
   workflowId: string | null;
   /** Set for a shell pane, which the monitor leaves out too. */
   shellFor: ShellPaneOwner | null;
+  /** Set for a Design agent, which the monitor leaves out too. */
+  designAgentFor: string | null;
   /** Command Terminal window slot (`slot-N`), so the monitor names a terminal the
    *  same way its window does. Null for task agents and for a transient spawned
    *  without one. */
@@ -570,6 +577,7 @@ export function toSession(session: ManagedSession): Session {
     transient: session.transient || undefined,
     workflowId: session.workflowId ?? null,
     shellFor: session.shellFor ?? null,
+    designAgentFor: session.designAgentFor ?? null,
     // The renderer pairs a Command Terminal window to its PTY by (project, slot)
     // in renderer-only memory, which a full page reload destroys. These two are
     // main's authoritative copy of that pairing, so `syncSessions` can re-pair a
@@ -848,6 +856,7 @@ export class SessionRegistry {
       transient: session.transient,
       workflowId: session.workflowId ?? null,
       shellFor: session.shellFor ?? null,
+      designAgentFor: session.designAgentFor ?? null,
       commandTerminalSlot: session.commandTerminalSlot ?? null,
       commandTerminalBranch: session.commandTerminalBranch ?? null,
       commandTerminalLabel: session.commandTerminalLabel ?? null,

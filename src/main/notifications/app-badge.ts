@@ -92,7 +92,7 @@ export class AppBadge {
     const activity = sessionManager.getActivityCache();
     let count = 0;
     for (const session of sessionManager.listSessions()) {
-      if (session.status !== 'running' || session.workflowId) continue;
+      if (session.status !== 'running' || session.workflowId || session.designAgentFor) continue;
       const state = activity[session.id];
       if (!requiresUserInteraction(state)) continue;
       // activity-state-ok: granular, as in DesktopNotifier: only the idle half

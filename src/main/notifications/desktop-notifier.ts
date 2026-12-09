@@ -170,7 +170,7 @@ export class DesktopNotifier {
     if (!session) return;
     // A workflow's own agent lives only in the Workflows view, where its pane
     // shows it waiting; it raises no notification of its own.
-    if (session.workflowId) return;
+    if (session.workflowId || session.designAgentFor) return;
     // The end of the turn that moved its own task or paused its own workflow:
     // that turn belongs to the call. A permission prompt in it still notifies.
     // activity-state-ok: granular, only the idle half is the call's.
