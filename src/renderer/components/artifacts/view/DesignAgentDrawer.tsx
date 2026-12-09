@@ -3,9 +3,9 @@
  * background with no terminal of its own, which is fine while it works under
  * Bypass. Under any other permission mode it can stop on a question only a
  * person can answer, so its terminal is one press away here: a handle under
- * the message field that names the agent and shows the board's activity mark,
- * and a drawer that slides up from it holding the terminal, to read the output
- * and answer the agent. Nothing more.
+ * the message field that names the agent and shows the board's activity mark.
+ * A click slides the drawer up, the handle on its top edge and the terminal
+ * under it, to read the output and answer the agent. Nothing more.
  *
  * It shows only while the task's Design agent runs. The height is one global
  * value (`config.artifacts.drawerHeight`), set by dragging the drawer's top
@@ -13,7 +13,7 @@
  * keyframe on a composited transform, which the Animations setting zeroes
  * (`.no-motion`), and a timer ends a close whose `animationend` never fires.
  */
-import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { isActive, requiresUserInteraction } from '../../../../shared/activity-state';
@@ -138,57 +138,60 @@ export function DesignAgentDrawer({ projectId, taskId, agentName }: DesignAgentD
   const markLabel = working ? t`Working` : needsYou ? t`Needs you` : t`Idle`;
   const open = phase === 'open';
 
+  const slideClass = phase === 'open' ? 'design-drawer-in' : phase === 'closing' ? 'design-drawer-out' : '';
+
+  // The handle rides the drawer's top edge. Opening, the whole drawer slides up from where
+  // the closed handle sat (the travel is the terminal's height); closing, it slides back down
+  // and the terminal unmounts once it lands.
   return (
-    <div ref={rootRef} className="flex flex-shrink-0 flex-col border-t border-edge bg-surface" data-testid="design-agent-drawer" data-phase={phase}>
-      {phase !== 'closed' && (
+    <div ref={rootRef} className="relative flex-shrink-0 overflow-hidden border-t border-edge bg-surface" data-testid="design-agent-drawer" data-phase={phase}>
+      {open && (
         <div
-          ref={bodyRef}
-          className="relative overflow-hidden"
-          style={{ height }}
-          data-testid="design-agent-drawer-body"
+          role="separator"
+          aria-orientation="horizontal"
+          aria-label={t`Resize the Design agent drawer`}
+          aria-valuenow={height}
+          aria-valuemin={DESIGN_DRAWER_MIN_HEIGHT}
+          onMouseDown={startResize}
+          className="absolute inset-x-0 top-0 z-10 h-1.5 cursor-row-resize select-none hover:bg-accent/30"
+          data-no-dismiss
+          data-testid="design-agent-drawer-resize"
+        />
+      )}
+      <div
+        className={`flex flex-col ${slideClass}`}
+        style={{ '--design-drawer-travel': `${height}px` } as CSSProperties}
+        onAnimationEnd={(event) => {
+          if (event.target === event.currentTarget && phase === 'closing') setPhase('closed');
+        }}
+      >
+        <button
+          type="button"
+          onClick={toggle}
+          aria-expanded={open}
+          className="flex h-8 flex-shrink-0 items-center gap-2 px-3 text-xs text-fg-secondary transition-colors hover:bg-surface-hover/50 hover:text-fg-tertiary"
+          data-testid="design-agent-drawer-handle"
         >
-          <div
-            role="separator"
-            aria-orientation="horizontal"
-            aria-label={t`Resize the Design agent drawer`}
-            aria-valuenow={height}
-            aria-valuemin={DESIGN_DRAWER_MIN_HEIGHT}
-            onMouseDown={startResize}
-            className="absolute inset-x-0 top-0 z-10 h-1.5 cursor-row-resize select-none hover:bg-accent/30"
-            data-no-dismiss
-            data-testid="design-agent-drawer-resize"
-          />
-          <div
-            className={`absolute inset-0 ${phase === 'closing' ? 'design-drawer-out' : 'design-drawer-in'}`}
-            onAnimationEnd={(event) => {
-              if (event.target === event.currentTarget && phase === 'closing') setPhase('closed');
-            }}
-          >
+          <Tooltip label={markLabel}>
+            <span role="img" aria-label={markLabel} className="flex">
+              <ActivityMark
+                mark={agentActivityMark(activity, activityReason)}
+                size={16}
+                className={working ? 'text-active' : needsYou ? 'text-attention' : 'text-fg-muted'}
+                data-testid="design-agent-drawer-mark"
+              />
+            </span>
+          </Tooltip>
+          <span className="font-medium"><Trans>Design agent</Trans></span>
+          <span className="flex-1" />
+          {open ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronUp size={14} aria-hidden="true" />}
+        </button>
+        {phase !== 'closed' && (
+          <div ref={bodyRef} className="relative overflow-hidden" style={{ height }} data-testid="design-agent-drawer-body">
             <DesignAgentTerminal sessionId={session.id} shell={session.shell} agentName={agentName} />
           </div>
-        </div>
-      )}
-      <button
-        type="button"
-        onClick={toggle}
-        aria-expanded={open}
-        className="flex h-8 flex-shrink-0 items-center gap-2 px-3 text-xs text-fg-secondary transition-colors hover:bg-surface-hover/50 hover:text-fg-tertiary"
-        data-testid="design-agent-drawer-handle"
-      >
-        <Tooltip label={markLabel}>
-          <span role="img" aria-label={markLabel} className="flex">
-            <ActivityMark
-              mark={agentActivityMark(activity, activityReason)}
-              size={16}
-              className={working ? 'text-active' : needsYou ? 'text-attention' : 'text-fg-muted'}
-              data-testid="design-agent-drawer-mark"
-            />
-          </span>
-        </Tooltip>
-        <span className="font-medium"><Trans>Design agent</Trans></span>
-        <span className="flex-1" />
-        {open ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronUp size={14} aria-hidden="true" />}
-      </button>
+        )}
+      </div>
     </div>
   );
 }
