@@ -26,6 +26,8 @@ function versionLabel(version: number | 'original' | null): string {
 /** One note as a line: its number, where it points, then what it says. */
 export function formatNote(note: ArtifactNoteInput): string {
   const where: string[] = [];
+  // Written on another version than the message names, so the place is on that one.
+  if (note.version !== undefined) where.push(note.version === 'original' ? 'on the Original' : `on v${note.version}`);
   if (note.board !== null) where.push(note.boardTitle ? `board ${note.board + 1} "${note.boardTitle}"` : `board ${note.board + 1}`);
   if (note.selector) where.push(note.elementText ? `element ${note.selector} ("${note.elementText}")` : `element ${note.selector}`);
   else if (note.rect) where.push(`area x ${Math.round(note.rect.x)}, y ${Math.round(note.rect.y)}, ${Math.round(note.rect.width)} by ${Math.round(note.rect.height)}`);

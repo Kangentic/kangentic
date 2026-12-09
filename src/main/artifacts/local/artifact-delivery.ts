@@ -64,6 +64,7 @@ export function checkedNotes(value: unknown): ArtifactNoteInput[] {
       ...(typeof note.selector === 'string' ? { selector: note.selector.slice(0, 300) } : {}),
       ...(typeof note.elementText === 'string' ? { elementText: note.elementText.slice(0, 120) } : {}),
       ...(rect ? { rect } : {}),
+      ...(note.version === 'original' || (isFiniteNumber(note.version) && note.version >= 1) ? { version: note.version === 'original' ? 'original' as const : Math.floor(note.version) } : {}),
     });
   }
   return notes;

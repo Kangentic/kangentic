@@ -312,6 +312,7 @@ const api: ElectronAPI = {
     snapshotOriginal: (taskId, url, projectId) => ipcRenderer.invoke(IPC.ARTIFACTS_SNAPSHOT_ORIGINAL, taskId, url, projectId),
     retakeOriginal: (taskId, artifactId, projectId) => ipcRenderer.invoke(IPC.ARTIFACTS_RETAKE_ORIGINAL, taskId, artifactId, projectId),
     markLiveLinkGuest: (webContentsId) => ipcRenderer.invoke(IPC.ARTIFACTS_LIVE_LINK_GUEST, webContentsId),
+    pickElement: (webContentsId, frameUrl, x, y) => ipcRenderer.invoke(IPC.ARTIFACTS_PICK_ELEMENT, webContentsId, frameUrl, x, y),
     onLiveLinkEscape: (callback) => {
       const handler = (_event: Electron.IpcRendererEvent, webContentsId: number) => callback(webContentsId);
       ipcRenderer.on(IPC.ARTIFACTS_LIVE_LINK_ESCAPE, handler);

@@ -1299,7 +1299,11 @@ msgstr "Vybrat předchozí soubor v panelu Změny."
 msgid "Send every annotation"
 msgstr "Odeslat všechny anotace"
 
-#: src/shared/automations/automation-manifest.ts
+#: src/shared/keybindings.ts
+msgid "Send every note"
+msgstr ""
+
+#: src/shared/automation-manifest.ts
 #, fuzzy
 msgid "Send message to agent"
 msgstr "Odeslat zprávu agentovi"

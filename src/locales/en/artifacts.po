@@ -94,6 +94,10 @@ msgid "Couldn't open this artifact."
 msgstr "Couldn't open this artifact."
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Couldn't send the notes"
+msgstr "Couldn't send the notes"
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
 msgid "Couldn't start the edit"
 msgstr "Couldn't start the edit"
 
@@ -187,6 +191,10 @@ msgstr "Link to bring in"
 msgid "Live"
 msgstr "Live"
 
+#: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
+msgid "Message the agent about {artifactName}"
+msgstr "Message the agent about {artifactName}"
+
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 msgid "New canvas"
 msgstr "New canvas"
@@ -198,6 +206,14 @@ msgstr "No artifacts yet"
 #: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
 msgid "No versions"
 msgstr "No versions"
+
+#: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
+msgid "Note on {artifactName}"
+msgstr "Note on {artifactName}"
+
+#: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
+msgid "Notes"
+msgstr "Notes"
 
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 msgid "Nothing goes on the web unless you ask."
@@ -211,6 +227,7 @@ msgstr "Open artifact"
 msgid "Open in default browser"
 msgstr "Open in default browser"
 
+#: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 #: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
 msgid "Original"
@@ -248,6 +265,14 @@ msgstr "Recommended"
 msgid "Remove artifact"
 msgstr "Remove artifact"
 
+#: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
+msgid "Remove note"
+msgstr "Remove note"
+
+#: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
+msgid "Remove note {number}"
+msgstr "Remove note {number}"
+
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 msgid "Removes every version ({bytes}). This can't be undone."
 msgstr "Removes every version ({bytes}). This can't be undone."
@@ -271,6 +296,14 @@ msgstr "Removes v{version} ({bytes}). This can't be undone."
 #: src/renderer/components/artifacts/ArtifactsField.tsx
 msgid "Rename artifact"
 msgstr "Rename artifact"
+
+#: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
+msgid "Send every note"
+msgstr "Send every note"
+
+#: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
+msgid "Send notes to the agent"
+msgstr "Send notes to the agent"
 
 #: src/renderer/components/artifacts/ArtifactsChip.tsx
 msgid "Show {countLabel}"

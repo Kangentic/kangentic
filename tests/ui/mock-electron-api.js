@@ -3006,7 +3006,10 @@
         keepLocalArtifactVersions(projectId, taskId, artifactId, version, function (entry) { return entry.number >= version; });
       },
       // No agent runs in a browser, so a send is held for the next one, as main does with none running.
-      send: async function (_taskId, _input, _projectId) {
+      // Each send is logged on window.__mockArtifactSends, so a spec reads what main would get.
+      send: async function (taskId, input, _projectId) {
+        if (!window.__mockArtifactSends) window.__mockArtifactSends = [];
+        window.__mockArtifactSends.push({ taskId: taskId, input: JSON.parse(JSON.stringify(input)) });
         return { outcome: 'held', sessionId: null };
       },
       importFile: async function (taskId, input, projectId) {
@@ -3045,6 +3048,12 @@
           if (!window.__mockLiveLinkGuests) window.__mockLiveLinkGuests = [];
           window.__mockLiveLinkGuests.push(webContentsId);
         }
+      },
+      // A click on a still board. A test sets window.__mockArtifactPick to the
+      // element it wants found; with none set the point holds nothing.
+      pickElement: async function () {
+        if (typeof window !== 'undefined' && window.__mockArtifactPick) return JSON.parse(JSON.stringify(window.__mockArtifactPick));
+        return null;
       },
       onLiveLinkEscape: function (callback) {
         liveLinkEscapeListeners.push(callback);

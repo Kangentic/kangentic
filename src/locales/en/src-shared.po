@@ -1048,7 +1048,11 @@ msgstr "Select the previous file in the Changes panel."
 msgid "Send every annotation"
 msgstr "Send every annotation"
 
-#: src/shared/automations/automation-manifest.ts
+#: src/shared/keybindings.ts
+msgid "Send every note"
+msgstr "Send every note"
+
+#: src/shared/automation-manifest.ts
 msgid "Send message to agent"
 msgstr "Send message to agent"
 

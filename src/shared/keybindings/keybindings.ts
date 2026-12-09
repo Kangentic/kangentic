@@ -684,6 +684,17 @@ export const KEYBINDINGS: readonly KeybindingDefinition[] = [
     hidden: true,
   },
   {
+    id: 'artifacts.sendNotes',
+    label: msg`Send every note`,
+    // From the Artifacts view's note field (#1370), handled in its own
+    // onKeyDown. A plain Enter there adds the next note instead.
+    group: 'General',
+    scope: 'dialog',
+    defaultCombo: 'Mod+Enter',
+    rebindable: false,
+    hidden: true,
+  },
+  {
     id: 'browser.zoomIn',
     label: msg`Zoom in`,
     // Increases the embedded page zoom.

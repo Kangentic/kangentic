@@ -38,6 +38,11 @@ describe('formatNote', () => {
     expect(formatNote(note({ board: 2, rect: { x: 10.4, y: 20.6, width: 100, height: 50 } }))).toBe('1. [board 3, area x 10, y 21, 100 by 50] Make the header blue');
     expect(formatNote(note({ text: '  trim me  ' }))).toBe('1. trim me');
   });
+
+  it('names a version other than the message one, so a mark is read on the version it was drawn on', () => {
+    expect(formatNote(note({ version: 2, board: 0, selector: 'h1' }))).toBe('1. [on v2, board 1, element h1] Make the header blue');
+    expect(formatNote(note({ version: 'original' }))).toBe('1. [on the Original] Make the header blue');
+  });
 });
 
 describe('buildNotesMessage', () => {
@@ -99,6 +104,16 @@ describe('checkedNotes', () => {
       { number: 4, text: 'no board', board: null },
     ]);
     expect(checkedNotes('not a list')).toEqual([]);
+  });
+
+  it('keeps a note version that names a real version, and drops any other', () => {
+    const notes = checkedNotes([
+      { number: 1, text: 'a', board: null, version: 2 },
+      { number: 2, text: 'b', board: null, version: 'original' },
+      { number: 3, text: 'c', board: null, version: 0 },
+      { number: 4, text: 'd', board: null, version: 'v2' },
+    ]);
+    expect(notes.map((entry) => entry.version)).toEqual([2, 'original', undefined, undefined]);
   });
 
   it('caps the number of notes and the length of each', () => {
