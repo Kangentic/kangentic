@@ -22,7 +22,7 @@ import { getProjectDb } from '../../db/database';
 import { TaskRepository } from '../../db/repositories/task-repository';
 import { agentPathsForProject } from '../../remote/host-paths';
 import { announceArtifactsChanged } from '../../artifacts/artifact-linking';
-import { getArtifactServer, runningArtifactServer } from '../../artifacts/local/artifact-server';
+import { artifactServerKey as serverKey, getArtifactServer, runningArtifactServer } from '../../artifacts/local/artifact-server';
 import { artifactPlaceFor, artifactStoreFor, localArtifactEvents, refreshLocalArtifactIndex, type ArtifactPlace } from '../../artifacts/local/local-artifact-service';
 import type { LocalArtifactStore } from '../../artifacts/local/local-artifact-store';
 import type { IpcContext } from '../ipc-context';
@@ -57,11 +57,6 @@ function artifactIdOf(artifactId: unknown): string {
 function versionOf(version: unknown): number {
   if (typeof version !== 'number' || !Number.isInteger(version) || version < 1) throw new RefusalError('That version is gone.');
   return version;
-}
-
-/** The server's name for one artifact, stable for the launch. */
-function serverKey(projectId: string, taskId: string, artifactId: string): string {
-  return `${projectId}:${taskId}:${artifactId}`;
 }
 
 /** The artifact as its record holds it, refused when it or `version` is gone. */

@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { isInsideRoot, localArtifactFs, mapInBatches } from '../../src/main/artifacts/local/artifact-fs';
+import { ABANDONED_STAGING_MS, isInsideRoot, localArtifactFs, mapInBatches, stagingName } from '../../src/main/artifacts/local/artifact-fs';
 import { LocalArtifactRefusal, LocalArtifactStore, checkVersionFiles } from '../../src/main/artifacts/local/local-artifact-store';
 import { isSafeRelativeFile, parseCanvasManifest } from '../../src/shared/canvas-manifest';
 import {
@@ -123,7 +123,8 @@ describe('local artifact store: unfinished saves and refused deletes', () => {
     const { artifact } = await store.saveVersion({ taskId: TASK_ID, name: 'Board', files: page() });
     const artifactFolder = store.artifactFolder(TASK_ID, artifact.id);
     const unrecorded = store.contentFolder(TASK_ID, artifact.id, 9);
-    const staging = path.join(artifactFolder, '.v3.staging-abcdef0123');
+    // A staging folder from a save that stopped long ago, past the wait a live copy gets.
+    const staging = path.join(artifactFolder, stagingName('v3', Date.now() - ABANDONED_STAGING_MS - 60_000));
     for (const folder of [unrecorded, staging]) {
       fs.mkdirSync(folder, { recursive: true });
       fs.writeFileSync(path.join(folder, 'index.html'), 'half');

@@ -52,6 +52,28 @@ export function versionOfFolder(name: string): number | null {
   return match ? Number(match[1]) : null;
 }
 
+/**
+ * A version's revision: its save time in base 36. A version being built is
+ * replaced by each save of its build (#1370 [47]), so its address carries the
+ * revision and the browser, which keeps a version's files for good, fetches the
+ * new files. Null for a save time that does not parse.
+ */
+export function versionRevision(savedAt: string): string | null {
+  const time = Date.parse(savedAt);
+  return Number.isFinite(time) && time >= 0 ? Math.floor(time).toString(36) : null;
+}
+
+/** A version's segment in a served address: `v3`, or `v3.r<revision>`. */
+export function versionUrlSegment(number: number, revision: string | null): string {
+  return revision ? `${versionFolder(number)}.r${revision}` : versionFolder(number);
+}
+
+/** The version a served address segment names, with or without its revision, or null. */
+export function versionOfUrlSegment(segment: string): number | null {
+  const match = /^(v[1-9]\d{0,6})(?:\.r[0-9a-z]{1,12})?$/.exec(segment);
+  return match ? versionOfFolder(match[1]) : null;
+}
+
 /** A number a version can have: a whole number whose folder name `versionOfFolder` reads back. */
 export function isVersionNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && versionOfFolder(versionFolder(value)) === value;

@@ -107,6 +107,27 @@ describe('LocalArtifactStore', () => {
     expect(results.map((result) => result.version).sort()).toEqual([2, 3, 4]);
   });
 
+  it('replaces the latest version for its build, and makes a new one when that version is gone or older', async () => {
+    const { artifact } = await store.saveVersion({ taskId: TASK_ID, name: 'Board', files: page('<p>one</p>') });
+    const replaced = await store.saveVersion({ taskId: TASK_ID, artifactId: artifact.id, files: canvas(), replaceVersion: 1 });
+    expect(replaced).toMatchObject({ version: 1, replaced: true, created: false });
+    expect(replaced.artifact.kind).toBe('canvas');
+    expect(replaced.artifact.versions.map((version) => version.number)).toEqual([1]);
+    expect(replaced.artifact.nextVersion).toBe(2);
+    // The old page is gone from the folder: the version was replaced whole.
+    expect(await store.readFile(TASK_ID, artifact.id, 1, 'index.html')).toBeNull();
+    expect((await store.readFile(TASK_ID, artifact.id, 1, 'boards/a.html'))?.toString()).toBe('<p>a</p>');
+
+    const second = await store.saveVersion({ taskId: TASK_ID, artifactId: artifact.id, files: page('<p>two</p>') });
+    expect(second).toMatchObject({ version: 2, replaced: false });
+    // A build whose version is no longer the latest makes a new version.
+    const stale = await store.saveVersion({ taskId: TASK_ID, artifactId: artifact.id, files: page('<p>three</p>'), replaceVersion: 1 });
+    expect(stale).toMatchObject({ version: 3, replaced: false });
+    await store.deleteVersions(TASK_ID, artifact.id, [3]);
+    const afterDelete = await store.saveVersion({ taskId: TASK_ID, artifactId: artifact.id, files: page('<p>four</p>'), replaceVersion: 3 });
+    expect(afterDelete).toMatchObject({ version: 4, replaced: false });
+  });
+
   it('refuses an unknown artifact id with what to do', async () => {
     await expect(store.saveVersion({ taskId: TASK_ID, artifactId: 'aaaaaaaaaaaa', files: page() })).rejects.toThrow(/kangentic_artifact_list/);
     await expect(store.saveVersion({ taskId: TASK_ID, artifactId: '../x', files: page() })).rejects.toThrow(LocalArtifactRefusal);
