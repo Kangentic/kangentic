@@ -232,4 +232,4 @@ msgstr "Tool-Ergebnis"
 #: src/renderer/components/conversation/ConversationView.tsx
 #, fuzzy
 msgid "You"
-msgstr "Du"
+msgstr "Sie"

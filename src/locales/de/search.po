@@ -135,4 +135,4 @@ msgstr "Tippen, um nach Titel, Beschreibung oder Tool-Aufruf zu suchen."
 #: src/renderer/components/search/SearchPalette.tsx
 #, fuzzy
 msgid "You"
-msgstr "Du"
+msgstr "Sie"

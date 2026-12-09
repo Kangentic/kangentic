@@ -155,13 +155,13 @@ msgstr "Archivieren"
 #: src/renderer/components/board/activity-line.ts
 #, fuzzy
 msgid "Asking you a question"
-msgstr "Stellt dir eine Frage"
+msgstr "Stellt Ihnen eine Frage"
 
 #: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts
 #, fuzzy
 msgid "Asking you a question for {duration}"
-msgstr "Stellt dir seit {duration} eine Frage"
+msgstr "Stellt Ihnen seit {duration} eine Frage"
 
 #: src/renderer/components/board/AutomationsDisabledStrip.tsx
 #, fuzzy
@@ -726,13 +726,13 @@ msgstr "Wartet seit {duration} auf Freigabe"
 #: src/renderer/components/board/activity-line.ts
 #, fuzzy
 msgid "Waiting on you"
-msgstr "Wartet auf dich"
+msgstr "Wartet auf Sie"
 
 #: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts
 #, fuzzy
 msgid "Waiting on you for {duration}"
-msgstr "Wartet seit {duration} auf dich"
+msgstr "Wartet seit {duration} auf Sie"
 
 #: src/renderer/components/board/task-card-view.tsx
 #, fuzzy

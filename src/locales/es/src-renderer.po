@@ -492,7 +492,7 @@ msgstr "Una sesión espera hasta que una cuenta pueda aceptarla."
 #: src/renderer/lib/leftover-processes.ts
 #, fuzzy
 msgid "A tmux server. Stopping it ends all your tmux sessions."
-msgstr "Un servidor de tmux. Detenerlo cierra todas sus sesiones de tmux."
+msgstr "Un servidor de tmux. Detenerlo cierra todas tus sesiones de tmux."
 
 #: src/renderer/components/KebabMenu.tsx
 #, fuzzy
@@ -630,7 +630,7 @@ msgstr "Cambio no guardado en disco"
 #: src/renderer/hooks/useCommandBar.ts
 #, fuzzy
 msgid "Check the terminal to see if the opening message arrived."
-msgstr "Revise el terminal para ver si llegó el mensaje inicial."
+msgstr "Revisa el terminal para ver si llegó el mensaje inicial."
 
 #: src/renderer/lib/pr-state.ts
 #, fuzzy
@@ -1066,7 +1066,7 @@ msgstr "No se pudo iniciar el agente del flujo de trabajo"
 #: src/renderer/lib/leftover-processes.ts
 #, fuzzy
 msgid "Couldn't stop it. Try again, or close it yourself."
-msgstr "No se pudo detener. Vuelva a intentarlo o ciérrelo manualmente."
+msgstr "No se pudo detener. Vuelve a intentarlo o ciérralo manualmente."
 
 #: src/renderer/lib/leftover-processes.ts
 #, fuzzy
@@ -1162,7 +1162,7 @@ msgstr "Error al arrastrar"
 #: src/renderer/components/DataTable.tsx
 #, fuzzy
 msgid "Drag to reorder"
-msgstr "Arrastre para reordenar"
+msgstr "Arrastra para reordenar"
 
 #: src/renderer/utils/dnd-accessibility.ts
 #, fuzzy
@@ -1448,7 +1448,7 @@ msgstr "Cambió el proceso principal"
 #: src/renderer/hooks/useAddProject.ts
 #, fuzzy
 msgid "Make a first commit so each task gets its own worktree."
-msgstr "Haga un primer commit para que cada tarea tenga su propio árbol de trabajo."
+msgstr "Haz un primer commit para que cada tarea tenga su propio árbol de trabajo."
 
 #: src/renderer/pop-out/PopOutWindowFrame.tsx
 #, fuzzy
@@ -1479,7 +1479,7 @@ msgstr "Fusionada"
 #: src/renderer/hooks/useDictation.ts
 #, fuzzy
 msgid "Microphone access was denied. Enable it in your OS settings."
-msgstr "Se denegó el acceso al micrófono. Habilítelo en la configuración del sistema operativo."
+msgstr "Se denegó el acceso al micrófono. Habilítalo en la configuración del sistema operativo."
 
 #: src/renderer/utils/keybindings.ts
 #, fuzzy
@@ -1667,7 +1667,7 @@ msgstr "Abierta"
 #: src/renderer/hooks/useCommandBar.ts
 #, fuzzy
 msgid "Open a project first."
-msgstr "Abra un proyecto primero."
+msgstr "Abre un proyecto primero."
 
 #: src/renderer/utils/link-open.ts
 #, fuzzy
@@ -1722,7 +1722,7 @@ msgstr "Pega o suelta archivos aquí"
 #: src/renderer/hooks/useAddProject.ts
 #, fuzzy
 msgid "Pick the folder that holds your code."
-msgstr "Elija la carpeta que contiene su código."
+msgstr "Elige la carpeta que contiene tu código."
 
 #: src/renderer/utils/dnd-accessibility.ts
 #, fuzzy
@@ -2221,7 +2221,7 @@ msgstr "La carpeta del proyecto ya es un árbol de trabajo de git"
 #: src/renderer/stores/project-store.ts
 #, fuzzy
 msgid "The project list may be out of sync. Try again."
-msgstr "Puede que la lista de proyectos no esté sincronizada. Inténtelo de nuevo."
+msgstr "Puede que la lista de proyectos no esté sincronizada. Inténtalo de nuevo."
 
 #: src/renderer/utils/template-vars.ts
 #, fuzzy
@@ -2317,7 +2317,7 @@ msgstr "Por hacer debe seguir siendo la primera columna."
 #: src/renderer/utils/dnd-accessibility.ts
 #, fuzzy
 msgid "To pick up a draggable item, press the space bar. While dragging, use the arrow keys to move the item. Press space again to drop the item in its new position, or press escape to cancel."
-msgstr "Para tomar un elemento arrastrable, presione la barra espaciadora. Mientras lo arrastra, use las teclas de flecha para moverlo. Presione de nuevo la barra espaciadora para soltarlo en su nueva posición o presione Escape para cancelar."
+msgstr "Para tomar un elemento arrastrable, presiona la barra espaciadora. Mientras lo arrastras, usa las teclas de flecha para moverlo. Presiona de nuevo la barra espaciadora para soltarlo en su nueva posición o presiona Escape para cancelar."
 
 #: src/renderer/hooks/useProjectRelocation.tsx
 #, fuzzy
@@ -2342,7 +2342,7 @@ msgstr "Escribe para añadir..."
 #: src/renderer/hooks/useDescriptionMentions.ts
 #, fuzzy
 msgid "Type to search files and folders."
-msgstr "Escriba para buscar archivos y carpetas."
+msgstr "Escribe para buscar archivos y carpetas."
 
 #: src/renderer/lib/knowledge-graph-support.ts
 #, fuzzy

@@ -51,12 +51,12 @@ msgstr "Preparando modelo... {downloadPercent}%"
 #: src/renderer/components/dictation/LiveDictationChip.tsx
 #, fuzzy
 msgid "Release to insert"
-msgstr "Suelte para insertar"
+msgstr "Suelta para insertar"
 
 #: src/renderer/components/dictation/LiveDictationChip.tsx
 #, fuzzy
 msgid "Release to send"
-msgstr "Suelte para enviar"
+msgstr "Suelta para enviar"
 
 #: src/renderer/components/dictation/LiveDictationChip.tsx
 #, fuzzy

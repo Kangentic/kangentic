@@ -435,7 +435,7 @@ msgstr "Ocultar tareas"
 #: src/renderer/components/knowledge-graph/KnowledgeGraphControls.tsx
 #, fuzzy
 msgid "How finely the map is cut into regions. Each one is computed with the map, so switching is instant. No measurement can pick this for you: every way of scoring a clustering prefers the fewest regions on a cloud this continuous, so it is a question of how much detail you want to read."
-msgstr "Con qué detalle se divide el mapa en regiones. Cada nivel se calcula junto con el mapa, así que el cambio es instantáneo. Ninguna métrica puede elegirlo por usted: toda forma de puntuar un agrupamiento prefiere el menor número de regiones en una nube tan continua, así que depende de cuánto detalle quiera leer."
+msgstr "Con qué detalle se divide el mapa en regiones. Cada nivel se calcula junto con el mapa, así que el cambio es instantáneo. Ninguna métrica puede elegirlo por ti: toda forma de puntuar un agrupamiento prefiere el menor número de regiones en una nube tan continua, así que depende de cuánto detalle quieras leer."
 
 #: src/renderer/components/knowledge-graph/KnowledgeGraphControls.tsx
 #, fuzzy

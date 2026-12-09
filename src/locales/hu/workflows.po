@@ -533,7 +533,7 @@ msgstr "Feladat megnyitása"
 #: src/renderer/components/workflows/WorkflowInspector.tsx
 #, fuzzy
 msgid "Open the main window to see the workflow."
-msgstr "A munkafolyamat megtekintéséhez nyisd meg a főablakot."
+msgstr "A munkafolyamat megtekintéséhez nyissa meg a főablakot."
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
 #, fuzzy
@@ -621,7 +621,7 @@ msgstr "Eltávolítja ezt: {label}, innen: {workflowTitle}?"
 #: src/renderer/components/workflows/WorkflowCardMenu.tsx
 #, fuzzy
 msgid "Remove #{displayId} from its workflow first."
-msgstr "Előbb távolítsd el a(z) #{displayId} feladatot a munkafolyamatából."
+msgstr "Előbb távolítsa el a(z) #{displayId} feladatot a munkafolyamatából."
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
 #, fuzzy
@@ -878,12 +878,12 @@ msgstr "Várakozás szabad ügynökhelyre..."
 #: src/renderer/components/workflows/WorkflowInspector.tsx
 #, fuzzy
 msgid "Waiting for you"
-msgstr "Rád vár"
+msgstr "Önre vár"
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
 #, fuzzy
 msgid "When its agent is done, the card waits for you."
-msgstr "Ha az ágense végzett, a kártya rád vár."
+msgstr "Ha az ágense végzett, a kártya Önre vár."
 
 #: src/renderer/components/workflows/TaskWorkflowPanel.tsx
 #, fuzzy

@@ -180,7 +180,7 @@ msgstr "Aprobado automáticamente"
 #: src/shared/conversation/transcript-format.ts
 #, fuzzy
 msgid "Approved by you"
-msgstr "Aprobado por usted"
+msgstr "Aprobado por ti"
 
 #: src/shared/dictation/dictation-languages.ts
 #, fuzzy
@@ -480,7 +480,7 @@ msgstr "Buscar en el tablero"
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Focus the board search, or open Quick Find if not on the board."
-msgstr "Enfoca la búsqueda del tablero o abre la búsqueda rápida si no está en el tablero."
+msgstr "Enfoca la búsqueda del tablero o abre la búsqueda rápida si no estás en el tablero."
 
 #: src/shared/workflows/workflow-refusals.ts
 #, fuzzy
@@ -563,7 +563,7 @@ msgstr "Encabezados"
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Hold to dictate; release to populate the focused terminal or text field."
-msgstr "Mantenga presionado para dictar; suelte para rellenar el terminal o el campo de texto enfocado."
+msgstr "Mantén presionado para dictar; suelta para rellenar el terminal o el campo de texto enfocado."
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy
@@ -637,7 +637,7 @@ msgstr "Coreano"
 #: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "Leave empty to send the default JSON payload"
-msgstr "Déjelo vacío para enviar la carga JSON predeterminada"
+msgstr "Déjalo vacío para enviar la carga JSON predeterminada"
 
 #: src/shared/automations/automation-manifest.ts
 #, fuzzy
@@ -844,7 +844,7 @@ msgstr "Te notifica en el escritorio y en el teléfono."
 #: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "Notifies you on the desktop and your phone. Opening it opens the task."
-msgstr "Le notifica en el escritorio y en el teléfono. Al abrirla, se abre la tarea."
+msgstr "Te notifica en el escritorio y en el teléfono. Al abrirla, se abre la tarea."
 
 #: src/shared/automations/automation-manifest.ts
 #, fuzzy
@@ -1597,17 +1597,17 @@ msgstr "El agente de esta columna no informa de los mensajes que envías."
 #: src/shared/sessions/session-resume-eligibility.ts
 #, fuzzy
 msgid "This task is archived. Restore it to the board to continue working on it."
-msgstr "Esta tarea está archivada. Restáurela en el tablero para seguir trabajando en ella."
+msgstr "Esta tarea está archivada. Restáurala en el tablero para seguir trabajando en ella."
 
 #: src/shared/sessions/session-resume-eligibility.ts
 #, fuzzy
 msgid "This task is complete. Move it out of Done to continue working on it."
-msgstr "Esta tarea está completada. Sáquela de Hecho para seguir trabajando en ella."
+msgstr "Esta tarea está completada. Sácala de Hecho para seguir trabajando en ella."
 
 #: src/shared/sessions/session-resume-eligibility.ts
 #, fuzzy
 msgid "This task is in To Do. Move it to another column to start its agent."
-msgstr "Esta tarea está en Por hacer. Muévala a otra columna para iniciar su agente."
+msgstr "Esta tarea está en Por hacer. Muévela a otra columna para iniciar su agente."
 
 #: src/shared/git/worktree-refusals.ts
 #, fuzzy

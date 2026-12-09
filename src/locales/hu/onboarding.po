@@ -77,7 +77,7 @@ msgstr "Befejezés"
 #: src/renderer/components/onboarding/WelcomeChecklistDialog.tsx
 #, fuzzy
 msgid "Five steps to your first agent run. Take them in any order."
-msgstr "Öt lépés az első ügynökfuttatásig. Tetszőleges sorrendben elvégezheted őket."
+msgstr "Öt lépés az első ügynökfuttatásig. Tetszőleges sorrendben elvégezheti őket."
 
 #: src/renderer/components/onboarding/walkthrough-steps.ts
 #, fuzzy

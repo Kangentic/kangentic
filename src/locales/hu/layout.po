@@ -75,7 +75,7 @@ msgstr "Ügynökök"
 #: src/renderer/components/layout/WelcomeScreen.tsx
 #, fuzzy
 msgid "Agents run inside your repo, so they pick up the instructions and config already there"
-msgstr "Az ügynökök a repódban futnak, így a már meglévő utasításokat és konfigurációt használják"
+msgstr "Az ügynökök az Ön repójában futnak, így a már meglévő utasításokat és konfigurációt használják"
 
 #: src/renderer/components/layout/AppRail.tsx
 #, fuzzy
@@ -447,7 +447,7 @@ msgstr "Beállítás megjelenítése"
 #: src/renderer/components/layout/WelcomeScreen.tsx
 #, fuzzy
 msgid "Sign in to {signedOutAgentName} to run tasks."
-msgstr "A feladatok futtatásához jelentkezz be ide: {signedOutAgentName}."
+msgstr "A feladatok futtatásához jelentkezzen be ide: {signedOutAgentName}."
 
 #: src/renderer/components/layout/ToastItem.tsx
 #, fuzzy
@@ -490,12 +490,12 @@ msgstr "v{version}"
 #: src/renderer/components/layout/WelcomeScreen.tsx
 #, fuzzy
 msgid "Watch an agent work and type back to steer it"
-msgstr "Kövesd az ágens munkáját, és írj neki, hogy irányítsd"
+msgstr "Kövesse az ágens munkáját, és írjon neki, hogy irányítsa"
 
 #: src/renderer/components/layout/WelcomeScreen.tsx
 #, fuzzy
 msgid "When you open a project"
-msgstr "Amikor megnyitsz egy projektet"
+msgstr "Amikor megnyit egy projektet"
 
 #: src/renderer/components/layout/AppRail.tsx
 #, fuzzy
@@ -511,4 +511,4 @@ msgstr "Folyamat"
 #: src/renderer/components/layout/WelcomeScreen.tsx
 #, fuzzy
 msgid "You can look around now and install an agent later."
-msgstr "Most körülnézhetsz, és később is telepíthetsz ágenst."
+msgstr "Most körülnézhet, és később is telepíthet ágenst."

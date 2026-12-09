@@ -242,7 +242,7 @@ msgstr "Průměrný reálný čas na volání"
 #: src/renderer/components/stats/PerProjectTable.tsx
 #, fuzzy
 msgid "Avg Active"
-msgstr "Prům. aktivní doba"
+msgstr "Prům. aktivita"
 
 #: src/renderer/components/stats/StatsDashboardBody.tsx
 #, fuzzy
@@ -358,7 +358,7 @@ msgstr "Čtení z mezipaměti vůči veškerému vstupu"
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
 msgid "Cache Reads"
-msgstr "Čtení z mezipaměti"
+msgstr "Čtení cache"
 
 #: src/renderer/components/stats/BackgroundHistoryCard.tsx
 #: src/renderer/components/stats/useStatsData.ts
@@ -825,7 +825,7 @@ msgstr "tokenů/h"
 #: src/renderer/components/stats/PerProjectTable.tsx
 #, fuzzy
 msgid "Tool Calls"
-msgstr "Volání nástrojů"
+msgstr "Nástroje"
 
 #: src/renderer/components/stats/PerProjectTable.tsx
 #, fuzzy

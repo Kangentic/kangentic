@@ -30,7 +30,7 @@ msgstr "{agents} no informó del uso de estas llamadas, por lo que se desconocen
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
 msgid "{avgWaitingText} waiting"
-msgstr "{avgWaitingText} en espera"
+msgstr "espera {avgWaitingText}"
 
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
@@ -242,7 +242,7 @@ msgstr "Tiempo real medio por llamada"
 #: src/renderer/components/stats/PerProjectTable.tsx
 #, fuzzy
 msgid "Avg Active"
-msgstr "Tiempo activo medio"
+msgstr "Activo medio"
 
 #: src/renderer/components/stats/StatsDashboardBody.tsx
 #, fuzzy
@@ -277,7 +277,7 @@ msgstr "Llamadas en segundo plano"
 #: src/renderer/components/stats/StatsDashboardBody.tsx
 #, fuzzy
 msgid "Background calls are headless agent calls Kangentic makes for you, such as Condition checks and task titles. None is a session, so none is in the session figures."
-msgstr "Las llamadas en segundo plano son llamadas de agente sin interfaz que Kangentic hace por usted, como las comprobaciones de Condición y los títulos de tareas. Ninguna es una sesión, así que ninguna figura en las cifras de sesiones."
+msgstr "Las llamadas en segundo plano son llamadas de agente sin interfaz que Kangentic hace por ti, como las comprobaciones de Condición y los títulos de tareas. Ninguna es una sesión, así que ninguna figura en las cifras de sesiones."
 
 #: src/renderer/components/stats/BackgroundHistoryCard.tsx
 #, fuzzy
@@ -358,7 +358,7 @@ msgstr "Lectura de caché sobre toda la entrada"
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
 msgid "Cache Reads"
-msgstr "Lecturas de caché"
+msgstr "Caché leída"
 
 #: src/renderer/components/stats/BackgroundHistoryCard.tsx
 #: src/renderer/components/stats/useStatsData.ts
@@ -394,7 +394,7 @@ msgstr "Invocaciones de la CLI, contando cada reanudación de una conversación 
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
 msgid "Compactions"
-msgstr "Compactaciones"
+msgstr "Compactación"
 
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
@@ -698,7 +698,7 @@ msgstr "Ámbito del proyecto"
 #: src/renderer/components/stats/PerProjectTable.tsx
 #, fuzzy
 msgid "Registered project - click a row to view that project in the dashboard"
-msgstr "Proyecto registrado: haga clic en una fila para ver ese proyecto en el panel"
+msgstr "Proyecto registrado: haz clic en una fila para ver ese proyecto en el panel"
 
 #: src/renderer/components/stats/StatsDashboardBody.tsx
 #, fuzzy
@@ -825,7 +825,7 @@ msgstr "tokens/h"
 #: src/renderer/components/stats/PerProjectTable.tsx
 #, fuzzy
 msgid "Tool Calls"
-msgstr "Llamadas a herramientas"
+msgstr "Herramientas"
 
 #: src/renderer/components/stats/PerProjectTable.tsx
 #, fuzzy

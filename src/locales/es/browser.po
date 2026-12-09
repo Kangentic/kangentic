@@ -51,7 +51,7 @@ msgstr "Ya está en el zoom mínimo"
 #: src/renderer/components/browser/BrowserPane.tsx
 #, fuzzy
 msgid "An agent set this page to render at {viewportWidth} x {viewportHeight} CSS pixels. Reset to use the pane's own size again."
-msgstr "Un agente configuró esta página para mostrarse a {viewportWidth} x {viewportHeight} píxeles CSS. Restablezca para volver a usar el tamaño del panel."
+msgstr "Un agente configuró esta página para mostrarse a {viewportWidth} x {viewportHeight} píxeles CSS. Restablece para volver a usar el tamaño del panel."
 
 #: src/renderer/components/browser/annotations/AnnotationComposer.tsx
 #, fuzzy

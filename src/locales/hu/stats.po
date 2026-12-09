@@ -30,7 +30,7 @@ msgstr "{agents} nem jelentett használatot ezekhez a hívásokhoz, így a token
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
 msgid "{avgWaitingText} waiting"
-msgstr "{avgWaitingText} várakozás"
+msgstr "várt {avgWaitingText}"
 
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
@@ -226,7 +226,7 @@ msgstr "Átlagosan {averageTime} hívásonként."
 #: src/renderer/components/stats/PerProjectTable.tsx
 #, fuzzy
 msgid "Average time the agent waited on you per session. Covers only sessions with activity tracking."
-msgstr "Az átlagos idő munkamenetenként, amíg az ügynök rád várt. Csak a tevékenységkövetéssel rendelkező munkameneteket tartalmazza."
+msgstr "Az átlagos idő munkamenetenként, amíg az ügynök Önre várt. Csak a tevékenységkövetéssel rendelkező munkameneteket tartalmazza."
 
 #: src/renderer/components/stats/PerProjectTable.tsx
 #, fuzzy
@@ -358,7 +358,7 @@ msgstr "Gyorsítótár-olvasás az összes bemenethez képest"
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
 msgid "Cache Reads"
-msgstr "Gyorsítótár-olvasások"
+msgstr "Cache-olvasás"
 
 #: src/renderer/components/stats/BackgroundHistoryCard.tsx
 #: src/renderer/components/stats/useStatsData.ts
@@ -524,7 +524,7 @@ msgstr "Kezdete"
 #: src/renderer/components/stats/BackgroundCard.tsx
 #, fuzzy
 msgid "Headless agent calls Kangentic makes for you, kept out of the totals above"
-msgstr "A Kangentic által helyetted indított háttérbeli ügynökhívások, a fenti összesítések nem tartalmazzák"
+msgstr "A Kangentic által Ön helyett indított háttérbeli ügynökhívások, a fenti összesítések nem tartalmazzák"
 
 #: src/renderer/components/stats/useStatsData.ts
 #, fuzzy
@@ -750,7 +750,7 @@ msgstr "Ezen a héten"
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
 msgid "Time the agent was working per session, and under it the time it waited on you. Covers the {coveredSessionsText} session(s) with activity tracking in this range, which is fewer than the Sessions tile counts."
-msgstr "Munkamenetenként az az idő, amíg az ügynök dolgozott, alatta pedig az, amíg rád várt. Az ebben az időszakban aktivitáskövetéssel rendelkező {coveredSessionsText} munkamenetre vonatkozik, ami kevesebb, mint amennyit a Munkamenetek csempe mutat."
+msgstr "Munkamenetenként az az idő, amíg az ügynök dolgozott, alatta pedig az, amíg Önre várt. Az ebben az időszakban aktivitáskövetéssel rendelkező {coveredSessionsText} munkamenetre vonatkozik, ami kevesebb, mint amennyit a Munkamenetek csempe mutat."
 
 #: src/renderer/components/stats/StatsCustomRangePicker.tsx
 #, fuzzy

@@ -68,7 +68,7 @@ msgstr "Jelenleg aktívan futó ügynökök a nézet összes projektjében"
 #: src/renderer/components/monitor/MonitorSummaryCards.tsx
 #, fuzzy
 msgid "Agents waiting on a response from you, across every project in view"
-msgstr "A válaszodra váró ügynökök a nézet összes projektjében"
+msgstr "Az Ön válaszára váró ügynökök a nézet összes projektjében"
 
 #: src/renderer/components/monitor/MonitorToolbar.tsx
 #, fuzzy
@@ -294,7 +294,7 @@ msgstr "Az összes projekt munkamenetei itt jelennek meg, amint elindul egy ügy
 #: src/renderer/components/monitor/MonitorSummaryCards.tsx
 #, fuzzy
 msgid "Sessions you paused, plus any queued waiting for a free slot"
-msgstr "Az általad szüneteltetett munkamenetek, valamint a szabad helyre váró, sorban állók"
+msgstr "Az Ön által szüneteltetett munkamenetek, valamint a szabad helyre váró, sorban állók"
 
 #: src/renderer/components/monitor/MonitorRowContextMenu.tsx
 #, fuzzy

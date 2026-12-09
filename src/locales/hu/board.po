@@ -155,13 +155,13 @@ msgstr "Archiválás"
 #: src/renderer/components/board/activity-line.ts
 #, fuzzy
 msgid "Asking you a question"
-msgstr "Kérdést tesz fel neked"
+msgstr "Kérdést tesz fel Önnek"
 
 #: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts
 #, fuzzy
 msgid "Asking you a question for {duration}"
-msgstr "Kérdést tesz fel neked: {duration}"
+msgstr "Kérdést tesz fel Önnek: {duration}"
 
 #: src/renderer/components/board/AutomationsDisabledStrip.tsx
 #, fuzzy
@@ -715,24 +715,24 @@ msgstr "Várakozás szabad helyre itt: {columnName}."
 #: src/renderer/components/board/activity-line.ts
 #, fuzzy
 msgid "Waiting for your approval"
-msgstr "Jóváhagyásodra vár"
+msgstr "Jóváhagyására vár"
 
 #: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts
 #, fuzzy
 msgid "Waiting for your approval for {duration}"
-msgstr "Jóváhagyásodra vár: {duration}"
+msgstr "Jóváhagyására vár: {duration}"
 
 #: src/renderer/components/board/activity-line.ts
 #, fuzzy
 msgid "Waiting on you"
-msgstr "Rád vár"
+msgstr "Önre vár"
 
 #: src/renderer/components/board/activity-line.ts
 #: src/renderer/components/board/activity-reason-text.ts
 #, fuzzy
 msgid "Waiting on you for {duration}"
-msgstr "Rád vár: {duration}"
+msgstr "Önre vár: {duration}"
 
 #: src/renderer/components/board/task-card-view.tsx
 #, fuzzy

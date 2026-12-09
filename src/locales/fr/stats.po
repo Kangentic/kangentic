@@ -30,7 +30,7 @@ msgstr "{agents} : aucune utilisation signalée pour ces appels ; leurs jetons e
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
 msgid "{avgWaitingText} waiting"
-msgstr "{avgWaitingText} en attente"
+msgstr "attente {avgWaitingText}"
 
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
@@ -95,7 +95,7 @@ msgstr "{jobName}."
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
 msgid "{liveSessionCount} active now"
-msgstr "{liveSessionCount} actives maintenant"
+msgstr "{liveSessionCount} actives"
 
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
@@ -358,7 +358,7 @@ msgstr "Lectures du cache sur l'ensemble des entrées"
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
 msgid "Cache Reads"
-msgstr "Lectures du cache"
+msgstr "Cache lu"
 
 #: src/renderer/components/stats/BackgroundHistoryCard.tsx
 #: src/renderer/components/stats/useStatsData.ts

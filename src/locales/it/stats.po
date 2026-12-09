@@ -80,7 +80,7 @@ msgstr "{freshInput} input nuovo, {output} output, {cacheWrite} scrittura cache,
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
 msgid "{freshInputText} in / {outputText} out"
-msgstr "{freshInputText} in ingresso / {outputText} in uscita"
+msgstr "{freshInputText} input / {outputText} output"
 
 #: src/renderer/components/stats/background-display.ts
 #, fuzzy
@@ -825,7 +825,7 @@ msgstr "token/h"
 #: src/renderer/components/stats/PerProjectTable.tsx
 #, fuzzy
 msgid "Tool Calls"
-msgstr "Chiamate agli strumenti"
+msgstr "Uso strumenti"
 
 #: src/renderer/components/stats/PerProjectTable.tsx
 #, fuzzy

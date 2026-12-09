@@ -3166,7 +3166,7 @@ msgstr "Ablakpozíció visszaállítása"
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Resume agent sessions that were running when the project last closed. Turn off if resuming many at once slows your machine."
-msgstr "A projekt legutóbbi bezárásakor futó ügynök-munkamenetek folytatása. Kapcsold ki, ha sok egyszerre folytatása lelassítja a gépet."
+msgstr "A projekt legutóbbi bezárásakor futó ügynök-munkamenetek folytatása. Kapcsolja ki, ha sok egyszerre folytatása lelassítja a gépet."
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 #, fuzzy
@@ -3244,12 +3244,12 @@ msgstr "A mentett URL-ek (a feladatonkénti felülbírálások és a projekt ala
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Scan a QR code with the Kangentic mobile app to pair a new phone."
-msgstr "Olvass be egy QR-kódot a Kangentic mobilalkalmazással új telefon párosításához."
+msgstr "Olvasson be egy QR-kódot a Kangentic mobilalkalmazással új telefon párosításához."
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 #, fuzzy
 msgid "Scan this code with the Kangentic app on your phone."
-msgstr "Olvasd be ezt a kódot a telefonodon a Kangentic alkalmazással."
+msgstr "Olvassa be ezt a kódot a telefonján a Kangentic alkalmazással."
 
 #: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 #: src/renderer/components/settings/tabs/ShortcutsTab.tsx
@@ -3426,7 +3426,7 @@ msgstr "Terminálpanel megjelenítése a tábla alatt"
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Shows a PR as ready when you can bypass its required review, never past a failing check."
-msgstr "A PR-t késznek jelzi, ha megkerülheted a kötelező felülvizsgálatot, sikertelen ellenőrzéssel soha."
+msgstr "A PR-t késznek jelzi, ha Ön megkerülheti a kötelező felülvizsgálatot, sikertelen ellenőrzéssel soha."
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -4469,7 +4469,7 @@ msgstr "Az operációs rendszer és más alkalmazások előbb lefoglalhatnak egy
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 #, fuzzy
 msgid "Your phone shows this code too. Confirm there to finish pairing."
-msgstr "A telefonod is ezt a kódot mutatja. A párosítás befejezéséhez erősítsd meg ott."
+msgstr "A telefonja is ezt a kódot mutatja. A párosítás befejezéséhez erősítse meg ott."
 
 #: src/renderer/components/settings/tabs/BehaviorTab.tsx
 #, fuzzy
