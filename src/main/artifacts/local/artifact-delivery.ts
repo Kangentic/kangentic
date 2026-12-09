@@ -24,6 +24,7 @@ import { PasteSubmitError } from '../../pty/terminal-submit';
 import { agentRegistry } from '../../agent/agent-registry';
 import { remoteGitRunnerFor } from '../../git/remote-git';
 import { buildEditMessage, buildNewCanvasMessage, buildNotesMessage } from './artifact-messages';
+import { closeArtifactBuild } from './artifact-builds';
 import type { LocalArtifactStore } from './local-artifact-store';
 
 const MAX_NOTES = 50;
@@ -155,5 +156,7 @@ export async function sendArtifactMessage(context: IpcContext, scope: ArtifactDe
     }
     throw caught;
   }
+  // The notes ask for a new version, even when the agent takes them inside the turn it is in.
+  if (input.artifactId) closeArtifactBuild(scope.projectId, scope.taskId, input.artifactId);
   return { outcome: 'sent', sessionId };
 }
