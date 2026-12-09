@@ -1,3 +1,7 @@
+import type { MessageDescriptor } from '@lingui/core';
+import { msg } from '@lingui/core/runtime-macro';
+import { englishText } from '../../../../shared/i18n/english';
+import { translateText } from '../../../i18n/main-i18n';
 import { RefusalError } from '../../../../shared/error-reporting/refusal';
 import { mapChecklistItems } from './checklist-mapper';
 import { buildVaultIndex } from './embeds';
@@ -18,26 +22,26 @@ export interface VaultRead {
  * text is what the Import dialog shows in place of the list.
  */
 export function folderProblem(folder: string): string | null {
-  if (!isDirectory(folder)) return missingFolderMessage(folder);
-  if (!findVaultRoot(folder)) return noVaultMessage(folder);
+  if (!isDirectory(folder)) return translateText(missingFolderMessage(folder));
+  if (!findVaultRoot(folder)) return translateText(noVaultMessage(folder));
   return null;
 }
 
 const YIELD_EVERY_NOTES = 200;
 
-function missingFolderMessage(folder: string): string {
-  return `Folder not found: ${folder}`;
+function missingFolderMessage(folder: string): MessageDescriptor {
+  return msg`Folder not found: ${{ folder }}`;
 }
 
-function noVaultMessage(folder: string): string {
-  return `Not in a vault: ${folder}`;
+function noVaultMessage(folder: string): MessageDescriptor {
+  return msg`Not in a vault: ${{ folder }}`;
 }
 
 /** Read every item of one kind inside `folder`. Throws the folder's problem as a refusal. */
 export async function readVaultItems(folder: string, kind: VaultItemKind): Promise<VaultRead> {
-  if (!isDirectory(folder)) throw new RefusalError(missingFolderMessage(folder));
+  if (!isDirectory(folder)) throw new RefusalError(englishText(missingFolderMessage(folder)));
   const vaultRoot = findVaultRoot(folder);
-  if (!vaultRoot) throw new RefusalError(noVaultMessage(folder));
+  if (!vaultRoot) throw new RefusalError(englishText(noVaultMessage(folder)));
   const snapshot = await readVaultSnapshot(vaultRoot, folder);
   const index = buildVaultIndex(snapshot.files);
   const items: VaultItem[] = [];

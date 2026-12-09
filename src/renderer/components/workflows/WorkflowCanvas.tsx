@@ -294,8 +294,18 @@ export function WorkflowCanvas({
   }
 
   const doneKeys = useMemo(() => new Set(detail.tasks.filter((task) => task.place === 'done').map((task) => task.key)), [detail.tasks]);
+  // What a screen reader calls each arrow. React Flow's own label is English and names the keys.
+  const edgeLabels = useMemo(() => new Map(layout.edges.map((edge) => {
+    const blocker = findTask(detail, edge.blockerKey);
+    const blocked = findTask(detail, edge.blockedKey);
+    if (!blocker || !blocked) return [edge.id, null];
+    const blockerLabel = taskLabel(blocker);
+    const blockedLabel = taskLabel(blocked);
+    return [edge.id, t`${blockedLabel} waits for ${blockerLabel}`];
+  })), [layout.edges, detail, t]);
   const edges = useMemo<WorkflowFlowEdge[]>(() => layout.edges.map((edge) => ({
     id: edge.id,
+    ariaLabel: edgeLabels.get(edge.id) ?? undefined,
     source: edge.blockerKey,
     target: edge.blockedKey,
     type: 'workflowLink',
@@ -315,7 +325,7 @@ export function WorkflowCanvas({
             : 'muted',
       fresh: freshLink !== null && edge.blockerKey === freshLink.blockerKey && edge.blockedKey === freshLink.blockedKey,
     },
-  })), [layout.edges, doneKeys, selectedTaskKey, visibleKeys, freshLink, arranged]);
+  })), [layout.edges, edgeLabels, doneKeys, selectedTaskKey, visibleKeys, freshLink, arranged]);
 
   // While a link is drawn, only the tasks that can take it keep their
   // incoming port (board 10b). index.css hides every port during the drag;

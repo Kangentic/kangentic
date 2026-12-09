@@ -53,7 +53,7 @@ const PRE_CONFIG = `
 `;
 
 const WARNING_MESSAGE =
-  '"Task A": could not fetch latest \'main\' from origin (network unreachable). '
+  '"Task A": could not fetch latest "main" from origin (network unreachable). '
   + 'Starting from the last fetched state.';
 
 async function launch(): Promise<{ browser: Browser; page: Page }> {

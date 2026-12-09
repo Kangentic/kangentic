@@ -23,6 +23,9 @@ import {
 } from '../../shared';
 import type { ParsedIssueLink } from '../../../../shared/issue-links/issue-reference';
 import { RefusalError, SignInRefusedError } from '../../../../shared/error-reporting/refusal';
+import { englishText } from '../../../../shared/i18n/english';
+import { translateText } from '../../../i18n/main-i18n';
+import { notConnectedMessage, rejectedTokenMessage } from '../../shared/connect-messages';
 import { isNoAnswerStatus, networkCode } from '../../shared/network-error';
 import { JiraClient, JiraHttpError, type JiraCommentRaw, type JiraPage } from './client';
 import { isJiraSignInAvailable } from './constants';
@@ -43,7 +46,7 @@ import {
 registerSourceUrlParser('jira', { parse: parseJiraInput, buildLabel: buildJiraLabel });
 
 /** The line every surface shows when Jira refuses the saved sign-in. */
-const JIRA_REJECTED_SAVED_TOKEN ='Jira rejected the saved token.';
+const JIRA_REJECTED_SAVED_TOKEN = rejectedTokenMessage('Jira');
 
 /** How many issues' comments are fetched at once at import time. */
 const COMMENT_CONCURRENCY = 4;
@@ -140,17 +143,17 @@ export class JiraAdapter implements BoardAdapter {
     if (!repository) {
       return Object.keys(credentials).length > 0
         ? { cliOk: true, authOk: true }
-        : { cliOk: true, authOk: false, message: 'Not connected to Jira.' };
+        : { cliOk: true, authOk: false, message: translateText(notConnectedMessage('Jira')) };
     }
     const ref = decodeJiraRepository(repository);
     const credential = credentials[ref.site];
-    if (!credential) return { cliOk: true, authOk: false, message: `Not connected to ${siteLabel(ref.site)}.` };
+    if (!credential) return { cliOk: true, authOk: false, message: translateText(notConnectedMessage(siteLabel(ref.site))) };
     try {
       await new JiraClient(credential, this.deps.fetchImpl).myself();
       return { cliOk: true, authOk: true };
     } catch (error) { // report-ok: a 401 is the answer the Import dialog shows; any other failure is left to the fetch that follows, which reports it
       if (error instanceof JiraHttpError && error.status === 401) {
-        return { cliOk: true, authOk: false, message: JIRA_REJECTED_SAVED_TOKEN };
+        return { cliOk: true, authOk: false, message: translateText(JIRA_REJECTED_SAVED_TOKEN) };
       }
       // Anything else (the site is down, a proxy) is not a sign-in problem: let
       // the fetch report its own error with Retry rather than offer Connect.
@@ -173,7 +176,7 @@ export class JiraAdapter implements BoardAdapter {
   private async clientFor(site: string): Promise<JiraClient> {
     const credentials = await this.deps.loadCredentials();
     const credential = credentials[site];
-    if (!credential) throw new RefusalError(`Not connected to ${siteLabel(site)}.`);
+    if (!credential) throw new RefusalError(englishText(notConnectedMessage(siteLabel(site))));
     return new JiraClient(credential, this.deps.fetchImpl);
   }
 
@@ -187,7 +190,7 @@ export class JiraAdapter implements BoardAdapter {
     let ref = decodeJiraRepository(repository);
     if (ref.site.length === 0) {
       const sites = Object.keys(await this.deps.loadCredentials());
-      if (sites.length === 0) throw new RefusalError('Not connected to Jira.');
+      if (sites.length === 0) throw new RefusalError(englishText(notConnectedMessage('Jira')));
       if (sites.length > 1) throw new RefusalError('Paste a search link so the site is known.');
       ref = { ...ref, site: sites[0] };
     }
@@ -229,7 +232,7 @@ export class JiraAdapter implements BoardAdapter {
       // Either way only a new sign-in fixes it, which the class tells Add Source.
       return new SignInRefusedError(ref.kind === 'board' && client.isScopedApiToken
         ? "This token's scopes can't read boards."
-        : JIRA_REJECTED_SAVED_TOKEN);
+        : englishText(JIRA_REJECTED_SAVED_TOKEN));
     }
     if (ref.kind === 'board' && status === 403) {
       return new RefusalError('This account has no Jira Software access.');
@@ -261,7 +264,7 @@ export class JiraAdapter implements BoardAdapter {
       return { issues, totalCount: page.total ?? issues.length, hasNextPage: this.hasNextPage(page) };
     } catch (error) {
       // The same class a source check throws for it, so one condition has one class on every call.
-      if (error instanceof JiraHttpError && error.status === 401) throw new SignInRefusedError(JIRA_REJECTED_SAVED_TOKEN);
+      if (error instanceof JiraHttpError && error.status === 401) throw new SignInRefusedError(englishText(JIRA_REJECTED_SAVED_TOKEN));
       if (error instanceof JiraHttpError) throw new RefusalError(error.jiraMessage ?? error.message);
       throw error;
     }

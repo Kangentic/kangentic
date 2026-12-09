@@ -12,6 +12,8 @@ import {
   prerequisiteToCheckCli,
   registerSourceUrlParser,
 } from '../../shared';
+import { msg } from '@lingui/core/runtime-macro';
+import { translateText } from '../../../i18n/main-i18n';
 import { GitHubImporter } from '../github-common';
 import { parseGitHubProjectsUrl, buildGitHubProjectsLabel } from './url-parser';
 import { RefusalError } from '../../../../shared/error-reporting/refusal';
@@ -30,7 +32,7 @@ export class GitHubProjectsAdapter implements BoardAdapter {
   async checkPrerequisites(): Promise<PrerequisiteResult> {
     const ghPath = await this.github.detect();
     if (!ghPath) {
-      return { cliOk: false, authOk: false, message: 'gh CLI not found. Install it from https://cli.github.com' };
+      return { cliOk: false, authOk: false, message: translateText(msg`gh CLI not found. Install it from https://cli.github.com`) };
     }
     const authResult = await this.github.checkAuth();
     if (!authResult.authenticated) {

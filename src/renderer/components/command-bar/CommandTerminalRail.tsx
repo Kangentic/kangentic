@@ -50,6 +50,7 @@ import { useSessionStore } from '../../stores/session-store';
 import { transientKey } from '../../stores/session-store/transient-session-slice';
 import { useToastStore } from '../../stores/toast-store';
 import { isActive, requiresUserInteraction } from '../../../shared/activity-engine/activity-state';
+import { translateText } from '../../i18n/translate';
 import { commandTerminalHistoryName, commandTerminalTitle, normalizeCommandTerminalName } from '../../../shared/command-terminal/command-terminal-name';
 import { COMMAND_RAIL_MAX_WIDTH_PX, COMMAND_RAIL_MIN_WIDTH_PX } from '../../../shared/command-terminal/command-terminal-rail';
 import { ActivityMark } from '../ActivityMark';
@@ -205,7 +206,7 @@ function RunningRow({ projectId, terminal, front, onBringToFront, onStop }: Runn
       {rename.editing ? (
         <CommandTerminalNameField
           initialName={name}
-          placeholder={commandTerminalTitle(terminal.slot)}
+          placeholder={commandTerminalTitle(terminal.slot, translateText)}
           onCommit={(value, byKey) => rename.commit(value, byKey)}
           onCancel={rename.cancel}
           className="text-[13px] leading-5"
@@ -366,7 +367,7 @@ function EarlierRow({ projectId, match, atCap, atCapReason, now, editing, onEdit
   const commitName = (value: string): void => {
     onEditingChange(false);
     if (value.trim() === (storedName ?? '')) return;
-    const label = normalizeCommandTerminalName(value, null);
+    const label = normalizeCommandTerminalName(value, null, translateText);
     setPending({ label });
     window.electronAPI.sessions.renameCommandTerminalHistory(projectId, entry.agentSessionId, label)
       .then((saved) => {

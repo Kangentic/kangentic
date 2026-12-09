@@ -273,10 +273,11 @@ export function KpiTiles({
   const burnIsUsd = metric === 'cost' && usdPerHour !== null;
   const tokensPerHourText = tokensPerHour !== null ? formatTokenCount(Math.round(tokensPerHour)) : null;
   const burnValue = burnIsUsd ? formatCost(usdPerHour) : tokensPerHourText ?? '-';
-  const burnValueSuffix = burnValue === '-' ? undefined : burnIsUsd ? '/hr' : t`tokens/hr`;
+  const burnValueSuffix = burnValue === '-' ? undefined : burnIsUsd ? t({ message: '/hr', context: 'per hour, after a cost' }) : t`tokens/hr`;
+  const usdPerHourText = usdPerHour !== null ? formatCost(usdPerHour) : null;
   const burnSub = burnIsUsd
     ? (tokensPerHourText !== null ? t`${tokensPerHourText} tokens/hr` : undefined)
-    : (usdPerHour !== null ? `${formatCost(usdPerHour)}/hr` : undefined);
+    : (usdPerHourText !== null ? t`${usdPerHourText}/hr` : undefined);
 
   // Deltas read the same base as the value above them. They used to compare
   // bare ledger totals while the hero showed ledger-plus-overlay, so the

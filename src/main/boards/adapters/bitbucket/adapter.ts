@@ -7,6 +7,9 @@ import type {
 } from '../../../../shared/types';
 import { RefusalError, SignInRefusedError } from '../../../../shared/error-reporting/refusal';
 import type { ParsedIssueLink } from '../../../../shared/issue-links/issue-reference';
+import { englishText } from '../../../../shared/i18n/english';
+import { translateText } from '../../../i18n/main-i18n';
+import { notConnectedMessage, rejectedTokenMessage } from '../../shared/connect-messages';
 import { isNoAnswerStatus, networkCode } from '../../shared/network-error';
 import {
   type AdapterStatus,
@@ -58,7 +61,7 @@ import {
 registerSourceUrlParser('bitbucket', { parse: parseBitbucketUrl, buildLabel: buildBitbucketLabel });
 
 /** The line every surface shows when Bitbucket refuses the saved sign-in and sends no text of its own. */
-const BITBUCKET_REJECTED_SAVED_TOKEN = 'Bitbucket rejected the saved token.';
+const BITBUCKET_REJECTED_SAVED_TOKEN = rejectedTokenMessage('Bitbucket');
 
 export interface BitbucketAdapterDependencies {
   loadCredentials: () => Promise<Record<string, BitbucketCredential>>;
@@ -73,7 +76,7 @@ export interface BitbucketAdapterDependencies {
  */
 function refusalFrom(error: unknown): unknown {
   if (!(error instanceof BitbucketHttpError)) return error;
-  if (error.status === 401) return new SignInRefusedError(error.providerMessage ?? BITBUCKET_REJECTED_SAVED_TOKEN);
+  if (error.status === 401) return new SignInRefusedError(error.providerMessage ?? englishText(BITBUCKET_REJECTED_SAVED_TOKEN));
   return new RefusalError(error.providerMessage ?? error.message);
 }
 
@@ -146,17 +149,17 @@ export class BitbucketAdapter implements BoardAdapter {
     if (!repository) {
       return Object.keys(credentials).length > 0
         ? { cliOk: true, authOk: true }
-        : { cliOk: true, authOk: false, message: 'Not connected to Bitbucket.' };
+        : { cliOk: true, authOk: false, message: translateText(notConnectedMessage('Bitbucket')) };
     }
     const ref = decodeBitbucketRepository(repository);
     const credential = credentialForUrl(credentials, repositoryWebUrlOf(ref));
-    if (!credential) return { cliOk: true, authOk: false, message: `Not connected to ${serverLabel(ref.base)}.` };
+    if (!credential) return { cliOk: true, authOk: false, message: translateText(notConnectedMessage(serverLabel(ref.base))) };
     try {
       await (await this.clientFor(credential)).currentUser();
       return { cliOk: true, authOk: true };
     } catch (error) { // report-ok: a refused sign-in is the answer the Import dialog shows; any other failure is left to the fetch that follows, which reports it
       if (isAuthRefusal(error)) {
-        return { cliOk: true, authOk: false, message: error.providerMessage ?? BITBUCKET_REJECTED_SAVED_TOKEN };
+        return { cliOk: true, authOk: false, message: error.providerMessage ?? translateText(BITBUCKET_REJECTED_SAVED_TOKEN) };
       }
       return { cliOk: true, authOk: true };
     }
@@ -199,7 +202,7 @@ export class BitbucketAdapter implements BoardAdapter {
   private async credentialFor(ref: BitbucketSourceRef): Promise<BitbucketCredential> {
     const credentials = await this.dependencies.loadCredentials();
     const credential = credentials[ref.base] ?? credentialForUrl(credentials, repositoryWebUrlOf(ref));
-    if (!credential) throw new RefusalError(`Not connected to ${serverLabel(ref.base)}.`);
+    if (!credential) throw new RefusalError(englishText(notConnectedMessage(serverLabel(ref.base))));
     return credential;
   }
 

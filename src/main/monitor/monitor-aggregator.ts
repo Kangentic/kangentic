@@ -32,6 +32,7 @@ import type {
   Swimlane,
   WorkflowBoardEnds,
 } from '../../shared/types';
+import { translateText } from '../i18n/main-i18n';
 import { commandTerminalDisplayName } from '../../shared/command-terminal/command-terminal-name';
 import { commandTerminalBrowserOwner } from '../../shared/browser/browser-owner';
 import { isContextOccupancyKnown } from '../../shared/sessions/context-occupancy';
@@ -236,7 +237,7 @@ export async function buildMonitorSnapshot(context: IpcContext, sources: Monitor
       projectId: managed.projectId,
       projectName: project.projectName,
       taskId: managed.taskId,
-      taskTitle: task?.title ?? commandTerminalDisplayName(managed.commandTerminalLabel, managed.commandTerminalSlot),
+      taskTitle: task?.title ?? commandTerminalDisplayName(managed.commandTerminalLabel, managed.commandTerminalSlot, translateText),
       // Seeded on every snapshot (below, from the pty host) so the row is
       // self-consistent and an idle session that never emits still shows
       // something. Live updates between snapshots ride MONITOR_PEEK.

@@ -30,7 +30,7 @@ type SignInMethod = SshSignIn['method'];
 
 type AddStep = 'closed' | 'details' | 'trust' | 'signin';
 
-/** An example address, not a sentence: it reads the same in every language. */
+// i18n-ok: an example address, not a sentence, so it reads the same in every language
 const DESTINATION_EXAMPLE = 'dev@build.example.com';
 
 /** A changed host key is the one failure with its own fix: the row's key icon shows the new key to trust. */

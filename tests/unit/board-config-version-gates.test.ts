@@ -5,6 +5,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import type { BoardColumnConfig, BoardConfig } from '../../src/shared/types';
+import { englishText } from '../../src/shared/i18n/english';
 import {
   CURRENT_VERSION,
   isNewerFileFormat,
@@ -42,11 +43,11 @@ describe('isNewerFileFormat', () => {
 
 describe('newerFormatReason', () => {
   it('names a string version as text', () => {
-    expect(newerFormatReason('beta')).toContain('file format beta');
+    expect(englishText(newerFormatReason('beta'))).toContain('file format beta');
   });
 
   it('renders an object version as its JSON', () => {
-    expect(newerFormatReason({ major: 2 })).toContain('file format {"major":2}');
+    expect(englishText(newerFormatReason({ major: 2 }))).toContain('file format {"major":2}');
   });
 });
 

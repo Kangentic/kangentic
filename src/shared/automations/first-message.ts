@@ -8,7 +8,7 @@
  * a task created or promoted into the column, or moved in from To Do.
  */
 import { DEFAULT_SPAWN_PROMPT_TEMPLATE } from '../templates/task-template-vars';
-import { BOARD_FILTER_SHAPE, normalizeTaskFilter, taskFilterFromBoard, taskFilterToBoard, type PriorityLevelName } from './automation-filter';
+import { normalizeTaskFilter, taskFilterFromBoard, taskFilterToBoard, type PriorityLevelName } from './automation-filter';
 import type { AutomationTaskFilter, BoardFirstMessageConfig, Swimlane } from '../types';
 
 /** What an untouched column sends: the task, its workflow block, its attachments. */
@@ -85,6 +85,12 @@ export function serializeFirstMessage(
   return Object.keys(config).length > 0 ? config : undefined;
 }
 
+/** Why a first message's Condition could not be read. The apply words it for the board. */
+export type FirstMessageConditionProblem =
+  | { kind: 'filter-shape' }
+  | { kind: 'unknown-priorities'; priorities: string[] }
+  | { kind: 'condition-not-text' };
+
 /** What reading a column's `automations.firstMessage` gave. */
 export interface FirstMessageConfigRead {
   fields: FirstMessageFields;
@@ -93,7 +99,7 @@ export interface FirstMessageConfigRead {
    * column's current Condition then: dropping it would send the row to tasks
    * it was written to skip.
    */
-  conditionProblem: string | null;
+  conditionProblem: FirstMessageConditionProblem | null;
 }
 
 /**
@@ -110,15 +116,14 @@ export function readFirstMessageConfig(automations: unknown, priorityLevels: rea
   const config = typeof container === 'object' && container !== null && !Array.isArray(container)
     ? (container as Record<string, unknown>)
     : {};
-  let conditionProblem: string | null = null;
+  let conditionProblem: FirstMessageConditionProblem | null = null;
   const filterRead = taskFilterFromBoard(config.filter, priorityLevels);
   if (filterRead.malformed) {
-    conditionProblem = `its first message has a filter that is not ${BOARD_FILTER_SHAPE}`;
+    conditionProblem = { kind: 'filter-shape' };
   } else if (filterRead.unknownPriorities.length > 0) {
-    const names = filterRead.unknownPriorities.map((priorityName) => `"${priorityName}"`).join(', ');
-    conditionProblem = `its first message has a filter priority ${names} that is not one of this project's priority levels`;
+    conditionProblem = { kind: 'unknown-priorities', priorities: filterRead.unknownPriorities };
   } else if (config.condition !== undefined && typeof config.condition !== 'string') {
-    conditionProblem = 'its first message has a condition that is not text';
+    conditionProblem = { kind: 'condition-not-text' };
   }
   return {
     fields: {

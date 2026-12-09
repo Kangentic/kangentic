@@ -1104,16 +1104,28 @@ function SystemRow({
   const { t } = useLingui();
   const clean = sanitizeTranscriptText(text).trim();
   const commandText = clean;
+  const aiderStartTime = /^Aider chat started at (.+)$/.exec(clean)?.[1];
+  // A session divider's text is English where the transcript is read, because agents read it too.
+  // Its few fixed wordings are translated here, and a Route divider's arrives translated.
+  const boundaryText =
+    clean === 'New session'
+      ? t`New session`
+      : clean === 'Resumed session'
+        ? t`Resumed session`
+        : clean === 'Session resumed'
+          ? t`Session resumed`
+          : aiderStartTime
+            ? t`Aider chat started at ${aiderStartTime}`
+            : clean;
   const label =
     subtype === 'compaction'
       ? t`Conversation compacted`
       : subtype === 'command'
         ? t`[command] ${commandText}`
-        // session_boundary and truncated both carry ready-to-display text (e.g.
-        // "New session - Claude Code (isolated: Executing)"), unlike the
+        // session_boundary and truncated both carry ready-to-display text, unlike the
         // other subtypes whose text is raw payload behind a canned label.
         : subtype === 'session_boundary' || subtype === 'truncated'
-          ? clean
+          ? boundaryText
           : t`Command output`;
   return (
     <div className="flex items-center gap-3 py-1 text-fg-disabled" data-testid="conversation-row-system">

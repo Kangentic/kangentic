@@ -51,6 +51,7 @@ import type { BoardAutomationCondition, ColumnAutomation, TextMatchSource } from
  * are built on. English: it stands for a line the agent writes, and the
  * examples are matched against it.
  */
+// i18n-ok: stands for text matched as typed, in English
 export const TEXT_MATCH_PLACEHOLDER = 'Ready for review';
 
 /**
@@ -58,6 +59,7 @@ export const TEXT_MATCH_PLACEHOLDER = 'Ready for review';
  * on. English, as `TEXT_MATCH_PLACEHOLDER` is: it stands for text matched as
  * typed.
  */
+// i18n-ok: stands for text matched as typed, in English
 export const TEXT_MATCH_USER_PLACEHOLDER = 'Signed off';
 
 /**

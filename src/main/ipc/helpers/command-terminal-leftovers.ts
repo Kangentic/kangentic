@@ -43,6 +43,7 @@
  * terminal keeps its id (task #1200). A later reap that fails too runs no third.
  */
 import type { Session, StoredCliTarget } from '../../../shared/types';
+import { translateText } from '../../i18n/main-i18n';
 import { commandTerminalDisplayName } from '../../../shared/command-terminal/command-terminal-name';
 import { isCommandTerminalSession } from '../../../shared/sessions/session-owner';
 import { parseWslShellSpec } from '../../pty/process-tag/task-process-tag';
@@ -174,7 +175,7 @@ export class CommandTerminalLeftoverReaper {
     const task: CommandTerminalLeftoverTask = {
       id: session.taskId,
       worktree_path: null,
-      title: commandTerminalDisplayName(session.commandTerminalLabel, session.commandTerminalSlot),
+      title: commandTerminalDisplayName(session.commandTerminalLabel, session.commandTerminalSlot, translateText),
     };
     const wslDistro = parseWslShellSpec(session.shell)?.distro;
     const wslDistros = wslDistro ? [wslDistro] : [];

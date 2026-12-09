@@ -4,6 +4,7 @@ import { AgentLogo } from '../../VendorMark';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { DndContext, DragOverlay, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from '@dnd-kit/core';
 import { SortableContext, arrayMove, verticalListSortingStrategy } from '@dnd-kit/sortable';
+import { DND_ACCESSIBILITY } from '../../../utils/dnd-accessibility';
 import type { AppConfig } from '../../../../shared/types';
 import {
   accountDisplayName,
@@ -242,6 +243,7 @@ export function AccountsTab({ globalConfig }: { globalConfig: AppConfig }) {
               </CardTile>
             ) : null}
             <DndContext
+              accessibility={DND_ACCESSIBILITY}
               key={hmrGeneration}
               sensors={sensors}
               collisionDetection={closestCenter}

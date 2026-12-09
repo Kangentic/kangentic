@@ -1,3 +1,5 @@
+import { msg } from '@lingui/core/runtime-macro';
+import { translateText } from '../i18n/translate';
 import { rateLimitWindowKey, type AgentUsageWindowShape } from '../../shared/agent/agent-accounts';
 import { RATE_LIMIT_RESET_EPSILON_SECONDS, rateLimitGeneration } from '../../shared/types';
 import type { RateLimitWindow } from '../../shared/types';
@@ -13,6 +15,26 @@ export interface RateLimitSnapshot {
   rateLimits: RateLimitWindow[];
   capturedAt: number;
   sourceSessionId: string;
+}
+
+/**
+ * A usage window's name in the display language. The adapters write it in English, and main saves
+ * it with the window, so it is translated here. A name no adapter writes in words (a provider's
+ * own bucket id) comes back as it was given.
+ */
+export function rateLimitWindowLabel(label: string): string {
+  if (label === '7d weekly') return translateText(msg`7d weekly`);
+  if (label === 'Plan credits') return translateText(msg`Plan credits`);
+  if (label === 'Usage') return translateText(msg`Usage`);
+  const session = /^(\d+)([hm]) session$/.exec(label);
+  if (session) {
+    const count = session[1];
+    return session[2] === 'h'
+      ? translateText(msg`${{ count }}h session`)
+      : translateText(msg`${{ count }}m session`);
+  }
+  const days = /^(\d+)d$/.exec(label)?.[1];
+  return days ? translateText(msg`${{ days }}d`) : label;
 }
 
 /**

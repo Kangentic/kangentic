@@ -1,4 +1,7 @@
+import type { MessageDescriptor } from '@lingui/core';
+import { msg } from '@lingui/core/runtime-macro';
 import { reportHandledError } from '../analytics/error-reporting';
+import { translateText } from '../i18n/main-i18n';
 
 /**
  * Called for a failing write SOURCE (see below) until the user has been told once,
@@ -71,14 +74,17 @@ const noticedSources = new Set<string>();
  * change (Sentry DESKTOP-1Z). A target with the read-only attribute fails the same way,
  * as EPERM from `rename`, and the error carries nothing that tells the two apart. A local
  * POSIX filesystem never refuses a rename over an open file, so there these codes keep
- * the meaning `CAUSE_BY_ERRNO` gives them. The async writer in
+ * the meaning `MESSAGE_BY_ERRNO` gives them. The async writer in
  * `agent/adapters/claude/trust-manager.ts` also retries on these three codes, with its
  * own budget and no platform or syscall check.
  */
 const HELD_FILE_RENAME_CODES = new Set(['EPERM', 'EACCES', 'EBUSY']);
 
 /** Names both causes, because a held file and a read-only one raise the same error. */
-const HELD_FILE_CAUSE = 'The file is in use or read-only';
+const HELD_FILE_MESSAGE = msg`The file is in use or read-only, so it may be lost on restart.`;
+
+const NO_PERMISSION_MESSAGE = msg`Kangentic does not have permission, so it may be lost on restart.`;
+const DRIVE_UNAVAILABLE_MESSAGE = msg`The drive is unavailable, so it may be lost on restart.`;
 
 /**
  * What the user can actually do about it, keyed by errno. A full disk, a permissions
@@ -101,15 +107,15 @@ const HELD_FILE_CAUSE = 'The file is in use or read-only';
  * The last four keys are one condition, not four: a drive that went away reports itself
  * differently depending on where in the stack the write died.
  */
-const CAUSE_BY_ERRNO = new Map<string, string>([
-  ['ENOSPC', 'The disk is full'],
-  ['EACCES', 'Kangentic does not have permission'],
-  ['EPERM', 'Kangentic does not have permission'],
-  ['EROFS', 'The volume is read-only'],
-  ['EBADF', 'The drive is unavailable'],
-  ['ENODEV', 'The drive is unavailable'],
-  ['ENXIO', 'The drive is unavailable'],
-  ['EIO', 'The drive is unavailable'],
+const MESSAGE_BY_ERRNO = new Map<string, MessageDescriptor>([
+  ['ENOSPC', msg`The disk is full, so it may be lost on restart.`],
+  ['EACCES', NO_PERMISSION_MESSAGE],
+  ['EPERM', NO_PERMISSION_MESSAGE],
+  ['EROFS', msg`The volume is read-only, so it may be lost on restart.`],
+  ['EBADF', DRIVE_UNAVAILABLE_MESSAGE],
+  ['ENODEV', DRIVE_UNAVAILABLE_MESSAGE],
+  ['ENXIO', DRIVE_UNAVAILABLE_MESSAGE],
+  ['EIO', DRIVE_UNAVAILABLE_MESSAGE],
 ]);
 
 /** The errno of a Node fs error, or undefined for anything that carries no `code`. */
@@ -143,13 +149,12 @@ export function isRenameOntoHeldFile(error: unknown): boolean {
  * a project override, which keeps no in-memory copy and so loses the change outright.
  *
  * The toast body, one sentence: the renderer titles it "Change not saved to disk", which
- * is what "it" refers to, so the body is only the cause and what it costs.
+ * is what "it" refers to, so the body is only the cause and what it costs. Each body is
+ * a whole sentence in the display language.
  */
 function buildUserMessage(error: unknown): string {
-  const cause = isRenameOntoHeldFile(error)
-    ? HELD_FILE_CAUSE
-    : CAUSE_BY_ERRNO.get(readErrnoCode(error) ?? '');
-  return cause ? `${cause}, so it may be lost on restart.` : 'It may be lost on restart.';
+  if (isRenameOntoHeldFile(error)) return translateText(HELD_FILE_MESSAGE);
+  return translateText(MESSAGE_BY_ERRNO.get(readErrnoCode(error) ?? '') ?? msg`It may be lost on restart.`);
 }
 
 /**

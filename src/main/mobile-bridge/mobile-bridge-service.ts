@@ -19,6 +19,7 @@ import { trackFeatureUsed } from '../analytics/usage';
 import { trackEvent } from '../analytics/analytics';
 import { validateRelayUrl } from '../../shared/mobile-bridge/relay';
 import { englishText } from '../../shared/i18n/english';
+import { translateText } from '../i18n/main-i18n';
 import { commandTerminalDisplayName } from '../../shared/command-terminal/command-terminal-name';
 import { isCommandTerminalSession, isShellPaneSession, isWorkflowAgentSession } from '../../shared/sessions/session-owner';
 import type { MobileAccessLevel, MobileBridgeStatus, MobileBridgeTransportState, MobileDeviceConnectionState } from '../../shared/types';
@@ -354,7 +355,7 @@ export class MobileBridgeService extends EventEmitter {
           return {
             projectId,
             taskId,
-            taskTitle: commandTerminalDisplayName(liveSession.commandTerminalLabel, liveSession.commandTerminalSlot),
+            taskTitle: commandTerminalDisplayName(liveSession.commandTerminalLabel, liveSession.commandTerminalSlot, translateText),
             sessionKind: 'command-terminal',
           };
         }

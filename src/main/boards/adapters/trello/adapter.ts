@@ -8,6 +8,7 @@ import {
   prerequisiteToCheckCli,
   registerSourceUrlParser,
 } from '../../shared';
+import { translateText } from '../../../i18n/main-i18n';
 import { TRELLO_NOT_CONNECTED_MESSAGE, TrelloClient, type TrelloBoardSnapshot } from './client';
 import { mapTrelloCards, type TrelloMappedIssue } from './mapper';
 import { buildTrelloLabel, parseTrelloUrl } from './url-parser';
@@ -42,7 +43,7 @@ export class TrelloAdapter implements BoardAdapter {
 
   async checkPrerequisites(): Promise<PrerequisiteResult> {
     if (!(await this.client.hasCredential())) {
-      return { cliOk: true, authOk: false, message: TRELLO_NOT_CONNECTED_MESSAGE };
+      return { cliOk: true, authOk: false, message: translateText(TRELLO_NOT_CONNECTED_MESSAGE) };
     }
     try {
       await this.client.listBoards();

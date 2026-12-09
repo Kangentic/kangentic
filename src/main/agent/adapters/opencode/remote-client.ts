@@ -1,4 +1,13 @@
+import { msg } from '@lingui/core/runtime-macro';
 import type { AgentExecutionServer, AgentExecutionServerAuth, RemoteServerStatus } from '../../../../shared/types';
+import { translateText } from '../../../i18n/main-i18n';
+import {
+  noServerUrlStatus,
+  probeFailureStatus,
+  serverHttpErrorStatus,
+  unhealthyServerStatus,
+  wrongUsernameOrPasswordStatus,
+} from '../../shared/server-probe-messages';
 
 /**
  * Minimal shape of the global `fetch` this module needs, injectable for unit
@@ -80,7 +89,7 @@ export async function probeOpenCodeServer(
   server: AgentExecutionServer,
   fetchImpl: FetchLike = fetch,
 ): Promise<RemoteServerStatus> {
-  if (!server.url) return { reachable: false, reason: 'No server URL configured' };
+  if (!server.url) return noServerUrlStatus();
   try {
     const response = await fetchImpl(`${trimTrailingSlash(server.url)}/global/health`, {
       method: 'GET',
@@ -97,10 +106,10 @@ export async function probeOpenCodeServer(
         const openCode2Version = await openCode2ServerVersion(server, fetchImpl);
         if (openCode2Version !== null) return openCode2MismatchStatus(openCode2Version);
       }
-      return { reachable: false, reason: 'Authentication failed - check the username and password' };
+      return wrongUsernameOrPasswordStatus();
     }
     if (!response.ok) {
-      return { reachable: false, reason: `Server responded with HTTP ${response.status}` };
+      return serverHttpErrorStatus(response.status);
     }
     let body: { healthy?: boolean; version?: string };
     try {
@@ -111,17 +120,20 @@ export async function probeOpenCodeServer(
       // probe names the server's version from its own /api/info.
       const openCode2Version = await openCode2ServerVersion(server, fetchImpl);
       if (openCode2Version !== null) return openCode2MismatchStatus(openCode2Version);
-      return { reachable: false, reason: 'The server did not answer as an OpenCode server' };
+      return { reachable: false, reason: translateText(msg`The server did not answer as an OpenCode server`) };
     }
-    if (!body.healthy) return { reachable: false, reason: 'Server reported unhealthy' };
+    if (!body.healthy) return unhealthyServerStatus();
     return { reachable: true, version: body.version ?? null };
   } catch (error) {
-    return { reachable: false, reason: error instanceof Error ? error.message : 'Unknown error' };
+    return probeFailureStatus(error);
   }
 }
 
 function openCode2MismatchStatus(openCode2Version: string): RemoteServerStatus {
-  return { reachable: false, reason: `The server runs OpenCode ${openCode2Version}, and the local OpenCode is version 1` };
+  return {
+    reachable: false,
+    reason: translateText(msg`The server runs OpenCode ${{ openCode2Version }}, and the local OpenCode is version 1`),
+  };
 }
 
 /**

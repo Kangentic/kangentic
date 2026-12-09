@@ -1,3 +1,5 @@
+import { msg } from '@lingui/core/runtime-macro';
+import { translateText } from '../../../i18n/main-i18n';
 import { identifyOpenCodeUserSetupFailure } from './startup-failure';
 import type { UserSetupMatch } from '../../../../shared/error-reporting/user-configuration-error';
 import fs from 'node:fs';
@@ -323,12 +325,12 @@ export class OpenCodeAdapter implements AgentAdapter {
    * without this it showed "Starting agent..." for the whole session (seen in a
    * preview, back when no session had any).
    */
-  readonly liveTelemetryUnsupported: AgentLiveTelemetryUnsupported = {
-    unavailableLabel: 'Telemetry: TUI only',
-    unavailableTitle:
-      'A local OpenCode session reports telemetry once its first turn starts. A remote one never does.\n'
-      + 'The TUI shows the model, context and cost.',
-  };
+  get liveTelemetryUnsupported(): AgentLiveTelemetryUnsupported {
+    return {
+      unavailableLabel: translateText(msg`Telemetry: TUI only`),
+      unavailableTitle: translateText(msg`A local OpenCode session reports telemetry once its first turn starts. A remote one never does.\nThe TUI shows the model, context and cost.`),
+    };
+  }
 
   private readonly detector = new OpenCodeDetector();
   private readonly commandBuilder = new OpenCodeCommandBuilder();

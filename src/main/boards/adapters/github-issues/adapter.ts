@@ -14,6 +14,8 @@ import {
   registerSourceUrlParser,
 } from '../../shared';
 import type { ParsedIssueLink } from '../../../../shared/issue-links/issue-reference';
+import { msg } from '@lingui/core/runtime-macro';
+import { translateText } from '../../../i18n/main-i18n';
 import { GitHubImporter, GhUnavailableError, GhTransientError } from '../github-common';
 import { parseGitHubIssuesUrl, buildGitHubLabel } from './url-parser';
 
@@ -31,7 +33,7 @@ export class GitHubIssuesAdapter implements BoardAdapter {
   async checkPrerequisites(): Promise<PrerequisiteResult> {
     const ghPath = await this.github.detect();
     if (!ghPath) {
-      return { cliOk: false, authOk: false, message: 'gh CLI not found. Install it from https://cli.github.com' };
+      return { cliOk: false, authOk: false, message: translateText(msg`gh CLI not found. Install it from https://cli.github.com`) };
     }
     const authResult = await this.github.checkAuth();
     if (!authResult.authenticated) {

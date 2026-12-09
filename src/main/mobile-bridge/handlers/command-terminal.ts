@@ -21,6 +21,7 @@ import {
   type CommandTerminalStartErrorCode,
 } from '../../ipc/handlers/transient-sessions';
 import { AgentCliNotFoundError } from '../../agent/shared/agent-cli-not-found';
+import { translateText } from '../../i18n/main-i18n';
 import { commandTerminalDisplayName, commandTerminalHistoryName, commandTerminalSlotNumber } from '../../../shared/command-terminal/command-terminal-name';
 import type { IpcContext } from '../../ipc/ipc-context';
 import { resolveKnownProject } from './known-project';
@@ -123,7 +124,7 @@ export async function handleCommandTerminal(
       ok: true,
       sessionId: result.session.id,
       slot: slotNumber,
-      name: commandTerminalDisplayName(result.session.commandTerminalLabel, result.slot),
+      name: commandTerminalDisplayName(result.session.commandTerminalLabel, result.slot, translateText),
     };
     return { type: 'capability-response', requestId: request.requestId, ok: true, payload: toWireJson(startPayload) };
   } catch (error) {

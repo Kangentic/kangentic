@@ -52,6 +52,7 @@ import { useToastStore } from '../../stores/toast-store';
 import { shortcutIcon } from '../../utils/swimlane-icons';
 import { resolveProjectRoot } from '../../../shared/git/git-utils';
 import { isActive, requiresUserInteraction } from '../../../shared/activity-engine/activity-state';
+import { translateText } from '../../i18n/translate';
 import { commandTerminalTitle } from '../../../shared/command-terminal/command-terminal-name';
 import { isLiveSessionStatus } from '../../../shared/sessions/session-liveness';
 import { useLayerStore, windowIdsInReadingOrder } from '../../window-manager';
@@ -824,7 +825,7 @@ export function CommandTerminalWindow({ managedWindow, isMaximized }: CommandTer
           {rename.editing ? (
             <CommandTerminalNameField
               initialName={windowTitle}
-              placeholder={commandTerminalTitle(slot)}
+              placeholder={commandTerminalTitle(slot, translateText)}
               onCommit={(value, byKey) => {
                 rename.commit(value, byKey);
                 if (byKey) focusThisTerminal();

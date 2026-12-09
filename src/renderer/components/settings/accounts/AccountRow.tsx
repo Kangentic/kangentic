@@ -2,11 +2,12 @@ import { ArrowLeftRight, Check, EllipsisVertical, GripVertical, KeyRound, Loader
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
+import { SORTABLE_ATTRIBUTES } from '../../../utils/dnd-accessibility';
 import { accountFreesAt, isSignedOutStatus, type AgentAccount, type AgentAccountStatus, type AgentUsageWindowShape } from '../../../../shared/agent/agent-accounts';
 import type { RateLimitWindow } from '../../../../shared/types';
 import { formatMonthDayTime } from '../../../lib/datetime';
 import { agentDisplayName } from '../../../utils/agent-display-name';
-import { accountUsageLines, liveRateLimitWindows, windowElapsedPercentage, type AccountUsageLine } from '../../../utils/rate-limit-window';
+import { accountUsageLines, liveRateLimitWindows, rateLimitWindowLabel, windowElapsedPercentage, type AccountUsageLine } from '../../../utils/rate-limit-window';
 import { KebabMenu, KebabMenuItem } from '../../KebabMenu';
 import { Tooltip } from '../../Tooltip';
 import { RATE_LIMIT_ICON, RateLimitTrack, formatResetMoment, formatResetTime } from '../../terminal/rate-limit-meter';
@@ -106,7 +107,7 @@ function UsageLine({ line, now }: { line: AccountUsageLine; now: number }) {
     <div className="contents" data-testid="account-usage-line" data-usage-state={line.kind}>
       <span className="flex items-center gap-1.5 whitespace-nowrap">
         {Icon ? <Icon size={11} className="flex-shrink-0 text-fg-faint" aria-hidden="true" /> : null}
-        {shape ? shape.label : t`Usage`}
+        {shape ? rateLimitWindowLabel(shape.label) : t`Usage`}
       </span>
       <span className="flex min-w-0 items-center gap-1.5">
         {live ? (
@@ -344,6 +345,7 @@ function AccountRowContent({
 export function AccountRow(props: AccountRowProps) {
   const { t } = useLingui();
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    attributes: SORTABLE_ATTRIBUTES,
     id: props.account.id,
     disabled: !props.orderEditable,
   });

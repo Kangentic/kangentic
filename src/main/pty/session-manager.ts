@@ -4,6 +4,7 @@ import path from 'node:path';
 import { v4 as uuidv4 } from 'uuid';
 import { isAbortError } from '../shared/abort-utils';
 import { findLiveCommandTerminalSession, findLiveShellPaneSession, isCommandTerminalSession, isShellPaneSession, isWorkflowAgentSession, shellPaneOwnerMatches } from '../../shared/sessions/session-owner';
+import { translateText } from '../i18n/main-i18n';
 import { commandTerminalDisplayName, normalizeCommandTerminalName } from '../../shared/command-terminal/command-terminal-name';
 
 /**
@@ -6097,7 +6098,7 @@ export class SessionManager extends EventEmitter {
   renameCommandTerminal(sessionId: string, name: string | null): boolean {
     const session = this.registry.get(sessionId);
     if (!session || !isCommandTerminalSession(session)) return false;
-    const label = normalizeCommandTerminalName(name, session.commandTerminalSlot);
+    const label = normalizeCommandTerminalName(name, session.commandTerminalSlot, translateText);
     const changed = (session.commandTerminalLabel ?? null) !== label;
     if (!changed && session.commandTerminalNamedByUser) return false;
     session.commandTerminalLabel = label;
@@ -6533,7 +6534,7 @@ export class SessionManager extends EventEmitter {
     return session.commandTerminalSlot ?? undefined;
   }
 
-  /** The name a project's live Command Terminal in `slot` shows, as its header does. */
+  /** The name of a project's live Command Terminal in `slot`, in English: an agent reads it. */
   getCommandTerminalName(projectId: string, slot: string): string | undefined {
     const session = this.findLiveCommandTerminalSession(projectId, slot);
     if (!session) return undefined;

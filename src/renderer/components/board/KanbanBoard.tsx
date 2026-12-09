@@ -8,6 +8,7 @@ import {
   horizontalListSortingStrategy,
   useSortable,
 } from '@dnd-kit/sortable';
+import { DND_ACCESSIBILITY, SORTABLE_ATTRIBUTES } from '../../utils/dnd-accessibility';
 import { TriangleExclamationPoint, X } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
 import { Swimlane, type SwimlaneProps } from './Swimlane';
@@ -49,6 +50,7 @@ const SortableSwimlane = React.memo(function SortableSwimlane({ swimlane, tasks,
     transition,
     isDragging,
   } = useSortable({
+    attributes: SORTABLE_ATTRIBUTES,
     id: `column:${swimlane.id}`,
     data: { type: 'column' },
   });
@@ -480,6 +482,7 @@ export function KanbanBoard() {
           right edge and 16px from the left. */}
       <div className="flex-1 overflow-x-auto overflow-y-hidden py-4 pl-4">
       <DndContext
+        accessibility={DND_ACCESSIBILITY}
         key={hmrGeneration}
         sensors={sensors}
         collisionDetection={collisionDetection}

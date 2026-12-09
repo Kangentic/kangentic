@@ -1,3 +1,5 @@
+import { msg } from '@lingui/core/runtime-macro';
+import { translateText } from '../../../i18n/main-i18n';
 import { identifyAntigravityUserSetupFailure } from './startup-failure';
 import type { UserSetupMatch } from '../../../../shared/error-reporting/user-configuration-error';
 import fs from 'node:fs';
@@ -578,13 +580,12 @@ export class AntigravityAdapter implements AgentAdapter {
    * one seeded from a `--model` override (configuredModelFromCommand) never
    * shows it.
    */
-  readonly liveTelemetryUnsupported: AgentLiveTelemetryUnsupported = {
-    unavailableLabel: 'Telemetry: TUI only',
-    unavailableTitle:
-      'This Antigravity session has not reported live telemetry to Kangentic.\n'
-      + 'Older agy versions cannot; the agy TUI footer shows the active\n'
-      + 'model and effort.',
-  };
+  get liveTelemetryUnsupported(): AgentLiveTelemetryUnsupported {
+    return {
+      unavailableLabel: translateText(msg`Telemetry: TUI only`),
+      unavailableTitle: translateText(msg`This Antigravity session has not reported live telemetry to Kangentic.\nOlder agy versions cannot; the agy TUI footer shows the active\nmodel and effort.`),
+    };
+  }
 
   /**
    * Runtime strategy - how agy exposes activity and session ids.

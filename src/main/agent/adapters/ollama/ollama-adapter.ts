@@ -1,3 +1,5 @@
+import { msg } from '@lingui/core/runtime-macro';
+import { translateText } from '../../../i18n/main-i18n';
 import { AgentDetector } from '../../shared/agent-detector';
 import { DiscoveryWarmup, SPAWN_DISCOVERY_SETTLE_MS } from '../../shared/discovery-warmup';
 import { standardUnixFallbackPaths } from '../../shared/fallback-paths';
@@ -261,10 +263,12 @@ export class OllamaAdapter implements AgentAdapter {
    * terminal (cmd.go v0.40.14). Without this the context bar would wait for
    * telemetry forever. The model pill is seeded by configuredModelFromCommand.
    */
-  readonly liveTelemetryUnsupported: AgentLiveTelemetryUnsupported = {
-    unavailableLabel: 'Telemetry: none',
-    unavailableTitle: 'Ollama does not report live telemetry to Kangentic.',
-  };
+  get liveTelemetryUnsupported(): AgentLiveTelemetryUnsupported {
+    return {
+      unavailableLabel: translateText(msg`Telemetry: none`),
+      unavailableTitle: translateText(msg`Ollama does not report live telemetry to Kangentic.`),
+    };
+  }
 
   /**
    * Live model and effort swap for a Command Terminal running the Ollama
