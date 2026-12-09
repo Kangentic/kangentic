@@ -20,7 +20,7 @@ sources:
   - resource: src/main/agent/shared/user-setup-failure.ts
   - resource: src/main/pty/host/dead-root-orphans.ts
   - resource: src/main/pty/spawn/exited-console-input.ts
-    title: writeToExitedConsole and releaseConsoleInput
+    title: writeToExitedConsole, releaseConsoleInput and guardConsoleInput
   - resource: scripts/probe-claude-exit-paths.js
   - resource: scripts/probe-claude-exit-paths-linux.py
   - resource: scripts/probe-conpty-exit-race.js
@@ -376,6 +376,15 @@ Sentry DESKTOP-59's EMFILE. The host now closes the input (`releaseConsoleInput`
 `spawn/exited-console-input.ts`): in `releaseExitedPty` after its kill, and at the exit of a PTY
 main killed (`releaseKilledPty`). Never before the orphan cleanup is done, since that cleanup asks
 the agent to leave through this same pipe.
+
+node-pty also attaches no `'error'` listener to that pipe (microsoft/node-pty#942). A write the
+console can no longer take fails later as an `'error'` event there, EAGAIN after a kill
+(microsoft/node-pty#976). Unheard, Node throws it as an uncaught exception, and on 0.71.0 one
+ended the pty host and every terminal it held (Sentry DESKTOP-77). So the host attaches a listener
+to every PTY's input at the spawn (`guardConsoleInput`), a retried attempt's and a raw PTY's
+included. After a kill or an exit, or on an attempt a retry replaced, it drops the error, which
+keeps the orphan cleanup's ask best effort. On a live PTY input was lost, so the host relays
+`console_input_write` once per run.
 
 ## WSL
 

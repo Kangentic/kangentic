@@ -1117,7 +1117,10 @@ in one Sentry org, one triage surface.
     `orphan_cleanup`, `pty_kill`, `transcript_flush`, `spawn_worker_fallback`, `uncaught`, and,
     added with the stages above, `transcript_open` (every transcript chunk of a project's
     sessions is dropped), `root_exit_read`, `orphan_api_load`, `task_tree_probe`,
-    `host_memory_census` (a low spell's census scan failed), `process_table_fallback`, `drain_listener` (a phone's stream misses bytes), and for an SSH
+    `host_memory_census` (a low spell's census scan failed), `process_table_fallback`, `drain_listener` (a phone's stream misses bytes),
+    `console_input_write` (a live Windows PTY's console input refused a write, so typed or queued
+    input was lost; after a kill or an exit the same error is expected and dropped, Sentry
+    DESKTOP-77), and for an SSH
     link, which runs in the host too, `remote_rebind`, `remote_reconcile`, `remote_handler`,
     `remote_frame` and `port_forward_poll`, and on macOS the host's own App Nap activity,
     `app_nap_load`, `app_nap_begin`, `app_nap_end`, `app_nap_check` and `app_nap_holder`, every one

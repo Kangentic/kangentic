@@ -133,6 +133,11 @@ export type PtyHostHandledErrorCode =
   | 'app_nap_check'
   /** The host's App Nap holder threw on a session change. */
   | 'app_nap_holder'
+  /**
+   * A live PTY's console input refused a write, so typed or queued input was lost.
+   * node-pty leaves that socket's error unheard (`guardConsoleInput`, Sentry DESKTOP-77).
+   */
+  | 'console_input_write'
   | 'uncaught';
 
 /**

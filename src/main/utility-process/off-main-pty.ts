@@ -11,6 +11,7 @@
  */
 
 import { withoutCrashpadPipeName } from '../shared/child-env';
+import { guardConsoleInput } from '../pty/spawn/exited-console-input';
 
 export interface OffMainPtyOptions {
   name: string;
@@ -70,5 +71,10 @@ export async function spawnOffMainPty(file: string, args: string[] | string, req
     }
   }
   const nodePty = await import('node-pty');
-  return nodePty.spawn(file, args, options);
+  const pty = nodePty.spawn(file, args, options);
+  // node-pty leaves its ConPTY input's 'error' unheard, and here that is an
+  // uncaught exception in main (Sentry DESKTOP-77). A probe whose write was
+  // refused times out or reads the PTY's exit, which tells its caller.
+  guardConsoleInput(pty, () => undefined);
+  return pty;
 }

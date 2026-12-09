@@ -13,6 +13,7 @@
  * RemotePty behaves like a dead node-pty once the host reports the exit.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { EventEmitter } from 'node:events';
 import type * as nodePty from 'node-pty';
 import { PtyHostCore } from '../../src/main/pty/host/pty-host-core';
 import {
@@ -101,6 +102,30 @@ function createFakePty(pid = 4242): FakePty {
     disposeExit,
     consoleInput,
   };
+}
+
+/** A console input shaped like node-pty's real one, a `net.Socket`: an 'error' with no listener throws. */
+class FakeConsoleInputSocket extends EventEmitter {
+  writable = true;
+  destroyed = false;
+  write(_data: string): boolean { return true; }
+  destroy(): void { this.destroyed = true; }
+}
+
+/** Swap the fake's console input for one that emits as a real socket does, and return it. */
+function withSocketConsoleInput(fake: FakePty): FakeConsoleInputSocket {
+  const inSocket = new FakeConsoleInputSocket();
+  (fake.pty as unknown as { _agent: { inSocket: unknown } })._agent.inSocket = inSocket;
+  return inSocket;
+}
+
+/** The late write error node-pty's ConPTY input raises after its console died (microsoft/node-pty#976). */
+function consoleInputWriteError(): NodeJS.ErrnoException {
+  const error: NodeJS.ErrnoException = new Error('write EAGAIN');
+  error.code = 'EAGAIN';
+  error.errno = -4088;
+  error.syscall = 'write';
+  return error;
 }
 
 function spawnParams(overrides: Partial<PtyHostSpawnParams> = {}): PtyHostSpawnParams {
@@ -2572,6 +2597,93 @@ describe('PtyHostCore', () => {
 
       fake.exit(0);
       expect(fake.consoleInput.destroy).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('a late write error on the console input never ends the host (node-pty leaves it unheard, microsoft/node-pty#942, Sentry DESKTOP-77)', () => {
+    const handledErrors = (events: HostOutput[]) => events.filter((event) => event.type === 'handledError');
+
+    it('relays a live session PTY\'s refused write once, by its fixed code',() => {
+      const fake = createFakePty();
+      const inSocket = withSocketConsoleInput(fake);
+      const { core, events } = makeCore({ fake });
+      core.spawn(spawnParams());
+
+      // Unheard, this emit throws, which in the host is the uncaught exception that ends every PTY.
+      expect(() => inSocket.emit('error', consoleInputWriteError())).not.toThrow();
+      expect(() => inSocket.emit('error', consoleInputWriteError())).not.toThrow();
+
+      expect(handledErrors(events)).toEqual([
+        expect.objectContaining({ type: 'handledError', code: 'console_input_write', error: expect.objectContaining({ code: 'EAGAIN' }) }),
+      ]);
+    });
+
+    it('drops a killed session PTY\'s refused write, the outcome microsoft/node-pty#976 describes', () => {
+      const fake = createFakePty();
+      const inSocket = withSocketConsoleInput(fake);
+      const { core, events } = makeCore({ fake });
+      core.spawn(spawnParams());
+      core.handleCommand({ type: 'kill', ptyId: 1 });
+
+      expect(() => inSocket.emit('error', consoleInputWriteError())).not.toThrow();
+      expect(handledErrors(events)).toEqual([]);
+    });
+
+    it('drops an exited session PTY\'s refused write, which covers the dead shell\'s orphan ask', () => {
+      const fake = createFakePty();
+      const inSocket = withSocketConsoleInput(fake);
+      const { core, events } = makeCore({ fake });
+      core.spawn(spawnParams());
+      fake.exit(0);
+
+      expect(() => inSocket.emit('error', consoleInputWriteError())).not.toThrow();
+      expect(handledErrors(events)).toEqual([]);
+    });
+
+    it('drops a refused write on a first attempt the spawn replaced, and hears the retry\'s own input', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      try {
+        const first = createFakePty(0);
+        const firstInput = withSocketConsoleInput(first);
+        const second = createFakePty(5150);
+        const secondInput = withSocketConsoleInput(second);
+        const { core, events, spawnPty } = makeCore({ fake: first });
+        const answer = Promise.resolve(core.handleRequest('spawn', spawnParams()));
+        spawnPty.mockReturnValueOnce(second.pty);
+
+        // The first attempt's output never connected, so the host spawns it once more.
+        await vi.advanceTimersByTimeAsync(NODE_PTY_CONNECT_TIMEOUT_MS);
+        first.exit(-1);
+        await expect(answer).resolves.toEqual({ ok: true, pid: 5150 });
+
+        // The session's state is the retry's, which is live: the dead attempt's error is not its.
+        expect(() => firstInput.emit('error', consoleInputWriteError())).not.toThrow();
+        expect(handledErrors(events)).toEqual([]);
+
+        expect(() => secondInput.emit('error', consoleInputWriteError())).not.toThrow();
+        expect(handledErrors(events)).toHaveLength(1);
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
+    it('relays a live raw PTY\'s refused write once and drops a killed one\'s', () => {
+      const liveFake = createFakePty();
+      const liveInput = withSocketConsoleInput(liveFake);
+      const live = makeCore({ fake: liveFake });
+      live.core.spawnRaw(rawSpawnParams());
+      expect(() => liveInput.emit('error', consoleInputWriteError())).not.toThrow();
+      expect(handledErrors(live.events)).toEqual([
+        expect.objectContaining({ type: 'handledError', code: 'console_input_write' }),
+      ]);
+
+      const killedFake = createFakePty();
+      const killedInput = withSocketConsoleInput(killedFake);
+      const killed = makeCore({ fake: killedFake });
+      killed.core.spawnRaw(rawSpawnParams());
+      killed.core.handleCommand({ type: 'kill', ptyId: 9 });
+      expect(() => killedInput.emit('error', consoleInputWriteError())).not.toThrow();
+      expect(handledErrors(killed.events)).toEqual([]);
     });
   });
 

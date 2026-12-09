@@ -9,7 +9,7 @@ import { describe, it, expect, vi } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
-import { releaseConsoleInput, writeToExitedConsole } from '../../src/main/pty/spawn/exited-console-input';
+import { guardConsoleInput, releaseConsoleInput, writeToExitedConsole } from '../../src/main/pty/spawn/exited-console-input';
 
 function fakeTerminal(input: { writable?: boolean; destroyed?: boolean; throws?: boolean } = {}) {
   const write = vi.fn((_data: string) => {
@@ -61,6 +61,48 @@ describe('writeToExitedConsole', () => {
     expect(inSocket.listenerCount('error')).toBe(1);
   });
 
+  describe('guardConsoleInput', () => {
+    class FakeInputSocket extends EventEmitter {
+      writable = true;
+      destroyed = false;
+      write(_data: string): boolean { return true; }
+    }
+
+    it('hears a late write error on the input with one listener and hands it on', () => {
+      // Red without the listener: an unheard 'error' on a real socket throws.
+      const inSocket = new FakeInputSocket();
+      const onError = vi.fn();
+      guardConsoleInput({ _agent: { inSocket } }, onError);
+
+      const error = new Error('write EAGAIN');
+      expect(() => inSocket.emit('error', error)).not.toThrow();
+      expect(onError).toHaveBeenCalledWith(error);
+      expect(inSocket.listenerCount('error')).toBe(1);
+    });
+
+    it('leaves the orphan ask to the spawn-time listener: no second listener on a guarded input', () => {
+      const inSocket = new FakeInputSocket();
+      const terminal = { _agent: { inSocket } };
+      guardConsoleInput(terminal, () => undefined);
+
+      expect(writeToExitedConsole(terminal, ['\x03'])).toBe(true);
+      expect(inSocket.listenerCount('error')).toBe(1);
+    });
+
+    it('does nothing for a PTY with no ConPTY input (POSIX), a destroyed input or one with no on', () => {
+      const onError = vi.fn();
+      expect(() => guardConsoleInput(null, onError)).not.toThrow();
+      expect(() => guardConsoleInput({}, onError)).not.toThrow();
+      expect(() => guardConsoleInput({ _agent: {} }, onError)).not.toThrow();
+      expect(() => guardConsoleInput({ _agent: { inSocket: { destroyed: false, write: vi.fn() } } }, onError)).not.toThrow();
+
+      const destroyed = new FakeInputSocket();
+      destroyed.destroyed = true;
+      guardConsoleInput({ _agent: { inSocket: destroyed } }, onError);
+      expect(destroyed.listenerCount('error')).toBe(0);
+    });
+  });
+
   describe('releaseConsoleInput', () => {
     it('destroys a live input once, and a second call does not destroy it again', () => {
       const destroy = vi.fn();
@@ -102,5 +144,8 @@ describe('writeToExitedConsole', () => {
     expect(terminalSource).toContain('this._agent.inSocket.write(data)');
     // The agent exposes its input socket through the `inSocket` getter.
     expect(agentSource).toMatch(/"inSocket", \{\s*get: function \(\) \{ return this\._inSocket; \}/);
+    // That input is a net.Socket, so it has `on` for the spawn-time 'error' listener
+    // (guardConsoleInput), and an error emitted with no listener throws.
+    expect(agentSource).toMatch(/this\._inSocket = new net_1\.Socket\(/);
   });
 });
