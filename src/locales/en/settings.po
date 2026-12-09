@@ -1218,6 +1218,10 @@ msgstr "Effort"
 msgid "Elapsed time"
 msgstr "Elapsed time"
 
+#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
+msgid "Enter a label and a command."
+msgstr "Enter a label and a command."
+
 #: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 msgid "Enter a name and a plain-text message."
 msgstr "Enter a name and a plain-text message."
@@ -1950,6 +1954,10 @@ msgstr "New account"
 #: src/renderer/components/settings/tabs/SshTab.tsx
 msgid "New host key"
 msgstr "New host key"
+
+#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
+msgid "New shortcut"
+msgstr "New shortcut"
 
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
 msgid "No agents with accounts"

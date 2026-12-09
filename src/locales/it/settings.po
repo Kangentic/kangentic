@@ -1480,6 +1480,10 @@ msgstr "Impegno"
 msgid "Elapsed time"
 msgstr "Tempo trascorso"
 
+#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
+msgid "Enter a label and a command."
+msgstr ""
+
 #: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 msgid "Enter a name and a plain-text message."
 msgstr ""
@@ -2374,6 +2378,10 @@ msgstr "Nuovo account"
 #, fuzzy
 msgid "New host key"
 msgstr "Nuova chiave host"
+
+#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
+msgid "New shortcut"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
 #, fuzzy

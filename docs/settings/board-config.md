@@ -26,6 +26,8 @@ Shortcuts are custom command buttons displayed in the task detail dialog header 
 
 Each shortcut has a label, Lucide icon name and shell command. Every shortcut with a command shows in both the task window's header and its menu. Format 5 retired the per-shortcut `display` key: a save no longer writes it, and a read ignores it.
 
+A new shortcut is saved once it has both a label and a command, and an edit that blanks either one is not saved. A file with no shortcuts has no `shortcuts` key.
+
 Template variables available in shortcut commands (defined in `src/renderer/utils/template-vars.ts`):
 
 | Variable | Value |
@@ -346,7 +348,9 @@ Ghost columns are invisible on the board but still exist in the database. Once a
   ],
   "defaultBaseBranch": "main",
   "stopScript": "npm run stop",
-  "shortcuts": [],
+  "shortcuts": [
+    { "id": "uuid", "label": "Open editor", "icon": "code", "command": "code \"{{cwd}}\"" }
+  ],
   "prompts": [],
   "profiles": [
     {

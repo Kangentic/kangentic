@@ -1267,6 +1267,10 @@ msgstr "推理强度"
 msgid "Elapsed time"
 msgstr "已用时间"
 
+#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
+msgid "Enter a label and a command."
+msgstr ""
+
 #: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 msgid "Enter a name and a plain-text message."
 msgstr ""
@@ -2041,6 +2045,10 @@ msgstr "新账户"
 #: src/renderer/components/settings/tabs/SshTab.tsx
 msgid "New host key"
 msgstr "新主机密钥"
+
+#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
+msgid "New shortcut"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
 #, fuzzy

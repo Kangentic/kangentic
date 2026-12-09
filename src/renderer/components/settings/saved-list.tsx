@@ -53,6 +53,8 @@ interface SavedItemRowProps {
   /** dnd-kit's id for the row. */
   sortableId: string;
   name: string;
+  /** Drawn faint while `name` is empty. */
+  namePlaceholder?: string;
   /** The item's icon, drawn after the grip. */
   glyph: ReactNode;
   tag: SavedItemTag;
@@ -60,6 +62,8 @@ interface SavedItemRowProps {
   open: boolean;
   /** Turns off the row's actions and drag while a write is in flight. */
   disabled?: boolean;
+  /** A new item not saved yet: it cannot be dragged or duplicated, and Remove discards it. */
+  unsaved?: boolean;
   onToggle: () => void;
   onDuplicate: () => void;
   onRemove: () => void;
@@ -72,11 +76,12 @@ interface SavedItemRowProps {
 
 /** One saved item: grip, icon, name, scope tag, Duplicate and Remove; a click opens its editor in place. */
 export function SavedItemRow({
-  sortableId, name, glyph, tag, open, disabled = false, onToggle, onDuplicate, onRemove,
-  testIdPrefix, testIdSuffix, children,
+  sortableId, name: savedName, namePlaceholder = '', glyph, tag, open, disabled = false, unsaved = false,
+  onToggle, onDuplicate, onRemove, testIdPrefix, testIdSuffix, children,
 }: SavedItemRowProps) {
   const { t } = useLingui();
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: sortableId, disabled });
+  const name = savedName || namePlaceholder;
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: sortableId, disabled: disabled || unsaved });
   const style: CSSProperties = {
     transform: CSS.Transform.toString(transform),
     transition: transition || undefined,
@@ -114,7 +119,7 @@ export function SavedItemRow({
           data-testid={`${testIdPrefix}-name-${testIdSuffix}`}
           className="min-w-0 flex-1 truncate rounded text-left text-sm text-fg outline-none focus-visible:ring-1 focus-visible:ring-accent"
         >
-          {name}
+          {savedName || <span className="text-fg-faint">{namePlaceholder}</span>}
         </button>
         <ScopeTag tag={tag} testId={`${testIdPrefix}-tag-${testIdSuffix}`} />
         <div className="flex shrink-0 items-center gap-0.5">
@@ -124,7 +129,7 @@ export function SavedItemRow({
               data-testid={`${testIdPrefix}-duplicate-${testIdSuffix}`}
               aria-label={t`Duplicate`}
               className={ROW_ACTION_CLASS}
-              disabled={disabled}
+              disabled={disabled || unsaved}
               onClick={(event) => { event.stopPropagation(); onDuplicate(); }}
             >
               <CopyPlus size={14} />

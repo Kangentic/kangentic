@@ -1480,6 +1480,10 @@ msgstr "Erőfeszítés"
 msgid "Elapsed time"
 msgstr "Eltelt idő"
 
+#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
+msgid "Enter a label and a command."
+msgstr ""
+
 #: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 msgid "Enter a name and a plain-text message."
 msgstr ""
@@ -2374,6 +2378,10 @@ msgstr "Új fiók"
 #, fuzzy
 msgid "New host key"
 msgstr "Új gazdagépkulcs"
+
+#: src/renderer/components/settings/tabs/ShortcutsTab.tsx
+msgid "New shortcut"
+msgstr ""
 
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
 #, fuzzy
