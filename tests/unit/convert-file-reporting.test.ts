@@ -66,7 +66,7 @@ describe('convertFileReporting', () => {
 
   it('does not report a picture the decoder cannot read', async () => {
     const unreadable: PictureDecoder = () => Promise.reject(new PictureFileError('damaged'));
-    const converted = await convertFileReporting('scan.tif', Buffer.from('tiff'), unreadable);
+    const converted = await convertFileReporting('Damaged photo.heic', Buffer.from('heic'), unreadable);
     expect(converted.kind).toBe('image');
     expect(reportMock).not.toHaveBeenCalled();
   });

@@ -828,7 +828,7 @@ describe('pty host transcript worker gate', () => {
   });
 });
 
-// Main turns a TIFF or HEIC added to an artifact into a PNG on a worker thread that loads
+// Main turns an HEIC added to an artifact into a PNG on a worker thread that loads
 // libheif-js (LGPL, shipped unbundled) from the unpacked tree. A thread that cannot would show
 // every HEIC as its card with no error anywhere, so the build fails instead.
 describe('artifact picture thread gate', () => {

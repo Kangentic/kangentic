@@ -1,24 +1,7 @@
 /**
- * The parts of the two picture decoders the picture thread calls. Neither
- * package ships types for the entry used here.
+ * The parts of libheif-js the picture thread calls. The package ships no types
+ * for the entry used here.
  */
-
-declare module 'utif' {
-  /** One image of a TIFF: its tags by `t<number>`, and its size once decoded. */
-  export interface UtifImage {
-    width?: number;
-    height?: number;
-    [tag: string]: unknown;
-  }
-  interface Utif {
-    decode(bytes: Uint8Array | ArrayBuffer): UtifImage[];
-    decodeImage(bytes: Uint8Array | ArrayBuffer, image: UtifImage, images?: UtifImage[]): void;
-    toRGBA8(image: UtifImage): Uint8Array;
-    encodeImage(rgba: Uint8Array | ArrayBuffer, width: number, height: number, metadata?: Record<string, unknown>): ArrayBuffer;
-  }
-  const utif: Utif;
-  export default utif;
-}
 
 declare module 'libheif-js/wasm-bundle' {
   export interface HeifImage {

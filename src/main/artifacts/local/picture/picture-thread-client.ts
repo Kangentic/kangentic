@@ -1,6 +1,6 @@
 /**
  * Main's side of the picture thread: one thread per picture, one picture at a
- * time, each thread ended when it answers. A TIFF or HEIC dropped or saved
+ * time, each thread ended when it answers. An HEIC dropped or saved
  * while another decodes waits its turn, so two large pictures never hold their
  * pixels at once.
  */
@@ -8,7 +8,7 @@
 import path from 'node:path';
 import { Worker } from 'node:worker_threads';
 import { unpacked } from '../../../utility-process/paths';
-import { PictureFileError, type DecodedPicture, type PictureDecoder, type PictureFormat } from './picture-formats';
+import { PictureFileError, type DecodedPicture, type PictureDecoder } from './picture-formats';
 import type { PictureThreadReply, PictureThreadRequest } from './picture-thread-protocol';
 
 export const PICTURE_THREAD_BUNDLE = 'artifact-picture-thread.js';
@@ -44,8 +44,8 @@ function isReply(message: unknown): message is PictureThreadReply {
 export function createPictureDecoder(startThread: PictureThreadFactory, timeoutMs = PICTURE_THREAD_TIMEOUT_MS): PictureDecoder {
   let queue: Promise<unknown> = Promise.resolve();
 
-  const decodeOne = (format: PictureFormat, bytes: Buffer) => new Promise<DecodedPicture>((resolve, reject) => {
-    const thread = startThread({ format, bytes: new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength) });
+  const decodeOne = (bytes: Buffer) => new Promise<DecodedPicture>((resolve, reject) => {
+    const thread = startThread({ bytes: new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength) });
     let settled = false;
     const finish = (outcome: () => void) => {
       if (settled) return;
@@ -71,8 +71,8 @@ export function createPictureDecoder(startThread: PictureThreadFactory, timeoutM
     thread.once('exit', () => finish(() => reject(new PictureThreadError('crash'))));
   });
 
-  return (format, bytes) => {
-    const run = queue.then(() => decodeOne(format, bytes));
+  return (bytes) => {
+    const run = queue.then(() => decodeOne(bytes));
     // report-ok: the queue only orders the next picture after this one; the caller gets this one's rejection
     queue = run.catch(() => undefined);
     return run;

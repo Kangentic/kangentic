@@ -1,8 +1,8 @@
 /**
- * A TIFF or HEIC added to an artifact (#1370 [43]) is shown through a PNG made
- * from it, the file itself kept as given. These tests run the real decoders
- * (UTIF, and libheif-js on a synthetic HEIC fixture), read back the PNG the
- * encoder writes, and drive the thread client and the converter's picture branch.
+ * An HEIC added to an artifact (#1370 [43]) is shown through a PNG made from it,
+ * the file itself kept as given. These tests run the real decoder (libheif-js on
+ * a synthetic HEIC fixture), read back the PNG the encoder writes, and drive the
+ * thread client and the converter's picture branch. A TIFF is a file card.
  */
 
 import { EventEmitter } from 'node:events';
@@ -10,8 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import utif from 'utif';
-import { decodeToRgba, encodePng, fittedSize, pictureToPng, scaleDown, type RgbaPicture } from '../../src/main/artifacts/local/picture/picture-decode';
+import { decodeHeic, encodePng, fittedSize, pictureToPng, pngThatFits, scaleDown, type RgbaPicture } from '../../src/main/artifacts/local/picture/picture-decode';
 import { MAX_PICTURE_FILE_BYTES, PictureFileError, type PictureDecoder } from '../../src/main/artifacts/local/picture/picture-formats';
 import { PictureThreadError, createPictureDecoder, type PictureThread } from '../../src/main/artifacts/local/picture/picture-thread-client';
 import type { PictureThreadRequest } from '../../src/main/artifacts/local/picture/picture-thread-protocol';
@@ -90,10 +89,6 @@ function gradient(width: number, height: number, alpha = 255): RgbaPicture {
   return { width, height, rgba };
 }
 
-function tiffOf(picture: RgbaPicture): Uint8Array {
-  return new Uint8Array(utif.encodeImage(picture.rgba, picture.width, picture.height));
-}
-
 describe('the PNG encoder', () => {
   it('writes an opaque picture as RGB that reads back pixel for pixel', () => {
     const picture = gradient(37, 23);
@@ -126,28 +121,9 @@ describe('scaling a picture down', () => {
   });
 });
 
-describe('decoding a TIFF', () => {
-  it('reads the first page as the pixels written', async () => {
-    const picture = gradient(48, 32);
-    const decoded = await decodeToRgba('tiff', tiffOf(picture), LIMITS);
-    expect([decoded.width, decoded.height]).toEqual([48, 32]);
-    expect(Buffer.from(decoded.rgba.subarray(0, picture.rgba.length)).equals(Buffer.from(picture.rgba))).toBe(true);
-  });
-
-  it('turns it into a PNG of the same size and pixels', async () => {
-    const picture = gradient(48, 32);
-    const converted = await pictureToPng('tiff', tiffOf(picture), LIMITS);
-    expect([converted.width, converted.height]).toEqual([48, 32]);
-    expect(Buffer.from(readPng(converted.png).rgba).equals(Buffer.from(picture.rgba))).toBe(true);
-  });
-
-  it('refuses a file that is not a TIFF, and one past the pixel limit, as the person\'s file', async () => {
-    await expect(decodeToRgba('tiff', new Uint8Array(Buffer.from('not a tiff at all')), LIMITS)).rejects.toBeInstanceOf(PictureFileError);
-    await expect(decodeToRgba('tiff', tiffOf(gradient(100, 100)), { ...LIMITS, maxPixels: 9_999 })).rejects.toBeInstanceOf(PictureFileError);
-  });
-
-  it('scales a large picture to the longest edge, and further until the PNG fits', async () => {
-    const fitted = await pictureToPng('tiff', tiffOf(gradient(400, 200)), { ...LIMITS, maxEdge: 100 });
+describe('fitting the PNG to its limits', () => {
+  it('scales a large picture to the longest edge, and further until the PNG fits', () => {
+    const fitted = pngThatFits(gradient(400, 200), { ...LIMITS, maxEdge: 100 });
     expect([fitted.width, fitted.height]).toEqual([100, 50]);
     // Noise does not compress, so a byte limit below the full-size PNG forces a smaller one.
     const noise: RgbaPicture = { width: 600, height: 600, rgba: new Uint8Array(600 * 600 * 4) };
@@ -161,21 +137,26 @@ describe('decoding a TIFF', () => {
     }
     const fullSize = encodePng(noise).length;
     const limit = Math.floor(fullSize * 0.6);
-    const shrunk = await pictureToPng('tiff', tiffOf(noise), { ...LIMITS, maxPngBytes: limit });
+    const shrunk = pngThatFits(noise, { ...LIMITS, maxPngBytes: limit });
     expect(shrunk.width).toBe(420);
     expect(shrunk.png.length).toBeLessThanOrEqual(limit);
   });
 
-  it('fails, as a bug and not the person\'s file, when no PNG can fit', async () => {
-    const failure = pictureToPng('tiff', tiffOf(gradient(400, 400)), { ...LIMITS, maxPngBytes: 10 });
-    await expect(failure).rejects.toThrow('does not fit');
-    await expect(failure).rejects.not.toBeInstanceOf(PictureFileError);
+  it('fails, as a bug and not the person\'s file, when no PNG can fit', () => {
+    let failure: unknown;
+    try {
+      pngThatFits(gradient(400, 400), { ...LIMITS, maxPngBytes: 10 });
+    } catch (error) {
+      failure = error;
+    }
+    expect(failure).toMatchObject({ message: expect.stringContaining('does not fit') });
+    expect(failure).not.toBeInstanceOf(PictureFileError);
   });
 });
 
 describe('decoding an HEIC', () => {
   it('reads the synthetic gradient through libheif-js', async () => {
-    const converted = await pictureToPng('heic', new Uint8Array(fs.readFileSync(HEIC_FIXTURE)), LIMITS);
+    const converted = await pictureToPng(new Uint8Array(fs.readFileSync(HEIC_FIXTURE)), LIMITS);
     expect([converted.width, converted.height]).toEqual([64, 48]);
     const read = readPng(converted.png);
     // A lossy encode: red runs left to right and green top to bottom, within a small tolerance.
@@ -188,10 +169,12 @@ describe('decoding an HEIC', () => {
     expect(near(at(32, 24), [129, 130])).toBe(true);
   });
 
-  it('refuses a file that is not an HEIC as the person\'s file', async () => {
-    await expect(decodeToRgba('heic', new Uint8Array(Buffer.from('no ftyp box here')), LIMITS)).rejects.toBeInstanceOf(PictureFileError);
+  it('refuses a file that is not an HEIC, and one past the pixel limit, as the person\'s file', async () => {
+    await expect(decodeHeic(new Uint8Array(Buffer.from('no ftyp box here')), LIMITS)).rejects.toBeInstanceOf(PictureFileError);
     const truncated = new Uint8Array(fs.readFileSync(HEIC_FIXTURE).subarray(0, 40));
-    await expect(decodeToRgba('heic', truncated, LIMITS)).rejects.toBeInstanceOf(PictureFileError);
+    await expect(decodeHeic(truncated, LIMITS)).rejects.toBeInstanceOf(PictureFileError);
+    const whole = new Uint8Array(fs.readFileSync(HEIC_FIXTURE));
+    await expect(decodeHeic(whole, { ...LIMITS, maxPixels: 64 * 48 - 1 })).rejects.toBeInstanceOf(PictureFileError);
   });
 });
 
@@ -219,9 +202,8 @@ describe('the picture thread client', () => {
 
   it('hands the thread the bytes, resolves its PNG and ends the thread', async () => {
     const { decode, threads } = clientWithThreads();
-    const pending = decode('heic', Buffer.from('heic bytes'));
+    const pending = decode(Buffer.from('heic bytes'));
     await vi.waitFor(() => expect(threads).toHaveLength(1));
-    expect(threads[0].request.format).toBe('heic');
     expect(Buffer.from(threads[0].request.bytes).toString()).toBe('heic bytes');
     threads[0].emit('message', { type: 'picture', png: new Uint8Array([1, 2, 3]), width: 4, height: 5 });
     await expect(pending).resolves.toEqual({ png: Buffer.from([1, 2, 3]), width: 4, height: 5 });
@@ -230,17 +212,17 @@ describe('the picture thread client', () => {
 
   it('turns each way a thread can fail into the error the converter sorts on', async () => {
     const { decode, threads } = clientWithThreads();
-    const unreadable = decode('tiff', Buffer.from('a'));
+    const unreadable = decode(Buffer.from('a'));
     await vi.waitFor(() => expect(threads).toHaveLength(1));
     threads[0].emit('message', { type: 'unreadable' });
     await expect(unreadable).rejects.toBeInstanceOf(PictureFileError);
 
-    const failed = decode('tiff', Buffer.from('b'));
+    const failed = decode(Buffer.from('b'));
     await vi.waitFor(() => expect(threads).toHaveLength(2));
     threads[1].emit('message', { type: 'failed', errorName: 'RangeError' });
     await expect(failed).rejects.toMatchObject({ outcome: 'failed', threadErrorName: 'RangeError' });
 
-    const crashed = decode('tiff', Buffer.from('c'));
+    const crashed = decode(Buffer.from('c'));
     await vi.waitFor(() => expect(threads).toHaveLength(3));
     threads[2].emit('exit', 1);
     await expect(crashed).rejects.toMatchObject({ outcome: 'crash' });
@@ -250,7 +232,7 @@ describe('the picture thread client', () => {
   it('ends a thread that runs out of time', async () => {
     vi.useFakeTimers();
     const { decode, threads } = clientWithThreads();
-    const pending = decode('heic', Buffer.from('slow'));
+    const pending = decode(Buffer.from('slow'));
     const outcome = expect(pending).rejects.toMatchObject({ outcome: 'timeout' });
     await vi.advanceTimersByTimeAsync(0);
     expect(threads).toHaveLength(1);
@@ -261,8 +243,8 @@ describe('the picture thread client', () => {
 
   it('decodes one picture at a time', async () => {
     const { decode, threads } = clientWithThreads();
-    const first = decode('heic', Buffer.from('first'));
-    const second = decode('heic', Buffer.from('second'));
+    const first = decode(Buffer.from('first'));
+    const second = decode(Buffer.from('second'));
     await vi.waitFor(() => expect(threads).toHaveLength(1));
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(threads).toHaveLength(1);
@@ -275,7 +257,7 @@ describe('the picture thread client', () => {
   });
 });
 
-describe('a TIFF or HEIC as an artifact', () => {
+describe('an HEIC as an artifact', () => {
   const png = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
   const decoded: PictureDecoder = () => Promise.resolve({ png, width: 10, height: 8 });
 
@@ -290,36 +272,55 @@ describe('a TIFF or HEIC as an artifact', () => {
   });
 
   it('shows the card for a picture the decoder cannot read, and hands back a decoder bug as a defect', async () => {
-    const unreadable = await convertFileWithPictures('scan.tiff', Buffer.from('x'), () => Promise.reject(new PictureFileError('damaged')));
+    const unreadable = await convertFileWithPictures('photo.heic', Buffer.from('x'), () => Promise.reject(new PictureFileError('damaged')));
     expect(unreadable.kind).toBe('image');
-    expect(unreadable.files.map((file) => file.path)).toEqual(['scan.tiff', 'index.html']);
+    expect(unreadable.files.map((file) => file.path)).toEqual(['photo.heic', 'index.html']);
     expect(unreadable.defect).toBeUndefined();
     const bug = new TypeError('decoder bug');
-    const broken = await convertFileWithPictures('scan.tiff', Buffer.from('x'), () => Promise.reject(bug));
-    expect(broken.defect).toEqual({ format: 'tiff', error: bug });
+    const broken = await convertFileWithPictures('photo.heic', Buffer.from('x'), () => Promise.reject(bug));
+    expect(broken.defect).toEqual({ format: 'heic', error: bug });
   });
 
   it('shows the card with no decoder, as the synchronous converter does', () => {
-    const converted = convertFile('scan.tif', Buffer.from([0x49, 0x49, 0x2a, 0x00]));
+    const converted = convertFile('photo.heif', Buffer.from('heif'));
     expect(converted.kind).toBe('image');
-    expect(converted.files.map((file) => file.path)).toEqual(['scan.tif', 'index.html']);
+    expect(converted.files.map((file) => file.path)).toEqual(['photo.heif', 'index.html']);
   });
 
   it('reads a file at a path up to the picture limit, and keeps it copied from where it is', async () => {
-    const copyFrom = { place: 'local' as const, path: path.join(path.sep, 'mock', 'scan.tif'), size: 1024 };
-    const readBytes = vi.fn(() => Promise.resolve(Buffer.from('tiff')));
-    const converted = await convertFileAt({ fileName: 'scan.tif', copyFrom, readBytes }, decoded);
+    const copyFrom = { place: 'local' as const, path: path.join(path.sep, 'mock', 'photo.heic'), size: 1024 };
+    const readBytes = vi.fn(() => Promise.resolve(Buffer.from('heic')));
+    const converted = await convertFileAt({ fileName: 'photo.heic', copyFrom, readBytes }, decoded);
     expect(readBytes).toHaveBeenCalledWith(MAX_PICTURE_FILE_BYTES);
-    expect(converted.files[0]).toEqual({ path: 'scan.tif', copyFrom });
-    expect(converted.readable).toBe('scan.png');
+    expect(converted.files[0]).toEqual({ path: 'photo.heic', copyFrom });
+    expect(converted.readable).toBe('photo.png');
   });
 
   it('shows the card for a picture past the limit without reading it', async () => {
-    const copyFrom = { place: 'local' as const, path: path.join(path.sep, 'mock', 'huge.tif'), size: MAX_PICTURE_FILE_BYTES + 1 };
+    const copyFrom = { place: 'local' as const, path: path.join(path.sep, 'mock', 'huge.heic'), size: MAX_PICTURE_FILE_BYTES + 1 };
     const readBytes = vi.fn(() => Promise.resolve(Buffer.alloc(0)));
-    const converted = await convertFileAt({ fileName: 'huge.tif', copyFrom, readBytes }, decoded);
+    const converted = await convertFileAt({ fileName: 'huge.heic', copyFrom, readBytes }, decoded);
     expect(readBytes).not.toHaveBeenCalled();
     expect(converted.kind).toBe('image');
-    expect(converted.files.map((file) => file.path)).toEqual(['huge.tif', 'index.html']);
+    expect(converted.files.map((file) => file.path)).toEqual(['huge.heic', 'index.html']);
+  });
+});
+
+describe('a TIFF as an artifact', () => {
+  it('is kept beside its file card, never handed to the decoder', async () => {
+    const decode = vi.fn<PictureDecoder>();
+    for (const [fileName, header] of [['scan.tif', [0x49, 0x49, 0x2a, 0x00]], ['Scan.TIFF', [0x4d, 0x4d, 0x00, 0x2a]]] as const) {
+      const bytes = Buffer.from(header);
+      const copyFrom = { place: 'local' as const, path: path.join(path.sep, 'mock', fileName), size: bytes.length };
+      const given = await convertFileWithPictures(fileName, bytes, decode);
+      const atPath = await convertFileAt({ fileName, copyFrom, readBytes: () => Promise.resolve(bytes) }, decode);
+      for (const converted of [given, atPath]) {
+        expect(converted.kind).toBe('file');
+        expect(converted.files.map((file) => file.path)).toEqual([fileName, 'index.html']);
+        const page = converted.files[1];
+        expect('bytes' in page && page.bytes.toString()).toContain('class="card"');
+      }
+    }
+    expect(decode).not.toHaveBeenCalled();
   });
 });

@@ -688,7 +688,7 @@ async function build() {
       entryPoints: [path.join(projectDir, 'src/main/retrieval/worker/checkpoint-thread/checkpoint-thread-entry.ts')],
       outfile: path.join(projectDir, '.vite/build/retrieval-checkpoint-thread.js'),
     },
-    // The artifact picture thread (a worker thread in main): one TIFF or HEIC
+    // The artifact picture thread (a worker thread in main): one HEIC
     // to the PNG the viewer shows. libheif-js stays external, an LGPL package
     // shipped unmodified and unpacked, never bundled into this file.
     {
