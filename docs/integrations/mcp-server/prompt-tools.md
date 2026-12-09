@@ -7,6 +7,7 @@ sources:
   - resource: src/main/agent/mcp-http/prompt-tools.ts
   - resource: src/main/agent/commands/prompt-commands.ts
   - resource: src/main/board-prompts/prompt-icons.ts
+  - resource: src/shared/board-prompts.ts
 ---
 # Prompt tools
 

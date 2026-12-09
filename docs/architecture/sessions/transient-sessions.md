@@ -9,6 +9,7 @@ sources:
   - resource: src/renderer/stores/session-store/transient-recovery.ts
   - resource: src/shared/command-terminal-name.ts
   - resource: src/main/board-prompts/send-board-prompt.ts
+  - resource: src/main/ipc/helpers/remote-command-terminals.ts
   - resource: src/main/pty/session-registry.ts
     title: ManagedSession.commandTerminalNamedByUser and its mapping in toSession
 ---
