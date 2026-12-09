@@ -1506,8 +1506,9 @@ msgid "Elapsed time"
 msgstr "Geçen süre"
 
 #: src/renderer/components/settings/tabs/ShortcutsTab.tsx
+#, fuzzy
 msgid "Enter a label and a command."
-msgstr ""
+msgstr "Bir etiket ve komut girin."
 
 #: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 #, fuzzy
@@ -2418,8 +2419,9 @@ msgid "New host key"
 msgstr "Yeni ana bilgisayar anahtarı"
 
 #: src/renderer/components/settings/tabs/ShortcutsTab.tsx
+#, fuzzy
 msgid "New shortcut"
-msgstr ""
+msgstr "Yeni kısayol"
 
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
 #, fuzzy

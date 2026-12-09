@@ -1293,8 +1293,9 @@ msgid "Elapsed time"
 msgstr "已用時間"
 
 #: src/renderer/components/settings/tabs/ShortcutsTab.tsx
+#, fuzzy
 msgid "Enter a label and a command."
-msgstr ""
+msgstr "請輸入標籤和命令。"
 
 #: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 #, fuzzy
@@ -2085,8 +2086,9 @@ msgid "New host key"
 msgstr "新主機金鑰"
 
 #: src/renderer/components/settings/tabs/ShortcutsTab.tsx
+#, fuzzy
 msgid "New shortcut"
-msgstr ""
+msgstr "新快捷鍵"
 
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
 #, fuzzy

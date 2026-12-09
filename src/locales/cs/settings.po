@@ -1506,8 +1506,9 @@ msgid "Elapsed time"
 msgstr "Uplynulý čas"
 
 #: src/renderer/components/settings/tabs/ShortcutsTab.tsx
+#, fuzzy
 msgid "Enter a label and a command."
-msgstr ""
+msgstr "Zadejte popisek a příkaz."
 
 #: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 #, fuzzy
@@ -2418,8 +2419,9 @@ msgid "New host key"
 msgstr "Nový klíč hostitele"
 
 #: src/renderer/components/settings/tabs/ShortcutsTab.tsx
+#, fuzzy
 msgid "New shortcut"
-msgstr ""
+msgstr "Nová zkratka"
 
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
 #, fuzzy
