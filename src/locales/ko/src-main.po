@@ -7,6 +7,56 @@ msgstr ""
 "X-Generator: @lingui/cli\n"
 "Language: ko\n"
 
+#: src/main/config/board-config/apply-automations.ts
+#, fuzzy
+msgid "\"{columnName}\" has an automation this build cannot read. Kept the column's current automations."
+msgstr "\"{columnName}\"에 이 빌드에서 읽을 수 없는 자동화가 있습니다. 열의 현재 자동화를 유지했습니다."
+
+#: src/main/config/board-config/apply-automations.ts
+#, fuzzy
+msgid "\"{columnName}\" has more than one automation named \"{name}\". Renamed the later one to \"{newName}\"."
+msgstr "\"{columnName}\"에 이름이 \"{name}\"인 자동화가 두 개 이상 있습니다. 뒤에 있는 자동화의 이름을 \"{newName}\"(으)로 바꿨습니다."
+
+#: src/main/config/board-config/apply-automations.ts
+#, fuzzy
+msgid "\"{columnName}\" uses autoCommand, which file format {version} no longer reads. Kept the column's current automations."
+msgstr "\"{columnName}\"에서 파일 형식 {version}이(가) 더 이상 읽지 않는 autoCommand를 사용합니다. 열의 현재 자동화를 유지했습니다."
+
+#: src/main/ipc/helpers/task-git.ts
+#, fuzzy
+msgid "\"{taskTitle}\": could not fetch latest \"{baseBranch}\" from origin (authentication failed). Starting from the last fetched state."
+msgstr "\"{taskTitle}\": origin에서 최신 \"{baseBranch}\"을(를) 가져올 수 없습니다(인증 실패). 마지막으로 가져온 상태에서 시작합니다."
+
+#: src/main/ipc/helpers/task-git.ts
+#, fuzzy
+msgid "\"{taskTitle}\": could not fetch latest \"{baseBranch}\" from origin (fetch timed out). Starting from the last fetched state."
+msgstr "\"{taskTitle}\": origin에서 최신 \"{baseBranch}\"을(를) 가져올 수 없습니다(가져오기 시간 초과). 마지막으로 가져온 상태에서 시작합니다."
+
+#: src/main/ipc/helpers/task-git.ts
+#, fuzzy
+msgid "\"{taskTitle}\": could not fetch latest \"{baseBranch}\" from origin (network unreachable). Starting from the last fetched state."
+msgstr "\"{taskTitle}\": origin에서 최신 \"{baseBranch}\"을(를) 가져올 수 없습니다(네트워크에 연결할 수 없음). 마지막으로 가져온 상태에서 시작합니다."
+
+#: src/main/agent/adapters/cursor/cursor-adapter.ts
+#, fuzzy
+msgid "{agentName} cannot load Kangentic's tools here: {configPath} is not JSON Kangentic can add its server to. Fix or remove it, then close Settings to retry."
+msgstr "{agentName}에서 Kangentic 도구를 로드할 수 없습니다. {configPath}은(는) Kangentic이 서버를 추가할 수 있는 JSON이 아닙니다. 수정하거나 제거한 다음 설정을 닫아 다시 시도하세요."
+
+#: src/main/ipc/handlers/system.ts
+#, fuzzy
+msgid "{agentName} does not support remote execution"
+msgstr "{agentName}은(는) 원격 실행을 지원하지 않습니다"
+
+#: src/main/agent/adapters/grok/grok-adapter.ts
+#, fuzzy
+msgid "{agentName} loads Kangentic's tools only in a folder you trusted in it. Trust {folderPath} in grok, then close Settings to retry."
+msgstr "{agentName}은(는) 자체적으로 신뢰한 폴더에서만 Kangentic의 도구를 로드합니다. grok에서 {folderPath} 폴더를 신뢰한 다음 설정을 닫아 다시 시도하세요."
+
+#: src/main/agent/adapters/kimi/mcp-config.ts
+#, fuzzy
+msgid "{configPath} is not JSON Kangentic can add its server to"
+msgstr "{configPath}은(는) Kangentic이 서버를 추가할 수 있는 JSON이 아닙니다"
+
 #: src/main/notifications/app-badge-display.ts
 #, fuzzy
 msgid "{count, plural, one {# agent needs you} other {# agents need you}}"
@@ -32,6 +82,11 @@ msgstr "{place}. 중단됨: {reason}"
 msgid "{place}. Waiting on you: {reason}"
 msgstr "{place}. 응답 대기 중: {reason}"
 
+#: src/main/config/board-config/config-helpers.ts
+#, fuzzy
+msgid "{problem} Board loaded from local database."
+msgstr "{problem} 로컬 데이터베이스에서 보드를 불러왔습니다."
+
 #: src/main/notifications/desktop-notifier.ts
 #, fuzzy
 msgid "{projectName}: {workflowName}"
@@ -52,10 +107,20 @@ msgstr "{provider}에서 로그인 오류를 반환했습니다"
 msgid "{provider} would not complete this sign-in."
 msgstr "{provider}에서 이 로그인을 완료하지 않았습니다."
 
+#: src/main/boards/shared/connect-messages.ts
+#, fuzzy
+msgid "{service} rejected the saved token."
+msgstr "{service}에서 저장된 토큰을 거부했습니다."
+
 #: src/main/notifications/desktop-notifier.ts
 #, fuzzy
 msgid "{taskTitle} - {place}"
 msgstr "{taskTitle} - {place}"
+
+#: src/main/workflows/workflow-agent.ts
+#, fuzzy
+msgid "{workflowTitle} is complete."
+msgstr "{workflowTitle} 완료됨."
 
 #: src/main/notifications/desktop-notifier.ts
 #, fuzzy
@@ -72,6 +137,20 @@ msgstr "키나 토큰에는 공백이 없습니다. Trello에서 다시 복사�
 #, fuzzy
 msgid "A link in this path points to a folder that does not exist."
 msgstr "이 경로의 링크가 존재하지 않는 폴더를 가리킵니다."
+
+#: src/main/agent/adapters/kilo/kilo-adapter.ts
+#, fuzzy
+msgid "A local Kilo CLI session reports telemetry once its first turn starts. A remote one never does.\n"
+"The TUI shows the model, context and cost."
+msgstr "로컬 Kilo CLI 세션은 첫 번째 턴이 시작되면 원격 분석을 보고합니다. 원격 세션은 보고하지 않습니다.\n"
+"TUI에 모델, 컨텍스트, 비용이 표시됩니다."
+
+#: src/main/agent/adapters/opencode/opencode-adapter.ts
+#, fuzzy
+msgid "A local OpenCode session reports telemetry once its first turn starts. A remote one never does.\n"
+"The TUI shows the model, context and cost."
+msgstr "로컬 OpenCode 세션은 첫 번째 턴이 시작되면 원격 분석을 보고합니다. 원격 세션은 보고하지 않습니다.\n"
+"모델, 컨텍스트, 비용은 TUI에 표시됩니다."
 
 #: src/main/notifications/desktop-notifier.ts
 #, fuzzy
@@ -109,11 +188,26 @@ msgctxt "Linear connect error"
 msgid "An API key has no spaces. Copy it again from Linear."
 msgstr "API 키에는 공백이 없습니다. Linear에서 다시 복사하세요."
 
+#: src/main/config/board-config/apply-automations.ts
+#, fuzzy
+msgid "An automation on \"{columnName}\" has no name. Skipped."
+msgstr "\"{columnName}\"의 자동화에 이름이 없습니다. 건너뛰었습니다."
+
+#: src/main/config/board-config/apply-automations.ts
+#, fuzzy
+msgid "An automation on \"{columnName}\" is not an object. Skipped."
+msgstr "\"{columnName}\"의 자동화가 개체가 아닙니다. 건너뛰었습니다."
+
 #: src/main/boards/adapters/linear/oauth.ts
 #, fuzzy
 msgctxt "Linear connect error"
 msgid "Another program is using the Linear sign-in ports."
 msgstr "다른 프로그램이 Linear 로그인 포트를 사용하고 있습니다."
+
+#: src/main/boards/adapters/asana/ipc-handlers.ts
+#, fuzzy
+msgid "Asana token validation failed."
+msgstr "Asana 토큰 유효성 검사에 실패했습니다."
 
 #: src/main/boards/adapters/jira/oauth.ts
 #, fuzzy
@@ -145,10 +239,156 @@ msgctxt "Jira connect error"
 msgid "Atlassian's answer had no refresh token."
 msgstr "Atlassian 응답에 새로 고침 토큰이 없습니다."
 
+#: src/main/agent/shared/server-probe-messages.ts
+#, fuzzy
+msgid "Authentication failed - check the password"
+msgstr "인증 실패 - 비밀번호를 확인하세요"
+
+#: src/main/agent/shared/server-probe-messages.ts
+#, fuzzy
+msgid "Authentication failed - check the username and password"
+msgstr "인증 실패 - 사용자 이름과 비밀번호를 확인하세요"
+
+#: src/main/config/board-config/apply-automations.ts
+#, fuzzy
+msgid "Automation \"{name}\" on \"{columnName}\" has {keys}, which this build cannot read."
+msgstr "\"{columnName}\"의 자동화 \"{name}\"에 이 빌드에서 읽을 수 없는 {keys}이(가) 있습니다."
+
+#: src/main/config/board-config/apply-automations.ts
+#, fuzzy
+msgid "Automation \"{name}\" on \"{columnName}\" has a {key} in {fileKey}. A text match reads the agent's last message, so it works in {turnEndKey} only."
+msgstr "\"{columnName}\"의 자동화 \"{name}\"에서 {fileKey}에 {key}이(가) 있습니다. 텍스트 일치는 에이전트의 마지막 메시지를 읽으므로 {turnEndKey}에서만 작동합니다."
+
+#: src/main/config/board-config/apply-automations.ts
+#, fuzzy
+msgid "Automation \"{name}\" on \"{columnName}\" has a {key} pattern \"{pattern}\" with no letter, number or *, so it can never match."
+msgstr "\"{columnName}\"의 자동화 \"{name}\"에 있는 {key} 패턴 \"{pattern}\"에 문자, 숫자 또는 *가 없어 절대 일치할 수 없습니다."
+
+#: src/main/config/board-config/apply-automations.ts
+#, fuzzy
+msgid "Automation \"{name}\" on \"{columnName}\" has a {key} with no letter, number or *, so no last line can match it and the row never runs."
+msgstr "\"{columnName}\"의 자동화 \"{name}\"에 있는 {key}에 문자, 숫자 또는 *가 없어 어떤 마지막 줄과도 일치할 수 없으며 이 행은 실행되지 않습니다."
+
+#: src/main/config/board-config/apply-automations.ts
+#, fuzzy
+msgid "Automation \"{name}\" on \"{columnName}\" has a condition that is not {textShape}, {agentShape} or both."
+msgstr "\"{columnName}\"의 자동화 \"{name}\"에 있는 condition이 {textShape}, {agentShape} 또는 둘 다에 해당하지 않습니다."
+
+#: src/main/config/board-config/apply-automations.ts
+#, fuzzy
+msgid "Automation \"{name}\" on \"{columnName}\" has a condition that is not text or an object."
+msgstr "\"{columnName}\"의 자동화 \"{name}\"에 있는 condition이 텍스트나 개체가 아닙니다."
+
+#: src/main/config/board-config/apply-automations.ts
+#, fuzzy
+msgid "Automation \"{name}\" on \"{columnName}\" has a condition.agent that is not text."
+msgstr "\"{columnName}\"의 자동화 \"{name}\"에 있는 condition.agent가 텍스트가 아닙니다."
+
+#: src/main/config/board-config/apply-automations.ts
+#, fuzzy
+msgid "Automation \"{name}\" on \"{columnName}\" has a condition.text that is not {shape}."
+msgstr "\"{columnName}\"의 자동화 \"{name}\"에 있는 condition.text가 {shape}이(가) 아닙니다."
+
+#: src/main/config/board-config/apply-automations.ts
+#, fuzzy
+msgid "Automation \"{name}\" on \"{columnName}\" has a condition.text that is not text or a list of text."
+msgstr "\"{columnName}\"의 자동화 \"{name}\"에 있는 condition.text가 텍스트나 텍스트 목록이 아닙니다."
+
+#: src/main/config/board-config/apply-automations.ts
+#, fuzzy
+msgid "Automation \"{name}\" on \"{columnName}\" has a filter priority {priorities} that is not one of this project's priority levels."
+msgstr "\"{columnName}\"의 자동화 \"{name}\"에 있는 필터 우선순위 {priorities}은(는) 이 프로젝트의 우선순위 수준에 없습니다."
+
+#: src/main/config/board-config/apply-automations.ts
+#, fuzzy
+msgid "Automation \"{name}\" on \"{columnName}\" has a filter that is not {shape}."
+msgstr "\"{columnName}\"의 자동화 \"{name}\"에 있는 필터가 {shape}이(가) 아닙니다."
+
+#: src/main/config/board-config/apply-automations.ts
+#, fuzzy
+msgid "Automation \"{name}\" on \"{columnName}\" has a finalLine that is not text."
+msgstr "\"{columnName}\"의 자동화 \"{name}\"에 있는 finalLine이 텍스트가 아닙니다."
+
+#: src/main/config/board-config/apply-automations.ts
+#, fuzzy
+msgid "Automation \"{name}\" on \"{columnName}\" has a maxRuns of {maxRuns}, which is not a whole number of at least 1. It runs without a limit."
+msgstr "\"{columnName}\"의 자동화 \"{name}\"에 있는 maxRuns 값 {maxRuns}은(는) 1 이상의 정수가 아닙니다. 제한 없이 실행됩니다."
+
+#: src/main/config/board-config/apply-automations.ts
+#, fuzzy
+msgid "Automation \"{name}\" on \"{columnName}\" has a maxRuns of {maxRuns}, which is not a whole number of at least 1. Its limit is read as {readAs}."
+msgstr "\"{columnName}\"의 자동화 \"{name}\"에 있는 maxRuns 값 {maxRuns}은(는) 1 이상의 정수가 아닙니다. 제한을 {readAs}(으)로 읽습니다."
+
+#: src/main/config/board-config/apply-automations.ts
+#, fuzzy
+msgid "Automation \"{name}\" on \"{columnName}\" has a maxRuns that is not a number."
+msgstr "\"{columnName}\"의 자동화 \"{name}\"에 있는 maxRuns가 숫자가 아닙니다."
+
+#: src/main/config/board-config/apply-automations.ts
+#, fuzzy
+msgid "Automation \"{name}\" on \"{columnName}\" has an unknown type \"{rawType}\". Skipped."
+msgstr "\"{columnName}\"의 자동화 \"{name}\"에 알 수 없는 유형 \"{rawType}\"이(가) 있습니다. 건너뛰었습니다."
+
+#: src/main/config/board-config/apply-automations.ts
+#, fuzzy
+msgid "Automation \"{name}\" on \"{columnName}\" has both a condition and a finalLine. It keeps the condition."
+msgstr "\"{columnName}\"의 자동화 \"{name}\"에 condition과 finalLine이 모두 있습니다. condition을 유지합니다."
+
+#: src/main/config/board-config/apply-automations.ts
+#, fuzzy
+msgid "Automation \"{name}\" on \"{columnName}\" has both a condition and a finalLine. It keeps the finalLine."
+msgstr "\"{columnName}\"의 자동화 \"{name}\"에 condition과 finalLine이 모두 있습니다. finalLine을 유지합니다."
+
+#: src/main/config/board-config/apply-automations.ts
+#, fuzzy
+msgid "Automation \"{name}\" on \"{columnName}\" is a {typeLabel} row, which runs only in {offeredKeys}, not {fileKey}. Skipped."
+msgstr "\"{columnName}\"의 자동화 \"{name}\"은(는) {typeLabel} 행이며, {fileKey}이(가) 아닌 {offeredKeys}에서만 실행됩니다. 건너뛰었습니다."
+
+#: src/main/config/board-config/apply-automations.ts
+#, fuzzy
+msgid "Automation \"{name}\" on \"{columnName}\" uses {key}, which file format {version} no longer reads."
+msgstr "\"{columnName}\"의 자동화 \"{name}\"에서 파일 형식 {version}이(가) 더 이상 읽지 않는 {key}을(를) 사용합니다."
+
+#: src/main/config/board-config/apply-automations.ts
+#, fuzzy
+msgid "Automation \"{name}\" on \"{columnName}\" uses a condition written as text, which file format {version} no longer reads."
+msgstr "\"{columnName}\"의 자동화 \"{name}\"에서 파일 형식 {version}이(가) 더 이상 읽지 않는 텍스트로 작성된 condition을 사용합니다."
+
+#: src/main/config/board-config/apply-automations.ts
+#, fuzzy
+msgid "Automation \"{name}\" on \"{columnName}\" uses the retired type \"{rawType}\". Skipped."
+msgstr "\"{columnName}\"의 자동화 \"{name}\"에서 사용 중단된 유형 \"{rawType}\"을(를) 사용합니다. 건너뛰었습니다."
+
+#: src/main/config/board-config/apply-automations.ts
+#, fuzzy
+msgid "Automation \"{name}\" on \"{columnName}\" uses the send_command type, which file format {version} no longer reads."
+msgstr "\"{columnName}\"의 자동화 \"{name}\"에서 파일 형식 {version}이(가) 더 이상 읽지 않는 send_command 유형을 사용합니다."
+
 #: src/main/diagnostics/renderer-recovery.ts
 #, fuzzy
 msgid "Available system memory at the time: {availableMb} MB."
 msgstr "당시 사용 가능한 시스템 메모리: {availableMb} MB."
+
+#: src/main/boards/adapters/azure-devops/client.ts
+#, fuzzy
+msgid "Azure CLI not authenticated. Run: az login"
+msgstr "Azure CLI가 인증되지 않았습니다. 실행: az login"
+
+#: src/main/boards/adapters/azure-devops/client.ts
+#, fuzzy
+msgid "Azure CLI not found"
+msgstr "Azure CLI를 찾을 수 없습니다"
+
+#: src/main/boards/adapters/azure-devops/adapter.ts
+#: src/main/boards/adapters/azure-devops/client.ts
+#, fuzzy
+msgid "Azure CLI not found. Install it from https://aka.ms/azure-cli"
+msgstr "Azure CLI를 찾을 수 없습니다. https://aka.ms/azure-cli 에서 설치하세요."
+
+#: src/main/boards/adapters/azure-devops/client.ts
+#, fuzzy
+msgid "Azure DevOps CLI extension required. Run: az extension add --name azure-devops"
+msgstr "Azure DevOps CLI 확장이 필요합니다. 실행: az extension add --name azure-devops"
 
 #: src/main/boards/adapters/bitbucket/oauth.ts
 #, fuzzy
@@ -178,6 +418,21 @@ msgstr "Bitbucket 응답에 새로 고침 토큰이 없습니다."
 #, fuzzy
 msgid "Close"
 msgstr "닫기"
+
+#: src/main/config/board-config/apply-config.ts
+#, fuzzy
+msgid "Column \"{columnName}\" has an unknown role \"{role}\". Treated as a custom column."
+msgstr "\"{columnName}\" 열의 역할 \"{role}\"을(를) 알 수 없습니다. 사용자 지정 열로 처리했습니다."
+
+#: src/main/config/board-config/apply-config.ts
+#, fuzzy
+msgid "Column \"{columnName}\" uses an old permissionMode value, which file format {version} no longer reads. Kept its current permission mode."
+msgstr "\"{columnName}\" 열에서 파일 형식 {version}이(가) 더 이상 읽지 않는 이전 permissionMode 값을 사용합니다. 현재 권한 모드를 유지했습니다."
+
+#: src/main/config/board-config/apply-config.ts
+#, fuzzy
+msgid "Column \"{columnName}\" uses permissionStrategy, which file format {version} no longer reads. Kept its current permission mode."
+msgstr "\"{columnName}\" 열에서 파일 형식 {version}이(가) 더 이상 읽지 않는 permissionStrategy를 사용합니다. 현재 권한 모드를 유지했습니다."
 
 #: src/main/notifications/desktop-notifier.ts
 #, fuzzy
@@ -225,10 +480,34 @@ msgctxt "Trello connect error"
 msgid "Could not open the browser for Trello sign-in."
 msgstr "Trello 로그인을 위한 브라우저를 열 수 없습니다."
 
+#: src/main/agent/adapters/codex/codex-adapter.ts
+#, fuzzy
+msgid "Disable ChatGPT Apps"
+msgstr "ChatGPT Apps 사용 안 함"
+
+#: src/main/config/board-config/apply-config.ts
+#, fuzzy
+msgid "Done column must be last. Position corrected."
+msgstr "완료 열은 마지막에 있어야 합니다. 위치를 수정했습니다."
+
 #: src/main/updater.ts
 #, fuzzy
 msgid "Download Kangentic again to keep it updated."
 msgstr "Kangentic을 계속 업데이트하려면 다시 다운로드하세요."
+
+#: src/main/agent/adapters/droid/droid-adapter.ts
+#, fuzzy
+msgid "Droid does not stream live telemetry to Kangentic.\n"
+"Run /cost or /context inside the Droid TUI to see model, tokens, and cost.\n"
+"Tracked upstream: Factory-AI/factory (see docs/integrations/agents/droid.md)."
+msgstr "Droid는 Kangentic에 실시간 원격 분석 데이터를 스트리밍하지 않습니다.\n"
+"모델, 토큰, 비용을 보려면 Droid TUI에서 /cost 또는 /context를 실행하세요.\n"
+"업스트림 추적: Factory-AI/factory(docs/integrations/agents/droid.md 참조)."
+
+#: src/main/boards/adapters/obsidian/vault-reader.ts
+#, fuzzy
+msgid "Folder not found: {folder}"
+msgstr "폴더를 찾을 수 없음: {folder}"
 
 #: src/main/diagnostics/renderer-recovery.ts
 #, fuzzy
@@ -239,6 +518,28 @@ msgstr "당시 사용 가능한 시스템 메모리(커밋): {remainingMb} MB."
 #, fuzzy
 msgid "Free up disk space to install this update."
 msgstr "이 업데이트를 설치하려면 디스크 공간을 확보하세요."
+
+#: src/main/boards/adapters/github-common/gh-client.ts
+#, fuzzy
+msgid "gh CLI not authenticated. Run: gh auth login"
+msgstr "gh CLI가 인증되지 않았습니다. 다음을 실행하세요: gh auth login"
+
+#: src/main/boards/adapters/github-common/gh-client.ts
+#, fuzzy
+msgid "gh CLI not found"
+msgstr "gh CLI를 찾을 수 없음"
+
+#: src/main/boards/adapters/github-common/gh-client.ts
+#: src/main/boards/adapters/github-issues/adapter.ts
+#: src/main/boards/adapters/github-projects/adapter.ts
+#, fuzzy
+msgid "gh CLI not found. Install it from https://cli.github.com"
+msgstr "gh CLI를 찾을 수 없습니다. https://cli.github.com 에서 설치하세요."
+
+#: src/main/boards/adapters/github-common/gh-client.ts
+#, fuzzy
+msgid "GitHub Projects requires the \"project\" scope. Run: gh auth refresh -s project"
+msgstr "GitHub Projects를 사용하려면 \"project\" 범위가 필요합니다. 다음을 실행하세요: gh auth refresh -s project"
 
 #: src/main/boards/adapters/gitlab/oauth.ts
 #, fuzzy
@@ -252,6 +553,41 @@ msgctxt "GitLab connect error"
 msgid "GitLab sign-in timed out."
 msgstr "GitLab 로그인 시간이 초과되었습니다."
 
+#: src/main/config/board-config/apply-automations.ts
+#, fuzzy
+msgid "In \"{columnName}\", {keys} must be a list. Kept the column's current automations."
+msgstr "\"{columnName}\"에서 {keys}은(는) 목록이어야 합니다. 열의 현재 자동화를 유지했습니다."
+
+#: src/main/config/board-config/apply-automations.ts
+#, fuzzy
+msgid "In \"{columnName}\", {keys} must be lists. Kept the column's current automations."
+msgstr "\"{columnName}\"에서 {keys}은(는) 모두 목록이어야 합니다. 열의 현재 자동화를 유지했습니다."
+
+#: src/main/config/board-config/apply-automations.ts
+#, fuzzy
+msgid "In \"{columnName}\", automations must be an object with {keys} lists. Kept the column's current automations."
+msgstr "\"{columnName}\"에서 자동화는 {keys} 목록이 있는 객체여야 합니다. 열의 현재 자동화를 유지했습니다."
+
+#: src/main/config/board-config/apply-config.ts
+#, fuzzy
+msgid "In \"{columnName}\", its first message has a condition that is not text. Kept the column's current first message Condition."
+msgstr "\"{columnName}\" 열의 첫 메시지에 텍스트가 아닌 조건이 있습니다. 열의 현재 첫 메시지 조건을 유지했습니다."
+
+#: src/main/config/board-config/apply-config.ts
+#, fuzzy
+msgid "In \"{columnName}\", its first message has a filter priority {priorities} that is not one of this project's priority levels. Kept the column's current first message Condition."
+msgstr "\"{columnName}\" 열의 첫 메시지에 있는 필터 우선순위 {priorities}은(는) 이 프로젝트의 우선순위 수준이 아닙니다. 열의 현재 첫 메시지 조건을 유지했습니다."
+
+#: src/main/config/board-config/apply-config.ts
+#, fuzzy
+msgid "In \"{columnName}\", its first message has a filter that is not {shape}. Kept the column's current first message Condition."
+msgstr "\"{columnName}\" 열의 첫 메시지에 {shape}이(가) 아닌 필터가 있습니다. 열의 현재 첫 메시지 조건을 유지했습니다."
+
+#: src/main/config/write-failure-notice.ts
+#, fuzzy
+msgid "It may be lost on restart."
+msgstr "다시 시작하면 손실될 수 있습니다."
+
 #: src/main/db/global-db-dialog.ts
 #, fuzzy
 msgid "Kangentic can't create its data folder"
@@ -261,6 +597,121 @@ msgstr "Kangentic에서 데이터 폴더를 만들 수 없습니다"
 #, fuzzy
 msgid "Kangentic can't read its database"
 msgstr "Kangentic에서 데이터베이스를 읽을 수 없습니다"
+
+#: src/main/workflows/workflow-agent.ts
+#, fuzzy
+msgid "Kangentic cannot find {agentName} on this machine."
+msgstr "Kangentic이 이 컴퓨터에서 {agentName}을(를) 찾을 수 없습니다."
+
+#: src/main/config/write-failure-notice.ts
+#, fuzzy
+msgid "Kangentic does not have permission, so it may be lost on restart."
+msgstr "Kangentic에 권한이 없어 다시 시작하면 손실될 수 있습니다."
+
+#: src/main/workflows/workflow-agent.ts
+#, fuzzy
+msgid "Kangentic does not know the agent \"{agentName}\"."
+msgstr "Kangentic에서 \"{agentName}\" 에이전트를 인식할 수 없습니다."
+
+#: src/main/config/board-config-manager.ts
+#, fuzzy
+msgid "kangentic.json could not be read, so board edits are not saved to it until it is fixed. {reason}"
+msgstr "kangentic.json을 읽을 수 없어, 수정될 때까지 보드 편집 내용이 이 파일에 저장되지 않습니다. {reason}"
+
+#: src/main/config/board-config/config-helpers.ts
+#, fuzzy
+msgid "kangentic.json has a column that is not an object."
+msgstr "kangentic.json에 객체가 아닌 열이 있습니다."
+
+#: src/main/config/board-config/config-helpers.ts
+#, fuzzy
+msgid "kangentic.json has a column with no name."
+msgstr "kangentic.json에 이름이 없는 열이 있습니다."
+
+#: src/main/config/board-config/config-helpers.ts
+#, fuzzy
+msgid "kangentic.json has a columns value that is not a list."
+msgstr "kangentic.json의 columns 값이 목록이 아닙니다."
+
+#: src/main/config/board-config/config-helpers.ts
+#, fuzzy
+msgid "kangentic.json has a transition that is not an object."
+msgstr "kangentic.json에 객체가 아닌 전환이 있습니다."
+
+#: src/main/config/board-config/config-helpers.ts
+#, fuzzy
+msgid "kangentic.json has a transition whose actions is not a list."
+msgstr "kangentic.json에 actions가 목록이 아닌 전환이 있습니다."
+
+#: src/main/config/board-config/config-helpers.ts
+#, fuzzy
+msgid "kangentic.json has a transitions value that is not a list."
+msgstr "kangentic.json의 transitions 값이 목록이 아닙니다."
+
+#: src/main/config/board-config/config-helpers.ts
+#, fuzzy
+msgid "kangentic.json has an action that is not an object."
+msgstr "kangentic.json에 객체가 아닌 작업이 있습니다."
+
+#: src/main/config/board-config/config-helpers.ts
+#, fuzzy
+msgid "kangentic.json has an actions value that is not a list."
+msgstr "kangentic.json의 actions 값이 목록이 아닙니다."
+
+#: src/main/config/board-config/config-helpers.ts
+#, fuzzy
+msgid "kangentic.json has duplicate action name \"{actionName}\"."
+msgstr "kangentic.json에 중복된 작업 이름 \"{actionName}\"이(가) 있습니다."
+
+#: src/main/config/board-config/config-helpers.ts
+#, fuzzy
+msgid "kangentic.json has duplicate column name \"{columnName}\"."
+msgstr "kangentic.json에 중복된 열 이름 \"{columnName}\"이(가) 있습니다."
+
+#: src/main/config/board-config/config-helpers.ts
+#, fuzzy
+msgid "kangentic.json has no columns defined."
+msgstr "kangentic.json에 정의된 열이 없습니다."
+
+#: src/main/config/board-config-manager.ts
+#, fuzzy
+msgid "kangentic.json holds automations this build cannot read, so board edits are not saved to it until the file is fixed."
+msgstr "kangentic.json에 이 빌드에서 읽을 수 없는 자동화가 있어, 파일이 수정될 때까지 보드 편집 내용이 이 파일에 저장되지 않습니다."
+
+#: src/main/config/board-config/apply-config.ts
+#, fuzzy
+msgid "kangentic.json is missing a done column. Added default."
+msgstr "kangentic.json에 완료 열이 없습니다. 기본 열을 추가했습니다."
+
+#: src/main/config/board-config/apply-config.ts
+#, fuzzy
+msgid "kangentic.json is missing a To Do column. Added default."
+msgstr "kangentic.json에 할 일 열이 없습니다. 기본 열을 추가했습니다."
+
+#: src/main/config/board-config/config-helpers.ts
+#, fuzzy
+msgid "kangentic.json is missing the version field."
+msgstr "kangentic.json에 version 필드가 없습니다."
+
+#: src/main/config/board-config/apply-config.ts
+#, fuzzy
+msgid "kangentic.json uses {key}, which file format {version} no longer reads. Skipped."
+msgstr "kangentic.json에서 파일 형식 {version}이(가) 더 이상 읽지 않는 {key}을(를) 사용합니다. 건너뛰었습니다."
+
+#: src/main/config/board-config/apply-config.ts
+#, fuzzy
+msgid "kangentic.json uses a shortcut display, which file format {version} no longer reads. Every shortcut shows in the header and the menu."
+msgstr "kangentic.json에서 파일 형식 {version}이(가) 더 이상 읽지 않는 바로 가기 표시 설정을 사용합니다. 모든 바로 가기가 헤더와 메뉴에 표시됩니다."
+
+#: src/main/config/board-config/config-helpers.ts
+#, fuzzy
+msgid "kangentic.json was saved by a newer version of Kangentic (file format {fileFormat}, this build reads format {readableFormat}). The board shows what this build can read, and board edits are not saved to the file until you update."
+msgstr "kangentic.json이 최신 버전의 Kangentic에서 저장되었습니다(파일 형식 {fileFormat}, 이 빌드에서 읽는 형식 {readableFormat}). 보드에는 이 빌드에서 읽을 수 있는 내용만 표시되며, 업데이트할 때까지 보드 편집 내용이 파일에 저장되지 않습니다."
+
+#: src/main/config/board-config-manager.ts
+#, fuzzy
+msgid "kangentic.local.json could not be read, so its overrides were not applied. {reason}"
+msgstr "kangentic.local.json을 읽을 수 없어 재정의가 적용되지 않았습니다. {reason}"
 
 #: src/main/boards/adapters/trello/oauth.ts
 #, fuzzy
@@ -336,6 +787,36 @@ msgctxt "Trello connect error"
 msgid "No local port was free for the Trello sign-in."
 msgstr "Trello 로그인에 사용할 수 있는 로컬 포트가 없습니다."
 
+#: src/main/ipc/handlers/system.ts
+#, fuzzy
+msgid "No server configured"
+msgstr "구성된 서버가 없습니다"
+
+#: src/main/agent/shared/server-probe-messages.ts
+#, fuzzy
+msgid "No server URL configured"
+msgstr "서버 URL이 구성되지 않음"
+
+#: src/main/boards/shared/connect-messages.ts
+#, fuzzy
+msgid "Not connected to {service}."
+msgstr "{service}에 연결되어 있지 않습니다."
+
+#: src/main/boards/adapters/asana/adapter.ts
+#, fuzzy
+msgid "Not connected to Asana. Click \"Connect Asana\" to paste a Personal Access Token."
+msgstr "Asana에 연결되지 않았습니다. \"Asana 연결\"을 클릭하여 개인용 액세스 토큰을 붙여넣으세요."
+
+#: src/main/boards/adapters/trello/client.ts
+#, fuzzy
+msgid "Not connected to Trello. Click \"Connect Trello\" to connect."
+msgstr "Trello에 연결되어 있지 않습니다. 연결하려면 \"Trello 연결\"을 클릭하세요."
+
+#: src/main/boards/adapters/obsidian/vault-reader.ts
+#, fuzzy
+msgid "Not in a vault: {folder}"
+msgstr "보관함에 없음: {folder}"
+
 #: src/main/window-open-policy.ts
 #, fuzzy
 msgid "Not secure - {host}"
@@ -346,10 +827,47 @@ msgstr "주의 요함 - {host}"
 msgid "OK"
 msgstr "확인"
 
+#: src/main/agent/adapters/ollama/ollama-adapter.ts
+#, fuzzy
+msgid "Ollama does not report live telemetry to Kangentic."
+msgstr "Ollama는 Kangentic에 실시간 원격 분석 데이터를 보고하지 않습니다."
+
 #: src/main/index.ts
 #, fuzzy
 msgid "Open in default browser"
 msgstr "기본 브라우저에서 열기"
+
+#: src/main/agent/adapters/warp/warp-adapter.ts
+#, fuzzy
+msgid "Oz CLI does not report live telemetry to Kangentic.\n"
+"Its own output in the terminal shows what the run did."
+msgstr "Oz CLI는 실시간 원격 분석을 Kangentic에 보고하지 않습니다.\n"
+"실행에서 수행한 작업은 터미널의 자체 출력에 표시됩니다."
+
+#: src/main/mobile-bridge/pairing/pairing-service.ts
+#, fuzzy
+msgid "Pairing handshake did not complete after the expected messages"
+msgstr "예상된 메시지를 모두 주고받았지만 페어링 핸드셰이크가 완료되지 않았습니다"
+
+#: src/main/mobile-bridge/pairing/pairing-service.ts
+#, fuzzy
+msgid "Pairing handshake did not yield the phone identity key"
+msgstr "페어링 핸드셰이크에서 휴대폰 ID 키를 얻지 못했습니다"
+
+#: src/main/mobile-bridge/pairing/pairing-service.ts
+#, fuzzy
+msgid "Pairing handshake failed to construct the response"
+msgstr "페어링 핸드셰이크에서 응답을 생성하지 못했습니다"
+
+#: src/main/mobile-bridge/pairing/pairing-service.ts
+#, fuzzy
+msgid "Pairing handshake failed while sending the response"
+msgstr "페어링 핸드셰이크에서 응답을 보내는 중 실패했습니다"
+
+#: src/main/mobile-bridge/pairing/pairing-service.ts
+#, fuzzy
+msgid "Pairing token expired or already used"
+msgstr "페어링 토큰이 만료되었거나 이미 사용되었습니다"
 
 #: src/main/index.ts
 #, fuzzy
@@ -374,10 +892,35 @@ msgctxt "Trello connect error"
 msgid "Paste your API key."
 msgstr "API 키를 붙여넣으세요."
 
+#: src/main/boards/adapters/asana/ipc-handlers.ts
+#, fuzzy
+msgid "Personal Access Token cannot be empty."
+msgstr "개인용 액세스 토큰은 비워 둘 수 없습니다."
+
+#: src/main/config/board-config/apply-config.ts
+#, fuzzy
+msgid "planExitTarget references unknown column \"{columnName}\". Cleared."
+msgstr "planExitTarget이 알 수 없는 열 \"{columnName}\"을(를) 참조합니다. 값을 지웠습니다."
+
 #: src/main/db/global-db-dialog.ts
 #, fuzzy
 msgid "Quit"
 msgstr "종료"
+
+#: src/main/config/board-config-manager.ts
+#, fuzzy
+msgid "Reading it failed with {code}."
+msgstr "파일을 읽는 중 {code} 오류가 발생했습니다."
+
+#: src/main/config/board-config-manager.ts
+#, fuzzy
+msgid "Reading it failed with an unknown error."
+msgstr "파일을 읽는 중 알 수 없는 오류가 발생했습니다."
+
+#: src/main/ipc/handlers/mobile-bridge.ts
+#, fuzzy
+msgid "Relay responded with HTTP {status}"
+msgstr "릴레이가 HTTP {status}(으)로 응답했습니다"
 
 #: src/main/db/global-db-dialog.ts
 #, fuzzy
@@ -394,6 +937,16 @@ msgstr "실행 중인 에이전트를 재개하는 중입니다."
 #, fuzzy
 msgid "Select All"
 msgstr "모두 선택"
+
+#: src/main/agent/shared/server-probe-messages.ts
+#, fuzzy
+msgid "Server reported unhealthy"
+msgstr "서버가 비정상 상태를 보고함"
+
+#: src/main/agent/shared/server-probe-messages.ts
+#, fuzzy
+msgid "Server responded with HTTP {status}"
+msgstr "서버가 HTTP {status} 응답을 반환함"
 
 #: src/main/notifications/desktop-notifier.ts
 #, fuzzy
@@ -424,25 +977,128 @@ msgctxt "Linear connect error"
 msgid "Sign in with Linear is not available in this build."
 msgstr "이 빌드에서는 Linear로 로그인을 사용할 수 없습니다."
 
+#: src/main/agent/adapters/codex/codex-adapter.ts
+#, fuzzy
+msgid "Skips Codex's optional ChatGPT Apps connector, which can hang startup. Doesn't touch your global config."
+msgstr "시작 시 멈춤을 일으킬 수 있는 Codex의 선택적 ChatGPT Apps 커넥터를 건너뜁니다. 전역 구성은 변경하지 않습니다."
+
 #: src/main/notifications/custom-sound.ts
 #, fuzzy
 msgid "Sound files"
 msgstr "사운드 파일"
+
+#: src/main/agent/adapters/ollama/ollama-adapter.ts
+#: src/main/agent/adapters/warp/warp-adapter.ts
+#, fuzzy
+msgid "Telemetry: none"
+msgstr "원격 분석: 없음"
+
+#: src/main/agent/adapters/antigravity/antigravity-adapter.ts
+#: src/main/agent/adapters/droid/droid-adapter.ts
+#: src/main/agent/adapters/kilo/kilo-adapter.ts
+#: src/main/agent/adapters/opencode/opencode-adapter.ts
+#, fuzzy
+msgid "Telemetry: TUI only"
+msgstr "원격 분석: TUI 전용"
 
 #: src/main/notifications/desktop-notifier.ts
 #, fuzzy
 msgid "Terminals restarted"
 msgstr "터미널 다시 시작됨"
 
+#: src/main/boards/adapters/asana/ipc-handlers.ts
+#, fuzzy
+msgid "That does not look like an Asana Personal Access Token. Copy the full token from app.asana.com/0/my-apps."
+msgstr "Asana 개인용 액세스 토큰이 아닌 것 같습니다. app.asana.com/0/my-apps에서 전체 토큰을 복사하세요."
+
+#: src/main/remote/host-status.ts
+#, fuzzy
+msgid "The connection has not come up."
+msgstr "연결이 아직 설정되지 않았습니다."
+
+#: src/main/config/write-failure-notice.ts
+#, fuzzy
+msgid "The disk is full, so it may be lost on restart."
+msgstr "디스크가 가득 차서 다시 시작하면 손실될 수 있습니다."
+
 #: src/main/db/global-db-dialog.ts
 #, fuzzy
 msgid "The drive for this folder is not available."
 msgstr "이 폴더가 있는 드라이브를 사용할 수 없습니다."
 
+#: src/main/config/write-failure-notice.ts
+#, fuzzy
+msgid "The drive is unavailable, so it may be lost on restart."
+msgstr "드라이브를 사용할 수 없어 다시 시작하면 손실될 수 있습니다."
+
+#: src/main/config/write-failure-notice.ts
+#, fuzzy
+msgid "The file is in use or read-only, so it may be lost on restart."
+msgstr "파일이 사용 중이거나 읽기 전용이어서 다시 시작하면 손실될 수 있습니다."
+
+#: src/main/config/board-config-manager.ts
+#, fuzzy
+msgid "The file is not a JSON object."
+msgstr "파일이 JSON 객체가 아닙니다."
+
+#: src/main/agent/adapters/kilo/remote-client.ts
+#, fuzzy
+msgid "The server did not answer as a Kilo CLI server"
+msgstr "서버가 Kilo CLI 서버로 응답하지 않았습니다"
+
+#: src/main/agent/adapters/opencode/remote-client-v2.ts
+#, fuzzy
+msgid "The server did not answer as an OpenCode 2 server"
+msgstr "서버가 OpenCode 2 서버로 응답하지 않았습니다"
+
+#: src/main/agent/adapters/opencode/remote-client.ts
+#, fuzzy
+msgid "The server did not answer as an OpenCode server"
+msgstr "서버가 OpenCode 서버로 응답하지 않았습니다"
+
+#: src/main/agent/shared/server-probe-messages.ts
+#, fuzzy
+msgid "The server requires a password"
+msgstr "서버에 비밀번호가 필요함"
+
+#: src/main/agent/adapters/opencode/remote-client.ts
+#, fuzzy
+msgid "The server runs OpenCode {openCode2Version}, and the local OpenCode is version 1"
+msgstr "서버는 OpenCode {openCode2Version}을(를) 실행 중이지만 로컬 OpenCode는 버전 1입니다"
+
+#: src/main/agent/adapters/opencode/remote-client-v2.ts
+#, fuzzy
+msgid "The server runs OpenCode {version}, and the local OpenCode is version 2"
+msgstr "서버에서는 OpenCode {version}이(가) 실행 중이지만 로컬 OpenCode는 버전 2입니다"
+
+#: src/main/ipc/helpers/task-git.ts
+#, fuzzy
+msgid "The setup script failed."
+msgstr "설정 스크립트가 실패했습니다."
+
+#: src/main/config/write-failure-notice.ts
+#, fuzzy
+msgid "The volume is read-only, so it may be lost on restart."
+msgstr "볼륨이 읽기 전용이어서 다시 시작하면 손실될 수 있습니다."
+
 #: src/main/index.ts
 #, fuzzy
 msgid "The window crashed ({crashReason}) and could not recover after {attempts, plural, one {# attempt} other {# attempts}} in {minutes, plural, one {# minute} other {# minutes}}."
 msgstr "창이 충돌했으며({crashReason}) {minutes, plural, other {#분}} 동안 {attempts, plural, other {#회 시도}}한 후에도 복구하지 못했습니다."
+
+#: src/main/workflows/workflow-agent.ts
+#, fuzzy
+msgid "The workflow agent works through Kangentic's MCP server, which is off. Turn it on in Settings, MCP Server."
+msgstr "워크플로 에이전트는 Kangentic의 MCP 서버를 통해 작동하는데, 이 서버가 꺼져 있습니다. 설정의 MCP 서버에서 켜세요."
+
+#: src/main/agent/adapters/antigravity/antigravity-adapter.ts
+#, fuzzy
+msgid "This Antigravity session has not reported live telemetry to Kangentic.\n"
+"Older agy versions cannot; the agy TUI footer shows the active\n"
+"model and effort."
+msgstr "이 Antigravity 세션은 Kangentic에 실시간 원격 분석을 보고하지 않았습니다.\n"
+"이전 agy 버전은 이를 지원하지 않습니다. 활성 모델과 작업량은\n"
+"agy TUI 바닥글에 표시됩니다."
 
 #: src/main/boards/adapters/trello/ipc-handlers.ts
 #: src/main/boards/adapters/trello/oauth.ts
@@ -466,6 +1122,36 @@ msgstr "이 로그인으로는 {site}을(를) 열 수 없습니다."
 msgid "This usually means another program is holding the file: an antivirus scan, a OneDrive or Dropbox sync, or a failing drive."
 msgstr "일반적으로 다른 프로그램이 파일을 사용 중이라는 의미입니다. 바이러스 백신 검사, OneDrive 또는 Dropbox 동기화, 드라이브 고장 등이 원인일 수 있습니다."
 
+#: src/main/workflows/workflow-agent.ts
+#, fuzzy
+msgid "This workflow no longer exists."
+msgstr "이 워크플로가 더 이상 존재하지 않습니다."
+
+#: src/main/workflows/workflow-agent.ts
+#, fuzzy
+msgid "This workflow's project is no longer in Kangentic."
+msgstr "이 워크플로의 프로젝트가 더 이상 Kangentic에 없습니다."
+
+#: src/main/mobile-bridge/pairing/pairing-service.ts
+#, fuzzy
+msgid "Timed out waiting for your phone. Pair again."
+msgstr "휴대폰 응답 대기 시간이 초과되었습니다. 다시 페어링하세요."
+
+#: src/main/config/board-config/apply-config.ts
+#, fuzzy
+msgid "To Do column must be first. Position corrected."
+msgstr "할 일 열은 맨 앞에 있어야 합니다. 위치를 수정했습니다."
+
+#: src/main/config/board-config/apply-config.ts
+#, fuzzy
+msgid "Transition references unknown action \"{actionName}\". Skipped."
+msgstr "전환이 알 수 없는 작업 \"{actionName}\"을(를) 참조합니다. 건너뛰었습니다."
+
+#: src/main/config/board-config/apply-config.ts
+#, fuzzy
+msgid "Transition references unknown column \"{columnName}\". Skipped."
+msgstr "전환이 알 수 없는 열 \"{columnName}\"을(를) 참조합니다. 건너뛰었습니다."
+
 #: src/main/boards/adapters/trello/oauth.ts
 #, fuzzy
 msgctxt "Trello sign-in browser page"
@@ -484,10 +1170,20 @@ msgctxt "Trello connect error"
 msgid "Trello sign-in was declined."
 msgstr "Trello 로그인이 거부되었습니다."
 
+#: src/main/agent/shared/server-probe-messages.ts
+#, fuzzy
+msgid "Unknown error"
+msgstr "알 수 없는 오류"
+
 #: src/main/window-open-policy.ts
 #, fuzzy
 msgid "Unknown site"
 msgstr "알 수 없는 사이트"
+
+#: src/main/ipc/handlers/backlog.ts
+#, fuzzy
+msgid "Unsupported source: {source}"
+msgstr "지원되지 않는 소스: {source}"
 
 #: src/main/boards/adapters/bitbucket/oauth.ts
 #, fuzzy

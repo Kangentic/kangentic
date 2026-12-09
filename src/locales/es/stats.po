@@ -162,6 +162,17 @@ msgstr "{tokenCount} tokens"
 msgid "{tokensPerHourText} tokens/hr"
 msgstr "{tokensPerHourText} tokens/h"
 
+#: src/renderer/components/stats/KpiTiles.tsx
+#, fuzzy
+msgid "{usdPerHourText}/hr"
+msgstr "{usdPerHourText}/h"
+
+#: src/renderer/components/stats/KpiTiles.tsx
+#, fuzzy
+msgctxt "per hour, after a cost"
+msgid "/hr"
+msgstr "/h"
+
 #: src/renderer/components/stats/BackgroundCard.tsx
 #, fuzzy
 msgid "About background calls"
@@ -719,7 +730,7 @@ msgstr "El agente no informó del uso de estas llamadas, por lo que se desconoce
 #: src/renderer/components/stats/StatsDashboardBody.tsx
 #, fuzzy
 msgid "The Knowledge Graph index is restarting. The figures refresh when it is back."
-msgstr "El índice de Knowledge Graph se está reiniciando. Las cifras se actualizarán cuando vuelva a estar disponible."
+msgstr "El índice del Grafo de conocimiento se está reiniciando. Las cifras se actualizarán cuando vuelva a estar disponible."
 
 #: src/renderer/components/stats/period-options.ts
 #, fuzzy

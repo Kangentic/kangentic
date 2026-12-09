@@ -8,70 +8,86 @@ msgstr ""
 "Language: ko\n"
 
 #: src/renderer/components/issue-links/IssueChip.tsx
+#, fuzzy
 msgid "{count, plural, one {# issue} other {# issues}}"
-msgstr ""
+msgstr "{count, plural, other {이슈 #개}}"
 
 #. placeholder {0}: describeIpcError(error)
 #: src/renderer/components/issue-links/IssuesField.tsx
+#, fuzzy
 msgid "Couldn't look up the issue. {0}"
-msgstr ""
+msgstr "이슈를 조회할 수 없습니다. {0}"
 
 #: src/renderer/components/issue-links/IssueChip.tsx
+#, fuzzy
 msgid "Edit issues"
-msgstr ""
+msgstr "이슈 편집"
 
 #: src/renderer/components/issue-links/IssueChip.tsx
 #: src/renderer/components/issue-links/IssueKebabItems.tsx
 #: src/renderer/components/issue-links/IssuesField.tsx
+#, fuzzy
 msgid "Issues"
-msgstr ""
+msgstr "이슈"
 
 #: src/renderer/components/issue-links/IssuesField.tsx
+#, fuzzy
 msgid "Link an issue"
-msgstr ""
+msgstr "이슈 연결"
 
 #: src/renderer/components/issue-links/IssuesField.tsx
+#, fuzzy
 msgid "Link issue"
-msgstr ""
+msgstr "이슈 연결"
 
 #: src/renderer/components/issue-links/IssueKebabItems.tsx
+#, fuzzy
 msgid "Link issue..."
-msgstr ""
+msgstr "이슈 연결..."
 
 #: src/renderer/components/issue-links/IssuesField.tsx
+#, fuzzy
 msgid "Not an issue or pull request link from GitHub, GitLab, Bitbucket, Azure DevOps, Jira, Linear or Trello."
-msgstr ""
+msgstr "GitHub, GitLab, Bitbucket, Azure DevOps, Jira, Linear 또는 Trello의 이슈나 끌어오기 요청 링크가 아닙니다."
 
 #: src/renderer/components/issue-links/IssueChip.tsx
 #: src/renderer/components/issue-links/IssueKebabItems.tsx
 #: src/renderer/components/issue-links/IssuesField.tsx
+#, fuzzy
 msgid "Open issue {displayId}"
-msgstr ""
+msgstr "이슈 {displayId} 열기"
 
 #: src/renderer/components/issue-links/IssuesField.tsx
+#, fuzzy
 msgid "Paste an issue link, or type #n"
-msgstr ""
+msgstr "이슈 링크를 붙여넣거나 #n 입력"
 
 #: src/renderer/components/issue-links/IssuesField.tsx
+#, fuzzy
 msgid "Paste an issue's link, or type #n for an issue in this repository."
-msgstr ""
+msgstr "이슈 링크를 붙여넣거나, 이 리포지토리의 이슈인 경우 #n을 입력하세요."
 
 #: src/renderer/components/issue-links/IssuesField.tsx
+#, fuzzy
 msgid "Remove issue"
-msgstr ""
+msgstr "이슈 제거"
 
 #: src/renderer/components/issue-links/IssuesField.tsx
+#, fuzzy
 msgid "That is this task's own pull request. It is on the card already."
-msgstr ""
+msgstr "이 작업 자체의 끌어오기 요청입니다. 이미 카드에 있습니다."
 
 #: src/renderer/components/issue-links/IssuesField.tsx
+#, fuzzy
 msgid "That issue was not found."
-msgstr ""
+msgstr "해당 이슈를 찾을 수 없습니다."
 
 #: src/renderer/components/issue-links/IssuesField.tsx
+#, fuzzy
 msgid "This project has no GitHub or Azure DevOps remote to find #n in. Paste the issue's link."
-msgstr ""
+msgstr "이 프로젝트에는 #n을 찾을 GitHub 또는 Azure DevOps 원격이 없습니다. 이슈 링크를 붙여넣으세요."
 
 #: src/renderer/components/issue-links/IssuesField.tsx
+#, fuzzy
 msgid "Title not looked up yet"
-msgstr ""
+msgstr "아직 제목을 조회하지 않음"

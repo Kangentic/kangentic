@@ -131,6 +131,15 @@ msgstr "{tokenCount} tokens"
 msgid "{tokensPerHourText} tokens/hr"
 msgstr "{tokensPerHourText} tokens/hr"
 
+#: src/renderer/components/stats/KpiTiles.tsx
+msgid "{usdPerHourText}/hr"
+msgstr "{usdPerHourText}/hr"
+
+#: src/renderer/components/stats/KpiTiles.tsx
+msgctxt "per hour, after a cost"
+msgid "/hr"
+msgstr "/hr"
+
 #: src/renderer/components/stats/BackgroundCard.tsx
 msgid "About background calls"
 msgstr "About background calls"

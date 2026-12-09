@@ -115,7 +115,7 @@ msgstr "会話を再開できませんでした"
 #: src/renderer/components/command-bar/CommandTerminalWindow.tsx
 #, fuzzy
 msgid "Couldn't start Command Terminal"
-msgstr "Command Terminal を起動できませんでした"
+msgstr "コマンドターミナルを起動できませんでした"
 
 #: src/renderer/components/command-bar/CommandTerminalWindow.tsx
 #, fuzzy
@@ -376,7 +376,7 @@ msgstr "シェルを表示"
 #: src/renderer/components/command-bar/CommandTerminalWindow.tsx
 #, fuzzy
 msgid "Starting Command Terminal..."
-msgstr "Command Terminal を起動しています..."
+msgstr "コマンドターミナルを起動しています..."
 
 #: src/renderer/components/command-bar/CommandTerminalRail.tsx
 #, fuzzy

@@ -95,8 +95,9 @@ msgid "{behind} behind base branch"
 msgstr "{behind} indietro rispetto al ramo base"
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
 msgid "{blockedBy} does not allow edits by maintainers"
-msgstr ""
+msgstr "{blockedBy} non consente modifiche da parte dei manutentori"
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
 #, fuzzy
@@ -269,9 +270,10 @@ msgid "{name} enabled"
 msgstr "{name} attivata"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgctxt "condition mode"
 msgid "{name} match"
-msgstr ""
+msgstr "Corrispondenza {name}"
 
 #: src/renderer/components/dialogs/board-manager/ColumnsOverview.tsx
 #, fuzzy
@@ -691,8 +693,9 @@ msgid "Already used on this column."
 msgstr "Già usato in questa colonna."
 
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
+#, fuzzy
 msgid "Always first and never deleted; turn it off or set a Condition to let the column's own message go first."
-msgstr ""
+msgstr "Sempre la prima e mai eliminata; disattivala o imposta una Condizione per inviare prima il messaggio della colonna."
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
 #, fuzzy
@@ -780,8 +783,9 @@ msgid "Available when the agent finishes its turn"
 msgstr "Disponibile quando l'agente termina il suo turno"
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
 msgid "Available when the agent stops"
-msgstr ""
+msgstr "Disponibile quando l'agente si ferma"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
 #, fuzzy
@@ -1175,8 +1179,9 @@ msgid "Commit graph"
 msgstr "Grafico dei commit"
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
 msgid "Commit or discard the changes first"
-msgstr ""
+msgstr "Esegui prima il commit delle modifiche o annullale"
 
 #: src/renderer/components/dialogs/git/GitMenuItems.tsx
 #, fuzzy
@@ -1965,8 +1970,9 @@ msgid "Fresh input"
 msgstr "Input nuovo"
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
 msgid "From {pushRepository}, {pushBranch}"
-msgstr ""
+msgstr "Da {pushRepository}, {pushBranch}"
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 #, fuzzy
@@ -2191,7 +2197,7 @@ msgstr "Mantenuta attiva finché non la chiudi"
 #: src/renderer/components/dialogs/task-detail/completed/SummaryTab.tsx
 #, fuzzy
 msgid "Knowledge Graph indexing is off"
-msgstr "L'indicizzazione del Knowledge Graph è disattivata"
+msgstr "L'indicizzazione del Grafo della conoscenza è disattivata"
 
 #: src/renderer/components/dialogs/PriorityLabelsRow.tsx
 #, fuzzy
@@ -2799,8 +2805,9 @@ msgid "Optional"
 msgstr "Facoltativa"
 
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
+#, fuzzy
 msgid "Other tasks open on the column's next message that matches them."
-msgstr ""
+msgstr "Le altre attività si aprono con il messaggio successivo della colonna che corrisponde ad esse."
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -3019,8 +3026,9 @@ msgid "Prompt"
 msgstr "Prompt"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "Prompts"
-msgstr ""
+msgstr "Prompt"
 
 #: src/renderer/components/dialogs/git/GitMenuItems.tsx
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
@@ -3029,9 +3037,10 @@ msgid "Publish branch"
 msgstr "Pubblica ramo"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+#, fuzzy
 msgctxt "git action"
 msgid "Pull"
-msgstr ""
+msgstr "Pull"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
@@ -3039,8 +3048,9 @@ msgid "Pull from {pullBaseLabel}"
 msgstr "Esegui pull da {pullBaseLabel}"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "Pull from pull request"
-msgstr ""
+msgstr "Esegui pull dalla pull request"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPullRequestSection.tsx
 #: src/renderer/components/dialogs/task-detail/TaskDetailEditForm.tsx
@@ -3060,12 +3070,14 @@ msgid "Pull request created"
 msgstr "Pull request creata"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+#, fuzzy
 msgid "Pull request has newer commits"
-msgstr ""
+msgstr "La pull request ha commit più recenti"
 
 #: src/renderer/components/dialogs/git/git-badge.tsx
+#, fuzzy
 msgid "Pull request ready"
-msgstr ""
+msgstr "Pull request pronta"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
@@ -3401,8 +3413,9 @@ msgid "Select a file to view changes"
 msgstr "Seleziona un file per visualizzare le modifiche"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "Send a saved prompt"
-msgstr ""
+msgstr "Invia un prompt salvato"
 
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
@@ -4051,8 +4064,9 @@ msgid "Title"
 msgstr "Titolo"
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
 msgid "To {pushRepository}, {pushBranch}"
-msgstr ""
+msgstr "A {pushRepository}, {pushBranch}"
 
 #: src/renderer/components/dialogs/board-manager/ColumnsOverview.tsx
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
@@ -4234,9 +4248,10 @@ msgid "Use <0>{trimmedQuery}</0>"
 msgstr "Usa <0>{trimmedQuery}</0>"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgctxt "condition mode"
 msgid "Used by the other {name} line"
-msgstr ""
+msgstr "In uso nell'altra riga {name}"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
@@ -4337,14 +4352,16 @@ msgid "Window limit reached"
 msgstr "Limite di finestre raggiunto"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgctxt "condition mode"
 msgid "With"
-msgstr ""
+msgstr "Con"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgctxt "condition mode"
 msgid "Without"
-msgstr ""
+msgstr "Senza"
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 #, fuzzy

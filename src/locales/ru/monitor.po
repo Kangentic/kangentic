@@ -45,9 +45,10 @@ msgid "Active"
 msgstr "Активен"
 
 #: src/renderer/components/monitor/MonitorTable.tsx
+#, fuzzy
 msgctxt "activity column"
 msgid "Activity"
-msgstr ""
+msgstr "Активность"
 
 #: src/renderer/components/monitor/MonitorTable.tsx
 #, fuzzy
@@ -337,8 +338,9 @@ msgid "Waiting to start"
 msgstr "Ожидает запуска"
 
 #: src/renderer/components/monitor/MonitorTable.tsx
+#, fuzzy
 msgid "What the agent is doing, or how long it has waited on you"
-msgstr ""
+msgstr "Что делает агент или как долго он вас ожидает"
 
 #: src/renderer/components/monitor/MonitorTable.tsx
 #, fuzzy

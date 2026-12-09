@@ -200,7 +200,16 @@ msgstr "{count, plural, one {Counted # task as finished} other {Counted # tasks 
 msgid "{count, plural, one {Unknown variable: {variableNames}. It will be sent as written.} other {Unknown variables: {variableNames}. They will be sent as written.}}"
 msgstr "{count, plural, one {Unknown variable: {variableNames}. It will be sent as written.} other {Unknown variables: {variableNames}. They will be sent as written.}}"
 
+#: src/renderer/utils/rate-limit-window.ts
+msgid "{count}h session"
+msgstr "{count}h session"
+
+#: src/renderer/utils/rate-limit-window.ts
+msgid "{count}m session"
+msgstr "{count}m session"
+
 #: src/renderer/utils/format-session.ts
+#: src/renderer/utils/rate-limit-window.ts
 msgid "{days}d"
 msgstr "{days}d"
 
@@ -359,6 +368,10 @@ msgstr "#{displayId} stays in To Do. {reason}"
 #: src/renderer/components/ProjectsPicker.tsx
 msgid "1 project"
 msgstr "1 project"
+
+#: src/renderer/utils/rate-limit-window.ts
+msgid "7d weekly"
+msgstr "7d weekly"
 
 #: src/renderer/lib/pr-state.ts
 msgid "A check or build failed as of the last PR refresh"
@@ -924,6 +937,30 @@ msgstr "Drag failed"
 msgid "Drag to reorder"
 msgstr "Drag to reorder"
 
+#: src/renderer/utils/dnd-accessibility.ts
+msgid "Draggable item is no longer over a drop area."
+msgstr "Draggable item is no longer over a drop area."
+
+#: src/renderer/utils/dnd-accessibility.ts
+msgid "Draggable item was dropped at position {position} of {total}."
+msgstr "Draggable item was dropped at position {position} of {total}."
+
+#: src/renderer/utils/dnd-accessibility.ts
+msgid "Draggable item was dropped."
+msgstr "Draggable item was dropped."
+
+#: src/renderer/utils/dnd-accessibility.ts
+msgid "Draggable item was moved over a drop area."
+msgstr "Draggable item was moved over a drop area."
+
+#: src/renderer/utils/dnd-accessibility.ts
+msgid "Draggable item was moved to position {position} of {total}."
+msgstr "Draggable item was moved to position {position} of {total}."
+
+#: src/renderer/utils/dnd-accessibility.ts
+msgid "Dragging was cancelled. Draggable item was dropped."
+msgstr "Dragging was cancelled. Draggable item was dropped."
+
 #: src/renderer/hooks/useTerminalFileDrop.ts
 msgid "Drop it again once the agent's current tool call ends."
 msgstr "Drop it again once the agent's current tool call ends."
@@ -1349,6 +1386,10 @@ msgstr "Paste or drop files here"
 msgid "Pick the folder that holds your code."
 msgstr "Pick the folder that holds your code."
 
+#: src/renderer/utils/dnd-accessibility.ts
+msgid "Picked up draggable item."
+msgstr "Picked up draggable item."
+
 #: src/renderer/App.tsx
 msgid "Plan complete"
 msgstr "Plan complete"
@@ -1356,6 +1397,10 @@ msgstr "Plan complete"
 #: src/renderer/App.tsx
 msgid "Plan complete: {taskTitle}"
 msgstr "Plan complete: {taskTitle}"
+
+#: src/renderer/utils/rate-limit-window.ts
+msgid "Plan credits"
+msgstr "Plan credits"
 
 #: src/renderer/window-manager/components/ConversationWindow.tsx
 msgid "Pop out"
@@ -1602,6 +1647,11 @@ msgstr "Some worktrees remain"
 msgid "Something went wrong"
 msgstr "Something went wrong"
 
+#: src/renderer/utils/dnd-accessibility.ts
+msgctxt "screen reader: an item that can be dragged into a new order"
+msgid "sortable"
+msgstr "sortable"
+
 #: src/renderer/utils/format-tokens.ts
 msgid "Specific versions"
 msgstr "Specific versions"
@@ -1811,6 +1861,10 @@ msgstr "Tip"
 msgid "To Do must stay the first column."
 msgstr "To Do must stay the first column."
 
+#: src/renderer/utils/dnd-accessibility.ts
+msgid "To pick up a draggable item, press the space bar. While dragging, use the arrow keys to move the item. Press space again to drop the item in its new position, or press escape to cancel."
+msgstr "To pick up a draggable item, press the space bar. While dragging, use the arrow keys to move the item. Press space again to drop the item in its new position, or press escape to cancel."
+
 #: src/renderer/hooks/useProjectRelocation.tsx
 msgid "To:"
 msgstr "To:"
@@ -1846,6 +1900,10 @@ msgstr "Unknown error"
 #: src/renderer/hooks/useUpdateToasts.ts
 msgid "Updated to v{version}"
 msgstr "Updated to v{version}"
+
+#: src/renderer/utils/rate-limit-window.ts
+msgid "Usage"
+msgstr "Usage"
 
 #: src/renderer/hooks/useUpdateToasts.ts
 msgid "Version {version} is ready to install."

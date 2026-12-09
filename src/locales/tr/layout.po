@@ -140,7 +140,7 @@ msgstr "<0>{loginCommand}</0> kopyala"
 #: src/renderer/components/layout/WelcomeScreen.tsx
 #, fuzzy
 msgid "Copy login"
-msgstr "Giriş komutunu kopyala"
+msgstr "Komutu kopyala"
 
 #: src/renderer/components/layout/ToastItem.tsx
 #, fuzzy

@@ -8,70 +8,86 @@ msgstr ""
 "Language: es\n"
 
 #: src/renderer/components/issue-links/IssueChip.tsx
+#, fuzzy
 msgid "{count, plural, one {# issue} other {# issues}}"
-msgstr ""
+msgstr "{count, plural, one {# incidencia} many {# de incidencias} other {# incidencias}}"
 
 #. placeholder {0}: describeIpcError(error)
 #: src/renderer/components/issue-links/IssuesField.tsx
+#, fuzzy
 msgid "Couldn't look up the issue. {0}"
-msgstr ""
+msgstr "No se pudo buscar la incidencia. {0}"
 
 #: src/renderer/components/issue-links/IssueChip.tsx
+#, fuzzy
 msgid "Edit issues"
-msgstr ""
+msgstr "Editar incidencias"
 
 #: src/renderer/components/issue-links/IssueChip.tsx
 #: src/renderer/components/issue-links/IssueKebabItems.tsx
 #: src/renderer/components/issue-links/IssuesField.tsx
+#, fuzzy
 msgid "Issues"
-msgstr ""
+msgstr "Issues"
 
 #: src/renderer/components/issue-links/IssuesField.tsx
+#, fuzzy
 msgid "Link an issue"
-msgstr ""
+msgstr "Vincular una incidencia"
 
 #: src/renderer/components/issue-links/IssuesField.tsx
+#, fuzzy
 msgid "Link issue"
-msgstr ""
+msgstr "Vincular incidencia"
 
 #: src/renderer/components/issue-links/IssueKebabItems.tsx
+#, fuzzy
 msgid "Link issue..."
-msgstr ""
+msgstr "Vincular incidencia..."
 
 #: src/renderer/components/issue-links/IssuesField.tsx
+#, fuzzy
 msgid "Not an issue or pull request link from GitHub, GitLab, Bitbucket, Azure DevOps, Jira, Linear or Trello."
-msgstr ""
+msgstr "No es un enlace a una incidencia o pull request de GitHub, GitLab, Bitbucket, Azure DevOps, Jira, Linear o Trello."
 
 #: src/renderer/components/issue-links/IssueChip.tsx
 #: src/renderer/components/issue-links/IssueKebabItems.tsx
 #: src/renderer/components/issue-links/IssuesField.tsx
+#, fuzzy
 msgid "Open issue {displayId}"
-msgstr ""
+msgstr "Abrir incidencia {displayId}"
 
 #: src/renderer/components/issue-links/IssuesField.tsx
+#, fuzzy
 msgid "Paste an issue link, or type #n"
-msgstr ""
+msgstr "Pega el enlace de una incidencia o escribe #n"
 
 #: src/renderer/components/issue-links/IssuesField.tsx
+#, fuzzy
 msgid "Paste an issue's link, or type #n for an issue in this repository."
-msgstr ""
+msgstr "Pega el enlace de una incidencia o escribe #n para una incidencia de este repositorio."
 
 #: src/renderer/components/issue-links/IssuesField.tsx
+#, fuzzy
 msgid "Remove issue"
-msgstr ""
+msgstr "Quitar incidencia"
 
 #: src/renderer/components/issue-links/IssuesField.tsx
+#, fuzzy
 msgid "That is this task's own pull request. It is on the card already."
-msgstr ""
+msgstr "Esa es la pull request de esta misma tarea. Ya está en la tarjeta."
 
 #: src/renderer/components/issue-links/IssuesField.tsx
+#, fuzzy
 msgid "That issue was not found."
-msgstr ""
+msgstr "No se encontró esa incidencia."
 
 #: src/renderer/components/issue-links/IssuesField.tsx
+#, fuzzy
 msgid "This project has no GitHub or Azure DevOps remote to find #n in. Paste the issue's link."
-msgstr ""
+msgstr "Este proyecto no tiene ningún remoto de GitHub o Azure DevOps en el que buscar #n. Pega el enlace de la incidencia."
 
 #: src/renderer/components/issue-links/IssuesField.tsx
+#, fuzzy
 msgid "Title not looked up yet"
-msgstr ""
+msgstr "Título aún no consultado"

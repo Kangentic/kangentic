@@ -33,8 +33,9 @@ msgid "{agentName} uses this variable, set where Kangentic started, ahead of any
 msgstr "{agentName}은(는) Kangentic을 시작한 환경에 설정된 이 변수를 여기 있는 어떤 계정보다 우선 사용합니다."
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
+#, fuzzy
 msgid "{allowedCount} of {totalCount} permissions allowed"
-msgstr ""
+msgstr "권한 {totalCount}개 중 {allowedCount}개 허용됨"
 
 #: src/renderer/components/settings/tabs/McpServerTab.tsx
 #, fuzzy
@@ -310,8 +311,9 @@ msgid "Accounts"
 msgstr "계정"
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
 msgid "Act on agents, tasks and this computer"
-msgstr ""
+msgstr "에이전트, 작업 및 이 컴퓨터 제어"
 
 #: src/renderer/components/settings/accounts/AccountRow.tsx
 #, fuzzy
@@ -335,8 +337,9 @@ msgid "Add host"
 msgstr "호스트 추가"
 
 #: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+#, fuzzy
 msgid "Add prompt"
-msgstr ""
+msgstr "프롬프트 추가"
 
 #: src/renderer/components/settings/tabs/ShortcutsTab.tsx
 #, fuzzy
@@ -344,8 +347,9 @@ msgid "Add shortcut"
 msgstr "바로 가기 추가"
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
+#, fuzzy
 msgid "Added by the mobile dev rig from a dev build."
-msgstr ""
+msgstr "개발 빌드에서 모바일 개발용 테스트 환경을 통해 추가되었습니다."
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
@@ -408,12 +412,14 @@ msgid "Agent idle"
 msgstr "에이전트 유휴"
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
 msgid "Agent output"
-msgstr ""
+msgstr "에이전트 출력"
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "Agent queue"
-msgstr ""
+msgstr "에이전트 대기열"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
@@ -427,8 +433,9 @@ msgid "All"
 msgstr "모두"
 
 #: src/renderer/components/settings/tabs/EditPhoneDialog.tsx
+#, fuzzy
 msgid "All {groupName} permissions"
-msgstr ""
+msgstr "모든 {groupName} 권한"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -446,8 +453,9 @@ msgid "Allow navigation"
 msgstr "탐색 허용"
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
 msgid "Allow or deny what an agent asks to run"
-msgstr ""
+msgstr "에이전트의 실행 요청 허용 또는 거부"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -517,8 +525,9 @@ msgid "Animations"
 msgstr "애니메이션"
 
 #: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+#, fuzzy
 msgid "Another prompt already has this name."
-msgstr ""
+msgstr "이 이름의 프롬프트가 이미 있습니다."
 
 #: src/renderer/components/settings/tabs/DictationTab.tsx
 #, fuzzy
@@ -576,8 +585,9 @@ msgid "Ask us anything about what Kangentic collects."
 msgstr "Kangentic이 수집하는 항목에 대해 무엇이든 문의하세요."
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
 msgid "Attach a photo or file to a task or agent"
-msgstr ""
+msgstr "작업 또는 에이전트에 사진이나 파일 첨부"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -704,8 +714,9 @@ msgid "Board layout"
 msgstr "보드 레이아웃"
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
 msgid "Boards"
-msgstr ""
+msgstr "보드"
 
 #: src/renderer/components/settings/tabs/ChangesTab.tsx
 #, fuzzy
@@ -746,9 +757,10 @@ msgid "Build server"
 msgstr "빌드 서버"
 
 #: src/renderer/components/settings/saved-list.tsx
+#, fuzzy
 msgctxt "saved item scope"
 msgid "Built in"
-msgstr ""
+msgstr "기본 제공"
 
 #: src/renderer/components/settings/accounts/AccountLoginDialog.tsx
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
@@ -826,8 +838,9 @@ msgid "Choose an agent"
 msgstr "에이전트 선택"
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
 msgid "Choose each permission"
-msgstr ""
+msgstr "권한을 개별적으로 선택"
 
 #: src/renderer/components/settings/saved-list.tsx
 msgid "Choose icon"
@@ -880,8 +893,9 @@ msgid "Click opens links in"
 msgstr "클릭 시 링크 열기 위치"
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "Click, type and drag, or read-only when off."
-msgstr ""
+msgstr "클릭, 입력, 드래그를 허용하며 끄면 읽기 전용입니다."
 
 #: src/renderer/components/settings/tabs/BehaviorTab.tsx
 #, fuzzy
@@ -1053,9 +1067,10 @@ msgid "Continue"
 msgstr "계속"
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
 msgctxt "phone permission group"
 msgid "Control"
-msgstr ""
+msgstr "제어"
 
 #: src/renderer/components/settings/tabs/KnowledgeGraphTab.tsx
 #, fuzzy
@@ -1088,14 +1103,16 @@ msgid "Copied!"
 msgstr "복사됨!"
 
 #: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+#, fuzzy
 msgctxt "duplicated prompt name"
 msgid "copy"
-msgstr ""
+msgstr "복사본"
 
 #: src/renderer/components/settings/tabs/ShortcutsTab.tsx
+#, fuzzy
 msgctxt "duplicated shortcut name"
 msgid "copy"
-msgstr ""
+msgstr "복사본"
 
 #: src/renderer/components/settings/tabs/AgentTab.tsx
 #, fuzzy
@@ -1144,8 +1161,9 @@ msgid "Couldn't add account"
 msgstr "계정을 추가할 수 없음"
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
+#, fuzzy
 msgid "Couldn't change permissions"
-msgstr ""
+msgstr "권한을 변경할 수 없습니다"
 
 #: src/renderer/components/settings/tabs/BrowserTab.tsx
 #, fuzzy
@@ -1168,8 +1186,9 @@ msgid "Couldn't save base branch"
 msgstr "기본 분기를 저장할 수 없음"
 
 #: src/renderer/components/settings/tabs/EditPhoneDialog.tsx
+#, fuzzy
 msgid "Couldn't save phone"
-msgstr ""
+msgstr "휴대폰을 저장할 수 없음"
 
 #: src/renderer/components/settings/tabs/ShortcutsTab.tsx
 #, fuzzy
@@ -1192,8 +1211,9 @@ msgid "Count merge bypass as ready"
 msgstr "병합 우회를 준비됨으로 간주"
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "Counts agents across every project on this computer; a shell pane takes no slot."
-msgstr ""
+msgstr "이 컴퓨터에 있는 모든 프로젝트의 에이전트를 셉니다. 셸 창은 슬롯을 차지하지 않습니다."
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
@@ -1206,8 +1226,9 @@ msgid "Crash reports"
 msgstr "충돌 보고서"
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
 msgid "Create, edit and delete tasks; pause workflows"
-msgstr ""
+msgstr "작업 생성, 편집 및 삭제, 워크플로 일시 중지"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -1364,8 +1385,9 @@ msgid "Detected shell name"
 msgstr "감지된 셸 이름"
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
+#, fuzzy
 msgid "Dev"
-msgstr ""
+msgstr "개발"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -1447,8 +1469,9 @@ msgid "Drag to reorder"
 msgstr "드래그하여 순서 변경"
 
 #: src/renderer/components/settings/saved-list.tsx
+#, fuzzy
 msgid "Duplicate"
-msgstr ""
+msgstr "복제"
 
 #: src/renderer/components/settings/tabs/McpServerTab.tsx
 #, fuzzy
@@ -1462,13 +1485,15 @@ msgid "Edit"
 msgstr "편집"
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
+#, fuzzy
 msgid "Edit name and permissions"
-msgstr ""
+msgstr "이름 및 권한 편집"
 
 #: src/renderer/components/settings/tabs/EditPhoneDialog.tsx
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
+#, fuzzy
 msgid "Edit phone"
-msgstr ""
+msgstr "휴대폰 편집"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -1485,8 +1510,9 @@ msgid "Enter a label and a command."
 msgstr ""
 
 #: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+#, fuzzy
 msgid "Enter a name and a plain-text message."
-msgstr ""
+msgstr "이름과 일반 텍스트 메시지를 입력하세요."
 
 #: src/renderer/components/settings/tabs/AgentTab.tsx
 #, fuzzy
@@ -1521,8 +1547,9 @@ msgid "Every hotkey is at its default"
 msgstr "모든 단축키가 기본값입니다"
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
 msgid "Everything, including what later updates add"
-msgstr ""
+msgstr "이후 업데이트에서 추가되는 권한을 포함한 모든 권한"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -1578,8 +1605,9 @@ msgid "File sort"
 msgstr "파일 정렬"
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
 msgid "File uploads"
-msgstr ""
+msgstr "파일 업로드"
 
 #: src/renderer/components/settings/tabs/GitTab.tsx
 #, fuzzy
@@ -1654,8 +1682,9 @@ msgid "For a failed automation, its trigger and, for a pasted message, fixed cod
 msgstr "실패한 자동화의 트리거, 그리고 붙여 넣은 메시지의 경우 붙여 넣기에서 관찰된 내용을 나타내는 고정 코드와 이후 출력의 크기 범위(출력 내용은 포함하지 않음)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For a failed git step, fixed codes for which git command failed, what git refused and the reason the system gave (never git's own text)"
-msgstr ""
+msgstr "실패한 Git 단계의 경우 실패한 Git 명령, Git이 거부한 항목, 시스템이 제시한 이유를 나타내는 고정 코드(Git 자체 텍스트는 포함하지 않음)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
@@ -1668,12 +1697,14 @@ msgid "For a pull request read whose output could not be read, a fixed code for 
 msgstr "출력을 읽을 수 없었던 끌어오기 요청 읽기의 경우 출력 형태를 나타내는 고정 코드와 크기 범위(출력 내용은 포함하지 않음)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For a task folder that could not be removed, whether the app had just stopped a process there and whether what held it was the app's own (never which program)"
-msgstr ""
+msgstr "제거하지 못한 작업 폴더의 경우 앱이 그 폴더에서 프로세스를 방금 중지했는지 여부와 폴더를 점유한 것이 앱 자체의 것인지 여부(어떤 프로그램인지는 포함하지 않음)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For an agent that failed to start, where its hooks found Node.js and a fixed code for a program the shell could not find (never its name)"
-msgstr ""
+msgstr "시작에 실패한 에이전트의 경우 에이전트의 후크가 Node.js를 찾은 위치와 셸이 찾지 못한 프로그램을 나타내는 고정 코드(프로그램 이름은 포함하지 않음)"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
@@ -1696,8 +1727,9 @@ msgid "Forwards encrypted traffic and never holds your keys."
 msgstr "암호화된 트래픽을 전달하며 키를 보관하지 않습니다."
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
 msgid "Full control"
-msgstr ""
+msgstr "모든 권한"
 
 #: src/renderer/components/settings/settings-tabs.ts
 #: src/renderer/components/settings/tabs/HotkeysTab.tsx
@@ -1706,8 +1738,9 @@ msgid "General"
 msgstr "일반"
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
 msgid "Get a push when an agent needs you"
-msgstr ""
+msgstr "에이전트가 사용자를 필요로 할 때 푸시 알림 받기"
 
 #: src/renderer/components/settings/settings-tabs.ts
 #, fuzzy
@@ -1838,8 +1871,9 @@ msgid "How long toasts appear, in seconds"
 msgstr "알림 표시 시간(초)"
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "How many agents run at once before the rest wait in line."
-msgstr ""
+msgstr "나머지를 대기시키기 전까지 동시에 실행할 에이전트 수입니다."
 
 #: src/renderer/components/settings/tabs/NotificationsTab.tsx
 #, fuzzy
@@ -1958,8 +1992,9 @@ msgid "Installing the app, pairing a phone, and push notifications."
 msgstr "앱 설치, 휴대폰 페어링 및 푸시 알림."
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "Issues"
-msgstr ""
+msgstr "이슈"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -2243,8 +2278,9 @@ msgid "Message"
 msgstr "메시지"
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
 msgid "Messages"
-msgstr ""
+msgstr "메시지"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -2292,8 +2328,9 @@ msgid "More agents"
 msgstr "기타 에이전트"
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
 msgid "Move a task to another column"
-msgstr ""
+msgstr "작업을 다른 열로 이동"
 
 #: src/renderer/components/settings/tabs/GeneralTab.tsx
 #, fuzzy
@@ -2306,8 +2343,9 @@ msgid "Moving between task windows and arranging them."
 msgstr "작업 창 간 이동 및 정렬입니다."
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
 msgid "Moving tasks"
-msgstr ""
+msgstr "작업 이동"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -2367,7 +2405,7 @@ msgstr "인덱싱 필요"
 #: src/renderer/components/settings/tabs/index-sources.ts
 #, fuzzy
 msgid "Needs the Knowledge Graph"
-msgstr "Knowledge Graph 필요"
+msgstr "지식 그래프 필요"
 
 #: src/renderer/components/settings/accounts/AccountRow.tsx
 #, fuzzy
@@ -2544,8 +2582,9 @@ msgid "Only yours, in kangentic.local.json"
 msgstr "나만 사용, kangentic.local.json에 저장"
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "Open other URLs, or stay on the page you loaded when off."
-msgstr ""
+msgstr "다른 URL을 열며, 끄면 불러온 페이지에만 머무릅니다."
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -2636,8 +2675,9 @@ msgid "Path to the private key"
 msgstr "개인 키 경로"
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
 msgid "Pause a task's agent, keeping its conversation"
-msgstr ""
+msgstr "대화를 유지한 채 작업의 에이전트 일시 중지"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -2657,8 +2697,9 @@ msgid "Performance"
 msgstr "성능"
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
 msgid "Permission prompts"
-msgstr ""
+msgstr "권한 요청"
 
 #: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/tabs/EditPhoneDialog.tsx
@@ -2703,8 +2744,9 @@ msgid "Plan complete"
 msgstr "계획 완료"
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "Plans each workflow, and nothing starts until one is chosen."
-msgstr ""
+msgstr "각 워크플로를 계획하며, 선택하기 전에는 시작되지 않습니다."
 
 #: src/renderer/components/settings/tabs/NotificationSoundPicker.tsx
 #, fuzzy
@@ -2811,8 +2853,9 @@ msgstr "프로젝트 위치"
 
 #: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/settings-tabs.ts
+#, fuzzy
 msgid "Prompts"
-msgstr ""
+msgstr "프롬프트"
 
 #: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/tabs/GitTab.tsx
@@ -2862,8 +2905,9 @@ msgid "Reachable, {relayLatencyMs} ms"
 msgstr "연결 가능, {relayLatencyMs}ms"
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
 msgid "Read a task's diff"
-msgstr ""
+msgstr "작업의 diff 읽기"
 
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
 #, fuzzy
@@ -2888,8 +2932,9 @@ msgid "Rebind"
 msgstr "다시 지정"
 
 #: src/renderer/components/settings/tabs/HotkeysTab.tsx
+#, fuzzy
 msgid "Rebind any hotkey, with conflicts and taken combos flagged."
-msgstr ""
+msgstr "단축키를 다시 지정하고, 충돌하거나 사용 중인 조합을 표시합니다."
 
 #: src/renderer/components/settings/tabs/DictationTab.tsx
 #, fuzzy
@@ -3016,8 +3061,9 @@ msgid "Remove"
 msgstr "제거"
 
 #: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+#, fuzzy
 msgid "Remove {deleteTargetName}? This can't be undone."
-msgstr ""
+msgstr "{deleteTargetName}을(를) 제거하시겠습니까? 이 작업은 취소할 수 없습니다."
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -3035,8 +3081,9 @@ msgid "Remove host"
 msgstr "호스트 제거"
 
 #: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+#, fuzzy
 msgid "Remove prompt"
-msgstr ""
+msgstr "프롬프트 제거"
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
@@ -3064,8 +3111,9 @@ msgid "Reorder"
 msgstr "순서 변경"
 
 #: src/renderer/components/settings/saved-list.tsx
+#, fuzzy
 msgid "Reorder {name}"
-msgstr ""
+msgstr "{name} 순서 변경"
 
 #: src/renderer/components/settings/tabs/HotkeysTab.tsx
 #, fuzzy
@@ -3210,8 +3258,9 @@ msgid "Scope"
 msgstr "범위"
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
 msgid "Search and read tasks, workflows and stats"
-msgstr ""
+msgstr "작업, 워크플로 및 통계 검색 및 읽기"
 
 #: src/renderer/components/settings/tabs/KnowledgeGraphTab.tsx
 #, fuzzy
@@ -3234,8 +3283,9 @@ msgid "Secure storage is unavailable on this system, so a device identity cannot
 msgstr "이 시스템에서는 보안 저장소를 사용할 수 없어 기기 ID를 생성할 수 없습니다."
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
 msgid "See columns, tasks and the backlog"
-msgstr ""
+msgstr "열, 작업 및 백로그 보기"
 
 #: src/renderer/components/settings/tabs/LanguageTab.tsx
 #, fuzzy
@@ -3243,12 +3293,14 @@ msgid "Select display language"
 msgstr "표시 언어 선택"
 
 #: src/renderer/components/settings/settings-registry.ts
+#, fuzzy
 msgid "Send a saved prompt to a new terminal or a running agent."
-msgstr ""
+msgstr "저장된 프롬프트를 새 터미널이나 실행 중인 에이전트에 보냅니다."
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
 msgid "Send an agent a message"
-msgstr ""
+msgstr "에이전트에게 메시지 보내기"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -3315,8 +3367,9 @@ msgid "Shell name"
 msgstr "셸 이름"
 
 #: src/renderer/components/settings/saved-list.tsx
+#, fuzzy
 msgid "Ships with Kangentic. Edit it to save your own copy."
-msgstr ""
+msgstr "Kangentic에서 기본 제공합니다. 편집하면 나만의 사본이 저장됩니다."
 
 #: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/settings-tabs.ts
@@ -3509,16 +3562,19 @@ msgid "Stall profiler"
 msgstr "지연 프로파일러"
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
 msgid "Start and stop a project's Command Terminal"
-msgstr ""
+msgstr "프로젝트의 명령 터미널 시작 및 중지"
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
 msgid "Start or resume a task's agent"
-msgstr ""
+msgstr "작업의 에이전트 시작 또는 재개"
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
 msgid "Starting agents"
-msgstr ""
+msgstr "에이전트 시작"
 
 #: src/renderer/components/settings/tabs/ChangesTab.tsx
 #, fuzzy
@@ -3550,7 +3606,7 @@ msgstr "중지 스크립트"
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Stop what an agent left running in its folder when its task is done, back in To Do, or deleted, or its Command Terminal ends."
-msgstr "작업이 완료되거나, To Do로 돌아가거나, 삭제되거나, Command Terminal이 종료되면 에이전트가 폴더에서 실행 중으로 남겨 둔 항목을 중지합니다."
+msgstr "작업이 완료되거나, To Do로 돌아가거나, 삭제되거나, 명령 터미널이 종료되면 에이전트가 폴더에서 실행 중으로 남겨 둔 항목을 중지합니다."
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
@@ -3615,12 +3671,14 @@ msgid "Task detail"
 msgstr "작업 세부 정보"
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
 msgid "Task details"
-msgstr ""
+msgstr "작업 세부 정보"
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
 msgid "Task edits"
-msgstr ""
+msgstr "작업 편집"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -3664,8 +3722,9 @@ msgid "Terminal cursor appearance"
 msgstr "터미널 커서 모양"
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
 msgid "Terminal input"
-msgstr ""
+msgstr "터미널 입력"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -3899,8 +3958,9 @@ msgid "This project's path to the agent CLI (auto-detected if empty)"
 msgstr "이 프로젝트의 에이전트 CLI 경로(비워 두면 자동 감지)"
 
 #: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
+#, fuzzy
 msgid "This prompt changed elsewhere. Open it again to edit it."
-msgstr ""
+msgstr "이 프롬프트가 다른 곳에서 변경되었습니다. 편집하려면 다시 여세요."
 
 #: src/renderer/components/settings/tabs/HotkeysTab.tsx
 #, fuzzy
@@ -4008,8 +4068,9 @@ msgid "Type"
 msgstr "유형"
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
 msgid "Type keys into an agent's terminal"
-msgstr ""
+msgstr "에이전트의 터미널에 키 입력"
 
 #: src/renderer/components/settings/tabs/TerminalTab.tsx
 #, fuzzy
@@ -4049,8 +4110,9 @@ msgid "Usage bar and percentage"
 msgstr "사용량 막대 및 백분율"
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "Usage counts with an analytics ID, never your content."
-msgstr ""
+msgstr "분석 ID와 함께 사용 횟수만 수집하며 콘텐츠는 수집하지 않습니다."
 
 #: src/renderer/components/settings/tabs/TerminalTab.tsx
 #, fuzzy
@@ -4108,13 +4170,15 @@ msgid "Version"
 msgstr "버전"
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
 msgctxt "phone permission group"
 msgid "View"
-msgstr ""
+msgstr "보기"
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
 msgid "View only"
-msgstr ""
+msgstr "보기 전용"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -4127,16 +4191,19 @@ msgid "Waiting for your phone…"
 msgstr "휴대폰 대기 중…"
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
 msgid "Watch a task's conversation and terminal live"
-msgstr ""
+msgstr "작업의 대화와 터미널을 실시간으로 보기"
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
 msgid "Watch agents and get notifications, nothing more"
-msgstr ""
+msgstr "에이전트 보기 및 알림 받기만 가능"
 
 #: src/renderer/components/settings/tabs/mobile-permission-labels.ts
+#, fuzzy
 msgid "Watch agents, boards and changes"
-msgstr ""
+msgstr "에이전트, 보드, 변경 사항 보기"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -4144,8 +4211,9 @@ msgid "What each card shows under its title: the agent's latest message, its rec
 msgstr "각 카드의 제목 아래에 표시할 내용: 에이전트의 최신 메시지, 최근 메시지 또는 작업 설명."
 
 #: src/renderer/components/settings/tabs/BehaviorTab.tsx
+#, fuzzy
 msgid "What happens to sessions when idle, on restart and when done."
-msgstr ""
+msgstr "유휴, 다시 시작, 완료 시 세션을 처리하는 방식입니다."
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -4268,12 +4336,14 @@ msgid "Which agent plans each workflow, in the Workflows page's left pane. No wo
 msgstr "워크플로 페이지의 왼쪽 창에서 각 워크플로를 계획하는 에이전트입니다. 선택하기 전에는 워크플로 에이전트가 시작되지 않습니다."
 
 #: src/renderer/components/settings/tabs/BehaviorTab.tsx
+#, fuzzy
 msgid "Which browser a click opens, with Cmd+Click for the other."
-msgstr ""
+msgstr "클릭하면 열리는 브라우저입니다. 다른 쪽은 Cmd+클릭으로 엽니다."
 
 #: src/renderer/components/settings/tabs/BehaviorTab.tsx
+#, fuzzy
 msgid "Which browser a click opens, with Ctrl+Click for the other."
-msgstr ""
+msgstr "클릭하면 열리는 브라우저입니다. 다른 쪽은 Ctrl+클릭으로 엽니다."
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy

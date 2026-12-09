@@ -25,6 +25,10 @@ msgstr "{0, plural, one {# task is paused. Resume starts it again.} other {# tas
 msgid "{blockedCount} blocked"
 msgstr "{blockedCount} blocked"
 
+#: src/renderer/components/workflows/WorkflowCanvas.tsx
+msgid "{blockedLabel} waits for {blockerLabel}"
+msgstr "{blockedLabel} waits for {blockerLabel}"
+
 #: src/renderer/components/workflows/WorkflowsListBody.tsx
 msgid "{count, plural, one {# task running} other {# tasks running}}"
 msgstr "{count, plural, one {# task running} other {# tasks running}}"

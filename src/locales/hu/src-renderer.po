@@ -248,7 +248,18 @@ msgstr "{count, plural, one {# feladat befejezettnek számítva} other {# felada
 msgid "{count, plural, one {Unknown variable: {variableNames}. It will be sent as written.} other {Unknown variables: {variableNames}. They will be sent as written.}}"
 msgstr "{count, plural, one {Ismeretlen változó: {variableNames}. Változatlanul lesz elküldve.} other {Ismeretlen változók: {variableNames}. Változatlanul lesznek elküldve.}}"
 
+#: src/renderer/utils/rate-limit-window.ts
+#, fuzzy
+msgid "{count}h session"
+msgstr "{count} órás munkamenet"
+
+#: src/renderer/utils/rate-limit-window.ts
+#, fuzzy
+msgid "{count}m session"
+msgstr "{count} perces munkamenet"
+
 #: src/renderer/utils/format-session.ts
+#: src/renderer/utils/rate-limit-window.ts
 #, fuzzy
 msgid "{days}d"
 msgstr "{days} n"
@@ -286,7 +297,7 @@ msgstr "{hours} ó"
 #: src/renderer/utils/format-session.ts
 #, fuzzy
 msgid "{hours}h {minutes}m"
-msgstr "{hours} ó {minutes} p"
+msgstr "{hours}ó {minutes}p"
 
 #: src/renderer/App.tsx
 #, fuzzy
@@ -316,7 +327,7 @@ msgstr "{minutes} p"
 #: src/renderer/utils/format-session.ts
 #, fuzzy
 msgid "{minutes}m {seconds}s"
-msgstr "{minutes} p {seconds} mp"
+msgstr "{minutes}p {seconds}mp"
 
 #: src/renderer/lib/account-toasts.ts
 #, fuzzy
@@ -447,6 +458,11 @@ msgstr "#{displayId} a Teendők oszlopban marad. {reason}"
 #, fuzzy
 msgid "1 project"
 msgstr "1 projekt"
+
+#: src/renderer/utils/rate-limit-window.ts
+#, fuzzy
+msgid "7d weekly"
+msgstr "7 napos heti"
 
 #: src/renderer/lib/pr-state.ts
 #, fuzzy
@@ -612,8 +628,9 @@ msgid "Change not saved to disk"
 msgstr "A módosítás nincs lemezre mentve"
 
 #: src/renderer/hooks/useCommandBar.ts
+#, fuzzy
 msgid "Check the terminal to see if the opening message arrived."
-msgstr ""
+msgstr "Ellenőrizze a terminálban, hogy megérkezett-e a nyitó üzenet."
 
 #: src/renderer/lib/pr-state.ts
 #, fuzzy
@@ -1002,8 +1019,9 @@ msgid "Couldn't run again"
 msgstr "Nem sikerült újra futtatni"
 
 #: src/renderer/hooks/useCommandBar.ts
+#, fuzzy
 msgid "Couldn't run the prompt"
-msgstr ""
+msgstr "Nem sikerült futtatni a promptot"
 
 #: src/renderer/stores/board-store/swimlane-slice.ts
 #, fuzzy
@@ -1021,8 +1039,9 @@ msgid "Couldn't save the task"
 msgstr "Nem sikerült menteni a feladatot"
 
 #: src/renderer/hooks/usePromptSender.ts
+#, fuzzy
 msgid "Couldn't send the prompt"
-msgstr ""
+msgstr "Nem sikerült elküldeni a promptot"
 
 #: src/renderer/utils/terminal-links/register-terminal-links.ts
 #, fuzzy
@@ -1144,6 +1163,36 @@ msgstr "A húzás sikertelen"
 #, fuzzy
 msgid "Drag to reorder"
 msgstr "Húzza az átrendezéshez"
+
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "Draggable item is no longer over a drop area."
+msgstr "A húzható elem már nincs ejtési terület felett."
+
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "Draggable item was dropped at position {position} of {total}."
+msgstr "A húzható elem elengedve a következő pozícióban: {position}/{total}."
+
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "Draggable item was dropped."
+msgstr "A húzható elem elengedve."
+
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "Draggable item was moved over a drop area."
+msgstr "A húzható elem egy ejtési terület fölé került."
+
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "Draggable item was moved to position {position} of {total}."
+msgstr "A húzható elem áthelyezve a következő pozícióba: {position}/{total}."
+
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "Dragging was cancelled. Draggable item was dropped."
+msgstr "Húzás megszakítva. A húzható elem elengedve."
 
 #: src/renderer/hooks/useTerminalFileDrop.ts
 #, fuzzy
@@ -1675,6 +1724,11 @@ msgstr "Illesszen be vagy húzzon ide fájlokat"
 msgid "Pick the folder that holds your code."
 msgstr "Válassza ki a kódját tartalmazó mappát."
 
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "Picked up draggable item."
+msgstr "Húzható elem felemelve."
+
 #: src/renderer/App.tsx
 #, fuzzy
 msgid "Plan complete"
@@ -1684,6 +1738,11 @@ msgstr "A terv elkészült"
 #, fuzzy
 msgid "Plan complete: {taskTitle}"
 msgstr "A terv elkészült: {taskTitle}"
+
+#: src/renderer/utils/rate-limit-window.ts
+#, fuzzy
+msgid "Plan credits"
+msgstr "Előfizetési kreditek"
 
 #: src/renderer/window-manager/components/ConversationWindow.tsx
 #, fuzzy
@@ -1746,8 +1805,9 @@ msgid "Projects"
 msgstr "Projektek"
 
 #: src/renderer/hooks/useCommandBar.ts
+#, fuzzy
 msgid "Prompt delivery uncertain"
-msgstr ""
+msgstr "A prompt kézbesítése bizonytalan"
 
 #: src/renderer/components/PrLink.tsx
 #, fuzzy
@@ -1987,6 +2047,12 @@ msgstr "Néhány worktree megmaradt"
 msgid "Something went wrong"
 msgstr "Hiba történt"
 
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgctxt "screen reader: an item that can be dragged into a new order"
+msgid "sortable"
+msgstr "átrendezhető"
+
 #: src/renderer/utils/format-tokens.ts
 #, fuzzy
 msgid "Specific versions"
@@ -2113,8 +2179,9 @@ msgid "The description is too long to start an agent with."
 msgstr "A leírás túl hosszú egy ügynök indításához."
 
 #: src/renderer/utils/template-vars.ts
+#, fuzzy
 msgid "The folder the shortcut runs in: the task's worktree, else the project."
-msgstr ""
+msgstr "A mappa, amelyben a parancsikon fut: a feladat munkafája, ennek hiányában a projekt."
 
 #: src/renderer/utils/crash-notice.ts
 #, fuzzy
@@ -2157,8 +2224,9 @@ msgid "The project list may be out of sync. Try again."
 msgstr "Lehet, hogy a projektlista nincs szinkronban. Próbálja újra."
 
 #: src/renderer/utils/template-vars.ts
+#, fuzzy
 msgid "The project's folder."
-msgstr ""
+msgstr "A projekt mappája."
 
 #: src/renderer/stores/board-store/task-slice.ts
 #, fuzzy
@@ -2181,8 +2249,9 @@ msgid "The shell has ended"
 msgstr "A shell befejeződött"
 
 #: src/renderer/utils/template-vars.ts
+#, fuzzy
 msgid "The task's branch, or the terminals' branch in a Command Terminal."
-msgstr ""
+msgstr "A feladat ága, vagy parancsterminálban a terminálok ága."
 
 #: src/renderer/pop-out/roots/PopOutChangesRoot.tsx
 #, fuzzy
@@ -2190,8 +2259,9 @@ msgid "The task's changes could not be read"
 msgstr "A feladat módosításai nem olvashatók be"
 
 #: src/renderer/utils/template-vars.ts
+#, fuzzy
 msgid "The task's title. Empty in a Command Terminal."
-msgstr ""
+msgstr "A feladat címe. Parancsterminálban üres."
 
 #: src/renderer/utils/crash-notice.ts
 #, fuzzy
@@ -2219,8 +2289,9 @@ msgid "This task is no longer available."
 msgstr "Ez a feladat már nem érhető el."
 
 #: src/renderer/hooks/usePromptSender.ts
+#, fuzzy
 msgid "This task's next agent gets the prompt first."
-msgstr ""
+msgstr "A feladat következő ügynöke először ezt a promptot kapja meg."
 
 #: src/renderer/window-manager/components/TaskDetailWindow.tsx
 #, fuzzy
@@ -2242,6 +2313,11 @@ msgstr "Tipp"
 #, fuzzy
 msgid "To Do must stay the first column."
 msgstr "A Teendők oszlopnak az elsőnek kell maradnia."
+
+#: src/renderer/utils/dnd-accessibility.ts
+#, fuzzy
+msgid "To pick up a draggable item, press the space bar. While dragging, use the arrow keys to move the item. Press space again to drop the item in its new position, or press escape to cancel."
+msgstr "Húzható elem felemeléséhez nyomja meg a szóközt. Húzás közben a nyílbillentyűkkel mozgathatja az elemet. Nyomja meg újra a szóközt az elem új helyen való elengedéséhez, vagy az Escape billentyűt a megszakításhoz."
 
 #: src/renderer/hooks/useProjectRelocation.tsx
 #, fuzzy
@@ -2287,6 +2363,11 @@ msgstr "Ismeretlen hiba"
 #, fuzzy
 msgid "Updated to v{version}"
 msgstr "Frissítve: v{version}"
+
+#: src/renderer/utils/rate-limit-window.ts
+#, fuzzy
+msgid "Usage"
+msgstr "Használat"
 
 #: src/renderer/hooks/useUpdateToasts.ts
 #, fuzzy

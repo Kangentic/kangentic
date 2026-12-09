@@ -162,6 +162,17 @@ msgstr "{tokenCount} token"
 msgid "{tokensPerHourText} tokens/hr"
 msgstr "{tokensPerHourText} token/sa"
 
+#: src/renderer/components/stats/KpiTiles.tsx
+#, fuzzy
+msgid "{usdPerHourText}/hr"
+msgstr "{usdPerHourText}/sa"
+
+#: src/renderer/components/stats/KpiTiles.tsx
+#, fuzzy
+msgctxt "per hour, after a cost"
+msgid "/hr"
+msgstr "/sa"
+
 #: src/renderer/components/stats/BackgroundCard.tsx
 #, fuzzy
 msgid "About background calls"
@@ -719,7 +730,7 @@ msgstr "Ajan bu çağrılar için kullanım bildirmedi, bu nedenle token ve mali
 #: src/renderer/components/stats/StatsDashboardBody.tsx
 #, fuzzy
 msgid "The Knowledge Graph index is restarting. The figures refresh when it is back."
-msgstr "Knowledge Graph dizini yeniden başlatılıyor. Dizin yeniden kullanılabilir olduğunda rakamlar yenilenir."
+msgstr "Bilgi grafiği dizini yeniden başlatılıyor. Dizin yeniden kullanılabilir olduğunda rakamlar yenilenir."
 
 #: src/renderer/components/stats/period-options.ts
 #, fuzzy

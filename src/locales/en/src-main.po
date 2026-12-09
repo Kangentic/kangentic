@@ -7,6 +7,46 @@ msgstr ""
 "X-Generator: @lingui/cli\n"
 "Language: en\n"
 
+#: src/main/config/board-config/apply-automations.ts
+msgid "\"{columnName}\" has an automation this build cannot read. Kept the column's current automations."
+msgstr "\"{columnName}\" has an automation this build cannot read. Kept the column's current automations."
+
+#: src/main/config/board-config/apply-automations.ts
+msgid "\"{columnName}\" has more than one automation named \"{name}\". Renamed the later one to \"{newName}\"."
+msgstr "\"{columnName}\" has more than one automation named \"{name}\". Renamed the later one to \"{newName}\"."
+
+#: src/main/config/board-config/apply-automations.ts
+msgid "\"{columnName}\" uses autoCommand, which file format {version} no longer reads. Kept the column's current automations."
+msgstr "\"{columnName}\" uses autoCommand, which file format {version} no longer reads. Kept the column's current automations."
+
+#: src/main/ipc/helpers/task-git.ts
+msgid "\"{taskTitle}\": could not fetch latest \"{baseBranch}\" from origin (authentication failed). Starting from the last fetched state."
+msgstr "\"{taskTitle}\": could not fetch latest \"{baseBranch}\" from origin (authentication failed). Starting from the last fetched state."
+
+#: src/main/ipc/helpers/task-git.ts
+msgid "\"{taskTitle}\": could not fetch latest \"{baseBranch}\" from origin (fetch timed out). Starting from the last fetched state."
+msgstr "\"{taskTitle}\": could not fetch latest \"{baseBranch}\" from origin (fetch timed out). Starting from the last fetched state."
+
+#: src/main/ipc/helpers/task-git.ts
+msgid "\"{taskTitle}\": could not fetch latest \"{baseBranch}\" from origin (network unreachable). Starting from the last fetched state."
+msgstr "\"{taskTitle}\": could not fetch latest \"{baseBranch}\" from origin (network unreachable). Starting from the last fetched state."
+
+#: src/main/agent/adapters/cursor/cursor-adapter.ts
+msgid "{agentName} cannot load Kangentic's tools here: {configPath} is not JSON Kangentic can add its server to. Fix or remove it, then close Settings to retry."
+msgstr "{agentName} cannot load Kangentic's tools here: {configPath} is not JSON Kangentic can add its server to. Fix or remove it, then close Settings to retry."
+
+#: src/main/ipc/handlers/system.ts
+msgid "{agentName} does not support remote execution"
+msgstr "{agentName} does not support remote execution"
+
+#: src/main/agent/adapters/grok/grok-adapter.ts
+msgid "{agentName} loads Kangentic's tools only in a folder you trusted in it. Trust {folderPath} in grok, then close Settings to retry."
+msgstr "{agentName} loads Kangentic's tools only in a folder you trusted in it. Trust {folderPath} in grok, then close Settings to retry."
+
+#: src/main/agent/adapters/kimi/mcp-config.ts
+msgid "{configPath} is not JSON Kangentic can add its server to"
+msgstr "{configPath} is not JSON Kangentic can add its server to"
+
 #: src/main/notifications/app-badge-display.ts
 msgid "{count, plural, one {# agent needs you} other {# agents need you}}"
 msgstr "{count, plural, one {# agent needs you} other {# agents need you}}"
@@ -27,6 +67,10 @@ msgstr "{place}. Stalled: {reason}"
 msgid "{place}. Waiting on you: {reason}"
 msgstr "{place}. Waiting on you: {reason}"
 
+#: src/main/config/board-config/config-helpers.ts
+msgid "{problem} Board loaded from local database."
+msgstr "{problem} Board loaded from local database."
+
 #: src/main/notifications/desktop-notifier.ts
 msgid "{projectName}: {workflowName}"
 msgstr "{projectName}: {workflowName}"
@@ -43,9 +87,17 @@ msgstr "{provider} returned a sign-in error"
 msgid "{provider} would not complete this sign-in."
 msgstr "{provider} would not complete this sign-in."
 
+#: src/main/boards/shared/connect-messages.ts
+msgid "{service} rejected the saved token."
+msgstr "{service} rejected the saved token."
+
 #: src/main/notifications/desktop-notifier.ts
 msgid "{taskTitle} - {place}"
 msgstr "{taskTitle} - {place}"
+
+#: src/main/workflows/workflow-agent.ts
+msgid "{workflowTitle} is complete."
+msgstr "{workflowTitle} is complete."
 
 #: src/main/notifications/desktop-notifier.ts
 msgid "{workflowTitle} workflow"
@@ -59,6 +111,18 @@ msgstr "A key or token has no spaces. Copy it again from Trello."
 #: src/main/db/global-db-dialog.ts
 msgid "A link in this path points to a folder that does not exist."
 msgstr "A link in this path points to a folder that does not exist."
+
+#: src/main/agent/adapters/kilo/kilo-adapter.ts
+msgid "A local Kilo CLI session reports telemetry once its first turn starts. A remote one never does.\n"
+"The TUI shows the model, context and cost."
+msgstr "A local Kilo CLI session reports telemetry once its first turn starts. A remote one never does.\n"
+"The TUI shows the model, context and cost."
+
+#: src/main/agent/adapters/opencode/opencode-adapter.ts
+msgid "A local OpenCode session reports telemetry once its first turn starts. A remote one never does.\n"
+"The TUI shows the model, context and cost."
+msgstr "A local OpenCode session reports telemetry once its first turn starts. A remote one never does.\n"
+"The TUI shows the model, context and cost."
 
 #: src/main/notifications/desktop-notifier.ts
 msgid "A project"
@@ -89,10 +153,22 @@ msgctxt "Linear connect error"
 msgid "An API key has no spaces. Copy it again from Linear."
 msgstr "An API key has no spaces. Copy it again from Linear."
 
+#: src/main/config/board-config/apply-automations.ts
+msgid "An automation on \"{columnName}\" has no name. Skipped."
+msgstr "An automation on \"{columnName}\" has no name. Skipped."
+
+#: src/main/config/board-config/apply-automations.ts
+msgid "An automation on \"{columnName}\" is not an object. Skipped."
+msgstr "An automation on \"{columnName}\" is not an object. Skipped."
+
 #: src/main/boards/adapters/linear/oauth.ts
 msgctxt "Linear connect error"
 msgid "Another program is using the Linear sign-in ports."
 msgstr "Another program is using the Linear sign-in ports."
+
+#: src/main/boards/adapters/asana/ipc-handlers.ts
+msgid "Asana token validation failed."
+msgstr "Asana token validation failed."
 
 #: src/main/boards/adapters/jira/oauth.ts
 msgctxt "Jira connect error"
@@ -119,9 +195,126 @@ msgctxt "Jira connect error"
 msgid "Atlassian's answer had no refresh token."
 msgstr "Atlassian's answer had no refresh token."
 
+#: src/main/agent/shared/server-probe-messages.ts
+msgid "Authentication failed - check the password"
+msgstr "Authentication failed - check the password"
+
+#: src/main/agent/shared/server-probe-messages.ts
+msgid "Authentication failed - check the username and password"
+msgstr "Authentication failed - check the username and password"
+
+#: src/main/config/board-config/apply-automations.ts
+msgid "Automation \"{name}\" on \"{columnName}\" has {keys}, which this build cannot read."
+msgstr "Automation \"{name}\" on \"{columnName}\" has {keys}, which this build cannot read."
+
+#: src/main/config/board-config/apply-automations.ts
+msgid "Automation \"{name}\" on \"{columnName}\" has a {key} in {fileKey}. A text match reads the agent's last message, so it works in {turnEndKey} only."
+msgstr "Automation \"{name}\" on \"{columnName}\" has a {key} in {fileKey}. A text match reads the agent's last message, so it works in {turnEndKey} only."
+
+#: src/main/config/board-config/apply-automations.ts
+msgid "Automation \"{name}\" on \"{columnName}\" has a {key} pattern \"{pattern}\" with no letter, number or *, so it can never match."
+msgstr "Automation \"{name}\" on \"{columnName}\" has a {key} pattern \"{pattern}\" with no letter, number or *, so it can never match."
+
+#: src/main/config/board-config/apply-automations.ts
+msgid "Automation \"{name}\" on \"{columnName}\" has a {key} with no letter, number or *, so no last line can match it and the row never runs."
+msgstr "Automation \"{name}\" on \"{columnName}\" has a {key} with no letter, number or *, so no last line can match it and the row never runs."
+
+#: src/main/config/board-config/apply-automations.ts
+msgid "Automation \"{name}\" on \"{columnName}\" has a condition that is not {textShape}, {agentShape} or both."
+msgstr "Automation \"{name}\" on \"{columnName}\" has a condition that is not {textShape}, {agentShape} or both."
+
+#: src/main/config/board-config/apply-automations.ts
+msgid "Automation \"{name}\" on \"{columnName}\" has a condition that is not text or an object."
+msgstr "Automation \"{name}\" on \"{columnName}\" has a condition that is not text or an object."
+
+#: src/main/config/board-config/apply-automations.ts
+msgid "Automation \"{name}\" on \"{columnName}\" has a condition.agent that is not text."
+msgstr "Automation \"{name}\" on \"{columnName}\" has a condition.agent that is not text."
+
+#: src/main/config/board-config/apply-automations.ts
+msgid "Automation \"{name}\" on \"{columnName}\" has a condition.text that is not {shape}."
+msgstr "Automation \"{name}\" on \"{columnName}\" has a condition.text that is not {shape}."
+
+#: src/main/config/board-config/apply-automations.ts
+msgid "Automation \"{name}\" on \"{columnName}\" has a condition.text that is not text or a list of text."
+msgstr "Automation \"{name}\" on \"{columnName}\" has a condition.text that is not text or a list of text."
+
+#: src/main/config/board-config/apply-automations.ts
+msgid "Automation \"{name}\" on \"{columnName}\" has a filter priority {priorities} that is not one of this project's priority levels."
+msgstr "Automation \"{name}\" on \"{columnName}\" has a filter priority {priorities} that is not one of this project's priority levels."
+
+#: src/main/config/board-config/apply-automations.ts
+msgid "Automation \"{name}\" on \"{columnName}\" has a filter that is not {shape}."
+msgstr "Automation \"{name}\" on \"{columnName}\" has a filter that is not {shape}."
+
+#: src/main/config/board-config/apply-automations.ts
+msgid "Automation \"{name}\" on \"{columnName}\" has a finalLine that is not text."
+msgstr "Automation \"{name}\" on \"{columnName}\" has a finalLine that is not text."
+
+#: src/main/config/board-config/apply-automations.ts
+msgid "Automation \"{name}\" on \"{columnName}\" has a maxRuns of {maxRuns}, which is not a whole number of at least 1. It runs without a limit."
+msgstr "Automation \"{name}\" on \"{columnName}\" has a maxRuns of {maxRuns}, which is not a whole number of at least 1. It runs without a limit."
+
+#: src/main/config/board-config/apply-automations.ts
+msgid "Automation \"{name}\" on \"{columnName}\" has a maxRuns of {maxRuns}, which is not a whole number of at least 1. Its limit is read as {readAs}."
+msgstr "Automation \"{name}\" on \"{columnName}\" has a maxRuns of {maxRuns}, which is not a whole number of at least 1. Its limit is read as {readAs}."
+
+#: src/main/config/board-config/apply-automations.ts
+msgid "Automation \"{name}\" on \"{columnName}\" has a maxRuns that is not a number."
+msgstr "Automation \"{name}\" on \"{columnName}\" has a maxRuns that is not a number."
+
+#: src/main/config/board-config/apply-automations.ts
+msgid "Automation \"{name}\" on \"{columnName}\" has an unknown type \"{rawType}\". Skipped."
+msgstr "Automation \"{name}\" on \"{columnName}\" has an unknown type \"{rawType}\". Skipped."
+
+#: src/main/config/board-config/apply-automations.ts
+msgid "Automation \"{name}\" on \"{columnName}\" has both a condition and a finalLine. It keeps the condition."
+msgstr "Automation \"{name}\" on \"{columnName}\" has both a condition and a finalLine. It keeps the condition."
+
+#: src/main/config/board-config/apply-automations.ts
+msgid "Automation \"{name}\" on \"{columnName}\" has both a condition and a finalLine. It keeps the finalLine."
+msgstr "Automation \"{name}\" on \"{columnName}\" has both a condition and a finalLine. It keeps the finalLine."
+
+#: src/main/config/board-config/apply-automations.ts
+msgid "Automation \"{name}\" on \"{columnName}\" is a {typeLabel} row, which runs only in {offeredKeys}, not {fileKey}. Skipped."
+msgstr "Automation \"{name}\" on \"{columnName}\" is a {typeLabel} row, which runs only in {offeredKeys}, not {fileKey}. Skipped."
+
+#: src/main/config/board-config/apply-automations.ts
+msgid "Automation \"{name}\" on \"{columnName}\" uses {key}, which file format {version} no longer reads."
+msgstr "Automation \"{name}\" on \"{columnName}\" uses {key}, which file format {version} no longer reads."
+
+#: src/main/config/board-config/apply-automations.ts
+msgid "Automation \"{name}\" on \"{columnName}\" uses a condition written as text, which file format {version} no longer reads."
+msgstr "Automation \"{name}\" on \"{columnName}\" uses a condition written as text, which file format {version} no longer reads."
+
+#: src/main/config/board-config/apply-automations.ts
+msgid "Automation \"{name}\" on \"{columnName}\" uses the retired type \"{rawType}\". Skipped."
+msgstr "Automation \"{name}\" on \"{columnName}\" uses the retired type \"{rawType}\". Skipped."
+
+#: src/main/config/board-config/apply-automations.ts
+msgid "Automation \"{name}\" on \"{columnName}\" uses the send_command type, which file format {version} no longer reads."
+msgstr "Automation \"{name}\" on \"{columnName}\" uses the send_command type, which file format {version} no longer reads."
+
 #: src/main/diagnostics/renderer-recovery.ts
 msgid "Available system memory at the time: {availableMb} MB."
 msgstr "Available system memory at the time: {availableMb} MB."
+
+#: src/main/boards/adapters/azure-devops/client.ts
+msgid "Azure CLI not authenticated. Run: az login"
+msgstr "Azure CLI not authenticated. Run: az login"
+
+#: src/main/boards/adapters/azure-devops/client.ts
+msgid "Azure CLI not found"
+msgstr "Azure CLI not found"
+
+#: src/main/boards/adapters/azure-devops/adapter.ts
+#: src/main/boards/adapters/azure-devops/client.ts
+msgid "Azure CLI not found. Install it from https://aka.ms/azure-cli"
+msgstr "Azure CLI not found. Install it from https://aka.ms/azure-cli"
+
+#: src/main/boards/adapters/azure-devops/client.ts
+msgid "Azure DevOps CLI extension required. Run: az extension add --name azure-devops"
+msgstr "Azure DevOps CLI extension required. Run: az extension add --name azure-devops"
 
 #: src/main/boards/adapters/bitbucket/oauth.ts
 msgctxt "Bitbucket sign-in browser page"
@@ -146,6 +339,18 @@ msgstr "Bitbucket's answer had no refresh token."
 #: src/main/index.ts
 msgid "Close"
 msgstr "Close"
+
+#: src/main/config/board-config/apply-config.ts
+msgid "Column \"{columnName}\" has an unknown role \"{role}\". Treated as a custom column."
+msgstr "Column \"{columnName}\" has an unknown role \"{role}\". Treated as a custom column."
+
+#: src/main/config/board-config/apply-config.ts
+msgid "Column \"{columnName}\" uses an old permissionMode value, which file format {version} no longer reads. Kept its current permission mode."
+msgstr "Column \"{columnName}\" uses an old permissionMode value, which file format {version} no longer reads. Kept its current permission mode."
+
+#: src/main/config/board-config/apply-config.ts
+msgid "Column \"{columnName}\" uses permissionStrategy, which file format {version} no longer reads. Kept its current permission mode."
+msgstr "Column \"{columnName}\" uses permissionStrategy, which file format {version} no longer reads. Kept its current permission mode."
 
 #: src/main/notifications/desktop-notifier.ts
 msgid "Command Terminal - {projectName}"
@@ -185,9 +390,29 @@ msgctxt "Trello connect error"
 msgid "Could not open the browser for Trello sign-in."
 msgstr "Could not open the browser for Trello sign-in."
 
+#: src/main/agent/adapters/codex/codex-adapter.ts
+msgid "Disable ChatGPT Apps"
+msgstr "Disable ChatGPT Apps"
+
+#: src/main/config/board-config/apply-config.ts
+msgid "Done column must be last. Position corrected."
+msgstr "Done column must be last. Position corrected."
+
 #: src/main/updater.ts
 msgid "Download Kangentic again to keep it updated."
 msgstr "Download Kangentic again to keep it updated."
+
+#: src/main/agent/adapters/droid/droid-adapter.ts
+msgid "Droid does not stream live telemetry to Kangentic.\n"
+"Run /cost or /context inside the Droid TUI to see model, tokens, and cost.\n"
+"Tracked upstream: Factory-AI/factory (see docs/integrations/agents/droid.md)."
+msgstr "Droid does not stream live telemetry to Kangentic.\n"
+"Run /cost or /context inside the Droid TUI to see model, tokens, and cost.\n"
+"Tracked upstream: Factory-AI/factory (see docs/integrations/agents/droid.md)."
+
+#: src/main/boards/adapters/obsidian/vault-reader.ts
+msgid "Folder not found: {folder}"
+msgstr "Folder not found: {folder}"
 
 #: src/main/diagnostics/renderer-recovery.ts
 msgid "Free system memory (commit) at the time: {remainingMb} MB."
@@ -196,6 +421,24 @@ msgstr "Free system memory (commit) at the time: {remainingMb} MB."
 #: src/main/updater.ts
 msgid "Free up disk space to install this update."
 msgstr "Free up disk space to install this update."
+
+#: src/main/boards/adapters/github-common/gh-client.ts
+msgid "gh CLI not authenticated. Run: gh auth login"
+msgstr "gh CLI not authenticated. Run: gh auth login"
+
+#: src/main/boards/adapters/github-common/gh-client.ts
+msgid "gh CLI not found"
+msgstr "gh CLI not found"
+
+#: src/main/boards/adapters/github-common/gh-client.ts
+#: src/main/boards/adapters/github-issues/adapter.ts
+#: src/main/boards/adapters/github-projects/adapter.ts
+msgid "gh CLI not found. Install it from https://cli.github.com"
+msgstr "gh CLI not found. Install it from https://cli.github.com"
+
+#: src/main/boards/adapters/github-common/gh-client.ts
+msgid "GitHub Projects requires the \"project\" scope. Run: gh auth refresh -s project"
+msgstr "GitHub Projects requires the \"project\" scope. Run: gh auth refresh -s project"
 
 #: src/main/boards/adapters/gitlab/oauth.ts
 msgctxt "GitLab sign-in browser page"
@@ -207,6 +450,34 @@ msgctxt "GitLab connect error"
 msgid "GitLab sign-in timed out."
 msgstr "GitLab sign-in timed out."
 
+#: src/main/config/board-config/apply-automations.ts
+msgid "In \"{columnName}\", {keys} must be a list. Kept the column's current automations."
+msgstr "In \"{columnName}\", {keys} must be a list. Kept the column's current automations."
+
+#: src/main/config/board-config/apply-automations.ts
+msgid "In \"{columnName}\", {keys} must be lists. Kept the column's current automations."
+msgstr "In \"{columnName}\", {keys} must be lists. Kept the column's current automations."
+
+#: src/main/config/board-config/apply-automations.ts
+msgid "In \"{columnName}\", automations must be an object with {keys} lists. Kept the column's current automations."
+msgstr "In \"{columnName}\", automations must be an object with {keys} lists. Kept the column's current automations."
+
+#: src/main/config/board-config/apply-config.ts
+msgid "In \"{columnName}\", its first message has a condition that is not text. Kept the column's current first message Condition."
+msgstr "In \"{columnName}\", its first message has a condition that is not text. Kept the column's current first message Condition."
+
+#: src/main/config/board-config/apply-config.ts
+msgid "In \"{columnName}\", its first message has a filter priority {priorities} that is not one of this project's priority levels. Kept the column's current first message Condition."
+msgstr "In \"{columnName}\", its first message has a filter priority {priorities} that is not one of this project's priority levels. Kept the column's current first message Condition."
+
+#: src/main/config/board-config/apply-config.ts
+msgid "In \"{columnName}\", its first message has a filter that is not {shape}. Kept the column's current first message Condition."
+msgstr "In \"{columnName}\", its first message has a filter that is not {shape}. Kept the column's current first message Condition."
+
+#: src/main/config/write-failure-notice.ts
+msgid "It may be lost on restart."
+msgstr "It may be lost on restart."
+
 #: src/main/db/global-db-dialog.ts
 msgid "Kangentic can't create its data folder"
 msgstr "Kangentic can't create its data folder"
@@ -214,6 +485,98 @@ msgstr "Kangentic can't create its data folder"
 #: src/main/db/global-db-dialog.ts
 msgid "Kangentic can't read its database"
 msgstr "Kangentic can't read its database"
+
+#: src/main/workflows/workflow-agent.ts
+msgid "Kangentic cannot find {agentName} on this machine."
+msgstr "Kangentic cannot find {agentName} on this machine."
+
+#: src/main/config/write-failure-notice.ts
+msgid "Kangentic does not have permission, so it may be lost on restart."
+msgstr "Kangentic does not have permission, so it may be lost on restart."
+
+#: src/main/workflows/workflow-agent.ts
+msgid "Kangentic does not know the agent \"{agentName}\"."
+msgstr "Kangentic does not know the agent \"{agentName}\"."
+
+#: src/main/config/board-config-manager.ts
+msgid "kangentic.json could not be read, so board edits are not saved to it until it is fixed. {reason}"
+msgstr "kangentic.json could not be read, so board edits are not saved to it until it is fixed. {reason}"
+
+#: src/main/config/board-config/config-helpers.ts
+msgid "kangentic.json has a column that is not an object."
+msgstr "kangentic.json has a column that is not an object."
+
+#: src/main/config/board-config/config-helpers.ts
+msgid "kangentic.json has a column with no name."
+msgstr "kangentic.json has a column with no name."
+
+#: src/main/config/board-config/config-helpers.ts
+msgid "kangentic.json has a columns value that is not a list."
+msgstr "kangentic.json has a columns value that is not a list."
+
+#: src/main/config/board-config/config-helpers.ts
+msgid "kangentic.json has a transition that is not an object."
+msgstr "kangentic.json has a transition that is not an object."
+
+#: src/main/config/board-config/config-helpers.ts
+msgid "kangentic.json has a transition whose actions is not a list."
+msgstr "kangentic.json has a transition whose actions is not a list."
+
+#: src/main/config/board-config/config-helpers.ts
+msgid "kangentic.json has a transitions value that is not a list."
+msgstr "kangentic.json has a transitions value that is not a list."
+
+#: src/main/config/board-config/config-helpers.ts
+msgid "kangentic.json has an action that is not an object."
+msgstr "kangentic.json has an action that is not an object."
+
+#: src/main/config/board-config/config-helpers.ts
+msgid "kangentic.json has an actions value that is not a list."
+msgstr "kangentic.json has an actions value that is not a list."
+
+#: src/main/config/board-config/config-helpers.ts
+msgid "kangentic.json has duplicate action name \"{actionName}\"."
+msgstr "kangentic.json has duplicate action name \"{actionName}\"."
+
+#: src/main/config/board-config/config-helpers.ts
+msgid "kangentic.json has duplicate column name \"{columnName}\"."
+msgstr "kangentic.json has duplicate column name \"{columnName}\"."
+
+#: src/main/config/board-config/config-helpers.ts
+msgid "kangentic.json has no columns defined."
+msgstr "kangentic.json has no columns defined."
+
+#: src/main/config/board-config-manager.ts
+msgid "kangentic.json holds automations this build cannot read, so board edits are not saved to it until the file is fixed."
+msgstr "kangentic.json holds automations this build cannot read, so board edits are not saved to it until the file is fixed."
+
+#: src/main/config/board-config/apply-config.ts
+msgid "kangentic.json is missing a done column. Added default."
+msgstr "kangentic.json is missing a done column. Added default."
+
+#: src/main/config/board-config/apply-config.ts
+msgid "kangentic.json is missing a To Do column. Added default."
+msgstr "kangentic.json is missing a To Do column. Added default."
+
+#: src/main/config/board-config/config-helpers.ts
+msgid "kangentic.json is missing the version field."
+msgstr "kangentic.json is missing the version field."
+
+#: src/main/config/board-config/apply-config.ts
+msgid "kangentic.json uses {key}, which file format {version} no longer reads. Skipped."
+msgstr "kangentic.json uses {key}, which file format {version} no longer reads. Skipped."
+
+#: src/main/config/board-config/apply-config.ts
+msgid "kangentic.json uses a shortcut display, which file format {version} no longer reads. Every shortcut shows in the header and the menu."
+msgstr "kangentic.json uses a shortcut display, which file format {version} no longer reads. Every shortcut shows in the header and the menu."
+
+#: src/main/config/board-config/config-helpers.ts
+msgid "kangentic.json was saved by a newer version of Kangentic (file format {fileFormat}, this build reads format {readableFormat}). The board shows what this build can read, and board edits are not saved to the file until you update."
+msgstr "kangentic.json was saved by a newer version of Kangentic (file format {fileFormat}, this build reads format {readableFormat}). The board shows what this build can read, and board edits are not saved to the file until you update."
+
+#: src/main/config/board-config-manager.ts
+msgid "kangentic.local.json could not be read, so its overrides were not applied. {reason}"
+msgstr "kangentic.local.json could not be read, so its overrides were not applied. {reason}"
 
 #: src/main/boards/adapters/trello/oauth.ts
 msgctxt "Trello connect error"
@@ -276,6 +639,30 @@ msgctxt "Trello connect error"
 msgid "No local port was free for the Trello sign-in."
 msgstr "No local port was free for the Trello sign-in."
 
+#: src/main/ipc/handlers/system.ts
+msgid "No server configured"
+msgstr "No server configured"
+
+#: src/main/agent/shared/server-probe-messages.ts
+msgid "No server URL configured"
+msgstr "No server URL configured"
+
+#: src/main/boards/shared/connect-messages.ts
+msgid "Not connected to {service}."
+msgstr "Not connected to {service}."
+
+#: src/main/boards/adapters/asana/adapter.ts
+msgid "Not connected to Asana. Click \"Connect Asana\" to paste a Personal Access Token."
+msgstr "Not connected to Asana. Click \"Connect Asana\" to paste a Personal Access Token."
+
+#: src/main/boards/adapters/trello/client.ts
+msgid "Not connected to Trello. Click \"Connect Trello\" to connect."
+msgstr "Not connected to Trello. Click \"Connect Trello\" to connect."
+
+#: src/main/boards/adapters/obsidian/vault-reader.ts
+msgid "Not in a vault: {folder}"
+msgstr "Not in a vault: {folder}"
+
 #: src/main/window-open-policy.ts
 msgid "Not secure - {host}"
 msgstr "Not secure - {host}"
@@ -284,9 +671,39 @@ msgstr "Not secure - {host}"
 msgid "OK"
 msgstr "OK"
 
+#: src/main/agent/adapters/ollama/ollama-adapter.ts
+msgid "Ollama does not report live telemetry to Kangentic."
+msgstr "Ollama does not report live telemetry to Kangentic."
+
 #: src/main/index.ts
 msgid "Open in default browser"
 msgstr "Open in default browser"
+
+#: src/main/agent/adapters/warp/warp-adapter.ts
+msgid "Oz CLI does not report live telemetry to Kangentic.\n"
+"Its own output in the terminal shows what the run did."
+msgstr "Oz CLI does not report live telemetry to Kangentic.\n"
+"Its own output in the terminal shows what the run did."
+
+#: src/main/mobile-bridge/pairing/pairing-service.ts
+msgid "Pairing handshake did not complete after the expected messages"
+msgstr "Pairing handshake did not complete after the expected messages"
+
+#: src/main/mobile-bridge/pairing/pairing-service.ts
+msgid "Pairing handshake did not yield the phone identity key"
+msgstr "Pairing handshake did not yield the phone identity key"
+
+#: src/main/mobile-bridge/pairing/pairing-service.ts
+msgid "Pairing handshake failed to construct the response"
+msgstr "Pairing handshake failed to construct the response"
+
+#: src/main/mobile-bridge/pairing/pairing-service.ts
+msgid "Pairing handshake failed while sending the response"
+msgstr "Pairing handshake failed while sending the response"
+
+#: src/main/mobile-bridge/pairing/pairing-service.ts
+msgid "Pairing token expired or already used"
+msgstr "Pairing token expired or already used"
 
 #: src/main/index.ts
 msgid "Paste"
@@ -307,9 +724,29 @@ msgctxt "Trello connect error"
 msgid "Paste your API key."
 msgstr "Paste your API key."
 
+#: src/main/boards/adapters/asana/ipc-handlers.ts
+msgid "Personal Access Token cannot be empty."
+msgstr "Personal Access Token cannot be empty."
+
+#: src/main/config/board-config/apply-config.ts
+msgid "planExitTarget references unknown column \"{columnName}\". Cleared."
+msgstr "planExitTarget references unknown column \"{columnName}\". Cleared."
+
 #: src/main/db/global-db-dialog.ts
 msgid "Quit"
 msgstr "Quit"
+
+#: src/main/config/board-config-manager.ts
+msgid "Reading it failed with {code}."
+msgstr "Reading it failed with {code}."
+
+#: src/main/config/board-config-manager.ts
+msgid "Reading it failed with an unknown error."
+msgstr "Reading it failed with an unknown error."
+
+#: src/main/ipc/handlers/mobile-bridge.ts
+msgid "Relay responded with HTTP {status}"
+msgstr "Relay responded with HTTP {status}"
 
 #: src/main/db/global-db-dialog.ts
 msgctxt "Action"
@@ -323,6 +760,14 @@ msgstr "Running agents are resuming."
 #: src/main/index.ts
 msgid "Select All"
 msgstr "Select All"
+
+#: src/main/agent/shared/server-probe-messages.ts
+msgid "Server reported unhealthy"
+msgstr "Server reported unhealthy"
+
+#: src/main/agent/shared/server-probe-messages.ts
+msgid "Server responded with HTTP {status}"
+msgstr "Server responded with HTTP {status}"
 
 #: src/main/notifications/desktop-notifier.ts
 msgid "Session crashed: {label}"
@@ -348,21 +793,105 @@ msgctxt "Linear connect error"
 msgid "Sign in with Linear is not available in this build."
 msgstr "Sign in with Linear is not available in this build."
 
+#: src/main/agent/adapters/codex/codex-adapter.ts
+msgid "Skips Codex's optional ChatGPT Apps connector, which can hang startup. Doesn't touch your global config."
+msgstr "Skips Codex's optional ChatGPT Apps connector, which can hang startup. Doesn't touch your global config."
+
 #: src/main/notifications/custom-sound.ts
 msgid "Sound files"
 msgstr "Sound files"
+
+#: src/main/agent/adapters/ollama/ollama-adapter.ts
+#: src/main/agent/adapters/warp/warp-adapter.ts
+msgid "Telemetry: none"
+msgstr "Telemetry: none"
+
+#: src/main/agent/adapters/antigravity/antigravity-adapter.ts
+#: src/main/agent/adapters/droid/droid-adapter.ts
+#: src/main/agent/adapters/kilo/kilo-adapter.ts
+#: src/main/agent/adapters/opencode/opencode-adapter.ts
+msgid "Telemetry: TUI only"
+msgstr "Telemetry: TUI only"
 
 #: src/main/notifications/desktop-notifier.ts
 msgid "Terminals restarted"
 msgstr "Terminals restarted"
 
+#: src/main/boards/adapters/asana/ipc-handlers.ts
+msgid "That does not look like an Asana Personal Access Token. Copy the full token from app.asana.com/0/my-apps."
+msgstr "That does not look like an Asana Personal Access Token. Copy the full token from app.asana.com/0/my-apps."
+
+#: src/main/remote/host-status.ts
+msgid "The connection has not come up."
+msgstr "The connection has not come up."
+
+#: src/main/config/write-failure-notice.ts
+msgid "The disk is full, so it may be lost on restart."
+msgstr "The disk is full, so it may be lost on restart."
+
 #: src/main/db/global-db-dialog.ts
 msgid "The drive for this folder is not available."
 msgstr "The drive for this folder is not available."
 
+#: src/main/config/write-failure-notice.ts
+msgid "The drive is unavailable, so it may be lost on restart."
+msgstr "The drive is unavailable, so it may be lost on restart."
+
+#: src/main/config/write-failure-notice.ts
+msgid "The file is in use or read-only, so it may be lost on restart."
+msgstr "The file is in use or read-only, so it may be lost on restart."
+
+#: src/main/config/board-config-manager.ts
+msgid "The file is not a JSON object."
+msgstr "The file is not a JSON object."
+
+#: src/main/agent/adapters/kilo/remote-client.ts
+msgid "The server did not answer as a Kilo CLI server"
+msgstr "The server did not answer as a Kilo CLI server"
+
+#: src/main/agent/adapters/opencode/remote-client-v2.ts
+msgid "The server did not answer as an OpenCode 2 server"
+msgstr "The server did not answer as an OpenCode 2 server"
+
+#: src/main/agent/adapters/opencode/remote-client.ts
+msgid "The server did not answer as an OpenCode server"
+msgstr "The server did not answer as an OpenCode server"
+
+#: src/main/agent/shared/server-probe-messages.ts
+msgid "The server requires a password"
+msgstr "The server requires a password"
+
+#: src/main/agent/adapters/opencode/remote-client.ts
+msgid "The server runs OpenCode {openCode2Version}, and the local OpenCode is version 1"
+msgstr "The server runs OpenCode {openCode2Version}, and the local OpenCode is version 1"
+
+#: src/main/agent/adapters/opencode/remote-client-v2.ts
+msgid "The server runs OpenCode {version}, and the local OpenCode is version 2"
+msgstr "The server runs OpenCode {version}, and the local OpenCode is version 2"
+
+#: src/main/ipc/helpers/task-git.ts
+msgid "The setup script failed."
+msgstr "The setup script failed."
+
+#: src/main/config/write-failure-notice.ts
+msgid "The volume is read-only, so it may be lost on restart."
+msgstr "The volume is read-only, so it may be lost on restart."
+
 #: src/main/index.ts
 msgid "The window crashed ({crashReason}) and could not recover after {attempts, plural, one {# attempt} other {# attempts}} in {minutes, plural, one {# minute} other {# minutes}}."
 msgstr "The window crashed ({crashReason}) and could not recover after {attempts, plural, one {# attempt} other {# attempts}} in {minutes, plural, one {# minute} other {# minutes}}."
+
+#: src/main/workflows/workflow-agent.ts
+msgid "The workflow agent works through Kangentic's MCP server, which is off. Turn it on in Settings, MCP Server."
+msgstr "The workflow agent works through Kangentic's MCP server, which is off. Turn it on in Settings, MCP Server."
+
+#: src/main/agent/adapters/antigravity/antigravity-adapter.ts
+msgid "This Antigravity session has not reported live telemetry to Kangentic.\n"
+"Older agy versions cannot; the agy TUI footer shows the active\n"
+"model and effort."
+msgstr "This Antigravity session has not reported live telemetry to Kangentic.\n"
+"Older agy versions cannot; the agy TUI footer shows the active\n"
+"model and effort."
 
 #: src/main/boards/adapters/trello/ipc-handlers.ts
 #: src/main/boards/adapters/trello/oauth.ts
@@ -382,6 +911,30 @@ msgstr "This sign-in can't open {site}."
 msgid "This usually means another program is holding the file: an antivirus scan, a OneDrive or Dropbox sync, or a failing drive."
 msgstr "This usually means another program is holding the file: an antivirus scan, a OneDrive or Dropbox sync, or a failing drive."
 
+#: src/main/workflows/workflow-agent.ts
+msgid "This workflow no longer exists."
+msgstr "This workflow no longer exists."
+
+#: src/main/workflows/workflow-agent.ts
+msgid "This workflow's project is no longer in Kangentic."
+msgstr "This workflow's project is no longer in Kangentic."
+
+#: src/main/mobile-bridge/pairing/pairing-service.ts
+msgid "Timed out waiting for your phone. Pair again."
+msgstr "Timed out waiting for your phone. Pair again."
+
+#: src/main/config/board-config/apply-config.ts
+msgid "To Do column must be first. Position corrected."
+msgstr "To Do column must be first. Position corrected."
+
+#: src/main/config/board-config/apply-config.ts
+msgid "Transition references unknown action \"{actionName}\". Skipped."
+msgstr "Transition references unknown action \"{actionName}\". Skipped."
+
+#: src/main/config/board-config/apply-config.ts
+msgid "Transition references unknown column \"{columnName}\". Skipped."
+msgstr "Transition references unknown column \"{columnName}\". Skipped."
+
 #: src/main/boards/adapters/trello/oauth.ts
 msgctxt "Trello sign-in browser page"
 msgid "Trello sign-in did not finish. Return to Kangentic to try again."
@@ -397,9 +950,17 @@ msgctxt "Trello connect error"
 msgid "Trello sign-in was declined."
 msgstr "Trello sign-in was declined."
 
+#: src/main/agent/shared/server-probe-messages.ts
+msgid "Unknown error"
+msgstr "Unknown error"
+
 #: src/main/window-open-policy.ts
 msgid "Unknown site"
 msgstr "Unknown site"
+
+#: src/main/ipc/handlers/backlog.ts
+msgid "Unsupported source: {source}"
+msgstr "Unsupported source: {source}"
 
 #: src/main/boards/adapters/bitbucket/oauth.ts
 msgctxt "Bitbucket sign-in browser page"

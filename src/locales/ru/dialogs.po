@@ -95,8 +95,9 @@ msgid "{behind} behind base branch"
 msgstr "Отстаёт от базовой ветви на {behind}"
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
 msgid "{blockedBy} does not allow edits by maintainers"
-msgstr ""
+msgstr "{blockedBy} не разрешает правки от мейнтейнеров"
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
 #, fuzzy
@@ -269,9 +270,10 @@ msgid "{name} enabled"
 msgstr "{name}: включено"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgctxt "condition mode"
 msgid "{name} match"
-msgstr ""
+msgstr "Совпадение: {name}"
 
 #: src/renderer/components/dialogs/board-manager/ColumnsOverview.tsx
 #, fuzzy
@@ -691,8 +693,9 @@ msgid "Already used on this column."
 msgstr "Уже используется в этой колонке."
 
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
+#, fuzzy
 msgid "Always first and never deleted; turn it off or set a Condition to let the column's own message go first."
-msgstr ""
+msgstr "Всегда первая, удалить нельзя; отключите её или задайте условие, чтобы первым отправлялось сообщение самого столбца."
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
 #, fuzzy
@@ -780,8 +783,9 @@ msgid "Available when the agent finishes its turn"
 msgstr "Доступно, когда агент завершит свой ход"
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
 msgid "Available when the agent stops"
-msgstr ""
+msgstr "Доступно, когда агент остановится"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
 #, fuzzy
@@ -1175,8 +1179,9 @@ msgid "Commit graph"
 msgstr "Граф коммитов"
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
 msgid "Commit or discard the changes first"
-msgstr ""
+msgstr "Сначала сделайте коммит или отмените изменения"
 
 #: src/renderer/components/dialogs/git/GitMenuItems.tsx
 #, fuzzy
@@ -1965,8 +1970,9 @@ msgid "Fresh input"
 msgstr "Новый ввод"
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
 msgid "From {pushRepository}, {pushBranch}"
-msgstr ""
+msgstr "Из {pushRepository}, {pushBranch}"
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 #, fuzzy
@@ -2799,8 +2805,9 @@ msgid "Optional"
 msgstr "Необязательно"
 
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
+#, fuzzy
 msgid "Other tasks open on the column's next message that matches them."
-msgstr ""
+msgstr "Остальные задачи начинают со следующего подходящего им сообщения колонки."
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -3019,8 +3026,9 @@ msgid "Prompt"
 msgstr "Запрос"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "Prompts"
-msgstr ""
+msgstr "Промпты"
 
 #: src/renderer/components/dialogs/git/GitMenuItems.tsx
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
@@ -3029,9 +3037,10 @@ msgid "Publish branch"
 msgstr "Опубликовать ветвь"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+#, fuzzy
 msgctxt "git action"
 msgid "Pull"
-msgstr ""
+msgstr "Получить"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
@@ -3039,8 +3048,9 @@ msgid "Pull from {pullBaseLabel}"
 msgstr "Выполнить pull из {pullBaseLabel}"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "Pull from pull request"
-msgstr ""
+msgstr "Получить изменения из pull request"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPullRequestSection.tsx
 #: src/renderer/components/dialogs/task-detail/TaskDetailEditForm.tsx
@@ -3060,12 +3070,14 @@ msgid "Pull request created"
 msgstr "Pull request создан"
 
 #: src/renderer/components/dialogs/task-detail/changes/ChangesNextStep.tsx
+#, fuzzy
 msgid "Pull request has newer commits"
-msgstr ""
+msgstr "В pull request есть более новые коммиты"
 
 #: src/renderer/components/dialogs/git/git-badge.tsx
+#, fuzzy
 msgid "Pull request ready"
-msgstr ""
+msgstr "Pull request готов"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
@@ -3401,8 +3413,9 @@ msgid "Select a file to view changes"
 msgstr "Выберите файл для просмотра изменений"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#, fuzzy
 msgid "Send a saved prompt"
-msgstr ""
+msgstr "Отправить сохранённый промпт"
 
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
@@ -4051,8 +4064,9 @@ msgid "Title"
 msgstr "Заголовок"
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
+#, fuzzy
 msgid "To {pushRepository}, {pushBranch}"
-msgstr ""
+msgstr "В {pushRepository}, {pushBranch}"
 
 #: src/renderer/components/dialogs/board-manager/ColumnsOverview.tsx
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
@@ -4234,9 +4248,10 @@ msgid "Use <0>{trimmedQuery}</0>"
 msgstr "Использовать <0>{trimmedQuery}</0>"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgctxt "condition mode"
 msgid "Used by the other {name} line"
-msgstr ""
+msgstr "Используется в другой строке «{name}»"
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
@@ -4337,14 +4352,16 @@ msgid "Window limit reached"
 msgstr "Достигнут лимит окон"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgctxt "condition mode"
 msgid "With"
-msgstr ""
+msgstr "С"
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
+#, fuzzy
 msgctxt "condition mode"
 msgid "Without"
-msgstr ""
+msgstr "Без"
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 #, fuzzy

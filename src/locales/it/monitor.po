@@ -45,9 +45,10 @@ msgid "Active"
 msgstr "Attivo"
 
 #: src/renderer/components/monitor/MonitorTable.tsx
+#, fuzzy
 msgctxt "activity column"
 msgid "Activity"
-msgstr ""
+msgstr "Attività"
 
 #: src/renderer/components/monitor/MonitorTable.tsx
 #, fuzzy
@@ -337,8 +338,9 @@ msgid "Waiting to start"
 msgstr "In attesa di avvio"
 
 #: src/renderer/components/monitor/MonitorTable.tsx
+#, fuzzy
 msgid "What the agent is doing, or how long it has waited on you"
-msgstr ""
+msgstr "Cosa sta facendo l'agente o da quanto tempo è in attesa di una tua risposta"
 
 #: src/renderer/components/monitor/MonitorTable.tsx
 #, fuzzy

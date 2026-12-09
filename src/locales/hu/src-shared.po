@@ -301,6 +301,7 @@ msgctxt "automation field"
 msgid "Column"
 msgstr "Oszlop"
 
+#: src/shared/command-terminal/command-terminal-name.ts
 #: src/shared/pop-out/pop-out.ts
 #, fuzzy
 msgid "Command Terminal"
@@ -311,9 +312,15 @@ msgstr "Parancsterminál"
 msgid "Command Terminal - {projectName}"
 msgstr "Parancsterminál - {projectName}"
 
+#: src/shared/command-terminal/command-terminal-name.ts
+#, fuzzy
+msgid "Command Terminal {slotNumber}"
+msgstr "{slotNumber}. parancsterminál"
+
 #: src/shared/board/board-prompts.ts
+#, fuzzy
 msgid "Compare the agent, model and effort each column runs with what its tasks needed. Use Kangentic's usage and task stats for cost, time, turns and outcome by column and model. Point out where a cheaper model or lower effort would likely do as well, and where tasks struggled and need more, with the numbers behind each. If there is too little history, recommend settings from best practices for the kind of work each column does, and tell me to run this again once more tasks have gone through. Change nothing until I approve."
-msgstr ""
+msgstr "Hasonlítsd össze az egyes oszlopokban használt ügynököt, modellt és erőfeszítési szintet azzal, amire az ottani feladatoknak szükségük volt. A Kangentic használati és feladatstatisztikái alapján nézd meg a költséget, az időt, a fordulók számát és az eredményt oszloponként és modellenként. Mutass rá, hol lenne valószínűleg ugyanolyan jó egy olcsóbb modell vagy alacsonyabb erőfeszítési szint, és hol akadtak el a feladatok, amelyekhez több kell, mindegyiknél az alátámasztó számokkal. Ha túl kevés az előzmény, javasolj beállításokat a bevált gyakorlatok alapján az egyes oszlopokban végzett munkához, és szólj, hogy futtassam ezt újra, ha már több feladat végigment. Ne módosíts semmit, amíg jóvá nem hagyom."
 
 #: src/shared/usage-stats/background-call-jobs.ts
 #, fuzzy
@@ -486,8 +493,9 @@ msgid "for label {labels}"
 msgstr "címke: {labels}"
 
 #: src/shared/automations/automation-describe.ts
+#, fuzzy
 msgid "for label without {labels}"
-msgstr ""
+msgstr "címke, kivéve: {labels}"
 
 #: src/shared/automations/automation-describe.ts
 #, fuzzy
@@ -495,8 +503,9 @@ msgid "for priority {levels}"
 msgstr "prioritás: {levels}"
 
 #: src/shared/automations/automation-describe.ts
+#, fuzzy
 msgid "for priority without {levels}"
-msgstr ""
+msgstr "prioritás, kivéve: {levels}"
 
 #: src/shared/dictation/dictation-languages.ts
 #, fuzzy
@@ -649,8 +658,9 @@ msgid "Link"
 msgstr "Hivatkozás"
 
 #: src/shared/board/board-prompts.ts
+#, fuzzy
 msgid "Look through my past conversations in this project for messages I send again and again, worded the same or nearly so. Leave out anything a column automation or an agent command already does. Recommend up to five prompts to save, each with a name, the message and how often I sent something like it. If there is too little history, suggest prompts that suit this board and repository from best practices, and tell me to run this again once I have more conversations. Save only the ones I pick."
-msgstr ""
+msgstr "Nézd át a projektben folytatott korábbi beszélgetéseimet, és keresd meg azokat az üzeneteket, amelyeket újra és újra elküldök azonos vagy közel azonos megfogalmazásban. Hagyd ki, amit egy oszlopautomatizálás vagy ügynökparancs már elvégez. Javasolj legfeljebb öt mentendő promptot, mindegyiket névvel, az üzenettel és azzal, hogy milyen gyakran küldtem hasonlót. Ha túl kevés az előzmény, javasolj a bevált gyakorlatok alapján ehhez a táblához és adattárhoz illő promptokat, és szólj, hogy futtassam ezt újra, ha már több beszélgetésem lesz. Csak azokat mentsd, amelyeket kiválasztok."
 
 #: src/shared/templates/task-template-vars.ts
 #, fuzzy
@@ -1178,16 +1188,19 @@ msgid "Restart Kangentic"
 msgstr "A Kangentic újraindítása"
 
 #: src/shared/board/board-prompts.ts
+#, fuzzy
 msgid "Review how this project's board is set up and how work moves through it. Use Kangentic's tools to read the columns with their automations and agent settings, and the recent tasks: where they moved, stalled or came back. Recommend changes to columns and automations, each with the evidence behind it. If the board has too little history to judge, recommend from best practices and from this repository's own scripts, tests and CI, and tell me to run this again once more tasks have gone through. Change nothing until I approve, then make the changes I approve."
-msgstr ""
+msgstr "Vizsgáld meg, hogyan van beállítva a projekt táblája, és hogyan halad rajta a munka. A Kangentic eszközeivel olvasd be az oszlopokat az automatizálásaikkal és ügynökbeállításaikkal együtt, valamint a legutóbbi feladatokat: hová kerültek, hol akadtak el vagy hol jöttek vissza. Javasolj módosításokat az oszlopokhoz és az automatizálásokhoz, mindegyiket alátámasztva. Ha a táblának túl kevés az előzménye a megítéléshez, a bevált gyakorlatok, valamint az adattár saját szkriptjei, tesztjei és CI-folyamatai alapján adj javaslatokat, és szólj, hogy futtassam ezt újra, ha már több feladat végigment. Ne módosíts semmit, amíg jóvá nem hagyom, utána pedig végezd el a jóváhagyott módosításokat."
 
 #: src/shared/board/board-prompts.ts
+#, fuzzy
 msgid "Review my backlog"
-msgstr ""
+msgstr "Teendőlista áttekintése"
 
 #: src/shared/board/board-prompts.ts
+#, fuzzy
 msgid "Review my board"
-msgstr ""
+msgstr "Tábla áttekintése"
 
 #: src/shared/automations/automation-manifest.ts
 #, fuzzy
@@ -1195,12 +1208,14 @@ msgid "Review the latest changes and fix any issues you find"
 msgstr "Tekintsd át a legutóbbi módosításokat, és javítsd ki a talált hibákat"
 
 #: src/shared/board/board-prompts.ts
+#, fuzzy
 msgid "Review this project's backlog and the tasks waiting in To Do. For each item, check the repository, its history and any linked issue or pull request for whether the work is already done, no longer applies, repeats another item, or lacks what an agent needs to start. Recommend keep, update (with the new wording), merge, promote or remove for each, and say why. If there are only a few items, review those, suggest how to write items an agent can start from, and tell me to run this again as the backlog grows. Change nothing until I approve."
-msgstr ""
+msgstr "Tekintsd át a projekt teendőlistáját és a To Do oszlopban várakozó feladatokat. Minden elemnél ellenőrizd az adattárban, annak előzményeiben és a kapcsolódó hibajegyekben vagy pull requestekben, hogy a munka elkészült-e már, érvényét vesztette-e, egy másik elemet ismétel-e, vagy hiányzik-e belőle valami, ami az ügynöknek a kezdéshez kell. Mindegyiknél javasold a megtartást, a frissítést (az új szöveggel), az összevonást, az előléptetést vagy az eltávolítást, és indokold meg. Ha csak néhány elem van, tekintsd át azokat, javasold, hogyan írjak olyan elemeket, amelyekből egy ügynök el tud indulni, és szólj, hogy futtassam ezt újra, ahogy bővül a teendőlista. Ne módosíts semmit, amíg jóvá nem hagyom."
 
 #: src/shared/board/board-prompts.ts
+#, fuzzy
 msgid "Right-size models"
-msgstr ""
+msgstr "Modellek igényekhez igazítása"
 
 #: src/shared/automations/automation-manifest.ts
 #, fuzzy
@@ -1440,8 +1455,9 @@ msgid "Starts with \"Ready for\", or is \"Done\""
 msgstr "„Ready for” kezdetű, vagy „Done”"
 
 #: src/shared/board/board-prompts.ts
+#, fuzzy
 msgid "Suggest prompts to save"
-msgstr ""
+msgstr "Mentendő promptok javaslása"
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy

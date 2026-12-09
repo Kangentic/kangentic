@@ -29,9 +29,15 @@ msgstr "{0, plural, one {# zadanie jest wstrzymane. Wznów, aby uruchomić je po
 msgid "{blockedCount} blocked"
 msgstr "Zablokowane: {blockedCount}"
 
+#: src/renderer/components/workflows/WorkflowCanvas.tsx
+#, fuzzy
+msgid "{blockedLabel} waits for {blockerLabel}"
+msgstr "{blockedLabel} czeka na {blockerLabel}"
+
 #: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
 msgid "{count, plural, one {# task running} other {# tasks running}}"
-msgstr ""
+msgstr "{count, plural, one {# zadanie w toku} few {# zadania w toku} many {# zadań w toku} other {# zadania w toku}}"
 
 #: src/renderer/components/workflows/WorkflowsListBody.tsx
 #, fuzzy
@@ -39,12 +45,14 @@ msgid "{count, plural, one {# workflow} other {# workflows}}"
 msgstr "{count, plural, one {Przepływy pracy: #} few {Przepływy pracy: #} many {Przepływy pracy: #} other {Przepływy pracy: #}}"
 
 #: src/renderer/components/workflows/WorkflowProgressPill.tsx
+#, fuzzy
 msgid "{doneCount} of {taskCount, plural, one {# task} other {# tasks}} done, {workingCount} working"
-msgstr ""
+msgstr "{taskCount, plural, one {Ukończono {doneCount} z # zadania, w toku: {workingCount}} few {Ukończono {doneCount} z # zadań, w toku: {workingCount}} many {Ukończono {doneCount} z # zadań, w toku: {workingCount}} other {Ukończono {doneCount} z # zadania, w toku: {workingCount}}}"
 
 #: src/renderer/components/workflows/WorkflowProgressPill.tsx
+#, fuzzy
 msgid "{doneCount} of {taskCount, plural, one {# task} other {# tasks}} done, {workingCount} working, {needsYouCount} waiting on you"
-msgstr ""
+msgstr "{taskCount, plural, one {Ukończono {doneCount} z # zadania, w toku: {workingCount}, czeka na Ciebie: {needsYouCount}} few {Ukończono {doneCount} z # zadań, w toku: {workingCount}, czeka na Ciebie: {needsYouCount}} many {Ukończono {doneCount} z # zadań, w toku: {workingCount}, czeka na Ciebie: {needsYouCount}} other {Ukończono {doneCount} z # zadania, w toku: {workingCount}, czeka na Ciebie: {needsYouCount}}}"
 
 #: src/renderer/components/workflows/workflow-text.ts
 #, fuzzy
@@ -153,9 +161,10 @@ msgid "Active"
 msgstr "Aktywne"
 
 #: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
 msgctxt "activity column"
 msgid "Activity"
-msgstr ""
+msgstr "Aktywność"
 
 #: src/renderer/components/workflows/WorkflowCanvas.tsx
 #, fuzzy

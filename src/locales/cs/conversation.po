@@ -33,6 +33,11 @@ msgstr "{resultLength, plural, one {Zobrazit vše (# znak)} few {Zobrazit vše (
 msgid "Agent"
 msgstr "Agent"
 
+#: src/renderer/components/conversation/ConversationView.tsx
+#, fuzzy
+msgid "Aider chat started at {aiderStartTime}"
+msgstr "Chat Aider zahájen: {aiderStartTime}"
+
 #: src/renderer/components/conversation/ConversationBody.tsx
 #, fuzzy
 msgid "All"
@@ -103,6 +108,11 @@ msgstr "Načítání starších zpráv"
 msgid "Loading later messages"
 msgstr "Načítání novějších zpráv"
 
+#: src/renderer/components/conversation/ConversationView.tsx
+#, fuzzy
+msgid "New session"
+msgstr "Nová relace"
+
 #: src/renderer/components/conversation/ConversationSearchBar.tsx
 #, fuzzy
 msgid "Next match"
@@ -145,6 +155,11 @@ msgstr "Výsledek"
 
 #: src/renderer/components/conversation/ConversationView.tsx
 #, fuzzy
+msgid "Resumed session"
+msgstr "Obnovená relace"
+
+#: src/renderer/components/conversation/ConversationView.tsx
+#, fuzzy
 msgctxt "Action"
 msgid "Retry"
 msgstr "Zkusit znovu"
@@ -168,6 +183,11 @@ msgstr "Hledat v načtených zprávách"
 #, fuzzy
 msgid "Search this conversation"
 msgstr "Hledat v této konverzaci"
+
+#: src/renderer/components/conversation/ConversationView.tsx
+#, fuzzy
+msgid "Session resumed"
+msgstr "Relace obnovena"
 
 #: src/renderer/components/conversation/ConversationView.tsx
 #, fuzzy

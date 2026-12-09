@@ -38,9 +38,10 @@ msgid "Active"
 msgstr "作用中"
 
 #: src/renderer/components/monitor/MonitorTable.tsx
+#, fuzzy
 msgctxt "activity column"
 msgid "Activity"
-msgstr ""
+msgstr "活動"
 
 #: src/renderer/components/monitor/MonitorTable.tsx
 msgid "Agent"
@@ -275,8 +276,9 @@ msgid "Waiting to start"
 msgstr "等候開始"
 
 #: src/renderer/components/monitor/MonitorTable.tsx
+#, fuzzy
 msgid "What the agent is doing, or how long it has waited on you"
-msgstr ""
+msgstr "代理程式正在執行的操作,或已等候您多久"
 
 #: src/renderer/components/monitor/MonitorTable.tsx
 msgid "Whether the column's automations run for the task"

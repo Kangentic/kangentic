@@ -45,9 +45,10 @@ msgid "Active"
 msgstr "Aktív"
 
 #: src/renderer/components/monitor/MonitorTable.tsx
+#, fuzzy
 msgctxt "activity column"
 msgid "Activity"
-msgstr ""
+msgstr "Tevékenység"
 
 #: src/renderer/components/monitor/MonitorTable.tsx
 #, fuzzy
@@ -337,8 +338,9 @@ msgid "Waiting to start"
 msgstr "Indításra vár"
 
 #: src/renderer/components/monitor/MonitorTable.tsx
+#, fuzzy
 msgid "What the agent is doing, or how long it has waited on you"
-msgstr ""
+msgstr "Mit csinál az ügynök, vagy mióta vár Önre"
 
 #: src/renderer/components/monitor/MonitorTable.tsx
 #, fuzzy

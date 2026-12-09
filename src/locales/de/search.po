@@ -25,7 +25,7 @@ msgstr "archiviert"
 #: src/renderer/components/search/SearchPalette.tsx
 #, fuzzy
 msgid "Ask the Knowledge Graph: <0>\"{question}\"</0>"
-msgstr "Knowledge Graph fragen: <0>„{question}“</0>"
+msgstr "Wissensgraph fragen: <0>„{question}“</0>"
 
 #: src/renderer/components/search/SearchPalette.tsx
 #, fuzzy
