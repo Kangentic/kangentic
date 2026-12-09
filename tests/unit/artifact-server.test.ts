@@ -23,6 +23,7 @@ import {
 } from '../../src/main/artifacts/local/artifact-server';
 import { localArtifactFs } from '../../src/main/artifacts/local/artifact-fs';
 import { LocalArtifactStore } from '../../src/main/artifacts/local/local-artifact-store';
+import { MAX_ARTIFACT_FILE_BYTES } from '../../src/shared/local-artifacts';
 
 const TOKEN = 'a'.repeat(48);
 
@@ -435,6 +436,9 @@ describe('ArtifactServer, a large file copied in and sent in spans', () => {
     const log = path.join(sourceFolder, 'run.log');
     fs.writeFileSync(video, digits);
     fs.writeFileSync(log, digits);
+    const hugePage = path.join(sourceFolder, 'huge.html');
+    fs.writeFileSync(hugePage, '');
+    fs.truncateSync(hugePage, MAX_ARTIFACT_FILE_BYTES + 1);
     const store = new LocalArtifactStore(localArtifactFs(projectPath));
     const artifact = await store.saveOriginal({
       taskId: TASK,
@@ -443,6 +447,7 @@ describe('ArtifactServer, a large file copied in and sent in spans', () => {
       files: [
         { path: 'clip.mp4', copyFrom: { place: 'local', path: video, size: LARGE } },
         { path: 'run.log', copyFrom: { place: 'local', path: log, size: LARGE } },
+        { path: 'huge.html', copyFrom: { place: 'local', path: hugePage, size: MAX_ARTIFACT_FILE_BYTES + 1 } },
         { path: 'index.html', bytes: Buffer.from('<p>page</p>') },
       ],
     });
@@ -506,5 +511,14 @@ describe('ArtifactServer, a large file copied in and sent in spans', () => {
     expect(page.body).toBe(served('<p>page</p>', server.origin));
     expect(opened).toContain('index.html');
     expect((await request(server.port, `/a/${token}/original/missing.mp4`)).status).toBe(404);
+  });
+
+  it('streams a page past a file limit as saved, with no reporter, so main never holds it whole', async () => {
+    const head = await request(server.port, `/a/${token}/original/huge.html`, { method: 'HEAD' });
+    expect(head.status).toBe(200);
+    expect(head.headers['content-length']).toBe(String(MAX_ARTIFACT_FILE_BYTES + 1));
+    const tail = await request(server.port, `/a/${token}/original/huge.html`, { range: 'bytes=-4' });
+    expect(tail.status).toBe(206);
+    expect(tail.body).toBe('\0\0\0\0');
   });
 });

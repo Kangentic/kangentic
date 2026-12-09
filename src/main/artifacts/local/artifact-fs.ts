@@ -70,9 +70,33 @@ export interface ArtifactFs {
   removeTree(folderPath: string): Promise<void>;
 }
 
-/** A name for a staging folder no other save picks. */
-export function stagingName(base: string): string {
-  return `.${base}.staging-${randomBytes(5).toString('hex')}`;
+/**
+ * A name for a staging folder no other save picks. It carries when the copy began,
+ * so a sweep can tell a quit's leftover from a copy another app still runs on the
+ * same folder (a second computer on one host, a dev build beside a packaged one).
+ */
+export function stagingName(base: string, nowMs = Date.now()): string {
+  return `.${base}.staging-${nowMs.toString(16)}-${randomBytes(5).toString('hex')}`;
+}
+
+const STAGING_FOLDER = /^\..*\.staging-([0-9a-f]+)-[0-9a-f]+$/;
+
+/** How long a staging folder no save here holds waits before a sweep takes it: longer than any copy runs. */
+export const ABANDONED_STAGING_MS = 24 * 60 * 60 * 1000;
+
+/** Whether `name` is a staging folder. */
+export function isStagingFolder(name: string): boolean {
+  return STAGING_FOLDER.test(name);
+}
+
+/**
+ * Whether `name` is a staging folder old enough that no app can still be filling it.
+ * A sweep only knows the copies its own app runs, so a younger one is left alone.
+ */
+export function isAbandonedStaging(name: string, nowMs = Date.now()): boolean {
+  const match = STAGING_FOLDER.exec(name);
+  if (!match) return false;
+  return nowMs - parseInt(match[1], 16) > ABANDONED_STAGING_MS;
 }
 
 /** `work` over every item, at most `limit` at once, results in the items' order. The first failure rejects. */

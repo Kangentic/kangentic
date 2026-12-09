@@ -2,7 +2,7 @@
  * What an agent hands kangentic_artifact_save (#1370): the files of a path on
  * this computer, or on a remote project's host. A name that would climb out of
  * the folder is refused before any read, a file over the per-file limit is
- * refused by its size before it is read, and a listing that failed part way is
+ * copied from where it is and never read, and a listing that failed part way is
  * an error, never a short list.
  */
 import { spawnSync } from 'node:child_process';
@@ -132,33 +132,48 @@ describe('readLocalSource', () => {
     await expect(readLocalSource(folderLink)).rejects.toThrow(/is a link/);
   });
 
-  it('refuses a file over the per-file limit by name, naming that limit and not the version limit', async () => {
+  it('copies a file over the per-file limit from where it is, and holds the small ones', async () => {
     const folder = path.join(scratch, 'draft');
     fs.mkdirSync(folder);
     fs.writeFileSync(path.join(folder, 'index.html'), '<p>page</p>');
     const big = path.join(folder, 'big.bin');
     fs.writeFileSync(big, '');
     fs.truncateSync(big, MAX_ARTIFACT_FILE_BYTES + 1);
-    const attempt = readLocalSource(folder);
-    await expect(attempt).rejects.toBeInstanceOf(LocalArtifactRefusal);
-    await expect(attempt).rejects.toThrow(/big\.bin/);
-    await expect(attempt).rejects.toThrow(new RegExp(String(MAX_ARTIFACT_FILE_BYTES)));
-    await expect(attempt).rejects.not.toThrow(new RegExp(String(MAX_ARTIFACT_VERSION_BYTES)));
+    const files = await readLocalSource(folder);
+    expect(files.find((file) => file.path === 'big.bin')).toEqual({
+      path: 'big.bin',
+      copyFrom: { place: 'local', path: big, size: MAX_ARTIFACT_FILE_BYTES + 1 },
+    });
+    expect(files.find((file) => file.path === 'index.html')).toEqual({ path: 'index.html', bytes: Buffer.from('<p>page</p>') });
   });
 
-  it('refuses a single file over the limit, and a single file that is not HTML', async () => {
+  it('still refuses a folder whose held files pass the version limit', async () => {
+    const folder = path.join(scratch, 'draft');
+    fs.mkdirSync(folder);
+    fs.writeFileSync(path.join(folder, 'index.html'), '<p>page</p>');
+    // Each just under the per-file limit, so each is held, and together past the version's.
+    const count = Math.floor(MAX_ARTIFACT_VERSION_BYTES / MAX_ARTIFACT_FILE_BYTES) + 1;
+    for (let index = 0; index < count; index += 1) {
+      const file = path.join(folder, `part${index}.bin`);
+      fs.writeFileSync(file, '');
+      fs.truncateSync(file, MAX_ARTIFACT_FILE_BYTES);
+    }
+    await expect(readLocalSource(folder)).rejects.toBeInstanceOf(LocalArtifactRefusal);
+  });
+
+  it('takes a single file of any size or type, copying it rather than holding it', async () => {
     const big = path.join(scratch, 'big.html');
     fs.writeFileSync(big, '');
     fs.truncateSync(big, MAX_ARTIFACT_FILE_BYTES + 1);
-    await expect(readLocalSource(big)).rejects.toThrow(new RegExp(String(MAX_ARTIFACT_FILE_BYTES)));
+    expect(await readLocalSource(big)).toEqual([{ path: 'index.html', copyFrom: { place: 'local', path: big, size: MAX_ARTIFACT_FILE_BYTES + 1 } }]);
 
     const text = path.join(scratch, 'notes.txt');
     fs.writeFileSync(text, 'hello');
-    await expect(readLocalSource(text)).rejects.toThrow(/not an \.html file/);
-
-    const page = path.join(scratch, 'page.html');
-    fs.writeFileSync(page, '<p>hi</p>');
-    expect(await readLocalSource(page)).toEqual([{ path: 'index.html', bytes: Buffer.from('<p>hi</p>') }]);
+    const drawn = await readLocalSource(text);
+    // The text is drawn into a page, and the file itself is kept beside it as a copy.
+    const page = drawn.find((file) => file.path === 'index.html');
+    expect(page && 'bytes' in page && page.bytes.toString('utf8')).toContain('hello');
+    expect(drawn.some((file) => 'copyFrom' in file && file.copyFrom.path === text)).toBe(true);
   });
 });
 

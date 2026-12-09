@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { localArtifactFs } from '../../src/main/artifacts/local/artifact-fs';
+import { ABANDONED_STAGING_MS, localArtifactFs, stagingName } from '../../src/main/artifacts/local/artifact-fs';
 import { hostArtifactFs } from '../../src/main/artifacts/local/host-artifact-fs';
 import { runHostCommand } from '../../src/main/remote/helper/host-command';
 import type { HostCommandAccess } from '../../src/main/remote/host-transfer';
@@ -212,11 +212,16 @@ describe('LocalArtifactStore', () => {
     expect(await store.list(TASK_ID)).toEqual([]);
   });
 
-  it('sweeps a folder a quit left holding only a copy, and keeps one still copying', async () => {
+  it('sweeps a folder a quit left holding only a day-old copy, and keeps one still copying', async () => {
     const taskFolder = path.join(projectPath, '.kangentic', 'artifacts', TASK_ID);
-    const abandoned = path.join(taskFolder, 'abandoned001', '.save.staging-0a1b2c3d');
+    const twoDaysAgo = Date.now() - 2 * ABANDONED_STAGING_MS;
+    const abandoned = path.join(taskFolder, 'abandoned001', stagingName('save', twoDaysAgo));
     fs.mkdirSync(abandoned, { recursive: true });
     fs.writeFileSync(path.join(abandoned, 'clip.mp4'), 'x');
+    // A copy begun a minute ago may be another app's on the same folder (a second computer on one host): it stays.
+    const young = path.join(taskFolder, 'othercopy001', stagingName('save', Date.now() - 60_000));
+    fs.mkdirSync(young, { recursive: true });
+    fs.writeFileSync(path.join(young, 'clip.mp4'), 'x');
     // A torn record beside a version keeps its folder: only a folder of copies is a quit's leftover.
     const torn = path.join(taskFolder, 'tornrecord01');
     fs.mkdirSync(path.join(torn, 'v1'), { recursive: true });
@@ -224,6 +229,7 @@ describe('LocalArtifactStore', () => {
     const staged = await store.stageOriginal({ taskId: TASK_ID, name: 'Copying', kind: 'file', files: page() });
     expect(await store.list(TASK_ID)).toEqual([]);
     expect(fs.existsSync(path.join(taskFolder, 'abandoned001'))).toBe(false);
+    expect(fs.existsSync(young)).toBe(true);
     expect(fs.existsSync(torn)).toBe(true);
     expect(fs.existsSync(path.join(taskFolder, staged.artifactId))).toBe(true);
     const artifact = await store.commitOriginal(staged);
@@ -267,6 +273,36 @@ describe.runIf(hasPosixShell)('LocalArtifactStore on a host, through the real sc
     expect(fs.existsSync(path.join(hostProject, '.kangentic', 'artifacts', TASK_ID, artifact.id, 'v1'))).toBe(false);
     await store.deleteTask(TASK_ID);
     expect(fs.existsSync(path.join(hostProject, '.kangentic', 'artifacts', TASK_ID))).toBe(false);
+  });
+
+  it('copies a file on the host into an Original and reads any span of it back through a handle', async () => {
+    const store = new LocalArtifactStore(hostArtifactFs(host, hostProject));
+    const clip = path.join(home, 'clip.mp4');
+    const digits = Buffer.from(Array.from({ length: 300_000 }, (_unused, index) => 48 + (index % 10)));
+    fs.writeFileSync(clip, digits);
+    const artifact = await store.saveOriginal({
+      taskId: TASK_ID,
+      name: 'Clip',
+      kind: 'video',
+      files: [{ path: 'clip.mp4', copyFrom: { place: 'host', path: clip, size: digits.length } }, ...page()],
+    });
+    const kept = path.join(hostProject, '.kangentic', 'artifacts', TASK_ID, artifact.id, 'original', 'clip.mp4');
+    expect(fs.readFileSync(kept).equals(digits)).toBe(true);
+    const handle = await store.openFile(TASK_ID, artifact.id, 'original', 'clip.mp4');
+    expect(handle?.size).toBe(digits.length);
+    expect((await handle?.read(200_003, 5))?.toString()).toBe('34567');
+    await handle?.close();
+    expect(await store.openFile(TASK_ID, artifact.id, 'original', 'missing.mp4')).toBeNull();
+    // A file outside the home is refused by the copy script, and nothing is left behind.
+    const outside = path.join(scratch, 'outside.mp4');
+    fs.writeFileSync(outside, 'x');
+    await expect(store.saveOriginal({
+      taskId: TASK_ID,
+      name: 'Outside',
+      kind: 'video',
+      files: [{ path: 'clip.mp4', copyFrom: { place: 'host', path: outside, size: 1 } }, ...page()],
+    })).rejects.toThrow();
+    expect((await store.list(TASK_ID)).map((listed) => listed.id)).toEqual([artifact.id]);
   });
 
   it('refuses to remove anything outside the artifacts folder', async () => {
@@ -318,7 +354,8 @@ describe.runIf(hasPosixShell)('LocalArtifactStore on a host, through the real sc
 
     const single = path.join(home, 'page.html');
     fs.writeFileSync(single, '<p>page</p>');
-    expect(await readHostSource(host, single)).toEqual([{ path: 'index.html', bytes: Buffer.from('<p>page</p>') }]);
+    // A page is copied on the host, never sent here.
+    expect(await readHostSource(host, single)).toEqual([{ path: 'index.html', copyFrom: { place: 'host', path: single, size: 11 } }]);
 
     // A file outside the home, a link, a missing path and a relative one are refused by the script.
     const outsideFile = path.join(scratch, 'outside.html');

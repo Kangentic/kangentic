@@ -21,7 +21,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createChokepointReporter } from '../../analytics/handled-report';
 import { isSafeRelativeFile } from '../../../shared/canvas-manifest';
-import { versionOfFolder, ORIGINAL_FOLDER } from '../../../shared/local-artifacts';
+import { MAX_ARTIFACT_FILE_BYTES, versionOfFolder, ORIGINAL_FOLDER } from '../../../shared/local-artifacts';
 import { isInsideRoot, type ArtifactReadHandle } from './artifact-fs';
 
 /** Reads one file of one version (or the Original) of a registered artifact; null when it is not there. */
@@ -199,7 +199,8 @@ interface Registration {
 
 /** A file sent as the spans asked for, read through its handle. */
 function isStreamed(contentType: string, size: number): boolean {
-  if (contentType.startsWith('text/html')) return false;
+  // A page gets the height reporter, which needs it whole; one past a file's limit goes without, so main never holds it.
+  if (contentType.startsWith('text/html')) return size > MAX_ARTIFACT_FILE_BYTES;
   return contentType.startsWith('video/') || contentType.startsWith('audio/') || size > STREAM_THRESHOLD_BYTES;
 }
 

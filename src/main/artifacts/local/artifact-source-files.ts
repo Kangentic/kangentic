@@ -148,11 +148,15 @@ export async function readHostSource(access: HostCommandAccess, sourcePath: stri
   };
 
   if (lines.includes('single')) {
-    const read = await readOne(sourcePath);
-    const size = 'bytes' in read ? read.bytes.length : read.size;
-    return asPage({ place: 'host', path: sourcePath, size }, async () => {
-      if ('bytes' in read) return read.bytes;
-      throw new Error('A file past the size drawn whole was asked for its bytes.');
+    // Only its size first: a video or a picture is copied on the host and never crosses
+    // the link, and only a file drawn from its text is sent here.
+    const probe = await readHostRange(access, sourcePath, 0, 0);
+    if (probe.kind === 'missing') throw gone(sourcePath);
+    return asPage({ place: 'host', path: sourcePath, size: probe.size }, async () => {
+      const read = await readHostBytes(access, sourcePath, MAX_ARTIFACT_FILE_BYTES);
+      if (read.kind === 'missing') throw gone(sourcePath);
+      if (read.kind === 'bytes') return read.bytes;
+      throw new LocalArtifactRefusal(`${sourcePath} grew past ${MAX_ARTIFACT_FILE_BYTES} bytes while it was being saved.`);
     });
   }
 
