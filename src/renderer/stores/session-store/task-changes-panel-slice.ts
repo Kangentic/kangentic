@@ -5,6 +5,7 @@ import type { SessionStore } from './types';
 import type { BrowserCrashKind } from '../../../shared/browser/browser-crash';
 import { sharedModuleState } from '../hmr-store-pin';
 import { reportRendererFailure } from '../../utils/renderer-failure';
+import { EMPTY_NOTES_DRAFT, isNotesDraftEmpty, readNotesDraft, type ArtifactNotesDraft } from '../../components/artifacts/view/artifact-notes-model';
 
 /** A completed task view's tabs. */
 export type CompletedTab = 'summary' | 'changes' | 'conversation' | 'usage' | 'description';
@@ -214,6 +215,10 @@ export interface TaskChangesPanelSlice {
   /** Where the view last was in an artifact's canvas, per task. */
   artifactsPlace: Record<string, ArtifactsPlace>;
   setArtifactsPlace: (taskId: string, place: ArtifactsPlace) => void;
+  /** Notes written on a task's artifacts and not yet sent, keyed by task ID, then artifact ID. */
+  artifactsNotes: Record<string, Record<string, ArtifactNotesDraft>>;
+  /** Keep or (with an empty draft) drop the notes on one artifact. */
+  setArtifactNotes: (taskId: string, artifactId: string, draft: ArtifactNotesDraft) => void;
   /** A file and the Working group it was picked from. Leaving `group` out picks it from Changes. */
   setChangesSelectedFile: (taskId: string, filePath: string | null, group?: ChangesFileGroup) => void;
   setChangesScope: (taskId: string, scope: GitDiffScope) => void;
@@ -346,6 +351,8 @@ function buildDetailViewBlob(state: SessionStore, taskId: string): TaskDetailVie
   if (state.artifactsSplitTasks.has(taskId)) blob.artifactsViewMode = 'split';
   const artifactsPlace = state.artifactsPlace[taskId];
   if (artifactsPlace) blob.artifactsPlace = artifactsPlace;
+  const artifactsNotes = state.artifactsNotes[taskId];
+  if (artifactsNotes && Object.keys(artifactsNotes).length > 0) blob.artifactsNotes = artifactsNotes;
   const selectedCommit = state.changesSelectedCommit[taskId];
   if (selectedCommit) blob.changesSelectedCommit = selectedCommit;
   const historyHeight = state.changesHistoryHeight[taskId];
@@ -458,6 +465,7 @@ export const createTaskChangesPanelSlice: StateCreator<SessionStore, [], [], Tas
   artifactsSelected: {},
   artifactsSplitTasks: new Set<string>(),
   artifactsPlace: {},
+  artifactsNotes: {},
   browserOpenTasks: new Set<string>(),
   browserHeldTasks: new Set<string>(),
   browserGuestTasks: new Map<string, number>(),
@@ -524,6 +532,15 @@ export const createTaskChangesPanelSlice: StateCreator<SessionStore, [], [], Tas
     const previous = get().artifactsPlace[taskId];
     if (previous && previous.artifactId === place.artifactId && previous.x === place.x && previous.y === place.y && previous.zoom === place.zoom) return;
     set({ artifactsPlace: { ...get().artifactsPlace, [taskId]: place } });
+    scheduleDetailViewSave(taskId, get);
+  },
+
+  setArtifactNotes: (taskId, artifactId, draft) => {
+    const taskNotes = get().artifactsNotes[taskId] ?? {};
+    if ((taskNotes[artifactId] ?? EMPTY_NOTES_DRAFT) === draft) return;
+    const { [artifactId]: _previous, ...others } = taskNotes;
+    const nextTaskNotes = isNotesDraftEmpty(draft) ? others : { ...others, [artifactId]: draft };
+    set({ artifactsNotes: { ...get().artifactsNotes, [taskId]: nextTaskNotes } });
     scheduleDetailViewSave(taskId, get);
   },
 
@@ -764,6 +781,7 @@ export const createTaskChangesPanelSlice: StateCreator<SessionStore, [], [], Tas
     const artifactsSelected = { ...get().artifactsSelected };
     const artifactsSplitTasks = new Set(get().artifactsSplitTasks);
     const artifactsPlace = { ...get().artifactsPlace };
+    const artifactsNotes = { ...get().artifactsNotes };
     const changesSelectedCommit = { ...get().changesSelectedCommit };
     const changesHistoryHeight = { ...get().changesHistoryHeight };
     const changesViewMode = { ...get().changesViewMode };
@@ -791,6 +809,14 @@ export const createTaskChangesPanelSlice: StateCreator<SessionStore, [], [], Tas
       if (blob.artifactsSelected) artifactsSelected[task.id] = blob.artifactsSelected;
       if (blob.artifactsViewMode === 'split') artifactsSplitTasks.add(task.id);
       if (isArtifactsPlace(blob.artifactsPlace)) artifactsPlace[task.id] = blob.artifactsPlace;
+      if (typeof blob.artifactsNotes === 'object' && blob.artifactsNotes !== null) {
+        const restored: Record<string, ArtifactNotesDraft> = {};
+        for (const [artifactId, saved] of Object.entries(blob.artifactsNotes)) {
+          const draft = readNotesDraft(saved);
+          if (!isNotesDraftEmpty(draft)) restored[artifactId] = draft;
+        }
+        if (Object.keys(restored).length > 0) artifactsNotes[task.id] = restored;
+      }
       if (blob.changesSelectedCommit !== undefined) changesSelectedCommit[task.id] = blob.changesSelectedCommit;
       if (blob.changesHistoryHeight !== undefined) changesHistoryHeight[task.id] = blob.changesHistoryHeight;
       if (blob.changesViewMode !== undefined) changesViewMode[task.id] = blob.changesViewMode;
@@ -811,6 +837,7 @@ export const createTaskChangesPanelSlice: StateCreator<SessionStore, [], [], Tas
       artifactsSelected,
       artifactsSplitTasks,
       artifactsPlace,
+      artifactsNotes,
       changesSelectedCommit,
       changesHistoryHeight,
       changesViewMode,

@@ -10,6 +10,7 @@
 
 import { ipcMain, webContents } from 'electron';
 import { markLiveLinkGuest } from '../../artifacts/local/live-link-guests';
+import { pickBoardElement } from '../../artifacts/local/board-pick';
 import { IPC } from '../../../shared/ipc-channels';
 import { RefusalError } from '../../../shared/refusal';
 import { isArtifactTaskId, isLocalArtifactId, versionsBefore } from '../../../shared/local-artifacts';
@@ -201,6 +202,12 @@ export function registerLocalArtifactHandlers(context: IpcContext): void {
     }
     markLiveLinkGuest(webContentsId);
   });
+
+  // A click on a still board names the element under it (#1370 [17]). Only a
+  // viewer guest this window hosts is asked.
+  ipcMain.handle(IPC.ARTIFACTS_PICK_ELEMENT, (event, webContentsId: unknown, frameUrl: unknown, x: unknown, y: unknown) => (
+    pickBoardElement(event.sender, webContentsId, frameUrl, x, y)
+  ));
 }
 
 /** A new artifact from what the person brought, then the index, the board and the open view. */

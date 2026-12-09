@@ -100,6 +100,10 @@ msgid "Couldn't open this artifact."
 msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Couldn't send the notes"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
 msgid "Couldn't start the edit"
 msgstr ""
 
@@ -196,6 +200,10 @@ msgstr ""
 msgid "Live"
 msgstr ""
 
+#: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
+msgid "Message the agent about {artifactName}"
+msgstr ""
+
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 msgid "New canvas"
 msgstr ""
@@ -206,6 +214,14 @@ msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
 msgid "No versions"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
+msgid "Note on {artifactName}"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
+msgid "Notes"
 msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
@@ -222,6 +238,7 @@ msgstr "Otwórz artefakt"
 msgid "Open in default browser"
 msgstr "Otwórz w domyślnej przeglądarce"
 
+#: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 #: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
 msgid "Original"
@@ -261,6 +278,14 @@ msgstr ""
 msgid "Remove artifact"
 msgstr "Usuń artefakt"
 
+#: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
+msgid "Remove note"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
+msgid "Remove note {number}"
+msgstr ""
+
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 msgid "Removes every version ({bytes}). This can't be undone."
 msgstr ""
@@ -285,6 +310,14 @@ msgstr ""
 #, fuzzy
 msgid "Rename artifact"
 msgstr "Zmień nazwę artefaktu"
+
+#: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
+msgid "Send every note"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
+msgid "Send notes to the agent"
+msgstr ""
 
 #: src/renderer/components/artifacts/ArtifactsChip.tsx
 msgid "Show {countLabel}"

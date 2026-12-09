@@ -1299,7 +1299,11 @@ msgstr "Seleziona il file precedente nel pannello Modifiche."
 msgid "Send every annotation"
 msgstr "Invia tutte le annotazioni"
 
-#: src/shared/automations/automation-manifest.ts
+#: src/shared/keybindings.ts
+msgid "Send every note"
+msgstr ""
+
+#: src/shared/automation-manifest.ts
 #, fuzzy
 msgid "Send message to agent"
 msgstr "Invia messaggio all'agente"

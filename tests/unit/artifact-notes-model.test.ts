@@ -1,0 +1,124 @@
+import { describe, expect, it } from 'vitest';
+import {
+  EMPTY_NOTES_DRAFT,
+  MAX_VIEW_NOTES,
+  addNote,
+  addStroke,
+  canSend,
+  notesToSend,
+  notesVersion,
+  pickElement,
+  readNotesDraft,
+  removeNote,
+  viewerMarks,
+  type ArtifactNotesDraft,
+} from '../../src/renderer/components/artifacts/view/artifact-notes-model';
+import { appendStrokePoint, badgeCenter, movedPastSlop } from '../../src/artifact-viewer/mark-math';
+import { VIEWER_MAX_STROKE_POINTS } from '../../src/shared/artifact-viewer-protocol';
+
+const button = { selector: 'button.primary', text: 'Buy now', rect: { x: 10, y: 20, width: 100, height: 30 } };
+
+describe('artifact notes model', () => {
+  it('turns typed text into note 1 with the waiting mark, then waits for the next mark', () => {
+    let draft = pickElement(EMPTY_NOTES_DRAFT, 0, 'Pricing', button);
+    draft = addNote(draft, '  Make this green  ', 2, 'a');
+    expect(draft.pending).toBeNull();
+    expect(draft.notes).toEqual([{ id: 'a', text: 'Make this green', version: 2, mark: { board: 0, boardTitle: 'Pricing', rect: button.rect, selector: 'button.primary', elementText: 'Buy now' } }]);
+  });
+
+  it('adds a note with no mark when nothing waits, and none for blank text', () => {
+    const draft = addNote(EMPTY_NOTES_DRAFT, 'Tighter spacing overall', 1, 'a');
+    expect(draft.notes[0].mark).toBeNull();
+    expect(addNote(draft, '   ', 1, 'b')).toBe(draft);
+  });
+
+  it('joins strokes on one board into one drawing, and starts over on another board', () => {
+    let draft = addStroke(EMPTY_NOTES_DRAFT, 0, 'A', [{ x: 1, y: 1 }]);
+    draft = addStroke(draft, 0, 'A', [{ x: 5, y: 9 }]);
+    expect(draft.pending?.strokes).toHaveLength(2);
+    draft = addStroke(draft, 1, 'B', [{ x: 2, y: 2 }]);
+    expect(draft.pending).toEqual({ board: 1, boardTitle: 'B', strokes: [[{ x: 2, y: 2 }]] });
+  });
+
+  it('lets a pick replace a waiting drawing', () => {
+    const draft = pickElement(addStroke(EMPTY_NOTES_DRAFT, 0, 'A', [{ x: 1, y: 1 }]), 0, 'A', button);
+    expect(draft.pending?.strokes).toBeUndefined();
+    expect(draft.pending?.selector).toBe('button.primary');
+  });
+
+  it('stops at the note cap', () => {
+    let draft: ArtifactNotesDraft = EMPTY_NOTES_DRAFT;
+    for (let index = 0; index < MAX_VIEW_NOTES + 3; index++) draft = addNote(draft, `note ${index}`, 1, String(index));
+    expect(draft.notes).toHaveLength(MAX_VIEW_NOTES);
+  });
+
+  it('sends a drawing as its box, numbered in order after a removal', () => {
+    let draft = addNote(EMPTY_NOTES_DRAFT, 'first', 3, 'a');
+    draft = addStroke(draft, 1, 'Hero', [{ x: 10, y: 40 }, { x: 60, y: 20 }]);
+    draft = addNote(draft, 'second', 3, 'b');
+    draft = removeNote(draft, 'a');
+    expect(notesToSend(draft)).toEqual([
+      { number: 1, text: 'second', board: 1, boardTitle: 'Hero', rect: { x: 10, y: 20, width: 50, height: 20 } },
+    ]);
+  });
+
+  it('draws only the shown version, plus the waiting mark under the next number', () => {
+    let draft = pickElement(EMPTY_NOTES_DRAFT, 0, 'A', button);
+    draft = addNote(draft, 'on v1', 1, 'a');
+    draft = pickElement(draft, 0, 'A', button);
+    draft = addNote(draft, 'on v2', 2, 'b');
+    draft = addStroke(draft, 0, 'A', [{ x: 1, y: 2 }]);
+    expect(viewerMarks(draft, 2)).toEqual([
+      { number: 2, board: 0, rect: button.rect },
+      { number: 3, board: 0, pending: true, strokes: [[{ x: 1, y: 2 }]] },
+    ]);
+    expect(notesVersion(draft, 2)).toBe(1);
+  });
+
+  it('sends a note written on another version than the first with its own version', () => {
+    let draft = addNote(EMPTY_NOTES_DRAFT, 'on v1', 1, 'a');
+    draft = addNote(draft, 'also v1', 1, 'b');
+    draft = addNote(draft, 'on the Original', 'original', 'c');
+    expect(notesToSend(draft).map((note) => note.version)).toEqual([undefined, undefined, 'original']);
+  });
+
+  it('can send typed text alone, and nothing when there is nothing', () => {
+    expect(canSend(EMPTY_NOTES_DRAFT, '')).toBe(false);
+    expect(canSend(EMPTY_NOTES_DRAFT, 'hi')).toBe(true);
+  });
+
+  it('reads a saved draft back and drops what it cannot read', () => {
+    const draft = readNotesDraft({
+      notes: [
+        { id: 'a', text: 'kept', version: 'original', mark: { board: 0, boardTitle: 'A', rect: { x: 1, y: 2, width: 3, height: 4 } } },
+        { id: 'b', text: 'bad version', version: 0, mark: null },
+        { id: 'c', text: 'mark dropped', version: 2, mark: { board: -1 } },
+        'junk',
+      ],
+      pending: { board: 0, strokes: [[{ x: 1, y: 1 }, { x: 'no', y: 1 }]] },
+    });
+    expect(draft.notes.map((note) => note.id)).toEqual(['a', 'c']);
+    expect(draft.notes[1].mark).toBeNull();
+    expect(draft.pending).toEqual({ board: 0, boardTitle: '', strokes: [[{ x: 1, y: 1 }]] });
+    expect(readNotesDraft('nonsense')).toEqual(EMPTY_NOTES_DRAFT);
+  });
+});
+
+describe('mark math', () => {
+  it('calls a press a click until it moves four pixels', () => {
+    expect(movedPastSlop(0, 0, 2, 2)).toBe(false);
+    expect(movedPastSlop(0, 0, 3, 3)).toBe(true);
+  });
+
+  it('thins close points and stops at the point cap', () => {
+    expect(appendStrokePoint([{ x: 0, y: 0 }], { x: 1, y: 0 })).toHaveLength(1);
+    expect(appendStrokePoint([{ x: 0, y: 0 }], { x: 3, y: 0 })).toHaveLength(2);
+    const full = Array.from({ length: VIEWER_MAX_STROKE_POINTS }, (_, index) => ({ x: index * 5, y: 0 }));
+    expect(appendStrokePoint(full, { x: 99999, y: 0 })).toBe(full);
+  });
+
+  it('keeps a badge inside its board', () => {
+    expect(badgeCenter({ x: 0, y: 0, width: 10, height: 10 }, 400, 300)).toEqual({ x: 9, y: 9 });
+    expect(badgeCenter({ x: 500, y: 50, width: 10, height: 10 }, 400, 300)).toEqual({ x: 391, y: 50 });
+  });
+});

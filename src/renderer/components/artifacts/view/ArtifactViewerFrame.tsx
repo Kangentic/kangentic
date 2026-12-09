@@ -1,13 +1,18 @@
-import { useCallback, useEffect, useRef, useState, type Ref } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { LiveLinkPage } from './LiveLinkPage';
 import { useLingui } from '@lingui/react/macro';
 import { CircleAlert } from 'lucide-react';
 import { PLUGINS_ATTRIBUTE, type WebviewElement } from '../../browser/webview-types';
+import { captureGuestFrame } from '../../browser/guest-capture';
 import { describeIpcError } from '../../../lib/ipc-error';
+import { reportRendererFailure } from '../../../utils/renderer-failure';
 import {
   ARTIFACT_VIEWER_PARTITION,
   VIEWER_GLOBAL,
+  type ArtifactPickedElement,
   type ViewerEvent,
+  type ViewerMark,
+  type ViewerPoint,
   type ViewerShowFailure,
   type ViewerShowRequest,
   type ViewerShowResult,
@@ -34,7 +39,24 @@ interface ArtifactViewerFrameProps {
   originalSavedAt?: string | null;
   /** The live site closed; the Original is copied again from what it shows now. */
   onLiveLinkClosed?: () => void;
+  /** The numbered marks to draw on the shown version (#1370 [17]). */
+  marks?: ViewerMark[];
+  /** A drag on a still board drew this stroke. */
+  onStroke?: (board: number, boardTitle: string, points: ViewerPoint[]) => void;
+  /** A click on a still board picked this element. */
+  onPick?: (board: number, boardTitle: string, element: ArtifactPickedElement) => void;
+  /** What the view asks of the canvas: glide to a mark, capture what shows. */
+  handleRef?: Ref<ArtifactViewerHandle>;
 }
+
+export interface ArtifactViewerHandle {
+  /** Move to the mark with this number and make it pop. */
+  glideTo: (number: number, reduceMotion: boolean) => void;
+  /** What the canvas shows now, as a PNG in base64, or null when the capture failed. */
+  capture: () => Promise<string | null>;
+}
+
+const PNG_DATA_URL_PREFIX = 'data:image/png;base64,';
 
 /**
  * One local artifact in the canvas viewer page (`src/artifact-viewer/`), served
@@ -45,6 +67,7 @@ interface ArtifactViewerFrameProps {
  */
 export function ArtifactViewerFrame({
   projectId, taskId, artifactId, version, pdf, theme, initialView, onView, liveLinkUrl, originalSavedAt, onLiveLinkClosed,
+  marks, onStroke, onPick, handleRef,
 }: ArtifactViewerFrameProps) {
   const { t } = useLingui();
   const webviewRef = useRef<WebviewElement | null>(null);
@@ -68,6 +91,32 @@ export function ArtifactViewerFrame({
   const onLiveLinkClosedRef = useRef(onLiveLinkClosed);
   useEffect(() => { onLiveLinkClosedRef.current = onLiveLinkClosed; }, [onLiveLinkClosed]);
   const liveLinkShowing = Boolean(liveLinkUrl) && version === 'original' && liveBoard !== null;
+  const onStrokeRef = useRef(onStroke);
+  useEffect(() => { onStrokeRef.current = onStroke; }, [onStroke]);
+  const onPickRef = useRef(onPick);
+  useEffect(() => { onPickRef.current = onPick; }, [onPick]);
+  // Bumped on every `loaded`: a show clears the page's marks, so they go again.
+  const [loadedGeneration, setLoadedGeneration] = useState(0);
+
+  useImperativeHandle(handleRef, () => ({
+    glideTo: (number, reduceMotion) => {
+      webviewRef.current?.executeJavaScript(`window.${VIEWER_GLOBAL}.glideTo(${JSON.stringify(number)}, ${reduceMotion ? 'true' : 'false'})`).catch(() => {
+        // report-ok: the viewer reloaded or detached; a glide is a convenience with nothing to redo
+      });
+    },
+    capture: async () => {
+      const webview = webviewRef.current;
+      if (!webview) return null;
+      try {
+        const frame = await captureGuestFrame(webview);
+        return frame?.dataUrl.startsWith(PNG_DATA_URL_PREFIX) ? frame.dataUrl.slice(PNG_DATA_URL_PREFIX.length) : null;
+      } catch (error) {
+        // The notes still go without the picture; the agent reads the marks from the text.
+        reportRendererFailure('artifacts', 'capture', error);
+        return null;
+      }
+    },
+  }), []);
   // The copy of the Original the canvas draws. A new copy that lands while a
   // board is live waits for the person to leave: drawing it remounts the boards,
   // which would end the live board they just opened. Adjusted while rendering.
@@ -153,6 +202,15 @@ export function ArtifactViewerFrame({
     });
   }, [readyGeneration, theme]);
 
+  // The marks, after each load of a version and on every change.
+  useEffect(() => {
+    const webview = webviewRef.current;
+    if (!webview || readyGeneration === 0) return;
+    webview.executeJavaScript(`window.${VIEWER_GLOBAL}.setMarks(${JSON.stringify(marks ?? [])})`).catch(() => {
+      // report-ok: the webview detached; the next load's `loaded` sends the marks again.
+    });
+  }, [readyGeneration, loadedGeneration, marks]);
+
   // The viewer's events. One loop per load of the page; it ends when the page
   // goes or this frame unmounts. `next()` answers within about 20 seconds.
   useEffect(() => {
@@ -164,7 +222,17 @@ export function ArtifactViewerFrame({
       else if (event.type === 'loaded') {
         setFailure(null);
         setLiveBoard(null);
+        setLoadedGeneration((generation) => generation + 1);
       } else if (event.type === 'live') setLiveBoard(event.board);
+      else if (event.type === 'stroke') onStrokeRef.current?.(event.board, event.boardTitle, event.points);
+      else if (event.type === 'pick') {
+        const { board, boardTitle } = event;
+        window.electronAPI.localArtifacts.pickElement(webview.getWebContentsId(), event.frameUrl, event.x, event.y).then((picked) => {
+          if (picked && !stopped) onPickRef.current?.(board, boardTitle, picked);
+        }).catch(() => {
+          // report-ok: main's IPC wrap reports a handler's rejection; the click marks nothing
+        });
+      }
       else if (event.type === 'view') {
         const view = { x: event.x, y: event.y, zoom: event.zoom };
         lastViewRef.current = view;

@@ -13,7 +13,11 @@ sources:
   - resource: src/shared/canvas-manifest.ts
   - resource: src/artifact-viewer/viewer.ts
   - resource: src/artifact-viewer/view-math.ts
+  - resource: src/artifact-viewer/mark-math.ts
   - resource: src/shared/artifact-viewer-protocol.ts
+  - resource: src/shared/artifact-marks.ts
+  - resource: src/main/artifacts/local/board-pick.ts
+  - resource: src/renderer/components/artifacts/view/artifact-notes-model.ts
 ---
 # Artifact tools
 
@@ -73,6 +77,15 @@ The Artifacts view hosts the viewer in a `<webview>` on its own in-memory partit
 `ARTIFACT_VIEWER_PARTITION`. Main tells that guest from a Browser pane by its session, so two
 things meant for a pane leave it alone: the Select element and Draw shortcuts, and Ctrl+wheel
 zoom, which on a live board would otherwise scale the whole viewer page.
+
+Marks are drawn by the viewer in a layer inside each board's transformed box, so they pan and zoom
+with the board and a capture of the board shows them. A drag on a still board sends its points to the
+renderer as a stroke, in the board's own pixels. A click, a press that moved under 4 px, becomes a
+pick 300 ms later unless a double click made the board live first. A board is a sandboxed frame the
+viewer page cannot reach, so the renderer asks main (`artifacts:pickElement`) to find that frame in
+the viewer guest and name the element under the point. The renderer keeps the notes
+(`artifact-notes-model.ts`), one waiting mark at a time, and hands the viewer the marks of the
+version on screen. Drafts persist in the task's view state per artifact.
 
 A file name is refused when Windows could not hold it (one of `< > " | ? *`, a device name such as
 `nul.html`, or a name ending in a dot or a space), and two names that differ only in case are one

@@ -47,6 +47,7 @@ Task detail (whichever panel is open):
 - **Mod+Shift+K** - Toggle the description panel inside the task detail dialog
 - **Mod+Shift+T** - Show or hide the shell pane inside the task detail dialog, starting a shell in the task's worktree the first time. While the shell has focus, its own keys (Ctrl+C among them) go to the shell
 - **Toggle Artifacts view** - Show or hide the Artifacts view over the task window body. Listed in Hotkeys as "Not set" for you to bind
+- **Mod+Enter** in the Artifacts view's note field - Send every note to the agent. A plain Enter adds the next note instead. Fixed, and not listed in Settings > Hotkeys
 - **Alt+Shift+Left** / **Alt+Shift+Right** - Move the open task one column left / right without closing its window. Stops at the first and last board columns; Done is never a target. Column automations and move confirmations apply exactly as they do for the kebab's "Move to"
 - **Middle-click the window header** - Close a modeless task-detail window (default `Mouse:Middle`; routes through the same unsaved-edits guard as the close button)
 

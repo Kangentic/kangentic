@@ -56,12 +56,52 @@ export type ViewerShowResult =
   | { ok: true; kind: ViewerArtifactKind; boards: number }
   | { ok: false; reason: ViewerShowFailure; detail: string | null };
 
+/** A point on a board, in the board's own CSS pixels. */
+export interface ViewerPoint {
+  x: number;
+  y: number;
+}
+
+/** A box on a board, in the board's own CSS pixels. */
+export interface ViewerRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * One numbered mark the viewer draws on a board (#1370 [17]): an element a
+ * click picked (its box), or what a drag drew (its strokes). The renderer owns
+ * the marks and hands them over whole on every change.
+ */
+export interface ViewerMark {
+  /** The note's number, drawn on its badge. */
+  number: number;
+  board: number;
+  rect?: ViewerRect;
+  strokes?: ViewerPoint[][];
+  /** The mark made since the last note, waiting for the note that takes it. */
+  pending?: boolean;
+}
+
+/** The most strokes and points one mark keeps: a scribble is never a megabyte of JSON. */
+export const VIEWER_MAX_STROKES = 40;
+export const VIEWER_MAX_STROKE_POINTS = 600;
+
 export type ViewerEvent =
   | { type: 'loaded'; version: ViewerVersionRef; kind: ViewerArtifactKind; boards: number }
   | { type: 'failed'; version: ViewerVersionRef | null; reason: ViewerShowFailure; detail: string | null }
   | { type: 'view'; x: number; y: number; zoom: number }
   /** A board was made live (its page takes the pointer), or `null` when none is. */
-  | { type: 'live'; board: number | null };
+  | { type: 'live'; board: number | null }
+  /** A drag on a still board drew this stroke. */
+  | { type: 'stroke'; board: number; boardTitle: string; points: ViewerPoint[] }
+  /**
+   * A click on a still board, to pick the element under it. `frameUrl` is the
+   * board frame's address, which main uses to find the frame to ask.
+   */
+  | { type: 'pick'; board: number; boardTitle: string; x: number; y: number; frameUrl: string };
 
 /** `window.__kngViewer` in the viewer page. */
 export interface ViewerCommands {
@@ -75,6 +115,19 @@ export interface ViewerCommands {
   zoomBy(factor: number): void;
   setLive(board: number | null): void;
   setTheme(theme: ViewerTheme): void;
+  /** Draw these marks, replacing the last set. */
+  setMarks(marks: ViewerMark[]): void;
+  /** Move the canvas to the mark with this number and make it pop. False when no such mark is drawn. */
+  glideTo(number: number, reduceMotion: boolean): boolean;
+}
+
+/** What main found under a click on a board (`ARTIFACTS_PICK_ELEMENT`). */
+export interface ArtifactPickedElement {
+  selector: string;
+  /** The start of the element's text, or its accessible name. */
+  text: string;
+  /** The element's box, in the board's CSS pixels. */
+  rect: ViewerRect;
 }
 
 /**

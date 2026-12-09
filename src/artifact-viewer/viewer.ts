@@ -20,15 +20,20 @@ import { CANVAS_MANIFEST_FILE, PAGE_ENTRY_FILE, isRecord, parseCanvasManifest, t
 import { ORIGINAL_FOLDER, versionFolder } from '../shared/local-artifacts';
 import {
   VIEWER_GLOBAL,
+  VIEWER_MAX_STROKES,
+  VIEWER_MAX_STROKE_POINTS,
   isViewerPdfFile,
   type ViewerCommands,
   type ViewerEvent,
   type ViewerLabels,
+  type ViewerMark,
+  type ViewerPoint,
   type ViewerShowFailure,
   type ViewerShowResult,
   type ViewerTheme,
   type ViewerVersionRef,
 } from '../shared/artifact-viewer-protocol';
+import { appendStrokePoint, badgeCenter, easeOutCubic, markBox, movedPastSlop, viewCenteredOn } from './mark-math';
 import {
   BOARD_HEADER_HEIGHT,
   CANVAS_PADDING,
@@ -50,6 +55,8 @@ interface MountedBoard {
   element: HTMLElement;
   frame: HTMLIFrameElement;
   frameBox: HTMLElement;
+  /** The board's marks: drawn above its page, taking no pointer. */
+  marks: HTMLElement;
   action: HTMLButtonElement;
   growth: BoardGrowth;
 }
@@ -78,6 +85,8 @@ let view: ViewState = { x: 0, y: 0, zoom: 1 };
 let mounted: MountedBoard[] = [];
 let liveBoard: number | null = null;
 let showGeneration = 0;
+/** The marks the renderer last handed over. */
+let marks: ViewerMark[] = [];
 
 // ---------------------------------------------------------------------------
 // Events out, through the long poll
@@ -183,6 +192,8 @@ function layoutBoards(): void {
   layer.style.width = `${width + CANVAS_PADDING * 2}px`;
   layer.style.height = `${bottom + CANVAS_PADDING}px`;
   pinActionsInView();
+  // A board that grew moves the boards below it, and a badge kept inside its board.
+  renderAllMarks();
 }
 
 function setLive(index: number | null): void {
@@ -284,7 +295,9 @@ function mountBoard(board: CanvasBoard, index: number, folderUrl: string, onlyBo
   // a pan's pointer capture sends the click to the canvas, not here).
   const shield = document.createElement('div');
   shield.className = 'board-shield';
-  frameBox.append(frame, shield);
+  const marksLayer = document.createElement('div');
+  marksLayer.className = 'board-marks';
+  frameBox.append(frame, shield, marksLayer);
 
   element.append(header, frameBox);
   layer.append(element);
@@ -293,6 +306,7 @@ function mountBoard(board: CanvasBoard, index: number, folderUrl: string, onlyBo
     element,
     frame,
     frameBox,
+    marks: marksLayer,
     action,
     growth: { height: startingBoardHeight(board.width), growths: 0, lastGrowth: 0 },
   };
@@ -304,6 +318,10 @@ function clearArtifact(): void {
   layer.replaceChildren();
   mounted = [];
   liveBoard = null;
+  // The renderer sends the marks for what loads next once it hears `loaded`.
+  marks = [];
+  markGesture = null;
+  cancelPendingPick();
   page.hidden = true;
   page.removeAttribute('src');
   documentFrame.hidden = true;
@@ -342,6 +360,221 @@ window.addEventListener('message', (event) => {
   entry.growth = grown;
   layoutBoards();
 });
+
+// ---------------------------------------------------------------------------
+// Marks (#1370 [17]): a drag on a still board draws, a click picks
+// ---------------------------------------------------------------------------
+
+function strokePathData(points: readonly ViewerPoint[]): string {
+  if (points.length === 0) return '';
+  let data = `M${points[0].x} ${points[0].y}`;
+  for (let index = 1; index < points.length; index++) data += ` L${points[index].x} ${points[index].y}`;
+  // A single point still draws a dot.
+  if (points.length === 1) data += ` L${points[0].x + 0.1} ${points[0].y}`;
+  return data;
+}
+
+function strokePath(points: readonly ViewerPoint[], className: string): SVGPathElement {
+  const path = document.createElementNS(SVG_NAMESPACE, 'path');
+  path.setAttribute('class', className);
+  path.setAttribute('d', strokePathData(points));
+  return path;
+}
+
+function inkLayer(): SVGSVGElement {
+  const svg = document.createElementNS(SVG_NAMESPACE, 'svg');
+  svg.setAttribute('class', 'mark-ink');
+  svg.setAttribute('aria-hidden', 'true');
+  return svg;
+}
+
+function renderBoardMarks(entry: MountedBoard, index: number): void {
+  const ink = inkLayer();
+  const nodes: Node[] = [ink];
+  const boardLeft = Number.parseFloat(entry.element.style.left) || 0;
+  const boardTop = (Number.parseFloat(entry.element.style.top) || 0) + BOARD_HEADER_HEIGHT;
+  for (const mark of marks) {
+    if (mark.board !== index) continue;
+    const pending = mark.pending === true;
+    if (mark.strokes) {
+      for (const stroke of mark.strokes) ink.append(strokePath(stroke, pending ? 'mark-stroke mark-pending' : 'mark-stroke'));
+    } else if (mark.rect) {
+      const outline = document.createElement('div');
+      outline.className = pending ? 'mark-outline mark-pending' : 'mark-outline';
+      outline.style.left = `${mark.rect.x - 2}px`;
+      outline.style.top = `${mark.rect.y - 2}px`;
+      outline.style.width = `${mark.rect.width + 4}px`;
+      outline.style.height = `${mark.rect.height + 4}px`;
+      nodes.push(outline);
+    }
+    const box = markBox(mark);
+    if (!box) continue;
+    const center = badgeCenter(box, entry.board.width, entry.growth.height);
+    const badge = document.createElement('div');
+    badge.className = 'mark-badge';
+    badge.textContent = String(mark.number);
+    badge.style.left = `${center.x}px`;
+    badge.style.top = `${center.y}px`;
+    badge.dataset.number = String(mark.number);
+    if (pending) badge.dataset.pending = 'true';
+    // Where the canvas centers to show this mark, in layer pixels.
+    badge.dataset.centerX = String(boardLeft + box.x + box.width / 2);
+    badge.dataset.centerY = String(boardTop + box.y + box.height / 2);
+    nodes.push(badge);
+  }
+  entry.marks.replaceChildren(...nodes);
+}
+
+function renderAllMarks(): void {
+  mounted.forEach((entry, index) => renderBoardMarks(entry, index));
+}
+
+const finitePoint = (value: unknown): value is ViewerPoint => isRecord(value) && Number.isFinite(value.x) && Number.isFinite(value.y);
+
+/** The renderer's marks, checked: the page draws only what it can read. */
+function takeMarks(value: unknown): ViewerMark[] {
+  if (!Array.isArray(value)) return [];
+  const taken: ViewerMark[] = [];
+  for (const entry of value.slice(0, 200)) {
+    if (!isRecord(entry) || !Number.isInteger(entry.number) || !Number.isInteger(entry.board)) continue;
+    const mark: ViewerMark = { number: entry.number as number, board: entry.board as number };
+    const rect = entry.rect;
+    if (isRecord(rect) && [rect.x, rect.y, rect.width, rect.height].every((part) => Number.isFinite(part))) {
+      mark.rect = { x: rect.x as number, y: rect.y as number, width: rect.width as number, height: rect.height as number };
+    }
+    if (Array.isArray(entry.strokes)) {
+      mark.strokes = entry.strokes.slice(0, VIEWER_MAX_STROKES)
+        .filter((stroke): stroke is unknown[] => Array.isArray(stroke))
+        .map((stroke) => stroke.slice(0, VIEWER_MAX_STROKE_POINTS).filter(finitePoint).map((point) => ({ x: point.x, y: point.y })));
+    }
+    if (entry.pending === true) mark.pending = true;
+    taken.push(mark);
+  }
+  return taken;
+}
+
+/** A pointer position in a board's own CSS pixels. */
+function boardPoint(entry: MountedBoard, clientX: number, clientY: number): ViewerPoint {
+  const bounds = entry.frame.getBoundingClientRect();
+  return { x: (clientX - bounds.left) / view.zoom, y: (clientY - bounds.top) / view.zoom };
+}
+
+interface MarkGesture {
+  pointerId: number;
+  board: number;
+  startX: number;
+  startY: number;
+  points: ViewerPoint[];
+  drawing: boolean;
+  path: SVGPathElement | null;
+}
+
+let markGesture: MarkGesture | null = null;
+/** A click's pick waits out the double-click window: a double click makes the board live instead. */
+let pendingPick: number | null = null;
+const PICK_DELAY_MS = 300;
+
+function cancelPendingPick(): void {
+  if (pendingPick !== null) window.clearTimeout(pendingPick);
+  pendingPick = null;
+}
+
+function startMarkGesture(event: PointerEvent, index: number): void {
+  const entry = mounted[index];
+  cancelPendingPick();
+  markGesture = {
+    pointerId: event.pointerId,
+    board: index,
+    startX: event.clientX,
+    startY: event.clientY,
+    points: [boardPoint(entry, event.clientX, event.clientY)],
+    drawing: false,
+    path: null,
+  };
+}
+
+function moveMarkGesture(event: PointerEvent): void {
+  const gesture = markGesture;
+  if (!gesture || event.pointerId !== gesture.pointerId) return;
+  const entry = mounted[gesture.board];
+  if (!entry) return;
+  if (!gesture.drawing) {
+    if (!movedPastSlop(gesture.startX, gesture.startY, event.clientX, event.clientY)) return;
+    gesture.drawing = true;
+    const ink = inkLayer();
+    gesture.path = strokePath(gesture.points, 'mark-stroke mark-pending');
+    ink.append(gesture.path);
+    entry.marks.append(ink);
+  }
+  gesture.points = appendStrokePoint(gesture.points, boardPoint(entry, event.clientX, event.clientY));
+  gesture.path?.setAttribute('d', strokePathData(gesture.points));
+}
+
+function endMarkGesture(event: PointerEvent, cancelled: boolean): boolean {
+  const gesture = markGesture;
+  if (!gesture || event.pointerId !== gesture.pointerId) return false;
+  markGesture = null;
+  const entry = mounted[gesture.board];
+  if (!entry || cancelled) {
+    gesture.path?.remove();
+    return true;
+  }
+  const boardTitle = entry.board.title;
+  if (gesture.drawing) {
+    // The stroke stays drawn until the renderer's marks replace it.
+    emit({ type: 'stroke', board: gesture.board, boardTitle, points: gesture.points });
+  } else if (event.detail <= 1) {
+    const point = gesture.points[0];
+    const frameUrl = entry.frame.src;
+    pendingPick = window.setTimeout(() => {
+      pendingPick = null;
+      emit({ type: 'pick', board: gesture.board, boardTitle, x: point.x, y: point.y, frameUrl });
+    }, PICK_DELAY_MS);
+  }
+  return true;
+}
+
+let glideFrame: number | null = null;
+
+function popBadge(badge: HTMLElement, reduceMotion: boolean): void {
+  const className = reduceMotion ? 'mark-flash' : 'mark-pop';
+  badge.classList.remove('mark-pop', 'mark-flash');
+  // Read layout so a second pop on the same badge starts its animation over.
+  void badge.offsetWidth;
+  badge.classList.add(className);
+}
+
+function glideTo(number: unknown, reduceMotion: unknown): boolean {
+  if (typeof number !== 'number' || pageShowing()) return false;
+  const badge = layer.querySelector<HTMLElement>(`.mark-badge[data-number="${number}"]:not([data-pending])`);
+  if (!badge) return false;
+  const centerX = Number(badge.dataset.centerX);
+  const centerY = Number(badge.dataset.centerY);
+  if (!Number.isFinite(centerX) || !Number.isFinite(centerY)) return false;
+  if (glideFrame !== null) window.cancelAnimationFrame(glideFrame);
+  glideFrame = null;
+  const target = viewCenteredOn(view, { x: centerX, y: centerY }, canvas.clientWidth, canvas.clientHeight);
+  if (reduceMotion === true) {
+    applyView(target);
+    popBadge(badge, true);
+    return true;
+  }
+  const from = { ...view };
+  const startedAt = performance.now();
+  const GLIDE_MS = 300;
+  const step = (now: number) => {
+    const progress = easeOutCubic((now - startedAt) / GLIDE_MS);
+    applyView({ x: from.x + (target.x - from.x) * progress, y: from.y + (target.y - from.y) * progress, zoom: from.zoom });
+    if (progress < 1) {
+      glideFrame = window.requestAnimationFrame(step);
+      return;
+    }
+    glideFrame = null;
+    popBadge(badge, false);
+  };
+  glideFrame = window.requestAnimationFrame(step);
+  return true;
+}
 
 // ---------------------------------------------------------------------------
 // Showing a version
@@ -452,6 +685,16 @@ canvas.addEventListener('pointerdown', (event) => {
   if (event.button === 0 && target.closest('.board-action')) return;
   // A click outside the live board puts it back to a still.
   if (event.button === 0 && liveBoard !== null && !onLiveBoard) setLive(null);
+  // On a still board a left press marks: a drag draws, a click picks. Space
+  // held, the middle button, and a press on empty canvas still pan.
+  const shield = event.button === 0 && !spaceHeld ? target.closest('.board-shield') : null;
+  const markedBoard = shield ? mounted.findIndex((entry) => entry.frameBox.contains(shield)) : -1;
+  if (markedBoard !== -1) {
+    event.preventDefault();
+    canvas.setPointerCapture(event.pointerId);
+    startMarkGesture(event, markedBoard);
+    return;
+  }
   const panButton = event.button === 1 || (event.button === 0 && (spaceHeld || !onLiveBoard));
   if (!panButton) return;
   event.preventDefault();
@@ -461,11 +704,16 @@ canvas.addEventListener('pointerdown', (event) => {
 });
 
 canvas.addEventListener('pointermove', (event) => {
+  if (markGesture) {
+    moveMarkGesture(event);
+    return;
+  }
   if (!pan || event.pointerId !== pan.pointerId) return;
   applyView({ x: pan.viewX + event.clientX - pan.startX, y: pan.viewY + event.clientY - pan.startY, zoom: view.zoom });
 });
 
 canvas.addEventListener('dblclick', (event) => {
+  cancelPendingPick();
   const index = mounted.findIndex((entry) => {
     const bounds = entry.frameBox.getBoundingClientRect();
     return event.clientX >= bounds.left && event.clientX <= bounds.right && event.clientY >= bounds.top && event.clientY <= bounds.bottom;
@@ -478,8 +726,14 @@ function endPan(event: PointerEvent): void {
   pan = null;
   updatePanCursor();
 }
-canvas.addEventListener('pointerup', endPan);
-canvas.addEventListener('pointercancel', endPan);
+canvas.addEventListener('pointerup', (event) => {
+  if (endMarkGesture(event, false)) return;
+  endPan(event);
+});
+canvas.addEventListener('pointercancel', (event) => {
+  if (endMarkGesture(event, true)) return;
+  endPan(event);
+});
 
 window.addEventListener('keydown', (event) => {
   if (event.key === ' ' && !event.repeat && !(event.target instanceof HTMLButtonElement)) {
@@ -551,6 +805,11 @@ const viewerApi: ViewerCommands = Object.freeze({
     setLive(typeof index === 'number' && Number.isInteger(index) ? index : null);
   },
   setTheme,
+  setMarks: (value: unknown): void => {
+    marks = takeMarks(value);
+    renderAllMarks();
+  },
+  glideTo,
 });
 
 Object.defineProperty(window, VIEWER_GLOBAL, { value: viewerApi, writable: false, configurable: false });

@@ -376,6 +376,65 @@ test.describe('Artifacts view', () => {
     });
   });
 
+  test('notes: Enter adds one, a row removes one, the draft outlives a trip to the overview, and Ctrl+Enter sends all', async () => {
+    test.setTimeout(45_000);
+    const page = await openTaskWindow(true);
+    await page.getByTestId('artifacts-view-toggle').click();
+    await page.getByTestId('artifacts-view-card').first().click();
+    await expect(page.getByTestId('artifact-version-chip')).toHaveText('v3');
+
+    const field = page.getByTestId('artifact-notes-input');
+    const notes = page.getByTestId('artifact-note');
+    await expect(field).toHaveAttribute('placeholder', 'Message the agent about Pricing page');
+
+    await test.step('Enter turns the typed text into the next numbered note', async () => {
+      await field.fill('Make the header blue');
+      await field.press('Enter');
+      await field.fill('Drop the third plan');
+      await field.press('Enter');
+      await expect(field).toHaveValue('');
+      // Blank text is no note.
+      await field.fill('   ');
+      await field.press('Enter');
+      await expect(notes).toHaveCount(2);
+      await expect(notes.nth(0)).toContainText('Make the header blue');
+      await expect(notes.nth(1)).toContainText('Drop the third plan');
+      await field.fill('');
+    });
+
+    await test.step('a row removes its note, and the others renumber', async () => {
+      await notes.nth(0).getByTestId('artifact-note-remove').click();
+      await expect(notes).toHaveCount(1);
+      await expect(notes.nth(0)).toContainText('Drop the third plan');
+    });
+
+    await test.step('the draft is still there after the overview and back', async () => {
+      await page.getByTestId('artifacts-view-back').click();
+      await expect(page.getByTestId('artifacts-view-overview')).toBeVisible();
+      await page.getByTestId('artifacts-view-card').first().click();
+      await expect(notes).toHaveCount(1);
+    });
+
+    await test.step('Ctrl+Enter sends every note with the typed text as the last, then clears', async () => {
+      await field.fill('Say the total on the button');
+      await field.press('Control+Enter');
+      await expect(notes).toHaveCount(0);
+      await expect(field).toHaveValue('');
+      const sends = await page.evaluate(() => (window as unknown as { __mockArtifactSends?: Array<{ taskId: string; input: { kind: string; artifactId: string; version: unknown; notes: Array<{ number: number; text: string }> } }> }).__mockArtifactSends ?? []);
+      expect(sends).toHaveLength(1);
+      expect(sends[0].taskId).toBe('task-art');
+      expect(sends[0].input.kind).toBe('notes');
+      expect(sends[0].input.artifactId).toBe('art-pricing');
+      expect(sends[0].input.version).toBe(3);
+      expect(sends[0].input.notes.map((note) => [note.number, note.text])).toEqual([
+        [1, 'Drop the third plan'],
+        [2, 'Say the total on the button'],
+      ]);
+      // No agent runs in the mock, so main holds it, and only that is reported.
+      await expect(page.getByText('Held for the next agent')).toBeVisible();
+    });
+  });
+
   test('Delete previous versions and Delete artifact are confirmed and update the view', async () => {
     test.setTimeout(45_000);
     const page = await openTaskWindow(TWO_ARTIFACTS);

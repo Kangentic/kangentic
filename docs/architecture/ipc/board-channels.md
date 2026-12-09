@@ -113,7 +113,7 @@ sources:
 | `attachment:getDataUrl` | invoke | Get data URL for display |
 | `attachment:open` | invoke | Open attachment in the system default application. Resolves to `''` on success or an error string the renderer surfaces as a toast; races a timeout so the invoke is always answered, and reveals the file in the file manager when no default app handles it |
 
-## Local artifacts (11 channels)
+## Local artifacts (13 channels)
 A task's local artifacts (#1370), read from and deleted on the machine the project's files live on (the host for an SSH project). Every invoke names the project it was made in as its last argument. Handlers in `src/main/ipc/handlers/local-artifacts.ts`; see [Artifact tools](../../integrations/mcp-server/artifact-tools.md).
 
 | Channel | Pattern | Purpose |
@@ -128,6 +128,7 @@ A task's local artifacts (#1370), read from and deleted on the machine the proje
 | `artifacts:snapshotOriginal` | invoke | Make a new artifact whose Original is a link: the page loads in the task's browser jar and is saved into `original/` (a Figma link saves a picture). The load runs outside the task lock |
 | `artifacts:retakeOriginal` | invoke | Copy a link's Original again while the artifact has no version yet. The view asks on each overview open and each time a live link board is left; a frozen Original (v1 exists) or one that is not a link comes back unchanged. Announces `artifacts:changed` only when it wrote |
 | `artifacts:liveLinkGuest` | invoke | Tell main which webview guest shows a link's live board, so an Escape typed into that site can leave live. Refused unless the id names a webview guest of the calling window. The guest is never added to the Browser pane registry, so no `kangentic_browser_*` tool can find it |
+| `artifacts:pickElement` | invoke | Name the element under a click on a board: `{ selector, text, rect }` in the board's own pixels, or null on empty space. The board is a sandboxed frame the viewer cannot reach, so main finds it in the viewer guest by URL and runs `elementFromPoint` there. Refused unless the id names a webview guest of the calling window. Takes no project, since it reads a page and writes nothing |
 | `artifacts:liveLinkEscape` | on | Event: Escape was typed into a live link guest. Payload is the guest's webContents id. Main swallows the key at the guest's `before-input-event` and sends this to the guest's host window |
 | `artifacts:changed` | on | Event: an artifact was saved (by an agent's `kangentic_artifact_save`) or deleted, once the task's index is written. Payload `{ projectId, taskId, artifactId, version }` (`version` null for a delete). Sent to the main window and the detached Agent Monitor, which can host a task window; each re-lists only a task it shows |
 

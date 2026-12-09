@@ -18,8 +18,11 @@ import { useArtifactAccountNames } from '../useArtifactAccountNames';
 import { listArtifacts } from '../../../../shared/task-artifacts';
 import { isActive, requiresUserInteraction } from '../../../../shared/activity-state';
 import { THEME_BASES, type ArtifactSendInput, type ArtifactsPlace, type LocalArtifact, type Task } from '../../../../shared/types';
-import type { ViewerVersionRef, ViewerViewState } from '../../../../shared/artifact-viewer-protocol';
-import { ArtifactViewerFrame } from './ArtifactViewerFrame';
+import type { ArtifactPickedElement, ViewerPoint, ViewerVersionRef, ViewerViewState } from '../../../../shared/artifact-viewer-protocol';
+import { ArtifactViewerFrame, type ArtifactViewerHandle } from './ArtifactViewerFrame';
+import { ArtifactNotesPanel } from './ArtifactNotesPanel';
+import { EMPTY_NOTES_DRAFT, addStroke, notesToSend, notesVersion, pickElement, viewerMarks, type ArtifactNotesDraft } from './artifact-notes-model';
+import { motionReduced } from '../../../utils/motion-reduced';
 import { ArtifactNameMenu, ArtifactVersionMenu, type ArtifactDeleteRequest } from './ArtifactVersionMenu';
 import { artifactBytes, shownVersion, versionsBytes } from './artifacts-view-model';
 import { latestVersion, versionsBefore } from '../../../../shared/local-artifacts';
@@ -498,6 +501,50 @@ function ArtifactDetail({ task, projectId, artifact, showing, theme, building, i
     void useLocalArtifactsStore.getState().retakeOriginal(projectId, task.id, artifactId);
   }, [originalFrozen, projectId, task.id, artifactId]);
 
+  // The notes written on this artifact and not yet sent, kept per task in the view state [27].
+  const taskId = task.id;
+  const draft = useSessionStore((state) => state.artifactsNotes[taskId]?.[artifactId]) ?? EMPTY_NOTES_DRAFT;
+  const setDraft = useCallback((next: ArtifactNotesDraft) => {
+    useSessionStore.getState().setArtifactNotes(taskId, artifactId, next);
+  }, [taskId, artifactId]);
+  const currentDraft = useCallback(
+    () => useSessionStore.getState().artifactsNotes[taskId]?.[artifactId] ?? EMPTY_NOTES_DRAFT,
+    [taskId, artifactId],
+  );
+  const viewerRef = useRef<ArtifactViewerHandle | null>(null);
+  const marks = useMemo(() => (shown === null ? [] : viewerMarks(draft, shown)), [draft, shown]);
+  const onStroke = useCallback((board: number, boardTitle: string, points: ViewerPoint[]) => {
+    setDraft(addStroke(currentDraft(), board, boardTitle, points));
+  }, [setDraft, currentDraft]);
+  const onPick = useCallback((board: number, boardTitle: string, element: ArtifactPickedElement) => {
+    setDraft(pickElement(currentDraft(), board, boardTitle, element));
+  }, [setDraft, currentDraft]);
+
+  const sendNotes = async (notesDraft: ArtifactNotesDraft): Promise<boolean> => {
+    if (shown === null) return false;
+    const version = notesVersion(notesDraft, shown);
+    // The picture shows the marks only while the notes' own version is on screen.
+    const capture = version === shown ? await viewerRef.current?.capture() ?? null : null;
+    const input: ArtifactSendInput = {
+      // Notes on the Original before any version are the first change of v1 [30].
+      kind: latest === null ? 'edit' : 'notes',
+      artifactId: artifact.id,
+      version,
+      notes: notesToSend(notesDraft),
+      ...(capture ? { capturePngBase64: capture } : {}),
+    };
+    try {
+      const result = await useLocalArtifactsStore.getState().send(projectId, task.id, input);
+      setDraft(EMPTY_NOTES_DRAFT);
+      if (result.outcome === 'held') toastHeld({ title: t`Held for the next agent`, message: t`This task's next agent gets it in its first message.` });
+      return true;
+    } catch (error) {
+      // report-ok: main's IPC wrap reports a handler's rejection; the notes stay for another try.
+      useToastStore.getState().addToast({ title: t`Couldn't send the notes`, ...ipcFailureToastFields(error), variant: 'error' });
+      return false;
+    }
+  };
+
   const edit = async () => {
     try {
       const result = await useLocalArtifactsStore.getState().send(projectId, task.id, { kind: 'edit', artifactId: artifact.id, version: 'original', notes: [] });
@@ -540,7 +587,10 @@ function ArtifactDetail({ task, projectId, artifact, showing, theme, building, i
     try {
       if (request.kind === 'version') await store.deleteVersion(projectId, task.id, artifact.id, request.version);
       else if (request.kind === 'previous') await store.deletePreviousVersions(projectId, task.id, artifact.id, request.version);
-      else await store.deleteArtifact(projectId, task.id, artifact.id);
+      else {
+        await store.deleteArtifact(projectId, task.id, artifact.id);
+        setDraft(EMPTY_NOTES_DRAFT);
+      }
       if (request.kind === 'version' && picked === request.version) setPicked(null);
     } catch (error) {
       // report-ok: main's IPC wrap reports a handler's rejection; the toast says why it failed.
@@ -616,9 +666,23 @@ function ArtifactDetail({ task, projectId, artifact, showing, theme, building, i
           liveLinkUrl={artifact.original?.url ?? null}
           originalSavedAt={artifact.original?.savedAt ?? null}
           onLiveLinkClosed={onLiveLinkClosed}
+          marks={marks}
+          onStroke={onStroke}
+          onPick={onPick}
+          handleRef={viewerRef}
         />
       ) : (
         <div className="flex-1" />
+      )}
+      {shown !== null && (
+        <ArtifactNotesPanel
+          artifactName={artifact.name}
+          draft={draft}
+          onDraft={setDraft}
+          shown={shown}
+          onGlide={(number) => viewerRef.current?.glideTo(number, motionReduced())}
+          onSend={sendNotes}
+        />
       )}
       {/* Portaled to the body at its own z-50, so the version menu can wait
           between the task window and the question (the menu's z-[49]). Inline,

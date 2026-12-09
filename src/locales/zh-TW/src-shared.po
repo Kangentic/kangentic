@@ -1091,7 +1091,11 @@ msgstr "選取變更面板中的上一個檔案。"
 msgid "Send every annotation"
 msgstr "傳送全部標註"
 
-#: src/shared/automations/automation-manifest.ts
+#: src/shared/keybindings.ts
+msgid "Send every note"
+msgstr ""
+
+#: src/shared/automation-manifest.ts
 msgid "Send message to agent"
 msgstr "傳送訊息給代理"
 

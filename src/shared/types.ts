@@ -25,11 +25,12 @@ import type {
   GitStageFilesInput,
   GitWorkState,
   GitWorkStateInput,
-} from './git/git-work-state';
-import type { GuestBrowserShortcut } from './browser/browser-pane-guest-shortcuts';
-import type { BrowserCrashKind } from './browser/browser-crash';
-import type { IssueTracker } from './issue-links/issue-reference';
-import { PREVIOUS_TERMINAL_DEFAULTS } from './terminal/terminal-native-defaults';
+} from './git-work-state';
+import type { GuestBrowserShortcut } from './browser-pane-guest-shortcuts';
+import type { BrowserCrashKind } from './browser-crash';
+import type { IssueTracker } from './issue-reference';
+import type { ArtifactPickedElement } from './artifact-viewer-protocol';
+import { PREVIOUS_TERMINAL_DEFAULTS } from './terminal-native-defaults';
 import {
   DEFAULT_AGENT_ACCOUNTS_CONFIG,
   type AgentAccountKeyFileResult,
@@ -1023,6 +1024,8 @@ export interface ArtifactNoteInput {
   elementText?: string;
   /** What a drag drew, or the picked element's box. */
   rect?: ArtifactNoteRect;
+  /** The version the note was written on, when it is not the one the message names. */
+  version?: number | 'original';
 }
 
 /**
@@ -1422,6 +1425,11 @@ export interface TaskDetailViewState {
   artifactsViewMode?: ArtifactsViewMode;
   /** Where the Artifacts view was in the artifact it last showed, restored flat on the next open. */
   artifactsPlace?: ArtifactsPlace;
+  /**
+   * The notes written but not yet sent, per artifact id (#1370 [27]). Their
+   * shape is the renderer's notes model, which checks it field by field on read.
+   */
+  artifactsNotes?: Record<string, unknown>;
   /** Changes panel split-vs-expanded mode. */
   changesViewMode?: 'split' | 'expanded';
   /** Selected diff file path in the Changes panel. */
@@ -10775,6 +10783,8 @@ export interface ElectronAPI {
     retakeOriginal: (taskId: string, artifactId: string, projectId: string) => Promise<LocalArtifact>;
     /** The webview showing a live link board: main forwards an Escape typed into it. */
     markLiveLinkGuest: (webContentsId: number) => Promise<void>;
+    /** The element under a click on a still board of the viewer guest `webContentsId`, or null. */
+    pickElement: (webContentsId: number, frameUrl: string, x: number, y: number) => Promise<ArtifactPickedElement | null>;
     /** An Escape was typed into a live link board's page (its guest's id). */
     onLiveLinkEscape: (callback: (webContentsId: number) => void) => () => void;
     /** A version was saved or something was deleted, by an agent or by the user. */
