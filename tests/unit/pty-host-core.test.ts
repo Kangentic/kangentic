@@ -2603,7 +2603,7 @@ describe('PtyHostCore', () => {
   describe('a late write error on the console input never ends the host (node-pty leaves it unheard, microsoft/node-pty#942, Sentry DESKTOP-77)', () => {
     const handledErrors = (events: HostOutput[]) => events.filter((event) => event.type === 'handledError');
 
-    it('relays a live session PTY\'s refused write once, by its fixed code',() => {
+    it('relays a live session PTY\'s refused write once, by its fixed code', () => {
       const fake = createFakePty();
       const inSocket = withSocketConsoleInput(fake);
       const { core, events } = makeCore({ fake });
@@ -2684,6 +2684,30 @@ describe('PtyHostCore', () => {
       killed.core.handleCommand({ type: 'kill', ptyId: 9 });
       expect(() => killedInput.emit('error', consoleInputWriteError())).not.toThrow();
       expect(handledErrors(killed.events)).toEqual([]);
+    });
+
+    it('drops a refused write once the host is shutting down, though the PTY is live', () => {
+      const fake = createFakePty();
+      const inSocket = withSocketConsoleInput(fake);
+      const { core, events } = makeCore({ fake });
+      core.spawn(spawnParams());
+      core.handleCommand({ type: 'shutdown' });
+
+      expect(() => inSocket.emit('error', consoleInputWriteError())).not.toThrow();
+      expect(handledErrors(events)).toEqual([]);
+    });
+
+    it('drops a refused write on a raw PTY whose start failed, and answers the spawn as failed', async () => {
+      const fake = createFakePty(0);
+      const inSocket = withSocketConsoleInput(fake);
+      const { core, events } = makeCore({ fake });
+      const answer = Promise.resolve(core.handleRequest('spawnRaw', rawSpawnParams()));
+      // No pid and an exit: the pid gate fails, as when the program could not start.
+      fake.exit(2);
+      await expect(answer).resolves.toMatchObject({ ok: false });
+
+      expect(() => inSocket.emit('error', consoleInputWriteError())).not.toThrow();
+      expect(handledErrors(events)).toEqual([]);
     });
   });
 

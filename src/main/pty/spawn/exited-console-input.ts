@@ -49,8 +49,9 @@ export function writeToExitedConsole(pty: unknown, steps: readonly ExitSequenceS
   if (!input || input.destroyed === true || input.writable === false) return false;
   // A write the console can no longer take fails later, as an 'error' event on
   // this socket. The host's spawn-time listener (`guardConsoleInput`) hears it
-  // and drops it for an exited PTY. This one is for a PTY that got none, since
-  // unheard, that event would throw in the pty host and end every PTY it holds.
+  // and drops it for an exited PTY, so no caller reaches here unguarded today.
+  // This one keeps the function safe on its own: unheard, that event would
+  // throw in the pty host and end every PTY it holds.
   if (typeof input.on === 'function' && (input.listenerCount?.('error') ?? 0) === 0) {
     input.on('error', () => {
       // Best-effort ask: the grace and the terminate that follow still run.
