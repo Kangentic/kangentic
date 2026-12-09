@@ -350,7 +350,8 @@ function applyBoardGesture(entry: MountedBoard, gesture: Record<string, unknown>
   }
 }
 
-// The mouse's back button over the canvas or a still board goes back to the overview.
+// The mouse's back button over the canvas or a still board goes back to the
+// overview. A live board and a page are frames of their own and send theirs.
 window.addEventListener('mouseup', (event) => {
   if (event.button !== MOUSE_BACK_BUTTON) return;
   event.preventDefault();
@@ -358,6 +359,12 @@ window.addEventListener('mouseup', (event) => {
 });
 
 window.addEventListener('message', (event) => {
+  // A page is one frame with no shield, so it takes every press: of its gestures
+  // only the back button means anything here, since a page has no canvas to move.
+  if (!page.hidden && event.source === page.contentWindow) {
+    if (isRecord(event.data) && isRecord(event.data.kngGesture) && event.data.kngGesture.kind === 'back') emit({ type: 'back' });
+    return;
+  }
   const entry = mounted.find((candidate) => candidate.frame.contentWindow === event.source);
   if (!entry || !isRecord(event.data)) return;
   if (isRecord(event.data.kngGesture)) {
