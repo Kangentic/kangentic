@@ -4,7 +4,8 @@
  * any one brings the key back into a file the team reviews, or loses the warning
  * a newer file earns for still carrying it:
  *
- *   - `BoardConfigManager.setShortcuts` writes only id, label, icon and command.
+ *   - `BoardConfigManager.setShortcuts` writes only id, label, icon and command,
+ *     and no `shortcuts` key at all for an empty list (#1415).
  *   - `assembleBoardConfig` strips `display` from shortcuts it carries across a
  *     rebuild of the Team file, and passes an entry that is not an object through.
  *   - `applyBoardConfigToDb` reads a format 4 (or unversioned) `display` quietly
@@ -76,6 +77,22 @@ describe('setShortcuts drops a retired display key', () => {
         icon: 'play',
         command: 'npm test',
       });
+    });
+
+    it(`leaves no shortcuts key in the ${target} file once its list is empty`, () => {
+      const filePath = path.join(projectPath, fileName);
+      fs.writeFileSync(filePath, JSON.stringify({
+        version: 1,
+        columns: [],
+        shortcuts: [{ id: 'shortcut-1', label: 'Run tests', command: 'npm test' }],
+        defaultBaseBranch: 'develop',
+      }));
+
+      managerForProject().setShortcuts([], target);
+
+      const written = JSON.parse(fs.readFileSync(filePath, 'utf8')) as Record<string, unknown>;
+      expect(written).not.toHaveProperty('shortcuts');
+      expect(written.defaultBaseBranch).toBe('develop');
     });
   }
 });

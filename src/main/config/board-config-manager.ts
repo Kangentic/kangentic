@@ -883,7 +883,12 @@ export class BoardConfigManager {
 
     const existing = this.readExistingForWrite(this.activeProjectPath, fileName, target === 'team' ? emptyTeamConfig() : {});
 
-    existing.shortcuts = actionsWithIds;
+    // An empty list drops the key, so a board with no shortcuts has none.
+    if (actionsWithIds.length > 0) {
+      existing.shortcuts = actionsWithIds;
+    } else {
+      delete existing.shortcuts;
+    }
     if (target === 'team') {
       (existing as BoardConfig)._modifiedBy = this.fingerprint;
     }

@@ -228,7 +228,7 @@ Per-project. The Browser tab holds this project's [Kangentic browser](task-detai
 
 ## Shortcuts
 
-The Shortcuts tab lets you add custom command buttons to the task window. Each shortcut has a label, an icon and a shell command, and shows in both the task window's header and its ... menu. Click a row to edit it in place; its grip sets the order, and Duplicate copies it below itself. **Add shortcut** at the bottom of the list opens a new one.
+The Shortcuts tab lets you add custom command buttons to the task window. Each shortcut has a label, an icon and a shell command, and shows in both the task window's header and its ... menu. Click a row to edit it in place; its grip sets the order, and Duplicate copies it below itself. **Add shortcut** at the bottom of the list opens a new one, which saves once it has a label and a command.
 
 Commands support [template variables](../settings/board-config.md#shortcuts), resolved at runtime from the active task's context. Type `{{` in the Command field, or use the variable button beside it, to insert one.
 
