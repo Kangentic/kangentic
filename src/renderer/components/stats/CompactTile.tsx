@@ -54,7 +54,8 @@ export function CompactTile({ label, icon, value, valueNode, sub, tip, delta = n
       <div className="bg-surface-raised border border-edge rounded-lg px-3 py-2.5 min-w-0 flex items-center gap-2.5" data-testid={testId}>
         <span className="flex-shrink-0 text-fg-muted" aria-hidden>{icon}</span>
         <div className="flex-1 min-w-0">
-          <div className="text-[11px] uppercase tracking-wider text-fg-muted truncate">{label}</div>
+          {/* Letter spacing in English only: other languages' labels are longer, and it cut some short. */}
+          <div className="text-[11px] uppercase tracking-wider [&:not(:lang(en))]:tracking-normal text-fg-muted truncate">{label}</div>
           {/* Two clean columns: value anchored left, quiet signed delta at the
               cell's far edge - a straight line to scan down the strip. */}
           <div className="flex items-baseline justify-between gap-1.5 mt-0.5 min-w-0">

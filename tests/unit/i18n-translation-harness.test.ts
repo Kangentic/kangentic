@@ -18,7 +18,7 @@ import {
   applyMachineTranslation, applyOutcomes, hasReviewMark, REVIEW_FLAG, selectEntryIds, sharedTranslations,
 } from '../../scripts/i18n/catalogs.mjs';
 import { createNeighbourFinder, findHint, neighbourMessages, removedEntries } from '../../scripts/i18n/context.mjs';
-import { readReplies, requestItem } from '../../scripts/i18n/prompt.mjs';
+import { readReplies, requestItem, systemPrompt } from '../../scripts/i18n/prompt.mjs';
 import { translateEntries } from '../../scripts/i18n/translate-catalog.mjs';
 import { parseArgs as parseTranslateArgs } from '../../scripts/i18n/translate.mjs';
 import { claudeArgs, claudeEnv } from '../../scripts/i18n/engines/claude.mjs';
@@ -653,6 +653,12 @@ describe('the pipeline', () => {
     expect(item.englishFor).toEqual({ few: '{1} tasks', many: '{1} tasks' });
     expect(item.legend).toEqual({ '{1}': 'the number' });
     expect(item.context).toBe('board');
+  });
+
+  it('names one form of address only for the languages that mixed two', () => {
+    expect(systemPrompt('de')).toContain('Address the user with the formal "Sie", never "du". Do not add');
+    expect(systemPrompt('es')).toContain('Address the user with the informal "tú", never "usted". Do not add');
+    expect(systemPrompt('fr')).not.toContain('Address the user with');
   });
 
   it('refuses a reply that is not the reply shape', () => {
