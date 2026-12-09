@@ -273,6 +273,11 @@ export interface WindowStoreState {
   /** Reverse of `parkWindow`: back into `order`, raised, focused. No-op for a
    *  window that is not parked. */
   unparkWindow: (id: string) => void;
+  /** Push a born-parked window's `guestPendingUntil` out to `until`, for an
+   *  agent open that lands in it while its first guest is gone or still booting.
+   *  Never shortens a grace, and leaves a window with no grace (one the user
+   *  closed and parked) alone, so only a window an agent opened can gain one. */
+  extendGuestGrace: (id: string, until: number) => void;
   /** Clear `retainedProjectId` from every window retained for `projectId`,
    *  and nothing else. Called when that project comes back, after
    *  `applyWorkspace` has adopted what its blob names; what is left is a parked
@@ -589,6 +594,14 @@ export function windowStoreInitializer(
           focusedWindowId: id,
           zCounter,
         };
+      });
+    },
+
+    extendGuestGrace: (id, until) => {
+      set((current) => {
+        const target = current.windows[id];
+        if (!target?.parked || target.guestPendingUntil === undefined || target.guestPendingUntil >= until) return current;
+        return { windows: { ...current.windows, [id]: { ...target, guestPendingUntil: until } } };
       });
     },
 

@@ -68,6 +68,22 @@ function findBoardTask(taskId: string): Task | undefined {
     ?? board.archivedTasks.find((candidate) => candidate.id === taskId);
 }
 
+/**
+ * An open that lands in a window already born parked starts a new guest there,
+ * and the grace its birth gave ran from the FIRST open. Without a fresh one the
+ * reaper can drop the window while this guest is still booting, and main answers
+ * `pane-open-timeout` for a page that was loading fine.
+ */
+function renewParkedGuestGrace(taskId: string): void {
+  const store = useWindowStore.getState();
+  const graceEnd = Date.now() + PARKED_GUEST_GRACE_MS;
+  for (const candidate of Object.values(store.windows)) {
+    if (candidate.kind === 'task-detail' && candidate.anchor === taskId) {
+      store.extendGuestGrace(candidate.id, graceEnd);
+    }
+  }
+}
+
 /** Give the pane a host if it needs one. False when the board has not got the task yet. */
 function hostPane(projectId: string, taskId: string): boolean {
   const action = resolvePaneOpenAction({
@@ -134,6 +150,8 @@ export function useBrowserPaneRequestBridge(): void {
       // mounted on its empty state has no reason to refetch on its own, so nudge
       // it; this is a refetch, never a remount.
       session.refreshBrowserUrl(taskId);
+
+      renewParkedGuestGrace(taskId);
 
       // A repeat push replaces any wait already running for this task.
       boardWaits.get(taskId)?.();

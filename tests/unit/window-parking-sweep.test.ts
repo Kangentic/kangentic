@@ -89,6 +89,44 @@ describe('sweepHiddenPanes', () => {
   });
 });
 
+describe('a second agent open into a window already born parked', () => {
+  it('renews the grace, so the reaper keeps the window while the new guest boots', () => {
+    const id = openParked(NOW + 500);
+
+    // The reopen lands after the first grace ran out, with no guest up yet.
+    useWindowStore.getState().extendGuestGrace(id, NOW + 12_000);
+
+    expect(sweepHiddenPanes(NOW + 501)).toBe(NOW + 12_000);
+    expect(useWindowStore.getState().windows[id]).toBeDefined();
+  });
+
+  it('never shortens a grace that is still longer', () => {
+    const id = openParked(NOW + 5_000);
+
+    useWindowStore.getState().extendGuestGrace(id, NOW + 1_000);
+
+    expect(useWindowStore.getState().windows[id].guestPendingUntil).toBe(NOW + 5_000);
+  });
+
+  it('leaves a parked window with no grace alone, so a user close still drops it', () => {
+    const id = openParked();
+
+    useWindowStore.getState().extendGuestGrace(id, NOW + 12_000);
+    sweepHiddenPanes(NOW);
+
+    expect(useWindowStore.getState().windows[id]).toBeUndefined();
+  });
+
+  it('drops the window once the renewed grace passes with no guest', () => {
+    const id = openParked(NOW + 500);
+    useWindowStore.getState().extendGuestGrace(id, NOW + 12_000);
+
+    expect(sweepHiddenPanes(NOW + 12_001)).toBeNull();
+
+    expect(useWindowStore.getState().windows[id]).toBeUndefined();
+  });
+});
+
 describe('monitorMountsDetail on the Workflows page layer', () => {
   let unmountWorkflowsLayer: (() => void) | null = null;
 
