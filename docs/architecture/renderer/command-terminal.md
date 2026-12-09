@@ -840,7 +840,8 @@ shares the summarize rate limit (`autoNameRateLimitPerHour`) with the task namer
 when it cannot name, skips the synthetic PTY-activity prompt,
 and writes through `setCommandTerminalLabel`, which emits `session-changed` once. The window title,
 the Monitor row, the phone's list and its push alerts all read the name from the registry row
-through `commandTerminalDisplayName`, falling back to "Command Terminal N".
+through `commandTerminalDisplayName`, falling back to "Command Terminal N". That title is a shared
+descriptor each reader shows in its own language, so the quoted form here is its English text.
 
 Naming needs an agent whose prompt event carries the prompt's text, and most hooks report only that
 a prompt was submitted. Two agents report it: Claude Code, because a Command Terminal's start passes
