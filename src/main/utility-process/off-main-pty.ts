@@ -73,8 +73,8 @@ export async function spawnOffMainPty(file: string, args: string[] | string, req
   const nodePty = await import('node-pty');
   const pty = nodePty.spawn(file, args, options);
   // node-pty leaves its ConPTY input's 'error' unheard, and here that is an
-  // uncaught exception in main (Sentry DESKTOP-77). A probe whose write was
-  // refused times out or reads the PTY's exit, which tells its caller.
+  // uncaught exception in main (Sentry DESKTOP-77). A refused write costs only
+  // this one probe its input, which is no reason to end the app.
   guardConsoleInput(pty, () => undefined);
   return pty;
 }

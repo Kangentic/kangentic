@@ -1286,6 +1286,31 @@ describe('the pty host relays what it handled', { timeout: 30_000 }, () => {
     await expectMainReportsRelay(event);
   });
 
+  it('relays console_input_write when a live PTY\'s console input refuses a write, and main reports the EAGAIN', async () => {
+    // node-pty's ConPTY input is a net.Socket with no 'error' listener of its own
+    // (microsoft/node-pty#942). Unheard, this emit ended the host (Sentry DESKTOP-77).
+    const inSocket = Object.assign(new EventEmitter(), { writable: true, destroyed: false, write: () => true });
+    const shell = createExitablePty(4242);
+    (shell.pty as unknown as { _agent: { inSocket: EventEmitter } })._agent = { inSocket };
+    const { core, events } = await startCore(async () => ({
+      listProcesses: async () => [],
+      identityOf: () => null,
+      terminate: () => false,
+      pinRoot: () => ({ startedAtMs: Date.now(), readExitedAtMs: () => null, release: () => undefined }),
+    }), shell);
+    await core.spawn({ ...hostSpawnParams('session-1'), ptyId: 1 });
+
+    const thrown = Object.assign(
+      new Error(`EAGAIN: resource temporarily unavailable, write '${USER_TEXT}'`),
+      { code: 'EAGAIN', errno: -4088, syscall: 'write' },
+    );
+    expect(() => inSocket.emit('error', thrown)).not.toThrow();
+
+    // EAGAIN is not an expected failure, so main sends it rather than skipping it.
+    const event = await expectRelayedOnce(events, 'console_input_write', thrown);
+    await expectMainReportsRelay(event);
+  });
+
   it('relays task_tree_probe when a probe\'s process scan fails in the host, and answers failed', async () => {
     const { PtyHostCore } = await import('../../src/main/pty/host/pty-host-core');
     const events: PtyHostEvent[] = [];
