@@ -13,6 +13,12 @@
  * transcript whole. The same bytes through `write()` never arrived, and Claude
  * was still running 15 s later.
  *
+ * The same pipe needs an 'error' listener from the spawn on (`guardConsoleInput`).
+ * node-pty attaches none to it (microsoft/node-pty#942), and a write the console
+ * can no longer take fails later as an 'error' event there (EAGAIN after a kill,
+ * microsoft/node-pty#976). Unheard, Node throws it as an uncaught exception, which
+ * ended the pty host and every terminal it held (Sentry DESKTOP-77).
+ *
  * These are private node-pty fields. `tests/unit/exited-console-input.test.ts`
  * pins them against the installed package, so an upgrade that renames them
  * fails there instead of silently writing nowhere.
@@ -42,8 +48,9 @@ export function writeToExitedConsole(pty: unknown, steps: readonly ExitSequenceS
   const input = (pty as ConptyTerminalInternals | null)?._agent?.inSocket;
   if (!input || input.destroyed === true || input.writable === false) return false;
   // A write the console can no longer take fails later, as an 'error' event on
-  // this socket, and node-pty attaches no listener to it. Unheard, that event
-  // would throw in the pty host and end every PTY it holds.
+  // this socket. The host's spawn-time listener (`guardConsoleInput`) hears it
+  // and drops it for an exited PTY. This one is for a PTY that got none, since
+  // unheard, that event would throw in the pty host and end every PTY it holds.
   if (typeof input.on === 'function' && (input.listenerCount?.('error') ?? 0) === 0) {
     input.on('error', () => {
       // Best-effort ask: the grace and the terminate that follow still run.
@@ -62,6 +69,19 @@ export function writeToExitedConsole(pty: unknown, steps: readonly ExitSequenceS
   }
   if (firstPause >= 0) writeExitSteps((data) => input.write(data), steps.slice(firstPause));
   return true;
+}
+
+/**
+ * Hears every 'error' a ConPTY's input pipe raises for as long as it lives, and
+ * hands each to `onError`. Call it once, right after the spawn. The caller
+ * decides by the PTY's state: after a kill or an exit a refused write is the
+ * expected outcome, and on a live PTY it means input was lost. A no-op where
+ * there is no such pipe (POSIX, where node-pty has no `_agent`) or it is gone.
+ */
+export function guardConsoleInput(pty: unknown, onError: (error: Error) => void): void {
+  const input = (pty as ConptyTerminalInternals | null)?._agent?.inSocket;
+  if (!input || input.destroyed === true || typeof input.on !== 'function') return;
+  input.on('error', onError);
 }
 
 /**

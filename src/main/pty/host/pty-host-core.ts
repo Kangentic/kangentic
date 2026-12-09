@@ -56,7 +56,7 @@ import {
   retryWindowMs,
   type RootPidOutcome,
 } from './root-pid-gate';
-import { releaseConsoleInput, writeToExitedConsole } from '../spawn/exited-console-input';
+import { guardConsoleInput, releaseConsoleInput, writeToExitedConsole } from '../spawn/exited-console-input';
 import { traceTerminal } from '../terminal-trace';
 import { launchesOwnBinary } from './host-exec';
 import { LocalSpawnService, type HostSpawnService, type SpawnServiceHooks } from './host-spawn-service';
@@ -588,6 +588,8 @@ export class PtyHostCore {
    * set the pid at the spawn, otherwise once it has (`root-pid-gate.ts`).
    */
   private answerOnPid(entry: PtyEntry, attempt: GatedSpawnAttempt): PtyHostSpawnResult | Promise<PtyHostSpawnResult> {
+    // Every attempt's PTY, a retry's included, gets its own input listener.
+    this.guardInput(entry, entry.pty);
     // Holds the PTY's events while the answer waits for node-pty to set the
     // pid (Windows). Null when it was set at the spawn.
     const pidGate = entry.pty.pid > 0
@@ -1424,6 +1426,7 @@ export class PtyHostCore {
     const { ptyId } = params;
     const raw: RawPtyEntry = { pty: rawPty, killed: false, exited: false, spawnedAtMs, rootPin: null, rootStartedAtMs: null };
     this.rawPtys.set(ptyId, raw);
+    this.guardInput(raw, rawPty);
     // Answered once node-pty has set the pid, as a session spawn is (`spawn`).
     const pidGate = rawPty.pid > 0 ? null : new RootPidGate(rawPty);
     subscribeThroughGate(
@@ -1461,6 +1464,21 @@ export class PtyHostCore {
   }
 
   // --- Internals ------------------------------------------------------------
+
+  /**
+   * Hear the late write errors of a PTY's console input (Windows), which node-pty
+   * leaves unheard. Unheard, one throws as an uncaught exception and ends this
+   * host with every terminal it holds (Sentry DESKTOP-77). After a kill or an
+   * exit, or on an attempt a retry replaced, the console is gone and a refused
+   * write is the expected outcome (microsoft/node-pty#976), as is a write during a
+   * quit. On a live PTY, typed or queued input was lost, so main hears of it once.
+   */
+  private guardInput(holder: RawPtyEntry, pty: nodePty.IPty): void {
+    guardConsoleInput(pty, (error) => {
+      if (holder.killed || holder.exited || holder.pty !== pty || this.shuttingDown) return;
+      this.handledErrors.report('console_input_write', error);
+    });
+  }
 
   /** Run `action` on a raw PTY. False when `ptyId` is not a raw PTY. */
   private withRawPty(ptyId: number, action: (rawPty: nodePty.IPty) => void): boolean {
