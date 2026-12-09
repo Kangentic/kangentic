@@ -9,6 +9,8 @@ import { addNote, canAddNote, canSend, clearPending, removeNote, type ArtifactNo
 interface ArtifactNotesPanelProps {
   /** The open artifact's name, which the field's placeholder names. */
   artifactName: string;
+  /** The Design agent's name when notes go to its session, else null for the task's own agent. */
+  designAgentName: string | null;
   draft: ArtifactNotesDraft;
   onDraft: (draft: ArtifactNotesDraft) => void;
   /** The version on screen, which a new note is written on. */
@@ -26,7 +28,7 @@ interface ArtifactNotesPanelProps {
  * last. Four rows show, then the list scrolls, newest at the bottom. A row's
  * click moves the canvas to its mark.
  */
-export function ArtifactNotesPanel({ artifactName, draft, onDraft, shown, onGlide, onSend }: ArtifactNotesPanelProps) {
+export function ArtifactNotesPanel({ artifactName, designAgentName, draft, onDraft, shown, onGlide, onSend }: ArtifactNotesPanelProps) {
   const { t } = useLingui();
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
@@ -159,7 +161,7 @@ export function ArtifactNotesPanel({ artifactName, draft, onDraft, shown, onGlid
           value={text}
           onChange={(event: ChangeEvent<HTMLTextAreaElement>) => setText(event.target.value)}
           onKeyDown={handleKeyDown}
-          placeholder={t`Message the agent about ${artifactName}`}
+          placeholder={designAgentName ? t`Message ${designAgentName} about ${artifactName}` : t`Message the agent about ${artifactName}`}
           aria-label={t`Note on ${artifactName}`}
           data-testid="artifact-notes-input"
           className="min-w-0 flex-1 resize-none bg-transparent py-[3px] text-xs leading-5 text-fg placeholder:text-fg-faint outline-none"

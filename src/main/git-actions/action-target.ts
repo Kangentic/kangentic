@@ -101,7 +101,9 @@ export function assertTargetUsable(resolved: ResolvedGitTarget, work: Pick<GitWo
 export function assertTargetReady(context: IpcContext, resolved: ResolvedGitTarget, work: GitWorkDetail): void {
   assertTargetUsable(resolved, work);
   const busy = context.sessionManager.listSessions().some((session) => {
-    if (session.status !== 'running' || session.workflowId) return false;
+    // A Design agent (#1370) writes its pages to the artifact store, not the checkout, and no
+    // one sees its turn: it never holds a commit.
+    if (session.status !== 'running' || session.workflowId || session.designAgentFor) return false;
     const folder = context.sessionManager.getSessionCommandCwd(session.id) ?? session.cwd;
     return Boolean(folder)
       && isSameDirectory(folder, resolved.directory)

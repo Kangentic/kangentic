@@ -21,7 +21,7 @@ import { validateRelayUrl } from '../../shared/mobile-bridge/relay';
 import { englishText } from '../../shared/i18n/english';
 import { translateText } from '../i18n/main-i18n';
 import { commandTerminalDisplayName } from '../../shared/command-terminal/command-terminal-name';
-import { isCommandTerminalSession, isShellPaneSession, isWorkflowAgentSession } from '../../shared/sessions/session-owner';
+import { isCommandTerminalSession, isDesignAgentSession, isShellPaneSession, isWorkflowAgentSession } from '../../shared/sessions/session-owner';
 import type { MobileAccessLevel, MobileBridgeStatus, MobileBridgeTransportState, MobileDeviceConnectionState } from '../../shared/types';
 import { capabilitiesForLevel, levelForCapabilities, sameVerbSet } from '../../shared/mobile-bridge/mobile-permission-levels';
 import { sendEvent } from './handlers/send-event';
@@ -349,8 +349,8 @@ export class MobileBridgeService extends EventEmitter {
         // Workflows view, which a phone has no screen for, and it raises no
         // desktop notification either.
         if (liveSession && isWorkflowAgentSession(liveSession)) return null;
-        // A phone never sees a shell pane (#1302).
-        if (liveSession && isShellPaneSession(liveSession)) return null;
+        // A phone never sees a shell pane (#1302) or a Design agent (#1370).
+        if (liveSession && (isShellPaneSession(liveSession) || isDesignAgentSession(liveSession))) return null;
         if (liveSession && isCommandTerminalSession(liveSession)) {
           return {
             projectId,

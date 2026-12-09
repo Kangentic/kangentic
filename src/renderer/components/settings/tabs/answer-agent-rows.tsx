@@ -36,6 +36,12 @@ export interface AnswerAgentRowsProps {
   settingIds: { agent: string; model: string; effort: string };
   /** The prefix of the three controls' test ids (`<prefix>-agent`, `-model`, `-effort`). */
   testIdPrefix: string;
+  /**
+   * What an unset Agent means, for a choice where unset is a real answer (the Design agent:
+   * the task's own agent). Given, the Agent row shows it as its placeholder and can be
+   * cleared back to it. Absent, the row asks for a choice and cannot be cleared.
+   */
+  unsetLabel?: string;
 }
 
 /**
@@ -54,7 +60,7 @@ export interface AnswerAgentRowsProps {
  * where the run takes a model, are both required: nothing spends on an agent
  * nobody chose, and there is no project fallback.
  */
-export function AnswerAgentRows({ choice, capability = 'answer', capableAgents, onChange, settingIds, testIdPrefix }: AnswerAgentRowsProps) {
+export function AnswerAgentRows({ choice, capability = 'answer', capableAgents, onChange, settingIds, testIdPrefix, unsetLabel }: AnswerAgentRowsProps) {
   const { t } = useLingui();
   // The chosen agent: the configured one when it is installed and capable (the
   // caller's `capableAgents`), so a choice the picker cannot offer reads as
@@ -99,9 +105,9 @@ export function AnswerAgentRows({ choice, capability = 'answer', capableAgents, 
           // than carrying a flag the new agent will reject.
           onChange={(next) => onChange({ agent: next === '' ? null : next, model: null, effort: null })}
           options={capableAgents.map((agent) => ({ value: agent.name, label: agent.displayName }))}
-          placeholder={t`Choose an agent`}
+          placeholder={unsetLabel ?? t`Choose an agent`}
           placeholderVariant="muted"
-          allowClear={false}
+          allowClear={unsetLabel !== undefined}
           testId={`${testIdPrefix}-agent`}
         />
       </CardRow>

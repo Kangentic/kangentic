@@ -5,6 +5,8 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import { useSessionStore } from '../../../stores/session-store';
 import { ArtifactImportCanceled, localArtifactsKey, useLocalArtifactsStore } from '../../../stores/local-artifacts-store';
 import { useConfigStore, shownTheme } from '../../../stores/config-store';
+import { designAgentChoice } from '../../../../shared/design-agent-choice';
+import { agentShortName } from '../../../utils/agent-display-name';
 import { useToastStore } from '../../../stores/toast-store';
 import { formatComboSegments } from '../../../utils/keybindings';
 import { MODIFIED_CLICK_COMBO, PLAIN_CLICK_COMBO } from '../../../utils/link-open';
@@ -588,6 +590,8 @@ function ArtifactDetail({ task, projectId, artifact, showing, theme, building, i
   const [picked, setPicked] = useState<ViewerVersionRef | null>(null);
   const [pendingDelete, setPendingDelete] = useState<ArtifactDeleteRequest | null>(null);
   const shown = shownVersion(artifact, picked);
+  // Notes go to the Design agent's own session when one is set, so the field names it.
+  const designAgent = useConfigStore((state) => designAgentChoice(state.config.artifacts).agent);
   const latest = latestVersion(artifact);
   // The view's first place, read once per artifact: later saves of the place must not re-show it.
   const [firstView] = useState(initialView);
@@ -794,6 +798,7 @@ function ArtifactDetail({ task, projectId, artifact, showing, theme, building, i
       {shown !== null && (
         <ArtifactNotesPanel
           artifactName={artifact.name}
+          designAgentName={designAgent ? agentShortName(designAgent) : null}
           draft={draft}
           onDraft={setDraft}
           shown={shown}

@@ -1098,6 +1098,10 @@ msgstr "Usuń zadanie"
 msgid "Describe the task for the agent..."
 msgstr "Opisz zadanie dla agenta..."
 
+#: src/renderer/hooks/useProjectRelocation.tsx
+msgid "Design agent"
+msgstr ""
+
 #: src/renderer/hooks/useDictation.ts
 #, fuzzy
 msgid "Dictation could not start: {reason}"

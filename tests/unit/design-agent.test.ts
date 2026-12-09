@@ -1,0 +1,378 @@
+/**
+ * The Design agent (src/main/artifacts/design-agent.ts): a hidden transient agent session
+ * that receives notes from the Artifacts view. These tests run the real module against a
+ * fake session manager and mocked launch helpers, and pin what a start hands to the spawn,
+ * the reuse and single-flight rules, the Done refusal, and every way an end settles.
+ *
+ * The module keeps module-level maps, so each test resets the module registry and imports
+ * a fresh copy.
+ */
+
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Session, SpawnSessionInput } from '../../src/shared/types';
+
+const mocks = vi.hoisted(() => ({
+  agentGet: vi.fn(),
+  resolveSpawnCli: vi.fn(),
+  buildSessionEnv: vi.fn(),
+  pullHostFilesFor: vi.fn(),
+  pushHostFilesForSpawn: vi.fn(),
+  resolveShimLaunch: vi.fn(),
+  getProjectRepos: vi.fn(),
+  awaitQueuedSessionStart: vi.fn(),
+  resolveFreshAgentSessionId: vi.fn(),
+  reportPreflightFailure: vi.fn(),
+  releaseCommandHold: vi.fn(),
+}));
+
+vi.mock('../../src/main/agent/agent-registry', () => ({ agentRegistry: { get: mocks.agentGet } }));
+vi.mock('../../src/main/agent/shared/shim-launch', () => ({ resolveShimLaunch: mocks.resolveShimLaunch }));
+vi.mock('../../src/main/agent/shared/cli-target', () => ({
+  shellForTarget: () => null,
+  toStoredCliTarget: () => null,
+}));
+vi.mock('../../src/main/agent/shared/fresh-agent-session-id', () => ({ resolveFreshAgentSessionId: mocks.resolveFreshAgentSessionId }));
+vi.mock('../../src/main/browser/browser-automation-config', () => ({ resolveBrowserAutomationConfig: () => ({ enabled: false }) }));
+vi.mock('../../src/main/accounts/account-service', () => ({ resolveSpawnAccount: async () => null }));
+vi.mock('../../src/main/accounts/account-env', () => ({ buildSessionEnv: mocks.buildSessionEnv }));
+vi.mock('../../src/main/remote/remote-launch', () => ({ resolveSpawnCli: mocks.resolveSpawnCli }));
+vi.mock('../../src/main/remote/host-file-sync', () => ({
+  pullHostFilesFor: mocks.pullHostFilesFor,
+  pushHostFilesForSpawn: mocks.pushHostFilesForSpawn,
+}));
+vi.mock('../../src/main/pty/lifecycle/adapter-lifecycle', () => ({ releaseCommandHold: mocks.releaseCommandHold }));
+vi.mock('../../src/main/pty/agent-launch-report', () => ({ reportPreflightFailure: mocks.reportPreflightFailure }));
+vi.mock('../../src/main/pty/lifecycle/agent-output-tracker', () => ({ AGENT_READY_CEILING_MS: 15_000 }));
+vi.mock('../../src/main/automations/turn-end/agent-message-delivery', () => ({
+  awaitQueuedSessionStart: mocks.awaitQueuedSessionStart,
+  OPENING_INPUT_WAIT_MS: 20_000,
+}));
+vi.mock('../../src/main/ipc/helpers/project-repos', () => ({ getProjectRepos: mocks.getProjectRepos }));
+
+type DesignAgentModule = typeof import('../../src/main/artifacts/design-agent');
+type Context = Parameters<DesignAgentModule['designAgentSessionFor']>[0];
+
+interface TaskRow {
+  id: string;
+  swimlane_id: string;
+  worktree_path: string | null;
+}
+
+const PROJECT_ID = 'project-1';
+const MCP_TOKEN = 'mcp-token';
+
+let projectRoot: string;
+let sessions: Map<string, Session>;
+let spawnInputs: SpawnSessionInput[];
+let spawnStatus: Session['status'];
+let tasks: Map<string, TaskRow>;
+let laneRoles: Map<string, string>;
+let designAgentConfig: { agent: string | null; permissionMode: string | null } | undefined;
+
+const kill = vi.fn();
+const awaitExit = vi.fn();
+const remove = vi.fn();
+const awaitAgentReady = vi.fn();
+const awaitInputReady = vi.fn();
+const listSessions = vi.fn();
+const buildCommand = vi.fn();
+
+function makeContext(): Context {
+  const sessionManager = {
+    getShell: async () => 'bash',
+    spawn: vi.fn(async (input: SpawnSessionInput) => {
+      spawnInputs.push(input);
+      const session = {
+        id: input.id,
+        taskId: input.taskId,
+        projectId: input.projectId,
+        designAgentFor: input.designAgentFor,
+        status: spawnStatus,
+      } as Session;
+      sessions.set(input.id, session);
+      return session;
+    }),
+    getSession: (sessionId: string) => sessions.get(sessionId),
+    listSessions,
+    kill,
+    awaitExit,
+    remove,
+    awaitAgentReady,
+    awaitInputReady,
+  };
+  return {
+    projectRepo: {
+      getById: (projectId: string) => (projectId.startsWith('project-') ? { id: projectId, path: projectRoot, remote: null } : undefined),
+    },
+    configManager: {
+      getEffectiveConfig: () => ({
+        artifacts: designAgentConfig ? { designAgent: designAgentConfig } : {},
+        mcpServer: { enabled: true },
+        agent: { cliPaths: {} },
+        browserAutomation: {},
+      }),
+    },
+    mcpServerHandle: {
+      urlForProject: (projectId: string) => `http://127.0.0.1:5555/mcp/${projectId}`,
+      token: MCP_TOKEN,
+    },
+    sessionManager,
+  } as unknown as Context;
+}
+
+function addTask(taskId: string, worktreePath: string | null = null, laneRole = 'todo'): void {
+  tasks.set(taskId, { id: taskId, swimlane_id: `lane-${taskId}`, worktree_path: worktreePath });
+  laneRoles.set(`lane-${taskId}`, laneRole);
+}
+
+function addStaleRow(sessionId: string, taskId: string, status: Session['status']): void {
+  sessions.set(sessionId, { id: sessionId, taskId: 'old-design-task', projectId: PROJECT_ID, designAgentFor: taskId, status } as Session);
+}
+
+async function freshModule(): Promise<DesignAgentModule> {
+  vi.resetModules();
+  return import('../../src/main/artifacts/design-agent');
+}
+
+beforeEach(() => {
+  projectRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'design-agent-test-'));
+  sessions = new Map();
+  spawnInputs = [];
+  spawnStatus = 'running';
+  tasks = new Map();
+  laneRoles = new Map();
+  designAgentConfig = { agent: 'claude', permissionMode: null };
+
+  for (const mock of [kill, awaitExit, remove, awaitAgentReady, awaitInputReady, listSessions, buildCommand]) mock.mockReset();
+  for (const mock of Object.values(mocks)) mock.mockReset();
+
+  listSessions.mockImplementation(() => [...sessions.values()]);
+  kill.mockImplementation(() => undefined);
+  awaitExit.mockResolvedValue(undefined);
+  remove.mockImplementation((sessionId: string) => { sessions.delete(sessionId); });
+  awaitAgentReady.mockResolvedValue(undefined);
+  awaitInputReady.mockResolvedValue(undefined);
+  buildCommand.mockReturnValue('claude --fake');
+
+  mocks.agentGet.mockReturnValue({
+    name: 'claude',
+    displayName: 'Claude',
+    permissions: [{ mode: 'bypassPermissions' }, { mode: 'acceptEdits' }],
+    defaultPermission: 'default',
+    supportsCallerSessionId: true,
+    ensureTrust: async () => undefined,
+    buildCommand,
+  });
+  mocks.resolveSpawnCli.mockResolvedValue({ cliPath: '/bin/claude', cliTarget: null, remoteLaunch: null, version: '1.0.0' });
+  mocks.buildSessionEnv.mockReturnValue(null);
+  mocks.pullHostFilesFor.mockResolvedValue(null);
+  mocks.pushHostFilesForSpawn.mockResolvedValue(undefined);
+  mocks.resolveShimLaunch.mockResolvedValue({ agentPath: '/bin/claude' });
+  mocks.resolveFreshAgentSessionId.mockResolvedValue(null);
+  mocks.awaitQueuedSessionStart.mockResolvedValue(true);
+  mocks.getProjectRepos.mockReturnValue({
+    tasks: { getById: (taskId: string) => tasks.get(taskId) },
+    swimlanes: { getById: (laneId: string) => (laneRoles.has(laneId) ? { id: laneId, role: laneRoles.get(laneId) } : undefined) },
+  });
+});
+
+afterEach(() => {
+  fs.rmSync(projectRoot, { recursive: true, force: true });
+});
+
+describe('designAgentSessionFor', () => {
+  it('answers null and spawns nothing when no Design agent is set', async () => {
+    designAgentConfig = undefined;
+    addTask('task-none');
+    const { designAgentSessionFor } = await freshModule();
+
+    const sessionId = await designAgentSessionFor(makeContext(), PROJECT_ID, 'task-none');
+
+    expect(sessionId).toBeNull();
+    expect(spawnInputs).toHaveLength(0);
+    expect(mocks.resolveSpawnCli).not.toHaveBeenCalled();
+  });
+
+  it('starts a transient session in the task worktree under a made-up task id', async () => {
+    addTask('task-wt', '/work/trees/task-wt');
+    designAgentConfig = { agent: 'claude', permissionMode: 'acceptEdits' };
+    const { designAgentSessionFor } = await freshModule();
+
+    const sessionId = await designAgentSessionFor(makeContext(), PROJECT_ID, 'task-wt');
+
+    expect(spawnInputs).toHaveLength(1);
+    const input = spawnInputs[0];
+    expect(sessionId).toBe(input.id);
+    expect(input.transient).toBe(true);
+    expect(input.processTag).toBe('task-wt');
+    expect(input.designAgentFor).toBe('task-wt');
+    expect(input.taskId).not.toBe('task-wt');
+    expect(input.taskId).toBeTruthy();
+    expect(input.permissionMode).toBe('acceptEdits');
+    expect(input.cwd).toBe('/work/trees/task-wt');
+    expect(input.openingPrompt).toBe('none');
+
+    expect(buildCommand).toHaveBeenCalledTimes(1);
+    const options = buildCommand.mock.calls[0][0] as Record<string, unknown>;
+    expect(options.taskProcessTag).toBe('task-wt');
+    expect(options.ptySessionId).toBe(input.id);
+    expect(options.mcpServerEnabled).toBe(true);
+    expect(options.taskId).toBe(input.taskId);
+    expect(options.cwd).toBe('/work/trees/task-wt');
+  });
+
+  it('falls back to the default permission mode and the project root without a worktree', async () => {
+    addTask('task-root', null);
+    const { designAgentSessionFor } = await freshModule();
+
+    await designAgentSessionFor(makeContext(), PROJECT_ID, 'task-root');
+
+    expect(spawnInputs[0].cwd).toBe(projectRoot);
+    expect(spawnInputs[0].permissionMode).toBe('bypassPermissions');
+  });
+
+  it('reuses a live session on a second call', async () => {
+    addTask('task-reuse');
+    const { designAgentSessionFor } = await freshModule();
+    const context = makeContext();
+
+    const first = await designAgentSessionFor(context, PROJECT_ID, 'task-reuse');
+    const second = await designAgentSessionFor(context, PROJECT_ID, 'task-reuse');
+
+    expect(second).toBe(first);
+    expect(spawnInputs).toHaveLength(1);
+  });
+
+  it('shares one start between concurrent calls', async () => {
+    addTask('task-concurrent');
+    const { designAgentSessionFor } = await freshModule();
+    const context = makeContext();
+
+    const [first, second] = await Promise.all([
+      designAgentSessionFor(context, PROJECT_ID, 'task-concurrent'),
+      designAgentSessionFor(context, PROJECT_ID, 'task-concurrent'),
+    ]);
+
+    expect(spawnInputs).toHaveLength(1);
+    expect(first).toBe(second);
+    expect(first).toBe(spawnInputs[0].id);
+  });
+
+  it('refuses a task in a done lane and spawns nothing', async () => {
+    addTask('task-done', null, 'done');
+    const { designAgentSessionFor } = await freshModule();
+
+    await expect(designAgentSessionFor(makeContext(), PROJECT_ID, 'task-done')).rejects.toMatchObject({
+      name: 'RefusalError',
+      message: expect.stringContaining('done'),
+    });
+    expect(spawnInputs).toHaveLength(0);
+  });
+
+  it('replaces an exited earlier row with a new start', async () => {
+    addTask('task-stale');
+    addStaleRow('stale-session', 'task-stale', 'exited');
+    const { designAgentSessionFor } = await freshModule();
+
+    const sessionId = await designAgentSessionFor(makeContext(), PROJECT_ID, 'task-stale');
+
+    expect(spawnInputs).toHaveLength(1);
+    expect(sessionId).toBe(spawnInputs[0].id);
+    expect(sessionId).not.toBe('stale-session');
+    expect(kill).toHaveBeenCalledWith('stale-session');
+    expect(remove).toHaveBeenCalledWith('stale-session');
+    expect(sessions.has('stale-session')).toBe(false);
+  });
+});
+
+describe('endDesignAgentFor', () => {
+  it('kills, awaits the exit of, and removes a started session', async () => {
+    addTask('task-end');
+    const { designAgentSessionFor, endDesignAgentFor } = await freshModule();
+    const context = makeContext();
+    const sessionId = await designAgentSessionFor(context, PROJECT_ID, 'task-end');
+    kill.mockClear();
+    awaitExit.mockClear();
+    remove.mockClear();
+
+    await endDesignAgentFor(context, 'task-end');
+
+    expect(kill).toHaveBeenCalledWith(sessionId);
+    expect(awaitExit).toHaveBeenCalledWith(sessionId);
+    expect(remove).toHaveBeenCalledWith(sessionId);
+    expect(sessions.has(sessionId as string)).toBe(false);
+  });
+
+  it('does nothing and reads no session list for a task never started in this run', async () => {
+    const { endDesignAgentFor } = await freshModule();
+
+    await endDesignAgentFor(makeContext(), 'task-unknown');
+
+    expect(listSessions).not.toHaveBeenCalled();
+    expect(kill).not.toHaveBeenCalled();
+  });
+
+  it('aborts a start still waiting for the agent input and ends the session it started', async () => {
+    addTask('task-abort-input');
+    awaitInputReady.mockImplementation(() => new Promise<void>(() => undefined));
+    const { designAgentSessionFor, endDesignAgentFor } = await freshModule();
+    const context = makeContext();
+
+    const pending = designAgentSessionFor(context, PROJECT_ID, 'task-abort-input');
+    const settled = pending.then(() => 'resolved', (error: unknown) => error);
+    await vi.waitFor(() => expect(awaitInputReady).toHaveBeenCalled());
+    const startedId = spawnInputs[0].id;
+
+    await endDesignAgentFor(context, 'task-abort-input');
+
+    expect(await settled).toMatchObject({ name: 'RefusalError' });
+    expect(kill).toHaveBeenCalledWith(startedId);
+    expect(remove).toHaveBeenCalledWith(startedId);
+    expect(sessions.has(startedId)).toBe(false);
+  });
+
+  it('aborts a start still queued for a slot and ends the session it started', async () => {
+    addTask('task-abort-queue');
+    spawnStatus = 'queued';
+    mocks.awaitQueuedSessionStart.mockImplementation(
+      (_context: unknown, _sessionId: string, signal?: AbortSignal) => new Promise<boolean>((resolve) => {
+        signal?.addEventListener('abort', () => resolve(false), { once: true });
+      }),
+    );
+    const { designAgentSessionFor, endDesignAgentFor } = await freshModule();
+    const context = makeContext();
+
+    const settled = designAgentSessionFor(context, PROJECT_ID, 'task-abort-queue').then(() => 'resolved', (error: unknown) => error);
+    await vi.waitFor(() => expect(mocks.awaitQueuedSessionStart).toHaveBeenCalled());
+    const startedId = spawnInputs[0].id;
+
+    await endDesignAgentFor(context, 'task-abort-queue');
+
+    expect(await settled).toMatchObject({ name: 'RefusalError' });
+    expect(awaitAgentReady).not.toHaveBeenCalled();
+    expect(kill).toHaveBeenCalledWith(startedId);
+    expect(sessions.has(startedId)).toBe(false);
+  });
+});
+
+describe('endDesignAgentsOfProject', () => {
+  it('ends only the agents of that project tasks', async () => {
+    addTask('task-p1');
+    addTask('task-p2');
+    const { designAgentSessionFor, endDesignAgentsOfProject } = await freshModule();
+    const context = makeContext();
+    const firstProjectSession = await designAgentSessionFor(context, 'project-1', 'task-p1');
+    const secondProjectSession = await designAgentSessionFor(context, 'project-2', 'task-p2');
+    kill.mockClear();
+
+    await endDesignAgentsOfProject(context, 'project-1');
+
+    expect(kill).toHaveBeenCalledTimes(1);
+    expect(kill).toHaveBeenCalledWith(firstProjectSession);
+    expect(sessions.has(firstProjectSession as string)).toBe(false);
+    expect(sessions.has(secondProjectSession as string)).toBe(true);
+  });
+});

@@ -1098,6 +1098,10 @@ msgstr "작업 삭제"
 msgid "Describe the task for the agent..."
 msgstr "에이전트에게 맡길 작업을 설명하세요..."
 
+#: src/renderer/hooks/useProjectRelocation.tsx
+msgid "Design agent"
+msgstr ""
+
 #: src/renderer/hooks/useDictation.ts
 #, fuzzy
 msgid "Dictation could not start: {reason}"

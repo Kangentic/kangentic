@@ -224,7 +224,10 @@ export async function startMcpHttpServer(
       // cookie jar is keyed by that owner, so no worktree path lookup is
       // needed here.
       sessions: sessionManager && {
-        getSessionTaskId: (sessionId: string) => sessionManager.getSessionTaskId(sessionId),
+        // A Design agent (#1370) runs under a made-up task id of its own; it acts as the task it
+        // designs for, so its browser surface, port defaults and workflow lock are that task's.
+        getSessionTaskId: (sessionId: string) =>
+          sessionManager.getDesignAgentFor?.(sessionId) ?? sessionManager.getSessionTaskId(sessionId),
         getCommandTerminalSlot: (sessionId: string) => sessionManager.getCommandTerminalSlot?.(sessionId),
         getCommandTerminalName: (projectId: string, slot: string) => sessionManager.getCommandTerminalName?.(projectId, slot),
       },

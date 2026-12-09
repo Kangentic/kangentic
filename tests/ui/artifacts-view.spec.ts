@@ -438,6 +438,17 @@ test.describe('Artifacts view', () => {
     const notes = page.getByTestId('artifact-note');
     await expect(field).toHaveAttribute('placeholder', 'Message the agent about Pricing page');
 
+    await test.step('with a Design agent set, the field names the agent the notes go to', async () => {
+      const setDesignAgent = (agent: string | null) => page.evaluate((designAgentId) => {
+        const target = window as unknown as { __zustandStores: { config: { setState: (update: (state: { config: object }) => object) => void } } };
+        target.__zustandStores.config.setState((state) => ({ config: { ...state.config, artifacts: { designAgent: { agent: designAgentId } } } }));
+      }, agent);
+      await setDesignAgent('codex');
+      await expect(field).toHaveAttribute('placeholder', 'Message Codex about Pricing page');
+      await setDesignAgent(null);
+      await expect(field).toHaveAttribute('placeholder', 'Message the agent about Pricing page');
+    });
+
     await test.step('Enter turns the typed text into the next numbered note', async () => {
       await field.fill('Make the header blue');
       await field.press('Enter');
