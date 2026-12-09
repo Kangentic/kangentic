@@ -361,6 +361,43 @@ function wordHeadingLevels(parts: Parts): ReadonlyMap<string, number> {
   return levels;
 }
 
+/** The list a paragraph style puts its paragraphs in ("List Bullet"), by style id. A style takes the list of the one it is based on. */
+function wordStyleLists(parts: Parts): ReadonlyMap<string, { numId: string; level: number }> {
+  const lists = new Map<string, { numId: string; level: number }>();
+  const text = partText(parts, 'word/styles.xml');
+  if (text === null) return lists;
+  const styles = new Map<string, { basedOn: string | null; numId: string | null; level: number }>();
+  let style: { basedOn: string | null; numId: string | null; level: number } | null = null;
+  for (const event of walk(text, WORD_SKIPPED)) {
+    if (event.type === 'close' && event.name === 'style') style = null;
+    if (event.type !== 'open') continue;
+    const value = attribute(event.attributes, 'val') ?? null;
+    if (event.name === 'style') {
+      style = { basedOn: null, numId: null, level: 0 };
+      const styleId = attribute(event.attributes, 'styleId');
+      if (styleId !== undefined) styles.set(styleId, style);
+    } else if (style !== null) {
+      if (event.name === 'basedOn') style.basedOn = value;
+      else if (event.name === 'numId') style.numId = value;
+      else if (event.name === 'ilvl') style.level = Math.max(0, Math.min(8, Number(value ?? 0) || 0));
+    }
+  }
+  for (const styleId of styles.keys()) {
+    const seen = new Set<string>();
+    let current: string | null = styleId;
+    while (current !== null && !seen.has(current)) {
+      seen.add(current);
+      const ancestor = styles.get(current);
+      if (ancestor && ancestor.numId !== null) {
+        lists.set(styleId, { numId: ancestor.numId, level: ancestor.level });
+        break;
+      }
+      current = ancestor?.basedOn ?? null;
+    }
+  }
+  return lists;
+}
+
 /** Whether a list is numbered, by its numId and level, from `numbering.xml`. */
 function wordNumbering(parts: Parts): (numId: string, level: number) => boolean {
   const text = partText(parts, 'word/numbering.xml');
@@ -421,6 +458,7 @@ function wordBlocks(parts: Parts, pictures: PictureBudget): OfficeBlock[] {
   const document = requiredPart(parts, 'word/document.xml');
   const links = relationships(parts, 'word/document.xml');
   const headingLevels = wordHeadingLevels(parts);
+  const styleLists = wordStyleLists(parts);
   const isNumbered = wordNumbering(parts);
   const blocks: OfficeBlock[] = [];
   const paragraphs: WordParagraph[] = [];
@@ -452,8 +490,14 @@ function wordBlocks(parts: Parts, pictures: PictureBudget): OfficeBlock[] {
     if (text.trim() !== '') {
       const level = paragraph.styleId === null ? undefined : headingLevels.get(paragraph.styleId);
       if (level !== undefined) blocks.push({ kind: 'heading', level, runs });
-      else if (paragraph.numId !== null && paragraph.numId !== '0') blocks.push({ kind: 'paragraph', runs, list: { ordered: isNumbered(paragraph.numId, paragraph.level), level: paragraph.level } });
-      else blocks.push({ kind: 'paragraph', runs, list: null });
+      else {
+        // The paragraph's own list wins over its style's, and a numId of 0 takes it out of both.
+        const list = paragraph.numId !== null
+          ? { numId: paragraph.numId, level: paragraph.level }
+          : styleLists.get(paragraph.styleId ?? '');
+        const inList = list !== undefined && list.numId !== '0';
+        blocks.push({ kind: 'paragraph', runs, list: inList ? { ordered: isNumbered(list.numId, list.level), level: list.level } : null });
+      }
     }
     for (const source of paragraph.pictures) blocks.push({ kind: 'picture', source });
   };
@@ -605,6 +649,13 @@ function sharedStrings(parts: Parts): string[] {
   return strings;
 }
 
+/** A number as Excel shows it. The file keeps up to 17 digits of the binary value (8.800000000000001), and Excel shows 15. */
+function excelNumber(raw: string): string {
+  if (raw.replace(/\D/g, '').length <= 15) return raw;
+  const number = Number(raw);
+  return Number.isFinite(number) ? String(Number(number.toPrecision(15))) : raw;
+}
+
 function sheetTable(xml: string, strings: readonly string[]): { rows: string[][]; cut: boolean } {
   const rows: string[][] = [];
   let row: string[] | null = null;
@@ -648,6 +699,7 @@ function sheetTable(xml: string, strings: readonly string[]): { rows: string[][]
         let shown = raw;
         if (cellType === 's') shown = strings[Number(raw)] ?? '';
         else if (cellType === 'b') shown = raw === '1' ? 'TRUE' : raw === '0' ? 'FALSE' : raw;
+        else if (raw !== '' && (cellType === '' || cellType === 'n')) shown = excelNumber(raw);
         while (row.length < column) row.push('');
         row[column] = shown;
         nextColumn = column + 1;
