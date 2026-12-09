@@ -65,7 +65,9 @@ export function buildEditMessage(artifact: LocalArtifact, notes: readonly Artifa
           ? `Its Original is a PDF. Read it with ${READ_TOOL}, version "original".`
           : original.kind === 'web' || original.kind === 'claude'
             ? `Its Original is a saved web page${original.url ? ` (${original.url})` : ''}. Read it with ${READ_TOOL}, version "original".`
-            : `Its Original is the file ${original.file ?? ''} (${original.kind}). Read it with ${READ_TOOL}, version "original".`;
+            : original.readable
+              ? `Its Original is the file ${original.file ?? ''} (${original.kind}), which you cannot read as it is. Read ${original.readable} beside it instead, a copy of its text, tables and notes, with ${READ_TOOL}, version "original".`
+              : `Its Original is the file ${original.file ?? ''} (${original.kind}). Read it with ${READ_TOOL}, version "original".`;
   const lines = [
     tag,
     `Build v1 of the local artifact "${artifact.name}" from its Original. ${source}`,

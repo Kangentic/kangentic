@@ -11,7 +11,7 @@ import fs from 'node:fs/promises';
 import type { Stats } from 'node:fs';
 import path from 'node:path';
 import { isSafeRelativeFile } from '../../../shared/canvas-manifest';
-import { convertFile } from './file-originals';
+import { convertFileReporting } from './convert-file-reporting';
 import { MAX_ARTIFACT_FILES, MAX_ARTIFACT_FILE_BYTES, MAX_ARTIFACT_VERSION_BYTES } from '../../../shared/local-artifacts';
 import { HostTransferError, readHostBytes, type HostCommandAccess } from '../../remote/host-transfer';
 import { mapInBatches } from './artifact-fs';
@@ -40,7 +40,7 @@ function fileTooLarge(file: string): LocalArtifactRefusal {
  * is kept as it is beside a page that shows it (#1370 [42]), the way a dropped file is.
  */
 function asPage(filePath: string, bytes: Buffer): ArtifactFileInput[] {
-  return convertFile(filePath.replace(/\\/g, '/').split('/').pop() ?? filePath, bytes).files;
+  return convertFileReporting(filePath.replace(/\\/g, '/').split('/').pop() ?? filePath, bytes).files;
 }
 
 /** The files at `sourcePath` on this computer. */

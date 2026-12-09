@@ -8,6 +8,9 @@ sources:
   - resource: src/main/agent/commands/artifact-commands.ts
   - resource: src/main/artifacts/local/local-artifact-store.ts
   - resource: src/main/artifacts/local/artifact-source-files.ts
+  - resource: src/main/artifacts/local/file-originals.ts
+  - resource: src/main/artifacts/local/office-originals.ts
+  - resource: src/main/artifacts/local/convert-file-reporting.ts
   - resource: src/main/artifacts/local/artifact-server.ts
   - resource: src/main/artifacts/local/local-artifact-service.ts
   - resource: src/shared/canvas-manifest.ts
@@ -60,8 +63,16 @@ becomes an Original (`src/main/artifacts/local/file-originals.ts`):
 | Markdown | Drawn with GitHub tables, task lists and footnotes. Raw HTML in it shows as text |
 | Jupyter notebook | Its cells as Jupyter shows them: Markdown drawn, code with its prompt, and each output (text, pictures, HTML tables, tracebacks) |
 | CSV, TSV | A table of its first 2,000 rows |
+| Word (`.docx`) | Its headings, paragraphs, lists, tables and pictures. Deleted tracked changes and field codes are left out, and so are headers, footers, footnotes and comments |
+| Excel (`.xlsx`) | Each visible sheet in workbook order, as a table of its first 2,000 rows. A cell shows the value Excel last computed, and a date shows as the serial number Excel stores |
+| PowerPoint (`.pptx`) | Each slide in presentation order: its title, text, tables, pictures and speaker notes |
 | Any other UTF-8 text (code, JSON, YAML, logs) | Text. JSON is indented |
 | Anything else, or a picture or video the app cannot decode | A card with its type, name and size |
+
+An agent cannot read a Word, Excel or PowerPoint file, so each also gets `readable.md` beside it: the
+same headings, text, tables and notes as Markdown. The Original's record names it (`readable`), and
+`kangentic_artifact_read` and the Edit message point the agent at it. The file is read in main with
+no network (`office-originals.ts`), and one that does not open as its format shows as its card.
 
 A folder is copied whole, skipping
 links and any `.git`, `node_modules` or `.kangentic` folder in it. A folder with a `canvas.json`

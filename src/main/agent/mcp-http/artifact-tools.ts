@@ -22,7 +22,7 @@ export function registerArtifactTools(
     'kangentic_artifact_save',
     {
       description: 'Save an HTML page or a design canvas as one of the task\'s artifacts. It stays in the project, off the web, and shows in the task\'s Artifacts view, where the owner reviews it and sends you notes. Every save is a new version (v1, v2, ...) that never changes. '
-        + 'path is an .html file (saved as a page), one file of any other type (a picture, PDF, video, Markdown or other text, shown as it is), or a folder. A folder holds an index.html (a page) or a canvas.json (a canvas): {"boards": [{"file": "boards/pricing.html", "title": "Pricing", "width": 1280, "options": [{"label": "1"}, {"label": "2", "recommended": true}]}]}. '
+        + 'path is an .html file (saved as a page), one file of any other type (a picture, PDF, video, Markdown or other text, a Word, Excel or PowerPoint file, shown as it is), or a folder. A folder holds an index.html (a page) or a canvas.json (a canvas): {"boards": [{"file": "boards/pricing.html", "title": "Pricing", "width": 1280, "options": [{"label": "1"}, {"label": "2", "recommended": true}]}]}. '
         + 'Boards are stacked top to bottom and the view measures their heights; each board is its own HTML file drawn at its width. Pages and boards are refused every fetch and connection to another origin and open no windows, so inline styles, scripts and images, or keep them in the folder. '
         + 'Omit artifactId for a new artifact (name it); pass it to save the next version. This tool publishes nothing. Put a page on the web only when the owner asks for that.',
       inputSchema: z.object({

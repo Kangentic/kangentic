@@ -942,9 +942,10 @@ export type LocalArtifactKind = 'page' | 'canvas';
 
 /**
  * Where a local artifact's Original came from: a web page or claude.ai link saved as HTML, a Figma
- * link, or a dropped file by what it holds. `file` is any type nothing draws, shown as a card.
+ * link, or a dropped file by what it holds. `document` is a Word, Excel or PowerPoint file, kept
+ * beside a readable copy. `file` is any type nothing draws, shown as a card.
  */
-export type LocalArtifactOriginalKind = 'web' | 'claude' | 'figma' | 'pdf' | 'image' | 'video' | 'audio' | 'text' | 'file';
+export type LocalArtifactOriginalKind = 'web' | 'claude' | 'figma' | 'pdf' | 'image' | 'video' | 'audio' | 'text' | 'document' | 'file';
 
 /** What a person brought to start an artifact from. Kept in `original/` beside the versions. */
 export interface LocalArtifactOriginal {
@@ -953,6 +954,8 @@ export interface LocalArtifactOriginal {
   url?: string;
   /** The file in `original/`, for anything saved there. Figma keeps only its link. */
   file?: string;
+  /** A copy an agent can read, beside a file it cannot (a Word, Excel or PowerPoint file): `readable.md`. */
+  readable?: string;
   /** Bytes in `original/`. */
   bytes: number;
   savedAt: string;

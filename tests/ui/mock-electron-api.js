@@ -3022,8 +3022,11 @@
           : /\.(mp4|m4v|webm|mov|ogv)$/.test(lower) ? 'video'
           : /\.(mp3|m4a|aac|wav|flac|ogg|oga|opus)$/.test(lower) ? 'audio'
           : /\.(md|markdown|txt|csv|tsv|json|ya?ml|log|ipynb)$/.test(lower) ? 'text'
+          : /\.(docx|docm|dotx|xlsx|xlsm|xltx|pptx|pptm|potx)$/.test(lower) ? 'document'
           : 'file';
-        return addMockOriginal(projectId, taskId, fileName.replace(/\.[^.]+$/, ''), { kind: kind, file: kind === 'web' ? 'index.html' : fileName });
+        var original = { kind: kind, file: kind === 'web' ? 'index.html' : fileName };
+        if (kind === 'document') original.readable = 'readable.md';
+        return addMockOriginal(projectId, taskId, fileName.replace(/\.[^.]+$/, ''), original);
       },
       snapshotOriginal: async function (taskId, url, projectId) {
         var parsed;

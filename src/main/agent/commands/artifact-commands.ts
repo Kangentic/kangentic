@@ -15,6 +15,7 @@ import { TaskRepository } from '../../db/repositories/task-repository';
 import { HostTransferError } from '../../remote/host-transfer';
 import { agentPathsOf } from '../../remote/host-paths';
 import { readHostSource, readLocalSource } from '../../artifacts/local/artifact-source-files';
+import { READABLE_COPY_FILE } from '../../artifacts/local/file-originals';
 import { LocalArtifactRefusal, type ArtifactFileInput, type LocalArtifactStore } from '../../artifacts/local/local-artifact-store';
 import { artifactStoreFor, hostUnavailableRefusal, localArtifactEvents, refreshLocalArtifactIndex } from '../../artifacts/local/local-artifact-service';
 import { createChokepointReporter } from '../../analytics/handled-report';
@@ -209,6 +210,7 @@ export async function handleArtifactRead(params: Record<string, unknown>, contex
     const lines = [`"${artifact.name}" (${artifact.kind}), ${label}. Its files are in ${folder}`];
     if (version === 'original' && artifact.original) {
       lines.push(`The Original is ${artifact.original.kind}${artifact.original.url ? ` from ${artifact.original.url}` : ''}${artifact.original.file ? `, file ${artifact.original.file}` : ''}.`);
+      if (artifact.original.readable) lines.push(`You cannot read that file as it is. Read ${artifact.original.readable} beside it, a copy of its text, tables and notes.`);
     } else if (artifact.kind === 'canvas') {
       const manifestBytes = await store.readFile(task.id, artifact.id, version, CANVAS_MANIFEST_FILE);
       const parsed = manifestBytes ? parseCanvasManifest(manifestBytes.toString('utf8')) : null;
@@ -218,6 +220,10 @@ export async function handleArtifactRead(params: Record<string, unknown>, contex
       }
     } else {
       lines.push(`The page is ${PAGE_ENTRY_FILE}.`);
+      // A version saved from an Office file keeps the same readable copy beside it.
+      if (await store.readFile(task.id, artifact.id, version, READABLE_COPY_FILE)) {
+        lines.push(`${READABLE_COPY_FILE} beside it is a readable copy of a file you cannot read as it is.`);
+      }
     }
     lines.push('Copy the folder somewhere of your own to change it, then save the result with kangentic_artifact_save and this artifactId. A saved version never changes.');
     return { success: true, message: lines.join('\n'), data: { artifactId: artifact.id, version, folder, location: agentPathsOf(context).location } };

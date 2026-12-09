@@ -127,6 +127,19 @@ describe('LocalArtifactStore', () => {
     expect(original.versions).toEqual([]);
     expect(original.original?.bytes).toBe(3);
     expect(await store.contentBytes(TASK_ID, original.id, 'original')).toBe(3);
+    expect(original.original?.readable).toBeUndefined();
+    // A readable copy is kept on the record and read back; one naming a file not saved is dropped.
+    const word = await store.saveOriginal({
+      taskId: TASK_ID,
+      name: 'Plan',
+      kind: 'document',
+      readable: 'readable.md',
+      files: [{ path: 'plan.docx', bytes: Buffer.from([1]) }, { path: 'readable.md', bytes: Buffer.from('# Plan') }, ...page()],
+    });
+    expect(word.original?.file).toBe('plan.docx');
+    expect((await store.get(TASK_ID, word.id))?.original?.readable).toBe('readable.md');
+    const stray = await store.saveOriginal({ taskId: TASK_ID, name: 'Stray', kind: 'document', readable: 'missing.md', files: [{ path: 'x.docx', bytes: Buffer.from([1]) }] });
+    expect(stray.original?.readable).toBeUndefined();
     await store.deleteTask(TASK_ID);
     expect(await store.list(TASK_ID)).toEqual([]);
   });

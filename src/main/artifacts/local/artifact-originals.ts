@@ -24,7 +24,8 @@ import type { LocalArtifactOriginalKind } from '../../../shared/types';
 import type { ArtifactFileInput } from './local-artifact-store';
 import { DEFAULT_LANE_WIDTH, withSnapshotPage } from '../../browser/browser-lane-manager';
 import { CANVAS_MANIFEST_FILE, MAX_BOARD_TITLE_LENGTH, PAGE_ENTRY_FILE } from '../../../shared/canvas-manifest';
-import { convertFile, escapeHtml, wrapperPage } from './file-originals';
+import { escapeHtml, wrapperPage } from './file-originals';
+import { convertFileReporting } from './convert-file-reporting';
 
 /** What `saveOriginal` takes, less the task. */
 export interface OriginalInput {
@@ -32,6 +33,8 @@ export interface OriginalInput {
   kind: LocalArtifactOriginalKind;
   url?: string;
   files: ArtifactFileInput[];
+  /** Which of `files` an agent reads in place of the file itself. */
+  readable?: string;
 }
 
 /** How long a link's page may take to load and draw before it is saved as it stands. */
@@ -58,7 +61,7 @@ export function originalFromFile(fileName: unknown, dataBase64: unknown): Origin
   if (bytes.length === 0) throw new RefusalError('That file is empty.');
   if (bytes.length > MAX_ARTIFACT_FILE_BYTES) throw new RefusalError('That file is larger than 25 MB.');
   const name = cleanArtifactName(path.basename(fileName, path.extname(fileName))) ?? 'Original';
-  return { name, ...convertFile(fileName, bytes) };
+  return { name, ...convertFileReporting(fileName, bytes) };
 }
 
 /** Which kind of link this is, or a refusal for one that is not a web address. */
