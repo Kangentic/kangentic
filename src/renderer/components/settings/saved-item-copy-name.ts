@@ -1,4 +1,4 @@
-import { BOARD_PROMPT_NAME_MAX_CHARS } from '../../../../shared/board/board-prompts';
+import { BOARD_PROMPT_NAME_MAX_CHARS } from '../../../shared/board/board-prompts';
 
 /**
  * A name not yet taken: "Name copy", then "Name copy 2" and on. The base is cut
