@@ -4724,11 +4724,16 @@ export interface ArtifactsConfig {
   onDone?: ArtifactsOnDone;
   /**
    * The Design agent: with an agent chosen, the Artifacts view's notes and messages go to a
-   * session of it in the task's worktree, run in the background with no terminal shown, and
-   * the task's own agent keeps coding. Unset, the task's own agent designs. Read through
+   * session of it in the task's worktree, run in the background, its terminal in the view's
+   * drawer, and the task's own agent keeps coding. Unset, the task's own agent designs. Read through
    * `designAgentChoice` (`src/shared/design-agent-choice.ts`).
    */
   designAgent?: DesignAgentConfig;
+  /**
+   * The Artifacts view's Design agent drawer height in px, set by dragging its top edge. One
+   * value for every task. Unset is the default (`DESIGN_DRAWER_DEFAULT_HEIGHT`, 280).
+   */
+  drawerHeight?: number | null;
 }
 
 /** Settings > Artifacts > Design agent. Every field optional: an absent one is unset. */

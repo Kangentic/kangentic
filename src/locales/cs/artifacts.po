@@ -156,6 +156,10 @@ msgstr ""
 msgid "Delete v{versionNumber}"
 msgstr ""
 
+#: src/renderer/components/artifacts/view/DesignAgentDrawer.tsx
+msgid "Design agent"
+msgstr ""
+
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 msgid "Double-click it to try it live."
 msgstr ""
@@ -203,6 +207,10 @@ msgstr ""
 msgid "Held for the next agent"
 msgstr "Uloženo pro dalšího agenta"
 
+#: src/renderer/components/artifacts/view/DesignAgentDrawer.tsx
+msgid "Idle"
+msgstr ""
+
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 msgid "Link to bring in"
 msgstr ""
@@ -219,6 +227,11 @@ msgstr ""
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
 msgid "Message the agent about {artifactName}"
 msgstr ""
+
+#: src/renderer/components/artifacts/view/DesignAgentDrawer.tsx
+#, fuzzy
+msgid "Needs you"
+msgstr "Vyžaduje pozornost"
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 msgid "New canvas"
@@ -332,6 +345,10 @@ msgstr ""
 msgid "Rename artifact"
 msgstr "Přejmenovat artefakt"
 
+#: src/renderer/components/artifacts/view/DesignAgentDrawer.tsx
+msgid "Resize the Design agent drawer"
+msgstr ""
+
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
 msgid "Send every note"
 msgstr ""
@@ -404,3 +421,8 @@ msgstr ""
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 msgid "Versions."
 msgstr ""
+
+#: src/renderer/components/artifacts/view/DesignAgentDrawer.tsx
+#, fuzzy
+msgid "Working"
+msgstr "Pracuje"

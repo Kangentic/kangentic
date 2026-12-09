@@ -686,6 +686,7 @@ export function TaskDetailWindow({
   const handleToggleArtifacts = useCallback(() => changeLayout(() => {
     // Detached, the button brings that window forward rather than opening a second view.
     if (artifactsPopOut.isOpen) {
+      // arrival-focus-ok: the user's click on the Artifacts button raises its own pop-out window
       artifactsPopOut.focus();
       return;
     }
