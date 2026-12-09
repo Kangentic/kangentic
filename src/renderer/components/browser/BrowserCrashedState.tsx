@@ -9,8 +9,8 @@ import type { BrowserCrashKind } from '../../../shared/browser/browser-crash';
  * Opaque, over the page area only, in the slot the loading cover uses, and laid
  * out like `BrowserEmptyState`. It does not depend on what a dead `<webview>`
  * paints, and nobody mistakes the page under it for one that still works. It
- * stacks above the annotation bar, so it hides Select element and Draw, which
- * have nothing to act on. The toolbar, with its own Reload, and the note row
+ * stacks above the annotation bar, so it hides Mark, which has nothing to act
+ * on. The toolbar, with its own Reload, and the note row
  * stay live.
  *
  * Reachable by an agent's crash, so nothing here takes focus on mount

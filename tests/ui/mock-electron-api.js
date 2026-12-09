@@ -10112,8 +10112,8 @@
           if (index >= 0) browserUserKeySubscribers.splice(index, 1);
         };
       },
-      // Main -> renderer push naming a tool shortcut (browser.inspect,
-      // browser.draw) the user pressed while the guest held keyboard focus.
+      // Main -> renderer push naming the Mark shortcut (browser.inspect)
+      // the user pressed while the guest held keyboard focus.
       // Driven via window.__mockBrowser.emitPaneShortcut(webContentsId, actionId).
       onPaneShortcut: function (callback) {
         browserPaneShortcutSubscribers.push(callback);

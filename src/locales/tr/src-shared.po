@@ -390,12 +390,7 @@ msgctxt "task status"
 msgid "Done"
 msgstr "Tamamlandı"
 
-#: src/shared/keybindings/keybindings.ts
-#, fuzzy
-msgid "Draw on the page"
-msgstr "Sayfaya çiz"
-
-#: src/shared/dictation/dictation-languages.ts
+#: src/shared/dictation-languages.ts
 #, fuzzy
 msgctxt "spoken language"
 msgid "Dutch"
@@ -672,7 +667,11 @@ msgstr "Bu projedeki geçmiş konuşmalarımı incele ve aynı ya da neredeyse a
 msgid "Main project checkout path. Always the base repo, even when the task has a worktree."
 msgstr "Ana proje checkout yolu. Görevin çalışma ağacı olsa bile her zaman temel depodur."
 
-#: src/shared/automations/final-line-match.ts
+#: src/shared/keybindings.ts
+msgid "Mark the page"
+msgstr ""
+
+#: src/shared/final-line-match.ts
 #, fuzzy
 msgid "Matching a message runs on agent turn end only."
 msgstr "Mesaj eşleştirme yalnızca ajan turu sona erdiğinde çalışır."
@@ -1278,11 +1277,6 @@ msgstr "Betik"
 #, fuzzy
 msgid "Search the focused terminal's output, taking this key from any program there that reads it."
 msgstr "Odaklanılan terminalin çıktısında arar; bu tuşu orada onu okuyan programlardan devralır."
-
-#: src/shared/keybindings/keybindings.ts
-#, fuzzy
-msgid "Select element"
-msgstr "Öğe seç"
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy

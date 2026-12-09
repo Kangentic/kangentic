@@ -12151,7 +12151,7 @@ export interface ElectronAPI {
       callback: (webContentsId: number, data: string) => void,
     ) => () => void;
     /**
-     * The user pressed a tool shortcut (`browser.inspect`, `browser.draw`)
+     * The user pressed the Mark shortcut (`browser.inspect`)
      * while this guest held keyboard focus. A key typed into a guest never
      * reaches the app's document, so main matched it, kept it from the page,
      * and names the action here; the pane hosting `webContentsId` runs it.

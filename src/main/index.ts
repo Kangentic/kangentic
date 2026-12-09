@@ -1023,11 +1023,11 @@ app.on('web-contents-created', (_event, contents) => {
       return;
     }
 
-    // A Browser pane tool shortcut (Select element, Draw) typed into the page.
+    // The Browser pane Mark shortcut typed into the page.
     // A key the guest holds never reaches the app's document, so the pane's own
-    // listener cannot see it: right after a click in the page, the tools would
-    // not answer their keys. The page never gets it either, so a menu it has
-    // open stays open for the tool to mark.
+    // listener cannot see it: right after a click in the page, Mark would not
+    // answer its key. The page never gets it either, so a menu it has open
+    // stays open to be marked.
     const paneShortcut = isArtifactViewerGuest || liveLinkGuest ? null : guestShortcutFor(input, process.platform);
     if (paneShortcut) {
       inputEvent.preventDefault();

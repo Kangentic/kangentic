@@ -390,12 +390,7 @@ msgctxt "task status"
 msgid "Done"
 msgstr "Hotovo"
 
-#: src/shared/keybindings/keybindings.ts
-#, fuzzy
-msgid "Draw on the page"
-msgstr "Kreslit na stránku"
-
-#: src/shared/dictation/dictation-languages.ts
+#: src/shared/dictation-languages.ts
 #, fuzzy
 msgctxt "spoken language"
 msgid "Dutch"
@@ -672,7 +667,11 @@ msgstr "Projdi mé minulé konverzace v tomto projektu a najdi zprávy, které p
 msgid "Main project checkout path. Always the base repo, even when the task has a worktree."
 msgstr "Cesta k hlavnímu checkoutu projektu. Vždy jde o základní úložiště, i když má úloha pracovní strom."
 
-#: src/shared/automations/final-line-match.ts
+#: src/shared/keybindings.ts
+msgid "Mark the page"
+msgstr ""
+
+#: src/shared/final-line-match.ts
 #, fuzzy
 msgid "Matching a message runs on agent turn end only."
 msgstr "Porovnání se zprávou probíhá jen na konci tahu agenta."
@@ -1278,11 +1277,6 @@ msgstr "Skript"
 #, fuzzy
 msgid "Search the focused terminal's output, taking this key from any program there that reads it."
 msgstr "Prohledat výstup aktivního terminálu. Klávesa se přitom nepředá žádnému programu v něm, který ji čte."
-
-#: src/shared/keybindings/keybindings.ts
-#, fuzzy
-msgid "Select element"
-msgstr "Vybrat prvek"
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy

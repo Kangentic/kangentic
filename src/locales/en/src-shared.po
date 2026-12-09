@@ -316,11 +316,7 @@ msgctxt "task status"
 msgid "Done"
 msgstr "Done"
 
-#: src/shared/keybindings/keybindings.ts
-msgid "Draw on the page"
-msgstr "Draw on the page"
-
-#: src/shared/dictation/dictation-languages.ts
+#: src/shared/dictation-languages.ts
 msgctxt "spoken language"
 msgid "Dutch"
 msgstr "Dutch"
@@ -544,7 +540,11 @@ msgstr "Look through my past conversations in this project for messages I send a
 msgid "Main project checkout path. Always the base repo, even when the task has a worktree."
 msgstr "Main project checkout path. Always the base repo, even when the task has a worktree."
 
-#: src/shared/automations/final-line-match.ts
+#: src/shared/keybindings.ts
+msgid "Mark the page"
+msgstr "Mark the page"
+
+#: src/shared/final-line-match.ts
 msgid "Matching a message runs on agent turn end only."
 msgstr "Matching a message runs on agent turn end only."
 
@@ -1032,11 +1032,7 @@ msgstr "Script"
 msgid "Search the focused terminal's output, taking this key from any program there that reads it."
 msgstr "Search the focused terminal's output, taking this key from any program there that reads it."
 
-#: src/shared/keybindings/keybindings.ts
-msgid "Select element"
-msgstr "Select element"
-
-#: src/shared/keybindings/keybindings.ts
+#: src/shared/keybindings.ts
 msgid "Select the next file in the Changes panel."
 msgstr "Select the next file in the Changes panel."
 

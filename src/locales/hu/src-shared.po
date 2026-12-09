@@ -390,12 +390,7 @@ msgctxt "task status"
 msgid "Done"
 msgstr "Kész"
 
-#: src/shared/keybindings/keybindings.ts
-#, fuzzy
-msgid "Draw on the page"
-msgstr "Rajzolás az oldalra"
-
-#: src/shared/dictation/dictation-languages.ts
+#: src/shared/dictation-languages.ts
 #, fuzzy
 msgctxt "spoken language"
 msgid "Dutch"
@@ -672,7 +667,11 @@ msgstr "Nézd át a projektben folytatott korábbi beszélgetéseimet, és keres
 msgid "Main project checkout path. Always the base repo, even when the task has a worktree."
 msgstr "A projekt fő checkout útvonala. Mindig az alaptároló, akkor is, ha a feladatnak van worktree-je."
 
-#: src/shared/automations/final-line-match.ts
+#: src/shared/keybindings.ts
+msgid "Mark the page"
+msgstr ""
+
+#: src/shared/final-line-match.ts
 #, fuzzy
 msgid "Matching a message runs on agent turn end only."
 msgstr "Az üzenetillesztés csak az ügynök körének végén fut le."
@@ -1278,11 +1277,6 @@ msgstr "Szkript"
 #, fuzzy
 msgid "Search the focused terminal's output, taking this key from any program there that reads it."
 msgstr "Keresés a fókuszban lévő terminál kimenetében. Ez a billentyű elsőbbséget élvez a terminálban futó, azt figyelő programokkal szemben."
-
-#: src/shared/keybindings/keybindings.ts
-#, fuzzy
-msgid "Select element"
-msgstr "Elem kijelölése"
 
 #: src/shared/keybindings/keybindings.ts
 #, fuzzy

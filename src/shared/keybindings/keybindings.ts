@@ -636,27 +636,19 @@ export const KEYBINDINGS: readonly KeybindingDefinition[] = [
   // Registered so the shortcuts work, but hidden from the panel: they are
   // pane-scoped, non-rebindable, and already surfaced as buttons in the browser
   // pane toolbar, so listing them here adds only clutter. A key typed INTO the
-  // page never reaches the app's document, so main also matches Select element
-  // and Draw at the guest (`browser-pane-guest-shortcuts.ts`); the others stay
+  // page never reaches the app's document, so main also matches Mark at the
+  // guest (`browser-pane-guest-shortcuts.ts`); the others stay
   // with the page while it has focus.
   {
     id: 'browser.inspect',
-    label: msg`Select element`,
-    // Select element mode: each click on the page adds that element to the
-    // active annotation. Chrome DevTools' own key for its element picker.
+    label: msg`Mark the page`,
+    // Mark mode (#1370 [17]): a click on the page adds that element to the
+    // active annotation, and a drag draws a stroke into it. Chrome DevTools'
+    // own key for its element picker. The id predates the merge of Select
+    // element and Draw, and ids never change.
     group: 'Browser',
     scope: 'browser-pane',
     defaultCombo: 'Mod+Shift+C',
-    rebindable: false,
-    hidden: true,
-  },
-  {
-    id: 'browser.draw',
-    label: msg`Draw on the page`,
-    // Draw mode: each stroke joins the active annotation.
-    group: 'Browser',
-    scope: 'browser-pane',
-    defaultCombo: 'Mod+Shift+D',
     rebindable: false,
     hidden: true,
   },

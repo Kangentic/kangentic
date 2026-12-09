@@ -326,11 +326,7 @@ msgctxt "task status"
 msgid "Done"
 msgstr "已完成"
 
-#: src/shared/keybindings/keybindings.ts
-msgid "Draw on the page"
-msgstr "在页面上绘制"
-
-#: src/shared/dictation/dictation-languages.ts
+#: src/shared/dictation-languages.ts
 msgctxt "spoken language"
 msgid "Dutch"
 msgstr "荷兰语"
@@ -565,7 +561,11 @@ msgstr "查看我在此项目中的历史对话，找出我反复发送的、措
 msgid "Main project checkout path. Always the base repo, even when the task has a worktree."
 msgstr "项目主检出路径。始终为基础仓库，即使任务拥有工作树也是如此。"
 
-#: src/shared/automations/final-line-match.ts
+#: src/shared/keybindings.ts
+msgid "Mark the page"
+msgstr ""
+
+#: src/shared/final-line-match.ts
 msgid "Matching a message runs on agent turn end only."
 msgstr "匹配消息仅在智能体轮次结束时运行。"
 
@@ -1075,11 +1075,7 @@ msgstr "脚本"
 msgid "Search the focused terminal's output, taking this key from any program there that reads it."
 msgstr "搜索当前聚焦终端的输出；该快捷键会从其中正在读取它的程序处抢走。"
 
-#: src/shared/keybindings/keybindings.ts
-msgid "Select element"
-msgstr "选择元素"
-
-#: src/shared/keybindings/keybindings.ts
+#: src/shared/keybindings.ts
 msgid "Select the next file in the Changes panel."
 msgstr "在「更改」面板中选择下一个文件。"
 
