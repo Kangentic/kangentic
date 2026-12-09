@@ -34,6 +34,12 @@ the verifier in main still reports stale. Every Read, Glob, Grep, Edit, and Writ
 main-checkout absolute path, and each `doc-auditor` agent is given the main-checkout root so it does
 not audit a worktree copy of the repo.
 
+When every PowerShell call fails before it runs ("The system cannot find the path specified."), a
+Store update has replaced the PowerShell the tool points at, and it stays broken for the session.
+Go on through Bash: `git`, `gh`, `npm` and `node` run there directly once its cwd is main, and
+anything written in PowerShell goes in a scratchpad `.ps1` run as `pwsh -NoProfile -File <path>`
+with `timeout: 600000`. v0.72.0 lost the tool mid-run and finished that way.
+
 The version bump is where getting this wrong is silent. An `npm version` that runs in the worktree
 bumps the worktree's `package.json`, stages nothing in main, and ships a `vX.Y.Z` tag on the
 PREVIOUS version. That is why Step 2 reads all three files back.
@@ -223,6 +229,7 @@ PREVIOUS version. That is why Step 2 reads all three files back.
    package legs above: no steps, the same "not acquired" annotation, and `gh run rerun <runId>
    --repo Kangentic/kangentic --failed` answers it under the same run. v0.67.0's Apple
    notarization job was cancelled this way on a macOS arm64 capacity notice, and its rerun passed.
+   v0.72.0's was too.
 
    While that run is green, look for a credential nothing uses any more: `gh secret list --repo
    Kangentic/kangentic --json name --jq ".[].name"`. The Windows leg signs in to Azure through a
@@ -276,7 +283,7 @@ Run these checks sequentially.
 
 1. Run `npm run typecheck`. If it fails, report type errors and stop.
 2. Run `npx playwright test --project=ui`. It takes about thirty minutes (v0.64.0: 3,548 tests in
-   31 minutes; v0.71.0: 3,673 in 30), past the 10-minute cap on one tool call, so start it in the background with its
+   31 minutes; v0.72.0: 3,753 in 33), past the 10-minute cap on one tool call, so start it in the background with its
    output written to a file. A pipe into another stage, such as `Select-Object -Last 40`, keeps
    that file empty until the run ends.
 
@@ -308,9 +315,9 @@ Shapes that have met all four here, under three workers beside the live dev serv
 examples, not the rule:
 
 - `worker process exited unexpectedly (code=3221226505)`, which is `0xC0000409`. Chromium died of
-  resource exhaustion (v0.32.1), and again on one test in v0.70.0 and one in v0.71.0
-  (`edit-automation-condition-list.spec.ts`, which wrote no `error-context.md`), each of which
-  passed when its file ran alone.
+  resource exhaustion (v0.32.1), and again on one test each in v0.70.0, v0.71.0
+  (`edit-automation-condition-list.spec.ts`) and v0.72.0 (`label-input.spec.ts`). The last two wrote
+  no `error-context.md`, and each of the three passed when its file ran alone.
 - A run whose log holds only the two `npm notice` lines and then `exit -1073740791`, the same
   `0xC0000409` before any test started (v0.70.0). It ran nothing, so it is not a result: start the
   same background command again, unchanged.
@@ -403,7 +410,10 @@ unapplied.
    means the previous release's audit of them still stands. On v0.69.0 the six slices still ran out
    (the types slice compared two groups), and dropping the unchanged sources first left six
    follow-ups of at most four sources, all of which finished. v0.71.0 took eight follow-ups after
-   its six slices, so plan on them rather than treating one as a surprise.
+   its six slices, so plan on them rather than treating one as a surprise. v0.72.0 needed as many. What
+   let its follow-ups finish was the range's diff: the auditor has no Bash to read one, so write each
+   follow-up's with `git -C <main> diff --output=<scratchpad file> <previousTag>..HEAD -- <sources>`
+   and give it the path.
 2. **Apply every gap the reports and your own check name - unconditionally.** For each gap:
    add missing items, remove extras, fix stale references. Do not ask the user; do not offer a skip.
 
@@ -508,9 +518,12 @@ Run `scripts/release-changelog.mjs` in main, with the tag Step 0 captured and th
   how a pass's Refuted and Decisions ledger rides. They were 22 of v0.48.0's 136 commits and tell
   a reader nothing about the release. It also drops a trailing `(#N)` from a subject: on our rebase
   merges that is a board task number, which must never reach the public changelog (v0.71.0 printed
-  two before the script did this).
+  two before the script did this). It drops a trailing "for task N" for the same reason (v0.72.0
+  printed two).
 - **What it prints.** The entry, then one line with the count per section and how many commits it
-  skipped, zero included, then each skipped commit's hash and subject. Read that list: a wrong skip
+  skipped, zero included, then each skipped commit's hash and subject, then a `names a board task` line for each entry that
+  still has a task number in its text. Take that number out of CHANGELOG.md by hand: it is the one
+  edit to a written entry. Read the skipped list: a wrong skip
   removes a line from a public changelog, and the list is the only place it shows. Keep the summary
   line and the list for Step 7.
 - **Exit 2 means nothing was written.** The causes are a missing marker, an entry already there for
@@ -649,7 +662,9 @@ Summarize the release:
 - GitHub Actions: link to `https://github.com/Kangentic/kangentic/actions`. The tag push triggers the Release workflow, which creates ONE draft Release, builds all five targets into it (Windows x64, macOS arm64 and x64, Linux x64 and arm64), rebuilds the macOS update feed for both arches, verifies the asset manifest, and then publishes it automatically.
 
 **Watch the run before opening anything.** Get the run id with `gh run list --repo
-Kangentic/kangentic --workflow=release.yml --limit 1`, then wait on it with `gh run watch <runId>
+Kangentic/kangentic --workflow=release.yml --limit 1 --json databaseId,headBranch`, and check that
+`headBranch` is the new tag: right after the push the newest run listed can still be the last
+release's (v0.72.0), so ask again until it is not. Then wait on it with `gh run watch <runId>
 --repo Kangentic/kangentic --exit-status` (run it in the background; it takes 30 to 45 minutes,
 the last part the `demo-posters` job shooting the docs poster set after the release is already
 published, then the `poster-gate` job comparing every poster to its live frame on Windows, macOS
