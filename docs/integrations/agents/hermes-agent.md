@@ -21,6 +21,10 @@ available reasoning effort levels from the installed CLI's `chat --help`. Defaul
 approval settings. Bypass passes Hermes's `--yolo` flag for a fresh session. All other Kangentic
 modes, including Plan, use Hermes Default.
 
+The first time Hermes starts without an opening prompt, such as on a resume or in a Command
+Terminal, it may ask its one-time shared metrics question. Answer it once in that terminal and
+Hermes shows its prompt.
+
 Hermes picks light or dark colors from **Settings > Terminal** when it starts. Kangentic passes
 the configured background as `HERMES_TUI_BACKGROUND` so Hermes skips the OSC 11 query, whose late
 reply can end up in the first prompt. Hermes accepts three- or six-digit hex colors. Kangentic uses
@@ -76,7 +80,7 @@ to work.
 | Platform | Status |
 |---|---|
 | macOS | Hermes Agent v0.23.6 was exercised in a disposable profile. The classic CLI accepted an opening prompt, preserved a multiline query file, reported status and a signed session ID, and resumed that exact conversation. Hermes refused a conflicting model flag on resume. |
-| Linux | Local adapter available. Real CLI integration awaiting platform verification. |
+| Linux | Hermes Agent v0.23.6 passed the four checks below on x64 under Xvfb, with a local OpenAI-compatible stand-in model. |
 | Native Windows | Local adapter available. Real CLI integration awaiting platform verification. |
 | WSL, SSH | These launch targets are unsupported for Hermes. |
 
