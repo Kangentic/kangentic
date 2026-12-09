@@ -9,21 +9,19 @@ import {
 } from '../../../shared/types';
 
 /**
- * The program status escape two agent CLIs write to their terminal at each
- * change of state (#452), which is the one place either says it waits on the
- * user the moment it starts and the moment it stops:
+ * The program status escape the agent CLIs write to their terminal at each
+ * change of state (#452):
  *
  *   ESC ] 7501 ; state=<state>[:<key>=<value>]... ESC \
  *
  * Goose writes it from 1.56 (`goose/program-status-parser.ts`) and Codex from
- * 0.171.0 (`codex/program-status-parser.ts`). Each names its own fields, kinds
- * and states, so an adapter configures the parser here rather than sharing one
- * reading. This module imports the shared types only, so the pty host can
- * bundle it.
+ * 0.171.0 (`codex/program-status-parser.ts`). Hermes also sends a signed OSC 7577
+ * resume record in the same stream. Each adapter interprets its own fields,
+ * kinds and states. This module imports only the shared types, so the pty host
+ * can bundle it.
  */
 
-/** The sequence's opening; a chunk can end anywhere inside one. */
-const OSC_PROGRAM_STATUS_PREFIX = '\x1b]7501;';
+const OSC_PROGRAM_STATUS = '7501';
 
 /** Longest unterminated sequence kept across chunks, unless the adapter names its own. */
 const DEFAULT_MAX_CARRY = 4096;
@@ -32,7 +30,7 @@ const DEFAULT_MAX_CARRY = 4096;
 export type ProgramStatusFields = ReadonlyMap<string, string>;
 
 /** The `key=value` fields of one sequence's body (`state=blocked:kind=question:...`). */
-function fieldsOf(body: string): Map<string, string> {
+export function programStatusFields(body: string): ProgramStatusFields {
   const fields = new Map<string, string>();
   for (const field of body.split(':')) {
     const separator = field.indexOf('=');
@@ -50,30 +48,51 @@ function terminatorAfter(text: string, bodyStart: number): { index: number; leng
   return { index: bell, length: 1 };
 }
 
-/**
- * Every whole status sequence in `text`, oldest first, and whatever follows
- * the last one. For text that is all there (a session's scrollback), the
- * records are the answer; a stream keeps `rest` for its next chunk.
- */
-function scan(text: string): { records: ProgramStatusFields[]; unterminated: string | null; rest: string } {
-  const records: ProgramStatusFields[] = [];
-  // A cursor rather than a slice per record, so a chunk of many records is not copied once for each.
-  let cursor = 0;
-  let start = text.indexOf(OSC_PROGRAM_STATUS_PREFIX);
-  while (start >= 0) {
-    const bodyStart = start + OSC_PROGRAM_STATUS_PREFIX.length;
-    const end = terminatorAfter(text, bodyStart);
-    if (!end) return { records, unterminated: text.slice(start), rest: '' };
-    records.push(fieldsOf(text.slice(bodyStart, end.index)));
-    cursor = end.index + end.length;
-    start = text.indexOf(OSC_PROGRAM_STATUS_PREFIX, cursor);
+/** Reads the chosen OSC codes in stream order, carrying an unfinished frame into the next chunk. */
+export class ProgramOscScanner {
+  private carry = '';
+  private readonly prefixes: ReadonlyArray<{ code: string; prefix: string }>;
+
+  constructor(codes: readonly string[], private readonly maxCarry = DEFAULT_MAX_CARRY) {
+    this.prefixes = codes.map((code) => ({ code, prefix: `\x1b]${code};` }));
   }
-  return { records, unterminated: null, rest: text.slice(cursor) };
+
+  push(data: string): Array<{ code: string; body: string }> {
+    if (!this.carry && !data.includes('\x1b')) return [];
+    const text = this.carry + data;
+    this.carry = '';
+    const records: Array<{ code: string; body: string }> = [];
+    let lastFrameEnd = 0;
+    let start = text.indexOf('\x1b]');
+    while (start >= 0) {
+      const match = this.prefixes.find(({ prefix }) => text.startsWith(prefix, start));
+      if (!match) {
+        start = text.indexOf('\x1b]', start + 2);
+        continue;
+      }
+      const bodyStart = start + match.prefix.length;
+      const end = terminatorAfter(text, bodyStart);
+      if (!end) {
+        if (text.length - start <= this.maxCarry) this.carry = text.slice(start);
+        return records;
+      }
+      records.push({ code: match.code, body: text.slice(bodyStart, end.index) });
+      lastFrameEnd = end.index + end.length;
+      start = text.indexOf('\x1b]', lastFrameEnd);
+    }
+    // The chunk can end partway through the prefix itself, as in `ESC ]75`.
+    const tailStart = text.lastIndexOf('\x1b');
+    if (tailStart >= lastFrameEnd) {
+      const tail = text.slice(tailStart);
+      if (this.prefixes.some(({ prefix }) => prefix.startsWith(tail))) this.carry = tail;
+    }
+    return records;
+  }
 }
 
 /** Every whole program status sequence in `text`, oldest first. */
 export function programStatusRecords(text: string): ProgramStatusFields[] {
-  return text.includes(OSC_PROGRAM_STATUS_PREFIX) ? scan(text).records : [];
+  return new ProgramOscScanner([OSC_PROGRAM_STATUS]).push(text).map(({ body }) => programStatusFields(body));
 }
 
 export interface ProgramStatusParserOptions {
@@ -112,29 +131,21 @@ export interface ProgramStatusParserOptions {
  * Every other sequence writes nothing.
  */
 export class ProgramStatusParser implements StreamOutputParser {
-  /** An unterminated sequence carried into the next chunk, or ''. */
-  private carry = '';
+  private readonly scanner: ProgramOscScanner;
   /** Whether the last status the CLI reported for the session was `blocked`. */
   private waiting = false;
 
-  constructor(private readonly options: ProgramStatusParserOptions) {}
+  constructor(private readonly options: ProgramStatusParserOptions) {
+    this.scanner = new ProgramOscScanner([OSC_PROGRAM_STATUS], options.maxCarry);
+  }
 
   parseTelemetry(data: string): { usage?: Partial<SessionUsage>; events?: SessionEvent[] } | null {
-    // Cheap path: with nothing carried, a chunk with no ESC holds no sequence or part of one.
-    if (!this.carry && !data.includes('\x1b')) return null;
-    const { records, unterminated, rest } = scan(this.carry + data);
-    this.carry = '';
-    if (unterminated !== null) {
-      this.carry = unterminated.length > (this.options.maxCarry ?? DEFAULT_MAX_CARRY) ? '' : unterminated;
-    } else {
-      // A chunk can end partway through the prefix itself (`ESC ]75`): keep that tail too.
-      const tailStart = rest.lastIndexOf('\x1b');
-      if (tailStart >= 0 && OSC_PROGRAM_STATUS_PREFIX.startsWith(rest.slice(tailStart))) this.carry = rest.slice(tailStart);
-    }
+    const records = this.scanner.push(data);
+    if (records.length === 0) return null;
     const now = Date.now();
     const events: SessionEvent[] = [];
-    for (const fields of records) {
-      const event = this.eventFor(fields, now);
+    for (const { body } of records) {
+      const event = this.eventFor(programStatusFields(body), now);
       if (event) events.push(event);
     }
     return events.length > 0 ? { events } : null;

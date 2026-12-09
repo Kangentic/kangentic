@@ -25,6 +25,7 @@ import { openTestDatabase } from './helpers/test-database';
 
 const SRC = path.resolve(__dirname, '..', '..', 'src');
 const HELPER = path.join(SRC, 'main', 'db', 'transaction.ts');
+const HERMES_STORE = path.join(SRC, 'main', 'agent', 'adapters', 'hermes', 'state-store.ts');
 
 function sourceFiles(directory: string, found: string[] = []): string[] {
   for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
@@ -44,6 +45,8 @@ describe('transactions begin through writeTransaction', () => {
       lines.forEach((line, index) => {
         const code = line.trim();
         if (code.startsWith('*') || code.startsWith('//') || code.startsWith('/*')) return;
+        // Hermes opens a foreign database read-only and needs one WAL snapshot for several SELECTs.
+        if (file === HERMES_STORE && code === 'return database.transaction(() => read(database)).deferred();') return;
         if (/\.transaction\(/.test(code)) offenders.push(`${path.relative(SRC, file)}:${index + 1}`);
       });
     }

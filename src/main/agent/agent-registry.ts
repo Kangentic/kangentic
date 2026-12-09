@@ -15,6 +15,7 @@ import { GrokAdapter } from './adapters/grok';
 import { AntigravityAdapter } from './adapters/antigravity';
 import { GooseAdapter } from './adapters/goose';
 import { KiloAdapter } from './adapters/kilo';
+import { HermesAdapter } from './adapters/hermes';
 
 class AgentRegistry {
   private adapters = new Map<string, AgentAdapter>();
@@ -82,3 +83,4 @@ agentRegistry.register(new GrokAdapter());
 agentRegistry.register(new AntigravityAdapter());
 agentRegistry.register(new GooseAdapter());
 agentRegistry.register(new KiloAdapter());
+agentRegistry.register(new HermesAdapter());

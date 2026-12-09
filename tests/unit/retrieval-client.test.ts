@@ -265,6 +265,34 @@ describe('RetrievalClient', () => {
       expect(mockSendHandledFailure.mock.calls[1][1]).toMatchObject({ name: 'Error' });
       client.dispose();
     });
+
+    it('reports agent state failures once per code and registered agent without copying the error text', () => {
+      const client = new RetrievalClient();
+      void client.call('projects.summaries', { projectIds: [] }).catch(() => undefined);
+      const child = lastChild();
+      const failure = {
+        type: 'handledError', code: 'agent_state_layout', agent: 'hermes',
+        errorName: 'SqliteError', errorCode: 'SQLITE_ERROR', message: 'private database path',
+      };
+
+      child.emit('message', failure);
+      child.emit('message', failure);
+      child.emit('message', { ...failure, agent: 'goose' });
+      child.emit('message', { ...failure, code: 'agent_state_read' });
+      child.emit('message', { ...failure, agent: 'untrusted tag' });
+
+      expect(mockSendHandledFailure.mock.calls.map(([, , tags]) => tags)).toEqual([
+        { code: 'agent_state_layout', agent: 'hermes' },
+        { code: 'agent_state_layout', agent: 'goose' },
+        { code: 'agent_state_read', agent: 'hermes' },
+      ]);
+      const [, error, , contexts, fingerprint] = mockSendHandledFailure.mock.calls[0];
+      expect(error).toMatchObject({ name: 'SqliteError', code: 'SQLITE_ERROR' });
+      expect(error.message).toBe('The retrieval worker reported agent_state_layout');
+      expect(contexts).toEqual({});
+      expect(fingerprint).toEqual(['retrieval-worker', 'agent_state_layout', 'SQLITE_ERROR']);
+      client.dispose();
+    });
   });
 
   // The worker's App Nap opt-out failed: main's `app_nap_activity` tag says so on every event.

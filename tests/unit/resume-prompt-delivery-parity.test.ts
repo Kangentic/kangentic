@@ -59,14 +59,14 @@ afterEach(() => {
   fs.rmSync(sessionFolder, { recursive: true, force: true });
 });
 
-function resumeOptions(): SpawnCommandOptions {
+function resumeOptions(sessionId = SESSION_ID): SpawnCommandOptions {
   return {
     agentPath: '/usr/bin/agent-under-test',
     taskId: 'resume-prompt-test-task',
     cwd: workingFolder,
     projectRoot: workingFolder,
     permissionMode: 'default',
-    sessionId: SESSION_ID,
+    sessionId,
     resume: true,
     prompt: PROMPT_MARKER,
     statusOutputPath: path.join(sessionFolder, 'status.json'),
@@ -102,7 +102,8 @@ describe('resumePromptDelivery declarations match the real builders', () => {
         expect(adapter.runtime.sessionId, `${adapterName} says it never resumes but reads a session id from its runtime`).toBeUndefined();
         return;
       }
-      const command = adapter.buildCommand(resumeOptions());
+      const sessionId = adapterName === 'hermes' ? `local-${'0'.repeat(64)}` : SESSION_ID;
+      const command = adapter.buildCommand(resumeOptions(sessionId));
       if (adapter.resumePromptDelivery === 'command-line') {
         expect(command, `${adapterName} says its resume carries the prompt, but the command drops it`).toContain(PROMPT_MARKER);
       } else {

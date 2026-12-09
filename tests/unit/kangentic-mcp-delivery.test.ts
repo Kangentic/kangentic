@@ -41,14 +41,14 @@ afterEach(() => {
   fs.rmSync(sessionFolder, { recursive: true, force: true });
 });
 
-function spawnOptions(resume: boolean): SpawnCommandOptions {
+function spawnOptions(resume: boolean, sessionId: string): SpawnCommandOptions {
   return {
     agentPath: '/usr/bin/agent-under-test',
     taskId: 'delivery-test-task',
     cwd: workingFolder,
     projectRoot: workingFolder,
     permissionMode: 'default',
-    sessionId: SESSION_ID,
+    sessionId,
     resume,
     prompt: resume ? undefined : 'Plan the work.',
     statusOutputPath: path.join(sessionFolder, 'status.json'),
@@ -85,7 +85,7 @@ interface Delivery {
 }
 
 function deliver(adapter: AgentAdapter, resume: boolean): Delivery {
-  const options = spawnOptions(resume);
+  const options = spawnOptions(resume, adapter.name === 'hermes' ? `local-${'0'.repeat(64)}` : SESSION_ID);
   const command = adapter.buildCommand(options);
   const env = adapter.buildEnv?.(options) ?? {};
   return {

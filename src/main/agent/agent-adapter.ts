@@ -285,6 +285,8 @@ export interface CommandOptions {
    * sets it (`spawn-entry-point-parity.test.ts`).
    */
   browserAutomationEnabled?: boolean;
+  /** The effective background of Kangentic's terminal at launch. */
+  terminalBackground?: string;
   /** Adapter-specific model identifier (e.g. Claude `--model opus`). Empty/undefined leaves the agent default in place. */
   model?: string;
   /** Adapter-specific effort/reasoning level (e.g. Claude `--effort xhigh`). Empty/undefined leaves the agent default in place. */

@@ -19,6 +19,7 @@ import { createWriteBatcher, type WriteBatcher } from '../utils/write-batcher';
 import { createIncomingWriteQueue, writeChunkedToTerminal } from '../utils/incoming-write-queue';
 import { noteScrollLatencyParsed, noteScrollLatencyStage } from '../utils/scroll-latency-probe';
 import { isSingleKeystroke, isSingleMouseReport } from '../../shared/pty/round-trip-input';
+import { DEFAULT_TERMINAL_BACKGROUND, resolveTerminalBackground } from '../../shared/terminal/terminal-background';
 import { isTerminalParked, onTerminalReveal } from '../utils/parked-terminals';
 import { onTerminalRefocus } from '../utils/focused-terminals';
 import { noteTerminalFocus } from '../utils/dictation-target';
@@ -281,7 +282,7 @@ function nextTransientRendererKey(): number {
  *  that would make black-on-default text and black fills invisible, so it's
  *  kept at the old zinc-900 tone instead, subdued but present. */
 export const TERMINAL_DEFAULT_COLORS = {
-  background: '#0c0c0c',
+  background: DEFAULT_TERMINAL_BACKGROUND,
   foreground: '#e4e4e7',
   cursor: '#e4e4e7',
   selectionBackground: 'rgba(58, 130, 246, 0.35)',
@@ -289,17 +290,6 @@ export const TERMINAL_DEFAULT_COLORS = {
   red: '#C50F1F', green: '#13A10E', yellow: '#C19C00', blue: '#0037DA', magenta: '#881798', cyan: '#3A96DD', white: '#CCCCCC',
   brightBlack: '#767676', brightRed: '#E74856', brightGreen: '#16C60C', brightYellow: '#F9F1A5', brightBlue: '#3B78FF', brightMagenta: '#B4009E', brightCyan: '#61D6D6', brightWhite: '#F2F2F2',
 } as const;
-
-/** Resolves the effective terminal background: the user's custom override, or
- *  the built-in default. Exported so surfaces that must paint the identical
- *  color BEFORE (or independent of) the xterm instance itself - the host
- *  container, the replay veil - stay in lockstep with whatever the user has
- *  configured, instead of drifting from a stale fixed constant. A veil or
- *  container using a different color than the live xterm theme would show a
- *  visible seam/flash; see TerminalTab.tsx and CommandTerminalWindow.tsx. */
-export function resolveTerminalBackground(colors: TerminalColorOverrides | undefined): string {
-  return colors?.background || TERMINAL_DEFAULT_COLORS.background;
-}
 
 /** Resolves the effective terminal foreground: the user's custom override, or
  *  the built-in default. Mirrors resolveTerminalBackground so a surface that

@@ -748,7 +748,7 @@
    (xterm.css defaults this to #000) so leftover sub-cell pixels below/right of
    the last rendered row blend into one continuous terminal surface instead of
    a theme-tracking color. Transparent, not a duplicated hex, so there is one
-   source of truth (resolveTerminalBackground in useTerminal.ts) for the
+   source of truth (resolveTerminalBackground in shared/terminal/terminal-background.ts) for the
    terminal background. */
 .xterm .xterm-viewport {
   background-color: transparent !important;

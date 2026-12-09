@@ -230,6 +230,7 @@ interface HostSession {
   agent: AgentParser | undefined;
   agentResolved: boolean;
   streamParser?: StreamOutputParser;
+  launchEnvironment?: Readonly<Record<string, string>>;
   agentSessionIdKnown: boolean;
   scanner: SessionIdScanner | null;
   activity: ActivityState | undefined;
@@ -532,6 +533,7 @@ export class PtyHostCore {
       transient: params.transient,
       agent: undefined,
       agentResolved: false,
+      launchEnvironment: params.agentName ? params.env : undefined,
       agentSessionIdKnown: params.agentSessionIdKnown,
       scanner: null,
       activity: undefined,
@@ -1678,6 +1680,8 @@ export class PtyHostCore {
 
     if (!session.transient) this.transcriptWriter.onData(sessionId, data);
 
+    const launchEnvironment = session.launchEnvironment;
+    session.launchEnvironment = undefined;
     const agent = this.agentFor(session);
     if (!agent) return;
 
@@ -1694,8 +1698,13 @@ export class PtyHostCore {
 
     const streamFactory = agent.runtime?.streamOutput;
     if (streamFactory) {
-      session.streamParser ??= streamFactory.createParser();
+      session.streamParser ??= streamFactory.createParser(launchEnvironment);
       const result = session.streamParser.parseTelemetry(data);
+      if (result?.agentSessionId && !session.agentSessionIdKnown) {
+        session.agentSessionIdKnown = true;
+        session.scanner = null;
+        this.deps.emit({ type: 'agentSessionId', sessionId, capturedId: result.agentSessionId });
+      }
       if (result && (result.usage || (result.events && result.events.length > 0))) {
         this.deps.emit({
           type: 'streamTelemetry',

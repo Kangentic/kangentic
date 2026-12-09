@@ -192,6 +192,8 @@ import type { TranscriptAnchor } from '../../agent/shared/transcript-anchor';
 
 interface PassRequest {
   payload: TurnEndedPayload;
+  /** Record why the due rows could not run, without judging the reply. */
+  unreadable?: boolean;
   /** A resume's catch-up: the workflow step alone, on the reply no check judged. */
   catchUp: boolean;
   /** A catch-up's: who resumed the session (a person, or Kangentic after a restart). */
@@ -292,6 +294,18 @@ export function registerTurnEndAutomations(context: IpcContext): void {
     };
     setImmediate(() => {
       void schedulePass(context, { payload, catchUp: false, held: true, ...marks });
+    });
+  });
+  // Invalidate an earlier verdict before the idle callback can reclaim it while
+  // the newest turn is still waiting for its persisted-state check.
+  context.sessionManager.on('turn-end-verifying', (sessionId: string) => noteTurnEnded(sessionId));
+  context.sessionManager.on('turn-end-unreadable', (payload: TurnEndedPayload, held: boolean) => {
+    const marks = {
+      userWorkMarkAtTurnEnd: userWorkMark(payload.sessionId),
+      turnEndMarkAtTurnEnd: turnEndMark(payload.sessionId),
+    };
+    setImmediate(() => {
+      void schedulePass(context, { payload, catchUp: false, held, unreadable: true, ...marks });
     });
   });
   // Where a task session's open turn began, kept on its row so a restart that
@@ -570,6 +584,9 @@ export const CARRIED_IN_TURN_REASON = 'The agent\'s turn began before the task e
 /** A row's skip when the session was not idle on the same turn when the rows were due. */
 export const AGENT_NOT_IDLE_REASON = 'The agent was not idle when this was due to run.';
 
+/** A row's skip when the agent's persisted turn state could not be read. */
+export const TURN_END_UNREADABLE_REASON = 'Kangentic could not read the agent\'s saved conversation to confirm this turn ended.';
+
 /** A row's skip when the agent's reply ends on `Needs owner:` and the row would have nudged it (`heldForOwner`). */
 export const NEEDS_OWNER_HOLD_REASON = 'The agent\'s last message ends on Needs owner, so this waits for its owner.';
 
@@ -650,6 +667,7 @@ function resolveSubject(
 
 async function runPass(context: IpcContext, request: PassRequest): Promise<void> {
   const { payload } = request;
+  if (request.unreadable && !context.sessionManager.isLatestTurn(payload.sessionId, payload.workSerial)) return;
   const held = request.held === true;
   // The drain of a turn its held pass judged: only the rows with no Text match
   // run. The step and the Text match rows were the held pass's.
@@ -683,7 +701,7 @@ async function runPass(context: IpcContext, request: PassRequest): Promise<void>
   // A move this visit held on background work goes before anything else. One
   // held by another session's work is gone with that session: the reply is
   // judged as any other.
-  const heldMove = stepApplies ? getHeldMove(task.id) : undefined;
+  const heldMove = stepApplies && !request.unreadable ? getHeldMove(task.id) : undefined;
   if (heldMove && heldMove.sessionId !== payload.sessionId) clearHeldMove(task.id);
   else if (heldMove && heldMove.columnId === column.id) {
     const released = await settleHeldMove(context, request, subject, heldMove);
@@ -752,6 +770,10 @@ async function runPass(context: IpcContext, request: PassRequest): Promise<void>
       `[turn-end] Skipped a carried-in turn for task ${task.id.slice(0, 8)} in ${column.name}: `
       + `the turn began ${new Date(payload.turnStartedAt).toISOString()}, before the ${visit.origin} move at ${visit.at}.`,
     );
+    return;
+  }
+  if (request.unreadable) {
+    for (const row of pending) recordSkipOncePerVisit(runs, row, task.id, visitStartedAt, TURN_END_UNREADABLE_REASON);
     return;
   }
   // The drain of a turn the held pass judged: the step was the held pass's.

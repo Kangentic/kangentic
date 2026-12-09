@@ -201,7 +201,7 @@ export function TerminalTab({ config, globalConfig, shells, fonts }: {
   const systemPrefersDark = useConfigStore((state) => state.systemPrefersDark);
   const resolvedTheme = resolveTheme(config, systemPrefersDark);
   // `?? {}` mirrors the optional-chaining every other reader of this field uses
-  // (resolveTerminalBackground, useTerminal): the indexed reads below would
+  // (resolveTerminalBackground, terminal-background.ts): the indexed reads below would
   // throw on a config source that predates the field or shallow-merges the
   // `terminal` block rather than deep-merging DEFAULT_CONFIG.
   const terminalColors = globalConfig.terminal.colors ?? {};

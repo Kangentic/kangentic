@@ -57,6 +57,10 @@ describe('agentLoginCommand', () => {
     expect(agentLoginCommand('antigravity')).toBeUndefined();
   });
 
+  it('opens provider setup for Hermes Agent', () => {
+    expect(agentLoginCommand('hermes')).toBe('hermes setup');
+  });
+
   it('returns undefined for an unknown agent identifier', () => {
     expect(agentLoginCommand('unknown-agent-xyz')).toBeUndefined();
   });

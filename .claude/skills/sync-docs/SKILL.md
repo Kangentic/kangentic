@@ -328,7 +328,7 @@ Each entry has a one-line rationale so future edits know what the entry was prot
   WHY: every CREATE TABLE column, ALTER TABLE, and seed data block is enumerated in the database/ table concepts and database/migrations.md. Glob covers global-schema.ts, project-schema.ts, default-data.ts, spawn-agent-config-migration.ts, and any future migration file. (Note: `src/main/db/migrations.ts` is a 2-line re-export shim - do not rely on it.)
 
 - `src/main/agent/adapters/**`
-  WHY: per-adapter capability declarations (claude-adapter.ts, codex-adapter.ts, etc.), command-builders, capability-discovery.ts, detectors, hook-managers, trust-managers, transcript-cleanup.ts all drive the per-adapter concepts in integrations/agents/, integrations/agents/session-history.md, architecture/automations/command-injection-support-matrix.md, and integrations/agents/handoff.md. Glob covers all 16 adapters and all their internal files.
+  WHY: per-adapter capability declarations (claude-adapter.ts, codex-adapter.ts, etc.), command-builders, capability-discovery.ts, detectors, hook-managers, trust-managers, transcript-cleanup.ts all drive the per-adapter concepts in integrations/agents/, integrations/agents/session-history.md, architecture/automations/command-injection-support-matrix.md, and integrations/agents/handoff.md. Glob covers all 17 adapters and all their internal files.
 
 - `src/main/agent/handoff/**`
   WHY: handoff (session-history-reference.ts, transcript-cleanup.ts) backs integrations/agents/handoff.md. Small directory; safe to glob.

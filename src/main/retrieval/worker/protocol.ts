@@ -17,6 +17,7 @@ import type { RetrievalMethods } from './methods';
 import type { KnowledgeGraphBuildProgress } from '../../../shared/types';
 import type { VecLoadCause } from '../vec-load-cause';
 import type { AppNapActivityState } from '../../platform/app-nap-activity';
+import type { AgentStateFailureCode } from '../../agent/shared/agent-state-report';
 
 export type { RetrievalMethods };
 export type RetrievalMethod = keyof RetrievalMethods;
@@ -84,7 +85,9 @@ export const RETRIEVAL_APP_NAP_FAILURE_CODES: ReadonlySet<string> = new Set<Retr
  */
 export interface HandledErrorMessage {
   type: 'handledError';
-  code: 'sqlite_vec_load' | RetrievalAppNapFailureCode;
+  code: 'sqlite_vec_load' | RetrievalAppNapFailureCode | AgentStateFailureCode;
+  /** Registered adapter name, for agent state failures only. */
+  agent?: string;
   errorName?: string;
   errorCode?: string;
   /** Why the loader refused the extension, read from SQLite's message in the

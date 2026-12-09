@@ -18,7 +18,7 @@
  * with Enter, never one that shows the command.
  *
  * Usage:
- *   node scripts/probe-agent-dialog-exit.js --agent <gemini|qwen|copilot|kimi|droid|grok>
+ *   node scripts/probe-agent-dialog-exit.js --agent <gemini|qwen|copilot|kimi|droid|grok|hermes>
  *        [--sequence '<json array of the steps to write>'] [--out <results.jsonl>]
  *
  * Measured 2026-10-19, Windows 11 build 26200, node-pty 1.1.0, each in the
@@ -86,6 +86,8 @@ const AGENTS = {
   kimi: { sequence: ['\x03', '/exit\r'], command: (prompt) => `& kimi --prompt '${prompt}'` },
   droid: { sequence: ['\x03', '/quit\r'], command: (prompt, cwd) => `& droid --cwd '${cwd}' '${prompt}'` },
   grok: { sequence: ['\x03', '/quit\r'], command: (prompt) => `& grok --permission-mode acceptEdits -- '${prompt}'` },
+  // Select a Hermes profile with approvals.mode set to manual before running.
+  hermes: { sequence: ['\x1b', { delayMs: 100 }, '\x03', { delayMs: 300 }, '\x03'], command: (prompt) => `& hermes chat --cli -q '${prompt}'` },
 };
 
 const TRUST = /do you trust|trust (this|the) (folder|files|directory|workspace)/i;

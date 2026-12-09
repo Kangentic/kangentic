@@ -1,0 +1,14 @@
+{
+  "version": "0.23.6",
+  "token": "kangentic-hermes-fixture-token-0001",
+  "sessionId": "local-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "frames": [
+    "\u001b]7501;state=idle:app=hermes\u001b\\",
+    "\u001b]7577;pid=123:time=1735689600:argv=aGVybWVz,LXA=,Zml4dHVyZS1wcm9maWxl,LS1jbGk=,LS1yZXN1bWU=,bG9jYWwtMDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZg==:mac=31377db384f2f880d92efc5897a5db5f458573fd3cf529b487abdda09d9b7921\u001b\\",
+    "\u001b]7501;state=working:app=hermes\u001b\\",
+    "\u001b]7501;state=done:app=hermes\u001b\\",
+    "\u001b]7501;state=working:app=hermes\u001b\\",
+    "\u001b]7501;state=clear\u001b\\",
+    "\u001b]7577;pid=123:time=1735689600:clear=1:mac=43d9bb160332d0b5d1fd7b6c8a64916595c418630d76f7827b9dd2f5c5aaeb7e\u001b\\"
+  ]
+}

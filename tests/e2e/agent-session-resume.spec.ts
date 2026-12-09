@@ -33,6 +33,7 @@ import {
   mockAgentPath,
   setProjectDefaultAgent,
   waitForScrollback,
+  waitForTaskScrollback,
   waitForRunningSession,
   waitForTaskSessionNotRunning,
   getTaskIdByTitle,
@@ -100,6 +101,12 @@ const CASES: ResumeCase[] = [
     uuidPattern: /MOCK_AGY_(SESSION|RESUMED):([a-f0-9-]+)/,
     expectSettingsFile: { relative: path.join('.agents', 'hooks.json'), namedHookKey: 'kangentic-events' },
   },
+  {
+    agent: 'hermes',
+    spawnMarker: 'MOCK_HERMES_SESSION:',
+    resumeMarker: 'MOCK_HERMES_RESUMED:',
+    uuidPattern: /MOCK_HERMES_(SESSION|RESUMED):(local-[a-f0-9]{64})/,
+  },
 ];
 
 function extractSessionId(
@@ -131,11 +138,13 @@ test.describe('Agent suspend/resume pipeline', () => {
             kimi: mockAgentPath('kimi'),
             qwen: mockAgentPath('qwen'),
             antigravity: mockAgentPath('antigravity'),
+            hermes: mockAgentPath('hermes'),
           },
           permissionMode: 'acceptEdits',
-          maxConcurrentSessions: 5,
+          maxConcurrentSessions: 10,
         },
         git: { worktreesEnabled: false },
+        notifications: { muted: true },
       }),
     );
     const result = await launchApp({ dataDir });
@@ -228,5 +237,147 @@ test.describe('Agent suspend/resume pipeline', () => {
     const receivedPrompt = afterMarker.split(/[\r\n]/)[0];
     expect(receivedPrompt.length).toBeGreaterThan(0);
     expect(scrollback).toContain('MOCK_QWEN_SESSION:');
+  });
+
+  test('Hermes: independent worktrees resume their own conversations after a verdict move', async () => {
+    await page.getByTestId('settings-button').click();
+    await page.getByRole('button', { name: 'Agent', exact: true }).click();
+    await page.getByTestId('project-default-agent').click();
+    const option = page.getByTestId('project-default-agent-option-hermes');
+    await expect(option).toContainText('Hermes Agent');
+    await option.click();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeHidden();
+    const { projectId, executingId, reviewId } = await page.evaluate(async () => {
+      const project = await window.electronAPI.projects.getCurrent();
+      const lanes = await window.electronAPI.swimlanes.list();
+      const executing = lanes.find((lane) => lane.name === 'Executing');
+      const review = lanes.find((lane) => lane.name === 'Code Review');
+      if (!project || !executing || !review) throw new Error('The default board did not open');
+      const overrides = await window.electronAPI.config.getProjectOverrides();
+      await window.electronAPI.config.setProjectOverrides({
+        ...overrides,
+        git: { ...overrides?.git, worktreesEnabled: true },
+      });
+      await window.electronAPI.automations.replaceForColumn(executing.id, [{
+        name: 'Hermes verdict move',
+        type: 'move_to_column',
+        trigger: 'turn_end',
+        enabled: true,
+        config: { targetColumn: review.name },
+        final_line: 'Verdict: Pass',
+        text_match_source: 'agent',
+        filter: null,
+      }], project.id);
+      return { projectId: project.id, executingId: executing.id, reviewId: review.id };
+    });
+
+    const taskIds = [];
+    for (const index of [1, 2]) {
+      const title = `Hermes worktree ${runId} ${test.info().retry} ${index}`;
+      await createTask(page, title, `Opening prompt for Hermes worktree ${index}`);
+      taskIds.push(await getTaskIdByTitle(page, title));
+    }
+    await Promise.all(taskIds.map((id) => moveTaskIpc(page, id, executingId)));
+
+    const originals = await Promise.all(taskIds.map(async (id, index) => {
+      const { scrollback } = await waitForTaskScrollback(page, id, 'MOCK_HERMES_TURN_DONE');
+      expect(scrollback.match(/MOCK_HERMES_PROMPT:/g)).toHaveLength(1);
+      expect(scrollback).toContain(`Opening prompt for Hermes worktree ${index + 1}`);
+      const conversationId = /MOCK_HERMES_SESSION:(local-[a-f0-9]{64})/.exec(scrollback)?.[1];
+      expect(conversationId).toBeTruthy();
+      return conversationId;
+    }));
+    expect(originals[0]).not.toBe(originals[1]);
+
+    await expect.poll(() => page.evaluate(async (ids) => {
+      const tasks = await window.electronAPI.tasks.list();
+      return ids.map((id) => tasks.find((task) => task.id === id)?.swimlane_id);
+    }, taskIds), { timeout: 20_000 }).toEqual([reviewId, reviewId]);
+    const worktrees = await page.evaluate(async (ids) => {
+      const tasks = await window.electronAPI.tasks.list();
+      return ids.map((id) => tasks.find((task) => task.id === id)?.worktree_path);
+    }, taskIds);
+    expect(worktrees[0]).toBeTruthy();
+    expect(worktrees[1]).toBeTruthy();
+    expect(worktrees[0]).not.toBe(worktrees[1]);
+
+    for (const taskId of taskIds) {
+      await page.evaluate(({ id, project }) => window.electronAPI.sessions.suspend(id, project), {
+        id: taskId, project: projectId,
+      });
+      await waitForTaskSessionNotRunning(page, taskId);
+    }
+    await page.evaluate(async ({ ids, project }) => {
+      for (const id of ids) await window.electronAPI.sessions.resume(id, undefined, project);
+    }, { ids: taskIds, project: projectId });
+    await Promise.all(taskIds.map(async (id, index) => {
+      await waitForTaskScrollback(page, id, `MOCK_HERMES_RESUMED:${originals[index]}`);
+      const verdictRuns = await page.evaluate(async (taskId) => {
+        const runs = await window.electronAPI.automations.runsForTask(taskId);
+        return runs.filter((run) => run.automation_name === 'Hermes verdict move').map((run) => run.status);
+      }, id);
+      expect(verdictRuns).toEqual(['succeeded']);
+    }));
+  });
+
+  for (const [originalMode, requestedMode] of [['default', 'bypassPermissions'], ['bypassPermissions', 'default']] as const) {
+    test(`Hermes: refuses ${originalMode} to ${requestedMode} resume and preserves the conversation`, async () => {
+      await setProjectDefaultAgent(page, 'hermes');
+      const title = `Hermes permission resume ${runId} ${originalMode}`;
+      await createTask(page, title, 'Test the saved permission mode');
+      const taskId = await getTaskIdByTitle(page, title);
+      const review = await page.evaluate(async () => {
+        const lane = (await window.electronAPI.swimlanes.list()).find((column) => column.name === 'Code Review');
+        if (!lane) throw new Error('Code Review column is missing');
+        return lane.id;
+      });
+      const projectId = await page.evaluate(async () => (await window.electronAPI.projects.getCurrent())!.id);
+      const setMode = (mode: typeof originalMode | typeof requestedMode) => page.evaluate(
+        ({ id, project, value }) => window.electronAPI.tasks.update({ id, permission_mode: value }, project),
+        { id: taskId, project: projectId, value: mode },
+      );
+      const resume = () => page.evaluate(({ id, project }) => window.electronAPI.sessions.resume(id, undefined, project), {
+        id: taskId, project: projectId,
+      });
+      await setMode(originalMode);
+      await moveTaskIpc(page, taskId, review);
+      const { scrollback } = await waitForTaskScrollback(page, taskId, 'MOCK_HERMES_TURN_DONE');
+      const conversationId = /MOCK_HERMES_SESSION:(local-[a-f0-9]{64})/.exec(scrollback)?.[1];
+      expect(conversationId).toBeTruthy();
+      await page.evaluate(({ id, project }) => window.electronAPI.sessions.suspend(id, project), { id: taskId, project: projectId });
+      await waitForTaskSessionNotRunning(page, taskId);
+      await setMode(requestedMode);
+      await expect(resume()).rejects.toThrow('The saved conversation has a different permission mode');
+      await waitForTaskSessionNotRunning(page, taskId);
+      await setMode(originalMode);
+      await resume();
+      await waitForTaskScrollback(page, taskId, `MOCK_HERMES_RESUMED:${conversationId}`);
+    });
+  }
+
+  test('Hermes: a used Command Terminal is available in Earlier and resumes its exact ID', async () => {
+    await setProjectDefaultAgent(page, 'hermes');
+    const projectId = await page.evaluate(async () => {
+      const project = await window.electronAPI.projects.getCurrent();
+      if (!project) throw new Error('The default board did not open');
+      return project.id;
+    });
+    const { session: { id: sessionId } } = await page.evaluate((id) => window.electronAPI.sessions.spawnTransient({ projectId: id }), projectId);
+    const scrollback = (id: string) => page.evaluate((terminalId) => window.electronAPI.sessions.getScrollback(terminalId), id);
+    await expect.poll(() => scrollback(sessionId)).toContain('MOCK_HERMES_SESSION:');
+    const agentSessionId = /MOCK_HERMES_SESSION:(local-[a-f0-9]{64})/.exec(await scrollback(sessionId))?.[1];
+    if (!agentSessionId) throw new Error('The Hermes session ID was not printed');
+    await page.evaluate((id) => window.electronAPI.sessions.write(id, 'Test terminal prompt\r'), sessionId);
+    await expect.poll(() => scrollback(sessionId)).toContain('MOCK_HERMES_TURN_DONE');
+    await page.evaluate((id) => window.electronAPI.sessions.killTransient(id), sessionId);
+    await expect.poll(() => page.evaluate(
+      (id) => window.electronAPI.sessions.listCommandTerminalHistory(id), projectId,
+    )).toContainEqual(expect.objectContaining({ agentSessionId, agentName: 'hermes' }));
+    const resumed = await page.evaluate(({ project, conversation }) =>
+      window.electronAPI.sessions.spawnTransient({ projectId: project, resumeAgentSessionId: conversation }),
+    { project: projectId, conversation: agentSessionId });
+    await expect.poll(() => scrollback(resumed.session.id)).toContain(`MOCK_HERMES_RESUMED:${agentSessionId}`);
+    await page.evaluate((id) => window.electronAPI.sessions.killTransient(id), resumed.session.id);
   });
 });

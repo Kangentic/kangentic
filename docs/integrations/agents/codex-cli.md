@@ -274,7 +274,7 @@ ESC ] 7501 ; state=clear[:id=<dialog>] ESC \
 | A question dismissed (Esc) | `idle`, `working`, `blocked:kind=question`, `working`, `idle`, `clear` | none |
 | An Esc in the middle of a turn | `idle`, `working`, `idle`, `clear` | none Kangentic registers (`Interrupt` fires) |
 
-`runtime.streamOutput` runs `CodexProgramStatusParser` (`codex/program-status-parser.ts`) over the PTY output. It is the parser Goose uses (`shared/program-status-parser.ts`, see [Goose CLI](goose-cli.md)) with Codex's kinds and with dialog records skipped, since a dialog's `kind=permission` would otherwise read as a command waiting for approval. It reports the waits only:
+`runtime.streamOutput` runs `CodexProgramStatusParser` (`codex/program-status-parser.ts`) over the PTY output. It is the parser Goose uses (`shared/program-status-parser.ts`, see [Goose CLI](goose-cli.md)) with Codex's kinds and with dialog records skipped, since a dialog's `kind=permission` would otherwise read as a command waiting for approval. [Hermes](hermes-agent.md) uses the same scanner to read both status and signed conversation IDs. Codex's parser reports only waits:
 
 - `blocked` is the permission wait: `permission` an approval, `question` a question, `auth` with no kind.
 - `working` during a wait is the resume event the PTY tracker writes, which ends the wait.

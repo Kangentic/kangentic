@@ -4426,8 +4426,8 @@ export const NAMED_THEMES: { id: ThemeMode; label: string; group?: 'kangentic' }
 /** Custom terminal color overrides, editable in the Terminal settings tab's
  *  Colors section. Any
  *  slot left unset falls back to the built-in default (see
- *  TERMINAL_DEFAULT_COLORS in useTerminal.ts, renderer-only since only xterm
- *  rendering needs the concrete hex values). Deliberately just these three:
+ *  terminal-background.ts for the shared background and TERMINAL_DEFAULT_COLORS
+ *  in useTerminal.ts for the renderer's palette). Deliberately just these three:
  *  the 16-color ANSI palette (used by shell tools like `git diff`/`ls
  *  --color`) is a fixed built-in scheme, not exposed for per-color editing -
  *  most users want to set their overall look, not tune individual ANSI
@@ -8523,6 +8523,9 @@ export interface SessionStartReport {
   transcriptPath?: string;
 }
 
+export type ResumeTargetConfirmation = 'confirmed' | 'permission-mismatch' | 'unverified' | 'unreadable';
+export type TurnEndConfirmation = 'confirmed' | 'unconfirmed' | 'unreadable';
+
 /**
  * Declares how an agent exposes runtime state to Kangentic.
  * One location per adapter for activity detection + session ID capture,
@@ -8884,8 +8887,10 @@ export interface AdapterRuntimeStrategy {
    * buffers can survive across PTY chunk boundaries.
    */
   readonly streamOutput?: {
+    /** True when the parser reports the agent's own conversation ID. */
+    readonly capturesSessionId?: boolean;
     /** Build a fresh parser bound to a single session. */
-    createParser(): StreamOutputParser;
+    createParser(environment?: Readonly<Record<string, string>>): StreamOutputParser;
 
     /**
      * Whether a turn-initiating event this parser reports may turn the PTY
@@ -8898,6 +8903,11 @@ export interface AdapterRuntimeStrategy {
      */
     readonly suppressesPtyFallback?: boolean;
   };
+
+  /** Recheck a terminal-reported completion against durable agent state in the retrieval worker. */
+  readonly confirmTurnEnd?: (agentSessionId: string, turnStartedAt: number) => TurnEndConfirmation;
+  /** Check the stored conversation, launch directory and permissions in the retrieval worker before a resume. */
+  readonly confirmResumeTarget?: (agentSessionId: string, cwd: string, mode: PermissionMode) => ResumeTargetConfirmation;
 
   /**
    * How the agent exposes a NAMED background shell's on-disk output for
@@ -9055,6 +9065,7 @@ export interface StreamOutputParser {
    * non-init lines), so callers can short-circuit without allocating.
    */
   parseTelemetry(data: string): {
+    agentSessionId?: string;
     usage?: SessionUsagePatch;
     events?: SessionEvent[];
   } | null;

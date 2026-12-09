@@ -125,6 +125,7 @@ Delivery is per-adapter, because no two of these CLIs accept MCP config the same
 | Cursor CLI | `<cwd>/.cursor/mcp.json` entry with `${env:KANGENTIC_MCP_URL}` + `${env:KANGENTIC_MCP_TOKEN}`, plus `--approve-mcps` | process env (file holds only var references; stripped when the folder's last session exits) |
 | Oz CLI | `--mcp <sessionDir>/mcp.json` (`url` + `X-Kangentic-Token` header; for a NAT-networked WSL distro, a stdio entry with `command`, `args` and the token in `env`, see [Oz CLI](../agents/oz-cli.md#wsl); built from Warp's docs, not yet run against a real `oz`) | session file (gitignored) |
 | Goose CLI | Not wired | n/a |
+| Hermes Agent | Disabled. The gateway did not distinguish two simultaneous task workspaces during the relay probe. | n/a |
 | Aider, Ollama | Not possible - neither CLI is an MCP client | n/a |
 
 Each adapter declares its row as `kangenticMcp` (`'per-session'` or `'shared-folder'`), and

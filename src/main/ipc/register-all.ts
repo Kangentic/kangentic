@@ -530,6 +530,9 @@ export function registerAllIpc(mainWindow: BrowserWindow, mcpServerHandle: McpHt
       const adapter = agentRegistry.get(agentName);
       if (!adapter || !canResumeConversationById(adapter)) return false;
       const place = placeOfRecord({ cli_target: cliTarget });
+      // A shared store cannot name a per-conversation file. Its exact resume check runs in
+      // the retrieval worker at launch; this list has no evidence to delete the row.
+      if (adapter.runtime?.confirmResumeTarget) return true;
       // Only the host proves a conversation gone. What this computer holds of one is a copy that is empty
       // until it arrives, so the row stays, and a resume finds out on the host.
       if (place?.kind === 'ssh') return true;

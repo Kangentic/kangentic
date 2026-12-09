@@ -11,7 +11,8 @@
 import { useCallback, useEffect, type ReactNode } from 'react';
 import { ChevronsLeftRight, ChevronsRightLeft, Folder } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
-import { resolveTerminalBackground, useTerminal } from '../../hooks/useTerminal';
+import { useTerminal } from '../../hooks/useTerminal';
+import { resolveTerminalBackground } from '../../../shared/terminal/terminal-background';
 import { useTerminalRefit } from '../../hooks/useTerminalRefit';
 import { useDeferredTerminalInit } from '../../hooks/useDeferredTerminalInit';
 import { useTerminalFileDrop } from '../../hooks/useTerminalFileDrop';

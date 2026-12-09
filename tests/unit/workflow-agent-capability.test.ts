@@ -58,9 +58,8 @@ describe('canBeWorkflowAgent', () => {
   // `capturesInteractiveSessionId` is declared, not inferred, and it is what lets
   // an agent without a chosen or created id be a workflow's agent. A declaration
   // with nothing behind it would offer an agent whose conversation is never
-  // recorded, so its Resume would silently start over. The capture itself is the
-  // adapter's `runtime.sessionId` strategy, which SessionIdManager.init reads off
-  // the adapter (the adapter is the agent parser at every spawn site).
+  // recorded, so its Resume would silently start over. The runtime declares
+  // how the adapter captures the ID, including from a PTY stream parser.
   describe('capturesInteractiveSessionId across the registry', () => {
     async function registeredAdapters() {
       const { agentRegistry } = await import('../../src/main/agent/agent-registry');
@@ -73,7 +72,7 @@ describe('canBeWorkflowAgent', () => {
       expect(adapters.filter((adapter) => adapter.capturesInteractiveSessionId === true).length).toBeGreaterThan(0);
     });
 
-    it('gives every adapter that declares it a way to capture the id (hook, output or filesystem)', async () => {
+    it('gives every adapter that declares it a way to capture the id', async () => {
       const adapters = await registeredAdapters();
       const withoutCapturePath = adapters
         .filter((adapter) => adapter.capturesInteractiveSessionId === true)
@@ -81,7 +80,8 @@ describe('canBeWorkflowAgent', () => {
           const strategy = adapter.runtime.sessionId;
           return !(typeof strategy?.fromHook === 'function'
             || typeof strategy?.fromOutput === 'function'
-            || typeof strategy?.fromFilesystem === 'function');
+            || typeof strategy?.fromFilesystem === 'function'
+            || adapter.runtime.streamOutput?.capturesSessionId === true);
         })
         .map((adapter) => adapter.name);
       expect(withoutCapturePath).toEqual([]);

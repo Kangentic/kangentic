@@ -48,6 +48,7 @@ import { AgentBatchShimUnresolvedError, AgentStartRefusedError } from './spawn/p
 import type { RemoteHostRequest, RemoteSessionRoute } from '../remote/protocol/messages';
 import type { RemoteSessionRelay } from '../remote/remote-session-relay';
 import type { LiveSpawnRefusalSettler } from '../remote/live-spawn-refusal';
+import { retrievalClient } from '../retrieval/retrieval-client';
 import type { WriteOrigin } from './prompt-draft-ledger';
 import type { RendererPort } from './host/protocol';
 import type { ScrollbackInvokeResult } from '../../shared/pty/pty-port-protocol';
@@ -1004,6 +1005,10 @@ export class SessionManager extends EventEmitter {
           transcriptAnchor: this.takeTurnAnchor(sessionId, turnStartedAt),
           ...(heldReported ? { heldReported: true } : {}),
         };
+        if (session.agentParser?.runtime?.confirmTurnEnd) {
+          this.confirmAdapterTurnEnd(session, 'turn-ended', payload);
+          return;
+        }
         try {
           this.emit('turn-ended', payload);
         } catch (error) {
@@ -1029,6 +1034,10 @@ export class SessionManager extends EventEmitter {
           workSerial,
           transcriptAnchor: this.peekTurnAnchor(sessionId, turnStartedAt),
         };
+        if (session.agentParser?.runtime?.confirmTurnEnd) {
+          this.confirmAdapterTurnEnd(session, 'turn-ended-held', payload);
+          return;
+        }
         try {
           this.emit('turn-ended-held', payload);
         } catch (error) {
@@ -6194,6 +6203,39 @@ export class SessionManager extends EventEmitter {
   isLatestTurn(sessionId: string, workSerial: number): boolean {
     const current = this.telemetry.getWorkSerial(sessionId);
     return current !== undefined && current === workSerial;
+  }
+
+  private confirmAdapterTurnEnd(
+    session: ManagedSession,
+    event: 'turn-ended' | 'turn-ended-held',
+    payload: TurnEndedPayload,
+  ): void {
+    const { sessionId, agentSessionId, turnStartedAt, workSerial } = payload;
+    if (!session.agentName || !agentSessionId || turnStartedAt === null) return;
+    // A final turn with an outstanding check makes any older automation verdict stale.
+    try {
+      if (event === 'turn-ended') this.emit('turn-end-verifying', sessionId);
+    } catch (error) {
+      sessionManagerReporter.report(error, { tags: { stage: 'turn_end_verifying_listener' } });
+    }
+    void retrievalClient.call('transcript.confirmTurnEnd', {
+      agentName: session.agentName, agentSessionId, turnStartedAt,
+    }).then((confirmation) => {
+      if (confirmation === 'unconfirmed' || this.registry.get(sessionId) !== session
+        || !this.isLatestTurn(sessionId, workSerial)) return;
+      try {
+        if (confirmation === 'confirmed') this.emit(event, payload);
+        else if (confirmation === 'unreadable') this.emit('turn-end-unreadable', payload, event === 'turn-ended-held');
+      } catch (error) {
+        sessionManagerReporter.report(error, {
+          tags: { stage: confirmation === 'unreadable' ? 'turn_end_unreadable_listener'
+            : event === 'turn-ended' ? 'turn_ended_listener' : 'turn_ended_held_listener' },
+        });
+        console.error('[SESSION] Confirmed turn check listener threw:', error);
+      }
+    }, () => {
+      // report-ok: retrieval owns worker failures. Without confirmation no turn-end event is safe.
+    });
   }
 
   /**

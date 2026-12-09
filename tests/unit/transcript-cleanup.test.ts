@@ -4,6 +4,20 @@ import { describe, it, expect } from 'vitest';
 import { cleanTranscriptForHandoff } from '../../src/main/agent/handoff/transcript-cleanup';
 import { stripAnsiEscapes } from '../../src/shared/terminal/ansi-strip';
 
+it('cleans the Hermes banner and resume hint while keeping its final reply', () => {
+  const sessionId = `local-${'0'.repeat(64)}`;
+  const raw = [
+    '│ Hermes Agent v0.23.6 │',
+    'Finished.',
+    '',
+    'Verdict: Pass',
+    '',
+    `  hermes --resume ${sessionId}`,
+    `Session:        ${sessionId}`,
+  ].join('\n');
+  expect(cleanTranscriptForHandoff(raw, 'hermes')).toBe('Finished.\n\nVerdict: Pass');
+});
+
 // ---------------------------------------------------------------------------
 // Realistic TUI transcript fixtures
 //

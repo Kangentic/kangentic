@@ -44,6 +44,7 @@ function agentDisplayLabel(agent: string): string {
     case 'antigravity': return 'Antigravity CLI';
     case 'goose': return 'Goose CLI';
     case 'kilo': return 'Kilo CLI';
+    case 'hermes': return 'Hermes Agent';
     default: return agent;
   }
 }

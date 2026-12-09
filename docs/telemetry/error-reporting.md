@@ -95,7 +95,9 @@ sources:
   - resource: src/main/remote/link/host-request-unanswered-error.ts
   - resource: src/main/mobile-bridge/mobile-bridge-report.ts
   - resource: src/main/retrieval/retrieval-client.ts
-    title: reportFailedCall's retrieval_call report
+    title: Retrieval call failures and worker error reports
+  - resource: src/main/agent/shared/agent-state-report.ts
+    title: Agent conversation store failure codes
   - resource: src/main/db/write-lock-probe.ts
   - resource: src/main/boards/shared/unclassified-defect.ts
   - resource: src/main/config/board-config-manager.ts
@@ -1202,6 +1204,11 @@ in one Sentry org, one triage surface.
     `vec_file_exists` says only whether Kangentic's own bundled extension file was at the path
     Kangentic resolved for it. It describes the install, not anything the user made or opened, so
     it is part of that failure code rather than a new data class.
+    An agent's conversation store can report `agent_state_missing` for an expected database,
+    `agent_state_read` for an open or read failure, or `agent_state_layout` for an unrecognized
+    schema or saved launch record. Main reports each code once per agent per run with an `agent`
+    tag. The worker sends the error class and SQLite code. Database paths, conversation IDs and
+    SQLite messages stay in the worker.
   - `agent_session_id`: a session whose id no capture path found within 30 s of its spawn
     (`SessionIdManager`'s window), reported once its outcome is known, never at the window (Sentry
     DESKTOP-36 reported there and could not tell late from never). An id that arrives later sends

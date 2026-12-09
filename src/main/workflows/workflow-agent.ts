@@ -20,6 +20,8 @@ import { captureWorkflowAgentUsage } from '../ipc/handlers/session-metrics';
 import { agentRegistry } from '../agent/agent-registry';
 import { listAgents } from '../agent/agent-list';
 import { canBeWorkflowAgent } from '../agent/shared/workflow-agent-capability';
+import { confirmResumeTarget } from '../agent/shared/confirm-resume-target';
+import { resolveTerminalBackground } from '../../shared/terminal/terminal-background';
 import { retrievalClient } from '../retrieval/retrieval-client';
 import { collectRemoteTargets } from '../retrieval/remote-targets';
 import { resolveShimLaunch } from '../agent/shared/shim-launch';
@@ -797,6 +799,7 @@ async function startWorkflowAgentWithPull(
     // A read-only launch already runs Kangentic's server alone with Claude in
     // Chrome off; the policy text still says which browser it may drive.
     browserAutomationEnabled: resolveBrowserAutomationConfig(config.browserAutomation).enabled,
+    terminalBackground: resolveTerminalBackground(config.terminal?.colors),
     mcpServerUrl: appendWorkflowAgentCaller(context.mcpServerHandle.urlForProject(homeProjectId), workflow.id),
     mcpServerToken: context.mcpServerHandle.token,
     model: choiceApplies ? choice.model ?? undefined : undefined,
@@ -838,6 +841,7 @@ async function startWorkflowAgentWithPull(
   });
   const typedContinuation = ridesCommandLine ? undefined : prompt;
   if (typedContinuation !== undefined) commandOptions.prompt = undefined;
+  if (commandOptions.resume && adapter.runtime?.confirmResumeTarget) await confirmResumeTarget(adapter, commandOptions);
   const command = adapter.buildCommand(commandOptions);
   // From here until spawn() takes the command, a return or a throw releases
   // the hold it took. From the spawn() call on, spawn() releases a spawn that

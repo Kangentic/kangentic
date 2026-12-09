@@ -139,24 +139,21 @@ const home = os.homedir();
  * stand-alone Node runtime. better-sqlite3 13 can; node:sqlite still needs no
  * native module at all.
  *
- * OpenCode owns this database and holds it in WAL, so the handle is read-only
+ * The CLI owns its database and holds it in WAL, so the handle is read-only
  * and journal mode is never touched.
  */
-function findNonceInOpenCodeDatabase(nonce) {
-  const databasePath = path.join(home, '.local', 'share', 'opencode', 'opencode.db');
+function findNonceInDatabase(databasePath, query, nonce) {
   if (!fs.existsSync(databasePath)) return null;
 
   let database;
   try {
     const { DatabaseSync } = require('node:sqlite');
     database = new DatabaseSync(databasePath, { readOnly: true });
-    const rows = database
-      .prepare("SELECT message_id, data FROM part WHERE data LIKE ? LIMIT 1")
-      .all(`%${nonce}%`);
-    if (rows.length === 0) return null;
+    const row = database.prepare(query).get(`%${nonce}%`);
+    if (!row) return null;
     return {
-      filePath: `${databasePath}#part:${rows[0].message_id}`,
-      line: String(rows[0].data).slice(0, 2000),
+      filePath: `${databasePath}#${row.id}`,
+      line: String(row.content).slice(0, 2000),
     };
   } catch {
     // A locked or mid-write DB simply has no answer yet; keep polling.
@@ -164,6 +161,19 @@ function findNonceInOpenCodeDatabase(nonce) {
   } finally {
     try { database?.close(); } catch { /* already closed */ }
   }
+}
+
+function hermesStatePath() {
+  const suffix = process.env.HERMES_DATA_DIR_SUFFIX ?? '';
+  const defaultHome = process.platform === 'win32'
+    ? path.join(process.env.LOCALAPPDATA || path.join(home, 'AppData', 'Local'), `hermes${suffix}`)
+    : path.join(home, `.hermes${suffix}`);
+  const profileHome = process.env.HERMES_HOME || defaultHome;
+  if (path.basename(path.dirname(profileHome)) === 'profiles') return path.join(profileHome, 'state.db');
+  const profile = readFileSafe(path.join(profileHome, 'active_profile'))?.replace(/^\uFEFF/, '').trim();
+  return profile && profile !== 'default'
+    ? path.join(profileHome, 'profiles', profile, 'state.db')
+    : path.join(profileHome, 'state.db');
 }
 
 const AGENTS = {
@@ -217,7 +227,11 @@ const AGENTS = {
     // so this agent overrides the nonce search with a real read-only query.
     // Without it OpenCode reports "never landed" for reasons that have nothing
     // to do with flush timing.
-    findNonce: findNonceInOpenCodeDatabase,
+    findNonce: (nonce) => findNonceInDatabase(
+      path.join(home, '.local', 'share', 'opencode', 'opencode.db'),
+      "SELECT 'part:' || message_id AS id, data AS content FROM part WHERE data LIKE ? LIMIT 1",
+      nonce,
+    ),
     note: 'SQLite (opencode.db + WAL), queried read-only. Remote sessions have no local row.',
   },
   aider: {
@@ -265,6 +279,18 @@ const AGENTS = {
     sessionRoots: () => [path.join(home, '.gemini', 'antigravity-cli', 'brain')],
     filePattern: /^transcript\.jsonl$/,
     note: 'brain/<conversationId>/.system_generated/logs/transcript.jsonl; USER_INPUT steps wrap the prompt in <USER_REQUEST>',
+  },
+  hermes: {
+    binary: 'hermes',
+    buildArgs: () => ['chat', '--cli'],
+    sessionRoots: () => [path.dirname(hermesStatePath())],
+    filePattern: /^state\.db$/,
+    note: 'state.db is a profile-wide WAL database; match a user message by the probe nonce',
+    findNonce: (nonce) => findNonceInDatabase(
+      hermesStatePath(),
+      "SELECT 'messages:' || id AS id, content FROM messages WHERE role = 'user' AND active = 1 AND content LIKE ? LIMIT 1",
+      nonce,
+    ),
   },
 };
 
@@ -894,6 +920,10 @@ function decideVerdict(agentName, results) {
 async function measureAgent(agentName) {
   const agent = AGENTS[agentName];
   if (!agent) throw new Error(`unknown agent: ${agentName}`);
+  if (offlineMode && agentName === 'hermes') {
+    // Removing credentials and network access from the client does not change an existing gateway.
+    throw new Error('The offline client cannot isolate the Hermes gateway. Use a disposable profile for a live measurement.');
+  }
 
   console.log(`\n=== ${agentName} ${offlineMode ? '(offline)' : '(live)'} ===`);
   console.log(`    ${agent.note}`);

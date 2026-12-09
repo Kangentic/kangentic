@@ -42,6 +42,7 @@ There are three tiers, and the line between the first two is a safety property, 
 | Ollama | `null` | `null` | none | `ollama run` keeps no session history |
 | Goose | `null` | `null` | none | user turns are `messages` rows in its `sessions.db`, which the adapter reads for the transcript, but the flush-on-submit timing is unmeasured (Goose not installed on the measuring machine) |
 | Kilo CLI | `null` | `null` | none | flush on submit is unmeasured for Kilo, so it has no verifier. Declines SLASH commands (slash input runs in the TUI and is never stored, as in OpenCode) |
+| Hermes Agent | `null` | `null` | none | The transcript comes from its profile database. A submission verifier requires a measured link between the terminal paste and the stored user turn. |
 
 ### Why escalation takes two proofs, and measurement is only the first
 

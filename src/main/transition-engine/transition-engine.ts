@@ -57,6 +57,7 @@ import { appendCallerSession } from '../agent/mcp-http/caller-url';
 import { getDevPortForTask } from '../dev-ports/dev-port-allocator';
 import { retireRecord } from './session-lifecycle';
 import { keepsSessionPermissionMode, resolveEffectivePermissionMode } from './spawn-preamble';
+import { confirmResumeTarget } from '../agent/shared/confirm-resume-target';
 import { resolveSpawnIntent } from './spawn-intent';
 import { agentCwdFor, automationTaskView } from './agent-cwd';
 import { migrateResumeCwdIfRenamed } from './resume-cwd-migration';
@@ -89,6 +90,7 @@ interface TransitionEngineConfig {
   mcpServerEnabled?: boolean;
   /** The Agent Browser switch, resolved (`CommandOptions.browserAutomationEnabled`). */
   browserAutomationEnabled?: boolean;
+  terminalBackground?: string;
   /** Project-scoped URL for the in-process MCP HTTP server. */
   mcpServerUrl?: string;
   /** Per-launch MCP server token (X-Kangentic-Token header). */
@@ -894,6 +896,7 @@ export class TransitionEngine {
       shell,
       mcpServerEnabled: appConfig.mcpServerEnabled,
       browserAutomationEnabled: appConfig.browserAutomationEnabled,
+      terminalBackground: appConfig.terminalBackground,
       // Carries this session's own id so the MCP server can identify the caller
       // (see appendCallerSession). Stamped, never looked up, so it cannot drift.
       mcpServerUrl: appendCallerSession(appConfig.mcpServerUrl, input.ptySessionId),
@@ -1330,6 +1333,9 @@ export class TransitionEngine {
     const { statusOutputPath, eventsOutputPath, shell, promptKeptOff } = launch;
     // The opening as launched: the follow-up is in it when it fit.
     prompt = launch.prompt;
+    if (launch.commandOptions.resume && adapter.runtime?.confirmResumeTarget) {
+      await confirmResumeTarget(adapter, launch.commandOptions);
+    }
     let preparedLaunch: ReturnType<TransitionEngine['prepareLaunch']>;
     try {
       preparedLaunch = this.prepareLaunch(adapter, launch, ptySessionId, cwd, signal);

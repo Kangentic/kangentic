@@ -34,7 +34,7 @@ import { tipLabel } from '../../utils/tooltip';
 import { KebabMenu } from '../KebabMenu';
 import { CommandPalettePopover } from '../dialogs/task-detail/CommandPalettePopover';
 import { useHeaderPillOverflow, type HeaderPillSpec } from '../dialogs/task-detail/useHeaderPillOverflow';
-import { resolveTerminalBackground } from '../../hooks/useTerminal';
+import { resolveTerminalBackground } from '../../../shared/terminal/terminal-background';
 import { ContextBar } from '../terminal/ContextBar';
 import { CommandTerminalPane, type TerminalGridGetter } from './CommandTerminalPane';
 import { useTerminalFindControl } from '../../utils/terminal-find-registry';
