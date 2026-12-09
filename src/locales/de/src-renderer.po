@@ -116,7 +116,7 @@ msgstr "„{taskTitle}“ wartet auf Sie."
 #: src/renderer/App.tsx
 #, fuzzy
 msgid "\"{taskTitle}\" ran {command} and cleared your unsent text."
-msgstr "„{taskTitle}“ hat {command} ausgeführt und deinen nicht gesendeten Text gelöscht."
+msgstr "„{taskTitle}“ hat {command} ausgeführt und Ihren nicht gesendeten Text gelöscht."
 
 #: src/renderer/App.tsx
 #, fuzzy
@@ -131,7 +131,7 @@ msgstr "„{taskTitle}“ hat {command} ausgeführt und die Sitzung neu gestarte
 #: src/renderer/App.tsx
 #, fuzzy
 msgid "\"{taskTitle}\" ran {command}, cleared your unsent text and restarted the session to deliver it."
-msgstr "„{taskTitle}“ hat {command} ausgeführt, deinen nicht gesendeten Text gelöscht und die Sitzung neu gestartet, um ihn zu übermitteln."
+msgstr "„{taskTitle}“ hat {command} ausgeführt, Ihren nicht gesendeten Text gelöscht und die Sitzung neu gestartet, um ihn zu übermitteln."
 
 #: src/renderer/App.tsx
 #, fuzzy
@@ -707,7 +707,7 @@ msgstr "Geschlossen"
 #: src/renderer/window-manager/components/TaskDetailWindow.tsx
 #, fuzzy
 msgid "Closing now will discard your unsaved edits to this task."
-msgstr "Beim Schließen werden deine nicht gespeicherten Änderungen an dieser Aufgabe verworfen."
+msgstr "Beim Schließen werden Ihre nicht gespeicherten Änderungen an dieser Aufgabe verworfen."
 
 #: src/renderer/hooks/useAgentDrivenInvalidation.ts
 #, fuzzy
@@ -2296,7 +2296,7 @@ msgstr "Der nächste Agent dieser Aufgabe erhält den Prompt zuerst."
 #: src/renderer/window-manager/components/TaskDetailWindow.tsx
 #, fuzzy
 msgid "This will create an isolated worktree for this task. Your session history will be preserved and the agent will continue from where it left off in the new worktree."
-msgstr "Dadurch wird ein isolierter Worktree für diese Aufgabe erstellt. Dein Sitzungsverlauf bleibt erhalten, und der Agent setzt im neuen Worktree dort fort, wo er aufgehört hat."
+msgstr "Dadurch wird ein isolierter Worktree für diese Aufgabe erstellt. Ihr Sitzungsverlauf bleibt erhalten, und der Agent setzt im neuen Worktree dort fort, wo er aufgehört hat."
 
 #: src/renderer/window-manager/components/TaskDetailWindow.tsx
 #, fuzzy
@@ -2428,4 +2428,4 @@ msgstr "Ihre Agents liefen weiter."
 #: src/renderer/window-manager/components/TaskDetailWindow.tsx
 #, fuzzy
 msgid "Your edits to this task are not saved."
-msgstr "Deine Änderungen an dieser Aufgabe sind nicht gespeichert."
+msgstr "Ihre Änderungen an dieser Aufgabe sind nicht gespeichert."

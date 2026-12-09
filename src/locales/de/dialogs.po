@@ -3120,7 +3120,7 @@ msgstr "Wird einmal gelesen, wenn der Agent seinen Durchgang beendet, aus seiner
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
 msgid "Rebase or merge it in the session instead."
-msgstr "Führe stattdessen in der Sitzung einen Rebase oder Merge durch."
+msgstr "Führen Sie stattdessen in der Sitzung einen Rebase oder Merge durch."
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
 #, fuzzy
@@ -4143,7 +4143,7 @@ msgstr "Auslöser"
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
 msgid "Try again in a moment."
-msgstr "Versuche es gleich noch einmal."
+msgstr "Versuchen Sie es gleich noch einmal."
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
 #, fuzzy

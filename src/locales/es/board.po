@@ -294,12 +294,12 @@ msgstr "Descartar advertencia"
 #: src/renderer/components/board/Swimlane.tsx
 #, fuzzy
 msgid "Drag to reorder"
-msgstr "Arrastre para reordenar"
+msgstr "Arrastra para reordenar"
 
 #: src/renderer/components/board/DoneSwimlane.tsx
 #, fuzzy
 msgid "Drop here to complete"
-msgstr "Suelte aquí para completar"
+msgstr "Suelta aquí para completar"
 
 #: src/renderer/components/board/TaskContextMenu.tsx
 #, fuzzy
@@ -490,7 +490,7 @@ msgstr "Quitada de la configuración del equipo"
 #: src/renderer/components/board/Swimlane.tsx
 #, fuzzy
 msgid "Removed from team config. Move tasks to continue."
-msgstr "Quitada de la configuración del equipo. Mueva las tareas para continuar."
+msgstr "Quitada de la configuración del equipo. Mueve las tareas para continuar."
 
 #: src/renderer/components/board/Swimlane.tsx
 #, fuzzy
@@ -742,4 +742,4 @@ msgstr "Falta el árbol de trabajo"
 #: src/renderer/components/board/SendToBacklogDialog.tsx
 #, fuzzy
 msgid "You can move it back to the board later."
-msgstr "Puede volver a moverla al tablero más tarde."
+msgstr "Puedes volver a moverla al tablero más tarde."

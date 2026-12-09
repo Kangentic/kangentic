@@ -30,7 +30,7 @@ msgstr "{agents} nie zgłasza użycia dla tych wywołań, więc ich tokeny i kos
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
 msgid "{avgWaitingText} waiting"
-msgstr "oczekiwanie: {avgWaitingText}"
+msgstr "czekał {avgWaitingText}"
 
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
@@ -358,7 +358,7 @@ msgstr "Odczyty z cache względem całego wejścia"
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
 msgid "Cache Reads"
-msgstr "Odczyty z pamięci podręcznej"
+msgstr "Odczyty cache"
 
 #: src/renderer/components/stats/BackgroundHistoryCard.tsx
 #: src/renderer/components/stats/useStatsData.ts
@@ -394,7 +394,7 @@ msgstr "Wywołania CLI, z osobnym liczeniem każdego wznowienia rozmowy"
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
 msgid "Compactions"
-msgstr "Kompaktowania"
+msgstr "Kompakcje"
 
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
@@ -825,7 +825,7 @@ msgstr "tokeny/godz."
 #: src/renderer/components/stats/PerProjectTable.tsx
 #, fuzzy
 msgid "Tool Calls"
-msgstr "Wywołania narzędzi"
+msgstr "Narzędzia"
 
 #: src/renderer/components/stats/PerProjectTable.tsx
 #, fuzzy

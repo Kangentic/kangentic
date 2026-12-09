@@ -358,7 +358,7 @@ msgstr "Tüm girdiye oranla önbellek okuması"
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
 msgid "Cache Reads"
-msgstr "Önbellek okumaları"
+msgstr "Önbellek"
 
 #: src/renderer/components/stats/BackgroundHistoryCard.tsx
 #: src/renderer/components/stats/useStatsData.ts

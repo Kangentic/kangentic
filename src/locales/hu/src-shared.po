@@ -621,7 +621,7 @@ msgstr "A Kangentic jóváhagyja a tervet, és a kártya továbblép."
 #: src/shared/workflows/plan-approval.ts
 #, fuzzy
 msgid "Kangentic can't approve {agentName}'s plans, so they wait for you."
-msgstr "A Kangentic nem tudja jóváhagyni a(z) {agentName} terveit, ezért azok a te jóváhagyásodra várnak."
+msgstr "A Kangentic nem tudja jóváhagyni a(z) {agentName} terveit, ezért azok az Ön jóváhagyására várnak."
 
 #: src/shared/pop-out/pop-out.ts
 #, fuzzy
@@ -1322,7 +1322,7 @@ msgstr "Az adott oszlop ügynöke kapja meg, amint készen áll."
 #: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "Sent to the task's agent as if you typed it yourself."
-msgstr "A feladat ügynöke úgy kapja meg, mintha te magad írtad volna be."
+msgstr "A feladat ügynöke úgy kapja meg, mintha Ön maga írta volna be."
 
 #: src/shared/pop-out/pop-out.ts
 msgid "Shell"
@@ -1791,7 +1791,7 @@ msgstr "A kijelölt leírásszöveg dőlt markdown formázása. Rögzített."
 #: src/shared/workflows/plan-approval.ts
 #, fuzzy
 msgid "You approve the plan. Approving moves the card on."
-msgstr "Te hagyod jóvá a tervet. A jóváhagyással a kártya továbblép."
+msgstr "Ön hagyja jóvá a tervet. A jóváhagyással a kártya továbblép."
 
 #: src/shared/mobile-bridge/relay.ts
 #, fuzzy

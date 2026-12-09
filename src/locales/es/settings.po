@@ -230,12 +230,12 @@ msgstr "Panel flotante con el estado de actividad y las últimas transiciones de
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
 msgid "A key with a passphrase must be in your SSH agent."
-msgstr "Una clave con frase de contraseña debe estar en su agente SSH."
+msgstr "Una clave con frase de contraseña debe estar en tu agente SSH."
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
 msgid "A name from your SSH config works too, which is how a jump host or a port is set."
-msgstr "También sirve un nombre de su configuración SSH, que es como se define un host de salto o un puerto."
+msgstr "También sirve un nombre de tu configuración SSH, que es como se define un host de salto o un puerto."
 
 #: src/renderer/components/settings/tabs/DictationTab.tsx
 #, fuzzy
@@ -1466,7 +1466,7 @@ msgstr "Descargando"
 #: src/renderer/components/settings/accounts/AccountRow.tsx
 #, fuzzy
 msgid "Drag to reorder"
-msgstr "Arrastre para reordenar"
+msgstr "Arrastra para reordenar"
 
 #: src/renderer/components/settings/saved-list.tsx
 #, fuzzy
@@ -1512,7 +1512,7 @@ msgstr ""
 #: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 #, fuzzy
 msgid "Enter a name and a plain-text message."
-msgstr "Escriba un nombre y un mensaje de texto sin formato."
+msgstr "Escribe un nombre y un mensaje de texto sin formato."
 
 #: src/renderer/components/settings/tabs/AgentTab.tsx
 #, fuzzy
@@ -1979,7 +1979,7 @@ msgstr "Puente de inspección"
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
 #, fuzzy
 msgid "Install an agent that signs in, and its accounts show here."
-msgstr "Instale un agente con inicio de sesión para ver aquí sus cuentas."
+msgstr "Instala un agente con inicio de sesión para ver aquí sus cuentas."
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -2040,7 +2040,7 @@ msgstr "Kangentic desactivó esta opción tras varios errores."
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
 msgid "Kangentic uses your SSH config, agent and keys, the way a terminal does."
-msgstr "Kangentic usa su configuración, agente y claves de SSH, como lo hace un terminal."
+msgstr "Kangentic usa tu configuración, agente y claves de SSH, como lo hace un terminal."
 
 #: src/renderer/components/settings/tabs/MobileDevicesTab.tsx
 #, fuzzy
@@ -2579,7 +2579,7 @@ msgstr "Solo se envía el clip final. La vista previa en vivo permanece en este 
 #: src/renderer/components/settings/tabs/ShortcutsTab.tsx
 #, fuzzy
 msgid "Only yours, in kangentic.local.json"
-msgstr "Solo suyo, en kangentic.local.json"
+msgstr "Solo tuyo, en kangentic.local.json"
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -2667,7 +2667,7 @@ msgstr "Superado este límite, la notificación temporal más antigua da paso a 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Path on the server for this project's tasks. Leave blank to use the server's own default directory"
-msgstr "Ruta en el servidor para las tareas de este proyecto. Déjelo en blanco para usar el directorio predeterminado del servidor"
+msgstr "Ruta en el servidor para las tareas de este proyecto. Déjalo en blanco para usar el directorio predeterminado del servidor"
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
@@ -2736,7 +2736,7 @@ msgstr "Teléfonos vinculados a este equipo, según su huella de clave."
 #: src/renderer/components/settings/tabs/ThemeTab.tsx
 #, fuzzy
 msgid "Pick a theme, or follow the system with a light and dark pair."
-msgstr "Elija un tema o siga al sistema con un par claro y oscuro."
+msgstr "Elige un tema o sigue al sistema con un par claro y oscuro."
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -2776,7 +2776,7 @@ msgstr "Presiona una tecla de acceso rápido o mantén presionados uno o más bo
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Press Enter after inserting, or leave the text for you to review and send."
-msgstr "Pulsar Entrar tras insertar, o dejar el texto para que lo revise y envíe."
+msgstr "Pulsar Entrar tras insertar, o dejar el texto para que lo revises y envíes."
 
 #: src/renderer/components/settings/keybindings/KeyCaptureInput.tsx
 #, fuzzy
@@ -3136,7 +3136,7 @@ msgstr "Restablecer valor predeterminado"
 #: src/renderer/components/settings/tabs/PerformanceTab.tsx
 #, fuzzy
 msgid "Restart Kangentic to apply the change."
-msgstr "Reinicie Kangentic para aplicar el cambio."
+msgstr "Reinicia Kangentic para aplicar el cambio."
 
 #: src/renderer/components/settings/tabs/PerformanceTab.tsx
 #, fuzzy
@@ -3369,7 +3369,7 @@ msgstr "Nombre del shell"
 #: src/renderer/components/settings/saved-list.tsx
 #, fuzzy
 msgid "Ships with Kangentic. Edit it to save your own copy."
-msgstr "Incluido con Kangentic. Edítelo para guardar su propia copia."
+msgstr "Incluido con Kangentic. Edítalo para guardar tu propia copia."
 
 #: src/renderer/components/settings/settings-registry.ts
 #: src/renderer/components/settings/settings-tabs.ts
@@ -3841,7 +3841,7 @@ msgstr "El relay de Kangentic"
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
 msgid "The key Kangentic made was added to the old address, so choose how to sign in to the new one."
-msgstr "La clave creada por Kangentic se agregó a la dirección anterior, así que elija cómo iniciar sesión en la nueva."
+msgstr "La clave creada por Kangentic se agregó a la dirección anterior, así que elige cómo iniciar sesión en la nueva."
 
 #: src/renderer/components/settings/tabs/LanguageTab.tsx
 #, fuzzy
@@ -3960,7 +3960,7 @@ msgstr "Ruta de este proyecto a la CLI del agente (se detecta automáticamente s
 #: src/renderer/components/settings/tabs/BoardPromptsTab.tsx
 #, fuzzy
 msgid "This prompt changed elsewhere. Open it again to edit it."
-msgstr "Este prompt se modificó en otro lugar. Vuelva a abrirlo para editarlo."
+msgstr "Este prompt se modificó en otro lugar. Vuelve a abrirlo para editarlo."
 
 #: src/renderer/components/settings/tabs/HotkeysTab.tsx
 #, fuzzy
@@ -4024,12 +4024,12 @@ msgstr "Efectos de transición y movimiento."
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
 msgid "Trust it only if it matches the host. Kangentic records it once, and refuses the host if its key ever changes."
-msgstr "Confíe en ella solo si coincide con el host. Kangentic la registra una vez y rechaza el host si su clave cambia alguna vez."
+msgstr "Confía en ella solo si coincide con el host. Kangentic la registra una vez y rechaza el host si su clave cambia alguna vez."
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
 msgid "Trust it only if you know the host was rebuilt or reinstalled. Kangentic records it once and connects."
-msgstr "Confíe en ella solo si sabe que el host se reconstruyó o se reinstaló. Kangentic la registra una vez y se conecta."
+msgstr "Confía en ella solo si sabes que el host se reconstruyó o se reinstaló. Kangentic la registra una vez y se conecta."
 
 #: src/renderer/components/settings/tabs/SshTab.tsx
 #, fuzzy
@@ -4049,7 +4049,7 @@ msgstr "Confiar en esta clave y guardar"
 #: src/renderer/components/settings/shared.tsx
 #, fuzzy
 msgid "Try a different search term"
-msgstr "Pruebe con otro término de búsqueda"
+msgstr "Prueba con otro término de búsqueda"
 
 #: src/renderer/components/settings/accounts/AccountRow.tsx
 #, fuzzy
@@ -4459,7 +4459,7 @@ msgstr "El navegador inicia sesión con la cuenta que ya tiene abierta; usa su o
 #: src/renderer/components/settings/tabs/AccountsTab.tsx
 #, fuzzy
 msgid "Your order"
-msgstr "Su orden"
+msgstr "Tu orden"
 
 #: src/renderer/components/settings/keybindings/OsHotkeyBanner.tsx
 #, fuzzy

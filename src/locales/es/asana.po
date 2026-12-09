@@ -56,22 +56,22 @@ msgstr "Abrir la configuración de desarrollador de Asana"
 #: src/renderer/components/asana/AsanaSetupDialog.tsx
 #, fuzzy
 msgid "Open the <0>Personal access tokens</0> tab and click <1>Create new token</1>. Name it \"Kangentic\", accept the API terms, then copy the token Asana shows you (it is only displayed once)."
-msgstr "Abra la pestaña <0>Personal access tokens</0> y haga clic en <1>Create new token</1>. Asígnele el nombre \"Kangentic\", acepte los términos de la API y copie el token que muestra Asana (solo se muestra una vez)."
+msgstr "Abre la pestaña <0>Personal access tokens</0> y haz clic en <1>Create new token</1>. Asígnale el nombre \"Kangentic\", acepta los términos de la API y copia el token que muestra Asana (solo se muestra una vez)."
 
 #: src/renderer/components/asana/AsanaSetupDialog.tsx
 #, fuzzy
 msgid "Paste it here"
-msgstr "Péguelo aquí"
+msgstr "Pégalo aquí"
 
 #: src/renderer/components/asana/AsanaSetupDialog.tsx
 #, fuzzy
 msgid "Paste your Personal Access Token to continue."
-msgstr "Pegue su token de acceso personal para continuar."
+msgstr "Pega tu token de acceso personal para continuar."
 
 #: src/renderer/components/asana/AsanaSetupDialog.tsx
 #, fuzzy
 msgid "Paste your token"
-msgstr "Pegue su token"
+msgstr "Pega tu token"
 
 #: src/renderer/components/asana/AsanaSetupDialog.tsx
 #, fuzzy
@@ -86,4 +86,4 @@ msgstr "Mostrar token"
 #: src/renderer/components/asana/AsanaSetupDialog.tsx
 #, fuzzy
 msgid "Your token is stored locally and encrypted with your operating system's keychain. Kangentic never sends it anywhere except Asana."
-msgstr "Su token se almacena localmente y se cifra con el llavero del sistema operativo. Kangentic nunca lo envía a ningún sitio excepto a Asana."
+msgstr "Tu token se almacena localmente y se cifra con el llavero del sistema operativo. Kangentic nunca lo envía a ningún sitio excepto a Asana."

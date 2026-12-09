@@ -570,12 +570,12 @@ msgstr "Elige un proyecto"
 #: src/renderer/components/workflows/workflow-aria-labels.ts
 #, fuzzy
 msgid "Press enter or space to select a node. Press escape to cancel."
-msgstr "Presione Entrar o Espacio para seleccionar un nodo. Presione Escape para cancelar."
+msgstr "Presiona Entrar o Espacio para seleccionar un nodo. Presiona Escape para cancelar."
 
 #: src/renderer/components/workflows/workflow-aria-labels.ts
 #, fuzzy
 msgid "Press enter or space to select a node. You can then use the arrow keys to move the node around. Press escape to cancel."
-msgstr "Presione Entrar o Espacio para seleccionar un nodo. Luego puede usar las teclas de dirección para mover el nodo. Presione Escape para cancelar."
+msgstr "Presiona Entrar o Espacio para seleccionar un nodo. Luego puedes usar las teclas de dirección para mover el nodo. Presiona Escape para cancelar."
 
 #: src/renderer/components/workflows/WorkflowsView.tsx
 #, fuzzy
@@ -600,12 +600,12 @@ msgstr "Devolver las tarjetas movidas al diseño automático"
 #: src/renderer/components/workflows/WorkflowCanvas.tsx
 #, fuzzy
 msgid "Release on a task to make it wait for {blockerLabel}"
-msgstr "Suelte sobre una tarea para que espere a {blockerLabel}"
+msgstr "Suelta sobre una tarea para que espere a {blockerLabel}"
 
 #: src/renderer/components/workflows/WorkflowTaskNode.tsx
 #, fuzzy
 msgid "Release to make {blockedLabel} wait for {blockerLabel}"
-msgstr "Suelte para que {blockedLabel} espere a {blockerLabel}"
+msgstr "Suelta para que {blockedLabel} espere a {blockerLabel}"
 
 #: src/renderer/components/workflows/WorkflowDialogs.tsx
 #: src/renderer/components/workflows/WorkflowInspector.tsx
@@ -621,7 +621,7 @@ msgstr "¿Quitar {label} de {workflowTitle}?"
 #: src/renderer/components/workflows/WorkflowCardMenu.tsx
 #, fuzzy
 msgid "Remove #{displayId} from its workflow first."
-msgstr "Primero quite #{displayId} de su flujo de trabajo."
+msgstr "Primero quita #{displayId} de su flujo de trabajo."
 
 #: src/renderer/components/workflows/WorkflowInspector.tsx
 #, fuzzy

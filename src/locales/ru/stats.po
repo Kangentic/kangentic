@@ -30,7 +30,7 @@ msgstr "{agents}: нет данных об использовании для э�
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
 msgid "{avgWaitingText} waiting"
-msgstr "ожидание: {avgWaitingText}"
+msgstr "ждал {avgWaitingText}"
 
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
@@ -95,7 +95,7 @@ msgstr "{jobName}."
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
 msgid "{liveSessionCount} active now"
-msgstr "сейчас активно: {liveSessionCount}"
+msgstr "активно: {liveSessionCount}"
 
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
@@ -242,7 +242,7 @@ msgstr "Среднее фактическое время на вызов"
 #: src/renderer/components/stats/PerProjectTable.tsx
 #, fuzzy
 msgid "Avg Active"
-msgstr "Ср. активность"
+msgstr "Ср. работа"
 
 #: src/renderer/components/stats/StatsDashboardBody.tsx
 #, fuzzy
@@ -358,7 +358,7 @@ msgstr "Доля чтения из кеша во всём вводе"
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
 msgid "Cache Reads"
-msgstr "Чтения из кэша"
+msgstr "Чтение кэша"
 
 #: src/renderer/components/stats/BackgroundHistoryCard.tsx
 #: src/renderer/components/stats/useStatsData.ts
@@ -825,7 +825,7 @@ msgstr "токенов/ч"
 #: src/renderer/components/stats/PerProjectTable.tsx
 #, fuzzy
 msgid "Tool Calls"
-msgstr "Вызовы инструментов"
+msgstr "Инструменты"
 
 #: src/renderer/components/stats/PerProjectTable.tsx
 #, fuzzy

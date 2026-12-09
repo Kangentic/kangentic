@@ -40,7 +40,7 @@ msgstr "\"{taskTitle}\": no se pudo obtener la versión más reciente de \"{base
 #: src/main/agent/adapters/cursor/cursor-adapter.ts
 #, fuzzy
 msgid "{agentName} cannot load Kangentic's tools here: {configPath} is not JSON Kangentic can add its server to. Fix or remove it, then close Settings to retry."
-msgstr "{agentName} no puede cargar aquí las herramientas de Kangentic: {configPath} no es un JSON al que Kangentic pueda añadir su servidor. Corríjalo o elimínelo y, después, cierre Configuración para reintentarlo."
+msgstr "{agentName} no puede cargar aquí las herramientas de Kangentic: {configPath} no es un JSON al que Kangentic pueda añadir su servidor. Corrígelo o elimínalo y, después, cierra Configuración para reintentarlo."
 
 #: src/main/ipc/handlers/system.ts
 #, fuzzy
@@ -95,7 +95,7 @@ msgstr "{projectName}: {workflowName}"
 #: src/main/index.ts
 #, fuzzy
 msgid "{provider} blocks sign-in from apps that embed a browser, which is the usual cause here. You can open the sign-in page in your default browser, but signing in there does not sign you in inside this pane. To use the pane itself, sign in with a different method on that site."
-msgstr "{provider} bloquea el inicio de sesión desde aplicaciones que integran un navegador, que suele ser la causa en este caso. Puede abrir la página de inicio de sesión en su navegador predeterminado, pero iniciar sesión allí no inicia la sesión en este panel. Para usar el propio panel, inicie sesión con otro método en ese sitio."
+msgstr "{provider} bloquea el inicio de sesión desde aplicaciones que integran un navegador, que suele ser la causa en este caso. Puedes abrir la página de inicio de sesión en tu navegador predeterminado, pero iniciar sesión allí no inicia la sesión en este panel. Para usar el propio panel, inicia sesión con otro método en ese sitio."
 
 #: src/main/index.ts
 #, fuzzy
@@ -493,7 +493,7 @@ msgstr "La columna Hecho debe ser la última. Se corrigió la posición."
 #: src/main/updater.ts
 #, fuzzy
 msgid "Download Kangentic again to keep it updated."
-msgstr "Vuelva a descargar Kangentic para mantenerlo actualizado."
+msgstr "Vuelve a descargar Kangentic para mantenerlo actualizado."
 
 #: src/main/agent/adapters/droid/droid-adapter.ts
 #, fuzzy
@@ -517,7 +517,7 @@ msgstr "Memoria del sistema libre (commit) en ese momento: {remainingMb} MB."
 #: src/main/updater.ts
 #, fuzzy
 msgid "Free up disk space to install this update."
-msgstr "Libere espacio en disco para instalar esta actualización."
+msgstr "Libera espacio en disco para instalar esta actualización."
 
 #: src/main/boards/adapters/github-common/gh-client.ts
 #, fuzzy
@@ -740,7 +740,7 @@ msgstr "La ventana de Kangentic dejó de responder"
 #, fuzzy
 msgctxt "Linear sign-in browser page"
 msgid "Linear sign-in did not finish. Return to Kangentic to try again."
-msgstr "No se completó el inicio de sesión en Linear. Vuelva a Kangentic para intentarlo de nuevo."
+msgstr "No se completó el inicio de sesión en Linear. Vuelve a Kangentic para intentarlo de nuevo."
 
 #: src/main/boards/adapters/linear/oauth.ts
 #, fuzzy
@@ -756,7 +756,7 @@ msgstr "macOS necesita un administrador para instalar esta actualización."
 #: src/main/updater.ts
 #, fuzzy
 msgid "Move Kangentic to Applications to keep it updated."
-msgstr "Mueva Kangentic a Aplicaciones para mantenerlo actualizado."
+msgstr "Mueve Kangentic a Aplicaciones para mantenerlo actualizado."
 
 #: src/main/updater.ts
 #, fuzzy
@@ -1207,7 +1207,7 @@ msgstr "Puedes cerrar esta pestaña y volver a Kangentic."
 #, fuzzy
 msgctxt "Linear sign-in browser page"
 msgid "You can close this tab and return to Kangentic."
-msgstr "Puede cerrar esta pestaña y volver a Kangentic."
+msgstr "Puedes cerrar esta pestaña y volver a Kangentic."
 
 #: src/main/boards/adapters/trello/oauth.ts
 #, fuzzy
@@ -1218,4 +1218,4 @@ msgstr "Puedes cerrar esta pestaña y volver a Kangentic."
 #: src/main/index.ts
 #, fuzzy
 msgid "Your agents are still running in the background. Restart Kangentic to reconnect to them."
-msgstr "Sus agentes siguen ejecutándose en segundo plano. Reinicie Kangentic para volver a conectarse a ellos."
+msgstr "Tus agentes siguen ejecutándose en segundo plano. Reinicia Kangentic para volver a conectarte a ellos."

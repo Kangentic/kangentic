@@ -60,7 +60,7 @@ msgstr "{configPath} enthält kein JSON, dem Kangentic seinen Server hinzufügen
 #: src/main/notifications/app-badge-display.ts
 #, fuzzy
 msgid "{count, plural, one {# agent needs you} other {# agents need you}}"
-msgstr "{count, plural, one {# Agent benötigt dich} other {# Agents benötigen dich}}"
+msgstr "{count, plural, one {# Agent wartet auf Sie} other {# Agents warten auf Sie}}"
 
 #: src/main/notifications/custom-sound.ts
 #, fuzzy

@@ -30,7 +30,7 @@ msgstr "{agents} não informou o uso dessas chamadas, então os tokens e o custo
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
 msgid "{avgWaitingText} waiting"
-msgstr "{avgWaitingText} aguardando"
+msgstr "espera {avgWaitingText}"
 
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
@@ -358,7 +358,7 @@ msgstr "Leitura do cache sobre toda a entrada"
 #: src/renderer/components/stats/KpiTiles.tsx
 #, fuzzy
 msgid "Cache Reads"
-msgstr "Leituras de cache"
+msgstr "Cache lido"
 
 #: src/renderer/components/stats/BackgroundHistoryCard.tsx
 #: src/renderer/components/stats/useStatsData.ts
@@ -825,7 +825,7 @@ msgstr "tokens/h"
 #: src/renderer/components/stats/PerProjectTable.tsx
 #, fuzzy
 msgid "Tool Calls"
-msgstr "Chamadas de ferramentas"
+msgstr "Ferramentas"
 
 #: src/renderer/components/stats/PerProjectTable.tsx
 #, fuzzy

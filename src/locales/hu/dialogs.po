@@ -132,7 +132,7 @@ msgstr "{columnName}, {timeText}: jóváhagyásra vár, {lengthText}"
 #: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
 #, fuzzy
 msgid "{columnName}, {timeText}: waiting on you, {lengthText}"
-msgstr "{columnName}, {timeText}: rád vár, {lengthText}"
+msgstr "{columnName}, {timeText}: Önre vár, {lengthText}"
 
 #: src/renderer/components/dialogs/board-manager/AddAutomationPicker.tsx
 #, fuzzy
@@ -420,7 +420,7 @@ msgstr "{targetCount, plural, one {# fájl előkészítésének visszavonása} o
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
 msgid "{taskCount, plural, one {Move or delete its task first.} other {Move or delete all # tasks first.}}"
-msgstr "{taskCount, plural, one {Előbb helyezd át vagy töröld a feladatát.} other {Előbb helyezd át vagy töröld mind a(z) # feladatát.}}"
+msgstr "{taskCount, plural, one {Előbb helyezze át vagy törölje a feladatát.} other {Előbb helyezze át vagy törölje mind a(z) # feladatát.}}"
 
 #: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
 #, fuzzy
@@ -440,7 +440,7 @@ msgstr "{timeText}: jóváhagyásra vár, {lengthText}"
 #: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
 #, fuzzy
 msgid "{timeText}: waiting on you, {lengthText}"
-msgstr "{timeText}: rád vár, {lengthText}"
+msgstr "{timeText}: Önre vár, {lengthText}"
 
 #: src/renderer/components/dialogs/CompletedTasksDialog.tsx
 #, fuzzy
@@ -520,7 +520,7 @@ msgstr "<0>Soronként egy.</0> Bármely egyszerű sorra lefut, ! kezdetű sorra 
 #: src/renderer/components/dialogs/AddProjectDialogs.tsx
 #, fuzzy
 msgid "A folder inside your home on the host, such as ~/code/api"
-msgstr "Egy mappa a gazdagépen lévő saját könyvtáradban, pl. ~/code/api"
+msgstr "Egy mappa a gazdagépen lévő saját könyvtárában, pl. ~/code/api"
 
 #: src/renderer/components/dialogs/git/useGitActions.tsx
 #: src/renderer/components/dialogs/git/useStagingActions.tsx
@@ -695,7 +695,7 @@ msgstr "Ebben az oszlopban már használatban van."
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
 #, fuzzy
 msgid "Always first and never deleted; turn it off or set a Condition to let the column's own message go first."
-msgstr "Mindig az első, és soha nem törlődik; kapcsold ki, vagy adj meg feltételt, hogy az oszlop saját üzenete kerüljön előre."
+msgstr "Mindig az első, és soha nem törlődik; kapcsolja ki, vagy adjon meg feltételt, hogy az oszlop saját üzenete kerüljön előre."
 
 #: src/renderer/components/dialogs/board-manager/ConditionList.tsx
 #, fuzzy
@@ -725,7 +725,7 @@ msgstr "Kis- és nagybetű mindegy. Az írásjelek sem számítanak."
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
 msgid "Approve each plan for you. Questions the agent asks still wait."
-msgstr "Minden tervet jóváhagy helyetted. Az ügynök kérdései továbbra is várnak."
+msgstr "Minden tervet jóváhagy Ön helyett. Az ügynök kérdései továbbra is várnak."
 
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 #, fuzzy
@@ -765,7 +765,7 @@ msgstr "Automatizálások"
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
 #, fuzzy
 msgid "Automations are shared by every profile. Switch to Default to edit them."
-msgstr "Az automatizálások minden profilban közösek. A szerkesztésükhöz válts az Alapértelmezett profilra."
+msgstr "Az automatizálások minden profilban közösek. A szerkesztésükhöz váltson az Alapértelmezett profilra."
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
@@ -1056,7 +1056,7 @@ msgstr "Ha most bezárja, az új feladat és a nem mentett módosításai elvesz
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
 msgid "Closing now will discard unsaved changes in:"
-msgstr "Ha most bezárod, elvesznek a nem mentett módosítások itt:"
+msgstr "Ha most bezárja, elvesznek a nem mentett módosítások itt:"
 
 #: src/renderer/components/dialogs/NewTaskDialog.tsx
 #, fuzzy
@@ -1150,7 +1150,7 @@ msgstr "Oszlopok"
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
 msgid "Columns share the task's main conversation unless you give this one its own. An isolated column starts a new conversation on every entry, which suits a code review or any pass that should not inherit the work before it."
-msgstr "Az oszlopok a feladat fő beszélgetését használják közösen, hacsak nem adsz ennek az oszlopnak sajátot. Az elkülönített oszlop minden belépéskor új beszélgetést indít, ami kódellenőrzéshez vagy bármely olyan menethez illik, amelynek nem szabad örökölnie a korábbi munkát."
+msgstr "Az oszlopok a feladat fő beszélgetését használják közösen, hacsak nem ad ennek az oszlopnak sajátot. Az elkülönített oszlop minden belépéskor új beszélgetést indít, ami kódellenőrzéshez vagy bármely olyan menethez illik, amelynek nem szabad örökölnie a korábbi munkát."
 
 #: src/renderer/components/dialogs/task-detail/QueuedPlaceholder.tsx
 msgid "Command Terminal"
@@ -1522,7 +1522,7 @@ msgstr "Nem sikerült visszavonni a módosítások előkészítését"
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
 msgid "Counts tasks whose agent is working or waiting on you. Max concurrent sessions in Settings still applies."
-msgstr "Azokat a feladatokat számolja, amelyek ügynöke dolgozik vagy rád vár. A Beállításokban megadott egyidejű munkamenetek maximális száma továbbra is érvényes."
+msgstr "Azokat a feladatokat számolja, amelyek ügynöke dolgozik vagy Önre vár. A Beállításokban megadott egyidejű munkamenetek maximális száma továbbra is érvényes."
 
 #: src/renderer/components/dialogs/board-manager/ProfileNameDialog.tsx
 #: src/renderer/components/dialogs/NewTaskDialog.tsx
@@ -2415,7 +2415,7 @@ msgstr "Nincs aktív munkamenet"
 #: src/renderer/components/dialogs/task-detail/TaskDetailBody.tsx
 #, fuzzy
 msgid "No active session. Drag this task into a column that starts an agent."
-msgstr "Nincs aktív munkamenet. Húzd ezt a feladatot egy olyan oszlopba, amely elindít egy ügynököt."
+msgstr "Nincs aktív munkamenet. Húzza ezt a feladatot egy olyan oszlopba, amely elindít egy ügynököt."
 
 #: src/renderer/components/dialogs/task-detail/completed/SummaryTab.tsx
 #, fuzzy
@@ -2657,7 +2657,7 @@ msgstr "Kilépéskor"
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
 #, fuzzy
 msgid "On exit, this column's automations share {exitBudgetSeconds, plural, one {# second} other {# seconds}} in total. Put longer work on enter."
-msgstr "{exitBudgetSeconds, plural, one {Kilépéskor az oszlop automatizálásainak összesen # másodperc áll rendelkezésére. A hosszabb munkát belépéskor futtasd.} other {Kilépéskor az oszlop automatizálásainak összesen # másodperc áll rendelkezésére. A hosszabb munkát belépéskor futtasd.}}"
+msgstr "{exitBudgetSeconds, plural, one {Kilépéskor az oszlop automatizálásainak összesen # másodperc áll rendelkezésére. A hosszabb munkát belépéskor futtassa.} other {Kilépéskor az oszlop automatizálásainak összesen # másodperc áll rendelkezésére. A hosszabb munkát belépéskor futtassa.}}"
 
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
 #, fuzzy
@@ -2688,7 +2688,7 @@ msgstr "Csak egy ügynök CLI található - a választáshoz telepítsen egy má
 #: src/renderer/components/dialogs/AddProjectDialogs.tsx
 #, fuzzy
 msgid "Only the first folders are shown. Type the rest in the Directory field."
-msgstr "Csak az első mappák láthatók. A többit írd be a Könyvtár mezőbe."
+msgstr "Csak az első mappák láthatók. A többit írja be a Könyvtár mezőbe."
 
 #: src/renderer/components/dialogs/board-manager/ProfileNameDialog.tsx
 #, fuzzy
@@ -3713,7 +3713,7 @@ msgstr "Ügynök indítása..."
 #: src/renderer/components/dialogs/board-manager/EditAutomationDialog.tsx
 #, fuzzy
 msgid "Starts over when you move the task or it leaves Done, not when an agent or an automation moves it elsewhere."
-msgstr "Újraindul, ha te helyezed át a feladatot, vagy az kikerül a Kész oszlopból, de nem, ha egy ügynök vagy automatizálás helyezi át máshová."
+msgstr "Újraindul, ha Ön helyezi át a feladatot, vagy az kikerül a Kész oszlopból, de nem, ha egy ügynök vagy automatizálás helyezi át máshová."
 
 #: src/renderer/components/dialogs/BranchPicker.tsx
 #, fuzzy
@@ -3999,7 +3999,7 @@ msgstr "Ez a könyvtár nincs a gazdagépen."
 #: src/renderer/components/dialogs/board-manager/AutomationsPane.tsx
 #, fuzzy
 msgid "This is handled by the column's settings now. Remove it to use them."
-msgstr "Ezt most már az oszlop beállításai kezelik. Távolítsd el, hogy azok érvényesüljenek."
+msgstr "Ezt most már az oszlop beállításai kezelik. Távolítsa el, hogy azok érvényesüljenek."
 
 #: src/renderer/components/dialogs/BranchPicker.tsx
 #, fuzzy
@@ -4034,7 +4034,7 @@ msgstr "A feladat commitjai nincsenek ebben a klónban"
 #: src/renderer/components/dialogs/task-detail/changes/ChangesPanel.tsx
 #, fuzzy
 msgid "This task's next agent gets your comment first."
-msgstr "A feladat következő ügynöke elsőként a megjegyzésedet kapja meg."
+msgstr "A feladat következő ügynöke elsőként az Ön megjegyzését kapja meg."
 
 #: src/renderer/components/dialogs/board-manager/AutomationTypePicker.tsx
 #, fuzzy
@@ -4276,7 +4276,7 @@ msgstr "Nézetbeállítások"
 #: src/renderer/components/dialogs/task-detail/completed/RouteTimeline.tsx
 #, fuzzy
 msgid "Waited {lengthText} on you, {fromText} to {toText}"
-msgstr "{lengthText} ideig várt rád, {fromText} – {toText}"
+msgstr "{lengthText} ideig várt Önre, {fromText} – {toText}"
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 #, fuzzy

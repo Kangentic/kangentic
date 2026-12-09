@@ -210,7 +210,7 @@ msgstr "<0>{variable}</0> überschreibt diese Konten."
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "A browser in task windows for you and your agents."
-msgstr "Ein Browser in Aufgabenfenstern für dich und deine Agenten."
+msgstr "Ein Browser in Aufgabenfenstern für Sie und Ihre Agenten."
 
 #: src/renderer/components/settings/tabs/index-sources.ts
 #, fuzzy
@@ -280,7 +280,7 @@ msgstr "Ein kleines, schnelles Modell reicht meist, um eine Antwort zu lesen und
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "A toast with a button stays until you close it."
-msgstr "Ein Toast mit Schaltfläche bleibt, bis du ihn schließt."
+msgstr "Ein Toast mit Schaltfläche bleibt, bis Sie ihn schließen."
 
 #: src/renderer/components/settings/settings-card.tsx
 #, fuzzy
@@ -3426,12 +3426,12 @@ msgstr "Terminalbereich unterhalb des Boards anzeigen"
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Shows a PR as ready when you can bypass its required review, never past a failing check."
-msgstr "Zeigt einen PR als bereit an, wenn du sein erforderliches Review umgehen kannst, aber nie trotz fehlgeschlagener Prüfung."
+msgstr "Zeigt einen PR als bereit an, wenn Sie sein erforderliches Review umgehen können, aber nie trotz fehlgeschlagener Prüfung."
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "Shows how many agents need you, on the taskbar or dock."
-msgstr "Zeigt in Taskleiste/Dock, wie viele Agenten dich brauchen."
+msgstr "Zeigt in Taskleiste/Dock, wie viele Agenten auf Sie warten."
 
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
@@ -3851,7 +3851,7 @@ msgstr "Die Sprache von Menüs, Einstellungen und Dialogen."
 #: src/renderer/components/settings/settings-registry.ts
 #, fuzzy
 msgid "The language you speak. The models adapt to your choice."
-msgstr "Die Sprache, die du sprichst. Die Modelle passen sich deiner Wahl an."
+msgstr "Die Sprache, die Sie sprechen. Die Modelle passen sich Ihrer Wahl an."
 
 #: src/renderer/components/settings/tabs/KnowledgeGraphTab.tsx
 #, fuzzy

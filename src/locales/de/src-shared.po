@@ -180,7 +180,7 @@ msgstr "Automatisch genehmigt"
 #: src/shared/conversation/transcript-format.ts
 #, fuzzy
 msgid "Approved by you"
-msgstr "Von dir genehmigt"
+msgstr "Von Ihnen genehmigt"
 
 #: src/shared/dictation/dictation-languages.ts
 #, fuzzy
@@ -621,7 +621,7 @@ msgstr "Kangentic genehmigt den Plan, und die Karte wird weiterverschoben."
 #: src/shared/workflows/plan-approval.ts
 #, fuzzy
 msgid "Kangentic can't approve {agentName}'s plans, so they wait for you."
-msgstr "Kangentic kann Pläne von {agentName} nicht genehmigen, daher warten sie auf dich."
+msgstr "Kangentic kann Pläne von {agentName} nicht genehmigen, daher warten sie auf Sie."
 
 #: src/shared/pop-out/pop-out.ts
 #, fuzzy
@@ -844,7 +844,7 @@ msgstr "Benachrichtigt Sie auf dem Desktop und dem Smartphone."
 #: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "Notifies you on the desktop and your phone. Opening it opens the task."
-msgstr "Benachrichtigt dich auf dem Desktop und Smartphone. Beim Öffnen wird die Aufgabe geöffnet."
+msgstr "Benachrichtigt Sie auf dem Desktop und Smartphone. Beim Öffnen wird die Aufgabe geöffnet."
 
 #: src/shared/automations/automation-manifest.ts
 #, fuzzy
@@ -1791,7 +1791,7 @@ msgstr "Markierten Beschreibungstext als kursiven Markdown-Text formatieren. Fes
 #: src/shared/workflows/plan-approval.ts
 #, fuzzy
 msgid "You approve the plan. Approving moves the card on."
-msgstr "Du genehmigst den Plan. Mit der Genehmigung wird die Karte weiterverschoben."
+msgstr "Sie genehmigen den Plan. Mit der Genehmigung wird die Karte weiterverschoben."
 
 #: src/shared/mobile-bridge/relay.ts
 #, fuzzy

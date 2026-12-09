@@ -435,7 +435,7 @@ msgstr "Feladatok elrejtése"
 #: src/renderer/components/knowledge-graph/KnowledgeGraphControls.tsx
 #, fuzzy
 msgid "How finely the map is cut into regions. Each one is computed with the map, so switching is instant. No measurement can pick this for you: every way of scoring a clustering prefers the fewest regions on a cloud this continuous, so it is a question of how much detail you want to read."
-msgstr "Milyen finoman legyen a térkép régiókra osztva. Mindegyik a térképpel együtt készül el, így a váltás azonnali. Ezt semmilyen mérés nem tudja eldönteni helyetted: egy ennyire folytonos ponthalmazon a klaszterezés minden értékelési módja a legkevesebb régiót részesíti előnyben, így ez attól függ, mennyi részletet szeretnél látni."
+msgstr "Milyen finoman legyen a térkép régiókra osztva. Mindegyik a térképpel együtt készül el, így a váltás azonnali. Ezt semmilyen mérés nem tudja eldönteni Ön helyett: egy ennyire folytonos ponthalmazon a klaszterezés minden értékelési módja a legkevesebb régiót részesíti előnyben, így ez attól függ, mennyi részletet szeretne látni."
 
 #: src/renderer/components/knowledge-graph/KnowledgeGraphControls.tsx
 #, fuzzy

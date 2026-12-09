@@ -68,7 +68,7 @@ msgstr "Agents, die gerade aktiv laufen, in allen angezeigten Projekten"
 #: src/renderer/components/monitor/MonitorSummaryCards.tsx
 #, fuzzy
 msgid "Agents waiting on a response from you, across every project in view"
-msgstr "Agents, die auf eine Antwort von dir warten, in allen angezeigten Projekten"
+msgstr "Agents, die auf eine Antwort von Ihnen warten, in allen angezeigten Projekten"
 
 #: src/renderer/components/monitor/MonitorToolbar.tsx
 #, fuzzy
@@ -294,7 +294,7 @@ msgstr "Sitzungen aus allen Projekten werden hier angezeigt, sobald ein Agent st
 #: src/renderer/components/monitor/MonitorSummaryCards.tsx
 #, fuzzy
 msgid "Sessions you paused, plus any queued waiting for a free slot"
-msgstr "Von dir pausierte Sitzungen sowie in der Warteschlange auf einen freien Platz wartende"
+msgstr "Von Ihnen pausierte Sitzungen sowie in der Warteschlange auf einen freien Platz wartende"
 
 #: src/renderer/components/monitor/MonitorRowContextMenu.tsx
 #, fuzzy

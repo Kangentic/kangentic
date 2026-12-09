@@ -60,7 +60,7 @@ msgstr "A(z) {configPath} nem olyan JSON, amelyhez a Kangentic hozzá tudja adni
 #: src/main/notifications/app-badge-display.ts
 #, fuzzy
 msgid "{count, plural, one {# agent needs you} other {# agents need you}}"
-msgstr "{count, plural, one {# ügynök vár rád} other {# ügynök vár rád}}"
+msgstr "{count, plural, one {# ügynök vár Önre} other {# ügynök vár Önre}}"
 
 #: src/main/notifications/custom-sound.ts
 #, fuzzy
@@ -80,7 +80,7 @@ msgstr "{place}. Elakadt: {reason}"
 #: src/main/notifications/desktop-notifier.ts
 #, fuzzy
 msgid "{place}. Waiting on you: {reason}"
-msgstr "{place}. Rád vár: {reason}"
+msgstr "{place}. Önre vár: {reason}"
 
 #: src/main/config/board-config/config-helpers.ts
 #, fuzzy
