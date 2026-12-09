@@ -295,6 +295,12 @@ describe('buildSettingsSnapshot', () => {
     expect(storedLocal).toEqual({});
   });
 
+  it('reports the Agent queue switch when it is off, and nothing when it is on', () => {
+    expect(buildSettingsSnapshot(withPath(DEFAULT_CONFIG, 'agent.maxConcurrentSessionsEnabled', false)))
+      .toEqual({ 'agent.maxConcurrentSessionsEnabled': 'false' });
+    expect(buildSettingsSnapshot(withPath(DEFAULT_CONFIG, 'agent.maxConcurrentSessionsEnabled', true))).toEqual({});
+  });
+
   it('compares the raw number to the default, so a value inside the default bucket range is still a deviation', () => {
     const snapshot = buildSettingsSnapshot(withPath(DEFAULT_CONFIG, 'agent.maxConcurrentSessions', 6));
     expect(snapshot).toEqual({ 'agent.maxConcurrentSessions': '4-7' });
