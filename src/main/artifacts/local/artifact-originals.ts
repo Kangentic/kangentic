@@ -2,8 +2,8 @@
  * What a person brings into the Artifacts view (#1370 [24, 36]), made into a
  * new artifact's Original:
  *
- * - a dropped image, PDF or HTML page, copied into `original/` with a page
- *   that shows it (the viewer opens an Original at `original/index.html`);
+ * - a dropped file of any type, copied into `original/` with a page that
+ *   shows it (`file-originals.ts`; the viewer opens `original/index.html`);
  * - a web page or a claude.ai artifact link, saved as one HTML page in seconds
  *   from an offscreen surface in the task's own browser jar, so a page the
  *   person is signed in to saves as they see it;
@@ -24,6 +24,7 @@ import type { LocalArtifactOriginalKind } from '../../../shared/types';
 import type { ArtifactFileInput } from './local-artifact-store';
 import { DEFAULT_LANE_WIDTH, withSnapshotPage } from '../../browser/browser-lane-manager';
 import { CANVAS_MANIFEST_FILE, MAX_BOARD_TITLE_LENGTH, PAGE_ENTRY_FILE } from '../../../shared/canvas-manifest';
+import { convertFile, escapeHtml, wrapperPage } from './file-originals';
 
 /** What `saveOriginal` takes, less the task. */
 export interface OriginalInput {
@@ -33,40 +34,12 @@ export interface OriginalInput {
   files: ArtifactFileInput[];
 }
 
-const IMAGE_TYPES: Readonly<Record<string, string>> = {
-  '.png': 'image', '.jpg': 'image', '.jpeg': 'image', '.gif': 'image', '.webp': 'image', '.svg': 'image', '.avif': 'image', '.bmp': 'image',
-};
-
 /** How long a link's page may take to load and draw before it is saved as it stands. */
 const SNAPSHOT_SETTLE_MS = 1_500;
 /** How long a claude.ai page may take to put its artifact frame up. */
 const CLAUDE_FRAME_WAIT_MS = 10_000;
 const MAX_SNAPSHOT_IMAGES = 80;
 const MAX_SNAPSHOT_IMAGE_BYTES = 30 * 1024 * 1024;
-
-function escapeHtml(value: string): string {
-  return value.replace(/[&<>"]/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[character] ?? character);
-}
-
-/** A plain file name for `original/`: no folders, no characters a path would trip on. */
-function safeFileName(fileName: string, fallback: string): string {
-  const base = path.basename(fileName.replace(/\\/g, '/')).replace(/[^A-Za-z0-9._ -]/g, '_').replace(/^\.+/, '').trim();
-  return base.length > 0 && base.length <= 120 ? base : fallback;
-}
-
-/** The page the viewer opens for an Original that is one file. */
-function wrapperPage(title: string, body: string): Buffer {
-  return Buffer.from([
-    '<!doctype html>',
-    '<html><head><meta charset="utf-8">',
-    `<title>${escapeHtml(title)}</title>`,
-    '<style>html,body{margin:0;background:#fff}body{display:flex;justify-content:center}img{max-width:100%;height:auto;display:block}embed{width:100%;height:100vh;border:0}.link{font:14px system-ui,sans-serif;padding:48px;color:#333}</style>',
-    '</head><body>',
-    body,
-    '</body></html>',
-    '',
-  ].join('\n'), 'utf8');
-}
 
 /**
  * A link's Original is one board, so it has a Play that opens the real site
@@ -78,34 +51,14 @@ function linkBoardManifest(title: string): ArtifactFileInput {
   return { path: CANVAS_MANIFEST_FILE, bytes: Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`, 'utf8') };
 }
 
-/** A dropped file as an Original. HTML is the page itself; an image or a PDF gets a page that shows it. */
+/** A dropped file as an Original, of any type (#1370 [42]): the file as given, and a page that shows it. */
 export function originalFromFile(fileName: unknown, dataBase64: unknown): OriginalInput {
   if (typeof fileName !== 'string' || typeof dataBase64 !== 'string') throw new RefusalError('That file could not be read.');
   const bytes = Buffer.from(dataBase64, 'base64');
   if (bytes.length === 0) throw new RefusalError('That file is empty.');
   if (bytes.length > MAX_ARTIFACT_FILE_BYTES) throw new RefusalError('That file is larger than 25 MB.');
-  const extension = path.extname(fileName).toLowerCase();
   const name = cleanArtifactName(path.basename(fileName, path.extname(fileName))) ?? 'Original';
-  if (extension === '.html' || extension === '.htm') {
-    return { name, kind: 'web', files: [{ path: 'index.html', bytes }] };
-  }
-  if (extension === '.pdf') {
-    const file = safeFileName(fileName, 'original.pdf');
-    return {
-      name,
-      kind: 'pdf',
-      files: [{ path: file, bytes }, { path: 'index.html', bytes: wrapperPage(name, `<embed src="${encodeURI(file)}" type="application/pdf">`) }],
-    };
-  }
-  if (IMAGE_TYPES[extension]) {
-    const file = safeFileName(fileName, `original${extension}`);
-    return {
-      name,
-      kind: 'image',
-      files: [{ path: file, bytes }, { path: 'index.html', bytes: wrapperPage(name, `<img src="${encodeURI(file)}" alt="">`) }],
-    };
-  }
-  throw new RefusalError('Drop an image, a PDF or an HTML page.');
+  return { name, ...convertFile(fileName, bytes) };
 }
 
 /** Which kind of link this is, or a refusal for one that is not a web address. */

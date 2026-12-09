@@ -11,7 +11,7 @@
 import { isRecord } from './canvas-manifest';
 import type { LocalArtifact, LocalArtifactOriginalKind, LocalArtifactSummary } from './types';
 
-const ORIGINAL_KINDS: readonly LocalArtifactOriginalKind[] = ['web', 'claude', 'figma', 'pdf', 'image'];
+const ORIGINAL_KINDS = ['web', 'claude', 'figma', 'pdf', 'image', 'video', 'audio', 'text', 'file'] as const satisfies readonly LocalArtifactOriginalKind[];
 
 export function isOriginalKind(value: unknown): value is LocalArtifactOriginalKind {
   return typeof value === 'string' && (ORIGINAL_KINDS as readonly string[]).includes(value);

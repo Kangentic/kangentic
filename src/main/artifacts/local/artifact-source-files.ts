@@ -1,6 +1,6 @@
 /**
- * What an agent hands `kangentic_artifact_save` (#1370): an HTML file, or a
- * folder holding a `canvas.json` or an `index.html`, named by a path where the
+ * What an agent hands `kangentic_artifact_save` (#1370): one file of any type,
+ * or a folder holding a `canvas.json` or an `index.html`, named by a path where the
  * agent runs. For a remote project that is the host, so the files are listed
  * and read there ([[mcp-tool-host-values]]: an input path is a host path).
  *
@@ -10,7 +10,8 @@
 import fs from 'node:fs/promises';
 import type { Stats } from 'node:fs';
 import path from 'node:path';
-import { PAGE_ENTRY_FILE, isSafeRelativeFile } from '../../../shared/canvas-manifest';
+import { isSafeRelativeFile } from '../../../shared/canvas-manifest';
+import { convertFile } from './file-originals';
 import { MAX_ARTIFACT_FILES, MAX_ARTIFACT_FILE_BYTES, MAX_ARTIFACT_VERSION_BYTES } from '../../../shared/local-artifacts';
 import { HostTransferError, readHostBytes, type HostCommandAccess } from '../../remote/host-transfer';
 import { mapInBatches } from './artifact-fs';
@@ -34,12 +35,12 @@ function fileTooLarge(file: string): LocalArtifactRefusal {
   return new LocalArtifactRefusal(`${file} is larger than ${MAX_ARTIFACT_FILE_BYTES} bytes, the most one file of an artifact holds.`);
 }
 
-/** A single HTML file is a page: it is saved as `index.html`. */
+/**
+ * A single file is a page. An HTML file is saved as `index.html`; any other type
+ * is kept as it is beside a page that shows it (#1370 [42]), the way a dropped file is.
+ */
 function asPage(filePath: string, bytes: Buffer): ArtifactFileInput[] {
-  if (!/\.html?$/i.test(filePath)) {
-    throw new LocalArtifactRefusal(`${filePath} is not an .html file. Pass an HTML file, or a folder with a canvas.json or an index.html.`);
-  }
-  return [{ path: PAGE_ENTRY_FILE, bytes }];
+  return convertFile(filePath.replace(/\\/g, '/').split('/').pop() ?? filePath, bytes).files;
 }
 
 /** The files at `sourcePath` on this computer. */

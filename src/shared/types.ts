@@ -940,8 +940,11 @@ export interface TaskArtifact {
 /** What a local artifact holds (#1370): one HTML page, or a canvas of boards (`src/shared/canvas-manifest.ts`). */
 export type LocalArtifactKind = 'page' | 'canvas';
 
-/** Where a local artifact's Original came from: a web page or claude.ai link saved as HTML, a Figma link, or a dropped file. */
-export type LocalArtifactOriginalKind = 'web' | 'claude' | 'figma' | 'pdf' | 'image';
+/**
+ * Where a local artifact's Original came from: a web page or claude.ai link saved as HTML, a Figma
+ * link, or a dropped file by what it holds. `file` is any type nothing draws, shown as a card.
+ */
+export type LocalArtifactOriginalKind = 'web' | 'claude' | 'figma' | 'pdf' | 'image' | 'video' | 'audio' | 'text' | 'file';
 
 /** What a person brought to start an artifact from. Kept in `original/` beside the versions. */
 export interface LocalArtifactOriginal {

@@ -108,14 +108,14 @@ describe('isAllowedHost', () => {
 
 interface Answer { status: number; headers: http.IncomingHttpHeaders; body: string }
 
-function request(port: number, urlPath: string, options: { host?: string; method?: string } = {}): Promise<Answer> {
+function request(port: number, urlPath: string, options: { host?: string; method?: string; range?: string } = {}): Promise<Answer> {
   return new Promise((resolve, reject) => {
     const outgoing = http.request({
       host: '127.0.0.1',
       port,
       path: urlPath,
       method: options.method ?? 'GET',
-      headers: { host: options.host ?? `127.0.0.1:${port}` },
+      headers: { host: options.host ?? `127.0.0.1:${port}`, ...(options.range ? { range: options.range } : {}) },
     }, (response) => {
       const chunks: Buffer[] = [];
       response.on('data', (chunk: Buffer) => chunks.push(chunk));
@@ -141,8 +141,24 @@ describe('ArtifactServer', () => {
       reads += 1;
       if (version === 2 && file === 'index.html') return Buffer.from('<p>v2</p>');
       if (version === 'original' && file === 'index.html') return Buffer.from('<p>original</p>');
+      if (version === 'original' && file === 'clip.mp4') return Buffer.from('0123456789');
       return null;
     });
+  });
+
+  it('answers a video seek with the span it asked for', async () => {
+    const part = await request(server.port, `/a/${token}/original/clip.mp4`, { range: 'bytes=2-5' });
+    expect(part.status).toBe(206);
+    expect(part.body).toBe('2345');
+    expect(part.headers['content-range']).toBe('bytes 2-5/10');
+    expect(part.headers['accept-ranges']).toBe('bytes');
+    expect(part.headers['content-type']).toBe('video/mp4');
+    const whole = await request(server.port, `/a/${token}/original/clip.mp4`);
+    expect(whole.status).toBe(200);
+    expect(whole.body).toBe('0123456789');
+    const past = await request(server.port, `/a/${token}/original/clip.mp4`, { range: 'bytes=10-' });
+    expect(past.status).toBe(416);
+    expect(past.headers['content-range']).toBe('bytes */10');
   });
 
   afterAll(() => {

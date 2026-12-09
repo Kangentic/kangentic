@@ -22,11 +22,11 @@ export function registerArtifactTools(
     'kangentic_artifact_save',
     {
       description: 'Save an HTML page or a design canvas as one of the task\'s artifacts. It stays in the project, off the web, and shows in the task\'s Artifacts view, where the owner reviews it and sends you notes. Every save is a new version (v1, v2, ...) that never changes. '
-        + 'path is an .html file (saved as a page) or a folder. A folder holds an index.html (a page) or a canvas.json (a canvas): {"boards": [{"file": "boards/pricing.html", "title": "Pricing", "width": 1280, "options": [{"label": "1"}, {"label": "2", "recommended": true}]}]}. '
+        + 'path is an .html file (saved as a page), one file of any other type (a picture, PDF, video, Markdown or other text, shown as it is), or a folder. A folder holds an index.html (a page) or a canvas.json (a canvas): {"boards": [{"file": "boards/pricing.html", "title": "Pricing", "width": 1280, "options": [{"label": "1"}, {"label": "2", "recommended": true}]}]}. '
         + 'Boards are stacked top to bottom and the view measures their heights; each board is its own HTML file drawn at its width. Pages and boards are refused every fetch and connection to another origin and open no windows, so inline styles, scripts and images, or keep them in the folder. '
         + 'Omit artifactId for a new artifact (name it); pass it to save the next version. This tool publishes nothing. Put a page on the web only when the owner asks for that.',
       inputSchema: z.object({
-        path: z.string().max(4000).describe('Absolute path where you run: an .html file, or a folder holding a canvas.json or an index.html.'),
+        path: z.string().max(4000).describe('Absolute path where you run: an .html file, one file of any other type, or a folder holding a canvas.json or an index.html.'),
         name: z.string().max(200).optional().describe('A few words a person reads on the card, like "Pricing page". Required for a new artifact; renames an existing one.'),
         artifactId: z.string().max(40).optional().describe('The artifact to save a new version of, from this tool\'s last answer or kangentic_artifact_list. Omit to make a new artifact.'),
         taskId: z.string().max(80).optional().describe(TASK_ID_DESCRIPTION),

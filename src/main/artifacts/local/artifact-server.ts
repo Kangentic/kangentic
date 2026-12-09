@@ -51,9 +51,47 @@ const CONTENT_TYPES: Readonly<Record<string, string>> = {
   '.otf': 'font/otf',
   '.txt': 'text/plain; charset=utf-8',
   '.md': 'text/plain; charset=utf-8',
+  '.bmp': 'image/bmp',
+  '.jxl': 'image/jxl',
   '.mp4': 'video/mp4',
+  '.m4v': 'video/mp4',
   '.webm': 'video/webm',
+  '.mov': 'video/quicktime',
+  '.ogv': 'video/ogg',
+  '.mp3': 'audio/mpeg',
+  '.m4a': 'audio/mp4',
+  '.aac': 'audio/aac',
+  '.wav': 'audio/wav',
+  '.flac': 'audio/flac',
+  '.ogg': 'audio/ogg',
+  '.oga': 'audio/ogg',
+  '.opus': 'audio/ogg',
 };
+
+/**
+ * The span a `Range: bytes=` header asks for, or null for the whole file. One
+ * span only, which is what a media element asks for when it seeks. A span past
+ * the end is `'unsatisfiable'`.
+ */
+export function requestedRange(header: string | undefined, length: number): { start: number; end: number } | 'unsatisfiable' | null {
+  if (!header) return null;
+  const match = /^bytes=(\d*)-(\d*)$/.exec(header.trim());
+  if (!match || (match[1] === '' && match[2] === '')) return null;
+  let start: number;
+  let end: number;
+  if (match[1] === '') {
+    // A suffix: the last N bytes.
+    const suffix = Number(match[2]);
+    if (suffix === 0) return 'unsatisfiable';
+    start = Math.max(0, length - suffix);
+    end = length - 1;
+  } else {
+    start = Number(match[1]);
+    end = match[2] === '' ? length - 1 : Math.min(Number(match[2]), length - 1);
+  }
+  if (start >= length || start > end) return 'unsatisfiable';
+  return { start, end };
+}
 
 export function contentTypeOf(file: string): string {
   return CONTENT_TYPES[path.extname(file).toLowerCase()] ?? 'application/octet-stream';
@@ -407,8 +445,25 @@ export class ArtifactServer {
     this.send(request, response, { bytes, contentType, csp, cacheControl, sameOriginOnly: false });
   }
 
-  private send(request: IncomingMessage, response: ServerResponse, { bytes, contentType, csp, cacheControl, sameOriginOnly }: SendOptions): void {
+  private send(request: IncomingMessage, response: ServerResponse, { bytes: whole, contentType, csp, cacheControl, sameOriginOnly }: SendOptions): void {
+    let bytes = whole;
     response.statusCode = 200;
+    // A video or a sound seeks by asking for a span; without a 206 it cannot.
+    if (contentType.startsWith('video/') || contentType.startsWith('audio/')) {
+      response.setHeader('Accept-Ranges', 'bytes');
+      const range = requestedRange(request.headers.range, whole.length);
+      if (range === 'unsatisfiable') {
+        response.statusCode = 416;
+        response.setHeader('Content-Range', `bytes */${whole.length}`);
+        response.end();
+        return;
+      }
+      if (range) {
+        response.statusCode = 206;
+        response.setHeader('Content-Range', `bytes ${range.start}-${range.end}/${whole.length}`);
+        bytes = whole.subarray(range.start, range.end + 1);
+      }
+    }
     response.setHeader('Content-Type', contentType);
     response.setHeader('Content-Length', String(bytes.length));
     response.setHeader('Content-Security-Policy', csp);

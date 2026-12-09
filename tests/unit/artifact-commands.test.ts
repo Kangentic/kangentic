@@ -134,7 +134,7 @@ describe('local artifact MCP handlers', () => {
     expect(named.success).toBe(true);
   });
 
-  it('says what to fix for a missing name, an unknown id, a non-HTML file and a canvas missing a board', async () => {
+  it('says what to fix for a missing name, an unknown id and a canvas missing a board', async () => {
     const context = makeContext(db, projectPath, task.id);
     const noName = await handleArtifactSave({ path: writeCanvas('draft', 'Pricing') }, context);
     expect(noName.error).toContain('needs a name');
@@ -142,11 +142,6 @@ describe('local artifact MCP handlers', () => {
     const unknown = await handleArtifactSave({ path: writeCanvas('draft-2', 'Pricing'), artifactId: 'zzzzzzzzzzzz' }, context);
     expect(unknown.success).toBe(false);
     expect(unknown.error).toContain('kangentic_artifact_list');
-
-    const text = path.join(root, 'notes.txt');
-    fs.writeFileSync(text, 'hello');
-    const notHtml = await handleArtifactSave({ path: text, name: 'Notes' }, context);
-    expect(notHtml.error).toContain('not an .html file');
 
     const broken = writeCanvas('broken', 'Pricing');
     fs.rmSync(path.join(broken, 'boards', 'pricing.html'));

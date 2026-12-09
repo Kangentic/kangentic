@@ -3015,8 +3015,14 @@
       importFile: async function (taskId, input, projectId) {
         var fileName = input && typeof input.fileName === 'string' ? input.fileName : 'file';
         var lower = fileName.toLowerCase();
-        var kind = /\.(html?)$/.test(lower) ? 'web' : /\.pdf$/.test(lower) ? 'pdf' : /\.(png|jpe?g|gif|webp|svg)$/.test(lower) ? 'image' : null;
-        if (!kind) throw new Error('Drop an image, a PDF or an HTML page.');
+        // As main does (file-originals.ts): no file is refused, and a type nothing draws is a card.
+        var kind = /\.(html?)$/.test(lower) ? 'web'
+          : /\.pdf$/.test(lower) ? 'pdf'
+          : /\.(png|jpe?g|gif|webp|svg|avif|bmp|ico|jxl)$/.test(lower) ? 'image'
+          : /\.(mp4|m4v|webm|mov|ogv)$/.test(lower) ? 'video'
+          : /\.(mp3|m4a|aac|wav|flac|ogg|oga|opus)$/.test(lower) ? 'audio'
+          : /\.(md|markdown|txt|csv|tsv|json|ya?ml|log)$/.test(lower) ? 'text'
+          : 'file';
         return addMockOriginal(projectId, taskId, fileName.replace(/\.[^.]+$/, ''), { kind: kind, file: kind === 'web' ? 'index.html' : fileName });
       },
       snapshotOriginal: async function (taskId, url, projectId) {

@@ -151,8 +151,8 @@ msgid "Drop a file or a link, then press Edit."
 msgstr "Drop a file or a link, then press Edit."
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
-msgid "Drop an image, a PDF or a page"
-msgstr "Drop an image, a PDF or a page"
+msgid "Drop any file"
+msgstr "Drop any file"
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 msgid "Edit"

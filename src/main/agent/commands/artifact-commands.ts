@@ -73,7 +73,7 @@ function folderForAgent(store: LocalArtifactStore, context: CommandContext, task
 
 export async function handleArtifactSave(params: Record<string, unknown>, context: CommandContext): Promise<CommandResponse> {
   const sourcePath = typeof params.path === 'string' ? params.path.trim() : '';
-  if (sourcePath === '') return { success: false, error: 'Pass path: an .html file, or a folder holding a canvas.json or an index.html.' };
+  if (sourcePath === '') return { success: false, error: 'Pass path: an .html file or any other single file, or a folder holding a canvas.json or an index.html.' };
   const artifactId = typeof params.artifactId === 'string' && params.artifactId.trim() !== '' ? params.artifactId.trim() : undefined;
   if (artifactId !== undefined && !isLocalArtifactId(artifactId)) {
     return { success: false, error: `"${artifactId}" is not an artifact id. kangentic_artifact_list names each artifact's id; omit artifactId to make a new artifact.` };
