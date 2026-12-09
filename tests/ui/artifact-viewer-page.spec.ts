@@ -396,7 +396,10 @@ test.describe('Canvas viewer page', () => {
       expect(await callViewer(page, 'setView', [{ x: -10, y: -20, zoom: MAX_ZOOM * 25 }])).toBe(true);
       expect(await currentView(page)).toEqual({ x: -10, y: -20, zoom: MAX_ZOOM });
       expect(await callViewer(page, 'setView', [{ x: 5, y: 7, zoom: MIN_ZOOM / 100 }])).toBe(true);
-      expect(await currentView(page)).toEqual({ x: 5, y: 7, zoom: MIN_ZOOM });
+      // At the smallest zoom the boards fit, so they sit where the canvas opens them.
+      const smallest = await currentView(page);
+      expect(smallest.zoom).toBe(MIN_ZOOM);
+      expect(smallest.y).toBe(0);
     });
 
     await test.step('zoomBy ignores a factor that is not a positive finite number', async () => {
@@ -453,6 +456,16 @@ test.describe('Canvas viewer page', () => {
       const canvas = await canvasBox();
       for (let turn = 0; turn < 20; turn += 1) await page.mouse.wheel(0, -600);
       await expect.poll(async () => Math.abs((await layerEdges()).top - canvas.y)).toBeLessThan(1.5);
+    });
+
+    await test.step('boards that fit the view do not move under the wheel', async () => {
+      await callViewer(page, 'zoomBy', [0.25]);
+      const fitted = await currentView(page);
+      expect(fitted.y).toBe(0);
+      for (let turn = 0; turn < 5; turn += 1) await page.mouse.wheel(120, 600);
+      for (let turn = 0; turn < 5; turn += 1) await page.mouse.wheel(-120, -600);
+      expect(await currentView(page)).toEqual(fitted);
+      await callViewer(page, 'reset');
     });
 
     await test.step('a restored view below the boards is held until a board grows into it', async () => {

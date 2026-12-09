@@ -116,7 +116,8 @@ eighth, stops the growing: a board with a `100vh` section keeps the height it re
 once it is made live. A board is a still the pointer pans across until Play or a double click makes
 it live; Esc, a click outside it, or its Live button puts it back. The canvas has an edge: a pan
 stops where the boards and their padding end (`clampPan` in `view-math.ts`), so no empty space opens
-past them. A view the renderer restores is taken again as the boards grow, so it lands where the user
+past them. Along an axis where the boards fit, the view does not move at all: centered across, at the
+top, and centered when only the padding is cut off, so no pan shows padding alone. A view the renderer restores is taken again as the boards grow, so it lands where the user
 left it once the boards are tall enough, unless the user moves the view first.
 
 The Artifacts view hosts the viewer in a `<webview>` on its own in-memory partition,
