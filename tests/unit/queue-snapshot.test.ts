@@ -17,8 +17,8 @@ function entry(taskId: string, overrides: Partial<QueuedInput> = {}): QueuedInpu
   return { id: `session-${taskId}`, taskId, projectId: PROJECT, command: 'mock', cwd: '/tmp', ...overrides };
 }
 
-function capped(taskId: string, enteredAt: string, swimlaneId = 'merge', maxAgents = 1): CappedColumnTask {
-  return { taskId, swimlaneId, swimlaneName: 'Merge', maxAgents, enteredAt };
+function capped(taskId: string, position: number, swimlaneId = 'merge', maxAgents = 1): CappedColumnTask {
+  return { taskId, swimlaneId, swimlaneName: 'Merge', maxAgents, position };
 }
 
 function holder(taskId: string) {
@@ -34,11 +34,11 @@ function reads(cappedTasks: CappedColumnTask[]) {
 }
 
 describe('buildQueueSnapshot', () => {
-  it('orders a column by entry, and keeps the global line in queue order', () => {
+  it('orders a column by card position, and keeps the global line in queue order', () => {
     const snapshot = buildQueueSnapshot(
       [entry('second'), entry('first')],
       [],
-      reads([capped('second', '2026-01-02'), capped('first', '2026-01-01')]),
+      reads([capped('second', 2), capped('first', 1)]),
     );
 
     expect(snapshot.columns[0].waiting.map((task) => task.taskId)).toEqual(['first', 'second']);
@@ -49,7 +49,7 @@ describe('buildQueueSnapshot', () => {
     const snapshot = buildQueueSnapshot(
       [entry('waiting')],
       [holder('running'), holder('elsewhere')],
-      reads([capped('running', '2026-01-01'), capped('waiting', '2026-01-02'), capped('elsewhere', '2026-01-01', 'testing')]),
+      reads([capped('running', 1), capped('waiting', 2), capped('elsewhere', 1, 'testing')]),
     );
 
     expect(snapshot.columns[0].holders.map((task) => task.taskId)).toEqual(['running']);
@@ -64,7 +64,7 @@ describe('buildQueueSnapshot', () => {
   });
 
   it('never puts a Command Terminal in a column', () => {
-    const snapshot = buildQueueSnapshot([entry('terminal', { transient: true })], [], reads([capped('terminal', '2026-01-01')]));
+    const snapshot = buildQueueSnapshot([entry('terminal', { transient: true })], [], reads([capped('terminal', 1)]));
     expect(snapshot.columns).toEqual([]);
   });
 
@@ -77,7 +77,7 @@ describe('buildQueueSnapshot', () => {
     const snapshot = buildQueueSnapshot(
       [entry('waiting')],
       [holder('running')],
-      reads([capped('running', '2026-01-01', 'merge', 3), capped('waiting', '2026-01-02', 'merge', 3)]),
+      reads([capped('running', 1, 'merge', 3), capped('waiting', 2, 'merge', 3)]),
     );
 
     expect(snapshot.columns[0].maxAgents).toBe(3);
@@ -90,7 +90,7 @@ describe('buildQueueSnapshot', () => {
       [holder('running')],
       () => ({
         name: 'Sample app',
-        cappedTasks: [capped('running', '2026-01-01'), capped('waiting', '2026-01-02')],
+        cappedTasks: [capped('running', 1), capped('waiting', 2)],
         task,
       }),
     );
@@ -116,7 +116,7 @@ describe('queuePlaceOf', () => {
   const snapshotWith = (holders: string[], waiting: string[], global: string[]) => buildQueueSnapshot(
     global.map((taskId) => entry(taskId)),
     holders.map(holder),
-    reads([...holders, ...waiting].map((taskId, index) => capped(taskId, `2026-01-0${index + 1}`))),
+    reads([...holders, ...waiting].map((taskId, index) => capped(taskId, index + 1))),
   );
 
   it('counts waiting tasks only, so the running agent never inflates the number', () => {
@@ -146,7 +146,7 @@ describe('queuePlaceOf', () => {
     const snapshot = buildQueueSnapshot(
       [entry('held'), entry('free'), entry('last')],
       [holder('running')],
-      reads([capped('running', '2026-01-01'), capped('held', '2026-01-02')]),
+      reads([capped('running', 1), capped('held', 2)]),
     );
     const place = queuePlaceOf(snapshot, 'session-free');
 
@@ -158,7 +158,7 @@ describe('queuePlaceOf', () => {
     const snapshot = buildQueueSnapshot(
       [entry('first'), entry('free')],
       [],
-      reads([capped('first', '2026-01-01')]),
+      reads([capped('first', 1)]),
     );
     expect(queuePlaceOf(snapshot, 'session-free')).toMatchObject({ kind: 'global', position: 2, total: 2 });
   });
@@ -170,9 +170,9 @@ describe('queuePlaceOf', () => {
       [entry('first'), entry('second')],
       [holder('running')],
       reads([
-        capped('running', '2026-01-01', 'merge', 2),
-        capped('first', '2026-01-02', 'merge', 2),
-        capped('second', '2026-01-03', 'merge', 2),
+        capped('running', 1, 'merge', 2),
+        capped('first', 2, 'merge', 2),
+        capped('second', 3, 'merge', 2),
       ]),
     );
 
@@ -194,9 +194,9 @@ describe('queuePlaceOf', () => {
         [entry('first')],
         [holder('one'), holder('two')],
         reads([
-          capped('one', '2026-01-01', 'merge', 2),
-          capped('two', '2026-01-02', 'merge', 2),
-          capped('first', '2026-01-03', 'merge', 2),
+          capped('one', 1, 'merge', 2),
+          capped('two', 2, 'merge', 2),
+          capped('first', 3, 'merge', 2),
         ]),
       );
       expect(queuePlaceOf(snapshot, 'session-first')).toMatchObject({ kind: 'column', position: 1, total: 1 });

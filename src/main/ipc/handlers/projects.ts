@@ -46,6 +46,8 @@ import { searchProjectEntries } from '../helpers/project-entry-search';
 import { discardProjectSpares, sweepSpareWorktreesAtOpen } from '../helpers/spare-worktrees';
 import { notifyConversationExpired } from '../helpers/task-git';
 import { rideHeldCarriedByReplay } from '../../held-messages/held-messages';
+import { resolveInjectionVerifier } from '../helpers/agent-spawn';
+import { deliverOwedMessages } from '../helpers/owed-message-delivery';
 import { clearConversationExpired } from '../helpers/pending-conversation-expired';
 import { trackEvent } from '../../analytics/analytics';
 import { bucketTaskCount } from '../../analytics/usage';
@@ -716,8 +718,8 @@ async function snapshotWhenConnected(context: IpcContext, hostId: string): Promi
 /**
  * What every recovery pass passes `resumeSuspendedSessions` beyond its
  * positional inputs: the expired-conversation notice, the held messages an owed
- * column message already carries, and the project's own
- * team-shared default base branch for the recap (read by path, since a pass
+ * column message already carries, the messages still to type, and the project's
+ * own team-shared default base branch for the recap (read by path, since a pass
  * also runs for projects not on screen).
  */
 function recoveryOptions(
@@ -730,6 +732,13 @@ function recoveryOptions(
     onConversationExpired: (notice) => notifyConversationExpired(context, notice),
     // The owed message holds any held messages that rode the queued command.
     onOwedPromptReplayed: (replay) => rideHeldCarriedByReplay(context, replay),
+    // The column messages a queued start had yet to type at its agent.
+    onMessagesOwed: (owed) => {
+      const database = getProjectDb(owed.projectId);
+      const sessionRepo = new SessionRepository(database);
+      const agent = new TaskRepository(database).getById(owed.taskId)?.agent ?? null;
+      deliverOwedMessages(context, sessionRepo, { ...owed, verifier: resolveInjectionVerifier(agent, sessionRepo, owed.taskId) });
+    },
     boardDefaultBaseBranch: context.boardConfigManager.getDefaultBaseBranchForPath(projectPath) ?? null,
     ...(context.remoteHosting ? { rejoinRemote: { snapshot: (hostId: string) => snapshotWhenConnected(context, hostId) } } : {}),
   };

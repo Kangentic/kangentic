@@ -1430,8 +1430,6 @@ function isSqliteBusy(error: unknown): boolean {
 }
 
 async function performPlanExitMove(context: IpcContext, move: PlanExitMove, expectedFromSwimlaneId?: string): Promise<void> {
-  const { tasks } = getProjectRepos(context, move.projectId);
-  const position = tasks.list(move.targetId).length;
   // 'auto-move' sends TASK_AUTO_MOVED, emits the board-changed event this
   // path never used to, and resolves the PR for the new lane - all inside
   // handleTaskMove now. The push in particular used to be a raw
@@ -1441,7 +1439,7 @@ async function performPlanExitMove(context: IpcContext, move: PlanExitMove, expe
   // staleness bug hard to attribute.
   await handleTaskMove(
     context,
-    { taskId: move.taskId, targetSwimlaneId: move.targetId, targetPosition: position },
+    { taskId: move.taskId, targetSwimlaneId: move.targetId },
     'auto-move',
     move.projectId,
     move.projectPath,

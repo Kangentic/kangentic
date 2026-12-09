@@ -17,6 +17,7 @@ import { placeOfRecord } from '../shared/cli-target';
 import { agentPathsOf } from '../../remote/host-paths';
 import { retrievalClient } from '../../retrieval/retrieval-client';
 import { listActiveSwimlanes, listBoardColumns, isBoardColumn } from './column-resolver';
+import { columnTasksInOrder } from './column-task-order';
 import { readBoundedTail } from './bounded-tail-read';
 import { resolveTask } from './task-resolver';
 import { legDeltas } from '../../usage-stats/leg-deltas';
@@ -702,7 +703,7 @@ export const handleGetColumnDetail: CommandHandler = (
     return { success: false, error: `Column "${columnName}" not found. Available: ${available}` };
   }
 
-  const tasks = matched.is_archived ? [] : taskRepo.list(matched.id);
+  const tasks = matched.is_archived ? [] : columnTasksInOrder(context, taskRepo, matched);
   // Done always reports `Tasks: 0` - a task moved there is archived off the
   // board - so without this the column reads as dead. See
   // `TaskRepository.countArchived()` for why a project-wide count stands in for
@@ -787,10 +788,10 @@ export const handleGetColumnDetail: CommandHandler = (
   if (matched.icon) lines.push(`  Icon: ${matched.icon}`);
 
   // The column's running order, so this is a complete read-before-reorder call
-  // for kangentic_reorder_tasks and kangentic_move_task's `position`. `list()`
-  // is ORDER BY position ASC, so the index IS each task's zero-based slot;
-  // report that ordinal, not the raw stored position, which diverges from it
-  // once archiving has gapped the column.
+  // for kangentic_reorder_tasks and kangentic_move_task's `position`. The index
+  // IS each task's zero-based slot as the board draws it; report that ordinal,
+  // not the raw stored position, which diverges from it once archiving has
+  // gapped the column.
   const taskOrder = tasks.map((task, slot) => ({
     id: task.id,
     displayId: task.display_id,

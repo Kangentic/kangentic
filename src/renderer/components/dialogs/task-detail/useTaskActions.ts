@@ -309,8 +309,7 @@ export function useTaskActions(input: {
       input.onClose();
       await host.unarchiveTask({ id: input.task.id, targetSwimlaneId });
     } else {
-      const laneTasks = host.laneTasks(targetSwimlaneId);
-      const result = await host.moveTask({ taskId: input.task.id, targetSwimlaneId, targetPosition: laneTasks.length }, false);
+      const result = await host.moveTask({ taskId: input.task.id, targetSwimlaneId }, false);
       // If a confirmation dialog was triggered, moveTask returns early without
       // moving. Don't close the detail dialog or show a toast in that case.
       if (host.isMoveConfirmPending()) return;
@@ -612,9 +611,8 @@ export function useTaskActions(input: {
       input.onClose();
     });
     host.archiveTask(taskId);
-    const laneTasks = host.laneTasks(doneLane.id);
     try {
-      await window.electronAPI.tasks.move({ taskId, targetSwimlaneId: doneLane.id, targetPosition: laneTasks.length }, host.projectId || null);
+      await window.electronAPI.tasks.move({ taskId, targetSwimlaneId: doneLane.id }, host.projectId || null);
     } catch (error) {
       reportTaskActionFailure('archive', { id: taskId, title: taskTitle, projectId: taskProjectId }, error);
       return;

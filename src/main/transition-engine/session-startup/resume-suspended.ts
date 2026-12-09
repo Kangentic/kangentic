@@ -23,10 +23,11 @@ import { applyProfileToLane, findTaskProfile } from '../column-strategy';
 import { resolveIsolatedSwimlaneId } from '../session-isolation';
 import { retireRecord, markRecordSuspended } from '../session-lifecycle';
 import { owedQueuedPromptOf } from '../owed-queued-prompt';
+import { owedMessagesOf, type OwedMessage } from '../owed-messages';
 import { recordKangenticTypedInProject } from '../../automations/turn-end/typed-message-ledger';
 import { isShuttingDown } from '../../shutdown-state';
 import { withTaskLock } from '../../ipc/task-lifecycle-lock';
-import { orderByColumnEntry } from '../column-capacity';
+import { orderByColumnLine } from '../column-capacity';
 import { prepareAgentSpawn, type PreparedSpawn, type PrepareResult, type StartupResume } from './prepare-spawn';
 import { canRecreateWorktree, demoteMissingWorktree, isWorktreeMissing } from './missing-worktree';
 import { startStartupTimer } from './timing';
@@ -100,6 +101,12 @@ export interface ResumeSuspendedOptions {
    * it (`rideHeldCarriedByReplay`), so they are not pasted a second time.
    */
   onOwedPromptReplayed?: (replay: { projectId: string; taskId: string; sessionId: string; prompt: string }) => void;
+  /**
+   * Told, inside the task lock and right after the spawn, when a recovered
+   * session's record still owed column messages it was to type at its agent
+   * (`owedMessagesOf`): the caller types them at the new session.
+   */
+  onMessagesOwed?: (owed: { projectId: string; taskId: string; sessionId: string; messages: OwedMessage[] }) => void;
 }
 
 /**
@@ -154,7 +161,7 @@ export async function resumeSuspendedSessions(
   boardProfiles?: ReadonlyArray<BoardProfile>,
   options: ResumeSuspendedOptions = {},
 ): Promise<void> {
-  const { onlySessionIds, onConversationExpired, boardDefaultBaseBranch, rejoinRemote, onOwedPromptReplayed } = options;
+  const { onlySessionIds, onConversationExpired, boardDefaultBaseBranch, rejoinRemote, onOwedPromptReplayed, onMessagesOwed } = options;
   const resumeRegardless = options.resumeRegardless === true && onlySessionIds !== undefined;
   if (isShuttingDown()) return;
 
@@ -713,9 +720,14 @@ export async function resumeSuspendedSessions(
   // A skipped task keeps its session directory and releases its command's
   // hold (see auto-spawn.ts).
   //
-  // In column-entry order, so a limited column's slot goes to its first task.
+  // In line order, so a limited column's slot goes to its first task, behind
+  // the agent that was running when the app quit. A quit suspends a running
+  // record and a queued one alike. What tells them apart is the mark a queued
+  // start carries until its promotion, or a CLI that never ran.
+  const wasWaiting = (input: typeof spawnInputs[number]): boolean =>
+    Boolean(input.record.queued_at) || Boolean(input.record.agent_never_ran_at);
   const spawnResults = await Promise.allSettled(
-    orderByColumnEntry(spawnInputs, taskRepo.listCappedColumnTasks()).map((input) => withTaskLock(input.task.id, async () => {
+    orderByColumnLine(spawnInputs, taskRepo.listCappedColumnTasks(), wasWaiting).map((input) => withTaskLock(input.task.id, async () => {
       // Until spawn() takes the command, this pass owns its hold. spawn()
       // releases a spawn that never runs, and a session that ran owns its own.
       let handedToSpawn = false;
@@ -844,6 +856,10 @@ export async function resumeSuspendedSessions(
         // Queued again behind the column's limit: its command carries the
         // message, and a second quit before its promotion must not lose it.
         if (input.owedPromptReplayed && newSession.status === 'queued') sessionRepo.markPromptOwed(newSession.id, input.task.swimlane_id);
+        // The messages the old record still had to type, owed the same way. An
+        // expired conversation's recap withholds them, as it does a column's.
+        const owedMessages = input.startOver === 'expired' ? [] : owedMessagesOf(recordNow, current);
+        if (owedMessages.length > 0 && newSession.status === 'queued') sessionRepo.markMessagesOwed(newSession.id, current.swimlane_id, owedMessages);
         // A turn the restart cut off before its Stop still has the owner's
         // message in it: the new record's first turn end reads from where it
         // began (`carried-owner-turn.ts`). Never moves anything here.
@@ -864,6 +880,9 @@ export async function resumeSuspendedSessions(
         // leave a running agent its task does not point at.
         if (input.owedPromptReplayed && input.prompt) {
           onOwedPromptReplayed?.({ projectId, taskId: input.task.id, sessionId: newSession.id, prompt: input.prompt });
+        }
+        if (owedMessages.length > 0) {
+          onMessagesOwed?.({ projectId, taskId: input.task.id, sessionId: newSession.id, messages: owedMessages });
         }
         if (input.startOver === 'expired') {
           // The recap is this session's whole prompt, main or isolated, so its

@@ -839,7 +839,7 @@ describe('a turn end abandoned for newer work', () => {
     await vi.waitFor(() => expect(handleTaskMove).toHaveBeenCalledTimes(1));
     expect(handleTaskMove).toHaveBeenCalledWith(
       expect.objectContaining({ sessionManager }),
-      { taskId, targetSwimlaneId: 'lane-testing', targetPosition: 0 },
+      { taskId, targetSwimlaneId: 'lane-testing' },
       'automation',
       PROJECT_ID,
       '/mock/project',

@@ -2811,8 +2811,8 @@ msgstr "Le altre attività si aprono con il messaggio successivo della colonna c
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
-msgid "Other tasks wait in this column and start in the order they arrived."
-msgstr "Le altre attività attendono in questa colonna e partono nell'ordine di arrivo."
+msgid "Other tasks wait below it and start from the top down."
+msgstr "Le altre attività attendono sotto e partono dall'alto verso il basso."
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 #, fuzzy

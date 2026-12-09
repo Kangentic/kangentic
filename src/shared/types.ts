@@ -1435,7 +1435,7 @@ export interface Swimlane {
   session_spawn_strategy: SessionSpawnStrategy;
   /**
    * How many agents run in this column at once. Other tasks wait in the column
-   * and start in the order they entered it. Null means no limit. The UI offers
+   * and start from its top card down. Null means no limit. The UI offers
    * only 1 today. Not a Board Profile field: a limit is shared across profiles.
    */
   max_agents: number | null;
@@ -2107,6 +2107,21 @@ export interface SessionRecord {
    * is promoted (`promoteRecord`). Null on every other record.
    */
   prompt_owed_swimlane_id: string | null;
+  /**
+   * The column messages a queued start still has to TYPE at its agent, and the
+   * column that sent them, as JSON (`src/main/transition-engine/owed-messages.ts`).
+   * A slash command cannot ride the command after the task's prompt, so until
+   * the agent starts it exists nowhere else. Startup recovery and the Resume
+   * button send them while the task is still in that column. Written while the
+   * record is queued, cleared at its promotion. Null on every other record.
+   */
+  owed_messages: string | null;
+  /**
+   * When this start was queued (UTC ISO), until its agent starts. A quit
+   * suspends a running record and a queued one alike, so startup reads this to
+   * start the agents that were running first. Null on every other record.
+   */
+  queued_at: string | null;
   /** Why this record's start never reached an agent, so a restart can still show it. */
   start_blocked_reason: StartBlockedReason | null;
   total_cost_usd: number | null;
@@ -7397,7 +7412,8 @@ export type TaskUpdateFromBaseResult =
 export interface TaskMoveInput {
   taskId: string;
   targetSwimlaneId: string;
-  targetPosition: number;
+  /** The raw `position` to take. Left out, the task goes to the end of the column. */
+  targetPosition?: number;
 }
 
 /**
@@ -9359,7 +9375,7 @@ export interface QueueColumnLine {
   maxAgents: number;
   /** Agents holding the column's slot. More than its limit after the limit is turned on. */
   holders: QueueTask[];
-  /** Tasks waiting, first in line first: the order they entered the column. */
+  /** Tasks waiting, first in line first: the order of their cards. */
   waiting: QueueTask[];
 }
 

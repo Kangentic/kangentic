@@ -40,6 +40,8 @@ export function workflowAgentSessionRecord(input: {
     launch_failed_at: null,
     agent_never_ran_at: null,
     prompt_owed_swimlane_id: null,
+    owed_messages: null,
+    queued_at: null,
     start_blocked_reason: null,
     total_cost_usd: null,
     total_input_tokens: null,

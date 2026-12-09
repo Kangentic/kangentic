@@ -2811,8 +2811,8 @@ msgstr "Ostatní úlohy se otevřou s další zprávou sloupce, která jim odpov
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
-msgid "Other tasks wait in this column and start in the order they arrived."
-msgstr "Ostatní úkoly čekají v tomto sloupci a spouštějí se v pořadí, v jakém dorazily."
+msgid "Other tasks wait below it and start from the top down."
+msgstr "Ostatní úkoly čekají pod ním a spouštějí se shora dolů."
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 #, fuzzy

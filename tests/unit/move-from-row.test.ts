@@ -122,8 +122,8 @@ describe('moveTaskFromRow', () => {
       expect(hoisted.handleTaskMove).toHaveBeenCalledTimes(1);
       expect(hoisted.handleTaskMove).toHaveBeenCalledWith(
         context,
-        // Appended to the target column, which holds two tasks.
-        { taskId: TASK_ID, targetSwimlaneId: TESTING.id, targetPosition: 2 },
+        // No position: the task joins the end of the target column.
+        { taskId: TASK_ID, targetSwimlaneId: TESTING.id },
         'automation',
         PROJECT_ID,
         PROJECT_PATH,

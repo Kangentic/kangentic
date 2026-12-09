@@ -141,7 +141,7 @@ test.describe('column agent limit', () => {
 
       const toggle = dialog.getByTestId('column-one-at-a-time');
       await expect(toggle).toContainText('Run one agent in this column at a time');
-      await expect(toggle).toContainText('Other tasks wait in this column and start in the order they arrived.');
+      await expect(toggle).toContainText('Other tasks wait below it and start from the top down.');
       await expect(toggle).toHaveAttribute('aria-checked', 'false');
 
       await toggle.click();

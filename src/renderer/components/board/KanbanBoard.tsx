@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useMemo, useRef } from 'react';
+import React, { useCallback, useLayoutEffect, useMemo, useRef } from 'react';
 import {
   DndContext,
   DragOverlay,
@@ -21,12 +21,25 @@ import { NewTaskDialog } from '../dialogs/NewTaskDialog';
 import { useBoardStore } from '../../stores/board-store';
 import { useConfigStore } from '../../stores/config-store';
 import { useProjectStore } from '../../stores/project-store';
+import { useSessionStore } from '../../stores/session-store';
 import { useBoardDragDrop } from '../../hooks/useBoardDragDrop';
 import { useHmrGeneration } from '../../utils/hmr-generation';
 import { motionReduced } from '../../utils/motion-reduced';
 import { boardTaskFilter, matchesBoardTaskFilter } from '../../utils/board-task-filter';
+import {
+  NO_RUN_GROUPS,
+  arrivingRunGroup,
+  cardRunStatesKey,
+  nextColumnRunGroups,
+  readCardRunStates,
+  runGroupOfColumn,
+  type ColumnRunGroups,
+  type RunCard,
+} from '../../utils/column-run-groups';
 import { laneFlexStyle, laneShape, laneShapesKey, laneWidthRange, type LaneShape } from './lane-widths';
 import { LANE_WRAPPER_ATTRIBUTE, useLaneWidthMotion } from './useLaneWidthMotion';
+import { useRunOrderMotion } from './useRunOrderMotion';
+import { sortByRunOrder, sortsByRunOrder } from '../../../shared/sessions/column-run-order';
 import type { ColumnWidth, Task } from '../../../shared/types';
 
 interface SortableSwimlaneProps extends SwimlaneProps {
@@ -278,8 +291,9 @@ function ConfigWarningBanner() {
   );
 }
 
-/** Module-level empty array constant to avoid new-reference memo defeats. */
+/** Module-level empty array constants to avoid new-reference memo defeats. */
 const EMPTY_TASKS: Task[] = [];
+const EMPTY_TASK_IDS: string[] = [];
 
 export function KanbanBoard() {
   const hydrated = useBoardStore((s) => s.hydrated);
@@ -348,6 +362,24 @@ export function KanbanBoard() {
   );
   const collapsedLaneIds = useMemo(() => new Set(collapsedColumnIds ?? []), [collapsedColumnIds]);
 
+  // The columns with an agent limit draw their cards in the order they run
+  // (column-run-groups.ts). The groups drawn last are an input to the next
+  // ones, and the drag reads them to place a drop.
+  const runOrderLanes = useMemo(
+    () => new Map(swimlanes.filter(sortsByRunOrder).map((lane) => [lane.id, lane])),
+    [swimlanes],
+  );
+  const runOrderTaskIds = useMemo(() => {
+    if (runOrderLanes.size === 0) return EMPTY_TASK_IDS;
+    return tasks
+      .filter((task) => runOrderLanes.has(lanePins.get(task.id)?.laneId ?? task.swimlane_id))
+      .map((task) => task.id);
+  }, [runOrderLanes, tasks, lanePins]);
+  const runStatesKey = useSessionStore(
+    useCallback((state) => cardRunStatesKey(runOrderTaskIds, state), [runOrderTaskIds]),
+  );
+  const runGroupsRef = useRef<ColumnRunGroups>(NO_RUN_GROUPS);
+
   const {
     sensors,
     collisionDetection,
@@ -361,7 +393,8 @@ export function KanbanBoard() {
     activeTask,
     sortableColumnIds,
     dropAnimation,
-  } = useBoardDragDrop({ swimlanes, tasks, archivedTasks, collapsedLaneIds });
+  } = useBoardDragDrop({ swimlanes, tasks, archivedTasks, collapsedLaneIds, runGroupsRef });
+  const dragging = activeTask !== null;
 
   // Re-key DndContext on HMR to remount dnd-kit with a clean manager.
   // See src/renderer/utils/hmr-generation.ts; constant 0 in production.
@@ -389,6 +422,11 @@ export function KanbanBoard() {
     // The lanes that hold a task, counted BEFORE the board filter: a column
     // shrinks because it is empty, never because a search matched nothing in it.
     const occupied = new Set<string>();
+    // The limited columns' cards, counted before the filter too: a card a
+    // search hides still holds its slot.
+    const runCards = new Map<string, RunCard[]>();
+    for (const laneId of runOrderLanes.keys()) runCards.set(laneId, []);
+    const runStateOf = readCardRunStates(runStatesKey);
     for (const task of tasks) {
       // A completing task belongs to the FlyingCard, not any lane. Skipping it
       // here (the single lane-bucketing chokepoint) keeps it out of both its
@@ -408,9 +446,32 @@ export function KanbanBoard() {
       const laneTasks = fresh.get(laneId);
       if (!laneTasks) continue;
       occupied.add(laneId);
+      const runLane = runOrderLanes.get(laneId);
+      if (runLane) {
+        const state = runStateOf(task.id);
+        runCards.get(laneId)?.push({
+          id: task.id,
+          position: task.position,
+          state,
+          arrivingAs: laneId === pinnedLaneId ? arrivingRunGroup(runLane, state.pausedByUser) : null,
+        });
+      }
       if (matchesBoardTaskFilter(task, taskFilter)) laneTasks.push(task);
     }
-    for (const laneTasks of fresh.values()) laneTasks.sort((first, second) => first.position - second.position);
+    runGroupsRef.current = nextColumnRunGroups(
+      runGroupsRef.current,
+      [...runOrderLanes.values()].map((lane) => ({
+        id: lane.id,
+        maxAgents: lane.max_agents ?? 0,
+        cards: runCards.get(lane.id) ?? [],
+      })),
+      dragging,
+    );
+    for (const [laneId, laneTasks] of fresh) {
+      const runGroupOf = runGroupOfColumn(runGroupsRef.current, laneId);
+      if (runGroupOf) fresh.set(laneId, sortByRunOrder(laneTasks, runGroupOf));
+      else laneTasks.sort((first, second) => first.position - second.position);
+    }
 
     const stable = new Map<string, Task[]>();
     const previous = stableLanesRef.current;
@@ -430,7 +491,7 @@ export function KanbanBoard() {
     // A string, so a reload that leaves the same lanes occupied changes nothing
     // downstream.
     return { lanes: stable, occupiedKey: [...occupied].sort().join(',') };
-  }, [swimlanes, tasks, taskFilter, completingTaskIds, lanePins]);
+  }, [swimlanes, tasks, taskFilter, completingTaskIds, lanePins, runOrderLanes, runStatesKey, dragging]);
   /* eslint-enable react-hooks/refs */
 
   // Each column's shape: collapsed by the user, shrunk because it is empty, or
@@ -456,8 +517,9 @@ export function KanbanBoard() {
     laneIdsKey: `${hydrated}:${sortableColumnIds.join(',')}`,
     shrunkContentKey: `${columnWidth}|${swimlanes.map((lane) => lane.name).join('|')}`,
     projectId,
-    dragging: activeTask !== null,
+    dragging,
   });
+  useRunOrderMotion({ lanes: tasksPerLane, runOrderLanes, projectId, dragging });
 
   // A cross-column drop leaves its lane's cards parted until the dropped card
   // is in that lane. This runs in the commit that puts it there, before paint,
@@ -534,7 +596,7 @@ export function KanbanBoard() {
       </DndContext>
       <FlyingCard key={completingTaskId ?? 'idle'} />
       </div>
-      <WorkflowLinksOverlay boardRef={boardRootRef} dragging={activeTask !== null} />
+      <WorkflowLinksOverlay boardRef={boardRootRef} dragging={dragging} />
 
       {newTaskOpen && newTaskLaneId && (
         <NewTaskDialog swimlaneId={newTaskLaneId} onClose={dismissNewTask} />

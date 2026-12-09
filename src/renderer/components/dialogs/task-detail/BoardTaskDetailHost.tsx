@@ -73,11 +73,6 @@ export function BoardTaskDetailHost({ children }: { children: ReactNode }) {
     swimlanes,
     shortcuts,
     config,
-    // Read at call time, not subscribed: this is only ever used to append at the
-    // end of a lane during a move, and subscribing to the whole task list would
-    // re-render every open detail window on any board change.
-    laneTasks: (swimlaneId) =>
-      useBoardStore.getState().tasks.filter((task) => task.swimlane_id === swimlaneId),
     updateTask,
     deleteTask,
     // The board store's own moveTask already forwards an interaction-time

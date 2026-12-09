@@ -1323,9 +1323,11 @@ describe('buildCommandContextForProject - onSwimlaneUpdated strategy propagation
 //     wrong for an N-card reorder;
 //   - the board-changed event carries the FULL ordered id list, not just one
 //     id;
+//   - it re-checks the agent queue, since in a column with an agent limit the
+//     order is its line;
 //   - it does NOT delegate to onSwimlaneUpdated, which would also write back
 //     kangentic.json and propagate column strategy to live sessions - neither
-//     applies to a presentation-only reorder.
+//     applies to a reorder.
 // ---------------------------------------------------------------------------
 
 describe('buildCommandContextForProject - onTasksReordered', () => {
@@ -1340,13 +1342,15 @@ describe('buildCommandContextForProject - onTasksReordered', () => {
     const send = vi.fn();
     const writeBackForProject = vi.fn();
     const emitBoardChanged = vi.fn();
+    const drainQueue = vi.fn();
     const ipcContext = {
       projectRepo: { getById: vi.fn(() => project), list: vi.fn(() => [project]) },
       mainWindow: { isDestroyed: () => false, webContents: { send } },
       boardConfigManager: { writeBackForProject },
       boardEvents: { emitBoardChanged },
+      sessionManager: { drainQueue },
     } as unknown as IpcContext;
-    return { ipcContext, send, writeBackForProject, emitBoardChanged };
+    return { ipcContext, send, writeBackForProject, emitBoardChanged, drainQueue };
   }
 
   // onTasksReordered only reads id + name off the swimlane, same as
@@ -1376,6 +1380,15 @@ describe('buildCommandContextForProject - onTasksReordered', () => {
       change: 'task-updated',
       ids: ['task-a', 'task-b', 'task-c'],
     });
+  });
+
+  it('re-checks the agent queue, so a new first in line can start', () => {
+    const { ipcContext, drainQueue } = makeReorderContext();
+    const context = buildCommandContextForProject(ipcContext, DEFAULT_ID)!;
+
+    context.onTasksReordered(fakeSwimlane(), ['task-b', 'task-a']);
+
+    expect(drainQueue).toHaveBeenCalledTimes(1);
   });
 
   it('does not delegate to onSwimlaneUpdated: no kangentic.json write-back', () => {

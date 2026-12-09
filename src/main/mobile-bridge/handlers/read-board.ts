@@ -23,6 +23,7 @@ import { agentSessionCap } from '../../../shared/agent/agent-session-cap';
 import { priorityScaleFrom } from '../../agent/commands/label-and-priority';
 import { readQueueSnapshot } from '../../ipc/helpers/queue-snapshot';
 import { translateText } from '../../i18n/main-i18n';
+import { positionsInRunOrder, readRunGroups } from '../../ipc/helpers/column-run-groups';
 import { commandTerminalDisplayName, commandTerminalSlotNumber } from '../../../shared/command-terminal/command-terminal-name';
 import { isCommandTerminalSession } from '../../../shared/sessions/session-owner';
 import type { BridgeSession } from '../session/bridge-session';
@@ -241,7 +242,14 @@ export async function handleReadBoard(
     };
     return { type: 'capability-response', requestId: request.requestId, ok: true, payload: toWireJson(archivedPayload) };
   }
-  const boardTasks = repos.tasks.list();
+  // The app sorts a column by `position`, so in one with an agent limit each
+  // task carries its place in the order the column runs. The app never sends
+  // a position it read back.
+  const boardTasks = positionsInRunOrder(
+    repos.tasks.list(),
+    swimlaneRows,
+    () => readRunGroups(context.sessionManager, projectId),
+  );
   const workflows = workflowWireFacts(context, projectId, boardTasks);
   const allTasks = boardTasks.map((task) => toTaskWire(task, workflows.get(task.id) ?? null));
 

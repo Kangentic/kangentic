@@ -1217,7 +1217,7 @@ async function supersedeSourceTask(context: IpcContext, homeProjectId: string, w
   const projectPath = context.projectRepo.getById(homeProjectId)?.path ?? null;
   await handleTaskMove(
     context,
-    { taskId: source.id, targetSwimlaneId: done.id, targetPosition: tasks.list(done.id).length },
+    { taskId: source.id, targetSwimlaneId: done.id },
     'workflow',
     homeProjectId,
     projectPath,
@@ -2093,7 +2093,7 @@ export async function sendWorkflowTaskToTodo(
   const tasks = new TaskRepository(getProjectDb(resolved.projectId));
   await handleTaskMove(
     context,
-    { taskId: resolved.task.id, targetSwimlaneId: todo.id, targetPosition: tasks.list(todo.id).length },
+    { taskId: resolved.task.id, targetSwimlaneId: todo.id },
     'agent',
     resolved.projectId,
     projectPath,

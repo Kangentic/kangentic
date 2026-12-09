@@ -1,6 +1,7 @@
 import type Database from 'better-sqlite3';
 import type { BoardPromptChange, BoardPromptChangeResult, BoardPromptFiles } from '../../../shared/board/board-prompts';
-import type { AutomationRunAgainResult, BoardProfile, GitTaskChangesResult, SessionSummary, Task, TaskReport, Swimlane } from '../../../shared/types';
+import type { AutomationRunAgainResult, BoardProfile, GitTaskChangesResult, SessionSummary, Task, TaskMoveInput, TaskReport, Swimlane } from '../../../shared/types';
+import type { RunGroupOf } from '../../../shared/sessions/column-run-order';
 import type { PRResolveOptions } from '../../pr/shared/pr-connector';
 import type { TaskKnowledge } from '../../retrieval/task-knowledge';
 import type { TaskReportReadOptions } from '../../ipc/helpers/task-report';
@@ -152,7 +153,7 @@ export interface CommandContext {
    * when its current turn holds a message the owner typed (`turnStartedByOwner`).
    */
   onTaskMove: (
-    input: { taskId: string; targetSwimlaneId: string; targetPosition: number },
+    input: TaskMoveInput,
     options?: { message?: string | null; moverIsTaskAgent?: boolean; moverSessionId?: string; callerSessionId?: string },
   ) => Promise<void>;
   /**
@@ -209,15 +210,23 @@ export interface CommandContext {
   stagedAttachments?: PreparedAttachments['ready'];
   /**
    * Tasks were re-sequenced WITHIN one column. Distinct from `onTaskMove`
-   * because a reorder is presentation only: no column change, no session
-   * spawn/suspend, no worktree. It must not go through `handleTaskMove`, which
-   * aborts any in-flight move for the task before it takes the lock and would
-   * therefore kill a user's concurrent cross-column drag of the same card.
+   * because a reorder changes no task's column, session or worktree. It must
+   * not go through `handleTaskMove`, which aborts any in-flight move for the
+   * task before it takes the lock and would therefore kill a user's concurrent
+   * cross-column drag of the same card. In a column with an agent limit the
+   * order is its line, so the implementation re-checks the queue.
    *
    * Takes the column and the ids in their new order, so the push can name the
    * column rather than an arbitrary card.
    */
   onTasksReordered: (swimlane: Swimlane, orderedTaskIds: string[]) => void;
+  /**
+   * Which tasks hold a slot in their column and which wait for one, read fresh.
+   * A tool that reports or takes a place in a column with an agent limit uses
+   * it to speak of the order the board draws. Optional because test suites
+   * hand-build a context; without it every column reads in position order.
+   */
+  readRunGroups?: () => RunGroupOf;
   /**
    * Also used for a newly CREATED column: both mean "this board's columns changed".
    *

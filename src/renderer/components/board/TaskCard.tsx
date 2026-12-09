@@ -117,16 +117,13 @@ const TaskCardInner = function TaskCard({ task, isDragOverlay, compact, onDelete
   };
 
   const handleMoveTo = async (targetSwimlaneId: string) => {
-    const { swimlanes: currentSwimlanes, tasks: currentTasks, moveTask } = useBoardStore.getState();
+    const { swimlanes: currentSwimlanes, moveTask } = useBoardStore.getState();
     const targetName = currentSwimlanes.find((lane) => lane.id === targetSwimlaneId)?.name;
-    const laneTasks = currentTasks.filter(
-      (boardTask) => boardTask.swimlane_id === targetSwimlaneId,
-    );
     // Read once, at the click: the move and a click on its toast both name the
     // project the card was on.
     const moveProjectId = useProjectStore.getState().currentProject?.id ?? null;
     const movedTaskId = task.id;
-    await moveTask({ taskId: movedTaskId, targetSwimlaneId, targetPosition: laneTasks.length }, false, moveProjectId);
+    await moveTask({ taskId: movedTaskId, targetSwimlaneId }, false, moveProjectId);
     // If a confirmation dialog was triggered, moveTask returns early without
     // moving. Don't show a success toast in that case.
     if (useBoardStore.getState().pendingMoveConfirm) return;
@@ -143,16 +140,13 @@ const TaskCardInner = function TaskCard({ task, isDragOverlay, compact, onDelete
   };
 
   const handleArchive = async () => {
-    const { swimlanes: currentSwimlanes, tasks: currentTasks, archiveTask } = useBoardStore.getState();
+    const { swimlanes: currentSwimlanes, archiveTask } = useBoardStore.getState();
     const doneLane = currentSwimlanes.find((lane) => lane.role === 'done');
     if (!doneLane) return;
     const taskTitle = task.title;
     const taskId = task.id;
     archiveTask(taskId);
-    const laneTasks = currentTasks.filter(
-      (boardTask) => boardTask.swimlane_id === doneLane.id,
-    );
-    await window.electronAPI.tasks.move({ taskId, targetSwimlaneId: doneLane.id, targetPosition: laneTasks.length }, useProjectStore.getState().currentProject?.id ?? null);
+    await window.electronAPI.tasks.move({ taskId, targetSwimlaneId: doneLane.id }, useProjectStore.getState().currentProject?.id ?? null);
     useToastStore.getState().addToast({
       title: t`Task archived`,
       message: t`"${taskTitle}"`,

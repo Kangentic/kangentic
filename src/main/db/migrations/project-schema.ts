@@ -2292,6 +2292,22 @@ export function runProjectMigrations(db: Database.Database): void {
     db.exec('ALTER TABLE sessions ADD COLUMN prompt_owed_swimlane_id TEXT DEFAULT NULL');
   }
 
+  // Migration: the column messages a queued start still has to type at its
+  // agent, and the column that sent them, as JSON. They were held in memory
+  // alone, so a pause or a quit before the agent started lost them. NULL on
+  // every existing row, which owes none.
+  if (!sessionTurnColumns.has('owed_messages')) {
+    db.exec('ALTER TABLE sessions ADD COLUMN owed_messages TEXT DEFAULT NULL');
+  }
+
+  // Migration: when a start that still waits for its turn was queued. A quit
+  // and a crash overwrite the status that said so, and the next launch starts
+  // the agents that were running ahead of the ones that only waited. NULL on
+  // every existing row, which starts in its column's order.
+  if (!sessionTurnColumns.has('queued_at')) {
+    db.exec('ALTER TABLE sessions ADD COLUMN queued_at TEXT DEFAULT NULL');
+  }
+
   stripLegacyTextMatchNot(db);
 
   createIssueLinksTable(db);

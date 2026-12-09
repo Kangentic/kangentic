@@ -562,7 +562,7 @@ export async function runWorkflowStep(
     try {
       await handleTaskMove(
         context,
-        { taskId: task.id, targetSwimlaneId: next.id, targetPosition: repos.tasks.list(next.id).length },
+        { taskId: task.id, targetSwimlaneId: next.id },
         'workflow',
         payload.projectId,
         projectPath,

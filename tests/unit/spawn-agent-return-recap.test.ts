@@ -211,6 +211,7 @@ function makeDeps(isolatedRuns: Array<typeof REVIEW_RUN>, behavior: DepsBehavior
   };
   const context = {
     terminalSubmitScheduler: { scheduleKeystrokes: vi.fn() },
+    sessionManager: { getSession: vi.fn(() => undefined) },
     configManager: { getEffectiveConfig: vi.fn(() => ({ agent: { permissionMode: 'acceptEdits' }, git: { defaultBaseBranch: 'main' } })) },
     boardConfigManager: { getDefaultBaseBranch: vi.fn(() => undefined) },
     projectRepo: { getById: vi.fn(() => ({ id: PROJECT_ID, name: 'Project', path: '/mock/project' })) },

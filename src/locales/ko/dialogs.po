@@ -2811,8 +2811,8 @@ msgstr "다른 작업은 열에서 해당 작업과 일치하는 다음 메시�
 
 #: src/renderer/components/dialogs/BoardManagerDialog.tsx
 #, fuzzy
-msgid "Other tasks wait in this column and start in the order they arrived."
-msgstr "다른 작업은 이 열에서 대기하며 도착한 순서대로 시작됩니다."
+msgid "Other tasks wait below it and start from the top down."
+msgstr "다른 작업은 그 아래에서 대기하며 위에서부터 순서대로 시작됩니다."
 
 #: src/renderer/components/dialogs/task-detail/completed/UsageTab.tsx
 #, fuzzy

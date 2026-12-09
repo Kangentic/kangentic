@@ -28,6 +28,7 @@ let latestRecordFields: {
   prompt?: string | null;
   agent_session_id?: string | null;
   prompt_owed_swimlane_id?: string | null;
+  owed_messages?: string | null;
 } = {};
 /** Records older than the paused one, newest first. */
 let olderRecords: Array<{ id: string; agent_session_id: string | null; prompt: string | null }> = [];
@@ -118,6 +119,13 @@ vi.mock('../../src/main/held-messages/held-messages', async (importOriginal) => 
   };
 });
 
+const mockDeliverOwedMessages = vi.hoisted(() => vi.fn());
+const mockOweMessagesWhileQueued = vi.hoisted(() => vi.fn());
+vi.mock('../../src/main/ipc/helpers/owed-message-delivery', () => ({
+  deliverOwedMessages: mockDeliverOwedMessages,
+  oweMessagesWhileQueued: mockOweMessagesWhileQueued,
+}));
+
 const mockForgetRecapSession = vi.hoisted(() => vi.fn());
 vi.mock('../../src/main/automations/turn-end/recap-turns', async (importOriginal) => {
   const original = await importOriginal<typeof import('../../src/main/automations/turn-end/recap-turns')>();
@@ -155,6 +163,8 @@ describe('resumeTaskSession: what the resume could not carry, and held messages'
     mockClaimHeldMessages.mockReset();
     mockClaimHeldMessages.mockReturnValue(null);
     mockForgetRecapSession.mockClear();
+    mockDeliverOwedMessages.mockReset();
+    mockOweMessagesWhileQueued.mockReset();
     storedTask = { id: TASK_ID, title: 'Retry the sync', swimlane_id: LANE.id, session_id: null, archived_at: null } as Task;
     outcome = { startOver: null, recapOnly: false, unsentPrompt: null };
     latestRecordFields = {};
@@ -410,6 +420,93 @@ describe('resumeTaskSession: what the resume could not carry, and held messages'
 
       expect(onDeclined).not.toHaveBeenCalled();
       expect(engine.resumeSuspendedSession).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('a queued start that had yet to type its column command (owed_messages)', () => {
+    // The command is in no prompt, so a Resume that replays the record's
+    // prompt alone leaves the column's work undone.
+    const OWED = [{ message: '/merge-pull-request', mode: 'immediate', runId: 'run-1' }];
+    const owedIn = (swimlaneId: string) => JSON.stringify({ swimlaneId, messages: OWED });
+
+    /** The messages sent at the resumed session, or null when none were. */
+    function sentOwed(): unknown {
+      const sent = mockDeliverOwedMessages.mock.calls.map((call) => (call[2] as { messages: unknown[] }).messages).filter((messages) => messages.length > 0);
+      return sent.length > 0 ? sent : null;
+    }
+
+    it('sends it after the opening, and keeps it on the new record in case that one queues too', async () => {
+      latestRecordFields = { owed_messages: owedIn(LANE.id) };
+
+      await resumeTaskSession(fakeContext(), TASK_ID, { projectId: PROJECT_ID });
+
+      expect(sentOwed()).toEqual([OWED]);
+      expect(mockDeliverOwedMessages).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.objectContaining({
+        projectId: PROJECT_ID, taskId: TASK_ID, sessionId: 'sess-resumed',
+      }));
+      expect(mockOweMessagesWhileQueued).toHaveBeenCalledWith(expect.anything(), expect.anything(), {
+        sessionId: 'sess-resumed', swimlaneId: LANE.id, messages: OWED,
+      });
+      expect(mockOweMessagesWhileQueued.mock.invocationCallOrder[0]).toBeLessThan(mockDeliverOpeningRemainder.mock.invocationCallOrder[0]);
+      expect(mockDeliverOpeningRemainder.mock.invocationCallOrder[0]).toBeLessThan(mockDeliverOwedMessages.mock.invocationCallOrder[0]);
+    });
+
+    it('waits for an opening that has to be typed: scheduled together, it would replace it', async () => {
+      latestRecordFields = { owed_messages: owedIn(LANE.id) };
+      outcome = { startOver: null, recapOnly: false, unsentPrompt: 'Merge the green PR' };
+
+      await resumeTaskSession(fakeContext(), TASK_ID, { projectId: PROJECT_ID });
+
+      expect(sentOwed()).toBeNull();
+      const { onReport } = mockDeliverOpeningRemainder.mock.calls[0][1] as { onReport: (report: { outcome: string }) => void };
+      onReport({ outcome: 'unconfirmed' });
+      expect(sentOwed()).toEqual([OWED]);
+    });
+
+    it('is dropped with an opening the task moved on from', async () => {
+      latestRecordFields = { owed_messages: owedIn(LANE.id) };
+      outcome = { startOver: null, recapOnly: false, unsentPrompt: 'Merge the green PR' };
+
+      await resumeTaskSession(fakeContext(), TASK_ID, { projectId: PROJECT_ID });
+      const { onReport } = mockDeliverOpeningRemainder.mock.calls[0][1] as { onReport: (report: { outcome: string }) => void };
+      onReport({ outcome: 'cancelled' });
+
+      expect(sentOwed()).toBeNull();
+    });
+
+    it.each([
+      ['the task is in another column', { owed_messages: owedIn('lane-elsewhere') }, {}],
+      ['the person chose a command for this Resume', { owed_messages: owedIn(LANE.id) }, { resumePrompt: '/plan' }],
+    ])('is not sent when %s', async (_name, fields, options) => {
+      latestRecordFields = fields;
+
+      await resumeTaskSession(fakeContext(), TASK_ID, { projectId: PROJECT_ID, ...options });
+
+      expect(engine.resumeSuspendedSession).toHaveBeenCalledTimes(1);
+      expect(sentOwed()).toBeNull();
+    });
+
+    it('is withheld from an expired conversation\'s recap', async () => {
+      latestRecordFields = { owed_messages: owedIn(LANE.id) };
+      outcome = { startOver: 'expired', recapOnly: true, unsentPrompt: null };
+
+      await resumeTaskSession(fakeContext(), TASK_ID, { projectId: PROJECT_ID });
+
+      expect(mockDeliverOwedMessages).not.toHaveBeenCalled();
+    });
+
+    it('declines an open-the-task resume, so the Resume button keeps it', async () => {
+      latestRecordFields = { owed_messages: owedIn(LANE.id) };
+      const onDeclined = vi.fn();
+
+      const result = await resumeTaskSession(fakeContext(), TASK_ID, {
+        projectId: PROJECT_ID,
+        plainResume: { stillEligible: () => true, onDeclined },
+      });
+
+      expect(result).toBeNull();
+      expect(onDeclined).toHaveBeenCalledTimes(1);
+      expect(engine.resumeSuspendedSession).not.toHaveBeenCalled();
     });
   });
 

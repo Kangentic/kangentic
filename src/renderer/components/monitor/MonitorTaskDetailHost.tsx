@@ -168,11 +168,6 @@ function MonitorTaskDetailHostValue({
       // from its config store: `useBranchConfig` indexes it without a guard, so
       // a bundle that arrives without it throws through the whole detail tree.
       config: { ...bundle.config, agentExecution: bundle.config.agentExecution ?? {} },
-      // The bundle carries only THIS task, not the whole board, so an append
-      // position cannot be computed from a lane's length here. Position 0 is
-      // deliberate and correct: the repository treats it as "top of the lane",
-      // which is a real position rather than a guess at the bottom.
-      laneTasks: () => [],
       // `refresh` is the host's refresh-after-write: the bundle refetch plus the
       // board resync (see MonitorTaskDetailHost).
       updateTask: async (input) => {

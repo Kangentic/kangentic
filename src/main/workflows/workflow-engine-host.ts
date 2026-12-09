@@ -753,7 +753,7 @@ export class WorkflowEngineHost {
     try {
       await handleTaskMove(
         this.context,
-        { taskId: task.id, targetSwimlaneId: intent.toSwimlaneId, targetPosition: tasks.list(intent.toSwimlaneId).length },
+        { taskId: task.id, targetSwimlaneId: intent.toSwimlaneId },
         'workflow',
         intent.projectId,
         projectPath,

@@ -71,8 +71,8 @@ workflow task follows its own `plan_approval` instead, else the plan columns on 
 
 `max_agents` is how many agents run in the column at once: NULL for no limit, or a number of at
 least 1, and `mapRow` reads anything else as NULL. The UI offers only 1. Other tasks wait in the
-column and start in the order they entered it (see the
-[queue](../architecture/sessions/spawn-flow.md#queue)). It is the column's own, so every Board
+column and start from its top card down, so `tasks.position` is the column's line (see
+[a column's agent limit](../architecture/sessions/spawn-flow.md#a-columns-agent-limit)). It is the column's own, so every Board
 Profile shares it.
 
 `first_message_enabled` and `first_message` are the column's built-in Send first message row, what
