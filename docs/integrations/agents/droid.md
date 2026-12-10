@@ -79,7 +79,7 @@ Droid reports its turns, tool calls, subagents, the waits on the user (GitHub #4
 
 The hooks' events reach the engine through `runtime.statusFile` (`parseEvent`; Droid writes no status line).
 
-**Which SessionEnd counts.** Droid 1.30.0 also fires SessionEnd for each subagent that ends, and a second, late one for the conversation a `/clear` or `/new` left, after the new one has started. A SessionEnd with no SessionStart after it ends a Command Terminal, so a late one would close a terminal whose agent is running. Both carry a `message_id`, which the session's own end never does, so the hook takes `message_id` as the event's detail ahead of `reason`. One of Factory's four reasons is the session's end, and a `message_id` becomes a `subagent_stop` for the `session_id` beside it, which the engine ignores for a subagent already stopped and for a conversation that never was one. Measured for `/quit`, two Ctrl+C, `/clear` and `/new`.
+**Which SessionEnd counts.** Droid 1.30.0 also fires SessionEnd for each subagent that ends, and a second, late one for the conversation a `/clear` or `/new` left, after the new one has started. A SessionEnd with no SessionStart after it ends a Command Terminal, so a late one would close a terminal whose agent is running. Both carry a `message_id`, which the session's own end never does, so the hook takes `message_id` as the event's detail ahead of `reason`. One of Factory's four reasons is the session's end, and a `message_id` becomes a `subagent_stop` for the `session_id` beside it. The engine ignores that for a subagent already stopped. For the conversation a `/clear` left, which never took a slot, it releases one if any is held, so a background subagent still running across a `/clear` would lose its slot early (not measured). Measured for `/quit`, two Ctrl+C, `/clear` and `/new`.
 
 **Windows.** Droid runs a hook command through cmd (`DROID_HOOK_SHELL`). Measured on 1.30.0: a hook given `%OS%` and `$HOME` had the first filled in and the second left as written.
 
@@ -103,7 +103,7 @@ Stop fires for the main agent, after a turn of text and after one with tools. Wh
 | The turn | Its turn end |
 |----------|--------------|
 | Text, tools, or a question the user answered | Reported at Stop |
-| A permission prompt rejected with Esc | Not reported. Stop fires, and the engine counts a turn that stops on a prompt as the user's stop |
+| A permission prompt rejected with Esc | Not reported. Stop fires, but it takes the task from the wait straight to idle, and the engine reports a turn end only from working to idle |
 | Esc anywhere else | Not reported. Droid fires nothing (below) |
 | A Stop the user's own hook blocks | Reported at the first Stop. The Stop after Droid works on carries `stop_hook_active: true` and reports nothing more, because no hook says the turn resumed. Tool calls in between start a turn of their own |
 | A background subagent | Reported at the Stop of the turn its result wakes |
@@ -112,7 +112,7 @@ Stop fires for the main agent, after a turn of text and after one with tools. Wh
 
 A background subagent cancelled with Esc fires no hook at all. Its slot is held until the engine's stuck-subagent watchdog drops it, 5 minutes on, and that turn's end is not reported.
 
-**Esc.** An Esc during a turn fires neither Stop nor PostToolUse, so the hooks alone would hold the turn open. The empty input box paints its cursor on a blank only between turns. During one it reads "Enter to steer", and a draft, an approval or a cancel in progress draws the box another way. So `drawsDroidIdlePrompt` is the adapter's `detectIdle`, and `idlePromptEndsOpenTurn` lets it end the open turn as an interrupt after the 3 second settle window ([Activity engine](../../architecture/activity/activity-engine.md#the-idle-prompt-arms-the-same-window)).
+**Esc.** An Esc during a turn fires neither Stop nor PostToolUse, so the hooks alone would hold the turn open. The empty input box paints its cursor on a blank only between turns. During one it reads "Enter to steer", and a draft, an approval or a cancel in progress draws the box another way. So `drawsDroidIdlePrompt` is the adapter's `detectIdle`, and `idlePromptEndsOpenTurn` lets it end the open turn as an interrupt after the 3 second settle window. Droid prints nothing new once it has drawn that box, so the window runs out, 3.4 to 3.9 seconds after the key in three captured turns ([Activity engine](../../architecture/activity/activity-engine.md#the-idle-prompt-arms-the-same-window)).
 
 ## Session ID Capture
 
