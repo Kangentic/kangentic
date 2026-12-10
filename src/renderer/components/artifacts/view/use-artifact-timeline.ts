@@ -51,10 +51,18 @@ export function useArtifactTimeline(
     setPicked(version === latestVersion(artifact) ? null : version);
     setSession(null);
   };
+  const stopNear = (next: number): TimelineStop | undefined => stops[Math.max(0, Math.min(stops.length - 1, next))];
   const stepTo = (next: number) => {
-    const stop = stops[Math.max(0, Math.min(stops.length - 1, next))];
+    const stop = stopNear(next);
     if (stop) setSession((current) => (current ? { ...current, step: stop.version } : current));
   };
+  // Counted from the newest step, not the drawn one: two keys can land before a render.
+  const stepBy = (count: number) => setSession((current) => {
+    if (!current) return current;
+    const from = indexOf(current.step);
+    const stop = stopNear((from !== -1 ? from : index) + count);
+    return stop ? { ...current, step: stop.version } : current;
+  });
   const keep = () => closeOn(step);
   const setPromptOpen = (promptOpen: boolean) => setSession((current) => (current ? { ...current, promptOpen } : current));
 
@@ -76,8 +84,8 @@ export function useArtifactTimeline(
     onKey: (key) => {
       if (!session || !open) return;
       switch (key) {
-        case 'left': stepTo(index - 1); return;
-        case 'right': stepTo(index + 1); return;
+        case 'left': stepBy(-1); return;
+        case 'right': stepBy(1); return;
         case 'enter': keep(); return;
         case 'escape':
           if (session.promptOpen) setPromptOpen(false);
