@@ -24,6 +24,13 @@ import { fileToBase64 } from './file-to-base64';
 /** The paste shortcut as the empty view shows it. The browser's own, so no setting names it. */
 const PASTE_COMBO = 'Mod+V';
 
+/**
+ * Card pictures drawn at once. Each is mostly a wait for its page to settle:
+ * 13 took 11.3 s one at a time, 3.5 s four at a time and 1.9 s eight at a time,
+ * and none slower by more than 0.13 s.
+ */
+const STILLS_AT_ONCE = 8;
+
 interface ArtifactsOverviewProps {
   task: Task;
   projectId: string;
@@ -234,16 +241,18 @@ export function ArtifactsOverview({ task, projectId, showing, artifacts, failed,
     return () => document.removeEventListener('paste', onPaste);
   }, [showing]);
 
-  // One picture at a time, each from a page opened out of sight, so a card shows its icon until its turn.
+  // A few pictures at once, in card order, each from a page opened out of sight. A card shows its
+  // icon until its picture is drawn.
   useEffect(() => {
     if (!showing || !artifacts) return;
     let stopped = false;
-    void (async () => {
-      for (const artifact of artifacts) {
-        if (stopped) return;
+    const waiting = [...artifacts];
+    const drawNext = async () => {
+      for (let artifact = waiting.shift(); artifact && !stopped; artifact = waiting.shift()) {
         await useLocalArtifactsStore.getState().loadStill(projectId, artifact);
       }
-    })();
+    };
+    for (let started = 0; started < STILLS_AT_ONCE; started += 1) void drawNext();
     return () => { stopped = true; };
   }, [showing, artifacts, projectId]);
 
