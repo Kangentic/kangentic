@@ -564,7 +564,8 @@ export function buildWorkflowAgentMcpServer(
 /**
  * The token a request presents: `X-Kangentic-Token`, or `Authorization: Bearer`
  * for a CLI that can read a token from its environment only as a bearer token
- * (Kimi Code's `bearerTokenEnvVar`). The same per-launch token either way.
+ * (Kimi Code's `bearerTokenEnvVar`, with no node to run its relay). The same
+ * per-launch token either way.
  */
 function presentedToken(headers: IncomingHttpHeaders): string | null {
   const header = headers['x-kangentic-token'];

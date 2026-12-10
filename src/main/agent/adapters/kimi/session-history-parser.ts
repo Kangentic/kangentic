@@ -26,7 +26,8 @@ import { kimiModelByAlias } from './config-toml';
  * Kangentic types that message in after the TUI is ready, so the locator and
  * the id capture wait longer than the 1.x CLI needed.
  *
- * Built from the docs and source, not yet checked against a real run.
+ * Built from the docs and source. A real 2.5.1 and 2.9.1 confirmed the index
+ * line, and a real 2.5.1 that it appears on the first message.
  */
 export class KimiSessionHistoryParser {
   /**
@@ -139,7 +140,7 @@ export class KimiSessionHistoryParser {
 
   /**
    * One session's parser. It remembers each open call's tool across chunks, and
-   * reports background commands when the adapter declares them.
+   * reports background commands when the session was registered as reporting them.
    */
   static createParse(
     options: Pick<WireParseOptions, 'reportsBackgroundCommands'> = {},

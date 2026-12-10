@@ -1187,6 +1187,7 @@ export class SessionManager extends EventEmitter {
             hook: historyHook,
             agentName: session.agentName,
             cliTarget: session.cliTarget,
+            reportsBackgroundCommands: session.reportsBackgroundCommands,
             waitForFile: options?.conversationMoved
               ? () => this.registry.get(sessionId)?.status === 'running'
               : undefined,

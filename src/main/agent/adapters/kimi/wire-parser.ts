@@ -27,7 +27,8 @@ import { NO_ACTIVITY_HOLD_FLAG } from '../../../../shared/activity-engine/backgr
  * - `packages/agent-core-v2/src/features/plan/exitPlanModeReview.ts`: an
  *   approved plan's result output starts `Exited plan mode.`; a rejected,
  *   revised or dismissed one never does.
- * Built from the source, not yet checked against a real run.
+ * Built from the source. A real 2.9.1 confirmed a tool call, a turn's end and
+ * the background task records (`tests/fixtures/kimi-background/`).
  *
  * Mapping:
  *
@@ -71,7 +72,7 @@ import { NO_ACTIVITY_HOLD_FLAG } from '../../../../shared/activity-engine/backgr
  * timeout. Its `task.terminated` follows when it exits or `TaskStop` ends it. A
  * foreground command writes neither. The start carries no `toolId`, because one
  * would close the pending call that the result after it closes. Both are reported
- * only for a session whose adapter declares `backgroundCommands`
+ * only for a session registered as reporting them
  * (`reportsBackgroundCommands`), so no session gains a hold it cannot release.
  */
 
@@ -90,6 +91,9 @@ const KIMI_TOOL_FALLBACK_NAME = 'tool';
 
 /** Detail for a subagent spawn with no name. */
 const KIMI_SUBAGENT_FALLBACK_NAME = 'subagent';
+
+/** The `info.kind` of a background task that is a shell command, not a subagent or a question. */
+const KIMI_PROCESS_TASK = 'process';
 
 /** Every record type this parser acts on. */
 const KIMI_DISPATCH_TYPES = [
@@ -142,7 +146,7 @@ export interface WireParseOptions {
    * (`KimiSessionHistoryParser.createParse`). Omitted, every chunk stands alone.
    */
   openToolNames?: Map<string, string>;
-  /** Whether the session's background commands hold it (`AgentAdapter.backgroundCommands`). */
+  /** Whether the session's background commands hold it (`ManagedSession.reportsBackgroundCommands`). */
   reportsBackgroundCommands?: boolean;
 }
 
@@ -307,9 +311,6 @@ export function parseWireJsonl(
 
   return { usage: buildUsage(usage), events, activity };
 }
-
-/** The `info.kind` of a background task that is a shell command, not a subagent or a question. */
-const KIMI_PROCESS_TASK = 'process';
 
 /** A background command's start or end, or null for a background task that is not a command. */
 function backgroundCommandEvent(type: 'task.started' | 'task.terminated', info: unknown, ts: number): SessionEvent | null {

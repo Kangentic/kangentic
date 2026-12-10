@@ -178,6 +178,22 @@ describe('the local git exclude', () => {
     expect(fs.readFileSync(excludePath, 'utf-8')).toContain('.kimi-code/mcp.json');
   });
 
+  // The relay a distro runs is a script copied into the folder's .kangentic/,
+  // which would otherwise show up as untracked in the user's repository.
+  it('lists .kangentic/ for the script a distro\'s relay is copied to, and not for the local relay', () => {
+    nodeState = 'yes';
+    const entryFor = (place: CliPlace | null) => kimiKangenticMcpEntry({
+      url: ENTRY.url,
+      place,
+      workingDirectory: directory,
+      sessionDirectory: path.join(directory, 'session'),
+    });
+    entryFor(null);
+    expect(fs.existsSync(excludePath)).toBe(false);
+    entryFor(wslPlace('nat'));
+    expect(fs.readFileSync(excludePath, 'utf-8').split('\n')).toContain('.kangentic/');
+  });
+
   it('does not list a file the user already had', () => {
     fs.mkdirSync(path.dirname(configPath));
     fs.writeFileSync(configPath, JSON.stringify({ mcpServers: { linear: {} } }));
@@ -260,7 +276,7 @@ describe('KimiAdapter MCP wiring', () => {
     expect(adapter.buildEnv(wiredOptions('session-1'))?.KANGENTIC_MCP_URL).toBe(ENTRY.url);
   });
 
-  it('replaces the HTTP entry a launch with no node left', () => {
+  it('replaces the HTTP entry with the relay once a launch finds node', () => {
     const adapter = new KimiAdapter();
     nodeState = 'no';
     adapter.buildCommand(wiredOptions('session-1'));

@@ -2178,7 +2178,7 @@ describe('Transcript-fallback handoff', () => {
       sendClear: () => void;
     }
 
-    async function spawnQwenSession(taskId: string, spyBeforeFirstCapture = false): Promise<MoveHarness> {
+    async function spawnQwenSession(taskId: string, spyBeforeFirstCapture = false, rowStamp?: boolean): Promise<MoveHarness> {
       const originalChat = path.join(tmpDir, `${taskId}-original.jsonl`);
       const clearedChat = path.join(tmpDir, `${taskId}-cleared.jsonl`);
       fs.writeFileSync(originalChat, '');
@@ -2205,6 +2205,10 @@ describe('Transcript-fallback handoff', () => {
       manager.on('agent-session-id', (_sessionId: string, _taskId: string, _projectId: string, agentReportedId: string) => {
         capturedAgentSessionIds.push(agentReportedId);
       });
+      if (rowStamp !== undefined) {
+        const registry = (manager as unknown as { registry: { get(id: string): { reportsBackgroundCommands?: boolean } | undefined } }).registry;
+        registry.get(session.id)!.reportsBackgroundCommands = rowStamp;
+      }
       const earlyAttachSpy = spyBeforeFirstCapture
         ? vi.spyOn(managerInternals.sessionHistoryReader, 'attach')
         : null;
@@ -2258,6 +2262,14 @@ describe('Transcript-fallback handoff', () => {
       const firstAttach = harness.attachSpy.mock.calls[0][0] as { agentSessionId: string; waitForFile?: unknown };
       expect(firstAttach.agentSessionId).toBe('qwen-original-id');
       expect(firstAttach.waitForFile).toBeUndefined();
+    });
+
+    // The id-capture attach is the path Kimi uses. Its parser must be made from
+    // the row's stamp, or a background hold could never be released.
+    it.each([true, false])('an id capture hands the row\'s reportsBackgroundCommands stamp (%s) to attach', async (stamp) => {
+      const harness = await spawnQwenSession(`task-qwen-stamp-${stamp}`, true, stamp);
+      expect(harness.attachSpy).toHaveBeenCalledTimes(1);
+      expect(harness.attachSpy.mock.calls[0][0]).toEqual(expect.objectContaining({ reportsBackgroundCommands: stamp }));
     });
 
     it('a move that lands after the session ended neither detaches nor attaches', async () => {
