@@ -535,6 +535,11 @@ msgctxt "GitLab connect error"
 msgid "GitLab sign-in timed out."
 msgstr "GitLab 登入逾時。"
 
+#: src/main/agent/adapters/goose/goose-adapter.ts
+#, fuzzy
+msgid "Goose needs Node.js to use Kangentic's tools. Install it, then restart Kangentic."
+msgstr "Goose 需要 Node.js 才能使用 Kangentic 的工具。請安裝後重新啟動 Kangentic。"
+
 #: src/main/config/board-config/apply-automations.ts
 #, fuzzy
 msgid "In \"{columnName}\", {keys} must be a list. Kept the column's current automations."

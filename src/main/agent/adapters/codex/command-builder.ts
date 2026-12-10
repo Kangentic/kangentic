@@ -6,6 +6,7 @@ import { ensureLocalGitExcludes } from '../../shared/git-exclude';
 import { cliPathForTarget, type CliPlace, type CliTarget } from '../../shared/cli-target';
 import { copyWslHookScriptInto, prepareWslHookTransport, wslReachesLoopback } from '../../shared/wsl-hook-transport';
 import { kangenticMcpServer, type KangenticMcpServer } from '../../shared/kangentic-mcp-server';
+import { KANGENTIC_MCP_TOKEN_ENV } from '../../shared/mcp-relay-env';
 import { buildHooks, buildCodexHookOverrides, CODEX_EVENT_BRIDGE_COPY_NAME, CODEX_WSL_HOOK_COPY_NAME, type CodexHookSet } from './hook-manager';
 import type { CodexHelpFeatures } from './help-features';
 import { APPROVE_FOR_ME_FLAG } from './permissions';
@@ -217,7 +218,7 @@ export function codexEffortExecArgs(effort: string | null | undefined): string[]
  * plaintext on disk. No Kangentic adapter puts the MCP token in argv today.
  */
 export const KANGENTIC_MCP_TOKEN_HEADER = 'X-Kangentic-Token';
-export const KANGENTIC_MCP_TOKEN_ENV = 'KANGENTIC_MCP_TOKEN';
+export { KANGENTIC_MCP_TOKEN_ENV };
 
 /**
  * Single gate shared by the `-c` flag builder and `CodexAdapter.buildEnv`.

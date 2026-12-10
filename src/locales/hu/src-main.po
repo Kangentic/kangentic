@@ -553,6 +553,11 @@ msgctxt "GitLab connect error"
 msgid "GitLab sign-in timed out."
 msgstr "A GitLab-bejelentkezés túllépte az időkorlátot."
 
+#: src/main/agent/adapters/goose/goose-adapter.ts
+#, fuzzy
+msgid "Goose needs Node.js to use Kangentic's tools. Install it, then restart Kangentic."
+msgstr "A Goose-nak Node.js kell a Kangentic eszközeinek használatához. Telepítse, majd indítsa újra a Kangenticet."
+
 #: src/main/config/board-config/apply-automations.ts
 #, fuzzy
 msgid "In \"{columnName}\", {keys} must be a list. Kept the column's current automations."

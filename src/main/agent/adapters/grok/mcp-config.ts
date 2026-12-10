@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { atomicWriteFileWithBackup } from '../../shared/relocation-utils';
 import { KANGENTIC_MCP_BRIDGE_SCRIPT_ENV } from '../../shared/kangentic-mcp-server';
+import { KANGENTIC_MCP_TOKEN_ENV, KANGENTIC_MCP_URL_ENV } from '../../shared/mcp-relay-env';
 import { WSL_MCP_REQUEST_HEAD, WSL_MCP_TOKEN_ENV } from '../../shared/wsl-hook-transport';
 
 /**
@@ -35,8 +36,7 @@ import { WSL_MCP_REQUEST_HEAD, WSL_MCP_TOKEN_ENV } from '../../shared/wsl-hook-t
  * reserializes the user's TOML.
  */
 
-export const KANGENTIC_MCP_URL_ENV = 'KANGENTIC_MCP_URL';
-export const KANGENTIC_MCP_TOKEN_ENV = 'KANGENTIC_MCP_TOKEN';
+export { KANGENTIC_MCP_TOKEN_ENV, KANGENTIC_MCP_URL_ENV };
 export const KANGENTIC_MCP_TOKEN_HEADER = 'X-Kangentic-Token';
 
 const BLOCK_BEGIN = '# BEGIN KANGENTIC MANAGED BLOCK (written by Kangentic; removed automatically)';

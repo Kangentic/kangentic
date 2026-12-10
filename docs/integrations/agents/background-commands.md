@@ -36,7 +36,7 @@ An agent that does not declare emits no background start or end, gets no hint, a
 | Cursor CLI | Not reported | No | Its hooks are wired from Cursor's docs (`.cursor/hooks.json`), but the hooks reference documents no background field on a Shell call's `tool_input`, and the CLI needs a signed-in account to run, so its background `shell_id` was never seen. Nothing to build a launch or stop signal from |
 | Antigravity CLI 1.3.4 | Not reported | No | Not declared. `run_command` backgrounds after `WaitMsBeforeAsync`, but the PostToolUse payload carries no tool output, so there is no id to key on, and a PostToolUse hook's reply must be `{}` |
 | OpenCode 1.18.31 | Not reported | No | Its `bash` tool cannot run a command in the background |
-| Goose CLI 1.55.0 | Not reported | No | No background commands: its `shell` tool takes only `command` and `timeout_secs`, returns when the command ends and kills it at the timeout (probed headless against a local stand-in for the model API). Not wired, and Goose has no Kangentic MCP |
+| Goose CLI 1.55.0 | Not reported | No | No background commands: its `shell` tool takes only `command` and `timeout_secs`, returns when the command ends and kills it at the timeout (probed headless against a local stand-in for the model API) |
 | Aider, Oz CLI (Warp), Ollama | Not reported | No | No background commands |
 
 ## How a hook-driven declaration is wired

@@ -1,10 +1,12 @@
 ---
 type: Reference
 title: Goose CLI
-description: Block's Goose CLI with goose run -t -s, goose session, -n/-r resume and --model, approval mode set through the GOOSE_MODE env var, a version parser that rejects the pressly/goose migration tool, a hook plugin for activity and turn ends, questions and approvals from its OSC 7501 program status, and transcript, usage and live telemetry read from its SQLite session store, all built from Goose's docs and source.
-tags: [agents, adapter, goose]
+description: Block's Goose CLI with goose run -t -s, goose session, -n/-r resume and --model, approval mode set through the GOOSE_MODE env var, a version parser that rejects the pressly/goose migration tool, a hook plugin for activity and turn ends, questions and approvals from its OSC 7501 program status, transcript, usage and live telemetry read from its SQLite session store, and Kangentic's MCP tools through a stdio relay whose URL and token are in the session's environment.
+tags: [agents, adapter, goose, mcp]
 sources:
   - resource: src/main/agent/adapters/goose/goose-adapter.ts
+  - resource: src/main/agent/adapters/goose/mcp-relay.ts
+  - resource: src/main/agent/mcp-relay-bridge.js
   - resource: src/main/agent/adapters/goose/detector.ts
   - resource: src/main/agent/adapters/goose/program-status-parser.ts
   - resource: src/main/agent/shared/program-status-parser.ts
@@ -19,12 +21,11 @@ Goose is Block's open-source agent CLI (`goose`, https://github.com/aaif-goose/g
 
 ## Built from documentation
 
-Goose was not installed on the machine this adapter was written on, so nothing below has run against a real Goose. Every behavior comes from Goose's published docs or its source at 1.57.0 (the latest release, 2026-10-28), cited in each section and beside the code. The parts that still need a live Goose to confirm:
+Goose was not installed on the machine this adapter was written on. Version detection, resume with `--model`, and [Kangentic's MCP tools](#kangentics-mcp-tools) have since run against a real Goose 1.62.0 on Windows. Every other behavior comes from Goose's published docs or its source at 1.57.0 (the latest release, 2026-10-28), cited in each section and beside the code. The parts that still need a live Goose to confirm:
 
 - The hook plugin loads from `<cwd>/.agents/plugins/kangentic-goose/` and fires on the events below, in `goose run` as well as `goose session`.
-- The session database is where the docs say, the columns read below exist, and a fresh `-n <name>` stores that name.
+- The columns read below exist in the session database, beyond `name` and `extension_data`.
 - The usage poll shows the model, context and cost the TUI shows.
-- `--model` works on `goose session` as well as `goose run`.
 - The summarize prompt comes back as a clean title.
 - The handoff cleaner's banner patterns match a real scrollback.
 - The OSC 7501 waits and the exit sequence (both older, also unprobed).
@@ -33,19 +34,21 @@ Goose was not installed on the machine this adapter was written on, so nothing b
 
 Detection uses the shared `AgentDetector` (via composition) with binary name `goose` and `standardUnixFallbackPaths('goose')`. The official installer puts the binary in `~/.local/bin` on macOS/Linux (covered by those fallbacks) and in `%USERPROFILE%\.local\bin` on Windows, where it is added to PATH and found by `which`.
 
-`parseVersion` REQUIRES a digit immediately after the product name (`goose` or `goose-cli`, optional `v`, case-insensitive). This is a collision defense, not cosmetic: two other tools install a binary called `goose` - pressly/goose, a widely used Go database-migration tool (banner `goose version: v3.24.1`), and the awesome-goose scaffolding framework (banner `goose version 0.0.0`). A scan-anywhere `MAJOR.MINOR.PATCH` match accepts both and reports them as Block's agent CLI, after which Kangentic spawns `goose run -t "<prompt>" -s` against a tool that has no such command. Both impostors put the literal word `version` where Block's clap-generated banner puts the digits, which is the discriminator. `AgentDetector` walks every `which` match in order, so rejecting a foreign banner means detection skips that binary and keeps looking rather than stopping on the wrong one. Same anchoring as `GrokDetector`, for the same reason.
+`parseVersion` takes a line that starts with the version, which is all a real Goose 1.62.0 prints (` 1.62.0`, no product name), or REQUIRES a digit immediately after the product name (`goose` or `goose-cli`, optional `v`, case-insensitive). This is a collision defense, not cosmetic: two other tools install a binary called `goose` - pressly/goose, a widely used Go database-migration tool (banner `goose version: v3.24.1`), and the awesome-goose scaffolding framework (banner `goose version 0.0.0`). A scan-anywhere `MAJOR.MINOR.PATCH` match accepts both and reports them as Block's agent CLI, after which Kangentic spawns `goose run -t "<prompt>" -s` against a tool that has no such command. Both impostors start with a word and put `version` where Block's banner has the digits, which is the discriminator. `AgentDetector` walks every `which` match in order, so rejecting a foreign banner means detection skips that binary and keeps looking rather than stopping on the wrong one. Same anchoring as `GrokDetector`, for the same reason.
 
-The accept side is deliberately wider than one pinned string, because Goose's published docs show the `--version` command everywhere and its stdout nowhere. A false negative surfaces as a diagnosable "not found" with the raw line logged by `AgentDetector`; a false positive spawns the wrong binary.
+The accept side is deliberately wider than one pinned string, because Goose's published docs show the `--version` command everywhere and its stdout nowhere, and what it prints has changed between releases. A false negative surfaces as a diagnosable "not found" with the raw line logged by `AgentDetector`; a false positive spawns the wrong binary.
 
 ## Command Building
 
 `src/main/agent/adapters/goose/goose-adapter.ts`
 
 ```
-goose run [-r] [-n <sessionId>] [--model <id>] -t "<prompt>" -s    # with a prompt
-goose run [-r] [-n <sessionId>] [--model <id>] -t "<prompt>"       # nonInteractive spawn_agent action
-goose session [-r] [-n <sessionId>] [--model <id>]                 # promptless / resume
+goose run [-r] [-n <sessionId>] [--model <id>] [--with-extension "<relay>"] -t "<prompt>" -s    # with a prompt
+goose run [-r] [-n <sessionId>] [--model <id>] [--with-extension "<relay>"] -t "<prompt>"       # nonInteractive spawn_agent action
+goose session [-r] [-n <sessionId>] [--model <id>] [--with-extension "<relay>"]                 # promptless / resume
 ```
+
+`<relay>` is in [Kangentic's MCP tools](#kangentics-mcp-tools).
 
 - Goose runs in the process cwd (there is no start-in-dir flag), so the PTY's cwd set by the spawn chokepoint is authoritative and no directory flag is passed.
 - A prompt uses `goose run -t "<prompt>" -s`: process the prompt, then stay interactive (`-s` / `--interactive`) so the user can continue the session. A promptless spawn opens a bare interactive `goose session`.
@@ -81,6 +84,37 @@ Goose has four modes. `approve` (every action needs approval) is stricter than `
 `acceptEdits` is the mode with no faithful target. Everywhere else in Kangentic it means "auto-approve edits, still gate shell commands", and Goose has no such mode: the only way to stop prompting on edits is `auto`, which also stops prompting on shell. It therefore resolves DOWN to `smart_approve` rather than up to `auto`, and this matters more than it looks: `DEFAULT_CONFIG.agent.permissionMode` is `acceptEdits` and `resolveEffectivePermissionMode` falls through task -> lane -> that global without consulting the adapter's `permissions` list, so whatever `acceptEdits` maps to is the out-of-the-box spawn for every Goose session on a fresh install. Mapping it to `auto` made that a fully unattended agent nobody chose. The practical consequence of resolving down is that a Goose agent on default settings prompts on file writes; choose "Auto (Skip All Approvals)" for unattended board runs.
 
 `defaultPermission` is `default`.
+
+## Kangentic's MCP tools
+
+`src/main/agent/adapters/goose/mcp-relay.ts`
+
+Goose's `--with-streamable-http-extension` takes a URL and no headers, and Kangentic's server needs its token in one. So a session gets a stdio extension instead, the relay `mcp-relay-bridge.js` ([Bridge scripts](bridge-scripts.md#mcp-relay-bridgejs)):
+
+```
+--with-extension "kangentic:node '<path>/mcp-relay-bridge.js'"
+```
+
+A stdio extension inherits Goose's environment (`crates/oi-kit-agent/src/mcp/stdio.rs`), so `buildEnv` sets `KANGENTIC_MCP_URL` and `KANGENTIC_MCP_TOKEN` and the relay reads them. The token is never in argv, and nothing Goose saves holds it or the URL. Each session has its own URL, so the adapter declares `kangenticMcp: 'per-session'` and Goose can be a [Workflow agent](../../architecture/workflows/workflow-agent.md). The agent sees each tool as `kangentic__<tool>`, such as `kangentic__kangentic_create_task`.
+
+**Resume.** Goose saves a session's extensions in its row (`extension_data`, key `enabled_extensions.v0`) and a resume starts them before it adds the flag's. A name that is already there ends the launch with "extension name 'kangentic' is already in use". So `readGooseSavedExtensions` reads the list first:
+
+| Saved list | Flag on resume |
+|---|---|
+| Holds a relay whose script exists | none |
+| Holds no relay (the MCP server was off, or the session is older than the relay) | `kangentic:` |
+| Holds only a relay whose script is gone (the app moved) | the next free name, `kangentic_2:`. Goose warns about the dead one and goes on |
+| Cannot be read, or is on a distro or host | none |
+
+A saved relay starts on every resume, so with the MCP server turned off it finds no URL in its environment and lists no tools.
+
+**A name of the user's own.** A fresh start ends with the same error when the user's `config.yaml` already has an extension called `kangentic`. So the names in that file count as taken, and the relay becomes `kangentic_2:`. The file is read as text, with no YAML parser, so a name it mentions anywhere on a line of its own counts. A distro's or host's config is not read, so there the launch ends with Goose's error until the user renames theirs.
+
+**Approvals.** Under `smart_approve` a read-only Kangentic tool runs with no prompt, since Goose reads the tool's annotations. A mutating one asks in the terminal with Allow, Always Allow, Deny and Cancel, so a Workflow agent asks before it saves its plan. Always Allow is kept in Goose's own `permission.yaml`, which Kangentic never writes. `chat` (Plan) has no tools at all, Kangentic's included.
+
+**Node.** The relay runs on the user's `node`, which Kangentic looks up at boot. `ensureTrust` waits for that lookup, up to 5 seconds, so a session started right at boot gets the answer. With no node there is no flag, and `kangenticMcpBlockedReason` says so. While the lookup has not answered the flag is passed, since Goose has no other way in.
+
+**Quoting.** Goose splits the flag's command itself: a backslash is literal, a double quote groups anywhere, and a single quote only at the start of a word. `quoteArg` writes an inner `"` as `'` for PowerShell and cmd, so the path has forward slashes and is single-quoted when it holds a space. A path with both a space and an apostrophe cannot be given through those shells, and such a session starts without the tools. Checked through pwsh, Windows PowerShell, cmd and Git Bash.
 
 ## Hooks and activity
 
@@ -153,18 +187,21 @@ A pasted image is named in an instruction (`pastedImageReferenceTemplate`, `Read
 
 A Goose installed in a WSL distro runs there (`supportsWslCli`) when its CLI path names it (`\\wsl.localhost\<distro>\...`): the session starts in a `wsl -d <distro>` shell with Goose's Linux path, `GOOSE_MODE` crosses into the distro through `WSLENV` with the adapter's other variables, the hooks publish through the WSL hook transport, and a Knowledge Graph answer runs through `wsl.exe` too. The distro's session database is not read (see above).
 
+Its MCP relay is the folder's copy of the transport's script, `--with-extension "kangentic:sh <folder>/.kangentic/goose-wsl-hook.sh mcp"`, which needs no node in the distro. Mirrored networking takes it too, since Goose cannot send the token's header there either. The saved extension list is in the distro's database, so a resume passes no flag: a session that started with the relay still has it, and one that started before the relay existed or with the MCP server off gets the tools at its next fresh start. Not yet run against a Goose installed in a distro.
+
 ## SSH
 
 A Goose on a remote host over SSH (#913) runs as `goose`, found by the host's login `PATH` (`remoteCliName`), so it must be installed there. A spawn is checked against a fake host in `tests/unit/goose-ssh-remote.test.ts`, and its transcript against a real 1.57.0 in `tests/unit/remote-transcript-real-cli.test.ts`, which runs only in the rig: every night against Goose's newest release (`.github/workflows/agent-clis.yml`), and by hand.
 
 - **Synced files.** `remoteFiles()` declares the plugin Kangentic owns (`.agents/plugins/kangentic-goose/plugin.json` and `hooks/hooks.json`) and the folder's copy of the hook transport's script (`.kangentic/goose-wsl-hook.sh`). The hook commands run that script on the host, so the host needs no node, and the files are removed again when the session releases.
-- `GOOSE_MODE` travels as the spawn's environment (the host's own variables are kept), and the provider and model stay in the host's Goose config. Goose is handed no MCP server, as locally.
+- `GOOSE_MODE` travels as the spawn's environment (the host's own variables are kept), and the provider and model stay in the host's Goose config.
+- **Kangentic's tools.** The relay is the host's copy of `.kangentic/goose-wsl-hook.sh`, and the URL and token travel as the spawn's environment, with the resume limit a distro has (see [WSL](#wsl)).
 - **Transcript.** The session database is on the host and is never copied. `remoteTranscriptSnapshot()` names `goose session export --name <name> --format json`, which the relay runs into a file and copies whole when it changes ([SSH remote hosts](../../platforms/ssh-remote.md#transcripts)). The copy is `<mirror>/.kangentic/transcripts/goose/<name>.json`, and `locateSessionHistoryFile` returns it, since that file is the conversation's own. `export-reader.ts` makes each message of the export a row for `mapGooseRows`, so the viewer, the tool counts and the usage read what they read locally, and the ledger takes `accumulated_usage`. The name is known from the spawn, so no late id is involved. Goose has no `parseTranscriptWindow`, so the index keeps the 16 MB tail it has locally, and a page answers `unsupported_agent`. Adding one for a host alone is not possible as things stand: the message trail prefers a window reader, then answers nothing when `locateSessionHistoryFile` is null, which is every local Goose, so card previews and `{{agentReply}}` would go blank there.
 - **Unavailable over SSH.** The live model, context and cost on the card, read from the database locally. `tests/fixtures/mock-goose.js` is a mock that prints the prompt, the OSC 7501 states and the exit behavior the adapter keys on.
 
 ## Limitations
 
-- No Kangentic MCP server. `--with-streamable-http-extension` takes a URL and an optional timeout but no headers (`crates/goose-cli/src/cli.rs`, `parse_streamable_http_extension`), and Kangentic's server needs the token in the `X-Kangentic-Token` header. Plugins carry no MCP servers (plugins guide), and `~/.config/goose/config.yaml` is global to every Goose run, so neither is a per-session route. The route left is a native stdio relay for `--with-extension`, with the token in the environment. That relay lives in `src/main/agent/shared/kangentic-mcp-server.ts` and the external-scripts list, outside this adapter, and it rests on Goose passing its environment to a stdio extension, which its docs do not say.
+- Goose reaches Kangentic's MCP server only through the relay. A plugin can carry a stdio MCP server since June 2026, but Goose reads it on a fresh start only, and every session in the folder shares the plugin. `~/.config/goose/config.yaml` is global to every Goose run.
 - No subagent usage. Goose's source gives a child session a `parent_session_id` and keeps a per-call `usage_ledger`, but neither is in its published docs, and nothing names the tool call that spawned a child, so a `parseSubagentUsage` would write ledger rows it cannot attribute.
 - No command-injection verifier yet. User turns are `messages` rows, but a verifier waits on a measurement of when the row lands after a submit.
 - No trust mechanism (Goose has no folder-trust gate).

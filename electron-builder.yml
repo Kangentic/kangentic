@@ -122,6 +122,7 @@ asarUnpack:
   - ".vite/build/plan-approval-bridge.js"
   - ".vite/build/background-shell-hint-bridge.js"
   - ".vite/build/browser-policy-bridge.js"
+  - ".vite/build/mcp-relay-bridge.js"
   - ".vite/build/plugins/**"
 
 extraResources:

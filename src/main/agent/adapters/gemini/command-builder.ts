@@ -8,6 +8,7 @@ import { EVENTS_PATH_FROM_ENVIRONMENT } from '../../shared/hook-utils';
 import { backgroundShellHintCommandFor, shippedHintBridgePath, wslBackgroundShellHintCommandFor } from '../../shared/background-command-hooks';
 import { cliPathForTarget, pulledProjectRoot, type CliTarget } from '../../shared/cli-target';
 import { KANGENTIC_MCP_BRIDGE_SCRIPT_ENV, kangenticMcpServer, mcpBridgeScriptEnv } from '../../shared/kangentic-mcp-server';
+import { KANGENTIC_MCP_TOKEN_ENV, KANGENTIC_MCP_URL_ENV } from '../../shared/mcp-relay-env';
 import {
   WSL_MCP_REQUEST_HEAD,
   WSL_MCP_TOKEN_ENV,
@@ -42,8 +43,7 @@ function geminiMcpWiringEnabled(
  * The variables the Kangentic MCP entry in `.gemini/settings.json` names, which
  * Gemini expands from its own environment and `buildGeminiEnv` sets per spawn.
  */
-export const KANGENTIC_MCP_URL_ENV = 'KANGENTIC_MCP_URL';
-export const KANGENTIC_MCP_TOKEN_ENV = 'KANGENTIC_MCP_TOKEN';
+export { KANGENTIC_MCP_TOKEN_ENV, KANGENTIC_MCP_URL_ENV };
 
 /**
  * The workspace copy of the WSL hook transport's script a Gemini in a WSL

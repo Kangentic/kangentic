@@ -744,6 +744,57 @@ describe.runIf(shAvailable)('the script and the inbox together (needs sh)', () =
     // Three calls through the real script, each starting `sleep` per poll: 1.5 s alone on Windows, over the default under load.
   }, 20_000);
 
+  // One entry serves every session in a folder, so the server is in the session's environment (Goose).
+  it('reads the MCP server from the environment when its command names none', async () => {
+    const sessionDirectory = makeSessionDirectory();
+    prepareWslHookTransport(sessionDirectory);
+    const eventsPath = path.join(sessionDirectory, 'events.jsonl');
+    fs.writeFileSync(eventsPath, '');
+    const destinations: string[] = [];
+    const relayMcp = vi.fn(async (input: McpRelayInput) => {
+      destinations.push(input.argument);
+      return '{"jsonrpc":"2.0","id":1,"result":{}}\n';
+    });
+    const inbox = new WslHookInbox({ sessionDirectory, eventsOutputPath: eventsPath, onAppended: () => undefined, relayMcp });
+    openInboxes.push(inbox);
+    inbox.start();
+    const line = `${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' })}\n`;
+    const env = { KANGENTIC_MCP_URL: 'http://127.0.0.1:4100/mcp/p/from-env', KANGENTIC_MCP_TOKEN: 'secret-token' };
+
+    await runScript(sessionDirectory, ['mcp'], line, { env });
+    // A command that names one keeps it: entries written before this still do.
+    await runScript(sessionDirectory, ['mcp', 'http://127.0.0.1:4100/mcp/p/from-argument'], line, { env });
+
+    expect(destinations).toEqual([
+      'secret-token http://127.0.0.1:4100/mcp/p/from-env',
+      'secret-token http://127.0.0.1:4100/mcp/p/from-argument',
+    ]);
+  }, 20_000);
+
+  it('with no MCP server named, connects and lists no tools, and publishes nothing', async () => {
+    const sessionDirectory = makeSessionDirectory();
+    const paths = prepareWslHookTransport(sessionDirectory);
+    const input = [
+      { jsonrpc: '2.0', id: 0, method: 'server/discover' },
+      // Goose writes the id last.
+      { method: 'initialize', params: { protocolVersion: '2025-11-25' }, jsonrpc: '2.0', id: 1 },
+      { jsonrpc: '2.0', method: 'notifications/initialized' },
+      { jsonrpc: '2.0', id: 'two', method: 'tools/list' },
+      { jsonrpc: '2.0', id: 3, method: 'ping' },
+    ].map((message) => `${JSON.stringify(message)}\n`).join('');
+
+    const result = await runScript(sessionDirectory, ['mcp'], input, { env: { KANGENTIC_MCP_URL: '' } });
+
+    expect(result.code).toBe(0);
+    expect(result.stdout.trim().split('\n').map((line) => JSON.parse(line) as unknown)).toEqual([
+      { jsonrpc: '2.0', id: 0, error: { code: -32601, message: 'Method not found' } },
+      { jsonrpc: '2.0', id: 1, result: { protocolVersion: '2025-11-25', capabilities: { tools: {} }, serverInfo: { name: 'kangentic', version: '0.0.0' } } },
+      { jsonrpc: '2.0', id: 'two', result: { tools: [] } },
+      { jsonrpc: '2.0', id: 3, result: {} },
+    ]);
+    expect(fs.readdirSync(paths.requests)).toEqual([]);
+  }, 20_000);
+
   it('drains what is still waiting synchronously, for the exit flush', async () => {
     const sessionDirectory = makeSessionDirectory();
     const paths = prepareWslHookTransport(sessionDirectory);

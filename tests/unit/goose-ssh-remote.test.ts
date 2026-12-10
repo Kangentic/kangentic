@@ -14,7 +14,7 @@ import type { CliTarget } from '../../src/main/agent/shared/cli-target';
 import { settleHostFiles } from '../../src/main/remote/host-file-sync';
 import { quoteArg, toForwardSlash } from '../../src/main/shared/paths';
 import { makeFakeSshWorkspace, type FakeSshWorkspace } from './helpers/fake-ssh-host';
-import { hostJson, spawnOnHost } from './ssh-adapter-spawn-harness';
+import { MCP_TOKEN, MCP_URL, expectNoLocalPaths, hostJson, spawnOnHost } from './ssh-adapter-spawn-harness';
 
 let workspace: FakeSshWorkspace;
 let target: CliTarget;
@@ -92,6 +92,21 @@ describe('a Goose on a remote host', () => {
     for (const command of [fresh, resumed]) {
       expect(command).not.toContain(toForwardSlash(workspace.projectFolder));
     }
+  });
+
+  it('reaches Kangentic\'s tools through the folder\'s script, with the URL and token in the environment only', async () => {
+    const adapter = new GooseAdapter();
+    const spawn = await spawnOnHost(adapter, workspace, 'goose', { sessionId: 'session-abc' });
+
+    const script = `${workspace.hostProject}/.kangentic/goose-wsl-hook.sh`;
+    expect(spawn.command).toContain(`--with-extension 'kangentic:sh ${script} mcp' -t `);
+    expect(workspace.host.files.has(script)).toBe(true);
+    expect(spawn.env).toMatchObject({ KANGENTIC_MCP_URL: MCP_URL, KANGENTIC_MCP_TOKEN: MCP_TOKEN });
+    for (const text of [spawn.command, ...workspace.host.files.values()]) {
+      expect(text).not.toContain(MCP_TOKEN);
+      expect(text).not.toContain(MCP_URL);
+    }
+    expectNoLocalPaths(workspace, spawn);
   });
 
   it('hands the approval mode to the host as the spawn\'s own environment, never a path', () => {

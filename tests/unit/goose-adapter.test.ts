@@ -241,9 +241,11 @@ describe('GooseAdapter', () => {
       // stdout, so the accept side is deliberately wider than one pinned
       // string: a false negative here surfaces as a diagnosable "not found"
       // with the raw line logged, while a false positive spawns the wrong
-      // binary. All of these still carry a digit right after the product name,
-      // so none of them weakens the rejection above.
+      // binary. Each starts with the digits, or has them right after the
+      // product name, so none of them weakens the rejection above.
       for (const banner of [
+        // What a real Goose 1.62.0 prints: no product name at all.
+        ' 1.62.0',
         'goose 1.10.0',
         'goose v1.10.0',
         'goose-cli 1.10.0',

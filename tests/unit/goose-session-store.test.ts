@@ -15,9 +15,11 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   findGooseSession,
+  gooseConfigPath,
   gooseDataDirectory,
   gooseDatabaseStamp,
   gooseSessionUsage,
+  readGooseSavedExtensions,
   readGooseSession,
   withGooseDatabase,
   type GooseSessionRow,
@@ -202,6 +204,18 @@ describe('gooseDataDirectory', () => {
   });
 });
 
+describe('gooseConfigPath', () => {
+  it.each([
+    ['GOOSE_PATH_ROOT/config', { GOOSE_PATH_ROOT: '/opt/goose' }, 'linux', '/home/dev', '/opt/goose/config/config.yaml'],
+    ['XDG_CONFIG_HOME', { XDG_CONFIG_HOME: '/cfg' }, 'darwin', '/Users/dev', '/cfg/goose/config.yaml'],
+    ['~/.config/goose by default', {}, 'linux', '/home/dev', '/home/dev/.config/goose/config.yaml'],
+    ['%APPDATA%\\Block\\goose\\config on Windows', { APPDATA: 'C:\\Users\\dev\\AppData\\Roaming' }, 'win32', 'C:\\Users\\dev',
+      'C:\\Users\\dev\\AppData\\Roaming\\Block\\goose\\config\\config.yaml'],
+  ] as const)('is %s', (_label, environment, platform, home, expected) => {
+    expect(gooseConfigPath(environment, platform, home)).toBe(expected);
+  });
+});
+
 describe('mapGooseRows', () => {
   function row(id: number, role: string, content: object[], at: number, metadata?: object): GooseMessageRow {
     return { id, role, content_json: JSON.stringify(content), created_timestamp: at, metadata_json: metadata ? JSON.stringify(metadata) : null };
@@ -316,6 +330,54 @@ describe('the session row', () => {
 
   it('answers null for a missing database, never a throw', () => {
     expect(readGooseSession(path.join(rootDirectory, 'nope.db'), NAME)).toBeNull();
+  });
+
+  describe('its saved extensions', () => {
+    const saved = (extensionData: string) => {
+      createDatabase([], { extension_data: extensionData });
+      return readGooseSavedExtensions(dbPath, NAME);
+    };
+
+    it('lists each by name, with the arguments of one Goose starts', () => {
+      expect(saved(JSON.stringify({
+        'todo.v0': { content: '' },
+        'enabled_extensions.v0': { extensions: [
+          { type: 'platform', name: 'developer', bundled: true },
+          { type: 'stdio', name: 'kangentic', cmd: 'node', args: ['/opt/mcp-relay-bridge.js'], timeout: 300 },
+        ] },
+      }))).toEqual([{ name: 'developer', args: [] }, { name: 'kangentic', args: ['/opt/mcp-relay-bridge.js'] }]);
+    });
+
+    // Not a capture: the shape Goose 1.62.0's source serializes
+    // (crates/goose/src/session/extension_data.rs, crates/goose/src/agents/extension.rs).
+    it('reads the list a Goose writes, one entry per extension type', () => {
+      const fixture = fs.readFileSync(path.resolve(__dirname, '../fixtures/goose-extension-data.json'), 'utf-8');
+      expect(saved(fixture)).toEqual([
+        { name: 'developer', args: [] },
+        { name: 'memory', args: [] },
+        { name: 'docs', args: [] },
+        { name: 'kangentic', args: ['C:/Users/dev/AppData/Local/Programs/Kangentic/resources/mcp-relay-bridge.js'] },
+      ]);
+    });
+
+    it('answers an empty list when none were saved', () => {
+      expect(saved('{}')).toEqual([]);
+    });
+
+    it.each([
+      ['not JSON', '{not json'],
+      ['a shape it does not know', JSON.stringify({ 'enabled_extensions.v0': { extensions: 'all' } })],
+      ['an extension with no name', JSON.stringify({ 'enabled_extensions.v0': { extensions: [{ type: 'stdio' }] } })],
+    ])('answers null for %s, since a name could be taken', (_label, extensionData) => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      expect(saved(extensionData)).toBeNull();
+    });
+
+    it('answers null for a session or a database that is not there', () => {
+      createDatabase([]);
+      expect(readGooseSavedExtensions(dbPath, 'missing')).toBeNull();
+      expect(readGooseSavedExtensions(path.join(rootDirectory, 'nope.db'), NAME)).toBeNull();
+    });
   });
 
   it('reads a database whose sessions table lacks the newer columns', () => {
