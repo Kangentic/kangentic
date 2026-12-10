@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
-import { LoaderCircle } from 'lucide-react';
 import { Trans } from '@lingui/react/macro';
+import { CenteredSpinner } from '../../components/CenteredSpinner';
 import { ArtifactsView } from '../../components/artifacts/view/ArtifactsView';
 import { useSessionStore } from '../../stores/session-store';
 import { selectMountedShellPaneKey, shellPaneSessionIdsFromKey } from '../../stores/session-store/shell-pane-slice';
@@ -23,13 +23,7 @@ export function PopOutArtifactsRoot({ params }: { params: PopOutTaskParams }) {
     syncFocusedTerminals(new Set(focusedIds));
     void window.electronAPI.sessions.setFocused(focusedIds);
   }, [mountedTerminals]);
-  if (loading) {
-    return (
-      <div className="flex h-full items-center justify-center">
-        <LoaderCircle size={20} className="animate-spin text-fg-muted" />
-      </div>
-    );
-  }
+  if (loading) return <CenteredSpinner testId="popout-artifacts-loading" />;
   if (!task) {
     return (
       <div className="flex h-full items-center justify-center text-sm text-fg-disabled" data-testid="popout-artifacts-gone">
