@@ -876,13 +876,13 @@ export function useBoardDragDrop({ swimlanes, tasks, archivedTasks, collapsedLan
       // the user confirms the dialog). The no-rect fallback can't animate, so it
       // awaits the probe before deciding, as before.
       const worktreePath = task.worktree_path;
-      // Captured at drop time (interaction-time correct): whether the Done move
-      // will force-delete the branch, plus the linked PR so the probe can tell
-      // merged-and-safe commits from genuinely at-risk ones.
+      // Captured at drop time (interaction-time correct): whether commits on no
+      // remote should ask, plus the linked PR so the probe can tell merged
+      // commits from ones that exist only here.
       const autoCleanup = useConfigStore.getState().config.git.autoCleanup;
       const probe = async () => {
         try {
-          const result = await window.electronAPI.git.checkPendingChanges({
+          return await window.electronAPI.git.checkPendingChanges({
             checkPath: worktreePath,
             autoCleanup,
             // The PR fields travel together: the URL says whose repository the
@@ -893,11 +893,10 @@ export function useBoardDragDrop({ swimlanes, tasks, archivedTasks, collapsedLan
             // A fork PR's head: pushed to the fork by URL, so on no remote ref here.
             prHeadShas: [task.pr_head_sha, task.pr_head_local_sha].filter((sha): sha is string => Boolean(sha)),
           });
-          return { ...result, autoCleanup };
         } catch {
           // Treat git failures as "potentially has changes" - safer to ask
           // than to silently destroy. Mirrors the To Do path in task-slice.ts.
-          return { uncommittedFileCount: 0, unpushedCommitCount: 0, hasPendingChanges: true, currentBranch: null, autoCleanup };
+          return { uncommittedFileCount: 0, unpushedCommitCount: 0, hasPendingChanges: true, currentBranch: null };
         }
       };
 

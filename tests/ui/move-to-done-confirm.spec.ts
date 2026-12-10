@@ -45,9 +45,8 @@ function makePreConfig(options: {
   // Pass null to simulate a task that was created without a branch (edge case
   // tested by the null-displayBranch + unpushed-commits scenario).
   branchName?: string | null;
-  // When false, a project-config override turns git.autoCleanup off so the Done
-  // move keeps the branch. The dialog then states the branch is kept and never
-  // warns about only-local commits. Defaults to the mock global (true).
+  // When false, a project-config override turns git.autoCleanup off, which the
+  // probe is told so it counts no commits. Defaults to the mock global (true).
   autoCleanup?: boolean;
   // The task's linked pull request. Unlinked by default.
   pullRequest?: { number: number; url: string; headSha?: string; headLocalSha?: string };
@@ -208,43 +207,16 @@ test.describe('Move to Done - Delete Worktree Confirmation', () => {
       await expect(dialog).toBeVisible({ timeout: 3000 });
 
       // Dialog enumerates the trade-off as bullets: worktree deleted, branch
-      // force-deleted (autoCleanup default on, with the branch name shown),
-      // session kept. The "recreated from the branch" line is absent because the
-      // branch is gone.
+      // kept (a Done move never deletes it, Auto-cleanup on included), session
+      // kept, and the worktree comes back from the branch.
       await expect(page.locator('text=Local worktree will be deleted')).toBeVisible();
-      await expect(page.locator('[data-testid="done-confirm-branch-fate"]')).toContainText('will be deleted');
+      await expect(page.locator('[data-testid="done-confirm-branch-fate"]')).toContainText('will be kept');
       await expect(page.locator('text=ready-to-ship-abcd1234')).toBeVisible();
       await expect(page.locator('text=Session history will be kept')).toBeVisible();
-      await expect(page.locator("text=the worktree will be recreated from the branch's last commit")).toHaveCount(0);
+      await expect(page.locator("text=the worktree will be recreated from the branch's last commit")).toBeVisible();
 
       await expect(page.locator('button:has-text("Move")').first()).toBeVisible();
       await expect(page.locator('button:has-text("Cancel")')).toBeVisible();
-    } finally {
-      await browser.close();
-    }
-  });
-
-  test('keeps the branch and omits the commit-loss warning when autoCleanup is off', async () => {
-    // With autoCleanup off the Done move keeps the branch, so only-local commits
-    // are recoverable and must not warn; the dialog states the branch is kept and
-    // offers worktree recreation. The dialog still opens for the uncommitted file.
-    const { browser, page } = await launchWithState(
-      makePreConfig({
-        autoCleanup: false,
-        pendingChanges: { uncommittedFileCount: 1, unpushedCommitCount: 0 },
-      }),
-    );
-
-    try {
-      await page.locator('[data-swimlane-name="Done"]').waitFor({ state: 'visible', timeout: 15000 });
-
-      await dragTaskToColumn(page, 'Ready To Ship', 'Done');
-
-      await expect(page.locator('text=Move to Done?')).toBeVisible({ timeout: 3000 });
-      await expect(page.locator('[data-testid="done-confirm-branch-fate"]')).toContainText('will be kept');
-      await expect(page.locator("text=the worktree will be recreated from the branch's last commit")).toBeVisible();
-      // No commit-loss warning when the branch survives.
-      await expect(page.locator('[data-testid="done-confirm-unpushed"]')).toHaveCount(0);
     } finally {
       await browser.close();
     }
@@ -372,12 +344,10 @@ test.describe('Move to Done - Delete Worktree Confirmation', () => {
       await dragTaskToColumn(page, 'Ready To Ship', 'Done');
 
       await expect(page.locator('text=Move to Done?')).toBeVisible({ timeout: 3000 });
-      // autoCleanup is on (mock default), so the branch is deleted and only-local
-      // commits are genuine loss. Use the testid because the branch name renders
-      // in a nested <code>, splitting the text node.
-      const unpushed = page.locator('[data-testid="done-confirm-unpushed"]');
-      await expect(unpushed).toContainText('2 commits exist only on');
-      await expect(unpushed).toContainText('will be lost when the branch is deleted');
+      await expect(page.locator('[data-testid="done-confirm-unpushed"]')).toHaveText('2 unpushed commits');
+      // The branch keeps them, so nothing here says they are lost.
+      await expect(page.locator('[data-testid="done-confirm-branch-fate"]')).toContainText('will be kept');
+      await expect(page.locator('text=will be lost')).toHaveCount(0);
     } finally {
       await browser.close();
     }
@@ -441,7 +411,7 @@ test.describe('Move to Done - Delete Worktree Confirmation', () => {
                 requestDoneConfirmDirect: (
                   task: { id: string; title: string; branch_name: string; worktree_path: string },
                   input: { taskId: string; targetSwimlaneId: string; targetPosition: number },
-                  pendingChanges: { hasPendingChanges: boolean; uncommittedFileCount: number; unpushedCommitCount: number; currentBranch: string | null; autoCleanup: boolean },
+                  pendingChanges: { hasPendingChanges: boolean; uncommittedFileCount: number; unpushedCommitCount: number; currentBranch: string | null },
                 ) => void;
               };
             };
@@ -459,17 +429,14 @@ test.describe('Move to Done - Delete Worktree Confirmation', () => {
             targetSwimlaneId: 'lane-done',
             targetPosition: 0,
           },
-          { hasPendingChanges: true, uncommittedFileCount: 2, unpushedCommitCount: 1, currentBranch: null, autoCleanup: true },
+          { hasPendingChanges: true, uncommittedFileCount: 2, unpushedCommitCount: 1, currentBranch: null },
         );
       });
 
       // The dialog should appear with the correct content.
       await expect(page.locator('text=Move to Done?')).toBeVisible({ timeout: 3000 });
       await expect(page.locator('text=2 uncommitted files will be lost')).toBeVisible();
-      // Singular "exists" for a single at-risk commit (branch force-deleted).
-      const unpushed = page.locator('[data-testid="done-confirm-unpushed"]');
-      await expect(unpushed).toContainText('1 commit exists only on');
-      await expect(unpushed).toContainText('will be lost when the branch is deleted');
+      await expect(page.locator('[data-testid="done-confirm-unpushed"]')).toHaveText('1 unpushed commit');
     } finally {
       await browser.close();
     }
@@ -485,12 +452,13 @@ test.describe('Move to Done - Delete Worktree Confirmation', () => {
   // It also carries the PR URL beside the number (#1369), so main never reads a
   // PR in another repository as this repository's PR of that number, and the
   // PR's head commits (#1397), so work pushed to a fork is not counted as local.
+  // With Auto-cleanup off it says so, and main then counts no commits.
   // ---------------------------------------------------------------------------
   test('the probe always fires for worktree tasks', async () => {
     const pullRequest = {
       number: 42, url: 'https://github.com/other-org/other-repo/pull/42', headSha: 'a'.repeat(40), headLocalSha: 'b'.repeat(40),
     };
-    const { browser, page } = await launchWithState(makePreConfig({ pullRequest }));
+    const { browser, page } = await launchWithState(makePreConfig({ pullRequest, autoCleanup: false }));
 
     try {
       await page.locator('[data-swimlane-name="Done"]').waitFor({ state: 'visible', timeout: 15000 });
@@ -530,7 +498,7 @@ test.describe('Move to Done - Delete Worktree Confirmation', () => {
       ), { timeout: 2000 }).toBe(true);
       expect(await page.evaluate(
         () => (window as unknown as { __checkPendingChangesInput: unknown }).__checkPendingChangesInput,
-      )).toMatchObject({ prNumber: pullRequest.number, prUrl: pullRequest.url, prHeadShas: [pullRequest.headSha, pullRequest.headLocalSha] });
+      )).toMatchObject({ autoCleanup: false, prNumber: pullRequest.number, prUrl: pullRequest.url, prHeadShas: [pullRequest.headSha, pullRequest.headLocalSha] });
     } finally {
       await browser.close();
     }
@@ -618,9 +586,9 @@ test.describe('Move to Done - Delete Worktree Confirmation', () => {
     }
   });
 
-  test('styles both uncommitted files and at-risk commits as danger', async () => {
-    // With autoCleanup on (mock default) the branch is force-deleted, so both
-    // uncommitted files and only-local commits are genuinely destroyed: both red.
+  test('styles uncommitted files as danger, and unpushed commits not', async () => {
+    // The files go with the worktree. The commits stay on the branch, so red
+    // there would claim a loss that does not happen.
     const { browser, page } = await launchWithState(
       makePreConfig({
         pendingChanges: { uncommittedFileCount: 2, unpushedCommitCount: 3 },
@@ -639,7 +607,7 @@ test.describe('Move to Done - Delete Worktree Confirmation', () => {
       await expect(uncommitted).toBeVisible();
       await expect(unpushed).toBeVisible();
       await expect(uncommitted).toHaveClass(/text-red-400/);
-      await expect(unpushed).toHaveClass(/text-red-400/);
+      await expect(unpushed).not.toHaveClass(/text-red-400/);
     } finally {
       await browser.close();
     }
@@ -649,14 +617,12 @@ test.describe('Move to Done - Delete Worktree Confirmation', () => {
   // Null displayBranch + unpushed commits: edge case in BoardDialogs.tsx
   //
   // When BOTH task.branch_name and currentBranch are null, displayBranch is null.
-  // The commit-loss bullet falls back to the generic "the local branch" wording,
-  // and the branch-fate bullet (kept/deleted) is absent entirely because there is
-  // no branch name to surface. This guards the `{displayBranch && (...)}` and
-  // `branchCode ? ... : 'the local branch'` conditionals in BoardDialogs.tsx.
+  // The branch-fate bullet is absent because there is no branch name to surface.
+  // This guards the `{displayBranch && (...)}` conditional in BoardDialogs.tsx.
   // ---------------------------------------------------------------------------
   test('null displayBranch with unpushed commits omits branch clauses', async () => {
     // Seed a task with no branch_name AND a probe that returns currentBranch: null
-    // but reports unpushed commits. Both branch references should be absent.
+    // but reports unpushed commits.
     const { browser, page } = await launchWithState(
       makePreConfig({
         branchName: null,
@@ -671,14 +637,9 @@ test.describe('Move to Done - Delete Worktree Confirmation', () => {
 
       await expect(page.locator('text=Move to Done?')).toBeVisible({ timeout: 3000 });
 
-      // The commit-loss bullet must be visible (this is a pending-changes dialog).
-      const unpushedBullet = page.locator('[data-testid="done-confirm-unpushed"]');
-      await expect(unpushedBullet).toBeVisible();
+      await expect(page.locator('[data-testid="done-confirm-unpushed"]')).toHaveText('4 unpushed commits');
 
-      // The bullet uses the generic "the local branch" wording (no branch name).
-      await expect(unpushedBullet).toContainText('exist only on the local branch');
-
-      // No branch-fate bullet (kept/deleted) renders without a branch name.
+      // No branch-fate bullet renders without a branch name.
       await expect(page.locator('[data-testid="done-confirm-branch-fate"]')).toHaveCount(0);
     } finally {
       await browser.close();

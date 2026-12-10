@@ -114,18 +114,8 @@ msgstr "{uncommittedFileCount, plural, one {Commit edilmemiş {fileCountText} do
 
 #: src/renderer/components/board/BoardDialogs.tsx
 #, fuzzy
-msgid "{unpushedCommitCount, plural, one {{commitCountText} commit exists only on the local branch and will be lost when the branch is deleted} other {{commitCountText} commits exist only on the local branch and will be lost when the branch is deleted}}"
-msgstr "{unpushedCommitCount, plural, one {{commitCountText} commit yalnızca yerel dalda var ve dal silindiğinde kaybolacak} other {{commitCountText} commit yalnızca yerel dalda var ve dal silindiğinde kaybolacak}}"
-
-#: src/renderer/components/board/BoardDialogs.tsx
-#, fuzzy
 msgid "{unpushedCommitCount, plural, one {{commitCountText} unpushed commit} other {{commitCountText} unpushed commits}}"
 msgstr "{unpushedCommitCount, plural, one {Push edilmemiş {commitCountText} commit} other {Push edilmemiş {commitCountText} commit}}"
-
-#: src/renderer/components/board/BoardDialogs.tsx
-#, fuzzy
-msgid "{unpushedCommitCount, plural, one {<0>{commitCountText} commit exists only on branch <1>{displayBranch}</1> and will be lost when the branch is deleted</0>} other {<2>{commitCountText} commits exist only on branch <3>{displayBranch}</3> and will be lost when the branch is deleted</2>}}"
-msgstr "{unpushedCommitCount, plural, one {<0>{commitCountText} commit yalnızca <1>{displayBranch}</1> dalında var ve dal silindiğinde kaybolacak</0>} other {<2>{commitCountText} commit yalnızca <3>{displayBranch}</3> dalında var ve dal silindiğinde kaybolacak</2>}}"
 
 #: src/renderer/components/board/task-card-view.tsx
 #, fuzzy
@@ -188,11 +178,6 @@ msgstr "Pano"
 #, fuzzy
 msgid "Board configuration changed"
 msgstr "Pano yapılandırması değişti"
-
-#: src/renderer/components/board/BoardDialogs.tsx
-#, fuzzy
-msgid "Branch <0>{displayBranch}</0> will be deleted"
-msgstr "<0>{displayBranch}</0> dalı silinecek"
 
 #: src/renderer/components/board/BoardDialogs.tsx
 #, fuzzy

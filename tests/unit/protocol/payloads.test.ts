@@ -7,7 +7,7 @@
  * every verb.
  */
 import { describe, expect, it } from 'vitest';
-import { parseCapabilityRequestPayload } from '../../../packages/protocol/src/wire/payloads';
+import { parseCapabilityRequestPayload, parseUnsavedWorkRefusalPayload } from '../../../packages/protocol/src/wire/payloads';
 import type { JsonValue } from '../../../packages/protocol/src/wire/messages';
 import { CAPABILITY_VERBS, type CapabilityVerb } from '../../../packages/protocol/src/capabilities/verbs';
 
@@ -172,6 +172,19 @@ describe('parseCapabilityRequestPayload', () => {
       projectId: 'p-1',
     });
     expect(parsed).toEqual({ taskId: 't-1', targetSwimlaneId: 'lane-1', targetPosition: 2, projectId: 'p-1' });
+  });
+
+  it('move-task: keeps confirmUnsavedWork, and refuses one that is not a boolean', () => {
+    const move = { taskId: 't-1', targetSwimlaneId: 'lane-1', targetPosition: 2, projectId: 'p-1' };
+    expect(parseCapabilityRequestPayload('move-task', { ...move, confirmUnsavedWork: true })).toEqual({ ...move, confirmUnsavedWork: true });
+    expect(() => parseCapabilityRequestPayload('move-task', { ...move, confirmUnsavedWork: 'yes' })).toThrow(/confirmUnsavedWork/);
+  });
+
+  it('parseUnsavedWorkRefusalPayload: reads the counts, and throws on a payload without them', () => {
+    expect(parseUnsavedWorkRefusalPayload({ uncommittedFileCount: 3, unpushedCommitCount: 0 })).toEqual({ uncommittedFileCount: 3, unpushedCommitCount: 0 });
+    expect(() => parseUnsavedWorkRefusalPayload(undefined)).toThrow(/object/);
+    expect(() => parseUnsavedWorkRefusalPayload({ unpushedCommitCount: 0 })).toThrow(/uncommittedFileCount/);
+    expect(() => parseUnsavedWorkRefusalPayload({ uncommittedFileCount: 3 })).toThrow(/unpushedCommitCount/);
   });
 
   it('start-session: parses a valid payload to exactly the trusted fields', () => {

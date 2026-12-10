@@ -16,7 +16,7 @@ import { getCommitGraph } from '../../git/commit-graph';
 import { getFileHistory } from '../../git/file-history';
 import { getBlame } from '../../git/blame';
 import { fetchAllRemotesIfStale } from '../../git/fetch-throttle';
-import { countLocalOnlyCommits } from '../../git/local-only-commits';
+import { countLocalOnlyCommits, type LocalBranch } from '../../git/local-only-commits';
 import { commitsMissingFromRemotes } from '../../git/remote-presence';
 import { resolveTaskChanges, TASK_CHANGES_MAX_COMMITS } from '../../git/task-changes';
 import { commitWebLinks, pullRequestSignInsMissing } from '../../pr/pr-registry';
@@ -108,9 +108,8 @@ async function withUnusableFolderRefusal<Result>(folders: ReadFolders, read: () 
 }
 
 /**
- * Policy inputs that shape what the Done move would actually destroy. `autoCleanup`
- * decides whether the move force-deletes the branch (only then are only-local
- * commits at risk); `prNumber` / `prState` let the count detect a squash-merge.
+ * Policy inputs for what the move puts at risk. `autoCleanup` decides whether
+ * commits on no remote count; `prNumber` / `prState` let the count detect a squash-merge.
  */
 export interface ProbeOptions {
   autoCleanup?: boolean;
@@ -119,12 +118,14 @@ export interface ProbeOptions {
   prUrl?: string | null;
   /** The linked PR's head commits (`pr_head_sha`, `pr_head_local_sha`): pushed work a fork holds. */
   prHeadShas?: readonly string[] | null;
+  /** Nobody is at the desk to answer a credential prompt (a phone's move): the fetch fails instead of asking. */
+  nonInteractive?: boolean;
 }
 
 /**
- * Probe a worktree (or project) directory for work that the Done move would
- * destroy: uncommitted files (lost when the worktree is removed) and commits
- * that exist on no remote. Also reports the live HEAD branch so the dialog can
+ * Probe a worktree (or project) directory for work that a move to To Do or Done
+ * puts at risk: uncommitted files (lost when the worktree is removed) and
+ * commits that exist on no remote. Also reports the live HEAD branch so the dialog can
  * name the branch the work actually lives on rather than a stale stored slug.
  *
  * The commit count is gated on the repo having at least one remote: with no
@@ -135,18 +136,17 @@ export interface ProbeOptions {
  * than stale local refs, which previously made already-pushed commits look
  * local-only.
  *
- * The count reports only commits the move would actually destroy:
+ * The count reports only commits that exist nowhere else:
  * `countLocalOnlyCommits` excludes anything recoverable (pushed, merged by
- * content, or in a merged PR), and the result counts only when `autoCleanup`
- * will force-delete the branch - with the branch kept, even unmerged commits
- * survive on its ref and are not at risk.
+ * content, or in a merged PR). With `autoCleanup` false it is not taken at all.
+ * A Done move keeps the branch either way. A move to To Do can delete it.
  *
  * On any git failure it returns a safe default (`hasPendingChanges: true`) so
  * a corrupted or missing worktree still routes through the confirm dialog.
  */
 export async function probePendingChanges(checkPath: string, opts?: ProbeOptions): Promise<GitPendingChangesResult> {
-  // Default to true (conservative): a caller that omits it is treated as if the
-  // branch will be deleted, so only-local commits are surfaced rather than hidden.
+  // Default to true (conservative): for a caller that omits it, only-local commits
+  // are surfaced rather than hidden.
   const autoCleanup = opts?.autoCleanup ?? true;
   // A worktree on an SSH host: the host's git counts what a removal would destroy. The branch is always
   // kept there, so nothing is at risk but the uncommitted files. A host that cannot answer is the safe
@@ -190,16 +190,14 @@ export async function probePendingChanges(checkPath: string, opts?: ProbeOptions
 
     let unpushedCommitCount = 0;
     // True when the count failed on a HEAD that names a commit: nothing then says how many
-    // commits a branch delete would lose, so the answer must not read as none.
+    // commits exist only here, so the answer must not read as none.
     let localOnlyCountUnknown = false;
     // `git remote` prints one name a line, and nothing for a repo with none.
     const remoteNames = (await git.raw(['remote'])).split(/\r?\n/).filter((line) => line.trim().length > 0);
     noteStep('remotes');
-    // The count matters only when the move force-deletes the branch (autoCleanup):
-    // only then are only-local commits genuinely at risk. With the branch kept
-    // they stay reachable on its ref and the worktree is recreatable, so the count
-    // is 0 and the (potentially expensive: a remote fetch, git cherry, and a `gh`
-    // PR lookup) work below is skipped entirely rather than computed and discarded.
+    // With autoCleanup off the caller does not ask about commits, so the count is 0
+    // and the (potentially expensive: a remote fetch, git cherry, and a `gh` PR
+    // lookup) work below is skipped entirely rather than computed and discarded.
     // The count is also gated on having a remote: with none, `rev-list --not
     // --remotes` matches nothing and would count all of history.
     if (remoteNames.length > 0 && autoCleanup) {
@@ -208,7 +206,7 @@ export async function probePendingChanges(checkPath: string, opts?: ProbeOptions
       // the count falls back to existing (possibly stale) refs, the pre-fix
       // behavior. Kept outside the inner try so a hypothetical throw lands in
       // the outer catch (safe default) rather than yielding a false 0 count.
-      await fetchAllRemotesIfStale(checkPath);
+      await fetchAllRemotesIfStale(checkPath, opts?.nonInteractive ? { nonInteractive: true } : undefined);
       noteStep('fetch');
       try {
         unpushedCommitCount = await countLocalOnlyCommits(checkPath, {
@@ -216,8 +214,8 @@ export async function probePendingChanges(checkPath: string, opts?: ProbeOptions
         });
       } catch (error) {
         // An unborn branch has no commit to count and none to lose, so zero is right. Any
-        // other failure used to read as zero too, and a Done move with auto-cleanup then
-        // deleted a branch holding local-only commits with no confirm. It now answers
+        // other failure used to read as zero too, and a move then went past local-only
+        // commits with no confirm. It now answers
         // "there may be changes", which the confirm dialog shows when both counts are zero.
         if (headSha !== null) {
           localOnlyCountUnknown = true;
@@ -236,6 +234,40 @@ export async function probePendingChanges(checkPath: string, opts?: ProbeOptions
     // report-ok: git cannot read a worktree that is missing or corrupted. The answer assumes
     // changes exist, the safe default, so the move asks the user before it removes anything.
     return { hasPendingChanges: true, uncommittedFileCount: 0, unpushedCommitCount: 0, currentBranch: null };
+  }
+}
+
+/**
+ * Probe a branch no worktree holds, for a move to To Do. The task's folder is
+ * already gone, but its branch is not safe there: the next open of the project
+ * deletes the branch of every task in To Do that did not arrive by a restore
+ * (`cleanBacklogTaskResources`), whatever Auto-cleanup says. So its commits are
+ * counted as a worktree's are. A branch already deleted has none to lose.
+ *
+ * Like the probe above, it answers `hasPendingChanges: true` with zero counts
+ * when git cannot say.
+ */
+export async function probeKeptBranch(projectPath: string, branch: LocalBranch, opts?: Omit<ProbeOptions, 'autoCleanup'>): Promise<GitPendingChangesResult> {
+  const nothingToLose: GitPendingChangesResult = { hasPendingChanges: false, uncommittedFileCount: 0, unpushedCommitCount: 0, currentBranch: null };
+  // That cleanup runs this computer's git, so it never reaches a branch on an SSH host.
+  if (remoteGitRunnerFor(projectPath)) return nothingToLose;
+  try {
+    const git = gitAt(projectPath);
+    const branchRef = `refs/heads/${branch.name}`;
+    // Prints the branch, and any branch under it, or nothing when it is gone.
+    const refs = (await git.raw(['for-each-ref', '--format=%(refname)', branchRef])).split(/\r?\n/);
+    if (!refs.includes(branchRef)) return nothingToLose;
+    // With no remote the count would be all of history, as in the probe above.
+    if ((await git.raw(['remote'])).trim() === '') return nothingToLose;
+    await fetchAllRemotesIfStale(projectPath, opts?.nonInteractive ? { nonInteractive: true } : undefined);
+    const unpushedCommitCount = await countLocalOnlyCommits(projectPath, {
+      prNumber: opts?.prNumber, prState: opts?.prState, prUrl: opts?.prUrl, prHeadShas: opts?.prHeadShas,
+    }, branch);
+    return { ...nothingToLose, hasPendingChanges: unpushedCommitCount > 0, unpushedCommitCount };
+  } catch {
+    // report-ok: git could not read the project folder or the branch. The answer assumes
+    // commits exist, the safe default, so the move asks before the branch can go.
+    return { ...nothingToLose, hasPendingChanges: true };
   }
 }
 

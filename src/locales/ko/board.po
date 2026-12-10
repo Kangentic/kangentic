@@ -114,18 +114,8 @@ msgstr "{uncommittedFileCount, plural, other {커밋되지 않은 파일 {fileCo
 
 #: src/renderer/components/board/BoardDialogs.tsx
 #, fuzzy
-msgid "{unpushedCommitCount, plural, one {{commitCountText} commit exists only on the local branch and will be lost when the branch is deleted} other {{commitCountText} commits exist only on the local branch and will be lost when the branch is deleted}}"
-msgstr "{unpushedCommitCount, plural, other {커밋 {commitCountText}개가 로컬 분기에만 있으며 분기를 삭제하면 손실됩니다}}"
-
-#: src/renderer/components/board/BoardDialogs.tsx
-#, fuzzy
 msgid "{unpushedCommitCount, plural, one {{commitCountText} unpushed commit} other {{commitCountText} unpushed commits}}"
 msgstr "{unpushedCommitCount, plural, other {푸시되지 않은 커밋 {commitCountText}개}}"
-
-#: src/renderer/components/board/BoardDialogs.tsx
-#, fuzzy
-msgid "{unpushedCommitCount, plural, one {<0>{commitCountText} commit exists only on branch <1>{displayBranch}</1> and will be lost when the branch is deleted</0>} other {<2>{commitCountText} commits exist only on branch <3>{displayBranch}</3> and will be lost when the branch is deleted</2>}}"
-msgstr "{unpushedCommitCount, plural, other {<2>커밋 {commitCountText}개가 <3>{displayBranch}</3> 분기에만 있으며 분기를 삭제하면 손실됩니다</2>}}"
 
 #: src/renderer/components/board/task-card-view.tsx
 #, fuzzy
@@ -188,11 +178,6 @@ msgstr "보드"
 #, fuzzy
 msgid "Board configuration changed"
 msgstr "보드 구성이 변경됨"
-
-#: src/renderer/components/board/BoardDialogs.tsx
-#, fuzzy
-msgid "Branch <0>{displayBranch}</0> will be deleted"
-msgstr "<0>{displayBranch}</0> 분기가 삭제됩니다"
 
 #: src/renderer/components/board/BoardDialogs.tsx
 #, fuzzy

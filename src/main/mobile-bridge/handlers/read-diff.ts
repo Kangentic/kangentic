@@ -73,7 +73,9 @@ export async function handleReadDiff(
     if (!task) {
       return { type: 'capability-response', requestId: request.requestId, ok: false, error: `No such task: ${payload.taskId}` };
     }
-    target = { worktreePath: task.worktree_path ?? undefined, projectPath, baseBranch: task.base_branch ?? 'main' };
+    // A task with no base of its own uses the project's, as the desktop's Changes panel does.
+    const baseBranch = task.base_branch || resolveProjectDefaultBaseBranch(context, projectPath);
+    target = { worktreePath: task.worktree_path ?? undefined, projectPath, baseBranch };
   } else {
     // The project folder, exactly as a Command Terminal window's Changes panel
     // shows it: the resolved project root, no worktree, against the project's

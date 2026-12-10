@@ -4,6 +4,7 @@ import {
   type CapabilityErrorCode,
   type CapabilityRequestMessage,
   type CapabilityResponseMessage,
+  type JsonValue,
 } from '@kangentic/protocol';
 import type { Session } from '../../../shared/types';
 import { isLiveSessionStatus } from '../../../shared/sessions/session-liveness';
@@ -13,9 +14,10 @@ import type { PasteUploadsOutcome } from '../uploads/paste-uploads';
  * A refusal the phone shows by its code, one plain line per code, never by
  * parsing `error`. Returned rather than thrown: the router turns a throw into
  * a response with `error` only (capability-router.ts), which would drop it.
+ * `payload` is for a code whose refusal carries detail (`unsaved-work`).
  */
-export function refuseWithCode(request: CapabilityRequestMessage, code: CapabilityErrorCode, error: string): CapabilityResponseMessage {
-  return { type: 'capability-response', requestId: request.requestId, ok: false, error, code };
+export function refuseWithCode(request: CapabilityRequestMessage, code: CapabilityErrorCode, error: string, payload?: JsonValue): CapabilityResponseMessage {
+  return { type: 'capability-response', requestId: request.requestId, ok: false, error, code, ...(payload !== undefined ? { payload } : {}) };
 }
 
 /**

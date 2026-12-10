@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { Check, Trash2 } from 'lucide-react';
+import { Check } from 'lucide-react';
 import { Plural, Trans, useLingui } from '@lingui/react/macro';
 import { ConfirmDialog } from '../dialogs/ConfirmDialog';
 import { BoardManagerDialog } from '../dialogs/BoardManagerDialog';
@@ -142,7 +142,7 @@ export function BoardDialogs() {
       )}
 
       {pendingDoneConfirm && (() => {
-        const { hasPendingChanges, uncommittedFileCount, unpushedCommitCount, autoCleanup } = pendingDoneConfirm;
+        const { hasPendingChanges, uncommittedFileCount, unpushedCommitCount } = pendingDoneConfirm;
         // Prefer the worktree's live HEAD branch over the stored slug: agents
         // rename branches inside the worktree, so the slug can be stale.
         const displayBranch = pendingDoneConfirm.currentBranch ?? pendingDoneConfirm.task.branch_name;
@@ -165,8 +165,8 @@ export function BoardDialogs() {
                   <Trans>"{doneTaskTitle}"</Trans>
                 </p>
                 {/* Red is reserved for data the move genuinely destroys:
-                    uncommitted files, at-risk local-only commits (below), and the
-                    probe-failure fallback where the worktree is suspect. */}
+                    uncommitted files, and the probe-failure fallback where the
+                    worktree is suspect. */}
                 {uncommittedFileCount > 0 && (
                   <ul className="list-disc list-inside text-red-400 font-medium" data-testid="done-confirm-uncommitted">
                     <li>
@@ -186,36 +186,12 @@ export function BoardDialogs() {
                     <Trans>Unable to verify pending changes. There may be unsaved work.</Trans>
                   </p>
                 )}
-                {/* The count is non-zero only when the move force-deletes the
-                    branch (autoCleanup) AND the commits exist nowhere
-                    recoverable, so this is genuine loss: red, worded to say so.
-                    Pushed commits, and a branch whose work is already in its
-                    base (a rebase or squash merge), are excluded upstream. The
-                    `autoCleanup` guard is redundant with the probe (which zeroes
-                    the count when the branch is kept) but keeps the dialog
-                    self-consistent: no "will be lost when the branch is deleted"
-                    line while the branch is being kept. */}
-                {autoCleanup && unpushedCommitCount > 0 && (
-                  <ul className="list-disc list-inside text-red-400 font-medium" data-testid="done-confirm-unpushed">
+                {/* Commits on no remote. Done keeps the branch, so they are safe on
+                    this computer: no red, and the branch's line below says so. */}
+                {unpushedCommitCount > 0 && (
+                  <ul className="list-disc list-inside text-fg font-medium" data-testid="done-confirm-unpushed">
                     <li>
-                      {/* One message per branch fact, each a plural, so "exists"
-                          agrees with the count and the branch name sits inside
-                          the sentence. Each branch is an element, not a fragment:
-                          the macro reads a fragment as one opaque value, and the
-                          catalog would carry `{0}` instead of the sentence. */}
-                      {displayBranch ? (
-                        <Plural
-                          value={unpushedCommitCount}
-                          one={<span>{commitCountText} commit exists only on branch <code className={BRANCH_CODE_CLASS}>{displayBranch}</code> and will be lost when the branch is deleted</span>}
-                          other={<span>{commitCountText} commits exist only on branch <code className={BRANCH_CODE_CLASS}>{displayBranch}</code> and will be lost when the branch is deleted</span>}
-                        />
-                      ) : (
-                        <Plural
-                          value={unpushedCommitCount}
-                          one={`${commitCountText} commit exists only on the local branch and will be lost when the branch is deleted`}
-                          other={`${commitCountText} commits exist only on the local branch and will be lost when the branch is deleted`}
-                        />
-                      )}
+                      <Plural value={unpushedCommitCount} one={`${commitCountText} unpushed commit`} other={`${commitCountText} unpushed commits`} />
                     </li>
                   </ul>
                 )}
@@ -225,34 +201,21 @@ export function BoardDialogs() {
                     <span><Trans>Local worktree will be deleted</Trans></span>
                   </li>
                   {displayBranch && (
-                    autoCleanup ? (
-                      // Branch is force-deleted on this move; state it plainly
-                      // rather than the old (false) "will be unaffected".
-                      <li className="flex items-start gap-2" data-testid="done-confirm-branch-fate">
-                        <Trash2 size={14} className="text-fg-muted mt-0.5 shrink-0" aria-hidden />
-                        <span>
-                          <Trans>Branch <code className={BRANCH_CODE_CLASS}>{displayBranch}</code> will be deleted</Trans>
-                        </span>
-                      </li>
-                    ) : (
-                      <li className="flex items-start gap-2" data-testid="done-confirm-branch-fate">
-                        <Check size={14} className="text-emerald-500 mt-0.5 shrink-0" aria-hidden />
-                        <span>
-                          <Trans>Branch <code className={BRANCH_CODE_CLASS}>{displayBranch}</code> will be kept</Trans>
-                        </span>
-                      </li>
-                    )
+                    <li className="flex items-start gap-2" data-testid="done-confirm-branch-fate">
+                      <Check size={14} className="text-emerald-500 mt-0.5 shrink-0" aria-hidden />
+                      <span>
+                        <Trans>Branch <code className={BRANCH_CODE_CLASS}>{displayBranch}</code> will be kept</Trans>
+                      </span>
+                    </li>
                   )}
                   <li className="flex items-start gap-2">
                     <Check size={14} className="text-emerald-500 mt-0.5 shrink-0" aria-hidden />
                     <span><Trans>Session history will be kept</Trans></span>
                   </li>
                 </ul>
-                {!autoCleanup && (
-                  <p className="text-fg-muted">
-                    <Trans>If this task is resumed, the worktree will be recreated from the branch's last commit.</Trans>
-                  </p>
-                )}
+                <p className="text-fg-muted">
+                  <Trans>If this task is resumed, the worktree will be recreated from the branch's last commit.</Trans>
+                </p>
               </div>
             }
             onConfirm={() => void confirmPendingDone()}

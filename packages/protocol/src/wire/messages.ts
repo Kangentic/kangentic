@@ -87,6 +87,10 @@ export interface CapabilityRequestMessage {
  *   `ReadBoardSnapshotResponsePayload.grantedCapabilities` may be stale. Treat
  *   it as an answer, not a failure: drop the verb from that copy and show
  *   nothing. Nothing was done.
+ * - `unsaved-work`: a `move-task` would delete work that exists nowhere else,
+ *   or the desktop could not check. Nothing was moved. The response's `payload`
+ *   is an `UnsavedWorkRefusalPayload` with the counts. Ask the person, then
+ *   send the same move with `confirmUnsavedWork: true`.
  *
  * A peer must treat a code it does not know as a generic failure and show
  * `error` or a plain line of its own: a newer desktop may add codes.
@@ -109,12 +113,14 @@ export type CapabilityErrorCode =
   | 'upload-limit'
   | 'upload-needs-live-session'
   | 'upload-not-on-host'
-  | 'not-granted';
+  | 'not-granted'
+  | 'unsaved-work';
 
 export interface CapabilityResponseMessage {
   type: 'capability-response';
   requestId: string;
   ok: boolean;
+  /** The verb's answer. On a refusal, present only for a `code` that says it carries one (`unsaved-work`). */
   payload?: JsonValue;
   /** Present only when ok is false. */
   error?: string;

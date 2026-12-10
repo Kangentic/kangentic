@@ -864,6 +864,7 @@ in one Sentry org, one triage surface.
     router reports a handler's throw and nothing else. After a verb answered OK:
     `move_after_commit`, `pause_after_accept`, `open_after_accept`, `start_after_accept`,
     `command_terminal_start` and `resumable` (the phone was told it worked and the rest failed).
+    Before a move: `move_unsaved_work` (the unsaved-work check threw, so the move was refused).
     The feeds: `transcript_read`, `transcript_seed`, `queue_feed`, `spawn_feed`, and
     `event_oversize` with `event_kind` (the closed `BridgeEvent` kind of an event built past the
     frame cap). Stored state: `roster_load` and `push_registrations_load` (a file that is there

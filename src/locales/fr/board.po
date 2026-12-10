@@ -114,18 +114,8 @@ msgstr "{uncommittedFileCount, plural, one {{fileCountText} fichier non commité
 
 #: src/renderer/components/board/BoardDialogs.tsx
 #, fuzzy
-msgid "{unpushedCommitCount, plural, one {{commitCountText} commit exists only on the local branch and will be lost when the branch is deleted} other {{commitCountText} commits exist only on the local branch and will be lost when the branch is deleted}}"
-msgstr "{unpushedCommitCount, plural, one {{commitCountText} commit n'existe que sur la branche locale et sera perdu lors de la suppression de la branche} many {{commitCountText} commits n'existent que sur la branche locale et seront perdus lors de la suppression de la branche} other {{commitCountText} commits n'existent que sur la branche locale et seront perdus lors de la suppression de la branche}}"
-
-#: src/renderer/components/board/BoardDialogs.tsx
-#, fuzzy
 msgid "{unpushedCommitCount, plural, one {{commitCountText} unpushed commit} other {{commitCountText} unpushed commits}}"
 msgstr "{unpushedCommitCount, plural, one {{commitCountText} commit non poussé} many {{commitCountText} commits non poussés} other {{commitCountText} commits non poussés}}"
-
-#: src/renderer/components/board/BoardDialogs.tsx
-#, fuzzy
-msgid "{unpushedCommitCount, plural, one {<0>{commitCountText} commit exists only on branch <1>{displayBranch}</1> and will be lost when the branch is deleted</0>} other {<2>{commitCountText} commits exist only on branch <3>{displayBranch}</3> and will be lost when the branch is deleted</2>}}"
-msgstr "{unpushedCommitCount, plural, one {<0>{commitCountText} commit n'existe que sur la branche <1>{displayBranch}</1> et sera perdu lors de la suppression de la branche</0>} many {<2>{commitCountText} commits n'existent que sur la branche <3>{displayBranch}</3> et seront perdus lors de la suppression de la branche</2>} other {<2>{commitCountText} commits n'existent que sur la branche <3>{displayBranch}</3> et seront perdus lors de la suppression de la branche</2>}}"
 
 #: src/renderer/components/board/task-card-view.tsx
 #, fuzzy
@@ -188,11 +178,6 @@ msgstr "Tableau"
 #, fuzzy
 msgid "Board configuration changed"
 msgstr "Configuration du tableau modifiée"
-
-#: src/renderer/components/board/BoardDialogs.tsx
-#, fuzzy
-msgid "Branch <0>{displayBranch}</0> will be deleted"
-msgstr "La branche <0>{displayBranch}</0> sera supprimée"
 
 #: src/renderer/components/board/BoardDialogs.tsx
 #, fuzzy

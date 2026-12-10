@@ -40,6 +40,14 @@ function fakeDiffWatcher(): DiffWatcher {
   return { subscribe: vi.fn(() => vi.fn()), unsubscribe: vi.fn() } as unknown as DiffWatcher;
 }
 
+function projectContext(boardDefault: string | undefined, configDefault = 'main'): IpcContext {
+  return {
+    projectRepo: { getById: vi.fn(() => ({ id: 'proj-1', path: '/projects/proj-1' })) },
+    boardConfigManager: { getDefaultBaseBranchForPath: vi.fn(() => boardDefault) },
+    configManager: { getEffectiveConfig: vi.fn(() => ({ git: { defaultBaseBranch: configDefault } })) },
+  } as unknown as IpcContext;
+}
+
 describe('handleReadDiff', () => {
   beforeEach(() => {
     getDiffFiles.mockReset();
@@ -104,6 +112,19 @@ describe('handleReadDiff', () => {
     expect(bridgeDiffWatcher.subscribe).toHaveBeenCalledWith('/worktrees/t-1', expect.any(Function));
     expect(rendererDiffWatcher.subscribe).not.toHaveBeenCalled();
     expect(subscriptions.has('diff:t-1')).toBe(true);
+  });
+
+  it.each([
+    ['no base branch', null, 'develop'],
+    ['an empty base branch', '', 'develop'],
+    ['its own base branch', 'release', 'release'],
+  ])('diffs a task with %s, in a project whose default is develop, against %s', async (_label, taskBase, expectedBase) => {
+    tasksGetById.mockReturnValue({ id: 't-1', worktree_path: '/worktrees/t-1', base_branch: taskBase });
+    getDiffFiles.mockResolvedValue({ files: [], totalInsertions: 0, totalDeletions: 0 });
+
+    await handleReadDiff(fakeRequest({ taskId: 't-1', projectId: 'proj-1' }), fakeSession(), projectContext('develop'), new SubscriptionRegistry(), fakeDiffWatcher());
+
+    expect(getDiffFiles).toHaveBeenCalledWith(expect.objectContaining({ worktreePath: '/worktrees/t-1', baseBranch: expectedBase }));
   });
 
   it('stores the per-subscriber teardown returned by subscribe, not a blanket unsubscribe(path)', async () => {
@@ -235,14 +256,6 @@ describe('handleReadDiff', () => {
   });
 
   describe('the project folder, for a Command Terminal (no taskId, protocol 0.20.0)', () => {
-    function projectContext(boardDefault: string | undefined, configDefault = 'main'): IpcContext {
-      return {
-        projectRepo: { getById: vi.fn(() => ({ id: 'proj-1', path: '/projects/proj-1' })) },
-        boardConfigManager: { getDefaultBaseBranchForPath: vi.fn(() => boardDefault) },
-        configManager: { getEffectiveConfig: vi.fn(() => ({ git: { defaultBaseBranch: configDefault } })) },
-      } as unknown as IpcContext;
-    }
-
     it('diffs the project root against the project\'s effective default base, reading no task', async () => {
       getDiffFiles.mockResolvedValue({ files: [], totalInsertions: 0, totalDeletions: 0 });
       const bridgeDiffWatcher = fakeDiffWatcher();

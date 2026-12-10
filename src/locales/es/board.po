@@ -114,18 +114,8 @@ msgstr "{uncommittedFileCount, plural, one {{fileCountText} archivo sin confirma
 
 #: src/renderer/components/board/BoardDialogs.tsx
 #, fuzzy
-msgid "{unpushedCommitCount, plural, one {{commitCountText} commit exists only on the local branch and will be lost when the branch is deleted} other {{commitCountText} commits exist only on the local branch and will be lost when the branch is deleted}}"
-msgstr "{unpushedCommitCount, plural, one {{commitCountText} commit solo existe en la rama local y se perderá al eliminar la rama} many {{commitCountText} commits solo existen en la rama local y se perderán al eliminar la rama} other {{commitCountText} commits solo existen en la rama local y se perderán al eliminar la rama}}"
-
-#: src/renderer/components/board/BoardDialogs.tsx
-#, fuzzy
 msgid "{unpushedCommitCount, plural, one {{commitCountText} unpushed commit} other {{commitCountText} unpushed commits}}"
 msgstr "{unpushedCommitCount, plural, one {{commitCountText} commit sin enviar} many {{commitCountText} commits sin enviar} other {{commitCountText} commits sin enviar}}"
-
-#: src/renderer/components/board/BoardDialogs.tsx
-#, fuzzy
-msgid "{unpushedCommitCount, plural, one {<0>{commitCountText} commit exists only on branch <1>{displayBranch}</1> and will be lost when the branch is deleted</0>} other {<2>{commitCountText} commits exist only on branch <3>{displayBranch}</3> and will be lost when the branch is deleted</2>}}"
-msgstr "{unpushedCommitCount, plural, one {<0>{commitCountText} commit solo existe en la rama <1>{displayBranch}</1> y se perderá al eliminar la rama</0>} many {<2>{commitCountText} commits solo existen en la rama <3>{displayBranch}</3> y se perderán al eliminar la rama</2>} other {<2>{commitCountText} commits solo existen en la rama <3>{displayBranch}</3> y se perderán al eliminar la rama</2>}}"
 
 #: src/renderer/components/board/task-card-view.tsx
 #, fuzzy
@@ -188,11 +178,6 @@ msgstr "Tablero"
 #, fuzzy
 msgid "Board configuration changed"
 msgstr "La configuración del tablero cambió"
-
-#: src/renderer/components/board/BoardDialogs.tsx
-#, fuzzy
-msgid "Branch <0>{displayBranch}</0> will be deleted"
-msgstr "Se eliminará la rama <0>{displayBranch}</0>"
 
 #: src/renderer/components/board/BoardDialogs.tsx
 #, fuzzy
