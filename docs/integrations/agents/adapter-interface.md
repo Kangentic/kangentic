@@ -27,7 +27,7 @@ Every agent implements the `AgentAdapter` interface. Each adapter lives in `src/
 |--------|---------|
 | `detect(overridePath?, options?)` | Locate the CLI binary and return path + version. With no options every probe runs, which is what a spawn needs. `{ allowRemembered: true }` lets a probe be answered from what the same unchanged file said on an earlier launch, with no process started. The result is marked `remembered`, is for display only, and never fills the cache a command builder reads. See [Shells and paths](../../platforms/shells-and-paths.md) |
 | `invalidateDetectionCache()` | Reset cached detection (e.g. after user changes CLI path) |
-| `ensureTrust(workingDirectory, place?)` | Pre-approve a directory so the agent doesn't prompt for trust, plus any other pre-spawn global-config state the adapter needs (see [Global Config Writes](claude-code.md#global-config-writes-claudejson)). It is also the one step before a command build that can wait, so Gemini and Qwen ask git there whether the folder's settings file is tracked, for a session that is not on an SSH host (see [Gemini's Settings Merge](gemini-cli.md#settings-merge)). `place` is the spawn's WSL target when the CLI runs in a distro, whose config files are the distro's |
+| `ensureTrust(workingDirectory, place?)` | Pre-approve a directory so the agent doesn't prompt for trust, plus any other pre-spawn global-config state the adapter needs (see [Global Config Writes](claude-code.md#global-config-writes-claudejson)). It is also the one step before a command build that can wait, so Gemini and Qwen ask git there whether the folder's settings file is tracked, for a session that is not on an SSH host (see [Gemini's Settings Merge](gemini-cli.md#settings-merge)), and Goose waits for the lookup of the `node` its MCP relay runs on. `place` is the spawn's WSL target when the CLI runs in a distro, whose config files are the distro's |
 | `probeAuth?(cliPath)` | Optional. Check whether the agent is authenticated. Returns `true` (logged in), `false` (installed but not authenticated), or `null` (probe unavailable / I/O error). Only called by IPC after `detect()` reports `found: true`, with the path it found, which a project's own CLI path may name, so a probe that runs the CLI runs that one rather than the one on PATH. Must never throw. For a WSL path the probe reads or runs the distro's install, never this machine's. Currently implemented by Kimi (see [Kimi Code -> Authentication](kimi-code.md#authentication)), Grok (`grok models`, whose output says "not authenticated" from local state), and OpenCode (provider keys in `auth.json`, the distro's for a WSL path). |
 | `buildCommand(options)` | Build the shell command string to spawn the agent. `options.agentPath` is what `detect()` returned, except that on Windows a `.cmd` / `.bat` head is swapped by the spawn chokepoint for the sibling shim the PTY shell can run before the builder sees it (`resolveShimLaunch`, see [npm .cmd shims under PowerShell and Git Bash](../../platforms/shells-and-paths.md#npm-cmd-shims-under-powershell-and-git-bash)); builders never inspect the extension |
 | `interpolateTemplate(template, variables)` | Replace `{{key}}` placeholders in prompt templates |
@@ -70,7 +70,7 @@ The optional members, methods included (`discoverCapabilities`, `getExitSequence
 | Ollama | `ollama-adapter.ts` | `ollama` | No | `no-resume` | No | No | Not possible (CLI has no MCP client) | No |
 | Grok Build | `grok-adapter.ts` | `grok` | `--session-id <uuid>` (caller-owned) / `--resume <id>` | `typed` | Yes (events.jsonl via Claude-compatible hooks; usage from `updates.jsonl` tail on 1.x, occupancy and model from the TUI status bar on 2.x) | No (wholly-owned `.grok/hooks/kangentic.json` + `.grok/config.toml` sentinel block) | `[mcp_servers.kangentic]` block in `<cwd>/.grok/config.toml` with `${VAR}` env refs + `buildEnv` URL/token | Yes (`~/.grok/trusted_folders.toml`, cascades from project root) |
 | Antigravity CLI | `antigravity-adapter.ts` | `agy` | `--conversation <id>` | `command-line` | Yes (events.jsonl via `.agents/hooks.json`, plus status.json from a per-session status line when `--help` lists `--settings`) | Yes (`.agents/hooks.json`, named-hook merge; a per-session `--settings` file that carries the status line and the saved trust and guard keys) | Workspace plugin `.agents/plugins/kangentic/` (`serverUrl` + token header) | Yes (`trustedWorkspaces` in `~/.gemini/antigravity-cli/settings.json`) |
-| Goose CLI | `goose-adapter.ts` | `goose` | `-r -n <name>` (caller-owned name) | `command-line` | Yes (events.jsonl via the `.agents/plugins/kangentic-goose/` hook plugin; usage from `sessions.db`; built from Goose's docs) | No (wholly-owned plugin folder) | Not wired | No |
+| Goose CLI | `goose-adapter.ts` | `goose` | `-r -n <name>` (caller-owned name) | `command-line` | Yes (events.jsonl via the `.agents/plugins/kangentic-goose/` hook plugin; usage from `sessions.db`; built from Goose's docs) | No (wholly-owned plugin folder) | `--with-extension` stdio relay + `buildEnv` URL/token | No |
 
 The Resume Prompt column is `resumePromptDelivery`. A `command-line` agent's resume command
 carries the message (a column's message, a plan continuation, a handoff pointer, held messages).
@@ -137,7 +137,7 @@ no prompt in a fresh git repository on Windows (120 by 32 cells), watching for 1
 builds each declared adapter's fresh command with no prompt.
 
 The Kangentic MCP column, by `kangenticMcp`: Claude, Codex, Copilot, OpenCode, Kilo, Grok, Cursor,
-Qwen, Gemini and Oz are `'per-session'`; Droid, Antigravity and Kimi are `'shared-folder'`, because each
+Qwen, Gemini, Goose and Oz are `'per-session'`; Droid, Antigravity and Kimi are `'shared-folder'`, because each
 writes the session's literal URL into a file in the working directory. Gemini moved to a fixed
 `settings.json` entry whose URL and token are `${KANGENTIC_MCP_URL}` and `${KANGENTIC_MCP_TOKEN}`
 (Grok's and Cursor's pattern) in task #859, measured on 0.64.0: an MCP request arrived on the path
@@ -149,8 +149,11 @@ on a dialog (see [Qwen's MCP approval gate](qwen-code.md#kangentic-mcp-server-an
 agent, which has not been run live. Cursor's interactive and print sessions use the same static
 `${env:...}` entry its answer path measured; the interactive path has not been run live yet.
 Goose's `streamable_http` extensions take `headers` with `${VAR}` (its source), but its CLI flag
-takes only a URL and a timeout (`parse_streamable_http_extension`), its plugins carry no MCP server,
-and its config file is global to every Goose run, so it stays unwired.
+takes only a URL and a timeout (`parse_streamable_http_extension`) and its config file is global to
+every Goose run. So it gets a stdio relay through `--with-extension`, which reads the URL and token
+from the environment Goose passes on ([Goose CLI](goose-cli.md#kangentics-mcp-tools)). The relay
+(`kangenticMcpRelay`, `src/main/agent/shared/kangentic-mcp-server.ts`) is for any CLI that cannot be
+given a header or a per-session config.
 Grok reads its project block only in a folder the user trusted in Grok, which Kangentic never
 decides for them.
 

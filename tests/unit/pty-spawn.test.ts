@@ -177,6 +177,27 @@ describe('buildSpawnEnv', () => {
     }
   });
 
+  // A Kangentic started from an agent's terminal holds that session's MCP server. A session with its own
+  // server off, or a plain shell, would otherwise act on that Kangentic's board as that session.
+  it('passes on an MCP server set for this spawn, and drops one inherited from main', () => {
+    const previous = { url: process.env.KANGENTIC_MCP_URL, token: process.env.KANGENTIC_MCP_TOKEN };
+    process.env.KANGENTIC_MCP_URL = 'http://127.0.0.1:4100/mcp/outer';
+    process.env.KANGENTIC_MCP_TOKEN = 'outer-token';
+    try {
+      const without = buildSpawnEnv({ OTHER: 'kept' });
+      expect(without.KANGENTIC_MCP_URL).toBeUndefined();
+      expect(without.KANGENTIC_MCP_TOKEN).toBeUndefined();
+
+      const own = { KANGENTIC_MCP_URL: 'http://127.0.0.1:4100/mcp/own', KANGENTIC_MCP_TOKEN: 'own-token' };
+      expect(buildSpawnEnv(own)).toMatchObject(own);
+    } finally {
+      if (previous.url === undefined) delete process.env.KANGENTIC_MCP_URL;
+      else process.env.KANGENTIC_MCP_URL = previous.url;
+      if (previous.token === undefined) delete process.env.KANGENTIC_MCP_TOKEN;
+      else process.env.KANGENTIC_MCP_TOKEN = previous.token;
+    }
+  });
+
   // Sentry DESKTOP-3Y on 0.66.0: a wrapper's own setting, carried into a direct
   // start of its target, is the user's and not a leak from main.
   it('keeps a CLAUDE_CODE_* variable a .cmd shim set for what it starts, and still strips one it did not', () => {

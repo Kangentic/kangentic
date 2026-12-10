@@ -5,6 +5,7 @@ import { interpolateTemplate } from '../../shared/template-utils';
 import { ensureLocalGitExcludes } from '../../shared/git-exclude';
 import { cliPathForTarget, type CliTarget } from '../../shared/cli-target';
 import { kangenticMcpServer } from '../../shared/kangentic-mcp-server';
+import { KANGENTIC_MCP_TOKEN_ENV } from '../../shared/mcp-relay-env';
 import { resolveBridgeScript } from '../../shared/bridge-utils';
 import { encodeHookSpec } from '../../shared/hook-utils';
 import {
@@ -131,9 +132,6 @@ export function droidPermissionFlags(mode: PermissionMode): string[] {
       return [];
   }
 }
-
-/** Env var Droid expands inside the mcp.json header value at connect time. */
-export const KANGENTIC_MCP_TOKEN_ENV = 'KANGENTIC_MCP_TOKEN';
 
 /** The per-session settings file, in the session's own folder beside events.jsonl. */
 export const DROID_HOOK_SETTINGS_FILE = 'droid-settings.json';

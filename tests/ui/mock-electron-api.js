@@ -5426,6 +5426,8 @@
           },
           {
             name: 'goose', displayName: 'Goose CLI', found: false, path: null, version: null,
+            kangenticMcp: 'per-session',
+            supportsWorkflowAgent: true,
             supportsSummarize: true,
             // KEEP IN SYNC with GooseAdapter (src/main/agent/adapters/goose/goose-adapter.ts):
             // pastedImageReferenceTemplate, supportsWslCli, answerFromContext and its

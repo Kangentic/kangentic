@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { cliPathForTarget, type CliPlace } from './cli-target';
 import { quoteBridgePath } from './hook-utils';
+import { KANGENTIC_MCP_TOKEN_ENV, KANGENTIC_MCP_URL_ENV } from './mcp-relay-env';
 
 /**
  * How the hooks of an agent CLI installed in a WSL distro reach Kangentic.
@@ -24,7 +25,9 @@ import { quoteBridgePath } from './hook-utils';
  * - `mcp`: a stdio MCP server for Kangentic's tools. Each JSON-RPC line goes
  *   into `requests/` with the session's MCP token, Kangentic relays it to its
  *   loopback MCP server over HTTP (`relayMcpMessage`), and the script prints
- *   the answer. A distro on WSL's default NAT network cannot reach Windows'
+ *   the answer. The server is its argument, or else `KANGENTIC_MCP_URL`, so one
+ *   entry can serve every session in a folder. With neither it lists no tools.
+ *   A distro on WSL's default NAT network cannot reach Windows'
  *   loopback, and a listener on the WSL adapter would need a firewall rule:
  *   Windows treats that adapter as a Public network, blocks inbound there by
  *   default, and asks the user (an administrator, on Public) the first time an
@@ -74,7 +77,7 @@ export const WSL_MCP_REQUEST_HEAD = 'mcp';
  * CLI hands it to the stdio server (Claude through the server's `env`, Codex
  * through `env_vars`), so the token never travels in argv.
  */
-export const WSL_MCP_TOKEN_ENV = 'KANGENTIC_MCP_TOKEN';
+export const WSL_MCP_TOKEN_ENV = KANGENTIC_MCP_TOKEN_ENV;
 
 /** How long the script waits for an answer, in 10 ms tries, before it prints nothing. */
 const REPLY_WAIT_TRIES = 1000;
@@ -157,20 +160,45 @@ export const WSL_HOOK_SCRIPT = [
   '    # one nobody took by removing it itself. A removal happens once, so a call',
   '    # is either taken (and then answered, never reported as failed) or given',
   '    # up on (and then never run, even if it is delivered later).',
-  '    url=$1',
+  `    url=\${1:-\${${KANGENTIC_MCP_URL_ENV}:-}}`,
   '    umask 077',
   '    # A length below is in bytes, as a frame\'s limit is. Without this, bash counts characters in a UTF-8 locale.',
   '    LC_ALL=C',
-  '    answer_error() {',
-  "      # $1 is the JSON-RPC line that was sent and $2 the message, which holds no quote or backslash.",
-  '      # An error for that line\'s id, or nothing for a notification, which has none and waits on nothing. The id is the',
+  '    id_of() {',
+  '      # The id of the JSON-RPC line $1, or nothing for a notification, which has none and waits on nothing. The id is the',
   '      # key at the top of the object wherever it sits (an MCP client may write it last), so an id inside a',
   '      # notification\'s parameters is never taken for the call\'s.',
-  String.raw`      id=$(printf '%s' "$1" | awk '{ depth = 0; quoted = 0; for (i = 1; i <= length($0); i++) { c = substr($0, i, 1); if (quoted) { if (c == "\\") i++; else if (c == "\"") quoted = 0; continue } if (c == "\"") { if (depth == 1 && substr($0, i, 4) == "\"id\"") { s = substr($0, i + 4); if (sub(/^ *: */, "", s)) { if (s ~ /^"/) { sub(/^"/, "", s); sub(/".*/, "", s); printf "\"%s\"", s } else { sub(/[^0-9].*/, "", s); printf "%s", s } exit } } quoted = 1; continue } if (c == "{" || c == "[") depth++; else if (c == "}" || c == "]") depth-- } }')`,
+  String.raw`      printf '%s' "$1" | awk '{ depth = 0; quoted = 0; for (i = 1; i <= length($0); i++) { c = substr($0, i, 1); if (quoted) { if (c == "\\") i++; else if (c == "\"") quoted = 0; continue } if (c == "\"") { if (depth == 1 && substr($0, i, 4) == "\"id\"") { s = substr($0, i + 4); if (sub(/^ *: */, "", s)) { if (s ~ /^"/) { sub(/^"/, "", s); sub(/".*/, "", s); printf "\"%s\"", s } else { sub(/[^0-9].*/, "", s); printf "%s", s } exit } } quoted = 1; continue } if (c == "{" || c == "[") depth++; else if (c == "}" || c == "]") depth-- } }'`,
+  '    }',
+  '    answer_error() {',
+  "      # $1 is the JSON-RPC line that was sent and $2 the message, which holds no quote or backslash.",
+  '      id=$(id_of "$1")',
   String.raw`      [ -n "$id" ] && printf '{"jsonrpc":"2.0","id":%s,"error":{"code":-32603,"message":"%s"}}\n' "$id" "$2"`,
+  '    }',
+  '    answer_with_no_server() {',
+  '      # No server was named: a CLI the user started by hand, or a session with Kangentic\'s server turned off. It',
+  '      # connects and lists no tools, so nobody sees an error. A client may try a newer handshake first, and falls',
+  '      # back on the -32601. The node relay (mcp-relay-bridge.js) answers the same.',
+  '      id=$(id_of "$1")',
+  '      [ -n "$id" ] || return 0',
+  '      case "$1" in',
+  `        *'"method":"initialize"'*|*'"method": "initialize"'*)`,
+  String.raw`          version=$(printf '%s' "$1" | sed -n 's/.*"protocolVersion" *: *"\([0-9-]*\)".*/\1/p')`,
+  String.raw`          printf '{"jsonrpc":"2.0","id":%s,"result":{"protocolVersion":"%s","capabilities":{"tools":{}},"serverInfo":{"name":"kangentic","version":"0.0.0"}}}\n' "$id" "${'$'}{version:-2025-06-18}" ;;`,
+  `        *'"method":"tools/list"'*|*'"method": "tools/list"'*)`,
+  String.raw`          printf '{"jsonrpc":"2.0","id":%s,"result":{"tools":[]}}\n' "$id" ;;`,
+  `        *'"method":"ping"'*|*'"method": "ping"'*)`,
+  String.raw`          printf '{"jsonrpc":"2.0","id":%s,"result":{}}\n' "$id" ;;`,
+  '        *)',
+  String.raw`          printf '{"jsonrpc":"2.0","id":%s,"error":{"code":-32601,"message":"Method not found"}}\n' "$id" ;;`,
+  '      esac',
   '    }',
   '    while IFS= read -r line || [ -n "$line" ]; do',
   '      [ -n "$line" ] || continue',
+  '      if [ -z "$url" ]; then',
+  '        answer_with_no_server "$line"',
+  '        continue',
+  '      fi',
   `      if [ "\${#line}" -gt ${WSL_MCP_REQUEST_MAX_BYTES} ]; then`,
   `        answer_error "$line" "This request is $(( \${#line} / 1024 )) KB, more than the ${Math.floor(WSL_MCP_REQUEST_MAX_BYTES / 1024)} KB that can be sent to Kangentic from a host. Send less in one call."`,
   '        continue',

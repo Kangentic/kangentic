@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: Bridge scripts
-description: The five stateless Node bridge scripts that hooks and status lines run, status-bridge.js, event-bridge.js, plan-approval-bridge.js (decision file, fails closed, setMode reply), background-shell-hint-bridge.js and browser-policy-bridge.js (denies other browser servers while Browser automation is on), with their inputs, outputs and supported agents.
+description: Six Node bridge scripts, the five stateless ones that hooks and status lines run, status-bridge.js, event-bridge.js, plan-approval-bridge.js (decision file, fails closed, setMode reply), background-shell-hint-bridge.js and browser-policy-bridge.js (denies other browser servers while Browser automation is on), and mcp-relay-bridge.js, the stdio MCP server that forwards to Kangentic's own, with their inputs, outputs and supported agents.
 tags: [agents, hooks, bridge-scripts]
 sources:
   - resource: src/main/agent/status-bridge.js
@@ -9,6 +9,8 @@ sources:
   - resource: src/main/agent/plan-approval-bridge.js
   - resource: src/main/agent/background-shell-hint-bridge.js
   - resource: src/main/agent/browser-policy-bridge.js
+  - resource: src/main/agent/mcp-relay-bridge.js
+  - resource: src/main/agent/shared/mcp-relay-env.ts
   - resource: src/main/agent/shared/browser-policy-hook.ts
   - resource: src/main/agent/adapters/claude/browser-servers.ts
   - resource: src/main/agent/shared/directive-builders.ts
@@ -20,7 +22,7 @@ sources:
 ---
 # Bridge scripts
 
-Five standalone Node.js scripts in `src/main/agent/`:
+Six standalone Node.js scripts in `src/main/agent/`. Hooks and the status line run the first five. An agent CLI runs the last as an MCP server.
 
 ## `status-bridge.js`
 
@@ -72,4 +74,14 @@ Five standalone Node.js scripts in `src/main/agent/`:
 - **Plan approval:** while the switch is on at spawn, the plan tool approval spec excludes every browser server's prefix, so the plan approval bridge never answers for one.
 - **Supported by:** Claude Code. Measured on 2.1.317 on Windows by `scripts/probe-claude-browser-deny.js`, against a local stand-in for the API: the deny held in default, acceptEdits, plan and bypassPermissions in `-p`, and in default and bypassPermissions in the interactive TUI with the shipped bridge, for the main agent and a subagent, and the model got the reason as an error tool result (`PreToolUse:<tool> hook error: <reason>`). No `PostToolUse` or `PostToolUseFailure` fires for a denied call, so the event bridge's `tool_start` stays open until the turn's Stop, which clears unmatched tool starts. Through the WSL hook transport main answers it with the bridge's own `browserPolicyReply` (reply kind `browser-policy`). Droid registers it too (`droidBrowserPolicySpec`, servers from `~/.factory/mcp.json` and the working directory's `.factory/mcp.json`), built from Factory's hooks reference, which documents the same deny reply and `mcp__<server>__<tool>` names; it was not run against Droid. A Droid session's open `tool_start` for a denied call is ended by the PTY silence timer, since Droid wires no Stop (see [Droid](droid.md#browser-policy)).
 
-All five scripts are stateless (no persistent process), read JSON from stdin, and exit. All writes are try/catch wrapped for non-fatal failures.
+These five scripts are stateless (no persistent process), read JSON from stdin, and exit. All writes are try/catch wrapped for non-fatal failures.
+
+## `mcp-relay-bridge.js`
+
+- **Started by:** an agent CLI, as a stdio MCP server, for a CLI that cannot be given a URL and a token header per session. The entry is the same bytes for every session in a folder (`kangenticMcpRelay`, `src/main/agent/shared/kangentic-mcp-server.ts`). A CLI in a WSL distro or on an SSH host runs the WSL hook transport's `sh` script in its `mcp` mode instead, which needs no node. The script takes the server's URL from its first argument or from `KANGENTIC_MCP_URL`, and with neither it answers as a server that lists no tools.
+- **Input:** one JSON-RPC message a line on stdin, and the session's server in the environment it inherits: `KANGENTIC_MCP_URL`, and `KANGENTIC_MCP_TOKEN`, which it sends as `X-Kangentic-Token`. It posts only to `http://127.0.0.1` under `/mcp/`, so a token never goes to another address.
+- **Output:** each answer on one line. Calls run side by side, and a notification gets nothing. It sets no timeout of its own, since the CLI has one.
+- **A call that fails** is answered with a JSON-RPC error (-32603) for its id, naming no URL or token, and the relay keeps running: a CLI may never restart an MCP server that stopped.
+- **With no URL** (a CLI the user started by hand, or a session with the MCP server off) it connects and lists no tools, so nobody sees an error. A method it does not know gets -32601, which a client that tries a newer handshake first falls back on.
+- **Lifetime:** as long as the CLI. It exits when its stdin closes.
+- **Supported by:** Goose CLI ([Goose CLI](goose-cli.md#kangentics-mcp-tools)), measured on 1.62.0.

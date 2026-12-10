@@ -1,5 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { msg } from '@lingui/core/runtime-macro';
+import { translateText } from '../../../i18n/main-i18n';
 import { GooseDetector } from './detector';
 import { interpolateTemplate } from '../../shared/template-utils';
 import { runCliPrintAnswer } from '../../shared/cli-answer';
@@ -7,6 +9,7 @@ import { cliPathForTarget, placeFromStored, remoteExportPath, resolveCliTarget, 
 import type { RemoteFileDeclaration } from '../../shared/remote-files';
 import { buildSummarizePrompt, titleFromAnswer } from '../../shared/auto-name';
 import { ensureLocalGitExcludes } from '../../shared/git-exclude';
+import { awaitMcpRelayState, kangenticMcpRelayEnv, mcpRelayState } from '../../shared/kangentic-mcp-server';
 import { SharedFolderHolds } from '../../shared/shared-folder-holds';
 import { parseBridgeEventLine } from '../../shared/hook-utils';
 import { quoteArg, isUnixLikeShell } from '../../../shared/paths';
@@ -43,6 +46,7 @@ import {
   removeGooseHooks,
   writeGooseHooks,
 } from './hook-manager';
+import { gooseMcpWiringEnabled, gooseRelayExtension } from './mcp-relay';
 import { gooseDatabaseStamp, gooseSessionUsage, gooseSessionsDatabasePath, readGooseSession } from './session-store';
 import {
   readGooseTail,
@@ -59,9 +63,10 @@ import { gooseExportEntries, gooseExportToolCounts, gooseExportToolResultTokens,
  * interface.
  *
  * What each part is built from (Goose 1.57.0, the latest release when this was
- * written). The session store and the export were checked against a real Goose
- * (`docs/audits/ssh-transcript-exports-audit.md`); the rest has not been run
- * against one:
+ * written). The session store and the export were checked against a real 1.57.0
+ * (`docs/audits/ssh-transcript-exports-audit.md`), and version detection,
+ * resume, `--model` and the MCP relay against a real 1.62.0. The rest has not
+ * been run against one:
  *
  * - Hooks (`hook-manager.ts`): Goose's hooks guide,
  *   https://goose-docs.ai/docs/guides/context-engineering/hooks . A plugin in
@@ -85,8 +90,9 @@ import { gooseExportEntries, gooseExportToolCounts, gooseExportToolResultTokens,
  *   column names one. Goose has no command that lists models, so the picker is
  *   free-form and the adapter keeps no model list (cli-features-over-custom-layers).
  *
- * Kangentic's MCP server is not wired: `--with-streamable-http-extension` takes
- * a URL and no headers, and the server needs the token in a header.
+ * - Kangentic's MCP tools (`mcp-relay.ts`): a stdio relay passed with
+ *   `--with-extension`, which reads this session's URL and token from the
+ *   environment Goose passes on.
  */
 
 /**
@@ -144,13 +150,15 @@ export class GooseAdapter implements AgentAdapter {
   // with `-r -n <id>`. The engine stores the id it generates and passes it back
   // on resume (transition-engine.ts).
   readonly supportsCallerSessionId = true;
+  /** Each session's URL is in its own environment, which its relay reads (`mcp-relay.ts`). */
+  readonly kangenticMcp = 'per-session' as const;
   /** `goose run -r -n <id> -t "<prompt>" -s` carries the prompt into the resumed session. */
   readonly resumePromptDelivery = 'command-line' as const;
-  // A Goose installed in a WSL distro runs there. Its hooks publish through the
-  // WSL hook transport, its session database stays in the distro and is not
-  // read, and it is handed no MCP server, so beyond that the CLI's own path,
-  // its `GOOSE_MODE` (which crosses into the distro with the adapter's other
-  // variables) and the answer run's target are all it needs.
+  // A Goose installed in a WSL distro runs there. Its hooks and its MCP relay
+  // publish through the WSL hook transport, and its session database stays in
+  // the distro and is not read, so beyond that the CLI's own path, its
+  // variables (which cross into the distro with the spawn) and the answer run's
+  // target are all it needs.
   readonly supportsWslCli = true;
   // On a remote host over SSH (#913) the CLI is `goose` from the host's login PATH. `GOOSE_MODE` reaches
   // the host as the spawn's environment (`buildEnv`), and its provider settings stay in the host's own
@@ -228,8 +236,19 @@ export class GooseAdapter implements AgentAdapter {
     this.detector.invalidateCache();
   }
 
-  // Goose has no trust mechanism - no-op.
-  async ensureTrust(_workingDirectory: string): Promise<void> {}
+  /**
+   * Goose has no trust mechanism. This is the one step every spawn path awaits
+   * before `buildCommand`, so a session started right at boot waits here for
+   * the node its MCP relay needs (`mcpRelayState`).
+   */
+  async ensureTrust(_workingDirectory: string, place?: CliPlace | null): Promise<void> {
+    await awaitMcpRelayState(place ?? null);
+  }
+
+  kangenticMcpBlockedReason(_workingDirectory: string, place?: CliPlace | null): string | null {
+    if (mcpRelayState(place ?? null) !== 'no') return null;
+    return translateText(msg`Goose needs Node.js to use Kangentic's tools. Install it, then restart Kangentic.`);
+  }
 
   buildCommand(options: SpawnCommandOptions): string {
     const { shell } = options;
@@ -266,6 +285,9 @@ export class GooseAdapter implements AgentAdapter {
     // reaches `configuredModelFromCommand`'s search.
     const model = options.model?.trim();
     if (model) parts.push('--model', quoteArg(model, shell));
+
+    const relayExtension = gooseRelayExtension(options);
+    if (relayExtension) parts.push('--with-extension', quoteArg(relayExtension, shell));
 
     if (options.prompt) {
       // Non-unix shells (PowerShell, cmd) quote with double quotes, so an
@@ -322,6 +344,11 @@ export class GooseAdapter implements AgentAdapter {
     const gooseMode = GOOSE_MODE_BY_PERMISSION[options.permissionMode]
       ?? GOOSE_MODE_BY_PERMISSION[this.defaultPermission];
     const env: Record<string, string> = { GOOSE_MODE: gooseMode };
+    // On a resume too: the relay Goose saved with the session reads them. With
+    // the MCP server off there are none, and that relay lists no tools.
+    if (gooseMcpWiringEnabled(options)) {
+      Object.assign(env, kangenticMcpRelayEnv({ url: options.mcpServerUrl, token: options.mcpServerToken }));
+    }
     // The hook commands read this session's events file from it
     // (`hook-manager.ts`). A distro Goose's hooks publish through the WSL
     // transport, which finds its folder on its own, so a Windows path the

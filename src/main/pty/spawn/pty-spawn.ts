@@ -7,6 +7,7 @@ import { reportHandledError } from '../../analytics/error-reporting';
 import { redactPaths } from '../../../shared/error-reporting/sentry-breadcrumbs';
 import { parseWslShellSpec } from '../process-tag/task-process-tag';
 import { childProcessEnv } from '../../shared/child-env';
+import { KANGENTIC_MCP_TOKEN_ENV, KANGENTIC_MCP_URL_ENV } from '../../agent/shared/mcp-relay-env';
 import { PTY_OUTPUT_NOT_CONNECTED_CODE } from '../host/root-pid-gate';
 import { claimLaunchReport, hostRequestWaitTags, ptyHostRequestTags, sendAtOutcome, settledPtyHostTimeoutTags, shellLabelOf, type LaunchTags } from '../agent-launch-report';
 import { hostRequestCauseOf } from '../host/pty-host-request-errors';
@@ -170,9 +171,17 @@ export const SPAWN_SETTABLE_CLAUDE_CODE_KEYS: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * Which MCP server a session's relay speaks to. A Kangentic started from an
+ * agent's terminal has that session's in its own environment. Passed on, every
+ * session and shell here would reach that Kangentic's server as that session,
+ * one with the MCP server turned off included. So a spawn carries only its own.
+ */
+const MCP_RELAY_KEYS: ReadonlySet<string> = new Set([KANGENTIC_MCP_URL_ENV, KANGENTIC_MCP_TOKEN_ENV]);
+
+/**
  * A local PTY's environment: main's with `inputEnv` on top, without Crashpad's
- * pipe name, a `CLAUDE_CODE_*` or `CLAUDECODE` marker inherited from main, or an
- * inherited `NO_COLOR` under a parent Claude.
+ * pipe name, a `CLAUDE_CODE_*` or `CLAUDECODE` marker inherited from main, an
+ * inherited `NO_COLOR` under a parent Claude, or another session's MCP server.
  *
  * @param shimSetKeys The variables a `.cmd` shim's chain sets for what it
  * starts, carried here because the launch starts that target directly
@@ -198,6 +207,7 @@ export function buildSpawnEnv(
     if (value === undefined) continue;
     if (key === 'CLAUDECODE' || (key.startsWith('CLAUDE_CODE_') && !KEEPLISTED_CLAUDE_CODE_KEYS.has(key) && !setForThisSpawn(key))) continue;
     if (key === 'NO_COLOR' && stripNoColor) continue;
+    if (MCP_RELAY_KEYS.has(key) && inputEnv?.[key] === undefined) continue;
     result[key] = value;
   }
   if (result.TERM === undefined || result.TERM === '') {
