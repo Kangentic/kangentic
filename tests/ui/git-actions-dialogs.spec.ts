@@ -71,7 +71,8 @@ async function openTask(page: Page): Promise<Locator> {
 
 async function openMenu(dialog: Locator): Promise<Locator> {
   await dialog.getByRole('button', { name: 'Actions' }).click();
-  const menu = dialog.page().getByRole('menu');
+  // The window menu alone: a flyout row that lands under the pointer opens a second menu inside it.
+  const menu = dialog.page().getByRole('menu').and(dialog.page().locator('[data-dismissable-layer]'));
   await menu.waitFor({ state: 'visible' });
   return menu;
 }

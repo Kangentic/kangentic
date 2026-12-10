@@ -143,15 +143,16 @@ test.describe('Local artifacts', () => {
       const field = dialog.locator('[data-testid="artifact-notes-input"]');
       await field.fill(note);
       await field.press('Control+Enter');
-      // The send waits for the agent's prompt, and the mock agent may still be starting.
-      await expect(field).toHaveValue('', { timeout: 30_000 });
-      // ConPTY does not echo pasted text into scrollback (as browser-send-roundtrip.spec.ts notes),
-      // so on Windows the cleared field, which clears only once main took the send, is the check.
+      await expect(field).toHaveValue('');
+      const saved = JSON.stringify(result.content).match(/artifact ([A-Za-z0-9_-]+)\)/);
+      expect(saved, JSON.stringify(result.content)).not.toBeNull();
+      // The field clears at the press. Main has taken the send once it kept the note for the next version.
+      const recordPath = path.join(tmpDir, '.kangentic', 'artifacts', taskId, saved?.[1] ?? '', 'artifact.json');
+      await expect.poll(() => fs.readFileSync(recordPath, 'utf8'), { timeout: 15_000 }).toContain(note);
+      // ConPTY does not echo pasted text into scrollback (as browser-send-roundtrip.spec.ts notes).
       if (process.platform !== 'win32') await waitForTaskScrollback(page, taskId, note);
 
       // The agent answers with its next save, and the open view moves to v2 on the push.
-      const saved = JSON.stringify(result.content).match(/artifact ([A-Za-z0-9_-]+)\)/);
-      expect(saved, JSON.stringify(result.content)).not.toBeNull();
       writeCanvas(sourceDir, 'Second draft');
       const second = await client.callTool({ name: 'kangentic_artifact_save', arguments: { path: sourceDir, artifactId: saved?.[1] } });
       expect(second.isError === true, JSON.stringify(second.content)).toBe(false);

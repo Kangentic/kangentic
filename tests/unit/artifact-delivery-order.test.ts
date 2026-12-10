@@ -4,6 +4,7 @@
  * at once would mix in the agent's prompt.
  */
 import { describe, expect, it } from 'vitest';
+import { buildVersionFor, noteBuildSave } from '../../src/main/artifacts/local/artifact-builds';
 import { sendArtifactMessage, type ArtifactDeliveryScope } from '../../src/main/artifacts/local/artifact-delivery';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
 import type { LocalArtifact } from '../../src/shared/types';
@@ -80,6 +81,16 @@ describe('artifact delivery order', () => {
     await sendArtifactMessage(context, scope, notes('bluer'));
     await expect(sendArtifactMessage(context, scope, notes('lost'))).rejects.toThrow();
     expect(steps).toEqual(['keep bluer', 'paste', 'keep lost', 'paste', 'drop lost']);
+  });
+
+  it('fixes the version the notes are on before they are pasted, so a fast answer never overwrites it', async () => {
+    const turn = { sessionId: 'session-1', turnStartedAt: 1000 };
+    noteBuildSave('project-1', 'task-1', 'artifact-1', turn, 1);
+    const replacedByAnswer: Array<number | undefined> = [];
+    // The agent saves its answer while main still waits for the paste to be confirmed.
+    const { context } = rig(async () => { replacedByAnswer.push(buildVersionFor('project-1', 'task-1', 'artifact-1', turn)); });
+    await sendArtifactMessage(context, scopeFor('task-1', () => Promise.resolve('session-1')), notes('bluer'));
+    expect(replacedByAnswer).toEqual([undefined]);
   });
 
   it('sends the next one after one that failed, and never waits on another task', async () => {

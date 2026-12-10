@@ -146,6 +146,12 @@ async function openTaskDetail(page: Page, taskId: string): Promise<void> {
   await expect(page.getByTestId('task-detail-dialog').last()).toBeVisible();
 }
 
+/** A narrow header folds Prompts into the window menu, so the window takes the full width. */
+async function openMaximizedTaskDetail(page: Page, taskId: string): Promise<void> {
+  await openTaskDetail(page, taskId);
+  await page.getByTestId('task-detail-dialog').last().getByTestId('task-detail-maximize').click();
+}
+
 function taskSends(page: Page): Promise<Array<{ taskId: string; promptId: string; projectId: string | null }>> {
   return page.evaluate(() => (window as typeof window & {
     __mockSendBoardPromptCalls?: Array<{ taskId: string; promptId: string; projectId: string | null }>;
@@ -307,7 +313,7 @@ test('a full project keeps its count and does not open the panel when a start is
 
 test('a task header send reaches a running agent with no toast, and an idle task holds it with one', async ({ page }) => {
   await boot(page);
-  await openTaskDetail(page, RUNNING_TASK_ID);
+  await openMaximizedTaskDetail(page, RUNNING_TASK_ID);
   await page.getByTestId('task-prompts-button').click();
   const menu = page.getByTestId('task-prompts-menu');
   expect(await menu.evaluate((element) => element.parentElement === document.body)).toBe(true);
@@ -341,7 +347,7 @@ test('a failed task send shows why', async ({ page }) => {
       throw new Error('That prompt is no longer saved in this project.');
     };
   });
-  await openTaskDetail(page, RUNNING_TASK_ID);
+  await openMaximizedTaskDetail(page, RUNNING_TASK_ID);
   await page.getByTestId('task-prompts-button').click();
   await page.getByTestId('task-prompt-option-deps-project-a').click();
   await expect(page.getByText("Couldn't send the prompt")).toBeVisible();
