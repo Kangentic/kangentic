@@ -207,8 +207,8 @@ body {
   position: absolute;
   z-index: 2;
   overflow: hidden;
-  border-radius: 4px;
-  background: #ffffff;
+  border-radius: 3px;
+  /* No fill: under a picture shorter than its board, the board shows, not a blank strip. */
   pointer-events: none;
 }
 

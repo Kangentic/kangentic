@@ -619,8 +619,9 @@ function showPicture(value: unknown): void {
     if (request !== pictureRequest) return;
     picture ??= document.createElement('div');
     picture.className = 'board-picture';
-    picture.style.left = entry.element.style.left;
-    picture.style.top = `${(Number.parseFloat(entry.element.style.top) || 0) + BOARD_HEADER_HEIGHT}px`;
+    // On the page inside the board's one-pixel border.
+    picture.style.left = `${(Number.parseFloat(entry.element.style.left) || 0) + 1}px`;
+    picture.style.top = `${(Number.parseFloat(entry.element.style.top) || 0) + BOARD_HEADER_HEIGHT + 1}px`;
     picture.style.width = `${entry.board.width}px`;
     picture.style.height = `${entry.growth.height}px`;
     // Swapped once it can be painted, so no step shows an empty board.
@@ -1308,7 +1309,12 @@ if (standaloneVersion !== null) {
       placeStill();
       entry.frame.addEventListener('load', () => {
         // The page's own images, fonts and first video frame come just after its load.
-        window.setTimeout(() => { document.documentElement.dataset.still = 'ready'; }, STILL_SETTLE_MS);
+        window.setTimeout(() => {
+          const entry = mounted[0];
+          // How tall the board is drawn here, so the picture can take all of it.
+          if (entry) document.documentElement.dataset.stillHeight = String(Math.ceil(entry.growth.height * canvas.clientWidth / entry.board.width));
+          document.documentElement.dataset.still = 'ready';
+        }, STILL_SETTLE_MS);
       }, { once: true });
     });
   }

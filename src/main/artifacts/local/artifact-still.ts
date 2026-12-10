@@ -3,6 +3,7 @@
  * drawn once per save in a page nobody sees and kept in memory. Nothing is
  * written to disk, so a remote project's pictures need nothing on its host.
  */
+import type { WebContents } from 'electron';
 import { withArtifactStillPage } from '../../browser/browser-lane-manager';
 import { latestVersion, versionRevision } from '../../../shared/artifacts/local-artifacts';
 import type { LocalArtifact } from '../../../shared/types';
@@ -10,6 +11,11 @@ import type { LocalArtifact } from '../../../shared/types';
 /** Wide enough that a page lays out as it does on a desktop. */
 const PAGE_WIDTH = 1280;
 const PAGE_HEIGHT = 700;
+/** The most of a tall board a picture holds, so one long page does not cost a huge one. */
+const MAX_PAGE_HEIGHT = 4000;
+/** How long the page may take to lay out again at its board's height. */
+const RESIZE_TIMEOUT_MS = 1_000;
+const RESIZE_POLL_MS = 30;
 /** Twice the widest card, so a picture stays sharp on a high-density screen. */
 const STILL_WIDTH = 524;
 const STILL_JPEG_QUALITY = 82;
@@ -37,8 +43,25 @@ function drawnVersion(artifact: LocalArtifact, asked: number | 'original' | unde
   return { query: { v: 'original' }, savedAt: original.savedAt };
 }
 
+/**
+ * Make the page as tall as its first board. The Timeline lays a picture over the
+ * board while its slider moves, so one cut short would leave the rest uncovered.
+ */
+async function showWholeBoard(guest: WebContents, resize: (width: number, height: number) => void): Promise<void> {
+  const reported: unknown = await guest.executeJavaScript('Number(document.documentElement.dataset.stillHeight)');
+  if (typeof reported !== 'number' || !Number.isFinite(reported) || reported <= PAGE_HEIGHT) return;
+  const height = Math.min(MAX_PAGE_HEIGHT, Math.ceil(reported));
+  resize(PAGE_WIDTH, height);
+  const deadline = Date.now() + RESIZE_TIMEOUT_MS;
+  while (Date.now() < deadline && await guest.executeJavaScript('window.innerHeight') !== height) {
+    await new Promise((resolve) => setTimeout(resolve, RESIZE_POLL_MS));
+  }
+  // Drawn at the new height. The timer ends it on a page that draws no frame.
+  await guest.executeJavaScript('new Promise((drawn) => { setTimeout(() => drawn(true), 500); requestAnimationFrame(() => requestAnimationFrame(() => drawn(true))); })');
+}
+
 async function draw(url: string): Promise<string | null> {
-  return withArtifactStillPage({ url, width: PAGE_WIDTH, height: PAGE_HEIGHT }, async (guest) => {
+  return withArtifactStillPage({ url, width: PAGE_WIDTH, height: PAGE_HEIGHT }, async (guest, resize) => {
     const deadline = Date.now() + READY_TIMEOUT_MS;
     for (;;) {
       const state: unknown = await guest.executeJavaScript('document.documentElement.dataset.still ?? ""');
@@ -46,6 +69,7 @@ async function draw(url: string): Promise<string | null> {
       if (state === 'failed' || Date.now() > deadline) return null;
       await new Promise((resolve) => setTimeout(resolve, READY_POLL_MS));
     }
+    await showWholeBoard(guest, resize);
     const image = await guest.capturePage();
     if (image.isEmpty()) return null;
     const still = image.resize({ width: STILL_WIDTH, quality: 'good' });
