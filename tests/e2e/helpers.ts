@@ -230,14 +230,15 @@ export async function launchApp(options?: {
   // Also record the running version as already told about. Without this the
   // marker merges in as '' from DEFAULT_CONFIG, which does not match
   // app.getVersion(), and the app opens on the Updates page, over the board. A test
-  // fixture is an ESTABLISHED install, not a user who just upgraded. Read from
-  // package.json so it tracks the version the launched app actually reports.
+  // fixture is an ESTABLISHED install, not a user who just upgraded. The app is
+  // launched from a bare entry file with no package.json beside it, so
+  // app.getVersion() reports Electron's own version, and that is what is seeded.
   // The display language is pinned to English through config, and the
   // first-launch language suggestion marked answered, so the text assertions never
   // depend on the machine's OS language. A test that pre-writes either keeps it.
   const configPath = path.join(dataDir, 'config.json');
   const appVersion = JSON.parse(
-    fs.readFileSync(path.join(__dirname, '..', '..', 'package.json'), 'utf-8'),
+    fs.readFileSync(require.resolve('electron/package.json'), 'utf-8'),
   ).version as string;
   const notificationDefaults = {
     desktop: { onAgentIdle: false, onAgentCrash: false, onPlanComplete: false },
