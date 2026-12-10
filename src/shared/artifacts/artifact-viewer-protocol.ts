@@ -5,10 +5,8 @@
  * `__kngViewer.next()`. Types only: the viewer page (src/artifact-viewer/) and
  * the renderer both import it.
  *
- * The renderer calls `show` today. `getView`, `setView`, `reset`, `zoomBy` and
- * `setLive` are the view controls of signed-off design item 38 (the canvas
- * toolbar), kept with the page so that toolbar wires to a command set that
- * already works. tests/ui/artifact-viewer-page.spec.ts runs all but `setLive`.
+ * `getView`, `setView` and `zoomBy` have no control in the view yet;
+ * tests/ui/artifact-viewer-page.spec.ts runs them.
  */
 import type { LocalArtifactKind } from '../types';
 
@@ -28,6 +26,20 @@ export interface ViewerLabels {
   play: string;
   live: string;
   recommended: string;
+  /** The title over the Original while v1 draws itself beside it. */
+  original: string;
+}
+
+/** Room the view's own floating controls take, so a board opens and stops clear of them. */
+export interface ViewerInsets {
+  top: number;
+  bottom: number;
+}
+
+/** The app theme's colors the page cannot read for itself. */
+export interface ViewerThemeColors {
+  background: string;
+  dot: string;
 }
 
 export interface ViewerShowRequest {
@@ -41,6 +53,9 @@ export interface ViewerShowRequest {
   pdf?: string;
   /** The version's revision (`versionRevision`), so a version its build replaced loads fresh. */
   revision?: string;
+  /** Draw the Original, faded and unmarked, to the right of the boards (#1370 [33]). */
+  beside?: 'original';
+  insets?: ViewerInsets;
 }
 
 /** A PDF file name the viewer may frame without a sandbox: one file in its folder, ending in `.pdf`. */
@@ -73,18 +88,35 @@ export interface ViewerRect {
 }
 
 /**
- * One numbered mark the viewer draws on a board (#1370 [17]): an element a
- * click picked (its box), or what a drag drew (its strokes). The renderer owns
- * the marks and hands them over whole on every change.
+ * One numbered mark the viewer draws on a board (#1370 [17]): the elements
+ * clicks picked (their boxes), what drags drew (their strokes), or both. The
+ * renderer owns the marks and hands them over whole on every change.
  */
 export interface ViewerMark {
   /** The note's number, drawn on its badge. */
   number: number;
   board: number;
-  rect?: ViewerRect;
+  rects?: ViewerRect[];
   strokes?: ViewerPoint[][];
   /** The mark made since the last note, waiting for the note that takes it. */
   pending?: boolean;
+}
+
+/** Where a drawn mark is in the page now, so the renderer can put its note field beside it. */
+export interface ViewerMarkPlace {
+  number: number;
+  pending: boolean;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** Every drawn mark's place, in the page's CSS pixels, and the page's size in them. */
+export interface ViewerMarkPlaces {
+  width: number;
+  height: number;
+  marks: ViewerMarkPlace[];
 }
 
 /** The most strokes and points one mark keeps: a scribble is never a megabyte of JSON. */
@@ -100,6 +132,10 @@ export type ViewerEvent =
   | { type: 'back' }
   | { type: 'failed'; version: ViewerVersionRef | null; reason: ViewerShowFailure; detail: string | null }
   | { type: 'view'; x: number; y: number; zoom: number }
+  /** A pan, a zoom or a glide began. A `view` follows once it rests. */
+  | { type: 'moving' }
+  /** A note's mark was clicked. */
+  | { type: 'mark'; number: number }
   /** A board was made live (its page takes the pointer), or `null` when none is. */
   | { type: 'live'; board: number | null }
   /** A drag on a still board drew this stroke. */
@@ -121,9 +157,10 @@ export interface ViewerCommands {
   reset(): void;
   zoomBy(factor: number): void;
   setLive(board: number | null): void;
-  setTheme(theme: ViewerTheme): void;
+  setTheme(theme: ViewerTheme, colors?: ViewerThemeColors): void;
   /** Draw these marks, replacing the last set. */
   setMarks(marks: ViewerMark[]): void;
+  markPlaces(): ViewerMarkPlaces;
   /** Move the canvas to the mark with this number and make it pop. False when no such mark is drawn. */
   glideTo(number: number, reduceMotion: boolean): boolean;
 }

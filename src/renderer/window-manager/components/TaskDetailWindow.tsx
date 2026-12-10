@@ -27,7 +27,6 @@ import { HeaderActionButton } from '../../components/HeaderActionButton';
 import { Tooltip } from '../../components/Tooltip';
 import { TaskWorkflowPanel } from '../../components/workflows/TaskWorkflowPanel';
 import { ArtifactsView } from '../../components/artifacts/view/ArtifactsView';
-import { requestArtifactsFocus } from '../../components/artifacts/artifacts-focus';
 import { scheduleWindowTerminalResize } from '../terminal/resize-coalescer';
 import { runTerminalLayoutChange, terminalLayoutScopeOf } from '../../utils/terminal-layout-transition';
 import { useSessionStore } from '../../stores/session-store';
@@ -1261,7 +1260,6 @@ export function TaskDetailWindow({
               showing={!dormant}
               layout="full"
               onLayoutChange={(layout) => setArtifactsViewMode(task.id, layout)}
-              onEditLinks={() => { requestArtifactsFocus(task.id); setIsEditing(true); }}
             />
           )}
         </div>
@@ -1274,7 +1272,6 @@ export function TaskDetailWindow({
               showing={!dormant}
               layout="split"
               onLayoutChange={(layout) => setArtifactsViewMode(task.id, layout)}
-              onEditLinks={() => { requestArtifactsFocus(task.id); setIsEditing(true); }}
             />
           </div>
         )}

@@ -1039,13 +1039,13 @@ export interface ArtifactNoteInput {
 
 /**
  * What the Artifacts view sends an agent. The text an agent reads is built in
- * main, in English: `notes` asks for the next version, `edit` for v1 from the
- * Original, and `new-canvas` for a first canvas.
+ * main, in English: `notes` asks for the next version, and `edit` for v1 from
+ * the Original.
  */
 export interface ArtifactSendInput {
-  kind: 'notes' | 'edit' | 'new-canvas';
-  /** The artifact the message is about. Null only for `new-canvas`. */
-  artifactId: string | null;
+  kind: 'notes' | 'edit';
+  /** The artifact the message is about. */
+  artifactId: string;
   /** The version the notes were written on. */
   version: number | 'original' | null;
   notes: ArtifactNoteInput[];
@@ -10840,7 +10840,11 @@ export interface ElectronAPI {
     /** Delete every version older than `version`. The Original stays. */
     deletePreviousVersions: (taskId: string, artifactId: string, version: number, projectId: string) => Promise<void>;
     delete: (taskId: string, artifactId: string, projectId: string) => Promise<void>;
-    /** Send notes, an Edit, or a New canvas ask to the agent that works on the task's artifacts. */
+    /** A new canvas with one blank board to sketch on. Returns its artifact, at v1. */
+    newCanvas: (taskId: string, projectId: string) => Promise<LocalArtifact>;
+    /** A picture of what the artifact shows now, as a data URL, or null for a kind with nothing to draw. */
+    still: (taskId: string, artifactId: string, projectId: string) => Promise<string | null>;
+    /** Send notes or an Edit to the agent that works on the task's artifacts. */
     send: (taskId: string, input: ArtifactSendInput, projectId: string) => Promise<ArtifactSendResult>;
     /** A dropped image, PDF or HTML page becomes a new artifact's Original. */
     importFile: (taskId: string, input: ArtifactImportFileInput, projectId: string) => Promise<LocalArtifact>;

@@ -2,6 +2,7 @@ import { BrowserWindow, screen, type WebContents } from 'electron';
 import { randomUUID } from 'node:crypto';
 import { browserPaneRegistry } from './browser-pane-registry';
 import { browserPartitionForOwner } from '../../shared/browser/browser-partition';
+import { ARTIFACT_VIEWER_PARTITION } from '../../shared/artifacts/artifact-viewer-protocol';
 import { syncJarFromIdentity } from './jar-seeder';
 import { applyBrowserUserAgent } from './browser-user-agent';
 import { installEmbeddedBrowserSessionPolicy } from './guest-session-policy';
@@ -644,7 +645,49 @@ export async function withSnapshotPage<T>(
   }
 }
 
-/** Snapshot pages in flight, destroyed with the lanes. */
+/**
+ * A one-shot offscreen page for an Artifacts card's picture (#1370): the viewer
+ * page on the loopback artifact server, in the viewer's own partition. Not a
+ * lane, for the reasons `withSnapshotPage` gives, and simpler than a snapshot:
+ * it loads only Kangentic's page, so there is no jar to seed.
+ */
+export async function withArtifactStillPage<T>(
+  input: { url: string; width: number; height: number },
+  work: (guest: WebContents) => Promise<T>,
+): Promise<T> {
+  const sweepGenerationAtEntry = laneSweepGeneration;
+  const window = new BrowserWindow({
+    show: false,
+    useContentSize: true,
+    width: input.width,
+    height: input.height,
+    webPreferences: {
+      offscreen: { deviceScaleFactor: 1 },
+      partition: ARTIFACT_VIEWER_PARTITION,
+      nodeIntegration: false,
+      contextIsolation: true,
+      sandbox: true,
+    },
+  });
+  snapshotWindows.add(window);
+  const guest = window.webContents;
+  markBrowserGuestWebContents(guest.id);
+  installEmbeddedBrowserSessionPolicy(guest.session);
+  // An artifact's page may play sound or open a window; a picture of it does neither.
+  guest.setAudioMuted(true);
+  guest.setWindowOpenHandler(() => ({ action: 'deny' }));
+  guest.setFrameRate(LANE_FRAME_RATE);
+  try {
+    await loadLaneUrl(guest, input.url);
+    if (window.isDestroyed() || sweepGenerationAtEntry !== laneSweepGeneration) throw new RefusalError('Kangentic is closing its windows. Try again.');
+    return await work(guest);
+  } finally {
+    snapshotWindows.delete(window);
+    if (!window.isDestroyed()) window.destroy();
+  }
+}
+
+/** Snapshot and still pages in flight, destroyed with the lanes. */
 const snapshotWindows = new Set<BrowserWindow>();
 
 function destroySnapshotWindows(): void {

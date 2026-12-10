@@ -2,31 +2,38 @@
  * The notes a person writes on one artifact in the Artifacts view (#1370 [6],
  * [17]), as pure data with every edit a function from one state to the next.
  *
- * One mark waits at a time: a click on a board picks an element, a drag draws.
- * Enter turns the text being typed, with that mark, into note N. A note with
- * no mark is about the whole artifact. Send carries every note at once.
+ * One mark waits at a time: a click on a board picks an element, a drag draws,
+ * and every one made on that board before its note is written joins it.
+ * Enter turns the text typed at the mark into note N. A note with no mark is
+ * about the whole artifact. Send carries every note at once.
  *
- * This is not the Browser pane's `annotation-model`: a note here holds one
- * place, a board and either an element or a drawing, which is what the
- * message an agent reads names (`formatNote` in main).
+ * This is not the Browser pane's `annotation-model`: a note here is on one
+ * board, which is what the message an agent reads names (`formatNote` in main).
  */
 
 import { VIEWER_MAX_STROKES, type ViewerMark, type ViewerPoint, type ViewerRect, type ViewerVersionRef } from '../../../../shared/artifacts/artifact-viewer-protocol';
-import { strokesBox } from '../../../../shared/artifacts/artifact-marks';
+import { boxAround, strokesBox } from '../../../../shared/artifacts/artifact-marks';
 import type { ArtifactNoteInput } from '../../../../shared/types';
 
 /** The most notes one Send carries, as main keeps (`artifact-delivery.ts`). */
 export const MAX_VIEW_NOTES = 50;
 
-/** Where a note points: one board, and an element there or a drawing on it. */
+/** The most elements one mark holds. */
+export const MAX_MARK_PICKS = 12;
+
+/** An element a click picked. */
+export interface ArtifactNotePick {
+  rect: ViewerRect;
+  selector: string;
+  elementText?: string;
+}
+
+/** Where a note points: one board, and the elements there or a drawing on it. */
 export interface ArtifactNoteMark {
   board: number;
   boardTitle: string;
-  /** The picked element's box. A drawing's box is read from its strokes. */
-  rect?: ViewerRect;
+  picks?: ArtifactNotePick[];
   strokes?: ViewerPoint[][];
-  selector?: string;
-  elementText?: string;
 }
 
 export interface ArtifactViewNote {
@@ -46,36 +53,36 @@ export interface ArtifactNotesDraft {
 export const EMPTY_NOTES_DRAFT: ArtifactNotesDraft = { notes: [], pending: null };
 
 /**
- * A stroke on the board of a waiting drawing joins it, so an arrow drawn in
- * two strokes is one mark. Any other stroke starts a new waiting drawing.
+ * A stroke on the waiting mark's board joins it, so an arrow drawn in two
+ * strokes is one mark. A stroke on another board starts a new one.
  */
 export function addStroke(draft: ArtifactNotesDraft, board: number, boardTitle: string, points: ViewerPoint[]): ArtifactNotesDraft {
   if (points.length === 0) return draft;
   const pending = draft.pending;
-  if (pending && pending.board === board && pending.strokes) {
-    if (pending.strokes.length >= VIEWER_MAX_STROKES) return draft;
-    return { ...draft, pending: { ...pending, strokes: [...pending.strokes, points] } };
+  if (pending && pending.board === board) {
+    const strokes = pending.strokes ?? [];
+    if (strokes.length >= VIEWER_MAX_STROKES) return draft;
+    return { ...draft, pending: { ...pending, strokes: [...strokes, points] } };
   }
   return { ...draft, pending: { board, boardTitle, strokes: [points] } };
 }
 
-/** A picked element becomes the waiting mark, in place of any other. */
+/** A picked element joins the waiting mark on its board, or starts a new one. */
 export function pickElement(
   draft: ArtifactNotesDraft,
   board: number,
   boardTitle: string,
   element: { selector: string; text: string; rect: ViewerRect },
 ): ArtifactNotesDraft {
-  return {
-    ...draft,
-    pending: {
-      board,
-      boardTitle,
-      rect: element.rect,
-      selector: element.selector,
-      ...(element.text ? { elementText: element.text } : {}),
-    },
-  };
+  const pick: ArtifactNotePick = { rect: element.rect, selector: element.selector, ...(element.text ? { elementText: element.text } : {}) };
+  const pending = draft.pending;
+  if (pending && pending.board === board) {
+    // The same element clicked twice is one pick.
+    const picks = (pending.picks ?? []).filter((entry) => entry.selector !== pick.selector);
+    if (picks.length >= MAX_MARK_PICKS) return draft;
+    return { ...draft, pending: { ...pending, picks: [...picks, pick] } };
+  }
+  return { ...draft, pending: { board, boardTitle, picks: [pick] } };
 }
 
 export function clearPending(draft: ArtifactNotesDraft): ArtifactNotesDraft {
@@ -96,6 +103,13 @@ export function addNote(draft: ArtifactNotesDraft, text: string, version: Viewer
   };
 }
 
+/** A note's text rewritten. Blank text leaves it as it was. */
+export function updateNote(draft: ArtifactNotesDraft, noteId: string, text: string): ArtifactNotesDraft {
+  const trimmed = text.trim();
+  if (trimmed === '') return draft;
+  return { ...draft, notes: draft.notes.map((note) => (note.id === noteId ? { ...note, text: trimmed } : note)) };
+}
+
 /** A note taken off the list. The notes after it are numbered one lower. */
 export function removeNote(draft: ArtifactNotesDraft, noteId: string): ArtifactNotesDraft {
   const notes = draft.notes.filter((note) => note.id !== noteId);
@@ -108,7 +122,15 @@ export function canSend(draft: ArtifactNotesDraft, text: string): boolean {
 }
 
 function markRect(mark: ArtifactNoteMark): ViewerRect | null {
-  return mark.rect ?? (mark.strokes ? strokesBox(mark.strokes) : null);
+  const drawing = mark.strokes ? strokesBox(mark.strokes) : null;
+  return boxAround([...(mark.picks ?? []).map((pick) => pick.rect), ...(drawing ? [drawing] : [])]);
+}
+
+function drawnParts(mark: ArtifactNoteMark): Pick<ViewerMark, 'rects' | 'strokes'> {
+  return {
+    ...(mark.picks ? { rects: mark.picks.map((pick) => pick.rect) } : {}),
+    ...(mark.strokes ? { strokes: mark.strokes } : {}),
+  };
 }
 
 /**
@@ -123,7 +145,7 @@ export function viewerMarks(draft: ArtifactNotesDraft, shown: ViewerVersionRef):
     marks.push({
       number: index + 1,
       board: note.mark.board,
-      ...(note.mark.strokes ? { strokes: note.mark.strokes } : note.mark.rect ? { rect: note.mark.rect } : {}),
+      ...drawnParts(note.mark),
     });
   });
   const pending = draft.pending;
@@ -132,7 +154,7 @@ export function viewerMarks(draft: ArtifactNotesDraft, shown: ViewerVersionRef):
       number: draft.notes.length + 1,
       board: pending.board,
       pending: true,
-      ...(pending.strokes ? { strokes: pending.strokes } : pending.rect ? { rect: pending.rect } : {}),
+      ...drawnParts(pending),
     });
   }
   return marks;
@@ -145,13 +167,16 @@ export function notesToSend(draft: ArtifactNotesDraft): ArtifactNoteInput[] {
   return draft.notes.map((note, index) => {
     const mark = note.mark;
     const rect = mark ? markRect(mark) : null;
+    // Several elements are one CSS selector list, and their texts one line.
+    const selector = mark?.picks?.map((pick) => pick.selector).join(', ');
+    const elementText = mark?.picks?.map((pick) => pick.elementText).filter(Boolean).join('; ');
     return {
       number: index + 1,
       text: note.text,
       board: mark ? mark.board : null,
       ...(mark ? { boardTitle: mark.boardTitle } : {}),
-      ...(mark?.selector ? { selector: mark.selector } : {}),
-      ...(mark?.elementText ? { elementText: mark.elementText } : {}),
+      ...(selector ? { selector } : {}),
+      ...(elementText ? { elementText } : {}),
       ...(rect ? { rect } : {}),
       ...(note.version !== messageVersion ? { version: note.version } : {}),
     };
@@ -186,20 +211,31 @@ function readStrokes(value: unknown): ViewerPoint[][] | undefined {
   return strokes.length > 0 ? strokes : undefined;
 }
 
+function readPicks(value: unknown): ArtifactNotePick[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const picks: ArtifactNotePick[] = [];
+  for (const entry of value.slice(0, MAX_MARK_PICKS)) {
+    if (typeof entry !== 'object' || entry === null) continue;
+    const pick = entry as Record<string, unknown>;
+    const rect = readRect(pick.rect);
+    if (!rect || typeof pick.selector !== 'string') continue;
+    picks.push({ rect, selector: pick.selector, ...(typeof pick.elementText === 'string' ? { elementText: pick.elementText } : {}) });
+  }
+  return picks.length > 0 ? picks : undefined;
+}
+
 function readMark(value: unknown): ArtifactNoteMark | null {
   if (typeof value !== 'object' || value === null) return null;
   const mark = value as Record<string, unknown>;
   if (typeof mark.board !== 'number' || !Number.isInteger(mark.board) || mark.board < 0) return null;
-  const rect = readRect(mark.rect);
+  const picks = readPicks(mark.picks);
   const strokes = readStrokes(mark.strokes);
-  if (!rect && !strokes) return null;
+  if (!picks && !strokes) return null;
   return {
     board: mark.board,
     boardTitle: typeof mark.boardTitle === 'string' ? mark.boardTitle : '',
-    ...(rect ? { rect } : {}),
+    ...(picks ? { picks } : {}),
     ...(strokes ? { strokes } : {}),
-    ...(typeof mark.selector === 'string' ? { selector: mark.selector } : {}),
-    ...(typeof mark.elementText === 'string' ? { elementText: mark.elementText } : {}),
   };
 }
 

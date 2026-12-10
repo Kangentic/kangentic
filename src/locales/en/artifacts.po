@@ -11,17 +11,21 @@ msgstr ""
 msgid "{count, plural, one {# artifact} other {# artifacts}}"
 msgstr "{count, plural, one {# artifact} other {# artifacts}}"
 
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 msgid "{sent} of {total} sent to the host"
 msgstr "{sent} of {total} sent to the host"
 
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 msgid "A file not saved on this computer can be at most {limit}. Save it, then drop it from its folder."
 msgstr "A file not saved on this computer can be at most {limit}. Save it, then drop it from its folder."
 
 #: src/renderer/components/artifacts/ArtifactsField.tsx
 msgid "A task keeps at most {limit} artifacts. Remove one to add another."
 msgstr "A task keeps at most {limit} artifacts. Remove one to add another."
+
+#: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
+msgid "Add a message, or just send the notes"
+msgstr "Add a message, or just send the notes"
 
 #: src/renderer/components/artifacts/ArtifactsField.tsx
 msgid "Add an artifact link"
@@ -31,9 +35,17 @@ msgstr "Add an artifact link"
 msgid "Add artifact"
 msgstr "Add artifact"
 
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
-msgid "Agents save pages and canvases here with {SAVE_TOOL_NAME}."
-msgstr "Agents save pages and canvases here with {SAVE_TOOL_NAME}."
+#: src/renderer/components/artifacts/view/MarkNoteField.tsx
+msgid "Add note {number} to the list"
+msgstr "Add note {number} to the list"
+
+#: src/renderer/components/artifacts/view/MarkNoteField.tsx
+msgid "Add to the list"
+msgstr "Add to the list"
+
+#: src/renderer/components/artifacts/view/ArtifactCard.tsx
+msgid "Added {age}"
+msgstr "Added {age}"
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 msgid "All artifacts"
@@ -45,13 +57,16 @@ msgstr "Artifact name"
 
 #: src/renderer/components/artifacts/ArtifactsChip.tsx
 #: src/renderer/components/artifacts/ArtifactsField.tsx
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
 msgid "Artifacts"
 msgstr "Artifacts"
 
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 msgid "Artifacts stay in this project"
 msgstr "Artifacts stay in this project"
+
+#: src/renderer/components/artifacts/view/ArtifactCard.tsx
+msgid "Audio"
+msgstr "Audio"
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 msgid "Back to all artifacts"
@@ -61,10 +76,6 @@ msgstr "Back to all artifacts"
 msgid "Back to the saved copy"
 msgstr "Back to the saved copy"
 
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
-msgid "Bring in"
-msgstr "Bring in"
-
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 msgid "Bring your own."
 msgstr "Bring your own."
@@ -73,15 +84,11 @@ msgstr "Bring your own."
 msgid "Building v{building}"
 msgstr "Building v{building}"
 
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 msgid "Cancel"
 msgstr "Cancel"
 
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
-msgid "Couldn't ask for a canvas"
-msgstr "Couldn't ask for a canvas"
-
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 msgid "Couldn't bring it in"
 msgstr "Couldn't bring it in"
 
@@ -89,7 +96,7 @@ msgstr "Couldn't bring it in"
 msgid "Couldn't delete"
 msgstr "Couldn't delete"
 
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 msgid "Couldn't list this task's artifacts."
 msgstr "Couldn't list this task's artifacts."
 
@@ -97,6 +104,11 @@ msgstr "Couldn't list this task's artifacts."
 msgid "Couldn't load this artifact."
 msgstr "Couldn't load this artifact."
 
+#: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
+msgid "Couldn't make a canvas"
+msgstr "Couldn't make a canvas"
+
+#: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 msgid "Couldn't open the artifact"
 msgstr "Couldn't open the artifact"
@@ -158,17 +170,13 @@ msgstr "Design agent"
 msgid "Double-click it to try it live."
 msgstr "Double-click it to try it live."
 
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
-msgid "Drawing a canvas"
-msgstr "Drawing a canvas"
-
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 msgid "Drop a file or a link, then press Edit."
 msgstr "Drop a file or a link, then press Edit."
 
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
-msgid "Drop any file"
-msgstr "Drop any file"
+#: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
+msgid "Drop any file here"
+msgstr "Drop any file here"
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 msgid "Edit"
@@ -177,10 +185,6 @@ msgstr "Edit"
 #: src/renderer/components/artifacts/ArtifactsMenu.tsx
 msgid "Edit artifacts"
 msgstr "Edit artifacts"
-
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
-msgid "Edit links"
-msgstr "Edit links"
 
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 msgid "Every save is kept as its own version."
@@ -202,7 +206,11 @@ msgstr "Held for the next agent"
 msgid "Idle"
 msgstr "Idle"
 
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#: src/renderer/components/artifacts/view/ArtifactCard.tsx
+msgid "Image"
+msgstr "Image"
+
+#: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 msgid "Link to bring in"
 msgstr "Link to bring in"
 
@@ -216,6 +224,10 @@ msgid "Message {designAgentName} about {artifactName}"
 msgstr "Message {designAgentName} about {artifactName}"
 
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
+msgid "Message about {artifactName}"
+msgstr "Message about {artifactName}"
+
+#: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
 msgid "Message the agent about {artifactName}"
 msgstr "Message the agent about {artifactName}"
 
@@ -223,11 +235,11 @@ msgstr "Message the agent about {artifactName}"
 msgid "Needs you"
 msgstr "Needs you"
 
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 msgid "New canvas"
 msgstr "New canvas"
 
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 msgid "No artifacts yet"
 msgstr "No artifacts yet"
 
@@ -235,9 +247,9 @@ msgstr "No artifacts yet"
 msgid "No versions"
 msgstr "No versions"
 
-#: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
-msgid "Note on {artifactName}"
-msgstr "Note on {artifactName}"
+#: src/renderer/components/artifacts/view/MarkNoteField.tsx
+msgid "Note {number}"
+msgstr "Note {number}"
 
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
 msgid "Notes"
@@ -251,18 +263,23 @@ msgstr "Nothing goes on the web unless you ask."
 msgid "Open artifact"
 msgstr "Open artifact"
 
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 msgid "Open here"
 msgstr "Open here"
 
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 #: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
 msgid "Open in default browser"
 msgstr "Open in default browser"
 
+#: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
+msgid "or"
+msgstr "or"
+
+#: src/renderer/components/artifacts/view/ArtifactCard.tsx
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
 #: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
 msgid "Original"
 msgstr "Original"
 
@@ -270,13 +287,13 @@ msgstr "Original"
 msgid "Pan and zoom."
 msgstr "Pan and zoom."
 
+#: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
+msgid "Paste a Figma, claude.ai or any link"
+msgstr "Paste a Figma, claude.ai or any link"
+
 #: src/renderer/components/artifacts/ArtifactsField.tsx
 msgid "Paste a link to add an artifact"
 msgstr "Paste a link to add an artifact"
-
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
-msgid "Paste a page, claude.ai or Figma link"
-msgstr "Paste a page, claude.ai or Figma link"
 
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
 msgid "Play"
@@ -330,19 +347,23 @@ msgstr "Removes v{version} ({bytes}). This can't be undone."
 msgid "Rename artifact"
 msgstr "Rename artifact"
 
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Reset"
+msgstr "Reset"
+
 #: src/renderer/components/artifacts/view/DesignAgentDrawer.tsx
 msgid "Resize the Design agent drawer"
 msgstr "Resize the Design agent drawer"
 
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
-msgid "Send every note"
-msgstr "Send every note"
+msgid "Send all"
+msgstr "Send all"
 
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
 msgid "Send notes to the agent"
 msgstr "Send notes to the agent"
 
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 msgid "Sent to the host"
 msgstr "Sent to the host"
 
@@ -357,6 +378,10 @@ msgstr "Show artifacts"
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 msgid "Terminal"
 msgstr "Terminal"
+
+#: src/renderer/components/artifacts/view/ArtifactCard.tsx
+msgid "Text"
+msgstr "Text"
 
 #: src/renderer/components/artifacts/ArtifactsField.tsx
 msgid "That is not a link. Paste one that starts with http or https."
@@ -390,13 +415,13 @@ msgstr "This task's next agent gets it in its first message."
 msgid "This version's files are gone."
 msgstr "This version's files are gone."
 
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
-msgid "v{copyLatest}"
-msgstr "v{copyLatest}"
+#: src/renderer/components/artifacts/view/ArtifactCard.tsx
+msgid "Updated {age}"
+msgstr "Updated {age}"
 
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
-msgid "v{latest}"
-msgstr "v{latest}"
+#: src/renderer/components/artifacts/view/ArtifactCard.tsx
+msgid "v{version}"
+msgstr "v{version}"
 
 #: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
 msgid "v{versionNumber}"
@@ -405,6 +430,14 @@ msgstr "v{versionNumber}"
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 msgid "Versions."
 msgstr "Versions."
+
+#: src/renderer/components/artifacts/view/ArtifactCard.tsx
+msgid "Video"
+msgstr "Video"
+
+#: src/renderer/components/artifacts/view/MarkNoteField.tsx
+msgid "What should change here?"
+msgstr "What should change here?"
 
 #: src/renderer/components/artifacts/view/DesignAgentDrawer.tsx
 msgid "Working"

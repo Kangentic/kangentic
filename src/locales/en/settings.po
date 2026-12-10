@@ -2983,8 +2983,8 @@ msgid "System"
 msgstr "System"
 
 #: src/renderer/components/settings/settings-registry.ts
-msgid "Takes the Artifacts view's notes. Unset, the task's agent does."
-msgstr "Takes the Artifacts view's notes. Unset, the task's agent does."
+msgid "Takes the Artifacts view's notes instead of the task's agent."
+msgstr "Takes the Artifacts view's notes instead of the task's agent."
 
 #: src/renderer/components/settings/settings-tabs.ts
 msgid "Task"
