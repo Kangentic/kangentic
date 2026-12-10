@@ -53,6 +53,7 @@ import { createSlashCommandVerifier } from './slash-command-verifier';
 import { claudeNamesMissingConversation, claudeNamesStartupScreen, describeClaudeStartupFailure, identifyClaudeUserSetupFailure } from './startup-failure';
 import type { UserSetupMatch } from '../../../../shared/error-reporting/user-configuration-error';
 import { proveClaudeConversationGone, proveClaudeConversationGoneOnHost } from './conversation-gone';
+import { describeClaudeResumeTranscript } from './resume-transcript';
 import { claudeBackgroundSessionOf, claudeConfirmsBackgroundMove, resolveClaudeResumableSessionId, stopClaudeBackgroundSession } from './background-sessions';
 import { configuredModelFromClaudeCommand, buildModelCapabilityFields, humanizeClaudeModelId, toClaudeModelArgument } from './model-display-name';
 import { ClaudeSessionHistoryParser } from './session-history-parser';
@@ -86,6 +87,7 @@ import type {
   ExitSequenceStep,
   StoredCliTarget,
   AgentStartupScreen,
+  ResumeTranscriptFacts,
 } from '../../../../shared/types';
 import { ActivityDetection } from '../../../../shared/types';
 import { peekModelPickerAliasIds, setLateModelScanListener } from './model-picker-probe';
@@ -723,6 +725,10 @@ export class ClaudeAdapter implements AgentAdapter {
     place: SshCliPlace;
   }): Promise<boolean> {
     return proveClaudeConversationGoneOnHost(params);
+  }
+
+  describeResumeTranscript(params: { transcriptPath: string; cwd: string; place: CliPlace | null }): Promise<ResumeTranscriptFacts> {
+    return describeClaudeResumeTranscript(params);
   }
 
   /** `/bg` moves a task's conversation into a background session its terminal does not own: background-sessions.ts. */

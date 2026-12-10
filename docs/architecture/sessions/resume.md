@@ -9,6 +9,8 @@ sources:
   - resource: src/main/transition-engine/expired-recap-sources.ts
   - resource: src/main/agent/shared/expired-conversation-recap.ts
   - resource: src/main/agent/adapters/claude/conversation-gone.ts
+  - resource: src/main/agent/adapters/claude/resume-transcript.ts
+    title: the two report-only facts about a transcript on disk
   - resource: src/main/agent/shared/project-folders.ts
   - resource: src/main/ipc/helpers/pending-conversation-expired.ts
   - resource: src/main/ipc/handlers/session-resume.ts
@@ -326,7 +328,10 @@ decides before the spawn, at both chokepoints (`executeSpawnAgent` and `prepareA
 answers `{ verdict, evidence }`: the verdict is `never-started`, `expired`, or `unknown`, and the
 evidence is a summary of what the check read, in fixed values (`ResumeEvidenceSummary`). A spawn that
 still resumes carries the summary as `resumeEvidence`, and a launch report for it sends the
-`resume_*` tags ([Error reporting](../../telemetry/error-reporting.md)).
+`resume_*` tags ([Error reporting](../../telemetry/error-reporting.md)). For a transcript on disk the
+summary also holds what the adapter says of it (`describeResumeTranscript`): whether it is in the
+folder the CLI's resume from this cwd reads, and whether it holds any message. Both are for the
+report alone. The folder is one Kangentic computes, so it never decides a resume (#255).
 `assessResumeConversation` is the same check returning the verdict alone. It runs AFTER the resume-time id reconcile, so it checks
 the id actually being resumed, and on the board path after the cwd migration too, so it finds a
 migrated file where it now is (startup recovery migrates nothing). Both chokepoints build the

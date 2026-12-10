@@ -619,6 +619,9 @@ in one Sentry org, one triage surface.
   never `error.message`, a runtime error's included: V8 quotes the property it could not read and
   Node's `ERR_INVALID_ARG_*` quotes the value it got, either of which can be a title. Tags are `source`,
   `error_name`, `errno`, `syscall`, `git_cause`, `git_subcommand`, `az_server_code` and the `paste_*` facts when the error carries them, and the chokepoint's own short enums.
+  `errno` and `cause_errno` are the error's code when it is a constant such as `ENOENT`, else its
+  numeric `errno` (`errnoTagOf`), for a system error libuv has no name for. The number is a tag
+  only: the fingerprint, the latch key and the choice to report still read the constant.
   `git_cause` is what a failed git command refused on (below, with the launch report's worktree
   causes), and it is part of the latch key, because every git failure throws from one line.
   `az_server_code` is the Azure DevOps server code (`TF51005`) that refused an az call on the
@@ -939,9 +942,12 @@ in one Sentry org, one triage surface.
     removal-failure reap's own walk threw). The Changes panel: `diff_watch`,
     `changes_commits_in_clone`, `changes_branch_log` and `changes_commit_files`, plus
     `untracked_count` and `untracked_count_worker`: an untracked file whose lines could not be
-    counted, in main and in the line-count worker. The file still lists, with no lines. The
-    worker cannot report, so it relays the failure's class, errno and syscall and main sends the
-    report, once per class and errno. PR reads:
+    counted, in main and in the line-count worker. The file still lists, with no lines. The count
+    does not open a path that is not a regular file (a socket, a FIFO or a device, or a symlink to
+    one), and gives it no lines, as it does on an SSH host. Sentry DESKTOP-79 and DESKTOP-7A read
+    `syscall=open` with no errno, and the best match is macOS refusing to open a unix socket, with a
+    number libuv does not name. The worker cannot report, so it relays the failure's class, errno
+    (numeric too) and syscall and main sends the report, once per class and errno. PR reads:
     `head_read` and `refs_read`. `fetch_outcome_listener` and `auto_fetch_config`. Each carries
     the shared `git_cause`, `exit_code` and `timed_out` when git failed. What is skipped, each
     with its own test: a rename onto a branch that exists or from one that is gone, and a remove
@@ -2181,8 +2187,8 @@ in one Sentry org, one triage surface.
   4271-byte line was typed whole. So an `agent_exited` or `never_started` report on Windows whose
   class is `no_such_file` and whose head is a batch shim (`isWindowsBatchShim`) on this disk (no WSL
   shell, no SSH host, no CLI run on another host through `cliTarget`) reads the shim when it reports (`batchShimReportTagsOf`). `batch_shim` is its give-up word as above, or
-  `resolves` for a shim this would start directly, with `batch_shim_shape`, `batch_shim_ps1`,
-  `shim_target`, `shim_target_kind`, `batch_shim_variable` and `batch_shim_variable_name` as for a
+  `resolves` for a shim this would start directly, with `batch_shim_shape`, `batch_shim_arguments`,
+  `batch_shim_starts`, `batch_shim_lines`, `batch_shim_ps1`, `shim_target`, `shim_target_kind`, `batch_shim_variable` and `batch_shim_variable_name` as for a
   refusal (below). This read expands a shim's `%NAME%` against the environment its launch read it
   against: main's, with the adapter's variables on top (`ManagedSession.adapterEnv`, kept in main and
   never sent), so a `SET` that names a variable only the adapter adds reads `resolves` here too. `target_missing` alone says an
@@ -2276,6 +2282,13 @@ in one Sentry org, one triage surface.
   target that names its drive or share), `env_var_path` (a quoted target under a `%NAME%` other than
   the shim's folder), `unquoted_shim_folder`, `unquoted_program`, `calls_batch` (a `call`, or a
   `.cmd` or `.bat` program), `no_program_line` (no line passes `%*` on) or `other`.
+  A `no_program_line` launcher adds three more (`launcherDetailOf`). `batch_shim_arguments` is how it
+  hands its arguments on: `shift_loop` (a `SHIFT`, whatever else it reads), `numbered` (`%1` to
+  `%9`) or `none`. `batch_shim_starts` is the first of these, in this order, that any of its commands
+  starts: `powershell` (`powershell`, `pwsh` or a `.ps1`), `node` (node, or a `.js`, `.mjs` or `.cjs`),
+  `exe` (a program named with its `.exe`), `other` (another batch file, a bare name or a `%NAME%`) or
+  `none`. `batch_shim_lines` is how many of its lines are not blank (`0`, `1-9`, `10-49`, `50+`).
+  DESKTOP-3Y came back on 0.72.0 as a Codex launcher that was `no_program_line` and nothing more.
   An `absolute_path` wrapper is read further (`absoluteWrapperOutcome`) and keeps that shape on
   whatever word it gives up with. When its target holds no `%`, it adds `shim_target` (`present` or
   `missing`, one `existsSync` of the target it quotes) and `shim_target_kind` (`exe`, `script_js`,
@@ -2317,9 +2330,15 @@ in one Sentry org, one triage surface.
   next report another `batch_shim_ps1` word (`no_program`, `two_starts`). That is the next shape,
   not this fix failing. A
   Post-Worktree Script failure (`WorktreeSetupScriptError`) adds how the script ended, from
-  `spawnWithAbort`'s fields: `script_exit` (its exit code), `script_signal` (a `SIG` name, for a
-  script something else killed) and `timed_out` (`yes`, `no`). Sentry DESKTOP-3D had none and could
-  not tell an exit from a kill: a non-zero exit carried no code either.
+  `spawnWithAbort`'s fields: `script_signal` (a `SIG` name, for a script something else killed),
+  `timed_out` (`yes`, `no`) and `script_exit` (an exit code the script did not choose, such as
+  libuv's negative one for a shell that never started). Sentry DESKTOP-3D had none and could not
+  tell an exit from a kill. On 0.72.0 it answered: the user's script exited 1. So a script that ran
+  and exited non-zero by itself (`isPlainSetupScriptExit`) now counts as `spawn_failed` and sends
+  nothing. A branch switch, which makes a worktree with no start, sends nothing for one either
+  (`isExpectedFailure`). A signal, the timeout, an errno and a Windows status that ended the shell
+  (0xC0000000 to 0xCFFFFFFF, such as a closed console) are still reported, since each can be
+  Kangentic's.
 
   A report on a resuming session adds what the resume check read before it
   (`assessResumeConversationWithEvidence`, `src/main/transition-engine/resume-conversation-guard.ts`),
@@ -2328,7 +2347,14 @@ in one Sentry org, one triage surface.
   lineage showed a turn. `resume_agent_report` (`status`, `session_start`, `none`) is the
   agent-written report the check read first. `resume_transcript` (`on_disk`, `missing`,
   `not_reported`, `unknown`) is a stat of the transcript the agent reported, or else the newest
-  one a record kept. `unknown` there is a stat that failed with anything but ENOENT. `resume_cwd`
+  one a record kept. `unknown` there is a stat that failed with anything but ENOENT. An `on_disk`
+  transcript adds two facts where the agent's adapter reads them (`describeResumeTranscript`, Claude
+  today). `resume_transcript_folder` (`cwd`, `other`, `unknown`) is whether it is in the folder the
+  CLI's own resume from the spawn's cwd reads, by that folder's name, so another account's home does
+  not read as `other`. `resume_transcript_messages` (`yes`, `no`, `unknown`) is whether it holds a
+  message, from its first 64 KB, where `no` needs the whole file read. Sentry DESKTOP-7D was refused
+  with its transcript on disk and every other tag saying the resume should have worked. Neither
+  fact decides the resume, and an SSH host's transcript has neither. `resume_cwd`
   (`same`, `moved`, `unknown`) is whether the spawn runs in the cwd the conversation last ran in.
   `resume_account` (`same`, `changed`, `none`, from `resumeAccountMatch` in
   `src/main/accounts/account-service.ts`) is whether the spawn runs on the account the
@@ -2387,7 +2413,7 @@ in one Sentry org, one triage surface.
   `worktree_invalid_branch_name`, `worktree_ref_lock`, `worktree_not_a_repository`,
   `worktree_permission`, `worktree_no_space`, or `worktree_other`. Three come from a type instead:
   `stale_directory` (a folder that would not clear), `worktree_setup_script` (the Post-Worktree
-  Script failed, `WorktreeSetupScriptError`) and `project_folder_missing`. That last one is a
+  Script failed, `WorktreeSetupScriptError`, reported unless it exited non-zero by itself) and `project_folder_missing`. That last one is a
   project folder that was moved, deleted or is on a drive that is not connected
   (`ProjectFolderMissingError`, Sentry DESKTOP-4N). It is a `UserConfigurationError`, so it counts
   `spawn_failed` with that reason and sends no event. A local project only: a host project's folder

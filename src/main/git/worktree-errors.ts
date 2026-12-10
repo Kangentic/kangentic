@@ -112,6 +112,8 @@ export class WorktreeSetupScriptError extends Error {
   readonly exitCode?: number;
   readonly signal?: string;
   readonly timedOut?: boolean;
+  /** The script ran and exited non-zero by itself. `isExpectedFailure` reads this by shape. */
+  readonly plainExit: boolean;
 
   constructor(message: string, options?: ErrorOptions) {
     super(message, options);
@@ -122,7 +124,37 @@ export class WorktreeSetupScriptError extends Error {
     if (typeof cause?.exitCode === 'number') this.exitCode = cause.exitCode;
     if (typeof cause?.signal === 'string') this.signal = cause.signal;
     if (typeof cause?.timedOut === 'boolean') this.timedOut = cause.timedOut;
+    this.plainExit = isChosenExitCode(this.exitCode)
+      && this.signal === undefined && this.timedOut !== true && typeof this.code !== 'string';
   }
+}
+
+/**
+ * True for an exit code a script can choose for itself. Not a negative one, which is
+ * libuv's errno for a child it could not start, and not an NTSTATUS error (0xC0000000
+ * to 0xCFFFFFFF): Windows has no signals, so that range is how it says a process was
+ * ended by a closed console (0xC000013A) or never initialised (0xC0000142). `exit -1`
+ * reads as 0xFFFFFFFF there, which is the script's own.
+ */
+function isChosenExitCode(exitCode: number | undefined): boolean {
+  if (exitCode === undefined || !Number.isInteger(exitCode) || exitCode <= 0) return false;
+  return exitCode < 0xC0000000 || exitCode > 0xCFFFFFFF;
+}
+
+function isPlainSetupScriptExitClass(error: unknown): boolean {
+  return error instanceof WorktreeSetupScriptError && error.plainExit;
+}
+
+/**
+ * True for a Post-Worktree Script that ran and exited non-zero by itself, or for a
+ * wrapper of one (one level of `cause`, as `wrapWorktreeSetupError` wraps). The
+ * script is the user's and the card shows what it printed, so that is not a defect
+ * (Sentry DESKTOP-3D). A signal, the timeout, a Windows status that ended it and a
+ * shell that never started are not here, since each can be Kangentic's.
+ */
+export function isPlainSetupScriptExit(error: unknown): boolean {
+  if (isPlainSetupScriptExitClass(error)) return true;
+  return isPlainSetupScriptExitClass((error as { cause?: unknown } | null | undefined)?.cause);
 }
 
 /** git's words when the branch sits in another worktree. */

@@ -213,7 +213,8 @@ a batch file does not read a line the way a prompt does:
   a `.ps1` the shim does not hand to one PowerShell this can start, a chain past the bound, a
   Node script or `.ps1` whose chain sets `NODE_PATH`, or a wrapper refused above. An agent's start is refused before its PTY (`launchRefusal`, `AgentBatchShimUnresolvedError`) with the card reason a command too
   long for its shell gets, and the report names why the shim gave up (`batch_shim`, for one
-  that did not parse `batch_shim_shape`, what its program line looked like, for a `.ps1`
+  that did not parse `batch_shim_shape`, what its program line looked like, for one with no
+  program line `batch_shim_arguments`, `batch_shim_starts` and `batch_shim_lines`, for a `.ps1`
   target `batch_shim_ps1`, which refusal it was, for a wrapper `shim_target` and
   `shim_target_kind`, whether its target is on disk and what kind of file it is, and for a `SET`
   it could not carry `batch_shim_variable` and `batch_shim_variable_name`). Sentry
@@ -383,8 +384,9 @@ refuses an agent's command that does not fit
 ([A prompt too long for its command line](../architecture/sessions/spawn-flow.md#a-prompt-too-long-for-its-command-line)).
 It asks `launchRefusal`, which also refuses a launch past the typed budget whose `.cmd` shim cannot
 be read past (`AgentBatchShimUnresolvedError`, with the `batch_shim` tag, `batch_shim_shape` for
-one that did not parse or a wrapper that quotes its target in full, `batch_shim_ps1` for a `.ps1`
-target, `shim_target` and `shim_target_kind` for that wrapper, and `batch_shim_variable` and
+one that did not parse or a wrapper that quotes its target in full, `batch_shim_arguments`,
+`batch_shim_starts` and `batch_shim_lines` for one that never passes `%*` on, `batch_shim_ps1` for a
+`.ps1` target, `shim_target` and `shim_target_kind` for that wrapper, and `batch_shim_variable` and
 `batch_shim_variable_name` for a `SET` it could not carry), under any Windows shell.
 A raw command has no such refusal and types the named one instead. A launch within the budget
 reads no shim, so one whose `.cmd` head printed cmd's "cannot find the path" reads it when its

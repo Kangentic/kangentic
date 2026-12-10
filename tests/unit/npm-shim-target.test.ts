@@ -148,7 +148,109 @@ describe('directLaunchOfBatchShim', () => {
     it('says when no line passes the arguments on', () => {
       const content = '@echo off\r\nrem %*\r\n:: %*\r\necho %*\r\necho(%*\r\n@echo off & rem %*\r\n';
       const dependencies = { readFile: () => content, fileExists: () => true };
-      expect(batchShimGiveUpDetailOf(shimPath, dependencies)).toEqual({ gaveUp: 'unparsed', shape: 'no_program_line' });
+      expect(batchShimGiveUpDetailOf(shimPath, dependencies)).toEqual({
+        gaveUp: 'unparsed',
+        shape: 'no_program_line',
+        launcherArguments: 'none',
+        launcherStarts: 'none',
+        launcherLines: '1-9',
+      });
+    });
+
+    // Sentry DESKTOP-3Y recurred on 0.72.0 as a Codex launcher that never writes
+    // `%*`. These say what it does instead, so the reader can be taught it.
+    describe('and what a launcher that never passes %* on does instead', () => {
+      function launcherDetail(...lines: string[]): { launcherArguments?: string; launcherStarts?: string; launcherLines?: string } {
+        const dependencies = { readFile: () => lines.join('\r\n'), fileExists: () => true };
+        const detail = batchShimGiveUpDetailOf(shimPath, dependencies);
+        expect(detail).toMatchObject({ gaveUp: 'unparsed', shape: 'no_program_line' });
+        return { launcherArguments: detail?.launcherArguments, launcherStarts: detail?.launcherStarts, launcherLines: detail?.launcherLines };
+      }
+
+      it.each([
+        ['numbered', 'numbered arguments', ['@echo off', 'codex.exe %1 %2 %3']],
+        ['numbered', 'numbered arguments with their quotes off', ['codex.exe "%~1" "%~2"']],
+        ['numbered', 'numbered arguments kept in a variable', ['set "ARGUMENTS=%1 %2"', 'codex.exe %ARGUMENTS%']],
+        ['shift_loop', 'a shift loop, which reads %1 too', [
+          '@echo off', 'set ARGUMENTS=', ':next', 'if "%~1"=="" goto run', 'set ARGUMENTS=%ARGUMENTS% %1', 'shift', 'goto next', ':run', 'codex.exe %ARGUMENTS%',
+        ]],
+        ['shift_loop', 'a shift after an ampersand', [':next', 'set ARGUMENTS=%ARGUMENTS% %1& shift', 'codex.exe %ARGUMENTS%']],
+        ['none', 'a variable reference that ends in a plain 1', ['codex.exe %VERSION%1']],
+        ['numbered', 'a variable reference, then a numbered argument', ['codex.exe %VERSION% %1']],
+        ['numbered', 'a numbered argument right after a variable reference', ['codex.exe %VERSION%%1']],
+        ['none', 'only the shim\'s own folder', ['node %~dp0cli.js']],
+        ['none', 'a numbered argument it only tests', ['if "%1"=="" echo no arguments', 'codex.exe']],
+        ['none', 'a numbered argument in a comment', ['rem codex.exe %1 %2', ':: shift', 'codex.exe']],
+      ])('arguments %s: %s', (expected, _label, lines) => {
+        expect(launcherDetail(...lines).launcherArguments).toBe(expected);
+      });
+
+      it.each([
+        ['powershell', 'Windows PowerShell with a script', ['powershell.exe -NoProfile -File %~dp0codex.ps1 %1 %2']],
+        ['powershell', 'pwsh by its full path', ['"C:\\Program Files\\PowerShell\\7\\pwsh.exe" -Command codex %1']],
+        ['powershell', 'a .ps1 handed to the PowerShell a variable names', ['set "PS=pwsh"', '"%PS%" -File "C:\\tools\\codex.ps1" %1']],
+        ['powershell', 'PowerShell ahead of the node it also names', ['node --version >nul 2>&1', 'powershell -File codex.ps1 %1']],
+        ['node', 'node with a script', ['@node "C:\\tools\\cli.js" %1 %2']],
+        ['node', 'node in the shim folder', ['%~dp0node.exe %~dp0cli.js %1']],
+        ['node', 'a script handed to what a variable names', ['"%_prog%" "C:\\tools\\cli.mjs" %1']],
+        ['node', 'node in a block, past a condition', ['if exist "C:\\tools\\codex.exe" (', '  set FOUND=1', ') else (', '  node cli.js %1', ')']],
+        ['node', 'node through cmd /c', ['cmd /d /c node cli.js %1']],
+        ['exe', 'a program by its path', ['"C:\\tools\\codex\\codex.exe" %1 %2']],
+        ['exe', 'a program started with a title', ['start "" /b /wait codex.exe %1']],
+        ['exe', 'a program after a one-line condition', ['if "%1"=="" codex.exe']],
+        ['exe', 'a program after a condition with doubled quotes', ['if ""%1""=="""" codex.exe']],
+        ['exe', 'a program after a start with a title and a switch', ['start /b "" codex.exe %1']],
+        ['exe', 'a program by a relative path that begins with a command word', ['path\\to\\codex.exe %1']],
+        ['exe', 'a program named like a command', ['copy.exe %1']],
+        ['node', 'node behind repeated echo-off marks', ['@@node cli.js %1']],
+        ['none', 'a cd with no space before its dots', ['cd..']],
+        ['none', 'an exit with no space before its switch', ['exit/b 1']],
+        ['none', 'a goto with a colon and no space', ['goto:eof']],
+        ['none', 'where.exe looking a program up', ['where.exe codex']],
+        ['none', 'doubled-quote conditions that only jump', ['if ""%1""=="""" goto doneStart', 'if ""%1""==""-flag"" goto next', 'shift', ':doneStart']],
+        ['other', 'another batch file', ['call "%APPDATA%\\npm\\codex.cmd" %1 %2']],
+        ['other', 'a bare name', ['codex %1 %2']],
+        ['none', 'only cmd\'s own commands', ['@echo off', 'setlocal', 'cd /d "%~dp0"', 'set NODE_PATH=C:\\node\\node.exe', 'if exist "C:\\a\\codex.exe" goto done', 'call :done', ':done', 'exit /b 1']],
+        ['none', 'an if and else that start nothing', ['if "%1"=="" (', '  set FOUND=1', ') else (', '  set FOUND=2', ')']],
+        ['none', 'an echo that names a program, and a for that lists one', ['echo Install node.js (v18) first', 'for %%p in (node.exe pwsh.exe) do set FOUND=%%p']],
+      ])('starts %s: %s', (expected, _label, lines) => {
+        expect(launcherDetail(...lines).launcherStarts).toBe(expected);
+      });
+
+      // The shape of the argument loop Apache Ant's ant.bat publishes, in our own words.
+      const antStyleLoop = [
+        '@echo off',
+        'set TOOL_ARGS=',
+        ':collect',
+        'if ""%1""=="""" goto collected',
+        'if ""%1""==""-flag"" goto flagged',
+        ':flagged',
+        'set TOOL_ARGS=%TOOL_ARGS% %1',
+        'shift',
+        'goto collect',
+        ':collected',
+      ];
+
+      it('reads an argument loop of doubled-quote conditions as starting nothing', () => {
+        expect(launcherDetail(...antStyleLoop)).toEqual({ launcherArguments: 'shift_loop', launcherStarts: 'none', launcherLines: '10-49' });
+      });
+
+      it('reads the whole detail of that loop once it runs a program with its variable', () => {
+        const detail = launcherDetail(...antStyleLoop, 'java.exe -jar tool.jar %TOOL_ARGS%');
+        expect(detail).toEqual({ launcherArguments: 'shift_loop', launcherStarts: 'exe', launcherLines: '10-49' });
+      });
+
+      it.each([
+        [0, '0'],
+        [1, '1-9'],
+        [9, '1-9'],
+        [10, '10-49'],
+        [49, '10-49'],
+        [50, '50+'],
+      ])('counts %i lines that are not blank as %s', (lineCount, bucket) => {
+        const lines = Array.from({ length: lineCount }, () => 'rem a line');
+        expect(launcherDetail(...lines, '', '  ').launcherLines).toBe(bucket);
+      });
     });
 
     it('reads a shim with LF line endings and a shim folder in upper case', () => {

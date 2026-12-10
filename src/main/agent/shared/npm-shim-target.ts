@@ -262,6 +262,37 @@ export type BatchShimShape =
   | 'other';
 
 /**
+ * How a launcher that never writes `%*` hands its arguments on, as a fixed word
+ * and never its text. Sent as the `batch_shim_arguments` tag, beside
+ * `batch_shim_starts` and `batch_shim_lines`, so a report says which shape to
+ * support next: Sentry DESKTOP-3Y recurred on 0.72.0 as a Codex launcher that was
+ * `no_program_line` and nothing more.
+ */
+export type BatchShimArguments =
+  /** A `SHIFT`, which walks the arguments one at a time. Wins over `numbered`, since a loop reads `%1` too. */
+  | 'shift_loop'
+  /** `%1` to `%9`, in any spelling (`%~1`). An `IF` that only tests one does not count, and nor does `%~dp0`. */
+  | 'numbered'
+  /** Neither, so the program it starts gets none of them. */
+  | 'none';
+
+/** What such a launcher starts: the first of these, in this order, that any of its commands does. */
+export type BatchShimStarts =
+  /** `powershell`, `pwsh`, or a `.ps1`. */
+  | 'powershell'
+  /** `node`, or a `.js`, `.mjs` or `.cjs`. */
+  | 'node'
+  /** A program named with its `.exe`. */
+  | 'exe'
+  /** Any other program: another batch file, a bare name, a `%NAME%`. */
+  | 'other'
+  /** No program: only cmd's own commands. */
+  | 'none';
+
+/** How many lines of such a launcher are not blank, as a bucket. */
+export type BatchShimLineCount = '0' | '1-9' | '10-49' | '50+';
+
+/**
  * Which of `powerShellLaunchOf`'s refusals a `target_ps1` was, as a fixed word
  * and never the shim's text. Sent as the `batch_shim_ps1` tag, so a report says
  * which shape to support next: Sentry DESKTOP-3Y recurred on 0.64.0 as
@@ -325,7 +356,8 @@ export type BatchShimVariableName = 'path' | 'other';
  * the refusal of a `.ps1`. An `absolute_path` wrapper adds whether the target
  * it quotes is on disk and what kind of file it is, when its path holds no `%`.
  * A give-up for a `SET` that could not be carried adds its shape and whether
- * it sets `PATH`.
+ * it sets `PATH`. A `no_program_line` launcher adds how it passes its arguments,
+ * what it starts and how long it is.
  */
 export interface BatchShimGiveUpDetail {
   gaveUp: BatchShimGiveUp;
@@ -335,6 +367,9 @@ export interface BatchShimGiveUpDetail {
   targetKind?: BatchShimTargetKind;
   variable?: BatchShimVariableShape;
   variableName?: BatchShimVariableName;
+  launcherArguments?: BatchShimArguments;
+  launcherStarts?: BatchShimStarts;
+  launcherLines?: BatchShimLineCount;
 }
 
 type BatchShimOutcome = { launch: BatchShimLaunch } | BatchShimGiveUpDetail;
@@ -827,6 +862,123 @@ export function batchShimShapeOf(content: string): BatchShimShape {
   return programLineOf(content).shape;
 }
 
+/** A handle copied onto another (`2>&1`), whose `&` ends no command. */
+const HANDLE_COPY = /\d?[<>]&\d/g;
+
+/** One word an `IF` tests, with every quoted part of it: `""%1""` is three, two of them empty. */
+const IF_OPERAND = '(?:"[^"]*"|[^\\s"])+';
+
+/**
+ * What can stand ahead of the program in a command: an echo-off `@`, a block's
+ * `DO` or `ELSE`, an `IF` with its condition, a `CALL` of a program, a `START`
+ * with its title and switches in either order, and a `cmd /c`.
+ */
+const COMMAND_LEAD = new RegExp([
+  '^(?:(?:@\\s*)+',
+  '(?:do|else)(?:\\s+|$)',
+  `if\\s+(?:/i\\s+)?(?:not\\s+)?(?:(?:exist|defined|errorlevel|cmdextversion)\\s+${IF_OPERAND}`
+    + `|(?:"[^"]*"|[^\\s"=])+\\s*(?:==|\\s(?:equ|neq|lss|leq|gtr|geq)\\s)\\s*${IF_OPERAND})\\s*`,
+  'call\\s+(?!:)',
+  'start\\s+(?:/\\S+\\s+)*(?:"[^"]*"\\s+)?(?:/\\S+\\s+)*',
+  '(?:cmd(?:\\.exe)?|"?%comspec%"?)\\s+(?:/\\w+(?::\\w+)?\\s+)+"*)',
+].join('|'), 'i');
+
+/**
+ * A command cmd runs itself, or one that only looks something up, so it starts no program worth
+ * naming. A path that only begins with such a word (`path\to\codex.exe`) is a program.
+ */
+const STARTS_NO_PROGRAM = new RegExp(
+  '^(?:assoc|break|call|cd|chcp|chdir|cls|color|copy|date|del|dir|endlocal|erase|exit|for|ftype|goto|if|md|mkdir'
+  + '|mklink|move|path|pause|popd|prompt|pushd|rd|ren|rename|rmdir|set|setlocal|shift|start|time|title|type|ver'
+  + '|verify|vol|where(?:\\.exe)?)(?![\\w-]|\\S*\\.(?:exe|cmd|bat|com|ps1|[cm]?js)(?:\\s|$))|^:',
+  'i',
+);
+
+/** One of a batch file's nine numbered arguments: `%1`, `%~2`, `%~f3`. Never `%~dp0`, and never a `FOR`'s `%%1`. */
+const NUMBERED_ARGUMENT = /(?<!%)%(?:~[a-z$:]*)?[1-9]/i;
+
+/** A `%NAME%`, whose closing `%` is no argument's: `%VERSION%1` ends in a plain `1`. */
+const VARIABLE_REFERENCE = /%[a-z_][^%\s]*%/gi;
+
+/** A command with everything `COMMAND_LEAD` names taken off its front. */
+function withoutCommandLead(command: string): string {
+  let text = command.trim();
+  for (;;) {
+    const shorter = text.replace(COMMAND_LEAD, '').trimStart();
+    if (shorter === text) return text;
+    text = shorter;
+  }
+}
+
+/**
+ * The commands of a batch file that run, each with its lead taken off. Comments,
+ * labels, an `echo` with the parentheses in its text, and the list of a `FOR`
+ * are left out.
+ */
+function runningCommandsOf(lines: string[]): string[] {
+  const commands: string[] = [];
+  let depth = 0;
+  for (const line of lines) {
+    if (LINE_RUNS_NOTHING.test(line)) continue;
+    const split = batchCommandsOf(line.replace(HANDLE_COPY, ''), depth);
+    depth = split.depth;
+    let echoDepth: number | null = null;
+    let forListNext = false;
+    for (const command of split.commands) {
+      const isForList = forListNext;
+      forListNext = false;
+      if (isForList) continue;
+      const isEchoText = echoDepth !== null && /^[()]$/.test(command.after) && command.depth >= echoDepth;
+      if (isEchoText) continue;
+      const text = withoutCommandLead(command.text);
+      const startsNothing = text === '' || NON_PROGRAM_COMMAND.test(text);
+      echoDepth = startsNothing && text !== '' ? command.depth : null;
+      forListNext = command.before === '(' && /^for\s.*\sin$/i.test(text);
+      if (!startsNothing) commands.push(text);
+    }
+  }
+  return commands;
+}
+
+/** What one command starts, as `BatchShimStarts` says it. */
+function programStartedBy(command: string): BatchShimStarts {
+  if (STARTS_NO_PROGRAM.test(command)) return 'none';
+  const words = batchWords(command).map(unquoted);
+  const program = words[0] ?? '';
+  // A program behind a variable is told by the script it is handed.
+  const named = VARIABLE_ROOT.test(program) ? words : [program];
+  if (/(?:^|[\\/]|%~dp0)(?:powershell|pwsh)(?:\.exe)?$/i.test(program) || named.some((word) => /\.ps1$/i.test(word))) return 'powershell';
+  if (/(?:^|[\\/]|%~dp0)node(?:\.exe)?$/i.test(program) || named.some((word) => /\.[cm]?js$/i.test(word))) return 'node';
+  return /\.exe$/i.test(program) ? 'exe' : 'other';
+}
+
+/** The order `BatchShimStarts` is read in: the first of these any command starts. */
+const STARTS_BY_RANK: readonly BatchShimStarts[] = ['powershell', 'node', 'exe', 'other'];
+
+function launcherLineCountOf(lineCount: number): BatchShimLineCount {
+  if (lineCount === 0) return '0';
+  if (lineCount < 10) return '1-9';
+  return lineCount < 50 ? '10-49' : '50+';
+}
+
+/**
+ * What a `no_program_line` launcher does in place of the line it lacks: how it
+ * passes its arguments, what it starts, and how many lines it has. Fixed words
+ * and a bucket, read from its text and never the text itself.
+ */
+function launcherDetailOf(content: string): Pick<BatchShimGiveUpDetail, 'launcherArguments' | 'launcherStarts' | 'launcherLines'> {
+  const lines = batchLinesOf(content).map((line) => line.trim()).filter((line) => line !== '');
+  const commands = runningCommandsOf(lines);
+  const started = new Set(commands.map(programStartedBy));
+  const shifts = commands.some((command) => /^shift(?:\s|$)/i.test(command));
+  const numbered = commands.some((command) => NUMBERED_ARGUMENT.test(command.replace(VARIABLE_REFERENCE, '')));
+  return {
+    launcherArguments: shifts ? 'shift_loop' : numbered ? 'numbered' : 'none',
+    launcherStarts: STARTS_BY_RANK.find((kind) => started.has(kind)) ?? 'none',
+    launcherLines: launcherLineCountOf(lines.length),
+  };
+}
+
 /** What an `absolute_path` program line says beyond its shape, for `absoluteWrapperOutcome`. */
 interface AbsoluteProgramLine {
   /** The last quoted word before `%*`, with its quotes off. */
@@ -1254,7 +1406,10 @@ function shimChainOutcome(
     if (relativeTarget === null || target === null) {
       // The shape of the shim that gave up, an inner one of a chain included.
       const programLine = programLineOf(content);
-      if (programLine.absolute === undefined) return { gaveUp: 'unparsed', shape: programLine.shape };
+      if (programLine.absolute === undefined) {
+        const launcher = programLine.shape === 'no_program_line' ? launcherDetailOf(content) : {};
+        return { gaveUp: 'unparsed', shape: programLine.shape, ...launcher };
+      }
       return absoluteWrapperOutcome(
         { path: shimPath, content },
         programLine.absolute,

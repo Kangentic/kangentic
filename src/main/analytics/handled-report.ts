@@ -20,7 +20,7 @@ import { reportHandledError, type ErrorReportContexts } from './error-reporting'
 import { isShuttingDown } from '../shutdown-state';
 import { isAbortError } from '../shared/abort-utils';
 import { isUserConfigurationError } from '../../shared/error-reporting/user-configuration-error';
-import { errorCodeOf, errorNameOf, framesOf, isRuntimeDefect, pathFreeCopy, syscallOf } from '../../shared/error-reporting/handled-error-copy';
+import { errnoTagOf, errorCodeOf, errorNameOf, framesOf, isRuntimeDefect, pathFreeCopy, syscallOf } from '../../shared/error-reporting/handled-error-copy';
 import type { PasteFailureFacts, PasteOutputBucket, PasteSubmitError } from '../pty/paste-engine';
 
 export { errorCodeOf, errorNameOf, pathFreeCopy, syscallOf } from '../../shared/error-reporting/handled-error-copy';
@@ -283,8 +283,8 @@ export function causeTagsOf(error: unknown): Record<string, string> {
   const wrapped = (error as { cause?: unknown } | null | undefined)?.cause;
   if (wrapped === undefined || wrapped === null) return {};
   const tags: Record<string, string> = { cause_name: errorNameOf(wrapped) };
-  const causeCode = errorCodeOf(wrapped);
-  if (causeCode) tags.cause_errno = causeCode;
+  const causeErrno = errnoTagOf(wrapped);
+  if (causeErrno) tags.cause_errno = causeErrno;
   return tags;
 }
 
@@ -392,6 +392,10 @@ function isExpectedOwnClass(error: unknown): boolean {
   // error only: `isExpectedFailure` asks again of its cause.
   const gitCause = (error as { gitCause?: unknown } | null | undefined)?.gitCause;
   if (typeof gitCause === 'string' && EXPECTED_GIT_CAUSES.has(gitCause)) return true;
+  // A user's own Post-Worktree Script that exited non-zero by itself (Sentry DESKTOP-3D), by
+  // shape too. A start reports through `reportPreflightFailure`, which skips it first. A branch
+  // switch makes its worktree with no start, so its rejection reaches the IPC wrap.
+  if (error instanceof Error && error.name === 'WorktreeSetupScriptError' && (error as { plainExit?: unknown }).plainExit === true) return true;
   return isNetworkFailure(error);
 }
 
@@ -445,8 +449,8 @@ export function sendHandledFailure(
     source,
     error_name: errorNameOf(error),
   };
-  const code = errorCodeOf(error);
-  if (code) allTags.errno = code;
+  const errno = errnoTagOf(error);
+  if (errno) allTags.errno = errno;
   const syscall = syscallOf(error);
   if (syscall) allTags.syscall = syscall;
   const gitCause = gitCauseOf(error);

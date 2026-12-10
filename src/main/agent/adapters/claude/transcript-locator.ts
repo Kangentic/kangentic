@@ -1,9 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { locateClaudeTranscriptFile } from './transcript-parser';
+import { claudeProjectSlug, locateClaudeTranscriptFile } from './transcript-parser';
 import { physicalPath } from './physical-path';
 import { touchBounded } from '../../shared/bounded-lru';
-import { hostPathForTarget, type CliPlace } from '../../shared/cli-target';
+import { cliPathForTarget, hostPathForTarget, type CliPlace } from '../../shared/cli-target';
 import { listProjectFolders, PROJECT_SCAN_BATCH } from '../../shared/project-folders';
 
 /**
@@ -142,6 +142,19 @@ export async function findClaudeResumeTranscriptFile(query: ClaudeTranscriptQuer
   return physicalCwd === resolvedCwd ? null : resumeFileFrom({ ...query, cwd: physicalCwd });
 }
 
+/**
+ * The names of the project folders `findClaudeResumeTranscriptFile` looks in: the
+ * cwd's slug and every parent folder's, and the same for the physical cwd.
+ */
+export async function claudeResumeFolderNames(cwd: string, place: CliPlace | null): Promise<string[]> {
+  const folders = [cwd, ...parentFoldersOf(cwd)];
+  if (!place) {
+    const physicalCwd = await physicalPath(path.resolve(cwd));
+    folders.push(physicalCwd, ...parentFoldersOf(physicalCwd));
+  }
+  return folders.map((folder) => claudeProjectSlug(place ? cliPathForTarget(folder, place) : folder));
+}
+
 async function resumeFileFrom(query: ClaudeTranscriptQuery): Promise<string | null> {
   const derived = locateClaudeTranscriptFile(query.agentSessionId, query.cwd, query.place ?? null);
   if (await isPresent(derived)) return derived;
@@ -178,17 +191,22 @@ async function searchElsewhere(query: ClaudeTranscriptQuery, derived: string, ke
   return fromScan;
 }
 
+/** Every parent folder of `folder`, nearest first. */
+function parentFoldersOf(folder: string): string[] {
+  const parents: string[] = [];
+  let current = folder;
+  for (;;) {
+    const parent = path.dirname(current);
+    if (parent === current) return parents;
+    parents.push(parent);
+    current = parent;
+  }
+}
+
 /** The nearest parent folder of the cwd whose slug holds the conversation. */
 async function firstAncestorHit(query: ClaudeTranscriptQuery): Promise<string | null> {
   const place = query.place ?? null;
-  const candidates: string[] = [];
-  let current = query.cwd;
-  for (;;) {
-    const parent = path.dirname(current);
-    if (parent === current) break;
-    candidates.push(locateClaudeTranscriptFile(query.agentSessionId, parent, place));
-    current = parent;
-  }
+  const candidates = parentFoldersOf(query.cwd).map((parent) => locateClaudeTranscriptFile(query.agentSessionId, parent, place));
   const modified = await Promise.all(candidates.map(modifiedAt));
   const index = modified.findIndex((modifiedMs) => modifiedMs !== null);
   return index === -1 ? null : candidates[index];

@@ -53,7 +53,7 @@ import {
 import { cliIdentitySinceDetection, type CliIdentitySinceDetection } from '../agent/shared/cli-identity';
 import { cliVersionTag } from '../agent/shared/cli-version-tag';
 import { batchShimEnvironmentOf, batchShimGiveUpDetailOf, isWindowsBatchShim, type BatchShimGiveUpDetail } from '../agent/shared/npm-shim-target';
-import { WorktreeSetupScriptError } from '../git/worktree-errors';
+import { isPlainSetupScriptExit, WorktreeSetupScriptError } from '../git/worktree-errors';
 import { isAgentAccountKind } from '../../shared/agent/agent-accounts';
 import { isPermissionMode } from '../../shared/workflows/workflow-run-settings';
 import type { AgentProcessPresence } from './host/agent-process-presence';
@@ -231,6 +231,8 @@ function resumeEvidenceTagsOf(session: ManagedSession): Record<string, string> {
     resume_transcript: evidence.transcript,
     resume_cwd: evidence.cwd,
     ...(evidence.account ? { resume_account: evidence.account } : {}),
+    ...(evidence.transcriptFolder ? { resume_transcript_folder: evidence.transcriptFolder } : {}),
+    ...(evidence.transcriptMessages ? { resume_transcript_messages: evidence.transcriptMessages } : {}),
   };
 }
 
@@ -688,8 +690,9 @@ function gitFactTags(error: unknown): Record<string, string> {
  * `batch_shim_ps1`, for an `absolute_path` wrapper `shim_target` (whether
  * the target it quotes is on disk) and `shim_target_kind`, and for a `SET` of
  * the shim's own that could not be carried `batch_shim_variable` (its shape)
- * and `batch_shim_variable_name` (`path` or `other`). Fixed words only, never
- * a variable's name or value.
+ * and `batch_shim_variable_name` (`path` or `other`). A launcher with no
+ * program line adds `batch_shim_arguments`, `batch_shim_starts` and
+ * `batch_shim_lines`. Fixed words only, never a variable's name or value.
  */
 function batchShimDetailTags(detail: BatchShimGiveUpDetail): Record<string, string> {
   const tags: Record<string, string> = { batch_shim: detail.gaveUp };
@@ -699,6 +702,9 @@ function batchShimDetailTags(detail: BatchShimGiveUpDetail): Record<string, stri
   if (detail.targetKind) tags.shim_target_kind = detail.targetKind;
   if (detail.variable) tags.batch_shim_variable = detail.variable;
   if (detail.variableName) tags.batch_shim_variable_name = detail.variableName;
+  if (detail.launcherArguments) tags.batch_shim_arguments = detail.launcherArguments;
+  if (detail.launcherStarts) tags.batch_shim_starts = detail.launcherStarts;
+  if (detail.launcherLines) tags.batch_shim_lines = detail.launcherLines;
   return tags;
 }
 
@@ -708,7 +714,8 @@ const SIGNAL_NAME = /^SIG[A-Z0-9]{1,10}$/;
 /**
  * How a Post-Worktree Script ended, in fixed values: its exit code, the signal
  * that ended it, and whether the timeout stopped it. Sentry DESKTOP-3D had none
- * of these and could not tell an exit from a kill.
+ * of these and could not tell an exit from a kill. A plain exit is never sent
+ * (`isPlainSetupScriptExit`), so an exit code here is one the script did not choose.
  */
 function setupScriptTags(error: WorktreeSetupScriptError): Record<string, string> {
   const tags: Record<string, string> = {};
@@ -815,6 +822,9 @@ export interface PreflightFailure {
  * whose folder is gone is reported here on purpose, since the folder can be our
  * own leak (DESKTOP-2P).
  *
+ * A Post-Worktree Script that exited non-zero by itself (`isPlainSetupScriptExit`,
+ * bare or wrapped) goes the same way: the script is the user's (Sentry DESKTOP-3D).
+ *
  * A start that fails once the quit has begun is the quit, not a failed start:
  * a local line, no event, no `spawn_failed` count and no key. The spawn refuses
  * itself then, and a quit takes a host's links down under starts still running
@@ -843,7 +853,7 @@ export function reportPreflightFailure(failure: PreflightFailure): void {
       if (alreadyCounted !== true) trackEvent('spawn_failed', { agent: agentTag(agent), reason: cause });
       return;
     }
-    if (isRemoteLinkRefusal(error)) {
+    if (isRemoteLinkRefusal(error) || isPlainSetupScriptExit(error)) {
       markReported(error);
       // breadcrumb-ok: a fixed cause, an agent from a fixed list and a start path.
       console.warn(`[AGENT-LAUNCH] stage=preflight cause=${cause} agent=${agentTag(agent)} start_path=${startPath} expected=yes`);

@@ -35,9 +35,12 @@ import {
   owedPromptOf,
   type ResumeLineageRecord,
 } from '../../src/main/transition-engine/resume-conversation-guard';
+import { claudeProjectSlug } from '../../src/main/agent/adapters/claude/transcript-parser';
+import { describeClaudeResumeTranscript } from '../../src/main/agent/adapters/claude/resume-transcript';
 import { proveClaudeConversationGone } from '../../src/main/agent/adapters/claude/conversation-gone';
 import { ClaudeStatusParser } from '../../src/main/agent/adapters/claude/status-parser';
 import { serializeCliTarget, type CliPlace } from '../../src/main/agent/shared/cli-target';
+import { ClaudeAdapter } from '../../src/main/agent/adapters/claude/claude-adapter';
 import type { AgentAdapter } from '../../src/main/agent/agent-adapter';
 
 const RECORD_ID = '6fc5d715-77ca-47d6-9c50-8f27ad05e4a7';
@@ -555,6 +558,167 @@ describe('assessResumeConversation - absence of evidence is never evidence', () 
   it('resumes when there is no record or no project path', async () => {
     await expect(assess({ records: [null] })).resolves.toBe('unknown');
     await expect(assess({ projectPath: null })).resolves.toBe('unknown');
+  });
+});
+
+// Sentry DESKTOP-7D: Claude refused a resume although its transcript was on disk, and
+// every fact the report carried said it should have worked. Two more say whether that
+// file is where Claude reads from this cwd, and whether it holds a conversation.
+describe('assessResumeConversationWithEvidence - what a transcript on disk is worth', () => {
+  const USER_LINE = '{"type":"user","message":{"role":"user","content":"hello"}}\n';
+  const TITLE_LINE = '{"type":"custom-title","customTitle":"a title"}\n';
+
+  function adapterThatDescribes(): AgentAdapter {
+    return { ...claudeShapedAdapter(), describeResumeTranscript: describeClaudeResumeTranscript } as AgentAdapter;
+  }
+
+  /** A transcript in the folder Claude reads for `folderCwd`, which the last session reported. */
+  function writeTranscript(folderCwd: string, contents: string): string {
+    const written = path.join(projectPath, 'home', 'projects', claudeProjectSlug(folderCwd), `${AGENT_SESSION_ID}.jsonl`);
+    fs.mkdirSync(path.dirname(written), { recursive: true });
+    fs.writeFileSync(written, contents, 'utf8');
+    writeStatusFile({ reportedPath: written, currentUsage: TURN_USAGE });
+    return written;
+  }
+
+  async function factsOf(adapter: AgentAdapter = adapterThatDescribes()) {
+    const params = { agentSessionId: AGENT_SESSION_ID, records: [folderRecord()], cwd, projectPath };
+    const { verdict, evidence } = await assessResumeConversationWithEvidence({ ...params, adapter });
+    // Report only: the verdict is the one the same check gives with no facts to read.
+    expect(verdict).toBe(await assessResumeConversation({ ...params, adapter: claudeShapedAdapter() }));
+    return { folder: evidence?.transcriptFolder, messages: evidence?.transcriptMessages };
+  }
+
+  it('says cwd and yes for a conversation where Claude reads it', async () => {
+    writeTranscript(cwd, USER_LINE);
+    await expect(factsOf()).resolves.toEqual({ folder: 'cwd', messages: 'yes' });
+  });
+
+  it('says cwd for a parent folder, where Claude resumes from too', async () => {
+    writeTranscript(path.dirname(cwd), USER_LINE);
+    await expect(factsOf()).resolves.toMatchObject({ folder: 'cwd' });
+  });
+
+  it('says other for a transcript under another cwd, and leaves the verdict alone', async () => {
+    writeTranscript(path.join(projectPath, 'another-project'), USER_LINE);
+    await expect(factsOf()).resolves.toEqual({ folder: 'other', messages: 'yes' });
+  });
+
+  it('says unknown for a file outside a projects folder, whose layout it does not know', async () => {
+    fs.mkdirSync(path.dirname(transcriptPath), { recursive: true });
+    fs.writeFileSync(transcriptPath, USER_LINE, 'utf8');
+    writeStatusFile({ currentUsage: TURN_USAGE });
+    await expect(factsOf()).resolves.toMatchObject({ folder: 'unknown' });
+  });
+
+  it.each([
+    ['an empty transcript', ''],
+    ['a transcript with a title and no message', TITLE_LINE],
+  ])('says no for %s, and leaves the verdict alone', async (_label, contents) => {
+    writeTranscript(cwd, contents);
+    await expect(factsOf()).resolves.toEqual({ folder: 'cwd', messages: 'no' });
+  });
+
+  it('says unknown past the bytes it reads, where a message may still be', async () => {
+    writeTranscript(cwd, TITLE_LINE.repeat(2_000) + USER_LINE);
+    await expect(factsOf()).resolves.toMatchObject({ messages: 'unknown' });
+  });
+
+  it('says unknown for a transcript it cannot read, never no', async () => {
+    const written = writeTranscript(cwd, USER_LINE);
+    const realOpen = fs.promises.open.bind(fs.promises);
+    vi.spyOn(fs.promises, 'open').mockImplementation(async (target, ...rest) => {
+      if (String(target) === written) throw Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY' });
+      return realOpen(target, ...rest);
+    });
+    await expect(factsOf()).resolves.toEqual({ folder: 'cwd', messages: 'unknown' });
+  });
+
+  it('says nothing for a transcript that is gone, an adapter that cannot tell, or one that fails', async () => {
+    writeTranscript(cwd, USER_LINE);
+    const nothing = { folder: undefined, messages: undefined };
+    await expect(factsOf(claudeShapedAdapter())).resolves.toEqual(nothing);
+    const failing = { ...claudeShapedAdapter(), describeResumeTranscript: () => Promise.reject(new Error('no')) } as AgentAdapter;
+    await expect(factsOf(failing)).resolves.toEqual(nothing);
+    writeStatusFile({ currentUsage: TURN_USAGE });
+    await expect(factsOf()).resolves.toEqual(nothing);
+  });
+
+  const ASSISTANT_LINE = '{"type":"assistant","message":{"role":"assistant","content":"hi"}}\n';
+  const CUT_OFF_LINE = '{"type":"user","message":{"role":"us';
+
+  it.each([
+    ['only an assistant message', ASSISTANT_LINE, 'yes'],
+    ['a whole message and then a last line cut off', USER_LINE + CUT_OFF_LINE, 'yes'],
+  ])('says %s holds a message', async (_label, contents, messages) => {
+    writeTranscript(cwd, contents);
+    await expect(factsOf()).resolves.toEqual({ folder: 'cwd', messages });
+  });
+
+  it('answers through ClaudeAdapter as describeClaudeResumeTranscript does', async () => {
+    const written = writeTranscript(cwd, USER_LINE);
+    const params = { transcriptPath: written, cwd, place: null };
+    const expected = await describeClaudeResumeTranscript(params);
+    expect(expected).toEqual({ folder: 'cwd', messages: 'yes' });
+    await expect(new ClaudeAdapter().describeResumeTranscript(params)).resolves.toEqual(expected);
+  });
+
+  describe('where the CLI ran', () => {
+    const distro = 'Ubuntu';
+    const wslPlace = {
+      kind: 'wsl', distro,
+      facts: { distro, homeLinux: '/home/dev', homeUnc: `\\\\wsl.localhost\\${distro}\\home\\dev`, uncRoot: `\\\\wsl.localhost\\${distro}`, interactivePath: '/usr/bin', env: {}, networkingMode: 'nat' },
+    } as unknown as CliPlace;
+
+    function spyAdapter() {
+      const describeResumeTranscript = vi.fn().mockResolvedValue({ folder: 'cwd', messages: 'yes' });
+      return { describeResumeTranscript, adapter: { ...claudeShapedAdapter(), describeResumeTranscript } as AgentAdapter };
+    }
+
+    it('never asks for facts of a spawn on an SSH host, whose files are not on this disk', async () => {
+      writeTranscript(cwd, USER_LINE);
+      const { describeResumeTranscript, adapter } = spyAdapter();
+      const sshPlace = { kind: 'ssh', hostId: 'host-1' } as unknown as CliPlace;
+      await assessResumeConversationWithEvidence({ adapter, agentSessionId: AGENT_SESSION_ID, records: [folderRecord()], cwd, projectPath, place: sshPlace });
+      expect(describeResumeTranscript).not.toHaveBeenCalled();
+    });
+
+    it('passes the place a WSL record ran in on to the adapter', async () => {
+      // A Linux path read through a share in the temp folder, created exactly as given so it holds on every OS.
+      const uncRoot = path.join(projectPath, 'distro-share');
+      const linuxTranscript = `/home/dev/.claude/projects/-mnt-c-proj/${AGENT_SESSION_ID}.jsonl`;
+      const onShare = `${uncRoot}${linuxTranscript.replaceAll('/', '\\')}`;
+      fs.mkdirSync(path.dirname(onShare), { recursive: true });
+      fs.writeFileSync(onShare, USER_LINE, 'utf8');
+      writeStatusFile({ reportedPath: linuxTranscript, currentUsage: TURN_USAGE });
+      const { describeResumeTranscript, adapter } = spyAdapter();
+      const cliTarget = JSON.stringify({ kind: 'wsl', distro, homeLinux: '/home/dev', homeUnc: `${uncRoot}\\home\\dev`, uncRoot });
+      const record = { ...folderRecord(), cli_target: cliTarget };
+      await assessResumeConversationWithEvidence({ adapter, agentSessionId: AGENT_SESSION_ID, records: [record], cwd, projectPath, place: wslPlace });
+      expect(describeResumeTranscript).toHaveBeenCalledTimes(1);
+      expect(describeResumeTranscript.mock.calls[0][0]).toMatchObject({ transcriptPath: onShare, cwd, place: { kind: 'wsl', distro } });
+    });
+
+    // A folder that differs from the cwd's slug only by case. A distro's file system tells names
+    // apart, and so does Linux's. Windows and macOS disks do not.
+    function describeFolderDifferingByCase(folderCwd: string, place: CliPlace | null) {
+      const wrongCase = claudeProjectSlug(folderCwd).toUpperCase();
+      expect(wrongCase).not.toBe(claudeProjectSlug(folderCwd));
+      const transcriptFile = path.join(projectPath, 'home', 'projects', wrongCase, `${AGENT_SESSION_ID}.jsonl`);
+      return describeClaudeResumeTranscript({ transcriptPath: transcriptFile, cwd: folderCwd, place });
+    }
+
+    it.runIf(process.platform !== 'linux')('says cwd for a folder that differs only by case, on a disk that ignores case', async () => {
+      await expect(describeFolderDifferingByCase(cwd, null)).resolves.toMatchObject({ folder: 'cwd' });
+    });
+
+    it.runIf(process.platform === 'linux')('says other for a folder that differs only by case, on a disk that tells them apart', async () => {
+      await expect(describeFolderDifferingByCase(cwd, null)).resolves.toMatchObject({ folder: 'other' });
+    });
+
+    it('says other for a folder that differs only by case in a WSL distro, on every OS', async () => {
+      await expect(describeFolderDifferingByCase('/home/dev/proj', wslPlace)).resolves.toMatchObject({ folder: 'other' });
+    });
   });
 });
 
