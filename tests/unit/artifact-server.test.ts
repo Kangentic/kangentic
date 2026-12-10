@@ -1,0 +1,312 @@
+/**
+ * The local artifact server (#1370): an artifact is reached only through its
+ * token, its files carry the no-network sandbox policy, and a rebinding Host or
+ * a path out of the folder gets nothing.
+ */
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  artifactFileCsp,
+  ArtifactServer,
+  isAllowedHost,
+  parseArtifactRequestPath,
+  VIEWER_CSP,
+} from '../../src/main/artifacts/local/artifact-server';
+
+const TOKEN = 'a'.repeat(48);
+
+describe('parseArtifactRequestPath', () => {
+  it('reads a version, the Original and the viewer', () => {
+    expect(parseArtifactRequestPath(`/a/${TOKEN}/v3/boards/pricing.html`)).toEqual({ kind: 'artifact', token: TOKEN, version: 3, file: 'boards/pricing.html' });
+    expect(parseArtifactRequestPath(`/a/${TOKEN}/original/index.html`)).toEqual({ kind: 'artifact', token: TOKEN, version: 'original', file: 'index.html' });
+    expect(parseArtifactRequestPath('/viewer/')).toEqual({ kind: 'viewer', file: 'index.html' });
+    expect(parseArtifactRequestPath('/viewer/viewer.js?x=1')).toEqual({ kind: 'viewer', file: 'viewer.js' });
+  });
+
+  it('refuses a path out of the folder, a bad token and a bad version', () => {
+    expect(parseArtifactRequestPath(`/a/${TOKEN}/v1/../../secret`)).toBeNull();
+    expect(parseArtifactRequestPath(`/a/${TOKEN}/v1/%2e%2e/secret`)).toBeNull();
+    expect(parseArtifactRequestPath(`/a/${TOKEN}/v1/..%2Fsecret`)).toBeNull();
+    expect(parseArtifactRequestPath(`/a/${TOKEN}/v1/a%5Cb`)).toBeNull();
+    expect(parseArtifactRequestPath('/a/short/v1/index.html')).toBeNull();
+    expect(parseArtifactRequestPath(`/a/${TOKEN}/v0/index.html`)).toBeNull();
+    expect(parseArtifactRequestPath(`/a/${TOKEN}/latest/index.html`)).toBeNull();
+    expect(parseArtifactRequestPath(`/a/${TOKEN}/v1/`)).toBeNull();
+    expect(parseArtifactRequestPath('/viewer/../index.html')).toBeNull();
+    expect(parseArtifactRequestPath('/mcp/project')).toBeNull();
+  });
+});
+
+describe('isAllowedHost', () => {
+  it('takes loopback at the port only', () => {
+    expect(isAllowedHost('127.0.0.1:5000', 5000)).toBe(true);
+    expect(isAllowedHost('localhost:5000', 5000)).toBe(true);
+    expect(isAllowedHost('evil.example:5000', 5000)).toBe(false);
+    expect(isAllowedHost('127.0.0.1:5001', 5000)).toBe(false);
+    expect(isAllowedHost(undefined, 5000)).toBe(false);
+  });
+});
+
+interface Answer { status: number; headers: http.IncomingHttpHeaders; body: string }
+
+function request(port: number, urlPath: string, options: { host?: string; method?: string } = {}): Promise<Answer> {
+  return new Promise((resolve, reject) => {
+    const outgoing = http.request({
+      host: '127.0.0.1',
+      port,
+      path: urlPath,
+      method: options.method ?? 'GET',
+      headers: { host: options.host ?? `127.0.0.1:${port}` },
+    }, (response) => {
+      const chunks: Buffer[] = [];
+      response.on('data', (chunk: Buffer) => chunks.push(chunk));
+      response.on('end', () => resolve({ status: response.statusCode ?? 0, headers: response.headers, body: Buffer.concat(chunks).toString('utf8') }));
+    });
+    outgoing.on('error', reject);
+    outgoing.end();
+  });
+}
+
+describe('ArtifactServer', () => {
+  let server: ArtifactServer;
+  let viewerRoot: string;
+  let token: string;
+  let reads = 0;
+
+  beforeAll(async () => {
+    viewerRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'kng-artifact-viewer-'));
+    fs.writeFileSync(path.join(viewerRoot, 'index.html'), '<!doctype html><p>viewer</p>');
+    fs.writeFileSync(path.join(path.dirname(viewerRoot), `${path.basename(viewerRoot)}-outside.txt`), 'outside');
+    server = await ArtifactServer.start({ viewerRoot: () => viewerRoot });
+    token = server.register('project:task:artifact', async (version, file) => {
+      reads += 1;
+      if (version === 2 && file === 'index.html') return Buffer.from('<p>v2</p>');
+      if (version === 'original' && file === 'index.html') return Buffer.from('<p>original</p>');
+      return null;
+    });
+  });
+
+  afterAll(() => {
+    server.close();
+    fs.rmSync(viewerRoot, { recursive: true, force: true });
+    fs.rmSync(path.join(path.dirname(viewerRoot), `${path.basename(viewerRoot)}-outside.txt`), { force: true });
+  });
+
+  it('serves a version with the sandbox policy, and keeps the same token for the same artifact', async () => {
+    const answer = await request(server.port, `/a/${token}/v2/index.html`);
+    expect(answer.status).toBe(200);
+    expect(answer.body).toBe('<p>v2</p>');
+    expect(answer.headers['content-type']).toBe('text/html; charset=utf-8');
+    const origin = `http://127.0.0.1:${server.port}`;
+    const policy = answer.headers['content-security-policy'];
+    expect(policy).toBe(artifactFileCsp(origin));
+    expect(policy).toContain("connect-src 'none'");
+    expect(policy).toContain('sandbox allow-scripts');
+    // A sandboxed board has an opaque origin: the server is named, never 'self', so files beside it load.
+    expect(policy).toContain(`default-src ${origin} `);
+    expect(policy).toContain(`frame-ancestors ${origin}`);
+    expect(policy).not.toContain("'self'");
+    // No CORP on artifact files: it would block a board's own images and scripts.
+    expect(answer.headers['cross-origin-resource-policy']).toBeUndefined();
+    expect(answer.headers['cache-control']).toContain('immutable');
+    expect(answer.headers['x-content-type-options']).toBe('nosniff');
+    expect(answer.headers['access-control-allow-origin']).toBeUndefined();
+    expect(server.register('project:task:artifact', async () => null)).toBe(token);
+  });
+
+  it('answers a second read from its cache, and the Original by its folder', async () => {
+    server.register('project:task:artifact', async (version, file) => {
+      reads += 1;
+      if (version === 2 && file === 'index.html') return Buffer.from('<p>v2</p>');
+      if (version === 'original' && file === 'index.html') return Buffer.from('<p>original</p>');
+      return null;
+    });
+    await request(server.port, `/a/${token}/v2/index.html`);
+    const before = reads;
+    const again = await request(server.port, `/a/${token}/v2/index.html`);
+    expect(again.body).toBe('<p>v2</p>');
+    expect(reads).toBe(before);
+    const original = await request(server.port, `/a/${token}/original/index.html`);
+    expect(original.body).toBe('<p>original</p>');
+    expect(original.headers['cache-control']).toBe('no-cache');
+  });
+
+  it('gives nothing for an unknown token, a missing file, a rebinding Host or a write', async () => {
+    expect((await request(server.port, `/a/${'b'.repeat(48)}/v2/index.html`)).status).toBe(404);
+    expect((await request(server.port, `/a/${token}/v9/index.html`)).status).toBe(404);
+    expect((await request(server.port, `/a/${token}/v2/index.html`, { host: 'attacker.example' })).status).toBe(403);
+    expect((await request(server.port, `/a/${token}/v2/index.html`, { method: 'POST' })).status).toBe(405);
+  });
+
+  it('serves the viewer under its own policy and nothing beside its folder', async () => {
+    const viewer = await request(server.port, '/viewer/index.html');
+    expect(viewer.status).toBe(200);
+    expect(viewer.headers['content-security-policy']).toContain("frame-src 'self'");
+    expect(viewer.headers['content-security-policy']).not.toContain('sandbox');
+    expect(viewer.headers['cross-origin-resource-policy']).toBe('same-origin');
+    expect((await request(server.port, `/viewer/..%2F${path.basename(viewerRoot)}-outside.txt`)).status).toBe(404);
+  });
+
+  it('drops a token once its artifact is deleted', async () => {    const key = 'project:task:gone';
+    const goneToken = server.register(key, async () => Buffer.from('x'));
+    expect((await request(server.port, `/a/${goneToken}/v1/index.html`)).status).toBe(200);
+    server.unregister(key);
+    expect((await request(server.port, `/a/${goneToken}/v1/index.html`)).status).toBe(404);
+  });
+});
+
+describe('artifactFileCsp', () => {
+  it('sandboxes scripts and never lets a page open a window', () => {
+    const policy = artifactFileCsp('http://127.0.0.1:1234');
+    expect(policy).toContain('sandbox allow-scripts');
+    expect(policy).not.toContain('allow-popups');
+  });
+});
+
+interface Deferred { promise: Promise<Buffer | null>; resolve: (bytes: Buffer | null) => void }
+
+function deferred(): Deferred {
+  let resolve: (bytes: Buffer | null) => void = () => undefined;
+  const promise = new Promise<Buffer | null>((resolvePromise) => { resolve = resolvePromise; });
+  return { promise, resolve };
+}
+
+async function waitUntil(condition: () => boolean): Promise<void> {
+  const deadline = Date.now() + 5000;
+  while (!condition()) {
+    if (Date.now() > deadline) throw new Error('Timed out waiting for the condition');
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+}
+
+describe('ArtifactServer caching and the viewer', () => {
+  let server: ArtifactServer;
+  let scratch: string;
+  let viewerFolder: string | null;
+  let calls: Array<{ version: number | 'original'; file: string }>;
+  let gate: Deferred | null;
+
+  beforeAll(async () => {
+    scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'kng-artifact-cache-'));
+    fs.writeFileSync(path.join(scratch, 'index.html'), '<!doctype html><p>viewer page</p>');
+    viewerFolder = scratch;
+    server = await ArtifactServer.start({ viewerRoot: () => viewerFolder });
+  });
+
+  afterAll(() => {
+    server.close();
+    fs.rmSync(scratch, { recursive: true, force: true });
+  });
+
+  function registerReader(key: string): string {
+    return server.register(key, async (version, file) => {
+      calls.push({ version, file });
+      if (gate) return gate.promise;
+      return Buffer.from(`${String(version)}:${file}`);
+    });
+  }
+
+  function reset(): void {
+    calls = [];
+    gate = null;
+  }
+
+  it('caches a version but never the Original, and says so in Cache-Control', async () => {
+    reset();
+    const token = registerReader('p:t:cache');
+    const first = await request(server.port, `/a/${token}/v1/index.html`);
+    const second = await request(server.port, `/a/${token}/v1/index.html`);
+    expect(first.body).toBe('1:index.html');
+    expect(second.body).toBe('1:index.html');
+    expect(calls).toHaveLength(1);
+    expect(second.headers['cache-control']).toBe('private, max-age=31536000, immutable');
+
+    const original = await request(server.port, `/a/${token}/original/index.html`);
+    await request(server.port, `/a/${token}/original/index.html`);
+    expect(calls.filter((call) => call.version === 'original')).toHaveLength(2);
+    expect(original.headers['cache-control']).toBe('no-cache');
+  });
+
+  it('reads a version again after forgetVersion', async () => {
+    reset();
+    const token = registerReader('p:t:forget');
+    await request(server.port, `/a/${token}/v3/index.html`);
+    await request(server.port, `/a/${token}/v3/index.html`);
+    expect(calls).toHaveLength(1);
+    server.forgetVersion('p:t:forget', 3);
+    await request(server.port, `/a/${token}/v3/index.html`);
+    expect(calls).toHaveLength(2);
+  });
+
+  it('does not cache a read that was in flight when its version was forgotten', async () => {
+    reset();
+    const token = registerReader('p:t:inflight-forget');
+    gate = deferred();
+    const pending = request(server.port, `/a/${token}/v1/index.html`);
+    await waitUntil(() => calls.length === 1);
+    server.forgetVersion('p:t:inflight-forget', 1);
+    gate.resolve(Buffer.from('stale bytes'));
+    await pending;
+    gate = null;
+    const again = await request(server.port, `/a/${token}/v1/index.html`);
+    expect(calls).toHaveLength(2);
+    expect(again.body).toBe('1:index.html');
+  });
+
+  it('does not cache a read that was in flight when its artifact was unregistered', async () => {
+    reset();
+    const token = registerReader('p:t:inflight-unregister');
+    gate = deferred();
+    const pending = request(server.port, `/a/${token}/v1/index.html`);
+    await waitUntil(() => calls.length === 1);
+    server.unregister('p:t:inflight-unregister');
+    gate.resolve(Buffer.from('stale bytes'));
+    await pending;
+    gate = null;
+    expect((await request(server.port, `/a/${token}/v1/index.html`)).status).toBe(404);
+    expect(calls).toHaveLength(1);
+  });
+
+  it('answers HEAD with headers and no body, a wrong Host with 403 and a POST with 405 and Allow', async () => {
+    reset();
+    const token = registerReader('p:t:methods');
+    const head = await request(server.port, `/a/${token}/v1/index.html`, { method: 'HEAD' });
+    expect(head.status).toBe(200);
+    expect(head.body).toBe('');
+    expect(head.headers['content-length']).toBe(String('1:index.html'.length));
+    expect(head.headers['content-security-policy']).toBe(artifactFileCsp(server.origin));
+
+    const wrongHost = await request(server.port, `/a/${token}/v1/index.html`, { host: 'evil.example' });
+    expect(wrongHost.status).toBe(403);
+
+    const post = await request(server.port, `/a/${token}/v1/index.html`, { method: 'POST' });
+    expect(post.status).toBe(405);
+    expect(post.headers.allow).toBe('GET, HEAD');
+  });
+
+  it('serves the viewer page under its own policy with no-store, and 404s an escape or a missing build', async () => {
+    const page = await request(server.port, '/viewer/');
+    expect(page.status).toBe(200);
+    expect(page.body).toContain('viewer page');
+    expect(page.headers['content-security-policy']).toBe(VIEWER_CSP);
+    expect(page.headers['cache-control']).toBe('no-store');
+
+    expect((await request(server.port, '/viewer/..%2Fescape.txt')).status).toBe(404);
+
+    viewerFolder = null;
+    try {
+      expect((await request(server.port, '/viewer/')).status).toBe(404);
+    } finally {
+      viewerFolder = scratch;
+    }
+  });
+
+  it('builds a file URL with each segment escaped and the slashes kept', () => {
+    const token = 'c'.repeat(48);
+    expect(server.fileUrl(token, 3, 'boards/a b.html').endsWith('/v3/boards/a%20b.html')).toBe(true);
+    expect(server.fileUrl(token, 'original', 'index.html')).toBe(`${server.origin}/a/${token}/original/index.html`);
+  });
+});

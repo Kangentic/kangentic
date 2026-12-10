@@ -1,7 +1,7 @@
 import { v4 as uuidv4 } from 'uuid';
 import type Database from 'better-sqlite3';
-import type { Task, TaskArtifact, TaskArtifactChanges, TaskCreateInput, TaskUpdateInput, TaskMoveInput, TaskMoveProvenance, TaskWorkflowMembership, ArchivedTasksPreview, AutoCommandState, WorktreeSkipReason, PlanApproval } from '../../../shared/types';
-import { artifactKey, findArtifactLinks, parseArtifactUrl } from '../../../shared/artifacts/artifact-platforms';
+import type { LocalArtifactSummary, Task, TaskArtifact, TaskArtifactChanges, TaskCreateInput, TaskUpdateInput, TaskMoveInput, TaskMoveProvenance, TaskWorkflowMembership, ArchivedTasksPreview, AutoCommandState, WorktreeSkipReason, PlanApproval } from '../../../shared/types';
+import { artifactKey, findArtifactLinks, parseArtifactUrl } from '../../../shared/artifact-platforms';
 import {
   applyArtifactChanges,
   artifactNamesByKey,
@@ -9,8 +9,9 @@ import {
   MAX_DISMISSED_ARTIFACTS,
   parseStoredArtifacts,
   type ArtifactMergeResult,
-} from '../../../shared/artifacts/task-artifacts';
-import { worktreeFolderUnderRoot } from '../../git/worktree-folder';
+} from '../../../shared/task-artifacts';
+import { worktreeFolderUnderRoot } from '../../../shared/worktree-folder';
+import { parseLocalArtifactSummaries } from '../../../shared/local-artifacts';
 import { devPortRepository } from './dev-port-repository';
 import { writeTransaction } from '../transaction';
 import { cachedStatement } from '../statement-cache';
@@ -26,7 +27,9 @@ import { IssueLinkRepository, ISSUE_LINKS_SELECT_COLUMN, parseIssueLinksColumn }
  * Raw row from SQLite - labels and skipped columns stored as JSON strings, the
  * switch as 0/1, plus the main-only columns `rowToTask` strips.
  */
-interface TaskRow extends Omit<Task, 'labels' | 'skipped_swimlane_ids' | 'wait_swimlane_ids' | 'automations_disabled' | 'artifacts' | 'issue_links' | 'pr_maintainer_can_push'> {
+interface TaskRow extends Omit<Task, 'labels' | 'skipped_swimlane_ids' | 'wait_swimlane_ids' | 'automations_disabled' | 'artifacts' | 'local_artifacts' | 'issue_links' | 'pr_maintainer_can_push'> {
+  /** A JSON array of `LocalArtifactSummary`. Absent on a row read before the column existed. */
+  local_artifacts?: string | null;
   labels: string;
   /** 0/1, or null when the host does not say. Absent on a row read before the column existed. */
   pr_maintainer_can_push?: number | null;
@@ -57,6 +60,7 @@ function rowToTask(row: TaskRow): Task {
     ...columns,
     labels: parseStringList(row.labels),
     artifacts: parseStoredArtifacts(row.artifacts),
+    local_artifacts: parseLocalArtifactSummaries(row.local_artifacts),
     issue_links: parseIssueLinksColumn(row.issue_links_json),
     // A row from before the workflow columns reads as an ordinary task.
     workflow_id: row.workflow_id ?? null,
@@ -542,6 +546,21 @@ export class TaskRepository {
    */
   applyArtifactChanges(taskId: string, changes: TaskArtifactChanges): ArtifactMergeResult | null {
     return writeTransaction(this.db, () => this.writeArtifactChanges(taskId, changes, new Date().toISOString()))();
+  }
+
+  /**
+   * Replace a task's local artifact index (`Task.local_artifacts`, #1370) with
+   * what is on disk. Like a detected link, it does not bump `updated_at`: an
+   * agent saving a canvas mid-run must not reorder the board. Returns whether
+   * the stored index changed; false too when the task is gone.
+   */
+  setLocalArtifacts(taskId: string, summaries: readonly LocalArtifactSummary[]): boolean {
+    const next = JSON.stringify(summaries);
+    // Cached: every save, delete and Artifacts view open runs both.
+    const row = cachedStatement(this.db, 'SELECT local_artifacts FROM tasks WHERE id = ?').get(taskId) as { local_artifacts: string | null } | undefined;
+    if (!row || row.local_artifacts === next) return false;
+    cachedStatement(this.db, 'UPDATE tasks SET local_artifacts = ? WHERE id = ?').run(next, taskId);
+    return true;
   }
 
   /** The links taken off a task, which detection never adds back. Main-only, like the fork point. */

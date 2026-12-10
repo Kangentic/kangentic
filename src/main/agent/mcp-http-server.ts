@@ -57,6 +57,7 @@ import { isAnswerCaller, workflowIdOfCaller } from './mcp-http/caller-url';
 import { scopeServerToWorkflowAgent } from './mcp-http/workflow-agent-scope';
 import { mcpRequestReporter, mcpToolCallerOf, withToolReporting } from './mcp-http/tool-reporting';
 import { registerDiagnosticsTools } from './mcp-http/diagnostics-tools';
+import { registerArtifactTools } from './mcp-http/artifact-tools';
 import { registerUsageTools } from './mcp-http/usage-tools';
 import { resolveMcpCaller, callerBrowserOwner } from './mcp-http/caller-task';
 import { browserCaptureDirectory, captureCopiesFolder, copiesInlineCaptures, deliverCapture, fetchFilesFromHost } from './mcp-http/browser-capture-file';
@@ -463,6 +464,8 @@ export function buildConfiguredMcpServer(
   registerSearchTools(mcpServer, resolver);
   registerUsageTools(mcpServer, resolver);
   registerDiagnosticsTools(mcpServer, resolver);
+  // Full server only: a workflow agent has no task to save for, and the answer run is search alone.
+  registerArtifactTools(mcpServer, resolver, callerTaskId ?? null);
   if (browserAutomationEnabled) {
     registerBrowserTools(mcpServer, getBrowserAutomationConfig, browser, browserOwner);
   }

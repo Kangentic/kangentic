@@ -61,6 +61,13 @@ export const IPC = {
   TASK_DELETED_BY_AGENT: 'task:deletedByAgent',
   TASK_SESSION_RESYNC: 'task:sessionResync',
   TASK_PR_LINK_CHANGED: 'task:prLinkChanged',
+  // Local artifacts (#1370)
+  ARTIFACTS_LIST: 'artifacts:list',
+  ARTIFACTS_URLS: 'artifacts:urls',
+  ARTIFACTS_DELETE_VERSION: 'artifacts:deleteVersion',
+  ARTIFACTS_DELETE_PREVIOUS_VERSIONS: 'artifacts:deletePreviousVersions',
+  ARTIFACTS_DELETE: 'artifacts:delete',
+  ARTIFACTS_CHANGED: 'artifacts:changed',
   TASK_MOVED_BY_MOBILE: 'task:movedByMobile',
   // A move Kangentic made on its own: a Move to column automation at a turn
   // end, or a workflow starting or advancing a task. Quiet: the board reloads,

@@ -1,0 +1,201 @@
+/**
+ * The local artifact tools (#1370): an agent saves a page or a canvas into the
+ * project, lists a task's artifacts, and reads one version's files. Nothing here
+ * publishes anywhere: the files stay in the project, and on the host for a
+ * remote project.
+ *
+ * Paths an agent passes and paths a tool answers with are where the agent works
+ * ([[mcp-tool-host-values]]): the host's for a remote project.
+ */
+
+import { CANVAS_MANIFEST_FILE, PAGE_ENTRY_FILE, parseCanvasManifest } from '../../../shared/canvas-manifest';
+import { isLocalArtifactId, latestVersion } from '../../../shared/local-artifacts';
+import type { LocalArtifact, Task } from '../../../shared/types';
+import { TaskRepository } from '../../db/repositories/task-repository';
+import { HostTransferError } from '../../remote/host-transfer';
+import { agentPathsOf } from '../../remote/host-paths';
+import { readHostSource, readLocalSource } from '../../artifacts/local/artifact-source-files';
+import { LocalArtifactRefusal, type ArtifactFileInput, type LocalArtifactStore } from '../../artifacts/local/local-artifact-store';
+import { artifactStoreFor, localArtifactEvents, refreshLocalArtifactIndex } from '../../artifacts/local/local-artifact-service';
+import { createChokepointReporter } from '../../analytics/handled-report';
+import { resolveTask } from './task-resolver';
+import type { CommandContext, CommandResponse } from './types';
+
+const artifactToolsReporter = createChokepointReporter('artifact_tools');
+
+function refusal(error: unknown): CommandResponse | null {
+  if (error instanceof LocalArtifactRefusal || error instanceof HostTransferError) return { success: false, error: error.message };
+  return null;
+}
+
+function storeOf(context: CommandContext): LocalArtifactStore {
+  return artifactStoreFor({
+    // host-value-ok: the store maps a remote project to its host folder through agentPaths.
+    projectPath: context.getProjectPath(),
+    agentPaths: agentPathsOf(context),
+    hostAccess: () => context.hostAccess?.() ?? null,
+  });
+}
+
+/** The task a call names, else the caller's own. */
+function taskOf(params: Record<string, unknown>, context: CommandContext): { task: Task; tasks: TaskRepository } | CommandResponse {
+  const tasks = new TaskRepository(context.getProjectDb());
+  const named = typeof params.taskId === 'string' && params.taskId.trim() !== '' ? params.taskId.trim() : null;
+  const reference = named ?? context.callerTaskId ?? null;
+  if (!reference) {
+    return { success: false, error: 'This session belongs to no task. Pass taskId (a task id or #number) to say whose artifact this is.' };
+  }
+  const task = resolveTask(tasks, reference);
+  if (!task) return { success: false, error: `No task ${reference} on this board. kangentic_find_task finds one by title.` };
+  return { task, tasks };
+}
+
+function versionLine(artifact: LocalArtifact): string {
+  const versions = artifact.versions.map((version) => `v${version.number} (${version.bytes} bytes, ${version.savedAt})`).join(', ');
+  return versions === '' ? 'no versions yet' : versions;
+}
+
+/** The folder a version's files are in, as the agent names it. */
+function folderForAgent(store: LocalArtifactStore, context: CommandContext, taskId: string, artifactId: string, version: number | 'original'): string {
+  const folder = store.contentFolder(taskId, artifactId, version);
+  // A host store already holds host paths; a local one is this computer's, the agent's own.
+  return store.location === 'host' ? folder : agentPathsOf(context).toAgent(folder);
+}
+
+export async function handleArtifactSave(params: Record<string, unknown>, context: CommandContext): Promise<CommandResponse> {
+  const sourcePath = typeof params.path === 'string' ? params.path.trim() : '';
+  if (sourcePath === '') return { success: false, error: 'Pass path: an .html file, or a folder holding a canvas.json or an index.html.' };
+  const artifactId = typeof params.artifactId === 'string' && params.artifactId.trim() !== '' ? params.artifactId.trim() : undefined;
+  if (artifactId !== undefined && !isLocalArtifactId(artifactId)) {
+    return { success: false, error: `"${artifactId}" is not an artifact id. kangentic_artifact_list names each artifact's id; omit artifactId to make a new artifact.` };
+  }
+  const name = typeof params.name === 'string' ? params.name : undefined;
+  if (artifactId === undefined && (name === undefined || name.trim() === '')) {
+    return { success: false, error: 'A new artifact needs a name: a few words a person reads on the card, like "Pricing page".' };
+  }
+
+  const resolved = taskOf(params, context);
+  if ('success' in resolved) return resolved;
+  const { task, tasks } = resolved;
+
+  try {
+    const store = storeOf(context);
+    const paths = agentPathsOf(context);
+    let files: ArtifactFileInput[];
+    if (paths.hostId) {
+      const access = context.hostAccess?.() ?? null;
+      if (!access) return { success: false, error: 'This project\'s host is not available. Try again once it reconnects.' };
+      files = await readHostSource(access, sourcePath);
+    } else {
+      files = await readLocalSource(sourcePath);
+    }
+    const saved = await store.saveVersion({ taskId: task.id, artifactId, name, files });
+    // The version is saved from here on. A failed index write must not tell the agent
+    // the save failed, or it saves again and makes a second version. The next list
+    // rewrites the index from disk.
+    try {
+      await refreshLocalArtifactIndex(store, tasks, task.id);
+      const updated = tasks.getById(task.id);
+      if (updated) context.onTaskPrLinkChanged?.(updated);
+    } catch (error) {
+      artifactToolsReporter.report(error, { tags: { stage: 'index_after_save' } });
+    }
+    localArtifactEvents.emit('changed', { projectId: context.projectId, taskId: task.id, artifactId: saved.artifact.id, version: saved.version });
+    const what = saved.artifact.kind === 'canvas' ? 'canvas' : 'page';
+    const lead = saved.created
+      ? `Saved "${saved.artifact.name}" as a new ${what}, v1 (artifact ${saved.artifact.id}).`
+      : `Saved v${saved.version} of "${saved.artifact.name}" (artifact ${saved.artifact.id}).`;
+    return {
+      success: true,
+      message: `${lead} It is in the project, in the task's Artifacts view, and was not published anywhere. Pass artifactId ${saved.artifact.id} to save the next version.`,
+      data: {
+        artifactId: saved.artifact.id,
+        version: saved.version,
+        folder: folderForAgent(store, context, task.id, saved.artifact.id, saved.version),
+        location: paths.location,
+      },
+    };
+  } catch (error) {
+    const answer = refusal(error);
+    if (answer) return answer;
+    throw error;
+  }
+}
+
+export async function handleArtifactList(params: Record<string, unknown>, context: CommandContext): Promise<CommandResponse> {
+  const resolved = taskOf(params, context);
+  if ('success' in resolved) return resolved;
+  const { task } = resolved;
+  try {
+    const store = storeOf(context);
+    const artifacts = await store.list(task.id);
+    if (artifacts.length === 0) {
+      return { success: true, message: `Task #${task.display_id} has no local artifacts. kangentic_artifact_save saves one.`, data: { artifacts: [] } };
+    }
+    const lines = artifacts.map((artifact) => {
+      const original = artifact.original ? ` Original: ${artifact.original.kind}${artifact.original.url ? ` from ${artifact.original.url}` : ''}.` : '';
+      return `- ${artifact.id}: "${artifact.name}" (${artifact.kind}), ${versionLine(artifact)}.${original}`;
+    });
+    return {
+      success: true,
+      message: [`Task #${task.display_id} has ${artifacts.length} local ${artifacts.length === 1 ? 'artifact' : 'artifacts'}:`, ...lines].join('\n'),
+      data: {
+        artifacts: artifacts.map((artifact) => ({ id: artifact.id, name: artifact.name, kind: artifact.kind, latestVersion: latestVersion(artifact), versions: artifact.versions })),
+        location: store.location,
+      },
+    };
+  } catch (error) {
+    const answer = refusal(error);
+    if (answer) return answer;
+    throw error;
+  }
+}
+
+export async function handleArtifactRead(params: Record<string, unknown>, context: CommandContext): Promise<CommandResponse> {
+  const artifactId = typeof params.artifactId === 'string' ? params.artifactId.trim() : '';
+  if (!isLocalArtifactId(artifactId)) return { success: false, error: 'Pass artifactId. kangentic_artifact_list names each artifact\'s id.' };
+  const resolved = taskOf(params, context);
+  if ('success' in resolved) return resolved;
+  const { task } = resolved;
+  try {
+    const store = storeOf(context);
+    const artifact = await store.get(task.id, artifactId);
+    if (!artifact) return { success: false, error: `Task #${task.display_id} has no artifact ${artifactId}. kangentic_artifact_list names its artifacts.` };
+
+    const asked = params.version;
+    let version: number | 'original';
+    if (asked === 'original') {
+      if (!artifact.original) return { success: false, error: `"${artifact.name}" has no Original.` };
+      version = 'original';
+    } else if (typeof asked === 'number') {
+      if (!artifact.versions.some((entry) => entry.number === asked)) return { success: false, error: `"${artifact.name}" has no v${asked}. It has ${versionLine(artifact)}.` };
+      version = asked;
+    } else {
+      const latest = latestVersion(artifact);
+      version = latest ?? 'original';
+      if (latest === null && !artifact.original) return { success: false, error: `"${artifact.name}" has nothing saved yet.` };
+    }
+
+    const folder = folderForAgent(store, context, task.id, artifact.id, version);
+    const label = version === 'original' ? 'the Original' : `v${version}`;
+    const lines = [`"${artifact.name}" (${artifact.kind}), ${label}. Its files are in ${folder}`];
+    if (version === 'original' && artifact.original) {
+      lines.push(`The Original is ${artifact.original.kind}${artifact.original.url ? ` from ${artifact.original.url}` : ''}${artifact.original.file ? `, file ${artifact.original.file}` : ''}.`);
+    } else if (artifact.kind === 'canvas') {
+      const manifestBytes = await store.readFile(task.id, artifact.id, version, CANVAS_MANIFEST_FILE);
+      const parsed = manifestBytes ? parseCanvasManifest(manifestBytes.toString('utf8')) : null;
+      if (parsed && 'manifest' in parsed) {
+        lines.push(`${CANVAS_MANIFEST_FILE} lists ${parsed.manifest.boards.length} boards:`);
+        for (const board of parsed.manifest.boards) lines.push(`- ${board.file}: "${board.title}", ${board.width}px wide`);
+      }
+    } else {
+      lines.push(`The page is ${PAGE_ENTRY_FILE}.`);
+    }
+    lines.push('Copy the folder somewhere of your own to change it, then save the result with kangentic_artifact_save and this artifactId. A saved version never changes.');
+    return { success: true, message: lines.join('\n'), data: { artifactId: artifact.id, version, folder, location: agentPathsOf(context).location } };
+  } catch (error) {
+    const answer = refusal(error);
+    if (answer) return answer;
+    throw error;
+  }
+}

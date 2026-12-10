@@ -1,0 +1,94 @@
+---
+type: Reference
+title: Artifact tools
+description: "MCP tools for local artifacts: kangentic_artifact_save writes an HTML page or a canvas.json canvas as a new immutable version under the project's .kangentic/artifacts folder (on the host for an SSH project), and kangentic_artifact_list and kangentic_artifact_read name its versions and the folder they are in."
+tags: [mcp, artifacts, canvas]
+sources:
+  - resource: src/main/agent/mcp-http/artifact-tools.ts
+  - resource: src/main/agent/commands/artifact-commands.ts
+  - resource: src/main/artifacts/local/local-artifact-store.ts
+  - resource: src/main/artifacts/local/artifact-source-files.ts
+  - resource: src/main/artifacts/local/artifact-server.ts
+  - resource: src/main/artifacts/local/local-artifact-service.ts
+  - resource: src/shared/canvas-manifest.ts
+---
+# Artifact tools
+
+Every agent gets these three tools, so a page or a design canvas any of them draws lands in the
+task's Artifacts view without a publish. They write to the project and put nothing on the web. A
+claude.ai artifact publish counts toward an account's daily cap of 200, and a design canvas
+republishes every round, which is why the Design column saves here instead.
+
+Files live under `<project>/.kangentic/artifacts/<taskId>/<artifactId>/`: `artifact.json`, an
+`original/` folder when the owner started the artifact from a link or a file, and one `v<N>/`
+folder per save. A saved version never changes, and its number is never reused: delete v3 and the
+next save is still v5. For a project on an SSH host the folder is on the host, and every path a
+tool takes or returns is the host's.
+
+A refusal says what to fix: a missing `name`, an unknown `artifactId`, a canvas that lists a board
+its folder does not hold, or a save past the limits (400 files, 25 MB a file, 80 MB a version, 50
+artifacts a task).
+
+## kangentic_artifact_save
+
+Save a page or a canvas as a new version.
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `path` | string | Yes | Absolute path where the agent runs: an `.html` file, or a folder holding a `canvas.json` or an `index.html` |
+| `name` | string | For a new artifact | A few words a person reads on the card. Renames an existing artifact when given |
+| `artifactId` | string | No | The artifact to save the next version of. Omit to make a new one |
+| `taskId` | string | No | Task id or `#number`. Defaults to the caller's own task |
+
+A single `.html` file is saved as the page's `index.html`. A folder is copied whole, skipping
+links and any `.git`, `node_modules` or `.kangentic` folder in it. A folder with a `canvas.json`
+is a canvas:
+
+```json
+{ "boards": [{ "file": "boards/pricing.html", "title": "Pricing", "width": 1280,
+  "options": [{ "label": "1" }, { "label": "2", "recommended": true }] }] }
+```
+
+Each board is its own HTML file drawn at `width` pixels (240 to 3840). The view stacks them top to
+bottom and measures their heights. At most one option per board is recommended. Pages and boards
+are served sandboxed, with a content security policy that refuses every fetch, connection and
+form post to another origin and opens no window. So styles, scripts and images are inlined or kept
+in the folder. A link can still take its own frame to another page, since CSP does not govern that.
+
+A file name is refused when Windows could not hold it (a device name such as `nul.html`, or a name
+ending in a dot or a space), and two names that differ only in case are one file, so the same save
+opens on every computer.
+
+The version is written into a staging folder and renamed in whole, then `artifact.json` is
+updated, so a reader never sees half a version. Saves of one artifact run one at a time, and a
+task's new artifacts are made one at a time, so the 50-artifact count holds. The answer
+names the artifact id, the version and its folder where the agent runs, and the task's
+`local_artifacts` index is rewritten so the card and an open Artifacts view update. When that index
+write fails after the version is on disk, the save still answers success (a retry would make a
+second version), and the next list rewrites the index from disk.
+
+A task's artifacts are removed when the task is deleted (from the board, in bulk, by an agent's
+`kangentic_delete_task`) and when it is sent back to the Backlog. `kangentic_move_task_to_project`
+refuses a task that has local artifacts, because they stay in this project's folder under this
+task's id.
+
+## kangentic_artifact_list
+
+List a task's local artifacts: each one's id, name, kind (`page` or `canvas`), its versions with
+their sizes and save times, and its Original when there is one. Takes `taskId`, defaulting to the
+caller's task.
+
+## kangentic_artifact_read
+
+Find one version of an artifact: the folder its files are in where the agent runs, and for a
+canvas the boards its `canvas.json` lists.
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `artifactId` | string | Yes | From `kangentic_artifact_list` |
+| `version` | number or `"original"` | No | Defaults to the newest version, else the Original |
+| `taskId` | string | No | Defaults to the caller's own task |
+
+The agent reads the files from that folder, copies them to change them, and saves the result with
+`kangentic_artifact_save`. A note the owner sends from the Artifacts view names the version it was
+made on.
