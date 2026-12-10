@@ -20,6 +20,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
+  claudeResumeFolderNames,
   clearClaudeTranscriptLocatorCacheForTests,
   findClaudeResumeTranscriptFile,
   findClaudeTranscriptFile,
@@ -529,6 +530,31 @@ describe('findClaudeResumeTranscriptFile - only the cwd and its parent folders',
       const linkedWorktree = path.join(linkedProject, '.kangentic', 'worktrees', '918');
 
       await expect(findClaudeResumeTranscriptFile({ agentSessionId: AGENT_SESSION_ID, cwd: linkedWorktree })).resolves.toBe(atPhysicalRoot);
+    });
+  });
+});
+
+describe('claudeResumeFolderNames - the folders a resume reads', () => {
+  const distroPlace = { kind: 'wsl', distro: 'Ubuntu', facts: { distro: 'Ubuntu', homeLinux: '/home/dev', interactivePath: '/usr/bin', env: {}, networkingMode: 'nat' } } as unknown as CliPlace;
+
+  it('names the Linux path and its parents for a WSL place, and adds no physical path', async () => {
+    const names = await claudeResumeFolderNames('/home/dev/proj/sub', distroPlace);
+    expect(names.slice(0, 4)).toEqual(['/home/dev/proj/sub', '/home/dev/proj', '/home/dev', '/home'].map(claudeProjectSlug));
+    // The cwd and three parents, then the root: nothing from this machine's own disk.
+    expect(names).toHaveLength(5);
+  });
+
+  describe.skipIf(process.platform === 'win32')('for a cwd behind a symlink', () => {
+    it('also names the physical path and its parents', async () => {
+      const physicalProject = path.join(fs.realpathSync(workDir), 'physical', 'project');
+      fs.mkdirSync(physicalProject, { recursive: true });
+      fs.symlinkSync(path.dirname(physicalProject), path.join(workDir, 'linked'));
+      const linkedProject = path.join(workDir, 'linked', 'project');
+
+      const names = await claudeResumeFolderNames(linkedProject, null);
+      expect(names).toContain(claudeProjectSlug(linkedProject));
+      expect(names).toContain(claudeProjectSlug(physicalProject));
+      expect(names).toContain(claudeProjectSlug(path.dirname(physicalProject)));
     });
   });
 });
