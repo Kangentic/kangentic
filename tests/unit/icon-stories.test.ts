@@ -42,6 +42,7 @@ const ICON_STORIES: Readonly<Record<string, IconStory>> = {
       'components/artifacts/ArtifactsChip.tsx',
       'components/artifacts/view/ArtifactCard.tsx',
       'components/artifacts/view/ArtifactsOverview.tsx',
+      'components/dialogs/task-detail/ArtifactsHeaderButton.tsx',
       'components/dialogs/task-detail/TaskDetailHeader.tsx',
       'components/settings/AppSettingsPanel.tsx',
       'pop-out/PopOutWindowFrame.tsx',

@@ -2026,6 +2026,7 @@ msgstr "Sonraki ajan için bekletiliyor"
 msgid "Hex color value"
 msgstr "Onaltılık renk değeri"
 
+#: src/renderer/components/dialogs/task-detail/ArtifactsHeaderButton.tsx
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 msgid "Hide artifacts"
 msgstr ""
@@ -3518,6 +3519,7 @@ msgstr "Tümünü göster"
 msgid "Show all {callCount}"
 msgstr "Tümünü göster ({callCount})"
 
+#: src/renderer/components/dialogs/task-detail/ArtifactsHeaderButton.tsx
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 msgid "Show artifacts"
 msgstr ""
@@ -4083,7 +4085,7 @@ msgctxt "column role"
 msgid "To Do"
 msgstr "Yapılacak"
 
-#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#: src/renderer/components/dialogs/task-detail/ArtifactsHeaderButton.tsx
 msgid "Toggle artifacts"
 msgstr ""
 

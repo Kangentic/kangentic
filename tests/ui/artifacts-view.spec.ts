@@ -75,6 +75,13 @@ function preConfigScript(seed: Record<string, unknown>): string {
         worktree_path: null, branch_name: null, base_branch: 'main', archived_at: null,
         created_at: timestamp, updated_at: timestamp, pr_number: null, pr_url: null, artifacts: [],
       });
+      // Still in To Do, so its window opens on the edit form.
+      state.tasks.push({
+        id: 'task-todo', display_id: 2, title: 'Unstarted task', description: '',
+        swimlane_id: laneIds['To Do'], position: 0, agent: null, session_id: null,
+        worktree_path: null, branch_name: null, base_branch: 'main', archived_at: null,
+        created_at: timestamp, updated_at: timestamp, pr_number: null, pr_url: null, artifacts: [],
+      });
       return { currentProjectId: '${PROJECT_ID}' };
     });
   `;
@@ -110,7 +117,7 @@ async function openTaskWindow(withArtifacts: boolean | Record<string, unknown>, 
   return page;
 }
 
-interface ViewerStub { setLiveCalls: number; shows: number; resets: number; glides: string[] }
+interface ViewerStub { setLiveCalls: number; shows: number; resets: number; focuses: number; glides: string[] }
 type ViewerStubWindow = Window & { __viewerStub: ViewerStub; __pushViewerEvent: (event: unknown) => void; __mockArtifactPick: unknown };
 
 /** The mock has no viewer page: stand in for its commands, its event queue, and where its marks are. */
@@ -118,7 +125,7 @@ async function stubViewer(page: Page): Promise<void> {
   await page.getByTestId('artifact-viewer-webview').waitFor({ state: 'attached' });
   await page.evaluate(() => {
     const element = document.querySelector('[data-testid="artifact-viewer-webview"]') as HTMLElement & { executeJavaScript: (code: string) => Promise<unknown>; getWebContentsId: () => number };
-    const state = { queued: [] as unknown[], waiter: null as ((events: unknown[]) => void) | null, setLiveCalls: 0, shows: 0, resets: 0, glides: [] as string[], marks: [] as { number: number; pending?: boolean }[] };
+    const state = { queued: [] as unknown[], waiter: null as ((events: unknown[]) => void) | null, setLiveCalls: 0, shows: 0, resets: 0, focuses: 0, glides: [] as string[], marks: [] as { number: number; pending?: boolean }[] };
     const host = window as unknown as { __viewerStub: typeof state; __pushViewerEvent: (event: unknown) => void };
     host.__viewerStub = state;
     host.__pushViewerEvent = (event) => {
@@ -129,6 +136,7 @@ async function stubViewer(page: Page): Promise<void> {
       } else state.queued.push(event);
     };
     element.getWebContentsId = () => 11;
+    element.focus = () => { state.focuses += 1; };
     element.executeJavaScript = (code) => {
       if (code.includes('.show(')) {
         state.shows += 1;
@@ -498,6 +506,8 @@ test.describe('Artifacts view', () => {
       await expect(notes).toHaveCount(2);
       await expect(notes.nth(0)).toContainText('Make the header blue');
       await expect(notes.nth(1)).toContainText('Drop the third plan');
+      // Each added note hands the canvas the keyboard back, so its zoom keys work.
+      expect(await page.evaluate(() => (window as unknown as ViewerStubWindow).__viewerStub.focuses)).toBe(2);
       await expect(field).toHaveAttribute('placeholder', 'Add a message, or just send the notes');
     });
 
@@ -508,6 +518,7 @@ test.describe('Artifacts view', () => {
       await expect(markField).toHaveCount(0);
       await expect(notes).toHaveCount(2);
       await expect(taskWindow).toBeVisible();
+      expect(await page.evaluate(() => (window as unknown as ViewerStubWindow).__viewerStub.focuses)).toBe(3);
     });
 
     await test.step('a click on a mark opens its note to rewrite, and a row moves the canvas to its mark', async () => {
@@ -527,10 +538,15 @@ test.describe('Artifacts view', () => {
     });
 
     await test.step('the zoom shows where the canvas is, and Reset puts it back', async () => {
+      const reset = page.getByTestId('artifact-zoom-reset');
+      await expect(page.getByTestId('artifact-zoom-percent')).toHaveText('100%');
+      await expect(reset).toHaveCount(0);
       await push({ type: 'view', x: 0, y: 0, zoom: 1.4 });
       await expect(page.getByTestId('artifact-zoom-percent')).toHaveText('140%');
-      await page.getByTestId('artifact-zoom-reset').click();
+      await reset.click();
       await expect.poll(() => page.evaluate(() => (window as unknown as ViewerStubWindow).__viewerStub.resets)).toBe(1);
+      await push({ type: 'view', x: 0, y: 0, zoom: 1 });
+      await expect(reset).toHaveCount(0);
     });
 
     await test.step('the draft is still there after the overview and back', async () => {
@@ -778,6 +794,56 @@ test.describe('Artifacts view', () => {
       await expect(cards).toHaveCount(1);
       await expect(cards.first()).toContainText('Release notes');
     });
+  });
+
+  test('a To Do task opens its artifacts over the edit form, and the form keeps what was typed', async () => {
+    test.setTimeout(30_000);
+    const page = await bootBoard({});
+    await page.locator('[data-task-id="task-todo"]').getByText('Unstarted task').first().click();
+    const form = page.getByTestId('task-detail-edit-scroll');
+    const view = page.getByTestId('artifacts-view');
+    const toggle = page.getByTestId('artifacts-view-toggle');
+    const title = form.locator('input').first();
+    await title.fill('Unstarted task, renamed');
+
+    await test.step('the button opens the view over the form, with no Terminal to split beside', async () => {
+      await toggle.click();
+      await expect(page.getByTestId('artifacts-view-empty')).toBeVisible();
+      await expect(view).toHaveAttribute('data-layout', 'full');
+      await expect(page.getByTestId('artifacts-view-terminal')).toHaveCount(0);
+      await expect(form).toHaveAttribute('inert', '');
+    });
+
+    await test.step('Escape leaves the view and the window open', async () => {
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      await page.keyboard.press('Escape');
+      await expect(view).toBeVisible();
+    });
+
+    await test.step('the button puts it away, and the form has what was typed', async () => {
+      await toggle.click();
+      await expect(view).toHaveCount(0);
+      await expect(form).not.toHaveAttribute('inert', '');
+      await expect(title).toHaveValue('Unstarted task, renamed');
+    });
+  });
+
+  test('Escape with the focus on nothing leaves the Artifacts view and its task window open, and closes the window without it', async () => {
+    test.setTimeout(30_000);
+    const page = await openTaskWindow(false);
+    const taskWindow = page.getByTestId('task-detail-dialog');
+    const pressOnNothing = async () => {
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      await page.keyboard.press('Escape');
+    };
+    await page.getByTestId('artifacts-view-toggle').click();
+    await expect(page.getByTestId('artifacts-view-empty')).toBeVisible();
+    await pressOnNothing();
+    await page.getByTestId('artifacts-view-toggle').click();
+    await expect(page.getByTestId('artifacts-view')).toHaveCount(0);
+    await expect(taskWindow).toBeVisible();
+    await pressOnNothing();
+    await expect(taskWindow).toHaveCount(0);
   });
 
   test('the right-hand views are exclusive: Artifacts closes Changes and the shell, and they close it', async () => {
