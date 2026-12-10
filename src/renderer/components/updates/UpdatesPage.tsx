@@ -28,6 +28,7 @@ function showsPendingVersion(phase: UpdatePhase): boolean {
 function StatusPill({ status, landing }: { status: UpdateStatus; landing: boolean }) {
   // The launch after an update opens here, usually before the first check, so
   // the pill says what happened rather than "Not checked yet".
+  // activity-state-ok: an UpdatePhase, not an ActivityState.
   const justUpdated = landing && (status.phase === 'idle' || status.phase === 'checking');
   const accent = updateNeedsAttention(status.phase) && status.phase !== 'blocked';
   const label = justUpdated ? <Trans context="updates page status pill">Updated</Trans> : {
