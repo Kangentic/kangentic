@@ -77,6 +77,8 @@ export interface ArtifactViewerHandle {
   capture: () => Promise<string | null>;
   /** Back to 100%. */
   reset: () => void;
+  /** Fit the canvas to the view, and keep it fitted until a drag or a zoom. */
+  fit: () => void;
   /** Hand the canvas the keyboard, so its zoom keys work once a note is written. */
   focus: () => void;
 }
@@ -148,13 +150,24 @@ export function ArtifactViewerFrame({
   // Bumped on every `loaded`: a show clears the page's marks, so they go again.
   const [loadedGeneration, setLoadedGeneration] = useState(0);
 
+  const keepView = useCallback((view: ViewerViewState) => {
+    lastViewRef.current = view;
+    onViewRef.current?.(view);
+  }, []);
+  // The canvas says where it is once it rests. A command's own answer is heard at once, so its
+  // control does not change a moment after the click.
+  const command = useCallback((name: 'reset' | 'fit') => {
+    webviewRef.current?.executeJavaScript<ViewerViewState | undefined>(`window.${VIEWER_GLOBAL}.${name}()`).then((view) => {
+      if (view) keepView(view);
+    }).catch(() => {
+      // report-ok: the viewer reloaded or detached; a new page starts at its own view
+    });
+  }, [keepView]);
+
   useImperativeHandle(handleRef, () => ({
     focus: () => webviewRef.current?.focus(),
-    reset: () => {
-      webviewRef.current?.executeJavaScript(`window.${VIEWER_GLOBAL}.reset()`).catch(() => {
-        // report-ok: the viewer reloaded or detached; a new page starts at its own view
-      });
-    },
+    reset: () => command('reset'),
+    fit: () => command('fit'),
     glideTo: (number, reduceMotion) => {
       webviewRef.current?.executeJavaScript(`window.${VIEWER_GLOBAL}.glideTo(${JSON.stringify(number)}, ${reduceMotion ? 'true' : 'false'})`).catch(() => {
         // report-ok: the viewer reloaded or detached; a glide is a convenience with nothing to redo
@@ -172,7 +185,7 @@ export function ArtifactViewerFrame({
         return null;
       }
     },
-  }), []);
+  }), [command]);
   // The copy of the Original the canvas draws. A new copy that lands while a
   // board is live waits for the person to leave: drawing it remounts the boards,
   // which would end the live board they just opened. Adjusted while rendering.
@@ -224,6 +237,16 @@ export function ArtifactViewerFrame({
     return () => webview.removeEventListener('dom-ready', onReady);
   }, [viewerUrl]);
 
+  // Each show starts with the insets of the moment; a change while it shows is a command, not a reload.
+  const insetsRef = useRef(insets);
+  useEffect(() => {
+    if (insetsRef.current === insets) return;
+    insetsRef.current = insets;
+    webviewRef.current?.executeJavaScript(`window.${VIEWER_GLOBAL}.setInsets(${JSON.stringify(insets)})`).catch(() => {
+      // report-ok: the viewer reloaded or detached; the next show carries the insets
+    });
+  }, [insets]);
+
   // Show the version, each time it changes and after each load of the page.
   useEffect(() => {
     const webview = webviewRef.current;
@@ -237,7 +260,7 @@ export function ArtifactViewerFrame({
       version,
       ...(revision ? { revision } : {}),
       labels: { play: t`Play`, live: t`Live`, recommended: t`Recommended`, original: t`Original` },
-      insets,
+      insets: insetsRef.current,
       ...(besideOriginal ? { beside: 'original' as const } : {}),
       ...(view ? { view } : {}),
       ...(version === 'original' && pdf ? { pdf } : {}),
@@ -253,7 +276,7 @@ export function ArtifactViewerFrame({
     // failureText reads only `t`, which is listed. `drawnOriginalSavedAt` is not
     // read: a new copy of the Original is a reason to draw it again.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- failureText is rebuilt each render from t
-  }, [readyGeneration, version, revision, pdf, t, drawnOriginalSavedAt, besideOriginal, insets]);
+  }, [readyGeneration, version, revision, pdf, t, drawnOriginalSavedAt, besideOriginal]);
 
   useEffect(() => {
     const webview = webviewRef.current;
@@ -303,9 +326,7 @@ export function ArtifactViewerFrame({
         });
       }
       else if (event.type === 'view') {
-        const view = { x: event.x, y: event.y, zoom: event.zoom };
-        lastViewRef.current = view;
-        onViewRef.current?.(view);
+        keepView({ x: event.x, y: event.y, zoom: event.zoom, ...(event.fitted ? { fitted: true } : {}) });
         refreshPlaces();
       }
     };
@@ -325,7 +346,7 @@ export function ArtifactViewerFrame({
     void poll();
     return () => { stopped = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- failureText is rebuilt each render from t; the loop lives for one load
-  }, [readyGeneration, refreshPlaces]);
+  }, [readyGeneration, keepView, refreshPlaces]);
 
   return (
     <div className="relative flex-1 min-h-0" data-testid="artifact-viewer-frame">

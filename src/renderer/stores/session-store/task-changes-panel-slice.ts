@@ -515,7 +515,7 @@ export const createTaskChangesPanelSlice: StateCreator<SessionStore, [], [], Tas
 
   setArtifactsPlace: (taskId, place) => {
     const previous = get().artifactsPlace[taskId];
-    if (previous && previous.artifactId === place.artifactId && previous.x === place.x && previous.y === place.y && previous.zoom === place.zoom) return;
+    if (previous && previous.artifactId === place.artifactId && previous.x === place.x && previous.y === place.y && previous.zoom === place.zoom && (previous.fitted ?? false) === (place.fitted ?? false)) return;
     set({ artifactsPlace: { ...get().artifactsPlace, [taskId]: place } });
     scheduleDetailViewSave(taskId, get);
   },

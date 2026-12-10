@@ -46,9 +46,11 @@ import {
   NO_INSETS,
   acceptBoardHeight,
   boardTops,
+  centeredTop,
   clampPan,
   clampZoom,
   columnWidth,
+  fitView,
   headerScale,
   insetsAtZoom,
   initialView,
@@ -128,6 +130,10 @@ let beside: BesideBoard | null = null;
 /** A pan, zoom or glide has begun and not yet rested. */
 let moving = false;
 let view: ViewState = { x: 0, y: 0, zoom: 1 };
+/** Fit view is on. A drag or a zoom turns it off. */
+let fitted = false;
+/** Boards that fit hold still where Fit view centered them, so turning it off moves nothing. A reset ends it. */
+let centered = false;
 let mounted: MountedBoard[] = [];
 let liveBoard: number | null = null;
 let showGeneration = 0;
@@ -207,31 +213,96 @@ let contentSize = { width: 0, height: 0 };
  */
 let restoreTarget: ViewState | null = null;
 
-function applyView(nextView: ViewState, origin: 'user' | 'restore' = 'user'): void {
+/** `nextView` held to where the boards reach. */
+function heldView(nextView: ViewState): ViewState {
+  const zoom = clampZoom(nextView.zoom);
+  const restTop = centered ? centeredTop(contentSize.height, canvas.clientHeight, zoom, insets) : null;
+  return clampPan({ x: nextView.x, y: nextView.y, zoom }, contentSize.width, contentSize.height, canvas.clientWidth, canvas.clientHeight, insetsAtZoom(insets, zoom), restTop);
+}
+
+function sameView(first: ViewState, second: ViewState): boolean {
+  return first.x === second.x && first.y === second.y && first.zoom === second.zoom;
+}
+
+/** The view as the renderer keeps it. */
+function shownView(): ViewState {
+  return { x: view.x, y: view.y, zoom: view.zoom, ...(fitted ? { fitted } : {}) };
+}
+
+function emitView(): void {
+  emit({ type: 'view', ...shownView() });
+}
+
+function applyView(nextView: ViewState, origin: 'user' | 'restore' | 'fit' = 'user'): void {
   if (stillMode) {
     placeStill();
     return;
   }
-  restoreTarget = origin === 'restore' ? { ...nextView } : null;
+  if (origin !== 'fit') {
+    fitted = false;
+    restoreTarget = origin === 'restore' ? { x: nextView.x, y: nextView.y, zoom: nextView.zoom } : null;
+  }
   if (!moving) {
     emit({ type: 'moving' });
     moving = true;
   }
-  const zoomed = { x: nextView.x, y: nextView.y, zoom: clampZoom(nextView.zoom) };
-  // A canvas has an edge: the view stops where the boards end.
-  view = clampPan(zoomed, contentSize.width, contentSize.height, canvas.clientWidth, canvas.clientHeight, insetsAtZoom(insets, zoomed.zoom));
+  // A canvas has an edge: the view stops where the boards end. Fit view's own is already inside it.
+  view = origin === 'fit' ? { ...nextView } : heldView(nextView);
   // The dots are the canvas's own, so they pan with it.
   canvas.style.backgroundPosition = `${view.x}px ${view.y}px`;
   layer.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.zoom})`;
   layer.style.setProperty('--header-scale', String(headerScale(view.zoom)));
   pinActionsInView();
-  emit({ type: 'view', x: view.x, y: view.y, zoom: view.zoom });
+  emitView();
+}
+
+/** Fit the boards again. A view being restored keeps its place, which only the boards' width being fitted uses. */
+function refit(): void {
+  const next = fitView(restoreTarget ?? view, contentSize.width, contentSize.height, canvas.clientWidth, canvas.clientHeight, insets);
+  if (next && !sameView(next, view)) applyView(next, 'fit');
+}
+
+/** Turn Fit view on. */
+function fit(): void {
+  if (stillMode || pageShowing()) return;
+  fitted = true;
+  centered = true;
+  refit();
+  emitView();
+}
+
+/** Back to where a canvas opens, at 100%. */
+function resetView(): void {
+  if (pageShowing()) return;
+  centered = false;
+  applyView(homeView());
+}
+
+/** Move the view by a scroll or a glide. One that moves nothing leaves Fit view on. */
+function scrollView(nextView: ViewState): void {
+  if (fitted && sameView(heldView(nextView), view)) return;
+  applyView(nextView);
+}
+
+/** Put the view where the renderer kept it. False when it is not a view. */
+function restoreView(value: unknown): boolean {
+  const nextView = sanitizeView(value);
+  if (!nextView) return false;
+  const fit = isRecord(value) && value.fitted === true;
+  centered = fit;
+  applyView(nextView, 'restore');
+  if (fit) {
+    fitted = true;
+    refit();
+    emitView();
+  }
+  return true;
 }
 
 /** Say where the view is after its boards or its size changed without moving it, so the renderer's note field follows its mark. */
 function announceView(): void {
   if (mounted.length === 0 || stillMode || pageShowing()) return;
-  emit({ type: 'view', x: view.x, y: view.y, zoom: view.zoom });
+  emitView();
 }
 
 /** The first board's page, its top left at the corner, scaled to the page's width. */
@@ -247,12 +318,16 @@ function placeStill(): void {
 /** Take the pan limit again after the boards or the view changed size. */
 function reclampView(): void {
   if (pageShowing()) return;
+  if (fitted) {
+    refit();
+    return;
+  }
   if (restoreTarget) {
     applyView(restoreTarget, 'restore');
     return;
   }
-  const clamped = clampPan(view, contentSize.width, contentSize.height, canvas.clientWidth, canvas.clientHeight, insetsAtZoom(insets, view.zoom));
-  if (clamped.x !== view.x || clamped.y !== view.y) applyView(clamped);
+  const clamped = heldView(view);
+  if (!sameView(clamped, view)) applyView(clamped);
 }
 
 /** Room kept between a pinned Play and the canvas's right edge, in screen pixels. */
@@ -759,7 +834,7 @@ function glideTo(number: unknown, reduceMotion: unknown): boolean {
   glideFrame = null;
   const target = viewCenteredOn(view, { x: centerX, y: centerY }, canvas.clientWidth, canvas.clientHeight);
   if (reduceMotion === true) {
-    applyView(target);
+    scrollView(target);
     popBadge(badge, true);
     return true;
   }
@@ -768,7 +843,7 @@ function glideTo(number: unknown, reduceMotion: unknown): boolean {
   const GLIDE_MS = 300;
   const step = (now: number) => {
     const progress = easeOutCubic((now - startedAt) / GLIDE_MS);
-    applyView({ x: from.x + (target.x - from.x) * progress, y: from.y + (target.y - from.y) * progress, zoom: from.zoom });
+    scrollView({ x: from.x + (target.x - from.x) * progress, y: from.y + (target.y - from.y) * progress, zoom: from.zoom });
     if (progress < 1) {
       glideFrame = window.requestAnimationFrame(step);
       return;
@@ -798,12 +873,24 @@ function takeLabels(value: unknown): void {
   labels = nextLabels;
 }
 
-const MAX_INSET = 200;
+const MAX_INSET = 400;
 
 function takeInsets(value: unknown): ViewerInsets {
   if (!isRecord(value)) return NO_INSETS;
   const side = (size: unknown): number => (typeof size === 'number' && Number.isFinite(size) ? Math.min(MAX_INSET, Math.max(0, size)) : 0);
   return { top: side(value.top), bottom: side(value.bottom) };
+}
+
+function setInsets(value: unknown): void {
+  insets = takeInsets(value);
+  if (pageShowing()) placePdf();
+  else reclampView();
+}
+
+/** A PDF fills the room between the floating controls. */
+function placePdf(): void {
+  documentFrame.style.top = `${insets.top}px`;
+  documentFrame.style.height = `calc(100% - ${insets.top + insets.bottom}px)`;
 }
 
 async function readManifest(folderUrl: string): Promise<{ boards: CanvasBoard[] } | { missing: true } | { failure: ViewerShowFailure; detail: string | null }> {
@@ -844,13 +931,13 @@ async function show(request: unknown): Promise<ViewerShowResult> {
     else if (request.kind === 'canvas') return fail(version, 'not_found', null);
   }
 
+  const wasFitted = fitted;
   clearArtifact();
   if (!boards && isViewerPdfFile(request.pdf)) {
     // Chromium's PDF viewer is a plugin, which a sandboxed board frame cannot run.
     canvas.hidden = true;
     documentFrame.hidden = false;
-    documentFrame.style.top = `${insets.top}px`;
-    documentFrame.style.height = `calc(100% - ${insets.top + insets.bottom}px)`;
+    placePdf();
     documentFrame.src = `${folderUrl}${encodeURIComponent(request.pdf)}`;
     emit({ type: 'loaded', version, kind: 'page', boards: 0 });
     return { ok: true, kind: 'page', boards: 0 };
@@ -861,9 +948,11 @@ async function show(request: unknown): Promise<ViewerShowResult> {
   mounted = boards.map((board, index) => mountBoard(board, index, folderUrl, onlyBoard));
   if (request.beside === 'original' && version !== 'original') beside = mountBeside(`${baseUrl}${ORIGINAL_FOLDER}/`);
   layoutBoards();
-  const restored = sanitizeView(request.view);
-  if (restored) applyView(restored, 'restore');
-  else applyView(homeView());
+  if (!restoreView(request.view)) {
+    applyView(homeView());
+    // Every version opens fitted while Fit view is on.
+    if (wasFitted) fit();
+  }
   canvas.focus({ preventScroll: true });
   emit({ type: 'loaded', version, kind, boards: boards.length });
   return { ok: true, kind, boards: boards.length };
@@ -894,7 +983,7 @@ canvas.addEventListener('wheel', (event) => {
     deltaX = deltaY;
     deltaY = 0;
   }
-  applyView({ x: view.x - deltaX, y: view.y - deltaY, zoom: view.zoom });
+  scrollView({ x: view.x - deltaX, y: view.y - deltaY, zoom: view.zoom });
 }, { passive: false });
 
 canvas.addEventListener('pointerdown', (event) => {
@@ -982,7 +1071,7 @@ window.addEventListener('keydown', (event) => {
   }
   if (!(event.ctrlKey || event.metaKey) || pageShowing()) return;
   if (event.key === '0') {
-    applyView(homeView());
+    resetView();
   } else if (event.key === '=' || event.key === '+') {
     zoomAroundCenter(KEYBOARD_ZOOM_STEP);
   } else if (event.key === '-') {
@@ -1025,17 +1114,17 @@ setTheme(initialTheme);
 const viewerApi: ViewerCommands = Object.freeze({
   show,
   next,
-  getView: (): ViewState => ({ ...view }),
-  setView: (value: unknown): boolean => {
-    const nextView = sanitizeView(value);
-    if (!nextView || pageShowing()) return false;
-    applyView(nextView, 'restore');
-    return true;
+  getView: shownView,
+  setView: (value: unknown): boolean => !pageShowing() && restoreView(value),
+  reset: (): ViewState => {
+    resetView();
+    return shownView();
   },
-  reset: (): void => {
-    if (pageShowing()) return;
-    applyView(homeView());
+  fit: (): ViewState => {
+    fit();
+    return shownView();
   },
+  setInsets,
   zoomBy: (factor: unknown): void => {
     if (typeof factor !== 'number' || !Number.isFinite(factor) || factor <= 0 || pageShowing()) return;
     zoomAroundCenter(factor);

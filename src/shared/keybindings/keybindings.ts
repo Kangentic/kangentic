@@ -710,7 +710,7 @@ export const KEYBINDINGS: readonly KeybindingDefinition[] = [
   {
     id: 'browser.zoomReset',
     label: msg`Reset zoom`,
-    // Resets the embedded page zoom to 100%.
+    // Resets the embedded page zoom to 100%. The Artifacts view's canvas takes the same combo in its own page.
     group: 'Browser',
     scope: 'browser-pane',
     defaultCombo: 'Mod+0',

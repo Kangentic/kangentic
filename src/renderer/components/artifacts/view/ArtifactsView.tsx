@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Grid2x2, PencilSparkles } from 'lucide-react';
+import { Grid2x2, PencilSparkles, Scan } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useKeybinding } from '../../../hooks/useKeybinding';
 import { useSessionStore } from '../../../stores/session-store';
@@ -70,6 +70,47 @@ function FloatingRow({ left = null, right }: { left?: ReactNode; right: ReactNod
     <div className="pointer-events-none absolute inset-x-3 top-3 z-20 flex items-start justify-between gap-2">
       <div className="min-w-0">{left}</div>
       {right && <div className={`${PILL_CLASS} flex-shrink-0`} data-testid="artifacts-view-corner">{right}</div>}
+    </div>
+  );
+}
+
+/**
+ * The canvas's zoom, at the bottom right (#1370 [55]): the percentage goes back
+ * to 100%, and Fit view shows the whole canvas, lit while it stays fitted. Two
+ * flush halves whose size never changes, so neither moves under the pointer.
+ */
+function ZoomControl({ zoom, fitted, onReset, onFit }: { zoom: number; fitted: boolean; onReset: () => void; onFit: () => void }) {
+  const { t, i18n } = useLingui();
+  const percent = (value: number) => i18n.number(value, { style: 'percent', maximumFractionDigits: 0 });
+  const atFull = Math.round(zoom * 100) === 100;
+  return (
+    <div className="pointer-events-auto flex w-fit items-stretch justify-self-end overflow-hidden rounded-lg border border-edge bg-surface-raised shadow-lg" data-testid="artifact-zoom">
+      <Tooltip label={t`Reset zoom to 100%`} keys="browser.zoomReset">
+        <button
+          type="button"
+          onClick={onReset}
+          aria-label={t`Reset zoom`}
+          className={`grid h-8 items-center justify-items-center px-2 text-xs leading-4 tabular-nums transition-colors hover:bg-surface-hover/50 ${atFull ? 'text-fg-muted' : 'text-fg'}`}
+          data-testid="artifact-zoom-percent"
+        >
+          {/* The width of 100%, whatever the number is. */}
+          <span className="invisible col-start-1 row-start-1" aria-hidden="true">{percent(1)}</span>
+          <span className="col-start-1 row-start-1" data-testid="artifact-zoom-value">{percent(zoom)}</span>
+        </button>
+      </Tooltip>
+      <span className="w-px bg-edge" aria-hidden="true" />
+      <Tooltip label={t`Fit view`}>
+        <button
+          type="button"
+          onClick={fitted ? onReset : onFit}
+          aria-label={t`Fit view`}
+          aria-pressed={fitted}
+          className={`flex h-8 items-center px-[11px] transition-colors ${fitted ? 'bg-surface-hover text-fg' : 'text-fg-tertiary hover:bg-surface-hover/50'}`}
+          data-testid="artifact-fit-view"
+        >
+          <Scan size={14} aria-hidden="true" />
+        </button>
+      </Tooltip>
     </div>
   );
 }
@@ -205,7 +246,7 @@ export function ArtifactsView({ task, projectId, showing, ownsKeys, layout }: Ar
           ownsKeys={ownsKeys}
           themeName={themeName}
           building={building && building.artifactId === selected.id ? building : null}
-          initialView={savedPlace && savedPlace.artifactId === selected.id ? { x: savedPlace.x, y: savedPlace.y, zoom: savedPlace.zoom } : null}
+          initialView={savedPlace && savedPlace.artifactId === selected.id ? { x: savedPlace.x, y: savedPlace.y, zoom: savedPlace.zoom, fitted: savedPlace.fitted === true } : null}
           onView={(view) => place({ artifactId: selected.id, ...view })}
           onBack={() => select(null)}
           trailing={corner}
@@ -257,6 +298,7 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
   // The view's first place, read once per artifact: later saves of the place must not re-show it.
   const [firstView] = useState(initialView);
   const [zoom, setZoom] = useState(initialView?.zoom ?? 1);
+  const [fitted, setFitted] = useState(initialView?.fitted ?? false);
 
   // A new save moves the view to it: an agent answering notes shows its answer.
   const lastLatestRef = useRef(latest);
@@ -491,7 +533,6 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
   // v1 draws itself beside what it is drawn from, until its turn ends [33].
   const besideOriginal = building !== null && building.latestAtSend === null && typeof shown === 'number'
     && artifact.original !== null && artifact.original.kind !== 'pdf';
-  const zoomLabel = i18n.number(zoom, { style: 'percent', maximumFractionDigits: 0 });
   const pdfShowing = shown === 'original' && artifact.original?.kind === 'pdf';
   const editingNumber = editing ? draft.notes.findIndex((note) => note.id === editing.noteId) + 1 : 0;
 
@@ -563,6 +604,7 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
           initialView={firstView}
           onView={(next) => {
             setZoom(next.zoom);
+            setFitted(next.fitted === true);
             onView(next);
           }}
           liveLinkUrl={artifact.original?.url ?? null}
@@ -647,17 +689,7 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
             onSend={sendAll}
           />
           {pdfShowing ? <span /> : (
-            <div className={`${PILL_CLASS} w-fit justify-self-end`} data-testid="artifact-zoom">
-              <span className="min-w-[44px] px-1.5 text-center text-xs tabular-nums text-fg-muted" data-testid="artifact-zoom-percent">{zoomLabel}</span>
-              {Math.round(zoom * 100) !== 100 && (
-                <>
-                  <PillDivider />
-                  <button type="button" onClick={() => viewerRef.current?.reset()} className={HEADER_BUTTON_CLASS} data-testid="artifact-zoom-reset">
-                    <Trans>Reset</Trans>
-                  </button>
-                </>
-              )}
-            </div>
+            <ZoomControl zoom={zoom} fitted={fitted} onReset={() => viewerRef.current?.reset()} onFit={() => viewerRef.current?.fit()} />
           )}
         </div>
       )}
