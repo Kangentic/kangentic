@@ -23,7 +23,7 @@ export interface BoardWorkflow {
   waitingFor: readonly string[];
   /** It has a link, either way, so its strip can show the links. */
   hasLinks: boolean;
-  /** Why its running workflow stalled on it, while that holds, for the strip's mark. */
+  /** Why its running workflow stalled on it, while that holds, for the card's flag. */
   stallReason: string | null;
 }
 

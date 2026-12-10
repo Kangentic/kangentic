@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { plural } from '@lingui/core/macro';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { ChevronDown, CirclePlay, Pencil, Play, Search, Trash2, TriangleExclamationPoint, X } from 'lucide-react';
+import { ChevronDown, CirclePlay, Pencil, Play, Search, Trash2, X } from 'lucide-react';
 import type { WorkflowDetail, WorkflowSummary } from '../../../shared/types';
 import { WORKFLOW_REFUSAL_MESSAGES } from '../../../shared/workflows/workflow-refusals';
 import { translateText } from '../../i18n/translate';
@@ -18,7 +18,6 @@ import { WorkflowStateChip } from './WorkflowStateChip';
 import { WorkflowGlyph } from './WorkflowStrip';
 import { WorkflowBreadcrumb } from './WorkflowBreadcrumb';
 import type { FirstCrumb } from './workflow-breadcrumb';
-import { stalledLine, stalledTip } from './workflow-text';
 import { resumeTipSubject, workflowShownState } from '../../../shared/workflows/workflow-shown-state';
 
 /**
@@ -280,18 +279,6 @@ export function WorkflowHeader({
             <Rule spaced />
             {lifecycle}
             <HeaderProgressPill summary={summary} />
-            {summary.stalledTasks.length > 0 && (
-              <Tooltip label={stalledTip(summary.stalledTasks)}>
-                <span
-                  className="inline-flex shrink-0 items-center text-attention"
-                  role="status"
-                  aria-label={stalledLine(summary.stalledTasks)}
-                  data-testid="workflow-stalled"
-                >
-                  <TriangleExclamationPoint size={14} className="shrink-0" />
-                </span>
-              </Tooltip>
-            )}
           </>
         )}
       </WorkflowsPageHeader>

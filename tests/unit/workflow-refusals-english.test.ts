@@ -6,7 +6,7 @@
 import { describe, it, expect } from 'vitest';
 import { UNNAMED_BLOCKER_LABEL, waitingLabel } from '../../src/shared/workflows/workflow-waiting';
 import { translateText } from '../../src/renderer/i18n/translate';
-import { countsLine, progressBarTitle, progressText, stalledLine, stalledTip, tasksText } from '../../src/renderer/components/workflows/workflow-text';
+import { countsLine, progressBarTitle, progressText, tasksText } from '../../src/renderer/components/workflows/workflow-text';
 import { buildWorkflowAriaLabelConfig } from '../../src/renderer/components/workflows/workflow-aria-labels';
 import { WALKTHROUGH_STEPS, resolveStepLabel } from '../../src/renderer/components/onboarding/walkthrough-steps';
 
@@ -14,9 +14,6 @@ describe('workflow view sentences in English', () => {
   it('words the counts and lists as the view always did, with a correct one', () => {
     expect(tasksText(1)).toBe('1 task');
     expect(tasksText(9)).toBe('9 tasks');
-    expect(stalledLine([{ displayId: 412, reason: 'x' }])).toBe('Stalled on #412');
-    expect(stalledLine([{ displayId: 1, reason: 'x' }, { displayId: 2, reason: 'y' }, { displayId: 3, reason: 'z' }])).toBe('Stalled on 3 tasks');
-    expect(stalledTip([{ displayId: 4, reason: 'Waiting.' }, { displayId: 5, reason: 'Stuck.' }])).toBe('#4: Waiting. #5: Stuck.');
     expect(countsLine({ inProgressCount: 2, queuedCount: 0, blockedCount: 3 })).toBe('2 in progress, 3 blocked');
     expect(progressBarTitle(progressText(2, 9), countsLine({ inProgressCount: 1, queuedCount: 6, blockedCount: 0 })))
       .toBe('2 of 9 done. 1 in progress, 6 queued.');

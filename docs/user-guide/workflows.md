@@ -275,8 +275,9 @@ you get the stall notice instead. Other agents are not checked for this yet. If 
 Claude Code's limit on a foreground command past 20 minutes, a long command can be interrupted.
 
 When the nudges run out, or a check cannot run for a whole schedule, you get one notice, "Workflow
-stalled", on your desktop and your paired phone. The card and the open workflow's header show
-Stalled with why on hover. Through an outage Kangentic keeps checking every hour, so when the
+stalled", on your desktop and your paired phone. The task's card wears the amber pennant until the
+task moves on, also while its agent is paused or if it never started. A working agent or an open
+prompt shows its own mark instead. Through an outage Kangentic keeps checking every hour, so when the
 service comes back the task moves on by itself. If you answer a stalled task and it stops again
 later, recovery starts over for it, with its own notice. A start that keeps failing for 30
 minutes and a hung turn the interrupt does not end get the notice too. Pausing the workflow

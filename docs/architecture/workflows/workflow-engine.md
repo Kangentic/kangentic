@@ -504,9 +504,10 @@ src/main/workflows/
   - The stall notice goes out once a recovery, on desktop (`DesktopNotifier.notifyWorkflowTask`,
     past the focus gate), on the phone as `input-required`, and as the `workflow:stalled` toast.
     Its `workflow_stalled` row is the latch and what the card's mark reads, so a restart keeps
-    both. A stalled card and one waiting on its owner wear `agent-stopped` in the title row
-    (`automations/stopped-mark.ts`), and a stalled one wears it with no agent running too
-    (`isStallFlagged`, `components/board/agent-wait.ts`). A spent row alone does not, because
+    both. A card waiting on its owner wears `agent-stopped` in the title row
+    (`automations/stopped-mark.ts`). A stalled card wears it while its agent is not running
+    (paused, exited or never started; `isStallFlagged`, `components/board/agent-wait.ts`), and keeps
+    its working ring while its agent reads as running. A spent row alone does not, because
     recovery can still clear it, and the turn-end runner's `Needs a person` check never runs for a
     workflow task: the agent classifies itself with the `Needs owner:` line.
   - After a stall, a turn recovery did not start (the user typed, a column message) that stops

@@ -43,6 +43,7 @@ since 2.13.0 a card the board has stopped has a mark of its own:
 |-----------|------|---------|
 | Finished its turn | `agent-idle`, the envelope | "Idle for 3m" |
 | Finished, and the board will not move the card until a person acts | `agent-stopped`, a pennant | None |
+| Not running, on a task its running workflow stalled on | `agent-stopped` | None |
 | Asked a question | `agent-question`, a speech bubble | "Asking you a question for 2m" |
 | Wants a tool or a plan approved | `agent-approval`, a quartered shield | "Waiting for your approval for 1m" |
 | Waits, kind not reported | `agent-question` | "Waiting on you for 2m" |
@@ -53,8 +54,18 @@ stop read as an automation that did not fire. `agent-stopped` shows only when we
 workflow asks after its rows have run and none moved the card or messaged the agent
 (`automations/turn-end/column-stop.ts`), a workflow task shows it when it waits on its owner or
 stalled, and `automations/stopped-mark.ts` reads the answer from the run log, so it survives a
-restart. Main sets `stopped` on the idle reason, and the phone's wire reason leaves it off. The mark
+restart. Main sets `stopped` on the idle reason, and the phone's wire reason carries it (protocol 0.28.0,
+see [data feeds](../../integrations/mobile-bridge/data-feeds.md)). The mark
 has no tooltip, because a person opens the task to read why, and its accessible name is "Stopped".
+
+A stall outlives the agent it happened to, so a stalled task's card keeps the pennant while its
+session is paused or ended, and wears it when no session ever started (`isStallFlagged` in
+`components/board/agent-wait.ts`, fed by the workflow's own `stallReason`). It replaced a warning
+triangle on the card's strip and in the open workflow's header, which said the same thing twice
+(#1432). A running session keeps the mark its own reason gives it, so a stalled task whose agent
+works shows the ring and its card and its session tab agree. The cost: an agent that hung and
+ignored the interrupt can still read as working, and then only the rail's amber Workflows icon and
+the stall notice say it stalled.
 
 All four stay amber. The kind comes from the engine's permission reason (`waitKind`, see
 [the activity engine](../activity/activity-engine.md)), and one function picks the mark for every

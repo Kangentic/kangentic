@@ -160,7 +160,8 @@ out of their column always runs them, and their Frequency limits only the moves 
 Both start off.
 
 **A card the board stopped.** The card's amber envelope turns into a pennant when its agent has
-finished and nothing will move it until you act. That is one of two things, in a column with On agent
+finished and nothing will move it until you act. A workflow task whose workflow stalled on it wears
+the pennant too, below. That is one of two things, in a column with On agent
 turn end rows: a Move to column row would have run but has used up its Frequency, or the agent says
 it cannot go on until a person does something, in any words. The second is judged by the Automation
 agent after your rows have run, at a small model cost, only when no row moved the task or messaged
@@ -169,8 +170,9 @@ prompt can ask for it. With no Automation agent, only that line and a spent row 
 shows only when the app knows, so a turn that just ends on an unexpected line keeps the envelope. It
 has no tooltip: open the task to read why. It goes when the card leaves the column, or, for what the
 agent said, when a later turn no longer says so. A spent row's pennant stays until a person moves
-the card. On a workflow task it shows when the agent ends on `Needs owner:` or recovery runs out, not
-while recovery is still trying.
+the card. On a workflow task it shows when the agent ends on `Needs owner:` or the task stalls, not
+while recovery is still trying. A stalled task keeps it while its agent is paused, and wears it too
+if it never started. A stalled task whose agent is working shows the working ring instead.
 
 **A row held for its owner.** The `Needs owner:` line also holds the column's Send message rows
 that have no Condition and no Text match, since each would only ask the agent to go on. Each one

@@ -7860,7 +7860,7 @@ export interface WorkflowSummary {
   boardTasks: Record<string, WorkflowBoardTask>;
   /** The workflow's own agent as its picker row names it; null when it has no session. */
   agent: WorkflowAgentSummary | null;
-  /** The tasks a running workflow is stalled on, and why, for the header. Empty otherwise. */
+  /** The tasks a running workflow is stalled on, and why, for the rail's amber mark. Empty otherwise. */
   stalledTasks: WorkflowStalledTask[];
   /** Projects holding its tasks that are hidden because their SSH host was removed: why it is paused and cannot resume. */
   hiddenBoards: string[];

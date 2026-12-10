@@ -144,11 +144,6 @@ msgstr "{workflowTitle}: ukończono."
 msgid "#{displayId} paused while idle in {columnName}. Resume wakes it."
 msgstr "Zadanie #{displayId} wstrzymano podczas bezczynności w kolumnie {columnName}. Wznów, aby je wybudzić."
 
-#: src/renderer/components/workflows/workflow-text.ts
-#, fuzzy
-msgid "#{displayId}: {reason}"
-msgstr "#{displayId}: {reason}"
-
 #: src/renderer/components/workflows/NewWorkflowMenu.tsx
 #, fuzzy
 msgid "About the project"
@@ -732,26 +727,6 @@ msgstr "Pokaż agenta przepływu pracy"
 #, fuzzy
 msgid "Skip {stepName}"
 msgstr "Pomiń {stepName}"
-
-#: src/renderer/components/workflows/WorkflowStrip.tsx
-#, fuzzy
-msgid "Stalled"
-msgstr "Zatrzymano"
-
-#: src/renderer/components/workflows/workflow-text.ts
-#, fuzzy
-msgid "Stalled on {stalledCount, plural, one {# task} other {# tasks}}"
-msgstr "{stalledCount, plural, one {Zatrzymano na # zadaniu} few {Zatrzymano na # zadaniach} many {Zatrzymano na # zadaniach} other {Zatrzymano na # zadania}}"
-
-#: src/renderer/components/workflows/workflow-text.ts
-#, fuzzy
-msgid "Stalled on #{displayId}"
-msgstr "Zatrzymano na zadaniu #{displayId}"
-
-#: src/renderer/components/workflows/WorkflowStrip.tsx
-#, fuzzy
-msgid "Stalled: {reason}"
-msgstr "Zatrzymano: {reason}"
 
 #: src/renderer/components/workflows/WorkflowHeader.tsx
 #, fuzzy
