@@ -5,6 +5,7 @@ import { artifactStillKey, useLocalArtifactsStore } from '../../../stores/local-
 import { formatTimeAgo } from '../../../lib/datetime';
 import { escapeOwnedElsewhere } from '../../../utils/escape-ownership';
 import { isAnyOverlayOpen } from '../../../utils/overlay-gate';
+import { KEEPS_PANE_FOCUS_ATTRIBUTE } from '../../../utils/pane-focus';
 import type { LocalArtifact } from '../../../../shared/types';
 import type { ViewerViewKey } from '../../../../shared/artifacts/artifact-viewer-protocol';
 import { ArtifactSourceIcon } from './ArtifactCard';
@@ -20,9 +21,17 @@ const MAX_PROMPT_ROWS = 10;
 const MIN_PROMPT_ROWS = 3;
 /** The rest of the panel with its prompt open, and the artifact's pill above it. */
 const AROUND_PROMPT_PX = 260;
+/** The row of pictures, which a short view leaves out. */
+const PICTURES_PX = 107;
 
-/** A press that moves the slider leaves the keyboard where it was, so Enter keeps the version rather than pressing a card. */
-const keepFocus = (event: MouseEvent) => event.preventDefault();
+/**
+ * A press that moves the slider focuses nothing, so Enter keeps the version rather than pressing a
+ * card. It takes the keyboard back from a terminal, which would keep the arrows and Escape.
+ */
+const takeKeys = (event: MouseEvent) => {
+  event.preventDefault();
+  if (document.activeElement instanceof HTMLTextAreaElement) document.activeElement.blur();
+};
 
 /** What the Original came from: its file, or its link's site. */
 function originName(artifact: LocalArtifact): string {
@@ -43,6 +52,8 @@ interface ArtifactTimelineProps {
   timeline: ArtifactTimelineState;
   /** The window takes the keyboard's shortcuts. */
   ownsKeys: boolean;
+  /** The view is too short for the pictures. */
+  short: boolean;
 }
 
 /**
@@ -50,7 +61,7 @@ interface ArtifactTimelineProps {
  * what was asked for each. It stands where the message field does, and only
  * looks: nothing here changes or deletes a version.
  */
-export function ArtifactTimeline({ projectId, artifact, timeline, ownsKeys }: ArtifactTimelineProps) {
+export function ArtifactTimeline({ projectId, artifact, timeline, ownsKeys, short }: ArtifactTimelineProps) {
   const { t } = useLingui();
   const { stops, index, stepTo, onKey, promptOpen, setPromptOpen } = timeline;
   const rowRef = useRef<HTMLDivElement>(null);
@@ -112,12 +123,15 @@ export function ArtifactTimeline({ projectId, artifact, timeline, ownsKeys }: Ar
   const origin = originName(artifact);
   const prompt = current?.prompt ?? [];
   const noPrompt = current?.version === 'original' ? t`Added from ${origin}` : t`No prompt`;
-  const promptRows = Math.max(MIN_PROMPT_ROWS, Math.min(MAX_PROMPT_ROWS, Math.floor((viewHeight - AROUND_PROMPT_PX) / PROMPT_ROW_PX)));
+  const aroundPrompt = short ? AROUND_PROMPT_PX - PICTURES_PX : AROUND_PROMPT_PX;
+  const promptRows = Math.max(MIN_PROMPT_ROWS, Math.min(MAX_PROMPT_ROWS, Math.floor((viewHeight - aroundPrompt) / PROMPT_ROW_PX)));
   const Chevron = promptOpen ? ChevronDown : ChevronUp;
 
   return (
     <div
       className="pointer-events-auto w-full min-w-0 max-w-[632px] justify-self-center rounded-[14px] border border-edge bg-surface-raised px-[15px] pb-3.5 pt-2.5 shadow-lg"
+      // A press on the window's chrome goes to its terminal, and stops a prompt being selected.
+      {...{ [KEEPS_PANE_FOCUS_ATTRIBUTE]: '' }}
       data-testid="artifact-timeline"
     >
       <div
@@ -130,7 +144,7 @@ export function ArtifactTimeline({ projectId, artifact, timeline, ownsKeys }: Ar
         aria-valuemax={stops.length - 1}
         aria-valuenow={index}
         aria-valuetext={current ? stopName(current) : undefined}
-        onMouseDown={keepFocus}
+        onMouseDown={takeKeys}
         onPointerDown={(event) => {
           if (event.button !== 0) return;
           event.currentTarget.setPointerCapture(event.pointerId);
@@ -166,7 +180,7 @@ export function ArtifactTimeline({ projectId, artifact, timeline, ownsKeys }: Ar
           data-testid="artifact-timeline-knob"
         />}
       </div>
-      <div className="-mx-1 mt-2 overflow-hidden p-1">
+      {!short && <div className="-mx-1 mt-2 overflow-hidden p-1">
         <div
           className="flex gap-2 transition-transform duration-[120ms]"
           style={{ transform: `translateX(${-first * layout.pitch}px)` }}
@@ -179,7 +193,7 @@ export function ArtifactTimeline({ projectId, artifact, timeline, ownsKeys }: Ar
               <button
                 key={stop.version}
                 type="button"
-                onMouseDown={keepFocus}
+                onMouseDown={takeKeys}
                 onClick={() => stepTo(stopIndex)}
                 aria-pressed={selected}
                 tabIndex={inView ? 0 : -1}
@@ -203,11 +217,11 @@ export function ArtifactTimeline({ projectId, artifact, timeline, ownsKeys }: Ar
             );
           })}
         </div>
-      </div>
+      </div>}
       <div className="mt-1.5 overflow-hidden rounded-md border border-edge bg-surface/50" data-testid="artifact-timeline-prompt">
         <button
           type="button"
-          onMouseDown={keepFocus}
+          onMouseDown={takeKeys}
           onClick={() => setPromptOpen(!promptOpen)}
           aria-expanded={promptOpen}
           className="flex h-[26px] w-full select-none items-center justify-between border-b border-edge px-2.5 text-[11px] text-fg-muted transition-colors hover:text-fg"
