@@ -387,10 +387,10 @@ export class AutomationRunRepository {
 
   /**
    * Record that a workflow task stalled: its recovery ran out, or a pause
-   * stopped it. The row is the one notice's latch and the task's "Stalled"
-   * mark (`listStalledTasks`), so both survive a restart. `reason` is what the
-   * notice and the mark say. `countedNudges` (the nudges that had run by then)
-   * rides in `attempts`, so a restart knows how much of the budget is spent.
+   * stopped it. The row is the one notice's latch and what the card's pennant
+   * reads (`listStalledTasks`), so both survive a restart. `reason` is what the
+   * notice says. `countedNudges` (the nudges that had run by then) rides in
+   * `attempts`, so a restart knows how much of the budget is spent.
    */
   recordWorkflowStall(input: { taskId: string; swimlaneId: string; workflowId: string; reason: string; countedNudges: number }): void {
     this.insertWorkflowRow({
