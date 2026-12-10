@@ -827,6 +827,9 @@ export interface AgentAdapter {
    *   one to start decides the URL the others read. A session whose URL carries a
    *   caller scope (a workflow's own agent) cannot rely on it.
    *
+   * May be a getter, when the answer depends on this machine (Kimi's relay needs
+   * node), so read it when it is needed and keep no copy.
+   *
    * Pinned against the real builders by `tests/unit/kangentic-mcp-delivery.test.ts`.
    */
   readonly kangenticMcp?: 'per-session' | 'shared-folder';

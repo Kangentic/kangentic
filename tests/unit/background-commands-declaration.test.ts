@@ -20,8 +20,14 @@
  * the process runs and releasing when it exits) are the probe's, and are
  * pinned by `background-command-reporting.test.ts` and the replay fixtures.
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { agentRegistry } from '../../src/main/agent/agent-registry';
+
+// Kimi declares only with a per-session MCP URL, which needs node (`kimi-adapter.test.ts`).
+vi.mock('../../src/main/agent/shared/hook-node', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../src/main/agent/shared/hook-node')>(),
+  hookNodeStateNow: () => 'yes',
+}));
 
 /** Every declaring agent, with where its starts come from and whether it gets the launch hint. */
 const DECLARED: Record<string, { source: 'hooks' | 'session-history'; launchHint: boolean }> = {
@@ -31,6 +37,7 @@ const DECLARED: Record<string, { source: 'hooks' | 'session-history'; launchHint
   copilot: { source: 'hooks', launchHint: true },
   grok: { source: 'hooks', launchHint: false },
   codex: { source: 'session-history', launchHint: false },
+  kimi: { source: 'session-history', launchHint: false },
 };
 
 describe('background command declarations', () => {

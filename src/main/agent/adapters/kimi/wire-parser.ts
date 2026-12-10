@@ -8,6 +8,7 @@ import {
   type SessionEvent,
 } from '../../../../shared/types';
 import { HOOK_DETAIL_CAP } from '../../../git/push-command';
+import { NO_ACTIVITY_HOLD_FLAG } from '../../../../shared/activity-engine/background-shell-hold';
 
 /**
  * Parser for Kimi Code CLI's `agents/main/wire.jsonl` (wire protocol 1.5).
@@ -50,6 +51,8 @@ import { HOOK_DETAIL_CAP } from '../../../git/push-command';
  *   subagent.completed / failed / cancelled (preserve)  SubagentStop (subagentId)
  *   full_compaction.begin                 → Thinking    Compact
  *   plan_mode.enter / exit               (preserve)    Notification
+ *   task.started (a command)              (preserve)    BackgroundShellStart (detail = task id)
+ *   task.terminated (a command)           (preserve)    BackgroundShellEnd (detail = task id)
  *   token_counting.*, llm.request,        (preserve)    (none; usage and model)
  *   usage.record
  *
@@ -62,9 +65,14 @@ import { HOOK_DETAIL_CAP } from '../../../git/push-command';
  * the file), the event is tagged `AgentTool.Bash`. The plan exit is named from
  * its result text alone (`eventToolName`).
  *
- * Background commands are not reported. `backgroundCommands` is a measured
- * claim that also needs a per-session MCP URL, and Kimi's is folder-shared, so a
- * background launch reads as a plain tool end (`background-commands.md`).
+ * A background command (captured on 2.9.1) is a `task.started` whose
+ * `info.kind` is `process`, written between its call and its result: one
+ * launched with `run_in_background`, or a foreground one that ran past its
+ * timeout. Its `task.terminated` follows when it exits or `TaskStop` ends it. A
+ * foreground command writes neither. The start carries no `toolId`, because one
+ * would close the pending call that the result after it closes. Both are reported
+ * only for a session whose adapter declares `backgroundCommands`
+ * (`reportsBackgroundCommands`), so no session gains a hold it cannot release.
  */
 
 /**
@@ -97,6 +105,8 @@ const KIMI_DISPATCH_TYPES = [
   'subagent.completed',
   'subagent.failed',
   'subagent.cancelled',
+  'task.started',
+  'task.terminated',
   'full_compaction.begin',
   'plan_mode.enter',
   'plan_mode.exit',
@@ -132,6 +142,8 @@ export interface WireParseOptions {
    * (`KimiSessionHistoryParser.createParse`). Omitted, every chunk stands alone.
    */
   openToolNames?: Map<string, string>;
+  /** Whether the session's background commands hold it (`AgentAdapter.backgroundCommands`). */
+  reportsBackgroundCommands?: boolean;
 }
 
 interface UsageCapture {
@@ -239,6 +251,12 @@ export function parseWireJsonl(
         });
         break;
       }
+      case 'task.started':
+      case 'task.terminated': {
+        const event = options.reportsBackgroundCommands ? backgroundCommandEvent(type, parsed.info, ts) : null;
+        if (event) events.push(event);
+        break;
+      }
       case 'full_compaction.begin': {
         activity = Activity.Thinking;
         events.push({ ts, type: EventType.Compact });
@@ -288,6 +306,27 @@ export function parseWireJsonl(
   }
 
   return { usage: buildUsage(usage), events, activity };
+}
+
+/** The `info.kind` of a background task that is a shell command, not a subagent or a question. */
+const KIMI_PROCESS_TASK = 'process';
+
+/** A background command's start or end, or null for a background task that is not a command. */
+function backgroundCommandEvent(type: 'task.started' | 'task.terminated', info: unknown, ts: number): SessionEvent | null {
+  if (!isRecord(info) || info.kind !== KIMI_PROCESS_TASK) return null;
+  const taskId = stringField(info.taskId);
+  if (!taskId) return null;
+  if (type === 'task.terminated') {
+    return { ts, type: EventType.BackgroundShellEnd, tool: AgentTool.Bash, detail: taskId };
+  }
+  const flagged = stringField(info.command)?.includes(NO_ACTIVITY_HOLD_FLAG) === true;
+  return {
+    ts,
+    type: EventType.BackgroundShellStart,
+    tool: AgentTool.Bash,
+    detail: taskId,
+    ...(flagged ? { noActivityHold: true } : {}),
+  };
 }
 
 /**

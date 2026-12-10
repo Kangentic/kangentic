@@ -3,8 +3,9 @@
  * the session environment, id capture, and registry integration.
  *
  * Every flag and format comes from the CLI's docs and source at 2.4.1 (see the
- * adapter's header). None has been checked against a real run, so these pin our
- * reading of them, and a change of the CLI's shape needs a real probe first.
+ * adapter's header). Few have been checked against a real run, so most of these
+ * pin our reading of them, and a change of the CLI's shape needs a real probe
+ * first.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -13,6 +14,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { KimiCommandBuilder, kimiPermissionFlags } from '../../src/main/agent/adapters/kimi/command-builder';
 import { lastAssistantText, parseKimiVersion } from '../../src/main/agent/adapters/kimi/kimi-adapter';
 import type { SpawnCommandOptions } from '../../src/main/agent/agent-adapter';
+import type { HookNodeState } from '../../src/main/agent/shared/hook-node';
 import type { PermissionMode } from '../../src/shared/types';
 import {
   agentDisplayName,
@@ -37,6 +39,29 @@ vi.mock('../../src/main/agent/shared/exec-version', () => ({
     execVersionCallCount++;
     if (mockExecVersionShouldFail) throw new Error('command not found');
     return { stdout: mockExecVersionStdout, stderr: '' };
+  },
+}));
+
+const RELAY_PATH = '/opt/kangentic/mcp-relay-bridge.js';
+let nodeState: HookNodeState = 'yes';
+/** What the boot's node lookup answers when it is awaited. */
+let lookupAnswer: HookNodeState | null = null;
+let lookupAwaits = 0;
+
+vi.mock('../../src/main/agent/shared/bridge-utils', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../src/main/agent/shared/bridge-utils')>();
+  return {
+    ...original,
+    resolveBridgeScript: (name: string) => (name === 'mcp-relay-bridge' ? RELAY_PATH : original.resolveBridgeScript(name)),
+  };
+});
+vi.mock('../../src/main/agent/shared/hook-node', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../src/main/agent/shared/hook-node')>(),
+  hookNodeStateNow: () => nodeState,
+  awaitHookNode: async () => {
+    lookupAwaits += 1;
+    if (lookupAnswer !== null) nodeState = lookupAnswer;
+    return nodeState;
   },
 }));
 
@@ -67,6 +92,9 @@ describe('KimiAdapter', () => {
     mockExecVersionStdout = '2.4.1\n';
     mockExecVersionShouldFail = false;
     execVersionCallCount = 0;
+    nodeState = 'yes';
+    lookupAnswer = null;
+    lookupAwaits = 0;
     home = fs.mkdtempSync(path.join(os.tmpdir(), 'kangentic-kimi-adapter-'));
     savedHome = process.env.KIMI_CODE_HOME;
     process.env.KIMI_CODE_HOME = home;
@@ -246,10 +274,8 @@ describe('KimiAdapter', () => {
       const command = adapter.buildCommand(options('session-1'));
       adapter.buildCommand(options('session-2'));
       expect(command).not.toContain('secret-token');
-      expect(JSON.parse(fs.readFileSync(configPath, 'utf-8')).mcpServers.kangentic).toEqual({
-        url: 'http://127.0.0.1:9000/mcp/p',
-        bearerTokenEnvVar: 'KANGENTIC_MCP_TOKEN',
-      });
+      expect(JSON.parse(fs.readFileSync(configPath, 'utf-8')).mcpServers.kangentic).toEqual({ command: 'node', args: [RELAY_PATH] });
+      expect(fs.readFileSync(configPath, 'utf-8')).not.toContain('secret-token');
 
       adapter.removeHooks(cwd, 'session-1');
       expect(fs.existsSync(configPath)).toBe(true);
@@ -265,6 +291,50 @@ describe('KimiAdapter', () => {
     });
   });
 
+  describe('the node its MCP relay runs on', () => {
+    // A 'per-session' answer over an HTTP entry would offer the mark tool on a URL another session shares.
+    it.each([
+      ['yes', 'per-session'],
+      ['login_shell', 'per-session'],
+      ['no', 'shared-folder'],
+      ['unknown', 'shared-folder'],
+    ] as const)('with node %s, declares %s, as the entry it writes does, and background commands to match', (state, declared) => {
+      nodeState = state;
+      const cwd = path.join(home, 'project');
+      fs.mkdirSync(cwd);
+      adapter.buildCommand(makeOptions({
+        cwd,
+        ptySessionId: 'session-1',
+        mcpServerEnabled: true,
+        mcpServerUrl: 'http://127.0.0.1:9000/mcp/p',
+        mcpServerToken: 'secret-token',
+        statusOutputPath: path.join(home, 'session', 'status.json'),
+      }));
+      const written = fs.readFileSync(path.join(cwd, '.kimi-code', 'mcp.json'), 'utf-8');
+
+      expect(adapter.kangenticMcp).toBe(declared);
+      expect(written.includes('http://127.0.0.1:9000/mcp/p')).toBe(declared === 'shared-folder');
+      expect(written).not.toContain('secret-token');
+      expect(adapter.backgroundCommands).toEqual(
+        declared === 'per-session' ? { source: 'session-history', launchHint: false } : undefined,
+      );
+    });
+
+    it('waits for the boot\'s lookup before a launch is built', async () => {
+      nodeState = 'unknown';
+      lookupAnswer = 'yes';
+      await adapter.ensureTrust('/projects/my-app');
+      expect(lookupAwaits).toBe(1);
+      expect(adapter.kangenticMcp).toBe('per-session');
+    });
+
+    it('does not wait for a WSL place, whose relay needs no node', async () => {
+      nodeState = 'unknown';
+      await adapter.ensureTrust('/projects/my-app', { kind: 'wsl', distro: 'Ubuntu' } as SpawnCommandOptions['cliTarget']);
+      expect(lookupAwaits).toBe(0);
+    });
+  });
+
   describe('buildEnv', () => {
     it('answers the folder trust prompt and the update preflight for the process', () => {
       const env = adapter.buildEnv(makeOptions());
@@ -272,13 +342,15 @@ describe('KimiAdapter', () => {
       expect(env?.KIMI_CODE_NO_AUTO_UPDATE).toBe('1');
     });
 
-    // The folder's mcp.json only names this variable, so without it every
-    // Kangentic tool call fails with the server unauthenticated.
-    it('carries the MCP token, only for a session whose MCP is wired', () => {
+    // The folder's mcp.json names neither value, so without them the relay lists no tools.
+    it('carries the MCP URL and token, only for a session whose MCP is wired', () => {
       const wired = makeOptions({ mcpServerEnabled: true, mcpServerUrl: 'http://127.0.0.1:9000/mcp/p', mcpServerToken: 'token-1' });
-      expect(adapter.buildEnv(wired)?.KANGENTIC_MCP_TOKEN).toBe('token-1');
-      expect(adapter.buildEnv(makeOptions())?.KANGENTIC_MCP_TOKEN).toBeUndefined();
-      expect(adapter.buildEnv({ ...wired, mcpServerEnabled: false })?.KANGENTIC_MCP_TOKEN).toBeUndefined();
+      expect(adapter.buildEnv(wired)).toMatchObject({ KANGENTIC_MCP_URL: 'http://127.0.0.1:9000/mcp/p', KANGENTIC_MCP_TOKEN: 'token-1' });
+      for (const unwired of [makeOptions(), { ...wired, mcpServerEnabled: false }, { ...wired, mcpServerToken: undefined }]) {
+        const env = adapter.buildEnv(unwired);
+        expect(env).not.toHaveProperty('KANGENTIC_MCP_URL');
+        expect(env).not.toHaveProperty('KANGENTIC_MCP_TOKEN');
+      }
     });
 
     // The screen's default is "Migrate now", so the typed first prompt's Enter

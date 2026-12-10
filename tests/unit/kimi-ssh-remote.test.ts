@@ -5,7 +5,7 @@
  *
  * What a user loses if a test here fails:
  * - the MCP test: the agent has no Kangentic tools on the host, the user's own `.kimi-code/mcp.json`
- *   servers are overwritten, or the token or a path of this computer is written into the file.
+ *   servers are overwritten, or the URL, the token or a path of this computer is written into the file.
  * - the command test: Kimi starts by a path that exists only on this computer, or without the answers
  *   that keep its first prompt from being swallowed by a trust or migration screen.
  * - the release test: Kangentic's entry stays in the user's `.kimi-code/mcp.json` after the session.
@@ -32,28 +32,31 @@ async function newWorkspace(): Promise<FakeSshWorkspace> {
 }
 
 const USER_MCP = { mcpServers: { docs: { url: 'https://docs.example.test/mcp' } } };
+const relayScript = (workspace: FakeSshWorkspace): string => `${workspace.hostProject}/.kangentic/kimi-wsl-hook.sh`;
 const mcpPath = (workspace: FakeSshWorkspace): string => `${workspace.hostProject}/.kimi-code/mcp.json`;
 
 describe('a Kimi Code session on a remote host', () => {
-  it('declares the CLI name and the one file it edits', () => {
+  it('declares the CLI name, the file it edits and the script that file runs', () => {
     const adapter = new KimiAdapter();
     expect(adapter.remoteCliName).toBe('kimi');
-    expect(adapter.remoteFiles()).toEqual({ home: [], project: ['.kimi-code/mcp.json'] });
+    expect(adapter.remoteFiles()).toEqual({ home: [], project: ['.kimi-code/mcp.json', '.kangentic/kimi-wsl-hook.sh'] });
   });
 
-  it('merges the stdio bridge into the user\'s file on host paths, with the token only in the environment', async () => {
+  it('merges the relay into the user\'s file on host paths, with the URL and token only in the environment', async () => {
     const workspace = await newWorkspace();
     workspace.host.files.set(mcpPath(workspace), JSON.stringify(USER_MCP));
     const spawn = await spawnOnHost(new KimiAdapter(), workspace, 'kimi');
 
     const written = hostJson(workspace, mcpPath(workspace)) as { mcpServers: Record<string, unknown> };
     expect(written.mcpServers.docs).toEqual(USER_MCP.mcpServers.docs);
-    expect(written.mcpServers.kangentic).toEqual({
-      command: 'sh',
-      args: [`${workspace.hostProject}/.kangentic/sessions/${SESSION_ID}/wsl-hooks/wsl-hook.sh`, 'mcp', MCP_URL],
-    });
-    expect(spawn.env).toMatchObject({ KANGENTIC_MCP_TOKEN: MCP_TOKEN, KIMI_CODE_TRUST_WORKSPACE: '1', KIMI_CODE_NO_AUTO_UPDATE: '1' });
-    for (const content of workspace.host.files.values()) expect(content).not.toContain(MCP_TOKEN);
+    expect(written.mcpServers.kangentic).toEqual({ command: 'sh', args: [relayScript(workspace), 'mcp'] });
+    expect(workspace.host.files.has(relayScript(workspace))).toBe(true);
+    expect(workspace.host.modes.get(relayScript(workspace))).toBe(0o755);
+    expect(spawn.env).toMatchObject({ KANGENTIC_MCP_URL: MCP_URL, KANGENTIC_MCP_TOKEN: MCP_TOKEN, KIMI_CODE_TRUST_WORKSPACE: '1', KIMI_CODE_NO_AUTO_UPDATE: '1' });
+    for (const content of workspace.host.files.values()) {
+      expect(content).not.toContain(MCP_TOKEN);
+      expect(content).not.toContain(MCP_URL);
+    }
     expectNoLocalPaths(workspace, spawn);
   });
 
