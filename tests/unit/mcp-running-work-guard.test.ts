@@ -704,7 +704,16 @@ describe('the running-work guard', () => {
       expect(importers).toEqual([
         'main/agent/commands/automation-commands.ts',
         'main/agent/commands/task-commands.ts',
+        // The phone's unsaved-work check shares the teardown table and the count helpers. It never
+        // runs the guard itself: the next test pins that.
+        'main/mobile-bridge/handlers/move-unsaved-work.ts',
       ]);
+    });
+
+    it('lets the phone take only the guard\'s pure helpers, never its refusal', () => {
+      const phoneSource = fs.readFileSync(path.join(SOURCE_ROOT, 'main/mobile-bridge/handlers/move-unsaved-work.ts'), 'utf8');
+
+      expect(phoneSource).not.toMatch(/needsRunningWorkCheck|refuseRunningWork/);
     });
 
     it('marks an agent only where an MCP tool builds the context', () => {
