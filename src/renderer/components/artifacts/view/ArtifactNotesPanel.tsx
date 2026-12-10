@@ -54,7 +54,7 @@ export function ArtifactNotesPanel({ artifactName, designAgentName, notes, shown
     if (event.nativeEvent.isComposing) return;
     if (event.key !== 'Enter' || event.shiftKey) return;
     event.preventDefault();
-    onSend();
+    if (!event.repeat) onSend();
   };
 
   const placeholder = noteCount > 0
@@ -128,7 +128,7 @@ export function ArtifactNotesPanel({ artifactName, designAgentName, notes, shown
           data-testid="artifact-notes-input"
           className="max-h-[160px] min-w-0 flex-1 resize-none bg-transparent py-[3px] text-xs leading-5 text-fg placeholder:text-fg-faint outline-none"
         />
-        <Tooltip label={t`Send all`} keys="artifacts.sendNotes">
+        <Tooltip label={t`Send all`}>
           <button
             type="button"
             onClick={onSend}

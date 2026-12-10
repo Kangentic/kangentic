@@ -229,16 +229,6 @@ export function ArtifactsView({ task, projectId, showing, ownsKeys, layout }: Ar
   );
 }
 
-/**
- * Report a send that reached no running agent; a pasted one shows in the
- * terminal. Its text comes translated from the caller: the `t` macro compiles
- * only where `useLingui()` binds it, and a `t` passed in as a parameter is
- * called raw and returns nothing.
- */
-function toastHeld(text: { title: string; message: string }): void {
-  useToastStore.getState().addToast({ ...text, variant: 'info' });
-}
-
 interface ArtifactDetailProps {
   task: Task;
   projectId: string;
@@ -395,9 +385,8 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
         notes: notesToSend(outgoing),
         ...(capture ? { capturePngBase64: capture } : {}),
       };
-      const result = await store.send(projectId, task.id, input);
+      await store.send(projectId, task.id, input);
       setDraft(withoutNotes(currentDraft(), noteIds));
-      if (result.outcome === 'held') toastHeld({ title: t`Held for the next agent`, message: t`This task's next agent gets it in its first message.` });
     } catch (error) {
       // report-ok: main's IPC wrap reports a handler's rejection; the notes come back for another try.
       useToastStore.getState().addToast({ title: t`Couldn't send the notes`, ...ipcFailureToastFields(error), variant: 'error' });
@@ -436,8 +425,7 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
     const sendId = crypto.randomUUID();
     store.beginSend(sendKey, { id: sendId, noteIds: [], picturing: null });
     try {
-      const result = await store.send(projectId, task.id, { kind: 'edit', artifactId: artifact.id, version: 'original', notes: [] });
-      if (result.outcome === 'held') toastHeld({ title: t`Held for the next agent`, message: t`This task's next agent gets it in its first message.` });
+      await store.send(projectId, task.id, { kind: 'edit', artifactId: artifact.id, version: 'original', notes: [] });
     } catch (error) {
       // report-ok: main's IPC wrap reports a handler's rejection; the toast says why it failed.
       useToastStore.getState().addToast({ title: t`Couldn't start the edit`, ...ipcFailureToastFields(error), variant: 'error' });
@@ -627,6 +615,7 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
           clear={NOTE_FIELD_CLEAR}
           focusKey={markCount}
           onSubmit={() => {
+            if (editing.text.trim() === '') return;
             setDraft(keepTyped());
             viewerRef.current?.focus();
           }}
@@ -649,7 +638,11 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
             onText={setMessage}
             sending={sending}
             sendable={sendable}
-            onRemove={(noteId) => setDraft(removeNote(currentDraft(), noteId))}
+            onRemove={(noteId) => {
+              setDraft(removeNote(currentDraft(), noteId));
+              // The row took the focus with it, and Enter on the canvas sends the rest.
+              viewerRef.current?.focus();
+            }}
             onGlide={(number) => viewerRef.current?.glideTo(number, motionReduced())}
             onSend={sendAll}
           />

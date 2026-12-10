@@ -35,14 +35,6 @@ msgstr "Add an artifact link"
 msgid "Add artifact"
 msgstr "Add artifact"
 
-#: src/renderer/components/artifacts/view/MarkNoteField.tsx
-msgid "Add note {number} to the list"
-msgstr "Add note {number} to the list"
-
-#: src/renderer/components/artifacts/view/MarkNoteField.tsx
-msgid "Add to the list"
-msgstr "Add to the list"
-
 #: src/renderer/components/artifacts/view/ArtifactCard.tsx
 msgid "Added {age}"
 msgstr "Added {age}"
@@ -189,10 +181,6 @@ msgstr "Edit"
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 msgid "Got it"
 msgstr "Got it"
-
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
-msgid "Held for the next agent"
-msgstr "Held for the next agent"
 
 #: src/renderer/components/artifacts/view/DesignAgentDrawer.tsx
 msgid "Idle"
@@ -398,10 +386,6 @@ msgstr "This artifact has no versions left."
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
 msgid "This canvas has a canvas.json the view cannot read."
 msgstr "This canvas has a canvas.json the view cannot read."
-
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
-msgid "This task's next agent gets it in its first message."
-msgstr "This task's next agent gets it in its first message."
 
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
 msgid "This version's files are gone."
