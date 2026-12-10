@@ -112,7 +112,7 @@ A saved relay starts on every resume, so with the MCP server turned off it finds
 
 **Approvals.** Under `smart_approve` a read-only Kangentic tool runs with no prompt, since Goose reads the tool's annotations. A mutating one asks in the terminal with Allow, Always Allow, Deny and Cancel, so a Workflow agent asks before it saves its plan. Always Allow is kept in Goose's own `permission.yaml`, which Kangentic never writes. `chat` (Plan) has no tools at all, Kangentic's included.
 
-**Node.** The relay runs on the user's `node`, which Kangentic looks up at boot. `ensureTrust` waits for that lookup, up to 5 seconds, so a session started right at boot gets the answer. With no node there is no flag, and `kangenticMcpBlockedReason` says so. While the lookup has not answered the flag is passed, since Goose has no other way in.
+**Node.** The relay runs on the user's `node`, which Kangentic looks up at boot. `ensureTrust` waits for that lookup, which gives up after 12 seconds, so a session started right at boot gets the answer. With no node there is no flag, and `kangenticMcpBlockedReason` says so. While the lookup has not answered the flag is passed, since Goose has no other way in.
 
 **Quoting.** Goose splits the flag's command itself: a backslash is literal, a double quote groups anywhere, and a single quote only at the start of a word. `quoteArg` writes an inner `"` as `'` for PowerShell and cmd, so the path has forward slashes and is single-quoted when it holds a space. A path with both a space and an apostrophe cannot be given through those shells, and such a session starts without the tools. Checked through pwsh, Windows PowerShell, cmd and Git Bash.
 

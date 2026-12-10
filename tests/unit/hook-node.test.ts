@@ -29,6 +29,7 @@ import {
   resolveHookNodeWith,
   type HookNodeDependencies,
 } from '../../src/main/agent/shared/hook-node';
+import { awaitMcpRelayState } from '../../src/main/agent/shared/kangentic-mcp-server';
 import { gitForWindowsBinCandidates, pathKeyOf, windowsPathFolders } from '../../src/main/agent/shared/git-for-windows';
 import { buildSpawnEnv } from '../../src/main/pty/spawn/pty-spawn';
 
@@ -179,6 +180,20 @@ describe('resolveHookNode', () => {
     expect(await awaitHookNode(1000)).toBe('yes');
     expect(await awaitHookNode(0)).toBe('yes');
     expect(whichMock).toHaveBeenCalledTimes(1);
+  });
+
+  // A spawn that stopped waiting first would give its session the folder's MCP
+  // URL, then read as having its own once the lookup answered.
+  it('holds an MCP relay\'s spawn for as long as the lookup may run', async () => {
+    vi.useFakeTimers();
+    try {
+      whichMock.mockReturnValue(new Promise((resolve) => setTimeout(() => resolve('/usr/bin/node'), 10_000)));
+      const state = awaitMcpRelayState(null);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(await state).toBe('yes');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

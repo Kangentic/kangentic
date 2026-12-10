@@ -3,7 +3,7 @@ import { WslHookInbox } from '../../pty/readers/wsl-hook-inbox';
 import { toForwardSlash } from '../../shared/paths';
 import { resolveBridgeScript } from './bridge-utils';
 import { cliPathForTarget, type CliPlace } from './cli-target';
-import { awaitHookNode, hookNodeStateNow, type HookNodeState } from './hook-node';
+import { LOGIN_SHELL_TIMEOUT_MS, awaitHookNode, hookNodeStateNow, type HookNodeState } from './hook-node';
 import { KANGENTIC_MCP_TOKEN_ENV, KANGENTIC_MCP_URL_ENV } from './mcp-relay-env';
 import {
   WSL_MCP_REQUEST_HEAD,
@@ -95,8 +95,12 @@ export function kangenticMcpRelayEnv(input: { url: string; token: string }): Rec
   return { [KANGENTIC_MCP_URL_ENV]: input.url, [KANGENTIC_MCP_TOKEN_ENV]: input.token };
 }
 
-/** How long a spawn waits for the node lookup before it decides. As long as `performSpawn` waits for it. */
-const RELAY_NODE_WAIT_MS = 5_000;
+/**
+ * How long a spawn waits for the node lookup before it decides: longer than the
+ * lookup may run. A spawn that went on without the answer would wire its session
+ * one way, and everything that asks later would read the other.
+ */
+const RELAY_NODE_WAIT_MS = LOGIN_SHELL_TIMEOUT_MS + 2_000;
 
 /** Whether `kangenticMcpRelay` can run: `unknown` until the boot's node lookup has answered. */
 export type McpRelayState = 'yes' | 'no' | 'unknown';
@@ -121,7 +125,7 @@ export function mcpRelayState(place: CliPlace | null): McpRelayState {
   return place ? 'yes' : relayStateOf(hookNodeStateNow());
 }
 
-/** `mcpRelayState`, once the node lookup has answered or a few seconds have passed. */
+/** `mcpRelayState`, once the node lookup has answered, or `unknown` when it outlasts its own limit. */
 export async function awaitMcpRelayState(place: CliPlace | null): Promise<McpRelayState> {
   return place ? 'yes' : relayStateOf(await awaitHookNode(RELAY_NODE_WAIT_MS));
 }
