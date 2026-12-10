@@ -29,9 +29,9 @@ export interface IssueTitleRefreshDependencies {
 /**
  * Fills in the titles of issue links saved without one (#1317): a link made
  * while the tracker could not be asked, or one seeded from an import. One pass
- * per project open, one lookup at a time, each url once. A lookup that still
- * cannot answer leaves the title empty until the next app launch. Resolves with the
- * board tasks whose links changed; never rejects, since `lookUpIssue` reports
+ * per project open, a switch back included, one lookup at a time, each url once.
+ * A lookup that still cannot answer leaves the title empty until the next app
+ * launch. Resolves with the board tasks whose links changed; never rejects, since `lookUpIssue` reports
  * and absorbs its own failures.
  */
 export async function refreshIssueLinkTitles(

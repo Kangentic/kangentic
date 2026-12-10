@@ -54,7 +54,7 @@ function freshProject() {
     onTaskUpdated,
   } as unknown as CommandContext;
   const linksOf = () => links.list({ taskId: task.id }).map((link) => link.url).sort();
-  return { tasks, links, task, context, onTaskUpdated, linksOf };
+  return { database, tasks, links, task, context, onTaskUpdated, linksOf };
 }
 
 beforeEach(() => {
@@ -142,6 +142,49 @@ describe('handleLinkIssue: adding a link', () => {
     expect(result.success).toBe(false);
     expect(result.error).toContain('deleted');
     expect(onTaskUpdated).not.toHaveBeenCalled();
+  });
+});
+
+describe('handleLinkIssue: an Azure DevOps work item under its project name and its GUID', () => {
+  const workItem = (project: string): TaskIssueLink => ({
+    url: `https://dev.azure.com/acme/${project}/_workitems/edit/42`,
+    tracker: 'azuredevops', issue_id: '42', display_id: '#42', repository: `acme/${project}`, title: 'Fix the login',
+  });
+  const byName = workItem('web');
+  const byGuid = workItem('11111111-2222-3333-4444-555555555555');
+
+  it('answers "already linked" for the other url, and removes it by either', async () => {
+    const { task, links, context, onTaskUpdated, linksOf } = freshProject();
+    links.add({ taskId: task.id }, [byName]);
+    mockResolveIssueLink.mockResolvedValue({ ok: true, link: byGuid });
+
+    const linked = await handleLinkIssue({ taskId: task.id, issue: byGuid.url }, context);
+    expect(linked.message).toContain('already linked');
+    expect(linksOf()).toEqual([byName.url]);
+    expect(onTaskUpdated).not.toHaveBeenCalled();
+
+    const removed = await handleLinkIssue({ taskId: task.id, issue: byGuid.url, remove: true }, context);
+    expect(removed.success).toBe(true);
+    expect(linksOf()).toEqual([]);
+  });
+
+  it('removes only the row named by the exact url when a task holds the item under both urls', async () => {
+    const { database, task, links, context, linksOf } = freshProject();
+    // A task linked before issueLinkKey existed: add() now dedups by key, so the second row is seeded directly.
+    links.add({ taskId: task.id }, [byName]);
+    database.prepare(`
+      INSERT INTO task_issue_links (id, task_id, backlog_task_id, tracker, issue_id, display_id, repository, url, title, position, created_at)
+      VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      'legacy-guid-row', task.id, byGuid.tracker, byGuid.issue_id, byGuid.display_id, byGuid.repository,
+      byGuid.url, byGuid.title, 1, new Date().toISOString(),
+    );
+    expect(linksOf()).toEqual([byName.url, byGuid.url].sort());
+
+    const removed = await handleLinkIssue({ taskId: task.id, issue: byGuid.url, remove: true }, context);
+
+    expect(removed.success).toBe(true);
+    expect(linksOf()).toEqual([byName.url]);
   });
 });
 

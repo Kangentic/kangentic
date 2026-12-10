@@ -328,6 +328,19 @@ export function isSamePullRequest(link: string, pullRequestUrl: string | null | 
   return pasted.url.toLowerCase() === own.url.toLowerCase();
 }
 
+const AZURE_WORK_ITEM_URL = /^https:\/\/dev\.azure\.com\/([^/]+)\/[^/]+\/_workitems\/edit\/(\d+)$/i;
+
+/**
+ * What makes two stored links the same issue. That is the canonical url, except
+ * for an Azure DevOps work item: its id is unique in the organization, and
+ * Azure DevOps opens it under the project's name and its GUID alike, so the
+ * project is left out.
+ */
+export function issueLinkKey(url: string): string {
+  const workItem = AZURE_WORK_ITEM_URL.exec(url);
+  return workItem ? `https://dev.azure.com/${workItem[1].toLowerCase()}/_workitems/edit/${workItem[2]}` : url;
+}
+
 /** A parsed link as a task stores it, with the title a lookup found or null. */
 export function toTaskIssueLink(parsed: ParsedIssueLink, title: string | null): TaskIssueLink {
   return {

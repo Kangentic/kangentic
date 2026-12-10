@@ -625,9 +625,9 @@ in one Sentry org, one triage surface.
   `git_cause` is what a failed git command refused on (below, with the launch report's worktree
   causes), and it is part of the latch key, because every git failure throws from one line.
   `az_server_code` is the Azure DevOps server code (`TF51005`) that refused an az call on the
-  Import path, or `none` when az's answer carried no code. The import classifier in
-  `boards/adapters/azure-devops/client.ts` reads it from az's stderr and keeps only the code, since
-  the rest quotes the user's query and project. `azServerCodeOf` sends only a value of that shape.
+  Import path or a work item title read for an issue link, or `none` when az's answer carried no
+  code. `boards/adapters/azure-devops/client.ts` reads it from az's stderr and keeps only the code,
+  since the rest quotes the user's query and project. `azServerCodeOf` sends only a value of that shape.
   It is part of the latch key too. Most WIQL refusals carry no code, so `none` is common: Sentry
   DESKTOP-47's day-precision refusal had none. The `paste_*` facts are what a paste that failed
   saw (`PasteSubmitError` in `src/main/pty/paste-engine.ts`, read by `pasteFactsOf`): `paste_code`

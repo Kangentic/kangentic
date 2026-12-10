@@ -400,6 +400,9 @@ const AZ_SIGN_IN_SERVER_CODES = new Set(['TF400813', 'VS30063']);
 const AZ_PROJECT_NOT_FOUND_SERVER_CODES = new Set(['TF200016']);
 const AZ_PROJECT_NOT_FOUND_PATTERN = /The project specified is not found in hierarchy/i;
 
+/** "Work item <id> does not exist, or you do not have permissions to read it." */
+const AZ_WORK_ITEM_NOT_FOUND_SERVER_CODE = 'TF401232';
+
 /**
  * The tail az adds to a refused WIQL: "The error is caused by «<the clause>»".
  * It quotes the user's own query (a search, a project name), so it is dropped
@@ -408,9 +411,10 @@ const AZ_PROJECT_NOT_FOUND_PATTERN = /The project specified is not found in hier
 const AZ_QUERY_ECHO_PATTERN = /The error is caused by.*$/gim;
 
 /**
- * Put the server code that refused an import call on the error it rethrows, or
- * `none` when az's answer carried no code, so the handled report can send it as
- * the `az_server_code` tag (`azServerCodeOf` in `analytics/handled-report.ts`).
+ * Put the server code that refused an import call or a work item title read on
+ * the error it rethrows, or `none` when az's answer carried no code, so the
+ * handled report can send it as the `az_server_code` tag (`azServerCodeOf` in
+ * `analytics/handled-report.ts`).
  * The original error is marked rather than wrapped: a wrapper would change the
  * frames Sentry groups on.
  */
@@ -779,17 +783,14 @@ export class AzureDevOpsImporter {
       allItems = cached.items;
     } else {
       const organizationUrl = `https://dev.azure.com/${organization}`;
-      const parsed = await queryAllWorkItemPages(
+      allItems = await queryAllWorkItemPages(
         (wiql) => execAzForImport(azBoardsQueryArgs(wiql, organizationUrl, project), AZ_BOARDS_QUERY_EXEC_OPTIONS),
         (afterId) => buildWiqlQuery(project, state, searchQuery, iterationPath, changedSince, afterId),
       );
 
-      // az boards query returns full work item data, but guard against
-      // API changes where only IDs might be returned (fields missing)
-      if (parsed.length > 0 && !parsed[0].fields) {
-        allItems = await this.batchFetchWorkItems(organizationUrl, parsed.map((item) => item.id));
-      } else {
-        allItems = parsed;
+      // az answers with every queried field. Ids alone would cache blank rows over good ones.
+      if (allItems.length > 0 && !allItems[0].fields) {
+        throw new Error('az boards query returned work items with no fields');
       }
 
       // Evict stale entries and cap cache size
@@ -807,38 +808,6 @@ export class AzureDevOpsImporter {
 
     // All items at once: the az paging happened above, so the caller sees one page.
     return { items: allItems, hasNextPage: false, totalCount: allItems.length };
-  }
-
-  /**
-   * Batch fetch full work item data by IDs.
-   * Fallback for when WIQL returns only IDs without field data.
-   */
-  private async batchFetchWorkItems(
-    organizationUrl: string,
-    workItemIds: number[],
-  ): Promise<AzureDevOpsWorkItemRaw[]> {
-    const allItems: AzureDevOpsWorkItemRaw[] = [];
-    const batchSize = 200; // Azure DevOps API limit
-
-    for (let batchStart = 0; batchStart < workItemIds.length; batchStart += batchSize) {
-      const batchIds = workItemIds.slice(batchStart, batchStart + batchSize);
-      const { stdout } = await execAzForImport(
-        [
-          'boards', 'work-item', 'show',
-          '--id', batchIds.join(','),
-          '--organization', organizationUrl,
-          '--output', 'json',
-        ],
-        { timeout: COMMAND_TIMEOUT, maxBuffer: 50 * 1024 * 1024 },
-      );
-
-      const parsed = JSON.parse(stdout);
-      // Single item returns an object, multiple returns an array
-      const items = Array.isArray(parsed) ? parsed : [parsed];
-      allItems.push(...(items as AzureDevOpsWorkItemRaw[]));
-    }
-
-    return allItems;
   }
 
   /**
@@ -1006,7 +975,12 @@ export class AzureDevOpsImporter {
   /**
    * Work item `workItemId`'s title, for a task's issue link (#1317). Ids are
    * unique across the organization, so no project is needed. Throws like
-   * `resolvePRByNumber`; null when the id does not resolve.
+   * `resolvePRByNumber`, plus az's own error for a refusal nothing here
+   * recognizes, so `lookUpIssue` reports it and keeps the link. Null, which
+   * refuses the link, only when Azure DevOps says the item does not exist.
+   *
+   * `--expand none` is required: az's default is `all`, and the service refuses
+   * `fields` beside any other value.
    */
   async viewWorkItemTitle(organization: string, workItemId: string): Promise<string | null> {
     if (!/^\d{1,9}$/.test(workItemId)) return null;
@@ -1019,6 +993,7 @@ export class AzureDevOpsImporter {
           '--organization', azureOrgUrl(organization),
           '--id', workItemId,
           '--fields', 'System.Title',
+          '--expand', 'none',
           '--detect', 'false',
           '--output', 'json',
         ],
@@ -1030,7 +1005,9 @@ export class AzureDevOpsImporter {
     } catch (error) {
       const toThrow = azReadFailureToThrow(execFailureWithoutCommandLine(error), 'work_item_by_id', stdout);
       if (toThrow) throw toThrow;
-      return null;
+      const serverCodes: string[] = readExecFailure(error).stderr.match(AZ_SERVER_CODE_PATTERN) ?? [];
+      if (serverCodes.includes(AZ_WORK_ITEM_NOT_FOUND_SERVER_CODE)) return null;
+      throw withAzServerCode(error, serverCodes[0] ?? 'none');
     }
   }
 

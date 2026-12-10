@@ -61,7 +61,7 @@ import { RemoteGitUnavailableError } from '../../git/remote-git';
 import { isSafeBranchName } from '../../git/push-command';
 import type { CommandContext, CommandHandler, CommandResponse } from './types';
 import { NEVER_AUTO_SPAWN_ROLES, type Task, type TaskIssueLink, type TaskUpdateInput, type PermissionMode, type PlanApproval, type TaskRunMode, type Swimlane } from '../../../shared/types';
-import { isSamePullRequest, parseIssueLink } from '../../../shared/issue-links/issue-reference';
+import { isSamePullRequest, issueLinkKey, parseIssueLink } from '../../../shared/issue-links/issue-reference';
 import { readyIssueLinkServers } from '../../issue-links/issue-link-servers';
 import { resolveIssueLink } from '../../issue-links/resolve-issue-link';
 import { TASK_DESCRIPTION_MAX_LENGTH, taskDescriptionOverage, taskDescriptionRefusal } from '../../../shared/board/task-description-limit';
@@ -1050,7 +1050,10 @@ export const handleLinkIssue: CommandHandler = async (
 
   if (params.remove === true) {
     const canonicalUrl = parseIssueLink(issue, await readyIssueLinkServers(), { pullRequests: true })?.url;
-    const byUrl = task.issue_links.find((link) => link.url === issue || link.url === canonicalUrl);
+    const canonicalKey = canonicalUrl ? issueLinkKey(canonicalUrl) : null;
+    // The url itself first: a task linked before `issueLinkKey` may hold one issue under two urls.
+    const byUrl = task.issue_links.find((link) => link.url === issue || link.url === canonicalUrl)
+      ?? task.issue_links.find((link) => issueLinkKey(link.url) === canonicalKey);
     // `#12` can name an issue in two repositories at once: refuse rather than pick one.
     const byDisplayId = byUrl ? [] : task.issue_links.filter((link) => link.display_id === issue);
     if (byDisplayId.length > 1) {
@@ -1083,7 +1086,7 @@ export const handleLinkIssue: CommandHandler = async (
   // The lookup asked a tracker: the task may have been deleted, or linked, meanwhile.
   const current = taskRepo.getById(task.id);
   if (!current) return { success: false, error: `Task "${taskId}" was deleted while its issue was looked up.` };
-  if (current.issue_links.some((existing) => existing.url === link.url)) {
+  if (current.issue_links.some((existing) => issueLinkKey(existing.url) === issueLinkKey(link.url))) {
     return {
       success: true,
       message: `${link.display_id} is already linked to "${current.title}".`,
