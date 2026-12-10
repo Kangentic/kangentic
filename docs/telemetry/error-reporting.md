@@ -1116,6 +1116,8 @@ in one Sentry org, one triage surface.
     The relay used to print nothing there, and the call waited with no reply. And
     `launcher_write`, `hooks_release`, `typed_text_record`, `message_trail_read`,
     `task_tree_probe` (a project's Stop script never runs after an idle pause),
+    `screen_prompt_read` (a prompt on an agent's screen could not be looked for, so the keys
+    Kangentic types were not held for it),
     `project_close`, `host_lost_exit`, `late_reap_answer`, `late_answer_error` and
     `late_answer_lost` (a late-answer callback threw), and `heartbeat_ping`. The source has
     more stage values than the 25 keys a chokepoint reports in a run, which is the cap doing its

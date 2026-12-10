@@ -504,6 +504,33 @@ describe('SessionManager', { timeout: 30_000 }, () => {
     expectStageNotReported('task_tree_probe');
   });
 
+  /** Ask for the prompt on the screen of a session whose agent declares one, with the host's read failing. */
+  async function screenBlockerWhenReadFails(failure: Error): Promise<string | null> {
+    harness.ptySpawn.mockImplementation(() => createMockPty());
+    const manager = await startManager((transport) => failRequest(transport, 'getSeedFrame', failure));
+    const agentParser = {
+      detectFirstOutput: () => false,
+      removeHooks: () => undefined,
+      promptHoldingKeys: () => 'a prompt is open',
+    } as unknown as AgentParser;
+    const session = await manager.spawn(spawnInput({ agentParser }));
+    return manager.automatedKeysScreenBlocker(session.id);
+  }
+
+  it('reports screen_prompt_read when a host that is up cannot read the screen, and holds no keys', async () => {
+    expect(await screenBlockerWhenReadFails(defect('the screen read'))).toBeNull();
+
+    expectStageReported('screen_prompt_read');
+  });
+
+  it('reports nothing for a screen the host was too slow to read', async () => {
+    const { PtyHostTimeoutError } = await import('../../src/main/pty/host/pty-host-request-errors');
+
+    expect(await screenBlockerWhenReadFails(new PtyHostTimeoutError('getSeedFrame'))).toBeNull();
+
+    expectStageNotReported('screen_prompt_read');
+  });
+
   it('reports project_close when a host that is up cannot close a project database', async () => {
     const manager = await startManager((transport) => failRequest(transport, 'closeProject', defect('the close')));
 
