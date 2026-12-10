@@ -131,7 +131,8 @@ opens a menu in three groups, cheapest check first, and each pick adds one line:
   followed by "not signed off" does not. A message Kangentic typed (a column message, a nudge) never
   counts as yours, and neither does one you sent while no agent was running, which Kangentic hands
   to the next agent itself. It is how the Design column's **On to Planning** row moves a card when
-  you type "signed off", in the agent's first turn too. The column's own opening message never
+  your message starts with "signed off", in the agent's first turn too. A message that only mentions
+  it leaves the card where it is. The column's own opening message never
   counts as yours. When Kangentic cannot read the turn exactly (a turn over 32 MB, Run again), the
   row does not run. It needs an agent that reports the messages you send
   (Claude Code today), and the menu leaves it out for any other. Reply and Prompt share one field,

@@ -37,7 +37,7 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { renderClosingBlock, renderSummary } from '../../scripts/review-verdict.mjs';
-import { matchFinalLine } from '../../src/shared/automations/final-line-match';
+import { matchFinalLine, matchUserMessage } from '../../src/shared/automations/final-line-match';
 import { needsOwnerQuestion } from '../../src/main/workflows/workflow-needs-owner';
 
 const REPOSITORY_ROOT = path.resolve(__dirname, '../..');
@@ -176,13 +176,48 @@ describe('board turn-end contracts: Design', () => {
     expect(textMatchSourceOf(onToPlanning)).toBe('user');
     expect(onToPlanning.targetColumn).toBe('Planning');
     expect(onToPlanning.maxRuns).toBe(1);
-    const patterns = textMatchOf(onToPlanning) ?? '';
-    expect(matchFinalLine(patterns, 'Signed off, ship it').met, 'a sign-off moves it').toBe(true);
-    expect(matchFinalLine(patterns, 'The design is approved.').met, 'an approval moves it').toBe(true);
-    expect(matchFinalLine(patterns, 'This is not signed off yet').met, 'a refusal must not move it').toBe(false);
-    expect(matchFinalLine(patterns, 'The rest look good').met, 'other feedback must not move it').toBe(false);
-    // A sign-off with an exception still has a decision open, so it waits for a plain one.
-    expect(matchFinalLine(patterns, 'all recommendations are signed off except everyone updates together').met, 'a partial sign-off must not move it').toBe(false);
+  });
+
+  // The owner's messages on this board's Design cards, as typed where a task is named (#1424). Only
+  // one that STARTS with the sign-off moves the card: #1402 was a question that mentioned it, and it
+  // started planning.
+  describe('reads the owner\'s real messages', () => {
+    function movesCard(message: string): boolean {
+      const patterns = textMatchOf(turnEndRow('Design', 'On to Planning')) ?? '';
+      return matchUserMessage(patterns, { readable: true, messages: [message] }).met;
+    }
+
+    it.each([
+      ['the phrase alone', 'signed off'],
+      ['#1122', 'signed off with recommendations'],
+      ['#1388', 'signed off, back into planning mode'],
+      ['#1211', 'signed off\n\nand an agent will be able to add existing cards/tasks to the workflow as blocked by through the mcp/tools as well right'],
+      ['#1416', 'signed off\n\nand this behavior only exists for the run one agent in this column at a time selected columns'],
+      ['#1074', 'design approved'],
+      ['#1312', 'the design is approved, if this will result in protocol changes too should we create this task as a workflow instead or link this?'],
+      ['#1310', 'the design is signed off, lets plan out a workflow'],
+      ['#1078', 'all recommendations are signed off'],
+      ['#1142', 'all recommendations are signed off, design is approved'],
+      ['the phrase "design is approved" alone', 'design is approved'],
+      ['the phrase "design is signed off" alone', 'design is signed off'],
+    ])('moves the card on a sign-off: %s', (_source, message) => {
+      expect(movesCard(message)).toBe(true);
+    });
+
+    it.each([
+      ['a question that mentions it, #1402', 'so what happens between like design -> planning -> executing? does it show a list for design (maybe) 4/4 items... completes, shows nothing in planning, then when executing starts it has 12 items... and it startsa new list? How would it "know" is it because 4/4 is signed off/complete as a first set/list and it starts over again in executing? the context may be shared between design -> executing (possibly the same agent, model, effort) so how do we handle that?'],
+      ['a question about the phrase, #1078', 'all recommendations are applied,\n\n4. what about "approved" and "signed off" either of those should work?'],
+      // A sign-off with an exception still has a decision open, so it waits for a plain one.
+      ['a partial sign-off, #1078', 'all recommendations are signed off except everyone updates together if that isnt super disruptive'],
+      // Catching a sign-off after other words would take a leading wildcard, which is #1402 again.
+      ['a sign-off after other words, #1060', 'agreed, good work design is signed off with recommendations'],
+      ['a refusal', 'This is not signed off yet'],
+      // It starts with a sign-off, so only the "not approved" pattern keeps the card.
+      ['a sign-off taken back', 'design approved, no wait, not approved'],
+      ['other feedback', 'The rest look good'],
+    ])('leaves the card on %s', (_source, message) => {
+      expect(movesCard(message)).toBe(false);
+    });
   });
 
   // The contract tells the owner how to sign off and the agent what to do when they have.

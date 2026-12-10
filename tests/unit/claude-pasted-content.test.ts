@@ -90,7 +90,7 @@ afterEach(() => {
 describe('the Design board rows this test reads', () => {
   it('finds the contract, which names the sign-off phrase, and the On to Planning patterns', () => {
     expect(designContract).toContain('signed off');
-    expect(onToPlanningPatterns).toContain('*signed off*');
+    expect(onToPlanningPatterns.split('\n')).toContain('signed off*');
   });
 });
 
@@ -225,8 +225,8 @@ describe('a turn whose user text is the Design contract Kangentic pasted', () =>
 
     const read = personMessagesInTurn(hoisted.database, SESSION_ID, messages);
 
-    // Red before the fix: the wrapper's words changed the key, the contract
-    // stayed in as the owner's message, and its "signed off" met the match.
+    // Red before the fix: the wrapper's words changed the key, so the contract
+    // stayed in as the owner's message.
     expect(read).toEqual({ readable: true, messages: [] });
     expect(matchUserMessage(onToPlanningPatterns, read).met).toBe(false);
   });
