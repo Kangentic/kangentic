@@ -114,6 +114,7 @@ class HostTranscripts {
     this.fallback ??= new TranscriptStore({
       projectsDir: this.options.projectsDir,
       onFailed: (code, error) => this.handledErrors.report(code, error),
+      // breadcrumb-ok: the store's one message is a fixed sentence and a rounded duration.
       log: (text) => console.warn(`[pty-host] ${text}`),
     });
     return this.fallback;
@@ -164,6 +165,7 @@ class HostTranscripts {
         this.options.onSlowSpan?.(`transcript-worker:${message.label}`, message.ms);
         return;
       case 'log':
+        // breadcrumb-ok: the same fixed sentence and rounded duration, relayed from the worker.
         console.warn(`[pty-host] ${message.text}`);
         return;
       default: {
