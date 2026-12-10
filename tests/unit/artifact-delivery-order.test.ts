@@ -1,0 +1,86 @@
+/**
+ * The Artifacts view sends without waiting (#1370), so main can be asked for a
+ * second delivery while the first still waits on its agent to start. Two pastes
+ * at once would mix in the agent's prompt.
+ */
+import { describe, expect, it } from 'vitest';
+import { sendArtifactMessage, type ArtifactDeliveryScope } from '../../src/main/artifacts/local/artifact-delivery';
+import type { IpcContext } from '../../src/main/ipc/ipc-context';
+import type { LocalArtifact } from '../../src/shared/types';
+
+const artifact: LocalArtifact = {
+  id: 'artifact-1', taskId: 'task-1', name: 'Pricing page', kind: 'page', original: null,
+  versions: [{ number: 1, savedAt: '2026-01-01T00:00:00.000Z', bytes: 10 }], nextVersion: 2,
+  createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
+};
+
+const notes = (text: string) => ({ kind: 'notes', artifactId: 'artifact-1', version: 1, notes: [{ number: 1, text, board: null }] });
+
+function rig(submit: (payload: string) => Promise<void>) {
+  const pasted: string[] = [];
+  const context = {
+    sessionManager: { getSessionAgentName: () => undefined },
+    terminalSubmit: {
+      submitContent: async (_sessionId: string, payload: string) => {
+        pasted.push(payload);
+        await submit(payload);
+      },
+    },
+  } as unknown as IpcContext;
+  return { pasted, context };
+}
+
+function scopeFor(taskId: string, designAgentSession: () => Promise<string | null>): ArtifactDeliveryScope {
+  return {
+    projectId: 'project-1', projectPath: 'project', taskId, designAgentSession,
+    store: { get: async () => artifact } as unknown as ArtifactDeliveryScope['store'],
+  };
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (error: Error) => void;
+  const promise = new Promise<T>((resolveWith, rejectWith) => { resolve = resolveWith; reject = rejectWith; });
+  return { promise, resolve, reject };
+}
+
+const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+describe('artifact delivery order', () => {
+  it('pastes one send at a time, in the order they were asked for', async () => {
+    const started = deferred<string>();
+    const firstPaste = deferred<void>();
+    const { pasted, context } = rig((payload) => (payload.includes('first') ? firstPaste.promise : Promise.resolve()));
+    const scope = scopeFor('task-1', () => started.promise);
+    const first = sendArtifactMessage(context, scope, notes('first'));
+    const second = sendArtifactMessage(context, scope, notes('second'));
+    await settle();
+    expect(pasted).toHaveLength(0);
+
+    started.resolve('session-1');
+    await settle();
+    expect(pasted).toHaveLength(1);
+    expect(pasted[0]).toContain('first');
+
+    firstPaste.resolve();
+    await expect(first).resolves.toEqual({ outcome: 'sent', sessionId: 'session-1' });
+    await expect(second).resolves.toEqual({ outcome: 'sent', sessionId: 'session-1' });
+    expect(pasted[1]).toContain('second');
+  });
+
+  it('sends the next one after one that failed, and never waits on another task', async () => {
+    const stuck = deferred<string>();
+    const { pasted, context } = rig(() => Promise.resolve());
+    const starts = [stuck.promise, Promise.resolve('session-1')];
+    const scope = scopeFor('task-1', () => starts.shift() ?? Promise.resolve('session-1'));
+    const first = sendArtifactMessage(context, scope, notes('first'));
+    const second = sendArtifactMessage(context, scope, notes('second'));
+    await sendArtifactMessage(context, scopeFor('task-2', () => Promise.resolve('session-2')), notes('other task'));
+    expect(pasted).toHaveLength(1);
+
+    stuck.reject(new Error('no agent'));
+    await expect(first).rejects.toThrow('no agent');
+    await expect(second).resolves.toEqual({ outcome: 'sent', sessionId: 'session-1' });
+    expect(pasted[1]).toContain('second');
+  });
+});

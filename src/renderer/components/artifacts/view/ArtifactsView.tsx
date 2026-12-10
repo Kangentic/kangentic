@@ -2,8 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { createPortal } from 'react-dom';
 import { Expand, Grid2x2, PencilSparkles, SquareTerminal } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
+import { useKeybinding } from '../../../hooks/useKeybinding';
 import { useSessionStore } from '../../../stores/session-store';
-import { localArtifactsKey, useLocalArtifactsStore } from '../../../stores/local-artifacts-store';
+import { artifactSendKey, localArtifactsKey, useLocalArtifactsStore, type ArtifactSendOnItsWay } from '../../../stores/local-artifacts-store';
 import { useConfigStore, shownTheme } from '../../../stores/config-store';
 import { designAgentChoice } from '../../../../shared/artifacts/design-agent-choice';
 import { agentShortName } from '../../../utils/agent-display-name';
@@ -22,8 +23,10 @@ import { ArtifactSourceIcon } from './ArtifactCard';
 import { DesignAgentDrawer } from './DesignAgentDrawer';
 import { ArtifactNotesPanel } from './ArtifactNotesPanel';
 import { MarkNoteField } from './MarkNoteField';
-import { EMPTY_NOTES_DRAFT, addNote, addStroke, canAddNote, clearPending, notesToSend, notesVersion, pickElement, removeNote, updateNote, viewerMarks, type ArtifactNotesDraft } from './artifact-notes-model';
+import { EMPTY_NOTES_DRAFT, addNote, addStroke, canAddNote, clearPending, notesToSend, notesVersion, pickElement, removeNote, updateNote, viewerMarks, withoutNotes, type ArtifactNotesDraft } from './artifact-notes-model';
+import { escapeOwnedElsewhere } from '../../../utils/escape-ownership';
 import { motionReduced } from '../../../utils/motion-reduced';
+import { isAnyOverlayOpen } from '../../../utils/overlay-gate';
 import { ArtifactNameMenu, ArtifactVersionMenu, type ArtifactDeleteRequest } from './ArtifactVersionMenu';
 import { artifactBytes, buildingVersionOf, shownVersion, versionsBytes } from './artifacts-view-model';
 import { latestVersion, versionRevision, versionsBefore } from '../../../../shared/artifacts/local-artifacts';
@@ -40,6 +43,8 @@ interface ArtifactsViewProps {
   projectId: string;
   /** The window is on screen. A hidden one drops the viewer and its poll. */
   showing: boolean;
+  /** The window takes the keyboard's shortcuts: it is the focused one, with nothing over it. */
+  ownsKeys: boolean;
   layout: ArtifactsViewLayout;
   /** Full and Split switch with the corner button. Absent in a window of its own, and over the edit form. */
   onLayoutChange?: (layout: 'full' | 'split') => void;
@@ -53,6 +58,7 @@ const CANVAS_DOTS = { backgroundImage: 'radial-gradient(circle, var(--color-edge
 const VIEWER_INSETS: ViewerInsets = { top: 28, bottom: 56 };
 /** A PDF is Chromium's own viewer, with its toolbar at the top: it fills the room between the floating controls. */
 const PDF_INSETS: ViewerInsets = { top: 60, bottom: 64 };
+const NO_SENDS: readonly ArtifactSendOnItsWay[] = [];
 const NOTE_FIELD_CLEAR = { top: 56, bottom: 72 };
 const HEADER_BUTTON_CLASS = 'flex flex-shrink-0 items-center gap-1.5 whitespace-nowrap rounded px-2 py-1 text-xs text-fg-tertiary transition-colors hover:bg-surface-hover hover:text-fg';
 
@@ -130,7 +136,7 @@ function useBuildingEnd(projectId: string, taskId: string) {
  * version menu. Over the window body (Full), beside the terminal (Split), or in
  * a window of its own.
  */
-export function ArtifactsView({ task, projectId, showing, layout, onLayoutChange }: ArtifactsViewProps) {
+export function ArtifactsView({ task, projectId, showing, ownsKeys, layout, onLayoutChange }: ArtifactsViewProps) {
   const key = localArtifactsKey(projectId, task.id);
   const entry = useLocalArtifactsStore((state) => state.byKey[key]);
   const detached = layout === 'window';
@@ -219,6 +225,7 @@ export function ArtifactsView({ task, projectId, showing, layout, onLayoutChange
           projectId={projectId}
           artifact={selected}
           showing={showing}
+          ownsKeys={ownsKeys}
           themeName={themeName}
           building={building && building.artifactId === selected.id ? building : null}
           initialView={savedPlace && savedPlace.artifactId === selected.id ? { x: savedPlace.x, y: savedPlace.y, zoom: savedPlace.zoom } : null}
@@ -260,6 +267,7 @@ interface ArtifactDetailProps {
   projectId: string;
   artifact: LocalArtifact;
   showing: boolean;
+  ownsKeys: boolean;
   themeName: ReturnType<typeof shownTheme>;
   building: { latestAtSend: number | null; sessionId: string } | null;
   initialView: ViewerViewState | null;
@@ -268,7 +276,7 @@ interface ArtifactDetailProps {
   trailing: ReactNode;
 }
 
-function ArtifactDetail({ task, projectId, artifact, showing, themeName, building, initialView, onView, onBack, trailing }: ArtifactDetailProps) {
+function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeName, building, initialView, onView, onBack, trailing }: ArtifactDetailProps) {
   const { t, i18n } = useLingui();
   const [picked, setPicked] = useState<ViewerVersionRef | null>(null);
   const [pendingDelete, setPendingDelete] = useState<ArtifactDeleteRequest | null>(null);
@@ -310,7 +318,15 @@ function ArtifactDetail({ task, projectId, artifact, showing, themeName, buildin
 
   // The notes written on this artifact and not yet sent, kept per task in the view state [27].
   const taskId = task.id;
-  const draft = useSessionStore((state) => state.artifactsNotes[taskId]?.[artifactId]) ?? EMPTY_NOTES_DRAFT;
+  const savedDraft = useSessionStore((state) => state.artifactsNotes[taskId]?.[artifactId]) ?? EMPTY_NOTES_DRAFT;
+  // What the view shows leaves out the notes on their way. They stay in the saved draft until
+  // the agent has them, so a send that fails brings them back and a quit loses none.
+  const sendKey = artifactSendKey(projectId, taskId, artifactId);
+  const sends = useLocalArtifactsStore((state) => state.sends[sendKey]) ?? NO_SENDS;
+  const draft = useMemo(() => withoutNotes(savedDraft, sends.flatMap((send) => send.noteIds)), [savedDraft, sends]);
+  // Read from the store, not this render, so a second press before the next render never sends a note twice.
+  const sendsNow = () => useLocalArtifactsStore.getState().sends[sendKey] ?? NO_SENDS;
+  const notYetSent = (full: ArtifactNotesDraft) => withoutNotes(full, sendsNow().flatMap((send) => send.noteIds));
   const setDraft = useCallback((next: ArtifactNotesDraft) => {
     useSessionStore.getState().setArtifactNotes(taskId, artifactId, next);
   }, [taskId, artifactId]);
@@ -319,7 +335,9 @@ function ArtifactDetail({ task, projectId, artifact, showing, themeName, buildin
     [taskId, artifactId],
   );
   const viewerRef = useRef<ArtifactViewerHandle | null>(null);
-  const marks = useMemo(() => (shown === null ? [] : viewerMarks(draft, shown)), [draft, shown]);
+  // A send's marks stay drawn until the picture that goes with it is taken.
+  const pictured = sends.find((send) => send.picturing)?.picturing ?? null;
+  const marks = useMemo(() => (shown === null ? [] : viewerMarks(pictured ?? draft, shown)), [draft, pictured, shown]);
   // Where the marks are on the canvas, for the note field beside one. None while it moves.
   const [places, setPlaces] = useState<ViewerMarkPlaces | null>(null);
   const [moving, setMoving] = useState(false);
@@ -328,7 +346,6 @@ function ArtifactDetail({ task, projectId, artifact, showing, themeName, buildin
   const [editing, setEditing] = useState<{ noteId: string; text: string } | null>(null);
   const [markCount, setMarkCount] = useState(0);
   const [message, setMessage] = useState('');
-  const [sending, setSending] = useState(false);
 
   /** The draft with what is typed at the marks kept: a rewritten note, and the waiting mark's note. */
   const draftWithTyped = (): ArtifactNotesDraft => {
@@ -362,7 +379,7 @@ function ArtifactDetail({ task, projectId, artifact, showing, themeName, buildin
     const next = clearPending(keepTyped());
     setMarkText('');
     setDraft(next);
-    const note = next.notes[number - 1];
+    const note = notYetSent(next).notes[number - 1];
     if (note) setEditing({ noteId: note.id, text: note.text });
     setMarkCount((count) => count + 1);
   };
@@ -371,54 +388,84 @@ function ArtifactDetail({ task, projectId, artifact, showing, themeName, buildin
     setMoving(false);
   }, []);
 
-  const sendable = !sending && (draft.notes.length > 0 || canAddNote(draft, message) || (draft.pending !== null && canAddNote(draft, markText)));
-  const sendAll = async () => {
+  const sending = sends.length > 0;
+  const sendable = draft.notes.length > 0 || canAddNote(draft, message) || (draft.pending !== null && canAddNote(draft, markText));
+
+  // Each send takes its picture before the next one goes, so they reach the agent in order.
+  const lastPictureRef = useRef<Promise<unknown>>(Promise.resolve());
+
+  /** Send these notes in the background. The view has already let go of them. */
+  const sendNotes = async (outgoing: ArtifactNotesDraft, shownAtSend: ViewerVersionRef): Promise<void> => {
+    const store = useLocalArtifactsStore.getState();
+    const version = notesVersion(outgoing, shownAtSend);
+    // Notes on the Original before any version are the first change of v1 [30].
+    const kind = latest === null ? 'edit' : 'notes';
+    const sendId = crypto.randomUUID();
+    const noteIds = outgoing.notes.map((note) => note.id);
+    // The picture shows the marks only while the notes' own version is on screen, and while no
+    // earlier send's are still drawn for theirs.
+    const canvas = version === shownAtSend && !sendsNow().some((send) => send.picturing) ? viewerRef.current : null;
+    store.beginSend(sendKey, { id: sendId, noteIds, picturing: canvas ? outgoing : null });
+    const picture = canvas ? canvas.capture().finally(() => store.endSendPicture(sendKey, sendId)) : Promise.resolve(null);
+    const pictures = Promise.all([lastPictureRef.current, picture]);
+    lastPictureRef.current = pictures;
+    try {
+      const [, capture] = await pictures;
+      const input: ArtifactSendInput = {
+        kind,
+        artifactId: artifact.id,
+        version,
+        notes: notesToSend(outgoing),
+        ...(capture ? { capturePngBase64: capture } : {}),
+      };
+      const result = await store.send(projectId, task.id, input);
+      setDraft(withoutNotes(currentDraft(), noteIds));
+      if (result.outcome === 'held') toastHeld({ title: t`Held for the next agent`, message: t`This task's next agent gets it in its first message.` });
+    } catch (error) {
+      // report-ok: main's IPC wrap reports a handler's rejection; the notes come back for another try.
+      useToastStore.getState().addToast({ title: t`Couldn't send the notes`, ...ipcFailureToastFields(error), variant: 'error' });
+    } finally {
+      store.endSend(sendKey, sendId);
+    }
+  };
+
+  // A send waits on nothing the person can see: the fields close and clear at once, and the
+  // next note can be written while this one is on its way.
+  const sendAll = () => {
     if (!sendable || shown === null) return;
     let complete = draftWithTyped();
     // The message is a note with no mark, or the note of a mark nothing was typed at.
     if (canAddNote(complete, message)) complete = addNote(complete, message, shown, crypto.randomUUID());
-    if (complete.notes.length === 0) return;
-    setSending(true);
-    const went = await sendNotes(complete);
-    setSending(false);
-    if (!went) return;
+    complete = clearPending(complete);
+    const outgoing = notYetSent(complete);
+    if (outgoing.notes.length === 0) return;
+    const markFieldOpen = editing !== null || draft.pending !== null;
+    setDraft(complete);
     setMessage('');
     setMarkText('');
     setEditing(null);
+    void sendNotes(outgoing, shown);
+    if (markFieldOpen) viewerRef.current?.focus();
   };
-
-  const sendNotes = async (notesDraft: ArtifactNotesDraft): Promise<boolean> => {
-    if (shown === null) return false;
-    const version = notesVersion(notesDraft, shown);
-    // The picture shows the marks only while the notes' own version is on screen.
-    const capture = version === shown ? await viewerRef.current?.capture() ?? null : null;
-    const input: ArtifactSendInput = {
-      // Notes on the Original before any version are the first change of v1 [30].
-      kind: latest === null ? 'edit' : 'notes',
-      artifactId: artifact.id,
-      version,
-      notes: notesToSend(notesDraft),
-      ...(capture ? { capturePngBase64: capture } : {}),
-    };
-    try {
-      const result = await useLocalArtifactsStore.getState().send(projectId, task.id, input);
-      setDraft(EMPTY_NOTES_DRAFT);
-      if (result.outcome === 'held') toastHeld({ title: t`Held for the next agent`, message: t`This task's next agent gets it in its first message.` });
-      return true;
-    } catch (error) {
-      // report-ok: main's IPC wrap reports a handler's rejection; the notes stay for another try.
-      useToastStore.getState().addToast({ title: t`Couldn't send the notes`, ...ipcFailureToastFields(error), variant: 'error' });
-      return false;
-    }
-  };
+  // Ctrl+Enter sends from anywhere in the view. The note fields take it themselves, the
+  // canvas passes its own on (`onSend`), and a terminal, a menu or a dialog keeps it.
+  useKeybinding('artifacts.sendNotes', sendAll, {
+    enabled: showing && ownsKeys,
+    when: (event) => event instanceof KeyboardEvent && !event.repeat && !escapeOwnedElsewhere(event) && !isAnyOverlayOpen(),
+  });
 
   const edit = async () => {
+    const store = useLocalArtifactsStore.getState();
+    const sendId = crypto.randomUUID();
+    store.beginSend(sendKey, { id: sendId, noteIds: [], picturing: null });
     try {
-      const result = await useLocalArtifactsStore.getState().send(projectId, task.id, { kind: 'edit', artifactId: artifact.id, version: 'original', notes: [] });
+      const result = await store.send(projectId, task.id, { kind: 'edit', artifactId: artifact.id, version: 'original', notes: [] });
       if (result.outcome === 'held') toastHeld({ title: t`Held for the next agent`, message: t`This task's next agent gets it in its first message.` });
     } catch (error) {
       // report-ok: main's IPC wrap reports a handler's rejection; the toast says why it failed.
       useToastStore.getState().addToast({ title: t`Couldn't start the edit`, ...ipcFailureToastFields(error), variant: 'error' });
+    } finally {
+      store.endSend(sendKey, sendId);
     }
   };
 
@@ -469,7 +516,7 @@ function ArtifactDetail({ task, projectId, artifact, showing, themeName, buildin
   // the version chip, which a version being drawn takes over with a spinner.
   // Before v1 there is nothing to pick, so there is no chip until a build starts.
   const buildingVersion = building ? buildingVersionOf(artifact, building.latestAtSend) : null;
-  const editButton = latest === null && artifact.original && !building ? (
+  const editButton = latest === null && artifact.original && !building && !sending ? (
     <button type="button" onClick={() => void edit()} className={HEADER_BUTTON_CLASS} data-testid="artifacts-view-edit">
       <PencilSparkles size={14} aria-hidden="true" />
       <Trans>Edit</Trans>
@@ -515,7 +562,6 @@ function ArtifactDetail({ task, projectId, artifact, showing, themeName, buildin
             onDelete={setPendingDelete}
             confirming={pendingDelete !== null && pendingDelete.kind !== 'artifact'}
             building={buildingVersion}
-            buildingSessionId={building?.sessionId ?? null}
           />
         )}
       </div>
@@ -564,6 +610,7 @@ function ArtifactDetail({ task, projectId, artifact, showing, themeName, buildin
           onMoving={() => setMoving(true)}
           onPlaces={onPlaces}
           onBack={onBack}
+          onSend={sendAll}
           handleRef={viewerRef}
         />
       ) : (
@@ -584,10 +631,10 @@ function ArtifactDetail({ task, projectId, artifact, showing, themeName, buildin
             setDraft(keepTyped());
             viewerRef.current?.focus();
           }}
-          onSendAll={() => void sendAll()}
+          onSendAll={sendAll}
           onCancel={() => {
             setMarkText('');
-            setDraft(clearPending(draft));
+            setDraft(clearPending(currentDraft()));
             viewerRef.current?.focus();
           }}
         />
@@ -606,7 +653,7 @@ function ArtifactDetail({ task, projectId, artifact, showing, themeName, buildin
             setDraft(keepTyped());
             viewerRef.current?.focus();
           }}
-          onSendAll={() => void sendAll()}
+          onSendAll={sendAll}
           onCancel={() => {
             setEditing(null);
             viewerRef.current?.focus();
@@ -625,9 +672,9 @@ function ArtifactDetail({ task, projectId, artifact, showing, themeName, buildin
             onText={setMessage}
             sending={sending}
             sendable={sendable}
-            onRemove={(noteId) => setDraft(removeNote(draft, noteId))}
+            onRemove={(noteId) => setDraft(removeNote(currentDraft(), noteId))}
             onGlide={(number) => viewerRef.current?.glideTo(number, motionReduced())}
-            onSend={() => void sendAll()}
+            onSend={sendAll}
           />
           {pdfShowing ? <span /> : (
             <div className={`${PILL_CLASS} w-fit justify-self-end`} data-testid="artifact-zoom">

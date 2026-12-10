@@ -12,9 +12,10 @@ import {
   removeNote,
   updateNote,
   viewerMarks,
+  withoutNotes,
   type ArtifactNotesDraft,
 } from '../../src/renderer/components/artifacts/view/artifact-notes-model';
-import { appendStrokePoint, badgeCenter, movedPastSlop } from '../../src/artifact-viewer/mark-math';
+import { appendStrokePoint, clipToBoard, movedPastSlop } from '../../src/artifact-viewer/mark-math';
 import { VIEWER_MAX_STROKE_POINTS } from '../../src/shared/artifacts/artifact-viewer-protocol';
 
 const button = { selector: 'button.primary', text: 'Buy now', rect: { x: 10, y: 20, width: 100, height: 30 } };
@@ -100,6 +101,16 @@ describe('artifact notes model', () => {
     expect(canSend(EMPTY_NOTES_DRAFT, 'hi')).toBe(true);
   });
 
+  it('leaves out the notes on their way, and numbers what is left from one', () => {
+    let draft = addNote(pickElement(EMPTY_NOTES_DRAFT, 0, 'A', button), 'going', 1, 'a');
+    draft = addNote(pickElement(draft, 0, 'A', button), 'staying', 1, 'b');
+    const left = withoutNotes(draft, ['a']);
+    expect(left.notes.map((note) => note.id)).toEqual(['b']);
+    expect(viewerMarks(left, 1).map((mark) => mark.number)).toEqual([1]);
+    expect(withoutNotes(draft, [])).toBe(draft);
+    expect(withoutNotes(draft, ['gone'])).toBe(draft);
+  });
+
   it('reads a saved draft back and drops what it cannot read', () => {
     const draft = readNotesDraft({
       notes: [
@@ -130,8 +141,8 @@ describe('mark math', () => {
     expect(appendStrokePoint(full, { x: 99999, y: 0 })).toBe(full);
   });
 
-  it('keeps a badge inside its board', () => {
-    expect(badgeCenter({ x: 0, y: 0, width: 10, height: 10 }, 400, 300)).toEqual({ x: 9, y: 9 });
-    expect(badgeCenter({ x: 500, y: 50, width: 10, height: 10 }, 400, 300)).toEqual({ x: 391, y: 50 });
+  it('outlines only the part of an element its board shows', () => {
+    expect(clipToBoard({ x: 20, y: 30, width: 10, height: 10 }, 400, 300)).toEqual({ x: 20, y: 30, width: 10, height: 10 });
+    expect(clipToBoard({ x: -50, y: 250, width: 900, height: 200 }, 400, 300)).toEqual({ x: 0, y: 250, width: 400, height: 50 });
   });
 });

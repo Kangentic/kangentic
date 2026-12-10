@@ -206,9 +206,14 @@ body {
   inset: 0;
 }
 
+/* Over the page inside its board's 1px border, and over every board: a board clips
+   its page, and a mark, its badge or the ring that leaves it can pass that edge.
+   No board may become a stacking context, or the next one would cover its marks. */
 .board-marks {
   position: absolute;
-  inset: 0;
+  left: 1px;
+  top: 37px;
+  z-index: 1;
   pointer-events: none;
 }
 

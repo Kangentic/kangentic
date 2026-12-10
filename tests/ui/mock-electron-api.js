@@ -3035,6 +3035,8 @@
       send: async function (taskId, input, _projectId) {
         if (!window.__mockArtifactSends) window.__mockArtifactSends = [];
         window.__mockArtifactSends.push({ taskId: taskId, input: JSON.parse(JSON.stringify(input)) });
+        // window.__mockArtifactSendGate, a promise, holds the send the way an agent still starting does. One that rejects fails it.
+        if (window.__mockArtifactSendGate) await window.__mockArtifactSendGate;
         return { outcome: 'held', sessionId: null };
       },
       importFile: async function (taskId, input, projectId) {

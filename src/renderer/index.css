@@ -20,6 +20,13 @@
   button {
     user-select: none;
   }
+
+  /* An embedded page (a Browser pane, the artifact canvas) is never part of a
+     text selection. Selected, it is tinted whole, and a click on it goes to the
+     page inside, which never clears the app's own selection, so the tint stays. */
+  webview {
+    user-select: none;
+  }
 }
 
 /* ── Semantic Color Tokens ── */

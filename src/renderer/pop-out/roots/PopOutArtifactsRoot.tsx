@@ -27,7 +27,7 @@ export function PopOutArtifactsRoot({ params }: { params: PopOutTaskParams }) {
   }
   return (
     <div className="flex h-full">
-      <ArtifactsView task={task} projectId={params.projectId} showing layout="window" />
+      <ArtifactsView task={task} projectId={params.projectId} showing ownsKeys layout="window" />
     </div>
   );
 }

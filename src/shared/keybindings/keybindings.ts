@@ -678,8 +678,9 @@ export const KEYBINDINGS: readonly KeybindingDefinition[] = [
   {
     id: 'artifacts.sendNotes',
     label: msg`Send every note`,
-    // From the Artifacts view's note field (#1370), handled in its own
-    // onKeyDown. A plain Enter there adds the next note instead.
+    // From anywhere in the Artifacts view (#1370). Its two fields handle it in their
+    // own onKeyDown, and the canvas, a page of its own, passes it on. A plain Enter
+    // at a mark adds the next note instead.
     group: 'General',
     scope: 'dialog',
     defaultCombo: 'Mod+Enter',

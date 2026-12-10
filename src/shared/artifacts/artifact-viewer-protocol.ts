@@ -130,6 +130,8 @@ export type ViewerEvent =
   | { type: 'loaded'; version: ViewerVersionRef; kind: ViewerArtifactKind; boards: number }
   /** The mouse's back button was pressed over the canvas or a live board. */
   | { type: 'back' }
+  /** Ctrl+Enter (Cmd on a Mac) was pressed with the canvas focused: send every note. */
+  | { type: 'send' }
   | { type: 'failed'; version: ViewerVersionRef | null; reason: ViewerShowFailure; detail: string | null }
   | { type: 'view'; x: number; y: number; zoom: number }
   /** A pan, a zoom or a glide began. A `view` follows once it rests. */

@@ -64,6 +64,8 @@ interface ArtifactViewerFrameProps {
   onPlaces?: (places: ViewerMarkPlaces) => void;
   /** The mouse's back button was pressed over the canvas. */
   onBack?: () => void;
+  /** Ctrl+Enter was pressed with the canvas focused. */
+  onSend?: () => void;
   /** What the view asks of the canvas: glide to a mark, capture what shows. */
   handleRef?: Ref<ArtifactViewerHandle>;
 }
@@ -96,7 +98,7 @@ const PNG_DATA_URL_PREFIX = 'data:image/png;base64,';
  */
 export function ArtifactViewerFrame({
   projectId, taskId, artifactId, version, revision, pdf, theme, themeName, besideOriginal = false, insets, initialView, onView, liveLinkUrl, originalSavedAt, onLiveLinkClosed,
-  marks, onStroke, onPick, onMark, onMoving, onPlaces, onBack, handleRef,
+  marks, onStroke, onPick, onMark, onMoving, onPlaces, onBack, onSend, handleRef,
 }: ArtifactViewerFrameProps) {
   const { t } = useLingui();
   const webviewRef = useRef<WebviewElement | null>(null);
@@ -128,6 +130,8 @@ export function ArtifactViewerFrame({
   useEffect(() => { onPickRef.current = onPick; }, [onPick]);
   const onBackRef = useRef(onBack);
   useEffect(() => { onBackRef.current = onBack; }, [onBack]);
+  const onSendRef = useRef(onSend);
+  useEffect(() => { onSendRef.current = onSend; }, [onSend]);
   const onMarkRef = useRef(onMark);
   useEffect(() => { onMarkRef.current = onMark; }, [onMark]);
   const onMovingRef = useRef(onMoving);
@@ -286,6 +290,7 @@ export function ArtifactViewerFrame({
         setLoadedGeneration((generation) => generation + 1);
       } else if (event.type === 'live') setLiveBoard(event.board);
       else if (event.type === 'back') onBackRef.current?.();
+      else if (event.type === 'send') onSendRef.current?.();
       else if (event.type === 'moving') onMovingRef.current?.();
       else if (event.type === 'mark') onMarkRef.current?.(event.number);
       else if (event.type === 'stroke') onStrokeRef.current?.(event.board, event.boardTitle, event.points);

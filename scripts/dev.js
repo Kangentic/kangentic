@@ -584,7 +584,14 @@ async function start() {
       // costs a relit badge, never a preview boot.
       console.warn('[dev] could not seed the preview announcements archive:', announcementsSeedError);
     }
-    fs.writeFileSync(path.join(ephemeralDataDir, 'config.json'), JSON.stringify({ hasCompletedFirstRun: true, lastWhatsNewShownVersion: previewAppVersion }, null, 2));
+    // The Artifacts view's Design agent, at the tier every preview column runs at
+    // (PREVIEW_MODEL and PREVIEW_EFFORT in src/devtools/main/ephemeral-projects.ts).
+    const previewDesignAgent = { agent: 'claude', model: 'haiku', effort: 'low' };
+    fs.writeFileSync(path.join(ephemeralDataDir, 'config.json'), JSON.stringify({
+      hasCompletedFirstRun: true,
+      lastWhatsNewShownVersion: previewAppVersion,
+      artifacts: { designAgent: previewDesignAgent },
+    }, null, 2));
     const preClone = (cloneDir) => new Promise((resolve) => {
       const cloneProc = spawn('git', ['clone', '--no-checkout', '--local', resolvedTarget, cloneDir], { stdio: 'inherit', windowsHide: true });
       cloneProc.on('close', () => resolve());
