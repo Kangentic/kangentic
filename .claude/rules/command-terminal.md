@@ -175,6 +175,8 @@ alternatives live in [docs/architecture/renderer/command-terminal.md](../../docs
   The wait answers whether the restore is over or only reached its ceiling, and the reopen keeps
   asking past the ceiling: it forgets that the panel was open only once the restore is over with
   nothing back. A restore slower than the ceiling used to leave the panel shut and erase the record.
+  It also waits for the launch check, and for the user to leave the Updates page a first launch on a
+  new version opens on: a page opening over the panel hides it, and a hide erases the record.
 - **An ended conversation is recorded, and Earlier resumes it.** `CommandTerminalHistory`
   (`ipc/helpers/command-terminal-history.ts`, table `command_terminal_history`) writes a row when
   the agent's own session id is captured, so a `/clear` or `/resume` inside a terminal ends the
@@ -415,7 +417,8 @@ alternatives live in [docs/architecture/renderer/command-terminal.md](../../docs
   before the panel shows. Otherwise the panel would sit over the page with no toggle to hide it.
   Every one of those reads ONE check, `hooks/useCrossProjectPage.ts`, which counts a page only
   while it is in the app; never add a per-page read at a call site. News and Updates are app-wide
-  pages too, but keep the title bar and are not counted.
+  pages too, but keep the title bar and are not counted: the panel covers News, and opening it
+  closes Updates (`showPanel`).
 - **Count and tone come from the UNSCOPED session list, through one shared selector.** Both the
   toggle and the sidebar indicator read `selectCommandTerminalSummary`
   (`transient-session-slice.ts`), which derives count and tone from `sessions`
@@ -503,6 +506,8 @@ alternatives live in [docs/architecture/renderer/command-terminal.md](../../docs
   ("Restart restore") the panel opened during the restore, a queued terminal, the reopen and no
   reopen. `tests/e2e/command-terminal-restart.spec.ts` quits and relaunches the real app, stops a
   restored terminal and checks that what it started before the quit dies, and kills a real pty host.
+  `command-terminal-reopen-panel.test.ts` pins when the panel reopens, the Updates page wait
+  included.
 - **Test (search):** `tests/unit/earlier-search.test.ts` pins the renderer's match and
   `tests/unit/command-terminal-conversation-index.test.ts` the corpus on real parsers and SQLite (no
   session, no ledger, no vectors, no reach from the other searches, the purge and the sweep cap).

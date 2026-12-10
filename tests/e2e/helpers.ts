@@ -229,7 +229,7 @@ export async function launchApp(options?: {
   // merge rather than overwrite.
   // Also record the running version as already told about. Without this the
   // marker merges in as '' from DEFAULT_CONFIG, which does not match
-  // app.getVersion(), and an "Updated to" toast lands over the spec. A test
+  // app.getVersion(), and the app opens on the Updates page, over the board. A test
   // fixture is an ESTABLISHED install, not a user who just upgraded. Read from
   // package.json so it tracks the version the launched app actually reports.
   // The display language is pinned to English through config, and the

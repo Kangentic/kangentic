@@ -538,13 +538,13 @@ async function start() {
     fs.mkdirSync(ephemeralDataDir, { recursive: true });
   }
   if (ephemeral && !fresh && ephemeralDataDir) {
-    // Record the running version as already having shown its "What's New" notes, for
-    // the same reason hasCompletedFirstRun suppresses the onboarding walkthrough.
+    // Record the running version as already seen on the Updates page, for the same
+    // reason hasCompletedFirstRun suppresses the onboarding walkthrough.
     // Writing config.json here is itself what makes it necessary: the app's own
     // fresh-install seed (src/main/index.ts) gates on the file NOT existing, so it is
     // skipped, the marker merges in as '' from DEFAULT_CONFIG, that never matches the
-    // running version, and the dialog auto-opens a `fixed inset-0` backdrop over the
-    // board on every preview boot. Read from package.json so it tracks whatever
+    // running version, and every preview boot opens on the Updates page instead of the
+    // board. Read from package.json so it tracks whatever
     // app.getVersion() will report, matching how tests/e2e/helpers.ts derives it.
     // --fresh deliberately gets neither seed: that mode exists to test the real
     // first-launch experience, where the app's own seed does run.

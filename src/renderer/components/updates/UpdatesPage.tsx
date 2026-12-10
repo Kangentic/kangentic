@@ -5,6 +5,7 @@ import { useConfigStore } from '../../stores/config-store';
 import { useUpdaterStore } from '../../stores/updater-store';
 import { formatMonthDay } from '../../lib/datetime';
 import { bakedReleaseNotes } from '../../lib/baked-release-notes';
+import { newSinceVersion } from '../../lib/update-notices';
 import { parseReleaseSections } from './release-notes-sections';
 import type { UpdatePhase, UpdateStatus } from '../../../shared/types';
 import { BESIDE_RAIL_CLASS, PAGE_HEADER_CLASS } from '../layout/app-chrome';
@@ -24,9 +25,12 @@ function showsPendingVersion(phase: UpdatePhase): boolean {
   return phase === 'downloading' || updateNeedsAttention(phase);
 }
 
-function StatusPill({ status }: { status: UpdateStatus }) {
+function StatusPill({ status, landing }: { status: UpdateStatus; landing: boolean }) {
+  // The launch after an update opens here, usually before the first check, so
+  // the pill says what happened rather than "Not checked yet".
+  const justUpdated = landing && (status.phase === 'idle' || status.phase === 'checking');
   const accent = updateNeedsAttention(status.phase) && status.phase !== 'blocked';
-  const label = {
+  const label = justUpdated ? <Trans context="updates page status pill">Updated</Trans> : {
     idle: status.supported ? <Trans>Not checked yet</Trans> : <Trans>Updates off in this build</Trans>,
     checking: <Trans>Checking</Trans>,
     downloading: <Trans>Downloading</Trans>,
@@ -44,7 +48,7 @@ function StatusPill({ status }: { status: UpdateStatus }) {
       data-phase={status.phase}
     >
       <IconSlot size={14}>
-        <UpdateStateIcon phase={status.phase} size={14} />
+        <UpdateStateIcon phase={justUpdated ? 'up-to-date' : status.phase} size={14} />
       </IconSlot>
       {label}
     </span>
@@ -153,8 +157,9 @@ function HeaderMeta({ status, releaseDate }: { status: UpdateStatus; releaseDate
 
 /**
  * Updates, a page beside the app rail like Announcements (task #1264): the rail's
- * Update item, the status bar's version pill, and both update toasts open it.
- * It replaces the release-notes and What's New dialogs.
+ * Update item, the status bar's version pill, and the "A new update" toast open
+ * it, and the first launch on a new version opens on it (task #1425). It
+ * replaces the release-notes and What's New dialogs.
  *
  * The header card holds the status, the version, its release date and one
  * action: Restart to update, Cancel while it waits for agents, or Check for
@@ -175,6 +180,8 @@ export function UpdatesPage() {
   const toggleExpanded = useUpdaterStore((state) => state.toggleExpanded);
   const loadHistory = useUpdaterStore((state) => state.loadHistory);
   const closePage = useUpdaterStore((state) => state.closePage);
+  const landing = useUpdaterStore((state) => state.landing);
+  const previousVersion = useUpdaterStore((state) => state.previousVersion);
   const appVersion = useConfigStore((state) => state.appVersion) ?? '';
   const autoUpdate = useConfigStore((state) => state.config.autoUpdate !== false);
   const statusBarVisible = useConfigStore((state) => state.config.statusBarVisible !== false);
@@ -246,7 +253,7 @@ export function UpdatesPage() {
             <article className="overflow-hidden rounded-xl border border-edge bg-surface-raised" data-testid="updates-hero">
               <div className="flex items-center gap-6 px-8 pb-6 pt-7">
                 <div className="min-w-0 flex-1">
-                  <StatusPill status={status} />
+                  <StatusPill status={status} landing={landing} />
                   <h2 className="mt-3 text-[28px] font-semibold leading-tight tracking-tight text-fg" data-testid="updates-version">
                     {/* i18n-ok: the product name and a version number */}
                     {shownVersion ? `Kangentic ${shownVersion}` : 'Kangentic'}
@@ -271,7 +278,7 @@ export function UpdatesPage() {
             <EarlierReleases
               history={history}
               shownVersion={shownVersion}
-              runningVersion={appVersion}
+              newSince={newSinceVersion(previousVersion, appVersion)}
               expandedVersions={expandedVersions}
               onToggle={toggleExpanded}
             />

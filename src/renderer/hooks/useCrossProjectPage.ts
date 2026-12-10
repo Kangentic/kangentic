@@ -2,6 +2,8 @@ import { useMonitorStore } from '../stores/monitor-store';
 import { useKnowledgeGraphStore } from '../stores/knowledge-graph-store';
 import { useUsageDashboardStore } from '../stores/usage-dashboard-store';
 import { useWorkflowsPageStore } from '../stores/workflows-page-store';
+import { useAnnouncementsStore } from '../stores/announcements-store';
+import { useUpdaterStore } from '../stores/updater-store';
 import { usePopOutStore } from '../stores/pop-out-store';
 import { popOutInstanceKey } from '../../shared/pop-out/pop-out';
 
@@ -63,4 +65,23 @@ export function useCrossProjectPageShowing(): boolean {
     || (monitorOpen && !monitorPoppedOut)
     || (knowledgeGraphOpen && !knowledgeGraphPoppedOut)
     || (workflowsOpen && !workflowsPoppedOut);
+}
+
+/**
+ * Whether any page covers the board, read now: the ones above, News and Updates.
+ * News and Updates keep the title bar and the Command Terminal, so they do not
+ * count above, but the board's windows are out of sight under them too.
+ */
+export function isAppPageShowing(): boolean {
+  return isCrossProjectPageShowing()
+    || useAnnouncementsStore.getState().pageOpen
+    || useUpdaterStore.getState().pageOpen;
+}
+
+/** Whether any page covers the board, as a subscription. */
+export function useAppPageShowing(): boolean {
+  const crossProjectPageShowing = useCrossProjectPageShowing();
+  const announcementsOpen = useAnnouncementsStore((state) => state.pageOpen);
+  const updatesOpen = useUpdaterStore((state) => state.pageOpen);
+  return crossProjectPageShowing || announcementsOpen || updatesOpen;
 }

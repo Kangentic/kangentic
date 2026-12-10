@@ -5719,15 +5719,15 @@ export interface AppConfig {
    *  Empty string until the first update lands. (The name predates the Updates
    *  page, when it recorded the auto-shown release-notes modal.) */
   lastSeenReleaseNotesVersion: string;
-  /** The running version whose "Updated to vX" toast has already been shown after
-   *  the restart that installed it.
+  /** The running version the user last saw the Updates page for. A launch on any
+   *  other version opens on that page, and this is written when the user leaves
+   *  it, so an unattended restart does not count as seen. Its previous value is
+   *  the version they came from, which the page counts New to you from.
    *
    *  Deliberately NOT `lastSeenReleaseNotesVersion`, which records the PENDING
    *  version when its toast shows. A user who quits normally has the update
    *  installed by `autoUpdater.autoInstallOnAppQuit`, and would relaunch with the
-   *  new version already marked seen - exactly the case the after-restart toast
-   *  exists to cover. Its previous value is the version the user came from, which
-   *  the toast names.
+   *  new version already marked seen.
    *
    *  Seeded to the running version on a fresh install (src/main/index.ts) so a
    *  first-time user is not told about an update they never had. (The name

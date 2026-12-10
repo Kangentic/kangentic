@@ -1988,16 +1988,6 @@ msgstr "Vyhledávání souborů a složek..."
 msgid "See update"
 msgstr "Zobrazit aktualizaci"
 
-#: src/renderer/hooks/useUpdateToasts.ts
-#, fuzzy
-msgid "See what changed in this release."
-msgstr "Podívejte se, co se v této verzi změnilo."
-
-#: src/renderer/hooks/useUpdateToasts.ts
-#, fuzzy
-msgid "See what changed since v{previousVersion}."
-msgstr "Podívejte se, co se změnilo od verze v{previousVersion}."
-
 #: src/renderer/window-manager/components/ConversationWindow.tsx
 #, fuzzy
 msgid "Session"
@@ -2358,11 +2348,6 @@ msgstr "Neznámý"
 #, fuzzy
 msgid "Unknown error"
 msgstr "Neznámá chyba"
-
-#: src/renderer/hooks/useUpdateToasts.ts
-#, fuzzy
-msgid "Updated to v{version}"
-msgstr "Aktualizováno na v{version}"
 
 #: src/renderer/utils/rate-limit-window.ts
 #, fuzzy

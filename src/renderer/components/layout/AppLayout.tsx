@@ -117,7 +117,11 @@ export function AppLayout() {
   const terminalLayout = useConfigStore(useShallow((s) => ({ terminal: s.globalConfig.terminal })));
   const currentProject = useProjectStore((s) => s.currentProject);
   const projects = useProjectStore((s) => s.projects);
-  const hydrated = useProjectStore((s) => s.hydrated);
+  const projectsHydrated = useProjectStore((s) => s.hydrated);
+  // Nothing paints before the launch check has run (App.tsx): it may open the
+  // Updates page, and the board would flash ahead of it.
+  const launchChecked = useUpdaterStore((s) => s.launchChecked);
+  const hydrated = projectsHydrated && launchChecked;
   const activeView = useBoardStore((s) => s.activeView);
   const requestBoardSearchFocus = useBoardStore((s) => s.requestBoardSearchFocus);
   const onboardingChecklistOpen = useConfigStore((s) => s.onboardingChecklistOpen);
@@ -687,8 +691,8 @@ export function AppLayout() {
         )}
 
         <div className="flex-1 flex flex-col min-w-0" ref={terminalContentColRef}>
-          {currentProject && <ViewToggle onLaunchPrompt={commandBar.launchBoardPrompt} pendingPromptId={commandBar.pendingBoardPromptId} />}
-          {currentProject ? (
+          {launchChecked && currentProject && <ViewToggle onLaunchPrompt={commandBar.launchBoardPrompt} pendingPromptId={commandBar.pendingBoardPromptId} />}
+          {launchChecked && currentProject ? (
             <>
               <HostDegradedStrip project={currentProject} />
               {activeView !== 'backlog' ? (

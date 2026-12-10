@@ -480,7 +480,9 @@ part is small, because it already adopts a live terminal into its slot:
   `AppConfig.commandTerminalOpenProjectId` on each open and hide, skipping the first value so a
   boot's closed panel cannot erase it, and a quit writes nothing, so the record survives. After
   `restoreWorkspaceForProject` the cold path calls `reopenCommandTerminalPanelAfterRestart`
-  (`reopen-panel.ts`), which waits for the restore, re-lists the sessions from main, and arms the
+  (`reopen-panel.ts`), which waits for the restore and for the launch check, holds while a
+  first-launch Updates page is up (`launchChecked` and `landing` in `updater-store.ts`) so the
+  panel never opens over it, re-lists the sessions from main, and arms the
   pending-open flag only if a terminal of that project is live. The re-list is what the decision
   reads: main's wait answers once every restored terminal is registered, but the replica learns of
   them from pushes that can trail that answer, and a reload mid-restore gives it a boot list taken

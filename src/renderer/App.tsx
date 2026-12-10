@@ -32,6 +32,7 @@ import { useDictationStore } from './stores/dictation-store';
 import { useProjectSwitchEffect } from './hooks/useProjectSwitchEffect';
 import { useAgentDrivenInvalidation } from './hooks/useAgentDrivenInvalidation';
 import { useUpdateToasts } from './hooks/useUpdateToasts';
+import { landsOnUpdates } from './lib/update-notices';
 import { invalidateProject } from './stores/project-cache';
 import { resolveAutoFocusTarget } from './utils/auto-focus';
 import { endsOwnCallTurn, resolveIdleToast } from './utils/idle-toast';
@@ -109,9 +110,8 @@ export function App() {
   const updateSessionStatus = useSessionStore((s) => s.updateSessionStatus);
   const updateActivity = useSessionStore((s) => s.updateActivity);
 
-  // The update toasts: "A new update" once per pending version, and "Updated to"
-  // once on the first launch after the version changes. Self-gating on their own
-  // config markers; they wait for loadAppVersion() and loadConfig() below.
+  // The "A new update" toast, once per pending version, and what leaving the
+  // Updates page records when this launch opened on it.
   useUpdateToasts();
 
   useEffect(() => {
@@ -119,7 +119,21 @@ export function App() {
       performance.mark('renderer-mount-start');
     }
     const configLoaded = loadConfig();
-    loadAppVersion();
+    // Whether this launch opens on the Updates page. Here and not in an effect
+    // of its own, so nothing paints between the answer and the page. Settled,
+    // not resolved: the content area stays empty until the check finishes, so a
+    // load that failed finishes it with no landing.
+    void Promise.allSettled([configLoaded, loadAppVersion()]).then(([configResult, versionResult]) => {
+      if (versionResult.status === 'rejected') reportRendererFailure('config', 'app_version', versionResult.reason);
+      const { appVersion, globalConfig } = useConfigStore.getState();
+      const loaded = configResult.status === 'fulfilled' && versionResult.status === 'fulfilled';
+      const lastSeenVersion = globalConfig.lastWhatsNewShownVersion;
+      useUpdaterStore.getState().finishLaunchCheck({
+        landing: loaded && landsOnUpdates({ appVersion, lastSeenVersion }),
+        previousVersion: lastSeenVersion,
+        runningVersion: appVersion ?? '',
+      });
+    });
     loadAgentList();
     detectGit();
     const projectsLoaded = loadProjects();
@@ -949,6 +963,7 @@ export function App() {
         // A click carrying no task can still only mean "go to that project".
         if (!taskId) {
           useSessionStore.getState().requestHideCommandBar();
+          useUpdaterStore.getState().closePage();
           useProjectStore.getState().openProject(projectId);
           return;
         }
@@ -1656,6 +1671,11 @@ if (import.meta.hot) {
       // bar drops its version pill.
       useConfigStore.getState().loadAppVersion();
       void useUpdaterStore.getState().loadStatus();
+      // The launch check runs once, at mount. An updater store that does not know it ran (a
+      // new one, or a pinned one from before the key) would leave the content area empty
+      // until a reload. A refresh is never a launch, so it never lands.
+      const notALaunch = { landing: false, previousVersion: '', runningVersion: '' };
+      useUpdaterStore.getState().finishLaunchCheck(notALaunch);
       useBoardStore.getState().loadBoard();
       useBoardStore.getState().loadBoardProfiles();
       useBoardStore.getState().loadAutomations();
