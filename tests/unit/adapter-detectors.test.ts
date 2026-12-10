@@ -86,6 +86,8 @@ const rows: DetectorRow[] = [
   { adapter: 'goose', create: () => new GooseDetector(), binary: 'goose', raw: 'goose 1.10.0\n', version: '1.10.0' },
   // What a real Goose 1.62.0 prints: the version with no product name.
   { adapter: 'goose (no product name)', create: () => new GooseDetector(), binary: 'goose', raw: ' 1.62.0\n', version: '1.62.0' },
+  // With no product name to anchor on, a bare banner has to carry all three numbers to count as a version.
+  { adapter: 'goose (bare banner with two numbers)', create: () => new GooseDetector(), binary: 'goose', raw: '3.24\n', version: null },
   // pressly/goose, the database migration tool, publishes the same binary name.
   { adapter: 'goose (migration tool of the same name)', create: () => new GooseDetector(), binary: 'goose', raw: 'goose version: v3.24.1\n', version: null },
   { adapter: 'grok', create: () => new GrokDetector(), binary: 'grok', raw: 'grok 1.0.0 (3cd0d0cbce) [stable]\n', version: '1.0.0' },

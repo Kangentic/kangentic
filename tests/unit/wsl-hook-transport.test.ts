@@ -795,6 +795,17 @@ describe.runIf(shAvailable)('the script and the inbox together (needs sh)', () =
     expect(fs.readdirSync(paths.requests)).toEqual([]);
   }, 20_000);
 
+  it('with no MCP server named, answers an initialize that names no protocol version with a dated one', async () => {
+    const sessionDirectory = makeSessionDirectory();
+    prepareWslHookTransport(sessionDirectory);
+    const input = `${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize' })}\n`;
+
+    const result = await runScript(sessionDirectory, ['mcp'], input, { env: { KANGENTIC_MCP_URL: '' } });
+
+    const [answer] = result.stdout.trim().split('\n').map((line) => JSON.parse(line) as { result: { protocolVersion: string } });
+    expect(answer.result.protocolVersion).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  }, 20_000);
+
   it('drains what is still waiting synchronously, for the exit flush', async () => {
     const sessionDirectory = makeSessionDirectory();
     const paths = prepareWslHookTransport(sessionDirectory);
