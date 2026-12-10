@@ -504,6 +504,11 @@ msgstr "A Droid nem küld élő telemetriát a Kangentic számára.\n"
 "A modell, a tokenek és a költség megtekintéséhez futtassa a /cost vagy a /context parancsot a Droid TUI-ban.\n"
 "Upstream követés: Factory-AI/factory (lásd: docs/integrations/agents/droid.md)."
 
+#: src/main/agent/adapters/droid/droid-adapter.ts
+#, fuzzy
+msgid "Droid needs Node.js to run a workflow. Install it, then restart Kangentic."
+msgstr "A Droidnak Node.js kell egy munkafolyamat futtatásához. Telepítse, majd indítsa újra a Kangenticet."
+
 #: src/main/boards/adapters/obsidian/vault-reader.ts
 #, fuzzy
 msgid "Folder not found: {folder}"

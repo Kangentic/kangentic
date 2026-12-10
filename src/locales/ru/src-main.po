@@ -504,6 +504,11 @@ msgstr "Droid не передаёт телеметрию в Kangentic в реа�
 "Чтобы увидеть модель, токены и стоимость, выполните /cost или /context в TUI Droid.\n"
 "Задача в исходном проекте: Factory-AI/factory (см. docs/integrations/agents/droid.md)."
 
+#: src/main/agent/adapters/droid/droid-adapter.ts
+#, fuzzy
+msgid "Droid needs Node.js to run a workflow. Install it, then restart Kangentic."
+msgstr "Droid нужен Node.js, чтобы выполнить рабочий процесс. Установите его и перезапустите Kangentic."
+
 #: src/main/boards/adapters/obsidian/vault-reader.ts
 #, fuzzy
 msgid "Folder not found: {folder}"

@@ -489,6 +489,11 @@ msgstr "Droid 不会向 Kangentic 实时传输遥测数据。\n"
 "在 Droid TUI 中运行 /cost 或 /context，可查看模型、token 数和费用。\n"
 "上游跟踪：Factory-AI/factory（参见 docs/integrations/agents/droid.md）。"
 
+#: src/main/agent/adapters/droid/droid-adapter.ts
+#, fuzzy
+msgid "Droid needs Node.js to run a workflow. Install it, then restart Kangentic."
+msgstr "Droid 需要 Node.js 才能运行工作流。请安装后重启 Kangentic。"
+
 #: src/main/boards/adapters/obsidian/vault-reader.ts
 #, fuzzy
 msgid "Folder not found: {folder}"

@@ -5355,8 +5355,8 @@
             ],
             defaultPermission: 'default',
             supportsSummarize: true,
-            kangenticMcp: 'shared-folder',
-            supportsWorkflowAgent: false,
+            kangenticMcp: 'per-session',
+            supportsWorkflowAgent: true,
             liveTelemetryUnsupported: {
               unavailableLabel: 'Telemetry: TUI only',
               unavailableTitle:

@@ -12,8 +12,7 @@ import { WSL_MCP_REQUEST_HEAD, WSL_MCP_TOKEN_ENV } from '../../shared/wsl-hook-t
  * (walked up to the git root; trust-gated by the folder-trust store, which
  * a Kangentic worktree inherits from its trusted project root - see
  * trust-manager.ts). There is no per-invocation config flag, so a file
- * write is the delivery mechanism - the Droid `.factory/mcp.json`
- * precedent.
+ * write is the delivery mechanism, as Droid's `.factory/mcp.json` is.
  *
  * NO SECRET AND NO SESSION STATE EVER REACHES DISK. The shipped grok 1.0.0
  * user guide (07-mcp-servers.md) documents that grok expands `${VAR}`
@@ -23,8 +22,8 @@ import { WSL_MCP_REQUEST_HEAD, WSL_MCP_TOKEN_ENV } from '../../shared/wsl-hook-t
  * is fully STATIC: the per-session URL (which carries the caller-session
  * id) and the per-launch token both arrive through the PTY environment via
  * `buildEnv`. That also makes one file correct for CONCURRENT sessions in
- * the same cwd - each grok process expands its own environment - which the
- * Droid design (literal URL in the file, last-writer-wins) cannot do. A
+ * the same cwd - each grok process expands its own environment - which a
+ * literal URL in the file (last-writer-wins) cannot do. A
  * grok session without these env vars (the user's own manual run while a
  * Kangentic session is live) merely shows a `kangentic` server that fails
  * to connect; the block is removed when the last Kangentic session in the

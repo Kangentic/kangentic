@@ -118,7 +118,7 @@ Delivery is per-adapter, because no two of these CLIs accept MCP config the same
 | GitHub Copilot CLI | `--additional-mcp-config @<path>` | session-adjacent file |
 | Gemini CLI | `mcpServers` in `<cwd>/.gemini/settings.json` (`httpUrl`) | process env: the file holds only `${KANGENTIC_MCP_URL}` and `${KANGENTIC_MCP_TOKEN}` references, and the entry is stripped when the folder's last session exits |
 | Qwen Code | `--mcp-config <sessionDir>/mcp.json` (0.16+); `mcpServers` in `<cwd>/.qwen/settings.json` (`httpUrl`) before 0.16 | session file (gitignored) on 0.16+; the project file before, stripped when the folder's last session exits |
-| Droid | `<cwd>/.factory/mcp.json` with `${KANGENTIC_MCP_TOKEN}` | process env (file holds only the var name) |
+| Droid | `<cwd>/.factory/mcp.json` with a stdio relay to this server (see [Bridge scripts](../agents/bridge-scripts.md#mcp-relay-bridgejs)) | process env, which the relay inherits with the URL. The entry is stripped when the folder's last session exits ([Droid](../agents/droid.md#mcp-setup)) |
 | Grok Build | `[mcp_servers.kangentic]` sentinel block in `<cwd>/.grok/config.toml` with `${KANGENTIC_MCP_URL}` + `${KANGENTIC_MCP_TOKEN}`, plus `--allow "MCPTool(kangentic__*)"` pre-approval | process env (file holds only var names - the URL too, so the block is fully static) |
 | OpenCode | `OPENCODE_CONFIG_CONTENT` env var | process env (local spawns only) |
 | Kilo CLI | `KILO_CONFIG_CONTENT` env var, with an `agent.plan`/`agent.ask` allow rule for `kangentic_*` tools | process env (local spawns only) |
@@ -130,11 +130,11 @@ Delivery is per-adapter, because no two of these CLIs accept MCP config the same
 
 Each adapter declares its row as `kangenticMcp` (`'per-session'` or `'shared-folder'`), and
 `tests/unit/kangentic-mcp-delivery.test.ts` drives every real builder to hold the declaration to
-what it does. Droid and Antigravity are `'shared-folder'`: the session's URL is
+what it does. Kimi and Antigravity are `'shared-folder'`: the session's URL is
 written literally into a project file every session in that folder shares, so the last session to
 start decides the URL the others read. That is why they cannot carry a workflow agent's caller
 scope (`canBeWorkflowAgent`). Gemini's, Grok's and Cursor's files are static and their URLs are
-per-process env references, Goose's relay reads its URL from the session's environment, and Qwen's
+per-process env references, Goose's and Droid's relay reads its URL from the session's environment, and Qwen's
 config is a per-session file, so they are `'per-session'`.
 
 A session's environment is the only source of that URL and token. A Kangentic started from an agent's
