@@ -80,6 +80,10 @@ body {
   gap: 8px;
   height: 28px;
   margin-bottom: 8px;
+  /* Zoomed out, it keeps its size on screen and grows up into the gap over its board. */
+  width: calc(100% / var(--header-scale, 1));
+  transform: scale(var(--header-scale, 1));
+  transform-origin: left bottom;
 }
 
 .board-title {
