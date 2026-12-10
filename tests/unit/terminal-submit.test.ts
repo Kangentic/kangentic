@@ -853,6 +853,45 @@ describe('TerminalSubmit', () => {
       });
     });
 
+    // Claude's account prompt: no hook reports it, its focus is on "Exit Claude Code", and
+    // closing it fires nothing.
+    describe('a prompt only the screen shows', () => {
+      const ACCOUNT_PROMPT = 'the agent is asking which account to use';
+
+      it('types no column message into it, and sends the message once it closes', async () => {
+        const { submit, sessionManager } = makeClockedSubmit();
+        sessionManager.screenBlocker = ACCOUNT_PROMPT;
+        const delivery = submit.submitKeystrokes(SESSION_ID, [{ text: 'Continue.', verify: 'none' }], { source: 'test' });
+
+        await vi.advanceTimersByTimeAsync(5_000);
+        expect(sessionManager.writes).toEqual([]);
+
+        sessionManager.screenBlocker = null;
+        const result = await runToCompletion(delivery);
+        expect(result.heldBy).toBeUndefined();
+        expect(sessionManager.writes).toContain('Continue.');
+        expect(countEnters(sessionManager)).toBe(1);
+      });
+
+      it('presses no retry Enter into one that draws after the first Enter', async () => {
+        const { submit, sessionManager } = makeClockedSubmit();
+        onEnterWrite(sessionManager, 1, () => { sessionManager.screenBlocker = ACCOUNT_PROMPT; });
+        const delivery = submit.submitKeystrokes(
+          SESSION_ID,
+          [{ text: 'Continue.', verify: 'submitted' }],
+          { verifier: async () => false, source: 'test' },
+        );
+
+        await vi.advanceTimersByTimeAsync(5_000);
+        expect(countEnters(sessionManager)).toBe(1);
+
+        sessionManager.emit('exit', SESSION_ID);
+        const result = await runToCompletion(delivery);
+        expect(result.heldBy).toBe('the session exited');
+        expect(countEnters(sessionManager)).toBe(1);
+      });
+    });
+
     it('returns failed with heldBy naming the exit, having typed nothing, when the session exits while the burst is held', async () => {
       const { submit, sessionManager } = makeClockedSubmit();
       sessionManager.keysBlocker = 'a tool call has not ended';

@@ -1,7 +1,7 @@
 import type { SessionManager } from './session-manager';
 import type { SubmissionVerifier } from '../../shared/types';
 import { waitForOutputSettle, type OutputSettleResult } from './output-settle';
-import { automatedKeysRefusal, waitForAutomatedKeysClearance, waitUntilAutomatedKeysClear } from './automated-keys-guard';
+import { automatedKeysHoldReason, waitForAutomatedKeysClearance, waitUntilAutomatedKeysClear } from './automated-keys-guard';
 import { isSlashCommand } from './slash-command';
 
 /**
@@ -534,7 +534,6 @@ export function createPasteEngine(sessionManager: SessionManager): PasteEngine {
        */
       const awaitClearance = async (stage: PasteHeldStage, signal: AbortSignal | undefined, timeoutMs: number | null): Promise<void> => {
         if (!options.automated) return;
-        if (automatedKeysRefusal(sessionManager, sessionId, source) === null) return;
         const cleared = timeoutMs === null
           ? await waitUntilAutomatedKeysClear(sessionManager, sessionId, { signal, source })
           : await waitForAutomatedKeysClearance(sessionManager, sessionId, { signal, timeoutMs, source });
@@ -546,7 +545,7 @@ export function createPasteEngine(sessionManager: SessionManager): PasteEngine {
         }
         const reason = cleared === 'exited'
           ? 'the session exited'
-          : (sessionManager.automatedKeysBlocker(sessionId) ?? 'the session could not take keys in time');
+          : (automatedKeysHoldReason(sessionManager, sessionId) ?? 'the session could not take keys in time');
         throw new PasteSubmitError('held', `paste-engine: ${source} held before ${HELD_STAGE_LABELS[stage]}: ${reason}`, {
           heldReason: reason,
           heldStage: stage,

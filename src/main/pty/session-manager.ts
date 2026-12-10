@@ -6416,6 +6416,26 @@ export class SessionManager extends EventEmitter {
   }
 
   /**
+   * The prompt on the session's screen that automated keys must wait for, or null: one
+   * its CLI reports through no hook (`AgentParser.promptHoldingKeys`). Asked beside
+   * `automatedKeysBlocker`, which reads what main holds, while the screen lives in the
+   * pty host. `settle` is false because nothing is resizing. Never rejects.
+   */
+  async automatedKeysScreenBlocker(sessionId: string): Promise<string | null> {
+    const session = this.registry.get(sessionId);
+    const parser = session?.agentParser;
+    if (!session?.pty || !parser?.promptHoldingKeys) return null;
+    try {
+      const { frame } = await this.host.getSeedFrame(sessionId, false, 0);
+      return parser.promptHoldingKeys(frame);
+    } catch (error) {
+      // An unread screen holds nothing back, as before this check.
+      sessionManagerReporter.report(error, { tags: { stage: 'screen_prompt_read' } });
+      return null;
+    }
+  }
+
+  /**
    * Cumulative ToolEnd count for this run of a session. Tracked independently
    * of the bounded event cache so captureSessionMetrics can write a faithful
    * tool_call_count even after the cache has rolled past 500 events. Per run on

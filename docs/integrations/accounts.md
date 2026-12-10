@@ -14,6 +14,8 @@ sources:
   - resource: src/main/pty/spawn/account-home-env.ts
   - resource: src/main/shell-env.ts
   - resource: src/main/agent/adapters/claude/accounts.ts
+  - resource: src/main/agent/adapters/claude/command-builder.ts
+  - resource: src/main/agent/adapters/claude/startup-failure.ts
   - resource: src/main/agent/adapters/claude/plan-carry.ts
   - resource: src/main/agent/adapters/claude/tool-results-written.ts
   - resource: src/main/agent/adapters/claude/auto-memory-folder.ts
@@ -208,7 +210,9 @@ for it. The record is written only when it changed, and never into the home.
 Measured on Claude Code 2.1.319 with three real accounts: a second login in its own folder left the
 first signed in, a session wrote its transcript through the link into the home, a conversation with
 a signed thinking block started on one account resumed on another, two accounts writing at once left
-both transcripts whole, and deleting an account folder removed no transcript.
+both transcripts whole, and deleting an account folder removed no transcript. Since 2.1.339 a resume on
+another account opens a prompt first, which Kangentic turns off (see
+[Claude's account prompt](#claudes-account-prompt)).
 
 A Write through a link is a different case. Claude checks the path it was asked to write and the
 path it lands at. Measured on 2.1.322 with `scripts/probe-claude-plan-tool-approval.js --layouts`
@@ -580,6 +584,29 @@ sends anyway (between tools), and nothing on an idle move, since a prompt of its
 turn and no other agent's start channel was measured. That copy says "another agent account" and
 names none (`ACCOUNT_MOVE_PROMPT_NOTICE`), so the notice puts no email into a prompt a session row
 stores. The per-task switch's own message still names the account it was asked for.
+
+### Claude's account prompt
+
+Since Claude Code 2.1.339, a conversation resumed on another account than the one it ran on opens
+"This session belongs to another account". Its focused choice is **Exit Claude Code**, and nothing
+runs until someone answers, so every session Kangentic moved stopped there. Kangentic sets
+`CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1` on every Claude session (`accountDialogEnvironment` in the
+Claude command builder), local, in WSL and on an SSH host. Every session has it because any spawn can
+be the one that crosses accounts. The cost is that someone who runs `/login` in a session is not asked
+before its conversation goes to the new account.
+
+A user's own value wins, so `0` should bring the prompt back. It can be exported where Kangentic
+starts, or set under `env` in Claude's `settings.json`, which Claude applies over its environment. A
+Claude in a WSL distro or on an SSH host does not read this computer's exported value, so there it
+goes in that machine's `settings.json`. A Kangentic started from inside a Claude session ignores an
+exported value, which may be that session's. Neither form has been run against the prompt yet.
+
+With the prompt back on, Kangentic's own keys wait while it is on screen (`promptHoldingKeys`, see
+[the automated keystrokes guard](../architecture/automations/command-injection.md#the-automated-keystrokes-guard)).
+No hook reports it: SessionStart fires before it is answered.
+
+Claude also drops a conversation's earlier thinking when it resumes in another organization
+(anthropics/claude-code#116006). It has no setting for that.
 
 ### A removed account keeps its name
 

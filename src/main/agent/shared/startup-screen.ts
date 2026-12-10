@@ -45,3 +45,22 @@ export function namedStartupScreen(finalOutput: string, screens: readonly Startu
   }
   return newest?.screen ?? null;
 }
+
+/**
+ * Whether `screen`, a terminal's serialized grid, ends with a prompt: its title,
+ * then each of `words` in order, the last of them the last text on the screen
+ * (`AgentAdapter.promptHoldingKeys`). Read with the spaces removed, as
+ * `namedStartupScreen` does, so a narrow terminal's wraps do not matter, and in
+ * any case, since a CLI draws one footer as "Enter to confirm" and the next as
+ * "enter to confirm".
+ *
+ * The ending is what tells a prompt on screen from a conversation that quotes
+ * one: a TUI draws its input box and status line under the conversation.
+ */
+export function screenEndsWithPrompt(screen: string, words: readonly string[]): boolean {
+  const text = withoutSpaces(readableTerminalText(screen)).toLowerCase();
+  const [title, ...rest] = words.map((word) => withoutSpaces(word).toLowerCase());
+  const titleIndex = text.lastIndexOf(title);
+  if (titleIndex === -1 || !containsInOrder(text, rest, titleIndex + title.length)) return false;
+  return text.endsWith(rest.at(-1) ?? title);
+}

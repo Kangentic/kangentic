@@ -176,6 +176,11 @@ describe('a Claude installed in a WSL distro: its settings', () => {
     fs.writeFileSync(path.join(distroHome, '.claude', 'settings.json'), JSON.stringify({ tui: 'default' }));
     expect(builder.rendererEnvironment(options, {})).toBeNull();
   });
+
+  it('turns the account prompt off in the distro whatever this machine exported', () => {
+    expect(new CommandBuilder().accountDialogEnvironment({ cliTarget: target }, { CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG: '0' }))
+      .toEqual({ CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG: '1' });
+  });
 });
 
 describe('a Claude installed in a WSL distro: trust', () => {

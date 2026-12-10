@@ -284,4 +284,49 @@ describe('SessionManager: why Kangentic may not type into a session', () => {
 
     expect(manager.automatedKeysBlocker(SESSION_ID)).toBe('a permission prompt is open');
   });
+
+  describe('a prompt its CLI reports through no hook', () => {
+    const promptHoldingKeys = vi.fn((screen: string) => (screen.includes('PROMPT') ? 'a prompt is open' : null));
+    let getSeedFrame: ReturnType<typeof vi.spyOn>;
+
+    beforeEach(() => {
+      const internals = manager as unknown as { registry: SessionRegistry; host: { getSeedFrame(): Promise<unknown> } };
+      internals.registry.get(SESSION_ID)!.agentParser = { promptHoldingKeys } as unknown as ManagedSession['agentParser'];
+      getSeedFrame = vi.spyOn(internals.host, 'getSeedFrame').mockResolvedValue({ frame: 'a PROMPT', barrierOffset: 0 });
+    });
+
+    it('reads the visible screen, without waiting for a resize to settle', async () => {
+      await expect(manager.automatedKeysScreenBlocker(SESSION_ID)).resolves.toBe('a prompt is open');
+      expect(getSeedFrame).toHaveBeenCalledWith(SESSION_ID, false, 0);
+    });
+
+    it('holds nothing back when the screen cannot be read', async () => {
+      getSeedFrame.mockRejectedValue(new Error('the host is gone'));
+      await expect(manager.automatedKeysScreenBlocker(SESSION_ID)).resolves.toBeNull();
+    });
+
+    // The error path of the method swallows into null too, so the unread screen
+    // (getSeedFrame never called) is what shows each case stopped early.
+    it('reads no screen for an agent that declares no such prompt', async () => {
+      const session = (manager as unknown as { registry: SessionRegistry }).registry.get(SESSION_ID)!;
+      expect(session.pty).toBeTruthy();
+      session.agentParser = {} as unknown as ManagedSession['agentParser'];
+
+      await expect(manager.automatedKeysScreenBlocker(SESSION_ID)).resolves.toBeNull();
+      expect(getSeedFrame).not.toHaveBeenCalled();
+    });
+
+    it('reads no screen for a session with no terminal', async () => {
+      const session = (manager as unknown as { registry: SessionRegistry }).registry.get(SESSION_ID)!;
+      session.pty = null;
+
+      await expect(manager.automatedKeysScreenBlocker(SESSION_ID)).resolves.toBeNull();
+      expect(getSeedFrame).not.toHaveBeenCalled();
+    });
+
+    it('reads no screen for a session it does not know', async () => {
+      await expect(manager.automatedKeysScreenBlocker('unknown-session')).resolves.toBeNull();
+      expect(getSeedFrame).not.toHaveBeenCalled();
+    });
+  });
 });

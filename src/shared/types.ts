@@ -8452,6 +8452,11 @@ export interface AgentParser {
    */
   startupScreenWaitsOnUser?(screen: AgentStartupScreen): boolean;
   /**
+   * Optional: why Kangentic's own keys must wait, read from the screen the
+   * terminal shows now, or null. See `AgentAdapter.promptHoldingKeys`.
+   */
+  promptHoldingKeys?(screen: string): string | null;
+  /**
    * Optional: whether the agent's plan tool approval hook may answer a
    * permission prompt for this tool. The activity gate waits for the hook's
    * marker only on such a prompt. See `AgentAdapter.mayApprovePlanTool`.
