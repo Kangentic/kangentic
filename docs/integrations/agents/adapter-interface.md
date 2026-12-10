@@ -124,7 +124,7 @@ no prompt in a fresh git repository on Windows (120 by 32 cells), watching for 1
 |---|---|---|
 | Declared | Claude | Seen in a preview on 2.1.316: the promptless launch enters the alternate screen at its input box and the pasted task prompt is the first message. An unapproved project MCP server's approval screen comes first and outside the alternate screen, so the spawn relaunches that agent as before |
 | Not declared | Gemini, Droid | The promptless launch never entered the alternate screen, so the spawn could never adopt it. Gemini drew its folder trust and Droid its sign-in on the main screen |
-| Not declared yet | Kimi | Its first prompt is typed on every launch (`freshPromptDelivery`), but Kimi Code 2.x has not been run live to see where it draws its input box |
+| Not declared yet | Kimi | Its first prompt is typed on every launch (`freshPromptDelivery`), but no one has measured what a promptless Kimi Code 2.x draws before its input box |
 | Not declared | Codex, OpenCode, Copilot, Grok, Antigravity, Qwen | Each entered the alternate screen within 2.3 s and drew its boot screens inside it: Codex's sign-in, OpenCode's update offer, a selection menu over Copilot's input box, Grok's data-sharing opt-in, Antigravity's sign-in and folder trust. Qwen showed none in the run, but draws nothing before the alternate screen, so its recorded update and MCP approval screens are inside it too. Being in the alternate screen does not mean the input box is up |
 | Not declared | Kilo | Measured on 7.8.40: the alternate screen at 1.0 to 2.5 s. It is OpenCode 1's TUI, whose update offer draws inside it |
 | Not declared yet | Goose | Opens `goose session` with no prompt; not installed where the others were measured |
@@ -137,8 +137,10 @@ no prompt in a fresh git repository on Windows (120 by 32 cells), watching for 1
 builds each declared adapter's fresh command with no prompt.
 
 The Kangentic MCP column, by `kangenticMcp`: Claude, Codex, Copilot, OpenCode, Kilo, Grok, Cursor,
-Qwen, Gemini, Goose, Droid and Oz are `'per-session'`; Antigravity and Kimi are `'shared-folder'`, because each
-writes the session's literal URL into a file in the working directory. Gemini moved to a fixed
+Qwen, Gemini, Goose, Droid, Kimi and Oz are `'per-session'`; Antigravity is `'shared-folder'`, because it
+writes the session's literal URL into a file in the working directory. With no `node` on this computer, Kimi's
+getter answers `'shared-folder'` ([Kimi Code](kimi-code.md#kangentic-mcp)) and a Droid session is given a URL its
+folder's other sessions share ([Droid](droid.md#mcp-setup)). Gemini moved to a fixed
 `settings.json` entry whose URL and token are `${KANGENTIC_MCP_URL}` and `${KANGENTIC_MCP_TOKEN}`
 (Grok's and Cursor's pattern) in task #859, measured on 0.64.0: an MCP request arrived on the path
 the session environment named, and the token is no longer written to disk. Its hook commands carry

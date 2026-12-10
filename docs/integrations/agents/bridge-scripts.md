@@ -84,4 +84,4 @@ These five scripts are stateless (no persistent process), read JSON from stdin, 
 - **A call that fails** is answered with a JSON-RPC error (-32603) for its id, naming no URL or token, and the relay keeps running: a CLI may never restart an MCP server that stopped.
 - **With no URL** (a CLI the user started by hand, or a session with the MCP server off) it connects and lists no tools, so nobody sees an error. A method it does not know gets -32601, which a client that tries a newer handshake first falls back on.
 - **Lifetime:** as long as the CLI. It exits when its stdin closes.
-- **Supported by:** Goose CLI ([Goose CLI](goose-cli.md#kangentics-mcp-tools)), measured on 1.62.0, and Droid ([Droid](droid.md#mcp-setup)), measured on 1.30.0.
+- **Supported by:** Goose CLI ([Goose CLI](goose-cli.md#kangentics-mcp-tools)), measured on 1.62.0, Droid ([Droid](droid.md#mcp-setup)), measured on 1.30.0, and Kimi Code ([Kimi Code](kimi-code.md#kangentic-mcp)), measured on 2.9.1.

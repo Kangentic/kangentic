@@ -26,7 +26,7 @@ import { kimiKangenticMcpEntry, writeKimiProjectMcpConfig } from './mcp-config';
  * engine types the prompt in once the TUI is ready. `--continue` conflicts
  * with `--session`, and `--yolo` with `--auto`.
  *
- * Built from the docs and source, not yet checked against a real run.
+ * Built from the docs and source. A typed first prompt ran on 2.9.1.
  */
 export interface KimiCommandOptions extends Omit<SpawnCommandOptions, 'agentPath'> {
   kimiPath: string;
@@ -68,7 +68,7 @@ export function kimiPermissionFlags(mode: PermissionMode): string[] {
   }
 }
 
-/** Whether a session's Kangentic MCP entry is written (`kangenticMcp: 'shared-folder'`). */
+/** Whether a session gets Kangentic's MCP server. */
 export function kimiMcpWiringEnabled(
   options: Pick<KimiCommandOptions, 'mcpServerEnabled' | 'mcpServerUrl' | 'mcpServerToken'>,
 ): options is typeof options & { mcpServerUrl: string; mcpServerToken: string } {
@@ -101,7 +101,7 @@ export class KimiCommandBuilder {
 
   /**
    * Write Kangentic's server into the working folder's `.kimi-code/mcp.json`
-   * (see `mcp-config.ts`). The bridge for a distro on NAT networking is
+   * (see `mcp-config.ts`). The relay's transport for a distro or a host is
    * prepared in the session's own directory, beside its status file.
    */
   writeMcpConfig(options: KimiCommandOptions): void {
@@ -112,8 +112,8 @@ export class KimiCommandBuilder {
     }
     const entry = kimiKangenticMcpEntry({
       url: options.mcpServerUrl,
-      token: options.mcpServerToken,
       place: options.cliTarget ?? null,
+      workingDirectory: options.cwd,
       sessionDirectory: path.dirname(options.statusOutputPath),
     });
     writeKimiProjectMcpConfig(options.cwd, entry);

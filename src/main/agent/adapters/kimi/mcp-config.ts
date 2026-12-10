@@ -3,33 +3,43 @@ import path from 'node:path';
 import { msg } from '@lingui/core/runtime-macro';
 import { translateText } from '../../../i18n/main-i18n';
 import { ensureLocalGitExcludes } from '../../shared/git-exclude';
-import { kangenticMcpServer } from '../../shared/kangentic-mcp-server';
-import { WSL_MCP_TOKEN_ENV } from '../../shared/wsl-hook-transport';
+import { kangenticMcpRelay, mcpRelayState } from '../../shared/kangentic-mcp-server';
+import { KANGENTIC_MCP_TOKEN_ENV } from '../../shared/mcp-relay-env';
+import { prepareWslHookTransport } from '../../shared/wsl-hook-transport';
 import type { CliPlace } from '../../shared/cli-target';
 
 /**
  * Kangentic's MCP server in a Kimi Code session's working folder.
  *
  * Kimi Code CLI has no MCP flag or env var for one session. It reads
- * `~/.kimi-code/mcp.json` and the project's `<cwd>/.kimi-code/mcp.json`, and
- * loads a project file's servers once the folder is trusted
- * (`en/customization/mcp.md`, Kimi Code CLI 2.4.1, read 2026-11-03).
- * "Entries with a `url` field and no `transport` are HTTP servers", with
- * `headers` sent on every request; "entries with a `command` field are stdio
- * servers", with `env` for the child. `bearerTokenEnvVar` names an environment
- * variable holding a bearer token (the same doc), and a local stdio server
- * inherits the CLI's environment (`mergeStdioEnv` in
- * `packages/agent-core-v2/src/mcpCore/client-stdio.ts`), so the token stays in
- * the session's environment (`buildEnv`) and off disk either way. The docs
- * name no `${VAR}` expansion, so the URL is literal: every session in a folder
- * shares it, the last to start decides it (`kangenticMcp: 'shared-folder'`),
- * and a file Kangentic creates is kept out of `git status`.
- * Built from the docs, not yet checked against a real run.
+ * `~/.kimi-code/mcp.json` and `<cwd>/.kimi-code/mcp.json`, loads a project
+ * file's servers once the folder is trusted (`en/customization/mcp.md`), and
+ * reads the file again when it changes under a running session (2.9.1). The docs
+ * name no `${VAR}` expansion, so a URL in it is literal and every session in
+ * the folder shares it. With two 2.9.1 sessions, the first one's calls moved to
+ * the second one's URL as soon as the second started.
+ *
+ * So the entry is the stdio relay (`kangenticMcpRelay`), which names no session.
+ * A stdio server inherits the CLI's environment (`mergeStdioEnv` in
+ * `packages/agent-core-v2/src/mcpCore/client-stdio.ts`), where the relay finds
+ * this session's URL and token (`buildEnv`). The same two sessions each kept
+ * their own URL.
+ *
+ * With no node on this machine the relay cannot start, so the entry is the HTTP
+ * one. `bearerTokenEnvVar` keeps the token off disk, but the URL is the folder's
+ * again, and `kangenticMcp` answers `'shared-folder'` (`kimiRelayRuns`).
+ *
+ * A Windows session and a WSL session in one folder need different entries, so
+ * both read the later one's. A file Kangentic creates is kept out of
+ * `git status`.
  *
  * A file Kangentic cannot read as JSON with an object `mcpServers` is never
  * rewritten, since a rewrite would drop every server the user keeps there.
  */
 const KIMI_PROJECT_MCP_FILE = path.join('.kimi-code', 'mcp.json');
+
+/** The folder's copy of the hook transport's script, which is the relay in a distro or on a host. */
+export const KIMI_WSL_HOOK_COPY_NAME = 'kimi-wsl-hook.sh';
 
 type JsonObject = Record<string, unknown>;
 
@@ -77,21 +87,32 @@ function readConfig(configPath: string): ProjectMcpConfig {
 }
 
 /**
- * Kangentic's entry for one session. An HTTP server for a CLI on this machine,
- * or in a distro whose loopback is this machine's; the WSL hook transport's
- * stdio bridge for a distro on NAT networking, prepared in the session's own
- * directory. Neither holds the token: the CLI reads `WSL_MCP_TOKEN_ENV` from
- * the session's environment, and the bridge inherits it.
+ * Whether a session's entry is the relay, so its URL is its own. A node lookup
+ * that has not answered counts as no, because HTTP works without node.
+ */
+export function kimiRelayRuns(place: CliPlace | null): boolean {
+  return mcpRelayState(place) === 'yes';
+}
+
+/**
+ * Kangentic's entry for a session in `workingDirectory`. In a distro or on a
+ * host the relay is the folder's copy of the hook transport's script, which
+ * publishes through the session's own directory, so that is prepared too.
  */
 export function kimiKangenticMcpEntry(input: {
   url: string;
-  token: string;
   place: CliPlace | null;
+  workingDirectory: string;
   sessionDirectory: string;
 }): JsonObject {
-  const server = kangenticMcpServer({ url: input.url, token: input.token, place: input.place, directory: input.sessionDirectory });
-  if (server.kind === 'stdio') return { command: server.command, args: server.args };
-  return { url: server.url, bearerTokenEnvVar: WSL_MCP_TOKEN_ENV };
+  const { place, workingDirectory } = input;
+  if (!kimiRelayRuns(place)) return { url: input.url, bearerTokenEnvVar: KANGENTIC_MCP_TOKEN_ENV };
+  if (place) {
+    prepareWslHookTransport(input.sessionDirectory);
+    ensureLocalGitExcludes(workingDirectory, ['.kangentic/']);
+  }
+  const relay = kangenticMcpRelay({ place, directory: workingDirectory, copyName: KIMI_WSL_HOOK_COPY_NAME });
+  return { command: relay.command, args: relay.args };
 }
 
 /**

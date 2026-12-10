@@ -24,7 +24,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { agentRegistry } from '../../src/main/agent/agent-registry';
 import type { AgentAdapter, SpawnCommandOptions } from '../../src/main/agent/agent-adapter';
 
-// A computer with node, which Goose's and Droid's relay runs on. Without it Droid falls back to a shared URL.
+// A computer with node, which Goose's, Droid's and Kimi's relay runs on. Without it Droid and Kimi fall back to a
+// shared URL (`kimi-adapter.test.ts` has every state).
 vi.mock('../../src/main/agent/shared/hook-node', async (importOriginal) => ({
   ...await importOriginal<typeof import('../../src/main/agent/shared/hook-node')>(),
   hookNodeStateNow: () => 'yes',

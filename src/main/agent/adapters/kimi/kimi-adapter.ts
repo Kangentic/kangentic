@@ -5,7 +5,8 @@ import { AgentDetector } from '../../shared/agent-detector';
 import { standardUnixFallbackPaths } from '../../shared/fallback-paths';
 import { SharedFolderHolds } from '../../shared/shared-folder-holds';
 import type { RemoteFileDeclaration } from '../../shared/remote-files';
-import { WSL_MCP_TOKEN_ENV } from '../../shared/wsl-hook-transport';
+import type { BackgroundCommandSupport } from '../../../../shared/agent/background-command-spec';
+import { awaitMcpRelayState, kangenticMcpRelayEnv } from '../../shared/kangentic-mcp-server';
 import { cliPathForTarget, placeFromStored, resolveCliTarget, type CliPlace } from '../../shared/cli-target';
 import { runCliPrintSummarize, buildSummarizePrompt } from '../../shared/auto-name';
 import { KimiCommandBuilder, kimiMcpWiringEnabled } from './command-builder';
@@ -13,7 +14,7 @@ import { KimiSessionHistoryParser, locateKimiWireFile } from './session-history-
 import { parseKimiTranscript, parseKimiTranscriptWindow, readKimiTranscriptPage } from './transcript-parser';
 import { kimiTranscriptToolCounts, kimiTranscriptUsage } from './transcript-usage';
 import { discoverKimiCapabilities } from './capability-discovery';
-import { kimiProjectMcpConfigProblem, removeKimiProjectMcpConfig } from './mcp-config';
+import { KIMI_WSL_HOOK_COPY_NAME, kimiProjectMcpConfigProblem, kimiRelayRuns, removeKimiProjectMcpConfig } from './mcp-config';
 import { findKimiSessionDir, kimiSessionDeleted, kimiSessionIdsInFolder } from './session-index';
 import { kimiCredentialsDir, kimiMainWirePath, kimiSessionIndexPath } from './kimi-home';
 import { KIMI_SUBAGENT_TOOL, parseKimiSubagentUsage, statKimiSubagentTranscripts } from './subagent-transcripts';
@@ -61,10 +62,10 @@ const SESSION_ID_SOURCE = '(session_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]
  * `kimi`, github.com/MoonshotAI/kimi-code).
  *
  * Built for Kimi Code CLI 2.4.1 (npm `latest`, published 2026-10-30) from its
- * documentation and source, read 2026-11-03; none of it has been checked
- * against a real run yet. The concept doc (`docs/integrations/agents/
- * kimi-code.md`) lists what needs a live probe. The Python `kimi-cli` 1.x this
- * adapter drove before is archived, and its last release (1.52.0) runs no
+ * documentation and source, read 2026-11-03. The MCP entry, the typed first
+ * prompt and the background task records were checked against 2.9.1. The concept
+ * doc (`docs/integrations/agents/kimi-code.md`) lists what still needs a live
+ * probe. The Python `kimi-cli` 1.x this adapter drove before is archived, and its last release (1.52.0) runs no
  * agent, so a 1.x install reads as not installed (`parseKimiVersion`).
  *
  * - Interactive session: `kimi [--session <id>] [--model <alias>]
@@ -75,7 +76,8 @@ const SESSION_ID_SOURCE = '(session_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]
  *   the welcome box on a resume, the exit hint, or `session_index.jsonl`.
  * - Activity, usage, the live model and the transcript come from the main
  *   agent's `wire.jsonl` (protocol 1.5).
- * - Kangentic's MCP server goes into the folder's `.kimi-code/mcp.json`.
+ * - Kangentic's MCP server is a stdio relay in the folder's
+ *   `.kimi-code/mcp.json`, the same entry for every session there.
  */
 export class KimiAdapter implements AgentAdapter {
   readonly name = 'kimi';
@@ -94,8 +96,25 @@ export class KimiAdapter implements AgentAdapter {
   readonly resumePromptDelivery = 'typed' as const;
   /** The same for a fresh session's first prompt. */
   readonly freshPromptDelivery = 'typed' as const;
-  /** The literal URL goes into the folder's `.kimi-code/mcp.json`; the token stays in the environment. */
-  readonly kangenticMcp = 'shared-folder' as const;
+  /**
+   * The folder's `.kimi-code/mcp.json` names the relay, and each session's URL
+   * is in its own environment. With no node to run the relay, the URL is in the
+   * file (`mcp-config.ts`). This answers for a CLI on this machine. One in a
+   * distro or on a host always has the relay, so there it can only understate.
+   */
+  get kangenticMcp(): 'per-session' | 'shared-folder' {
+    return kimiRelayRuns(null) ? 'per-session' : 'shared-folder';
+  }
+
+  /**
+   * The wire's `task.started` and `task.terminated` (`wire-parser.ts`). Only
+   * with a per-session URL, because a mark sent through a shared one could land
+   * on another session. No hint: Kimi reads hooks only from the user's own
+   * config.
+   */
+  get backgroundCommands(): BackgroundCommandSupport | undefined {
+    return this.kangenticMcp === 'per-session' ? { source: 'session-history', launchHint: false } : undefined;
+  }
   /** A Kimi Code installed in a WSL distro runs there (#286). */
   readonly supportsWslCli = true;
   /**
@@ -134,12 +153,13 @@ export class KimiAdapter implements AgentAdapter {
   }
 
   /**
-   * The one file a Kimi on a remote host has edited on the host (#913): the project's
-   * `.kimi-code/mcp.json`, where Kangentic's stdio bridge entry is merged beside the user's servers. The
-   * token stays in the session's environment, so the file holds no secret.
+   * What a Kimi on a remote host has edited on the host (#913): the project's `.kimi-code/mcp.json`,
+   * where Kangentic's relay entry is merged beside the user's servers, and the folder's copy of the hook
+   * transport's script, which that entry runs. The URL and token stay in the session's environment, so
+   * neither file holds a secret.
    */
   remoteFiles(): RemoteFileDeclaration {
-    return { home: [], project: ['.kimi-code/mcp.json'] };
+    return { home: [], project: ['.kimi-code/mcp.json', `.kangentic/${KIMI_WSL_HOOK_COPY_NAME}`] };
   }
   /**
    * Kimi Code's three permission modes plus Plan mode
@@ -183,11 +203,18 @@ export class KimiAdapter implements AgentAdapter {
     this.detector.invalidateCache();
   }
 
-  async ensureTrust(_workingDirectory: string): Promise<void> {
-    // Kimi Code asks whether to trust every untrusted folder, and a declined
-    // prompt exits. `KIMI_CODE_TRUST_WORKSPACE=1` in the session's environment
-    // answers it for that process alone and writes no trust record
-    // (`en/configuration/env-vars.md`), so nothing is written here.
+  /**
+   * Kimi Code asks whether to trust every untrusted folder, and a declined
+   * prompt exits. `KIMI_CODE_TRUST_WORKSPACE=1` in the session's environment
+   * answers it for that process alone and writes no trust record
+   * (`en/configuration/env-vars.md`), so nothing is written here.
+   *
+   * This is the one step every spawn path awaits before `buildCommand`, so a
+   * session started right at boot waits here to learn whether its MCP relay has
+   * a node to run on.
+   */
+  async ensureTrust(_workingDirectory: string, place?: CliPlace | null): Promise<void> {
+    await awaitMcpRelayState(place ?? null);
   }
 
   /**
@@ -245,8 +272,10 @@ export class KimiAdapter implements AgentAdapter {
       KIMI_CODE_NO_AUTO_UPDATE: '1',
       KIMI_SHARE_DIR: KIMI_MIGRATION_OFF_SOURCE,
     };
-    // The folder's mcp.json names this variable and never holds the token.
-    if (kimiMcpWiringEnabled(options)) env[WSL_MCP_TOKEN_ENV] = options.mcpServerToken;
+    // The relay reads both, and the HTTP entry names the token's variable.
+    if (kimiMcpWiringEnabled(options)) {
+      Object.assign(env, kangenticMcpRelayEnv({ url: options.mcpServerUrl, token: options.mcpServerToken }));
+    }
     if (options.effort && options.effort.trim().length > 0) env.KIMI_MODEL_THINKING_EFFORT = options.effort.trim();
     return env;
   }
@@ -288,7 +317,9 @@ export class KimiAdapter implements AgentAdapter {
     sessionHistory: {
       locate: KimiSessionHistoryParser.locate,
       parse: KimiSessionHistoryParser.parse,
-      createParse: KimiSessionHistoryParser.createParse,
+      createParse: () => KimiSessionHistoryParser.createParse({
+        reportsBackgroundCommands: this.backgroundCommands !== undefined,
+      }),
       // Records are appended through the CLI's persist queue
       // (`packages/agent-core-v2/src/wire`); not yet measured across a resume.
       isFullRewrite: false,

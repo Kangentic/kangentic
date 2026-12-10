@@ -5278,7 +5278,7 @@
             ],
             defaultPermission: 'default',
             supportsSummarize: true,
-            kangenticMcp: 'shared-folder',
+            kangenticMcp: 'per-session',
             supportsWorkflowAgent: false,
           },
           {

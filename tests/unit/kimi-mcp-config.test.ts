@@ -7,23 +7,51 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
+import type { SpawnCommandOptions } from '../../src/main/agent/agent-adapter';
+import type { CliPlace } from '../../src/main/agent/shared/cli-target';
+import type { HookNodeState } from '../../src/main/agent/shared/hook-node';
+
+const RELAY_PATH = '/opt/kangentic/mcp-relay-bridge.js';
+let nodeState: HookNodeState = 'yes';
+
+vi.mock('../../src/main/agent/shared/bridge-utils', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../src/main/agent/shared/bridge-utils')>();
+  return {
+    ...original,
+    resolveBridgeScript: (name: string) => (name === 'mcp-relay-bridge' ? RELAY_PATH : original.resolveBridgeScript(name)),
+  };
+});
+vi.mock('../../src/main/agent/shared/hook-node', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../src/main/agent/shared/hook-node')>(),
+  hookNodeStateNow: () => nodeState,
+}));
+
+const {
   kimiKangenticMcpEntry,
   kimiProjectMcpConfigProblem,
   removeKimiProjectMcpConfig,
   writeKimiProjectMcpConfig,
-} from '../../src/main/agent/adapters/kimi/mcp-config';
-import { kimiMcpWiringEnabled } from '../../src/main/agent/adapters/kimi/command-builder';
-import { KimiAdapter } from '../../src/main/agent/adapters/kimi';
-import type { SpawnCommandOptions } from '../../src/main/agent/agent-adapter';
-import type { CliPlace } from '../../src/main/agent/shared/cli-target';
+} = await import('../../src/main/agent/adapters/kimi/mcp-config');
+const { kimiMcpWiringEnabled } = await import('../../src/main/agent/adapters/kimi/command-builder');
+const { KimiAdapter } = await import('../../src/main/agent/adapters/kimi');
+const { cliPathForTarget } = await import('../../src/main/agent/shared/cli-target');
 
 const ENTRY = { url: 'http://127.0.0.1:9000/mcp/project', bearerTokenEnvVar: 'KANGENTIC_MCP_TOKEN' };
+const RELAY_ENTRY = { command: 'node', args: [RELAY_PATH] };
+
+function wslPlace(networkingMode: 'nat' | 'mirrored'): CliPlace {
+  return {
+    kind: 'wsl',
+    distro: 'Ubuntu',
+    facts: { distro: 'Ubuntu', homeLinux: '/home/dev', homeUnc: '\\\\wsl.localhost\\Ubuntu\\home\\dev', uncRoot: '\\\\wsl.localhost\\Ubuntu', interactivePath: '/usr/bin', env: {}, networkingMode },
+  } as CliPlace;
+}
 
 let directory: string;
 let configPath: string;
 
 beforeEach(() => {
+  nodeState = 'yes';
   directory = fs.mkdtempSync(path.join(os.tmpdir(), 'kangentic-kimi-mcp-'));
   configPath = path.join(directory, '.kimi-code', 'mcp.json');
   vi.spyOn(console, 'warn').mockImplementation(() => undefined);
@@ -39,18 +67,33 @@ function readConfig(): { mcpServers?: Record<string, unknown> } {
 }
 
 describe('kimiKangenticMcpEntry', () => {
-  it('gives a CLI on this machine an HTTP server that names the token\'s variable', () => {
-    expect(kimiKangenticMcpEntry({ url: ENTRY.url, token: 'token-1', place: null, sessionDirectory: directory })).toEqual(ENTRY);
+  const entryFor = (place: CliPlace | null) => kimiKangenticMcpEntry({
+    url: ENTRY.url,
+    place,
+    workingDirectory: directory,
+    sessionDirectory: path.join(directory, 'session'),
   });
 
-  // The file is the user's, sits in their project and outlives a crash, so the
-  // token must not be in it on either path.
-  it('keeps the token out of the file, for HTTP and for the WSL bridge', () => {
-    const httpEntry = kimiKangenticMcpEntry({ url: ENTRY.url, token: 'token-1', place: null, sessionDirectory: directory });
-    const natPlace = { kind: 'wsl', facts: { networkingMode: 'nat' } } as unknown as CliPlace;
-    const bridgeEntry = kimiKangenticMcpEntry({ url: ENTRY.url, token: 'token-1', place: natPlace, sessionDirectory: directory });
-    expect(JSON.stringify(httpEntry)).not.toContain('token-1');
-    expect(JSON.stringify(bridgeEntry)).not.toContain('token-1');
+  it.each(['yes', 'login_shell'] as const)('is the relay on this machine, naming no session, with node %s', (state) => {
+    nodeState = state;
+    expect(entryFor(null)).toEqual(RELAY_ENTRY);
+  });
+
+  // Without node the relay never starts, and the session would have no tools at all.
+  it.each(['no', 'unknown'] as const)('is an HTTP server that names the token\'s variable, with node %s', (state) => {
+    nodeState = state;
+    expect(entryFor(null)).toEqual(ENTRY);
+  });
+
+  // Mirrored networking reaches this machine's loopback, but a URL in the file is the folder's all the same.
+  it.each(['nat', 'mirrored'] as const)('is the folder\'s sh script in a distro on %s networking, whatever node is here', (networkingMode) => {
+    nodeState = 'no';
+    const place = wslPlace(networkingMode);
+    const script = path.join(directory, '.kangentic', 'kimi-wsl-hook.sh');
+    expect(entryFor(place)).toEqual({ command: 'sh', args: [cliPathForTarget(script, place), 'mcp'] });
+    expect(fs.existsSync(script)).toBe(true);
+    // What the script publishes through, in the session's own directory.
+    expect(fs.existsSync(path.join(directory, 'session', 'wsl-hooks', 'requests'))).toBe(true);
   });
 });
 
@@ -201,12 +244,30 @@ describe('KimiAdapter MCP wiring', () => {
     expect(fs.existsSync(path.join(directory, '.kimi-code'))).toBe(false);
   });
 
-  it('lets a second session\'s different URL replace the first\'s', () => {
+  // Kimi reads the file again when it changes, so a rewrite here moves the first session's tools to
+  // the second session's URL in the middle of its turn.
+  it('leaves the file unwritten for a second session in the folder, whose URL is its own', () => {
     const adapter = new KimiAdapter();
     adapter.buildCommand(wiredOptions('session-1'));
-    const secondUrl = 'http://127.0.0.1:9001/mcp/other';
-    adapter.buildCommand(wiredOptions('session-2', secondUrl));
-    expect(readConfig().mcpServers?.kangentic).toEqual({ url: secondUrl, bearerTokenEnvVar: 'KANGENTIC_MCP_TOKEN' });
+    expect(readConfig().mcpServers?.kangentic).toEqual(RELAY_ENTRY);
+    const pinnedSeconds = 1_000_000;
+    fs.utimesSync(configPath, pinnedSeconds, pinnedSeconds);
+
+    const second = wiredOptions('session-2', 'http://127.0.0.1:9001/mcp/other');
+    adapter.buildCommand(second);
+    expect(fs.statSync(configPath).mtimeMs).toBe(pinnedSeconds * 1000);
+    expect(adapter.buildEnv(second)?.KANGENTIC_MCP_URL).toBe('http://127.0.0.1:9001/mcp/other');
+    expect(adapter.buildEnv(wiredOptions('session-1'))?.KANGENTIC_MCP_URL).toBe(ENTRY.url);
+  });
+
+  it('replaces the HTTP entry a launch with no node left', () => {
+    const adapter = new KimiAdapter();
+    nodeState = 'no';
+    adapter.buildCommand(wiredOptions('session-1'));
+    expect(readConfig().mcpServers?.kangentic).toEqual(ENTRY);
+    nodeState = 'yes';
+    adapter.buildCommand(wiredOptions('session-2'));
+    expect(readConfig().mcpServers?.kangentic).toEqual(RELAY_ENTRY);
   });
 
   it('strips the entry for a release with no session id, whoever holds it', () => {

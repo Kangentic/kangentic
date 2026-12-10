@@ -8,7 +8,7 @@ import type {
 } from '../../../../shared/types';
 import { pathStoreEvidence } from '../../shared/store-evidence';
 import { nextFirstMessageScanDelayMs } from '../../shared/first-message-scan';
-import { parseWireJsonl } from './wire-parser';
+import { parseWireJsonl, type WireParseOptions } from './wire-parser';
 import { kimiMainWirePath, kimiSessionIndexPath } from './kimi-home';
 import { findKimiSessionDir, kimiSessionsForWorkDir } from './session-index';
 import { kimiModelByAlias } from './config-toml';
@@ -137,21 +137,26 @@ export class KimiSessionHistoryParser {
     return KimiSessionHistoryParser.parseWith(content, mode);
   }
 
-  /** One session's parser: it remembers each open call's tool across chunks. */
-  static createParse(): (content: string, mode: 'full' | 'append') => SessionHistoryParseResult {
+  /**
+   * One session's parser. It remembers each open call's tool across chunks, and
+   * reports background commands when the adapter declares them.
+   */
+  static createParse(
+    options: Pick<WireParseOptions, 'reportsBackgroundCommands'> = {},
+  ): (content: string, mode: 'full' | 'append') => SessionHistoryParseResult {
     const openToolNames = new Map<string, string>();
-    return (content, mode) => KimiSessionHistoryParser.parseWith(content, mode, openToolNames);
+    return (content, mode) => KimiSessionHistoryParser.parseWith(content, mode, { ...options, openToolNames });
   }
 
   private static parseWith(
     content: string,
     mode: 'full' | 'append',
-    openToolNames?: Map<string, string>,
+    sessionOptions: Pick<WireParseOptions, 'openToolNames' | 'reportsBackgroundCommands'> = {},
   ): SessionHistoryParseResult {
     return parseWireJsonl(content, mode, {
       contextWindowForAlias: (alias) => kimiModelByAlias(alias)?.maxContextSize ?? null,
       displayNameForAlias: (alias) => kimiModelByAlias(alias)?.displayName ?? null,
-      openToolNames,
+      ...sessionOptions,
     });
   }
 }
