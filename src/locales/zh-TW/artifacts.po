@@ -51,6 +51,10 @@ msgstr ""
 msgid "All artifacts"
 msgstr ""
 
+#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+msgid "All local, every version kept"
+msgstr ""
+
 #: src/renderer/components/artifacts/ArtifactsField.tsx
 msgid "Artifact name"
 msgstr "產物名稱"
@@ -61,7 +65,7 @@ msgid "Artifacts"
 msgstr "產物"
 
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
-msgid "Artifacts stay in this project"
+msgid "Ask your agent to publish one."
 msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactCard.tsx
@@ -77,7 +81,7 @@ msgid "Back to the saved copy"
 msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
-msgid "Bring your own."
+msgid "Bring in anything"
 msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
@@ -87,6 +91,14 @@ msgstr ""
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 msgid "Cancel"
 msgstr "取消"
+
+#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+msgid "Click or circle it, then type or speak."
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+msgid "Comment on anything"
+msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 msgid "Couldn't bring it in"
@@ -126,11 +138,7 @@ msgid "Couldn't start the edit"
 msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
-msgid "Ctrl+click opens an artifact there."
-msgstr ""
-
-#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
-msgid "Default browser."
+msgid "Ctrl+wheel zooms. The wheel pans."
 msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
@@ -167,11 +175,7 @@ msgid "Design agent"
 msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
-msgid "Double-click it to try it live."
-msgstr ""
-
-#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
-msgid "Drop a file or a link, then press Edit."
+msgid "Drop a file or paste a link."
 msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
@@ -182,14 +186,6 @@ msgstr ""
 #, fuzzy
 msgid "Edit"
 msgstr "編輯"
-
-#: src/renderer/components/artifacts/ArtifactsMenu.tsx
-msgid "Edit artifacts"
-msgstr "編輯產物"
-
-#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
-msgid "Every save is kept as its own version."
-msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 msgid "Full view"
@@ -210,6 +206,10 @@ msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactCard.tsx
 msgid "Image"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+msgid "It fills the task window, so your artifacts get the whole screen."
 msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
@@ -258,14 +258,6 @@ msgstr ""
 msgid "Notes"
 msgstr ""
 
-#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
-msgid "Nothing goes on the web unless you ask."
-msgstr ""
-
-#: src/renderer/components/artifacts/ArtifactsChip.tsx
-msgid "Open artifact"
-msgstr "開啟產物"
-
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 msgid "Open here"
 msgstr ""
@@ -287,10 +279,6 @@ msgstr ""
 msgid "Original"
 msgstr ""
 
-#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
-msgid "Pan and zoom."
-msgstr ""
-
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 msgid "Paste a Figma, claude.ai or any link"
 msgstr ""
@@ -301,14 +289,6 @@ msgstr "貼上連結以新增產物"
 
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
 msgid "Play"
-msgstr ""
-
-#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
-msgid "Play a board."
-msgstr ""
-
-#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
-msgid "Private."
 msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
@@ -351,6 +331,7 @@ msgstr ""
 msgid "Rename artifact"
 msgstr "重新命名產物"
 
+#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 msgid "Reset"
 msgstr ""
@@ -379,9 +360,17 @@ msgstr ""
 msgid "Show artifacts"
 msgstr ""
 
+#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+msgid "Talk to the agent"
+msgstr ""
+
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 msgid "Terminal"
 msgstr "終端機"
+
+#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+msgid "Terminal one click away"
+msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactCard.tsx
 msgid "Text"
@@ -395,12 +384,16 @@ msgstr "這不是連結。請貼上以 http 或 https 開頭的網址。"
 msgid "The agent's turn ended without saving a version."
 msgstr ""
 
-#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
-msgid "The view lost its link to this artifact."
+#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+msgid "The Artifacts view"
 msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
-msgid "The wheel pans, Ctrl+wheel zooms."
+msgid "The corner button puts it beside you."
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
+msgid "The view lost its link to this artifact."
 msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
@@ -424,15 +417,12 @@ msgid "Updated {age}"
 msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactCard.tsx
+#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 msgid "v{version}"
 msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
 msgid "v{versionNumber}"
-msgstr ""
-
-#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
-msgid "Versions."
 msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactCard.tsx
@@ -443,7 +433,15 @@ msgstr ""
 msgid "What should change here?"
 msgstr ""
 
+#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+msgid "Without leaving the canvas."
+msgstr ""
+
 #: src/renderer/components/artifacts/view/DesignAgentDrawer.tsx
 #, fuzzy
 msgid "Working"
 msgstr "執行中"
+
+#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+msgid "Zoom and pan"
+msgstr ""

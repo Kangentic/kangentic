@@ -18,8 +18,8 @@ interface MarkNoteFieldProps {
   moving: boolean;
   /** Room at the top and bottom the view's floating controls take. */
   clear: { top: number; bottom: number };
-  /** Changes with the mark, so each new one takes the keyboard. */
-  focusKey: unknown;
+  /** Counts the marks made since the view opened. Each takes the keyboard; a mark the view was restored with does not. */
+  focusKey: number;
   onSubmit: () => void;
   onSendAll: () => void;
   onCancel: () => void;
@@ -35,9 +35,11 @@ export function MarkNoteField({ number, pending, places, text, onText, moving, c
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const place = places.marks.find((mark) => mark.number === number && mark.pending === pending) ?? null;
 
+  // The field draws once the canvas says where its mark is, so it waits for that too.
+  const placed = place !== null;
   useEffect(() => {
-    textareaRef.current?.focus();
-  }, [focusKey]);
+    if (placed && focusKey > 0) textareaRef.current?.focus();
+  }, [focusKey, placed]);
 
   // Placed after every render: its height follows its text, and its mark moves with the canvas.
   useLayoutEffect(() => {

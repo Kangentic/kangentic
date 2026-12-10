@@ -51,6 +51,10 @@ msgstr "Added {age}"
 msgid "All artifacts"
 msgstr "All artifacts"
 
+#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+msgid "All local, every version kept"
+msgstr "All local, every version kept"
+
 #: src/renderer/components/artifacts/ArtifactsField.tsx
 msgid "Artifact name"
 msgstr "Artifact name"
@@ -61,8 +65,8 @@ msgid "Artifacts"
 msgstr "Artifacts"
 
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
-msgid "Artifacts stay in this project"
-msgstr "Artifacts stay in this project"
+msgid "Ask your agent to publish one."
+msgstr "Ask your agent to publish one."
 
 #: src/renderer/components/artifacts/view/ArtifactCard.tsx
 msgid "Audio"
@@ -77,8 +81,8 @@ msgid "Back to the saved copy"
 msgstr "Back to the saved copy"
 
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
-msgid "Bring your own."
-msgstr "Bring your own."
+msgid "Bring in anything"
+msgstr "Bring in anything"
 
 #: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
 msgid "Building v{building}"
@@ -87,6 +91,14 @@ msgstr "Building v{building}"
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 msgid "Cancel"
 msgstr "Cancel"
+
+#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+msgid "Click or circle it, then type or speak."
+msgstr "Click or circle it, then type or speak."
+
+#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+msgid "Comment on anything"
+msgstr "Comment on anything"
 
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 msgid "Couldn't bring it in"
@@ -126,12 +138,8 @@ msgid "Couldn't start the edit"
 msgstr "Couldn't start the edit"
 
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
-msgid "Ctrl+click opens an artifact there."
-msgstr "Ctrl+click opens an artifact there."
-
-#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
-msgid "Default browser."
-msgstr "Default browser."
+msgid "Ctrl+wheel zooms. The wheel pans."
+msgstr "Ctrl+wheel zooms. The wheel pans."
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 #: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
@@ -167,12 +175,8 @@ msgid "Design agent"
 msgstr "Design agent"
 
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
-msgid "Double-click it to try it live."
-msgstr "Double-click it to try it live."
-
-#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
-msgid "Drop a file or a link, then press Edit."
-msgstr "Drop a file or a link, then press Edit."
+msgid "Drop a file or paste a link."
+msgstr "Drop a file or paste a link."
 
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 msgid "Drop any file here"
@@ -181,14 +185,6 @@ msgstr "Drop any file here"
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 msgid "Edit"
 msgstr "Edit"
-
-#: src/renderer/components/artifacts/ArtifactsMenu.tsx
-msgid "Edit artifacts"
-msgstr "Edit artifacts"
-
-#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
-msgid "Every save is kept as its own version."
-msgstr "Every save is kept as its own version."
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 msgid "Full view"
@@ -209,6 +205,10 @@ msgstr "Idle"
 #: src/renderer/components/artifacts/view/ArtifactCard.tsx
 msgid "Image"
 msgstr "Image"
+
+#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+msgid "It fills the task window, so your artifacts get the whole screen."
+msgstr "It fills the task window, so your artifacts get the whole screen."
 
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 msgid "Link to bring in"
@@ -255,14 +255,6 @@ msgstr "Note {number}"
 msgid "Notes"
 msgstr "Notes"
 
-#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
-msgid "Nothing goes on the web unless you ask."
-msgstr "Nothing goes on the web unless you ask."
-
-#: src/renderer/components/artifacts/ArtifactsChip.tsx
-msgid "Open artifact"
-msgstr "Open artifact"
-
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 msgid "Open here"
 msgstr "Open here"
@@ -283,10 +275,6 @@ msgstr "or"
 msgid "Original"
 msgstr "Original"
 
-#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
-msgid "Pan and zoom."
-msgstr "Pan and zoom."
-
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 msgid "Paste a Figma, claude.ai or any link"
 msgstr "Paste a Figma, claude.ai or any link"
@@ -298,14 +286,6 @@ msgstr "Paste a link to add an artifact"
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
 msgid "Play"
 msgstr "Play"
-
-#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
-msgid "Play a board."
-msgstr "Play a board."
-
-#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
-msgid "Private."
-msgstr "Private."
 
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
 msgid "Recommended"
@@ -347,6 +327,7 @@ msgstr "Removes v{version} ({bytes}). This can't be undone."
 msgid "Rename artifact"
 msgstr "Rename artifact"
 
+#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 msgid "Reset"
 msgstr "Reset"
@@ -375,9 +356,17 @@ msgstr "Show {countLabel}"
 msgid "Show artifacts"
 msgstr "Show artifacts"
 
+#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+msgid "Talk to the agent"
+msgstr "Talk to the agent"
+
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 msgid "Terminal"
 msgstr "Terminal"
+
+#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+msgid "Terminal one click away"
+msgstr "Terminal one click away"
 
 #: src/renderer/components/artifacts/view/ArtifactCard.tsx
 msgid "Text"
@@ -391,13 +380,17 @@ msgstr "That is not a link. Paste one that starts with http or https."
 msgid "The agent's turn ended without saving a version."
 msgstr "The agent's turn ended without saving a version."
 
+#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+msgid "The Artifacts view"
+msgstr "The Artifacts view"
+
+#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+msgid "The corner button puts it beside you."
+msgstr "The corner button puts it beside you."
+
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
 msgid "The view lost its link to this artifact."
 msgstr "The view lost its link to this artifact."
-
-#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
-msgid "The wheel pans, Ctrl+wheel zooms."
-msgstr "The wheel pans, Ctrl+wheel zooms."
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 msgid "This artifact has no versions left."
@@ -420,16 +413,13 @@ msgid "Updated {age}"
 msgstr "Updated {age}"
 
 #: src/renderer/components/artifacts/view/ArtifactCard.tsx
+#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 msgid "v{version}"
 msgstr "v{version}"
 
 #: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
 msgid "v{versionNumber}"
 msgstr "v{versionNumber}"
-
-#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
-msgid "Versions."
-msgstr "Versions."
 
 #: src/renderer/components/artifacts/view/ArtifactCard.tsx
 msgid "Video"
@@ -439,6 +429,14 @@ msgstr "Video"
 msgid "What should change here?"
 msgstr "What should change here?"
 
+#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+msgid "Without leaving the canvas."
+msgstr "Without leaving the canvas."
+
 #: src/renderer/components/artifacts/view/DesignAgentDrawer.tsx
 msgid "Working"
 msgstr "Working"
+
+#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+msgid "Zoom and pan"
+msgstr "Zoom and pan"

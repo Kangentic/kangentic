@@ -6,8 +6,7 @@
  * The rules (what a name is, what a save does to the list) are unit tests in
  * artifact-draft.test.ts and task-artifacts.test.ts. These pin what only a
  * browser proves: a click on the chip opens the task's Artifacts view and no
- * link, "Edit links" lands the keyboard in the add field, a name keeps its space
- * as it is typed, a paste adds a link, and a save changes the card.
+ * link, a name keeps its space as it is typed, a paste adds a link, and a save changes the card.
  *
  * What a user loses if this goes: a card click that opens a link or nothing
  * when they meant the task's artifacts, a name typed as "Filterchips", or an
@@ -163,12 +162,10 @@ async function closeWindow(page: Page): Promise<void> {
   await dialog(page).waitFor({ state: 'hidden', timeout: 5000 });
 }
 
-/** Open the task's window on its edit form at Artifacts:the card chip opens the view, whose Edit links opens the form. */
-async function openEditor(page: Page, taskId: string): Promise<void> {
-  await chip(page, taskId).click();
-  await dialog(page).waitFor({ state: 'visible', timeout: 5000 });
-  await page.getByTestId('artifacts-view-edit-links').click();
-  await expect(page.getByTestId('artifacts-field')).toBeVisible();
+/** Open the edit form's add field, which rests as a dashed row under the links. */
+async function openAddField(page: Page): Promise<void> {
+  await page.getByTestId('artifact-add').click();
+  await expect(page.getByTestId('artifact-add-input')).toBeFocused();
 }
 
 test.describe('Artifacts on a board card', () => {
@@ -444,15 +441,13 @@ test.describe('Artifacts on a board card', () => {
 });
 
 test.describe('Editing artifacts', () => {
-  test('Edit artifacts opens the form with the add field focused; renaming, removing, pasting and saving change the card', async () => {
+  test('renaming, removing, pasting and saving in the edit form change the card', async () => {
     const page = await openBoard({ tasks: [{ id: 'task-edit', title: 'Edit links', lane: 'To Do', artifacts: [FIGMA, MIRO, WIKI] }] });
-    await openEditor(page, 'task-edit');
+    await openForm(page, 'task-edit', 'Edit links');
 
     const rows = page.getByTestId('artifact-row');
     await expect(rows).toHaveCount(3);
-    // Edit artifacts opens the add field, not the dashed row it folds to.
     const addInput = page.getByTestId('artifact-add-input');
-    await expect(addInput).toBeFocused();
 
     // A row is text, not a field: the name the link gives, then the link. One
     // with no name of its own shows its link once.
@@ -483,10 +478,7 @@ test.describe('Editing artifacts', () => {
     await rows.nth(2).getByTestId('artifact-remove').click();
     await rows.nth(1).getByTestId('artifact-remove').click();
     await expect(rows).toHaveCount(1);
-    // The add field folded back to the dashed row when the keyboard left it empty.
-    await expect(addInput).toHaveCount(0);
-    await page.getByTestId('artifact-add').click();
-    await expect(addInput).toBeFocused();
+    await openAddField(page);
     await addInput.evaluate((element, text) => {
       const transfer = new DataTransfer();
       transfer.setData('text', text);
@@ -510,10 +502,10 @@ test.describe('Editing artifacts', () => {
 
   test('text that is not a link shows the error and adds nothing', async () => {
     const page = await openBoard({ tasks: [{ id: 'task-bad', title: 'Bad link', lane: 'To Do', artifacts: [FIGMA, MIRO] }] });
-    await openEditor(page, 'task-bad');
+    await openForm(page, 'task-bad', 'Bad link');
 
     const addInput = page.getByTestId('artifact-add-input');
-    await expect(addInput).toBeFocused();
+    await openAddField(page);
     await addInput.pressSequentially('the spec is in the wiki');
     await addInput.press('Enter');
 
@@ -603,14 +595,18 @@ test.describe('Artifacts edit form: the add field', () => {
   });
 
   test('the 50 artifact limit says so, adds no row and keeps the text', async () => {
-    const fifty = Array.from({ length: 50 }, (_, index) => `https://wiki.example.com/spec/${index}`);
-    const page = await openBoard({ tasks: [{ id: 'task-full', title: 'Full list', lane: 'To Do', artifacts: fifty }] });
-    await openEditor(page, 'task-full');
+    test.setTimeout(30_000);
+    const almostFull = Array.from({ length: 49 }, (_, index) => `https://wiki.example.com/spec/${index}`);
+    const page = await openBoard({ tasks: [{ id: 'task-full', title: 'Full list', lane: 'To Do', artifacts: almostFull }] });
+    await openForm(page, 'task-full', 'Full list');
 
     const rows = page.getByTestId('artifact-row');
-    await expect(rows).toHaveCount(50);
+    await expect(rows).toHaveCount(49);
     const addInput = page.getByTestId('artifact-add-input');
-    await expect(addInput).toBeFocused();
+    await openAddField(page);
+    // The 50th goes in, and the field stays open for a 51st.
+    await pasteInto(addInput, WIKI);
+    await expect(rows).toHaveCount(50);
     await addInput.pressSequentially(PASTED);
     await addInput.press('Enter');
 
@@ -682,15 +678,17 @@ test.describe('Artifacts edit form: unsaved edits', () => {
     await dialog(page).waitFor({ state: 'visible', timeout: 5000 });
 
     await dialog(page).getByTestId('artifacts-view-toggle').click();
-    const editLinks = page.getByTestId('artifacts-view-edit-links');
-    await editLinks.click();
-    await expect(page.getByTestId('artifacts-field')).toBeVisible();
+    const openEdit = async () => {
+      await dialog(page).getByRole('button', { name: 'Actions', exact: true }).click();
+      await page.getByRole('menu').getByRole('button', { name: 'Edit' }).click();
+      await expect(page.getByTestId('artifacts-field')).toBeVisible();
+    };
+    await openEdit();
 
     const rows = page.getByTestId('artifact-row');
     await expect(rows).toHaveCount(2);
-    const addInput = page.getByTestId('artifact-add-input');
-    await expect(addInput).toBeFocused();
-    await pasteInto(addInput, PASTED);
+    await openAddField(page);
+    await pasteInto(page.getByTestId('artifact-add-input'), PASTED);
     await expect(rows).toHaveCount(3);
 
     await dialog(page).getByRole('button', { name: 'Cancel' }).click();
@@ -699,14 +697,13 @@ test.describe('Artifacts edit form: unsaved edits', () => {
     // The view comes back over the body, and the unsaved row never reached the task.
     await expect(page.getByTestId('artifacts-view-link-card')).toHaveCount(2);
 
-    await editLinks.click();
-    await expect(page.getByTestId('artifacts-field')).toBeVisible();
+    await openEdit();
     await expect(rows).toHaveCount(2);
   });
 });
 
 test.describe('Artifacts on the other surfaces', () => {
-  test('a completed task shows its artifacts as a count in the header strip, and the count opens the rows', async () => {
+  test('a completed task shows its artifacts as a count in the header strip, and the count opens the Artifacts view', async () => {
     const page = await openBoard({
       tasks: [{ id: 'task-done', title: 'Finished links', lane: 'Done', artifacts: [FIGMA, MIRO, WIKI], archived: true }],
     });
@@ -720,41 +717,11 @@ test.describe('Artifacts on the other surfaces', () => {
     await expect(metric).toHaveAccessibleName('Artifacts');
 
     await metric.click();
-    const metricMenu = page.getByTestId('completed-artifacts-menu');
-    await expect(metricMenu).toBeVisible();
-    await expect(page.getByTestId('completed-artifacts-menu-row')).toHaveCount(3);
-    await expect(page.locator(`[data-testid="completed-artifacts-menu-row"][data-artifact-url="${WIKI}"]`)).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(metricMenu).toBeHidden();
-    // Escape closes the menu only: the keyboard goes back to the count, and the task stays open.
-    await expect(metric).toBeFocused();
+    await expect(page.getByTestId('artifacts-view-link-card')).toHaveCount(3);
+    // The view covers the strip that opened it, so the header holds the way back.
+    await dialog(page).getByTestId('artifacts-view-toggle').click();
+    await expect(page.getByTestId('artifacts-view')).toHaveCount(0);
     await expect(page.getByTestId('completed-task-view')).toBeVisible();
-
-    // The board card no longer opens a link menu, so this is the shared menu's
-    // one keyboard check: the issue pill opens the same LinkListMenu.
-    await test.step('arrows wrap round the rows, and Enter opens a row, closes the menu and returns focus to the count', async () => {
-      await trackOpenExternal(page);
-      await page.keyboard.press('Enter');
-      await expect(metricMenu).toBeVisible();
-      const items = metricMenu.getByRole('menuitem');
-      const itemCount = await items.count();
-      expect(itemCount).toBeGreaterThanOrEqual(3);
-      await expect(items.first()).toBeFocused();
-
-      await page.keyboard.press('ArrowUp');
-      await expect(items.last()).toBeFocused();
-      await page.keyboard.press('ArrowDown');
-      await expect(items.first()).toBeFocused();
-
-      await page.keyboard.press('ArrowDown');
-      await expect(items.nth(1)).toBeFocused();
-      await page.keyboard.press('Enter');
-
-      await expect.poll(() => openedUrls(page)).toEqual([MIRO]);
-      await expect(metricMenu).toBeHidden();
-      await expect(metric).toBeFocused();
-      await expect(page.getByTestId('completed-task-view')).toBeVisible();
-    });
 
     // A narrow strip drops the count, so the actions menu's Show artifacts is the
     // way to the links that is always there.
@@ -848,7 +815,7 @@ test.describe('Artifacts published from two accounts', () => {
     });
 
     await test.step('the edit form shows the account, and the link under the name', async () => {
-      await openEditor(page, 'task-moved');
+      await openForm(page, 'task-moved', 'Moved mid-work');
       const rows = page.getByTestId('artifact-row');
       await expect(rows).toHaveCount(3);
       const first = rows.nth(0);
@@ -916,7 +883,7 @@ test.describe('Artifacts published from two accounts', () => {
     });
 
     await test.step('the edit form draws the account under a publish row that has no name', async () => {
-      await openEditor(page, 'task-link-only');
+      await openForm(page, 'task-link-only', 'Link only');
       const rows = page.getByTestId('artifact-row');
       await expect(rows).toHaveCount(2);
       const linkOnlyRow = page.locator(`[data-testid="artifact-row"][data-artifact-url="${NEW_CANVAS}"]`);

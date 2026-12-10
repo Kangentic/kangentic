@@ -1,16 +1,58 @@
-import { useEffect, useRef } from 'react';
-import { Trans } from '@lingui/react/macro';
+import { useEffect, useRef, type ReactNode } from 'react';
+import { ArrowRight, ArrowUp, Check, SquareTerminal } from 'lucide-react';
+import { Trans, useLingui } from '@lingui/react/macro';
+import { ArtifactSourceIcon } from './ArtifactCard';
 
 interface ArtifactsIntroCardProps {
   onDismiss: () => void;
 }
 
+/** One feature: a small picture of it, its name, and how. The pictures are theme tokens and Lucide icons. */
+function FeatureTile({ picture, title, line }: { picture: ReactNode; title: ReactNode; line: ReactNode }) {
+  return (
+    <li className="flex min-w-0 flex-col overflow-hidden rounded-lg border border-edge bg-surface">
+      <div
+        className="flex h-[92px] items-center justify-center gap-2 border-b border-edge bg-surface-inset px-3"
+        aria-hidden="true"
+      >
+        {picture}
+      </div>
+      <div className="px-3 py-2">
+        <div className="text-sm font-medium text-fg">{title}</div>
+        <div className="text-xs text-fg-muted">{line}</div>
+      </div>
+    </li>
+  );
+}
+
+/** A stand-in for a line of text. */
+function TextBar({ className }: { className: string }) {
+  return <span className={`block h-[3px] rounded-full bg-fg-faint/60 ${className}`} />;
+}
+
+/** A task window, full of canvas or split beside its terminal. */
+function MiniWindow({ split }: { split: boolean }) {
+  return (
+    <div className="flex h-[46px] w-[70px] overflow-hidden rounded border border-edge-input bg-surface">
+      {split && (
+        <div className="flex w-[28px] flex-col gap-1 border-r border-edge-input bg-surface-raised p-1">
+          <TextBar className="w-[14px]" />
+          <TextBar className="w-[18px]" />
+          <TextBar className="w-[10px]" />
+        </div>
+      )}
+      <div className="flex flex-1 items-center justify-center"><span className="h-[14px] w-[20px] rounded-sm bg-fg-tertiary" /></div>
+    </div>
+  );
+}
+
 /**
- * The Artifacts view's first-run card (#1370): six features over the dimmed
+ * The Artifacts view's first-run card (#1370 [22]): six features over the dimmed
  * view, shown once per computer. Got it, a click outside the card, or Escape
  * dismisses it for good.
  */
 export function ArtifactsIntroCard({ onDismiss }: ArtifactsIntroCardProps) {
+  const { t, i18n } = useLingui();
   const cardRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
 
@@ -38,26 +80,94 @@ export function ArtifactsIntroCard({ onDismiss }: ArtifactsIntroCardProps) {
   }, [onDismiss]);
 
   return (
-    <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/50 p-6" data-testid="artifacts-intro">
+    <div className="@container absolute inset-0 z-30 flex items-center justify-center bg-black/50 p-4" data-testid="artifacts-intro">
       <div
         ref={cardRef}
         role="dialog"
         aria-labelledby="artifacts-intro-title"
-        className="w-full max-w-[440px] rounded-lg border border-edge bg-surface-raised p-5 shadow-xl"
+        className="flex max-h-full w-full max-w-[860px] flex-col gap-3 overflow-y-auto rounded-xl border border-edge bg-surface-raised p-4 shadow-xl [scrollbar-width:thin]"
         data-testid="artifacts-intro-card"
       >
-        <h2 id="artifacts-intro-title" className="text-sm font-semibold text-fg">
-          <Trans>Artifacts stay in this project</Trans>
-        </h2>
-        <ul className="mt-3 flex flex-col gap-2 text-sm text-fg-tertiary">
-          <li><span className="font-medium text-fg"><Trans>Pan and zoom.</Trans></span> <Trans>The wheel pans, Ctrl+wheel zooms.</Trans></li>
-          <li><span className="font-medium text-fg"><Trans>Play a board.</Trans></span> <Trans>Double-click it to try it live.</Trans></li>
-          <li><span className="font-medium text-fg"><Trans>Versions.</Trans></span> <Trans>Every save is kept as its own version.</Trans></li>
-          <li><span className="font-medium text-fg"><Trans>Bring your own.</Trans></span> <Trans>Drop a file or a link, then press Edit.</Trans></li>
-          <li><span className="font-medium text-fg"><Trans>Default browser.</Trans></span> <Trans>Ctrl+click opens an artifact there.</Trans></li>
-          <li><span className="font-medium text-fg"><Trans>Private.</Trans></span> <Trans>Nothing goes on the web unless you ask.</Trans></li>
+        <div>
+          <h2 id="artifacts-intro-title" className="text-base font-semibold text-fg"><Trans>The Artifacts view</Trans></h2>
+          <p className="text-sm text-fg-muted"><Trans>It fills the task window, so your artifacts get the whole screen.</Trans></p>
+        </div>
+        <ul className="grid grid-cols-2 gap-2.5 @[640px]:grid-cols-3">
+          <FeatureTile
+            title={<Trans>Comment on anything</Trans>}
+            line={<Trans>Click or circle it, then type or speak.</Trans>}
+            picture={(
+              <>
+                <span className="relative flex h-[30px] w-[70px] items-center justify-center rounded border-2 border-dashed border-accent">
+                  <TextBar className="w-[40px]" />
+                  <span className="absolute -left-2 -top-2 h-4 w-4 rounded-full bg-accent-emphasis" />
+                </span>
+                <span className="flex h-[26px] w-[84px] items-center gap-1.5 rounded-md border border-edge-input bg-surface-raised px-1.5">
+                  <span className="h-3 w-3 flex-shrink-0 rounded-full bg-accent-emphasis" />
+                  <TextBar className="w-[46px]" />
+                </span>
+              </>
+            )}
+          />
+          <FeatureTile
+            title={<Trans>Bring in anything</Trans>}
+            line={<Trans>Drop a file or paste a link.</Trans>}
+            picture={(['figma', 'claude', null] as const).map((platformId) => (
+              <span key={platformId ?? 'web'} className="flex h-[40px] w-[40px] items-center justify-center rounded-lg border border-edge-input bg-surface-raised text-fg-tertiary">
+                <ArtifactSourceIcon url="https://example.com/" platformId={platformId ?? undefined} size={18} />
+              </span>
+            ))}
+          />
+          <FeatureTile
+            title={<Trans>Talk to the agent</Trans>}
+            line={<Trans>Without leaving the canvas.</Trans>}
+            picture={(
+              <span className="flex h-[32px] w-[170px] items-center justify-between rounded-full border border-edge-input bg-surface-raised pl-3 pr-1">
+                <TextBar className="w-[96px]" />
+                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-accent-emphasis text-accent-on"><ArrowUp size={13} /></span>
+              </span>
+            )}
+          />
+          <FeatureTile
+            title={<Trans>Terminal one click away</Trans>}
+            line={<Trans>The corner button puts it beside you.</Trans>}
+            picture={(
+              <>
+                <MiniWindow split={false} />
+                <span className="flex h-6 w-6 items-center justify-center rounded border border-edge-input bg-surface-raised text-fg"><SquareTerminal size={13} /></span>
+                <ArrowRight size={12} className="text-fg-muted" />
+                <MiniWindow split />
+              </>
+            )}
+          />
+          <FeatureTile
+            title={<Trans>Zoom and pan</Trans>}
+            line={<Trans>Ctrl+wheel zooms. The wheel pans.</Trans>}
+            picture={(
+              <span className="flex items-center gap-2 rounded-lg border border-edge bg-surface-raised px-3 py-1.5 text-xs text-fg-muted shadow">
+                {i18n.number(1.4, { style: 'percent' })}
+                <span className="h-4 w-px bg-edge" />
+                <span className="text-fg"><Trans>Reset</Trans></span>
+              </span>
+            )}
+          />
+          <FeatureTile
+            title={<Trans>All local, every version kept</Trans>}
+            line={<Trans>Ask your agent to publish one.</Trans>}
+            picture={(
+              <span className="flex w-[130px] flex-col rounded-md border border-edge-input bg-surface-raised p-1 text-xs">
+                {[5, 4].map((version) => (
+                  <span key={version} className={`flex items-center gap-2 rounded px-1.5 py-0.5 ${version === 5 ? 'bg-surface-hover text-fg' : 'text-fg-muted'}`}>
+                    {t`v${version}`}
+                    <TextBar className="w-[44px]" />
+                    {version === 5 && <Check size={11} className="ml-auto text-accent" />}
+                  </span>
+                ))}
+              </span>
+            )}
+          />
         </ul>
-        <div className="mt-4 flex justify-end">
+        <div className="flex justify-end">
           <button
             ref={buttonRef}
             type="button"

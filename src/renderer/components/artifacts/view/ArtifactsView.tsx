@@ -320,6 +320,7 @@ function ArtifactDetail({ task, projectId, artifact, showing, themeName, buildin
   // The text at the waiting mark, the note its mark reopened, and the message: each its own field.
   const [markText, setMarkText] = useState('');
   const [editing, setEditing] = useState<{ noteId: string; text: string } | null>(null);
+  const [markCount, setMarkCount] = useState(0);
   const [message, setMessage] = useState('');
   const [sending, setSending] = useState(false);
 
@@ -345,9 +346,11 @@ function ArtifactDetail({ task, projectId, artifact, showing, themeName, buildin
   };
   const onStroke = (board: number, boardTitle: string, points: ViewerPoint[]) => {
     setDraft(addStroke(draftForMark(board), board, boardTitle, points));
+    setMarkCount((count) => count + 1);
   };
   const onPick = (board: number, boardTitle: string, element: ArtifactPickedElement) => {
     setDraft(pickElement(draftForMark(board), board, boardTitle, element));
+    setMarkCount((count) => count + 1);
   };
   const onMark = (number: number) => {
     const next = clearPending(keepTyped());
@@ -355,6 +358,7 @@ function ArtifactDetail({ task, projectId, artifact, showing, themeName, buildin
     setDraft(next);
     const note = next.notes[number - 1];
     if (note) setEditing({ noteId: note.id, text: note.text });
+    setMarkCount((count) => count + 1);
   };
   const onPlaces = useCallback((next: ViewerMarkPlaces) => {
     setPlaces(next);
@@ -568,7 +572,7 @@ function ArtifactDetail({ task, projectId, artifact, showing, themeName, buildin
           onText={setMarkText}
           moving={moving}
           clear={NOTE_FIELD_CLEAR}
-          focusKey={draft.pending}
+          focusKey={markCount}
           onSubmit={() => {
             if (canAddNote(draft, markText)) setDraft(keepTyped());
           }}
@@ -588,7 +592,7 @@ function ArtifactDetail({ task, projectId, artifact, showing, themeName, buildin
           onText={(text) => setEditing({ ...editing, text })}
           moving={moving}
           clear={NOTE_FIELD_CLEAR}
-          focusKey={editing.noteId}
+          focusKey={markCount}
           onSubmit={() => setDraft(keepTyped())}
           onSendAll={() => void sendAll()}
           onCancel={() => setEditing(null)}

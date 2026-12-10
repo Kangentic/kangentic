@@ -11,6 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { parseCanvasManifest } from '../../src/shared/artifacts/canvas-manifest';
 
 const hoisted = vi.hoisted(() => ({
   handlers: new Map<string, (...args: unknown[]) => Promise<unknown>>(),
@@ -133,6 +134,20 @@ describe('ARTIFACTS_DELETE_PREVIOUS_VERSIONS', () => {
     const artifactId = await seedArtifact(3);
     await call(IPC.ARTIFACTS_DELETE_PREVIOUS_VERSIONS, TASK_ID, artifactId, 1, PROJECT_ID);
     expect(await recordedVersions(artifactId)).toEqual([1, 2, 3]);
+  });
+});
+
+describe('ARTIFACTS_NEW_CANVAS', () => {
+  it('saves a canvas the viewer can open as v1, lists it on the task and announces it', async () => {
+    const artifact = await call(IPC.ARTIFACTS_NEW_CANVAS, TASK_ID, PROJECT_ID) as { id: string; kind: string };
+    expect(artifact.kind).toBe('canvas');
+    expect(await recordedVersions(artifact.id)).toEqual([1]);
+    const folder = path.join(store().artifactFolder(TASK_ID, artifact.id), 'v1');
+    const manifest = parseCanvasManifest(fs.readFileSync(path.join(folder, 'canvas.json'), 'utf8'));
+    if ('error' in manifest) throw new Error(manifest.error);
+    expect(fs.existsSync(path.join(folder, manifest.manifest.boards[0].file))).toBe(true);
+    expect(indexColumn()).toEqual([expect.objectContaining({ id: artifact.id, latestVersion: 1 })]);
+    expect(events).toEqual([{ projectId: PROJECT_ID, taskId: TASK_ID, artifactId: artifact.id, version: null }]);
   });
 });
 

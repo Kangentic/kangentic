@@ -294,6 +294,19 @@ export function TaskDetailHeader({
   const changesBadge = changesBadgeKind(prFixes, prReady, git.state);
   const changesFacts = useChangesFacts(prFixes, prReady, git.state);
 
+  // Artifacts view toggle (#1370): the task's local pages and canvases, and its
+  // linked artifacts, over the whole window body.
+  const artifactsButton = (
+    <HeaderActionButton
+      icon={Wallpaper}
+      onClick={onToggleArtifacts}
+      active={artifactsOpen}
+      tip={artifactsOpen ? t`Hide artifacts` : t`Show artifacts`}
+      keys="taskDetail.toggleArtifacts"
+      ariaLabel={t`Toggle artifacts`}
+      testId="artifacts-view-toggle"
+    />
+  );
   // Quick-access pills, highest priority collapses LAST. The title is reserved only
   // up to a ~50ch floor (useHeaderPillOverflow); these compete for whatever is left
   // above the floor. Among the built-in defaults the order is Conversation ->
@@ -427,22 +440,12 @@ export function TaskDetailHeader({
           narrows (useHeaderPillOverflow). Hidden for archived tasks; the title then
           fills the row. Each pill is wrapped so the overflow calc can measure it via
           `data-pill-id`. */}
+      {/* A completed task's strip opens the view, which then covers it: the way back. */}
+      {isArchived && artifactsOpen && artifactsButton}
       {!isArchived && (
         <div ref={pillsRef} className="flex items-center gap-3 flex-shrink-0">
-          {/* Artifacts view toggle (#1370): the task's local pages and canvases,
-              and its linked artifacts, over the whole window body. */}
           {showPill('artifacts-view') && (
-            <div data-pill-id="artifacts-view" className="flex-shrink-0">
-              <HeaderActionButton
-                icon={Wallpaper}
-                onClick={onToggleArtifacts}
-                active={artifactsOpen}
-                tip={artifactsOpen ? t`Hide artifacts` : t`Show artifacts`}
-                keys="taskDetail.toggleArtifacts"
-                ariaLabel={t`Toggle artifacts`}
-                testId="artifacts-view-toggle"
-              />
-            </div>
+            <div data-pill-id="artifacts-view" className="flex-shrink-0">{artifactsButton}</div>
           )}
 
           {/* Find in terminal: opens the find bar on this task's terminal. Absent
