@@ -995,13 +995,13 @@
 .overlay-content-in   { animation: dialog-content-in   var(--overlay-enter-duration) var(--overlay-enter-ease) forwards; }
 .overlay-content-out  { animation: dialog-content-out  var(--overlay-exit-duration)  var(--overlay-exit-ease)  forwards; }
 
-/* The Artifacts view's Design agent drawer (#1370): the drawer, handle on top,
+/* The Artifacts view's agent drawer (#1370): the drawer, handle on top,
    slides up from where the closed handle sat and back down, on the panel's tokens.
-   The travel is the terminal's height, set inline as --design-drawer-travel. */
-@keyframes design-drawer-in  { from { transform: translateY(var(--design-drawer-travel, 100%)) } }
-@keyframes design-drawer-out { to   { transform: translateY(var(--design-drawer-travel, 100%)) } }
-.design-drawer-in  { animation: design-drawer-in  var(--panel-enter-duration) var(--overlay-enter-ease) forwards; }
-.design-drawer-out { animation: design-drawer-out var(--panel-exit-duration)  var(--overlay-exit-ease)  forwards; }
+   The travel is the terminal's height, set inline as --agent-drawer-travel. */
+@keyframes agent-drawer-in  { from { transform: translateY(var(--agent-drawer-travel, 100%)) } }
+@keyframes agent-drawer-out { to   { transform: translateY(var(--agent-drawer-travel, 100%)) } }
+.agent-drawer-in  { animation: agent-drawer-in  var(--panel-enter-duration) var(--overlay-enter-ease) forwards; }
+.agent-drawer-out { animation: agent-drawer-out var(--panel-exit-duration)  var(--overlay-exit-ease)  forwards; }
 
 .overlay-panel-in     { animation: settings-panel-in   var(--panel-enter-duration)   var(--overlay-enter-ease) forwards; }
 .overlay-panel-out    { animation: settings-panel-out  var(--panel-exit-duration)    var(--overlay-exit-ease)  forwards; }

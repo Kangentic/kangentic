@@ -168,6 +168,8 @@ export interface ViewerCommands {
   setTheme(theme: ViewerTheme, colors?: ViewerThemeColors): void;
   /** Draw these marks, replacing the last set. */
   setMarks(marks: ViewerMark[]): void;
+  /** Whether a press on a board draws or picks. Off, it drags the canvas. */
+  setMarking(on: boolean): void;
   markPlaces(): ViewerMarkPlaces;
   /** Move the canvas to the mark with this number and make it pop. False when no such mark is drawn. */
   glideTo(number: number, reduceMotion: boolean): boolean;

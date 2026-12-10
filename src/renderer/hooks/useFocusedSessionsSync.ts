@@ -78,6 +78,7 @@ export function useFocusedSessionsSync(panelShowsTerminal: boolean): void {
   const currentProjectId = useProjectStore((s) => s.currentProject?.id ?? null);
   const dialogSessionIds = useSessionStore((s) => s.dialogSessionIds);
   const remoteDetailTaskIds = useSessionStore((s) => s.remoteDetailTaskIds);
+  const terminalsElsewhere = useSessionStore((s) => s.terminalsElsewhere);
   const commandBarVisible = useSessionStore((s) => s.commandBarVisible);
   // A stable, comma-joined key of the current project's transient session ids:
   // the selector returns a fresh array each call, so joining to a primitive lets
@@ -143,6 +144,7 @@ export function useFocusedSessionsSync(panelShowsTerminal: boolean): void {
         dialogSessionIds: s.dialogSessionIds,
         remoteDetailTaskIds: s.remoteDetailTaskIds,
         mobileTerminalStreamedSessionIds: s.mobileTerminalStreamedSessionIds,
+        terminalsElsewhere: s.terminalsElsewhere,
       }).owned,
       panelShowsTerminal,
     }),
@@ -275,7 +277,8 @@ export function useFocusedSessionsSync(panelShowsTerminal: boolean): void {
       activeView,
       terminalPanelVisible,
       panelSessionId,
-      dialogSessionIds,
+      // A terminal a popped-out Artifacts window shows is not drawn here, so nothing here acks its bytes.
+      dialogSessionIds: dialogSessionIds.filter((sessionId) => !terminalsElsewhere.includes(sessionId)),
       commandBarVisible,
       transientSessionIds: transientSessionIdsKey ? transientSessionIdsKey.split(',') : [],
       parkedSessionIds,
@@ -306,6 +309,7 @@ export function useFocusedSessionsSync(panelShowsTerminal: boolean): void {
     panelSessionId,
     dialogSessionIds,
     remoteDetailTaskIds,
+    terminalsElsewhere,
     commandBarVisible,
     transientSessionIdsKey,
     workflowAgentSessionId,

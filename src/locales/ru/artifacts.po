@@ -90,6 +90,10 @@ msgstr ""
 msgid "Cancel"
 msgstr "Отмена"
 
+#: src/renderer/components/artifacts/view/ArtifactNoAgentRow.tsx
+msgid "Choose agent"
+msgstr ""
+
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 msgid "Click or circle it, then type or speak."
 msgstr ""
@@ -168,10 +172,6 @@ msgstr ""
 msgid "Delete v{versionNumber}"
 msgstr ""
 
-#: src/renderer/components/artifacts/view/DesignAgentDrawer.tsx
-msgid "Design agent"
-msgstr ""
-
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 msgid "Drop a file or paste a link."
 msgstr ""
@@ -186,14 +186,15 @@ msgid "Edit"
 msgstr "Изменить"
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#, fuzzy
 msgid "Fit view"
-msgstr ""
+msgstr "По размеру экрана"
 
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 msgid "Got it"
 msgstr ""
 
-#: src/renderer/components/artifacts/view/DesignAgentDrawer.tsx
+#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 msgid "Idle"
 msgstr ""
 
@@ -215,7 +216,7 @@ msgid "Live"
 msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
-msgid "Message {designAgentName} about {artifactName}"
+msgid "Message {agentName} about {artifactName}"
 msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
@@ -226,7 +227,7 @@ msgstr ""
 msgid "Message the agent about {artifactName}"
 msgstr ""
 
-#: src/renderer/components/artifacts/view/DesignAgentDrawer.tsx
+#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 #, fuzzy
 msgid "Needs you"
 msgstr "Требует внимания"
@@ -328,15 +329,17 @@ msgid "Rename artifact"
 msgstr "Переименовать артефакт"
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#, fuzzy
 msgid "Reset zoom"
-msgstr ""
+msgstr "Сбросить масштаб"
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#, fuzzy
 msgid "Reset zoom to 100%"
-msgstr ""
+msgstr "Сбросить масштаб до 100%"
 
-#: src/renderer/components/artifacts/view/DesignAgentDrawer.tsx
-msgid "Resize the Design agent drawer"
+#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
+msgid "Resize the agent drawer"
 msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
@@ -348,7 +351,7 @@ msgid "Send notes to the agent"
 msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
-msgid "Sending to {designAgentName}"
+msgid "Sending to {agentName}"
 msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
@@ -357,6 +360,10 @@ msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 msgid "Sent to the host"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactNoAgentRow.tsx
+msgid "Set up an agent to draw or send notes"
 msgstr ""
 
 #: src/renderer/components/artifacts/ArtifactsChip.tsx
@@ -439,7 +446,7 @@ msgstr "Что здесь нужно изменить?"
 msgid "Without leaving the canvas."
 msgstr ""
 
-#: src/renderer/components/artifacts/view/DesignAgentDrawer.tsx
+#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 #, fuzzy
 msgid "Working"
 msgstr "Выполняется"

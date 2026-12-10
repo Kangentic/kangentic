@@ -187,6 +187,7 @@ body {
   cursor: crosshair;
 }
 
+.canvas[data-marking='off'] .board-shield,
 .canvas[data-panning='ready'] .board-shield,
 .canvas[data-panning='active'] .board-shield {
   cursor: inherit;

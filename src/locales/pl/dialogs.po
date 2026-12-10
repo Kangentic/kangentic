@@ -2743,6 +2743,10 @@ msgstr "Otwórz w edytorze"
 msgid "Open in new window"
 msgstr "Otwórz w nowym oknie"
 
+#: src/renderer/components/dialogs/task-detail/TaskDetailBody.tsx
+msgid "Open in the Artifacts window"
+msgstr ""
+
 #: src/renderer/components/dialogs/task-detail/graph/CommitGraphPanel.tsx
 #, fuzzy
 msgid "Open on {providerName}"

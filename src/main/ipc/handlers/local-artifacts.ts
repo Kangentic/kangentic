@@ -8,7 +8,9 @@
  * fire `localArtifactEvents`, which this module forwards as `ARTIFACTS_CHANGED`.
  */
 
-import { ipcMain, webContents, type WebContents } from 'electron';
+import { BrowserWindow, ipcMain, webContents, type WebContents } from 'electron';
+import { previewStaysInBackground } from '../../background-preview';
+import { TerminalHolds } from '../../artifacts/terminal-holds';
 import { markLiveLinkGuest } from '../../artifacts/local/live-link-guests';
 import { pickBoardElement } from '../../artifacts/local/board-pick';
 import { IPC } from '../../../shared/ipc-channels';
@@ -254,6 +256,60 @@ export function registerLocalArtifactHandlers(context: IpcContext): void {
   ipcMain.handle(IPC.ARTIFACTS_PICK_ELEMENT, (event, webContentsId: unknown, frameUrl: unknown, x: unknown, y: unknown) => (
     pickBoardElement(event.sender, webContentsId, frameUrl, x, y)
   ));
+
+  // A popped-out view's drawer, and the terminals it shows (#1370 [50]).
+  ipcMain.handle(IPC.ARTIFACTS_HOLD_TERMINALS, (event, sessionIds: unknown): void => {
+    if (!Array.isArray(sessionIds) || !sessionIds.every((sessionId): sessionId is string => typeof sessionId === 'string')) {
+      throw new RefusalError('That is not a list of sessions.');
+    }
+    const sender = event.sender;
+    watchTerminalHolder(sender);
+    if (terminalHolds.sync(sender.id, sessionIds)) publishTerminalsElsewhere();
+  });
+  ipcMain.handle(IPC.ARTIFACTS_GET_TERMINALS_ELSEWHERE, (event): string[] => terminalHolds.heldElsewhere(event.sender.id));
+
+  // A popped-out view's Choose agent. A person clicked it, so the main window comes forward.
+  ipcMain.handle(IPC.ARTIFACTS_OPEN_SETTINGS, (): void => {
+    const { mainWindow } = context;
+    if (mainWindow.isDestroyed()) return;
+    if (!(__KANGENTIC_DEV__ && previewStaysInBackground())) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
+    }
+    mainWindow.webContents.send(IPC.ARTIFACTS_SETTINGS_REQUESTED);
+  });
+}
+
+/** Which terminals each popped-out view shows, across every window. */
+const terminalHolds = new TerminalHolds();
+/** Windows whose end already releases what they hold. */
+const watchedTerminalHolders = new Set<number>();
+
+/** Tell each window which terminals the others hold. */
+function publishTerminalsElsewhere(): void {
+  for (const browserWindow of BrowserWindow.getAllWindows()) {
+    if (browserWindow.isDestroyed() || browserWindow.webContents.isDestroyed()) continue;
+    const target = browserWindow.webContents;
+    target.send(IPC.ARTIFACTS_TERMINALS_ELSEWHERE, terminalHolds.heldElsewhere(target.id));
+  }
+}
+
+/** A window that reloads, crashes or closes gives its terminals back. */
+function watchTerminalHolder(sender: WebContents): void {
+  if (watchedTerminalHolders.has(sender.id)) return;
+  const senderId = sender.id;
+  watchedTerminalHolders.add(senderId);
+  const release = () => {
+    if (terminalHolds.sync(senderId, [])) publishTerminalsElsewhere();
+  };
+  sender.on('did-start-navigation', (details) => {
+    if (details.isMainFrame && !details.isSameDocument) release();
+  });
+  sender.on('render-process-gone', release);
+  sender.once('destroyed', () => {
+    watchedTerminalHolders.delete(senderId);
+    release();
+  });
 }
 
 /** Dropped files copying now, by `projectId:importId`, so a Cancel can reach one. */

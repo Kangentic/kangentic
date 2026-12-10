@@ -321,6 +321,19 @@ const api: ElectronAPI = {
     retakeOriginal: (taskId, artifactId, projectId) => ipcRenderer.invoke(IPC.ARTIFACTS_RETAKE_ORIGINAL, taskId, artifactId, projectId),
     markLiveLinkGuest: (webContentsId) => ipcRenderer.invoke(IPC.ARTIFACTS_LIVE_LINK_GUEST, webContentsId),
     pickElement: (webContentsId, frameUrl, x, y) => ipcRenderer.invoke(IPC.ARTIFACTS_PICK_ELEMENT, webContentsId, frameUrl, x, y),
+    holdTerminals: (sessionIds) => ipcRenderer.invoke(IPC.ARTIFACTS_HOLD_TERMINALS, sessionIds),
+    terminalsElsewhere: () => ipcRenderer.invoke(IPC.ARTIFACTS_GET_TERMINALS_ELSEWHERE),
+    onTerminalsElsewhere: (callback) => {
+      const handler = (_event: Electron.IpcRendererEvent, sessionIds: string[]) => callback(sessionIds);
+      ipcRenderer.on(IPC.ARTIFACTS_TERMINALS_ELSEWHERE, handler);
+      return () => ipcRenderer.removeListener(IPC.ARTIFACTS_TERMINALS_ELSEWHERE, handler);
+    },
+    openSettings: () => ipcRenderer.invoke(IPC.ARTIFACTS_OPEN_SETTINGS),
+    onSettingsRequested: (callback) => {
+      const handler = () => callback();
+      ipcRenderer.on(IPC.ARTIFACTS_SETTINGS_REQUESTED, handler);
+      return () => ipcRenderer.removeListener(IPC.ARTIFACTS_SETTINGS_REQUESTED, handler);
+    },
     onLiveLinkEscape: (callback) => {
       const handler = (_event: Electron.IpcRendererEvent, webContentsId: number) => callback(webContentsId);
       ipcRenderer.on(IPC.ARTIFACTS_LIVE_LINK_ESCAPE, handler);

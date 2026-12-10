@@ -6,8 +6,9 @@ import { useKeybinding } from '../../../hooks/useKeybinding';
 import { useSessionStore } from '../../../stores/session-store';
 import { artifactSendKey, localArtifactsKey, useLocalArtifactsStore, type ArtifactSendOnItsWay } from '../../../stores/local-artifacts-store';
 import { useConfigStore, shownTheme } from '../../../stores/config-store';
-import { designAgentChoice } from '../../../../shared/artifacts/design-agent-choice';
 import { agentShortName } from '../../../utils/agent-display-name';
+import { useArtifactAgent, type ArtifactAgent } from './artifact-agent';
+import { ArtifactNoAgentRow } from './ArtifactNoAgentRow';
 import { useToastStore } from '../../../stores/toast-store';
 import { ipcFailureToastFields } from '../../../lib/ipc-error';
 import { formatBytes } from '../../../lib/format-bytes';
@@ -20,7 +21,7 @@ import { MOUSE_BACK_BUTTON, type ArtifactPickedElement, type ViewerInsets, type 
 import { ArtifactViewerFrame, type ArtifactViewerHandle } from './ArtifactViewerFrame';
 import { ArtifactsOverview } from './ArtifactsOverview';
 import { ArtifactSourceIcon } from './ArtifactCard';
-import { DesignAgentDrawer } from './DesignAgentDrawer';
+import { ArtifactAgentDrawer } from './ArtifactAgentDrawer';
 import { ArtifactNotesPanel } from './ArtifactNotesPanel';
 import { MarkNoteField } from './MarkNoteField';
 import { EMPTY_NOTES_DRAFT, addNote, addStroke, canAddNote, clearPending, notesToSend, notesVersion, pickElement, removeNote, updateNote, viewerMarks, withoutNotes, type ArtifactNotesDraft } from './artifact-notes-model';
@@ -182,7 +183,7 @@ export function ArtifactsView({ task, projectId, showing, ownsKeys, layout }: Ar
   const themeName = useConfigStore(shownTheme);
   const building = useBuildingEnd(projectId, task.id);
   const showIntro = useConfigStore((state) => !state.loading && !state.config.artifactsIntroSeen);
-  const designAgentName = useConfigStore((state) => designAgentChoice(state.config.artifacts).agent);
+  const artifactAgent = useArtifactAgent(projectId, task);
   const dismissIntro = useCallback(() => {
     void useConfigStore.getState().updateConfig({ artifactsIntroSeen: true })
       .catch((error: unknown) => { reportRendererFailure('artifacts', 'intro_seen', error); });
@@ -250,6 +251,7 @@ export function ArtifactsView({ task, projectId, showing, ownsKeys, layout }: Ar
           onView={(view) => place({ artifactId: selected.id, ...view })}
           onBack={() => select(null)}
           trailing={corner}
+          agent={artifactAgent}
         />
       ) : (
         <>
@@ -264,7 +266,13 @@ export function ArtifactsView({ task, projectId, showing, ownsKeys, layout }: Ar
           />
         </>
       )}
-      <DesignAgentDrawer projectId={projectId} taskId={task.id} agentName={designAgentName} />
+      <ArtifactAgentDrawer
+        projectId={projectId}
+        taskId={task.id}
+        designAgent={artifactAgent.designAgent}
+        taskAgent={artifactAgent.taskAgent}
+        detached={detached}
+      />
       {showIntro && showing && <ArtifactsIntroCard onDismiss={dismissIntro} />}
     </div>
   );
@@ -282,9 +290,11 @@ interface ArtifactDetailProps {
   onView: (view: ViewerViewState) => void;
   onBack: () => void;
   trailing: ReactNode;
+  /** Who takes the notes. With no one, the view is for looking: no marks, no Edit, no field. */
+  agent: ArtifactAgent;
 }
 
-function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeName, building, initialView, onView, onBack, trailing }: ArtifactDetailProps) {
+function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeName, building, initialView, onView, onBack, trailing, agent }: ArtifactDetailProps) {
   const { t } = useLingui();
   const [picked, setPicked] = useState<ViewerVersionRef | null>(null);
   const [pendingDelete, setPendingDelete] = useState<ArtifactDeleteRequest | null>(null);
@@ -292,8 +302,7 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
   // A build saves over its version until its turn ends (#1370 [47]); each save is a new revision.
   const shownSavedAt = shown === 'original' ? null : artifact.versions.find((entry) => entry.number === shown)?.savedAt ?? null;
   const shownRevision = shownSavedAt ? versionRevision(shownSavedAt) : null;
-  // Notes go to the Design agent's own session when one is set, so the field names it.
-  const designAgent = useConfigStore((state) => designAgentChoice(state.config.artifacts).agent);
+  const hasAgent = agent.available;
   const latest = latestVersion(artifact);
   // The view's first place, read once per artifact: later saves of the place must not re-show it.
   const [firstView] = useState(initialView);
@@ -398,7 +407,8 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
   }, []);
 
   const sending = sends.length > 0;
-  const sendable = draft.notes.length > 0 || canAddNote(draft, message) || (draft.pending !== null && canAddNote(draft, markText));
+  const sendable = hasAgent
+    && (draft.notes.length > 0 || canAddNote(draft, message) || (draft.pending !== null && canAddNote(draft, markText)));
 
   // Each send takes its picture before the next one goes, so they reach the agent in order.
   const lastPictureRef = useRef<Promise<unknown>>(Promise.resolve());
@@ -523,7 +533,7 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
   // the version chip, which a version being drawn takes over with a spinner.
   // Before v1 there is nothing to pick, so there is no chip until a build starts.
   const buildingVersion = building ? buildingVersionOf(artifact, building.latestAtSend) : null;
-  const editButton = latest === null && artifact.original && !building && !sending ? (
+  const editButton = hasAgent && latest === null && artifact.original && !building && !sending ? (
     <button type="button" onClick={() => void edit()} className={HEADER_BUTTON_CLASS} data-testid="artifacts-view-edit">
       <PencilSparkles size={14} aria-hidden="true" />
       <Trans>Edit</Trans>
@@ -611,6 +621,7 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
           originalSavedAt={artifact.original?.savedAt ?? null}
           onLiveLinkClosed={onLiveLinkClosed}
           marks={marks}
+          marking={hasAgent}
           onStroke={onStroke}
           onPick={onPick}
           onMark={onMark}
@@ -623,7 +634,7 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
       ) : (
         <div className="flex-1" />
       )}
-      {showing && places && draft.pending && !editing && (
+      {showing && hasAgent && places && draft.pending && !editing && (
         <MarkNoteField
           number={draft.notes.length + 1}
           pending
@@ -646,7 +657,7 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
           }}
         />
       )}
-      {showing && places && editing && editingNumber > 0 && (
+      {showing && hasAgent && places && editing && editingNumber > 0 && (
         <MarkNoteField
           number={editingNumber}
           pending={false}
@@ -671,9 +682,9 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
       {shown !== null && (
         <div className="pointer-events-none absolute inset-x-3 bottom-3 z-20 grid grid-cols-[0_minmax(0,1fr)_auto] items-end gap-2 @[820px]:grid-cols-[1fr_minmax(0,560px)_1fr]">
           <span />
-          <ArtifactNotesPanel
+          {hasAgent ? <ArtifactNotesPanel
             artifactName={artifact.name}
-            designAgentName={designAgent ? agentShortName(designAgent) : null}
+            agentName={agent.agent ? agentShortName(agent.agent) : null}
             notes={draft.notes}
             shown={shown}
             text={message}
@@ -687,7 +698,7 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
             }}
             onGlide={(number) => viewerRef.current?.glideTo(number, motionReduced())}
             onSend={sendAll}
-          />
+          /> : <ArtifactNoAgentRow />}
           {pdfShowing ? <span /> : (
             <ZoomControl zoom={zoom} fitted={fitted} onReset={() => viewerRef.current?.reset()} onFit={() => viewerRef.current?.fit()} />
           )}

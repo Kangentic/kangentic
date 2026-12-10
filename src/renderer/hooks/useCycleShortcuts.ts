@@ -212,7 +212,8 @@ export function useCycleShortcuts(options: CycleShortcutsOptions): void {
     const panelCanShow = !taskWindow
       && panel.rendered
       && !panel.forceCollapsed
-      && !sessionState.mobileTerminalStreamedSessionIds.includes(target.sessionId);
+      && !sessionState.mobileTerminalStreamedSessionIds.includes(target.sessionId)
+      && !sessionState.terminalsElsewhere.includes(target.sessionId);
     if (panelCanShow) {
       // Select first, so the expand's arrival-focus claim names the target.
       sessionState.selectActiveSession(target.sessionId);

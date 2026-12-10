@@ -45,6 +45,7 @@ export function TerminalPanel({ collapsed = false, showContent = true, onToggleC
   const dialogSessionIds = useSessionStore((s) => s.dialogSessionIds);
   const remoteDetailTaskIds = useSessionStore((s) => s.remoteDetailTaskIds);
   const mobileTerminalStreamedSessionIds = useSessionStore((s) => s.mobileTerminalStreamedSessionIds);
+  const terminalsElsewhere = useSessionStore((s) => s.terminalsElsewhere);
 
   // Which sessions the panel shows a tab for. `active` is every running,
   // non-transient session for this project; `owned` is the ones a task-detail
@@ -66,8 +67,9 @@ export function TerminalPanel({ collapsed = false, showContent = true, onToggleC
       dialogSessionIds,
       remoteDetailTaskIds,
       mobileTerminalStreamedSessionIds,
+      terminalsElsewhere,
     }),
-    [allSessions, currentProjectId, dialogSessionIds, remoteDetailTaskIds, mobileTerminalStreamedSessionIds],
+    [allSessions, currentProjectId, dialogSessionIds, remoteDetailTaskIds, mobileTerminalStreamedSessionIds, terminalsElsewhere],
   );
 
   // Narrow the activity selector to only the panel's visible sessions.

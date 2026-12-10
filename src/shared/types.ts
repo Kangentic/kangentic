@@ -4727,8 +4727,8 @@ export interface ArtifactsConfig {
    */
   designAgent?: DesignAgentConfig;
   /**
-   * The Artifacts view's Design agent drawer height in px, set by dragging its top edge. One
-   * value for every task. Unset is the default (`DESIGN_DRAWER_DEFAULT_HEIGHT`, 280).
+   * The Artifacts view's agent drawer height in px, set by dragging its top edge. One
+   * value for every task. Unset is the default (`AGENT_DRAWER_DEFAULT_HEIGHT`, 280).
    */
   drawerHeight?: number | null;
 }
@@ -10861,6 +10861,14 @@ export interface ElectronAPI {
     onLiveLinkEscape: (callback: (webContentsId: number) => void) => () => void;
     /** A version was saved or something was deleted, by an agent or by the user. */
     onChanged: (callback: (event: LocalArtifactsChangedEvent) => void) => () => void;
+    /** The sessions whose terminals this window's drawer shows: the whole set, each time. */
+    holdTerminals: (sessionIds: string[]) => Promise<void>;
+    /** The sessions whose terminals the other windows' drawers show. */
+    terminalsElsewhere: () => Promise<string[]>;
+    onTerminalsElsewhere: (callback: (sessionIds: string[]) => void) => () => void;
+    /** Opens Settings > Artifacts in the main window, for a popped-out view. */
+    openSettings: () => Promise<void>;
+    onSettingsRequested: (callback: () => void) => () => void;
   };
 
   // Attachments
