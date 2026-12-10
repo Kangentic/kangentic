@@ -998,6 +998,7 @@ export async function performSpawn(
       // produce usage. The spawn-time model seed still shows the model name.
       startAtEnd: input.resuming === true,
       cliTarget: input.cliTarget ?? null,
+      reportsBackgroundCommands: session.reportsBackgroundCommands,
     }).catch((error: unknown) => {
       // The reader catches its own file and parser failures, so this is the
       // attach itself: the session shows no model, tokens or context.

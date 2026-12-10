@@ -41,9 +41,8 @@ describe('canBeWorkflowAgent', () => {
   // intent shows up here: the agents that wire MCP per session and can resume.
   // Gemini joined when its MCP URL moved into the session environment (task
   // #859), which is intended: its caller URL now names its own session. Goose
-  // and Droid joined with the MCP relay (GitHub #1215, #1216). Kimi
-  // left when it moved to Kimi Code 2.x: its URL is folder-shared and its fresh
-  // launch carries no prompt.
+  // and Droid joined with the MCP relay (GitHub #1215, #1216). Kimi is per-session
+  // with the relay (GitHub #1217) but stays out: its fresh launch carries no prompt.
   it('offers the registered agents that reach the MCP server per session and can resume', async () => {
     const { agentRegistry } = await import('../../src/main/agent/agent-registry');
     const eligible = agentRegistry.list().filter((name) => canBeWorkflowAgent(agentRegistry.getOrThrow(name))).sort();

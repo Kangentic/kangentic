@@ -1661,6 +1661,23 @@ describe('performSpawn - caller-owned session ID wiring', () => {
     expect(attachArgs.agentName).toBe('qwen');
   });
 
+  // The parser the history file is read with follows the row's stamp, so the
+  // attach has to carry it, true and false alike.
+  it('hands the session row\'s reportsBackgroundCommands stamp to attach', async () => {
+    const attachedStamp = async (reportsBackground: boolean): Promise<unknown> => {
+      const context = makeContext();
+      const baseAdapter = makeAdapter({ withSessionHistory: true });
+      const adapter = (reportsBackground
+        ? { ...baseAdapter, backgroundCommands: { source: 'session-history', launchHint: false } }
+        : baseAdapter) as AgentParser;
+      await performSpawn(makeInput({ agentSessionId: 'owned-session-uuid-1234567890ab', agentParser: adapter }), context);
+      expect(context.sessionHistoryReader.attach).toHaveBeenCalledOnce();
+      return (context.sessionHistoryReader.attach as ReturnType<typeof vi.fn>).mock.calls[0][0].reportsBackgroundCommands;
+    };
+    expect(await attachedStamp(true)).toBe(true);
+    expect(await attachedStamp(false)).toBe(false);
+  });
+
   it('case 2: agentSessionId is null -> sessionHistoryReader.attach NOT called', async () => {
     const context = makeContext();
     const adapter = makeAdapter({ withSessionHistory: true });

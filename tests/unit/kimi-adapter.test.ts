@@ -15,7 +15,7 @@ import { KimiCommandBuilder, kimiPermissionFlags } from '../../src/main/agent/ad
 import { lastAssistantText, parseKimiVersion } from '../../src/main/agent/adapters/kimi/kimi-adapter';
 import type { SpawnCommandOptions } from '../../src/main/agent/agent-adapter';
 import type { HookNodeState } from '../../src/main/agent/shared/hook-node';
-import type { PermissionMode } from '../../src/shared/types';
+import { EventType, type PermissionMode } from '../../src/shared/types';
 import {
   agentDisplayName,
   agentShortName,
@@ -142,6 +142,34 @@ describe('KimiAdapter', () => {
       expect(adapter.runtime.activity.kind).toBe('hooks_and_pty');
       expect(typeof adapter.runtime.sessionHistory?.createParse).toBe('function');
       expect(adapter.scopesTranscriptReadsByTime).toBe(true);
+    });
+  });
+
+  // The parser follows the session's own stamp, whatever the node lookup says
+  // when the history file is attached: a mismatch leaves a hold its agent can
+  // never release.
+  describe('the session history parser and the session\'s stamp', () => {
+    const wireLines = fs.readFileSync(
+      path.resolve(__dirname, '../fixtures/kimi-background/kimi-2.9.1-wire-launch.jsonl'),
+      'utf-8',
+    ).trim().split('\n');
+
+    const backgroundEventCount = (reportsBackgroundCommands: boolean): number => {
+      const parseChunk = adapter.runtime.sessionHistory!.createParse!({ reportsBackgroundCommands });
+      return wireLines
+        .flatMap((line) => parseChunk(line + '\n', 'append').events)
+        .filter((event) => event.type === EventType.BackgroundShellStart || event.type === EventType.BackgroundShellEnd)
+        .length;
+    };
+
+    it.each<[HookNodeState, boolean, number]>([
+      ['yes', false, 0],
+      ['no', true, 2],
+      ['yes', true, 2],
+      ['no', false, 0],
+    ])('with node %s and a stamp of %s reports %i background events', (state, stamp, expectedCount) => {
+      nodeState = state;
+      expect(backgroundEventCount(stamp)).toBe(expectedCount);
     });
   });
 

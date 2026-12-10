@@ -8762,8 +8762,13 @@ export interface AdapterRuntimeStrategy {
      * Make a `parse` for one session, called once per watched file, for a
      * format that needs memory across chunks (Kimi: a `tool.result` names only
      * its call id). Omitted, the watcher uses `parse`, and each chunk stands alone.
+     *
+     * `session.reportsBackgroundCommands` is what the session was registered
+     * with at spawn, which decides whether it is offered the mark tool. A parser
+     * that reports background commands follows it, not the adapter's answer now,
+     * which can have changed since.
      */
-    createParse?(): (content: string, mode: 'full' | 'append') => SessionHistoryParseResult;
+    createParse?(session: { reportsBackgroundCommands: boolean }): (content: string, mode: 'full' | 'append') => SessionHistoryParseResult;
 
     /**
      * True for whole-file-rewrite agents (Gemini rewrites session.json

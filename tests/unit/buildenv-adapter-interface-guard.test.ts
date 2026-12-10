@@ -28,9 +28,8 @@
  * Kimi Code has no MCP flag and no hooks, so its per-process switches ride the
  * environment: KIMI_CODE_TRUST_WORKSPACE (the folder trust prompt),
  * KIMI_CODE_NO_AUTO_UPDATE, KIMI_SHARE_DIR (its first-launch migration screen),
- * KIMI_MODEL_THINKING_EFFORT, and the MCP token in KANGENTIC_MCP_TOKEN, which
- * its folder-shared `.kimi-code/mcp.json` names through `bearerTokenEnvVar`
- * instead of holding it.
+ * KIMI_MODEL_THINKING_EFFORT, and KANGENTIC_MCP_URL and KANGENTIC_MCP_TOKEN,
+ * which the stdio MCP relay its folder-shared `.kimi-code/mcp.json` starts reads.
  * Every other adapter passes its MCP config by flag or settings file, and
  * adding buildEnv to one of those by mistake would silently double-inject.
  * This test catches that regression by iterating all registered adapters.
