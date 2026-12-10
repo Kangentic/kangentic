@@ -79,7 +79,7 @@ Droid reports its turns, tool calls, subagents, the waits on the user (GitHub #4
 
 The hooks' events reach the engine through `runtime.statusFile` (`parseEvent`; Droid writes no status line).
 
-**Which SessionEnd counts.** Droid 1.30.0 also fires SessionEnd for each subagent that ends, and a second, late one for the conversation a `/clear` or `/new` left, after the new one has started. A SessionEnd with no SessionStart after it ends a Command Terminal, so a late one would close a terminal whose agent is running. Both carry a `message_id`, which the session's own end never does, so the hook takes `message_id` as the event's detail ahead of `reason`. One of Factory's four reasons is the session's end, and a `message_id` becomes a `subagent_stop` for the `session_id` beside it. The engine ignores that for a subagent already stopped. For the conversation a `/clear` left, which never took a slot, it releases one if any is held, so a background subagent still running across a `/clear` would lose its slot early (not measured). Measured for `/quit`, two Ctrl+C, `/clear` and `/new`.
+**Which SessionEnd counts.** Droid 1.30.0 also fires SessionEnd for each subagent that ends, and a second, late one for the conversation a `/clear` or `/new` left, after the new one has started. A SessionEnd with no SessionStart after it ends a Command Terminal, so a late one would close a terminal whose agent is running. Both carry a `message_id`, which the session's own end never does, so the hook takes `message_id` as the event's detail ahead of `reason`. A SessionEnd with no `message_id` and one of Factory's four reasons is the session's own end. One with a `message_id` becomes a `subagent_stop` for the `session_id` beside it. The engine ignores that for a subagent already stopped. For the conversation a `/clear` left, which never took a slot, it releases one if any is held, so a background subagent still running across a `/clear` would lose its slot early (not measured). Measured for `/quit`, two Ctrl+C, `/clear` and `/new`.
 
 **Windows.** Droid runs a hook command through cmd (`DROID_HOOK_SHELL`). Measured on 1.30.0: a hook given `%OS%` and `$HOME` had the first filled in and the second left as written.
 
@@ -148,7 +148,7 @@ User-defined servers in that file are preserved. The entry is the same for every
 
 **Node.** On this computer the relay runs on the user's `node`, which Kangentic looks up at boot. `ensureTrust` waits for that lookup, up to 5 seconds. With no node the entry is the URL, `{"type": "http", "url": <url>, "headers": {"X-Kangentic-Token": "${KANGENTIC_MCP_TOKEN}"}}`, as it was for every session before. Sessions in one folder then share the last one's URL, so `kangenticMcpBlockedReason` refuses a workflow. While the lookup has not answered, the URL is written too, except over a relay already there, which a running session may be using.
 
-Cleanup runs from the PTY exit and suspend paths, so a hard kill (Task Manager, crash, OS reboot) leaves the entry behind pointing at a dead loopback port until the next spawn rewrites it. It holds no secret, but it is a file Kangentic wrote inside the user's tree, so when Kangentic creates it the builder seeds `.factory/mcp.json` and `.kangentic/` into `.git/info/exclude` via the shared `git-exclude.ts` mechanism (see [Antigravity](antigravity.md)) - the file never shows as untracked and cannot ride a `git add -A`. A pre-existing user `mcp.json` keeps its normal git visibility (the created-by-us carve-out). A Droid session on a project with worktrees disabled writes it into the project root rather than a worktree, which is what makes that entry matter.
+Cleanup runs from the PTY exit and suspend paths, so a hard kill (Task Manager, crash, OS reboot) leaves the entry behind until the folder's next session ends. A Droid the user starts by hand then runs a leftover relay with no URL, so it lists no tools, and a leftover URL entry points at a dead loopback port. Neither holds a secret, but it is a file Kangentic wrote inside the user's tree, so when Kangentic creates it the builder seeds `.factory/mcp.json` and `.kangentic/` into `.git/info/exclude` via the shared `git-exclude.ts` mechanism (see [Antigravity](antigravity.md)) - the file never shows as untracked and cannot ride a `git add -A`. A pre-existing user `mcp.json` keeps its normal git visibility (the created-by-us carve-out), so while sessions run git shows Kangentic's entry in it, with this install's path to `mcp-relay-bridge.js`. A Droid session on a project with worktrees disabled writes it into the project root rather than a worktree, which is what makes that entry matter.
 
 ## Browser policy
 
@@ -186,7 +186,7 @@ A Droid installed in a WSL distro runs there (`supportsWslCli`) when its CLI pat
 These behaviors were built on 2026-11-03 from Factory's docs (CLI v1.2.0) and Droid 0.218.0's `--help`, and have not been run:
 
 - The PreCompact hook.
-- The browser policy's system prompt and PreToolUse deny.
+- The browser policy's system prompt, and Droid's answer to its PreToolUse deny. The tool names the deny matches were measured.
 - Hooks for a Droid in a WSL distro.
 - The model list and each model's effort levels read from `droid exec --help`, and the `-r` the headless runs pass.
 - `fileChangeTools`.

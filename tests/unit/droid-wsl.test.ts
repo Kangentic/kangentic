@@ -118,6 +118,24 @@ describe('a Droid session in a WSL distro', () => {
     expect(new DroidAdapter().buildEnv(options)).toBeNull();
   });
 
+  it('starts with no Kangentic entry when the distro\'s relay copy cannot be written, rather than refusing the Droid', () => {
+    const options = sessionOptions(targetOn('nat'));
+    // A regular file where the relay's folder belongs, so the copy cannot be made on any OS.
+    // The hook transport writes into the session's own folder, which this leaves alone.
+    fs.writeFileSync(path.join(options.cwd, '.kangentic'), 'not a folder');
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      let command = '';
+      expect(() => { command = new DroidAdapter().buildCommand(options); }).not.toThrow();
+      expect(command.startsWith('/home/dev/.local/bin/droid --cwd ')).toBe(true);
+      expect(command).toContain('--settings');
+      expect(fs.existsSync(path.join(options.cwd, '.factory', 'mcp.json'))).toBe(false);
+      expect(warning).toHaveBeenCalled();
+    } finally {
+      warning.mockRestore();
+    }
+  });
+
   it('on this machine gets the node relay, the forward-slash cwd, the node bridge and no hook folder', () => {
     const options = sessionOptions(null);
     const command = new DroidAdapter().buildCommand(options);

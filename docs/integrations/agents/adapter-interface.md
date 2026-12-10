@@ -143,7 +143,7 @@ writes the session's literal URL into a file in the working directory. Gemini mo
 (Grok's and Cursor's pattern) in task #859, measured on 0.64.0: an MCP request arrived on the path
 the session environment named, and the token is no longer written to disk. Its hook commands carry
 the events path the same way (`env:KANGENTIC_EVENTS_PATH`). The same move is undocumented for
-Antigravity, and waits on a live run before it changes, since it alters
+Antigravity, which waits on a live run before it changes, since it alters
 every session on that agent. Qwen moved to `--mcp-config` because its workspace MCP approval gate stopped every session
 on a dialog (see [Qwen's MCP approval gate](qwen-code.md#kangentic-mcp-server-and-the-approval-gate)); that move also made it eligible as a Workflow
 agent, which has not been run live. Cursor's interactive and print sessions use the same static
