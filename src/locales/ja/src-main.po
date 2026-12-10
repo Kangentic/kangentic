@@ -440,6 +440,7 @@ msgid "Command Terminal - {projectName}"
 msgstr "コマンドターミナル - {projectName}"
 
 #: src/main/index.ts
+#: src/main/text-context-menu.ts
 #, fuzzy
 msgctxt "Action"
 msgid "Copy"
@@ -879,7 +880,7 @@ msgstr "ペアリングのハンドシェイクで応答の送信中に失敗し
 msgid "Pairing token expired or already used"
 msgstr "ペアリングトークンが期限切れか、既に使用されています"
 
-#: src/main/index.ts
+#: src/main/text-context-menu.ts
 #, fuzzy
 msgid "Paste"
 msgstr "貼り付け"
@@ -944,6 +945,7 @@ msgid "Running agents are resuming."
 msgstr "実行中のエージェントを再開しています。"
 
 #: src/main/index.ts
+#: src/main/text-context-menu.ts
 #, fuzzy
 msgid "Select All"
 msgstr "すべて選択"

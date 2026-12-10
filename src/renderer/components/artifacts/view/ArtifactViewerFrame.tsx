@@ -21,6 +21,7 @@ import {
   type ViewerTheme,
   type ViewerThemeColors,
   type ViewerVersionRef,
+  type ViewerViewKey,
   type ViewerViewState,
 } from '../../../../shared/artifacts/artifact-viewer-protocol';
 
@@ -54,6 +55,14 @@ interface ArtifactViewerFrameProps {
   marks?: ViewerMark[];
   /** Whether a press on a board marks it. Off when no agent could take the note. */
   marking?: boolean;
+  /** The Timeline is open: a drag moves the canvas, nothing marks it, and the canvas keeps its zoom and place from version to version. */
+  viewOnly?: boolean;
+  /** A saved picture of the version the Timeline is sliding past, over the one that is loaded. */
+  picture?: string | null;
+  /** While view only: the canvas was clicked. */
+  onViewClick?: () => void;
+  /** While view only: a key the Timeline answers to was pressed with the canvas focused. */
+  onViewKey?: (key: ViewerViewKey) => void;
   /** A drag on a still board drew this stroke. */
   onStroke?: (board: number, boardTitle: string, points: ViewerPoint[]) => void;
   /** A click on a still board picked this element. */
@@ -102,7 +111,7 @@ const PNG_DATA_URL_PREFIX = 'data:image/png;base64,';
  */
 export function ArtifactViewerFrame({
   projectId, taskId, artifactId, version, revision, pdf, theme, themeName, besideOriginal = false, insets, initialView, onView, liveLinkUrl, originalSavedAt, onLiveLinkClosed,
-  marks, marking = true, onStroke, onPick, onMark, onMoving, onPlaces, onBack, onSend, handleRef,
+  marks, marking = true, viewOnly = false, picture = null, onViewClick, onViewKey, onStroke, onPick, onMark, onMoving, onPlaces, onBack, onSend, handleRef,
 }: ArtifactViewerFrameProps) {
   const { t } = useLingui();
   const webviewRef = useRef<WebviewElement | null>(null);
@@ -136,6 +145,10 @@ export function ArtifactViewerFrame({
   useEffect(() => { onBackRef.current = onBack; }, [onBack]);
   const onSendRef = useRef(onSend);
   useEffect(() => { onSendRef.current = onSend; }, [onSend]);
+  const onViewClickRef = useRef(onViewClick);
+  useEffect(() => { onViewClickRef.current = onViewClick; }, [onViewClick]);
+  const onViewKeyRef = useRef(onViewKey);
+  useEffect(() => { onViewKeyRef.current = onViewKey; }, [onViewKey]);
   const onMarkRef = useRef(onMark);
   useEffect(() => { onMarkRef.current = onMark; }, [onMark]);
   const onMovingRef = useRef(onMoving);
@@ -249,13 +262,21 @@ export function ArtifactViewerFrame({
     });
   }, [insets]);
 
+  // Before the show below, so a version the Timeline picks keeps the place it is looked at from.
+  const viewOnlyRef = useRef(viewOnly);
+  const shownViewOnlyRef = useRef(false);
+  useEffect(() => { viewOnlyRef.current = viewOnly; }, [viewOnly]);
+
   // Show the version, each time it changes and after each load of the page.
   useEffect(() => {
     const webview = webviewRef.current;
     if (!webview || readyGeneration === 0) return;
     let cancelled = false;
     const shownKey = `${version}:${besideOriginal ? 'beside' : ''}`;
-    const view = pendingViewRef.current ?? (shownKeyRef.current === shownKey ? lastViewRef.current : null);
+    // The version the Timeline goes back to as it closes keeps the place too.
+    const holdsView = shownKeyRef.current === shownKey || viewOnlyRef.current || shownViewOnlyRef.current;
+    const view = pendingViewRef.current ?? (holdsView ? lastViewRef.current : null);
+    shownViewOnlyRef.current = viewOnlyRef.current;
     pendingViewRef.current = null;
     shownKeyRef.current = shownKey;
     const request: ViewerShowRequest = {
@@ -309,6 +330,28 @@ export function ArtifactViewerFrame({
     });
   }, [readyGeneration, marking]);
 
+  useEffect(() => {
+    const webview = webviewRef.current;
+    if (!webview || readyGeneration === 0) return;
+    webview.executeJavaScript(`window.${VIEWER_GLOBAL}.setViewOnly(${viewOnly})`).catch(() => {
+      // report-ok: the webview detached; the next load sends it again.
+    });
+  }, [readyGeneration, viewOnly]);
+
+  // The version that was loaded when a picture went over it. The next one takes the picture away
+  // itself once it is drawn, so only going back to this one does.
+  const picturedVersionRef = useRef<ViewerVersionRef | null>(null);
+  useEffect(() => {
+    const webview = webviewRef.current;
+    if (!webview || readyGeneration === 0) return;
+    const backUnderPicture = picture === null && picturedVersionRef.current === version;
+    picturedVersionRef.current = picture === null ? null : version;
+    if (picture === null && !backUnderPicture) return;
+    webview.executeJavaScript(`window.${VIEWER_GLOBAL}.showPicture(${JSON.stringify(picture)})`).catch(() => {
+      // report-ok: the webview detached; the next load draws the version itself
+    });
+  }, [readyGeneration, picture, version]);
+
   // The viewer's events. One loop per load of the page; it ends when the page
   // goes or this frame unmounts. `next()` answers within about 20 seconds.
   useEffect(() => {
@@ -324,6 +367,8 @@ export function ArtifactViewerFrame({
       } else if (event.type === 'live') setLiveBoard(event.board);
       else if (event.type === 'back') onBackRef.current?.();
       else if (event.type === 'send') onSendRef.current?.();
+      else if (event.type === 'viewClick') onViewClickRef.current?.();
+      else if (event.type === 'viewKey') onViewKeyRef.current?.(event.key);
       else if (event.type === 'moving') onMovingRef.current?.();
       else if (event.type === 'mark') onMarkRef.current?.(event.number);
       else if (event.type === 'stroke') onStrokeRef.current?.(event.board, event.boardTitle, event.points);

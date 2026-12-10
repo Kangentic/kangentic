@@ -22,13 +22,14 @@ const MAX_KEPT_STILLS = 120;
 const keptStills = new Map<string, string>();
 const stillsInFlight = new Map<string, Promise<string | null>>();
 
-/** What a picture is of, or null for an artifact with nothing to draw: its card keeps an icon. */
-function drawnVersion(artifact: LocalArtifact): { query: Record<string, string>; savedAt: string } | null {
-  const latest = latestVersion(artifact);
-  if (latest !== null) {
-    const savedAt = artifact.versions.find((version) => version.number === latest)?.savedAt ?? '';
+/** What a picture is of, or null when there is nothing to draw: its card keeps an icon. */
+function drawnVersion(artifact: LocalArtifact, asked: number | 'original' | undefined): { query: Record<string, string>; savedAt: string } | null {
+  const number = asked === undefined ? latestVersion(artifact) : asked === 'original' ? null : asked;
+  if (number !== null) {
+    const savedAt = artifact.versions.find((version) => version.number === number)?.savedAt;
+    if (savedAt === undefined) return null;
     const revision = versionRevision(savedAt);
-    return { query: { v: String(latest), ...(revision ? { r: revision } : {}) }, savedAt };
+    return { query: { v: String(number), ...(revision ? { r: revision } : {}) }, savedAt };
   }
   const original = artifact.original;
   // Chromium's PDF viewer draws its own chrome, and audio and a plain file have no picture.
@@ -52,13 +53,17 @@ async function draw(url: string): Promise<string | null> {
   });
 }
 
-/** The artifact's picture as a data URL, from memory when this save was drawn before. */
+/**
+ * The artifact's picture as a data URL, from memory when this save was drawn before. The newest
+ * version's, or the Original's before any version, unless `version` names another.
+ */
 export async function artifactStill(
   artifactKey: string,
   artifact: LocalArtifact,
   viewerUrl: () => Promise<(query: Record<string, string>) => string>,
+  version?: number | 'original',
 ): Promise<string | null> {
-  const drawn = drawnVersion(artifact);
+  const drawn = drawnVersion(artifact, version);
   if (!drawn) return null;
   const key = `${artifactKey}:${drawn.query.v}:${drawn.savedAt}`;
   const kept = keptStills.get(key);

@@ -234,6 +234,12 @@ describe('formatTimeAgo', () => {
     expect(formatTimeAgo(at, at + 24 * 60 * 60_000)).toBe('yesterday');
   });
 
+  it('has a narrow form that does not replace the long one', () => {
+    __setLocaleForTests('en-US');
+    expect(formatTimeAgo(at, at + 16 * 60_000, 'narrow')).toBe('16m ago');
+    expect(formatTimeAgo(at, at + 16 * 60_000)).toBe('16 minutes ago');
+  });
+
   it('reads the clock when no time is given, and is empty for an unreadable value', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date(at + 5 * 60_000));

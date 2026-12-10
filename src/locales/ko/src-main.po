@@ -440,6 +440,7 @@ msgid "Command Terminal - {projectName}"
 msgstr "명령 터미널 - {projectName}"
 
 #: src/main/index.ts
+#: src/main/text-context-menu.ts
 #, fuzzy
 msgctxt "Action"
 msgid "Copy"
@@ -879,7 +880,7 @@ msgstr "페어링 핸드셰이크에서 응답을 보내는 중 실패했습니�
 msgid "Pairing token expired or already used"
 msgstr "페어링 토큰이 만료되었거나 이미 사용되었습니다"
 
-#: src/main/index.ts
+#: src/main/text-context-menu.ts
 #, fuzzy
 msgid "Paste"
 msgstr "붙여넣기"
@@ -944,6 +945,7 @@ msgid "Running agents are resuming."
 msgstr "실행 중인 에이전트를 재개하는 중입니다."
 
 #: src/main/index.ts
+#: src/main/text-context-menu.ts
 #, fuzzy
 msgid "Select All"
 msgstr "모두 선택"

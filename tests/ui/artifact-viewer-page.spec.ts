@@ -303,6 +303,58 @@ test.describe('Canvas viewer page', () => {
     await expect.poll(sends).toEqual([{ type: 'send' }, { type: 'send' }]);
   });
 
+  test('view only: a click and the keys go to the app, a drag pans, and nothing is marked', async ({ page }) => {
+    test.setTimeout(30_000);
+    // Shorter than the two boards, so there is somewhere to drag to.
+    await page.setViewportSize({ width: 600, height: 400 });
+    await openViewer(page);
+    await callViewer(page, 'setViewOnly', [true]);
+    await takeEvents(page);
+    const seen: ViewerEvent[] = [];
+    const settled = async () => {
+      seen.push(...(await takeEvents(page)).filter((event) => event.type !== 'view' && event.type !== 'moving'));
+      return seen;
+    };
+    const board = await page.locator('section.board').first().boundingBox();
+    if (!board) throw new Error('no board');
+    const spot = { x: board.x + board.width / 2, y: board.y + board.height / 2 };
+
+    await test.step('a drag moves the canvas and is no click', async () => {
+      const before = await currentView(page);
+      await page.mouse.move(spot.x, spot.y);
+      await page.mouse.down();
+      await page.mouse.move(spot.x, spot.y - 60, { steps: 4 });
+      await page.mouse.up();
+      await expect.poll(async () => (await currentView(page)).y).toBeLessThan(before.y);
+    });
+    await test.step('a click says only that, once no second click made it a double one', async () => {
+      await page.mouse.click(spot.x, spot.y);
+      await expect.poll(settled).toEqual([{ type: 'viewClick' }]);
+    });
+    await test.step('the keys reach the app, and Enter sends nothing', async () => {
+      seen.length = 0;
+      for (const key of ['ArrowLeft', 'ArrowRight', 'Enter', 'Escape']) await page.keyboard.press(key);
+      await expect.poll(settled).toEqual(['left', 'right', 'enter', 'escape'].map((key) => ({ type: 'viewKey', key })));
+    });
+  });
+
+  test('a version change keeps the one before on screen until the next one has loaded', async ({ page }) => {
+    test.setTimeout(30_000);
+    await openViewer(page);
+    let release = () => {};
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    await page.route((url) => isArtifactHost(url) && url.pathname.includes('/v2/') && url.pathname.endsWith('.html'), async (route) => {
+      await held;
+      await route.fulfill({ status: 200, contentType: CONTENT_TYPES['.html'], body: BOARD_HTML });
+    });
+    const leaving = page.locator('section.board[data-leaving]');
+    await showVersion(page, { version: 2, kind: 'canvas' });
+    expect(await leaving.count()).toBe(2);
+    release();
+    await expect(leaving).toHaveCount(0);
+    await expect(page.locator('section.board')).toHaveCount(2);
+  });
+
   test('a mark past its board\'s edge shows whole, over the next board', async ({ page }) => {
     test.setTimeout(30_000);
     await openViewer(page);

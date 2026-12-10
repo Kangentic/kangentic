@@ -14,6 +14,8 @@ interface ArtifactNotesPanelProps {
   notes: readonly ArtifactViewNote[];
   /** The version on screen. */
   shown: ViewerVersionRef;
+  /** The version on screen is not the newest, so the field says what a message is about. */
+  older: boolean;
   text: string;
   onText: (text: string) => void;
   /** A send is on its way to the agent. The field takes the next message meanwhile. */
@@ -33,7 +35,7 @@ interface ArtifactNotesPanelProps {
  * Four rows show, then the list scrolls, newest at the bottom. A row's click
  * moves the canvas to its mark.
  */
-export function ArtifactNotesPanel({ artifactName, agentName, notes, shown, text, onText, sending, sendable, onRemove, onGlide, onSend }: ArtifactNotesPanelProps) {
+export function ArtifactNotesPanel({ artifactName, agentName, notes, shown, older, text, onText, sending, sendable, onRemove, onGlide, onSend }: ArtifactNotesPanelProps) {
   const { t } = useLingui();
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const listRef = useRef<HTMLOListElement | null>(null);
@@ -57,10 +59,11 @@ export function ArtifactNotesPanel({ artifactName, agentName, notes, shown, text
     if (!event.repeat) onSend();
   };
 
+  const about = !older ? artifactName : shown === 'original' ? t`Original` : `v${shown}`;
   const placeholder = noteCount > 0
     ? t`Add a message, or just send the notes`
     : sending ? (agentName ? t`Sending to ${agentName}` : t`Sending to the agent`)
-    : agentName ? t`Message ${agentName} about ${artifactName}` : t`Message the agent about ${artifactName}`;
+    : agentName ? t`Message ${agentName} about ${about}` : t`Message the agent about ${about}`;
   return (
     <div className="pointer-events-auto min-w-0 rounded-[20px] border border-edge-input bg-surface-raised shadow-lg" data-testid="artifact-notes">
       {noteCount > 0 && (

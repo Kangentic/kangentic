@@ -4,6 +4,7 @@ import type { ConfigManager } from '../config/config-manager';
 import { applyDevTaskbarIdentity, resolveBackgroundColor, resolveIconPath, resolveRendererIndexPath, resolvePopOutBounds, savePopOutBounds } from '../window-utils';
 import { POP_OUT_SURFACES, POPOUT_ARG_PREFIX, POPOUT_WARM_ARG_PREFIX, popOutInstanceKey, resolveSurfaceTitle } from '../../shared/pop-out/pop-out';
 import { translateText } from '../i18n/main-i18n';
+import { showTextContextMenu } from '../text-context-menu';
 import type { PopOutAdoption, PopOutChangesFileParams, PopOutDescriptor, PopOutKind, PopOutParams, PopOutProjectParams, PopOutTaskParams } from '../../shared/pop-out/pop-out';
 import { cascadePopOutPosition } from './cascade';
 import { choosePopOutPlacement } from './placement';
@@ -651,6 +652,7 @@ export class PopOutWindowManager {
     // Mirrors createWindow() in index.ts: a window's console output reaches the
     // log file only through this.
     mirrorRendererConsole(win.webContents);
+    win.webContents.on('context-menu', (_event, params) => showTextContextMenu(win.webContents, params));
 
     // Windows/Linux taskbar icon: the constructor `icon:` option alone is not always
     // sufficient (createWindow() in index.ts sets it explicitly for the same reason).

@@ -25,6 +25,7 @@ import { agentRegistry } from '../../agent/agent-registry';
 import { remoteGitRunnerFor } from '../../git/remote-git';
 import { buildEditMessage, buildNotesMessage } from './artifact-messages';
 import { closeArtifactBuild } from './artifact-builds';
+import { createChokepointReporter } from '../../analytics/handled-report';
 import type { LocalArtifactStore } from './local-artifact-store';
 
 const MAX_NOTES = 50;
@@ -102,6 +103,32 @@ function messageFor(input: ArtifactSendInput, artifact: LocalArtifact, capturePa
   return buildNotesMessage(artifact, input.version, input.notes, capturePath);
 }
 
+const artifactPromptReporter = createChokepointReporter('local_artifacts');
+
+/**
+ * Deliver with the notes kept as the next version's prompt, which the Timeline shows. They are
+ * written first, since an agent may save before the send returns, and taken back when it fails.
+ * A prompt that could not be written never stops the send: the version then says "No prompt".
+ */
+async function keepingPrompt(scope: ArtifactDeliveryScope, input: ArtifactSendInput & { artifactId: string }, deliver: () => Promise<void>): Promise<void> {
+  const notes = input.notes.map((note) => note.text.trim());
+  const keep = async (work: () => Promise<void>): Promise<void> => {
+    if (notes.length === 0) return;
+    try {
+      await work();
+    } catch (error) {
+      artifactPromptReporter.report(error, { tags: { stage: 'prompt' } });
+    }
+  };
+  await keep(() => scope.store.addPendingPrompt(scope.taskId, input.artifactId, notes));
+  try {
+    await deliver();
+  } catch (caught) {
+    await keep(() => scope.store.dropPendingPrompt(scope.taskId, input.artifactId, notes));
+    throw caught;
+  }
+}
+
 /** The last delivery asked for, per project and task. */
 const lastDelivery = new Map<string, Promise<unknown>>();
 
@@ -147,10 +174,13 @@ async function deliverArtifactMessage(context: IpcContext, scope: ArtifactDelive
       .listHeldForTask(scope.taskId)
       .some((held) => held.message === message);
     if (alreadyHeld) return { outcome: 'held', sessionId: null };
-    const outcome = holdTaskMessage(context, { projectId: scope.projectId, taskId: scope.taskId, message });
-    if (outcome.status === 'refused') throw new RefusalError(outcome.error);
+    await keepingPrompt(scope, input, async () => {
+      const outcome = holdTaskMessage(context, { projectId: scope.projectId, taskId: scope.taskId, message });
+      if (outcome.status === 'refused') throw new RefusalError(outcome.error);
+    });
     return { outcome: 'held', sessionId: null };
   }
+  const session = sessionId;
 
   const isRemoteProject = remoteGitRunnerFor(scope.projectPath) !== null;
   const capture = input.capturePngBase64 && !isRemoteProject
@@ -161,13 +191,13 @@ async function deliverArtifactMessage(context: IpcContext, scope: ArtifactDelive
   const adapter = agentName ? agentRegistry.get(agentName) : undefined;
   const verifier = adapter?.getSubmissionVerifier?.('paste') ?? undefined;
   try {
-    await context.terminalSubmit.submitContent(sessionId, payload, {
+    await keepingPrompt(scope, input, () => context.terminalSubmit.submitContent(session, payload, {
       bracketed: true,
       source: 'artifact-notes',
       // A person's own notes on an artifact they are looking at. An Edit with none is Kangentic's text.
       ...(input.notes.length > 0 ? { origin: 'person' as const } : {}),
       verifier,
-    });
+    }));
   } catch (caught) {
     if (capture) {
       // report-ok: removing an unread capture file; a miss leaves one file the session's cleanup removes

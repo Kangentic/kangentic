@@ -945,6 +945,102 @@ test.describe('Artifacts view', () => {
     });
   });
 
+  test('the Timeline: the keys step through versions, Escape goes back, Enter and the canvas keep, and a new save waits', async () => {
+    test.setTimeout(60_000);
+    const [pricing] = LOCAL_ARTIFACTS['task-art'];
+    const page = await openTaskWindow({
+      'task-art': [{
+        ...pricing,
+        original: { kind: 'image', file: 'sketch.png', bytes: 10, savedAt: '2026-11-30T10:00:00.000Z' },
+        versions: pricing.versions.map((version) => ({
+          ...version,
+          ...(version.number === 2 ? { prompt: ['Make the header blue'] } : {}),
+          ...(version.number === 3 ? { prompt: ['Larger type', 'Drop the third plan'] } : {}),
+        })),
+      }],
+    });
+    await page.getByTestId('artifacts-view-toggle').click();
+    await page.getByTestId('artifacts-view-card').first().click();
+    await stubViewer(page);
+    const chip = page.getByTestId('artifact-version-chip');
+    const field = page.getByTestId('artifact-notes-input');
+    const toggle = page.getByTestId('artifacts-view-timeline');
+    const panel = page.getByTestId('artifact-timeline');
+    const cards = page.getByTestId('artifact-timeline-card');
+    const chosen = page.locator('[data-testid="artifact-timeline-card"][aria-pressed="true"]');
+    const prompt = page.getByTestId('artifact-timeline-prompt-text');
+    const taskWindow = page.getByTestId('task-detail-dialog');
+    await field.fill('Half a thought');
+
+    await test.step('it opens on the version on the canvas, in the message field\'s place', async () => {
+      await toggle.click();
+      await expect(panel).toBeVisible();
+      await expect(field).toBeHidden();
+      await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+      await expect(cards).toHaveCount(4);
+      await expect(chosen).toContainText('v3');
+      await expect(prompt).toHaveText('Larger type Drop the third plan');
+    });
+
+    await test.step('Left steps back to the Original, and the canvas follows', async () => {
+      await page.keyboard.press('ArrowLeft');
+      await expect(chosen).toContainText('v2');
+      await expect(prompt).toHaveText('Make the header blue');
+      await expect(chip).toHaveText('v2');
+      await page.keyboard.press('ArrowLeft');
+      await expect(prompt).toHaveText('No prompt');
+      await page.keyboard.press('ArrowLeft');
+      await page.keyboard.press('ArrowLeft');
+      await expect(chosen).toContainText('Original');
+      await expect(prompt).toHaveText('Added from sketch.png');
+    });
+
+    await test.step('Escape closes an open prompt first, then goes back to the version it started on', async () => {
+      await page.getByTestId('artifact-timeline-prompt-toggle').click();
+      for (let step = 0; step < 3; step += 1) await page.keyboard.press('ArrowRight');
+      await expect(prompt.getByRole('listitem')).toHaveCount(2);
+      await cards.filter({ hasText: 'v1' }).click();
+      await expect(chip).toHaveText('v1');
+      await page.keyboard.press('Escape');
+      await expect(prompt).toHaveText('No prompt');
+      await expect(panel).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(panel).toHaveCount(0);
+      await expect(chip).toHaveText('v3');
+      await expect(taskWindow).toBeVisible();
+      await expect(field).toHaveValue('Half a thought');
+    });
+
+    await test.step('Enter keeps the version and sends nothing, and the field names the older version', async () => {
+      await toggle.click();
+      await cards.filter({ hasText: 'v1' }).click();
+      await page.keyboard.press('Enter');
+      await expect(panel).toHaveCount(0);
+      await expect(chip).toHaveText('v1');
+      await expect(field).toHaveValue('Half a thought');
+      await expect(field).toHaveAttribute('placeholder', 'Message Claude about v1');
+    });
+
+    await test.step('a version that arrives joins the end and moves nothing, and a click on the canvas keeps', async () => {
+      await toggle.click();
+      await page.evaluate(() => {
+        const api = window.electronAPI.localArtifacts;
+        const readList = api.list.bind(api);
+        api.list = async (taskId, projectId) => (await readList(taskId, projectId)).map((artifact) => ({
+          ...artifact,
+          versions: [...artifact.versions, { number: 4, savedAt: '2026-12-05T10:00:00.000Z', bytes: 512 }],
+          nextVersion: 5,
+        }));
+        return api.deleteVersion('task-art', 'art-pricing', 3, 'proj-artifacts-view');
+      });
+      await expect(cards.last()).toContainText('v4');
+      await expect(chosen).toContainText('v1');
+      await page.evaluate(() => (window as unknown as ViewerStubWindow).__pushViewerEvent({ type: 'viewClick' }));
+      await expect(panel).toHaveCount(0);
+      await expect(chip).toHaveText('v1');
+    });
+  });
+
   test('a To Do task opens its artifacts over the edit form, and the form keeps what was typed', async () => {
     test.setTimeout(30_000);
     const page = await bootBoard({});

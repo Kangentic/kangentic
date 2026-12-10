@@ -57,6 +57,13 @@ describe('buildNotesMessage', () => {
     expect(message.trimEnd().endsWith('</artifact>')).toBe(true);
   });
 
+  it('says which files to start from when the notes are on an older version', () => {
+    const savedAt = '2026-12-08T00:00:00.000Z';
+    const three = artifact({ versions: [1, 2, 3].map((number) => ({ number, savedAt, bytes: 10 })), nextVersion: 4 });
+    expect(buildNotesMessage(three, 2, [note()], null)).toContain('Start from the files of v2, not v3.');
+    expect(buildNotesMessage(three, 3, [note()], null)).not.toContain('Start from');
+  });
+
   it('escapes a name that would break the tag', () => {
     expect(buildNotesMessage(artifact({ name: 'A "quoted" <b>' }), 'original', [note()], null))
       .toContain('name="A &quot;quoted&quot; &lt;b&gt;"');

@@ -4,6 +4,7 @@
  * each goes (`artifact-delivery.ts`).
  */
 
+import { latestVersion } from '../../../shared/artifacts/local-artifacts';
 import type { ArtifactNoteInput, LocalArtifact } from '../../../shared/types';
 
 /** The MCP tools the messages name, spelled once. */
@@ -43,6 +44,10 @@ export function buildNotesMessage(artifact: LocalArtifact, version: number | 'or
     `The owner left ${notes.length === 1 ? 'a note' : `${notes.length} notes`} on ${versionLabel(version)} of the local artifact "${artifact.name}".`,
     `Read it with ${READ_TOOL} if you need its files, make the changes, then save the result with ${SAVE_TOOL}, taskId "${artifact.taskId}" and artifactId "${artifact.id}", which makes it the next version. Every later save this turn replaces that version, so save as you go. ${STAYS_LOCAL}`,
   ];
+  const newest = latestVersion(artifact);
+  if (version !== null && newest !== null && version !== newest) {
+    lines.push(`Start from the files of ${versionLabel(version)}, not v${newest}. Your save still becomes the newest version.`);
+  }
   if (capturePath) lines.push(`The view with each note's numbered mark: @${capturePath}`);
   lines.push('', ...notes.map(formatNote), '</artifact>');
   return lines.join('\n');

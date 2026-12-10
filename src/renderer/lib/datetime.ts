@@ -36,12 +36,12 @@ function getDateTimeFormatter(options: Intl.DateTimeFormatOptions): Intl.DateTim
   return formatter;
 }
 
-function getRelativeFormatter(): Intl.RelativeTimeFormat {
+function getRelativeFormatter(style: Intl.RelativeTimeFormatStyle = 'long'): Intl.RelativeTimeFormat {
   const locale = getLocale();
-  const key = locale ?? '';
+  const key = `${locale ?? ''}|${style}`;
   let formatter = relativeFormatterCache.get(key);
   if (!formatter) {
-    formatter = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
+    formatter = new Intl.RelativeTimeFormat(locale, { numeric: 'auto', style });
     relativeFormatterCache.set(key, formatter);
   }
   return formatter;
@@ -213,14 +213,14 @@ const MINUTE_MS = 60 * 1000;
  * minutes ago", "2 hours ago", "yesterday". Whole units, rounded down, so a
  * label that ticks once a minute never runs ahead of the clock. Unlike
  * `formatRelativeTime` it never says "now" on its own, which after a link
- * reads as an instruction.
+ * reads as an instruction. `narrow` is "16m ago", for a place too small for the words.
  */
-export function formatTimeAgo(value: DateLike, now: number = Date.now()): string {
+export function formatTimeAgo(value: DateLike, now: number = Date.now(), style: 'long' | 'narrow' = 'long'): string {
   const date = toDate(value);
   if (!date) return '';
   const elapsedMs = now - date.getTime();
   if (elapsedMs < MINUTE_MS) return i18n._(msg`just now`);
-  const formatter = getRelativeFormatter();
+  const formatter = getRelativeFormatter(style);
   for (const { unit, unitMs } of RELATIVE_UNITS) {
     if (elapsedMs >= unitMs) return formatter.format(-Math.floor(elapsedMs / unitMs), unit);
   }

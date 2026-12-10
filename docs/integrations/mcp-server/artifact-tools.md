@@ -153,6 +153,11 @@ names the artifact id, the version and its folder where the agent runs, and the 
 write fails after the version is on disk, the save still answers success (a retry would make a
 second version), and the next list rewrites the index from disk.
 
+Notes sent from the Artifacts view are kept in `artifact.json` as `pendingPrompt` before they are
+delivered, and taken back when the delivery fails. The next new version takes them as its `prompt`,
+which the view's Timeline shows. A save that replaces a version leaves its prompt alone. Notes that
+could not be written never stop the send.
+
 A task's artifacts are removed when the task is deleted (from the board, in bulk, by an agent's
 `kangentic_delete_task`) and when it is sent back to the Backlog. A move to Done removes them only
 when Settings > Artifacts > When moved to Done says Delete (`artifacts.onDone`, default Keep). That

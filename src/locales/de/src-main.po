@@ -440,6 +440,7 @@ msgid "Command Terminal - {projectName}"
 msgstr "Befehlsterminal - {projectName}"
 
 #: src/main/index.ts
+#: src/main/text-context-menu.ts
 #, fuzzy
 msgctxt "Action"
 msgid "Copy"
@@ -879,7 +880,7 @@ msgstr "Kopplungs-Handshake beim Senden der Antwort fehlgeschlagen"
 msgid "Pairing token expired or already used"
 msgstr "Kopplungstoken abgelaufen oder bereits verwendet"
 
-#: src/main/index.ts
+#: src/main/text-context-menu.ts
 #, fuzzy
 msgid "Paste"
 msgstr "Einfügen"
@@ -944,6 +945,7 @@ msgid "Running agents are resuming."
 msgstr "Laufende Agents werden fortgesetzt."
 
 #: src/main/index.ts
+#: src/main/text-context-menu.ts
 #, fuzzy
 msgid "Select All"
 msgstr "Alles auswählen"
