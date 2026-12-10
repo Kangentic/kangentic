@@ -58,11 +58,16 @@ function countNewlines(buffer: Buffer): number {
 /**
  * Counts inserted lines for a single untracked file (and detects binary
  * content), reading at most LARGE_FILE_CAP_BYTES so neither the read nor the
- * scan is unbounded. Used both inline (small untracked sets) and inside the
+ * scan is unbounded. Anything that is not a regular file (a symlink to a
+ * socket, a FIFO) counts as no lines. Used both inline (small untracked sets) and inside the
  * line-count worker (large ones) - see diff-service.ts.
  */
 export async function countFileLines(absolutePath: string): Promise<LineCountResult> {
   const stats = await fs.promises.stat(absolutePath);
+  // git lists an untracked symlink whatever it points at, and stat follows it. Opening a
+  // socket fails (macOS answers an errno libuv has no name for), and opening a FIFO holds a
+  // libuv thread until something writes to it. COUNT_SCRIPT (remote/host-git.ts) skips both too.
+  if (!stats.isFile()) return { insertions: 0, binary: false, truncated: false };
   const truncated = stats.size > LARGE_FILE_CAP_BYTES;
   const readLength = truncated ? LARGE_FILE_CAP_BYTES : stats.size;
 

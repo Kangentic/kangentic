@@ -211,14 +211,16 @@ type RelayedCountFailure = Partial<Record<keyof LineCountHandledError, unknown>>
  * report (`LineCountHandledError`). The file still lists, with no lines. Only
  * the failure's class, errno and syscall crossed, and a type does not survive
  * the wire, so each is put on the error as it arrived and the shared send takes
- * it only in its fixed shape: a class name, an errno constant, a syscall word.
+ * it only in its fixed shape: a class name, an errno constant or number, a syscall
+ * word.
  * Anything else never becomes a tag.
  */
 function reportWorkerCountFailure(relay: RelayedCountFailure): void {
-  const { errorName, errorCode, syscall } = relay;
+  const { errorName, errorCode, errno, syscall } = relay;
   const error = new Error('The line-count worker could not count a file') as NodeJS.ErrnoException;
   if (typeof errorName === 'string') error.name = errorName;
   if (typeof errorCode === 'string') error.code = errorCode;
+  if (typeof errno === 'number') error.errno = errno;
   if (typeof syscall === 'string') error.syscall = syscall;
   gitWorktreeReporter.report(error, { tags: { stage: 'untracked_count_worker' } });
 }

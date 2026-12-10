@@ -35,6 +35,26 @@ export function errorCodeOf(error: unknown): string | undefined {
   return typeof code === 'string' && ERROR_CODE.test(code) ? code : undefined;
 }
 
+/**
+ * The system error number of an error whose `code` is no constant, else undefined.
+ * Node words a number libuv has no name for as `Unknown system error -102`, which
+ * `errorCodeOf` drops, so the number is all that names the failure.
+ */
+export function unnamedErrnoOf(error: unknown): number | undefined {
+  if (errorCodeOf(error) !== undefined) return undefined;
+  const errno = (error as { errno?: unknown } | null | undefined)?.errno;
+  return typeof errno === 'number' && Number.isSafeInteger(errno) ? errno : undefined;
+}
+
+/**
+ * What an `errno` tag says: the error's code constant, else its number (Sentry
+ * DESKTOP-79 had neither). For a tag only. Whether an error is reported at all, its
+ * fingerprint and its latch key all read `errorCodeOf`.
+ */
+export function errnoTagOf(error: unknown): string | undefined {
+  return errorCodeOf(error) ?? unnamedErrnoOf(error)?.toString();
+}
+
 /** The syscall of a Node system error (`open`, `rename`), else undefined. */
 export function syscallOf(error: unknown): string | undefined {
   const syscall = (error as { syscall?: unknown } | null | undefined)?.syscall;

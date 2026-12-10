@@ -4,7 +4,7 @@ import type { AgentAdapter } from '../agent/agent-adapter';
 import { fileStateOf } from '../agent/shared/confirmed-missing';
 import { hostPathForTarget, isSameCliPlace, placeOfRecord, type CliPlace, type SshCliPlace } from '../agent/shared/cli-target';
 import { isSamePath } from '../shared/paths';
-import type { ResumeEvidenceSummary, SessionRecord, SessionUsage } from '../../shared/types';
+import type { ResumeEvidenceSummary, ResumeTranscriptFacts, SessionRecord, SessionUsage } from '../../shared/types';
 import { sessionOutputPaths } from './session-paths';
 
 /**
@@ -225,7 +225,13 @@ export async function assessResumeConversationWithEvidence(params: ResumeConvers
   // the newest path any record kept. Read once, and the no-turns branch below
   // decides on this same read.
   const transcript = checkedTranscript ? await transcriptStateOf(checkedTranscript) : 'not_reported';
-  const evidence = summaryWith(transcript);
+  const evidence: ResumeEvidenceSummary = {
+    ...summaryWith(transcript),
+    // Nothing below reads these two. They are for the report of a resume that fails anyway.
+    ...(checkedTranscript && transcript === 'on_disk'
+      ? await transcriptFactsOf(adapter, { transcriptPath: checkedTranscript, cwd, place: newestPlace ?? null })
+      : {}),
+  };
   const withEvidence = (verdict: ResumeConversationVerdict): ResumeConversationAssessment => ({ verdict, evidence });
 
   const proofArgs = { agentSessionId, reportedPaths, cwd, place: newestPlace ?? null };
@@ -303,6 +309,24 @@ async function proveConversationGone(
   } catch (error) {
     console.warn(`[SESSION_LIFECYCLE] Conversation-gone probe failed for ${args.agentSessionId.slice(0, 8)}:`, error);
     return false;
+  }
+}
+
+/**
+ * What the adapter says of a transcript on disk, for the launch report alone (Sentry DESKTOP-7D).
+ * Nothing when it has no such method or it fails.
+ */
+async function transcriptFactsOf(
+  adapter: AgentAdapter,
+  params: Parameters<NonNullable<AgentAdapter['describeResumeTranscript']>>[0],
+): Promise<Pick<ResumeEvidenceSummary, 'transcriptFolder' | 'transcriptMessages'>> {
+  if (!adapter.describeResumeTranscript) return {};
+  try {
+    const facts: ResumeTranscriptFacts = await adapter.describeResumeTranscript(params);
+    return { transcriptFolder: facts.folder, transcriptMessages: facts.messages };
+  } catch {
+    // report-ok: two facts missing from a report that may never be sent. The verdict never reads them.
+    return {};
   }
 }
 

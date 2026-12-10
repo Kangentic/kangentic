@@ -615,6 +615,15 @@ function resolveModifiedSource(input: GitFileContentInput): FileSideSource {
   return { kind: 'disk', absolutePath: path.join(workingDirectory, input.filePath), relativePath: input.filePath };
 }
 
+/**
+ * Whether a path, or what a symlink there points at, is a regular file. git lists an
+ * untracked symlink whatever it points at, and reading one to a FIFO holds a libuv thread
+ * until something writes to it, so nothing else is opened. Rejects for a path that is gone.
+ */
+async function isRegularFile(absolutePath: string): Promise<boolean> {
+  return (await fs.promises.stat(absolutePath)).isFile();
+}
+
 /** Where a side lives. The original side can need git to say (a merge base, a parent commit), so it may be async. */
 type SideSourceResolver = () => FileSideSource | Promise<FileSideSource>;
 
@@ -630,6 +639,7 @@ async function readSideAsText(git: GitClient, remote: RemoteGitRunner | null, re
       const file = await remote.readWorkingFile(source.relativePath, REMOTE_TEXT_MAX_BYTES);
       return file.kind === 'bytes' ? file.bytes.toString('utf8') : '';
     }
+    if (!await isRegularFile(source.absolutePath)) return '';
     return await fs.promises.readFile(source.absolutePath, 'utf-8');
   } catch (error) {
     if (error instanceof RemoteGitUnavailableError) throw error;
@@ -694,6 +704,8 @@ async function readRevisionImage(gitDirectory: string, spec: string, knownFinger
 
 async function readWorkingTreeImage(absolutePath: string, knownFingerprint: string | undefined): Promise<GitImageSide> {
   const stats = await fs.promises.stat(absolutePath);
+  // A FIFO or a socket behind an image's name is never opened (`isRegularFile`).
+  if (!stats.isFile()) return { kind: 'unreadable' };
   const settledFingerprint = `file:${stats.size}:${stats.mtimeMs}`;
   // The comparison checks the window too, which only matters if the clock
   // stepped back since the caller's copy was read.

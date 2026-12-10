@@ -11,7 +11,7 @@
  */
 
 import { countLinesInFiles, firstOfEachFailure } from './count-lines';
-import { errorCodeOf, errorNameOf, syscallOf } from '../../../shared/error-reporting/handled-error-copy';
+import { errorCodeOf, errorNameOf, syscallOf, unnamedErrnoOf } from '../../../shared/error-reporting/handled-error-copy';
 
 interface CountMessage {
   type: 'count';
@@ -45,6 +45,8 @@ export interface LineCountHandledError {
   type: 'handledError';
   errorName: string;
   errorCode?: string;
+  /** The errno's number, for one with no constant to send as `errorCode`. */
+  errno?: number;
   syscall?: string;
 }
 
@@ -59,6 +61,8 @@ const relayUncountedFile = firstOfEachFailure((error) => {
   const relay: LineCountHandledError = { type: 'handledError', errorName: errorNameOf(error) };
   const errorCode = errorCodeOf(error);
   if (errorCode) relay.errorCode = errorCode;
+  const errno = unnamedErrnoOf(error);
+  if (errno !== undefined) relay.errno = errno;
   const syscall = syscallOf(error);
   if (syscall) relay.syscall = syscall;
   post(relay);

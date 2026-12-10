@@ -64,7 +64,7 @@ import { nextEventLoopTurn, trackCallsInFlight, trackOpenFileHandles } from './h
  *  src/main/git/line-count/count-lines.ts) with a single in-memory buffer, so
  *  an untracked-file test can simulate its content without touching disk. */
 function mockUntrackedFileContent(content: Buffer): void {
-  vi.mocked(fs.promises.stat).mockResolvedValue({ size: content.length } as never);
+  vi.mocked(fs.promises.stat).mockResolvedValue({ size: content.length, isFile: () => true } as never);
   vi.mocked(fs.promises.open).mockResolvedValue({
     read: vi.fn(async (buffer: Buffer, offset: number, length: number, position: number) => {
       content.copy(buffer, offset, position, position + length);
@@ -121,6 +121,8 @@ describe('DiffService', () => {
     mockGit.raw.mockResolvedValue('abc123\n');
     // Default git status mock - returns no untracked files
     mockGit.status.mockResolvedValue({ not_added: [] });
+    // Default: a path on disk is a regular file. A case that cares about its size or that it is gone says so.
+    vi.mocked(fs.promises.stat).mockResolvedValue({ size: 0, isFile: () => true } as never);
   });
 
   describe('getDiffFiles', () => {
@@ -532,7 +534,7 @@ describe('DiffService', () => {
         mockGit.status.mockResolvedValue({ not_added: untrackedPaths });
         // Far past the offload threshold in total, so the counts come from the
         // worker client's mock and the test reads no file.
-        vi.mocked(fs.promises.stat).mockResolvedValue({ size: 1024 } as never);
+        vi.mocked(fs.promises.stat).mockResolvedValue({ size: 1024, isFile: () => true } as never);
         mockCountFiles.mockImplementation(async (absolutePaths: string[]) =>
           absolutePaths.map(() => ({ insertions: 2, binary: false })));
 
@@ -554,7 +556,7 @@ describe('DiffService', () => {
         mockGit.diff.mockResolvedValue('');
         mockGit.status.mockResolvedValue({ not_added: untrackedPaths });
         const content = Buffer.from('line1\nline2\n');
-        vi.mocked(fs.promises.stat).mockResolvedValue({ size: content.length } as never);
+        vi.mocked(fs.promises.stat).mockResolvedValue({ size: content.length, isFile: () => true } as never);
         const handles = trackOpenFileHandles(content);
         vi.mocked(fs.promises.open).mockImplementation(handles.open as never);
 
@@ -579,7 +581,7 @@ describe('DiffService', () => {
         const fileIndexOf = (filePath: unknown): number => untrackedPaths.findIndex((candidate) => String(filePath).replace(/\\/g, '/').endsWith(candidate));
         const contentOf = (fileIndex: number): Buffer => Buffer.from('x\n'.repeat(fileIndex + 1));
         vi.mocked(fs.promises.stat).mockImplementation((async (filePath: unknown) => (
-          { size: contentOf(fileIndexOf(filePath)).length }
+          { size: contentOf(fileIndexOf(filePath)).length, isFile: () => true }
         )) as never);
         vi.mocked(fs.promises.open).mockImplementation((async (filePath: unknown) => {
           const fileIndex = fileIndexOf(filePath);
@@ -613,7 +615,7 @@ describe('DiffService', () => {
         mockGit.diff.mockResolvedValue('');
         mockGit.status.mockResolvedValue({ not_added: untrackedPaths });
         // 512 KiB each: the threshold (2 MiB) is passed by the fifth file counted.
-        const stats = trackCallsInFlight(() => ({ size: 512 * 1024 }));
+        const stats = trackCallsInFlight(() => ({ size: 512 * 1024, isFile: () => true }));
         vi.mocked(fs.promises.stat).mockImplementation(stats.call as never);
         mockCountFiles.mockImplementation(async (absolutePaths: string[]) =>
           absolutePaths.map(() => ({ insertions: 1, binary: false })));
@@ -640,7 +642,7 @@ describe('DiffService', () => {
         mockGit.diffSummary.mockResolvedValue(makeDiffSummary([]));
         mockGit.diff.mockResolvedValue('');
         mockGit.status.mockResolvedValue({ not_added: ['notes/unreadable.txt'] });
-        vi.mocked(fs.promises.stat).mockResolvedValue({ size: 12 } as never);
+        vi.mocked(fs.promises.stat).mockResolvedValue({ size: 12, isFile: () => true } as never);
         vi.mocked(fs.promises.open).mockRejectedValue(Object.assign(
           new Error("EMFILE: too many open files, open '/project/notes/unreadable.txt'"),
           { code: 'EMFILE', syscall: 'open' },
@@ -682,7 +684,7 @@ describe('DiffService', () => {
         mockGit.diff.mockResolvedValue('');
         mockGit.status.mockResolvedValue({ not_added: ['big-file.bin'] });
         // A single 3MB untracked file - aggregate (3MB) > the 2MB threshold.
-        vi.mocked(fs.promises.stat).mockResolvedValue({ size: 3 * 1024 * 1024 } as never);
+        vi.mocked(fs.promises.stat).mockResolvedValue({ size: 3 * 1024 * 1024, isFile: () => true } as never);
         const absolutePath = path.join('/project', 'big-file.bin');
         mockCountFiles.mockResolvedValue([{ insertions: 42, binary: false }]);
 
@@ -708,7 +710,7 @@ describe('DiffService', () => {
         mockGit.diff.mockResolvedValue('');
         mockGit.status.mockResolvedValue({ not_added: ['big-file.bin'] });
         // Force the offload branch (large reported size)...
-        vi.mocked(fs.promises.stat).mockResolvedValue({ size: 3 * 1024 * 1024 } as never);
+        vi.mocked(fs.promises.stat).mockResolvedValue({ size: 3 * 1024 * 1024, isFile: () => true } as never);
         // ...but the worker is unavailable (not spawned / crashed / timed out).
         mockCountFiles.mockResolvedValue(null);
         // The inline countFileLines fallback reads via fs.promises.open/read;
@@ -743,7 +745,7 @@ describe('DiffService', () => {
         mockGit.diff.mockResolvedValue('');
         mockGit.status.mockResolvedValue({ not_added: ['src/big-one.bin', 'assets/big-two.bin'] });
         // 2 files * 1.5MB = 3MB aggregate, over the 2MB threshold.
-        vi.mocked(fs.promises.stat).mockResolvedValue({ size: 1.5 * 1024 * 1024 } as never);
+        vi.mocked(fs.promises.stat).mockResolvedValue({ size: 1.5 * 1024 * 1024, isFile: () => true } as never);
         // The worker's entries carry no path, so each file takes the entry at its own index.
         mockCountFiles.mockResolvedValue([
           { insertions: 10, binary: false },
@@ -948,6 +950,23 @@ describe('DiffService', () => {
 
       expect(result.original).toBe('original');
       expect(result.modified).toBe('');
+    });
+
+    // git lists an untracked symlink to a FIFO, and opening one holds a thread until something writes to it.
+    it('never opens a path that is not a regular file, and shows it empty', async () => {
+      vi.mocked(fs.promises.stat).mockResolvedValue({ size: 0, isFile: () => false } as never);
+      vi.mocked(fs.promises.readFile).mockResolvedValue('read anyway');
+
+      const result = await service.getFileContent({
+        projectPath: '/project',
+        worktreePath: '/project/.kangentic/worktrees/task',
+        baseBranch: 'main',
+        filePath: 'run/agent.pipe',
+        status: 'U',
+      });
+
+      expect(result.modified).toBe('');
+      expect(fs.promises.readFile).not.toHaveBeenCalled();
     });
 
     it('infers language from file extension', async () => {
@@ -1375,7 +1394,7 @@ describe('DiffService', () => {
     }
 
     function mockDiskFile(bytes: Buffer, mtimeMs: number = SETTLED_MTIME_MS): void {
-      vi.mocked(fs.promises.stat).mockResolvedValue({ size: bytes.length, mtimeMs } as never);
+      vi.mocked(fs.promises.stat).mockResolvedValue({ size: bytes.length, mtimeMs, isFile: () => true } as never);
       vi.mocked(fs.promises.readFile).mockResolvedValue(bytes as never);
     }
 
@@ -1592,7 +1611,7 @@ describe('DiffService', () => {
 
     it('a side over the 10 MB cap reports its size and is never read', async () => {
       mockReadGitObject.mockResolvedValue({ kind: 'too-large', objectId: 'big-blob', size: OVER_CAP } satisfies GitObjectRead);
-      vi.mocked(fs.promises.stat).mockResolvedValue({ size: OVER_CAP, mtimeMs: SETTLED_MTIME_MS } as never);
+      vi.mocked(fs.promises.stat).mockResolvedValue({ size: OVER_CAP, mtimeMs: SETTLED_MTIME_MS, isFile: () => true } as never);
 
       const result = await service.getImageContent({ ...baseInput, status: 'M' });
 
@@ -1606,7 +1625,7 @@ describe('DiffService', () => {
       // small buffer, so the test never allocates 10 MB. A `>=` in the cap
       // comparison would turn the side into `too-large` and skip the read.
       routeObjects({ 'abc123:img/a.png': PNG_BYTES });
-      vi.mocked(fs.promises.stat).mockResolvedValue({ size: IMAGE_PREVIEW_MAX_BYTES, mtimeMs: SETTLED_MTIME_MS } as never);
+      vi.mocked(fs.promises.stat).mockResolvedValue({ size: IMAGE_PREVIEW_MAX_BYTES, mtimeMs: SETTLED_MTIME_MS, isFile: () => true } as never);
       vi.mocked(fs.promises.readFile).mockResolvedValue(PNG_BYTES as never);
 
       const result = await service.getImageContent({ ...baseInput, status: 'M' });
@@ -1698,6 +1717,17 @@ describe('DiffService', () => {
         }
       },
     );
+
+    it('never opens a disk side that is not a regular file', async () => {
+      mockReadGitObject.mockResolvedValue({ kind: 'missing' } satisfies GitObjectRead);
+      vi.mocked(fs.promises.stat).mockResolvedValue({ size: 0, mtimeMs: SETTLED_MTIME_MS, isFile: () => false } as never);
+      vi.mocked(fs.promises.readFile).mockResolvedValue(PNG_BYTES as never);
+
+      const result = await service.getImageContent({ ...baseInput, status: 'U' });
+
+      expect(result.modified).toEqual({ kind: 'unreadable' });
+      expect(fs.promises.readFile).not.toHaveBeenCalled();
+    });
 
     it('a disk failure other than a missing path is logged', async () => {
       // The control for the case above: the same mocks, an error code that means the disk failed.

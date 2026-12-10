@@ -56,6 +56,7 @@ import { AGENT_START_CEILING_MS } from '../../src/main/pty/lifecycle/agent-outpu
 import { AgentUserSetupError } from '../../src/shared/error-reporting/user-configuration-error';
 import { cliVersionTag } from '../../src/main/agent/shared/cli-version-tag';
 import { AgentCliNotFoundError } from '../../src/main/agent/shared/agent-cli-not-found';
+import { wrapWorktreeSetupError } from '../../src/main/ipc/helpers/worktree-setup-error';
 import { WorktreeSetupScriptError } from '../../src/main/git/worktree-errors';
 import { AgentBatchShimUnresolvedError } from '../../src/main/pty/spawn/agent-start-refused';
 import { recordDetectedCliIdentity, resetDetectedCliIdentities } from '../../src/main/agent/shared/cli-identity';
@@ -411,6 +412,17 @@ describe('launchTagsOf', () => {
     expect(launchTagsOf(session({ resumeEvidence }), NOW)).not.toHaveProperty('resume_account');
   });
 
+  // DESKTOP-7D: a resume refused with its transcript on disk, and every tag saying it should have worked.
+  it('sends where the transcript is and whether it holds a message, only once the check read them', () => {
+    const resumeEvidence = { turns: 'yes', agentReport: 'none', transcript: 'on_disk', cwd: 'same' } as const;
+
+    expect(launchTagsOf(session({ resumeEvidence: { ...resumeEvidence, transcriptFolder: 'other', transcriptMessages: 'no' } }), NOW))
+      .toMatchObject({ resume_transcript: 'on_disk', resume_transcript_folder: 'other', resume_transcript_messages: 'no' });
+    const tags = launchTagsOf(session({ resumeEvidence }), NOW);
+    expect(tags).not.toHaveProperty('resume_transcript_folder');
+    expect(tags).not.toHaveProperty('resume_transcript_messages');
+  });
+
   it('sends no resume tags on a fresh session, or a resume with no evidence', () => {
     const resumeEvidence = { turns: 'no', agentReport: 'none', transcript: 'not_reported', cwd: 'unknown' } as const;
 
@@ -763,6 +775,9 @@ const SHIM_TAG_NAMES = [
   'shim_target_kind',
   'batch_shim_variable',
   'batch_shim_variable_name',
+  'batch_shim_arguments',
+  'batch_shim_starts',
+  'batch_shim_lines',
 ] as const;
 
 describe('reportSessionLaunchFailure', () => {
@@ -4641,12 +4656,26 @@ describe('reportPreflightFailure', () => {
       new WorktreeSetupScriptError('init script failed', { cause: Object.assign(new Error('init script failed'), fields) })
     );
 
-    it('names the exit code of a script that exited on its own', () => {
-      reportPreflightFailure({ ...scriptBase, error: scriptFailure({ exitCode: 1, timedOut: false }) });
+    // The 0.72.0 event answered it: script_exit=1, no signal, no timeout. The
+    // project's own script failed, which the card already shows its user.
+    it.each([
+      ['the script error', (failure: Error) => failure],
+      ['the wrapper a move throws', (failure: Error) => wrapWorktreeSetupError(failure)],
+    ])('sends nothing for a script that exited non-zero by itself, counts it, and spends no report: %s', (_label, wrap) => {
+      vi.mocked(trackEvent).mockClear();
+      reportPreflightFailure({ ...scriptBase, error: wrap(scriptFailure({ exitCode: 1, timedOut: false })) });
 
-      const eventTags = reportHandledError.mock.calls[0][1];
-      expect(eventTags).toMatchObject({ error_type: 'WorktreeSetupScriptError', script_exit: '1', timed_out: 'no' });
-      expect(eventTags).not.toHaveProperty('script_signal');
+      expect(reportHandledError).not.toHaveBeenCalled();
+      expect(trackEvent).toHaveBeenCalledExactlyOnceWith('spawn_failed', { agent: 'claude', reason: 'worktree_setup_script' });
+
+      reportPreflightFailure({ ...scriptBase, error: scriptFailure({ signal: 'SIGKILL', timedOut: false }) });
+      expect(reportHandledError).toHaveBeenCalledTimes(1);
+    });
+
+    it('still sends a script whose shell could not be started', () => {
+      reportPreflightFailure({ ...scriptBase, error: scriptFailure({ code: 'ENOENT' }) });
+
+      expect(reportHandledError.mock.calls[0][1]).toMatchObject({ error_type: 'WorktreeSetupScriptError', errno: 'ENOENT' });
     });
 
     it('names a script the timeout stopped', () => {
@@ -4692,6 +4721,23 @@ describe('reportPreflightFailure', () => {
     reportHandledError.mockClear();
     reportPreflightFailure({ ...base, cause: 'agent_start', error: new AgentBatchShimUnresolvedError({ gaveUp: 'node_path' }) });
     expect(reportHandledError.mock.calls[0][1]).toMatchObject({ batch_shim_refused_for: 'too_long' });
+  });
+
+  // Sentry DESKTOP-3Y on 0.72.0: `no_program_line` did not say what the launcher does instead.
+  it('names how a launcher with no program line passes its arguments, what it starts and how long it is', () => {
+    const detail = batchShimGiveUpDetailOf('C:\\tools\\codex.cmd', {
+      readFile: () => '@echo off\r\npowershell -File codex.ps1 %1 %2\r\n',
+      fileExists: () => true,
+    });
+    if (detail === null) throw new Error('the launcher should give up');
+    reportPreflightFailure({ ...base, cause: 'agent_start', error: new AgentBatchShimUnresolvedError(detail, 'cmd_operator') });
+    expect(reportHandledError.mock.calls[0][1]).toMatchObject({
+      batch_shim: 'unparsed',
+      batch_shim_shape: 'no_program_line',
+      batch_shim_arguments: 'numbered',
+      batch_shim_starts: 'powershell',
+      batch_shim_lines: '1-9',
+    });
   });
 
   // Sentry DESKTOP-3Y recurred as `unparsed`, which named no shape to support next.

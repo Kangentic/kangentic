@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import fs from 'node:fs';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { countFileLines, countLinesInFiles, firstOfEachFailure } from '../../src/main/git/line-count/count-lines';
@@ -80,7 +81,7 @@ describe('countFileLines', () => {
     const fullContent = Buffer.from('a\nb\nc');
     const shortReadBytes = 3;
 
-    const statSpy = vi.spyOn(fs.promises, 'stat').mockResolvedValue({ size: fullContent.length } as never);
+    const statSpy = vi.spyOn(fs.promises, 'stat').mockResolvedValue({ size: fullContent.length, isFile: () => true } as never);
     const readMock = vi.fn(async (buffer: Buffer, offset: number, length: number, position: number) => {
       // Simulate a short read: copy only `shortReadBytes`, regardless of the
       // full `length` requested, and report that truncated bytesRead. The
@@ -121,16 +122,18 @@ describe('countLinesInFiles', () => {
     // git lists an untracked nested repository as one folder entry, and a file
     // can go between git status and the read. Both are the state of the user's
     // own tree. Handed on, each would file an error report for every project
-    // that holds one. The folder reads differently per platform (an EISDIR on
-    // Linux and macOS, an empty read on Windows), and must count the same.
+    // that holds one. Neither is opened: what is not a regular file is never read.
     const textFile = path.join(directory, 'notes.txt');
     fs.writeFileSync(textFile, 'a\nb\n');
     const nestedFolder = path.join(directory, 'nested');
     fs.mkdirSync(nestedFolder);
     const deletedFile = path.join(directory, 'deleted.txt');
     const uncounted: unknown[] = [];
+    const openSpy = vi.spyOn(fs.promises, 'open');
 
     const counts = await countLinesInFiles([textFile, nestedFolder, deletedFile], (error) => uncounted.push(error));
+    const opened = openSpy.mock.calls.map(([filePath]) => filePath);
+    openSpy.mockRestore();
 
     expect(counts).toEqual([
       { insertions: 2, binary: false, truncated: false },
@@ -138,6 +141,32 @@ describe('countLinesInFiles', () => {
       { insertions: 0, binary: false, truncated: false },
     ]);
     expect(uncounted).toEqual([]);
+    expect(opened).toEqual([textFile]);
+  });
+
+  // Sentry DESKTOP-79 and DESKTOP-7A. git lists an untracked symlink whatever it points at,
+  // and opening the socket behind it fails: ENXIO on Linux, a number with no name on macOS.
+  // Windows has no unix socket files.
+  it.skipIf(process.platform === 'win32')('counts a symlink to a listening socket as no lines, and hands no failure to the caller', async () => {
+    const socketPath = path.join(directory, 's');
+    const server = net.createServer();
+    await new Promise<void>((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(socketPath, resolve);
+    });
+    try {
+      const link = path.join(directory, 'link');
+      fs.symlinkSync(socketPath, link);
+      const uncounted: unknown[] = [];
+
+      const counts = await countLinesInFiles([link, socketPath], (error) => uncounted.push(error));
+
+      const noLines = { insertions: 0, binary: false, truncated: false };
+      expect(counts).toEqual([noLines, noLines]);
+      expect(uncounted).toEqual([]);
+    } finally {
+      await new Promise<void>((resolve) => { server.close(() => resolve()); });
+    }
   });
 
   it('hands the caller a failure that is not a missing path, and still counts the rest', async () => {

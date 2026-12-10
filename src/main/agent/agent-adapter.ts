@@ -6,6 +6,7 @@ import type { AgentAccountSupport } from '../accounts/account-support';
 import type { ResolvedAccount } from '../accounts/account-service';
 import type {
   AgentCallUsage,
+  ResumeTranscriptFacts,
   SessionRecord,
   AgentPermissionEntry,
   PermissionMode,
@@ -1259,6 +1260,24 @@ export interface AgentAdapter {
     reportedHostPaths: ReadonlyArray<string>;
     place: SshCliPlace;
   }): Promise<boolean>;
+
+  /**
+   * Optional: two facts about a transcript the agent reported, for the launch
+   * report of a resume that fails with that file on disk (Sentry DESKTOP-7D):
+   * whether it is in the folder the CLI's own resume from `cwd` reads, and
+   * whether it holds any message. Anything not certain is `unknown`.
+   *
+   * For the report only. Neither may decide whether to resume: the folder is
+   * one Kangentic computes, and a computed path that discarded real
+   * conversations is what got the `canResumeSession` guard reverted (#255).
+   * `transcriptPath` is the path as this computer opens it. Never asked for a
+   * conversation on an SSH host.
+   */
+  describeResumeTranscript?(params: {
+    transcriptPath: string;
+    cwd: string;
+    place: CliPlace | null;
+  }): Promise<ResumeTranscriptFacts>;
 
   /**
    * Optional: parse the agent's native session history into agent-agnostic

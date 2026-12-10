@@ -121,7 +121,9 @@ const BATCH_SHIM_REFUSALS: Readonly<Record<BatchShimRefusedFor, { reason: StartB
  * could not be carried into the direct start, `shimVariable` and
  * `shimVariableName` (the `batch_shim_variable` and `batch_shim_variable_name`
  * tags) say its shape and whether it sets `PATH`, never its name or value
- * (DESKTOP-3Y again, on 0.66.0).
+ * (DESKTOP-3Y again, on 0.66.0). A launcher that never writes `%*` adds how it
+ * passes its arguments, what it starts and how long it is, which `shimDetail()`
+ * carries (DESKTOP-3Y again, on 0.72.0).
  */
 export class AgentBatchShimUnresolvedError extends AgentStartRefusedError {
   readonly reason: StartBlockedReason;

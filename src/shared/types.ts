@@ -9490,6 +9490,13 @@ export interface SessionIdHookLoadEvidenceOptions {
  * - `cwd`: whether the spawn runs in the cwd the conversation last ran in.
  * - `account`: whether the spawn runs on the account the conversation was written on
  *   (`resumeAccountMatch`), added by the chokepoint once the account is resolved.
+ * - `transcriptFolder`: for a transcript on disk, whether it is in the folder the CLI's own resume
+ *   reads for the spawn's cwd (`ResumeTranscriptFacts`).
+ * - `transcriptMessages`: for a transcript on disk, whether it holds any message.
+ *
+ * The last two are absent for a transcript that is not on disk or is on an SSH host, and for an
+ * agent whose adapter reads neither. Sentry DESKTOP-7D was a resume refused with its transcript on
+ * disk, which nothing else here could explain. They are for the report and decide nothing.
  */
 export interface ResumeEvidenceSummary {
   turns: 'yes' | 'no';
@@ -9497,6 +9504,14 @@ export interface ResumeEvidenceSummary {
   transcript: 'on_disk' | 'missing' | 'not_reported' | 'unknown';
   cwd: 'same' | 'moved' | 'unknown';
   account?: ResumeAccountMatch;
+  transcriptFolder?: ResumeTranscriptFacts['folder'];
+  transcriptMessages?: ResumeTranscriptFacts['messages'];
+}
+
+/** What an adapter says of a transcript on disk, for a resume's report (`AgentAdapter.describeResumeTranscript`). */
+export interface ResumeTranscriptFacts {
+  folder: 'cwd' | 'other' | 'unknown';
+  messages: 'yes' | 'no' | 'unknown';
 }
 
 /** Whether a resume runs on the account its conversation was written on (`resumeAccountMatch`). */
