@@ -117,7 +117,7 @@ async function openTaskWindow(withArtifacts: boolean | Record<string, unknown>, 
   return page;
 }
 
-interface ViewerStub { setLiveCalls: number; shows: number; resets: number; focuses: number; glides: string[] }
+interface ViewerStub { setLiveCalls: number; shows: number; resets: number; fits: number; focuses: number; glides: string[] }
 type ViewerStubWindow = Window & { __viewerStub: ViewerStub; __pushViewerEvent: (event: unknown) => void; __mockArtifactPick: unknown };
 
 /** The mock has no viewer page: stand in for its commands, its event queue, and where its marks are. */
@@ -125,7 +125,7 @@ async function stubViewer(page: Page): Promise<void> {
   await page.getByTestId('artifact-viewer-webview').waitFor({ state: 'attached' });
   await page.evaluate(() => {
     const element = document.querySelector('[data-testid="artifact-viewer-webview"]') as HTMLElement & { executeJavaScript: (code: string) => Promise<unknown>; getWebContentsId: () => number };
-    const state = { queued: [] as unknown[], waiter: null as ((events: unknown[]) => void) | null, setLiveCalls: 0, shows: 0, resets: 0, focuses: 0, glides: [] as string[], marks: [] as { number: number; pending?: boolean }[] };
+    const state = { queued: [] as unknown[], waiter: null as ((events: unknown[]) => void) | null, setLiveCalls: 0, shows: 0, resets: 0, fits: 0, focuses: 0, glides: [] as string[], marks: [] as { number: number; pending?: boolean }[] };
     const host = window as unknown as { __viewerStub: typeof state; __pushViewerEvent: (event: unknown) => void };
     host.__viewerStub = state;
     host.__pushViewerEvent = (event) => {
@@ -143,7 +143,14 @@ async function stubViewer(page: Page): Promise<void> {
         return Promise.resolve({ ok: true });
       }
       if (code.includes('.setLive(null)')) state.setLiveCalls += 1;
-      if (code.includes('.reset()')) state.resets += 1;
+      if (code.includes('.reset()')) {
+        state.resets += 1;
+        return Promise.resolve({ x: 0, y: 0, zoom: 1 });
+      }
+      if (code.includes('.fit()')) {
+        state.fits += 1;
+        return Promise.resolve({ x: 0, y: 0, zoom: 0.8, fitted: true });
+      }
       if (code.includes('.glideTo(')) state.glides.push(code);
       const marks = /\.setMarks\((.*)\)$/s.exec(code);
       if (marks) state.marks = JSON.parse(marks[1]) as typeof state.marks;
@@ -534,16 +541,36 @@ test.describe('Artifacts view', () => {
       await expect(notes.nth(0)).toContainText('Drop the fourth plan');
     });
 
-    await test.step('the zoom shows where the canvas is, and Reset puts it back', async () => {
-      const reset = page.getByTestId('artifact-zoom-reset');
-      await expect(page.getByTestId('artifact-zoom-percent')).toHaveText('100%');
-      await expect(reset).toHaveCount(0);
+    await test.step('the zoom control: the percentage goes to 100%, and Fit view stays lit until a drag or a second click', async () => {
+      const percent = page.getByTestId('artifact-zoom-value');
+      const fitView = page.getByTestId('artifact-fit-view');
+      const size = async () => {
+        const box = await page.getByTestId('artifact-zoom').boundingBox();
+        return [box?.x, box?.width];
+      };
+      const atFull = await size();
+      await expect(percent).toHaveText('100%');
       await push({ type: 'view', x: 0, y: 0, zoom: 1.4 });
-      await expect(page.getByTestId('artifact-zoom-percent')).toHaveText('140%');
-      await reset.click();
-      await expect.poll(() => page.evaluate(() => (window as unknown as ViewerStubWindow).__viewerStub.resets)).toBe(1);
-      await push({ type: 'view', x: 0, y: 0, zoom: 1 });
-      await expect(reset).toHaveCount(0);
+      await expect(percent).toHaveText('140%');
+      expect(await size()).toEqual(atFull);
+      await page.getByTestId('artifact-zoom-percent').click();
+      await expect(percent).toHaveText('100%');
+
+      await fitView.click();
+      await expect(percent).toHaveText('80%');
+      await expect(fitView).toHaveAttribute('aria-pressed', 'true');
+      expect(await size()).toEqual(atFull);
+      await push({ type: 'view', x: 0, y: 40, zoom: 0.8 });
+      await expect(fitView).toHaveAttribute('aria-pressed', 'false');
+      await push({ type: 'view', x: 0, y: 0, zoom: 0.8, fitted: true });
+      await expect(fitView).toHaveAttribute('aria-pressed', 'true');
+      await fitView.click();
+      await expect(percent).toHaveText('100%');
+      await expect(fitView).toHaveAttribute('aria-pressed', 'false');
+      expect(await page.evaluate(() => {
+        const { resets, fits } = (window as unknown as ViewerStubWindow).__viewerStub;
+        return { resets, fits };
+      })).toEqual({ resets: 2, fits: 1 });
     });
 
     await test.step('the draft is still there after the overview and back', async () => {

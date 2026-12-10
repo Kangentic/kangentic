@@ -1084,6 +1084,8 @@ export interface ArtifactsPlace {
   x: number;
   y: number;
   zoom: number;
+  /** Fit view was on, so the canvas reopens fitted. */
+  fitted?: boolean;
 }
 
 /** A local artifact was saved or deleted. `version` is the one saved, or null for a change that saved none. */

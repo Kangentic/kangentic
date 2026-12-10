@@ -15,6 +15,7 @@ import {
   acceptBoardHeight,
   boardTops,
   clampPan,
+  fitView,
   headerScale,
   insetsAtZoom,
   initialView,
@@ -105,6 +106,63 @@ describe('clampPan', () => {
     expect(clampPan({ x: 0, y: 999, zoom: 1 }, 500, 1000, 800, 400, insets).y).toBe(30);
     expect(clampPan({ x: 0, y: -5000, zoom: 1 }, 500, 1000, 800, 400, insets).y).toBe(400 - 50 - 1000);
     expect(initialView([500], 800, 30).y).toBe(30);
+  });
+});
+
+describe('fitView', () => {
+  const insets = { top: 28, bottom: 56 };
+  const home = { x: 0, y: 28, zoom: 1 };
+  /** Where the boards sit on screen: the first one's header down to the last one's frame. */
+  const onScreen = (view: { x: number; y: number; zoom: number }, contentWidth: number, contentHeight: number) => {
+    const frameTop = view.y + (CANVAS_PADDING + BOARD_HEADER_HEIGHT) * view.zoom;
+    return {
+      left: view.x + CANVAS_PADDING * view.zoom,
+      right: view.x + (contentWidth - CANVAS_PADDING) * view.zoom,
+      // The header's row and the 8 under it.
+      top: frameTop - 8 * view.zoom - 28 * headerScale(view.zoom) * view.zoom,
+      bottom: view.y + (contentHeight - CANVAS_PADDING) * view.zoom,
+    };
+  };
+
+  it('shows every board between the controls, centered both ways, smaller or larger than 100%', () => {
+    for (const [contentWidth, contentHeight] of [[1700, 1100], [1300, 900], [600, 400]]) {
+      const fitted = fitView(home, contentWidth, contentHeight, 1200, 700, insets);
+      if (!fitted) throw new Error('nothing to fit');
+      const box = onScreen(fitted, contentWidth, contentHeight);
+      // The name pill ends 48 down and the message field starts 56 up.
+      expect(box.top).toBeGreaterThanOrEqual(51);
+      expect(box.bottom).toBeLessThanOrEqual(700 - 63);
+      expect(box.left).toBeGreaterThanOrEqual(23);
+      expect(Math.abs(box.left - (1200 - box.right))).toBeLessThanOrEqual(2);
+      expect(Math.abs((box.top - 52) - (700 - 64 - box.bottom))).toBeLessThanOrEqual(2);
+      // Whichever way is tighter is filled.
+      expect(Math.min(box.left - 24, box.top - 52)).toBeLessThanOrEqual(1);
+    }
+    expect(fitView(home, 600, 400, 1200, 700, insets)?.zoom).toBeGreaterThan(1);
+  });
+
+  it('fits only the width when the whole canvas would be under 50%, and keeps the place', () => {
+    // 1300 by 6000 in 1200 by 700: the whole of it would be about 10%.
+    const middle = { x: 0, y: -2650, zoom: 1 };
+    const fitted = fitView(middle, 1300, 6000, 1200, 700, insets);
+    if (!fitted) throw new Error('nothing to fit');
+    expect(fitted.zoom).toBeCloseTo((1200 - 48) / (1300 - CANVAS_PADDING * 2));
+    const atMiddle = (view: { y: number; zoom: number }) => (350 - view.y) / view.zoom;
+    expect(Math.abs(atMiddle(fitted) - atMiddle(middle))).toBeLessThan(2);
+    // Fitting it again moves nothing.
+    expect(fitView(fitted, 1300, 6000, 1200, 700, insets)).toEqual(fitted);
+  });
+
+  it('has nothing to fit while the content or the view has no size', () => {
+    expect(fitView(home, 0, 0, 1200, 700)).toBeNull();
+    expect(fitView(home, 600, 400, 0, 0)).toBeNull();
+  });
+
+  it('holds boards that fit where it centered them, until they no longer fit', () => {
+    // 500 by 300 fits an 800 by 400 view, so it rests where it was put, not at the top.
+    expect(clampPan({ x: 0, y: 0, zoom: 1 }, 500, 300, 800, 400, { top: 0, bottom: 0 }, 37).y).toBe(37);
+    // 1000 tall does not, and pans as usual.
+    expect(clampPan({ x: 0, y: -250, zoom: 1 }, 500, 1000, 800, 400, { top: 0, bottom: 0 }, 37).y).toBe(-250);
   });
 });
 

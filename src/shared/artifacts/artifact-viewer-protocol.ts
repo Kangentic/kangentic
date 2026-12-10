@@ -19,6 +19,8 @@ export interface ViewerViewState {
   x: number;
   y: number;
   zoom: number;
+  /** Fit view is on: the boards are fitted again whenever they or the view change size. */
+  fitted?: boolean;
 }
 
 /** Text the viewer draws, translated by the renderer. */
@@ -130,10 +132,10 @@ export type ViewerEvent =
   | { type: 'loaded'; version: ViewerVersionRef; kind: ViewerArtifactKind; boards: number }
   /** The mouse's back button was pressed over the canvas or a live board. */
   | { type: 'back' }
-  /** Ctrl+Enter (Cmd on a Mac) was pressed with the canvas focused: send every note. */
+  /** Enter, or Ctrl+Enter (Cmd on a Mac), was pressed with the canvas focused: send every note. */
   | { type: 'send' }
   | { type: 'failed'; version: ViewerVersionRef | null; reason: ViewerShowFailure; detail: string | null }
-  | { type: 'view'; x: number; y: number; zoom: number }
+  | { type: 'view'; x: number; y: number; zoom: number; fitted?: boolean }
   /** A pan, a zoom or a glide began. A `view` follows once it rests. */
   | { type: 'moving' }
   /** A note's mark was clicked. */
@@ -155,8 +157,12 @@ export interface ViewerCommands {
   next(): Promise<ViewerEvent[]>;
   getView(): ViewerViewState;
   setView(view: ViewerViewState): boolean;
-  /** Back to 100%, the column centered. */
-  reset(): void;
+  /** Back to 100%, the column centered. Resolves with the view it gave. */
+  reset(): ViewerViewState;
+  /** Fit view: every board at once, and again whenever they or the view change size, until a drag or a zoom. */
+  fit(): ViewerViewState;
+  /** The floating controls took more or less room. */
+  setInsets(insets: ViewerInsets): void;
   zoomBy(factor: number): void;
   setLive(board: number | null): void;
   setTheme(theme: ViewerTheme, colors?: ViewerThemeColors): void;

@@ -514,6 +514,89 @@ test.describe('Canvas viewer page', () => {
     });
   });
 
+  test('Fit view shows every board and stays fitted until a drag or a zoom', async ({ page }) => {
+    test.setTimeout(30_000);
+    await page.setViewportSize({ width: 1000, height: 700 });
+    await serveViewer(page);
+    await gotoViewer(page, `?a=${TOKEN}`);
+    const insets = { top: 28, bottom: 56 };
+    expect((await showVersion(page, { version: 1, kind: 'canvas', insets })).ok).toBe(true);
+    const home = await currentView(page);
+    /** How far the boards are from each edge of the view. */
+    const gaps = () => page.evaluate(() => {
+      const boards = [...document.querySelectorAll('section.board')].map((board) => board.getBoundingClientRect());
+      return {
+        left: Math.min(...boards.map((board) => board.left)),
+        right: window.innerWidth - Math.max(...boards.map((board) => board.right)),
+        top: boards[0].top,
+        bottom: window.innerHeight - boards[boards.length - 1].bottom,
+      };
+    });
+    const expectFitted = async () => {
+      expect((await currentView(page)).fitted).toBe(true);
+      const around = await gaps();
+      expect(Math.abs(around.left - around.right)).toBeLessThan(3);
+      expect(around.top).toBeGreaterThan(44);
+      expect(around.bottom).toBeGreaterThan(56);
+    };
+
+    await test.step('fit answers with the fitted view, centered clear of the controls', async () => {
+      expect(home.fitted).toBeUndefined();
+      const fitted = await callViewer(page, 'fit') as ViewerViewState;
+      expect(fitted.zoom).not.toBe(1);
+      expect(await currentView(page)).toEqual(fitted);
+      await expectFitted();
+    });
+
+    await test.step('it fits again when the view, a board, the controls or the version changes', async () => {
+      const zooms: number[] = [(await currentView(page)).zoom];
+      const changed = async () => {
+        await expect.poll(async () => (await currentView(page)).zoom).not.toBe(zooms[zooms.length - 1]);
+        zooms.push((await currentView(page)).zoom);
+        await expectFitted();
+      };
+      await page.setViewportSize({ width: 1100, height: 900 });
+      await changed();
+      await postFromFrame(await boardFrame(page, 0), { kngBoardHeight: 400 });
+      await changed();
+      await callViewer(page, 'setInsets', [{ top: 28, bottom: 240 }]);
+      await changed();
+      await callViewer(page, 'setInsets', [insets]);
+      await changed();
+      expect((await showVersion(page, { version: 2, kind: 'canvas', insets })).ok).toBe(true);
+      await expectFitted();
+    });
+
+    await test.step('a drag and a zoom turn it off and leave the canvas in place', async () => {
+      const before = await currentView(page);
+      await page.mouse.move(20, 500);
+      await page.mouse.down();
+      await page.mouse.move(60, 540);
+      await page.mouse.up();
+      expect(await currentView(page)).toEqual({ x: before.x, y: before.y, zoom: before.zoom });
+
+      await callViewer(page, 'fit');
+      await page.mouse.move(500, 400);
+      await page.keyboard.down('Control');
+      await page.mouse.wheel(0, 60);
+      await page.keyboard.up('Control');
+      await expect.poll(async () => (await currentView(page)).fitted).toBeUndefined();
+      // Still about centered: a smaller canvas is not thrown to the top.
+      const around = await gaps();
+      expect(Math.abs((around.top - 52) - (around.bottom - 64))).toBeLessThan(20);
+    });
+
+    await test.step('a reset goes back to where the canvas opened, and a kept view comes back fitted', async () => {
+      await page.setViewportSize({ width: 1000, height: 700 });
+      await callViewer(page, 'fit');
+      expect(await callViewer(page, 'reset')).toEqual(await currentView(page));
+      expect((await currentView(page)).zoom).toBe(1);
+      expect((await currentView(page)).fitted).toBeUndefined();
+      expect((await showVersion(page, { version: 1, kind: 'canvas', insets, view: { x: 0, y: 0, zoom: 1, fitted: true } })).ok).toBe(true);
+      await expectFitted();
+    });
+  });
+
   test('the view stops where the boards end, and a restored view waits for the boards to grow', async ({ page }) => {
     test.setTimeout(30_000);
     // Shorter than the two starting boards, so the canvas has somewhere to pan to.
