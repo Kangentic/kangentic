@@ -855,6 +855,48 @@ test.describe('Artifacts view', () => {
     await expect(taskWindow.locator('.xterm')).toHaveCount(1);
   });
 
+  test('popped out: the agent bar opens its terminal, and the Timeline keeps Escape from closing the window', async () => {
+    await waitForViteReady(VITE_URL);
+    const browser = await chromium.launch({ headless: true });
+    browsers.push(browser);
+    const page = await (await browser.newContext({ viewport: { width: 1100, height: 800 } })).newPage();
+    await page.addInitScript({ path: MOCK_SCRIPT });
+    await page.addInitScript(preConfigScript(LOCAL_ARTIFACTS));
+    await page.addInitScript(`
+      window.electronAPI.popOut.descriptor = { kind: 'artifacts', params: { taskId: 'task-art', projectId: '${PROJECT_ID}' } };
+      window.__windowCloses = 0;
+      window.electronAPI.window.close = function () { window.__windowCloses += 1; };
+    `);
+    await gotoVite(page, VITE_URL);
+    const closes = () => page.evaluate(() => (window as unknown as { __windowCloses: number }).__windowCloses);
+
+    await page.getByTestId('artifacts-view-card').first().click();
+    await stubViewer(page);
+    await expect(page.getByTestId('pop-out-button-artifacts')).toHaveCount(0);
+
+    await test.step("the bar names the task's own agent, and opens its terminal here", async () => {
+      await expect(page.locator('.xterm')).toHaveCount(0);
+      await page.getByTestId('artifact-agent-drawer-handle').click();
+      await expect(page.getByTestId('artifact-agent-drawer-body').locator('.xterm')).toHaveCount(1);
+      await page.getByTestId('artifact-agent-drawer-handle').click();
+      await expect(page.locator('.xterm')).toHaveCount(0);
+    });
+
+    await test.step('the keys step the Timeline, and Escape closes it but not the window', async () => {
+      const slider = page.getByTestId('artifact-timeline-slider');
+      await page.getByTestId('artifacts-view-timeline').click();
+      await expect(slider).toHaveAttribute('aria-valuetext', 'v3');
+      await page.keyboard.press('ArrowLeft');
+      await expect(slider).toHaveAttribute('aria-valuetext', 'v2');
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('artifact-timeline')).toHaveCount(0);
+      await expect(page.getByTestId('artifact-version-chip')).toContainText('v3');
+      expect(await closes()).toBe(0);
+      await page.keyboard.press('Escape');
+      await expect.poll(closes).toBe(1);
+    });
+  });
+
   test('Delete previous versions and Delete artifact are confirmed and update the view', async () => {
     test.setTimeout(45_000);
     const page = await openTaskWindow(TWO_ARTIFACTS);
