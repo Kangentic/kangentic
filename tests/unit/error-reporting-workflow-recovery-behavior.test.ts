@@ -266,6 +266,7 @@ class FakeSessionManager extends EventEmitter {
     { toolCalls: [], backgroundShells: [], backgroundSubagents: [] }
   );
   getHeldBackgroundShellIds = (): string[] => [];
+  reportsBackgroundCommands = (): boolean => true;
   automatedKeysBlocker = (): string | null => null;
   isLatestTurn = (): boolean => true;
   currentWorkSerial = (): number | undefined => WORK_SERIAL;

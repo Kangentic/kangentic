@@ -546,7 +546,7 @@ describe('AntigravityCommandBuilder side effects', () => {
         mcpServerToken: 'token-abc',
       };
       builder.buildAntigravityCommand(options);
-      return builder.buildEnv(options);
+      return builder.buildAntigravityEnv(options);
     }
 
     it('starts the relay, whose URL and token are only in the session\'s environment', () => {
