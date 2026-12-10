@@ -149,8 +149,9 @@ test.describe('Local artifacts', () => {
       // The field clears at the press. Main has taken the send once it kept the note for the next version.
       const recordPath = path.join(tmpDir, '.kangentic', 'artifacts', taskId, saved?.[1] ?? '', 'artifact.json');
       await expect.poll(() => fs.readFileSync(recordPath, 'utf8'), { timeout: 15_000 }).toContain(note);
-      // ConPTY does not echo pasted text into scrollback (as browser-send-roundtrip.spec.ts notes).
-      if (process.platform !== 'win32') await waitForTaskScrollback(page, taskId, note);
+      // The mock agent may still be starting. ConPTY does not echo pasted text into scrollback
+      // (as browser-send-roundtrip.spec.ts notes).
+      if (process.platform !== 'win32') await waitForTaskScrollback(page, taskId, note, 30_000);
 
       // The agent answers with its next save, and the open view moves to v2 on the push.
       writeCanvas(sourceDir, 'Second draft');
