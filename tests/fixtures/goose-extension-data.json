@@ -1,0 +1,45 @@
+{
+  "enabled_extensions.v0": {
+    "extensions": [
+      {
+        "type": "platform",
+        "name": "developer",
+        "description": "Write and edit files, and run shell commands",
+        "display_name": "Developer",
+        "bundled": true
+      },
+      {
+        "type": "builtin",
+        "name": "memory",
+        "description": "Remember things between sessions",
+        "display_name": "Memory",
+        "timeout": 300,
+        "bundled": true
+      },
+      {
+        "type": "streamable_http",
+        "name": "docs",
+        "description": "",
+        "uri": "http://127.0.0.1:4200/mcp",
+        "envs": {},
+        "env_keys": [],
+        "headers": {},
+        "timeout": 300,
+        "socket": null,
+        "bundled": null
+      },
+      {
+        "type": "stdio",
+        "name": "kangentic",
+        "description": "",
+        "cmd": "node",
+        "args": ["C:/Users/dev/AppData/Local/Programs/Kangentic/resources/mcp-relay-bridge.js"],
+        "envs": {},
+        "env_keys": [],
+        "timeout": 300,
+        "cwd": null,
+        "bundled": null
+      }
+    ]
+  }
+}
