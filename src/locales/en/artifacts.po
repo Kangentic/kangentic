@@ -178,6 +178,10 @@ msgstr "Drop any file here"
 msgid "Edit"
 msgstr "Edit"
 
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Fit view"
+msgstr "Fit view"
+
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 msgid "Got it"
 msgstr "Got it"
@@ -312,8 +316,12 @@ msgid "Rename artifact"
 msgstr "Rename artifact"
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
-msgid "Reset"
-msgstr "Reset"
+msgid "Reset zoom"
+msgstr "Reset zoom"
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Reset zoom to 100%"
+msgstr "Reset zoom to 100%"
 
 #: src/renderer/components/artifacts/view/DesignAgentDrawer.tsx
 msgid "Resize the Design agent drawer"
