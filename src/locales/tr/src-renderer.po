@@ -1988,16 +1988,6 @@ msgstr "Dosya ve klasörler aranıyor..."
 msgid "See update"
 msgstr "Güncellemeyi gör"
 
-#: src/renderer/hooks/useUpdateToasts.ts
-#, fuzzy
-msgid "See what changed in this release."
-msgstr "Bu sürümdeki değişiklikleri görün."
-
-#: src/renderer/hooks/useUpdateToasts.ts
-#, fuzzy
-msgid "See what changed since v{previousVersion}."
-msgstr "v{previousVersion} sürümünden bu yana yapılan değişiklikleri görün."
-
 #: src/renderer/window-manager/components/ConversationWindow.tsx
 #, fuzzy
 msgid "Session"
@@ -2358,11 +2348,6 @@ msgstr "Bilinmiyor"
 #, fuzzy
 msgid "Unknown error"
 msgstr "Bilinmeyen hata"
-
-#: src/renderer/hooks/useUpdateToasts.ts
-#, fuzzy
-msgid "Updated to v{version}"
-msgstr "v{version} sürümüne güncellendi"
 
 #: src/renderer/utils/rate-limit-window.ts
 #, fuzzy

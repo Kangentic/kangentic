@@ -90,7 +90,7 @@ Linux is included because `electron-updater` ships `DebUpdater` / `RpmUpdater` a
 
 Four platform-specific FAILURES have no branch in that guard, because each is recognized by the error it produces rather than by `process.platform`. On Linux a denied elevation prompt is counted and never filed. A `.deb` install with no `dpkg` or `apt` never updates. On macOS neither does an app running from a read-only volume, nor a copy re-signed after download, whose signature no release can satisfy. The app tells the user about the last three. See [macOS read-only volumes](../releases/deployment.md#macos-read-only-volumes), [macOS signature mismatch](../releases/deployment.md#macos-signature-mismatch), [Linux auto-update](../releases/deployment.md#linux-auto-update) and the "counted, not reported" entries in [Error reporting (Sentry)](../telemetry/error-reporting.md#counted-not-reported).
 
-Release notes are not gated by that guard either. The Updates page reads earlier releases from GitHub, and the running version's own notes are also inlined into the renderer bundle at build time, so it works for every install route: an `npx kangentic` upgrade and a manual installer run both get the "Updated to" toast on the next launch. See [Auto-Update Behavior](../releases/deployment.md#auto-update-behavior).
+Release notes are not gated by that guard either. The Updates page reads earlier releases from GitHub, and the running version's own notes are also inlined into the renderer bundle at build time, so it works for every install route: an `npx kangentic` upgrade and a manual installer run both open on the Updates page at the next launch. See [Auto-Update Behavior](../releases/deployment.md#auto-update-behavior).
 
 ## No source maps in the package
 

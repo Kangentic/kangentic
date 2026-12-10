@@ -80,8 +80,8 @@ import { accountsRootOf } from './accounts/account-folder';
 // scope, before anything can call ConfigManager.save(): this is the only
 // reliable way to tell a fresh install from an upgrade, since on an existing
 // machine the file is there but simply lacks any newly-added key, and after the
-// first save() the two cases are indistinguishable. Consumed by the "Updated to"
-// toast's seed in app.whenReady(). An instance flag on ConfigManager would not do -
+// first save() the two cases are indistinguishable. Consumed by the Updates page's
+// seed in app.whenReady(). An instance flag on ConfigManager would not do -
 // this file's manager and the lazily-built one in ipc/register-all.ts would
 // disagree depending on which happened to load first.
 //
@@ -1494,7 +1494,7 @@ const createWindow = () => {
       // writes a snapshot that predates every setting the renderer has written
       // since (through context.configManager), silently reverting them on the
       // next window move or resize. Caught because it clobbered
-      // lastWhatsNewShownVersion, which made the post-update notice reopen on a
+      // lastWhatsNewShownVersion, which made the post-update page reopen on a
       // later launch, but the same clobber applied to any setting changed after
       // launch.
       const boundsConfigManager = getOptionalIpcContext()?.configManager ?? windowConfigManager;
@@ -2233,11 +2233,11 @@ app.whenReady().then(async () => {
   // Must run before createWindow() which triggers session recovery.
   ensureSpawnHelperPermissions();
 
-  // On a fresh install, record the running version as already having shown its
-  // "Updated to" toast. A first-time user has not upgraded from anything, so
-  // telling them what changed is meaningless, and it would stack on the
+  // On a fresh install, record the running version as already seen, so the app
+  // does not open on the Updates page. A first-time user has not upgraded from
+  // anything, so telling them what changed is meaningless, and it would cover the
   // onboarding walkthrough that opens on this same boot. An existing install
-  // keeps the merged '' default and correctly gets the toast after it upgrades.
+  // keeps the merged '' default and correctly opens on the page after it upgrades.
   //
   // Must run before createWindow(): a direct save() does not broadcast
   // CONFIG_CHANGED (only the config:set handler does), so seeding after the

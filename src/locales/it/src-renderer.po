@@ -1988,16 +1988,6 @@ msgstr "Ricerca di file e cartelle..."
 msgid "See update"
 msgstr "Vedi aggiornamento"
 
-#: src/renderer/hooks/useUpdateToasts.ts
-#, fuzzy
-msgid "See what changed in this release."
-msgstr "Scopri le novità di questa versione."
-
-#: src/renderer/hooks/useUpdateToasts.ts
-#, fuzzy
-msgid "See what changed since v{previousVersion}."
-msgstr "Scopri cosa è cambiato dalla v{previousVersion}."
-
 #: src/renderer/window-manager/components/ConversationWindow.tsx
 #, fuzzy
 msgid "Session"
@@ -2358,11 +2348,6 @@ msgstr "Sconosciuto"
 #, fuzzy
 msgid "Unknown error"
 msgstr "Errore sconosciuto"
-
-#: src/renderer/hooks/useUpdateToasts.ts
-#, fuzzy
-msgid "Updated to v{version}"
-msgstr "Aggiornato alla v{version}"
 
 #: src/renderer/utils/rate-limit-window.ts
 #, fuzzy

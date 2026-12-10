@@ -1679,16 +1679,6 @@ msgstr "正在搜尋檔案和資料夾..."
 msgid "See update"
 msgstr "查看更新"
 
-#: src/renderer/hooks/useUpdateToasts.ts
-#, fuzzy
-msgid "See what changed in this release."
-msgstr "查看此版本的變更內容。"
-
-#: src/renderer/hooks/useUpdateToasts.ts
-#, fuzzy
-msgid "See what changed since v{previousVersion}."
-msgstr "查看自 v{previousVersion} 以來的變更內容。"
-
 #: src/renderer/window-manager/components/ConversationWindow.tsx
 msgid "Session"
 msgstr "工作階段"
@@ -1997,11 +1987,6 @@ msgstr "未知"
 #: src/renderer/lib/ipc-error.ts
 msgid "Unknown error"
 msgstr "未知的錯誤"
-
-#: src/renderer/hooks/useUpdateToasts.ts
-#, fuzzy
-msgid "Updated to v{version}"
-msgstr "已更新至 v{version}"
 
 #: src/renderer/utils/rate-limit-window.ts
 #, fuzzy

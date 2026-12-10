@@ -113,8 +113,8 @@ interface EarlierReleasesProps {
   history: ReleaseHistoryState;
   /** The version the header card shows; the list starts below it. */
   shownVersion: string;
-  /** The version this app runs, for the New to you tag. */
-  runningVersion: string;
+  /** Releases after this version get the New to you tag (`newSinceVersion`). */
+  newSince: string;
   expandedVersions: readonly string[];
   onToggle: (version: string) => void;
 }
@@ -123,7 +123,7 @@ interface EarlierReleasesProps {
  * Earlier releases, collapsed by default (task #1264): each row opens to the
  * same display as the latest release.
  */
-export function EarlierReleases({ history, shownVersion, runningVersion, expandedVersions, onToggle }: EarlierReleasesProps) {
+export function EarlierReleases({ history, shownVersion, newSince, expandedVersions, onToggle }: EarlierReleasesProps) {
   const releases = history.state === 'ok'
     ? history.releases
       .filter((release) => compareVersions(release.version, shownVersion) < 0)
@@ -148,7 +148,7 @@ export function EarlierReleases({ history, shownVersion, runningVersion, expande
             <ReleaseRow
               key={release.version}
               release={release}
-              newToYou={compareVersions(release.version, runningVersion) > 0}
+              newToYou={compareVersions(release.version, newSince) > 0}
               expanded={expandedVersions.includes(release.version)}
               onToggle={onToggle}
             />

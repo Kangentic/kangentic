@@ -42,6 +42,9 @@ beforeEach(() => {
     expandedVersions: [],
     checking: false,
     newUpdateToastId: null,
+    launchChecked: false,
+    landing: false,
+    previousVersion: null,
   });
   updaterApi.installUpdate.mockResolvedValue(undefined);
   updaterApi.cancelInstall.mockResolvedValue(undefined);
@@ -60,6 +63,32 @@ describe('loadStatus', () => {
     await useUpdaterStore.getState().loadStatus();
     expect(useUpdaterStore.getState().status).toEqual(INITIAL_UPDATE_STATUS);
     expect(mocks.reportRendererFailure).toHaveBeenCalledWith('updater', 'load_status', expect.any(Error));
+  });
+});
+
+describe('finishLaunchCheck', () => {
+  it('opens the page in the one update that ends the check, so no render shows the board between them', () => {
+    const seen: Array<{ launchChecked: boolean; pageOpen: boolean }> = [];
+    const unsubscribe = useUpdaterStore.subscribe(({ launchChecked, pageOpen }) => seen.push({ launchChecked, pageOpen }));
+    useUpdaterStore.getState().finishLaunchCheck({ landing: true, previousVersion: '0.63.0', runningVersion: '0.66.0' });
+    unsubscribe();
+
+    expect(seen).toEqual([{ launchChecked: true, pageOpen: true }]);
+    expect(useUpdaterStore.getState()).toMatchObject({ landing: true, previousVersion: '0.63.0', expandedVersions: ['0.66.0'] });
+  });
+
+  it('only marks the check done when this launch does not land', () => {
+    useUpdaterStore.getState().finishLaunchCheck({ landing: false, previousVersion: '0.66.0', runningVersion: '0.66.0' });
+    expect(useUpdaterStore.getState()).toMatchObject({ launchChecked: true, landing: false, pageOpen: false, previousVersion: null });
+  });
+
+  it('counts once, so a remount of the app never pulls the user back to a page they left', () => {
+    const { finishLaunchCheck, closePage, endLanding } = useUpdaterStore.getState();
+    finishLaunchCheck({ landing: true, previousVersion: '0.63.0', runningVersion: '0.66.0' });
+    closePage();
+    endLanding();
+    finishLaunchCheck({ landing: true, previousVersion: '0.63.0', runningVersion: '0.66.0' });
+    expect(useUpdaterStore.getState()).toMatchObject({ landing: false, pageOpen: false, previousVersion: '0.63.0' });
   });
 });
 

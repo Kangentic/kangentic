@@ -18,6 +18,7 @@ import { useBacklogStore } from '../../../stores/backlog-store';
 import { useConfigStore } from '../../../stores/config-store';
 import { useProjectStore } from '../../../stores/project-store';
 import { useSessionStore } from '../../../stores/session-store';
+import { useAppPageShowing } from '../../../hooks/useCrossProjectPage';
 import { TaskDetailHostProvider } from './task-detail-host';
 import type { TaskDetailHostValue } from './task-detail-host';
 
@@ -45,10 +46,12 @@ export function BoardTaskDetailHost({ children }: { children: ReactNode }) {
   // edit form's Advanced section can open the first two from inside a window, so
   // a single Escape meant for one must not also close the window underneath. The
   // Command Terminal panel binds Mod+Shift+M and Mod+Shift+W itself, so while it
-  // is up the focused window under it must not act on them too.
+  // is up the focused window under it must not act on them too. A page (Updates,
+  // Usage, News) covers the windows and takes Escape to close itself.
   const boardManagerOpen = useBoardStore((state) => state.boardManagerOpen);
   const settingsOpen = useConfigStore((state) => state.settingsOpen);
   const commandTerminalOpen = useSessionStore((state) => state.commandBarVisible);
+  const pageShowing = useAppPageShowing();
 
   const labelColors = useConfigStore((state) => state.config.backlog?.labelColors);
   const defaultBaseBranch = useConfigStore((state) => state.config.git.defaultBaseBranch);
@@ -88,14 +91,14 @@ export function BoardTaskDetailHost({ children }: { children: ReactNode }) {
     updateAttachmentCount,
     refresh: loadBoard,
     isMoveConfirmPending: () => useBoardStore.getState().pendingMoveConfirm !== null,
-    shortcutsSuppressed: boardManagerOpen || settingsOpen || commandTerminalOpen,
+    shortcutsSuppressed: boardManagerOpen || settingsOpen || commandTerminalOpen || pageShowing,
     canOpenConversation: true,
     openColumnManager: (swimlaneId: string) => useBoardStore.getState().openBoardManager(swimlaneId),
     useLiveTaskTitle: useBoardTaskTitle,
   }), [
     projectId, projectPath, defaultAgent, swimlanes, shortcuts, config,
     updateTask, deleteTask, moveTask, unarchiveTask, archiveTask, updateAttachmentCount, loadBoard,
-    boardManagerOpen, settingsOpen, commandTerminalOpen,
+    boardManagerOpen, settingsOpen, commandTerminalOpen, pageShowing,
   ]);
 
   return <TaskDetailHostProvider value={value}>{children}</TaskDetailHostProvider>;

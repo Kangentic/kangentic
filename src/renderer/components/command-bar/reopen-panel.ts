@@ -18,6 +18,8 @@ import { useConfigStore } from '../../stores/config-store';
 import { useProjectStore } from '../../stores/project-store';
 import { useSessionStore } from '../../stores/session-store';
 import { selectLiveCommandTerminalSlots } from '../../stores/session-store/transient-session-slice';
+import { useUpdaterStore } from '../../stores/updater-store';
+import { isAppPageShowing } from '../../hooks/useCrossProjectPage';
 
 /** How many more times the reopen asks once main's wait reaches its ceiling: about a minute in all. */
 export const RESTORE_WAIT_EXTRA_ASKS = 6;
@@ -56,6 +58,27 @@ function reopenStillWanted(projectId: string): boolean {
 }
 
 /**
+ * The launch check has run, and the user has left the Updates page it may have
+ * opened on. Both, because a fast restore can beat the check: a page opening
+ * over the panel hides it, and a hide erases the record.
+ */
+function updatesPageIsLeft(): boolean {
+  const { launchChecked, landing } = useUpdaterStore.getState();
+  return launchChecked && !landing;
+}
+
+function waitForUpdatesPageLeft(): Promise<void> {
+  if (updatesPageIsLeft()) return Promise.resolve();
+  return new Promise((resolve) => {
+    const unsubscribe = useUpdaterStore.subscribe(() => {
+      if (!updatesPageIsLeft()) return;
+      unsubscribe();
+      resolve();
+    });
+  });
+}
+
+/**
  * Read the sessions from main again, so the decision below is made on what main
  * holds and not on what the replica has heard so far.
  *
@@ -89,6 +112,10 @@ export async function reopenCommandTerminalPanelAfterRestart(projectId: string):
   for (let asked = 0; !restoreOver && asked < RESTORE_WAIT_EXTRA_ASKS && reopenStillWanted(projectId); asked += 1) {
     restoreOver = await restoreIsOver(projectId);
   }
+  await waitForUpdatesPageLeft();
+  // Left for another page rather than the board, so the panel would cover what
+  // they asked for. It was never shown, so the record stays for the next launch.
+  if (isAppPageShowing()) return;
   if (!reopenStillWanted(projectId)) return;
   await relistSessions();
   // The re-list is an await too: a project switch, or a panel the user opened, can land in it.

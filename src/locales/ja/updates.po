@@ -195,6 +195,12 @@ msgstr "更新の準備完了"
 
 #: src/renderer/components/updates/UpdatesPage.tsx
 #, fuzzy
+msgctxt "updates page status pill"
+msgid "Updated"
+msgstr "更新済み"
+
+#: src/renderer/components/updates/UpdatesPage.tsx
+#, fuzzy
 msgid "Updates"
 msgstr "更新"
 

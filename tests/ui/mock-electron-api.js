@@ -600,10 +600,10 @@
     },
     hasCompletedFirstRun: true,
     lastSeenReleaseNotesVersion: '',
-    // Matches the mocked app.getVersion() below, so no "Updated to" toast shows
-    // by default. Like hasCompletedFirstRun above, the mock models an
-    // ESTABLISHED install; a spec that wants the toast seeds a different version
-    // via __mockPreConfigure.
+    // Matches the mocked app.getVersion() below, so the app does not open on the
+    // Updates page. Like hasCompletedFirstRun above, the mock models an
+    // ESTABLISHED install; a spec that wants that launch seeds a different version
+    // via __mockConfigOverrides.
     lastWhatsNewShownVersion: '0.1.0',
     skipDeleteConfirm: false,
     // Mirrors DEFAULT_CONFIG.skipBoardConfigConfirm. The board-config-change demo

@@ -2,6 +2,7 @@ import { create, type StateCreator } from 'zustand';
 import { ACTIVITY_TAB, type Session, type SessionUsage, type SessionEvent } from '../../shared/types';
 import { reportRendererFailure } from '../utils/renderer-failure';
 import { useProjectStore } from './project-store';
+import { useUpdaterStore } from './updater-store';
 import { useConfigStore } from './config-store';
 import type { SessionStore, PendingTuiAnchor } from './session-store/types';
 import { buildSessionByTaskId, hasSessionState, withSessionUpserted, withoutSessionsIndexed } from './session-store/session-index';
@@ -740,7 +741,8 @@ const sessionStoreInitializer: StateCreator<SessionStore> = (set, get, api) => (
   // `.claude/rules/agent-driven-focus.md`). So this is where an open resumes a
   // task the idle timeout paused. A switch back to a project asks for the windows
   // it restores on its own (`resumeRestoredTasks`). An edit open is the form,
-  // not the agent.
+  // not the agent. It is also where an open closes the Updates page, which a
+  // launch can open on by itself and which would cover the task.
   //
   // An edit open also raises `taskEditRequest`, in the same write. The flag
   // above reaches only a window this open creates. A task whose window is
@@ -754,6 +756,7 @@ const sessionStoreInitializer: StateCreator<SessionStore> = (set, get, api) => (
       detailTaskInitialEdit: editRequested,
       taskEditRequest: editRequested ? { taskId: id } : state.taskEditRequest,
     }));
+    if (id) useUpdaterStore.getState().closePage();
     if (id && !options?.initialEdit) get().resumeOnOpen(id);
   },
   // A new object every time, which is what makes a repeat request a change.

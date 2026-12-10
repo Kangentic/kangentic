@@ -1988,16 +1988,6 @@ msgstr "ファイルとフォルダーを検索しています..."
 msgid "See update"
 msgstr "アップデートを表示"
 
-#: src/renderer/hooks/useUpdateToasts.ts
-#, fuzzy
-msgid "See what changed in this release."
-msgstr "このリリースの変更内容を確認できます。"
-
-#: src/renderer/hooks/useUpdateToasts.ts
-#, fuzzy
-msgid "See what changed since v{previousVersion}."
-msgstr "v{previousVersion} からの変更内容を確認できます。"
-
 #: src/renderer/window-manager/components/ConversationWindow.tsx
 #, fuzzy
 msgid "Session"
@@ -2358,11 +2348,6 @@ msgstr "不明"
 #, fuzzy
 msgid "Unknown error"
 msgstr "不明なエラー"
-
-#: src/renderer/hooks/useUpdateToasts.ts
-#, fuzzy
-msgid "Updated to v{version}"
-msgstr "v{version} に更新しました"
 
 #: src/renderer/utils/rate-limit-window.ts
 #, fuzzy

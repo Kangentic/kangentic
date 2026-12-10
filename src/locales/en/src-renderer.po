@@ -1599,14 +1599,6 @@ msgstr "Searching files and folders..."
 msgid "See update"
 msgstr "See update"
 
-#: src/renderer/hooks/useUpdateToasts.ts
-msgid "See what changed in this release."
-msgstr "See what changed in this release."
-
-#: src/renderer/hooks/useUpdateToasts.ts
-msgid "See what changed since v{previousVersion}."
-msgstr "See what changed since v{previousVersion}."
-
 #: src/renderer/window-manager/components/ConversationWindow.tsx
 msgid "Session"
 msgstr "Session"
@@ -1896,10 +1888,6 @@ msgstr "Unknown"
 #: src/renderer/lib/ipc-error.ts
 msgid "Unknown error"
 msgstr "Unknown error"
-
-#: src/renderer/hooks/useUpdateToasts.ts
-msgid "Updated to v{version}"
-msgstr "Updated to v{version}"
 
 #: src/renderer/utils/rate-limit-window.ts
 msgid "Usage"
