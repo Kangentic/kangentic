@@ -1,6 +1,7 @@
 import { enqueueSessionUpdate } from '../../lib/session-update-coalescer';
 import { useConfigStore } from '../../stores/config-store';
 import { useLocalArtifactsStore } from '../../stores/local-artifacts-store';
+import { useProjectStore } from '../../stores/project-store';
 import { useSessionStore } from '../../stores/session-store';
 import { PopOutArtifactsRoot } from '../roots/PopOutArtifactsRoot';
 import type { SurfaceDescriptor } from '../surface-registry';
@@ -17,6 +18,8 @@ export const artifactsSurface: SurfaceDescriptor<'artifacts'> = {
   Root: PopOutArtifactsRoot,
 
   bootstrap: (_params, { signal }) => {
+    // The agent's bar names a task with no agent of its own after its project's default.
+    void useProjectStore.getState().loadProjects();
     void useConfigStore.getState().loadConfig();
     void useConfigStore.getState().loadAgentList();
     const sessions = window.electronAPI.sessions;
@@ -50,6 +53,7 @@ export const artifactsSurface: SurfaceDescriptor<'artifacts'> = {
   },
 
   hmrResync: () => {
+    void useProjectStore.getState().loadProjects();
     void useConfigStore.getState().loadConfig();
     void useConfigStore.getState().loadAgentList();
     void useSessionStore.getState().syncSessions();

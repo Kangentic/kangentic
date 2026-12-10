@@ -146,31 +146,32 @@ export function ArtifactTimeline({ projectId, artifact, timeline, ownsKeys }: Ar
           className="absolute top-2.5 h-1 rounded-full bg-surface-hover"
           style={{ left: place(0), width: place(stops.length - 1) - place(0) }}
         />
-        <span
-          className="absolute top-2.5 h-1 rounded-full bg-accent-emphasis"
+        {/* Drawn once its width is known, so nothing slides into place as the panel opens. */}
+        {width > 0 && <span
+          className="absolute top-2.5 h-1 rounded-full bg-accent-emphasis transition-[width] duration-[120ms]"
           style={{ left: place(0), width: place(index) - place(0) }}
-        />
+        />}
         {stops.map((stop, stopIndex) => dotShows(stops.length, stopIndex) && (
           <span
             key={stop.version}
             className="group/dot absolute top-0 flex h-6 -translate-x-1/2 items-center justify-center"
-            style={{ left: place(stopIndex), width: Math.min(layout.pitch, 24) }}
+            style={{ left: place(stopIndex), width: stops.length > 1 ? place(1) - place(0) : 24 }}
           >
-            <span className={`h-2 w-2 rounded-full transition-colors group-hover/dot:bg-fg ${stopIndex < index ? 'bg-accent-emphasis' : 'bg-fg-faint'}`} />
+            <span className="h-2 w-2 rounded-full bg-fg-faint group-hover/dot:bg-fg" />
           </span>
         ))}
-        <span
-          className="absolute top-1 -ml-2 h-4 w-4 rounded-full border-4 border-accent-emphasis bg-white ring-2 ring-surface-raised group-focus-visible/slider:ring-[3px] group-focus-visible/slider:ring-accent"
+        {width > 0 && <span
+          className="pointer-events-none absolute top-1 -ml-2 h-4 w-4 rounded-full border-4 border-accent-emphasis bg-white ring-2 ring-surface-raised transition-[left] duration-[120ms] group-focus-visible/slider:ring-[3px] group-focus-visible/slider:ring-accent"
           style={{ left: place(index) }}
           data-testid="artifact-timeline-knob"
-        />
+        />}
       </div>
       <div className="-mx-1 mt-2 overflow-hidden p-1">
         <div
           className="flex gap-2 transition-transform duration-[120ms]"
           style={{ transform: `translateX(${-first * layout.pitch}px)` }}
         >
-          {stops.map((stop, stopIndex) => {
+          {width > 0 && stops.map((stop, stopIndex) => {
             const still = stills[artifactStillKey(projectId, artifact, stop.version)]?.dataUrl ?? null;
             const selected = stopIndex === index;
             const inView = stopIndex >= first && stopIndex < first + layout.shownCards;
