@@ -29,9 +29,11 @@ function openPromptSettings(projectPath: string): void {
 /**
  * One row per prompt, its icon and name, then a divider and Manage prompts. An
  * empty list says so above Manage prompts, so the menu always has a way in.
+ * `listClassName` scrolls the prompts alone, with Manage prompts still showing.
  */
-function PromptRows({ prompts, pendingPromptId, onPick, onManage, testIdPrefix }: {
+function PromptRows({ prompts, listClassName, pendingPromptId, onPick, onManage, testIdPrefix }: {
   prompts: BoardPrompt[];
+  listClassName?: string;
   pendingPromptId?: string;
   onPick: (promptId: string) => void;
   onManage: () => void;
@@ -40,31 +42,33 @@ function PromptRows({ prompts, pendingPromptId, onPick, onManage, testIdPrefix }
   const { t } = useLingui();
   return (
     <>
-      {prompts.length === 0 && (
-        <div className="px-3 py-1.5 text-xs text-fg-faint" data-testid={`${testIdPrefix}-empty`}>
-          {t`No prompts yet`}
-        </div>
-      )}
-      {prompts.map((prompt) => (
-        <button
-          key={prompt.id}
-          type="button"
-          role="menuitem"
-          tabIndex={-1}
-          className={ITEM_CLASS}
-          aria-disabled={pendingPromptId !== undefined}
-          data-testid={`${testIdPrefix}-${prompt.id}`}
-          onClick={() => { if (pendingPromptId === undefined) onPick(prompt.id); }}
-        >
-          <IconSlot size={14}>
-            {pendingPromptId === prompt.id
-              ? <LoaderCircle size={14} className="animate-spin" />
-              : <RegistryIcon name={prompt.icon} fallback={MessageSquareText} size={14} className="shrink-0" />}
-          </IconSlot>
-          <span className="truncate">{prompt.name}</span>
-        </button>
-      ))}
-      <div className="my-1 border-t border-edge-input/50" role="separator" />
+      <div className={listClassName} role="presentation">
+        {prompts.length === 0 && (
+          <div className="px-3 py-1.5 text-xs text-fg-faint" data-testid={`${testIdPrefix}-empty`}>
+            {t`No prompts yet`}
+          </div>
+        )}
+        {prompts.map((prompt) => (
+          <button
+            key={prompt.id}
+            type="button"
+            role="menuitem"
+            tabIndex={-1}
+            className={ITEM_CLASS}
+            aria-disabled={pendingPromptId !== undefined}
+            data-testid={`${testIdPrefix}-${prompt.id}`}
+            onClick={() => { if (pendingPromptId === undefined) onPick(prompt.id); }}
+          >
+            <IconSlot size={14}>
+              {pendingPromptId === prompt.id
+                ? <LoaderCircle size={14} className="animate-spin" />
+                : <RegistryIcon name={prompt.icon} fallback={MessageSquareText} size={14} className="shrink-0" />}
+            </IconSlot>
+            <span className="truncate">{prompt.name}</span>
+          </button>
+        ))}
+      </div>
+      <div className="my-1 shrink-0 border-t border-edge-input/50" role="separator" />
       <button
         type="button"
         role="menuitem"
@@ -176,10 +180,15 @@ export function PromptsPopover({ open, onClose, triggerRef, menuId, projectPath,
   );
 }
 
+/** Five rows of the flyout's list, at a row's 28px. The rest scroll. */
+const FLYOUT_LIST_CLASS = 'max-h-[140px] min-h-0 overflow-y-auto';
+
 /**
  * The Prompts row of a ... menu, with its prompts in a flyout beside it, drawn
  * the way Move to is. It lives inside a portaled menu (KebabMenu, a context
  * menu), so its flyout is positioned against that menu, not portaled itself.
+ * The flyout stays within that menu's top and bottom edges, however many
+ * prompts are saved: it shows five and scrolls.
  */
 export function PromptsFlyout({ projectPath, onPick, onClose, testIdPrefix }: {
   projectPath: string | null;
@@ -197,6 +206,17 @@ export function PromptsFlyout({ projectPath, onPick, onClose, testIdPrefix }: {
   const flyoutStyle = useMemo<CSSProperties>(() => ({
     transformOrigin: placement.horizontal === 'left' ? 'right center' : 'left center',
   }), [placement.horizontal]);
+  // After the hook's own layout effect, which anchors the flyout's top to its row and knows
+  // only the window's edge. Again when the prompts arrive, which changes the flyout's height.
+  useLayoutEffect(() => {
+    const trigger = triggerRef.current;
+    const flyout = flyoutRef.current;
+    const menu = trigger?.offsetParent;
+    if (!open || !trigger || !flyout || !(menu instanceof HTMLElement)) return;
+    flyout.style.maxHeight = `${menu.clientHeight}px`;
+    const pastBottom = trigger.offsetTop + flyout.offsetHeight - menu.clientHeight;
+    flyout.style.top = `${-Math.min(Math.max(0, pastBottom), trigger.offsetTop)}px`;
+  }, [open, prompts.length]);
   // An empty list still shows the row: its flyout says so and leads to Settings.
   if (!projectPath) return null;
   return (
@@ -223,11 +243,12 @@ export function PromptsFlyout({ projectPath, onPick, onClose, testIdPrefix }: {
           ref={flyoutRef}
           role="menu"
           style={flyoutStyle}
-          className="absolute w-56 max-h-[300px] overflow-y-auto bg-surface-raised border border-edge-input rounded-md shadow-xl z-50 py-1 overlay-popover-in"
+          className="absolute flex w-56 flex-col bg-surface-raised border border-edge-input rounded-md shadow-xl z-50 py-1 overlay-popover-in"
           data-testid={`${testIdPrefix}-prompts-menu`}
         >
           <PromptRows
             prompts={prompts}
+            listClassName={FLYOUT_LIST_CLASS}
             onPick={onPick}
             onManage={() => {
               onClose();
