@@ -112,7 +112,7 @@ running carries its task's ID, so the cleanup stops it with the task's other lef
 | Platform | Status |
 |---|---|
 | macOS | Hermes Agent v0.23.6 was exercised in a disposable profile. The classic CLI accepted an opening prompt, preserved a multiline query file, reported status and a signed session ID, and resumed that exact conversation. Hermes refused a conflicting model flag on resume. |
-| Linux | Hermes Agent v0.23.6 passed the four checks below on x64 under Xvfb, with a local OpenAI-compatible stand-in model. |
+| Linux | Hermes Agent v1.0.0 passed the eight checks below on x64 under Xvfb, with a local OpenAI-compatible stand-in model. The two commands of check 7 were gone 63 ms after the To Do move and the delete. v0.23.6 passed the first four. |
 | Native Windows | Local adapter available. Real CLI integration awaiting platform verification. |
 | WSL, SSH | These launch targets are unsupported for Hermes. |
 
