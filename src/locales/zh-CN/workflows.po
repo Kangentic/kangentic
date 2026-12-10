@@ -566,7 +566,6 @@ msgid "Resuming agent..."
 msgstr "正在恢复智能体..."
 
 #: src/renderer/components/workflows/WorkflowsListBody.tsx
-#, fuzzy
 msgctxt "Action"
 msgid "Retry"
 msgstr "重试"
