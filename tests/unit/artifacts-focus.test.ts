@@ -9,15 +9,20 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const setDetailTaskId = vi.fn();
+const session = vi.hoisted(() => ({
+  artifactsOpenTasks: new Set<string>(),
+  toggleArtifactsOpen: vi.fn(),
+  setArtifactsSelected: vi.fn(),
+  setDetailTaskId: vi.fn(),
+}));
 vi.mock('../../src/renderer/stores/session-store', () => ({
-  useSessionStore: { getState: () => ({ setDetailTaskId }) },
+  useSessionStore: { getState: () => session },
 }));
 
 import {
   ARTIFACTS_FOCUS_REQUEST_MS,
   hasArtifactsFocusRequest,
-  openArtifactsEditor,
+  openArtifactsView,
   requestArtifactsFocus,
   takeArtifactsFocus,
 } from '../../src/renderer/components/artifacts/artifacts-focus';
@@ -26,7 +31,8 @@ describe('artifacts focus request', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-01-01T00:00:00.000Z'));
-    setDetailTaskId.mockClear();
+    vi.clearAllMocks();
+    session.artifactsOpenTasks.clear();
   });
 
   afterEach(() => {
@@ -63,9 +69,17 @@ describe('artifacts focus request', () => {
     expect(takeArtifactsFocus('task-a')).toBe(true);
   });
 
-  it('Edit artifacts leaves the request and opens the task on its edit form', () => {
-    openArtifactsEditor('task-a');
-    expect(setDetailTaskId).toHaveBeenCalledWith('task-a', { initialEdit: true });
-    expect(takeArtifactsFocus('task-a')).toBe(true);
+  it('a card chip opens the view on the only local artifact, and never closes an open view', () => {
+    openArtifactsView('task-a', 'page-1');
+    expect(session.toggleArtifactsOpen).toHaveBeenCalledWith('task-a');
+    expect(session.setArtifactsSelected).toHaveBeenCalledWith('task-a', 'page-1');
+    expect(session.setDetailTaskId).toHaveBeenCalledWith('task-a');
+
+    vi.clearAllMocks();
+    session.artifactsOpenTasks.add('task-a');
+    openArtifactsView('task-a', null);
+    expect(session.toggleArtifactsOpen).not.toHaveBeenCalled();
+    expect(session.setArtifactsSelected).not.toHaveBeenCalled();
+    expect(session.setDetailTaskId).toHaveBeenCalledWith('task-a');
   });
 });
