@@ -39,14 +39,6 @@ msgstr "Aggiungi un link come artefatto"
 msgid "Add artifact"
 msgstr "Aggiungi artefatto"
 
-#: src/renderer/components/artifacts/view/MarkNoteField.tsx
-msgid "Add note {number} to the list"
-msgstr ""
-
-#: src/renderer/components/artifacts/view/MarkNoteField.tsx
-msgid "Add to the list"
-msgstr ""
-
 #: src/renderer/components/artifacts/view/ArtifactCard.tsx
 msgid "Added {age}"
 msgstr ""
@@ -196,11 +188,6 @@ msgstr "Modifica"
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 msgid "Got it"
 msgstr ""
-
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
-#, fuzzy
-msgid "Held for the next agent"
-msgstr "In attesa del prossimo agente"
 
 #: src/renderer/components/artifacts/view/DesignAgentDrawer.tsx
 msgid "Idle"
@@ -412,10 +399,6 @@ msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
 msgid "This canvas has a canvas.json the view cannot read."
-msgstr ""
-
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
-msgid "This task's next agent gets it in its first message."
 msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx

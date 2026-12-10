@@ -973,8 +973,9 @@ window.addEventListener('keydown', (event) => {
     event.preventDefault();
     return;
   }
-  // A key pressed here never reaches the app, so the app's send key is passed on.
-  if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey) {
+  // A key pressed here never reaches the app, so Enter is passed on to send the list. A held
+  // one is not: the press that added a note at its mark lands here once the field has closed.
+  if (event.key === 'Enter' && !event.shiftKey && !event.altKey && !(event.target instanceof HTMLButtonElement)) {
     event.preventDefault();
     if (!event.repeat) emit({ type: 'send' });
     return;

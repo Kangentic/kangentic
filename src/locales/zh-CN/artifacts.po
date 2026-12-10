@@ -35,14 +35,6 @@ msgstr "添加产物链接"
 msgid "Add artifact"
 msgstr "添加产物"
 
-#: src/renderer/components/artifacts/view/MarkNoteField.tsx
-msgid "Add note {number} to the list"
-msgstr ""
-
-#: src/renderer/components/artifacts/view/MarkNoteField.tsx
-msgid "Add to the list"
-msgstr ""
-
 #: src/renderer/components/artifacts/view/ArtifactCard.tsx
 msgid "Added {age}"
 msgstr ""
@@ -190,11 +182,6 @@ msgstr "编辑"
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 msgid "Got it"
 msgstr ""
-
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
-#, fuzzy
-msgid "Held for the next agent"
-msgstr "留给下一个智能体"
 
 #: src/renderer/components/artifacts/view/DesignAgentDrawer.tsx
 msgid "Idle"
@@ -401,10 +388,6 @@ msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
 msgid "This canvas has a canvas.json the view cannot read."
-msgstr ""
-
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
-msgid "This task's next agent gets it in its first message."
 msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx

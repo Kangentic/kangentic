@@ -1,7 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type KeyboardEvent } from 'react';
-import { CornerDownLeft } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
-import { Tooltip } from '../../Tooltip';
 import { fitTextarea } from '../../dialogs/task-detail/changes/LineCommentField';
 import type { ViewerMarkPlaces } from '../../../../shared/artifacts/artifact-viewer-protocol';
 import { placeNoteField, type PlaceBox } from './mark-note-place';
@@ -64,14 +62,12 @@ export function MarkNoteField({ number, pending, places, text, onText, moving, c
 
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.nativeEvent.isComposing) return;
-    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
-      event.preventDefault();
-      onSendAll();
-      return;
-    }
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
-      onSubmit();
+      // A held Enter is one press: it adds a note and never goes on to send the list.
+      if (event.repeat) return;
+      if (event.ctrlKey || event.metaKey) onSendAll();
+      else onSubmit();
       return;
     }
     if (event.key === 'Escape') {
@@ -83,11 +79,10 @@ export function MarkNoteField({ number, pending, places, text, onText, moving, c
   };
 
   if (!place) return null;
-  const ready = text.trim() !== '';
   return (
     <div
       ref={rootRef}
-      className={`absolute z-10 flex w-[280px] max-w-[calc(100%-16px)] items-end gap-2 rounded-lg border border-edge-input bg-surface-raised py-1.5 pl-2.5 pr-1.5 shadow-lg ${moving ? 'pointer-events-none opacity-0' : ''}`}
+      className={`absolute z-10 flex w-[280px] max-w-[calc(100%-16px)] items-end gap-2 rounded-lg border border-edge-input bg-surface-raised px-2.5 py-1.5 shadow-lg ${moving ? 'pointer-events-none opacity-0' : ''}`}
       data-testid="artifact-mark-note"
     >
       <span
@@ -107,20 +102,6 @@ export function MarkNoteField({ number, pending, places, text, onText, moving, c
         className="max-h-[120px] min-w-0 flex-1 resize-none bg-transparent py-[2px] text-xs leading-5 text-fg outline-none placeholder:text-fg-faint"
         data-testid="artifact-mark-note-input"
       />
-      <Tooltip label={t`Add to the list`}>
-        <button
-          type="button"
-          onClick={onSubmit}
-          disabled={!ready}
-          aria-label={t`Add note ${number} to the list`}
-          className={`flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-md transition-colors ${
-            ready ? 'bg-accent-emphasis text-accent-on hover:bg-accent' : 'bg-surface-hover text-fg-faint'
-          }`}
-          data-testid="artifact-mark-note-add"
-        >
-          <CornerDownLeft size={13} aria-hidden="true" />
-        </button>
-      </Tooltip>
     </div>
   );
 }

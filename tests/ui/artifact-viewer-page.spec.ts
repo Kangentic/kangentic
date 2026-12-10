@@ -287,16 +287,20 @@ test.describe('Canvas viewer page', () => {
     });
   });
 
-  test('Ctrl+Enter on the canvas asks to send, and Shift or no Ctrl does not', async ({ page }) => {
+  test('Enter and Ctrl+Enter on the canvas ask to send, and Shift or a held key does not', async ({ page }) => {
     test.setTimeout(30_000);
     await openViewer(page);
     await takeEvents(page);
     await page.locator('#canvas').focus();
-    await page.keyboard.press('Enter');
+    await page.keyboard.press('Shift+Enter');
     await page.keyboard.press('Control+Shift+Enter');
+    // A second down with no up between is the key repeating.
+    await page.keyboard.down('Enter');
+    await page.keyboard.down('Enter');
+    await page.keyboard.up('Enter');
     await page.keyboard.press('Control+Enter');
     const sends = async () => (await takeEvents(page)).filter((event) => event.type === 'send');
-    await expect.poll(sends).toEqual([{ type: 'send' }]);
+    await expect.poll(sends).toEqual([{ type: 'send' }, { type: 'send' }]);
   });
 
   test('a mark past its board\'s edge shows whole, over the next board', async ({ page }) => {

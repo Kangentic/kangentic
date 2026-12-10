@@ -487,12 +487,16 @@ test.describe('Artifacts view', () => {
 
     await test.step('a click on a board opens a field at the mark, and Enter adds what was typed as the next note', async () => {
       await pick('h1');
-      // Blank text is no note.
+      // Blank text is no note, and a held key is one press that started before the text did.
       await markField.press('Enter');
       await expect(notes).toHaveCount(0);
       await markField.fill('Make the header blue');
-      await markField.press('Enter');
+      await page.keyboard.down('Enter');
+      await expect(notes).toHaveCount(1);
+      await page.keyboard.down('Enter');
+      await page.keyboard.up('Enter');
       await expect(markField).toHaveCount(0);
+      await expect(notes).toHaveCount(1);
       await pick('.plan-3');
       await markField.fill('Drop the third plan');
       await markField.press('Enter');
@@ -564,8 +568,6 @@ test.describe('Artifacts view', () => {
         [1, 'Drop the fourth plan'],
         [2, 'Say the total on the button'],
       ]);
-      // No agent runs in the mock, so main holds it, and only that is reported.
-      await expect(page.getByText('Held for the next agent')).toBeVisible();
     });
 
     const sendCount = () => page.evaluate(() => ((window as unknown as { __mockArtifactSends?: unknown[] }).__mockArtifactSends ?? []).length);
