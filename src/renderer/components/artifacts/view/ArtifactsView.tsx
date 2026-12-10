@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { GalleryThumbnails, Grid2x2, PencilSparkles, Scan } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
@@ -60,8 +60,10 @@ const VIEWER_INSETS: ViewerInsets = { top: 28, bottom: 56 };
 /** A PDF is Chromium's own viewer, with its toolbar at the top: it fills the room between the floating controls. */
 const PDF_INSETS: ViewerInsets = { top: 60, bottom: 64 };
 /** While the Timeline is open the canvas ends above it, so it covers nothing. */
-const TIMELINE_INSETS: ViewerInsets = { top: VIEWER_INSETS.top, bottom: 248 };
-const TIMELINE_PDF_INSETS: ViewerInsets = { top: PDF_INSETS.top, bottom: 248 };
+const TIMELINE_BOTTOM = 248;
+/** The Timeline without its pictures, in a view too short for the whole panel and the pill above it. */
+const SHORT_TIMELINE_BOTTOM = 141;
+const SHORT_VIEW_PX = 300;
 const NO_MARKS: ViewerMark[] = [];
 const NO_SENDS: readonly ArtifactSendOnItsWay[] = [];
 const NOTE_FIELD_CLEAR = { top: 56, bottom: 72 };
@@ -91,13 +93,15 @@ function ZoomControl({ zoom, fitted, onReset, onFit }: { zoom: number; fitted: b
   const percent = (value: number) => i18n.number(value, { style: 'percent', maximumFractionDigits: 0 });
   const atFull = Math.round(zoom * 100) === 100;
   return (
-    <div className="pointer-events-auto flex w-fit items-stretch justify-self-end overflow-hidden rounded-lg border border-edge bg-surface-raised shadow-lg" data-testid="artifact-zoom">
+    <div className="pointer-events-auto flex w-fit items-stretch justify-self-end overflow-hidden rounded-lg border border-edge bg-surface-raised shadow-lg has-[:focus-visible]:border-accent" data-testid="artifact-zoom">
       <Tooltip label={t`Reset zoom to 100%`} keys="browser.zoomReset">
         <button
           type="button"
+          // A click leaves the keyboard where it was, so the next arrow key draws no focus border here.
+          onMouseDown={(event) => event.preventDefault()}
           onClick={onReset}
           aria-label={t`Reset zoom`}
-          className={`grid h-8 items-center justify-items-center px-2 text-xs leading-4 tabular-nums transition-colors hover:bg-surface-hover/50 ${atFull ? 'text-fg-muted' : 'text-fg'}`}
+          className={`grid h-8 items-center justify-items-center px-2 text-xs leading-4 tabular-nums outline-none transition-colors hover:bg-surface-hover/50 focus-visible:bg-surface-hover/50 ${atFull ? 'text-fg-muted' : 'text-fg'}`}
           data-testid="artifact-zoom-percent"
         >
           {/* The width of 100%, whatever the number is. */}
@@ -109,10 +113,11 @@ function ZoomControl({ zoom, fitted, onReset, onFit }: { zoom: number; fitted: b
       <Tooltip label={t`Fit view`}>
         <button
           type="button"
+          onMouseDown={(event) => event.preventDefault()}
           onClick={fitted ? onReset : onFit}
           aria-label={t`Fit view`}
           aria-pressed={fitted}
-          className={`flex h-8 items-center px-[11px] transition-colors ${fitted ? 'bg-surface-hover text-fg' : 'text-fg-tertiary hover:bg-surface-hover/50'}`}
+          className={`flex h-8 items-center px-[11px] outline-none transition-colors ${fitted ? 'bg-surface-hover text-fg' : 'text-fg-tertiary hover:bg-surface-hover/50 focus-visible:bg-surface-hover/50'}`}
           data-testid="artifact-fit-view"
         >
           <Scan size={14} aria-hidden="true" />
@@ -321,6 +326,22 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
   const timelinePicture = useLocalArtifactsStore((state) => (
     timelineStop !== null && timelineStop !== shown ? state.stills[artifactStillKey(projectId, artifact, timelineStop)]?.dataUrl ?? null : null
   ));
+
+  // Whether the Timeline has to leave its pictures out: a tall terminal or a small window.
+  const detailRef = useRef<HTMLDivElement>(null);
+  const [short, setShort] = useState(false);
+  useLayoutEffect(() => {
+    const detail = detailRef.current;
+    if (!detail) return;
+    const measure = () => {
+      // A hidden window has no height to judge by.
+      if (detail.clientHeight > 0) setShort(detail.clientHeight < SHORT_VIEW_PX);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(detail);
+    return () => observer.disconnect();
+  }, []);
 
   // A new save moves the view to it: an agent answering notes shows its answer. It waits at the
   // end of an open Timeline instead, which says where the view is.
@@ -561,7 +582,10 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
   const pdfShowing = shown === 'original' && artifact.original?.kind === 'pdf';
   // Looking through versions, nothing is marked or sent.
   const takesNotes = hasAgent && !timelineOpen;
-  const insets = timelineOpen ? (pdfShowing ? TIMELINE_PDF_INSETS : TIMELINE_INSETS) : pdfShowing ? PDF_INSETS : VIEWER_INSETS;
+  const insets = useMemo(() => {
+    const closed = pdfShowing ? PDF_INSETS : VIEWER_INSETS;
+    return timelineOpen ? { top: closed.top, bottom: short ? SHORT_TIMELINE_BOTTOM : TIMELINE_BOTTOM } : closed;
+  }, [pdfShowing, timelineOpen, short]);
   const editingNumber = editing ? draft.notes.findIndex((note) => note.id === editing.noteId) + 1 : 0;
 
   const pill = (
@@ -634,7 +658,7 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
   ) : null;
 
   return (
-    <div className="@container relative flex min-h-0 flex-1 flex-col" data-artifact-detail>
+    <div ref={detailRef} className="@container relative flex min-h-0 flex-1 flex-col" data-artifact-detail>
       <FloatingRow
         left={pill}
         right={timelineButton || trailing ? (
@@ -741,7 +765,7 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
           }`}
         >
           <span />
-          {timelineOpen && <ArtifactTimeline projectId={projectId} artifact={artifact} timeline={timeline} ownsKeys={showing && ownsKeys} />}
+          {timelineOpen && <ArtifactTimeline projectId={projectId} artifact={artifact} timeline={timeline} ownsKeys={showing && ownsKeys} short={short} />}
           {/* Kept while the Timeline stands in its place, with what is typed in it. */}
           <div className={timelineOpen ? 'hidden' : 'contents'}>
           {hasAgent ? <ArtifactNotesPanel

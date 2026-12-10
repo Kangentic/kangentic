@@ -793,6 +793,23 @@ test.describe('Artifacts view', () => {
       await expect.poll(bodyHeight).toBe(380);
     });
 
+    await test.step('above a tall terminal the Timeline leaves its pictures out, takes the keyboard, and its prompt can be selected', async () => {
+      const slider = page.getByTestId('artifact-timeline-slider');
+      await stubViewer(page);
+      await page.getByTestId('artifacts-view-timeline').click();
+      await expect(slider).toHaveAttribute('aria-valuetext', 'v3');
+      await expect(page.getByTestId('artifact-timeline-card')).toHaveCount(0);
+      await page.getByTestId('artifact-agent-terminal-pane').locator('.xterm-helper-textarea').focus();
+      await slider.click();
+      await expect(slider).toHaveAttribute('aria-valuetext', 'v2');
+      await page.keyboard.press('ArrowLeft');
+      await expect(slider).toHaveAttribute('aria-valuetext', 'v1');
+      await page.getByTestId('artifact-timeline-prompt-text').dblclick({ position: { x: 20, y: 12 } });
+      expect(await page.evaluate(() => window.getSelection()?.toString().trim())).not.toBe('');
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('artifact-timeline')).toHaveCount(0);
+    });
+
     await test.step('the mark follows the agent to a wait', async () => {
       await page.evaluate(() => {
         const stores = (window as unknown as { __zustandStores: { session: { setState: (update: (state: { sessionActivity: Record<string, string> }) => object) => void } } }).__zustandStores;
