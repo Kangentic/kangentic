@@ -28,8 +28,8 @@ import type { PermissionMode } from '../../../../shared/types';
  *
  * Every other flag below is from Droid 0.218.0's own `droid --help` (read
  * 2026-11-03) and Factory's CLI reference
- * (https://docs.factory.com/droid-cli/cli-reference.md), and none was run
- * against a signed-in TUI:
+ * (https://docs.factory.com/droid-cli/cli-reference.md). All but
+ * `--append-system-prompt` have since run in 1.30.0's TUI on Windows:
  *   - `--settings <path>`: "runtime settings file merged for this process
  *     only". The one file Kangentic passes holds only its hooks
  *     (`hook-manager.ts`); model, BYOK `customModels[]` and the rest of the
@@ -200,7 +200,7 @@ export class DroidCommandBuilder {
     parts.push('--cwd', quoteArg(cliPathForTarget(options.cwd, place), shell));
 
     const settingsPath = this.writeHookSettings(options);
-    // This machine's form is the one measured on 0.218.0; a distro gets its own.
+    // This machine's path form is the one measured (0.218.0, 1.30.0); a distro gets its own.
     if (settingsPath) parts.push('--settings', quoteArg(place ? cliPathForTarget(settingsPath, place) : settingsPath, shell));
 
     parts.push(...droidPermissionFlags(options.permissionMode));
@@ -285,8 +285,9 @@ export class DroidCommandBuilder {
    * Hide the Kangentic-written runtime files from git for the untracked
    * case. `<cwd>/.factory/mcp.json` gets the created-by-us carve-out: a
    * file already present may be the user's own project MCP config, possibly
-   * destined for a commit. The file holds no secret, so this is purely
-   * about untracked-file noise in the task worktree.
+   * destined for a commit. Git shows Kangentic's entry in that one until the
+   * folder's last session ends. The entry holds no secret, but on this machine
+   * it names this install's path to the relay.
    */
   private seedGitExcludes(options: DroidCommandOptions): void {
     if (!droidMcpWiringEnabled(options)) return;

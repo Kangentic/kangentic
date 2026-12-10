@@ -283,6 +283,7 @@ node](../../platforms/windows.md#windows-hooks-that-start-node)).
 | Qwen Code 0.21.7 | `%ComSpec% /d /s /c <command>`, with escaped arguments; Git Bash `-c` only when Qwen inherits an MSYS `MSYSTEM` | None written | `bash -c` | Yes | Probed on 0.21.7; the same spawn read in the 0.25.2 source |
 | Codex 0.163.0 | A sh or PowerShell command line: quotes survive, `%NAME%` stays as written, `$HOME` is expanded | None | Not probed | No | Probed in `exec` and the TUI (task #859). The command is bare tokens anyway, because it sits in a TOML literal string passed through the user's shell |
 | Goose 1.57.0 | `sh -c`, with no Windows branch (`Command::new("sh")`), so it needs `sh.exe` on PATH. The spawn appends Git for Windows' `bin` folder when none is there | None | `sh -c` | Only `${PLUGIN_ROOT}`, which Goose expands in the command itself | Read from `crates/goose/src/hooks/mod.rs`; not run against a real Goose |
+| Droid 1.30.0 | cmd, with arguments that were not recorded | None written | Not probed | No | A hook in the TUI had `%OS%` filled in and `$HOME` left as written. The probe below was not run |
 
 The probe was a hook that recorded its parent process's command line and the argv it received for a
 path holding `$OS`, `${OS}`, `%OS%`, a backtick, `&`, `'`, a space and curly double quotes, quoted
@@ -302,7 +303,7 @@ The adapters declare three shells:
   `\Windows_NT` on every platform. On Windows the drive, or a UNC path's `//`, stays bare in front,
   because PowerShell ends an argument that opens with a quote at its closing quote. A path with
   none of those characters stays `"path"`.
-- `cmd` (Copilot's Windows status line). `%` becomes `"^%"`, as `quoteCmdExecutable` writes it, and
+- `cmd` (Copilot's Windows status line; Droid's Windows hooks). `%` becomes `"^%"`, as `quoteCmdExecutable` writes it, and
   `$` steps outside the quotes.
 - `bare-tokens` (Qwen on Windows). Qwen spawns cmd without verbatim arguments, so each `"` reaches
   node as part of the path, and no quoted path survives, ordinary ones included. The command names

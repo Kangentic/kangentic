@@ -456,6 +456,16 @@ describe('Droid Adapter', () => {
       expect(adapter.kangenticMcpBlockedReason(tempDir)).toBeNull();
     });
 
+    it('rewrites a leftover URL entry to this session\'s URL while the node lookup has no answer', () => {
+      hookNode.state = 'unknown';
+      build();
+      expect(readConfig().mcpServers.kangentic).toEqual(HTTP_ENTRY);
+
+      const secondUrl = 'http://127.0.0.1:5555/mcp/project-123/sess-two';
+      build({ mcpServerUrl: secondUrl });
+      expect(readConfig().mcpServers.kangentic).toEqual({ ...HTTP_ENTRY, url: secondUrl });
+    });
+
     it('waits for the node lookup before a spawn builds its command, on this computer only', async () => {
       await adapter.ensureTrust(tempDir);
       expect(hookNode.awaits).toBe(1);
@@ -913,6 +923,23 @@ describe('parseDroidSessionStart', () => {
     expect(parseDroidSessionStart(cleared)).toEqual({
       agentSessionId: JSON.parse(cleared).session_id, movesConversation: true, inBackgroundSession: false,
     });
+  });
+
+  it('follows an in-TUI resume and a compaction too, and moves nothing when the payload names no source', () => {
+    // Built from the captured `clear` start. `compact` is documented by Factory, not captured.
+    const cleared = hookPayloads('clear').find((payload) => payload.includes('"SessionStart"'))!;
+    const withSource = (source: string | undefined): string => {
+      const payload = JSON.parse(cleared) as Record<string, unknown>;
+      if (source === undefined) delete payload.source;
+      else payload.source = source;
+      return JSON.stringify(payload);
+    };
+    for (const source of ['resume', 'compact']) {
+      expect(parseDroidSessionStart(withSource(source))?.movesConversation).toBe(true);
+    }
+    const sourceless = parseDroidSessionStart(withSource(undefined));
+    expect(sourceless?.agentSessionId).toBe(JSON.parse(cleared).session_id);
+    expect(sourceless?.movesConversation).toBe(false);
   });
 
   it('moves nothing for a launch, and reads nothing from a subagent\'s start', () => {
