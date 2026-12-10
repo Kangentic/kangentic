@@ -930,8 +930,9 @@ export interface AgentAdapter {
    * MCP wiring and must deliver the Kangentic MCP server config via env
    * (e.g. OpenCode's `OPENCODE_CONFIG_CONTENT`), or whose native
    * permission/autonomy control is an env var rather than a flag (e.g.
-   * Goose's `GOOSE_MODE`), or whose renderer is chosen by one (Claude's
-   * `CLAUDE_CODE_NO_FLICKER`). Adapters that wire MCP via a CLI flag (Claude
+   * Goose's `GOOSE_MODE`), or whose renderer or startup prompt is set by one
+   * (Claude's `CLAUDE_CODE_NO_FLICKER` and
+   * `CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG`). Adapters that wire MCP via a CLI flag (Claude
    * `--mcp-config`) or settings file (Codex hooks), and whose permission
    * modes map to CLI flags, need it for nothing else.
    */
@@ -1739,6 +1740,19 @@ export interface AgentAdapter {
    * prompt) answers false: seeing it means that write failed.
    */
   startupScreenWaitsOnUser?(screen: AgentStartupScreen): boolean;
+
+  /**
+   * Optional: why Kangentic's own keys must wait, read from the screen the
+   * terminal shows now, or null. For a prompt this CLI draws that no hook
+   * reports and that takes an Enter as its answer. The automated keys guard asks
+   * before it types and before each Enter (`automated-keys-guard.ts`).
+   *
+   * `screen` is the terminal's serialized grid, escapes included, so an answered
+   * prompt is gone from it. Match a prompt only where it ends the screen
+   * (`screenEndsWithPrompt`), or a conversation that quotes it holds the keys too.
+   * Leave this out with no measured wording.
+   */
+  promptHoldingKeys?(screen: string): string | null;
 
   /**
    * Optional: whether a SLASH-prefixed `auto_command` can be verified in this

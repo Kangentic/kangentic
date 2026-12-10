@@ -2,7 +2,7 @@ import { readableTerminalText } from '../../../../shared/terminal/ansi-strip';
 import { FINAL_OUTPUT_TAIL_CHARACTERS, finalLinesOf, identifyLoginFailure } from '../../shared/user-setup-failure';
 import type { UserSetupMatch } from '../../../../shared/error-reporting/user-configuration-error';
 import type { AgentStartupScreen } from '../../../../shared/types';
-import { namedStartupScreen, type StartupScreenWords } from '../../shared/startup-screen';
+import { namedStartupScreen, screenEndsWithPrompt, type StartupScreenWords } from '../../shared/startup-screen';
 
 /**
  * Claude Code's own account of a `--resume <id>` it could not honour. Printed
@@ -147,4 +147,25 @@ const STARTUP_SCREENS: readonly StartupScreenWords[] = [
  */
 export function claudeNamesStartupScreen(finalOutput: string): AgentStartupScreen | null {
   return namedStartupScreen(finalOutput, STARTUP_SCREENS);
+}
+
+/**
+ * The prompt a resume on another account opens, as its title, its first two choices
+ * and its footer, from a screenshot of 2.1.345 on Windows. 2.1.345's bundle holds the
+ * two choices word for word and its changelog names the title, but Claude builds the
+ * footer as it draws, so only the screenshot shows that. The other two choices hold
+ * account emails. It draws after SessionStart and fires no hook while it is open, so
+ * the screen is the only sign of it. Its focus starts on "Exit Claude Code". Kangentic
+ * turns it off (`CommandBuilder.accountDialogEnvironment`), and a user can turn it back on.
+ */
+const ACCOUNT_PROMPT_WORDS: readonly string[] = [
+  'This session belongs to another account',
+  'Exit Claude Code',
+  'Change login',
+  'enter to confirm · esc to exit',
+];
+
+/** See `AgentAdapter.promptHoldingKeys`. */
+export function claudePromptHoldingKeys(screen: string): string | null {
+  return screenEndsWithPrompt(screen, ACCOUNT_PROMPT_WORDS) ? 'the agent is asking which account to use' : null;
 }

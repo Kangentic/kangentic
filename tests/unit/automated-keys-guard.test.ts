@@ -10,9 +10,11 @@ import { EventEmitter } from 'node:events';
 import type { SessionManager } from '../../src/main/pty/session-manager';
 import {
   AUTOMATED_KEYS_HOLD_LOG_MS,
+  automatedKeysHoldReason,
   automatedKeysRefusal,
   forgetAutomatedKeysSession,
   resetAutomatedKeysGuardForTests,
+  SCREEN_RECHECK_MS,
   waitForAutomatedKeysClearance,
   waitUntilAutomatedKeysClear,
 } from '../../src/main/pty/automated-keys-guard';
@@ -23,6 +25,11 @@ class FakeSessionManager extends EventEmitter {
   blocker: string | null = null;
   automatedKeysBlocker(): string | null {
     return this.blocker;
+  }
+  /** Answers one read of the session's screen. */
+  readScreen: () => Promise<string | null> = async () => null;
+  automatedKeysScreenBlocker(): Promise<string | null> {
+    return this.readScreen();
   }
   /** The open call ended, as its hook event says. */
   endCall(): void {
@@ -169,6 +176,156 @@ describe('the automated keys guard', () => {
 
   it('answers clear at once for a session that can take keys', async () => {
     await expect(waitUntilAutomatedKeysClear(asManager(), SESSION_ID, { source: 'test' })).resolves.toBe('clear');
+  });
+
+  describe('a prompt only the screen shows', () => {
+    const PROMPT = 'the agent is asking which account to use';
+
+    it('holds while it shows, logging once, and clears once it closes with no event to say so', async () => {
+      sessionManager.readScreen = async () => PROMPT;
+      let settled: string | null = null;
+      void waitForAutomatedKeysClearance(asManager(), SESSION_ID, { timeoutMs: 60_000, source: 'test' }).then((result) => { settled = result; });
+
+      await vi.advanceTimersByTimeAsync(SCREEN_RECHECK_MS * 5);
+      expect(settled).toBeNull();
+      expect(log).toHaveBeenCalledTimes(1);
+      expect(String(log.mock.calls[0][0])).toContain(PROMPT);
+
+      sessionManager.readScreen = async () => null;
+      await vi.advanceTimersByTimeAsync(SCREEN_RECHECK_MS);
+      expect(settled).toBe('clear');
+    });
+
+    it('ends when the session exits, as its own "Exit" answer does', async () => {
+      sessionManager.readScreen = async () => PROMPT;
+      const clearance = waitForAutomatedKeysClearance(asManager(), SESSION_ID, { timeoutMs: 60_000, source: 'test' });
+      await vi.advanceTimersByTimeAsync(SCREEN_RECHECK_MS);
+      sessionManager.emit('exit', SESSION_ID, 0);
+      await expect(clearance).resolves.toBe('exited');
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    // Red: resolving on the screen alone lets a permission prompt that opened during
+    // the read take the Enter.
+    it('does not clear when something opened while the screen was being read', async () => {
+      let answerScreen: (reason: string | null) => void = () => undefined;
+      sessionManager.readScreen = () => new Promise((resolve) => { answerScreen = resolve; });
+      let settled: string | null = null;
+      void waitForAutomatedKeysClearance(asManager(), SESSION_ID, { timeoutMs: 60_000, source: 'test' }).then((result) => { settled = result; });
+
+      sessionManager.blocker = 'a permission prompt is open';
+      answerScreen(null);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(settled).toBeNull();
+
+      sessionManager.readScreen = async () => null;
+      sessionManager.endCall();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(settled).toBe('clear');
+    });
+
+    it('still times out while a screen read never answers', async () => {
+      sessionManager.readScreen = () => new Promise(() => undefined);
+      const bounded = waitForAutomatedKeysClearance(asManager(), SESSION_ID, { timeoutMs: 5_000, source: 'test' });
+      await vi.advanceTimersByTimeAsync(5_000);
+      await expect(bounded).resolves.toBe('timeout');
+    });
+
+    it('says what it still holds for', async () => {
+      sessionManager.readScreen = async () => PROMPT;
+      void waitUntilAutomatedKeysClear(asManager(), SESSION_ID, { source: 'test' });
+      await vi.advanceTimersByTimeAsync(AUTOMATED_KEYS_HOLD_LOG_MS + 1_000);
+      const holdLines = log.mock.calls.map((call) => String(call[0])).filter((line) => line.includes('still holding keys'));
+      expect(holdLines).toEqual([expect.stringContaining(PROMPT)]);
+    });
+
+    // Red: without the readingScreen guard, every event starts a read of its own.
+    it('starts no second read while one is pending', async () => {
+      const readScreen = vi.fn(() => new Promise<string | null>(() => undefined));
+      sessionManager.readScreen = readScreen;
+      void waitForAutomatedKeysClearance(asManager(), SESSION_ID, { timeoutMs: 60_000, source: 'test' });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(readScreen).toHaveBeenCalledTimes(1);
+
+      sessionManager.emit('event', SESSION_ID, { type: 'tool_end' });
+      sessionManager.emit('activity', SESSION_ID);
+      sessionManager.emit('agent-ran', SESSION_ID);
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(readScreen).toHaveBeenCalledTimes(1);
+    });
+
+    // Red: without clearing the recheck timer at the top of a check, each event
+    // leaves one more timer behind while the prompt holds.
+    it('does not stack recheck timers when events arrive while a prompt holds', async () => {
+      sessionManager.readScreen = async () => PROMPT;
+      void waitForAutomatedKeysClearance(asManager(), SESSION_ID, { timeoutMs: 60_000, source: 'test' });
+      await vi.advanceTimersByTimeAsync(0);
+      const timersBefore = vi.getTimerCount();
+
+      for (const eventName of ['event', 'activity', 'agent-ran', 'event', 'activity']) {
+        sessionManager.emit(eventName, SESSION_ID, { type: 'tool_end' });
+        await vi.advanceTimersByTimeAsync(0);
+      }
+
+      expect(vi.getTimerCount()).toBe(timersBefore);
+    });
+
+    // Red: without the settled check after the read, a read that answers after
+    // the abort logs a refusal and arms a recheck timer nothing will clear.
+    it('leaves no timer and no log when a read answers after an abort', async () => {
+      let answerScreen: (reason: string | null) => void = () => undefined;
+      sessionManager.readScreen = () => new Promise((resolve) => { answerScreen = resolve; });
+      const controller = new AbortController();
+      const clearance = waitForAutomatedKeysClearance(asManager(), SESSION_ID, { timeoutMs: 60_000, signal: controller.signal, source: 'test' });
+      await vi.advanceTimersByTimeAsync(0);
+
+      controller.abort();
+      await expect(clearance).resolves.toBe('aborted');
+
+      answerScreen(PROMPT);
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(vi.getTimerCount()).toBe(0);
+      expect(log).not.toHaveBeenCalled();
+    });
+
+    describe('after a wait held by the prompt is aborted', () => {
+      const holdThenAbort = async (): Promise<void> => {
+        sessionManager.readScreen = async () => PROMPT;
+        const controller = new AbortController();
+        const clearance = waitForAutomatedKeysClearance(asManager(), SESSION_ID, { timeoutMs: 60_000, signal: controller.signal, source: 'test' });
+        await vi.advanceTimersByTimeAsync(0);
+        expect(log).toHaveBeenCalledTimes(1);
+        controller.abort();
+        await expect(clearance).resolves.toBe('aborted');
+      };
+
+      // Red: without forgetting the refusal on abort, a later wait that timed out
+      // blames the prompt the abandoned wait saw.
+      it('gives a later timed-out wait no hold reason of its own', async () => {
+        await holdThenAbort();
+
+        sessionManager.readScreen = () => new Promise(() => undefined);
+        const bounded = waitForAutomatedKeysClearance(asManager(), SESSION_ID, { timeoutMs: 5_000, source: 'test' });
+        await vi.advanceTimersByTimeAsync(5_000);
+        await expect(bounded).resolves.toBe('timeout');
+
+        expect(automatedKeysHoldReason(asManager(), SESSION_ID)).toBeNull();
+      });
+
+      // Red: without the same forget, the prompt is held in silence the second time.
+      it('logs a later hold for the same prompt again', async () => {
+        await holdThenAbort();
+
+        sessionManager.readScreen = async () => PROMPT;
+        void waitForAutomatedKeysClearance(asManager(), SESSION_ID, { timeoutMs: 60_000, source: 'test' });
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(log).toHaveBeenCalledTimes(2);
+        expect(String(log.mock.calls[1][0])).toContain(PROMPT);
+      });
+    });
   });
 
   it('keeps the bounded wait for callers that want one', async () => {
