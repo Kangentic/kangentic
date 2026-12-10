@@ -144,11 +144,6 @@ msgstr "{workflowTitle} è completato."
 msgid "#{displayId} paused while idle in {columnName}. Resume wakes it."
 msgstr "#{displayId} in pausa perché inattiva in {columnName}. Riprendi la riattiva."
 
-#: src/renderer/components/workflows/workflow-text.ts
-#, fuzzy
-msgid "#{displayId}: {reason}"
-msgstr "#{displayId}: {reason}"
-
 #: src/renderer/components/workflows/NewWorkflowMenu.tsx
 #, fuzzy
 msgid "About the project"
@@ -732,26 +727,6 @@ msgstr "Mostra l'agente del flusso di lavoro"
 #, fuzzy
 msgid "Skip {stepName}"
 msgstr "Salta {stepName}"
-
-#: src/renderer/components/workflows/WorkflowStrip.tsx
-#, fuzzy
-msgid "Stalled"
-msgstr "Bloccato"
-
-#: src/renderer/components/workflows/workflow-text.ts
-#, fuzzy
-msgid "Stalled on {stalledCount, plural, one {# task} other {# tasks}}"
-msgstr "{stalledCount, plural, one {In stallo su # attività} many {In stallo su # di attività} other {In stallo su # attività}}"
-
-#: src/renderer/components/workflows/workflow-text.ts
-#, fuzzy
-msgid "Stalled on #{displayId}"
-msgstr "In stallo su #{displayId}"
-
-#: src/renderer/components/workflows/WorkflowStrip.tsx
-#, fuzzy
-msgid "Stalled: {reason}"
-msgstr "Bloccato: {reason}"
 
 #: src/renderer/components/workflows/WorkflowHeader.tsx
 #, fuzzy

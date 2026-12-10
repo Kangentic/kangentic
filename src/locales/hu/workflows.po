@@ -144,11 +144,6 @@ msgstr "{workflowTitle} befejeződött."
 msgid "#{displayId} paused while idle in {columnName}. Resume wakes it."
 msgstr "#{displayId} szüneteltetve, mert tétlen volt itt: {columnName}. A Folytatás felébreszti."
 
-#: src/renderer/components/workflows/workflow-text.ts
-#, fuzzy
-msgid "#{displayId}: {reason}"
-msgstr "#{displayId}: {reason}"
-
 #: src/renderer/components/workflows/NewWorkflowMenu.tsx
 #, fuzzy
 msgid "About the project"
@@ -732,26 +727,6 @@ msgstr "Munkafolyamat-ügynök megjelenítése"
 #, fuzzy
 msgid "Skip {stepName}"
 msgstr "{stepName} kihagyása"
-
-#: src/renderer/components/workflows/WorkflowStrip.tsx
-#, fuzzy
-msgid "Stalled"
-msgstr "Elakadt"
-
-#: src/renderer/components/workflows/workflow-text.ts
-#, fuzzy
-msgid "Stalled on {stalledCount, plural, one {# task} other {# tasks}}"
-msgstr "{stalledCount, plural, one {Elakadt: # feladat} other {Elakadt: # feladat}}"
-
-#: src/renderer/components/workflows/workflow-text.ts
-#, fuzzy
-msgid "Stalled on #{displayId}"
-msgstr "Elakadt: #{displayId}"
-
-#: src/renderer/components/workflows/WorkflowStrip.tsx
-#, fuzzy
-msgid "Stalled: {reason}"
-msgstr "Elakadt: {reason}"
 
 #: src/renderer/components/workflows/WorkflowHeader.tsx
 #, fuzzy

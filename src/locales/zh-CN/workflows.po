@@ -127,10 +127,6 @@ msgstr "{workflowTitle} 已完成。"
 msgid "#{displayId} paused while idle in {columnName}. Resume wakes it."
 msgstr "#{displayId} 在{columnName}中空闲时已暂停。恢复即可唤醒。"
 
-#: src/renderer/components/workflows/workflow-text.ts
-msgid "#{displayId}: {reason}"
-msgstr "#{displayId}：{reason}"
-
 #: src/renderer/components/workflows/NewWorkflowMenu.tsx
 #, fuzzy
 msgid "About the project"
@@ -626,22 +622,6 @@ msgstr "显示工作流智能体"
 #: src/renderer/components/workflows/WorkflowInspector.tsx
 msgid "Skip {stepName}"
 msgstr "跳过 {stepName}"
-
-#: src/renderer/components/workflows/WorkflowStrip.tsx
-msgid "Stalled"
-msgstr "已停滞"
-
-#: src/renderer/components/workflows/workflow-text.ts
-msgid "Stalled on {stalledCount, plural, one {# task} other {# tasks}}"
-msgstr "{stalledCount, plural, other {停滞于 # 个任务}}"
-
-#: src/renderer/components/workflows/workflow-text.ts
-msgid "Stalled on #{displayId}"
-msgstr "停滞于 #{displayId}"
-
-#: src/renderer/components/workflows/WorkflowStrip.tsx
-msgid "Stalled: {reason}"
-msgstr "已停滞：{reason}"
 
 #: src/renderer/components/workflows/WorkflowHeader.tsx
 msgctxt "workflow action"

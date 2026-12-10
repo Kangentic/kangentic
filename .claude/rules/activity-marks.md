@@ -70,7 +70,8 @@ measurements, and the upstream geometry history live in
   transition that reduced motion stops needs its own `.no-motion` line.
 - **An agent's mark comes from `agentActivityMark`** (`components/board/agent-wait.ts`). A
   session that needs the user wears one of four amber marks: the envelope (`agent-idle`) for a
-  finished turn, the pennant (`agent-stopped`) for a finished turn the board has stopped on, the
+  finished turn, the pennant (`agent-stopped`) for a finished turn the board has stopped on (or a
+  stalled workflow task with no running agent, `isStallFlagged`), the
   speech bubble (`agent-question`) for a question or a wait whose kind the agent did not report,
   and the quartered shield (`agent-approval`) for a tool or plan to approve. Every surface that
   draws an agent's mark asks that one function (TaskCard, the Workflows inspector and agent pane,

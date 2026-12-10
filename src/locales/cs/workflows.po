@@ -144,11 +144,6 @@ msgstr "{workflowTitle} – dokončeno."
 msgid "#{displayId} paused while idle in {columnName}. Resume wakes it."
 msgstr "Úkol #{displayId} byl pozastaven při nečinnosti ve sloupci {columnName}. Pokračováním ho probudíte."
 
-#: src/renderer/components/workflows/workflow-text.ts
-#, fuzzy
-msgid "#{displayId}: {reason}"
-msgstr "#{displayId}: {reason}"
-
 #: src/renderer/components/workflows/NewWorkflowMenu.tsx
 #, fuzzy
 msgid "About the project"
@@ -732,26 +727,6 @@ msgstr "Zobrazit agenta pracovních postupů"
 #, fuzzy
 msgid "Skip {stepName}"
 msgstr "Přeskočit {stepName}"
-
-#: src/renderer/components/workflows/WorkflowStrip.tsx
-#, fuzzy
-msgid "Stalled"
-msgstr "Zablokováno"
-
-#: src/renderer/components/workflows/workflow-text.ts
-#, fuzzy
-msgid "Stalled on {stalledCount, plural, one {# task} other {# tasks}}"
-msgstr "{stalledCount, plural, one {Zaseknuto u # úlohy} few {Zaseknuto u # úloh} many {Zaseknuto u # úlohy} other {Zaseknuto u # úloh}}"
-
-#: src/renderer/components/workflows/workflow-text.ts
-#, fuzzy
-msgid "Stalled on #{displayId}"
-msgstr "Zaseknuto u #{displayId}"
-
-#: src/renderer/components/workflows/WorkflowStrip.tsx
-#, fuzzy
-msgid "Stalled: {reason}"
-msgstr "Zablokováno: {reason}"
 
 #: src/renderer/components/workflows/WorkflowHeader.tsx
 #, fuzzy

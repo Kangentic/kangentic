@@ -117,10 +117,6 @@ msgstr "{workflowTitle} is complete."
 msgid "#{displayId} paused while idle in {columnName}. Resume wakes it."
 msgstr "#{displayId} paused while idle in {columnName}. Resume wakes it."
 
-#: src/renderer/components/workflows/workflow-text.ts
-msgid "#{displayId}: {reason}"
-msgstr "#{displayId}: {reason}"
-
 #: src/renderer/components/workflows/NewWorkflowMenu.tsx
 msgid "About the project"
 msgstr "About the project"
@@ -593,22 +589,6 @@ msgstr "Show the workflow agent"
 #: src/renderer/components/workflows/WorkflowInspector.tsx
 msgid "Skip {stepName}"
 msgstr "Skip {stepName}"
-
-#: src/renderer/components/workflows/WorkflowStrip.tsx
-msgid "Stalled"
-msgstr "Stalled"
-
-#: src/renderer/components/workflows/workflow-text.ts
-msgid "Stalled on {stalledCount, plural, one {# task} other {# tasks}}"
-msgstr "Stalled on {stalledCount, plural, one {# task} other {# tasks}}"
-
-#: src/renderer/components/workflows/workflow-text.ts
-msgid "Stalled on #{displayId}"
-msgstr "Stalled on #{displayId}"
-
-#: src/renderer/components/workflows/WorkflowStrip.tsx
-msgid "Stalled: {reason}"
-msgstr "Stalled: {reason}"
 
 #: src/renderer/components/workflows/WorkflowHeader.tsx
 msgctxt "workflow action"

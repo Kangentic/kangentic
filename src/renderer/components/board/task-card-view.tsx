@@ -24,7 +24,7 @@ import { openIssueLinksEditor } from '../issue-links/issue-links-focus';
 import type {
   ActivityReason, AgentLiveTelemetryUnsupported, AppConfig, AssistantMessageTrailEntry, SessionDisplayState, StartBlockedReason, SuspendedBy, Task,
 } from '../../../shared/types';
-import { titleRowMark, type AgentActivityMarkName, type TitleRowMark } from './agent-wait';
+import { cardTitleMark, titleRowMark, type AgentActivityMarkName, type TitleRowMark } from './agent-wait';
 import { useActivityReasonTip } from './useActivityReasonTip';
 import { Tooltip } from '../Tooltip';
 import { AutomationsDisabledStrip } from './AutomationsDisabledStrip';
@@ -550,10 +550,12 @@ interface TaskCardBodyProps {
    * ("Blocked by #413...", "Queued...").
    */
   idleFooter?: React.ReactNode;
+  /** Its running workflow stalled on it, so with no agent running the title row wears the pennant. */
+  stalled?: boolean;
 }
 
 /** The full card's content, inside whichever root the host draws. */
-export function TaskCardBody({ task, view, density, hideDisplayId, idleFooter }: TaskCardBodyProps) {
+export function TaskCardBody({ task, view, density, hideDisplayId, idleFooter, stalled }: TaskCardBodyProps) {
   // The rule above the footer closes what sits over it, and the agent's output
   // well already closes itself with its own edge. Labels and a plain
   // description (a paused card, or the card preview turned off) keep it, or
@@ -564,7 +566,7 @@ export function TaskCardBody({ task, view, density, hideDisplayId, idleFooter }:
   return (
     <>
       {!canTaskRunAutomations(task).ok && <AutomationsDisabledStrip density={density} />}
-      <TaskCardBodyContent task={task} view={view} density={density} hideDisplayId={hideDisplayId} idleFooter={idleFooter} />
+      <TaskCardBodyContent task={task} view={view} density={density} hideDisplayId={hideDisplayId} idleFooter={idleFooter} stalled={stalled} />
       {/* Bottom bar -- exhaustive switch on display state */}
       {density !== 'compact' && <TaskCardFooter view={view} idleFooter={idleFooter} divider={footerDivider} />}
     </>
@@ -604,8 +606,11 @@ function TitleRowActivityMark({ activityMark, toneClass, activityReason, isIdle,
   );
 }
 
-function TaskCardBodyContent({ task, view, density, hideDisplayId, idleFooter }: TaskCardBodyProps) {
+function TaskCardBodyContent({ task, view, density, hideDisplayId, idleFooter, stalled = false }: TaskCardBodyProps) {
   const { displayState, isIdle, isThinking, activityMark, activityMarkTone, activityReason, shownTrail, trailMode } = view;
+  const titleMark = cardTitleMark(displayState, stalled, {
+    shown: isIdle || isThinking, mark: activityMark, reason: activityReason,
+  });
   const isCompactDensity = density === 'compact';
   // The gap over each block under the title or the link row: the excerpt, the
   // message trail and the labels (#1349). Compact density keeps 4px.
@@ -637,11 +642,11 @@ function TaskCardBodyContent({ task, view, density, hideDisplayId, idleFooter }:
             led by the reason's own glyph. The tip repeats the name, so a screen reader
             hears it once. A wait on the user swaps the mark's shape (envelope, bubble,
             shield) inside this same slot, which is a mark flip, not an element swap. */}
-        {(isIdle || isThinking) && (
+        {titleMark.shown && (
           <TitleRowActivityMark
-            activityMark={activityMark}
+            activityMark={titleMark.mark}
             toneClass={activityMarkTone}
-            activityReason={activityReason}
+            activityReason={titleMark.reason}
             isIdle={isIdle}
             isThinking={isThinking}
           />

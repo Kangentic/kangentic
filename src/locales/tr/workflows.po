@@ -144,11 +144,6 @@ msgstr "{workflowTitle} tamamlandı."
 msgid "#{displayId} paused while idle in {columnName}. Resume wakes it."
 msgstr "#{displayId}, {columnName} sütununda boştayken duraklatıldı. Sürdür ile uyandırılır."
 
-#: src/renderer/components/workflows/workflow-text.ts
-#, fuzzy
-msgid "#{displayId}: {reason}"
-msgstr "#{displayId}: {reason}"
-
 #: src/renderer/components/workflows/NewWorkflowMenu.tsx
 #, fuzzy
 msgid "About the project"
@@ -732,26 +727,6 @@ msgstr "İş akışı ajanını göster"
 #, fuzzy
 msgid "Skip {stepName}"
 msgstr "{stepName} adımını atla"
-
-#: src/renderer/components/workflows/WorkflowStrip.tsx
-#, fuzzy
-msgid "Stalled"
-msgstr "Takıldı"
-
-#: src/renderer/components/workflows/workflow-text.ts
-#, fuzzy
-msgid "Stalled on {stalledCount, plural, one {# task} other {# tasks}}"
-msgstr "{stalledCount, plural, one {# görevde takıldı} other {# görevde takıldı}}"
-
-#: src/renderer/components/workflows/workflow-text.ts
-#, fuzzy
-msgid "Stalled on #{displayId}"
-msgstr "#{displayId} üzerinde takıldı"
-
-#: src/renderer/components/workflows/WorkflowStrip.tsx
-#, fuzzy
-msgid "Stalled: {reason}"
-msgstr "Takıldı: {reason}"
 
 #: src/renderer/components/workflows/WorkflowHeader.tsx
 #, fuzzy

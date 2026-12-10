@@ -77,8 +77,8 @@ import { setWorkflowRuntimeContext } from './workflow-runtime';
  *   it (a paused workflow starts nothing), Resume retries at once, and a task
  *   that leaves To Do or its workflow drops its backoff. The user sees the
  *   toast a failed move shows, once per reason. A start still failing after
- *   30 minutes is a stalled workflow: one notice on desktop and phone, and a
- *   "Stalled" mark on the card (`announceWorkflowStall`), while the retries go on.
+ *   30 minutes is a stalled workflow: one notice on desktop and phone, and the
+ *   pennant on the card (`announceWorkflowStall`), while the retries go on.
  */
 
 const DEBOUNCE_MS = 150;
@@ -276,7 +276,7 @@ export class WorkflowEngineHost {
       });
     } catch (error) {
       // A start that has failed for half an hour then stalls its workflow with no
-      // notice on desktop or phone, and no Stalled mark on the card.
+      // notice on desktop or phone, and no flag on the card.
       workflowEngineReporter.report(error, { tags: { stage: 'start_failure_notice' } });
       console.warn('[WORKFLOW] Could not report a start that keeps failing:', error);
     }
