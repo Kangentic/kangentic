@@ -98,21 +98,20 @@ export class TranscriptWriter {
    *  a high-volume session accumulates unbounded text for the full 30s
    *  debounce window. Alt-screen redraws are dropped before accumulation, so
    *  only genuinely large plain-text output trips the cap. 64KB, since a flush
-   *  is one INSERT on main and a 256KB one measured up to 15 ms. Public (not
-   *  private) so tests exercise the real threshold instead of mirroring it. */
+   *  is one INSERT and a 256KB one measured up to 15 ms. Public (not private)
+   *  so tests exercise the real threshold instead of mirroring it. */
   static readonly MAX_PENDING_CHARS = 64 * 1024;
 
-  /**
-   * @param projectOf the project a session belongs to, or null (a transient
-   *   Command Terminal session, which keeps no transcript)
-   * @param sinkFor where a project's transcripts are written, or null while
-   *   its database is not open (a deleted project: the flush is dropped
-   *   rather than creating the file again)
-   */
   /** A flush that failed is logged once per writer: a database that refuses one refuses them all. */
   private flushFailureLogged = false;
 
   /**
+   * @param projectOf the project a session belongs to, or null (a transient
+   *   Command Terminal session, which keeps no transcript)
+   * @param sinkFor where a project's transcripts are written. The pty host's
+   *   always answers; main's, for an in-process core, is null while the
+   *   database is not open (a deleted project), so the flush is dropped
+   *   rather than creating the file again
    * @param onFlushFailed told of every failed flush, for the host to relay to main
    *   (`host-handled-error.ts`), which reports it once
    */
@@ -179,12 +178,11 @@ export class TranscriptWriter {
     const projectId = this.projectBySession.get(sessionId);
     if (!projectId) return;
     try {
-      // The first flush for a project opens its database, and every flush runs
-      // a synchronous INSERT, both on the host's terminal thread. Two labels in
-      // the lag report, so a slow one says which. The one 1.3 s flush seen (1 of
-      // 172) was all INSERT on a connection already open. Its cause was not
-      // measured: no write transaction held the lock past 438 ms that day, so
-      // the busy timeout stays as it is.
+      // In the pty host the sink posts the chunk to the transcript worker
+      // (`host-transcript-sink.ts`), because a project's first open here held
+      // the terminal thread for at least 15 s (Sentry DESKTOP-43). Two labels
+      // in the lag report all the same: the in-process core's sink, and the
+      // host's own when its worker cannot run, write on this thread.
       const sink = timeSyncWork('transcript:open', () => this.sinkFor(projectId));
       timeSyncWork('transcript:flush', () => sink?.appendChunk(sessionId, chunk));
     } catch (error) {

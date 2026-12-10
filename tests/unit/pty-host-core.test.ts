@@ -1823,6 +1823,28 @@ describe('PtyHostCore', () => {
     });
   });
 
+  it('answers a closeProject only once the host has let go of the database', async () => {
+    // Main unlinks the file on the answer, and Windows refuses that while a connection is open.
+    let letGo: () => void = () => undefined;
+    const closeProject = vi.fn(() => new Promise<void>((resolve) => { letGo = resolve; }));
+    const core = new PtyHostCore({
+      emit: () => undefined,
+      resolveAgent: () => undefined,
+      transcriptSinkFor: () => null,
+      closeProject,
+      coalesceMs: 0,
+    });
+    const answered = vi.fn();
+    const answer = Promise.resolve(core.handleRequest('closeProject', { projectId: 'project-1' })).then(answered);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(closeProject).toHaveBeenCalledWith('project-1');
+    expect(answered).not.toHaveBeenCalled();
+
+    letGo();
+    await answer;
+    expect(answered).toHaveBeenCalledWith(true);
+  });
+
   it('hands the carry-over back when the spawn throws, so main can show it with the diagnostic', () => {
     const events: PtyHostEvent[] = [];
     const core = new PtyHostCore({

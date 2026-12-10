@@ -1121,8 +1121,10 @@ in one Sentry org, one triage surface.
     job: one run never files them all.
   - `pty_host`: a fixed code the host relays as a `handledError` event (`root_pin`, `cli_pin`,
     `orphan_cleanup`, `pty_kill`, `transcript_flush`, `spawn_worker_fallback`, `uncaught`, and,
-    added with the stages above, `transcript_open` (every transcript chunk of a project's
-    sessions is dropped), `root_exit_read`, `orphan_api_load`, `task_tree_probe`,
+    added with the stages above, `transcript_open` (a project's database would not open, so its
+    sessions' transcript chunks are dropped; a lock is not one, since the chunk is kept and written
+    once the lock is gone), `transcript_worker_fallback` (the host's transcript worker died three
+    times or never started, so the host's terminal thread writes the transcripts), `root_exit_read`, `orphan_api_load`, `task_tree_probe`,
     `host_memory_census` (a low spell's census scan failed), `process_table_fallback`, `drain_listener` (a phone's stream misses bytes),
     `console_input_write` (a live Windows PTY's console input refused a write, so typed or queued
     input was lost; after a kill or an exit the same error is expected and dropped, Sentry
@@ -1156,7 +1158,10 @@ in one Sentry org, one triage surface.
     `pty-host-stall-at-quit.json` in the config directory, and the next launch reports it, as
     `abandoned-launches.ts` does. Its `pty_host` context lists the other requests in flight and
     `heldStep`. That is the host watchdog's line when one was written during this stall, and null
-    when none was: main's own loop was held, or the watchdog never ran. It also carries
+    when none was: main's own loop was held, or the watchdog never ran. A held `transcript:open` or
+    `transcript:flush` step means the transcript worker's fallback was running, since only then
+    does the host's thread open a project database. The 0.72.0 DESKTOP-43 event was held at least 15 s in
+    `transcript:open`, from when that thread did. It also carries
     `hostAppNapActivity`, the host's own App Nap state as the host last said it (an `appNapState`
     event on each change), read when the stall was seen, or `unreported` for a host that never
     said and for a stall file a 0.66.0 run wrote. Its

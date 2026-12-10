@@ -703,9 +703,18 @@ async function build() {
       entryPoints: [path.join(projectDir, 'src/main/pty/host/spawn-worker/spawn-worker-entry.ts')],
       outfile: path.join(projectDir, '.vite/build/pty-host-spawn-worker.js'),
     },
+    // The pty host's transcript worker (a second worker thread inside the
+    // host): every project database the raw transcripts open and write, off the
+    // thread that carries terminal I/O. better-sqlite3 stays external, resolved
+    // from the unpacked node_modules.
+    {
+      ...esbuildCommon,
+      entryPoints: [path.join(projectDir, 'src/main/pty/host/transcript-worker/transcript-worker-entry.ts')],
+      outfile: path.join(projectDir, '.vite/build/pty-host-transcript-worker.js'),
+    },
   ];
   await runEsbuildBundles(bundleOptions, (options) => esbuild.build(options), { sequential: uploadSourcemaps });
-  console.log('[build] Main + preload + embed, line-count, worktree-copy, dictation and retrieval workers, the retrieval checkpoint thread, the pty host and its spawn worker built');
+  console.log('[build] Main + preload + embed, line-count, worktree-copy, dictation and retrieval workers, the retrieval checkpoint thread, the pty host and its spawn and transcript workers built');
 
   // Copy external scripts (bridges + adapter plugins) that run outside the
   // esbuild bundle as raw .js/.mjs and must sit next to the bundle. The copy

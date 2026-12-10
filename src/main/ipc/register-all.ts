@@ -265,12 +265,12 @@ export function registerAllIpc(mainWindow: BrowserWindow, mcpServerHandle: McpHt
   // start off main. Not awaited: a spawn of a node-hook adapter waits for it, bounded.
   void resolveHookNode();
   // Raw terminal transcripts, each written to its session's own project. The
-  // pty host writes them over its own connection; this sink is what the host
+  // pty host writes them from a thread of its own; this sink is what the host
   // core uses if it ever falls back to running in this process. A project
   // whose database is not open (a deleted one) drops the flush rather than
-  // creating the file again. Sending each 64 KB piece across processes
-  // instead was measured under a heavy terminal and cost main 13 times the
-  // major-GC time (48 collections against 8 in 15 s) for the structured clones.
+  // creating the file again. Sending each 64 KB piece from main to another
+  // process instead was measured under a heavy terminal and cost main 13 times
+  // the major-GC time (48 collections against 8 in 15 s) for the structured clones.
   const transcriptRepositories = new WeakMap<object, TranscriptRepository>();
   sessionManager.enableTranscripts((projectId) => {
     const db = getOpenProjectDb(projectId);
