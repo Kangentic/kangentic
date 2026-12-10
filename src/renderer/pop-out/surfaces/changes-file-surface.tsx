@@ -1,5 +1,5 @@
 import { PopOutChangesFileRoot } from '../roots/PopOutChangesFileRoot';
-import { startChangesFileDiffPaneLoad } from '../roots/changes-file-diff-pane-loader';
+import { changesFileDiffPaneLoader } from '../roots/changes-file-diff-pane-loader';
 import type { SurfaceDescriptor } from '../surface-registry';
 import { reportRendererFailure } from '../../utils/renderer-failure';
 
@@ -13,7 +13,7 @@ export const changesFileSurface: SurfaceDescriptor<'changes-file'> = {
     // Kicked here (a pop-out renderer only) rather than at the root's
     // module scope, which would make the MAIN window fetch the Monaco chunk at
     // startup (see the lazy-monaco assertion in scripts/build.js).
-    startChangesFileDiffPaneLoad();
+    changesFileDiffPaneLoader.start();
     // No store hydration: this surface resolves everything from its params boot
     // seed (see PopOutChangesFileParams), so there is nothing to load - store
     // round trips here would only delay the first paint. Live diff updates are
@@ -26,7 +26,7 @@ export const changesFileSurface: SurfaceDescriptor<'changes-file'> = {
     // Both are dynamic imports, as in bootstrap, so the main window loads neither.
     // Loading the pane through the loader is what lets an adopted window's
     // first render be the pane itself.
-    startChangesFileDiffPaneLoad();
+    changesFileDiffPaneLoader.start();
     import('../roots/prewarm-diff-editor')
       .then((module) => {
         module.prewarmDiffEditor();

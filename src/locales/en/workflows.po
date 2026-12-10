@@ -283,6 +283,7 @@ msgid "Every route starts in {name}"
 msgstr "Every route starts in {name}"
 
 #: src/renderer/components/workflows/LazyWorkflowsView.tsx
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
 msgid "Failed to load the workflows"
 msgstr "Failed to load the workflows"
 
@@ -533,6 +534,11 @@ msgstr "Resume session"
 #: src/renderer/components/workflows/WorkflowAgentPane.tsx
 msgid "Resuming agent..."
 msgstr "Resuming agent..."
+
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+msgctxt "Action"
+msgid "Retry"
+msgstr "Retry"
 
 #: src/renderer/components/workflows/WorkflowsView.tsx
 msgid "Review the plan, and click a task to change its route or blockers."

@@ -349,6 +349,7 @@ msgid "Every route starts in {name}"
 msgstr "Her rota {name} ile başlar"
 
 #: src/renderer/components/workflows/LazyWorkflowsView.tsx
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
 #, fuzzy
 msgid "Failed to load the workflows"
 msgstr "İş akışları yüklenemedi"
@@ -659,6 +660,12 @@ msgstr "Oturumu sürdür"
 #, fuzzy
 msgid "Resuming agent..."
 msgstr "Ajan sürdürülüyor..."
+
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
+msgctxt "Action"
+msgid "Retry"
+msgstr "Yeniden dene"
 
 #: src/renderer/components/workflows/WorkflowsView.tsx
 #, fuzzy

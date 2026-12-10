@@ -61,7 +61,7 @@ import * as imageCompressModule from './components/dialogs/image-compress';
 import * as projectCacheModule from './stores/project-cache';
 import * as iconRegistryModule from './utils/icon-registry';
 import * as rendererFailureModule from './utils/renderer-failure';
-import * as changesFileDiffPaneLoaderModule from './pop-out/roots/changes-file-diff-pane-loader';
+import { changesFileDiffPaneLoader } from './pop-out/roots/changes-file-diff-pane-loader';
 import * as afterSignInSavedModule from './utils/after-sign-in-saved';
 import { reportRendererFailure } from './utils/renderer-failure';
 import {
@@ -1790,7 +1790,7 @@ if (import.meta.env.DEV) {
     iconRegistry: iconRegistryModule,
     rendererFailure: rendererFailureModule,
     // So a UI test can wait for a warm file window's pane chunk before it adopts the window.
-    changesFileDiffPaneLoader: changesFileDiffPaneLoaderModule,
+    changesFileDiffPaneLoader,
     // So a UI test can run what every Connect dialog's save runs.
     afterSignInSaved: afterSignInSavedModule,
   };
