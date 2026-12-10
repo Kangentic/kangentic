@@ -653,12 +653,14 @@ export async function withSnapshotPage<T>(
  */
 export async function withArtifactStillPage<T>(
   input: { url: string; width: number; height: number },
-  work: (guest: WebContents) => Promise<T>,
+  work: (guest: WebContents, resize: (width: number, height: number) => void) => Promise<T>,
 ): Promise<T> {
   const sweepGenerationAtEntry = laneSweepGeneration;
   const window = new BrowserWindow({
     show: false,
     useContentSize: true,
+    // A picture of a tall board is taller than the screen, which macOS refuses a window by default.
+    enableLargerThanScreen: true,
     width: input.width,
     height: input.height,
     webPreferences: {
@@ -680,7 +682,9 @@ export async function withArtifactStillPage<T>(
   try {
     await loadLaneUrl(guest, input.url);
     if (window.isDestroyed() || sweepGenerationAtEntry !== laneSweepGeneration) throw new RefusalError('Kangentic is closing its windows. Try again.');
-    return await work(guest);
+    return await work(guest, (width, height) => {
+      if (!window.isDestroyed()) window.setContentSize(width, height);
+    });
   } finally {
     snapshotWindows.delete(window);
     if (!window.isDestroyed()) window.destroy();
