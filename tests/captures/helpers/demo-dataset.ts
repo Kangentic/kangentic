@@ -1383,7 +1383,7 @@ export function buildDemoPreConfig(options: {
     hostAgentModels: DEMO_HOST_AGENT_MODELS,
     defaultPermissionMode: DEFAULT_PERMISSION_MODE,
     currentProjectId: options.currentProjectId ?? PROJECT_CONTOSO,
-    // The real app version, so the status bar and the What's New gate agree with the build
+    // The real app version, so the status bar and the launch check agree with the build
     // rather than with the mock's placeholder.
     appVersion: options.appVersion ?? null,
     // When each session's recording ends and why (loadDemoEnds): a working session's clock and

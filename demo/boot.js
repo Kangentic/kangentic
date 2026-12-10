@@ -866,7 +866,7 @@
   function applyScene() {
     // The version is stamped even when nothing else is: the mock reports 0.1.0 and the
     // overrides above already claim this build's version as seen, so a mismatch here would
-    // open the What's New dialog behind the error card.
+    // open the Updates page behind the error card.
     window.electronAPI.app.getVersion = function () { return Promise.resolve(version); };
     if (errors.length > 0) return;
     // Restart now on a display language. The desktop saves the language and restarts in it; a
