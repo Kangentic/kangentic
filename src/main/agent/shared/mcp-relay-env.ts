@@ -5,7 +5,7 @@
  * is the same for every session, and the token is never in argv or on disk.
  *
  * Cursor, Gemini and Grok name the same two in their own config's references,
- * and Codex and Droid name the token.
+ * and Codex names the token, as Droid does on a computer with no node.
  */
 export const KANGENTIC_MCP_URL_ENV = 'KANGENTIC_MCP_URL';
 export const KANGENTIC_MCP_TOKEN_ENV = 'KANGENTIC_MCP_TOKEN';

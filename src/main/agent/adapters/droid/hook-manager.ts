@@ -1,4 +1,4 @@
-import { EventType, IdleReason } from '../../../../shared/types';
+import { EventType, IdleReason, type SessionStartReport } from '../../../../shared/types';
 import { buildBridgeCommand, type HookShell } from '../../shared/hook-utils';
 import {
   emitOnlyWhenDetailMatches, extractDetail, extractTool, setDetail, setWaitKind, setWaitKindWhen,
@@ -10,23 +10,20 @@ import { BROWSER_POLICY_DENY_TEXT, browserPolicySpec, type BrowserPolicyHookSpec
  * lifecycle.
  *
  * Droid takes a per-process settings file (`droid --settings <path>`, "merged
- * for this process only", 0.218.0's `--help`), and a hook pipeline through it
- * was measured in `droid exec` on 0.218.0 (`tests/fixtures/droid-hooks/`):
- * SessionStart, PreToolUse, PostToolUse and Stop fired, UserPromptSubmit did
- * not, and the file merged with the user's `~/.factory/settings.json`. Hooks
- * concatenate per event: a SessionStart in the file and one in the project's
- * `.factory/settings.json` both ran, the file's first, so a user's own hooks
- * keep running beside Kangentic's. The TUI asks for a Factory sign-in even with
- * a BYOK model, so no TUI hook was ever captured.
+ * for this process only", `--help`). Hooks concatenate per event: a
+ * SessionStart in the file and one in the project's `.factory/settings.json`
+ * both ran, the file's first (0.218.0), so a user's own hooks keep running
+ * beside Kangentic's.
  *
- * Event names and payload fields not measured come from Factory's hooks
- * reference (https://docs.factory.com/reference/hooks-reference, read
- * 2026-11-03 against CLI v1.2.0): every hook carries `session_id`,
- * `transcript_path`, `cwd`, `permission_mode` and `hook_event_name`;
- * UserPromptSubmit adds `prompt`; Notification adds `message` and
- * `notification_type` (`permission_prompt`, `idle_prompt`, `auth_success`,
- * `elicitation_dialog`); PreCompact adds `trigger`; SessionStart adds `source`
- * (`startup`, `resume`, `clear`, `compact`); SessionEnd adds `reason`.
+ * Measured in Droid 1.30.0's TUI on Windows (2026-12-10): every hook carries
+ * `session_id`, `transcript_path`, `cwd`, `permission_mode` and
+ * `hook_event_name`. UserPromptSubmit fires, and adds `prompt`. Notification
+ * adds `message` and `notification_type` (`permission_prompt`, `idle_prompt`,
+ * `elicitation_dialog`). SessionStart adds `source` (`startup`, `clear`;
+ * Factory's hooks reference also lists `resume` and `compact`), and
+ * `calling_session_id` when it is a subagent's. SessionEnd adds `reason`. No
+ * payload carries a tool call's id. PreCompact was not run: the reference says
+ * it adds `trigger`.
  *
  * What is wired:
  * - Notification: `elicitation_dialog` (the AskUser tool's question) and
@@ -35,10 +32,12 @@ import { BROWSER_POLICY_DENY_TEXT, browserPolicySpec, type BrowserPolicyHookSpec
  * - PreToolUse and PostToolUse: the tool start a wait follows and the tool end
  *   that answers it (the engine's depth-0 clear).
  * - UserPromptSubmit: the user's next message, which also clears a wait whose
- *   tool never ended (a rejected prompt), if Droid's TUI fires it.
+ *   tool never ended (a rejected prompt).
  * - SessionStart: the session's own id (`parseDroidSessionIdFromHook`), so a
- *   second Droid in the same folder cannot hand this session its id.
- * - SessionEnd and PreCompact: log events, and the compaction count.
+ *   second Droid in the same folder cannot hand this session its id, and the
+ *   new id of a `/clear` or `/new` (`parseDroidSessionStart`).
+ * - SessionEnd: the session's own end, and only that (`DROID_OWN_SESSION_END`).
+ * - PreCompact: a log event, and the compaction count.
  *
  * Stop is deliberately left out, and no hook here emits a plain Idle: an Idle
  * that is not a permission wait ends the turn in the engine and runs the
@@ -54,11 +53,25 @@ const DROID_QUESTION_NOTIFICATION = 'elicitation_dialog';
 const DROID_APPROVAL_NOTIFICATION = 'permission_prompt';
 
 /**
- * How Droid runs a hook command on Windows. Not measured: the 0.218.0 probe's
- * `node "<forward-slashed path>" <event>` command ran, which this quoting
- * produces for an ordinary path (double quotes, forward slashes).
+ * How Droid runs a hook command on Windows: through cmd. Measured on 1.30.0,
+ * where a hook given `%OS%` and `$HOME` had the first filled and the second
+ * left as written.
  */
-export const DROID_HOOK_SHELL: HookShell = 'sh-or-powershell';
+export const DROID_HOOK_SHELL: HookShell = 'cmd';
+
+/** The folder copy of the WSL hook transport's script that a distro's or a host's MCP relay runs. */
+export const DROID_WSL_HOOK_COPY_NAME = 'droid-wsl-hook.sh';
+
+/**
+ * What a SessionEnd that ends this session gives as its detail: its `reason`.
+ * Droid also fires one for each subagent that ends, and a late second one for
+ * the conversation a `/clear` or `/new` left, after the new one has started.
+ * Those carry a `message_id`, which the session's own end never does, so the
+ * hook reads `message_id` first and the event is dropped for it. Let through,
+ * one would end a Command Terminal whose agent is still running. The reasons
+ * are Factory's whole list.
+ */
+const DROID_OWN_SESSION_END = '^(clear|logout|prompt_input_exit|other)$';
 
 /** One hook entry in Droid's settings shape (Claude's: matcher groups of command hooks). */
 export interface DroidHookEntry {
@@ -84,7 +97,6 @@ export interface DroidHookOptions {
   eventCommand?: (eventType: string, ...directives: string[]) => string;
 }
 
-
 /** A session id as Droid writes one: a standard 8-4-4-4-12 UUID. */
 const DROID_SESSION_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -94,9 +106,11 @@ const DROID_SESSION_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
  * fixture `droid-0.218.0-session-start.json`). The event bridge caps the
  * stored payload at 2048 characters, and `transcript_path` alone can run to
  * hundreds, so a payload cut short is read with a pattern for the id field,
- * which comes first. Null when neither finds a UUID.
+ * which comes first. Null when neither finds a UUID, and for a subagent's start,
+ * which names the session that called it in `calling_session_id`.
  */
 export function parseDroidSessionIdFromHook(hookContext: string): string | null {
+  if (hookContext.includes('"calling_session_id"')) return null;
   let candidate: unknown = null;
   try {
     const parsed: unknown = JSON.parse(hookContext);
@@ -107,15 +121,33 @@ export function parseDroidSessionIdFromHook(hookContext: string): string | null 
   return typeof candidate === 'string' && DROID_SESSION_ID_PATTERN.test(candidate) ? candidate : null;
 }
 
+/** The SessionStart sources that can move the terminal to another conversation. `startup` is a launch. */
+const MOVING_SOURCES: ReadonlySet<string> = new Set(['resume', 'clear', 'compact']);
+
+/**
+ * What a SessionStart hook says about the terminal's conversation
+ * (`statusFile.parseSessionStart`). `/clear` and `/new` both start a new id
+ * with the source `clear` (1.30.0), so a later resume reopens the conversation
+ * the user is in. Null for what `parseDroidSessionIdFromHook` reads no id from.
+ */
+export function parseDroidSessionStart(hookContext: string): SessionStartReport | null {
+  const agentSessionId = parseDroidSessionIdFromHook(hookContext);
+  if (agentSessionId === null) return null;
+  const source = /"source"\s*:\s*"([^"]+)"/.exec(hookContext)?.[1];
+  return { agentSessionId, movesConversation: source !== undefined && MOVING_SOURCES.has(source), inBackgroundSession: false };
+}
+
 /**
  * The browser policy's spec for Droid. Droid reads the same PreToolUse reply
  * Claude does (`hookSpecificOutput.permissionDecision: "deny"` with a reason,
- * Factory's hooks reference) and names MCP tools `mcp__<server>__<tool>`, so
- * only the servers differ.
+ * Factory's hooks reference). It names an MCP tool `<server>___<tool>`
+ * (1.30.0), where Factory's docs say `mcp__<server>__<tool>`.
  */
 export function droidBrowserPolicySpec(servers: string[], configPath: string): BrowserPolicyHookSpec {
   return browserPolicySpec({
     toolField: 'tool_name',
+    toolPrefix: '',
+    serverSeparator: '___',
     servers,
     configPath,
     reply: {
@@ -163,7 +195,9 @@ export function buildDroidHookSettings(
         setWaitKind('approval'),
         setWaitKindWhen({ path: ['notification_type'], equals: DROID_QUESTION_NOTIFICATION, to: 'question' })))],
       SessionStart: [entry(command(EventType.SessionStart))],
-      SessionEnd: [entry(command(EventType.SessionEnd))],
+      SessionEnd: [entry(command(EventType.SessionEnd,
+        extractDetail(['message_id', 'reason']),
+        emitOnlyWhenDetailMatches(DROID_OWN_SESSION_END)))],
       PreCompact: [entry(command(EventType.Compact))],
     },
   };

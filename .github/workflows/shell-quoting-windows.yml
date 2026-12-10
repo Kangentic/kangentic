@@ -44,6 +44,7 @@ on:
       - 'src/main/agent/adapters/claude/command-builder.ts'
       - 'src/main/agent/adapters/claude/hook-manager.ts'
       - 'src/main/agent/adapters/copilot/hook-manager.ts'
+      - 'src/main/agent/adapters/droid/hook-manager.ts'
       - 'src/main/agent/adapters/gemini/hook-manager.ts'
       - 'src/main/agent/adapters/grok/hook-manager.ts'
       - 'src/main/agent/adapters/qwen-code/command-builder.ts'
@@ -74,6 +75,7 @@ on:
       - 'tests/unit/qwen-command-builder.test.ts'
       - 'tests/unit/codex-hook-overrides.test.ts'
       - 'tests/unit/cursor-hook-config.test.ts'
+      - 'tests/unit/droid-hook-payload-replay.test.ts'
       - 'tests/unit/hook-node.test.ts'
       - 'vitest.config.mts'
       - '.github/workflows/shell-quoting-windows.yml'
@@ -96,6 +98,7 @@ on:
       - 'src/main/agent/adapters/claude/command-builder.ts'
       - 'src/main/agent/adapters/claude/hook-manager.ts'
       - 'src/main/agent/adapters/copilot/hook-manager.ts'
+      - 'src/main/agent/adapters/droid/hook-manager.ts'
       - 'src/main/agent/adapters/gemini/hook-manager.ts'
       - 'src/main/agent/adapters/grok/hook-manager.ts'
       - 'src/main/agent/adapters/qwen-code/command-builder.ts'
@@ -126,6 +129,7 @@ on:
       - 'tests/unit/qwen-command-builder.test.ts'
       - 'tests/unit/codex-hook-overrides.test.ts'
       - 'tests/unit/cursor-hook-config.test.ts'
+      - 'tests/unit/droid-hook-payload-replay.test.ts'
       - 'tests/unit/hook-node.test.ts'
       - 'vitest.config.mts'
       - '.github/workflows/shell-quoting-windows.yml'
@@ -210,4 +214,5 @@ jobs:
           tests/unit/qwen-command-builder.test.ts
           tests/unit/codex-hook-overrides.test.ts
           tests/unit/cursor-hook-config.test.ts
+          tests/unit/droid-hook-payload-replay.test.ts
           tests/unit/hook-node.test.ts

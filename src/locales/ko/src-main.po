@@ -504,6 +504,11 @@ msgstr "Droid는 Kangentic에 실시간 원격 분석 데이터를 스트리밍�
 "모델, 토큰, 비용을 보려면 Droid TUI에서 /cost 또는 /context를 실행하세요.\n"
 "업스트림 추적: Factory-AI/factory(docs/integrations/agents/droid.md 참조)."
 
+#: src/main/agent/adapters/droid/droid-adapter.ts
+#, fuzzy
+msgid "Droid needs Node.js to run a workflow. Install it, then restart Kangentic."
+msgstr "Droid가 워크플로를 실행하려면 Node.js가 필요합니다. 설치한 후 Kangentic을 다시 시작하세요."
+
 #: src/main/boards/adapters/obsidian/vault-reader.ts
 #, fuzzy
 msgid "Folder not found: {folder}"

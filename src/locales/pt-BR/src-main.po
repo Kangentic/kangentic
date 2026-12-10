@@ -504,6 +504,11 @@ msgstr "O Droid não transmite telemetria em tempo real para o Kangentic.\n"
 "Execute /cost ou /context na TUI do Droid para ver o modelo, os tokens e o custo.\n"
 "Acompanhado no upstream: Factory-AI/factory (consulte docs/integrations/agents/droid.md)."
 
+#: src/main/agent/adapters/droid/droid-adapter.ts
+#, fuzzy
+msgid "Droid needs Node.js to run a workflow. Install it, then restart Kangentic."
+msgstr "O Droid precisa do Node.js para executar um fluxo de trabalho. Instale-o e reinicie o Kangentic."
+
 #: src/main/boards/adapters/obsidian/vault-reader.ts
 #, fuzzy
 msgid "Folder not found: {folder}"

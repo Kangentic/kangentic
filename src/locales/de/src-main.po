@@ -504,6 +504,11 @@ msgstr "Droid überträgt keine Live-Telemetrie an Kangentic.\n"
 "Führen Sie /cost oder /context in der Droid-TUI aus, um Modell, Token und Kosten anzuzeigen.\n"
 "Upstream erfasst: Factory-AI/factory (siehe docs/integrations/agents/droid.md)."
 
+#: src/main/agent/adapters/droid/droid-adapter.ts
+#, fuzzy
+msgid "Droid needs Node.js to run a workflow. Install it, then restart Kangentic."
+msgstr "Droid benötigt Node.js, um einen Workflow auszuführen. Installieren Sie es und starten Sie Kangentic dann neu."
+
 #: src/main/boards/adapters/obsidian/vault-reader.ts
 #, fuzzy
 msgid "Folder not found: {folder}"

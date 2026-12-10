@@ -20,9 +20,15 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { agentRegistry } from '../../src/main/agent/agent-registry';
 import type { AgentAdapter, SpawnCommandOptions } from '../../src/main/agent/agent-adapter';
+
+// A computer with node, which Goose's and Droid's relay runs on. Without it Droid falls back to a shared URL.
+vi.mock('../../src/main/agent/shared/hook-node', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../src/main/agent/shared/hook-node')>(),
+  hookNodeStateNow: () => 'yes',
+}));
 
 const MARKER_URL = 'http://127.0.0.1:65531/mcp/delivery-test-project/delivery-test-session-7f3a';
 const MARKER_TOKEN = 'delivery-test-token-91c2';

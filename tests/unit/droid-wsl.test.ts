@@ -1,11 +1,11 @@
 /**
  * A Droid installed in a WSL distro (#286): started by its Linux path with its
- * `--cwd` in the distro's form, given Kangentic's server as the WSL hook
- * transport's bridge on NAT networking (the distro's loopback is its own), and
- * read back from the distro's `~/.factory/sessions/<slug of the /mnt cwd>/`.
- * A Droid on this machine keeps the URL entry and the paths it had.
+ * `--cwd` in the distro's form, given Kangentic's server as the folder's copy of
+ * the WSL hook transport's script, and read back from the distro's
+ * `~/.factory/sessions/<slug of the /mnt cwd>/`.
+ * A Droid on this machine gets the node relay and the paths it had.
  */
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -16,6 +16,11 @@ import { cliPathForTarget, toStoredCliTarget, type CliTarget } from '../../src/m
 import { wslHookPaths } from '../../src/main/agent/shared/wsl-hook-transport';
 import { quoteArg, toForwardSlash } from '../../src/main/shared/paths';
 import type { SpawnCommandOptions } from '../../src/main/agent/agent-adapter';
+
+vi.mock('../../src/main/agent/shared/hook-node', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../src/main/agent/shared/hook-node')>(),
+  hookNodeStateNow: () => 'yes',
+}));
 
 const MCP_URL = 'http://127.0.0.1:47123/mcp/project-1';
 const MCP_TOKEN = 'token-not-for-disk';
@@ -58,12 +63,13 @@ function sessionOptions(cliTarget: CliTarget | null): SpawnCommandOptions {
 function readEntry(folder: string): unknown {
   const text = fs.readFileSync(path.join(folder, '.factory', 'mcp.json'), 'utf-8');
   expect(text).not.toContain(MCP_TOKEN);
+  expect(text).not.toContain(MCP_URL);
   return (JSON.parse(text) as { mcpServers: Record<string, unknown> }).mcpServers.kangentic;
 }
 
 describe('a Droid session in a WSL distro', () => {
-  it('on NAT networking starts the Linux path in the distro\'s cwd and writes the bridge entry', () => {
-    const target = targetOn('nat');
+  it.each(['nat', 'mirrored'] as const)('on %s networking starts the Linux path in the distro\'s cwd and writes the relay entry', (networkingMode) => {
+    const target = targetOn(networkingMode);
     const options = sessionOptions(target);
     const sessionDirectory = path.dirname(options.eventsOutputPath!);
     const command = new DroidAdapter().buildCommand(options);
@@ -74,12 +80,12 @@ describe('a Droid session in a WSL distro', () => {
     expect(readEntry(options.cwd)).toEqual({
       type: 'stdio',
       command: 'sh',
-      args: [cliPathForTarget(wslHookPaths(sessionDirectory).script, target), 'mcp', MCP_URL],
-      env: { KANGENTIC_MCP_TOKEN: '${KANGENTIC_MCP_TOKEN}' },
+      args: [cliPathForTarget(path.join(options.cwd, '.kangentic', 'droid-wsl-hook.sh'), target), 'mcp'],
     });
+    expect(fs.existsSync(path.join(options.cwd, '.kangentic', 'droid-wsl-hook.sh'))).toBe(true);
+    // The relay publishes into the session's own folder, which must be there.
     expect(fs.existsSync(wslHookPaths(sessionDirectory).signal)).toBe(true);
-    // The bridge reads the token from the variable the entry names.
-    expect(new DroidAdapter().buildEnv(options)).toEqual({ KANGENTIC_MCP_TOKEN: MCP_TOKEN });
+    expect(new DroidAdapter().buildEnv(options)).toEqual({ KANGENTIC_MCP_URL: MCP_URL, KANGENTIC_MCP_TOKEN: MCP_TOKEN });
   });
 
   it('runs its hooks through the WSL hook transport, with --settings in the distro\'s form', () => {
@@ -105,17 +111,18 @@ describe('a Droid session in a WSL distro', () => {
     expect(fs.existsSync(wslHookPaths(sessionDirectory).signal)).toBe(true);
   });
 
-  it('on mirrored networking keeps the URL entry', () => {
-    const options = sessionOptions(targetOn('mirrored'));
+  it('gets no Kangentic tools without an events file, whose folder the relay publishes into', () => {
+    const options = { ...sessionOptions(targetOn('nat')), eventsOutputPath: undefined };
     new DroidAdapter().buildCommand(options);
-    expect(readEntry(options.cwd)).toEqual({ type: 'http', url: MCP_URL, headers: { 'X-Kangentic-Token': '${KANGENTIC_MCP_TOKEN}' } });
+    expect(fs.existsSync(path.join(options.cwd, '.factory', 'mcp.json'))).toBe(false);
+    expect(new DroidAdapter().buildEnv(options)).toBeNull();
   });
 
-  it('on this machine keeps the URL entry, the forward-slash cwd, the node bridge and no hook folder', () => {
+  it('on this machine gets the node relay, the forward-slash cwd, the node bridge and no hook folder', () => {
     const options = sessionOptions(null);
     const command = new DroidAdapter().buildCommand(options);
     expect(command.startsWith(`/usr/local/bin/droid --cwd ${quoteArg(toForwardSlash(options.cwd), 'bash')}`)).toBe(true);
-    expect(readEntry(options.cwd)).toEqual({ type: 'http', url: MCP_URL, headers: { 'X-Kangentic-Token': '${KANGENTIC_MCP_TOKEN}' } });
+    expect(readEntry(options.cwd)).toEqual({ type: 'stdio', command: 'node', args: [expect.stringMatching(/mcp-relay-bridge\.js$/)] });
     expect(fs.existsSync(wslHookPaths(path.dirname(options.eventsOutputPath!)).directory)).toBe(false);
   });
 });

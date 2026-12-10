@@ -504,6 +504,11 @@ msgstr "Droid nie przesyła telemetrii na żywo do Kangentic.\n"
 "Uruchom /cost lub /context w TUI Droid, aby zobaczyć model, tokeny i koszt.\n"
 "Zgłoszenie u dostawcy: Factory-AI/factory (zobacz docs/integrations/agents/droid.md)."
 
+#: src/main/agent/adapters/droid/droid-adapter.ts
+#, fuzzy
+msgid "Droid needs Node.js to run a workflow. Install it, then restart Kangentic."
+msgstr "Droid potrzebuje Node.js, aby uruchomić przepływ pracy. Zainstaluj go, a potem uruchom ponownie Kangentic."
+
 #: src/main/boards/adapters/obsidian/vault-reader.ts
 #, fuzzy
 msgid "Folder not found: {folder}"

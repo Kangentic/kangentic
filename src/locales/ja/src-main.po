@@ -504,6 +504,11 @@ msgstr "Droid はライブテレメトリを Kangentic にストリーミング�
 "モデル、トークン、コストを確認するには、Droid の TUI 内で /cost または /context を実行してください。\n"
 "アップストリームで追跡中: Factory-AI/factory (docs/integrations/agents/droid.md を参照)。"
 
+#: src/main/agent/adapters/droid/droid-adapter.ts
+#, fuzzy
+msgid "Droid needs Node.js to run a workflow. Install it, then restart Kangentic."
+msgstr "Droid がワークフローを実行するには Node.js が必要です。インストールしてから Kangentic を再起動してください。"
+
 #: src/main/boards/adapters/obsidian/vault-reader.ts
 #, fuzzy
 msgid "Folder not found: {folder}"
