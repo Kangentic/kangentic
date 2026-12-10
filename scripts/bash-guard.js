@@ -19,6 +19,15 @@ const FORBIDDEN = ['&&', '||', ' | ', '; ', '2>/dev/null', '2>&1'];
 const FORBIDDEN_UNLESS_SINGLE_QUOTED = ['`', '$('];
 
 /**
+ * Claude Code saves a long tool result under `~/.claude/projects/`, which it
+ * protects. It takes a `sed` with a pattern for an edit there and asks the
+ * user, and no allow rule in settings.json stops that: the protected-path
+ * check runs before the rules. Read and Grep open the same file unasked.
+ */
+const SAVED_TOOL_RESULT = /[\\/]projects[\\/].+[\\/]tool-results[\\/]/;
+const TEXT_READER = /^\s*(sed|awk|cat|head|tail|less|more|grep|rg)\s/;
+
+/**
  * Walk `str` char-by-char, tracking single/double quote state and backslash
  * escapes. Returns the first pattern from `outsideQuotes` found outside any
  * quotes, or from `unlessSingleQuoted` found anywhere but single quotes, or
@@ -81,22 +90,34 @@ process.stdin.on('end', () => {
   const command = data.tool_input && data.tool_input.command;
   if (typeof command !== 'string') return;
 
-  const found = findForbidden(command, FORBIDDEN, FORBIDDEN_UNLESS_SINGLE_QUOTED);
-  if (!found) return;
+  const reason = denyReason(command);
+  if (!reason) return;
 
-  const label = found.trim() || found;
-  const isSubstitution = FORBIDDEN_UNLESS_SINGLE_QUOTED.includes(found);
   const output = {
     hookSpecificOutput: {
       hookEventName: 'PreToolUse',
       permissionDecision: 'deny',
-      permissionDecisionReason: isSubstitution
-        ? `Command substitution (${label}) runs a second command, even inside double quotes. ` +
-          'Write the text to a file and pass the file (node <script>, git commit -F <file>), ' +
-          'or use single quotes if the text must stay literal.'
-        : `Single-command Bash calls only. Found: ${label}. ` +
-          'Use separate Bash calls or dedicated tools (Read, Grep, Glob).',
+      permissionDecisionReason: reason,
     },
   };
   process.stdout.write(JSON.stringify(output));
 });
+
+/** Why `command` may not run, or null when it may. */
+function denyReason(command) {
+  const found = findForbidden(command, FORBIDDEN, FORBIDDEN_UNLESS_SINGLE_QUOTED);
+  if (found) {
+    const label = found.trim() || found;
+    return FORBIDDEN_UNLESS_SINGLE_QUOTED.includes(found)
+      ? `Command substitution (${label}) runs a second command, even inside double quotes. ` +
+        'Write the text to a file and pass the file (node <script>, git commit -F <file>), ' +
+        'or use single quotes if the text must stay literal.'
+      : `Single-command Bash calls only. Found: ${label}. ` +
+        'Use separate Bash calls or dedicated tools (Read, Grep, Glob).';
+  }
+  if (TEXT_READER.test(command) && SAVED_TOOL_RESULT.test(command)) {
+    return 'A saved tool result is read with Read (offset / limit) or Grep. ' +
+      'A shell command on it asks the user for permission every time.';
+  }
+  return null;
+}
