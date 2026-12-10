@@ -4,9 +4,6 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import { usePopoverPosition } from '../../../hooks/usePopoverPosition';
 import { OverlayPopover } from '../../OverlayPopover';
 import { Tooltip } from '../../Tooltip';
-import { ActivityMark } from '../../ActivityMark';
-import { agentActivityMark } from '../../board/agent-wait';
-import { useSessionStore } from '../../../stores/session-store';
 import { formatTimeAgo } from '../../../lib/datetime';
 import { formatBytes } from '../../../lib/format-bytes';
 import { formatCombo } from '../../../utils/keybindings';
@@ -30,10 +27,8 @@ interface ArtifactVersionMenuProps {
   onDelete: (request: ArtifactDeleteRequest) => void;
   /** A delete this menu asked for is being confirmed: stay open, under the dialog. */
   confirming: boolean;
-  /** The version an agent is drawing now, shown with its agent's activity mark in place of the one showing. */
+  /** The version an agent is drawing now, shown in place of the one showing. */
   building: number | null;
-  /** The session drawing it: the chip shows that agent's mark, as the board and the Design agent drawer do. */
-  buildingSessionId?: string | null;
 }
 
 const ROW_CLASS = 'flex min-w-0 flex-1 items-baseline gap-2 px-3 py-1.5 text-left text-xs transition-colors hover:bg-surface-hover focus:outline-none focus-visible:bg-surface-hover focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-accent';
@@ -43,12 +38,12 @@ const DANGER_ROW_CLASS = 'flex w-full items-center gap-2 px-3 py-1.5 text-left t
  * The version chip and its menu (#1370): every save newest first, ten rows and
  * then it scrolls, each with its own delete; the Original under them; then a
  * red "Delete previous versions" (the artifact's own delete is in the name
- * menu). A version being drawn shows its number and its agent's activity mark on the chip,
- * which still opens. Every
+ * menu). A version being drawn shows its number on the chip, which still opens. The
+ * agent's own mark is in the drawer handle, not here too. Every
  * delete is confirmed by the view, which owns the dialog. The menu stays open
  * behind that dialog, below its layer and inert, so a cancel lands back here.
  */
-export function ArtifactVersionMenu({ artifact, shown, onPick, onDelete, confirming, building, buildingSessionId = null }: ArtifactVersionMenuProps) {
+export function ArtifactVersionMenu({ artifact, shown, onPick, onDelete, confirming, building }: ArtifactVersionMenuProps) {
   const { t } = useLingui();
   const [open, setOpen] = useState(false);
   const anchorRef = useRef<HTMLButtonElement>(null);
@@ -120,7 +115,6 @@ export function ArtifactVersionMenu({ artifact, shown, onPick, onDelete, confirm
           data-building={building !== null ? 'true' : undefined}
         >
           {building !== null ? versionLabel(building) : chipLabel}
-          {building !== null && <BuildingMark sessionId={buildingSessionId} />}
           <ChevronDown size={12} aria-hidden="true" />
         </button>
       </Tooltip>
@@ -327,13 +321,4 @@ export function ArtifactNameMenu({ name, icon, onOpenInBrowser, onDelete, confir
       </OverlayPopover>
     </>
   );
-}
-
-/** The mark of the agent drawing a version: the board's, so the chip, the card and the drawer agree. */
-function BuildingMark({ sessionId }: { sessionId: string | null }) {
-  const activity = useSessionStore((state) => (sessionId ? state.sessionActivity[sessionId] : undefined));
-  const reason = useSessionStore((state) => (sessionId ? state.sessionActivityReason[sessionId] : undefined));
-  // With no session known yet the agent is starting, which is working.
-  const mark = sessionId ? agentActivityMark(activity, reason) : 'agent-working';
-  return <ActivityMark mark={mark} size={12} className="text-active" aria-hidden="true" data-testid="artifacts-view-building" data-mark={mark} />;
 }

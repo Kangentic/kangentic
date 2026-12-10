@@ -102,7 +102,31 @@ function messageFor(input: ArtifactSendInput, artifact: LocalArtifact, capturePa
   return buildNotesMessage(artifact, input.version, input.notes, capturePath);
 }
 
-export async function sendArtifactMessage(context: IpcContext, scope: ArtifactDeliveryScope, rawInput: unknown): Promise<ArtifactSendResult> {
+/** The last delivery asked for, per project and task. */
+const lastDelivery = new Map<string, Promise<unknown>>();
+
+/**
+ * Deliver what the view sent, after what it sent before. The view never waits
+ * on a send, so several can be asked for while the agent is still starting.
+ * They reach it one at a time and in order, or two pastes would mix in its
+ * prompt. One that fails does not stop the next.
+ */
+export function sendArtifactMessage(context: IpcContext, scope: ArtifactDeliveryScope, rawInput: unknown): Promise<ArtifactSendResult> {
+  const key = `${scope.projectId}:${scope.taskId}`;
+  const deliver = (): Promise<ArtifactSendResult> => deliverArtifactMessage(context, scope, rawInput);
+  const previous = lastDelivery.get(key);
+  // report-ok: each delivery's rejection goes to its own caller, the IPC handler, which reports it
+  const delivery = previous ? previous.then(deliver, deliver) : deliver();
+  lastDelivery.set(key, delivery);
+  const forget = (): void => {
+    if (lastDelivery.get(key) === delivery) lastDelivery.delete(key);
+  };
+  // report-ok: the same rejection goes to the caller, which reports it
+  delivery.then(forget, forget);
+  return delivery;
+}
+
+async function deliverArtifactMessage(context: IpcContext, scope: ArtifactDeliveryScope, rawInput: unknown): Promise<ArtifactSendResult> {
   const input = checkedInput(rawInput);
   const artifact = await scope.store.get(scope.taskId, input.artifactId);
   if (!artifact) throw new RefusalError('That artifact is gone.');

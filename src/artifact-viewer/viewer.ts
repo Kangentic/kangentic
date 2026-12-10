@@ -38,7 +38,7 @@ import {
   type ViewerTheme,
   type ViewerVersionRef,
 } from '../shared/artifacts/artifact-viewer-protocol';
-import { appendStrokePoint, badgeCenter, easeOutCubic, markBox, movedPastSlop, viewCenteredOn } from './mark-math';
+import { appendStrokePoint, clipToBoard, easeOutCubic, markBox, movedPastSlop, viewCenteredOn } from './mark-math';
 import {
   BOARD_GAP,
   BOARD_HEADER_HEIGHT,
@@ -65,7 +65,7 @@ interface MountedBoard {
   element: HTMLElement;
   frame: HTMLIFrameElement;
   frameBox: HTMLElement;
-  /** The board's marks: drawn above its page, taking no pointer. */
+  /** The board's marks: over every board, never cut at their own board's edge, taking no pointer. */
   marks: HTMLElement;
   action: HTMLButtonElement;
   growth: BoardGrowth;
@@ -313,7 +313,7 @@ function layoutBoards(): void {
   layer.style.height = `${contentSize.height}px`;
   reclampView();
   pinActionsInView();
-  // A board that grew moves the boards below it, and a badge kept inside its board.
+  // A board that grew moves the boards below it, and shows more of an element it cut.
   renderAllMarks();
 }
 
@@ -451,9 +451,9 @@ function mountBoard(board: CanvasBoard, index: number, folderUrl: string, onlyBo
   shield.className = 'board-shield';
   const marksLayer = document.createElement('div');
   marksLayer.className = 'board-marks';
-  frameBox.append(frame, shield, marksLayer);
+  frameBox.append(frame, shield);
 
-  element.append(header, frameBox);
+  element.append(header, frameBox, marksLayer);
   layer.append(element);
   const entry: MountedBoard = {
     board,
@@ -561,13 +561,20 @@ function inkLayer(): SVGSVGElement {
   return svg;
 }
 
+/** The mark as its board shows it: an element's box stops where the board cuts the element. */
+function shownMark(entry: MountedBoard, mark: ViewerMark): ViewerMark {
+  if (!mark.rects) return mark;
+  return { ...mark, rects: mark.rects.map((rect) => clipToBoard(rect, entry.board.width, entry.growth.height)) };
+}
+
 function renderBoardMarks(entry: MountedBoard, index: number): void {
   const ink = inkLayer();
   const nodes: Node[] = [ink];
   const boardLeft = Number.parseFloat(entry.element.style.left) || 0;
   const boardTop = (Number.parseFloat(entry.element.style.top) || 0) + BOARD_HEADER_HEIGHT;
-  for (const mark of marks) {
-    if (mark.board !== index) continue;
+  for (const drawn of marks) {
+    if (drawn.board !== index) continue;
+    const mark = shownMark(entry, drawn);
     const pending = mark.pending === true;
     for (const stroke of mark.strokes ?? []) ink.append(strokePath(stroke, pending ? 'mark-stroke mark-pending' : 'mark-stroke'));
     for (const rect of mark.rects ?? []) {
@@ -581,12 +588,12 @@ function renderBoardMarks(entry: MountedBoard, index: number): void {
     }
     const box = markBox(mark);
     if (!box) continue;
-    const center = badgeCenter(box, entry.board.width, entry.growth.height);
     const badge = document.createElement('div');
     badge.className = 'mark-badge';
     badge.textContent = String(mark.number);
-    badge.style.left = `${center.x}px`;
-    badge.style.top = `${center.y}px`;
+    // On the mark's top left corner, past the board's edge when the mark is.
+    badge.style.left = `${box.x}px`;
+    badge.style.top = `${box.y}px`;
     badge.dataset.number = String(mark.number);
     if (pending) badge.dataset.pending = 'true';
     // Where the canvas centers to show this mark, in layer pixels.
@@ -606,7 +613,7 @@ function markPlaces(): ViewerMarkPlaces {
   const places: ViewerMarkPlace[] = [];
   for (const mark of marks) {
     const entry = mounted[mark.board];
-    const box = entry ? markBox(mark) : null;
+    const box = entry ? markBox(shownMark(entry, mark)) : null;
     if (!entry || !box) continue;
     const bounds = entry.frame.getBoundingClientRect();
     places.push({
@@ -964,6 +971,12 @@ window.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && liveBoard !== null) {
     setLive(null);
     event.preventDefault();
+    return;
+  }
+  // A key pressed here never reaches the app, so the app's send key is passed on.
+  if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey) {
+    event.preventDefault();
+    if (!event.repeat) emit({ type: 'send' });
     return;
   }
   if (!(event.ctrlKey || event.metaKey) || pageShowing()) return;

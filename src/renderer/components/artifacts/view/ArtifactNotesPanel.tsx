@@ -16,6 +16,7 @@ interface ArtifactNotesPanelProps {
   shown: ViewerVersionRef;
   text: string;
   onText: (text: string) => void;
+  /** A send is on its way to the agent. The field takes the next message meanwhile. */
   sending: boolean;
   /** Whether Send has anything to carry. */
   sendable: boolean;
@@ -58,6 +59,7 @@ export function ArtifactNotesPanel({ artifactName, designAgentName, notes, shown
 
   const placeholder = noteCount > 0
     ? t`Add a message, or just send the notes`
+    : sending ? (designAgentName ? t`Sending to ${designAgentName}` : t`Sending to the agent`)
     : designAgentName ? t`Message ${designAgentName} about ${artifactName}` : t`Message the agent about ${artifactName}`;
   return (
     <div className="pointer-events-auto min-w-0 rounded-[20px] border border-edge-input bg-surface-raised shadow-lg" data-testid="artifact-notes">
@@ -137,7 +139,7 @@ export function ArtifactNotesPanel({ artifactName, designAgentName, notes, shown
               sendable ? 'bg-accent-emphasis text-accent-on hover:bg-accent' : 'bg-surface-hover text-fg-faint'
             }`}
           >
-            {sending ? <LoaderCircle size={14} className="animate-spin" /> : <ArrowUp size={15} />}
+            {sending && !sendable ? <LoaderCircle size={14} className="animate-spin" data-testid="artifact-notes-sending" /> : <ArrowUp size={15} />}
           </button>
         </Tooltip>
       </div>

@@ -2,6 +2,7 @@ import { create, type StateCreator } from 'zustand';
 import { refreshPinnedStore } from './hmr-store-pin';
 import { reportRendererFailure } from '../utils/renderer-failure';
 import { latestVersion } from '../../shared/artifacts/local-artifacts';
+import type { ArtifactNotesDraft } from '../components/artifacts/view/artifact-notes-model';
 import type { ArtifactImportFileInput, ArtifactSendInput, ArtifactSendResult, LocalArtifact, LocalArtifactsChangedEvent } from '../../shared/types';
 
 /**
@@ -46,6 +47,16 @@ interface LocalArtifactsStore {
    * ended at that session's turn end (`endBuilding`).
    */
   building: Record<string, ArtifactBuilding>;
+  /**
+   * The sends on their way per artifact, by `artifactSendKey`. Kept here, so
+   * they outlive the view: a send can wait on an agent that is still starting,
+   * and the view never waits on it.
+   */
+  sends: Record<string, ArtifactSendOnItsWay[]>;
+  beginSend: (key: string, send: ArtifactSendOnItsWay) => void;
+  /** Its picture is taken, so the canvas lets go of its marks. */
+  endSendPicture: (key: string, sendId: string) => void;
+  endSend: (key: string, sendId: string) => void;
   /** A blank canvas at v1, in this store's list once it answers. Rejects to its caller, which shows why. */
   newCanvas: (projectId: string, taskId: string) => Promise<LocalArtifact>;
   /** Each card's picture, by `artifactStillKey`. */
@@ -93,6 +104,14 @@ export interface ArtifactBuilding {
   startedAt: number;
 }
 
+export interface ArtifactSendOnItsWay {
+  id: string;
+  /** The notes it carries, which the view no longer shows. Empty for an Edit. */
+  noteIds: string[];
+  /** What the canvas draws until this send's picture is taken. */
+  picturing: ArtifactNotesDraft | null;
+}
+
 export interface ArtifactImport {
   importId: string;
   fileName: string;
@@ -112,6 +131,11 @@ export class ArtifactImportCanceled extends Error {
 
 export function localArtifactsKey(projectId: string, taskId: string): string {
   return `${projectId}:${taskId}`;
+}
+
+/** Where the store keeps an artifact's sends on their way. */
+export function artifactSendKey(projectId: string, taskId: string, artifactId: string): string {
+  return `${localArtifactsKey(projectId, taskId)}:${artifactId}`;
 }
 
 /** Where the store keeps an artifact's card picture. */
@@ -225,6 +249,22 @@ const localArtifactsStoreInitializer: StateCreator<LocalArtifactsStore> = (set, 
   },
 
   building: {},
+
+  sends: {},
+
+  beginSend: (key, send) => set((state) => ({ sends: { ...state.sends, [key]: [...(state.sends[key] ?? []), send] } })),
+
+  endSendPicture: (key, sendId) => set((state) => ({
+    sends: { ...state.sends, [key]: (state.sends[key] ?? []).map((send) => (send.id === sendId ? { ...send, picturing: null } : send)) },
+  })),
+
+  endSend: (key, sendId) => set((state) => {
+    const sends = { ...state.sends };
+    const left = (sends[key] ?? []).filter((send) => send.id !== sendId);
+    if (left.length > 0) sends[key] = left;
+    else delete sends[key];
+    return { sends };
+  }),
 
   send: async (projectId, taskId, input) => {
     const key = localArtifactsKey(projectId, taskId);

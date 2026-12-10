@@ -344,6 +344,14 @@ msgstr "Send all"
 msgid "Send notes to the agent"
 msgstr "Send notes to the agent"
 
+#: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
+msgid "Sending to {designAgentName}"
+msgstr "Sending to {designAgentName}"
+
+#: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
+msgid "Sending to the agent"
+msgstr "Sending to the agent"
+
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 msgid "Sent to the host"
 msgstr "Sent to the host"

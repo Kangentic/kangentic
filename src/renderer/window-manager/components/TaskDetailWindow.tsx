@@ -1283,6 +1283,7 @@ export function TaskDetailWindow({
               task={task}
               projectId={artifactsProjectId}
               showing={!dormant}
+              ownsKeys={windowOwnsKeys}
               layout="full"
               onLayoutChange={isEditing ? undefined : (layout) => setArtifactsViewMode(task.id, layout)}
             />
@@ -1295,6 +1296,7 @@ export function TaskDetailWindow({
               task={task}
               projectId={artifactsProjectId}
               showing={!dormant}
+              ownsKeys={windowOwnsKeys}
               layout="split"
               onLayoutChange={(layout) => setArtifactsViewMode(task.id, layout)}
             />

@@ -1,6 +1,6 @@
 /**
  * The geometry of marking a board (#1370 [17]): when a press is a click and
- * when a drag, how a stroke is thinned, where a badge sits, and where the
+ * when a drag, how a stroke is thinned, how much of an element shows, and where the
  * canvas moves to show a mark. Pure, so the unit tier runs it.
  */
 
@@ -12,9 +12,6 @@ export { CLICK_SLOP_PX, markBox, movedPastSlop, strokesBox } from '../shared/art
 /** Board pixels between two kept points of a stroke. */
 const STROKE_MIN_STEP = 2;
 
-/** Half a badge, in board pixels: the badge is 18 wide. */
-export const BADGE_RADIUS = 9;
-
 /** The stroke with `point` added, unless it is too close to the last point or the stroke is full. */
 export function appendStrokePoint(points: ViewerPoint[], point: ViewerPoint): ViewerPoint[] {
   if (points.length >= VIEWER_MAX_STROKE_POINTS) return points;
@@ -23,13 +20,12 @@ export function appendStrokePoint(points: ViewerPoint[], point: ViewerPoint): Vi
   return [...points, { x: Math.round(point.x * 10) / 10, y: Math.round(point.y * 10) / 10 }];
 }
 
-/**
- * Where a mark's badge is centered: on its box's top left corner, kept a
- * badge's half inside the board so the board's edge never cuts it.
- */
-export function badgeCenter(box: ViewerRect, boardWidth: number, boardHeight: number): ViewerPoint {
-  const clamp = (value: number, max: number) => Math.min(Math.max(value, BADGE_RADIUS), Math.max(BADGE_RADIUS, max - BADGE_RADIUS));
-  return { x: clamp(box.x, boardWidth), y: clamp(box.y, boardHeight) };
+/** The part of an element's box that its board shows. */
+export function clipToBoard(rect: ViewerRect, boardWidth: number, boardHeight: number): ViewerRect {
+  const clamp = (value: number, max: number) => Math.min(Math.max(value, 0), max);
+  const x = clamp(rect.x, boardWidth);
+  const y = clamp(rect.y, boardHeight);
+  return { x, y, width: clamp(rect.x + rect.width, boardWidth) - x, height: clamp(rect.y + rect.height, boardHeight) - y };
 }
 
 /** The view that puts `point` (in layer pixels) at the middle of the canvas, at the current zoom. */

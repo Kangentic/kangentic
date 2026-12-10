@@ -116,6 +116,13 @@ export function removeNote(draft: ArtifactNotesDraft, noteId: string): ArtifactN
   return notes.length === draft.notes.length ? draft : { ...draft, notes };
 }
 
+/** The draft without the notes on their way to the agent: what the view still shows. */
+export function withoutNotes(draft: ArtifactNotesDraft, noteIds: readonly string[]): ArtifactNotesDraft {
+  if (noteIds.length === 0) return draft;
+  const notes = draft.notes.filter((note) => !noteIds.includes(note.id));
+  return notes.length === draft.notes.length ? draft : { ...draft, notes };
+}
+
 /** Whether Send has anything to carry: a note, or text that Send makes the last note. */
 export function canSend(draft: ArtifactNotesDraft, text: string): boolean {
   return draft.notes.length > 0 || canAddNote(draft, text);

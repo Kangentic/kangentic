@@ -287,6 +287,43 @@ test.describe('Canvas viewer page', () => {
     });
   });
 
+  test('Ctrl+Enter on the canvas asks to send, and Shift or no Ctrl does not', async ({ page }) => {
+    test.setTimeout(30_000);
+    await openViewer(page);
+    await takeEvents(page);
+    await page.locator('#canvas').focus();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Control+Shift+Enter');
+    await page.keyboard.press('Control+Enter');
+    const sends = async () => (await takeEvents(page)).filter((event) => event.type === 'send');
+    await expect.poll(sends).toEqual([{ type: 'send' }]);
+  });
+
+  test('a mark past its board\'s edge shows whole, over the next board', async ({ page }) => {
+    test.setTimeout(30_000);
+    await openViewer(page);
+    // The first board is 250 tall and the next starts 36 under the gap, so y 360 is on the second.
+    await callViewer(page, 'setMarks', [[{ number: 1, board: 0, strokes: [[{ x: -20, y: 60 }, { x: 40, y: 60 }]] }, { number: 2, board: 0, strokes: [[{ x: 200, y: 400 }, { x: 240, y: 420 }]] }]]);
+    const badge = page.locator('.mark-badge[data-number="1"]');
+    const board = await page.locator('section.board').first().locator('.board-frame').boundingBox();
+    const box = await badge.boundingBox();
+    if (!board || !box) throw new Error('the badge or its board has no box');
+    expect(box.x + box.width / 2).toBeLessThan(board.x);
+
+    // What is under each badge's middle is the badge, so nothing cuts or covers it.
+    const badgeOnTop = (number: number) => page.evaluate((badgeNumber) => {
+      const element = document.querySelector(`.mark-badge[data-number="${badgeNumber}"]`) as HTMLElement;
+      const bounds = element.getBoundingClientRect();
+      return document.elementFromPoint(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2) === element;
+    }, number);
+    expect(await badgeOnTop(1)).toBe(true);
+    const nextBoard = await page.locator('section.board').nth(1).locator('.board-frame').boundingBox();
+    const secondBox = await page.locator('.mark-badge[data-number="2"]').boundingBox();
+    if (!nextBoard || !secondBox) throw new Error('the second badge or board has no box');
+    expect(secondBox.y).toBeGreaterThan(nextBoard.y);
+    expect(await badgeOnTop(2)).toBe(true);
+  });
+
   // A page used to fill the view in a frame of its own, which scrolled. Every
   // artifact is a canvas: a page is one board, at the view's width, that never scrolls.
   test('a page is one board on the canvas, laid out at the view\'s width, that never scrolls', async ({ page }) => {

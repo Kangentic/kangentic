@@ -14,6 +14,7 @@
  * (`.no-motion`), and a timer ends a close whose `animationend` never fires.
  */
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { isActive, requiresUserInteraction } from '../../../../shared/activity-engine/activity-state';
@@ -74,6 +75,7 @@ export function DesignAgentDrawer({ projectId, taskId, agentName }: DesignAgentD
   const [phase, setPhase] = useState<DrawerPhase>('closed');
   // The height a finished drag set, held until the setting it saved comes back.
   const [dragHeight, setDragHeight] = useState<number | null>(null);
+  const [resizing, setResizing] = useState(false);
   const heightSaveSerialRef = useRef(0);
   const bodyRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -109,6 +111,7 @@ export function DesignAgentDrawer({ projectId, taskId, agentName }: DesignAgentD
     const tallest = Math.max(DESIGN_DRAWER_MIN_HEIGHT, viewHeight - VIEW_KEEPS_PX);
     const handle = event.currentTarget;
     let latest = startHeight;
+    setResizing(true);
     startPanelDrag(event, {
       cursor: 'row-resize',
       // Written to the element until release, so a drag is not a render per move.
@@ -118,6 +121,7 @@ export function DesignAgentDrawer({ projectId, taskId, agentName }: DesignAgentD
         handle.setAttribute('aria-valuenow', String(latest));
       },
       onRelease: () => {
+        setResizing(false);
         if (latest === startHeight) return;
         setDragHeight(latest);
         heightSaveSerialRef.current += 1;
@@ -157,6 +161,13 @@ export function DesignAgentDrawer({ projectId, taskId, agentName }: DesignAgentD
           data-no-dismiss
           data-testid="design-agent-drawer-resize"
         />
+      )}
+      {/* The canvas above is a `<webview>`, a page of its own that takes the mouse the moment the
+          pointer reaches it, so a drag upward would lose its moves and its release. This takes them
+          instead. On the body, so the drawer's overflow clip cannot cut it down. */}
+      {resizing && createPortal(
+        <div className="fixed inset-0 z-50 cursor-row-resize" data-testid="design-agent-drawer-resize-shield" />,
+        document.body,
       )}
       <div
         className={`flex flex-col ${slideClass}`}

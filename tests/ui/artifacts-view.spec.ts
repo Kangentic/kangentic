@@ -574,6 +574,97 @@ test.describe('Artifacts view', () => {
       // No agent runs in the mock, so main holds it, and only that is reported.
       await expect(page.getByText('Held for the next agent')).toBeVisible();
     });
+
+    const sendCount = () => page.evaluate(() => ((window as unknown as { __mockArtifactSends?: unknown[] }).__mockArtifactSends ?? []).length);
+
+    await test.step('Ctrl+Enter sends with no field focused, and with the canvas focused, which passes it on', async () => {
+      await stubViewer(page);
+      await pick('h2');
+      await markField.fill('A note sent from the window');
+      await markField.press('Enter');
+      await expect(notes).toHaveCount(1);
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      await page.keyboard.press('Control+Enter');
+      await expect.poll(sendCount).toBe(2);
+      await expect(notes).toHaveCount(0);
+
+      await pick('h3');
+      await markField.fill('A note sent from the canvas');
+      await markField.press('Enter');
+      await expect(notes).toHaveCount(1);
+      await push({ type: 'send' });
+      await expect.poll(sendCount).toBe(3);
+      await expect(notes).toHaveCount(0);
+    });
+
+    await test.step('a send clears the fields at once, and the next one can be written and sent while it is on its way', async () => {
+      await page.evaluate(() => {
+        const target = window as unknown as { __mockArtifactSendGate: Promise<void> | null; __openArtifactSendGate: () => void };
+        target.__mockArtifactSendGate = new Promise((resolve) => { target.__openArtifactSendGate = resolve; });
+      });
+      await pick('.plan-1');
+      await markField.fill('Held while the agent starts');
+      await markField.press('Control+Enter');
+      await expect(markField).toHaveCount(0);
+      await expect(notes).toHaveCount(0);
+      await expect(field).toHaveAttribute('placeholder', 'Sending to the agent');
+      await expect(page.getByTestId('artifact-notes-sending')).toBeVisible();
+
+      await pick('.plan-2');
+      await markField.fill('Written meanwhile');
+      await markField.press('Enter');
+      await expect(notes).toHaveCount(1);
+      await field.fill('And a message');
+      await field.press('Enter');
+      await expect(notes).toHaveCount(0);
+      await expect(field).toHaveValue('');
+      await expect.poll(sendCount).toBe(5);
+
+      await field.fill('Still typing');
+      await page.evaluate(() => {
+        const target = window as unknown as { __mockArtifactSendGate: Promise<void> | null; __openArtifactSendGate: () => void };
+        target.__openArtifactSendGate();
+        target.__mockArtifactSendGate = null;
+      });
+      await field.fill('');
+      await expect(field).toHaveAttribute('placeholder', 'Message the agent about Pricing page');
+      await expect(notes).toHaveCount(0);
+      const sends = await page.evaluate(() => (window as unknown as { __mockArtifactSends: Array<{ input: { notes: Array<{ text: string }> } }> }).__mockArtifactSends);
+      expect(sends.slice(3).map((send) => send.input.notes.map((note) => note.text))).toEqual([
+        ['Held while the agent starts'],
+        ['Written meanwhile', 'And a message'],
+      ]);
+    });
+
+    await test.step('a send that fails brings its notes back', async () => {
+      await page.evaluate(() => {
+        const gate = Promise.reject(new Error('The agent could not start.'));
+        gate.catch(() => undefined);
+        (window as unknown as { __mockArtifactSendGate: Promise<void> | null }).__mockArtifactSendGate = gate;
+      });
+      await field.fill('Try this');
+      await field.press('Enter');
+      await expect(notes).toHaveCount(1);
+      await expect(notes.nth(0)).toContainText('Try this');
+      await expect(page.getByText("Couldn't send the notes")).toBeVisible();
+      await page.evaluate(() => { (window as unknown as { __mockArtifactSendGate: Promise<void> | null }).__mockArtifactSendGate = null; });
+      await notes.nth(0).getByTestId('artifact-note-remove').click();
+      await expect(notes).toHaveCount(0);
+    });
+
+    await test.step('a menu over the view keeps Ctrl+Enter', async () => {
+      await field.fill('Not yet');
+      await page.getByTestId('artifact-version-chip').click();
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      await page.keyboard.press('Control+Enter');
+      await expect(field).toHaveValue('Not yet');
+      expect(await sendCount()).toBe(6);
+      await page.keyboard.press('Escape');
+    });
+
+    await test.step('selecting all the text never takes in the canvas, which would stay tinted', async () => {
+      expect(await page.getByTestId('artifact-viewer-webview').evaluate((element) => getComputedStyle(element).userSelect)).toBe('none');
+    });
   });
 
   test('the overview: a card shows its picture, its version and its age, New canvas opens a blank one, and a pasted link comes in', async () => {
@@ -652,8 +743,13 @@ test.describe('Artifacts view', () => {
       await page.mouse.move(x, y);
       await page.mouse.down();
       await page.mouse.move(x, y - 60, { steps: 4 });
+      // In the app the canvas is a page of its own, which takes a mouse that is over it. Here it
+      // is a plain element, so this asks what is under the pointer instead.
+      const underPointer = () => page.evaluate(([pointX, pointY]) => document.elementFromPoint(pointX, pointY)?.getAttribute('data-testid') ?? null, [x, y - 60]);
+      await expect.poll(underPointer).toBe('design-agent-drawer-resize-shield');
       await page.mouse.move(x, y - 100, { steps: 4 });
       await page.mouse.up();
+      await expect(page.getByTestId('design-agent-drawer-resize-shield')).toHaveCount(0);
       await expect.poll(bodyHeight).toBe(380);
       await expect.poll(() => page.evaluate(() => {
         const stores = (window as unknown as { __zustandStores: { config: { getState: () => { config: { artifacts?: { drawerHeight?: number | null } } } } } }).__zustandStores;
