@@ -154,11 +154,9 @@ const chip = (page: Page, taskId: string) => card(page, taskId).getByTestId('tas
 const dialog = (page: Page) => page.getByTestId('task-detail-dialog');
 const linkCards = (page: Page) => page.getByTestId('artifacts-view-link-card');
 
-/** Close the task window with Escape at the document, which an xterm in it cannot eat. */
+/** Close the task window with its X: Escape never closes one that shows the Artifacts view. */
 async function closeWindow(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-  });
+  await dialog(page).getByTestId('task-detail-close').click();
   await dialog(page).waitFor({ state: 'hidden', timeout: 5000 });
 }
 
@@ -698,6 +696,10 @@ test.describe('Artifacts edit form: unsaved edits', () => {
     await expect(page.getByTestId('artifacts-view-link-card')).toHaveCount(2);
 
     await openEdit();
+    // Over the form too, from its own title bar, and away again.
+    await dialog(page).getByTestId('artifacts-view-toggle').click();
+    await expect(page.getByTestId('artifacts-view-link-card')).toHaveCount(2);
+    await dialog(page).getByTestId('artifacts-view-toggle').click();
     await expect(rows).toHaveCount(2);
   });
 });

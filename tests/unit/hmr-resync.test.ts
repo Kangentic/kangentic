@@ -23,6 +23,7 @@ const EXCLUDED_METHODS = new Set([
   'loadArchivedTasks', // only loaded when archive panel is opened
   'loadProjectOverrides', // called internally by loadConfig
   'loadShortcuts',     // called internally by loadBoard
+  'loadStill',         // one overview card's picture, kept per save and asked for by the card itself
 ]);
 
 /**

@@ -1645,6 +1645,7 @@ msgstr "Held for the next agent"
 msgid "Hex color value"
 msgstr "Hex color value"
 
+#: src/renderer/components/dialogs/task-detail/ArtifactsHeaderButton.tsx
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 msgid "Hide artifacts"
 msgstr "Hide artifacts"
@@ -2853,6 +2854,7 @@ msgstr "Show all"
 msgid "Show all {callCount}"
 msgstr "Show all {callCount}"
 
+#: src/renderer/components/dialogs/task-detail/ArtifactsHeaderButton.tsx
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 msgid "Show artifacts"
 msgstr "Show artifacts"
@@ -3311,7 +3313,7 @@ msgctxt "column role"
 msgid "To Do"
 msgstr "To Do"
 
-#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#: src/renderer/components/dialogs/task-detail/ArtifactsHeaderButton.tsx
 msgid "Toggle artifacts"
 msgstr "Toggle artifacts"
 

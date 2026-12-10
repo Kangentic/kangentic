@@ -140,8 +140,8 @@ export async function sendArtifactMessage(context: IpcContext, scope: ArtifactDe
     await context.terminalSubmit.submitContent(sessionId, payload, {
       bracketed: true,
       source: 'artifact-notes',
-      // A person's own notes on an artifact they are looking at.
-      origin: 'person',
+      // A person's own notes on an artifact they are looking at. An Edit with none is Kangentic's text.
+      ...(input.notes.length > 0 ? { origin: 'person' as const } : {}),
       verifier,
     });
   } catch (caught) {

@@ -41,7 +41,7 @@ interface ArtifactsViewProps {
   /** The window is on screen. A hidden one drops the viewer and its poll. */
   showing: boolean;
   layout: ArtifactsViewLayout;
-  /** Full and Split switch with the corner button. Absent in a window of its own. */
+  /** Full and Split switch with the corner button. Absent in a window of its own, and over the edit form. */
   onLayoutChange?: (layout: 'full' | 'split') => void;
 }
 
@@ -51,6 +51,8 @@ const PILL_CLASS = 'pointer-events-auto flex min-w-0 items-center gap-0.5 rounde
 const CANVAS_DOTS = { backgroundImage: 'radial-gradient(circle, var(--color-edge) 1px, transparent 1px)', backgroundSize: '22px 22px' };
 /** How far the floating controls reach over the canvas: the pills at the top, the message field at the bottom. */
 const VIEWER_INSETS: ViewerInsets = { top: 28, bottom: 56 };
+/** A PDF is Chromium's own viewer, with its toolbar at the top: it fills the room between the floating controls. */
+const PDF_INSETS: ViewerInsets = { top: 60, bottom: 64 };
 const NOTE_FIELD_CLEAR = { top: 56, bottom: 72 };
 const HEADER_BUTTON_CLASS = 'flex flex-shrink-0 items-center gap-1.5 whitespace-nowrap rounded px-2 py-1 text-xs text-fg-tertiary transition-colors hover:bg-surface-hover hover:text-fg';
 
@@ -171,18 +173,22 @@ export function ArtifactsView({ task, projectId, showing, layout, onLayoutChange
 
   const corner = detached ? null : (
     <>
-      {layout === 'full' ? (
-        <button type="button" onClick={() => onLayoutChange?.('split')} className={HEADER_BUTTON_CLASS} data-testid="artifacts-view-terminal">
-          <SquareTerminal size={14} aria-hidden="true" />
-          <Trans>Terminal</Trans>
-        </button>
-      ) : (
-        <button type="button" onClick={() => onLayoutChange?.('full')} className={HEADER_BUTTON_CLASS} data-testid="artifacts-view-full">
-          <Expand size={14} aria-hidden="true" />
-          <Trans>Full view</Trans>
-        </button>
+      {onLayoutChange && (
+        <>
+          {layout === 'full' ? (
+            <button type="button" onClick={() => onLayoutChange('split')} className={HEADER_BUTTON_CLASS} data-testid="artifacts-view-terminal">
+              <SquareTerminal size={14} aria-hidden="true" />
+              <Trans>Terminal</Trans>
+            </button>
+          ) : (
+            <button type="button" onClick={() => onLayoutChange('full')} className={HEADER_BUTTON_CLASS} data-testid="artifacts-view-full">
+              <Expand size={14} aria-hidden="true" />
+              <Trans>Full view</Trans>
+            </button>
+          )}
+          <PillDivider />
+        </>
       )}
-      <PillDivider />
       <PopOutButton kind="artifacts" params={{ taskId: task.id, projectId }} />
     </>
   );
@@ -542,7 +548,7 @@ function ArtifactDetail({ task, projectId, artifact, showing, themeName, buildin
           theme={THEME_BASES[themeName]}
           themeName={themeName}
           besideOriginal={besideOriginal}
-          insets={VIEWER_INSETS}
+          insets={pdfShowing ? PDF_INSETS : VIEWER_INSETS}
           initialView={firstView}
           onView={(next) => {
             setZoom(next.zoom);
@@ -574,12 +580,15 @@ function ArtifactDetail({ task, projectId, artifact, showing, themeName, buildin
           clear={NOTE_FIELD_CLEAR}
           focusKey={markCount}
           onSubmit={() => {
-            if (canAddNote(draft, markText)) setDraft(keepTyped());
+            if (!canAddNote(draft, markText)) return;
+            setDraft(keepTyped());
+            viewerRef.current?.focus();
           }}
           onSendAll={() => void sendAll()}
           onCancel={() => {
             setMarkText('');
             setDraft(clearPending(draft));
+            viewerRef.current?.focus();
           }}
         />
       )}
@@ -593,9 +602,15 @@ function ArtifactDetail({ task, projectId, artifact, showing, themeName, buildin
           moving={moving}
           clear={NOTE_FIELD_CLEAR}
           focusKey={markCount}
-          onSubmit={() => setDraft(keepTyped())}
+          onSubmit={() => {
+            setDraft(keepTyped());
+            viewerRef.current?.focus();
+          }}
           onSendAll={() => void sendAll()}
-          onCancel={() => setEditing(null)}
+          onCancel={() => {
+            setEditing(null);
+            viewerRef.current?.focus();
+          }}
         />
       )}
       {shown !== null && (
@@ -617,10 +632,14 @@ function ArtifactDetail({ task, projectId, artifact, showing, themeName, buildin
           {pdfShowing ? <span /> : (
             <div className={`${PILL_CLASS} w-fit justify-self-end`} data-testid="artifact-zoom">
               <span className="min-w-[44px] px-1.5 text-center text-xs tabular-nums text-fg-muted" data-testid="artifact-zoom-percent">{zoomLabel}</span>
-              <PillDivider />
-              <button type="button" onClick={() => viewerRef.current?.reset()} className={HEADER_BUTTON_CLASS} data-testid="artifact-zoom-reset">
-                <Trans>Reset</Trans>
-              </button>
+              {Math.round(zoom * 100) !== 100 && (
+                <>
+                  <PillDivider />
+                  <button type="button" onClick={() => viewerRef.current?.reset()} className={HEADER_BUTTON_CLASS} data-testid="artifact-zoom-reset">
+                    <Trans>Reset</Trans>
+                  </button>
+                </>
+              )}
             </div>
           )}
         </div>

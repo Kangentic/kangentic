@@ -27,6 +27,7 @@ import { HeaderActionButton } from '../../components/HeaderActionButton';
 import { Tooltip } from '../../components/Tooltip';
 import { TaskWorkflowPanel } from '../../components/workflows/TaskWorkflowPanel';
 import { ArtifactsView } from '../../components/artifacts/view/ArtifactsView';
+import { ArtifactsHeaderButton } from '../../components/dialogs/task-detail/ArtifactsHeaderButton';
 import { scheduleWindowTerminalResize } from '../terminal/resize-coalescer';
 import { runTerminalLayoutChange, terminalLayoutScopeOf } from '../../utils/terminal-layout-transition';
 import { useSessionStore } from '../../stores/session-store';
@@ -227,12 +228,23 @@ export function TaskDetailWindow({
   // Agent Monitor and is for the Monitor's own detail of that task. Taking it
   // here left this window on its edit form when its project came back.
   const retained = retainedProjectId !== undefined;
+  // An open Artifacts view gives way to the form an Edit asks for, and comes
+  // back once the form closes. Only entering the form does that: a To Do task's
+  // window mounts on it, and one its card's artifact chip opened shows the view.
+  const [formOverArtifacts, setFormOverArtifacts] = useState(false);
   useEffect(() => useSessionStore.subscribe((state, previousState) => {
     const request = state.taskEditRequest;
     if (request === previousState.taskEditRequest || request?.taskId !== task.id) return;
     if (retained) return;
     setIsEditing(true);
+    // The form may be up already, under the Artifacts view: an Edit shows it.
+    setFormOverArtifacts(true);
   }), [task.id, retained]);
+  const wasEditingRef = useRef(isEditing);
+  useLayoutEffect(() => {
+    if (isEditing && !wasEditingRef.current) setFormOverArtifacts(true);
+    wasEditingRef.current = isEditing;
+  }, [isEditing]);
   const [descriptionPeekOpen, setDescriptionPeekOpen] = useState(false);
   // The workflow panel (#732 board 9), for a task in a workflow. It sits beside
   // the whole body, so it is there in the edit form too (a To Do task opens in
@@ -277,18 +289,19 @@ export function TaskDetailWindow({
   const browserProjectId = retainedProjectId ?? hostProjectId;
   // The task's own project, for every artifacts call, for the reason above.
   const artifactsProjectId = browserProjectId ?? null;
-  // The Artifacts view covers the body while it is open and the form is not:
-  // the form is where a task is edited, and it keeps the window while it is up.
+  // The Artifacts view covers the body, or the edit form: a To Do task opens on
+  // its form, and its artifacts are a click away there too.
   // With no project the view cannot render, so the body is not made inert under nothing.
   // In a window of its own the view is not also mounted here (pop-out-surface-registry.md).
   // The open flag survives, so the view comes back here when that window closes.
   const artifactsPopOut = usePopOut('artifacts', { taskId: task.id, projectId: artifactsProjectId ?? '' });
   const artifactsSplit = useSessionStore((state) => state.artifactsSplitTasks.has(task.id));
   const setArtifactsViewMode = useSessionStore((state) => state.setArtifactsViewMode);
-  const artifactsShown = artifactsOpen && !isEditing && artifactsProjectId !== null && !artifactsPopOut.isOpen;
-  const artifactsCovering = artifactsShown && !artifactsSplit;
+  const artifactsShown = artifactsOpen && !(isEditing && formOverArtifacts) && artifactsProjectId !== null && !artifactsPopOut.isOpen;
+  // The form has no terminal to split beside, so there the view always covers.
+  const artifactsCovering = artifactsShown && (!artifactsSplit || isEditing);
   // Split: the view sits beside the body, and the terminal stays live and typed into.
-  const artifactsBeside = artifactsShown && artifactsSplit;
+  const artifactsBeside = artifactsShown && !artifactsCovering;
   const handleCloseBrowser = useCallback(() => {
     void closeBrowserForTask(task.id, browserProjectId);
   }, [task.id, browserProjectId]);
@@ -689,6 +702,11 @@ export function TaskDetailWindow({
       artifactsPopOut.focus();
       return;
     }
+    // Open, but under the form: the button shows it.
+    if (isEditing && formOverArtifacts) {
+      setFormOverArtifacts(false);
+      if (artifactsOpen) return;
+    }
     if (!artifactsOpen) {
       if (browserOpen) toggleBrowserOpen(task.id);
       if (changesOpen) toggleChangesOpen(task.id);
@@ -697,7 +715,7 @@ export function TaskDetailWindow({
       setWorkflowPanelOpen(false);
     }
     toggleArtifactsOpen(task.id);
-  }), [artifactsPopOut, changeLayout, artifactsOpen, browserOpen, changesOpen, descriptionPeekOpen, shellOpen, toggleBrowserOpen, toggleChangesOpen, setShellOpen, toggleArtifactsOpen, setWorkflowPanelOpen, task.id]);
+  }), [isEditing, formOverArtifacts, artifactsPopOut, changeLayout, artifactsOpen, browserOpen, changesOpen, descriptionPeekOpen, shellOpen, toggleBrowserOpen, toggleChangesOpen, setShellOpen, toggleArtifactsOpen, setWorkflowPanelOpen, task.id]);
 
   // The workflow panel is the fourth right-hand view, and as exclusive as the
   // rest: opening it puts the others away, the shell included.
@@ -902,6 +920,7 @@ export function TaskDetailWindow({
   // New Task opened with Mod+N over the form, or a confirm, takes the key.
   const saveShortcutEnabled = windowOwnsKeys
     && isEditing
+    && !artifactsCovering
     && !confirmDiscard
     && !actions.confirmDelete
     && !actions.confirmSendToBacklog
@@ -920,9 +939,10 @@ export function TaskDetailWindow({
   // The panel-toggle hotkeys stay inert while editing: edit mode swaps in the
   // edit form (not TaskDetailBody) and a kebab-less title bar, so firing one
   // would silently flip hidden state and, being capture-phase, swallow the
-  // keystroke with no visible effect until edit is left.
+  // keystroke with no visible effect until edit is left. The Artifacts view is
+  // the exception: it opens over the form.
   useKeybinding('taskDetail.toggleBrowser', handleToggleBrowser, { capture: true, enabled: windowOwnsKeys && canShowBrowser && !isEditing });
-  useKeybinding('taskDetail.toggleArtifacts', handleToggleArtifacts, { capture: true, enabled: windowOwnsKeys && !isEditing });
+  useKeybinding('taskDetail.toggleArtifacts', handleToggleArtifacts, { capture: true, enabled: windowOwnsKeys });
   useKeybinding('taskDetail.toggleChanges', handleToggleChanges, { capture: true, enabled: windowOwnsKeys && sessionState.canShowChanges && !isEditing });
   useKeybinding('taskDetail.toggleShell', handleToggleShell, { capture: true, enabled: windowOwnsKeys && canShowShell && !isEditing });
   useKeybinding('taskDetail.toggleDescription', handleToggleDescription, { capture: true, enabled: windowOwnsKeys && canShowDescription && !isEditing });
@@ -951,11 +971,14 @@ export function TaskDetailWindow({
       if (event.key !== 'Escape') return;
       // A dialog over this window takes the key alone.
       if (isAnyOverlayOpen()) return;
+      // Esc never closes the Artifacts view (#1370 [27]): there it cancels a
+      // mark or leaves a live board, and one press too many must not close the window.
+      if (artifactsShown) return;
       closeWithGuard();
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [isFocused, shortcutsSuppressed, closeWithGuard]);
+  }, [isFocused, shortcutsSuppressed, closeWithGuard, artifactsShown]);
 
   // Expose this window's guarded close to the central click-outside dismiss hook
   // (`useClickOutsideToClose`), so a board-background click routes through the
@@ -1077,21 +1100,21 @@ export function TaskDetailWindow({
       </h3>
       <div className="flex-1" />
       {/* A To Do task opens here, in the form, and that is when its workflow
-          (what it waits for, its route) matters most. The divider after it is
-          the one the session header draws before its window controls. */}
+          (what it waits for, its route) matters most. Its artifacts are here
+          too, as on every task. The divider after them is the one the session
+          header draws before its window controls. */}
+      {artifactsProjectId !== null && <ArtifactsHeaderButton open={artifactsShown} onToggle={handleToggleArtifacts} />}
       {canShowWorkflow && (
-        <>
-          <HeaderActionButton
-            icon={WorkflowIcon}
-            onClick={handleToggleWorkflow}
-            active={workflowPanelOpen}
-            tip={workflowPanelOpen ? t`Hide workflow` : t`Show workflow`}
-            ariaLabel={t`Toggle workflow`}
-            testId="workflow-toggle"
-          />
-          <div className="w-px h-5 bg-surface-hover flex-shrink-0" data-testid="edit-titlebar-divider" />
-        </>
+        <HeaderActionButton
+          icon={WorkflowIcon}
+          onClick={handleToggleWorkflow}
+          active={workflowPanelOpen}
+          tip={workflowPanelOpen ? t`Hide workflow` : t`Show workflow`}
+          ariaLabel={t`Toggle workflow`}
+          testId="workflow-toggle"
+        />
       )}
+      <div className="w-px h-5 bg-surface-hover flex-shrink-0" data-testid="edit-titlebar-divider" />
       <MaximizeToggleButton
         isMaximized={isMaximized}
         onToggle={handleToggleMaximized}
@@ -1190,6 +1213,8 @@ export function TaskDetailWindow({
               <div
                 className="px-4 py-4 flex-1 flex flex-col min-h-0 overflow-y-auto"
                 data-testid="task-detail-edit-scroll"
+                // Under the Artifacts view the form keeps what was typed, inert.
+                inert={artifactsCovering || undefined}
               >
                 <TaskDetailEditForm
                   task={task}
@@ -1226,7 +1251,7 @@ export function TaskDetailWindow({
                   isInTodo={isInTodo}
                 />
               </div>
-              <div className="px-4 py-3 border-t border-edge flex-shrink-0">
+              <div className="px-4 py-3 border-t border-edge flex-shrink-0" inert={artifactsCovering || undefined}>
                 <DialogFooterActions
                   onCancel={actions.handleCancel}
                   // A wrapper rather than handleSave itself, so the click event
@@ -1259,7 +1284,7 @@ export function TaskDetailWindow({
               projectId={artifactsProjectId}
               showing={!dormant}
               layout="full"
-              onLayoutChange={(layout) => setArtifactsViewMode(task.id, layout)}
+              onLayoutChange={isEditing ? undefined : (layout) => setArtifactsViewMode(task.id, layout)}
             />
           )}
         </div>

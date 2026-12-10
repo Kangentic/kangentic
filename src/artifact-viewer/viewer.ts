@@ -842,6 +842,8 @@ async function show(request: unknown): Promise<ViewerShowResult> {
     // Chromium's PDF viewer is a plugin, which a sandboxed board frame cannot run.
     canvas.hidden = true;
     documentFrame.hidden = false;
+    documentFrame.style.top = `${insets.top}px`;
+    documentFrame.style.height = `calc(100% - ${insets.top + insets.bottom}px)`;
     documentFrame.src = `${folderUrl}${encodeURIComponent(request.pdf)}`;
     emit({ type: 'loaded', version, kind: 'page', boards: 0 });
     return { ok: true, kind: 'page', boards: 0 };

@@ -75,6 +75,8 @@ export interface ArtifactViewerHandle {
   capture: () => Promise<string | null>;
   /** Back to 100%. */
   reset: () => void;
+  /** Hand the canvas the keyboard, so its zoom keys work once a note is written. */
+  focus: () => void;
 }
 
 /** The app theme's own colors, read where they are drawn. */
@@ -143,6 +145,7 @@ export function ArtifactViewerFrame({
   const [loadedGeneration, setLoadedGeneration] = useState(0);
 
   useImperativeHandle(handleRef, () => ({
+    focus: () => webviewRef.current?.focus(),
     reset: () => {
       webviewRef.current?.executeJavaScript(`window.${VIEWER_GLOBAL}.reset()`).catch(() => {
         // report-ok: the viewer reloaded or detached; a new page starts at its own view

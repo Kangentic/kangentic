@@ -342,8 +342,9 @@ msgstr "Yapıtı yeniden adlandır"
 
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#, fuzzy
 msgid "Reset"
-msgstr ""
+msgstr "Sıfırla"
 
 #: src/renderer/components/artifacts/view/DesignAgentDrawer.tsx
 msgid "Resize the Design agent drawer"
@@ -428,8 +429,9 @@ msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactCard.tsx
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+#, fuzzy
 msgid "v{version}"
-msgstr ""
+msgstr "v{version}"
 
 #: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
 msgid "v{versionNumber}"
@@ -440,8 +442,9 @@ msgid "Video"
 msgstr ""
 
 #: src/renderer/components/artifacts/view/MarkNoteField.tsx
+#, fuzzy
 msgid "What should change here?"
-msgstr ""
+msgstr "Burada ne değişmeli?"
 
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 msgid "Without leaving the canvas."

@@ -92,6 +92,10 @@ async function serveViewer(page: Page, manifest: ManifestResponder = (_version, 
     if (artifactFile && artifactFile[2].endsWith('.html')) {
       return route.fulfill({ status: 200, contentType: CONTENT_TYPES['.html'], body: BOARD_HTML });
     }
+    // A page stands in for the PDF: where its frame sits is what is measured, not Chromium's PDF viewer.
+    if (pathname === `/a/${TOKEN}/original/Brief.pdf`) {
+      return route.fulfill({ status: 200, contentType: CONTENT_TYPES['.html'], body: BOARD_HTML });
+    }
     return route.fulfill({ status: 404, body: '' });
   });
 }
@@ -153,6 +157,17 @@ test.describe('Canvas viewer page', () => {
     // A revision that is not one is dropped, never put into the address.
     expect((await showVersion(page, { version: 1, kind: 'canvas', revision: '../x' })).ok).toBe(true);
     await expect.poll(() => page.frames().some((candidate) => candidate.url().includes(`/a/${TOKEN}/v1/`))).toBe(true);
+  });
+
+  test('a PDF fills the room the floating controls leave, so they never cover its toolbar', async ({ page }) => {
+    test.setTimeout(30_000);
+    await serveViewer(page);
+    await gotoViewer(page, `?a=${TOKEN}`);
+    expect((await showVersion(page, { version: 'original', kind: 'page', pdf: 'Brief.pdf', insets: { top: 60, bottom: 64 } })).ok).toBe(true);
+    const box = await page.locator('#document').boundingBox();
+    const viewport = page.viewportSize();
+    expect(box?.y).toBeCloseTo(60, 0);
+    expect((box?.y ?? 0) + (box?.height ?? 0)).toBeCloseTo((viewport?.height ?? 0) - 64, 0);
   });
 
   test('a board height report is taken only from that board\'s own frame', async ({ page }) => {

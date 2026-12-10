@@ -1726,6 +1726,7 @@ msgstr "留給下一個代理"
 msgid "Hex color value"
 msgstr "十六進位色彩值"
 
+#: src/renderer/components/dialogs/task-detail/ArtifactsHeaderButton.tsx
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 msgid "Hide artifacts"
 msgstr ""
@@ -2973,6 +2974,7 @@ msgstr "顯示全部"
 msgid "Show all {callCount}"
 msgstr "顯示全部 {callCount} 筆"
 
+#: src/renderer/components/dialogs/task-detail/ArtifactsHeaderButton.tsx
 #: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
 msgid "Show artifacts"
 msgstr ""
@@ -3447,7 +3449,7 @@ msgctxt "column role"
 msgid "To Do"
 msgstr "待辦"
 
-#: src/renderer/components/dialogs/task-detail/TaskDetailHeader.tsx
+#: src/renderer/components/dialogs/task-detail/ArtifactsHeaderButton.tsx
 msgid "Toggle artifacts"
 msgstr ""
 

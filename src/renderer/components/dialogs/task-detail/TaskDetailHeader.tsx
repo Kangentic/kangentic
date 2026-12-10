@@ -8,6 +8,7 @@ import { usePopoverPosition } from '../../../hooks/usePopoverPosition';
 import { ShortcutGlyph, SwimlaneIcon, shortcutIcon } from '../../../utils/swimlane-icons';
 import { ActivityMark } from '../../ActivityMark';
 import { HeaderActionButton } from '../../HeaderActionButton';
+import { ArtifactsHeaderButton } from './ArtifactsHeaderButton';
 import { Tooltip } from '../../Tooltip';
 import { IconSlot } from '../../IconSlot';
 import { IsolatedBadge } from '../../IsolatedBadge';
@@ -296,17 +297,7 @@ export function TaskDetailHeader({
 
   // Artifacts view toggle (#1370): the task's local pages and canvases, and its
   // linked artifacts, over the whole window body.
-  const artifactsButton = (
-    <HeaderActionButton
-      icon={Wallpaper}
-      onClick={onToggleArtifacts}
-      active={artifactsOpen}
-      tip={artifactsOpen ? t`Hide artifacts` : t`Show artifacts`}
-      keys="taskDetail.toggleArtifacts"
-      ariaLabel={t`Toggle artifacts`}
-      testId="artifacts-view-toggle"
-    />
-  );
+  const artifactsButton = <ArtifactsHeaderButton open={artifactsOpen} onToggle={onToggleArtifacts} />;
   // Quick-access pills, highest priority collapses LAST. The title is reserved only
   // up to a ~50ch floor (useHeaderPillOverflow); these compete for whatever is left
   // above the floor. Among the built-in defaults the order is Conversation ->
