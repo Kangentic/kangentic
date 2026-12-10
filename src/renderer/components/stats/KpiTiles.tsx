@@ -99,6 +99,9 @@ interface HeroTileProps {
   resetKey: string;
   testId: string;
   animate: boolean;
+  /** No figure yet: the tile keeps its label and size and pulses a bar where
+   *  its value goes. */
+  loading: boolean;
 }
 
 /** Large headline tile: label+icon, hero value, delta line, and a sparkline
@@ -117,20 +120,26 @@ function HeroTile({
   resetKey,
   testId,
   animate,
+  loading,
 }: HeroTileProps) {
   const pulseRef = useValuePulse(value, { resetKey });
   return (
-    <Tooltip label={tip ?? ''}>
-      <div className="bg-surface-raised border border-edge rounded-lg px-4 pt-3 pb-2 flex flex-col" data-testid={testId}>
+    // No tip while loading: with no figures it would say the range has none.
+    <Tooltip label={loading ? '' : tip ?? ''}>
+      <div className="bg-surface-raised border border-edge rounded-lg px-4 pt-3 pb-2 flex flex-col" aria-busy={loading || undefined} data-testid={testId}>
         <div className="flex items-center gap-1.5 text-fg-muted">
           <span className="flex-shrink-0" aria-hidden>{icon}</span>
           <span className="text-[11px] uppercase tracking-wider">{label}</span>
         </div>
         <div className="flex items-baseline gap-1 mt-1">
-          <span ref={pulseRef} className="text-3xl font-semibold text-fg tabular-nums" data-testid={`${testId}-value`}>{value}</span>
-          {valueSuffix && <span className="text-sm text-fg-muted">{valueSuffix}</span>}
+          <span ref={pulseRef} className="text-3xl font-semibold text-fg tabular-nums" data-testid={`${testId}-value`}>
+            {loading
+              ? <span className="inline-block h-[26px] w-[120px] rounded bg-surface-hover animate-pulse align-middle" aria-hidden />
+              : value}
+          </span>
+          {!loading && valueSuffix && <span className="text-sm text-fg-muted">{valueSuffix}</span>}
         </div>
-        <HeroContextLine sub={sub} delta={delta} baseline={deltaBaseline} />
+        <HeroContextLine sub={loading ? undefined : sub} delta={loading ? null : delta} baseline={deltaBaseline} />
         <div className="flex-1 min-h-8 mt-1.5">
           <KngSparkline points={spark} colorVar={sparkColorVar} className="h-full w-full" animate={animate} />
         </div>
@@ -160,6 +169,9 @@ interface KpiTilesProps {
   burnSparkline: TimePoint[];
   /** Suspend sparkline animations during an active window resize. */
   animate: boolean;
+  /** No figures for the range yet: every tile pulses a bar where its value
+   *  goes, and shows no zero, dash or sub-line of a range it has not read. */
+  loading: boolean;
 }
 
 /**
@@ -196,6 +208,7 @@ export function KpiTiles({
   costSparkline,
   burnSparkline,
   animate,
+  loading,
 }: KpiTilesProps) {
   const { t } = useLingui();
   const sessions = useSessionStore((state) => state.sessions);
@@ -394,8 +407,10 @@ export function KpiTiles({
 
   // Context identity for the pulse rebaseline: scope, project, range, AND the
   // drilled day (payload rangeStart pins it) - any of these changing is a
-  // context switch, not a live tick (restore-no-animation-replay).
-  const resetKey = `${scopeKind}:${effectiveProjectId ?? 'all'}:${period}:${includeLive ? 'base' : payload?.rangeStartMs ?? 'drill'}`;
+  // context switch, not a live tick (restore-no-animation-replay). So is the
+  // range's first figures landing: a placeholder bar becoming a number is an
+  // arrival, and every tile pulsing at once on it read as a flash.
+  const resetKey = `${scopeKind}:${effectiveProjectId ?? 'all'}:${period}:${includeLive ? 'base' : payload?.rangeStartMs ?? 'drill'}:${loading ? 'awaiting' : 'read'}`;
 
   return (
     <div className="flex flex-col gap-2" data-testid="kpi-tiles">
@@ -413,6 +428,7 @@ export function KpiTiles({
           spark={tokenSparkline}
           sparkColorVar="--kng-accent"
           resetKey={resetKey}
+          loading={loading}
           testId="kpi-tokens"
           animate={animate}
         />
@@ -429,6 +445,7 @@ export function KpiTiles({
           spark={costSparkline}
           sparkColorVar="--kng-accent"
           resetKey={resetKey}
+          loading={loading}
           testId="kpi-cost"
           animate={animate}
         />
@@ -444,6 +461,7 @@ export function KpiTiles({
           spark={burnSparkline}
           sparkColorVar="--kng-accent"
           resetKey={resetKey}
+          loading={loading}
           testId="kpi-burn-rate"
           animate={animate}
         />
@@ -466,6 +484,7 @@ export function KpiTiles({
           delta={sessionsDelta}
           deltaBaseline={deltaBaseline}
           resetKey={resetKey}
+          loading={loading}
           testId="kpi-sessions"
         />
         <CompactTile
@@ -475,6 +494,7 @@ export function KpiTiles({
           delta={toolCallsDelta}
           deltaBaseline={deltaBaseline}
           resetKey={resetKey}
+          loading={loading}
           testId="kpi-tool-calls"
         />
         <CompactTile
@@ -491,6 +511,7 @@ export function KpiTiles({
           delta={linesDelta}
           deltaBaseline={deltaBaseline}
           resetKey={resetKey}
+          loading={loading}
           testId="kpi-lines"
         />
         <CompactTile
@@ -500,6 +521,7 @@ export function KpiTiles({
           delta={filesDelta}
           deltaBaseline={deltaBaseline}
           resetKey={resetKey}
+          loading={loading}
           testId="kpi-files"
         />
         <CompactTile
@@ -514,6 +536,7 @@ export function KpiTiles({
             ? t`Cache read as a share of all input: ${cacheReadText} read against ${cacheWriteText} written and ${freshInputText} fresh.`
             : t`Not reported by these agents in this range`}
           resetKey={resetKey}
+          loading={loading}
           testId="kpi-cache"
         />
         <CompactTile
@@ -525,6 +548,7 @@ export function KpiTiles({
           delta={hasSubagentTurns ? subagentDelta : null}
           deltaBaseline={deltaBaseline}
           resetKey={resetKey}
+          loading={loading}
           testId="kpi-subagents"
         />
         <CompactTile
@@ -537,6 +561,7 @@ export function KpiTiles({
           delta={kpis && kpis.compactionCount > 0 ? compactionsDelta : null}
           deltaBaseline={deltaBaseline}
           resetKey={resetKey}
+          loading={loading}
           testId="kpi-compactions"
         />
         <CompactTile
@@ -557,6 +582,7 @@ export function KpiTiles({
           delta={avgActiveMs !== null ? avgActiveDelta : null}
           deltaBaseline={deltaBaseline}
           resetKey={resetKey}
+          loading={loading}
           testId="kpi-avg-session"
         />
       </div>

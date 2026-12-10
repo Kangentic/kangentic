@@ -1273,6 +1273,13 @@
   user-select: none;
 }
 
+/* A diff's first layout is not drawn until it is final (DiffViewer.tsx,
+   veilFirstLayout). Opacity, not visibility, so the editor keeps keyboard
+   focus and its measured layout while it is not drawn. */
+[data-diff-veil='on'] .monaco-diff-editor {
+  opacity: 0;
+}
+
 /* Lines picked in the Changes panel diff to comment on (line-pick.ts,
    useLineComments.tsx): a whole-row tint and a bright, bold number. No side
    bar (ui-conventions.md, no colored edge stripes). The inline view's removed

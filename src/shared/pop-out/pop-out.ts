@@ -295,12 +295,6 @@ export interface PopOutSurfaceMeta {
    *  chokepoint that can see every window). Omitted = the existing surfaces'
    *  singleton-per-instance-key behavior with no kind-wide cap. */
   maxInstances?: number;
-  /** When the kind has NO saved bounds yet, open MAXIMIZED (a diff reads best
-   *  with the whole screen; a full-height-only column was tried first and read
-   *  as an awkward strip). Un-maximizing restores defaultBounds' float, and a
-   *  user resize/move/maximize persists via popOutBounds as usual and wins
-   *  from then on - this governs only the out-of-box open. */
-  openMaximized?: boolean;
   /** Keep ONE hidden window of this kind booted while a renderer says an open
    *  is likely (`popOut:prewarm`), and adopt it on the open instead of building
    *  a window then. The warm window is outside `maxInstances`. Only for a kind
@@ -381,7 +375,6 @@ export const POP_OUT_SURFACES: Readonly<Record<PopOutKind, PopOutSurfaceMeta>> =
     minSize: { width: 480, height: 360 },
     needsWebview: false,
     maxInstances: 8,
-    openMaximized: true,
     // A double-click on a file row should feel instant, so one window waits
     // booted while a Changes panel that can open one is on screen.
     prewarm: true,

@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react';
-import { Loader } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
 
 interface ChartCardProps {
@@ -20,7 +19,9 @@ interface ChartCardProps {
 }
 
 /** Shared dashboard card chrome. Background refreshes never unmount children
- *  (data swaps animate in place); a spinner appears only on a true cold load. */
+ *  (data swaps animate in place). On a true cold load the body pulses a block
+ *  where the chart goes, as the tiles above pulse where their values go: the
+ *  page's layout is known, so nothing on it spins. */
 export function ChartCard({
   title,
   subtitle,
@@ -45,9 +46,7 @@ export function ChartCard({
       </div>
       <div className={bodyClassName}>
         {loading ? (
-          <div className="h-full flex items-center justify-center" data-testid="chart-card-loading">
-            <Loader size={16} className="animate-spin text-fg-faint" />
-          </div>
+          <div className="h-full rounded bg-surface-hover animate-pulse" aria-busy="true" data-testid="chart-card-loading" />
         ) : empty ? (
           <div className="h-full flex items-center justify-center text-sm text-fg-faint">
             {emptyMessage ?? t`No usage recorded yet`}

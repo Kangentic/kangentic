@@ -5415,6 +5415,8 @@ test.describe('Command Terminal', () => {
         window.__mockCommandTerminalRestoreGate = new Promise(function (resolve) { window.__releaseRestore = resolve; });`);
       try {
         await expect(page.getByTestId('command-terminal-window-loading')).toBeVisible({ timeout: 15000 });
+        // The wrapper is there at once and draws one centered spinner once the wait has run 200 ms (#1423).
+        await expect(page.getByTestId('command-terminal-window-loading').locator('svg.animate-spin')).toBeVisible();
         // Frames, not a timer: long enough for a start, were the layer mounted, to go out.
         await settleFrames(page, 20);
         await expect(page.getByTestId('command-terminal-window-loading')).toBeVisible();

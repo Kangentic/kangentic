@@ -494,7 +494,7 @@ msgstr "Liens"
 msgid "Links are computed in full embedding dimensionality and are exact. Position is an approximate reduction, so nearby is a hint, not a guarantee."
 msgstr "Les liens sont calculés avec toutes les dimensions de l'embedding et sont exacts. La position est une réduction approximative : la proximité est un indice, pas une garantie."
 
-#: src/renderer/components/knowledge-graph/KnowledgeGraphBody.tsx
+#: src/renderer/components/knowledge-graph/KnowledgeGraphReadingNotice.tsx
 #, fuzzy
 msgid "Loading what this project has indexed."
 msgstr "Chargement des éléments indexés de ce projet."
@@ -671,7 +671,7 @@ msgstr "Durée d'exécution"
 msgid "Reading conversations"
 msgstr "Lecture des conversations"
 
-#: src/renderer/components/knowledge-graph/KnowledgeGraphBody.tsx
+#: src/renderer/components/knowledge-graph/KnowledgeGraphReadingNotice.tsx
 #, fuzzy
 msgid "Reading the index"
 msgstr "Lecture de l'index"

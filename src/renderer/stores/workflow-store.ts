@@ -55,6 +55,8 @@ interface WorkflowStore {
   entries: WorkflowListEntry[];
   /** The first `loadAllWorkflows` has answered, so an empty list means none. */
   entriesLoaded: boolean;
+  /** The last `loadAllWorkflows` read failed with no list read before it, so nothing is on its way. */
+  entriesLoadFailed: boolean;
   loadAllWorkflows: () => Promise<void>;
   /** The home project of the workflow open on the page. */
   viewProjectId: string | null;
@@ -528,6 +530,7 @@ const workflowStoreInitializer: StateCreator<WorkflowStore> = (set, get) => {
     summaries: [],
     entries: [],
     entriesLoaded: false,
+    entriesLoadFailed: false,
     supersededBy: EMPTY_SUPERSESSIONS,
     viewProjectId: null,
     selectedWorkflowId: null,
@@ -629,15 +632,19 @@ const workflowStoreInitializer: StateCreator<WorkflowStore> = (set, get) => {
         try {
           do {
             workflowModuleState.entriesRerun = false;
+            // A read is on its way again, so the page waits instead of saying it failed.
+            if (get().entriesLoadFailed) set({ entriesLoadFailed: false });
             let entries: WorkflowListEntry[];
             try {
               entries = await window.electronAPI.workflows.listAll();
             } catch (error) {
               // report-ok: main's IPC wrap reports a handler's rejection, and the last list stays.
               console.error('[workflow-store] Failed to load every workflow:', describeIpcError(error));
+              // The page stops showing that it is waiting: no read is on its way.
+              if (!get().entriesLoaded) set({ entriesLoadFailed: true });
               continue;
             }
-            set({ entries: shareEntries(get().entries, entries), entriesLoaded: true });
+            set({ entries: shareEntries(get().entries, entries), entriesLoaded: true, entriesLoadFailed: false });
           } while (workflowModuleState.entriesRerun);
         } finally {
           // Cleared in the same tick the loop ends, so a call after the last

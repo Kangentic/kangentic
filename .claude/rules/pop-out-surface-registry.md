@@ -78,8 +78,44 @@ pop-outs, and do not conflate the two layers.
     committed. The step and the root share one loader (`changes-file-diff-pane-loader.ts`), and
     the root keeps the loaded component in state.
   - Bounds, maximize, cascade, title, background color and focus are decided at the open, for a
-    warm window as for a cold one. A window is shown once it has been asked to show and its page
-    has loaded, whichever comes second.
+    warm window as for a cold one. A button's open shows its window at once. Any other open shows
+    it once it has been asked to show and its page has loaded, whichever comes second.
+- **An "Open in new window" button's open names its opener, and the open decides the display.**
+  `POPOUT_OPEN` passes the bounds of the window that was clicked (`options.opener`), which may be
+  a pop-out. `choosePopOutPlacement` (`src/main/pop-out/placement.ts`) then puts the new window
+  on the display the opener is not on: the only display when there is one, the other of two, and
+  with three or more the display the kind was last left on unless that is the opener's, else the
+  nearest other. It matches rectangles to displays by overlap and never reads `displayId`. The
+  window is always maximized and shows at once, in the theme's background, before its page loads.
+  `popOutBounds` only says what it returns to when un-maximized.
+  - The open's own move and maximize are never saved. `placementSettledUntil` covers them: a
+    `move` or `resize` that arrives while it holds schedules no save, so only a later move,
+    resize or un-maximize by the user is saved.
+  - A window that is already open is focused and never moved.
+  - An open with no opener is an agent's (`kangentic_browser_pop_out`). It keeps the saved
+    bounds and saved maximize, waits for its page, and takes no focus ([[agent-driven-focus]]).
+    Never pass an opener from an agent's call.
+  - On Wayland the compositor places the window, so a warm window's size is not re-checked there
+    and the window maximizes where it lands.
+- **A window that waits shows it one of two ways.** A root whose layout is not known until its
+  data lands draws `CenteredSpinner` (`components/CenteredSpinner.tsx`): its wrapper and test id
+  are there on the first commit, and the spinner appears in it once the wait has run 200 ms, so
+  a usual open shows none. The 200 ms is one clock for the window (`utils/spinner-wait.ts`),
+  counted across every step of the wait, and a JS timer, since Animations off zeroes CSS
+  durations. The Knowledge Graph's "Reading the index" notice runs on the same clock. A root
+  whose layout is known pulses in place instead and never spins: Usage keeps each tile's label
+  and size with a bar where its value goes, and a figure that replaces a bar is not a value
+  pulse. A control that shows only for some answers holds its place while the answer is out:
+  the Cost / Tokens switch keeps the newest read range's answer through a range change
+  (`resolveCostKnown`), and pulses at its own size before any range is read. Never hand-roll a spinner in a root, and never draw a toolbar, a heading or an empty
+  message for data that has not been read (the Workflows list drew its toolbar over nothing, and
+  Usage said "No background calls in this range" for seconds).
+- **A window's first read waits for what decides what it asks for.** A pop-out's stores start
+  empty: no current project, default config. The Usage window's first read went out before
+  either and asked for All Projects over Live, the most expensive read there is, and the read it
+  needed queued behind it for 5 to 7 seconds. `stats-surface.tsx` opens its store only once the
+  current project and the first config read have landed, with a ceiling so a failed config read
+  still shows figures.
 - **A task-scoped window closes when its task's work ends.** Done, a To Do reset, a backlog demote,
   a delete (single, bulk, MCP, `move_task_to_project`) and a project delete call
   `closeTaskWindows` (`src/main/ipc/helpers/task-windows.ts`). It closes the task's windows through
@@ -95,10 +131,9 @@ pop-outs, and do not conflate the two layers.
   (`src/shared/pop-out/pop-out.ts`): title, default bounds/min size, `needsWebview`, and the push
   `channels` fanned to that surface's open windows, plus optionally `resolveTitle` (a
   per-instance OS/taskbar title derived from params, read via `resolveSurfaceTitle` by both
-  processes), `maxInstances` (a kind-wide window cap, enforced in
+  processes) and `maxInstances` (a kind-wide window cap, enforced in
   `PopOutWindowManager.open()`, which returns null at the cap and whose IPC handler resolves
-  `false`), and `openMaximized` (with no saved bounds yet, open maximized; a user
-  resize/move/maximize persists via `popOutBounds` and wins from then on). This is the single
+  `false`). This is the single
   source both processes read - the main-side window manager for bounds/webview config, the
   renderer for its fan-out declaration.
 - **Every `PopOutKind` has a matching renderer registry entry** (`SurfaceDescriptor` in
@@ -173,6 +208,23 @@ pop-outs, and do not conflate the two layers.
   see the seed drawn first and replaced after. That case also fails when the adopted window
   commits its loading spinner before the pane. `tests/unit/diff-content.test.ts` pins what the
   panel sends as a seed and what the window refuses.
+- **Test (a button's open):** `tests/unit/pop-out-placement.test.ts` pins the display choice for
+  one, two and three displays, an opener on the second display, and saved bounds on the opener's
+  display, on a display that is gone and larger than the target. `pop-out-window-manager.test.ts`
+  drives the real manager: the window is built on the other display, maximized and shown before
+  its page loads, the open's maximize is not saved and a later resize is, a second window of a
+  kind cascades there, an open window is focused and not moved, a warm window is moved, and an
+  agent's open keeps the saved bounds, `showInactive` and the wait. `pop-out-prewarm-handler.test.ts`
+  pins that `POPOUT_OPEN` names the clicked window, a detached one included, and always names one.
+- **Test (loading look):** `tests/unit/spinner-wait.test.ts` pins the one clock: the first
+  spinner gets the whole 200 ms, one that replaces another counts from the first, a later one
+  starts over. `tests/ui/popout-loading-states.spec.ts` holds each window's read open and
+  asserts the Workflows list draws no toolbar or headings and its spinner arrives after its
+  wrapper, a list that could not be read shows Retry and no toolbar, the Knowledge Graph draws no
+  pulsing bar while it is read, Usage draws no zero, dash or empty sentence and pulses no value when its figures land, the
+  range buttons stay where they are when the Cost / Tokens switch arrives and through a range
+  change, and the Usage window sends exactly one first read, at its project and saved range.
+  `tests/unit/usage-cost-known.test.ts` pins which answer the switch shows while a read is out.
 - **Test:** `tests/unit/pop-out-window-manager.test.ts` pins `closeForTask`: every task-scoped
   window of that task in that project closes through `close()`, and nothing else does.
   `tests/unit/task-windows.test.ts` pins the helper. `tests/unit/session-leftover-reap-wiring.test.ts`

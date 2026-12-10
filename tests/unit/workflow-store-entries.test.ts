@@ -77,6 +77,7 @@ const state = () => useWorkflowStore.getState();
 beforeEach(() => {
   useWorkflowStore.setState({
     projectId: null, viewProjectId: null, selectedWorkflowId: null, detail: null, entries: [], entriesLoaded: false,
+    entriesLoadFailed: false,
   });
 });
 
@@ -226,6 +227,57 @@ describe('loadAllWorkflows', () => {
 
     expect(state().entriesLoaded).toBe(false);
     expect(state().entries).toEqual([]);
+  });
+
+  // The Workflows page spins while its list is being read. A read that failed
+  // is not on its way, so the page must be able to tell and stop spinning.
+  it('says the only read failed, and takes that back once a read answers', async () => {
+    const bridge = installBridge();
+    bridge.listAll.mockRejectedValueOnce(new Error('every project is busy')).mockResolvedValueOnce([entryFor('read')]);
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    expect(state().entriesLoadFailed).toBe(false);
+
+    await state().loadAllWorkflows();
+    logged.mockRestore();
+    expect(state().entriesLoadFailed).toBe(true);
+
+    await state().loadAllWorkflows();
+    expect(state().entriesLoadFailed).toBe(false);
+    expect(state().entriesLoaded).toBe(true);
+  });
+
+  // The failure line has a Retry. Pressing it must bring the spinner back at once, so the flag
+  // clears as the next read starts, not when it answers.
+  it('takes the failed flag back as the next read starts, before it answers', async () => {
+    const bridge = installBridge();
+    const answer = deferred<WorkflowListEntry[]>();
+    bridge.listAll.mockRejectedValueOnce(new Error('every project is busy')).mockReturnValueOnce(answer.promise);
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    await state().loadAllWorkflows();
+    logged.mockRestore();
+    expect(state().entriesLoadFailed).toBe(true);
+
+    const retry = state().loadAllWorkflows();
+    expect(bridge.listAll).toHaveBeenCalledTimes(2);
+    expect(state().entriesLoadFailed).toBe(false);
+    expect(state().entriesLoaded).toBe(false);
+
+    answer.resolve([entryFor('read')]);
+    await retry;
+    expect(state().entriesLoaded).toBe(true);
+  });
+
+  it('does not say a refresh failed the list when one was already read', async () => {
+    const bridge = installBridge();
+    bridge.listAll.mockRejectedValueOnce(new Error('every project is busy'));
+    useWorkflowStore.setState({ entries: [entryFor('kept')], entriesLoaded: true });
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    await state().loadAllWorkflows();
+    logged.mockRestore();
+
+    expect(state().entriesLoadFailed).toBe(false);
   });
 
   it('writes nothing when a read answers what the store already holds', async () => {

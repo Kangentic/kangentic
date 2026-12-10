@@ -43,7 +43,10 @@ workflow loads React Flow (`LazyWorkflowsView`), so `@xyflow/react` stays out of
   (`view_list_all`), and so is a workflow that cannot be summarized, which alone is left out
   (`view_list_all_summary`). Each read is a full recompute in main, so `loadAllWorkflows` runs one
   at a time: a call made meanwhile joins one trailing read, and its promise resolves after that
-  read, so `createWorkflow` can open a row that is there. Rows sit in four outlined sections by
+  read, so `createWorkflow` can open a row that is there. Until the first read lands the list is
+  the header over one centered spinner (`workflows-loading`, drawn after the shared 200 ms wait), with
+  no toolbar or column headings. When that first read fails (`entriesLoadFailed`), the page shows
+  "Failed to load the workflows" with Retry, which reads again. Rows sit in four outlined sections by
   the state each is shown in (`workflowShownState`, below): Running, Paused, Draft and Finished,
   each newest first, and a section with no rows is not drawn. Each section's band folds it into
   `AppConfig.workflowsRunningFolded` / `workflowsPausedFolded` / `workflowsDraftFolded` /

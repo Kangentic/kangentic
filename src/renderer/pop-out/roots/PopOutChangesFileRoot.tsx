@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
-import { LoaderCircle } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
+import { CenteredSpinner } from '../../components/CenteredSpinner';
 import { PanelErrorBoundary } from '../../components/PanelErrorBoundary';
 import type { PopOutChangesFileParams } from '../../../shared/pop-out/pop-out';
 import type { GitDiffFileEntry } from '../../../shared/types';
@@ -9,7 +9,8 @@ import { diffContentEqual, diffContentFromSeed, fetchDiffContent, type DiffConte
 import { openChangesFileWindow } from '../../components/dialogs/task-detail/changes/open-file-window';
 import type { DiffLinkedFiles } from '../../components/dialogs/task-detail/changes/DiffViewer';
 import { describeIpcError } from '../../lib/ipc-error';
-import { loadChangesFileDiffPane, peekChangesFileDiffPane, type ChangesFileDiffPaneComponent } from './changes-file-diff-pane-loader';
+import { useLoadedChunk } from '../../utils/chunk-loader';
+import { changesFileDiffPaneLoader, type ChangesFileDiffPaneComponent } from './changes-file-diff-pane-loader';
 
 /** Displayed file content paired with the path it was fetched for, mirroring
  *  ChangesPanel's DisplayedFileContent (DiffViewer's stale-content contract). */
@@ -18,47 +19,19 @@ export interface DisplayedFileDiffContent {
   filePath: string;
 }
 
-function CenteredSpinner() {
-  return (
-    <div className="flex items-center justify-center h-full" data-testid="changes-file-popout-loading">
-      <LoaderCircle size={20} className="animate-spin text-fg-muted" />
-    </div>
-  );
-}
-
 /**
- * The window's body under its error boundary: one spinner until both the
- * content and the pane's chunk are here, then the pane. A window adopted warm
+ * The window's body under its error boundary: one spinner (drawn once the wait
+ * has run 200 ms) until both the content and the pane's chunk are here, then
+ * the pane. A window adopted warm
  * has the chunk already (the surface's prewarm loaded it), so with a seed its
  * first render is the pane. The chunk is read from the loader, not through
- * lazy() and Suspense: see changes-file-diff-pane-loader.ts for what that cost.
+ * lazy() and Suspense: see utils/chunk-loader.ts for what that cost.
  */
 function ChangesFileDiffBody({ content, ...paneProps }: Omit<ComponentProps<ChangesFileDiffPaneComponent>, 'content'> & {
   content: DisplayedFileDiffContent | null;
 }) {
-  const [DiffPane, setDiffPane] = useState<ChangesFileDiffPaneComponent | null>(peekChangesFileDiffPane);
-  const [paneLoadFailure, setPaneLoadFailure] = useState<{ error: unknown } | null>(null);
-  useEffect(() => {
-    if (DiffPane !== null) return undefined;
-    let cancelled = false;
-    loadChangesFileDiffPane().then(
-      (pane) => {
-        if (!cancelled) setDiffPane(() => pane);
-      },
-      // report-ok: thrown again in the render below, where PanelErrorBoundary
-      // takes it and the root's onCaughtError (index.tsx) reports it.
-      (error: unknown) => {
-        if (!cancelled) setPaneLoadFailure({ error });
-      },
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [DiffPane]);
-
-  // A chunk that failed to load, as lazy() would have thrown it.
-  if (paneLoadFailure !== null) throw paneLoadFailure.error;
-  if (content === null || DiffPane === null) return <CenteredSpinner />;
+  const { loaded: DiffPane } = useLoadedChunk(changesFileDiffPaneLoader);
+  if (content === null || DiffPane === null) return <CenteredSpinner testId="changes-file-popout-loading" />;
   return <DiffPane content={content} {...paneProps} />;
 }
 

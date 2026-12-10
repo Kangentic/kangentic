@@ -49,10 +49,16 @@ vi.mock('../../src/main/analytics/error-reporting', () => ({
   reportHandledError: mockReportHandledError,
 }));
 
-const { MOCK_WORK_AREA, MOCK_DEFAULT_POSITION } = vi.hoisted(() => ({
-  MOCK_WORK_AREA: { x: 0, y: 0, width: 1920, height: 1080 },
-  MOCK_DEFAULT_POSITION: { x: 110, y: 90 },
-}));
+const { MOCK_WORK_AREA, MOCK_DEFAULT_POSITION, mockGetAllDisplays } = vi.hoisted(() => {
+  const workArea = { x: 0, y: 0, width: 1920, height: 1080 };
+  return {
+    MOCK_WORK_AREA: workArea,
+    MOCK_DEFAULT_POSITION: { x: 110, y: 90 },
+    mockGetAllDisplays: vi.fn(
+      (): Array<{ bounds: typeof workArea; workArea: typeof workArea }> => [{ bounds: workArea, workArea }],
+    ),
+  };
+});
 
 vi.mock('electron', () => {
   const { EventEmitter } = require('node:events');
@@ -138,11 +144,16 @@ vi.mock('electron', () => {
   return {
     BrowserWindow: MockBrowserWindow,
     nativeImage: { createFromPath: vi.fn(() => ({})) },
-    screen: { getDisplayMatching: vi.fn(() => ({ workArea: MOCK_WORK_AREA })) },
+    screen: {
+      getDisplayMatching: vi.fn(() => ({ workArea: MOCK_WORK_AREA })),
+      getAllDisplays: mockGetAllDisplays,
+    },
+    // Read by readDisplayServer on Linux, where CI runs.
+    app: { commandLine: { getSwitchValue: vi.fn(() => '') } },
   };
 });
 
-import { BrowserWindow, screen } from 'electron';
+import { app, BrowserWindow, screen } from 'electron';
 import {
   PopOutWindowManager,
   PREWARM_BUILD_DELAY_MS,
@@ -260,14 +271,16 @@ describe('PopOutWindowManager.open()', () => {
     expect(secondWindow.setPosition).toHaveBeenCalledWith(expectedPosition.x, expectedPosition.y);
   });
 
-  it('maximizes on reveal only when there is no saved bounds (openMaximized kind)', () => {
-    expect(POP_OUT_SURFACES['changes-file'].openMaximized).toBe(true);
-
+  it('an open that names no opener maximizes on reveal only when the saved state says so', () => {
     mockResolvePopOutBounds.mockReturnValue(null);
-    const noSavedBoundsParams = makeChangesFileParams({ filePath: 'src/no-saved-bounds.tsx' });
-    const noSavedBoundsWindow = asMockWindow(manager.open('changes-file', noSavedBoundsParams));
+    const noSavedBoundsWindow = asMockWindow(manager.open('changes-file', makeChangesFileParams({ filePath: 'src/no-saved-bounds.tsx' })));
     noSavedBoundsWindow.emit('ready-to-show');
-    expect(noSavedBoundsWindow.maximize).toHaveBeenCalledTimes(1);
+    expect(noSavedBoundsWindow.maximize).not.toHaveBeenCalled();
+
+    mockResolvePopOutBounds.mockReturnValue({ x: 10, y: 10, width: 900, height: 700, maximized: true });
+    const savedMaximizedWindow = asMockWindow(manager.open('changes-file', makeChangesFileParams({ filePath: 'src/saved-maximized.tsx' })));
+    savedMaximizedWindow.emit('ready-to-show');
+    expect(savedMaximizedWindow.maximize).toHaveBeenCalledTimes(1);
   });
 
   it('reports only a main-frame did-fail-load that is not ERR_ABORTED, and the earlier events do not use the listener up', () => {
@@ -918,6 +931,254 @@ describe('PopOutWindowManager.suppressBoundsSave()', () => {
   });
 });
 
+/**
+ * A button's open: `open()` given the window whose "Open in new window" button
+ * was clicked. What a user loses if this goes wrong: the new window lands on
+ * top of the one they are working in, stays invisible until its page has
+ * loaded, or the open rewrites the size they last chose for that kind.
+ */
+describe('PopOutWindowManager.open() - a button\'s open (opener)', () => {
+  const PRIMARY = { bounds: { x: 0, y: 0, width: 1920, height: 1080 }, workArea: { x: 0, y: 0, width: 1920, height: 1040 } };
+  const SECONDARY = { bounds: { x: 1920, y: 0, width: 2560, height: 1440 }, workArea: { x: 1920, y: 0, width: 2560, height: 1400 } };
+  /** The main window, on the primary display. */
+  const OPENER_ON_PRIMARY = { bounds: { x: 100, y: 100, width: 1400, height: 900 } };
+  /** A detached pop-out the click came from, on the secondary display. */
+  const OPENER_ON_SECONDARY = { bounds: { x: 2200, y: 200, width: 1100, height: 800 } };
+
+  interface MockPlacedWindowLike extends MockBrowserWindowLike {
+    focus: ReturnType<typeof vi.fn>;
+    showInactive: ReturnType<typeof vi.fn>;
+    setBounds: ReturnType<typeof vi.fn>;
+  }
+  const placed = (win: unknown): MockPlacedWindowLike => win as unknown as MockPlacedWindowLike;
+  const builtAt = (win: MockBrowserWindowLike): { x: unknown; y: unknown; width: unknown; height: unknown } => {
+    const { x, y, width, height } = win.options;
+    return { x, y, width, height };
+  };
+  const isOn = (display: typeof PRIMARY, rect: { x: unknown; y: unknown; width: unknown; height: unknown }): boolean => {
+    const { x, y, width, height } = rect as { x: number; y: number; width: number; height: number };
+    const area = display.workArea;
+    return x >= area.x && y >= area.y && x + width <= area.x + area.width && y + height <= area.y + area.height;
+  };
+
+  let manager: PopOutWindowManager;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.useFakeTimers();
+    mockResolvePopOutBounds.mockReturnValue(null);
+    mockIsErrorReportingActive.mockReturnValue(false);
+    mockGetAllDisplays.mockReturnValue([PRIMARY, SECONDARY]);
+    (BrowserWindow as unknown as { instances: unknown[] }).instances.length = 0;
+    manager = createConfiguredManager();
+  });
+
+  afterEach(() => {
+    manager.destroyAll();
+    mockGetAllDisplays.mockReturnValue([{ bounds: MOCK_WORK_AREA, workArea: MOCK_WORK_AREA }]);
+    vi.useRealTimers();
+  });
+
+  it('is built on the display the opener is not on, whichever display that is', () => {
+    const fromMain = asMockWindow(manager.open('stats', {}, { opener: OPENER_ON_PRIMARY }));
+    expect(isOn(SECONDARY, builtAt(fromMain))).toBe(true);
+
+    const fromPopOut = asMockWindow(manager.open('monitor', {}, { opener: OPENER_ON_SECONDARY }));
+    expect(isOn(PRIMARY, builtAt(fromPopOut))).toBe(true);
+  });
+
+  it('is maximized and on screen at once, before its page has loaded, even when the kind was saved un-maximized', () => {
+    mockResolvePopOutBounds.mockReturnValue({ x: 2000, y: 100, width: 1000, height: 700, maximized: false });
+
+    const win = placed(manager.open('stats', {}, { opener: OPENER_ON_PRIMARY }));
+
+    expect(win.maximize).toHaveBeenCalledTimes(1);
+    expect(win.show).toHaveBeenCalledTimes(1);
+    expect(win.focus).toHaveBeenCalledTimes(1);
+    expect(win.maximize.mock.invocationCallOrder[0]).toBeLessThan(win.show.mock.invocationCallOrder[0]);
+
+    // The page arriving later shows nothing a second time.
+    win.emit('ready-to-show');
+    expect(win.show).toHaveBeenCalledTimes(1);
+    expect(win.maximize).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the saved bounds as what it returns to when they are on the other display, and moves them when they are on the opener\'s', () => {
+    const savedOnSecondary = { x: 2000, y: 100, width: 1000, height: 700 };
+    mockResolvePopOutBounds.mockReturnValue({ ...savedOnSecondary, maximized: false });
+    const kept = asMockWindow(manager.open('stats', {}, { opener: OPENER_ON_PRIMARY }));
+    expect(builtAt(kept)).toEqual(savedOnSecondary);
+
+    mockResolvePopOutBounds.mockReturnValue({ x: 200, y: 100, width: 1000, height: 700, maximized: false });
+    const moved = asMockWindow(manager.open('monitor', {}, { opener: OPENER_ON_PRIMARY }));
+    expect(isOn(SECONDARY, builtAt(moved))).toBe(true);
+    expect(builtAt(moved)).toMatchObject({ width: 1000, height: 700 });
+  });
+
+  it('opens maximized on the only display when there is no other', () => {
+    mockGetAllDisplays.mockReturnValue([PRIMARY]);
+
+    const win = asMockWindow(manager.open('stats', {}, { opener: OPENER_ON_PRIMARY }));
+
+    expect(isOn(PRIMARY, builtAt(win))).toBe(true);
+    expect(win.maximize).toHaveBeenCalledTimes(1);
+  });
+
+  it('never saves the open\'s own maximize, and saves the user\'s resize after it', () => {
+    const win = asMockWindow(manager.open('stats', {}, { opener: OPENER_ON_PRIMARY }));
+
+    // The maximize resizes the window, and so does a display with another scale factor, a moment later.
+    // The last one lands late enough that its debounce fires after the open has settled.
+    win.emit('resize');
+    vi.advanceTimersByTime(300);
+    win.emit('move');
+    vi.advanceTimersByTime(600);
+    win.emit('resize');
+    vi.advanceTimersByTime(700);
+    expect(mockSavePopOutBounds).not.toHaveBeenCalled();
+
+    // The user un-maximizes or drags the frame once the open has settled.
+    win.emit('resize');
+    vi.advanceTimersByTime(600);
+    expect(mockSavePopOutBounds).toHaveBeenCalledTimes(1);
+  });
+
+  it('cascades a second window of a kind on the target display, with no move after it is built', () => {
+    const first = asMockWindow(manager.open('changes-file', makeChangesFileParams({ filePath: 'src/first.tsx' }), { opener: OPENER_ON_PRIMARY }));
+    const second = asMockWindow(manager.open('changes-file', makeChangesFileParams({ filePath: 'src/second.tsx' }), { opener: OPENER_ON_PRIMARY }));
+
+    const firstBounds = builtAt(first) as { x: number; y: number; width: number; height: number };
+    const expected = cascadePopOutPosition(firstBounds, 1, SECONDARY.workArea);
+    expect(builtAt(second)).toMatchObject(expected);
+    expect(isOn(SECONDARY, builtAt(second))).toBe(true);
+    expect(second.setPosition).not.toHaveBeenCalled();
+  });
+
+  it('focuses a window that is already open and does not move it, wherever the second click came from', () => {
+    const win = placed(manager.open('stats', {}, { opener: OPENER_ON_PRIMARY }));
+    win.focus.mockClear();
+    win.maximize.mockClear();
+
+    const again = manager.open('stats', {}, { opener: OPENER_ON_SECONDARY });
+
+    expect(again).toBe(win as unknown as ReturnType<typeof manager.open>);
+    expect(win.focus).toHaveBeenCalledTimes(1);
+    expect(win.setBounds).not.toHaveBeenCalled();
+    expect(win.setPosition).not.toHaveBeenCalled();
+    expect(win.maximize).not.toHaveBeenCalled();
+  });
+
+  it('moves an adopted warm window to the other display and shows it at once', () => {
+    manager.setPrewarmDemand(101, 'changes-file', true);
+    vi.advanceTimersByTime(PREWARM_BUILD_DELAY_MS);
+    const warm = placed((BrowserWindow as unknown as { instances: unknown[] }).instances.at(-1));
+
+    const adopted = manager.open('changes-file', makeChangesFileParams(), { opener: OPENER_ON_PRIMARY });
+
+    expect(adopted).toBe(warm as unknown as ReturnType<typeof manager.open>);
+    expect(warm.setBounds).toHaveBeenCalled();
+    expect(isOn(SECONDARY, warm.getBounds())).toBe(true);
+    expect(warm.maximize).toHaveBeenCalledTimes(1);
+    expect(warm.show).toHaveBeenCalledTimes(1);
+
+    // Moving it there is the open's doing, so nothing is saved for it.
+    vi.advanceTimersByTime(600);
+    expect(mockSavePopOutBounds).not.toHaveBeenCalled();
+  });
+
+  /**
+   * A warm window moved to a display with another scale factor can land a
+   * different size than asked (electron/electron#16444). A user loses the
+   * size: the window opens maximized-over-the-wrong-box or too small. These
+   * drive the real adoption with a getBounds that reports where it landed.
+   */
+  describe('a warm window that lands at another size than asked', () => {
+    function adoptWarmWindow(landing: 'exact' | 'smaller'): { asked: Array<{ x: number; y: number; width: number; height: number }> } {
+      manager.setPrewarmDemand(101, 'changes-file', true);
+      vi.advanceTimersByTime(PREWARM_BUILD_DELAY_MS);
+      const warm = placed((BrowserWindow as unknown as { instances: unknown[] }).instances.at(-1));
+      const asked: Array<{ x: number; y: number; width: number; height: number }> = [];
+      warm.setBounds.mockClear();
+      warm.setBounds.mockImplementation((bounds: { x: number; y: number; width: number; height: number }) => {
+        asked.push({ ...bounds });
+      });
+      warm.getBounds = () => {
+        const last = asked[asked.length - 1];
+        return landing === 'exact' ? last : { ...last, width: last.width - 120 };
+      };
+      manager.open('changes-file', makeChangesFileParams(), { opener: OPENER_ON_PRIMARY });
+      return { asked };
+    }
+
+    it('asks again for the placed bounds, once, when the first ask landed at another size', () => {
+      const { asked } = adoptWarmWindow('smaller');
+
+      expect(asked).toHaveLength(2);
+      expect(asked[1]).toEqual(asked[0]);
+    });
+
+    it('asks once when the first ask landed at the size asked', () => {
+      const { asked } = adoptWarmWindow('exact');
+
+      expect(asked).toHaveLength(1);
+    });
+
+    it('never re-asks on Wayland, where the compositor places the window and reports no position', () => {
+      const platformDescriptor = Object.getOwnPropertyDescriptor(process, 'platform') as PropertyDescriptor;
+      const getSwitchValue = app.commandLine.getSwitchValue as unknown as ReturnType<typeof vi.fn>;
+      Object.defineProperty(process, 'platform', { value: 'linux' });
+      getSwitchValue.mockReturnValue('wayland');
+      try {
+        const { asked } = adoptWarmWindow('smaller');
+
+        expect(asked).toHaveLength(1);
+      } finally {
+        getSwitchValue.mockReturnValue('');
+        Object.defineProperty(process, 'platform', platformDescriptor);
+      }
+    });
+  });
+
+  it('still opens, maximized and shown, from the saved or default bounds when no display can be read', () => {
+    // Without this a user whose display list reads empty (a display being
+    // unplugged mid-click) gets a click that does nothing, or a thrown open.
+    mockGetAllDisplays.mockReturnValue([]);
+
+    const cold = asMockWindow(manager.open('stats', {}, { opener: OPENER_ON_PRIMARY }));
+    expect(cold).not.toBeNull();
+    expect(builtAt(cold)).toMatchObject({
+      width: POP_OUT_SURFACES.stats.defaultBounds.width,
+      height: POP_OUT_SURFACES.stats.defaultBounds.height,
+    });
+    expect(cold.maximize).toHaveBeenCalledTimes(1);
+    expect(cold.show).toHaveBeenCalledTimes(1);
+
+    const saved = { x: 300, y: 200, width: 1000, height: 700 };
+    mockResolvePopOutBounds.mockReturnValue({ ...saved, maximized: false });
+    const fromSaved = asMockWindow(manager.open('monitor', {}, { opener: OPENER_ON_PRIMARY }));
+    expect(builtAt(fromSaved)).toEqual(saved);
+    expect(fromSaved.maximize).toHaveBeenCalledTimes(1);
+    expect(fromSaved.show).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves an agent\'s open where the kind was saved, unraised, and hidden until its page loads', () => {
+    const saved = { x: 300, y: 200, width: 1000, height: 700 };
+    mockResolvePopOutBounds.mockReturnValue({ ...saved, maximized: false });
+
+    const win = placed(manager.open('browser', { taskId: 'task-1', projectId: 'project-1' }, { focus: false }));
+
+    expect(builtAt(win)).toEqual(saved);
+    expect(win.show).not.toHaveBeenCalled();
+    expect(win.showInactive).not.toHaveBeenCalled();
+
+    win.emit('ready-to-show');
+    expect(win.showInactive).toHaveBeenCalledTimes(1);
+    expect(win.show).not.toHaveBeenCalled();
+    expect(win.focus).not.toHaveBeenCalled();
+    expect(win.maximize).not.toHaveBeenCalled();
+  });
+});
+
 /** The mocked window, with what the warm-window cases read beyond `MockBrowserWindowLike`. */
 interface MockWarmWindowLike extends MockBrowserWindowLike {
   webContents: {
@@ -1086,7 +1347,9 @@ describe('PopOutWindowManager warm window', () => {
       expect(warm.setTitle).toHaveBeenCalledWith(resolveSurfaceTitle(POP_OUT_SURFACES['changes-file'], params));
       // The theme may have changed since the window was built.
       expect(warm.setBackgroundColor).toHaveBeenCalledWith('#18181b');
-      expect(warm.maximize).toHaveBeenCalledTimes(1);
+      // No opener and nothing saved, so it is not maximized: a button's open
+      // of a warm window is in the opener cases above.
+      expect(warm.maximize).not.toHaveBeenCalled();
       expect(warm.show).toHaveBeenCalledTimes(1);
       expect(warm.focus).toHaveBeenCalledTimes(1);
       const key = 'changes-file:project-1:task-1:src/adopted.tsx';
