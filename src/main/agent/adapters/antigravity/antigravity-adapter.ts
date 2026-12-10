@@ -257,7 +257,7 @@ export class AntigravityAdapter implements AgentAdapter {
   /** The session's MCP URL and token, which the relay in the folder's MCP plugin reads. */
   buildEnv(options: SpawnCommandOptions): Record<string, string> | null {
     const { agentPath, ...rest } = options;
-    return this.commandBuilder.buildEnv({ agyPath: agentPath, ...rest });
+    return this.commandBuilder.buildAntigravityEnv({ agyPath: agentPath, ...rest });
   }
 
   interpolateTemplate(template: string, variables: Record<string, string>): string {

@@ -181,7 +181,7 @@ export class AntigravityCommandBuilder {
   }
 
   /** What the session's environment carries for the relay in the MCP plugin, or null with no MCP wiring. */
-  buildEnv(options: AntigravityCommandOptions): Record<string, string> | null {
+  buildAntigravityEnv(options: AntigravityCommandOptions): Record<string, string> | null {
     if (!antigravityMcpWiringEnabled(options)) return null;
     return kangenticMcpRelayEnv({ url: options.mcpServerUrl, token: options.mcpServerToken });
   }
