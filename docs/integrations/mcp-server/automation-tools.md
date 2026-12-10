@@ -54,9 +54,10 @@ Every row also takes guards, a Condition (its Task lines in `filter`, its text l
     runs when the line matches any plain pattern and no `!` pattern, in any order; with only `!`
     patterns, on any line but those. `turn_end` rows only, up to 20 patterns of 500 characters.
     A turn with no message runs none, `!` included.
-  - `{ "text": { "from": "user", "patterns": ["*signed off*", "!*not signed off*"] } }`: the same
+  - `{ "text": { "from": "user", "patterns": ["signed off*", "!*not signed off*"] } }`: the same
     Text match against the user's messages in the turn instead (#1078), queued messages
-    included and text Kangentic typed left out. Each message is judged on its own, and the newest
+    included and text Kangentic typed left out. Start the plain pattern with the phrase, because
+    `*signed off*` also matches a question that mentions it. Each message is judged on its own, and the newest
     one that matches any pattern decides. It fails closed: a turn it cannot read exactly runs
     no such row. A forward row of this kind makes the column a person's gate for a workflow.
     `"from": "agent"` is the short form, and a row reads back in the short form for it. An unknown

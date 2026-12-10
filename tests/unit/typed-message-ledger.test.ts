@@ -63,7 +63,7 @@ afterEach(() => {
 describe('the Design board rows this test reads', () => {
   it('finds the contract and the On to Planning patterns', () => {
     expect(designContract).toContain('signed off');
-    expect(onToPlanningPatterns).toContain('*signed off*');
+    expect(onToPlanningPatterns.split('\n')).toContain('signed off*');
   });
 });
 
@@ -88,13 +88,13 @@ describe('a turn whose only user text is Kangentic\'s', () => {
     expect(personMessagesInTurn(hoisted.database, SESSION_ID, { messages: [asDelivered] })).toEqual({ readable: true, messages: [] });
   });
 
-  // Defense in depth: even with no record, the contract's own words rule the row out.
+  // Defense in depth: even with no record, the contract only mentions the sign-off, so it matches nothing.
   it('does not run On to Planning on the contract\'s words even unrecorded', () => {
     expect(matchUserMessage(onToPlanningPatterns, { readable: true, messages: [designContract] }).met).toBe(false);
   });
 
-  // Every message counts now, so an unrecorded contract earlier in the turn is read too. A
-  // question after it matches nothing, which leaves the contract to decide, and it rules itself out.
+  // Every message counts now, so an unrecorded contract earlier in the turn is read too. Neither it
+  // nor the question after it starts with the sign-off.
   it('does not run it on an unrecorded contract followed by a question', () => {
     const read = personMessagesInTurn(hoisted.database, SESSION_ID, { messages: [designContract, 'Does this need a follow-up task?'] });
     expect(read).toEqual({ readable: true, messages: [designContract, 'Does this need a follow-up task?'] });
@@ -105,8 +105,8 @@ describe('a turn whose only user text is Kangentic\'s', () => {
 describe('the user\'s own messages', () => {
   it('reads the owner\'s sign-off after Kangentic\'s message, and it runs the row', () => {
     recordKangenticTyped(lookup, SESSION_ID, designContract);
-    const read = personMessagesInTurn(hoisted.database, SESSION_ID, { messages: [designContract, 'Looks great, design is signed off'] });
-    expect(read).toEqual({ readable: true, messages: ['Looks great, design is signed off'] });
+    const read = personMessagesInTurn(hoisted.database, SESSION_ID, { messages: [designContract, 'Signed off, looks great'] });
+    expect(read).toEqual({ readable: true, messages: ['Signed off, looks great'] });
     expect(matchUserMessage(onToPlanningPatterns, read).met).toBe(true);
   });
 
@@ -130,7 +130,7 @@ describe('the user\'s own messages', () => {
   });
 
   it('runs the row on a sign-off after an earlier refusal', () => {
-    const read = personMessagesInTurn(hoisted.database, SESSION_ID, { messages: ['not signed off', 'ok, signed off'] });
+    const read = personMessagesInTurn(hoisted.database, SESSION_ID, { messages: ['not signed off', 'signed off now'] });
     expect(matchUserMessage(onToPlanningPatterns, read).met).toBe(true);
   });
 
@@ -166,7 +166,7 @@ describe('the user\'s own messages', () => {
   });
 
   it('runs the row on a sign-off sent after the stop', () => {
-    const read = personMessagesInTurn(hoisted.database, SESSION_ID, { messages: ['wait', 'ok, signed off'], interruptedAfter: 1 });
+    const read = personMessagesInTurn(hoisted.database, SESSION_ID, { messages: ['wait', 'signed off now'], interruptedAfter: 1 });
     expect(matchUserMessage(onToPlanningPatterns, read)).toEqual({ met: true, reason: 'Your message 2 of 2 in this turn matched.' });
   });
 });
