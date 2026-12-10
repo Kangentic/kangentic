@@ -1,0 +1,80 @@
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { z } from 'zod/v4';
+import { callHandler, withProject, PROJECT_SELECTOR_DESCRIPTION } from './handler-helpers';
+import { READ_ONLY_ANNOTATIONS, MUTATING_ANNOTATIONS } from './annotations';
+import type { RequestResolver } from './project-resolver';
+
+const TASK_ID_DESCRIPTION = 'Task id or #number. Omit to use the task this session belongs to.';
+
+/**
+ * Register the local artifact tools (#1370). Every agent gets them, so a page
+ * or a design canvas any agent draws lands in the task's Artifacts view without
+ * a publish. They save to the project and never put anything on the web.
+ */
+export function registerArtifactTools(
+  server: McpServer,
+  resolver: RequestResolver,
+  // The task whose agent is calling, resolved from the request's caller segment; null for a caller with no task.
+  callerTaskId: string | null = null,
+): void {
+  // --- kangentic_artifact_save ---
+  server.registerTool(
+    'kangentic_artifact_save',
+    {
+      description: 'Save an HTML page or a design canvas as one of the task\'s artifacts. It stays in the project, off the web, and shows in the task\'s Artifacts view, where the owner reviews it and sends you notes. Every save is a new version (v1, v2, ...) that never changes. '
+        + 'path is an .html file (saved as a page) or a folder. A folder holds an index.html (a page) or a canvas.json (a canvas): {"boards": [{"file": "boards/pricing.html", "title": "Pricing", "width": 1280, "options": [{"label": "1"}, {"label": "2", "recommended": true}]}]}. '
+        + 'Boards are stacked top to bottom and the view measures their heights; each board is its own HTML file drawn at its width. Pages and boards are refused every fetch and connection to another origin and open no windows, so inline styles, scripts and images, or keep them in the folder. '
+        + 'Omit artifactId for a new artifact (name it); pass it to save the next version. This tool publishes nothing. Put a page on the web only when the owner asks for that.',
+      inputSchema: z.object({
+        path: z.string().max(4000).describe('Absolute path where you run: an .html file, or a folder holding a canvas.json or an index.html.'),
+        name: z.string().max(200).optional().describe('A few words a person reads on the card, like "Pricing page". Required for a new artifact; renames an existing one.'),
+        artifactId: z.string().max(40).optional().describe('The artifact to save a new version of, from this tool\'s last answer or kangentic_artifact_list. Omit to make a new artifact.'),
+        taskId: z.string().max(80).optional().describe(TASK_ID_DESCRIPTION),
+        project: z.string().optional().describe(PROJECT_SELECTOR_DESCRIPTION),
+      }),
+      annotations: MUTATING_ANNOTATIONS,
+    },
+    async ({ path, name, artifactId, taskId, project }) => withProject(resolver, project, (ctx) => callHandler('artifact_save', {
+      path,
+      name,
+      artifactId,
+      taskId,
+    }, { ...ctx, callerKind: 'agent', callerTaskId }, 'Failed to save the artifact')),
+  );
+
+  // --- kangentic_artifact_list ---
+  server.registerTool(
+    'kangentic_artifact_list',
+    {
+      description: 'List a task\'s local artifacts: each one\'s id, name, kind (page or canvas), its versions with their sizes and times, and its Original when the owner started it from a link or a file.',
+      inputSchema: z.object({
+        taskId: z.string().max(80).optional().describe(TASK_ID_DESCRIPTION),
+        project: z.string().optional().describe(PROJECT_SELECTOR_DESCRIPTION),
+      }),
+      annotations: READ_ONLY_ANNOTATIONS,
+    },
+    async ({ taskId, project }) => withProject(resolver, project, (ctx) => callHandler('artifact_list', {
+      taskId,
+    }, { ...ctx, callerKind: 'agent', callerTaskId }, 'Failed to list artifacts')),
+  );
+
+  // --- kangentic_artifact_read ---
+  server.registerTool(
+    'kangentic_artifact_read',
+    {
+      description: 'Find one version of a local artifact: the folder its files are in where you run, and for a canvas the boards its canvas.json lists. Read the files from there, copy them to change them, and save the result with kangentic_artifact_save. A note the owner sends names the version it was made on; read that one.',
+      inputSchema: z.object({
+        artifactId: z.string().max(40).describe('The artifact, from kangentic_artifact_list.'),
+        version: z.union([z.number().int().min(1), z.literal('original')]).optional().describe('A version number, or "original" for what the owner brought. Omit for the newest version.'),
+        taskId: z.string().max(80).optional().describe(TASK_ID_DESCRIPTION),
+        project: z.string().optional().describe(PROJECT_SELECTOR_DESCRIPTION),
+      }),
+      annotations: READ_ONLY_ANNOTATIONS,
+    },
+    async ({ artifactId, version, taskId, project }) => withProject(resolver, project, (ctx) => callHandler('artifact_read', {
+      artifactId,
+      version,
+      taskId,
+    }, { ...ctx, callerKind: 'agent', callerTaskId }, 'Failed to read the artifact')),
+  );
+}

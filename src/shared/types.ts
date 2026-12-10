@@ -936,6 +936,85 @@ export interface TaskArtifact {
   account_id?: string;
 }
 
+/** What a local artifact holds (#1370): one HTML page, or a canvas of boards (`src/shared/canvas-manifest.ts`). */
+export type LocalArtifactKind = 'page' | 'canvas';
+
+/** Where a local artifact's Original came from: a web page or claude.ai link saved as HTML, a Figma link, or a dropped file. */
+export type LocalArtifactOriginalKind = 'web' | 'claude' | 'figma' | 'pdf' | 'image';
+
+/** What a person brought to start an artifact from. Kept in `original/` beside the versions. */
+export interface LocalArtifactOriginal {
+  kind: LocalArtifactOriginalKind;
+  /** The link it was saved from, for a web page, a claude.ai artifact or Figma. */
+  url?: string;
+  /** The file in `original/`, for anything saved there. Figma keeps only its link. */
+  file?: string;
+  /** Bytes in `original/`. */
+  bytes: number;
+  savedAt: string;
+}
+
+/** One saved version. Never changes once written; its number is never reused. */
+export interface LocalArtifactVersion {
+  number: number;
+  /** UTC ISO 8601. */
+  savedAt: string;
+  /** Bytes in the version folder. */
+  bytes: number;
+}
+
+/**
+ * A local artifact (#1370), as its `artifact.json` holds it under
+ * `<project>/.kangentic/artifacts/<taskId>/<artifactId>/`. On the host for a
+ * remote project. The files are the truth; `Task.local_artifacts` indexes them.
+ */
+export interface LocalArtifact {
+  id: string;
+  taskId: string;
+  name: string;
+  kind: LocalArtifactKind;
+  original: LocalArtifactOriginal | null;
+  /** Oldest first. */
+  versions: LocalArtifactVersion[];
+  /** The number the next save takes. Only grows, so a deleted number never comes back. */
+  nextVersion: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** One local artifact as the board and the task window list it, read from `Task.local_artifacts`. */
+export interface LocalArtifactSummary {
+  id: string;
+  name: string;
+  kind: LocalArtifactKind;
+  /** The newest version, or null while only the Original exists. */
+  latestVersion: number | null;
+  originalKind: LocalArtifactOriginalKind | null;
+  updatedAt: string;
+}
+
+/**
+ * Where the Artifacts view loads one local artifact from: Kangentic's loopback
+ * server, behind a token for this launch. A version's files are under
+ * `<baseUrl>v<N>/`, the Original's under `<baseUrl>original/`.
+ */
+export interface LocalArtifactUrls {
+  /** `http://127.0.0.1:<port>`. */
+  origin: string;
+  /** `<origin>/a/<token>/`. */
+  baseUrl: string;
+  /** The viewer page that lays the artifact out, with its token in the query. */
+  viewerUrl: string;
+}
+
+/** A local artifact was saved or deleted. `version` is the one saved, or null for a change that saved none. */
+export interface LocalArtifactsChangedEvent {
+  projectId: string;
+  taskId: string;
+  artifactId: string;
+  version: number | null;
+}
+
 /** One artifact to add: its link, and optionally a name. */
 export interface TaskArtifactInput {
   url: string;
@@ -1008,6 +1087,12 @@ export interface Task {
    * board; an edit a person or an agent asks for is an update like any other.
    */
   artifacts: TaskArtifact[];
+  /**
+   * The task's local artifacts (#1370), oldest first: an index of the folders
+   * under `.kangentic/artifacts/<taskId>/`, written by main on every save and
+   * delete. Absent on a row read before the column existed, which reads as none.
+   */
+  local_artifacts?: LocalArtifactSummary[];
   swimlane_id: string;
   position: number;
   agent: string | null;
@@ -10581,6 +10666,21 @@ export interface ElectronAPI {
      */
     getSpawnProgress: () => Promise<Record<string, string>>;
     onBulkDeleteProgress: (callback: (progress: TaskBulkDeleteProgress) => void) => () => void;
+  };
+
+  // Local artifacts (#1370): pages and canvases agents save into the project.
+  // Every call names its project, captured when the user acted.
+  localArtifacts: {
+    /** The task's artifacts, read from disk (or the host), with the task's index brought in step. */
+    list: (taskId: string, projectId: string) => Promise<LocalArtifact[]>;
+    /** Where the view loads one artifact from. Starts the loopback server on first use. */
+    urls: (taskId: string, artifactId: string, projectId: string) => Promise<LocalArtifactUrls>;
+    deleteVersion: (taskId: string, artifactId: string, version: number, projectId: string) => Promise<void>;
+    /** Delete every version older than `version`. The Original stays. */
+    deletePreviousVersions: (taskId: string, artifactId: string, version: number, projectId: string) => Promise<void>;
+    delete: (taskId: string, artifactId: string, projectId: string) => Promise<void>;
+    /** A version was saved or something was deleted, by an agent or by the user. */
+    onChanged: (callback: (event: LocalArtifactsChangedEvent) => void) => () => void;
   };
 
   // Attachments

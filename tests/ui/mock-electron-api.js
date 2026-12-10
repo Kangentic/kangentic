@@ -1348,7 +1348,34 @@
     browserAnnotationDrafts[taskId] = JSON.parse(JSON.stringify(seeds[taskId]));
   }
 
+  // Local artifacts (#1370), by task id. Seeded once from window.__mockLocalArtifacts
+  // ({ taskId: LocalArtifact[] }) when a task is first asked for, then kept here.
+  var localArtifactsByTask = {};
+  var localArtifactListeners = [];
+  function localArtifactsOf(taskId) {
+    if (!Object.prototype.hasOwnProperty.call(localArtifactsByTask, taskId)) {
+      var seeds = typeof window !== 'undefined' ? window.__mockLocalArtifacts : null;
+      var seeded = seeds && typeof seeds === 'object' && Array.isArray(seeds[taskId]) ? seeds[taskId] : [];
+      localArtifactsByTask[taskId] = JSON.parse(JSON.stringify(seeded));
+    }
+    return localArtifactsByTask[taskId];
+  }
+  function announceLocalArtifactChange(projectId, taskId, artifactId) {
+    var changed = { projectId: projectId, taskId: taskId, artifactId: artifactId, version: null };
+    localArtifactListeners.slice().forEach(function (listener) { listener(changed); });
+  }
+  // A refusal main throws: the version named must be one the artifact holds, as the real handlers check.
+  function keepLocalArtifactVersions(projectId, taskId, artifactId, version, keep) {
+    var artifact = localArtifactsOf(taskId).find(function (entry) { return entry.id === artifactId; });
+    if (!artifact) throw new Error('That artifact is gone.');
+    if (!artifact.versions.some(function (entry) { return entry.number === version; })) throw new Error('That version is gone.');
+    artifact.versions = artifact.versions.filter(keep);
+    artifact.updatedAt = new Date().toISOString();
+    announceLocalArtifactChange(projectId, taskId, artifactId);
+  }
+
   // Test override conventions consumed below (set via addInitScript before this mock loads):
+  //   - window.__mockLocalArtifacts: local artifacts by task id, served by localArtifacts.list
   //   - window.__mockBoardProfiles: pre-seeded BoardProfile[] for boardConfig.getBoardProfiles()
   //   - window.__mockAgentListOverrides: per-agent override of agents.list() entries
   //   - window.__mockAutomations: pre-seeded automation rows, hydrated on first automations.list()
@@ -2930,6 +2957,36 @@
         }
         var found = tasks.find(function (t) { return t.id === taskId; });
         if (found) found.detail_view_state = state ? JSON.stringify(state) : null;
+      },
+    },
+
+    localArtifacts: {
+      // projectId is taken for parity with the preload: the mock holds one project's artifacts.
+      list: async function (taskId, _projectId) {
+        return JSON.parse(JSON.stringify(localArtifactsOf(taskId)));
+      },
+      // No loopback server in a browser: the URLs name one, and the view's frame shows nothing.
+      // The path segment is shaped like main's 48-hex token, made from the artifact id so it is stable.
+      urls: async function (taskId, artifactId, _projectId) {
+        var origin = 'http://127.0.0.1:0';
+        var token = Array.from(String(artifactId)).map(function (character) { return character.charCodeAt(0).toString(16); }).join('').padEnd(48, '0').slice(0, 48);
+        return { origin: origin, baseUrl: origin + '/a/' + token + '/', viewerUrl: 'about:blank' };
+      },
+      deleteVersion: async function (taskId, artifactId, version, projectId) {
+        keepLocalArtifactVersions(projectId, taskId, artifactId, version, function (entry) { return entry.number !== version; });
+      },
+      deletePreviousVersions: async function (taskId, artifactId, version, projectId) {
+        keepLocalArtifactVersions(projectId, taskId, artifactId, version, function (entry) { return entry.number >= version; });
+      },
+      delete: async function (taskId, artifactId, projectId) {
+        localArtifactsByTask[taskId] = localArtifactsOf(taskId).filter(function (entry) { return entry.id !== artifactId; });
+        announceLocalArtifactChange(projectId, taskId, artifactId);
+      },
+      onChanged: function (callback) {
+        localArtifactListeners.push(callback);
+        return function () {
+          localArtifactListeners = localArtifactListeners.filter(function (listener) { return listener !== callback; });
+        };
       },
     },
 

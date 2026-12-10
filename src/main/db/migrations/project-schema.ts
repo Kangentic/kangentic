@@ -2714,6 +2714,14 @@ function migrateWorkflows(db: Database.Database): void {
       rows INTEGER
     )
   `);
+
+  // A task's local artifacts (task #1370): an index of the folders under
+  // `.kangentic/artifacts/<taskId>/`, as a JSON array of `LocalArtifactSummary`.
+  // The files are the truth; main rewrites this on every save and delete. Empty
+  // for every existing row, so no backfill.
+  if (!taskArtifactColumns.has('local_artifacts')) {
+    db.exec("ALTER TABLE tasks ADD COLUMN local_artifacts TEXT NOT NULL DEFAULT '[]'");
+  }
 }
 
 /**

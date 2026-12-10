@@ -1,0 +1,417 @@
+/**
+ * The loopback server the Artifacts view loads local artifacts from (#1370).
+ *
+ * It binds 127.0.0.1 on a free port the first time a view asks for a URL, so a
+ * launch that opens no artifact never starts it. Every artifact is reached
+ * through a random path token registered in memory for this launch; nothing on
+ * the port answers without one but the viewer page itself. Artifact files are
+ * served with a content security policy that sandboxes the document and keeps
+ * every resource and connection it asks for to this server: a page an agent
+ * wrote, or a web page snapshot, cannot fetch from or post to another origin,
+ * read another artifact, or open a window. What CSP does not govern still
+ * applies: the frame can navigate itself to a link it holds.
+ *
+ * Closed synchronously in the quit path (`closeArtifactServer`), like the MCP
+ * server: open keep-alive sockets would otherwise hold the process past exit.
+ */
+
+import { randomBytes } from 'node:crypto';
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { createChokepointReporter } from '../../analytics/handled-report';
+import { isSafeRelativeFile } from '../../../shared/canvas-manifest';
+import { versionFolder, versionOfFolder, ORIGINAL_FOLDER } from '../../../shared/local-artifacts';
+import { isInsideRoot } from './artifact-fs';
+
+/** Reads one file of one version (or the Original) of a registered artifact; null when it is not there. */
+export type ArtifactFileReader = (version: number | 'original', relativePath: string) => Promise<Buffer | null>;
+
+const artifactServerReporter = createChokepointReporter('artifact_server');
+
+const CONTENT_TYPES: Readonly<Record<string, string>> = {
+  '.html': 'text/html; charset=utf-8',
+  '.htm': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.webp': 'image/webp',
+  '.avif': 'image/avif',
+  '.ico': 'image/x-icon',
+  '.pdf': 'application/pdf',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+  '.ttf': 'font/ttf',
+  '.otf': 'font/otf',
+  '.txt': 'text/plain; charset=utf-8',
+  '.md': 'text/plain; charset=utf-8',
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
+};
+
+export function contentTypeOf(file: string): string {
+  return CONTENT_TYPES[path.extname(file).toLowerCase()] ?? 'application/octet-stream';
+}
+
+/**
+ * The policy on every artifact file. No connections (`connect-src 'none'`),
+ * every other fetch kept to this server, and `sandbox allow-scripts`, which
+ * gives the document an opaque origin, so its scripts run but cannot read
+ * another artifact or anything else the port serves. No popups: a link that
+ * opens a window, or `window.open`, does nothing.
+ *
+ * The server is named by its origin, never `'self'`: a sandboxed document's
+ * origin is opaque, and engines differ on what `'self'` matches there. Images,
+ * styles and scripts an agent keeps beside a board load from this origin.
+ */
+export function artifactFileCsp(origin: string): string {
+  return [
+    `default-src ${origin} 'unsafe-inline' data: blob:`,
+    `script-src ${origin} 'unsafe-inline' 'unsafe-eval' data: blob:`,
+    "connect-src 'none'",
+    "form-action 'none'",
+    `frame-ancestors ${origin}`,
+    'sandbox allow-scripts',
+  ].join('; ');
+}
+
+/** The viewer page is ours: it reads its artifact's files and frames its boards. */
+export const VIEWER_CSP = [
+  "default-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "connect-src 'self'",
+  "frame-src 'self'",
+  "frame-ancestors 'none'",
+].join('; ');
+
+const MAX_CACHE_BYTES = 64 * 1024 * 1024;
+
+interface Registration {
+  read: ArtifactFileReader;
+}
+
+/** What a request path names. Exported for its unit test. */
+export type ArtifactRequest =
+  | { kind: 'artifact'; token: string; version: number | 'original'; file: string }
+  | { kind: 'viewer'; file: string }
+  | null;
+
+/** `/a/<token>/<v3|original>/<file>` or `/viewer/<file>`; anything else, or an unsafe file, is null. */
+export function parseArtifactRequestPath(rawUrl: string): ArtifactRequest {
+  let pathname: string;
+  try {
+    pathname = new URL(rawUrl, 'http://127.0.0.1').pathname;
+  } catch { // report-ok: a malformed request path is a 404, not a defect
+    return null;
+  }
+  const segments = pathname.split('/').slice(1);
+  let decoded: string[];
+  try {
+    decoded = segments.map((segment) => decodeURIComponent(segment));
+  } catch { // report-ok: a bad percent escape is a 404, not a defect
+    return null;
+  }
+  if (decoded[0] === 'viewer') {
+    const file = decoded.slice(1).join('/') || 'index.html';
+    return isSafeRelativeFile(file) ? { kind: 'viewer', file } : null;
+  }
+  if (decoded[0] !== 'a' || decoded.length < 4) return null;
+  const token = decoded[1];
+  if (!/^[a-f0-9]{48}$/.test(token)) return null;
+  const folder = decoded[2];
+  const version = folder === ORIGINAL_FOLDER ? 'original' : versionOfFolder(folder);
+  if (version === null) return null;
+  const file = decoded.slice(3).join('/');
+  return isSafeRelativeFile(file) ? { kind: 'artifact', token, version, file } : null;
+}
+
+/** The Host a request may carry: loopback at this port. Anything else is a rebinding attempt. */
+export function isAllowedHost(hostHeader: string | undefined, port: number): boolean {
+  if (!hostHeader) return false;
+  return hostHeader === `127.0.0.1:${port}` || hostHeader === `localhost:${port}`;
+}
+
+export interface ArtifactServerOptions {
+  /** The folder the built viewer page is served from; null when it is not built. */
+  viewerRoot: () => string | null;
+}
+
+interface SendOptions {
+  bytes: Buffer;
+  contentType: string;
+  csp: string;
+  cacheControl: string;
+  sameOriginOnly: boolean;
+}
+
+export class ArtifactServer {
+  private readonly registrations = new Map<string, Registration>();
+  private readonly tokensByKey = new Map<string, string>();
+  private readonly cache = new Map<string, Buffer>();
+  private cacheBytes = 0;
+  /**
+   * Counts each token's forgets. A read that began before a delete finishes after
+   * it, and must not put the deleted bytes back in the cache.
+   */
+  private readonly generations = new Map<string, number>();
+
+  private readonly fileCsp: string;
+
+  private constructor(private readonly httpServer: Server, readonly port: number, private readonly options: ArtifactServerOptions) {
+    this.fileCsp = artifactFileCsp(`http://127.0.0.1:${port}`);
+  }
+
+  static async start(options: ArtifactServerOptions): Promise<ArtifactServer> {
+    let instance: ArtifactServer | null = null;
+    const httpServer = createServer((request, response) => {
+      if (!instance) {
+        response.statusCode = 503;
+        response.end();
+        return;
+      }
+      instance.handle(request, response).catch((error) => {
+        artifactServerReporter.report(error, { tags: { stage: 'request' } });
+        if (!response.headersSent) response.statusCode = 500;
+        if (!response.writableEnded) response.end();
+      });
+    });
+    httpServer.on('error', (error) => {
+      console.error('[artifact-server] Server error:', error);
+    });
+    await new Promise<void>((resolve, reject) => {
+      httpServer.once('error', reject);
+      httpServer.listen(0, '127.0.0.1', () => {
+        httpServer.removeListener('error', reject);
+        resolve();
+      });
+    });
+    const address = httpServer.address();
+    if (!address || typeof address === 'string') {
+      httpServer.close();
+      throw new Error('[artifact-server] No address after listen()');
+    }
+    instance = new ArtifactServer(httpServer, address.port, options);
+    return instance;
+  }
+
+  get origin(): string {
+    return `http://127.0.0.1:${this.port}`;
+  }
+
+  /**
+   * The token for one artifact, the same for the rest of this launch. `key`
+   * names the artifact (project, task, artifact); `read` is asked for its files.
+   */
+  register(key: string, read: ArtifactFileReader): string {
+    const existing = this.tokensByKey.get(key);
+    if (existing) {
+      this.registrations.set(existing, { read });
+      return existing;
+    }
+    const token = randomBytes(24).toString('hex');
+    this.tokensByKey.set(key, token);
+    this.registrations.set(token, { read });
+    return token;
+  }
+
+  /** Drop an artifact's token and its cached files, after a delete. */
+  unregister(key: string): void {
+    const token = this.tokensByKey.get(key);
+    if (!token) return;
+    this.tokensByKey.delete(key);
+    this.registrations.delete(token);
+    this.generations.delete(token);
+    for (const cacheKey of [...this.cache.keys()]) {
+      if (cacheKey.startsWith(`${token}/`)) this.evict(cacheKey);
+    }
+  }
+
+  /** Drop cached files of one version, after that version is deleted. */
+  forgetVersion(key: string, version: number): void {
+    const token = this.tokensByKey.get(key);
+    if (!token) return;
+    this.generations.set(token, (this.generations.get(token) ?? 0) + 1);
+    const prefix = `${token}/${version}/`;
+    for (const cacheKey of [...this.cache.keys()]) {
+      if (cacheKey.startsWith(prefix)) this.evict(cacheKey);
+    }
+  }
+
+  fileUrl(token: string, version: number | 'original', file: string): string {
+    const folder = version === 'original' ? ORIGINAL_FOLDER : versionFolder(version);
+    return `${this.origin}/a/${token}/${folder}/${file.split('/').map(encodeURIComponent).join('/')}`;
+  }
+
+  viewerUrl(query: Record<string, string>): string {
+    return `${this.origin}/viewer/index.html?${new URLSearchParams(query).toString()}`;
+  }
+
+  close(): void {
+    try {
+      this.httpServer.closeAllConnections();
+      this.httpServer.close();
+    } catch (error) { // report-ok: runs only in the quit path, where the process exits next and no report would land
+      console.error('[artifact-server] close() failed:', error);
+    }
+  }
+
+  private evict(cacheKey: string): void {
+    const bytes = this.cache.get(cacheKey);
+    if (!bytes) return;
+    this.cache.delete(cacheKey);
+    this.cacheBytes -= bytes.length;
+  }
+
+  private remember(cacheKey: string, bytes: Buffer): void {
+    if (bytes.length > MAX_CACHE_BYTES / 4) return;
+    this.evict(cacheKey);
+    this.cache.set(cacheKey, bytes);
+    this.cacheBytes += bytes.length;
+    // A Map keeps insertion order, so the first key is the least recently used.
+    while (this.cacheBytes > MAX_CACHE_BYTES) {
+      const oldest = this.cache.keys().next().value;
+      if (oldest === undefined) break;
+      this.evict(oldest);
+    }
+  }
+
+  private async handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    response.setHeader('X-Content-Type-Options', 'nosniff');
+    response.setHeader('Referrer-Policy', 'no-referrer');
+    if (!isAllowedHost(request.headers.host, this.port)) {
+      response.statusCode = 403;
+      response.end();
+      return;
+    }
+    if (request.method !== 'GET' && request.method !== 'HEAD') {
+      response.statusCode = 405;
+      response.setHeader('Allow', 'GET, HEAD');
+      response.end();
+      return;
+    }
+    const parsed = parseArtifactRequestPath(request.url ?? '/');
+    if (!parsed) {
+      response.statusCode = 404;
+      response.end();
+      return;
+    }
+
+    if (parsed.kind === 'viewer') {
+      const root = this.options.viewerRoot();
+      const bytes = root ? await readInside(root, parsed.file) : null;
+      if (!bytes) {
+        response.statusCode = 404;
+        response.end();
+        return;
+      }
+      this.send(request, response, { bytes, contentType: contentTypeOf(parsed.file), csp: VIEWER_CSP, cacheControl: 'no-store', sameOriginOnly: true });
+      return;
+    }
+
+    const registration = this.registrations.get(parsed.token);
+    if (!registration) {
+      response.statusCode = 404;
+      response.end();
+      return;
+    }
+    // Only a version is cached: it never changes. The Original is read fresh each
+    // time, here and in the browser, in case it is ever taken again.
+    const cacheable = parsed.version !== 'original';
+    const cacheKey = `${parsed.token}/${parsed.version}/${parsed.file}`;
+    let bytes = cacheable ? this.cache.get(cacheKey) ?? null : null;
+    if (bytes) {
+      // Touch: move it to the end of the eviction order.
+      this.cache.delete(cacheKey);
+      this.cache.set(cacheKey, bytes);
+    } else {
+      const generation = this.generations.get(parsed.token) ?? 0;
+      bytes = await registration.read(parsed.version, parsed.file);
+      // Kept only when no delete or unregister came while the read ran.
+      const unchanged = this.registrations.get(parsed.token) === registration && (this.generations.get(parsed.token) ?? 0) === generation;
+      if (bytes && cacheable && unchanged) this.remember(cacheKey, bytes);
+    }
+    if (!bytes) {
+      response.statusCode = 404;
+      response.end();
+      return;
+    }
+    // A version never changes and its number is never reused, so the browser may keep it.
+    const cacheControl = cacheable ? 'private, max-age=31536000, immutable' : 'no-cache';
+    // No Cross-Origin-Resource-Policy here: a sandboxed board's opaque origin makes
+    // every file beside it cross-origin, and the path token already gates access.
+    this.send(request, response, { bytes, contentType: contentTypeOf(parsed.file), csp: this.fileCsp, cacheControl, sameOriginOnly: false });
+  }
+
+  private send(request: IncomingMessage, response: ServerResponse, { bytes, contentType, csp, cacheControl, sameOriginOnly }: SendOptions): void {
+    response.statusCode = 200;
+    response.setHeader('Content-Type', contentType);
+    response.setHeader('Content-Length', String(bytes.length));
+    response.setHeader('Content-Security-Policy', csp);
+    response.setHeader('Cache-Control', cacheControl);
+    if (sameOriginOnly) response.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+    if (request.method === 'HEAD') {
+      response.end();
+      return;
+    }
+    response.end(bytes);
+  }
+}
+
+/** A file under `root`, never outside it, and never through a link. */
+async function readInside(root: string, relativePath: string): Promise<Buffer | null> {
+  const resolvedRoot = path.resolve(root);
+  const target = path.resolve(resolvedRoot, ...relativePath.split('/'));
+  if (!isInsideRoot(resolvedRoot, target)) return null;
+  try {
+    const stat = await fs.lstat(target);
+    if (!stat.isFile()) return null;
+    return await fs.readFile(target);
+  } catch { // report-ok: a viewer file that is not there is a 404
+    return null;
+  }
+}
+
+let running: Promise<ArtifactServer> | null = null;
+let started: ArtifactServer | null = null;
+let serverOptions: ArtifactServerOptions | null = null;
+
+/** Set where the viewer page is served from. Called once at startup; the server itself starts on first use. */
+export function configureArtifactServer(options: ArtifactServerOptions): void {
+  serverOptions = options;
+}
+
+/** The running server, started on the first call. */
+export function getArtifactServer(): Promise<ArtifactServer> {
+  if (!running) {
+    const options = serverOptions ?? { viewerRoot: () => null };
+    running = ArtifactServer.start(options).then((server) => {
+      started = server;
+      console.log(`[artifact-server] Listening on ${server.origin}`);
+      return server;
+    }, (error: unknown) => {
+      // Let the next call try again instead of keeping a failed start.
+      running = null;
+      throw error;
+    });
+  }
+  return running;
+}
+
+/** The server if it is running, without starting it. */
+export function runningArtifactServer(): ArtifactServer | null {
+  return started;
+}
+
+/** Synchronous, for the quit path. */
+export function closeArtifactServer(): void {
+  started?.close();
+  started = null;
+  running = null;
+}

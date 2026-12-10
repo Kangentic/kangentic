@@ -36,6 +36,7 @@ import { registerSeedKnowledgeGraphRealDevIpc } from '../devtools/main/seed-know
 import { registerSeedKnowledgeGraphDemoDevIpc } from '../devtools/main/seed-knowledge-graph-demo';
 import { installDevtools } from '../devtools/install';
 import { startMcpHttpServer, type McpHttpServerHandle } from './agent/mcp-http-server';
+import { closeArtifactServer } from './artifacts/local/artifact-server';
 import { setMcpRelayServer } from './pty/readers/wsl-mcp-relay';
 import { holdTaskMessage } from './held-messages/held-messages';
 import { recordMcpServerStartFailure } from './agent/mcp-server-start-failure';
@@ -2943,6 +2944,8 @@ function getShutdownDependencies() {
         mcpServerHandle.close();
         mcpServerHandle = null;
       }
+      // The local artifact server, if a view started it: synchronous, like the MCP server's.
+      closeArtifactServer();
       // Synchronously tear down the mobile bridge: cancels any in-progress
       // pairing ceremony and disposes active sessions. All of its internal
       // timers (the ~2-minute KK re-handshake, the relay client's reconnect

@@ -68,6 +68,7 @@ import { isRunningWorkflowStepTask, workflowOfTask } from '../workflows/workflow
 import { isSessionInOwnCall } from './handlers/own-call-turn-wait';
 import { registerWorkflowHandlers } from './handlers/workflows';
 import { registerLeftoverProcessHandlers } from './handlers/leftover-processes';
+import { registerLocalArtifactHandlers } from './handlers/local-artifacts';
 import { startMetricsSnapshotTimer } from './handlers/metrics-snapshot-timer';
 import { isCommandTerminalSlotStarting, registerTransientSessionHandlers } from './handlers/transient-sessions';
 import { registerShellPaneHandlers } from './handlers/shell-pane';
@@ -649,6 +650,7 @@ export function registerAllIpc(mainWindow: BrowserWindow, mcpServerHandle: McpHt
   registerWorkflowEngine(context);
   registerWorkflowHandlers(context);
   registerLeftoverProcessHandlers(context);
+  registerLocalArtifactHandlers(context);
   registerTransientSessionHandlers(context);
   registerShellPaneHandlers(context);
   registerCommandTerminalRestoreHandlers(context);
