@@ -19,10 +19,10 @@
  * `${env:KANGENTIC_MCP_URL}` and `${env:KANGENTIC_MCP_TOKEN}` that Cursor
  * resolves from the process environment, so two sessions sharing a folder
  * each read their own URL.
- * Goose is one of two entries here NOT about MCP: it has no permission CLI flag,
- * so the permission dropdown is delivered as GOOSE_MODE (Goose's native
- * autonomy env var) via buildEnv.
- * Claude is the other: its MCP config stays a flag, and buildEnv carries only
+ * Goose delivers two things: GOOSE_MODE (its native autonomy env var), since it
+ * has no permission CLI flag, and KANGENTIC_MCP_URL and KANGENTIC_MCP_TOKEN,
+ * which the stdio MCP relay its `--with-extension` starts reads.
+ * Claude is the one entry here NOT about MCP: its MCP config stays a flag, and buildEnv carries only
  * CLAUDE_CODE_NO_FLICKER, the fullscreen renderer without the boot health
  * check that a `tui` setting arms (task #854).
  * Kimi Code has no MCP flag and no hooks, so its per-process switches ride the
