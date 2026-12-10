@@ -5355,6 +5355,7 @@
             ],
             defaultPermission: 'default',
             supportsSummarize: true,
+            reportsTurnEnd: true,
             kangenticMcp: 'per-session',
             supportsWorkflowAgent: true,
             liveTelemetryUnsupported: {

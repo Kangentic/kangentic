@@ -1,7 +1,8 @@
 import { EventType, IdleReason, type SessionStartReport } from '../../../../shared/types';
 import { buildBridgeCommand, type HookShell } from '../../shared/hook-utils';
 import {
-  emitOnlyWhenDetailMatches, extractDetail, extractTool, setDetail, setWaitKind, setWaitKindWhen,
+  emitOnlyWhenDetailMatches, extractDetail, extractSubagentId, extractTool, setDetail, setTypeWhen,
+  setTypeWhenDetailMatches, setWaitKind, setWaitKindWhen,
 } from '../../shared/directive-builders';
 import { BROWSER_POLICY_DENY_TEXT, browserPolicySpec, type BrowserPolicyHookSpec } from '../../shared/browser-policy-hook';
 
@@ -36,16 +37,20 @@ import { BROWSER_POLICY_DENY_TEXT, browserPolicySpec, type BrowserPolicyHookSpec
  * - SessionStart: the session's own id (`parseDroidSessionIdFromHook`), so a
  *   second Droid in the same folder cannot hand this session its id, and the
  *   new id of a `/clear` or `/new` (`parseDroidSessionStart`).
- * - SessionEnd: the session's own end, and only that (`DROID_OWN_SESSION_END`).
+ * - SessionEnd: the session's own end (`DROID_OWN_SESSION_END`). The other
+ *   ones end a subagent.
+ * - Stop: the turn's end. Droid fires it for the main agent alone, after a text
+ *   turn and a tool turn alike, and for a permission prompt the user rejected,
+ *   which the engine counts as no turn end. An Esc anywhere else fires nothing
+ *   (`idle-prompt.ts` covers that).
+ * - Subagents: a subagent is a session of its own, whose SessionStart names its
+ *   caller (`calling_session_id`) and whose SubagentStop names itself. The two
+ *   take and release one of the engine's subagent slots, under that id. Task
+ *   runs in the background, so its tool call ends at once and the main agent's
+ *   Stop fires while the subagent still works. The slot holds the turn open
+ *   through that Stop, and the one Droid fires after the subagent's result
+ *   wakes the main agent ends it.
  * - PreCompact: a log event, and the compaction count.
- *
- * Stop is deliberately left out, and no hook here emits a plain Idle: an Idle
- * that is not a permission wait ends the turn in the engine and runs the
- * column's On agent turn end automations, whatever `reportsTurnEnd` says.
- * Droid's turn ends stay with the PTY silence timer (`reportsTurnEnd: false`)
- * until a TUI session is measured. SubagentStop is left out too: Droid has no
- * SubagentStart, so a stop would unbalance the subagent depth; the Task tool's
- * own PreToolUse and PostToolUse already bracket a subagent.
  */
 
 /** The Notification types that are a wait on the user, and the kind each one is. */
@@ -66,12 +71,15 @@ export const DROID_WSL_HOOK_COPY_NAME = 'droid-wsl-hook.sh';
  * What a SessionEnd that ends this session gives as its detail: its `reason`.
  * Droid also fires one for each subagent that ends, and a late second one for
  * the conversation a `/clear` or `/new` left, after the new one has started.
- * Those carry a `message_id`, which the session's own end never does, so the
- * hook reads `message_id` first and the event is dropped for it. Let through,
+ * Those carry a `message_id` (`DROID_MESSAGE_ID`), which the session's own end
+ * never does, so the hook reads `message_id` first. Read as the session's own,
  * one would end a Command Terminal whose agent is still running. The reasons
  * are Factory's whole list.
  */
 const DROID_OWN_SESSION_END = '^(clear|logout|prompt_input_exit|other)$';
+
+/** A `message_id`, as the source of a pattern. */
+const DROID_MESSAGE_ID = '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$';
 
 /** One hook entry in Droid's settings shape (Claude's: matcher groups of command hooks). */
 export interface DroidHookEntry {
@@ -194,10 +202,22 @@ export function buildDroidHookSettings(
         setDetail(IdleReason.Permission),
         setWaitKind('approval'),
         setWaitKindWhen({ path: ['notification_type'], equals: DROID_QUESTION_NOTIFICATION, to: 'question' })))],
-      SessionStart: [entry(command(EventType.SessionStart))],
+      Stop: [entry(command(EventType.Idle))],
+      // A subagent's start. One with the source `resume` is Droid reading a
+      // finished subagent back, which no SubagentStop follows.
+      SessionStart: [entry(command(EventType.SessionStart,
+        extractSubagentId(['session_id']),
+        extractDetail(['calling_session_id']),
+        setTypeWhenDetailMatches('.', EventType.SubagentStart),
+        setTypeWhen({ field: 'source', equals: 'resume', to: EventType.SessionStart })))],
+      SubagentStop: [entry(command(EventType.SubagentStop, extractSubagentId(['session_id'])))],
+      // A subagent the user killed fires no SubagentStop, only this. The engine
+      // ignores the stop of one that did, and of an id that never started.
       SessionEnd: [entry(command(EventType.SessionEnd,
+        extractSubagentId(['session_id']),
         extractDetail(['message_id', 'reason']),
-        emitOnlyWhenDetailMatches(DROID_OWN_SESSION_END)))],
+        emitOnlyWhenDetailMatches(`${DROID_OWN_SESSION_END}|${DROID_MESSAGE_ID}`),
+        setTypeWhenDetailMatches(DROID_MESSAGE_ID, EventType.SubagentStop)))],
       PreCompact: [entry(command(EventType.Compact))],
     },
   };

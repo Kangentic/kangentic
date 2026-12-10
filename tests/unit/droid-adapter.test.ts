@@ -154,11 +154,9 @@ describe('Droid Adapter', () => {
       const settings = readSettings(settingsPath);
       expect(Object.keys(settings)).toEqual(['hooks']);
       expect(Object.keys(settings.hooks).sort()).toEqual([
-        'Notification', 'PostToolUse', 'PreCompact', 'PreToolUse', 'SessionEnd', 'SessionStart', 'UserPromptSubmit',
+        'Notification', 'PostToolUse', 'PreCompact', 'PreToolUse', 'SessionEnd', 'SessionStart', 'Stop', 'SubagentStop',
+        'UserPromptSubmit',
       ]);
-      // No Stop and no SubagentStop: Droid's turn ends stay with the PTY silence timer, and it has no SubagentStart.
-      expect(settings.hooks.Stop).toBeUndefined();
-      expect(settings.hooks.SubagentStop).toBeUndefined();
       expect(command).not.toContain('--model');
     });
 
@@ -168,17 +166,20 @@ describe('Droid Adapter', () => {
       expect(bridgeEventType(settings.hooks.SessionStart[0].hooks[0].command)).toBe('session_start');
       expect(bridgeEventType(settings.hooks.SessionEnd[0].hooks[0].command)).toBe('session_end');
       expect(bridgeEventType(settings.hooks.PreCompact[0].hooks[0].command)).toBe('compact');
+      expect(bridgeEventType(settings.hooks.SubagentStop[0].hooks[0].command)).toBe('subagent_stop');
     });
 
-    it('reports no plain idle, which would end the turn and run turn-end automations', () => {
-      // The one idle is the Notification's permission wait, emitted only for the two wait types.
+    it('ends a turn on Stop alone', () => {
+      // An idle that is not a permission wait runs the column's turn-end automations. The only other
+      // idle is the Notification's permission wait. What each one reports is replayed from captured
+      // payloads in droid-hook-payload-replay.test.ts.
       const { settingsPath } = spawnWithEvents();
       const settings = readSettings(settingsPath);
-      const idleCommands = Object.values(settings.hooks)
-        .flatMap((entries) => entries.flatMap((entry) => entry.hooks.map((hook) => hook.command)))
-        .filter((command) => bridgeEventType(command) === 'idle');
-      expect(idleCommands).toHaveLength(1);
-      expect(idleCommands[0]).toBe(settings.hooks.Notification[0].hooks[0].command);
+      const idleEvents = Object.entries(settings.hooks)
+        .filter(([, entries]) => entries.some((entry) => entry.hooks.some((hook) => bridgeEventType(hook.command) === 'idle')))
+        .map(([hookEvent]) => hookEvent);
+      expect(idleEvents.sort()).toEqual(['Notification', 'Stop']);
+      expect(bridgeEventType(settings.hooks.Stop[0].hooks[0].command)).toBe('idle');
     });
 
     it('writes its hooks through the event bridge, to the session\'s own events file', () => {
@@ -240,9 +241,9 @@ describe('Droid Adapter', () => {
       }
     });
 
-    it('declares the events file the hooks write, while activity stays on the PTY tracker', () => {
-      expect(adapter.runtime.activity.kind).toBe('pty');
-      expect(adapter.runtime.reportsTurnEnd).toBe(false);
+    it('reads activity and turn ends from the hooks, with the terminal as the fallback', () => {
+      expect(adapter.runtime.activity.kind).toBe('hooks_and_pty');
+      expect(adapter.runtime.reportsTurnEnd).toBe(true);
       expect(adapter.runtime.statusFile?.parseStatus('{}')).toBeNull();
       expect(adapter.runtime.statusFile?.parseEvent('{"ts":1,"type":"tool_start","tool":"Execute"}'))
         .toEqual({ ts: 1, type: 'tool_start', tool: 'Execute' });
@@ -341,8 +342,9 @@ describe('Droid Adapter', () => {
   });
 
   describe('runtime strategy', () => {
-    it('keeps PTY activity detection: hooks add detail, silence ends turns', () => {
-      expect(adapter.runtime.activity.kind).toBe('pty');
+    it('detects activity from the hooks, and ends a turn an Esc left open on the idle input box', () => {
+      expect(adapter.runtime.activity.kind).toBe('hooks_and_pty');
+      expect(adapter.runtime.idlePromptEndsOpenTurn).toBe(true);
     });
 
     it('captures the session id from the SessionStart hook, with the folder scan as fallback', () => {

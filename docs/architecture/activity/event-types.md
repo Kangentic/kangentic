@@ -231,9 +231,9 @@ not overloaded for it: that event fires on every state change, and a Stop commit
   across a restart. See [Resume](../sessions/resume.md).
 - **Which agents have one.** Each adapter's runtime strategy declares `reportsTurnEnd`. True for
   Claude, Codex (its Stop hook), Copilot, Gemini, Antigravity, Qwen, Grok, OpenCode, Goose (its Stop
-  hook), Kimi (whose wire protocol emits `turn.ended`) and Cursor (its `stop` hook on a session screen,
-  its stream-json `result` event on a print run); false for agents whose only signal is
-  terminal silence, where a quiet compile and a finished turn look the same.
+  hook), Droid (its Stop hook), Kimi (whose wire protocol emits `turn.ended`) and Cursor (its `stop`
+  hook on a session screen, its stream-json `result` event on a print run); false for agents whose
+  only signal is terminal silence, where a quiet compile and a finished turn look the same.
 - Pinned by `tests/unit/activity-engine-turn-ended.test.ts` and two replay fixtures:
   `session-030-code-review-background-subagents` (#529's pass #76: 12 Stops, 3 turn ends, because
   the background reviewers held the other nine) and `session-031-turn-failed-then-continue` (a

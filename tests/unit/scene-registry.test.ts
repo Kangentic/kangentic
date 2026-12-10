@@ -839,7 +839,8 @@ describe('scene registry', () => {
     const reports = adapterTurnEndReports();
     expect(reports.get('claude'), 'the Claude adapter no longer declares reportsTurnEnd; was it renamed?').toBe(true);
     expect(reports.get('codex'), 'the Codex adapter no longer declares reportsTurnEnd; was it renamed?').toBe(true);
-    expect(reports.get('droid'), 'the Droid adapter no longer declares reportsTurnEnd; was it renamed?').toBe(false);
+    expect(reports.get('droid'), 'the Droid adapter no longer declares reportsTurnEnd; was it renamed?').toBe(true);
+    expect(reports.get('aider'), 'the Aider adapter no longer declares reportsTurnEnd; was it renamed?').toBe(false);
     for (const [agentName, override] of Object.entries(DEMO_AGENT_OVERRIDES)) {
       expect(reports.has(agentName), `DEMO_AGENT_OVERRIDES names ${agentName}, which has no adapter declaring reportsTurnEnd`).toBe(true);
       expect(override.reportsTurnEnd, `DEMO_AGENT_OVERRIDES.${agentName}.reportsTurnEnd`).toBe(reports.get(agentName));
