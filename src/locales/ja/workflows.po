@@ -349,6 +349,7 @@ msgid "Every route starts in {name}"
 msgstr "すべてのルートは {name} から始まります"
 
 #: src/renderer/components/workflows/LazyWorkflowsView.tsx
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
 #, fuzzy
 msgid "Failed to load the workflows"
 msgstr "ワークフローを読み込めませんでした"
@@ -659,6 +660,12 @@ msgstr "セッションを再開"
 #, fuzzy
 msgid "Resuming agent..."
 msgstr "エージェントを再開しています..."
+
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
+msgctxt "Action"
+msgid "Retry"
+msgstr "再試行"
 
 #: src/renderer/components/workflows/WorkflowsView.tsx
 #, fuzzy

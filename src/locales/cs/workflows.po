@@ -349,6 +349,7 @@ msgid "Every route starts in {name}"
 msgstr "Každá trasa začíná v {name}"
 
 #: src/renderer/components/workflows/LazyWorkflowsView.tsx
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
 #, fuzzy
 msgid "Failed to load the workflows"
 msgstr "Nepodařilo se načíst pracovní postupy"
@@ -659,6 +660,12 @@ msgstr "Obnovit relaci"
 #, fuzzy
 msgid "Resuming agent..."
 msgstr "Obnovování agenta..."
+
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
+msgctxt "Action"
+msgid "Retry"
+msgstr "Zkusit znovu"
 
 #: src/renderer/components/workflows/WorkflowsView.tsx
 #, fuzzy

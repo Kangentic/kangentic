@@ -303,6 +303,7 @@ msgid "Every route starts in {name}"
 msgstr "每條路線都從 {name} 開始"
 
 #: src/renderer/components/workflows/LazyWorkflowsView.tsx
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
 msgid "Failed to load the workflows"
 msgstr "載入工作流程失敗"
 
@@ -563,6 +564,12 @@ msgstr "恢復工作階段"
 #: src/renderer/components/workflows/WorkflowAgentPane.tsx
 msgid "Resuming agent..."
 msgstr "正在恢復代理..."
+
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
+msgctxt "Action"
+msgid "Retry"
+msgstr "重試"
 
 #: src/renderer/components/workflows/WorkflowsView.tsx
 msgid "Review the plan, and click a task to change its route or blockers."

@@ -349,6 +349,7 @@ msgid "Every route starts in {name}"
 msgstr "Minden útvonal itt kezdődik: {name}"
 
 #: src/renderer/components/workflows/LazyWorkflowsView.tsx
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
 #, fuzzy
 msgid "Failed to load the workflows"
 msgstr "Nem sikerült betölteni a munkafolyamatokat"
@@ -659,6 +660,12 @@ msgstr "Munkamenet folytatása"
 #, fuzzy
 msgid "Resuming agent..."
 msgstr "Ügynök folytatása..."
+
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
+msgctxt "Action"
+msgid "Retry"
+msgstr "Újra"
 
 #: src/renderer/components/workflows/WorkflowsView.tsx
 #, fuzzy

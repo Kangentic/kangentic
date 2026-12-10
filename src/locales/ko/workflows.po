@@ -349,6 +349,7 @@ msgid "Every route starts in {name}"
 msgstr "모든 경로는 {name}에서 시작됨"
 
 #: src/renderer/components/workflows/LazyWorkflowsView.tsx
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
 #, fuzzy
 msgid "Failed to load the workflows"
 msgstr "워크플로를 불러오지 못했습니다."
@@ -659,6 +660,12 @@ msgstr "세션 재개"
 #, fuzzy
 msgid "Resuming agent..."
 msgstr "에이전트 재개 중..."
+
+#: src/renderer/components/workflows/WorkflowsListBody.tsx
+#, fuzzy
+msgctxt "Action"
+msgid "Retry"
+msgstr "다시 시도"
 
 #: src/renderer/components/workflows/WorkflowsView.tsx
 #, fuzzy
