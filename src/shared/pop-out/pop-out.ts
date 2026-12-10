@@ -544,7 +544,10 @@ export const POP_OUT_SURFACES: Readonly<Record<PopOutKind, PopOutSurfaceMeta>> =
     minSize: { width: 640, height: 420 },
     // The canvas viewer is a `<webview>`.
     needsWebview: true,
-    channels: [IPC.ARTIFACTS_CHANGED, IPC.CONFIG_CHANGED, ...DICTATION_CHANNELS],
+    channels: [
+      IPC.ARTIFACTS_CHANGED, IPC.CONFIG_CHANGED, IPC.AGENT_LIST_CHANGED, IPC.SESSION_STATUS, IPC.SESSION_REMOVED,
+      IPC.SESSION_EXIT, IPC.SESSION_ACTIVITY, IPC.SESSION_FIRST_OUTPUT, IPC.SESSION_PTY_RESIZED, ...DICTATION_CHANNELS,
+    ],
   },
   // The shell pane beside a task's agent or a Command Terminal's (#1302). The
   // in-app pane hides while this window is open, and the shell keeps running

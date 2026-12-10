@@ -300,6 +300,7 @@ const sessionStoreInitializer: StateCreator<SessionStore> = (set, get, api) => (
   dialogSessionIds: [],
   remoteDetailTaskIds: [],
   mobileTerminalStreamedSessionIds: [],
+  terminalsElsewhere: [],
   pendingDetailWindowsProjectId: null,
   sessionsHydrated: false,
   scrollToEventKey: null,

@@ -1,6 +1,10 @@
+import { useEffect } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import { Trans } from '@lingui/react/macro';
 import { ArtifactsView } from '../../components/artifacts/view/ArtifactsView';
+import { useSessionStore } from '../../stores/session-store';
+import { selectMountedShellPaneKey, shellPaneSessionIdsFromKey } from '../../stores/session-store/shell-pane-slice';
+import { syncFocusedTerminals } from '../../utils/focused-terminals';
 import { usePopOutTaskRow } from '../use-pop-out-task-row';
 import type { PopOutTaskParams } from '../../../shared/pop-out/pop-out';
 
@@ -11,6 +15,14 @@ import type { PopOutTaskParams } from '../../../shared/pop-out/pop-out';
  */
 export function PopOutArtifactsRoot({ params }: { params: PopOutTaskParams }) {
   const { task, loading } = usePopOutTaskRow(params.projectId, params.taskId);
+  // Main streams a session's bytes only to the renderers that named it, and this
+  // window has no coordinator of its own, so it names the terminal its drawer shows.
+  const mountedTerminals = useSessionStore((state) => selectMountedShellPaneKey(state.mountedShellPanes));
+  useEffect(() => {
+    const focusedIds = shellPaneSessionIdsFromKey(mountedTerminals);
+    syncFocusedTerminals(new Set(focusedIds));
+    void window.electronAPI.sessions.setFocused(focusedIds);
+  }, [mountedTerminals]);
   if (loading) {
     return (
       <div className="flex h-full items-center justify-center">

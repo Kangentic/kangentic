@@ -3116,6 +3116,26 @@
         if (typeof window !== 'undefined' && window.__mockArtifactPick) return JSON.parse(JSON.stringify(window.__mockArtifactPick));
         return null;
       },
+      // A popped-out view's drawer. A spec reads what one reported, and plays
+      // another window's report with __mockTerminalsElsewhere(sessionIds).
+      holdTerminals: async function (sessionIds) {
+        if (typeof window !== 'undefined') {
+          if (!window.__mockHeldTerminals) window.__mockHeldTerminals = [];
+          window.__mockHeldTerminals.push(sessionIds.slice());
+        }
+      },
+      terminalsElsewhere: async function () { return []; },
+      onTerminalsElsewhere: function (callback) {
+        if (typeof window !== 'undefined') window.__mockTerminalsElsewhere = callback;
+        return function () {};
+      },
+      openSettings: async function () {
+        if (typeof window !== 'undefined') window.__mockArtifactsSettingsOpened = true;
+      },
+      onSettingsRequested: function (callback) {
+        if (typeof window !== 'undefined') window.__mockArtifactsSettingsRequested = callback;
+        return function () {};
+      },
       onLiveLinkEscape: function (callback) {
         liveLinkEscapeListeners.push(callback);
         return function () {

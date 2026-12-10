@@ -749,6 +749,8 @@ interface MarkGesture {
 }
 
 let markGesture: MarkGesture | null = null;
+/** Off while no agent can take a note: a press on a board then drags the canvas. */
+let marking = true;
 /** A click's pick waits out the double-click window: a double click makes the board live instead. */
 let pendingPick: number | null = null;
 const PICK_DELAY_MS = 300;
@@ -1001,7 +1003,7 @@ canvas.addEventListener('pointerdown', (event) => {
   if (event.button === 0 && liveBoard !== null && !onLiveBoard) setLive(null);
   // On a still board a left press marks: a drag draws, a click picks. Space
   // held, the middle button, and a press on empty canvas still pan.
-  const shield = event.button === 0 && !spaceHeld ? target.closest('.board-shield') : null;
+  const shield = marking && event.button === 0 && !spaceHeld ? target.closest('.board-shield') : null;
   const markedBoard = shield ? mounted.findIndex((entry) => entry.frameBox.contains(shield)) : -1;
   if (markedBoard !== -1) {
     event.preventDefault();
@@ -1133,6 +1135,12 @@ const viewerApi: ViewerCommands = Object.freeze({
     setLive(typeof index === 'number' && Number.isInteger(index) ? index : null);
   },
   setTheme,
+  setMarking: (value: unknown): void => {
+    marking = value !== false;
+    if (marking) delete canvas.dataset.marking;
+    else canvas.dataset.marking = 'off';
+    cancelPendingPick();
+  },
   setMarks: (value: unknown): void => {
     marks = takeMarks(value);
     renderAllMarks();

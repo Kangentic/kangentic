@@ -80,6 +80,8 @@ export interface CoreSessionSlice {
    *  frames. A task-detail window still mounts a real terminal for them - the
    *  detail is the primary surface and its grid wins while it is open. */
   mobileTerminalStreamedSessionIds: string[];
+  /** Sessions whose terminal a popped-out Artifacts window shows (useTerminalsElsewhereSync). */
+  terminalsElsewhere: string[];
   /** Destination project id captured at the FIRST frame of a project switch when that
    *  project has persisted detail windows (read synchronously from
    *  `config.workspaceByProject` before the deferred cold-path workspace restore runs). The

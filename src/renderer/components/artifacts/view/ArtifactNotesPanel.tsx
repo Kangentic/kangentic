@@ -10,7 +10,7 @@ interface ArtifactNotesPanelProps {
   /** The open artifact's name, which the field's placeholder names. */
   artifactName: string;
   /** The Design agent's name when notes go to its session, else null for the task's own agent. */
-  designAgentName: string | null;
+  agentName: string | null;
   notes: readonly ArtifactViewNote[];
   /** The version on screen. */
   shown: ViewerVersionRef;
@@ -33,7 +33,7 @@ interface ArtifactNotesPanelProps {
  * Four rows show, then the list scrolls, newest at the bottom. A row's click
  * moves the canvas to its mark.
  */
-export function ArtifactNotesPanel({ artifactName, designAgentName, notes, shown, text, onText, sending, sendable, onRemove, onGlide, onSend }: ArtifactNotesPanelProps) {
+export function ArtifactNotesPanel({ artifactName, agentName, notes, shown, text, onText, sending, sendable, onRemove, onGlide, onSend }: ArtifactNotesPanelProps) {
   const { t } = useLingui();
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const listRef = useRef<HTMLOListElement | null>(null);
@@ -59,8 +59,8 @@ export function ArtifactNotesPanel({ artifactName, designAgentName, notes, shown
 
   const placeholder = noteCount > 0
     ? t`Add a message, or just send the notes`
-    : sending ? (designAgentName ? t`Sending to ${designAgentName}` : t`Sending to the agent`)
-    : designAgentName ? t`Message ${designAgentName} about ${artifactName}` : t`Message the agent about ${artifactName}`;
+    : sending ? (agentName ? t`Sending to ${agentName}` : t`Sending to the agent`)
+    : agentName ? t`Message ${agentName} about ${artifactName}` : t`Message the agent about ${artifactName}`;
   return (
     <div className="pointer-events-auto min-w-0 rounded-[20px] border border-edge-input bg-surface-raised shadow-lg" data-testid="artifact-notes">
       {noteCount > 0 && (

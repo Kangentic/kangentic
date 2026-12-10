@@ -467,7 +467,7 @@ test.describe('Artifacts view', () => {
     const notes = page.getByTestId('artifact-note');
     const markField = page.getByTestId('artifact-mark-note-input');
     const taskWindow = page.getByTestId('task-detail-dialog');
-    await expect(field).toHaveAttribute('placeholder', 'Message the agent about Pricing page');
+    await expect(field).toHaveAttribute('placeholder', 'Message Claude about Pricing page');
 
     const push = (event: unknown) => page.evaluate((pushed) => (window as unknown as ViewerStubWindow).__pushViewerEvent(pushed), event);
     /** A click on a still board, which main answers with the element under it. */
@@ -487,7 +487,7 @@ test.describe('Artifacts view', () => {
       await setDesignAgent('codex');
       await expect(field).toHaveAttribute('placeholder', 'Message Codex about Pricing page');
       await setDesignAgent(null);
-      await expect(field).toHaveAttribute('placeholder', 'Message the agent about Pricing page');
+      await expect(field).toHaveAttribute('placeholder', 'Message Claude about Pricing page');
     });
 
     await stubViewer(page);
@@ -629,7 +629,7 @@ test.describe('Artifacts view', () => {
       await markField.press('Control+Enter');
       await expect(markField).toHaveCount(0);
       await expect(notes).toHaveCount(0);
-      await expect(field).toHaveAttribute('placeholder', 'Sending to the agent');
+      await expect(field).toHaveAttribute('placeholder', 'Sending to Claude');
       await expect(page.getByTestId('artifact-notes-sending')).toBeVisible();
 
       await pick('.plan-2');
@@ -649,7 +649,7 @@ test.describe('Artifacts view', () => {
         target.__mockArtifactSendGate = null;
       });
       await field.fill('');
-      await expect(field).toHaveAttribute('placeholder', 'Message the agent about Pricing page');
+      await expect(field).toHaveAttribute('placeholder', 'Message Claude about Pricing page');
       await expect(notes).toHaveCount(0);
       const sends = await page.evaluate(() => (window as unknown as { __mockArtifactSends: Array<{ input: { notes: Array<{ text: string }> } }> }).__mockArtifactSends);
       expect(sends.slice(3).map((send) => send.input.notes.map((note) => note.text))).toEqual([
@@ -718,7 +718,7 @@ test.describe('Artifacts view', () => {
     await expect(cards).toHaveCount(3);
   });
 
-  test('the Design agent drawer: its mark on the handle, a slide open, a drag that every task remembers, gone with the agent', async () => {
+  test('the agent bar: its mark and name, a slide open, a drag that every task remembers, then the task agent, then no agent', async () => {
     test.setTimeout(45_000);
     // A running Design agent for this task: transient, its own task id, named by designAgentFor.
     const designAgentSeed = `
@@ -733,15 +733,21 @@ test.describe('Artifacts view', () => {
       });
     `;
     const page = await openTaskWindow(true, designAgentSeed);
+    const endSession = (sessionId: string) => page.evaluate((endedId) => {
+      const stores = (window as unknown as { __zustandStores: { session: { setState: (update: (state: { sessions: Array<{ id: string; status: string }> }) => object) => void } } }).__zustandStores;
+      stores.session.setState((state) => ({
+        sessions: state.sessions.map((session) => (session.id === endedId ? { ...session, status: 'exited' } : session)),
+      }));
+    }, sessionId);
     await page.getByTestId('artifacts-view-toggle').click();
     await page.getByTestId('artifacts-view-card').first().click();
 
-    const handle = page.getByTestId('design-agent-drawer-handle');
-    const body = page.getByTestId('design-agent-drawer-body');
-    const mark = page.getByTestId('design-agent-drawer-mark');
+    const handle = page.getByTestId('artifact-agent-drawer-handle');
+    const body = page.getByTestId('artifact-agent-drawer-body');
+    const mark = page.getByTestId('artifact-agent-drawer-mark');
 
     await test.step('the handle names the agent and wears the board mark for its state', async () => {
-      await expect(handle).toContainText('Design agent');
+      await expect(handle).toContainText('Agent');
       await expect(handle).toHaveAttribute('aria-expanded', 'false');
       await expect(mark).toHaveAttribute('data-mark', 'agent-working');
       await expect(body).toHaveCount(0);
@@ -752,12 +758,12 @@ test.describe('Artifacts view', () => {
     await test.step('a click opens the terminal to the default height', async () => {
       await handle.click();
       await expect(handle).toHaveAttribute('aria-expanded', 'true');
-      await expect(page.getByTestId('design-agent-terminal-pane')).toHaveAttribute('data-session-id', 'sess-design');
+      await expect(page.getByTestId('artifact-agent-terminal-pane')).toHaveAttribute('data-session-id', 'sess-design');
       await expect.poll(bodyHeight).toBe(280);
     });
 
     await test.step('dragging the top edge up makes it taller and saves one global height', async () => {
-      const edge = page.getByTestId('design-agent-drawer-resize');
+      const edge = page.getByTestId('artifact-agent-drawer-resize');
       const box = await edge.boundingBox();
       if (!box) throw new Error('the resize edge has no box');
       const x = box.x + box.width / 2;
@@ -768,10 +774,10 @@ test.describe('Artifacts view', () => {
       // In the app the canvas is a page of its own, which takes a mouse that is over it. Here it
       // is a plain element, so this asks what is under the pointer instead.
       const underPointer = () => page.evaluate(([pointX, pointY]) => document.elementFromPoint(pointX, pointY)?.getAttribute('data-testid') ?? null, [x, y - 60]);
-      await expect.poll(underPointer).toBe('design-agent-drawer-resize-shield');
+      await expect.poll(underPointer).toBe('artifact-agent-drawer-resize-shield');
       await page.mouse.move(x, y - 100, { steps: 4 });
       await page.mouse.up();
-      await expect(page.getByTestId('design-agent-drawer-resize-shield')).toHaveCount(0);
+      await expect(page.getByTestId('artifact-agent-drawer-resize-shield')).toHaveCount(0);
       await expect.poll(bodyHeight).toBe(380);
       await expect.poll(() => page.evaluate(() => {
         const stores = (window as unknown as { __zustandStores: { config: { getState: () => { config: { artifacts?: { drawerHeight?: number | null } } } } } }).__zustandStores;
@@ -796,15 +802,40 @@ test.describe('Artifacts view', () => {
       await expect(mark).toHaveClass(/text-attention/);
     });
 
-    await test.step('the drawer goes when the Design agent ends', async () => {
-      await page.evaluate(() => {
-        const stores = (window as unknown as { __zustandStores: { session: { setState: (update: (state: { sessions: Array<{ id: string; status: string }> }) => object) => void } } }).__zustandStores;
-        stores.session.setState((state) => ({
-          sessions: state.sessions.map((session) => (session.id === 'sess-design' ? { ...session, status: 'exited' } : session)),
-        }));
-      });
-      await expect(page.getByTestId('design-agent-drawer')).toHaveCount(0);
+    await test.step('when the Design agent ends, the bar is the task agent, closed', async () => {
+      await endSession('sess-design');
+      await expect(handle).toContainText('Claude');
+      await expect(handle).toHaveAttribute('aria-expanded', 'false');
+      await expect(body).toHaveCount(0);
+      await handle.click();
+      await expect(page.getByTestId('artifact-agent-terminal-pane')).toHaveAttribute('data-session-id', 'sess-art');
     });
+
+    await test.step('with no agent left, the field gives way to Choose agent, which opens Settings > Artifacts', async () => {
+      await endSession('sess-art');
+      await expect(page.getByTestId('artifact-agent-drawer')).toHaveCount(0);
+      await expect(page.getByTestId('artifact-no-agent')).toContainText('Set up an agent to draw or send notes');
+      await page.getByTestId('artifact-choose-agent').click();
+      await expect.poll(() => page.evaluate(() => {
+        const stores = (window as unknown as { __zustandStores: { config: { getState: () => { settingsOpen: boolean; lastSettingsTab: string | null } } } }).__zustandStores;
+        const { settingsOpen, lastSettingsTab } = stores.config.getState();
+        return { settingsOpen, lastSettingsTab };
+      })).toEqual({ settingsOpen: true, lastSettingsTab: 'artifacts' });
+    });
+  });
+
+  test('a terminal a popped-out Artifacts window holds is not drawn in the task window', async () => {
+    const page = await openTaskWindow(true);
+    const pushHeld = (sessionIds: string[]) => page.evaluate((held) => {
+      (window as unknown as { __mockTerminalsElsewhere: (ids: string[]) => void }).__mockTerminalsElsewhere(held);
+    }, sessionIds);
+    const taskWindow = page.getByTestId('task-detail-dialog');
+    await expect(taskWindow.locator('.xterm')).toHaveCount(1);
+    await pushHeld(['sess-art']);
+    await expect(page.getByTestId('task-terminal-elsewhere')).toHaveText('Open in the Artifacts window');
+    await expect(page.locator('.xterm')).toHaveCount(0);
+    await pushHeld([]);
+    await expect(taskWindow.locator('.xterm')).toHaveCount(1);
   });
 
   test('Delete previous versions and Delete artifact are confirmed and update the view', async () => {

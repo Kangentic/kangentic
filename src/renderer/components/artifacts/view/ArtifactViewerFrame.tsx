@@ -52,6 +52,8 @@ interface ArtifactViewerFrameProps {
   onLiveLinkClosed?: () => void;
   /** The numbered marks to draw on the shown version (#1370 [17]). */
   marks?: ViewerMark[];
+  /** Whether a press on a board marks it. Off when no agent could take the note. */
+  marking?: boolean;
   /** A drag on a still board drew this stroke. */
   onStroke?: (board: number, boardTitle: string, points: ViewerPoint[]) => void;
   /** A click on a still board picked this element. */
@@ -100,7 +102,7 @@ const PNG_DATA_URL_PREFIX = 'data:image/png;base64,';
  */
 export function ArtifactViewerFrame({
   projectId, taskId, artifactId, version, revision, pdf, theme, themeName, besideOriginal = false, insets, initialView, onView, liveLinkUrl, originalSavedAt, onLiveLinkClosed,
-  marks, onStroke, onPick, onMark, onMoving, onPlaces, onBack, onSend, handleRef,
+  marks, marking = true, onStroke, onPick, onMark, onMoving, onPlaces, onBack, onSend, handleRef,
 }: ArtifactViewerFrameProps) {
   const { t } = useLingui();
   const webviewRef = useRef<WebviewElement | null>(null);
@@ -298,6 +300,14 @@ export function ArtifactViewerFrame({
       // report-ok: the webview detached; the next load's `loaded` sends the marks again.
     });
   }, [readyGeneration, loadedGeneration, marks, refreshPlaces]);
+
+  useEffect(() => {
+    const webview = webviewRef.current;
+    if (!webview || readyGeneration === 0) return;
+    webview.executeJavaScript(`window.${VIEWER_GLOBAL}.setMarking(${marking})`).catch(() => {
+      // report-ok: the webview detached; the next load sends it again.
+    });
+  }, [readyGeneration, marking]);
 
   // The viewer's events. One loop per load of the page; it ends when the page
   // goes or this frame unmounts. `next()` answers within about 20 seconds.

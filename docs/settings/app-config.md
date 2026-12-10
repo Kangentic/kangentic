@@ -254,7 +254,7 @@ something is listening on.
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | `artifacts.onDone` | `'keep'` \| `'delete'` | `'keep'` | What a move to Done does with the task's local artifacts, the pages and canvases its agents saved under `.kangentic/artifacts/`. `keep` leaves them in place. `delete` removes them on the move, on the host for an SSH project. Deleting a task always removes them. Global-only. Set in Settings > Artifacts |
-| `artifacts.drawerHeight` | number \| null | `null` | The Artifacts view's Design agent drawer height in px, set by dragging its top edge. One value for every task. Unset is 280 (`DESIGN_DRAWER_DEFAULT_HEIGHT`). Global-only |
+| `artifacts.drawerHeight` | number \| null | `null` | The Artifacts view's agent drawer height in px, set by dragging its top edge. One value for every task. Unset is 280 (`AGENT_DRAWER_DEFAULT_HEIGHT`). Global-only |
 | `artifacts.designAgent.agent` | string \| null | `null` | The Design agent: the agent that gets the Artifacts view's notes and messages, in a session of its own that runs in the background in the task's worktree, its terminal in the view's drawer (`src/main/artifacts/design-agent.ts`). Unset, they go to the task's own agent. Global-only. Set in Settings > Artifacts > Design agent |
 | `artifacts.designAgent.model` | string \| null | `null` | The Design agent's model. Unset runs on the agent's own default |
 | `artifacts.designAgent.effort` | string \| null | `null` | The Design agent's effort. Unset runs at the agent's own level |

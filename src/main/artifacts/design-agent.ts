@@ -4,7 +4,7 @@
  * the task's folder, and the task's own agent keeps coding.
  *
  * It runs in the background, its terminal in the Artifacts view's drawer
- * (`DesignAgentDrawer.tsx`) for reading and answering it: a
+ * (`ArtifactAgentDrawer.tsx`) for reading and answering it: a
  * transient session under a made-up `taskId` of its own, so a respawn of the
  * task's agent never drains it (the sibling drain in `session-spawn-flow.ts`
  * kills rows by task id), with `designAgentFor` naming its task

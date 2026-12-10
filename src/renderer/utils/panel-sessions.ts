@@ -20,6 +20,9 @@ export interface PanelSessionsInput {
    *  and the tab returns the moment the phone lets go. A task-detail window
    *  still shows these: the detail is the primary surface and takes the grid. */
   mobileTerminalStreamedSessionIds?: readonly string[];
+  /** Sessions whose terminal a popped-out Artifacts window shows. No tab, as
+   *  for a session a detail window owns. */
+  terminalsElsewhere?: readonly string[];
 }
 
 export interface PanelSessions {
@@ -69,6 +72,7 @@ export function derivePanelSessions(input: PanelSessionsInput): PanelSessions {
     }
   }
   for (const sessionId of input.mobileTerminalStreamedSessionIds ?? []) owned.add(sessionId);
+  for (const sessionId of input.terminalsElsewhere ?? []) owned.add(sessionId);
 
   return { active, owned, visible: active.filter((session) => !owned.has(session.id)) };
 }

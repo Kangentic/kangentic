@@ -812,6 +812,7 @@ export function App() {
             dialogSessionIds: sessionStore.dialogSessionIds,
             remoteDetailTaskIds: sessionStore.remoteDetailTaskIds,
             mobileTerminalStreamedSessionIds: sessionStore.mobileTerminalStreamedSessionIds,
+            terminalsElsewhere: sessionStore.terminalsElsewhere,
           }).owned;
 
           // Auto-focus: switch the bottom panel to the most recently idle session

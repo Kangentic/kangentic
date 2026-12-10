@@ -176,6 +176,8 @@ export function TaskDetailBody({
   // Spawn-progress label ("Creating worktree...", etc.) for the pre-session
   // launch overlay. Present whenever displayKind is 'preparing'.
   const spawnLabel = useSessionStore((state) => state.spawnProgress[task.id] ?? null);
+  // A popped-out Artifacts window's open drawer has this terminal: one PTY takes one xterm.
+  const heldElsewhere = useSessionStore((state) => (sessionId ? state.terminalsElsewhere.includes(sessionId) : false));
   // Draggable terminal / right-panel split. One shared ratio per task across
   // both the Browser and Changes views, so switching tabs never moves it.
   const splitContainerRef = useRef<HTMLDivElement>(null);
@@ -563,7 +565,11 @@ export function TaskDetailBody({
                     must keep their positions, because React matches these fixed
                     children by index and a shifted index would remount
                     BrowserPane and destroy the guest. */}
-                {dormant ? null : (
+                {dormant ? null : heldElsewhere ? (
+                  <div className="flex h-full items-center justify-center text-sm text-fg-muted" data-testid="task-terminal-elsewhere">
+                    <Trans>Open in the Artifacts window</Trans>
+                  </div>
+                ) : (
                   <TerminalTab
                     key={sessionId}
                     sessionId={sessionId}

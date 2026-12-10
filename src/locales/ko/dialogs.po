@@ -2743,6 +2743,10 @@ msgstr "편집기에서 열기"
 msgid "Open in new window"
 msgstr "새 창에서 열기"
 
+#: src/renderer/components/dialogs/task-detail/TaskDetailBody.tsx
+msgid "Open in the Artifacts window"
+msgstr ""
+
 #: src/renderer/components/dialogs/task-detail/graph/CommitGraphPanel.tsx
 #, fuzzy
 msgid "Open on {providerName}"
