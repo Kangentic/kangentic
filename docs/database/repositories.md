@@ -194,7 +194,7 @@ caller rarely needs it directly.
 | Method | Description |
 |--------|-------------|
 | `list(owner)` | An owner's links in the order added |
-| `add(owner, links)` | Append links, skipping one the owner already has (`INSERT OR IGNORE` on the url); returns how many were added |
+| `add(owner, links)` | Append links, skipping an issue the owner already has (`issueLinkKey`, then `INSERT OR IGNORE` on the url), and an issue repeated in the batch once; returns how many were added |
 | `remove(owner, urls)` | Remove links by url; returns how many |
 | `apply(owner, changes)` | Removes, then adds, so one save can take a link off and put it back; true when anything changed |
 | `listUntitled(limit, skipUrls)` | Links with no title yet, one per url, newest first, past the urls an earlier pass found unanswerable, for the lookup pass on project open |

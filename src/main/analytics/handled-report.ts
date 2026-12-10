@@ -220,8 +220,8 @@ export function gitSubcommandOf(error: unknown): string | undefined {
 const AZ_SERVER_CODE = /^(?:(?:TF|VS)\d{5,6}|none)$/;
 
 /**
- * The Azure DevOps server code that refused an az import call (`azServerCode`,
- * set by the import classifier in `azure-devops/client.ts`), or `none` when az's
+ * The Azure DevOps server code that refused an az import call or a work item
+ * title read (`azServerCode`, set in `azure-devops/client.ts`), or `none` when az's
  * answer carried no code, on the error or one level down its `cause`. Only the
  * code leaves: az's stderr quotes the user's query and project. Sentry DESKTOP-47
  * came back with a refusal it could not name.

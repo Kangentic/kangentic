@@ -328,7 +328,7 @@ vi.mock('../../src/main/issue-links/issue-link-refresh', () => ({
 }));
 vi.mock('../../src/main/ipc/helpers/task-write-announce', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/main/ipc/helpers/task-write-announce')>()),
-  announceTaskWrite: vi.fn(),
+  announceTaskBoardChange: vi.fn(),
 }));
 vi.mock('../../src/main/ipc/helpers/recovery-report', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/main/ipc/helpers/recovery-report')>()),
@@ -340,7 +340,7 @@ vi.mock('../../src/main/ipc/helpers/recovery-report', async (importOriginal) => 
 // ---------------------------------------------------------------------------
 
 import { refreshIssueLinkTitles } from '../../src/main/issue-links/issue-link-refresh';
-import { announceTaskWrite } from '../../src/main/ipc/helpers/task-write-announce';
+import { announceTaskBoardChange } from '../../src/main/ipc/helpers/task-write-announce';
 import { reportRecoveryPassFailure } from '../../src/main/ipc/helpers/recovery-report';
 
 import { BOOT_SETTLE_FLOOR_MS, beginBoot, isBootSettled, noteWindowLoaded, resetBootSettleForTests } from '../../src/main/boot-settle';
@@ -530,14 +530,16 @@ describe('the issue link title refresh at a cold open', () => {
     const context = createMockContext();
 
     await openProject(context, makeProject({ id: 'project-titles' }));
-    await vi.waitFor(() => expect(announceTaskWrite).toHaveBeenCalledTimes(1), { timeout: 2000 });
+    await vi.waitFor(() => expect(announceTaskBoardChange).toHaveBeenCalledTimes(1), { timeout: 2000 });
 
     expect(refreshIssueLinkTitles).toHaveBeenCalledTimes(1);
     expect(vi.mocked(refreshIssueLinkTitles).mock.calls[0][0]).toBe('project-titles');
     expect(vi.mocked(refreshIssueLinkTitles).mock.calls[0][1]).toBe(database);
-    expect(announceTaskWrite).toHaveBeenCalledWith(
-      asIpcContext(context), null, 'project-titles', { change: 'task-updated', ids: ['task-a', 'task-b'] },
+    expect(announceTaskBoardChange).toHaveBeenCalledWith(
+      asIpcContext(context), 'project-titles', { change: 'task-updated', ids: ['task-a', 'task-b'] },
     );
+    // The bus never reaches the desktop board, so the card would keep no title.
+    expect(context.mainWindow.webContents.send).toHaveBeenCalledWith(IPC.TASK_PR_LINK_CHANGED, 'project-titles');
     expect(reportRecoveryPassFailure).not.toHaveBeenCalled();
     vi.mocked(getProjectDb).mockImplementation((() => ({})) as never);
   });
@@ -545,11 +547,13 @@ describe('the issue link title refresh at a cold open', () => {
   it('announces nothing when no title was filled', async () => {
     vi.mocked(refreshIssueLinkTitles).mockResolvedValueOnce([]);
 
-    await openProject(createMockContext(), makeProject());
+    const context = createMockContext();
+    await openProject(context, makeProject());
     await flushSetImmediate();
 
     expect(refreshIssueLinkTitles).toHaveBeenCalledTimes(1);
-    expect(announceTaskWrite).not.toHaveBeenCalled();
+    expect(announceTaskBoardChange).not.toHaveBeenCalled();
+    expect(context.mainWindow.webContents.send).not.toHaveBeenCalledWith(IPC.TASK_PR_LINK_CHANGED, expect.anything());
   });
 
   it('a rejection does not fail the open, and is reported as issue_titles', async () => {
@@ -561,8 +565,79 @@ describe('the issue link title refresh at a cold open', () => {
     await vi.waitFor(() => expect(reportRecoveryPassFailure).toHaveBeenCalledTimes(1), { timeout: 2000 });
 
     expect(reportRecoveryPassFailure).toHaveBeenCalledWith('issue_titles', failure);
-    expect(announceTaskWrite).not.toHaveBeenCalled();
+    expect(announceTaskBoardChange).not.toHaveBeenCalled();
     expect(state.callOrder).toContain('resumeSuspendedSessions');
+    errorSpy.mockRestore();
+  });
+});
+
+describe('the issue link title refresh at a warm reopen', () => {
+  function warmContext(project: Project): MockContext {
+    const context = createMockContext();
+    context.recoveredProjects.add(project.id);
+    context.projectRepo.getById.mockReturnValue(project);
+    context.projectRepo.list.mockReturnValue([project]);
+    state.existingPaths.add(project.path);
+    return context;
+  }
+
+  async function switchTo(context: MockContext, project: Project): Promise<void> {
+    registerProjectHandlers(asIpcContext(context));
+    await capturedHandlers.get(IPC.PROJECT_OPEN)?.(null, project.id);
+    await flushSetImmediate();
+  }
+
+  it('runs on a switch back to a project, with no recovery, and announces the tasks it filled', async () => {
+    vi.mocked(refreshIssueLinkTitles).mockResolvedValueOnce(['task-a']);
+    const project = makeProject({ id: 'project-warm' });
+    const context = warmContext(project);
+
+    await switchTo(context, project);
+
+    expect(vi.mocked(refreshIssueLinkTitles).mock.calls.map((call) => call[0])).toEqual(['project-warm']);
+    expect(resumeSuspendedSessions).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(announceTaskBoardChange).toHaveBeenCalledWith(
+      asIpcContext(context), 'project-warm', { change: 'task-updated', ids: ['task-a'] },
+    ), { timeout: 2000 });
+    expect(context.mainWindow.webContents.send).toHaveBeenCalledWith(IPC.TASK_PR_LINK_CHANGED, 'project-warm');
+  });
+
+  it('runs when openProjectByPath reopens a project', async () => {
+    const project = makeProject({ id: 'project-warm' });
+
+    await openProjectByPath(asIpcContext(warmContext(project)), project.path);
+    await flushSetImmediate();
+
+    expect(vi.mocked(refreshIssueLinkTitles).mock.calls.map((call) => call[0])).toEqual(['project-warm']);
+  });
+
+  it('opens no database once the quit has begun, or for a project deleted meanwhile', async () => {
+    const project = makeProject({ id: 'project-warm' });
+    const context = warmContext(project);
+
+    vi.mocked(getExistingProjectDb).mockReturnValueOnce(null);
+    await switchTo(context, project);
+    expect(refreshIssueLinkTitles).not.toHaveBeenCalled();
+
+    vi.mocked(getExistingProjectDb).mockClear();
+    vi.mocked(isShuttingDown).mockReturnValue(true);
+    try {
+      await switchTo(context, project);
+      expect(getExistingProjectDb).not.toHaveBeenCalled();
+    } finally {
+      vi.mocked(isShuttingDown).mockReturnValue(false);
+    }
+  });
+
+  it('reports a database that will not open as issue_titles, and the switch still succeeds', async () => {
+    const failure = new Error('database is locked');
+    vi.mocked(getExistingProjectDb).mockImplementationOnce(() => { throw failure; });
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const project = makeProject({ id: 'project-warm' });
+
+    await switchTo(warmContext(project), project);
+
+    expect(reportRecoveryPassFailure).toHaveBeenCalledWith('issue_titles', failure);
     errorSpy.mockRestore();
   });
 });

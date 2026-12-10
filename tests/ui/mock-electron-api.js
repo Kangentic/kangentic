@@ -2005,7 +2005,7 @@
           delete taskPatch.issueLinkChanges;
           var updatedTask = Object.assign({}, previousTask, taskPatch, { updated_at: now() });
           if (input.issueLinkChanges) {
-            // Removes, then adds after the last, skipping a url already linked: the repository's order.
+            // Removes, then adds after the last, skipping a url already linked: the repository's order. The repository also matches an Azure DevOps work item's two urls, which this does not.
             var removeUrls = input.issueLinkChanges.remove || [];
             var nextIssueLinks = (previousTask.issue_links || []).filter(function (link) {
               return removeUrls.indexOf(link.url) === -1;

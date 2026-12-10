@@ -3,8 +3,9 @@
  * GitHubImporter.viewIssue (gh) and AzureDevOpsImporter.viewWorkItemTitle (az).
  *
  * CLI answers used: `gh issue view <n> --repo <repo> --json title` prints
- * {"title":"..."}; `az boards work-item show --fields System.Title --output json`
- * prints {"fields":{"System.Title":"..."}, ...}. Both run through a mocked
+ * {"title":"..."}; `az boards work-item show --fields System.Title --expand none
+ * --output json` prints {"fields":{"System.Title":"..."}, ...}. Without
+ * `--expand none` az refuses it. Both run through a mocked
  * `which` and `execFile`, the same shim as tests/unit/gh-client-import.test.ts
  * and tests/unit/azure-devops-fetch-work-item-ids.test.ts.
  *
@@ -15,6 +16,17 @@
  * issue into an unavailable or transient failure. Lookups classify on stderr only.
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { NO_CONNECTED_SERVERS } from '../../src/shared/issue-links/issue-reference';
+
+const reportHandledError = vi.hoisted(() => vi.fn());
+vi.mock('../../src/main/analytics/error-reporting', () => ({ reportHandledError }));
+
+// Only the default reader of saved sign-ins, which loads the config manager. Every call here passes its own.
+vi.mock('../../src/main/issue-links/issue-link-servers', () => ({
+  readyIssueLinkServers: async () => NO_CONNECTED_SERVERS,
+}));
+
+vi.mock('electron', () => ({ app: { isReady: () => true }, safeStorage: {}, ipcMain: { handle: vi.fn() } }));
 
 const state = vi.hoisted(() => ({
   whichResult: '/usr/bin/cli' as string | Error,
@@ -51,6 +63,8 @@ vi.mock('node:child_process', async (importOriginal) => {
 
 const { GitHubImporter, GhUnavailableError, GhTransientError } = await import('../../src/main/boards/adapters/github-common/gh-client');
 const { AzureDevOpsImporter, AzUnavailableError, AzTransientError } = await import('../../src/main/boards/adapters/azure-devops/client');
+const { AzureDevOpsAdapter } = await import('../../src/main/boards/adapters/azure-devops/adapter');
+const { lookUpIssue, resolveIssueLink } = await import('../../src/main/issue-links/resolve-issue-link');
 
 /** A rejection shaped like execFile's: the message opens with the command line, then the CLI's stderr. */
 function execFailure(commandLine: string, stderr: string, extra: Record<string, unknown> = {}): Error {
@@ -64,6 +78,7 @@ beforeEach(() => {
   state.stdout = '{}';
   state.failure = null;
   state.calls = [];
+  reportHandledError.mockReset();
 });
 
 describe('GitHubImporter.viewIssue', () => {
@@ -130,6 +145,9 @@ describe('AzureDevOpsImporter.viewWorkItemTitle', () => {
     expect(result).toBe('Login page is slow');
     expect(state.calls).toHaveLength(1);
     expect(state.calls[0]).toEqual(expect.arrayContaining(['boards', 'work-item', 'show', '--id', '12', '--fields', 'System.Title']));
+    // az's `--expand` defaults to `all`, which Azure DevOps refuses beside `--fields`.
+    const expandAt = state.calls[0].indexOf('--expand');
+    expect(state.calls[0].slice(expandAt, expandAt + 2)).toEqual(['--expand', 'none']);
   });
 
   it('returns null when the answer has no string title', async () => {
@@ -168,6 +186,61 @@ describe('AzureDevOpsImporter.viewWorkItemTitle', () => {
     expect(await importer.viewWorkItemTitle('acme', '12a')).toBeNull();
     expect(await importer.viewWorkItemTitle('acme', '')).toBeNull();
     expect(state.calls).toEqual([]);
+  });
+});
+
+// The whole path a pasted work item link takes, from az's answer to the saved
+// link. Only a work item that does not exist may refuse it: az rejecting the
+// command once read as that, so no work item could be linked at all.
+describe('linking an Azure DevOps work item', () => {
+  const WORK_ITEM_URL = 'https://dev.azure.com/acme/web/_workitems/edit/12';
+  const AZ_COMMAND = 'az boards work-item show --organization https://dev.azure.com/acme --id 12 --fields System.Title';
+
+  function linkWorkItem() {
+    const adapter = new AzureDevOpsAdapter(new AzureDevOpsImporter());
+    return resolveIssueLink(WORK_ITEM_URL, null, {
+      servers: NO_CONNECTED_SERVERS,
+      lookUp: (link) => lookUpIssue(link, () => adapter),
+    });
+  }
+
+  it('links it with its title', async () => {
+    state.stdout = JSON.stringify({ id: 12, fields: { 'System.Title': 'Login page is slow' } });
+    expect(await linkWorkItem()).toMatchObject({
+      ok: true, link: { url: WORK_ITEM_URL, tracker: 'azuredevops', display_id: '#12', title: 'Login page is slow' },
+    });
+  });
+
+  it('refuses one that does not exist, with no report', async () => {
+    state.failure = execFailure(AZ_COMMAND, 'ERROR: TF401232: Work item 12 does not exist, or you do not have permissions to read it.');
+    expect(await linkWorkItem()).toMatchObject({ ok: false, refusal: 'not-found' });
+    expect(reportHandledError).not.toHaveBeenCalled();
+  });
+
+  it('keeps the link, with no title, when az rejects the command, and reports it with none of az\'s text', async () => {
+    const expandRefusal = 'ERROR: The expand parameter can not be used with the fields parameter.';
+    state.failure = execFailure(AZ_COMMAND, expandRefusal);
+
+    expect(await linkWorkItem()).toMatchObject({ ok: true, link: { url: WORK_ITEM_URL, title: null } });
+
+    expect(reportHandledError).toHaveBeenCalledTimes(1);
+    const [sent, tags, contexts] = reportHandledError.mock.calls[0] as [Error, Record<string, string>, unknown];
+    expect(tags).toMatchObject({ source: 'issue_link', stage: 'lookup', tracker: 'azuredevops', az_server_code: 'none' });
+    const serialized = JSON.stringify([sent.message, sent.stack, tags, contexts]);
+    expect(serialized).not.toContain('expand parameter');
+    expect(serialized).not.toContain('acme');
+  });
+
+  it('keeps the link and tags the report with the server code az printed when it is not the not-found code', async () => {
+    // TF51005 is neither TF401232 (not found) nor TF400813 / VS30063 (sign-in), and the text
+    // names no network, timeout or login, so classifyAzError reads it as nothing it knows.
+    state.failure = execFailure(AZ_COMMAND, 'ERROR: TF51005: The query references a field that does not exist.');
+
+    expect(await linkWorkItem()).toMatchObject({ ok: true, link: { url: WORK_ITEM_URL, title: null } });
+
+    expect(reportHandledError).toHaveBeenCalledTimes(1);
+    const [, tags] = reportHandledError.mock.calls[0] as [Error, Record<string, string>];
+    expect(tags).toMatchObject({ source: 'issue_link', stage: 'lookup', tracker: 'azuredevops', az_server_code: 'TF51005' });
   });
 });
 

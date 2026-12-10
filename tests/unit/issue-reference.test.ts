@@ -4,11 +4,46 @@ import {
   githubIssueFromRemote,
   isPullRequestLink,
   isSamePullRequest,
+  issueLinkKey,
   NO_CONNECTED_SERVERS,
   parseIssueLink,
   parseIssueReference,
   type IssueLinkServers,
 } from '../../src/shared/issue-links/issue-reference';
+
+describe('issueLinkKey', () => {
+  it('gives an Azure DevOps work item one key under any project segment and organization casing', () => {
+    const key = issueLinkKey('https://dev.azure.com/acme/web/_workitems/edit/42');
+    for (const url of [
+      'https://dev.azure.com/ACME/web/_workitems/edit/42',
+      'https://dev.azure.com/acme/Web%20Site/_workitems/edit/42',
+      'https://dev.azure.com/acme/11111111-2222-3333-4444-555555555555/_workitems/edit/42',
+    ]) {
+      expect(issueLinkKey(url)).toBe(key);
+    }
+    expect(issueLinkKey('https://dev.azure.com/acme/web/_workitems/edit/43')).not.toBe(key);
+    expect(issueLinkKey('https://dev.azure.com/other/web/_workitems/edit/42')).not.toBe(key);
+  });
+
+  it('matches the work item urls the parser and the remote builder make', () => {
+    const key = issueLinkKey('https://dev.azure.com/acme/web/_workitems/edit/42');
+    const urls = [
+      azureWorkItemFromRemote({ org: 'acme', project: 'Web Site' }, '42').url,
+      parseIssueLink('https://dev.azure.com/acme/Web%20Site/_workitems/edit/42/', NO_CONNECTED_SERVERS)?.url,
+      parseIssueLink('https://acme.visualstudio.com/Web%20Site/_workitems/edit/42?view=x', NO_CONNECTED_SERVERS)?.url,
+    ];
+    expect(urls.map((url) => issueLinkKey(url ?? 'not parsed'))).toEqual([key, key, key]);
+  });
+
+  it('leaves every other link as its url', () => {
+    for (const url of [
+      'https://dev.azure.com/acme/web/_git/site/pullrequest/42',
+      'https://github.com/acme/web/issues/42',
+    ]) {
+      expect(issueLinkKey(url)).toBe(url);
+    }
+  });
+});
 
 describe('parseIssueReference', () => {
   it('reads a GitHub issue URL into its canonical link', () => {

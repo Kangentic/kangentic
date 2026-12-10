@@ -711,9 +711,14 @@ Exactly one of `task_id` and `backlog_task_id` is set. Neither is a foreign key:
 promote or demote moves them. `tracker` is an `ARTIFACT_PLATFORMS` id (`github`, `azuredevops`,
 `jira`, `linear`, `gitlab`, `trello`, `bitbucket`), for the logo. `issue_id` is the tracker's own id (`1089`,
 `ENG-12`) and `display_id` what the card shows (`#1089`, `ENG-12`). `url` is the canonical link,
-re-derived from its parse on every write. `title` is NULL until the tracker answers a lookup, is cut to 500 characters
-(`ISSUE_LINK_TITLE_MAX_LENGTH`), and
-a pass on project open fills the missing ones. Indexes: `idx_task_issue_links_task` UNIQUE on
+re-derived from its parse on every write. An add skips a link whose `issueLinkKey` matches one the
+owner holds, or one earlier in the same batch. `issueLinkKey` is the url, except that an Azure DevOps
+work item's project is left out, since the same item opens under the project's name and its GUID.
+Rows saved before that check may hold one work item under both urls.
+
+`title` is NULL until the tracker answers a lookup, is cut to 500 characters
+(`ISSUE_LINK_TITLE_MAX_LENGTH`), and a pass on every project open, a switch back included, fills
+the missing ones. Indexes: `idx_task_issue_links_task` UNIQUE on
 (task_id, url) and `idx_task_issue_links_backlog` UNIQUE on (backlog_task_id, url), both partial on
 the owner column being set, and `idx_task_issue_links_issue` on (tracker, issue_id).
 

@@ -1,7 +1,7 @@
 import { v4 as uuidv4 } from 'uuid';
 import type Database from 'better-sqlite3';
 import type { TaskIssueLink, TaskIssueLinkChanges } from '../../../shared/types';
-import type { IssueTracker } from '../../../shared/issue-links/issue-reference';
+import { issueLinkKey, type IssueTracker } from '../../../shared/issue-links/issue-reference';
 
 /** Whose links a call reads or writes: a board task, or a Backlog item. */
 export type IssueLinkOwner = { taskId: string } | { backlogTaskId: string };
@@ -92,9 +92,14 @@ export class IssueLinkRepository {
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     const now = new Date().toISOString();
+    // The unique index compares urls, and one issue can have two (`issueLinkKey`).
+    const heldKeys = new Set(this.list(owner).map((link) => issueLinkKey(link.url)));
     let position = last.position;
     let added = 0;
     for (const link of links) {
+      const key = issueLinkKey(link.url);
+      if (heldKeys.has(key)) continue;
+      heldKeys.add(key);
       position += 1;
       const result = insert.run(
         uuidv4(),
