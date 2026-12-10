@@ -49,6 +49,8 @@ import {
   clampPan,
   clampZoom,
   columnWidth,
+  headerScale,
+  insetsAtZoom,
   initialView,
   sanitizeView,
   startingBoardHeight,
@@ -217,10 +219,11 @@ function applyView(nextView: ViewState, origin: 'user' | 'restore' = 'user'): vo
   }
   const zoomed = { x: nextView.x, y: nextView.y, zoom: clampZoom(nextView.zoom) };
   // A canvas has an edge: the view stops where the boards end.
-  view = clampPan(zoomed, contentSize.width, contentSize.height, canvas.clientWidth, canvas.clientHeight, insets);
+  view = clampPan(zoomed, contentSize.width, contentSize.height, canvas.clientWidth, canvas.clientHeight, insetsAtZoom(insets, zoomed.zoom));
   // The dots are the canvas's own, so they pan with it.
   canvas.style.backgroundPosition = `${view.x}px ${view.y}px`;
   layer.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.zoom})`;
+  layer.style.setProperty('--header-scale', String(headerScale(view.zoom)));
   pinActionsInView();
   emit({ type: 'view', x: view.x, y: view.y, zoom: view.zoom });
 }
@@ -248,7 +251,7 @@ function reclampView(): void {
     applyView(restoreTarget, 'restore');
     return;
   }
-  const clamped = clampPan(view, contentSize.width, contentSize.height, canvas.clientWidth, canvas.clientHeight, insets);
+  const clamped = clampPan(view, contentSize.width, contentSize.height, canvas.clientWidth, canvas.clientHeight, insetsAtZoom(insets, view.zoom));
   if (clamped.x !== view.x || clamped.y !== view.y) applyView(clamped);
 }
 
@@ -262,13 +265,14 @@ const ACTION_EDGE_MARGIN = 12;
  * never past the board's own left.
  */
 function pinActionsInView(): void {
+  const scale = headerScale(view.zoom);
   const visibleRight = (canvas.clientWidth - view.x) / view.zoom - ACTION_EDGE_MARGIN / view.zoom;
   for (const entry of mounted) {
     const boardLeft = Number.parseFloat(entry.element.style.left) || 0;
     const overflow = boardLeft + entry.board.width - visibleRight;
-    const room = Math.max(0, entry.board.width - entry.action.offsetWidth);
+    const room = Math.max(0, entry.board.width - entry.action.offsetWidth * scale);
     const shift = Math.min(Math.max(0, overflow), room);
-    entry.action.style.transform = shift > 0 ? `translateX(${-shift}px)` : '';
+    entry.action.style.transform = shift > 0 ? `translateX(${-shift / scale}px)` : '';
   }
 }
 
@@ -276,7 +280,7 @@ function homeView(): ViewState {
   if (beside) {
     // Both show at once, since watching v1 take the Original's shape is the point.
     const zoom = clampZoom(Math.min(1, canvas.clientWidth / contentSize.width));
-    return { x: Math.round((canvas.clientWidth - contentSize.width * zoom) / 2), y: insets.top, zoom };
+    return { x: Math.round((canvas.clientWidth - contentSize.width * zoom) / 2), y: insetsAtZoom(insets, zoom).top, zoom };
   }
   return initialView(mounted.map((entry) => entry.board.width), canvas.clientWidth, insets.top);
 }

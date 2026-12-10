@@ -15,6 +15,8 @@ import {
   acceptBoardHeight,
   boardTops,
   clampPan,
+  headerScale,
+  insetsAtZoom,
   initialView,
   sanitizeView,
   zoomAt,
@@ -103,6 +105,23 @@ describe('clampPan', () => {
     expect(clampPan({ x: 0, y: 999, zoom: 1 }, 500, 1000, 800, 400, insets).y).toBe(30);
     expect(clampPan({ x: 0, y: -5000, zoom: 1 }, 500, 1000, 800, 400, insets).y).toBe(400 - 50 - 1000);
     expect(initialView([500], 800, 30).y).toBe(30);
+  });
+});
+
+describe('insetsAtZoom', () => {
+  it('leaves 100% and closer alone', () => {
+    expect(insetsAtZoom({ top: 28, bottom: 20 }, 1)).toEqual({ top: 28, bottom: 20 });
+    expect(insetsAtZoom({ top: 28, bottom: 20 }, 2)).toEqual({ top: 28, bottom: 20 });
+  });
+
+  it('keeps the first header on screen and under the controls at every zoom out', () => {
+    for (const zoom of [0.75, 0.5, 0.3, MIN_ZOOM]) {
+      const frameTop = insetsAtZoom({ top: 28, bottom: 20 }, zoom).top + (CANVAS_PADDING + BOARD_HEADER_HEIGHT) * zoom;
+      const headerTop = frameTop - BOARD_HEADER_HEIGHT * headerScale(zoom) * zoom;
+      // The name pill ends 48px down.
+      expect(headerTop).toBeGreaterThanOrEqual(44);
+      expect(frameTop).toBeLessThan(200);
+    }
   });
 });
 

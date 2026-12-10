@@ -213,6 +213,17 @@ test.describe('Canvas viewer page', () => {
     await expect.poll(inView).toBe(true);
     await callViewer(page, 'setView', [{ x: 0, y: 0, zoom: 1 }]);
 
+    // Zoomed out, the board shrinks and Play does not, at the board's right edge.
+    const atFull = await play.boundingBox();
+    await callViewer(page, 'setView', [{ x: 0, y: 0, zoom: 0.5 }]);
+    await expect.poll(async () => Math.abs(((await play.boundingBox())?.height ?? 0) - (atFull?.height ?? 0))).toBeLessThan(2);
+    await expect.poll(inView).toBe(true);
+    const header = await page.locator('.board-header').boundingBox();
+    const frame = await page.locator('.board-frame').boundingBox();
+    if (!header || !frame) throw new Error('the board has no box');
+    expect(header.y + header.height).toBeLessThanOrEqual(frame.y + 1);
+    expect(Math.abs(header.width - frame.width)).toBeLessThan(4);
+
     await play.click();
     await expect.poll(() => takeEvents(page)).toContainEqual({ type: 'live', board: 0 });
   });
@@ -413,7 +424,10 @@ test.describe('Canvas viewer page', () => {
       // At the smallest zoom the boards fit, so they sit where the canvas opens them.
       const smallest = await currentView(page);
       expect(smallest.zoom).toBe(MIN_ZOOM);
-      expect(smallest.y).toBe(0);
+      // At the top, with the first board's header still on screen.
+      const header = await page.locator('.board-header').first().boundingBox();
+      expect(header?.y ?? -1).toBeGreaterThanOrEqual(0);
+      expect(smallest.y).toBeLessThan(60);
     });
 
     await test.step('zoomBy ignores a factor that is not a positive finite number', async () => {
@@ -475,7 +489,8 @@ test.describe('Canvas viewer page', () => {
     await test.step('boards that fit the view do not move under the wheel', async () => {
       await callViewer(page, 'zoomBy', [0.25]);
       const fitted = await currentView(page);
-      expect(fitted.y).toBe(0);
+      expect(fitted.y).toBeGreaterThanOrEqual(0);
+      expect(fitted.y).toBeLessThan(60);
       for (let turn = 0; turn < 5; turn += 1) await page.mouse.wheel(120, 600);
       for (let turn = 0; turn < 5; turn += 1) await page.mouse.wheel(-120, -600);
       expect(await currentView(page)).toEqual(fitted);

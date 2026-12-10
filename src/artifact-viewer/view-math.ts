@@ -87,6 +87,26 @@ export function clampPan(view: ViewState, contentWidth: number, contentHeight: n
   };
 }
 
+/** The most a board's header grows against the zoom, where it fills the gap above its board. */
+const MAX_HEADER_SCALE = 3;
+
+/** How much a board's header is drawn up by, so its name and Play keep their size on screen when the canvas is zoomed out. */
+export function headerScale(zoom: number): number {
+  return Math.min(MAX_HEADER_SCALE, Math.max(1, 1 / clampZoom(zoom)));
+}
+
+/** A board header's row and the space under it, whose sum is BOARD_HEADER_HEIGHT. */
+const HEADER_ROW_HEIGHT = 28;
+const HEADER_MARGIN = BOARD_HEADER_HEIGHT - HEADER_ROW_HEIGHT;
+/** The least screen room between the insets and the first board's header. */
+const HEADER_TOP_ROOM = 24;
+
+/** The insets with the room the first board's header needs at `zoom`: zoomed out it grows up while the padding over it shrinks. */
+export function insetsAtZoom(insets: ViewerInsets, zoom: number): ViewerInsets {
+  const headerTop = (CANVAS_PADDING + BOARD_HEADER_HEIGHT - HEADER_MARGIN) * zoom - HEADER_ROW_HEIGHT * headerScale(zoom) * zoom;
+  return { ...insets, top: insets.top + Math.max(0, Math.ceil(HEADER_TOP_ROOM - headerTop)) };
+}
+
 /** The zoom factor one wheel event asks for; a pinch arrives as a wheel with Ctrl. */
 export function wheelZoomFactor(deltaY: number): number {
   return Math.exp(-deltaY * 0.0015);
