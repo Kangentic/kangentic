@@ -38,7 +38,7 @@ import { appendPathFolder, gitForWindowsBinCandidates, pathKeyOf, windowsPathFol
 export type HookNodeState = 'yes' | 'login_shell' | 'no' | 'unknown';
 
 /** VS Code's and `restoreShellEnv`'s budget: a profile that runs nvm or a version manager is slow on its first run. */
-const LOGIN_SHELL_TIMEOUT_MS = 10_000;
+export const LOGIN_SHELL_TIMEOUT_MS = 10_000;
 
 const START_MARKER = '___KANGENTIC_NODE_BEGIN___';
 const END_MARKER = '___KANGENTIC_NODE_END___';

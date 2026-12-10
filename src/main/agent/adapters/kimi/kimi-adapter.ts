@@ -65,8 +65,9 @@ const SESSION_ID_SOURCE = '(session_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]
  * documentation and source, read 2026-11-03. The MCP entry, the typed first
  * prompt and the background task records were checked against 2.9.1. The concept
  * doc (`docs/integrations/agents/kimi-code.md`) lists what still needs a live
- * probe. The Python `kimi-cli` 1.x this adapter drove before is archived, and its last release (1.52.0) runs no
- * agent, so a 1.x install reads as not installed (`parseKimiVersion`).
+ * probe. The Python `kimi-cli` 1.x this adapter drove before is archived, and
+ * its last release (1.52.0) runs no agent, so a 1.x install reads as not
+ * installed (`parseKimiVersion`).
  *
  * - Interactive session: `kimi [--session <id>] [--model <alias>]
  *   [--plan | --yolo | --auto]`, in the PTY's cwd. It takes no starting prompt,
@@ -317,9 +318,7 @@ export class KimiAdapter implements AgentAdapter {
     sessionHistory: {
       locate: KimiSessionHistoryParser.locate,
       parse: KimiSessionHistoryParser.parse,
-      createParse: () => KimiSessionHistoryParser.createParse({
-        reportsBackgroundCommands: this.backgroundCommands !== undefined,
-      }),
+      createParse: ({ reportsBackgroundCommands }) => KimiSessionHistoryParser.createParse({ reportsBackgroundCommands }),
       // Records are appended through the CLI's persist queue
       // (`packages/agent-core-v2/src/wire`); not yet measured across a resume.
       isFullRewrite: false,
