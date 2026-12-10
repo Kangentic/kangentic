@@ -504,8 +504,8 @@ export interface AgentDetectionInfo {
    *  Absent when the agent cannot answer at all. */
   answerCapabilities?: AnswerCapabilities;
   /** How Kangentic's MCP server reaches the agent's sessions (`AgentAdapter.kangenticMcp`):
-   *  `'per-session'` or `'shared-folder'`. Absent = not wired. */
-  kangenticMcp?: 'per-session' | 'shared-folder';
+   *  `'per-session'`, `'shared-folder'` or `'caller-in-arguments'`. Absent = not wired. */
+  kangenticMcp?: 'per-session' | 'shared-folder' | 'caller-in-arguments';
   /** True if Kangentic can run the agent as a workflow's agent: it reaches Kangentic's MCP
    *  server with a URL of its own, and its conversation can be resumed. The Workflow agent
    *  setting offers only these. */
@@ -8350,6 +8350,11 @@ export interface AgentParser {
    * in each state it can be in. See `AgentAdapter.consoleCloseIsGraceful`.
    */
   consoleCloseIsGraceful?(platform: NodeJS.Platform): boolean;
+  /**
+   * Optional: whether closing the agent's console leaves its running turn going on, so every kill
+   * types the exit sequence and waits the grace. See `AgentAdapter.closeLeavesTurnRunning`.
+   */
+  closeLeavesTurnRunning?(platform: NodeJS.Platform): boolean;
   /**
    * Optional: files this agent's command reads from the session's own folder beyond the three the
    * remote session relay always sends (`settings.json`, `mcp.json`, the hook script), as plain paths

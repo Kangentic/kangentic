@@ -13,6 +13,9 @@
  *   a file in the working folder, which other sessions there share;
  * - declared `'shared-folder'`: the URL is written into a file in the working
  *   folder (that is what the value admits to);
+ * - declared `'caller-in-arguments'`: the session's caller (the URL's
+ *   `<projectId>/<callerSessionId>` tail) reaches the session's environment, and
+ *   the URL is never written into the working folder;
  * - not declared: the URL reaches nothing.
  *
  * Runtime checks over the real registry, since `tests/unit/` is not typechecked.
@@ -26,6 +29,7 @@ import type { AgentAdapter, SpawnCommandOptions } from '../../src/main/agent/age
 
 const MARKER_URL = 'http://127.0.0.1:65531/mcp/delivery-test-project/delivery-test-session-7f3a';
 const MARKER_TOKEN = 'delivery-test-token-91c2';
+const MARKER_CALLER = 'delivery-test-project/delivery-test-session-7f3a';
 const SESSION_ID = '0f9c7d42-5b1e-4c3a-9a77-2d1f8e6b4c10';
 
 let workingFolder: string;
@@ -80,6 +84,7 @@ function filesHoldingMarker(folder: string): string[] {
 interface Delivery {
   inCommand: boolean;
   inEnv: boolean;
+  callerInEnv: boolean;
   inSessionFolder: string[];
   inWorkingFolder: string[];
 }
@@ -91,6 +96,7 @@ function deliver(adapter: AgentAdapter, resume: boolean): Delivery {
   return {
     inCommand: command.includes(MARKER_URL),
     inEnv: Object.values(env).some((value) => value.includes(MARKER_URL)),
+    callerInEnv: Object.values(env).includes(MARKER_CALLER),
     inSessionFolder: filesHoldingMarker(sessionFolder),
     inWorkingFolder: filesHoldingMarker(workingFolder),
   };
@@ -125,6 +131,12 @@ describe('kangenticMcp declarations match the real builders', () => {
           delivery.inWorkingFolder.length,
           `${adapterName} declares shared-folder MCP but writes no URL into the working folder`,
         ).toBeGreaterThan(0);
+      } else if (adapter.kangenticMcp === 'caller-in-arguments') {
+        expect(delivery.callerInEnv, `${adapterName} declares caller-in-arguments MCP but its env names no caller`).toBe(true);
+        expect(
+          delivery.inWorkingFolder,
+          `${adapterName} declares caller-in-arguments MCP but writes the session's URL into the working folder`,
+        ).toEqual([]);
       } else {
         expect(reachesSession, `${adapterName} delivers Kangentic's MCP URL but declares no kangenticMcp`).toBe(false);
       }

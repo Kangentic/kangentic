@@ -30,6 +30,8 @@ export interface ShutdownSession {
   exitSequence: ExitSequenceStep[];
   /** Closing the console is the agent's graceful exit; see ManagedSession.consoleCloseIsGraceful. */
   consoleCloseIsGraceful?: boolean;
+  /** Closing the console leaves the running turn going on; see ManagedSession.closeLeavesTurnRunning. */
+  closeLeavesTurnRunning?: boolean;
   /** First alt-screen entry, epoch ms; see ManagedSession.altScreenEnteredAt. */
   altScreenEnteredAt?: number;
   /** onData / onExit listener disposables, detached at kill so node-pty
@@ -160,7 +162,7 @@ export function killAllSessions<S extends ShutdownSession>(
       ptyRef.sealUserInput();
       session.pty = null; // prevent double-kill (conpty heap corruption on Windows)
       if (!closeIsGraceful) writeExitSequence(ptyRef, session.exitSequence);
-      if (deferYoung && !closeIsGraceful && isYoungSession(session)) {
+      if (deferYoung && !closeIsGraceful && (session.closeLeavesTurnRunning === true || isYoungSession(session))) {
         // The registry's timer does the kill; the listeners are detached just
         // below like every other row's, so the entry carries none.
         deferredKills.schedule({ sessionId: session.id, ptyRef, pid: childPid });

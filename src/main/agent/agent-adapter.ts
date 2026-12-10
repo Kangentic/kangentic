@@ -827,10 +827,15 @@ export interface AgentAdapter {
    *   working directory, which every session in that folder shares, so the last
    *   one to start decides the URL the others read. A session whose URL carries a
    *   caller scope (a workflow's own agent) cannot rely on it.
+   * - `'caller-in-arguments'`: the CLI holds one MCP connection for all of its
+   *   sessions, at the server's `/mcp/caller-in-arguments` URL, and a hook of the
+   *   CLI's own adds the session's caller to each tool call's arguments
+   *   (`CALLER_ARGUMENT` in `mcp-http/caller-url.ts`). The session's own URL
+   *   reaches only its environment, never its working directory.
    *
    * Pinned against the real builders by `tests/unit/kangentic-mcp-delivery.test.ts`.
    */
-  readonly kangenticMcp?: 'per-session' | 'shared-folder';
+  readonly kangenticMcp?: 'per-session' | 'shared-folder' | 'caller-in-arguments';
 
   /**
    * True when an interactive session's own id is captured after launch, from the
@@ -1011,6 +1016,20 @@ export interface AgentAdapter {
    * Default (if not implemented): false.
    */
   consoleCloseIsGraceful?(platform: NodeJS.Platform): boolean;
+
+  /**
+   * Optional: whether closing the agent's console on `platform` leaves a turn
+   * it is running going on without it, as measured with the real CLI. Hermes
+   * v1.0.0 runs every turn in a shared gateway, which never cancels the turn of
+   * a client that went away. When true, a kill and a quit that can wait type the
+   * exit sequence and park the kill for the grace at any age, not only for a
+   * young session, so the sequence's interrupt reaches the turn before the
+   * close. `suspend()` already types at any age. Ignored when
+   * `consoleCloseIsGraceful` answers true, and for a session on a remote host.
+   *
+   * Default (if not implemented): false.
+   */
+  closeLeavesTurnRunning?(platform: NodeJS.Platform): boolean;
 
   /**
    * Optional: the keys that move this agent's prompt cursor to the end of the

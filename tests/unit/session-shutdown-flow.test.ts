@@ -375,6 +375,21 @@ describe('killAllSessions', () => {
       expect(killPty).toHaveBeenCalledTimes(1);
     });
 
+    it('a mature session whose close leaves its turn running is typed into and parked with allowGrace', () => {
+      const write = vi.fn();
+      const session = makeSession({
+        pty: { write, kill: vi.fn(), sealUserInput: vi.fn(), pid: 4242 } as unknown as pty.IPty,
+        exitSequence: ['\x03', '\x03'],
+        closeLeavesTurnRunning: true,
+      });
+      const { context, killPty } = makeContext([session]);
+
+      expect(killAllSessions(context, { allowGrace: true, deferredKills: new DeferredKillRegistry({ killPty }) }))
+        .toEqual({ pids: [4242], killedCount: 1, deferredCount: 1 });
+      expect(write).toHaveBeenCalled();
+      expect(killPty).not.toHaveBeenCalled();
+    });
+
     describe('PTYs an earlier kill() parked (their rows may already be gone)', () => {
       function parkedPty(pid: number): pty.IPty {
         return { write: vi.fn(), kill: vi.fn(), pid } as unknown as pty.IPty;

@@ -37,6 +37,7 @@ import type { CommandContext } from './commands';
 import type { IpcContext } from '../ipc/ipc-context';
 import type { AppConfig, Task } from '../../shared/types';
 import { RequestResolver } from './mcp-http/project-resolver';
+import { CALLER_IN_ARGUMENTS_SEGMENT } from './mcp-http/caller-url';
 import { prResolveOptionsFromGitConfig, prRepollInFlightFromGitConfig } from '../pr/pr-linking';
 import type { TaskKnowledge } from '../retrieval/task-knowledge';
 import { retrievalClient } from '../retrieval/retrieval-client';
@@ -482,6 +483,16 @@ export function buildCommandContextForProject(
  * swap the active context while the URL remains stable. Returns null when
  * the project is unknown - the HTTP server responds 404 in that case.
  */
+/**
+ * The project a request's URL names. `/mcp/caller-in-arguments` names none: a body with a tool call
+ * is routed by the caller in its arguments before this is asked, and the rest (`initialize`,
+ * `tools/list`) is answered for the project open on the board, or the one opened last.
+ */
+export function requestProjectId(ipcContext: IpcContext, urlProjectId: string): string | null {
+  if (urlProjectId !== CALLER_IN_ARGUMENTS_SEGMENT) return urlProjectId;
+  return ipcContext.currentProjectId ?? ipcContext.projectRepo.getLastOpened()?.id ?? null;
+}
+
 export function createRequestResolver(
   ipcContext: IpcContext,
   defaultProjectId: string,

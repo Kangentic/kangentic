@@ -125,16 +125,27 @@ Delivery is per-adapter, because no two of these CLIs accept MCP config the same
 | Cursor CLI | `<cwd>/.cursor/mcp.json` entry with `${env:KANGENTIC_MCP_URL}` + `${env:KANGENTIC_MCP_TOKEN}`, plus `--approve-mcps` | process env (file holds only var references; stripped when the folder's last session exits) |
 | Oz CLI | `--mcp <sessionDir>/mcp.json` (`url` + `X-Kangentic-Token` header; for a NAT-networked WSL distro, a stdio entry with `command`, `args` and the token in `env`, see [Oz CLI](../agents/oz-cli.md#wsl); built from Warp's docs, not yet run against a real `oz`) | session file (gitignored) |
 | Goose CLI | Not wired | n/a |
-| Hermes Agent | Disabled. The gateway did not distinguish two simultaneous task workspaces during the relay probe. | n/a |
+| Hermes Agent | `mcp_servers.kangentic` in Kangentic's own `kangentic` Hermes profile, pointing at `/mcp/caller-in-arguments` with `${KANGENTIC_MCP_URL}` + `${KANGENTIC_MCP_TOKEN}`; the profile's plugin adds each session's `KANGENTIC_MCP_CALLER` to every call ([Hermes Agent](../agents/hermes-agent.md#kangentics-hermes-profile)) | the profile's `.env`, rewritten at each start |
 | Aider, Ollama | Not possible - neither CLI is an MCP client | n/a |
 
-Each adapter declares its row as `kangenticMcp` (`'per-session'` or `'shared-folder'`), and
+Each adapter declares its row as `kangenticMcp` (`'per-session'`, `'shared-folder'` or
+`'caller-in-arguments'`), and
 `tests/unit/kangentic-mcp-delivery.test.ts` drives every real builder to hold the declaration to
 what it does. Droid and Antigravity are `'shared-folder'`: the session's URL is
 written literally into a project file every session in that folder shares, so the last session to
 start decides the URL the others read. That is why they cannot carry a workflow agent's caller
 scope (`canBeWorkflowAgent`). Gemini's, Grok's and Cursor's files are static and their URLs are
 per-process env references, and Qwen's config is a per-session file, so they are `'per-session'`.
+
+Hermes is `'caller-in-arguments'`. Hermes v1.0.0 runs every session through one gateway, which
+holds one MCP connection for all of them, so no URL can name the caller. Its URL is
+`/mcp/caller-in-arguments`, and a plugin in Kangentic's Hermes profile adds `kangentic_caller`
+(`<projectId>/<callerSessionId>`, the tail `appendCallerSession` puts in a URL) to every call to
+Kangentic's tools. For that path only, `handleHttpRequest` reads the body before it builds the
+server: a `tools/call` is routed to the project and caller it names, with the argument removed first
+(`takeArgumentCaller`); a call that names none, or a batch whose calls name different callers, gets a
+JSON-RPC error; anything else (`initialize`, `tools/list`) is answered for the open project, or the
+one opened last (`requestProjectId`). It is the same trust as the URL segment.
 
 A project-file row's entry is held per session (`SharedFolderHolds`, keyed by the session's own id
 and recording the folder the build wrote), and the folder's last session to end strips it. A

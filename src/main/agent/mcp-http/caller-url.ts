@@ -118,3 +118,52 @@ export function urlNamesTaskSessionCaller(mcpServerUrl: string | undefined): boo
   const caller = segments[2];
   return !isAnswerCaller(caller) && workflowIdOfCaller(caller) === null;
 }
+
+/**
+ * The project segment of a URL whose callers name themselves in each tool call's arguments:
+ * `/mcp/caller-in-arguments`. For a CLI that holds one MCP connection for all of its sessions, so no
+ * URL can say which session called. The CLI's own hook adds `CALLER_ARGUMENT` to every call, holding
+ * the `<projectId>/<callerSessionId>` tail `appendCallerSession` would have put in the URL, and the
+ * server reads and removes it before any tool sees the arguments.
+ *
+ * The same trust level as the URL segment: honesty by default, not attribution. The hook overwrites
+ * any value the model wrote, but a process holding the token can still send any value.
+ */
+export const CALLER_IN_ARGUMENTS_SEGMENT = 'caller-in-arguments';
+
+/** The argument that carries the caller on a `CALLER_IN_ARGUMENTS_SEGMENT` URL. */
+export const CALLER_ARGUMENT = 'kangentic_caller';
+
+/** The `/mcp/caller-in-arguments` URL on the same server as a session's own URL. */
+export function callerInArgumentsUrl(sessionUrl: string): string | undefined {
+  try {
+    const url = new URL(sessionUrl);
+    return `${url.origin}/mcp/${CALLER_IN_ARGUMENTS_SEGMENT}`;
+  } catch {
+    // report-ok: a URL that does not parse has no shared URL; the session starts without Kangentic's tools.
+    return undefined;
+  }
+}
+
+/** The `<projectId>/<callerSessionId>` tail of a session's own URL, or undefined without a caller. */
+export function callerOfSessionUrl(sessionUrl: string | undefined): string | undefined {
+  if (!sessionUrl) return undefined;
+  let pathname: string;
+  try {
+    pathname = new URL(sessionUrl).pathname;
+  } catch {
+    // report-ok: a URL that does not parse names no caller, the same answer as one without a caller segment.
+    return undefined;
+  }
+  const segments = pathname.split('/').filter(Boolean);
+  if (segments.length !== 3 || segments[0] !== 'mcp') return undefined;
+  return `${segments[1]}/${segments[2]}`;
+}
+
+/** The project and caller a `CALLER_ARGUMENT` value names, or null when it names none. */
+export function parseArgumentCaller(value: unknown): { projectId: string; callerSessionId: string } | null {
+  if (typeof value !== 'string') return null;
+  const parts = value.split('/');
+  if (parts.length !== 2 || !parts[0] || !parts[1] || parts[0] === CALLER_IN_ARGUMENTS_SEGMENT) return null;
+  return { projectId: parts[0], callerSessionId: parts[1] };
+}

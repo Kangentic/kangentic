@@ -71,7 +71,7 @@ The optional members, methods included (`discoverCapabilities`, `getExitSequence
 | Grok Build | `grok-adapter.ts` | `grok` | `--session-id <uuid>` (caller-owned) / `--resume <id>` | `typed` | Yes (events.jsonl via Claude-compatible hooks; usage from `updates.jsonl` tail on 1.x, occupancy and model from the TUI status bar on 2.x) | No (wholly-owned `.grok/hooks/kangentic.json` + `.grok/config.toml` sentinel block) | `[mcp_servers.kangentic]` block in `<cwd>/.grok/config.toml` with `${VAR}` env refs + `buildEnv` URL/token | Yes (`~/.grok/trusted_folders.toml`, cascades from project root) |
 | Antigravity CLI | `antigravity-adapter.ts` | `agy` | `--conversation <id>` | `command-line` | Yes (events.jsonl via `.agents/hooks.json`, plus status.json from a per-session status line when `--help` lists `--settings`) | Yes (`.agents/hooks.json`, named-hook merge; a per-session `--settings` file that carries the status line and the saved trust and guard keys) | Workspace plugin `.agents/plugins/kangentic/` (`serverUrl` + token header) | Yes (`trustedWorkspaces` in `~/.gemini/antigravity-cli/settings.json`) |
 | Goose CLI | `goose-adapter.ts` | `goose` | `-r -n <name>` (caller-owned name) | `command-line` | Yes (events.jsonl via the `.agents/plugins/kangentic-goose/` hook plugin; usage from `sessions.db`; built from Goose's docs) | No (wholly-owned plugin folder) | Not wired | No |
-| Hermes Agent | `hermes-adapter.ts` | `hermes` | `chat --cli --resume <id>` (captured) | `command-line` | Terminal activity and turn ends (OSC 7501), signed ID (OSC 7577), history and usage from SQLite | No | Disabled, see [gateway limits](hermes-agent.md#gateway-and-platform-limits) | No |
+| Hermes Agent | `hermes-adapter.ts` | `hermes` | `chat --cli --resume <id>` (captured) | `command-line` | Terminal activity and turn ends (OSC 7501), signed ID (OSC 7577), history and usage from SQLite | No | Caller in arguments, see [Kangentic's Hermes profile](hermes-agent.md#kangentics-hermes-profile) | No |
 
 The Resume Prompt column is `resumePromptDelivery`. A `command-line` agent's resume command
 carries the message (a column's message, a plan continuation, a handoff pointer, held messages).
@@ -140,7 +140,9 @@ builds each declared adapter's fresh command with no prompt.
 
 The Kangentic MCP column, by `kangenticMcp`: Claude, Codex, Copilot, OpenCode, Kilo, Grok, Cursor,
 Qwen, Gemini and Oz are `'per-session'`; Droid, Antigravity and Kimi are `'shared-folder'`, because each
-writes the session's literal URL into a file in the working directory. Gemini moved to a fixed
+writes the session's literal URL into a file in the working directory. Hermes is
+`'caller-in-arguments'`: one gateway connection serves every session, and a plugin names the caller
+in each call ([How it works](../mcp-server/how-it-works.md)). Gemini moved to a fixed
 `settings.json` entry whose URL and token are `${KANGENTIC_MCP_URL}` and `${KANGENTIC_MCP_TOKEN}`
 (Grok's and Cursor's pattern) in task #859, measured on 0.64.0: an MCP request arrived on the path
 the session environment named, and the token is no longer written to disk. Its hook commands carry
@@ -255,6 +257,8 @@ An adapter whose agent always shows it started, by a SessionStart hook at launch
 ## Exit Sequences
 
 Graceful exit sequences written to the PTY before a force-kill, for every agent that is typed into. `SessionManager.suspend()` writes one for each such session; `kill()` writes one for a young one (inside the agent's boot window, see the `kill()` grace in [Shutdown](../../architecture/sessions/shutdown.md)); the quit path's `killAll()` writes one best-effort for each such session; the pty host writes one to an agent whose shell died on its own. An agent whose console close is its graceful exit (see below) gets no sequence on kill, suspend or quit. A step may be a pause (`{ delayMs }`), so keys the TUI must read apart never share a burst.
+
+An adapter whose `closeLeavesTurnRunning(platform)` answers true is typed into and parked for the grace by every `kill()` and every quit that can wait, at any age, because closing its console would leave its turn running. Hermes answers true on every platform: its v1.0.0 gateway never cancels a dropped client's turn, and its first Ctrl+C interrupts the turn.
 
 An adapter whose `consoleCloseIsGraceful(platform)` answers true is never typed into on that platform: kill, suspend and quit close its console at once, and its sequence serves only the dead-shell ask. Claude Code answers true on Windows, measured on 2.1.302 in every state a session can be in, and on Linux, where the close is node-pty's hangup, measured on 2.1.304 in the same states ([Agent absence sweep](../../architecture/sessions/agent-absence-sweep.md#how-claude-code-ends-on-windows-measured), the 2.1.302 table and the Linux table after it).
 

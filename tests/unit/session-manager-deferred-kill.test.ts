@@ -506,6 +506,51 @@ describe('the maturity bounds', () => {
     manager.killAll();
   });
 
+  it('types and parks a mature session whose close leaves its turn running, read at spawn', async () => {
+    // Hermes v1.0.0's shared gateway never cancels a dropped client's turn, so only the
+    // typed interrupt stops it. Red: dropping the `closeLeavesTurnRunning` arm in kill()
+    // kills this mature session at once with nothing typed.
+    const manager = new SessionManager();
+    const closeLeavesTurnRunning = vi.fn((platform: NodeJS.Platform) => platform === process.platform);
+    const mock = createMockPty();
+    vi.mocked(pty.spawn).mockReturnValue(mock.mockPty as unknown as pty.IPty);
+    const session = await manager.spawn({
+      taskId: 'task-turn-outlives-close',
+      command: '',
+      cwd: tmpDir,
+      exitSequence: EXIT_SEQUENCE,
+      agentParser: { detectFirstOutput: () => false, removeHooks: () => {}, runtime: {}, closeLeavesTurnRunning } as unknown as AgentParser,
+    });
+    expect(closeLeavesTurnRunning).toHaveBeenCalledWith(process.platform);
+    await vi.advanceTimersByTimeAsync(YOUNG_SINCE_SPAWN_MS);
+    const writesBefore = mock.mockPty.write.mock.calls.length;
+
+    manager.kill(session.id);
+
+    expect(writesAfter(mock.mockPty, writesBefore).length).toBeGreaterThan(0);
+    expect(mock.mockPty.kill).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(KILL_GRACE_MS);
+    expect(mock.mockPty.kill).toHaveBeenCalledTimes(1);
+    manager.killAll();
+  });
+
+  it('closes a mature session whose console close is graceful at once, even if its turn would outlive a close', async () => {
+    const manager = new SessionManager();
+    const { session, mockPty } = await spawnSession(manager, 'task-graceful-wins');
+    const row = registryRow(manager, session.id);
+    if (!row) throw new Error('expected the spawned row');
+    row.consoleCloseIsGraceful = true;
+    row.closeLeavesTurnRunning = true;
+    await vi.advanceTimersByTimeAsync(YOUNG_SINCE_SPAWN_MS);
+    const parkedKill = spyOnParkedHandleKill(manager, session.id);
+    const writesBefore = mockPty.write.mock.calls.length;
+
+    manager.kill(session.id);
+
+    expect(writesAfter(mockPty, writesBefore)).toEqual([]);
+    expect(parkedKill).toHaveBeenCalledTimes(1);
+  });
+
   it('kills at once with { immediate: true } whatever the age', async () => {
     const manager = new SessionManager();
     const { session, mockPty } = await spawnSession(manager, 'task-immediate');

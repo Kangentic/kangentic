@@ -3,7 +3,11 @@ import { UserConfigurationError } from '../../../../shared/error-reporting/user-
 import type { SpawnCommandOptions } from '../../agent-adapter';
 import { parseHermesSessionRef } from './session-id';
 
-export function buildHermesCommand(options: SpawnCommandOptions, effort?: string, queryFile?: string): string {
+/**
+ * `profile` is the profile a fresh session starts in (Kangentic's own, once it is set up). A resume
+ * always uses the profile its session ID recorded, so a conversation never changes profile.
+ */
+export function buildHermesCommand(options: SpawnCommandOptions, effort?: string, queryFile?: string, profile?: string): string {
   if (options.nonInteractive) throw new UserConfigurationError('Hermes Agent requires an interactive session.');
   const quote = (value: string) => quoteArg(value, options.shell, { multiline: true });
   const command = [quote(options.agentPath), 'chat', '--cli'];
@@ -14,6 +18,7 @@ export function buildHermesCommand(options: SpawnCommandOptions, effort?: string
     }
     command.push('--profile', quote(ref.profile), '--resume', quote(ref.id));
   } else {
+    if (profile) command.push('--profile', quote(profile));
     if (options.permissionMode === 'bypassPermissions') command.push('--yolo');
     const model = options.model?.trim();
     if (model) command.push(`--model=${quote(model)}`);

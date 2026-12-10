@@ -382,6 +382,10 @@ export interface ManagedSession {
    *  (`AgentParser.consoleCloseIsGraceful`, read at spawn): end it by closing,
    *  never by typing. */
   consoleCloseIsGraceful?: boolean;
+  /** Closing the console leaves the agent's running turn going on
+   *  (`AgentParser.closeLeavesTurnRunning`, read at spawn): every kill types the
+   *  exit sequence and waits the grace, at any age. */
+  closeLeavesTurnRunning?: boolean;
   /** The agent cannot resume (`AgentParser.resumePromptDelivery`, read at spawn), so
    *  a pause ends its conversation for good and the idle sweep leaves it alone. */
   idlePauseLosesConversation?: boolean;

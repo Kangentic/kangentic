@@ -116,6 +116,33 @@ describe('Hermes commands', () => {
     expect(() => buildHermesCommand({ ...launch, nonInteractive: true })).toThrow('requires an interactive session');
   });
 
+  it('starts a fresh session in Kangentic\'s profile, and resumes one in the profile it recorded', () => {
+    expect(buildHermesCommand({ ...launch, permissionMode: 'bypassPermissions' }, undefined, undefined, 'kangentic'))
+      .toBe('hermes chat --cli --profile kangentic --yolo');
+    // A conversation never changes profile: one started before the profile existed resumes in its own.
+    expect(buildHermesCommand({ ...launch, resume: true, sessionId: `${SESSION}@personal` }, undefined, undefined, 'kangentic'))
+      .toBe(`hermes chat --cli --profile personal --resume ${SESSION}`);
+  });
+
+  it('names the session\'s caller for the profile plugin, only when Kangentic\'s MCP server is on', () => {
+    const adapter = new HermesAdapter();
+    const mcp = { mcpServerEnabled: true, mcpServerUrl: 'http://127.0.0.1:41234/mcp/proj-1/session-a', mcpServerToken: 'token' };
+    expect(adapter.buildEnv({ ...launch, ...mcp }).KANGENTIC_MCP_CALLER).toBe('proj-1/session-a');
+    expect(adapter.buildEnv({ ...launch, ...mcp, mcpServerEnabled: false }).KANGENTIC_MCP_CALLER).toBeUndefined();
+    expect(adapter.buildEnv(launch).KANGENTIC_MCP_CALLER).toBeUndefined();
+  });
+
+  it('types its exit sequence into every close, since the gateway keeps a dropped client\'s turn running', () => {
+    const adapter = new HermesAdapter();
+    for (const platform of ['win32', 'darwin', 'linux'] as const) {
+      expect(adapter.closeLeavesTurnRunning()).toBe(true);
+      expect(adapter.consoleCloseIsGraceful?.(platform) ?? false).toBe(false);
+    }
+    expect(adapter.kangenticMcp).toBe('caller-in-arguments');
+    // Nothing set up yet: no failure to report.
+    expect(adapter.kangenticMcpBlockedReason()).toBeNull();
+  });
+
   it('writes the exact multiline prompt to a private launch file and releases it by session', () => {
     const adapter = new HermesAdapter();
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kangentic-hermes-'));

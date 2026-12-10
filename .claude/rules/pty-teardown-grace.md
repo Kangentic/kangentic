@@ -87,6 +87,10 @@ grace and the close still matter for SessionEnd hooks and the transcript, and fo
   session is killed at once. An exit sequence may hold pauses (`{ delayMs }`, written by
   `shutdown/exit-sequence.ts`), so keys the TUI must read apart, Esc and the text after it, never
   share a burst.
+  An agent whose close leaves its turn running (`closeLeavesTurnRunning`, read onto the session
+  at spawn, local sessions only; Hermes, whose v1.0.0 gateway never cancels a dropped client's
+  turn) is typed into and parked at any age, by `kill()` and by a quit that can wait, so its
+  interrupt reaches the turn before the close.
   `session.pty` is nulled synchronously either way, so a deferred PTY lives outside the registry
   row and no respawn or reset can cut its grace short. Do not add a direct `pty.kill()` /
   `safeKillPty()` on a session PTY anywhere else, and do not add a caller that knows better
@@ -204,7 +208,8 @@ grace and the close still matter for SessionEnd hooks and the transcript, and fo
   the cancel on a natural exit, the `immediate` option, and `killAll`'s report;
   `tests/unit/session-shutdown-flow.test.ts` pins the quit-path deferral and flush; the same three
   files pin that a session whose console close is graceful is closed at once with nothing typed
-  and nothing parked, and `tests/unit/claude-exit-behavior.test.ts` pins Claude's answer (Windows
+  and nothing parked, the first two that a mature session whose close leaves its turn running is
+  typed into and parked, and `tests/unit/claude-exit-behavior.test.ts` pins Claude's answer (Windows
   and Linux, not macOS) and its typed sequence; `tests/unit/exit-sequence.test.ts` pins the pauses;
   `tests/unit/pty-exit-callback-drain.test.ts` pins the deadline extension;
   `tests/unit/claude-model-picker-probe.test.ts` pins the probe's env, its graceful exit, and its

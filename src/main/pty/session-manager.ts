@@ -5463,7 +5463,14 @@ export class SessionManager extends EventEmitter {
       // awaitExit() and the reap wait for its own exit after the close
       // (host/exited-root-wait.ts).
       // A shell pane runs no agent: there is nothing to type an exit into.
-      if (options?.immediate !== true && !isShellPaneSession(session) && session.consoleCloseIsGraceful !== true && isYoungSession(session)) {
+      // An agent whose turn outlives the close (Hermes's shared gateway) is
+      // typed into and parked at any age, so the interrupt reaches the turn.
+      if (
+        options?.immediate !== true
+        && !isShellPaneSession(session)
+        && session.consoleCloseIsGraceful !== true
+        && (session.closeLeavesTurnRunning === true || isYoungSession(session))
+      ) {
         // Written straight to the PTY, not through the write queue, which the
         // seal above disposed in the host. The onData / onExit disposables move to the parked entry so the
         // quit path can still detach them after remove() has deleted this row;

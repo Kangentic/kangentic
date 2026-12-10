@@ -15,9 +15,12 @@ import { DiscoveryWarmup, SPAWN_DISCOVERY_SETTLE_MS } from '../../shared/discove
 import { execVersion } from '../../shared/exec-version';
 import { shimFamilyKey } from '../../shared/shim-family-key';
 import { interpolateTemplate } from '../../shared/template-utils';
+import { callerInArgumentsUrl, callerOfSessionUrl } from '../../mcp-http/caller-url';
 import { buildHermesCommand } from './command-builder';
 import { HermesDetector } from './detector';
+import { KANGENTIC_MCP_CALLER_ENV } from './kangentic-plugin';
 import { HermesProgramStatusParser } from './program-status-parser';
+import { HermesProfileSetup, KANGENTIC_HERMES_PROFILE, profileSetupFailureReason, writeKangenticMcpEnv } from './profile-setup';
 import { parseHermesSessionRef } from './session-id';
 import { identifyHermesUserSetupFailure } from './startup-failure';
 import { hermesStateDatabasePath, readHermesCompletedTurn, readHermesResumeTarget } from './state-store';
@@ -51,6 +54,8 @@ export class HermesAdapter implements AgentAdapter {
     { mode: 'bypassPermissions', label: 'Bypass Permissions' },
   ];
   readonly defaultPermission: PermissionMode = 'default';
+  // One gateway holds one MCP connection for every session; the profile's plugin names the caller.
+  readonly kangenticMcp = 'caller-in-arguments' as const;
 
   readonly runtime: AdapterRuntimeStrategy = {
     reportsTurnEnd: true,
@@ -74,6 +79,7 @@ export class HermesAdapter implements AgentAdapter {
   private readonly warmup = new DiscoveryWarmup();
   private readonly efforts = new Map<string, string[]>();
   private readonly queryFiles = new Map<string, string>();
+  private readonly profileSetup = new HermesProfileSetup();
 
   detect: AgentAdapter['detect'] = (overridePath, options) => this.detector.detect(overridePath, options);
 
@@ -81,6 +87,7 @@ export class HermesAdapter implements AgentAdapter {
     this.detector.invalidateCache();
     this.warmup.reset();
     this.efforts.clear();
+    this.profileSetup.reset();
   }
 
   async discoverCapabilities(cliPath: string): Promise<AgentCapabilities> {
@@ -95,7 +102,11 @@ export class HermesAdapter implements AgentAdapter {
   }
 
   async ensureTrust(): Promise<void> {
-    await this.warmup.settle(this.detector.liveFoundPaths(), (cliPath) => this.discoverCapabilities(cliPath), SPAWN_DISCOVERY_SETTLE_MS);
+    const cliPaths = this.detector.liveFoundPaths();
+    await Promise.all([
+      this.warmup.settle(cliPaths, (cliPath) => this.discoverCapabilities(cliPath), SPAWN_DISCOVERY_SETTLE_MS),
+      cliPaths.length > 0 ? this.profileSetup.ensure(cliPaths[0]) : Promise.resolve(null),
+    ]);
   }
 
   buildCommand(options: SpawnCommandOptions): string {
@@ -104,7 +115,13 @@ export class HermesAdapter implements AgentAdapter {
     const queryFile = options.prompt?.trim() && options.ptySessionId && options.eventsOutputPath
       ? path.join(path.dirname(options.eventsOutputPath), 'hermes-query.txt')
       : undefined;
-    const command = buildHermesCommand(options, effort, queryFile);
+    const profile = this.profileSetup.status();
+    // A fresh session starts in Kangentic's profile once it is set up; without it, in the user's own.
+    const command = buildHermesCommand(options, effort, queryFile, profile?.ready ? KANGENTIC_HERMES_PROFILE : undefined);
+    const sharedUrl = options.mcpServerEnabled && options.mcpServerUrl ? callerInArgumentsUrl(options.mcpServerUrl) : undefined;
+    if (profile?.ready && sharedUrl && options.mcpServerToken) {
+      writeKangenticMcpEnv(profile.directory, sharedUrl, options.mcpServerToken);
+    }
     if (queryFile && options.ptySessionId && options.prompt) {
       const temporaryFile = queryFile + '.' + randomBytes(8).toString('hex');
       try {
@@ -123,7 +140,11 @@ export class HermesAdapter implements AgentAdapter {
 
   buildEnv(options: SpawnCommandOptions): Record<string, string> {
     const background = options.terminalBackground ?? '';
+    const caller = options.mcpServerEnabled ? callerOfSessionUrl(options.mcpServerUrl) : undefined;
     return {
+      // Sent to the gateway with this session only (terminal.client_env_passthrough), where the
+      // profile's plugin copies it into each call to Kangentic's tools.
+      ...(caller ? { [KANGENTIC_MCP_CALLER_ENV]: caller } : {}),
       OSC7577_TOKEN: randomBytes(24).toString('base64url'),
       TERMINAL_CWD: options.cwd,
       // With no background set, Hermes asks the terminal (OSC 11), and a late reply lands in the
@@ -148,8 +169,17 @@ export class HermesAdapter implements AgentAdapter {
     return null;
   }
 
-  kangenticMcpBlockedReason(): string {
-    return 'Hermes shares its MCP connections across conversations. Kangentic cannot isolate tool calls by task.';
+  kangenticMcpBlockedReason(): string | null {
+    const outcome = this.profileSetup.status();
+    return outcome && !outcome.ready ? profileSetupFailureReason(outcome.stage) : null;
+  }
+
+  /**
+   * Measured on v1.0.0: the shared gateway never cancels a turn whose client went away, and a
+   * mid-turn Ctrl+C sends `session.interrupt`. So every close types the sequence below first.
+   */
+  closeLeavesTurnRunning(): boolean {
+    return true;
   }
 
   getExitSequence(): ExitSequenceStep[] {

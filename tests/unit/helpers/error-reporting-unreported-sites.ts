@@ -184,7 +184,7 @@ export const UNREPORTED_CATCH_SITES: Readonly<Record<string, number>> = {
   'src/main/agent/commands/session-files-commands.ts': 2,
   'src/main/agent/commands/task-commands.ts': 6,
   'src/main/agent/mcp-connection-check.ts': 9,
-  'src/main/agent/mcp-http-server.ts': 6,
+  'src/main/agent/mcp-http-server.ts': 5,
   'src/main/agent/mcp-http/answer-search-trace.ts': 1,
   'src/main/agent/mcp-http/browser-capture-file.ts': 5,
   'src/main/agent/mcp-http/browser-tools.ts': 3,

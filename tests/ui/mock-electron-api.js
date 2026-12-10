@@ -5448,6 +5448,8 @@
             ],
             defaultPermission: 'default',
             capabilities: { supportsModelOverride: true },
+            // KEEP IN SYNC with HermesAdapter.kangenticMcp.
+            kangenticMcp: 'caller-in-arguments',
           },
         ];
         var inventory = defaults.map(function (agent) {

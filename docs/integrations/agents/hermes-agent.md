@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: Hermes Agent
-description: Nous Research's Hermes Agent CLI, exact session resume, terminal activity and turn ends, read-only conversation history, and the limits of its gateway-backed sessions.
+description: Nous Research's Hermes Agent CLI, exact session resume, terminal activity and turn ends, read-only conversation history, Kangentic's own Hermes profile and MCP tools, and how a close stops a gateway turn.
 tags: [agents, adapter, hermes]
 sources:
   - resource: src/main/agent/adapters/hermes/
@@ -65,17 +65,49 @@ mode. It reads rows belonging to the captured conversation ID and the current co
 The database is shared by every session in the profile and is never handed to another agent as a
 transcript file. A receiving agent with Kangentic MCP access can request the scoped transcript.
 
-Hermes runs tool commands through its gateway. Closing the terminal viewer is distinct from
-interrupting the turn. Kangentic sends interrupt keys before closing a session. A background
-process started by the Hermes gateway can outlive the task terminal.
+## Kangentic's Hermes profile
 
-## Gateway and platform limits
+Hermes v1.0.0 runs every session's turns in one shared gateway per profile. Which variables reach a
+session's tool commands, which MCP servers it has and which plugins run are settings of the
+profile, not of one launch. So Kangentic keeps a profile of its own, named `kangentic`, and never
+edits the user's default profile.
 
-Hermes reads its own profile, hooks and MCP configuration. Kangentic uses the active profile and
-leaves its files alone. A live routing probe started two simultaneous Hermes sessions in different
-working directories. Both used the same MCP process and resolved to the same directory. Kangentic
-therefore leaves its own MCP tools disabled for Hermes. Hermes's own configured MCP tools continue
-to work.
+Before the first Hermes start, Kangentic runs `hermes profile create kangentic --clone --no-alias`.
+The clone copies the user's default profile with its config, keys, skills and plugins.
+`--no-alias` stops Hermes from installing a `kangentic` command that would shadow Kangentic's own.
+Kangentic then sets three things in the copy with `hermes config set` and `hermes plugins enable`:
+
+- `terminal.client_env_passthrough` lists `KANGENTIC_TASK_ID` and `KANGENTIC_MCP_CALLER`. Each
+  session's tool commands then carry their own task's ID, not the ID of whichever session started
+  the gateway.
+- `mcp_servers.kangentic` points at Kangentic's MCP server. Its URL and token read
+  `${KANGENTIC_MCP_URL}` and `${KANGENTIC_MCP_TOKEN}`, which Kangentic writes to the profile's
+  `.env` at each start. Every other line of that file stays as it was.
+- The `kangentic` plugin adds the session's caller to each call to Kangentic's tools. The gateway
+  holds one MCP connection for every session, so the URL cannot say which task called. Kangentic's
+  server reads the caller from the call, at `/mcp/caller-in-arguments`, and removes it before the
+  tool runs. The plugin overwrites any caller the model wrote. As with a caller in the URL, this
+  keeps an honest agent on its own task and is not proof against a dishonest one.
+
+A fresh session starts with `--profile kangentic`. A resume keeps the profile its conversation
+started in, so a conversation from before the copy existed resumes without Kangentic's tools.
+Changes to the default profile after the copy, such as a new provider key, do not reach the copy.
+Edit it with `hermes -p kangentic`. If Kangentic cannot set the profile up, Hermes starts in the
+active profile without Kangentic's tools, and the next start tries again.
+
+Never run `hermes -p kangentic gateway stop`. It parks the profile, and later launches time out
+until `hermes -p kangentic gateway start` runs.
+
+## Stopping a turn
+
+The gateway keeps a turn running after its terminal closes. So Kangentic types Esc, Ctrl+C, Ctrl+C
+before every close, whatever the session's age, and closes the terminal 1.5 seconds later. The
+first Ctrl+C interrupts the turn and the second exits Hermes. A To Do move, a delete, a Done move
+and a quit each go through this. The gateway itself works in the Hermes install folder, outside
+every task's folders, so Kangentic's task cleanup never stops it. A process a tool command left
+running carries its task's ID, so the cleanup stops it with the task's other leftovers.
+
+## Platform support
 
 | Platform | Status |
 |---|---|
@@ -102,3 +134,9 @@ Hermes Agent as a scratch project's default agent, and record the CLI version an
    working directory. Start a second task and verify that it captures a different ID.
 4. Start a Command Terminal, send a prompt, stop the terminal, then resume it from Earlier
    conversations. Verify it keeps its own conversation and directory.
+5. Start two tasks at once, each running a command that prints `KANGENTIC_TASK_ID`. Each prints
+   its own task's ID.
+6. In both tasks, ask Hermes to call `kangentic_get_current_task`. Each gets its own task.
+7. Start a command that sleeps for a minute and then writes a file, and move the task to To Do.
+   Do the same in another task and delete it. Neither file appears and no sleep is left running.
+8. Restart Kangentic, start a task and call a Kangentic tool. The call reaches the new server.

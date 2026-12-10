@@ -413,3 +413,91 @@ describe('startMcpHttpServer - kangentic_mark_background_service offer (task #85
     expect(toolNames).not.toContain(MARK_SERVICE_TOOL);
   });
 });
+
+/**
+ * `/mcp/caller-in-arguments`: a CLI that holds one MCP connection for all of
+ * its sessions (Hermes's shared gateway) names the calling session in each
+ * tool call's `kangentic_caller` argument instead of the URL. The server reads
+ * the body before it builds, routes the call as `/mcp/<projectId>/<caller>`
+ * would, and refuses a call that names no caller. `takeArgumentCaller`'s own
+ * cases are in mcp-argument-caller.test.ts; these cover the wiring in
+ * `handleHttpRequest`.
+ */
+describe('startMcpHttpServer - a caller named in the arguments', () => {
+  const MARK_SERVICE_TOOL = 'kangentic_mark_background_service';
+  const SHARED_PATH = '/mcp/caller-in-arguments';
+  let handle: McpHttpServerHandle | undefined;
+
+  afterEach(() => {
+    handle?.close();
+    handle = undefined;
+  });
+
+  async function startServer(sessionManager: ReturnType<typeof createFakeSteeringSessionManager>): Promise<{ port: number; token: string; askedFor: string[] }> {
+    const resolver = makeResolver();
+    const askedFor: string[] = [];
+    handle = await startMcpHttpServer(
+      // index.ts maps the shared segment to the open project; this factory stands in for it.
+      (projectId) => {
+        askedFor.push(projectId);
+        return projectId === 'proj-1' || projectId === 'caller-in-arguments' ? resolver : null;
+      },
+      () => ({ enabled: false, allowInteraction: false, allowNavigation: false, allowEval: false, restrictNavigationToLocalhost: false }),
+      { bindAddress: '127.0.0.1' },
+      () => ({ sessionManager, terminalSubmit: { submitContent: vi.fn(() => Promise.resolve()) } }),
+    );
+    return { port: Number(new URL(handle.baseUrl).port), token: handle.token, askedFor };
+  }
+
+  it('routes a tool call to the session its argument names', async () => {
+    const sessionManager = createFakeSteeringSessionManager();
+    const { port, token, askedFor } = await startServer(sessionManager);
+
+    const reply = await postJsonRpc(port, SHARED_PATH, token, {
+      method: 'tools/call',
+      params: { name: MARK_SERVICE_TOOL, arguments: { shellIds: ['bserver01'], kangentic_caller: 'proj-1/task-session-42' } },
+    });
+
+    expect(reply.statusCode).toBe(200);
+    expect(reply.body?.error).toBeUndefined();
+    expect(reply.body?.result?.isError).toBeFalsy();
+    // Red: building the server before the body is read routes the call with no caller,
+    // and the tool is not even registered.
+    expect(sessionManager.markBackgroundShellsAsServices).toHaveBeenCalledWith('task-session-42', ['bserver01']);
+    expect(askedFor).toEqual(['proj-1']);
+  });
+
+  it('refuses a tool call that names no caller, and runs nothing', async () => {
+    const sessionManager = createFakeSteeringSessionManager();
+    const { port, token, askedFor } = await startServer(sessionManager);
+
+    const reply = await postJsonRpc(port, SHARED_PATH, token, {
+      method: 'tools/call',
+      params: { name: MARK_SERVICE_TOOL, arguments: { shellIds: ['bserver01'] } },
+    });
+
+    expect(reply.statusCode).toBe(200);
+    expect(reply.body?.error).toMatchObject({ message: 'Kangentic could not tell which task made this call.' });
+    expect(sessionManager.markBackgroundShellsAsServices).not.toHaveBeenCalled();
+    expect(askedFor).toEqual([]);
+  });
+
+  it('answers tools/list for the default project, with the full tool list', async () => {
+    const { port, token, askedFor } = await startServer(createFakeSteeringSessionManager());
+
+    const reply = await postJsonRpc(port, SHARED_PATH, token, { method: 'tools/list' });
+
+    expect(reply.statusCode).toBe(200);
+    expect(reply.body?.error).toBeUndefined();
+    expect((reply.body?.result?.tools ?? []).map((tool) => tool.name)).toContain('kangentic_list_tasks');
+    expect(askedFor).toEqual(['caller-in-arguments']);
+  });
+
+  it('refuses a caller segment after the shared one', async () => {
+    const { port, token } = await startServer(createFakeSteeringSessionManager());
+
+    const reply = await postJsonRpc(port, `${SHARED_PATH}/task-session-42`, token, { method: 'tools/list' });
+
+    expect(reply.statusCode).toBe(404);
+  });
+});

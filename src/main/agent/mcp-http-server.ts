@@ -53,7 +53,8 @@ import { registerWorkflowTools } from './mcp-http/workflow-tools';
 import { registerSessionTools } from './mcp-http/session-tools';
 import { registerProjectTools } from './mcp-http/project-tools';
 import { registerSearchTools } from './mcp-http/search-tools';
-import { isAnswerCaller, workflowIdOfCaller } from './mcp-http/caller-url';
+import { CALLER_IN_ARGUMENTS_SEGMENT, isAnswerCaller, workflowIdOfCaller } from './mcp-http/caller-url';
+import { ARGUMENT_CALLER_REFUSAL, takeArgumentCaller } from './mcp-http/argument-caller';
 import { scopeServerToWorkflowAgent } from './mcp-http/workflow-agent-scope';
 import { mcpRequestReporter, mcpToolCallerOf, withToolReporting } from './mcp-http/tool-reporting';
 import { registerDiagnosticsTools } from './mcp-http/diagnostics-tools';
@@ -572,6 +573,32 @@ function presentedToken(headers: IncomingHttpHeaders): string | null {
   return headers.authorization?.match(/^Bearer\s+(\S+)\s*$/i)?.[1] ?? null;
 }
 
+/**
+ * Read and parse a POST body. A malformed, empty or unreadable body is answered with the JSON-RPC
+ * parse error here, since the stream is consumed, and null is returned.
+ */
+async function readJsonBodyOrAnswer(req: IncomingMessage, res: ServerResponse): Promise<{ parsed: unknown } | null> {
+  try {
+    return { parsed: JSON.parse(await readRequestBody(req)) };
+  } catch {
+    // report-ok: a body that is not JSON is the client's error, answered with the JSON-RPC parse error.
+    if (!res.headersSent) {
+      res.statusCode = 400;
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify({ jsonrpc: '2.0', error: { code: -32700, message: 'Parse error' }, id: null }));
+    }
+    return null;
+  }
+}
+
+/** Answer each request id with one JSON-RPC invalid-params error, as one batch when there are several. */
+function answerJsonRpcErrors(res: ServerResponse, ids: Array<string | number | null>, message: string): void {
+  const errors = ids.map((id) => ({ jsonrpc: '2.0', error: { code: -32602, message }, id }));
+  res.statusCode = 200;
+  res.setHeader('Content-Type', 'application/json');
+  res.end(JSON.stringify(errors.length === 1 ? errors[0] : errors));
+}
+
 /** Validates the URL path and token, then dispatches to a per-request McpServer. */
 async function handleHttpRequest(
   req: IncomingMessage,
@@ -617,7 +644,33 @@ async function handleHttpRequest(
     res.end();
     return;
   }
-  const { projectId, callerSessionId } = parsedPath;
+  let { projectId, callerSessionId } = parsedPath;
+
+  // A CLI that holds one connection for all its sessions names the caller in each call's
+  // arguments (`CALLER_IN_ARGUMENTS_SEGMENT`). Its body is read first, so the server is built for
+  // the caller it names. A body with no tool call is built for the default project, which the
+  // factory resolves for this segment.
+  let preReadBody: { parsed: unknown } | null = null;
+  if (projectId === CALLER_IN_ARGUMENTS_SEGMENT) {
+    if (callerSessionId !== undefined) {
+      res.statusCode = 404;
+      res.end();
+      return;
+    }
+    if (req.method === 'POST') {
+      preReadBody = await readJsonBodyOrAnswer(req, res);
+      if (!preReadBody) return;
+      const routing = takeArgumentCaller(preReadBody.parsed);
+      if (routing.kind === 'refused') {
+        answerJsonRpcErrors(res, routing.ids, ARGUMENT_CALLER_REFUSAL);
+        return;
+      }
+      if (routing.kind === 'caller') {
+        projectId = routing.projectId;
+        callerSessionId = routing.callerSessionId;
+      }
+    }
+  }
 
   const resolver = buildContext(projectId);
   if (!resolver) {
@@ -678,19 +731,9 @@ async function handleHttpRequest(
       // bodies, lets us capture the raw tool-call arguments for the labels-drop
       // diagnostic (task #229), and we hand the parsed value back to the SDK
       // via its supported `parsedBody` parameter so nothing downstream changes.
-      let parsedBody: unknown;
-      try {
-        parsedBody = JSON.parse(await readRequestBody(req));
-      } catch {
-        // Malformed or empty JSON body. Emit the JSON-RPC parse error
-        // ourselves rather than re-reading the now-consumed stream.
-        if (!res.headersSent) {
-          res.statusCode = 400;
-          res.setHeader('Content-Type', 'application/json');
-          res.end(JSON.stringify({ jsonrpc: '2.0', error: { code: -32700, message: 'Parse error' }, id: null }));
-        }
-        return;
-      }
+      const body = preReadBody ?? await readJsonBodyOrAnswer(req, res);
+      if (!body) return;
+      const parsedBody = body.parsed;
       // Diagnostics must never break dispatch.
       try { logMcpToolArguments(parsedBody, toolArgumentNotices); } catch { /* ignore logging failure */ }
       // Adoption signal: an `initialize` handshake means an MCP client

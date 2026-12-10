@@ -47,7 +47,8 @@ import { setAgentInputSender, isAgentDriving } from './browser/agent-input-signa
 import { setViewportOverrideSender } from './browser/viewport-override-store';
 import { encodeTerminalKey } from './browser/terminal-key-encoding';
 import { guestShortcutFor } from '../shared/browser/browser-pane-guest-shortcuts';
-import { createRequestResolver } from './agent/mcp-project-context';
+import { createRequestResolver, requestProjectId } from './agent/mcp-project-context';
+import { setAdapterSetupFailureSink } from './agent/shared/adapter-setup-report';
 import { IPC, PROJECT_PATH_MISSING_PREFIX } from '../shared/ipc-channels';
 import { ConfigManager } from './config/config-manager';
 import { isShuttingDown, setShuttingDown } from './shutdown-state';
@@ -228,6 +229,11 @@ const dbOpenReporter = createChokepointReporter('db_open');
 const dbMigrationReporter = createChokepointReporter('db_migration');
 /** The MCP HTTP server failing to start: every agent then runs without Kangentic's tools. */
 const mcpServerStartReporter = createChokepointReporter('mcp_server_start');
+/**
+ * Setup an adapter does before a launch (Hermes's own profile). Adapters are in the pty
+ * host's graph, so they report through a slot main fills here (`adapter-setup-report.ts`).
+ */
+setAdapterSetupFailureSink(createChokepointReporter('agent_setup'));
 
 // Report a defect from any `ipcMain.handle` handler (ipc-handler-report.ts).
 // Its own patch, installed before the diagnostics recorder and every
@@ -2270,7 +2276,8 @@ app.whenReady().then(async () => {
         if (!ctx) return null;
         const globalConfig = ctx.configManager.load();
         if (globalConfig.mcpServer?.enabled === false) return null;
-        return createRequestResolver(ctx, projectId);
+        const resolvedProjectId = requestProjectId(ctx, projectId);
+        return resolvedProjectId ? createRequestResolver(ctx, resolvedProjectId) : null;
       },
       () => readBrowserAutomationConfig(getOptionalIpcContext()?.configManager ?? windowConfigManager),
       {
