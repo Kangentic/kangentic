@@ -94,6 +94,16 @@ describe('clampPan', () => {
     expect(clampPan(view, 0, 0, 800, 400)).toEqual(view);
     expect(clampPan(view, 500, 300, 0, 0)).toEqual(view);
   });
+
+  it('keeps the boards clear of the view\'s floating controls', () => {
+    const insets = { top: 30, bottom: 50 };
+    // Boards that fit hold still under the top controls.
+    expect(clampPan({ x: 0, y: -200, zoom: 1 }, 500, 300, 800, 400, insets).y).toBe(30);
+    // Taller ones stop below the top controls and above the bottom ones.
+    expect(clampPan({ x: 0, y: 999, zoom: 1 }, 500, 1000, 800, 400, insets).y).toBe(30);
+    expect(clampPan({ x: 0, y: -5000, zoom: 1 }, 500, 1000, 800, 400, insets).y).toBe(400 - 50 - 1000);
+    expect(initialView([500], 800, 30).y).toBe(30);
+  });
 });
 
 describe('sanitizeView', () => {

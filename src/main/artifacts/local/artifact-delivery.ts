@@ -23,7 +23,7 @@ import { translatePasteSubmitError } from '../../ipc/helpers/paste-error-message
 import { PasteSubmitError } from '../../pty/terminal-submit';
 import { agentRegistry } from '../../agent/agent-registry';
 import { remoteGitRunnerFor } from '../../git/remote-git';
-import { buildEditMessage, buildNewCanvasMessage, buildNotesMessage } from './artifact-messages';
+import { buildEditMessage, buildNotesMessage } from './artifact-messages';
 import { closeArtifactBuild } from './artifact-builds';
 import type { LocalArtifactStore } from './local-artifact-store';
 
@@ -75,12 +75,12 @@ function checkedInput(raw: unknown): ArtifactSendInput {
   if (typeof raw !== 'object' || raw === null) throw new RefusalError('Write a note first');
   const input = raw as Record<string, unknown>;
   const kind = input.kind;
-  if (kind !== 'notes' && kind !== 'edit' && kind !== 'new-canvas') throw new RefusalError('Write a note first');
+  if (kind !== 'notes' && kind !== 'edit') throw new RefusalError('Write a note first');
   const artifactId = typeof input.artifactId === 'string' ? input.artifactId : null;
   const version = input.version === 'original' || (isFiniteNumber(input.version) && input.version >= 1) ? input.version as number | 'original' : null;
   const notes = checkedNotes(input.notes);
   if (kind === 'notes' && notes.length === 0) throw new RefusalError('Write a note first');
-  if (kind !== 'new-canvas' && artifactId === null) throw new RefusalError('That artifact is gone.');
+  if (artifactId === null) throw new RefusalError('That artifact is gone.');
   const capture = typeof input.capturePngBase64 === 'string' && input.capturePngBase64.length > 0 ? input.capturePngBase64 : undefined;
   return { kind, artifactId, version, notes, ...(capture ? { capturePngBase64: capture } : {}) };
 }
@@ -97,17 +97,16 @@ async function writeCapture(context: IpcContext, projectPath: string, sessionId:
   return { absolutePath, agentPath: pathForAgent(agentCwd, absolutePath).split(path.sep).join('/') };
 }
 
-function messageFor(input: ArtifactSendInput, taskId: string, artifact: LocalArtifact | null, capturePath: string | null): string {
-  if (input.kind === 'new-canvas' || !artifact) return buildNewCanvasMessage(taskId);
+function messageFor(input: ArtifactSendInput, artifact: LocalArtifact, capturePath: string | null): string {
   if (input.kind === 'edit') return buildEditMessage(artifact, input.notes, capturePath);
   return buildNotesMessage(artifact, input.version, input.notes, capturePath);
 }
 
 export async function sendArtifactMessage(context: IpcContext, scope: ArtifactDeliveryScope, rawInput: unknown): Promise<ArtifactSendResult> {
   const input = checkedInput(rawInput);
-  const artifact = input.artifactId ? await scope.store.get(scope.taskId, input.artifactId) : null;
-  if (input.artifactId && !artifact) throw new RefusalError('That artifact is gone.');
-  if (input.kind === 'edit' && !artifact?.original) throw new RefusalError('That artifact has no Original to build from.');
+  const artifact = await scope.store.get(scope.taskId, input.artifactId);
+  if (!artifact) throw new RefusalError('That artifact is gone.');
+  if (input.kind === 'edit' && !artifact.original) throw new RefusalError('That artifact has no Original to build from.');
 
   // The Design agent first, then the task's own running agent.
   let sessionId = await scope.designAgentSession();
@@ -117,9 +116,9 @@ export async function sendArtifactMessage(context: IpcContext, scope: ArtifactDe
   }
 
   if (!sessionId) {
-    const message = messageFor(input, scope.taskId, artifact, null);
-    // A second press of Edit or New canvas before an agent runs asks for the
-    // same thing again. The next agent gets one copy, not two.
+    const message = messageFor(input, artifact, null);
+    // A second press of Edit before an agent runs asks for the same thing
+    // again. The next agent gets one copy, not two.
     const alreadyHeld = new SentSessionMessageRepository(getProjectDb(scope.projectId))
       .listHeldForTask(scope.taskId)
       .some((held) => held.message === message);
@@ -133,7 +132,7 @@ export async function sendArtifactMessage(context: IpcContext, scope: ArtifactDe
   const capture = input.capturePngBase64 && !isRemoteProject
     ? await writeCapture(context, scope.projectPath, sessionId, input.capturePngBase64)
     : null;
-  const payload = messageFor(input, scope.taskId, artifact, capture?.agentPath ?? null);
+  const payload = messageFor(input, artifact, capture?.agentPath ?? null);
   const agentName = context.sessionManager.getSessionAgentName(sessionId);
   const adapter = agentName ? agentRegistry.get(agentName) : undefined;
   const verifier = adapter?.getSubmissionVerifier?.('paste') ?? undefined;
@@ -157,6 +156,6 @@ export async function sendArtifactMessage(context: IpcContext, scope: ArtifactDe
     throw caught;
   }
   // The notes ask for a new version, even when the agent takes them inside the turn it is in.
-  if (input.artifactId) closeArtifactBuild(scope.projectId, scope.taskId, input.artifactId);
+  closeArtifactBuild(scope.projectId, scope.taskId, input.artifactId);
   return { outcome: 'sent', sessionId };
 }

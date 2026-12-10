@@ -27,8 +27,11 @@ import {
   isViewerPdfFile,
   type ViewerCommands,
   type ViewerEvent,
+  type ViewerInsets,
   type ViewerLabels,
   type ViewerMark,
+  type ViewerMarkPlace,
+  type ViewerMarkPlaces,
   type ViewerPoint,
   type ViewerShowFailure,
   type ViewerShowResult,
@@ -37,8 +40,10 @@ import {
 } from '../shared/artifacts/artifact-viewer-protocol';
 import { appendStrokePoint, badgeCenter, easeOutCubic, markBox, movedPastSlop, viewCenteredOn } from './mark-math';
 import {
+  BOARD_GAP,
   BOARD_HEADER_HEIGHT,
   CANVAS_PADDING,
+  NO_INSETS,
   acceptBoardHeight,
   boardTops,
   clampPan,
@@ -65,6 +70,8 @@ interface MountedBoard {
 }
 
 const NEXT_POLL_MS = 20000;
+/** How long a loaded board may draw before a card's picture of it is taken. */
+const STILL_SETTLE_MS = 700;
 const KEYBOARD_ZOOM_STEP = 1.2;
 
 const canvas = document.getElementById('canvas') as HTMLDivElement;
@@ -75,6 +82,7 @@ const documentFrame = document.getElementById('document') as HTMLIFrameElement;
 new ResizeObserver(() => {
   reclampView();
   pinActionsInView();
+  announceView();
 }).observe(canvas);
 
 /** A PDF fills the view in Chromium's own viewer, so the canvas keys and view commands do nothing. */
@@ -101,7 +109,22 @@ function pageBoard(): CanvasBoard {
 const token = new URLSearchParams(location.search).get('a');
 const baseUrl = token && /^[a-f0-9]{48}$/.test(token) ? `/a/${token}/` : null;
 
-let labels: ViewerLabels = { play: 'Play', live: 'Live', recommended: 'Recommended' };
+let labels: ViewerLabels = { play: 'Play', live: 'Live', recommended: 'Recommended', original: 'Original' };
+/** Room the Artifacts view's floating controls take. None in the default browser. */
+let insets: ViewerInsets = NO_INSETS;
+/** A card's picture: the first board alone, filling the page, with no view of its own. */
+let stillMode = false;
+
+/** The Original, faded, to the right of the boards while v1 draws itself (#1370 [33]). */
+interface BesideBoard {
+  element: HTMLElement;
+  frame: HTMLIFrameElement;
+  width: number;
+  growth: BoardGrowth;
+}
+let beside: BesideBoard | null = null;
+/** A pan, zoom or glide has begun and not yet rested. */
+let moving = false;
 let view: ViewState = { x: 0, y: 0, zoom: 1 };
 let mounted: MountedBoard[] = [];
 let liveBoard: number | null = null;
@@ -141,18 +164,26 @@ function emit(event: ViewerEvent): void {
   if (event.type !== 'view') {
     if (viewRestTimer !== null) window.clearTimeout(viewRestTimer);
     viewRestTimer = null;
+    moving = false;
     if (waiter) settleWaiter(queue.splice(0));
     return;
   }
   if (viewRestTimer !== null) window.clearTimeout(viewRestTimer);
   viewRestTimer = window.setTimeout(() => {
     viewRestTimer = null;
+    moving = false;
     if (waiter && queue.length > 0) settleWaiter(queue.splice(0));
   }, VIEW_REST_MS);
 }
 
 function next(): Promise<ViewerEvent[]> {
-  if (queue.length > 0) return Promise.resolve(queue.splice(0));
+  if (viewRestTimer === null && queue.length > 0) return Promise.resolve(queue.splice(0));
+  // A view in motion waits for its rest, and what else happened does not.
+  const ready = queue.filter((event) => event.type !== 'view');
+  if (ready.length > 0) {
+    queue.splice(0, queue.length, ...queue.filter((event) => event.type === 'view'));
+    return Promise.resolve(ready);
+  }
   // A second poll replaces the first, which answers empty.
   if (waiter) settleWaiter([]);
   return new Promise((resolve) => {
@@ -175,13 +206,39 @@ let contentSize = { width: 0, height: 0 };
 let restoreTarget: ViewState | null = null;
 
 function applyView(nextView: ViewState, origin: 'user' | 'restore' = 'user'): void {
+  if (stillMode) {
+    placeStill();
+    return;
+  }
   restoreTarget = origin === 'restore' ? { ...nextView } : null;
+  if (!moving) {
+    emit({ type: 'moving' });
+    moving = true;
+  }
   const zoomed = { x: nextView.x, y: nextView.y, zoom: clampZoom(nextView.zoom) };
   // A canvas has an edge: the view stops where the boards end.
-  view = clampPan(zoomed, contentSize.width, contentSize.height, canvas.clientWidth, canvas.clientHeight);
+  view = clampPan(zoomed, contentSize.width, contentSize.height, canvas.clientWidth, canvas.clientHeight, insets);
+  // The dots are the canvas's own, so they pan with it.
+  canvas.style.backgroundPosition = `${view.x}px ${view.y}px`;
   layer.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.zoom})`;
   pinActionsInView();
   emit({ type: 'view', x: view.x, y: view.y, zoom: view.zoom });
+}
+
+/** Say where the view is after its boards or its size changed without moving it, so the renderer's note field follows its mark. */
+function announceView(): void {
+  if (mounted.length === 0 || stillMode || pageShowing()) return;
+  emit({ type: 'view', x: view.x, y: view.y, zoom: view.zoom });
+}
+
+/** The first board's page, its top left at the corner, scaled to the page's width. */
+function placeStill(): void {
+  const entry = mounted[0];
+  if (!entry) return;
+  const zoom = canvas.clientWidth / entry.board.width;
+  const left = Number.parseFloat(entry.element.style.left) || 0;
+  const top = (Number.parseFloat(entry.element.style.top) || 0) + BOARD_HEADER_HEIGHT;
+  layer.style.transform = `translate(${-left * zoom}px, ${-top * zoom}px) scale(${zoom})`;
 }
 
 /** Take the pan limit again after the boards or the view changed size. */
@@ -191,7 +248,7 @@ function reclampView(): void {
     applyView(restoreTarget, 'restore');
     return;
   }
-  const clamped = clampPan(view, contentSize.width, contentSize.height, canvas.clientWidth, canvas.clientHeight);
+  const clamped = clampPan(view, contentSize.width, contentSize.height, canvas.clientWidth, canvas.clientHeight, insets);
   if (clamped.x !== view.x || clamped.y !== view.y) applyView(clamped);
 }
 
@@ -216,7 +273,12 @@ function pinActionsInView(): void {
 }
 
 function homeView(): ViewState {
-  return initialView(mounted.map((entry) => entry.board.width), canvas.clientWidth);
+  if (beside) {
+    // Both show at once, since watching v1 take the Original's shape is the point.
+    const zoom = clampZoom(Math.min(1, canvas.clientWidth / contentSize.width));
+    return { x: Math.round((canvas.clientWidth - contentSize.width * zoom) / 2), y: insets.top, zoom };
+  }
+  return initialView(mounted.map((entry) => entry.board.width), canvas.clientWidth, insets.top);
 }
 
 function zoomAroundCenter(factor: number): void {
@@ -233,7 +295,16 @@ function layoutBoards(): void {
   });
   const lastIndex = mounted.length - 1;
   const bottom = lastIndex >= 0 ? tops[lastIndex] + BOARD_HEADER_HEIGHT + mounted[lastIndex].growth.height : 0;
-  contentSize = { width: width + CANVAS_PADDING * 2, height: bottom + CANVAS_PADDING };
+  let contentWidth = width + CANVAS_PADDING * 2;
+  let contentBottom = bottom;
+  if (beside) {
+    beside.element.style.top = `${CANVAS_PADDING}px`;
+    beside.element.style.left = `${CANVAS_PADDING + width + BOARD_GAP}px`;
+    beside.frame.style.height = `${beside.growth.height}px`;
+    contentWidth += BOARD_GAP + beside.width;
+    contentBottom = Math.max(contentBottom, CANVAS_PADDING + BOARD_HEADER_HEIGHT + beside.growth.height);
+  }
+  contentSize = { width: contentWidth, height: contentBottom + CANVAS_PADDING };
   layer.style.width = `${contentSize.width}px`;
   layer.style.height = `${contentSize.height}px`;
   reclampView();
@@ -284,6 +355,45 @@ function renderAction(entry: MountedBoard, live: boolean): void {
   }
 }
 
+/** A board's page: sandboxed with no origin of its own. */
+function boardFrame(width: number, title: string, url: string): HTMLIFrameElement {
+  const frame = document.createElement('iframe');
+  frame.setAttribute('sandbox', 'allow-scripts');
+  frame.setAttribute('referrerpolicy', 'no-referrer');
+  // The canvas pans and zooms; a board never scrolls, nor shows a scrollbar while
+  // its height catches up with its page or once the page passes the height cap.
+  frame.setAttribute('scrolling', 'no');
+  frame.title = title;
+  frame.width = String(width);
+  frame.style.width = `${width}px`;
+  frame.src = url;
+  return frame;
+}
+
+/** The Original beside the version being drawn: a still to compare with, never marked or made live. */
+function mountBeside(folderUrl: string): BesideBoard {
+  const { width } = pageBoard();
+  const element = document.createElement('section');
+  element.className = 'board board-beside';
+  element.style.width = `${width}px`;
+  const header = document.createElement('div');
+  header.className = 'board-header';
+  const title = document.createElement('h2');
+  title.className = 'board-title';
+  title.textContent = labels.original;
+  header.append(title);
+  const frameBox = document.createElement('div');
+  frameBox.className = 'board-frame';
+  const frame = boardFrame(width, labels.original, `${folderUrl}${PAGE_ENTRY_FILE}`);
+  // Over its page, so a press pans the canvas. No mark or double click finds it: it is not in `mounted`.
+  const shield = document.createElement('div');
+  shield.className = 'board-beside-shield';
+  frameBox.append(frame, shield);
+  element.append(header, frameBox);
+  layer.append(element);
+  return { element, frame, width, growth: { height: startingBoardHeight(width), growths: 0, lastGrowth: 0 } };
+}
+
 function mountBoard(board: CanvasBoard, index: number, folderUrl: string, onlyBoard: boolean): MountedBoard {
   const element = document.createElement('section');
   element.className = 'board';
@@ -329,16 +439,7 @@ function mountBoard(board: CanvasBoard, index: number, folderUrl: string, onlyBo
 
   const frameBox = document.createElement('div');
   frameBox.className = 'board-frame';
-  const frame = document.createElement('iframe');
-  frame.setAttribute('sandbox', 'allow-scripts');
-  frame.setAttribute('referrerpolicy', 'no-referrer');
-  // The canvas pans and zooms; a board never scrolls, nor shows a scrollbar while
-  // its height catches up with its page or once the page passes the height cap.
-  frame.setAttribute('scrolling', 'no');
-  frame.title = board.title;
-  frame.width = String(board.width);
-  frame.style.width = `${board.width}px`;
-  frame.src = `${folderUrl}${board.file.split('/').map(encodeURIComponent).join('/')}`;
+  const frame = boardFrame(board.width, board.title, `${folderUrl}${board.file.split('/').map(encodeURIComponent).join('/')}`);
   // Covers a still board so the pointer pans the canvas instead of reaching
   // the page. A double click makes the board live (the canvas listener below:
   // a pan's pointer capture sends the click to the canvas, not here).
@@ -366,6 +467,7 @@ function mountBoard(board: CanvasBoard, index: number, folderUrl: string, onlyBo
 function clearArtifact(): void {
   layer.replaceChildren();
   mounted = [];
+  beside = null;
   liveBoard = null;
   contentSize = { width: 0, height: 0 };
   restoreTarget = null;
@@ -407,6 +509,13 @@ window.addEventListener('mouseup', (event) => {
 });
 
 window.addEventListener('message', (event) => {
+  if (beside && beside.frame.contentWindow === event.source) {
+    const taller = isRecord(event.data) ? acceptBoardHeight(beside.growth, event.data.kngBoardHeight) : null;
+    if (!taller) return;
+    beside.growth = taller;
+    layoutBoards();
+    return;
+  }
   const entry = mounted.find((candidate) => candidate.frame.contentWindow === event.source);
   if (!entry || !isRecord(event.data)) return;
   if (isRecord(event.data.kngGesture)) {
@@ -418,6 +527,7 @@ window.addEventListener('message', (event) => {
   if (!grown) return;
   entry.growth = grown;
   layoutBoards();
+  announceView();
 });
 
 // ---------------------------------------------------------------------------
@@ -455,15 +565,14 @@ function renderBoardMarks(entry: MountedBoard, index: number): void {
   for (const mark of marks) {
     if (mark.board !== index) continue;
     const pending = mark.pending === true;
-    if (mark.strokes) {
-      for (const stroke of mark.strokes) ink.append(strokePath(stroke, pending ? 'mark-stroke mark-pending' : 'mark-stroke'));
-    } else if (mark.rect) {
+    for (const stroke of mark.strokes ?? []) ink.append(strokePath(stroke, pending ? 'mark-stroke mark-pending' : 'mark-stroke'));
+    for (const rect of mark.rects ?? []) {
       const outline = document.createElement('div');
       outline.className = pending ? 'mark-outline mark-pending' : 'mark-outline';
-      outline.style.left = `${mark.rect.x - 2}px`;
-      outline.style.top = `${mark.rect.y - 2}px`;
-      outline.style.width = `${mark.rect.width + 4}px`;
-      outline.style.height = `${mark.rect.height + 4}px`;
+      outline.style.left = `${rect.x - 2}px`;
+      outline.style.top = `${rect.y - 2}px`;
+      outline.style.width = `${rect.width + 4}px`;
+      outline.style.height = `${rect.height + 4}px`;
       nodes.push(outline);
     }
     const box = markBox(mark);
@@ -488,6 +597,34 @@ function renderAllMarks(): void {
   mounted.forEach((entry, index) => renderBoardMarks(entry, index));
 }
 
+/** Where each drawn mark is on the page now. */
+function markPlaces(): ViewerMarkPlaces {
+  const places: ViewerMarkPlace[] = [];
+  for (const mark of marks) {
+    const entry = mounted[mark.board];
+    const box = entry ? markBox(mark) : null;
+    if (!entry || !box) continue;
+    const bounds = entry.frame.getBoundingClientRect();
+    places.push({
+      number: mark.number,
+      pending: mark.pending === true,
+      x: bounds.left + box.x * view.zoom,
+      y: bounds.top + box.y * view.zoom,
+      width: box.width * view.zoom,
+      height: box.height * view.zoom,
+    });
+  }
+  return { width: canvas.clientWidth, height: canvas.clientHeight, marks: places };
+}
+
+/** The most boxes one mark draws. */
+const MAX_MARK_RECTS = 20;
+
+function takeRect(value: unknown): ViewerMark['rects'] {
+  if (!isRecord(value) || ![value.x, value.y, value.width, value.height].every((part) => Number.isFinite(part))) return [];
+  return [{ x: value.x as number, y: value.y as number, width: value.width as number, height: value.height as number }];
+}
+
 const finitePoint = (value: unknown): value is ViewerPoint => isRecord(value) && Number.isFinite(value.x) && Number.isFinite(value.y);
 
 /** The renderer's marks, checked: the page draws only what it can read. */
@@ -497,10 +634,7 @@ function takeMarks(value: unknown): ViewerMark[] {
   for (const entry of value.slice(0, 200)) {
     if (!isRecord(entry) || !Number.isInteger(entry.number) || !Number.isInteger(entry.board)) continue;
     const mark: ViewerMark = { number: entry.number as number, board: entry.board as number };
-    const rect = entry.rect;
-    if (isRecord(rect) && [rect.x, rect.y, rect.width, rect.height].every((part) => Number.isFinite(part))) {
-      mark.rect = { x: rect.x as number, y: rect.y as number, width: rect.width as number, height: rect.height as number };
-    }
+    if (Array.isArray(entry.rects)) mark.rects = entry.rects.slice(0, MAX_MARK_RECTS).flatMap((rect) => takeRect(rect) ?? []);
     if (Array.isArray(entry.strokes)) {
       mark.strokes = entry.strokes.slice(0, VIEWER_MAX_STROKES)
         .filter((stroke): stroke is unknown[] => Array.isArray(stroke))
@@ -646,11 +780,19 @@ function isVersionRef(value: unknown): value is ViewerVersionRef {
 function takeLabels(value: unknown): void {
   if (!isRecord(value)) return;
   const nextLabels = { ...labels };
-  for (const key of ['play', 'live', 'recommended'] as const) {
+  for (const key of ['play', 'live', 'recommended', 'original'] as const) {
     const label = value[key];
     if (typeof label === 'string' && label.trim() !== '' && label.length <= 60) nextLabels[key] = label;
   }
   labels = nextLabels;
+}
+
+const MAX_INSET = 200;
+
+function takeInsets(value: unknown): ViewerInsets {
+  if (!isRecord(value)) return NO_INSETS;
+  const side = (size: unknown): number => (typeof size === 'number' && Number.isFinite(size) ? Math.min(MAX_INSET, Math.max(0, size)) : 0);
+  return { top: side(value.top), bottom: side(value.bottom) };
 }
 
 async function readManifest(folderUrl: string): Promise<{ boards: CanvasBoard[] } | { missing: true } | { failure: ViewerShowFailure; detail: string | null }> {
@@ -676,6 +818,7 @@ async function show(request: unknown): Promise<ViewerShowResult> {
   if (!isRecord(request) || !isVersionRef(request.version)) return fail(null, 'not_found', null);
   const version = request.version;
   takeLabels(request.labels);
+  insets = takeInsets(request.insets);
   if (!baseUrl) return fail(version, 'no_token', null);
   // A revision names this save of the version, so a version its build replaced loads fresh.
   const revision = typeof request.revision === 'string' && /^[0-9a-z]{1,12}$/.test(request.revision) ? request.revision : null;
@@ -703,6 +846,7 @@ async function show(request: unknown): Promise<ViewerShowResult> {
   if (!boards) boards = [pageBoard()];
   const onlyBoard = boards.length === 1;
   mounted = boards.map((board, index) => mountBoard(board, index, folderUrl, onlyBoard));
+  if (request.beside === 'original' && version !== 'original') beside = mountBeside(`${baseUrl}${ORIGINAL_FOLDER}/`);
   layoutBoards();
   const restored = sanitizeView(request.view);
   if (restored) applyView(restored, 'restore');
@@ -744,6 +888,13 @@ canvas.addEventListener('pointerdown', (event) => {
   const onLiveBoard = liveBoard !== null && mounted[liveBoard]?.frameBox.contains(event.target as Node);
   const target = event.target as Element;
   if (event.button === 0 && target.closest('.board-action')) return;
+  // A note's own mark opens that note. A press on it starts no new one.
+  const badge = event.button === 0 && !spaceHeld ? target.closest<HTMLElement>('.mark-badge:not([data-pending])') : null;
+  if (badge) {
+    event.preventDefault();
+    emit({ type: 'mark', number: Number(badge.dataset.number) });
+    return;
+  }
   // A click outside the live board puts it back to a still.
   if (event.button === 0 && liveBoard !== null && !onLiveBoard) setLive(null);
   // On a still board a left press marks: a drag draws, a click picks. Space
@@ -775,6 +926,7 @@ canvas.addEventListener('pointermove', (event) => {
 
 canvas.addEventListener('dblclick', (event) => {
   cancelPendingPick();
+  if ((event.target as Element).closest('.mark-badge')) return;
   const index = mounted.findIndex((entry) => {
     const bounds = entry.frameBox.getBoundingClientRect();
     return event.clientX >= bounds.left && event.clientX <= bounds.right && event.clientY >= bounds.top && event.clientY <= bounds.bottom;
@@ -836,9 +988,15 @@ window.addEventListener('blur', () => {
 // The command object the renderer calls
 // ---------------------------------------------------------------------------
 
-function setTheme(theme: unknown): void {
+function setTheme(theme: unknown, colors?: unknown): void {
   const value: ViewerTheme = theme === 'light' ? 'light' : 'dark';
-  document.documentElement.dataset.theme = value;
+  const root = document.documentElement;
+  root.dataset.theme = value;
+  if (!isRecord(colors)) return;
+  // The app's own theme colors, so the canvas is the window's, whichever theme is picked.
+  for (const [property, color] of [['--viewer-background', colors.background], ['--viewer-dot', colors.dot]] as const) {
+    if (typeof color === 'string' && color.length <= 80 && CSS.supports('color', color)) root.style.setProperty(property, color);
+  }
 }
 
 const initialTheme = new URLSearchParams(location.search).get('theme');
@@ -870,6 +1028,7 @@ const viewerApi: ViewerCommands = Object.freeze({
     marks = takeMarks(value);
     renderAllMarks();
   },
+  markPlaces,
   glideTo,
 });
 
@@ -883,5 +1042,23 @@ if (standaloneVersion !== null) {
   const version: unknown = standaloneVersion === 'original' ? 'original' : Number(standaloneVersion);
   const pdf = new URLSearchParams(location.search).get('pdf');
   const revision = new URLSearchParams(location.search).get('r');
-  void show({ version, ...(pdf !== null ? { pdf } : {}), ...(revision !== null ? { revision } : {}) });
+  // A card's picture (`still=1`): main opens this page out of sight, waits for
+  // `data-still="ready"`, and takes it.
+  stillMode = new URLSearchParams(location.search).get('still') === '1';
+  if (stillMode) document.documentElement.dataset.still = 'pending';
+  const shown = show({ version, ...(pdf !== null ? { pdf } : {}), ...(revision !== null ? { revision } : {}) });
+  if (stillMode) {
+    void shown.then((result) => {
+      const entry = mounted[0];
+      if (!result.ok || !entry) {
+        document.documentElement.dataset.still = 'failed';
+        return;
+      }
+      placeStill();
+      entry.frame.addEventListener('load', () => {
+        // The page's own images, fonts and first video frame come just after its load.
+        window.setTimeout(() => { document.documentElement.dataset.still = 'ready'; }, STILL_SETTLE_MS);
+      }, { once: true });
+    });
+  }
 }

@@ -83,11 +83,3 @@ export function buildEditMessage(artifact: LocalArtifact, notes: readonly Artifa
   lines.push('</artifact>');
   return lines.join('\n');
 }
-
-/** The empty view's New canvas: draw this task's first canvas. */
-export function buildNewCanvasMessage(taskId: string): string {
-  return [
-    `Draw a design canvas for this task and save it with ${SAVE_TOOL} and taskId "${taskId}": a folder with canvas.json and one HTML file per board.`,
-    STAYS_LOCAL,
-  ].join(' ');
-}

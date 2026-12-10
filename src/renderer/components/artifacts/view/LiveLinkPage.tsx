@@ -126,7 +126,7 @@ export function LiveLinkPage({ projectId, taskId, url, onLeave, onClosed }: Live
   }, []);
 
   return (
-    <div ref={containerRef} className="absolute inset-0 z-10 flex flex-col bg-surface" data-testid="artifact-live-link">
+    <div ref={containerRef} className="absolute inset-0 z-30 flex flex-col bg-surface" data-testid="artifact-live-link">
       {/* The chip sits above the page, never on it: a webview does not honour CSS stacking for the pointer. */}
       <div className="flex h-9 flex-shrink-0 items-center justify-end border-b border-edge px-2">
         <Tooltip label={t`Back to the saved copy`}>

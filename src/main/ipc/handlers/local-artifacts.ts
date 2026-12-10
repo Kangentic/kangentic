@@ -23,6 +23,8 @@ import { TaskRepository } from '../../db/repositories/task-repository';
 import { agentPathsForProject } from '../../remote/host-paths';
 import { announceArtifactsChanged } from '../../artifacts/artifact-linking';
 import { artifactServerKey as serverKey, getArtifactServer, runningArtifactServer } from '../../artifacts/local/artifact-server';
+import { artifactStill } from '../../artifacts/local/artifact-still';
+import { BLANK_CANVAS_NAME, blankCanvasFiles } from '../../artifacts/local/blank-canvas';
 import { artifactPlaceFor, artifactStoreFor, localArtifactEvents, refreshLocalArtifactIndex, type ArtifactPlace } from '../../artifacts/local/local-artifact-service';
 import type { LocalArtifactStore } from '../../artifacts/local/local-artifact-store';
 import type { IpcContext } from '../ipc-context';
@@ -74,6 +76,18 @@ async function afterChange(context: IpcContext, scope: Scope, artifactId: string
   localArtifactEvents.emit('changed', { projectId: scope.projectId, taskId: scope.taskId, artifactId, version: null });
 }
 
+/** Serve one artifact on the loopback server; returns where its viewer page is, with a query of the caller's. */
+async function servedViewerUrl(scope: Scope, artifactId: string): Promise<(query: Record<string, string>) => string> {
+  const server = await getArtifactServer();
+  // The store is built on each read, so a host that reconnected is reached again.
+  const token = server.register(
+    serverKey(scope.projectId, scope.taskId, artifactId),
+    (version, file) => artifactStoreFor(scope.place).readFile(scope.taskId, artifactId, version, file),
+    (version, file) => artifactStoreFor(scope.place).openFile(scope.taskId, artifactId, version, file),
+  );
+  return (query) => server.viewerUrl({ a: token, ...query });
+}
+
 export function registerLocalArtifactHandlers(context: IpcContext): void {
   // Registered once per run; `context.mainWindow` is read at send time, so a rebuilt window still hears it.
   // To the main window and every pop-out that hosts task windows (the Agent Monitor's).
@@ -90,14 +104,31 @@ export function registerLocalArtifactHandlers(context: IpcContext): void {
   ipcMain.handle(IPC.ARTIFACTS_URLS, async (_event, taskId: unknown, artifactId: unknown, projectId: unknown): Promise<LocalArtifactUrls> => {
     const scope = scopeOf(context, projectId, taskId);
     const validArtifactId = artifactIdOf(artifactId);
-    const server = await getArtifactServer();
-    // The store is built on each read, so a host that reconnected is reached again.
-    const token = server.register(
+    const viewerUrl = await servedViewerUrl(scope, validArtifactId);
+    return { viewerUrl: viewerUrl({}) };
+  });
+
+  // A card's picture: what the artifact shows now, drawn out of sight once per save.
+  ipcMain.handle(IPC.ARTIFACTS_STILL, async (_event, taskId: unknown, artifactId: unknown, projectId: unknown): Promise<string | null> => {
+    const scope = scopeOf(context, projectId, taskId);
+    const validArtifactId = artifactIdOf(artifactId);
+    const artifact = await recordedArtifact(scope, validArtifactId);
+    return artifactStill(
       serverKey(scope.projectId, scope.taskId, validArtifactId),
-      (version, file) => artifactStoreFor(scope.place).readFile(scope.taskId, validArtifactId, version, file),
-      (version, file) => artifactStoreFor(scope.place).openFile(scope.taskId, validArtifactId, version, file),
+      artifact,
+      () => servedViewerUrl(scope, validArtifactId),
     );
-    return { viewerUrl: server.viewerUrl({ a: token }) };
+  });
+
+  // New canvas: a blank board to sketch on. Nothing is sent until the person
+  // sends what they drew or wrote, and the agent's answer is v2.
+  ipcMain.handle(IPC.ARTIFACTS_NEW_CANVAS, async (_event, taskId: unknown, projectId: unknown): Promise<LocalArtifact> => {
+    const scope = scopeOf(context, projectId, taskId);
+    return withTaskLock(scope.taskId, async () => {
+      const { artifact } = await scope.store.saveVersion({ taskId: scope.taskId, name: BLANK_CANVAS_NAME, files: blankCanvasFiles() });
+      await afterChange(context, scope, artifact.id);
+      return artifact;
+    });
   });
 
   ipcMain.handle(IPC.ARTIFACTS_DELETE_VERSION, async (_event, taskId: unknown, artifactId: unknown, version: unknown, projectId: unknown): Promise<void> => {

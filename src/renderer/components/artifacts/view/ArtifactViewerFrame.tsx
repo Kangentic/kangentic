@@ -11,12 +11,15 @@ import {
   VIEWER_GLOBAL,
   type ArtifactPickedElement,
   type ViewerEvent,
+  type ViewerInsets,
   type ViewerMark,
+  type ViewerMarkPlaces,
   type ViewerPoint,
   type ViewerShowFailure,
   type ViewerShowRequest,
   type ViewerShowResult,
   type ViewerTheme,
+  type ViewerThemeColors,
   type ViewerVersionRef,
   type ViewerViewState,
 } from '../../../../shared/artifacts/artifact-viewer-protocol';
@@ -31,6 +34,12 @@ interface ArtifactViewerFrameProps {
   /** A PDF Original's file, shown by Chromium's PDF viewer while the Original is open. */
   pdf?: string | null;
   theme: ViewerTheme;
+  /** The app theme's name: the canvas takes that theme's own colors. */
+  themeName: string;
+  /** Show the Original, faded, beside the version: v1 is being drawn from it (#1370 [33]). */
+  besideOriginal?: boolean;
+  /** Room the view's floating controls take over the canvas. */
+  insets: ViewerInsets;
   /** Where the canvas opens: the place the user left it, restored flat. Read once per load. */
   initialView?: ViewerViewState | null;
   /** The canvas was panned or zoomed and has come to rest. */
@@ -47,6 +56,12 @@ interface ArtifactViewerFrameProps {
   onStroke?: (board: number, boardTitle: string, points: ViewerPoint[]) => void;
   /** A click on a still board picked this element. */
   onPick?: (board: number, boardTitle: string, element: ArtifactPickedElement) => void;
+  /** A note's mark was clicked. */
+  onMark?: (number: number) => void;
+  /** The canvas began to move; `onPlaces` follows once it rests. */
+  onMoving?: () => void;
+  /** Where the marks are on the canvas now. */
+  onPlaces?: (places: ViewerMarkPlaces) => void;
   /** The mouse's back button was pressed over the canvas. */
   onBack?: () => void;
   /** What the view asks of the canvas: glide to a mark, capture what shows. */
@@ -58,6 +73,14 @@ export interface ArtifactViewerHandle {
   glideTo: (number: number, reduceMotion: boolean) => void;
   /** What the canvas shows now, as a PNG in base64, or null when the capture failed. */
   capture: () => Promise<string | null>;
+  /** Back to 100%. */
+  reset: () => void;
+}
+
+/** The app theme's own colors, read where they are drawn. */
+function themeColors(): ViewerThemeColors {
+  const style = getComputedStyle(document.documentElement);
+  return { background: style.getPropertyValue('--color-surface').trim(), dot: style.getPropertyValue('--color-edge').trim() };
 }
 
 const PNG_DATA_URL_PREFIX = 'data:image/png;base64,';
@@ -70,8 +93,8 @@ const PNG_DATA_URL_PREFIX = 'data:image/png;base64,';
  * A guest cannot post to its embedder, so the poll is the only way back.
  */
 export function ArtifactViewerFrame({
-  projectId, taskId, artifactId, version, revision, pdf, theme, initialView, onView, liveLinkUrl, originalSavedAt, onLiveLinkClosed,
-  marks, onStroke, onPick, onBack, handleRef,
+  projectId, taskId, artifactId, version, revision, pdf, theme, themeName, besideOriginal = false, insets, initialView, onView, liveLinkUrl, originalSavedAt, onLiveLinkClosed,
+  marks, onStroke, onPick, onMark, onMoving, onPlaces, onBack, handleRef,
 }: ArtifactViewerFrameProps) {
   const { t } = useLingui();
   const webviewRef = useRef<WebviewElement | null>(null);
@@ -82,8 +105,8 @@ export function ArtifactViewerFrame({
   useEffect(() => { onViewRef.current = onView; }, [onView]);
   // The newest place the canvas came to rest at, so a reload of the page restores it.
   const lastViewRef = useRef<ViewerViewState | null>(initialView ?? null);
-  // The version the page last showed: a new revision of it keeps the place the canvas is at.
-  const shownVersionRef = useRef<ViewerVersionRef | null>(null);
+  // What the page last showed: a new revision of it keeps the place the canvas is at.
+  const shownKeyRef = useRef<string | null>(null);
   const [viewerUrl, setViewerUrl] = useState<string | null>(null);
   const [failure, setFailure] = useState<{ reason: string; detail: string | null } | null>(null);
   // Bumped on every dom-ready, so a reload of the viewer shows the version again
@@ -103,10 +126,28 @@ export function ArtifactViewerFrame({
   useEffect(() => { onPickRef.current = onPick; }, [onPick]);
   const onBackRef = useRef(onBack);
   useEffect(() => { onBackRef.current = onBack; }, [onBack]);
+  const onMarkRef = useRef(onMark);
+  useEffect(() => { onMarkRef.current = onMark; }, [onMark]);
+  const onMovingRef = useRef(onMoving);
+  useEffect(() => { onMovingRef.current = onMoving; }, [onMoving]);
+  const onPlacesRef = useRef(onPlaces);
+  useEffect(() => { onPlacesRef.current = onPlaces; }, [onPlaces]);
+  const refreshPlaces = useCallback(() => {
+    webviewRef.current?.executeJavaScript<ViewerMarkPlaces>(`window.${VIEWER_GLOBAL}.markPlaces()`).then((places) => {
+      onPlacesRef.current?.(places);
+    }).catch(() => {
+      // report-ok: the viewer reloaded or detached; its next `loaded` asks again
+    });
+  }, []);
   // Bumped on every `loaded`: a show clears the page's marks, so they go again.
   const [loadedGeneration, setLoadedGeneration] = useState(0);
 
   useImperativeHandle(handleRef, () => ({
+    reset: () => {
+      webviewRef.current?.executeJavaScript(`window.${VIEWER_GLOBAL}.reset()`).catch(() => {
+        // report-ok: the viewer reloaded or detached; a new page starts at its own view
+      });
+    },
     glideTo: (number, reduceMotion) => {
       webviewRef.current?.executeJavaScript(`window.${VIEWER_GLOBAL}.glideTo(${JSON.stringify(number)}, ${reduceMotion ? 'true' : 'false'})`).catch(() => {
         // report-ok: the viewer reloaded or detached; a glide is a convenience with nothing to redo
@@ -181,13 +222,16 @@ export function ArtifactViewerFrame({
     const webview = webviewRef.current;
     if (!webview || readyGeneration === 0) return;
     let cancelled = false;
-    const view = pendingViewRef.current ?? (shownVersionRef.current === version ? lastViewRef.current : null);
+    const shownKey = `${version}:${besideOriginal ? 'beside' : ''}`;
+    const view = pendingViewRef.current ?? (shownKeyRef.current === shownKey ? lastViewRef.current : null);
     pendingViewRef.current = null;
-    shownVersionRef.current = version;
+    shownKeyRef.current = shownKey;
     const request: ViewerShowRequest = {
       version,
       ...(revision ? { revision } : {}),
-      labels: { play: t`Play`, live: t`Live`, recommended: t`Recommended` },
+      labels: { play: t`Play`, live: t`Live`, recommended: t`Recommended`, original: t`Original` },
+      insets,
+      ...(besideOriginal ? { beside: 'original' as const } : {}),
       ...(view ? { view } : {}),
       ...(version === 'original' && pdf ? { pdf } : {}),
     };
@@ -202,24 +246,28 @@ export function ArtifactViewerFrame({
     // failureText reads only `t`, which is listed. `drawnOriginalSavedAt` is not
     // read: a new copy of the Original is a reason to draw it again.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- failureText is rebuilt each render from t
-  }, [readyGeneration, version, revision, pdf, t, drawnOriginalSavedAt]);
+  }, [readyGeneration, version, revision, pdf, t, drawnOriginalSavedAt, besideOriginal, insets]);
 
   useEffect(() => {
     const webview = webviewRef.current;
     if (!webview || readyGeneration === 0) return;
-    webview.executeJavaScript(`window.${VIEWER_GLOBAL}.setTheme(${JSON.stringify(theme)})`).catch(() => {
-      // report-ok: the webview detached; the next load reads the theme from its query.
+    // A frame later: the theme's class lands on the document after this effect runs.
+    const frame = requestAnimationFrame(() => {
+      webview.executeJavaScript(`window.${VIEWER_GLOBAL}.setTheme(${JSON.stringify(theme)}, ${JSON.stringify(themeColors())})`).catch(() => {
+        // report-ok: the webview detached; the next load reads the theme from its query.
+      });
     });
-  }, [readyGeneration, theme]);
+    return () => cancelAnimationFrame(frame);
+  }, [readyGeneration, theme, themeName]);
 
   // The marks, after each load of a version and on every change.
   useEffect(() => {
     const webview = webviewRef.current;
     if (!webview || readyGeneration === 0) return;
-    webview.executeJavaScript(`window.${VIEWER_GLOBAL}.setMarks(${JSON.stringify(marks ?? [])})`).catch(() => {
+    webview.executeJavaScript(`window.${VIEWER_GLOBAL}.setMarks(${JSON.stringify(marks ?? [])})`).then(refreshPlaces).catch(() => {
       // report-ok: the webview detached; the next load's `loaded` sends the marks again.
     });
-  }, [readyGeneration, loadedGeneration, marks]);
+  }, [readyGeneration, loadedGeneration, marks, refreshPlaces]);
 
   // The viewer's events. One loop per load of the page; it ends when the page
   // goes or this frame unmounts. `next()` answers within about 20 seconds.
@@ -235,6 +283,8 @@ export function ArtifactViewerFrame({
         setLoadedGeneration((generation) => generation + 1);
       } else if (event.type === 'live') setLiveBoard(event.board);
       else if (event.type === 'back') onBackRef.current?.();
+      else if (event.type === 'moving') onMovingRef.current?.();
+      else if (event.type === 'mark') onMarkRef.current?.(event.number);
       else if (event.type === 'stroke') onStrokeRef.current?.(event.board, event.boardTitle, event.points);
       else if (event.type === 'pick') {
         const { board, boardTitle } = event;
@@ -248,6 +298,7 @@ export function ArtifactViewerFrame({
         const view = { x: event.x, y: event.y, zoom: event.zoom };
         lastViewRef.current = view;
         onViewRef.current?.(view);
+        refreshPlaces();
       }
     };
     const poll = async () => {
@@ -266,7 +317,7 @@ export function ArtifactViewerFrame({
     void poll();
     return () => { stopped = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- failureText is rebuilt each render from t; the loop lives for one load
-  }, [readyGeneration]);
+  }, [readyGeneration, refreshPlaces]);
 
   return (
     <div className="relative flex-1 min-h-0" data-testid="artifact-viewer-frame">
@@ -292,7 +343,7 @@ export function ArtifactViewerFrame({
       )}
       {failure && (
         <div
-          className="absolute inset-x-0 top-0 flex items-start gap-2 border-b border-edge bg-surface-raised px-4 py-2 text-xs"
+          className="absolute inset-x-3 top-14 flex items-start gap-2 rounded-lg border border-edge bg-surface-raised px-4 py-2 text-xs shadow-lg"
           role="alert"
           data-testid="artifact-viewer-failure"
         >

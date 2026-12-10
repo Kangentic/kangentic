@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type SyntheticEvent } from 'react';
-import { ChevronDown, ExternalLink, Trash2 } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
+import { Check, ChevronDown, ExternalLink, Trash2 } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { usePopoverPosition } from '../../../hooks/usePopoverPosition';
 import { OverlayPopover } from '../../OverlayPopover';
@@ -14,7 +14,8 @@ import { MODIFIED_CLICK_COMBO } from '../../../utils/link-open';
 import type { LocalArtifact } from '../../../../shared/types';
 import type { ViewerVersionRef } from '../../../../shared/artifacts/artifact-viewer-protocol';
 import { versionsBefore } from '../../../../shared/artifacts/local-artifacts';
-import { versionsNewestFirst } from './artifacts-view-model';
+import { ArtifactSourceIcon } from './ArtifactCard';
+import { versionsBytes, versionsNewestFirst } from './artifacts-view-model';
 
 /** A delete the menu asks the view to confirm. */
 export type ArtifactDeleteRequest =
@@ -153,7 +154,7 @@ export function ArtifactVersionMenu({ artifact, shown, onPick, onDelete, confirm
                   >
                     <span className={`w-10 flex-shrink-0 font-mono ${current ? 'font-semibold' : ''}`}>{versionLabel(versionNumber)}</span>
                     <span className="min-w-0 flex-1 truncate text-fg-muted">{formatTimeAgo(version.savedAt)}</span>
-                    <span className="flex-shrink-0 text-fg-faint">{formatBytes(version.bytes)}</span>
+                    {current && <Check size={12} className="flex-shrink-0 self-center text-accent" aria-hidden="true" />}
                   </button>
                   <Tooltip label={t`Delete v${versionNumber}`}>
                     <button
@@ -179,8 +180,12 @@ export function ArtifactVersionMenu({ artifact, shown, onPick, onDelete, confirm
               className={`${ROW_CLASS} border-t border-edge ${shown === 'original' ? 'text-fg' : 'text-fg-tertiary'}`}
               data-testid="artifact-version-original"
             >
-              <span className="min-w-0 flex-1 truncate"><Trans>Original</Trans></span>
-              <span className="flex-shrink-0 text-fg-faint">{formatBytes(artifact.original.bytes)}</span>
+              <span className="flex min-w-0 flex-1 items-center gap-2">
+                <ArtifactSourceIcon url={artifact.original.url ?? null} size={12} />
+                <span className="flex-shrink-0"><Trans>Original</Trans></span>
+                <span className="min-w-0 truncate text-fg-muted">{originalSource(artifact)}</span>
+              </span>
+              {shown === 'original' && <Check size={12} className="flex-shrink-0 self-center text-accent" aria-hidden="true" />}
             </button>
           )}
           {older.length > 0 && (
@@ -193,7 +198,8 @@ export function ArtifactVersionMenu({ artifact, shown, onPick, onDelete, confirm
                 data-testid="artifact-delete-previous"
               >
                 <Trash2 size={12} aria-hidden="true" />
-                <Trans>Delete previous versions</Trans>
+                <span className="min-w-0 flex-1 truncate"><Trans>Delete previous versions</Trans></span>
+                <span className="flex-shrink-0">{formatBytes(versionsBytes(older))}</span>
               </button>
             </div>
           )}
@@ -203,8 +209,23 @@ export function ArtifactVersionMenu({ artifact, shown, onPick, onDelete, confirm
   );
 }
 
+/** Where the Original came from: its site's name, or its file's. */
+function originalSource(artifact: LocalArtifact): string {
+  const original = artifact.original;
+  if (!original) return '';
+  if (!original.url) return original.file ?? '';
+  try {
+    return new URL(original.url).hostname.replace(/^www\./, '');
+  } catch {
+    // report-ok: an address saved before the check existed names no site, and the row reads Original
+    return '';
+  }
+}
+
 interface ArtifactNameMenuProps {
   name: string;
+  /** Where the artifact came from, before its name. */
+  icon: ReactNode;
   onOpenInBrowser: () => void;
   onDelete: () => void;
   /** The delete this menu asked for is being confirmed: stay open, under the dialog. */
@@ -217,7 +238,7 @@ interface ArtifactNameMenuProps {
  * whole artifact. The view confirms the delete, and the menu waits behind
  * that dialog the way the version menu does.
  */
-export function ArtifactNameMenu({ name, onOpenInBrowser, onDelete, confirming }: ArtifactNameMenuProps) {
+export function ArtifactNameMenu({ name, icon, onOpenInBrowser, onDelete, confirming }: ArtifactNameMenuProps) {
   const [open, setOpen] = useState(false);
   const anchorRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -261,11 +282,12 @@ export function ArtifactNameMenu({ name, onOpenInBrowser, onDelete, confirming }
         }}
         aria-haspopup="menu"
         aria-expanded={open}
-        className={`flex min-w-0 items-center gap-1 rounded px-1.5 py-1 text-xs font-medium transition-colors ${
+        className={`flex min-w-0 items-center gap-1.5 rounded px-1.5 py-1 text-xs font-medium transition-colors ${
           open ? 'bg-surface-hover text-fg' : 'text-fg hover:bg-surface-hover/50'
         }`}
         data-testid="artifacts-view-name"
       >
+        <span className="flex flex-shrink-0 text-fg-muted">{icon}</span>
         <span className="min-w-0 truncate">{name}</span>
         <ChevronDown size={12} className="flex-shrink-0 text-fg-faint" aria-hidden="true" />
       </button>

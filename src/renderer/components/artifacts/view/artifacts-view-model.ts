@@ -50,3 +50,39 @@ export function versionsBytes(versions: readonly LocalArtifactVersion[]): number
 export function pairLinksWithLocalCopies(links: readonly string[], local: readonly LocalArtifact[]): LinkCopies<LocalArtifact> {
   return pairLinksWithCopies(links, local, (artifact) => artifact.original?.url);
 }
+
+/** What an overview card says its artifact is, as a fact the card turns into words. */
+export type ArtifactCardKind =
+  | { type: 'version'; version: number }
+  | { type: 'original' | 'image' | 'video' | 'audio' | 'text' }
+  /** A product's name or a file's extension, the same in every language. */
+  | { type: 'named'; name: string };
+
+/** The product that makes a document, by its file's extension. */
+const DOCUMENT_PRODUCTS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/^xls/, 'Excel'],
+  [/^doc/, 'Word'],
+  [/^ppt/, 'PowerPoint'],
+];
+
+/** The newest version, or before any version what was brought in. */
+export function artifactCardKind(artifact: LocalArtifact): ArtifactCardKind {
+  const version = latestVersion(artifact);
+  if (version !== null) return { type: 'version', version };
+  const original = artifact.original;
+  if (!original) return { type: 'original' };
+  const extension = original.file?.includes('.') ? original.file.split('.').pop()?.toLowerCase() ?? '' : '';
+  switch (original.kind) {
+    case 'pdf': return { type: 'named', name: 'PDF' };
+    case 'image':
+    case 'video':
+    case 'audio': return { type: original.kind };
+    case 'text': return /^(md|markdown)$/.test(extension) ? { type: 'named', name: 'Markdown' } : { type: 'text' };
+    case 'document': {
+      const product = DOCUMENT_PRODUCTS.find(([pattern]) => pattern.test(extension));
+      return { type: 'named', name: product ? product[1] : `.${extension}` };
+    }
+    case 'file': return extension ? { type: 'named', name: `.${extension}` } : { type: 'original' };
+    default: return { type: 'original' };
+  }
+}

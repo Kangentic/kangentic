@@ -1,37 +1,39 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, type ChangeEvent, type KeyboardEvent } from 'react';
 import { ArrowUp, LoaderCircle, X } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
 import { Tooltip } from '../../Tooltip';
 import { fitTextarea } from '../../dialogs/task-detail/changes/LineCommentField';
 import type { ViewerVersionRef } from '../../../../shared/artifacts/artifact-viewer-protocol';
-import { addNote, canAddNote, canSend, clearPending, removeNote, type ArtifactNotesDraft } from './artifact-notes-model';
+import type { ArtifactViewNote } from './artifact-notes-model';
 
 interface ArtifactNotesPanelProps {
   /** The open artifact's name, which the field's placeholder names. */
   artifactName: string;
   /** The Design agent's name when notes go to its session, else null for the task's own agent. */
   designAgentName: string | null;
-  draft: ArtifactNotesDraft;
-  onDraft: (draft: ArtifactNotesDraft) => void;
-  /** The version on screen, which a new note is written on. */
+  notes: readonly ArtifactViewNote[];
+  /** The version on screen. */
   shown: ViewerVersionRef;
+  text: string;
+  onText: (text: string) => void;
+  sending: boolean;
+  /** Whether Send has anything to carry. */
+  sendable: boolean;
+  onRemove: (noteId: string) => void;
   /** Move the canvas to a note's mark. */
   onGlide: (number: number) => void;
-  /** Send every note. Resolves true when they went (sent or held), false to keep them. */
-  onSend: (draft: ArtifactNotesDraft) => Promise<boolean>;
+  /** Send every note, and the typed text with them. */
+  onSend: () => void;
 }
 
 /**
- * The notes on one artifact, docked on the message field (#1370 [6], [28]).
- * Enter turns the text into the next note, taking the mark made since the last
- * one. Ctrl+Enter, or Send, sends every note at once, the typed text as the
- * last. Four rows show, then the list scrolls, newest at the bottom. A row's
- * click moves the canvas to its mark.
+ * The message field over the canvas, with the notes waiting to go on top of it
+ * (#1370 [6], [28]). Enter, Ctrl+Enter, or the button sends them all at once.
+ * Four rows show, then the list scrolls, newest at the bottom. A row's click
+ * moves the canvas to its mark.
  */
-export function ArtifactNotesPanel({ artifactName, designAgentName, draft, onDraft, shown, onGlide, onSend }: ArtifactNotesPanelProps) {
+export function ArtifactNotesPanel({ artifactName, designAgentName, notes, shown, text, onText, sending, sendable, onRemove, onGlide, onSend }: ArtifactNotesPanelProps) {
   const { t } = useLingui();
-  const [text, setText] = useState('');
-  const [sending, setSending] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const listRef = useRef<HTMLOListElement | null>(null);
 
@@ -41,65 +43,32 @@ export function ArtifactNotesPanel({ artifactName, designAgentName, draft, onDra
   }, [text]);
 
   // A new note scrolls into view at the bottom of the list.
-  const noteCount = draft.notes.length;
+  const noteCount = notes.length;
   useEffect(() => {
     const list = listRef.current;
     if (list) list.scrollTop = list.scrollHeight;
   }, [noteCount]);
 
-  // A mark just made takes the keyboard, so the note can be typed at once.
-  const pendingMark = draft.pending;
-  useEffect(() => {
-    if (pendingMark) textareaRef.current?.focus();
-  }, [pendingMark]);
-
-  const add = () => {
-    if (!canAddNote(draft, text)) return;
-    onDraft(addNote(draft, text, shown, crypto.randomUUID()));
-    setText('');
-  };
-
-  const send = () => {
-    if (sending || !canSend(draft, text)) return;
-    const complete = canAddNote(draft, text) ? addNote(draft, text, shown, crypto.randomUUID()) : draft;
-    setSending(true);
-    void onSend(complete).then((went) => {
-      setSending(false);
-      if (went) setText('');
-    });
-  };
-
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.nativeEvent.isComposing) return;
-    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
-      event.preventDefault();
-      send();
-      return;
-    }
-    if (event.key === 'Enter' && !event.shiftKey) {
-      event.preventDefault();
-      add();
-      return;
-    }
-    if (event.key === 'Escape' && draft.pending) {
-      // The waiting mark's own Escape: it drops the mark and not the task window.
-      event.preventDefault();
-      event.stopPropagation();
-      onDraft(clearPending(draft));
-    }
+    if (event.key !== 'Enter' || event.shiftKey) return;
+    event.preventDefault();
+    onSend();
   };
 
-  const sendable = canSend(draft, text) && !sending;
+  const placeholder = noteCount > 0
+    ? t`Add a message, or just send the notes`
+    : designAgentName ? t`Message ${designAgentName} about ${artifactName}` : t`Message the agent about ${artifactName}`;
   return (
-    <div className="flex-shrink-0 border-t border-edge bg-surface px-3 pb-3 pt-2" data-testid="artifact-notes">
+    <div className="pointer-events-auto min-w-0 rounded-[20px] border border-edge-input bg-surface-raised shadow-lg" data-testid="artifact-notes">
       {noteCount > 0 && (
         <ol
           ref={listRef}
-          className="mb-2 max-h-[120px] overflow-y-auto [scrollbar-width:thin]"
+          className="max-h-[128px] overflow-y-auto border-b border-edge px-2 py-1 [scrollbar-width:thin]"
           aria-label={t`Notes`}
           data-testid="artifact-notes-list"
         >
-          {draft.notes.map((note, index) => {
+          {notes.map((note, index) => {
             const number = index + 1;
             const otherVersion = note.version !== shown;
             const noteVersion = note.version;
@@ -132,7 +101,7 @@ export function ArtifactNotesPanel({ artifactName, designAgentName, draft, onDra
                 <Tooltip label={t`Remove note`}>
                   <button
                     type="button"
-                    onClick={() => onDraft(removeNote(draft, note.id))}
+                    onClick={() => onRemove(note.id)}
                     aria-label={t`Remove note ${number}`}
                     className="rounded p-1 text-fg-faint transition-colors hover:bg-surface-hover hover:text-fg-tertiary"
                     data-testid="artifact-note-remove"
@@ -145,31 +114,22 @@ export function ArtifactNotesPanel({ artifactName, designAgentName, draft, onDra
           })}
         </ol>
       )}
-      <div className="flex items-end gap-1.5 rounded-[19px] border border-edge-input bg-surface-raised py-[5px] pl-3.5 pr-[5px]">
-        {draft.pending && (
-          <span
-            className="mb-[4px] flex h-[18px] w-[18px] flex-shrink-0 items-center justify-center rounded-full bg-accent-emphasis/60 text-[11px] font-bold text-accent-on"
-            aria-hidden="true"
-            data-testid="artifact-notes-pending"
-          >
-            {noteCount + 1}
-          </span>
-        )}
+      <div className="flex items-end gap-1.5 py-[5px] pl-3.5 pr-[5px]">
         <textarea
           ref={textareaRef}
           rows={1}
           value={text}
-          onChange={(event: ChangeEvent<HTMLTextAreaElement>) => setText(event.target.value)}
+          onChange={(event: ChangeEvent<HTMLTextAreaElement>) => onText(event.target.value)}
           onKeyDown={handleKeyDown}
-          placeholder={designAgentName ? t`Message ${designAgentName} about ${artifactName}` : t`Message the agent about ${artifactName}`}
-          aria-label={t`Note on ${artifactName}`}
+          placeholder={placeholder}
+          aria-label={t`Message about ${artifactName}`}
           data-testid="artifact-notes-input"
-          className="min-w-0 flex-1 resize-none bg-transparent py-[3px] text-xs leading-5 text-fg placeholder:text-fg-faint outline-none"
+          className="max-h-[160px] min-w-0 flex-1 resize-none bg-transparent py-[3px] text-xs leading-5 text-fg placeholder:text-fg-faint outline-none"
         />
-        <Tooltip label={t`Send every note`} keys="artifacts.sendNotes">
+        <Tooltip label={t`Send all`} keys="artifacts.sendNotes">
           <button
             type="button"
-            onClick={send}
+            onClick={onSend}
             disabled={!sendable}
             aria-label={t`Send notes to the agent`}
             data-testid="artifact-notes-send"

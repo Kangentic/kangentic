@@ -11,7 +11,7 @@ import type { ArtifactNoteInput, LocalArtifact } from '../../src/shared/types';
 vi.mock('../../src/main/browser/browser-lane-manager', () => ({ withSnapshotPage: vi.fn(), DEFAULT_LANE_WIDTH: 1280 }));
 const { parseCanvasManifest } = await import('../../src/shared/artifacts/canvas-manifest');
 
-const { buildEditMessage, buildNewCanvasMessage, buildNotesMessage, formatNote } = await import('../../src/main/artifacts/local/artifact-messages');
+const { buildEditMessage, buildNotesMessage, formatNote } = await import('../../src/main/artifacts/local/artifact-messages');
 const { checkedNotes } = await import('../../src/main/artifacts/local/artifact-delivery');
 const { FIGMA_PICTURE_FILE, figmaOriginal, linkKind, originalFromFile } = await import('../../src/main/artifacts/local/artifact-originals');
 
@@ -81,15 +81,6 @@ describe('buildEditMessage', () => {
     const message = buildEditMessage(artifact({ original: { kind: 'image', bytes: 1, savedAt: '' } }), [note()], 'c.png');
     expect(message).toContain('Once it matches, make these changes too:');
     expect(message).toContain('1. Make the header blue');
-  });
-});
-
-describe('buildNewCanvasMessage', () => {
-  it('asks for a canvas saved to the task, never published', () => {
-    const message = buildNewCanvasMessage('task-9');
-    expect(message).toContain('taskId "task-9"');
-    expect(message).toContain('canvas.json');
-    expect(message).toContain('Do not publish it');
   });
 });
 

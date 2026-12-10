@@ -1,0 +1,80 @@
+/**
+ * The picture an Artifacts card shows (#1370): what the artifact looks like now,
+ * drawn once per save in a page nobody sees and kept in memory. Nothing is
+ * written to disk, so a remote project's pictures need nothing on its host.
+ */
+import { withArtifactStillPage } from '../../browser/browser-lane-manager';
+import { latestVersion, versionRevision } from '../../../shared/artifacts/local-artifacts';
+import type { LocalArtifact } from '../../../shared/types';
+
+/** Wide enough that a page lays out as it does on a desktop. */
+const PAGE_WIDTH = 1280;
+const PAGE_HEIGHT = 700;
+/** Twice the widest card, so a picture stays sharp on a high-density screen. */
+const STILL_WIDTH = 524;
+const STILL_JPEG_QUALITY = 82;
+/** How long a page may take to say its boards are drawn. */
+const READY_TIMEOUT_MS = 12_000;
+const READY_POLL_MS = 150;
+const MAX_KEPT_STILLS = 120;
+
+/** Oldest first: a Map keeps the order its keys were set in. */
+const keptStills = new Map<string, string>();
+const stillsInFlight = new Map<string, Promise<string | null>>();
+
+/** What a picture is of, or null for an artifact with nothing to draw: its card keeps an icon. */
+function drawnVersion(artifact: LocalArtifact): { query: Record<string, string>; savedAt: string } | null {
+  const latest = latestVersion(artifact);
+  if (latest !== null) {
+    const savedAt = artifact.versions.find((version) => version.number === latest)?.savedAt ?? '';
+    const revision = versionRevision(savedAt);
+    return { query: { v: String(latest), ...(revision ? { r: revision } : {}) }, savedAt };
+  }
+  const original = artifact.original;
+  // Chromium's PDF viewer draws its own chrome, and audio and a plain file have no picture.
+  if (!original || original.kind === 'pdf' || original.kind === 'audio' || original.kind === 'file') return null;
+  return { query: { v: 'original' }, savedAt: original.savedAt };
+}
+
+async function draw(url: string): Promise<string | null> {
+  return withArtifactStillPage({ url, width: PAGE_WIDTH, height: PAGE_HEIGHT }, async (guest) => {
+    const deadline = Date.now() + READY_TIMEOUT_MS;
+    for (;;) {
+      const state: unknown = await guest.executeJavaScript('document.documentElement.dataset.still ?? ""');
+      if (state === 'ready') break;
+      if (state === 'failed' || Date.now() > deadline) return null;
+      await new Promise((resolve) => setTimeout(resolve, READY_POLL_MS));
+    }
+    const image = await guest.capturePage();
+    if (image.isEmpty()) return null;
+    const still = image.resize({ width: STILL_WIDTH, quality: 'good' });
+    return `data:image/jpeg;base64,${still.toJPEG(STILL_JPEG_QUALITY).toString('base64')}`;
+  });
+}
+
+/** The artifact's picture as a data URL, from memory when this save was drawn before. */
+export async function artifactStill(
+  artifactKey: string,
+  artifact: LocalArtifact,
+  viewerUrl: () => Promise<(query: Record<string, string>) => string>,
+): Promise<string | null> {
+  const drawn = drawnVersion(artifact);
+  if (!drawn) return null;
+  const key = `${artifactKey}:${drawn.query.v}:${drawn.savedAt}`;
+  const kept = keptStills.get(key);
+  if (kept) return kept;
+  const running = stillsInFlight.get(key);
+  if (running) return running;
+  const work = (async () => {
+    const urlFor = await viewerUrl();
+    const still = await draw(urlFor({ ...drawn.query, still: '1' }));
+    if (still) {
+      keptStills.set(key, still);
+      const oldest = keptStills.keys().next();
+      if (keptStills.size > MAX_KEPT_STILLS && !oldest.done) keptStills.delete(oldest.value);
+    }
+    return still;
+  })().finally(() => stillsInFlight.delete(key));
+  stillsInFlight.set(key, work);
+  return work;
+}

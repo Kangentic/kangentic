@@ -1,5 +1,6 @@
 :root {
   --viewer-background: #18181b;
+  --viewer-dot: #3f3f46;
   --viewer-foreground: #e4e4e7;
   --viewer-muted: #a1a1aa;
   --viewer-border: #3f3f46;
@@ -10,6 +11,7 @@
 
 :root[data-theme='light'] {
   --viewer-background: #f4f4f5;
+  --viewer-dot: #d4d4d8;
   --viewer-foreground: #18181b;
   --viewer-muted: #52525b;
   --viewer-border: #d4d4d8;
@@ -36,6 +38,19 @@ body {
   cursor: default;
   touch-action: none;
   user-select: none;
+  background-image: radial-gradient(circle, var(--viewer-dot) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+/* A card's picture is its page and nothing else. */
+:root[data-still] .board-frame {
+  border: 0;
+  border-radius: 0;
+}
+
+:root[data-still] .layer,
+:root[data-still] .canvas {
+  background: #ffffff;
 }
 
 .canvas[data-panning='ready'] {
@@ -177,6 +192,16 @@ body {
   display: none;
 }
 
+/* The Original beside a version being drawn: what it is drawn from, out of the way. */
+.board-beside {
+  opacity: 0.45;
+}
+
+.board-beside-shield {
+  position: absolute;
+  inset: 0;
+}
+
 .board-marks {
   position: absolute;
   inset: 0;
@@ -230,6 +255,11 @@ body {
 
 .mark-badge[data-pending='true'] {
   opacity: 0.6;
+}
+
+.mark-badge:not([data-pending]) {
+  pointer-events: auto;
+  cursor: pointer;
 }
 
 /* A thin ring leaves the badge while it pops, in one 300 ms beat (#1370 [31]). */

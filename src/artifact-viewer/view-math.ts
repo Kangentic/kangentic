@@ -5,10 +5,13 @@
  * (tests/unit/artifact-viewer-math.test.ts).
  */
 
-import type { ViewerViewState } from '../shared/artifacts/artifact-viewer-protocol';
+import type { ViewerInsets, ViewerViewState } from '../shared/artifacts/artifact-viewer-protocol';
 
 /** The view the protocol's `getView` and `setView` carry, one type on both sides. */
 export type ViewState = ViewerViewState;
+
+/** No floating controls over the page, as in the default browser. */
+export const NO_INSETS: ViewerInsets = { top: 0, bottom: 0 };
 
 export const MIN_ZOOM = 0.1;
 export const MAX_ZOOM = 4;
@@ -68,16 +71,18 @@ function clampAxis(offset: number, contentSize: number, viewportSize: number, pa
  * The view moved no further than the boards reach. `contentWidth` and
  * `contentHeight` are the boards and their padding at 100%. Along an axis the
  * boards fit, they hold still where the canvas opens them: centered across, at
- * the top. A view or content with no size yet is left where it is.
+ * the top. `insets` is the room the view's floating controls take, which the
+ * boards open and stop clear of. A view or content with no size yet is left
+ * where it is.
  */
-export function clampPan(view: ViewState, contentWidth: number, contentHeight: number, viewportWidth: number, viewportHeight: number): ViewState {
+export function clampPan(view: ViewState, contentWidth: number, contentHeight: number, viewportWidth: number, viewportHeight: number, insets: ViewerInsets = NO_INSETS): ViewState {
   if (contentWidth <= 0 || contentHeight <= 0 || viewportWidth <= 0 || viewportHeight <= 0) return view;
   const scaledWidth = contentWidth * view.zoom;
   const scaledHeight = contentHeight * view.zoom;
   const padding = CANVAS_PADDING * view.zoom;
   return {
     x: clampAxis(view.x, scaledWidth, viewportWidth, padding, Math.round((viewportWidth - scaledWidth) / 2)),
-    y: clampAxis(view.y, scaledHeight, viewportHeight, padding, 0),
+    y: insets.top + clampAxis(view.y - insets.top, scaledHeight, viewportHeight - insets.top - insets.bottom, padding, 0),
     zoom: view.zoom,
   };
 }
@@ -96,10 +101,10 @@ export function columnWidth(boardWidths: readonly number[]): number {
  * The view a canvas opens at, and Reset returns to: 100%, the column centered
  * when it fits, its left edge just inside the viewport when it does not.
  */
-export function initialView(boardWidths: readonly number[], viewportWidth: number): ViewState {
+export function initialView(boardWidths: readonly number[], viewportWidth: number, top = 0): ViewState {
   const width = columnWidth(boardWidths) + CANVAS_PADDING * 2;
   const x = width <= viewportWidth ? Math.round((viewportWidth - width) / 2) : 0;
-  return { x, y: 0, zoom: 1 };
+  return { x, y: top, zoom: 1 };
 }
 
 /** Each board's top, in canvas pixels, from the heights its frames have. */

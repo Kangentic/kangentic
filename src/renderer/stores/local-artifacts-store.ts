@@ -1,6 +1,7 @@
 import { create, type StateCreator } from 'zustand';
 import { refreshPinnedStore } from './hmr-store-pin';
 import { reportRendererFailure } from '../utils/renderer-failure';
+import { latestVersion } from '../../shared/artifacts/local-artifacts';
 import type { ArtifactImportFileInput, ArtifactSendInput, ArtifactSendResult, LocalArtifact, LocalArtifactsChangedEvent } from '../../shared/types';
 
 /**
@@ -45,7 +46,13 @@ interface LocalArtifactsStore {
    * ended at that session's turn end (`endBuilding`).
    */
   building: Record<string, ArtifactBuilding>;
-  /** Send notes, an Edit, or a New canvas ask. Rejects to its caller, which shows why. */
+  /** A blank canvas at v1, in this store's list once it answers. Rejects to its caller, which shows why. */
+  newCanvas: (projectId: string, taskId: string) => Promise<LocalArtifact>;
+  /** Each card's picture, by `artifactStillKey`. */
+  stills: Record<string, ArtifactStill>;
+  /** Draw a card's picture unless this save's is here. One that cannot be drawn leaves the card its icon. */
+  loadStill: (projectId: string, artifact: LocalArtifact) => Promise<void>;
+  /** Send notes or an Edit. Rejects to its caller, which shows why. */
   send: (projectId: string, taskId: string, input: ArtifactSendInput) => Promise<ArtifactSendResult>;
   endBuilding: (projectId: string, taskId: string) => void;
   /**
@@ -71,9 +78,16 @@ interface LocalArtifactsStore {
   retakeAgain: Record<string, true>;
 }
 
+export interface ArtifactStill {
+  /** The save it was drawn from. */
+  savedAt: string;
+  /** Null when there is nothing to draw, or it could not be. */
+  dataUrl: string | null;
+}
+
 export interface ArtifactBuilding {
   sessionId: string;
-  artifactId: string | null;
+  artifactId: string;
   /** The newest version when the send went, so the view knows whether the turn saved one. */
   latestAtSend: number | null;
   startedAt: number;
@@ -98,6 +112,20 @@ export class ArtifactImportCanceled extends Error {
 
 export function localArtifactsKey(projectId: string, taskId: string): string {
   return `${projectId}:${taskId}`;
+}
+
+/** Where the store keeps an artifact's card picture. */
+export function artifactStillKey(projectId: string, artifact: Pick<LocalArtifact, 'id' | 'taskId'>): string {
+  return `${localArtifactsKey(projectId, artifact.taskId)}:${artifact.id}`;
+}
+
+/** The save a card shows, so a picture of it is drawn once. */
+function shownSave(artifact: LocalArtifact): string {
+  const latest = latestVersion(artifact);
+  const savedAt = latest === null
+    ? artifact.original?.savedAt
+    : artifact.versions.find((version) => version.number === latest)?.savedAt;
+  return `${latest ?? 'original'}:${savedAt ?? ''}`;
 }
 
 /** Newest change first, so the overview leads with what an agent touched last. */
@@ -175,11 +203,32 @@ const localArtifactsStoreInitializer: StateCreator<LocalArtifactsStore> = (set, 
     await window.electronAPI.localArtifacts.delete(taskId, artifactId, projectId);
   },
 
+  newCanvas: async (projectId, taskId) => {
+    const artifact = await window.electronAPI.localArtifacts.newCanvas(taskId, projectId);
+    await get().fetchTask(projectId, taskId);
+    return artifact;
+  },
+
+  stills: {},
+
+  loadStill: async (projectId, artifact) => {
+    const key = artifactStillKey(projectId, artifact);
+    const savedAt = shownSave(artifact);
+    if (get().stills[key]?.savedAt === savedAt) return;
+    let dataUrl: string | null = null;
+    try {
+      dataUrl = await window.electronAPI.localArtifacts.still(artifact.taskId, artifact.id, projectId);
+    } catch {
+      // report-ok: main's IPC wrap reports a handler's rejection; the card keeps its icon.
+    }
+    set((state) => ({ stills: { ...state.stills, [key]: { savedAt, dataUrl } } }));
+  },
+
   building: {},
 
   send: async (projectId, taskId, input) => {
     const key = localArtifactsKey(projectId, taskId);
-    const artifact = input.artifactId ? get().byKey[key]?.artifacts?.find((entry) => entry.id === input.artifactId) ?? null : null;
+    const artifact = get().byKey[key]?.artifacts?.find((entry) => entry.id === input.artifactId) ?? null;
     const latestAtSend = artifact ? (artifact.versions[artifact.versions.length - 1]?.number ?? null) : null;
     const result = await window.electronAPI.localArtifacts.send(taskId, input, projectId);
     if (result.outcome === 'sent' && result.sessionId) {
@@ -282,8 +331,8 @@ const localArtifactsStoreInitializer: StateCreator<LocalArtifactsStore> = (set, 
 const createLocalArtifactsStore = () => create<LocalArtifactsStore>(localArtifactsStoreInitializer);
 
 // HMR instance pinning (Pattern E, see .claude/rules/hmr-patterns.md): this
-// module's only runtime export besides the hook is a pure key helper, so it is
-// not a React Fast Refresh boundary. Pin the instance so an open Artifacts view
+// module's other runtime exports are pure key helpers, so it is not a React
+// Fast Refresh boundary. Pin the instance so an open Artifacts view
 // and the push subscription in App.tsx never hold two different stores.
 // @ts-expect-error -- Vite handles import.meta.hot; tsc's "module": "commonjs" doesn't support it
 const preservedLocalArtifactsStore: ReturnType<typeof createLocalArtifactsStore> | undefined = import.meta.hot?.data?.localArtifactsStore;

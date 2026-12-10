@@ -10,6 +10,7 @@ import {
   pickElement,
   readNotesDraft,
   removeNote,
+  updateNote,
   viewerMarks,
   type ArtifactNotesDraft,
 } from '../../src/renderer/components/artifacts/view/artifact-notes-model';
@@ -23,7 +24,7 @@ describe('artifact notes model', () => {
     let draft = pickElement(EMPTY_NOTES_DRAFT, 0, 'Pricing', button);
     draft = addNote(draft, '  Make this green  ', 2, 'a');
     expect(draft.pending).toBeNull();
-    expect(draft.notes).toEqual([{ id: 'a', text: 'Make this green', version: 2, mark: { board: 0, boardTitle: 'Pricing', rect: button.rect, selector: 'button.primary', elementText: 'Buy now' } }]);
+    expect(draft.notes).toEqual([{ id: 'a', text: 'Make this green', version: 2, mark: { board: 0, boardTitle: 'Pricing', picks: [{ rect: button.rect, selector: 'button.primary', elementText: 'Buy now' }] } }]);
   });
 
   it('adds a note with no mark when nothing waits, and none for blank text', () => {
@@ -40,10 +41,22 @@ describe('artifact notes model', () => {
     expect(draft.pending).toEqual({ board: 1, boardTitle: 'B', strokes: [[{ x: 2, y: 2 }]] });
   });
 
-  it('lets a pick replace a waiting drawing', () => {
-    const draft = pickElement(addStroke(EMPTY_NOTES_DRAFT, 0, 'A', [{ x: 1, y: 1 }]), 0, 'A', button);
-    expect(draft.pending?.strokes).toBeUndefined();
-    expect(draft.pending?.selector).toBe('button.primary');
+  it('joins every mark on one board into the note being written, each element once', () => {
+    const heading = { selector: 'h1', text: '', rect: { x: 0, y: 0, width: 40, height: 10 } };
+    let draft = pickElement(addStroke(EMPTY_NOTES_DRAFT, 0, 'A', [{ x: 1, y: 1 }]), 0, 'A', button);
+    draft = pickElement(pickElement(draft, 0, 'A', heading), 0, 'A', button);
+    expect(draft.pending?.strokes).toHaveLength(1);
+    expect(draft.pending?.picks?.map((pick) => pick.selector)).toEqual(['h1', 'button.primary']);
+    expect(notesToSend(addNote(draft, 'both', 1, 'a'))).toEqual([
+      { number: 1, text: 'both', board: 0, boardTitle: 'A', selector: 'h1, button.primary', elementText: 'Buy now', rect: { x: 0, y: 0, width: 110, height: 50 } },
+    ]);
+    expect(pickElement(draft, 1, 'B', heading).pending).toEqual({ board: 1, boardTitle: 'B', picks: [{ rect: heading.rect, selector: 'h1' }] });
+  });
+
+  it('rewrites a note in place, and leaves it for blank text', () => {
+    const draft = addNote(pickElement(EMPTY_NOTES_DRAFT, 0, 'A', button), 'first', 1, 'a');
+    expect(updateNote(draft, 'a', ' second ').notes).toEqual([{ ...draft.notes[0], text: 'second' }]);
+    expect(updateNote(draft, 'a', '  ')).toBe(draft);
   });
 
   it('stops at the note cap', () => {
@@ -69,7 +82,7 @@ describe('artifact notes model', () => {
     draft = addNote(draft, 'on v2', 2, 'b');
     draft = addStroke(draft, 0, 'A', [{ x: 1, y: 2 }]);
     expect(viewerMarks(draft, 2)).toEqual([
-      { number: 2, board: 0, rect: button.rect },
+      { number: 2, board: 0, rects: [button.rect] },
       { number: 3, board: 0, pending: true, strokes: [[{ x: 1, y: 2 }]] },
     ]);
     expect(notesVersion(draft, 2)).toBe(1);
@@ -90,7 +103,7 @@ describe('artifact notes model', () => {
   it('reads a saved draft back and drops what it cannot read', () => {
     const draft = readNotesDraft({
       notes: [
-        { id: 'a', text: 'kept', version: 'original', mark: { board: 0, boardTitle: 'A', rect: { x: 1, y: 2, width: 3, height: 4 } } },
+        { id: 'a', text: 'kept', version: 'original', mark: { board: 0, boardTitle: 'A', picks: [{ selector: 'h1', rect: { x: 1, y: 2, width: 3, height: 4 } }] } },
         { id: 'b', text: 'bad version', version: 0, mark: null },
         { id: 'c', text: 'mark dropped', version: 2, mark: { board: -1 } },
         'junk',

@@ -3008,6 +3008,28 @@
       deletePreviousVersions: async function (taskId, artifactId, version, projectId) {
         keepLocalArtifactVersions(projectId, taskId, artifactId, version, function (entry) { return entry.number >= version; });
       },
+      newCanvas: async function (taskId, projectId) {
+        var now = new Date().toISOString();
+        var artifact = {
+          id: 'mock-artifact-' + Math.random().toString(36).slice(2, 10),
+          taskId: taskId,
+          name: 'Untitled canvas',
+          kind: 'canvas',
+          original: null,
+          versions: [{ number: 1, savedAt: now, bytes: 400 }],
+          nextVersion: 2,
+          createdAt: now,
+          updatedAt: now,
+        };
+        localArtifactsOf(taskId).push(artifact);
+        announceLocalArtifactChange(projectId, taskId, artifact.id);
+        return JSON.parse(JSON.stringify(artifact));
+      },
+      // A card's picture. A test sets window.__mockArtifactStills = { artifactId: dataUrl }; with none a card keeps its icon.
+      still: async function (_taskId, artifactId, _projectId) {
+        var stills = typeof window !== 'undefined' ? window.__mockArtifactStills : null;
+        return (stills && stills[artifactId]) || null;
+      },
       // No agent runs in a browser, so a send is held for the next one, as main does with none running.
       // Each send is logged on window.__mockArtifactSends, so a spec reads what main would get.
       send: async function (taskId, input, _projectId) {

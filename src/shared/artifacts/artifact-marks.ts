@@ -32,8 +32,18 @@ export function strokesBox(strokes: readonly (readonly ViewerPoint[])[]): Viewer
   return { x: left, y: top, width: right - left, height: bottom - top };
 }
 
-/** The box a mark covers: its element's, or its drawing's. */
-export function markBox(mark: Pick<ViewerMark, 'rect' | 'strokes'>): ViewerRect | null {
-  if (mark.rect) return mark.rect;
-  return mark.strokes ? strokesBox(mark.strokes) : null;
+/** The box around every box, or null for none. */
+export function boxAround(rects: readonly ViewerRect[]): ViewerRect | null {
+  if (rects.length === 0) return null;
+  const left = Math.min(...rects.map((rect) => rect.x));
+  const top = Math.min(...rects.map((rect) => rect.y));
+  const right = Math.max(...rects.map((rect) => rect.x + rect.width));
+  const bottom = Math.max(...rects.map((rect) => rect.y + rect.height));
+  return { x: left, y: top, width: right - left, height: bottom - top };
+}
+
+/** The box a mark covers: around its elements and its drawing. */
+export function markBox(mark: Pick<ViewerMark, 'rects' | 'strokes'>): ViewerRect | null {
+  const drawing = mark.strokes ? strokesBox(mark.strokes) : null;
+  return boxAround([...(mark.rects ?? []), ...(drawing ? [drawing] : [])]);
 }
