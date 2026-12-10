@@ -190,6 +190,9 @@ async function deliverArtifactMessage(context: IpcContext, scope: ArtifactDelive
   const agentName = context.sessionManager.getSessionAgentName(sessionId);
   const adapter = agentName ? agentRegistry.get(agentName) : undefined;
   const verifier = adapter?.getSubmissionVerifier?.('paste') ?? undefined;
+  // The notes ask for a new version, even when the agent takes them inside the turn it is in.
+  // Before the paste, whose confirmation can come after the agent's answering save.
+  closeArtifactBuild(scope.projectId, scope.taskId, input.artifactId);
   try {
     await keepingPrompt(scope, input, () => context.terminalSubmit.submitContent(session, payload, {
       bracketed: true,
@@ -209,7 +212,5 @@ async function deliverArtifactMessage(context: IpcContext, scope: ArtifactDelive
     }
     throw caught;
   }
-  // The notes ask for a new version, even when the agent takes them inside the turn it is in.
-  closeArtifactBuild(scope.projectId, scope.taskId, input.artifactId);
   return { outcome: 'sent', sessionId };
 }

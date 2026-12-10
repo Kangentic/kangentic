@@ -1513,6 +1513,9 @@ test.describe('Workflow tasks on the board', () => {
       await boardCard(page, 't414').click();
       const header = page.locator('[data-testid="task-detail-dialog"] [data-testid="task-detail-titlebar"]');
       await header.locator('[data-pill-id="workflow"]').waitFor({ state: 'visible' });
+      // A narrow header folds Prompts into the window menu, so the window takes the full width.
+      await header.locator('[data-testid="task-detail-maximize"]').click();
+      await header.locator('[data-pill-id="prompts"]').waitFor({ state: 'visible' });
       const pillIds = await header.locator('[data-pill-id]').evaluateAll((pills) => pills.map((pill) => pill.getAttribute('data-pill-id')));
       expect(pillIds.indexOf('conversation')).toBeGreaterThanOrEqual(0);
       // Prompts sits between them.

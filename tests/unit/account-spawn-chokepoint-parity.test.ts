@@ -83,6 +83,7 @@ describe('agent-account spawn wiring', () => {
   it('every file that builds a command resolves the account', () => {
     const builders = files.filter(({ code }) => BUILD_COMMAND_CALL.test(code));
     expect(builders.map(({ file }) => file).sort()).toEqual([
+      'artifacts/design-agent.ts',
       'ipc/handlers/transient-sessions.ts',
       'transition-engine/session-startup/prepare-spawn.ts',
       'transition-engine/transition-engine.ts',
