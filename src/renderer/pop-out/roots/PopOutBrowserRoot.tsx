@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { LoaderCircle } from 'lucide-react';
 import { Trans } from '@lingui/react/macro';
+import { CenteredSpinner } from '../../components/CenteredSpinner';
 import { useSessionStore } from '../../stores/session-store';
 import { reportRendererFailure } from '../../utils/renderer-failure';
 import { findSessionForTask } from '../../stores/session-store/session-index';
@@ -99,11 +99,7 @@ export function PopOutBrowserRoot({ params }: { params: PopOutTaskParams }) {
   }
 
   if (taskLoading || !sessionsSynced) {
-    return (
-      <div className="flex items-center justify-center h-full" data-testid="popout-browser-loading">
-        <LoaderCircle size={20} className="animate-spin text-fg-muted" />
-      </div>
-    );
+    return <CenteredSpinner testId="popout-browser-loading" />;
   }
 
   return (

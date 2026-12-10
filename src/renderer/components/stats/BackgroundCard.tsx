@@ -166,7 +166,12 @@ function BackgroundLegend({ jobs }: { jobs: readonly DrawnJob[] }) {
  * stacks above the lane; it collapses on the card's own width, so it holds at
  * the 964x600 window floor and in the popped-out Usage window.
  */
-export function BackgroundCard({ background, metric }: { background: BackgroundUsage | undefined; metric: UsageMetricMode }) {
+export function BackgroundCard({ background, metric, loading = false }: {
+  background: BackgroundUsage | undefined;
+  metric: UsageMetricMode;
+  /** No figures for the range yet: the row pulses a bar where its content goes. */
+  loading?: boolean;
+}) {
   const { t } = useLingui();
   // Optional: a payload cached from an older build has no Background figures,
   // which reads the same as a range with no calls.
@@ -208,7 +213,13 @@ export function BackgroundCard({ background, metric }: { background: BackgroundU
           </button>
         </Tooltip>
       </div>
-      {!hasCalls || !background ? (
+      {loading ? (
+        // The sentence's own box (a text-sm line), so the row keeps its height
+        // and never says the range had no calls while its read is out.
+        <div className="pt-3.5 pb-1" aria-busy="true" data-testid="background-card-loading">
+          <div className="h-5 w-56 max-w-full rounded bg-surface-hover animate-pulse" />
+        </div>
+      ) : !hasCalls || !background ? (
         <div className="text-sm text-fg-faint pt-3.5 pb-1" data-testid="background-card-empty">
           <Trans>No background calls in this range</Trans>
         </div>

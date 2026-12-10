@@ -1,4 +1,4 @@
-import { ipcMain } from 'electron';
+import { BrowserWindow, ipcMain, screen } from 'electron';
 import type { WebContents } from 'electron';
 import { IPC } from '../../../shared/ipc-channels';
 import { popOutWindowManager } from '../../pop-out/pop-out-window-manager';
@@ -39,11 +39,19 @@ function watchPrewarmSender(sender: WebContents): void {
 }
 
 export function registerPopOutHandlers(context: IpcContext): void {
-  ipcMain.handle(IPC.POPOUT_OPEN, (_event, kind: PopOutKind, params: PopOutParams, seed?: unknown) => {
+  ipcMain.handle(IPC.POPOUT_OPEN, (event, kind: PopOutKind, params: PopOutParams, seed?: unknown) => {
+    // This channel is an "Open in new window" button, so the open names the
+    // window that was clicked: the new one goes on the display that window is
+    // not on. The sender may be a pop-out itself (a detached Agent Monitor
+    // opening a task's Changes), which is why it is not always the main window.
+    const openerWindow = BrowserWindow.fromWebContents(event.sender) ?? context.mainWindow;
+    const openerBounds = openerWindow && !openerWindow.isDestroyed()
+      ? openerWindow.getBounds()
+      : screen.getPrimaryDisplay().bounds;
     // Boolean, never the BrowserWindow (not serializable): false = the kind's
     // maxInstances cap refused the open, so the caller can tell the user.
     // The seed is relayed unread to the window the open adopts.
-    return popOutWindowManager.open(kind, params, { seed }) !== null;
+    return popOutWindowManager.open(kind, params, { seed, opener: { bounds: openerBounds } }) !== null;
   });
   ipcMain.handle(IPC.POPOUT_CLOSE, (_event, kind: PopOutKind, params: PopOutParams) => {
     popOutWindowManager.close(kind, params);

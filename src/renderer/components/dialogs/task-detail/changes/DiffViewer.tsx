@@ -236,6 +236,13 @@ const UPFRONT_TOKENIZE_LINE_LIMIT = 1000;
 /** How long `laid-out` waits for a language's tokenizer to arrive before it stops waiting. */
 const TOKENIZER_WAIT_MS = 2000;
 
+/**
+ * The longest a file's first layout stays undrawn (veilFirstLayout) before the editor shows what
+ * it has. A file whose diff or tokenizer is slower than this draws its steps, as every file did
+ * before the veil.
+ */
+const FIRST_LAYOUT_VEIL_MS = 200;
+
 /** One side of a diff that is tokenized up front, with its model's tokenizer. */
 interface UpfrontTokenizedSide {
   model: MonacoEditorNamespace.ITextModel;
@@ -656,6 +663,47 @@ export function DiffViewer({
     settleRef.current?.dispose();
     settleRef.current = null;
   }, []);
+  // A file's first layout is not drawn until it is final. Between the content swap and the settle
+  // monaco draws the incoming file three ways, a frame or more each: empty, then unfolded from
+  // line 1 with no diff, then folded at a position the settle is about to change. In a maximized
+  // window that is a screen of the wrong lines on every file click
+  // (tests/ui/diff-file-switch-no-flash.spec.ts records the frames). So the editor is veiled
+  // (`data-diff-veil` in index.css) from a file switch's swap, and from its own mount, until the
+  // settle has applied the position, or FIRST_LAYOUT_VEIL_MS when that comes first. A same-file
+  // refresh is never veiled: it keeps the reader's place, and blanking the pane on every fs.watch
+  // push would be the worse flash.
+  // The veil is an attribute written on the DOM, not state. Lifting it has to land in the task
+  // that applies the position, ahead of the frame the stamp waits for, and a state update is
+  // free to commit a frame later. The div renders with it on, so a mount is covered before
+  // monaco exists, and React never writes the attribute again because the prop never changes.
+  // `timed-out` is the cap lifting it, which the spec above reads to tell a layout that was
+  // drawn once from one too slow to hide.
+  const veilTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const unveilFirstLayout = useCallback(() => {
+    if (veilTimerRef.current !== null) clearTimeout(veilTimerRef.current);
+    veilTimerRef.current = null;
+    const container = editorContainerRef.current;
+    if (container?.getAttribute('data-diff-veil') === 'on') container.setAttribute('data-diff-veil', 'off');
+  }, []);
+  const veilFirstLayout = useCallback(() => {
+    if (veilTimerRef.current !== null) clearTimeout(veilTimerRef.current);
+    editorContainerRef.current?.setAttribute('data-diff-veil', 'on');
+    veilTimerRef.current = setTimeout(() => {
+      veilTimerRef.current = null;
+      editorContainerRef.current?.setAttribute('data-diff-veil', 'timed-out');
+    }, FIRST_LAYOUT_VEIL_MS);
+  }, []);
+  useEffect(() => {
+    // Fast Refresh runs the cleanup below and then this again, so a veil still on gets its cap
+    // back. At the first mount there is no editor yet, and handleEditorMount starts the cap.
+    if (diffEditorRef.current !== null && editorContainerRef.current?.getAttribute('data-diff-veil') === 'on') {
+      veilFirstLayout();
+    }
+    return () => {
+      if (veilTimerRef.current !== null) clearTimeout(veilTimerRef.current);
+      veilTimerRef.current = null;
+    };
+  }, [veilFirstLayout]);
   const markDiffLaidOut = useCallback(() => {
     const diffEditor = diffEditorRef.current;
     if (diffEditor === null || diffEditor.getLineChanges() === null) return;
@@ -701,6 +749,8 @@ export function DiffViewer({
         const reveal = appliedRevealRef.current;
         appliedRevealRef.current = null;
         reveal?.apply();
+        // The fold and the position are in, so the next frame is the one to draw.
+        unveilFirstLayout();
         frame = requestAnimationFrame(() => {
           frame = null;
           if (disposed || diffEditorRef.current !== diffEditor) return;
@@ -735,7 +785,7 @@ export function DiffViewer({
       timer = null;
       finish();
     }, TOKENIZER_WAIT_MS);
-  }, [cancelSettle]);
+  }, [cancelSettle, unveilFirstLayout]);
   // Fast Refresh runs this cleanup and then the setup again, which would cancel a settle in flight
   // and leave the stamp pending until the next content swap. The setup starts that settle over. An
   // unmount runs no setup.
@@ -984,6 +1034,8 @@ export function DiffViewer({
       if (displayedContentMatches) pendingRevealRef.current = memoryKey;
       // Region reveals still waiting from a refresh belong to the outgoing file.
       pendingRegionStateRef.current = null;
+      // The incoming file is drawn once, laid out (see veilFirstLayout).
+      veilFirstLayout();
     } else if (displayedContentMatches && pendingRevealRef.current !== memoryKey) {
       saveDiffScroll(memoryKey, { scrollTop: modifiedEditor.getScrollTop(), scrollLeft: modifiedEditor.getScrollLeft() });
       pendingRevealRef.current = memoryKey;
@@ -1015,7 +1067,7 @@ export function DiffViewer({
       diffEditor.restoreViewState(keptViewState);
       pendingRegionStateRef.current = { modelState: keptViewState.modelState };
     }
-  }, [cancelSettle]);
+  }, [cancelSettle, veilFirstLayout]);
 
   // Every change while the editor is mounted. Declared after the ref mirror
   // above, so the swap reads this commit's content.
@@ -1106,6 +1158,8 @@ export function DiffViewer({
   const handleEditorMount = useCallback((diffEditor: MonacoDiffEditor, monacoInstance: Monaco, mountContent: DiffEditorContent) => {
     diffEditorRef.current = diffEditor;
     monacoRef.current = monacoInstance;
+    // The container rendered veiled. This starts the cap on that veil (see veilFirstLayout).
+    veilFirstLayout();
     // The library built the models from the content MountContentDiffEditor
     // held at its mount, which is what the swap compares against.
     appliedContentRef.current = { ...mountContent, editor: diffEditor };
@@ -1183,7 +1237,7 @@ export function DiffViewer({
     applyCollapseFold();
     applyBlameDecorations();
     attachLineCommentPick(diffEditor, monacoInstance);
-  }, [swapDiffContent, consumePendingReveal, consumePendingChangeFocus, applyCollapseFold, applyBlameDecorations, attachLineCommentPick]);
+  }, [veilFirstLayout, swapDiffContent, consumePendingReveal, consumePendingChangeFocus, applyCollapseFold, applyBlameDecorations, attachLineCommentPick]);
 
   // Arm on entering a file; on leaving, commit the tracked scroll under the
   // outgoing key. One cleanup path covers file switch, panel close, dialog
@@ -1666,7 +1720,7 @@ export function DiffViewer({
           // models and never creates or disposes one. The diff view models it
           // swaps are disposed by the swap, and the last one is disposed with
           // the editor (disposeViewModelWithEditor in monaco-diff-view-model.ts).
-          <div ref={editorContainerRef} className="h-full w-full">
+          <div ref={editorContainerRef} className="h-full w-full" data-diff-veil="on">
             <MountContentDiffEditor
               height="100%"
               content={{ original, modified, language, contentKey }}

@@ -48,3 +48,26 @@ export function StatsMetricToggle({ metric, onChange }: StatsMetricToggleProps) 
     </div>
   );
 }
+
+/**
+ * The switch's place while no range has been read, so whether there is a cost
+ * is not known yet: a bar the switch's own size, pulsing. The size comes from
+ * the switch's words laid out and not drawn, so it is right in every language
+ * and nothing beside it moves when the switch takes its place.
+ */
+export function StatsMetricTogglePlaceholder() {
+  const { i18n } = useLingui();
+  return (
+    <div className="relative" aria-busy="true" data-testid="stats-metric-loading">
+      <div className="invisible flex items-center gap-0.5 border border-transparent p-0.5" aria-hidden>
+        {METRIC_TOGGLE_OPTIONS.map(({ value, label, Icon }) => (
+          <span key={value} className="flex items-center gap-1.5 px-3 py-1 text-xs font-semibold">
+            <Icon size={14} aria-hidden />
+            {i18n._(label)}
+          </span>
+        ))}
+      </div>
+      <div className="absolute inset-0 rounded-full bg-surface-hover animate-pulse" />
+    </div>
+  );
+}

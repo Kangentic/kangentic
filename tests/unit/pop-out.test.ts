@@ -304,10 +304,6 @@ describe('the per-file "changes-file" surface', () => {
     expect(POP_OUT_SURFACES['changes-file'].maxInstances).toBe(8);
   });
 
-  it('opens maximized out of the box (a diff reads best with the whole screen)', () => {
-    expect(POP_OUT_SURFACES['changes-file'].openMaximized).toBe(true);
-  });
-
   it('titles its window "basename - #N task title" via resolveSurfaceTitle', () => {
     const meta = POP_OUT_SURFACES['changes-file'];
     const params = {

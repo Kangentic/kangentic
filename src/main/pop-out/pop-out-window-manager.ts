@@ -1,10 +1,13 @@
 import { BrowserWindow, nativeImage, screen } from 'electron';
+import type { Rectangle } from 'electron';
 import type { ConfigManager } from '../config/config-manager';
 import { applyDevTaskbarIdentity, resolveBackgroundColor, resolveIconPath, resolveRendererIndexPath, resolvePopOutBounds, savePopOutBounds } from '../window-utils';
 import { POP_OUT_SURFACES, POPOUT_ARG_PREFIX, POPOUT_WARM_ARG_PREFIX, popOutInstanceKey, resolveSurfaceTitle } from '../../shared/pop-out/pop-out';
 import { translateText } from '../i18n/main-i18n';
 import type { PopOutAdoption, PopOutChangesFileParams, PopOutDescriptor, PopOutKind, PopOutParams, PopOutProjectParams, PopOutTaskParams } from '../../shared/pop-out/pop-out';
 import { cascadePopOutPosition } from './cascade';
+import { choosePopOutPlacement } from './placement';
+import { readDisplayServer } from '../browser/display-server';
 import { trackFeatureUsed } from '../analytics/usage';
 import { isErrorReportingActive } from '../analytics/error-reporting';
 import { createChokepointReporter } from '../analytics/handled-report';
@@ -25,6 +28,16 @@ const BOUNDS_SAVE_DEBOUNCE_MS = 500;
 /** Extra grace past the debounce before a bounds save counts as the user's
  *  again, once an agent resize has finished. See `suppressBoundsSave`. */
 const BOUNDS_SAVE_SETTLE_MS = 250;
+
+/**
+ * How long after a button's open the window's moves and resizes are the
+ * open's own, not the user's. Placing the window on the other display and
+ * maximizing it both fire `move` and `resize`, some of them late (a display
+ * with another scale factor resizes the window once more), and a save of those
+ * would record the open as the user's choice. An event that arrives inside it
+ * schedules no save.
+ */
+const PLACEMENT_SETTLE_MS = 1000;
 
 /**
  * How long a warm window waits to be built once one is wanted. It is the
@@ -77,15 +90,20 @@ interface BuiltPopOut {
   window: BrowserWindow;
   /** Read at construction: a destroyed window's `webContents` cannot be asked. */
   webContentsId: number;
-  /** The saved bounds the constructor was given, or null when it took the kind's defaults. */
+  /** The saved bounds the constructor was given, or null when it took the
+   *  kind's defaults or bounds a button's open placed it at. */
   builtWithBounds: SavedPopOutBounds | null;
   /** Main-frame loads started. Past the first, the page is reloading. */
   navigationsStarted: number;
   /** The page has something to show: it painted or finished loading, and no reload has started since. */
   pageReady: boolean;
-  /** Set once the window has an identity and may be shown. */
-  revealRequest: { takeFocus: boolean; maximize: boolean } | null;
+  /** Set once the window has an identity and may be shown. `beforePageLoad`
+   *  shows it at once, as an empty frame in the theme's background. */
+  revealRequest: { takeFocus: boolean; maximize: boolean; beforePageLoad: boolean } | null;
   revealed: boolean;
+  /** Epoch ms until which a move or resize is the open's own placement and is
+   *  never saved. See `PLACEMENT_SETTLE_MS`. */
+  placementSettledUntil: number;
 }
 
 interface TrackedPopOut {
@@ -180,13 +198,24 @@ export class PopOutWindowManager {
    *  `options.seed` is content the opener already holds for the window to draw
    *  first (see `PopOutAdoption`). It is never read here. A window adopted warm
    *  gets it with its descriptor; a window built cold has its descriptor on the
-   *  command line and asks for nothing, so its seed is dropped. */
+   *  command line and asks for nothing, so its seed is dropped.
+   *
+   *  `options.opener` is the window whose "Open in new window" button was
+   *  clicked, and makes this a button's open. The new window then goes on the
+   *  display that window is not on (the same one when there is no other),
+   *  always maximized, and shows at once as an empty frame instead of waiting
+   *  for its page. The kind's saved bounds only say what it returns to when
+   *  un-maximized. Without it (an agent's `kangentic_browser_pop_out`) the
+   *  window opens at its saved bounds, maximized only if saved that way, once
+   *  its page has loaded. A window that is already open is focused and never
+   *  moved, either way. */
   open<K extends PopOutKind>(
     kind: K,
     params: PopOutParams<K>,
-    options: { focus?: boolean; seed?: unknown } = {},
+    options: { focus?: boolean; seed?: unknown; opener?: { bounds: Rectangle } } = {},
   ): BrowserWindow | null {
     const takeFocus = options.focus !== false;
+    const isButtonOpen = options.opener !== undefined;
     const key = popOutInstanceKey(kind, params);
     const existing = this.windows.get(key);
     if (existing && !existing.window.isDestroyed()) {
@@ -228,6 +257,11 @@ export class PopOutWindowManager {
     // translator, and the renderer gives document.title the same value.
     const title = translateText(resolveSurfaceTitle(meta, params));
 
+    // A button's open is placed before any window exists, so a cold window is
+    // built on its display and nothing has to be torn down if the displays
+    // cannot be read.
+    const placedBounds = options.opener ? this.placeForOpener(kind, options.opener.bounds, liveOfKind) : null;
+
     const warm = this.takeWarm(kind);
     let built: BuiltPopOut;
     let savedBounds: SavedPopOutBounds | null;
@@ -235,7 +269,7 @@ export class PopOutWindowManager {
       built = warm.built;
     } else {
       const encodedDescriptor = Buffer.from(JSON.stringify(descriptor), 'utf-8').toString('base64');
-      built = this.constructWindow(kind, `${POPOUT_ARG_PREFIX}${encodedDescriptor}`, title, openContext);
+      built = this.constructWindow(kind, `${POPOUT_ARG_PREFIX}${encodedDescriptor}`, title, openContext, placedBounds);
     }
     const win = built.window;
 
@@ -244,19 +278,22 @@ export class PopOutWindowManager {
     // throw here would leave a hidden window that keeps the app from quitting,
     // so it is destroyed before the throw goes on.
     try {
-      savedBounds = warm ? this.updateAdoptedWindow(built, title) : built.builtWithBounds;
+      savedBounds = warm ? this.updateAdoptedWindow(built, title, placedBounds) : built.builtWithBounds;
 
       // Saved bounds are keyed by KIND, so every additional live window of this kind
       // would restore exactly stacked on the first. Cascade it down-right instead.
       // Done post-construction (the window is still hidden, so no flicker)
       // because meta.defaultBounds carries no x/y - Electron centers the window,
-      // and getBounds() is the first place the resolved position exists.
-      if (liveOfKind > 0) {
+      // and getBounds() is the first place the resolved position exists. A
+      // placed window was cascaded when it was placed.
+      if (liveOfKind > 0 && !placedBounds) {
         const currentBounds = win.getBounds();
         const workArea = screen.getDisplayMatching(currentBounds).workArea;
         const cascaded = cascadePopOutPosition(currentBounds, liveOfKind, workArea);
         win.setPosition(cascaded.x, cascaded.y);
       }
+      // Where the platform reports a placement late, its events are still the open's.
+      if (isButtonOpen) built.placementSettledUntil = Date.now() + PLACEMENT_SETTLE_MS;
     } catch (error) {
       if (warm) this.settleAdoptionWaiters(warm, null);
       if (!win.isDestroyed()) win.destroy();
@@ -281,6 +318,12 @@ export class PopOutWindowManager {
     // Attached after the bounds and cascade above, so placing an adopted window
     // is never saved as the user's own move.
     const scheduleBoundsSave = () => {
+      // A button's open puts the window on the other display and maximizes it.
+      // Saved, that would overwrite what the user last chose for the kind with
+      // what every open does anyway. Judged when the event arrives, not when
+      // the debounce fires: a late event of the open would otherwise be saved
+      // half a second after the window settled.
+      if (Date.now() < built.placementSettledUntil) return;
       if (tracked.boundsTimer) clearTimeout(tracked.boundsTimer);
       tracked.boundsTimer = setTimeout(() => {
         tracked.boundsTimer = null;
@@ -315,10 +358,11 @@ export class PopOutWindowManager {
     this.windows.set(key, tracked);
     this.emitOpenSetChanged();
 
-    // Saved state wins; with none saved yet, an openMaximized kind starts
-    // maximized out of the box (un-maximize restores the defaultBounds float,
-    // cascade offset included - the constructor bounds are the restore rect).
-    this.requestReveal(built, takeFocus, savedBounds ? savedBounds.maximized : meta.openMaximized === true);
+    // A button's open is always maximized and shows at once: the frame is on
+    // screen in the theme's background while the page loads, and un-maximizing
+    // restores the placed bounds, cascade offset included. Any other open
+    // follows the saved state and waits for its page.
+    this.requestReveal(built, takeFocus, isButtonOpen || (savedBounds?.maximized ?? false), isButtonOpen);
 
     // The page was told nothing until now. Its pending asks hear now; one that
     // has not asked yet (still booting) is answered from the tracked window
@@ -550,14 +594,22 @@ export class PopOutWindowManager {
    * window. Everything here is fixed by the kind, the title aside, so a warm
    * window needs only its title and placement brought up to date when adopted.
    */
-  private constructWindow(kind: PopOutKind, bootArgument: string, title: string, openContext: PopOutOpenContext): BuiltPopOut {
+  private constructWindow(
+    kind: PopOutKind,
+    bootArgument: string,
+    title: string,
+    openContext: PopOutOpenContext,
+    placedBounds: Rectangle | null = null,
+  ): BuiltPopOut {
     const meta = POP_OUT_SURFACES[kind];
-    const savedBounds = resolvePopOutBounds(kind);
+    // A window a button's open placed takes those bounds. Built on its display,
+    // it is sized for that display's scale factor from the start.
+    const savedBounds = placedBounds ? null : resolvePopOutBounds(kind);
     const iconImage = nativeImage.createFromPath(resolveIconPath());
 
     const win = new BrowserWindow({
       icon: iconImage,
-      ...(savedBounds ?? meta.defaultBounds),
+      ...(placedBounds ?? savedBounds ?? meta.defaultBounds),
       minWidth: meta.minSize.width,
       minHeight: meta.minSize.height,
       title,
@@ -593,6 +645,7 @@ export class PopOutWindowManager {
       pageReady: false,
       revealRequest: null,
       revealed: false,
+      placementSettledUntil: 0,
     };
 
     // Mirrors createWindow() in index.ts: a window's console output reaches the
@@ -683,14 +736,47 @@ export class PopOutWindowManager {
   }
 
   /**
-   * Bring a warm window up to date for the open adopting it: its title, the
-   * theme's background (the theme may have changed since it was built), and the
-   * saved bounds when they moved since. Returns the bounds saved now.
+   * Where a button's open puts its window when not maximized: on the display
+   * the opener is not on, cascaded past the kind's windows already open. Null
+   * when no display can be read, and the window then opens as it was built.
    */
-  private updateAdoptedWindow(built: BuiltPopOut, title: string): SavedPopOutBounds | null {
+  private placeForOpener(kind: PopOutKind, openerBounds: Rectangle, liveOfKind: number): Rectangle | null {
+    const meta = POP_OUT_SURFACES[kind];
+    const placement = choosePopOutPlacement({
+      displays: screen.getAllDisplays().map((display) => ({ bounds: display.bounds, workArea: display.workArea })),
+      openerBounds,
+      savedBounds: resolvePopOutBounds(kind),
+      defaultSize: meta.defaultBounds,
+      minSize: meta.minSize,
+    });
+    if (!placement) return null;
+    const position = cascadePopOutPosition(placement.normalBounds, liveOfKind, placement.workArea);
+    return { ...placement.normalBounds, ...position };
+  }
+
+  /**
+   * Bring a warm window up to date for the open adopting it: its title, the
+   * theme's background (the theme may have changed since it was built), and
+   * its bounds. A button's open moves it to `placedBounds`. Any other open
+   * gives it the saved bounds when they moved since it was built, and gets
+   * back the bounds saved now.
+   */
+  private updateAdoptedWindow(built: BuiltPopOut, title: string, placedBounds: Rectangle | null): SavedPopOutBounds | null {
     const win = built.window;
     win.setTitle(title);
     win.setBackgroundColor(resolveBackgroundColor());
+    if (placedBounds) {
+      win.setBounds(placedBounds);
+      // A move to a display with another scale factor can leave the window a
+      // different size than asked (electron/electron#16444). Asked again on
+      // the display it is now on, it takes the size. Not on Wayland, where the
+      // compositor places the window and reports no position to compare.
+      if (readDisplayServer() !== 'wayland') {
+        const landed = win.getBounds();
+        if (landed.width !== placedBounds.width || landed.height !== placedBounds.height) win.setBounds(placedBounds);
+      }
+      return null;
+    }
     const savedBounds = resolvePopOutBounds(built.kind);
     if (savedBounds && !sameBounds(savedBounds, built.builtWithBounds)) {
       win.setBounds({ x: savedBounds.x, y: savedBounds.y, width: savedBounds.width, height: savedBounds.height });
@@ -703,16 +789,18 @@ export class PopOutWindowManager {
     this.revealIfReady(built);
   }
 
-  private requestReveal(built: BuiltPopOut, takeFocus: boolean, maximize: boolean): void {
-    built.revealRequest = { takeFocus, maximize };
+  private requestReveal(built: BuiltPopOut, takeFocus: boolean, maximize: boolean, beforePageLoad: boolean): void {
+    built.revealRequest = { takeFocus, maximize, beforePageLoad };
     this.revealIfReady(built);
   }
 
-  /** Show a window exactly once, when it has both an identity and a page. */
+  /** Show a window exactly once, when it has an identity and, unless it was
+   *  asked to show before its page loads, a page. */
   private revealIfReady(built: BuiltPopOut): void {
     const request = built.revealRequest;
     const win = built.window;
-    if (built.revealed || !request || !built.pageReady || win.isDestroyed()) return;
+    if (built.revealed || !request || win.isDestroyed()) return;
+    if (!built.pageReady && !request.beforePageLoad) return;
     built.revealed = true;
     // A background preview (#1302): shown minimized and never activated, where
     // show() would take the user's foreground.
@@ -720,7 +808,11 @@ export class PopOutWindowManager {
       void showMinimizedInactive(win);
       return;
     }
-    if (request.maximize) win.maximize();
+    if (request.maximize) {
+      // The maximize is the open's own, never the user's, so its save is skipped.
+      if (request.beforePageLoad) built.placementSettledUntil = Date.now() + PLACEMENT_SETTLE_MS;
+      win.maximize();
+    }
     // `showInactive` rather than `show` for an agent-initiated open: it puts
     // the window on screen without raising it over what the user is doing or
     // moving the keyboard into it.

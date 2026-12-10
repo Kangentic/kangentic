@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { Trans } from '@lingui/react/macro';
+import { CenteredSpinner } from '../../components/CenteredSpinner';
 import { CommandTerminalLayer, useCloseCommandWindowOnRemoval } from '../../components/command-bar/CommandTerminalLayer';
 import { CommandTerminalBrowserBridge, CommandTerminalBrowserHost } from '../../components/command-bar/CommandTerminalBrowserHost';
 import { commandWindowManager } from '../../window-manager';
@@ -121,7 +122,7 @@ export function PopOutCommandTerminalRoot({ params }: { params: PopOutProjectPar
       </div>
     );
   } else if (loadState === 'loading') {
-    content = <div className="flex-1" data-testid="command-terminal-window-loading" />;
+    content = <CenteredSpinner className="flex-1" testId="command-terminal-window-loading" />;
   } else {
     content = (
       <>

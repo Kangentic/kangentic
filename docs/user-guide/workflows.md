@@ -16,8 +16,9 @@ stops waiting for it.
 
 **The Workflows page.** Workflows is an item on the app rail, under Usage (Mod+Shift+L). It
 opens on a list of every workflow on every project in four sections: Running, Paused, Draft and
-Finished, each newest first. A section with no workflows is not shown. Each section's heading folds
-it, and the fold is remembered. Each row shows the workflow's name, its state, the projects its
+Finished, each newest first. A section with no workflows is not shown. While the list is first read
+the page shows only its header and a spinner, and a read that fails says so with a Retry button.
+Each section's heading folds it, and the fold is remembered. Each row shows the workflow's name, its state, the projects its
 tasks are on (its home first), its progress, its activity, when it was made, and how long it has
 run. A row opens its workflow, and a project chip on it opens that project's board instead (in a
 Workflows window of its own a chip is a plain tag, since that window has no board). When the list

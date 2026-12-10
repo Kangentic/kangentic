@@ -1,6 +1,7 @@
-import { Suspense, lazy } from 'react';
-import { LoaderCircle } from 'lucide-react';
+import { Suspense } from 'react';
+import type { ComponentProps } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
+import { CenteredSpinner } from '../../components/CenteredSpinner';
 import { useProjectStore } from '../../stores/project-store';
 import { useConfigStore } from '../../stores/config-store';
 import { useBoardStore } from '../../stores/board-store';
@@ -11,17 +12,24 @@ import { completedChangesEntityId } from '../../components/dialogs/task-detail/c
 import { CompletedChangesEmpty } from '../../components/dialogs/task-detail/completed/CompletedChangesEmpty';
 import type { PopOutTaskParams } from '../../../shared/pop-out/pop-out';
 import type { Task } from '../../../shared/types';
+import type { ChangesPanel as ChangesPanelComponent } from '../../components/dialogs/task-detail/changes/ChangesPanel';
+import { useLoadedChunk } from '../../utils/chunk-loader';
+import { changesPanelLoader } from './changes-panel-loader';
 
-const ChangesPanel = lazy(() =>
-  import('../../components/dialogs/task-detail/changes/ChangesPanel').then((module) => ({ default: module.ChangesPanel })),
-);
-
+/**
+ * The window's one loading look. It waits in up to four steps (the chunk, the
+ * task row, the board, a completed task's changes), and the shared spinner
+ * counts its 200 ms across all of them.
+ */
 function PanelFallback() {
-  return (
-    <div className="flex items-center justify-center h-full">
-      <LoaderCircle size={20} className="animate-spin text-fg-muted" />
-    </div>
-  );
+  return <CenteredSpinner />;
+}
+
+/** The panel once its chunk is here, and the spinner until then. */
+function ChangesPanel(props: ComponentProps<typeof ChangesPanelComponent>) {
+  const { loaded: LoadedChangesPanel } = useLoadedChunk(changesPanelLoader);
+  if (LoadedChangesPanel === null) return <PanelFallback />;
+  return <LoadedChangesPanel {...props} />;
 }
 
 /**

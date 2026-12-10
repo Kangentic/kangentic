@@ -1,18 +1,19 @@
 /**
- * Unit coverage for the module-scope `hasWarmedStatsDashboard` once-guard in
+ * Unit coverage for the once-guard on the stats chunk in
  * src/renderer/components/stats/LazyStatsDashboard.tsx. `warmStatsDashboard()`
  * (hover-intent prefetch) and `warmStatsDashboardOnIdle()` (idle prefetch,
- * routed through src/renderer/utils/on-idle.ts) both gate on the same
- * module-scope flag, so repeat calls - including the hover-then-idle race,
- * where the user hovers before the scheduled idle callback fires - collapse
- * into a single underlying `import('./StatsDashboardBody')` attempt.
+ * routed through src/renderer/utils/on-idle.ts) both start the same chunk
+ * loader (src/renderer/utils/chunk-loader.ts), which keeps its one import
+ * promise, so repeat calls - including the hover-then-idle race, where the
+ * user hovers before the scheduled idle callback fires - collapse into a
+ * single underlying `import('./StatsDashboardBody')` attempt.
  *
  * A NAIVE test would spy on a RESOLVING mock of './StatsDashboardBody' and
  * assert its factory ran once. That assertion is trivially true whether or
  * not the guard exists: empirically verified while authoring this file, a
  * successful ES dynamic import is memoized by the module system itself, so a
  * second `import()` of an already-resolved specifier never re-runs the
- * target's top-level code - with or without `hasWarmedStatsDashboard`. Such a
+ * target's top-level code - with or without the loader's kept promise. Such a
  * test could never go red for the guard being removed, which is exactly the
  * "test that cannot fail" antipattern.
  *
@@ -22,16 +23,15 @@
  * that previously threw. So mocking './StatsDashboardBody' to throw makes
  * "how many times was import() actually invoked" directly observable as a
  * factory-execution count: the guarded code attempts the import once and
- * never tries again (count stays 1); reverting the guard (making the warm
- * unconditional) makes the SECOND call retry the already-failed import,
- * bumping the count to 2. That is a real, falsifiable red-green signal.
+ * never tries again (count stays 1); reverting the guard (a loader that
+ * imports on every call) makes the SECOND call retry the already-failed
+ * import, bumping the count to 2. That is a real, falsifiable red-green signal.
  *
- * `warmStatsDashboard()` fires the import via `void import(...)` with no
- * `.catch`, so triggering a real rejection produces a genuine Node
- * `unhandledRejection` - handled the same way as
- * tests/unit/diff-clipboard.test.ts and tests/unit/task-lifecycle-lock.test.ts:
- * install a listener for the duration of the test so Node does not treat it
- * as unhandled, and assert on what it captured instead of letting it escape.
+ * `warmStatsDashboard()` answers the rejection itself (the loader's `start()`),
+ * because the component that renders the chunk waits on the same promise and
+ * throws the failure into its error boundary. So a failed warm must leave no
+ * Node `unhandledRejection`: a listener is installed for the duration of the
+ * test and the test asserts it captured nothing.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
@@ -87,13 +87,13 @@ describe('LazyStatsDashboard warm once-guard', () => {
     lazyModule.warmStatsDashboard();
     await flushMicrotasksAndOneTick();
 
-    // Reverting the guard (removing the `if (hasWarmedStatsDashboard) return;`
-    // early-return so both calls unconditionally call import()) makes this 2:
-    // the first attempt rejects and is NOT memoized, so the second call
-    // retries the factory instead of short-circuiting.
+    // Reverting the guard (a loader that calls import() on every start) makes
+    // this 2: the first attempt rejects and is NOT memoized by the module
+    // system, so the second call retries the factory instead of reusing the
+    // loader's promise.
     expect(hoisted.factoryRuns.count).toBe(1);
-    // Exactly one real import attempt was made (and rejected) - not zero.
-    expect(unhandledRejections).toHaveLength(1);
+    // The failed warm is answered where it starts, never left unhandled.
+    expect(unhandledRejections).toHaveLength(0);
   });
 
   it('a hover warm followed by a later-firing idle warm (the hover-then-idle race) still attempts the import only once', async () => {
@@ -127,6 +127,6 @@ describe('LazyStatsDashboard warm once-guard', () => {
     // Reverting the guard makes this 2: the idle callback would retry the
     // already-rejected import instead of short-circuiting.
     expect(hoisted.factoryRuns.count).toBe(1);
-    expect(unhandledRejections).toHaveLength(1);
+    expect(unhandledRejections).toHaveLength(0);
   });
 });

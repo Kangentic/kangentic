@@ -5873,8 +5873,10 @@ export interface AppConfig {
   restoreWindowPosition: boolean;
   windowBounds: { x: number; y: number; width: number; height: number } | null;
   windowMaximized: boolean;
-  /** Persisted bounds + last target display for each detached pop-out surface, keyed by
-   *  PopOutKind (not per-task), so a surface reopens on the monitor it was last placed on. */
+  /** Persisted bounds for each detached pop-out surface, keyed by PopOutKind (not
+   *  per-task): what a window returns to when un-maximized. An "Open in new window"
+   *  button picks the display at every open (`src/main/pop-out/placement.ts`), so
+   *  these do not decide where a window opens. `displayId` is written and never read. */
   popOutBounds: Record<string, {
     bounds: { x: number; y: number; width: number; height: number };
     displayId: number;

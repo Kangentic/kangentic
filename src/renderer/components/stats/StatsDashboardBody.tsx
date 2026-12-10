@@ -4,7 +4,7 @@ import { select } from '@lingui/core/macro';
 import { Plural, Trans, useLingui } from '@lingui/react/macro';
 import { useProjectStore } from '../../stores/project-store';
 import { useSessionStore } from '../../stores/session-store';
-import { useUsageDashboardStore } from '../../stores/usage-dashboard-store';
+import { resolveCostKnown, useUsageDashboardStore } from '../../stores/usage-dashboard-store';
 import { formatTokenCount } from '../../utils/format-tokens';
 import { ChartCard } from './ChartCard';
 import { Tooltip } from '../Tooltip';
@@ -14,7 +14,7 @@ import { BackgroundHistoryCard } from './BackgroundHistoryCard';
 import { BreakdownCard } from './BreakdownCard';
 import { PerProjectTable } from './PerProjectTable';
 import { StatsFilterRow } from './StatsFilterRow';
-import { StatsMetricToggle } from './StatsMetricToggle';
+import { StatsMetricToggle, StatsMetricTogglePlaceholder } from './StatsMetricToggle';
 import { StatsScopePicker } from './StatsScopePicker';
 import { useWindowResizing } from '../../hooks/useWindowResizing';
 import { motionReduced } from '../../utils/motion-reduced';
@@ -82,7 +82,6 @@ export function StatsDashboardBody() {
   const setDrill = useUsageDashboardStore((state) => state.setDrill);
   const setCustomWindow = useUsageDashboardStore((state) => state.setCustomWindow);
   const setMetric = useUsageDashboardStore((state) => state.setMetric);
-  const loading = useUsageDashboardStore((state) => state.loading);
   const error = useUsageDashboardStore((state) => state.error);
   const indexRestarting = useUsageDashboardStore((state) => state.indexRestarting);
   const loadDashboardStats = useUsageDashboardStore((state) => state.loadDashboardStats);
@@ -130,16 +129,23 @@ export function StatsDashboardBody() {
   // wins; otherwise the app's current project.
   const effectiveProjectId = viewedProjectId ?? currentProject?.id ?? null;
   const effectiveScopeKind = scopeKind === 'project' && effectiveProjectId ? 'project' : 'all';
-  const costKnown = useUsageDashboardStore(
-    (state) => (state.activeKey ? state.cache[state.activeKey]?.payload.kpis.costKnown ?? false : false),
+  // The active range's answer, and while its read is out the newest read
+  // range's, so the Cost / Tokens switch keeps its place across a range change.
+  const costKnownState = useUsageDashboardStore(
+    (state) => resolveCostKnown(state.activeKey, state.cache, state.error),
   );
+  const costKnown = costKnownState === 'known';
   const effectiveMetric = costKnown ? metric : 'tokens';
   const data = useStatsData(effectiveMetric);
   const payload = data.payload;
 
-  // With the index restarting and nothing cached, there are no figures yet:
-  // keep the skeletons rather than claim the range recorded nothing.
-  const coldLoading = (loading || indexRestarting) && !payload;
+  // No figures for this range yet, and none refused: every tile, the Background
+  // row and every chart pulse where their content goes, so the page never
+  // claims the range recorded nothing while its read is out. That covers the
+  // read in flight, the index restarting with nothing cached, and the moment
+  // before a window's first read starts. A read that failed shows its error
+  // over the empty figures, as before.
+  const coldLoading = !payload && !error;
   // A drill or custom window bounds its own range, so live-specific
   // presentation (empty cost cards, token-series-derived chart data) does not apply.
   const isLivePeriod = period === 'live' && !drill && !customWindow;
@@ -271,6 +277,9 @@ export function StatsDashboardBody() {
             onChange={(nextMetric) => startTransition(() => setMetric(nextMetric))}
           />
         )}
+        {/* Nothing read yet, so whether there is a cost is not known: the
+            switch's own size pulses where it goes. */}
+        {costKnownState === 'awaiting' && <StatsMetricTogglePlaceholder />}
         <div className="h-4 w-px bg-edge/60 flex-shrink-0" aria-hidden />
         <StatsFilterRow
           period={period}
@@ -317,9 +326,10 @@ export function StatsDashboardBody() {
           costSparkline={data.costSparkline}
           burnSparkline={data.burnRate}
           animate={animateCharts}
+          loading={coldLoading}
         />
 
-        <BackgroundCard background={payload?.background} metric={effectiveMetric} />
+        <BackgroundCard background={payload?.background} metric={effectiveMetric} loading={coldLoading} />
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
           <ChartCard

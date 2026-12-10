@@ -494,7 +494,7 @@ msgstr "リンク"
 msgid "Links are computed in full embedding dimensionality and are exact. Position is an approximate reduction, so nearby is a hint, not a guarantee."
 msgstr "リンクは埋め込みの全次元で計算されるため正確です。位置は近似的な次元削減によるもので、近くにあることは目安であり、保証ではありません。"
 
-#: src/renderer/components/knowledge-graph/KnowledgeGraphBody.tsx
+#: src/renderer/components/knowledge-graph/KnowledgeGraphReadingNotice.tsx
 #, fuzzy
 msgid "Loading what this project has indexed."
 msgstr "このプロジェクトのインデックス内容を読み込んでいます。"
@@ -671,7 +671,7 @@ msgstr "実行時間"
 msgid "Reading conversations"
 msgstr "会話を読み込んでいます"
 
-#: src/renderer/components/knowledge-graph/KnowledgeGraphBody.tsx
+#: src/renderer/components/knowledge-graph/KnowledgeGraphReadingNotice.tsx
 #, fuzzy
 msgid "Reading the index"
 msgstr "インデックスを読み込み中"

@@ -494,7 +494,7 @@ msgstr "Связи"
 msgid "Links are computed in full embedding dimensionality and are exact. Position is an approximate reduction, so nearby is a hint, not a guarantee."
 msgstr "Связи вычисляются в полной размерности эмбеддингов и точны. Положение — приближённая проекция, поэтому близость — лишь подсказка, а не гарантия."
 
-#: src/renderer/components/knowledge-graph/KnowledgeGraphBody.tsx
+#: src/renderer/components/knowledge-graph/KnowledgeGraphReadingNotice.tsx
 #, fuzzy
 msgid "Loading what this project has indexed."
 msgstr "Загрузка проиндексированных данных проекта."
@@ -671,7 +671,7 @@ msgstr "Время работы"
 msgid "Reading conversations"
 msgstr "Чтение бесед"
 
-#: src/renderer/components/knowledge-graph/KnowledgeGraphBody.tsx
+#: src/renderer/components/knowledge-graph/KnowledgeGraphReadingNotice.tsx
 #, fuzzy
 msgid "Reading the index"
 msgstr "Чтение индекса"

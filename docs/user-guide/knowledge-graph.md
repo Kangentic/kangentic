@@ -345,4 +345,5 @@ Mac, where the local model cannot run, the graph shows an **Unavailable** card w
 **Open Settings** button, since there is nothing to turn on.
 
 Like the Agent Monitor and Usage Stats, it detaches into its own window from **Open in new window**
-at the top right of its header.
+at the top right of its header, maximized on the other monitor when you have two, and on the one you
+are using otherwise.

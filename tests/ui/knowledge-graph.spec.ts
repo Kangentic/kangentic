@@ -2393,6 +2393,11 @@ test.describe('knowledge graph', () => {
       await openKnowledgeGraph(page);
       const title = page.locator('[data-testid="knowledge-graph-node-title"]').first();
       await expect(title).toBeVisible();
+      // The title exists a frame before the map places it, and the map re-aims
+      // once more when its panels are measured. Its box is read once it has
+      // stopped, or the press lands where the title was.
+      await expect.poll(async () => (await visibleNodeTitles(page)).length).toBeGreaterThan(0);
+      await waitForCameraAsleep(page);
       const box = (await title.boundingBox())!;
       const x = box.x + box.width / 2;
       const y = box.y + box.height / 2;
@@ -3062,6 +3067,10 @@ test.describe('knowledge graph', () => {
       // a map cut to that many conversations no longer holds it. Aimed at the
       // title's start, where its node is, and clear of the floating panels.
       await expect.poll(async () => (await visibleNodeTitles(page)).length).toBeGreaterThan(0);
+      // The map re-aims once its panels are measured, a frame after it first
+      // draws. A point read before that is beside its node by the time the
+      // pointer gets there.
+      await waitForCameraAsleep(page);
       const point = await page.evaluate(() => {
         const candidates = Array.from(document.querySelectorAll('[data-testid="knowledge-graph-node-title"]'))
           .map((element) => ({ element: element as HTMLElement, rect: element.getBoundingClientRect() }))
@@ -3130,6 +3139,8 @@ test.describe('knowledge graph', () => {
       const card = page.locator('[data-testid="knowledge-graph-hover-card"]');
       await expect(page.locator('[data-testid="knowledge-graph-canvas"]')).toHaveAttribute('data-drawn-count', '30');
       await expect.poll(async () => (await visibleNodeTitles(page)).length).toBeGreaterThan(0);
+      // Read once the map has stopped, as the cut-map test above does.
+      await waitForCameraAsleep(page);
       // The same aim as the cut-map test above: a drawn title's start, where its
       // node is, clear of the floating panels.
       const point = await page.evaluate(() => {

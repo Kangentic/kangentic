@@ -494,7 +494,7 @@ msgstr "Kapcsolatok"
 msgid "Links are computed in full embedding dimensionality and are exact. Position is an approximate reduction, so nearby is a hint, not a guarantee."
 msgstr "A kapcsolatok számítása a teljes beágyazási dimenzióban történik, így pontosak. A pozíció közelítő redukció, ezért a közelség csak utalás, nem garancia."
 
-#: src/renderer/components/knowledge-graph/KnowledgeGraphBody.tsx
+#: src/renderer/components/knowledge-graph/KnowledgeGraphReadingNotice.tsx
 #, fuzzy
 msgid "Loading what this project has indexed."
 msgstr "A projekt indexelt tartalmának betöltése."
@@ -671,7 +671,7 @@ msgstr "Futási idő"
 msgid "Reading conversations"
 msgstr "Beszélgetések olvasása"
 
-#: src/renderer/components/knowledge-graph/KnowledgeGraphBody.tsx
+#: src/renderer/components/knowledge-graph/KnowledgeGraphReadingNotice.tsx
 #, fuzzy
 msgid "Reading the index"
 msgstr "Az index olvasása"

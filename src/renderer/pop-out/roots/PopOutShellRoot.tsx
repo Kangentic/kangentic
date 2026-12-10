@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { LoaderCircle } from 'lucide-react';
 import { Trans } from '@lingui/react/macro';
+import { CenteredSpinner } from '../../components/CenteredSpinner';
 import { useConfigStore } from '../../stores/config-store';
 import { useSessionStore } from '../../stores/session-store';
 import { selectShellPaneSession } from '../../stores/session-store/shell-pane-slice';
@@ -49,13 +49,7 @@ export function PopOutShellRoot({ params }: { params: PopOutTaskParams }) {
     void window.electronAPI.sessions.setFocused(focusedIds);
   }, [sessionId]);
 
-  if (loadState === 'loading') {
-    return (
-      <div className="flex items-center justify-center h-full">
-        <LoaderCircle size={20} className="animate-spin text-fg-muted" />
-      </div>
-    );
-  }
+  if (loadState === 'loading') return <CenteredSpinner testId="popout-shell-loading" />;
   if (loadState === 'failed' || !sessionId) {
     return (
       <div className="flex items-center justify-center h-full text-sm text-fg-disabled" data-testid="popout-shell-ended">

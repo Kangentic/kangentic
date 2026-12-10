@@ -36,6 +36,7 @@ import { formatPublishTime } from '../../lib/datetime';
 import { formatDuration } from '../../utils/format-session';
 import { translateText } from '../../i18n/translate';
 import { isPopOutWindow } from '../../pop-out/read-descriptor';
+import { CenteredSpinner } from '../CenteredSpinner';
 import { CountBadge } from '../CountBadge';
 import { Pill } from '../Pill';
 import { CARD_REST_CLASS } from '../link-pill-classes';
@@ -320,6 +321,7 @@ export function WorkflowsListBody() {
   const { t } = useLingui();
   const entries = useWorkflowStore((state) => state.entries);
   const entriesLoaded = useWorkflowStore((state) => state.entriesLoaded);
+  const entriesLoadFailed = useWorkflowStore((state) => state.entriesLoadFailed);
   const projects = useProjectStore((state) => state.projects);
   const openProjectId = useProjectStore((state) => state.currentProject?.id ?? null);
   const [query, setQuery] = useState('');
@@ -389,7 +391,39 @@ export function WorkflowsListBody() {
     </WorkflowsPageHeader>
   );
 
-  if (entriesLoaded && entries.length === 0) {
+  // The list is being read: the header and one spinner. The toolbar and the
+  // column headings wait for it, so they never stand over an empty list.
+  if (!entriesLoaded && !entriesLoadFailed) {
+    return (
+      <div className="flex h-full min-h-0 flex-col" data-testid="workflows-list">
+        {header}
+        <CenteredSpinner className="flex-1 min-h-0" testId="workflows-loading" />
+      </div>
+    );
+  }
+
+  // The first read failed, so nothing is on its way and there is no list to
+  // draw a toolbar over. Retry reads again, which brings the spinner back.
+  if (!entriesLoaded) {
+    return (
+      <div className="flex h-full min-h-0 flex-col" data-testid="workflows-list">
+        {header}
+        <div className="flex flex-1 min-h-0 flex-col items-center justify-center gap-2 px-8 text-center" data-testid="workflows-load-failed">
+          <span className="text-sm text-fg-secondary"><Trans>Failed to load the workflows</Trans></span>
+          <button
+            type="button"
+            onClick={() => void useWorkflowStore.getState().loadAllWorkflows()}
+            className="text-xs px-3 py-1 rounded bg-surface-raised hover:bg-surface-raised/80 text-fg-secondary transition-colors"
+            data-testid="workflows-load-retry"
+          >
+            <Trans context="Action">Retry</Trans>
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (entries.length === 0) {
     return (
       <div className="flex h-full min-h-0 flex-col" data-testid="workflows-list">
         {header}

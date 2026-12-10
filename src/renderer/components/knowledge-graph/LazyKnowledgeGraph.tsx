@@ -9,38 +9,22 @@
  * remove nothing. This is the same trap `LazyStatsDashboard` documents.
  */
 
-import { lazy, Suspense } from 'react';
+import { Suspense } from 'react';
 import { useLingui } from '@lingui/react/macro';
 import { PanelErrorBoundary } from '../PanelErrorBoundary';
+import { createChunkLoader, useLoadedChunk } from '../../utils/chunk-loader';
+import { KnowledgeGraphReadingNotice } from './KnowledgeGraphReadingNotice';
 
-const KnowledgeGraphBody = lazy(() =>
-  import('./KnowledgeGraphBody').then((module) => ({ default: module.KnowledgeGraphBody })),
+// A chunk loader, not React.lazy: once the chunk is loaded the body renders on
+// its first commit, with no fallback in between (see `chunk-loader.ts`).
+const knowledgeGraphBodyLoader = createChunkLoader(() =>
+  import('./KnowledgeGraphBody').then((module) => module.KnowledgeGraphBody),
 );
 
-// hmr-safe: reset-on-HMR just re-fires the already-resolved dynamic import
-// below, which the module system serves from cache.
-let hasWarmedKnowledgeGraph = false;
-
 /** Hover-intent warm from the app rail's Graph item, so the first open does not pay
- *  the chunk fetch. Once per session. */
+ *  the chunk fetch. The loader imports once. */
 export function warmKnowledgeGraph(): void {
-  if (hasWarmedKnowledgeGraph) return;
-  hasWarmedKnowledgeGraph = true;
-  void import('./KnowledgeGraphBody');
-}
-
-function KnowledgeGraphSkeleton() {
-  return (
-    <div className="relative flex-1 min-h-0 bg-surface" data-testid="knowledge-graph-skeleton">
-      {/* Mirrors the real layout: the left panel's cards over the map, where
-          they will be once the body loads, so nothing moves when it does. */}
-      <div className="absolute left-3 top-3 flex w-64 flex-col gap-3">
-        {[0, 1, 2].map((index) => (
-          <div key={index} className="h-9 rounded-lg border border-edge bg-surface-raised/80 animate-pulse-subtle" />
-        ))}
-      </div>
-    </div>
-  );
+  knowledgeGraphBodyLoader.start();
 }
 
 interface LazyKnowledgeGraphProps {
@@ -61,12 +45,25 @@ interface LazyKnowledgeGraphProps {
   onOpenSettings?: () => void;
 }
 
+/**
+ * The body once its chunk is here. Until then, the notice the body itself
+ * draws while it reads the index, so the window shows one thing for the whole
+ * wait and not three pulsing cards followed by a notice.
+ */
+function LoadedKnowledgeGraph(props: LazyKnowledgeGraphProps) {
+  const { loaded: KnowledgeGraphBody } = useLoadedChunk(knowledgeGraphBodyLoader);
+  if (KnowledgeGraphBody === null) return <KnowledgeGraphReadingNotice />;
+  return <KnowledgeGraphBody {...props} />;
+}
+
+/** The Suspense boundary is a guard: anything in the body that comes to suspend
+ *  stops here and does not blank the host. */
 export function LazyKnowledgeGraph({ onChooseAnswerAgent, onRevealTask, onOpenSettings }: LazyKnowledgeGraphProps = {}) {
   const { t } = useLingui();
   return (
     <PanelErrorBoundary panel="Knowledge Graph" message={t`Failed to load the Knowledge Graph`}>
-      <Suspense fallback={<KnowledgeGraphSkeleton />}>
-        <KnowledgeGraphBody onChooseAnswerAgent={onChooseAnswerAgent} onRevealTask={onRevealTask} onOpenSettings={onOpenSettings} />
+      <Suspense fallback={<KnowledgeGraphReadingNotice />}>
+        <LoadedKnowledgeGraph onChooseAnswerAgent={onChooseAnswerAgent} onRevealTask={onRevealTask} onOpenSettings={onOpenSettings} />
       </Suspense>
     </PanelErrorBoundary>
   );
