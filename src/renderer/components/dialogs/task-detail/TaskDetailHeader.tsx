@@ -2,7 +2,7 @@ import { useState, useRef, useMemo, useEffect, useCallback, useId, type ReactNod
 import { useLingui } from '@lingui/react/macro';
 import { plural } from '@lingui/core/macro';
 import { useCopyDisplayId } from './useCopyDisplayId';
-import type { BrowserCrashKind } from '../../../../shared/browser-crash';
+import type { BrowserCrashKind } from '../../../../shared/browser/browser-crash';
 import { X, Trash2, Pencil, LoaderCircle, ArrowDown, FolderGit2, FolderGit, GitPullRequest, GitCompare, ArrowRightLeft, ChevronRight, ChevronLeft, CirclePause, CirclePlay, CircleStop, Clock, SquareChevronRight, Archive, Inbox, Copy, Check, Globe, RefreshCw, PictureInPicture2, MessageSquare, AlignLeft, Search, Terminal, Wallpaper, Workflow as WorkflowIcon, Feather } from 'lucide-react';
 import { usePopoverPosition } from '../../../hooks/usePopoverPosition';
 import { ShortcutGlyph, SwimlaneIcon, shortcutIcon } from '../../../utils/swimlane-icons';

@@ -34,7 +34,7 @@ import { useSessionStore } from '../../stores/session-store';
 import { selectShellPaneOpen } from '../../stores/session-store/shell-pane-slice';
 import { usePopOutStore } from '../../stores/pop-out-store';
 import { usePopOut } from '../../pop-out/usePopOut';
-import { popOutInstanceKey } from '../../../shared/pop-out';
+import { popOutInstanceKey } from '../../../shared/pop-out/pop-out';
 import type { TerminalLinkBrowser } from '../../utils/terminal-links/link-targets';
 import { registerTaskLinkBrowser } from '../../utils/task-link-browser';
 import { popOutLinkBrowser } from '../../utils/pop-out-link-browser';

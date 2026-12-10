@@ -188,12 +188,12 @@ msgctxt "spoken language"
 msgid "Arabic"
 msgstr "Arabština"
 
-#: src/shared/pop-out.ts
+#: src/shared/pop-out/pop-out.ts
 #, fuzzy
 msgid "Artifacts"
 msgstr "Artefakty"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "At a turn end the turn is over, so it sends at once."
 msgstr "Na konci tahu je tah již dokončen, takže se zpráva odešle okamžitě."
@@ -390,7 +390,7 @@ msgctxt "task status"
 msgid "Done"
 msgstr "Hotovo"
 
-#: src/shared/dictation-languages.ts
+#: src/shared/dictation/dictation-languages.ts
 #, fuzzy
 msgctxt "spoken language"
 msgid "Dutch"
@@ -667,11 +667,11 @@ msgstr "Projdi mé minulé konverzace v tomto projektu a najdi zprávy, které p
 msgid "Main project checkout path. Always the base repo, even when the task has a worktree."
 msgstr "Cesta k hlavnímu checkoutu projektu. Vždy jde o základní úložiště, i když má úloha pracovní strom."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Mark the page"
 msgstr ""
 
-#: src/shared/final-line-match.ts
+#: src/shared/automations/final-line-match.ts
 #, fuzzy
 msgid "Matching a message runs on agent turn end only."
 msgstr "Porovnání se zprávou probíhá jen na konci tahu agenta."
@@ -1293,11 +1293,11 @@ msgstr "Vybrat předchozí soubor v panelu Změny."
 msgid "Send every annotation"
 msgstr "Odeslat všechny anotace"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Send every note"
 msgstr ""
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "Send message to agent"
 msgstr "Odeslat zprávu agentovi"
@@ -1371,11 +1371,11 @@ msgstr "Zobrazí nebo skryje prohlížeč Kangentic v okně úkolu."
 msgid "Show or hide the project sidebar."
 msgstr "Zobrazí nebo skryje postranní panel projektu."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Show or hide the task's artifacts over the task window body."
 msgstr ""
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Snap down: restore when maximized, or move a half-snapped window to its bottom corner (Win11 stateful snap)."
 msgstr "Přichytit dolů: obnoví maximalizované okno, nebo přesune okno přichycené k polovině do jeho dolního rohu (stavové přichycení Win11)."
@@ -1632,11 +1632,11 @@ msgstr "Název"
 msgid "Toggle Agent Monitor"
 msgstr "Přepnout Monitor agentů"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Toggle Artifacts view"
 msgstr ""
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Toggle between the board and the backlog view."
 msgstr "Přepíná mezi nástěnkou a zobrazením backlogu."

@@ -14,7 +14,7 @@ import { LIST_SOURCE_SCRIPT, readHostSource, readLocalSource } from '../../src/m
 import { LocalArtifactRefusal } from '../../src/main/artifacts/local/local-artifact-store';
 import { HostTransferError, type HostCommandAccess } from '../../src/main/remote/host-transfer';
 import type { HostCommandRequest } from '../../src/main/remote/protocol/messages';
-import { MAX_ARTIFACT_FILE_BYTES, MAX_ARTIFACT_VERSION_BYTES } from '../../src/shared/local-artifacts';
+import { MAX_ARTIFACT_FILE_BYTES, MAX_ARTIFACT_VERSION_BYTES } from '../../src/shared/artifacts/local-artifacts';
 
 const SOURCE = '/home/dev/draft';
 

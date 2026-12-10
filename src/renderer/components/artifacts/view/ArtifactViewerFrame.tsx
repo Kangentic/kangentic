@@ -19,7 +19,7 @@ import {
   type ViewerTheme,
   type ViewerVersionRef,
   type ViewerViewState,
-} from '../../../../shared/artifact-viewer-protocol';
+} from '../../../../shared/artifacts/artifact-viewer-protocol';
 
 interface ArtifactViewerFrameProps {
   projectId: string;
@@ -66,7 +66,7 @@ const PNG_DATA_URL_PREFIX = 'data:image/png;base64,';
  * One local artifact in the canvas viewer page (`src/artifact-viewer/`), served
  * by the loopback server and hosted in a `<webview>`. The renderer drives it
  * through `window.__kngViewer` with `executeJavaScript`, and reads its events
- * from the viewer's long poll, `next()` (`src/shared/artifact-viewer-protocol.ts`).
+ * from the viewer's long poll, `next()` (`src/shared/artifacts/artifact-viewer-protocol.ts`).
  * A guest cannot post to its embedder, so the poll is the only way back.
  */
 export function ArtifactViewerFrame({

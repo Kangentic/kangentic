@@ -8,7 +8,7 @@ import { installEmbeddedBrowserSessionPolicy } from './guest-session-policy';
 import { markBrowserGuestWebContents } from '../analytics/renderer-classification';
 import { armGuest, markAgentControl } from './passkey-guard';
 import { trackGuestCrash } from './guest-crash-state';
-import { RefusalError } from '../../shared/refusal';
+import { RefusalError } from '../../shared/error-reporting/refusal';
 
 /**
  * Browser LANES: the OFFSCREEN form of a task's one browser surface.

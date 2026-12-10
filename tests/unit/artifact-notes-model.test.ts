@@ -14,7 +14,7 @@ import {
   type ArtifactNotesDraft,
 } from '../../src/renderer/components/artifacts/view/artifact-notes-model';
 import { appendStrokePoint, badgeCenter, movedPastSlop } from '../../src/artifact-viewer/mark-math';
-import { VIEWER_MAX_STROKE_POINTS } from '../../src/shared/artifact-viewer-protocol';
+import { VIEWER_MAX_STROKE_POINTS } from '../../src/shared/artifacts/artifact-viewer-protocol';
 
 const button = { selector: 'button.primary', text: 'Buy now', rect: { x: 10, y: 20, width: 100, height: 30 } };
 

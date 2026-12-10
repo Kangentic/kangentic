@@ -5,7 +5,7 @@
  * holds only the names, limits and types, so main loads no decoder.
  */
 
-import { MAX_ARTIFACT_FILE_BYTES } from '../../../../shared/local-artifacts';
+import { MAX_ARTIFACT_FILE_BYTES } from '../../../../shared/artifacts/local-artifacts';
 
 export type PictureFormat = 'tiff' | 'heic';
 

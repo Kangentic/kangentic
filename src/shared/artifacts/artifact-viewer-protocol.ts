@@ -10,7 +10,7 @@
  * toolbar), kept with the page so that toolbar wires to a command set that
  * already works. tests/ui/artifact-viewer-page.spec.ts runs all but `setLive`.
  */
-import type { LocalArtifactKind } from './types';
+import type { LocalArtifactKind } from '../types';
 
 export type ViewerVersionRef = number | 'original';
 export type ViewerArtifactKind = LocalArtifactKind;

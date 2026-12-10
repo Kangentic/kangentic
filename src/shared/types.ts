@@ -25,12 +25,12 @@ import type {
   GitStageFilesInput,
   GitWorkState,
   GitWorkStateInput,
-} from './git-work-state';
-import type { GuestBrowserShortcut } from './browser-pane-guest-shortcuts';
-import type { BrowserCrashKind } from './browser-crash';
-import type { IssueTracker } from './issue-reference';
-import type { ArtifactPickedElement } from './artifact-viewer-protocol';
-import { PREVIOUS_TERMINAL_DEFAULTS } from './terminal-native-defaults';
+} from './git/git-work-state';
+import type { GuestBrowserShortcut } from './browser/browser-pane-guest-shortcuts';
+import type { BrowserCrashKind } from './browser/browser-crash';
+import type { IssueTracker } from './issue-links/issue-reference';
+import type { ArtifactPickedElement } from './artifacts/artifact-viewer-protocol';
+import { PREVIOUS_TERMINAL_DEFAULTS } from './terminal/terminal-native-defaults';
 import {
   DEFAULT_AGENT_ACCOUNTS_CONFIG,
   type AgentAccountKeyFileResult,
@@ -937,7 +937,7 @@ export interface TaskArtifact {
   account_id?: string;
 }
 
-/** What a local artifact holds (#1370): one HTML page, or a canvas of boards (`src/shared/canvas-manifest.ts`). */
+/** What a local artifact holds (#1370): one HTML page, or a canvas of boards (`src/shared/artifacts/canvas-manifest.ts`). */
 export type LocalArtifactKind = 'page' | 'canvas';
 
 /**
@@ -2138,7 +2138,7 @@ export interface Session {
   shellFor?: ShellPaneOwner | null;
   /**
    * Set on a Design agent's session (#1370): the task whose Artifacts view it designs for.
-   * Transient and never shown; its `taskId` is its own. See src/shared/session-owner.ts.
+   * Transient and never shown; its `taskId` is its own. See src/shared/sessions/session-owner.ts.
    */
   designAgentFor?: string | null;
   /**
@@ -4726,7 +4726,7 @@ export interface ArtifactsConfig {
    * The Design agent: with an agent chosen, the Artifacts view's notes and messages go to a
    * session of it in the task's worktree, run in the background, its terminal in the view's
    * drawer, and the task's own agent keeps coding. Unset, the task's own agent designs. Read through
-   * `designAgentChoice` (`src/shared/design-agent-choice.ts`).
+   * `designAgentChoice` (`src/shared/artifacts/design-agent-choice.ts`).
    */
   designAgent?: DesignAgentConfig;
   /**

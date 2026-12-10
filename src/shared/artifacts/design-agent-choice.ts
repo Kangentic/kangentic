@@ -10,7 +10,7 @@
  * send time, never routed to the task's agent behind the owner's back.
  */
 
-import type { AgentPermissionEntry, ArtifactsConfig, PermissionMode } from './types';
+import type { AgentPermissionEntry, ArtifactsConfig, PermissionMode } from '../types';
 
 /**
  * The session runs in the background, its terminal shown only when the Artifacts view's

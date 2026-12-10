@@ -2551,6 +2551,50 @@ describe('Config Manager - project overrides served from memory', () => {
   });
 });
 
+describe('Config Manager - the agent cap is global-only', () => {
+  // The session queue is this computer's, shared by every project. A project file that still
+  // holds the cap (a legacy claude.* migration carries one over) must not set it or turn the
+  // queue off while that project is open. The keys are dropped in memory, never on disk.
+
+  it('reads the global cap and switch for a project file that holds its own, and leaves the file as written', async () => {
+    fs.writeFileSync(configPath, JSON.stringify({
+      agent: { maxConcurrentSessionsEnabled: true, maxConcurrentSessions: 20 },
+    }));
+    const projectDir = path.join(tmpDir, 'proj-cap-override');
+    const overridesPath = path.join(projectDir, '.kangentic', 'config.json');
+    fs.mkdirSync(path.join(projectDir, '.kangentic'), { recursive: true });
+    const projectFileText = JSON.stringify({
+      agent: { maxConcurrentSessionsEnabled: false, maxConcurrentSessions: 2, permissionMode: 'plan' },
+    });
+    fs.writeFileSync(overridesPath, projectFileText);
+
+    const configManager = await createConfigManager();
+    const effectiveAgent = configManager.getEffectiveConfig(projectDir).agent;
+
+    expect(effectiveAgent.maxConcurrentSessionsEnabled).toBe(true);
+    expect(effectiveAgent.maxConcurrentSessions).toBe(20);
+    // The project's other agent settings still apply, so only the two cap keys are dropped.
+    expect(effectiveAgent.permissionMode).toBe('plan');
+
+    const rawProject = JSON.parse(fs.readFileSync(overridesPath, 'utf-8'));
+    expect(rawProject.agent.maxConcurrentSessionsEnabled).toBe(false);
+    expect(rawProject.agent.maxConcurrentSessions).toBe(2);
+  });
+
+  it('ignores a project file that holds only the switch off, so the queue stays on', async () => {
+    const projectDir = path.join(tmpDir, 'proj-switch-only');
+    const overridesPath = path.join(projectDir, '.kangentic', 'config.json');
+    fs.mkdirSync(path.join(projectDir, '.kangentic'), { recursive: true });
+    fs.writeFileSync(overridesPath, JSON.stringify({ agent: { maxConcurrentSessionsEnabled: false } }));
+
+    const configManager = await createConfigManager();
+    const effectiveAgent = configManager.getEffectiveConfig(projectDir).agent;
+
+    expect(effectiveAgent.maxConcurrentSessionsEnabled).toBe(true);
+    expect(JSON.parse(fs.readFileSync(overridesPath, 'utf-8')).agent.maxConcurrentSessionsEnabled).toBe(false);
+  });
+});
+
 describe('Config Manager -- artifacts.onDone (#1370)', () => {
   it('defaults to keep on a fresh install, in the global and the effective config', async () => {
     const configManager = await createConfigManager();

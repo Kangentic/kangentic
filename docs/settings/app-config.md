@@ -258,7 +258,7 @@ something is listening on.
 | `artifacts.designAgent.agent` | string \| null | `null` | The Design agent: the agent that gets the Artifacts view's notes and messages, in a session of its own that runs in the background in the task's worktree, its terminal in the view's drawer (`src/main/artifacts/design-agent.ts`). Unset, they go to the task's own agent. Global-only. Set in Settings > Artifacts > Design agent |
 | `artifacts.designAgent.model` | string \| null | `null` | The Design agent's model. Unset runs on the agent's own default |
 | `artifacts.designAgent.effort` | string \| null | `null` | The Design agent's effort. Unset runs at the agent's own level |
-| `artifacts.designAgent.permissionMode` | `PermissionMode` \| null | `null` | The Design agent's permission mode. Unset is `bypassPermissions` where the agent offers it, so it rarely stops to ask (a prompt shows in the view's drawer), else the agent's own default (`designAgentPermission` in `src/shared/design-agent-choice.ts`) |
+| `artifacts.designAgent.permissionMode` | `PermissionMode` \| null | `null` | The Design agent's permission mode. Unset is `bypassPermissions` where the agent offers it, so it rarely stops to ask (a prompt shows in the view's drawer), else the agent's own default (`designAgentPermission` in `src/shared/artifacts/design-agent-choice.ts`) |
 
 ## contextBar.*
 

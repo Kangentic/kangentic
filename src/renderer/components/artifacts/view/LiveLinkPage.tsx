@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type Ref } from 'react';
 import { useLingui } from '@lingui/react/macro';
 import { Tooltip } from '../../Tooltip';
 import { ALLOW_POPUPS_ATTRIBUTE, type WebviewElement } from '../../browser/webview-types';
-import { browserPartitionForOwner } from '../../../../shared/browser-partition';
+import { browserPartitionForOwner } from '../../../../shared/browser/browser-partition';
 import { escapeOwnedElsewhere } from '../../../utils/escape-ownership';
 import { reportRendererFailure } from '../../../utils/renderer-failure';
 

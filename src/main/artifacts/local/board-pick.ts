@@ -6,8 +6,8 @@
  */
 
 import { webContents, type WebContents, type WebFrameMain } from 'electron';
-import { RefusalError } from '../../../shared/refusal';
-import type { ArtifactPickedElement } from '../../../shared/artifact-viewer-protocol';
+import { RefusalError } from '../../../shared/error-reporting/refusal';
+import type { ArtifactPickedElement } from '../../../shared/artifacts/artifact-viewer-protocol';
 
 /** The element at (x, y) as a selector, the start of its text, and its box. Runs in the board frame. */
 function pickScript(x: number, y: number): string {

@@ -8,7 +8,7 @@
  * transient session under a made-up `taskId` of its own, so a respawn of the
  * task's agent never drains it (the sibling drain in `session-spawn-flow.ts`
  * kills rows by task id), with `designAgentFor` naming its task
- * (`src/shared/session-owner.ts`). Its processes carry the task's own
+ * (`src/shared/sessions/session-owner.ts`). Its processes carry the task's own
  * `KANGENTIC_TASK_ID`, so the task's reap covers what it started. Its MCP URL
  * names its session, and the MCP server answers as the task it designs for.
  *
@@ -30,10 +30,10 @@ import { v4 as uuidv4 } from 'uuid';
 import type { IpcContext } from '../ipc/ipc-context';
 import type { Session, SpawnSessionInput } from '../../shared/types';
 import type { SpawnCommandOptions } from '../agent/agent-adapter';
-import { RefusalError } from '../../shared/refusal';
-import { resolveProjectRoot } from '../../shared/git-utils';
-import { isLiveSessionStatus } from '../../shared/session-liveness';
-import { designAgentChoice, designAgentPermission } from '../../shared/design-agent-choice';
+import { RefusalError } from '../../shared/error-reporting/refusal';
+import { resolveProjectRoot } from '../../shared/git/git-utils';
+import { isLiveSessionStatus } from '../../shared/sessions/session-liveness';
+import { designAgentChoice, designAgentPermission } from '../../shared/artifacts/design-agent-choice';
 import { agentRegistry } from '../agent/agent-registry';
 import { resolveShimLaunch } from '../agent/shared/shim-launch';
 import { shellForTarget, toStoredCliTarget } from '../agent/shared/cli-target';

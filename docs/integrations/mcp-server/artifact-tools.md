@@ -13,12 +13,12 @@ sources:
   - resource: src/main/artifacts/local/convert-file-reporting.ts
   - resource: src/main/artifacts/local/artifact-server.ts
   - resource: src/main/artifacts/local/local-artifact-service.ts
-  - resource: src/shared/canvas-manifest.ts
+  - resource: src/shared/artifacts/canvas-manifest.ts
   - resource: src/artifact-viewer/viewer.ts
   - resource: src/artifact-viewer/view-math.ts
   - resource: src/artifact-viewer/mark-math.ts
-  - resource: src/shared/artifact-viewer-protocol.ts
-  - resource: src/shared/artifact-marks.ts
+  - resource: src/shared/artifacts/artifact-viewer-protocol.ts
+  - resource: src/shared/artifacts/artifact-marks.ts
   - resource: src/main/artifacts/local/board-pick.ts
   - resource: src/renderer/components/artifacts/view/artifact-notes-model.ts
 ---

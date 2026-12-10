@@ -11,7 +11,7 @@ import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { copyHostFile, hostFileSizes, HostTransferError, readHostBytes, readHostRange, writeHostBytes, writeHostFileFrom, type HostCommandAccess } from '../../src/main/remote/host-transfer';
 import { runHostCommand } from '../../src/main/remote/helper/host-command';
-import { RefusalError } from '../../src/shared/refusal';
+import { RefusalError } from '../../src/shared/error-reporting/refusal';
 import type { HostCommandRequest, HostCommandResult } from '../../src/main/remote/protocol/messages';
 
 /** A request or reply must fit a frame's JSON body. */

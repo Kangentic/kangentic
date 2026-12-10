@@ -16,8 +16,8 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { ChevronDown, ChevronUp } from 'lucide-react';
-import { isActive, requiresUserInteraction } from '../../../../shared/activity-state';
-import { isLiveSessionStatus } from '../../../../shared/session-liveness';
+import { isActive, requiresUserInteraction } from '../../../../shared/activity-engine/activity-state';
+import { isLiveSessionStatus } from '../../../../shared/sessions/session-liveness';
 import type { Session } from '../../../../shared/types';
 import { useSessionStore } from '../../../stores/session-store';
 import { useConfigStore } from '../../../stores/config-store';

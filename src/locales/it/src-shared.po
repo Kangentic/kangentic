@@ -188,12 +188,12 @@ msgctxt "spoken language"
 msgid "Arabic"
 msgstr "Arabo"
 
-#: src/shared/pop-out.ts
+#: src/shared/pop-out/pop-out.ts
 #, fuzzy
 msgid "Artifacts"
 msgstr "Artefatti"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "At a turn end the turn is over, so it sends at once."
 msgstr "Alla fine di un turno il turno è concluso, quindi l'invio è immediato."
@@ -390,7 +390,7 @@ msgctxt "task status"
 msgid "Done"
 msgstr "Completata"
 
-#: src/shared/dictation-languages.ts
+#: src/shared/dictation/dictation-languages.ts
 #, fuzzy
 msgctxt "spoken language"
 msgid "Dutch"
@@ -667,11 +667,11 @@ msgstr "Esamina le mie conversazioni passate in questo progetto e cerca i messag
 msgid "Main project checkout path. Always the base repo, even when the task has a worktree."
 msgstr "Percorso del checkout principale del progetto. Sempre il repository di base, anche quando l'attività ha un albero di lavoro."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Mark the page"
 msgstr ""
 
-#: src/shared/final-line-match.ts
+#: src/shared/automations/final-line-match.ts
 #, fuzzy
 msgid "Matching a message runs on agent turn end only."
 msgstr "La corrispondenza con un messaggio viene verificata solo alla fine del turno dell'agente."
@@ -1293,11 +1293,11 @@ msgstr "Seleziona il file precedente nel pannello Modifiche."
 msgid "Send every annotation"
 msgstr "Invia tutte le annotazioni"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Send every note"
 msgstr ""
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "Send message to agent"
 msgstr "Invia messaggio all'agente"
@@ -1371,11 +1371,11 @@ msgstr "Mostra o nascondi il browser Kangentic nella finestra dell'attività."
 msgid "Show or hide the project sidebar."
 msgstr "Mostra o nascondi la barra laterale del progetto."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Show or hide the task's artifacts over the task window body."
 msgstr ""
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Snap down: restore when maximized, or move a half-snapped window to its bottom corner (Win11 stateful snap)."
 msgstr "Aggancia in basso: ripristina se massimizzata, o sposta una finestra agganciata a metà nel suo angolo inferiore (snap con stato di Win11)."
@@ -1632,11 +1632,11 @@ msgstr "Titolo"
 msgid "Toggle Agent Monitor"
 msgstr "Attiva/disattiva Monitor agenti"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Toggle Artifacts view"
 msgstr ""
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Toggle between the board and the backlog view."
 msgstr "Passa dalla vista board alla vista backlog e viceversa."

@@ -5,7 +5,7 @@
  * (tests/unit/artifact-viewer-math.test.ts).
  */
 
-import type { ViewerViewState } from '../shared/artifact-viewer-protocol';
+import type { ViewerViewState } from '../shared/artifacts/artifact-viewer-protocol';
 
 /** The view the protocol's `getView` and `setView` carry, one type on both sides. */
 export type ViewState = ViewerViewState;

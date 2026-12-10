@@ -188,12 +188,12 @@ msgctxt "spoken language"
 msgid "Arabic"
 msgstr "Arapça"
 
-#: src/shared/pop-out.ts
+#: src/shared/pop-out/pop-out.ts
 #, fuzzy
 msgid "Artifacts"
 msgstr "Yapıtlar"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "At a turn end the turn is over, so it sends at once."
 msgstr "Tur sonunda tur bitmiş olduğundan mesaj hemen gönderilir."
@@ -390,7 +390,7 @@ msgctxt "task status"
 msgid "Done"
 msgstr "Tamamlandı"
 
-#: src/shared/dictation-languages.ts
+#: src/shared/dictation/dictation-languages.ts
 #, fuzzy
 msgctxt "spoken language"
 msgid "Dutch"
@@ -667,11 +667,11 @@ msgstr "Bu projedeki geçmiş konuşmalarımı incele ve aynı ya da neredeyse a
 msgid "Main project checkout path. Always the base repo, even when the task has a worktree."
 msgstr "Ana proje checkout yolu. Görevin çalışma ağacı olsa bile her zaman temel depodur."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Mark the page"
 msgstr ""
 
-#: src/shared/final-line-match.ts
+#: src/shared/automations/final-line-match.ts
 #, fuzzy
 msgid "Matching a message runs on agent turn end only."
 msgstr "Mesaj eşleştirme yalnızca ajan turu sona erdiğinde çalışır."
@@ -1293,11 +1293,11 @@ msgstr "Değişiklikler panelinde önceki dosyayı seçer."
 msgid "Send every annotation"
 msgstr "Tüm açıklamaları gönder"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Send every note"
 msgstr ""
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "Send message to agent"
 msgstr "Ajana mesaj gönder"
@@ -1371,11 +1371,11 @@ msgstr "Görev penceresindeki Kangentic tarayıcısını gösterir veya gizler."
 msgid "Show or hide the project sidebar."
 msgstr "Proje kenar çubuğunu gösterin veya gizleyin."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Show or hide the task's artifacts over the task window body."
 msgstr ""
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Snap down: restore when maximized, or move a half-snapped window to its bottom corner (Win11 stateful snap)."
 msgstr "Aşağı yasla: ekranı kaplıyorsa geri yükler veya yarıya yaslanmış pencereyi alt köşesine taşır (Win11 durum bilgili yaslama)."
@@ -1632,11 +1632,11 @@ msgstr "Başlık"
 msgid "Toggle Agent Monitor"
 msgstr "Ajan İzleyicisi'ni aç/kapat"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Toggle Artifacts view"
 msgstr ""
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Toggle between the board and the backlog view."
 msgstr "Pano ile bekleyen işler görünümü arasında geçiş yapın."

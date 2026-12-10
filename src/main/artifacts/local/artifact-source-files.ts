@@ -10,9 +10,9 @@
 import fs from 'node:fs/promises';
 import type { Stats } from 'node:fs';
 import path from 'node:path';
-import { isSafeRelativeFile } from '../../../shared/canvas-manifest';
+import { isSafeRelativeFile } from '../../../shared/artifacts/canvas-manifest';
 import { convertFileAtReporting } from './convert-file-reporting';
-import { MAX_ARTIFACT_FILES, MAX_ARTIFACT_FILE_BYTES, MAX_ARTIFACT_VERSION_BYTES } from '../../../shared/local-artifacts';
+import { MAX_ARTIFACT_FILES, MAX_ARTIFACT_FILE_BYTES, MAX_ARTIFACT_VERSION_BYTES } from '../../../shared/artifacts/local-artifacts';
 import { HostTransferError, readHostBytes, readHostRange, type HostCommandAccess } from '../../remote/host-transfer';
 import { mapInBatches } from './artifact-fs';
 import { runHostScript } from './host-artifact-fs';

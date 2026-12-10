@@ -15,8 +15,8 @@ import { hostArtifactFs } from '../../src/main/artifacts/local/host-artifact-fs'
 import { runHostCommand } from '../../src/main/remote/helper/host-command';
 import type { HostCommandAccess } from '../../src/main/remote/host-transfer';
 import { LocalArtifactRefusal, LocalArtifactStore, checkVersionFiles } from '../../src/main/artifacts/local/local-artifact-store';
-import { parseCanvasManifest } from '../../src/shared/canvas-manifest';
-import { MAX_ARTIFACT_FILES, MAX_ARTIFACT_VERSION_BYTES, versionsBefore } from '../../src/shared/local-artifacts';
+import { parseCanvasManifest } from '../../src/shared/artifacts/canvas-manifest';
+import { MAX_ARTIFACT_FILES, MAX_ARTIFACT_VERSION_BYTES, versionsBefore } from '../../src/shared/artifacts/local-artifacts';
 import { readHostSource } from '../../src/main/artifacts/local/artifact-source-files';
 
 const TASK_ID = 'e6c16486-2e84-4348-85f6-a36480245a20';

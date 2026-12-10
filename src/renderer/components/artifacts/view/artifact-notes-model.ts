@@ -11,8 +11,8 @@
  * message an agent reads names (`formatNote` in main).
  */
 
-import { VIEWER_MAX_STROKES, type ViewerMark, type ViewerPoint, type ViewerRect, type ViewerVersionRef } from '../../../../shared/artifact-viewer-protocol';
-import { strokesBox } from '../../../../shared/artifact-marks';
+import { VIEWER_MAX_STROKES, type ViewerMark, type ViewerPoint, type ViewerRect, type ViewerVersionRef } from '../../../../shared/artifacts/artifact-viewer-protocol';
+import { strokesBox } from '../../../../shared/artifacts/artifact-marks';
 import type { ArtifactNoteInput } from '../../../../shared/types';
 
 /** The most notes one Send carries, as main keeps (`artifact-delivery.ts`). */

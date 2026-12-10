@@ -188,12 +188,12 @@ msgctxt "spoken language"
 msgid "Arabic"
 msgstr "아랍어"
 
-#: src/shared/pop-out.ts
+#: src/shared/pop-out/pop-out.ts
 #, fuzzy
 msgid "Artifacts"
 msgstr "아티팩트"
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "At a turn end the turn is over, so it sends at once."
 msgstr "턴 종료 시에는 턴이 이미 끝났으므로 즉시 전송됩니다."
@@ -390,7 +390,7 @@ msgctxt "task status"
 msgid "Done"
 msgstr "완료"
 
-#: src/shared/dictation-languages.ts
+#: src/shared/dictation/dictation-languages.ts
 #, fuzzy
 msgctxt "spoken language"
 msgid "Dutch"
@@ -667,11 +667,11 @@ msgstr "이 프로젝트의 지난 대화를 살펴보고 내가 똑같거나 �
 msgid "Main project checkout path. Always the base repo, even when the task has a worktree."
 msgstr "기본 프로젝트 체크아웃 경로. 작업에 작업 트리가 있어도 항상 기본 리포지토리입니다."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Mark the page"
 msgstr ""
 
-#: src/shared/final-line-match.ts
+#: src/shared/automations/final-line-match.ts
 #, fuzzy
 msgid "Matching a message runs on agent turn end only."
 msgstr "메시지 일치 검사는 에이전트 턴이 끝날 때만 실행됩니다."
@@ -1293,11 +1293,11 @@ msgstr "변경 사항 패널에서 이전 파일을 선택합니다."
 msgid "Send every annotation"
 msgstr "모든 주석 보내기"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Send every note"
 msgstr ""
 
-#: src/shared/automation-manifest.ts
+#: src/shared/automations/automation-manifest.ts
 #, fuzzy
 msgid "Send message to agent"
 msgstr "에이전트에 메시지 보내기"
@@ -1371,11 +1371,11 @@ msgstr "작업 창에서 Kangentic 브라우저를 표시하거나 숨깁니다.
 msgid "Show or hide the project sidebar."
 msgstr "프로젝트 사이드바를 표시하거나 숨깁니다."
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Show or hide the task's artifacts over the task window body."
 msgstr ""
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Snap down: restore when maximized, or move a half-snapped window to its bottom corner (Win11 stateful snap)."
 msgstr "아래로 스냅: 최대화 상태이면 복원하고, 절반 스냅된 창이면 아래쪽 모서리로 이동합니다(Win11 상태 기반 스냅)."
@@ -1632,11 +1632,11 @@ msgstr "제목"
 msgid "Toggle Agent Monitor"
 msgstr "에이전트 모니터 토글"
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 msgid "Toggle Artifacts view"
 msgstr ""
 
-#: src/shared/keybindings.ts
+#: src/shared/keybindings/keybindings.ts
 #, fuzzy
 msgid "Toggle between the board and the backlog view."
 msgstr "보드 보기와 백로그 보기를 전환합니다."

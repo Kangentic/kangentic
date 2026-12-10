@@ -14,7 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { IpcContext } from '../../ipc/ipc-context';
 import type { ArtifactNoteInput, ArtifactSendInput, ArtifactSendResult, LocalArtifact } from '../../../shared/types';
-import { RefusalError } from '../../../shared/refusal';
+import { RefusalError } from '../../../shared/error-reporting/refusal';
 import { holdTaskMessage } from '../../held-messages/held-messages';
 import { getProjectDb } from '../../db/database';
 import { SentSessionMessageRepository } from '../../db/repositories/sent-session-message-repository';

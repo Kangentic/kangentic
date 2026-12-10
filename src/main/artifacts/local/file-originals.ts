@@ -12,9 +12,9 @@
 import path from 'node:path';
 import { micromark } from 'micromark';
 import { gfm, gfmHtml } from 'micromark-extension-gfm';
-import { CANVAS_MANIFEST_FILE, PAGE_ENTRY_FILE } from '../../../shared/canvas-manifest';
+import { CANVAS_MANIFEST_FILE, PAGE_ENTRY_FILE } from '../../../shared/artifacts/canvas-manifest';
 import type { LocalArtifactOriginalKind } from '../../../shared/types';
-import { MAX_ARTIFACT_FILE_BYTES } from '../../../shared/local-artifacts';
+import { MAX_ARTIFACT_FILE_BYTES } from '../../../shared/artifacts/local-artifacts';
 import type { ArtifactCopySource, ArtifactFileInput } from './local-artifact-store';
 import { MAX_TABLE_ROWS, escapeHtml } from './file-originals-shared';
 import { OFFICE_EXTENSIONS, OfficeFileError, officeBlocks, officeHtml, officeMarkdown, type OfficeFormat } from './office-originals';

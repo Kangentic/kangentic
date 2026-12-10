@@ -5,7 +5,7 @@
  */
 
 import { EventEmitter } from 'node:events';
-import { summarizeLocalArtifact } from '../../../shared/local-artifacts';
+import { summarizeLocalArtifact } from '../../../shared/artifacts/local-artifacts';
 import type { LocalArtifact, LocalArtifactsChangedEvent } from '../../../shared/types';
 import { createChokepointReporter } from '../../analytics/handled-report';
 import type { TaskRepository } from '../../db/repositories/task-repository';

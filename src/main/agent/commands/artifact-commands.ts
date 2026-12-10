@@ -8,8 +8,8 @@
  * ([[mcp-tool-host-values]]): the host's for a remote project.
  */
 
-import { CANVAS_MANIFEST_FILE, PAGE_ENTRY_FILE, parseCanvasManifest } from '../../../shared/canvas-manifest';
-import { isLocalArtifactId, latestVersion } from '../../../shared/local-artifacts';
+import { CANVAS_MANIFEST_FILE, PAGE_ENTRY_FILE, parseCanvasManifest } from '../../../shared/artifacts/canvas-manifest';
+import { isLocalArtifactId, latestVersion } from '../../../shared/artifacts/local-artifacts';
 import type { LocalArtifact, Task } from '../../../shared/types';
 import { TaskRepository } from '../../db/repositories/task-repository';
 import { HostTransferError } from '../../remote/host-transfer';

@@ -2,7 +2,7 @@ import { LoaderCircle } from 'lucide-react';
 import { Trans } from '@lingui/react/macro';
 import { ArtifactsView } from '../../components/artifacts/view/ArtifactsView';
 import { usePopOutTaskRow } from '../use-pop-out-task-row';
-import type { PopOutTaskParams } from '../../../shared/pop-out';
+import type { PopOutTaskParams } from '../../../shared/pop-out/pop-out';
 
 /**
  * Pop-out root for the 'artifacts' surface (#1370): the task's Artifacts view

@@ -125,6 +125,6 @@ dialog Escape handling are the documented exceptions above. Main-process acceler
 global-shortcut availability probe in `handlers/system.ts`) consume the registry's
 `comboToAccelerator` but are not themselves `useKeybinding` consumers. A key typed into a Browser
 pane's page never reaches the app's document, so main matches Mark at the
-guest (`guestShortcutFor`, `src/shared/browser-pane-guest-shortcuts.ts`) through the renderer's
-own matcher (`src/shared/keyboard-combo-match.ts`). It reads no user overrides, so only a
+guest (`guestShortcutFor`, `src/shared/browser/browser-pane-guest-shortcuts.ts`) through the renderer's
+own matcher (`src/shared/keybindings/keyboard-combo-match.ts`). It reads no user overrides, so only a
 `rebindable: false` entry may join that list, which `browser-pane-guest-shortcuts.test.ts` pins.

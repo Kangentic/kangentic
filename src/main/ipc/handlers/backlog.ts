@@ -51,8 +51,8 @@ import { registerLinearIpcHandlers } from '../../boards/adapters/linear';
 import { registerTrelloIpcHandlers } from '../../boards/adapters/trello';
 import { registerGitLabIpcHandlers } from '../../boards/adapters/gitlab';
 import { registerBitbucketIpcHandlers } from '../../boards/adapters/bitbucket';
-import { priorityIndexForName, priorityScaleFrom } from '../../../shared/priority-scale';
-import { RefusalError } from '../../../shared/refusal';
+import { priorityIndexForName, priorityScaleFrom } from '../../shared/priority-scale';
+import { RefusalError } from '../../../shared/error-reporting/refusal';
 import { removeTaskArtifacts } from '../../artifacts/local/local-artifact-service';
 
 /**
