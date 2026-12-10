@@ -40,9 +40,10 @@ import { BROWSER_POLICY_DENY_TEXT, browserPolicySpec, type BrowserPolicyHookSpec
  * - SessionEnd: the session's own end (`DROID_OWN_SESSION_END`). The other
  *   ones end a subagent.
  * - Stop: the turn's end. Droid fires it for the main agent alone, after a text
- *   turn and a tool turn alike, and for a permission prompt the user rejected,
- *   which the engine counts as no turn end. An Esc anywhere else fires nothing
- *   (`idle-prompt.ts` covers that).
+ *   turn and a tool turn alike. It also fires for a permission prompt the user
+ *   rejected, where the task goes from the wait straight to idle, and the
+ *   engine reports a turn end only from working to idle. An Esc anywhere else
+ *   fires nothing (`idle-prompt.ts` covers that).
  * - Subagents: a subagent is a session of its own, whose SessionStart names its
  *   caller (`calling_session_id`) and whose SubagentStop names itself. The two
  *   take and release one of the engine's subagent slots, under that id. Task
@@ -212,7 +213,9 @@ export function buildDroidHookSettings(
         setTypeWhen({ field: 'source', equals: 'resume', to: EventType.SessionStart })))],
       SubagentStop: [entry(command(EventType.SubagentStop, extractSubagentId(['session_id'])))],
       // A subagent the user killed fires no SubagentStop, only this. The engine
-      // ignores the stop of one that did, and of an id that never started.
+      // ignores the stop of one that already stopped. The stop of an id that
+      // never started, the conversation a `/clear` left, releases a slot if one
+      // is held. None is, unless a background subagent runs on past the `/clear`.
       SessionEnd: [entry(command(EventType.SessionEnd,
         extractSubagentId(['session_id']),
         extractDetail(['message_id', 'reason']),
