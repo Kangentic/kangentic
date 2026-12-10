@@ -198,18 +198,26 @@ export class TranscriptionService extends EventEmitter {
   private prewarmGeneration = 0;
   // In-flight main-side prep (model download, keyed by engineKey) so a
   // prewarm racing the first press (or two near-simultaneous presses) share
-  // one download instead of double-fetching the same model file. The
-  // worker's own warm/warming maps separately dedupe the ENGINE LOAD half of
-  // this; this one exists because the download half has no protection of
-  // its own once it moved out of the single main-side buildAndLoad it used
-  // to share with the load.
+  // one prep and its progress events. It is not what keeps a file from being
+  // fetched twice: two configs that share a model have different engine keys,
+  // so the downloader itself shares a download per file (`downloadOrJoin` in
+  // models/download-model.ts). The worker's own warm/warming maps separately
+  // dedupe the ENGINE LOAD half.
   private readonly warming = new Map<string, Promise<PreparedModels>>();
+  /** The engine the last press or warm asked for. Only its prep puts progress
+   *  on the model-progress stream, which draws one bar: a prep a settings change
+   *  left behind goes on downloading, and the two would take turns on the bar. */
+  private shownEngineKey: string | null = null;
+  /** The bar a prep has up, so the next prep can end it when it downloads
+   *  nothing. Null once another download draws on the bar: a model being
+   *  replaced ends its own. */
+  private unfinishedPrepProgress: DictationModelProgress | null = null;
   /** Models this run has already replaced. Files carry no checksum, so a load
    *  failure cannot be told from corruption: an out-of-memory failure reads the
    *  same. This caps the cost of that at one download per model per run. */
   private readonly replacedModels = new Set<string>();
   /** Replacements in flight, by model id. `prepareModels` waits on these so a
-   *  press never starts a second download into the same `.part` file. */
+   *  press never reads a model, or starts downloading it, around its delete. */
   private readonly replacing = new Map<string, Promise<boolean>>();
   private counter = 0;
 
@@ -256,8 +264,8 @@ export class TranscriptionService extends EventEmitter {
   }
 
   private async downloadReplacement(model: ModelDef): Promise<boolean> {
-    // A prep already running may reach this model later in its set. Past the delete it
-    // would find the model missing and start a second download into the same `.part` file.
+    // A prep already running may be downloading this model, or reach it later in its set.
+    // The delete would take that download's `.part` file with it.
     await Promise.allSettled(this.warming.values());
     try {
       deleteModel(model.id);
@@ -388,6 +396,7 @@ export class TranscriptionService extends EventEmitter {
    * caller sends the result on to createSession/ensureWarm for that half.
    */
   private async prepareModels(selected: EngineSelection, engineKey: string): Promise<PreparedModels> {
+    this.shownEngineKey = engineKey;
     const replacements = selected.models.flatMap((model) => this.replacing.get(model.id) ?? []);
     if (replacements.length > 0) await Promise.all(replacements);
 
@@ -395,7 +404,7 @@ export class TranscriptionService extends EventEmitter {
     if (pending) return pending;
 
     const needsDownload = selected.models.some((model) => !isModelInstalled(model));
-    const promise = this.downloadAndResolve(selected, needsDownload);
+    const promise = this.downloadAndResolve(selected, engineKey, needsDownload);
     this.warming.set(engineKey, promise);
     try {
       return await promise;
@@ -404,11 +413,16 @@ export class TranscriptionService extends EventEmitter {
     }
   }
 
-  private async downloadAndResolve(selected: EngineSelection, needsDownload: boolean): Promise<PreparedModels> {
-    const resolved = await this.ensureModels(selected.models, selected.id);
-    if (needsDownload && selected.models.length > 0) {
-      const totalBytes = totalModelBytes(selected.models);
-      this.emitModelProgress({ modelId: selected.models[0].id, status: 'done', downloadedBytes: totalBytes, totalBytes });
+  private async downloadAndResolve(selected: EngineSelection, engineKey: string, needsDownload: boolean): Promise<PreparedModels> {
+    const isShown = (): boolean => this.shownEngineKey === engineKey;
+    const resolved = await this.ensureModels(selected.models, selected.id, isShown);
+    if (isShown()) {
+      if (needsDownload && selected.models.length > 0) {
+        const totalBytes = totalModelBytes(selected.models);
+        this.emitModelProgress({ modelId: selected.models[0].id, status: 'done', downloadedBytes: totalBytes, totalBytes });
+      } else if (this.unfinishedPrepProgress) {
+        this.emitModelProgress({ ...this.unfinishedPrepProgress, status: 'done' });
+      }
     }
     return { resolved, needsDownload };
   }
@@ -445,15 +459,18 @@ export class TranscriptionService extends EventEmitter {
     return selectTier(profile) === 'streaming-tiny' ? 1 : 2;
   }
 
-  private emitModelProgress(progress: DictationModelProgress): void {
+  private emitModelProgress(progress: DictationModelProgress, fromPrep = false): void {
+    this.unfinishedPrepProgress = fromPrep && progress.status === 'downloading' ? progress : null;
     this.emit('model-progress', progress);
   }
 
   /**
    * Download (if missing) and resolve every model in the set, emitting a single
    * aggregate progress bar across the whole set (the hybrid pulls two models).
+   * A prep passes `isShown`, and nothing is emitted while it says another prep
+   * has the bar.
    */
-  private async ensureModels(models: ModelDef[], engineId: string): Promise<ResolvedModel[]> {
+  private async ensureModels(models: ModelDef[], engineId: string, isShown?: () => boolean): Promise<ResolvedModel[]> {
     const resolved: ResolvedModel[] = [];
     const totalBytes = totalModelBytes(models);
     let priorBytes = 0;
@@ -465,6 +482,7 @@ export class TranscriptionService extends EventEmitter {
       let resolvedPaths: Awaited<ReturnType<typeof ensureModel>>;
       try {
         resolvedPaths = await ensureModel(model, (progress) => {
+          if (isShown && !isShown()) return;
           const downloadedBytes = priorBytes + progress.downloadedBytes;
           const now = Date.now();
           if (now - lastEmitMs < 150 && downloadedBytes < totalBytes) return;
@@ -478,7 +496,7 @@ export class TranscriptionService extends EventEmitter {
             totalBytes,
             modelDownloadedBytes: progress.downloadedBytes,
             modelTotalBytes: progress.totalBytes,
-          });
+          }, isShown !== undefined);
         });
       } catch (error) {
         throw new ModelDownloadError(model.id, error);

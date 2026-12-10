@@ -21,6 +21,8 @@ sources:
   - resource: src/main/utility-process/event-loop-watchdog.ts
     title: the worker's watchdog, prefixed [dictation-worker]
   - resource: src/main/transcription/models/model-registry.ts
+  - resource: src/main/transcription/models/download-model.ts
+    title: downloadOrJoin, one download per model file
   - resource: src/shared/dictation/dictation-presets.ts
     title: DICTATION_PRESETS, resolveDictationSlots
   - resource: src/shared/pop-out/pop-out.ts
@@ -88,14 +90,20 @@ at load rather than aborting the worker (measured with truncated and garbage fil
 load paths), and installed means only that the files exist, so the same file would fail every press.
 The worker names the model in a `model-load-failed` message, separate from any reply because a
 refinement model fails behind the live fallback where no request sees it. Main waits for any prep
-already running, since a prep past the delete would start a second download into the same `.part`
-file. It then deletes the model, downloads it again with the usual progress, and re-warms. The
-press that hit it shows its error
+already running, since the delete would take that prep's `.part` file with it. It then deletes the
+model, downloads it again with the usual progress, and re-warms. The press that hit it shows its error
 once, or commits its live text if only the refinement model was bad. Models carry no checksum, so a
 load failure cannot be told from corruption, and an out-of-memory failure reads the same. Each model
 is replaced at most once per run, which caps that at one download per launch. A delete Windows
 refuses downloads nothing, so it spends no replacement and the next failed load tries again. A file
 that parses but is the wrong kind of model still exits the worker, and this does not reach it.
+
+A model file has one download at a time. A settings change that keeps a model still downloading starts
+a second prep, under a different engine key, and that prep joins the running download and shows its
+progress (`downloadOrJoin` in `src/main/transcription/models/download-model.ts`). A download that fails
+fails every prep that joined it, and the next one starts again. Only the prep the newest press or
+warm asked for reports progress (`shownEngineKey` in `transcription-service.ts`). The one left behind
+finishes its own files without drawing on the bar.
 
 The Mode choice is a preset for each language. Main resolves it to models each session
 (`resolveDictationSlots` in `src/shared/dictation/dictation-presets.ts`), so a preset follows the lineup
