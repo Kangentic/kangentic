@@ -968,6 +968,8 @@ export interface LocalArtifactVersion {
   savedAt: string;
   /** Bytes in the version folder. */
   bytes: number;
+  /** What the owner asked for, one entry per note. Absent when nothing was recorded. */
+  prompt?: string[];
 }
 
 /**
@@ -985,6 +987,8 @@ export interface LocalArtifact {
   versions: LocalArtifactVersion[];
   /** The number the next save takes. Only grows, so a deleted number never comes back. */
   nextVersion: number;
+  /** Notes sent since the last new version, which takes them as its `prompt`. */
+  pendingPrompt?: string[];
   createdAt: string;
   updatedAt: string;
 }
@@ -10840,7 +10844,7 @@ export interface ElectronAPI {
     /** A new canvas with one blank board to sketch on. Returns its artifact, at v1. */
     newCanvas: (taskId: string, projectId: string) => Promise<LocalArtifact>;
     /** A picture of what the artifact shows now, as a data URL, or null for a kind with nothing to draw. */
-    still: (taskId: string, artifactId: string, projectId: string) => Promise<string | null>;
+    still: (taskId: string, artifactId: string, projectId: string, version?: number | 'original') => Promise<string | null>;
     /** Send notes or an Edit to the agent that works on the task's artifacts. */
     send: (taskId: string, input: ArtifactSendInput, projectId: string) => Promise<ArtifactSendResult>;
     /** A dropped image, PDF or HTML page becomes a new artifact's Original. */

@@ -148,7 +148,13 @@ export type ViewerEvent =
    * A click on a still board, to pick the element under it. `frameUrl` is the
    * board frame's address, which main uses to find the frame to ask.
    */
-  | { type: 'pick'; board: number; boardTitle: string; x: number; y: number; frameUrl: string };
+  | { type: 'pick'; board: number; boardTitle: string; x: number; y: number; frameUrl: string }
+  /** While view only: a click that dragged nothing. */
+  | { type: 'viewClick' }
+  /** While view only: a key the Timeline answers to, pressed with the canvas focused. */
+  | { type: 'viewKey'; key: ViewerViewKey };
+
+export type ViewerViewKey = 'left' | 'right' | 'enter' | 'escape';
 
 /** `window.__kngViewer` in the viewer page. */
 export interface ViewerCommands {
@@ -170,6 +176,10 @@ export interface ViewerCommands {
   setMarks(marks: ViewerMark[]): void;
   /** Whether a press on a board draws or picks. Off, it drags the canvas. */
   setMarking(on: boolean): void;
+  /** While the Timeline is open: a drag moves the canvas and nothing marks it. */
+  setViewOnly(on: boolean): void;
+  /** A saved picture over the first board until the next version is drawn, or null to take it away. */
+  showPicture(dataUrl: string | null): void;
   markPlaces(): ViewerMarkPlaces;
   /** Move the canvas to the mark with this number and make it pop. False when no such mark is drawn. */
   glideTo(number: number, reduceMotion: boolean): boolean;

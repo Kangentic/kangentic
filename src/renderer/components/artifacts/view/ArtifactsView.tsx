@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Grid2x2, PencilSparkles, Scan } from 'lucide-react';
+import { GalleryThumbnails, Grid2x2, PencilSparkles, Scan } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useKeybinding } from '../../../hooks/useKeybinding';
 import { useSessionStore } from '../../../stores/session-store';
-import { artifactSendKey, localArtifactsKey, useLocalArtifactsStore, type ArtifactSendOnItsWay } from '../../../stores/local-artifacts-store';
+import { artifactSendKey, artifactStillKey, localArtifactsKey, useLocalArtifactsStore, type ArtifactSendOnItsWay } from '../../../stores/local-artifacts-store';
 import { useConfigStore, shownTheme } from '../../../stores/config-store';
 import { agentShortName } from '../../../utils/agent-display-name';
 import { useArtifactAgent, type ArtifactAgent } from './artifact-agent';
@@ -17,12 +17,14 @@ import { Tooltip } from '../../Tooltip';
 import { PopOutButton } from '../../../pop-out/PopOutButton';
 import { isActive, requiresUserInteraction } from '../../../../shared/activity-engine/activity-state';
 import { THEME_BASES, type ArtifactSendInput, type ArtifactsPlace, type LocalArtifact, type Task } from '../../../../shared/types';
-import { MOUSE_BACK_BUTTON, type ArtifactPickedElement, type ViewerInsets, type ViewerMarkPlaces, type ViewerPoint, type ViewerVersionRef, type ViewerViewState } from '../../../../shared/artifacts/artifact-viewer-protocol';
+import { MOUSE_BACK_BUTTON, type ArtifactPickedElement, type ViewerInsets, type ViewerMark, type ViewerMarkPlaces, type ViewerPoint, type ViewerVersionRef, type ViewerViewState } from '../../../../shared/artifacts/artifact-viewer-protocol';
 import { ArtifactViewerFrame, type ArtifactViewerHandle } from './ArtifactViewerFrame';
 import { ArtifactsOverview } from './ArtifactsOverview';
 import { ArtifactSourceIcon } from './ArtifactCard';
 import { ArtifactAgentDrawer } from './ArtifactAgentDrawer';
 import { ArtifactNotesPanel } from './ArtifactNotesPanel';
+import { ArtifactTimeline } from './ArtifactTimeline';
+import { useArtifactTimeline } from './use-artifact-timeline';
 import { MarkNoteField } from './MarkNoteField';
 import { EMPTY_NOTES_DRAFT, addNote, addStroke, canAddNote, clearPending, notesToSend, notesVersion, pickElement, removeNote, updateNote, viewerMarks, withoutNotes, type ArtifactNotesDraft } from './artifact-notes-model';
 import { escapeOwnedElsewhere } from '../../../utils/escape-ownership';
@@ -57,6 +59,10 @@ const CANVAS_DOTS = { backgroundImage: 'radial-gradient(circle, var(--color-edge
 const VIEWER_INSETS: ViewerInsets = { top: 28, bottom: 56 };
 /** A PDF is Chromium's own viewer, with its toolbar at the top: it fills the room between the floating controls. */
 const PDF_INSETS: ViewerInsets = { top: 60, bottom: 64 };
+/** While the Timeline is open the canvas ends above it, so it covers nothing. */
+const TIMELINE_INSETS: ViewerInsets = { top: VIEWER_INSETS.top, bottom: 248 };
+const TIMELINE_PDF_INSETS: ViewerInsets = { top: PDF_INSETS.top, bottom: 248 };
+const NO_MARKS: ViewerMark[] = [];
 const NO_SENDS: readonly ArtifactSendOnItsWay[] = [];
 const NOTE_FIELD_CLEAR = { top: 56, bottom: 72 };
 const HEADER_BUTTON_CLASS = 'flex flex-shrink-0 items-center gap-1.5 whitespace-nowrap rounded px-2 py-1 text-xs text-fg-tertiary transition-colors hover:bg-surface-hover hover:text-fg';
@@ -309,12 +315,21 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
   const [zoom, setZoom] = useState(initialView?.zoom ?? 1);
   const [fitted, setFitted] = useState(initialView?.fitted ?? false);
 
-  // A new save moves the view to it: an agent answering notes shows its answer.
+  const timeline = useArtifactTimeline(artifact, shown, setPicked);
+  const timelineStop = timeline.open ? timeline.stops[timeline.index]?.version ?? null : null;
+  // The saved picture of the version the slider is on, until its page is asked for.
+  const timelinePicture = useLocalArtifactsStore((state) => (
+    timelineStop !== null && timelineStop !== shown ? state.stills[artifactStillKey(projectId, artifact, timelineStop)]?.dataUrl ?? null : null
+  ));
+
+  // A new save moves the view to it: an agent answering notes shows its answer. It waits at the
+  // end of an open Timeline instead, which says where the view is.
   const lastLatestRef = useRef(latest);
+  const timelineOpen = timeline.open;
   useEffect(() => {
-    if (latest !== null && (lastLatestRef.current === null || latest > lastLatestRef.current)) setPicked(null);
+    if (!timelineOpen && latest !== null && (lastLatestRef.current === null || latest > lastLatestRef.current)) setPicked(null);
     lastLatestRef.current = latest;
-  }, [latest]);
+  }, [latest, timelineOpen]);
 
   // A turn that ended with no new version says so, in place of the version it promised.
   // Adjusted while rendering, when the building state changes, rather than in an effect.
@@ -468,7 +483,7 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
   // Ctrl+Enter sends from anywhere in the view. The note fields take it themselves, the
   // canvas passes its own on (`onSend`), and a terminal, a menu or a dialog keeps it.
   useKeybinding('artifacts.sendNotes', sendAll, {
-    enabled: showing && ownsKeys,
+    enabled: showing && ownsKeys && !timelineOpen,
     when: (event) => event instanceof KeyboardEvent && !event.repeat && !escapeOwnedElsewhere(event) && !isAnyOverlayOpen(),
   });
 
@@ -544,6 +559,9 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
   const besideOriginal = building !== null && building.latestAtSend === null && typeof shown === 'number'
     && artifact.original !== null && artifact.original.kind !== 'pdf';
   const pdfShowing = shown === 'original' && artifact.original?.kind === 'pdf';
+  // Looking through versions, nothing is marked or sent.
+  const takesNotes = hasAgent && !timelineOpen;
+  const insets = timelineOpen ? (pdfShowing ? TIMELINE_PDF_INSETS : TIMELINE_INSETS) : pdfShowing ? PDF_INSETS : VIEWER_INSETS;
   const editingNumber = editing ? draft.notes.findIndex((note) => note.id === editing.noteId) + 1 : 0;
 
   const pill = (
@@ -574,7 +592,11 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
           <ArtifactVersionMenu
             artifact={artifact}
             shown={shown}
-            onPick={setPicked}
+            onPick={(version) => {
+              const stop = timeline.stops.findIndex((entry) => entry.version === version);
+              if (timelineOpen && stop !== -1) timeline.stepTo(stop);
+              else setPicked(version);
+            }}
             onDelete={setPendingDelete}
             confirming={pendingDelete !== null && pendingDelete.kind !== 'artifact'}
             building={buildingVersion}
@@ -591,9 +613,38 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
     </>
   );
 
+  const timelineButton = artifact.versions.length > 0 ? (
+    <button
+      type="button"
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={() => {
+        // The field it stands in for would keep the arrow keys.
+        if (document.activeElement instanceof HTMLTextAreaElement) document.activeElement.blur();
+        timeline.toggle();
+      }}
+      aria-pressed={timelineOpen}
+      className={`flex flex-shrink-0 items-center gap-1.5 whitespace-nowrap rounded px-2 py-1 text-xs transition-colors ${
+        timelineOpen ? 'bg-surface-hover text-fg' : 'text-fg-tertiary hover:bg-surface-hover/50 hover:text-fg'
+      }`}
+      data-testid="artifacts-view-timeline"
+    >
+      <GalleryThumbnails size={14} aria-hidden="true" />
+      <Trans>Timeline</Trans>
+    </button>
+  ) : null;
+
   return (
-    <div className="@container relative flex min-h-0 flex-1 flex-col">
-      <FloatingRow left={pill} right={trailing} />
+    <div className="@container relative flex min-h-0 flex-1 flex-col" data-artifact-detail>
+      <FloatingRow
+        left={pill}
+        right={timelineButton || trailing ? (
+          <>
+            {timelineButton}
+            {timelineButton && trailing && <PillDivider />}
+            {trailing}
+          </>
+        ) : null}
+      />
       {shown === null ? (
         <div className="flex flex-1 items-center justify-center px-6 text-center text-sm text-fg-muted">
           <Trans>This artifact has no versions left.</Trans>
@@ -610,7 +661,7 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
           theme={THEME_BASES[themeName]}
           themeName={themeName}
           besideOriginal={besideOriginal}
-          insets={pdfShowing ? PDF_INSETS : VIEWER_INSETS}
+          insets={insets}
           initialView={firstView}
           onView={(next) => {
             setZoom(next.zoom);
@@ -620,21 +671,25 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
           liveLinkUrl={artifact.original?.url ?? null}
           originalSavedAt={artifact.original?.savedAt ?? null}
           onLiveLinkClosed={onLiveLinkClosed}
-          marks={marks}
+          marks={timelineOpen ? NO_MARKS : marks}
           marking={hasAgent}
+          viewOnly={timelineOpen}
+          picture={timelinePicture}
+          onViewClick={timeline.keep}
+          onViewKey={timeline.onKey}
           onStroke={onStroke}
           onPick={onPick}
           onMark={onMark}
           onMoving={() => setMoving(true)}
           onPlaces={onPlaces}
           onBack={onBack}
-          onSend={sendAll}
+          onSend={timelineOpen ? undefined : sendAll}
           handleRef={viewerRef}
         />
       ) : (
         <div className="flex-1" />
       )}
-      {showing && hasAgent && places && draft.pending && !editing && (
+      {showing && takesNotes && places && draft.pending && !editing && (
         <MarkNoteField
           number={draft.notes.length + 1}
           pending
@@ -657,7 +712,7 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
           }}
         />
       )}
-      {showing && hasAgent && places && editing && editingNumber > 0 && (
+      {showing && takesNotes && places && editing && editingNumber > 0 && (
         <MarkNoteField
           number={editingNumber}
           pending={false}
@@ -680,13 +735,21 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
         />
       )}
       {shown !== null && (
-        <div className="pointer-events-none absolute inset-x-3 bottom-3 z-20 grid grid-cols-[0_minmax(0,1fr)_auto] items-end gap-2 @[820px]:grid-cols-[1fr_minmax(0,560px)_1fr]">
+        <div
+          className={`pointer-events-none absolute inset-x-3 bottom-3 z-20 grid grid-cols-[0_minmax(0,1fr)_auto] items-end gap-2 ${
+            timelineOpen ? '@[900px]:grid-cols-[1fr_minmax(0,632px)_1fr]' : '@[820px]:grid-cols-[1fr_minmax(0,560px)_1fr]'
+          }`}
+        >
           <span />
+          {timelineOpen && <ArtifactTimeline projectId={projectId} artifact={artifact} timeline={timeline} ownsKeys={showing && ownsKeys} />}
+          {/* Kept while the Timeline stands in its place, with what is typed in it. */}
+          <div className={timelineOpen ? 'hidden' : 'contents'}>
           {hasAgent ? <ArtifactNotesPanel
             artifactName={artifact.name}
             agentName={agent.agent ? agentShortName(agent.agent) : null}
             notes={draft.notes}
             shown={shown}
+            older={latest !== null && shown !== latest}
             text={message}
             onText={setMessage}
             sending={sending}
@@ -699,6 +762,7 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
             onGlide={(number) => viewerRef.current?.glideTo(number, motionReduced())}
             onSend={sendAll}
           /> : <ArtifactNoAgentRow />}
+          </div>
           {pdfShowing ? <span /> : (
             <ZoomControl zoom={zoom} fitted={fitted} onReset={() => viewerRef.current?.reset()} onFit={() => viewerRef.current?.fit()} />
           )}

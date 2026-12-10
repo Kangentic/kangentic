@@ -2,6 +2,7 @@ import { create, type StateCreator } from 'zustand';
 import { refreshPinnedStore } from './hmr-store-pin';
 import { reportRendererFailure } from '../utils/renderer-failure';
 import { latestVersion } from '../../shared/artifacts/local-artifacts';
+import type { ViewerVersionRef } from '../../shared/artifacts/artifact-viewer-protocol';
 import type { ArtifactNotesDraft } from '../components/artifacts/view/artifact-notes-model';
 import type { ArtifactImportFileInput, ArtifactSendInput, ArtifactSendResult, LocalArtifact, LocalArtifactsChangedEvent } from '../../shared/types';
 
@@ -61,8 +62,8 @@ interface LocalArtifactsStore {
   newCanvas: (projectId: string, taskId: string) => Promise<LocalArtifact>;
   /** Each card's picture, by `artifactStillKey`. */
   stills: Record<string, ArtifactStill>;
-  /** Draw a card's picture unless this save's is here. One that cannot be drawn leaves the card its icon. */
-  loadStill: (projectId: string, artifact: LocalArtifact) => Promise<void>;
+  /** Draw a card's picture, or one version's, unless this save's is here. One that cannot be drawn leaves the card its icon. */
+  loadStill: (projectId: string, artifact: LocalArtifact, version?: ViewerVersionRef) => Promise<void>;
   /** Send notes or an Edit. Rejects to its caller, which shows why. */
   send: (projectId: string, taskId: string, input: ArtifactSendInput) => Promise<ArtifactSendResult>;
   endBuilding: (projectId: string, taskId: string) => void;
@@ -138,18 +139,19 @@ export function artifactSendKey(projectId: string, taskId: string, artifactId: s
   return `${localArtifactsKey(projectId, taskId)}:${artifactId}`;
 }
 
-/** Where the store keeps an artifact's card picture. */
-export function artifactStillKey(projectId: string, artifact: Pick<LocalArtifact, 'id' | 'taskId'>): string {
-  return `${localArtifactsKey(projectId, artifact.taskId)}:${artifact.id}`;
+/** Where the store keeps an artifact's card picture, or one version's. */
+export function artifactStillKey(projectId: string, artifact: Pick<LocalArtifact, 'id' | 'taskId'>, version?: ViewerVersionRef): string {
+  const card = `${localArtifactsKey(projectId, artifact.taskId)}:${artifact.id}`;
+  return version === undefined ? card : `${card}:${version}`;
 }
 
-/** The save a card shows, so a picture of it is drawn once. */
-function shownSave(artifact: LocalArtifact): string {
-  const latest = latestVersion(artifact);
-  const savedAt = latest === null
+/** The save a picture is of, so it is drawn once. */
+function shownSave(artifact: LocalArtifact, asked?: ViewerVersionRef): string {
+  const shown = asked ?? latestVersion(artifact) ?? 'original';
+  const savedAt = shown === 'original'
     ? artifact.original?.savedAt
-    : artifact.versions.find((version) => version.number === latest)?.savedAt;
-  return `${latest ?? 'original'}:${savedAt ?? ''}`;
+    : artifact.versions.find((version) => version.number === shown)?.savedAt;
+  return `${shown}:${savedAt ?? ''}`;
 }
 
 /** Newest change first, so the overview leads with what an agent touched last. */
@@ -235,13 +237,13 @@ const localArtifactsStoreInitializer: StateCreator<LocalArtifactsStore> = (set, 
 
   stills: {},
 
-  loadStill: async (projectId, artifact) => {
-    const key = artifactStillKey(projectId, artifact);
-    const savedAt = shownSave(artifact);
+  loadStill: async (projectId, artifact, version) => {
+    const key = artifactStillKey(projectId, artifact, version);
+    const savedAt = shownSave(artifact, version);
     if (get().stills[key]?.savedAt === savedAt) return;
     let dataUrl: string | null = null;
     try {
-      dataUrl = await window.electronAPI.localArtifacts.still(artifact.taskId, artifact.id, projectId);
+      dataUrl = await window.electronAPI.localArtifacts.still(artifact.taskId, artifact.id, projectId, version);
     } catch {
       // report-ok: main's IPC wrap reports a handler's rejection; the card keeps its icon.
     }

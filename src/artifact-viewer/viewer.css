@@ -197,6 +197,26 @@ body {
   display: none;
 }
 
+/* The version before, still drawn until the next one's pages have loaded. */
+.board[data-leaving] {
+  z-index: 1;
+  pointer-events: none;
+}
+
+.board-picture {
+  position: absolute;
+  z-index: 2;
+  overflow: hidden;
+  border-radius: 4px;
+  background: #ffffff;
+  pointer-events: none;
+}
+
+.board-picture img {
+  display: block;
+  width: 100%;
+}
+
 /* The Original beside a version being drawn: what it is drawn from, out of the way. */
 .board-beside {
   opacity: 0.45;

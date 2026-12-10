@@ -3025,10 +3025,11 @@
         announceLocalArtifactChange(projectId, taskId, artifact.id);
         return JSON.parse(JSON.stringify(artifact));
       },
-      // A card's picture. A test sets window.__mockArtifactStills = { artifactId: dataUrl }; with none a card keeps its icon.
-      still: async function (_taskId, artifactId, _projectId) {
+      // A card's picture. A test sets window.__mockArtifactStills = { artifactId: dataUrl }, or
+      // 'artifactId:version' for one version's; with none a card keeps its icon.
+      still: async function (_taskId, artifactId, _projectId, version) {
         var stills = typeof window !== 'undefined' ? window.__mockArtifactStills : null;
-        return (stills && stills[artifactId]) || null;
+        return (stills && (stills[artifactId + ':' + version] || stills[artifactId])) || null;
       },
       // No agent runs in a browser, so a send is held for the next one, as main does with none running.
       // Each send is logged on window.__mockArtifactSends, so a spec reads what main would get.

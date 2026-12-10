@@ -20,16 +20,10 @@ import { ArtifactCard } from './ArtifactCard';
 import { pairLinksWithLocalCopies } from './artifacts-view-model';
 import { openInDefaultBrowser } from './open-in-default-browser';
 import { fileToBase64 } from './file-to-base64';
+import { useArtifactStills } from './use-artifact-stills';
 
 /** The paste shortcut as the empty view shows it. The browser's own, so no setting names it. */
 const PASTE_COMBO = 'Mod+V';
-
-/**
- * Card pictures drawn at once. Each is mostly a wait for its page to settle:
- * 13 took 11.3 s one at a time, 3.5 s four at a time and 1.9 s eight at a time,
- * and none slower by more than 0.13 s.
- */
-const STILLS_AT_ONCE = 8;
 
 interface ArtifactsOverviewProps {
   task: Task;
@@ -241,20 +235,9 @@ export function ArtifactsOverview({ task, projectId, showing, artifacts, failed,
     return () => document.removeEventListener('paste', onPaste);
   }, [showing]);
 
-  // A few pictures at once, in card order, each from a page opened out of sight. A card shows its
-  // icon until its picture is drawn.
-  useEffect(() => {
-    if (!showing || !artifacts) return;
-    let stopped = false;
-    const waiting = [...artifacts];
-    const drawNext = async () => {
-      for (let artifact = waiting.shift(); artifact && !stopped; artifact = waiting.shift()) {
-        await useLocalArtifactsStore.getState().loadStill(projectId, artifact);
-      }
-    };
-    for (let started = 0; started < STILLS_AT_ONCE; started += 1) void drawNext();
-    return () => { stopped = true; };
-  }, [showing, artifacts, projectId]);
+  // In card order. A card shows its icon until its picture is drawn.
+  const stillRequests = useMemo(() => (showing && artifacts ? artifacts.map((artifact) => ({ artifact })) : null), [showing, artifacts]);
+  useArtifactStills(projectId, stillRequests);
 
   if (artifacts !== null && local.length === 0 && links.length === 0) {
     return (

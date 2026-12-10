@@ -440,6 +440,7 @@ msgid "Command Terminal - {projectName}"
 msgstr "Terminal de commandes - {projectName}"
 
 #: src/main/index.ts
+#: src/main/text-context-menu.ts
 #, fuzzy
 msgctxt "Action"
 msgid "Copy"
@@ -879,7 +880,7 @@ msgstr "La négociation d’association a échoué lors de l’envoi de la répo
 msgid "Pairing token expired or already used"
 msgstr "Jeton d’association expiré ou déjà utilisé"
 
-#: src/main/index.ts
+#: src/main/text-context-menu.ts
 #, fuzzy
 msgid "Paste"
 msgstr "Coller"
@@ -944,6 +945,7 @@ msgid "Running agents are resuming."
 msgstr "Les agents en cours d'exécution reprennent."
 
 #: src/main/index.ts
+#: src/main/text-context-menu.ts
 #, fuzzy
 msgid "Select All"
 msgstr "Tout sélectionner"

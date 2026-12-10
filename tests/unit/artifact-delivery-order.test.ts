@@ -33,7 +33,7 @@ function rig(submit: (payload: string) => Promise<void>) {
 function scopeFor(taskId: string, designAgentSession: () => Promise<string | null>): ArtifactDeliveryScope {
   return {
     projectId: 'project-1', projectPath: 'project', taskId, designAgentSession,
-    store: { get: async () => artifact } as unknown as ArtifactDeliveryScope['store'],
+    store: { get: async () => artifact, addPendingPrompt: async () => {}, dropPendingPrompt: async () => {} } as unknown as ArtifactDeliveryScope['store'],
   };
 }
 
@@ -66,6 +66,20 @@ describe('artifact delivery order', () => {
     await expect(first).resolves.toEqual({ outcome: 'sent', sessionId: 'session-1' });
     await expect(second).resolves.toEqual({ outcome: 'sent', sessionId: 'session-1' });
     expect(pasted[1]).toContain('second');
+  });
+
+  it('keeps the notes as the next version\'s prompt before they are pasted, and takes them back when the paste fails', async () => {
+    const steps: string[] = [];
+    const { context } = rig((payload) => {
+      steps.push('paste');
+      return payload.includes('lost') ? Promise.reject(new Error('the terminal closed')) : Promise.resolve();
+    });
+    const scope = scopeFor('task-1', () => Promise.resolve('session-1'));
+    scope.store.addPendingPrompt = async (_taskId, _artifactId, kept) => { steps.push(`keep ${kept.join()}`); };
+    scope.store.dropPendingPrompt = async (_taskId, _artifactId, dropped) => { steps.push(`drop ${dropped.join()}`); };
+    await sendArtifactMessage(context, scope, notes('bluer'));
+    await expect(sendArtifactMessage(context, scope, notes('lost'))).rejects.toThrow();
+    expect(steps).toEqual(['keep bluer', 'paste', 'keep lost', 'paste', 'drop lost']);
   });
 
   it('sends the next one after one that failed, and never waits on another task', async () => {

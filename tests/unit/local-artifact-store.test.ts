@@ -128,6 +128,28 @@ describe('LocalArtifactStore', () => {
     expect(afterDelete).toMatchObject({ version: 4, replaced: false });
   });
 
+  it('gives the next new version the notes sent for it, and keeps them across a restart and a replace', async () => {
+    const { artifact } = await store.saveVersion({ taskId: TASK_ID, name: 'Board', files: page() });
+    await store.addPendingPrompt(TASK_ID, artifact.id, ['Bluer']);
+    await store.addPendingPrompt(TASK_ID, artifact.id, ['Tighter', 'Larger type']);
+    const restarted = new LocalArtifactStore(localArtifactFs(projectPath));
+    const { artifact: saved } = await restarted.saveVersion({ taskId: TASK_ID, artifactId: artifact.id, files: page('<p>two</p>') });
+    expect(saved.versions.map((version) => version.prompt)).toEqual([undefined, ['Bluer', 'Tighter', 'Larger type']]);
+    await restarted.saveVersion({ taskId: TASK_ID, artifactId: artifact.id, files: page('<p>again</p>'), replaceVersion: 2 });
+    await restarted.saveVersion({ taskId: TASK_ID, artifactId: artifact.id, files: page('<p>three</p>') });
+    const read = await store.get(TASK_ID, artifact.id);
+    expect(read?.versions.map((version) => version.prompt?.length)).toEqual([undefined, 3, undefined]);
+  });
+
+  it('takes back the notes of a send that failed, and only those', async () => {
+    const { artifact } = await store.saveVersion({ taskId: TASK_ID, name: 'Board', files: page() });
+    await store.addPendingPrompt(TASK_ID, artifact.id, ['Kept', 'Failed']);
+    await store.addPendingPrompt(TASK_ID, artifact.id, ['Failed']);
+    await store.dropPendingPrompt(TASK_ID, artifact.id, ['Failed']);
+    await store.dropPendingPrompt(TASK_ID, artifact.id, ['Never sent']);
+    expect((await store.get(TASK_ID, artifact.id))?.pendingPrompt).toEqual(['Kept', 'Failed']);
+  });
+
   it('refuses an unknown artifact id with what to do', async () => {
     await expect(store.saveVersion({ taskId: TASK_ID, artifactId: 'aaaaaaaaaaaa', files: page() })).rejects.toThrow(/kangentic_artifact_list/);
     await expect(store.saveVersion({ taskId: TASK_ID, artifactId: '../x', files: page() })).rejects.toThrow(LocalArtifactRefusal);

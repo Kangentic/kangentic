@@ -111,7 +111,8 @@ export function registerLocalArtifactHandlers(context: IpcContext): void {
   });
 
   // A card's picture: what the artifact shows now, drawn out of sight once per save.
-  ipcMain.handle(IPC.ARTIFACTS_STILL, async (_event, taskId: unknown, artifactId: unknown, projectId: unknown): Promise<string | null> => {
+  ipcMain.handle(IPC.ARTIFACTS_STILL, async (_event, taskId: unknown, artifactId: unknown, projectId: unknown, version: unknown): Promise<string | null> => {
+    const drawn = version === undefined || version === 'original' ? version : versionOf(version);
     const scope = scopeOf(context, projectId, taskId);
     const validArtifactId = artifactIdOf(artifactId);
     const artifact = await recordedArtifact(scope, validArtifactId);
@@ -119,6 +120,7 @@ export function registerLocalArtifactHandlers(context: IpcContext): void {
       serverKey(scope.projectId, scope.taskId, validArtifactId),
       artifact,
       () => servedViewerUrl(scope, validArtifactId),
+      drawn,
     );
   });
 

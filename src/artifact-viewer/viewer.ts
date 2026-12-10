@@ -37,6 +37,7 @@ import {
   type ViewerShowResult,
   type ViewerTheme,
   type ViewerVersionRef,
+  type ViewerViewKey,
 } from '../shared/artifacts/artifact-viewer-protocol';
 import { appendStrokePoint, clipToBoard, easeOutCubic, markBox, movedPastSlop, viewCenteredOn } from './mark-math';
 import {
@@ -384,6 +385,8 @@ function layoutBoards(): void {
     contentBottom = Math.max(contentBottom, CANVAS_PADDING + BOARD_HEADER_HEIGHT + beside.growth.height);
   }
   contentSize = { width: contentWidth, height: contentBottom + CANVAS_PADDING };
+  // A page reports its height once it loads. Until then the version before it holds the pan limit, so the view stays put.
+  if (leaving.length > 0) contentSize.height = Math.max(contentSize.height, leavingHeight);
   layer.style.width = `${contentSize.width}px`;
   layer.style.height = `${contentSize.height}px`;
   reclampView();
@@ -543,8 +546,95 @@ function mountBoard(board: CanvasBoard, index: number, folderUrl: string, onlyBo
   return entry;
 }
 
+/** The version before, drawn until the next one's pages have loaded, so a version change never flashes. */
+let leaving: HTMLElement[] = [];
+let leavingHeight = 0;
+let leavingTimer: number | null = null;
+/** Counts the shows that mounted boards, so a page that loads late ends only its own. */
+let mountGeneration = 0;
+/** A page that never says it loaded holds the last version no longer than this. */
+const LEAVING_MAX_MS = 1500;
+/** A page has loaded a moment before it has painted. */
+const LEAVING_PAINT_MS = 60;
+
+function dropLeaving(): void {
+  for (const element of leaving) element.remove();
+  leaving = [];
+}
+
+/** Keep what is on screen over the version about to load. It is never moved: a frame put elsewhere in the page loads again. */
+function keepShownBoards(): void {
+  mountGeneration += 1;
+  if (leavingTimer !== null) window.clearTimeout(leavingTimer);
+  leavingTimer = null;
+  // Passed before its pages loaded, so what is on screen is still the version before it.
+  if (leaving.length > 0) return;
+  leaving = [...mounted.map((entry) => entry.element), ...(beside ? [beside.element] : [])];
+  leavingHeight = contentSize.height;
+  for (const element of leaving) element.dataset.leaving = '';
+}
+
+/** Let go of the version before, and of the picture over it, once what was just mounted is drawn. */
+function dropLeavingOnceDrawn(): void {
+  const generation = mountGeneration;
+  const drawn = (): void => {
+    if (generation !== mountGeneration) return;
+    if (pictureGeneration < generation) showPicture(null);
+    if (leaving.length === 0) return;
+    dropLeaving();
+    layoutBoards();
+  };
+  const frames = [...mounted.map((entry) => entry.frame), ...(beside ? [beside.frame] : [])];
+  let loading = frames.length;
+  for (const frame of frames) {
+    frame.addEventListener('load', () => {
+      loading -= 1;
+      if (loading > 0 || generation !== mountGeneration) return;
+      if (leavingTimer !== null) window.clearTimeout(leavingTimer);
+      leavingTimer = window.setTimeout(drawn, LEAVING_PAINT_MS);
+    }, { once: true });
+  }
+  leavingTimer = window.setTimeout(drawn, LEAVING_MAX_MS);
+}
+
+let picture: HTMLDivElement | null = null;
+/** The newest picture asked for, so one that decodes late does not replace it. */
+let pictureRequest = 0;
+/** What was mounted when the picture was asked for: only a version mounted after it takes it away. */
+let pictureGeneration = 0;
+
+/** Draw a saved picture where the first board is, so it keeps the canvas's zoom and place. */
+function showPicture(value: unknown): void {
+  const request = ++pictureRequest;
+  const entry = mounted[0];
+  if (typeof value !== 'string' || !/^data:image\/(png|jpeg);base64,/.test(value) || !entry) {
+    picture?.remove();
+    picture = null;
+    return;
+  }
+  pictureGeneration = mountGeneration;
+  const image = new Image();
+  image.src = value;
+  const place = (): void => {
+    if (request !== pictureRequest) return;
+    picture ??= document.createElement('div');
+    picture.className = 'board-picture';
+    picture.style.left = entry.element.style.left;
+    picture.style.top = `${(Number.parseFloat(entry.element.style.top) || 0) + BOARD_HEADER_HEIGHT}px`;
+    picture.style.width = `${entry.board.width}px`;
+    picture.style.height = `${entry.growth.height}px`;
+    // Swapped once it can be painted, so no step shows an empty board.
+    picture.replaceChildren(image);
+    layer.append(picture);
+  };
+  // report-ok: a page in a guest cannot report; a picture that does not decode leaves the page showing
+  image.decode().then(place, () => undefined);
+}
+
 function clearArtifact(): void {
-  layer.replaceChildren();
+  for (const child of [...layer.children]) {
+    if (child !== picture && !leaving.some((element) => element === child)) child.remove();
+  }
   mounted = [];
   beside = null;
   liveBoard = null;
@@ -751,6 +841,8 @@ interface MarkGesture {
 let markGesture: MarkGesture | null = null;
 /** Off while no agent can take a note: a press on a board then drags the canvas. */
 let marking = true;
+/** On while the Timeline is open: versions are looked at, so nothing on the canvas is marked. */
+let viewOnly = false;
 /** A click's pick waits out the double-click window: a double click makes the board live instead. */
 let pendingPick: number | null = null;
 const PICK_DELAY_MS = 300;
@@ -758,6 +850,12 @@ const PICK_DELAY_MS = 300;
 function cancelPendingPick(): void {
   if (pendingPick !== null) window.clearTimeout(pendingPick);
   pendingPick = null;
+}
+
+function updateMarking(): void {
+  if (marking && !viewOnly) delete canvas.dataset.marking;
+  else canvas.dataset.marking = 'off';
+  cancelPendingPick();
 }
 
 function startMarkGesture(event: PointerEvent, index: number): void {
@@ -912,7 +1010,10 @@ async function readManifest(folderUrl: string): Promise<{ boards: CanvasBoard[] 
 async function show(request: unknown): Promise<ViewerShowResult> {
   const generation = ++showGeneration;
   const fail = (version: ViewerVersionRef | null, reason: ViewerShowFailure, detail: string | null): ViewerShowResult => {
-    if (generation === showGeneration) emit({ type: 'failed', version, reason, detail });
+    if (generation === showGeneration) {
+      showPicture(null);
+      emit({ type: 'failed', version, reason, detail });
+    }
     return { ok: false, reason, detail };
   };
   if (!isRecord(request) || !isVersionRef(request.version)) return fail(null, 'not_found', null);
@@ -934,8 +1035,11 @@ async function show(request: unknown): Promise<ViewerShowResult> {
   }
 
   const wasFitted = fitted;
+  keepShownBoards();
   clearArtifact();
   if (!boards && isViewerPdfFile(request.pdf)) {
+    dropLeaving();
+    showPicture(null);
     // Chromium's PDF viewer is a plugin, which a sandboxed board frame cannot run.
     canvas.hidden = true;
     documentFrame.hidden = false;
@@ -949,6 +1053,7 @@ async function show(request: unknown): Promise<ViewerShowResult> {
   const onlyBoard = boards.length === 1;
   mounted = boards.map((board, index) => mountBoard(board, index, folderUrl, onlyBoard));
   if (request.beside === 'original' && version !== 'original') beside = mountBeside(`${baseUrl}${ORIGINAL_FOLDER}/`);
+  dropLeavingOnceDrawn();
   layoutBoards();
   if (!restoreView(request.view)) {
     applyView(homeView());
@@ -965,7 +1070,17 @@ async function show(request: unknown): Promise<ViewerShowResult> {
 // ---------------------------------------------------------------------------
 
 let spaceHeld = false;
-let pan: { pointerId: number; startX: number; startY: number; viewX: number; viewY: number } | null = null;
+let pan: {
+  pointerId: number;
+  startX: number;
+  startY: number;
+  viewX: number;
+  viewY: number;
+  /** Released without a drag, it is a click the Timeline hears. */
+  clicks: boolean;
+} | null = null;
+
+const VIEW_KEYS: ReadonlyMap<string, ViewerViewKey> = new Map([['ArrowLeft', 'left'], ['ArrowRight', 'right'], ['Enter', 'enter'], ['Escape', 'escape']]);
 
 function updatePanCursor(): void {
   canvas.dataset.panning = pan ? 'active' : spaceHeld ? 'ready' : '';
@@ -993,17 +1108,19 @@ canvas.addEventListener('pointerdown', (event) => {
   const target = event.target as Element;
   if (event.button === 0 && target.closest('.board-action')) return;
   // A note's own mark opens that note. A press on it starts no new one.
-  const badge = event.button === 0 && !spaceHeld ? target.closest<HTMLElement>('.mark-badge:not([data-pending])') : null;
+  const badge = event.button === 0 && !spaceHeld && !viewOnly ? target.closest<HTMLElement>('.mark-badge:not([data-pending])') : null;
   if (badge) {
     event.preventDefault();
     emit({ type: 'mark', number: Number(badge.dataset.number) });
     return;
   }
+  if (viewOnly) cancelPendingPick();
+  const clicks = viewOnly && event.button === 0 && !spaceHeld && liveBoard === null;
   // A click outside the live board puts it back to a still.
   if (event.button === 0 && liveBoard !== null && !onLiveBoard) setLive(null);
   // On a still board a left press marks: a drag draws, a click picks. Space
   // held, the middle button, and a press on empty canvas still pan.
-  const shield = marking && event.button === 0 && !spaceHeld ? target.closest('.board-shield') : null;
+  const shield = marking && !viewOnly && event.button === 0 && !spaceHeld ? target.closest('.board-shield') : null;
   const markedBoard = shield ? mounted.findIndex((entry) => entry.frameBox.contains(shield)) : -1;
   if (markedBoard !== -1) {
     event.preventDefault();
@@ -1015,7 +1132,7 @@ canvas.addEventListener('pointerdown', (event) => {
   if (!panButton) return;
   event.preventDefault();
   canvas.setPointerCapture(event.pointerId);
-  pan = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, viewX: view.x, viewY: view.y };
+  pan = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, viewX: view.x, viewY: view.y, clicks };
   updatePanCursor();
 });
 
@@ -1045,6 +1162,14 @@ function endPan(event: PointerEvent): void {
 }
 canvas.addEventListener('pointerup', (event) => {
   if (endMarkGesture(event, false)) return;
+  if (pan?.clicks && event.pointerId === pan.pointerId && !movedPastSlop(pan.startX, pan.startY, event.clientX, event.clientY)) {
+    // It waits out the double-click window too: a double click makes the board live.
+    cancelPendingPick();
+    pendingPick = window.setTimeout(() => {
+      pendingPick = null;
+      emit({ type: 'viewClick' });
+    }, PICK_DELAY_MS);
+  }
   endPan(event);
 });
 canvas.addEventListener('pointercancel', (event) => {
@@ -1062,6 +1187,12 @@ window.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && liveBoard !== null) {
     setLive(null);
     event.preventDefault();
+    return;
+  }
+  const viewKey = viewOnly && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey ? VIEW_KEYS.get(event.key) : undefined;
+  if (viewKey && !(viewKey === 'enter' && event.target instanceof HTMLButtonElement)) {
+    event.preventDefault();
+    if (!event.repeat || viewKey === 'left' || viewKey === 'right') emit({ type: 'viewKey', key: viewKey });
     return;
   }
   // A key pressed here never reaches the app, so Enter is passed on to send the list. A held
@@ -1137,10 +1268,13 @@ const viewerApi: ViewerCommands = Object.freeze({
   setTheme,
   setMarking: (value: unknown): void => {
     marking = value !== false;
-    if (marking) delete canvas.dataset.marking;
-    else canvas.dataset.marking = 'off';
-    cancelPendingPick();
+    updateMarking();
   },
+  setViewOnly: (value: unknown): void => {
+    viewOnly = value === true;
+    updateMarking();
+  },
+  showPicture,
   setMarks: (value: unknown): void => {
     marks = takeMarks(value);
     renderAllMarks();

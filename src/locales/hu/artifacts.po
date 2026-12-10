@@ -43,6 +43,10 @@ msgstr "Artefaktum hozzáadása"
 msgid "Added {age}"
 msgstr ""
 
+#: src/renderer/components/artifacts/view/ArtifactTimeline.tsx
+msgid "Added from {origin}"
+msgstr ""
+
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 msgid "All artifacts"
 msgstr ""
@@ -216,7 +220,7 @@ msgid "Live"
 msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
-msgid "Message {agentName} about {artifactName}"
+msgid "Message {agentName} about {about}"
 msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
@@ -224,7 +228,7 @@ msgid "Message about {artifactName}"
 msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
-msgid "Message the agent about {artifactName}"
+msgid "Message the agent about {about}"
 msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
@@ -238,6 +242,10 @@ msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 msgid "No artifacts yet"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactTimeline.tsx
+msgid "No prompt"
 msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
@@ -268,6 +276,7 @@ msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactCard.tsx
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
+#: src/renderer/components/artifacts/view/ArtifactTimeline.tsx
 #: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
 msgid "Original"
@@ -284,6 +293,10 @@ msgstr "Illesszen be egy hivatkozást artefaktum hozzáadásához"
 
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
 msgid "Play"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactTimeline.tsx
+msgid "Prompt"
 msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
@@ -419,6 +432,10 @@ msgstr ""
 msgid "This version's files are gone."
 msgstr ""
 
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Timeline"
+msgstr ""
+
 #: src/renderer/components/artifacts/view/ArtifactCard.tsx
 msgid "Updated {age}"
 msgstr ""
@@ -432,6 +449,11 @@ msgstr "v{version}"
 #: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
 msgid "v{versionNumber}"
 msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactTimeline.tsx
+#, fuzzy
+msgid "Version"
+msgstr "Verzió"
 
 #: src/renderer/components/artifacts/view/ArtifactCard.tsx
 msgid "Video"

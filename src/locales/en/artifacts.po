@@ -39,6 +39,10 @@ msgstr "Add artifact"
 msgid "Added {age}"
 msgstr "Added {age}"
 
+#: src/renderer/components/artifacts/view/ArtifactTimeline.tsx
+msgid "Added from {origin}"
+msgstr "Added from {origin}"
+
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 msgid "All artifacts"
 msgstr "All artifacts"
@@ -208,16 +212,16 @@ msgid "Live"
 msgstr "Live"
 
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
-msgid "Message {agentName} about {artifactName}"
-msgstr "Message {agentName} about {artifactName}"
+msgid "Message {agentName} about {about}"
+msgstr "Message {agentName} about {about}"
 
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
 msgid "Message about {artifactName}"
 msgstr "Message about {artifactName}"
 
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
-msgid "Message the agent about {artifactName}"
-msgstr "Message the agent about {artifactName}"
+msgid "Message the agent about {about}"
+msgstr "Message the agent about {about}"
 
 #: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 msgid "Needs you"
@@ -230,6 +234,10 @@ msgstr "New canvas"
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 msgid "No artifacts yet"
 msgstr "No artifacts yet"
+
+#: src/renderer/components/artifacts/view/ArtifactTimeline.tsx
+msgid "No prompt"
+msgstr "No prompt"
 
 #: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
 msgid "No versions"
@@ -258,6 +266,7 @@ msgstr "or"
 
 #: src/renderer/components/artifacts/view/ArtifactCard.tsx
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
+#: src/renderer/components/artifacts/view/ArtifactTimeline.tsx
 #: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
 msgid "Original"
@@ -274,6 +283,10 @@ msgstr "Paste a link to add an artifact"
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
 msgid "Play"
 msgstr "Play"
+
+#: src/renderer/components/artifacts/view/ArtifactTimeline.tsx
+msgid "Prompt"
+msgstr "Prompt"
 
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
 msgid "Recommended"
@@ -403,6 +416,10 @@ msgstr "This canvas has a canvas.json the view cannot read."
 msgid "This version's files are gone."
 msgstr "This version's files are gone."
 
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Timeline"
+msgstr "Timeline"
+
 #: src/renderer/components/artifacts/view/ArtifactCard.tsx
 msgid "Updated {age}"
 msgstr "Updated {age}"
@@ -415,6 +432,10 @@ msgstr "v{version}"
 #: src/renderer/components/artifacts/view/ArtifactVersionMenu.tsx
 msgid "v{versionNumber}"
 msgstr "v{versionNumber}"
+
+#: src/renderer/components/artifacts/view/ArtifactTimeline.tsx
+msgid "Version"
+msgstr "Version"
 
 #: src/renderer/components/artifacts/view/ArtifactCard.tsx
 msgid "Video"

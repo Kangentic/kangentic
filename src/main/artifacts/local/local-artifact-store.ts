@@ -155,6 +155,16 @@ function newArtifactId(): string {
   return BigInt(`0x${randomBytes(8).toString('hex')}`).toString(36).padStart(13, '0').slice(-12);
 }
 
+/** Notes waiting for a version to take them. An artifact nobody saves keeps only the newest. */
+const MAX_PENDING_PROMPTS = 50;
+
+/** Recorded notes read back, or undefined for a record with none, as an older file has. */
+function parsePrompt(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const notes = value.filter((note): note is string => typeof note === 'string' && note !== '');
+  return notes.length > 0 ? notes : undefined;
+}
+
 /** A record read back from disk, checked field by field. Null for anything that is not one. */
 function parseRecord(text: string, taskId: string, artifactId: string): LocalArtifact | null {
   let value: unknown;
@@ -171,7 +181,8 @@ function parseRecord(text: string, taskId: string, artifactId: string): LocalArt
   for (const version of value.versions) {
     // Only a number a folder can have: anything else would name no folder, or another one.
     if (!isRecord(version) || !isVersionNumber(version.number) || typeof version.savedAt !== 'string') continue;
-    versions.push({ number: version.number, savedAt: version.savedAt, bytes: typeof version.bytes === 'number' ? version.bytes : 0 });
+    const prompt = parsePrompt(version.prompt);
+    versions.push({ number: version.number, savedAt: version.savedAt, bytes: typeof version.bytes === 'number' ? version.bytes : 0, ...(prompt ? { prompt } : {}) });
   }
   versions.sort((left, right) => left.number - right.number);
   const original = isRecord(value.original) && isOriginalKind(value.original.kind)
@@ -184,6 +195,7 @@ function parseRecord(text: string, taskId: string, artifactId: string): LocalArt
       savedAt: typeof value.original.savedAt === 'string' ? value.original.savedAt : now(),
     }
     : null;
+  const pendingPrompt = parsePrompt(value.pendingPrompt);
   return {
     id: artifactId,
     taskId,
@@ -192,6 +204,7 @@ function parseRecord(text: string, taskId: string, artifactId: string): LocalArt
     original,
     versions,
     nextVersion: Math.max(value.nextVersion, (versions[versions.length - 1]?.number ?? 0) + 1),
+    ...(pendingPrompt ? { pendingPrompt } : {}),
     createdAt: typeof value.createdAt === 'string' ? value.createdAt : now(),
     updatedAt: typeof value.updatedAt === 'string' ? value.updatedAt : now(),
   };
@@ -511,7 +524,7 @@ export class LocalArtifactStore {
           ...current,
           name: name ?? current.name,
           kind,
-          versions: [...current.versions.slice(0, -1), { number: latest.number, savedAt, bytes: staged.bytes }],
+          versions: [...current.versions.slice(0, -1), { ...latest, savedAt, bytes: staged.bytes }],
           updatedAt: savedAt,
         };
         await this.writeRecord(artifact);
@@ -522,11 +535,12 @@ export class LocalArtifactStore {
       await this.placeStaged(staged, folder, versionFolder(number));
       const bytes = staged.bytes;
       const savedAt = now();
+      const { pendingPrompt: prompt, ...rest } = current;
       const artifact: LocalArtifact = {
-        ...current,
+        ...rest,
         name: name ?? current.name,
         kind,
-        versions: [...current.versions, { number, savedAt, bytes }],
+        versions: [...current.versions, { number, savedAt, bytes, ...(prompt ? { prompt } : {}) }],
         nextVersion: number + 1,
         updatedAt: savedAt,
       };
@@ -620,6 +634,35 @@ export class LocalArtifactStore {
       };
       await this.writeRecord(artifact);
       return { artifact, retaken: true };
+    });
+  }
+
+  /**
+   * Keep notes the owner sent until the next new version takes them. Kept in the record, so a
+   * restart between the two keeps them. The artifact itself did not change.
+   */
+  async addPendingPrompt(taskId: string, artifactId: string, notes: readonly string[]): Promise<void> {
+    await this.changePendingPrompt(taskId, artifactId, (pending) => [...pending, ...notes].slice(-MAX_PENDING_PROMPTS));
+  }
+
+  /** Take back notes whose send failed. Notes a save has already taken stay with its version. */
+  async dropPendingPrompt(taskId: string, artifactId: string, notes: readonly string[]): Promise<void> {
+    await this.changePendingPrompt(taskId, artifactId, (pending) => {
+      for (let start = pending.length - notes.length; start >= 0; start -= 1) {
+        if (notes.every((note, index) => pending[start + index] === note)) return [...pending.slice(0, start), ...pending.slice(start + notes.length)];
+      }
+      return pending;
+    });
+  }
+
+  private async changePendingPrompt(taskId: string, artifactId: string, change: (pending: string[]) => string[]): Promise<void> {
+    checkIds(taskId, artifactId);
+    await inTurn(taskId, artifactId, async () => {
+      const current = await this.get(taskId, artifactId);
+      if (!current) return;
+      const { pendingPrompt: before, ...rest } = current;
+      const pendingPrompt = change(before ?? []);
+      await this.writeRecord(pendingPrompt.length > 0 ? { ...rest, pendingPrompt } : rest);
     });
   }
 
