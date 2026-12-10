@@ -179,6 +179,10 @@ msgstr ""
 msgid "Edit"
 msgstr "編輯"
 
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Fit view"
+msgstr ""
+
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 msgid "Got it"
 msgstr ""
@@ -315,8 +319,12 @@ msgid "Rename artifact"
 msgstr "重新命名產物"
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
-msgid "Reset"
-msgstr "重設"
+msgid "Reset zoom"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Reset zoom to 100%"
+msgstr ""
 
 #: src/renderer/components/artifacts/view/DesignAgentDrawer.tsx
 msgid "Resize the Design agent drawer"

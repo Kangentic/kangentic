@@ -285,7 +285,7 @@ interface ArtifactDetailProps {
 }
 
 function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeName, building, initialView, onView, onBack, trailing }: ArtifactDetailProps) {
-  const { t, i18n } = useLingui();
+  const { t } = useLingui();
   const [picked, setPicked] = useState<ViewerVersionRef | null>(null);
   const [pendingDelete, setPendingDelete] = useState<ArtifactDeleteRequest | null>(null);
   const shown = shownVersion(artifact, picked);

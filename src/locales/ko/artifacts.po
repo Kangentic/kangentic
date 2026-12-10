@@ -185,6 +185,10 @@ msgstr ""
 msgid "Edit"
 msgstr "편집"
 
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Fit view"
+msgstr ""
+
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 msgid "Got it"
 msgstr ""
@@ -324,9 +328,12 @@ msgid "Rename artifact"
 msgstr "아티팩트 이름 바꾸기"
 
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
-#, fuzzy
-msgid "Reset"
-msgstr "재설정"
+msgid "Reset zoom"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Reset zoom to 100%"
+msgstr ""
 
 #: src/renderer/components/artifacts/view/DesignAgentDrawer.tsx
 msgid "Resize the Design agent drawer"
