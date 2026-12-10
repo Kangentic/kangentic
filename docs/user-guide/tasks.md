@@ -128,24 +128,20 @@ all three the PR takes a second row. A name that fits is centered, and a longer 
 right edge.
 
 Pages and canvases an agent saves with `kangentic_artifact_save` are not links. They are local
-artifacts, listed in the [Artifacts view](task-detail.md#artifacts-view) and not on the card. See
+artifacts, kept in the project and counted on the same chip. See
 [Artifact tools](../integrations/mcp-server/artifact-tools.md).
 
-- **One artifact**: the chip shows the tool's logo and the artifact's name, and a click opens it.
-- **Several**: the chip shows a count, and a click opens a menu that lists them. Arrow keys move
-  between rows, Enter opens one, and Escape closes the menu.
-
-A click opens your default browser, and Ctrl click (Cmd on macOS) opens the Kangentic browser beside
-the task's terminal while its agent is running. Settings > Behavior > Links swaps the two.
+The chip shows the first artifact's name, with a chevron when there are more. A click opens the
+task's window on the [Artifacts view](task-detail.md#artifacts-view). There, a click on a link shows
+a copy of its page, and Ctrl click (Cmd on macOS) opens it in your default browser.
 
 Links get onto a task three ways:
 
 - **You add them.** Open the task's edit form, click **Add artifact** under the Branch and Pull
   request row, and paste a link. Each artifact is a row there: its name over its link, a pencil that
-  renames it in place and a remove button. The menu's **Edit artifacts** opens the form with the
-  add field ready. When a task's links were published from two agent accounts, the menu and this
-  form also name each link's account and when it was published, and the newer copy of a page comes
-  first.
+  renames it in place and a remove button. When a task's links were published from two agent
+  accounts, this form also names each link's account and when it was published, and the newer copy
+  of a page comes first.
 - **An agent adds them**, with the `kangentic_update_task` tool, when you ask it to or when it has
   one to share.
 - **Kangentic finds them.** A recognised link in the task's description, a page the agent
