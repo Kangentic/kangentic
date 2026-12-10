@@ -217,6 +217,7 @@ interface FakeSessionManager extends EventEmitter {
   isTurnHeldByBackgroundWork: (sessionId: string) => boolean;
   getBackgroundShellOutputBytes: (sessionId: string, shellId: string) => Promise<number | null>;
   getHeldBackgroundShellIds: (sessionId: string) => string[];
+  reportsBackgroundCommands: (sessionId: string) => boolean;
 }
 
 describe('a running workflow task whose turn ends without its step done', () => {
@@ -429,6 +430,7 @@ describe('a running workflow task whose turn ends without its step done', () => 
       isTurnHeldByBackgroundWork: (sessionId: string) => sessionId === SESSION_ID && heldByBackgroundWork,
       getBackgroundShellOutputBytes: async (_sessionId: string, shellId: string) => outputBytes[shellId] ?? null,
       getHeldBackgroundShellIds: (sessionId: string) => (sessionId === SESSION_ID ? engineHeldShellIds : []),
+      reportsBackgroundCommands: () => true,
     });
     context = {
       sessionManager,
@@ -679,6 +681,36 @@ describe('a running workflow task whose turn ends without its step done', () => 
     expect(nudges()[0]).toContain('Check on the work you left running');
   });
 
+  // Antigravity's hold: a command whose end nobody reported kept the task an hour.
+  it('waits no longer than the time limit of the work left open, when all of it has one', async () => {
+    const held = { id: 'background-work', command: null, since: Date.now(), expiresAt: Date.now() + 30 * MINUTE };
+    openWork = { ...openWork, backgroundShells: [held] };
+    await endTurn(41, BACKGROUND_REPLY);
+
+    await wait(31 * MINUTE);
+    expect(nudges()).toHaveLength(0);
+    // The limit closed it, with no turn end to say so.
+    openWork = { ...openWork, backgroundShells: [] };
+    await wait(MINUTE);
+    expect(nudges()).toHaveLength(1);
+  });
+
+  it('keeps the full hour when any of the work left open has no time limit', async () => {
+    openWork = {
+      ...openWork,
+      backgroundShells: [
+        { id: 'background-work', command: null, since: Date.now(), expiresAt: Date.now() + 30 * MINUTE },
+        { id: 'gate-shell', command: 'npm run verify', since: Date.now() },
+      ],
+    };
+    await endTurn(41, BACKGROUND_REPLY);
+
+    await wait(WORKING_WAIT_MS - MINUTE);
+    expect(nudges()).toHaveLength(0);
+    await wait(MINUTE);
+    expect(nudges()).toHaveLength(1);
+  });
+
   // Red before: "still working" came from the reply's wording, so the same
   // words with nothing left running waited an hour on a gate that was gone.
   it('nudges an agent whose reply says it waits on a gate that is not running, on the first step', async () => {
@@ -772,6 +804,18 @@ describe('a running workflow task whose turn ends without its step done', () => 
       // Typed as keystrokes: one line, under the paste threshold.
       expect(nudge).not.toContain('\n');
       expect(nudge.length).toBeLessThan(1000);
+    });
+
+    // An agent with no declared background commands (Antigravity) is never offered the tool.
+    it('never tells an agent that is not offered the service tool to call it', async () => {
+      sessionManager.reportsBackgroundCommands = () => false;
+      leaveHungCommand(10 * MINUTE);
+      await endHeldTurn(41, FINISHED_REPLY);
+      await wait(0);
+
+      expect(nudges()).toHaveLength(1);
+      expect(nudges()[0]).not.toContain('kangentic_mark_background_service');
+      expect(nudges()[0]).toContain('Otherwise let it finish. Then end your turn.');
     });
 
     it('moves the task at the next Stop with nothing left running, whatever that reply says', async () => {
@@ -1529,6 +1573,7 @@ describe('a running workflow task whose turn ends without its step done', () => 
       blockers: [],
       restarted: false,
       memory: { low: false, freeBytes: null },
+      canMarkServices: true,
       landedSiblings: [],
       baseBranch: 'main',
     };

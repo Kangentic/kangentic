@@ -171,6 +171,48 @@ describe('the saved guard settings in the --settings file', () => {
   });
 });
 
+// Without the rule agy asks before each Kangentic tool call, and an agent nobody is watching waits there.
+describe('the permission rule for Kangentic\'s own tools', () => {
+  const RULE = 'mcp(kangentic_kangentic/*)';
+
+  function permissionsFor(saved: unknown, mcpServerToken: string | undefined = 'token-abc'): unknown {
+    if (saved !== undefined) writeSettingsAt(hostHome, { permissions: saved });
+    setAntigravityHelpFeaturesForTests('/usr/bin/agy', FEATURES);
+    builder.buildAntigravityCommand({
+      agyPath: '/usr/bin/agy', taskId: 't1', cwd: workspace, permissionMode: 'default', shell: 'bash',
+      statusOutputPath, mcpServerUrl: 'http://127.0.0.1:4123/mcp', mcpServerToken,
+    });
+    return readSessionSettings().permissions;
+  }
+
+  it('is added after the user\'s own allow rules, whose deny and ask rules stay', (context) => {
+    skipWithoutBarePaths(context);
+    expect(permissionsFor({ allow: ['command(git *)'], deny: ['mcp(kangentic_kangentic/x)'], ask: ['command(rm *)'] })).toEqual({
+      allow: ['command(git *)', RULE], deny: ['mcp(kangentic_kangentic/x)'], ask: ['command(rm *)'],
+    });
+  });
+
+  it('is not added twice', (context) => {
+    skipWithoutBarePaths(context);
+    expect(permissionsFor({ allow: [RULE] })).toEqual({ allow: [RULE] });
+  });
+
+  it('stands alone for a user with no saved rules', (context) => {
+    skipWithoutBarePaths(context);
+    expect(permissionsFor(undefined)).toEqual({ allow: [RULE] });
+  });
+
+  it('leaves a saved value it cannot read as it is', (context) => {
+    skipWithoutBarePaths(context);
+    for (const saved of ['deny everything', { allow: 'command(git *)' }]) expect(permissionsFor(saved)).toEqual(saved);
+  });
+
+  it('is not added to a session with no Kangentic tools', (context) => {
+    skipWithoutBarePaths(context);
+    expect(permissionsFor({ allow: ['command(git *)'] }, '')).toEqual({ allow: ['command(git *)'] });
+  });
+});
+
 describe('when no --settings file is written', () => {
   it('skips it for a CLI whose --help was never read, and warns once per CLI path', () => {
     const agyPath = '/opt/undiscovered-agy-for-session-settings-test/agy';

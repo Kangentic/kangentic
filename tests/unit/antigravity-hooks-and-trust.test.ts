@@ -9,7 +9,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import which from 'which';
+import type { HookNodeState } from '../../src/main/agent/shared/hook-node';
 
 // Mock os.homedir() to redirect ~/.gemini/antigravity-cli/* to a temp dir.
 let tmpHome: string;
@@ -27,6 +27,18 @@ vi.mock('node:os', async () => {
 let fakeBridgeSource: string;
 vi.mock('../../src/main/agent/shared/bridge-utils', () => ({
   resolveBridgeScript: vi.fn(() => fakeBridgeSource),
+}));
+
+// What the boot's node lookup found. A test run never looks, which reads as `unknown`.
+let nodeState: HookNodeState = 'yes';
+let lookupAwaits = 0;
+vi.mock('../../src/main/agent/shared/hook-node', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../src/main/agent/shared/hook-node')>(),
+  hookNodeStateNow: () => nodeState,
+  awaitHookNode: async () => {
+    lookupAwaits += 1;
+    return nodeState;
+  },
 }));
 
 import {
@@ -49,6 +61,7 @@ import {
 import { migrateAntigravityProjectData } from '../../src/main/agent/adapters/antigravity/project-relocation';
 import { transformHookEvent, hookReplyFrom } from '../../src/main/agent/event-bridge';
 import { normalizeForCompare } from '../../src/main/agent/adapters/antigravity/trust-manager';
+import { toForwardSlash } from '../../src/main/shared/paths';
 import type { SessionIdHookLoadEvidence, SessionIdHookLoadEvidenceOptions, StoredCliTarget } from '../../src/shared/types';
 
 let tmpRoot: string;
@@ -76,6 +89,8 @@ function readHooks(): AntigravityHooksFile {
 }
 
 beforeEach(() => {
+  nodeState = 'yes';
+  lookupAwaits = 0;
   tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-adapter-'));
   tmpHome = path.join(tmpRoot, 'home');
   workspace = path.join(tmpRoot, 'ws');
@@ -103,11 +118,6 @@ describe('buildHooks', () => {
     expect(entry.Stop).toHaveLength(1);
     expect(entry.PreToolUse).toHaveLength(1);
     expect(entry.PostInvocation).toBeUndefined();
-  });
-
-  it('maps SessionStart to session_start with no directive (the bridge captures its payload itself)', () => {
-    const entry = buildHooks('../bridge.cjs', '../.kangentic/events.jsonl', {})[KANGENTIC_HOOK_NAME];
-    expect(entry.SessionStart![0].command).toBe('node ../bridge.cjs ../.kangentic/events.jsonl session_start');
   });
 
   it('starts every tool on PreToolUse, waits only on ask_question, and always answers allow (#452)', () => {
@@ -188,9 +198,38 @@ describe('buildHooks', () => {
       expect(event).toMatchObject({ type: 'tool_start', tool: 'read_file', detail: 'C:\\Users\\dev\\repo\\README.md' });
     });
 
-    it('turns Stop into the turn end', () => {
-      const [event] = runCommand(entry().Stop![0].command, fixture('agy-1.5.13-stop.json'));
-      expect(event.type).toBe('idle');
+    // 1.5.13 sends no `rootConversationId`, which must not read as a subagent's payload.
+    it('turns a fully idle Stop into the turn end, and closes the background hold', () => {
+      expect(runCommand(entry().Stop![0].command, fixture('agy-1.5.13-stop.json'))).toEqual([
+        { ts: 1, type: 'background_shell_end', detail: 'background-work' },
+        { ts: 1, type: 'idle' },
+      ]);
+    });
+
+    // Measured on 1.5.28 with a `ping` left running. The hold is written ahead of the turn end,
+    // or the column's On agent turn end automations would run between the two lines.
+    it('holds the task ahead of the turn end when Stop says a background command still runs', () => {
+      expect(runCommand(entry().Stop![0].command, fixture('agy-1.5.28-stop-background-running.json'))).toEqual([
+        { ts: 1, type: 'background_shell_start', detail: 'background-work', expiresAfterMs: 30 * 60_000 },
+        { ts: 1, type: 'idle' },
+      ]);
+    });
+
+    // A subagent fires the same hooks under its own conversation id (1.5.28). Its Stop would end the
+    // task's turn while the main agent waits for it, and its SessionStart would name the wrong session.
+    it('writes nothing for a subagent\'s SessionStart, PreInvocation or Stop', () => {
+      const payload = fixture('agy-1.5.28-subagent-stop.json');
+      for (const command of [entry().SessionStart![0].command, entry().PreInvocation![0].command, entry().Stop![0].command]) {
+        expect(runCommand(command, payload), command).toEqual([]);
+      }
+    });
+
+    it('names the MCP tool of a call_mcp_tool call, under the call\'s own id', () => {
+      const payload = fixture('agy-1.5.28-pre-tool-use-mcp-tool.json');
+      const [start] = runCommand(entry().PreToolUse![0].hooks[0].command, payload);
+      expect(start).toMatchObject({ type: 'tool_start', tool: 'call_mcp_tool', detail: 'probe_echo', toolId: 'call_10220711069270586566' });
+      const [end] = runCommand(entry().PostToolUse![0].hooks[0].command, payload);
+      expect(end).toMatchObject({ type: 'tool_end', toolId: start.toolId });
     });
 
     // Measured on 1.5.19 (2026-11-28, a board start under PowerShell in a /preview, after Sentry
@@ -210,7 +249,7 @@ describe('buildHooks', () => {
     const entry = buildHooks('../bridge.cjs', '../.kangentic/events.jsonl', {}, eventCommand)[KANGENTIC_HOOK_NAME];
     expect(entry.PreToolUse).toBeUndefined();
     expect(entry.Stop).toHaveLength(1);
-    expect(entry.SessionStart![0].command).toBe('sh hook.sh event session_start');
+    expect(entry.SessionStart![0].command).toMatch(/^sh hook\.sh event session_start /);
   });
 
   it('emits unquoted, space-free command tokens (agy keeps quote chars literal)', () => {
@@ -239,7 +278,7 @@ describe('buildHooks', () => {
     expect(entry.PostToolUse![0].matcher).toBe('*');
     expect(entry.PostToolUse![0].hooks[0].command).toContain(' tool_end ');
     expect(entry.PostToolUse![0].hooks[0].command).toContain('extractToolPath:');
-    expect(entry.Stop![0].command.trimEnd().endsWith(' idle')).toBe(true);
+    expect(entry.Stop![0].command).toContain(' idle ');
   });
 
   it('preserves user hooks and strips a stale Kangentic entry', () => {
@@ -280,7 +319,7 @@ describe('buildHooks', () => {
     expect(decodedDetailPath.kind).toBe('extractDetailPath');
     expect(decodedDetailPath.payload).toEqual({
       parents: ['toolCall', 'args'],
-      fields: ['TargetFile', 'CommandLine', 'DirectoryPath', 'AbsolutePath', 'Path', 'Query'],
+      fields: ['TargetFile', 'CommandLine', 'DirectoryPath', 'AbsolutePath', 'Path', 'Query', 'ToolName', 'ServerName'],
     });
 
     // PreToolUse reads the same tool name and detail as PostToolUse.
@@ -317,58 +356,52 @@ describe('the Antigravity idle footer', () => {
 
 describe('buildHooks with no node to run the PreToolUse hook', () => {
   // agy denies a tool whose PreToolUse handler never answers, so a machine with
-  // no node would have every tool denied. The lookup keeps a hit for the
-  // process, so each case loads hook-manager afresh.
-  async function freshHookManager(): Promise<typeof import('../../src/main/agent/adapters/antigravity/hook-manager')> {
-    vi.resetModules();
-    return import('../../src/main/agent/adapters/antigravity/hook-manager');
-  }
-
+  // no node would have every tool denied.
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
-  it('leaves PreToolUse out, warns, and keeps the hooks whose failure harms nothing', async () => {
-    vi.spyOn(which, 'sync').mockReturnValue(null);
+  // A lookup with no answer yet counts as no node: a hook wrongly left in denies every tool, and one
+  // wrongly left out only loses the tool starts.
+  it.each(['no', 'unknown'] as const)('leaves PreToolUse out, warns, and keeps the hooks whose failure harms nothing (node: %s)', (state) => {
+    nodeState = state;
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const hookManager = await freshHookManager();
-    const entry = hookManager.buildHooks('../bridge.cjs', '../events.jsonl', {})[KANGENTIC_HOOK_NAME];
+    const entry = buildHooks('../bridge.cjs', '../events.jsonl', {})[KANGENTIC_HOOK_NAME];
     expect(entry.PreToolUse).toBeUndefined();
     expect(entry.SessionStart).toHaveLength(1);
     expect(entry.PreInvocation).toHaveLength(1);
     expect(entry.PostToolUse).toHaveLength(1);
     expect(entry.Stop).toHaveLength(1);
     expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('No node on PATH'));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('No node found'));
   });
 
-  it('keeps the every-tool entry, with no warning, when node resolves', async () => {
-    vi.spyOn(which, 'sync').mockReturnValue('/usr/bin/node');
+  it.each(['yes', 'login_shell'] as const)('keeps the every-tool entry, with no warning, when node resolves (node: %s)', (state) => {
+    nodeState = state;
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const hookManager = await freshHookManager();
-    const entry = hookManager.buildHooks('../bridge.cjs', '../events.jsonl', {})[KANGENTIC_HOOK_NAME];
+    const entry = buildHooks('../bridge.cjs', '../events.jsonl', {})[KANGENTIC_HOOK_NAME];
     expect(entry.PreToolUse?.map((group) => group.matcher)).toEqual(['*']);
     expect(warn).not.toHaveBeenCalled();
   });
 
-  it('asks again after a miss, so a node installed later counts, and keeps a hit', async () => {
-    const nodeLookup = vi.spyOn(which, 'sync').mockReturnValueOnce(null).mockReturnValueOnce('/usr/bin/node');
-    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const hookManager = await freshHookManager();
-    const build = () => hookManager.buildHooks('../bridge.cjs', '../events.jsonl', {})[KANGENTIC_HOOK_NAME];
-    expect(build().PreToolUse).toBeUndefined();
-    expect(build().PreToolUse).toHaveLength(1);
-    expect(build().PreToolUse).toHaveLength(1);
-    expect(nodeLookup).toHaveBeenCalledTimes(2);
+  it('never warns about node for an agy in a WSL distro, which runs no node hook', () => {
+    nodeState = 'no';
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    buildHooks('script', 'script', {}, (eventType) => `transport ${eventType}`);
+    expect(warn).not.toHaveBeenCalled();
   });
 
-  it('never asks about node for an agy in a WSL distro, which runs no node hook', async () => {
-    const nodeLookup = vi.spyOn(which, 'sync').mockReturnValue(null);
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const hookManager = await freshHookManager();
-    hookManager.buildHooks('script', 'script', {}, (eventType) => `transport ${eventType}`);
-    expect(nodeLookup).not.toHaveBeenCalled();
-    expect(warn).not.toHaveBeenCalled();
+  it('waits for the boot\'s lookup before a launch is built, and not for a WSL agy', async () => {
+    const adapter = new AntigravityAdapter();
+    await adapter.ensureTrust(workspace);
+    expect(lookupAwaits).toBe(1);
+
+    const distroHome = path.join(tmpRoot, 'distro-home');
+    await adapter.ensureTrust(workspace, {
+      kind: 'wsl', distro: 'Ubuntu',
+      facts: { distro: 'Ubuntu', homeLinux: '/home/dev', homeUnc: distroHome, uncRoot: '\\\\wsl.localhost\\Ubuntu', interactivePath: '/usr/bin', env: {}, networkingMode: 'nat' },
+    });
+    expect(lookupAwaits).toBe(1);
   });
 });
 
@@ -498,22 +531,45 @@ describe('AntigravityCommandBuilder side effects', () => {
     expect(entry.PreInvocation![0].command).toContain('../.kangentic/');
   });
 
-  it('writes the MCP workspace plugin with serverUrl and the token header', () => {
-    builder.buildAntigravityCommand({
-      agyPath: '/usr/bin/agy',
-      taskId: 't1',
-      cwd: workspace,
-      permissionMode: 'default',
-      shell: 'bash',
-      mcpServerUrl: 'http://127.0.0.1:4123/mcp',
-      mcpServerToken: 'token-abc',
+  describe('the MCP workspace plugin, which every session in the folder shares', () => {
+    const pluginDir = (): string => path.join(workspace, '.agents', 'plugins', 'kangentic');
+    const pluginText = (): string => fs.readFileSync(path.join(pluginDir(), 'mcp_config.json'), 'utf-8');
+
+    function buildFor(mcpServerUrl: string): Record<string, string> | null {
+      const options = {
+        agyPath: '/usr/bin/agy',
+        taskId: 't1',
+        cwd: workspace,
+        permissionMode: 'default' as const,
+        shell: 'bash',
+        mcpServerUrl,
+        mcpServerToken: 'token-abc',
+      };
+      builder.buildAntigravityCommand(options);
+      return builder.buildEnv(options);
+    }
+
+    it('starts the relay, whose URL and token are only in the session\'s environment', () => {
+      const env = buildFor('http://127.0.0.1:4123/mcp/one');
+      expect(JSON.parse(fs.readFileSync(path.join(pluginDir(), 'plugin.json'), 'utf-8'))).toEqual({ name: 'kangentic' });
+      expect(JSON.parse(pluginText()).mcpServers.kangentic).toEqual({ command: 'node', args: [toForwardSlash(fakeBridgeSource)] });
+      expect(env).toEqual({ KANGENTIC_MCP_URL: 'http://127.0.0.1:4123/mcp/one', KANGENTIC_MCP_TOKEN: 'token-abc' });
     });
-    const pluginDir = path.join(workspace, '.agents', 'plugins', 'kangentic');
-    expect(JSON.parse(fs.readFileSync(path.join(pluginDir, 'plugin.json'), 'utf-8'))).toEqual({ name: 'kangentic' });
-    const mcpConfig = JSON.parse(fs.readFileSync(path.join(pluginDir, 'mcp_config.json'), 'utf-8'));
-    expect(mcpConfig.mcpServers.kangentic).toEqual({
-      serverUrl: 'http://127.0.0.1:4123/mcp',
-      headers: { 'X-Kangentic-Token': 'token-abc' },
+
+    it('is the same file for two sessions', () => {
+      buildFor('http://127.0.0.1:4123/mcp/one');
+      const first = pluginText();
+      buildFor('http://127.0.0.1:4123/mcp/two');
+      expect(pluginText()).toBe(first);
+    });
+
+    it.each(['no', 'unknown'] as const)('keeps the URL and token header with no node to run the relay (node: %s)', (state) => {
+      nodeState = state;
+      buildFor('http://127.0.0.1:4123/mcp');
+      expect(JSON.parse(pluginText()).mcpServers.kangentic).toEqual({
+        serverUrl: 'http://127.0.0.1:4123/mcp',
+        headers: { 'X-Kangentic-Token': 'token-abc' },
+      });
     });
   });
 
@@ -598,7 +654,7 @@ describe('AntigravityCommandBuilder side effects', () => {
 
     const hooksText = fs.readFileSync(hooksPath(), 'utf-8');
     expect(hooksText).not.toContain('space dir');
-    expect(readHooks()[KANGENTIC_HOOK_NAME].Stop![0].command).toBe('node ../.kangentic/agy-event-bridge.cjs env:KANGENTIC_EVENTS_PATH idle');
+    expect(readHooks()[KANGENTIC_HOOK_NAME].Stop![0].command).toMatch(/^node \.\.\/\.kangentic\/agy-event-bridge\.cjs env:KANGENTIC_EVENTS_PATH idle /);
     expect(command).toContain('/usr/bin/agy');
   });
 });

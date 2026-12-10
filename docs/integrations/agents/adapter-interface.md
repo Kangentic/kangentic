@@ -137,16 +137,14 @@ no prompt in a fresh git repository on Windows (120 by 32 cells), watching for 1
 builds each declared adapter's fresh command with no prompt.
 
 The Kangentic MCP column, by `kangenticMcp`: Claude, Codex, Copilot, OpenCode, Kilo, Grok, Cursor,
-Qwen, Gemini, Goose, Droid, Kimi and Oz are `'per-session'`; Antigravity is `'shared-folder'`, because it
-writes the session's literal URL into a file in the working directory. With no `node` on this computer, Kimi's
-getter answers `'shared-folder'` ([Kimi Code](kimi-code.md#kangentic-mcp)) and a Droid session is given a URL its
-folder's other sessions share ([Droid](droid.md#mcp-setup)). Gemini moved to a fixed
+Qwen, Gemini, Goose, Droid, Kimi, Antigravity and Oz are `'per-session'`. With no `node` on this computer, Kimi's
+getter answers `'shared-folder'` ([Kimi Code](kimi-code.md#kangentic-mcp)), a Droid session is given a URL its
+folder's other sessions share ([Droid](droid.md#mcp-setup)), and so is an Antigravity session
+([Antigravity](antigravity.md#mcp)). Gemini moved to a fixed
 `settings.json` entry whose URL and token are `${KANGENTIC_MCP_URL}` and `${KANGENTIC_MCP_TOKEN}`
 (Grok's and Cursor's pattern) in task #859, measured on 0.64.0: an MCP request arrived on the path
 the session environment named, and the token is no longer written to disk. Its hook commands carry
-the events path the same way (`env:KANGENTIC_EVENTS_PATH`). The same move is undocumented for
-Antigravity, which waits on a live run before it changes, since it alters
-every session on that agent. Qwen moved to `--mcp-config` because its workspace MCP approval gate stopped every session
+the events path the same way (`env:KANGENTIC_EVENTS_PATH`). Qwen moved to `--mcp-config` because its workspace MCP approval gate stopped every session
 on a dialog (see [Qwen's MCP approval gate](qwen-code.md#kangentic-mcp-server-and-the-approval-gate)); that move also made it eligible as a Workflow
 agent, which has not been run live. Cursor's interactive and print sessions use the same static
 `${env:...}` entry its answer path measured; the interactive path has not been run live yet.
@@ -156,7 +154,10 @@ every Goose run. So it gets a stdio relay through `--with-extension`, which read
 from the environment Goose passes on ([Goose CLI](goose-cli.md#kangentics-mcp-tools)). Droid reads
 one project file per folder, so its entry there is the same relay ([Droid](droid.md#mcp-setup)). The relay
 (`kangenticMcpRelay`, `src/main/agent/shared/kangentic-mcp-server.ts`) is for any CLI that cannot be
-given a header or a per-session config.
+given a header or a per-session config. Antigravity runs it from the workspace plugin every session
+in the folder shares, except on a machine with no node, where that file still holds the last
+session's URL ([Antigravity](antigravity.md#mcp)). It is per-session and still no workflow agent,
+because its first turn has no MCP tools (`kangenticMcpMissesFirstTurn`).
 Grok reads its project block only in a folder the user trusted in Grok, which Kangentic never
 decides for them.
 

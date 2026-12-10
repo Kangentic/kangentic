@@ -9,7 +9,10 @@ import type { AgentAdapter } from '../agent-adapter';
  * - It reaches Kangentic's MCP server with a URL of its own
  *   (`kangenticMcp: 'per-session'`). The plan is saved through the workflow
  *   tools, and the server scopes them by that URL; a URL in a folder-shared
- *   file can be another session's by the time the agent reads it.
+ *   file can be another session's by the time the agent reads it. It reaches it
+ *   from the first turn, too: a CLI whose tools arrive later
+ *   (`kangenticMcpMissesFirstTurn`) reads the workflow prompt with nothing to
+ *   save its plan with.
  * - Its conversation can be resumed: Kangentic chose its session id, the CLI
  *   creates one before launch (`createSessionId`), or the session's own id is
  *   captured after launch. The workflow records it and resumes by it.
@@ -23,9 +26,18 @@ import type { AgentAdapter } from '../agent-adapter';
  * every other agent is asked by the workflow prompt to leave files alone.
  */
 export function canBeWorkflowAgent(
-  adapter: Pick<AgentAdapter, 'kangenticMcp' | 'supportsCallerSessionId' | 'capturesInteractiveSessionId' | 'createSessionId' | 'freshPromptDelivery'>,
+  adapter: Pick<
+    AgentAdapter,
+    | 'kangenticMcp'
+    | 'kangenticMcpMissesFirstTurn'
+    | 'supportsCallerSessionId'
+    | 'capturesInteractiveSessionId'
+    | 'createSessionId'
+    | 'freshPromptDelivery'
+  >,
 ): boolean {
   return adapter.kangenticMcp === 'per-session'
+    && adapter.kangenticMcpMissesFirstTurn !== true
     && adapter.freshPromptDelivery !== 'typed'
     && canResumeConversationById(adapter);
 }

@@ -1,14 +1,17 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import which from 'which';
 import { EventType, type SessionIdHookLoadEvidence, type SessionIdHookLoadPhase, type StoredCliTarget } from '../../../../shared/types';
 import { toForwardSlash } from '../../../shared/paths';
 import { EVENTS_PATH_FROM_ENVIRONMENT, isKangenticHookCommand, safelyUpdateSettingsFile } from '../../shared/hook-utils';
+import { mcpRelayState } from '../../shared/kangentic-mcp-server';
 import { copyEventBridgeInto } from '../../shared/workspace-bridge-copy';
 import {
+  appendBackgroundHold,
   appendPermissionWaitForTool,
   captureHookContextFields,
+  dropWhenFieldsDiffer,
   extractDetailPath,
+  extractToolId,
   extractToolPath,
   replyJson,
 } from '../../shared/directive-builders';
@@ -66,6 +69,20 @@ export const AGY_QUESTION_TOOL = 'ask_question';
 export const AGY_BRIDGE_COPY_NAME = 'agy-event-bridge.cjs';
 
 /**
+ * The workspace copy of the WSL hook transport's script that an agy in a WSL
+ * distro or on a host runs its hooks and Kangentic's MCP server with. One per
+ * folder, so neither file names a session.
+ */
+export const AGY_WSL_HOOK_COPY_NAME = 'agy-wsl-hook.sh';
+
+/**
+ * How long a background command can hold its task after the turn that left it
+ * running. agy reports nothing when the user kills one from `/tasks`, and a
+ * server it did not mark as a daemon never ends.
+ */
+const AGY_BACKGROUND_HOLD_LIMIT_MS = 30 * 60_000;
+
+/**
  * Turn an absolute path into a token agy's hook runner can consume, or null
  * when none exists. Hooks run with cwd = the directory containing hooks.json
  * (`<cwd>/.agents`), verified against agy 1.1.13. That cwd anchor is what
@@ -97,10 +114,11 @@ export function spaceFreeAgentsToken(cwd: string, absoluteTarget: string): strin
 
 /**
  * The event hook command for an agy installed in a WSL distro, which may have
- * no node: `sh <script> event <type> <directives>`, naming the session's copy
+ * no node: `sh <script> event <type> <directives>`, naming the folder's copy
  * of the WSL hook transport's script by the same `.agents`-relative,
  * space-free token the bridge gets, since agy splits a command on whitespace
- * and keeps quotes literal. The script finds its folder from its own path.
+ * and keeps quotes literal. The script finds the session's own folder through
+ * `KANGENTIC_WSL_HOOK_DIR`, which every spawn sets.
  * agy passes the payload on stdin, which the script's `event` mode reads.
  * Directives are single tokens already (`directive-builders.ts`).
  */
@@ -199,9 +217,10 @@ export function filterOurHooks(root: AntigravityHooksFile): AntigravityHooksFile
  * The primary-argument keys a tool event's detail is read from, under
  * `toolCall.args`. `Path` is `read_file`'s file on 1.5.13 (measured: its
  * PreToolUse carried `{"Path": ..., "StartLine": 1}`), and without it a read
- * showed no file.
+ * showed no file. `ToolName` and `ServerName` are `call_mcp_tool`'s, the one
+ * tool agy calls every MCP tool through (measured on 1.5.28).
  */
-const TOOL_DETAIL_ARGS = ['TargetFile', 'CommandLine', 'DirectoryPath', 'AbsolutePath', 'Path', 'Query'];
+const TOOL_DETAIL_ARGS = ['TargetFile', 'CommandLine', 'DirectoryPath', 'AbsolutePath', 'Path', 'Query', 'ToolName', 'ServerName'];
 
 /**
  * Build the merged hooks.json content: user hooks preserved, one fresh
@@ -242,7 +261,7 @@ const TOOL_DETAIL_ARGS = ['TargetFile', 'CommandLine', 'DirectoryPath', 'Absolut
  *   question and command dialogs still showed under it. The cost: a handler
  *   that fails before it answers now denies whatever tool it fired for. With
  *   no `node` on PATH every handler fails that way and the agent cannot run a
- *   tool, so the entry is left out there (`isNodeOnPath`). Such a session runs
+ *   tool, so the entry is left out there (`mcpRelayState`). Such a session runs
  *   with no tool starts and no question waits. For `ask_question` alone the
  *   same entry appends a question wait (`appendPermissionWaitForTool`), since
  *   that dialog always waits on the user (#452). Approvals are not read here.
@@ -254,10 +273,23 @@ const TOOL_DETAIL_ARGS = ['TargetFile', 'CommandLine', 'DirectoryPath', 'Absolut
  *   bridge, which agy waits on for the reply before the tool runs. Not wired
  *   for a WSL agy, whose hook transport carries no reply.
  * - PostToolUse -> `tool_end`, with the tool name at `toolCall.name` and the
- *   primary argument under `toolCall.args` (path-addressed directives).
+ *   primary argument under `toolCall.args` (path-addressed directives). It and
+ *   PreToolUse carry the call's own id at `toolCall.id`, the same on both and
+ *   unique in the session (1.5.28), so an end closes its own start.
  * - Stop -> `idle`. Fires when the execution loop terminates (payload carries
  *   `fullyIdle` and `terminationReason`), the authoritative turn-end. A turn
  *   the user interrupted with Esc during a tool fired none on 1.5.13.
+ *   `fullyIdle: false` means a command is still running in the background, so
+ *   the task stays working (`appendBackgroundHold`). Measured on 1.5.28: when
+ *   the command ends agy wakes itself, answers, and fires a Stop that reads
+ *   true. A dev server does not hold: the model starts one as a daemon
+ *   (`IsDaemon: true`), and Stop reads true at once. Nothing fires when the
+ *   user kills a command from `/tasks`, so the hold also has a time limit.
+ * - SessionStart, PreInvocation and Stop fire for a subagent's own loop too
+ *   (measured on 1.5.28), with a `conversationId` other than the
+ *   `rootConversationId`, so those three drop it (`dropWhenFieldsDiffer`). Its
+ *   Stop would end the task's turn while the main agent waits for it. The two
+ *   ids are the same on a resume and after `/fork`, which starts a root of its own.
  * - PostInvocation is skipped as pure noise (fires with PreInvocation's
  *   cadence, carries nothing Stop/Prompt do not).
  *
@@ -278,11 +310,19 @@ export function buildHooks(
   // A PreToolUse handler must answer `allow` on stdout, or agy denies the
   // tool. The WSL hook transport carries no reply, and a machine with no node
   // cannot run the bridge, so neither gets the entry. Those sessions record no
-  // tool starts and raise no question wait.
-  const nodeMissing = !eventCommand && !isNodeOnPath();
+  // tool starts and raise no question wait. A lookup that has not answered
+  // counts as no node: left out wrongly, the entry costs one session its tool
+  // starts, and put in wrongly it denies every tool.
+  const nodeMissing = !eventCommand && mcpRelayState(null) !== 'yes';
   if (nodeMissing) {
-    console.warn('[antigravity] No node on PATH; skipping the PreToolUse hook, which would deny every tool');
+    console.warn('[antigravity] No node found; skipping the PreToolUse hook, which would deny every tool');
   }
+  const ownConversationOnly = dropWhenFieldsDiffer('conversationId', 'rootConversationId');
+  const toolIdentity = [
+    extractToolPath(['toolCall', 'name']),
+    extractDetailPath(['toolCall', 'args'], TOOL_DETAIL_ARGS),
+    extractToolId(['id'], { nested: 'toolCall' }),
+  ];
   const toolStart: AntigravityHookGroup[] | undefined = eventCommand || nodeMissing
     ? undefined
     : [
@@ -293,8 +333,7 @@ export function buildHooks(
             type: 'command',
             command: bridge(
               EventType.ToolStart,
-              extractToolPath(['toolCall', 'name']),
-              extractDetailPath(['toolCall', 'args'], TOOL_DETAIL_ARGS),
+              ...toolIdentity,
               appendPermissionWaitForTool({ toolPath: ['toolCall', 'name'], tool: AGY_QUESTION_TOOL, waitKind: 'question' }),
               replyJson({ decision: 'allow' }),
             ),
@@ -310,7 +349,7 @@ export function buildHooks(
       SessionStart: [
         {
           type: 'command',
-          command: bridge(EventType.SessionStart),
+          command: bridge(EventType.SessionStart, ownConversationOnly),
           timeout: 10,
         },
       ],
@@ -318,7 +357,7 @@ export function buildHooks(
       PreInvocation: [
         {
           type: 'command',
-          command: bridge(EventType.Prompt, captureHookContextFields(['conversationId'])),
+          command: bridge(EventType.Prompt, captureHookContextFields(['conversationId']), ownConversationOnly),
           timeout: 10,
         },
       ],
@@ -328,11 +367,7 @@ export function buildHooks(
           hooks: [
             {
               type: 'command',
-              command: bridge(
-                EventType.ToolEnd,
-                extractToolPath(['toolCall', 'name']),
-                extractDetailPath(['toolCall', 'args'], TOOL_DETAIL_ARGS),
-              ),
+              command: bridge(EventType.ToolEnd, ...toolIdentity),
               timeout: 10,
             },
           ],
@@ -341,25 +376,16 @@ export function buildHooks(
       Stop: [
         {
           type: 'command',
-          command: bridge(EventType.Idle),
+          command: bridge(
+            EventType.Idle,
+            ownConversationOnly,
+            appendBackgroundHold({ path: ['fullyIdle'], expiresAfterMs: AGY_BACKGROUND_HOLD_LIMIT_MS }),
+          ),
           timeout: 10,
         },
       ],
     },
   };
-}
-
-let nodeWasFound = false;
-
-/**
- * Whether a bare `node` resolves on main's PATH, the one a session's shell
- * starts from. Only a hit is kept, so a miss is asked again at the next spawn.
- * A node that only a Windows shell profile adds reads as a miss, which costs
- * the session its tool starts. A wrong hit would deny every tool.
- */
-function isNodeOnPath(): boolean {
-  nodeWasFound ||= which.sync('node', { nothrow: true }) !== null;
-  return nodeWasFound;
 }
 
 /** Path to a workspace's Antigravity hooks file. */
@@ -371,7 +397,7 @@ export function antigravityHooksPath(directory: string): string {
 export interface AgyHookLoadQuestion {
   cwd: string;
   eventsOutputPath: string | null;
-  /** `wsl` names the session's WSL hook script in place of the events file; `ssh` keeps its files on the host. */
+  /** `wsl` names the WSL hook script in place of the events file; `ssh` keeps its files on the host. */
   cliTargetKind: StoredCliTarget['kind'] | null;
   /** `outcome` once the session may have ended: its teardown, or a later spawn in the folder, can rewrite the file by then. */
   phase: SessionIdHookLoadPhase;
@@ -391,7 +417,7 @@ export interface AgyHookLoadQuestion {
  * - `replaced`: the Kangentic entry names another session's events file by path. An earlier build
  *   wrote the folder's one entry per spawn that way, so a later agy in the same folder took the hooks
  *   of an earlier one, and agy re-reads the file on every event (measured on 1.5.19).
- * - `unknown`: a host's files, a WSL session (its entry names a script this cannot derive), a session
+ * - `unknown`: a host's files, a WSL session (its entry names a script, not an events file), a session
  *   folder that is gone, a file that does not parse, or the outcome's read: by then teardown
  *   (`removeHooks`) or a sibling may have rewritten the file, so only a line in the events file counts,
  *   and the window's answer stands.

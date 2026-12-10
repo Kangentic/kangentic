@@ -1186,8 +1186,12 @@ describe('spawnAgent handoff branch: telling the new agent it can read the prior
     expect(handoffPrefixArg(deps.engine)).toContain(MCP_TOOL_LINE);
   });
 
-  it('a target that declares no Kangentic MCP access gets the session file but no mention of the tool', async () => {
-    const deps = await handOffTo('aider', {});
+  // The handoff's prompt is the target's first turn, so tools that arrive after it are no help.
+  it.each([
+    { label: 'that declares no Kangentic MCP access', targetAgent: 'aider', targetAdapter: {} },
+    { label: 'whose first turn has no MCP tools', targetAgent: 'antigravity', targetAdapter: { kangenticMcp: 'per-session', kangenticMcpMissesFirstTurn: true } },
+  ])('a target $label gets the session file but no mention of the tool', async ({ targetAgent, targetAdapter }) => {
+    const deps = await handOffTo(targetAgent, targetAdapter);
 
     expect(buildSessionHistoryReference).toHaveBeenCalledWith({
       sourceAgent: 'claude',

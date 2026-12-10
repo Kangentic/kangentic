@@ -7,8 +7,8 @@
  * - the trust test: agy stops on its "trust this workspace" prompt on the host, which no one answers.
  * - the hooks test: the board never sees the session's activity, or the user's own hooks on the host
  *   are overwritten, or a hook names a path that exists only on this computer.
- * - the MCP test: the agent has no Kangentic tools, or the session's MCP token is readable by other
- *   accounts on the host.
+ * - the MCP test: the agent has no Kangentic tools, or another session's, or the session's MCP token
+ *   is in a file on the host.
  * - the release test: Kangentic's hooks and plugin stay on the host after the session, so the next
  *   agy run there starts a hook script that is gone.
  */
@@ -16,9 +16,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import path from 'node:path';
 import { AntigravityAdapter } from '../../src/main/agent/adapters/antigravity';
 import { settleHostFiles } from '../../src/main/remote/host-file-sync';
-import { wslHookPaths } from '../../src/main/agent/shared/wsl-hook-transport';
 import { makeFakeSshWorkspace, type FakeSshWorkspace } from './helpers/fake-ssh-host';
-import { MCP_TOKEN, MCP_URL, SESSION_ID, expectNoLocalPaths, sessionFolders, spawnOnHost } from './ssh-adapter-spawn-harness';
+import { MCP_TOKEN, MCP_URL, SESSION_ID, expectNoLocalPaths, spawnOnHost } from './ssh-adapter-spawn-harness';
 
 const CLI_NAME = 'agy';
 const workspaces: FakeSshWorkspace[] = [];
@@ -57,6 +56,7 @@ describe('an Antigravity session on a remote host', () => {
       '.agents/hooks.json',
       '.agents/plugins/kangentic/mcp_config.json',
       '.agents/plugins/kangentic/plugin.json',
+      '.kangentic/agy-wsl-hook.sh',
     ]);
     expect(declaration.private).toEqual(['.agents/plugins/kangentic/mcp_config.json']);
   });
@@ -73,7 +73,7 @@ describe('an Antigravity session on a remote host', () => {
     expect(workspace.host.modes.get('/home/dev/.gemini/antigravity-cli/settings.json')).toBe(0o600);
   });
 
-  it('merges its hooks into the user\'s hooks file with sh commands that name the session script by a relative path', async () => {
+  it('merges its hooks into the user\'s hooks file with sh commands that name the folder\'s script by a relative path', async () => {
     const workspace = await newWorkspace();
     seedUserFiles(workspace);
     await spawnOnHost(new AntigravityAdapter(), workspace, CLI_NAME);
@@ -91,7 +91,8 @@ describe('an Antigravity session on a remote host', () => {
       ...(named.Stop ?? []).map((handler) => handler.command),
     ];
     expect(commands.length).toBeGreaterThan(0);
-    const sessionDirectory = sessionFolders(workspace).local;
+    const scriptPath = path.join(workspace.projectFolder, '.kangentic', 'agy-wsl-hook.sh');
+    expect(workspace.host.files.has(`${workspace.hostProject}/.kangentic/agy-wsl-hook.sh`)).toBe(true);
     for (const hookCommand of commands) {
       const [program, scriptToken, mode] = hookCommand.split(' ');
       expect(program).toBe('sh');
@@ -99,21 +100,18 @@ describe('an Antigravity session on a remote host', () => {
       expect(hookCommand).not.toMatch(/["']/);
       expect(hookCommand).not.toContain('node ');
       // agy runs hooks from `<cwd>/.agents`, and the folder layout is the same on the host.
-      expect(path.resolve(workspace.projectFolder, '.agents', scriptToken)).toBe(wslHookPaths(sessionDirectory).script);
+      expect(path.resolve(workspace.projectFolder, '.agents', scriptToken)).toBe(scriptPath);
     }
   });
 
-  it('writes the MCP plugin with a stdio bridge on the host path, owner-only, and sends nothing of this computer', async () => {
+  it('writes the MCP plugin with the relay on the host path and no URL or token, owner-only, and sends nothing of this computer', async () => {
     const workspace = await newWorkspace();
     const spawn = await spawnOnHost(new AntigravityAdapter(), workspace, CLI_NAME);
 
     const configPath = `${workspace.hostProject}/.agents/plugins/kangentic/mcp_config.json`;
     const entry = (parse(workspace, configPath).mcpServers as Record<string, unknown>).kangentic;
-    expect(entry).toEqual({
-      command: 'sh',
-      args: [`${sessionFolders(workspace).host}/wsl-hooks/wsl-hook.sh`, 'mcp', MCP_URL],
-      env: { KANGENTIC_MCP_TOKEN: MCP_TOKEN },
-    });
+    expect(entry).toEqual({ command: 'sh', args: [`${workspace.hostProject}/.kangentic/agy-wsl-hook.sh`, 'mcp'] });
+    expect(spawn.env).toEqual({ KANGENTIC_MCP_URL: MCP_URL, KANGENTIC_MCP_TOKEN: MCP_TOKEN });
     expect(workspace.host.modes.get(configPath)).toBe(0o600);
     expect(workspace.host.files.has(`${workspace.hostProject}/.agents/plugins/kangentic/plugin.json`)).toBe(true);
 

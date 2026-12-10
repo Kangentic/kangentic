@@ -187,6 +187,7 @@ interface FakeSessionManager extends EventEmitter {
   isTurnHeldByBackgroundWork: (sessionId: string) => boolean;
   getBackgroundShellOutputBytes: (sessionId: string, shellId: string) => Promise<number | null>;
   getHeldBackgroundShellIds: (sessionId: string) => string[];
+  reportsBackgroundCommands: (sessionId: string) => boolean;
 }
 
 describe('a held move across the turn-end runner and workflow recovery', () => {
@@ -372,6 +373,7 @@ describe('a held move across the turn-end runner and workflow recovery', () => {
       isTurnHeldByBackgroundWork: (sessionId: string) => sessionId === SESSION_ID && heldByBackgroundWork,
       getBackgroundShellOutputBytes: async () => 0,
       getHeldBackgroundShellIds: (sessionId: string) => (sessionId === SESSION_ID ? engineHeldShellIds : []),
+      reportsBackgroundCommands: () => true,
     });
     context = {
       sessionManager,
