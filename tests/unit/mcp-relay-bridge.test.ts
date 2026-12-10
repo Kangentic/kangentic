@@ -216,6 +216,18 @@ describe('the MCP relay', { timeout: 20_000 }, () => {
     expect(answers[3]).toEqual({ jsonrpc: '2.0', id: 3, result: {} });
   });
 
+  it('with no URL answers an initialize that names no protocol version with a dated one', async () => {
+    const relay = startRelay(null);
+
+    relay.send(call(1, 'initialize'));
+    relay.send({ ...call(2, 'initialize'), params: { protocolVersion: 20251125 } });
+
+    const answers = await relay.answers(2);
+    for (const answer of answers) {
+      expect(answer.result?.protocolVersion, `id ${answer.id}`).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    }
+  });
+
   it('answers a call the server took with an empty body with an error, and prints nothing for a notification', async () => {
     const { origin, received } = await startServer((entry, response) => {
       const { id, method } = JSON.parse(entry.body) as { id?: number; method: string };
