@@ -995,6 +995,15 @@ test.describe('Artifacts view', () => {
       await expect(prompt).toHaveText('Added from sketch.png');
     });
 
+    await test.step('two presses before a render are two steps', async () => {
+      await page.evaluate(() => {
+        for (let press = 0; press < 2; press += 1) {
+          document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+        }
+      });
+      await expect(chosen).toContainText('v2');
+    });
+
     await test.step('Escape closes an open prompt first, then goes back to the version it started on', async () => {
       await page.getByTestId('artifact-timeline-prompt-toggle').click();
       for (let step = 0; step < 3; step += 1) await page.keyboard.press('ArrowRight');
