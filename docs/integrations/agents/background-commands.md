@@ -9,6 +9,7 @@ sources:
   - resource: src/shared/agent/background-command-spec.ts
   - resource: src/main/agent/agent-adapter.ts
     title: backgroundCommands
+  - resource: src/main/activity-engine/background-shell/background-hold-id.ts
 ---
 # Background commands
 
@@ -21,7 +22,7 @@ An agent takes part only when it declares `backgroundCommands`. A declaration is
 - The launch, foreground, stop and flagged payloads were captured from the real CLI and are pinned as fixtures (`tests/fixtures/<agent>-hooks/`, or `tests/fixtures/kimi-background/` for Kimi's history file).
 - The process runs inside the PTY root's process tree, where the background-shell watcher can see it end. A process started outside it is never adopted, and the hold would be reclaimed after about 30 quiet cycles, which brings back "reads idle while a build runs".
 
-An agent that does not declare emits no background start or end, gets no hint, and is not offered the MCP tool (`resolveBackgroundShells` in `mcp-http-server.ts` checks `SessionManager.reportsBackgroundCommands`). It never gains a hold it cannot release.
+An agent that does not declare emits no background start or end, gets no hint, and is not offered the MCP tool (`resolveBackgroundShells` in `mcp-http-server.ts` checks `SessionManager.reportsBackgroundCommands`). It never gains a hold it cannot release. Antigravity is the one exception, and its hold has a time limit: see [An agent that reports one boolean](#an-agent-that-reports-one-boolean).
 
 | Agent | Starts and ends reported by | Launch hint | Decision |
 |-------|-----------------------------|-------------|----------|
@@ -34,10 +35,19 @@ An agent that does not declare emits no background start or end, gets no hint, a
 | Droid 0.218.0 | Not reported | No | Not declared. `Execute` with `fireAndForget` starts the command through `Start-Process`, whose parent exits at once, so the process is outside the PTY root's tree and the watcher cannot see it end. Detached by design, like Copilot's `detach: true`. The `droid exec` payloads this was decided from are in `tests/fixtures/droid-hooks/`. Its hooks report turn ends, but nothing about a background command ([Droid](droid.md#turn-ends)) |
 | Kimi Code 2.9.1 | The wire: `task.started` with `info.kind` `process` starts one, keyed by `info.taskId`, and `task.terminated` ends it, for a `run_in_background` command, one moved there at its timeout, and one the agent's `TaskStop` ended | No, Kimi reads hooks only from the user's own config | Declared while its MCP URL is per-session, which needs `node` on this computer ([Kimi Code](kimi-code.md#background-commands)). The process runs under `kimi` in the PTY's tree. The hold was measured in Kangentic: it lasted until the command exited |
 | Cursor CLI | Not reported | No | Its hooks are wired from Cursor's docs (`.cursor/hooks.json`), but the hooks reference documents no background field on a Shell call's `tool_input`, and the CLI needs a signed-in account to run, so its background `shell_id` was never seen. Nothing to build a launch or stop signal from |
-| Antigravity CLI 1.3.4 | Not reported | No | Not declared. `run_command` backgrounds after `WaitMsBeforeAsync`, but the PostToolUse payload carries no tool output, so there is no id to key on, and a PostToolUse hook's reply must be `{}` |
+| Antigravity CLI 1.5.28 | The Stop hook's `fullyIdle`, one boolean for everything still running ([below](#an-agent-that-reports-one-boolean)) | No | Not declared. `run_command` backgrounds after `WaitMsBeforeAsync`, but the PostToolUse payload carries no tool output, so there is no id to key on, and a PostToolUse hook's reply must be `{}` |
 | OpenCode 1.18.31 | Not reported | No | Its `bash` tool cannot run a command in the background |
 | Goose CLI 1.55.0 | Not reported | No | No background commands: its `shell` tool takes only `command` and `timeout_secs`, returns when the command ends and kills it at the timeout (probed headless against a local stand-in for the model API) |
 | Aider, Oz CLI (Warp), Ollama | Not reported | No | No background commands |
+
+## An agent that reports one boolean
+
+Antigravity names no background command, but its turn-end hook says whether anything is still running (`fullyIdle`). Its Stop entry carries `appendBackgroundHold({ path, expiresAfterMs })`: `false` opens the session's one hold, under the fixed id `BACKGROUND_HOLD_ID`, ahead of the turn's own `idle`, and `true` closes it. It ships without a declaration because both risks of an undeclared hold were measured on 1.5.28 ([Antigravity](antigravity.md#tools-and-turn-ends-on-1528)):
+
+- **The end is reported.** agy wakes itself when the command ends and fires another Stop, which reads `true`, and its status line shows the ends no Stop does.
+- **A dev server does not hold.** The model starts one as a daemon, and that Stop reads `true`. So the agent needs no `kangentic_mark_background_service`, which it is never offered.
+
+No Stop reports a command the user kills from agy's own `/tasks`, or a subagent marked completed just after the turn it woke. The status line does, in its `task_count` and `subagents`, and the adapter reads the end from it. Where there is no status line, the hold has a 30-minute limit (`SessionEvent.expiresAfterMs`), counted from the last Stop that read `false`, on top of the engine's escape hatch, which frees the task after five minutes in which the watcher cannot find a command running. The watcher adopts a command's process to see it alive, but its exit does not end the hold: the hold stands for all of agy's work, and a subagent's first command exits long before the subagent reports. No watcher runs for a remote project, and none sees into a WSL distro, so there a command is held for five minutes at most. The 30-minute limit still applies there, because `SessionTelemetry.getOpenWork` leaves out a hold past it. A workflow's nudge about the hold does not mention the service tool to an agent that is not offered it. A `true` with no hold open is every ordinary turn end, so `SessionTelemetry` drops it rather than log an end per turn.
 
 ## How a hook-driven declaration is wired
 

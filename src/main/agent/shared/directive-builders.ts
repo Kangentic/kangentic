@@ -1,5 +1,6 @@
 import type { AgentTool, EventType, PermissionWaitKind } from '../../../shared/types';
 import type { BackgroundCallMatch, BackgroundLaunchMatch } from '../../../shared/agent/background-command-spec';
+import { BACKGROUND_HOLD_ID } from '../../activity-engine/background-shell/background-hold-id';
 
 /**
  * Typed builders for event-bridge directives.
@@ -402,6 +403,45 @@ export function appendBackgroundLaunch(match: BackgroundLaunchDirective): string
  */
 export function appendBackgroundStop(match: BackgroundCallMatch): string {
   return encodeDirective('appendBackgroundStop', match);
+}
+
+/**
+ * For a CLI whose turn-end hook reports all its background work as one boolean
+ * (Antigravity's `fullyIdle`), with no id and no hook of its own when that work
+ * ends: `false` at `path` writes a `background_shell_start` for the session's
+ * one hold (`BACKGROUND_HOLD_ID`) before the hook's own event, `true` writes a
+ * `background_shell_end` for it, and a payload without it writes neither. List
+ * it on the turn-end entry, whose own event still ends the turn.
+ *
+ * `expiresAfterMs` is required. Such a CLI may never report the work's end, so
+ * the hold ends itself that long after the last turn end that read `false`
+ * (`SessionEvent.expiresAfterMs`).
+ *
+ * `SessionTelemetry` drops an end for a hold nothing has open, which every
+ * ordinary turn end writes. Its own kind, so a stale bridge copy skips it as an
+ * unknown directive: the turn ends with no hold, as before this directive.
+ */
+export function appendBackgroundHold(rule: { path: string[]; expiresAfterMs: number }): string {
+  if (rule.path.length === 0) throw new Error('appendBackgroundHold requires a non-empty path');
+  if (!Number.isFinite(rule.expiresAfterMs) || rule.expiresAfterMs <= 0) {
+    throw new Error('appendBackgroundHold requires a positive expiresAfterMs');
+  }
+  return encodeDirective('appendBackgroundHold', { path: rule.path, holdId: BACKGROUND_HOLD_ID, expiresAfterMs: rule.expiresAfterMs });
+}
+
+/**
+ * Write nothing for a hook call whose two top-level string fields differ,
+ * appended events included. For a CLI that fires the session's own hooks inside
+ * a subagent too and tells them apart only by ids: Antigravity's subagent
+ * payload has a `conversationId` other than its `rootConversationId`, and its
+ * `Stop` would otherwise end the main agent's turn. A payload that lacks either
+ * field is the session's own.
+ *
+ * Its own kind, so a stale bridge copy skips it as an unknown directive and the
+ * subagent's event lands, as before this directive.
+ */
+export function dropWhenFieldsDiffer(field: string, otherField: string): string {
+  return encodeDirective('dropWhenFieldsDiffer', { field, otherField });
 }
 
 /**

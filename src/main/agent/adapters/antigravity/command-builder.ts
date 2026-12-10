@@ -3,6 +3,7 @@ import path from 'node:path';
 import { quoteArg, isUnixLikeShell, toForwardSlash } from '../../../shared/paths';
 import { interpolateTemplate } from '../../shared/template-utils';
 import {
+  AGY_WSL_HOOK_COPY_NAME,
   antigravityHooksPath,
   buildHooks,
   deployWorkspaceBridgeCopy,
@@ -12,8 +13,8 @@ import {
 } from './hook-manager';
 import { ensureLocalGitExcludes } from '../../shared/git-exclude';
 import { cliPathForTarget, type CliPlace, type CliTarget } from '../../shared/cli-target';
-import { kangenticMcpServer, type KangenticMcpServer } from '../../shared/kangentic-mcp-server';
-import { prepareWslHookTransport, wslStatusLineCommand, type WslHookPaths } from '../../shared/wsl-hook-transport';
+import { kangenticMcpRelay, kangenticMcpRelayEnv, mcpRelayState, type KangenticMcpRelay } from '../../shared/kangentic-mcp-server';
+import { copyWslHookScriptInto, prepareWslHookTransport, wslStatusLineCommand, type WslHookPaths } from '../../shared/wsl-hook-transport';
 import { resolveBridgeScript } from '../../shared/bridge-utils';
 import { EVENTS_PATH_FROM_ENVIRONMENT, quoteBridgePath, type HookShell } from '../../shared/hook-utils';
 import { antigravityHelpFeatures } from './capability-discovery';
@@ -32,6 +33,13 @@ const AGY_STATUS_LINE_SHELL: HookShell = 'bare-tokens';
 
 /** The per-session settings file passed with `--settings`, beside the session's status file. */
 export const AGY_SESSION_SETTINGS_FILE = 'antigravity-settings.json';
+
+/**
+ * The saved permission rule (https://antigravity.google/docs/cli/reference)
+ * that lets agy call Kangentic's tools without asking. agy names a plugin's
+ * server `<plugin>_<server>`, and both are `kangentic` (measured on 1.5.28).
+ */
+const KANGENTIC_TOOLS_ALLOW_RULE = 'mcp(kangentic_kangentic/*)';
 
 /** CLI paths already logged as spawned before discovery read their `--help`, so each is logged once. */
 const undiscoveredCliPathsLogged = new Set<string>();
@@ -72,8 +80,8 @@ export interface AntigravityCommandOptions {
   effort?: string;
   /**
    * An agy installed in a WSL distro (`CommandOptions.cliTarget`): named by the
-   * path the distro sees, its hooks run the WSL hook transport's script, and
-   * on NAT networking its MCP plugin names the transport's stdio bridge.
+   * path the distro sees, its hooks and its MCP plugin run the folder's copy
+   * of the WSL hook transport's script.
    */
   cliTarget?: CliTarget | null;
 }
@@ -102,10 +110,8 @@ export class AntigravityCommandBuilder {
     if (options.eventsOutputPath) {
       this.writeMergedHooks(options.cwd, options.eventsOutputPath, wslHooks);
     }
-    if (antigravityMcpWiringEnabled(options)) {
-      const server = this.kangenticServer(options, place);
-      if (server) this.writeMcpPlugin(options.cwd, server);
-    }
+    const mcpEntry = antigravityMcpWiringEnabled(options) ? this.kangenticMcpEntry(options, place) : null;
+    if (mcpEntry) this.writeMcpPlugin(options.cwd, mcpEntry);
 
     // Permission mode mapping onto agy's native modes
     // (https://antigravity.google/docs/cli/modes): `--mode plan`,
@@ -140,7 +146,9 @@ export class AntigravityCommandBuilder {
     }
 
     // Live telemetry: a per-session status line through `--settings`.
-    const settingsPath = statusLineOutputPath ? this.writeSessionSettings(statusLineOutputPath, place, wslHooks) : null;
+    const settingsPath = statusLineOutputPath
+      ? this.writeSessionSettings(statusLineOutputPath, place, wslHooks, mcpEntry !== null)
+      : null;
     if (settingsPath) {
       parts.push('--settings', quoteArg(place ? cliPathForTarget(settingsPath, place) : settingsPath, shell));
     }
@@ -172,6 +180,12 @@ export class AntigravityCommandBuilder {
     return parts.join(' ');
   }
 
+  /** What the session's environment carries for the relay in the MCP plugin, or null with no MCP wiring. */
+  buildEnv(options: AntigravityCommandOptions): Record<string, string> | null {
+    if (!antigravityMcpWiringEnabled(options)) return null;
+    return kangenticMcpRelayEnv({ url: options.mcpServerUrl, token: options.mcpServerToken });
+  }
+
   interpolateTemplate(template: string, variables: Record<string, string>): string {
     return interpolateTemplate(template, variables);
   }
@@ -200,10 +214,17 @@ export class AntigravityCommandBuilder {
     let eventCommand: ((eventType: string, ...directives: string[]) => string) | undefined;
     if (wslHooks) {
       // An agy in a WSL distro may have no node: its hooks publish through the
-      // WSL hook transport, the session's script named by a space-free token.
+      // WSL hook transport, the folder's copy of its script named by a space-free token.
+      // The copy names no session, so the entry is the same for every session in the folder.
       // A host over SSH gets the same relative token: the shell folder mirrors the project's folder on
       // the host, and a relative token holds only segments both share, so it never names this computer.
-      const scriptToken = spaceFreeAgentsToken(cwd, wslHooks.script);
+      let scriptToken: string | null = null;
+      try {
+        scriptToken = spaceFreeAgentsToken(cwd, copyWslHookScriptInto(cwd, AGY_WSL_HOOK_COPY_NAME));
+      } catch (error) {
+        // report-ok: the project folder refused the write, and the session still starts: hook wiring is skipped below.
+        console.error('[antigravity] Could not write the folder\'s hook script', error);
+      }
       bridgeToken = scriptToken;
       eventsToken = scriptToken;
       if (scriptToken) eventCommand = (eventType, ...directives) => wslAgentsHookCommand(scriptToken, eventType, ...directives);
@@ -218,7 +239,7 @@ export class AntigravityCommandBuilder {
     }
     if (!bridgeToken || !eventsToken) {
       console.warn(
-        '[antigravity] Skipping hook wiring (no space-free relative path available); '
+        '[antigravity] Skipping hook wiring (no hook script, or no space-free relative path to it); '
         + 'PTY fallback will drive activity',
       );
       return;
@@ -280,7 +301,7 @@ export class AntigravityCommandBuilder {
    *
    * `stack_with_default: true` keeps agy's built-in status line, whose
    * `? for shortcuts` hint `detectIdle` reads; the bridge prints nothing below
-   * it. Built from the documentation; not yet run against a real agy.
+   * it. Run on 1.5.28.
    *
    * The help does not say whether the file is merged over the saved
    * settings.json or replaces it for the session. Replaced, the session would
@@ -289,7 +310,9 @@ export class AntigravityCommandBuilder {
    * keys that keep a session unblocked and as guarded as the user set it
    * (`savedSessionGuards`), so the session sees them either way. Every spawn
    * path awaits `ensureTrust` before it builds the command, so the copied
-   * trust list already names this folder.
+   * trust list already names this folder. With `allowKangenticTools` its
+   * permission rules also allow Kangentic's own tools
+   * (`withKangenticToolsAllowed`).
    *
    * Never throws: a path a bare token cannot carry or a failed write leaves
    * the session without live telemetry, as an older agy is.
@@ -298,6 +321,7 @@ export class AntigravityCommandBuilder {
     statusOutputPath: string,
     place: CliPlace | null,
     wslHooks: WslHookPaths | null,
+    allowKangenticTools: boolean,
   ): string | null {
     const sessionDir = path.dirname(statusOutputPath);
     const settingsPath = path.join(sessionDir, AGY_SESSION_SETTINGS_FILE);
@@ -310,8 +334,10 @@ export class AntigravityCommandBuilder {
         const statusBridge = toForwardSlash(resolveBridgeScript('status-bridge'));
         statusLineCommand = `node ${quoteBridgePath(statusBridge, AGY_STATUS_LINE_SHELL)} ${quoteBridgePath(toForwardSlash(statusOutputPath), AGY_STATUS_LINE_SHELL)}`;
       }
+      const guards = savedSessionGuards(place);
       const settings = {
-        ...savedSessionGuards(place),
+        ...guards,
+        ...(allowKangenticTools ? { permissions: withKangenticToolsAllowed(guards.permissions) } : {}),
         statusLine: {
           type: 'command',
           command: statusLineCommand,
@@ -332,11 +358,12 @@ export class AntigravityCommandBuilder {
    * `.git/info/exclude` (never committed; ignore rules only hide UNTRACKED
    * files, so a user's own tracked `.agents` customizations keep normal git
    * visibility):
-   * - `.agents/plugins/kangentic/` is wholly Kangentic-owned and carries the
-   *   per-launch MCP token - always excluded.
+   * - `.agents/plugins/kangentic/` is wholly Kangentic-owned, and carries the
+   *   per-launch MCP token on a machine with no node - always excluded.
    * - `.agents/hooks.json` is excluded only when it does not already exist
    *   (Kangentic is creating it); a user-authored file keeps its visibility.
-   * - `.kangentic/` covers the workspace bridge copy in a worktree, whose
+   * - `.kangentic/` covers the workspace bridge copy, or a distro's or a
+   *   host's hook script copy, in a worktree, whose
    *   `.kangentic/` has no ignore file of its own and whose committed
    *   .gitignore may not list it. The project open's exclude block, which
    *   also names it, is written once and a user may have deleted the line.
@@ -362,24 +389,25 @@ export class AntigravityCommandBuilder {
    * `<cwd>/.agents/plugins/kangentic/{plugin.json,mcp_config.json}`.
    *
    * Verified against agy 1.1.13: a bare workspace `mcp_config.json` never
-   * loads (upstream #60), but a workspace plugin's does - the client dials
-   * `serverUrl` with a streamable-HTTP `POST /mcp` initialize and forwards
-   * the `headers` map (undocumented in the builtin MCP guide but honored),
-   * connecting lazily at the first agent turn. The plugin dir is wholly
-   * Kangentic-owned (namespaced `kangentic`), so it is written and removed
-   * wholesale - user MCP servers live in their own plugins or the global
-   * config and are never touched.
+   * loads (upstream #60), but a workspace plugin's does. The plugin dir is
+   * wholly Kangentic-owned (namespaced `kangentic`), so it is written and
+   * removed wholesale - user MCP servers live in their own plugins or the
+   * global config and are never touched.
    *
-   * Security trade-off (identical to Gemini/Qwen): the per-launch token is
-   * plaintext on disk during the active session. Mitigations: tokens rotate
-   * per app launch, and `removeHooks()` deletes the plugin dir on session
-   * exit / suspend.
+   * Every session in the folder shares the file, so the entry names no
+   * session: it starts the relay (`kangenticMcpRelay`), which agy runs with
+   * the session's own environment and which reads the URL and the token from
+   * it. Measured on 1.5.28 with two sessions in one folder: each reached its
+   * own server. agy expands no `${...}` in the entry's `args`, so the entry
+   * cannot name the variables itself.
    *
-   * For an agy in a WSL distro on NAT networking the entry is the WSL hook
-   * transport's stdio bridge (`command`, `args`, `env`), the token in the
-   * bridge's `env`, as plaintext as the header form above.
+   * On a machine with no node the entry is the HTTP form instead
+   * (`AntigravityMcpEntry`): agy dials `serverUrl` and forwards the `headers`
+   * map (undocumented in the builtin MCP guide but honored on 1.1.13). It
+   * holds the last session's URL and token, in plaintext; tokens rotate per
+   * app launch, and `removeHooks()` deletes the plugin dir on session exit.
    */
-  private writeMcpPlugin(cwd: string, server: KangenticMcpServer): void {
+  private writeMcpPlugin(cwd: string, entry: AntigravityMcpEntry): void {
     const pluginDir = path.join(cwd, '.agents', 'plugins', 'kangentic');
     try {
       fs.mkdirSync(pluginDir, { recursive: true });
@@ -389,13 +417,7 @@ export class AntigravityCommandBuilder {
       );
       fs.writeFileSync(
         path.join(pluginDir, 'mcp_config.json'),
-        JSON.stringify({
-          mcpServers: {
-            kangentic: server.kind === 'stdio'
-              ? { command: server.command, args: server.args, env: { [server.tokenEnv]: server.token } }
-              : { serverUrl: server.url, headers: { 'X-Kangentic-Token': server.token } },
-          },
-        }, null, 2),
+        JSON.stringify({ mcpServers: { kangentic: entry } }, null, 2),
       );
       console.log(`[antigravity] Wrote MCP plugin to ${pluginDir}`);
     } catch (error) {
@@ -404,30 +426,48 @@ export class AntigravityCommandBuilder {
   }
 
   /**
-   * Kangentic's server for this session (`kangenticMcpServer`): the URL, or
-   * for an agy in a WSL distro on NAT networking the transport's bridge,
-   * prepared in the session's directory, whose relay the spawn attaches. Null
-   * for a distro build with no session directory, or a bridge that cannot be
-   * written: the session then runs without Kangentic's tools.
+   * Kangentic's server entry for this spawn: the relay, except on a machine
+   * with no node to run it. Null for a distro or host build with no events
+   * file, whose environment would name its relay no transport folder, or a
+   * script that cannot be written: the session then runs without Kangentic's
+   * tools.
    */
-  private kangenticServer(
+  private kangenticMcpEntry(
     options: AntigravityCommandOptions & { mcpServerUrl: string; mcpServerToken: string },
     place: CliPlace | null,
-  ): KangenticMcpServer | null {
-    if (!place) return { kind: 'http', url: options.mcpServerUrl, token: options.mcpServerToken };
-    if (!options.eventsOutputPath) return null;
+  ): AntigravityMcpEntry | null {
+    if (mcpRelayState(place) !== 'yes') {
+      return { serverUrl: options.mcpServerUrl, headers: { 'X-Kangentic-Token': options.mcpServerToken } };
+    }
+    if (place && !options.eventsOutputPath) return null;
     try {
-      return kangenticMcpServer({
-        url: options.mcpServerUrl,
-        token: options.mcpServerToken,
-        place,
-        directory: path.dirname(options.eventsOutputPath),
-      });
+      return kangenticMcpRelay({ place, directory: options.cwd, copyName: AGY_WSL_HOOK_COPY_NAME });
     } catch (error) {
-      console.error('[antigravity] Could not prepare the WSL MCP bridge; the session runs without Kangentic tools', error);
+      console.error('[antigravity] Could not write the folder\'s MCP relay script; the session runs without Kangentic tools', error);
       return null;
     }
   }
+}
+
+/**
+ * Kangentic's server in the plugin's `mcp_config.json`: the relay, or the URL
+ * and its token header where no node can run the relay.
+ */
+type AntigravityMcpEntry = KangenticMcpRelay | { serverUrl: string; headers: Record<string, string> };
+
+/**
+ * The user's saved permission rules with Kangentic's own tools allowed, for
+ * the session's settings file. Every rule of theirs stays, and a deny rule of
+ * theirs still wins (measured on 1.5.28). Saved rules of a shape Kangentic
+ * does not know are left as they are.
+ */
+function withKangenticToolsAllowed(saved: unknown): unknown {
+  if (saved === undefined) return { allow: [KANGENTIC_TOOLS_ALLOW_RULE] };
+  if (saved === null || typeof saved !== 'object' || Array.isArray(saved)) return saved;
+  const allow = 'allow' in saved ? saved.allow : undefined;
+  if (allow === undefined) return { ...saved, allow: [KANGENTIC_TOOLS_ALLOW_RULE] };
+  if (!Array.isArray(allow) || allow.includes(KANGENTIC_TOOLS_ALLOW_RULE)) return saved;
+  return { ...saved, allow: [...allow, KANGENTIC_TOOLS_ALLOW_RULE] };
 }
 
 /**

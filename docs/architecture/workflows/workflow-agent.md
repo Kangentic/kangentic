@@ -55,7 +55,8 @@ through `resolveSpawnCli` and the host file sync as a task's agent does, and rea
 only on the same host, by its path there. It has an MCP URL whose caller segment is `workflow-<id>`, for which the
 server registers only the read-only tools and the planning tools, bound to that workflow
 (`workflow-agent-scope.ts`). That scope is the guard for every agent. Any agent can be it whose
-adapter delivers Kangentic's MCP per session (`kangenticMcp: 'per-session'`) and whose
+adapter delivers Kangentic's MCP per session (`kangenticMcp: 'per-session'`), whose first turn has
+those tools (Antigravity's does not, `kangenticMcpMissesFirstTurn`), and whose
 conversation can be resumed, by an id Kangentic chose, one the CLI creates before launch
 (`createSessionId`, Cursor's `create-chat`), or one captured after launch. It must also take its
 first prompt on the command line, so an adapter with `freshPromptDelivery: 'typed'` (Kimi Code),

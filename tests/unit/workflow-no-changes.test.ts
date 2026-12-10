@@ -74,6 +74,7 @@ describe('every reader names the same line', () => {
     blockers: [],
     restarted: false,
     memory: { low: false, freeBytes: null },
+    canMarkServices: true,
     landedSiblings: [],
     baseBranch: 'main',
   };

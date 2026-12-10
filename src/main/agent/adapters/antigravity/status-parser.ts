@@ -1,5 +1,6 @@
 import { EventType, IdleReason } from '../../../../shared/types';
 import type { RateLimitWindow, SessionUsage, SessionEvent } from '../../../../shared/types';
+import { BACKGROUND_HOLD_ID } from '../../../activity-engine/background-shell/background-hold-id';
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -59,6 +60,19 @@ function quotaWindows(quota: unknown): RateLimitWindow[] | undefined {
 }
 
 /**
+ * Whether a status write says background work is running. Null when it says
+ * nothing either way: agy leaves `task_count` out at 0 and `subagents` out
+ * until the first one, whose `status` is `running` or `completed` (statusline
+ * doc). A daemon counts in `task_count` too, though no Stop waits on it.
+ */
+function reportsRunningWork(payload: Record<string, unknown> | null): boolean | null {
+  if (!payload) return null;
+  if (finiteOrZero(payload.task_count) > 0) return true;
+  if (!Array.isArray(payload.subagents)) return null;
+  return payload.subagents.some((subagent) => isPlainObject(subagent) && subagent.status === 'running');
+}
+
+/**
  * Parses Antigravity CLI status and event data.
  *
  * Status: agy's custom status line pipes a JSON state payload to its command
@@ -67,7 +81,8 @@ function quotaWindows(quota: unknown): RateLimitWindow[] | undefined {
  * a per-session status line at `status-bridge.js` through `--settings`
  * (listed by `agy --help` on 1.4.12), which writes the payload to the
  * session's status file, and `parseStatus` maps it here. Built from the
- * documented payload; not yet run against a real agy (see the concept doc).
+ * documented payload. `agent_state`, `task_count` and `subagents` were read
+ * from a real agy 1.5.28; the usage fields were not (see the concept doc).
  *
  * An agy without `--settings` never writes the file, and the adapter's
  * `liveTelemetryUnsupported` label stands in.
@@ -166,8 +181,17 @@ export class AntigravityStatusParser {
    * end, the next prompt, or the turn's end, so nothing is raised when the
    * dialog closes. Only the edge is reported, because agy rewrites the file on
    * every state change while the dialog stays up. The payload names no tool,
-   * so the wait awaits the newest call in flight. Built from the
-   * documentation; not yet run against a real agy.
+   * so the wait awaits the newest call in flight. Those two are built
+   * from the documentation, and not yet run against a real agy.
+   *
+   * And the end of background work that no Stop reports, both measured on
+   * 1.5.28: a command the user kills from agy's `/tasks`, and a subagent
+   * whose report woke agy for a turn that ended a moment before agy marked it
+   * completed. It closes the hold a Stop opened on `fullyIdle: false`, and
+   * telemetry drops it when none is open. Only while agy is idle: a command
+   * that ends by itself wakes agy for a turn of its own, whose Stop reports
+   * the end. A subagent can also complete between that Stop and agy's write
+   * of the idle state, so a turn end that shows none running counts too.
    *
    * Null for a write that is not a JSON object (a read that caught the bridge
    * mid-write), so the reader keeps comparing against the last whole one.
@@ -192,6 +216,12 @@ export class AntigravityStatusParser {
 
     if (current.tool_confirmation_pending === true && previous?.tool_confirmation_pending !== true) {
       events.push({ ts: now, type: EventType.Idle, detail: IdleReason.Permission, waitKind: 'approval' });
+    }
+    const running = reportsRunningWork(current);
+    const workEnded = reportsRunningWork(previous) === true
+      || (running === false && previous?.agent_state !== 'idle');
+    if (current.agent_state === 'idle' && running !== true && workEnded) {
+      events.push({ ts: now, type: EventType.BackgroundShellEnd, detail: BACKGROUND_HOLD_ID });
     }
     return events;
   }

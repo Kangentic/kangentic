@@ -100,6 +100,7 @@ import { isBareShellToken } from '../../src/shared/utils/shell-quote';
 import { toForwardSlash } from '../../src/main/shared/paths';
 import { resolveBridgeScript } from '../../src/main/agent/shared/bridge-utils';
 import { AntigravityStatusParser } from '../../src/main/agent/adapters/antigravity/status-parser';
+import { BACKGROUND_HOLD_ID } from '../../src/main/activity-engine/background-shell/background-hold-id';
 import { setParseWindowBytesForTests } from '../../src/main/agent/shared/transcript-truncation';
 import { extractPrintResult, runAntigravityPrint } from '../../src/main/agent/adapters/antigravity/print-runner';
 import { agentRegistry } from '../../src/main/agent/agent-registry';
@@ -1861,6 +1862,69 @@ describe('AntigravityStatusParser', () => {
       // No change of plan-ness, no event: in plan mode throughout, or between two other modes.
       expect(AntigravityStatusParser.parseStatusEvents(planning, planning, 7)).toEqual([]);
       expect(AntigravityStatusParser.parseStatusEvents(editing, quiet, 7)).toEqual([]);
+    });
+
+    // Measured on 1.5.28: a command killed from agy's `/tasks` fires no hook. Its status writes
+    // go from `task_count: 1` to no `task_count` at all, with `agent_state` still `idle`.
+    it('ends the background hold when the last task goes while agy is idle, and at no other time', () => {
+      const write = (state: string, count?: number): string => JSON.stringify({ ...docPayload, agent_state: state, task_count: count });
+      expect(AntigravityStatusParser.parseStatusEvents(write('idle'), write('idle', 1), 9)).toEqual([
+        { ts: 9, type: 'background_shell_end', detail: BACKGROUND_HOLD_ID },
+      ]);
+      // One of two ended, none were running, or nothing to compare with.
+      expect(AntigravityStatusParser.parseStatusEvents(write('idle', 1), write('idle', 2), 9)).toEqual([]);
+      expect(AntigravityStatusParser.parseStatusEvents(write('idle'), write('idle'), 9)).toEqual([]);
+      expect(AntigravityStatusParser.parseStatusEvents(write('idle'), null, 9)).toEqual([]);
+      // A command that ended by itself woke agy, whose own Stop reports it.
+      expect(AntigravityStatusParser.parseStatusEvents(write('working'), write('idle', 1), 9)).toEqual([]);
+    });
+
+    // Measured on 1.5.28: a subagent's report woke agy, whose Stop read `fullyIdle: false` half a
+    // second before that subagent was marked completed, and no other Stop followed.
+    it('ends the background hold when the last running subagent completes after the turn end', () => {
+      const write = (state: string, status?: string, count?: number): string => JSON.stringify({
+        ...docPayload, agent_state: state, task_count: count,
+        ...(status ? { subagents: [{ name: 'self', role: 'Earlier', status: 'completed' }, { name: 'self', role: 'Runner', status }] } : {}),
+      });
+      const end = [{ ts: 9, type: 'background_shell_end', detail: BACKGROUND_HOLD_ID }];
+      expect(AntigravityStatusParser.parseStatusEvents(write('idle', 'completed'), write('idle', 'running'), 9)).toEqual(end);
+      // It completed between the Stop and agy's own write of the idle state.
+      expect(AntigravityStatusParser.parseStatusEvents(write('idle', 'completed'), write('working', 'completed'), 9)).toEqual(end);
+      // A command killed while the subagent still runs, and the other way round.
+      expect(AntigravityStatusParser.parseStatusEvents(write('idle', 'running'), write('idle', 'running', 1), 9)).toEqual([]);
+      expect(AntigravityStatusParser.parseStatusEvents(write('idle', 'completed', 1), write('idle', 'running', 1), 9)).toEqual([]);
+      // Nothing changed, and nothing said about running work at all.
+      expect(AntigravityStatusParser.parseStatusEvents(write('idle', 'completed'), write('idle', 'completed'), 9)).toEqual([]);
+      expect(AntigravityStatusParser.parseStatusEvents(write('idle'), write('working'), 9)).toEqual([]);
+    });
+
+    // Real status writes from agy 1.5.28 (2026-12-10), sanitized, one payload per line.
+    const readWrites = (name: string): string[] => fs.readFileSync(path.join(__dirname, '..', 'fixtures', name), 'utf-8')
+      .split('\n').filter((line) => line.trim().length > 0);
+    const holdEnd = [{ ts: 5, type: 'background_shell_end', detail: BACKGROUND_HOLD_ID }];
+
+    it('ends the hold on the last of three real writes of a subagent finishing, and on no earlier one', () => {
+      const writes = readWrites('antigravity-statusline-1.5.28-subagent.jsonl');
+      expect(writes).toHaveLength(3);
+      // Working with a running subagent, idle with it still running, idle with it completed.
+      expect(AntigravityStatusParser.parseStatusEvents(writes[1], writes[0], 5)).toEqual([]);
+      expect(AntigravityStatusParser.parseStatusEvents(writes[2], writes[1], 5)).toEqual(holdEnd);
+    });
+
+    it('ends nothing when replaying a real background command that ended by itself and woke agy', () => {
+      const writes = readWrites('antigravity-statusline-1.5.28-background-command.jsonl');
+      expect(writes).toHaveLength(4);
+      // Writes 1-2 and 3-4 are consecutive, 2-3 skip two. The wake turn's own Stop reports the end.
+      expect(AntigravityStatusParser.parseStatusEvents(writes[1], writes[0], 5)).toEqual([]);
+      expect(AntigravityStatusParser.parseStatusEvents(writes[2], writes[1], 5)).toEqual([]);
+      expect(AntigravityStatusParser.parseStatusEvents(writes[3], writes[2], 5)).toEqual([]);
+    });
+
+    // No saved capture holds the kill itself. This pair is two real writes put together: the idle write
+    // with `task_count: 1` and the idle write with none, the change a kill from agy's `/tasks` makes.
+    it('ends the hold for the first real background-command write against the last, as a kill from /tasks does', () => {
+      const writes = readWrites('antigravity-statusline-1.5.28-background-command.jsonl');
+      expect(AntigravityStatusParser.parseStatusEvents(writes[3], writes[0], 5)).toEqual(holdEnd);
     });
 
     it('is wired into the adapter\'s status file hook', () => {

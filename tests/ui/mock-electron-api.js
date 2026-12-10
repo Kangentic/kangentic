@@ -5403,7 +5403,7 @@
           {
             name: 'antigravity', displayName: 'Antigravity CLI', found: false, path: null, version: null,
             supportsSummarize: true,
-            kangenticMcp: 'shared-folder',
+            kangenticMcp: 'per-session',
             supportsWorkflowAgent: false,
             // KEEP IN SYNC with AntigravityAdapter.permissions and AntigravityAdapter.liveTelemetryUnsupported
             // in src/main/agent/adapters/antigravity/antigravity-adapter.ts

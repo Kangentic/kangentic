@@ -835,6 +835,15 @@ export interface AgentAdapter {
   readonly kangenticMcp?: 'per-session' | 'shared-folder';
 
   /**
+   * True when the CLI starts a session's first turn before it offers the model
+   * Kangentic's tools, so a first message cannot rely on them (measured on agy
+   * 1.5.28). Such an agent cannot run a workflow (`canBeWorkflowAgent`), whose
+   * first turn saves its plan through them, and a handoff's opening prompt does
+   * not point it at one.
+   */
+  readonly kangenticMcpMissesFirstTurn?: boolean;
+
+  /**
    * True when an interactive session's own id is captured after launch, from the
    * session's own hook or terminal output, or from a folder scan
    * (`runtime.sessionId`), for an agent that does not take an id Kangentic chose

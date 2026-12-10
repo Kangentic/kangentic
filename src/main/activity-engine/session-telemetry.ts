@@ -14,6 +14,7 @@ import {
   createProcessTreeProbe,
   type ProcessTreeProbe,
 } from './background-shell/process-tree';
+import { BACKGROUND_HOLD_ID } from './background-shell/background-hold-id';
 import { looksLikeShellId } from './background-shell/looks-like-shell-id';
 import { UsageAccumulator } from './usage-accumulator';
 import { PRCommandDetector } from './pr-command-detector';
@@ -21,7 +22,7 @@ import { PushCommandDetector } from './push-command-detector';
 import { PlanModeTrail } from './plan-mode-trail';
 import { PlanApprovalGate } from './plan-approval-gate';
 import { UserInterruptCoordinator } from './user-interrupt-coordinator';
-import { OpenWorkLedger, type OpenWork } from './open-work-ledger';
+import { HOLDER_EXPIRY_GRACE_MS, OpenWorkLedger, type OpenWork } from './open-work-ledger';
 import { ConversationSwitchGate } from './conversation-switch-gate';
 import { sessionStartOfLine } from '../agent/shared/session-start-hook';
 import { isContextOccupancyKnown } from '../../shared/sessions/context-occupancy';
@@ -64,13 +65,6 @@ function extractHookContext(line: string): string | null {
   const hookContext = (parsed as { hookContext?: unknown }).hookContext;
   return typeof hookContext === 'string' ? hookContext : null;
 }
-
-/**
- * How long past a holder's own time limit (`SessionEvent.expiresAfterMs`) it
- * is ended by that limit: the CLI's end notice, which says how it ended,
- * normally lands first.
- */
-const HOLDER_EXPIRY_GRACE_MS = 60_000;
 
 interface SessionTelemetryCallbacks {
   onUsageChange(sessionId: string, usage: SessionUsage): void;
@@ -505,6 +499,10 @@ export class SessionTelemetry {
             }
           },
           onShellPidExited: (sessionId, shellId) => {
+            // The one hold of an agent that reports only whether everything is
+            // done stands for all of it, a subagent included, so one process
+            // exiting is not its end. Seeing that process alive still counts.
+            if (shellId === BACKGROUND_HOLD_ID) return;
             const syntheticEvent: SessionEvent = {
               ts: Date.now(),
               type: EventType.BackgroundShellEnd,
@@ -1425,6 +1423,7 @@ export class SessionTelemetry {
     }
     const parser = this.sessionParsers.get(sessionId);
     for (const event of events) {
+      if (this.isEndOfUnopenedHold(sessionId, event)) continue;
       cached.push(event);
       this.callbacks.onEvent(sessionId, event);
 
@@ -1496,6 +1495,20 @@ export class SessionTelemetry {
       const trimmed = cached.slice(-MAX_EVENTS_PER_SESSION);
       this.eventCache.set(sessionId, trimmed);
     }
+  }
+
+  /**
+   * An agent that reports its background work as one boolean
+   * (`appendBackgroundHold`) writes "none left" on every ordinary turn end. With
+   * no such hold open that says nothing, and it would add a row to the activity
+   * log per turn. The ledger counts as open too: the engine's own hold can be
+   * gone (the escape hatch) while the ledger still waits for this end.
+   */
+  private isEndOfUnopenedHold(sessionId: string, event: SessionEvent): boolean {
+    if (event.type !== EventType.BackgroundShellEnd || event.detail !== BACKGROUND_HOLD_ID) return false;
+    const state = this.activityEngine.getState(sessionId);
+    if (state?.activeBackgroundShellIds.has(BACKGROUND_HOLD_ID) || state?.exemptBackgroundShellIds.has(BACKGROUND_HOLD_ID)) return false;
+    return !this.openWork.get(sessionId).backgroundShells.some((shell) => shell.id === BACKGROUND_HOLD_ID);
   }
 
   /**
@@ -1626,9 +1639,15 @@ export class SessionTelemetry {
     return outcomes;
   }
 
-  /** What the session still has open, from its hook events (`open-work-ledger.ts`). */
+  /**
+   * What the session still has open, from its hook events (`open-work-ledger.ts`).
+   * A holder past its own time limit is left out here as well as ended by the
+   * watcher (`endExpiredHolders`): a session on an SSH host has no pid to watch.
+   */
   getOpenWork(sessionId: string): OpenWork {
-    return this.openWork.get(sessionId);
+    const work = this.openWork.get(sessionId);
+    const expired = this.openWork.expiredShellIds(sessionId, Date.now() - HOLDER_EXPIRY_GRACE_MS);
+    return { ...work, backgroundShells: work.backgroundShells.filter((shell) => !expired.includes(shell.id)) };
   }
 
   /**

@@ -722,9 +722,9 @@ export async function spawnAgent(options: AgentSpawnOptions): Promise<void> {
         }
       }
 
-      // Whether the target agent reaches Kangentic's MCP server, as its adapter declares.
+      // Whether the target agent reaches Kangentic's MCP server in the turn this prompt starts, as its adapter declares.
       const targetAdapter = agentRegistry.get(targetAgent);
-      const targetHasMcpAccess = targetAdapter?.kangenticMcp !== undefined;
+      const targetHasMcpAccess = targetAdapter?.kangenticMcp !== undefined && targetAdapter.kangenticMcpMissesFirstTurn !== true;
 
       handoffPromptPrefix = buildSessionHistoryReference({
         sourceAgent,

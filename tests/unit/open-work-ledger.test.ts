@@ -4,7 +4,7 @@
  * the work ended closes an entry; the engine's display resets never do.
  */
 import { describe, it, expect } from 'vitest';
-import { OpenWorkLedger } from '../../src/main/activity-engine/open-work-ledger';
+import { OpenWorkLedger, HOLDER_EXPIRY_GRACE_MS } from '../../src/main/activity-engine/open-work-ledger';
 import { EventType, IdleReason, type SessionEvent } from '../../src/shared/types';
 
 const SESSION = 'session-1';
@@ -101,12 +101,56 @@ describe('OpenWorkLedger', () => {
     ledger.noteHoldingShell(SESSION, 'b3mntbkwh', 1_000, 900_000);
     ledger.noteHoldingShell(SESSION, 'bnolimit1', 1_000);
 
+    expect(ledger.get(SESSION).backgroundShells.map((shell) => shell.expiresAt)).toEqual([901_000, undefined]);
     expect(ledger.expiredShellIds(SESSION, 900_999)).toEqual([]);
     expect(ledger.expiredShellIds(SESSION, 901_000)).toEqual(['b3mntbkwh']);
 
     ledger.closeShells(SESSION, ['b3mntbkwh']);
     expect(ledger.expiredShellIds(SESSION, 2_000_000)).toEqual([]);
     expect(ledger.get(SESSION).backgroundShells.map((shell) => shell.id)).toEqual(['bnolimit1']);
+  });
+
+  it('moves an open holder\'s limit to the later of the two on a repeat start, keeping since and command', () => {
+    // An agent with one hold for all its work reports it again at each turn
+    // end. Before, the repeat was ignored, so a second long command was dropped
+    // when the FIRST turn's limit ran out.
+    const ledger = new OpenWorkLedger();
+    ledger.observe(SESSION, at(1_000, EventType.BackgroundShellStart, { detail: 'pnpm verify' }));
+    ledger.noteHoldingShell(SESSION, 'hold', 1_000, 100_000);
+    ledger.noteHoldingShell(SESSION, 'hold', 50_000, 100_000);
+    expect(ledger.get(SESSION).backgroundShells).toEqual([
+      { id: 'hold', command: 'pnpm verify', since: 1_000, expiresAt: 150_000 },
+    ]);
+    expect(ledger.expiredShellIds(SESSION, 149_999)).toEqual([]);
+    expect(ledger.expiredShellIds(SESSION, 150_000)).toEqual(['hold']);
+
+    // A shorter later limit never pulls the limit earlier.
+    ledger.noteHoldingShell(SESSION, 'hold', 60_000, 10_000);
+    expect(ledger.get(SESSION).backgroundShells[0].expiresAt).toBe(150_000);
+  });
+
+  it('leaves a holder with no limit without one on a repeat start', () => {
+    const ledger = new OpenWorkLedger();
+    ledger.noteHoldingShell(SESSION, 'hold', 1_000);
+    ledger.noteHoldingShell(SESSION, 'hold', 2_000);
+    expect(ledger.get(SESSION).backgroundShells).toEqual([{ id: 'hold', command: null, since: 1_000 }]);
+    expect(ledger.expiredShellIds(SESSION, 10_000_000)).toEqual([]);
+  });
+
+  it('opens a new entry for a start that lands after the open holder\'s limit plus the grace', () => {
+    // On an SSH host no watcher closes the stale entry, so the start does.
+    const insideGrace = new OpenWorkLedger();
+    insideGrace.noteHoldingShell(SESSION, 'hold', 1_000, 100_000);
+    insideGrace.noteHoldingShell(SESSION, 'hold', 101_000 + HOLDER_EXPIRY_GRACE_MS - 1, 100_000);
+    expect(insideGrace.get(SESSION).backgroundShells.map((shell) => shell.since)).toEqual([1_000]);
+
+    const ledger = new OpenWorkLedger();
+    ledger.noteHoldingShell(SESSION, 'hold', 1_000, 100_000);
+    const restartedAt = 101_000 + HOLDER_EXPIRY_GRACE_MS;
+    ledger.noteHoldingShell(SESSION, 'hold', restartedAt, 100_000);
+    expect(ledger.get(SESSION).backgroundShells).toEqual([
+      { id: 'hold', command: null, since: restartedAt, expiresAt: restartedAt + 100_000 },
+    ]);
   });
 
   it('never lends an anonymous launch\'s command to a moved call that lands first, nor the other way', () => {

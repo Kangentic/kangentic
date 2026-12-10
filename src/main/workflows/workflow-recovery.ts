@@ -23,6 +23,8 @@ import { workflowMemoryGate, type GateMemoryReading } from './workflow-memory-ga
 import { workflowTasks } from './workflow-tasks';
 import { WORKFLOW_NEEDS_OWNER_LINE } from './workflow-needs-owner';
 import { WORKFLOW_NO_CHANGES_LINE } from './workflow-no-changes';
+import { BACKGROUND_HOLD_ID } from '../activity-engine/background-shell/background-hold-id';
+import { HOLDER_EXPIRY_GRACE_MS } from '../activity-engine/open-work-ledger';
 import { MARK_BACKGROUND_SERVICE_TOOL } from '../../shared/activity-engine/background-shell-hold';
 import {
   forgetWorkflowRecovery,
@@ -257,13 +259,31 @@ function takeVerdict(entry: RecoveryEntry, result: WorkflowStepResult): Recovery
  * background job's wake, an idle compaction) gives a new verdict, and counted
  * from each, one task's wait restarted and ran a second full hour on the same
  * dead holders.
+ *
+ * Shorter when everything open has its own time limit: past that the work is
+ * over whatever was heard, and nothing else re-reads the verdict once the
+ * engine has already let the task go.
  */
 function armWorkingWait(context: IpcContext, entry: RecoveryEntry): void {
   const now = Date.now();
   const since = Math.min(now, oldestOpenWorkSince(context, entry.sessionId) ?? now);
   entry.workingWait = true;
   entry.holdUntil = null;
-  arm(entry, Math.max(0, WORKING_WAIT_MS - (now - since)));
+  const waitEnd = Math.min(since + WORKING_WAIT_MS, openWorkLimit(context, entry.sessionId) ?? Infinity);
+  arm(entry, Math.max(0, waitEnd - now));
+}
+
+/**
+ * When all of the session's open background work has passed its own time
+ * limit, with the grace its end is given and a recheck's slack for the watcher
+ * that closes it. Null when any of it reported no limit, as no subagent does.
+ */
+function openWorkLimit(context: IpcContext, sessionId: string): number | null {
+  const { backgroundShells, backgroundSubagents } = context.sessionManager.getOpenWork(sessionId);
+  if (backgroundSubagents.length > 0 || backgroundShells.length === 0) return null;
+  const limits = backgroundShells.map((shell) => shell.expiresAt ?? Infinity);
+  const latest = Math.max(...limits);
+  return Number.isFinite(latest) ? latest + HOLDER_EXPIRY_GRACE_MS + HOLD_RECHECK_MS : null;
 }
 
 /** When the oldest background work the session still has open started, or null when none is open. */
@@ -855,6 +875,7 @@ async function attempt(context: IpcContext, entry: RecoveryEntry, signal: AbortS
     landedSiblings: landedSiblings(context, entry, task),
     baseBranch: taskBaseBranch(task),
     openShells,
+    canMarkServices: context.sessionManager.reportsBackgroundCommands(sessionId),
     heldMove: holding ? { targetName: heldMove.targetName } : null,
   });
   try {
@@ -1097,6 +1118,12 @@ export interface NudgeInput {
    * wait that ran out or a held move. Empty otherwise.
    */
   openShells?: ReadonlyArray<OpenShellFact>;
+  /**
+   * The agent is offered the tool that marks a command as a service
+   * (`SessionManager.reportsBackgroundCommands`). One that is not is never
+   * told to call it.
+   */
+  canMarkServices: boolean;
   /** The step's move, or a Move to column row's, is held on those commands. */
   heldMove?: { targetName: string | null } | null;
 }
@@ -1186,7 +1213,10 @@ export function nudgeMessage(input: NudgeInput): string {
  * "continue" moved it nowhere, where another agent told only to carry on
  * found and stopped its own in 40 seconds.
  */
-function shellSentences(shells: ReadonlyArray<OpenShellFact>, withCommands: boolean): string[] {
+function shellSentences(
+  shells: ReadonlyArray<OpenShellFact>,
+  { withCommands, canMarkServices }: { withCommands: boolean; canMarkServices: boolean },
+): string[] {
   if (shells.length === 0) return [];
   const named = shells.slice(0, NUDGE_SHELLS_NAMED).map((shell) => {
     const command = withCommands && shell.command
@@ -1198,14 +1228,21 @@ function shellSentences(shells: ReadonlyArray<OpenShellFact>, withCommands: bool
   const more = shells.length > NUDGE_SHELLS_NAMED ? ` and ${shells.length - NUDGE_SHELLS_NAMED} more` : '';
   const subject = shells.length === 1 ? 'Your background command' : 'Your background commands';
   const verb = shells.length === 1 ? 'is' : 'are';
+  // The one hold of an agent that reports only whether everything is done has
+  // no id the agent would know.
+  const isOneHold = shells.length === 1 && shells[0].id === BACKGROUND_HOLD_ID;
   return [
-    `${subject} ${named.join('; ')}${more} ${verb} still running.`,
+    isOneHold
+      ? `Background work you started is still running (${describeAge(shells[0].ageMs)}).`
+      : `${subject} ${named.join('; ')}${more} ${verb} still running.`,
     'It is this session\'s own work, even if a subagent started it.',
     // "or has already ended" (#803): a shell whose end Kangentic missed held a
     // move until the agent marked it. The agent can see it ended, and the
     // mark is how it says so. Folded into this sentence, not a new one,
     // because a one-shell held-move nudge already sits near NUDGE_MAX_CHARS.
-    `If it waits on input or is no longer needed, stop it. If it is a service meant to keep running, or has already ended, mark it with ${MARK_BACKGROUND_SERVICE_TOOL}.`,
+    canMarkServices
+      ? `If it waits on input or is no longer needed, stop it. If it is a service meant to keep running, or has already ended, mark it with ${MARK_BACKGROUND_SERVICE_TOOL}.`
+      : 'If it waits on input or is no longer needed, stop it. Otherwise let it finish.',
   ];
 }
 
@@ -1226,7 +1263,7 @@ function describeAge(ageMs: number): string {
 function composeNudge(input: NudgeInput, withCommands: boolean): string {
   const base = typeable(input.baseBranch);
   const column = typeable(input.columnName);
-  const shells = shellSentences(input.openShells ?? [], withCommands);
+  const shells = shellSentences(input.openShells ?? [], { withCommands, canMarkServices: input.canMarkServices });
   const ownerLine = 'If only the owner can settle what you are stuck on (a change from the plan, something the owner must weigh in on, or a '
     + `decision between options), end on the line "${WORKFLOW_NEEDS_OWNER_LINE}". Otherwise act on it. `
     + `If no change is needed and the branch is empty, end on the line "${WORKFLOW_NO_CHANGES_LINE}".`;

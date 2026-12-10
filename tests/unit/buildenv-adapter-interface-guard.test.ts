@@ -22,6 +22,8 @@
  * Goose delivers two things: GOOSE_MODE (its native autonomy env var), since it
  * has no permission CLI flag, and KANGENTIC_MCP_URL and KANGENTIC_MCP_TOKEN,
  * which the stdio MCP relay its `--with-extension` starts reads.
+ * Antigravity delivers the same two variables for the same relay, which its
+ * folder-shared workspace plugin starts.
  * Claude is the one entry here NOT about MCP: its MCP config stays a flag, and buildEnv carries only
  * CLAUDE_CODE_NO_FLICKER, the fullscreen renderer without the boot health
  * check that a `tui` setting arms (task #854).
@@ -45,7 +47,7 @@ import { agentRegistry } from '../../src/main/agent/agent-registry';
  * Exhaustive list of adapter names that are EXPECTED to implement buildEnv.
  * See the file docstring for why each one is here.
  */
-const ADAPTERS_WITH_BUILDENV: ReadonlySet<string> = new Set(['opencode', 'codex', 'droid', 'grok', 'goose', 'cursor', 'claude', 'gemini', 'kimi', 'kilo']);
+const ADAPTERS_WITH_BUILDENV: ReadonlySet<string> = new Set(['opencode', 'codex', 'droid', 'grok', 'goose', 'cursor', 'claude', 'gemini', 'kimi', 'kilo', 'antigravity']);
 
 describe('AgentAdapter.buildEnv interface guard', () => {
   it('exactly the adapters in ADAPTERS_WITH_BUILDENV implement buildEnv', () => {

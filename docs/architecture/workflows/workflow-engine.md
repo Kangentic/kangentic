@@ -439,7 +439,8 @@ src/main/workflows/
     session's own work even if a subagent started it, to stop it if it waits on input or is no
     longer needed, and to mark it with `kangentic_mark_background_service` if it is a service meant
     to keep running or has already ended, because a shell whose end Kangentic missed held the move
-    until the agent marked it (#803). One
+    until the agent marked it (#803). An agent that is not offered that tool gets the sentence without
+    the mark: stop it if it waits on input or is no longer needed, otherwise let it finish. One
     agent saw its hung command and left it because it "looked like someone else's"; another,
     told only to carry on, found and stopped its own in 40 seconds. The nudge stays one line under
     1000 characters (commands give way first), so it types as keystrokes rather than as a paste,
@@ -463,7 +464,9 @@ src/main/workflows/
     background job's wake, an idle compaction) cannot restart the hour. On the board measured, 300
     turn ends were woken by the agent's own background work, none more than 30 minutes later. A
     `working` verdict whose work has since ended with no turn of its own is a stall on the
-    schedule (`noteHeldTurnDrained`), not the rest of the hour.
+    schedule (`noteHeldTurnDrained`), not the rest of the hour. When everything open reported its
+    own time limit (a Monitor's timeout, Antigravity's 30 minutes) the wait ends two minutes after
+    the last of them, since an end nobody reported leaves nothing to wait for.
   - **One at a time, and never into low memory.** Every nudge waits its turn in the workflow's
     memory gate (`workflow-memory-gate.ts`), one first-in, first-out queue. Nothing goes while
     memory reads low, on the gate's own latch (`updateLowMemoryLatch`,

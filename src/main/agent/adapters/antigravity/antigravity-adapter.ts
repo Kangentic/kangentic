@@ -5,7 +5,7 @@ import type { UserSetupMatch } from '../../../../shared/error-reporting/user-con
 import fs from 'node:fs';
 import { AntigravityDetector } from './detector';
 import { AGY_SESSION_SETTINGS_FILE, AntigravityCommandBuilder, antigravityMcpWiringEnabled } from './command-builder';
-import { readAgyHookLoadEvidence, removeHooks as removeAntigravityHooks } from './hook-manager';
+import { AGY_WSL_HOOK_COPY_NAME, readAgyHookLoadEvidence, removeHooks as removeAntigravityHooks } from './hook-manager';
 import { ensureWorkspaceTrust, removeWorkspaceTrust } from './trust-manager';
 import { migrateAntigravityProjectData } from './project-relocation';
 import { AntigravityStatusParser } from './status-parser';
@@ -23,6 +23,7 @@ import { buildSummarizePrompt, cleanSummarizeOutput } from '../../shared/auto-na
 import { forwardStreamLines, runCliPrintAnswer, ANSWER_STREAM_OUTPUT_BUDGET } from '../../shared/cli-answer';
 import { SharedFolderHolds } from '../../shared/shared-folder-holds';
 import { DiscoveryWarmup, SPAWN_DISCOVERY_SETTLE_MS } from '../../shared/discovery-warmup';
+import { awaitMcpRelayState } from '../../shared/kangentic-mcp-server';
 import type { RemoteFileDeclaration } from '../../shared/remote-files';
 import { parseWslCliPath, peekCliTarget, placeFromStored, resolveCliTarget, type CliPlace } from '../../shared/cli-target';
 import { openStdinJsonSession } from '../../shared/answer-session/stdin-json-session';
@@ -82,7 +83,7 @@ const HOOK_CONVERSATION_RE = new RegExp(`"conversationId"\\s*:\\s*"(${CONVERSATI
  * fire, SessionStart and every-tool PreToolUse included, and SessionStart gave
  * the conversation id within a second of the spawn. Built later from agy's
  * documentation and its 1.4.12 `--help`, and not yet run against a real agy:
- * the per-session status line, `--mode auto`, help-derived effort levels, the
+ * the status line's usage fields, `--mode auto`, help-derived effort levels, the
  * live `/model` and `/effort` swap, and the warm answer session
  * (docs/integrations/agents/antigravity.md lists each with its source).
  * Antigravity shares `~/.gemini` with the Gemini
@@ -103,9 +104,17 @@ export class AntigravityAdapter implements AgentAdapter {
   readonly resumePromptDelivery = 'command-line' as const;
   // Its hook at the first turn and the shutdown summary (`runtime.sessionId`).
   readonly capturesInteractiveSessionId = true;
-  // The literal URL and token go into the folder's
-  // `.agents/plugins/kangentic/mcp_config.json`.
-  readonly kangenticMcp = 'shared-folder' as const;
+  // The folder's `.agents/plugins/kangentic/mcp_config.json` starts a relay that
+  // reads each session's URL and token from its environment. A machine with no
+  // node falls back on the last session's, written there.
+  readonly kangenticMcp = 'per-session' as const;
+  /**
+   * agy hands a plugin's tools to the model from its second turn on. Measured
+   * on 1.5.28: a first turn lists none, a resumed conversation's first turn
+   * included, with the server's tools already in agy's own schema cache, with
+   * `eager` set on the server and with the prompt sent late.
+   */
+  readonly kangenticMcpMissesFirstTurn = true;
   /** An agy installed in a WSL distro runs there (#286). */
   readonly supportsWslCli = true;
   /** The help flags a spawn waits for in `ensureTrust`. */
@@ -165,14 +174,15 @@ export class AntigravityAdapter implements AgentAdapter {
 
   /**
    * What an agy on a remote host has edited on the host (#913): the trust store (ensureTrust), the
-   * workspace hooks file (merged with the user's own) and the Kangentic MCP plugin, wholly ours. The
-   * plugin's `mcp_config.json` holds the session's MCP token in plaintext, so it is written owner-only.
+   * workspace hooks file (merged with the user's own), the script its hooks and MCP server run, and the
+   * Kangentic MCP plugin, wholly ours. The plugin's `mcp_config.json` held a session's MCP token in
+   * plaintext in an earlier build, and a copy of that file can still be on the host, so it stays owner-only.
    */
   remoteFiles(): RemoteFileDeclaration {
     const mcpConfig = '.agents/plugins/kangentic/mcp_config.json';
     return {
       home: ['.gemini/antigravity-cli/settings.json'],
-      project: ['.agents/hooks.json', '.agents/plugins/kangentic/plugin.json', mcpConfig],
+      project: ['.agents/hooks.json', `.kangentic/${AGY_WSL_HOOK_COPY_NAME}`, '.agents/plugins/kangentic/plugin.json', mcpConfig],
       private: [mcpConfig],
     };
   }
@@ -217,6 +227,8 @@ export class AntigravityAdapter implements AgentAdapter {
       (cliPath) => this.discoverCapabilities(cliPath),
       SPAWN_DISCOVERY_SETTLE_MS,
     );
+    // It also picks what the hooks and the MCP plugin run by whether a node was found.
+    await awaitMcpRelayState(place ?? null);
   }
 
   /** Symmetric cleanup so trustedWorkspaces does not grow a dead entry per task. */
@@ -240,6 +252,12 @@ export class AntigravityAdapter implements AgentAdapter {
       this.hookHolds.retain(options.ptySessionId, options.cwd);
     }
     return command;
+  }
+
+  /** The session's MCP URL and token, which the relay in the folder's MCP plugin reads. */
+  buildEnv(options: SpawnCommandOptions): Record<string, string> | null {
+    const { agentPath, ...rest } = options;
+    return this.commandBuilder.buildEnv({ agyPath: agentPath, ...rest });
   }
 
   interpolateTemplate(template: string, variables: Record<string, string>): string {
@@ -595,8 +613,9 @@ export class AntigravityAdapter implements AgentAdapter {
    *   documented payload; an agy without `--settings` never writes it), and
    *   the hook -> event-bridge -> events.jsonl pipeline.
    * - Activity: hooks primary (PreInvocation -> prompt starts a turn,
-   *   PreToolUse / PostToolUse bracket each tool, Stop -> idle ends it;
-   *   Stop's payload carries `fullyIdle`), PTY
+   *   PreToolUse / PostToolUse bracket each tool, Stop -> idle ends it, and
+   *   a Stop whose `fullyIdle` is false holds the task for what still runs
+   *   in the background), PTY
    *   silence fallback for print-mode spawns where hooks do not fire
    *   (verified) and for the no-space-free-path case where hook wiring is
    *   skipped. detectIdle matches the idle footer's "? for shortcuts",

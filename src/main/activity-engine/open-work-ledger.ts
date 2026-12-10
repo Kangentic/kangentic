@@ -53,6 +53,13 @@ import { looksLikeShellId } from './background-shell/looks-like-shell-id';
  * rules above are unit tested on event sequences alone.
  */
 
+/**
+ * How long past a holder's own time limit (`SessionEvent.expiresAfterMs`) it
+ * is ended by that limit: the CLI's end notice, which says how it ended,
+ * normally lands first.
+ */
+export const HOLDER_EXPIRY_GRACE_MS = 60_000;
+
 export interface OpenToolCall {
   /** The call's correlation id, or null for an agent that reports none. */
   id: string | null;
@@ -72,6 +79,12 @@ export interface OpenBackgroundShell {
   /** The command that started it, when the launch reported one. */
   command: string | null;
   since: number;
+  /**
+   * When its own time limit runs out (epoch ms): a Monitor reports its
+   * `timeoutMs`. Set only for a holder that reported one. A start that names
+   * the same holder again while it is open moves it later.
+   */
+  expiresAt?: number;
 }
 
 export interface OpenSubagent {
@@ -101,11 +114,6 @@ interface SessionLedger {
    * its command. Taken when the engine starts holding that shell.
    */
   movedCallCommands: Map<string, string>;
-  /**
-   * When a held shell's own time limit runs out (epoch ms), by shell id: a
-   * Monitor reports its `timeoutMs`. Set only for a holder that reported one.
-   */
-  expiresAt: Map<string, number>;
   /** Epoch ms of the main agent's latest turn end. */
   lastTurnEndAt: number | null;
 }
@@ -122,7 +130,6 @@ export class OpenWorkLedger {
         subagents: new Map(),
         pendingLaunchCommand: null,
         movedCallCommands: new Map(),
-        expiresAt: new Map(),
         lastTurnEndAt: null,
       };
       this.sessions.set(sessionId, ledger);
@@ -159,10 +166,7 @@ export class OpenWorkLedger {
         return;
       }
       case EventType.BackgroundShellEnd:
-        if (event.detail) {
-          ledger.shells.delete(event.detail);
-          ledger.expiresAt.delete(event.detail);
-        }
+        if (event.detail) ledger.shells.delete(event.detail);
         return;
       case EventType.SubagentStart:
         if (event.subagentId) {
@@ -209,21 +213,33 @@ export class OpenWorkLedger {
   /**
    * The engine started holding this named shell (it is not an exempt service).
    * `expiresAfterMs` is the holder's own time limit, when it reported one.
+   *
+   * A holder already open keeps its entry, with its time limit counted from the
+   * newest start: an agent with one hold for all its work (`BACKGROUND_HOLD_ID`)
+   * reports it again at each turn end, and later work may outlive the first
+   * limit. One whose limit and grace ran out before this start is over, so this
+   * start opens a new one: on an SSH host no watcher is there to close it.
    */
   noteHoldingShell(sessionId: string, shellId: string, at: number, expiresAfterMs?: number): void {
     const ledger = this.ledgerFor(sessionId);
-    if (ledger.shells.has(shellId)) return;
-    if (expiresAfterMs !== undefined && Number.isFinite(expiresAfterMs) && expiresAfterMs > 0) {
-      ledger.expiresAt.set(shellId, at + expiresAfterMs);
+    const limit: { expiresAt?: number } = expiresAfterMs !== undefined && Number.isFinite(expiresAfterMs) && expiresAfterMs > 0
+      ? { expiresAt: at + expiresAfterMs }
+      : {};
+    const open = ledger.shells.get(shellId);
+    if (open && (open.expiresAt === undefined || open.expiresAt + HOLDER_EXPIRY_GRACE_MS > at)) {
+      if (open.expiresAt !== undefined && limit.expiresAt !== undefined) {
+        ledger.shells.set(shellId, { ...open, expiresAt: Math.max(open.expiresAt, limit.expiresAt) });
+      }
+      return;
     }
     const movedCommand = ledger.movedCallCommands.get(shellId);
     if (movedCommand !== undefined) {
       // A moved call's own command; a launch still waiting for its id keeps its own.
       ledger.movedCallCommands.delete(shellId);
-      ledger.shells.set(shellId, { id: shellId, command: movedCommand, since: at });
+      ledger.shells.set(shellId, { id: shellId, command: movedCommand, since: at, ...limit });
       return;
     }
-    ledger.shells.set(shellId, { id: shellId, command: ledger.pendingLaunchCommand, since: at });
+    ledger.shells.set(shellId, { id: shellId, command: ledger.pendingLaunchCommand, since: at, ...limit });
     ledger.pendingLaunchCommand = null;
   }
 
@@ -234,7 +250,6 @@ export class OpenWorkLedger {
     for (const shellId of shellIds) {
       ledger.shells.delete(shellId);
       ledger.movedCallCommands.delete(shellId);
-      ledger.expiresAt.delete(shellId);
     }
   }
 
@@ -242,11 +257,9 @@ export class OpenWorkLedger {
   expiredShellIds(sessionId: string, now: number): string[] {
     const ledger = this.sessions.get(sessionId);
     if (!ledger) return [];
-    const expired: string[] = [];
-    for (const [shellId, expiresAt] of ledger.expiresAt) {
-      if (expiresAt <= now && ledger.shells.has(shellId)) expired.push(shellId);
-    }
-    return expired;
+    return [...ledger.shells.values()]
+      .filter((shell) => shell.expiresAt !== undefined && shell.expiresAt <= now)
+      .map((shell) => shell.id);
   }
 
   /** A permission prompt the user denied, read from the transcript. */
