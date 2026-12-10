@@ -1078,9 +1078,6 @@ export interface ArtifactImportProgress {
   totalBytes: number;
 }
 
-/** How the Artifacts view sits in the task window: over the body, or beside the terminal. */
-export type ArtifactsViewMode = 'full' | 'split';
-
 /** The pan and zoom of one artifact's canvas, kept per task so a reopen lands where the user left it. */
 export interface ArtifactsPlace {
   artifactId: string;
@@ -1442,8 +1439,6 @@ export interface TaskDetailViewState {
   artifactsOpen?: boolean;
   /** The local artifact the Artifacts view shows. Absent means the overview. */
   artifactsSelected?: string;
-  /** Split puts the Artifacts view beside the terminal; absent is Full, over the body. */
-  artifactsViewMode?: ArtifactsViewMode;
   /** Where the Artifacts view was in the artifact it last showed, restored flat on the next open. */
   artifactsPlace?: ArtifactsPlace;
   /**

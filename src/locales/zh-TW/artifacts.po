@@ -187,10 +187,6 @@ msgstr ""
 msgid "Edit"
 msgstr "編輯"
 
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
-msgid "Full view"
-msgstr ""
-
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 msgid "Got it"
 msgstr ""
@@ -331,7 +327,6 @@ msgstr ""
 msgid "Rename artifact"
 msgstr "重新命名產物"
 
-#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 msgid "Reset"
 msgstr "重設"
@@ -372,10 +367,6 @@ msgstr ""
 msgid "Talk to the agent"
 msgstr ""
 
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
-msgid "Terminal"
-msgstr "終端機"
-
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 msgid "Terminal one click away"
 msgstr ""
@@ -388,16 +379,16 @@ msgstr ""
 msgid "That is not a link. Paste one that starts with http or https."
 msgstr "這不是連結。請貼上以 http 或 https 開頭的網址。"
 
+#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+msgid "The agent's bar slides it up."
+msgstr ""
+
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 msgid "The agent's turn ended without saving a version."
 msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 msgid "The Artifacts view"
-msgstr ""
-
-#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
-msgid "The corner button puts it beside you."
 msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx

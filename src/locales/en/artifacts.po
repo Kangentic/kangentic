@@ -186,10 +186,6 @@ msgstr "Drop any file here"
 msgid "Edit"
 msgstr "Edit"
 
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
-msgid "Full view"
-msgstr "Full view"
-
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 msgid "Got it"
 msgstr "Got it"
@@ -327,7 +323,6 @@ msgstr "Removes v{version} ({bytes}). This can't be undone."
 msgid "Rename artifact"
 msgstr "Rename artifact"
 
-#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 msgid "Reset"
 msgstr "Reset"
@@ -368,10 +363,6 @@ msgstr "Show artifacts"
 msgid "Talk to the agent"
 msgstr "Talk to the agent"
 
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
-msgid "Terminal"
-msgstr "Terminal"
-
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 msgid "Terminal one click away"
 msgstr "Terminal one click away"
@@ -384,6 +375,10 @@ msgstr "Text"
 msgid "That is not a link. Paste one that starts with http or https."
 msgstr "That is not a link. Paste one that starts with http or https."
 
+#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+msgid "The agent's bar slides it up."
+msgstr "The agent's bar slides it up."
+
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 msgid "The agent's turn ended without saving a version."
 msgstr "The agent's turn ended without saving a version."
@@ -391,10 +386,6 @@ msgstr "The agent's turn ended without saving a version."
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 msgid "The Artifacts view"
 msgstr "The Artifacts view"
-
-#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
-msgid "The corner button puts it beside you."
-msgstr "The corner button puts it beside you."
 
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
 msgid "The view lost its link to this artifact."
