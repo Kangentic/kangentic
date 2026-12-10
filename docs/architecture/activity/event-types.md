@@ -230,7 +230,7 @@ not overloaded for it: that event fires on every state change, and a Stop commit
   runner keeps it on the session row (`sessions.open_turn`) so a recovery resume can carry the turn
   across a restart. See [Resume](../sessions/resume.md).
 - **Which agents have one.** Each adapter's runtime strategy declares `reportsTurnEnd`. True for
-  Claude, Codex (its Stop hook), Copilot, Gemini, Antigravity, Qwen, Grok, OpenCode, Goose (its Stop
+  Claude, Codex (its Stop hook), Copilot, Gemini, Antigravity, Qwen, Grok, OpenCode, Kilo, Goose (its Stop
   hook), Droid (its Stop hook), Kimi (whose wire protocol emits `turn.ended`) and Cursor (its `stop`
   hook on a session screen, its stream-json `result` event on a print run); false for agents whose
   only signal is terminal silence, where a quiet compile and a finished turn look the same.
