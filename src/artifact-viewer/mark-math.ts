@@ -4,10 +4,10 @@
  * canvas moves to show a mark. Pure, so the unit tier runs it.
  */
 
-import { VIEWER_MAX_STROKE_POINTS, type ViewerPoint, type ViewerRect } from '../shared/artifact-viewer-protocol';
+import { VIEWER_MAX_STROKE_POINTS, type ViewerPoint, type ViewerRect } from '../shared/artifacts/artifact-viewer-protocol';
 import type { ViewState } from './view-math';
 
-export { CLICK_SLOP_PX, markBox, movedPastSlop, strokesBox } from '../shared/artifact-marks';
+export { CLICK_SLOP_PX, markBox, movedPastSlop, strokesBox } from '../shared/artifacts/artifact-marks';
 
 /** Board pixels between two kept points of a stroke. */
 const STROKE_MIN_STEP = 2;

@@ -94,7 +94,7 @@ export interface ManagedSession {
   shellFor?: ShellPaneOwner | null;
   /**
    * Set on a Design agent (#1370): the task whose Artifacts view it designs for. Transient,
-   * never shown, no Command Terminal (src/shared/session-owner.ts). Its `taskId` is its own.
+   * never shown, no Command Terminal (src/shared/sessions/session-owner.ts). Its `taskId` is its own.
    */
   designAgentFor?: string | null;
   /**

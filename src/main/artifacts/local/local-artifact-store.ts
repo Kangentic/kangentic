@@ -24,7 +24,7 @@ import {
   isRecord,
   isSafeRelativeFile,
   parseCanvasManifest,
-} from '../../../shared/canvas-manifest';
+} from '../../../shared/artifacts/canvas-manifest';
 import {
   ARTIFACT_RECORD_FILE,
   MAX_ARTIFACT_FILES,
@@ -39,14 +39,14 @@ import {
   isVersionNumber,
   versionFolder,
   versionOfFolder,
-} from '../../../shared/local-artifacts';
+} from '../../../shared/artifacts/local-artifacts';
 import type {
   LocalArtifact,
   LocalArtifactKind,
   LocalArtifactOriginalKind,
   LocalArtifactVersion,
 } from '../../../shared/types';
-import { RefusalError } from '../../../shared/refusal';
+import { RefusalError } from '../../../shared/error-reporting/refusal';
 import { isAbandonedStaging, mapInBatches, stagingName, type ArtifactCopySource, type ArtifactFs, type ArtifactReadHandle } from './artifact-fs';
 
 export type { ArtifactCopySource, ArtifactReadHandle };

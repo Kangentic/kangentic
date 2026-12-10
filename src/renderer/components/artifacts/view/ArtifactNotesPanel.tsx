@@ -3,7 +3,7 @@ import { ArrowUp, LoaderCircle, X } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
 import { Tooltip } from '../../Tooltip';
 import { fitTextarea } from '../../dialogs/task-detail/changes/LineCommentField';
-import type { ViewerVersionRef } from '../../../../shared/artifact-viewer-protocol';
+import type { ViewerVersionRef } from '../../../../shared/artifacts/artifact-viewer-protocol';
 import { addNote, canAddNote, canSend, clearPending, removeNote, type ArtifactNotesDraft } from './artifact-notes-model';
 
 interface ArtifactNotesPanelProps {

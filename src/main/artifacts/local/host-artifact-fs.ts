@@ -12,7 +12,7 @@
  */
 
 import path from 'node:path';
-import { ARTIFACTS_FOLDER } from '../../../shared/local-artifacts';
+import { ARTIFACTS_FOLDER } from '../../../shared/artifacts/local-artifacts';
 import type { HostCommandRequest } from '../../remote/protocol/messages';
 import { HostTransferError, copyHostFile, readHostBytes, readHostRange, writeHostBytes, writeHostFileFrom, type HostCommandAccess } from '../../remote/host-transfer';
 import { isInsideRoot, type ArtifactFs, type ArtifactDirEntry } from './artifact-fs';

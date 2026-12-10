@@ -59,7 +59,8 @@ src/
     components/   # Board, dialogs, layout, terminal, sidebar
     hooks/        # useTerminal
     stores/       # Zustand stores (board, config, project, session)
-  shared/         # Types and IPC channel constants
+  shared/         # Code two processes run: types.ts, ipc-channels.ts, and one folder per domain
+                  #   (agent/, git/, workflows/...), named after its src/main or renderer folder
   artifact-viewer/  # The canvas viewer page the loopback artifact server serves
   locales/        # Lingui PO catalogs, one per area per locale (lingui.config.ts)
 tests/

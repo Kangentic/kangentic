@@ -23,7 +23,7 @@ import { test, expect, type Frame, type Page, type Route } from '@playwright/tes
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { MOUSE_BACK_BUTTON, type ViewerEvent, type ViewerShowResult, type ViewerViewState } from '../../src/shared/artifact-viewer-protocol';
+import { MOUSE_BACK_BUTTON, type ViewerEvent, type ViewerShowResult, type ViewerViewState } from '../../src/shared/artifacts/artifact-viewer-protocol';
 import { MAX_ZOOM, MIN_ZOOM } from '../../src/artifact-viewer/view-math';
 
 const { buildArtifactViewer } = require('../../scripts/build-artifact-viewer.js') as {

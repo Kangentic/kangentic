@@ -23,7 +23,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import type { ElectronApplication, Page } from '@playwright/test';
 import { test, expect } from './shared-app';
 import { createTask, getSwimlaneIds, getTaskIdByTitle, moveTaskIpc, waitForTaskScrollback } from './helpers';
-import { ARTIFACT_VIEWER_PARTITION } from '../../src/shared/artifact-viewer-protocol';
+import { ARTIFACT_VIEWER_PARTITION } from '../../src/shared/artifacts/artifact-viewer-protocol';
 import type { Session } from '../../src/shared/types';
 
 const runId = Date.now();

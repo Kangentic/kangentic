@@ -20,9 +20,9 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createChokepointReporter } from '../../analytics/handled-report';
-import { MOUSE_BACK_BUTTON } from '../../../shared/artifact-viewer-protocol';
-import { isSafeRelativeFile } from '../../../shared/canvas-manifest';
-import { MAX_ARTIFACT_FILE_BYTES, versionOfUrlSegment, ORIGINAL_FOLDER } from '../../../shared/local-artifacts';
+import { MOUSE_BACK_BUTTON } from '../../../shared/artifacts/artifact-viewer-protocol';
+import { isSafeRelativeFile } from '../../../shared/artifacts/canvas-manifest';
+import { MAX_ARTIFACT_FILE_BYTES, versionOfUrlSegment, ORIGINAL_FOLDER } from '../../../shared/artifacts/local-artifacts';
 import { isInsideRoot, type ArtifactReadHandle } from './artifact-fs';
 
 /** Reads one file of one version (or the Original) of a registered artifact; null when it is not there. */

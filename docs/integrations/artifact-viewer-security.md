@@ -5,7 +5,7 @@ description: "How the Artifacts view keeps a page an agent wrote, or a web page 
 tags: [artifacts, security, csp, sandbox, loopback]
 sources:
   - resource: src/main/artifacts/local/artifact-server.ts
-  - resource: src/shared/artifact-viewer-protocol.ts
+  - resource: src/shared/artifacts/artifact-viewer-protocol.ts
   - resource: src/artifact-viewer/viewer.ts
   - resource: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
   - resource: src/main/index.ts
@@ -29,7 +29,7 @@ separate from the MCP server. It shares no token and no origin with it.
   `/a/<token>/<v3|original>/<file>`. Nothing answers without a token but the viewer page itself
   (`/viewer/...`). A delete drops the token and its cached files.
 - `parseArtifactRequestPath` decodes the path once and answers an unsafe file with a 404:
-  `isSafeRelativeFile` (`src/shared/canvas-manifest.ts`) refuses a `.` or `..` segment, a leading
+  `isSafeRelativeFile` (`src/shared/artifacts/canvas-manifest.ts`) refuses a `.` or `..` segment, a leading
   slash, a backslash or colon, and a Windows device name. A malformed path or a bad percent escape
   is a 404 too.
 - `isAllowedHost` accepts only `127.0.0.1:<port>` and `localhost:<port>` in the `Host` header and

@@ -9,7 +9,7 @@
  */
 
 import { isRecord } from './canvas-manifest';
-import type { LocalArtifact, LocalArtifactOriginalKind, LocalArtifactSummary } from './types';
+import type { LocalArtifact, LocalArtifactOriginalKind, LocalArtifactSummary } from '../types';
 
 const ORIGINAL_KINDS = ['web', 'claude', 'figma', 'pdf', 'image', 'video', 'audio', 'text', 'document', 'file'] as const satisfies readonly LocalArtifactOriginalKind[];
 

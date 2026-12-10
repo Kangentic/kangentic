@@ -19,12 +19,12 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { WebContents, WebFrameMain } from 'electron';
-import { RefusalError } from '../../../shared/refusal';
-import { MAX_ARTIFACT_FILE_BYTES, cleanArtifactName } from '../../../shared/local-artifacts';
+import { RefusalError } from '../../../shared/error-reporting/refusal';
+import { MAX_ARTIFACT_FILE_BYTES, cleanArtifactName } from '../../../shared/artifacts/local-artifacts';
 import type { LocalArtifactOriginalKind } from '../../../shared/types';
 import type { ArtifactCopySource, ArtifactFileInput } from './local-artifact-store';
 import { DEFAULT_LANE_WIDTH, withSnapshotPage } from '../../browser/browser-lane-manager';
-import { CANVAS_MANIFEST_FILE, MAX_BOARD_TITLE_LENGTH, PAGE_ENTRY_FILE } from '../../../shared/canvas-manifest';
+import { CANVAS_MANIFEST_FILE, MAX_BOARD_TITLE_LENGTH, PAGE_ENTRY_FILE } from '../../../shared/artifacts/canvas-manifest';
 import { escapeHtml, wrapperPage } from './file-originals';
 import { convertFileAtReporting, convertFileReporting } from './convert-file-reporting';
 

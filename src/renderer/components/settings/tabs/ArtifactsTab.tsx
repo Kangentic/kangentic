@@ -3,7 +3,7 @@ import { DraftingCompass, GalleryVerticalEnd } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
 import type { AppConfig, ArtifactsOnDone, PermissionMode } from '../../../../shared/types';
 import { DEFAULT_PERMISSIONS } from '../../../../shared/types';
-import { designAgentChoice, designAgentPermission } from '../../../../shared/design-agent-choice';
+import { designAgentChoice, designAgentPermission } from '../../../../shared/artifacts/design-agent-choice';
 import { useScopedUpdate } from '../shared';
 import { SettingsCard, CardChoiceRow, CardRow } from '../settings-card';
 import { settingProps } from '../settings-registry';

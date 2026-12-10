@@ -17,8 +17,8 @@
  * Text the page draws is handed in by the renderer (`labels`), translated there.
  */
 
-import { CANVAS_MANIFEST_FILE, MIN_BOARD_WIDTH, PAGE_ENTRY_FILE, isRecord, parseCanvasManifest, type CanvasBoard } from '../shared/canvas-manifest';
-import { ORIGINAL_FOLDER, versionUrlSegment } from '../shared/local-artifacts';
+import { CANVAS_MANIFEST_FILE, MIN_BOARD_WIDTH, PAGE_ENTRY_FILE, isRecord, parseCanvasManifest, type CanvasBoard } from '../shared/artifacts/canvas-manifest';
+import { ORIGINAL_FOLDER, versionUrlSegment } from '../shared/artifacts/local-artifacts';
 import {
   MOUSE_BACK_BUTTON,
   VIEWER_GLOBAL,
@@ -34,7 +34,7 @@ import {
   type ViewerShowResult,
   type ViewerTheme,
   type ViewerVersionRef,
-} from '../shared/artifact-viewer-protocol';
+} from '../shared/artifacts/artifact-viewer-protocol';
 import { appendStrokePoint, badgeCenter, easeOutCubic, markBox, movedPastSlop, viewCenteredOn } from './mark-math';
 import {
   BOARD_HEADER_HEIGHT,

@@ -10,7 +10,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ABANDONED_STAGING_MS, isInsideRoot, localArtifactFs, mapInBatches, stagingName } from '../../src/main/artifacts/local/artifact-fs';
 import { LocalArtifactRefusal, LocalArtifactStore, checkVersionFiles } from '../../src/main/artifacts/local/local-artifact-store';
-import { isSafeRelativeFile, parseCanvasManifest } from '../../src/shared/canvas-manifest';
+import { isSafeRelativeFile, parseCanvasManifest } from '../../src/shared/artifacts/canvas-manifest';
 import {
   MAX_ARTIFACT_FILES,
   MAX_ARTIFACT_FILE_BYTES,
@@ -20,7 +20,7 @@ import {
   isVersionNumber,
   parseLocalArtifactSummaries,
   versionsBefore,
-} from '../../src/shared/local-artifacts';
+} from '../../src/shared/artifacts/local-artifacts';
 
 const TASK_ID = 'e6c16486-2e84-4348-85f6-a36480245a20';
 const HAND_ARTIFACT_ID = 'abcdef012345';

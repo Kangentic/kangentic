@@ -12,7 +12,7 @@ import {
   shownVersion,
   versionsNewestFirst,
 } from '../../src/renderer/components/artifacts/view/artifacts-view-model';
-import { pairLinksWithCopies, parseLocalArtifactSummaries, summarizeLocalArtifact, versionsBefore } from '../../src/shared/local-artifacts';
+import { pairLinksWithCopies, parseLocalArtifactSummaries, summarizeLocalArtifact, versionsBefore } from '../../src/shared/artifacts/local-artifacts';
 import type { LocalArtifact } from '../../src/shared/types';
 
 function artifact(overrides: Partial<LocalArtifact> = {}): LocalArtifact {

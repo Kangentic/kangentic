@@ -19,7 +19,7 @@
  */
 
 import { open } from 'node:fs/promises';
-import { RefusalError } from '../../shared/refusal';
+import { RefusalError } from '../../shared/error-reporting/refusal';
 import type { HostCommandRequest, HostCommandResult } from './protocol/messages';
 import type { RemoteHostService } from './remote-host-service';
 

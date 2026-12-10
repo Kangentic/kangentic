@@ -12,8 +12,8 @@ import { formatBytes } from '../../../lib/format-bytes';
 import { formatCombo } from '../../../utils/keybindings';
 import { MODIFIED_CLICK_COMBO } from '../../../utils/link-open';
 import type { LocalArtifact } from '../../../../shared/types';
-import type { ViewerVersionRef } from '../../../../shared/artifact-viewer-protocol';
-import { versionsBefore } from '../../../../shared/local-artifacts';
+import type { ViewerVersionRef } from '../../../../shared/artifacts/artifact-viewer-protocol';
+import { versionsBefore } from '../../../../shared/artifacts/local-artifacts';
 import { versionsNewestFirst } from './artifacts-view-model';
 
 /** A delete the menu asks the view to confirm. */

@@ -9,7 +9,7 @@ import type { ArtifactNoteInput, LocalArtifact } from '../../src/shared/types';
 
 // The link snapshot opens an offscreen page; nothing here loads one.
 vi.mock('../../src/main/browser/browser-lane-manager', () => ({ withSnapshotPage: vi.fn(), DEFAULT_LANE_WIDTH: 1280 }));
-const { parseCanvasManifest } = await import('../../src/shared/canvas-manifest');
+const { parseCanvasManifest } = await import('../../src/shared/artifacts/canvas-manifest');
 
 const { buildEditMessage, buildNewCanvasMessage, buildNotesMessage, formatNote } = await import('../../src/main/artifacts/local/artifact-messages');
 const { checkedNotes } = await import('../../src/main/artifacts/local/artifact-delivery');

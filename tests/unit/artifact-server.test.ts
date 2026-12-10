@@ -23,8 +23,8 @@ import {
 } from '../../src/main/artifacts/local/artifact-server';
 import { localArtifactFs } from '../../src/main/artifacts/local/artifact-fs';
 import { LocalArtifactStore } from '../../src/main/artifacts/local/local-artifact-store';
-import { MAX_ARTIFACT_FILE_BYTES } from '../../src/shared/local-artifacts';
-import { MOUSE_BACK_BUTTON } from '../../src/shared/artifact-viewer-protocol';
+import { MAX_ARTIFACT_FILE_BYTES } from '../../src/shared/artifacts/local-artifacts';
+import { MOUSE_BACK_BUTTON } from '../../src/shared/artifacts/artifact-viewer-protocol';
 
 const TOKEN = 'a'.repeat(48);
 

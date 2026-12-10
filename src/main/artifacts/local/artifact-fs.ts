@@ -13,7 +13,7 @@ import fs, { type FileHandle } from 'node:fs/promises';
 import type { Dirent, Stats } from 'node:fs';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
-import { ARTIFACTS_FOLDER } from '../../../shared/local-artifacts';
+import { ARTIFACTS_FOLDER } from '../../../shared/artifacts/local-artifacts';
 import type { ValueLocation } from '../../../shared/types';
 import { deleteTreeWithoutFollowingLinks, retryTransient } from '../../git/removed-worktrees';
 

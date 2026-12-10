@@ -1,6 +1,6 @@
 import type { LocalArtifact, LocalArtifactVersion } from '../../../../shared/types';
-import type { ViewerVersionRef } from '../../../../shared/artifact-viewer-protocol';
-import { latestVersion, pairLinksWithCopies, type LinkCopies } from '../../../../shared/local-artifacts';
+import type { ViewerVersionRef } from '../../../../shared/artifacts/artifact-viewer-protocol';
+import { latestVersion, pairLinksWithCopies, type LinkCopies } from '../../../../shared/artifacts/local-artifacts';
 
 /**
  * What the Artifacts view decides without a DOM (#1370): which version shows,

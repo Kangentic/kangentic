@@ -34,7 +34,7 @@ const { localArtifactEvents, artifactPlaceFor, artifactStoreFor } = await import
 const { closeArtifactServer } = await import('../../src/main/artifacts/local/artifact-server');
 const { runProjectMigrations } = await import('../../src/main/db/migrations');
 const { IPC } = await import('../../src/shared/ipc-channels');
-const { RefusalError } = await import('../../src/shared/refusal');
+const { RefusalError } = await import('../../src/shared/error-reporting/refusal');
 const { withTaskLock } = await import('../../src/main/ipc/task-lifecycle-lock');
 
 import type { IpcContext } from '../../src/main/ipc/ipc-context';

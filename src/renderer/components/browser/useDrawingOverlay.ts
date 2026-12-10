@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { movedPastSlop } from '../../../shared/artifact-marks';
+import { movedPastSlop } from '../../../shared/artifacts/artifact-marks';
 import { reportRendererFailure } from '../../utils/renderer-failure';
 
 // Mark mode's canvas over the page (#1370 [17]). A press that moves past the

@@ -1,7 +1,7 @@
 import { v4 as uuidv4 } from 'uuid';
 import type Database from 'better-sqlite3';
 import type { LocalArtifactSummary, Task, TaskArtifact, TaskArtifactChanges, TaskCreateInput, TaskUpdateInput, TaskMoveInput, TaskMoveProvenance, TaskWorkflowMembership, ArchivedTasksPreview, AutoCommandState, WorktreeSkipReason, PlanApproval } from '../../../shared/types';
-import { artifactKey, findArtifactLinks, parseArtifactUrl } from '../../../shared/artifact-platforms';
+import { artifactKey, findArtifactLinks, parseArtifactUrl } from '../../../shared/artifacts/artifact-platforms';
 import {
   applyArtifactChanges,
   artifactNamesByKey,
@@ -9,9 +9,9 @@ import {
   MAX_DISMISSED_ARTIFACTS,
   parseStoredArtifacts,
   type ArtifactMergeResult,
-} from '../../../shared/task-artifacts';
-import { worktreeFolderUnderRoot } from '../../../shared/worktree-folder';
-import { parseLocalArtifactSummaries } from '../../../shared/local-artifacts';
+} from '../../../shared/artifacts/task-artifacts';
+import { worktreeFolderUnderRoot } from '../../git/worktree-folder';
+import { parseLocalArtifactSummaries } from '../../../shared/artifacts/local-artifacts';
 import { devPortRepository } from './dev-port-repository';
 import { writeTransaction } from '../transaction';
 import { cachedStatement } from '../statement-cache';
