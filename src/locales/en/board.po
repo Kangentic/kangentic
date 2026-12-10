@@ -92,16 +92,8 @@ msgid "{uncommittedFileCount, plural, one {{fileCountText} uncommitted file} oth
 msgstr "{uncommittedFileCount, plural, one {{fileCountText} uncommitted file} other {{fileCountText} uncommitted files}}"
 
 #: src/renderer/components/board/BoardDialogs.tsx
-msgid "{unpushedCommitCount, plural, one {{commitCountText} commit exists only on the local branch and will be lost when the branch is deleted} other {{commitCountText} commits exist only on the local branch and will be lost when the branch is deleted}}"
-msgstr "{unpushedCommitCount, plural, one {{commitCountText} commit exists only on the local branch and will be lost when the branch is deleted} other {{commitCountText} commits exist only on the local branch and will be lost when the branch is deleted}}"
-
-#: src/renderer/components/board/BoardDialogs.tsx
 msgid "{unpushedCommitCount, plural, one {{commitCountText} unpushed commit} other {{commitCountText} unpushed commits}}"
 msgstr "{unpushedCommitCount, plural, one {{commitCountText} unpushed commit} other {{commitCountText} unpushed commits}}"
-
-#: src/renderer/components/board/BoardDialogs.tsx
-msgid "{unpushedCommitCount, plural, one {<0>{commitCountText} commit exists only on branch <1>{displayBranch}</1> and will be lost when the branch is deleted</0>} other {<2>{commitCountText} commits exist only on branch <3>{displayBranch}</3> and will be lost when the branch is deleted</2>}}"
-msgstr "{unpushedCommitCount, plural, one {<0>{commitCountText} commit exists only on branch <1>{displayBranch}</1> and will be lost when the branch is deleted</0>} other {<2>{commitCountText} commits exist only on branch <3>{displayBranch}</3> and will be lost when the branch is deleted</2>}}"
 
 #: src/renderer/components/board/task-card-view.tsx
 msgid "A terminal for this task is still running on its host."
@@ -152,10 +144,6 @@ msgstr "Board"
 #: src/renderer/components/board/BoardDialogs.tsx
 msgid "Board configuration changed"
 msgstr "Board configuration changed"
-
-#: src/renderer/components/board/BoardDialogs.tsx
-msgid "Branch <0>{displayBranch}</0> will be deleted"
-msgstr "Branch <0>{displayBranch}</0> will be deleted"
 
 #: src/renderer/components/board/BoardDialogs.tsx
 msgid "Branch <0>{displayBranch}</0> will be kept"

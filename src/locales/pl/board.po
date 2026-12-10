@@ -114,18 +114,8 @@ msgstr "{uncommittedFileCount, plural, one {{fileCountText} niezatwierdzony plik
 
 #: src/renderer/components/board/BoardDialogs.tsx
 #, fuzzy
-msgid "{unpushedCommitCount, plural, one {{commitCountText} commit exists only on the local branch and will be lost when the branch is deleted} other {{commitCountText} commits exist only on the local branch and will be lost when the branch is deleted}}"
-msgstr "{unpushedCommitCount, plural, one {{commitCountText} commit istnieje tylko w lokalnej gałęzi i zostanie utracony po usunięciu gałęzi} few {{commitCountText} commity istnieją tylko w lokalnej gałęzi i zostaną utracone po usunięciu gałęzi} many {{commitCountText} commitów istnieje tylko w lokalnej gałęzi i zostanie utraconych po usunięciu gałęzi} other {{commitCountText} commita istnieje tylko w lokalnej gałęzi i zostanie utracone po usunięciu gałęzi}}"
-
-#: src/renderer/components/board/BoardDialogs.tsx
-#, fuzzy
 msgid "{unpushedCommitCount, plural, one {{commitCountText} unpushed commit} other {{commitCountText} unpushed commits}}"
 msgstr "{unpushedCommitCount, plural, one {{commitCountText} niewypchnięty commit} few {{commitCountText} niewypchnięte commity} many {{commitCountText} niewypchniętych commitów} other {{commitCountText} niewypchniętego commita}}"
-
-#: src/renderer/components/board/BoardDialogs.tsx
-#, fuzzy
-msgid "{unpushedCommitCount, plural, one {<0>{commitCountText} commit exists only on branch <1>{displayBranch}</1> and will be lost when the branch is deleted</0>} other {<2>{commitCountText} commits exist only on branch <3>{displayBranch}</3> and will be lost when the branch is deleted</2>}}"
-msgstr "{unpushedCommitCount, plural, one {<0>{commitCountText} commit istnieje tylko w gałęzi <1>{displayBranch}</1> i zostanie utracony po usunięciu gałęzi</0>} few {<2>{commitCountText} commity istnieją tylko w gałęzi <3>{displayBranch}</3> i zostaną utracone po usunięciu gałęzi</2>} many {<2>{commitCountText} commitów istnieje tylko w gałęzi <3>{displayBranch}</3> i zostanie utraconych po usunięciu gałęzi</2>} other {<2>{commitCountText} commita istnieje tylko w gałęzi <3>{displayBranch}</3> i zostanie utracone po usunięciu gałęzi</2>}}"
 
 #: src/renderer/components/board/task-card-view.tsx
 #, fuzzy
@@ -188,11 +178,6 @@ msgstr "Tablica"
 #, fuzzy
 msgid "Board configuration changed"
 msgstr "Zmieniono konfigurację tablicy"
-
-#: src/renderer/components/board/BoardDialogs.tsx
-#, fuzzy
-msgid "Branch <0>{displayBranch}</0> will be deleted"
-msgstr "Gałąź <0>{displayBranch}</0> zostanie usunięta"
 
 #: src/renderer/components/board/BoardDialogs.tsx
 #, fuzzy

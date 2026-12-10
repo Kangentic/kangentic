@@ -114,18 +114,8 @@ msgstr "{uncommittedFileCount, plural, one {{fileCountText} necommitnutý soubor
 
 #: src/renderer/components/board/BoardDialogs.tsx
 #, fuzzy
-msgid "{unpushedCommitCount, plural, one {{commitCountText} commit exists only on the local branch and will be lost when the branch is deleted} other {{commitCountText} commits exist only on the local branch and will be lost when the branch is deleted}}"
-msgstr "{unpushedCommitCount, plural, one {{commitCountText} commit existuje pouze v místní větvi a při jejím smazání bude ztracen} few {{commitCountText} commity existují pouze v místní větvi a při jejím smazání budou ztraceny} many {{commitCountText} commitu existuje pouze v místní větvi a při jejím smazání bude ztraceno} other {{commitCountText} commitů existuje pouze v místní větvi a při jejím smazání bude ztraceno}}"
-
-#: src/renderer/components/board/BoardDialogs.tsx
-#, fuzzy
 msgid "{unpushedCommitCount, plural, one {{commitCountText} unpushed commit} other {{commitCountText} unpushed commits}}"
 msgstr "{unpushedCommitCount, plural, one {{commitCountText} neodeslaný commit} few {{commitCountText} neodeslané commity} many {{commitCountText} neodeslaného commitu} other {{commitCountText} neodeslaných commitů}}"
-
-#: src/renderer/components/board/BoardDialogs.tsx
-#, fuzzy
-msgid "{unpushedCommitCount, plural, one {<0>{commitCountText} commit exists only on branch <1>{displayBranch}</1> and will be lost when the branch is deleted</0>} other {<2>{commitCountText} commits exist only on branch <3>{displayBranch}</3> and will be lost when the branch is deleted</2>}}"
-msgstr "{unpushedCommitCount, plural, one {<0>{commitCountText} commit existuje pouze ve větvi <1>{displayBranch}</1> a při jejím smazání bude ztracen</0>} few {<2>{commitCountText} commity existují pouze ve větvi <3>{displayBranch}</3> a při jejím smazání budou ztraceny</2>} many {<2>{commitCountText} commitu existuje pouze ve větvi <3>{displayBranch}</3> a při jejím smazání bude ztraceno</2>} other {<2>{commitCountText} commitů existuje pouze ve větvi <3>{displayBranch}</3> a při jejím smazání bude ztraceno</2>}}"
 
 #: src/renderer/components/board/task-card-view.tsx
 #, fuzzy
@@ -188,11 +178,6 @@ msgstr "Tabule"
 #, fuzzy
 msgid "Board configuration changed"
 msgstr "Konfigurace nástěnky se změnila"
-
-#: src/renderer/components/board/BoardDialogs.tsx
-#, fuzzy
-msgid "Branch <0>{displayBranch}</0> will be deleted"
-msgstr "Větev <0>{displayBranch}</0> bude smazána"
 
 #: src/renderer/components/board/BoardDialogs.tsx
 #, fuzzy

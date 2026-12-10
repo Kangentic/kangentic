@@ -114,18 +114,8 @@ msgstr "{uncommittedFileCount, plural, one {{fileCountText} незакоммич
 
 #: src/renderer/components/board/BoardDialogs.tsx
 #, fuzzy
-msgid "{unpushedCommitCount, plural, one {{commitCountText} commit exists only on the local branch and will be lost when the branch is deleted} other {{commitCountText} commits exist only on the local branch and will be lost when the branch is deleted}}"
-msgstr "{unpushedCommitCount, plural, one {{commitCountText} коммит есть только в локальной ветви и будет потерян при её удалении} few {{commitCountText} коммита есть только в локальной ветви и будут потеряны при её удалении} many {{commitCountText} коммитов есть только в локальной ветви и будут потеряны при её удалении} other {{commitCountText} коммита есть только в локальной ветви и будут потеряны при её удалении}}"
-
-#: src/renderer/components/board/BoardDialogs.tsx
-#, fuzzy
 msgid "{unpushedCommitCount, plural, one {{commitCountText} unpushed commit} other {{commitCountText} unpushed commits}}"
 msgstr "{unpushedCommitCount, plural, one {{commitCountText} неотправленный коммит} few {{commitCountText} неотправленных коммита} many {{commitCountText} неотправленных коммитов} other {{commitCountText} неотправленного коммита}}"
-
-#: src/renderer/components/board/BoardDialogs.tsx
-#, fuzzy
-msgid "{unpushedCommitCount, plural, one {<0>{commitCountText} commit exists only on branch <1>{displayBranch}</1> and will be lost when the branch is deleted</0>} other {<2>{commitCountText} commits exist only on branch <3>{displayBranch}</3> and will be lost when the branch is deleted</2>}}"
-msgstr "{unpushedCommitCount, plural, one {<0>{commitCountText} коммит есть только в ветви <1>{displayBranch}</1> и будет потерян при её удалении</0>} few {<2>{commitCountText} коммита есть только в ветви <3>{displayBranch}</3> и будут потеряны при её удалении</2>} many {<2>{commitCountText} коммитов есть только в ветви <3>{displayBranch}</3> и будут потеряны при её удалении</2>} other {<2>{commitCountText} коммита есть только в ветви <3>{displayBranch}</3> и будут потеряны при её удалении</2>}}"
 
 #: src/renderer/components/board/task-card-view.tsx
 #, fuzzy
@@ -188,11 +178,6 @@ msgstr "Доска"
 #, fuzzy
 msgid "Board configuration changed"
 msgstr "Конфигурация доски изменена"
-
-#: src/renderer/components/board/BoardDialogs.tsx
-#, fuzzy
-msgid "Branch <0>{displayBranch}</0> will be deleted"
-msgstr "Ветвь <0>{displayBranch}</0> будет удалена"
 
 #: src/renderer/components/board/BoardDialogs.tsx
 #, fuzzy

@@ -44,11 +44,11 @@ export function needsRunningWorkCheck(context: CommandContext, task: Task): bool
   return context.callerKind === 'agent' && context.callerTaskId !== task.id;
 }
 
-function counted(count: number, noun: string): string {
+export function counted(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? '' : 's'}`;
 }
 
-function listOf(items: string[]): string {
+export function listOf(items: string[]): string {
   if (items.length <= 1) return items.join('');
   return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
 }

@@ -862,10 +862,37 @@ export interface MoveTaskRequestPayload {
   targetSwimlaneId: string;
   targetPosition: number;
   projectId: string;
+  /**
+   * True once the person agreed to lose what an `unsaved-work` refusal named.
+   * Send it only then, never on a first try. An older desktop drops the key and
+   * moves without checking, as it always has.
+   */
+  confirmUnsavedWork?: boolean;
 }
 
 export interface MoveTaskResponsePayload {
   ok: boolean;
+}
+
+/**
+ * The `payload` of a `move-task` refused with `unsaved-work`. Both counts zero
+ * means the desktop could not check, so say there may be unsaved work.
+ */
+export interface UnsavedWorkRefusalPayload {
+  uncommittedFileCount: number;
+  unpushedCommitCount: number;
+}
+
+/**
+ * Phone-side guard for an `unsaved-work` refusal's payload. Throws on a missing
+ * or malformed one; a phone then says there may be unsaved work, as for both
+ * counts zero.
+ */
+export function parseUnsavedWorkRefusalPayload(payload: JsonValue | undefined): UnsavedWorkRefusalPayload {
+  if (!isRecord(payload)) throw new Error('unsaved-work refusal payload must be an object');
+  if (typeof payload.uncommittedFileCount !== 'number') throw new Error('unsaved-work refusal payload missing "uncommittedFileCount"');
+  if (typeof payload.unpushedCommitCount !== 'number') throw new Error('unsaved-work refusal payload missing "unpushedCommitCount"');
+  return { uncommittedFileCount: payload.uncommittedFileCount, unpushedCommitCount: payload.unpushedCommitCount };
 }
 
 function parseMoveTaskRequestPayload(payload: JsonValue): MoveTaskRequestPayload {
@@ -874,11 +901,15 @@ function parseMoveTaskRequestPayload(payload: JsonValue): MoveTaskRequestPayload
   if (typeof payload.targetSwimlaneId !== 'string') throw new Error('move-task payload missing "targetSwimlaneId"');
   if (typeof payload.targetPosition !== 'number') throw new Error('move-task payload missing "targetPosition"');
   if (typeof payload.projectId !== 'string') throw new Error('move-task payload missing "projectId"');
+  if (payload.confirmUnsavedWork !== undefined && typeof payload.confirmUnsavedWork !== 'boolean') {
+    throw new Error('move-task payload has a non-boolean "confirmUnsavedWork"');
+  }
   return {
     taskId: payload.taskId,
     targetSwimlaneId: payload.targetSwimlaneId,
     targetPosition: payload.targetPosition,
     projectId: payload.projectId,
+    ...(payload.confirmUnsavedWork !== undefined ? { confirmUnsavedWork: payload.confirmUnsavedWork } : {}),
   };
 }
 

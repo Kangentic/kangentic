@@ -218,6 +218,13 @@ One section per bridge phase and protocol release, oldest first, each saying wha
 - Why: the grant written through `setDeviceCapabilities()` lasted only until the next launch, so no phone could be narrowed.
 - The phone half (dimming the controls it was not granted, and re-reading on `grant-changed`) is the mobile app's own change, gated on this package publishing.
 
+## Protocol 0.34.0: a phone's move asks before it deletes unsaved work
+
+- Protocol: `CapabilityErrorCode` gains `unsaved-work` (`UNSAVED_WORK_ERROR_CODE`), and `MoveTaskRequestPayload` gains `confirmUnsavedWork?`, refused when it is not a boolean. The refusal's `payload` is an `UnsavedWorkRefusalPayload` (`parseUnsavedWorkRefusalPayload`): the counts ride the response's existing `payload`, which every desktop and phone already decodes on a refusal. Additive; `PROTOCOL_VERSION` stays '3'.
+- Desktop: `move-task` runs the desktop's own pending-changes probe before a move to To Do or Done, and refuses one that would lose work ([Capability verbs](capability-verbs.md#capability-verbs-1)).
+- Why: both moves delete the task's worktree, and the only check was in the desktop's window, so a phone's move or Archive lost uncommitted work unasked.
+- The phone half (the second tap that sends `confirmUnsavedWork`) is the mobile app's own change, gated on this package publishing.
+
 ## Out of scope: later phases
 
 - **Bridge Phase 3 remainder:** full desktop static-key rotation and re-provisioning of remaining paired devices on revoke; device grouping beyond rename, revoke and the permission levels.

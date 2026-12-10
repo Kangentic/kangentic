@@ -114,18 +114,8 @@ msgstr "{uncommittedFileCount, plural, one {{fileCountText} file non sottoposto 
 
 #: src/renderer/components/board/BoardDialogs.tsx
 #, fuzzy
-msgid "{unpushedCommitCount, plural, one {{commitCountText} commit exists only on the local branch and will be lost when the branch is deleted} other {{commitCountText} commits exist only on the local branch and will be lost when the branch is deleted}}"
-msgstr "{unpushedCommitCount, plural, one {{commitCountText} commit esiste solo nel ramo locale e andrà perso quando il ramo verrà eliminato} many {{commitCountText} commit esistono solo nel ramo locale e andranno persi quando il ramo verrà eliminato} other {{commitCountText} commit esistono solo nel ramo locale e andranno persi quando il ramo verrà eliminato}}"
-
-#: src/renderer/components/board/BoardDialogs.tsx
-#, fuzzy
 msgid "{unpushedCommitCount, plural, one {{commitCountText} unpushed commit} other {{commitCountText} unpushed commits}}"
 msgstr "{unpushedCommitCount, plural, one {{commitCountText} commit non inviato} many {{commitCountText} commit non inviati} other {{commitCountText} commit non inviati}}"
-
-#: src/renderer/components/board/BoardDialogs.tsx
-#, fuzzy
-msgid "{unpushedCommitCount, plural, one {<0>{commitCountText} commit exists only on branch <1>{displayBranch}</1> and will be lost when the branch is deleted</0>} other {<2>{commitCountText} commits exist only on branch <3>{displayBranch}</3> and will be lost when the branch is deleted</2>}}"
-msgstr "{unpushedCommitCount, plural, one {<0>{commitCountText} commit esiste solo nel ramo <1>{displayBranch}</1> e andrà perso quando il ramo verrà eliminato</0>} many {<2>{commitCountText} commit esistono solo nel ramo <3>{displayBranch}</3> e andranno persi quando il ramo verrà eliminato</2>} other {<2>{commitCountText} commit esistono solo nel ramo <3>{displayBranch}</3> e andranno persi quando il ramo verrà eliminato</2>}}"
 
 #: src/renderer/components/board/task-card-view.tsx
 #, fuzzy
@@ -188,11 +178,6 @@ msgstr "Bacheca"
 #, fuzzy
 msgid "Board configuration changed"
 msgstr "Configurazione della bacheca modificata"
-
-#: src/renderer/components/board/BoardDialogs.tsx
-#, fuzzy
-msgid "Branch <0>{displayBranch}</0> will be deleted"
-msgstr "Il ramo <0>{displayBranch}</0> verrà eliminato"
 
 #: src/renderer/components/board/BoardDialogs.tsx
 #, fuzzy

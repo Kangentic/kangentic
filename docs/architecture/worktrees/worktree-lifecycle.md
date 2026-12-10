@@ -480,6 +480,8 @@ Task moved to Done
   → Confirmation dialog ONLY when the worktree has uncommitted files or unpushed
     commits (or the git probe fails). A clean move is recoverable (branch +
     session preserved, worktree restored on resume) and proceeds without asking.
+    A phone's move gets the same check in main and is refused with `unsaved-work`
+    until it is sent again confirmed (mobile-bridge/capability-verbs.md#move-task).
   → Session suspended (PTY killed, DB record preserved)
   → Status: suspended
   → Pop-out windows closed and offscreen browser lane destroyed (closeTaskWindows), after the session ends and before the removal below

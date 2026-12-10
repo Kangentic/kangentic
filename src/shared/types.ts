@@ -3899,10 +3899,9 @@ export interface GitPendingChangesInput {
   /** Path to check - worktree path or project path */
   checkPath: string;
   /**
-   * Whether the move that follows will force-delete the branch (git autoCleanup).
-   * Only-local commits are at risk of loss only when the branch is deleted; with
-   * the branch kept they stay reachable on its ref and must not warn. Defaults to
-   * true (conservative) when omitted.
+   * Whether commits on no remote count (the project's git autoCleanup). A Done
+   * move keeps the branch, so with it off they do not ask. A move to To Do can
+   * delete the branch, so it leaves this out. Defaults to true.
    */
   autoCleanup?: boolean;
   /** Linked PR number, used to detect a squash-merge that patch-id cannot see. */
@@ -3922,11 +3921,8 @@ export interface GitPendingChangesResult {
   hasPendingChanges: boolean;
   uncommittedFileCount: number;
   /**
-   * Commits that exist only on this local branch and nowhere recoverable (not
-   * pushed, not merged by content, not in a merged PR), AND that the pending
-   * move would actually destroy by force-deleting the branch. Zero when the
-   * branch will be kept, since the commits then survive on its ref. Despite the
-   * legacy name, this is "at-risk local-only commits," not merely "unpushed."
+   * Commits that exist only on this local branch: not pushed, not merged by
+   * content, not in a merged PR. Zero when the request's `autoCleanup` is false.
    */
   unpushedCommitCount: number;
   /**

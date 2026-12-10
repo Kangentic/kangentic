@@ -114,18 +114,8 @@ msgstr "{uncommittedFileCount, plural, one {{fileCountText} nem véglegesített 
 
 #: src/renderer/components/board/BoardDialogs.tsx
 #, fuzzy
-msgid "{unpushedCommitCount, plural, one {{commitCountText} commit exists only on the local branch and will be lost when the branch is deleted} other {{commitCountText} commits exist only on the local branch and will be lost when the branch is deleted}}"
-msgstr "{unpushedCommitCount, plural, one {{commitCountText} commit csak a helyi ágon létezik, és az ág törlésekor elvész} other {{commitCountText} commit csak a helyi ágon létezik, és az ág törlésekor elvész}}"
-
-#: src/renderer/components/board/BoardDialogs.tsx
-#, fuzzy
 msgid "{unpushedCommitCount, plural, one {{commitCountText} unpushed commit} other {{commitCountText} unpushed commits}}"
 msgstr "{unpushedCommitCount, plural, one {{commitCountText} fel nem küldött commit} other {{commitCountText} fel nem küldött commit}}"
-
-#: src/renderer/components/board/BoardDialogs.tsx
-#, fuzzy
-msgid "{unpushedCommitCount, plural, one {<0>{commitCountText} commit exists only on branch <1>{displayBranch}</1> and will be lost when the branch is deleted</0>} other {<2>{commitCountText} commits exist only on branch <3>{displayBranch}</3> and will be lost when the branch is deleted</2>}}"
-msgstr "{unpushedCommitCount, plural, one {<0>{commitCountText} commit csak a(z) <1>{displayBranch}</1> ágon létezik, és az ág törlésekor elvész</0>} other {<2>{commitCountText} commit csak a(z) <3>{displayBranch}</3> ágon létezik, és az ág törlésekor elvész</2>}}"
 
 #: src/renderer/components/board/task-card-view.tsx
 #, fuzzy
@@ -188,11 +178,6 @@ msgstr "Tábla"
 #, fuzzy
 msgid "Board configuration changed"
 msgstr "A tábla konfigurációja megváltozott"
-
-#: src/renderer/components/board/BoardDialogs.tsx
-#, fuzzy
-msgid "Branch <0>{displayBranch}</0> will be deleted"
-msgstr "A(z) <0>{displayBranch}</0> ág törlődik"
 
 #: src/renderer/components/board/BoardDialogs.tsx
 #, fuzzy
