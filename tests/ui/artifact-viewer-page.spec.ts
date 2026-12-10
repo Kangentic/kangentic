@@ -616,6 +616,8 @@ test.describe('Canvas viewer page', () => {
       await callViewer(page, 'setInsets', [insets]);
       await changed();
       expect((await showVersion(page, { version: 2, kind: 'canvas', insets })).ok).toBe(true);
+      // The taller version before holds the canvas's height until this one has painted, and the view fits again then.
+      await expect(page.locator('section.board[data-leaving]')).toHaveCount(0);
       await expectFitted();
     });
 
