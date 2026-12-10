@@ -106,7 +106,7 @@ describe('a Droid session in a WSL distro', () => {
       expect(hookCommand).toContain(script);
       expect(hookCommand).not.toContain('event-bridge');
     }
-    expect(settings.hooks.SessionStart[0].hooks[0].command).toMatch(/ event session_start$/);
+    expect(settings.hooks.SessionStart[0].hooks[0].command).toMatch(/ event session_start /);
     expect(settings.hooks.PreToolUse[1].hooks[0].command).toMatch(/ reply browser-policy [A-Za-z0-9+/=]+$/);
     expect(fs.existsSync(wslHookPaths(sessionDirectory).signal)).toBe(true);
   });

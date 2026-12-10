@@ -1,13 +1,14 @@
 ---
 type: Reference
 title: Droid
-description: Factory's Droid, a droid --cwd command whose permission modes map to --use-spec and --auto levels, a per-session --settings file of hooks for tool calls, waits, the session id, compaction and the browser policy, a project .factory/mcp.json holding a stdio relay whose URL and token are in each session's environment, a model list read from droid exec --help, which behaviors were built from documentation, and why live telemetry is unsupported.
+description: Factory's Droid, a droid --cwd command whose permission modes map to --use-spec and --auto levels, a per-session --settings file of hooks for turn ends, tool calls, subagents, waits, the session id, compaction and the browser policy, a project .factory/mcp.json holding a stdio relay whose URL and token are in each session's environment, a model list read from droid exec --help, which behaviors were built from documentation, and why live telemetry is unsupported.
 tags: [agents, adapter, droid]
 sources:
   - resource: src/main/agent/adapters/droid/droid-adapter.ts
   - resource: src/main/agent/adapters/droid/detector.ts
   - resource: src/main/agent/adapters/droid/command-builder.ts
   - resource: src/main/agent/adapters/droid/hook-manager.ts
+  - resource: src/main/agent/adapters/droid/idle-prompt.ts
   - resource: src/main/agent/adapters/droid/session-id-capture.ts
   - resource: src/main/agent/adapters/droid/browser-servers.ts
   - resource: src/main/agent/adapters/droid/capability-discovery.ts
@@ -30,7 +31,7 @@ droid --cwd <cwd> [--settings <session dir>/droid-settings.json] [--use-spec | -
       [--append-system-prompt <browser policy>] [--resume <uuid>] "<prompt>"
 ```
 
-The cwd, resume and prompt shape was validated against Droid 0.109.1 (see `scripts/probe-droid.js`). Every other flag comes from Droid 0.218.0's own `droid --help` and Factory's [CLI reference](https://docs.factory.com/droid-cli/cli-reference.md), and was not run against a signed-in TUI:
+The cwd, resume and prompt shape was validated against Droid 0.109.1 (see `scripts/probe-droid.js`). Every other flag comes from Droid 0.218.0's own `droid --help` and Factory's [CLI reference](https://docs.factory.com/droid-cli/cli-reference.md). `--settings`, `--use-spec` and `--auto` have since run in 1.30.0's TUI on Windows:
 
 - `--settings <path>`: "Path to runtime settings file merged for this process only". The one file Kangentic passes holds its hooks and nothing else (see [Hooks](#hooks)). Model, BYOK `customModels[]` and the rest of the user's `~/.factory/settings.json` stay theirs.
 - `--use-spec` and `--auto <level>`: the column's permission mode (see [Permission Modes](#permission-modes)).
@@ -61,7 +62,7 @@ A Droid plan does not move its task on approval. Kangentic recognizes an approve
 
 `src/main/agent/adapters/droid/hook-manager.ts`
 
-Droid reports tool calls, the waits on the user (GitHub #452) and its session lifecycle through hooks. Kangentic writes them to a per-session settings file, `droid-settings.json` in the session's own folder beside `events.jsonl`, and passes it with `--settings`. The user's `~/.factory/settings.json` is never touched.
+Droid reports its turns, tool calls, subagents, the waits on the user (GitHub #452) and its session lifecycle through hooks. Kangentic writes them to a per-session settings file, `droid-settings.json` in the session's own folder beside `events.jsonl`, and passes it with `--settings`. The user's `~/.factory/settings.json` is never touched.
 
 | Droid hook | Kangentic event |
 |------------|-----------------|
@@ -70,13 +71,15 @@ Droid reports tool calls, the waits on the user (GitHub #452) and its session li
 | `PostToolUse` (`*`) | `tool_end`, the end of a wait on that tool |
 | `UserPromptSubmit` | `prompt`, which also ends a wait whose tool never ended (a rejected prompt). A Command Terminal's session (`capturePromptText`) also gets the prompt text, to name itself |
 | `Notification` | the permission `idle`, only for `notification_type` `elicitation_dialog` (the AskUser tool's question, `waitKind: 'question'`) or `permission_prompt` (a tool to allow, `'approval'`); every other type (`idle_prompt`, `auth_success`) writes nothing |
-| `SessionStart` | `session_start`, which carries the session id (see [Session ID Capture](#session-id-capture)) |
-| `SessionEnd` | `session_end`, only for the session's own end (see below) |
+| `Stop` | a plain `idle`, the turn's end (see [Turn ends](#turn-ends)) |
+| `SessionStart` | `session_start`, which carries the session id (see [Session ID Capture](#session-id-capture)). A subagent's is `subagent_start` |
+| `SubagentStop` | `subagent_stop` |
+| `SessionEnd` | `session_end` for the session's own end, `subagent_stop` for any other (see below) |
 | `PreCompact` | `compact`, which counts the compaction in the session's usage |
 
-Stop is not wired, and no hook writes a plain `idle`. An `idle` that is not a permission wait ends the turn in the activity engine and runs the column's On agent turn end automations, whatever `reportsTurnEnd` says. Droid's turn ends stay with the PTY silence timer (`reportsTurnEnd: false`, `activity: pty`): a `pty` agent's hook events never suppress its tracker, so the silence fallback keeps ending turns, and the silence timer leaves a wait alone because it fires only while the session is thinking. Under `pty` a Stop would also race the 3 s silence idle. Moving Droid to `hooks_and_pty` needs `UserPromptSubmit` to fire in the TUI, since a turn with no tool call could otherwise never start. SubagentStop is not wired either: Droid has no SubagentStart, so a stop would unbalance the subagent depth, and the `Task` tool's own PreToolUse and PostToolUse already bracket a subagent. The hooks' events reach the engine through `runtime.statusFile` (`parseEvent`; Droid writes no status line).
+The hooks' events reach the engine through `runtime.statusFile` (`parseEvent`; Droid writes no status line).
 
-**Which SessionEnd counts.** Droid 1.30.0 also fires SessionEnd for each subagent that ends, and a second, late one for the conversation a `/clear` or `/new` left, after the new one has started. A SessionEnd with no SessionStart after it ends a Command Terminal, so a late one would close a terminal whose agent is running. Both carry a `message_id`, which the session's own end never does, so the hook takes `message_id` as the event's detail ahead of `reason`, and the bridge keeps only a detail that is one of Factory's four reasons. Measured for `/quit`, two Ctrl+C, `/clear` and `/new`.
+**Which SessionEnd counts.** Droid 1.30.0 also fires SessionEnd for each subagent that ends, and a second, late one for the conversation a `/clear` or `/new` left, after the new one has started. A SessionEnd with no SessionStart after it ends a Command Terminal, so a late one would close a terminal whose agent is running. Both carry a `message_id`, which the session's own end never does, so the hook takes `message_id` as the event's detail ahead of `reason`. One of Factory's four reasons is the session's end, and a `message_id` becomes a `subagent_stop` for the `session_id` beside it, which the engine ignores for a subagent already stopped and for a conversation that never was one. Measured for `/quit`, two Ctrl+C, `/clear` and `/new`.
 
 **Windows.** Droid runs a hook command through cmd (`DROID_HOOK_SHELL`). Measured on 1.30.0: a hook given `%OS%` and `$HOME` had the first filled in and the second left as written.
 
@@ -85,9 +88,31 @@ What was measured on Droid 0.218.0 in `droid exec`:
 - A hook in the `--settings` file and one in the project's `.factory/settings.json` for the same event both ran, the runtime file's first: Droid concatenates hooks per event, so a user's own hooks keep running in a Kangentic session. (The user layer, `~/.factory/settings.json`, was not tested separately.)
 - The 0.218.0 payloads for SessionStart, PreToolUse and PostToolUse are in `tests/fixtures/droid-hooks/`, beside whole sequences the 1.30.0 TUI sent.
 
-The other events and their fields come from Factory's [hooks reference](https://docs.factory.com/reference/hooks-reference) and [hooks guide](https://docs.factory.com/harness/hooks.md), read 2026-11-03 against CLI v1.2.0. Every hook carries `session_id`, `transcript_path`, `cwd`, `permission_mode` and `hook_event_name`. UserPromptSubmit adds `prompt`, Notification adds `message` and `notification_type` (`permission_prompt`, `idle_prompt`, `auth_success`, `elicitation_dialog`), PreCompact adds `trigger`, SessionStart adds `source` (`startup`, `resume`, `clear`, `compact`) and SessionEnd adds `reason`. The reference shows `transcript_path` under `~/.factory/projects/`, where the 0.218.0 fixtures have `~/.factory/sessions/<slug>/`. Kangentic reads its transcripts from the measured path.
+Measured in 1.30.0's TUI on Windows (2026-12-10), against a local stand-in model: every hook carries `session_id`, `transcript_path`, `cwd`, `permission_mode` and `hook_event_name`. UserPromptSubmit fires for a typed prompt and for one on the command line, and adds `prompt`. Notification adds `message` and `notification_type`, and carries no question text. SessionStart adds `source`, and `calling_session_id` when it is a subagent's. SessionEnd adds `reason`.
 
-What is not verified: the TUI asks for a Factory sign-in even with a BYOK model, so no TUI session has run. The Notification carries no question text. Whether the TUI fires `UserPromptSubmit` is unknown (`droid exec` did not).
+From Factory's [hooks reference](https://docs.factory.com/reference/hooks-reference) and [hooks guide](https://docs.factory.com/harness/hooks.md) alone, and not run: PreCompact and its `trigger`, the `auth_success` notification, and the SessionStart source `compact`. The reference shows `transcript_path` under `~/.factory/projects/`, where every captured payload has `~/.factory/sessions/<slug>/`. Kangentic reads its transcripts from the measured path.
+
+## Turn ends
+
+`src/main/agent/adapters/droid/hook-manager.ts`, `src/main/agent/adapters/droid/idle-prompt.ts`
+
+Droid's Stop ends a turn (`reportsTurnEnd: true`), so a Droid column runs On agent turn end automations and a workflow's step check. Activity is `hooks_and_pty`: the hooks drive it, and the PTY silence timer takes over for a session whose hooks never fire. Until 2026-12-10 the silence timer alone ended a turn, and a quiet compile looked the same.
+
+Stop fires for the main agent, after a turn of text and after one with tools. What a replay of captured hooks through the real engine reports (`tests/unit/droid-hook-payload-replay.test.ts`):
+
+| The turn | Its turn end |
+|----------|--------------|
+| Text, tools, or a question the user answered | Reported at Stop |
+| A permission prompt rejected with Esc | Not reported. Stop fires, and the engine counts a turn that stops on a prompt as the user's stop |
+| Esc anywhere else | Not reported. Droid fires nothing (below) |
+| A Stop the user's own hook blocks | Reported at the first Stop. The Stop after Droid works on carries `stop_hook_active: true` and reports nothing more, because no hook says the turn resumed. Tool calls in between start a turn of their own |
+| A background subagent | Reported at the Stop of the turn its result wakes |
+
+**Subagents.** The Task tool returns at once and its subagent works in the background, so the main agent's Stop fires while a subagent still runs. Droid has no SubagentStart, but a subagent is a session of its own: its SessionStart names the session that called it (`calling_session_id`), and its SubagentStop carries its own `session_id`. Those two take and release a subagent slot in the engine, which ends no turn while a slot is held. Droid then wakes the main agent with the result, and that turn's Stop ends it. A subagent the user kills fires only a SessionEnd, which releases the slot too. Droid also fires a SessionStart with the source `resume` when it reads a finished subagent back. No SubagentStop follows that one, so it takes no slot.
+
+A background subagent cancelled with Esc fires no hook at all. Its slot is held until the engine's stuck-subagent watchdog drops it, 5 minutes on, and that turn's end is not reported.
+
+**Esc.** An Esc during a turn fires neither Stop nor PostToolUse, so the hooks alone would hold the turn open. The empty input box paints its cursor on a blank only between turns. During one it reads "Enter to steer", and a draft, an approval or a cancel in progress draws the box another way. So `drawsDroidIdlePrompt` is the adapter's `detectIdle`, and `idlePromptEndsOpenTurn` lets it end the open turn as an interrupt after the 3 second settle window ([Activity engine](../../architecture/activity/activity-engine.md#the-idle-prompt-arms-the-same-window)).
 
 ## Session ID Capture
 
@@ -158,23 +183,22 @@ A Droid installed in a WSL distro runs there (`supportsWslCli`) when its CLI pat
 
 ## Built from documentation
 
-These behaviors were built on 2026-11-03 from Factory's docs (CLI v1.2.0) and Droid 0.218.0's `--help`, and none was run against a signed-in Droid TUI:
+These behaviors were built on 2026-11-03 from Factory's docs (CLI v1.2.0) and Droid 0.218.0's `--help`, and have not been run:
 
-- The permission-mode flags (`--use-spec`, `--auto low|medium|high`).
-- The SessionStart, SessionEnd and PreCompact hooks, the session id read from SessionStart, and the prompt text on UserPromptSubmit.
+- The PreCompact hook.
 - The browser policy's system prompt and PreToolUse deny.
 - Hooks for a Droid in a WSL distro.
 - The model list and each model's effort levels read from `droid exec --help`, and the `-r` the headless runs pass.
 - `fileChangeTools`.
 
-Measuring them needs a signed-in Droid TUI, which the probe machine does not have. Each is built so a Droid that ignores it runs as it did before.
+Each is built so a Droid that ignores it runs as it did before. The turn ends, hooks and MCP setup above were measured on Windows only.
 
 ## SSH
 
 A Droid on a remote host over SSH (#913) runs as `droid`, found by the host's login `PATH` (`remoteCliName`), so it must be installed and signed in there. Its command is checked against a fake host in `tests/unit/droid-ssh-remote.test.ts`. In a Linux container, `droid exec` 1.5.0 with a BYOK model fired its real SessionStart hook through the transport script, and its session file crossed the real helper and relay, a resume by `-s` included (`tests/unit/remote-transcript-real-cli.test.ts`). The TUI needs a Factory sign-in, so `--resume` in a TUI on a host has not been run.
 
 - **Synced files.** `remoteFiles()` declares the project's `.factory/mcp.json`, and the user's `~/.factory/mcp.json`, which is only read so the browser policy sees the servers there. Kangentic's entry is merged beside the user's servers in the project's file on the host. It runs the folder's copy of the WSL hook transport's script (`.kangentic/droid-wsl-hook.sh`, synced with it), and the URL and token ride the spawn environment. The file is restored when the session releases, and removed again if Kangentic created it. The pulled copy of the user's file stays in the mirror folder on this computer, and it can hold a server's credentials.
-- **Hooks reach this computer.** `droid-settings.json` goes to the host with the session's files (`remoteSessionFiles()`), `--settings` names the host's copy, and each hook publishes through the WSL hook transport's script on the host. So a session on a host shows the tool calls and waits a local one does, on top of the silence timer.
+- **Hooks reach this computer.** `droid-settings.json` goes to the host with the session's files (`remoteSessionFiles()`), `--settings` names the host's copy, and each hook publishes through the WSL hook transport's script on the host. So a session on a host shows the turns, tool calls and waits a local one does, with the silence timer as the fallback.
 - **Resume works over SSH.** The SessionStart hook reports the session's id, which is stored and named by `--resume`. This is the larger visible change: a Droid task on a host now picks its conversation up where it left off, where it used to start fresh. The filesystem pass still answers nothing on a host, so a Droid that ignores `--settings` has no id and starts fresh, with no error and no wait.
 - **The conversation is copied.** Once the id is known, `~/.factory/sessions/<slug>/<id>.jsonl` is copied to this computer's mirror under the slug of the folder on the host, and the Conversation viewer and the search index read it there. A locator looks at what has arrived, once, and never polls. Droid has no token ledger reader, so the copy feeds no totals.
 
@@ -195,8 +219,8 @@ Tracked upstream at [Factory-AI/factory#TBD](https://github.com/Factory-AI/facto
 
 ### Other gaps
 
-- Activity stays PTY-driven. The hooks add tool calls, the waits, the session id and compactions to the activity log, but turn ends come from terminal silence.
-- No trust dialog (`ensureTrust` is a no-op; Droid does not prompt for directory approval).
+- A background subagent the user cancels with Esc holds its task working for up to 5 minutes (see [Turn ends](#turn-ends)).
+- No trust dialog. Droid does not prompt for directory approval, so `ensureTrust` only waits for the node lookup (see [MCP Setup](#mcp-setup)).
 - No transcript usage or tool counts: Factory does not document the session JSONL's schema, so `transcriptUsage` and `transcriptToolCounts` are not built. `parseTranscript` and `readTranscriptPage` read the message shape measured on 0.109.1 (`transcript-parser.ts`), and `locateSessionHistoryFile` returns the session file for handoffs.
 - No background commands: an `Execute` with `fireAndForget` detaches (see [Background commands](background-commands.md#background-commands)).
 - No warm answer session (`openAnswerSession`). `droid exec --input-format stream-jsonrpc` runs a long-lived process, but the [droid exec docs](https://docs.factory.com/droid-exec/overview.md) leave its JSON-RPC methods undocumented and point at Factory's SDKs instead. A session cannot be built from them without reading an SDK's source or capturing a run.

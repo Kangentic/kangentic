@@ -8564,10 +8564,10 @@ export interface AdapterRuntimeStrategy {
    * and a turn the user interrupts fires no turn-end hook. Set, a prompt seen
    * while hooks are live (when PTY detection is otherwise ignored) arms the
    * interrupt settle window (`UserInterruptCoordinator`): a turn the hooks
-   * still hold open after it ends as interrupted. Antigravity sets it:
-   * measured on 1.5.13, an Esc during a tool fired neither PostToolUse nor
-   * Stop, and the footer drew `? for shortcuts` at once, while an approval
-   * dialog keeps `esc to cancel`. Leave it unset for an agent whose idle
+   * still hold open after it ends as interrupted. Antigravity and Droid set
+   * it. Measured on Antigravity 1.5.13, an Esc during a tool fired neither
+   * PostToolUse nor Stop, and the footer drew `? for shortcuts` at once, while
+   * an approval dialog keeps `esc to cancel`. Leave it unset for an agent whose idle
    * pattern can match mid-turn: the window would end a running turn.
    */
   readonly idlePromptEndsOpenTurn?: boolean;

@@ -397,16 +397,30 @@ describe('Agent PTY detection (real CLI boot)', () => {
       expect(adapter.detectFirstOutput('plain text')).toBe(false);
     });
 
-    it('DroidAdapter has no detectIdle (silence-timer only)', () => {
-      // Droid uses PTY silence-timer-only activity detection -- no
-      // regex-based idle detection because the TUI's idle prompt shape
-      // was not empirically stable enough to pin at launch time.
-      const adapter = new DroidAdapter();
-      const strategy = adapter.runtime.activity;
-      const detectIdle = (strategy.kind === 'pty' || strategy.kind === 'hooks_and_pty')
-        ? strategy.detectIdle
-        : undefined;
-      expect(detectIdle).toBeUndefined();
+    describe('DroidAdapter detectIdle', () => {
+      // Frames cut from Droid 1.30.0's TUI. A match while hooks hold a turn open ends that turn
+      // (`idlePromptEndsOpenTurn`), so one of the mid-turn frames matching would cut a working
+      // agent's card to idle.
+      const mark = '\x1b[38;2;215;95;0m> \x1b[m';
+      const strategy = new DroidAdapter().runtime.activity;
+      const detectIdle = strategy.kind === 'hooks' ? undefined : strategy.detectIdle;
+
+      it.each([
+        ['the empty box after a turn', `\r\n ${mark}\x1b[7m \x1b[27m\x1b[K\r\n\x1b[K\x1b[38;2;118;118;118m\r\n[⏱ 10s] `],
+        ['the empty box in a repaint of the whole width', ` ${mark}\x1b[7m \x1b[27m${' '.repeat(40)}\r\n`],
+      ])('matches %s', (_label, frame) => {
+        expect(detectIdle?.(frame)).toBe(true);
+      });
+
+      it.each([
+        ['the empty box while a turn runs', ` ${mark}\x1b[7mE\x1b[2m\x1b[27mnter to steer · Ctrl+Enter to queue\x1b[22m`],
+        ['the box while Esc cancels tools', ' \x1b[38;2;215;95;0m>\x1b[K\x1b[m\r\n\x1b[K\x1b[38;2;118;118;118m\r\n[⏱ 15s]'],
+        ['a typed draft', ` ${mark}fix the test\x1b[7m \x1b[27m\x1b[K\r\n`],
+        ['a draft that ends in a greater-than sign', ` ${mark}a > \x1b[7m \x1b[27m\x1b[K\r\n`],
+        ['the first launch\'s suggestion', ` ${mark}\x1b[7mT\x1b[2m\x1b[27mry "Write unit tests"\x1b[22m`],
+      ])('does not match %s', (_label, frame) => {
+        expect(detectIdle?.(frame)).toBe(false);
+      });
     });
   });
 });

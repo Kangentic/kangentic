@@ -5,6 +5,7 @@ import { identifyDroidUserSetupFailure } from './startup-failure';
 import type { UserSetupMatch } from '../../../../shared/error-reporting/user-configuration-error';
 import { DroidDetector } from './detector';
 import { DROID_HOOK_SETTINGS_FILE, DroidCommandBuilder, removeMcpConfig, droidMcpWiringEnabled } from './command-builder';
+import { drawsDroidIdlePrompt } from './idle-prompt';
 import { captureSessionIdFromFilesystem, locateSessionFile } from './session-id-capture';
 import { droidTranscriptFilePath, parseDroidTranscript, readDroidTranscriptPage } from './transcript-parser';
 import { migrateDroidProjectData } from './project-relocation';
@@ -52,7 +53,7 @@ export function droidExecModelArgs(model?: string | null, effort?: string | null
 /**
  * Factory Droid CLI adapter.
  *
- * Empirically validated against Droid 0.109.1. Run
+ * First probed on Droid 0.109.1. Run
  * `scripts/probe-droid.js` to regenerate the full probe report
  * locally (its output is gitignored, not committed). The probe
  * confirms:
@@ -66,17 +67,11 @@ export function droidExecModelArgs(model?: string | null, effort?: string | null
  *   - Cursor-hide first-output marker (`\x1b[?25l`)
  *   - Session UUID capture via `~/.factory/sessions/<cwd-slug>/<uuid>.jsonl`
  *
- * Hooks via `--settings <path>` did NOT fire on Droid 0.109, and do on
- * 0.218.0 (measured in `droid exec`). Activity stays PTY-driven (silence
- * timer + cursor-hide first-output, as for Aider/Cursor/Warp); the hooks
- * Kangentic passes (`hook-manager.ts`) add the tool calls, the waits on the
- * user, the session id and the session's lifecycle, so a Droid that ignores
- * them runs exactly as before.
- *
- * The permission modes, the hook events beyond those measured, the browser
- * policy, WSL hooks and the model list were built from Factory's docs and
- * 0.218.0's `--help` (2026-11-03), not run against a signed-in TUI. See
- * docs/integrations/agents/droid.md, "Built from documentation".
+ * Activity comes from the hooks Kangentic passes with `--settings <path>`
+ * (`hook-manager.ts`), measured in 1.30.0's TUI on Windows (2026-12-10). A
+ * Droid that ignores them falls back to the PTY silence timer. What was built
+ * from Factory's docs and never run is in docs/integrations/agents/droid.md,
+ * "Built from documentation".
  */
 export class DroidAdapter implements AgentAdapter {
   readonly name = 'droid';
@@ -223,23 +218,20 @@ export class DroidAdapter implements AgentAdapter {
   readonly reportsAgentStart = true;
 
   /**
-   * PTY-based activity detection. Silence timer drives idle
-   * transitions (Droid's TUI goes quiet when waiting on input);
-   * cursor-hide marks the first usable output.
-   *
    * The hooks passed in a per-session `--settings` file (never the user's
-   * `~/.factory/settings.json`) report tool calls, the waits on the user and
-   * the session's lifecycle through `statusFile.parseEvent`, and the session
-   * id through `sessionId.fromHook` (`hook-manager.ts` lists each event). The
-   * activity kind stays `pty`:
-   * hook events never suppress a `pty` agent's tracker, so its silence
-   * fallback keeps ending turns, and a wait (`permission`) is left alone by
-   * the silence timer, which fires only while the session is thinking.
+   * `~/.factory/settings.json`) report the turn, its tool calls and subagents,
+   * the waits on the user and the session's lifecycle through
+   * `statusFile.parseEvent`, and the session id through `sessionId.fromHook`
+   * (`hook-manager.ts` lists each event). The PTY silence timer and the idle
+   * input box cover a session whose hooks never fire.
    */
   readonly runtime: AdapterRuntimeStrategy = {
-    // Only terminal silence says a turn ended: no Stop hook is wired.
-    reportsTurnEnd: false,
-    activity: ActivityDetection.pty(),
+    // Its Stop hook reaches the engine as an Idle event.
+    reportsTurnEnd: true,
+    // An Esc fires no Stop (1.30.0), and the empty input box paints only
+    // between turns, so it ends a turn the hooks left open.
+    idlePromptEndsOpenTurn: true,
+    activity: ActivityDetection.hooksAndPty(drawsDroidIdlePrompt),
     statusFile: {
       // Droid writes no status line; the events file is the hooks'.
       parseStatus: () => null,
@@ -295,9 +287,10 @@ export class DroidAdapter implements AgentAdapter {
   }
 
   getSubmissionVerifier(_contextType: SubmissionContextType): SubmissionVerifier | null {
-    // The TUI fires UserPromptSubmit (1.30.0), but how fast it lands against a
-    // delivery's budget was never measured, so it proves nothing here. Callers
-    // fall back to time-based settle (paste) or time-settle (command-injection).
+    // Droid's session file flushes too unevenly to prove a delivery (564 ms to
+    // 3.2 s, docs/architecture/automations/command-injection-support-matrix.md).
+    // Callers fall back to time-based settle (paste) or time-settle
+    // (command-injection).
     return null;
   }
 

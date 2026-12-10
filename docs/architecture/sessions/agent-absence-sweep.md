@@ -544,9 +544,9 @@ included, and a wrong `true` pauses a healthy task. Audited over all 16 adapters
 | `opencode` | Closest: always a TUI locally. A remote attach and a resumed launch are unmeasured |
 | `kilo` | Same TUI and plugin as `opencode`, with the same unmeasured remote attach and resume |
 
-Droid's flag rests on a hook measured in `droid exec`, not in a signed-in TUI. It stays, because its
-session file gives it a second signal: the id the poll finds counts as evidence, so a run whose hook
-stayed silent reads as a run.
+Droid's SessionStart at launch is measured in the TUI on Windows (1.30.0). Its session file gives it a
+second signal: the id the poll finds counts as evidence, so a run whose hook stayed silent reads as a
+run.
 
 **Any agent reports what is positive evidence of a failure.** Two things need no start signal, and
 neither pauses anything or retries. A shell that exits on its own before the host's `agentOutput`
