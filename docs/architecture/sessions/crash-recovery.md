@@ -166,6 +166,9 @@ it through `PtyHostClient`: ordered commands, id-matched requests, ordered event
   the host starts processes itself again. Only node-pty stays on the I/O thread, since a PTY's
   handle belongs to the thread that spawned it: `pty:spawn` and `pty:spawnRaw`, 5 to 38 ms in a
   load test and up to 781 ms across a working day.
+- **Raw transcripts.** A second worker thread (`transcript-worker/`) opens the project databases
+  and writes the transcripts, so a locked or slow database never holds the I/O thread. See
+  [Transcript capture](output-streaming.md#transcript-capture).
 - **Dev diagnostics.** A dev build's host runs its own event-loop monitor and answers four `dev*`
   requests, which a production host refuses: `devLagReport` (its stalls, delay windows, GC pauses
   and every span per label, which the inspection server's event-loop-lag route serves as

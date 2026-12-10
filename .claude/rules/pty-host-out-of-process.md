@@ -106,23 +106,34 @@ at the Windows timer floor.
   the same way per platform, and `spawn-helper-upstream-parity.test.ts` pins both.
 - **The host runs the event-loop watchdog** (`src/main/utility-process/event-loop-watchdog.ts`,
   the retrieval worker's, see [[retrieval-out-of-process]]), started first in `initialize()` with
-  the `[pty-host]` prefix. It is a second thread beside the spawn worker, inline source that
-  requires only `node:` built-ins. Its stderr line names the `timeSyncWork` span that held the
-  loop (`pty:spawn`, `pty:data`, `pty:headless-parse`, `pty:headless-serialize`,
-  `transcript:flush`), and the heartbeat
+  the `[pty-host]` prefix. It is a thread of its own beside the spawn and transcript workers, inline
+  source that requires only `node:` built-ins. Its stderr line names the `timeSyncWork` span that held the
+  loop (`pty:spawn`, `pty:data`, `pty:headless-parse`, `pty:headless-serialize`), and the heartbeat
   stall report carries it as `heldStep`, sent once the stall ends with its outcome (Sentry
   DESKTOP-43). xterm parses a write on a later macrotask, so the parse is labeled by wrapping its
   write buffer's action (`labelHeadlessParse`), never by a span around `write()`.
 - **The host stays free of main-only modules.** No `electron` import, no IPC layer, no analytics,
-  no Sentry, no retrieval code. It writes transcripts on its own database connection (migrations
-  off, `wal_autocheckpoint` 0: the retrieval worker runs the checkpoints).
+  no Sentry, no retrieval code.
+- **The I/O thread opens no database.** better-sqlite3 is synchronous, and the first open of a
+  project's database there held every terminal for at least 15 s on one Windows computer (Sentry
+  DESKTOP-43). So `host-transcript-sink.ts` posts each raw transcript chunk to the host's transcript
+  worker (`host/transcript-worker/`, built as `pty-host-transcript-worker.js` and unpacked), a
+  `worker_threads` Worker with its own connections (no migrations, `fileMustExist`,
+  `wal_autocheckpoint` 0: the retrieval worker runs the checkpoints). Posting 64K characters to a
+  thread took 0.09 to 0.14 ms at p50, at most 0.80 ms. The major-GC cost [[retrieval-out-of-process]]
+  gives is for sending a flush to another process. A lock keeps the chunk: a statement waits
+  100 ms and the retry is a timer. Do not raise that wait. `process.exit` waits for a thread inside
+  a native call (2.7 s measured), so a long one holds the quit. Past three worker deaths, or when it
+  cannot start, the same store runs on the I/O thread and `transcript_worker_fallback` is reported.
 - **Quit.** `killAll()` posts every kill (a young session's after its grace, see
   [[pty-teardown-grace]]) and adds a live host's pid to the drain report on every quit; `dispose()`
   posts `shutdown`; the host flushes, waits for every exit callback, raw PTYs and CLI runs included,
-  and exits itself. Main waits for it up to the drain's deadline, on a user's quit or a POSIX
-  signal. See [[synchronous-shutdown]].
+  then for the transcript worker's last write (`shutdown-wait.ts`), and exits itself. Main waits
+  for it up to the drain's deadline, on a user's quit or a POSIX signal. See
+  [[synchronous-shutdown]].
 - **Project delete awaits `closeProjectInPtyHost`** before unlinking the database files, as it does
-  the retrieval worker's close.
+  the retrieval worker's close. The host answers once the transcript worker has closed its
+  connection, and never opens that project again in the run.
 - **One-shot child processes run in the host too.** On Windows libuv runs CreateProcess
   synchronously on the calling thread, 15 to 30 ms a spawn; agent detection alone ran 30 of them on
   main at startup, 17 at 16 ms or more. Use `execAsync` / `execFileAsync` from
@@ -225,6 +236,14 @@ at the Windows timer floor.
   `tests/unit/remote-cli-process.test.ts` pins main's handle (event order, stdin, stop, host loss
   and the orphan stop); `tests/unit/spawn-cli-off-main.test.ts` pins `spawnCli`'s routing and runs
   a headless print end to end through the host's runner.
+- **Test (transcript worker):** `tests/unit/transcript-worker.test.ts` builds the real worker and
+  holds an exclusive lock on a real WAL database: a flush returns at once and its chunk is there
+  after the release (red before the worker: 5.5 s and no chunk). It also pins the order, a locked
+  project beside a free one, a deleted project, the close, the quit, the queue's cap and the
+  fallback. `pty-host-boundary.test.ts` holds the worker's graph to better-sqlite3, built-ins and a
+  named list of modules, pins its build entries and `asarUnpack`, fails on a database opened under
+  `src/main/pty` outside the store, and pins the quit's wait; `verify-unpacked-worker.test.ts` runs
+  its afterPack gate.
 - **Tests:** `tests/unit/pty-host-core.test.ts` pins the core's behavior;
   `tests/unit/utility-pty-host-transport.test.ts` pins the fork, init, request timeout (its
   rejection types, the budget a queued reap or Stop gets back on `batch-started`, and the late
@@ -237,8 +256,9 @@ at the Windows timer floor.
   afterPack probe's real spawn under this checkout's Electron.
 - **Packaging gate:** `build/afterPack.js` resolves node-pty from the unpacked tree and spawns a
   real process with it under the packaged Electron binary, on Windows and macOS loads koffi
-  from the same place and makes one native call, and starts the spawn worker and runs one child
-  through it, failing the build when any of them cannot.
+  from the same place and makes one native call, starts the spawn worker and runs one child
+  through it, and starts the transcript worker and writes one chunk through it, failing the build
+  when any of them cannot.
 - **Packaged smoke:** `.github/workflows/package-smoke.yml` packages on Windows, macOS and Linux
   when a pull request touches the host, its clients or the packaging, and runs
   `scripts/package-smoke.mjs`: a terminal in the finished app, a Knowledge Graph read from the

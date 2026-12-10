@@ -8,6 +8,7 @@ const {
   verifyPtyHostLoads,
   verifySpawnWorkerLoads,
   verifyRetrievalCheckpointThreadLoads,
+  verifyTranscriptWorkerLoads,
   DICTATION_WORKER_EXTERNALS,
   DICTATION_WORKER_PROBE_DEPENDENCIES,
   RETRIEVAL_WORKER_EXTERNALS,
@@ -326,6 +327,9 @@ module.exports = async function afterPack(context) {
   // The host starts every child process on its spawn worker thread, off the
   // thread that carries terminal I/O: start it the same way and run one child.
   verifySpawnWorkerLoads({ unpackedRoot, electronBinaryPath });
+  // And it writes the raw transcripts on its transcript worker thread, which
+  // loads better-sqlite3 itself: start that the same way and write one chunk.
+  verifyTranscriptWorkerLoads({ unpackedRoot, electronBinaryPath });
 
   // strictlyRequireAllFuses makes flipFuses throw when the binary carries a fuse
   // this config does not set, so an Electron upgrade that adds one fails the

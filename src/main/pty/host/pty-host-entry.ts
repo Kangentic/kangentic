@@ -2,9 +2,10 @@
  * The pty host: the `kangentic-pty-host` Electron utility process that owns
  * every node-pty instance, so PTY output never crosses the main process's
  * event loop (VS Code runs its terminals the same way). The work itself is in
- * `pty-host-core.ts`; this file adds the message loop, the host's own database
- * connection for raw transcripts, the event-loop watchdog
- * (`utility-process/event-loop-watchdog.ts`), and the dev-only relays.
+ * `pty-host-core.ts`; this file adds the message loop, the two worker threads
+ * the host starts (its child processes, and its raw transcripts' databases),
+ * the event-loop watchdog (`utility-process/event-loop-watchdog.ts`), and the
+ * dev-only relays.
  *
  * Bundled by esbuild as its own entry (`.vite/build/pty-host.js`) and forked
  * from the unpacked tree, so node-pty and better-sqlite3 load from real
@@ -14,7 +15,6 @@
 
 import { format } from 'node:util';
 import { Worker } from 'node:worker_threads';
-import { closeProjectDb, configureProjectDbAccess, setWalAutoCheckpoint } from '../../db/database';
 import { agentRegistry } from '../../agent/agent-registry';
 import {
   isBlockRecord,
@@ -30,7 +30,8 @@ import { createTaggedProcessReader } from '../process-tag/reader-factory';
 import { PtyHostCore } from './pty-host-core';
 import { createAppNapActivity, importKoffiForAppNap } from '../../platform/app-nap-activity';
 import { HostHandledErrors } from './host-handled-error';
-import { createTranscriptSinkFor } from './host-transcript-sink';
+import { createTranscriptSinkFor, type TranscriptSinkFor, type TranscriptWorkerHandle } from './host-transcript-sink';
+import { waitToExit } from './shutdown-wait';
 import { HostRouter } from '../../remote/host-router';
 import { HostProcessTable } from './host-process-table';
 import { setMainExecutable } from './host-exec';
@@ -53,7 +54,6 @@ const COALESCE_MS = 250;
  *  less a margin, so this process is gone before main stops waiting for it. */
 const DEFAULT_SHUTDOWN_EXIT_WAIT_MS = 1300;
 const MAX_SHUTDOWN_EXIT_WAIT_MS = 10_000;
-const SHUTDOWN_POLL_MS = 25;
 
 const parentPort = process.parentPort;
 
@@ -95,18 +95,13 @@ process.on('uncaughtException', (error) => {
 });
 
 /**
- * The host's own connection to a project's database, for the raw transcript
- * pieces (`host-transcript-sink.ts`). A database that will not open is relayed
- * to main once, through the same message an uncaught throw uses.
- */
-const transcriptSinkFor = createTranscriptSinkFor(new HostHandledErrors(post));
-
-/**
  * What every message from main goes to. The router sends a PTY or session that lives on an SSH host
  * to the link hub it holds (#913) and everything else to the core, so a remote terminal shares each
  * renderer's one port with the local ones.
  */
 let router: HostRouter | null = null;
+/** Set with the router. The shutdown waits for what it still has to write. */
+let transcriptSinkFor: TranscriptSinkFor | null = null;
 
 /**
  * Every child process this host starts runs on the spawn worker's thread, never
@@ -128,17 +123,33 @@ function createSpawnService(message: PtyHostInitMessage, hooks: SpawnServiceHook
   });
 }
 
+/**
+ * The raw transcripts' chunks go to the transcript worker's thread, never to a
+ * database on this one: the first open of a project's database held it for at
+ * least 15 s, and every terminal with it (Sentry DESKTOP-43).
+ */
+function createTranscriptSinks(message: PtyHostInitMessage): TranscriptSinkFor {
+  return createTranscriptSinkFor(new HostHandledErrors(post), {
+    projectsDir: message.projectsDir,
+    createWorker: (data): TranscriptWorkerHandle => {
+      if (!message.transcriptWorkerPath) throw new Error('main named no transcript worker');
+      return new Worker(message.transcriptWorkerPath, { workerData: data });
+    },
+    onSlowSpan: __KANGENTIC_DEV__
+      ? relayWorkerSpan((label, ms) => post({ type: 'slow-span', label, ms: Math.round(ms) }))
+      : undefined,
+  });
+}
+
 function initialize(message: PtyHostInitMessage): void {
   // First, so a startup that hangs is named too, in production as well as dev.
   // A heartbeat stall report reads the line it writes from this host's stderr
   // (Sentry DESKTOP-43), and every `timeSyncWork` span here (`pty:spawn`,
-  // `pty:data`, `pty:headless-parse`, `transcript:flush`) names the step.
+  // `pty:data`, `pty:headless-parse`) names the step.
   startEventLoopWatchdog({ prefix: '[pty-host]' });
-  configureProjectDbAccess({ projectsDir: message.projectsDir, migrate: false });
   setMainExecutable(message.mainExecutable);
-  // The retrieval worker runs the PASSIVE checkpoints for every process; a
-  // commit here must not run one on this thread.
-  setWalAutoCheckpoint(0);
+  const transcripts = createTranscriptSinks(message);
+  transcriptSinkFor = transcripts;
   let spawnService: WorkerSpawnService | null = null;
   const spawnServiceOf = (): WorkerSpawnService => {
     if (!spawnService) throw new Error('The pty host spawn service is not created yet');
@@ -149,8 +160,8 @@ function initialize(message: PtyHostInitMessage): void {
   const core = new PtyHostCore({
     emit: post,
     resolveAgent: (_sessionId, agentName) => (agentName ? agentRegistry.get(agentName) : undefined),
-    transcriptSinkFor,
-    closeProject: (projectId) => closeProjectDb(projectId),
+    transcriptSinkFor: transcripts,
+    closeProject: (projectId) => transcripts.closeProject(projectId),
     coalesceMs: COALESCE_MS,
     createSpawnService: (hooks) => {
       spawnService = createSpawnService(message, hooks);
@@ -203,7 +214,7 @@ async function dispatchRequest(message: PtyHostRequest): Promise<void> {
 /**
  * The app is quitting: flush the transcripts and exit once every PTY's exit
  * callback has run (main posts the kills), so none is dispatched after Node
- * stops.
+ * stops, and every chunk is written (`shutdown-wait.ts`).
  */
 function shutdown(exitWaitMs: number | undefined): void {
   const hostRouter = router;
@@ -213,16 +224,11 @@ function shutdown(exitWaitMs: number | undefined): void {
     : DEFAULT_SHUTDOWN_EXIT_WAIT_MS;
   // The links let go of their hosts at once; the agents there keep running (#913).
   hostRouter.beginShutdown();
-  const deadline = Date.now() + waitMs;
-  const waitForExits = (): void => {
-    // The PTYs the core still runs.
-    if (hostRouter.liveChildCount === 0 || Date.now() >= deadline) {
-      process.exit(0);
-      return;
-    }
-    setTimeout(waitForExits, SHUTDOWN_POLL_MS);
-  };
-  waitForExits();
+  void waitToExit({
+    waitMs,
+    liveChildCount: () => hostRouter.liveChildCount,
+    drainTranscripts: () => transcriptSinkFor?.drain() ?? Promise.resolve(),
+  }).then(() => process.exit(0));
 }
 
 parentPort.on('message', (event: Electron.MessageEvent) => {

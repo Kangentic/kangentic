@@ -44,7 +44,8 @@ with a crash policy and stderr capture:
 
 - **`kangentic-pty-host`** (`src/main/pty/host/pty-host-entry.ts`) runs every PTY and the work on
   its output: node-pty, the headless xterm and scrollback ring, backpressure, the raw transcript
-  (written on the host's own database connection), and the adapters' output detectors. Main keeps
+  (written by a worker thread of the host, on its own database connection), and the adapters'
+  output detectors. Main keeps
   `SessionManager` as the facade, mirrors what it reads synchronously, and reads the rest by
   request; output reaches main only for the sessions a renderer shows or a phone streams. The host
   also runs main's one-shot child processes (`off-main-exec.ts`), the probes' raw PTYs
@@ -91,7 +92,7 @@ with a crash policy and stderr capture:
 
 Main still writes project data (tasks, sessions, the app tables) inside `writeTransaction`, an
 immediate transaction that waits for a worker's write instead of failing with `SQLITE_BUSY`. The
-pty host writes one row per raw transcript flush on its own connection.
+pty host's transcript worker writes one row per raw transcript flush on its own connection.
 
 ### Renderer crash recovery
 

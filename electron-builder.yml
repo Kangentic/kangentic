@@ -114,6 +114,9 @@ asarUnpack:
   # The pty host's spawn worker is a worker thread, whose file Node's own
   # loader reads, so it must be a real file on every platform.
   - ".vite/build/pty-host-spawn-worker.js"
+  # Its transcript worker, a worker thread too, which loads better-sqlite3 from
+  # the unpacked tree beside it.
+  - ".vite/build/pty-host-transcript-worker.js"
   - ".vite/build/event-bridge.js"
   - ".vite/build/status-bridge.js"
   - ".vite/build/plan-approval-bridge.js"

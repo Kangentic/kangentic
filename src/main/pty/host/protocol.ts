@@ -96,8 +96,11 @@ export interface PtyHostError {
  */
 export type PtyHostHandledErrorCode =
   | 'transcript_flush'
-  /** A project's database would not open for transcripts, so every chunk is dropped unflushed. */
+  /** A project's database would not open for transcripts, so every chunk is dropped unflushed. A
+   *  lock is not one: the chunk is kept and tried again. */
   | 'transcript_open'
+  /** The transcript worker died too often or never started, so the host's own thread writes them. */
+  | 'transcript_worker_fallback'
   | 'root_pin'
   /** A PTY root's exit time could not be read off its pin, so what its shell left is not cleaned up. */
   | 'root_exit_read'
@@ -609,6 +612,8 @@ export interface PtyHostInitMessage {
    *  packaged build), resolved by main: the host cannot import `electron`, and
    *  on macOS it runs from inside the asar. */
   spawnWorkerPath?: string;
+  /** The transcript worker's bundle (`pty-host-transcript-worker.js`), the same way. */
+  transcriptWorkerPath?: string;
 }
 
 /** A renderer's port, transferred with this message (`MessagePortMain`). The

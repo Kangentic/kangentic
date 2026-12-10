@@ -1203,25 +1203,28 @@ describe('the pty host relays what it handled', { timeout: 30_000 }, () => {
     return { events, handledErrors: new HostHandledErrors((event) => { events.push(event); }) };
   }
 
-  async function transcriptSinks(): Promise<{ events: PtyHostEvent[]; projectsDir: string; sinkFor: (projectId: string) => unknown }> {
-    const { configureProjectDbAccess } = await import('../../src/main/db/database');
+  /** The host's sinks with no worker to start, so the store runs on this thread. Saying so is
+   *  itself relayed. The worker's own relay is in `transcript-worker.test.ts`. */
+  async function transcriptSinks(): Promise<{ events: PtyHostEvent[]; projectsDir: string; flush: (projectId: string) => void }> {
     const { createTranscriptSinkFor } = await import('../../src/main/pty/host/host-transcript-sink');
     const projectsDir = path.join(tmpDir, 'projects');
     fs.mkdirSync(projectsDir);
-    // As the host opens them: the file must exist, and nothing is migrated.
-    configureProjectDbAccess({ projectsDir, migrate: false });
     const { events, handledErrors } = await relay();
-    return { events, projectsDir, sinkFor: createTranscriptSinkFor(handledErrors) };
+    const sinkFor = createTranscriptSinkFor(handledErrors, {
+      projectsDir,
+      createWorker: () => { throw new Error(`no worker: ${USER_TEXT}`); },
+    });
+    return { events, projectsDir, flush: (projectId) => sinkFor(projectId)?.appendChunk('session-1', 'some output') };
   }
 
   it('relays transcript_open when a project database that is there will not open', async () => {
-    const { events, projectsDir, sinkFor } = await transcriptSinks();
+    const { events, projectsDir, flush } = await transcriptSinks();
     fs.writeFileSync(path.join(projectsDir, 'project-1.db'), `this is not a database: ${USER_TEXT}\n`.repeat(64));
 
-    expect(sinkFor('project-1')).toBeNull();
+    flush('project-1');
 
-    expect(relayedCodes(events)).toEqual(['transcript_open']);
-    const [event] = relayed(events);
+    expect(relayedCodes(events)).toEqual(['transcript_worker_fallback', 'transcript_open']);
+    const [, event] = relayed(events);
     expect(Object.keys(event).sort()).toEqual(['code', 'error', 'type']);
     expect(event.error.name).toBe('SqliteError');
     expect(event.error.code).toMatch(/^SQLITE_/);
@@ -1229,11 +1232,22 @@ describe('the pty host relays what it handled', { timeout: 30_000 }, () => {
   });
 
   it('relays nothing for a project whose database was deleted', async () => {
-    const { events, sinkFor } = await transcriptSinks();
+    const { events, projectsDir, flush } = await transcriptSinks();
 
-    expect(sinkFor('project-deleted')).toBeNull();
+    flush('project-deleted');
 
-    expect(relayedCodes(events)).toEqual([]);
+    expect(relayedCodes(events)).toEqual(['transcript_worker_fallback']);
+    expect(fs.readdirSync(projectsDir)).toEqual([]);
+  });
+
+  it('relays transcript_worker_fallback when the transcript worker cannot start, with none of its text', async () => {
+    const { events, flush } = await transcriptSinks();
+
+    flush('project-deleted');
+
+    const [event] = relayed(events);
+    expect(event.code).toBe('transcript_worker_fallback');
+    await expectMainReportsRelay(event);
   });
 
   /** A host core on fake PTYs, as the utility host builds it on Windows. */

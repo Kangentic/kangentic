@@ -68,6 +68,8 @@ interface FakeVerifyUnpackedWorkerCall {
   checkpointThreadProbeBinary?: string;
   /** Set on the host spawn worker probe's call: the Electron binary it runs. */
   spawnWorkerProbeBinary?: string;
+  /** Set on the host transcript worker probe's call: the Electron binary it runs. */
+  transcriptWorkerProbeBinary?: string;
   /** Set on the embed runtime load probe's call: the Electron binary it runs. */
   embedRuntimeProbeBinary?: string;
 }
@@ -188,6 +190,9 @@ function installFakeVerifyUnpackedWorker(
     },
     verifySpawnWorkerLoads: ({ unpackedRoot, electronBinaryPath }: { unpackedRoot: string; electronBinaryPath: string }): void => {
       calls.push({ unpackedRoot, spawnWorkerProbeBinary: electronBinaryPath });
+    },
+    verifyTranscriptWorkerLoads: ({ unpackedRoot, electronBinaryPath }: { unpackedRoot: string; electronBinaryPath: string }): void => {
+      calls.push({ unpackedRoot, transcriptWorkerProbeBinary: electronBinaryPath });
     },
     verifyEmbedRuntimeLoads: ({ unpackedRoot, electronBinaryPath }: { unpackedRoot: string; electronBinaryPath: string }): void => {
       calls.push({ unpackedRoot, embedRuntimeProbeBinary: electronBinaryPath });
@@ -459,6 +464,7 @@ describe('afterPack: computing unpackedRoot for verifyUnpackedWorkerModules', ()
         { unpackedRoot, moduleNames: ['node-pty'] },
         { unpackedRoot, ptyHostProbeBinary: binary },
         { unpackedRoot, spawnWorkerProbeBinary: binary },
+        { unpackedRoot, transcriptWorkerProbeBinary: binary },
       ]);
       expect(fakeFuses.calls).toEqual([{ electronBinaryPath: binary }]);
       // Red-green: pass a hardcoded 'win32' (or drop the call) in afterPack.js and the platform
@@ -499,6 +505,7 @@ describe('afterPack: computing unpackedRoot for verifyUnpackedWorkerModules', ()
         { unpackedRoot, moduleNames: ['node-pty'] },
         { unpackedRoot, ptyHostProbeBinary: path.join(appOutDir, 'Kangentic.exe') },
         { unpackedRoot, spawnWorkerProbeBinary: path.join(appOutDir, 'Kangentic.exe') },
+        { unpackedRoot, transcriptWorkerProbeBinary: path.join(appOutDir, 'Kangentic.exe') },
       ]);
       // Called on every platform so it can log that it does not apply; the
       // platform it receives is what makes it a no-op off darwin.
@@ -674,6 +681,7 @@ describe('afterPack: computing unpackedRoot for verifyUnpackedWorkerModules', ()
         { unpackedRoot, moduleNames: ['node-pty'] },
         { unpackedRoot, ptyHostProbeBinary: binary },
         { unpackedRoot, spawnWorkerProbeBinary: binary },
+        { unpackedRoot, transcriptWorkerProbeBinary: binary },
       ]);
       expect(logSpy).toHaveBeenCalledWith(expect.stringMatching(/embed worker: onnxruntime-node ships no darwin-x64 binding.*Skipping the embed worker probe only/));
       // Red-green: hoist stageMsvcRuntime/verifyMsvcRuntimeBesideBinding out of the 'probe'
@@ -722,6 +730,7 @@ describe('afterPack: computing unpackedRoot for verifyUnpackedWorkerModules', ()
         { unpackedRoot, moduleNames: ['node-pty'] },
         { unpackedRoot, ptyHostProbeBinary: binary },
         { unpackedRoot, spawnWorkerProbeBinary: binary },
+        { unpackedRoot, transcriptWorkerProbeBinary: binary },
       ]);
       expect(logSpy).not.toHaveBeenCalledWith(expect.stringMatching(/Skipping the embed worker probe/));
       expect(fakeFuses.calls).toHaveLength(1);

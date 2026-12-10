@@ -512,6 +512,73 @@ function verifyRetrievalCheckpointThreadLoads({ unpackedRoot, electronBinaryPath
   log(`[afterPack] retrieval checkpoint thread: ${String(stdout).trim()}`);
 }
 
+/**
+ * The script the transcript worker probe runs under the packaged Electron
+ * binary: it makes a project database with the unpacked better-sqlite3, starts
+ * the pty host's transcript worker (`.vite/build/pty-host-transcript-worker.js`,
+ * a worker thread that loads better-sqlite3 itself) the way the host does, has
+ * it write one chunk and let go of the file, and reads the chunk back. A worker
+ * that cannot load the addon would put every transcript write back on the
+ * terminal thread.
+ */
+function buildTranscriptWorkerLoadScript(unpackedRoot) {
+  return [
+    "const path = require('path');",
+    "const fs = require('fs');",
+    "const os = require('os');",
+    "const { Worker } = require('worker_threads');",
+    `const root = fs.realpathSync(${JSON.stringify(unpackedRoot)});`,
+    "const Database = require(path.join(root, 'node_modules', 'better-sqlite3'));",
+    "const projectsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'kangentic-transcript-probe-'));",
+    "const db = new Database(path.join(projectsDir, 'probe.db'));",
+    "db.pragma('journal_mode = WAL');",
+    "db.exec('CREATE TABLE session_transcript_chunks (session_id TEXT, seq INTEGER, chars INTEGER, bytes INTEGER, created_at TEXT, text TEXT)');",
+    "const marker = 'transcript-worker-probe';",
+    // The worker ends first: on Windows a database it still holds cannot be deleted.
+    "const finish = async (code, text) => { await worker.terminate(); try { db.close(); fs.rmSync(projectsDir, { recursive: true, force: true }); } catch { /* temp dir */ } (code === 0 ? process.stdout : process.stderr).write(text + '\\n'); process.exit(code); };",
+    "const worker = new Worker(path.join(root, '.vite', 'build', 'pty-host-transcript-worker.js'), { workerData: { projectsDir, relaySlowSpans: false } });",
+    "const timer = setTimeout(() => finish(1, 'the transcript worker started but never answered'), 20000);",
+    "worker.on('error', (error) => finish(1, 'the transcript worker failed: ' + (error && error.stack ? error.stack : String(error))));",
+    "worker.on('message', (message) => {",
+    '  if (!message) return;',
+    "  if (message.type === 'failed') { clearTimeout(timer); finish(1, 'the transcript worker wrote nothing: ' + JSON.stringify(message)); return; }",
+    "  if (message.type !== 'closed') return;",
+    '  clearTimeout(timer);',
+    "  const row = db.prepare('SELECT text FROM session_transcript_chunks').get();",
+    "  if (!row || row.text !== marker) { finish(1, 'the transcript worker wrote nothing: ' + JSON.stringify(row)); return; }",
+    "  finish(0, 'the transcript worker loaded better-sqlite3 and wrote a chunk');",
+    '});',
+    "worker.postMessage({ type: 'append', projectId: 'probe', sessionId: 'probe', chunk: marker });",
+    "worker.postMessage({ type: 'close', id: 1, projectId: 'probe' });",
+  ].join('\n');
+}
+
+/**
+ * Run the transcript worker probe with the packaged Electron binary as Node,
+ * before `flipFuses` turns `ELECTRON_RUN_AS_NODE` off. Throws with the child's
+ * stderr on failure; logs the verified branch on success.
+ */
+function verifyTranscriptWorkerLoads({ unpackedRoot, electronBinaryPath, spawn = execFileSync, log = console.log }) {
+  let stdout;
+  try {
+    stdout = spawn(electronBinaryPath, ['-e', buildTranscriptWorkerLoadScript(unpackedRoot)], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      timeout: 60_000,
+      env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+    });
+  } catch (error) {
+    const stderr = error && typeof error.stderr === 'string' ? error.stderr.trim() : '';
+    throw new Error(
+      `[afterPack] the pty host's transcript worker cannot write a transcript from ${unpackedRoot} under ${electronBinaryPath}. ` +
+        'The packaged host would write every transcript on its terminal thread. ' +
+        'Check .vite/build/pty-host-transcript-worker.js and better-sqlite3 in `asarUnpack` in electron-builder.yml.\n' +
+        (stderr || String(error)),
+    );
+  }
+  log(`[afterPack] pty host transcript worker: ${String(stdout).trim()}`);
+}
+
 module.exports = {
   EMBED_WORKER_EXTERNALS,
   EMBED_WORKER_PROBE_DEPENDENCIES,
@@ -526,6 +593,7 @@ module.exports = {
   buildPtyHostLoadScript,
   buildSpawnWorkerLoadScript,
   buildCheckpointThreadLoadScript,
+  buildTranscriptWorkerLoadScript,
   buildEmbedRuntimeLoadScript,
   foreignMsvcRuntimeModules,
   verifyUnpackedWorkerModules,
@@ -534,4 +602,5 @@ module.exports = {
   verifyPtyHostLoads,
   verifySpawnWorkerLoads,
   verifyRetrievalCheckpointThreadLoads,
+  verifyTranscriptWorkerLoads,
 };

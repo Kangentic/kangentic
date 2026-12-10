@@ -397,16 +397,18 @@ describe('event-loop watchdog', () => {
     // the thread that carries terminal I/O. Its graph is held to built-ins and pure
     // modules by pty-host-boundary.test.ts. The retrieval worker's checkpoint runner
     // starts the checkpoint thread, which keeps WAL checkpoints off the worker's
-    // request loop (Sentry DESKTOP-4P). It is the one thread that loads a native
-    // module, better-sqlite3, held to that alone by
-    // retrieval-out-of-process-boundary.test.ts and proven under the packaged
-    // Electron by the afterPack probe.
+    // request loop (Sentry DESKTOP-4P). The pty host's transcript worker keeps its
+    // database work off the terminal thread (Sentry DESKTOP-43). Those two load a
+    // native module, better-sqlite3, held to that alone by
+    // retrieval-out-of-process-boundary.test.ts and pty-host-boundary.test.ts, and
+    // proven under the packaged Electron by the afterPack probes.
     expect(
       sourceFilesContaining(/['"](node:)?worker_threads['"]/),
       'A new worker thread in src/main: see .claude/rules/retrieval-out-of-process.md and pty-host-out-of-process.md before adding one, and update this list if it is deliberate.',
     ).toEqual([
       'pty/host/pty-host-entry.ts',
       'pty/host/spawn-worker/spawn-worker-entry.ts',
+      'pty/host/transcript-worker/transcript-worker-entry.ts',
       'retrieval/worker/checkpoint-runner.ts',
       'retrieval/worker/checkpoint-thread/checkpoint-thread-entry.ts',
       'utility-process/event-loop-watchdog.ts',
@@ -495,9 +497,9 @@ describe('event-loop watchdog', () => {
   // a heartbeat stall could not say what held the host). The entries cannot be imported in a
   // test (each reads `process.parentPort` at module scope), so this reads their source.
   it.each([
-    ['retrieval worker', ['retrieval', 'worker', 'retrieval-worker.ts'], '[retrieval-worker]'],
-    ['pty host', ['pty', 'host', 'pty-host-entry.ts'], '[pty-host]'],
-  ])('is started first in the %s\'s initialize(), before the database is configured', (_name, segments, prefix) => {
+    ['retrieval worker', ['retrieval', 'worker', 'retrieval-worker.ts'], '[retrieval-worker]', 'configureProjectDbAccess('],
+    ['pty host', ['pty', 'host', 'pty-host-entry.ts'], '[pty-host]', 'setMainExecutable('],
+  ])('is started first in the %s\'s initialize()', (_name, segments, prefix, firstWork) => {
     const fileName = segments[segments.length - 1];
     const workerSource = fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'main', ...segments), 'utf8');
     const layoutChanged =
@@ -510,10 +512,10 @@ describe('event-loop watchdog', () => {
     const initializeBody = workerSource.slice(functionStart, functionEnd);
 
     const watchdogCall = initializeBody.indexOf('startEventLoopWatchdog(');
-    const databaseCall = initializeBody.indexOf('configureProjectDbAccess(');
+    const firstWorkCall = initializeBody.indexOf(firstWork);
     expect(watchdogCall, layoutChanged).toBeGreaterThanOrEqual(0);
-    expect(databaseCall, layoutChanged).toBeGreaterThanOrEqual(0);
-    expect(watchdogCall, 'startEventLoopWatchdog() must run before the database is configured.').toBeLessThan(databaseCall);
+    expect(firstWorkCall, layoutChanged).toBeGreaterThanOrEqual(0);
+    expect(watchdogCall, 'startEventLoopWatchdog() must run before the entry does any work.').toBeLessThan(firstWorkCall);
     // Each process names itself, so a tail says whose loop was held.
     expect(initializeBody).toContain(`prefix: '${prefix}'`);
   });

@@ -144,7 +144,7 @@ export interface PtyHostCoreDeps {
   /** Where a project's raw transcript pieces are written, or null. */
   transcriptSinkFor(projectId: string): TranscriptSink | null;
   /** Close any database handle the host holds for a project. */
-  closeProject?(projectId: string): void;
+  closeProject?(projectId: string): Promise<void>;
   /** How long to merge `outputSeen` and `ptyData` events per session. 0
    *  sends one per chunk (the in-process host); the utility process merges,
    *  so a flood costs main a few messages a second instead of one per chunk. */
@@ -945,8 +945,8 @@ export class PtyHostCore {
       case 'ping':
         return 'pong' as PtyHostRequestMap[M]['result'];
       case 'closeProject':
-        this.deps.closeProject?.((params as { projectId: string }).projectId);
-        return true as PtyHostRequestMap[M]['result'];
+        return Promise.resolve(this.deps.closeProject?.((params as { projectId: string }).projectId))
+          .then(() => true) as Promise<PtyHostRequestMap[M]['result']>;
       case 'exec':
         return this.spawnService.exec(params as HostExecRequest) as Promise<PtyHostRequestMap[M]['result']>;
       case 'listProcesses':
@@ -1764,8 +1764,8 @@ export class PtyHostCore {
     }
     this.backpressure.release(entry.sessionId);
     this.flushCoalesced(entry.sessionId);
-    // Flush the transcript before main hears of the exit, as the spawn flow's
-    // exit handler did.
+    // Hand the session's last transcript chunk over before main hears of the
+    // exit. The transcript worker writes it shortly after.
     this.transcriptWriter.finalize(entry.sessionId);
     // node-pty reports 0 for a process no signal ended, and sets the exit code
     // only on a normal exit, so a signal death reads as code 0 without this.

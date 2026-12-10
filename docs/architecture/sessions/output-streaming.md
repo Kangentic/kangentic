@@ -15,6 +15,8 @@ sources:
   - resource: src/devtools/main/scroll-latency-report.ts
   - resource: src/main/pty/buffer/headless-frame.ts
   - resource: src/main/pty/buffer/transcript-writer.ts
+  - resource: src/main/pty/host/transcript-worker/transcript-store.ts
+  - resource: src/main/pty/host/host-transcript-sink.ts
   - resource: src/main/pty/buffer/output-peek.ts
   - resource: src/main/pty/buffer/terminal-mode-reset.ts
   - resource: src/renderer/addons/fit-addon.ts
@@ -44,7 +46,15 @@ sources:
 
 PTY output is captured for two purposes: terminal display (via the scrollback buffer) and persistent transcript storage (via `TranscriptWriter`).
 
-`TranscriptWriter` (`src/main/pty/buffer/transcript-writer.ts`) runs in the pty host. It receives raw PTY data, strips ANSI escape sequences, and flushes every 30 seconds, early if a session's pending buffer exceeds 64KB. Each flush is one INSERT into `session_transcript_chunks` (1 to 2 ms) in the database of the session's own project, over the host's own connection (opened after main migrated the file, with its auto-checkpoint off, since the retrieval worker runs the checkpoints). The project id comes with the spawn, and the writer keeps it for its final flush after removal. A project whose database is not open drops the flush rather than writing it elsewhere. This provides a clean, searchable text transcript of the session without terminal formatting noise, kept whole after the session row is gone.
+`TranscriptWriter` (`src/main/pty/buffer/transcript-writer.ts`) runs in the pty host. It receives raw PTY data, strips ANSI escape sequences, and flushes every 30 seconds, early if a session's pending buffer exceeds 64KB. Each flush is posted to the host's transcript worker as one INSERT into `session_transcript_chunks` (1 to 2 ms) in the database of the session's own project. The project id comes with the spawn, and the writer keeps it for its final flush after removal. This provides a clean, searchable text transcript of the session without terminal formatting noise, kept whole after the session row is gone.
+
+The host's terminal thread only posts the chunk. A worker thread the host owns (`src/main/pty/host/transcript-worker/`) opens the databases and runs the INSERTs, because better-sqlite3 is synchronous: the first open of a project's database on the terminal thread held it for at least 15 s on one Windows computer, and every terminal froze (Sentry DESKTOP-43). Posting 64K characters to a thread took 0.09 ms at p50 for one-byte text and 0.14 ms for text with box drawing (600 posts each, at most 0.29 and 0.80 ms).
+
+- **The connection.** Opened after main migrated the file, with its auto-checkpoint off, since the retrieval worker runs the checkpoints. A database file that is gone (a deleted project) drops the chunk rather than creating the file again.
+- **A lock.** A statement waits 100 ms for another connection's lock. After that the chunk stays queued and is tried again a second later. Each project has its own queue, so a locked one holds no other's. A backlog is written 16 ms at a time, so the host's own thread, when it writes, never spends a long turn on one. A queue past 8 MB loses its oldest text.
+- **A quit.** The host exits once its PTYs have and every chunk is written, inside the same bound (`shutdown-wait.ts`). A chunk still locked out at that bound is lost.
+- **A project delete.** `closeProjectInPtyHost` is answered once the worker has closed its connection, and a later chunk for that project goes nowhere.
+- **The fallback.** A worker that dies starts again at the next chunk, without what it had queued. After three deaths, or when it cannot start, the terminal thread writes the chunks itself with the same 100 ms wait, reported as `transcript_worker_fallback`.
 
 Agents read it back through the `kangentic_get_transcript` MCP tool's `raw` format. Cross-agent handoff does not use it: the target agent is pointed at the source agent's own session file instead (see [Cross-agent handoff](../../integrations/agents/handoff.md)).
 
