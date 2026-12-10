@@ -137,6 +137,19 @@ describe('HMR store re-sync', () => {
     ).toHaveLength(0);
   });
 
+  // The content area stays empty until the launch check has run, and only App's mount runs
+  // it. An updater store that arrives with `launchChecked` false in a running session (a new
+  // instance, or a pinned one given the key by a refresh) blanks the board until a reload.
+  // The handler only runs under a Vite dev server, so this reads App.tsx's text.
+  it('App.tsx finishes the launch check in the re-sync, so a refreshed updater store never blanks the board', () => {
+    const appSource = fs.readFileSync(APP_TSX, 'utf-8');
+    const handlerStart = appSource.indexOf("import.meta.hot.on('vite:afterUpdate'");
+    expect(handlerStart, 'Could not find vite:afterUpdate HMR handler in App.tsx').toBeGreaterThanOrEqual(0);
+    const scheduleStart = appSource.indexOf('hmrResyncScheduler.schedule(', handlerStart);
+    expect(scheduleStart).toBeGreaterThan(handlerStart);
+    expect(appSource.slice(scheduleStart)).toContain('useUpdaterStore.getState().finishLaunchCheck(');
+  });
+
   // The hold is load-bearing: Vite applies updates one at a time and a single update
   // took up to 1.4 s, so without a vite:beforeUpdate listener holding the pending ask,
   // the 500 ms quiet timer fires mid-burst and the app re-syncs twice per burst
