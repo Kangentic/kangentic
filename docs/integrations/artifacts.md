@@ -15,7 +15,6 @@ sources:
   - resource: src/renderer/components/StackChevron.tsx
   - resource: src/renderer/components/LinkListMenu.tsx
   - resource: src/renderer/components/board/task-card-view.tsx
-  - resource: src/renderer/components/artifacts/ArtifactsMenu.tsx
   - resource: src/renderer/components/artifacts/ArtifactsField.tsx
   - resource: src/renderer/components/artifacts/artifact-draft.ts
   - resource: src/renderer/components/artifacts/useArtifactAccountNames.ts
@@ -225,7 +224,7 @@ nameless rows borrowed the project's name for their link.
 |---|---|---|
 | Board card | The Wallpaper mark and the name; a click opens the task's window on the Artifacts view | One stacked pill with the Wallpaper mark and the first artifact's name, then a chevron; a click opens the Artifacts view |
 | Task window header | The Artifacts button opens the Artifacts view, a card per link and per saved page or canvas; a link card opens its link there as its Original, and Ctrl+click opens the default browser | The same |
-| Completed task strip | The count; a click opens it | The count; a click opens the menu |
+| Completed task strip | The count; a click opens the Artifacts view, on the artifact when it is a local one | The count; a click opens the Artifacts view |
 | Task window actions menu | Show artifacts opens the Artifacts view | The same |
 
 A board card's link row has one order on every card: issue, artifacts, PR, so it reads as the why,
@@ -255,9 +254,8 @@ count when there are several. The issue pill marks a stack the same way, and its
 draws no row.
 
 Compact card density hides the chip, as it hides the PR pill. A task with no artifacts shows
-nothing in any of these places. The completed strip's menu lists the linked artifacts in the order
-added. It portals to the body, so Escape closes the menu and not the window behind it. A menu row is
-the tool's mark and the name; the tool's name is in the row's tip, not on the row.
+nothing in any of these places. The completed strip counts what the Artifacts view's overview shows
+(`taskArtifactCount`), local pages and canvases and links together.
 
 ### Links from two accounts
 
@@ -275,7 +273,7 @@ one account can open each copy (task #1248). When a task's links carry two or mo
 The name comes from the accounts store (`artifactAccountNameFor`), and for an account removed since,
 from `AgentAccountsList.removedNames` ([accounts](accounts.md)). An id neither knows shows no line.
 A link with no account (added by hand, detected, published before this) shows no line and does not
-count toward two. The board card's pill, the completed strip's menu, the Artifacts view and the edit form
+count toward two. The board card's pill, the Artifacts view and the edit form
 all list through `useArtifactAccountNames`, so they agree.
 
 The edit form shows every row on two lines: the name over a line with the account and time, when

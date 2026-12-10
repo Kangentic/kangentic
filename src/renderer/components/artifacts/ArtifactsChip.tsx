@@ -1,8 +1,7 @@
-import { useCallback, useMemo, useRef, useState, type MouseEvent } from 'react';
-import { Shapes, Wallpaper } from 'lucide-react';
+import { useMemo, type MouseEvent } from 'react';
+import { Wallpaper } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
 import { plural } from '@lingui/core/macro';
-import { useLinkOpener } from '../../hooks/useLinkOpener';
 import { Pill } from '../Pill';
 import { StackChevron } from '../StackChevron';
 import { Tooltip } from '../Tooltip';
@@ -10,80 +9,45 @@ import { CARD_REST_CLASS, CARD_SLOT_CLASS, METRIC_CLASS } from '../link-pill-cla
 import { listArtifacts } from '../../../shared/artifacts/task-artifacts';
 import { pairLinksWithCopies } from '../../../shared/artifacts/local-artifacts';
 import type { Task } from '../../../shared/types';
-import { ArtifactsMenu } from './ArtifactsMenu';
 import { openArtifactsView } from './artifacts-focus';
 import { useArtifactAccountNames } from './useArtifactAccountNames';
 
+/** A task's own local artifacts: a copy a link's first open made counts as that link, as the overview draws it (#1370 [20]). */
+function ownLocalArtifacts(task: Pick<Task, 'artifacts' | 'local_artifacts'>) {
+  return pairLinksWithCopies((task.artifacts ?? []).map((artifact) => artifact.url), task.local_artifacts ?? [], (summary) => summary.originalUrl).ownCards;
+}
+
+/** How many artifacts the Artifacts view's overview shows for a task. */
+export function taskArtifactCount(task: Pick<Task, 'artifacts' | 'local_artifacts'>): number {
+  return ownLocalArtifacts(task).length + (task.artifacts ?? []).length;
+}
+
 interface ArtifactsChipProps {
-  task: Pick<Task, 'id' | 'artifacts'>;
-  /** Opens the task's edit form at Artifacts, from the menu's last row. Absent where the task cannot be edited. */
-  onEdit?: () => void;
+  task: Pick<Task, 'id' | 'artifacts' | 'local_artifacts'>;
   testId: string;
 }
 
 /**
- * A completed task's artifact links, as the count in its strip (#1056).
- * Nothing for a task with none.
- *
- * One artifact: the control opens it, and its tip names it, says where it goes
- * and what each click does. Several: the control opens the menu, which lists
- * them. A click and Ctrl or Cmd click open the two browsers the same way a PR
- * pill and a terminal link do (`useLinkOpener`).
+ * A completed task's artifacts, as the count in its strip (#1056). Nothing for
+ * a task with none. A click opens the Artifacts view, as the card's chip does
+ * (#1370).
  */
-export function ArtifactsChip({ task, onEdit, testId }: ArtifactsChipProps) {
+export function ArtifactsChip({ task, testId }: ArtifactsChipProps) {
   const { t } = useLingui();
-  const accountNameOf = useArtifactAccountNames(task.artifacts);
-  const items = useMemo(() => listArtifacts(task.artifacts ?? [], accountNameOf), [task.artifacts, accountNameOf]);
-  const opener = useLinkOpener(task.id);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const anchorRef = useRef<HTMLSpanElement>(null);
-  const closeMenu = useCallback(() => setMenuOpen(false), []);
-  const count = items.length;
-  const countLabel = t`${plural(count, { one: '# artifact', other: '# artifacts' })}`;
-
+  const count = taskArtifactCount(task);
   if (count === 0) return null;
-
-  const only = count === 1 ? items[0] : null;
-
   const handleClick = (event: MouseEvent<HTMLElement>) => {
     event.stopPropagation();
-    if (only) opener.open(only.artifact.url, event);
-    else setMenuOpen((open) => !open);
+    const ownLocal = ownLocalArtifacts(task);
+    openArtifactsView(task.id, count === 1 ? ownLocal[0]?.id ?? null : null);
   };
-
   return (
-    <span ref={anchorRef} className="relative inline-flex">
-      <Tooltip
-        label={only ? `${only.name}, ${only.tool}` : countLabel}
-        destination={only?.artifact.url}
-        rows={only ? opener.rows : undefined}
-        enabled={!menuOpen}
-      >
-        <button
-          type="button"
-          onClick={handleClick}
-          aria-expanded={only ? undefined : menuOpen}
-          aria-label={only ? t`Open artifact` : t`Artifacts`}
-          className={METRIC_CLASS}
-          data-testid={testId}
-        >
-          {/* Shapes, not the Artifacts view's Wallpaper: this chip opens published artifacts by their link, not the view. */}
-          <Shapes size={14} aria-hidden="true" />
-          {count}
-        </button>
-      </Tooltip>
-      {only ? null : (
-        <ArtifactsMenu
-          open={menuOpen}
-          onClose={closeMenu}
-          anchorRef={anchorRef}
-          items={items}
-          opener={opener}
-          onEdit={onEdit}
-          testId={`${testId}-menu`}
-        />
-      )}
-    </span>
+    <Tooltip label={t`Show artifacts`}>
+      <button type="button" onClick={handleClick} aria-label={t`Artifacts`} className={METRIC_CLASS} data-testid={testId}>
+        <Wallpaper size={14} aria-hidden="true" />
+        {count}
+      </button>
+    </Tooltip>
   );
 }
 
@@ -107,8 +71,7 @@ export function ArtifactsCardChip({ task, testId }: ArtifactsCardChipProps) {
   const { t } = useLingui();
   const accountNameOf = useArtifactAccountNames(task.artifacts);
   const linkItems = useMemo(() => listArtifacts(task.artifacts ?? [], accountNameOf), [task.artifacts, accountNameOf]);
-  // A copy a link's first open made counts as that link, as the overview draws it (#1370 [20]).
-  const ownLocal = pairLinksWithCopies((task.artifacts ?? []).map((artifact) => artifact.url), task.local_artifacts ?? [], (summary) => summary.originalUrl).ownCards;
+  const ownLocal = ownLocalArtifacts(task);
   const localNames = ownLocal.map((artifact) => artifact.name);
   // A link reads by the name the overview gives it ("My File" for a Figma URL), never its raw URL.
   const linkNames = linkItems.map((item) => item.name);

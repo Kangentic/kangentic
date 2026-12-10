@@ -110,6 +110,52 @@ async function openTaskWindow(withArtifacts: boolean | Record<string, unknown>, 
   return page;
 }
 
+interface ViewerStub { setLiveCalls: number; shows: number; resets: number; glides: string[] }
+type ViewerStubWindow = Window & { __viewerStub: ViewerStub; __pushViewerEvent: (event: unknown) => void; __mockArtifactPick: unknown };
+
+/** The mock has no viewer page: stand in for its commands, its event queue, and where its marks are. */
+async function stubViewer(page: Page): Promise<void> {
+  await page.getByTestId('artifact-viewer-webview').waitFor({ state: 'attached' });
+  await page.evaluate(() => {
+    const element = document.querySelector('[data-testid="artifact-viewer-webview"]') as HTMLElement & { executeJavaScript: (code: string) => Promise<unknown>; getWebContentsId: () => number };
+    const state = { queued: [] as unknown[], waiter: null as ((events: unknown[]) => void) | null, setLiveCalls: 0, shows: 0, resets: 0, glides: [] as string[], marks: [] as { number: number; pending?: boolean }[] };
+    const host = window as unknown as { __viewerStub: typeof state; __pushViewerEvent: (event: unknown) => void };
+    host.__viewerStub = state;
+    host.__pushViewerEvent = (event) => {
+      if (state.waiter) {
+        const waiter = state.waiter;
+        state.waiter = null;
+        waiter([event]);
+      } else state.queued.push(event);
+    };
+    element.getWebContentsId = () => 11;
+    element.executeJavaScript = (code) => {
+      if (code.includes('.show(')) {
+        state.shows += 1;
+        return Promise.resolve({ ok: true });
+      }
+      if (code.includes('.setLive(null)')) state.setLiveCalls += 1;
+      if (code.includes('.reset()')) state.resets += 1;
+      if (code.includes('.glideTo(')) state.glides.push(code);
+      const marks = /\.setMarks\((.*)\)$/s.exec(code);
+      if (marks) state.marks = JSON.parse(marks[1]) as typeof state.marks;
+      if (code.includes('.markPlaces()')) {
+        return Promise.resolve({
+          width: element.clientWidth,
+          height: element.clientHeight,
+          marks: state.marks.map((mark) => ({ number: mark.number, pending: mark.pending === true, x: 200, y: 100 + mark.number * 60, width: 80, height: 30 })),
+        });
+      }
+      if (!code.includes('.next()')) return Promise.resolve(undefined);
+      return new Promise((resolve) => {
+        if (state.queued.length > 0) resolve(state.queued.splice(0));
+        else state.waiter = resolve;
+      });
+    };
+    element.dispatchEvent(new Event('dom-ready'));
+  });
+}
+
 test.afterEach(async () => {
   while (browsers.length > 0) await browsers.pop()?.close();
 });
@@ -238,33 +284,7 @@ test.describe('Artifacts view', () => {
     await page.getByTestId('artifacts-view-card').first().click();
     await page.getByTestId('artifact-viewer-webview').waitFor({ state: 'attached' });
 
-    // The mock has no viewer page: stand in for its show, its event queue and setLive.
-    await page.evaluate(() => {
-      const element = document.querySelector('[data-testid="artifact-viewer-webview"]') as HTMLElement & { executeJavaScript: (code: string) => Promise<unknown> };
-      const state = { queued: [] as unknown[], waiter: null as ((events: unknown[]) => void) | null, setLiveCalls: 0, shows: 0 };
-      const host = window as unknown as { __viewerStub: typeof state; __pushViewerEvent: (event: unknown) => void };
-      host.__viewerStub = state;
-      host.__pushViewerEvent = (event) => {
-        if (state.waiter) {
-          const waiter = state.waiter;
-          state.waiter = null;
-          waiter([event]);
-        } else state.queued.push(event);
-      };
-      element.executeJavaScript = (code) => {
-        if (code.includes('.show(')) {
-          state.shows += 1;
-          return Promise.resolve({ ok: true });
-        }
-        if (code.includes('.setLive(null)')) state.setLiveCalls += 1;
-        if (!code.includes('.next()')) return Promise.resolve(undefined);
-        return new Promise((resolve) => {
-          if (state.queued.length > 0) resolve(state.queued.splice(0));
-          else state.waiter = resolve;
-        });
-      };
-      element.dispatchEvent(new Event('dom-ready'));
-    });
+    await stubViewer(page);
 
     const overlay = page.getByTestId('artifact-live-link');
     const goLive = async () => {
@@ -428,7 +448,7 @@ test.describe('Artifacts view', () => {
     });
   });
 
-  test('notes: Enter adds one, a row removes one, the draft outlives a trip to the overview, and Ctrl+Enter sends all', async () => {
+  test('notes: a mark opens a field beside it, Enter adds the note, Escape drops only the mark, and Enter in the message field sends all', async () => {
     test.setTimeout(45_000);
     const page = await openTaskWindow(true);
     await page.getByTestId('artifacts-view-toggle').click();
@@ -437,7 +457,19 @@ test.describe('Artifacts view', () => {
 
     const field = page.getByTestId('artifact-notes-input');
     const notes = page.getByTestId('artifact-note');
+    const markField = page.getByTestId('artifact-mark-note-input');
+    const taskWindow = page.getByTestId('task-detail-dialog');
     await expect(field).toHaveAttribute('placeholder', 'Message the agent about Pricing page');
+
+    const push = (event: unknown) => page.evaluate((pushed) => (window as unknown as ViewerStubWindow).__pushViewerEvent(pushed), event);
+    /** A click on a still board, which main answers with the element under it. */
+    const pick = async (selector: string) => {
+      await page.evaluate((picked) => {
+        (window as unknown as ViewerStubWindow).__mockArtifactPick = { selector: picked, text: picked, rect: { x: 10, y: 10, width: 80, height: 20 } };
+      }, selector);
+      await push({ type: 'pick', board: 0, boardTitle: 'Pricing', x: 20, y: 20, frameUrl: 'about:blank' });
+      await expect(markField).toBeFocused();
+    };
 
     await test.step('with a Design agent set, the field names the agent the notes go to', async () => {
       const setDesignAgent = (agent: string | null) => page.evaluate((designAgentId) => {
@@ -450,25 +482,55 @@ test.describe('Artifacts view', () => {
       await expect(field).toHaveAttribute('placeholder', 'Message the agent about Pricing page');
     });
 
-    await test.step('Enter turns the typed text into the next numbered note', async () => {
-      await field.fill('Make the header blue');
-      await field.press('Enter');
-      await field.fill('Drop the third plan');
-      await field.press('Enter');
-      await expect(field).toHaveValue('');
+    await stubViewer(page);
+
+    await test.step('a click on a board opens a field at the mark, and Enter adds what was typed as the next note', async () => {
+      await pick('h1');
       // Blank text is no note.
-      await field.fill('   ');
-      await field.press('Enter');
+      await markField.press('Enter');
+      await expect(notes).toHaveCount(0);
+      await markField.fill('Make the header blue');
+      await markField.press('Enter');
+      await expect(markField).toHaveCount(0);
+      await pick('.plan-3');
+      await markField.fill('Drop the third plan');
+      await markField.press('Enter');
       await expect(notes).toHaveCount(2);
       await expect(notes.nth(0)).toContainText('Make the header blue');
       await expect(notes.nth(1)).toContainText('Drop the third plan');
-      await field.fill('');
+      await expect(field).toHaveAttribute('placeholder', 'Add a message, or just send the notes');
     });
 
-    await test.step('a row removes its note, and the others renumber', async () => {
+    await test.step('Escape drops only the mark being written: the notes and the task window stay', async () => {
+      await pick('footer');
+      await markField.fill('Never mind');
+      await markField.press('Escape');
+      await expect(markField).toHaveCount(0);
+      await expect(notes).toHaveCount(2);
+      await expect(taskWindow).toBeVisible();
+    });
+
+    await test.step('a click on a mark opens its note to rewrite, and a row moves the canvas to its mark', async () => {
+      await push({ type: 'mark', number: 2 });
+      await expect(markField).toHaveValue('Drop the third plan');
+      await markField.fill('Drop the fourth plan');
+      await markField.press('Enter');
+      await expect(notes.nth(1)).toContainText('Drop the fourth plan');
+      await notes.nth(1).getByTestId('artifact-note-glide').click();
+      await expect.poll(() => page.evaluate(() => (window as unknown as ViewerStubWindow).__viewerStub.glides.length)).toBe(1);
+    });
+
+    await test.step('a row removes its note', async () => {
       await notes.nth(0).getByTestId('artifact-note-remove').click();
       await expect(notes).toHaveCount(1);
-      await expect(notes.nth(0)).toContainText('Drop the third plan');
+      await expect(notes.nth(0)).toContainText('Drop the fourth plan');
+    });
+
+    await test.step('the zoom shows where the canvas is, and Reset puts it back', async () => {
+      await push({ type: 'view', x: 0, y: 0, zoom: 1.4 });
+      await expect(page.getByTestId('artifact-zoom-percent')).toHaveText('140%');
+      await page.getByTestId('artifact-zoom-reset').click();
+      await expect.poll(() => page.evaluate(() => (window as unknown as ViewerStubWindow).__viewerStub.resets)).toBe(1);
     });
 
     await test.step('the draft is still there after the overview and back', async () => {
@@ -478,9 +540,9 @@ test.describe('Artifacts view', () => {
       await expect(notes).toHaveCount(1);
     });
 
-    await test.step('Ctrl+Enter sends every note with the typed text as the last, then clears', async () => {
+    await test.step('Enter in the message field sends every note with the message as the last, then clears', async () => {
       await field.fill('Say the total on the button');
-      await field.press('Control+Enter');
+      await field.press('Enter');
       await expect(notes).toHaveCount(0);
       await expect(field).toHaveValue('');
       const sends = await page.evaluate(() => (window as unknown as { __mockArtifactSends?: Array<{ taskId: string; input: { kind: string; artifactId: string; version: unknown; notes: Array<{ number: number; text: string }> } }> }).__mockArtifactSends ?? []);
@@ -490,12 +552,41 @@ test.describe('Artifacts view', () => {
       expect(sends[0].input.artifactId).toBe('art-pricing');
       expect(sends[0].input.version).toBe(3);
       expect(sends[0].input.notes.map((note) => [note.number, note.text])).toEqual([
-        [1, 'Drop the third plan'],
+        [1, 'Drop the fourth plan'],
         [2, 'Say the total on the button'],
       ]);
       // No agent runs in the mock, so main holds it, and only that is reported.
       await expect(page.getByText('Held for the next agent')).toBeVisible();
     });
+  });
+
+  test('the overview: a card shows its picture, its version and its age, New canvas opens a blank one, and a pasted link comes in', async () => {
+    test.setTimeout(30_000);
+    const page = await openTaskWindow(true, `window.__mockArtifactStills = { 'art-pricing': 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7' };`);
+    await page.getByTestId('artifacts-view-toggle').click();
+    const cards = page.getByTestId('artifacts-view-card');
+    await expect(cards).toHaveCount(1);
+    await expect(cards.first().getByTestId('artifact-card-still')).toBeVisible();
+    await expect(cards.first().getByTestId('artifact-card-kind')).toHaveText('v3');
+    await expect(cards.first().getByTestId('artifact-card-age')).toContainText('Updated');
+
+    await page.getByTestId('artifacts-view-new-canvas').click();
+    await expect(page.getByTestId('artifact-pill')).toContainText('Untitled canvas');
+    await expect(page.getByTestId('artifact-version-chip')).toHaveText('v1');
+    await page.getByTestId('artifacts-view-back').click();
+    await expect(cards).toHaveCount(2);
+
+    const paste = (text: string) => page.evaluate((pasted) => {
+      const transfer = new DataTransfer();
+      transfer.setData('text/plain', pasted);
+      document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true }));
+    }, text);
+    // Text that is no link brings nothing in.
+    await paste('just some words');
+    await paste('https://example.com/pricing');
+    await expect(page.getByTestId('artifact-pill')).toContainText('example.com');
+    await page.getByTestId('artifacts-view-back').click();
+    await expect(cards).toHaveCount(3);
   });
 
   test('the Design agent drawer: its mark on the handle, a slide open, a drag that every task remembers, gone with the agent', async () => {

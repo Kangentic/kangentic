@@ -238,6 +238,8 @@ test.describe('Canvas viewer page', () => {
     await openViewer(page);
     const firstBoard = await boardFrame(page, 0);
     const secondBoard = await boardFrame(page, 1);
+    // Without the canvas's own `view`, which settles on its own time.
+    const gestures = async () => (await takeEvents(page)).filter((event) => event.type !== 'view');
     await takeEvents(page);
 
     await test.step('the back button over the canvas goes back; the right button does not', async () => {
@@ -246,7 +248,7 @@ test.describe('Canvas viewer page', () => {
         target.dispatchEvent(new MouseEvent('mouseup', { button: 2, bubbles: true }));
         target.dispatchEvent(new MouseEvent('mouseup', { button, bubbles: true }));
       }, MOUSE_BACK_BUTTON);
-      await expect.poll(() => takeEvents(page)).toEqual([{ type: 'back' }]);
+      await expect.poll(gestures).toEqual([{ type: 'back' }]);
     });
 
     await test.step('only the live board\'s back gesture counts', async () => {
@@ -255,7 +257,7 @@ test.describe('Canvas viewer page', () => {
       // The still board's message arrives first; the live board's later one proves it was read.
       await postFromFrame(secondBoard, { kngGesture: { kind: 'back' } });
       await postFromFrame(firstBoard, { kngGesture: { kind: 'back' } });
-      await expect.poll(() => takeEvents(page)).toEqual([{ type: 'back' }]);
+      await expect.poll(gestures).toEqual([{ type: 'back' }]);
     });
   });
 
