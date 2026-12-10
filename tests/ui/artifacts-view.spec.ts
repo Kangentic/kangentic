@@ -169,7 +169,7 @@ test.afterEach(async () => {
 });
 
 test.describe('Artifacts view', () => {
-  test('a task with no artifacts shows the empty view, and Terminal puts it beside the terminal', async () => {
+  test('a task with no artifacts shows the empty view over the window body', async () => {
     test.setTimeout(30_000);
     const page = await openTaskWindow(false);
     const toggle = page.getByTestId('artifacts-view-toggle');
@@ -177,13 +177,6 @@ test.describe('Artifacts view', () => {
     await expect(page.getByTestId('artifacts-view-empty')).toBeVisible();
     await expect(page.getByTestId('artifacts-view')).toHaveAttribute('data-layout', 'full');
     await expect(page.getByTestId('task-detail-body-slot')).toHaveAttribute('inert', '');
-
-    // Split keeps the view and hands the terminal back beside it; Full view covers it again.
-    await page.getByTestId('artifacts-view-terminal').click();
-    await expect(page.getByTestId('artifacts-view')).toHaveAttribute('data-layout', 'split');
-    await expect(page.getByTestId('task-detail-body-slot')).not.toHaveAttribute('inert', '');
-    await page.getByTestId('artifacts-view-full').click();
-    await expect(page.getByTestId('artifacts-view')).toHaveAttribute('data-layout', 'full');
 
     await test.step('a file sent to a host shows what has crossed, and Cancel keeps nothing and says nothing', async () => {
       await page.evaluate(() => {
@@ -902,11 +895,10 @@ test.describe('Artifacts view', () => {
     const title = form.locator('input').first();
     await title.fill('Unstarted task, renamed');
 
-    await test.step('the button opens the view over the form, with no Terminal to split beside', async () => {
+    await test.step('the button opens the view over the form', async () => {
       await toggle.click();
       await expect(page.getByTestId('artifacts-view-empty')).toBeVisible();
       await expect(view).toHaveAttribute('data-layout', 'full');
-      await expect(page.getByTestId('artifacts-view-terminal')).toHaveCount(0);
       await expect(form).toHaveAttribute('inert', '');
     });
 

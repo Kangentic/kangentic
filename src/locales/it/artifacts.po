@@ -193,10 +193,6 @@ msgstr ""
 msgid "Edit"
 msgstr "Modifica"
 
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
-msgid "Full view"
-msgstr ""
-
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 msgid "Got it"
 msgstr ""
@@ -340,7 +336,6 @@ msgstr ""
 msgid "Rename artifact"
 msgstr "Rinomina artefatto"
 
-#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 #, fuzzy
 msgid "Reset"
@@ -382,10 +377,6 @@ msgstr ""
 msgid "Talk to the agent"
 msgstr ""
 
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
-msgid "Terminal"
-msgstr "Terminale"
-
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 msgid "Terminal one click away"
 msgstr ""
@@ -399,16 +390,16 @@ msgstr ""
 msgid "That is not a link. Paste one that starts with http or https."
 msgstr "Questo non è un link. Incollane uno che inizi con http o https."
 
+#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
+msgid "The agent's bar slides it up."
+msgstr ""
+
 #: src/renderer/components/artifacts/view/ArtifactsView.tsx
 msgid "The agent's turn ended without saving a version."
 msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 msgid "The Artifacts view"
-msgstr ""
-
-#: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
-msgid "The corner button puts it beside you."
 msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx

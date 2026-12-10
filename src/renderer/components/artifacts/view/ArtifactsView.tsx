@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Expand, Grid2x2, PencilSparkles, SquareTerminal } from 'lucide-react';
+import { Grid2x2, PencilSparkles } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useKeybinding } from '../../../hooks/useKeybinding';
 import { useSessionStore } from '../../../stores/session-store';
@@ -34,8 +34,8 @@ import { openInDefaultBrowser } from './open-in-default-browser';
 import { ArtifactsIntroCard } from './ArtifactsIntroCard';
 import { reportRendererFailure } from '../../../utils/renderer-failure';
 
-/** How the view sits: over the window body, beside the terminal, or in a window of its own. */
-export type ArtifactsViewLayout = 'full' | 'split' | 'window';
+/** How the view sits: over the window body, or in a window of its own. */
+export type ArtifactsViewLayout = 'full' | 'window';
 
 interface ArtifactsViewProps {
   task: Task;
@@ -46,8 +46,6 @@ interface ArtifactsViewProps {
   /** The window takes the keyboard's shortcuts: it is the focused one, with nothing over it. */
   ownsKeys: boolean;
   layout: ArtifactsViewLayout;
-  /** Full and Split switch with the corner button. Absent in a window of its own, and over the edit form. */
-  onLayoutChange?: (layout: 'full' | 'split') => void;
 }
 
 /** A control floating over the canvas. */
@@ -133,10 +131,9 @@ function useBuildingEnd(projectId: string, taskId: string) {
 /**
  * A task's artifacts (#1370): the overview of every local page and canvas and
  * every linked artifact, or one local artifact in the canvas viewer with its
- * version menu. Over the window body (Full), beside the terminal (Split), or in
- * a window of its own.
+ * version menu. Over the window body, or in a window of its own.
  */
-export function ArtifactsView({ task, projectId, showing, ownsKeys, layout, onLayoutChange }: ArtifactsViewProps) {
+export function ArtifactsView({ task, projectId, showing, ownsKeys, layout }: ArtifactsViewProps) {
   const key = localArtifactsKey(projectId, task.id);
   const entry = useLocalArtifactsStore((state) => state.byKey[key]);
   const detached = layout === 'window';
@@ -177,27 +174,7 @@ export function ArtifactsView({ task, projectId, showing, ownsKeys, layout, onLa
     if (added) select(added.id);
   }, [artifacts, select, selectedId]);
 
-  const corner = detached ? null : (
-    <>
-      {onLayoutChange && (
-        <>
-          {layout === 'full' ? (
-            <button type="button" onClick={() => onLayoutChange('split')} className={HEADER_BUTTON_CLASS} data-testid="artifacts-view-terminal">
-              <SquareTerminal size={14} aria-hidden="true" />
-              <Trans>Terminal</Trans>
-            </button>
-          ) : (
-            <button type="button" onClick={() => onLayoutChange('full')} className={HEADER_BUTTON_CLASS} data-testid="artifacts-view-full">
-              <Expand size={14} aria-hidden="true" />
-              <Trans>Full view</Trans>
-            </button>
-          )}
-          <PillDivider />
-        </>
-      )}
-      <PopOutButton kind="artifacts" params={{ taskId: task.id, projectId }} />
-    </>
-  );
+  const corner = detached ? null : <PopOutButton kind="artifacts" params={{ taskId: task.id, projectId }} />;
 
   const rootClass = layout === 'full'
     ? 'absolute inset-0 z-10 flex flex-col bg-surface'

@@ -295,13 +295,7 @@ export function TaskDetailWindow({
   // In a window of its own the view is not also mounted here (pop-out-surface-registry.md).
   // The open flag survives, so the view comes back here when that window closes.
   const artifactsPopOut = usePopOut('artifacts', { taskId: task.id, projectId: artifactsProjectId ?? '' });
-  const artifactsSplit = useSessionStore((state) => state.artifactsSplitTasks.has(task.id));
-  const setArtifactsViewMode = useSessionStore((state) => state.setArtifactsViewMode);
   const artifactsShown = artifactsOpen && !(isEditing && formOverArtifacts) && artifactsProjectId !== null && !artifactsPopOut.isOpen;
-  // The form has no terminal to split beside, so there the view always covers.
-  const artifactsCovering = artifactsShown && (!artifactsSplit || isEditing);
-  // Split: the view sits beside the body, and the terminal stays live and typed into.
-  const artifactsBeside = artifactsShown && !artifactsCovering;
   const handleCloseBrowser = useCallback(() => {
     void closeBrowserForTask(task.id, browserProjectId);
   }, [task.id, browserProjectId]);
@@ -920,7 +914,7 @@ export function TaskDetailWindow({
   // New Task opened with Mod+N over the form, or a confirm, takes the key.
   const saveShortcutEnabled = windowOwnsKeys
     && isEditing
-    && !artifactsCovering
+    && !artifactsShown
     && !confirmDiscard
     && !actions.confirmDelete
     && !actions.confirmSendToBacklog
@@ -1151,7 +1145,7 @@ export function TaskDetailWindow({
             sibling AFTER the body: nothing above a retained Browser pane changes
             shape (retained-pane-never-remounts.md). */}
         <div className="flex-1 min-h-0 flex overflow-hidden">
-        <div className={`flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden${bodyConcealed || artifactsCovering ? ' relative' : ''}`}>
+        <div className={`flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden${bodyConcealed || artifactsShown ? ' relative' : ''}`}>
           {/* The body, then the edit form: two fixed children, so the body keeps
               its place whether or not the form is up and a live pane inside it
               never remounts. Its wrapper is `contents` while the body shows, so
@@ -1167,7 +1161,7 @@ export function TaskDetailWindow({
               data-testid="task-detail-body-slot"
               // Under the Artifacts view the body keeps its place, inert, so the
               // terminal it took down cannot take a keystroke meant for the view.
-              {...(artifactsCovering && !bodyConcealed ? { inert: true, 'aria-hidden': true } : {})}
+              {...(artifactsShown && !bodyConcealed ? { inert: true, 'aria-hidden': true } : {})}
             >
               <TaskDetailBody
                 task={task}
@@ -1201,7 +1195,7 @@ export function TaskDetailWindow({
                 retainedProjectId={retainedProjectId}
                 // The terminal comes down under the form, and under the
                 // Artifacts view, as it does in a dormant window: nobody can see it.
-                dormant={dormant || bodyConcealed || artifactsCovering}
+                dormant={dormant || bodyConcealed || artifactsShown}
                 parked={parked === true}
                 concealed={bodyConcealed}
                 linkBrowser={linkBrowser}
@@ -1214,7 +1208,7 @@ export function TaskDetailWindow({
                 className="px-4 py-4 flex-1 flex flex-col min-h-0 overflow-y-auto"
                 data-testid="task-detail-edit-scroll"
                 // Under the Artifacts view the form keeps what was typed, inert.
-                inert={artifactsCovering || undefined}
+                inert={artifactsShown || undefined}
               >
                 <TaskDetailEditForm
                   task={task}
@@ -1251,7 +1245,7 @@ export function TaskDetailWindow({
                   isInTodo={isInTodo}
                 />
               </div>
-              <div className="px-4 py-3 border-t border-edge flex-shrink-0" inert={artifactsCovering || undefined}>
+              <div className="px-4 py-3 border-t border-edge flex-shrink-0" inert={artifactsShown || undefined}>
                 <DialogFooterActions
                   onCancel={actions.handleCancel}
                   // A wrapper rather than handleSave itself, so the click event
@@ -1278,30 +1272,16 @@ export function TaskDetailWindow({
           {/* The Artifacts view (#1370), the body column's third fixed child,
               AFTER the body and the form: it covers them rather than replacing
               them, so nothing above a retained Browser pane changes shape. */}
-          {artifactsCovering && artifactsProjectId && (
+          {artifactsShown && artifactsProjectId && (
             <ArtifactsView
               task={task}
               projectId={artifactsProjectId}
               showing={!dormant}
               ownsKeys={windowOwnsKeys}
               layout="full"
-              onLayoutChange={isEditing ? undefined : (layout) => setArtifactsViewMode(task.id, layout)}
             />
           )}
         </div>
-        {/* Split: AFTER the body column, so nothing above a retained pane moves. */}
-        {artifactsBeside && artifactsProjectId && (
-          <div className="flex w-[55%] min-w-0 flex-shrink-0 border-l border-edge" data-testid="artifacts-split">
-            <ArtifactsView
-              task={task}
-              projectId={artifactsProjectId}
-              showing={!dormant}
-              ownsKeys={windowOwnsKeys}
-              layout="split"
-              onLayoutChange={(layout) => setArtifactsViewMode(task.id, layout)}
-            />
-          </div>
-        )}
         {workflowPanelOpen && canShowWorkflow && !dormant && (
           <TaskWorkflowPanel
             task={task}

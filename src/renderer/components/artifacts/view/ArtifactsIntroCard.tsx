@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react';
-import { ArrowRight, ArrowUp, Check, SquareTerminal } from 'lucide-react';
+import { ArrowRight, ArrowUp, Check, Scan } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { ArtifactSourceIcon } from './ArtifactCard';
 
@@ -30,18 +30,22 @@ function TextBar({ className }: { className: string }) {
   return <span className={`block h-[3px] rounded-full bg-fg-faint/60 ${className}`} />;
 }
 
-/** A task window, full of canvas or split beside its terminal. */
-function MiniWindow({ split }: { split: boolean }) {
+/** A task window: the canvas over the agent's bar, with its terminal slid up or away. */
+function MiniWindow({ terminal }: { terminal: boolean }) {
   return (
-    <div className="flex h-[46px] w-[70px] overflow-hidden rounded border border-edge-input bg-surface">
-      {split && (
-        <div className="flex w-[28px] flex-col gap-1 border-r border-edge-input bg-surface-raised p-1">
-          <TextBar className="w-[14px]" />
-          <TextBar className="w-[18px]" />
-          <TextBar className="w-[10px]" />
+    <div className="flex h-[52px] w-[78px] flex-col overflow-hidden rounded border border-edge-input bg-surface">
+      <div className="flex min-h-0 flex-1 items-center justify-center"><span className="h-[12px] w-[20px] rounded-sm bg-fg-tertiary" /></div>
+      <div className="flex h-[9px] flex-shrink-0 items-center gap-1 border-t border-edge-input bg-surface-raised px-1">
+        <span className="h-[4px] w-[4px] rounded-full bg-active" />
+        <TextBar className="w-[20px]" />
+      </div>
+      {terminal && (
+        <div className="flex h-[22px] flex-shrink-0 flex-col gap-1 border-t border-edge-input bg-surface-raised p-1">
+          <TextBar className="w-[34px]" />
+          <TextBar className="w-[48px]" />
+          <TextBar className="w-[24px]" />
         </div>
       )}
-      <div className="flex flex-1 items-center justify-center"><span className="h-[14px] w-[20px] rounded-sm bg-fg-tertiary" /></div>
     </div>
   );
 }
@@ -130,13 +134,12 @@ export function ArtifactsIntroCard({ onDismiss }: ArtifactsIntroCardProps) {
           />
           <FeatureTile
             title={<Trans>Terminal one click away</Trans>}
-            line={<Trans>The corner button puts it beside you.</Trans>}
+            line={<Trans>The agent's bar slides it up.</Trans>}
             picture={(
               <>
-                <MiniWindow split={false} />
-                <span className="flex h-6 w-6 items-center justify-center rounded border border-edge-input bg-surface-raised text-fg"><SquareTerminal size={13} /></span>
+                <MiniWindow terminal={false} />
                 <ArrowRight size={12} className="text-fg-muted" />
-                <MiniWindow split />
+                <MiniWindow terminal />
               </>
             )}
           />
@@ -144,10 +147,10 @@ export function ArtifactsIntroCard({ onDismiss }: ArtifactsIntroCardProps) {
             title={<Trans>Zoom and pan</Trans>}
             line={<Trans>Ctrl+wheel zooms. The wheel pans.</Trans>}
             picture={(
-              <span className="flex items-center gap-2 rounded-lg border border-edge bg-surface-raised px-3 py-1.5 text-xs text-fg-muted shadow">
-                {i18n.number(1.4, { style: 'percent' })}
-                <span className="h-4 w-px bg-edge" />
-                <span className="text-fg"><Trans>Reset</Trans></span>
+              <span className="flex h-8 items-center overflow-hidden rounded-lg border border-edge bg-surface-raised text-xs text-fg-tertiary shadow">
+                <span className="px-2 tabular-nums">{i18n.number(0.8, { style: 'percent' })}</span>
+                <span className="h-full w-px bg-edge" />
+                <span className="flex h-full items-center bg-surface-hover px-2.5 text-fg"><Scan size={13} /></span>
               </span>
             )}
           />

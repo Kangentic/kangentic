@@ -1,6 +1,6 @@
 import { type StateCreator } from 'zustand';
 import { useProjectStore } from '../project-store';
-import type { ArtifactsPlace, ArtifactsViewMode, ChangesFileGroup, ConversationTabRequest, GitDiffScope, Task, TaskDetailViewState } from '../../../shared/types';
+import type { ArtifactsPlace, ChangesFileGroup, ConversationTabRequest, GitDiffScope, Task, TaskDetailViewState } from '../../../shared/types';
 import type { SessionStore } from './types';
 import type { BrowserCrashKind } from '../../../shared/browser/browser-crash';
 import { sharedModuleState } from '../hmr-store-pin';
@@ -209,9 +209,6 @@ export interface TaskChangesPanelSlice {
   toggleArtifactsOpen: (taskId: string) => void;
   /** Show one artifact, or the overview with null. */
   setArtifactsSelected: (taskId: string, artifactId: string | null) => void;
-  /** Tasks whose Artifacts view sits beside the terminal (Split). Absent is Full. */
-  artifactsSplitTasks: Set<string>;
-  setArtifactsViewMode: (taskId: string, mode: ArtifactsViewMode) => void;
   /** Where the view last was in an artifact's canvas, per task. */
   artifactsPlace: Record<string, ArtifactsPlace>;
   setArtifactsPlace: (taskId: string, place: ArtifactsPlace) => void;
@@ -348,7 +345,6 @@ function buildDetailViewBlob(state: SessionStore, taskId: string): TaskDetailVie
   if (state.artifactsOpenTasks.has(taskId)) blob.artifactsOpen = true;
   const selectedArtifact = state.artifactsSelected[taskId];
   if (selectedArtifact) blob.artifactsSelected = selectedArtifact;
-  if (state.artifactsSplitTasks.has(taskId)) blob.artifactsViewMode = 'split';
   const artifactsPlace = state.artifactsPlace[taskId];
   if (artifactsPlace) blob.artifactsPlace = artifactsPlace;
   const artifactsNotes = state.artifactsNotes[taskId];
@@ -463,7 +459,6 @@ export const createTaskChangesPanelSlice: StateCreator<SessionStore, [], [], Tas
   dividerRatio: {},
   artifactsOpenTasks: new Set<string>(),
   artifactsSelected: {},
-  artifactsSplitTasks: new Set<string>(),
   artifactsPlace: {},
   artifactsNotes: {},
   browserOpenTasks: new Set<string>(),
@@ -515,16 +510,6 @@ export const createTaskChangesPanelSlice: StateCreator<SessionStore, [], [], Tas
     if (artifactId) artifactsSelected[taskId] = artifactId;
     else delete artifactsSelected[taskId];
     set({ artifactsSelected });
-    scheduleDetailViewSave(taskId, get);
-  },
-
-  setArtifactsViewMode: (taskId, mode) => {
-    const split = mode === 'split';
-    if (get().artifactsSplitTasks.has(taskId) === split) return;
-    const next = new Set(get().artifactsSplitTasks);
-    if (split) next.add(taskId);
-    else next.delete(taskId);
-    set({ artifactsSplitTasks: next });
     scheduleDetailViewSave(taskId, get);
   },
 
@@ -779,7 +764,6 @@ export const createTaskChangesPanelSlice: StateCreator<SessionStore, [], [], Tas
     const browserOpenTasks = new Set(get().browserOpenTasks);
     const artifactsOpenTasks = new Set(get().artifactsOpenTasks);
     const artifactsSelected = { ...get().artifactsSelected };
-    const artifactsSplitTasks = new Set(get().artifactsSplitTasks);
     const artifactsPlace = { ...get().artifactsPlace };
     const artifactsNotes = { ...get().artifactsNotes };
     const changesSelectedCommit = { ...get().changesSelectedCommit };
@@ -807,7 +791,6 @@ export const createTaskChangesPanelSlice: StateCreator<SessionStore, [], [], Tas
       if (blob.browserOpen) browserOpenTasks.add(task.id);
       if (blob.artifactsOpen) artifactsOpenTasks.add(task.id);
       if (blob.artifactsSelected) artifactsSelected[task.id] = blob.artifactsSelected;
-      if (blob.artifactsViewMode === 'split') artifactsSplitTasks.add(task.id);
       if (isArtifactsPlace(blob.artifactsPlace)) artifactsPlace[task.id] = blob.artifactsPlace;
       if (typeof blob.artifactsNotes === 'object' && blob.artifactsNotes !== null) {
         const restored: Record<string, ArtifactNotesDraft> = {};
@@ -835,7 +818,6 @@ export const createTaskChangesPanelSlice: StateCreator<SessionStore, [], [], Tas
       browserOpenTasks,
       artifactsOpenTasks,
       artifactsSelected,
-      artifactsSplitTasks,
       artifactsPlace,
       artifactsNotes,
       changesSelectedCommit,

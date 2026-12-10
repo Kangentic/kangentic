@@ -930,10 +930,9 @@ test.describe('Artifacts in the task window header', () => {
     await expect(links).toHaveCount(3);
     await expect(links.nth(0)).toHaveAttribute('data-artifact-url', FIGMA);
 
-    // Terminal hands the body back: the view stays beside it in split layout instead of covering it.
-    await page.getByTestId('artifacts-view-terminal').click();
-    await expect(page.getByTestId('artifacts-view')).toHaveAttribute('data-layout', 'split');
-    await expect(page.getByTestId('artifacts-view-full')).toBeVisible();
+    // The same control hands the body back.
+    await toggle.click();
+    await expect(page.getByTestId('artifacts-view')).toHaveCount(0);
     await expect(dialog(page)).toBeVisible();
   });
 });
