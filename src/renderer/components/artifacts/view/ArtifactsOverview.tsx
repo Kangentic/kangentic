@@ -83,7 +83,7 @@ function ImportProgress({ projectId, taskId, className = '' }: { projectId: stri
 
 /**
  * Every artifact of a task as a card with its picture (#1370 [23]), a New canvas
- * tile after them, and a drop or a paste anywhere to bring something in. With
+ * tile before them, and a drop or a paste anywhere to bring something in. With
  * no artifacts, the empty view [24].
  */
 export function ArtifactsOverview({ task, projectId, showing, artifacts, failed, onOpen }: ArtifactsOverviewProps) {
@@ -310,6 +310,16 @@ export function ArtifactsOverview({ task, projectId, showing, artifacts, failed,
       )}
       <ImportProgress projectId={projectId} taskId={task.id} className="mb-4 max-w-md" />
       <div className="grid grid-cols-[repeat(auto-fill,minmax(210px,262px))] gap-4">
+        <button
+          type="button"
+          onClick={() => void newCanvas()}
+          disabled={bringing}
+          className="flex min-h-[170px] flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-edge-input text-xs text-fg-muted transition-colors hover:border-accent/60 hover:text-fg disabled:opacity-60"
+          data-testid="artifacts-view-new-canvas"
+        >
+          {bringing ? <LoaderCircle size={18} className="animate-spin" aria-hidden="true" /> : <Plus size={18} aria-hidden="true" />}
+          <Trans>New canvas</Trans>
+        </button>
         {ownCards.map((artifact) => (
           <ArtifactCard
             key={artifact.id}
@@ -350,16 +360,6 @@ export function ArtifactsOverview({ task, projectId, showing, artifacts, failed,
             </Tooltip>
           );
         })}
-        <button
-          type="button"
-          onClick={() => void newCanvas()}
-          disabled={bringing}
-          className="flex min-h-[170px] flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-edge-input text-xs text-fg-muted transition-colors hover:border-accent/60 hover:text-fg disabled:opacity-60"
-          data-testid="artifacts-view-new-canvas"
-        >
-          {bringing ? <LoaderCircle size={18} className="animate-spin" aria-hidden="true" /> : <Plus size={18} aria-hidden="true" />}
-          <Trans>New canvas</Trans>
-        </button>
       </div>
     </div>
   );
