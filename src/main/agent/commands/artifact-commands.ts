@@ -127,6 +127,20 @@ function saveArtifactsOpen(tasks: TaskRepository, taskId: string, artifactId: st
   tasks.setDetailViewState(taskId, JSON.stringify(next));
 }
 
+/**
+ * The longest name a card takes. A name is the short title a person finds the artifact by,
+ * as claude.ai keeps a title apart from the page's heading, never the heading itself.
+ */
+export const MAX_CARD_NAME_LENGTH = 40;
+
+const CARD_NAME_WORDS = 'two to four words a person finds it by on the card, like "Card links review"';
+
+/** Why `name` is too long for a card, or null when it fits. */
+function longCardNameRefusal(name: string | null): string | null {
+  if (name === null || name.length <= MAX_CARD_NAME_LENGTH) return null;
+  return `"${name}" is too long for the card. Name it in ${CARD_NAME_WORDS}, ${MAX_CARD_NAME_LENGTH} characters at most. The page keeps its own heading.`;
+}
+
 export async function handleArtifactSave(params: Record<string, unknown>, context: CommandContext): Promise<CommandResponse> {
   const sourcePath = typeof params.path === 'string' ? params.path.trim() : '';
   if (sourcePath === '') return { success: false, error: 'Pass path: an .html file or any other single file, or a folder holding a canvas.json or an index.html.' };
@@ -136,8 +150,10 @@ export async function handleArtifactSave(params: Record<string, unknown>, contex
   }
   const name = typeof params.name === 'string' ? params.name : undefined;
   if (artifactId === undefined && (name === undefined || name.trim() === '')) {
-    return { success: false, error: 'A new artifact needs a name: a few words a person reads on the card, like "Pricing page".' };
+    return { success: false, error: `A new artifact needs a name: ${CARD_NAME_WORDS}.` };
   }
+  const tooLong = name === undefined ? null : longCardNameRefusal(cleanArtifactName(name));
+  if (tooLong) return { success: false, error: tooLong };
 
   const resolved = taskOf(params, context);
   if ('success' in resolved) return resolved;
@@ -199,7 +215,11 @@ export async function handleArtifactOriginal(params: Record<string, unknown>, co
     const source: OriginalInput = sourcePath !== ''
       ? { name: cleanArtifactName(baseName) ?? 'Original', kind: 'image', captured: true, files: await filesAtAgentPath(context, sourcePath) }
       : captured!;
-    const name = (typeof params.name === 'string' ? cleanArtifactName(params.name) : null) ?? source.name;
+    const given = typeof params.name === 'string' ? cleanArtifactName(params.name) : null;
+    const name = given ?? source.name;
+    // A page's own title is often its long heading, so with no name given it is refused the same way.
+    const tooLong = longCardNameRefusal(name);
+    if (tooLong) return { success: false, error: given ? tooLong : `${tooLong} Pass name.` };
     const artifact = await store.saveOriginal({ ...source, taskId: task.id, name });
     await announceSave(store, context, tasks, task.id, { artifactId: artifact.id, version: null, created: true });
     const folder = folderForAgent(store, context, task.id, artifact.id, 'original');

@@ -58,7 +58,7 @@ Save a page or a canvas as a new version.
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `path` | string | Yes | Absolute path where the agent runs: an `.html` file, one file of any other type, or a folder holding a `canvas.json` or an `index.html` |
-| `name` | string | For a new artifact | A few words a person reads on the card. Renames an existing artifact when given |
+| `name` | string | For a new artifact | A short title a person finds it by on the card, not the page's heading: two to four words, 40 characters at most. A longer one is refused with that reason. Renames an existing artifact when given |
 | `artifactId` | string | No | The artifact to save the next version of. Omit to make a new one |
 | `taskId` | string | No | Task id or `#number`. Defaults to the caller's own task |
 
@@ -179,7 +179,7 @@ Save the app as it is now as a new artifact's Original, the page a design starts
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `path` | string | No | Absolute path where the agent runs, of a screenshot of the app (`.png`, `.jpg`, `.webp` or `.gif`). Omit to save the page in the agent's Browser pane |
-| `name` | string | No | A few words a person reads on the card. Omit to use the page's title, or the screenshot's file name |
+| `name` | string | No | A short title for the card, as for `kangentic_artifact_save`. Omit to use the page's title, or the screenshot's file name, when that fits in 40 characters. A longer one is refused and asks for `name` |
 | `taskId` | string | No | Task id or `#number`. Defaults to the caller's own task |
 
 With no `path` it reads the page open in the caller's own Browser pane
