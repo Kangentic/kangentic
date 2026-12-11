@@ -435,7 +435,7 @@ export const POP_OUT_SURFACES: Readonly<Record<PopOutKind, PopOutSurfaceMeta>> =
       IPC.SESSION_QUEUE_CHANGED,
       IPC.CONFIG_CHANGED,
       // A hosted task detail's Artifacts view moves to each new save (#1370).
-      IPC.ARTIFACTS_CHANGED,
+      IPC.ARTIFACTS_CHANGED, IPC.ARTIFACTS_PUBLISH_ENDED,
       ...DICTATION_CHANNELS,
       // This window can host a task detail (and therefore a live terminal) for a
       // project the board is not on, so it needs the per-session pushes a terminal
@@ -545,7 +545,7 @@ export const POP_OUT_SURFACES: Readonly<Record<PopOutKind, PopOutSurfaceMeta>> =
     // The canvas viewer is a `<webview>`.
     needsWebview: true,
     channels: [
-      IPC.ARTIFACTS_CHANGED, IPC.CONFIG_CHANGED, IPC.AGENT_LIST_CHANGED, IPC.SESSION_STATUS, IPC.SESSION_REMOVED,
+      IPC.ARTIFACTS_CHANGED, IPC.ARTIFACTS_PUBLISH_ENDED, IPC.CONFIG_CHANGED, IPC.AGENT_LIST_CHANGED, IPC.SESSION_STATUS, IPC.SESSION_REMOVED,
       IPC.SESSION_EXIT, IPC.SESSION_ACTIVITY, IPC.SESSION_FIRST_OUTPUT, IPC.SESSION_PTY_RESIZED, ...DICTATION_CHANNELS,
     ],
   },

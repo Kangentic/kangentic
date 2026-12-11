@@ -27,6 +27,9 @@ export const artifactsSurface: SurfaceDescriptor<'artifacts'> = {
       window.electronAPI.localArtifacts.onChanged((changed) => {
         useLocalArtifactsStore.getState().applyChanged(changed);
       }),
+      window.electronAPI.localArtifacts.onPublishEnded((ended) => {
+        useLocalArtifactsStore.getState().applyPublishEnded(ended);
+      }),
       window.electronAPI.agents.onListChanged(() => {
         void useConfigStore.getState().loadAgentList();
       }),

@@ -16,10 +16,11 @@ import { pickBoardElement } from '../../artifacts/local/board-pick';
 import { IPC } from '../../../shared/ipc-channels';
 import { RefusalError } from '../../../shared/error-reporting/refusal';
 import { isArtifactTaskId, isLocalArtifactId, versionsBefore } from '../../../shared/artifacts/local-artifacts';
-import type { ArtifactImportProgress, ArtifactSendResult, LocalArtifact, LocalArtifactUrls, LocalArtifactsChangedEvent } from '../../../shared/types';
-import { sendArtifactMessage } from '../../artifacts/local/artifact-delivery';
+import type { ArtifactImportProgress, ArtifactPublishing, ArtifactSendResult, LocalArtifact, LocalArtifactUrls, LocalArtifactsChangedEvent } from '../../../shared/types';
+import { inDeliveryOrder, sendArtifactMessage } from '../../artifacts/local/artifact-delivery';
+import { activeArtifactPublisher } from '../../artifacts/local/artifact-publish';
 import { linkKind, originalFromAnyLink, originalFromFile, originalFromPath, type OriginalInput } from '../../artifacts/local/artifact-originals';
-import { designAgentSessionFor, registerDesignAgentLifecycle, warmDesignAgent } from '../../artifacts/design-agent';
+import { designAgentPublishTool, designAgentSessionFor, registerDesignAgentLifecycle, warmDesignAgent } from '../../artifacts/design-agent';
 import { getProjectDb } from '../../db/database';
 import { TaskRepository } from '../../db/repositories/task-repository';
 import { agentPathsForProject } from '../../remote/host-paths';
@@ -186,6 +187,28 @@ export function registerLocalArtifactHandlers(context: IpcContext): void {
       store: scope.store,
       designAgentSession: () => designAgentSessionFor(context, scope.projectId, scope.taskId),
     }, input);
+  });
+
+  // Resolves once the request is in the Design agent's terminal; the outcome is ARTIFACTS_PUBLISH_ENDED.
+  // Queued behind the task's earlier sends, so it never pastes into the middle of one.
+  ipcMain.handle(IPC.ARTIFACTS_PUBLISH, async (_event, taskId: unknown, artifactId: unknown, version: unknown, projectId: unknown): Promise<void> => {
+    const scope = scopeOf(context, projectId, taskId);
+    const validArtifactId = artifactIdOf(artifactId);
+    const number = versionOf(version);
+    await inDeliveryOrder(scope.projectId, scope.taskId, () => activeArtifactPublisher().publish({
+      projectId: scope.projectId,
+      taskId: scope.taskId,
+      artifactId: validArtifactId,
+      version: number,
+      store: scope.store,
+      publishTool: designAgentPublishTool(context, scope.projectId),
+      designAgentSession: () => designAgentSessionFor(context, scope.projectId, scope.taskId),
+    }));
+  });
+
+  ipcMain.handle(IPC.ARTIFACTS_PUBLISHING, (_event, taskId: unknown, projectId: unknown): ArtifactPublishing[] => {
+    const scope = scopeOf(context, projectId, taskId);
+    return activeArtifactPublisher().publishing(scope.projectId, scope.taskId);
   });
 
   ipcMain.handle(IPC.ARTIFACTS_WARM_AGENT, (_event, taskId: unknown, projectId: unknown): void => {

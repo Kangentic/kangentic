@@ -1176,6 +1176,11 @@ export function App() {
         openArtifactsOnFirstSave(changed);
       }));
     }
+    if (window.electronAPI?.localArtifacts?.onPublishEnded) {
+      cleanups.push(window.electronAPI.localArtifacts.onPublishEnded((ended) => {
+        useLocalArtifactsStore.getState().applyPublishEnded(ended);
+      }));
+    }
     // The list shows an agent nothing has started as its CLI last answered. Main reads an agent
     // in use from its CLI once the launch settles, and says when that differs.
     if (window.electronAPI?.agents?.onListChanged) {

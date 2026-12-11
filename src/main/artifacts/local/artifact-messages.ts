@@ -94,6 +94,42 @@ export function buildNotesMessage(artifact: LocalArtifact, version: number | 'or
 }
 
 /**
+ * The folder a publish copies a version into, relative to where the agent runs. A publish tool
+ * takes files from the working folder, and a version lives outside a task's worktree; a Design
+ * agent may write only in its drawing folder (`drawing-folder.ts`), so the copy goes there.
+ */
+export function publishFolder(taskId: string, version: number): string {
+  return `.kangentic/drawings/${taskId}/publish-v${version}`;
+}
+
+/**
+ * The owner pressed Publish (#1370 [85]): put one version on the web with the agent's publish
+ * tool. Fixed text: it carries no note of the owner's and makes no version. Only the page this
+ * artifact was published to before is updated in place, never the link its Original came from
+ * ([89B]: Publish always makes a new page).
+ */
+export function buildPublishMessage(artifact: LocalArtifact, version: number, publishTool: string, brief: string | null = null): string {
+  const folder = publishFolder(artifact.taskId, version);
+  const shape = artifact.kind === 'canvas'
+    ? `It is a canvas: canvas.json lists its boards, each a whole HTML file. Publish index.html as the page, a list of the boards in canvas.json's order, each linked by its title to its own file, with the board files as the page's supporting files, unchanged.`
+    : 'It is a page: publish index.html, with the other files in the folder as its supporting files.';
+  const where = artifact.published
+    ? `It was published before, at ${artifact.published.url}. Update that page in place: pass that link as the page to update. Do not make a new one.`
+    : 'Publish it as a new page.';
+  return [
+    `<artifact name="${attribute(artifact.name)}" id="${artifact.id}" version="${version}">`,
+    ...(brief ? [brief] : []),
+    `The owner asked you to publish v${version} of the local artifact "${artifact.name}" to the web with your ${publishTool} tool.`,
+    `Find its files with ${READ_TOOL}, taskId "${artifact.taskId}", artifactId "${artifact.id}" and version ${version}, and copy them unchanged into ${folder} in your working folder. Publish from there.`,
+    shape,
+    where,
+    `Title it "${attribute(artifact.name)}". Change nothing in the files, and do not save a version with ${SAVE_TOOL}.`,
+    'When it is published, answer with its link and nothing else.',
+    '</artifact>',
+  ].join('\n');
+}
+
+/**
  * The strict v1 instructions (#1370 [34]): rebuild the Original as it is,
  * layout first, before any change. Notes ride along as the first change.
  */

@@ -134,14 +134,18 @@ async function keepingPrompt(scope: ArtifactDeliveryScope, input: ArtifactSendIn
 const lastDelivery = new Map<string, Promise<unknown>>();
 
 /**
- * Deliver what the view sent, after what it sent before. The view never waits
+ * Deliver what the view sent, after what it sent before (`inDeliveryOrder`). The view never waits
  * on a send, so several can be asked for while the agent is still starting.
  * They reach it one at a time and in order, or two pastes would mix in its
  * prompt. One that fails does not stop the next.
  */
 export function sendArtifactMessage(context: IpcContext, scope: ArtifactDeliveryScope, rawInput: unknown): Promise<ArtifactSendResult> {
-  const key = `${scope.projectId}:${scope.taskId}`;
-  const deliver = (): Promise<ArtifactSendResult> => deliverArtifactMessage(context, scope, rawInput);
+  return inDeliveryOrder(scope.projectId, scope.taskId, () => deliverArtifactMessage(context, scope, rawInput));
+}
+
+/** Run `deliver` after every delivery asked for before it on the task, a Publish's paste included. */
+export function inDeliveryOrder<T>(projectId: string, taskId: string, deliver: () => Promise<T>): Promise<T> {
+  const key = `${projectId}:${taskId}`;
   const previous = lastDelivery.get(key);
   // report-ok: each delivery's rejection goes to its own caller, the IPC handler, which reports it
   const delivery = previous ? previous.then(deliver, deliver) : deliver();

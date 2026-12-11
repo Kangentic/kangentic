@@ -42,6 +42,7 @@ vi.mock('../../src/main/artifacts/artifact-domain-report', () => ({
 }));
 
 import { announceArtifactsChanged, linkArtifacts } from '../../src/main/artifacts/artifact-linking';
+import { setActiveArtifactPublisher, type ArtifactPublisher } from '../../src/main/artifacts/local/artifact-publish';
 import { IPC } from '../../src/shared/ipc-channels';
 import type { IpcContext } from '../../src/main/ipc/ipc-context';
 
@@ -60,6 +61,7 @@ describe('linkArtifacts', () => {
   let taskId: string;
   let sessions: Map<string, FakeSession>;
   let sessionTasks: Map<string, string>;
+  let designedTasks: Map<string, string>;
   let emitBoardChanged: ReturnType<typeof vi.fn>;
   let context: IpcContext;
 
@@ -77,6 +79,7 @@ describe('linkArtifacts', () => {
 
     sessions = new Map();
     sessionTasks = new Map();
+    designedTasks = new Map();
     emitBoardChanged = vi.fn();
     context = {
       currentProjectId: PROJECT_ID,
@@ -86,11 +89,15 @@ describe('linkArtifacts', () => {
         getSession: (sessionId: string) => sessions.get(sessionId),
         getSessionProjectId: (sessionId: string) => (sessions.has(sessionId) ? PROJECT_ID : null),
         getSessionTaskId: (sessionId: string) => sessionTasks.get(sessionId),
+        getDesignAgentFor: (sessionId: string) => designedTasks.get(sessionId),
       },
     } as unknown as IpcContext;
   });
 
-  afterEach(() => database.close());
+  afterEach(() => {
+    setActiveArtifactPublisher(null);
+    database.close();
+  });
 
   function urls(): string[] {
     return (tasks.getById(taskId)?.artifacts ?? []).map((artifact) => artifact.url);
@@ -104,6 +111,36 @@ describe('linkArtifacts', () => {
     expect(urls()).toEqual([]);
     expect(mocks.sendToRenderer).not.toHaveBeenCalled();
     expect(emitBoardChanged).not.toHaveBeenCalled();
+  });
+
+  // #1370 [85]: a Design agent works for a task from a transient session, so the links it finds
+  // are the task's; the page a Publish made is its local artifact's, never a link on the task.
+  it('puts a Design agent\'s links on the task it works for', () => {
+    sessions.set('design-1', { transient: true });
+    designedTasks.set('design-1', taskId);
+    expect(linkArtifacts(context, { sessionId: 'design-1', artifacts: [{ url: FIGMA }], source: 'detected' })?.id).toBe(taskId);
+    expect(urls()).toEqual([FIGMA]);
+  });
+
+  it('leaves off a link a Publish made, and keeps the rest', () => {
+    sessions.set('design-1', { transient: true });
+    designedTasks.set('design-1', taskId);
+    setActiveArtifactPublisher({ isPublishLink: (_sessionId: string, url: string) => url === FIGMA } as unknown as ArtifactPublisher);
+    expect(linkArtifacts(context, { sessionId: 'design-1', artifacts: [{ url: FIGMA }], source: 'publish' })).toBeNull();
+    linkArtifacts(context, { sessionId: 'design-1', artifacts: [{ url: FIGMA }, { url: MIRO }], source: 'detected' });
+    expect(urls()).toEqual([MIRO]);
+  });
+
+  it('leaves off a page one of the task\'s local artifacts was published to, whoever quotes it', () => {
+    sessions.set('session-1', {});
+    sessionTasks.set('session-1', taskId);
+    tasks.setLocalArtifacts(taskId, [{
+      id: 'art000000001', name: 'Pricing page', kind: 'page', originalKind: null, originalUrl: null,
+      latestVersion: 1, createdAt: '', updatedAt: '',
+      published: { url: FIGMA, version: 1, publishedAt: '' },
+    }]);
+    linkArtifacts(context, { sessionId: 'session-1', artifacts: [{ url: FIGMA }, { url: MIRO }], source: 'detected' });
+    expect(urls()).toEqual([MIRO]);
   });
 
   it('returns null for an empty list without opening anything', () => {

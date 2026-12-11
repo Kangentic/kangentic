@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import { IPC } from '../shared/ipc-channels';
-import type { ArtifactImportProgress, BrowserPaneOpenPurpose, LocalArtifactsChangedEvent, QueueSnapshot, StopScriptFailedEvent } from '../shared/types';
+import type { ArtifactImportProgress, ArtifactPublishEndedEvent, BrowserPaneOpenPurpose, LocalArtifactsChangedEvent, QueueSnapshot, StopScriptFailedEvent } from '../shared/types';
 import type { ElectronAPI, WorkflowChangedEvent, WorkflowCompletedEvent, WorkflowStalledEvent, WorkflowReopenNoticeEvent, LeftoverProcessReport, LeftoverStopSettled, AutomationInterruptedSummary, AutomationRunFailure, NotificationEventKey, NotificationInput, Project, PtyResizeOrigin, Session, SessionUsage, ActivityState, ActivityReason, AssistantMessageTrailEntry, SessionEvent, UpdateStatus, UsageTimePeriod, UsageStatsScope, UsageDayDrill, UsageCustomWindow, TaskBulkDeleteProgress, ProjectMoveProgress, DictationModelProgress, MobilePairingSasPayload, MobilePairingConfirmedPayload, MobilePairingEndedPayload, MonitorSnapshot, TaskDetailHost, TaskDetailRemoteOwner, AutoCommandResultNotice, ConversationExpiredNotice, BrowserDownloadDone, BrowserViewportOverride, GuestMouseButtonEvent, RendererErrorContext, KnowledgeGraphAnswerStreamPush, KnowledgeGraphBuildProgress, KnowledgeGraphAnswerContext, DevSeedKnowledgeGraphDemoPlan, McpConnectionFailure, SpawnWarningKind, PausedTasksByProject } from '../shared/types';
 import type { AnnouncementsChangedPayload } from '../shared/release/announcements';
 import type { BrowserCrashKind } from '../shared/browser/browser-crash';
@@ -311,6 +311,13 @@ const api: ElectronAPI = {
     still: (taskId, artifactId, projectId, version) => ipcRenderer.invoke(IPC.ARTIFACTS_STILL, taskId, artifactId, projectId, version),
     send: (taskId, input, projectId) => ipcRenderer.invoke(IPC.ARTIFACTS_SEND, taskId, input, projectId),
     warmAgent: (taskId, projectId) => ipcRenderer.invoke(IPC.ARTIFACTS_WARM_AGENT, taskId, projectId),
+    publish: (taskId, artifactId, version, projectId) => ipcRenderer.invoke(IPC.ARTIFACTS_PUBLISH, taskId, artifactId, version, projectId),
+    publishing: (taskId, projectId) => ipcRenderer.invoke(IPC.ARTIFACTS_PUBLISHING, taskId, projectId),
+    onPublishEnded: (callback) => {
+      const handler = (_event: Electron.IpcRendererEvent, ended: ArtifactPublishEndedEvent) => callback(ended);
+      ipcRenderer.on(IPC.ARTIFACTS_PUBLISH_ENDED, handler);
+      return () => ipcRenderer.removeListener(IPC.ARTIFACTS_PUBLISH_ENDED, handler);
+    },
     importFile: (taskId, input, projectId) => ipcRenderer.invoke(IPC.ARTIFACTS_IMPORT_FILE, taskId, input, projectId),
     cancelImport: (importId, projectId) => ipcRenderer.invoke(IPC.ARTIFACTS_CANCEL_IMPORT, importId, projectId),
     onImportProgress: (callback) => {

@@ -4,7 +4,7 @@ import { reportRendererFailure } from '../utils/renderer-failure';
 import { latestVersion } from '../../shared/artifacts/local-artifacts';
 import type { ViewerVersionRef } from '../../shared/artifacts/artifact-viewer-protocol';
 import type { ArtifactNotesDraft } from '../components/artifacts/view/artifact-notes-model';
-import type { ArtifactImportFileInput, ArtifactSendInput, ArtifactSendResult, LocalArtifact, LocalArtifactsChangedEvent } from '../../shared/types';
+import type { ArtifactImportFileInput, ArtifactPublishEndedEvent, ArtifactSendInput, ArtifactSendResult, LocalArtifact, LocalArtifactsChangedEvent } from '../../shared/types';
 
 /**
  * One task's local artifacts (#1370), as main last listed them. Keyed by
@@ -88,6 +88,15 @@ interface LocalArtifactsStore {
   retaking: Record<string, true>;
   /** Artifacts asked to retake while one ran: one more run follows the running one. */
   retakeAgain: Record<string, true>;
+  /**
+   * Publishes the Design agent is working on (#1370 [85]), by `artifactSendKey`: the version asked
+   * for. Main holds the truth, so a task's list reads it back, and a window that opens later shows it.
+   */
+  publishing: Record<string, number>;
+  /** Ask the Design agent to publish one version. Rejects with the reason it could not be asked. */
+  publish: (projectId: string, taskId: string, artifactId: string, version: number) => Promise<void>;
+  /** A Publish ended, in any window. */
+  applyPublishEnded: (event: ArtifactPublishEndedEvent) => void;
 }
 
 export interface ArtifactStill {
@@ -154,6 +163,24 @@ function shownSave(artifact: LocalArtifact, asked?: ViewerVersionRef): string {
   return `${shown}:${savedAt ?? ''}`;
 }
 
+/** The store without one Publish, unless a later one of that artifact replaced it. */
+function withoutPublishing(publishing: Record<string, number>, key: string, version: number): { publishing: Record<string, number> } | Record<string, never> {
+  if (publishing[key] !== version) return {};
+  const left = { ...publishing };
+  delete left[key];
+  return { publishing: left };
+}
+
+/** One task's running Publishes as main listed them, the other tasks' left as they are. */
+function withTaskPublishing(publishing: Record<string, number>, taskKey: string, running: { artifactId: string; version: number }[]): Record<string, number> {
+  const next: Record<string, number> = {};
+  for (const [key, version] of Object.entries(publishing)) {
+    if (!key.startsWith(`${taskKey}:`)) next[key] = version;
+  }
+  for (const entry of running) next[`${taskKey}:${entry.artifactId}`] = entry.version;
+  return next;
+}
+
 /** Newest change first, so the overview leads with what an agent touched last. */
 function newestFirst(artifacts: LocalArtifact[]): LocalArtifact[] {
   return [...artifacts].sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
@@ -173,16 +200,23 @@ const localArtifactsStoreInitializer: StateCreator<LocalArtifactsStore> = (set, 
         : { ...state.byKey, [key]: { projectId, taskId, artifacts: null, failed: false } },
     }));
     let artifacts: LocalArtifact[] | null = null;
+    // Read beside the list: a Publish that started in another window, or before a reload.
+    const publishingRead = window.electronAPI.localArtifacts.publishing(taskId, projectId).catch((error: unknown) => {
+      reportRendererFailure('local-artifacts', 'publishing', error);
+      return null;
+    });
     try {
       artifacts = newestFirst(await window.electronAPI.localArtifacts.list(taskId, projectId));
     } catch (error) {
       reportRendererFailure('local-artifacts', 'list', error);
     }
+    const running = await publishingRead;
     set((state) => {
       // A newer list was asked for, or the task was let go meanwhile.
       if (state.requestNumbers[key] !== requestNumber || !state.byKey[key]) return state;
       const previous = state.byKey[key];
       return {
+        ...(running ? { publishing: withTaskPublishing(state.publishing, key, running) } : {}),
         byKey: {
           ...state.byKey,
           [key]: artifacts
@@ -335,6 +369,24 @@ const localArtifactsStoreInitializer: StateCreator<LocalArtifactsStore> = (set, 
 
   retaking: {},
   retakeAgain: {},
+
+  publishing: {},
+
+  publish: async (projectId, taskId, artifactId, version) => {
+    const key = artifactSendKey(projectId, taskId, artifactId);
+    set((state) => ({ publishing: { ...state.publishing, [key]: version } }));
+    try {
+      await window.electronAPI.localArtifacts.publish(taskId, artifactId, version, projectId);
+    } catch (error) {
+      set((state) => withoutPublishing(state.publishing, key, version));
+      throw error;
+    }
+  },
+
+  applyPublishEnded: (event) => {
+    set((state) => withoutPublishing(state.publishing, artifactSendKey(event.projectId, event.taskId, event.artifactId), event.version));
+  },
+
 
   retakeOriginal: async (projectId, taskId, artifactId) => {
     const key = `${localArtifactsKey(projectId, taskId)}:${artifactId}`;

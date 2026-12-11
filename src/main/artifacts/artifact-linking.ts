@@ -17,6 +17,7 @@ import { getProjectRepos } from '../ipc/helpers/project-repos';
 import type { IpcContext } from '../ipc/ipc-context';
 import { sendToRenderer } from '../ipc/send-to-renderer';
 import { reportUnrecognisedArtifactDomains } from './artifact-domain-report';
+import { isArtifactPublishLink } from './local/artifact-publish';
 
 export interface LinkArtifactsOptions {
   /** The task, by id. */
@@ -32,10 +33,17 @@ export interface LinkArtifactsOptions {
 
 /** Add `artifacts` to the task and tell the board. Returns the task when something was added or named, else null. */
 export function linkArtifacts(context: IpcContext, options: LinkArtifactsOptions): Task | null {
-  if (options.artifacts.length === 0) return null;
+  const sessionId = options.sessionId;
+  // A link a Publish made is its local artifact's page, not a new link on the task.
+  const offered = sessionId
+    ? options.artifacts.filter((artifact) => !isArtifactPublishLink(sessionId, artifact.url))
+    : options.artifacts;
+  if (offered.length === 0) return null;
 
-  const session = options.sessionId ? context.sessionManager.getSession(options.sessionId) : undefined;
-  if (session?.transient) return null;
+  const session = sessionId ? context.sessionManager.getSession(sessionId) : undefined;
+  // A Design agent's session is transient, but it works for the task it names.
+  const designedTaskId = sessionId ? context.sessionManager.getDesignAgentFor(sessionId) : undefined;
+  if (session?.transient && !designedTaskId) return null;
 
   const projectId = options.projectId
     ?? (options.sessionId ? context.sessionManager.getSessionProjectId(options.sessionId) : null)
@@ -52,14 +60,20 @@ export function linkArtifacts(context: IpcContext, options: LinkArtifactsOptions
   const { tasks } = repos;
 
   const taskId = options.taskId
-    ?? (options.sessionId ? context.sessionManager.getSessionTaskId(options.sessionId) : undefined)
-    ?? (options.sessionId ? tasks.getBySessionId(options.sessionId)?.id : undefined);
+    ?? designedTaskId
+    ?? (sessionId ? context.sessionManager.getSessionTaskId(sessionId) : undefined)
+    ?? (sessionId ? tasks.getBySessionId(sessionId)?.id : undefined);
   if (!taskId) return null;
+
+  // The task's own local artifact pages, quoted later by any agent, stay off its links too.
+  const localPages = new Set((tasks.getById(taskId)?.local_artifacts ?? []).flatMap((summary) => (summary.published ? [summary.published.url] : [])));
+  const kept = localPages.size > 0 ? offered.filter((artifact) => !localPages.has(artifact.url)) : offered;
+  if (kept.length === 0) return null;
 
   // A publish records the account its session ran on (task #1248), so the task can say which
   // account holds each link once a move has spread them over two. The id only, never an email.
   const accountId = options.source === 'publish' ? session?.accountId ?? undefined : undefined;
-  const artifacts = accountId ? options.artifacts.map((artifact) => ({ ...artifact, accountId })) : [...options.artifacts];
+  const artifacts = accountId ? kept.map((artifact) => ({ ...artifact, accountId })) : [...kept];
   const result = tasks.applyArtifactChanges(taskId, { add: artifacts, source: options.source });
   if (!result?.changed) return null;
 

@@ -128,6 +128,10 @@ export const monitorSurface: SurfaceDescriptor<'monitor'> = {
       openArtifactsOnFirstSave(changed);
     });
     signal.addEventListener('abort', unsubscribeArtifacts);
+    const unsubscribePublishEnded = window.electronAPI.localArtifacts.onPublishEnded((ended) => {
+      useLocalArtifactsStore.getState().applyPublishEnded(ended);
+    });
+    signal.addEventListener('abort', unsubscribePublishEnded);
 
     const unsubscribeConfig = useConfigStore.subscribe((state, previous) => {
       if (deepEqual(state.config.monitor, previous.config.monitor)) return;

@@ -34,7 +34,7 @@ import { cliPathForTarget, parseWslCliPath, peekCliTarget, placeFromStored, reso
 import { resolveRunTranscriptPath, type RunTranscriptInput } from '../../shared/run-transcript-path';
 import { migrateClaudeProjectData } from './project-relocation';
 import { CLAUDE_FILE_CHANGE_TOOLS } from './file-change-tools';
-import { removeHooks as removeClaudeHooks } from './hook-manager';
+import { CLAUDE_ARTIFACT_PUBLISH_TOOL, removeHooks as removeClaudeHooks } from './hook-manager';
 import { mayApproveClaudePlanTool } from './plan-tool-approval';
 import { runWithSubscriptionFallback } from './subscription-fallback';
 import { runCliPrintSummarize, buildSummarizePrompt, SUMMARIZE_JSON_OUTPUT_BUDGET } from '../../shared/auto-name';
@@ -366,6 +366,9 @@ export class ClaudeAdapter implements AgentAdapter {
   // approver never ran for AskUserQuestion, whose dialog still showed. A second
   // entry matched to MCP tools answers an allowed one (plan-tool-approval.ts).
   readonly supportsPlanAutoApproval = true;
+  // The Artifact tool publishes a page to claude.ai and answers with its link, which
+  // PostToolUse reports (hook-manager.ts, CLAUDE_ARTIFACT_PUBLISH_SPEC).
+  readonly artifactPublishTool = CLAUDE_ARTIFACT_PUBLISH_TOOL;
   // The SessionStart hook prints `sessionStartContext` as `additionalContext` (hook-manager.ts; a WSL
   // or SSH launch through the transport's `session-start-context` reply),
   // which a resumed conversation reads with no turn: probed headless (`-p --resume`) on 2.1.332 (task #1248).

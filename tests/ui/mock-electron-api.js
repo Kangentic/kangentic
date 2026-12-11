@@ -1359,6 +1359,9 @@
   // Dropped files the mock is "sending to a host", by import id, and who hears their progress.
   var artifactImportsInFlight = {};
   var artifactImportProgressListeners = [];
+  // Publishes no agent has answered yet, and the windows listening for one to end.
+  var artifactPublishesRunning = [];
+  var artifactPublishEndedListeners = [];
   if (typeof window !== 'undefined') {
     window.__mockLiveLinkEscape = function (webContentsId) {
       liveLinkEscapeListeners.slice().forEach(function (listener) { listener(webContentsId); });
@@ -3054,6 +3057,46 @@
       warmAgent: async function (taskId, _projectId) {
         if (!window.__mockArtifactWarms) window.__mockArtifactWarms = [];
         window.__mockArtifactWarms.push(taskId);
+      },
+      // No agent publishes in a browser: a Publish stays running until a spec ends it with
+      // __mockEndArtifactPublish({ artifactId, outcome, url?, failure? }), which writes the link and
+      // pushes the end as main does. Each request is logged on window.__mockArtifactPublishes, and
+      // window.__mockArtifactPublishRefusal, a string, refuses the next one with that reason.
+      publish: async function (taskId, artifactId, version, projectId) {
+        if (window.__mockArtifactPublishRefusal) {
+          var refusal = window.__mockArtifactPublishRefusal;
+          window.__mockArtifactPublishRefusal = null;
+          throw new Error(refusal);
+        }
+        if (!window.__mockArtifactPublishes) window.__mockArtifactPublishes = [];
+        window.__mockArtifactPublishes.push({ taskId: taskId, artifactId: artifactId, version: version });
+        artifactPublishesRunning.push({ projectId: projectId, taskId: taskId, artifactId: artifactId, version: version });
+        window.__mockEndArtifactPublish = function (end) {
+          var index = artifactPublishesRunning.findIndex(function (running) { return running.artifactId === end.artifactId; });
+          if (index < 0) return;
+          var running = artifactPublishesRunning.splice(index, 1)[0];
+          var event = { projectId: running.projectId, taskId: running.taskId, artifactId: running.artifactId, version: running.version, outcome: end.outcome };
+          if (end.outcome === 'published') {
+            var found = localArtifactsOf(running.taskId).find(function (entry) { return entry.id === running.artifactId; });
+            if (found) found.published = { url: end.url, version: running.version, accountId: end.accountId, publishedAt: new Date().toISOString() };
+            event.url = end.url;
+            announceLocalArtifactChange(running.projectId, running.taskId, running.artifactId);
+          } else {
+            event.failure = end.failure || 'no-link';
+          }
+          artifactPublishEndedListeners.forEach(function (listener) { listener(event); });
+        };
+      },
+      publishing: async function (taskId, projectId) {
+        return artifactPublishesRunning
+          .filter(function (running) { return running.taskId === taskId && running.projectId === projectId; })
+          .map(function (running) { return { artifactId: running.artifactId, version: running.version }; });
+      },
+      onPublishEnded: function (callback) {
+        artifactPublishEndedListeners.push(callback);
+        return function () {
+          artifactPublishEndedListeners = artifactPublishEndedListeners.filter(function (listener) { return listener !== callback; });
+        };
       },
       importFile: async function (taskId, input, projectId) {
         var fileName = input && typeof input.fileName === 'string' ? input.fileName : 'file';

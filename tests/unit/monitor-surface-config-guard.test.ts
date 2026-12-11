@@ -19,6 +19,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { DEFAULT_CONFIG } from '../../src/shared/types';
+import type { ArtifactPublishEndedEvent } from '../../src/shared/types';
 
 const monitorSubscribeMock = vi.fn();
 const monitorUnsubscribeMock = vi.fn();
@@ -65,10 +66,13 @@ const setQueueSnapshotMock = vi.fn();
 // this window has no App.tsx, so bootstrap follows the artifacts push itself.
 const localArtifactsOnChangedMock = vi.fn();
 const localArtifactsListMock = vi.fn();
+// A Publish's end reaches this window's store the same way (#1370).
+const localArtifactsOnPublishEndedMock = vi.fn();
+const localArtifactsPublishingMock = vi.fn();
 
 (globalThis as Record<string, unknown>).window = {
   electronAPI: {
-    localArtifacts: { onChanged: localArtifactsOnChangedMock, list: localArtifactsListMock },
+    localArtifacts: { onChanged: localArtifactsOnChangedMock, list: localArtifactsListMock, onPublishEnded: localArtifactsOnPublishEndedMock, publishing: localArtifactsPublishingMock },
     agents: { list: agentsListMock, onListChanged: agentsOnListChangedMock },
     config: { get: configGetMock, getGlobal: configGetGlobalMock, set: configSetMock },
     monitor: {
@@ -141,6 +145,8 @@ describe('monitorSurface bootstrap: config-store subscription guard', () => {
     sessionsOnQueueChangedMock.mockReturnValue(() => {});
     onOffscreenSurfacesMock.mockReturnValue(() => {});
     localArtifactsOnChangedMock.mockReturnValue(() => {});
+    localArtifactsOnPublishEndedMock.mockReturnValue(() => {});
+    localArtifactsPublishingMock.mockResolvedValue([]);
     loadBrowserOffscreenTasksMock.mockResolvedValue(undefined);
     agentsListMock.mockResolvedValue([]);
     agentsOnListChangedMock.mockReturnValue(() => {});
@@ -214,6 +220,8 @@ describe('monitorSurface bootstrap: offscreen-surfaces wiring', () => {
     sessionsOnQueueChangedMock.mockReturnValue(() => {});
     onOffscreenSurfacesMock.mockReturnValue(() => {});
     localArtifactsOnChangedMock.mockReturnValue(() => {});
+    localArtifactsOnPublishEndedMock.mockReturnValue(() => {});
+    localArtifactsPublishingMock.mockResolvedValue([]);
     loadBrowserOffscreenTasksMock.mockResolvedValue(undefined);
     agentsListMock.mockResolvedValue([]);
     agentsOnListChangedMock.mockReturnValue(() => {});
@@ -349,6 +357,8 @@ describe('monitorSurface bootstrap: first-output wiring', () => {
     sessionsOnQueueChangedMock.mockReturnValue(() => {});
     onOffscreenSurfacesMock.mockReturnValue(() => {});
     localArtifactsOnChangedMock.mockReturnValue(() => {});
+    localArtifactsOnPublishEndedMock.mockReturnValue(() => {});
+    localArtifactsPublishingMock.mockResolvedValue([]);
     loadBrowserOffscreenTasksMock.mockResolvedValue(undefined);
     agentsListMock.mockResolvedValue([]);
     agentsOnListChangedMock.mockReturnValue(() => {});
@@ -412,6 +422,8 @@ describe('monitorSurface bootstrap: queue snapshot wiring', () => {
     sessionsOnQueueChangedMock.mockReturnValue(() => {});
     onOffscreenSurfacesMock.mockReturnValue(() => {});
     localArtifactsOnChangedMock.mockReturnValue(() => {});
+    localArtifactsOnPublishEndedMock.mockReturnValue(() => {});
+    localArtifactsPublishingMock.mockResolvedValue([]);
     loadBrowserOffscreenTasksMock.mockResolvedValue(undefined);
     agentsListMock.mockResolvedValue([]);
     agentsOnListChangedMock.mockReturnValue(() => {});
@@ -483,6 +495,8 @@ describe('monitorSurface bootstrap: local artifacts wiring', () => {
     sessionsOnQueueChangedMock.mockReturnValue(() => {});
     onOffscreenSurfacesMock.mockReturnValue(() => {});
     localArtifactsOnChangedMock.mockReturnValue(() => {});
+    localArtifactsOnPublishEndedMock.mockReturnValue(() => {});
+    localArtifactsPublishingMock.mockResolvedValue([]);
     localArtifactsListMock.mockResolvedValue([]);
     loadBrowserOffscreenTasksMock.mockResolvedValue(undefined);
     agentsListMock.mockResolvedValue([]);
@@ -520,6 +534,24 @@ describe('monitorSurface bootstrap: local artifacts wiring', () => {
     expect(localArtifactsListMock).toHaveBeenLastCalledWith('task-a', 'project-a');
 
     expect(unsubscribe).not.toHaveBeenCalled();
+    controller.abort();
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
+  });
+
+  it('ends a Publish in this window\'s store on the push, and unsubscribes on abort', () => {
+    expect(POP_OUT_SURFACES.monitor.channels).toContain(IPC.ARTIFACTS_PUBLISH_ENDED);
+    useLocalArtifactsStore.setState({ publishing: { 'project-a:task-a:art-1': 2 } });
+    let pushedCallback: ((ended: ArtifactPublishEndedEvent) => void) | undefined;
+    const unsubscribe = vi.fn();
+    localArtifactsOnPublishEndedMock.mockImplementation((callback: typeof pushedCallback) => {
+      pushedCallback = callback;
+      return unsubscribe;
+    });
+
+    monitorSurface.bootstrap({}, { signal: controller.signal });
+    pushedCallback?.({ projectId: 'project-a', taskId: 'task-a', artifactId: 'art-1', version: 2, outcome: 'failed', failure: 'no-link' });
+    expect(useLocalArtifactsStore.getState().publishing).toEqual({});
+
     controller.abort();
     expect(unsubscribe).toHaveBeenCalledTimes(1);
   });

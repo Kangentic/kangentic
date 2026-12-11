@@ -9,7 +9,7 @@
  */
 
 import { isRecord } from './canvas-manifest';
-import type { LocalArtifact, LocalArtifactOriginalKind, LocalArtifactSummary } from '../types';
+import type { LocalArtifact, LocalArtifactOriginalKind, LocalArtifactPublished, LocalArtifactSummary } from '../types';
 
 const ORIGINAL_KINDS = ['web', 'claude', 'figma', 'pdf', 'image', 'video', 'audio', 'text', 'document', 'file'] as const satisfies readonly LocalArtifactOriginalKind[];
 
@@ -79,6 +79,20 @@ export function isVersionNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && versionOfFolder(versionFolder(value)) === value;
 }
 
+/**
+ * A record's or an index's published page read back, or null for anything that is not one.
+ * Only an http(s) link: the view opens it in a browser.
+ */
+export function parsePublished(value: unknown): LocalArtifactPublished | null {
+  if (!isRecord(value) || typeof value.url !== 'string' || !/^https?:\/\//i.test(value.url) || !isVersionNumber(value.version)) return null;
+  return {
+    url: value.url,
+    version: value.version,
+    ...(typeof value.accountId === 'string' && value.accountId !== '' ? { accountId: value.accountId } : {}),
+    publishedAt: typeof value.publishedAt === 'string' ? value.publishedAt : '',
+  };
+}
+
 export function latestVersion(artifact: Pick<LocalArtifact, 'versions'>): number | null {
   return artifact.versions.length > 0 ? artifact.versions[artifact.versions.length - 1].number : null;
 }
@@ -91,6 +105,7 @@ export function summarizeLocalArtifact(artifact: LocalArtifact): LocalArtifactSu
     latestVersion: latestVersion(artifact),
     originalKind: artifact.original?.kind ?? null,
     originalUrl: artifact.original?.url ?? null,
+    published: artifact.published ?? null,
     createdAt: artifact.createdAt,
     updatedAt: artifact.updatedAt,
   };
@@ -171,6 +186,7 @@ export function parseLocalArtifactSummaries(text: string | null | undefined): Lo
       originalKind: isOriginalKind(candidate.originalKind) ? candidate.originalKind : null,
       // An index written before these fields reads as no link and no age, until the next save rewrites it.
       originalUrl: typeof candidate.originalUrl === 'string' ? candidate.originalUrl : null,
+      published: parsePublished(candidate.published),
       createdAt: typeof candidate.createdAt === 'string' ? candidate.createdAt : '',
       updatedAt: typeof candidate.updatedAt === 'string' ? candidate.updatedAt : '',
     });
