@@ -904,8 +904,16 @@ test.describe('Artifacts view', () => {
       await setDesignAgent({ agent: 'claude', model: 'haiku', effort: 'low' });
       await expect(page.getByTestId('artifact-notes-input')).toHaveAttribute('placeholder', 'Send a message to the Design agent');
       await expect(handle).toHaveCount(0);
-      // It was asked for as the canvas opened, before any message.
-      await expect.poll(() => page.evaluate(() => (window as unknown as { __mockArtifactWarms?: string[] }).__mockArtifactWarms)).toEqual(['task-art']);
+      // It was asked for as the canvas opened, before any message, and again once the task has its worktree.
+      const warmsAskedFor = () => page.evaluate(() => (window as unknown as { __mockArtifactWarms?: string[] }).__mockArtifactWarms);
+      await expect.poll(warmsAskedFor).toEqual(['task-art']);
+      await page.evaluate(() => {
+        const stores = (window as unknown as { __zustandStores: { board: { setState: (update: (state: { tasks: Array<{ id: string }> }) => object) => void } } }).__zustandStores;
+        stores.board.setState((state) => ({
+          tasks: state.tasks.map((task) => (task.id === 'task-art' ? { ...task, worktree_path: '/mock/worktrees/1' } : task)),
+        }));
+      });
+      await expect.poll(warmsAskedFor).toEqual(['task-art', 'task-art']);
       await setActivity('sess-design', 'permission');
       await expect(mark).toHaveAttribute('data-mark', 'agent-question');
       await setActivity('sess-design', 'idle');
