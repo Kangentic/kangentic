@@ -1610,8 +1610,11 @@ describe('idle-timeout listener - a workflow\'s own agent session', () => {
     vi.restoreAllMocks();
   });
 
-  it('broadcasts nothing, takes no task lock and writes no task row: it has no task and no card', async () => {
-    context.sessionManager.getSession.mockReturnValue({ id: 'sess-workflow', taskId: 'wf-1', workflowId: 'wf-1' } as never);
+  it.each([
+    ['a workflow agent', { workflowId: 'wf-1' }],
+    ['a Design agent', { designAgentFor: 'task-1' }],
+  ])('broadcasts nothing, takes no task lock and writes no task row for %s: it has no task and no card', async (_name, owner) => {
+    context.sessionManager.getSession.mockReturnValue({ id: 'sess-workflow', taskId: 'wf-1', ...owner } as never);
     const idleTimeoutHandler = capturedSessionEventHandlers.get('idle-timeout');
     if (!idleTimeoutHandler) throw new Error('idle-timeout handler was not registered');
 

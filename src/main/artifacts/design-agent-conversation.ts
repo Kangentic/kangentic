@@ -11,11 +11,13 @@ import { createChokepointReporter } from '../analytics/handled-report';
 import { getExistingProjectDb } from '../db/database';
 import { TaskRepository } from '../db/repositories/task-repository';
 
-const designAgentReporter = createChokepointReporter('design_agent');
+export const designAgentReporter = createChokepointReporter('design_agent');
 
 export interface DesignAgentConversation {
   agentName: string;
   agentSessionId: string;
+  /** The PTY session it last ran in, which a quit leaves running on an SSH host. */
+  sessionId: string;
   /** The folder its CLI ran in. */
   cwd: string;
   /** Where its CLI ran, as a session row's `cli_target` holds it: null for this computer. */
@@ -35,11 +37,12 @@ export function parseDesignAgentConversation(stored: string | null): DesignAgent
     return null;
   }
   if (typeof parsed !== 'object' || parsed === null) return null;
-  const { agentName, agentSessionId, cwd, cliTarget, accountId } = parsed as Record<string, unknown>;
-  if (typeof agentName !== 'string' || typeof agentSessionId !== 'string' || typeof cwd !== 'string') return null;
+  const { agentName, agentSessionId, sessionId, cwd, cliTarget, accountId } = parsed as Record<string, unknown>;
+  if (typeof agentName !== 'string' || typeof agentSessionId !== 'string' || typeof sessionId !== 'string' || typeof cwd !== 'string') return null;
   return {
     agentName,
     agentSessionId,
+    sessionId,
     cwd,
     cliTarget: typeof cliTarget === 'string' ? cliTarget : null,
     accountId: typeof accountId === 'string' ? accountId : null,

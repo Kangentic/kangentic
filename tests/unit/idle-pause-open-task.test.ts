@@ -116,6 +116,17 @@ describe('the idle sweep and an open task', () => {
     expect(timedOut).toContain(OPEN_SESSION);
   });
 
+  it('leaves a Design agent alone while the task it draws for is open, and times it out after', () => {
+    seed('sess-design', { taskId: 'made-up', transient: true, designAgentFor: OPEN_TASK });
+    owners.syncOwned(1, 'board', [{ projectId: PROJECT_ID, taskId: OPEN_TASK }]);
+    vi.advanceTimersByTime(8 * 60 * MINUTE_MS);
+    expect(timedOut).not.toContain('sess-design');
+
+    owners.syncOwned(1, 'board', []);
+    vi.advanceTimersByTime(33 * MINUTE_MS);
+    expect(timedOut).toContain('sess-design');
+  });
+
   it('counts only the window of the session\'s own project and task', () => {
     owners.syncOwned(1, 'board', [{ projectId: 'another-project', taskId: OPEN_TASK }, { projectId: PROJECT_ID, taskId: 'another-task' }]);
 

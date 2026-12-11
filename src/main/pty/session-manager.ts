@@ -3,7 +3,7 @@ import { promises as fsPromises } from 'node:fs';
 import path from 'node:path';
 import { v4 as uuidv4 } from 'uuid';
 import { isAbortError } from '../shared/abort-utils';
-import { findLiveCommandTerminalSession, findLiveShellPaneSession, isCommandTerminalSession, isDesignAgentSession, isShellPaneSession, isWorkflowAgentSession, shellPaneOwnerMatches } from '../../shared/sessions/session-owner';
+import { findLiveCommandTerminalSession, findLiveShellPaneSession, isCommandTerminalSession, isShellPaneSession, isWorkflowAgentSession, shellPaneOwnerMatches } from '../../shared/sessions/session-owner';
 import { translateText } from '../i18n/main-i18n';
 import { commandTerminalDisplayName, normalizeCommandTerminalName } from '../../shared/command-terminal/command-terminal-name';
 
@@ -1219,9 +1219,10 @@ export class SessionManager extends EventEmitter {
       // A Command Terminal is never paused: it has no task record to resume
       // in place, so a suspend ends the terminal the user was looking at (its
       // conversation only survives as an Earlier row). The sweep
-      // skips it before it times anything out. A workflow's own agent is
-      // transient too but stays in the sweep. An agent that cannot resume is
-      // skipped for the same reason: a pause would end its conversation.
+      // skips it before it times anything out. A workflow's own agent and a
+      // Design agent are transient too but stay in the sweep: each resumes.
+      // An agent that cannot resume is skipped for the same reason: a pause
+      // would end its conversation.
       isIdleTimeoutExempt: (sessionId) => {
         // A session launched hidden sits idle at its input box until its
         // task's setup script ends, and has no task record to pause.
@@ -1230,7 +1231,7 @@ export class SessionManager extends EventEmitter {
         // A session on a host whose link is down (#913): its silence is the link's, not a stuck agent's.
         if (session !== undefined && this.isOnHostWithLinkDown(session)) return true;
         return session !== undefined
-          && (isCommandTerminalSession(session) || isDesignAgentSession(session) || session.idlePauseLosesConversation === true);
+          && (isCommandTerminalSession(session) || session.idlePauseLosesConversation === true);
       },
       isTaskOpen: (sessionId) => this.isTaskOpen(sessionId),
       // Silence from a session on a host whose link is down is not a stuck agent (#913): no hook and no
@@ -2468,9 +2469,12 @@ export class SessionManager extends EventEmitter {
    */
   isTaskOpen(sessionId: string): boolean {
     const session = this.registry.get(sessionId);
-    // A Command Terminal and a workflow's own agent have no task.
-    if (!session || session.transient) return false;
-    if (this.taskWindowLookup?.(session.projectId, session.taskId)) return true;
+    if (!session) return false;
+    // A Design agent is open while the task it draws for is. A Command Terminal
+    // and a workflow's own agent have no task.
+    const taskId = session.designAgentFor ?? (session.transient ? null : session.taskId);
+    if (taskId === null) return false;
+    if (this.taskWindowLookup?.(session.projectId, taskId)) return true;
     return this.mobileTerminalProbe?.hasStreamSubscriber(sessionId) === true;
   }
 
