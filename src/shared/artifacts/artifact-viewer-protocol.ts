@@ -129,6 +129,8 @@ export const VIEWER_MAX_STROKE_POINTS = 600;
 
 /** `MouseEvent.button` of a mouse's back (fourth) button. */
 export const MOUSE_BACK_BUTTON = 3;
+/** `MouseEvent.button` of a mouse's forward (fifth) button. */
+export const MOUSE_FORWARD_BUTTON = 4;
 
 export type ViewerEvent =
   | { type: 'loaded'; version: ViewerVersionRef; kind: ViewerArtifactKind; boards: number }

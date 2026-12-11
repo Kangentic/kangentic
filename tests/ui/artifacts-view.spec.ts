@@ -380,8 +380,10 @@ test.describe('Artifacts view', () => {
     await expect(cards.first()).toContainText('Pricing page');
     await expect(cards.first()).toContainText('v3');
 
-    await cards.first().click();
     const chip = page.getByTestId('artifact-version-chip');
+    // Nothing has been left yet, so the mouse's forward button opens nothing.
+    await page.getByTestId('artifacts-view-overview').dispatchEvent('mouseup', { button: 4, bubbles: true });
+    await cards.first().click();
     await expect(chip).toHaveText('v3');
 
     await test.step('the menu portals out of the window and Escape closes only the menu', async () => {
@@ -453,6 +455,20 @@ test.describe('Artifacts view', () => {
       await expect(chip).toBeVisible();
       await chip.dispatchEvent('mouseup', { button: 3, bubbles: true });
       await expect(page.getByTestId('artifacts-view-overview')).toBeVisible();
+    });
+
+    await test.step('the mouse forward button goes back into the artifact just left, whichever way it was left', async () => {
+      const overview = page.getByTestId('artifacts-view-overview');
+      const chip = page.getByTestId('artifact-version-chip');
+      for (const leave of [null, () => page.getByTestId('artifacts-view-back').click()]) {
+        await leave?.();
+        await expect(overview).toBeVisible();
+        await overview.dispatchEvent('mouseup', { button: 4, bubbles: true });
+        await expect(chip).toBeVisible();
+      }
+      // In an open artifact there is nothing to go forward to.
+      await chip.dispatchEvent('mouseup', { button: 4, bubbles: true });
+      await expect(chip).toBeVisible();
     });
   });
 

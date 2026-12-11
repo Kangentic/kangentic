@@ -17,7 +17,7 @@ import { Tooltip } from '../../Tooltip';
 import { PopOutButton } from '../../../pop-out/PopOutButton';
 import { isActive, requiresUserInteraction } from '../../../../shared/activity-engine/activity-state';
 import { THEME_BASES, type ArtifactSendInput, type ArtifactsPlace, type LocalArtifact, type Task } from '../../../../shared/types';
-import { MOUSE_BACK_BUTTON, type ArtifactPickedElement, type ViewerInsets, type ViewerMark, type ViewerMarkPlaces, type ViewerPoint, type ViewerVersionRef, type ViewerViewState } from '../../../../shared/artifacts/artifact-viewer-protocol';
+import { MOUSE_BACK_BUTTON, MOUSE_FORWARD_BUTTON, type ArtifactPickedElement, type ViewerInsets, type ViewerMark, type ViewerMarkPlaces, type ViewerPoint, type ViewerVersionRef, type ViewerViewState } from '../../../../shared/artifacts/artifact-viewer-protocol';
 import { ArtifactViewerFrame, type ArtifactViewerHandle } from './ArtifactViewerFrame';
 import { ArtifactsOverview } from './ArtifactsOverview';
 import { ArtifactSourceIcon } from './ArtifactCard';
@@ -185,6 +185,13 @@ export function ArtifactsView({ task, projectId, showing, ownsKeys, layout }: Ar
     if (added) select(added.id);
   }, [artifacts, select, selectedId]);
 
+  // The artifact last gone back from, which the mouse's forward button opens again.
+  const [leftId, setLeftId] = useState<string | null>(null);
+  const goBack = useCallback(() => {
+    setLeftId(selectedId);
+    select(null);
+  }, [select, selectedId]);
+
   const corner = detached ? null : <PopOutButton kind="artifacts" params={{ taskId: task.id, projectId }} />;
 
   const rootClass = layout === 'full'
@@ -199,11 +206,16 @@ export function ArtifactsView({ task, projectId, showing, ownsKeys, layout }: Ar
       data-layout={layout}
       onMouseUp={(event) => {
         // The mouse's back button over the pills or the notes goes back to the overview,
-        // as the canvas does. A portaled dialog or menu is in this tree but not this element.
-        if (event.button !== MOUSE_BACK_BUTTON || !selected) return;
+        // as the canvas does, and its forward button there returns to the artifact just left.
+        // A portaled dialog or menu is in this tree but not this element.
+        if (event.button !== MOUSE_BACK_BUTTON && event.button !== MOUSE_FORWARD_BUTTON) return;
         if (!event.currentTarget.contains(event.target as Node)) return;
         event.preventDefault();
-        select(null);
+        if (event.button === MOUSE_BACK_BUTTON) {
+          if (selected) goBack();
+        } else if (!selected && artifacts?.some((artifact) => artifact.id === leftId)) {
+          select(leftId);
+        }
       }}
     >
       {selected ? (
@@ -218,7 +230,7 @@ export function ArtifactsView({ task, projectId, showing, ownsKeys, layout }: Ar
           building={building && building.artifactId === selected.id ? building : null}
           initialView={savedPlace && savedPlace.artifactId === selected.id ? { x: savedPlace.x, y: savedPlace.y, zoom: savedPlace.zoom, fitted: savedPlace.fitted === true } : null}
           onView={(view) => place({ artifactId: selected.id, ...view })}
-          onBack={() => select(null)}
+          onBack={goBack}
           trailing={corner}
           agent={artifactAgent}
         />
