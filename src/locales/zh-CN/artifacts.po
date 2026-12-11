@@ -195,6 +195,10 @@ msgstr "适应视图"
 msgid "Got it"
 msgstr ""
 
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "Held for the next agent"
+msgstr "留给下一个智能体"
+
 #: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 msgid "Idle"
 msgstr ""
@@ -417,6 +421,10 @@ msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx
 msgid "This canvas has a canvas.json the view cannot read."
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+msgid "This task's next agent gets your message first."
 msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactViewerFrame.tsx

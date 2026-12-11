@@ -15,7 +15,7 @@ import { ConfirmDialog } from '../../dialogs/ConfirmDialog';
 import { Tooltip } from '../../Tooltip';
 import { PopOutButton } from '../../../pop-out/PopOutButton';
 import { isActive, requiresUserInteraction } from '../../../../shared/activity-engine/activity-state';
-import { THEME_BASES, type ArtifactSendInput, type ArtifactsPlace, type LocalArtifact, type Task } from '../../../../shared/types';
+import { THEME_BASES, type ArtifactSendInput, type ArtifactSendResult, type ArtifactsPlace, type LocalArtifact, type Task } from '../../../../shared/types';
 import { MOUSE_BACK_BUTTON, MOUSE_FORWARD_BUTTON, type ArtifactPickedElement, type ViewerInsets, type ViewerMark, type ViewerMarkPlaces, type ViewerPoint, type ViewerVersionRef, type ViewerViewState } from '../../../../shared/artifacts/artifact-viewer-protocol';
 import { ArtifactViewerFrame, type ArtifactViewerHandle } from './ArtifactViewerFrame';
 import { ArtifactsOverview } from './ArtifactsOverview';
@@ -428,6 +428,16 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
   // Each send takes its picture before the next one goes, so they reach the agent in order.
   const lastPictureRef = useRef<Promise<unknown>>(Promise.resolve());
 
+  // A sent message shows in the agent's bar. One kept for an agent that is not running shows nowhere.
+  const sayIfHeld = (result: ArtifactSendResult) => {
+    if (result.outcome !== 'held') return;
+    useToastStore.getState().addToast({
+      title: t`Held for the next agent`,
+      message: t`This task's next agent gets your message first.`,
+      variant: 'info',
+    });
+  };
+
   /** Send these notes in the background. The view has already let go of them. */
   const sendNotes = async (outgoing: ArtifactNotesDraft, shownAtSend: ViewerVersionRef): Promise<void> => {
     const store = useLocalArtifactsStore.getState();
@@ -452,7 +462,7 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
         notes: notesToSend(outgoing),
         ...(capture ? { capturePngBase64: capture } : {}),
       };
-      await store.send(projectId, task.id, input);
+      sayIfHeld(await store.send(projectId, task.id, input));
       setDraft(withoutNotes(currentDraft(), noteIds));
     } catch (error) {
       // report-ok: main's IPC wrap reports a handler's rejection; the notes come back for another try.
@@ -492,7 +502,7 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
     const sendId = crypto.randomUUID();
     store.beginSend(sendKey, { id: sendId, noteIds: [], picturing: null });
     try {
-      await store.send(projectId, task.id, { kind: 'edit', artifactId: artifact.id, version: 'original', notes: [] });
+      sayIfHeld(await store.send(projectId, task.id, { kind: 'edit', artifactId: artifact.id, version: 'original', notes: [] }));
     } catch (error) {
       // report-ok: main's IPC wrap reports a handler's rejection; the toast says why it failed.
       useToastStore.getState().addToast({ title: t`Couldn't start the edit`, ...ipcFailureToastFields(error), variant: 'error' });
