@@ -3,7 +3,8 @@ import { useLingui } from '@lingui/react/macro';
 import { Tooltip } from '../../Tooltip';
 
 interface ZoomControlProps {
-  zoom: number;
+  /** Null until the canvas says where it opened. */
+  zoom: number | null;
   fitted: boolean;
   onReset: () => void;
   onFit: () => void;
@@ -18,7 +19,7 @@ interface ZoomControlProps {
 export function ZoomControl({ zoom, fitted, onReset, onFit }: ZoomControlProps) {
   const { t, i18n } = useLingui();
   const percent = (value: number) => i18n.number(value, { style: 'percent', maximumFractionDigits: 0 });
-  const atFull = Math.round(zoom * 100) === 100;
+  const atFull = zoom !== null && Math.round(zoom * 100) === 100;
   return (
     <div className="pointer-events-auto flex w-fit items-stretch justify-self-end overflow-hidden rounded-lg border border-edge bg-surface-raised shadow-lg has-[:focus-visible]:border-accent" data-testid="artifact-zoom">
       <Tooltip label={t`Reset zoom to 100%`} keys="browser.zoomReset">
@@ -33,7 +34,7 @@ export function ZoomControl({ zoom, fitted, onReset, onFit }: ZoomControlProps) 
         >
           {/* The width of 100%, whatever the number is. */}
           <span className="invisible col-start-1 row-start-1" aria-hidden="true">{percent(1)}</span>
-          <span className="col-start-1 row-start-1" data-testid="artifact-zoom-value">{percent(zoom)}</span>
+          <span className="col-start-1 row-start-1" data-testid="artifact-zoom-value">{zoom === null ? '' : percent(zoom)}</span>
         </button>
       </Tooltip>
       <span className="w-px bg-edge" aria-hidden="true" />

@@ -273,8 +273,9 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
   const latest = latestVersion(artifact);
   // The view's first place, read once per artifact: later saves of the place must not re-show it.
   const [firstView] = useState(initialView);
-  const [zoom, setZoom] = useState(initialView?.zoom ?? 1);
-  const [fitted, setFitted] = useState(initialView?.fitted ?? false);
+  // Until the canvas says where it opened, no number shows, and Fit view is lit, since most open fitted.
+  const [zoom, setZoom] = useState<number | null>(initialView?.zoom ?? null);
+  const [fitted, setFitted] = useState(initialView ? initialView.fitted === true : true);
 
   const timeline = useArtifactTimeline(artifact, shown, setPicked);
   const timelineStop = timeline.open ? timeline.stops[timeline.index]?.version ?? null : null;

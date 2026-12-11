@@ -706,6 +706,70 @@ test.describe('Canvas viewer page', () => {
     });
   });
 
+  test('a canvas is seen once its pages are drawn, and says where it opened only then', async ({ page }) => {
+    await page.setViewportSize({ width: 1000, height: 900 });
+    await serveViewer(page);
+    /** Held until the test lets the boards load: a page says it is tall as it does. */
+    let letGo: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => { letGo = resolve; });
+    const tall = `${BOARD_HTML}<script>window.parent.postMessage({ kngBoardHeight: 2400 }, '*')</script>`;
+    let hold: Promise<void> | null = held;
+    await page.route(/\/v\d+\/board-.*\.html$/, async (route) => {
+      await hold;
+      await route.fulfill({ status: 200, contentType: CONTENT_TYPES['.html'], body: tall });
+    });
+    /** What is seen on each frame, and every view told, from before the show. */
+    const watch = () => page.evaluate(() => {
+      const viewer = (window as unknown as { __kngViewer: { next: () => Promise<Array<{ type: string; zoom?: number }>> } }).__kngViewer;
+      const layer = document.getElementById('layer') as HTMLElement;
+      const canvas = document.getElementById('canvas') as HTMLElement;
+      const seen = { zooms: [] as number[], told: [] as number[], dots: [] as string[] };
+      (window as unknown as { __seen: typeof seen }).__seen = seen;
+      const step = () => {
+        const style = getComputedStyle(layer);
+        seen.dots.push(getComputedStyle(canvas).backgroundPosition.split(' ').map(Number.parseFloat).join(' '));
+        if (layer.childElementCount > 0 && style.opacity !== '0') seen.zooms.push(new DOMMatrix(style.transform).a);
+        requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+      void (async () => {
+        for (;;) for (const event of await viewer.next()) if (event.type === 'view') seen.told.push(event.zoom ?? 0);
+      })();
+    });
+    const seen = () => page.evaluate(() => (window as unknown as { __seen: { zooms: number[]; told: number[]; dots: string[] } }).__seen);
+
+    await test.step('one too tall to fit is never seen, or told, as fitted first', async () => {
+      await gotoViewer(page, `?a=${TOKEN}`);
+      await watch();
+      expect((await showVersion(page, { version: 1, kind: 'canvas' })).ok).toBe(true);
+      const waited = (await seen()).dots.length;
+      await expect.poll(async () => (await seen()).dots.length).toBeGreaterThan(waited + 5);
+      expect((await seen()).zooms).toEqual([]);
+      expect((await seen()).told).toEqual([]);
+      letGo();
+      hold = null;
+      await expect.poll(async () => (await seen()).told).toEqual([1]);
+      await expect.poll(async () => (await seen()).zooms.length).toBeGreaterThan(5);
+      expect([...new Set((await seen()).zooms)]).toEqual([1]);
+      // The dots are the window's own until the canvas moves.
+      expect([...new Set((await seen()).dots)]).toEqual(['0 0']);
+    });
+
+    await test.step('one put back where the user left it waits too', async () => {
+      hold = new Promise<void>((resolve) => { letGo = resolve; });
+      await gotoViewer(page, `?a=${TOKEN}`);
+      await watch();
+      expect((await showVersion(page, { version: 1, kind: 'canvas', view: { x: 0, y: -40, zoom: 1.5 } })).ok).toBe(true);
+      const waited = (await seen()).dots.length;
+      await expect.poll(async () => (await seen()).dots.length).toBeGreaterThan(waited + 5);
+      expect((await seen()).zooms).toEqual([]);
+      letGo();
+      await expect.poll(async () => (await seen()).told).toEqual([1.5]);
+      await expect.poll(async () => (await seen()).zooms.length).toBeGreaterThan(0);
+      expect([...new Set((await seen()).zooms)]).toEqual([1.5]);
+    });
+  });
+
   test('Fit view and a reset glide there, unless motion is off or the user moves first', async ({ page }) => {
     await page.setViewportSize({ width: 1000, height: 700 });
     await serveViewer(page);
