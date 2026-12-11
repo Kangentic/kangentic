@@ -936,6 +936,25 @@ describe('buildCommandContextForProject - get_task_report reads', () => {
       fs.rmSync(worktreePath, { recursive: true, force: true });
     }
   });
+
+  it('readTaskRunningWork resolves the base of a task on another board from that board\'s path', async () => {
+    const { ipcContext, context } = makeReportContext();
+    const otherProject = makeProject({ id: 'other-project', path: '/projects/other' });
+    vi.mocked(ipcContext.projectRepo.getById).mockImplementation((id) => (id === 'other-project' ? otherProject : null));
+    (ipcContext.sessionManager as unknown as Record<string, unknown>).hasLiveOrStartingSession = vi.fn(() => false);
+    resolveEffectiveBaseBranchSpy.mockReturnValue('develop');
+    readWorktreeWorkSpy.mockResolvedValue({ branch: 'task/importer', commitsNotOnBase: 0, uncommittedFiles: 0 });
+    const worktreePath = fs.mkdtempSync(path.join(os.tmpdir(), 'kangentic-project-context-'));
+    const task = { id: 'task-9', worktree_path: worktreePath, resolved_base_branch: null, branch_name: 'task/importer' } as never;
+
+    try {
+      await context.readTaskRunningWork!(task, 'other-project');
+
+      expect(resolveEffectiveBaseBranchSpy).toHaveBeenCalledWith(ipcContext, task, '/projects/other');
+    } finally {
+      fs.rmSync(worktreePath, { recursive: true, force: true });
+    }
+  });
 });
 
 // ---------------------------------------------------------------------------
