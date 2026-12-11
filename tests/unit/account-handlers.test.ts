@@ -355,6 +355,15 @@ describe('what registration gives the account service and the session manager', 
     expect(dependencies.hostSchedulingGap).toBe(gapModule.hostSchedulingGap);
   });
 
+  // Sentry DESKTOP-4R: without it a listed login is never counted as one that arrived while away.
+  it('gives the service the app-unfocused-since reader from the run-state tags', async () => {
+    hoisted.adapters = { 'move-agent': adapterFor('move-agent') };
+    const dependencies = (register() as unknown as { dependencies: Record<string, unknown> }).dependencies;
+    const runStateModule = await import('../../src/main/analytics/run-state-tags');
+
+    expect(dependencies.appUnfocusedSince).toBe(runStateModule.appUnfocusedSince);
+  });
+
   it('gives the session manager a resolver of an account\'s home: the folder, null for the own login, undefined for no row', () => {
     hoisted.adapters = { 'move-agent': adapterFor('move-agent') };
     const { own, second } = seedAccounts('move-agent');
