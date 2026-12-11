@@ -15,6 +15,7 @@ import type { BridgeSession } from '../session/bridge-session';
 import { mobileUploadStore, type UploadStore } from '../uploads/upload-store';
 import { resolveFinishedUploads } from '../uploads/resolve-uploads';
 import { pasteUploadsIntoSession } from '../uploads/paste-uploads';
+import { handleSendPullRequestProblems } from './pull-request-checks';
 import { notAcceptingInputRefusal, pasteOutcomeRefusal, refuseWithCode, unknownSessionRefusal } from './session-refusals';
 
 function deliveredResponse(request: CapabilityRequestMessage): CapabilityResponseMessage {
@@ -29,6 +30,10 @@ export async function handleSendUserMessage(
   store: UploadStore = mobileUploadStore,
 ): Promise<CapabilityResponseMessage> {
   const payload = parseCapabilityRequestPayload('send-user-message', request.payload);
+
+  // Kangentic's own message, not the person's words: it names a task, and the
+  // desktop writes it.
+  if (payload.action === 'pull-request-problems') return handleSendPullRequestProblems(request, payload, context);
 
   const session = context.sessionManager.getSession(payload.sessionId);
   // A phone never sees a shell pane (#1302): its id is no session to a phone.

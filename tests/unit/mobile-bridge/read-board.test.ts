@@ -299,6 +299,8 @@ describe('handleReadBoard', () => {
       resumeOnOpenOffered: false,
       // Nor upload-attachment, so no paperclip.
       attachmentsOffered: false,
+      // Offered whatever the grant: grantedCapabilities tells the phone what it may do with it.
+      pullRequestChecksOffered: true,
       // No scale in the config: the default one the desktop's own reader falls back to.
       priorities: DEFAULT_PRIORITY_CONFIG,
       // What the phone may do, so it can hide what it was not granted.
