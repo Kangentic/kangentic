@@ -56,6 +56,7 @@ import {
   headerScale,
   insetsAtZoom,
   initialView,
+  opensFitted,
   sanitizeView,
   startingBoardHeight,
   viewBetween,
@@ -142,6 +143,10 @@ let reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
 let fitted = false;
 /** Boards that fit hold still where Fit view centered them, so turning it off moves nothing. A reset ends it. */
 let centered = false;
+/** Nobody has moved the view yet, so a version opens where `openView` puts it. */
+let opens = true;
+/** The pages shown last are still loading, so their heights, and where they open, may change. */
+let opening = false;
 let mounted: MountedBoard[] = [];
 let liveBoard: number | null = null;
 let showGeneration = 0;
@@ -241,15 +246,16 @@ function emitView(): void {
   emit({ type: 'view', ...shownView() });
 }
 
-function applyView(nextView: ViewState, origin: 'user' | 'restore' | 'fit' | 'glide' = 'user'): void {
+function applyView(nextView: ViewState, origin: 'user' | 'restore' | 'placed' = 'user'): void {
   stopGlide();
   if (stillMode) {
     placeStill();
     return;
   }
-  // Fit view's place and a glide's are already inside the canvas's edge.
-  const placed = origin === 'fit' || origin === 'glide';
+  // A placed view is already inside the canvas's edge, and is not a move the user made.
+  const placed = origin === 'placed';
   if (!placed) {
+    opens = false;
     fitted = false;
     restoreTarget = origin === 'restore' ? { x: nextView.x, y: nextView.y, zoom: nextView.zoom } : null;
   }
@@ -276,7 +282,7 @@ function stopGlide(): void {
 function glideView(target: ViewState, whenThere?: () => void): void {
   stopGlide();
   if (reduceMotion || sameView(target, view)) {
-    applyView(target, 'glide');
+    applyView(target, 'placed');
     whenThere?.();
     return;
   }
@@ -284,7 +290,7 @@ function glideView(target: ViewState, whenThere?: () => void): void {
   const startedAt = performance.now();
   const step = (now: number) => {
     const progress = easeOutCubic((now - startedAt) / GLIDE_MS);
-    applyView(progress < 1 ? viewBetween(from, target, progress) : target, 'glide');
+    applyView(progress < 1 ? viewBetween(from, target, progress) : target, 'placed');
     if (progress < 1) glideFrame = window.requestAnimationFrame(step);
     else whenThere?.();
   };
@@ -299,7 +305,7 @@ function fittedView(): ViewState | null {
 /** Fit the boards again. */
 function refit(): void {
   const next = fittedView();
-  if (next && !sameView(next, view)) applyView(next, 'fit');
+  if (next && !sameView(next, view)) applyView(next, 'placed');
 }
 
 /** Turn Fit view on at once, for a version that opens fitted. */
@@ -311,19 +317,30 @@ function fit(): void {
   emitView();
 }
 
+/** Where a canvas opens: in Fit view, or at 100% from the top when fitted it would be too small to read. */
+function openView(): void {
+  // Beside the Original, home already shows both.
+  const whole = !beside && opensFitted(contentSize.width, contentSize.height, canvas.clientWidth, canvas.clientHeight, insets) ? fittedView() : null;
+  fitted = whole !== null;
+  centered = fitted;
+  applyView(whole ?? heldView(homeView()), 'placed');
+}
+
 /** Turn Fit view on and glide there. The view it ends at. */
 function glideToFit(): ViewState {
   const target = stillMode || pageShowing() ? null : fittedView();
   if (!target) return shownView();
+  opens = false;
   fitted = true;
   centered = true;
   glideView(target);
   return { ...target, fitted };
 }
 
-/** Glide back to where a canvas opens, at 100%. The view it ends at. */
+/** Glide back to 100%, at the top. The view it ends at. */
 function resetView(): ViewState {
   if (stillMode || pageShowing()) return shownView();
+  opens = false;
   centered = false;
   fitted = false;
   restoreTarget = null;
@@ -372,6 +389,10 @@ function placeStill(): void {
 /** Take the pan limit again after the boards or the view changed size. */
 function reclampView(): void {
   if (pageShowing()) return;
+  if (opens && opening) {
+    openView();
+    return;
+  }
   if (fitted) {
     refit();
     return;
@@ -381,7 +402,7 @@ function reclampView(): void {
     return;
   }
   const clamped = heldView(view);
-  if (!sameView(clamped, view)) applyView(clamped);
+  if (!sameView(clamped, view)) applyView(clamped, 'placed');
 }
 
 /** Room kept between a pinned Play and the canvas's right edge, in screen pixels. */
@@ -633,9 +654,12 @@ function dropLeavingOnceDrawn(): void {
   const drawn = (): void => {
     if (generation !== mountGeneration) return;
     if (pictureGeneration < generation) showPicture(null);
-    if (leaving.length === 0) return;
-    dropLeaving();
-    layoutBoards();
+    if (leaving.length > 0) {
+      dropLeaving();
+      layoutBoards();
+    }
+    opening = false;
+    revealBoards();
   };
   const frames = [...mounted.map((entry) => entry.frame), ...(beside ? [beside.frame] : [])];
   let loading = frames.length;
@@ -648,6 +672,19 @@ function dropLeavingOnceDrawn(): void {
     }, { once: true });
   }
   leavingTimer = window.setTimeout(drawn, LEAVING_MAX_MS);
+}
+
+/** A canvas that is slow to load is drawn as it loads. */
+const REVEAL_MAX_MS = 300;
+
+/** Keep a canvas's first boards out of sight while they load, so a tall page is not seen fitted and then at 100%. */
+function hideBoardsUntilDrawn(): void {
+  layer.style.opacity = '0';
+  window.setTimeout(revealBoards, REVEAL_MAX_MS);
+}
+
+function revealBoards(): void {
+  layer.style.opacity = '';
 }
 
 let picture: HTMLDivElement | null = null;
@@ -988,6 +1025,7 @@ function glideTo(number: unknown): boolean {
   const target = heldView(viewCenteredOn(view, { x: centerX, y: centerY }, canvas.clientWidth, canvas.clientHeight));
   // One that moves nothing leaves Fit view on.
   if (!sameView(target, view)) {
+    opens = false;
     fitted = false;
     restoreTarget = null;
   }
@@ -1095,11 +1133,17 @@ async function show(request: unknown): Promise<ViewerShowResult> {
   mounted = boards.map((board, index) => mountBoard(board, index, folderUrl, onlyBoard));
   if (request.beside === 'original' && version !== 'original') beside = mountBeside(`${baseUrl}${ORIGINAL_FOLDER}/`);
   dropLeavingOnceDrawn();
+  opening = true;
   layoutBoards();
   if (!restoreView(request.view)) {
-    applyView(homeView());
-    // Every version opens fitted while Fit view is on.
-    if (wasFitted) fit();
+    if (opens) {
+      openView();
+      if (leaving.length === 0 && !stillMode) hideBoardsUntilDrawn();
+    } else {
+      applyView(homeView());
+      // Every version opens fitted while Fit view is on.
+      if (wasFitted) fit();
+    }
   }
   canvas.focus({ preventScroll: true });
   emit({ type: 'loaded', version, kind, boards: boards.length });

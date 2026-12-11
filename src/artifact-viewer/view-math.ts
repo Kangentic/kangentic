@@ -101,6 +101,8 @@ const FIT_SIDE_ROOM = 24;
 const FIT_BOTTOM_ROOM = 8;
 /** A whole canvas smaller than this is too small to read, so Fit view fits its width instead. */
 export const MIN_FIT_ZOOM = 0.5;
+/** A canvas Fit view would draw smaller than this opens at 100% from the top instead. */
+export const MIN_OPEN_FIT_ZOOM = 0.75;
 
 /** The screen rows Fit view has, under the top controls and over the bottom ones. */
 function fitRows(viewportHeight: number, insets: ViewerInsets): { top: number; height: number } {
@@ -122,6 +124,25 @@ export function viewBetween(from: ViewState, to: ViewState, progress: number): V
   return { x: between(from.x, to.x), y: between(from.y, to.y), zoom: between(from.zoom, to.zoom) };
 }
 
+/** The zooms that fit the boards' width, and their height. */
+function fitZooms(contentWidth: number, contentHeight: number, viewportWidth: number, viewportHeight: number, insets: ViewerInsets): { width: number; height: number } {
+  const framesHeight = contentHeight - CANVAS_PADDING * 2 - BOARD_HEADER_HEIGHT;
+  const rows = fitRows(viewportHeight, insets);
+  // Zoomed out, the first board's header row keeps its size on screen (`headerScale`).
+  const shrunk = (rows.height - HEADER_ROW_HEIGHT) / (framesHeight + HEADER_MARGIN);
+  return {
+    width: (viewportWidth - FIT_SIDE_ROOM * 2) / (contentWidth - CANVAS_PADDING * 2),
+    height: shrunk <= 1 ? shrunk : rows.height / (framesHeight + BOARD_HEADER_HEIGHT),
+  };
+}
+
+/** Whether a canvas opens in Fit view: every board shows at once, large enough to read. */
+export function opensFitted(contentWidth: number, contentHeight: number, viewportWidth: number, viewportHeight: number, insets: ViewerInsets = NO_INSETS): boolean {
+  if (contentWidth <= 0 || contentHeight <= 0 || viewportWidth <= 0 || viewportHeight <= 0) return false;
+  const zooms = fitZooms(contentWidth, contentHeight, viewportWidth, viewportHeight, insets);
+  return Math.min(zooms.width, zooms.height) >= MIN_OPEN_FIT_ZOOM;
+}
+
 /**
  * The view that shows every board at once, centered between the floating
  * controls, past 100% when there is room. Under MIN_FIT_ZOOM it fits the
@@ -129,12 +150,7 @@ export function viewBetween(from: ViewState, to: ViewState, progress: number): V
  */
 export function fitView(view: ViewState, contentWidth: number, contentHeight: number, viewportWidth: number, viewportHeight: number, insets: ViewerInsets = NO_INSETS): ViewState | null {
   if (contentWidth <= 0 || contentHeight <= 0 || viewportWidth <= 0 || viewportHeight <= 0) return null;
-  const widthZoom = (viewportWidth - FIT_SIDE_ROOM * 2) / (contentWidth - CANVAS_PADDING * 2);
-  const framesHeight = contentHeight - CANVAS_PADDING * 2 - BOARD_HEADER_HEIGHT;
-  const rows = fitRows(viewportHeight, insets);
-  // Zoomed out, the first board's header row keeps its size on screen (`headerScale`).
-  const shrunk = (rows.height - HEADER_ROW_HEIGHT) / (framesHeight + HEADER_MARGIN);
-  const heightZoom = shrunk <= 1 ? shrunk : rows.height / (framesHeight + BOARD_HEADER_HEIGHT);
+  const { width: widthZoom, height: heightZoom } = fitZooms(contentWidth, contentHeight, viewportWidth, viewportHeight, insets);
   const whole = clampZoom(Math.min(widthZoom, heightZoom));
   if (whole >= MIN_FIT_ZOOM || widthZoom <= heightZoom) {
     return { x: Math.round((viewportWidth - contentWidth * whole) / 2), y: centeredTop(contentHeight, viewportHeight, whole, insets), zoom: whole };
@@ -150,8 +166,8 @@ export function columnWidth(boardWidths: readonly number[]): number {
 }
 
 /**
- * The view a canvas opens at, and Reset returns to: 100%, the column centered
- * when it fits, its left edge just inside the viewport when it does not.
+ * The view Reset returns to, and a canvas too tall to open fitted opens at:
+ * 100%, the column centered when it fits, its left edge just inside the viewport when it does not.
  */
 export function initialView(boardWidths: readonly number[], viewportWidth: number, top = 0): ViewState {
   const width = columnWidth(boardWidths) + CANVAS_PADDING * 2;
