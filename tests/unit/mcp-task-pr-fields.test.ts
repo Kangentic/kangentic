@@ -912,6 +912,28 @@ describe('link-time PR resolve', () => {
       expect(context.onTaskUpdated).toHaveBeenCalledWith(linked);
     });
 
+    it('announces the task the resolve returned once when it ends unchanged without announcing', async () => {
+      const fresh = { ...written, pr_state: 'open' };
+      mockLinkPRForTask.mockResolvedValue({ status: 'unchanged', task: fresh });
+      const context = makeContext();
+
+      await handleLinkPr({ taskId: 'task-uuid-1', prUrl: pullRequest }, context);
+
+      expect(context.onTaskUpdated).toHaveBeenCalledTimes(1);
+      expect(context.onTaskUpdated).toHaveBeenCalledWith(fresh);
+    });
+
+    it('announces nothing when the prUrl names the stored PR and the resolve ends not-found', async () => {
+      mockTaskRepoGetById.mockReturnValue({ id: 'task-uuid-1', display_id: 7, title: 'Existing', pr_url: pullRequest, pr_number: 474339 });
+      mockLinkPRForTask.mockResolvedValue({ status: 'not-found', task: null });
+      const context = makeContext();
+
+      await handleLinkPr({ taskId: 'task-uuid-1', prUrl: pullRequest }, context);
+
+      expect(mockTaskRepoUpdate).not.toHaveBeenCalled();
+      expect(context.onTaskUpdated).not.toHaveBeenCalled();
+    });
+
     it('announces nothing extra when there was no prUrl write', async () => {
       mockLinkPRForTask.mockResolvedValue({ status: 'not-found', task: null });
       const context = makeContext();
