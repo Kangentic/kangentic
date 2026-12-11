@@ -183,7 +183,7 @@ msgstr ""
 msgid "Edit"
 msgstr "編輯"
 
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#: src/renderer/components/artifacts/view/ZoomControl.tsx
 msgid "Fit view"
 msgstr "適合畫面"
 
@@ -331,11 +331,11 @@ msgstr ""
 msgid "Rename artifact"
 msgstr "重新命名產物"
 
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#: src/renderer/components/artifacts/view/ZoomControl.tsx
 msgid "Reset zoom"
 msgstr "重設縮放"
 
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#: src/renderer/components/artifacts/view/ZoomControl.tsx
 msgid "Reset zoom to 100%"
 msgstr "將縮放重設為 100%"
 

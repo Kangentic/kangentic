@@ -189,7 +189,7 @@ msgstr ""
 msgid "Edit"
 msgstr "編集"
 
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#: src/renderer/components/artifacts/view/ZoomControl.tsx
 #, fuzzy
 msgid "Fit view"
 msgstr "全体を表示"
@@ -341,12 +341,12 @@ msgstr ""
 msgid "Rename artifact"
 msgstr "アーティファクトの名前を変更"
 
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#: src/renderer/components/artifacts/view/ZoomControl.tsx
 #, fuzzy
 msgid "Reset zoom"
 msgstr "ズームをリセット"
 
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#: src/renderer/components/artifacts/view/ZoomControl.tsx
 #, fuzzy
 msgid "Reset zoom to 100%"
 msgstr "ズームを 100% にリセット"

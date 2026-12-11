@@ -189,7 +189,7 @@ msgstr ""
 msgid "Edit"
 msgstr "Изменить"
 
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#: src/renderer/components/artifacts/view/ZoomControl.tsx
 #, fuzzy
 msgid "Fit view"
 msgstr "По размеру экрана"
@@ -341,12 +341,12 @@ msgstr ""
 msgid "Rename artifact"
 msgstr "Переименовать артефакт"
 
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#: src/renderer/components/artifacts/view/ZoomControl.tsx
 #, fuzzy
 msgid "Reset zoom"
 msgstr "Сбросить масштаб"
 
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#: src/renderer/components/artifacts/view/ZoomControl.tsx
 #, fuzzy
 msgid "Reset zoom to 100%"
 msgstr "Сбросить масштаб до 100%"

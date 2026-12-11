@@ -17,6 +17,7 @@ import { MAX_ARTIFACT_FILE_BYTES } from '../../../../shared/artifacts/local-arti
 import type { LocalArtifact, Task } from '../../../../shared/types';
 import { reportRendererFailure } from '../../../utils/renderer-failure';
 import { ArtifactCard } from './ArtifactCard';
+import { OverviewCanvas } from './OverviewCanvas';
 import { pairLinksWithLocalCopies } from './artifacts-view-model';
 import { openInDefaultBrowser } from './open-in-default-browser';
 import { fileToBase64 } from './file-to-base64';
@@ -30,6 +31,8 @@ interface ArtifactsOverviewProps {
   projectId: string;
   /** The view is on screen; each time it comes back, link Originals are copied again. */
   showing: boolean;
+  /** The window takes the keyboard's shortcuts. */
+  ownsKeys: boolean;
   artifacts: LocalArtifact[] | null;
   failed: boolean;
   onOpen: (artifactId: string) => void;
@@ -83,10 +86,11 @@ function ImportProgress({ projectId, taskId, className = '' }: { projectId: stri
 
 /**
  * Every artifact of a task as a card with its picture (#1370 [23]), a New canvas
- * tile before them, and a drop or a paste anywhere to bring something in. With
- * no artifacts, the empty view [24].
+ * tile before them, on a canvas that pans and zooms as an open one does [67],
+ * and a drop or a paste anywhere to bring something in. With no artifacts, the
+ * empty view [24].
  */
-export function ArtifactsOverview({ task, projectId, showing, artifacts, failed, onOpen }: ArtifactsOverviewProps) {
+export function ArtifactsOverview({ task, projectId, showing, ownsKeys, artifacts, failed, onOpen }: ArtifactsOverviewProps) {
   const { t } = useLingui();
   const rootRef = useRef<HTMLDivElement>(null);
   const accountNameOf = useArtifactAccountNames(task.artifacts);
@@ -303,14 +307,16 @@ export function ArtifactsOverview({ task, projectId, showing, artifacts, failed,
     );
   }
 
-  // 12px all round, where an open artifact's buttons float. The scrollbar's own 8px make up the right side.
   return (
-    <div ref={rootRef} className={`min-h-0 flex-1 overflow-y-auto py-3 pl-3 pr-1 [scrollbar-gutter:stable] ${dragOver ? 'bg-accent/5' : ''}`} data-testid="artifacts-view-overview" {...dropProps}>
+    <div ref={rootRef} className="relative flex min-h-0 flex-1 flex-col" data-testid="artifacts-view-overview" {...dropProps}>
+      {dragOver && <div className="pointer-events-none absolute inset-0 z-10 bg-accent/5" aria-hidden="true" />}
       {failed && (
-        <p className="mb-3 text-xs text-danger" role="alert"><Trans>Couldn't list this task's artifacts.</Trans></p>
+        <p className="mx-3 mt-3 text-xs text-danger" role="alert"><Trans>Couldn't list this task's artifacts.</Trans></p>
       )}
-      <ImportProgress projectId={projectId} taskId={task.id} className="mb-3 max-w-md" />
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-3">
+      <div className="px-3 pt-3 empty:hidden">
+        <ImportProgress projectId={projectId} taskId={task.id} className="max-w-md" />
+      </div>
+      <OverviewCanvas ownsKeys={showing && ownsKeys}>
         <button
           type="button"
           onClick={() => void newCanvas()}
@@ -361,7 +367,7 @@ export function ArtifactsOverview({ task, projectId, showing, artifacts, failed,
             </Tooltip>
           );
         })}
-      </div>
+      </OverviewCanvas>
     </div>
   );
 }
