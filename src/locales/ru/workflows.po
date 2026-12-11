@@ -89,6 +89,11 @@ msgstr "{progress}. {counts}."
 msgid "{queuedCount} queued"
 msgstr "в очереди: {queuedCount}"
 
+#: src/renderer/components/workflows/WorkflowDialogs.tsx
+#, fuzzy
+msgid "{resetCount, plural, one {Resets # running task. Any progress will be lost.} other {Resets # running tasks. Any progress will be lost.}}"
+msgstr "{resetCount, plural, one {Сбрасывает # выполняющуюся задачу. Весь прогресс будет потерян.} few {Сбрасывает # выполняющиеся задачи. Весь прогресс будет потерян.} many {Сбрасывает # выполняющихся задач. Весь прогресс будет потерян.} other {Сбрасывает # выполняющейся задачи. Весь прогресс будет потерян.}}"
+
 #: src/renderer/components/workflows/WorkflowStrip.tsx
 #, fuzzy
 msgid "{stopName}: done"
@@ -774,6 +779,11 @@ msgstr "Задача"
 #, fuzzy
 msgid "Task {sourceTaskLabel} moves to Done."
 msgstr "Задача {sourceTaskLabel} перемещается в «Готово»."
+
+#: src/renderer/components/workflows/WorkflowDialogs.tsx
+#, fuzzy
+msgid "Task #{displayId}"
+msgstr "Задача #{displayId}"
 
 #: src/renderer/components/workflows/WorkflowCardMenu.tsx
 #, fuzzy

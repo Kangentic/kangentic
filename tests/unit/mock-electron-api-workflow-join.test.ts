@@ -25,6 +25,7 @@ interface JoinCandidate {
 interface WorkflowDetail {
   tasks: Array<{ key: string; title: string; planned:{ existing_task_id: string | null } | null }>;
   links: Array<{ blockerKey: string; blockedKey: string }>;
+  startedWaiters: Array<{ projectId: string; taskId: string; displayId: number }>;
 }
 
 interface StartReport {
@@ -32,7 +33,7 @@ interface StartReport {
 }
 
 interface WorkflowsBridge {
-  start(projectId: string, workflowId: string): Promise<StartReport>;
+  start(projectId: string, workflowId: string, resetTaskIds?: string[]): Promise<StartReport>;
   get(projectId: string, workflowId: string): Promise<WorkflowDetail>;
   listJoinCandidates(projectId: string, workflowId: string, boardProjectId: string): Promise<JoinCandidate[]>;
   addCardBlocker(projectId: string, workflowId: string, blockedKey: string, cardProjectId: string, cardTaskId: string): Promise<void>;
@@ -127,6 +128,22 @@ describe('the mock bridge joining a board task where it is', () => {
     const flying = rows.find((row) => row.id === 'flying')!;
     expect(flying.swimlane_id).toBe('a-exec');
     expect(flying.workflow_id).toBe(WORKFLOW_ID);
+  });
+
+  it('resets a started task that waits for another, once Start was told to, as main does', async () => {
+    const { workflows, rows } = scenario(
+      'draft',
+      [plannedTask('first', 'First', null), plannedTask('flight', 'In flight', 'flying')],
+      [taskRow('flying', 7, 'a-exec')],
+      [{ blocker: 'first', blocked: 'flight' }],
+    );
+    expect(plain(await workflows.get(BOARD, WORKFLOW_ID)).startedWaiters).toEqual([{ projectId: BOARD, taskId: 'flying', displayId: 7 }]);
+
+    expect(await refusalOf(workflows.start(BOARD, WORKFLOW_ID, []))).toBe('Starting "Release" resets #7. Start it again to confirm.');
+    expect(rows.find((row) => row.id === 'flying')!.swimlane_id).toBe('a-exec');
+
+    expect(await refusalOf(workflows.start(BOARD, WORKFLOW_ID, ['flying']))).toBeNull();
+    expect(rows.find((row) => row.id === 'flying')).toMatchObject({ swimlane_id: 'a-todo', workflow_id: WORKFLOW_ID });
   });
 
   it('refuses to start a draft whose every task takes in a finished task, with main\'s text, and joins nothing', async () => {

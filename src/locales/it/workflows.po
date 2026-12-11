@@ -89,6 +89,11 @@ msgstr "{progress}. {counts}."
 msgid "{queuedCount} queued"
 msgstr "{queuedCount} in coda"
 
+#: src/renderer/components/workflows/WorkflowDialogs.tsx
+#, fuzzy
+msgid "{resetCount, plural, one {Resets # running task. Any progress will be lost.} other {Resets # running tasks. Any progress will be lost.}}"
+msgstr "{resetCount, plural, one {Reimposta # attività in corso. Tutti i progressi andranno persi.} many {Reimposta # attività in corso. Tutti i progressi andranno persi.} other {Reimposta # attività in corso. Tutti i progressi andranno persi.}}"
+
 #: src/renderer/components/workflows/WorkflowStrip.tsx
 #, fuzzy
 msgid "{stopName}: done"
@@ -774,6 +779,11 @@ msgstr "Attività"
 #, fuzzy
 msgid "Task {sourceTaskLabel} moves to Done."
 msgstr "L'attività {sourceTaskLabel} passa a Completato."
+
+#: src/renderer/components/workflows/WorkflowDialogs.tsx
+#, fuzzy
+msgid "Task #{displayId}"
+msgstr "Attività #{displayId}"
 
 #: src/renderer/components/workflows/WorkflowCardMenu.tsx
 #, fuzzy

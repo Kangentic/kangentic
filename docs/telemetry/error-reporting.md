@@ -1080,6 +1080,8 @@ in one Sentry org, one triage surface.
     within 30 s, reported when the late watch ends and not at the 30 s mark, Sentry DESKTOP-6T,
     below), `owner_turn` (the read of whether an
     agent's move came in a turn the owner started; the move still runs, as the agent's),
+    `owner_approval` (the read of the owner's answer to an agent that asked to reset running tasks;
+    nothing is reset, and the agent is told to ask again),
     `carried_owner_turn` (a write, carry or take of a turn a restart cut off, kept as a transcript
     position on its session row; the turn end then reads only its own turn, as before),
     `idle_pause_lift` (a workflow that could not be read while deciding whether an open or an

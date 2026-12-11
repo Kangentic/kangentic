@@ -3,6 +3,7 @@ import { z } from 'zod/v4';
 import { callHandler, withProject, PROJECT_SELECTOR_DESCRIPTION } from './handler-helpers';
 import { READ_ONLY_ANNOTATIONS, MUTATING_ANNOTATIONS } from './annotations';
 import type { RequestResolver } from './project-resolver';
+import type { CommandContext } from '../commands/types';
 import { TASK_DESCRIPTION_MAX_LENGTH } from '../../../shared/board/task-description-limit';
 import { PERMISSION_MODES, RUN_MODES } from '../../../shared/workflows/workflow-run-settings';
 import { MAX_WORKFLOW_TASKS } from '../../workflows/workflow-limits';
@@ -79,7 +80,7 @@ const PLANNED_TASK_SCHEMA = z.object({
   title: z.string().max(300).describe('The task\'s title.'),
   description: z.string().max(TASK_DESCRIPTION_MAX_LENGTH).optional().describe(`What the task's agent should do. Write the plan into it: the agent reads it as its brief. At most ${TASK_DESCRIPTION_MAX_LENGTH} characters: it rides the agent's command line.`),
   project: z.string().optional().describe('Put the task on another registered project\'s board (name or id) when its work is in that repository. Omit for this project. Use only projects the user named.'),
-  existingTask: z.string().optional().describe('Take in a task already on that board (its number or id) instead of creating one: in To Do or already started, not in Done or another workflow. It joins where it is, and links name it by this key. Use it to wait on work already in flight: a started one can be a blocker, never the task that waits.'),
+  existingTask: z.string().optional().describe('Take in a task already on that board (its number or id) instead of creating one: in To Do or already started, not in Done or another workflow. It joins where it is, and links name it by this key. Use it to wait on work already in flight. A started one can also be the task that waits: starting the workflow then resets it to To Do, and the user approves that first.'),
   routeStart: z.string().optional().describe(`The first column it visits. ${COLUMN_NAME_DESCRIPTION} ${ROUTE_START_DEFAULT}`),
   routeLast: z.string().optional().describe(`The last column it visits before Done. ${COLUMN_NAME_DESCRIPTION} Omit to visit through the column before Done. A Move to column automation that names a column past it moves the task to the next column on its route instead, which is Done from this column.`),
   skip: z.array(z.string()).optional().describe(SKIP_DESCRIPTION),
@@ -95,9 +96,14 @@ export function registerWorkflowTools(
   resolver: RequestResolver,
   // The calling agent's task and session, from the request's caller segment,
   // or null for a caller with neither. A pause that would end the caller's own
-  // session ends it once the caller's turn does.
+  // session ends it once the caller's turn does, and one that resets running
+  // tasks asks the caller's owner first.
   caller: { taskId: string | null; sessionId: string | null } = { taskId: null, sessionId: null },
 ): void {
+  /** The context of a call the running-work guard judges. */
+  const asAgent = (ctx: CommandContext): CommandContext =>
+    ({ ...ctx, callerKind: 'agent', callerTaskId: caller.taskId, callerSessionId: caller.sessionId });
+
   server.registerTool(
     'kangentic_list_workflows',
     {
@@ -156,14 +162,14 @@ export function registerWorkflowTools(
   server.registerTool(
     'kangentic_start_workflow',
     {
-      description: 'Start a planned workflow: its tasks appear in To Do on their boards, and each starts on its own once every task it waits for is in Done, as agent slots allow. The task it was made from moves to Done. Start only when the user asks to.',
+      description: 'Start a planned workflow: its tasks appear in To Do on their boards, and each starts on its own once every task it waits for is in Done, as agent slots allow. The task it was made from moves to Done. A task taken in that has already started and waits for another is reset to To Do, which loses its progress. The first call changes nothing and says what to ask the user, and Kangentic reads their answer. Start only when the user asks to.',
       inputSchema: z.object({
         workflow: z.string().describe(WORKFLOW_DESCRIPTION),
         project: z.string().optional().describe(PROJECT_SELECTOR_DESCRIPTION),
       }),
       annotations: MUTATING_ANNOTATIONS,
     },
-    async ({ workflow, project }) => withProject(resolver, project, (ctx) => callHandler('start_workflow', { workflow }, ctx, 'Failed to start the workflow')),
+    async ({ workflow, project }) => withProject(resolver, project, (ctx) => callHandler('start_workflow', { workflow }, asAgent(ctx), 'Failed to start the workflow')),
   );
 
   server.registerTool(
@@ -297,7 +303,7 @@ export function registerWorkflowTools(
   server.registerTool(
     'kangentic_send_workflow_task_to_todo',
     {
-      description: 'Send a started task of a paused workflow back to To Do, keeping its links. Its agent\'s session ends and its worktree is removed, as a move to To Do does, and it starts again once every task it waits for is in Done and the workflow runs. Refused while the workflow runs: pause it first with kangentic_pause_workflow. The reply names what it still waits for.',
+      description: 'Send a started task of a paused workflow back to To Do, keeping its links. Its agent\'s session ends and its worktree is removed, as a move to To Do does, and it starts again once every task it waits for is in Done and the workflow runs. Refused while the workflow runs: pause it first with kangentic_pause_workflow. For a task with running work, the first call changes nothing and says what to ask the user, and Kangentic reads their answer. The reply names what it still waits for.',
       inputSchema: z.object({
         workflow: z.string().describe(WORKFLOW_DESCRIPTION),
         task: z.string().describe(TASK_SELECTOR_DESCRIPTION),
@@ -309,7 +315,7 @@ export function registerWorkflowTools(
     async ({ workflow, task, taskProject, project }) => withProject(resolver, project, (ctx) => callHandler(
       'send_workflow_task_to_todo',
       { workflow, task, taskProject: taskProject ?? null },
-      ctx,
+      asAgent(ctx),
       'Failed to send the task back to To Do',
     )),
   );

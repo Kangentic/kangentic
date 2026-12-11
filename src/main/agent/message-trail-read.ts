@@ -6,7 +6,7 @@ import { timeSyncWork } from '../diagnostics/event-loop-lag';
 import { placeFromStored, type CliPlace } from './shared/cli-target';
 import { assistantMessagePreviews } from './shared/message-preview';
 import { getCachedTranscript } from './transcript-cache';
-import { finalAgentReply, turnUserMessages, type AgentReply, type TurnUserMessages } from './shared/agent-reply';
+import { finalAgentReply, ownerRepliesAfter, turnUserMessages, type AgentReply, type OwnerReply, type TurnUserMessages } from './shared/agent-reply';
 import { canReadTurnUserMessages } from './shared/transcript-reader-capability';
 import type { TranscriptAnchor } from './shared/transcript-anchor';
 import {
@@ -225,6 +225,45 @@ export async function readTurnUserMessages(
   const queued = await readQueued.call(adapter, facts.agentSessionId, facts.cwd, start, place, facts.transcriptPath ?? null);
   if (queued === null) return null;
   return timeSyncWork('transcript:turn-user-messages', () => turnUserMessages(read.entries, queued, { skipsOpening }));
+}
+
+/**
+ * How far back from the end of the transcript a read for a marker looks, and the
+ * windows that takes. The agent's question and the answer follow the marker
+ * closely, so a marker further back is an old question, which is asked again.
+ */
+const OWNER_REPLIES_TAIL_BYTES = 4 * 1024 * 1024;
+const OWNER_REPLIES_MAX_WINDOWS = 24;
+
+/**
+ * What the person said after the agent was handed `marker`
+ * (`ownerRepliesAfter`), from a bounded tail of the transcript. Runs in the
+ * retrieval worker (`transcript.ownerReplies`). Null when the marker is not in
+ * the tail, or the tail cannot be read to its end: a message not seen could be
+ * the one that takes a yes back.
+ */
+export async function readOwnerReplies(
+  adapter: MessageTrailAdapter & Pick<AgentAdapter, 'readQueuedUserMessages'>,
+  facts: MessageTrailReadFacts,
+  marker: string,
+  fileSize: (filePath: string) => Promise<number> = statSize,
+): Promise<OwnerReply[] | null> {
+  const parseWindow = adapter.parseTranscriptWindow;
+  const locateFile = adapter.locateSessionHistoryFile;
+  const readQueued = adapter.readQueuedUserMessages;
+  if (!parseWindow || !locateFile || !readQueued) return null;
+  const place = placeFromStored(facts.cliTarget ?? null);
+  const filePath = await locateFile.call(adapter, facts.agentSessionId, facts.cwd, place, facts.transcriptPath ?? null);
+  if (!filePath) return null;
+  const start = Math.max(0, await fileSize(filePath) - OWNER_REPLIES_TAIL_BYTES);
+  const read = await readWindows(adapter, parseWindow, locateFile, facts, place, start, fileSize, {
+    tailBytes: OWNER_REPLIES_TAIL_BYTES,
+    maxWindows: OWNER_REPLIES_MAX_WINDOWS,
+  });
+  if (!read.reachedEnd || read.reanchored) return null;
+  const queued = await readQueued.call(adapter, facts.agentSessionId, facts.cwd, start, place, facts.transcriptPath ?? null);
+  if (queued === null) return null;
+  return timeSyncWork('transcript:owner-replies', () => ownerRepliesAfter(read.entries, queued, marker));
 }
 
 /**

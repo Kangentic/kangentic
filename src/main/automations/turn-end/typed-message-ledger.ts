@@ -1,6 +1,7 @@
 import type Database from 'better-sqlite3';
 import { getOpenProjectDb } from '../../db/database';
 import { SessionTypedMessageRepository, typedMessageKey } from '../../db/repositories/session-typed-message-repository';
+import { isCommandTerminalSession, type SessionOwnerFields } from '../../../shared/sessions/session-owner';
 import type { UserMessageRead } from '../../../shared/automations/final-line-match';
 import type { TurnUserMessages } from '../../agent/shared/agent-reply';
 
@@ -14,11 +15,16 @@ import type { TurnUserMessages } from '../../agent/shared/agent-reply';
  * names the sign-off phrase (the Design contract does) would otherwise move the
  * card at the first turn end. So a session whose record could not be written
  * is marked, and its reads answer "unreadable" for the rest of the run.
+ *
+ * A Command Terminal has no `sessions` row to record under, so its record is
+ * kept in memory. Only a running-work approval reads it
+ * (`src/main/running-work-approval/`), and that question is asked again after a
+ * restart anyway.
  */
 
 /** Where a session lives, as the recorder needs it. */
 export interface TypedMessageSessionLookup {
-  getSession(sessionId: string): { projectId: string; taskId: string } | undefined;
+  getSession(sessionId: string): ({ projectId: string; taskId: string } & SessionOwnerFields) | undefined;
 }
 
 /**
@@ -28,20 +34,29 @@ export interface TypedMessageSessionLookup {
  */
 const unreliableSessions = new Set<string>(); // hmr-safe: main process, no HMR
 
+/** What Kangentic typed into each Command Terminal, by session (`typedMessageKey`). */
+const commandTerminalTypedKeys = new Map<string, Set<string>>(); // hmr-safe: main process, no HMR
+
 /**
  * Record one text Kangentic typed into a session. Called by `TerminalSubmit`
  * before the text is written, so a turn that ends fast still finds it. Never
  * throws: a failure marks the session unreliable instead.
  */
 export function recordKangenticTyped(lookup: TypedMessageSessionLookup, sessionId: string, text: string): void {
-  if (typedMessageKey(text) === null) return;
+  const key = typedMessageKey(text);
+  if (key === null) return;
   const session = lookup.getSession(sessionId);
   // An unknown session leaves its text unaccounted for: fail closed.
   if (!session) {
     unreliableSessions.add(sessionId);
     return;
   }
-  // A session with no task (a Command Terminal) runs no automations.
+  if (isCommandTerminalSession(session)) {
+    const keys = commandTerminalTypedKeys.get(sessionId) ?? new Set<string>();
+    commandTerminalTypedKeys.set(sessionId, keys.add(key));
+    return;
+  }
+  // A session with no task runs no automations.
   if (!session.taskId) return;
   recordKangenticTypedInProject(session.projectId, sessionId, text);
 }
@@ -70,6 +85,29 @@ export function recordKangenticTypedInProject(projectId: string, sessionId: stri
     unreliableSessions.add(sessionId);
     console.warn(`[typed-message-ledger] could not record typed text for session ${sessionId.slice(0, 8)}:`, error);
   }
+}
+
+/** Whether a message holds words that Kangentic did not type. */
+function isOwnersMessage(message: string, typedKeys: ReadonlySet<string>): boolean {
+  const key = typedMessageKey(message);
+  return key !== null && !typedKeys.has(key);
+}
+
+/**
+ * A check for whether a session's user message is the owner's own, or null when
+ * what Kangentic typed into the session is not all recorded, so nothing in it
+ * can be taken for theirs: a write that failed, or a task session with no
+ * database or no row. Throws when the record cannot be read.
+ */
+export function ownersMessageCheck(
+  session: SessionOwnerFields & { id: string },
+  projectDb: Database.Database | null,
+): ((message: string) => boolean) | null {
+  if (unreliableSessions.has(session.id)) return null;
+  const typedKeys = isCommandTerminalSession(session)
+    ? commandTerminalTypedKeys.get(session.id) ?? new Set<string>()
+    : projectDb && new SessionTypedMessageRepository(projectDb).keysForSessions([session.id]);
+  return typedKeys && ((message) => isOwnersMessage(message, typedKeys));
 }
 
 /**
@@ -102,14 +140,11 @@ export function personMessagesInTurn(
     const repository = new SessionTypedMessageRepository(projectDb);
     const typedKeys = earlierRecordIds.length === 0 ? repository.keysForSession(sessionId) : repository.keysForSessions(recordIds);
     if (typedKeys === null) return { readable: false };
-    const isOwnersMessage = (message: string): boolean => {
-      const key = typedMessageKey(message);
-      return key !== null && !typedKeys.has(key);
-    };
-    const messages = userMessages.messages.filter(isOwnersMessage);
+    const isOwners = (message: string): boolean => isOwnersMessage(message, typedKeys);
+    const messages = userMessages.messages.filter(isOwners);
     const stopIndex = userMessages.interruptedAfter;
     if (stopIndex === undefined) return { readable: true, messages };
-    return { readable: true, messages, interruptedAfter: userMessages.messages.slice(0, stopIndex).filter(isOwnersMessage).length };
+    return { readable: true, messages, interruptedAfter: userMessages.messages.slice(0, stopIndex).filter(isOwners).length };
   } catch (error) {
     console.warn(`[typed-message-ledger] could not read the typed record for session ${sessionId.slice(0, 8)}:`, error);
     return { readable: false };
@@ -117,15 +152,17 @@ export function personMessagesInTurn(
 }
 
 /**
- * Forget a removed session's unreliable mark. A removed session never ends
- * another turn, so nothing reads the mark again; dropping it keeps the set to
- * the sessions still running.
+ * Forget a removed session's unreliable mark, and a Command Terminal's record.
+ * A removed session never ends another turn, so nothing reads either again;
+ * dropping them keeps both to the sessions still running.
  */
 export function forgetTypedMessageSession(sessionId: string): void {
   unreliableSessions.delete(sessionId);
+  commandTerminalTypedKeys.delete(sessionId);
 }
 
-/** Test seam: forget which sessions were marked unreliable. */
+/** Test seam: forget which sessions were marked unreliable, and every Command Terminal's record. */
 export function resetTypedMessageLedgerForTest(): void {
   unreliableSessions.clear();
+  commandTerminalTypedKeys.clear();
 }

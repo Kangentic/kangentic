@@ -3,6 +3,7 @@ import path from 'node:path';
 import type {
   TranscriptEntry,
   TranscriptBlock,
+  TranscriptQuestionAnswer,
   TranscriptUsage,
   TranscriptTurnUsage,
   TranscriptToolCounts,
@@ -23,6 +24,7 @@ import { timeSyncWork } from '../../../diagnostics/event-loop-lag';
 import { estimateToolResultTokens } from './tool-result-tokens';
 import { unwrapPastedContent } from './pasted-content';
 import { isNarrationSignature, reportUnrecognizedTextThinking } from './thinking-signature';
+import { CLAUDE_QUESTION_TOOL } from './question-tool';
 import {
   parseWindowBytes,
   prependTruncationMarker,
@@ -155,6 +157,7 @@ function parseTranscriptLine(
       const resultCount = messageContent.filter((block) => isRecord(block) && block.type === 'tool_result').length;
       const approval = resultCount === 1 ? toolApprovalOf(raw.permissionDecision) : null;
       const plan = resultCount === 1 ? approvedPlanOf(raw.toolUseResult) : null;
+      const answers = resultCount === 1 ? questionAnswersOf(raw.toolUseResult) : null;
       for (const block of messageContent) {
         if (!isRecord(block)) continue;
         if (block.type === 'tool_result') {
@@ -167,6 +170,7 @@ function parseTranscriptLine(
             isError: block.is_error === true,
             ...(approval ? { approval } : {}),
             ...(plan ? { plan } : {}),
+            ...(answers ? { answers } : {}),
           });
         } else if (block.type === 'text' && typeof block.text === 'string') {
           textParts.push(block.text);
@@ -249,6 +253,7 @@ function parseTranscriptLine(
             id: typeof block.id === 'string' ? block.id : '',
             name: typeof block.name === 'string' ? block.name : 'tool',
             input: block.input,
+            ...(block.name === CLAUDE_QUESTION_TOOL ? { asksUser: true as const } : {}),
           });
         }
       }
@@ -946,6 +951,38 @@ function toolApprovalOf(permissionDecision: unknown): TranscriptToolApproval | n
 function approvedPlanOf(toolUseResult: unknown): string | null {
   if (!isRecord(toolUseResult) || typeof toolUseResult.plan !== 'string') return null;
   return toolUseResult.plan.trim() === '' ? null : toolUseResult.plan;
+}
+
+/**
+ * What the person answered in Claude's question box, from the result line's
+ * `toolUseResult` (`{ questions: [{ question, header, options }], answers: {
+ * "<question>": "<label or typed text>" } }`, measured on 2.1.337). A note the
+ * person added to their pick (`annotations["<question>"].notes`) joins the
+ * answer, since it can take the pick back. No captured result has held one.
+ * Null when there is no answer, which is how a dismissed box reads. The shape
+ * alone does not make a call the question tool's: a reader pairs it with the
+ * `tool_use` marked `asksUser`.
+ */
+function questionAnswersOf(toolUseResult: unknown): TranscriptQuestionAnswer[] | null {
+  if (!isRecord(toolUseResult) || !Array.isArray(toolUseResult.questions) || !isRecord(toolUseResult.answers)) return null;
+  const annotations = isRecord(toolUseResult.annotations) ? toolUseResult.annotations : {};
+  const answers: TranscriptQuestionAnswer[] = [];
+  for (const asked of toolUseResult.questions) {
+    if (!isRecord(asked) || typeof asked.question !== 'string') continue;
+    const answer = toolUseResult.answers[asked.question];
+    if (typeof answer !== 'string') continue;
+    const shown: unknown[] = [asked.header, asked.question];
+    for (const option of Array.isArray(asked.options) ? asked.options : []) {
+      if (isRecord(option)) shown.push(option.label, option.description);
+    }
+    const annotation = annotations[asked.question];
+    const note = isRecord(annotation) && typeof annotation.notes === 'string' ? annotation.notes.trim() : '';
+    answers.push({
+      question: shown.filter((part) => typeof part === 'string').join('\n'),
+      answer: note ? `${answer}\n${note}` : answer,
+    });
+  }
+  return answers.length > 0 ? answers : null;
 }
 
 /** Finite number or 0 (for tolerant transcript `usage` field reads). */

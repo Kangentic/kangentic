@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: Task tools
-description: "Parameters and guards for creating, updating, moving, reordering, deleting and PR-linking board tasks over MCP: kangentic_create_task's call-time override validation, cross-project routing check, branch conflict guard and 500-task cap, update_task description edits, move_task slots and message hand-off, and the guard that refuses an agent's teardown of another task's running work."
+description: "Parameters and guards for creating, updating, moving, reordering, deleting and PR-linking board tasks over MCP: kangentic_create_task's call-time override validation, cross-project routing check, branch conflict guard and 500-task cap, update_task description edits, move_task slots and message hand-off, and the guard that refuses an agent's teardown of another task's running work, or asks the owner first when it only resets the task."
 tags: [mcp, tasks, create, move]
 sources:
   - resource: src/main/agent/mcp-http/task-tools.ts
@@ -10,6 +10,7 @@ sources:
   - resource: src/main/agent/mcp-http/handler-helpers.ts
   - resource: src/main/agent/commands/task-commands.ts
   - resource: src/main/agent/commands/running-work-guard.ts
+  - resource: src/main/running-work-approval/
   - resource: src/main/ipc/helpers/task-running-work.ts
   - resource: src/main/git/worktree-head.ts
   - resource: src/main/agent/mcp-project-context.ts
@@ -291,7 +292,7 @@ An agent's delete of another task answers to the [running-work guard](#running-w
 
 ### Running-work guard
 
-An agent cannot end another task's running work. An agent deleted four tasks it had filed, after folding their work into its own commit, and one of them had a live agent and its own branch. Nothing refused, and both went.
+An agent cannot end another task's running work on its own. An agent deleted four tasks it had filed, after folding their work into its own commit, and one of them had a live agent and its own branch. Nothing refused, and both went.
 
 Running work is any of these, read at the call from the session registry and git, never from `task.session_id`, which outlives a natural exit:
 
@@ -303,7 +304,9 @@ Running work is any of these, read at the call from the session registry and git
 | Call | Refused for |
 |------|-------------|
 | `kangentic_delete_task` | All four |
-| `kangentic_move_task` to the To Do role column, renamed or not | All four |
+| `kangentic_move_task` to the To Do role column, renamed or not | All four, until [the owner approves it](#approving-a-reset) |
+| [kangentic_send_workflow_task_to_todo](workflow-tools.md#kangentic_send_workflow_task_to_todo) | The same as a move to To Do |
+| [kangentic_start_workflow](workflow-tools.md#kangentic_start_workflow), when a started task in it waits for another | Any such task, until the owner approves it |
 | `kangentic_move_task` to Done | A live agent, uncommitted files, a worktree git cannot read. Not commits, counted or not: Done keeps the branch and the conversation, and moving the task back resumes it. |
 | [kangentic_run_automation](automation-tools.md#kangentic_run_automation) on a Move to column row aimed at To Do or Done | The same as the move |
 
@@ -313,11 +316,35 @@ The error is a recoverable `isError` result that names what would be lost, says 
 Refused: #12 "Fix the importer" has running work: a live agent and 3 commits on task/importer not on main. Deleting it would end that work, so nothing was changed. Ask the user what to do. Only they can delete it, from the board. Do not retry this or work around it.
 ```
 
-No parameter overrides it. An agent could set one on its own, and nothing on the MCP path can show that a person asked, so the person's own delete or drag is the confirmation. Those never reach this guard, and neither does the phone: `CommandContext.callerKind` is `'agent'` only where an MCP tool builds the handler's context, never from a parameter. A caller with no task, such as a Command Terminal or an outside MCP client, is still an agent. A context that cannot read a task's running work refuses the call too, and so does a read that throws. That refusal says the task's running work could not be read, whatever the task holds.
+No parameter overrides it, since an agent could set one on its own. A person's own delete or drag is the confirmation. Those never reach this guard, and neither does the phone: `CommandContext.callerKind` is `'agent'` only where an MCP tool builds the handler's context, never from a parameter. A caller with no task, such as a Command Terminal or an outside MCP client, is still an agent. A context that cannot read a task's running work refuses the call too, and so does a read that throws. That refusal says the task's running work could not be read, whatever the task holds.
 
 Allowed: a task with nothing above, and a task's own agent acting on its own task, in its main session or an isolated column's. A task with no `worktree_path` has no commits to lose here, because this guard reaches the branch only through that field. A phone's To Do move counts such a task's kept branch itself (`probeKeptBranch`), since the next launch deletes it. A row that names a folder now gone, with a branch, is refused for a delete or a To Do move. Its commits were never counted, and the teardown deletes that branch next. A Done move goes ahead, since Done keeps the branch.
 
 Other paths to the same teardown do not reach another task's work. There is no agent move to the Backlog, since `BACKLOG_DEMOTE` is renderer IPC and "Backlog" is not a column. [kangentic_move_task_to_project](project-tools.md#kangentic_move_task_to_project) refuses anything outside To Do, with a session, or with a worktree on disk. [kangentic_delete_workflow](workflow-tools.md#kangentic_delete_workflow)'s `deleteNeverStarted` deletes only a task with no session, worktree or session record. A Move to column row at a turn end acts on the task whose own turn ended, as the column's author configured it. It is not guarded: a turn-end row aimed at To Do or Done tears down that task's worktree whatever it holds.
+
+#### Approving a reset
+
+A call that only resets tasks to To Do can go ahead once the owner says yes in the conversation it came from (`src/main/running-work-approval/`, #1431). The first call changes nothing and returns the question for the agent to put to its owner:
+
+```
+This resets 2 running tasks. Any progress will be lost.
+- Task #212
+- Task #214
+Do you want to proceed?
+```
+
+The agent asks, with its question tool when it has one, and makes the same call again. Kangentic reads the answer from the agent's transcript. It is never a tool parameter.
+
+Two callers may ask: a Command Terminal, and a task's agent in a turn its owner started. Kangentic must also be able to read the agent's messages back (`canReadTurnUserMessages`, Claude today). Every other caller gets the refusal above, and so does a delete, a move to Done or `kangentic_run_automation`.
+
+- **Where it reads.** The reply carries a random marker. Kangentic finds the tool result that holds it, in the last 4 MB of the transcript, and reads only what came after. Text Kangentic or another agent typed into the session never counts. The phone's and dictation's does.
+- **What counts as yes.** The owner's last reply decides. It has to start with "yes", and what the agent showed just before it has to name every task as `#212` and say "reset". In a box of several questions, only the question's own text counts. An answer to some other question box is skipped. A yes that names one of the tasks ("yes, but leave #214 running") is not a yes, and the agent asks again.
+- **Anything else.** A reply that starts with "no" ends the question. Any other reply, or an Esc, changes nothing and the agent is told to ask again. With no answer yet after 3 seconds, it is told so and the question stays open. When the conversation cannot be read, it asks again under a new marker.
+- **One question for one request.** Calls made within 2 minutes of each other join one question, whose last reply lists every task. Each task uses the yes once.
+
+Open questions live in memory. A restart, `/clear`, or the end of the session drops them, and the agent asks again.
+
+#### What the guard does not see
 
 The guard stops a tool call. An agent with a shell can still run git. It reads once, at the call. A drag that lands after the read and before the move takes the task lock is not seen. The own-task exemption trusts the caller segment of the MCP URL, as the send guards do. A process that holds the per-launch token and names a session of the target task in its URL is treated as that task's own agent and skips this check. See [How the MCP server works](how-it-works.md#security).
 
