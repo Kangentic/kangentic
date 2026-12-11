@@ -26,7 +26,7 @@ msgid "A task keeps at most {limit} artifacts. Remove one to add another."
 msgstr "Bir görev en fazla {limit} yapıt içerebilir. Yenisini eklemek için birini kaldırın."
 
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
-msgid "Add a message, or just send the notes"
+msgid "Add a message"
 msgstr ""
 
 #: src/renderer/components/artifacts/ArtifactsField.tsx
@@ -224,15 +224,7 @@ msgid "Live"
 msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
-msgid "Message {agentName} about {about}"
-msgstr ""
-
-#: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
 msgid "Message about {artifactName}"
-msgstr ""
-
-#: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
-msgid "Message the agent about {about}"
 msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
@@ -360,6 +352,10 @@ msgid "Resize the agent drawer"
 msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
+msgid "Send a message"
+msgstr ""
+
+#: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
 msgid "Send all"
 msgstr ""
 
@@ -368,11 +364,7 @@ msgid "Send notes to the agent"
 msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
-msgid "Sending to {agentName}"
-msgstr ""
-
-#: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
-msgid "Sending to the agent"
+msgid "Sending"
 msgstr ""
 
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx

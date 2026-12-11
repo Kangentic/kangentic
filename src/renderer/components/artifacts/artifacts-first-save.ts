@@ -5,6 +5,8 @@
  * hiding the view later is never undone.
  */
 import type { LocalArtifactsChangedEvent } from '../../../shared/types';
+import { designAgentChoice } from '../../../shared/artifacts/design-agent-choice';
+import { useConfigStore } from '../../stores/config-store';
 import { useSessionStore } from '../../stores/session-store';
 import { getLastFocusedTerminalSessionId } from '../../utils/dictation-target';
 import { claimArrivalFocus, focusIsInTypingSurface } from '../../utils/terminal-arrival-focus';
@@ -31,7 +33,8 @@ function openNow(taskId: string, artifactId: string, projectId: string, field: E
   if (store.artifactsOpenTasks.has(taskId)) return;
   if (field && isTerminal(field)) {
     // The terminal leaves the body. The view's agent bar takes it, open and with the keyboard.
-    const barSession = selectArtifactAgentSession(store.sessions, projectId, taskId);
+    const designAgent = designAgentChoice(useConfigStore.getState().config.artifacts).agent;
+    const barSession = selectArtifactAgentSession(store.sessions, projectId, taskId, designAgent);
     if (barSession && barSession.id === getLastFocusedTerminalSessionId()) claimArrivalFocus(barSession.id);
   }
   store.openArtifacts(taskId, artifactId, projectId);

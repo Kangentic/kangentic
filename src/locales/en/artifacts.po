@@ -24,8 +24,8 @@ msgid "A task keeps at most {limit} artifacts. Remove one to add another."
 msgstr "A task keeps at most {limit} artifacts. Remove one to add another."
 
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
-msgid "Add a message, or just send the notes"
-msgstr "Add a message, or just send the notes"
+msgid "Add a message"
+msgstr "Add a message"
 
 #: src/renderer/components/artifacts/ArtifactsField.tsx
 msgid "Add an artifact link"
@@ -216,16 +216,8 @@ msgid "Live"
 msgstr "Live"
 
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
-msgid "Message {agentName} about {about}"
-msgstr "Message {agentName} about {about}"
-
-#: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
 msgid "Message about {artifactName}"
 msgstr "Message about {artifactName}"
-
-#: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
-msgid "Message the agent about {about}"
-msgstr "Message the agent about {about}"
 
 #: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
 msgid "Needs you"
@@ -345,6 +337,10 @@ msgid "Resize the agent drawer"
 msgstr "Resize the agent drawer"
 
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
+msgid "Send a message"
+msgstr "Send a message"
+
+#: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
 msgid "Send all"
 msgstr "Send all"
 
@@ -353,12 +349,8 @@ msgid "Send notes to the agent"
 msgstr "Send notes to the agent"
 
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
-msgid "Sending to {agentName}"
-msgstr "Sending to {agentName}"
-
-#: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
-msgid "Sending to the agent"
-msgstr "Sending to the agent"
+msgid "Sending"
+msgstr "Sending"
 
 #: src/renderer/components/artifacts/view/ArtifactsOverview.tsx
 msgid "Sent to the host"

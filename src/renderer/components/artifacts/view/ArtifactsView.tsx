@@ -6,7 +6,6 @@ import { useKeybinding } from '../../../hooks/useKeybinding';
 import { useSessionStore } from '../../../stores/session-store';
 import { artifactSendKey, artifactStillKey, localArtifactsKey, useLocalArtifactsStore, type ArtifactSendOnItsWay } from '../../../stores/local-artifacts-store';
 import { useConfigStore, shownTheme } from '../../../stores/config-store';
-import { agentShortName } from '../../../utils/agent-display-name';
 import { useArtifactAgent, type ArtifactAgent } from './artifact-agent';
 import { ArtifactNoAgentRow } from './ArtifactNoAgentRow';
 import { useToastStore } from '../../../stores/toast-store';
@@ -740,10 +739,8 @@ function ArtifactDetail({ task, projectId, artifact, showing, ownsKeys, themeNam
           <div className={timelineOpen ? 'hidden' : 'contents'}>
           {hasAgent ? <ArtifactNotesPanel
             artifactName={artifact.name}
-            agentName={agent.agent ? agentShortName(agent.agent) : null}
             notes={draft.notes}
             shown={shown}
-            older={latest !== null && shown !== latest}
             text={message}
             onText={setMessage}
             sending={sending}

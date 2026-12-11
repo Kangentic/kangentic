@@ -70,6 +70,7 @@ const designedTasks = new Map<string, string>();
  */
 const startAborts = new Map<string, AbortController>();
 const ENDED_WHILE_STARTING = 'The task moved on before its Design agent started.';
+const START_WAITS_ON_YOU = 'The Design agent is waiting for an answer in its terminal.';
 
 /** Resolve with `work`, or reject with a refusal the moment `signal` fires. */
 function untilEnded<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
@@ -103,7 +104,14 @@ export async function designAgentSessionFor(context: IpcContext, projectId: stri
   if (pending) return pending;
 
   const live = designAgentSessionsOf(context, taskId).find((session) => isLiveSessionStatus(session.status));
-  if (live) return live.id;
+  if (live) {
+    if (live.startStalled) {
+      // Never pasted into the screen it is stuck on: the paste's Enter would answer it.
+      if (!await context.sessionManager.awaitInputReady(live.id, 0)) throw new RefusalError(START_WAITS_ON_YOU);
+      context.sessionManager.setStartStalled(live.id, false);
+    }
+    return live.id;
+  }
 
   const abort = new AbortController();
   startAborts.set(taskId, abort);
@@ -255,6 +263,7 @@ async function startDesignAgent(context: IpcContext, projectId: string, taskId: 
       await endDesignAgentSession(context, session.id);
       throw new RefusalError(`The Design agent's shell "${shell}" did not start. Check it in Settings, Terminal.`);
     }
+    let stalled = false;
     try {
       if (signal.aborted) throw new RefusalError(ENDED_WHILE_STARTING);
       // Its first message is pasted, so it waits until the agent is at its input box. A queue
@@ -263,13 +272,19 @@ async function startDesignAgent(context: IpcContext, projectId: string, taskId: 
         throw new RefusalError(signal.aborted ? ENDED_WHILE_STARTING : 'The Design agent exited before it started.');
       }
       await untilEnded(context.sessionManager.awaitAgentReady(session.id, AGENT_READY_CEILING_MS), signal);
-      await untilEnded(context.sessionManager.awaitInputReady(session.id, OPENING_INPUT_WAIT_MS), signal);
+      const atInput = await untilEnded(context.sessionManager.awaitInputReady(session.id, OPENING_INPUT_WAIT_MS), signal);
       const current = context.sessionManager.getSession(session.id);
       if (!current || current.status === 'exited') throw new RefusalError('The Design agent exited as it started.');
+      if (!atInput) {
+        // A sign-in or a trust prompt, most often. It stays up, and its bar shows, for the person to answer.
+        stalled = true;
+        context.sessionManager.setStartStalled(session.id, true);
+        throw new RefusalError(START_WAITS_ON_YOU);
+      }
       return session.id;
     } catch (error) {
       // A start that does not hand its session over ends it, so no hidden agent is left running.
-      await endDesignAgentSession(context, session.id);
+      if (!stalled) await endDesignAgentSession(context, session.id);
       throw error;
     }
   } catch (error) {

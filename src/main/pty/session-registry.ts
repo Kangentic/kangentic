@@ -149,6 +149,8 @@ export interface ManagedSession {
    * spawn for a resumed Command Terminal.
    */
   hasUserInput?: boolean;
+  /** Set by `SessionManager.setStartStalled` (see `Session.startStalled`). */
+  startStalled?: boolean;
   /**
    * Kangentic typed a command into this session as keystrokes
    * (`TerminalSubmit.submitKeystrokes`: a column's auto_command, a typed opening, a recap), which
@@ -589,6 +591,8 @@ export function toSession(session: ManagedSession): Session {
     commandTerminalNamedByUser: session.commandTerminalNamedByUser || undefined,
     commandTerminalRespawn: session.commandTerminalRespawn || undefined,
     hasUserInput: session.hasUserInput || undefined,
+    startStalled: session.startStalled || undefined,
+    permissionMode: session.permissionMode ?? undefined,
     startBlockedReason: session.startBlockedReason ?? undefined,
     suspendedBy: session.suspendedBy ?? undefined,
     isolatedSwimlaneId: session.isolatedSwimlaneId,

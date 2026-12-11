@@ -77,6 +77,7 @@ const awaitExit = vi.fn();
 const remove = vi.fn();
 const awaitAgentReady = vi.fn();
 const awaitInputReady = vi.fn();
+const setStartStalled = vi.fn();
 const listSessions = vi.fn();
 const buildCommand = vi.fn();
 
@@ -102,6 +103,7 @@ function makeContext(): Context {
     remove,
     awaitAgentReady,
     awaitInputReady,
+    setStartStalled,
   };
   return {
     projectRepo: {
@@ -146,15 +148,19 @@ beforeEach(() => {
   laneRoles = new Map();
   designAgentConfig = { agent: 'claude', permissionMode: null };
 
-  for (const mock of [kill, awaitExit, remove, awaitAgentReady, awaitInputReady, listSessions, buildCommand]) mock.mockReset();
+  for (const mock of [kill, awaitExit, remove, awaitAgentReady, awaitInputReady, setStartStalled, listSessions, buildCommand]) mock.mockReset();
   for (const mock of Object.values(mocks)) mock.mockReset();
 
   listSessions.mockImplementation(() => [...sessions.values()]);
   kill.mockImplementation(() => undefined);
   awaitExit.mockResolvedValue(undefined);
   remove.mockImplementation((sessionId: string) => { sessions.delete(sessionId); });
-  awaitAgentReady.mockResolvedValue(undefined);
-  awaitInputReady.mockResolvedValue(undefined);
+  awaitAgentReady.mockResolvedValue(true);
+  awaitInputReady.mockResolvedValue(true);
+  setStartStalled.mockImplementation((sessionId: string, stalled: boolean) => {
+    const session = sessions.get(sessionId);
+    if (session) session.startStalled = stalled;
+  });
   buildCommand.mockReturnValue('claude --fake');
 
   mocks.agentGet.mockReturnValue({
@@ -286,6 +292,25 @@ describe('designAgentSessionFor', () => {
     expect(spawnInputs).toHaveLength(1);
     expect(first).toBe(second);
     expect(first).toBe(spawnInputs[0].id);
+  });
+
+  it('keeps a start stuck on a screen of its own running, and refuses every send until that screen is answered', async () => {
+    addTask('task-stuck');
+    awaitInputReady.mockResolvedValue(false);
+    const { designAgentSessionFor } = await freshModule();
+    const context = makeContext();
+    const waiting = { name: 'RefusalError', message: expect.stringContaining('waiting for an answer') };
+
+    await expect(designAgentSessionFor(context, PROJECT_ID, 'task-stuck')).rejects.toMatchObject(waiting);
+    const startedId = spawnInputs[0].id as string;
+    expect(sessions.get(startedId)?.startStalled).toBe(true);
+    expect(kill).not.toHaveBeenCalled();
+    await expect(designAgentSessionFor(context, PROJECT_ID, 'task-stuck')).rejects.toMatchObject(waiting);
+
+    awaitInputReady.mockResolvedValue(true);
+    expect(await designAgentSessionFor(context, PROJECT_ID, 'task-stuck')).toBe(startedId);
+    expect(sessions.get(startedId)?.startStalled).toBe(false);
+    expect(spawnInputs).toHaveLength(1);
   });
 
   it('refuses a task in a done lane and spawns nothing', async () => {
