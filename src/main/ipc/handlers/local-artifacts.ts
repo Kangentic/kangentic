@@ -19,7 +19,7 @@ import { isArtifactTaskId, isLocalArtifactId, versionsBefore } from '../../../sh
 import type { ArtifactImportProgress, ArtifactSendResult, LocalArtifact, LocalArtifactUrls, LocalArtifactsChangedEvent } from '../../../shared/types';
 import { sendArtifactMessage } from '../../artifacts/local/artifact-delivery';
 import { linkKind, originalFromAnyLink, originalFromFile, originalFromPath, type OriginalInput } from '../../artifacts/local/artifact-originals';
-import { designAgentSessionFor } from '../../artifacts/design-agent';
+import { designAgentSessionFor, registerDesignAgentLifecycle } from '../../artifacts/design-agent';
 import { getProjectDb } from '../../db/database';
 import { TaskRepository } from '../../db/repositories/task-repository';
 import { agentPathsForProject } from '../../remote/host-paths';
@@ -94,6 +94,7 @@ export function registerLocalArtifactHandlers(context: IpcContext): void {
   // Registered once per run; `context.mainWindow` is read at send time, so a rebuilt window still hears it.
   // To the main window and every pop-out that hosts task windows (the Agent Monitor's).
   localArtifactEvents.on('changed', (event: LocalArtifactsChangedEvent) => broadcast(context.mainWindow, IPC.ARTIFACTS_CHANGED, event));
+  registerDesignAgentLifecycle(context);
 
   ipcMain.handle(IPC.ARTIFACTS_LIST, async (_event, taskId: unknown, projectId: unknown): Promise<LocalArtifact[]> => {
     const scope = scopeOf(context, projectId, taskId);

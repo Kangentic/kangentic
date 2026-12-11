@@ -1208,7 +1208,7 @@ export async function handleTaskMove(
         // root protects its own tree from it, and the shell holds the worktree.
         await endTaskShellPanes(context, task.id);
         // Its Design agent too (#1370): it works in the task's folder and carries the task's tag.
-        await endDesignAgentFor(context, task.id);
+        await endDesignAgentFor(context, resolvedProjectId, task.id);
         // Kill everything the task's agents left running, across every session
         // the task ever ran (a Code Review entry or a Pause suspended earlier
         // ones), before anything tries to delete the worktree. A backgrounded

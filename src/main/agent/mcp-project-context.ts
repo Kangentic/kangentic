@@ -265,7 +265,7 @@ export function buildCommandContextForProject(
         await spawnsSettled;
         // The task's Design agent (#1370) runs under its own made-up task id,
         // so the removal above does not reach it. Before the reap, as at Done.
-        await endDesignAgentFor(ipcContext, task.id);
+        await endDesignAgentFor(ipcContext, projectId, task.id);
         // Its pop-out windows and offscreen lane go once its sessions have,
         // as `cleanupTaskSession` does for the UI delete.
         closeTaskWindows(projectId, task.id);

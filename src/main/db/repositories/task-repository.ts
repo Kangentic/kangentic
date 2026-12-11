@@ -45,6 +45,7 @@ interface TaskRow extends Omit<Task, 'labels' | 'skipped_swimlane_ids' | 'wait_s
   dismissed_artifacts?: string | null;
   /** Main-only: read through `getForkPointSha`, never sent over IPC on a Task. */
   fork_point_sha?: string | null;
+  design_agent_conversation?: string | null;
 }
 
 function compareText(left: string, right: string): number {
@@ -55,7 +56,7 @@ function compareText(left: string, right: string): number {
 function rowToTask(row: TaskRow): Task {
   // The spread below copies every column, so a main-only one is dropped here
   // or it rides every Task over IPC.
-  const { fork_point_sha: _forkPointSha, dismissed_artifacts: _dismissedArtifacts, issue_links_json: _issueLinksJson, ...columns } = row;
+  const { fork_point_sha: _forkPointSha, dismissed_artifacts: _dismissedArtifacts, issue_links_json: _issueLinksJson, design_agent_conversation: _designAgentConversation, ...columns } = row;
   return {
     ...columns,
     labels: parseStringList(row.labels),
@@ -561,6 +562,17 @@ export class TaskRepository {
     if (!row || row.local_artifacts === next) return false;
     cachedStatement(this.db, 'UPDATE tasks SET local_artifacts = ? WHERE id = ?').run(next, taskId);
     return true;
+  }
+
+  /** The conversation the task's Design agent is in (#1370), as stored. Main-only, like the fork point. */
+  getDesignAgentConversation(taskId: string): string | null {
+    const row = cachedStatement(this.db, 'SELECT design_agent_conversation FROM tasks WHERE id = ?').get(taskId) as { design_agent_conversation: string | null } | undefined;
+    return row?.design_agent_conversation ?? null;
+  }
+
+  /** Store it, or null to forget it. Does not bump `updated_at`: an agent's own id must not reorder the board. */
+  setDesignAgentConversation(taskId: string, conversation: string | null): void {
+    cachedStatement(this.db, 'UPDATE tasks SET design_agent_conversation = ? WHERE id = ?').run(conversation, taskId);
   }
 
   /** The links taken off a task, which detection never adds back. Main-only, like the fork point. */

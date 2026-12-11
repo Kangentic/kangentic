@@ -17,10 +17,14 @@
  * reaches the task's running agent. What it may do is its system prompt
  * (`design-agent-prompt.ts`), and what it may write is its drawing folder
  * (`design-edit-hook.ts`). A set Design agent that cannot start is
- * refused with its reason, never routed to the task's agent. Nothing resumes it:
- * a quit, a host loss or a crash leaves an exited row the next send replaces.
- * Done, the task's reset or delete, and the project's hide, relocate or delete
- * end it for good.
+ * refused with its reason, never routed to the task's agent.
+ *
+ * It carries its conversation on. Once it has had a message, the conversation
+ * it is in is kept on the task (`design-agent-conversation.ts`), and the next
+ * one for that task resumes it when the same agent, in the same place, still
+ * has it. So a quit, a host loss, a crash or a hide costs its process and not
+ * what it knows. A conversation its CLI cannot find starts fresh, once. Done
+ * and the task's reset or delete end it for good and forget the conversation.
  *
  * With no Design agent set, this answers null and the view's sends go to the
  * task's own agent (`artifact-delivery.ts`).
@@ -38,7 +42,7 @@ import { isLiveSessionStatus } from '../../shared/sessions/session-liveness';
 import { designAgentChoice, designAgentPermission } from '../../shared/artifacts/design-agent-choice';
 import { agentRegistry } from '../agent/agent-registry';
 import { resolveShimLaunch } from '../agent/shared/shim-launch';
-import { shellForTarget, toStoredCliTarget } from '../agent/shared/cli-target';
+import { serializeCliTarget, shellForTarget, toStoredCliTarget } from '../agent/shared/cli-target';
 import { resolveFreshAgentSessionId } from '../agent/shared/fresh-agent-session-id';
 import { appendCallerSession } from '../agent/mcp-http/caller-url';
 import { resolveBrowserAutomationConfig } from '../browser/browser-automation-config';
@@ -52,6 +56,12 @@ import { AGENT_READY_CEILING_MS } from '../pty/lifecycle/agent-output-tracker';
 import { awaitQueuedSessionStart, OPENING_INPUT_WAIT_MS } from '../automations/turn-end/agent-message-delivery';
 import { getProjectRepos } from '../ipc/helpers/project-repos';
 import { drawingFolderFor } from './drawing-folder';
+import {
+  canResumeDesignAgentConversation,
+  parseDesignAgentConversation,
+  storeDesignAgentConversation,
+  type DesignAgentConversation,
+} from './design-agent-conversation';
 import { briefInFirstMessage, DESIGN_AGENT_PROMPT, forgetBriefing } from './design-agent-prompt';
 
 /** A start on its way, per task: a second send waits for it rather than starting another. */
@@ -69,8 +79,20 @@ const designedTasks = new Map<string, string>();
  * a Done move never waits on a slot freeing up. The start ends what it made.
  */
 const startAborts = new Map<string, AbortController>();
+/**
+ * Sessions a message was handed, whose conversation is recorded. Not one still
+ * starting, whose resume may yet fail, and not one ending: its kill announces
+ * the row once more, which must not bring back a record just cleared.
+ */
+const handedOver = new Set<string>();
+/** The record last written for each of those, since 'session-changed' fires all the time. */
+const recordedConversations = new Map<string, string>();
 const ENDED_WHILE_STARTING = 'The task moved on before its Design agent started.';
+const EXITED_AS_IT_STARTED = 'The Design agent exited as it started.';
 const START_WAITS_ON_YOU = 'The Design agent is waiting for an answer in its terminal.';
+
+/** A resumed agent that ended, or said it has no such conversation, before it took a message. */
+class ResumeFailedError extends RefusalError {}
 
 /** Resolve with `work`, or reject with a refusal the moment `signal` fires. */
 function untilEnded<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
@@ -110,12 +132,13 @@ export async function designAgentSessionFor(context: IpcContext, projectId: stri
       if (!await context.sessionManager.awaitInputReady(live.id, 0)) throw new RefusalError(START_WAITS_ON_YOU);
       context.sessionManager.setStartStalled(live.id, false);
     }
-    return live.id;
+    return handOver(context, live.id);
   }
 
   const abort = new AbortController();
   startAborts.set(taskId, abort);
   const started = startDesignAgent(context, projectId, taskId, abort.signal)
+    .then((sessionId) => handOver(context, sessionId))
     .catch((error: unknown) => {
       // A refusal is the answer the view shows; what lands here otherwise is a real failure.
       reportPreflightFailure({ cause: 'design_agent', error, startPath: 'design_agent' });
@@ -130,7 +153,57 @@ export async function designAgentSessionFor(context: IpcContext, projectId: stri
   return started;
 }
 
+/** Keep a task's Design agent conversation up to date. Registered once per run. */
+export function registerDesignAgentLifecycle(context: IpcContext): void {
+  const record = (sessionId: string): void => recordConversation(context, sessionId);
+  // Its first message, and an id it reports later or moves to (a `/clear`).
+  context.sessionManager.on('session-changed', record);
+  context.sessionManager.on('agent-session-id', record);
+}
+
+function handOver(context: IpcContext, sessionId: string): string {
+  handedOver.add(sessionId);
+  // It may have been typed to already, on a screen it was stuck on.
+  recordConversation(context, sessionId);
+  return sessionId;
+}
+
+/** Keep the conversation a Design agent is in on its task, once it has had a message. */
+function recordConversation(context: IpcContext, sessionId: string): void {
+  if (!handedOver.has(sessionId)) return;
+  const session = context.sessionManager.getSession(sessionId);
+  const agentName = context.sessionManager.getSessionAgentName(sessionId);
+  if (!session?.designAgentFor || !session.hasUserInput || !session.agentSessionId || !agentName) return;
+  const conversation: DesignAgentConversation = {
+    agentName,
+    agentSessionId: session.agentSessionId,
+    cwd: session.cwd,
+    cliTarget: serializeCliTarget(context.sessionManager.getSessionCliTarget(sessionId)),
+    accountId: session.accountId ?? null,
+  };
+  const written = JSON.stringify(conversation);
+  if (recordedConversations.get(sessionId) === written) return;
+  if (storeDesignAgentConversation(session.projectId, session.designAgentFor, conversation)) recordedConversations.set(sessionId, written);
+}
+
 async function startDesignAgent(context: IpcContext, projectId: string, taskId: string, signal: AbortSignal): Promise<string> {
+  try {
+    return await launchDesignAgent(context, projectId, taskId, signal, { fresh: false });
+  } catch (error) {
+    if (!(error instanceof ResumeFailedError)) throw error;
+    console.warn(`[DESIGN-AGENT] Resume for task ${taskId.slice(0, 8)} found no conversation; starting a new one.`);
+    storeDesignAgentConversation(projectId, taskId, null);
+    return launchDesignAgent(context, projectId, taskId, signal, { fresh: true });
+  }
+}
+
+async function launchDesignAgent(
+  context: IpcContext,
+  projectId: string,
+  taskId: string,
+  signal: AbortSignal,
+  { fresh }: { fresh: boolean },
+): Promise<string> {
   const project = context.projectRepo.getById(projectId);
   if (!project) throw new RefusalError('That project is no longer open.');
   const repos = getProjectRepos(context, projectId);
@@ -166,6 +239,9 @@ async function startDesignAgent(context: IpcContext, projectId: string, taskId: 
   const { cliPath, cliTarget, remoteLaunch } = spawnCli;
   const mcpBlocked = adapter.kangenticMcpBlockedReason?.(cwd, cliTarget) ?? null;
   if (mcpBlocked) throw new RefusalError(mcpBlocked);
+
+  const stored = fresh ? null : parseDesignAgentConversation(repos.tasks.getDesignAgentConversation(taskId));
+  const resumed = stored && await canResumeDesignAgentConversation(stored, adapter, cwd, cliTarget) ? stored : null;
 
   const shell = shellForTarget(cliTarget) ?? await context.sessionManager.getShell();
   const permissionMode = designAgentPermission(choice.permissionMode, adapter.permissions, adapter.defaultPermission);
@@ -206,15 +282,15 @@ async function startDesignAgent(context: IpcContext, projectId: string, taskId: 
       ...(adapter.takesSystemPrompt ? { systemPrompt: DESIGN_AGENT_PROMPT } : {}),
       editFolders: [drawingFolderFor(task, project.path)],
       cliTarget,
-      account: cliTarget ? null : await resolveSpawnAccount(adapter.name),
+      account: cliTarget ? null : await resolveSpawnAccount(adapter.name, undefined, resumed?.accountId, resumed ? { agentSessionId: resumed.agentSessionId, cwd } : undefined),
     };
-    const freshId = adapter.supportsCallerSessionId && !remoteLaunch
+    const freshId = resumed
       ? null
       : await resolveFreshAgentSessionId(adapter, { cliPath, workingDirectory: cwd, permissionMode, prompt: undefined, place: cliTarget });
-    const createdAgentSessionId = freshId?.agentSessionId ?? null;
-    if (createdAgentSessionId) {
-      commandOptions.sessionId = createdAgentSessionId;
-      commandOptions.resume = false;
+    const agentSessionId = resumed?.agentSessionId ?? freshId?.agentSessionId ?? null;
+    if (agentSessionId) {
+      commandOptions.sessionId = agentSessionId;
+      commandOptions.resume = resumed !== null;
     }
     const command = adapter.buildCommand(commandOptions);
     let extraEnv: Record<string, string> | null;
@@ -252,18 +328,31 @@ async function startDesignAgent(context: IpcContext, projectId: string, taskId: 
       permissionMode,
       inputInAlternateScreen: adapter.firstPromptMayBeTyped?.(commandOptions) === true,
       exitSequence: adapter.getExitSequence?.() ?? ['\x03'],
-      agentSessionId: createdAgentSessionId ?? undefined,
+      agentSessionId: agentSessionId ?? undefined,
+      // A resumed one has had a message, so its bar shows and its conversation stays recorded.
+      ...(resumed ? { resuming: true, hasUserInput: true } : {}),
       shell,
       cliTarget: toStoredCliTarget(cliTarget),
     };
     const session = await context.sessionManager.spawn(spawnInput);
     hostFiles = null;
-    if (!adapter.takesSystemPrompt) briefInFirstMessage(session.id);
+    // A resumed one was briefed in the conversation it carries on.
+    if (!adapter.takesSystemPrompt && !resumed) briefInFirstMessage(session.id);
+    // It reloads its conversation with nothing to do, which can read as work.
+    if (resumed) context.sessionManager.markIdleAuthoritative(session.id);
     if (session.status === 'exited') {
       await endDesignAgentSession(context, session.id);
       throw new RefusalError(`The Design agent's shell "${shell}" did not start. Check it in Settings, Terminal.`);
     }
     let stalled = false;
+    /** The resume found no conversation: the agent is gone, or its shell shows its refusal. */
+    const resumeFailed = async (): Promise<boolean> => {
+      if (!resumed) return false;
+      const status = context.sessionManager.getSession(session.id)?.status;
+      if (!status || status === 'exited') return true;
+      if (!adapter.namesMissingConversation) return false;
+      return adapter.namesMissingConversation(await context.sessionManager.getRawScrollback(session.id), resumed.agentSessionId);
+    };
     try {
       if (signal.aborted) throw new RefusalError(ENDED_WHILE_STARTING);
       // Its first message is pasted, so it waits until the agent is at its input box. A queue
@@ -272,9 +361,11 @@ async function startDesignAgent(context: IpcContext, projectId: string, taskId: 
         throw new RefusalError(signal.aborted ? ENDED_WHILE_STARTING : 'The Design agent exited before it started.');
       }
       await untilEnded(context.sessionManager.awaitAgentReady(session.id, AGENT_READY_CEILING_MS), signal);
+      if (await untilEnded(resumeFailed(), signal)) throw new ResumeFailedError(EXITED_AS_IT_STARTED);
       const atInput = await untilEnded(context.sessionManager.awaitInputReady(session.id, OPENING_INPUT_WAIT_MS), signal);
+      if (await untilEnded(resumeFailed(), signal)) throw new ResumeFailedError(EXITED_AS_IT_STARTED);
       const current = context.sessionManager.getSession(session.id);
-      if (!current || current.status === 'exited') throw new RefusalError('The Design agent exited as it started.');
+      if (!current || current.status === 'exited') throw new RefusalError(EXITED_AS_IT_STARTED);
       if (!atInput) {
         // A sign-in or a trust prompt, most often. It stays up, and its bar shows, for the person to answer.
         stalled = true;
@@ -294,13 +385,15 @@ async function startDesignAgent(context: IpcContext, projectId: string, taskId: 
 }
 
 /**
- * End one Design agent session for good: kill, capture the exit, remove (the
- * row must still exist when the exit is awaited), then delete its session
- * folder once the process is gone.
+ * End one Design agent session: kill, capture the exit, remove (the row must
+ * still exist when the exit is awaited), then delete its session folder once
+ * the process is gone. Its conversation stays recorded for the next one.
  */
 export async function endDesignAgentSession(context: IpcContext, sessionId: string): Promise<void> {
   const session = context.sessionManager.getSession(sessionId);
   if (!session?.designAgentFor) return;
+  handedOver.delete(sessionId);
+  recordedConversations.delete(sessionId);
   forgetBriefing(sessionId);
   context.sessionManager.kill(sessionId);
   const exited = context.sessionManager.awaitExit(sessionId);
@@ -316,8 +409,19 @@ export async function endDesignAgentSession(context: IpcContext, sessionId: stri
   }
 }
 
-/** End a task's Design agent, and stop a start on its way. Before the task's reap, so the reap finds its processes gone. */
-export async function endDesignAgentFor(context: IpcContext, taskId: string): Promise<void> {
+/**
+ * End a task's Design agent for good, and forget its conversation: Done, the
+ * task's reset or delete. Before the task's reap, so the reap finds its
+ * processes gone.
+ */
+export async function endDesignAgentFor(context: IpcContext, projectId: string | null, taskId: string): Promise<void> {
+  await stopDesignAgentsOf(context, taskId);
+  // Whether or not one ran in this run, since the record outlives the app.
+  if (projectId) storeDesignAgentConversation(projectId, taskId, null);
+}
+
+/** End a task's Design agent, and stop a start on its way. */
+async function stopDesignAgentsOf(context: IpcContext, taskId: string): Promise<void> {
   if (!designedTasks.has(taskId)) return;
   const inFlight = starting.get(taskId);
   if (inFlight) {
@@ -330,8 +434,8 @@ export async function endDesignAgentFor(context: IpcContext, taskId: string): Pr
   if (!starting.has(taskId)) designedTasks.delete(taskId);
 }
 
-/** Every Design agent of a project, for its delete, hide or relocate. */
+/** Every Design agent of a project, for its delete, hide or relocate. Each task keeps its conversation. */
 export async function endDesignAgentsOfProject(context: IpcContext, projectId: string): Promise<void> {
   const taskIds = [...designedTasks].filter(([, designedProjectId]) => designedProjectId === projectId).map(([taskId]) => taskId);
-  await Promise.all(taskIds.map((taskId) => endDesignAgentFor(context, taskId)));
+  await Promise.all(taskIds.map((taskId) => stopDesignAgentsOf(context, taskId)));
 }
