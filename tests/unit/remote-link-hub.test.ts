@@ -170,6 +170,34 @@ describe('connection state', () => {
   });
 });
 
+describe('a start whose answer a drop lost', () => {
+  it('fails, and ends the terminal the host had started for it, so a second start is not a second agent', async () => {
+    const rig = makeHubRig([]);
+    // A host that keeps only the last frame it sent.
+    const helper = makeHelperRig(2, { endpoint: { retainLimitBytes: 1 } });
+    addHost(rig, 'host-a', helper);
+    teardown.push(() => rig.hub.removeHost('host-a'));
+    rig.client.post({ type: 'setTapped', sessionIds: ['other'] });
+    await settle();
+    await spawnOn(rig, 'host-a', 'other', 'task-other');
+
+    // The host takes the start and answers, and nothing it sends arrives.
+    helper.linkStreams.at(-1)?.pause();
+    const spawning = rig.client.spawn(spawnParams('s1', 'task-1', 'host-a'));
+    await settle();
+    expect(helper.spawnPty).toHaveBeenCalledTimes(2);
+    for (let chunk = 0; chunk < 5; chunk += 1) helper.fakes[0].feed(`output ${chunk}`);
+    await settle();
+    helper.linkStreams.at(-1)?.destroy();
+    await settle(600);
+
+    expect(await spawning).toMatchObject({ ok: false, error: { code: 'HOST_REPLY_LOST' } });
+    expect(helper.fakes[1].kill).toHaveBeenCalledTimes(1);
+    expect(helper.fakes[0].kill).not.toHaveBeenCalled();
+    expect(rig.hub.hostOfSession('s1')).toBeNull();
+  });
+});
+
 describe('sessions and renderers the hub lets go of', () => {
   it('loses the PTY route of a session the host reports lost, so a later command no longer reaches that link', async () => {
     const hub = new LinkHub();

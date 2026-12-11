@@ -1136,6 +1136,27 @@ describe('recordSpawnFailure', () => {
     expect(vi.mocked(trackEvent).mock.calls[0][1]).toMatchObject({ source: 'pty_spawn', errno: 'HOST_NO_ANSWER' });
   });
 
+  it('files a host step whose answer a drop lost under its own name, with what the link knew of it', () => {
+    const hostLaunchTags = preflightTagsOf({ agent: 'codex', agentCliVersion: '0.50.0', startPath: 'startup_recovery', place: 'ssh' });
+    const error = new HostRequestUnansweredError('the host\'s answer to spawn was lost when the link dropped', 'reply_lost', { hostGap: 'yes', hostTookRequest: 'yes' });
+    noteHostRequestWait(error, { method: 'spawn', waitedMs: 1_400, linkState: 'dropped' });
+    const diagnostic = diagnoseSpawnFailure({ err: error, shellExe: '$LOGIN_SHELL', effectiveCwd: '/home/dev/api', originalCwd: '/tmp/shell-folder', remote: true });
+    recordSpawnFailure({ diagnostic, shellExe: '$LOGIN_SHELL', launchTags: hostLaunchTags, remoteStep: 'spawn', error });
+
+    expect(reportHandledError).toHaveBeenCalledTimes(1);
+    const [sent, tags] = vi.mocked(reportHandledError).mock.calls[0] as [Error, Record<string, string>];
+    expect(sent.name).toBe('RemoteHostReplyLostError');
+    expect(sent.message).toBe('A host request lost its answer to a drop of the link');
+    expect(tags).toMatchObject({
+      cause: 'host_reply_lost',
+      errno: 'HOST_REPLY_LOST',
+      host_method: 'spawn',
+      host_gap: 'yes',
+      host_took_request: 'yes',
+      remote_step: 'spawn',
+    });
+  });
+
   it('does not file a no-answer error under the host name for a local spawn, which has no host step', () => {
     const error = new HostRequestUnansweredError('Host request writeFiles got no answer within 30 s', 'no_answer');
     noteHostRequestWait(error, { method: 'writeFiles', waitedMs: 30_400, linkState: 'connected' });

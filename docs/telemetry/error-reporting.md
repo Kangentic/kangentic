@@ -835,10 +835,11 @@ in one Sentry org, one triage surface.
     a request the host never answered rejects with `HostRequestUnansweredError`
     (`remote/link/host-request-unanswered-error.ts`) and an unreachable host with
     `HostUnreachableError`, both expected classes, so a report fires only for a helper's failed
-    answer and for Kangentic's own errors. The first's `code` says which of its three outcomes it
+    answer and for Kangentic's own errors. The first's `code` says which of its four outcomes it
     was: `HOST_LINK_STOPPED` (the link was stopped with the request out), `HOST_LINK_DOWN` (its
-    wait ran out with the link not connected, or down for at least half the wait) or
-    `HOST_NO_ANSWER` (its wait ran out on a link that was up for most of it). Each pending
+    wait ran out with the link not connected, or down for at least half the wait),
+    `HOST_NO_ANSWER` (its wait ran out on a link that was up for most of it) or
+    `HOST_REPLY_LOST` (a drop lost its answer, and it is not safe to ask twice). Each pending
     request keeps how long the link was down during its wait (`RemoteLink.setState`). Before the
     first class existed, a dropped link
     rejected its pending requests with a plain `Error`, and any reporter here would have filed
@@ -2239,7 +2240,8 @@ in one Sentry org, one triage surface.
   SSH host's helper call (method `remote`). A helper request that named no wait got the transport's
   15 s, under the link's own 30 s, so main gave up first with a bare `PtyHostTimeoutError` before
   the link's `HostRequestUnansweredError` could name the call. `PtyHostClient.remote` now waits the
-  link's wait plus a grace for every helper request (`LINK_REQUEST_TIMEOUT_MS`). The 0.64.0 events
+  link's wait plus a grace for every helper request (`LINK_REQUEST_TIMEOUT_MS`), and so do a spawn
+  on a host, taking sessions back and each read of a host's session. The 0.64.0 events
   had no `place` tag to confirm the host. A `.cmd` head a launch had to step around and
   could not read (`AgentBatchShimUnresolvedError`) adds `batch_shim_refused_for`: `too_long` for a
   line past cmd's budget (card reason `prompt-too-long`) or `cmd_operator` for arguments cmd would act
@@ -2262,13 +2264,18 @@ in one Sentry org, one triage surface.
   `link_state` (main's own view of the link over the wait, from the `remote-link` events it hears:
   `connected` throughout, `dropped` and back, `down` at the end, or `unknown` with no report yet), and
   `errno: HOST_NO_ANSWER` from the code. `link_state` checks the link's own split: a `down` on a
-  `HOST_NO_ANSWER` event would say the split is wrong. The same wait at a host step of the spawn
-  (the relay's registration, or the spawn on the host) reaches `recordSpawnFailure` at `pty_spawn`,
-  which sends the same `host_method`, `ran_for`, `link_state` and `errno` under the cause `host_no_answer`,
+  `HOST_NO_ANSWER` event would say the split is wrong. Two tags come from the link itself, each
+  `yes` or `no`: `host_gap` (a drop lost part of the host's stream during the wait) and
+  `host_took_request` (the host acknowledged the request). Sentry DESKTOP-7F read `connected` and
+  nothing said its answer had been sent and lost. An event with `host_gap: no` has another cause. A
+  request whose answer a drop lost (`HOST_REPLY_LOST`) is filed with the same tags. The same wait at
+  a host step of the spawn (the relay's registration, or the spawn on the host) reaches `recordSpawnFailure` at `pty_spawn`,
+  which sends the same tags (a spawn sends no `link_state`) and `errno` under the cause `host_no_answer`,
   as a `RemoteHostNoAnswerError` from its own line with a fixed message, and keeps its `app_error`
   count. Sentry DESKTOP-78, a `writeFiles` registration at startup recovery, read `other` with none
   of them and grouped with every plain spawn failure (`isHostNoAnswerError` matches it by name and
-  code). DESKTOP-4N's newest 0.64.0 event was a `HostRequestUnansweredError`
+  code). A lost answer at a host step is filed there too, as a `RemoteHostReplyLostError` under the
+  cause `host_reply_lost`. DESKTOP-4N's newest 0.64.0 event was a `HostRequestUnansweredError`
   at `worktree_other`, and its breadcrumbs show the host timing out other requests in the minutes
   before it, so it was most likely that wait, which still files. The remote worktree create already
   waits 240 s (`CREATE_TIMEOUT_MS`), so no wait changed. It is not every `isExpectedFailure` class:
@@ -2600,7 +2607,9 @@ in one Sentry org, one triage surface.
   described the placeholder file name and the empty local stand-in folder.
 - **A spawn the pty host did not answer is its own cause, sent at its outcome.** Sentry DESKTOP-69
   was a resume on Linux whose spawn request ran out main's 15 s budget (`SPAWN_REQUEST_TIMEOUT_MS`)
-  and read `cause=other`. On Linux the host answers a spawn in the same turn, so 15 s of silence is
+  and read `cause=other`. A later event of it was a start on an SSH host, which shared that budget
+  and gave up before the link did. Such a start now waits 32 s (`REMOTE_REQUEST_TIMEOUT_MS`). On Linux
+  this computer's own host answers a spawn in the same turn, so 15 s of silence is
   a host whose loop never reached the request, a fork that hung, or a main that did not read an
   answer that had arrived, and the event could not say which. `recordSpawnFailure` now files a
   `PtyHostTimeoutError` (`hostRequestCauseOf`) as `cause: host_timeout` and a `PtyHostExitedError`

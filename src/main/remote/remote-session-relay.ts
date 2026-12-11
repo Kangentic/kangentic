@@ -48,8 +48,11 @@ export interface RemoteSessionFiles {
   writeFileRaw(hostId: string, filePath: string, content: string, mode?: number): Promise<unknown>;
   watchHooks(hostId: string, sessionId: string, directory: string, statusFile?: string): Promise<unknown>;
   unwatchHooks(hostId: string, sessionId: string): Promise<unknown>;
-  /** `sizes` is what each file holds now, by key, and `searching` that `searches` is looked for. An older program answers neither. */
-  watchFiles(hostId: string, sessionId: string, files: Array<{ key: string; path: string }>, searches?: HostFileSearch[]): Promise<{ sizes?: Record<string, number>; searching?: boolean } | undefined>;
+  /**
+   * `sizes` is what each file holds now, by key, `searching` that `searches` is looked for, and `restarts` that a
+   * file is sent again from its start once a drop lost some of it. An older program answers none of them.
+   */
+  watchFiles(hostId: string, sessionId: string, files: Array<{ key: string; path: string }>, searches?: HostFileSearch[]): Promise<{ sizes?: Record<string, number>; searching?: boolean; restarts?: boolean } | undefined>;
   unwatchFiles(hostId: string, sessionId: string): Promise<unknown>;
   removeFiles(hostId: string, paths: string[], expect?: Record<string, string>): Promise<unknown>;
   removeEmptyDirectories(hostId: string, paths: string[]): Promise<unknown>;
@@ -229,6 +232,15 @@ interface Tail {
   started?: boolean;
   /** Where an export's staged bytes end while none are missing. Null once a chunk could not be written. */
   stagedEnd?: number | null;
+  /** The host sends this file again from its start once a drop lost some of it (`watchFiles`). */
+  restarts?: boolean;
+  /** A chunk could not be written here, which the host does not know of and never sends again. */
+  writeFailed?: boolean;
+}
+
+/** How many bytes a copy holds, none when there is no copy yet. */
+function copySize(localPath: string): number {
+  return fsSync.statSync(localPath, { throwIfNoEntry: false })?.size ?? 0;
 }
 
 /** What one `watchFiles` asks of the host. */
@@ -471,6 +483,7 @@ export class RemoteSessionRelay {
           const indexKey = [...tails].find(([, tail]) => tail.kind === 'index')?.[0];
           if (indexKey !== undefined) indexBaseline = answer?.sizes ? answer.sizes[indexKey] ?? 0 : null;
           this.noteSearchAnswer(registration.sessionId, searchWarning, tailRequest, answer);
+          for (const tail of tails.values()) tail.restarts = answer?.restarts === true;
         } catch (error) {
           // The agent still runs, but its transcript is not copied, so the conversation viewer,
           // the search index and the token count stay empty for this session.
@@ -648,6 +661,7 @@ export class RemoteSessionRelay {
     try {
       const answer = await this.options.files.watchFiles(entry.hostId, entry.sessionId, request.files, request.searches);
       this.noteSearchAnswer(entry.sessionId, entry, request, answer);
+      for (const tail of tails.values()) tail.restarts = answer?.restarts === true;
     } catch (error) {
       entry.tails = previous;
       throw error;
@@ -1014,6 +1028,11 @@ export class RemoteSessionRelay {
     let chunkEnd = event.offset;
     try {
       // Inside this try: a failure is logged and the next chunk tries again.
+      // A drop lost what comes between the copy's end and this chunk, and the host is sending the file again from
+      // its start. A hole would be read meanwhile: a reader skips the lines in it, and the search index, which
+      // resumes past what it has read, never comes back to them. After a write that failed here nothing is sent
+      // again, so there the chunk is written and the hole stays.
+      if (!isSnapshot && tail.restarts && !tail.writeFailed && !startsOver && event.offset > copySize(tail.localPath)) return;
       fsSync.mkdirSync(path.dirname(target), { recursive: true });
       // Read and write without append mode, which would put every write at the end whatever its offset.
       // Only an export's first chunk may make its staged file: a later one that makes it starts with a hole.
@@ -1041,6 +1060,7 @@ export class RemoteSessionRelay {
       // stops until the next one, so the conversation viewer reads a broken or stale copy.
       remoteRelayReporter.report(error, { tags: { stage: 'transcript_write' } });
       if (isSnapshot) tail.stagedEnd = null;
+      tail.writeFailed = true;
       this.options.log?.(`could not write the transcript for ${event.sessionId.slice(0, 8)}: ${error instanceof Error ? error.message : String(error)}`);
       return;
     }

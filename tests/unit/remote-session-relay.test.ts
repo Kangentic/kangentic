@@ -941,6 +941,116 @@ describe('a session\'s transcript', () => {
   });
 });
 
+// A drop that loses more of the host's stream than it kept for a replay. Nothing used to send those bytes again:
+// the copy kept a hole, which the viewer and the search index read past, so messages went missing for good.
+describe('what a dropped connection lost on its way from the host', () => {
+  const RELATIVE = ['.claude', 'projects', '-home-dev-api', 'abc.jsonl'];
+  const localTranscript = (): string => path.join(scratch, 'mirror', ...RELATIVE);
+  const hostTranscript = (): string => path.join(hostHome, ...RELATIVE);
+  const line = (index: number): string => `{"n":${index}}\n`;
+
+  /** A registered session whose host keeps only the last frame it sent, and whose copy has the first line. */
+  async function makeLossyRig(): Promise<{ rig: Rig; copies: string[] }> {
+    fs.mkdirSync(path.dirname(hostTranscript()), { recursive: true });
+    fs.writeFileSync(hostTranscript(), line(1));
+    const rig = await makeRig({
+      transcriptFiles: [localTranscript()],
+      helperRig: makeHelperRig(1, { homeDirectory: hostHome, baseEnv: { SHELL: '/bin/sh' }, endpoint: { retainLimitBytes: 1 } }),
+    });
+    await waitFor(() => fs.existsSync(localTranscript()) && fs.readFileSync(localTranscript(), 'utf8') === line(1));
+    const copies: string[] = [];
+    const deliverChunk = rig.relay.deliverChunk.bind(rig.relay);
+    vi.spyOn(rig.relay, 'deliverChunk').mockImplementation((event) => {
+      deliverChunk(event);
+      copies.push(fs.readFileSync(localTranscript(), 'utf8'));
+    });
+    return { rig, copies };
+  }
+
+  /** Run `sent` while nothing the host sends arrives, then drop the connection, so all but the last frame is lost. */
+  async function loseWhile(rig: Rig, sent: () => Promise<void>): Promise<void> {
+    const stream = rig.helperRig.linkStreams[rig.helperRig.linkStreams.length - 1];
+    let gaps = 0;
+    rig.link.setHandlers({ onGap: (info) => { if (info.direction === 'incoming') gaps += 1; } });
+    stream.pause();
+    await sent();
+    stream.destroy();
+    await rig.link.requestHelper('hostInfo', {});
+    // With nothing lost, every test here would pass without the host sending anything again.
+    expect(gaps).toBe(1);
+  }
+
+  it('is sent again: the copy ends equal to the host\'s file, and never has a hole', async () => {
+    const { rig, copies } = await makeLossyRig();
+
+    await loseWhile(rig, async () => {
+      for (const index of [2, 3, 4]) {
+        fs.appendFileSync(hostTranscript(), line(index));
+        await new Promise((resolve) => setTimeout(resolve, 350));
+      }
+    });
+    fs.appendFileSync(hostTranscript(), line(5));
+
+    const whole = [1, 2, 3, 4, 5].map(line).join('');
+    await waitFor(() => fs.readFileSync(localTranscript(), 'utf8') === whole);
+    expect(copies.filter((copy) => copy.includes('\0'))).toEqual([]);
+    // Never empty either, which a reader would show as a conversation with nothing in it.
+    expect(copies.every((copy) => copy.startsWith(line(1)))).toBe(true);
+  }, 15_000);
+
+  it('is sent again for a hook record too, which becomes one event', async () => {
+    const { rig } = await makeLossyRig();
+    const hostInbox = path.join(rig.hostSession, 'wsl-hooks', 'inbox');
+    const eventCount = (): number => fs.readFileSync(rig.eventsPath, 'utf8').split('\n').filter((text) => text.includes('"idle"')).length;
+
+    await loseWhile(rig, async () => {
+      fs.writeFileSync(path.join(hostInbox, '1700000000000000000-5.rec'), 'K1\nidle\n\n{}');
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      // A frame after the record's, which pushes it out of what the host keeps.
+      fs.appendFileSync(hostTranscript(), line(2));
+      await new Promise((resolve) => setTimeout(resolve, 400));
+    });
+
+    await waitFor(() => eventCount() === 1);
+    await waitFor(() => fs.readdirSync(hostInbox).length === 0);
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(eventCount()).toBe(1);
+  }, 15_000);
+
+  it('is written with its hole from a program that never sends a file again, which would otherwise copy no more', async () => {
+    fs.mkdirSync(path.dirname(hostTranscript()), { recursive: true });
+    fs.writeFileSync(hostTranscript(), line(1));
+    const helperRig = makeHelperRig(1, { homeDirectory: hostHome, baseEnv: { SHELL: '/bin/sh' } });
+    const internals = helperRig.helper as unknown as { runRequest(method: string, params: unknown, raw: Buffer): unknown };
+    const runRequest = internals.runRequest.bind(helperRig.helper);
+    vi.spyOn(internals, 'runRequest').mockImplementation(async (method, params, raw) => {
+      const answer = await runRequest(method, params, raw);
+      if (method !== 'watchFiles') return answer;
+      const { restarts: _restarts, ...older } = answer as { restarts?: true };
+      return older;
+    });
+    const rig = await makeRig({ transcriptFiles: [localTranscript()], helperRig });
+    await waitFor(() => fs.existsSync(localTranscript()) && fs.readFileSync(localTranscript(), 'utf8') === line(1));
+
+    rig.relay.deliverChunk({ type: 'fileChunk', sessionId: 's1', key: '0', offset: 20, reset: false, size: 28, data: Buffer.from(line(4)).toString('base64') });
+
+    expect(fs.statSync(localTranscript()).size).toBe(28);
+  });
+
+  it('is written with its hole after a write that failed here, which the host does not know to send again', async () => {
+    const rig = await makeRig({ transcriptFiles: [localTranscript()] });
+    const chunk = (offset: number, text: string) => ({ type: 'fileChunk' as const, sessionId: 's1', key: '0', offset, reset: false, size: 100, data: Buffer.from(text).toString('base64') });
+    // A folder where the copy goes: no platform opens it for writing.
+    fs.mkdirSync(localTranscript(), { recursive: true });
+    rig.relay.deliverChunk(chunk(0, line(1)));
+    fs.rmdirSync(localTranscript());
+
+    rig.relay.deliverChunk(chunk(16, line(3)));
+
+    expect(fs.statSync(localTranscript()).size).toBe(24);
+  });
+});
+
 describe('a transcript under the project\'s folder, not the host\'s home', () => {
   const localFile = (): string => path.join(shellFolder, '.kangentic', 'sessions', 's1', 'copilot-config', 'session-state', 'abc', 'events.jsonl');
   const hostFile = (): string => path.join(hostProject, '.kangentic', 'sessions', 's1', 'copilot-config', 'session-state', 'abc', 'events.jsonl');

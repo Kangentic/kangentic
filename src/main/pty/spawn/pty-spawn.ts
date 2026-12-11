@@ -11,7 +11,7 @@ import { KANGENTIC_MCP_TOKEN_ENV, KANGENTIC_MCP_URL_ENV } from '../../agent/shar
 import { PTY_OUTPUT_NOT_CONNECTED_CODE } from '../host/root-pid-gate';
 import { claimLaunchReport, hostRequestWaitTags, ptyHostRequestTags, sendAtOutcome, settledPtyHostTimeoutTags, shellLabelOf, type LaunchTags } from '../agent-launch-report';
 import { hostRequestCauseOf } from '../host/pty-host-request-errors';
-import { HOST_NO_ANSWER_CODE, isHostNoAnswerError } from '../../remote/link/host-request-unanswered-error';
+import { HOST_NO_ANSWER_CODE, HOST_REPLY_LOST_CODE, isHostNoAnswerError, isHostReplyLostError } from '../../remote/link/host-request-unanswered-error';
 import { SPAWN_REFUSED_LIVE_CODE, SPAWN_REFUSED_RETIRING_CODE } from '../../remote/protocol/messages';
 import { liveRefusalOf } from '../../remote/live-spawn-refusal';
 import { ranForBucket } from '../../analytics/handled-report';
@@ -414,6 +414,9 @@ const HOST_REFUSAL_MESSAGES: Partial<Record<SpawnFailureKind, { message: string;
  */
 const REMOTE_HOST_NO_ANSWER = { message: 'A host request got no answer within its wait', errorName: 'RemoteHostNoAnswerError' };
 
+/** The same for a host step whose answer a drop of the link lost (`HOST_REPLY_LOST`). */
+const REMOTE_HOST_REPLY_LOST = { message: 'A host request lost its answer to a drop of the link', errorName: 'RemoteHostReplyLostError' };
+
 /**
  * Emit the spawn-failure analytics event. Split from diagnose so tests
  * of diagnose don't need to mock analytics.
@@ -467,15 +470,17 @@ export function recordSpawnFailure(params: {
   const hostCause = hostRequestCauseOf(params.error);
   // A host step (the relay's registration, the spawn) whose request waited out its wait on a link
   // that was up. It gets its own cause and the wait's facts, as at `preflight` (Sentry DESKTOP-78
-  // read `other` with neither). A link that was down or stopped never reaches here: it is a refusal.
-  // A pty host timeout or exit keeps its own cause and its report at the outcome.
-  const hostNoAnswer = hostCause === null && params.remoteStep !== undefined && isHostNoAnswerError(params.error);
+  // read `other` with neither). So does one whose answer a drop lost. A link that was down or stopped never
+  // reaches here: it is a refusal. A pty host timeout or exit keeps its own cause and its report at the outcome.
+  const atHostStep = hostCause === null && params.remoteStep !== undefined;
+  const hostNoAnswer = atHostStep && isHostNoAnswerError(params.error);
+  const hostReplyLost = atHostStep && isHostReplyLostError(params.error);
   // What became of a refusal beside a live PTY: whether a wait or a hangup cleared it, and for how long it was
   // settled. Only a refusal that still stood reaches here.
   const liveRefusal = params.diagnostic.kind === 'remote-refused-live' ? liveRefusalOf(params.error) : null;
   const tags = claimLaunchReport({
     stage: 'pty_spawn',
-    cause: hostCause ?? (hostNoAnswer ? 'host_no_answer' : params.diagnostic.kind),
+    cause: hostCause ?? (hostNoAnswer ? 'host_no_answer' : hostReplyLost ? 'host_reply_lost' : params.diagnostic.kind),
     tags: {
       ...params.launchTags,
       shell,
@@ -486,6 +491,7 @@ export function recordSpawnFailure(params: {
       ...ptyHostRequestTags(params.error),
       // The code, even when a wrapper carries it as its `cause` and the diagnostic read none.
       ...(hostNoAnswer ? { ...hostRequestWaitTags(params.error), errno: HOST_NO_ANSWER_CODE } : {}),
+      ...(hostReplyLost ? { ...hostRequestWaitTags(params.error), errno: HOST_REPLY_LOST_CODE } : {}),
       ...(params.diagnostic.kind === 'remote-refused-live' ? { live_refusal: liveRefusal?.outcome ?? 'not_settled' } : {}),
       ...(liveRefusal ? { ran_for: ranForBucket(liveRefusal.ranForMs) } : {}),
     },
@@ -503,6 +509,12 @@ export function recordSpawnFailure(params: {
     const noAnswer = new Error(REMOTE_HOST_NO_ANSWER.message);
     noAnswer.name = REMOTE_HOST_NO_ANSWER.errorName;
     reportHandledError(noAnswer, tags);
+    return;
+  }
+  if (hostReplyLost) {
+    const replyLost = new Error(REMOTE_HOST_REPLY_LOST.message);
+    replyLost.name = REMOTE_HOST_REPLY_LOST.errorName;
+    reportHandledError(replyLost, tags);
     return;
   }
   // `redactPaths` runs first: `sanitizeErrorMessage` stops a Windows path at its

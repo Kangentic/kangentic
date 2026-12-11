@@ -56,7 +56,11 @@ process, a path tested against the wrong disk, an environment that overwrites th
   The same app process coming back, told by its boot id recorded at the drop, releases them to go on from
   their offsets (`resumeDetached`), and a different process starts each file from byte 0 on its next
   watch, since it never saw what the old one was sent. A hold only a new watch could end froze a live
-  session's copy after any brief drop.
+  session's copy after any brief drop. The copy is paced by the link: a tail sends nothing while
+  `TAIL_ROOM_BYTES` of what the helper sent is not acknowledged, so it never fills the queue an answer waits
+  in (Sentry DESKTOP-7F). A drop that lost part of the stream (a gap) sends each file again from byte 0 with
+  no reset, and the relay drops a chunk past the copy's end, so a copy never holds a hole. A reader skips a
+  hole, and the search index never comes back to one.
 - **What a CLI cannot name at spawn, it names later; what it keeps in a shared database, it exports.**
   The relay asks the adapter again when the id arrives (`setAgentSessionId`, from `onAgentSessionId`) or
   an index grows (`remoteTranscriptIndex()`). A second `watchFiles` names the whole set, a file in both keeps
@@ -149,8 +153,8 @@ process, a path tested against the wrong disk, an environment that overwrites th
 - **Every hook record stays on the host until the app has stored it.** The helper keeps a record, marked
   `claim`, and the relay writes it to the local inbox before removing the host's copy, and a write that
   failed removes nothing. A new boot attaching to the helper resends what is still there
-  (`resendUnclaimed`), because the old link's retained frames are discarded. A real sshd showed five of
-  eight records lost before this.
+  (`resendUnclaimed`), because the old link's retained frames are discarded. A gap under the same boot
+  resends it too. A real sshd showed five of eight records lost before this.
 - **A reconnect never prompts.** `ssh` runs with `BatchMode=yes`, so a host that needs a password or a
   passphrase fails with its own words, shown as given. Kangentic never asks for a passphrase. A
   destination that `ssh` would read as an option (a leading `-`) is refused before it reaches `ssh`.
@@ -248,7 +252,7 @@ process, a path tested against the wrong disk, an environment that overwrites th
   splits a message the codec refuses (`FrameTooLargeError`) into `part` frames (`protocol/message-parts.ts`),
   and sends a string result as UTF-8 (`rawResult`). It does either only for a link whose hello says
   `joinsParts`, because an older link drops a kind it does not know. Past `MAX_SPLIT_MESSAGE_BYTES` (6 MiB,
-  under the endpoint's 8 MiB retention so a resume replays every part), or to a link that does not join,
+  under the endpoint's 24 MiB retention so a resume replays every part), or to a link that does not join,
   the reply is `HostReplyTooLargeError`, never the codec's `RangeError`, and the link turns an older
   program's `RangeError` into the same error (`fromHelperReplyError`). Only an incoming gap abandons a half-joined
   message: a resume continues the stream, so a drop alone keeps every part already received.
@@ -270,7 +274,14 @@ process, a path tested against the wrong disk, an environment that overwrites th
   reaches the link and the pty host transport, whose own default is 15 s. Without it a long
   `runCommand` fails in main while the host still runs it. A helper request that names none waits
   the link's own 30 s (`LINK_REQUEST_TIMEOUT_MS`) plus a grace in main, so the link's
-  `HostRequestUnansweredError` arrives first and names the call (Sentry DESKTOP-2P).
+  `HostRequestUnansweredError` arrives first and names the call (Sentry DESKTOP-2P). A spawn on a host, a
+  take-back and every read of a host's session wait longer than the link too (DESKTOP-69).
+- **An answer a gap lost never sits out its wait.** The first snapshot after a gap settles it
+  (`RemoteLink.repairRequests`): a request safe to run twice is asked again under its own id, and any other
+  fails at once as `HOST_REPLY_LOST`, unless the snapshot says the host is still running it. A new helper
+  method or request joins `isRepeatSafeRequest` only when running it twice leaves the host as once does, and
+  no caller acts on a second answer that differs from the first.
+  Retention stays above the queue cap, or the drop the cap causes is always a gap.
 
 ## Enforcement (self-maintaining)
 
@@ -306,7 +317,9 @@ process, a path tested against the wrong disk, an environment that overwrites th
   environment, and the helper's refusal of a path outside home.
 - **Tests (routing and link):** `tests/unit/remote-host-router.test.ts`, `remote-link-hub.test.ts`,
   `remote-link-gate.test.ts`, `remote-frame-codec.test.ts` and `remote-resume-endpoint.test.ts` run the
-  real router, hub, link and helper over an in-memory stream.
+  real router, hub, link and helper over an in-memory stream. `remote-link-gate.test.ts` loses an answer to
+  a gap in each of its cases, and `remote-backfill-pacing.test.ts` copies a transcript over a slow link with
+  every request answered and no drop.
   `tests/unit/remote-host-service.test.ts` pins the ssh options, the destination check, and that a
   failed ask is never an absence. `tests/unit/remote-large-reply.test.ts` reads a 700K-character ring of
   escapes and box drawing whole through the real helper and link, and a desktop replay past the raw cap,
@@ -335,12 +348,12 @@ process, a path tested against the wrong disk, an environment that overwrites th
   `tests/unit/diff-watcher-remote.test.ts` pins the poll (baseline, one fire per change, the refresh after an
   outage, no overlap, one poll for many subscribers, no `fs.watch` on the stand-in).
 - **Tests (transcripts):** `tests/unit/remote-transcript-tail.test.ts` pins the file tail on real files (the
-  backfill, the pace, a chunk edge inside a multi-byte character, a replaced or emptied file, the unpaced
-  last pass, a search's depth, order, backoff and last look, no symlink followed) and Claude's declared
+  backfill, the pace, the wait for room on the link, a chunk edge inside a multi-byte character, a replaced or
+  emptied file, a restart after a gap, the last pass, a search's depth, order, backoff and last look, no symlink followed) and Claude's declared
   file, and `tests/unit/remote-session-relay.test.ts` runs the whole path through the real link and helper:
   a copy that grows, a file that appears late, the end of the file in the copy when the session is
-  released, a path outside the mirror and the roots refused, a chunk written at its offset, a stale longer
-  copy emptied, a search landing at the registered path, an older program that ignores a search, and a
+  released, a path outside the mirror and the roots refused, a chunk written at its offset, a copy with no hole after a
+  gap, a stale longer copy emptied, a search landing at the registered path, an older program that ignores a search, and a
   resume's folder copied on the host.
   `tests/unit/remote-transcript-sources.test.ts` pins late registration, the id from an index and when it
   refuses one, the export's schedule, staging and reset on a fake host, and on POSIX the real script through

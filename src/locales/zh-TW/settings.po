@@ -1467,6 +1467,11 @@ msgstr "任務資料夾無法移除時，應用程式是否剛在該處停止某
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "For an agent that failed to start on an SSH host, whether a dropped connection lost the host's answer and whether the host had the request (never which host)"
+msgstr "代理在 SSH 主機上啟動失敗時，連線中斷是否導致主機的回覆遺失，以及主機是否已收到要求（絕不包含是哪一台主機）"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For an agent that failed to start, where its hooks found Node.js and a fixed code for a program the shell could not find (never its name)"
 msgstr "代理啟動失敗時，其 hook 在何處找到 Node.js，以及表示 shell 找不到某個程式的固定代碼（絕不包含程式名稱）"
 

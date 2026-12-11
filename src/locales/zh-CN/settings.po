@@ -1467,6 +1467,11 @@ msgstr "任务文件夹无法移除时，应用是否刚在其中停止过进程
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "For an agent that failed to start on an SSH host, whether a dropped connection lost the host's answer and whether the host had the request (never which host)"
+msgstr "智能体在 SSH 主机上启动失败时，连接中断是否导致主机的答复丢失，以及主机是否已收到请求（绝不包含具体主机）"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For an agent that failed to start, where its hooks found Node.js and a fixed code for a program the shell could not find (never its name)"
 msgstr "智能体启动失败时，其钩子在何处找到 Node.js，以及表示 shell 找不到的程序的固定代码（绝不包含程序名称）"
 

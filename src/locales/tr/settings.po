@@ -1704,6 +1704,11 @@ msgstr "Kaldırılamayan bir görev klasörü için uygulamanın orada az önce 
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "For an agent that failed to start on an SSH host, whether a dropped connection lost the host's answer and whether the host had the request (never which host)"
+msgstr "Bir SSH ana bilgisayarında başlatılamayan bir ajan için kopan bir bağlantının ana bilgisayarın yanıtını kaybettirip kaybettirmediği ve ana bilgisayarın isteği alıp almadığı (hangi ana bilgisayar olduğu asla)"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For an agent that failed to start, where its hooks found Node.js and a fixed code for a program the shell could not find (never its name)"
 msgstr "Başlatılamayan bir ajan için hook'larının Node.js'i nerede bulduğu ve kabuğun bulamadığı bir programa dair sabit bir kod (programın adı asla)"
 

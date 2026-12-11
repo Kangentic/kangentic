@@ -37,6 +37,11 @@ export interface HelperSnapshot {
   daemonPid: number;
   daemonStartedAt: string;
   sessions: HelperSessionRecord[];
+  /**
+   * The ids of the requests this program is running as it answers. A link whose stream lost frames reads it to
+   * tell an answer that was lost from one still to come. Absent from a program older than it, which cannot say.
+   */
+  running?: number[];
 }
 
 /** How one session ends at quit, which only the app knows (it holds the adapters). */
@@ -227,10 +232,14 @@ export interface HelperRequestMap {
    * `searches` names files by a pattern, for a CLI that puts a timestamp in the name (`HostFileSearch`). The
    * field is separate so a program older than it ignores it and keeps the plain files. `searching` says this
    * program looks for them: with no such answer the copy is not made, and the app says so in its log.
+   *
+   * `restarts` says this program sends a file again from its start once a drop has lost part of the stream. The
+   * app then never writes a chunk that does not follow what its copy holds, because the missing piece is on its
+   * way. A program with no such answer never sends one again.
    */
   watchFiles: {
     params: { sessionId: string; files: Array<{ key: string; path: string }>; searches?: HostFileSearch[] };
-    result: { watching: true; sizes: Record<string, number>; searching?: true };
+    result: { watching: true; sizes: Record<string, number>; searching?: true; restarts?: true };
   };
   /** Stop, after one last pass that sends the end of each file. */
   unwatchFiles: { params: { sessionId: string }; result: { watching: false } };

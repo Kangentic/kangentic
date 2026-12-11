@@ -1704,6 +1704,11 @@ msgstr "Для папки задачи, которую не удалось уд�
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "For an agent that failed to start on an SSH host, whether a dropped connection lost the host's answer and whether the host had the request (never which host)"
+msgstr "Для агента, который не запустился на хосте SSH: был ли ответ хоста потерян из-за обрыва соединения и получил ли хост запрос (но не какой хост)"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For an agent that failed to start, where its hooks found Node.js and a fixed code for a program the shell could not find (never its name)"
 msgstr "Для агента, который не запустился: где его хуки нашли Node.js и фиксированный код для программы, которую не нашла оболочка (но не её имя)"
 

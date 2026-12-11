@@ -758,7 +758,8 @@ function isRemoteLinkRefusalClass(error: unknown): boolean {
  * state, not a defect, and the refusal's text has named the host's id. Only
  * these: a pty host that timed out or exited during a start is still ours to
  * look at, and so is a host request whose wait ran out on a link that was up
- * (`HOST_NO_ANSWER`), which a host too slow for its wait sends.
+ * (`HOST_NO_ANSWER`), which a host too slow for its wait sends, and one whose
+ * answer a drop lost (`HOST_REPLY_LOST`).
  */
 export function isRemoteLinkRefusal(error: unknown): boolean {
   if (isRemoteLinkRefusalClass(error)) return true;
@@ -775,6 +776,9 @@ const HOST_METHOD = /^[A-Za-z]{1,40}$/;
  * worktree create waits four), and the link's state over the wait as main heard it (`link_state`).
  * Sentry DESKTOP-4N's 0.64.0 event had none of them, and its 0.69.0 event could not say the link was
  * down: `link_state` is main's own view, a check on the link's split of a drop from a slow host.
+ * `host_gap` says whether a drop lost part of the host's stream during the wait, and `host_took_request`
+ * whether the host had received the request. Sentry DESKTOP-7F read `link_state=connected` and neither, so
+ * nothing showed that its answer had been sent and lost.
  * `recordSpawnFailure` sends the same tags for a host step's request at `pty_spawn` (Sentry DESKTOP-78).
  */
 export function hostRequestWaitTags(error: unknown): Record<string, string> {
@@ -784,6 +788,8 @@ export function hostRequestWaitTags(error: unknown): Record<string, string> {
     ...(HOST_METHOD.test(wait.method) ? { host_method: wait.method } : {}),
     ran_for: secondsBucket(wait.waitedMs),
     ...(wait.linkState ? { link_state: wait.linkState } : {}),
+    ...(wait.hostGap ? { host_gap: wait.hostGap } : {}),
+    ...(wait.hostTookRequest ? { host_took_request: wait.hostTookRequest } : {}),
   };
 }
 

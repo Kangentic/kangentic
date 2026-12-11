@@ -11,12 +11,12 @@
  * on the host in the agent's MCP config, because the agent's bridge sends it with each request.
  *
  * - A record stays on the host until Kangentic claims it, through `removeFiles`, and is sent once per
- *   attachment. The link retains and replays what an interrupted connection lost, so a drop loses nothing
- *   already handed over. But a quit leaves the agent running and the next launch is a new process, which
- *   discards what its predecessor retained: a record sent and removed in the moments before the helper
- *   noticed the old link was gone would be lost for good. So a record is removed only after Kangentic has
- *   stored it, and `resendUnclaimed` sends again whatever is still here when a new process attaches. A
- *   crash between storing and removing sends one record twice, which is better than not at all.
+ *   attachment. The link retains and replays what an interrupted connection lost, up to a limit. And a quit
+ *   leaves the agent running and the next launch is a new process, which discards what its predecessor
+ *   retained: a record sent and removed in the moments before the helper noticed the old link was gone would
+ *   be lost for good. So a record is removed only after Kangentic has stored it, and `resendUnclaimed` sends
+ *   again whatever is still here when a new process attaches, or when a drop lost more than the link retained.
+ *   A crash between storing and removing sends one record twice, which is better than not at all.
  * - A REQUEST is also removed by the script that wrote it when it gives up. Whoever removes it first wins,
  *   since an unlink happens once. So a call sent while the link was down, delivered minutes later, finds
  *   its file gone, and is never acted on after the agent has been told it failed; and a call that was
@@ -234,7 +234,7 @@ export class HookWatcher {
    * Send everything not yet claimed again, and the status file once more. Called when a link process the
    * helper has not talked to before attaches: what the old one was handed but never stored went with its
    * retained frames, and the files are still here to be sent. A link that comes back as the same process
-   * needs none of this, because the endpoint replays what it retained.
+   * needs it only when the drop lost part of the stream: the endpoint replays the rest.
    */
   resendUnclaimed(): void {
     for (const entry of this.watched.values()) {

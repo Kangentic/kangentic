@@ -1704,6 +1704,11 @@ msgstr "削除できなかったタスクフォルダーについて、アプリ
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "For an agent that failed to start on an SSH host, whether a dropped connection lost the host's answer and whether the host had the request (never which host)"
+msgstr "SSH ホストで起動に失敗したエージェントについて、接続の切断でホストの応答が失われたかどうかと、ホストが要求を受け取っていたかどうか (どのホストかは含みません)"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For an agent that failed to start, where its hooks found Node.js and a fixed code for a program the shell could not find (never its name)"
 msgstr "起動に失敗したエージェントについて、フックが Node.js を検出した場所と、シェルが見つけられなかったプログラムを示す固定コード (プログラム名は含みません)"
 

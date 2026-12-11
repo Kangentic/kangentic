@@ -32,6 +32,7 @@ import type { WriteOrigin } from '../prompt-draft-ledger';
 import type { FromPtyHostPortMessage, ScrollbackInvokeResult } from '../../../shared/pty/pty-port-protocol';
 import type { AgentExitWaitResult } from './exited-root-wait';
 import type { HelperSessionRecord, RemoteHostRequest } from '../../remote/protocol/messages';
+import type { HostRequestLinkFacts, YesNo } from '../../remote/link/host-request-unanswered-error';
 import type { AppNapActivityState, AppNapCheckResult } from '../../platform/app-nap-activity';
 
 /** Where and how to spawn one PTY, plus the session state the host keeps. */
@@ -78,7 +79,7 @@ export interface PtyHostSpawnParams {
 }
 
 /** A thrown error, flattened for the wire. */
-export interface PtyHostError {
+export interface PtyHostError extends HostRequestLinkFacts {
   message: string;
   /** The error's class name (`PtyHostTimeoutError`, `TypeError`). Optional: the
    *  SSH helper on a host speaks this protocol too, and an older one sends none. */
@@ -647,15 +648,22 @@ export type FromPtyHostMessage =
 /** The requests the host runs one at a time, in its own queue (`TaggedReaper`). */
 export type QueuedPtyHostMethod = 'reapTaggedProcesses' | 'stopReportedProcess';
 
+function yesOrNo(value: unknown): YesNo | undefined {
+  return value === 'yes' || value === 'no' ? value : undefined;
+}
+
 export function toPtyHostError(error: unknown): PtyHostError {
   if (error instanceof Error) {
     const errno = error as NodeJS.ErrnoException;
+    const { hostGap, hostTookRequest } = error as { hostGap?: unknown; hostTookRequest?: unknown };
     return {
       message: error.message,
       name: error.name,
       code: typeof errno.code === 'string' ? errno.code : undefined,
       errno: typeof errno.errno === 'number' ? errno.errno : undefined,
       stack: error.stack,
+      hostGap: yesOrNo(hostGap),
+      hostTookRequest: yesOrNo(hostTookRequest),
     };
   }
   return { message: String(error) };
@@ -669,5 +677,8 @@ export function fromPtyHostError(wire: PtyHostError): Error {
   if (wire.code !== undefined) error.code = wire.code;
   if (wire.errno !== undefined) error.errno = wire.errno;
   if (wire.stack !== undefined) error.stack = wire.stack;
+  const hostGap = yesOrNo(wire.hostGap);
+  const hostTookRequest = yesOrNo(wire.hostTookRequest);
+  if (hostGap || hostTookRequest) Object.assign(error, { ...(hostGap ? { hostGap } : {}), ...(hostTookRequest ? { hostTookRequest } : {}) });
   return error;
 }

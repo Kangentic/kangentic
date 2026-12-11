@@ -1704,6 +1704,11 @@ msgstr "제거하지 못한 작업 폴더의 경우 앱이 그 폴더에서 프�
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "For an agent that failed to start on an SSH host, whether a dropped connection lost the host's answer and whether the host had the request (never which host)"
+msgstr "SSH 호스트에서 시작에 실패한 에이전트의 경우 연결이 끊겨 호스트의 응답이 손실되었는지 여부와 호스트가 요청을 받았는지 여부(어떤 호스트인지는 포함하지 않음)"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For an agent that failed to start, where its hooks found Node.js and a fixed code for a program the shell could not find (never its name)"
 msgstr "시작에 실패한 에이전트의 경우 에이전트의 후크가 Node.js를 찾은 위치와 셸이 찾지 못한 프로그램을 나타내는 고정 코드(프로그램 이름은 포함하지 않음)"
 
