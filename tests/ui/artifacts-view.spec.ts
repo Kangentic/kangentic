@@ -548,8 +548,12 @@ test.describe('Artifacts view', () => {
         const box = await page.getByTestId('artifact-zoom').boundingBox();
         return [box?.x, box?.width];
       };
+      // No number until the canvas says where it opened.
+      await expect(percent).toHaveText('');
       const atFull = await size();
+      await push({ type: 'view', x: 0, y: 0, zoom: 1 });
       await expect(percent).toHaveText('100%');
+      expect(await size()).toEqual(atFull);
       await push({ type: 'view', x: 0, y: 0, zoom: 1.4 });
       await expect(percent).toHaveText('140%');
       expect(await size()).toEqual(atFull);

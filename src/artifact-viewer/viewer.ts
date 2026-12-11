@@ -147,6 +147,10 @@ let centered = false;
 let opens = true;
 /** The pages shown last are still loading, so their heights, and where they open, may change. */
 let opening = false;
+/** A canvas's first boards are out of sight until their pages are drawn, and what they do meanwhile is not told. */
+let waiting = false;
+/** The view the dots were last still at. They pan from there, so opening a canvas does not move them. */
+let dotsFrom = { x: 0, y: 0 };
 let mounted: MountedBoard[] = [];
 let liveBoard: number | null = null;
 let showGeneration = 0;
@@ -190,11 +194,15 @@ function emit(event: ViewerEvent): void {
     return;
   }
   if (viewRestTimer !== null) window.clearTimeout(viewRestTimer);
-  viewRestTimer = window.setTimeout(() => {
-    viewRestTimer = null;
-    moving = false;
-    if (waiter && queue.length > 0) settleWaiter(queue.splice(0));
-  }, VIEW_REST_MS);
+  viewRestTimer = window.setTimeout(sendRestedView, VIEW_REST_MS);
+}
+
+/** The view has come to rest: send what is waiting. */
+function sendRestedView(): void {
+  if (viewRestTimer !== null) window.clearTimeout(viewRestTimer);
+  viewRestTimer = null;
+  moving = false;
+  if (waiter && queue.length > 0) settleWaiter(queue.splice(0));
 }
 
 function next(): Promise<ViewerEvent[]> {
@@ -243,6 +251,7 @@ function shownView(): ViewState {
 }
 
 function emitView(): void {
+  if (waiting) return;
   emit({ type: 'view', ...shownView() });
 }
 
@@ -259,14 +268,15 @@ function applyView(nextView: ViewState, origin: 'user' | 'restore' | 'placed' = 
     fitted = false;
     restoreTarget = origin === 'restore' ? { x: nextView.x, y: nextView.y, zoom: nextView.zoom } : null;
   }
-  if (!moving) {
+  if (!moving && !waiting) {
     emit({ type: 'moving' });
     moving = true;
   }
   // A canvas has an edge: the view stops where the boards end.
   view = placed ? { x: nextView.x, y: nextView.y, zoom: nextView.zoom } : heldView(nextView);
   // The dots are the canvas's own, so they pan with it.
-  canvas.style.backgroundPosition = `${view.x}px ${view.y}px`;
+  if (waiting) dotsFrom = { x: view.x, y: view.y };
+  canvas.style.backgroundPosition = `${view.x - dotsFrom.x}px ${view.y - dotsFrom.y}px`;
   layer.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.zoom})`;
   layer.style.setProperty('--header-scale', String(headerScale(view.zoom)));
   pinActionsInView();
@@ -674,17 +684,19 @@ function dropLeavingOnceDrawn(): void {
   leavingTimer = window.setTimeout(drawn, LEAVING_MAX_MS);
 }
 
-/** A canvas that is slow to load is drawn as it loads. */
-const REVEAL_MAX_MS = 300;
-
-/** Keep a canvas's first boards out of sight while they load, so a tall page is not seen fitted and then at 100%. */
+/** Keep a canvas's first boards out of sight until they are drawn, so it is seen once, where it opens, and never blank or in another place first. */
 function hideBoardsUntilDrawn(): void {
+  waiting = true;
   layer.style.opacity = '0';
-  window.setTimeout(revealBoards, REVEAL_MAX_MS);
 }
 
 function revealBoards(): void {
+  if (!waiting) return;
+  waiting = false;
   layer.style.opacity = '';
+  // At once, so the zoom control changes with the canvas.
+  emitView();
+  sendRestedView();
 }
 
 let picture: HTMLDivElement | null = null;
@@ -1133,12 +1145,12 @@ async function show(request: unknown): Promise<ViewerShowResult> {
   mounted = boards.map((board, index) => mountBoard(board, index, folderUrl, onlyBoard));
   if (request.beside === 'original' && version !== 'original') beside = mountBeside(`${baseUrl}${ORIGINAL_FOLDER}/`);
   dropLeavingOnceDrawn();
+  if (leaving.length === 0 && !stillMode) hideBoardsUntilDrawn();
   opening = true;
   layoutBoards();
   if (!restoreView(request.view)) {
     if (opens) {
       openView();
-      if (leaving.length === 0 && !stillMode) hideBoardsUntilDrawn();
     } else {
       applyView(homeView());
       // Every version opens fitted while Fit view is on.
@@ -1326,8 +1338,9 @@ function hearMotion(motionOff: unknown): void {
   if (typeof motionOff === 'boolean') reduceMotion = motionOff;
 }
 
-const initialTheme = new URLSearchParams(location.search).get('theme');
-setTheme(initialTheme);
+// In the URL, so the page's first paint is already the window's colors.
+const initialQuery = new URLSearchParams(location.search);
+setTheme(initialQuery.get('theme'), { background: initialQuery.get('background'), dot: initialQuery.get('dot') });
 
 const viewerApi: ViewerCommands = Object.freeze({
   show,

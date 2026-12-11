@@ -233,6 +233,7 @@ export function ArtifactViewerFrame({
       if (cancelled) return;
       const url = new URL(urls.viewerUrl);
       url.searchParams.set('theme', themeRef.current);
+      for (const [name, color] of Object.entries(themeColors())) url.searchParams.set(name, color);
       setViewerUrl(url.toString());
     }).catch((error: unknown) => {
       // report-ok: main's IPC wrap reports a handler's rejection, and the view shows its reason.
