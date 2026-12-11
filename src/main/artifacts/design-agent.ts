@@ -38,6 +38,7 @@ import type { Session, SpawnSessionInput } from '../../shared/types';
 import type { SpawnCommandOptions } from '../agent/agent-adapter';
 import { RefusalError } from '../../shared/error-reporting/refusal';
 import { resolveProjectRoot } from '../../shared/git/git-utils';
+import { requiresUserInteraction } from '../../shared/activity-engine/activity-state';
 import { isLiveSessionStatus } from '../../shared/sessions/session-liveness';
 import { designAgentChoice, designAgentPermission } from '../../shared/artifacts/design-agent-choice';
 import { agentRegistry } from '../agent/agent-registry';
@@ -58,6 +59,7 @@ import { getProjectRepos } from '../ipc/helpers/project-repos';
 import { drawingFolderFor } from './drawing-folder';
 import {
   canResumeDesignAgentConversation,
+  designAgentReporter,
   parseDesignAgentConversation,
   storeDesignAgentConversation,
   type DesignAgentConversation,
@@ -85,6 +87,8 @@ const startAborts = new Map<string, AbortController>();
  * the row once more, which must not bring back a record just cleared.
  */
 const handedOver = new Set<string>();
+/** The end of each task's last Design agent: its process is still exiting, and the next one waits for it. */
+const ending = new Map<string, Promise<unknown>>();
 /** The record last written for each of those, since 'session-changed' fires all the time. */
 const recordedConversations = new Map<string, string>();
 const ENDED_WHILE_STARTING = 'The task moved on before its Design agent started.';
@@ -159,6 +163,23 @@ export function registerDesignAgentLifecycle(context: IpcContext): void {
   // Its first message, and an id it reports later or moves to (a `/clear`).
   context.sessionManager.on('session-changed', record);
   context.sessionManager.on('agent-session-id', record);
+  // Idle too long, with its task closed. It has no task row to pause, so it
+  // ends, and the next one carries its conversation on.
+  context.sessionManager.on('idle-timeout', (sessionId: string) => {
+    if (!context.sessionManager.getSession(sessionId)?.designAgentFor || !mayEndIdle(context, sessionId)) return;
+    endDesignAgentSession(context, sessionId).catch((error: unknown) => {
+      designAgentReporter.report(error, { tags: { stage: 'idle_end' } });
+    });
+  });
+}
+
+/** What holds a task's idle pause off holds this end off (the 'idle-timeout' listener in `ipc/handlers/sessions.ts`). */
+function mayEndIdle(context: IpcContext, sessionId: string): boolean {
+  const { sessionManager } = context;
+  return !sessionManager.isTaskOpen(sessionId)
+    && requiresUserInteraction(sessionManager.getActivityCache()[sessionId])
+    && (sessionManager.getPendingDraft(sessionId) ?? '').trim() === ''
+    && sessionManager.getOpenWork(sessionId).backgroundShells.length === 0;
 }
 
 function handOver(context: IpcContext, sessionId: string): string {
@@ -177,6 +198,7 @@ function recordConversation(context: IpcContext, sessionId: string): void {
   const conversation: DesignAgentConversation = {
     agentName,
     agentSessionId: session.agentSessionId,
+    sessionId,
     cwd: session.cwd,
     cliTarget: serializeCliTarget(context.sessionManager.getSessionCliTarget(sessionId)),
     accountId: session.accountId ?? null,
@@ -214,6 +236,8 @@ async function launchDesignAgent(
 
   // An exited row from an earlier run (it exited on its own, or a host was lost) is replaced.
   for (const stale of designAgentSessionsOf(context, taskId)) await endDesignAgentSession(context, stale.id);
+  // One just ended may still be writing the conversation this one carries on.
+  await untilEnded(ending.get(taskId) ?? Promise.resolve(), signal);
 
   const projectRoot = resolveProjectRoot(project.path);
   const config = context.configManager.getEffectiveConfig(projectRoot);
@@ -242,6 +266,10 @@ async function launchDesignAgent(
 
   const stored = fresh ? null : parseDesignAgentConversation(repos.tasks.getDesignAgentConversation(taskId));
   const resumed = stored && await canResumeDesignAgentConversation(stored, adapter, cwd, cliTarget) ? stored : null;
+  // A quit leaves an agent running on its host, and two may not share a conversation.
+  if (resumed && project.remote && context.remoteHosting) {
+    await context.remoteHosting.hostService.endSessionsLeftRunning(project.remote.hostId, new Set([projectId]), { onlySessionIds: new Set([resumed.sessionId]) });
+  }
 
   const shell = shellForTarget(cliTarget) ?? await context.sessionManager.getShell();
   const permissionMode = designAgentPermission(choice.permissionMode, adapter.permissions, adapter.defaultPermission);
@@ -391,14 +419,20 @@ async function launchDesignAgent(
  */
 export async function endDesignAgentSession(context: IpcContext, sessionId: string): Promise<void> {
   const session = context.sessionManager.getSession(sessionId);
-  if (!session?.designAgentFor) return;
+  const taskId = session?.designAgentFor;
+  if (!taskId) return;
   handedOver.delete(sessionId);
   recordedConversations.delete(sessionId);
   forgetBriefing(sessionId);
   context.sessionManager.kill(sessionId);
   const exited = context.sessionManager.awaitExit(sessionId);
   context.sessionManager.remove(sessionId);
-  await exited;
+  ending.set(taskId, exited);
+  try {
+    await exited;
+  } finally {
+    if (ending.get(taskId) === exited) ending.delete(taskId);
+  }
   const project = context.projectRepo.getById(session.projectId);
   if (!project) return;
   try {

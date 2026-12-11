@@ -119,6 +119,8 @@ import { registerAccountHandlers } from './handlers/accounts';
 import { canResumeConversationById } from '../agent/shared/workflow-agent-capability';
 import { mayReadPlaceUnattended, placeOfRecord } from '../agent/shared/cli-target';
 import { broadcast } from '../pop-out/window-broadcast';
+import { popOutWindowManager } from '../pop-out/pop-out-window-manager';
+import { popOutInstanceKey } from '../../shared/pop-out/pop-out';
 import { startPlanApprovalWriter } from '../plan-approval/plan-approval-writer';
 import { reapTaskLeftovers } from './helpers/task-cleanup';
 import { isShuttingDown } from '../shutdown-state';
@@ -675,6 +677,8 @@ export function registerAllIpc(mainWindow: BrowserWindow, mcpServerHandle: McpHt
   // away from (its saved layout).
   sessionManager.setTaskWindowLookup((projectId, taskId) => {
     if (detailOwnerRegistry.ownerOf(projectId, taskId) !== null) return true;
+    // Its Artifacts view in a window of its own is the task open too.
+    if (popOutWindowManager.listOpenKeys().includes(popOutInstanceKey('artifacts', { projectId, taskId }))) return true;
     const { configManager, currentProjectId } = requireContext();
     return isTaskLeftOpenInBackground(configManager.load().workspaceByProject, currentProjectId, projectId, taskId);
   });

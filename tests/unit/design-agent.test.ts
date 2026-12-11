@@ -105,6 +105,10 @@ const setStartStalled = vi.fn();
 const listSessions = vi.fn();
 const getRawScrollback = vi.fn();
 const markIdleAuthoritative = vi.fn();
+const isTaskOpen = vi.fn();
+const getPendingDraft = vi.fn();
+const getOpenWork = vi.fn();
+let activity: Record<string, string>;
 const locateSessionHistoryFile = vi.fn();
 const buildCommand = vi.fn();
 
@@ -137,6 +141,10 @@ function makeContext(): Context {
     setStartStalled,
     getRawScrollback,
     markIdleAuthoritative,
+    isTaskOpen,
+    getActivityCache: () => activity,
+    getPendingDraft,
+    getOpenWork,
     getSessionAgentName: () => 'claude',
     getSessionCliTarget: () => null,
     on: (event: string, listener: (sessionId: string) => void) => {
@@ -186,7 +194,7 @@ function message(sessionId: string | null): void {
 }
 
 function keepConversation(taskId: string, overrides: Record<string, unknown> = {}): void {
-  conversations.set(taskId, JSON.stringify({ agentName: 'claude', agentSessionId: 'conversation-1', cwd: projectRoot, cliTarget: null, accountId: 'account-1', ...overrides }));
+  conversations.set(taskId, JSON.stringify({ agentName: 'claude', agentSessionId: 'conversation-1', sessionId: 'session-1', cwd: projectRoot, cliTarget: null, accountId: 'account-1', ...overrides }));
 }
 
 async function freshModule(): Promise<DesignAgentModule> {
@@ -206,7 +214,7 @@ beforeEach(() => {
   conversationWrites = 0;
   listeners = new Map();
 
-  for (const mock of [kill, awaitExit, remove, awaitAgentReady, awaitInputReady, setStartStalled, listSessions, buildCommand, getRawScrollback, markIdleAuthoritative, locateSessionHistoryFile]) mock.mockReset();
+  for (const mock of [kill, awaitExit, remove, awaitAgentReady, awaitInputReady, setStartStalled, listSessions, buildCommand, getRawScrollback, markIdleAuthoritative, locateSessionHistoryFile, isTaskOpen, getPendingDraft, getOpenWork]) mock.mockReset();
   for (const mock of Object.values(mocks)) mock.mockReset();
 
   listSessions.mockImplementation(() => [...sessions.values()]);
@@ -233,6 +241,10 @@ beforeEach(() => {
     namesMissingConversation: (output: string) => output.includes('No conversation found'),
   });
   getRawScrollback.mockResolvedValue('');
+  activity = {};
+  isTaskOpen.mockReturnValue(false);
+  getPendingDraft.mockReturnValue(null);
+  getOpenWork.mockReturnValue({ backgroundShells: [], toolCalls: [] });
   locateSessionHistoryFile.mockResolvedValue('/home/dev/conversation-1.jsonl');
   mocks.resolveSpawnAccount.mockResolvedValue(null);
   mocks.isSameCliPlace.mockReturnValue(true);
@@ -512,7 +524,7 @@ describe('the conversation', () => {
     expect(conversations.has('task-kept')).toBe(false);
 
     message(sessionId);
-    expect(JSON.parse(conversations.get('task-kept') ?? '')).toEqual({ agentName: 'claude', agentSessionId: 'minted', cwd: projectRoot, cliTarget: null, accountId: null });
+    expect(JSON.parse(conversations.get('task-kept') ?? '')).toEqual({ agentName: 'claude', agentSessionId: 'minted', sessionId, cwd: projectRoot, cliTarget: null, accountId: null });
     emit('session-changed', sessionId ?? '');
     expect(conversationWrites).toBe(1);
 
@@ -615,6 +627,65 @@ describe('the conversation', () => {
     expect(spawnInputs).toHaveLength(1);
     expect(kill).not.toHaveBeenCalled();
     expect(conversations.has('task-signin')).toBe(true);
+  });
+
+  it.each([
+    ['ends', () => undefined, true],
+    ['stays up while its task is open', () => isTaskOpen.mockReturnValue(true), false],
+    ['stays up while it works', (sessionId: string) => { activity[sessionId] = 'thinking'; }, false],
+    ['stays up over text being typed', () => getPendingDraft.mockReturnValue('make it'), false],
+    ['stays up while a background job runs', () => getOpenWork.mockReturnValue({ backgroundShells: [{}], toolCalls: [] }), false],
+  ])('outlives an idle pause, in which its agent %s', async (_what, arrange, ends) => {
+    addTask('task-idle');
+    mocks.resolveFreshAgentSessionId.mockResolvedValue({ agentSessionId: 'minted', sessionIdCreation: 'not_asked' });
+    const { designAgentSessionFor, registerDesignAgentLifecycle } = await freshModule();
+    const context = makeContext();
+    registerDesignAgentLifecycle(context);
+    const sessionId = await designAgentSessionFor(context, PROJECT_ID, 'task-idle') ?? '';
+    message(sessionId);
+    activity[sessionId] = 'idle';
+    arrange(sessionId);
+
+    emit('idle-timeout', sessionId);
+
+    expect(kill).toHaveBeenCalledTimes(ends ? 1 : 0);
+    expect(conversations.has('task-idle')).toBe(true);
+  });
+
+  it('is carried on only once the agent before it has exited', async () => {
+    addTask('task-exiting');
+    keepConversation('task-exiting');
+    const { designAgentSessionFor, endDesignAgentSession } = await freshModule();
+    const context = makeContext();
+    const first = await designAgentSessionFor(context, PROJECT_ID, 'task-exiting') ?? '';
+    let exit: () => void = () => undefined;
+    awaitExit.mockReturnValueOnce(new Promise<void>((resolve) => { exit = resolve; }));
+    const ended = endDesignAgentSession(context, first);
+
+    const second = designAgentSessionFor(context, PROJECT_ID, 'task-exiting');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(spawnInputs).toHaveLength(1);
+
+    exit();
+    await Promise.all([ended, second]);
+    expect(spawnInputs).toHaveLength(2);
+  });
+
+  it('is carried on on a host only once the agent a quit left there has ended', async () => {
+    addTask('task-host');
+    keepConversation('task-host');
+    const { designAgentSessionFor } = await freshModule();
+    const context = makeContext();
+    const endSessionsLeftRunning = vi.fn(async () => { expect(spawnInputs).toHaveLength(0); return 1; });
+    Object.assign(context, {
+      projectRepo: { getById: () => ({ id: PROJECT_ID, path: projectRoot, remote: { hostId: 'host-a' } }) },
+      remoteHosting: { hostService: { endSessionsLeftRunning } },
+    });
+
+    await designAgentSessionFor(context, PROJECT_ID, 'task-host');
+
+    expect(endSessionsLeftRunning).toHaveBeenCalledWith('host-a', new Set([PROJECT_ID]), { onlySessionIds: new Set(['session-1']) });
+    expect(spawnInputs).toHaveLength(1);
   });
 
   it('is kept when its agent only ends, and forgotten at the task end, in a run that never started one too', async () => {
