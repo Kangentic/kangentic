@@ -7,7 +7,7 @@
 Gives a phone a task's issue links, so its cards can draw the issue pill the
 desktop card draws. A board task gains `issue_links`, a list of
 `BoardTaskIssueLinkWire`: each link's `url`, its `tracker` (for the logo), the
-tracker's own `display_id` (`#1089`, `ENG-12`, `!12`) and its `title`, which is
+tracker's own `display_id` (`#42`, `ENG-12`, `!12`) and its `title`, which is
 null while the desktop could not reach the tracker. The list is in the order the
 desktop card draws it, so the first is the one on the pill. A pull request from
 another repository that the task links to rides here too, as the desktop card

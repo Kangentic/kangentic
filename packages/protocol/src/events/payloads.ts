@@ -732,7 +732,7 @@ export interface BoardTaskIssueLinkWire {
    * draws a generic mark.
    */
   tracker: string;
-  /** The tracker's own id as the desktop shows it: `#1089`, `ENG-12`, `!12`. */
+  /** The tracker's own id as the desktop shows it: `#42`, `ENG-12`, `!12`. */
   display_id: string;
   /**
    * The issue's title, looked up by the desktop. Null while the tracker could
