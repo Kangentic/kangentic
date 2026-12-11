@@ -170,6 +170,10 @@ msgstr "Delete v{version}?"
 msgid "Delete v{versionNumber}"
 msgstr "Delete v{versionNumber}"
 
+#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
+msgid "Design agent"
+msgstr "Design agent"
+
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 msgid "Drop a file or paste a link."
 msgstr "Drop a file or paste a link."
@@ -375,6 +379,10 @@ msgstr "Show artifacts"
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 msgid "Talk to the agent"
 msgstr "Talk to the agent"
+
+#: src/renderer/components/artifacts/view/ArtifactAgentDrawer.tsx
+msgid "Task's agent"
+msgstr "Task's agent"
 
 #: src/renderer/components/artifacts/view/ArtifactsIntroCard.tsx
 msgid "Terminal one click away"

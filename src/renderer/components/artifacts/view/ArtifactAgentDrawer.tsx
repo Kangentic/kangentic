@@ -1,8 +1,8 @@
 /**
  * The agent's bar (#1370 [46], [50]): the agent the view's notes go to, and its
  * terminal one press away. The Design agent's while one runs, else the task's
- * own. A handle under the message field names the agent and shows the board's
- * activity mark. A click slides the drawer up, the handle on its top edge and
+ * own. A handle under the message field names it, says what it runs on in a
+ * pill, and shows the board's activity mark. A click slides the drawer up, the handle on its top edge and
  * the terminal under it, to read the output and answer the agent.
  *
  * It shows only while that agent runs. The height is one global
@@ -18,8 +18,11 @@ import { ChevronDown, ChevronUp } from 'lucide-react';
 import { isActive, requiresUserInteraction } from '../../../../shared/activity-engine/activity-state';
 import { isLiveSessionStatus } from '../../../../shared/sessions/session-liveness';
 import type { Session } from '../../../../shared/types';
+import { designAgentChoice } from '../../../../shared/artifacts/design-agent-choice';
 import { useSessionStore } from '../../../stores/session-store';
 import { useConfigStore } from '../../../stores/config-store';
+import { localArtifactsKey, useLocalArtifactsStore, type ArtifactBuilding } from '../../../stores/local-artifacts-store';
+import { useModelDisplayNames } from '../../../hooks/useKnownModels';
 import { useTerminal, resolveTerminalBackground } from '../../../hooks/useTerminal';
 import { useTerminalRefit } from '../../../hooks/useTerminalRefit';
 import { useDeferredTerminalInit } from '../../../hooks/useDeferredTerminalInit';
@@ -30,9 +33,11 @@ import { reportRendererFailure } from '../../../utils/renderer-failure';
 import { FileDropOverlay } from '../../terminal/FileDropOverlay';
 import { TerminalFindBar } from '../../terminal/TerminalFindBar';
 import { agentShortName } from '../../../utils/agent-display-name';
+import { modelRowLabel } from '../../../utils/format-tokens';
 import { findSessionForTask } from '../../../stores/session-store/session-index';
 import { ActivityMark } from '../../ActivityMark';
-import { agentActivityMark } from '../../board/agent-wait';
+import { agentActivityMark, agentWaitKind } from '../../board/agent-wait';
+import { pill } from '../../terminal/context-bar-pill';
 import { Tooltip } from '../../Tooltip';
 
 /** The drawer's height when none was ever set: about fifteen terminal rows. */
@@ -42,6 +47,8 @@ export const AGENT_DRAWER_MIN_HEIGHT = 120;
 const VIEW_KEEPS_PX = 200;
 /** A close whose `animationend` never arrives ends after this. Longer than the slide. */
 const CLOSE_FALLBACK_MS = 400;
+/** How long a message the agent was handed counts as work before the agent reports any. */
+const TAKING_UP_MS = 5_000;
 
 /** The stored height, or the default for one that is unset or not a number. */
 export function agentDrawerHeight(stored: number | null | undefined): number {
@@ -101,12 +108,50 @@ function useHeldTerminal(sessionId: string | null): string | null {
   return held;
 }
 
+/**
+ * A message from the view is on its way to this agent: it is still starting, or it has the
+ * message and has not reported the turn yet. It sits at its input box the whole time, which
+ * on its own reads as a wait on the person who just sent it something.
+ */
+function useMessageOnItsWay(projectId: string, taskId: string, sessionId: string | null): boolean {
+  const taskKey = localArtifactsKey(projectId, taskId);
+  const sending = useLocalArtifactsStore((state) => Object.keys(state.sends).some((key) => key.startsWith(`${taskKey}:`)));
+  const delivered = useLocalArtifactsStore((state) => state.building[taskKey] ?? null);
+  const [settled, setSettled] = useState<ArtifactBuilding | null>(null);
+  useEffect(() => {
+    if (!delivered) return;
+    const timer = window.setTimeout(() => setSettled(delivered), Math.max(0, delivered.startedAt + TAKING_UP_MS - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [delivered]);
+  if (sessionId === null) return false;
+  return sending || (delivered !== null && delivered !== settled && delivered.sessionId === sessionId);
+}
+
+/**
+ * What the agent runs on, such as "Claude, Haiku, low": its own report once there is one, else
+ * what it was started with. A model with no effort levels reports none, so none is named.
+ */
+function useRunsOn(session: Session | null, agentName: string | null): string {
+  const usage = useSessionStore((state) => (session ? state.sessionUsage[session.id] : undefined));
+  const choice = designAgentChoice(useConfigStore((state) => state.config.artifacts));
+  const modelDisplayNames = useModelDisplayNames(agentName);
+  const chosen = session?.designAgentFor ? choice : null;
+  const model = usage?.model.displayName || (chosen?.model ? modelRowLabel(chosen.model, modelDisplayNames) : null);
+  const effort = usage?.model.effort || (usage?.model.reportedByAgent ? null : chosen?.effort);
+  return [agentShortName(agentName), model, effort].filter(Boolean).join(', ');
+}
+
 export function ArtifactAgentDrawer({ projectId, taskId, designAgent, taskAgent, detached }: ArtifactAgentDrawerProps) {
   const { t } = useLingui();
   const session = useSessionStore((state) => selectArtifactAgentSession(state.sessions, projectId, taskId));
   const agentName = session?.designAgentFor ? designAgent : taskAgent;
   const activity = useSessionStore((state) => (session ? state.sessionActivity[session.id] : undefined));
   const activityReason = useSessionStore((state) => (session ? state.sessionActivityReason[session.id] : undefined));
+  // While a Design agent is set the view's messages are its own, so the task's agent, which the bar
+  // shows until the Design agent's session is there, has none coming.
+  const takesMessages = session !== null && Boolean(session.designAgentFor) === (designAgent !== null);
+  const messageOnItsWay = useMessageOnItsWay(projectId, taskId, takesMessages ? session.id : null);
+  const runsOn = useRunsOn(session, agentName);
   const storedHeight = useConfigStore((state) => state.config.artifacts?.drawerHeight);
   const updateConfig = useConfigStore((state) => state.updateConfig);
   // Closed, unless the view opened by itself over the terminal the owner has the keyboard in.
@@ -181,12 +226,14 @@ export function ArtifactAgentDrawer({ projectId, taskId, designAgent, taskAgent,
 
   if (!session) return null;
 
-  const working = isActive(activity);
-  const needsYou = requiresUserInteraction(activity);
+  // An agent asking something still says so: the message waits behind its question.
+  const shownActivity = messageOnItsWay && agentWaitKind(activity, activityReason) === null ? 'thinking' : activity;
+  const working = isActive(shownActivity);
+  const needsYou = requiresUserInteraction(shownActivity);
   const markLabel = working ? t`Working` : needsYou ? t`Needs you` : t`Idle`;
   const open = phase === 'open';
 
-  const slideClass = !slides ? '' : phase === 'open' ?'agent-drawer-in' : phase === 'closing' ? 'agent-drawer-out' : '';
+  const slideClass = !slides ? '' : phase === 'open' ? 'agent-drawer-in' : phase === 'closing' ? 'agent-drawer-out' : '';
 
   // The handle rides the drawer's top edge. Opening, the whole drawer slides up from where
   // the closed handle sat (the travel is the terminal's height); closing, it slides back down
@@ -230,14 +277,15 @@ export function ArtifactAgentDrawer({ projectId, taskId, designAgent, taskAgent,
           <Tooltip label={markLabel}>
             <span role="img" aria-label={markLabel} className="flex">
               <ActivityMark
-                mark={agentActivityMark(activity, activityReason)}
+                mark={agentActivityMark(shownActivity, activityReason)}
                 size={16}
                 className={working ? 'text-active' : needsYou ? 'text-attention' : 'text-fg-muted'}
                 data-testid="artifact-agent-drawer-mark"
               />
             </span>
           </Tooltip>
-          <span className="font-medium">{agentShortName(agentName)}</span>
+          <span className="whitespace-nowrap font-medium">{session.designAgentFor ? t`Design agent` : t`Task's agent`}</span>
+          <span className={`${pill} text-fg-muted`} data-testid="artifact-agent-drawer-runs-on">{runsOn}</span>
           <span className="flex-1" />
           {open ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronUp size={14} aria-hidden="true" />}
         </button>
