@@ -2,7 +2,7 @@
 
 <!-- releases -->
 
-## [Unreleased]
+## [protocol-v0.34.0] - 2026-12-10
 
 Gives a phone the Pull request section of the desktop's Changes panel. Two
 actions carry it, on verbs a paired phone already holds, so no grant changes.
@@ -32,15 +32,20 @@ the refusal's `payload` is an `UnsavedWorkRefusalPayload` with the counts
 (`parseUnsavedWorkRefusalPayload`). Both counts zero means the desktop could not
 check. Once the person agrees, send the same move with `confirmUnsavedWork`.
 
-Additive on the wire; `PROTOCOL_VERSION` stays '3'. One type widens:
+Additive on the wire; `PROTOCOL_VERSION` stays '3'. Two types widen.
 `parseCapabilityRequestPayload('send-user-message', ...)` now returns a union, so
-code that reads `sessionId` or `text` off it narrows on `action` first.
+code that reads `sessionId` or `text` off it narrows on `action` first. In
+`CapabilityResponsePayloadMap`, `read-diff` and `send-user-message` are now
+unions too.
 
 ### Features
-- Read a pull request's checks, and send its problems to the agent
+- Read a pull request's checks, and send its problems to the agent (39065025b)
 
 ### Fixes
 - Refuse a phone's move that would delete unsaved work until it is confirmed (b0a6222b4)
+
+### Other
+- Update a source path in a comment (062239d1b)
 
 ## [protocol-v0.33.0] - 2026-12-06
 
