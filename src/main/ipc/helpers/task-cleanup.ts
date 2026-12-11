@@ -653,7 +653,7 @@ export async function cleanupTaskSession(
   await context.sessionManager.removeByTaskId(task.id, { keepShellPanes: options.keepShellPanes === true });
   // The task's Design agent (#1370) runs under its own made-up task id, so the
   // removal above does not reach it. A reset or a delete ends it.
-  await endDesignAgentFor(context, task.id);
+  await endDesignAgentFor(context, resolvedProjectId, task.id);
 
   // Every session of the task is gone and its removal pushed, so a Browser
   // pop-out closing now stands up no lane and remounts no in-app pane.
