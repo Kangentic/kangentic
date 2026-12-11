@@ -767,6 +767,19 @@ describe('performSpawn - a command too long to type', () => {
     expect(session?.nodeOnPathAtSpawn).toBe('login_shell');
   });
 
+  // Sentry DESKTOP-4C: the adapter's answer for the command built under this session's id,
+  // taken once onto the row the launch reports read.
+  it('takes the adapter\'s hook trust answer for this session\'s id onto the row', async () => {
+    const takeSpawnHookTrust = vi.fn((sessionId: string) => (sessionId === 'trust-session' ? 'confirmed' as const : null));
+    const context = makeContext();
+    await performSpawn(makeInput({ id: 'trust-session', agentParser: { ...makeAdapter({}), takeSpawnHookTrust } as AgentParser }), context);
+    expect(takeSpawnHookTrust).toHaveBeenCalledWith('trust-session');
+    expect(context.registry.get('trust-session')?.hookTrust).toBe('confirmed');
+
+    await performSpawn(makeInput({ id: 'silent-agent', agentParser: makeAdapter({}) }), context);
+    expect(context.registry.get('silent-agent')?.hookTrust).toBeNull();
+  });
+
   it('neither waits nor stamps an answer for an agent whose hooks need no node', async () => {
     hookNode.awaitHookNode.mockClear();
     const context = makeContext();

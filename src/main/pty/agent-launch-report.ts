@@ -43,6 +43,7 @@ import type {
   SessionIdHookLoadPhase,
   SessionIdLoginEvidence,
   SessionIdStoreEvidence,
+  SpawnHookTrust,
 } from '../../shared/types';
 import {
   SESSION_ID_CAPTURE_SOURCES,
@@ -280,7 +281,24 @@ export function launchTagsOf(session: ManagedSession, now: number = Date.now()):
     // Where the hooks' bare `node` came from, at the spawn: with none, no hook of an agent
     // whose hooks are its only start sign ever runs (DESKTOP-76).
     ...(session.hooksRunNode === true ? { node_on_path: nodeOnPathAtSpawnTag(session) } : {}),
+    ...hookTrustTagsOf(session),
   };
+}
+
+// A Record over the union, so a word added to `SpawnHookTrust` fails typecheck until it is listed here.
+const SPAWN_HOOK_TRUST_WORDS: ReadonlySet<string> = new Set(Object.keys({
+  confirmed: true, not_confirmed: true, read_failed: true, unread: true, stale: true, setup_failed: true, no_hooks: true,
+} satisfies Record<SpawnHookTrust, true>));
+
+/**
+ * Whether the spawn's command passed hooks its agent confirmed it trusts (`AgentParser.takeSpawnHookTrust`),
+ * for an agent that says. A startup screen about hooks is then ours only when this is not `confirmed`
+ * (DESKTOP-4C on Codex 0.175.0). No tag for an agent that does not say.
+ */
+export function hookTrustTagsOf(session: Pick<ManagedSession, 'hookTrust'>): Record<string, string> {
+  const hookTrust = session.hookTrust;
+  if (hookTrust === null || hookTrust === undefined) return {};
+  return { hook_trust: SPAWN_HOOK_TRUST_WORDS.has(hookTrust) ? hookTrust : 'other' };
 }
 
 const HOOK_NODE_STATES: ReadonlySet<string> = new Set<HookNodeState>(['yes', 'login_shell', 'no', 'unknown']);
@@ -1450,6 +1468,7 @@ export function noteSessionIdCaptureWindowPassed(
       hook_seen: observedTag(session.agentHookLineAt),
       agent_started: observedTag(session.agentStartObservedAt),
       first_output: observedTag(session.firstOutputAt),
+      ...hookTrustTagsOf(session),
     },
     storeEvidence: boundedEvidence(storeCheck, STORE_EVIDENCE_ANSWERS, STORE_EVIDENCE_WAIT_MS),
     storeCheck,

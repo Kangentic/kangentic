@@ -1482,6 +1482,11 @@ msgstr "代理啟動失敗時，電腦是否連線及能否查詢名稱（絕不
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "For an agent whose start failed or ran late, whether its CLI trusted Kangentic's hooks"
+msgstr "代理啟動失敗或延遲時，其 CLI 是否信任 Kangentic 的 hook"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For dictation that did not finish in time, the engine and model type, a range for how long the hold lasted, and how the dictation process answered (never what was said)"
 msgstr "聽寫未及時完成時，引擎與模型類型、按住時長的範圍，以及聽寫程序的回應方式（絕不包含說話內容）"
 

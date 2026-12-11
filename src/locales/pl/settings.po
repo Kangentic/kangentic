@@ -1719,6 +1719,11 @@ msgstr "W przypadku agenta, którego nie udało się uruchomić, informacja, czy
 
 #: src/renderer/components/settings/tabs/PrivacyTab.tsx
 #, fuzzy
+msgid "For an agent whose start failed or ran late, whether its CLI trusted Kangentic's hooks"
+msgstr "W przypadku agenta, którego uruchomienie się nie powiodło lub opóźniło, informacja, czy jego CLI zaufało hookom Kangentic"
+
+#: src/renderer/components/settings/tabs/PrivacyTab.tsx
+#, fuzzy
 msgid "For dictation that did not finish in time, the engine and model type, a range for how long the hold lasted, and how the dictation process answered (never what was said)"
 msgstr "W przypadku dyktowania, które nie zakończyło się na czas, typ silnika i modelu, przedział czasu trwania przytrzymania oraz odpowiedź procesu dyktowania (nigdy to, co powiedziano)"
 

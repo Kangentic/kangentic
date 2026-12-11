@@ -101,6 +101,7 @@ export function PrivacyTab() {
             <li><Trans>For an agent that failed to start, whether the computer was online and could look up names (never which network)</Trans></li>
             <li><Trans>For an agent that failed to start on an SSH host, whether a dropped connection lost the host&apos;s answer and whether the host had the request (never which host)</Trans></li>
             <li><Trans>For an agent that failed to start, where its hooks found Node.js and a fixed code for a program the shell could not find (never its name)</Trans></li>
+            <li><Trans>For an agent whose start failed or ran late, whether its CLI trusted Kangentic&apos;s hooks</Trans></li>
             <li><Trans>For dictation that did not finish in time, the engine and model type, a range for how long the hold lasted, and how the dictation process answered (never what was said)</Trans></li>
             <li><Trans>With an error, the app&apos;s state as fixed ranges: time running, time since the computer woke, which window it came from, whether the window was showing or focused, how long since it was last focused, and whether the processor was slowed</Trans></li>
             <li><Trans>With an error on a Mac, whether App Nap was held off</Trans></li>

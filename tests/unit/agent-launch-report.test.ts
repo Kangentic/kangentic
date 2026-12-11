@@ -304,6 +304,24 @@ describe('launchTagsOf', () => {
     });
   });
 
+  // Sentry DESKTOP-4C on 0.72.0: a Codex 0.175.0 start stopped at "Hooks need review", and no
+  // tag said whether the spawn had passed hooks Codex confirmed, so the screen could have been ours.
+  describe('hook_trust, for an agent that confirms its hooks before passing them', () => {
+    it.each(['confirmed', 'not_confirmed', 'read_failed', 'unread', 'stale', 'setup_failed', 'no_hooks'] as const)('sends the spawn\'s answer %s', (state) => {
+      expect(launchTagsOf(session({ hookTrust: state }), NOW).hook_trust).toBe(state);
+    });
+
+    it('reads other, never the value, for a stamp that is none of the words', () => {
+      const bogus = 'C:\\Users\\dev\\bogus' as unknown as 'confirmed';
+      expect(launchTagsOf(session({ hookTrust: bogus }), NOW).hook_trust).toBe('other');
+    });
+
+    it('sends nothing for an agent that does not say', () => {
+      expect(launchTagsOf(session({ hookTrust: null }), NOW)).not.toHaveProperty('hook_trust');
+      expect(launchTagsOf(session({}), NOW)).not.toHaveProperty('hook_trust');
+    });
+  });
+
   it('buckets the times, so a tag is a fixed value and not a number per event', () => {
     const tags = launchTagsOf(session({ firstOutputAt: STARTED_AT_MS + 7_000 }), NOW);
     expect(tags.first_output_s).toBe('5-15');
@@ -2377,6 +2395,28 @@ describe('the session id capture reports', () => {
     it('reads hook_seen yes once a line the agent\'s hooks wrote arrived by the window', async () => {
       await settle({ agentName: 'antigravity', agentHookLineAt: STARTED_AT_MS + 3_000 }, { ...late, capturedBy: 'hook' });
       expect(reportHandledError.mock.calls[0][1]).toMatchObject({ hook_seen: 'yes', captured_by: 'hook' });
+    });
+  });
+
+  // Sentry DESKTOP-4C on 0.72.0: a Codex 0.175.0 board start stopped at "Hooks need review" and
+  // gave its id from a hook minutes late. The report could not say whether the spawn had passed
+  // hooks Codex confirmed, so the screen read the same whether it counted Kangentic's or the user's own.
+  describe('a late capture says whether the spawn passed hooks its agent confirmed', () => {
+    it.each(['confirmed', 'not_confirmed'] as const)('sends hook_trust %s', async (state) => {
+      await settle({ agentName: 'codex', hookTrust: state }, { ...late, capturedBy: 'hook' });
+      expect(reportHandledError.mock.calls[0][1]).toMatchObject({ hook_trust: state, captured_by: 'hook' });
+    });
+
+    it('sends other, never the raw value, for a stamp that is none of the words', async () => {
+      const bogus = 'C:\\Users\\dev\\bogus' as unknown as 'confirmed';
+      await settle({ agentName: 'codex', hookTrust: bogus }, { ...late, capturedBy: 'hook' });
+      expect(reportHandledError.mock.calls[0][1]).toMatchObject({ hook_trust: 'other' });
+      expect(JSON.stringify(reportHandledError.mock.calls[0][1])).not.toContain('bogus');
+    });
+
+    it('sends no hook_trust for an agent that does not say', async () => {
+      await settle({ agentName: 'antigravity' }, late);
+      expect(reportHandledError.mock.calls[0][1]).not.toHaveProperty('hook_trust');
     });
   });
 

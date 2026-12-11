@@ -1569,7 +1569,10 @@ in one Sentry org, one triage surface.
     reports send, below. A session stamped at its spawn answers with that stamp; one with none, or
     one stamped `unknown`, falls back to a lookup on main's PATH at the window. A session in a WSL distro or on a host, a
     failed lookup and one past 2 s read `unknown`. A node installed after Kangentic started reads
-    `no` and may still run the hooks, so `no` is a hint) and `login` (`signed_in`, `signed_out`, `unknown`: whether the CLI holds a
+    `no` and may still run the hooks, so `no` is a hint), `hook_trust` (the launch reports' word
+    for whether the spawn passed hooks its CLI confirmed it trusts, below, sent only by an agent that
+    says; DESKTOP-4C on 0.72.0 stopped at Codex's "Hooks need review" with `captured_by=hook` and
+    could not say whose hooks the screen listed) and `login` (`signed_in`, `signed_out`, `unknown`: whether the CLI holds a
     login, from the adapter's `sessionId.loginEvidence`, asked at the window about the home the
     session ran in, its account's folder or the agent's own. Codex reads `auth.json` there and
     runs `codex login status` only when there is none; every other agent, a CLI in a distro or on
@@ -2099,6 +2102,18 @@ in one Sentry org, one triage surface.
   that folder to main's PATH (`src/main/agent/shared/hook-node.ts`), so every later session's
   hooks find it; a local spawn of such an adapter waits up to 5 s for that lookup. macOS and Linux merge
   the login shell's PATH at boot already (`restoreShellEnv`).
+
+  Every launch report of an adapter that asks its own CLI to confirm its hooks before passing them
+  (`AgentAdapter.takeSpawnHookTrust`, Codex's `hooks/list` read) adds `hook_trust`, taken at the
+  spawn (`launchTagsOf`): `confirmed` (the command passed hooks the CLI confirmed it trusts),
+  `not_confirmed` (the CLI answered without trusting them), `read_failed` (the read did not run to
+  an answer), `unread` (no answer by the spawn: still running past the spawn's wait, or never
+  started), `stale` (the CLI file changed since the read), `setup_failed` (trust was confirmed but
+  the hook script could not be put in the session's folder), `no_hooks` (the spawn asked for none),
+  or `other` for a value that is none of these. Every word but `confirmed` means the session ran
+  without the hooks. A session on an SSH host answers from that host's own read. Other agents send
+  no tag. It says whether a startup screen about hooks counted Kangentic's: Codex's "Hooks need
+  review" lists every hook for the folder, the user's own and a plugin's included (DESKTOP-4C).
 
   Sentry DESKTOP-3Q on 0.66.0 said PowerShell did not recognize a term with the head present on
   disk, and could not say which term. Measured on PowerShell 7.7 and 5.1 on 2026-11-30: the typed

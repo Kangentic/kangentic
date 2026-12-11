@@ -35,6 +35,7 @@ import type {
   StoredCliTarget,
   SessionIdCreation,
   AgentStartupScreen,
+  SpawnHookTrust,
 } from '../../shared/types';
 import type { UserSetupMatch } from '../../shared/error-reporting/user-configuration-error';
 
@@ -956,6 +957,19 @@ export interface AgentAdapter {
    * shared ignore the parameter.
    */
   removeHooks(directory: string, sessionId?: string): void;
+
+  /**
+   * Optional: whether the command `buildCommand` built for this session
+   * (`SpawnCommandOptions.ptySessionId`) passed hooks the agent confirmed it
+   * trusts, and why not when it did not. For an agent that asks its own CLI
+   * before passing hooks (Codex's `hooks/list` read, `hook-trust.ts`), so a
+   * launch report can say whether a startup screen about hooks was ours.
+   * `performSpawn` takes it once onto the session row, and the adapter forgets
+   * it there or at `removeHooks`.
+   *
+   * Default (if not implemented): no value, and no report tag.
+   */
+  takeSpawnHookTrust?(sessionId: string): SpawnHookTrust | null;
 
   /**
    * Detect whether the agent has produced its first meaningful output.
