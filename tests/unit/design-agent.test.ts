@@ -463,6 +463,24 @@ describe('warmDesignAgent', () => {
     expect(mocks.resolveSpawnCli).not.toHaveBeenCalled();
   });
 
+  it('starts in the worktree once the task has it', async () => {
+    addTask('task-worktree', null, 'planning');
+    fs.mkdirSync(path.join(projectRoot, '.git'));
+    const { warmDesignAgent } = await freshModule();
+    const context = makeContext();
+    warmDesignAgent(context, PROJECT_ID, 'task-worktree');
+    await settle();
+    expect(spawnInputs).toHaveLength(0);
+
+    const worktree = path.join(projectRoot, '.kangentic', 'worktrees', '1');
+    fs.mkdirSync(worktree, { recursive: true });
+    addTask('task-worktree', worktree, 'planning');
+    warmDesignAgent(context, PROJECT_ID, 'task-worktree');
+
+    await vi.waitFor(() => expect(spawnInputs).toHaveLength(1));
+    expect(spawnInputs[0].cwd).toBe(worktree);
+  });
+
   it('starts nothing while memory is low', async () => {
     addTask('task-low', null, 'planning');
     const { warmDesignAgent } = await freshModule();
