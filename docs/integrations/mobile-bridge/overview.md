@@ -78,6 +78,7 @@ src/main/mobile-bridge/       # desktop implementation, consumes @kangentic/prot
     read-board.ts              # repository snapshot + the consolidated board-changed bus
     read-diff.ts               # DiffService (bridge-owned DiffWatcher, never IpcContext.diffWatcher)
     send-user-message.ts       # delivery via TerminalSubmit.submitContent (bracketed paste), not a raw write; held for a task with no running agent
+    pull-request-checks.ts     # read-diff's and send-user-message's pull request actions: the checks, and Send to agent
     move-task.ts               # routes through handleTaskMove (task-lifecycle-lock + transition engine)
     move-unsaved-work.ts       # refuses an unconfirmed move to To Do or Done that would delete unsaved work
     start-session.ts           # resume or start in the task's current column via startTaskSession (paused: resumeTaskSession; else autoSpawnForTask -> spawnAgent)

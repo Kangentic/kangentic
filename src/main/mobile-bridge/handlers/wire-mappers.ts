@@ -23,6 +23,7 @@ import {
   type BoardTaskWorkflowWire,
   type JsonValue,
   type PausedByWire,
+  type PullRequestChecksWire,
   type ReadStreamSessionStatusWire,
   type SessionEventWire,
   type SessionSummaryWire,
@@ -39,6 +40,7 @@ import type { QueuePlace } from '../../../shared/sessions/queue-place';
 import type {
   ActivityReason,
   BacklogTask,
+  PRChecks,
   SessionEvent,
   SessionStatus,
   SessionSummary,
@@ -55,6 +57,19 @@ import type {
 /** Envelope-boundary cast for an already-shape-checked wire payload. */
 export function toWireJson(payload: unknown): JsonValue {
   return payload as JsonValue;
+}
+
+/**
+ * A pull request's checks -> the wire mirror, field by field, so a field added
+ * to the desktop's shape reaches no phone by accident. `hasLog` stays home: a
+ * check's log is for the agent only.
+ */
+export function toPullRequestChecksWire(listed: PRChecks): PullRequestChecksWire {
+  return {
+    checks: listed.checks.map(({ id, name, group, url, status }) => ({ id, name, group, url, status })),
+    checksPageUrl: listed.checksPageUrl,
+    ...(listed.signInRequired ? { signInRequired: { host: listed.signInRequired.host } } : {}),
+  };
 }
 
 /**

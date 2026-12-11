@@ -218,7 +218,17 @@ One section per bridge phase and protocol release, oldest first, each saying wha
 - Why: the grant written through `setDeviceCapabilities()` lasted only until the next launch, so no phone could be narrowed.
 - The phone half (dimming the controls it was not granted, and re-reading on `grant-changed`) is the mobile app's own change, gated on this package publishing.
 
-## Protocol 0.34.0: a phone's move asks before it deletes unsaved work
+## Protocol 0.34.0: a pull request's checks, and a move that asks first
+
+A phone sees its pull request's problems and can send them to the agent.
+
+- Protocol: `read-diff` takes `action: 'pull-request-checks'`, answered by a `PullRequestChecksResponsePayload`, and `send-user-message` takes `action: 'pull-request-problems'`, answered by a `SendPullRequestProblemsResponsePayload`. `ReadBoardSnapshotResponsePayload` gains `pullRequestChecksOffered?`. Additive; `PROTOCOL_VERSION` stays '3'. An older desktop refuses both actions, and an absent flag tells the phone not to send them.
+- Desktop: `handlers/pull-request-checks.ts` runs the Changes panel's own `listTaskPrChecks` and `sendFailedPrChecks` ([Capability verbs](capability-verbs.md#capability-verbs-1)).
+- Grants: none. Both are actions on verbs a phone already holds, since `grantNewVerbsByLevel()` gives a new verb to Full control phones only and would have left View only phones without the checks.
+- Why: a board row says only that a pull request conflicts or is failing, so a phone could not name the failed check or hand it to the agent.
+- The phone half (the section itself) is the mobile app's own change, gated on this package publishing.
+
+A phone's move asks before it deletes unsaved work.
 
 - Protocol: `CapabilityErrorCode` gains `unsaved-work` (`UNSAVED_WORK_ERROR_CODE`), and `MoveTaskRequestPayload` gains `confirmUnsavedWork?`, refused when it is not a boolean. The refusal's `payload` is an `UnsavedWorkRefusalPayload` (`parseUnsavedWorkRefusalPayload`): the counts ride the response's existing `payload`, which every desktop and phone already decodes on a refusal. Additive; `PROTOCOL_VERSION` stays '3'.
 - Desktop: `move-task` runs the desktop's own pending-changes probe before a move to To Do or Done, and refuses one that would lose work ([Capability verbs](capability-verbs.md#capability-verbs-1)).
