@@ -182,7 +182,7 @@ msgstr "Drop any file here"
 msgid "Edit"
 msgstr "Edit"
 
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#: src/renderer/components/artifacts/view/ZoomControl.tsx
 msgid "Fit view"
 msgstr "Fit view"
 
@@ -328,11 +328,11 @@ msgstr "Removes v{version} ({bytes}). This can't be undone."
 msgid "Rename artifact"
 msgstr "Rename artifact"
 
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#: src/renderer/components/artifacts/view/ZoomControl.tsx
 msgid "Reset zoom"
 msgstr "Reset zoom"
 
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#: src/renderer/components/artifacts/view/ZoomControl.tsx
 msgid "Reset zoom to 100%"
 msgstr "Reset zoom to 100%"
 

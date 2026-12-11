@@ -189,7 +189,7 @@ msgstr ""
 msgid "Edit"
 msgstr "편집"
 
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#: src/renderer/components/artifacts/view/ZoomControl.tsx
 #, fuzzy
 msgid "Fit view"
 msgstr "화면에 맞추기"
@@ -341,12 +341,12 @@ msgstr ""
 msgid "Rename artifact"
 msgstr "아티팩트 이름 바꾸기"
 
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#: src/renderer/components/artifacts/view/ZoomControl.tsx
 #, fuzzy
 msgid "Reset zoom"
 msgstr "확대/축소 초기화"
 
-#: src/renderer/components/artifacts/view/ArtifactsView.tsx
+#: src/renderer/components/artifacts/view/ZoomControl.tsx
 #, fuzzy
 msgid "Reset zoom to 100%"
 msgstr "확대/축소를 100%로 재설정"

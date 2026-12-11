@@ -724,6 +724,119 @@ test.describe('Artifacts view', () => {
     await expect(cards).toHaveCount(3);
   });
 
+  test('the overview is a canvas: it opens fitted, zooms, pans, and a drag opens no card', async () => {
+    test.setTimeout(45_000);
+    const many = Array.from({ length: 10 }, (_, index) => ({
+      ...LOCAL_ARTIFACTS['task-art'][0], id: `art-${index}`, name: `Sample ${index}`,
+    }));
+    const page = await openTaskWindow({ 'task-art': many });
+    await page.getByTestId('artifacts-view-toggle').click();
+    const canvas = page.getByTestId('artifacts-overview-canvas');
+    const cards = page.getByTestId('artifacts-view-card');
+    await expect(cards).toHaveCount(10);
+    const zoomOf = async () => Number(await canvas.getAttribute('data-zoom'));
+    const boxOf = async (card: ReturnType<Page['locator']>) => {
+      const box = await card.boundingBox();
+      if (!box) throw new Error('not drawn');
+      return box;
+    };
+    const insideCanvas = async (card: ReturnType<Page['locator']>) => {
+      const [view, box] = [await boxOf(canvas), await boxOf(card)];
+      return box.x >= view.x - 1 && box.y >= view.y - 1 && box.x + box.width <= view.x + view.width + 1 && box.y + box.height <= view.y + view.height + 1;
+    };
+    const middleOf = async (card: ReturnType<Page['locator']>) => {
+      const box = await boxOf(card);
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    };
+    let fittedZoom = 1;
+
+    await test.step('it opens in Fit view, every card whole', async () => {
+      await expect(canvas).toHaveAttribute('data-fitted', 'true');
+      fittedZoom = await zoomOf();
+      expect(fittedZoom).toBeGreaterThanOrEqual(0.75);
+      expect(fittedZoom).toBeLessThan(1);
+      expect(await insideCanvas(page.getByTestId('artifacts-view-new-canvas'))).toBe(true);
+      expect(await insideCanvas(cards.last())).toBe(true);
+      await expect(page.getByTestId('artifact-fit-view')).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.getByTestId('artifact-zoom-value')).toHaveText(`${Math.round(fittedZoom * 100)}%`);
+    });
+
+    await test.step('with everything showing, the wheel moves nothing and Fit view stays on', async () => {
+      const before = await boxOf(cards.first());
+      const middle = await middleOf(cards.first());
+      await page.mouse.move(middle.x, middle.y);
+      await page.mouse.wheel(0, 300);
+      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      expect((await boxOf(cards.first())).y).toBeCloseTo(before.y, 0);
+      await expect(canvas).toHaveAttribute('data-fitted', 'true');
+    });
+
+    await test.step('Ctrl+wheel zooms at the pointer and Fit view goes off', async () => {
+      const middle = await middleOf(cards.nth(8));
+      await page.mouse.move(middle.x, middle.y);
+      await page.keyboard.down('Control');
+      await page.mouse.wheel(0, -500);
+      await page.keyboard.up('Control');
+      await expect.poll(zoomOf).toBeGreaterThan(fittedZoom * 1.5);
+      await expect(canvas).toHaveAttribute('data-fitted', 'false');
+      await expect(page.getByTestId('artifact-fit-view')).toHaveAttribute('aria-pressed', 'false');
+    });
+
+    await test.step('a drag that starts on a card pans and opens nothing', async () => {
+      const before = await boxOf(cards.nth(8));
+      const middle = await middleOf(cards.nth(8));
+      await page.mouse.move(middle.x, middle.y);
+      await page.mouse.down();
+      await page.mouse.move(middle.x + 60, middle.y + 40, { steps: 6 });
+      await page.mouse.up();
+      const after = await boxOf(cards.nth(8));
+      expect(after.x - before.x).toBeGreaterThan(40);
+      expect(after.y - before.y).toBeGreaterThan(20);
+      await expect(page.getByTestId('artifact-pill')).toHaveCount(0);
+      await expect(canvas).toBeVisible();
+    });
+
+    await test.step('the wheel pans, and stops at the first row', async () => {
+      const view = await boxOf(canvas);
+      await page.mouse.move(view.x + view.width / 2, view.y + view.height / 2);
+      const topOf = async () => Math.round((await boxOf(page.getByTestId('artifacts-view-new-canvas'))).y - view.y);
+      await page.mouse.wheel(0, 5000);
+      await expect.poll(topOf).toBeLessThan(0);
+      await page.mouse.wheel(0, -5000);
+      await expect.poll(topOf).toBe(12);
+    });
+
+    await test.step('a card the keyboard reaches comes into view', async () => {
+      expect(await insideCanvas(cards.last())).toBe(false);
+      // The last input was a key, so the focus is the keyboard's.
+      await page.keyboard.press('Shift');
+      await cards.last().focus();
+      const view = await boxOf(canvas);
+      await expect.poll(async () => (await boxOf(cards.last())).y).toBeLessThan(view.y + view.height);
+      // Moved by the canvas itself, never by a scroll that would leave the cards out of place.
+      expect(await canvas.evaluate((element) => [element.scrollTop, element.scrollLeft])).toEqual([0, 0]);
+    });
+
+    await test.step('Fit view brings every card back, Ctrl+0 goes to 100%, and Ctrl+Plus zooms in', async () => {
+      await page.getByTestId('artifact-fit-view').click();
+      await expect(canvas).toHaveAttribute('data-fitted', 'true');
+      expect(await zoomOf()).toBeCloseTo(fittedZoom, 2);
+      expect(await insideCanvas(cards.last())).toBe(true);
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      await page.keyboard.press('Control+0');
+      await expect(page.getByTestId('artifact-zoom-value')).toHaveText('100%');
+      await expect(canvas).toHaveAttribute('data-fitted', 'false');
+      await page.keyboard.press('Control+=');
+      await expect(page.getByTestId('artifact-zoom-value')).toHaveText('120%');
+    });
+
+    await test.step('a click opens the card', async () => {
+      await page.getByTestId('artifact-fit-view').click();
+      await cards.nth(5).click();
+      await expect(page.getByTestId('artifact-pill')).toContainText('Sample 5');
+    });
+  });
+
   test('the agent bar: its mark and name, a slide open, a drag that every task remembers, then the task agent, then no agent', async () => {
     test.setTimeout(45_000);
     // A running Design agent for this task: transient, its own task id, named by designAgentFor.

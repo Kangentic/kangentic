@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { GalleryThumbnails, Grid2x2, PencilSparkles, Scan } from 'lucide-react';
+import { GalleryThumbnails, Grid2x2, PencilSparkles } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useKeybinding } from '../../../hooks/useKeybinding';
 import { useSessionStore } from '../../../stores/session-store';
@@ -35,6 +35,8 @@ import { artifactBytes, buildingVersionOf, shownVersion, versionsBytes } from '.
 import { latestVersion, versionRevision, versionsBefore } from '../../../../shared/artifacts/local-artifacts';
 import { openInDefaultBrowser } from './open-in-default-browser';
 import { ArtifactsIntroCard } from './ArtifactsIntroCard';
+import { ZoomControl } from './ZoomControl';
+import { CANVAS_DOTS } from './canvas-dots';
 import { reportRendererFailure } from '../../../utils/renderer-failure';
 
 /** How the view sits: over the window body, or in a window of its own. */
@@ -55,8 +57,6 @@ interface ArtifactsViewProps {
 const PILL_CLASS = 'pointer-events-auto flex min-w-0 items-center gap-0.5 rounded-[9px] border border-edge bg-surface-raised p-1 shadow-lg';
 /** The two pills at the top stand one height, whichever buttons each holds. */
 const TOP_PILL_HEIGHT = 'min-h-[38px]';
-/** The canvas's dots, under the overview and wherever no artifact shows. */
-const CANVAS_DOTS = { backgroundImage: 'radial-gradient(circle, var(--color-edge) 1px, transparent 1px)', backgroundSize: '22px 22px' };
 /** How far the floating controls reach over the canvas: the pills at the top, the message field at the bottom. */
 const VIEWER_INSETS: ViewerInsets = { top: 28, bottom: 56 };
 /** A PDF is Chromium's own viewer, with its toolbar at the top: it fills the room between the floating controls. */
@@ -81,50 +81,6 @@ function FloatingRow({ left, right }: { left: ReactNode; right: ReactNode }) {
     <div className="pointer-events-none absolute inset-x-3 top-3 z-20 flex items-start justify-between gap-2">
       <div className="min-w-0">{left}</div>
       {right && <div className={`${PILL_CLASS} ${TOP_PILL_HEIGHT} flex-shrink-0`} data-testid="artifacts-view-corner">{right}</div>}
-    </div>
-  );
-}
-
-/**
- * The canvas's zoom, at the bottom right (#1370 [55]): the percentage goes back
- * to 100%, and Fit view shows the whole canvas, lit while it stays fitted. Two
- * flush halves whose size never changes, so neither moves under the pointer.
- */
-function ZoomControl({ zoom, fitted, onReset, onFit }: { zoom: number; fitted: boolean; onReset: () => void; onFit: () => void }) {
-  const { t, i18n } = useLingui();
-  const percent = (value: number) => i18n.number(value, { style: 'percent', maximumFractionDigits: 0 });
-  const atFull = Math.round(zoom * 100) === 100;
-  return (
-    <div className="pointer-events-auto flex w-fit items-stretch justify-self-end overflow-hidden rounded-lg border border-edge bg-surface-raised shadow-lg has-[:focus-visible]:border-accent" data-testid="artifact-zoom">
-      <Tooltip label={t`Reset zoom to 100%`} keys="browser.zoomReset">
-        <button
-          type="button"
-          // A click leaves the keyboard where it was, so the next arrow key draws no focus border here.
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={onReset}
-          aria-label={t`Reset zoom`}
-          className={`grid h-8 items-center justify-items-center px-2 text-xs leading-4 tabular-nums outline-none transition-colors hover:bg-surface-hover/50 focus-visible:bg-surface-hover/50 ${atFull ? 'text-fg-muted' : 'text-fg'}`}
-          data-testid="artifact-zoom-percent"
-        >
-          {/* The width of 100%, whatever the number is. */}
-          <span className="invisible col-start-1 row-start-1" aria-hidden="true">{percent(1)}</span>
-          <span className="col-start-1 row-start-1" data-testid="artifact-zoom-value">{percent(zoom)}</span>
-        </button>
-      </Tooltip>
-      <span className="w-px bg-edge" aria-hidden="true" />
-      <Tooltip label={t`Fit view`}>
-        <button
-          type="button"
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={fitted ? onReset : onFit}
-          aria-label={t`Fit view`}
-          aria-pressed={fitted}
-          className={`flex h-8 items-center px-[11px] outline-none transition-colors ${fitted ? 'bg-surface-hover text-fg' : 'text-fg-tertiary hover:bg-surface-hover/50 focus-visible:bg-surface-hover/50'}`}
-          data-testid="artifact-fit-view"
-        >
-          <Scan size={14} aria-hidden="true" />
-        </button>
-      </Tooltip>
     </div>
   );
 }
@@ -271,6 +227,7 @@ export function ArtifactsView({ task, projectId, showing, ownsKeys, layout }: Ar
           task={task}
           projectId={projectId}
           showing={showing}
+          ownsKeys={ownsKeys}
           artifacts={artifacts}
           failed={entry?.failed ?? false}
           onOpen={(artifactId) => select(artifactId)}

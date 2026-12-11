@@ -6,6 +6,9 @@
  */
 
 import type { ViewerInsets, ViewerViewState } from '../shared/artifacts/artifact-viewer-protocol';
+import { clampZoom, zoomAt } from '../shared/artifacts/view-zoom';
+
+export { KEYBOARD_ZOOM_STEP, MAX_ZOOM, MIN_ZOOM, clampZoom, wheelPan, wheelZoom, zoomAt } from '../shared/artifacts/view-zoom';
 
 /** The view the protocol's `getView` and `setView` carry, one type on both sides. */
 export type ViewState = ViewerViewState;
@@ -13,8 +16,6 @@ export type ViewState = ViewerViewState;
 /** No floating controls over the page, as in the default browser. */
 export const NO_INSETS: ViewerInsets = { top: 0, bottom: 0 };
 
-export const MIN_ZOOM = 0.1;
-export const MAX_ZOOM = 4;
 /** Space around the column of boards, and between two boards, in canvas pixels. */
 export const CANVAS_PADDING = 48;
 export const BOARD_GAP = 64;
@@ -29,11 +30,6 @@ export const MAX_BOARD_HEIGHT = 30000;
  */
 export const MAX_BOARD_GROWTHS = 8;
 
-export function clampZoom(zoom: number): number {
-  if (!Number.isFinite(zoom)) return 1;
-  return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom));
-}
-
 /** A finite view with its zoom in range, or null. */
 export function sanitizeView(value: unknown): ViewState | null {
   if (typeof value !== 'object' || value === null) return null;
@@ -41,17 +37,6 @@ export function sanitizeView(value: unknown): ViewState | null {
   if (typeof x !== 'number' || typeof y !== 'number' || typeof zoom !== 'number') return null;
   if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(zoom)) return null;
   return { x, y, zoom: clampZoom(zoom) };
-}
-
-/** Zoom to `nextZoom` keeping the canvas point under (`pointerX`, `pointerY`) where it is on screen. */
-export function zoomAt(view: ViewState, nextZoom: number, pointerX: number, pointerY: number): ViewState {
-  const zoom = clampZoom(nextZoom);
-  const ratio = zoom / view.zoom;
-  return {
-    x: pointerX - (pointerX - view.x) * ratio,
-    y: pointerY - (pointerY - view.y) * ratio,
-    zoom,
-  };
 }
 
 /**
@@ -151,11 +136,6 @@ export function fitView(view: ViewState, contentWidth: number, contentHeight: nu
   const zoom = clampZoom(widthZoom);
   const kept = zoomAt(view, zoom, viewportWidth / 2, viewportHeight / 2);
   return clampPan({ ...kept, y: Math.round(kept.y) }, contentWidth, contentHeight, viewportWidth, viewportHeight, insetsAtZoom(insets, zoom));
-}
-
-/** The zoom factor one wheel event asks for; a pinch arrives as a wheel with Ctrl. */
-export function wheelZoomFactor(deltaY: number): number {
-  return Math.exp(-deltaY * 0.0015);
 }
 
 /** The width of the column the boards are centered in. */

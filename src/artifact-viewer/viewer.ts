@@ -44,6 +44,7 @@ import {
   BOARD_GAP,
   BOARD_HEADER_HEIGHT,
   CANVAS_PADDING,
+  KEYBOARD_ZOOM_STEP,
   NO_INSETS,
   acceptBoardHeight,
   boardTops,
@@ -57,7 +58,8 @@ import {
   initialView,
   sanitizeView,
   startingBoardHeight,
-  wheelZoomFactor,
+  wheelPan,
+  wheelZoom,
   zoomAt,
   type BoardGrowth,
   type ViewState,
@@ -77,7 +79,6 @@ interface MountedBoard {
 const NEXT_POLL_MS = 20000;
 /** How long a loaded board may draw before a card's picture of it is taken. */
 const STILL_SETTLE_MS = 700;
-const KEYBOARD_ZOOM_STEP = 1.2;
 
 const canvas = document.getElementById('canvas') as HTMLDivElement;
 const layer = document.getElementById('layer') as HTMLDivElement;
@@ -663,7 +664,7 @@ function applyBoardGesture(entry: MountedBoard, gesture: Record<string, unknown>
     const canvasBounds = canvas.getBoundingClientRect();
     const pointerX = frameBounds.left + gesture.x * view.zoom - canvasBounds.left;
     const pointerY = frameBounds.top + gesture.y * view.zoom - canvasBounds.top;
-    applyView(zoomAt(view, view.zoom * wheelZoomFactor(gesture.deltaY), pointerX, pointerY));
+    applyView(zoomAt(view, view.zoom * wheelZoom({ deltaMode: WheelEvent.DOM_DELTA_PIXEL, deltaY: gesture.deltaY }, canvas.clientHeight), pointerX, pointerY));
   } else if (gesture.kind === 'escape') {
     // A key typed into the live board never reaches this document, so the board sends its Escape.
     setLive(null);
@@ -1091,19 +1092,13 @@ function updatePanCursor(): void {
 
 canvas.addEventListener('wheel', (event) => {
   event.preventDefault();
-  const scale = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? canvas.clientHeight : 1;
   if (event.ctrlKey || event.metaKey) {
     const bounds = canvas.getBoundingClientRect();
-    applyView(zoomAt(view, view.zoom * wheelZoomFactor(event.deltaY * scale), event.clientX - bounds.left, event.clientY - bounds.top));
+    applyView(zoomAt(view, view.zoom * wheelZoom(event, canvas.clientHeight), event.clientX - bounds.left, event.clientY - bounds.top));
     return;
   }
-  let deltaX = event.deltaX * scale;
-  let deltaY = event.deltaY * scale;
-  if (event.shiftKey && deltaX === 0) {
-    deltaX = deltaY;
-    deltaY = 0;
-  }
-  scrollView({ x: view.x - deltaX, y: view.y - deltaY, zoom: view.zoom });
+  const pan = wheelPan(event, canvas.clientHeight);
+  scrollView({ x: view.x - pan.x, y: view.y - pan.y, zoom: view.zoom });
 }, { passive: false });
 
 canvas.addEventListener('pointerdown', (event) => {
