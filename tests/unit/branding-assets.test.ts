@@ -25,6 +25,8 @@ const BRAND_MARK_COMPONENT = 'src/renderer/components/BrandMark.tsx';
 // brand there, so it is not in this list.
 const BRAND_MARK_IMPORTERS = [
   'src/renderer/components/layout/TitleBar.tsx',
+  // The one-color cut marks an artifact kept in a project (#1370).
+  'src/renderer/components/artifacts/view/ArtifactCard.tsx',
 ];
 
 // The Overseer mascot: consumed via the shipped animation contract
@@ -282,6 +284,10 @@ describe('@kangentic/branding desktop assets', () => {
     expect(
       brandMarkSource.includes('@kangentic/branding/assets/brandmark-mono-amber.svg'),
       `${BRAND_MARK_COMPONENT} should import the theme-tinting brandmark from @kangentic/branding`,
+    ).toBe(true);
+    expect(
+      brandMarkSource.includes('@kangentic/branding/assets/brandmark-mono.svg'),
+      `${BRAND_MARK_COMPONENT} should import the one-color brandmark that marks a local artifact`,
     ).toBe(true);
 
     const notReferencing = BRAND_MARK_IMPORTERS.filter((relativePath) => {

@@ -31,7 +31,27 @@ interface ArtifactVersionMenuProps {
   building: number | null;
 }
 
-const ROW_CLASS = 'flex min-w-0 flex-1 items-baseline gap-2 px-3 py-1.5 text-left text-xs transition-colors hover:bg-surface-hover focus:outline-none focus-visible:bg-surface-hover focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-accent';
+const ROW_CLASS = 'flex min-w-0 flex-1 items-center gap-2 px-3 py-1.5 text-left text-xs focus:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-accent';
+/** The name menu's rows keep their own hover: they mark no current one. */
+const NAME_ROW_CLASS = `${ROW_CLASS} transition-colors hover:bg-surface-hover focus-visible:bg-surface-hover`;
+
+/**
+ * A version row's fill, across the row and its delete: the version on screen rests on the
+ * full fill, and hover on any other takes about half of it with a dimmer name, so a hovered
+ * row never looks like the one showing (ui-conventions.md).
+ */
+function rowFillClass(current: boolean): string {
+  return `flex items-center transition-colors ${current ? 'bg-surface-hover text-fg' : 'text-fg-tertiary hover:bg-surface-hover/50 hover:text-fg-secondary'}`;
+}
+
+/** The tick's own column, so every row's text starts at one edge whether or not it is ticked. */
+function TickSlot({ current }: { current: boolean }) {
+  return (
+    <span className="flex w-3 flex-shrink-0 justify-center" data-testid={current ? 'artifact-version-tick' : undefined}>
+      {current && <Check size={12} aria-hidden="true" />}
+    </span>
+  );
+}
 const DANGER_ROW_CLASS = 'flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-danger transition-colors hover:bg-danger/10 focus:outline-none focus-visible:bg-danger/10 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-accent';
 
 /**
@@ -138,17 +158,18 @@ export function ArtifactVersionMenu({ artifact, shown, onPick, onDelete, confirm
               const versionNumber = version.number;
               const current = shown === versionNumber;
               return (
-                <div key={version.number} className="flex items-center" data-testid="artifact-version-row">
+                <div key={version.number} className={rowFillClass(current)} data-testid="artifact-version-row" data-current={current ? 'true' : undefined}>
                   <button
                     type="button"
                     role="menuitem"
                     onClick={() => pick(version.number)}
                     data-current={current ? 'true' : undefined}
-                    className={`${ROW_CLASS} ${current ? 'text-fg' : 'text-fg-tertiary'}`}
+                    className={`${ROW_CLASS} ${current ? 'font-semibold' : ''}`}
                   >
-                    <span className={`w-10 flex-shrink-0 font-mono ${current ? 'font-semibold' : ''}`}>{versionLabel(versionNumber)}</span>
-                    <span className="min-w-0 flex-1 truncate text-fg-muted">{formatTimeAgo(version.savedAt)}</span>
-                    {current && <Check size={12} className="flex-shrink-0 self-center text-accent" aria-hidden="true" />}
+                    <TickSlot current={current} />
+                    <span className="flex-shrink-0 font-mono">{versionLabel(versionNumber)}</span>
+                    <span className="min-w-0 flex-1" />
+                    <span className="flex-shrink-0 font-normal text-fg-muted" data-testid="artifact-version-age">{formatTimeAgo(version.savedAt)}</span>
                   </button>
                   <Tooltip label={t`Delete v${versionNumber}`}>
                     <button
@@ -166,21 +187,23 @@ export function ArtifactVersionMenu({ artifact, shown, onPick, onDelete, confirm
             })}
           </div>
           {artifact.original && (
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => pick('original')}
-              data-current={shown === 'original' ? 'true' : undefined}
-              className={`${ROW_CLASS} border-t border-edge ${shown === 'original' ? 'text-fg' : 'text-fg-tertiary'}`}
-              data-testid="artifact-version-original"
-            >
-              <span className="flex min-w-0 flex-1 items-center gap-2">
-                <ArtifactSourceIcon url={artifact.original.url ?? null} size={12} />
-                <span className="flex-shrink-0"><Trans>Original</Trans></span>
-                <span className="min-w-0 truncate text-fg-muted">{originalSource(artifact)}</span>
-              </span>
-              {shown === 'original' && <Check size={12} className="flex-shrink-0 self-center text-accent" aria-hidden="true" />}
-            </button>
+            <div className={`${rowFillClass(shown === 'original')} border-t border-edge`}>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => pick('original')}
+                data-current={shown === 'original' ? 'true' : undefined}
+                className={`${ROW_CLASS} ${shown === 'original' ? 'font-semibold' : ''}`}
+                data-testid="artifact-version-original"
+              >
+                <TickSlot current={shown === 'original'} />
+                <span className="flex min-w-0 flex-1 items-center gap-2">
+                  <ArtifactSourceIcon url={artifact.original.url ?? null} size={12} />
+                  <span className="flex-shrink-0"><Trans>Original</Trans></span>
+                  <span className="min-w-0 truncate font-normal text-fg-muted">{originalSource(artifact)}</span>
+                </span>
+              </button>
+            </div>
           )}
           {older.length > 0 && (
             <div className="mt-1 border-t border-edge pt-1">
@@ -304,7 +327,7 @@ export function ArtifactNameMenu({ name, icon, onOpenInBrowser, onDelete, confir
               setOpen(false);
               onOpenInBrowser();
             }}
-            className={`${ROW_CLASS} items-center text-fg-secondary`}
+            className={`${NAME_ROW_CLASS} text-fg-secondary`}
             data-testid="artifact-open-in-browser"
           >
             <ExternalLink size={12} className="flex-shrink-0" aria-hidden="true" />

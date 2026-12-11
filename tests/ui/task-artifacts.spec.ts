@@ -323,6 +323,9 @@ test.describe('Artifacts on a board card', () => {
       await expect(rows.nth(2)).toHaveAttribute('data-artifact-url', FIGMA);
       await expect(rows.nth(1).getByTestId('artifact-menu-version')).toHaveText('v3');
       await expect(rows.nth(2).getByTestId('artifact-menu-version')).toHaveCount(0);
+      // A local artifact carries Kangentic's one-color mark (a branding asset, not a lucide glyph).
+      await expect(rows.nth(1).locator('svg:not(.lucide)')).toHaveCount(1);
+      await expect(rows.nth(1).locator('svg.lucide')).toHaveCount(0);
     });
 
     await test.step('the menu grows to 400px at most, and a name it cuts shows whole in its tip', async () => {

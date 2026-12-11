@@ -10,6 +10,7 @@ import { StackChevron } from '../StackChevron';
 import { Tooltip } from '../Tooltip';
 import { CARD_PRESSED_CLASS, CARD_REST_CLASS, CARD_SLOT_CLASS, METRIC_CLASS } from '../link-pill-classes';
 import { ArtifactSourceIcon } from './view/ArtifactCard';
+import { VersionTag } from './VersionTag';
 import { listArtifacts } from '../../../shared/artifacts/task-artifacts';
 import { pairLinksWithCopies } from '../../../shared/artifacts/local-artifacts';
 import type { Task } from '../../../shared/types';
@@ -88,7 +89,7 @@ function ArtifactRowText({ name, version, age }: { name: string; version: number
     <span className="flex min-w-0 items-center gap-2">
       <CutName name={name} />
       {version !== null && (
-        <span className="flex-shrink-0 rounded bg-fg/[0.07] px-1 text-[11px] text-fg-muted" data-testid="artifact-menu-version">{t`v${version}`}</span>
+        <VersionTag testId="artifact-menu-version">{t`v${version}`}</VersionTag>
       )}
       <span className="ml-auto flex-shrink-0 pl-3 text-fg-faint">{age}</span>
     </span>

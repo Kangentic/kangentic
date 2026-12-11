@@ -1,6 +1,8 @@
 import type { ComponentPropsWithoutRef, MouseEvent, ReactNode, Ref } from 'react';
-import { File, FileHeadphone, FilePlay, FileSpreadsheet, FileText, Globe, LoaderCircle, Play, Presentation, Wallpaper } from 'lucide-react';
+import { File, FileHeadphone, FilePlay, FileSpreadsheet, FileText, Globe, LoaderCircle, Play, Presentation } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
+import { BrandMark } from '../../BrandMark';
+import { VersionTag } from '../VersionTag';
 import { artifactStillKey, useLocalArtifactsStore } from '../../../stores/local-artifacts-store';
 import { formatBytes } from '../../../lib/format-bytes';
 import { ArtifactPlatformLogo } from '../../VendorMark';
@@ -10,10 +12,10 @@ import { artifactCardKind, type ArtifactCardKind } from './artifacts-view-model'
 
 /**
  * Where an artifact came from: its tool's own mark, a globe for any other web
- * page, and the Artifacts icon for one made here or dropped in.
+ * page, and Kangentic's one-color mark for one made here or dropped in.
  */
 export function ArtifactSourceIcon({ url, platformId, size = 14 }: { url: string | null; platformId?: string | null; size?: number }) {
-  if (!url) return <Wallpaper size={size} className="flex-shrink-0" aria-hidden="true" />;
+  if (!url) return <BrandMark mono className="flex-shrink-0" style={{ width: size, height: size }} />;
   const platform = platformId ?? artifactPlatformOf(url)?.id ?? null;
   return platform
     ? <ArtifactPlatformLogo platformId={platform} size={size} />
@@ -115,7 +117,9 @@ export function ArtifactCard({ projectId, artifact, name, url, platformId, age, 
             ? <LoaderCircle size={14} className="flex-shrink-0 animate-spin" aria-hidden="true" data-testid={busyTestId} />
             : <ArtifactSourceIcon url={url} platformId={platformId} />}
           <span className="min-w-0 flex-1 truncate text-xs font-medium text-fg">{name}</span>
-          <span className="flex-shrink-0 text-[11px] text-fg-faint" data-testid="artifact-card-kind">{label}</span>
+          {kind.type === 'version' || kind.type === 'original'
+            ? <VersionTag testId="artifact-card-kind">{label}</VersionTag>
+            : <span className="flex-shrink-0 text-[11px] text-fg-faint" data-testid="artifact-card-kind">{label}</span>}
         </span>
         {account && (
           <span className="flex min-w-0 items-baseline gap-2 text-[11px] text-fg-faint" data-testid="artifact-row-account">
