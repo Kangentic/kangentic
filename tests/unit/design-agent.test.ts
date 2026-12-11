@@ -222,6 +222,7 @@ describe('designAgentSessionFor', () => {
     expect(options.mcpServerEnabled).toBe(true);
     expect(options.taskId).toBe(input.taskId);
     expect(options.cwd).toBe('/work/trees/task-wt');
+    expect(options.editFolders).toEqual([path.join('/work/trees/task-wt', '.kangentic', 'drawings', 'task-wt')]);
   });
 
   it('tells an agent that takes system prompt text its job at the start, so a message only reminds it', async () => {

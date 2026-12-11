@@ -152,6 +152,18 @@ describe('Claude browser policy: the deny hook', () => {
     expect(entries[0].hooks[0].command).not.toContain('browser-policy-bridge');
   });
 
+  it('keeps a Design agent\'s file tools to its drawing folder, and holds no other agent\'s', () => {
+    const isDesignEdit = (entry: HookEntry): boolean => entry.hooks.some((hook) => hook.command.includes('design-edit-bridge'));
+    const folder = path.join(projectDir, '.kangentic', 'drawings', 'task-1');
+
+    expect(build('own-sess').settings.hooks.PreToolUse.some(isDesignEdit)).toBe(false);
+    const entries = build('design-sess', { editFolders: [folder] }).settings.hooks.PreToolUse.filter(isDesignEdit);
+
+    expect(entries).toHaveLength(1);
+    expect(entries[0].matcher).toBe('Edit|Write|MultiEdit|NotebookEdit');
+    expect(specOf(entries[0])).toMatchObject({ folders: expect.arrayContaining([folder.replace(/\\/g, '/')]) });
+  });
+
   it('keeps the user\'s own PreToolUse hooks beside it', () => {
     fs.mkdirSync(path.join(projectDir, '.claude'), { recursive: true });
     fs.writeFileSync(path.join(projectDir, '.claude', 'settings.json'), JSON.stringify({

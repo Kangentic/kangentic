@@ -9,13 +9,14 @@ import { KANGENTIC_MCP_TOKEN_ENV } from '../../shared/mcp-relay-env';
 import { resolveBridgeScript } from '../../shared/bridge-utils';
 import { encodeHookSpec } from '../../shared/hook-utils';
 import { appendedSystemPrompt } from '../../shared/appended-system-prompt';
+import { buildDesignEditCommand, designEditMatcher } from '../../shared/design-edit-hook';
 import {
   browserPolicyMatcher,
   buildBrowserPolicyCommand,
 } from '../../shared/browser-policy-hook';
 import { prepareWslHookTransport, wslHookEventCommand, wslHookReplyCommand } from '../../shared/wsl-hook-transport';
 import { PATHS } from '../../../config/paths';
-import { buildDroidHookSettings, droidBrowserPolicySpec, DROID_HOOK_SHELL, DROID_WSL_HOOK_COPY_NAME } from './hook-manager';
+import { buildDroidHookSettings, droidBrowserPolicySpec, droidDesignEditSpec, DROID_HOOK_SHELL, DROID_WSL_HOOK_COPY_NAME } from './hook-manager';
 import { droidBrowserServerNames } from './browser-servers';
 import type { PermissionMode } from '../../../../shared/types';
 
@@ -70,6 +71,8 @@ export interface DroidCommandOptions {
   projectRoot?: string;
   /** Text for the system prompt, beside the Agent Browser policy. */
   systemPrompt?: string;
+  /** The only folders a Design agent's file tools may write in. */
+  editFolders?: readonly string[];
   sessionId?: string;
   resume?: boolean;
   /** Accepted for parity; the adapter spawns the interactive TUI. */
@@ -262,12 +265,20 @@ export class DroidCommandBuilder {
           ? wslHookReplyCommand(wsl.hooks, wsl.place, 'browser-policy', encodeHookSpec(browserSpec))
           : buildBrowserPolicyCommand(DROID_HOOK_SHELL, toForwardSlash(resolveBridgeScript('browser-policy-bridge')), browserSpec),
       };
+      const designSpec = options.editFolders ? droidDesignEditSpec(options.editFolders, place) : null;
+      const designEdit = designSpec && {
+        matcher: designEditMatcher(designSpec),
+        command: wsl
+          ? wslHookReplyCommand(wsl.hooks, wsl.place, 'design-edit', encodeHookSpec(designSpec))
+          : buildDesignEditCommand(DROID_HOOK_SHELL, toForwardSlash(resolveBridgeScript('design-edit-bridge')), designSpec),
+      };
       const settings = buildDroidHookSettings(
         toForwardSlash(resolveBridgeScript('event-bridge')),
         toForwardSlash(options.eventsOutputPath),
         {
           capturePromptText: options.capturePromptText === true,
           browserPolicy,
+          designEdit,
           ...(wsl
             ? { eventCommand: (eventType: string, ...directives: string[]) => wslHookEventCommand(wsl.hooks, wsl.place, eventType, ...directives) }
             : {}),

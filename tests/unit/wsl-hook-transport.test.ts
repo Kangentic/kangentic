@@ -38,7 +38,7 @@ import type { CliPlace } from '../../src/main/agent/shared/cli-target';
 import { extractTool, extractToolId } from '../../src/main/agent/shared/directive-builders';
 import { planApprovalDecisionPath } from '../../src/main/agent/shared/plan-approval-hook';
 import { encodeHookSpec } from '../../src/main/agent/shared/hook-utils';
-import { claudeBrowserPolicySpec } from '../../src/main/agent/adapters/claude/hook-manager';
+import { claudeBrowserPolicySpec, claudeDesignEditSpec } from '../../src/main/agent/adapters/claude/hook-manager';
 
 /** The directives a tool_start hook carries, from the real builders. */
 function buildToolStartDirectives(): string[] {
@@ -263,6 +263,30 @@ describe('the inbox relays MCP messages', () => {
 
     writeRequest(paths.requests, '1767225600000000001-7', 'browser-policy', spec, '{"tool_name":"mcp__playwright__browser_navigate"}');
     writeRequest(paths.requests, '1767225600000000002-8', 'browser-policy', spec, '{"tool_name":"mcp__kangentic__kangentic_browser_navigate"}');
+    inbox.start();
+
+    const denied = await waitFor(() => {
+      try { return fs.readFileSync(path.join(paths.responses, '1767225600000000001-7.res'), 'utf-8'); } catch { return null; }
+    });
+    expect(JSON.parse(denied)).toMatchObject({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny' } });
+    const allowed = await waitFor(() => {
+      try { return fs.readFileSync(path.join(paths.responses, '1767225600000000002-8.res'), 'utf-8'); } catch { return null; }
+    });
+    expect(allowed).toBe('');
+  });
+
+  it('answers a Design agent\'s file edit with the deny outside its drawing folder, and nothing inside it', async () => {
+    const sessionDirectory = makeSessionDirectory();
+    const paths = prepareWslHookTransport(sessionDirectory);
+    const eventsPath = path.join(sessionDirectory, 'events.jsonl');
+    fs.writeFileSync(eventsPath, '');
+    const inbox = new WslHookInbox({ sessionDirectory, eventsOutputPath: eventsPath, onAppended: () => undefined });
+    openInboxes.push(inbox);
+    const spec = encodeHookSpec({ ...claudeDesignEditSpec([], null), pathStyle: 'posix', folders: ['/home/dev/shop/drawings'] });
+    const editOf = (file: string): string => JSON.stringify({ tool_name: 'Write', tool_input: { file_path: file }, cwd: '/home/dev/shop' });
+
+    writeRequest(paths.requests, '1767225600000000001-7', 'design-edit', spec, editOf('/home/dev/shop/src/app.ts'));
+    writeRequest(paths.requests, '1767225600000000002-8', 'design-edit', spec, editOf('/home/dev/shop/drawings/a.html'));
     inbox.start();
 
     const denied = await waitFor(() => {
