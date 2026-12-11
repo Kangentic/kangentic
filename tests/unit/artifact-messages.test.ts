@@ -1,4 +1,7 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
+import { matchUserMessage } from '../../src/shared/automations/final-line-match';
 import type { ArtifactNoteInput, LocalArtifact } from '../../src/shared/types';
 
 /**
@@ -47,13 +50,13 @@ describe('formatNote', () => {
 
 describe('buildNotesMessage', () => {
   it('names the artifact and version, asks for the next version with the right ids, and keeps it local', () => {
-    const message = buildNotesMessage(artifact(), 1, [note(), note({ number: 2, text: 'Tighten spacing' })], 'captures/a.png');
+    const message = buildNotesMessage(artifact(), 1, [note({ board: 0 }), note({ number: 2, text: 'Tighten spacing', board: 1 })], 'captures/a.png');
     expect(message).toContain('<artifact name="Pricing page" id="art-1" version="1">');
     expect(message).toContain('2 notes on v1');
     expect(message).toContain('kangentic_artifact_save, taskId "task-1" and artifactId "art-1"');
     expect(message).toContain('Do not publish it');
     expect(message).toContain('@captures/a.png');
-    expect(message).toContain('2. Tighten spacing');
+    expect(message).toContain('2. [board 2] Tighten spacing');
     expect(message.trimEnd().endsWith('</artifact>')).toBe(true);
   });
 
@@ -85,9 +88,57 @@ describe('buildEditMessage', () => {
   });
 
   it('carries notes as the first change once it matches', () => {
-    const message = buildEditMessage(artifact({ original: { kind: 'image', bytes: 1, savedAt: '' } }), [note()], 'c.png');
+    const message = buildEditMessage(artifact({ original: { kind: 'image', bytes: 1, savedAt: '' } }), [note({ board: 0 })], 'c.png');
     expect(message).toContain('Once it matches, make these changes too:');
-    expect(message).toContain('1. Make the header blue');
+    expect(message).toContain('1. [board 1] Make the header blue');
+  });
+
+  it('puts what the owner typed with no mark first', () => {
+    const message = buildEditMessage(artifact({ original: { kind: 'image', bytes: 1, savedAt: '' } }), [note({ board: 0 }), note({ number: 2, text: 'Keep it short' })], null);
+    expect(message.startsWith('Keep it short\n\n<artifact ')).toBe(true);
+    expect(message).toContain('make the changes in the text above and these too:\n\n1. [board 1] Make the header blue');
+  });
+});
+
+describe('the owner\'s own words', () => {
+  const savedAt = '2026-12-08T00:00:00.000Z';
+  const three = artifact({ versions: [1, 2, 3].map((number) => ({ number, savedAt, bytes: 10 })), nextVersion: 4 });
+  /** The Design column's own sign-off row, as the board ships it. */
+  const signOffPatterns = (() => {
+    type Row = { condition?: { text?: string | { from?: string; patterns?: string[] } } };
+    const board = JSON.parse(fs.readFileSync(path.join(__dirname, '../../kangentic.json'), 'utf8')) as { columns: Array<{ name: string; automations?: Record<string, Row[]> }> };
+    const design = board.columns.find((column) => column.name === 'Design');
+    const row = Object.values(design?.automations ?? {}).flat().find((entry) => typeof entry.condition?.text === 'object' && entry.condition.text.from === 'user');
+    const text = row?.condition?.text;
+    return typeof text === 'object' ? (text.patterns ?? []).join('\n') : '';
+  })();
+  const signsOff = (message: string): boolean => matchUserMessage(signOffPatterns, { readable: true, messages: [message] }).met;
+
+  it('sign off the design from under the canvas, on any version and beside marked notes', () => {
+    expect(signOffPatterns).toContain('signed off*');
+    expect(signsOff(buildNotesMessage(three, 3, [note({ text: 'Signed off' })], 'captures/a.png'))).toBe(true);
+    expect(signsOff(buildNotesMessage(three, 2, [note({ text: 'signed off, take 2A' })], null))).toBe(true);
+    expect(signsOff(buildNotesMessage(three, 2, [note({ board: 0 }), note({ number: 2, text: 'signed off', version: 3 })], null))).toBe(true);
+  });
+
+  it('never sign off what the owner did not', () => {
+    expect(signsOff(buildNotesMessage(three, 3, [note({ text: 'make it blue' })], null))).toBe(false);
+    expect(signsOff(buildNotesMessage(three, 3, [note({ text: 'signed off', board: 0 })], null))).toBe(false);
+    expect(signsOff(buildNotesMessage(three, 3, [note({ text: 'signed off' }), note({ number: 2, text: 'not signed off here', board: 0 })], null))).toBe(false);
+  });
+
+  it('keep the marked notes\' own numbers, which are the ones on the canvas', () => {
+    const message = buildNotesMessage(three, 3, [note({ text: 'Good overall' }), note({ number: 2, text: 'Too tall', board: 0 }), note({ number: 3, text: 'And warmer' })], null);
+    expect(message.startsWith('Good overall\n\nAnd warmer\n\n<artifact ')).toBe(true);
+    expect(message).toContain('left a note on v3 of the local artifact "Pricing page", and wrote the text above.');
+    expect(message).toContain('\n2. [board 1] Too tall\n</artifact>');
+  });
+
+  it('follow the tag when they open like a command, so no CLI runs them', () => {
+    const message = buildNotesMessage(three, 3, [note({ text: '/settings should be blue' })], null);
+    expect(message.startsWith('<artifact ')).toBe(true);
+    expect(message.endsWith('</artifact>\n\n/settings should be blue')).toBe(true);
+    expect(message).toContain('wrote the text below');
   });
 });
 
