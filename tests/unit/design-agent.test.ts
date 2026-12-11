@@ -166,6 +166,7 @@ function makeContext(): Context {
         mcpServer: { enabled: true },
         agent: { cliPaths: {} },
         browserAutomation: {},
+        git: { worktreesEnabled: true },
       }),
     },
     mcpServerHandle: {
@@ -450,6 +451,7 @@ describe('warmDesignAgent', () => {
     ['the task is in To Do', 'todo', () => undefined],
     ['the task is in Done', 'done', () => undefined],
     ['no Design agent is set', 'planning', () => { designAgentConfig = undefined; }],
+    ['the task has no worktree yet', 'planning', () => { fs.mkdirSync(path.join(projectRoot, '.git')); }],
   ])('starts nothing when %s', async (_why, laneRole, arrange) => {
     addTask('task-skip', null, laneRole);
     arrange();

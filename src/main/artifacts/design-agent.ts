@@ -37,10 +37,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { v4 as uuidv4 } from 'uuid';
 import type { IpcContext } from '../ipc/ipc-context';
-import type { Session, SpawnSessionInput } from '../../shared/types';
+import type { Project, Session, SpawnSessionInput, Task } from '../../shared/types';
 import type { SpawnCommandOptions } from '../agent/agent-adapter';
 import { RefusalError } from '../../shared/error-reporting/refusal';
 import { resolveProjectRoot } from '../../shared/git/git-utils';
+import { storedWorktreeChoice, taskUsesWorktree } from '../../shared/git/worktree-choice';
 import { requiresUserInteraction } from '../../shared/activity-engine/activity-state';
 import { isLiveSessionStatus } from '../../shared/sessions/session-liveness';
 import { designAgentChoice, designAgentPermission } from '../../shared/artifacts/design-agent-choice';
@@ -58,6 +59,7 @@ import { releaseCommandHold } from '../pty/lifecycle/adapter-lifecycle';
 import { reportPreflightFailure } from '../pty/agent-launch-report';
 import { AGENT_READY_CEILING_MS } from '../pty/lifecycle/agent-output-tracker';
 import { awaitQueuedSessionStart, OPENING_INPUT_WAIT_MS } from '../automations/turn-end/agent-message-delivery';
+import { worktreeSkipBeforeBase } from '../git/worktree-manager';
 import { getProjectRepos } from '../ipc/helpers/project-repos';
 import { workflowMemoryGate } from '../workflows/workflow-memory-gate';
 import { drawingFolderFor } from './drawing-folder';
@@ -188,9 +190,23 @@ function beginStart(context: IpcContext, projectId: string, taskId: string): Pro
 }
 
 /**
+ * Whether a task is still to get its worktree, which a move makes after the card
+ * has changed column. An agent keeps the folder it starts in, so one started
+ * before that would draw against the project's own checkout.
+ */
+function awaitsWorktree(context: IpcContext, project: Project, task: Task): boolean {
+  if (task.worktree_path) return false;
+  const projectRoot = resolveProjectRoot(project.path);
+  const { worktreesEnabled } = context.configManager.getEffectiveConfig(projectRoot).git;
+  // A remote project's folder here is an empty stand-in, so only the settings say.
+  if (project.remote) return taskUsesWorktree(worktreesEnabled, storedWorktreeChoice(task.use_worktree));
+  return worktreeSkipBeforeBase(task, projectRoot, worktreesEnabled) === null;
+}
+
+/**
  * Start a task's Design agent ahead of its first message, as a canvas opens.
- * Skipped with no free agent slot or low memory, and for a task in To Do, which
- * has no worktree yet, or in Done. The first send starts it instead.
+ * Skipped with no free agent slot or low memory, and for a task in To Do or Done
+ * or one whose worktree is not made yet. The first send starts it instead.
  */
 export function warmDesignAgent(context: IpcContext, projectId: string, taskId: string): void {
   const chosen = chosenDesignAgent(context, projectId);
@@ -198,11 +214,12 @@ export function warmDesignAgent(context: IpcContext, projectId: string, taskId: 
   const live = liveDesignAgentOf(context, taskId);
   const startedOn = warmed.get(taskId);
   if (live && (live.hasUserInput || !startedOn || startedOn === chosen)) return;
+  const project = context.projectRepo.getById(projectId);
   const repos = getProjectRepos(context, projectId);
   const task = repos.tasks.getById(taskId);
-  if (!task) return;
+  if (!project || !task) return;
   const laneRole = repos.swimlanes.getById(task.swimlane_id)?.role;
-  if (laneRole === 'todo' || laneRole === 'done') return;
+  if (laneRole === 'todo' || laneRole === 'done' || awaitsWorktree(context, project, task)) return;
   if (context.sessionManager.getFreeAgentSlots() <= 0 || workflowMemoryGate.reading().low) return;
 
   warmed.set(taskId, chosen);
