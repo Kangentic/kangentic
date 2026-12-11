@@ -83,7 +83,7 @@ Seven standalone Node.js scripts in `src/main/agent/`. Hooks and the status line
 - **Allows** a file inside the drawing folder (`.kangentic/drawings/<task id>` in the agent's folder) or the machine's temp folder, where agents keep scratch files. A path is resolved before it is compared, so `..` cannot leave the folder, and Windows paths compare in any case. A project kept inside the temp folder leaves that folder closed.
 - **Output:** for any other file, the CLI's deny with the reason "You only draw. Write the drawing in <folder>, then save it with kangentic_artifact_save." It fails closed: a payload it cannot read, or a watched call that names no file, is refused too.
 - **Not covered:** a shell command that writes a file, and any agent but Claude and Droid. For those the prompt is the only rule.
-- **Supported by:** Claude Code and Droid. Through the WSL hook transport, which an SSH host uses too, main answers it with the bridge's own `designEditReply` (reply kind `design-edit`) on the host's own paths and its `/tmp`. Droid's half was not run against Droid.
+- **Supported by:** Claude Code and Droid. Through the WSL hook transport, which an SSH host uses too, main answers it with the bridge's own `designEditReply` (reply kind `design-edit`) on the host's own paths and its `/tmp`. Droid's half was not run against Droid. Its `ApplyPatch` naming the file in `file_path` is from Factory's docs alone: if it sends none, every `ApplyPatch` is refused, and the agent draws with `Create` and `Edit`.
 
 These six scripts are stateless (no persistent process), read JSON from stdin, and exit. All writes are try/catch wrapped for non-fatal failures.
 
