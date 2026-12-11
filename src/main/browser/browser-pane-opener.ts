@@ -79,6 +79,13 @@ export interface BrowserPaneOpenerHost {
    * only, so unlike `taskExists` it is safe for any project id.
    */
   commandTerminalLive(projectId: string, slot: string): boolean;
+  /**
+   * Whether the task's OWN agent is live. Its window shows a Browser pane beside
+   * that agent's terminal only, so with no agent of its own a pane cannot mount.
+   * False is how a Design agent meets a To Do, paused or finished task: it is a
+   * separate session (`designAgentFor`) and the task has none.
+   */
+  taskAgentLive(taskId: string): boolean;
   /** The project's `browser` config overrides, if any. */
   browserOverrides(projectPath: string): { enabled?: boolean; defaultUrl?: string } | null;
   /**
@@ -285,7 +292,9 @@ export function offscreenSurfaceUrl(taskId: string, projectId: string): string |
 /**
  * Bring the task's one surface up OFFSCREEN, because no visible pane can mount.
  *
- * Reached ONLY from the cold path's backgrounded-project branch. It is not an
+ * Reached ONLY from the cold path, when the project is in the background or the
+ * task has no agent of its own (its Design agent is asking, and a task window
+ * shows a Browser pane only beside its own agent's terminal). It is not an
  * agent choice: `kangentic_browser_open_pane` had an `isolated` argument until
  * 2026-09-21 and it came out, because a surface the user cannot see, cannot
  * close, and cannot supervise is not something an agent should be able to ask
@@ -632,6 +641,16 @@ async function openPaneWithReasonStored(
   }
   const validated = validateNavigationUrl(resolvedUrl, config);
   if (!validated.ok) return { ok: false, error: validated.error };
+
+  // No agent of the task's own, so this is its Design agent asking: no window can
+  // hold a pane for it. The renderer mounts one beside the task's own terminal
+  // and drops it once that session ends, so a push here would only time out.
+  // With a surface already up, its own URL is not passed on: that would reload
+  // the page under a status-only call.
+  if (!commandTerminal && !host.taskAgentLive(callerTaskId)) {
+    const url = liveOffscreenSurface(callerTaskId, projectId) ? input.url : validated.url;
+    return openOffscreenSurface({ ...input, callerTaskId, url });
+  }
 
   // No live-pane branch here any more: both warm cases are handled above, ahead
   // of the project-not-open guard, so a retained pane in a backgrounded project

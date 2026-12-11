@@ -8,6 +8,7 @@ import { BROWSER_POLICY_DENY_TEXT, browserPolicySpec, type BrowserPolicyHookSpec
 import { designEditSpec, type DesignEditHookSpec } from '../../shared/design-edit-hook';
 import type { CliPlace } from '../../shared/cli-target';
 import { NO_ACTIVITY_HOLD_FLAG } from '../../../../shared/activity-engine/background-shell-hold';
+import { CLAUDE_FILE_CHANGE_TOOLS } from './file-change-tools';
 import { CLAUDE_PLAN_TOOL_APPROVAL_MATCHER } from './plan-tool-approval';
 import { CLAUDE_QUESTION_TOOL } from './question-tool';
 import { CLAUDE_SUBAGENT_SPAWN_TOOL } from './subagent-usage-parser';
@@ -18,14 +19,6 @@ import { CLAUDE_SUBAGENT_SPAWN_TOOL } from './subagent-usage-parser';
  * older `Task`, which the subagent sidecars still record.
  */
 const CLAUDE_SUBAGENT_LAUNCH_TOOLS = ['Agent', CLAUDE_SUBAGENT_SPAWN_TOOL];
-
-/** The tools that change a file, and the argument naming it. */
-export const CLAUDE_FILE_CHANGE_TOOLS = [
-  { tool: 'Edit', pathField: 'file_path' },
-  { tool: 'Write', pathField: 'file_path' },
-  { tool: 'MultiEdit', pathField: 'file_path' },
-  { tool: 'NotebookEdit', pathField: 'notebook_path' },
-];
 
 /** The tools whose result is something published with a link. */
 const CLAUDE_ARTIFACT_PUBLISH_TOOLS = ['Artifact'];
