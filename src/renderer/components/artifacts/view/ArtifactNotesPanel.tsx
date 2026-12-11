@@ -14,6 +14,8 @@ interface ArtifactNotesPanelProps {
   shown: ViewerVersionRef;
   text: string;
   onText: (text: string) => void;
+  /** Messages go to the Design agent, rather than the task's own. */
+  toDesignAgent: boolean;
   /** A send is on its way to the agent. The field takes the next message meanwhile. */
   sending: boolean;
   /** Whether Send has anything to carry. */
@@ -31,7 +33,7 @@ interface ArtifactNotesPanelProps {
  * Four rows show, then the list scrolls, newest at the bottom. A row's click
  * moves the canvas to its mark.
  */
-export function ArtifactNotesPanel({ artifactName, notes, shown, text, onText, sending, sendable, onRemove, onGlide, onSend }: ArtifactNotesPanelProps) {
+export function ArtifactNotesPanel({ artifactName, notes, shown, text, onText, toDesignAgent, sending, sendable, onRemove, onGlide, onSend }: ArtifactNotesPanelProps) {
   const { t } = useLingui();
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const listRef = useRef<HTMLOListElement | null>(null);
@@ -55,7 +57,8 @@ export function ArtifactNotesPanel({ artifactName, notes, shown, text, onText, s
     if (!event.repeat) onSend();
   };
 
-  const placeholder = noteCount > 0 ? t`Add a message` : sending ? t`Sending` : t`Send a message`;
+  const empty = toDesignAgent ? t`Send a message to the Design agent` : t`Send a message to the task's agent`;
+  const placeholder = noteCount > 0 ? t`Add a message` : sending ? t`Sending` : empty;
   return (
     <div className="pointer-events-auto min-w-0 rounded-[20px] border border-edge-input bg-surface-raised shadow-lg" data-testid="artifact-notes">
       {noteCount > 0 && (

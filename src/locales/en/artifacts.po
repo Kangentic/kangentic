@@ -337,8 +337,12 @@ msgid "Resize the agent drawer"
 msgstr "Resize the agent drawer"
 
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
-msgid "Send a message"
-msgstr "Send a message"
+msgid "Send a message to the Design agent"
+msgstr "Send a message to the Design agent"
+
+#: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
+msgid "Send a message to the task's agent"
+msgstr "Send a message to the task's agent"
 
 #: src/renderer/components/artifacts/view/ArtifactNotesPanel.tsx
 msgid "Send all"
