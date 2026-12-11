@@ -207,7 +207,21 @@ export interface AccountServiceDependencies {
    * `identity-changed` report carries. Absent: sessions keep the account they started on.
    */
   repointSessions?: (homeAccountId: string, toAccountId: string) => number;
+  /**
+   * True when no Kangentic window has held the OS focus at any moment since `sinceMs` (epoch ms),
+   * and none holds it now (`appUnfocusedSince` in `run-state-tags.ts`). Absent: the app counts as
+   * present, so a `to-listed` change is reported.
+   */
+  appUnfocusedSince?: (sinceMs: number) => boolean;
 }
+
+/**
+ * What the check turn after a stale usage read did, as the fixed word its report carries
+ * (`plan_check`, Sentry DESKTOP-4E): it was skipped because the account was already marked or was
+ * checked in the last 15 minutes, it answered or refused, it gave no answer, it failed with a
+ * defect (reported apart), or it was still running when the read stopped waiting (`pending`).
+ */
+type DoubtCheckOutcome = 'skipped_marked' | 'skipped_recent' | 'answered_ok' | 'refused' | 'no_answer' | 'failed' | 'pending';
 
 /** How a home whose login changed was reconciled, for the log and the `identity-changed` report. */
 type IdentityChangeKind = 'to-listed' | 'to-new' | 'merged' | 'already-listed' | 'duplicate';
@@ -226,6 +240,15 @@ interface OwnLoginRead {
 type SinceOwnReadBucket = '<5m' | '5-60m' | '1-6h' | '6h+' | 'unknown';
 
 const MINUTE_MS = 60_000;
+
+/**
+ * How long before a row's last read of its own login the app must already have lost the focus for
+ * a `to-listed` change to count as a sign-in outside Kangentic. A `/login` typed in a Kangentic
+ * session blurs the app for its browser step, and a read during that step still finds the old
+ * login, so a window that started at the read alone would hide it. A browser step left open longer
+ * than this is still counted.
+ */
+const OUTSIDE_SIGN_IN_FOCUS_MARGIN_MS = 15 * MINUTE_MS;
 
 function sinceOwnReadBucket(elapsedMs: number | null): SinceOwnReadBucket {
   if (elapsedMs === null) return 'unknown';
@@ -295,6 +318,8 @@ export class AccountService {
   private readonly signInsEnded = new Map<string, number>();
   /** Each row's last read of its home that found its own login, in this run. */
   private readonly ownLoginReads = new Map<string, OwnLoginRead>();
+  /** The agents whose outside sign-in was already counted this run, so each is counted once. */
+  private readonly outsideSignInsCounted = new Set<string>();
 
   /** The agents the last checked list held, as saved. Undefined until read; null when nothing is saved. */
   private listedAgents: ListedAgent[] | null | undefined;
@@ -601,38 +626,51 @@ export class AccountService {
    * Resolves once the check has answered or given none. Never rejects.
    */
   checkPlanWhenInDoubt(accountId: string, cause: 'failed-run' | 'stale-usage'): Promise<void> {
+    return this.doubtCheck(accountId, cause).then(() => undefined);
+  }
+
+  /** `checkPlanWhenInDoubt`, resolving with what the check did (`DoubtCheckOutcome`). Never rejects. */
+  private doubtCheck(accountId: string, cause: 'failed-run' | 'stale-usage'): Promise<DoubtCheckOutcome> {
     const account = this.dependencies.repository.getById(accountId);
-    if (!account || account.refusedAt || account.kind === 'key-file') return Promise.resolve();
+    if (!account || account.refusedAt || account.kind === 'key-file') return Promise.resolve('skipped_marked');
     const nowMs = this.nowMs();
     const last = this.doubtChecks.get(accountId);
-    if (last !== undefined && nowMs - last < DOUBT_CHECK_INTERVAL_MS) return Promise.resolve();
+    if (last !== undefined && nowMs - last < DOUBT_CHECK_INTERVAL_MS) return Promise.resolve('skipped_recent');
     this.doubtChecks.set(accountId, nowMs);
     return this.checkInBackground(accountId, cause === 'failed-run' ? 'after_failed_run' : 'after_stale_usage');
   }
 
-  /** Waits for `work` at most `boundMs`; past that it goes on running and nobody waits. Never rejects. */
-  private waitBounded(work: Promise<void>, boundMs: number): Promise<void> {
+  /**
+   * Waits for `work` at most `boundMs`, and resolves `timedOut` past that; the work goes on running
+   * and nobody waits. Never rejects.
+   */
+  private waitBounded<Value>(work: Promise<Value>, boundMs: number, timedOut: Value): Promise<Value> {
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const bound = new Promise<void>((resolve) => {
-      timer = setTimeout(resolve, boundMs);
+    const bound = new Promise<Value>((resolve) => {
+      timer = setTimeout(() => resolve(timedOut), boundMs);
       timer.unref?.();
     });
     return Promise.race([work, bound]).finally(() => clearTimeout(timer));
   }
 
   /**
-   * Runs a check turn and settles once it has. A check with no answer (`PlanCheckError`) changes
-   * nothing and is not a defect; anything else is. Never rejects, so a caller may leave it running.
+   * Runs a check turn and settles once it has, with what it found. A check with no answer
+   * (`PlanCheckError`) changes nothing and is not a defect; anything else is. Never rejects, so a
+   * caller may leave it running.
    */
-  private checkInBackground(accountId: string, stage: 'after_refusal' | 'after_failed_run' | 'after_stale_usage'): Promise<void> {
-    return this.checkPlan(accountId).then(() => undefined, (error: unknown) => {
-      if (error instanceof PlanCheckError) {
-        console.warn('[ACCOUNTS] A check turn gave no answer; the next pass checks again');
-        return;
-      }
-      console.warn('[ACCOUNTS] A check turn failed:', error instanceof Error ? error.name : 'unknown');
-      accountsReporter.report(error, { tags: { stage: `plan_check_${stage}` } });
-    });
+  private checkInBackground(accountId: string, stage: 'after_refusal' | 'after_failed_run' | 'after_stale_usage'): Promise<DoubtCheckOutcome> {
+    return this.checkPlan(accountId).then(
+      (outcome): DoubtCheckOutcome => (outcome === 'answered' ? 'answered_ok' : 'refused'),
+      (error: unknown): DoubtCheckOutcome => {
+        if (error instanceof PlanCheckError) {
+          console.warn('[ACCOUNTS] A check turn gave no answer; the next pass checks again');
+          return 'no_answer';
+        }
+        console.warn('[ACCOUNTS] A check turn failed:', error instanceof Error ? error.name : 'unknown');
+        accountsReporter.report(error, { tags: { stage: `plan_check_${stage}` } });
+        return 'failed';
+      },
+    );
   }
 
   /** Tells the refusal listener, which must never break the mark it is told about. */
@@ -870,6 +908,13 @@ export class AccountService {
     return true;
   }
 
+  /** True when the stored row is marked refused or reads no plan now, as a check that refused leaves it. */
+  private isMarkedRefused(accountId: string): boolean {
+    const stored = this.dependencies.repository.getById(accountId);
+    if (!stored) return false;
+    return stored.refusedAt !== null || stored.status === 'no-subscription';
+  }
+
   /**
    * Reports a sign-in read that gave no answer. An answer the adapter cannot read is a CLI format
    * change, reported on the first read. A failed run waits for the second in a row, as a usage
@@ -983,7 +1028,16 @@ export class AccountService {
         loginSignedInElsewhere(decision.listedId);
         // Re-pointed before the report, so it says how many live sessions followed the login.
         const moved = this.repointSessions(account.id, decision.listedId);
-        this.noteIdentityChanged(account, 'to-listed', await this.identityChangeFacts(account, found, moved, decision.listedId));
+        const facts = await this.identityChangeFacts(account, found, moved, decision.listedId);
+        if (this.isOutsideSignInWhileAway(account, facts)) {
+          console.warn(`[ACCOUNTS] The login in a ${account.kind} account's home of ${account.agent} changed (to-listed) while the app was away`);
+          if (!this.outsideSignInsCounted.has(account.agent)) {
+            this.outsideSignInsCounted.add(account.agent);
+            this.dependencies.countProblem?.('identity-changed', account.agent, 'outside_sign_in_while_away');
+          }
+          return;
+        }
+        this.noteIdentityChanged(account, 'to-listed', facts);
         return;
       }
       case 'merged': {
@@ -1119,6 +1173,23 @@ export class AccountService {
   }
 
   /**
+   * True for a `to-listed` change that is a sign-in outside Kangentic (Sentry DESKTOP-4R): the
+   * agent keeps each home's login apart (`homeLoginsKeptApart`), no Kangentic Sign in or Add
+   * account ran since the row last read its own login, the listed row's home still holds the login
+   * (a copy, not a move), and no Kangentic window held the focus from
+   * `OUTSIDE_SIGN_IN_FOCUS_MARGIN_MS` before that read until now. With no read of the row's own
+   * login this run, there is no window to judge and it is reported.
+   */
+  private isOutsideSignInWhileAway(account: AgentAccount, facts: AccountProblemFacts): boolean {
+    const support = this.dependencies.getAdapter(account.agent)?.accounts;
+    if (support?.kind !== 'folder' || !support.homeLoginsKeptApart) return false;
+    if (facts.kangentic_sign_in !== 'no' || facts.listed_home_holds !== 'yes') return false;
+    const ownRead = this.ownLoginReads.get(account.id);
+    if (!ownRead) return false;
+    return this.dependencies.appUnfocusedSince?.(ownRead.atMs - OUTSIDE_SIGN_IN_FOCUS_MARGIN_MS) ?? false;
+  }
+
+  /**
    * Where the agent's default home came from, as a fixed word for a report (`DefaultHomeOrigin`):
    * `builtin`, `inherited`, `login-shell`, or `inherited-ignored` for one that named a Kangentic
    * account folder and was dropped at boot. Never the path.
@@ -1201,7 +1272,10 @@ export class AccountService {
    * first, at most once per 15 minutes (`checkPlanWhenInDoubt`). The read waits for it, up to
    * `STALE_READ_CHECK_WAIT_MS`: the refresher's queue and the follower after it then see the
    * account marked, never ranked on the reading it kept. The stale reading itself does not change
-   * how the account ranks.
+   * how the account ranks. A stale streak whose account is marked refused by then is the state the
+   * check exists to find, so it is counted once and not reported. Otherwise the report says what
+   * the check did (`plan_check`), since Sentry DESKTOP-4E could not tell a check that answered from
+   * one skipped as recent or one still running.
    */
   private async noteEmptyUsageRead(
     account: AgentAccount,
@@ -1221,11 +1295,20 @@ export class AccountService {
     if (streak.reads === 1) {
       console.warn(`[ACCOUNTS] A usage read for a ${account.kind} account of ${account.agent} gave no windows (${reason}); it keeps its last reading`);
     }
-    if (reason === 'cache-stale') await this.waitBounded(this.checkPlanWhenInDoubt(account.id, 'stale-usage'), STALE_READ_CHECK_WAIT_MS);
+    const planCheck = reason === 'cache-stale'
+      ? await this.waitBounded<DoubtCheckOutcome>(this.doubtCheck(account.id, 'stale-usage'), STALE_READ_CHECK_WAIT_MS, 'pending')
+      : null;
     if (REPORTED_WHEN_REPEATED.has(reason) && streak.reads < REPORTED_REPEATS) return;
     if (reason === 'no-cache' && account.lastUsageAt === null) return;
     if (reason === 'run-failed' && this.countInPlaceOfReport('usage-read-empty', account.agent, streak)) return;
-    const tags = await this.emptyUsageTags(account, reason, failure, hostGap);
+    if (reason === 'cache-stale' && this.isMarkedRefused(account.id)) {
+      if (!streak.counted) {
+        streak.counted = true;
+        this.dependencies.countProblem?.('usage-read-empty', account.agent, 'cache_stale_plan_refused');
+      }
+      return;
+    }
+    const tags = await this.emptyUsageTags(account, reason, failure, hostGap, planCheck);
     this.reportProblem('usage-read-empty', account.agent, { kind: account.kind, reason }, failure?.cause, tags);
   }
 
@@ -1234,20 +1317,25 @@ export class AccountService {
    * Sentry DESKTOP-4E event had no way to say it: how a failed run ended (a timeout, an offline
    * moment and a CLI too old for a flag looked the same), how old a stale cache was (one that never
    * refreshes, or one that missed a pass), and the CLI's version (a plan whose windows are all null
-   * could not be told from a release that changed what it writes). A reason that names its own
-   * cause has no tags, and looks up no version.
+   * could not be told from a release that changed what it writes), and what the plan check after a
+   * stale read did. A reason that names its own cause has no tags, and looks up no version.
    */
   private async emptyUsageTags(
     account: AgentAccount,
     reason: EmptyUsageReadReason,
     failure: EmptyUsageReadError | null,
     hostGap: HostSchedulingGap | null,
+    planCheck: DoubtCheckOutcome | null,
   ): Promise<AccountProblemTags> {
     switch (reason) {
       case 'run-failed':
         return this.runFailedTags(account.agent, failure?.runFailure ?? null, hostGap);
       case 'cache-stale':
-        return { cache_age: failure?.cacheAge ?? 'unknown', agent_cli_version: await this.cliVersionTagOf(account.agent) };
+        return {
+          cache_age: failure?.cacheAge ?? 'unknown',
+          ...(planCheck !== null ? { plan_check: planCheck } : {}),
+          agent_cli_version: await this.cliVersionTagOf(account.agent),
+        };
       case 'no-windows':
         return { agent_cli_version: await this.cliVersionTagOf(account.agent) };
       default:

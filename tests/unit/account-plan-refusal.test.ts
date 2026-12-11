@@ -78,6 +78,8 @@ describe('AccountService: the refusal mark', () => {
   let adapterHasCheckPlan: boolean;
   let usageCacheStale: boolean;
   let extraDependencies: Partial<AccountServiceDependencies>;
+  // Runs inside a usage read, as another path marking the row while the read is in flight.
+  let duringUsageRead: (() => void) | null;
 
   function deferred<Value>(): { promise: Promise<Value>; resolve: (value: Value) => void; reject: (reason: unknown) => void } {
     let resolve!: (value: Value) => void;
@@ -104,6 +106,7 @@ describe('AccountService: the refusal mark', () => {
       sharedEntries: [],
       identify: async () => identity,
       readIdleUsage: async () => {
+        duringUsageRead?.();
         // How a lapsed plan's read looks (task #1279): the run works and its cache stays old.
         if (usageCacheStale) throw new EmptyUsageReadError('cache-stale', { cacheAge: '1h_to_1d' });
         return [];
@@ -161,6 +164,7 @@ describe('AccountService: the refusal mark', () => {
     adapterHasCheckPlan = true;
     usageCacheStale = false;
     extraDependencies = {};
+    duringUsageRead = null;
   });
 
   afterEach(() => {
@@ -312,6 +316,157 @@ describe('AccountService: the refusal mark', () => {
     expect(await accountService.refreshUsage(own.id)).toBe(false);
     expect(checkPlan).toHaveBeenCalledTimes(1);
     expect(repository.getById(own.id)).toEqual(before);
+  });
+
+  // Sentry DESKTOP-4E: the second stale read in a row reported even when its own check had just
+  // found the plan ran out, the state the check exists to find, and no report said what its check did.
+  describe('the report of a second stale read in a row', () => {
+    const PAST_CHECK_INTERVAL_MS = (15 * 60 + 1) * 1000;
+    let counts: Array<Parameters<NonNullable<AccountServiceDependencies['countProblem']>>>;
+
+    beforeEach(() => {
+      counts = [];
+      extraDependencies = { countProblem: (...countArguments) => { counts.push(countArguments); } };
+      usageCacheStale = true;
+    });
+
+    function staleReports(): typeof reports {
+      return reports.filter(([problem, , facts]) => problem === 'usage-read-empty' && facts?.reason === 'cache-stale');
+    }
+
+    it('is counted, not sent, when its check marks the account refused', async () => {
+      const accountService = service();
+      const { own } = seedTwoAccounts(accountService);
+      planCheck = { outcome: 'answered' };
+      await accountService.refreshUsage(own.id);
+      currentMs = NOW_MS + PAST_CHECK_INTERVAL_MS;
+      planCheck = { outcome: 'refused', text: REFUSAL_TEXT };
+      await accountService.refreshUsage(own.id);
+      expect(repository.getById(own.id)?.refusedAt).not.toBeNull();
+      expect(staleReports()).toEqual([]);
+      expect(counts).toEqual([['usage-read-empty', AGENT, 'cache_stale_plan_refused']]);
+    });
+
+    // A marked row is normally skipped before its read, so these mark it while the second read is
+    // in flight, the one way a stale read reaches the report with the row already refused.
+    it('counts a streak once, however many stale reads follow while the row stays marked', async () => {
+      const accountService = service();
+      const { own } = seedTwoAccounts(accountService);
+      planCheck = { outcome: 'answered' };
+      await accountService.refreshUsage(own.id);
+      duringUsageRead = () => repository.setRefusal(own.id, new Date(currentMs).toISOString(), null);
+      currentMs = NOW_MS + PAST_CHECK_INTERVAL_MS;
+      await accountService.refreshUsage(own.id);
+      expect(counts).toEqual([['usage-read-empty', AGENT, 'cache_stale_plan_refused']]);
+      repository.clearRefusal(own.id);
+      currentMs = NOW_MS + 2 * PAST_CHECK_INTERVAL_MS;
+      await accountService.refreshUsage(own.id);
+      expect(repository.getById(own.id)?.refusedAt).not.toBeNull();
+      expect(counts).toHaveLength(1);
+      expect(staleReports()).toEqual([]);
+    });
+
+    it('says its check failed when the check throws something other than a plan check error', async () => {
+      const reportSpy = vi.spyOn(accountsReporter, 'report').mockImplementation(() => true);
+      try {
+        const accountService = service();
+        const { own } = seedTwoAccounts(accountService);
+        planCheck = { outcome: 'answered' };
+        await accountService.refreshUsage(own.id);
+        currentMs = NOW_MS + PAST_CHECK_INTERVAL_MS;
+        planCheck = new Error('spawn failed');
+        await accountService.refreshUsage(own.id);
+        expect(staleReports()).toHaveLength(1);
+        expect(staleReports()[0][4]).toMatchObject({ plan_check: 'failed' });
+        expect(counts).toEqual([]);
+      } finally {
+        reportSpy.mockRestore();
+      }
+    });
+
+    it('counts, with no report and no check, a second read whose row was marked refused before its check', async () => {
+      const accountService = service();
+      const { own } = seedTwoAccounts(accountService);
+      planCheck = { outcome: 'answered' };
+      await accountService.refreshUsage(own.id);
+      expect(checkPlan).toHaveBeenCalledTimes(1);
+      duringUsageRead = () => repository.setRefusal(own.id, new Date(currentMs).toISOString(), null);
+      currentMs = NOW_MS + PAST_CHECK_INTERVAL_MS;
+      await accountService.refreshUsage(own.id);
+      expect(checkPlan).toHaveBeenCalledTimes(1);
+      expect(staleReports()).toEqual([]);
+      expect(counts).toEqual([['usage-read-empty', AGENT, 'cache_stale_plan_refused']]);
+    });
+
+    it('counts, not reports, a second read whose row reads no-subscription with no refusal time', async () => {
+      const accountService = service();
+      const { own } = seedTwoAccounts(accountService);
+      planCheck = { outcome: 'answered' };
+      await accountService.refreshUsage(own.id);
+      duringUsageRead = () => repository.updateStatus(own.id, 'no-subscription');
+      currentMs = NOW_MS + PAST_CHECK_INTERVAL_MS;
+      // An answered check would clear the status, so this one gives no answer and leaves it.
+      planCheck = new PlanCheckError();
+      await accountService.refreshUsage(own.id);
+      expect(repository.getById(own.id)?.refusedAt).toBeNull();
+      expect(staleReports()).toEqual([]);
+      expect(counts).toEqual([['usage-read-empty', AGENT, 'cache_stale_plan_refused']]);
+    });
+
+    it('says its check answered when the plan still works', async () => {
+      const accountService = service();
+      const { own } = seedTwoAccounts(accountService);
+      planCheck = { outcome: 'answered' };
+      await accountService.refreshUsage(own.id);
+      currentMs = NOW_MS + PAST_CHECK_INTERVAL_MS;
+      await accountService.refreshUsage(own.id);
+      expect(checkPlan).toHaveBeenCalledTimes(2);
+      expect(staleReports()).toHaveLength(1);
+      expect(staleReports()[0][4]).toMatchObject({ cache_age: '1h_to_1d', plan_check: 'answered_ok' });
+      expect(counts).toEqual([]);
+    });
+
+    it('says its check was skipped when one ran in the last 15 minutes', async () => {
+      const accountService = service();
+      const { own } = seedTwoAccounts(accountService);
+      planCheck = { outcome: 'answered' };
+      await accountService.refreshUsage(own.id);
+      currentMs = NOW_MS + 14 * 60 * 1000;
+      await accountService.refreshUsage(own.id);
+      expect(checkPlan).toHaveBeenCalledTimes(1);
+      expect(staleReports()[0][4]).toMatchObject({ plan_check: 'skipped_recent' });
+    });
+
+    it('says its check gave no answer', async () => {
+      const accountService = service();
+      const { own } = seedTwoAccounts(accountService);
+      planCheck = new PlanCheckError();
+      await accountService.refreshUsage(own.id);
+      currentMs = NOW_MS + PAST_CHECK_INTERVAL_MS;
+      await accountService.refreshUsage(own.id);
+      expect(staleReports()[0][4]).toMatchObject({ plan_check: 'no_answer' });
+    });
+
+    it('says its check was still running when the read stopped waiting', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      try {
+        const accountService = service();
+        const { own } = seedTwoAccounts(accountService);
+        planCheck = { outcome: 'answered' };
+        await accountService.refreshUsage(own.id);
+        currentMs = NOW_MS + PAST_CHECK_INTERVAL_MS;
+        const pending = deferred<PlanCheck>();
+        checkPlan.mockImplementationOnce(() => pending.promise);
+        const read = accountService.refreshUsage(own.id);
+        await vi.advanceTimersByTimeAsync(10_000);
+        await read;
+        expect(staleReports()[0][4]).toMatchObject({ plan_check: 'pending' });
+        pending.resolve({ outcome: 'answered' });
+        await settle();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 
   it('keeps the first refusal time, takes a later non-null text, and keeps the text when a later one is null', async () => {

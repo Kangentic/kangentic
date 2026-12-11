@@ -1931,7 +1931,8 @@ describe('AccountService.refreshUsage', () => {
         expect(reports).toHaveLength(1);
         const [problem, agent, facts, , tags] = reports[0];
         expect([problem, agent, facts]).toEqual(['usage-read-empty', AGENT, { kind: 'default', reason: 'cache-stale' }]);
-        expect(tags).toEqual({ cache_age: '1h_to_1d', agent_cli_version: '2.1.319' });
+        // The second read's check is inside the 15 minutes of the first's, so it was skipped.
+        expect(tags).toEqual({ cache_age: '1h_to_1d', plan_check: 'skipped_recent', agent_cli_version: '2.1.319' });
       });
 
       // The once-per-run latch is downstream of this service, so each read past the second must report.
@@ -1963,7 +1964,7 @@ describe('AccountService.refreshUsage', () => {
 
       it('tags the age unknown when the adapter gave none', async () => {
         await readInOrder([stale(), stale()]);
-        expect(reports.map((entry) => entry[4])).toEqual([{ cache_age: 'unknown', agent_cli_version: 'unknown' }]);
+        expect(reports.map((entry) => entry[4])).toEqual([{ cache_age: 'unknown', plan_check: 'skipped_recent', agent_cli_version: 'unknown' }]);
       });
 
       it('sends nothing when a good read comes between two', async () => {

@@ -340,7 +340,8 @@ nothing gets no card.
   links an account folder may hold), `readHomeIdentity` and `loginFiles` (the cheap reads
   that notice a replaced login), `loginEmailArgs`, `readIdleUsage`, `isUsageLimitFailure`,
   `carryConversation` (copies a resumed conversation's own files into the home it runs on),
-  `accountDataSubfolder`, `loginIsInteractive`, `conversationsStayOnAccount`, `unproven` (built
+  `accountDataSubfolder`, `loginIsInteractive`, `homeLoginsKeptApart` (no account's process can
+  write another home's login; see "A login replaced inside a session"), `conversationsStayOnAccount`, `unproven` (built
   with no second account to run it on, so its sign-in and session failures are reported),
   `isConversationRefusal` (the provider's words for a conversation tied to another account) and
   `checkPlan(cliPath, home)` (one short check turn that returns a `PlanCheck`, `answered` or
@@ -732,7 +733,16 @@ reason. The run exited 0 and its own usage fetch refreshed nothing. A network dr
 and a sign-in that needs renewing all look like that, and the read cannot tell them apart. Failed
 runs and stale caches are counted apart, and any other answer between two starts the count again.
 The report carries the CLI's version and `cache_age`, so a cache that never refreshes reads apart
-from one that missed a pass.
+from one that missed a pass. It also says what the plan check below did (`plan_check`), because
+Sentry DESKTOP-4E could not tell a check that answered from one that was skipped or still running.
+A stale streak whose account a check has marked refused by then is counted once in usage analytics
+(`cache_stale_plan_refused`) and not reported: a plan that ran out is the state the check exists to
+find.
+
+The refresh on `claude -p /usage` was measured on 2.1.319 only. Every release after 2.1.112 ships as
+a compiled binary with no readable source, and 2.1.112 has no usage cache, so no other version's
+behavior is known. `agent_cli_version` tells such reports apart. DESKTOP-4E's stale reports came
+from 2.1.312 and from 2.1.345, which is newer than 2.1.319, so an old CLI does not explain them all.
 
 Two calls to `accounts:refreshUsage` that overlap, as a tab that mounts twice sends, share one
 in-flight batch of sign-in and usage reads instead of running each CLI twice.
@@ -846,6 +856,23 @@ folder account's own Claude process writing into the default home (probe P5 belo
   step.
 - `since_own_read` says how long before the change the row last read its own login.
 
+Route (b), a folder account's own Claude process writing the default home's login, cannot happen:
+Claude keys each config folder's login apart, on macOS too by its code and docs (probe P5). The
+Claude adapter says so with `homeLoginsKeptApart`, and only an adapter that sets it gets the count
+below. For such an agent, a `to-listed` change with `kangentic_sign_in: no` and
+`listed_home_holds: yes` is a sign-in outside Kangentic when no Kangentic window held the focus from
+15 minutes before the row last read its own login until the change. It is counted once per agent per
+run in usage analytics (`outside_sign_in_while_away`) and not reported; the home is reconciled the
+same way. The count needs no window focused at the report, and a last blur at or before the start of
+that window (an app that never held the focus this run qualifies); a focus that cannot be read
+reports. A `/login`
+typed in a Kangentic session blurs the app for its browser step, and a read during that step still
+finds the old login, which is why the window opens 15 minutes before the read. A browser step left
+open longer than that, with a read inside it, is counted. No focus rules out only a `/login` typed
+at this computer. One sent into a session from a paired phone or by an agent's message is counted
+too, which is right: it is a person's or an agent's action, not a Kangentic defect. With no read of
+the row's own login this run there is no window to judge, and it reports.
+
 **Sessions follow the login, not the home.** A live session keeps two accounts: `homeAccountId`, the
 home it was spawned in, which never changes, and `accountId`, the login it runs as. When a home's
 login changes, every live session spawned there is re-pointed to the row that names the login the
@@ -905,7 +932,22 @@ browser sign-ins, so none has been run yet:
 | P7 | What does `/logout` inside a session leave? | That it reads as signed out, never as a change of login |
 | P8 | Which login lands with `--email` when the browser holds another? | The Sign in dialog's warning |
 | P3, P4 | Does `/login` revoke the replaced login, and does a superseded refresh token revoke its family? | Whether Phase 3 can be built. Destructive: a throwaway login only |
-| P5 | Where does `/login` write on macOS for a non-default `CLAUDE_CONFIG_DIR`? | Not measured: no Mac is available |
+| P5 | Where does `/login` write on macOS for a non-default `CLAUDE_CONFIG_DIR`? | Answered from Claude's code and docs, no Mac: in a Keychain item of that folder's own. See below |
+
+**P5, read 2026-12-11 (Sentry DESKTOP-4R).** The published `@anthropic-ai/claude-code` packages
+were unpacked, not run. 1.0.128, 2.0.77 and 2.1.112, the last release that ships `cli.js`, build the
+Keychain service name in one function: `Claude Code` + the OAuth suffix + `-credentials`, then, only
+when `CLAUDE_CONFIG_DIR` is set, `-` and the first 8 hex digits of the SHA-256 of the config folder.
+The default home reads `Claude Code-credentials` and each account folder an item of its own. Every
+`security find-generic-password`, `add-generic-password` and `delete-generic-password` goes through
+that name, with no fallback to the default home's item. From 2.1.113 the package ships a compiled
+binary with no readable source. 2.1.346's (darwin-arm64) still holds the same `security` command
+strings. Claude's authentication docs (code.claude.com/docs/en/authentication, "Credential
+management", read 2026-12-11) say the same for current versions: with `CLAUDE_CONFIG_DIR` set, the
+`.credentials.json` fallback lives in that folder and the Keychain entry is keyed to it. The one
+exception they name is a Console sign-in without an API key, which is kept outside the folder and
+has no plan to track. So no folder account's process can write the default home's login, on any
+platform.
 
 `node scripts/probe-agent-accounts.mjs logins --agent claude --label <name>` records each sandbox
 home's login by the CLI and by its state file, and when its `.credentials.json` last changed, never
@@ -915,7 +957,8 @@ a token. Run it before and after each swap.
 login and moving the replaced one into a folder of its own after a swap. Claude rotates its refresh
 token, and user reports on its issue tracker say presenting a superseded one can revoke the whole
 token family. Until P3 and P4 show a moved login survives with one live holder, a replaced login
-stays listed one Sign in away, and macOS stays out unless P5 finds a safe path.
+stays listed one Sign in away. On macOS each home's login is a Keychain item of its own (P5), so a
+move there would rename an item rather than a file, which nothing has measured.
 
 ## At a usage limit
 
@@ -988,9 +1031,17 @@ answered turn returns within that time. With no network every account reads stal
 run to its own 60 s bound, so past 10 seconds the read returns and the check finishes on its own; a
 mark it sets then re-places the running sessions through `onRefused`. Such a pass takes up to 10
 seconds per stale account, once per account per 15 minutes, and a spawn still waits no longer than
-its own read-before-ranking bound. A check with no answer changes nothing. The stale reading itself does not change how
-the account ranks. It writes nothing to the row, a working plan's reset time is still true, and
-demoting a stale account would let one stale read move the top and the running sessions with it.
+its own read-before-ranking bound. A check with no answer changes nothing. After the wait the read
+looks at the row again: a check that marked it refused turns the read's report into a count. The
+report of any other stale read carries `plan_check`: `answered_ok`, `refused` (a check that refused
+with no mark, as a sign-in read alone can), `no_answer`, `failed` (a defect, reported apart),
+`pending` (past the 10 seconds), `skipped_recent` (a check ran in the last 15 minutes) or
+`skipped_marked` (a key-file row, or one no longer listed: a marked row is counted). The usage pass
+and the check share the 15-minute interval and the check is stamped after the read's CLI run, so a
+scheduled second read often lands just inside it and reads `skipped_recent`. The stale reading
+itself does not change how the account ranks. It writes nothing to the row, a working plan's reset
+time is still true, and demoting a stale account would let one stale read move the top and the
+running sessions with it.
 Only a fresh read ends a stale streak, so a demotion would outlast an answered check.
 
 **The signal.** Claude's StopFailure hook names the refusal in its `error` field:
@@ -1233,9 +1284,9 @@ run, tagged with the agent and the problem, and grouped as one issue per agent a
 | `conversation-refused` | A turn failed with the adapter's words for a conversation tied to another account (`isConversationRefusal`). |
 | `plan-refused` | The provider refused a turn on the account itself (`isPlanRefusal`: a plan that ran out, an organization that no longer allows it, an account on hold), so it was marked. Sent once per agent and code per run, with the hook's code as the `error_code` tag (`oauth_org_not_allowed`) and as the `reason`. Never the provider's words, which the row shows and nothing sends. A marked account is not read for idle usage, so it stops sending `usage-read-empty`. |
 | `usage-read-unreadable` | The CLI answered a usage read in a shape the adapter does not know, with the answer's field names (`keys`). For Claude, a fresh cache whose `utilization` names none of the known windows, or is missing or not a record. |
-| `usage-read-empty` | A usage read gave no windows, with the account's kind and a fixed reason (`run-failed`, `state-unreadable`, `state-not-record`, `no-cache`, `cache-stale`, `no-windows`, `no-answer`). `no-cache` is not sent for an account that never stored a reading. `run-failed` is sent from the second failed run in a row, with the tags `run_failure`, `run_exit` and `agent_cli_version`, and for a `timeout` `host_gap` (`yes`, `no`, `unknown`): whether the pty host, which runs the CLI, wrote a `process not scheduled` line during the run. When every failed run in the streak timed out with `host_gap: yes`, it is counted once in usage analytics (`reason: run_timed_out_host_not_scheduled`) and not sent: the OS did not run the host, as on a hidden Mac with no agent working (Sentry DESKTOP-4E). `cache-stale` is sent from the second stale read in a row, with `cache_age` (`under_1h`, `1h_to_1d`, `over_1d` or `unknown`) and `agent_cli_version`. `no-windows` carries `agent_cli_version`. |
+| `usage-read-empty` | A usage read gave no windows, with the account's kind and a fixed reason (`run-failed`, `state-unreadable`, `state-not-record`, `no-cache`, `cache-stale`, `no-windows`, `no-answer`). `no-cache` is not sent for an account that never stored a reading. `run-failed` is sent from the second failed run in a row, with the tags `run_failure`, `run_exit` and `agent_cli_version`, and for a `timeout` `host_gap` (`yes`, `no`, `unknown`): whether the pty host, which runs the CLI, wrote a `process not scheduled` line during the run. When every failed run in the streak timed out with `host_gap: yes`, it is counted once in usage analytics (`reason: run_timed_out_host_not_scheduled`) and not sent: the OS did not run the host, as on a hidden Mac with no agent working (Sentry DESKTOP-4E). `cache-stale` is sent from the second stale read in a row, with `cache_age` (`under_1h`, `1h_to_1d`, `over_1d` or `unknown`), `plan_check` (what the plan check after the read did: `answered_ok`, `refused`, `no_answer`, `failed`, `pending`, `skipped_recent`, `skipped_marked`) and `agent_cli_version`. A stale streak whose account a check has marked refused by then is counted once (`cache_stale_plan_refused`) and not sent. `no-windows` carries `agent_cli_version`. |
 | `identity-read-failed` | A sign-in read gave no answer, with the account's kind and a fixed reason (`run-failed`, `unreadable`). The account kept its status. `unreadable` is sent on the first read. `run-failed` is sent from the second failed run in a row, counted apart from usage reads, with the tags `run_failure`, `run_exit`, `agent_cli_version` and, for a `timeout`, `host_gap`. A streak whose every failed run timed out with `host_gap: yes` is counted once in usage analytics (`run_timed_out_host_not_scheduled`) and not sent, as for a usage read. |
-| `identity-changed` | A home's login was replaced, with the account's kind, how it was reconciled (`to-listed`, `to-new`, `merged`, `already-listed`, `duplicate`), `default_home` and `previous_status` (the row's status before the read), or `stage: repoint` and `reason: repoint` when its sessions could not be moved. A `to-listed`, `merged` or `to-new` report adds `moved_sessions` (`0`, `1`, `2+`, `unknown`), `kangentic_sign_in` (`yes`, `no`) and `since_own_read` (`<5m`, `5-60m`, `1-6h`, `6h+`, `unknown`), and, when a row named the login the home now holds, `listed_kind` (that row's kind) and `listed_home_holds` (`yes`, `no`, `unknown`). How to read them is under [A login replaced inside a session](#a-login-replaced-inside-a-session). |
+| `identity-changed` | A home's login was replaced, with the account's kind, how it was reconciled (`to-listed`, `to-new`, `merged`, `already-listed`, `duplicate`), `default_home` and `previous_status` (the row's status before the read), or `stage: repoint` and `reason: repoint` when its sessions could not be moved. A `to-listed`, `merged` or `to-new` report adds `moved_sessions` (`0`, `1`, `2+`, `unknown`), `kangentic_sign_in` (`yes`, `no`) and `since_own_read` (`<5m`, `5-60m`, `1-6h`, `6h+`, `unknown`), and, when a row named the login the home now holds, `listed_kind` (that row's kind) and `listed_home_holds` (`yes`, `no`, `unknown`). For an agent whose adapter sets `homeLoginsKeptApart`, a `to-listed` change with `kangentic_sign_in: no` and `listed_home_holds: yes`, while no Kangentic window held the focus from 15 minutes before the row last read its own login, is counted once per agent per run (`outside_sign_in_while_away`) and not sent. How to read them is under [A login replaced inside a session](#a-login-replaced-inside-a-session). |
 
 Only fixed facts are sent: the agent, the problem, an entry's name, a count. Never a folder path,
 an email or a key. `default_home` says where the agent's own home came from, never the home
@@ -1246,7 +1297,7 @@ itself. It is one of four words:
 - `login-shell`: one the login shell exports, taken at startup.
 - `inherited-ignored`: one that named a Kangentic account folder and was dropped at boot.
 
-`shape`, `link_target`, `cache_age` and the `identity-changed` facts above are fixed words of the
+`shape`, `link_target`, `cache_age`, `plan_check` and the `identity-changed` facts above are fixed words of the
 same kind, about the app's own state. None adds a data class, so Settings > Privacy is unchanged.
 
 A provider's own error text is never sent, because its words can name the

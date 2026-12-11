@@ -1,5 +1,6 @@
 import { accountsReporter, countAccountProblem, reportAccountProblem, scrubFailureDetail } from '../../accounts/account-report';
 import { hostSchedulingGap } from '../../pty/host/host-scheduling-gap';
+import { appUnfocusedSince } from '../../analytics/run-state-tags';
 import { listedAgentsPath, readListedAgentsFile, writeListedAgentsFile } from '../../accounts/listed-agents-file';
 import { dialog, ipcMain } from 'electron';
 import { onReported } from '../../analytics/ipc-handler-report';
@@ -173,6 +174,9 @@ export function registerAccountHandlers(context: IpcContext): AccountService {
       // The `identity-changed` report says how many moved (Sentry DESKTOP-4R).
       return moved;
     },
+    // A listed login that reached the agent's own home while no Kangentic window held the focus
+    // is a sign-in outside Kangentic, counted and not reported (Sentry DESKTOP-4R).
+    appUnfocusedSince,
   });
   setAccountService(service);
   // The session-id report asks about the login a session read, which is in its account's home.
