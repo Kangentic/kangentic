@@ -56,7 +56,6 @@ import {
   headerScale,
   insetsAtZoom,
   initialView,
-  opensFitted,
   sanitizeView,
   startingBoardHeight,
   viewBetween,
@@ -327,13 +326,14 @@ function fit(): void {
   emitView();
 }
 
-/** Where a canvas opens: in Fit view, or at 100% from the top when fitted it would be too small to read. */
+/** Where a canvas opens: in Fit view, from the top when only its width fits. */
 function openView(): void {
+  const home = homeView();
   // Beside the Original, home already shows both.
-  const whole = !beside && opensFitted(contentSize.width, contentSize.height, canvas.clientWidth, canvas.clientHeight, insets) ? fittedView() : null;
+  const whole = beside ? null : fitView(home, contentSize.width, contentSize.height, canvas.clientWidth, canvas.clientHeight, insets);
   fitted = whole !== null;
   centered = fitted;
-  applyView(whole ?? heldView(homeView()), 'placed');
+  applyView(whole ?? heldView(home), 'placed');
 }
 
 /** Turn Fit view on and glide there. The view it ends at. */

@@ -101,8 +101,6 @@ const FIT_SIDE_ROOM = 24;
 const FIT_BOTTOM_ROOM = 8;
 /** A whole canvas smaller than this is too small to read, so Fit view fits its width instead. */
 export const MIN_FIT_ZOOM = 0.5;
-/** A canvas Fit view would draw smaller than this opens at 100% from the top instead. */
-export const MIN_OPEN_FIT_ZOOM = 0.75;
 
 /** The screen rows Fit view has, under the top controls and over the bottom ones. */
 function fitRows(viewportHeight: number, insets: ViewerInsets): { top: number; height: number } {
@@ -136,17 +134,11 @@ function fitZooms(contentWidth: number, contentHeight: number, viewportWidth: nu
   };
 }
 
-/** Whether a canvas opens in Fit view: every board shows at once, large enough to read. */
-export function opensFitted(contentWidth: number, contentHeight: number, viewportWidth: number, viewportHeight: number, insets: ViewerInsets = NO_INSETS): boolean {
-  if (contentWidth <= 0 || contentHeight <= 0 || viewportWidth <= 0 || viewportHeight <= 0) return false;
-  const zooms = fitZooms(contentWidth, contentHeight, viewportWidth, viewportHeight, insets);
-  return Math.min(zooms.width, zooms.height) >= MIN_OPEN_FIT_ZOOM;
-}
-
 /**
  * The view that shows every board at once, centered between the floating
  * controls, past 100% when there is room. Under MIN_FIT_ZOOM it fits the
- * boards' width instead and keeps `view`'s place. Null while nothing has a size.
+ * boards' width instead, never past 100%, and keeps `view`'s place. Null while
+ * nothing has a size.
  */
 export function fitView(view: ViewState, contentWidth: number, contentHeight: number, viewportWidth: number, viewportHeight: number, insets: ViewerInsets = NO_INSETS): ViewState | null {
   if (contentWidth <= 0 || contentHeight <= 0 || viewportWidth <= 0 || viewportHeight <= 0) return null;
@@ -155,7 +147,7 @@ export function fitView(view: ViewState, contentWidth: number, contentHeight: nu
   if (whole >= MIN_FIT_ZOOM || widthZoom <= heightZoom) {
     return { x: Math.round((viewportWidth - contentWidth * whole) / 2), y: centeredTop(contentHeight, viewportHeight, whole, insets), zoom: whole };
   }
-  const zoom = clampZoom(widthZoom);
+  const zoom = clampZoom(Math.min(1, widthZoom));
   const kept = zoomAt(view, zoom, viewportWidth / 2, viewportHeight / 2);
   return clampPan({ ...kept, y: Math.round(kept.y) }, contentWidth, contentHeight, viewportWidth, viewportHeight, insetsAtZoom(insets, zoom));
 }
@@ -166,8 +158,7 @@ export function columnWidth(boardWidths: readonly number[]): number {
 }
 
 /**
- * The view Reset returns to, and a canvas too tall to open fitted opens at:
- * 100%, the column centered when it fits, its left edge just inside the viewport when it does not.
+ * The view Reset returns to: 100%, the column centered when it fits, its left edge just inside the viewport when it does not.
  */
 export function initialView(boardWidths: readonly number[], viewportWidth: number, top = 0): ViewState {
   const width = columnWidth(boardWidths) + CANVAS_PADDING * 2;
