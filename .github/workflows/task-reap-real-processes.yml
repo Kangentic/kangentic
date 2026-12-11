@@ -124,9 +124,14 @@ jobs:
       - name: Report System Integrity Protection status
         if: runner.os == 'macOS'
         run: csrutil status
-      - name: Install tmux (macOS)
-        if: runner.os == 'macOS'
+      # Not on Intel: Homebrew no longer ships Intel builds, so it compiles tmux's
+      # dependencies from source and runs past the job's 20 minutes.
+      - name: Install tmux (macOS, Apple silicon)
+        if: runner.os == 'macOS' && runner.arch == 'ARM64'
         run: command -v tmux || HOMEBREW_NO_AUTO_UPDATE=1 brew install tmux
+      - name: Say that the tmux case is skipped (macOS, Intel)
+        if: runner.os == 'macOS' && runner.arch == 'X64'
+        run: echo "::notice::The tmux case is skipped on Intel macOS. The Linux and Apple silicon runs cover it."
       - name: Start a display and install xterm (Linux)
         if: runner.os == 'Linux'
         run: |
@@ -171,7 +176,7 @@ jobs:
       - name: Install dependencies (npm ci)
         run: npm ci --ignore-scripts
       - name: Reap real tagged processes
-        # A tmux, GUI-app or reader case that would skip here fails instead.
+        # A tmux (off Intel macOS), GUI-app or reader case that would skip here fails instead.
         env:
           KANGENTIC_REAP_REQUIRE_ALL_CASES: '1'
         run: npx vitest run tests/unit/session-reap-real-processes.test.ts tests/unit/task-process-readers.test.ts tests/unit/task-reap-plan.test.ts tests/unit/task-tagged-reap.test.ts tests/unit/process-label.test.ts tests/unit/local-connections.test.ts
