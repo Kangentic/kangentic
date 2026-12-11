@@ -16,7 +16,6 @@ import {
   boardTops,
   clampPan,
   fitView,
-  opensFitted,
   headerScale,
   insetsAtZoom,
   initialView,
@@ -154,6 +153,11 @@ describe('fitView', () => {
     expect(fitView(fitted, 1300, 6000, 1200, 700, insets)).toEqual(fitted);
   });
 
+  it('never draws a narrow canvas too tall to fit past 100%', () => {
+    // A phone's page: its width alone would fit at about 350%.
+    expect(fitView(home, 390, 3000, 1200, 700, insets)).toMatchObject({ x: Math.round((1200 - 390) / 2), zoom: 1 });
+  });
+
   it('has nothing to fit while the content or the view has no size', () => {
     expect(fitView(home, 0, 0, 1200, 700)).toBeNull();
     expect(fitView(home, 600, 400, 0, 0)).toBeNull();
@@ -164,32 +168,6 @@ describe('fitView', () => {
     expect(clampPan({ x: 0, y: 0, zoom: 1 }, 500, 300, 800, 400, { top: 0, bottom: 0 }, 37).y).toBe(37);
     // 1000 tall does not, and pans as usual.
     expect(clampPan({ x: 0, y: -250, zoom: 1 }, 500, 1000, 800, 400, { top: 0, bottom: 0 }, 37).y).toBe(-250);
-  });
-});
-
-describe('opensFitted', () => {
-  it('opens fitted from 75% up, past 100% included, and at 100% below it', () => {
-    const insets = { top: 28, bottom: 56 };
-    expect(opensFitted(600, 400, 1200, 700, insets)).toBe(true);
-    // Fit view's own zoom on each side of the cut-off.
-    const home = { x: 0, y: 0, zoom: 1 };
-    const zoomAt = (height: number) => fitView(home, 1200, height, 1200, 700, insets)?.zoom ?? 0;
-    let height = 600;
-    while (zoomAt(height) >= 0.75) {
-      expect(opensFitted(1200, height, 1200, 700, insets)).toBe(true);
-      height += 10;
-    }
-    expect(zoomAt(height)).toBeGreaterThan(0.7);
-    expect(opensFitted(1200, height, 1200, 700, insets)).toBe(false);
-  });
-
-  it('opens a tall page at 100%, though Fit view would fit its width', () => {
-    expect(opensFitted(1300, 6000, 1200, 700)).toBe(false);
-  });
-
-  it('is not fitted while nothing has a size', () => {
-    expect(opensFitted(0, 0, 1200, 700)).toBe(false);
-    expect(opensFitted(600, 400, 0, 0)).toBe(false);
   });
 });
 

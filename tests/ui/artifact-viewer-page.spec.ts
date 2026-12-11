@@ -306,9 +306,10 @@ test.describe('Canvas viewer page', () => {
 
   test('view only: a click and the keys go to the app, a drag pans, and nothing is marked', async ({ page }) => {
     test.setTimeout(30_000);
-    // Shorter than the two boards, so there is somewhere to drag to.
+    // Shorter than the two boards at 100%, so there is somewhere to drag to.
     await page.setViewportSize({ width: 600, height: 400 });
     await openViewer(page);
+    await callViewer(page, 'reset', [true]);
     await callViewer(page, 'setViewOnly', [true]);
     await takeEvents(page);
     const seen: ViewerEvent[] = [];
@@ -652,7 +653,7 @@ test.describe('Canvas viewer page', () => {
     });
   });
 
-  test('a canvas opens in Fit view, or at 100% when it is too tall, until the user moves it', async ({ page }) => {
+  test('a canvas opens in Fit view, whatever its height, until the user moves it', async ({ page }) => {
     test.setTimeout(30_000);
     await page.setViewportSize({ width: 1000, height: 900 });
     await serveViewer(page);
@@ -662,8 +663,16 @@ test.describe('Canvas viewer page', () => {
     const layerOpacity = () => page.locator('#layer').evaluate((element) => getComputedStyle(element).opacity);
     const drawn = () => expect.poll(layerOpacity).toBe('1');
     const growBoard = async () => postFromFrame(await boardFrame(page, 0), { kngBoardHeight: 2400 });
-    /** Boards whose pages say they are tall as they load, as the server's height reporter does. */
-    const tall = `${BOARD_HTML}<script>window.parent.postMessage({ kngBoardHeight: 2400 }, '*')</script>`;
+    /** Boards whose pages say how tall they are as they load, as the server's height reporter does. */
+    const boardsOf = (height: number) => page.route(/\/v\d+\/board-.*\.html$/, (route) => route.fulfill({
+      status: 200,
+      contentType: CONTENT_TYPES['.html'],
+      body: `${BOARD_HTML}<script>window.parent.postMessage({ kngBoardHeight: ${height} }, '*')</script>`,
+    }));
+    const edges = () => page.evaluate(() => {
+      const boards = [...document.querySelectorAll('section.board')].map((board) => board.getBoundingClientRect());
+      return { top: boards[0].top, bottom: boards[boards.length - 1].bottom, left: boards[0].left, right: boards[0].right };
+    });
 
     await test.step('it opens fitted, and one that grows once it is open stays fitted', async () => {
       await gotoViewer(page, `?a=${TOKEN}`);
@@ -678,16 +687,36 @@ test.describe('Canvas viewer page', () => {
       expect((await currentView(page)).fitted).toBe(true);
     });
 
-    await test.step('a tall one opens at 100% from the top, and so does its next version', async () => {
-      await page.route(/\/v\d+\/board-.*\.html$/, (route) => route.fulfill({ status: 200, contentType: CONTENT_TYPES['.html'], body: tall }));
+    await test.step('one that fits only well under 100% still opens whole', async () => {
+      await boardsOf(600);
+      await gotoViewer(page, `?a=${TOKEN}`);
+      await open(1);
+      await drawn();
+      const view = await currentView(page);
+      expect(view.fitted).toBe(true);
+      expect(view.zoom).toBeGreaterThan(0.5);
+      expect(view.zoom).toBeLessThan(0.75);
+      const shown = await edges();
+      expect(shown.top).toBeGreaterThan(0);
+      expect(shown.bottom).toBeLessThan(900);
+      await page.unroute(/\/v\d+\/board-.*\.html$/);
+    });
+
+    await test.step('one too tall to read whole opens fitted to its width, from the top, and so does its next version', async () => {
+      await boardsOf(2400);
       await gotoViewer(page, `?a=${TOKEN}`);
       for (const version of [1, 2]) {
         await open(version);
-        await expect.poll(async () => (await currentView(page)).fitted).toBeUndefined();
         await drawn();
         const view = await currentView(page);
-        expect(view.zoom).toBe(1);
-        expect(view.y).toBe(0);
+        expect(view.fitted).toBe(true);
+        expect(view.zoom).toBeLessThanOrEqual(1);
+        const shown = await edges();
+        expect(shown.top).toBeGreaterThan(0);
+        expect(shown.top).toBeLessThan(120);
+        expect(shown.left).toBeGreaterThan(0);
+        expect(shown.right).toBeLessThan(1000);
+        expect(shown.bottom).toBeGreaterThan(900);
       }
     });
 
@@ -738,7 +767,7 @@ test.describe('Canvas viewer page', () => {
     });
     const seen = () => page.evaluate(() => (window as unknown as { __seen: { zooms: number[]; told: number[]; dots: string[] } }).__seen);
 
-    await test.step('one too tall to fit is never seen, or told, as fitted first', async () => {
+    await test.step('one that says it is tall as it loads is never seen, or told, at its first size', async () => {
       await gotoViewer(page, `?a=${TOKEN}`);
       await watch();
       expect((await showVersion(page, { version: 1, kind: 'canvas' })).ok).toBe(true);
@@ -748,9 +777,13 @@ test.describe('Canvas viewer page', () => {
       expect((await seen()).told).toEqual([]);
       letGo();
       hold = null;
-      await expect.poll(async () => (await seen()).told).toEqual([1]);
       await expect.poll(async () => (await seen()).zooms.length).toBeGreaterThan(5);
-      expect([...new Set((await seen()).zooms)]).toEqual([1]);
+      const { zoom, fitted } = await currentView(page);
+      expect(fitted).toBe(true);
+      expect((await seen()).told).toEqual([zoom]);
+      const drawnAt = [...new Set((await seen()).zooms)];
+      expect(drawnAt).toHaveLength(1);
+      expect(drawnAt[0]).toBeCloseTo(zoom, 4);
       // The dots are the window's own until the canvas moves.
       expect([...new Set((await seen()).dots)]).toEqual(['0 0']);
     });
